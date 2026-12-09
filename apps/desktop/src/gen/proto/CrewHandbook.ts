@@ -2,7 +2,7 @@
 import type { TeamActor } from "./TeamActor";
 
 /**
- * What 監工 should know each time it takes a goal of the project up.
+ * What 駕駛員 should know each time it takes a goal of the project up.
  */
 export type CrewHandbook = { project: string, text: string, updatedAt?: string, by?: TeamActor, 
 /**

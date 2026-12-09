@@ -61,7 +61,7 @@ const LINEUP: ReadonlySet<CrewGoalWaitReason> = new Set([
 ]);
 
 /**
- * In the conversation's place while a goal waits for 監工: why, in the person's words, and what
+ * In the conversation's place while a goal waits for 駕駛員: why, in the person's words, and what
  * they can do about it.
  */
 export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings: () => void }) {

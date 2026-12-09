@@ -1,5 +1,5 @@
 // A conversation the preview's daemon runs, as its engine's log keeps it: the items, the numbered
-// events, and what every watcher hears of each change. The 監工 conversations and the chat tabs
+// events, and what every watcher hears of each change. The 駕駛員 conversations and the chat tabs
 // both keep theirs here.
 import type { ChatEvent, ChatEventBody, ChatItem, ChatStatus, QueuedMessage } from '@/gen/proto';
 import type { ChatWatchHandlers } from '../../client';

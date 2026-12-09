@@ -174,7 +174,7 @@ impl Crew {
         self.note(id, CrewEventKind::Nudged, None, None).await;
     }
 
-    /// The task stopped by itself: 監工 hears of it.
+    /// The task stopped by itself: 駕駛員 hears of it.
     pub(in crate::crew) async fn stopped(
         self: &Arc<Self>,
         id: &str,

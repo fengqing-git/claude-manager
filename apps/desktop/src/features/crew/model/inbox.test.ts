@@ -36,7 +36,7 @@ describe('the tray', () => {
     expect(draftKeyOf({ key: 'menu:o1', kind: 'lead_menu' })).toBe('menu:o1');
   });
 
-  it('puts what 監工 says is urgent first and what can wait last, each the oldest first', () => {
+  it('puts what 駕駛員 says is urgent first and what can wait last, each the oldest first', () => {
     const entries = trayOf(
       [
         item({ key: 'ask:k1', kind: 'ask', id: 'k1', at: AT(1), urgency: 'low' }),

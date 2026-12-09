@@ -1,12 +1,12 @@
 //! The words of 協作 that a phone reads: each with the same spelling as the computer's own
 //! protocol (`cm-proto`), and `Unknown` for one a newer computer added.
 
-use serde::{Deserialize, Serialize};
-
 macro_rules! words {
     ($($(#[$meta:meta])* $name:ident { $($(#[$doc:meta])* $variant:ident,)* })*) => {$(
         $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+        )]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
             $($(#[$doc])* $variant,)*
@@ -23,6 +23,11 @@ macro_rules! words {
     )*};
 }
 
+pub(super) use words;
+
+// A word marked `crew2` goes only to a phone that asked for [`PhoneFeature::Crew2`]
+// (`crate::api::PhoneFeature`); any other reads it as the nearest one it knows
+// (`super::older`).
 words! {
     CrewWorkerKind {
         /// A Claude Manager account (Claude Code in its Linux).
@@ -55,6 +60,8 @@ words! {
         /// computer.
         NeedsAuthorization,
         CannotStart,
+        /// `crew2`: its organization's remote managed settings could not be loaded.
+        OrgSettings,
     }
 
     CrewQuotaWindow {
@@ -92,7 +99,7 @@ words! {
     CrewActor {
         /// The person, at the computer or on a phone.
         User,
-        /// The goal's 監工, with its tools.
+        /// The goal's 駕駛員, with its tools.
         Lead,
     }
 
@@ -138,6 +145,8 @@ words! {
         Paused,
         /// No room to start it (`short` says of what).
         Memory,
+        /// `crew2`: Claude Manager keeps as many conversations for crews as it may.
+        Chats,
     }
 
     CrewGoalDelayReason {
@@ -164,6 +173,10 @@ words! {
         Rerouted,
         /// Only in goals of before the crew.
         Escalated,
+        /// `crew2`: the record of its conversation grew too large to take up again.
+        RecordTooLarge,
+        /// `crew2`: the person had it go on in a new conversation (`crew.openGoalAnew`).
+        StartedAnew,
     }
 
     CrewLandingState {
@@ -208,7 +221,7 @@ words! {
         /// It asked; the answer goes on in its conversation.
         Asking,
         Stopped,
-        /// It reported; 監工 merges it, closes it or sends it more.
+        /// It reported; 駕駛員 merges it, closes it or sends it more.
         Done,
         Closed,
     }
@@ -246,6 +259,15 @@ words! {
         Paused,
         /// Its worker's account may not use the project's folder (`wider`).
         Folder,
+        /// `crew2`: its worker's sign-in is nearly full; new starts wait for the reset or the
+        /// person (`crew.endRest`).
+        Quota,
+        /// `crew2`: Claude Manager keeps as many conversations for crews as it may.
+        Chats,
+        /// `crew2`: an outside condition (`condition`).
+        Condition,
+        /// `crew2`: a task it depends on is handed in and not confirmed merged (`tasks`).
+        HandIn,
     }
 
     /// What a wait for memory is short of.
@@ -310,6 +332,20 @@ words! {
         Closed,
         /// Closed, yet its worktree stays; the text says why.
         Kept,
+        /// `crew2`: a task was forked from it, or it from one.
+        Forked,
+        /// `crew2`: handed to the project's merge queue.
+        HandedIn,
+        /// `crew2`: its hand-in was rejected or withdrawn.
+        Returned,
+        /// `crew2`: a command it asked for was approved, or denied.
+        Approved,
+        Denied,
+        /// `crew2`: it waits for a condition, or the condition was met or its deadline passed.
+        Waits,
+        Woke,
+        /// `crew2`: a review's comments went back to it.
+        SentBack,
     }
 
     /// When a member reads a message.
@@ -334,6 +370,9 @@ words! {
         Nothing,
         Conflict,
         Refused,
+        /// `crew2`: handed to the project's merge queue; the task closes once it is confirmed
+        /// merged.
+        HandedIn,
     }
 
     CrewLineupState { Pending, Applied, Dismissed, Superseded, }
@@ -347,51 +386,6 @@ words! {
 
     /// A text of a task that `crew.taskText` pages through.
     CrewTextOf { Spec, Report, Question, }
-
-    /// Why 協作 refused a request, as the computer's own page words it.
-    CrewRefusal {
-        /// What the computer keeps of 協作 could not be read: nothing runs, nothing is lost.
-        CrewUnreadable,
-        /// A name is empty, too long or taken.
-        Name,
-        /// The member, or the project, works now.
-        Working,
-        /// The text looks like it holds a key, token or password.
-        Secret,
-        /// The lineup was decided already.
-        Decided,
-        Paused,
-        NothingToLand,
-        Git,
-        /// The question was answered already.
-        Answered,
-        WorkerGone,
-        /// Not as the task stands now.
-        NotNow,
-        QueueFull,
-        Archived,
-        /// A slash command goes to the conversation, at the computer.
-        Command,
-        /// Only the person at the computer may do it.
-        NeedsPerson,
-        Stopped,
-        Empty,
-        TooLong,
-        TooMany,
-        TooManyGoals,
-        /// Control characters.
-        Control,
-        Range,
-        Limit,
-        Invalid,
-        /// Pictures that were not kept any more.
-        Gone,
-        LeadAccount,
-        EngineAccount,
-        UnknownMember,
-        NotTheProjects,
-        NotShareable,
-    }
 }
 
 /// Reads a word the phone sent; an unknown one is refused.

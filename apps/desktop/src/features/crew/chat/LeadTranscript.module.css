@@ -1,6 +1,6 @@
 /*
  * The conversation in the 對話 way. The chat's frame scrolls and places the rows; here they get
- * the mode's measure and rhythm: 監工's turns stand indented under its tile, the lines where hands
+ * the mode's measure and rhythm: 駕駛員's turns stand indented under its tile, the lines where hands
  * changed and its heads stay at the edge.
  */
 .lead {
@@ -51,7 +51,7 @@
   animation: var(--motion-fade-in);
 }
 
-/* What 監工 said: the chat's words, at the mode's size. */
+/* What 駕駛員 said: the chat's words, at the mode's size. */
 .say {
   min-width: 0;
   cursor: text;
@@ -74,7 +74,7 @@
 }
 
 /*
- * The line while 監工 answers and the one its turn leaves start where its words do: the chat's own
+ * The line while 駕駛員 answers and the one its turn leaves start where its words do: the chat's own
  * inset for them would stand them 6px off the column.
  */
 .status > div,

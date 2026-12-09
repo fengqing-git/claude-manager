@@ -13,7 +13,7 @@ import styles from './NewGoal.module.css';
 import { leadCard } from './TalkRows';
 import { useStartGoal } from './useSendGoal';
 
-/** A goal to start: what the person tells 監工 first becomes its conversation. */
+/** A goal to start: what the person tells 駕駛員 first becomes its conversation. */
 export function NewGoal({
   project,
   takesFocus = false,

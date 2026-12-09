@@ -1,25 +1,27 @@
 // Plays sub-sessions on a stand-in for the daemon through the app's own flows: Claude asks for one
-// (an `appRequest`), the card is answered, the new tab starts its conversation, its task goes in,
-// its turn ends, and the report reaches the parent once it can take it.
+// and the daemon puts its card in the conversation; the card is answered here, or the daemon
+// decides it; a sub-session that started runs in a host of the daemon's own, and its tab opens
+// under its parent on that host, once.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { releaseChatHost } from '@/features/terminal/chatHosts';
+import { escapeChat } from '../chatActions';
 import { forgetChat } from '../chatTabs';
-import { setDraftText } from '../draft/draftStore';
 import { tabActivityOf } from '../tabActivity';
 import { skipAsked, startAsked } from './subSessionActions';
-import { REPORT_HEAD } from './subSessionModel';
+import { forgetStarts } from './subSessionAdopt';
+import { sessionTabOf } from './subSessionIds';
+import { REPORT_HEAD, startAskOf } from './subSessionModel';
 import { useSubSessionStore } from './subSessionStore';
 import {
-  CWD,
   chat,
   childOf,
-  NOTES_ROOT,
+  childrenOf,
   pass,
-  playSubSessions,
-  SLOT,
   startCard,
   terminal,
   userTexts,
-} from './subSessionTestPlay';
+} from './subSessionTestParts';
+import { CWD, playSubSessions, SLOT } from './subSessionTestPlay';
 import { parseTaskBrief } from './taskBrief';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
@@ -30,205 +32,174 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
 }));
 
 const play = playSubSessions();
-const { connect, openParent, say, askStart, endTurn } = play;
+const { connect, openParent, say, askStart } = play;
 
 const PARENT_WORDS = 'Split the login fix off into a sub-session.';
 const TASK = {
   title: 'Fix login',
   prompt: 'Fix the token refresh in src/auth.rs, then run the tests.',
   context: 'Tokens expire after an hour and the refresh never runs.',
-  worktree: false,
-  folder: null,
 };
-const ASKED = { ...TASK, isAsked: true };
+const ANSWER = (card: string, isStarted: boolean) => ({
+  kind: 'answer',
+  card,
+  answer: { kind: 'subSession', isStarted },
+});
 
 beforeEach(() => play.setUp());
 afterEach(() => play.tearDown());
 
-const reports = (tabId: string) => userTexts(tabId).filter((text) => text.startsWith(REPORT_HEAD));
-
-/** The person asks for a sub-session and Claude starts one: it opens at once. */
-async function askedChild(parent: string) {
-  await say(parent, PARENT_WORDS);
-  await askStart(parent, ASKED);
-  const child = childOf(parent);
-  if (!child) throw new Error('no sub-session opened');
-  return child;
-}
+const sessionOf = (parent: string) => startAskOf(startCard(parent)?.input)?.session ?? null;
 
 describe('a sub-session Claude asks for', () => {
-  it('waits on a card, opens under its parent on Start, and reports back', async () => {
+  it('waits on a card, and on Start opens under its parent on the host the daemon runs it in', async () => {
     const parent = await openParent();
     await say(parent, PARENT_WORDS);
-    const request = await askStart(parent, TASK);
+    const card = await askStart(parent, TASK);
 
     // The parent's turn waits on the card: amber in the list, and nothing opened yet.
-    const card = startCard(parent);
-    expect(card?.state).toBe('pending');
+    expect(startCard(parent)).toMatchObject({ id: card, state: 'pending' });
     expect(tabActivityOf(chat(parent))).toBe('waiting');
     expect(childOf(parent)).toBeUndefined();
 
-    startAsked(parent, card?.id ?? '');
-    const child = childOf(parent);
-    if (!child) throw new Error('no sub-session opened');
-    expect(child).toMatchObject({ parent, isBackground: true, cwd: CWD, chat: true });
-    expect(terminal().active[SLOT]).toBe(parent);
-    expect(useSubSessionStore.getState().titles[child.id]).toBe(TASK.title);
-    expect(startCard(parent)?.state).toBe('allowed');
-    await pass(400);
-    // Claude hears it started, with the id to reach it by.
-    expect(play.answers(parent)).toContainEqual(
-      expect.objectContaining({
-        request,
-        decision: 'allow',
-        answers: expect.objectContaining({ outcome: 'started', id: child.newSession }),
-      }),
-    );
-    await endTurn(parent, 'Started it.');
-
-    // It starts out of sight, under its parent; the task goes in once its box can take it.
-    await connect(child.id);
-    expect(play.starts.at(-1)?.parent).toBe(chat(parent).sessionId);
-    await pass(1500);
-    const task = userTexts(child.id)[0] ?? '';
-    expect(task.startsWith(TASK.title)).toBe(true);
-    expect(task).toContain(`started from the conversation "${PARENT_WORDS}"`);
-
-    // Its turn ends: the parent, idle with an empty box, gets the report as a message.
-    await endTurn(child.id, '`cargo test` 42 項全部通過。');
-    await pass(3000);
-    const [report = ''] = reports(parent);
-    expect(report).toContain(`"${TASK.title}" (id ${child.newSession}) finished a turn.`);
-    expect(report).toContain('> `cargo test` 42 項全部通過。');
-  });
-
-  it('starts at once, with no card, when the person asked for it', async () => {
-    const parent = await openParent();
-    const child = await askedChild(parent);
-    expect(child.parent).toBe(parent);
-    expect(startCard(parent)?.state).toBe('allowed');
+    terminal().setCollapsed(parent, true);
+    play.holdStarts();
+    startAsked(parent, card);
+    await pass(100);
+    // It waits on the card, starting, until the daemon's word comes; nothing is asked meanwhile.
+    expect(startCard(parent)).toMatchObject({ state: 'pending', isAnswering: true });
     expect(tabActivityOf(chat(parent))).not.toBe('waiting');
-  });
+    await play.decideStart(card);
+    expect(startCard(parent)?.state).toBe('allowed');
+    expect(play.answers(parent)).toEqual([ANSWER(card, true)]);
+    const session = sessionOf(parent);
+    const child = childOf(parent);
+    if (!session || !child) throw new Error('no sub-session opened');
+    expect(child).toMatchObject({ parent, isBackground: true, cwd: CWD, chat: true });
+    expect(child.resume).toBe(session);
+    expect(terminal().active[SLOT]).toBe(parent);
+    expect(terminal().collapsed[parent]).toBeUndefined();
+    expect(useSubSessionStore.getState().titles[child.id]).toBe(TASK.title);
 
-  it('hands in its brief with the background and the group’s notes folder, named to both', async () => {
-    const parent = await openParent();
-    const child = await askedChild(parent);
-    await pass(400);
-    const notes = `${NOTES_ROOT}/${chat(parent).sessionId}`;
-    // Claude hears where the sub-session's notes are kept.
-    expect(play.answers(parent).at(-1)?.answers).toMatchObject({ outcome: 'started', notes });
-    await endTurn(parent);
-
+    // It takes up the host the daemon started it in: no second `claude`, and its brief is there.
+    const started = play.starts.length;
     await connect(child.id);
-    await pass(1500);
-    expect(parseTaskBrief(userTexts(child.id)[0] ?? '')).toEqual({
+    expect(play.starts).toHaveLength(started);
+    expect(chat(child.id).sessionId).toBe(session);
+    expect(parseTaskBrief(userTexts(child.id)[0] ?? '')).toMatchObject({
       title: TASK.title,
       task: TASK.prompt,
       context: TASK.context,
-      parent: PARENT_WORDS,
-      notes,
     });
+    expect(sessionTabOf(SLOT, session)).toBe(child.id);
 
-    // The parent finds the folder again when it lists its sub-sessions.
-    await say(parent, 'Which sub-sessions are there?');
-    expect((await play.askSessions(parent))?.answers).toMatchObject({ notes });
+    // Seen again, as after a reconnect, it opens nothing more.
+    await play.reopen(parent);
+    await pass(3000);
+    expect(childrenOf(parent)).toHaveLength(1);
   });
 
-  it('opens nothing when the person skips it, and Claude is told so', async () => {
+  it('opens at once, with no card waiting, when the daemon starts it for the person', async () => {
     const parent = await openParent();
     await say(parent, PARENT_WORDS);
-    const request = await askStart(parent, TASK);
-    skipAsked(parent, startCard(parent)?.id ?? '');
-    await pass(800);
-    expect(childOf(parent)).toBeUndefined();
+    await askStart(parent, { ...TASK, isAsked: true });
+    expect(startCard(parent)?.state).toBe('allowed');
+    expect(tabActivityOf(chat(parent))).not.toBe('waiting');
+    expect(childOf(parent)).toMatchObject({ parent, resume: sessionOf(parent) });
+    expect(play.answers(parent)).toEqual([]);
+  });
+
+  it('opens nothing when the person skips it, by Skip or Esc', async () => {
+    const parent = await openParent();
+    await say(parent, PARENT_WORDS);
+    const first = await askStart(parent, TASK);
+    skipAsked(parent, first);
     expect(startCard(parent)?.state).toBe('denied');
-    expect(play.answers(parent)).toEqual([
-      { request, decision: 'deny', answers: { outcome: 'skipped' } },
-    ]);
-  });
-
-  it('never sends a report over what the person is writing in the parent', async () => {
-    const parent = await openParent();
-    const child = await askedChild(parent);
-    await pass(400);
-    await endTurn(parent);
-    setDraftText(parent, '我還在寫這段話');
-    await connect(child.id);
-    await pass(1500);
-    await endTurn(child.id);
-    await pass(5000);
-    expect(reports(parent)).toEqual([]);
-    setDraftText(parent, '');
-    await pass(1500);
-    expect(reports(parent)).toHaveLength(1);
-  });
-
-  it('lists its sub-sessions and carries a message to one', async () => {
-    const parent = await openParent();
-    const child = await askedChild(parent);
-    await pass(400);
-    await endTurn(parent);
-    await connect(child.id);
-    await pass(1500);
-    await endTurn(child.id);
+    await pass(100);
+    const second = await askStart(parent, TASK);
+    expect(escapeChat(parent)).toBe(true);
     await pass(3000);
-    // The report went in as the parent's next turn.
-    await endTurn(parent);
-
-    await say(parent, 'How are they doing?');
-    const listed = await play.askSessions(parent);
-    expect(listed?.answers.sessions).toEqual([
-      {
-        id: child.newSession,
-        title: TASK.title,
-        status: 'finished, not seen yet',
-        folder: CWD,
-      },
-    ]);
-
-    const sent = await play.askMessage(parent, child.newSession ?? '', 'Also check the logout.');
-    expect(sent).toMatchObject({ decision: 'allow', answers: { outcome: 'delivered' } });
-    await endTurn(parent);
-    await pass(1500);
-    expect(userTexts(child.id).at(-1)).toMatch(
-      /^\[Message from the conversation that started this one/,
-    );
+    expect(childOf(parent)).toBeUndefined();
+    expect(play.answers(parent)).toEqual([ANSWER(first, false), ANSWER(second, false)]);
+    expect(startCard(parent)).toMatchObject({ id: second, state: 'denied' });
   });
 
-  it('tells the parent when it ended before its task went in', async () => {
+  it('opens nothing when the daemon refuses it, and says why on the card', async () => {
     const parent = await openParent();
-    const child = await askedChild(parent);
-    await pass(400);
-    await endTurn(parent);
-    // Its `claude` could not start, as when the worktree could not be made.
-    terminal().updateTab(child.id, { phase: 'exited', exitCode: 1 });
-    await pass(1500);
-    const [report = ''] = reports(parent);
-    expect(report).toContain(`(id ${child.newSession}) closed before its task could go in`);
+    await askStart(parent, { ...TASK, isAsked: true }, 'limit');
+    expect(startCard(parent)?.state).toBe('denied');
+    expect(startAskOf(startCard(parent)?.input)?.refusal).toBe('limit');
+    await pass(3000);
+    expect(childOf(parent)).toBeUndefined();
   });
 
-  it('holds the session its task went into, to be taken up again by that id', async () => {
+  it('stays closed once the person closed its tab, the app started again or not', async () => {
     const parent = await openParent();
-    const child = await askedChild(parent);
-    await pass(400);
-    await endTurn(parent);
-    await connect(child.id);
-    await pass(1500);
-    const session = chat(child.id).sessionId;
-    expect(userTexts(child.id)[0]?.startsWith(TASK.title)).toBe(true);
-    expect(terminal().tabs[child.id]?.resume).toBe(session);
-    // Taken up again, it goes on in that session, under the id its parent was given.
-    expect(useSubSessionStore.getState().links[session ?? '']).toMatchObject({
-      parent: chat(parent).sessionId,
-      id: child.newSession,
+    await askStart(parent, { ...TASK, isAsked: true });
+    const child = childOf(parent);
+    if (!child) throw new Error('no sub-session opened');
+    play.close(child.id);
+    await play.reopen(parent);
+    await pass(3000);
+    expect(childOf(parent)).toBeUndefined();
+    // A new launch looks at the card again: the host went with the tab.
+    forgetStarts();
+    await play.reopen(parent);
+    await pass(3000);
+    expect(childOf(parent)).toBeUndefined();
+    expect(sessionTabOf(SLOT, sessionOf(parent) ?? '')).toBeNull();
+  });
+
+  it('opens when the app starts after a phone pressed Start, the daemon still running it', async () => {
+    const parent = await openParent();
+    await askStart(parent, { ...TASK, isAsked: true });
+    const child = childOf(parent);
+    if (!child) throw new Error('no sub-session opened');
+    // Its tab is gone as the app quit, but not its host: the app never closed it.
+    forgetChat(child.id);
+    terminal().closeTab(child.id);
+    forgetStarts();
+    await play.reopen(parent);
+    expect(childOf(parent)).toMatchObject({
+      parent,
+      isBackground: true,
+      resume: sessionOf(parent),
     });
+  });
+
+  it('leaves alone a host another window’s tab took up', async () => {
+    const parent = await openParent();
+    await askStart(parent, { ...TASK, isAsked: true });
+    const child = childOf(parent);
+    if (!child) throw new Error('no sub-session opened');
+    await connect(child.id);
+    await pass(100);
+    // The tab is another window's now: this one has none, and the host holds that tab's record.
+    forgetChat(child.id);
+    releaseChatHost(child.id);
+    terminal().closeTab(child.id);
+    forgetStarts();
+    await play.reopen(parent);
+    await pass(3000);
+    expect(childOf(parent)).toBeUndefined();
   });
 
   it('stays open, a level up, when its parent closes', async () => {
     const parent = await openParent();
-    const child = await askedChild(parent);
+    await askStart(parent, { ...TASK, isAsked: true });
+    const child = childOf(parent);
+    if (!child) throw new Error('no sub-session opened');
     terminal().closeTab(parent);
     expect(terminal().tabs[child.id]).toBeDefined();
     expect(terminal().tabs[child.id]?.parent).toBeUndefined();
+  });
+});
+
+describe('what a sub-session reports back', () => {
+  it('reads as a report in its parent, not as the person’s words', async () => {
+    const parent = await openParent();
+    const text = `${REPORT_HEAD}\n\n"Fix login" (id x) finished a turn. Its last reply:\n> Done.`;
+    await play.report(parent, text);
+    expect(chat(parent).items.at(-1)).toMatchObject({ kind: 'user', text, isReport: true });
   });
 });

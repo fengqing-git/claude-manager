@@ -1,5 +1,5 @@
 // What is said of a command before the person reads it whole: the member's own summary, and
-// 監工's advice where it passed the command on.
+// 駕駛員's advice where it passed the command on.
 import { Hourglass, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CrewPassedOn } from '@/ipc/types';
@@ -31,7 +31,7 @@ export function CommandSummary({
   );
 }
 
-/** 監工's advice on a command it passed on, or that it did not decide in time. */
+/** 駕駛員's advice on a command it passed on, or that it did not decide in time. */
 export function LeadAdvice({ passedOn }: { passedOn: CrewPassedOn }) {
   const { t } = useTranslation();
   const { advice } = passedOn;

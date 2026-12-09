@@ -137,7 +137,11 @@ fn every_request_but_the_first_refuses_a_field_it_does_not_know() {
     for request in sound_requests() {
         let mut value: Value = serde_json::from_slice(&request.encode().unwrap()).unwrap();
         value["addedLater"] = json!(true);
-        let decoded = ApiRequest::decode(request.method(), value.to_string().as_bytes());
+        let decoded = ApiRequest::decode_granted(
+            request.method(),
+            value.to_string().as_bytes(),
+            &api_support::chat::granted(),
+        );
         if request.method() == Method::GetComputer {
             assert!(decoded.is_ok());
         } else {
@@ -185,11 +189,112 @@ fn requests_refuse_kinds_and_values_they_do_not_know() {
             Method::AccountAvatar,
             json!({ "account": INSTANCE, "version": "a".repeat(65) }),
         ),
+        (
+            Method::RefreshPanel,
+            json!({ "chat": chat_json(), "part": "everything" }),
+        ),
+        (
+            Method::ChatSetting,
+            json!({ "chat": chat_json(), "key": "k", "action": { "kind": "theme" } }),
+        ),
+        (
+            Method::BranchChat,
+            json!({ "chat": chat_json(), "key": "k", "kind": "merge", "from": "i" }),
+        ),
+        (
+            Method::StartChat,
+            json!({
+                "account": INSTANCE, "folder": "f1", "key": "k", "text": "hi",
+                "worktree": { "base": "tag" },
+            }),
+        ),
+        (
+            Method::ChatPanel,
+            json!({ "chat": { "instance": INSTANCE, "session": "x", "path": "/" } }),
+        ),
     ];
+    let granted = api_support::chat::granted();
     for (method, value) in cases {
-        let decoded = ApiRequest::decode(method, value.to_string().as_bytes());
+        let decoded = ApiRequest::decode_granted(method, value.to_string().as_bytes(), &granted);
         assert!(decoded.is_err(), "{method:?} took {value}");
     }
+}
+
+#[test]
+fn a_newer_computers_conversation_answers_read_with_fallbacks() {
+    let mut panel = api_support::chat::panel_json();
+    panel["theme"] = json!("dark");
+    panel["plan"][0]["status"] = json!("blocked");
+    panel["commands"][0]["route"] = json!("sheet");
+    panel["tasks"][0]["kind"] = json!("cron");
+    panel["tasks"][0]["state"] = json!("paused");
+    panel["mcpServers"][0]["status"] = json!("sleeping");
+    panel["mcpServers"][0]["source"] = json!("remote");
+    panel["engine"]["engine"] = json!("api");
+    panel["outcomes"][0]["result"] = json!("partly");
+    let ApiResponse::ChatPanel(panel) =
+        ApiResponse::decode(Method::ChatPanel, panel.to_string().as_bytes()).unwrap()
+    else {
+        panic!("expected the panel");
+    };
+    use cm_remote::api::{
+        PanelMcpSource, PanelMcpStatus, PanelOutcomeResult, PanelPlanStatus, PanelTaskKind,
+        PanelTaskState, SlashRoute,
+    };
+    assert_eq!(panel.plan[0].status, PanelPlanStatus::Unknown);
+    assert_eq!(panel.commands[0].route, SlashRoute::Unknown);
+    assert_eq!(panel.tasks[0].kind, PanelTaskKind::Unknown);
+    assert_eq!(panel.tasks[0].state, PanelTaskState::Unknown);
+    let server = &panel.mcp_servers.as_ref().unwrap()[0];
+    assert_eq!(server.status, PanelMcpStatus::Unknown);
+    assert_eq!(server.source, Some(PanelMcpSource::Unknown));
+    assert_eq!(panel.engine.unwrap().engine, None);
+    assert_eq!(panel.outcomes[0].result, PanelOutcomeResult::Unknown);
+
+    let page = ApiResponse::decode(
+        Method::ToolDetail,
+        json!({ "detail": { "kind": "hologram" }, "output": "ok", "outputTotal": 2, "ttl": 1 })
+            .to_string()
+            .as_bytes(),
+    );
+    let Ok(ApiResponse::ToolDetail(page)) = page else {
+        panic!("expected a page");
+    };
+    assert_eq!(page.detail, Some(cm_chat_proto::ToolDetail::Unknown));
+    let removal = ApiResponse::decode(Method::RemoveWorktree, br#"{"outcome":"archived"}"#);
+    assert_eq!(
+        removal.unwrap(),
+        ApiResponse::RemoveWorktree(cm_remote::api::WorktreeRemoval::Unknown)
+    );
+    let status = ApiResponse::decode(
+        Method::WorktreeStatus,
+        br#"{"id":"w1","name":"a","merge":"rebased","path":"/x"}"#,
+    );
+    let Ok(ApiResponse::WorktreeStatus(status)) = status else {
+        panic!("expected the status");
+    };
+    assert_eq!(status.merge, cm_remote::api::WorktreeMerge::Unknown);
+
+    let changes = ApiEvent::decode(
+        StreamKind::Panel,
+        json!({ "chat": chat_json(), "revision": 4, "parts": [{ "part": "weather" }] })
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap();
+    let ApiEvent::Panel(changes) = changes else {
+        panic!("expected the panel's event");
+    };
+    assert_eq!(changes.parts, [cm_remote::api::PanelPart::Unknown]);
+    let mut panel = cm_remote::api::ChatPanel::empty(api_support::chat());
+    assert!(
+        !panel.apply(changes),
+        "a part it cannot read asks for the panel again"
+    );
+
+    let info: ComputerInfo = read(description(json!({ "features": ["crew2", "crew9"] })));
+    assert!(info.has(cm_remote::api::PhoneFeature::Crew2));
+    assert!(!info.has(cm_remote::api::PhoneFeature::Unknown));
 }
 
 #[test]

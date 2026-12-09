@@ -31,6 +31,7 @@ export function MockScenarios() {
   const membership = [
     { label: t('dev.authSignedOut'), run: () => scenarios.auth('signedOut') },
     { label: t('dev.authSignedOutOffline'), run: () => scenarios.auth('signedOutOffline') },
+    { label: t('dev.authEndedByServer'), run: () => scenarios.auth('endedByServer') },
     { label: t('dev.authSignedIn'), run: () => scenarios.auth('signedIn') },
     { label: t('dev.authSignedInOffline'), run: () => scenarios.auth('offline') },
     { label: t('dev.authOnline'), run: () => scenarios.auth('online') },

@@ -25,9 +25,9 @@ describe('a lead that nearly used up its usage with no one to take over', () => 
       now,
       'zh-TW',
     );
-    expect(toast?.title).toBe('「登入頁『改版』」的監工額度快用完了');
+    expect(toast?.title).toBe('「登入頁『改版』」的駕駛員額度快用完了');
     expect(toast?.description).toMatch(
-      /^Work 的 5 小時額度已用 92%，.+ 恢復，又沒有其他監工卡能接手，可以加一張或空出一張監工卡$/,
+      /^Work 的 5 小時額度已用 92%，.+ 恢復，又沒有其他駕駛員卡能接手，可以加一張或空出一張駕駛員卡$/,
     );
     expect(toast?.tone).toBe('warn');
   });
@@ -37,15 +37,16 @@ describe('a lead that nearly used up its usage with no one to take over', () => 
     const said = (language: string) =>
       leadNoticeToast(weekly, i18n.getFixedT(language), now, language);
     expect(said('zh-CN')).toMatchObject({
-      title: '“Sign-in”的监工额度快用完了',
-      description: '监工的每周额度已用 95%，又没有其他监工卡能接手，可以加一张或空出一张监工卡',
+      title: '“Sign-in”的驾驶员额度快用完了',
+      description:
+        '驾驶员的每周额度已用 95%，又没有其他驾驶员卡能接手，可以加一张或空出一张驾驶员卡',
     });
     expect(said('en')).toMatchObject({
-      title: 'The lead of “Sign-in” is nearly out of usage',
+      title: 'The pilot of “Sign-in” is nearly out of usage',
       description:
-        'Lead has used 95% of its weekly usage, and no other lead card can take over: add or free another lead card',
+        'Pilot has used 95% of its weekly usage, and no other pilot card can take over: add or free another pilot card',
     });
-    expect(said('ja')?.description).toMatch(/^監督の週間枠を 95% 使用、/);
+    expect(said('ja')?.description).toMatch(/^パイロットの週間枠を 95% 使用、/);
   });
 
   it('is only about a lead', () => {

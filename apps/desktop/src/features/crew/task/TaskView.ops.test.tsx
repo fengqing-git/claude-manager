@@ -56,14 +56,14 @@ describe('a command to approve', () => {
     expect(await screen.findByText('已核准，前端會執行')).toBeInTheDocument();
   });
 
-  it('waits for 監工 until the person decides it', async () => {
+  it('waits for 駕駛員 until the person decides it', async () => {
     const { user, call } = open('th0009', {
       prepare: (crew) => {
         const { question } = crew.task('th0009');
         if (question) question.to = 'lead';
       },
     });
-    const card = await region(await findTask('部署登入頁預覽'), '在等監工核准指令');
+    const card = await region(await findTask('部署登入頁預覽'), '在等駕駛員核准指令');
     expect(within(card).queryByRole('button', { name: '核准執行' })).toBeNull();
     await user.click(within(card).getByRole('button', { name: '我來決定' }));
     await user.type(within(card).getByRole('textbox', { name: '附註（可不填）' }), '先別部署');
@@ -80,7 +80,7 @@ describe('a command to approve', () => {
 describe('a command with the member’s summary', () => {
   const summary = '只把 dist/ 上傳到預覽站台，不動正式站。風險低。';
 
-  it('leads with the summary and 監工’s advice, the whole command a press away', async () => {
+  it('leads with the summary and 駕駛員’s advice, the whole command a press away', async () => {
     const { user } = open('th0009', {
       prepare: (crew) => {
         const { question } = crew.task('th0009');
@@ -96,7 +96,7 @@ describe('a command with the member’s summary', () => {
     const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
     expect(card).toHaveTextContent('前端的說明');
     expect(card).toHaveTextContent(summary);
-    expect(card).toHaveTextContent('監工建議核准預覽站台本來就是給人看的');
+    expect(card).toHaveTextContent('駕駛員建議核准預覽站台本來就是給人看的');
     expect(card).not.toHaveTextContent('pnpm run deploy:preview');
     expect(within(card).getByRole('button', { name: '核准執行' })).toBeInTheDocument();
     const reveal = within(card).getByRole('button', { name: '顯示完整指令' });
@@ -104,14 +104,14 @@ describe('a command with the member’s summary', () => {
     await user.click(reveal);
     expect(card).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
     const words = card.textContent ?? '';
-    expect(words.indexOf('監工建議核准')).toBeLessThan(words.indexOf('pnpm run deploy:preview'));
+    expect(words.indexOf('駕駛員建議核准')).toBeLessThan(words.indexOf('pnpm run deploy:preview'));
     expect(within(card).getByRole('button', { name: '收起指令' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
   });
 
-  it('says so when 監工 did not decide in time', async () => {
+  it('says so when 駕駛員 did not decide in time', async () => {
     open('th0009', {
       prepare: (crew) => {
         const { question } = crew.task('th0009');
@@ -121,7 +121,7 @@ describe('a command with the member’s summary', () => {
       },
     });
     const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
-    expect(card).toHaveTextContent('監工 10 分鐘內沒有決定，改由你決定');
+    expect(card).toHaveTextContent('駕駛員 10 分鐘內沒有決定，改由你決定');
     expect(card).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
     expect(within(card).queryByRole('button', { name: '顯示完整指令' })).toBeNull();
   });
@@ -222,7 +222,7 @@ describe('a hand-in', () => {
 
   it('is marked by hand where no command tells how it went', async () => {
     const { user, call } = open('th0003');
-    const card = await region(await findTask('帳號鎖定通知'), '已交件，等你或監工標記結果');
+    const card = await region(await findTask('帳號鎖定通知'), '已交件，等你或駕駛員標記結果');
     await user.click(within(card).getByRole('button', { name: '標記為已併' }));
     await user.type(within(card).getByRole('textbox'), 'abc1234{Enter}');
     expect(call).toHaveBeenCalledWith('crew.handIn', {

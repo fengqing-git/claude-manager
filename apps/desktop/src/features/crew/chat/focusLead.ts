@@ -1,4 +1,4 @@
-// Moving the keyboard to 監工's message box from elsewhere on the page: the box of the goal that is
+// Moving the keyboard to 駕駛員's message box from elsewhere on the page: the box of the goal that is
 // named takes the focus, once it shows.
 import { type RefObject, useEffect } from 'react';
 
@@ -24,7 +24,7 @@ const takes = (target: Target, goal: string | undefined) =>
   goal === undefined || target.goal === goal;
 
 /**
- * Asks 監工's box for `goal` (any box when none is named) to take the focus: now if it shows,
+ * Asks 駕駛員's box for `goal` (any box when none is named) to take the focus: now if it shows,
  * else as soon as it mounts, unless that takes longer than a moment.
  */
 export function requestLeadFocus(goal?: string): void {
@@ -37,7 +37,7 @@ export function requestLeadFocus(goal?: string): void {
   pending = { goal, at: Date.now() };
 }
 
-/** 監工's box for `goal`: takes the focus when asked, including just before it mounted. */
+/** 駕駛員's box for `goal`: takes the focus when asked, including just before it mounted. */
 export function useLeadFocusTarget(field: RefObject<HTMLElement | null>, goal?: string): void {
   useEffect(() => {
     const target: Target = {

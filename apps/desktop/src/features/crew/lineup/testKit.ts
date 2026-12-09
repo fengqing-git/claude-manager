@@ -28,7 +28,7 @@ export function resetCrew(): void {
 
 /** A card's whole-card button, by the name it starts with. */
 export const findCard = (name: string) =>
-  screen.findByRole('button', { name: new RegExp(`^${name}，(監工，)?由`) });
+  screen.findByRole('button', { name: new RegExp(`^${name}，(駕駛員，)?由`) });
 
 const cardLabels = () =>
   [...document.querySelectorAll('[data-card]')].map(

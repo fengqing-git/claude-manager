@@ -27,6 +27,9 @@ same! {
         SignedOut ProgramMissing VersionNotAllowed NeedsAuthorization CannotStart;
         OrgSettings as CannotStart
     }
+    problem_as_is: CrewProblem => CrewProblem {
+        SignedOut ProgramMissing VersionNotAllowed NeedsAuthorization CannotStart OrgSettings
+    }
     quota_window: TeamQuotaWindow => CrewQuotaWindow { FiveHour Weekly }
     quota_source: TeamQuotaSource => CrewQuotaSource { ClaudeCode CodexRecords AgentCommand Vendor }
     icon: TeamRoleIcon => CrewIcon {
@@ -40,8 +43,7 @@ same! {
     goal_state: CrewGoalState => CrewGoalState { Starting Running Idle Waiting }
     goal_wait: CrewGoalWaitReason => CrewGoalWaitReason {
         NoLead SeatsFull Resting SignedOut NeedsAuthorization Held FolderNotShared ClaudeNotReady
-        Unavailable Paused Memory;
-        Chats as SeatsFull
+        Unavailable Paused Memory Chats
     }
     goal_wait_why: CrewGoalWaitWhy => CrewGoalWaitWhy {
         TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared
@@ -52,6 +54,11 @@ same! {
         Rerouted Escalated;
         RecordTooLarge as Unavailable
         StartedAnew as Unknown
+        NearlyFull as Unknown
+    }
+    handover_as_is: TeamHandoverCause => CrewHandoverCause {
+        WeeklyLimit FiveHourLimit Failures SignInEnded MemberHeld MemberRemoved Unavailable
+        Rerouted Escalated RecordTooLarge StartedAnew;
         NearlyFull as Unknown
     }
     landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
@@ -68,6 +75,9 @@ same! {
         Condition as Unknown
         HandIn as Dependency
     }
+    wait_as_is: CrewWaitReason => CrewWaitReason {
+        Dependency Seat Resting Memory Capacity Paused Folder Quota Chats Condition HandIn
+    }
     shortage: CrewShortage => CrewShortage { Computer Linux Connections Files }
     question_to: CrewQuestionTo => CrewQuestionTo { Lead You }
     stop: CrewStopReason => CrewStopReason {
@@ -79,29 +89,44 @@ same! {
     speaker: CrewSpeaker => CrewSpeaker { You Lead Member }
     history: CrewEventKind => CrewHistoryKind {
         Created Started Resumed Asked Answered Messaged Note Rested Retried Nudged Stopped
-        Reported Moved Merged MergeConflict Closed Kept;
-        Forked as Note
-        HandedIn as Note
-        Returned as Note
-        Waits as Note
-        Approved as Answered
-        Denied as Answered
-        Woke as Resumed
-        SentBack as Messaged
+        Reported Moved Merged MergeConflict Closed Kept Forked HandedIn Returned Waits Approved
+        Denied Woke SentBack
     }
     delivery: CrewDelivery => CrewDelivery { NextStep Interrupts TurnEnd Resumes WithStart }
     delivery_state: TeamDeliveryState => CrewDeliveryState { Queued Sent Delivered Failed }
-    merge_result: CrewMergeResult => CrewMergeResult {
-        Merged Nothing Conflict Refused;
-        // With `isHandedIn`: a phone that does not know it reads that it went.
-        HandedIn as Merged
-    }
+    merge_result: CrewMergeResult => CrewMergeResult { Merged Nothing Conflict Refused HandedIn }
     lineup_state: TeamLineupState => CrewLineupState { Pending Applied Dismissed Superseded }
     transcript_speaker: TeamSpeaker => CrewTranscriptSpeaker {
         Leader User Helper Check Reviewer
     }
     output_stream: TeamOutputStream => CrewOutputStream { Stdout Stderr }
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
+    question_kind: CrewQuestionKind => CrewQuestionKind { Permission Plan Terminal Command }
+    stop_cause: CrewStopCause => CrewStopCause {
+        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut
+    }
+    standing: CrewStanding => CrewReportStanding {
+        Done Unverified WaitingExternal NeedsDecision Failed
+    }
+    verdict: CrewVerdict => CrewVerdict { Ready FixThenMerge }
+    hand_in_state: CrewHandInState => CrewHandInState {
+        Sending Queued Verifying Merged Rejected Withdrawn
+    }
+    watch_state: CrewWatchState => CrewWatchState { Pending Met Expired Cancelled }
+    ask_kind: CrewAskKind => CrewAskKind { Question Report; NewGoal as Unknown }
+    inbox_kind: CrewInboxKind => CrewInboxKind {
+        Question Approval Ask Report Merge HandIn Lineup Folder SignIn Authorize OrgSettings
+        LeadMenu ChatCard;
+        NewGoal as Unknown
+    }
+    job_state: CrewJobState => CrewJobState { Running Exited Lost }
+    diff_status: CrewDiffStatus => CrewDiffStatus {
+        Added Modified Deleted Renamed Copied TypeChanged
+    }
+    worktree_state: CrewWorktreeState => CrewWorktreeState {
+        Active Done HandIn Kept Merged Spare Unknown
+    }
+    day: CrewDay => CrewDay { Today Yesterday }
 }
 
 /// What a phone writes; its reading refused what this version does not know.
@@ -125,6 +150,19 @@ back! {
         Slate Red Orange Amber Green Teal Blue Indigo Violet Pink
     }
     closed_from: CrewClosedHow => CrewClosedHow { Merged Accepted Kept Discarded }
+    batch_from: CrewBatchAction => CrewBatchAction { Send Close Move Stop First Continue }
+    day_from: CrewDay => CrewDay { Today Yesterday }
+}
+
+/// What the person does about a hand-in; 「不用等」 is the computer's `dont_wait`.
+pub(crate) fn hand_in_step_from(step: phone::CrewHandInStep) -> Option<local::CrewHandInStep> {
+    Some(match step {
+        phone::CrewHandInStep::Withdraw => local::CrewHandInStep::Withdraw,
+        phone::CrewHandInStep::Release => local::CrewHandInStep::DontWait,
+        phone::CrewHandInStep::MarkMerged => local::CrewHandInStep::MarkMerged,
+        phone::CrewHandInStep::MarkRejected => local::CrewHandInStep::MarkRejected,
+        phone::CrewHandInStep::Unknown => return None,
+    })
 }
 
 pub(crate) fn engine(engine: local::ClaudeEngine) -> cm_chat_proto::EngineId {

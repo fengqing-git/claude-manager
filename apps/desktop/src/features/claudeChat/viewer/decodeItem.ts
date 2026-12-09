@@ -64,6 +64,7 @@ function readBody(value: unknown): ItemBody | null {
         ...optional('textTotal', count(value.textTotal)),
         images: readImages(value.images),
         fromQueue: value.fromQueue === true,
+        ...(value.isReport === true ? { isReport: true } : {}),
         ...optional('ref', str(value.ref)),
       };
     }

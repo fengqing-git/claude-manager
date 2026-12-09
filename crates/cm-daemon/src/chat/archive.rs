@@ -53,8 +53,34 @@ pub(crate) enum Location {
     Nowhere,
 }
 
+/// What Claude's own work at once may be in an account, and what holds a place in it now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct TaskLoad {
+    /// The account's 「同時進行的任務」; none while it is automatic.
+    pub(crate) limit: Option<u32>,
+    /// Sub-sessions and 協作's work running in it.
+    pub(crate) load: usize,
+}
+
 #[async_trait]
 pub(crate) trait Archive: Send + Sync {
+    /// What Claude's own work at once may be in `instance`, and what runs of it now.
+    async fn task_load(&self, _instance: cm_model::InstanceId) -> TaskLoad {
+        TaskLoad::default()
+    }
+    /// Keeps that `session` is a sub-session of `parent`, started with `title`.
+    async fn link(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+        _parent: &str,
+        _title: &str,
+    ) {
+    }
+    /// The conversation `session` was started from, as the account keeps its links.
+    async fn parent_of(&self, _instance: cm_model::InstanceId, _session: &str) -> Option<String> {
+        None
+    }
     async fn recent(
         &self,
         instance: Option<InstanceId>,
@@ -208,6 +234,48 @@ pub(crate) fn from_history(error: &cm_conversations::history::HistoryError) -> A
 
 #[async_trait]
 impl Archive for DaemonArchive {
+    async fn task_load(&self, instance: cm_model::InstanceId) -> TaskLoad {
+        let Ok(daemon) = self.daemon() else {
+            return TaskLoad::default();
+        };
+        let limit = crate::resolve::instance(&daemon, &instance.to_string())
+            .await
+            .ok()
+            .and_then(|instance| instance.task_limit);
+        TaskLoad {
+            limit,
+            load: daemon.team.sub_session_count(instance),
+        }
+    }
+
+    async fn link(&self, instance: cm_model::InstanceId, session: &str, parent: &str, title: &str) {
+        let Ok(daemon) = self.daemon() else {
+            return;
+        };
+        let params = cm_proto::LinkConversation {
+            instance: instance.to_string(),
+            session: session.to_owned(),
+            parent: Some(parent.to_owned()),
+            title: Some(title.to_owned()),
+        };
+        if let Err(error) = crate::conversations::link(&daemon, params).await {
+            tracing::warn!(code = ?error.code, "a sub-session could not be linked to its conversation");
+        }
+    }
+
+    async fn parent_of(&self, instance: cm_model::InstanceId, session: &str) -> Option<String> {
+        let daemon = self.daemon().ok()?;
+        let links = daemon
+            .store
+            .call(move |store| store.conversation_links(instance))
+            .await
+            .ok()?;
+        links
+            .into_iter()
+            .find(|link| link.session == session)
+            .map(|link| link.parent)
+    }
+
     async fn recent(
         &self,
         instance: Option<InstanceId>,

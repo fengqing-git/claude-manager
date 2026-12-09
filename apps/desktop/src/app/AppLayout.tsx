@@ -1,7 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
 import { type CSSProperties, useState } from 'react';
 import { useFollowProxyRegion } from '@/features/accounts/useFollowProxyRegion';
-import { useAccountTasksFeed } from '@/features/claudeChat/subSession/useAccountTasksFeed';
 import { ConversationSyncNotice } from '@/features/conversations/ConversationSyncNotice';
 import { useCrewAttention } from '@/features/crew/attention/useCrewAttention';
 import { useClaudeReportToasts } from '@/features/feedback/useClaudeReportToasts';
@@ -36,7 +35,6 @@ export function AppLayout() {
   useOrphanTabs();
   useCrewAttention();
   useFollowProxyRegion();
-  useAccountTasksFeed();
   const { sidebarCollapsed, sidebarWidth } = useUiPreferences();
   // While the edge is dragged the sidebar follows it; the preference changes on release.
   const [preview, setPreview] = useState<SidebarSize | null>(null);

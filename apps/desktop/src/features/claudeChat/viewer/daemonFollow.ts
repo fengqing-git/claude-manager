@@ -1,7 +1,7 @@
 // What the rest of the chat keeps following on a tab on the daemon's engine, as it follows the
-// app's own bridge: each message and each turn's end for sub-sessions, the session's title and
-// own id, the folder's past sessions, the worktree the session's directory is in. Only what
-// events added counts; a snapshot is the past, already followed or never seen live.
+// app's own bridge: each message and each turn's end, the session's title and own id, the
+// folder's past sessions, the worktree the session's directory is in. Only what events added
+// counts; a snapshot is the past, already followed or never seen live.
 import type { ChatDesktop } from '@/ipc/types';
 import type { ChatPane } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -10,7 +10,6 @@ import { holdOwnSession } from '../ownSession';
 import { rememberSessionEffort } from '../prefs/sessionEffort';
 import type { RewindPoint } from '../rewind/rewindActions';
 import { askSessionTitle } from '../sessionTitle';
-import { followSubSessionEvent } from '../subSession/subSessionActions';
 import { isRecord } from '../wireValues';
 import { noteLaunchTookMessage } from '../worktree/worktreeLaunch';
 import { followHello, followSession } from '../worktree/worktreeSession';
@@ -19,9 +18,7 @@ import { withView } from './daemonState';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
 import { activateView, setViewRewind, showViewPane } from './viewState';
 
-export type AddedItem =
-  | { kind: 'user'; text: string; images: number }
-  | { kind: 'turnEnd'; reason: string };
+export type AddedItem = { kind: 'user'; text: string } | { kind: 'turnEnd' };
 
 /**
  * The items the events from `before` up to `upTo` added, in order: what is followed live. Events
@@ -37,24 +34,13 @@ export function itemsAddedIn(source: unknown, before: number, upTo: number): Add
     if (body?.kind !== 'itemAdded' || !isRecord(body.item) || !isRecord(body.item.body)) continue;
     const item = body.item.body;
     if (item.kind === 'user' && typeof item.text === 'string') {
-      added.push({
-        kind: 'user',
-        text: item.text,
-        images: Array.isArray(item.images) ? item.images.length : 0,
-      });
+      added.push({ kind: 'user', text: item.text });
     } else if (item.kind === 'turnEnd') {
-      added.push({ kind: 'turnEnd', reason: typeof item.reason === 'string' ? item.reason : '' });
+      added.push({ kind: 'turnEnd' });
     }
   }
   return added;
 }
-
-/** The contract's words for how a turn ended, as the bridge's `turn_end` says them. */
-const REASONS: Readonly<Record<string, string>> = {
-  done: 'answer',
-  stopped: 'aborted',
-  error: 'error',
-};
 
 export function followAdded(tabId: string, added: readonly AddedItem[]): void {
   for (const item of added) {
@@ -66,10 +52,7 @@ export function followAdded(tabId: string, added: readonly AddedItem[]): void {
       // The conversation moved on: going back to before a prompt is no longer on offer.
       useChatStore.getState().setPendingRewind(tabId, null);
       followSession(tabId, event);
-      followSubSessionEvent(tabId, { ...event, images: item.images });
     } else {
-      const reason = REASONS[item.reason] ?? 'other';
-      followSubSessionEvent(tabId, { kind: 'turn_end', turn: '', reason, detail: '' });
       // Taken up again later, the session starts at the effort it ran at.
       const chat = useChatStore.getState().chats[tabId];
       if (chat) rememberSessionEffort(chat.sessionId, chat.effort);

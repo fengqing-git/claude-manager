@@ -16,6 +16,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::fit;
+use crate::remote::api::session::Given;
 use crate::remote::api::work::Work;
 use crate::remote::crew::Crews;
 use crate::remote::crew::view::View;
@@ -46,6 +47,9 @@ enum Key {
     Task(String),
     Lineup(String),
     Handbook(String),
+    Inbox(String),
+    Watch(String),
+    Job(String),
 }
 
 type Changes = BTreeMap<Key, CrewChange>;
@@ -76,9 +80,10 @@ fn locked(state: &Mutex<State>) -> MutexGuard<'_, State> {
 }
 
 impl Feed {
-    pub(super) fn start(crews: &Arc<dyn Crews>, work: &mut Work, wake: Wake) -> Self {
+    pub(super) fn start(crews: &Arc<dyn Crews>, work: &mut Work, wake: Wake, given: Given) -> Self {
         let state = Arc::new(Mutex::new(State::default()));
-        let following = follow(Arc::clone(crews), crews.events(), Arc::clone(&state), wake);
+        let events = crews.events();
+        let following = follow(Arc::clone(crews), events, Arc::clone(&state), wake, given);
         let task = work.spawn(following);
         Self { state, task }
     }
@@ -195,7 +200,10 @@ impl State {
             CrewChange::Goal { goal } => goal.project != project,
             CrewChange::Task { task } => task.project != project,
             CrewChange::Lineup { lineup } => lineup.project != project,
-            CrewChange::Handbook { project: of, .. } => of != project,
+            CrewChange::Handbook { project: of, .. }
+            | CrewChange::Inbox { project: of }
+            | CrewChange::Watch { project: of }
+            | CrewChange::Job { project: of } => of != project,
             _ => true,
         };
         self.pending.retain(|_, change| is_other(change));
@@ -321,6 +329,25 @@ impl State {
                 self.told_workers = workers;
                 self.say_workers(view);
             }
+            // Only that they changed: a phone with `crew2` reads them again.
+            Event::CrewInbox(inbox) if view.crew2 => self.hold(
+                Key::Inbox(inbox.project.clone()),
+                CrewChange::Inbox {
+                    project: inbox.project,
+                },
+            ),
+            Event::CrewWatch(watch) if view.crew2 => self.hold(
+                Key::Watch(watch.project.clone()),
+                CrewChange::Watch {
+                    project: watch.project,
+                },
+            ),
+            Event::CrewJob(job) if view.crew2 => self.hold(
+                Key::Job(job.project.clone()),
+                CrewChange::Job {
+                    project: job.project,
+                },
+            ),
             // Which sign-in an account works with may have changed.
             Event::InstanceChanged(_) | Event::InstanceStatus(_) if self.workers.is_some() => {
                 self.say_workers(view);
@@ -364,6 +391,7 @@ async fn follow(
     mut events: broadcast::Receiver<Event>,
     state: Arc<Mutex<State>>,
     wake: Wake,
+    given: Given,
 ) {
     let mut last = None::<Instant>;
     let mut flush_at = None::<Instant>;
@@ -373,6 +401,10 @@ async fn follow(
         let mut missed = Vec::new();
         tokio::select! {
             event = events.recv() => {
+                // What `computer.get` gave may change while the phone watches.
+                if let Some(view) = &mut view {
+                    view.crew2 = super::is_crew2(&given);
+                }
                 let mut state = locked(&state);
                 let is_due = match (event, &view) {
                     (Ok(event), Some(view)) => state.heard(event, view),

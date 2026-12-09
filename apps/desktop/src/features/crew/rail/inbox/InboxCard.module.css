@@ -226,7 +226,7 @@
   line-height: 18px;
 }
 
-/* How soon 監工 needs it: a word for what is not of normal urgency, then by when. */
+/* How soon 駕駛員 needs it: a word for what is not of normal urgency, then by when. */
 .due {
   display: flex;
   flex-wrap: wrap;

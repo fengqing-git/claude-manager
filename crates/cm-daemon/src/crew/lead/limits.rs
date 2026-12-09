@@ -1,6 +1,6 @@
-//! Why a 監工 cannot go on: a turn that ended on a usage limit or a sign-in, as Claude Code
+//! Why a 駕駛員 cannot go on: a turn that ended on a usage limit or a sign-in, as Claude Code
 //! worded it (with the tasks' reading of its reset time, `team/cause.rs`), and the accounts
-//! passed over for a while because of it. 監工 changes hands on any limit at once.
+//! passed over for a while because of it. 駕駛員 changes hands on any limit at once.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};

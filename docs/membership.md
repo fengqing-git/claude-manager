@@ -45,8 +45,9 @@ Claude Manager 要先登入才能建立或啟動帳號：email 與驗證碼，�
   - refresh 前先把手上的登入寫回祕密儲存。寫不進去（例如磁碟已滿、鑰匙圈拒絕）就不 refresh，回 `keychain_failed`／`keychain_denied`；背景同步把它當成暫時連不上伺服器，每分鐘再試，帳號照常執行。
   - 換到的新 refresh token 寫不進去時留在記憶體照用，每次 tick 重試，daemon 停止前再試一次；都失敗時記錄錯誤，下次啟動會要求重新登入。
   - 登出例外：不必存得下也會 refresh，好通知伺服器結束工作階段。
-  - 伺服器一回答就忘掉舊的 refresh token，所以 refresh 的回答一定要收下：送出後就算發起的一方不等了（登出只等 5 秒、daemon 正在停止），也照樣等到回答、把新的 refresh token 存好，其他要用 token 的請求排在後面；回答最多等 90 秒，比一般請求長。回答始終沒到（連線在伺服器回答後中斷）時，手上的舊 refresh token 下次送出會被當成重複使用，整個工作階段被撤銷，這種情況只能靠伺服器端的寬限處理。
-- 伺服器回 `unauthorized`（refresh 失敗）、`session_revoked`、`user_banned` 時，這台電腦立刻登出：刪掉祕密、`state.json`、頭像快取。
+  - 伺服器一回答就忘掉舊的 refresh token，所以 refresh 的回答一定要收下：送出後就算發起的一方不等了（登出只等 5 秒、daemon 正在停止），也照樣等到回答、把新的 refresh token 存好，其他要用 token 的請求排在後面；回答最多等 90 秒，比一般請求長，這 90 秒照實際經過的時間算（含睡眠）。回答沒到時絕不換掉手上的 refresh token：下次照樣送同一張，伺服器在輪替後 5 分鐘內收下這台裝置送回的舊 token（伺服器 `docs/api.md` 的 refresh），超過就當成重複使用，撤銷整個工作階段。
+  - 睡眠（`auth/wake.rs`，模擬執行環境不聽系統的睡眠通知）：系統說要睡時不再開始 refresh（回 `server_unreachable`，照暫時連不上處理），正在等回答的 refresh 最多讓系統多等 0.9 秒。醒來後第一個 refresh 先等伺服器回答過任何請求（沒有就自己問 `/healthz`，每 2 秒一次、最多 30 秒）。送出 refresh 後電腦睡過（系統說醒了，或實際經過的時間比醒著的時間多 5 秒以上）就不再等那個回答，網路回來後立刻用同一張 refresh token 再送一次（一次 refresh 最多送 3 次）。
+- 伺服器回 `unauthorized`（refresh 失敗）、`session_revoked`、`user_banned` 時，這台電腦立刻登出：刪掉祕密、`state.json`、頭像快取。原因（`session_revoked` 的 `params.reason`：`refresh_reuse`、`admin`、`removed`（伺服器存的是 `device_removed`，兩種都認）、`banned`；伺服器另有 `signed_out`、`computer_signed_out`、`signed_in_again`（手機或自己登出的工作階段），電腦遇到時和沒說一樣算「未知」；`user_banned`；`unauthorized` 是過期；其他或沒說是「未知」）與當時配對的手機數記在 `<資料>/auth/ended.json`，`AuthStatus.ended` 在登出狀態下帶著它，登入畫面據此說明為什麼、配對的手機也一起登出、重新登入後到「設定 › 手機」重新加入；在這裡登出或重新登入就刪掉。
 - 登出時盡量通知伺服器（5 秒），不管成功與否都在本機登出。
 
 ## 伺服器簽的文件

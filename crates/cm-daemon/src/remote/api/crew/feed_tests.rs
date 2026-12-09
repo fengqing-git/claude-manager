@@ -86,7 +86,8 @@ async fn watching_a_crew(is_readable: bool) -> Following {
     let wake = Wake(Arc::new(Notify::new()));
     let mut work = Work::new(wake.clone());
     let crews = Arc::clone(&played) as Arc<dyn Crews>;
-    let mut feed = Feed::start(&crews, &mut work, wake);
+    let given = Arc::new(std::sync::Mutex::new(cm_remote::api::Granted::none()));
+    let mut feed = Feed::start(&crews, &mut work, wake, given);
     feed.watch();
     Following {
         fixture,

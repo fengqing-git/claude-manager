@@ -1,11 +1,11 @@
-// The one door to a tab's conversation for what is not the conversation itself: sub-sessions,
-// worktrees, rewinding and forking, history, mentions, titles, tasks. Each goes through the
+// The one door to a tab's conversation for what is not the conversation itself: worktrees,
+// rewinding and forking, history, mentions, titles, tasks. Each goes through the
 // daemon's `chat.ask` and `chat.desktopCommand` (`stage2.md`, 前端); the questions keep the
 // bridge's own shapes, which the daemon passes on.
 import type { BridgeCommand, BridgeMessage } from './protocol';
 import { requestIdOf } from './requestIds';
 import { askFor, askOnTab, daemonPort, detachDaemonPort, isAskable } from './viewer/daemonAsk';
-import { desktopCommand, stop } from './viewer/daemonCommands';
+import { stop } from './viewer/daemonCommands';
 import {
   askWorktree,
   type BridgePort,
@@ -16,7 +16,6 @@ import {
 /** What answers each question the view asks with an id of its own. */
 export interface Answers {
   list_files: Extract<BridgeMessage, { type: 'files' | 'files_failed' }>;
-  notes_folder: Extract<BridgeMessage, { type: 'notes_folder' | 'notes_failed' }>;
 }
 
 export type Asked = keyof Answers;
@@ -46,12 +45,11 @@ let nextQuestion = 1;
 
 const ANSWER_TYPES: Readonly<Record<Asked, readonly string[]>> = {
   list_files: ['files', 'files_failed'],
-  notes_folder: ['notes_folder', 'notes_failed'],
 };
 
 /**
  * Asks the tab's conversation one question and resolves to its answer: about the repository, or
- * one the view itself asks (files, the notes folder). Null when no answer came.
+ * one the view itself asks (files). Null when no answer came.
  */
 export function ask<Q extends WorktreeQuestion>(
   tabId: string,
@@ -85,21 +83,4 @@ export function ask(
  */
 export function detach(tabId: string): BridgePort | null {
   return detachDaemonPort(tabId);
-}
-
-/** Answers what Claude asked the app itself (`app_request`, a sub-session's start). */
-export function answerAppRequest(
-  tabId: string,
-  request: string,
-  decision: 'allow' | 'deny',
-  answers: Record<string, unknown>,
-  message?: string,
-): void {
-  void desktopCommand(tabId, 'app', {
-    kind: 'answerAppRequest',
-    request,
-    decision,
-    answers,
-    ...(message ? { message } : {}),
-  });
 }

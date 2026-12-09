@@ -1,6 +1,6 @@
-// What waits for the person beyond one member's wait: 監工's questions and reports, a merge to
+// What waits for the person beyond one member's wait: 駕駛員's questions and reports, a merge to
 // agree to, a lineup to look at, a folder or sign-in to give, settings that do not load, and a
-// card or menu 監工 waits at.
+// card or menu 駕駛員 waits at.
 import {
   FolderLock,
   GitMerge,
@@ -28,7 +28,7 @@ import type { CardProps } from './cardSetting';
 import styles from './InboxCard.module.css';
 import { useAnswers } from './useAnswers';
 
-/** From 監工, about a goal: pressed it shows the conversation. */
+/** From 駕駛員, about a goal: pressed it shows the conversation. */
 function LeadHead({
   item,
   setting,
@@ -129,7 +129,7 @@ export function MergeCard({ item, setting }: CardProps) {
   );
 }
 
-/** A lineup, or what 監工 waits for in its conversation: one press goes there. */
+/** A lineup, or what 駕駛員 waits for in its conversation: one press goes there. */
 export function GoToChatCard({ item, setting }: CardProps) {
   const { t } = useTranslation();
   const id = item.goal;

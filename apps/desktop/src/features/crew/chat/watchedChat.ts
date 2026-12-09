@@ -1,4 +1,4 @@
-// A conversation on the daemon's chat engine that is no terminal tab: a goal's 監工 conversation,
+// A conversation on the daemon's chat engine that is no terminal tab: a goal's 駕駛員 conversation,
 // or an account's on one task. The chat's own viewer, link and watch, under a key of its own; the
 // chat's transcript and cards read it as they read a tab. When another account takes it up its
 // `chat` changes and the viewer starts afresh there.

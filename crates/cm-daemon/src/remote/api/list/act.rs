@@ -160,6 +160,7 @@ fn as_start(request: StartInProject) -> StartConversation {
         mode: request.mode,
         confirm_dangerous: request.confirm_dangerous,
         model: request.model,
+        worktree: request.worktree,
     }
 }
 
@@ -221,7 +222,7 @@ impl Session {
         );
         let feeds = Arc::clone(&self.shared.lists);
         let key = self.list_key(request.account, true);
-        let allowed = Arc::clone(&self.allowed);
+        let (allowed, given) = (Arc::clone(&self.allowed), Arc::clone(&self.given));
         let (keep, phone, name) = (self.keep.clone(), self.phone, self.name.clone());
         self.later(Job::Free(Box::pin(async move {
             let request = as_start(request);
@@ -248,7 +249,7 @@ impl Session {
                 start(
                     chats,
                     machine,
-                    &allowed,
+                    (&allowed, &given),
                     phone,
                     &name,
                     request,

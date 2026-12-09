@@ -1,4 +1,4 @@
-// What a slash command typed to 監工 does on the 協作 page, whose conversation has its terminal
+// What a slash command typed to 駕駛員 does on the 協作 page, whose conversation has its terminal
 // behind a switch. Commands that open a menu in the terminal would hold it where nobody sees: the ones
 // the app answers itself show its own panel (`/mcp`, `/usage`, `/context`, `/cost`), the others go
 // in with the terminal showing, as a chat tab shows its terminal for them.

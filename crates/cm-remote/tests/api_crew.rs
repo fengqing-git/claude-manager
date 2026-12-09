@@ -126,7 +126,11 @@ fn a_newer_computers_words_read_as_unknown_and_its_fields_are_left_aside() {
                             | "by"
                             | "engine"
                     );
-                    if is_word && value.is_string() {
+                    // A time is not a word, whatever its field is called.
+                    let is_time = value
+                        .as_str()
+                        .is_some_and(|text| text.parse::<cm_chat_proto::Timestamp>().is_ok());
+                    if is_word && value.is_string() && !is_time {
                         *value = json!("addedLater");
                     } else {
                         newer(value);
@@ -457,7 +461,11 @@ impl Pair {
             protocol: 1,
             capabilities: cm_chat_proto::Capability::V1.to_vec(),
         };
-        pair.call(GetComputer { chat: hello }).unwrap();
+        pair.call(GetComputer {
+            chat: hello,
+            features: Vec::new(),
+        })
+        .unwrap();
         pair.computer.calls.clear();
         pair
     }

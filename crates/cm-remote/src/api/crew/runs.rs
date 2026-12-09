@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::api::limits::CREW_RUNS_BYTES;
 use crate::redact::Length;
 
-/// The model, effort and speed of a task: as its program said, else as 監工 or its card chose,
+/// The model, effort and speed of a task: as its program said, else as 駕駛員 or its card chose,
 /// else an agent's own settings and, as far as it was read, its own list. What only its worker
 /// knows is left out: it reads as its default. `Debug` shows how long each is.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

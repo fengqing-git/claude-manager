@@ -243,7 +243,7 @@ describe('設定 › 手機', () => {
     const fullAccess = within(sheet).getByRole('switch', { name: '使用完整訪問權限' });
     expect(fullAccess).not.toBeChecked();
     expect(fullAccess).toHaveAccessibleDescription(
-      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能指揮協作：對監工與成員說話、派工、合併、修改專案與成員。也能刪除對話（刪了不能復原）。',
+      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能改變對話：送斜線指令、切換推理強度、快速模式與輸出風格、倒回與分岔、開始子對話、開新的 worktree 或移除 worktree。也能指揮協作：對駕駛員與成員說話、派工、合併、核准成員的指令、修改專案與成員、清理舊版 worktree。也能刪除對話（刪了不能復原）。',
     );
     await user.click(fullAccess);
     let confirm = await screen.findByRole('alertdialog', {
@@ -251,7 +251,7 @@ describe('設定 › 手機', () => {
     });
     expect(
       within(confirm).getByText(
-        /Claude 會不經確認就修改檔案、執行指令。它也能指揮協作：.*，監工與成員會照做。它也能刪除對話（刪了不能復原）。$/,
+        /Claude 會不經確認就修改檔案、執行指令。它也能送斜線指令、.*倒回或分岔對話.*worktree。它也能指揮協作：.*核准成員要執行的指令.*，駕駛員與成員會照做。它也能刪除對話（刪了不能復原）。$/,
       ),
     ).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: '取消' })).toHaveFocus();

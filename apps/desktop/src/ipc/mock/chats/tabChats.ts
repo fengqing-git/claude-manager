@@ -1,7 +1,7 @@
 // The chat tabs' conversations as the preview's daemon runs them on its chat engine
 // (docs/daemon-chat/stage2.md): `chat.start` takes a tab's host and starts `claude` in it, the tab
 // watches the conversation (`chat.watch`) and talks to it (`chat.command`), and its terminal pane
-// watches the host's `claude` (`chatHost.attach`). The 監工 conversations wrap these handlers.
+// watches the host's `claude` (`chatHost.attach`). The 駕駛員 conversations wrap these handlers.
 import type {
   ChatCommand,
   ChatCommandResult,

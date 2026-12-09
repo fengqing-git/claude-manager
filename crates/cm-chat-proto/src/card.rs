@@ -52,10 +52,29 @@ pub enum CardAsk {
         #[serde(default)]
         then: Vec<PermissionModeId>,
     },
-    /// Claude wants to start a conversation of its own (desktop).
+    /// Claude wants to start a conversation of its own, a sub-session of this one. What came of
+    /// the card is the daemon's to say once it is answered: the `session` it started as, or why
+    /// it could not start. A viewer without `subSessions` gets none of the fields past `prompt`.
     SubSession {
         title: String,
         prompt: String,
+        /// The folder Claude named for it, as Linux names it; none for where this conversation
+        /// works now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        folder: Option<String>,
+        /// It starts in a new git worktree of that folder.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_worktree: bool,
+        /// The session it started in, once started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        session: Option<String>,
+        /// Why it did not start though asked, or though Start was pressed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        refusal: Option<SubSessionRefusal>,
     },
     #[serde(other)]
     Unknown,
@@ -82,7 +101,9 @@ impl CardAsk {
                     })
             }
             CardAsk::PlanReview { plan_total, .. } => plan_total.is_none(),
-            CardAsk::SubSession { .. } | CardAsk::Unknown => false,
+            // Its title is a line; what it would do is the card's whole question.
+            CardAsk::SubSession { .. } => true,
+            CardAsk::Unknown => false,
         }
     }
 }
@@ -263,12 +284,39 @@ pub enum CardAnswer {
     Plan {
         decision: PlanDecision,
     },
-    /// Desktop.
+    /// Start the sub-session, or skip it.
     SubSession {
         is_started: bool,
     },
     /// Hand it to the CLI's dialog in the terminal (desktop).
     Terminal,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a sub-session did not start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SubSessionRefusal {
+    /// The request was out of bounds.
+    Invalid,
+    /// Its folder is not shared with the account.
+    Folder,
+    /// The conversation has as many sub-sessions open as it may.
+    Limit,
+    /// The account has as many sub-sessions open as it may.
+    Account,
+    /// The account runs as much of Claude's own work at once as the person set.
+    Busy,
+    /// Too many were asked for in the account lately.
+    Rate,
+    /// Nested too deep.
+    Depth,
+    /// A worktree was asked for where there is no git repository with a commit.
+    Repo,
+    /// The conversation is no longer open.
+    Closed,
     #[serde(other)]
     Unknown,
 }

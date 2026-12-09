@@ -1,5 +1,5 @@
 // The scripted Claude Code the preview's daemon starts in a chat host's `terminal` role: for a
-// 監工 conversation and for a chat tab alike. What the daemon types goes in through its box, and
+// 駕駛員 conversation and for a chat tab alike. What the daemon types goes in through its box, and
 // its footer shows the permission mode its session runs in.
 import type { TerminalHandlers, TerminalSession } from '../../client';
 import { apiError } from '../../errors';

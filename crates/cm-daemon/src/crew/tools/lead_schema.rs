@@ -108,7 +108,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "goals",
-            "The project's goals. With title and brief: opens one (lead: a lead card, yours by default); the person is told.",
+            "The project's goals. With title and brief: opens one (lead: a pilot card, yours by default); the person is told.",
             json!({"title": text(), "brief": text(), "lead": text()}),
             &[],
         ),
@@ -181,13 +181,13 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "apply_lineup",
-            "Applies a lineup you proposed, as is, only when the person says so. One that adds an account or agent new to the project, or changes who leads, is the person's to apply.",
+            "Applies a lineup you proposed, as is, only when the person says so. One that adds an account or agent new to the project, or changes who pilots, is the person's to apply.",
             json!({"lineup": text()}),
             &["lineup"],
         ),
         tool(
             "notes",
-            "The project's handbook, which each of its leads reads on taking up a goal. With text: replaces it (at most 32 KiB, no secrets); the person is told and can undo it.",
+            "The project's handbook, which each of its pilots reads on taking up a goal. With text: replaces it (at most 32 KiB, no secrets); the person is told and can undo it.",
             json!({"text": text()}),
             &[],
         ),

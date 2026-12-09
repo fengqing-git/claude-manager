@@ -133,7 +133,7 @@ async fn pictures_go_along_to_the_next_lead() {
     let chat = moved.chat.unwrap();
     let personal = crew.conversation(&chat).await;
     personal.lines(hello());
-    let line = entered(&personal, "[Lead handed over from 監工").await;
+    let line = entered(&personal, "[Pilot handed over from 駕駛員").await;
     personal.lines(took("t2", &line));
     let ids = attached(&personal, 0, 1).await;
     assert_eq!(shown(&crew, &chat, &ids[0]).await, picture(9));

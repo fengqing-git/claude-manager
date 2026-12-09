@@ -11,7 +11,7 @@ pub const MAX_GOAL_TEXT_BYTES: usize = 64 * 1024;
 /// Most lead changes a goal keeps.
 pub const MAX_LEAD_CHANGES: usize = 20;
 
-/// The main conversation moved from one 監工 member to the next.
+/// The main conversation moved from one 駕駛員 member to the next.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

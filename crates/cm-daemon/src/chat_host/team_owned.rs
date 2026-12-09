@@ -1,4 +1,4 @@
-//! Hosts that run a conversation of the crew's own, a goal's 監工 (`crate::crew::lead`) or a
+//! Hosts that run a conversation of the crew's own, a goal's 駕駛員 (`crate::crew::lead`) or a
 //! task's member (`crate::crew::engine`): the daemon makes and ends them itself, and no account's
 //! `chatHost.list` or `chatHost.changed` shows them (`docs/crew.md`〈執行〉).
 
@@ -9,7 +9,7 @@ const TEAM: &str = "team";
 const TASK: &str = "task";
 
 /// How many members' conversations may run at once, besides the person's own chats. A goal's
-/// 監工 is not counted: the lead cards bound those, and members must never keep it out.
+/// 駕駛員 is not counted: the lead cards bound those, and members must never keep it out.
 pub(crate) const MAX_MEMBER_HOSTS: usize = 64;
 
 const LIMIT: &str = "limit";

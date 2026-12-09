@@ -274,7 +274,7 @@ impl Crew {
             return Err(invalid(
                 "member",
                 "lead",
-                format!("{} leads goals; name one of: {}", member.name, names()),
+                format!("{} is a pilot; name one of: {}", member.name, names()),
             ));
         }
         let roots: Vec<String> = [&found.worktree, &found.repository]

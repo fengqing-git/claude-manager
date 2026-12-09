@@ -6,7 +6,7 @@ import { switchedToast } from './switchedToast';
 const t = i18n.getFixedT('zh-TW');
 const now = Date.parse('2026-12-05T10:00:00Z');
 const work = { worker: { account: 'a1' }, name: 'Work' };
-const backup = { worker: { account: 'a2' }, name: '備援監工' };
+const backup = { worker: { account: 'a2' }, name: '備援駕駛員' };
 
 function goalWith(cause: TeamHandoverCause, at = now - 5_000): CrewGoal {
   const change: TeamLeadChange = {
@@ -22,7 +22,7 @@ describe('a goal the daemon moved on by itself', () => {
   it('says who leads now when the lead’s usage nearly ran out', () => {
     const toast = switchedToast(goalWith('nearly_full'), new Set(), t, now);
     expect(toast).toEqual({
-      title: '「登入頁」改由 備援監工 擔任監工',
+      title: '「登入頁」改由 備援駕駛員 擔任駕駛員',
       description: 'Work 的額度快用完了，在用完之前先換手。',
     });
   });
@@ -30,7 +30,7 @@ describe('a goal the daemon moved on by itself', () => {
   it('says the conversation went on anew when its record grew large', () => {
     const toast = switchedToast(goalWith('record_too_large'), new Set(), t, now);
     expect(toast?.title).toBe('「登入頁」開了新對話接手');
-    expect(toast?.description).toBe('舊對話的紀錄變大了，監工改在新對話接著做；舊對話還保留著。');
+    expect(toast?.description).toBe('舊對話的紀錄變大了，駕駛員改在新對話接著做；舊對話還保留著。');
   });
 
   it('tells each change once, and only while it is news', () => {

@@ -1,4 +1,4 @@
-//! The person stopping a goal, against what its 監工 still does: what it has begun is finished
+//! The person stopping a goal, against what its 駕駛員 still does: what it has begun is finished
 //! first, and nothing it asked for before it was stopped begins after.
 
 use std::collections::HashMap;

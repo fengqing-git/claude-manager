@@ -1,6 +1,6 @@
-//! What 監工 hears (`docs/crew.md`〈規則〉 7): a task that asks, is done or stopped, a member that
+//! What 駕駛員 hears (`docs/crew.md`〈規則〉 7): a task that asks, is done or stopped, a member that
 //! cannot work, a lineup decided, a pause. Kept until its conversation read it; what comes
-//! within three seconds comes as one; nothing 監工 did itself comes back.
+//! within three seconds comes as one; nothing 駕駛員 did itself comes back.
 
 mod handover;
 mod kinds;
@@ -33,7 +33,7 @@ struct Waiting {
     wakes: bool,
 }
 
-/// News not read yet, by goal, and when each goal's 監工 is to be woken for them.
+/// News not read yet, by goal, and when each goal's 駕駛員 is to be woken for them.
 #[derive(Default)]
 pub(super) struct Desk {
     news: Mutex<HashMap<String, Vec<Waiting>>>,
@@ -107,7 +107,7 @@ impl Crew {
         }
     }
 
-    /// Wakes the goal's 監工 in three seconds, with everything that came by then.
+    /// Wakes the goal's 駕駛員 in three seconds, with everything that came by then.
     fn wake_soon(&self, goal: &str) {
         {
             let mut due = self.news.due.lock().unwrap_or_else(PoisonError::into_inner);

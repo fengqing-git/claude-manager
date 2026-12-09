@@ -48,6 +48,7 @@ fn snapshot(status: ChatStatus, next: u64) -> ChatOpened {
                 images: Vec::new(),
                 from_queue: false,
                 is_automatic: false,
+                is_report: false,
                 reference: None,
             },
         }],

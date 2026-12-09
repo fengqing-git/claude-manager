@@ -38,7 +38,7 @@ function ItemFrame({ ids, children }: { ids: readonly string[]; children: ReactN
 }
 
 /**
- * The daemon's words to 監工 as quiet lines, another 監工's brief under its own, then the person's
+ * The daemon's words to 駕駛員 as quiet lines, another 駕駛員's brief under its own, then the person's
  * words, if any, as `children` draws them.
  */
 export function LeadNotes({
@@ -126,7 +126,7 @@ export const RowView = memo(function RowView({
   switch (row.kind) {
     case 'user':
       // What sub-sessions reported back was not written by the person: no bubble of theirs.
-      if (isReport(row.text)) {
+      if (row.isReport === true || isReport(row.text)) {
         return (
           <ReportRow
             tabId={tabId}

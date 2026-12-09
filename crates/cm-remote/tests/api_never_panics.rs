@@ -6,10 +6,11 @@ mod api_support;
 use std::time::{Duration, Instant};
 
 use api_support::{FakeComputer, chat};
-use cm_chat_proto::{ChatHello, OpenChat};
+use cm_chat_proto::OpenChat;
 use cm_remote::api::{
     ApiError, ApiEvent, ApiRequest, ApiResponse, Call, Dispatcher, FollowCrewTask, GetComputer,
-    Method, PhoneCapabilities, PhoneClient, RateLimits, StreamKind, WatchComputer, WatchCrew,
+    Method, PhoneCapabilities, PhoneClient, RateLimits, StreamKind, WatchChatPanel, WatchComputer,
+    WatchCrew,
 };
 use cm_remote::{
     ErrorCode, Event, Message, RemoteError, Request, RequestId, Response, SubscriptionId,
@@ -64,8 +65,8 @@ fn body() -> impl Strategy<Value = Vec<u8>> {
     ]
 }
 
-/// A client that follows the computer (subscription 1), one conversation (2), 協作 (3) and a
-/// task (4).
+/// A client of this version, given all it asks for, that follows the computer (subscription 1),
+/// one conversation (2), 協作 (3), a task (4) and the conversation's panel (5).
 fn following_client() -> PhoneClient<()> {
     let mut client = PhoneClient::new();
     let mut dispatcher = Dispatcher::new(PhoneCapabilities::all());
@@ -84,12 +85,7 @@ fn following_client() -> PhoneClient<()> {
             .unwrap();
     };
     let deadline = Instant::now() + Duration::from_secs(10);
-    let hello = GetComputer {
-        chat: ChatHello {
-            protocol: 1,
-            capabilities: Vec::new(),
-        },
-    };
+    let hello: GetComputer = serde_json::from_value(chat::hello()).unwrap();
     let request = client.call(hello, deadline, ());
     ask(&mut client, request);
     let request = client.call(WatchComputer {}, deadline, ());
@@ -109,12 +105,20 @@ fn following_client() -> PhoneClient<()> {
     };
     let request = client.call(follow, deadline, ());
     ask(&mut client, request);
+    let panel = WatchChatPanel {
+        chat: api_support::chat(),
+    };
+    let request = client.call(panel, deadline, ());
+    ask(&mut client, request);
     client
 }
 
 fn read_everything(body: &[u8]) {
+    let granted = api_support::chat::granted();
     for method in Method::ALL {
         let _ = ApiRequest::decode(*method, body).map_err(|error| error.to_api_error());
+        let _ = ApiRequest::decode_granted(*method, body, &granted)
+            .map_err(|error| error.to_api_error());
         let _ = ApiResponse::decode(*method, body);
     }
     for kind in [
@@ -125,6 +129,7 @@ fn read_everything(body: &[u8]) {
         StreamKind::Crew,
         StreamKind::CrewTask,
         StreamKind::List,
+        StreamKind::Panel,
     ] {
         let _ = ApiEvent::decode(kind, body);
     }
@@ -151,14 +156,21 @@ proptest! {
         body in body(),
     ) {
         let mut dispatcher = Dispatcher::new(PhoneCapabilities::all());
-        let request = Request { id: RequestId(1), method, body: Zeroizing::new(body) };
         let mut computer = FakeComputer::default();
-        let _ = dispatcher.handle(&mut computer, &mut RateLimits::new(), &request, Instant::now());
+        let mut limits = RateLimits::new();
+        let hello = Request {
+            id: RequestId(1),
+            method: Method::GetComputer.name().to_owned(),
+            body: Zeroizing::new(chat::hello().to_string().into_bytes()),
+        };
+        prop_assert!(dispatcher.handle(&mut computer, &mut limits, &hello, Instant::now()).is_ok());
+        let request = Request { id: RequestId(2), method, body: Zeroizing::new(body) };
+        let _ = dispatcher.handle(&mut computer, &mut limits, &request, Instant::now());
     }
 
     #[test]
     fn arbitrary_events_never_panic_the_client(
-        subscription in 0u64..6,
+        subscription in 0u64..7,
         sequence in 0u64..6,
         bodies in prop::collection::vec(body(), 1..6),
     ) {

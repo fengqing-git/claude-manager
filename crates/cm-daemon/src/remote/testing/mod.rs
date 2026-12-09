@@ -4,8 +4,11 @@
 pub(crate) mod accounts;
 pub(crate) mod chats;
 pub(crate) mod crew;
+pub(crate) mod desktop;
+pub(crate) mod doing;
 pub(crate) mod leaky;
 pub(crate) mod lists;
+pub(crate) mod machine;
 pub(crate) mod phone;
 pub(crate) mod presence;
 pub(crate) mod relay;

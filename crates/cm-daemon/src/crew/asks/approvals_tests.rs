@@ -1,4 +1,4 @@
-//! Approvals that 監工 has first, passes on, decides several at once, or gives for the rest of a
+//! Approvals that 駕駛員 has first, passes on, decides several at once, or gives for the rest of a
 //! task.
 
 // The fixture runs git and Mac paths.
@@ -92,7 +92,7 @@ async fn a_command_for_the_lead_reaches_the_person_after_ten_minutes() {
         [format!("approval:{task}:{question}")]
     );
 
-    // 監工 may still decide it; its run ended meanwhile, so it goes on in a new one.
+    // 駕駛員 may still decide it; its run ended meanwhile, so it goes on in a new one.
     let approved = json!({"task": task, "approve": true, "question": question});
     fixture.lead("answer", approved).await.unwrap();
     let resumed = fixture.engines.next().await;
@@ -100,7 +100,7 @@ async fn a_command_for_the_lead_reaches_the_person_after_ten_minutes() {
         Start::Resume { message, .. } => {
             let text = &message.as_ref().unwrap().text;
             assert!(
-                text.contains("[Claude Manager approval] The lead"),
+                text.contains("[Claude Manager approval] The pilot"),
                 "{text}"
             );
         }
@@ -257,7 +257,7 @@ async fn the_leads_approval_for_the_task_answers_only_what_is_put_to_it() {
         said["approved"]
             .as_str()
             .unwrap()
-            .contains("The lead (監工)")
+            .contains("The pilot (駕駛員)")
     );
     let mut to_person = ask("make lint");
     to_person["to"] = json!("you");

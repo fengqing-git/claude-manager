@@ -8,7 +8,7 @@ use crate::status::PermissionModeId;
 use crate::version::Capability;
 
 /// Whether `text` would reach the CLI as a slash command; leading blanks do not hide one.
-fn is_slash_command(text: &str) -> bool {
+pub fn is_slash_command(text: &str) -> bool {
     text.trim_start().starts_with('/')
 }
 

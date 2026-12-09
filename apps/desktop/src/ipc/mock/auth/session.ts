@@ -2,6 +2,7 @@ import type {
   AnnouncementLevel,
   LinkedIdentity,
   Passkey,
+  SignInEnded,
   SignInMethods,
   WebSignIn,
   WebSignInProblem,
@@ -42,6 +43,8 @@ export interface MockAuthState {
   /** A sign-in in the browser that waits or failed, while signed out. */
   webSignIn: WebSignIn | null;
   webOutcome: MockWebOutcome;
+  /** Why the server ended the last sign-in, until the next one. */
+  ended: SignInEnded | null;
 }
 
 /** An announcement in both interface languages; the server picks one by Accept-Language. */
@@ -97,6 +100,7 @@ export function createAuthState(now = Date.now()): MockAuthState {
     methods: { github: true, google: true, passkey: true },
     webSignIn: null,
     webOutcome: 'success',
+    ended: null,
   };
 }
 

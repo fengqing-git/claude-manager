@@ -1,10 +1,11 @@
-//! Goals: each one 監工 conversation with its branch and its tasks.
+//! Goals: each one 駕駛員 conversation with its branch and its tasks.
 
 use std::fmt;
 
 use cm_chat_proto::{ChatRef, InstanceId, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use super::inbox::CrewAsk;
 use super::project::CrewFolder;
 use super::words::{
     CrewActor, CrewGoalDelayReason, CrewGoalNeed, CrewGoalState, CrewGoalWaitReason,
@@ -44,8 +45,8 @@ pub struct CrewGoal {
     /// something in it.
     #[serde(default)]
     pub news_waits: bool,
-    /// Its 監工's conversation, for `chat.open`: the running one, else the last one's record.
-    /// Absent while there is none. Speak to 監工 with `crew.sendGoal` only.
+    /// Its 駕駛員's conversation, for `chat.open`: the running one, else the last one's record.
+    /// Absent while there is none. Speak to 駕駛員 with `crew.sendGoal` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<ChatRef>,
     /// The conversation in `chat` runs now; otherwise it is read from its record.
@@ -66,6 +67,28 @@ pub struct CrewGoal {
     pub is_archived: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+    /// `crew2`: what it asks the person without blocking its 駕駛員, oldest first; at most
+    /// [`MAX_CREW_ASKS`](crate::api::limits::MAX_CREW_ASKS). Answer with `crew.answerAsk`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<CrewAsk>,
+    /// `crew2`: a question card has waited in its 駕駛員's conversation since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_since: Option<Timestamp>,
+    /// `crew2`: its conversation's record, once that is large enough to say so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<CrewRecordSize>,
+}
+
+/// How large the record of a goal's conversation is. Claude Code reads all of it as it takes the
+/// conversation up again: past `limit` 駕駛員 goes on in a new one, and the earlier record is kept;
+/// the person may have that happen sooner (`crew.openGoalAnew`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrewRecordSize {
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default)]
+    pub limit: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -127,9 +150,12 @@ pub struct CrewGoalDelay {
     /// The lead that starts, or with `handover` the one it leaves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<CrewWorkerName>,
-    /// With `handover`: why.
+    /// With `handover`: why, as the nearest an older phone knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<CrewHandoverCause>,
+    /// `crew2`: why, as the computer has it (`record_too_large` and `started_anew` too).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual_cause: Option<CrewHandoverCause>,
 }
 
 /// The goal moved from one lead to the next.
@@ -140,8 +166,12 @@ pub struct CrewLeadChange {
     pub from: Option<CrewWorkerName>,
     #[serde(default)]
     pub to: CrewWorkerName,
+    /// As the nearest an older phone knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<CrewHandoverCause>,
+    /// `crew2`: as the computer has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual_cause: Option<CrewHandoverCause>,
     /// The new lead could not take up the conversation and started a new one from a brief.
     #[serde(default)]
     pub context_lost: bool,
@@ -184,7 +214,7 @@ pub struct CrewCounts {
     pub working: u32,
     #[serde(default)]
     pub waiting: u32,
-    /// `stopped`, or `done` and not merged or closed yet: 監工's to handle.
+    /// `stopped`, or `done` and not merged or closed yet: 駕駛員's to handle.
     #[serde(default)]
     pub for_lead: u32,
     #[serde(default)]
@@ -261,7 +291,7 @@ pub struct OpenCrewGoal {
     pub goal: String,
 }
 
-/// `crew.sendGoal`: a message for the goal's 監工, whether its conversation runs or not. `text`
+/// `crew.sendGoal`: a message for the goal's 駕駛員, whether its conversation runs or not. `text`
 /// may be empty with pictures. The same `key` again does nothing. `Debug` leaves the text out.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -297,7 +327,7 @@ pub struct UpdateCrewGoal {
     pub is_archived: Option<bool>,
 }
 
-/// `crew.stopGoal`: interrupts 監工 and stops every task of the goal that works or waits.
+/// `crew.stopGoal`: interrupts 駕駛員 and stops every task of the goal that works or waits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StopCrewGoal {

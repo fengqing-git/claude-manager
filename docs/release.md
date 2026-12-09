@@ -1,6 +1,6 @@
 # 發行與 App 更新
 
-發行版在這台 Mac 上建置、以離線的發行金鑰簽章，再發布成公開倉庫 `zoefix/claude-manager` 的 GitHub Release。公開倉庫的程式碼由私有倉庫匯出（見〈公開倉庫：匯出與推送〉），順序是匯出 → 推送 → `release.sh --commit <公開 commit>`。App 從最新的 Release 讀取自己平台的更新指標，用內建的發行公鑰驗證，下載、核對後交給桌面殼安裝。Linux 的基礎映像放在同一個倉庫的另一種 Release（`linux-image-<版本>`），App 依其中簽過章的元件清單下載。GitHub 只保存、提供下載，所有文件都由發行金鑰簽章。
+發行版在這台 Mac 上建置、以離線的發行金鑰簽章，再發布成公開倉庫 `zoefix/claude-manager` 的 GitHub Release。用戶端直接在公開倉庫開發（見〈公開倉庫：在 GitHub 開發〉），pull request 合併進 `main` 後以 `release.sh --commit <main 上的 commit>` 發布。App 從最新的 Release 讀取自己平台的更新指標，用內建的發行公鑰驗證，下載、核對後交給桌面殼安裝。Linux 的基礎映像放在同一個倉庫的另一種 Release（`linux-image-<版本>`），App 依其中簽過章的元件清單下載。GitHub 只保存、提供下載，所有文件都由發行金鑰簽章。
 
 登入仍然走帳號伺服器（網址與伺服器公鑰取自 `justfile` 的 `bundle-production`，`release.sh` 確認它們編進了程式）。「必須更新」（最低版本）在私有後台設定，發行腳本不處理。
 
@@ -122,7 +122,7 @@ macOS 桌面正式版必須啟用 `tauri/custom-protocol`，由標準 Tauri 建�
 
 ### `--commit`：發布到 GitHub
 
-**發布前一定要先取得專案負責人的明確同意**，每個版本各問一次。`--commit` 是公開倉庫裡要打 tag 的 commit（完整 40 字元），也就是 `export-public.sh push` 印出的那一個；公開倉庫的歷史由〈公開倉庫：匯出與推送〉以 `zoefix` 匯出與推送，`release.sh` 不推送程式碼。
+**發布前一定要先取得專案負責人的明確同意**，每個版本各問一次。`--commit` 是 GitHub `main` 上要打 tag 的 commit（完整 40 字元），通常是合併 pull request 之後的 `main`；程式碼依〈公開倉庫：在 GitHub 開發〉推上 GitHub，`release.sh` 不推送程式碼。
 
 1. 開始建置前先問 GitHub（只讀）：`gh` 是 `zoefix`；commit 在 GitHub 上，而且在預設分支裡（`compare` 為 `identical` 或 `behind`，排除只有 fork 才有的 commit）；tag `v<版本>` 還不存在，也沒有已發布的同名 Release；Xray-core 鎖檔的上游原始碼封存（`source.url`）還在且 sha256 相同（`docs/proxies.md`）；這一版要建置的每個平台，`scripts/linux-packages` 釘住的 Linux 映像都已發布（`linux-image-<映像版本>` 裡的 `components-<平台>.json` 以發行公鑰驗證通過、映像正是那個版本、就在那個 Release 裡，壓縮檔以完整大小提供），否則新安裝的 App 無法建立帳號，要先用 `linux-image.sh` 發布映像。不是在終端機執行又沒有 `--yes` 時，在這之前就停下。
 2. 這個版本的檔案已經建好（等於目前版本，且每個平台的檔案與簽章文件都在）時直接使用，不重新建置，所以發布的就是先前檢查過的那一份；`--rebuild` 則重新建置。之後重新檢查所有檔案（同下方）並重寫指標。
@@ -174,50 +174,117 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 | `CM_RELEASE_PATCH_TAGS` | — | 只限 `--dry-run`：以空白分隔的 tag，取代 GitHub 上已發布的 Release 清單（〈增量更新〉） |
 | `CM_RELEASE_DEBIAN_BASE` | — | 只限 `linux-image.sh --dry-run`：以本機替身取代 `https://cloud.debian.org/images/cloud` |
 | `CM_PUBLIC_REPO` | `/Volumes/Data/Developer/rust/claude-manager-public` | `export-public.sh` 的公開倉庫 |
-| `CM_EXPORT_TEST_REMOTE`、`CM_EXPORT_TEST_GH_LOGIN` | — | 只給 `export-public.sh` 的測試：本機 bare repository 與假設的 `gh` 登入（見〈推送〉） |
+| `CM_PUBLIC_DENY` | git common dir 的 `info/public-deny.txt` | `export-public.sh` 與 pre-push 檢查讀的 deny 清單（絕對路徑，見〈私有路徑與 deny 清單〉） |
+| `CM_EXPORT_TEST_REMOTE`、`CM_EXPORT_TEST_GH_LOGIN` | — | 只給 `export-public.sh` 的測試：本機 bare repository 與假設的 `gh` 登入（見〈橋接提交與匯出〉） |
 
 正式網址、伺服器公鑰與檢查更新的儲存庫只取自 `justfile` 的 `bundle-production`（`scripts/release/production.sh`；儲存庫必須是 `zoefix/claude-manager`。`scripts/browser/windows-build/build_windows_test.sh` 也用它，但測試版不設儲存庫、不檢查更新），預設的發行公鑰只取自 `crates/cm-daemon/src/releases/mod.rs`；兩處格式變了腳本會拒絕執行。
 
-## 公開倉庫：匯出與推送
+## 公開倉庫：在 GitHub 開發
 
-開發在私有倉庫進行，它的歷史不公開。用戶端程式碼以「匯出」發布到公開倉庫 `zoefix/claude-manager`：每次匯出是公開倉庫 `main` 上的一個新 commit，作者與提交者都是 `zoefix <277453498+zoefix@users.noreply.github.com>`，訊息是 `Claude Manager <版本>`（版本取自那個 rev 的 workspace `Cargo.toml`），沒有任何 trailer（沒有 `Co-Authored-By`、`Signed-off-by`）。公開倉庫的貢獻者因此只有 zoefix，專案負責人同意在 GitHub 合併的 pull request 除外（〈負責人同意的外來 commit〉）。後台不在這個倉庫，也不公開。
+2026-12-09 起，用戶端直接在公開倉庫 `zoefix/claude-manager` 開發：GitHub 的 `main` 是主幹，每個分支都從它開、推到 GitHub、以 pull request 合併。之前在私有倉庫累積的歷史不公開；當時的整合成果以一次「橋接提交」接到 GitHub 的 `main`（〈橋接提交與匯出〉），之後不再匯出。後台不在這個倉庫，也不公開。
 
 ```
-export-public.sh export ──▶ 本機公開倉庫的新 commit ──取得同意──▶ export-public.sh push ──▶ GitHub 的 main
-                                                                                            │
-                                           ./release.sh <版本> --commit <公開 commit> ◀─────┘
+GitHub main ─switch -c─▶ 本機分支 ─commit（zoefix）─▶ git push（pre-push 檢查）─▶ GitHub 分支 ─PR、取得同意─▶ main
+                                                                                                             │
+                                                      ./release.sh <版本> --commit <main 上的 commit> ◀──────┘
 ```
+
+- **推分支、開 pull request 不必另外問；合併進 `main`、發版、部署都要先取得專案負責人的明確同意**，同意只對那一次有效。不強制推送 `main`。
+- 公開的 commit 作者與提交者都是 `zoefix <277453498+zoefix@users.noreply.github.com>`（倉庫本身的 `user.name`／`user.email`），保留 `Co-Authored-By: Claude …` 這類 trailer。寫入 GitHub 的帳號只能是 `zoefix`（〈金鑰與身分〉）：https 推送用 `gh auth git-credential` 時，`gh api user --jq .login` 必須是 `zoefix`。pre-push 檢查看不到 git 用哪個帳號登入，這一項要自己確認。
+- 每一次推送前都會跑外洩檢查（〈推送前檢查〉）；檢查不通過就什麼都不會推出去。
+
+### 開始一個分支
+
+```sh
+git remote add github https://github.com/zoefix/claude-manager.git       # 第一次
+scripts/dev/install-hooks.sh --private-remote <私有倉庫的推送網址>         # 第一次；檢查程式改了之後再跑一次
+git fetch github
+git switch -c <分支> github/main             # 或 git worktree add -b <分支> <資料夾> github/main
+# 修改、測試、commit（倉庫本身的身分是 zoefix）
+git push -u github <分支>                    # pre-push 檢查通過才推出
+gh pr create --repo zoefix/claude-manager --base main --head <分支>
+```
+
+測試：`python3 -I -m unittest discover -s scripts/release -p 'test_*.py'`，以及同樣的指令把 `-s` 換成 `scripts/dev`。
+
+### 推送前檢查
+
+`scripts/dev/install-hooks.sh [--repo <路徑>] [--private-remote <推送網址>]…` 在 git common dir（所有 worktree 共用）裡設定好，可以重跑：
+
+1. `hooks/cm-push-check/`：檢查程式（`export_public.py`、`push_scan.py`、`push_check.py`）的複本，所以每個 worktree 不論 checkout 哪個分支都跑同一份。檢查程式改了要再跑一次安裝。
+2. `hooks/pre-push`：沒有就建立；有、而且含這支腳本寫的區塊（`# >>> cm-push-check` 到 `# <<< cm-push-check`）時只換掉那一段；別人寫的 hook 不動，印出要放在最前面的幾行並以 1 結束。`core.hooksPath` 有設定時 git 不會執行這裡的 hook，直接停下。
+3. `info/exclude`：`scripts/release/public-exclude.txt` 列的私有路徑（同樣以標記包住，重跑只換那一段，其他行保留）。公開分支的 checkout 裡就算放了 `CLAUDE.md` 這類私有檔案，`git add` 也不會加進去。已追蹤的檔案不受影響；在私有分支上要新增這些路徑底下的檔案時用 `git add -f`。
+4. `info/cm-private-remotes`：`--private-remote` 給的推送網址，一行一個，`check-push` 跳過它們（私有倉庫）。其他每一次推送都檢查，包括之後新加的 remote。安裝時會列出每個 remote 會不會被檢查。
+5. deny 清單還不在私有位置時提醒：在那之前每次要檢查的推送都會被拒絕。
+
+hook 執行的是 `export-public.sh check-push <remote> <url>`（手動也可以：stdin 給 git 傳給 pre-push 的每行 `<本機 ref> <sha> <遠端 ref> <sha>`）：
+
+- **檢查哪些 commit**：要推的 ref 底下，遠端任何 ref 都還沒有的每一個 commit。遠端已有的是 `git ls-remote` 列出的所有 ref（GitHub 上包括 pull request 的 `refs/pull/*`；GitHub 的 SSH 網址改用 https、不帶帳密列出）、這裡的 `refs/remotes/<remote>/*`，以及要更新的 ref 原本的值；列不出來時只用後兩者，提示後照樣檢查（檢查的 commit 只會變多）。annotated tag 本身的 tagger 與訊息也檢查；刪除 ref 不必檢查。
+- **只看每個 commit 自己的變更**（對每個 parent 的 `git diff-tree`，不重建整棵樹）。merge 只看和每個 parent 都不同的檔案，也就是它自己解衝突的部分。命中任何一項就拒絕整次推送：
+  - (a) **內容**：新增的行（任何 parent 的版本都沒有的行；二進位檔看新出現的命中）做和匯出相同的外洩檢查：私鑰區塊；GitHub、Anthropic、AWS、Slack、Cloudflare、Turnstile 的權杖；email（zoefix 的 noreply、範例與保留網域以外）；回報編號；deny 清單的樣式。新檔案另看 `.env` 與金鑰的檔名。刻意保留的測試資料依推送的那個 commit 裡的 `public-allow.txt`。公開分支裡沒有私有路徑，所以不檢查「提到私有路徑」。
+  - (b) **私有路徑**：新增、修改或刪除推送的那個 commit 的 `public-exclude.txt` 列的路徑。推送的 commit 沒有 `public-exclude.txt` 或 `public-allow.txt`（不是公開倉庫的分支）時直接拒絕。
+  - (c) **身分**：作者與提交者（tag 是 tagger）都必須正好是 zoefix noreply。遠端已有的 commit，以及 `public-foreign-commits.txt`（推送所在 checkout 的工作目錄那份）列出的 commit 除外。
+  - (d) **訊息**：權杖、deny 樣式、回報編號；email（zoefix、範例與保留網域、Claude co-author trailer 的 Anthropic noreply 位址以外；清單裡的外來 commit 可以帶它自己的作者與提交者位址）；私有網路的網址：`scheme://` 或 `user@主機:` 接 10/8、172.16/12、192.168/16、100.64/10、169.254/16 的位址或 `.lan`、`.internal`、`.intranet`、`.corp`、`.localdomain`、`.home.arpa` 的主機，以及「私有位址:埠」。
+- 拒絕時每行寫出 commit 的前 12 碼、`檔案:行`（訊息是 `message:行`）、規則與命中的內容（權杖只印開頭），依 commit 的順序，最多 60 行。所有 commit 的身分與訊息先看完，已經超過 60 項就不再看內容，所以不小心推了私有歷史時立刻停下（1929 個 commit 約 0.6 秒）。
+
+### 私有路徑與 deny 清單
+
+- `scripts/release/public-exclude.txt` 列私有路徑，本身公開。`scripts/release/public-deny.txt` 是私有的樣式（內部網址、帳號、本機使用者路徑、已知的回報編號），不能公開，所以放在倉庫外：預設 `$(git rev-parse --path-format=absolute --git-common-dir)/info/public-deny.txt`，`CM_PUBLIC_DENY` 可以指定別的絕對路徑。
+- `check-push` 只讀這個位置，找不到就拒絕推送。`export-public.sh check`／`export`／`push` 也先讀這裡；還沒搬時暫時讀追蹤中的那份並提示（`CM_PUBLIC_DENY` 有設定時不退回）。
+- 搬法：在私有倉庫、每台要推送的電腦各做一次：
+
+  ```sh
+  info="$(git rev-parse --path-format=absolute --git-common-dir)/info"
+  install -m 600 scripts/release/public-deny.txt "$info/public-deny.txt"
+  scripts/release/export-public.sh check --rev HEAD           # 不再提示 tracked，照樣通過
+  git rm --cached scripts/release/public-deny.txt             # 在私有分支上 commit；工作目錄裡的檔案留著
+  ```
+
+  `public-exclude.txt` 繼續列著這個路徑，所以它不會被加進公開分支（(b) 會擋）。其他電腦（例如 Windows 測試機）用不經過任何倉庫的方式把檔案複製到它自己的 `info/`。
+
+### 私有分支搬到 GitHub
+
+`scripts/dev/transplant.sh <私有基準> <私有分支頭> <GitHub 基準> <新分支>`：把私有歷史上 `<私有基準>..<私有分支頭>` 的 first-parent 那一條依序重放到 `<GitHub 基準>` 上，成為本機的新分支（merge 變成一個 commit，內容是它對 first parent 的變更）。
+
+- 兩邊的歷史無關，每個 commit 以 `git merge-tree --write-tree` 做三方合併（基準是它的 first parent）；三棵樹都先去掉私有路徑（GitHub 基準與私有分支頭兩份 `public-exclude.txt` 的聯集）。結果沒有變化的 commit 略過（它的變更已經在了）。
+- 新 commit 的作者與提交者是 zoefix，訊息與 trailer 一字不改；作者時間沿用原本的，提交時間是現在，都記成 UTC。
+- 衝突就停下：列出衝突的檔案與 `CONFLICT` 訊息，不建立分支，並說明已經重放到哪個 commit。GitHub 基準離私有基準越近衝突越少：橋接提交之後，從私有分支在橋接時的整合點開始搬。
+- 只寫入物件與一個新的 ref，不碰任何 checkout、index 或 HEAD，也可以在 bare repository 執行；分支已經存在就拒絕。
+- 做完後對新分支跑〈推送前檢查〉的 (a)～(d)（GitHub 基準當作遠端已有）。有命中時分支留著讓人修正，但 hook 會擋下推送，以 1 結束。印出新分支的 commit。
+
+### 橋接提交與匯出
+
+私有歷史只接到 GitHub 一次：取得同意後，以 `export` 把私有整合成果的檔案樹做成 GitHub `main` 上的一個 zoefix commit（沒有 trailer），再以 `push` 推送。之後開發都走上面的分支流程，不再匯出；GitHub 的 `main` 開始有帶 trailer 的 commit 之後，`export`／`push` 的「沒有 trailer」檢查會拒絕它，這是預期的。
 
 ```sh
 scripts/release/export-public.sh check                                  # 只建檔案樹並做外洩檢查，什麼都不改
 scripts/release/export-public.sh export [--rev <私有 rev>] [--message <訊息>]   # 印出新 commit
 scripts/release/export-public.sh push                                   # 取得同意後；印出推送的 commit
-./release.sh <版本> --commit <push 印出的 commit> --dry-run               # 再照〈--commit：發布到 GitHub〉發布
 ```
 
-- **每一次推送都要先取得專案負責人的明確同意**，和發布 Release 相同；同意只對那一次有效。`check` 與 `export` 只動本機，不需要。
+- 匯出前先把本機公開倉庫快轉到 GitHub 的 `main`（`git fetch` 後 `git merge --ff-only origin/main`）；GitHub `main` 上不是 zoefix 或帶 trailer 的 commit 都要先列進 `public-foreign-commits.txt`（〈外來 commit〉）。
 - **只能以 `zoefix` 推送。** `push` 一開始就以 `gh api user --jq .login` 確認是 `zoefix`（和 `lib.sh` 的 `github_write` 同樣的檢查），推送前再確認一次；不是就停下。腳本從不執行 `gh auth switch`、`gh auth login` 或 `gh auth logout`。
-- 不強制推送：GitHub 上的 `main` 必須是我們 `main` 的祖先。GitHub 上合併過 pull request 時，先把本機公開倉庫快轉到 GitHub 的 `main` 再匯出（〈負責人同意的外來 commit〉）。
+- 不強制推送：GitHub 上的 `main` 必須是我們 `main` 的祖先。
 
-### 匯出（`export`）
+#### 匯出（`export`）
 
 1. 檔案樹：私有 rev（預設 `HEAD`）的 `git archive`，只含追蹤中的檔案，去掉 `scripts/release/public-exclude.txt` 列的私有路徑（`.gitignore` 的寫法，不支援 `!`）。符號連結與使用 `export-ignore`／`export-subst` 的 `.gitattributes` 一律拒絕。
 2. 外洩檢查，任何一項命中就停下、公開倉庫完全不動：
    - 私鑰區塊；GitHub、Anthropic、AWS、Slack、Cloudflare、Turnstile 的權杖；`.env` 與金鑰的檔名；
    - email：zoefix 的 noreply、範例與保留網域（`example.com`、`.test`、`.invalid`、`.local` 等）以外的都算；授權與聲明檔（`LICENSE*`、`NOTICE*`、`COPYING*`、`THIRD-PARTY*`）引用的作者地址除外；
    - 回饋的回報編號（「回報」或 report 後面接 8 碼）；
-   - 私有清單 `scripts/release/public-deny.txt` 的樣式：內部網址、帳號、本機使用者路徑、已知的回報編號。這份清單本身是私有路徑，不會匯出；
+   - deny 清單的樣式：內部網址、帳號、本機使用者路徑、已知的回報編號（〈私有路徑與 deny 清單〉）；
    - 提到被排除路徑的路徑或連結（從檔案所在的資料夾或倉庫根目錄算起）。
 
    刻意保留的測試資料（假的金鑰、redaction 測試的字串等）寫在 `scripts/release/public-allow.txt`：每行是「路徑 TAB 命中內容要符合的正規式 TAB 原因」，越窄越好；沒用到的項目會提示。訊息裡的權杖只印出開頭。
 3. 公開倉庫：`CM_PUBLIC_REPO`，預設 `/Volumes/Data/Developer/rust/claude-manager-public`。第一次匯出時建立：`git init -b main`、倉庫本身的 `user.name`／`user.email` 設為 zoefix、`origin` 為 `https://github.com/zoefix/claude-manager.git`。之後每次先確認：倉庫設定只有這些、`origin` 正確、在 `main` 上、沒有未提交的變更，而且既有的 commit 全是 zoefix、沒有 trailer（清單裡的外來 commit 除外）。
 4. 把檔案樹完整鏡像進去（`.git` 以外全部換掉，包括被忽略的檔案），以環境變數把作者與提交者設為 zoefix、時間記為 UTC 後 commit（不用全域設定）。檔案樹沒有變化時拒絕。確認新 commit 正好包含匯出的檔案後印出 SHA。
 
-### 推送（`push`）
+#### 推送（`push`）
 
 1. `gh api user --jq .login` 必須是 `zoefix`（`gh` 用絕對路徑，環境同 `lib.sh`：不讀 `GH_REPO`，`GH_HOST` 固定為 github.com）。
 2. `origin` 的網址（git 展開 `insteadOf` 之後）必須正好是 `https://github.com/zoefix/claude-manager.git`，倉庫設定只能有匯出寫的那幾項。
-3. `main` 上每個 commit 的作者與提交者都必須正好是 zoefix noreply，訊息沒有任何 trailer（清單裡的外來 commit 除外）；`main` 的檔案樹再做一次外洩檢查（用私有倉庫目前的 `public-deny.txt`），也不能含私有路徑。
+3. `main` 上每個 commit 的作者與提交者都必須正好是 zoefix noreply，訊息沒有任何 trailer（清單裡的外來 commit 除外）；`main` 的檔案樹再做一次外洩檢查（同樣的 deny 清單），也不能含私有路徑。
 4. 抓 GitHub 的 `main`（有的話）：它的每個 commit 同樣必須全是 zoefix、沒有 trailer（清單裡的外來 commit 除外），而且是我們 `main` 的祖先。已經相同就只印出 SHA。GitHub 還沒有的清單 commit，各自的檔案樹也做一次外洩檢查。
 5. 推送 `main`（不帶 `+`、不帶 `--force`、不推 tag），確認 GitHub 的 `main` 就是這個 commit，印出 SHA 給 `release.sh --commit`。
 
@@ -225,15 +292,18 @@ git 一律在隔離的環境執行：`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG
 
 只給測試用：`CM_EXPORT_TEST_REMOTE` 是取代 GitHub 的本機 bare repository（必須是絕對路徑）；只有和它一起設定時，`CM_EXPORT_TEST_GH_LOGIN` 才能取代 `gh` 的登入檢查。
 
-### 負責人同意的外來 commit
+### 外來 commit
 
-在 GitHub 合併 pull request 會在公開的 `main` 留下不是 zoefix 的 commit（作者是貢獻者，提交者是 GitHub）。專案負責人同意合併的，逐一寫進 `scripts/release/public-foreign-commits.txt`：每行「完整 40 字元的小寫 SHA TAB 同意的日期（`YYYY-MM-DD`）TAB 原因」；格式不對、SHA 不完整或重複時，`check`、`export`、`push` 都停下。
+不是 zoefix 的 commit（貢獻者的 commit、GitHub 做的 merge）：
 
-- 只有列出的 SHA 不受「只有 zoefix、沒有 trailer」的限制，沒列的照舊拒絕。SHA 涵蓋內容、父 commit 與訊息，作者、時間、訊息都相同但內容不同的 commit 也不算數。合併的 commit 有兩個父 commit 時，另一邊帶進來的 commit 也要逐一列出。
-- 外洩檢查照舊：`export` 檢查匯出的檔案樹，`push` 檢查 `main` 的檔案樹與 GitHub 還沒有的清單 commit。
-- 清單只從私有倉庫的工作目錄讀（和 `public-deny.txt` 一樣），公開倉庫裡的那份不算數；清單本身照常匯出。
-- 合併之後：本機公開倉庫抓 GitHub 的 `main`（公開倉庫，不必登入），`git merge --ff-only origin/main` 快轉；把 commit 加進清單並提交，再照常 `export`，新的 commit 疊在合併的 commit 上，`push` 不必強制。
-- 目前列出：`0565af0b1bd3…`（2026-12-03，pull request #4）；`12679ca1d551…`、`86d1f5869b69…`、`68cbcae4b25d…` 與合併的 `7852e82a097e…`（2026-12-05，pull request #6）；`b954961ca3f9…` 與合併的 `41410dec3b51…`（2026-12-05，pull request #7）。
+- **已經在 GitHub 上的**（pull request 在 GitHub 合併的，或還開著的 pull request 的 `refs/pull/*`）不再受 `check-push` 檢查，在本機合併或疊上新 commit 後推送也一樣。
+- **還不在 GitHub 上的**（例如從貢獻者的 fork 直接抓來的）要先取得同意，逐一寫進 `scripts/release/public-foreign-commits.txt`：每行「完整 40 字元的小寫 SHA TAB 同意的日期（`YYYY-MM-DD`）TAB 原因」；格式不對、SHA 不完整或重複時，`check`、`export`、`push`、`check-push` 都停下。列出的 commit 不受 (c) 限制，訊息裡可以有它自己的作者與提交者位址；內容與訊息的其他檢查照舊。SHA 涵蓋內容、父 commit 與訊息，作者、時間、訊息都相同但內容不同的 commit 也不算數。
+- `export`／`push` 照舊要求公開 `main` 上每個不是 zoefix 或帶 trailer 的 commit 都在清單裡（合併的 commit 有兩個父 commit 時，另一邊帶進來的 commit 也要逐一列出），`push` 另外對 GitHub 還沒有的清單 commit 做一次檔案樹的外洩檢查。清單只從推送或匯出所在 checkout 的工作目錄讀，清單本身是公開的。
+- 目前列出：`0565af0b1bd3…`（2026-12-03，pull request #4）；`12679ca1d551…`、`86d1f5869b69…`、`68cbcae4b25d…` 與合併的 `7852e82a097e…`（2026-12-05，pull request #6）；`b954961ca3f9…` 與合併的 `41410dec3b51…`（2026-12-05，pull request #7）；pull request #8、#9、#11、#13 在 `0d27a087a878…` 之後的 68 個 commit（含各分支自己的合併）與合併的 `2194a9ffaeec…`、`01b0ca30b2df…`、`922ef9d8be97…`、`7f1446f7dbdf…`（2026-12-09）；`1f6e61deb7e2…` 與合併的 `efdd63ff5228…`（2026-12-09，pull request #14）；`abcaae5e9f8f…` 與合併的 `d6f53f7dc679…`（2026-12-09，pull request #15）。
+
+### 發版
+
+`release.sh` 不變：pull request 合併進 `main` 並取得發版的同意後，`./release.sh <版本> --commit <GitHub main 上的 commit> --dry-run`，再照〈`--commit`：發布到 GitHub〉發布。`--commit` 是完整 40 字元，必須在 GitHub 的預設分支裡。
 
 ## QEMU 原始碼與授權全文
 

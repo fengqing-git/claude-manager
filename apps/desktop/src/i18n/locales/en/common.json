@@ -233,6 +233,7 @@
     "membership": "Membership",
     "authSignedOut": "Sign out and show the sign-in screen",
     "authSignedOutOffline": "Sign out with the server unreachable",
+    "authEndedByServer": "Server ends the sign-in (2 phones paired)",
     "authSignedIn": "Sign in",
     "authSignedInOffline": "Stay signed in with the server unreachable",
     "authOnline": "Reach the server again",

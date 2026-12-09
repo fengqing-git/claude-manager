@@ -1,61 +1,16 @@
 // What follows sub-sessions as they live: the link to the parent kept by the CLI's session ids
-// once both are known, a tab nested again when its session was linked before (taken up from
-// history after a launch), and the parent told when a sub-session ended before its task went in
-// or fell back to a plain terminal, where nothing the app holds for it can go in.
+// once both are known, and a tab nested again when its session was linked before (taken up from
+// history after a launch).
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ChatPhase } from '../chatModel';
 import { useChatStore } from '../chatStore';
-import { hasEngineFailed } from '../viewer/engineFailure';
-import { forgetOutbox, post, waitingFor } from './courier';
-import { noteMember } from './sessionNotes';
 import { conversationTitle } from './subSessionActions';
-import { subSessionIdOf } from './subSessionIds';
 import { keepLink, nameSubSession, useSubSessionStore } from './subSessionStore';
 
 const terminal = () => useTerminalStore.getState();
 const chats = () => useChatStore.getState().chats;
 
 const seenSessions = new Map<string, string | null>();
-const seenPhases = new Map<string, TerminalTab['phase']>();
-const seenChatPhases = new Map<string, ChatPhase>();
 let isFollowing = false;
-
-const hasSaid = (tabId: string) =>
-  chats()[tabId]?.items.some((item) => item.kind === 'user') === true;
-
-/** A sub-session that ended before its task went in: its parent hears that nothing was done. */
-function noteEnded(tab: TerminalTab): void {
-  if (!tab.parent || hasSaid(tab.id) || waitingFor(tab.id) === 0) return;
-  forgetOutbox(tab.id);
-  post(tab.parent, {
-    kind: 'report',
-    report: {
-      id: subSessionIdOf(tab.id),
-      title: conversationTitle(tab.id),
-      outcome: 'unstarted',
-      reply: '',
-    },
-  });
-}
-
-/**
- * A sub-session's chat fell back to a plain terminal: its task, if it had not gone in, never will,
- * and its turns are no longer heard. Its parent hears so once.
- */
-function noteFellBack(tabId: string): void {
-  const tab = terminal().tabs[tabId];
-  if (!tab?.parent) return;
-  forgetOutbox(tabId);
-  post(tab.parent, {
-    kind: 'report',
-    report: {
-      id: subSessionIdOf(tabId),
-      title: conversationTitle(tabId),
-      outcome: hasSaid(tabId) ? 'plain' : 'plainUnstarted',
-      reply: '',
-    },
-  });
-}
 
 /**
  * The id Claude knows a sub-session by, when its tab moved to another session since: the one kept
@@ -80,7 +35,6 @@ function link(child: TerminalTab, parent: string, previous: string | null = null
     at: Date.now(),
     ...(id ? { id } : {}),
   });
-  noteMember(child.id, childSession);
 }
 
 /** A tab now names a session: kept as a link, or nested again by one kept before. */
@@ -115,12 +69,6 @@ export function followSubSessions(): void {
   isFollowing = true;
   useChatStore.subscribe((state) => {
     for (const [tabId, chat] of Object.entries(state.chats)) {
-      const was = seenChatPhases.get(tabId);
-      seenChatPhases.set(tabId, chat.phase);
-      // Only a conversation the daemon could not run goes on as a plain terminal; one that
-      // simply ended is told when its tab does.
-      const isFallBack = chat.phase === 'unavailable' && hasEngineFailed(tabId);
-      if (isFallBack && was !== undefined && was !== 'unavailable') noteFellBack(tabId);
       const session = chat.sessionId;
       const previous = seenSessions.get(tabId) ?? null;
       if (previous === session) continue;
@@ -128,17 +76,5 @@ export function followSubSessions(): void {
       if (session) relink(tabId, session, previous);
     }
     for (const tabId of seenSessions.keys()) if (!state.chats[tabId]) seenSessions.delete(tabId);
-    for (const tabId of seenChatPhases.keys()) {
-      if (!state.chats[tabId]) seenChatPhases.delete(tabId);
-    }
-  });
-  useTerminalStore.subscribe((state) => {
-    for (const tab of Object.values(state.tabs)) {
-      const was = seenPhases.get(tab.id);
-      seenPhases.set(tab.id, tab.phase);
-      const hasEnded = tab.phase === 'exited' || tab.phase === 'failed';
-      if (hasEnded && was !== tab.phase) noteEnded(tab);
-    }
-    for (const tabId of seenPhases.keys()) if (!state.tabs[tabId]) seenPhases.delete(tabId);
   });
 }

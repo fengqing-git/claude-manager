@@ -34,6 +34,20 @@ pub enum Capability {
     SkipQuestions,
     /// `retry` sends a message that did not go in once more.
     Retry,
+    /// What `redact_for` takes out of a viewer without `terminal` reaches it after all: what
+    /// Claude thought, a tool call's input, output and typed detail, a slash command's output, a
+    /// background task's summary, a sub-session card's prompt. A message's `ref` still does not.
+    /// A phone's: the desktop sees all of it through `terminal`.
+    FullItems,
+    /// `unqueue` without `isBackToBox` takes a waiting message out for good. A phone's: the
+    /// desktop drops one with `queue` alone.
+    UnqueueDrop,
+    /// `setEffort` chooses among the efforts `ChatControls::efforts` lists. A phone's: the
+    /// desktop sets the effort without asking.
+    Effort,
+    /// A new conversation may start in a worktree of its own. A phone's: the desktop starts one
+    /// with `worktreeStart`, which needs `terminal`.
+    WorktreeStart,
     #[serde(other)]
     Unknown,
 }
@@ -57,6 +71,19 @@ impl Capability {
         Capability::DesktopControls,
         Capability::SkipQuestions,
         Capability::Retry,
+    ];
+    /// What a phone may declare in its hello on top of [`Capability::V1`], and be given when
+    /// the daemon serves it. Never `terminal`, `tasks` or `desktopControls`: with `terminal` a
+    /// viewer receives everything [`crate::sees_desktop_fields`] guards, at once.
+    pub const PHONE: &[Capability] = &[
+        Capability::FullItems,
+        Capability::SlashCommands,
+        Capability::SkipQuestions,
+        Capability::Retry,
+        Capability::SubSessions,
+        Capability::UnqueueDrop,
+        Capability::Effort,
+        Capability::WorktreeStart,
     ];
 }
 
@@ -173,6 +200,28 @@ mod tests {
                 protocol: CHAT_PROTOCOL
             }
         );
+    }
+
+    #[test]
+    fn a_phone_may_never_be_given_what_opens_the_desktops_own_fields() {
+        for withheld in [
+            Capability::Terminal,
+            Capability::Tasks,
+            Capability::DesktopControls,
+        ] {
+            assert!(!Capability::PHONE.contains(&withheld));
+            assert!(!Capability::V1.contains(&withheld));
+        }
+        assert!(!crate::sees_desktop_fields(Capability::PHONE));
+        for new in [
+            Capability::FullItems,
+            Capability::UnqueueDrop,
+            Capability::Effort,
+            Capability::WorktreeStart,
+        ] {
+            assert!(!Capability::DESKTOP.contains(&new));
+            assert!(Capability::PHONE.contains(&new));
+        }
     }
 
     #[test]

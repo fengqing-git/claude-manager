@@ -15,6 +15,8 @@ mod accounts;
 mod answers;
 #[path = "remote_chats/computer.rs"]
 mod computer;
+#[path = "remote_chats/doing.rs"]
+mod doing;
 #[path = "remote_chats/engines.rs"]
 mod engines;
 #[path = "remote_chats/flow.rs"]
@@ -57,13 +59,19 @@ mod rebuilt;
 mod recovery_support;
 #[path = "remote_chats/resumed.rs"]
 mod resumed;
+#[path = "remote_chats/see.rs"]
+mod see;
 #[allow(dead_code)]
 #[path = "chat_runner/served.rs"]
 mod served;
+#[path = "remote_chats/settings.rs"]
+mod settings;
 #[path = "remote_chats/setup.rs"]
 mod setup;
 #[path = "remote_chats/shown.rs"]
 mod shown;
+#[path = "remote_chats/sub_sessions.rs"]
+mod sub_sessions;
 #[allow(dead_code)]
 #[path = "chat_runner/support.rs"]
 mod support;

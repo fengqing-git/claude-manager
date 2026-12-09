@@ -47,7 +47,7 @@ pub struct ToolCall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub ended_at: Option<Timestamp>,
-    /// A call of 監工's tools, for a viewer that gets neither `input` nor `output` (a phone):
+    /// A call of 駕駛員's tools, for a viewer that gets neither `input` nor `output` (a phone):
     /// what it came to. The desktop reads those itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(skip))]

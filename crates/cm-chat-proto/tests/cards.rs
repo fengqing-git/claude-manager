@@ -98,6 +98,10 @@ fn pins_each_ask() {
         &CardAsk::SubSession {
             title: "Fix CI".to_owned(),
             prompt: "Make CI green".to_owned(),
+            folder: None,
+            is_worktree: false,
+            session: None,
+            refusal: None,
         },
         json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green" }),
     );
@@ -300,8 +304,15 @@ fn leaves_to_the_desktop_a_card_beyond_the_phone_limits() {
     let sub = CardAsk::SubSession {
         title: "t".to_owned(),
         prompt: "p".to_owned(),
+        folder: None,
+        is_worktree: false,
+        session: None,
+        refusal: None,
     };
-    assert!(!sub.is_answerable_away());
+    assert!(
+        sub.is_answerable_away(),
+        "a phone given subSessions answers it"
+    );
 }
 
 /// A viewer from before `isExpired` reads a card that moved to the terminal by itself as one

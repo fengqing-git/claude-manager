@@ -99,8 +99,22 @@ pub(super) struct Session {
     /// The device it signed in on (`X-CM-Device` must name it where checked).
     pub(super) device: String,
     pub(super) refresh: [u8; 32],
+    /// Refresh tokens rotated away, by digest, with when: its own device may bring one back
+    /// for a while, as when the answer to a renewal was lost.
+    pub(super) retired: HashMap<[u8; 32], Timestamp>,
     pub(super) last_used: Timestamp,
     pub(super) revoked: bool,
+    /// Said with `session_revoked` (`params.reason`), as the server says it.
+    pub(super) revoke_reason: Option<&'static str>,
+}
+
+impl Session {
+    pub(super) fn revoke(&mut self, reason: &'static str) {
+        if !self.revoked {
+            self.revoked = true;
+            self.revoke_reason = Some(reason);
+        }
+    }
 }
 
 pub(super) struct AccessToken {
@@ -182,10 +196,10 @@ impl State {
         self.user_by_email(email).map(|user| user.id.clone())
     }
 
-    pub(super) fn revoke_sessions(&mut self, user_id: &str) {
+    pub(super) fn revoke_sessions(&mut self, user_id: &str, reason: &'static str) {
         for session in self.sessions.values_mut() {
             if session.user_id == user_id {
-                session.revoked = true;
+                session.revoke(reason);
             }
         }
     }

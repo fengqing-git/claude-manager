@@ -347,3 +347,39 @@ async fn a_conversation_never_moves_to_another_sign_in_by_itself() {
     assert_eq!(served.place_of(4).await, SECOND);
     served.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sub_session_claude_starts_works_with_its_parents_sign_in() {
+    let served = Served::start().await;
+    served.signed_in(both(true)).await;
+    let (host, started) = served.start_chat(json!({"engine": "desktop"})).await;
+    let session = started.chat.session.clone();
+    assert_eq!(served.place_of(1).await, SECOND);
+    let mut tab = served
+        .watch(&started.chat, "main", cm_proto::ViewerPlace::Tab)
+        .await;
+    crate::served::next(&mut tab).await;
+    served.hello(&host, 1, &session).await;
+    served.run.say(
+        &host,
+        &[json!({"type": "permission", "id": "s-1", "kind": "session",
+            "tool": "mcp__cm__start_session", "input": {"title": "Fix CI",
+            "prompt": "Make CI green", "context": "", "worktree": false, "folder": null,
+            "isAsked": false}})],
+    );
+    crate::served::until(&mut tab, |item| {
+        crate::served::has(item, |body| {
+            body["item"]["id"] == "request-s-1"
+                && body["item"]["body"]["state"]["state"] == "pending"
+        })
+    })
+    .await;
+    let action = json!({"kind": "answer", "card": "request-s-1",
+        "answer": {"kind": "subSession", "isStarted": true}});
+    served
+        .command(&started.chat, "k1", action, None)
+        .await
+        .unwrap();
+    assert_eq!(served.place_of(2).await, SECOND, "the parent's sign-in");
+    served.stop().await;
+}

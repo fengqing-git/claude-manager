@@ -1,4 +1,4 @@
-// Pictures in 監工's boxes: a new goal's, an idle or waiting goal's, and a live one's
+// Pictures in 駕駛員's boxes: a new goal's, an idle or waiting goal's, and a live one's
 // (docs/crew.md, 圖片).
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,14 +58,14 @@ function open(
 
 async function newGoal() {
   const opened = open('/team?goal=new');
-  const box = await screen.findByRole('textbox', { name: '跟監工說新目標' });
+  const box = await screen.findByRole('textbox', { name: '跟駕駛員說新目標' });
   return { ...opened, box };
 }
 
 async function onGoal(prepare?: Parameters<typeof open>[1]) {
   const opened = open(`/team?goal=${goalIds.signIn}`, prepare);
   const lead = await findLead();
-  const box = await within(lead).findByRole('textbox', { name: /^跟監工說話/ });
+  const box = await within(lead).findByRole('textbox', { name: /^跟駕駛員說話/ });
   return { ...opened, lead, box };
 }
 

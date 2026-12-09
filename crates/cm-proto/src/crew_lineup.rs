@@ -1,5 +1,5 @@
-//! Lineups 監工 proposes for a goal (`docs/crew.md`): the member cards the project needs. The
-//! person applies it as they edit it, or dismisses it; 監工 hears which.
+//! Lineups 駕駛員 proposes for a goal (`docs/crew.md`): the member cards the project needs. The
+//! person applies it as they edit it, or dismisses it; 駕駛員 hears which.
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};

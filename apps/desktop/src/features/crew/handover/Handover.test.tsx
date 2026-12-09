@@ -1,5 +1,5 @@
 // 交接頁, from a goal's menu: what a new lead conversation of the goal starts from (docs/crew.md
-// 〈監工對話〉).
+// 〈駕駛員對話〉).
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,9 +51,11 @@ describe('交接頁', () => {
   it('shows the switch planned ahead and the latest note whole, the earlier on request', async () => {
     const view = await open(goalIds.signIn);
     const sheet = await showHandover(view);
-    const plan = await within(sheet).findByRole('region', { name: '即將改由 備援監工 擔任監工' });
-    expect(plan).toHaveTextContent('目前監工的額度快用完了。');
-    expect(plan).toHaveTextContent('這一輪結束後，會請監工寫交接筆記');
+    const plan = await within(sheet).findByRole('region', {
+      name: '即將改由 備援駕駛員 擔任駕駛員',
+    });
+    expect(plan).toHaveTextContent('目前駕駛員的額度快用完了。');
+    expect(plan).toHaveTextContent('這一輪結束後，會請駕駛員寫交接筆記');
     expect(plan).toHaveTextContent(/最晚 \d{2}:\d{2} 換手/);
 
     const notes = within(sheet).getByRole('region', { name: '交接筆記' });
@@ -74,7 +76,7 @@ describe('交接頁', () => {
       within(sheet).getByRole('region', { name: new RegExp(`^${name}`) });
     await within(sheet).findByRole('region', { name: '交接筆記' });
     expect(section('等你回覆')).toHaveTextContent('沒有等你回覆的事。');
-    const watches = section('監工的等候與計時');
+    const watches = section('駕駛員的等候與計時');
     expect(watches).toHaveTextContent('再看一次預覽站台');
     expect(watches).toHaveTextContent('CI 跑完就併');
     expect(watches).toHaveTextContent(/最晚 /);
@@ -118,7 +120,7 @@ describe('a large record', () => {
     const { lead, unmount } = await open(goalIds.signIn, (_, goal) => {
       goal.record = { bytes: 620e6, limit: 1e9 };
     });
-    expect(lead).toHaveTextContent('對話紀錄已有 620 MB：監工寫好交接筆記後，會自動開新對話接手');
+    expect(lead).toHaveTextContent('對話紀錄已有 620 MB：駕駛員寫好交接筆記後，會自動開新對話接手');
     expect(within(lead).getByRole('button', { name: '開新對話接手' })).toBeInTheDocument();
     unmount();
   });

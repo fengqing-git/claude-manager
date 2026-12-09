@@ -113,7 +113,7 @@ impl Crew {
             return Err(invalid(
                 "member",
                 "lead",
-                format!("{} leads goals; name a member that does tasks", card.name),
+                format!("{} is a pilot; name a member that does tasks", card.name),
             ));
         }
         // What was set for the original holds only for the member it was set for.

@@ -12,7 +12,7 @@ import { WhoPanel } from './WhoPanel';
 export type EditorPanel = 'main' | 'who' | 'look' | 'spec';
 
 /**
- * A card's settings beside it: its name and look, who does it, how, and what 監工 should know.
+ * A card's settings beside it: its name and look, who does it, how, and what 駕駛員 should know.
  * Everything keeps itself as it is changed; who does it and its look are panels of the same
  * popover, a step in and back.
  */

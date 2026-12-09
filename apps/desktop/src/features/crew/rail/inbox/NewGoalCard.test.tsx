@@ -52,16 +52,16 @@ async function findToast(title: string) {
   return within(toast);
 }
 
-describe('a goal a 監工 opened', () => {
+describe('a goal a 駕駛員 opened', () => {
   it('names the goal, and whose lead opened it', async () => {
     const { card } = await open();
     expect(card).toHaveTextContent('Windows 安裝程式簽章');
-    expect(card).toHaveTextContent('「0.1.47 發布前檢查」的監工開了新目標');
+    expect(card).toHaveTextContent('「0.1.47 發布前檢查」的駕駛員開了新目標');
   });
 
   it('quotes a title that has corner quotes of its own', async () => {
     const { card } = await open((crew) => told(crew, '「舊」版發布'));
-    expect(card).toHaveTextContent('「『舊』版發布」的監工開了新目標');
+    expect(card).toHaveTextContent('「『舊』版發布」的駕駛員開了新目標');
   });
 
   it('opens the goal, which settles the notice', async () => {

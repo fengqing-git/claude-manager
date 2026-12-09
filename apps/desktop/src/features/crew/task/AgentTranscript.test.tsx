@@ -115,7 +115,7 @@ describe('a task’s live transcript', () => {
     ]);
     renderWithProviders(<Harness task={{ ...TASK_VIEW, state: 'done' }} initial={history} />);
     const log = await screen.findByRole('log', { name: '「登入頁」的對話' });
-    expect(await within(log).findByText('監工')).toBeVisible();
+    expect(await within(log).findByText('駕駛員')).toBeVisible();
     expect(within(log).getByText('Fix the login form.')).toBeVisible();
     expect(within(log).getByText('你')).toBeVisible();
     expect(within(log).getByText('已送達')).toBeVisible();
@@ -149,7 +149,7 @@ describe('a task’s live transcript', () => {
     expect(within(log).queryByText('等待送達')).toBeNull();
   });
 
-  it('draws the member writing to 監工 on the member’s side, under its own name', async () => {
+  it('draws the member writing to 駕駛員 on the member’s side, under its own name', async () => {
     const history = events([
       TASK,
       { kind: 'started', model: 'claude-sonnet' },
@@ -162,7 +162,7 @@ describe('a task’s live transcript', () => {
     const question = await within(log).findByText(/要不要順便補上密碼強度提示/);
     const message = question.closest('[data-from]');
     expect(message).toHaveAttribute('data-from', 'helper');
-    expect(message).toHaveTextContent(/Lucky.*監工/);
+    expect(message).toHaveTextContent(/Lucky.*駕駛員/);
     // Nothing to follow: the member's own words are not "sent" or "delivered".
     expect(within(message as HTMLElement).queryByText(/送/)).toBeNull();
     const asked = within(log).getByText('Fix the login form.');

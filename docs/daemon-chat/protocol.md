@@ -235,7 +235,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `text`、`thinking` | 第一片 `ItemAdded`，之後 `TextAppended`；下一段、工具或 `turn_end` 到時送全文 `ItemChanged`。⚠ 外掛沒有段落結束事件，要推斷 |
 | `tool_start`、`tool_end` | `ItemAdded Tool(running)`／`ItemChanged Tool`，`fileChange` 從 patch 算；子代理的呼叫只進桌面的 tasks |
 | `permission`（permission、question、plan）、`permission_cancel`、`permission_settled`、`answered` | `Card(Pending)`（suggestions 依 `cc/permission/suggestions.ts` 轉成選項；權限卡的原始輸入與 `canRemember` 只在 `ChatDesktop.cards`）→ `Answered`（`answered` 的 `decision` 與 `label`，重播也成立：daemon 送 `answer` 時把整個回答以合約的 JSON 放在 `label`，重播時讀回完整的回答；不是它給的 label 放進 `Answered.label`）／`InTerminal`／`Cancelled`／`Settled`；`permission_cancel` 的 `reason: expired`（等太久，外掛或橋接收回）與 `answer_refused`（橋接不收的遲到回答）→ `InTerminal {isExpired: true}`，連同 daemon 自己已記成 `Answered`、橋接沒收下的那張，並把對話的需要設成 `terminal {isExpired: true}` |
-| `permission`（session）、`app_request` | `Card SubSession`（桌面）／daemon 自己回答。⚠ 要把 `cc/subSession/` 的規則搬進 daemon |
+| `permission`（session）、`app_request` | `Card SubSession`（每位檢視者都有，手機要 `subSessions`）／daemon 自己回答：規則在 `cm-daemon` 的 `chat/sub_sessions/`（2026-12-05 從 `cc/subSession/` 搬進來，見 `remote.md`〈子對話（P3）〉） |
 | `attention` | `StatusChanged(need: Terminal)`。⚠ 手機無法處理 |
 | `step` `model` `effort` `models` `modes` `fast` `output_style` `ultracode` | `ControlsChanged`（後四種只給桌面） |
 | `plan` `agent_*` `task_*` `tasks_inflight`、`tokens` `usage` `context` `commands` `mcp` `cwd` `agent_worktree` `company_announcements` `suggestion` | 桌面專用事件（能力 `tasks`、`desktopControls`） |
@@ -257,7 +257,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 
 - **方法**：`chat.hello`、`chat.list`／`chat.listChanged`、`chat.open`／`chat.events`／`chat.close`、`chat.items`、`chat.itemText`、`chat.image`、`chat.addImage`、`chat.start`、`chat.command` 的 `Send` `Stop` `Answer`（權限、問題、計畫）`SetMode` `SetModel`。
 - **項目**：`User`、`Assistant`（`isStreaming`）、`Tool`（同 `group` 合成 toolSummary，`fileChange` 畫成 fileChanges）、`Card` 的三種、`Notice`、`TurnEnd`。
-- **只給桌面**：Thinking、工具細節、Command、Worktree、TaskResult、子對話卡片、待辦與背景工作、用量／context／MCP／斜線指令、建議的下一句、公司公告、強度與其他模式、`Unqueue`、`Retry`、`Answer Terminal`、rewind、分岔、worktree、@ 檔案。
+- **只給桌面**：`Answer Terminal` 與桌面分頁的 viewer、`worktreeStart` 與分頁的 `host`／`resume`／`size`／`parent`、`chat.desktop` 這種桌面自己的型別、訊息的 `ref`。第二期（2026-12-05）起，手機宣告並拿到能力後也有：Thinking、工具細節、Command、TaskResult、子對話卡片的提示（`fullItems`）；斜線指令（`slashCommands`）、強度（`effort`）、`Unqueue` 刪除（`unqueueDrop`）、`Retry`、整張略過（`skipQuestions`）、子對話卡片（`subSessions`）、以 worktree 開始（`worktreeStart`）；待辦與背景工作、用量／context／MCP、建議的下一句、公司公告、其他模式改由 remote API 自己的 `chat.panel` 給，倒回、分岔、worktree、@ 檔案是 remote API 的新方法（`remote.md`〈第二期契約〉）。
 - **app-model 要、電腦版現在給不了**：
   - 照片、切權限模式、計畫核准後的模式、模型名稱都靠讀終端畫面，今天只有前端的 xterm 讀得到。
   - App 關掉時對話照常進行：今天用戶端斷線 claude 就結束（hosting.md）；看沒開著的對話內容也要開分頁、Linux 要開機。

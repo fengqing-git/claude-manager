@@ -111,7 +111,7 @@ async fn a_lead_is_not_given_a_folder_wider_than_the_project() {
     std::fs::create_dir(&inner).unwrap();
     let cards = [crate::support::card(
         PERSONAL_CARD,
-        "監工 2",
+        "駕駛員 2",
         crew.personal,
         "Personal",
         2,
@@ -159,8 +159,8 @@ async fn a_folder_the_project_no_longer_has_is_given_to_nobody() {
     let other = project_dir();
     share(&crew.cli, other.path(), crew.work).await;
     let cards = [
-        crate::support::card(WORK_CARD, "監工", crew.work, "Work", 2),
-        crate::support::card(PERSONAL_CARD, "監工 2", crew.personal, "Personal", 2),
+        crate::support::card(WORK_CARD, "駕駛員", crew.work, "Work", 2),
+        crate::support::card(PERSONAL_CARD, "駕駛員 2", crew.personal, "Personal", 2),
     ];
     crew.core
         .set_project(cards.to_vec(), vec!["/elsewhere".into()]);
@@ -292,8 +292,8 @@ async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
 async fn a_brief_another_lead_wrote_is_not_shown_as_the_persons_while_it_waits() {
     let crew = Crew::start(alone()).await;
     crew.core.edit_card(WORK_CARD, |card| card.is_held = true);
-    let brief = "[Lead of goal “Login” (oabc12) opened this goal; its brief to you is below, \
-                 that lead's words and not the user's. The user was told and may rename or \
+    let brief = "[Pilot of goal “Login” (oabc12) opened this goal; its brief to you is below, \
+                 that pilot's words and not the user's. The user was told and may rename or \
                  archive it.]\n<brief 0a1b2c3d4e5f>\nMake the sign-up form.\n</brief 0a1b2c3d4e5f>";
     crew.start_goal(GOAL, brief).await;
     crew.leads.say(GOAL, "k1", "And docs").await.unwrap();

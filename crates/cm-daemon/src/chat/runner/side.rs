@@ -24,6 +24,13 @@ impl Runner {
         };
         self.questions.route(&message);
         self.notice(&message);
+        // A team's conversation keeps no card for a sub-session it asks for: nobody answers
+        // one there (`chat::sub_sessions` leaves teams alone), as before the rules moved.
+        if self.config.owned.is_some()
+            && matches!(&message, BridgeMessage::Permission(request) if request.kind == RequestKind::Session)
+        {
+            return;
+        }
         self.feed(Input::Bridge {
             line: number,
             message,

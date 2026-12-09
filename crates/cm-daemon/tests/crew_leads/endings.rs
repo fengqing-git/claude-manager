@@ -1,10 +1,42 @@
-//! How a run ends: an account stopping leaves the goal on its lead, archiving waits for the
-//! turn, an interrupt stops the turn and not the run, and `/clear` moves the goal on.
+//! How a run ends: an account stopping leaves the goal on its lead, and what Claude Code never
+//! began on for the next take-up; archiving waits for the turn, an interrupt stops the turn and
+//! not the run, and `/clear` moves the goal on.
 
 use cm_proto::CrewGoalState;
 use serde_json::json;
 
-use crate::support::{Crew, GOAL, Setup, event, settle, took, turn_end, until_closed, user};
+use crate::support::{
+    Crew, GOAL, Setup, entered, event, filled, hello, settle, took, turn_end, until_closed, user,
+};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn words_claude_code_never_began_on_go_in_again_at_the_next_take_up() {
+    let crew = Crew::start(Setup::default()).await;
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.leads.say(GOAL, "k1", "How far is it?").await.unwrap();
+    entered(&work, "How far is it?").await;
+    // The run looks its messages over meanwhile; Claude Code begins no turn on them.
+    settle().await;
+    work.account_stopping();
+    crew.until_idle(GOAL).await;
+    crew.leads.open(GOAL).await.unwrap();
+    let chat = goal.chat.unwrap();
+    let again = crew.conversation(&chat).await;
+    again.lines(hello());
+    entered(&again, "How far is it?").await;
+    // Taken now: they never go in a third time.
+    again.lines(took("t2", "How far is it?"));
+    settle().await;
+    again.account_stopping();
+    crew.until_idle(GOAL).await;
+    crew.leads.open(GOAL).await.unwrap();
+    let third = crew.conversation(&chat).await;
+    third.lines(hello());
+    crew.until_running(GOAL).await;
+    settle().await;
+    assert!(filled(&third).is_empty(), "{:?}", filled(&third));
+    crew.stop().await;
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_stopping_during_a_turn_leaves_the_goal_on_its_lead() {

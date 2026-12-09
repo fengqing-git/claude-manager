@@ -1,11 +1,12 @@
 // The `chat.watch` of a tab on the daemon's engine, for as long as the tab shows the conversation:
 // what the stream brings goes to the viewer, and what the viewer asks for is done here (open again
 // after the last event held, load older items). A stream that ends is opened again once it can
-// be; a conversation the daemon can no longer run leaves the tab to its terminal.
-import type { ApiError, ChatAppRequest, ChatDesktop, ChatOpened } from '@/ipc/types';
+// be; a conversation the daemon can no longer run leaves the tab to its terminal. What Claude
+// asks the app itself (`appRequest`) is the daemon's to answer now: it goes unheard here.
+import type { ApiError, ChatDesktop, ChatOpened } from '@/ipc/types';
 import { logChatTab } from '../sessionLog';
+import { followStarts } from '../subSession/subSessionAdopt';
 import { openRequest, requestEarlier, type ViewerAction, type ViewerInput } from './chatViewer';
-import { takeAppRequest } from './daemonAppRequests';
 import { fillContent } from './daemonContent';
 import { followAdded, followDesktop, followOpened, itemsAddedIn } from './daemonFollow';
 import { type DaemonLink, followLink, linkOf } from './daemonLink';
@@ -47,6 +48,7 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
       take(tabId, { kind: 'opened', opened });
       if (isSnapshot) followOpened(tabId);
       else followAdded(tabId, itemsAddedIn(opened, before, nextOf(tabId)));
+      followStarts(tabId);
     },
     onEvents: (batch) => {
       if (!isCurrent()) return;
@@ -54,15 +56,13 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
       const before = daemonChatOf(tabId)?.viewer.next ?? 0;
       take(tabId, { kind: 'events', batch });
       followAdded(tabId, itemsAddedIn(batch, before, nextOf(tabId)));
+      followStarts(tabId);
     },
     onDesktop: (desktop: ChatDesktop) => {
       if (!isCurrent()) return;
       const was = daemonChatOf(tabId)?.viewer.desktop ?? null;
       take(tabId, { kind: 'desktop', desktop });
       followDesktop(tabId, was, desktop);
-    },
-    onAppRequest: (request: ChatAppRequest) => {
-      if (isCurrent()) takeAppRequest(tabId, request);
     },
     onFollowed: ({ chat }) => {
       if (!isCurrent()) return;

@@ -32,7 +32,7 @@ pub(super) fn message_id() -> String {
 /// A message the store kept for a task in `state`; its pictures are read when it is handed over.
 pub(super) fn unread(record: CrewMessageRecord, state: CrewTaskState) -> Unread {
     let from = from_word(&record.speaker).unwrap_or(CrewSpeaker::Lead);
-    // What 監工 left for one that does not work waits for it to go on; a closed one keeps
+    // What 駕駛員 left for one that does not work waits for it to go on; a closed one keeps
     // nothing else.
     let is_later = match state {
         CrewTaskState::Waiting | CrewTaskState::Working => false,
@@ -138,7 +138,7 @@ enum Reach {
 }
 
 impl Crew {
-    /// A message from the person or 監工, and what exactly happened to it.
+    /// A message from the person or 駕駛員, and what exactly happened to it.
     pub(super) async fn send(
         self: &Arc<Self>,
         id: &str,
@@ -196,7 +196,7 @@ impl Crew {
             What::Left(text.clone())
         };
         let mut said = not_a_notice(&text);
-        // 監工's words wait for its decision, which they come after.
+        // 駕駛員's words wait for its decision, which they come after.
         if from != CrewSpeaker::Lead && self.asks_command(id) {
             said.push_str(NOT_APPROVED);
         }
@@ -377,7 +377,7 @@ impl Crew {
         what: &What,
     ) -> Result<Reach, ApiError> {
         let answers = what.question();
-        // 監工's words leave a question open: they come after its answer.
+        // 駕駛員's words leave a question open: they come after its answer.
         let waits_for_answer =
             message.from == CrewSpeaker::Lead && matches!(what, What::Message(_) | What::Left(_));
         self.edit(id, |task| {

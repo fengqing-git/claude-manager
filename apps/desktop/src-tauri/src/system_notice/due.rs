@@ -20,14 +20,14 @@ pub(super) fn ask_due(params: &BTreeMap<String, String>, language: Language) -> 
     };
     let is_overdue = params.get("stage").is_some_and(|stage| stage == "overdue");
     let title = match (language, is_overdue) {
-        (Language::ZhTw, false) => "監工的問題快到期限了",
-        (Language::ZhTw, true) => "監工的問題已過期限",
-        (Language::ZhCn, false) => "监工的问题快到期限了",
-        (Language::ZhCn, true) => "监工的问题已过期限",
-        (Language::Ja, false) => "監督の質問の期限が近づいています",
-        (Language::Ja, true) => "監督の質問が期限を過ぎています",
-        (Language::En, false) => "A question of the lead’s is due soon",
-        (Language::En, true) => "A question of the lead’s is overdue",
+        (Language::ZhTw, false) => "駕駛員的問題快到期限了",
+        (Language::ZhTw, true) => "駕駛員的問題已過期限",
+        (Language::ZhCn, false) => "驾驶员的问题快到期限了",
+        (Language::ZhCn, true) => "驾驶员的问题已过期限",
+        (Language::Ja, false) => "パイロットの質問の期限が近づいています",
+        (Language::Ja, true) => "パイロットの質問が期限を過ぎています",
+        (Language::En, false) => "A question of the pilot’s is due soon",
+        (Language::En, true) => "A question of the pilot’s is overdue",
     };
     let goal = said("title", TITLE_CHARS);
     let question = said("question", QUESTION_CHARS);
@@ -81,18 +81,18 @@ mod tests {
         notice.params = params("soon");
         let note = super::super::note_for(&Event::Notice(notice), Language::ZhTw).unwrap();
         assert_eq!(note.id, "needs-you-due-k7f2a9");
-        assert_eq!(note.title, "監工的問題快到期限了");
+        assert_eq!(note.title, "駕駛員的問題快到期限了");
         assert_eq!(note.body, "登入改版：舊的資料表可以刪嗎？");
         let note = ask_due(&params("overdue"), Language::En);
-        assert_eq!(note.title, "A question of the lead’s is overdue");
+        assert_eq!(note.title, "A question of the pilot’s is overdue");
         assert_eq!(note.body, "登入改版: 舊的資料表可以刪嗎？");
         assert_eq!(
             ask_due(&params("overdue"), Language::Ja).title,
-            "監督の質問が期限を過ぎています"
+            "パイロットの質問が期限を過ぎています"
         );
         assert_eq!(
             ask_due(&params("soon"), Language::ZhCn).title,
-            "监工的问题快到期限了"
+            "驾驶员的问题快到期限了"
         );
         let note = ask_due(&BTreeMap::new(), Language::En);
         assert_eq!(

@@ -4,7 +4,7 @@
     "title": "要退出登录吗？",
     "confirm": "退出登录",
     "running": "有 {count, plural, one {# 个账号} other {# 个账号}}正在运行，退出登录后会停止。",
-    "phones": "这台电脑配对的 {count, plural, one {# 部手机} other {# 部手机}}会一并移除。"
+    "phones": "这台电脑配对的 {count, plural, one {# 部手机} other {# 部手机}}也会一起退出登录。"
   },
   "accountSection": {
     "changePicture": "更换头像",

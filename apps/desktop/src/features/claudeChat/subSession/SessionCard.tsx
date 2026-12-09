@@ -3,20 +3,23 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { tildePath } from '@/lib/paths';
+import { announce } from '@/ui/LiveRegion';
 import { useChatStore } from '../chatStore';
 import { hostPath } from '../fileLinks';
 import { ChatButton } from '../kit/ChatButton';
+import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import { CardPosition, PrimaryKeys, type RequestCardProps } from '../PermissionCard';
 import card from '../PermissionCard.module.css';
 import { usePrimaryShortcut } from '../usePrimaryShortcut';
 import styles from './SessionCard.module.css';
-import { askedRequest, skipAsked, startAsked } from './subSessionActions';
-import { parseStartRequest } from './subSessionModel';
+import { skipAsked, startAsked } from './subSessionActions';
+import { startAskOf } from './subSessionModel';
 
 /**
  * Claude wants to split work off into a conversation of its own, and the person did not ask for
- * it: what it would start, where, and with which task, for them to start or skip.
+ * it: what it would start, where, and with which task, for them to start or skip. Once Start is
+ * pressed the card stays, starting, until the background service says it started or why not.
  */
 export function SessionCard({ tabId, item, position, total }: RequestCardProps) {
   const { t } = useTranslation();
@@ -24,10 +27,15 @@ export function SessionCard({ tabId, item, position, total }: RequestCardProps) 
   const parentCwd = useTerminalStore((state) => state.tabs[tabId]?.cwd ?? '');
   // Where the conversation works now: the card names the folder Start would open in.
   const sessionCwd = useChatStore((state) => state.chats[tabId]?.sessionCwd ?? null);
-  const request = askedRequest(tabId, item.id) ?? parseStartRequest(item.input);
+  const request = startAskOf(item.input);
   const isFirst = position === 1;
-  const start = () => startAsked(tabId, item.id);
-  usePrimaryShortcut(startButton, isFirst, start);
+  const isStarting = item.isAnswering === true;
+  const start = () => {
+    startAsked(tabId, item.id);
+    // The button says so itself when it has the focus; ⌘↩ from the box leaves it elsewhere.
+    if (document.activeElement !== startButton.current) announce(t('subSession.card.starting'));
+  };
+  usePrimaryShortcut(startButton, isFirst && !isStarting, start);
   if (!request) return null;
   const guest = request.folder ?? sessionCwd;
   const folder = tildePath(guest ? hostPath(guest, parentCwd) : parentCwd);
@@ -69,16 +77,25 @@ export function SessionCard({ tabId, item, position, total }: RequestCardProps) 
           <p className={styles.taskText}>{request.prompt.trim()}</p>
         </div>
       </div>
-      <div className={card.actions}>
+      <div className={`${card.actions} ${styles.actions}`}>
         <div className={card.refuse}>
-          <ChatButton onPress={() => skipAsked(tabId, item.id)}>
+          <ChatButton isDisabled={isStarting} onPress={() => skipAsked(tabId, item.id)}>
             {t('subSession.card.skip')}
           </ChatButton>
         </div>
         <div className={card.accept}>
-          <ChatButton ref={startButton} variant="primary" onPress={start}>
-            {t('subSession.card.start')}
-            {isFirst && <PrimaryKeys />}
+          <ChatButton ref={startButton} variant="primary" isPending={isStarting} onPress={start}>
+            {isStarting ? (
+              <>
+                <DotsSpinner isSmall />
+                {t('subSession.card.starting')}
+              </>
+            ) : (
+              <>
+                {t('subSession.card.start')}
+                {isFirst && <PrimaryKeys />}
+              </>
+            )}
           </ChatButton>
         </div>
       </div>

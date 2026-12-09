@@ -1,0 +1,46 @@
+/* Above the form, tinted as a warning: it explains the screen rather than blocking it. */
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-list);
+  background: color-mix(in srgb, var(--color-warn-dot) 10%, var(--color-surface-raised));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-warn-dot) 35%, transparent);
+  animation: var(--motion-fade-in);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--color-warn);
+}
+
+.text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-size: var(--text-subheading);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-subheading);
+  color: var(--color-text);
+}
+
+.next {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* A place in the app's settings reads as one name, never split across lines. */
+.path {
+  white-space: nowrap;
+}

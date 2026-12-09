@@ -89,7 +89,8 @@ export function DashboardCommandSheet({
         <RunsAsYou>{t('crewPanels.dashboardCommand.warning')}</RunsAsYou>
         <CommandField
           label={t('crewPanels.dashboardCommand.command')}
-          placeholder="scripts/dashboard.sh"
+          description={t('crewPanels.dashboardCommand.commandHint')}
+          placeholder="/usr/local/bin/project-dashboard"
           value={command}
           onChange={(value) => {
             setRefusal(null);

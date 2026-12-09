@@ -196,7 +196,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 
 - 位置：`~/.cache/cm-desktop/plugin-<內容雜湊前 16 個十六進位字元>/`，資料夾 0700、檔案 0600；內容一變就是另一個資料夾（先寫在 `.scratch-*` 再 rename），其他 `plugin-*` 與殘留的 `.scratch-*` 刪掉。`~/.cache`、`cm-desktop` 是連結或不屬於使用者時不寫（`plugin_problem`）。桌面版的帳號紀錄（下面的 `hooks/account.py`）一定有，所以每個帳號都有這個外掛。
 - `.claude-plugin/plugin.json`：`name: cm-desktop`、`engines: {"claude-code": ">=2.1.323"}`（文件：`engines` 從 2.1.323 起才認得；2.1.280–2.1.322 會忽略它照樣載入，外掛只用這些版本都有的功能；更舊的不讀 `CLAUDE_CODE_PLUGIN_DIRS`）。
-- `.mcp.json`：`ssh`（有授權的 SSH 伺服器，`offers_ssh`）：`{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:ssh"]}`，工具在 Code 分頁叫 `mcp__plugin_cm-desktop_ssh__…`。狀態改變要等下次開啟桌面版才更新；hub 每次 `open` 都重新檢查，所以不會因此越權。桌面版沒有協作的工具（2026-12-02 起：派工只由監工做，`docs/crew.md`）。
+- `.mcp.json`：`ssh`（有授權的 SSH 伺服器，`offers_ssh`）：`{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:ssh"]}`，工具在 Code 分頁叫 `mcp__plugin_cm-desktop_ssh__…`。狀態改變要等下次開啟桌面版才更新；hub 每次 `open` 都重新檢查，所以不會因此越權。桌面版沒有協作的工具（2026-12-02 起：派工只由駕駛員做，`docs/crew.md`）。
 - `hooks/account.py` 與它的 `SessionStart` hook（`/usr/bin/python3 -IS "${CLAUDE_PLUGIN_ROOT}/hooks/account.py"`，5 秒）：把桌面版登入的 email 記在 `~/.local/state/claude-manager/desktop-account.json`，讓只登入桌面版的席位也認得出來（`docs/monitoring.md`〈桌面版〉）。桌面版開著時，daemon 的 watcher（`desktop/account.rs`）發現它變了就再讀一次登入。
 - `hooks/hooks.json`：
   - build guard：這次開機 guard 就緒（`has_build_guard`）時，放 `cm_instance::build_guard_settings()` 的三個 hook（`PreToolUse` Bash、`SessionStart`、`UserPromptSubmit`），指令與 CLI 的 `--settings` 相同。hook 每次執行時才讀 `/etc/cm/builds.json`，所以在帳號設定 › 沙箱（或聊天輸入框下方）切換任務引擎，桌面版不必重開：下一個指令照新的選擇，下一則訊息告訴 Claude 改了（`docs/host-builds.md`〈介面〉）。

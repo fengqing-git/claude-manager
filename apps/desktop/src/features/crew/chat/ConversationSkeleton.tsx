@@ -4,8 +4,8 @@ import conversation from './Conversation.module.css';
 import styles from './ConversationSkeleton.module.css';
 
 /**
- * What a conversation with 監工 will look like while it is read: one exchange in quiet bars, the
- * person's words on the right and 監工's answer under its tile, where the rows will stand.
+ * What a conversation with 駕駛員 will look like while it is read: one exchange in quiet bars, the
+ * person's words on the right and 駕駛員's answer under its tile, where the rows will stand.
  */
 export function TranscriptSkeleton() {
   const { t } = useTranslation();

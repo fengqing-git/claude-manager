@@ -53,7 +53,7 @@ fn call(id: &str, name: &str, category: ToolCategory, detail: ToolDetail) -> Ite
 /// The items of the conversation, by id: `u1` the person, `a1` Claude (streaming), `t1`
 /// thinking, `bash`, `edit`, `read` (an image), `fetch` and `search` tool calls, `c1` a slash
 /// command's output, `task-result-1` a background task's end, `request-1` a permission card,
-/// `request-2` a sub-session card, `merge` and `land` calls of 監工's.
+/// `request-2` a sub-session card, `merge` and `land` calls of 駕駛員's.
 pub(crate) fn items() -> Vec<ChatItem> {
     vec![
         item(
@@ -66,6 +66,7 @@ pub(crate) fn items() -> Vec<ChatItem> {
                 images: Vec::new(),
                 from_queue: false,
                 is_automatic: false,
+                is_report: false,
                 reference: Some("REF-SECRET".to_owned()),
             },
         ),
@@ -194,6 +195,10 @@ pub(crate) fn items() -> Vec<ChatItem> {
                 ask: CardAsk::SubSession {
                     title: "Review".to_owned(),
                     prompt: "PROMPT-SECRET".to_owned(),
+                    folder: None,
+                    is_worktree: false,
+                    session: None,
+                    refusal: None,
                 },
                 state: CardState::Pending,
             })),

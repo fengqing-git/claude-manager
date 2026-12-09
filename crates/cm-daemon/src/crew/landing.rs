@@ -150,7 +150,7 @@ impl Crew {
             .is_some_and(|project| project.view.hand_in.is_some())
     }
 
-    /// Lands a goal on its work branch. 監工 asks first when the project says so.
+    /// Lands a goal on its work branch. 駕駛員 asks first when the project says so.
     pub(super) async fn land_goal_by(
         self: &Arc<Self>,
         goal: &str,

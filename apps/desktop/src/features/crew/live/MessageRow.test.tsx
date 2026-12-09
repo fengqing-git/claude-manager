@@ -15,7 +15,7 @@ function row(from: 'leader' | 'user') {
   );
 }
 
-it('reads 監工’s words as Markdown, folded until asked for whole', async () => {
+it('reads 駕駛員’s words as Markdown, folded until asked for whole', async () => {
   const { user, container } = row('leader');
   expect(await screen.findByRole('heading', { name: '為什麼' })).toBeInTheDocument();
   expect(screen.getByText('登入頁').tagName).toBe('STRONG');

@@ -1,5 +1,6 @@
 //! A conversation's stream as a phone follows it: each item as [`super::item`] makes it, and
-//! streamed pieces only of Claude's words this phone was shown streaming.
+//! streamed pieces only of Claude's words this phone was shown streaming, and of thinking when it
+//! is shown thinking.
 
 use std::collections::VecDeque;
 
@@ -7,51 +8,92 @@ use async_trait::async_trait;
 use cm_chat_proto::{
     ChatEvent, ChatEventBatch, ChatEventBody, ChatItem, ChatOpened, ChatSnapshot, ItemBody,
 };
+use cm_remote::api::limits::MAX_STREAMED_THINKING_BYTES;
 
 use super::super::chats::{ChatFeed, ChatPush};
 use super::super::machine::folder_name;
-use super::{controls, item, not_crews, queue};
+use super::{Sight, controls, item, not_crews, queue};
 
 /// Streaming items a feed remembers at most, as the service's own redaction does.
 const MAX_STREAMING: usize = 64;
 
 /// One phone's view of one conversation's stream: each item as [`item`] makes it, and a streamed
-/// piece only of Claude's words this phone was shown streaming. A piece names its item by id
-/// alone, so a piece of thinking, or of an item that began before the phone opened, goes blank
-/// and keeps its `seq`; the item's whole text comes with its `itemChanged`.
+/// piece only of Claude's words this phone was shown streaming, or of thinking with
+/// [`Sight::Full`] while the item stays within [`MAX_STREAMED_THINKING_BYTES`]. A piece names its
+/// item by id alone, so a piece of thinking, or of an item that began before the phone opened,
+/// goes blank and keeps its `seq`; the item's whole text comes with its `itemChanged`.
 #[derive(Debug, Default)]
 pub(crate) struct Streaming {
-    words: VecDeque<String>,
+    words: VecDeque<Streamed>,
     /// Of 協作's: where it works is not a phone's to know.
     is_crews: bool,
+    sight: Sight,
+}
+
+/// An item this phone was shown streaming.
+#[derive(Debug)]
+struct Streamed {
+    id: String,
+    /// What more of thinking it may be sent; none for Claude's words.
+    room: Option<usize>,
 }
 
 impl Streaming {
-    pub(crate) fn of(is_crews: bool) -> Self {
+    pub(crate) fn of(is_crews: bool, sight: Sight) -> Self {
         Self {
             is_crews,
+            sight,
             ..Self::default()
         }
     }
 
     fn saw(&mut self, item: &ChatItem) {
-        self.words.retain(|id| *id != item.id);
-        if matches!(
-            item.body,
+        self.words.retain(|streamed| streamed.id != item.id);
+        let room = match &item.body {
             ItemBody::Assistant {
+                is_streaming: true, ..
+            } => Some(None),
+            ItemBody::Thinking {
                 is_streaming: true,
+                text,
                 ..
+            } if self.sight == Sight::Full => {
+                Some(Some(MAX_STREAMED_THINKING_BYTES.saturating_sub(text.len())))
             }
-        ) {
+            _ => None,
+        };
+        if let Some(room) = room {
             if self.words.len() >= MAX_STREAMING {
                 self.words.pop_front();
             }
-            self.words.push_back(item.id.clone());
+            self.words.push_back(Streamed {
+                id: item.id.clone(),
+                room,
+            });
+        }
+    }
+
+    /// A streamed piece of item `id` as this phone gets it.
+    fn piece(&mut self, id: &str, text: String) -> String {
+        let Some(streamed) = self.words.iter_mut().find(|streamed| streamed.id == id) else {
+            return String::new();
+        };
+        match &mut streamed.room {
+            None => text,
+            Some(room) if text.len() <= *room => {
+                *room -= text.len();
+                text
+            }
+            // Once a piece is left out, so are the rest: the item comes whole at its end.
+            Some(room) => {
+                *room = 0;
+                String::new()
+            }
         }
     }
 
     fn shown(&mut self, given: ChatItem) -> ChatItem {
-        let mut shown = item(given);
+        let mut shown = item(given, self.sight);
         if !self.is_crews {
             shown = not_crews(shown);
         }
@@ -69,11 +111,7 @@ impl Streaming {
                 item: self.shown(item),
             },
             ChatEventBody::TextAppended { id, text } => {
-                let text = if self.words.contains(&id) {
-                    text
-                } else {
-                    String::new()
-                };
+                let text = self.piece(&id, text);
                 ChatEventBody::TextAppended { id, text }
             }
             ChatEventBody::StatusChanged { status } => ChatEventBody::StatusChanged { status },

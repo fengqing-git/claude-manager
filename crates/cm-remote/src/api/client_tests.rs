@@ -45,6 +45,7 @@ fn info(methods: &[Method]) -> ComputerInfo {
             .collect(),
         capabilities: PhoneCapabilities::default(),
         accounts: Vec::new(),
+        features: Vec::new(),
     }
 }
 
@@ -63,6 +64,7 @@ fn described(methods: &[Method]) -> Client {
             protocol: 1,
             capabilities: Vec::new(),
         },
+        features: Vec::new(),
     };
     let (id, _) = client.call(hello, deadline(), "hello").unwrap();
     answer(&mut client, id, ApiResponse::GetComputer(info(methods)));

@@ -1,5 +1,5 @@
 // The views whose conversation the daemon's engine runs: a chat tab once its conversation began
-// there, and the 協作 page's view of a goal's 監工. Everything a view does goes through the daemon.
+// there, and the 協作 page's view of a goal's 駕駛員. Everything a view does goes through the daemon.
 
 const keys = new Set<string>();
 

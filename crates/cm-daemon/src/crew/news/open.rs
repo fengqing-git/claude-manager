@@ -273,7 +273,7 @@ pub(super) fn ask_line(ask: &CrewAsk, mark: &str) -> String {
             ask.text.replace(mark, "·")
         ),
         (CrewAskKind::NewGoal, _) => format!(
-            "- the person was told another goal's lead opened this one (since {}); they may rename or archive it",
+            "- the person was told another goal's pilot opened this one (since {}); they may rename or archive it",
             at(ask.at)
         ),
         _ => {

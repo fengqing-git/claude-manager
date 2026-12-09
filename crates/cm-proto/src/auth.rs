@@ -26,6 +26,41 @@ pub struct AuthStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub web_sign_in: Option<WebSignIn>,
+    /// The server ended the last sign-in on its own (not signing out here); kept until someone
+    /// signs in again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub ended: Option<SignInEnded>,
+}
+
+/// Why the server ended this computer's sign-in, and what went with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SignInEnded {
+    pub reason: SignInEndReason,
+    /// The phones paired with this computer then: their pairings ended with the sign-in, so
+    /// each has to be added again in Settings › Phones.
+    pub phones: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SignInEndReason {
+    /// A refresh token the server had already replaced came back (`refresh_reuse`), as when
+    /// the answer to a renewal was lost around sleep.
+    RefreshReuse,
+    /// An administrator ended it (`admin`).
+    Admin,
+    /// This computer was removed from the member's devices (`removed`).
+    Removed,
+    /// The member account is suspended (`user_banned`).
+    Banned,
+    /// The sign-in ran out or the server no longer knows it (`unauthorized`).
+    Expired,
+    /// The server said no reason this version knows.
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

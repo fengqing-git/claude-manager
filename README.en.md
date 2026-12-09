@@ -97,7 +97,7 @@
     <td valign="top"><b>SSH servers</b><br>Add a server once and give accounts access; passwords and private keys stay in this computer's keychain.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Collaboration</b><br>You talk to the lead, and it answers at once. Members are cards with a duty: accounts, or Codex, Claude Code and Gemini on this computer, each with its own model and effort; accounts also choose the CLI or Claude Desktop. The lead names who does what, members work on their own branches, and the lead merges onto yours, never pushing. Any task's conversation opens beside the lead's, and you can pause or resume everything.</td>
+    <td valign="top"><b>Collaboration</b><br>You talk to the pilot, and it answers at once. Members are cards with a duty: accounts, or Codex, Claude Code and Gemini on this computer, each with its own model and effort; accounts also choose the CLI or Claude Desktop. The pilot names who does what, members work on their own branches, and the pilot merges onto yours, never pushing. Any task's conversation opens beside the pilot's, and you can pause or resume everything.</td>
     <td valign="top"><b>Conversation sync</b><br>Conversations in shared folders exist once, so any account, or Claude Code on this computer, can pick them up.</td>
   </tr>
   <tr>

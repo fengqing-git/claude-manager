@@ -6,7 +6,7 @@ import { charLength, MAX_NOTE_CHARS } from '../model/limits';
 import styles from './MainPanel.module.css';
 import { useTyping } from './useTyping';
 
-/** What 監工 should know about the card, kept as it is typed. */
+/** What 駕駛員 should know about the card, kept as it is typed. */
 export function NoteField({
   member,
   onNote,

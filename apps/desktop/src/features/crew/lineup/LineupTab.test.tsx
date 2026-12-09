@@ -43,11 +43,11 @@ describe('陣容', () => {
     const view = open();
     await findCard('後端');
     expect(screen.getByRole('region', { name: '這台 Mac' })).toBeVisible();
-    const leads = screen.getByRole('region', { name: '監工' });
+    const leads = screen.getByRole('region', { name: '駕駛員' });
     expect(within(leads).getAllByRole('listitem')).toHaveLength(2);
     expect(cardNames()).toEqual([
-      '監工',
-      '備援監工',
+      '駕駛員',
+      '備援駕駛員',
       '後端',
       '前端',
       '介面設計',
@@ -133,7 +133,7 @@ describe('陣容', () => {
 
   it('has one line and a 「＋」 for a project with only leads', async () => {
     const view = open(crewIds.site);
-    expect(await screen.findByText('監工會依專案建議成員')).toBeVisible();
+    expect(await screen.findByText('駕駛員會依專案建議成員')).toBeVisible();
     expect(screen.getByRole('button', { name: '加入成員' })).toBeVisible();
     view.unmount();
   });
@@ -147,7 +147,7 @@ describe('a card’s editor', () => {
     const name = within(box).getByRole('textbox', { name: '名稱' });
     await view.user.clear(name);
     await view.user.type(name, '後端服務');
-    const note = within(box).getByRole('textbox', { name: '給監工的備註' });
+    const note = within(box).getByRole('textbox', { name: '給駕駛員的備註' });
     await view.user.clear(note);
     await view.user.type(note, '資料庫');
     // The card behind it follows without waiting for the daemon.
@@ -267,11 +267,11 @@ describe('a card’s editor', () => {
 
   it('makes an account a lead, and keeps at least one', async () => {
     const view = open(crewIds.site);
-    const lead = await findCard('監工');
+    const lead = await findCard('駕駛員');
     const card = lead.closest('li') as HTMLElement;
-    await view.user.click(within(card).getByRole('button', { name: '「監工」的動作' }));
-    await view.user.click(await screen.findByRole('menuitem', { name: '不再當監工' }));
-    expect(await screen.findByText('至少留一位監工')).toBeVisible();
+    await view.user.click(within(card).getByRole('button', { name: '「駕駛員」的動作' }));
+    await view.user.click(await screen.findByRole('menuitem', { name: '不再當駕駛員' }));
+    expect(await screen.findByText('至少留一位駕駛員')).toBeVisible();
     expect(view.call.mock.calls.some(([method]) => method === 'crew.updateMember')).toBe(false);
     view.unmount();
   });
@@ -280,8 +280,8 @@ describe('a card’s editor', () => {
     const view = open();
     const card = (await findCard('前端')).closest('li') as HTMLElement;
     await view.user.click(within(card).getByRole('button', { name: '「前端」的動作' }));
-    await view.user.click(await screen.findByRole('menuitem', { name: '設為監工' }));
-    await waitFor(() => expect(cardNames().slice(0, 3)).toEqual(['監工', '備援監工', '前端']));
+    await view.user.click(await screen.findByRole('menuitem', { name: '設為駕駛員' }));
+    await waitFor(() => expect(cardNames().slice(0, 3)).toEqual(['駕駛員', '備援駕駛員', '前端']));
     await waitFor(async () =>
       expect((await memberOf(view.connection, crewIds.frontend))?.isLead).toBe(true),
     );
@@ -514,7 +514,7 @@ describe('adding, moving and removing cards', () => {
         before: crewIds.backend,
       }),
     );
-    expect(cardNames().slice(0, 4)).toEqual(['監工', '備援監工', '前端', '後端']);
+    expect(cardNames().slice(0, 4)).toEqual(['駕駛員', '備援駕駛員', '前端', '後端']);
     await waitFor(() => expect(document.activeElement).toHaveAccessibleName(/^前端/));
     // Already the first of its group: nothing more to do.
     await view.user.keyboard('{Alt>}{ArrowLeft}{/Alt}');

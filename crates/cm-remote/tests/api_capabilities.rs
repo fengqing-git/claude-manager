@@ -4,7 +4,10 @@
 //! a row no phone may ask is refused the same way whatever its switches. Each kind is named in
 //! an exhaustive match, so a method, action, answer or mode added later does not build until it
 //! has rows here. Sending and answering need view as well, and full access is needed only where
-//! Claude would run commands without asking: `acceptEdits` is not such a mode.
+//! Claude would run commands without asking (`acceptEdits` is not such a mode), or where the
+//! conversation changes beyond a message: a slash command, the effort and the other settings, a
+//! copy of it, a worktree, a sub-session started. A row that needs what `computer.get` gives a
+//! phone of this version runs after one, and is refused without it.
 #![allow(clippy::unwrap_used)]
 
 mod api_support;
@@ -12,7 +15,7 @@ mod api_support;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use api_support::{FakeComputer, INSTANCE, chat_json, sound_requests};
+use api_support::{FakeComputer, INSTANCE, chat, chat_json, sound_requests};
 use cm_chat_proto::{CardAnswer, ChatAction, ChatCommand, PermissionModeId, PlanDecision};
 use cm_remote::api::{
     ApiError, ApiRequest, ApiResponse, Dispatcher, Method, PhoneCapabilities, PhoneCapability,
@@ -48,6 +51,8 @@ struct Row {
     body: Value,
     /// Sent first with every switch, so that the request has something to act on.
     setup: Vec<(Method, Value)>,
+    /// Sent after a `computer.get` of a phone of this version, which is given all it asks.
+    is_given: bool,
     expect: Expect,
 }
 
@@ -57,7 +62,26 @@ fn row(name: impl Into<String>, method: Method, body: Value, expect: Expect) -> 
         method,
         body,
         setup: Vec::new(),
+        is_given: false,
         expect,
+    }
+}
+
+/// `row`, sent after `computer.get` gave the phone all it asked for.
+fn given(name: impl Into<String>, method: Method, body: Value, expect: Expect) -> Row {
+    Row {
+        is_given: true,
+        ..row(name, method, body, expect)
+    }
+}
+
+/// The same request without what `computer.get` gives, refused for `what`.
+fn not_given(row: &Row, what: &str) -> Row {
+    Row {
+        name: format!("{} not given", row.name),
+        is_given: false,
+        expect: refused_because(what),
+        ..row.clone()
     }
 }
 
@@ -79,6 +103,13 @@ fn sound(method: Method) -> Value {
         .find(|request| request.method() == method)
         .unwrap();
     serde_json::from_slice(&request.encode().unwrap()).unwrap()
+}
+
+fn with(mut body: Value, extra: Value) -> Value {
+    for (key, value) in extra.as_object().unwrap() {
+        body[key] = value.clone();
+    }
+    body
 }
 
 // --- the kinds, each named once in an exhaustive match ---------------------------------------
@@ -280,7 +311,19 @@ fn rows(method: Method) -> Vec<Row> {
         Method::StopAccount => one(START_STOP, Some("stopAccount")),
         Method::AccountAvatar => one(&[View], Some("avatar")),
         // Whatever mode it went on in, the computer decides, falling back to `default`.
-        Method::ResumeChat => one(VIEW_SEND, Some("resume")),
+        Method::ResumeChat => {
+            let slash = with(sound(method), json!({ "text": "/compact" }));
+            let given_slash = given(
+                "chat.resume with a slash command",
+                method,
+                slash,
+                Expect::Needs(SEND_ANSWER_FULL, Some("resume")),
+            );
+            let mut rows = one(VIEW_SEND, Some("resume"));
+            rows.push(not_given(&given_slash, "slashCommand"));
+            rows.push(given_slash);
+            rows
+        }
         Method::CrewOverview
         | Method::CrewGoals
         | Method::CrewGoal
@@ -385,7 +428,232 @@ fn rows(method: Method) -> Vec<Row> {
             ]
         }
         Method::StartInProject => start_here_rows(),
+        Method::ToolDetail | Method::TaskOutput => {
+            let reads = given(
+                method.name(),
+                method,
+                sound(method),
+                Expect::Needs(&[View], Some("chat")),
+            );
+            vec![not_given(&reads, "fullItems"), reads]
+        }
+        Method::ChatPanel
+        | Method::RefreshPanel
+        | Method::ListWorktrees
+        | Method::WorktreeStatus => one(&[View], Some("chat")),
+        Method::WatchPanel => one(&[View], Some("watchPanel")),
+        Method::UnwatchPanel => one(&[], Some("unwatchPanel")),
+        Method::StopChatTask | Method::ChatFiles | Method::EndChat => one(VIEW_SEND, Some("chat")),
+        Method::CrewInbox
+        | Method::CrewReviewComments
+        | Method::CrewDigest
+        | Method::CrewWatches
+        | Method::CrewJobs
+        | Method::CrewMachines
+        | Method::CrewTaskDiff
+        | Method::CrewWorktrees
+        | Method::CrewAgents
+        | Method::CrewOldWorktrees => one(&[View], Some("crew")),
+        // Stopping a background job is as stopping a task.
+        Method::StopCrewJob => one(VIEW_SEND, Some("crew")),
+        Method::AnswerCrewAsk
+        | Method::DismissCrewAsk
+        | Method::SendBackCrewReview
+        | Method::ForkCrewTask
+        | Method::HandInCrewTask
+        | Method::CancelCrewWatch
+        | Method::OpenCrewGoalAnew
+        | Method::ApproveCrewCommand
+        | Method::RemoveCrewWorktree
+        | Method::SetCrewAgentChoice
+        | Method::CleanCrewOldWorktrees => one(SEND_ANSWER_FULL, Some("crew")),
+        Method::CrewBatch => batch_rows(),
+        Method::ChatSetting => setting_rows(),
+        Method::BranchChat => branch_rows(),
+        Method::RemoveWorktree => {
+            let removes = Expect::Needs(SEND_ANSWER_FULL, Some("chat"));
+            vec![
+                row(method.name(), method, sound(method), removes.clone()),
+                row(
+                    "worktree.remove with what is nowhere else",
+                    method,
+                    with(sound(method), json!({ "unmerged": true })),
+                    removes,
+                ),
+                row(
+                    "worktree.remove unconfirmed",
+                    method,
+                    with(sound(method), json!({ "confirm": false })),
+                    invalid("confirm"),
+                ),
+                row(
+                    "worktree.remove by a path",
+                    method,
+                    with(sound(method), json!({ "worktree": "../w1" })),
+                    invalid("worktree"),
+                ),
+            ]
+        }
     }
+}
+
+/// A batch that holds tasks back needs what stopping one needs; any other makes 協作 move.
+fn batch_rows() -> Vec<Row> {
+    let batch = |name: &str, extra: Value, expect: Expect| {
+        let body = with(
+            json!({ "key": "k-batch", "tasks": ["t4k2az", "ta7k2"] }),
+            extra,
+        );
+        row(
+            format!("crew.batch {name}"),
+            Method::CrewBatch,
+            body,
+            expect,
+        )
+    };
+    let moves = Expect::Needs(SEND_ANSWER_FULL, Some("crew"));
+    vec![
+        batch(
+            "stop",
+            json!({ "action": "stop" }),
+            Expect::Needs(VIEW_SEND, Some("crew")),
+        ),
+        batch(
+            "send",
+            json!({ "action": "send", "text": "先跑測試" }),
+            moves.clone(),
+        ),
+        batch(
+            "close",
+            json!({ "action": "close", "how": "kept" }),
+            moves.clone(),
+        ),
+        batch(
+            "move",
+            json!({ "action": "move", "member": "m1a2b3" }),
+            moves.clone(),
+        ),
+        batch("first", json!({ "action": "first" }), moves.clone()),
+        batch("continue", json!({ "action": "continue" }), moves),
+        batch(
+            "an action no version has",
+            json!({ "action": "archive" }),
+            invalid("body"),
+        ),
+    ]
+}
+
+/// Every setting beside the model changes the conversation: all four switches.
+fn setting_rows() -> Vec<Row> {
+    let changes = Expect::Needs(SEND_ANSWER_FULL, Some("chat"));
+    let setting = |name: &str, action: Value, expect: Expect| {
+        let body = json!({ "chat": chat_json(), "key": "k-set", "action": action });
+        row(
+            format!("chat.setting {name}"),
+            Method::ChatSetting,
+            body,
+            expect,
+        )
+    };
+    vec![
+        setting(
+            "fast",
+            json!({ "kind": "fast", "isOn": true }),
+            changes.clone(),
+        ),
+        setting(
+            "outputStyle",
+            json!({ "kind": "outputStyle", "name": "Explanatory" }),
+            changes.clone(),
+        ),
+        setting(
+            "ultracode",
+            json!({ "kind": "ultracode", "isOn": false }),
+            changes.clone(),
+        ),
+        setting(
+            "engine",
+            json!({ "kind": "engine", "engine": "desktop" }),
+            changes.clone(),
+        ),
+        setting(
+            "engine of the account",
+            json!({ "kind": "engine" }),
+            changes.clone(),
+        ),
+        setting(
+            "reconnectMcp",
+            json!({ "kind": "reconnectMcp", "server": "all" }),
+            changes,
+        ),
+        setting(
+            "an engine no version has",
+            json!({ "kind": "engine", "engine": "api" }),
+            invalid("body"),
+        ),
+        setting(
+            "a style with a line break",
+            json!({ "kind": "outputStyle", "name": "a\nb" }),
+            invalid("name"),
+        ),
+        setting(
+            "a setting no version has",
+            json!({ "kind": "theme", "name": "dark" }),
+            invalid("body"),
+        ),
+    ]
+}
+
+/// A copy of a conversation goes on as a new one: all four switches, whichever kind.
+fn branch_rows() -> Vec<Row> {
+    let copies = Expect::Needs(SEND_ANSWER_FULL, Some("chat"));
+    let branch = |name: &str, extra: Value, expect: Expect| {
+        let body = with(json!({ "chat": chat_json(), "key": "k-branch" }), extra);
+        row(
+            format!("chat.branch {name}"),
+            Method::BranchChat,
+            body,
+            expect,
+        )
+    };
+    vec![
+        branch(
+            "rewind",
+            json!({ "kind": "rewind", "from": "i-user" }),
+            copies.clone(),
+        ),
+        branch(
+            "fork",
+            json!({ "kind": "fork", "from": "i-reply" }),
+            copies.clone(),
+        ),
+        branch("duplicate", json!({ "kind": "duplicate" }), copies.clone()),
+        branch(
+            "fork confirmed",
+            json!({ "kind": "fork", "from": "i-reply", "confirmDangerous": true }),
+            copies,
+        ),
+        branch(
+            "rewind from nowhere",
+            json!({ "kind": "rewind" }),
+            invalid("from"),
+        ),
+        branch(
+            "duplicate from an item",
+            json!({ "kind": "duplicate", "from": "i-user" }),
+            invalid("from"),
+        ),
+        branch(
+            "a kind no version has",
+            json!({ "kind": "merge", "from": "i-user" }),
+            invalid("body"),
+        ),
+        branch(
+            "naming a file",
+            json!({ "kind": "rewind", "from": "i-user", "files": true }),
+            invalid("body"),
+        ),
+    ]
 }
 
 /// `list.start` needs what `chat.start` needs, mode by mode.
@@ -416,7 +684,21 @@ fn start_here_rows() -> Vec<Row> {
             start(json!({ "folder": "f1" })),
             invalid("body"),
         ),
+        given(
+            "list.start with a slash command given",
+            Method::StartInProject,
+            start(json!({ "text": "/init" })),
+            Expect::Needs(SEND_ANSWER_FULL, Some("list")),
+        ),
     ];
+    let in_worktree = given(
+        "list.start in a worktree",
+        Method::StartInProject,
+        start(json!({ "worktree": { "name": "login-errors", "base": "head" } })),
+        Expect::Needs(SEND_ANSWER_FULL, Some("list")),
+    );
+    rows.push(not_given(&in_worktree, "worktreeStart"));
+    rows.push(in_worktree);
     for mode in MODES {
         let name = mode_json(mode);
         let [_, _, _, plain, confirmed] = mode_row(mode);
@@ -598,6 +880,7 @@ fn command_rows() -> Vec<Row> {
         wrong.expect = invalid("seen");
         rows.push(wrong);
     }
+    rows.extend(given_command_rows());
     let mut desktop = rows[0].clone();
     desktop.name = "a desktop window's viewer".to_owned();
     desktop.body["viewer"] = json!("window-1");
@@ -623,6 +906,70 @@ fn command_rows() -> Vec<Row> {
         ));
     }
     rows
+}
+
+/// What a session given all it asked for may send, and what each needs.
+fn given_command_rows() -> Vec<Row> {
+    let full = Expect::Needs(SEND_ANSWER_FULL, Some("command"));
+    let given_command = |name: &str, action: Value, expect: Expect| {
+        let body = json!({ "chat": chat_json(), "key": "k-1", "action": action });
+        given(format!("{name} given"), Method::Command, body, expect)
+    };
+    let given_answer = |name: &str, answer: Value, expect: Expect| {
+        given_command(
+            name,
+            json!({ "kind": "answer", "card": "request-7", "answer": answer }),
+            expect,
+        )
+    };
+    vec![
+        given_command(
+            "send a slash command",
+            json!({ "kind": "send", "text": " /compact" }),
+            full.clone(),
+        ),
+        given_command(
+            "setEffort",
+            json!({ "kind": "setEffort", "level": "max" }),
+            full.clone(),
+        ),
+        given_command(
+            "retry",
+            json!({ "kind": "retry" }),
+            Expect::Needs(VIEW_SEND, Some("command")),
+        ),
+        given_command(
+            "send",
+            json!({ "kind": "send", "text": "run the tests" }),
+            Expect::Needs(VIEW_SEND, Some("command")),
+        ),
+        given_answer(
+            "start the sub-session",
+            json!({ "kind": "subSession", "isStarted": true }),
+            full,
+        ),
+        given_answer(
+            "skip the sub-session",
+            json!({ "kind": "subSession", "isStarted": false }),
+            Expect::Needs(VIEW_ANSWER, Some("command")),
+        ),
+        given_answer(
+            "skip the questions",
+            json!({ "kind": "question", "answers": [], "isSkipped": true }),
+            Expect::Needs(VIEW_ANSWER, Some("command")),
+        ),
+        given_answer(
+            "terminal",
+            json!({ "kind": "terminal" }),
+            refused_because("terminal"),
+        ),
+        // Skipping a card whole is not for an older phone.
+        answer(
+            "skip the questions",
+            json!({ "kind": "question", "answers": [], "isSkipped": true }),
+            refused_because("skipQuestions"),
+        ),
+    ]
 }
 
 fn start(extra: Value) -> Value {
@@ -660,7 +1007,45 @@ fn start_rows() -> Vec<Row> {
             start(json!({ "worktree": "feature" })),
             invalid("body"),
         ),
+        given(
+            "chat.start with a slash command given",
+            Method::StartChat,
+            start(json!({ "text": "/init" })),
+            Expect::Needs(SEND_ANSWER_FULL, Some("start")),
+        ),
+        given(
+            "chat.start in a worktree Claude Code names",
+            Method::StartChat,
+            start(json!({ "worktree": {} })),
+            Expect::Needs(SEND_ANSWER_FULL, Some("start")),
+        ),
+        given(
+            "chat.start in a worktree of a name no worktree takes",
+            Method::StartChat,
+            start(json!({ "worktree": { "name": "../up" } })),
+            invalid("worktree.name"),
+        ),
+        given(
+            "chat.start in a worktree from a base no version has",
+            Method::StartChat,
+            start(json!({ "worktree": { "base": "tag" } })),
+            refused_because("worktree.base"),
+        ),
+        given(
+            "chat.start in a worktree with a path",
+            Method::StartChat,
+            start(json!({ "worktree": { "name": "w", "path": "/tmp" } })),
+            invalid("body"),
+        ),
     ];
+    let in_worktree = given(
+        "chat.start in a worktree of a name",
+        Method::StartChat,
+        start(json!({ "worktree": { "name": "login-errors", "base": "fresh" } })),
+        Expect::Needs(SEND_ANSWER_FULL, Some("start")),
+    );
+    rows.push(not_given(&in_worktree, "worktreeStart"));
+    rows.push(in_worktree);
     for mode in MODES {
         let name = mode_json(mode);
         let [_, _, _, plain, confirmed] = mode_row(mode);
@@ -715,6 +1100,16 @@ fn run(row: &Row, granted: &PhoneCapabilities) -> (Result<ApiResponse, ApiError>
     let mut dispatcher = Dispatcher::new(PhoneCapabilities::all());
     let mut limits = RateLimits::new();
     let mut computer = FakeComputer::default();
+    if row.is_given {
+        let result = send_to(
+            &mut dispatcher,
+            &mut computer,
+            &mut limits,
+            Method::GetComputer,
+            &chat::hello(),
+        );
+        assert!(result.is_ok(), "{}: computer.get: {result:?}", row.name);
+    }
     for (method, body) in &row.setup {
         let result = send_to(&mut dispatcher, &mut computer, &mut limits, *method, body);
         assert!(result.is_ok(), "{}: setup {method:?}: {result:?}", row.name);
@@ -739,7 +1134,14 @@ fn check(row: &Row) {
     let name = &row.name;
     match &row.expect {
         Expect::Needs(needs, call) => {
-            let decoded = ApiRequest::decode(row.method, row.body.to_string().as_bytes()).unwrap();
+            let granted = if row.is_given {
+                chat::granted()
+            } else {
+                cm_remote::api::Granted::none()
+            };
+            let decoded =
+                ApiRequest::decode_granted(row.method, row.body.to_string().as_bytes(), &granted)
+                    .unwrap();
             assert_eq!(
                 sorted(&decoded.capabilities()),
                 sorted(needs),
@@ -844,7 +1246,7 @@ fn the_table_has_a_row_for_every_kind_of_action_answer_and_mode() {
 }
 
 /// Full access is needed exactly where a mode or an answer lets Claude run commands without
-/// asking: the rows and the shared rule agree. 監工 always may, so what makes 協作 move needs it
+/// asking: the rows and the shared rule agree. 駕駛員 always may, so what makes 協作 move needs it
 /// too, with the switches to send and to answer; and deleting a conversation, which cannot be
 /// undone, needs all four.
 #[test]
@@ -857,7 +1259,7 @@ fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking(
             assert_eq!(needs, SEND_ANSWER_FULL, "{}", row.name);
             continue;
         }
-        if row.method == Method::DeleteChat {
+        if row.method == Method::DeleteChat || changes_beyond_a_message(&row) {
             assert_eq!(needs, SEND_ANSWER_FULL, "{}", row.name);
             continue;
         }
@@ -870,6 +1272,26 @@ fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking(
         let is_dangerous = mode.is_some_and(mode_needs_full_access) || keeps_applying;
         assert_eq!(needs.contains(&FullAccess), is_dangerous, "{}", row.name);
     }
+}
+
+/// Whether a row changes the conversation beyond a message, which needs all four switches
+/// wherever it stands: a setting, a copy, a worktree, a slash command, the effort, a sub-session
+/// started.
+fn changes_beyond_a_message(row: &Row) -> bool {
+    let is_slash = |place: &str| {
+        row.body
+            .pointer(place)
+            .and_then(Value::as_str)
+            .is_some_and(|text| text.trim_start().starts_with('/'))
+    };
+    matches!(
+        row.method,
+        Method::ChatSetting | Method::BranchChat | Method::RemoveWorktree
+    ) || row.body.pointer("/worktree").is_some_and(Value::is_object)
+        || is_slash("/action/text")
+        || is_slash("/text")
+        || row.body.pointer("/action/kind") == Some(&json!("setEffort"))
+        || row.body.pointer("/action/answer/isStarted") == Some(&json!(true))
 }
 
 /// A phone acts only on what it may see: every row that needs the switch to send or to answer

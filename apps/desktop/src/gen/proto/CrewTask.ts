@@ -24,7 +24,7 @@ import type { TeamMemberRef } from "./TeamMemberRef";
  */
 export type CrewTask = { id: string, goal: string, project: string, title: string, 
 /**
- * The project's own number for it (an issue, a ticket), as 監工 gave it.
+ * The project's own number for it (an issue, a ticket), as 駕駛員 gave it.
  */
 ref?: string, 
 /**
@@ -36,7 +36,7 @@ member?: string,
  */
 memberName: string, worker: TeamMemberRef, workerName: string, 
 /**
- * The model it works with: as its program last said, else as 監工 or its card chose;
+ * The model it works with: as its program last said, else as 駕駛員 or its card chose;
  * `None` leaves it to its worker's own default, not said yet.
  */
 model?: string, 
@@ -45,7 +45,7 @@ model?: string,
  */
 effort?: string, 
 /**
- * The speed it asks Codex for, when the card or 監工 named one.
+ * The speed it asks Codex for, when the card or 駕駛員 named one.
  */
 tier?: string, state: CrewTaskState, 
 /**

@@ -7,7 +7,7 @@ const FOLDED_LINES = 8;
 const FOLDED_CHARS = 600;
 
 /**
- * What another goal's 監工 wrote for the lead of the goal it opened: quoted as that lead's words,
+ * What another goal's 駕駛員 wrote for the lead of the goal it opened: quoted as that lead's words,
  * never the person's, a long one folded to its first lines.
  */
 export function OpenedBrief({ text }: { text: string }) {

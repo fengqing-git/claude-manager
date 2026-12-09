@@ -97,7 +97,7 @@ pub struct TeamRecord {
     pub five_hour_switches: bool,
     pub failures_switch: bool,
     pub failures_before_switch: u8,
-    /// 合併前問我: 監工 asks the person before it lands a goal.
+    /// 合併前問我: 駕駛員 asks the person before it lands a goal.
     pub ask_before_landing: bool,
     pub factory_running: bool,
     /// In order, `lead` first.
@@ -122,7 +122,7 @@ pub struct TeamDispatchRecord {
     pub max_running: Option<u32>,
     /// 1–1,000 hours of task runs a day; `None` for no limit.
     pub daily_run_hours: Option<u32>,
-    /// 1–2,000 tasks 監工 may hand out in a goal; `None` for no limit.
+    /// 1–2,000 tasks 駕駛員 may hand out in a goal; `None` for no limit.
     pub goal_max_tasks: Option<u32>,
 }
 
@@ -404,7 +404,7 @@ impl Store {
         }))
     }
 
-    /// How often the team's 監工 is woken for review.
+    /// How often the team's 駕駛員 is woken for review.
     pub fn teams_review_policy(&self, team: &str) -> Result<TeamReviewPolicyRecord, StoreError> {
         self.conn
             .query_row(

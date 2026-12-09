@@ -108,7 +108,7 @@ describe('the flow card', () => {
     expect(wait).toHaveTextContent('1 小時');
     expect(branch).toHaveTextContent('綠燈');
     expect(within(card).getByTitle(/讀到$/)).toHaveAttribute('data-state', 'green');
-    expect(card).toHaveTextContent('最卡 等監工處理 · 2 件 · 最久等了 3 小時');
+    expect(card).toHaveTextContent('最卡 等駕駛員處理 · 2 件 · 最久等了 3 小時');
     expect(card).not.toHaveTextContent('等著開始');
     view.unmount();
   });
@@ -146,7 +146,7 @@ describe('the flow card', () => {
 
   it.each([
     ['start', '等著開始'],
-    ['lead', '等監工處理'],
+    ['lead', '等駕駛員處理'],
     ['you', '等你決定'],
     ['queue', '在合併佇列裡'],
     ['land', '已合併，還沒進工作分支'],
@@ -244,7 +244,7 @@ describe('the flow card', () => {
     view.unmount();
   });
 
-  it('answers 監工’s question in one press when its answers are few and short', async () => {
+  it('answers 駕駛員’s question in one press when its answers are few and short', async () => {
     const view = await open({
       prepare: (crew) => {
         const goal = crew.goal(goalIds.signIn);

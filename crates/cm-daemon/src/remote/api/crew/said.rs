@@ -1,4 +1,4 @@
-//! A phone's words before they reach 監工 or a member: held to what the person's are in the app
+//! A phone's words before they reach 駕駛員 or a member: held to what the person's are in the app
 //! (`crew::words`), their mentions defused.
 
 use cm_remote::api::ApiError;
@@ -14,7 +14,12 @@ pub(super) fn said(field: &str, text: &str) -> Result<String, ApiError> {
 
 /// [`said`] for a goal's conversation, whose slash commands are the desktop's alone.
 pub(super) fn said_to_lead(text: &str) -> Result<String, ApiError> {
-    let text = said("text", text)?;
+    said_to_lead_as("text", text)
+}
+
+/// [`said_to_lead`] of the request's `field`.
+pub(super) fn said_to_lead_as(field: &str, text: &str) -> Result<String, ApiError> {
+    let text = said(field, text)?;
     if words::no_command(&text).is_err() {
         return Err(ApiError::Unsupported {
             what: "slashCommand".to_owned(),

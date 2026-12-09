@@ -1,4 +1,4 @@
-//! A team's goals: each one a 監工 main conversation (old teams, `docs/data-model.md`〈舊協作的資料表〉).
+//! A team's goals: each one a 駕駛員 main conversation (old teams, `docs/data-model.md`〈舊協作的資料表〉).
 
 use cm_model::InstanceId;
 use jiff::Timestamp;
@@ -18,7 +18,7 @@ pub struct TeamGoalRecord {
     pub folder: String,
     /// The Claude Code conversation, once it started.
     pub session: Option<String>,
-    /// The 監工 member that runs it now, or last did.
+    /// The 駕駛員 member that runs it now, or last did.
     pub lead: Option<InstanceId>,
     /// `starting`, `running`, `idle` or `waiting_lead`.
     pub state: String,

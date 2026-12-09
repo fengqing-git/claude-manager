@@ -100,7 +100,7 @@ describe('a question', () => {
     });
   });
 
-  it('for 監工 only waits, until the person steps in', async () => {
+  it('for 駕駛員 only waits, until the person steps in', async () => {
     const { user } = open('/team?task=t00004', (crew) =>
       crew.changeTask('t00004', {
         state: 'asking',
@@ -115,7 +115,7 @@ describe('a question', () => {
       }),
     );
     const view = await findTask('第三方登入');
-    const card = await within(view).findByRole('region', { name: '在等監工回答' });
+    const card = await within(view).findByRole('region', { name: '在等駕駛員回答' });
     expect(within(card).queryByRole('button', { name: 'Google' })).toBeNull();
     expect(await boxOf(view, /^傳話給後端/)).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: '我來回答' }));
@@ -189,11 +189,11 @@ describe('taking a task in', () => {
   });
 });
 
-describe('the box under 監工’s conversation', () => {
+describe('the box under 駕駛員’s conversation', () => {
   it('lists the members before the files and puts 「@名稱」 in', async () => {
     const { user } = open();
     const lead = await findLead();
-    const box = await boxOf(lead, /^跟監工說話/);
+    const box = await boxOf(lead, /^跟駕駛員說話/);
     await user.type(box, '@');
     const list = await screen.findByRole('listbox');
     const groups = within(list)
@@ -215,16 +215,16 @@ describe('the box under 監工’s conversation', () => {
     expect(box).toHaveValue('@前端 ');
   });
 
-  it('stops 監工 with the goal’s tasks, and its toast lets them go on', async () => {
+  it('stops 駕駛員 with the goal’s tasks, and its toast lets them go on', async () => {
     const { user, client } = open();
     const lead = await findLead();
-    const box = await boxOf(lead, /^跟監工說話/);
+    const box = await boxOf(lead, /^跟駕駛員說話/);
     await waitFor(() => expect(box).toBeEnabled());
     expect(within(lead).queryByRole('button', { name: /一起停/ })).toBeNull();
     await user.type(box, '再補一個測試{Enter}');
     const stop = await within(lead).findByRole('button', { name: '連同 9 個任務一起停' });
     await user.click(stop);
-    expect(await screen.findByText('已停下監工和 9 個任務')).toBeInTheDocument();
+    expect(await screen.findByText('已停下駕駛員和 9 個任務')).toBeInTheDocument();
     await waitFor(() => expect(within(lead).queryByRole('button', { name: /一起停/ })).toBeNull());
     const { task } = await client.call('crew.taskDetail', { task: 't00002' });
     expect(task.stop?.reason).toBe('by_you');
@@ -242,7 +242,7 @@ describe('where a goal’s branch stands', () => {
     const { user } = open();
     const lead = await findLead();
     expect(lead).toHaveTextContent('6 個提交還沒合進 main');
-    // 監工 lands it: the line offers nothing.
+    // 駕駛員 lands it: the line offers nothing.
     expect(within(lead).queryByRole('button', { name: '合進 main' })).toBeNull();
     await user.click(within(lead).getByRole('button', { name: '目標選項' }));
     await user.click(await screen.findByRole('menuitem', { name: '合進 main' }));
@@ -275,7 +275,7 @@ describe('where a goal’s branch stands', () => {
   });
 });
 
-describe('監工’s calls', () => {
+describe('駕駛員’s calls', () => {
   it('read as cards in plain words, whose tasks open at the side', async () => {
     const { user } = open();
     const lead = await findLead();
@@ -398,7 +398,7 @@ describe('an empty page', () => {
   it('starts a project with only a lead on its first goal', async () => {
     const { user } = open('/team?project=gsite1');
     const view = await screen.findByRole('region', { name: '新目標' });
-    expect(view).toHaveTextContent('現在只有監工');
+    expect(view).toHaveTextContent('現在只有駕駛員');
     await user.click(within(view).getByRole('button', { name: '加入成員' }));
     expect(screen.getByRole('tab', { name: '陣容' })).toHaveAttribute('aria-selected', 'true');
   });

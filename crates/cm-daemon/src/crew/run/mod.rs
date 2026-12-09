@@ -175,6 +175,12 @@ impl Crew {
                 card: state.card(task),
                 placed: &placed,
                 is_agent: matches!(task.worker, TeamMemberRef::Agent(_)),
+                program: match &task.worker {
+                    TeamMemberRef::Agent(agent) => {
+                        state.agents.get(agent).and_then(|reading| reading.kind)
+                    }
+                    TeamMemberRef::Account(_) => None,
+                },
                 is_again,
                 member_commands: state
                     .project(&task.project)

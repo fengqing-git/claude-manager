@@ -12,7 +12,7 @@ function isWaiting(chat: ChatState): boolean {
   // Cards that wait are the newest rows: looking from the end finds them first.
   for (let index = chat.items.length - 1; index >= 0; index -= 1) {
     const item = chat.items[index];
-    if (item?.kind === 'request' && item.state === 'pending') return true;
+    if (item?.kind === 'request' && item.state === 'pending' && !item.isAnswering) return true;
   }
   return false;
 }

@@ -61,7 +61,7 @@ describe('what each task works with', () => {
     expect(tagIn(codex)?.querySelectorAll('svg')).toHaveLength(1);
   });
 
-  it('names them in 監工’s task cards too, without changing what opens a task', async () => {
+  it('names them in 駕駛員’s task cards too, without changing what opens a task', async () => {
     open('/team', () => {});
     const lead = await findLead();
     const [claude] = await within(lead).findAllByRole('button', { name: '打開「登入頁表單樣式」' });

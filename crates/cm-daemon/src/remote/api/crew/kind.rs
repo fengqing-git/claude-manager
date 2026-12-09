@@ -37,6 +37,21 @@ pub(super) fn logged(request: &ApiRequest) -> Option<(Action, Option<String>)> {
         ApiRequest::EndCrewRest(_) => return Some((Action::CrewRest, None)),
         ApiRequest::ApplyCrewLineup(apply) => (Action::CrewLineup, &apply.lineup),
         ApiRequest::DismissCrewLineup(dismiss) => (Action::CrewLineup, &dismiss.lineup),
+        ApiRequest::AnswerCrewAsk(answer) => (Action::CrewAsk, &answer.goal),
+        ApiRequest::DismissCrewAsk(dismiss) => (Action::CrewAsk, &dismiss.goal),
+        ApiRequest::SendBackCrewReview(send) => (Action::CrewReview, &send.task),
+        ApiRequest::ForkCrewTask(fork) => (Action::CrewFork, &fork.task),
+        ApiRequest::CrewBatch(batch) => {
+            return Some((Action::CrewBatch, batch.tasks.first().cloned()));
+        }
+        ApiRequest::HandInCrewTask(hand_in) => (Action::CrewHandIn, &hand_in.task),
+        ApiRequest::CancelCrewWatch(cancel) => (Action::CrewWatch, &cancel.watch),
+        ApiRequest::StopCrewJob(stop) => (Action::CrewJob, &stop.project),
+        ApiRequest::OpenCrewGoalAnew(open) => (Action::CrewGoal, &open.goal),
+        ApiRequest::ApproveCrewCommand(approve) => (Action::CrewApprove, &approve.task),
+        ApiRequest::RemoveCrewWorktree(remove) => (Action::CrewWorktree, &remove.project),
+        ApiRequest::CleanCrewOldWorktrees(clean) => (Action::CrewWorktree, &clean.project),
+        ApiRequest::SetCrewAgentChoice(set) => (Action::CrewAgent, &set.project),
         _ => return None,
     };
     Some((action, Some(subject.clone())))
@@ -44,18 +59,31 @@ pub(super) fn logged(request: &ApiRequest) -> Option<(Action, Option<String>)> {
 
 /// Words that go to a conversation, one after the other in the order they came.
 pub(super) fn is_speech(request: &ApiRequest) -> bool {
-    matches!(
-        request,
-        ApiRequest::SendCrewGoal(_) | ApiRequest::SendCrewTask(_) | ApiRequest::AnswerCrewTask(_)
-    )
+    match request {
+        ApiRequest::SendCrewGoal(_)
+        | ApiRequest::SendCrewTask(_)
+        | ApiRequest::AnswerCrewTask(_)
+        | ApiRequest::AnswerCrewAsk(_)
+        | ApiRequest::SendBackCrewReview(_)
+        | ApiRequest::ApproveCrewCommand(_) => true,
+        ApiRequest::CrewBatch(batch) => batch.action == cm_remote::api::CrewBatchAction::Send,
+        _ => false,
+    }
 }
 
 /// Work in git, of which a phone has few under way at once.
 pub(super) fn is_git(request: &ApiRequest) -> bool {
-    matches!(
-        request,
-        ApiRequest::MergeCrewTasks(_) | ApiRequest::CloseCrewTask(_) | ApiRequest::LandCrewGoal(_)
-    )
+    match request {
+        ApiRequest::MergeCrewTasks(_)
+        | ApiRequest::CloseCrewTask(_)
+        | ApiRequest::LandCrewGoal(_)
+        | ApiRequest::ForkCrewTask(_)
+        | ApiRequest::HandInCrewTask(_)
+        | ApiRequest::RemoveCrewWorktree(_)
+        | ApiRequest::CleanCrewOldWorktrees(_) => true,
+        ApiRequest::CrewBatch(batch) => batch.action == cm_remote::api::CrewBatchAction::Close,
+        _ => false,
+    }
 }
 
 /// Reads that run a program of their own: what a task changed is git's to say, and what an agent
@@ -63,6 +91,11 @@ pub(super) fn is_git(request: &ApiRequest) -> bool {
 pub(super) fn runs_a_program(request: &ApiRequest) -> bool {
     matches!(
         request,
-        ApiRequest::CrewTaskDetail(_) | ApiRequest::CrewChoices(_)
+        ApiRequest::CrewTaskDetail(_)
+            | ApiRequest::CrewChoices(_)
+            | ApiRequest::CrewReviewComments(_)
+            | ApiRequest::CrewTaskDiff(_)
+            | ApiRequest::CrewWorktrees(_)
+            | ApiRequest::CrewMachines(_)
     )
 }

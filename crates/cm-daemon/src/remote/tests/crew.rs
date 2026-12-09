@@ -78,14 +78,45 @@ fn body(method: Method) -> Option<Value> {
             "for": { "kind": "goal", "goal": GOAL }, "mediaType": "image/png", "bytes": 8,
         }),
         Method::FinishCrewImage => json!({ "upload": "u1" }),
+        Method::CrewInbox
+        | Method::CrewWatches
+        | Method::CrewJobs
+        | Method::CrewMachines
+        | Method::CrewWorktrees
+        | Method::CrewAgents
+        | Method::CrewOldWorktrees => json!({ "project": PROJECT }),
+        Method::CrewDigest => json!({ "project": PROJECT, "day": "today" }),
+        Method::AnswerCrewAsk => json!({ "goal": GOAL, "ask": "k1a2b3", "answer": "SQLite" }),
+        Method::DismissCrewAsk => json!({ "goal": GOAL, "ask": "k1a2b3" }),
+        Method::OpenCrewGoalAnew => json!({ "goal": GOAL }),
+        Method::CrewReviewComments | Method::SendBackCrewReview | Method::CrewTaskDiff => {
+            json!({ "task": TASK })
+        }
+        Method::ForkCrewTask => json!({ "key": "k6", "task": TASK, "direction": "Try B" }),
+        // Stopping needs no more than the method does; any other action needs every switch.
+        Method::CrewBatch => json!({ "key": "k7", "tasks": [TASK], "action": "stop" }),
+        Method::HandInCrewTask => json!({ "task": TASK, "step": "withdraw" }),
+        Method::CancelCrewWatch => json!({ "watch": "w1a2b3" }),
+        Method::StopCrewJob => json!({ "project": PROJECT, "job": "j1" }),
+        Method::ApproveCrewCommand => {
+            json!({ "task": TASK, "question": "q1", "approve": true })
+        }
+        Method::RemoveCrewWorktree => json!({ "project": PROJECT, "id": "w1", "confirm": true }),
+        Method::CleanCrewOldWorktrees => json!({ "project": PROJECT, "confirm": true }),
+        Method::SetCrewAgentChoice => {
+            json!({ "project": PROJECT, "agent": "a0001", "model": "gpt-5.5" })
+        }
         _ => return None,
     })
 }
 
+/// Each method of 協作 this computer serves: one it does not serve yet answers `notYet` (see
+/// `api.rs`), and the part that serves it gives it a request here.
 fn methods() -> Vec<(Method, Value)> {
     Method::ALL
         .iter()
         .filter(|method| method.name().starts_with("crew."))
+        .filter(|method| crate::remote::api::served::serves(**method))
         .map(|method| {
             let body = body(*method).unwrap_or_else(|| panic!("{method:?} has no request here"));
             (*method, body)

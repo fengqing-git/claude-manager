@@ -1,4 +1,4 @@
-// What the person told a goal's 監工 that its conversation does not show yet: what this window sent
+// What the person told a goal's 駕駛員 that its conversation does not show yet: what this window sent
 // (`crew.sendGoal` answers before the words are anywhere to see), and what the goal says is in no
 // conversation (`waitingMessages`), from whichever window it came. By their keys they are the same
 // messages; each stays here until the conversation's queue or a row of it has it.

@@ -1,8 +1,11 @@
 // The chat part of a held tab's record when the daemon's engine runs it (`stage2.md`, 第 1 階段的
 // record): version 2, only what this window shows. The daemon keeps the queue, the cards and what
-// was seen; a version 1 record's waiting messages go to it (`daemonHandover.ts`).
+// was seen; a version 1 record's waiting messages go to it (`daemonHandover.ts`). It reads the
+// box too: a sub-session's report waits while the box holds words, pictures or files. What an
+// older app kept to hand in on another's behalf (`outbox`) is the daemon's to send now, and is
+// dropped.
 import type { ChatPane } from '../chatModel';
-import { readDraft } from '../draft/draftStore';
+import { type ComposerDraft, readDraft } from '../draft/draftStore';
 import {
   boundChatRecord,
   type CardRecord,
@@ -13,8 +16,6 @@ import {
   type WaitingRecord,
 } from '../hosting/chatRecord';
 import type { RewindPoint } from '../rewind/rewindActions';
-import { outboxOf } from '../subSession/courier';
-import { excerptOf } from '../subSession/subSessionModel';
 import { isRecord } from '../wireValues';
 
 export const DAEMON_RECORD_VERSION = 2;
@@ -26,7 +27,10 @@ export interface DaemonChatRecord {
   /** Choices on cards that only this window knew; none so far on this engine. */
   cards: CardRecord[];
   rewind: RewindPoint | null;
+  /** Always empty now; kept so a record reads the same to an older app. */
   outbox: ParcelRecord[];
+  /** The box holds pictures or files, which the record does not keep. */
+  hasAttachments?: true;
 }
 
 /** What a record of either version says, bounded as version 1 is. */
@@ -36,7 +40,10 @@ export interface ReadRecord {
   waiting: WaitingRecord[];
 }
 
-function fromChecked(checked: ReturnType<typeof parseChatRecord>): DaemonChatRecord {
+function fromChecked(
+  checked: ReturnType<typeof parseChatRecord>,
+  hasAttachments: boolean,
+): DaemonChatRecord {
   return {
     v: DAEMON_RECORD_VERSION,
     pane: checked.pane,
@@ -44,7 +51,13 @@ function fromChecked(checked: ReturnType<typeof parseChatRecord>): DaemonChatRec
     cards: checked.cards,
     rewind: checked.rewind,
     outbox: checked.outbox,
+    ...(hasAttachments ? { hasAttachments: true as const } : {}),
   };
+}
+
+/** Whether the box holds pictures or files, whatever is written in it. */
+export function hasAttachments(draft: ComposerDraft | undefined): boolean {
+  return (draft?.images.length ?? 0) > 0 || (draft?.files.length ?? 0) > 0;
 }
 
 /** The chat part as another launch left it, of either version; anything unreadable is not there. */
@@ -52,20 +65,10 @@ export function readDaemonRecord(raw: unknown): ReadRecord {
   if (isRecord(raw) && raw.v === DAEMON_RECORD_VERSION) {
     // Version 1's checks and bounds, on the fields both versions have.
     const checked = parseChatRecord({ ...raw, v: 1, waiting: [] });
-    return { record: fromChecked(checked), waiting: [] };
+    return { record: fromChecked(checked, raw.hasAttachments === true), waiting: [] };
   }
   const checked = parseChatRecord(raw);
-  return { record: fromChecked(checked), waiting: checked.waiting };
-}
-
-function parcelsOf(tabId: string): ParcelRecord[] {
-  return outboxOf(tabId).flatMap((parcel): ParcelRecord[] => {
-    if (parcel.kind === 'message') return [{ kind: 'message', text: parcel.text }];
-    if (parcel.kind !== 'report') return [];
-    return [
-      { kind: 'report', report: { ...parcel.report, reply: excerptOf(parcel.report.reply) } },
-    ];
-  });
+  return { record: fromChecked(checked, false), waiting: checked.waiting };
 }
 
 /** The chat part of the tab's record as things stand now, within version 1's bounds. */
@@ -73,12 +76,12 @@ export function daemonRecordOf(
   tabId: string,
   chat: { phase: string; pane: ChatPane; pendingRewind: RewindPoint | null },
 ): DaemonChatRecord {
+  const draft = readDraft(tabId);
   const bounded = boundChatRecord({
     ...EMPTY_CHAT_RECORD,
     pane: chat.phase === 'active' ? chat.pane : null,
-    draft: readDraft(tabId).text,
+    draft: draft.text,
     rewind: rewindRecord(chat.pendingRewind),
-    outbox: parcelsOf(tabId),
   });
-  return fromChecked(bounded);
+  return fromChecked(bounded, hasAttachments(draft));
 }

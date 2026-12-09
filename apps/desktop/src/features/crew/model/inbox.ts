@@ -13,7 +13,7 @@ export type TrayEntry =
 const ABOUT_TASK: ReadonlySet<CrewInboxKind> = new Set(['question', 'approval', 'folder']);
 /** Items that unblock every task waiting for their account or agent. */
 const ABOUT_WORKER: ReadonlySet<CrewInboxKind> = new Set(['sign_in', 'authorize', 'org_settings']);
-/** What 監工 says is urgent goes first, what can wait last; the rest is normal. */
+/** What 駕駛員 says is urgent goes first, what can wait last; the rest is normal. */
 const URGENCY_RANK: Readonly<Record<CrewUrgency, number>> = { high: 0, normal: 1, low: 2 };
 
 export function urgencyRank(urgency: CrewUrgency | undefined): number {
@@ -26,7 +26,7 @@ function rankOf(entry: TrayEntry): number {
 
 /**
  * What one item is, so that another question of the same task is another card: its own typing
- * and its own answer. 監工's lead chat keys the same ask the same way.
+ * and its own answer. 駕駛員's lead chat keys the same ask the same way.
  */
 export function draftKeyOf(item: Pick<CrewInboxItem, 'key' | 'kind' | 'id'>): string {
   if (item.id === undefined) return item.key;

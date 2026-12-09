@@ -1,4 +1,4 @@
-//! A team's 監工 conversation gets going with nobody at its terminal: Claude Code's folder trust
+//! A team's 駕駛員 conversation gets going with nobody at its terminal: Claude Code's folder trust
 //! prompt is answered "Yes, I trust this folder" by the runner, once it settled, and only for a
 //! lead; a lead stuck on a screen it cannot get past says so.
 

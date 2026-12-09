@@ -5,7 +5,7 @@
       "working": "進行中",
       "verify": "待驗收",
       "stopped": "停下了",
-      "asking": "問監工",
+      "asking": "問駕駛員",
       "waiting": "等待中",
       "done": "已關閉"
     },
@@ -159,10 +159,10 @@
         "command": "要執行指令，等你核准"
       },
       "lead": {
-        "permission": "有個權限問題，等監工處理",
-        "plan": "計畫寫好了，等監工看",
-        "terminal": "停在終端機裡，等監工處理",
-        "command": "要執行指令，等監工決定"
+        "permission": "有個權限問題，等駕駛員處理",
+        "plan": "計畫寫好了，等駕駛員看",
+        "terminal": "停在終端機裡，等駕駛員處理",
+        "command": "要執行指令，等駕駛員決定"
       }
     },
     "handIn": {
@@ -213,7 +213,7 @@
       "kinds": {
         "question": "提問",
         "approval": "要你核准",
-        "ask": "監工的問題",
+        "ask": "駕駛員的問題",
         "report": "給你的話",
         "merge": "合併",
         "hand_in": "交件",
@@ -222,9 +222,9 @@
         "sign_in": "登入",
         "authorize": "授權",
         "org_settings": "組織設定",
-        "lead_menu": "監工的選單",
+        "lead_menu": "駕駛員的選單",
         "new_goal": "新目標",
-        "chat_card": "監工在等你"
+        "chat_card": "駕駛員在等你"
       },
       "notCommand": "它沒有要執行指令，不用核准",
       "said": {
@@ -266,23 +266,23 @@
       "gotIt": "知道了",
       "reply": "回覆…",
       "dismiss": "不用回答",
-      "replyToLead": "回覆監工",
-      "answerToLead": "回答監工的問題",
+      "replyToLead": "回覆駕駛員",
+      "answerToLead": "回答駕駛員的問題",
       "mergeText": "做好了，要合併進 {into} 嗎？",
       "mergeTextBare": "做好了，要合併嗎？",
       "merge": "合併進 {into}",
       "mergeBare": "合併",
-      "handInText": "監工想交件，這個專案要先問你。交件時會用你的身分在這台電腦上執行這個指令：",
+      "handInText": "駕駛員想交件，這個專案要先問你。交件時會用你的身分在這台電腦上執行這個指令：",
       "handIn": "交件",
       "handInFor": "交件「{title}」",
       "look": "看看",
-      "lineupText": "監工建議了新的陣容",
+      "lineupText": "駕駛員建議了新的陣容",
       "viewLineup": "看建議",
-      "menuText": "監工在選單裡等你選",
+      "menuText": "駕駛員在選單裡等你選",
       "openChat": "打開對話",
-      "cardText": "監工的對話裡有一張卡片等你回應",
-      "newGoalText": "「{from}」的監工開了新目標",
-      "newGoalTextBare": "監工開了新目標",
+      "cardText": "駕駛員的對話裡有一張卡片等你回應",
+      "newGoalText": "「{from}」的駕駛員開了新目標",
+      "newGoalTextBare": "駕駛員開了新目標",
       "openGoal": "打開",
       "rename": "改名",
       "archive": "封存",
@@ -310,8 +310,8 @@
       "show": "查看"
     },
     "leadAsks": {
-      "label": "監工的問題",
-      "title": "監工想問你"
+      "label": "駕駛員的問題",
+      "title": "駕駛員想問你"
     }
   }
 }

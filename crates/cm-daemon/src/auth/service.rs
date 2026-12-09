@@ -6,28 +6,26 @@
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use cm_platform::SecretError;
-use cm_proto::{Announcement, ApiError, AuthStatus, ErrorCode, Event};
+use cm_proto::{Announcement, ApiError, AuthStatus, ErrorCode, Event, SignInEnded};
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
-use tokio::sync::{OwnedMutexGuard, watch};
+use tokio::sync::watch;
 use tokio::time::Instant;
 use zeroize::Zeroizing;
 
 use super::avatar;
 use super::client::{Answer, Call, Http, decode};
 use super::errors::{self, ServerError};
+use super::exchange::{Exchange, access_deadline};
 use super::sealed::{self, Outbox, SavedState};
 use super::session::{SessionStore, StoredSession};
+use super::wake::{Wakefulness, WallClock};
 use super::wire::{AuthResult, Device, Me, RefreshRequest};
 use super::{InterfaceLanguageFn, Intervals};
 use crate::events::EventBus;
 use crate::store_handle::StoreHandle;
-
-/// Access tokens are renewed this long before the server says they end.
-const ACCESS_MARGIN: Duration = Duration::from_secs(30);
 
 pub(crate) struct Remote {
     pub(super) http: Http,
@@ -39,7 +37,7 @@ pub(crate) struct Remote {
     pub(super) intervals: Intervals,
     pub(super) inner: Mutex<Inner>,
     /// Held by a renewal until its answer is kept, even after whoever asked stopped waiting.
-    tokens: Arc<tokio::sync::Mutex<Tokens>>,
+    pub(super) tokens: Arc<tokio::sync::Mutex<Tokens>>,
     /// Bumped whenever the published status changes, and to ask for a refresh soon.
     pub(super) changes: watch::Sender<u64>,
     pub(super) wakeups: watch::Sender<u64>,
@@ -54,11 +52,16 @@ pub(crate) struct Remote {
     pub(super) web: super::web::WebSignIns,
     /// The language the app speaks, for pages the server and the daemon show in the browser.
     pub(super) interface_language: InterfaceLanguageFn,
+    /// Whether the system sleeps, so that no renewal's answer is lost to it.
+    pub(super) wakefulness: Arc<Wakefulness>,
+    clock: WallClock,
 }
 
 pub(crate) struct AuthFiles {
     pub(crate) state: PathBuf,
     pub(crate) avatar: PathBuf,
+    /// Why the server ended the last sign-in, until the next one.
+    pub(crate) ended: PathBuf,
 }
 
 /// Everything about the sign-in except the tokens.
@@ -72,20 +75,22 @@ pub(super) struct Inner {
     pub(super) outbox: Outbox,
     pub(super) state_key: Option<Zeroizing<Vec<u8>>>,
     pub(super) published: Option<AuthStatus>,
+    /// Why the server ended the last sign-in; only while signed out.
+    pub(super) ended: Option<SignInEnded>,
 }
 
 #[derive(Default)]
-struct Tokens {
-    stored: Option<StoredSession>,
-    access: Option<(Zeroizing<String>, Instant)>,
+pub(super) struct Tokens {
+    pub(super) stored: Option<StoredSession>,
+    pub(super) access: Option<(Zeroizing<String>, Instant)>,
     /// `stored` is a renewal the secret store refused: it still holds the refresh token the
     /// server has since forgotten.
-    is_unsaved: bool,
+    pub(super) is_unsaved: bool,
 }
 
 /// What becomes of a renewed sign-in.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Renewal {
+pub(super) enum Renewal {
     /// It must outlast the daemon: renew only if it can be saved.
     Kept,
     /// Signing out follows at once: it is never saved.
@@ -103,6 +108,7 @@ pub(super) struct RemoteParts {
     pub(super) events: EventBus,
     pub(super) files: AuthFiles,
     pub(super) intervals: Intervals,
+    pub(super) clock: WallClock,
 }
 
 impl Remote {
@@ -154,9 +160,11 @@ impl Remote {
                     .as_ref()
                     .is_some_and(|me| me.avatar_id.as_deref() == Some(cached.id.as_str()))
             });
+            remove_quietly(&parts.files.ended);
         } else {
             remove_quietly(&parts.files.state);
             remove_quietly(&parts.files.avatar);
+            inner.ended = super::ended::load(&parts.files.ended);
         }
         let (changes, _) = watch::channel(0);
         let (wakeups, _) = watch::channel(0);
@@ -181,6 +189,8 @@ impl Remote {
             is_turnstile_off: AtomicBool::new(false),
             web: super::web::WebSignIns::default(),
             interface_language: parts.interface_language,
+            wakefulness: Arc::new(Wakefulness::default()),
+            clock: parts.clock,
         }
     }
 
@@ -299,6 +309,14 @@ impl Remote {
             return Ok(token.clone());
         }
         let stored = tokens.stored.clone().ok_or_else(errors::auth_required)?;
+        // A renewal whose answer is lost costs the sign-in once it comes back too late: none
+        // starts while the system goes to sleep, and after waking only once the server answers.
+        if renewal == Renewal::Kept
+            && let Err(error) = self.wakefulness.settle(&self.http).await
+        {
+            tracing::info!(%error, "not renewing the sign-in around sleep");
+            return Err(errors::api(&error));
+        }
         // Renewing makes the server forget the refresh token held and end the session if it
         // ever comes back, so a renewal that isn't saved is lost at the next start. Renew only
         // while the secret store takes the sign-in (this also saves one it refused before).
@@ -319,14 +337,14 @@ impl Remote {
         // The server forgets the refresh token held as it answers, so its answer is kept even
         // when whoever asked stops waiting (a start's time limit, the daemon stopping): the
         // exchange runs on its own and holds the tokens until then.
-        let exchange = tokio::spawn(exchange(
-            self.http.clone(),
-            self.sessions.clone(),
-            call,
-            stored,
-            renewal,
-            tokens,
-        ));
+        let exchange = Exchange {
+            http: self.http.clone(),
+            sessions: self.sessions.clone(),
+            wakefulness: Arc::clone(&self.wakefulness),
+            clock: Arc::clone(&self.clock),
+            limit: self.intervals.renewal_limit,
+        };
+        let exchange = tokio::spawn(exchange.run(call, stored, renewal, tokens));
         let result = exchange.await.unwrap_or_else(|error| {
             Err(ServerError::Malformed(format!(
                 "the renewal of the sign-in ended unexpectedly: {error}"
@@ -366,6 +384,7 @@ impl Remote {
         tokens.stored = Some(stored);
         tokens.is_unsaved = false;
         drop(tokens);
+        remove_quietly(&self.files.ended);
         let previous_user = {
             let mut inner = self.lock();
             let previous = inner.me.as_ref().map(|me| me.id.clone());
@@ -381,36 +400,6 @@ impl Remote {
         }
         self.update_me(result.me);
         Ok(())
-    }
-
-    /// The server ended the session (signed out elsewhere, revoked, banned).
-    pub(super) async fn end_session(&self, why: &ServerError) {
-        tracing::warn!(
-            code = why.code().unwrap_or_default(),
-            "the account server ended the sign-in"
-        );
-        self.sign_out_locally().await;
-    }
-
-    /// Forgets the sign-in on this computer.
-    pub(super) async fn sign_out_locally(&self) {
-        *self.tokens.lock().await = Tokens::default();
-        if let Err(error) = self.sessions.delete().await {
-            tracing::warn!(error = %crate::errors::Chain(&error), "could not remove the stored sign-in");
-        }
-        remove_quietly(&self.files.state);
-        remove_quietly(&self.files.avatar);
-        {
-            let mut inner = self.lock();
-            let published = inner.published.take();
-            // Announcements may have been only for who was signed in: the next sync asks anew.
-            *inner = Inner {
-                published,
-                ..Inner::default()
-            };
-        }
-        self.publish();
-        self.wake();
     }
 
     /// Saves the sign-in held; once that works, nothing is left unsaved.
@@ -482,6 +471,9 @@ impl Remote {
                 is_changed
             });
         }
+        if !result.as_ref().is_err_and(ServerError::is_unreachable) {
+            self.wakefulness.answered();
+        }
         let mut inner = self.lock();
         match result {
             Err(error) if error.is_unreachable() => {
@@ -539,50 +531,6 @@ impl Remote {
 /// The team browser goes with the person: nobody signed in, nobody has it.
 fn has_team_browser(inner: &Inner) -> bool {
     inner.signed_in && inner.me.as_ref().is_some_and(|me| me.team_browser)
-}
-
-/// Sends a renewal and keeps the rotated sign-in it brings before anyone may use the tokens
-/// again.
-async fn exchange(
-    http: Http,
-    sessions: SessionStore,
-    call: Call,
-    stored: StoredSession,
-    renewal: Renewal,
-    mut tokens: OwnedMutexGuard<Tokens>,
-) -> Result<AuthResult, ServerError> {
-    let result: Result<AuthResult, ServerError> = http.json(&call, None).await;
-    if let Ok(result) = &result {
-        let rotated = stored.rotated(result.refresh_token.clone());
-        tokens.stored = Some(rotated.clone());
-        if renewal == Renewal::Kept {
-            // Marked first, in case saving never finishes.
-            tokens.is_unsaved = true;
-            match sessions.save(&rotated).await {
-                Ok(()) => tokens.is_unsaved = false,
-                Err(error) => {
-                    tracing::error!(error = %crate::errors::Chain(&error), "could not save the renewed sign-in; trying again until the daemon stops");
-                }
-            }
-        }
-        let token = Zeroizing::new(result.access_token.clone());
-        tokens.access = Some((token, access_deadline(result)));
-    }
-    result
-}
-
-/// When to stop using an access token, measured on the monotonic clock from the server's
-/// own idea of how long it lasts.
-fn access_deadline(result: &AuthResult) -> Instant {
-    let lasts = result
-        .access_expires_at
-        .duration_since(result.me.server_time);
-    let lasts = if lasts.is_negative() {
-        Duration::ZERO
-    } else {
-        lasts.unsigned_abs()
-    };
-    Instant::now() + lasts.saturating_sub(ACCESS_MARGIN)
 }
 
 pub(super) fn remove_quietly(path: &std::path::Path) {

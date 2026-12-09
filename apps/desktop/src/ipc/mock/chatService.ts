@@ -1,6 +1,6 @@
 // The daemon's chat service in the preview: what `chat.hello` says it can do, and the watch of a
 // conversation none of the mock's runs (`chats/tabChats.ts` for the tabs, `crew/leadChats.ts`
-// for the 監工 conversations).
+// for the 駕駛員 conversations).
 import type { ChatWatch, ChatWatchHandlers } from '../client';
 import { apiError } from '../errors';
 import type { MethodName } from '../methods';

@@ -181,7 +181,7 @@ pub(in crate::crew) fn member(
         return Err(invalid(
             "isLead",
             "lead_account",
-            "only an account can lead goals",
+            "only an account can be a pilot",
         ));
     }
     if new.engine.is_some() && matches!(new.worker, TeamMemberRef::Agent(_)) {

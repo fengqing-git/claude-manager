@@ -2,6 +2,7 @@
 import type { PermissionModeId } from "./PermissionModeId";
 import type { PermissionOption } from "./PermissionOption";
 import type { Question } from "./Question";
+import type { SubSessionRefusal } from "./SubSessionRefusal";
 
 export type CardAsk = { "kind": "permission", tool: string, subject: string, description?: string, 
 /**
@@ -19,4 +20,21 @@ detailTotal?: number, } | { "kind": "question", questions: Array<Question>, } | 
 /**
  * The modes the work may go on in once the plan is approved.
  */
-then: Array<PermissionModeId>, } | { "kind": "subSession", title: string, prompt: string, } | { "kind": "unknown" };
+then: Array<PermissionModeId>, } | { "kind": "subSession", title: string, prompt: string, 
+/**
+ * The folder Claude named for it, as Linux names it; none for where this conversation
+ * works now.
+ */
+folder?: string, 
+/**
+ * It starts in a new git worktree of that folder.
+ */
+isWorktree?: boolean, 
+/**
+ * The session it started in, once started.
+ */
+session?: string, 
+/**
+ * Why it did not start though asked, or though Start was pressed.
+ */
+refusal?: SubSessionRefusal, } | { "kind": "unknown" };

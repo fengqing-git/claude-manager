@@ -1,4 +1,4 @@
-// What 監工's call cards are made of: a quiet card with a line of words, and the tasks it is about
+// What 駕駛員's call cards are made of: a quiet card with a line of words, and the tasks it is about
 // as chips that open them.
 import { CircleAlert, type LucideIcon, Zap } from 'lucide-react';
 import { type ReactNode, useId } from 'react';

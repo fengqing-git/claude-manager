@@ -79,6 +79,10 @@ pub struct CrewStanding {
     pub detail: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<CrewQuota>,
+    /// `crew2`: nearly full, it starts nothing new until its window resets or the person says
+    /// to start anyway (`crew.endRest`, 「仍要開始」).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds_new_starts: bool,
 }
 
 /// What a worker last said about one of its usage windows.

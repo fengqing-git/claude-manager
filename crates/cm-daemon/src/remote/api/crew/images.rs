@@ -38,8 +38,12 @@ pub(super) async fn set_member(
     crews: &Arc<dyn Crews>,
     request: SetCrewMemberImage,
     picture: Option<UploadedCrewImage>,
+    crew2: bool,
 ) -> Result<CrewProject, ApiError> {
-    let view = crews.view().map_err(|error| to_phone(&error))?;
+    let view = crews
+        .view()
+        .map_err(|error| to_phone(&error))?
+        .for_phone(crew2);
     let project = view
         .crew
         .set_member_image(local::SetCrewMemberImage {

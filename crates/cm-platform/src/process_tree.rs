@@ -7,7 +7,7 @@
 use std::mem::size_of;
 
 use nix::sys::signal::{Signal, kill, killpg};
-use nix::unistd::{Pid, getpgrp};
+use nix::unistd::{Pid, getpgrp, getsid};
 use serde::{Deserialize, Serialize};
 
 use crate::process::{ZOMBIE, bsd_info, child_pids, start_time_us};
@@ -18,6 +18,8 @@ const PROC_PGRP_ONLY: u32 = 2;
 const MAX_PROCESSES: usize = 512;
 /// Most times it is all frozen and looked at again before it is killed.
 const FREEZE_ROUNDS: usize = 8;
+/// launchd, which takes over a process whose parent ended.
+const LAUNCHD: u32 = 1;
 
 /// A process as it can be told again later: its number alone is reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,11 +39,29 @@ impl ProcessMark {
     pub fn is_running(self) -> bool {
         Self::of(self.pid) == Some(self)
     }
+
+    /// Whether it went on as a service of its own, as a daemon does: it is in the first group of
+    /// a session begun after what started it (`setsid`, once or with a fork after it), and
+    /// launchd took it over as its parent ended. Such as the agent or server a command starts
+    /// once for all that come after it (`gpg-agent`, a `tmux` server, an SSH ControlMaster),
+    /// which serves the person from then on. What a shell puts in the background stays in the
+    /// shell's session, whatever becomes of its parent.
+    pub fn is_service(self) -> bool {
+        let Some(found) = live(self.pid).filter(|found| found.mark == self) else {
+            return false;
+        };
+        let session = raw(self.pid).and_then(|pid| getsid(Some(pid)).ok());
+        found.parent == LAUNCHD
+            && session.is_some_and(|session| u32::try_from(session.as_raw()) == Ok(found.group))
+            // Still the process looked at, and not another that took its number meanwhile.
+            && self.is_running()
+    }
 }
 
 struct Live {
     mark: ProcessMark,
     group: u32,
+    parent: u32,
 }
 
 fn live(pid: u32) -> Option<Live> {
@@ -55,6 +75,7 @@ fn live(pid: u32) -> Option<Live> {
             start_us: start_time_us(&info),
         },
         group: info.pbi_pgid,
+        parent: info.pbi_ppid,
     })
 }
 
@@ -63,6 +84,8 @@ pub struct ProcessTree {
     /// The child itself, when it leads a group of its own: what is in that group is its too.
     leader: Option<ProcessMark>,
     seen: Vec<ProcessMark>,
+    /// What went on as a service of its own ([`ProcessMark::is_service`]) is let go.
+    lets_services_go: bool,
 }
 
 impl ProcessTree {
@@ -85,11 +108,21 @@ impl ProcessTree {
         let mut tree = Self {
             leader,
             seen: Vec::new(),
+            lets_services_go: false,
         };
         for mark in marks {
             tree.add(mark);
         }
         tree
+    }
+
+    /// Lets go of what went on as a service of its own ([`ProcessMark::is_service`]), now and at
+    /// every look: it is not followed, counted or killed. For what runs on after its command,
+    /// which must not end a service the person goes on using with it.
+    pub fn letting_services_go(mut self) -> Self {
+        self.lets_services_go = true;
+        self.seen.retain(|mark| !mark.is_service());
+        self
     }
 
     pub fn leader(&self) -> Option<ProcessMark> {
@@ -104,7 +137,9 @@ impl ProcessTree {
     /// Looks again from everything seen that still runs, and in the leader's group while the
     /// leader runs; whether more was found.
     pub fn follow(&mut self) -> bool {
-        self.seen.retain(|mark| mark.is_running());
+        let lets_services_go = self.lets_services_go;
+        self.seen
+            .retain(|mark| mark.is_running() && !(lets_services_go && mark.is_service()));
         let mut has_found = false;
         if let Some(leader) = self.leader.filter(|leader| leader.is_running()) {
             for pid in group_pids(leader.pid) {
@@ -119,6 +154,18 @@ impl ProcessTree {
             }
         }
         has_found
+    }
+
+    /// [`Self::follow`], and in the leader's group also once the leader ended. Only for a group
+    /// looked at since it began: its number is another group's only after it was left empty.
+    pub fn follow_in_group(&mut self) -> bool {
+        let mut has_found = false;
+        if let Some(leader) = self.leader {
+            for pid in group_pids(leader.pid) {
+                has_found |= ProcessMark::of(pid).is_some_and(|mark| self.add(mark));
+            }
+        }
+        self.follow() || has_found
     }
 
     /// Kills all of it, and the leader's group. It is frozen first, so that nothing starts more
@@ -138,7 +185,8 @@ impl ProcessTree {
         let is_new = self.seen.len() < MAX_PROCESSES
             && may_signal(mark.pid)
             && !self.seen.contains(&mark)
-            && mark.is_running();
+            && mark.is_running()
+            && !(self.lets_services_go && mark.is_service());
         if is_new {
             self.seen.push(mark);
         }
@@ -206,78 +254,5 @@ fn group_pids(group: u32) -> Vec<u32> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::os::unix::process::CommandExt;
-    use std::path::Path;
-    use std::process::{Child, Command};
-    use std::time::Duration;
-
-    use super::*;
-    use crate::{ProcessIdentity, spawn_std_child};
-
-    fn shell(script: &str) -> Child {
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", script]).process_group(0);
-        spawn_std_child(&mut command).unwrap()
-    }
-
-    fn wait_for<T>(mut check: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..500 {
-            if let Some(found) = check() {
-                return found;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        panic!("timed out");
-    }
-
-    /// A process of the tree that left the leader's group.
-    fn away(tree: &mut ProcessTree, leader: u32) -> Option<ProcessMark> {
-        tree.follow();
-        tree.marks().iter().copied().find(|mark| {
-            ProcessIdentity::of(mark.pid)
-                .ok()
-                .flatten()
-                .is_some_and(|found| {
-                    found.process_group != leader && found.executable.ends_with(Path::new("perl"))
-                })
-        })
-    }
-
-    #[test]
-    fn follows_into_other_sessions_and_kills_even_after_the_parent_ended() {
-        let mut root = shell(
-            "(/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 30' >/dev/null 2>&1 & sleep 0.5) ; \
-             sleep 30",
-        );
-        let mut tree = ProcessTree::of(root.id());
-        assert_eq!(tree.leader(), ProcessMark::of(root.id()));
-        let gone_on = wait_for(|| away(&mut tree, root.id()));
-        // Its parent, the subshell, ends; it stays known.
-        std::thread::sleep(Duration::from_millis(700));
-        tree.follow();
-        assert!(tree.marks().contains(&gone_on));
-
-        tree.kill();
-        root.wait().unwrap();
-        wait_for(|| (!gone_on.is_running()).then_some(()));
-    }
-
-    #[test]
-    fn what_was_noted_is_only_signalled_while_it_is_the_same_process() {
-        let mut sleeper = shell("sleep 30");
-        let mark = ProcessMark::of(sleeper.id()).unwrap();
-        let other = ProcessMark {
-            start_us: mark.start_us - 1,
-            ..mark
-        };
-        let mut tree = ProcessTree::noted(Some(other), [other]);
-        assert!(tree.marks().is_empty());
-        tree.kill();
-        std::thread::sleep(Duration::from_millis(200));
-        assert!(sleeper.try_wait().unwrap().is_none(), "left alone");
-
-        ProcessTree::noted(Some(mark), [mark]).kill();
-        sleeper.wait().unwrap();
-    }
-}
+#[path = "process_tree/tests.rs"]
+mod tests;

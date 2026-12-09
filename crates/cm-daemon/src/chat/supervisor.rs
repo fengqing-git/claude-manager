@@ -302,7 +302,7 @@ fn ask_to_close(inbox: &mpsc::Sender<Message>) {
 
 /// `claude` starts again with what it ran with last, never with more rights than the person
 /// chose afresh: full access, which only a confirmed relaunch gives, comes back as the default.
-/// A 監工 and a member always run with full access (owner decision of 2026-11-30), so theirs stays.
+/// A 駕駛員 and a member always run with full access (owner decision of 2026-11-30), so theirs stays.
 fn go_on_as(config: &mut RunnerConfig, previous: &RunnerStatus, before: &RunnerConfig) {
     let running = &previous.running;
     config.launch.mode = match running.mode.or(config.launch.mode) {

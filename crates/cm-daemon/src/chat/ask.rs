@@ -45,27 +45,9 @@ pub(super) async fn put(
     question: ChatQuestion,
     hides: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<ChatAskAnswer, ApiError> {
-    let deadline = tokio::time::Instant::now() + question.timeout();
-    let _turn = tokio::time::timeout_at(deadline, asks.acquire())
-        .await
-        .map_err(|_| busy("too many questions wait for the bridge"))?
-        .map_err(|_| busy("the conversation has ended"))?;
-    if matches!(question, ChatQuestion::NotesMember { .. }) {
-        runner.ask(command_of(question)).await.map_err(asked)?;
-        return Ok(ChatAskAnswer {
-            replies: Vec::new(),
-        });
-    }
-    let kind = question.clone();
-    let mut answers = runner.ask(command_of(question)).await.map_err(asked)?;
     let mut replies = Vec::new();
     let mut bytes = 0;
-    loop {
-        let line = tokio::time::timeout_at(deadline, answers.recv())
-            .await
-            .map_err(|_| busy("the bridge did not answer in time"))?
-            .ok_or_else(|| busy("the bridge went away"))?;
-        let is_last = ends(&kind, &line);
+    put_each(asks, runner, question, |line| {
         let line = without_hidden(line, hides);
         let reply = serde_json::to_value(&line).map_err(crate::errors::api)?;
         bytes += encoded_len(&reply).unwrap_or(MAX_ASK_ANSWER_BYTES);
@@ -73,8 +55,40 @@ pub(super) async fn put(
             return Err(ApiError::invalid_request("the answer is too large"));
         }
         replies.push(reply);
+        Ok(())
+    })
+    .await?;
+    Ok(ChatAskAnswer { replies })
+}
+
+/// `question` for `runner`'s bridge as [`put`] asks it, each line of the answer handed to `take`
+/// as the wire read it, the one that ends it last; an error from `take` ends the wait.
+pub(super) async fn put_each(
+    asks: &Semaphore,
+    runner: &dyn Runner,
+    question: ChatQuestion,
+    mut take: impl FnMut(BridgeMessage) -> Result<(), ApiError>,
+) -> Result<(), ApiError> {
+    let deadline = tokio::time::Instant::now() + question.timeout();
+    let _turn = tokio::time::timeout_at(deadline, asks.acquire())
+        .await
+        .map_err(|_| busy("too many questions wait for the bridge"))?
+        .map_err(|_| busy("the conversation has ended"))?;
+    if matches!(question, ChatQuestion::NotesMember { .. }) {
+        runner.ask(command_of(question)).await.map_err(asked)?;
+        return Ok(());
+    }
+    let kind = question.clone();
+    let mut answers = runner.ask(command_of(question)).await.map_err(asked)?;
+    loop {
+        let line = tokio::time::timeout_at(deadline, answers.recv())
+            .await
+            .map_err(|_| busy("the bridge did not answer in time"))?
+            .ok_or_else(|| busy("the bridge went away"))?;
+        let is_last = ends(&kind, &line);
+        take(line)?;
         if is_last {
-            return Ok(ChatAskAnswer { replies });
+            return Ok(());
         }
     }
 }

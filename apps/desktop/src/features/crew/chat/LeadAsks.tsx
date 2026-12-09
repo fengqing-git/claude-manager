@@ -28,7 +28,7 @@ function LeadAsk({ project, ask }: { project: string; ask: CrewAsk }) {
 }
 
 /**
- * 監工's open questions to the person (`ask_user`), over its box, the most urgent first: answered
+ * 駕駛員's open questions to the person (`ask_user`), over its box, the most urgent first: answered
  * in one press or in their own words, and shown in the tray too.
  */
 export function LeadAsks({ project, goal }: { project: string; goal: CrewGoal }) {

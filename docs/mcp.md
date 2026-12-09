@@ -107,7 +107,7 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 | `connection.rs`、`pipe.rs` | 一條連線兩個方向的搬運 |
 | `host_process.rs`、`command.rs`、`login_env.rs` | 在主機上啟動伺服器程式 |
 | `runtime/real/mcp.rs` | 跟著 Linux 的狀態啟動、重啟 hub；`claude` 工作階段加上 `--mcp-config` |
-| `crates/cm-daemon/src/crew/tools/` | 內建的 `crew`（監工）與 `task`（成員）伺服器，由 daemon 自己回答，見下方〈內建的 `crew` 與 `task`〉 |
+| `crates/cm-daemon/src/crew/tools/` | 內建的 `crew`（駕駛員）與 `task`（成員）伺服器，由 daemon 自己回答，見下方〈內建的 `crew` 與 `task`〉 |
 
 ### hub 的生命週期
 
@@ -167,7 +167,7 @@ Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實�
 
 設計與工具見 `docs/crew.md`，安全取捨見 `docs/security.md`〈協作（crew）〉。
 
-- **只給 daemon 自己開的對話**：監工對話拿到 `crew`（`builtin:crew/lead/<目標>/<token>`，工具為 `mcp__crew__*`），帳號成員的任務拿到 `task`（`builtin:task/<任務>/<token>`，`mcp__task__*`）。`SessionRequest.lead_tools`／`task_tools` 帶著 id 時 `--mcp-config` 才加上，`--allowedTools` 加 `mcp__crew` 或 `mcp__task`。使用者自己開的對話、桌面版、一般 shell 都沒有；不寫進 Linux 的持久設定（`.claude.json`）。
+- **只給 daemon 自己開的對話**：駕駛員對話拿到 `crew`（`builtin:crew/lead/<目標>/<token>`，工具為 `mcp__crew__*`），帳號成員的任務拿到 `task`（`builtin:task/<任務>/<token>`，`mcp__task__*`）。`SessionRequest.lead_tools`／`task_tools` 帶著 id 時 `--mcp-config` 才加上，`--allowedTools` 加 `mcp__crew` 或 `mcp__task`。使用者自己開的對話、桌面版、一般 shell 都沒有；不寫進 Linux 的持久設定（`.claude.json`）。
 - 不在目錄裡：不出現在 `mcp.list`，`mcp.add` 不接受 `crew` 這個名稱；主機上同名（`crew`、`task`）的伺服器在這些工作階段裡被取代。
 - **每個請求都檢查**：hub 要求它們時，token 必須仍有效、連線的帳號（hub 所屬的，Linux 無法冒充）必須就是那次執行的帳號；執行結束 token 即失效，任務的回答是 `this task is over, so its tools are closed`。通過後不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（`mcp/builtin_rpc.rs`）。
 - 這台電腦上的 agent 以 `cm team-task <任務> <token>`（`team.taskTools` 串流）連同一個 `task`。
@@ -251,7 +251,7 @@ project 的私有停用方式依據 [Claude Code 官方文件](https://code.clau
 | 整合（daemon 內） | `crates/cm-daemon/src/mcp/tests.rs`、`crates/cm-daemon/src/mcp/hub_limits_tests.rs` | 暫存家目錄＋記憶體資料庫＋假的 Linux：每種不合格的請求都被拒絕（id、帳號、cwd、route、關閉的）；hub 的 port、stdio（主機上的 `cat`）與 forwarded（主機上的 TCP echo）連線真的通；工作階段的設定內容；手動加入的值留在鑰匙圈；經 hub 連開連關超過 128 條，兩層的名額每次都歸還，對話與帳號到頂時給 Claude Code 的原因與 log 的 `limit` 分得出來；三個帳號共用整台電腦 256 個程式的名額，forwarded 與 daemon 自己回答的不算，程式在 Claude Code 關閉、斷線、Linux 停止與帳號被刪除時都歸還 |
 | 內建回報（`cm-feedback`） | `crates/cm-daemon/src/mcp/feedback_tests.rs`、`crates/cm-daemon/src/feedback/claude/*`、`crates/cm-daemon/tests/feedback_claude.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，截圖由真的讀檔程式讀取（連結、資料夾、管線、太大、不是圖片都被拒絕）、文字遮蔽、重複與次數、關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/feedback.md` |
 | 內建分享頁（`cm-pages`） | `crates/cm-daemon/src/mcp/pages_tests.rs`、`crates/cm-daemon/src/share_pages/*`、`crates/cm-daemon/tests/share_pages.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，頁面由真的讀檔程式讀取（連結、不允許的類型、不存在都在上傳前被拒絕）、發布、更新、停用、列出、刪除，登出與關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/share-pages.md` |
-| 協作（`crew`、`task`） | `crates/cm-daemon/src/mcp/crew_tests.rs`、`crates/cm-daemon/src/crew/`、`crates/cm-daemon/tests/crew*.rs` | 每個 token 與帳號的檢查、結束後關閉、只有監工與成員自己的工作階段拿到、名稱保留；其餘見 `docs/crew.md` |
+| 協作（`crew`、`task`） | `crates/cm-daemon/src/mcp/crew_tests.rs`、`crates/cm-daemon/src/crew/`、`crates/cm-daemon/tests/crew*.rs` | 每個 token 與帳號的檢查、結束後關閉、只有駕駛員與成員自己的工作階段拿到、名稱保留；其餘見 `docs/crew.md` |
 | 整合（協定） | `crates/cm-daemon/tests/mcp.rs` | 模擬執行環境：`mcp.list`／`setEnabled`／`add`／`remove`、刪除帳號與 `system.reset` 的清除 |
 | 腳本 | `crates/cm-guest/tests/mcp_bridge.rs` | 用這台電腦的 python3 跑 `cm-mcp`：stdio 雙向（含 300 KB）、拒絕與錯的 nonce、forwarded port 不會漏掉認領前送出的位元組、設定檔權限 |
 | 持久登記 | `crates/cm-guest/tests/mcp_registration.rs` | 用真的 Python 子程序驗證更新與撤銷、保留 VM 設定、同名與手動修改、權限、拒絕特殊檔案、原子提交中斷恢復、並行修改與鎖定逾時；相同設定不重寫檔案 |

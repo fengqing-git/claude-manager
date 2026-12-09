@@ -149,6 +149,7 @@ fn outcome_of(outcome: &DesktopOutcome) -> ProtoOutcome {
             DesktopSwitch::Fast => DesktopOutcomeAction::SetFast,
             DesktopSwitch::OutputStyle => DesktopOutcomeAction::SetOutputStyle,
             DesktopSwitch::StopTask => DesktopOutcomeAction::StopTask,
+            DesktopSwitch::McpReconnect => DesktopOutcomeAction::ReconnectMcp,
         },
         result,
         reason,

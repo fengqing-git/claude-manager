@@ -100,12 +100,14 @@ impl Reader<'_> {
                         })
                         .collect();
                     let total = bounded.total;
+                    let is_report = cm_chat_proto::is_report_text(&bounded.text);
                     let body = ItemBody::User {
                         text: bounded.text,
                         text_total: total,
                         images,
                         from_queue: false,
                         is_automatic: false,
+                        is_report,
                         reference: base.map(str::to_owned), // chat:
                     };
                     let full = total.map(|_| full);

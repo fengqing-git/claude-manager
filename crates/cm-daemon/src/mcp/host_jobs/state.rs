@@ -45,14 +45,9 @@ const RUNNING: Ending = Ending {
 pub(super) fn describe(around: &Around<'_>, name: &str, record: &Record) -> HostJob {
     let was_stopped = has_marker(around.folder, name, Marker::Stopped);
     let ending = ending(record, around.is_open, was_stopped);
+    let is_own = around.instance.is_none();
     let is_lingering = ending.state != HostJobState::Running
-        && !Alive::of(
-            record.pid,
-            record.start_us,
-            &record.descendants,
-            record.owns_group(around.daemon_started_ms),
-        )
-        .is_empty();
+        && !Alive::of_record(record, is_own, around.daemon_started_ms).is_empty();
     HostJob {
         key: HostJobKey {
             connection: around.connection.to_owned(),

@@ -26,7 +26,7 @@ urgency?: CrewUrgency, due?: string,
  */
 summary?: string, 
 /**
- * An approval put to 監工 first: passed on with its advice, or not decided in time.
+ * An approval put to 駕駛員 first: passed on with its advice, or not decided in time.
  */
 passedOn?: CrewPassedOn, 
 /**

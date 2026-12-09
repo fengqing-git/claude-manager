@@ -18,7 +18,7 @@ import { isQuiet } from './handoverModel';
 import { PlannedSwitch } from './PlannedSwitch';
 
 /**
- * 交接頁: what a new lead conversation of the goal starts from (docs/crew.md〈監工對話〉): a switch
+ * 交接頁: what a new lead conversation of the goal starts from (docs/crew.md〈駕駛員對話〉): a switch
  * planned ahead, the notes its leads left, its open tasks and how the rest of it stands. Read
  * again every half minute while it is open.
  */

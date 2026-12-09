@@ -1,5 +1,11 @@
+use cm_chat_proto::limits::cut_chars;
 use cm_proto::TeamRoleAvatar;
 use cm_remote::api as phone;
+use cm_remote::api::CrewCommandText;
+use cm_remote::api::limits::{
+    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_TEMPLATE_CHARS,
+    MAX_CREW_TEMPLATE_PARTS,
+};
 
 use super::text::Places;
 use super::{View, account, name_of, words, worker};
@@ -16,19 +22,37 @@ impl View {
             ask_before_landing,
             created_at,
             updated_at,
+            hand_in,
+            keep_merged_worktrees,
+            spare_worktrees,
+            member_commands,
+            machine_command,
             // Settings of this computer's, kept and shown only there.
-            hand_in: _,
-            keep_merged_worktrees: _,
-            spare_worktrees: _,
-            member_commands: _,
             member_read_folders: _,
-            machine_command: _,
             dashboard_command: _,
             leads_open_goals: _,
             max_open_goals: _,
         } = project;
         let places = self.places();
-        phone::CrewProject {
+        // What runs on this computer is shown verbatim, and set only there.
+        let workflow = phone::CrewWorkflow {
+            hand_in: hand_in
+                .as_ref()
+                .map(|commands| CrewCommandText::of(&commands.command)),
+            hand_in_status: hand_in
+                .as_ref()
+                .and_then(|commands| commands.status.as_deref())
+                .map(CrewCommandText::of),
+            member_commands: member_commands
+                .iter()
+                .take(MAX_CREW_MEMBER_COMMANDS)
+                .map(|command| CrewCommandText::of(command))
+                .collect(),
+            machine_command: machine_command.as_deref().map(CrewCommandText::of),
+            keep_merged_worktrees: *keep_merged_worktrees,
+            spare_worktrees: *spare_worktrees,
+        };
+        self.shown(phone::CrewProject {
             id: id.clone(),
             name: name.as_deref().map(name_of),
             from_account: from_account.map(account),
@@ -48,10 +72,11 @@ impl View {
             handbook_changed_at: self.handbook_changed_at(id),
             created_at: *created_at,
             updated_at: *updated_at,
-        }
+            workflow: Some(Box::new(workflow)),
+        })
     }
 
-    /// When 監工 changed the handbook, unless the person wrote it since.
+    /// When 駕駛員 changed the handbook, unless the person wrote it since.
     fn handbook_changed_at(&self, project: &str) -> Option<jiff::Timestamp> {
         let handbook = self.crew.handbook(project).ok()?;
         handbook
@@ -69,7 +94,7 @@ impl View {
         }
     }
 
-    /// What 監工 and the person wrote; a phone shows it whole.
+    /// What 駕駛員 and the person wrote; a phone shows it whole.
     pub(crate) fn handbook(&self, handbook: cm_proto::CrewHandbook) -> phone::CrewHandbook {
         let cm_proto::CrewHandbook {
             project,
@@ -104,8 +129,8 @@ fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
         note,
         engine,
         is_held,
-        spec_template: _,
-        handbook_sections: _,
+        spec_template,
+        handbook_sections,
     } = member;
     phone::CrewMember {
         id: id.clone(),
@@ -121,7 +146,18 @@ fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
         note: note.as_deref().map(|note| places.words(note)),
         engine: engine.map(words::engine),
         is_held: *is_held,
+        spec_template: titles(spec_template, MAX_CREW_TEMPLATE_PARTS),
+        handbook_sections: titles(handbook_sections, MAX_CREW_HANDBOOK_SECTIONS),
     }
+}
+
+/// `##` titles a card names, each as long as a phone takes one.
+fn titles(titles: &[String], most: usize) -> Vec<String> {
+    titles
+        .iter()
+        .take(most)
+        .map(|title| cut_chars(title, MAX_CREW_TEMPLATE_CHARS).to_owned())
+        .collect()
 }
 
 pub(super) fn avatar(avatar: &TeamRoleAvatar) -> phone::CrewAvatar {
@@ -153,6 +189,8 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         seats,
         note,
         engine,
+        spec_template,
+        handbook_sections,
     } = card;
     let avatar = match avatar {
         None => None,
@@ -183,8 +221,8 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         note,
         engine,
         // Absent: the card keeps its own.
-        spec_template: None,
-        handbook_sections: None,
+        spec_template,
+        handbook_sections,
     })
 }
 

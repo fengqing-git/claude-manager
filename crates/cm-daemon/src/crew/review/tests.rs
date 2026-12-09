@@ -75,7 +75,7 @@ async fn comments_go_to_the_author_and_the_fix_comes_back_to_the_reviewer() {
     assert!(text.contains("1. src/a.rs:3: Off by one."), "{text}");
     assert!(text.contains("Failing test: a_test"), "{text}");
     assert!(
-        text.ends_with("Note from the lead:\nPlease fix it."),
+        text.ends_with("Note from the pilot:\nPlease fix it."),
         "{text}"
     );
     work.delivered(&id).await;

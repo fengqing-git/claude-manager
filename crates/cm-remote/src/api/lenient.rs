@@ -34,3 +34,14 @@ where
     let value = Option::<Value>::deserialize(deserializer)?;
     Ok(value.map(|value| serde_json::from_value(value).unwrap_or(ApiError::Internal)))
 }
+
+/// Reads a value the computer sent of a type with no `Unknown`: one this version cannot read
+/// becomes `None`, so that what holds it still reads.
+pub(crate) fn or_none<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| serde_json::from_value(value).ok()))
+}

@@ -138,7 +138,7 @@ export class CrewState {
   readonly cards = new Map<string, CrewReportCard>();
   /** Paths of the worktrees the person removed. */
   readonly removedWorktrees = new Set<string>();
-  /** 監工's hand-ins that wait for the person's yes, by task: since when. */
+  /** 駕駛員's hand-ins that wait for the person's yes, by task: since when. */
   readonly handInAsks = new Map<string, string>();
   readonly transcripts: MockTranscripts;
   readonly delays: GoalDelays;
@@ -511,7 +511,7 @@ export class CrewState {
     for (const goal of this.goals) this.count(goal);
   }
 
-  /** For tests and the preview: a lineup 監工 proposes. */
+  /** For tests and the preview: a lineup 駕駛員 proposes. */
   propose(lineup: Omit<CrewLineup, 'id' | 'workers' | 'state' | 'createdAt'>): CrewLineup {
     const made: CrewLineup = {
       ...lineup,

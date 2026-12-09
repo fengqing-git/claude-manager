@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! CM-REPORT: succeeded
-//! What it did, for 監工.
+//! What it did, for 駕駛員.
 //! ```
 //!
 //! or `CM-REPORT: failed`, or `CM-ASK: <question>` as the last line; or the marker, with or
@@ -240,7 +240,8 @@ fn field(name: &str) -> Option<Field> {
         "conclusion" | "summary" => Field::Conclusion,
         "evidence" => Field::Evidence,
         "next_step" | "next_steps" => Field::NextStep,
-        "for_lead" => Field::ForLead,
+        // The pilot was called the lead, as the field still is.
+        "for_lead" | "for_pilot" => Field::ForLead,
         "for_boss" => Field::ForBoss,
         "report" => Field::Report,
         _ => return None,
@@ -446,6 +447,8 @@ mod tests {
         );
         assert_eq!(fields.for_boss.as_deref(), Some("nothing"));
         assert_eq!(fields.report.as_deref(), Some("All tests pass now."));
+        let (_, fields) = fields_of("CM-REPORT: succeeded\n- For pilot: merge it");
+        assert_eq!(fields.for_lead.as_deref(), Some("merge it"));
         // Only failed did not get done; the colon may be there.
         let (outcome, fields) = fields_of(
             "CM-REPORT:\nOutcome: FAILED\nConclusion: It does not build.\nReport: The linker is missing.",

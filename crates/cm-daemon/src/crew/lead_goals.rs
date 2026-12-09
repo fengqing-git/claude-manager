@@ -1,4 +1,4 @@
-//! What a lead does with its project's other goals (`docs/crew.md`〈監工開的目標〉): it opens one,
+//! What a lead does with its project's other goals (`docs/crew.md`〈駕駛員開的目標〉): it opens one,
 //! which the person is told of and may rename or archive, unless they turned that off or the
 //! project has as many open as they allow; and it moves tasks that are not under way to another,
 //! as long as nothing of its own goal's that has not landed goes along and nothing open there
@@ -12,6 +12,7 @@ use cm_proto::{
 };
 
 use super::actions::By;
+use super::asks::notice::not_a_notice;
 use super::board::state::Refused;
 use super::directory::validate::{self, invalid};
 use super::directory::{Project, project_not_found};
@@ -74,7 +75,7 @@ impl Room {
     pub(super) fn refusal(self) -> Option<ApiError> {
         if !self.is_on {
             return Some(refused(&Refused(
-                "the person turned off that leads open goals in this project; ask them with ask_user, or go on in this goal",
+                "the person turned off that pilots open goals in this project; ask them with ask_user, or go on in this goal",
             )));
         }
         (self.open >= self.most).then(|| {
@@ -82,7 +83,7 @@ impl Room {
                 "title",
                 "too_many_goals",
                 format!(
-                    "the project has {} goals open, as many as leads may reach ({}); finish or have the person archive some, or ask them to allow more",
+                    "the project has {} goals open, as many as pilots may reach ({}); finish or have the person archive some, or ask them to allow more",
                     self.open, self.most
                 ),
             )
@@ -115,13 +116,15 @@ impl Crew {
     ) -> Result<CrewGoal, ApiError> {
         let title = validate::line("title", &opening.title, MAX_TITLE_CHARS)?;
         validate::no_secret("title", &title)?;
+        // Another lead's first message names it: it cannot pose as Claude Manager's words there.
+        let title = not_a_notice(&title);
         let brief = words::plain("brief", &opening.brief)?;
         let brief = validate::text("brief", &brief, MAX_BRIEF_BYTES)?;
         if brief.is_empty() {
             return Err(invalid(
                 "brief",
                 "empty",
-                "give the goal a brief: it is all its lead knows",
+                "give the goal a brief: it is all its pilot knows",
             ));
         }
         validate::no_secret("brief", &brief)?;
@@ -144,7 +147,7 @@ impl Crew {
                             invalid(
                                 "lead",
                                 "unknown_member",
-                                "the project has no lead card of that name; members lists them",
+                                "the project has no pilot card of that name; members lists them",
                             )
                         })?;
                     Some(card.id.clone())

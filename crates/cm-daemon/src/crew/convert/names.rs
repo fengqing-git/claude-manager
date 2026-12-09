@@ -5,7 +5,7 @@ use cm_model::Language;
 /// A preset's name in the person's language.
 pub(in crate::crew) fn preset_name(preset: &str, language: Language) -> &'static str {
     let names = match preset {
-        "lead" => ["Lead", "監工", "监工", "監督"],
+        "lead" => ["Pilot", "駕駛員", "驾驶员", "パイロット"],
         "research" => ["Research", "調研", "调研", "調査"],
         "product" => ["Product planning", "產品規劃", "产品规划", "プロダクト企画"],
         "architecture" => ["Architecture", "架構設計", "架构设计", "アーキテクチャ設計"],

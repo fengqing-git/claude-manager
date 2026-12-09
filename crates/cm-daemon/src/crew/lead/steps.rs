@@ -25,7 +25,7 @@ const MAX_SAID: usize = 512;
 const INTERRUPT_WAIT: Duration = Duration::from_secs(5);
 
 fn full() -> ApiError {
-    ApiError::invalid_request("too much waits for the goal's lead")
+    ApiError::invalid_request("too much waits for the goal's pilot")
         .with_param("reason", "queue_full")
 }
 

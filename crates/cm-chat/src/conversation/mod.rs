@@ -25,6 +25,7 @@ mod interest;
 mod items;
 mod keys;
 mod log;
+mod mcp_reconnect;
 mod memory;
 mod menu;
 mod model_read;

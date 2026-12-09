@@ -21,6 +21,6 @@ pub enum TeamLineupState {
     /// Applied, as `applied` says.
     Applied,
     Dismissed,
-    /// 監工 proposed another lineup for the same goal before this one was decided.
+    /// 駕駛員 proposed another lineup for the same goal before this one was decided.
     Superseded,
 }

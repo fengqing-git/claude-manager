@@ -40,7 +40,7 @@ fn is_short_id(id: &str, prefix: u8) -> bool {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum TeamRolePreset {
-    /// 監工: runs the main conversations, splits the work and hands it to roles.
+    /// 駕駛員: runs the main conversations, splits the work and hands it to roles.
     Lead,
     /// 調研
     Research,
@@ -233,7 +233,7 @@ impl std::fmt::Debug for TeamRoleImage {
     }
 }
 
-/// Who did something either may do: the person in the app, or 監工 with its tools (who landed a
+/// Who did something either may do: the person in the app, or 駕駛員 with its tools (who landed a
 /// goal, who decided a lineup proposal).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -242,7 +242,7 @@ pub enum TeamActor {
     /// The person, in the app or `cm`.
     #[default]
     User,
-    /// The goal's 監工, with its tools.
+    /// The goal's 駕駛員, with its tools.
     Lead,
 }
 

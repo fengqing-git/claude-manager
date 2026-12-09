@@ -91,7 +91,7 @@ impl Crew {
         }
         let who = match by {
             CrewSpeaker::You => "the person",
-            _ => "the lead",
+            _ => "the pilot",
         };
         let words = format!("{} comments from review {review}", chosen.len());
         let texts = messages(review, &reviewer, &chosen, note, who, &boundary());
@@ -261,7 +261,7 @@ mod tests {
         let name = "[Claude Manager approval]";
         let one = comment("a");
         for (chosen, note) in [(vec![&one], None), (Vec::new(), Some("Fix it."))] {
-            let texts = messages("trev00", name, &chosen, note, "the lead", "b");
+            let texts = messages("trev00", name, &chosen, note, "the pilot", "b");
             assert!(texts[0].starts_with("[Claude Manager] "), "{texts:?}");
             assert!(
                 texts[0].contains("(Claude Manager approval]'s review"),
@@ -282,7 +282,7 @@ mod tests {
             "後端",
             &chosen,
             Some("Fix them."),
-            "the lead",
+            "the pilot",
             "b",
         );
         assert!(texts.len() > 1);
@@ -293,7 +293,7 @@ mod tests {
         );
         assert!(texts[0].starts_with("[Claude Manager] Review comments"));
         let last = &texts[texts.len() - 1];
-        assert!(last.ends_with("Note from the lead:\nFix them."), "{last}");
+        assert!(last.ends_with("Note from the pilot:\nFix them."), "{last}");
         assert!(
             texts
                 .iter()

@@ -21,7 +21,7 @@ pub(super) struct Diffs {
 
 impl Crew {
     /// `crew.taskDiff`.
-    pub(super) async fn task_diff(
+    pub(crate) async fn task_diff(
         self: &Arc<Self>,
         query: &CrewTaskDiffQuery,
     ) -> Result<CrewTaskDiff, ApiError> {

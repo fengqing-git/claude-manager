@@ -65,6 +65,7 @@
     "dashboardCommand": {
       "about": "A command that prints the project’s numbers. They show at the top of each goal, each with its trend over the last 30 days.",
       "command": "Command",
+      "commandHint": "Use a full path outside the project, where members can’t change it. Members can change scripts in the project, and what they change would run as you within 10 minutes.",
       "field": {
         "better": "Optional: up or down, the way that is better. It colors the change since yesterday.",
         "key": "Letters, digits and _ - . :, up to 40 characters. The trend stays with the key.",
@@ -83,7 +84,7 @@
     },
     "decisions": {
       "by": {
-        "lead": "The lead",
+        "lead": "The pilot",
         "you": "You"
       },
       "chosen": "chosen",
@@ -91,7 +92,7 @@
       "goal": "This goal",
       "menu": "See decisions",
       "more": "Load more",
-      "none": "No decisions yet. When you answer the lead’s questions, or say no answer is needed, they’re kept here.",
+      "none": "No decisions yet. When you answer the pilot’s questions, or say no answer is needed, they’re kept here.",
       "notFound": "No decisions with “{text}”",
       "options": "Options",
       "outcome": {
@@ -117,7 +118,7 @@
       "of": "of {total}",
       "others": "Other machines’ disks come from the machine status command: each machine can also report disks (the format is in the command’s settings).",
       "project": "Project",
-      "rule": "A disk turns amber with under 20 GB and under a tenth of its size free. For the disks of the project’s folders, the startup disk and other machines’ disks, the lead is also told once. It is only a reminder: no work waits for it.",
+      "rule": "A disk turns amber with under 20 GB and under a tenth of its size free. For the disks of the project’s folders, the startup disk and other machines’ disks, the pilot is also told once. It is only a reminder: no work waits for it.",
       "said": "{name}: {free} free",
       "saidOf": "{name}: {free} free of {total}",
       "title": "Disk space"
@@ -147,7 +148,7 @@
       "red": "Red",
       "stages": {
         "land": "Merged, not in the work branch yet",
-        "lead": "Waiting for the lead",
+        "lead": "Waiting for the pilot",
         "queue": "In the merge queue",
         "start": "Waiting to start",
         "you": "Waiting for you"
@@ -164,7 +165,7 @@
       "yesterday": "Yesterday {count}"
     },
     "handIn": {
-      "about": "When the project has a merge queue of its own, the lead’s merges run your command instead.",
+      "about": "When the project has a merge queue of its own, the pilot’s merges run your command instead.",
       "command": "Hand-in command",
       "commandHint": "The task is given in environment variables, such as CM_BRANCH, CM_COMMIT and CM_TASK_REF.",
       "contract": "What the commands receive and print",
@@ -184,7 +185,7 @@
       "saved": "Hand-in saved",
       "status": "Status command (optional)",
       "statusBranch": "It may add “branch”: green when the work branch’s checks pass, red when they fail. Each goal shows it at the top.",
-      "statusHint": "Asked now and then for the place in line, verifying, merged or rejected. Without it, you or the lead mark the outcome.",
+      "statusHint": "Asked now and then for the place in line, verifying, merged or rejected. Without it, you or the pilot mark the outcome.",
       "statusPrints": "The status command prints:",
       "title": "Hand-in",
       "turnOff": "Turn hand-in off",
@@ -192,12 +193,12 @@
       "warning": "These commands run on this computer as you and can do anything you can. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too. Only use commands you trust."
     },
     "handover": {
-      "about": "When “{title}” goes to another lead or a new conversation, the lead taking over starts from this page.",
+      "about": "When “{title}” goes to another pilot or a new conversation, the pilot taking over starts from this page.",
       "answer": "Answered: {answer}",
       "at": "As of {time}",
       "dismissed": "Dismissed",
       "empty": "Nothing to hand over yet",
-      "emptyAbout": "No open tasks, waits or handover notes. A lead taking over starts from the goal itself.",
+      "emptyAbout": "No open tasks, waits or handover notes. A pilot taking over starts from the goal itself.",
       "menu": "Handover page",
       "none": {
         "answered": "Nothing answered today.",
@@ -205,22 +206,22 @@
         "jobs": "No background jobs running.",
         "merged": "Nothing merged today.",
         "tasks": "No open tasks.",
-        "watches": "The lead is not waiting on anything."
+        "watches": "The pilot is not waiting on anything."
       },
       "notes": {
-        "none": "No handover notes yet. The lead writes one before it hands over.",
+        "none": "No handover notes yet. The pilot writes one before it hands over.",
         "older": "{count, plural, one {# earlier note} other {# earlier notes}}",
         "title": "Handover notes"
       },
       "planned": {
         "anew": "A new conversation takes over soon",
-        "asked": "The lead was asked for a handover note",
-        "to": "{to} takes over as lead soon",
-        "toAsk": "The lead is asked for a handover note once this turn ends",
+        "asked": "The pilot was asked for a handover note",
+        "to": "{to} takes over as pilot soon",
+        "toAsk": "The pilot is asked for a handover note once this turn ends",
         "until": "Hands over by {time} at the latest",
-        "wait": "Not while the lead is answering or a task is being merged: it waits for that to finish.",
+        "wait": "Not while the pilot is answering or a task is being merged: it waits for that to finish.",
         "why": {
-          "nearly_full": "The lead has nearly used up its usage.",
+          "nearly_full": "The pilot has nearly used up its usage.",
           "record_too_large": "This conversation’s record has grown large."
         }
       },
@@ -230,7 +231,7 @@
         "jobs": "Background jobs running",
         "merged": "Merged today",
         "tasks": "Tasks",
-        "watches": "The lead’s waits and timers"
+        "watches": "The pilot’s waits and timers"
       },
       "title": "Handover page",
       "unread": "Couldn’t read the handover page",
@@ -239,15 +240,15 @@
     "inbox": {
       "aMember": "A member",
       "approval": "{name} needs your OK to run a command",
-      "ask": "The lead asks you",
+      "ask": "The pilot asks you",
       "authorize": "{name} needs your authorization once",
-      "chat_card": "A question waits in the lead’s conversation",
+      "chat_card": "A question waits in the pilot’s conversation",
       "folder": "Let {name} use the folder “{folder}”?",
-      "hand_in": "The lead wants to hand one in, waiting for your OK",
-      "lead_menu": "The lead is stopped at a screen where you choose",
-      "lineup": "The lead suggests lineup changes",
+      "hand_in": "The pilot wants to hand one in, waiting for your OK",
+      "lead_menu": "The pilot is stopped at a screen where you choose",
+      "lineup": "The pilot suggests lineup changes",
       "merge": "Ready to merge, waiting for your OK",
-      "new_goal": "A lead opened a new goal",
+      "new_goal": "A pilot opened a new goal",
       "org_settings": "{name} can’t load the settings its organization requires",
       "question": "{name} asks you",
       "report": "A note for you",
@@ -260,8 +261,8 @@
       "copyLog": "Copy log file path",
       "detached": "Keeps going after its conversation ends",
       "failed": "Failed, exit code {code}",
-      "lead": "Lead",
-      "leadOf": "Lead · {goal}",
+      "lead": "Pilot",
+      "leadOf": "Pilot · {goal}",
       "log": "Log file",
       "noOutput": "No output",
       "none": "Nothing is running in the background.",
@@ -282,7 +283,7 @@
       "unread": "Couldn’t read the background jobs"
     },
     "machineCommand": {
-      "about": "A command that reports on your build and test machines. The lead and members can see the result, read-only.",
+      "about": "A command that reports on your build and test machines. The pilot and members can see the result, read-only.",
       "command": "Command",
       "disksFormat": "To show their disk space, each machine can also have disks, in bytes:",
       "format": "The command prints JSON like this:",
@@ -290,7 +291,7 @@
       "removed": "Machine status command removed",
       "saved": "Machine status command saved",
       "title": "Machine status command",
-      "warning": "This command runs on this computer as you whenever the machines are looked up, with 60 seconds each time. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too."
+      "warning": "This command runs on this computer as you whenever the machines are looked up: while you have “Machines and jobs” open (about every 20 seconds) and when the pilot or a member asks for them, with 60 seconds each time. The background disk check doesn’t run it; it reads the last result. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too."
     },
     "machines": {
       "busy": "{running} of {slots} busy",
@@ -323,9 +324,9 @@
         "soon": "A question on “{title}” is due soon"
       },
       "lead": {
-        "alone": "and no other lead card can take over: add or free another lead card",
+        "alone": "and no other pilot card can take over: add or free another pilot card",
         "fiveHour": "{name} has used {percent}% of its 5-hour usage",
-        "title": "The lead of “{title}” is nearly out of usage",
+        "title": "The pilot of “{title}” is nearly out of usage",
         "weekly": "{name} has used {percent}% of its weekly usage"
       },
       "quota": {
@@ -374,7 +375,7 @@
       "loading": "Reading the handbook…",
       "noSections": "Split the handbook with “## Title” lines to choose sections here.",
       "parts": "Each task for this member should cover",
-      "partsAbout": "A spec missing a part still goes out; the lead is warned.",
+      "partsAbout": "A spec missing a part still goes out; the pilot is warned.",
       "placeholder": "e.g. Background",
       "remove": "Remove",
       "reset": "Use the usual",

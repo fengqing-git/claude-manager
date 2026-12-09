@@ -19,7 +19,7 @@ function sessionIn(tabId: string, session: string): void {
 afterEach(() => {
   for (const tabId of Object.keys(terminal().tabs)) chats().remove(tabId);
   terminal().closeAll();
-  useSubSessionStore.setState({ links: {}, titles: {}, records: {} });
+  useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
 });
 
 describe('the link to the parent across launches', () => {

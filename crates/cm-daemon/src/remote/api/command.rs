@@ -14,7 +14,7 @@ use super::deferred::{defuse_command, starting};
 use super::errors::{to_phone, to_phone_of};
 use super::gate;
 use super::notes::Notes;
-use super::session::{Allowed, allowed_now, viewer_of};
+use super::session::{Allowed, Given, allowed_now, given_now, viewer_of};
 use super::shown;
 use crate::remote::secrets::PhoneId;
 
@@ -25,6 +25,7 @@ pub(super) struct Commander {
     pub(super) chats: Arc<dyn Chats>,
     pub(super) notes: Arc<Notes>,
     pub(super) allowed: Allowed,
+    pub(super) given: Given,
     pub(super) phone: PhoneId,
     pub(super) name: String,
 }
@@ -37,7 +38,9 @@ impl Commander {
         let PhoneCommand { command, seen } = command;
         for _ in 0..MAX_CHECKS {
             let capabilities = allowed_now(&self.allowed);
-            let viewer = viewer_of(self.phone, &self.name, &capabilities);
+            let given = given_now(&self.given);
+            gate::check_given(&given, &command.action)?;
+            let viewer = viewer_of(self.phone, &self.name, &capabilities, &given);
             let state = self.chats.current(&command.chat).await;
             // Not live here, nothing would be carried out: the phone hears why (open in a tab
             // of the app, ended, unknown), not which switch a conversation in any mode needs.
@@ -70,7 +73,9 @@ impl Commander {
                 .command(&viewer, defuse_command(command.clone()), checked)
                 .await;
             match done {
-                Ok(result) => return Ok(shown::command_result(result)),
+                Ok(result) => {
+                    return Ok(shown::command_result(result, shown::Sight::of(&viewer)));
+                }
                 Err(error) if error.param("reason") == Some(MODE_CHANGED) => {}
                 Err(error) if error.param("reason") == Some(CARD_CHANGED) => {
                     return Err(ApiError::Invalid {

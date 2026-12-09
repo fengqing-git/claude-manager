@@ -12,7 +12,7 @@ use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use crate::crew::engine::End;
+use crate::crew::engine::{End, Output};
 use crate::crew::tests::{Fixture, fixture};
 use crate::mcp::HostJobs;
 
@@ -210,10 +210,53 @@ async fn a_job_keeps_the_computer_awake_for_its_first_hours_only() {
     assert!(fixture.crew.has_running_jobs(&fixture.goal), "not idle");
     assert!(!fixture.crew.is_busy(), "a server left running");
 
+    // Starting another does not keep it awake again while the first one runs.
     let build = Sleeper::start();
     record_as(&folder, "job", "j2", build.0.id(), None, hours_ago(11));
     fixture.crew.follow_jobs().await;
+    assert!(!fixture.crew.is_busy(), "the hours count from the earliest");
+
+    // Nor after the first one ends while the other runs on.
+    drop(server);
+    fixture.crew.follow_jobs().await;
+    assert!(!fixture.crew.is_busy(), "the same stretch");
+
+    // Once none runs, the next one has its first hours.
+    drop(build);
+    fixture.crew.follow_jobs().await;
+    assert!(!fixture.crew.has_running_jobs(&fixture.goal));
+    let next = Sleeper::start();
+    record_as(&folder, "job", "j3", next.0.id(), None, hours_ago(1));
+    fixture.crew.follow_jobs().await;
+    assert!(fixture.crew.is_busy(), "a new stretch");
+}
+
+#[tokio::test]
+async fn a_job_started_late_and_left_alone_does_not_keep_the_computer_awake_longer() {
+    let fixture = fixture().await;
+    let owner = json!({"kind": "lead", "goal": fixture.goal});
+    let (folder, _) = connection(&fixture, owner).await;
+    let hours_ago = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
+    let later = |hours| Timestamp::now() + SignedDuration::from_hours(hours);
+    let first = Sleeper::start();
+    record_as(&folder, "job", "j1", first.0.id(), None, hours_ago(11));
+    fixture.crew.follow_jobs().await;
     assert!(fixture.crew.is_busy());
+
+    // In its eleventh hour another starts, and the first one is stopped.
+    let second = Sleeper::start();
+    record_as(&folder, "job", "j2", second.0.id(), None, Timestamp::now());
+    fixture.crew.follow_jobs().await;
+    drop(first);
+    fixture.crew.follow_jobs().await;
+    assert!(fixture.crew.has_running_jobs(&fixture.goal));
+    let goal = &fixture.goal;
+    assert!(fixture.crew.has_job_keeping_awake(goal, later(0)));
+    assert!(
+        !fixture.crew.has_job_keeping_awake(goal, later(2)),
+        "twelve hours from the stretch's start, not from the second job's"
+    );
+    drop(second);
 }
 
 #[tokio::test(start_paused = true)]
@@ -244,16 +287,39 @@ async fn a_members_job_shows_its_task_and_its_wait_needs_it_detached() {
     assert!(!fixture.crew.has_running_jobs(&fixture.goal));
 }
 
-/// A member's task with its folder there, its run played, and this computer's jobs bound.
-async fn at_work(fixture: &Fixture, member: &str) -> (String, crate::crew::tests::play::Played) {
+/// A member's task with its folder there, its run played, and this computer's jobs bound. Its
+/// program said it runs commands in no sandbox, as Codex over its app server says.
+pub(in crate::crew) async fn at_work(
+    fixture: &Fixture,
+    member: &str,
+) -> (String, crate::crew::tests::play::Played) {
     connection(fixture, json!({"kind": "lead", "goal": fixture.goal})).await;
     let (task, run) = fixture.playing(member).await;
+    run.say(Output::Sandboxed(false)).await;
+    said_sandbox(fixture, &task, false).await;
     let view = fixture.view(&task).await;
     let folder = view
         .worktree
         .unwrap_or_else(|| fixture.repo.display().to_string());
     fs::create_dir_all(folder).unwrap();
     (task, run)
+}
+
+/// Once the crew heard the task's program say whether it runs commands in a sandbox.
+pub(in crate::crew) async fn said_sandbox(fixture: &Fixture, task: &str, is_sandboxed: bool) {
+    for _ in 0..400 {
+        let is_unsandboxed = fixture
+            .crew
+            .state()
+            .tasks
+            .get(task)
+            .is_some_and(|task| task.live.is_unsandboxed);
+        if is_unsandboxed != is_sandboxed {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("the crew never heard of the sandbox");
 }
 
 /// The next message to the run, within a while.

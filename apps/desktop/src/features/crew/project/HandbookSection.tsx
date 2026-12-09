@@ -20,8 +20,8 @@ import { Section } from './Section';
 const REST_MS = 900;
 
 /**
- * What 監工 reads each time it takes a goal up, kept as it is typed. A line that looks like a
- * secret is named and never kept; what 監工 wrote meanwhile is offered, not written over.
+ * What 駕駛員 reads each time it takes a goal up, kept as it is typed. A line that looks like a
+ * secret is named and never kept; what 駕駛員 wrote meanwhile is offered, not written over.
  */
 export function HandbookSection({ project }: { project: string }) {
   const { t } = useTranslation();
@@ -69,7 +69,7 @@ export function HandbookSection({ project }: { project: string }) {
   };
   useEffect(() => () => void save.current(), []);
 
-  /** What stood there before 監工 changed it. */
+  /** What stood there before 駕駛員 changed it. */
   const restore = async (words: string) => {
     setRefusal(null);
     try {

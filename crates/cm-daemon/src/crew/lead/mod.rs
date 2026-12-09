@@ -1,4 +1,4 @@
-//! The goals' 監工 conversations (`docs/crew.md`〈監工對話〉): each goal runs on one of its
+//! The goals' 駕駛員 conversations (`docs/crew.md`〈駕駛員對話〉): each goal runs on one of its
 //! project's lead cards through the daemon's chat engine, moves to the next lead when that one
 //! cannot go on, and stays out of the accounts' own conversation lists.
 //!

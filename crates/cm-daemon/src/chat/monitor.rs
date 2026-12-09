@@ -101,6 +101,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     };
     let mut status = live.runner.status();
     let mut events = subscribe(&service, &live).await;
+    watch_sub_sessions(&service, &live).await;
     let finished = live.runner.finished();
     tokio::pin!(finished);
     let mut throttle = Throttle::default();
@@ -152,6 +153,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 let now = status.borrow_and_update().clone();
                 let Some(strong) = service.upgrade() else { return };
                 strong.renamed(&host, &now.chat);
+                strong.sub_sessions.changed(&live, &now);
                 remember(&mut engine, &now);
                 if now.ended.is_some() && ended_at.is_none() {
                     ended_at = Some(Instant::now());
@@ -174,6 +176,14 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                             learn(&service, &live, &chat, controls);
                         }
                     }
+                    if let Some(service) = service.upgrade() {
+                        service.sub_sessions.saw(&live, &batch);
+                    }
+                }
+                Ok(RunnerEvent::AppRequest(request)) => {
+                    if let Some(service) = service.upgrade() {
+                        service.sub_sessions.request(&live, request);
+                    }
                 }
                 Ok(RunnerEvent::Named { chat, .. }) => {
                     if let Some(service) = service.upgrade() {
@@ -184,9 +194,13 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 Err(RecvError::Lagged(skipped)) => {
                     tracing::warn!(%host, skipped, "the chat service fell behind a conversation");
                     events = subscribe(&service, &live).await;
+                    watch_sub_sessions(&service, &live).await;
                 }
                 // Its runner ended: the one rebuilt after it, if any, is followed from here.
-                Err(RecvError::Closed) => events = subscribe(&service, &live).await,
+                Err(RecvError::Closed) => {
+                    events = subscribe(&service, &live).await;
+                    watch_sub_sessions(&service, &live).await;
+                }
             },
             () = sleep_or_never(due) => tell(&teller, throttle.take_due(Instant::now())),
             () = sleep_or_never(tasks_due) => {
@@ -203,11 +217,21 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
         }
     }
     tell_tasks(&teller, tasks.finish());
+    if let Some(service) = service.upgrade() {
+        service.sub_sessions.forget(&host);
+    }
     drop(gone);
     // Only what the service let go itself: a runner that ended with the daemon leaves its host
     // for the next one's [繼續].
     if is_let_go && let Some(service) = service.upgrade() {
         service.let_go(&live.host).await;
+    }
+}
+
+/// The sub-session rules follow the conversation from here, its requests not answered yet too.
+async fn watch_sub_sessions(service: &Weak<ChatService>, live: &Arc<Live>) {
+    if let Some(service) = service.upgrade() {
+        service.sub_sessions.watch(live).await;
     }
 }
 

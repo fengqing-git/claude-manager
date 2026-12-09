@@ -169,7 +169,7 @@ async fn closed_work_is_counted_by_whether_it_reached_the_work_branch() {
     assert_eq!(
         steps,
         [CrewFlowStep::Lead],
-        "the done one is 監工's to look at"
+        "the done one is 駕駛員's to look at"
     );
 
     fixture.restart().await;

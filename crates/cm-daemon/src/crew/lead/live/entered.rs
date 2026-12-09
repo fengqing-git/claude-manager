@@ -186,7 +186,7 @@ impl Entered {
                 (beginning.len() >= SHORT_CHARS).then(|| rest.find(&beginning))?
             };
             let changed = self.ours.iter().filter_map(begins).min();
-            let is_line = rest.starts_with(prompt::HANDOVER).then_some(0);
+            let is_line = prompt::is_handover(rest).then_some(0);
             if let Some(at) = changed.into_iter().chain(is_line).min() {
                 found = Some((at, Part::Changed));
             }
@@ -223,7 +223,7 @@ mod tests {
     use super::*;
 
     const NEWS: &str = "[Crew update] The login page is done: 4 files changed.\nRead it.";
-    const LINE: &str = "[Lead handed over from A to B: A was paused] Continue where you left off.";
+    const LINE: &str = "[Pilot handed over from A to B: A was paused] Continue where you left off.";
 
     fn at(second: i64) -> Timestamp {
         Timestamp::from_second(second).unwrap()
@@ -279,6 +279,18 @@ mod tests {
         long.note(&sent(Sending::News(vec![1]), &"word ".repeat(200), 1));
         let altered = format!("{} … folded", "word ".repeat(150));
         assert_eq!(persons(&mut long, &altered), None);
+    }
+
+    #[test]
+    fn a_line_of_a_change_of_pilots_is_the_daemons_even_from_before_the_role_was_renamed() {
+        for line in [
+            "[Pilot handed over from C to D: C was paused] Continue where you left off.",
+            "[Lead handed over from C to D: C was paused] Continue where you left off.",
+        ] {
+            assert_eq!(persons(&mut Entered::default(), line), None, "{line}");
+        }
+        let typed = "Lead the way";
+        assert!(persons(&mut Entered::default(), typed).is_some());
     }
 
     #[test]

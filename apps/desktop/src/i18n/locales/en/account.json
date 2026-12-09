@@ -4,7 +4,7 @@
     "title": "Sign out?",
     "confirm": "Sign out",
     "running": "{count, plural, one {# account is} other {# accounts are}} running and will stop.",
-    "phones": "{count, plural, one {The phone paired with this computer is removed too.} other {The # phones paired with this computer are removed too.}}"
+    "phones": "{count, plural, one {The phone paired with this computer is signed out too.} other {The # phones paired with this computer are signed out too.}}"
   },
   "accountSection": {
     "changePicture": "Change picture",

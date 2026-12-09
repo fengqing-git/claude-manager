@@ -26,9 +26,9 @@ const TOASTS = {
 } as const;
 
 /**
- * A member asks to run a command: what it says the command does and 監工's advice first, the
+ * A member asks to run a command: what it says the command does and 駕駛員's advice first, the
  * whole of it a press away with what is not seen in it named, then run it or not. With no
- * summary the command itself comes first. One asked of 監工 only says so, until the person
+ * summary the command itself comes first. One asked of 駕駛員 only says so, until the person
  * decides it instead or it is passed on to them.
  */
 export function ApprovalCard({ task, question }: { task: CrewTask; question: CrewQuestion }) {

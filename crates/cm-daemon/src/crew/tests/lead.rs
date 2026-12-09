@@ -20,7 +20,7 @@ async fn one_bad_item_of_a_batch_does_not_stop_the_others() {
                 {"title": "Three", "spec": "x", "member": "Codex", "depends_on": ["#1"], "ref": "ISSUE-7"},
                 {"title": "Four", "spec": "x", "member": "Codex", "depends_on": ["#2"]},
                 {"title": "Five", "spec": "x", "member": "Codex", "depends_on": ["-x"]},
-                {"title": "Six", "spec": "x", "member": "Lead"},
+                {"title": "Six", "spec": "x", "member": "Pilot"},
                 {"title": "Seven", "spec": "x", "member": "Codex", "uses": ["GPU"]},
                 {"title": "Eight", "spec": "x"},
                 {"title": "Nine", "spec": "password = hunter2hunter2hunter2", "member": "Codex"},
@@ -42,7 +42,7 @@ async fn one_bad_item_of_a_batch_does_not_stop_the_others() {
     assert_eq!(tasks[2]["ref"], "ISSUE-7");
     assert!(error(3).contains("was not made"), "{}", error(3));
     assert!(error(4).contains("not a task id"), "{}", error(4));
-    assert!(error(5).contains("leads goals"), "{}", error(5));
+    assert!(error(5).contains("is a pilot"), "{}", error(5));
     assert!(error(6).contains("no capacity GPU"), "{}", error(6));
     assert!(error(7).contains("name the member"), "{}", error(7));
     assert!(error(8).contains("looks like a key"), "{}", error(8));
@@ -261,10 +261,10 @@ async fn another_member_goes_on_from_the_branch() {
     }
     assert_eq!(fixture.news(), "", "what the lead did is no news");
     let to_lead = fixture
-        .lead("move", json!({"task": task, "member": "Lead"}))
+        .lead("move", json!({"task": task, "member": "Pilot"}))
         .await
         .unwrap_err();
-    assert!(to_lead.contains("leads goals"), "{to_lead}");
+    assert!(to_lead.contains("is a pilot"), "{to_lead}");
 }
 
 #[tokio::test(start_paused = true)]

@@ -357,12 +357,12 @@ async fn a_lead_never_lets_anybody_in_or_changes_who_leads_by_itself() {
         (format!("account:{}", fixture.other), true),
         ("agent:a0001".into(), false),
     ] {
-        let refused = propose("Lead", worker, lead).await.unwrap_err();
+        let refused = propose("Pilot", worker, lead).await.unwrap_err();
         assert!(refused.contains("only the person"), "{refused}");
     }
-    propose("Lead", boss, true).await.unwrap();
+    propose("Pilot", boss, true).await.unwrap();
     let lucky = format!("account:{}", fixture.other);
-    let refused = propose("監工 2", lucky.clone(), true).await.unwrap_err();
+    let refused = propose("駕駛員 2", lucky.clone(), true).await.unwrap_err();
     assert!(refused.contains("only the person"), "{refused}");
     propose("QA", "agent:a0001".into(), false).await.unwrap();
     propose("QA 2", lucky, false).await.unwrap();
@@ -403,7 +403,7 @@ async fn an_applied_lineup_leaves_the_project_a_lead() {
             .await
     };
     let lead = cm_proto::TeamMemberRef::Account(fixture.account);
-    let refused = apply(super::card("Lead", lead, 1)).await.unwrap_err();
+    let refused = apply(super::card("Pilot", lead, 1)).await.unwrap_err();
     assert_eq!(refused.params["reason"], "last_lead");
     let project = fixture.crew.project(&fixture.project).unwrap().view;
     assert!(project.members[0].is_lead, "nothing was changed");

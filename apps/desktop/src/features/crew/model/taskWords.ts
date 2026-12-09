@@ -201,7 +201,7 @@ export function rowLine(
 function asking(task: CrewTask, t: TFunction, isBrief: boolean): StateWords {
   const isYours = task.next === 'you';
   const question = task.question;
-  // A command 監工 passed on is the person's now, though it was asked of 監工.
+  // A command 駕駛員 passed on is the person's now, though it was asked of 駕駛員.
   const to = (question ? isForPerson(question) : isYours) ? 'you' : 'lead';
   const tone = isYours ? 'you' : 'quiet';
   // Claude Manager's own questions are worded here, not as its programs say them.

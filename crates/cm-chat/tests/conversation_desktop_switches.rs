@@ -167,16 +167,11 @@ fn refuses_a_second_switch_and_one_before_the_session_is_ready() {
         matches!(unsupported, Err(CommandRefused::Invalid(_))),
         "{unsupported:?}"
     );
-    for action in [
-        json!({ "kind": "reconnectMcp", "server": "all" }),
-        json!({ "kind": "refresh", "what": "usage" }),
-    ] {
-        let theirs = plain.desktop_command("r1", action);
-        assert!(
-            matches!(theirs, Err(CommandRefused::NotOffered)),
-            "{theirs:?}"
-        );
-    }
+    let theirs = plain.desktop_command("r1", json!({ "kind": "refresh", "what": "usage" }));
+    assert!(
+        matches!(theirs, Err(CommandRefused::NotOffered)),
+        "{theirs:?}"
+    );
     assert!(plain.requests.is_empty());
 }
 

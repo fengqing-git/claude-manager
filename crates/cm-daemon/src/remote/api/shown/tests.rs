@@ -15,7 +15,7 @@ fn json(value: &impl serde::Serialize) -> String {
 fn each_item_keeps_only_what_a_phone_may_see() {
     for given in leaky::items() {
         let id = given.id.clone();
-        let shown = item(given);
+        let shown = item(given, Sight::Lines);
         assert_eq!(leaks(&json(&shown)), Vec::<String>::new(), "{id}");
     }
     let page = page(
@@ -24,6 +24,7 @@ fn each_item_keeps_only_what_a_phone_may_see() {
             earlier: Some("o3".to_owned()),
         },
         true,
+        Sight::Lines,
     );
     assert!(has_what_a_phone_sees(&json(&page)));
     assert_eq!(page.earlier.as_deref(), Some("o3"));
@@ -36,6 +37,7 @@ fn a_permission_card_goes_whole_and_a_sub_session_card_without_its_prompt() {
             .into_iter()
             .find(|item| item.id == "request-1")
             .unwrap(),
+        Sight::Lines,
     );
     let ItemBody::Card(card) = shown.body else {
         panic!("a card")
@@ -46,11 +48,12 @@ fn a_permission_card_goes_whole_and_a_sub_session_card_without_its_prompt() {
             .into_iter()
             .find(|item| item.id == "request-2")
             .unwrap(),
+        Sight::Lines,
     );
     assert_eq!(sub.fallback, None);
     assert!(matches!(
         sub.body,
-        ItemBody::Card(card) if matches!(&card.ask, CardAsk::SubSession { title, prompt }
+        ItemBody::Card(card) if matches!(&card.ask, CardAsk::SubSession { title, prompt, .. }
             if title == "Review" && prompt.is_empty())
     ));
 }
@@ -63,20 +66,24 @@ fn the_persons_words_and_images_stay_without_the_ref() {
         bytes: 3,
         thumbnail: Some("AAAA".to_owned()),
     };
-    let shown = item(ChatItem {
-        id: "u1".to_owned(),
-        order: 1,
-        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
-        fallback: Some("look".to_owned()),
-        body: ItemBody::User {
-            text: "look".to_owned(),
-            text_total: Some(90_000),
-            images: vec![image.clone()],
-            from_queue: true,
-            is_automatic: false,
-            reference: Some("ref".to_owned()),
+    let shown = item(
+        ChatItem {
+            id: "u1".to_owned(),
+            order: 1,
+            at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+            fallback: Some("look".to_owned()),
+            body: ItemBody::User {
+                text: "look".to_owned(),
+                text_total: Some(90_000),
+                images: vec![image.clone()],
+                from_queue: true,
+                is_automatic: false,
+                is_report: false,
+                reference: Some("ref".to_owned()),
+            },
         },
-    });
+        Sight::Lines,
+    );
     assert_eq!(shown.fallback.as_deref(), Some("look"));
     assert_eq!(
         shown.body,
@@ -86,6 +93,7 @@ fn the_persons_words_and_images_stay_without_the_ref() {
             images: vec![image],
             from_queue: true,
             is_automatic: false,
+            is_report: false,
             reference: None,
         }
     );
@@ -95,27 +103,31 @@ fn the_persons_words_and_images_stay_without_the_ref() {
 fn a_command_asked_for_stays_at_the_computer() {
     let notice = "[Claude Manager refusal] The person refused the command you asked about. Do \
                   not run it:\ngit push";
-    let said = item(ChatItem {
-        id: "u2".to_owned(),
-        order: 2,
-        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
-        fallback: Some(notice.to_owned()),
-        body: ItemBody::User {
-            text: notice.to_owned(),
-            text_total: Some(90_000),
-            images: Vec::new(),
-            from_queue: false,
-            is_automatic: true,
-            reference: None,
+    let said = item(
+        ChatItem {
+            id: "u2".to_owned(),
+            order: 2,
+            at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+            fallback: Some(notice.to_owned()),
+            body: ItemBody::User {
+                text: notice.to_owned(),
+                text_total: Some(90_000),
+                images: Vec::new(),
+                from_queue: false,
+                is_automatic: true,
+                is_report: false,
+                reference: None,
+            },
         },
-    });
+        Sight::Lines,
+    );
     let asked = leaky::items()
         .into_iter()
         .find_map(|mut given| match &mut given.body {
             ItemBody::Tool(call) => {
                 call.name = "mcp__task__ask".to_owned();
                 call.target = Some("git push".to_owned());
-                Some(item(given))
+                Some(item(given, Sight::Lines))
             }
             _ => None,
         })
@@ -221,20 +233,23 @@ fn an_answer_holds_no_more_than_the_card_it_names() {
         .into_iter()
         .find(|item| item.id == "bash")
         .unwrap();
-    let answered = command_result(ChatCommandResult::AlreadyAnswered { item: tool });
+    let answered = command_result(
+        ChatCommandResult::AlreadyAnswered { item: tool },
+        Sight::Lines,
+    );
     assert_eq!(leaks(&json(&answered)), Vec::<String>::new());
     let withdrawn = ChatCommandResult::Withdrawn {
         text: "the whole message".to_owned(),
         images: Vec::new(),
     };
-    assert_eq!(command_result(withdrawn.clone()), withdrawn);
+    assert_eq!(command_result(withdrawn.clone(), Sight::Lines), withdrawn);
 }
 
 #[test]
 fn whole_texts_and_images_are_only_the_persons_claudes_and_what_a_card_asks() {
     let held = |id: &str| leaky::items().into_iter().find(|item| item.id == id);
     for id in ["u1", "a1", "request-1"] {
-        assert!(may_read_text(held(id).as_ref(), id), "{id}");
+        assert!(may_read_text(held(id).as_ref(), id, Sight::Lines), "{id}");
     }
     for id in [
         "t1",
@@ -247,13 +262,13 @@ fn whole_texts_and_images_are_only_the_persons_claudes_and_what_a_card_asks() {
         "task-result-1",
         "request-2",
     ] {
-        assert!(!may_read_text(held(id).as_ref(), id), "{id}");
+        assert!(!may_read_text(held(id).as_ref(), id, Sight::Lines), "{id}");
     }
     for id in ["u-1", "u@40", "a-1-0", "a@40-1"] {
-        assert!(may_read_text(None, id), "{id}");
+        assert!(may_read_text(None, id, Sight::Lines), "{id}");
     }
     for id in ["c-toolu_1", "t-1-0", "r-toolu_1", "s-1", "user-3", ""] {
-        assert!(!may_read_text(None, id), "{id}");
+        assert!(!may_read_text(None, id, Sight::Lines), "{id}");
     }
     for id in ["img-1", "i-1-0", "i@40-0"] {
         assert!(may_read_image(id), "{id}");
@@ -289,10 +304,13 @@ fn a_crews_conversation_is_named_after_its_repository_not_where_it_works() {
         ("/Users/me/Dev/app", "app"),
         ("", ""),
     ] {
-        assert_eq!(opened(&mut Streaming::of(true), cwd), shown);
+        assert_eq!(opened(&mut Streaming::of(true, Sight::Lines), cwd), shown);
     }
     let others = "/Users/me/Dev/app";
-    assert_eq!(opened(&mut Streaming::of(false), others), others);
+    assert_eq!(
+        opened(&mut Streaming::of(false, Sight::Lines), others),
+        others
+    );
 }
 
 #[test]
@@ -308,7 +326,7 @@ fn a_call_of_a_server_called_as_the_crews_says_nothing_in_another_conversation()
             at: leaky::items()[0].at,
             body: ChatEventBody::ItemChanged { item },
         });
-        let mut streaming = Streaming::of(is_crews);
+        let mut streaming = Streaming::of(is_crews, Sight::Lines);
         let mut shown: Vec<ChatItem> = events
             .filter_map(|event| match streaming.event(event).body {
                 ChatEventBody::ItemChanged { item } => Some(item),
@@ -316,7 +334,7 @@ fn a_call_of_a_server_called_as_the_crews_says_nothing_in_another_conversation()
             })
             .collect();
         let earlier = None;
-        shown.extend(page(ChatItemsPage { items, earlier }, is_crews).items);
+        shown.extend(page(ChatItemsPage { items, earlier }, is_crews, Sight::Lines).items);
         shown
             .iter()
             .filter(|item| matches!(&item.body, ItemBody::Tool(call) if call.crew.is_some()))

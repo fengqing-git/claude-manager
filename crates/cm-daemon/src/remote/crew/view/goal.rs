@@ -3,7 +3,7 @@ use cm_proto::{
     CrewGoalState, CrewGoalWaitReason, CrewLandingProblem, CrewLandingState, TeamMemberRef,
 };
 use cm_remote::api as phone;
-use cm_remote::api::limits::CREW_LINE_BYTES;
+use cm_remote::api::limits::{CREW_LINE_BYTES, MAX_CREW_ASKS};
 
 use super::{View, account, name_of, words, worker_name};
 
@@ -36,10 +36,9 @@ impl View {
             is_archived,
             created_at,
             updated_at,
-            // Only at the computer.
-            asks: _,
-            card_since: _,
-            record: _,
+            asks,
+            card_since,
+            record,
         } = goal;
         let places = self.places_of_goal(project, folder);
         let cm_proto::CrewCounts {
@@ -53,7 +52,7 @@ impl View {
             unlanded: _,
             unmerged: _,
         } = *counts;
-        phone::CrewGoal {
+        self.shown(phone::CrewGoal {
             id: id.clone(),
             project: project.clone(),
             title: places.line(title, CREW_LINE_BYTES),
@@ -78,6 +77,7 @@ impl View {
                 since: delay.since,
                 worker: delay.worker.as_ref().map(worker_name),
                 cause: delay.cause.map(words::handover),
+                actual_cause: delay.cause.map(words::handover_as_is),
             }),
             waiting_messages: waiting_messages
                 .iter()
@@ -102,6 +102,7 @@ impl View {
                     from: change.from.as_ref().map(worker_name),
                     to: worker_name(&change.to),
                     cause: change.cause.map(words::handover),
+                    actual_cause: change.cause.map(words::handover_as_is),
                     context_lost: change.context_lost,
                     at: change.at,
                 })
@@ -118,10 +119,20 @@ impl View {
             is_archived: *is_archived,
             created_at: *created_at,
             updated_at: *updated_at,
-        }
+            asks: asks
+                .iter()
+                .take(MAX_CREW_ASKS)
+                .map(|ask| self.ask(ask, &places))
+                .collect(),
+            card_since: *card_since,
+            record: record.map(|record| phone::CrewRecordSize {
+                bytes: record.bytes,
+                limit: record.limit,
+            }),
+        })
     }
 
-    /// Its 監工's conversation: the running one, else the last one's record, under the account
+    /// Its 駕駛員's conversation: the running one, else the last one's record, under the account
     /// that ran it last. None of an account that went with its records.
     fn goal_chat(&self, goal: &cm_proto::CrewGoal) -> (Option<ChatRef>, bool) {
         if let Some(chat) = &goal.chat {

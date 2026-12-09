@@ -33,13 +33,13 @@ async fn a_lead_nearly_out_of_usage_writes_a_note_and_hands_over_ahead() {
         .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 92)]);
     let ask = entered(&work, ASK).await;
     assert!(
-        ask.contains("92% of its 5-hour usage") && ask.contains("監工 2 takes this goal over"),
+        ask.contains("92% of its 5-hour usage") && ask.contains("駕駛員 2 takes this goal over"),
         "{ask}"
     );
     let (_, planned) = crew.leads.handover(GOAL).await;
     let planned = planned.unwrap();
     assert_eq!(planned.cause, TeamHandoverCause::NearlyFull);
-    assert_eq!(planned.to.as_deref(), Some("監工 2"));
+    assert_eq!(planned.to.as_deref(), Some("駕駛員 2"));
     assert!(planned.is_asked);
     assert_eq!(
         crew.leads.leading(crew.work),
@@ -60,16 +60,16 @@ async fn a_lead_nearly_out_of_usage_writes_a_note_and_hands_over_ahead() {
     assert_eq!(notes.len(), 1);
     assert_eq!(
         (notes[0].text.as_str(), notes[0].by.as_str()),
-        (NOTE, "監工")
+        (NOTE, "駕駛員")
     );
 
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
     crew.leads.say(GOAL, "k1", "How far is it?").await.unwrap();
-    let brief = entered(&personal, "[Lead handed over from 監工").await;
+    let brief = entered(&personal, "[Pilot handed over from 駕駛員").await;
     for words in [
-        "監工 had nearly used up its usage",
-        "The note 監工 wrote for you at ",
+        "駕駛員 had nearly used up its usage",
+        "The note 駕駛員 wrote for you at ",
         NOTE,
         "Where the goal stands, as Claude Manager keeps it:\nTasks at work:",
         "then tell the user briefly where the goal stands.",
@@ -211,7 +211,7 @@ async fn what_the_person_says_while_the_note_is_written_goes_along() {
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
     // Nobody needs to speak again: the brief goes in at once, and the words with it or after.
-    let brief = entered(&personal, "[Lead handed over from 監工").await;
+    let brief = entered(&personal, "[Pilot handed over from 駕駛員").await;
     assert!(brief.contains(NOTE), "{brief}");
     if !brief.contains(WORDS) {
         personal.lines(answered("t1", &brief, "On it."));
@@ -258,7 +258,7 @@ async fn words_that_come_as_the_note_ends_get_their_turn_before_the_lead_goes() 
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
     crew.leads.say(GOAL, "k2", "How far is it?").await.unwrap();
-    entered(&personal, "[Lead handed over from 監工").await;
+    entered(&personal, "[Pilot handed over from 駕駛員").await;
     settle().await;
     assert!(
         filled(&personal).iter().all(|text| !text.contains(WORDS)),

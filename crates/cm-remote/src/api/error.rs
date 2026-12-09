@@ -137,8 +137,23 @@ pub enum Missing {
     Member,
     Worker,
     Goal,
+    /// A task of 協作, or a background task of a conversation (`chat.stopTask`,
+    /// `chat.taskOutput`).
     Task,
     Lineup,
+    /// What the computer's second phone version added; older phones read each as `unknown`.
+    /// A question 駕駛員 asked the person (`crew.answerAsk`).
+    Ask,
+    /// An outside condition a task waits on (`crew.cancelWatch`).
+    Watch,
+    /// A background job of 協作 (`crew.stopJob`).
+    Job,
+    /// A worktree, of a conversation or of 協作, by the id the computer gave it.
+    Worktree,
+    /// A local agent of a project (`crew.setAgentChoice`).
+    Agent,
+    /// A file a task changed, by the id `crew.taskDiff` lists it with.
+    File,
     #[serde(other)]
     Unknown,
 }

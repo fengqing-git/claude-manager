@@ -9,6 +9,10 @@ import packageJson from './package.json' with { type: 'json' };
 const source = fileURLToPath(new URL('./src', import.meta.url));
 // Error texts are shared with the command line tool; cm-proto owns them.
 const errorCatalogs = fileURLToPath(new URL('../../crates/cm-proto/locales', import.meta.url));
+// Where a slash command lands: the daemon sorts a phone's by the same table.
+const slashRoutes = fileURLToPath(
+  new URL('../../crates/cm-daemon/src/remote/api/slash_routes.json', import.meta.url),
+);
 
 export default defineConfig({
   plugins: [react(), xtermUnderFrozenPrototype()],
@@ -21,13 +25,14 @@ export default defineConfig({
     alias: {
       '@': source,
       '@errors': errorCatalogs,
+      '@slashRoutes': slashRoutes,
     },
   },
   clearScreen: false,
   server: {
     port: 1420,
     strictPort: true,
-    fs: { allow: ['.', errorCatalogs] },
+    fs: { allow: ['.', errorCatalogs, slashRoutes] },
   },
   build: {
     target: 'safari18',

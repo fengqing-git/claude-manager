@@ -290,7 +290,7 @@ impl Crew {
     }
 
     /// `crew.dismissAsk`.
-    pub(super) async fn dismiss_ask(
+    pub(crate) async fn dismiss_ask(
         self: &Arc<Self>,
         params: CrewAskTarget,
     ) -> Result<CrewGoal, ApiError> {

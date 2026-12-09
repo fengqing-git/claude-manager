@@ -1,0 +1,161 @@
+{
+  "answered bash": "{\"outcome\":\"alreadyAnswered\",\"item\":{\"id\":\"bash\",\"order\":3,\"at\":\"1970-01-01T00:00:00Z\",\"body\":{\"kind\":\"tool\",\"call\":\"bash\",\"name\":\"Bash\",\"category\":\"command\",\"group\":\"bash\",\"target\":\"app.ts\",\"state\":\"done\",\"isBlocked\":false,\"endedAt\":\"1970-01-01T00:00:00Z\"}}}",
+  "answered request-2": "{\"outcome\":\"alreadyAnswered\",\"item\":{\"id\":\"request-2\",\"order\":10,\"at\":\"1970-01-01T00:00:00Z\",\"body\":{\"kind\":\"card\",\"ask\":{\"kind\":\"subSession\",\"title\":\"Review\",\"prompt\":\"\"},\"state\":{\"state\":\"pending\"}}}}",
+  "answered t1": "{\"outcome\":\"alreadyAnswered\",\"item\":{\"id\":\"t1\",\"order\":2,\"at\":\"1970-01-01T00:00:00Z\",\"body\":{\"kind\":\"thinking\",\"text\":\"\",\"isStreaming\":false,\"endedAt\":\"1970-01-01T00:00:00Z\"}}}",
+  "events": {
+    "bytes": 4342,
+    "sha256": "b687184f45d24b4cd238fba7ecd225e168f50b4d6ba70d380916601c58c82ba8"
+  },
+  "gap": {
+    "bytes": 3996,
+    "sha256": "0b1584a0c4e39f3a294d26cee8541f5a74c169c49f2a07ecf73378a484971ca1"
+  },
+  "image img-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image read": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:a1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:a@40-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:bash": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:c-toolu_01": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:c1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:edit": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:fetch": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:land": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:merge": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:r-toolu_01": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:read": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:request-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:request-2": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:search": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:t-1-0": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:t1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:t@40-0": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:task-result-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:u-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:u1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image tool:0:unknown-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "image toolu_01": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"image\\\"}}\" }"
+  },
+  "itemText a1": {
+    "bytes": 65560,
+    "sha256": "0cae86a4fd8b0096eef5e70dd6f70a814a6bb5975b2255f2222605926863a839"
+  },
+  "itemText a@40-1": {
+    "bytes": 65560,
+    "sha256": "0cae86a4fd8b0096eef5e70dd6f70a814a6bb5975b2255f2222605926863a839"
+  },
+  "itemText bash": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText c-toolu_01": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText c1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText edit": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText fetch": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText land": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText merge": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText r-toolu_01": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText read": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText request-1": {
+    "bytes": 65560,
+    "sha256": "0cae86a4fd8b0096eef5e70dd6f70a814a6bb5975b2255f2222605926863a839"
+  },
+  "itemText request-2": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText search": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText t-1-0": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText t1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText t@40-0": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText task-result-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "itemText u-1": {
+    "bytes": 65560,
+    "sha256": "0cae86a4fd8b0096eef5e70dd6f70a814a6bb5975b2255f2222605926863a839"
+  },
+  "itemText u1": {
+    "bytes": 65560,
+    "sha256": "0cae86a4fd8b0096eef5e70dd6f70a814a6bb5975b2255f2222605926863a839"
+  },
+  "itemText unknown-1": {
+    "error": "RemoteError { code: NotFound, message: \"{\\\"code\\\":\\\"notFound\\\",\\\"params\\\":{\\\"what\\\":\\\"item\\\"}}\" }"
+  },
+  "items": {
+    "bytes": 2884,
+    "sha256": "9a959c35669018a7b0f6cfe7ff8367d33a29e3afd3b0299bcd9499f81e6d036f"
+  },
+  "open": {
+    "bytes": 3230,
+    "sha256": "8906ad76b6d9358c747529b79dd178571331c8e156b70368d22eff09b3fe839c"
+  }
+}

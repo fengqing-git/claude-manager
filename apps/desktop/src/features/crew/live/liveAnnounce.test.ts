@@ -42,7 +42,7 @@ describe('what is announced', () => {
         'Lucky',
         t,
       ),
-    ).toBe('Lucky 傳話給監工');
+    ).toBe('Lucky 傳話給駕駛員');
   });
 });
 

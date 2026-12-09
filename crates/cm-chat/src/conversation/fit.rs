@@ -43,7 +43,7 @@ fn shrink(body: &mut ItemBody) -> bool {
                 }
             },
             CardAsk::PlanReview { plan, .. } => halve(plan),
-            CardAsk::SubSession { prompt, title } => halve(prompt) || halve(title),
+            CardAsk::SubSession { prompt, title, .. } => halve(prompt) || halve(title),
             CardAsk::Unknown => false,
         },
         ItemBody::User { text, .. }

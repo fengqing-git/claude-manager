@@ -32,7 +32,7 @@ export function newerOf(
 }
 
 /**
- * 監工's proposal where it made it: its sentence, a line per member with why and who, and
+ * 駕駛員's proposal where it made it: its sentence, a line per member with why and who, and
  * 套用／先不要. Decided, it folds into one quiet line.
  */
 export function LineupCard({
@@ -42,7 +42,7 @@ export function LineupCard({
   isPinned = false,
 }: {
   lineup: CrewLineup;
-  /** 監工 made it just now: it comes in gently. */
+  /** 駕駛員 made it just now: it comes in gently. */
   isNew?: boolean;
   /** Watched from elsewhere: it shows, nothing on it can be changed. */
   isReadOnly?: boolean;

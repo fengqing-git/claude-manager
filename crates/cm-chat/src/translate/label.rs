@@ -84,6 +84,9 @@ pub fn answer_from_label(ask: &CardAsk, decision: Decision, label: &str) -> Opti
                 && *is_skipped == is_deny
                 && answers.is_empty() == is_deny
         }
+        (CardAsk::SubSession { .. }, CardAnswer::SubSession { is_started }) => {
+            *is_started == (decision == Decision::Allow)
+        }
         (CardAsk::PlanReview { .. }, CardAnswer::Plan { decision: given }) => match given {
             PlanDecision::Approve { .. } => decision == Decision::Allow,
             PlanDecision::KeepPlanning { .. } => is_deny,

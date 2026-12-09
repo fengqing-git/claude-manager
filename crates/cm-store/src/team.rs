@@ -166,7 +166,7 @@ impl Store {
     }
 
     /// Adds or replaces a task; it names a helper account or an agent, never both. The
-    /// accounts it names must exist when they are new to it: a team task outlives the 監工
+    /// accounts it names must exist when they are new to it: a team task outlives the 駕駛員
     /// that handed it out and a finished one the member that did it.
     pub fn save_team_job(&mut self, job: &TeamJobRecord) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;

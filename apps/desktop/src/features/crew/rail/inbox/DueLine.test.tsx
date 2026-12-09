@@ -18,7 +18,7 @@ async function lineOf(props: Parameters<typeof DueLine>[0]) {
   return { view, line: card.firstElementChild as HTMLElement | null };
 }
 
-describe('how soon 監工 needs an answer', () => {
+describe('how soon 駕駛員 needs an answer', () => {
   it('says the urgency and by when, in amber as it nears and in red once it passed', async () => {
     const later = await lineOf({ urgency: 'high', due: fromNow(25), at: fromNow(-10) });
     expect(later.line).toHaveTextContent(/^緊急期限 .+，還有 25 分鐘$/);

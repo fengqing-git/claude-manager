@@ -1,4 +1,4 @@
-// One 監工 conversation of the preview as the daemon's log keeps it (`chats/chatLog.ts`), with
+// One 駕駛員 conversation of the preview as the daemon's log keeps it (`chats/chatLog.ts`), with
 // what the 協作 page's lead adds: its terminal, a menu holding it, the question its turn waits on.
 import type { ChatDesktop, ChatItem } from '@/gen/proto';
 import { type LoggedChat, loggedChat } from '../chats/chatLog';

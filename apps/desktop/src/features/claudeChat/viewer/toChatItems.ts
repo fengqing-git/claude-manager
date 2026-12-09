@@ -150,6 +150,7 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
         images,
         ...(body.ref ? { ref: body.ref } : {}),
         ...(body.fromQueue ? { fromQueue: true } : {}),
+        ...(body.isReport ? { isReport: true } : {}),
       };
     }
     case 'assistant':

@@ -17,7 +17,7 @@ describe('a change of leads in the conversation', () => {
       <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
     );
     expect(await screen.findByRole('note')).toHaveTextContent(
-      /^Work 額度快用完，改由 Personal 擔任監工，對話接續 · /,
+      /^Work 額度快用完，改由 Personal 擔任駕駛員，對話接續 · /,
     );
     view.unmount();
   });

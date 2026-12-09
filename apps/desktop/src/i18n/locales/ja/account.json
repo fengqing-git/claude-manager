@@ -4,7 +4,7 @@
     "title": "サインアウトしますか？",
     "confirm": "サインアウト",
     "running": "実行中の {count, plural, one {# 個のアカウント} other {# 個のアカウント}}は停止します。",
-    "phones": "このコンピュータとペアリングした {count, plural, one {# 台のスマートフォン} other {# 台のスマートフォン}}も削除されます。"
+    "phones": "このコンピュータとペアリングした {count, plural, one {# 台のスマートフォン} other {# 台のスマートフォン}}も一緒にサインアウトされます。"
   },
   "accountSection": {
     "changePicture": "写真を変更",

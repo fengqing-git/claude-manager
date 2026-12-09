@@ -65,7 +65,7 @@ async fn a_conversation_in_code_mode_goes_on_in_it_on_an_account_without() {
     let personal = handed_over(&crew).await;
     assert_eq!(variable(&personal).as_deref(), Some("1"));
     personal.lines(hello());
-    entered(&personal, "[Lead handed over from").await;
+    entered(&personal, "[Pilot handed over from").await;
     crew.stop().await;
 }
 

@@ -1,4 +1,4 @@
-//! A switch planned ahead (`docs/crew.md`〈監工對話〉): the conversation's record grew past the
+//! A switch planned ahead (`docs/crew.md`〈駕駛員對話〉): the conversation's record grew past the
 //! size the person is warned at, or its lead's account used 90 % of a usage window while another
 //! lead card can take over, whose seat no other goal's plan is bound for. The lead is asked once,
 //! for a short handover note, and the goal moves once that is written or past a set time
@@ -81,7 +81,7 @@ impl Why {
                     TeamQuotaWindow::Weekly => "weekly",
                 };
                 format!(
-                    "Your account has used {}% of its {window} usage, so the lead card {} takes \
+                    "Your account has used {}% of its {window} usage, so the pilot card {} takes \
                      this goal over shortly.",
                     usage.percent,
                     to.name.replace(['\n', '\r'], " ")
@@ -521,6 +521,24 @@ mod tests {
         let note = note_of(&said).unwrap();
         assert!(!note.contains(&key), "{note}");
         assert!(note.ends_with("The tests are next."), "{note}");
+    }
+
+    #[test]
+    fn a_note_goes_to_another_account_without_any_line_of_a_private_key() {
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
+        let said = vec![(
+            "a1".to_owned(),
+            format!(
+                "The deploy key:\n-----BEGIN OPENSSH PRIVATE KEY-----\n{body}\n{body}\n\
+                 -----END OPENSSH PRIVATE KEY-----\nThe tests are next."
+            ),
+        )];
+        let note = note_of(&said).unwrap();
+        assert!(!note.contains(body), "{note}");
+        assert!(
+            note.starts_with("The deploy key:") && note.ends_with("The tests are next."),
+            "{note}"
+        );
     }
 
     #[test]

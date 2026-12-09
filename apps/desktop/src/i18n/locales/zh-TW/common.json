@@ -233,6 +233,7 @@
     "membership": "會員",
     "authSignedOut": "登出，顯示登入畫面",
     "authSignedOutOffline": "登出，而且連不上伺服器",
+    "authEndedByServer": "伺服器結束了登入（配對了 2 支手機）",
     "authSignedIn": "登入",
     "authSignedInOffline": "保持登入，但連不上伺服器",
     "authOnline": "恢復伺服器連線",

@@ -192,6 +192,29 @@ impl History {
         text_page(&text, offset)
     }
 
+    /// Item `item` as a page holds it, unredacted: what a phone given `fullItems` reads of a
+    /// tool call only the record holds.
+    pub fn item(&mut self, item: &str) -> Result<ChatItem, HistoryError> {
+        if item.len() > MAX_ID {
+            return Err(HistoryError::NoItem);
+        }
+        self.with_file(|index, file, _| {
+            let at = shown_entry(index, item).ok_or(HistoryError::NoItem)?;
+            let mut reader = Reader {
+                index,
+                file,
+                fallback_at: fallback_at(index),
+                read: 0,
+            };
+            reader
+                .items(at, false)?
+                .into_iter()
+                .find(|built| built.item.id == item)
+                .map(|built| built.item)
+                .ok_or(HistoryError::NoItem)
+        })
+    }
+
     /// A piece of image `image` of a message, from byte `offset` (a piece's `next`, or 0).
     pub fn image(&mut self, image: &str, offset: u32) -> Result<ChatImageChunk, HistoryError> {
         let number = image

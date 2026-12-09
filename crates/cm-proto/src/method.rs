@@ -503,7 +503,7 @@ methods! {
     "crew.deleteProject" => CrewDeleteProject(CrewProjectTarget) -> ();
     "crew.addMember" => CrewAddMember(AddCrewMember) -> CrewProject;
     "crew.updateMember" => CrewUpdateMember(UpdateCrewMember) -> CrewProject;
-    /// Its tasks stay, for 監工 to move; refused while it works on one.
+    /// Its tasks stay, for 駕駛員 to move; refused while it works on one.
     "crew.removeMember" => CrewRemoveMember(CrewMemberTarget) -> CrewProject;
     "crew.moveMember" => CrewMoveMember(MoveCrewMember) -> CrewProject;
     "crew.holdMember" => CrewHoldMember(HoldCrewMember) -> CrewProject;
@@ -524,7 +524,7 @@ methods! {
     "crew.openGoal" => CrewOpenGoal(OpenCrewGoal) -> CrewGoal;
     "crew.sendGoal" => CrewSendGoal(SendCrewGoal) -> CrewGoal;
     "crew.updateGoal" => CrewUpdateGoal(UpdateCrewGoal) -> CrewGoal;
-    /// Interrupts 監工's turn and stops every task of the goal that works or waits.
+    /// Interrupts 駕駛員's turn and stops every task of the goal that works or waits.
     "crew.stopGoal" => CrewStopGoal(CrewGoalTarget) -> CrewGoal;
     /// The person lands it; never pushes, never touches uncommitted work.
     "crew.landGoal" => CrewLandGoal(CrewGoalTarget) -> CrewGoal;

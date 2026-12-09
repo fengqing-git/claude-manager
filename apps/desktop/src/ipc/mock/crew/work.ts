@@ -29,7 +29,7 @@ function goalTitle(text: string): string {
   return title;
 }
 
-/** Named, put away or spoken to by the person, a goal a 監工 opened needs no notice any more. */
+/** Named, put away or spoken to by the person, a goal a 駕駛員 opened needs no notice any more. */
 function seenNewGoal(goal: CrewGoal): void {
   const rest = goal.asks?.filter((ask) => ask.kind !== 'new_goal') ?? [];
   if (rest.length > 0) goal.asks = rest;

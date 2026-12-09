@@ -4,14 +4,14 @@
 //! for it, so that nothing upstream can type a control sequence into the CLI. The check is the
 //! engine's own (`cm_chat::watch::typed_bytes`); the tests below are the daemon's line.
 //!
-//! Apart from that, a 監工's folder trust prompt gets the arrow keys and Enter from the runner
+//! Apart from that, a 駕駛員's folder trust prompt gets the arrow keys and Enter from the runner
 //! itself (`runner::lead_start`): fixed bytes by name, never text from anywhere.
 
 use cm_chat::watch::{TypeRefused, typed_bytes as typed};
 
 use crate::chat::runner::RoleLink;
 
-/// The keys that answer a 監工's folder trust prompt.
+/// The keys that answer a 駕駛員's folder trust prompt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TrustKey {
     Up,

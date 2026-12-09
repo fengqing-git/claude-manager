@@ -58,8 +58,8 @@ function useOpenTask(project: CrewProject, id: string | undefined, hasGoal: bool
 }
 
 /**
- * 對話: the goals down the left, the conversation with 監工 in the middle, and on the right the
- * tasks, or one of them opened at the side with 監工 still in view. ⌘-click or 放大 opens a task
+ * 對話: the goals down the left, the conversation with 駕駛員 in the middle, and on the right the
+ * tasks, or one of them opened at the side with 駕駛員 still in view. ⌘-click or 放大 opens a task
  * in the middle, the list beside it. A narrow window keeps the conversation and opens the two
  * sides over it on request.
  */

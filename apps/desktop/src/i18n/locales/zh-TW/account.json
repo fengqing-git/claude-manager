@@ -4,7 +4,7 @@
     "title": "要登出嗎？",
     "confirm": "登出",
     "running": "有 {count, plural, other {# 個帳號}}正在執行，登出後會停止。",
-    "phones": "這台電腦配對的 {count, plural, other {# 支手機}}會一併移除。"
+    "phones": "這台電腦配對的 {count, plural, other {# 支手機}}也會一起登出。"
   },
   "accountSection": {
     "changePicture": "更換頭像",

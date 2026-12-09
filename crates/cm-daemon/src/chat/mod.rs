@@ -38,9 +38,13 @@ mod opening;
 mod owners;
 mod paging;
 pub(crate) mod persist;
+mod phone_acts;
+mod phone_branch;
 pub(crate) mod phone_fit;
 mod phone_hosts;
 pub(crate) use phone_hosts::is_from_phone;
+mod phone_reads;
+pub(crate) use phone_reads::DesktopChanges;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod probe;
 mod queue;
@@ -57,6 +61,7 @@ pub(crate) mod scripted;
 mod service;
 mod start;
 pub(crate) mod stream;
+mod sub_sessions;
 mod supervisor;
 mod take_up;
 mod team_chats;
@@ -71,8 +76,13 @@ pub(crate) use archive::{Location, RecentPage, RecordPlace};
 pub(crate) use hidden::Left;
 #[cfg(all(test, feature = "fake", unix))]
 pub(crate) use owners::Sharing;
+#[cfg(test)]
+pub(crate) use phone_acts::open_at;
+pub(crate) use phone_acts::phone_worktree;
+pub(crate) use phone_branch::{BranchWay, Branched, BranchedDraft, PhoneBranch};
 pub(crate) use queue::ChatPush as ViewerPush;
 pub(crate) use record_lookup::has_record_here;
+pub(crate) use runners::WorktreeLaunch;
 pub(crate) use service::{ChatChange, ChatService, Live, Surroundings, Watch};
 pub(crate) use take_up::{ModeFor, PhoneTakeUp, TakenUp};
 pub(crate) use team_chats::{OwnedStart, TeamStart};

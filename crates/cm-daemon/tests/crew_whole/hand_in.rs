@@ -1,4 +1,4 @@
-//! A project that hands work in to its own queue and asks before landing: 監工's merge runs
+//! A project that hands work in to its own queue and asks before landing: 駕駛員's merge runs
 //! nothing and waits for the person, whose inbox names the command that would run.
 
 use std::path::Path;

@@ -1,5 +1,5 @@
 //! Tasks that wait for what will never come by itself: their member is gone, or a task they
-//! depend on was discarded. 監工 is told once.
+//! depend on was discarded. 駕駛員 is told once.
 
 use cm_proto::{CrewClosedHow, CrewTaskState};
 

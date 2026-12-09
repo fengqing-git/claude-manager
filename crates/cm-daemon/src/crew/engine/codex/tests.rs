@@ -79,7 +79,12 @@ while True:
             continue
         effort = (params.get('config') or {}).get('model_reasoning_effort', 'medium')
         sandbox = 'workspaceWrite' if os.path.exists(LAB + '/restricted') else 'dangerFullAccess'
-        out({'id': id, 'result': {'thread': {'id': THREAD}, 'model': 'gpt-x', 'reasoningEffort': effort, 'approvalPolicy': 'never', 'sandbox': {'type': sandbox}}})
+        if os.path.exists(LAB + '/external'):
+            sandbox = 'externalSandbox'
+        result = {'thread': {'id': THREAD}, 'model': 'gpt-x', 'reasoningEffort': effort, 'approvalPolicy': 'never', 'sandbox': {'type': sandbox}}
+        if os.path.exists(LAB + '/nosandbox'):
+            del result['sandbox']
+        out({'id': id, 'result': result})
     elif method == 'turn/start':
         if os.path.exists(LAB + '/nopolicy') and 'sandboxPolicy' in params:
             out({'id': id, 'error': {'code': -32600, 'message': 'sandbox policy is not allowed here'}})

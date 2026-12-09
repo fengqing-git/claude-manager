@@ -272,7 +272,7 @@ impl Crew {
         Ok(TeamImageAdded { id, image: view })
     }
 
-    /// The last things an agent's task said, for 監工.
+    /// The last things an agent's task said, for 駕駛員.
     pub(super) async fn recent_words(&self, task: &str, project: &str) -> Vec<String> {
         let Some(folder) = self.task_folder(project) else {
             return Vec::new();

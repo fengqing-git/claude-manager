@@ -41,7 +41,7 @@ describe('每日摘要', () => {
     const view = await open();
     const needs = await within(view.sheet).findByRole('region', { name: /^等你決定/ });
     expect(needs).toHaveTextContent('要你核准一個指令');
-    expect(needs).toHaveTextContent('監工的對話裡有問題等你回答');
+    expect(needs).toHaveTextContent('駕駛員的對話裡有問題等你回答');
     expect(view.sheet).toHaveTextContent('整合測試失敗：audit_log_keeps_the_ip');
     const quota = within(view.sheet).getByRole('region', { name: '額度' });
     expect(quota).toHaveTextContent('額度快滿，新任務先等著');

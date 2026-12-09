@@ -18,7 +18,7 @@ use tokio::time::Instant;
 
 use super::engine::Input;
 
-/// Whether the person is to decide it: put to them, or a command put to 監工 and passed on.
+/// Whether the person is to decide it: put to them, or a command put to 駕駛員 and passed on.
 pub(super) fn is_for_person(question: &CrewQuestion) -> bool {
     question.to == CrewQuestionTo::You || question.passed_on.is_some()
 }
@@ -80,7 +80,7 @@ pub(super) struct Live {
     pub(super) last: Option<super::workers::SignIn>,
     pub(super) activity: Option<CrewActivity>,
     pub(super) wait: Option<CrewWait>,
-    /// 監工 was told that nothing it waits for will come by itself.
+    /// 駕駛員 was told that nothing it waits for will come by itself.
     pub(super) is_told_stuck: bool,
     /// Messages not read yet, oldest first.
     pub(super) unread: Vec<Unread>,
@@ -97,7 +97,7 @@ pub(super) struct Live {
     pub(super) is_held_open: bool,
     /// That answer's message, and its words for a program that asks nothing any more.
     pub(super) held_answer: Option<(String, String)>,
-    /// What it last said, for 監工.
+    /// What it last said, for 駕駛員.
     pub(super) last_words: Option<String>,
     /// The model and effort its program last said it works with.
     pub(super) said: Said,
@@ -120,11 +120,14 @@ pub(super) struct Live {
     pub(super) build_queue: Option<u32>,
     /// Its sandbox lets it write less than it should.
     pub(super) is_restricted: bool,
+    /// Its program said it runs its commands in no sandbox: only then may it start a job, which
+    /// runs outside any.
+    pub(super) is_unsandboxed: bool,
     /// Open tasks whose scope overlaps its own.
     pub(super) overlaps: Vec<String>,
     /// Files it changed outside its scope.
     pub(super) outside_scope: Vec<String>,
-    /// 監工 merged it where the project asks before handing in: it waits for the person.
+    /// 駕駛員 merged it where the project asks before handing in: it waits for the person.
     pub(in crate::crew) hand_in_ask: Option<super::handin::HandInAsk>,
     /// Commands it asked to run that left it unanswered, newest last: the id and the command.
     pub(super) asked: Vec<(String, String)>,
@@ -202,7 +205,7 @@ pub(super) enum Stage {
     /// The run would not read it: the next run starts with it.
     Deferred,
     /// Kept for when the task goes on, which it neither starts nor holds up: left for a task
-    /// that does not work, or 監工's words to one that asks, read after the answer.
+    /// that does not work, or 駕駛員's words to one that asks, read after the answer.
     Later,
 }
 

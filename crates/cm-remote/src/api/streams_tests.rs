@@ -120,3 +120,39 @@ fn nothing_goes_out_for_a_stream_nobody_follows() {
     assert!(streams.chat_events(&batch(1), 0).unwrap().is_none());
     assert_eq!(streams.close_chat(&chat()), None);
 }
+
+fn panel_event(message: Option<Message>) -> (u64, PanelChanges) {
+    let Some(Message::Event(event)) = message else {
+        panic!("expected an event");
+    };
+    assert!(event.body.len() <= PANEL_EVENT_BYTES);
+    (event.sequence, serde_json::from_slice(&event.body).unwrap())
+}
+
+#[test]
+fn a_panels_change_too_large_or_too_late_goes_out_as_reload() {
+    let mut streams = Streams::new();
+    let changes = |suggestion: &str| PanelChanges {
+        chat: chat(),
+        revision: 4,
+        parts: vec![PanelPart::Suggestion {
+            suggestion: Some(suggestion.to_owned()),
+        }],
+    };
+    assert!(streams.panel_event(&changes("x"), 0).unwrap().is_none());
+    streams.watch_panel();
+    let (first, small) = panel_event(streams.panel_event(&changes("x"), 0).unwrap());
+    assert_eq!((first, &small), (1, &changes("x")));
+    let reload = PanelChanges {
+        parts: vec![PanelPart::Reload],
+        ..changes("")
+    };
+    let large = changes(&"x".repeat(PANEL_EVENT_BYTES));
+    for (sent, queued) in [(&large, 0), (&small, MAX_LAG_BYTES + 1)] {
+        let (_, told) = panel_event(streams.panel_event(sent, queued).unwrap());
+        assert_eq!(told, reload);
+    }
+    assert_eq!(streams.watch_panel().sequence, 4, "the same numbering");
+    assert!(streams.unwatch_panel().is_some());
+    assert!(streams.panel_event(&small, 0).unwrap().is_none());
+}

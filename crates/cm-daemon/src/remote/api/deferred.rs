@@ -19,7 +19,7 @@ use super::chats::{ModeFor, PhoneTakeUp, TakenUp};
 use super::command::Commander;
 use super::errors::{to_phone, to_phone_of};
 use super::gate::{self, Action};
-use super::session::{Allowed, allowed_now, viewer_of};
+use super::session::{Allowed, Given, allowed_now, given_now, viewer_of};
 use super::text::defuse_mentions;
 use crate::remote::audit;
 use crate::remote::secrets::PhoneId;
@@ -70,7 +70,7 @@ pub(super) enum StartIn {
 pub(super) async fn start(
     chats: Arc<dyn super::Chats>,
     machine: Arc<dyn super::Machine>,
-    allowed: &Allowed,
+    (allowed, given): (&Allowed, &Given),
     phone: PhoneId,
     name: &str,
     mut request: StartConversation,
@@ -93,6 +93,7 @@ pub(super) async fn start(
         request.model.as_deref(),
         models.as_deref(),
     )?;
+    gate::check_slash(&request.text)?;
     let path = match place {
         StartIn::Path(path) => path,
         StartIn::Offered => {
@@ -110,12 +111,18 @@ pub(super) async fn start(
         }
     };
     request.text = defuse_mentions(&request.text);
-    let viewer = viewer_of(phone, name, &capabilities);
+    let viewer = viewer_of(phone, name, &capabilities, &given_now(given));
     let account = request.account;
-    chats
-        .start(&viewer, request.into_start_chat(path))
-        .await
-        .map_err(|error| to_phone_of(&error, account))
+    let worktree = request.worktree.take();
+    let start = request.into_start_chat(path.clone());
+    let started = match worktree {
+        None => chats.start(&viewer, start).await,
+        Some(worktree) => {
+            let launch = super::worktrees::launch_in(&path, worktree).await?;
+            chats.start_in_worktree(&viewer, start, launch).await
+        }
+    };
+    started.map_err(|error| to_phone_of(&error, account))
 }
 
 /// Whose a conversation is cannot be told while the daemon starts: shortly it can.
@@ -135,6 +142,7 @@ pub(super) async fn resume(
 ) -> Result<ChatResumed, ApiError> {
     let capabilities = allowed_now(&commander.allowed);
     gate::still_allowed(&capabilities, Method::ResumeChat)?;
+    gate::check_slash(&request.text)?;
     if !chats.are_crews_known() {
         return Err(starting());
     }
@@ -144,7 +152,12 @@ pub(super) async fn resume(
             what: "crew".to_owned(),
         });
     }
-    let viewer = viewer_of(commander.phone, &commander.name, &capabilities);
+    let viewer = viewer_of(
+        commander.phone,
+        &commander.name,
+        &capabilities,
+        &given_now(&commander.given),
+    );
     let confirmed = request.confirm_dangerous;
     let granted = capabilities.clone();
     let mode_for: ModeFor = Box::new(move |last| resume_mode(last, &granted, confirmed));

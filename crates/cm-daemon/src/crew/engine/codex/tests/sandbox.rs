@@ -46,6 +46,37 @@ async fn full_access_given_later_is_said() {
         matches!(output, Output::Restricted(false))
     })
     .await;
+    run.until("no sandbox", |output| {
+        matches!(output, Output::Sandboxed(false))
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn whether_commands_run_in_a_sandbox_is_said_only_as_codex_says_it() {
+    for (file, said) in [
+        (None, vec![false]),
+        (Some("restricted"), vec![true]),
+        (Some("external"), vec![true]),
+        (Some("nosandbox"), vec![]),
+    ] {
+        let codex = Codex::new().await;
+        if let Some(file) = file {
+            std::fs::write(codex.lab.dir.path().join(file), "").unwrap();
+        }
+        let mut run = codex.fresh("Do it").await;
+        run.turn_ended().await;
+        run.input.send(Input::Stop).await.unwrap();
+        let (_, rest) = run.ended().await;
+        let sandboxed: Vec<bool> = rest
+            .iter()
+            .filter_map(|output| match output {
+                Output::Sandboxed(is_sandboxed) => Some(*is_sandboxed),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sandboxed, said, "{file:?}");
+    }
 }
 
 #[tokio::test]

@@ -269,6 +269,7 @@ fn said(id: &str, text: &str, text_total: Option<u32>) -> ChatItem {
             images: Vec::new(),
             from_queue: false,
             is_automatic: false,
+            is_report: false,
             reference: None,
         },
     }

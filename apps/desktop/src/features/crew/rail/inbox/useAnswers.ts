@@ -1,4 +1,4 @@
-// What the person does on a card of the tray or on one of 監工's questions: it says how it went,
+// What the person does on a card of the tray or on one of 駕駛員's questions: it says how it went,
 // and the card goes at once rather than when the next inbox comes.
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -106,7 +106,7 @@ export function useAnswers(project: string, card: string) {
         },
       );
     },
-    /** One of 監工's questions, or a reply to what it told the person. */
+    /** One of 駕駛員's questions, or a reply to what it told the person. */
     answerAsk: (goal: string, ask: string, answer: string, action = answer) =>
       run(action, t('crewRail.tray.said.answered'), async () => {
         putGoal(queryClient, await client.call('crew.answerAsk', { goal, ask, answer }));
@@ -115,18 +115,18 @@ export function useAnswers(project: string, card: string) {
       run('dismiss', t('crewRail.tray.said.dismissed'), async () => {
         putGoal(queryClient, await client.call('crew.dismissAsk', { goal, ask }));
       }),
-    /** A goal a 監工 opened, which the person went to: its notice is done with, said by the view. */
+    /** A goal a 駕駛員 opened, which the person went to: its notice is done with, said by the view. */
     openedGoal: (goal: string, ask: string) =>
       run('open', '', async () => {
         putGoal(queryClient, await client.call('crew.dismissAsk', { goal, ask }));
       }),
-    /** A goal a 監工 opened, given the person's name for it, which settles its notice too. */
+    /** A goal a 駕駛員 opened, given the person's name for it, which settles its notice too. */
     renameGoal: (goal: string, title: string) =>
       run('rename', t('crewRail.tray.said.renamed'), async () => {
         putGoal(queryClient, await client.call('crew.updateGoal', { goal, title }));
       }),
     /**
-     * A goal a 監工 opened, put away with its notice and what the person told it. The toast says
+     * A goal a 駕駛員 opened, put away with its notice and what the person told it. The toast says
      * so, and its 復原 brings the goal back; the notice stays settled.
      */
     archiveGoal: (goal: string, title: string) =>
@@ -139,7 +139,7 @@ export function useAnswers(project: string, card: string) {
           action: { label: t('crewRail.tray.undo'), onAction: () => void unarchive(goal) },
         });
       }),
-    /** 監工's hand-in, which the project asks the person about: their merge hands it in. */
+    /** 駕駛員's hand-in, which the project asks the person about: their merge hands it in. */
     handIn: (task: string) =>
       run('handIn', t('crewRail.tray.said.handedIn'), async () => {
         const [merge] = await client.call('crew.mergeTasks', { tasks: [task] });

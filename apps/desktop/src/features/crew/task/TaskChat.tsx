@@ -37,7 +37,7 @@ export function TaskChat({
   const { isRunning, turnStartedAt, tokens, isAwaiting, hasEarlier, isRead } = useChatRun(chatKey);
   const rows = useKeptRows(items);
   const isLive = task.chat !== undefined;
-  // What 監工 asked for opens it, and what it says later is framed: its words, not the person's.
+  // What 駕駛員 asked for opens it, and what it says later is framed: its words, not the person's.
   const first = hasEarlier ? undefined : rows[0]?.id;
   const renderRow = useCallback(
     (row: Row) => {

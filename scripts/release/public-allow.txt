@@ -12,7 +12,13 @@ crates/cm-ssh/src/keys.rs	^-----BEGIN (OPENSSH|ENCRYPTED) PRIVATE KEY-----$	reco
 crates/cm-platform/src/ssh_config/fixtures.rs	^-----BEGIN OPENSSH PRIVATE KEY-----$	fake key file (base64 of "not a real key, only a fixture")
 crates/cm-vm/src/qemu/boot_diagnostics.rs	^-----BEGIN PRIVATE KEY-----$	redaction test of a boot log
 crates/cm-daemon/src/team/roles/secrets.rs	^(-----BEGIN (OPENSSH |RSA )?PRIVATE KEY-----|ghp_abcdefghijklmnopqrstuvwxyz0123456789)$	secret stripping and its tests
-crates/cm-daemon/src/teams/secrets.rs	^(-----BEGIN (OPENSSH|RSA) PRIVATE KEY-----|sk-ant-api03-abcdefghijklmnopqrstu1234|ghp_0123456789abcdefghijABCDEFGHIJ|github_pat_11ABCDEFG0123456789_abcdefghijklmnop|AKIAIOSFODNN7EXAMPLE|xoxb-1234567890-abcdefghij)$	fake secrets the team file checks must refuse
+crates/cm-daemon/src/crew/lead_goals_tests.rs	^-----BEGIN RSA PRIVATE KEY-----$	test that a lead's new goal with a key header in its title or brief is refused
+crates/cm-daemon/src/teams/secrets.rs	^(-----BEGIN ((OPENSSH|RSA) )?PRIVATE KEY-----|sk-ant-api03-abcdefghijklmnopqrstu1234|ghp_0123456789abcdefghijABCDEFGHIJ|github_pat_11ABCDEFG0123456789_abcdefghijklmnop|AKIAIOSFODNN7EXAMPLE|xoxb-1234567890-abcdefghij)$	fake secrets the team file checks must refuse
+crates/cm-daemon/src/crew/handin/output.rs	^-----BEGIN PRIVATE KEY-----$	test that a hand-in reason hides a whole fake private key
+crates/cm-daemon/src/teams/secrets/keys.rs	^-----BEGIN ((OPENSSH|RSA) )?PRIVATE KEY-----$	tests that every line of a fake private key is left out
+crates/cm-daemon/src/crew/machines/tests.rs	^-----BEGIN PRIVATE KEY-----$	test that a status command's last line hides a fake private key's body
+crates/cm-daemon/src/remote/crew/view/text.rs	^-----BEGIN PRIVATE KEY-----$	test that what a phone is shown hides a whole fake private key
+crates/cm-daemon/src/crew/lead/live/planned.rs	^-----BEGIN OPENSSH PRIVATE KEY-----$	test that a planned goal's text hides a whole fake private key
 crates/cm-daemon/src/teams/tests.rs	^-----BEGIN OPENSSH PRIVATE KEY-----$	a fake secret the team file checks must refuse
 crates/cm-daemon/tests/teams.rs	^ghp_0123456789abcdefghijABCDEFGHIJ$	a fake token the team file checks must refuse
 crates/cm-daemon/src/team/roles/*_tests.rs	^(ghp_abcdefghijklmnopqrstuvwxyz0123456789|AKIAIOSFODNN7EXAMPLE)$	fake secrets kept out of role prompts (AWS's documented example key)
@@ -25,6 +31,7 @@ vendor/russh/src/**	^-----BEGIN [A-Z ]*PRIVATE KEY-----$	upstream russh: its PEM
 
 # Addresses and names that are not personal
 vendor/russh/Cargo.toml*	^pe@pijul\.org$	upstream russh author
+scripts/release/push_scan.py	^noreply@anthropic\.com$	the address of Claude's co-author trailer, which check-push accepts in messages
 
 # Paths that stay private, named on purpose
 .gitignore	^(spikes|\.idea|\.claude)$	ignore rules for private folders; harmless in the public tree

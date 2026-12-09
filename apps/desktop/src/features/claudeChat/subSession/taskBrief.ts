@@ -1,8 +1,8 @@
-// A sub-session's first message: the brief it starts from. The app types it into the new
-// conversation as one ordinary message (so the CLI keeps its `/rewind` checkpoint), and the chat
-// view draws it as a card in its place, read back from the text alone, so the conversation taken
-// up from history shows the same card. Its title goes first: the conversation goes by it.
-import { inert, type StartRequest } from './subSessionModel';
+// A sub-session's first message: the brief it starts from. The background service types it into
+// the new conversation as one ordinary message (so the CLI keeps its `/rewind` checkpoint), and the
+// chat view draws it as a card in its place, read back from the text alone, so the conversation
+// taken up from history shows the same card. Its title goes first: the conversation goes by it.
+import { inert } from './subSessionModel';
 
 const RULE = '\n\n---\n\n';
 const BACKGROUND_HEAD = 'Background from the conversation that started this one:\n\n';
@@ -28,7 +28,7 @@ export interface TaskBrief {
 
 /** The first message of a sub-session started from the conversation `parent` went by. */
 export function taskMessage(
-  request: Pick<StartRequest, 'title' | 'prompt' | 'context'>,
+  request: { title: string; prompt: string; context: string },
   parent: string,
   notes: string | null = null,
 ): string {

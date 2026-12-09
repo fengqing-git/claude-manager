@@ -2,7 +2,7 @@
 //! computer's volumes, and what the status command says of its machines' disks. A nearly full one
 //! is marked. The lead of each goal at work hears once of those the work lands on (the volumes of
 //! the project's folders, the startup disk, the machines' disks), until it has room again; other
-//! volumes are only marked. Nothing waits for it.
+//! volumes are only marked, and leads and members are not told their names. Nothing waits for it.
 
 mod local;
 mod low;
@@ -14,7 +14,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use cm_proto::{CrewDisk, CrewMachines, CrewTaskState};
+use cm_proto::{CrewDisk, CrewMachine, CrewMachines, CrewTaskState};
 use serde_json::Value;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -79,11 +79,15 @@ impl Seen {
             ),
             is_low: disk.is_low,
             has_room: low::has_room(disk.free_bytes, disk.total_bytes),
-            is_for_lead: machine.is_some()
-                || disk.has_project
-                || disk.path.as_deref().is_some_and(local::is_startup),
+            is_for_lead: machine.is_some() || is_where_work_lands(disk),
         }
     }
+}
+
+/// One of this computer's disks that the project's work is written to: a volume of its folders,
+/// or the startup disk.
+fn is_where_work_lands(disk: &CrewDisk) -> bool {
+    disk.has_project || disk.path.as_deref().is_some_and(local::is_startup)
 }
 
 /// The disks of a machines view in a line each, for the agents' `machines` tool.
@@ -93,11 +97,14 @@ pub(super) struct Lines {
 }
 
 impl Lines {
-    /// Takes the disks out of the view.
+    /// Takes the disks out of the view. Of this computer's, only those the work lands on: the
+    /// names of its other volumes (external disks, network shares) are for the person alone.
     pub(super) fn take(machines: &mut CrewMachines) -> Self {
         let lines = |disks: Vec<CrewDisk>| disks.iter().map(low::line).collect();
+        let mut here = std::mem::take(&mut machines.disks);
+        here.retain(is_where_work_lands);
         Self {
-            here: lines(std::mem::take(&mut machines.disks)),
+            here: lines(here),
             machines: machines
                 .machines
                 .iter_mut()
@@ -255,7 +262,7 @@ impl Crew {
     }
 
     /// One look at the disks of every project with a goal at work, while not all is paused. The
-    /// status command runs for it only where it told of disks before.
+    /// status command is not run for it: of the machines' disks, what it said last is looked at.
     pub(super) async fn check_disks(&self) {
         if self.state().paused.is_some() {
             return;
@@ -269,15 +276,10 @@ impl Crew {
             if self.is_closing() {
                 return;
             }
-            if self.reports_disks(&project) {
-                // It tells what it sees itself.
-                let _ = self.machines(&project).await;
-                continue;
-            }
             let machines = CrewMachines {
                 project: project.clone(),
                 build_slots: Default::default(),
-                machines: Vec::new(),
+                machines: self.said_last(&project),
                 problem: None,
                 checked_at: None,
                 has_command: false,
@@ -288,8 +290,16 @@ impl Crew {
         }
     }
 
-    /// The project's status command told of disks the last time it ran.
-    fn reports_disks(&self, project: &str) -> bool {
+    /// The machines the project's status command told of the last time it ran, while it is still
+    /// the project's command. None while it runs: that run tells what it sees itself.
+    fn said_last(&self, project: &str) -> Vec<CrewMachine> {
+        let Some(command) = self
+            .state()
+            .project(project)
+            .and_then(|found| found.view.machine_command.clone())
+        else {
+            return Vec::new();
+        };
         let slot = self
             .machines
             .checked
@@ -297,15 +307,16 @@ impl Crew {
             .unwrap_or_else(PoisonError::into_inner)
             .get(project)
             .cloned();
-        slot.is_some_and(|slot| {
-            slot.try_lock().is_ok_and(|checked| {
-                checked.as_ref().is_some_and(|checked| {
-                    checked
-                        .said
-                        .as_ref()
-                        .is_ok_and(|said| said.iter().any(|machine| !machine.disks.is_empty()))
-                })
-            })
-        })
+        let Some(slot) = slot else {
+            return Vec::new();
+        };
+        let Ok(checked) = slot.try_lock() else {
+            return Vec::new();
+        };
+        checked
+            .as_ref()
+            .filter(|checked| checked.command == command)
+            .and_then(|checked| checked.said.clone().ok())
+            .unwrap_or_default()
     }
 }

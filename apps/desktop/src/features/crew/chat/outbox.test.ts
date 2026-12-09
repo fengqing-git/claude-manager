@@ -14,7 +14,7 @@ const entry = (id: string, text: string, key = `lead-${id}`): QueuedMessage => (
 const row = (text: string, at = 2000) => ({ at, text });
 const keys = (list: readonly Said[]) => list.map((each) => each.key);
 
-describe('where a message to 監工 is', () => {
+describe('where a message to 駕駛員 is', () => {
   it('is nowhere yet, then in the queue, then a row', () => {
     const one = [said('a', '先修登入')];
     expect(keys(placeSaid(one, [], []).left)).toEqual(['a']);

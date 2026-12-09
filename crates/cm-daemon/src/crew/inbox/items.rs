@@ -178,7 +178,7 @@ impl State {
                         (CrewInboxKind::Question, "question")
                     };
                     let key = format!("{word}:{}:{}", task.id, question.id);
-                    // A command 監工 had first is the person's since it was passed on.
+                    // A command 駕駛員 had first is the person's since it was passed on.
                     let since = question
                         .passed_on
                         .as_ref()
@@ -208,7 +208,7 @@ impl State {
                 let kind = self.persons_trouble(&sign_in)?;
                 Some(self.worker_item(kind, &sign_in.worker, task.since))
             }),
-            // 監工's hand-in, with the command that runs once the person says yes.
+            // 駕駛員's hand-in, with the command that runs once the person says yes.
             CrewTaskState::Done | CrewTaskState::Stopped => {
                 self.hand_in_asked(task).map(|(command, at)| CrewInboxItem {
                     detail: Some(command),

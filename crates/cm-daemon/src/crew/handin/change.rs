@@ -107,7 +107,7 @@ impl Crew {
             CrewHandInStep::MarkMerged => self.mark_merged(&id, hand_in, commit, who).await?,
             CrewHandInStep::MarkRejected => {
                 let reason = reason.unwrap_or_else(|| match who {
-                    By::Lead => "the lead marked it rejected".to_owned(),
+                    By::Lead => "the pilot marked it rejected".to_owned(),
                     By::You | By::YouQuietly => "you marked it rejected".to_owned(),
                 });
                 self.reject_hand_in(&id, hand_in.at, &reason, who != By::Lead)

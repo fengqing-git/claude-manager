@@ -1,4 +1,4 @@
-//! All of 協作 at a glance (`crew.overview`), followed with `crew.watch`; the lineups 監工
+//! All of 協作 at a glance (`crew.overview`), followed with `crew.watch`; the lineups 駕駛員
 //! proposes, and the pause of everything.
 
 use cm_chat_proto::Timestamp;
@@ -111,6 +111,18 @@ pub enum CrewChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CrewActor>,
     },
+    /// `crew2`: what waits for the person in a project changed: read `crew.inbox` again.
+    Inbox {
+        project: String,
+    },
+    /// `crew2`: a project's outside conditions changed: read `crew.watches` again.
+    Watch {
+        project: String,
+    },
+    /// `crew2`: a project's background jobs changed: read `crew.jobs` again.
+    Job {
+        project: String,
+    },
     /// Too much changed to say: read the overview again.
     Reload,
     #[default]
@@ -145,7 +157,7 @@ pub struct PauseCrew {}
 #[serde(deny_unknown_fields)]
 pub struct ResumeCrew {}
 
-/// One lineup 監工 proposed for a goal: member cards the project needs.
+/// One lineup 駕駛員 proposed for a goal: member cards the project needs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrewLineup {

@@ -1,4 +1,4 @@
-//! What 監工 says to a task that does not work, or that asks: kept for when it goes on, and
+//! What 駕駛員 says to a task that does not work, or that asks: kept for when it goes on, and
 //! never a turn of its own.
 
 use cm_proto::{CrewSpeaker, CrewTaskState};

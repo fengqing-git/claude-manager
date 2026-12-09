@@ -73,7 +73,7 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
   }
 }
 
-/** 監工's answer: words, its say on a command or on several at once, or a command passed on. */
+/** 駕駛員's answer: words, its say on a command or on several at once, or a command passed on. */
 function answerTitle(item: ToolChild, isLive: boolean, task: string, t: TFunction): string {
   const decided = decisionsOf(item);
   if (decided) {

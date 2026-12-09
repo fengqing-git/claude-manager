@@ -297,7 +297,7 @@ impl Remote {
             .ask(|reply| Command::IsPaired(phone.clone(), reply))
             .await?
             .ok_or_else(|| ApiError::not_found("phone", &phone))?;
-        let records = self.keep.activity(id, audit::SHOWN, limit).await?;
+        let records = self.keep.activity(id, &audit::SHOWN, limit).await?;
         Ok(records.into_iter().filter_map(audit::activity).collect())
     }
 

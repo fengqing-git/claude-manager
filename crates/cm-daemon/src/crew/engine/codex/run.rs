@@ -89,6 +89,8 @@ pub(super) struct Run<'a> {
     patience: Patience,
     /// Its sandbox keeps `.git` read-only.
     is_restricted: bool,
+    /// Whether it runs commands in a sandbox; `None` until Codex says.
+    is_sandboxed: Option<bool>,
     /// No turn has taken the words that say so yet.
     owes_no_commit: bool,
     /// `turn/start` says the sandbox and approvals; not once Codex refused that.
@@ -133,6 +135,7 @@ impl<'a> Run<'a> {
             quiet: Quiet::new(),
             patience: patience(),
             is_restricted: opened.is_restricted,
+            is_sandboxed: opened.is_sandboxed,
             owes_no_commit: opened.is_restricted,
             sends_policy: true,
         }
@@ -175,6 +178,9 @@ impl<'a> Run<'a> {
         .await;
         if self.is_restricted {
             self.say(Output::Restricted(true)).await;
+        }
+        if let Some(is_sandboxed) = self.is_sandboxed {
+            self.say(Output::Sandboxed(is_sandboxed)).await;
         }
         match &self.spec.start {
             Start::Fresh { prompt } => {
@@ -260,10 +266,17 @@ impl<'a> Run<'a> {
         }
     }
 
-    async fn sandbox_is(&mut self, is_restricted: bool) {
+    async fn sandbox_is(&mut self, is_restricted: bool, is_sandboxed: Option<bool>) {
         if std::mem::replace(&mut self.is_restricted, is_restricted) != is_restricted {
             self.owes_no_commit = is_restricted;
             self.say(Output::Restricted(is_restricted)).await;
+        }
+        // One that no longer says may have a sandbox now.
+        let is_sandboxed = is_sandboxed.or(self.is_sandboxed.map(|_| true));
+        if std::mem::replace(&mut self.is_sandboxed, is_sandboxed) != is_sandboxed
+            && let Some(is_sandboxed) = is_sandboxed
+        {
+            self.say(Output::Sandboxed(is_sandboxed)).await;
         }
     }
 
@@ -393,7 +406,8 @@ impl<'a> Run<'a> {
             Ok(opened) => {
                 self.rpc = Some(opened.rpc);
                 self.thread = opened.thread;
-                self.sandbox_is(opened.is_restricted).await;
+                self.sandbox_is(opened.is_restricted, opened.is_sandboxed)
+                    .await;
                 None
             }
             Err(Failed::End(end)) => Some(end),

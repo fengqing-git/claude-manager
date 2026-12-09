@@ -1,4 +1,4 @@
-// The news the daemon types in for 監工 (`crew/news/text.rs`), read back into what each piece says,
+// The news the daemon types in for 駕駛員 (`crew/news/text.rs`), read back into what each piece says,
 // so that the person reads it in their language while Claude reads the English. `newsLines.json`
 // has each kind as the daemon says it, which the tests of both ends hold to; a piece that reads
 // otherwise is left as it came.
@@ -280,7 +280,8 @@ const READERS: readonly Reader[] = [
     () => ({ kind: 'resumed' }),
   ],
   [
-    /^The lead of goal “(.*)” \(\S+\) moved these tasks to this goal: (.+)\. They are this goal's now\.$/,
+    // The pilot was called the lead, as news from before the rename says.
+    /^The (?:pilot|lead) of goal “(.*)” \(\S+\) moved these tasks to this goal: (.+)\. They are this goal's now\.$/,
     (match) => ({ kind: 'movedIn', title: at(match, 1), count: namedCount(at(match, 2)) }),
   ],
   [

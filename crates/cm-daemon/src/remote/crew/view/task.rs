@@ -17,7 +17,7 @@ const MAX_OPTIONS: usize = 8;
 
 impl View {
     pub(crate) fn task(&self, task: &cm_proto::CrewTask) -> phone::CrewTask {
-        self.task_in(task, &self.places_of(task))
+        self.shown(self.task_in(task, &self.places_of(task)))
     }
 
     fn task_in(&self, task: &cm_proto::CrewTask, places: &Places) -> phone::CrewTask {
@@ -61,7 +61,7 @@ impl View {
             started_at,
             settled_at,
             since,
-            // Only at the computer, for now.
+            // In its notes.
             scope: _,
             overlaps: _,
             outside_scope: _,
@@ -97,32 +97,41 @@ impl View {
                     .map(|text| places.line(text, CREW_LINE_BYTES)),
                 since: activity.since,
             }),
-            wait: wait.as_ref().map(|wait| phone::CrewWait {
-                reason: words::wait(wait.reason),
-                tasks: wait.tasks.iter().take(MAX_LISTED).cloned().collect(),
-                capacity: wait.capacity.as_deref().map(name_of),
-                until: wait.until,
-                short: wait.short.map(words::shortage),
-                wider: wait.wider.as_ref().map(|wider| self.wider(wider)),
+            wait: wait.as_ref().map(|wait| {
+                let shown = phone::CrewWait {
+                    reason: words::wait(wait.reason),
+                    tasks: wait.tasks.iter().take(MAX_LISTED).cloned().collect(),
+                    capacity: wait.capacity.as_deref().map(name_of),
+                    until: wait.until,
+                    short: wait.short.map(words::shortage),
+                    wider: wait.wider.as_ref().map(|wider| self.wider(wider)),
+                    ..phone::CrewWait::default()
+                };
+                self.wait_more(task, wait, shown)
             }),
-            question: question.as_ref().map(|question| phone::CrewQuestion {
-                id: question.id.clone(),
-                text: places.text(&question.text, CREW_QUESTION_BYTES),
-                // A command is approved only at the computer: nothing to choose here.
-                options: question
-                    .options
-                    .iter()
-                    .filter(|_| question.kind != Some(CrewQuestionKind::Command))
-                    .take(MAX_OPTIONS)
-                    .map(|option| places.line(option, CREW_LINE_BYTES))
-                    .collect(),
-                // One 監工 passed on is the person's to decide, as the task's next step says.
-                to: words::question_to(if question.passed_on.is_some() {
-                    CrewQuestionTo::You
-                } else {
-                    question.to
-                }),
-                at: question.at,
+            question: question.as_ref().map(|question| {
+                let shown = phone::CrewQuestion {
+                    id: question.id.clone(),
+                    text: places.text(&question.text, CREW_QUESTION_BYTES),
+                    // A command is decided on with `crew.approve`: nothing to choose here.
+                    options: question
+                        .options
+                        .iter()
+                        .filter(|_| question.kind != Some(CrewQuestionKind::Command))
+                        .take(MAX_OPTIONS)
+                        .map(|option| places.line(option, CREW_LINE_BYTES))
+                        .collect(),
+                    // One 駕駛員 passed on is the person's to decide, as the task's next step says.
+                    to: words::question_to(if question.passed_on.is_some() {
+                        CrewQuestionTo::You
+                    } else {
+                        question.to
+                    }),
+                    at: question.at,
+                    kind: None,
+                    command: None,
+                };
+                Self::question_more(question, shown)
             }),
             stop: stop.as_ref().map(|stop| phone::CrewStop {
                 reason: words::stop(stop.reason),
@@ -130,6 +139,7 @@ impl View {
                     .detail
                     .as_deref()
                     .map(|detail| places.plain(detail, CREW_LINE_BYTES)),
+                cause: stop.cause.map(words::stop_cause),
             }),
             outcome: outcome.map(words::outcome),
             summary: summary
@@ -140,6 +150,7 @@ impl View {
                 commit: closed.commit.clone(),
                 by: words::actor(closed.by),
                 at: closed.at,
+                keeps_worktree: closed.keeps_worktree,
             }),
             depends_on: depends_on.iter().take(MAX_LISTED).cloned().collect(),
             uses: uses
@@ -164,6 +175,7 @@ impl View {
             started_at: *started_at,
             settled_at: *settled_at,
             since: *since,
+            notes: self.notes(task, places),
         }
     }
 
@@ -197,11 +209,11 @@ impl View {
             kept,
             files,
             history,
-            report_card: _,
-            watches: _,
+            report_card,
+            watches,
         } = detail;
         let places = self.places_of(task);
-        phone::CrewTaskDetail {
+        self.shown(phone::CrewTaskDetail {
             task: Box::new(self.task_in(task, &places)),
             spec: places.text(spec, CREW_SPEC_BYTES),
             model: model.clone(),
@@ -242,16 +254,24 @@ impl View {
                         }),
                 })
                 .collect(),
-        }
+            report_card: report_card
+                .as_ref()
+                .map(|card| self.report_card(task, card, &places)),
+            watches: watches
+                .iter()
+                .take(MAX_LISTED)
+                .map(|watch| self.watch(watch))
+                .collect(),
+        })
     }
 
     pub(crate) fn sent(&self, sent: &cm_proto::CrewSent) -> phone::CrewSent {
-        phone::CrewSent {
+        self.shown(phone::CrewSent {
             id: sent.id.clone(),
             when: words::delivery(sent.when),
             state: words::delivery_state(sent.state),
             task: Box::new(self.task(&sent.task)),
-        }
+        })
     }
 
     pub(crate) fn merge(&self, merge: &cm_proto::CrewMerge) -> phone::CrewMerge {
@@ -261,12 +281,12 @@ impl View {
             .reason
             .as_deref()
             .or(is_handed_in.then_some(HANDED_IN));
-        phone::CrewMerge {
+        self.shown(phone::CrewMerge {
             task: self.task_in(&merge.task, &places),
             result: words::merge_result(merge.result),
             files: self.files(&merge.files),
             reason: reason.map(|reason| places.plain(reason, CREW_LINE_BYTES)),
             is_handed_in,
-        }
+        })
     }
 }

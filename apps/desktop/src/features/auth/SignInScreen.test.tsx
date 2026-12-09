@@ -244,6 +244,28 @@ describe('without the server', () => {
   });
 });
 
+describe('after the server ended the sign-in', () => {
+  it('says why above the form, and that the paired phones are added again after signing in', async () => {
+    const view = await renderSignIn('endedByServer');
+    const notice = screen.getByRole('region', { name: '這台電腦已被登出' });
+    expect(
+      within(notice).getByText(/登入資料更新到一半被打斷.*伺服器為了安全結束了這次登入/),
+    ).toBeInTheDocument();
+    expect(within(notice).getByText('配對的 2 支手機也一起登出了。')).toBeInTheDocument();
+    expect(notice).toHaveTextContent('重新登入後，到「設定 › 手機」重新加入。');
+    // The form is right there to sign in again.
+    expect(screen.getByRole('textbox', { name: 'Email' })).toBeInTheDocument();
+    view.unmount();
+  });
+
+  it('says nothing of it on a plain sign-in screen', async () => {
+    const view = await renderSignIn('signedOut');
+    expect(view.status.ended).toBeUndefined();
+    expect(screen.queryByRole('region', { name: '這台電腦已被登出' })).toBeNull();
+    view.unmount();
+  });
+});
+
 describe('with the check switched off on the server', () => {
   it('shows no check and sends the code without a token', async () => {
     const view = await renderSignIn('signedOut', { isTurnstileOff: true });

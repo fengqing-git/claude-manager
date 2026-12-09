@@ -1,4 +1,4 @@
-//! What the goals' 監工 conversations keep on disk, in `<data>/crew-leads`, private (0700 and
+//! What the goals' 駕駛員 conversations keep on disk, in `<data>/crew-leads`, private (0700 and
 //! 0600): `<goal>.txt` its first message, `<goal>.next` what else waits to go in and how it
 //! stood, `<goal>.sessions` every conversation it ran, `<goal>.started` what the one it runs was
 //! started with, `<goal>.pictures` the pictures of what waits, `<goal>.notes` the notes its leads

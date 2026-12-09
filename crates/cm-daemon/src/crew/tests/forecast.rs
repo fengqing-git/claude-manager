@@ -1,4 +1,4 @@
-//! When a member's usage runs out at the rate it is used, and the 監工's word of it
+//! When a member's usage runs out at the rate it is used, and the 駕駛員's word of it
 //! (`docs/crew.md`〈額度快用完〉).
 
 use cm_proto::{TeamMemberRef, TeamQuotaReading, TeamQuotaSource, TeamQuotaWindow};

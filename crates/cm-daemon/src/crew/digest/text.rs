@@ -85,7 +85,7 @@ fn notes(history: &[CrewHistoryRecord]) -> Option<String> {
                 .filter(|text| !text.trim().is_empty())?;
             let who = match entry.speaker.as_deref() {
                 Some("you") => "the person",
-                Some("lead") => "the lead",
+                Some("lead") => "the pilot",
                 Some("member") => "it",
                 _ => "Claude Manager",
             };

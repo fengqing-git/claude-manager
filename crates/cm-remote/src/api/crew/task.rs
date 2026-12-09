@@ -6,12 +6,16 @@ use std::fmt;
 use cm_chat_proto::{ChatRef, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use super::command::CrewCommandText;
 use super::goal::CrewWiderFolder;
+use super::review::CrewReportCard;
 use super::runs::CrewRunsWith;
+use super::task_notes::{CrewQuestionKind, CrewStopCause, CrewTaskNotes};
+use super::waits::{CrewCondition, CrewWatch};
 use super::words::{
-    CrewActivityKind, CrewActor, CrewClosedHow, CrewDelivery, CrewDeliveryState, CrewHistoryKind,
-    CrewMergeResult, CrewNext, CrewOutcome, CrewQuestionTo, CrewShortage, CrewSpeaker,
-    CrewStopReason, CrewTaskState, CrewTextOf, CrewWaitReason, CrewWorkspace,
+    CrewActivityKind, CrewActor, CrewClosedHow, CrewHistoryKind, CrewNext, CrewOutcome,
+    CrewQuestionTo, CrewShortage, CrewSpeaker, CrewStopReason, CrewTaskState, CrewTextOf,
+    CrewWaitReason, CrewWorkspace,
 };
 use super::worker::CrewWorkerRef;
 use crate::api::lenient::or_unknown;
@@ -47,7 +51,7 @@ pub struct CrewTask {
     pub project: String,
     #[serde(default)]
     pub title: String,
-    /// The project's own number for it, as 監工 gave it.
+    /// The project's own number for it, as 駕駛員 gave it.
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
     /// The member card it was given to; `None` once the card is gone.
@@ -128,6 +132,9 @@ pub struct CrewTask {
     pub settled_at: Option<Timestamp>,
     /// Since when it is in this state.
     pub since: Timestamp,
+    /// `crew2`: what its row marks.
+    #[serde(flatten)]
+    pub notes: CrewTaskNotes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +168,33 @@ pub struct CrewWait {
     /// `folder`: what the person would have to give its worker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wider: Option<CrewWiderFolder>,
+    /// `crew2`: the reason as the computer has it, where `reason` is the nearest an older phone
+    /// knows (`quota` reads `resting` there, `chats` `seat`, `condition` `unknown`, `hand_in`
+    /// `dependency`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual_reason: Option<CrewWaitReason>,
+    /// `crew2`, with `seat` and `capacity`: its place in the queue, 1 first, and the queue's
+    /// length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<u32>,
+    /// `crew2`, with `seat` and `capacity`: the tasks that hold what it waits for, at most
+    /// [`MAX_CREW_HOLDERS`](crate::api::limits::MAX_CREW_HOLDERS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holders: Vec<String>,
+    /// `crew2`: a rough guess of when it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eta: Option<Timestamp>,
+    /// `crew2`, with `condition`: what it waits for (`until` is the deadline), and its watch.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "or_unknown"
+    )]
+    pub condition: Option<CrewCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +209,14 @@ pub struct CrewQuestion {
     #[serde(default, deserialize_with = "or_unknown")]
     pub to: CrewQuestionTo,
     pub at: Timestamp,
+    /// `crew2`: Claude Manager's own question, to be worded by the phone; absent: the member's
+    /// words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<CrewQuestionKind>,
+    /// `crew2`, with `command`: the command asked for, to approve with `crew.approve` when it is
+    /// whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<CrewCommandText>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -185,6 +227,9 @@ pub struct CrewStop {
     /// What the program or provider said, in one or two lines, without paths or addresses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// `crew2`: what it was, when the computer knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<CrewStopCause>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,6 +243,9 @@ pub struct CrewClosed {
     #[serde(default, deserialize_with = "or_unknown")]
     pub by: CrewActor,
     pub at: Timestamp,
+    /// `crew2`: its worktree stays until the person removes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_worktree: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -266,7 +314,7 @@ pub struct CrewTaskDetail {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
-    /// The speed it runs at, when the card or 監工 named one.
+    /// The speed it runs at, when the card or 駕駛員 named one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<String>,
     /// Its latest report.
@@ -284,6 +332,12 @@ pub struct CrewTaskDetail {
     /// What happened to it, oldest first: the latest, as many as fit.
     #[serde(default)]
     pub history: Vec<CrewHistoryEntry>,
+    /// `crew2`: its latest structured report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_card: Option<CrewReportCard>,
+    /// `crew2`: what it waits for or waited for, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub watches: Vec<CrewWatch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -323,124 +377,4 @@ pub struct CrewTaskTextQuery {
     pub of: CrewTextOf,
     #[serde(default)]
     pub offset: u32,
-}
-
-/// `crew.send`: a message to a task, in any state. The same `key` again answers as the first
-/// time. `Debug` leaves the text out.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SendCrewTask {
-    pub key: String,
-    pub task: String,
-    pub text: String,
-    /// Ids from `crew.finishImage`, added for the task.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub images: Vec<String>,
-    /// Stops the turn under way so that it goes in at once.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub interrupt: bool,
-}
-
-impl fmt::Debug for SendCrewTask {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SendCrewTask")
-            .field("task", &self.task)
-            .field("text", &Length(self.text.len()))
-            .field("images", &self.images.len())
-            .field("interrupt", &self.interrupt)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The receipt: what exactly happened to the message.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CrewSent {
-    pub id: String,
-    #[serde(default, deserialize_with = "or_unknown")]
-    pub when: CrewDelivery,
-    #[serde(default, deserialize_with = "or_unknown")]
-    pub state: CrewDeliveryState,
-    pub task: Box<CrewTask>,
-}
-
-/// `crew.answer`: an answer to the question of that id. `Debug` leaves it out.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AnswerCrewTask {
-    pub task: String,
-    pub question: String,
-    pub answer: String,
-}
-
-impl fmt::Debug for AnswerCrewTask {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("AnswerCrewTask")
-            .field("task", &self.task)
-            .field("question", &self.question)
-            .field("answer", &Length(self.answer.len()))
-            .finish()
-    }
-}
-
-/// `crew.stopTask`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct StopCrewTask {
-    pub task: String,
-}
-
-/// `crew.moveTask`: another member card goes on with it, from its branch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MoveCrewTask {
-    pub task: String,
-    pub member: String,
-}
-
-/// `crew.mergeTasks`: 1 to [`MAX_CREW_MERGES`](crate::api::limits::MAX_CREW_MERGES) tasks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MergeCrewTasks {
-    pub tasks: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CrewMerges {
-    /// In the order asked.
-    #[serde(default)]
-    pub merges: Vec<CrewMerge>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CrewMerge {
-    pub task: CrewTask,
-    #[serde(default, deserialize_with = "or_unknown")]
-    pub result: CrewMergeResult,
-    /// With `conflict`: the files in conflict, relative to the repository; the goal's branch is
-    /// as it was.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub files: Vec<String>,
-    /// In plain words, without paths or addresses: with `refused`, why; with `merged` and
-    /// `nothing`, what keeps its worktree where it is, or why the task goes on all the same.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    /// With `merged`: the project hands its work in (交件), and the task went to its queue
-    /// rather than into the goal's branch; it closes once the queue merged it. `reason` says
-    /// so, for a phone that does not know this.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_handed_in: bool,
-}
-
-/// `crew.closeTask`: `accepted`, `kept` or `discarded`. The phone asks before `discarded`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CloseCrewTask {
-    pub task: String,
-    #[serde(deserialize_with = "super::words::known")]
-    pub how: CrewClosedHow,
 }

@@ -1,5 +1,5 @@
 //! When a sign-in's windows run out at the rate they are used (`docs/crew.md`〈額度快用完〉),
-//! and the 監工's word once one runs out within the hour, before it resets.
+//! and the 駕駛員's word once one runs out within the hour, before it resets.
 
 use cm_proto::{CrewTaskState, TeamQuotaReading, TeamQuotaWindow};
 use jiff::{SignedDuration, Timestamp, Unit};
@@ -24,7 +24,7 @@ impl Crew {
     }
 
     /// Each goal that works with `sign_in` hears once per window and reset when one runs out
-    /// within the hour: which of its members, when, and which cards have room. Its 監工 is
+    /// within the hour: which of its members, when, and which cards have room. Its 駕駛員 is
     /// woken when the goal has work on the sign-in.
     pub(super) async fn warn_of_running_out(&self, sign_in: &SignIn, now: Timestamp) {
         for reading in self.forecasts_of(sign_in, now) {

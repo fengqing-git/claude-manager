@@ -92,12 +92,16 @@ async fn a_change_of_leads_that_waited_goes_on_after_the_restart() {
     assert_eq!(waiting.waiting.unwrap().reason, CrewGoalWaitReason::Resting);
     let crew = crew.restarted().await;
     let mut cards = vec![crate::support::card(
-        WORK_CARD, "監工", crew.work, "Work", 2,
+        WORK_CARD,
+        "駕駛員",
+        crew.work,
+        "Work",
+        2,
     )];
     cards[0].is_held = true;
     cards.push(crate::support::card(
         crate::support::PERSONAL_CARD,
-        "監工 2",
+        "駕駛員 2",
         crew.personal,
         "Personal",
         2,
@@ -108,7 +112,7 @@ async fn a_change_of_leads_that_waited_goes_on_after_the_restart() {
     assert_eq!(moved.session, goal.session);
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
-    entered(&personal, "[Lead handed over from 監工 to 監工 2").await;
+    entered(&personal, "[Pilot handed over from 駕駛員 to 駕駛員 2").await;
     settle().await;
     crew.stop().await;
 }

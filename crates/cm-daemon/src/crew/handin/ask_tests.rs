@@ -1,4 +1,4 @@
-//! 監工's hand-in where the project asks before landing: it waits for the person's yes.
+//! 駕駛員's hand-in where the project asks before landing: it waits for the person's yes.
 
 use std::sync::Arc;
 
@@ -118,7 +118,7 @@ async fn the_persons_own_merge_hands_in_at_once_and_a_project_that_does_not_ask_
     until_hand_in(&fixture, &task, CrewHandInState::Queued).await;
     assert_eq!(asked(&fixture).await, Vec::new());
 
-    // Without asking first, 監工's merge hands in as it did.
+    // Without asking first, 駕駛員's merge hands in as it did.
     let fixture = queueing(TAKES, None).await;
     let (task, mut run) = done(&fixture).await;
     let crew = Arc::clone(&fixture.crew);
@@ -154,7 +154,7 @@ async fn an_ask_outlives_the_daemon_and_ends_when_the_task_goes_on() {
         "it still waits after a restart"
     );
 
-    // 監工 sends it more: what it was asked about is not what it will hand in.
+    // 駕駛員 sends it more: what it was asked about is not what it will hand in.
     fixture
         .lead("send", json!({"task": task, "text": "One more thing."}))
         .await

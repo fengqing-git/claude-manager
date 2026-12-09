@@ -5,8 +5,7 @@ import type { ItemBody } from '@/gen/proto';
 import type { ChatItem, ChatState, QueuedPrompt } from '../chatModel';
 import { setOutput } from '../tasks/taskModel';
 import type { ChatViewer } from './chatViewer';
-import type { Answering, DaemonChatState, FullText, LocalNotice, StartCard } from './daemonState';
-import { START_SESSION_TOOL } from './toCard';
+import type { Answering, DaemonChatState, FullText, LocalNotice } from './daemonState';
 import { type ProjectionWords, toChatState } from './toChatState';
 import { cliOf } from './toDesktopState';
 import type { ViewerEntry } from './viewerItems';
@@ -85,20 +84,6 @@ function viewerWithTexts(viewer: ChatViewer, texts: Texts): ChatViewer {
   return shown;
 }
 
-function startRow(card: StartCard): ChatItem {
-  return {
-    kind: 'request',
-    id: `request-${card.request}`,
-    request: 'session',
-    tool: START_SESSION_TOOL,
-    input: card.input,
-    canRemember: false,
-    state: card.state,
-    summary: '',
-    suggestions: [],
-  };
-}
-
 function noticeRow(notice: LocalNotice): ChatItem {
   const { id, code, detail, at } = notice;
   return { kind: 'notice', id, code, detail, ...(at === undefined ? {} : { at }) };
@@ -133,7 +118,6 @@ function withPlaced(
 
 interface Local {
   answering: Readonly<Record<string, Answering>>;
-  starts: readonly StartCard[];
   notices: readonly LocalNotice[];
 }
 
@@ -147,31 +131,27 @@ function withLocal(
   local: Local,
   entries: readonly ViewerEntry[],
 ): readonly ChatItem[] {
-  const { answering, starts, notices } = local;
-  if (Object.keys(answering).length === 0 && starts.length === 0 && notices.length === 0) {
-    return items;
-  }
+  const { answering, notices } = local;
+  if (Object.keys(answering).length === 0 && notices.length === 0) return items;
   const was = itemsMade.get(items);
   if (
     was &&
     was.entries === entries &&
     was.local.answering === answering &&
-    was.local.starts === starts &&
     was.local.notices === notices
   ) {
     return was.items;
   }
   const shown = items.map((item) => {
     const answer = item.kind === 'request' ? answering[item.id] : undefined;
-    return answer && item.kind === 'request' && item.state === 'pending'
-      ? { ...item, state: answer.state, summary: answer.summary }
-      : item;
+    if (!answer || item.kind !== 'request' || item.state !== 'pending') return item;
+    if (answer.state === 'pending') return { ...item, isAnswering: true as const };
+    return { ...item, state: answer.state, summary: answer.summary };
   });
   const placed = notices.filter(isPlaced);
   const after = notices.filter((notice) => !isPlaced(notice));
   const made = [
     ...(placed.length > 0 ? withPlaced(shown, placed, entries) : shown),
-    ...starts.map(startRow),
     ...after.map(noticeRow),
   ];
   itemsMade.set(items, { local, entries, items: made });

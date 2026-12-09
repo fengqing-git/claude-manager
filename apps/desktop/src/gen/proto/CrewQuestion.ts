@@ -18,6 +18,6 @@ kind?: CrewQuestionKind,
  */
 summary?: string, 
 /**
- * `kind` `command` put to 監工 that waits for the person too.
+ * `kind` `command` put to 駕駛員 that waits for the person too.
  */
 passedOn?: CrewPassedOn, };

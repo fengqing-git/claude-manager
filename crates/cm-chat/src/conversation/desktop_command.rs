@@ -1,7 +1,8 @@
 //! The desktop's commands that the engine carries out (`stage2.md`, 本機協定): Ultracode, fast
-//! mode, the output style, stopping a background task and closing a menu of the CLI's own.
-//! Each is checked and answered once per key like a `chat.command`; what the CLI then makes of
-//! it shows in the desktop's state, and its outcome is kept with the command's key.
+//! mode, the output style, stopping a background task, reconnecting an MCP server and closing a
+//! menu of the CLI's own. Each is checked and answered once per key like a `chat.command`; what
+//! the CLI then makes of it shows in the desktop's state, and its outcome is kept with the
+//! command's key.
 
 use cm_chat_proto::ViewerRequest;
 use cm_chat_proto::desktop::DesktopAction;
@@ -9,6 +10,7 @@ use cm_chat_proto::desktop::DesktopAction;
 use super::effects::{CommandOutcome, CommandRefused};
 use super::input::ViewerDesktopCommand;
 use super::keys::Kept;
+use super::mcp_reconnect::McpReconnecting;
 use super::modes::{FastSwitch, StyleSwitch};
 use super::task_stop::TaskStopping;
 use super::ultracode::{UltracodeFollow, UltracodeSwitch};
@@ -24,6 +26,7 @@ pub enum DesktopSwitch {
     Fast,
     OutputStyle,
     StopTask,
+    McpReconnect,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +60,8 @@ pub(super) struct DesktopSwitches {
     pub(super) style: Option<StyleSwitch>,
     pub(super) stops: Vec<TaskStopping>,
     pub(super) next_stop: u32,
+    pub(super) reconnects: Vec<McpReconnecting>,
+    pub(super) next_reconnect: u32,
 }
 
 impl Conversation {
@@ -87,10 +92,10 @@ impl Conversation {
             DesktopAction::SetFast { is_on } => self.set_fast(&key, is_on),
             DesktopAction::SetOutputStyle { name } => self.set_output_style(&key, &name),
             DesktopAction::StopTask { task } => self.stop_task(&key, &task),
+            DesktopAction::ReconnectMcp { server } => self.reconnect_mcp(&key, &server),
             DesktopAction::CloseMenu => self.close_menu(),
             // The service's own: none waits on the CLI's answer here.
-            DesktopAction::ReconnectMcp { .. }
-            | DesktopAction::Refresh { .. }
+            DesktopAction::Refresh { .. }
             | DesktopAction::SetEngine { .. }
             | DesktopAction::AnswerAppRequest { .. } => Err(CommandRefused::NotOffered),
         };
@@ -136,7 +141,11 @@ impl Conversation {
             .stops
             .into_iter()
             .map(|stop| (stop.key, DesktopSwitch::StopTask));
-        for (key, switch) in pending.into_iter().flatten().chain(stops) {
+        let reconnects = switches
+            .reconnects
+            .into_iter()
+            .map(|reconnect| (reconnect.key, DesktopSwitch::McpReconnect));
+        for (key, switch) in pending.into_iter().flatten().chain(stops).chain(reconnects) {
             self.note_outcome(key, switch, failed());
         }
     }

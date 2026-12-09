@@ -22,7 +22,7 @@ function stepsSummary(titles: readonly string[], t: TFunction): string {
   return tightenPunctuation(rest > 0 ? `${shown}${t('chat.tools.more', { count: rest })}` : shown);
 }
 
-/** 監工's smaller calls, side by side in one quiet line of plain words. */
+/** 駕駛員's smaller calls, side by side in one quiet line of plain words. */
 export function CrewSteps({ tools }: { tools: readonly ToolItem[] }) {
   const { t } = useTranslation();
   const titleOf = useTaskTitles(tools);

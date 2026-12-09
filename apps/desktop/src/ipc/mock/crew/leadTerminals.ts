@@ -1,4 +1,4 @@
-// The terminals the 監工 conversations run in, in the preview: each its own scripted Claude Code
+// The terminals the 駕駛員 conversations run in, in the preview: each its own scripted Claude Code
 // (`chats/claudeTerminal.ts`) behind a chat host no account lists, which the 協作 page watches
 // with `chatHost.attach`. What the conversation types goes in through the same box, so a menu
 // open there holds it as it would.

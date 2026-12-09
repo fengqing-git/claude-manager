@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
-use cm_proto::{ApiError, FolderState, GiveCrewFolder, HostUsage, TeamMemberRef};
+use cm_proto::{
+    ApiError, FolderState, GiveCrewFolder, HostAgent, HostUsage, TeamMemberRef, UpdateHostAgent,
+};
 use cm_remote::api::CrewChoices;
 use tokio::sync::broadcast;
 
@@ -134,5 +136,15 @@ impl Crews for DaemonCrews {
     fn recovered_from_crash(&self) -> bool {
         self.daemon()
             .is_ok_and(|daemon| daemon.recovered_from_crash)
+    }
+
+    async fn agents(&self) -> Result<Vec<HostAgent>, ApiError> {
+        let daemon = self.daemon()?;
+        crate::team::agents(&daemon).await
+    }
+
+    async fn update_agent(&self, update: UpdateHostAgent) -> Result<HostAgent, ApiError> {
+        let daemon = self.daemon()?;
+        crate::team::update_agent(&daemon, update).await
     }
 }

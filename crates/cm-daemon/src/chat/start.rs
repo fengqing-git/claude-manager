@@ -36,10 +36,25 @@ impl ChatService {
         viewer: &Viewer,
         start: StartChat,
     ) -> Result<ChatStarted, ApiError> {
+        self.start_in_worktree(viewer, start, None).await
+    }
+
+    /// [`Self::start`], for a phone's new conversation in `worktree` of its folder's project when
+    /// it names one: the service starts that itself, since a phone's `chat.start` names no
+    /// worktree (`worktreeStart` is a tab's).
+    pub(crate) async fn start_in_worktree(
+        self: &Arc<Self>,
+        viewer: &Viewer,
+        start: StartChat,
+        worktree: Option<WorktreeLaunch>,
+    ) -> Result<ChatStarted, ApiError> {
         check(start.validate())?;
         check(start.check_rights(&viewer.capabilities))?;
         let is_own_host = start.host.is_none();
         if is_own_host && (viewer.is_desktop() || start.resume.is_some()) {
+            return Err(super::unsupported());
+        }
+        if worktree.is_some() && !is_own_host {
             return Err(super::unsupported());
         }
         let instance = start.instance;
@@ -111,6 +126,9 @@ impl ChatService {
             None => None,
         };
         let mut config = config(&start);
+        if worktree.is_some() {
+            config.launch.worktree = worktree;
+        }
         self.inherit_engine(&start, &mut config.launch).await;
         if let Some(kept) = &kept
             && let Some(saved) = kept.config(&host).await

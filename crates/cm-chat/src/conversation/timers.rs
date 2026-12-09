@@ -34,6 +34,8 @@ pub(crate) enum Purpose {
     StyleAnswer,
     /// One stop of a task, by its number.
     TaskStop(u32),
+    /// One reconnect of MCP servers, by its number.
+    McpReconnect(u32),
     /// A `claude` started again has this long to say `hello`.
     Relaunch,
     /// A menu closed with Esc: the message it turned away goes again after this.

@@ -5,7 +5,7 @@
 //! - Otherwise the same session goes on (`--resume`) when the lead stays, or when both the
 //!   lead before and this one sync their conversations (one library, `docs/conversation-sync.md`)
 //!   and its record is in that library on this computer; a turn the change cut short goes on
-//!   with `[Lead handed over …] Continue where you left off.`
+//!   with `[Pilot handed over …] Continue where you left off.`
 //! - Without that, the new lead starts a new conversation from a brief (`contextLost`).
 //! - So does a conversation the person has it leave, or whose record is too large for Claude
 //!   Code to take up again (`record`): the brief holds what that one summarized last.
@@ -135,7 +135,7 @@ impl Leads {
                             prompt::taken_up_again(&lead.name, cause)
                         }
                         Some(from) => prompt::handed_over(&from.card, &lead.name, cause),
-                        None => prompt::handed_over("the lead before", &lead.name, cause),
+                        None => prompt::handed_over("the pilot before", &lead.name, cause),
                     };
                     pending.begin_with(line, false, false);
                 }

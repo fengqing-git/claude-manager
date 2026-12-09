@@ -42,6 +42,8 @@ export type MockAuthScenario =
   | 'signedOut'
   | 'signedIn'
   | 'signedOutOffline'
+  /** The server ended the sign-in on its own: a refresh token came back too late. */
+  | 'endedByServer'
   | 'offline'
   | 'online'
   | 'avatar'
@@ -113,8 +115,13 @@ export class MockAuth implements MockMembership {
     };
     const user = this.user();
     if (!user) {
-      const { webSignIn } = this.state;
-      return { state: 'signedOut', ...base, ...(webSignIn ? { webSignIn: { ...webSignIn } } : {}) };
+      const { webSignIn, ended } = this.state;
+      return {
+        state: 'signedOut',
+        ...base,
+        ...(webSignIn ? { webSignIn: { ...webSignIn } } : {}),
+        ...(ended ? { ended: { ...ended } } : {}),
+      };
     }
     return {
       state: 'signedIn',
@@ -184,6 +191,7 @@ export class MockAuth implements MockMembership {
 
   signIn(user: MockUser): AuthStatus {
     this.state.session = user.id;
+    this.state.ended = null;
     this.web.reset();
     this.codes.delete(user.email);
     this.changed();
@@ -245,6 +253,7 @@ export class MockAuth implements MockMembership {
 
   private logout: Handler<'auth.logout'> = async () => {
     this.state.session = null;
+    this.state.ended = null;
     await Promise.all(
       this.runtime.state.instances.map((entry) => this.lifecycle.stop(entry, true)),
     );
@@ -325,6 +334,12 @@ export class MockAuth implements MockMembership {
       case 'signedOutOffline':
         state.session = null;
         state.offlineSince = now - 5 * MINUTE;
+        break;
+      case 'endedByServer':
+        state.session = null;
+        state.offlineSince = null;
+        state.ended = { reason: 'refreshReuse', phones: 2 };
+        this.web.reset();
         break;
       case 'signedIn':
         state.session = user.id;

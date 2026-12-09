@@ -1,6 +1,6 @@
 //! Tasks of a goal (`docs/crew.md`): each is one member's conversation, usually in a worktree
 //! of its own. A task waits, works, asks, stops, is done, or is closed; a question and a stop
-//! are not failures, and nothing but 監工 or the person moves a task to another member.
+//! are not failures, and nothing but 駕駛員 or the person moves a task to another member.
 
 use cm_model::{FolderId, InstanceId};
 use jiff::Timestamp;
@@ -48,7 +48,7 @@ pub struct CrewTask {
     pub goal: String,
     pub project: String,
     pub title: String,
-    /// The project's own number for it (an issue, a ticket), as 監工 gave it.
+    /// The project's own number for it (an issue, a ticket), as 駕駛員 gave it.
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub reference: Option<String>,
@@ -60,7 +60,7 @@ pub struct CrewTask {
     pub member_name: String,
     pub worker: TeamMemberRef,
     pub worker_name: String,
-    /// The model it works with: as its program last said, else as 監工 or its card chose;
+    /// The model it works with: as its program last said, else as 駕駛員 or its card chose;
     /// `None` leaves it to its worker's own default, not said yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -69,7 +69,7 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub effort: Option<String>,
-    /// The speed it asks Codex for, when the card or 監工 named one.
+    /// The speed it asks Codex for, when the card or 駕駛員 named one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub tier: Option<String>,
@@ -225,7 +225,7 @@ pub enum CrewTaskState {
     /// It asked; the answer goes on in its conversation.
     Asking,
     Stopped,
-    /// It reported; 監工 merges it, closes it or sends it more.
+    /// It reported; 駕駛員 merges it, closes it or sends it more.
     Done,
     Closed,
 }
@@ -239,7 +239,7 @@ pub enum CrewNext {
     Itself,
     /// The member works.
     Member,
-    /// 監工 answers, merges, closes, sends more, moves or stops it.
+    /// 駕駛員 answers, merges, closes, sends more, moves or stops it.
     Lead,
     /// The person answers, signs a worker in, or unblocks it.
     You,
@@ -382,7 +382,7 @@ pub enum CrewShortage {
 #[serde(rename_all = "snake_case")]
 pub enum CrewWaitReason {
     /// A task it depends on is not merged or closed; one that was discarded or stopped shows
-    /// in `tasks` and is 監工's to handle.
+    /// in `tasks` and is 駕駛員's to handle.
     Dependency,
     /// Its member runs as many as its seats, or the person holds it.
     Seat,
@@ -429,13 +429,13 @@ pub struct CrewQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub summary: Option<String>,
-    /// `kind` `command` put to 監工 that waits for the person too.
+    /// `kind` `command` put to 駕駛員 that waits for the person too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub passed_on: Option<CrewPassedOn>,
 }
 
-/// A command put to 監工 that the person decides too: 監工 passed it on with its advice, or
+/// A command put to 駕駛員 that the person decides too: 駕駛員 passed it on with its advice, or
 /// nobody decided it in time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -448,7 +448,7 @@ pub struct CrewPassedOn {
     pub at: Timestamp,
 }
 
-/// What 監工 advises the person on a command it passed on.
+/// What 駕駛員 advises the person on a command it passed on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -478,7 +478,7 @@ pub enum CrewQuestionKind {
 #[serde(rename_all = "snake_case")]
 pub enum CrewQuestionTo {
     Lead,
-    /// Only the person can answer it (the member said so, or 監工 passed it on).
+    /// Only the person can answer it (the member said so, or 駕駛員 passed it on).
     You,
 }
 
@@ -677,7 +677,7 @@ pub struct CrewTaskDetail {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub effort: Option<String>,
-    /// The speed it runs at, when the card or 監工 named one.
+    /// The speed it runs at, when the card or 駕駛員 named one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub tier: Option<String>,

@@ -7,7 +7,9 @@ mod avatar;
 pub(crate) mod client;
 mod config;
 pub(crate) mod device;
+mod ended;
 mod errors;
+mod exchange;
 #[cfg(feature = "fake")]
 pub mod fake;
 mod files;
@@ -18,9 +20,14 @@ mod passkeys;
 mod sealed;
 mod service;
 mod session;
+mod sign_out;
 pub(crate) mod signed;
 mod status;
 mod sync;
+#[cfg(test)]
+#[cfg(feature = "fake")]
+mod tests;
+mod wake;
 mod web;
 pub(crate) mod wire;
 
@@ -212,8 +219,10 @@ impl Auth {
             files: AuthFiles {
                 state: folder.join("state.json"),
                 avatar: setup.paths.cache_dir().join("auth").join("avatar.json"),
+                ended: folder.join("ended.json"),
             },
             intervals: config.intervals(),
+            clock: Arc::new(std::time::SystemTime::now),
             minimum: Arc::clone(&minimum),
             team_browser: Arc::clone(&team_browser),
             interface_language,
@@ -263,6 +272,7 @@ impl Auth {
                 },
                 announcements: Vec::new(),
                 web_sign_in: None,
+                ended: None,
             },
         }
     }

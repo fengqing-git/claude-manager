@@ -42,7 +42,7 @@ impl ScriptedConversation {
         })
     }
 
-    /// The lead's server a 監工 conversation was started with.
+    /// The lead's server a 駕駛員 conversation was started with.
     pub fn lead_server(&self) -> Option<String> {
         self.own_server()
     }
@@ -145,7 +145,7 @@ impl ScriptedConversation {
         self.0.lines([raw]);
     }
 
-    /// Its `claude` could not get going, as a 監工's runner says once its trust prompt cannot
+    /// Its `claude` could not get going, as a 駕駛員's runner says once its trust prompt cannot
     /// be answered or its start took too long.
     pub fn claude_stuck(&self) {
         self.stuck(crate::chat::handle::ClaudeStuck::NotReady);

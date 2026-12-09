@@ -40,7 +40,7 @@ describe('the task list', () => {
     const heads = within(rail)
       .getAllByRole('heading', { level: 3 })
       .map((head) => head.textContent);
-    // A member’s question and 監工’s lineup suggestion wait for the person.
+    // A member’s question and 駕駛員’s lineup suggestion wait for the person.
     expect(heads).toEqual(['等你決定2', '進行中3', '待驗收1', '停下了1', '等待中6', '已關閉23']);
     const working = rowOf(rail, 't00003') as HTMLElement;
     expect(working).toHaveTextContent('進行中');
@@ -139,7 +139,7 @@ describe('the task list', () => {
 });
 
 describe('a task at the side', () => {
-  it('takes the list’s place with 監工 still in view, and goes back to its row', async () => {
+  it('takes the list’s place with 駕駛員 still in view, and goes back to its row', async () => {
     const { user } = open();
     const rail = await findRail();
     await waitFor(() => expect(rowOf(rail, 't00002')).not.toBeNull());
@@ -152,7 +152,7 @@ describe('a task at the side', () => {
     await waitFor(() => expect(rowOf(again, 't00002')).toHaveFocus());
   });
 
-  it('opens in the middle by ⌘-click, the list beside it, with a way back to 監工', async () => {
+  it('opens in the middle by ⌘-click, the list beside it, with a way back to 駕駛員', async () => {
     const { user, router } = open();
     const rail = await findRail();
     await waitFor(() => expect(rowOf(rail, 't00002')).not.toBeNull());
@@ -164,9 +164,9 @@ describe('a task at the side', () => {
     expect(view).toHaveAttribute('data-at', 'middle');
     expect(await findRail()).toBeInTheDocument();
     expect(rowOf(await findRail(), 't00002')).toHaveAttribute('aria-current', 'true');
-    expect(screen.queryByRole('region', { name: /^監工對話/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^駕駛員對話/ })).toBeNull();
     expect(router.state.location.search).toMatchObject({ task: 't00002', at: 'middle' });
-    await user.click(within(view).getByRole('button', { name: /^監工：登入頁改版/ }));
+    await user.click(within(view).getByRole('button', { name: /^駕駛員：登入頁改版/ }));
     expect(await findLead()).toBeInTheDocument();
   });
 

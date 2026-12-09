@@ -123,43 +123,74 @@ impl Entry {
     }
 }
 
-/// The actions `remote.activity` shows, by their codes in the log.
-pub(crate) const SHOWN: &[&str] = &[
-    "paired",
-    "sessionStarted",
-    "sessionEnded",
-    "send",
-    "stop",
-    "answer",
-    "setMode",
-    "fullAccess",
-    "setModel",
-    "startChat",
-    "resumeChat",
-    "startAccount",
-    "stopAccount",
-    "crewSend",
-    "crewStartGoal",
-    "crewAnswer",
-    "crewStop",
-    "crewPause",
-    "crewResume",
-    "crewHold",
-    "crewGoal",
-    "crewLand",
-    "crewMove",
-    "crewMerge",
-    "crewClose",
-    "crewProject",
-    "crewFolder",
-    "crewMember",
-    "crewRest",
-    "crewLineup",
-    "renameChat",
-    "pinChat",
-    "arrangeProjects",
-    "deleteChat",
+/// The actions `remote.activity` shows: their codes in the log, and what each is.
+const ACTIONS: &[(&str, RemoteAction)] = &[
+    ("paired", RemoteAction::Paired),
+    ("sessionStarted", RemoteAction::SessionStarted),
+    ("sessionEnded", RemoteAction::SessionEnded),
+    ("send", RemoteAction::Send),
+    ("stop", RemoteAction::Stop),
+    ("answer", RemoteAction::Answer),
+    ("setMode", RemoteAction::SetMode),
+    ("fullAccess", RemoteAction::FullAccess),
+    ("setModel", RemoteAction::SetModel),
+    ("startChat", RemoteAction::StartChat),
+    ("resumeChat", RemoteAction::ResumeChat),
+    ("startAccount", RemoteAction::StartAccount),
+    ("stopAccount", RemoteAction::StopAccount),
+    ("crewSend", RemoteAction::CrewSend),
+    ("crewStartGoal", RemoteAction::CrewStartGoal),
+    ("crewAnswer", RemoteAction::CrewAnswer),
+    ("crewStop", RemoteAction::CrewStop),
+    ("crewPause", RemoteAction::CrewPause),
+    ("crewResume", RemoteAction::CrewResume),
+    ("crewHold", RemoteAction::CrewHold),
+    ("crewGoal", RemoteAction::CrewGoal),
+    ("crewLand", RemoteAction::CrewLand),
+    ("crewMove", RemoteAction::CrewMove),
+    ("crewMerge", RemoteAction::CrewMerge),
+    ("crewClose", RemoteAction::CrewClose),
+    ("crewProject", RemoteAction::CrewProject),
+    ("crewFolder", RemoteAction::CrewFolder),
+    ("crewMember", RemoteAction::CrewMember),
+    ("crewRest", RemoteAction::CrewRest),
+    ("crewLineup", RemoteAction::CrewLineup),
+    ("renameChat", RemoteAction::RenameChat),
+    ("pinChat", RemoteAction::PinChat),
+    ("arrangeProjects", RemoteAction::ArrangeProjects),
+    ("deleteChat", RemoteAction::DeleteChat),
+    ("slashCommand", RemoteAction::SlashCommand),
+    ("setEffort", RemoteAction::SetEffort),
+    ("setting", RemoteAction::Setting),
+    ("stopTask", RemoteAction::StopTask),
+    ("branch", RemoteAction::Branch),
+    ("endChat", RemoteAction::EndChat),
+    ("worktree", RemoteAction::Worktree),
+    ("subSession", RemoteAction::SubSession),
+    ("crewAsk", RemoteAction::CrewAsk),
+    ("crewReview", RemoteAction::CrewReview),
+    ("crewFork", RemoteAction::CrewFork),
+    ("crewBatch", RemoteAction::CrewBatch),
+    ("crewHandIn", RemoteAction::CrewHandIn),
+    ("crewWatch", RemoteAction::CrewWatch),
+    ("crewJob", RemoteAction::CrewJob),
+    ("crewApprove", RemoteAction::CrewApprove),
+    ("crewWorktree", RemoteAction::CrewWorktree),
+    ("crewAgent", RemoteAction::CrewAgent),
 ];
+
+/// The codes of [`ACTIONS`], to read from the log.
+pub(crate) const SHOWN: [&str; ACTIONS.len()] = codes();
+
+const fn codes<const N: usize>() -> [&'static str; N] {
+    let mut codes = [""; N];
+    let mut at = 0;
+    while at < N {
+        codes[at] = ACTIONS[at].0;
+        at += 1;
+    }
+    codes
+}
 
 pub(crate) fn record(
     entry: Entry,
@@ -197,43 +228,10 @@ pub(crate) fn action(
 
 /// An entry of the log as `remote.activity` shows it; `None` for what it does not show.
 pub(crate) fn activity(record: RemoteAuditRecord) -> Option<RemoteActivity> {
-    let action = match record.action.as_str() {
-        "paired" => RemoteAction::Paired,
-        "sessionStarted" => RemoteAction::SessionStarted,
-        "sessionEnded" => RemoteAction::SessionEnded,
-        "send" => RemoteAction::Send,
-        "stop" => RemoteAction::Stop,
-        "answer" => RemoteAction::Answer,
-        "setMode" => RemoteAction::SetMode,
-        "fullAccess" => RemoteAction::FullAccess,
-        "setModel" => RemoteAction::SetModel,
-        "startChat" => RemoteAction::StartChat,
-        "resumeChat" => RemoteAction::ResumeChat,
-        "startAccount" => RemoteAction::StartAccount,
-        "stopAccount" => RemoteAction::StopAccount,
-        "crewSend" => RemoteAction::CrewSend,
-        "crewStartGoal" => RemoteAction::CrewStartGoal,
-        "crewAnswer" => RemoteAction::CrewAnswer,
-        "crewStop" => RemoteAction::CrewStop,
-        "crewPause" => RemoteAction::CrewPause,
-        "crewResume" => RemoteAction::CrewResume,
-        "crewHold" => RemoteAction::CrewHold,
-        "crewGoal" => RemoteAction::CrewGoal,
-        "crewLand" => RemoteAction::CrewLand,
-        "crewMove" => RemoteAction::CrewMove,
-        "crewMerge" => RemoteAction::CrewMerge,
-        "crewClose" => RemoteAction::CrewClose,
-        "crewProject" => RemoteAction::CrewProject,
-        "crewFolder" => RemoteAction::CrewFolder,
-        "crewMember" => RemoteAction::CrewMember,
-        "crewRest" => RemoteAction::CrewRest,
-        "crewLineup" => RemoteAction::CrewLineup,
-        "renameChat" => RemoteAction::RenameChat,
-        "pinChat" => RemoteAction::PinChat,
-        "arrangeProjects" => RemoteAction::ArrangeProjects,
-        "deleteChat" => RemoteAction::DeleteChat,
-        _ => return None,
-    };
+    let action = ACTIONS
+        .iter()
+        .find(|(code, _)| *code == record.action)
+        .map(|(_, action)| *action)?;
     let outcome = match record.outcome.as_str() {
         "succeeded" => RemoteOutcome::Succeeded,
         "refused" => RemoteOutcome::Refused,
@@ -268,9 +266,37 @@ mod tests {
         let phone = PhoneId::new_v4();
         let shown = activity(record(Entry::Paired, Some(phone), RemoteOutcome::Succeeded));
         assert_eq!(shown.unwrap().action, RemoteAction::Paired);
+        for code in ["slashCommand", "setting", "branch", "worktree"] {
+            let mut done = record(Entry::Paired, Some(phone), RemoteOutcome::Succeeded);
+            done.action = code.to_owned();
+            assert!(SHOWN.contains(&code) && activity(done).is_some(), "{code}");
+        }
         for hidden in [Entry::Removed, Entry::Voided, Entry::PairingRequested] {
             assert!(SHOWN.iter().all(|code| *code != hidden.code()));
             assert!(activity(record(hidden, Some(phone), RemoteOutcome::Refused)).is_none());
+        }
+    }
+
+    #[test]
+    fn shows_every_action_it_can_name() {
+        let phone = PhoneId::new_v4();
+        for code in [
+            "subSession",
+            "crewAsk",
+            "crewReview",
+            "crewFork",
+            "crewBatch",
+            "crewHandIn",
+            "crewWatch",
+            "crewJob",
+            "crewApprove",
+            "crewWorktree",
+            "crewAgent",
+        ] {
+            let mut done = record(Entry::Paired, Some(phone), RemoteOutcome::Succeeded);
+            done.action = code.to_owned();
+            assert!(activity(done).is_some(), "{code} is named");
+            assert!(SHOWN.contains(&code), "{code} is read from the log");
         }
     }
 }

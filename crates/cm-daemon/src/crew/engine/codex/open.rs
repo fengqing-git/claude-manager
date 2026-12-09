@@ -27,6 +27,8 @@ pub(super) struct Opened {
     pub(super) effort: Option<String>,
     /// Its sandbox keeps `.git` read-only, whatever was asked for.
     pub(super) is_restricted: bool,
+    /// Whether it runs commands in a sandbox; `None`: it did not say.
+    pub(super) is_sandboxed: Option<bool>,
 }
 
 pub(super) enum Failed {
@@ -95,6 +97,7 @@ impl Opening<'_> {
                 model: greeted.model,
                 effort: greeted.effort,
                 is_restricted: greeted.is_restricted,
+                is_sandboxed: greeted.is_sandboxed,
             }),
             Err(failed) => {
                 rpc.end().await;
@@ -154,6 +157,7 @@ impl Opening<'_> {
             model: said("model", 100),
             effort: said("reasoningEffort", 20),
             is_restricted: answer.get("sandbox").is_some_and(is_restricted),
+            is_sandboxed: answer.get("sandbox").and_then(is_sandboxed),
         })
     }
 
@@ -248,6 +252,7 @@ struct Greeted {
     model: Option<String>,
     effort: Option<String>,
     is_restricted: bool,
+    is_sandboxed: Option<bool>,
 }
 
 enum Failure {
@@ -273,6 +278,13 @@ pub(super) fn is_restricted(policy: &Value) -> bool {
         policy.get("type").and_then(Value::as_str),
         Some("workspaceWrite" | "readOnly")
     )
+}
+
+/// Whether a `SandboxPolicy` runs commands in a sandbox: all but full access do, also one
+/// unknown here; `None` for what is no policy.
+pub(super) fn is_sandboxed(policy: &Value) -> Option<bool> {
+    let kind = policy.get("type")?.as_str()?;
+    Some(kind != "dangerFullAccess")
 }
 
 fn refused_thread(refused: &Refused) -> Failed {

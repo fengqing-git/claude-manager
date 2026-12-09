@@ -159,7 +159,7 @@ fn free_name(name: &str, members: &[CrewMemberRecord]) -> String {
         .unwrap_or_else(|| name.to_owned())
 }
 
-/// What a role the person added does, for 監工; a preset's own words need no note.
+/// What a role the person added does, for 駕駛員; a preset's own words need no note.
 fn note_of(role: &TeamRoleRecord) -> Option<String> {
     let duty = role.duty.as_deref()?.trim();
     let note: String = duty.chars().take(MAX_CREW_NOTE_CHARS).collect();
@@ -316,7 +316,7 @@ fn was(old: &Old, job: &TeamJobRecord) -> Was {
                     item.merge_commit.clone(),
                 );
             }
-            // Accepted, and still in the old merge queue: 監工 merges it now.
+            // Accepted, and still in the old merge queue: 駕駛員 merges it now.
             Some(_) if !job.is_legacy => "accepted, not merged",
             _ => {
                 return Was::Closed(CrewClosedHow::Accepted, Some(CrewOutcome::Succeeded), None);

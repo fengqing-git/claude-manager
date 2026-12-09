@@ -431,6 +431,10 @@ fn other_cards() {
         CardAsk::SubSession {
             title: "t".to_owned(),
             prompt: "p".to_owned(),
+            folder: None,
+            is_worktree: false,
+            session: None,
+            refusal: None,
         },
         CardAsk::Unknown,
     ] {

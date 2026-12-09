@@ -1,4 +1,4 @@
-// What the preview's 監工 conversations do with their terminals, as the daemon does: a menu open
+// What the preview's 駕駛員 conversations do with their terminals, as the daemon does: a menu open
 // there turns messages away (the `submit_blocked` notice, the message failed at the queue's
 // head, `ChatNeed::Terminal` with reason `menu`), `closeMenu` presses Esc and sends it again, and
 // the goal is told once the menu has held the terminal a while. Also the desktop's own commands
@@ -64,7 +64,7 @@ export class LeadMenus {
   }
 
   /**
-   * As in the owner's report: 監工 told the person to type `/mcp`, its menu opened in the terminal
+   * As in the owner's report: 駕駛員 told the person to type `/mcp`, its menu opened in the terminal
    * and holds it, and the message sent since was turned away `minutesAgo` minutes ago.
    */
   hold(conversation: Conversation, minutesAgo: number): void {

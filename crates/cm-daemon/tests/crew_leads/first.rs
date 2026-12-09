@@ -29,7 +29,7 @@ async fn a_goal_starts_on_the_first_lead_that_can_take_it() {
     assert_eq!(started["mode"], "bypass", "full access");
     let instructions = started["leadInstructions"].as_str().unwrap();
     for words in [
-        "You are 監工, the lead (監工) of one goal in Claude Manager: \"Fix the login page\"",
+        "You are 駕駛員, the pilot (駕駛員) of one goal in Claude Manager: \"Fix the login page\"",
         "- 前端: Codex, 2 seats free",
         "Build with just build.",
     ] {

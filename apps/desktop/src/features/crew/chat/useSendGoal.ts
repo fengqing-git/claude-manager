@@ -46,7 +46,7 @@ export function useStartGoal(project: string, draftKey: string) {
 }
 
 /**
- * Sends the box's words and pictures to a goal's 監工 at once (`crew.sendGoal`), whether its
+ * Sends the box's words and pictures to a goal's 駕駛員 at once (`crew.sendGoal`), whether its
  * conversation runs or not. They leave the box as they go and show in the conversation; refused,
  * they come back. Sent again as they were, they go under the same key: what did arrive is not
  * said twice.

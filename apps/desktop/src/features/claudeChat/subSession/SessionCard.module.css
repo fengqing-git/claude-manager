@@ -107,6 +107,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Start pressed: both buttons wait, Start saying so, until the background service answers. */
+.actions [data-pending] {
+  background: var(--cc-btn-disabled);
+  box-shadow: none;
+  color: var(--cc-btn-disabled-fg);
+  filter: none;
+}
+
 /*
  * The line a start leaves in the conversation: quiet like the other system rows, the name set
  * apart, the sub-session's own state and a way into it at the end.

@@ -1,6 +1,7 @@
 //! A computer reduced to answers a test can predict, and one sound request for every method.
 #![allow(dead_code)]
 
+pub mod chat;
 pub mod crew;
 pub mod list;
 
@@ -19,9 +20,9 @@ use cm_remote::api::{
     ChatResumed, Computer, ComputerInfo, ComputerPlatform, ComputerSummary, CrewImageAdded,
     CrewProject, FinishImage, Folder, FolderList, FollowCrewTask, Forget, GetAccountDetail,
     GetComputer, GetOverview, ImagePart, ListFolders, Missing, ModeChoice, NotificationPrefs,
-    PhoneCommand, ResumeConversation, SeenDigest, SetCrewMemberImage, StartAccount,
+    PhoneCommand, PhoneFeature, ResumeConversation, SeenDigest, SetCrewMemberImage, StartAccount,
     StartConversation, StopAccount, StopSeen, UnwatchAccounts, UploadedCrewImage, UploadedImage,
-    Visible, WatchAccounts, WatchComputer, WatchList, limits, running_hash,
+    Visible, WatchAccounts, WatchChatPanel, WatchComputer, WatchList, limits, running_hash,
 };
 use pretty_assertions::assert_eq;
 use serde::Serialize;
@@ -144,7 +145,10 @@ pub fn sound_requests() -> Vec<ApiRequest> {
         capabilities: Capability::V1.to_vec(),
     };
     let mut requests = vec![
-        ApiRequest::GetComputer(GetComputer { chat: hello }),
+        ApiRequest::GetComputer(GetComputer {
+            chat: hello,
+            features: Vec::new(),
+        }),
         ApiRequest::WatchComputer(WatchComputer {}),
         ApiRequest::StartAccount(StartAccount {
             account: instance(),
@@ -217,6 +221,12 @@ pub fn sound_requests() -> Vec<ApiRequest> {
     ];
     requests.extend(crew::sound_requests());
     requests.extend(list::sound_requests());
+    requests.extend(chat::sound_requests());
+    requests.sort_by_key(|request| {
+        cm_remote::api::Method::ALL
+            .iter()
+            .position(|method| *method == request.method())
+    });
     requests
 }
 
@@ -316,12 +326,23 @@ pub struct FakeComputer {
     /// What was asked of the list, and which list is watched.
     pub list: Vec<ApiRequest>,
     pub watched_list: Option<WatchList>,
+    /// What was asked of a conversation beyond the first version, and which panel is watched.
+    pub chat: Vec<ApiRequest>,
+    pub watched_panel: Option<WatchChatPanel>,
+    /// Methods it does not serve, and whether it answers a conversation's request with another
+    /// method's answer, as a broken computer might.
+    pub unserved: Vec<cm_remote::api::Method>,
+    pub is_answering_wrong: bool,
     pub visible: Option<Visible>,
     pub prefs: Option<NotificationPrefs>,
     pub is_forgotten: bool,
 }
 
 impl Computer for FakeComputer {
+    fn serves(&self, method: cm_remote::api::Method) -> bool {
+        !self.unserved.contains(&method)
+    }
+
     fn describe(&mut self, hello: &ChatHello) -> Result<ComputerInfo, ApiError> {
         self.calls.push("describe");
         Ok(ComputerInfo {
@@ -331,7 +352,8 @@ impl Computer for FakeComputer {
             chat: ChatHelloReply {
                 protocol: hello.protocol.min(cm_chat_proto::CHAT_PROTOCOL),
                 min_protocol: cm_chat_proto::MIN_CHAT_PROTOCOL,
-                capabilities: Capability::V1.to_vec(),
+                // Everything it serves; the dispatcher keeps only what the phone asked for.
+                capabilities: [Capability::V1, Capability::PHONE].concat(),
                 viewer: Some(cm_chat_proto::ViewerRef {
                     id: "phone-1".to_owned(),
                     name: Some(PHONE_NAME.to_owned()),
@@ -340,6 +362,7 @@ impl Computer for FakeComputer {
             methods: Vec::new(),
             capabilities: cm_remote::api::PhoneCapabilities::none(),
             accounts: vec![account()],
+            features: PhoneFeature::ALL.to_vec(),
         })
     }
 
@@ -657,5 +680,25 @@ impl Computer for FakeComputer {
     fn unwatch_list(&mut self) {
         self.calls.push("unwatchList");
         self.watched_list = None;
+    }
+
+    fn chat(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.calls.push("chat");
+        self.chat.push(request.clone());
+        if self.is_answering_wrong {
+            return Ok(ApiResponse::EndChat(from_json(json!({}))));
+        }
+        Ok(chat::answer(request.method()))
+    }
+
+    fn watch_panel(&mut self, request: &WatchChatPanel) -> Result<(), ApiError> {
+        self.calls.push("watchPanel");
+        self.watched_panel = Some(request.clone());
+        Ok(())
+    }
+
+    fn unwatch_panel(&mut self) {
+        self.calls.push("unwatchPanel");
+        self.watched_panel = None;
     }
 }

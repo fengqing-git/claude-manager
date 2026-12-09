@@ -126,9 +126,9 @@ describe('a task that waits', () => {
     expect(tone(waits(wait))).toBe('quiet');
   });
 
-  it('is 監工’s to handle once what it waits for stopped', () => {
+  it('is 駕駛員’s to handle once what it waits for stopped', () => {
     expect(line(waits({ reason: 'dependency', tasks: ['t00001'] }, { next: 'lead' }))).toBe(
-      '「資料表」停下了，等監工處理',
+      '「資料表」停下了，等駕駛員處理',
     );
   });
 
@@ -167,7 +167,7 @@ describe('a task that asks', () => {
     expect(line(yours)).toBe('問你：寄信還是 簡訊？');
     expect(tone(yours)).toBe('you');
     const leads = task('asking', { next: 'lead', question: { ...question, to: 'lead' } });
-    expect(line(leads)).toBe('問監工：寄信還是 簡訊？');
+    expect(line(leads)).toBe('問駕駛員：寄信還是 簡訊？');
     expect(tone(leads)).toBe('quiet');
   });
 
@@ -175,7 +175,7 @@ describe('a task that asks', () => {
     const yours = task('asking', { next: 'you', question: { ...question, to: 'you' } });
     expect(taskLine(yours, context(), t, true).text).toBe('等你回答');
     const leads = task('asking', { next: 'lead', question: { ...question, to: 'lead' } });
-    expect(taskLine(leads, context(), t, true).text).toBe('等監工回答');
+    expect(taskLine(leads, context(), t, true).text).toBe('等駕駛員回答');
   });
 });
 
@@ -186,7 +186,7 @@ describe('a task that stopped', () => {
     ['error', '連續出錯，停下了', 'danger'],
     ['refused', '服務商拒絕了這個要求', 'danger'],
     ['cannot_start', '啟動不了', 'danger'],
-    ['by_lead', '監工停下的', 'quiet'],
+    ['by_lead', '駕駛員停下的', 'quiet'],
     ['by_you', '你停下的', 'quiet'],
     ['update', '更新時停下的', 'quiet'],
   ])('%s says 「%s」', (reason, words, how) => {
@@ -210,7 +210,7 @@ describe('a task that is done', () => {
     expect(line(done({ outcome: 'succeeded', summary: '改好了，測試通過。' }))).toBe(
       '改好了，測試通過。',
     );
-    expect(line(done({ outcome: 'succeeded' }))).toBe('做完了，等監工收下');
+    expect(line(done({ outcome: 'succeeded' }))).toBe('做完了，等駕駛員收下');
     expect(line(done({ outcome: 'succeeded', next: 'you' }))).toBe('做完了，等你決定');
     expect(tone(done({ outcome: 'succeeded' }))).toBe('ok');
   });

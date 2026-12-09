@@ -191,7 +191,8 @@ impl ChatService {
 
     /// `chat.itemText`: memory first, then the record. A viewer without `terminal` gets only
     /// the texts it may (`ItemBody::is_text_for`): the person's and Claude's words and what a
-    /// card asks. Once memory let an item's whole text go, the record has it: a reply's or
+    /// card asks, and with `fullItems` thinking and a tool's output. Once memory let an item's
+    /// whole text go, the record has it: a reply's or
     /// thinking's where memory's print of it knows it again, word for word, any other's under
     /// an id of its own (`record_id`). A text the record does not hold so is `not_found` with
     /// `what: text`, `reason: notInRecord`; an item there never was, `what: item`.
@@ -267,6 +268,21 @@ impl ChatService {
         held_in(&self.find(&self.resolve(chat)), item).await
     }
 
+    /// Item `item` of `chat` whole, as memory holds it or else the record: what a phone given
+    /// `fullItems` reads of a tool call. In process only, as [`Self::held_item`].
+    pub(crate) async fn whole_item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem> {
+        let chat = self.resolve(chat);
+        if let Some(held) = held_in(&self.find(&chat), item).await {
+            return Some(held);
+        }
+        let id = item.to_owned();
+        self.with_history(&chat, move |history| {
+            history.item(&id).map_err(|error| from_history(&error))
+        })
+        .await
+        .ok()
+    }
+
     /// `chat.image`: an image a message took here, else one in the record.
     pub(crate) async fn image(
         &self,
@@ -329,10 +345,17 @@ fn record_id(item: &ChatItem) -> Option<String> {
 }
 
 /// What an item only the record holds is, by its id's kind: the person's (`u`) and Claude's
-/// (`a`) words for a viewer without `terminal`.
+/// (`a`) words for a viewer without `terminal`; with `fullItems`, thinking (`t`) and a tool's
+/// output (`c`) too.
 fn is_record_text_for(item: &str, granted: &[Capability]) -> bool {
+    let full: &[&str] = if granted.contains(&Capability::FullItems) {
+        &["t-", "t@", "c-", "c@"]
+    } else {
+        &[]
+    };
     cm_proto::chat::sees_desktop_fields(granted)
         || ["u-", "u@", "a-", "a@"]
             .iter()
+            .chain(full)
             .any(|kind| item.starts_with(kind))
 }

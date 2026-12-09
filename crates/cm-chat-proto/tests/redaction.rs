@@ -159,6 +159,10 @@ fn a_phone_gets_no_command_output_task_summary_or_sub_session_prompt() {
         card(CardAsk::SubSession {
             title: "Fix the login".to_owned(),
             prompt: "Read auth.rs and …".to_owned(),
+            folder: None,
+            is_worktree: false,
+            session: None,
+            refusal: None,
         }),
     );
     sub.redact_for(phone());
@@ -170,6 +174,10 @@ fn a_phone_gets_no_command_output_task_summary_or_sub_session_prompt() {
         CardAsk::SubSession {
             title: "Fix the login".to_owned(),
             prompt: String::new(),
+            folder: None,
+            is_worktree: false,
+            session: None,
+            refusal: None,
         }
     );
 }
@@ -185,6 +193,7 @@ fn a_phone_keeps_what_it_is_asked_to_approve_and_the_words() {
             images: Vec::new(),
             from_queue: false,
             is_automatic: false,
+            is_report: false,
             reference: None,
         },
     ] {
@@ -307,4 +316,187 @@ fn a_snapshot_says_which_items_stream_words() {
     stream.events(&mut pieces);
     assert_eq!(text_of(&pieces[0]), "words");
     assert_eq!(text_of(&pieces[1]), "");
+}
+
+fn full_phone() -> Vec<Capability> {
+    [Capability::V1, &[Capability::FullItems]].concat()
+}
+
+#[test]
+fn a_phone_given_full_items_keeps_all_but_a_messages_ref() {
+    for body in [
+        tool(),
+        thinking("secret plan", false),
+        ItemBody::Command {
+            name: "cost".to_owned(),
+            text: "Total cost: $1.20".to_owned(),
+        },
+        ItemBody::TaskResult {
+            task: "b1".to_owned(),
+            title: "tests".to_owned(),
+            state: TaskEnd::Done,
+            summary: "all 40 passed in src/".to_owned(),
+        },
+        card(CardAsk::SubSession {
+            title: "Fix the login".to_owned(),
+            prompt: "Read auth.rs and …".to_owned(),
+            folder: None,
+            is_worktree: false,
+            session: None,
+            refusal: None,
+        }),
+        card(permission()),
+    ] {
+        let mut kept = item("k", body.clone());
+        kept.redact_for(&full_phone());
+        assert_eq!(kept.body, body);
+        assert_eq!(kept.fallback.as_deref(), Some("plain"), "{body:?}");
+    }
+    let mut said = item(
+        "u",
+        ItemBody::User {
+            text: "go".to_owned(),
+            text_total: None,
+            images: Vec::new(),
+            from_queue: false,
+            is_automatic: false,
+            is_report: false,
+            reference: Some("00000000-0000-4000-8000-000000000042".to_owned()),
+        },
+    );
+    said.redact_for(&full_phone());
+    assert!(matches!(
+        said.body,
+        ItemBody::User {
+            reference: None,
+            ..
+        }
+    ));
+    assert!(tool().is_text_for(&full_phone()));
+    assert!(thinking("t", false).is_text_for(&full_phone()));
+    assert!(
+        !ItemBody::Command {
+            name: "cost".to_owned(),
+            text: String::new(),
+        }
+        .is_text_for(&full_phone())
+    );
+}
+
+#[test]
+fn a_call_of_the_crews_tools_says_what_it_came_to_whatever_the_phone_was_given() {
+    let call = ItemBody::Tool(Box::new(ToolCall {
+        call: "toolu_9".to_owned(),
+        name: "mcp__crew__merge".to_owned(),
+        category: ToolCategory::Other,
+        group: "g9".to_owned(),
+        target: None,
+        state: ToolState::Done,
+        is_blocked: false,
+        file_change: None,
+        input: Some(json!({ "tasks": ["t1"] })),
+        output: Some("{}".to_owned()),
+        output_total: None,
+        detail: None,
+        ended_at: Some(at()),
+        crew: None,
+    }));
+    for granted in [phone().to_vec(), full_phone()] {
+        let mut shown = item("m", call.clone());
+        shown.redact_for(&granted);
+        let ItemBody::Tool(shown) = &shown.body else {
+            panic!("a tool call");
+        };
+        assert!(shown.crew.is_some(), "{granted:?}");
+    }
+    let mut desktop_sees = item("m", call.clone());
+    desktop_sees.redact_for(&desktop());
+    assert_eq!(desktop_sees.body, call);
+}
+
+#[test]
+fn a_phone_given_full_items_keeps_the_thinking_it_was_shown_streaming() {
+    let mut stream = StreamRedaction::new(&full_phone());
+    let mut events = vec![
+        event(
+            1,
+            ChatEventBody::ItemAdded {
+                item: item("t1", thinking("I should", true)),
+            },
+        ),
+        piece(2, "t1"),
+        piece(3, "elsewhere"),
+        event(
+            4,
+            ChatEventBody::ItemChanged {
+                item: item("t1", thinking("I should words", false)),
+            },
+        ),
+        piece(5, "t1"),
+    ];
+    stream.events(&mut events);
+    assert_eq!(text_of(&events[1]), "words", "thinking it was shown");
+    assert_eq!(text_of(&events[2]), "", "an item it was not shown");
+    assert_eq!(text_of(&events[4]), "", "a block that is over");
+    let ChatEventBody::ItemChanged { item } = &events[3].body else {
+        panic!("an item");
+    };
+    assert!(matches!(&item.body, ItemBody::Thinking { text, .. } if text == "I should words"));
+}
+
+#[test]
+fn only_a_viewer_given_sub_sessions_hears_what_a_start_came_to_and_which_messages_are_reports() {
+    let started = || {
+        card(CardAsk::SubSession {
+            title: "Fix CI".to_owned(),
+            prompt: "Make it green".to_owned(),
+            folder: Some("/work/app".to_owned()),
+            is_worktree: true,
+            session: Some("0b0e4d7c-5c55-4e07-9a43-8d2c0f1e2b3a".to_owned()),
+            refusal: None,
+        })
+    };
+    let report = || ItemBody::User {
+        text: "[Sub-session update]\n\n\"Fix CI\" (id x) finished a turn.".to_owned(),
+        text_total: None,
+        images: Vec::new(),
+        from_queue: true,
+        is_automatic: false,
+        is_report: true,
+        reference: None,
+    };
+    let given = [Capability::V1, &[Capability::SubSessions]].concat();
+    for body in [started(), report()] {
+        let mut old = item("o", body.clone());
+        old.redact_for(phone());
+        match &old.body {
+            ItemBody::Card(card) => assert_eq!(
+                card.ask,
+                CardAsk::SubSession {
+                    title: "Fix CI".to_owned(),
+                    prompt: String::new(),
+                    folder: None,
+                    is_worktree: false,
+                    session: None,
+                    refusal: None,
+                }
+            ),
+            ItemBody::User { is_report, .. } => assert!(!is_report),
+            other => panic!("{other:?}"),
+        }
+        let mut new = item("n", body.clone());
+        new.redact_for(&given);
+        match &new.body {
+            ItemBody::Card(card) => {
+                assert!(
+                    matches!(&card.ask, CardAsk::SubSession { session: Some(_), is_worktree: true, folder: None, prompt, .. } if prompt.is_empty())
+                );
+            }
+            ItemBody::User { is_report, .. } => assert!(is_report),
+            other => panic!("{other:?}"),
+        }
+        let mut whole = item("d", body.clone());
+        whole.redact_for(&desktop());
+        assert_eq!(whole.body, body, "the desktop gets everything");
+    }
 }

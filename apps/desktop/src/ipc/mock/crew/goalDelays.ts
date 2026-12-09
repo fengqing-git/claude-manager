@@ -1,4 +1,4 @@
-// What an answer of a goal's 監工 waits for (`CrewGoal.delay`): its Linux, its Claude Code, another
+// What an answer of a goal's 駕駛員 waits for (`CrewGoal.delay`): its Linux, its Claude Code, another
 // lead, the conversation being compacted; and the preview's leads that are busy as it opens.
 import type {
   CrewGoal,

@@ -1,0 +1,64 @@
+//! What the computer's second phone version added to 協作: how much its new lists, pages and
+//! texts hold. The pages themselves keep to [`CREW_PAGE_BYTES`](super::CREW_PAGE_BYTES).
+
+/// Questions of one goal's 駕駛員 a goal carries, the oldest first.
+pub const MAX_CREW_ASKS: usize = 20;
+/// One of those questions' text as a goal carries it, and each of its options: the computer's
+/// own limit on an option is 100 characters.
+pub const CREW_ASK_BYTES: usize = 1024;
+pub const CREW_ASK_OPTION_BYTES: usize = 400;
+/// Options of one question of 駕駛員's.
+pub const MAX_CREW_ASK_OPTIONS: usize = 4;
+/// Things that wait for the person `crew.inbox` gives of one project.
+pub const MAX_CREW_INBOX: usize = 100;
+/// Entries of each list of `crew.digest`.
+pub const MAX_CREW_DIGEST_ENTRIES: usize = 200;
+/// Tasks one `crew.batch` takes.
+pub const MAX_CREW_BATCH: usize = 200;
+/// Tasks a wait names as holding what it waits for.
+pub const MAX_CREW_HOLDERS: usize = 20;
+/// Paths of a task's scope, tasks it overlaps and files it changed outside its scope.
+pub const MAX_CREW_SCOPE: usize = 20;
+/// A path of those, relative to the repository.
+pub const CREW_PATH_BYTES: usize = 512;
+/// Characters of a command a phone is shown whole: one longer is cut, and then not approved
+/// on a phone (`CrewCommandText::is_cut`).
+pub const MAX_CREW_COMMAND_CHARS: usize = 1000;
+/// Commands members may run themselves that a project lists.
+pub const MAX_CREW_MEMBER_COMMANDS: usize = 32;
+/// Comments of one review (`crew.reviewComments`), and one comment's text.
+pub const MAX_CREW_REVIEW_COMMENTS: usize = 50;
+pub const CREW_COMMENT_BYTES: usize = 8 * 1024;
+/// Links or paths that show a report, and its files.
+pub const MAX_CREW_EVIDENCE: usize = 10;
+pub const MAX_CREW_REPORT_FILES: usize = 50;
+/// Times a review goes back to the same reviewer.
+pub const MAX_CREW_REVIEW_ROUNDS: u32 = 3;
+/// Files `crew.taskDiff` lists, lines of one file's hunks, and characters of one line.
+pub const MAX_CREW_DIFF_FILES: usize = 500;
+pub const MAX_CREW_DIFF_LINES: usize = 4000;
+pub const MAX_CREW_DIFF_LINE_CHARS: usize = 2000;
+/// Worktrees `crew.worktrees` gives of one project, in pages.
+pub const MAX_CREW_WORKTREES: usize = 500;
+/// Spare worktrees a project keeps ready.
+pub const MAX_CREW_SPARE_WORKTREES: u32 = 3;
+/// Tasks of before the rewrite `crew.oldWorktrees` lists.
+pub const MAX_CREW_OLD_WORKTREES: usize = 500;
+/// Background jobs `crew.jobs` gives of one project: the running ones and the latest ended.
+pub const MAX_CREW_JOBS: usize = 200;
+/// As much of a job's last output as a phone is shown.
+pub const CREW_JOB_TAIL_BYTES: usize = 4 * 1024;
+/// Machines a project's status command may name, and entries of each of their lists.
+pub const MAX_CREW_MACHINES: usize = 32;
+/// Conditions `crew.watches` gives of one project, and a task's detail of one task.
+pub const MAX_CREW_WATCHES: usize = 200;
+/// The agents of the computer `crew.agents` lists, and the arguments of one.
+pub const MAX_CREW_AGENTS: usize = 64;
+pub const MAX_CREW_AGENT_ARGS: usize = 64;
+/// Parts of a member card's spec template, and characters of one.
+pub const MAX_CREW_TEMPLATE_PARTS: usize = 12;
+pub const MAX_CREW_TEMPLATE_CHARS: usize = 40;
+/// Handbook sections a member card takes along.
+pub const MAX_CREW_HANDBOOK_SECTIONS: usize = 16;
+/// Why the person rejects a hand-in, and the note an approval or a review sent back carries.
+pub const MAX_CREW_REASON_BYTES: usize = 4 * 1024;

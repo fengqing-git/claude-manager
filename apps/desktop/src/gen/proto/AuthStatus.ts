@@ -3,6 +3,7 @@ import type { Announcement } from "./Announcement";
 import type { AuthState } from "./AuthState";
 import type { AuthUser } from "./AuthUser";
 import type { ServerInfo } from "./ServerInfo";
+import type { SignInEnded } from "./SignInEnded";
 import type { WebSignIn } from "./WebSignIn";
 
 /**
@@ -16,4 +17,9 @@ offlineSince?: string, server: ServerInfo, announcements: Array<Announcement>,
 /**
  * A sign-in in the browser that waits for the browser or failed; only while signed out.
  */
-webSignIn?: WebSignIn, };
+webSignIn?: WebSignIn, 
+/**
+ * The server ended the last sign-in on its own (not signing out here); kept until someone
+ * signs in again.
+ */
+ended?: SignInEnded, };

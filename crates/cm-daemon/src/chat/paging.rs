@@ -83,7 +83,7 @@ impl ChatService {
         Ok(page)
     }
 
-    async fn page(&self, mut query: ChatItemsQuery) -> Result<ChatItemsPage, ApiError> {
+    pub(super) async fn page(&self, mut query: ChatItemsQuery) -> Result<ChatItemsPage, ApiError> {
         check(query.validate())?;
         query.chat = self.resolve(&query.chat);
         let limit = query.limit.unwrap_or(MAX_PAGE_ITEMS);

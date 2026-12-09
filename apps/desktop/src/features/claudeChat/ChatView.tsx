@@ -160,7 +160,7 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
       <ChatTranscript
         tabId={tabId}
         isRunning={isRunning}
-        isAwaiting={pending.length > 0 || isAwaitedInTerminal}
+        isAwaiting={pending.some((item) => !item.isAnswering) || isAwaitedInTerminal}
         onShowTerminal={showTerminal}
       />
     </BranchContext.Provider>

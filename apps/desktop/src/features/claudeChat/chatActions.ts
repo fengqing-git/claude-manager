@@ -45,7 +45,9 @@ export function answerWithOption(
 export function escapeChat(tabId: string): boolean {
   const chat = useChatStore.getState().chats[tabId];
   if (chat?.phase !== 'active' || chat.pane !== 'chat') return false;
-  const first = chat.items.find((item) => item.kind === 'request' && item.state === 'pending');
+  const first = chat.items.find(
+    (item) => item.kind === 'request' && item.state === 'pending' && !item.isAnswering,
+  );
   if (first?.kind === 'request' && first.request === 'permission') {
     answerRequest(tabId, first.id, 'deny');
     return true;

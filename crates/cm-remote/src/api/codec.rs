@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use zeroize::Zeroizing;
 
 use super::error::ApiError;
+use super::granted::Granted;
 use super::limits::MAX_BODY_BYTES;
 use crate::channel::Body;
 
@@ -118,5 +119,13 @@ pub(crate) fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, DecodeError> 
 
 /// A request as the computer reads it from a phone.
 pub(crate) trait PhoneRequest: Sized {
+    /// As a session that was given nothing beyond the first version reads it.
     fn parse(body: &[u8]) -> Result<Self, DecodeError>;
+
+    /// As a session that `computer.get` gave `granted` reads it: what needs a capability or a
+    /// feature is refused unless it was given.
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
+        let _ = granted;
+        Self::parse(body)
+    }
 }

@@ -15,7 +15,7 @@ const LIMITS: ReadonlySet<TeamHandoverCause> = new Set([
 
 /**
  * A line set into the conversation between its rows, hairlines either side: another account leads
- * from here on (「Work 5 小時額度用完，改由 Personal 擔任監工」).
+ * from here on (「Work 5 小時額度用完，改由 Personal 擔任駕駛員」).
  */
 export function EventLine({
   event,

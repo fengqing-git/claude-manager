@@ -142,10 +142,10 @@ describe('a goal’s lead with no other lead card to take over', () => {
         data: { code: 'crew_lead_nearly_full', instance: ids.work, params },
       }),
     );
-    const toast = await findToast('「登入頁」的監工額度快用完了');
+    const toast = await findToast('「登入頁」的駕駛員額度快用完了');
     expect(
       toast.getByText(
-        'Work 的每週額度已用 91%，又沒有其他監工卡能接手，可以加一張或空出一張監工卡',
+        'Work 的每週額度已用 91%，又沒有其他駕駛員卡能接手，可以加一張或空出一張駕駛員卡',
       ),
     ).toBeInTheDocument();
     unmount();

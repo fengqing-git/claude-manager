@@ -546,7 +546,7 @@ export interface Methods {
   'crew.deleteProject': { params: CrewProjectTarget; result: null };
   'crew.addMember': { params: AddCrewMember; result: CrewProject };
   'crew.updateMember': { params: UpdateCrewMember; result: CrewProject };
-  /** Its tasks stay, for 監工 to move; refused while it works on one. */
+  /** Its tasks stay, for 駕駛員 to move; refused while it works on one. */
   'crew.removeMember': { params: CrewMemberTarget; result: CrewProject };
   'crew.moveMember': { params: MoveCrewMember; result: CrewProject };
   'crew.holdMember': { params: HoldCrewMember; result: CrewProject };
@@ -568,7 +568,7 @@ export interface Methods {
   /** A message for its lead, whether its conversation runs or not; answers at once. */
   'crew.sendGoal': { params: SendCrewGoal; result: CrewGoal };
   'crew.updateGoal': { params: UpdateCrewGoal; result: CrewGoal };
-  /** Interrupts 監工's turn and stops every task of the goal that works or waits. */
+  /** Interrupts 駕駛員's turn and stops every task of the goal that works or waits. */
   'crew.stopGoal': { params: CrewGoalTarget; result: CrewGoal };
   /** The person lands it; never pushes, never touches uncommitted work. */
   'crew.landGoal': { params: CrewGoalTarget; result: CrewGoal };

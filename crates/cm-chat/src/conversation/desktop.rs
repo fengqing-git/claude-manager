@@ -237,6 +237,9 @@ impl Conversation {
                 self.on_background(event);
                 self.task_stop_answered(request_id, *ok, text);
             }
+            BridgeEvent::McpReconnect {
+                request_id, text, ..
+            } => self.mcp_reconnect_answered(request_id, text),
             _ => self.on_background(event),
         }
     }

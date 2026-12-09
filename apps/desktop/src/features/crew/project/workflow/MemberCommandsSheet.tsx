@@ -27,7 +27,7 @@ function problemWith(command: string, commands: readonly string[]): Problem | nu
   return commands.includes(command) ? 'taken' : null;
 }
 
-/** What members may run themselves; anything else, they ask 監工 or the person first. */
+/** What members may run themselves; anything else, they ask 駕駛員 or the person first. */
 export function MemberCommandsSheet({
   project: given,
   ...props

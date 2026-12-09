@@ -1,4 +1,4 @@
-/* 監工's calls as quiet cards: a line of words, then the tasks they are about as chips. */
+/* 駕駛員's calls as quiet cards: a line of words, then the tasks they are about as chips. */
 .card {
   display: flex;
   flex-direction: column;
@@ -188,7 +188,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Which way 監工 leans on a command it passed on. */
+/* Which way 駕駛員 leans on a command it passed on. */
 .lean {
   margin: 0;
   color: var(--color-text);

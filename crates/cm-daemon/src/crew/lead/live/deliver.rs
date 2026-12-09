@@ -1,8 +1,9 @@
 //! What goes into a goal's conversation and when it counts as taken. The person's messages and
 //! news go in as soon as the conversation runs, also in the middle of a turn, where Claude Code
 //! reads them at its next step, the person's first; the engine says when it did
-//! (`cm_chat::conversation`, `reach`). One message of news is on its way at a time: what comes
-//! meanwhile goes next.
+//! (`cm_chat::conversation`, `reach`). What goes in while no turn runs counts once Claude Code
+//! began a turn on it. One message of news is on its way at a time: what comes meanwhile goes
+//! next.
 
 use std::sync::Arc;
 
@@ -23,7 +24,7 @@ impl Follow<'_> {
     /// A message came into the conversation: what is neither the daemon's own nor raised by
     /// itself is the person speaking. It is read at `at`, however late it is handled.
     pub(super) async fn saw(&mut self, row: &Row<'_>, at: Timestamp) {
-        self.settle_sent().await;
+        self.settle_begun().await;
         let Some(said) = self.entered.persons_in(row, at) else {
             return;
         };
@@ -75,8 +76,22 @@ impl Follow<'_> {
     }
 
     /// What the daemon put in that Claude Code took: the files let go of it, and news counts as
-    /// told.
+    /// told. What the conversation no longer holds is taken only while a turn runs, or once a
+    /// row or a turn's end came (`settle_begun`): an Enter while no turn ran lets go of it before
+    /// Claude Code began on it, and a program that ends in between leaves it for the next take-up.
     pub(super) async fn settle_sent(&mut self) {
+        let status = self.started.live.runner.status();
+        let is_turn_on = status.borrow().status.turn_started_at.is_some();
+        self.settle(is_turn_on).await;
+    }
+
+    /// The same once a row of the conversation, or a turn's end, says Claude Code began on what
+    /// went in.
+    pub(super) async fn settle_begun(&mut self) {
+        self.settle(true).await;
+    }
+
+    async fn settle(&mut self, has_begun: bool) {
         if self.sent.is_empty() {
             return;
         }
@@ -85,7 +100,7 @@ impl Follow<'_> {
         };
         let (taken, left): (Vec<Sent>, Vec<Sent>) = std::mem::take(&mut self.sent)
             .into_iter()
-            .partition(|sent| !waiting.iter().any(|message| message.key == sent.key));
+            .partition(|sent| has_begun && !waiting.iter().any(|message| message.key == sent.key));
         self.sent = left;
         let mut kept = Vec::new();
         for sent in taken {

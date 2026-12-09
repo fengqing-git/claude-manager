@@ -18,6 +18,7 @@ impl Fixture {
         View {
             crew: Arc::clone(&self.crew),
             home: PathBuf::from("/Users/me"),
+            crew2: false,
         }
     }
 }

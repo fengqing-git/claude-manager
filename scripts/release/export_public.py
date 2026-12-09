@@ -3,8 +3,9 @@
 The public repository gets one new commit per export, by zoefix only and without trailers; its
 tree is `git archive` of the private revision without the paths in public-exclude.txt, and only
 after the leak checks pass. The only other commits its main may hold are the ones the owner
-approved by full SHA in public-foreign-commits.txt. Python's standard library only.
-docs/release.md describes the steps.
+approved by full SHA in public-foreign-commits.txt. Python's standard library only. Since the
+work moved to GitHub this makes the bridge commit only; push_check.py checks the everyday pushes
+with the same scan. docs/release.md describes the steps.
 """
 
 import argparse
@@ -28,6 +29,9 @@ EXCLUDE_FILE = "scripts/release/public-exclude.txt"
 ALLOW_FILE = "scripts/release/public-allow.txt"
 DENY_FILE = "scripts/release/public-deny.txt"
 FOREIGN_FILE = "scripts/release/public-foreign-commits.txt"
+# The deny list's private home, in the git common dir's info/ (docs/release.md), or this file.
+DENY_NAME = "public-deny.txt"
+DENY_ENV = "CM_PUBLIC_DENY"
 # Test-only: a local bare repository standing in for GitHub, and the gh login to assume with it.
 TEST_REMOTE = "CM_EXPORT_TEST_REMOTE"
 TEST_LOGIN = "CM_EXPORT_TEST_GH_LOGIN"
@@ -208,21 +212,47 @@ class ForeignCommits:
         return True
 
 
-def deny_rules(text):
+def deny_rules(text, where=DENY_FILE):
     rules = []
     for number, raw in enumerate(text.splitlines(), 1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         name, _, pattern = raw.partition("\t")
         if not name.strip() or not pattern.strip():
-            fail(f"{DENY_FILE}:{number}: expected <name> TAB <pattern>")
+            fail(f"{where}:{number}: expected <name> TAB <pattern>")
         try:
             rules.append((name.strip(), re.compile(pattern.strip())))
         except re.error as error:
-            fail(f"{DENY_FILE}:{number}: {error}")
+            fail(f"{where}:{number}: {error}")
     if not rules:
-        fail(f"{DENY_FILE} lists nothing")
+        fail(f"{where} lists nothing")
     return rules
+
+
+def private_deny_path(folder):
+    """Where the deny list lives outside version control: $CM_PUBLIC_DENY, else
+    <git common dir>/info/public-deny.txt of <folder>'s repository."""
+    override = os.environ.get(DENY_ENV)
+    if override is not None:
+        if not os.path.isabs(override):
+            fail(f"{DENY_ENV} must be an absolute path")
+        return Path(override)
+    common = Git(folder).text("rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+    if not os.path.isabs(common):
+        fail(f"{folder} is not in a git repository")
+    return Path(common, "info", DENY_NAME)
+
+
+def load_deny(folder, tracked=None):
+    """The deny rules from the private location. <tracked> is the copy still under version control,
+    used only until it moves out (docs/release.md) and never when $CM_PUBLIC_DENY is set."""
+    path = private_deny_path(folder)
+    if path.is_file():
+        return deny_rules(path.read_text(encoding="utf-8"), str(path))
+    if tracked is not None and DENY_ENV not in os.environ:
+        say(f"note: the deny list is read from the tracked {DENY_FILE}; move it to {path} (docs/release.md)")
+        return deny_rules(tracked)
+    fail(f"the private deny list {path} is missing; docs/release.md says where it comes from")
 
 
 # ---- the leak scan ----
@@ -445,14 +475,15 @@ def public_tree(private, sha):
     """The files to publish and the excluded paths, after the leak scan passed."""
     files = read_archive(private, sha)
     check_attributes(files)
-    for required in (EXCLUDE_FILE, ALLOW_FILE, DENY_FILE):
+    for required in (EXCLUDE_FILE, ALLOW_FILE):
         if required not in files:
             fail(f"{sha[:12]} has no {required}")
     excludes = Excludes(files[EXCLUDE_FILE][0].decode("utf-8"))
     if not excludes.root(DENY_FILE):
         fail(f"{EXCLUDE_FILE} must exclude {DENY_FILE}")
     rules = [(name, re.compile(pattern)) for name, pattern in GENERIC_RULES]
-    rules += deny_rules(files[DENY_FILE][0].decode("utf-8"))
+    tracked = files[DENY_FILE][0].decode("utf-8") if DENY_FILE in files else None
+    rules += load_deny(private, tracked)
     allowances = Allowances(files[ALLOW_FILE][0].decode("utf-8"))
     kept, excluded = {}, {}
     for path, entry in files.items():
@@ -671,15 +702,13 @@ def rescan(private, git, head):
     for required in (EXCLUDE_FILE, ALLOW_FILE):
         if required not in files:
             fail(f"the public main has no {required}")
-    deny = Path(private, DENY_FILE)
-    if not deny.is_file():
-        fail(f"{deny} is missing; push from the private repository")
+    tracked = Path(private, DENY_FILE)
+    rules = [(name, re.compile(pattern)) for name, pattern in GENERIC_RULES]
+    rules += load_deny(private, tracked.read_text(encoding="utf-8") if tracked.is_file() else None)
     excludes = Excludes(files[EXCLUDE_FILE].decode("utf-8"))
     private_paths = sorted(path for path in files if excludes.root(path))
     if private_paths:
         fail(f"the public main at {head[:12]} holds private paths: {', '.join(private_paths[:5])}")
-    rules = [(name, re.compile(pattern)) for name, pattern in GENERIC_RULES]
-    rules += deny_rules(deny.read_text(encoding="utf-8"))
     problems = scan(files, rules, {}, Allowances(files[ALLOW_FILE].decode("utf-8")))
     if problems:
         for problem in problems:

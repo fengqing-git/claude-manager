@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use cm_chat_proto::desktop::{ChatDesktop, DesktopAction, DesktopRefresh};
 use cm_chat_proto::limits::{ITEM_TEXT_PAGE_BYTES, cut_bytes};
 use cm_chat_proto::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatControls, ChatEvent,
@@ -14,12 +15,12 @@ use cm_chat_proto::{
     ItemTextQuery, ModelChoice, OpenChat, PermissionModeId, StartChat, Timestamp,
 };
 use cm_proto::ApiError;
-use cm_remote::api::{Account, AccountOptions, AccountState, ComputerEvent};
 use tokio::sync::{broadcast, mpsc};
 
+pub(crate) use super::machine::FakeMachine;
 use crate::remote::api::{
-    CARD_CHANGED, ChatChange, ChatFeed, ChatPush, ChatState, Chats, Checked, MODE_CHANGED, Machine,
-    OfferedFolder, PhoneViewer,
+    Branched, BridgeMessage, CARD_CHANGED, ChatChange, ChatFeed, ChatPush, ChatQuestion, ChatState,
+    Chats, Checked, DesktopFeed, MODE_CHANGED, ModeFor, PhoneBranch, PhoneViewer, WorktreeLaunch,
 };
 
 pub(crate) fn account() -> InstanceId {
@@ -113,18 +114,28 @@ struct State {
     /// Conversations of 協作's.
     crews: HashSet<ChatRef>,
     are_crews_unknown: bool,
+    /// What the computer's app shows beside the conversation; none while nothing runs it.
+    desktop: Option<ChatDesktop>,
+    refreshed: Vec<DesktopRefresh>,
+    /// What background commands wrote lately, by their CLI ids.
+    tails: HashMap<String, String>,
 }
 
 pub(crate) struct FakeChats {
     state: Mutex<State>,
+    /// What it does for a phone of the second contract version.
+    pub(crate) doing: super::doing::Doing,
     changes: broadcast::Sender<ChatChange>,
+    desktop_changed: broadcast::Sender<()>,
 }
 
 impl Default for FakeChats {
     fn default() -> Self {
         Self {
             state: Mutex::default(),
+            doing: super::doing::Doing::default(),
             changes: broadcast::channel(64).0,
+            desktop_changed: broadcast::channel(64).0,
         }
     }
 }
@@ -197,6 +208,22 @@ impl FakeChats {
             .retain(|feed| feed.send(push.clone()).is_ok());
     }
 
+    /// What the computer's app shows beside the conversation from now on, told to whoever
+    /// follows it; none: nothing runs it any more.
+    pub(crate) fn show_desktop(&self, desktop: Option<ChatDesktop>) {
+        self.state().desktop = desktop;
+        let _ = self.desktop_changed.send(());
+    }
+
+    pub(crate) fn refreshed(&self) -> Vec<DesktopRefresh> {
+        self.state().refreshed.clone()
+    }
+
+    /// What background command `task` (its CLI id) wrote lately.
+    pub(crate) fn tail(&self, task: &str, text: &str) {
+        self.state().tails.insert(task.to_owned(), text.to_owned());
+    }
+
     pub(crate) fn open_feeds(&self) -> usize {
         let mut state = self.state();
         state.feeds.retain(|feed| !feed.is_closed());
@@ -209,6 +236,18 @@ impl FakeChats {
 }
 
 struct Feed(mpsc::UnboundedReceiver<ChatPush>);
+
+struct DesktopChanged(broadcast::Receiver<()>);
+
+#[async_trait]
+impl DesktopFeed for DesktopChanged {
+    async fn changed(&mut self) -> bool {
+        !matches!(
+            self.0.recv().await,
+            Err(broadcast::error::RecvError::Closed)
+        )
+    }
+}
 
 #[async_trait]
 impl ChatFeed for Feed {
@@ -406,130 +445,85 @@ impl Chats for FakeChats {
     fn subscribe(&self) -> broadcast::Receiver<ChatChange> {
         self.changes.subscribe()
     }
-}
 
-/// One account, `Work`, with two folders.
-pub(crate) struct FakeMachine {
-    changes: broadcast::Sender<ComputerEvent>,
-    started: Mutex<u32>,
-    default_mode: Mutex<Option<PermissionModeId>>,
-}
-
-impl Default for FakeMachine {
-    fn default() -> Self {
-        Self {
-            changes: broadcast::channel(16).0,
-            started: Mutex::new(0),
-            default_mode: Mutex::new(None),
-        }
-    }
-}
-
-impl FakeMachine {
-    /// The mode the account's new conversations start in when they name none.
-    pub(crate) fn set_default_mode(&self, mode: Option<PermissionModeId>) {
-        *self
-            .default_mode
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = mode;
+    async fn desktop(&self, _chat: &ChatRef) -> Option<ChatDesktop> {
+        self.called("desktop");
+        self.state().desktop.clone()
     }
 
-    pub(crate) fn starts(&self) -> u32 {
-        *self.started.lock().unwrap_or_else(PoisonError::into_inner)
+    async fn desktop_changes(&self, _chat: &ChatRef) -> Option<Box<dyn DesktopFeed>> {
+        let changed = self.desktop_changed.subscribe();
+        self.state()
+            .desktop
+            .is_some()
+            .then(|| Box::new(DesktopChanged(changed)) as Box<dyn DesktopFeed>)
     }
 
-    pub(crate) fn tell(&self, event: ComputerEvent) {
-        let _ = self.changes.send(event);
-    }
-}
-
-fn work(state: AccountState) -> Account {
-    Account {
-        id: account(),
-        name: "Work".to_owned(),
-        color_index: 2,
-        state,
-        is_startable: true,
-        avatar: None,
-        chat_start_blocked: None,
-    }
-}
-
-#[async_trait]
-impl Machine for FakeMachine {
-    fn name(&self) -> String {
-        "Studio".to_owned()
-    }
-
-    async fn accounts(&self) -> Result<Vec<Account>, ApiError> {
-        Ok(vec![work(AccountState::Running)])
-    }
-
-    fn account_name(&self, account: InstanceId) -> Option<String> {
-        (account == self::account()).then(|| "Work".to_owned())
-    }
-
-    fn has_account(&self, account: InstanceId) -> Option<bool> {
-        Some(account == self::account())
-    }
-
-    async fn start_account(&self, account: InstanceId) -> Result<Account, ApiError> {
-        if account != self::account() {
-            return Err(ApiError::not_found("account", "?"));
-        }
-        *self.started.lock().unwrap_or_else(PoisonError::into_inner) += 1;
-        Ok(work(AccountState::Starting { percent: None }))
-    }
-
-    async fn folders(&self, _account: InstanceId) -> Result<Vec<OfferedFolder>, ApiError> {
-        Ok(vec![
-            OfferedFolder {
-                id: "f-app".to_owned(),
-                name: "app".to_owned(),
-                location: "~/Developer/app".to_owned(),
-                is_read_only: false,
-                path: "/Users/me/Developer/app".to_owned(),
-                is_account_folder: false,
-            },
-            OfferedFolder {
-                id: "f-docs".to_owned(),
-                name: "docs".to_owned(),
-                location: "~/docs".to_owned(),
-                is_read_only: true,
-                path: "/Users/me/docs".to_owned(),
-                is_account_folder: false,
-            },
-        ])
-    }
-
-    fn options(&self, _account: InstanceId) -> AccountOptions {
-        let mut options = crate::remote::api::options::cli_modes();
-        options.mode = *self
-            .default_mode
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        options.models = ["sonnet", "opus"]
-            .into_iter()
-            .map(|id| ModelChoice {
-                id: id.to_owned(),
-                label: id.to_owned(),
-                description: None,
-            })
-            .collect();
-        options
-    }
-
-    async fn avatar(
+    async fn refresh(
         &self,
-        account: InstanceId,
-    ) -> Result<Option<crate::avatar::phone::Small>, ApiError> {
-        if account != self::account() {
-            return Err(ApiError::not_found("account", "?"));
-        }
-        Ok(None)
+        _viewer: &PhoneViewer,
+        _chat: &ChatRef,
+        what: DesktopRefresh,
+    ) -> Result<(), ApiError> {
+        self.state().refreshed.push(what);
+        Ok(())
     }
 
-    fn changes(&self) -> broadcast::Receiver<ComputerEvent> {
-        self.changes.subscribe()
+    async fn task_tail(&self, _chat: &ChatRef, task: &str) -> Option<String> {
+        self.state().tails.get(task).cloned()
+    }
+
+    async fn control(
+        &self,
+        _viewer: &PhoneViewer,
+        _chat: &ChatRef,
+        key: String,
+        action: DesktopAction,
+    ) -> Result<(), ApiError> {
+        self.called("control");
+        self.doing.control(key, action).await
+    }
+
+    async fn files(&self, _chat: &ChatRef, _query: &str) -> Result<Vec<String>, ApiError> {
+        self.called("files");
+        self.doing.files().await
+    }
+
+    async fn end(&self, chat: &ChatRef) -> Result<(), ApiError> {
+        self.called("end");
+        self.doing.end(chat).await
+    }
+
+    async fn branch(&self, branch: PhoneBranch, mode_for: ModeFor) -> Result<Branched, ApiError> {
+        self.called("branch");
+        self.doing.branch(branch, mode_for).await
+    }
+
+    async fn start_in_worktree(
+        &self,
+        _viewer: &PhoneViewer,
+        start: StartChat,
+        worktree: WorktreeLaunch,
+    ) -> Result<ChatStarted, ApiError> {
+        self.called("startInWorktree");
+        self.doing.start_in_worktree(start, worktree);
+        Ok(ChatStarted {
+            chat: chat(),
+            host: None,
+        })
+    }
+
+    fn live_folders(&self, _account: InstanceId) -> Vec<String> {
+        self.doing.live_folders()
+    }
+
+    async fn ask_in_folder(
+        &self,
+        _account: InstanceId,
+        folder: &str,
+        question: ChatQuestion,
+    ) -> Option<Result<BridgeMessage, ApiError>> {
+        self.called("ask");
+        self.doing.ask_in_folder(folder, question).await
     }
 }

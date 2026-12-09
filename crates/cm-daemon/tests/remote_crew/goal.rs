@@ -245,7 +245,7 @@ async fn a_goal_from_a_phone_goes_from_its_project_to_the_work_branch() {
             .await;
         assert_eq!(detail["files"][0]["path"], "app.txt", "{detail}");
     }
-    // What it named comes without the heading 監工 reads over it, from the start or by pages.
+    // What it named comes without the heading 駕駛員 reads over it, from the start or by pages.
     let reported = "The page is blue\n\n- app.txt";
     let detail = crewed.call("crew.taskDetail", json!({"task": page})).await;
     assert_eq!(detail["report"]["text"], reported, "{detail}");

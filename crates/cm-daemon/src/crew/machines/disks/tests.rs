@@ -111,9 +111,9 @@ fn reads_the_disks_a_status_command_reports_one_by_one() {
     assert_eq!(machines[2].disks.len(), MAX_CREW_DISKS);
 }
 
-#[test]
-fn every_disk_is_seen_with_where_it_is() {
-    let view = CrewMachines {
+/// A project's disk, the startup disk and an external one here, and a machine's.
+fn sample_view() -> CrewMachines {
+    CrewMachines {
         project: "p".into(),
         build_slots: Default::default(),
         machines: vec![CrewMachine {
@@ -141,9 +141,18 @@ fn every_disk_is_seen_with_where_it_is() {
                 path: Some("/Volumes/T7".into()),
                 ..disk("T7", 300 * GB, Some(1000 * GB))
             },
+            CrewDisk {
+                path: Some("/Volumes/team-share".into()),
+                is_network: true,
+                ..disk("team-share", 300 * GB, Some(1000 * GB))
+            },
         ],
-    };
-    let seen = super::Seen::of(&view);
+    }
+}
+
+#[test]
+fn every_disk_is_seen_with_where_it_is() {
+    let seen = super::Seen::of(&sample_view());
     let words: Vec<(&str, &str, bool)> = seen
         .iter()
         .map(|one| (one.key.as_str(), one.words.as_str(), one.is_low))
@@ -166,12 +175,37 @@ fn every_disk_is_seen_with_where_it_is() {
                 "On this computer, T7: 300 GB free of 1.0 TB",
                 false
             ),
+            (
+                "\n/Volumes/team-share",
+                "On this computer, team-share: 300 GB free of 1.0 TB",
+                false
+            ),
             ("win\nC:", "On win, C: 8.0 GB free of 476 GB", true),
         ]
     );
     // The lead hears of the disks the work lands on; another volume here is only marked.
     let for_lead: Vec<bool> = seen.iter().map(|one| one.is_for_lead).collect();
-    assert_eq!(for_lead, [true, true, false, true]);
+    assert_eq!(for_lead, [true, true, false, false, true]);
+}
+
+#[test]
+fn agents_read_of_this_computer_only_the_disks_the_work_lands_on() {
+    let mut view = sample_view();
+    let lines = super::Lines::take(&mut view);
+    let mut answer = json!({"machines": [{"name": "win"}]});
+    lines.put(&mut answer);
+    assert_eq!(
+        answer["disks"],
+        json!([
+            "Work: 300 GB free of 1.0 TB, the project's",
+            "Macintosh HD: 300 GB free of 1.0 TB"
+        ]),
+        "external disks and network shares are named to the person alone"
+    );
+    assert_eq!(
+        answer["machines"][0]["disks"],
+        json!(["C: 8.0 GB free of 476 GB, low"])
+    );
 }
 
 #[cfg(unix)]
@@ -362,26 +396,20 @@ mod crew {
     }
 
     #[tokio::test]
-    async fn the_status_command_runs_in_the_background_only_where_it_told_of_disks() {
+    async fn the_background_look_tells_what_the_status_command_said_last_without_running_it() {
         let fixture = fixture().await;
-        fixture.start("Front").await;
         let runs = fixture.root.join("runs");
-        with_command(
-            &fixture,
-            "echo run >> ../runs; printf '{\"machines\":[{\"name\":\"win\",\"disks\":\
-             [{\"name\":\"C:\",\"freeBytes\":300000000000}]}]}'",
-        )
-        .await;
+        let command = "echo run >> ../runs; printf '{\"machines\":[{\"name\":\"win\",\
+             \"disks\":[{\"name\":\"C:\",\"freeBytes\":8100000000,\"totalBytes\":476000000000}]}]}'";
+        with_command(&fixture, command).await;
         let count = || {
             std::fs::read_to_string(&runs)
                 .map(|runs| runs.lines().count())
                 .unwrap_or(0)
         };
-        fixture.crew.check_disks().await;
-        assert_eq!(count(), 0, "not before it told of disks");
         fixture.crew.machines(&fixture.project).await.unwrap();
         assert_eq!(count(), 1);
-        // Once what it said is not fresh, the look runs it again.
+        // What it said is not fresh any more: a look for the person would run it again.
         let slot = fixture
             .crew
             .machines
@@ -396,7 +424,21 @@ mod crew {
                 .checked_sub(super::super::super::FRESH)
                 .unwrap();
         }
+        fixture.start("Front").await;
+        fixture.read_news().await;
+
+        // Said by another command than the project's now: not told.
+        with_command(&fixture, "printf '{\"machines\":[]}'").await;
         fixture.crew.check_disks().await;
-        assert_eq!(count(), 2);
+        assert!(!fixture.read_news().await.contains("On win"));
+        with_command(&fixture, command).await;
+        fixture.crew.check_disks().await;
+        let news = fixture.read_news().await;
+        assert!(news.contains("On win, C: 8.1 GB free of 476 GB"), "{news}");
+        assert_eq!(
+            count(),
+            1,
+            "the background look runs nothing of the person's"
+        );
     }
 }

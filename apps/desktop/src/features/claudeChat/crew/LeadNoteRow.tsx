@@ -8,8 +8,8 @@ import styles from './NewsRow.module.css';
 import { OpenedBrief } from './OpenedBrief';
 
 /**
- * What the program told 監工 as it took a goal up: one quiet line, what it means on request. A goal
- * another goal's 監工 opened has the brief that 監工 wrote under its line.
+ * What the program told 駕駛員 as it took a goal up: one quiet line, what it means on request. A goal
+ * another goal's 駕駛員 opened has the brief that 駕駛員 wrote under its line.
  */
 export function LeadNoteRow({
   id,

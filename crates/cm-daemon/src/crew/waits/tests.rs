@@ -607,11 +607,11 @@ async fn members_waits_leave_the_leads_room_and_the_lead_sees_and_cancels_them()
         .await
         .unwrap();
     let (_, text, _) = run.message().await;
-    assert!(text.contains("the lead cancelled your wait"), "{text}");
+    assert!(text.contains("the pilot cancelled your wait"), "{text}");
     fixture.until(&task, CrewTaskState::Working).await;
     let ended = &waits(&fixture, &task).await[0];
     assert_eq!(ended.state, CrewWatchState::Cancelled);
-    assert_eq!(ended.detail.as_deref(), Some("the lead cancelled it"));
+    assert_eq!(ended.detail.as_deref(), Some("the pilot cancelled it"));
 }
 
 #[tokio::test(start_paused = true)]

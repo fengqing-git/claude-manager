@@ -144,11 +144,11 @@ impl Crew {
         }
         let runners = script(&daemon);
         let core = FakeCore::default();
-        let mut cards = vec![card(WORK_CARD, "監工", work, "Work", setup.seats)];
+        let mut cards = vec![card(WORK_CARD, "駕駛員", work, "Work", setup.seats)];
         if setup.has_personal {
             cards.push(card(
                 PERSONAL_CARD,
-                "監工 2",
+                "駕駛員 2",
                 personal,
                 "Personal",
                 setup.seats,

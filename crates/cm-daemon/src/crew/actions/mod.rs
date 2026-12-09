@@ -1,4 +1,4 @@
-//! What 監工 and the person do with tasks: hand out, stop, move, merge, close.
+//! What 駕駛員 and the person do with tasks: hand out, stop, move, merge, close.
 
 mod batch;
 mod claim;
@@ -37,7 +37,7 @@ use super::persist::refused;
 pub(super) enum By {
     Lead,
     You,
-    /// The person, who stopped the whole goal: 監工 hears of it when it next speaks.
+    /// The person, who stopped the whole goal: 駕駛員 hears of it when it next speaks.
     YouQuietly,
 }
 
@@ -133,7 +133,7 @@ impl Crew {
                 .ok_or_else(|| member_not_found(&params.member))?;
             if card.is_lead {
                 return Err(refused(&Refused(
-                    "that member leads goals; move the task to one that does tasks",
+                    "that member is a pilot; move the task to one that does tasks",
                 )));
             }
             (card.clone(), task.state == CrewTaskState::Closed)

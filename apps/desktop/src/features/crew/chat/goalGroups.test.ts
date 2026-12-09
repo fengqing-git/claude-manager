@@ -44,7 +44,7 @@ describe('how a goal’s tasks stand', () => {
   });
 
   it('shows each task once, the closed ones by what their work came to', () => {
-    // Two open ones are done and not in the work branch: 監工's to see through, not closed.
+    // Two open ones are done and not in the work branch: 駕駛員's to see through, not closed.
     const goal = {
       counts: counts({ forLead: 2, closed: 9, landed: 4, unlanded: 5, unmerged: 2 }),
     } as CrewGoal;

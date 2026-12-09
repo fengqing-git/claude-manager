@@ -1,5 +1,5 @@
 //! Tasks that found every conversation the crew may keep in use (`docs/crew.md`〈執行〉): they
-//! start as others end, and 監工 hears once when that takes long. Nothing of the person's is
+//! start as others end, and 駕駛員 hears once when that takes long. Nothing of the person's is
 //! closed for them.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -11,14 +11,14 @@ use tokio::time::Instant;
 use crate::crew::news::News;
 use crate::crew::{Crew, State};
 
-/// How long tasks wait for a conversation before 監工 hears of it.
+/// How long tasks wait for a conversation before 駕駛員 hears of it.
 const TELL_AFTER: Duration = Duration::from_mins(5);
 
 #[derive(Default)]
 pub(super) struct Waiting {
     /// Since when each task that has not started since found no room.
     since: HashMap<String, Instant>,
-    /// Goals whose 監工 heard of the wait there is now.
+    /// Goals whose 駕駛員 heard of the wait there is now.
     told: HashSet<String>,
 }
 
@@ -108,7 +108,7 @@ impl State {
 }
 
 impl Crew {
-    /// Tries those there is room for again, and tells 監工 of a long wait once.
+    /// Tries those there is room for again, and tells 駕駛員 of a long wait once.
     pub(in crate::crew) async fn check_chats(&self) {
         // Not under the state's lock: counting takes the chat engine's.
         let room = self.engine().map_or(0, |engine| engine.chat_room());

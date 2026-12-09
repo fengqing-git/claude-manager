@@ -162,11 +162,13 @@ function answeredState(answer: CardAnswer): PermissionState {
   }
 }
 
-function stateOf(state: CardState): PermissionState {
+function stateOf(ask: CardAsk, state: CardState): PermissionState {
   switch (state.state) {
     case 'pending':
       return 'pending';
     case 'answered':
+      // A sub-session started only once it has its session: Start may still have been refused.
+      if (ask.kind === 'subSession') return ask.session === undefined ? 'denied' : 'allowed';
       return answeredState(state.answer);
     case 'settled':
       return 'allowed';
@@ -217,10 +219,18 @@ function askedOf(ask: CardAsk, given: CardInput | undefined) {
         suggestions: [],
       };
     case 'subSession':
+      // As `subSession/subSessionModel.ts` reads it back.
       return {
         request: 'session' as const,
         tool: START_SESSION_TOOL,
-        input: { title: ask.title, prompt: ask.prompt },
+        input: {
+          title: ask.title,
+          prompt: ask.prompt,
+          folder: ask.folder ?? null,
+          worktree: ask.isWorktree === true,
+          ...(ask.session === undefined ? {} : { session: ask.session }),
+          ...(ask.refusal === undefined ? {} : { refusal: ask.refusal }),
+        },
         suggestions: [],
       };
     default:
@@ -250,7 +260,7 @@ export function toRequest(
     id,
     ...asked,
     canRemember: given?.canRemember === true,
-    state: stateOf(state),
+    state: stateOf(card.ask, state),
     summary: (answer ? summaryOf(card.ask, answer, words) : '') || label,
     ...(planMode ? { planMode } : {}),
     ...(state.state === 'inTerminal' && state.isExpired ? { isExpired: true as const } : {}),

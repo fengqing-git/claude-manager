@@ -52,7 +52,7 @@ pub(super) struct Capacity {
 pub(super) struct Worker {
     pub(super) kind: Kind,
     pub(super) detail: String,
-    /// Goals whose 監工 was told.
+    /// Goals whose 駕駛員 was told.
     pub(super) told: HashSet<String>,
 }
 
@@ -508,7 +508,7 @@ impl Crew {
         self.workers().await
     }
 
-    /// A 監工's `members` with `wake`: a worker at a usage limit is read as not yet read, and
+    /// A 駕駛員's `members` with `wake`: a worker at a usage limit is read as not yet read, and
     /// one of its tasks (one of each model family's) tries now; the rest follow once that got
     /// somewhere. What is nearly full still holds it, and trouble stays the person's.
     pub(in crate::crew) async fn wake_worker(self: &Arc<Self>, worker: &TeamMemberRef) -> bool {
@@ -548,7 +548,7 @@ impl Crew {
         if woken.is_empty() {
             return false;
         }
-        tracing::info!(worker = %worker.key(), "a 監工 has a resting worker try now");
+        tracing::info!(worker = %worker.key(), "a 駕駛員 has a resting worker try now");
         self.team.lift_readings(worker).await;
         for sign_in in &woken {
             // Kept as resting no more: a limit met again is kept anew.

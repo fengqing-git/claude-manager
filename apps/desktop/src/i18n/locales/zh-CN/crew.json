@@ -6,7 +6,7 @@
     "retry": "重试",
     "empty": {
       "title": "还没有项目",
-      "body": "选一个文件夹和一位监工，就能开始。",
+      "body": "选一个文件夹和一位驾驶员，就能开始。",
       "action": "新项目"
     },
     "project": {
@@ -79,7 +79,7 @@
       "count": "{count, plural, other {# 个目标}}",
       "loading": "正在读取目标",
       "loadFailed": "读不到这个项目的目标",
-      "none": "还没有目标。按“新目标”跟监工说要做什么。",
+      "none": "还没有目标。按“新目标”跟驾驶员说要做什么。",
       "untitled": "未命名的目标",
       "more": "目标选项",
       "archive": "归档这个目标",
@@ -88,7 +88,7 @@
         "waiting": "等待中",
         "done": "已完成"
       },
-      "starting": "监工准备中",
+      "starting": "驾驶员准备中",
       "empty": "还没有任务",
       "allDone": "任务都结束了",
       "menu": "终端停在菜单上，等你处理",
@@ -98,7 +98,7 @@
         "merged": "{count, plural, other {# 个做完未验收}}",
         "unmerged": "{count, plural, other {# 个关闭未合入}}",
         "working": "{count, plural, other {# 个进行中}}",
-        "forLead": "{count, plural, other {# 个等监工处理}}",
+        "forLead": "{count, plural, other {# 个等驾驶员处理}}",
         "needsYou": "{count, plural, other {# 个等你}}",
         "waiting": "{count, plural, other {# 个等待中}}"
       },
@@ -113,8 +113,8 @@
       "changed": "{time} 有变化"
     },
     "goalWait": {
-      "no_lead": "还没有监工",
-      "seats_full": "监工都在忙，有空就开始",
+      "no_lead": "还没有驾驶员",
+      "seats_full": "驾驶员都在忙，有空就开始",
       "folder_not_shared": "文件夹没有共享给 {name}",
       "claude_not_ready": "{name} 的 Claude Code 没有准备好",
       "why": {
@@ -123,11 +123,11 @@
         "timed_out": "Claude Code 启动后太久没有准备好。",
         "gone": "{name}已经不在了。",
         "wider_folder": "项目在更大的共享文件夹里面，要你同意才给。",
-        "not_the_projects": "这个文件夹已经不是项目的，所以没有给监工。把它加回项目，或共享给{name}。",
+        "not_the_projects": "这个文件夹已经不是项目的，所以没有给驾驶员。把它加回项目，或共享给{name}。",
         "not_shared": "这个文件夹已经不在共享文件夹里。"
       },
       "paused": "全部暂停中",
-      "plain": "等监工",
+      "plain": "等驾驶员",
       "lineup": "看阵容",
       "folders": "项目文件夹",
       "anew": "开新对话接手会带上目标、未办事项、手册和之前最后一次整理的摘要，旧对话的记录会保留。",
@@ -159,9 +159,9 @@
       "plain": "内存不够，空出来就开始"
     },
     "lead": {
-      "name": "监工",
-      "panel": "监工对话：{title}",
-      "transcript": "跟监工的对话：{title}",
+      "name": "驾驶员",
+      "panel": "驾驶员对话：{title}",
+      "transcript": "跟驾驶员的对话：{title}",
       "loading": "正在读取对话",
       "folder": "文件夹 {name}，在项目设置打开",
       "news": "任务有新消息",
@@ -172,30 +172,30 @@
         "idle": "待命",
         "done": "已完成"
       },
-      "took": "{to} 担任监工 · {time}",
-      "changed": "{from} {cause}，改由 {to} 担任监工，对话接续 · {time}",
-      "changedFresh": "{from} {cause}，改由 {to} 担任监工，重新开始 · {time}",
-      "opening": "正在请监工接手这段对话…",
+      "took": "{to} 担任驾驶员 · {time}",
+      "changed": "{from} {cause}，改由 {to} 担任驾驶员，对话接续 · {time}",
+      "changedFresh": "{from} {cause}，改由 {to} 担任驾驶员，重新开始 · {time}",
+      "opening": "正在请驾驶员接手这段对话…",
       "note": {
         "converted": "已换成新的协作",
-        "convertedBody": "这个目标与对话都留着。监工改用新的方式派工；当时还没做完的任务停着，分支与对话都在，由监工决定接着做、合并或收掉。",
-        "goesOn": "监工接着做",
-        "goesOnBody": "换人或恢复之后，监工从停下的地方接续同一段对话。",
-        "brief": "监工从摘要接手",
-        "briefBody": "先前的对话带不过来，监工从这个目标与任务的现况接着做。",
-        "opened": "“{from}”的监工开了这个目标",
-        "openedBody": "同一个项目里另一个目标的监工开了这个目标，下面是它写给这个目标监工的交代，不是你说的话。开的时候已经通知你；用不到的话，可以归档。",
-        "anew": "监工开新对话接手",
-        "anewBody": "之前的对话停在原处，记录保留。监工带着目标、未办事项和之前最后一次整理的摘要接着做。",
-        "handoverAsk": "已请监工写交接笔记",
-        "handoverAskBody": "换监工或开新对话之前，Claude Manager 先请监工写一则简短的交接笔记，留给接手的监工。写好或时间到就换手；笔记会留在目标选项的“交接页”。"
+        "convertedBody": "这个目标与对话都留着。驾驶员改用新的方式派工；当时还没做完的任务停着，分支与对话都在，由驾驶员决定接着做、合并或收掉。",
+        "goesOn": "驾驶员接着做",
+        "goesOnBody": "换人或恢复之后，驾驶员从停下的地方接续同一段对话。",
+        "brief": "驾驶员从摘要接手",
+        "briefBody": "先前的对话带不过来，驾驶员从这个目标与任务的现况接着做。",
+        "opened": "“{from}”的驾驶员开了这个目标",
+        "openedBody": "同一个项目里另一个目标的驾驶员开了这个目标，下面是它写给这个目标驾驶员的交代，不是你说的话。开的时候已经通知你；用不到的话，可以归档。",
+        "anew": "驾驶员开新对话接手",
+        "anewBody": "之前的对话停在原处，记录保留。驾驶员带着目标、未办事项和之前最后一次整理的摘要接着做。",
+        "handoverAsk": "已请驾驶员写交接笔记",
+        "handoverAskBody": "换驾驶员或开新对话之前，Claude Manager 先请驾驶员写一则简短的交接笔记，留给接手的驾驶员。写好或时间到就换手；笔记会留在目标选项的“交接页”。"
       },
       "anew": {
         "record_too_large": "对话记录变大了，{to} 开了新对话接手 · {time}",
         "started_anew": "按你的要求，{to} 开了新对话接手 · {time}"
       },
       "ahead": {
-        "title": "“{title}”改由 {to} 担任监工",
+        "title": "“{title}”改由 {to} 担任驾驶员",
         "body": "{from}的额度快用完了，在用完之前先换手。"
       }
     },
@@ -204,15 +204,15 @@
       "menu": "开新对话接手…",
       "ask": "开新对话接手？",
       "confirm": "开新对话",
-      "body": "监工会在一段新对话里接着做，带上这个目标、未办事项、手册和之前最后一次整理的摘要。旧对话的记录会保留。",
+      "body": "驾驶员会在一段新对话里接着做，带上这个目标、未办事项、手册和之前最后一次整理的摘要。旧对话的记录会保留。",
       "size": "这段对话的记录现在有 {size}。",
       "afterTurn": "正在回答的话，这一轮结束后才换。",
-      "whenTaken": "现在还没有监工能接手，等有监工能接手时才开始新对话。",
+      "whenTaken": "现在还没有驾驶员能接手，等有驾驶员能接手时才开始新对话。",
       "switched": "“{title}”开了新对话接手",
-      "switchedBody": "旧对话的记录变大了，监工改在新对话接着做；旧对话还保留着。"
+      "switchedBody": "旧对话的记录变大了，驾驶员改在新对话接着做；旧对话还保留着。"
     },
     "record": {
-      "large": "对话记录已有 {size}：监工写好交接笔记后，会自动开新对话接手",
+      "large": "对话记录已有 {size}：驾驶员写好交接笔记后，会自动开新对话接手",
       "over": "对话记录已有 {size}，超过 {limit}，接下来开新对话接手"
     },
     "cause": {
@@ -231,7 +231,7 @@
       "other": "交给下一位"
     },
     "terminal": {
-      "label": "“{title}”的监工终端",
+      "label": "“{title}”的驾驶员终端",
       "taskLabel": "“{title}”的终端",
       "live": "实时",
       "connecting": "连接中",
@@ -251,10 +251,10 @@
       "interrupt": "立刻打断"
     },
     "composer": {
-      "label": "跟监工说话",
-      "startLabel": "跟监工说新目标",
-      "placeholder": "对监工说…",
-      "startPlaceholder": "跟监工说要做什么",
+      "label": "跟驾驶员说话",
+      "startLabel": "跟驾驶员说新目标",
+      "placeholder": "对驾驶员说…",
+      "startPlaceholder": "跟驾驶员说要做什么",
       "members": "成员",
       "files": "文件",
       "mentionAdd": "提及成员或文件",
@@ -262,21 +262,21 @@
       "mentionEmpty": "没有符合的成员或文件",
       "mentionEmptyMember": "没有符合的成员",
       "sent": "已发给 {name}",
-      "queueFull": "还没读的消息太多，等监工读了再发",
+      "queueFull": "还没读的消息太多，等驾驶员读了再发",
       "notSent": "没有发出，消息还在输入框里",
       "unsupported": "只能附 PNG、JPEG、GIF 或 WebP 图片",
       "stopHint": "停下这一轮，先回还没读的消息",
-      "needsChat": "监工的对话开着才能用命令"
+      "needsChat": "驾驶员的对话开着才能用命令"
     },
     "newGoal": {
       "title": "新目标",
-      "body": "跟监工说要做什么，它会拆开、派给成员，再把结果合起来。",
-      "leadOnly": "现在只有监工。说要做什么，它会建议阵容；也可以先加入成员。",
-      "noLead": "先加入一位监工。",
-      "noLeadShort": "先在阵容加入监工",
-      "noFolder": "先加入项目文件夹，监工才知道在哪里做。",
+      "body": "跟驾驶员说要做什么，它会拆开、派给成员，再把结果合起来。",
+      "leadOnly": "现在只有驾驶员。说要做什么，它会建议阵容；也可以先加入成员。",
+      "noLead": "先加入一位驾驶员。",
+      "noLeadShort": "先在阵容加入驾驶员",
+      "noFolder": "先加入项目文件夹，驾驶员才知道在哪里做。",
       "noFolderShort": "先加入项目文件夹",
-      "addLead": "加入监工",
+      "addLead": "加入驾驶员",
       "addFolder": "加入文件夹",
       "addMembers": "加入成员"
     },
@@ -340,8 +340,8 @@
       "dirty": "{files} 有你未提交的修改，先提交或收起",
       "dirtyBare": "{into} 有你未提交的修改，先提交或收起",
       "branch_changed": "文件夹现在不在 {into}，切回去再合",
-      "conflict": "和 {into} 冲突：{files}，跟监工说怎么处理",
-      "conflictBare": "和 {into} 冲突，跟监工说怎么处理",
+      "conflict": "和 {into} 冲突：{files}，跟驾驶员说怎么处理",
+      "conflictBare": "和 {into} 冲突，跟驾驶员说怎么处理",
       "ask_first": "{count, plural, other {# 个提交做好了，要合进 {into} 吗？}}",
       "git": "git 出错，合不进 {into}",
       "retry": "再合一次"
@@ -363,9 +363,9 @@
       "moreClosed": "再显示",
       "search": "搜索单号、文件名或文字",
       "noMatch": "没有符合的任务",
-      "empty": "还没有任务。跟监工说要做什么，任务会出现在这里。",
+      "empty": "还没有任务。跟驾驶员说要做什么，任务会出现在这里。",
       "allDone": "任务都结束了",
-      "tellLead": "跟监工说",
+      "tellLead": "跟驾驶员说",
       "unseen": "有新结果",
       "unread": "{count, plural, other {# 条消息还没读}}",
       "time": {
@@ -394,7 +394,7 @@
         "dependency": "等“{title}”",
         "dependencyMany": "等“{title}”等 {count} 个任务",
         "dependencyUnknown": "{count, plural, other {等前面 # 个任务}}",
-        "dependencyStuck": "“{title}”停下了，等监工处理",
+        "dependencyStuck": "“{title}”停下了，等驾驶员处理",
         "seat": "等{member}有空",
         "capacity": "等“{name}”名额",
         "capacityBare": "等名额",
@@ -404,8 +404,8 @@
       },
       "asking": {
         "you": "问你：{text}",
-        "lead": "问监工：{text}",
-        "leadBare": "等监工回答"
+        "lead": "问驾驶员：{text}",
+        "leadBare": "等驾驶员回答"
       },
       "stopped": {
         "quiet": "停下了，没有汇报",
@@ -413,13 +413,13 @@
         "error": "连续出错，停下了",
         "refused": "服务商拒绝了这个要求",
         "cannot_start": "启动不了",
-        "by_lead": "监工停下的",
+        "by_lead": "驾驶员停下的",
         "by_you": "你停下的",
         "update": "更新时停下的",
         "plain": "停下了"
       },
       "done": {
-        "plain": "做完了，等监工收下",
+        "plain": "做完了，等驾驶员收下",
         "forYou": "做完了，等你决定",
         "failed": "没做成：{text}",
         "failedBare": "没做成"
@@ -450,7 +450,7 @@
       "actions": "任务操作",
       "enlarge": "在中间打开",
       "shrink": "移到侧边",
-      "backToLead": "监工：{title}",
+      "backToLead": "驾驶员：{title}",
       "copyBranch": "复制分支名称",
       "branchCopied": "已复制分支名称",
       "openFolder": "打开文件夹",
@@ -480,7 +480,7 @@
       "merged": "已合并“{title}”",
       "accepted": "“{title}”没有要合并的，已收下",
       "conflict": "合并冲突",
-      "conflictHint": "已还原，没有合进去。发消息请它处理，或跟监工说。",
+      "conflictHint": "已还原，没有合进去。发消息请它处理，或跟驾驶员说。",
       "refused": "没有合并",
       "note": {
         "secrets": "{more, plural, =0 {看起来像机密的文件没有提交，留在原处：{files}} other {看起来像机密的文件没有提交，留在原处：{files}，还有 # 个}}",
@@ -504,7 +504,7 @@
     },
     "question": {
       "you": "等你回答",
-      "lead": "在等监工回答",
+      "lead": "在等驾驶员回答",
       "options": "建议的答案",
       "stepIn": "我来回答",
       "placeholder": "回答{name}…",
@@ -538,14 +538,14 @@
     },
     "stopAll": {
       "label": "{count, plural, other {连同 # 个任务一起停}}",
-      "tip": "停下监工这一轮，也停下这个目标的任务",
-      "done": "{count, plural, other {已停下监工和 # 个任务}}"
+      "tip": "停下驾驶员这一轮，也停下这个目标的任务",
+      "done": "{count, plural, other {已停下驾驶员和 # 个任务}}"
     },
     "notice": {
       "asks": "{name}在“{title}”等你回答",
       "needs": "“{title}”需要你",
-      "handbook": "监工改了“{project}”的手册",
-      "handbookPlain": "监工改了手册",
+      "handbook": "驾驶员改了“{project}”的手册",
+      "handbookPlain": "驾驶员改了手册",
       "undo": "撤销",
       "restored": "手册回到你写的版本",
       "view": "查看"
@@ -709,9 +709,9 @@
       "answered": "这个问题已经回答过了",
       "worker_gone": "由谁做的那一位已经不在了，换一位吧",
       "not_now": "现在不能这样做",
-      "queue_full": "还没读的消息太多，等监工读了再发",
+      "queue_full": "还没读的消息太多，等驾驶员读了再发",
       "archived": "这个目标已经归档，不能再发消息",
-      "command": "命令要在监工的对话开着时发",
+      "command": "命令要在驾驶员的对话开着时发",
       "control": "不能包含控制字符",
       "crew_unreadable": "读不到协作的数据，什么都没有改动",
       "handed_in": "任务正在交件，要先撤回才能这样做",
@@ -791,13 +791,13 @@
       "lineupDismissed": "你略过了这份阵容",
       "paused": "你暂停了所有工作",
       "resumed": "你恢复了所有工作",
-      "movedIn": "目标“{title}”的监工把 {count} 个任务移到这个目标，现在归这里负责",
+      "movedIn": "目标“{title}”的驾驶员把 {count} 个任务移到这个目标，现在归这里负责",
       "jobExited": "后台作业结束了，退出码 {code}",
       "jobStopped": "后台作业被停下了",
       "jobUnknown": "后台作业结束了，不知道结果如何",
-      "watchMet": "监工在等的事发生了",
-      "watchCancelled": "你取消了监工在等的事",
-      "watchMissed": "监工在等的事没有在时限内发生",
+      "watchMet": "驾驶员在等的事发生了",
+      "watchCancelled": "你取消了驾驶员在等的事",
+      "watchMissed": "驾驶员在等的事没有在时限内发生",
       "handInMerged": "项目队列已合并“{title}”",
       "handInMergedAs": "项目队列已合并“{title}”，提交 {commit}",
       "handInRejected": "项目队列退回了“{title}”的交件",
@@ -822,8 +822,8 @@
       "variantsSettled": "“{title}”的 {count} 个版本都有结果了",
       "outsideScope": "{member}在“{title}”的改动超出了范围",
       "chatsBusy": "协作用的对话都在使用中，{count} 个任务排队等候",
-      "userAnswered": "你回答了监工的问题",
-      "userDismissed": "你略过了监工的问题",
+      "userAnswered": "你回答了驾驶员的问题",
+      "userDismissed": "你略过了驾驶员的问题",
       "disksLow": "工作会用到的磁盘快满了（剩不到 20 GB，也不到一成），还没有工作因此停下",
       "label": {
         "question": "问题",
@@ -831,14 +831,14 @@
         "command": "命令",
         "why": "原因",
         "conclusion": "结论",
-        "forLead": "给监工",
+        "forLead": "给驾驶员",
         "forBoss": "给你",
         "report": "汇报",
         "detail": "程序说的话",
         "lastLines": "最后几行",
         "watched": "在等",
         "seen": "看到",
-        "note": "监工的备注",
+        "note": "驾驶员的备注",
         "step": "最后一步",
         "files": "文件",
         "reason": "原因",

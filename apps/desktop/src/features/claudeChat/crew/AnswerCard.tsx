@@ -1,4 +1,4 @@
-// 監工's `answer` as a card: words to a task's question, its say on a member's command, a command
+// 駕駛員's `answer` as a card: words to a task's question, its say on a member's command, a command
 // passed on for the person to decide with its advice, or several commands decided at once.
 import {
   CircleAlert,

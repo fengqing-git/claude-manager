@@ -1,5 +1,6 @@
 // A card as the daemon sent it: what it asks, and where its answer stands.
 import type { Card, CardAnswer, CardAsk, CardState, PlanDecision } from '@/gen/proto';
+import { REFUSALS } from '../subSession/subSessionModel';
 import { isRecord } from '../wireValues';
 import { bool, count, list, optional, type Raw, readMode, str, strings, word } from './decode';
 import { cutUtf8, MAX_PERMISSION_OPTIONS, MAX_PLAN_BYTES, MAX_QUESTIONS } from './limits';
@@ -70,7 +71,18 @@ function readAsk(value: unknown): CardAsk | null {
         then: list(value.then, (mode) => readMode(mode)) ?? [],
       };
     case 'subSession':
-      return { kind: 'subSession', title: str(value.title) ?? '', prompt: str(value.prompt) ?? '' };
+      return {
+        kind: 'subSession',
+        title: str(value.title) ?? '',
+        prompt: str(value.prompt) ?? '',
+        ...optional('folder', str(value.folder)),
+        ...(value.isWorktree === true ? { isWorktree: true } : {}),
+        ...optional('session', str(value.session)),
+        ...optional(
+          'refusal',
+          typeof value.refusal === 'string' ? word(value.refusal, REFUSALS) : undefined,
+        ),
+      };
     default:
       return { kind: 'unknown' };
   }

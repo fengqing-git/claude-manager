@@ -134,6 +134,8 @@ pub(crate) struct ChatService {
     recovery: RwLock<RecoveryPolicy>,
     /// The teams' conversations, which no account's list shows.
     pub(crate) hidden: super::hidden::Hidden,
+    /// Claude's own sub-sessions of the conversations it runs.
+    pub(crate) sub_sessions: super::sub_sessions::SubSessions,
 }
 
 /// What a start answered, kept for its key.
@@ -144,7 +146,8 @@ impl ChatService {
         let (changes, _) = broadcast::channel(256);
         let (task_changes, _) = broadcast::channel(256);
         let (hidden_seen, _) = broadcast::channel(256);
-        Arc::new(Self {
+        Arc::new_cyclic(|service| Self {
+            sub_sessions: super::sub_sessions::SubSessions::new(service.clone()),
             surroundings,
             starter: RwLock::new(Arc::new(Unavailable)),
             table: Mutex::default(),

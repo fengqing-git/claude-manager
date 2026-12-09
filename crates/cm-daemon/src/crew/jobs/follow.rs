@@ -34,7 +34,10 @@ impl Crew {
             return;
         };
         let jobs = host.list().await;
-        self.jobs.seen().leading = leading(&jobs);
+        {
+            let mut seen = self.jobs.seen();
+            seen.leading = leading(&jobs, &seen.leading);
+        }
         self.tell_job_changes(&jobs).await;
         for job in host.unreported_ends().await {
             self.report_end(&host, job).await;
@@ -148,17 +151,20 @@ impl Crew {
     }
 }
 
-/// The goals whose lead runs a job that would end with its conversation, each with when the
-/// latest of those started.
-fn leading(jobs: &[HostJob]) -> HashMap<String, Timestamp> {
+/// The goals whose lead runs a job that would end with its conversation, each with when this
+/// stretch of its jobs running began: when the earliest of them started, as it was at the look
+/// before (`before`) while one ran then. Starting another, and stopping the first after, must not
+/// keep the computer awake for longer; once none runs, the next one begins a stretch anew.
+fn leading(jobs: &[HostJob], before: &HashMap<String, Timestamp>) -> HashMap<String, Timestamp> {
     let mut leading = HashMap::new();
     for job in jobs {
         if let Some(JobOwner::Lead { goal }) = &job.owner
             && job.kind == HostJobKind::Job
             && job.state == HostJobState::Running
         {
-            let latest = leading.entry(goal.clone()).or_insert(job.started_at);
-            *latest = job.started_at.max(*latest);
+            let began = before.get(goal).copied().unwrap_or(job.started_at);
+            let earliest = leading.entry(goal.clone()).or_insert(began);
+            *earliest = job.started_at.min(*earliest);
         }
     }
     leading
@@ -167,11 +173,9 @@ fn leading(jobs: &[HostJob]) -> HashMap<String, Timestamp> {
 /// What a job ran or printed, as the lead is told it: the lead may be another account's Claude,
 /// so a line that looks like it holds a secret is left out, as a hand-in's reason leaves it out.
 pub(in crate::crew) fn without_secrets(text: &str) -> String {
-    text.lines()
-        .map(|line| match crate::teams::secrets::secret_line(line) {
-            Some(_) => LEFT_OUT,
-            None => line,
-        })
+    crate::teams::secrets::marked(text.lines())
+        .into_iter()
+        .map(|(line, is_secret)| if is_secret { LEFT_OUT } else { line })
         .collect::<Vec<_>>()
         .join("\n")
 }

@@ -112,7 +112,7 @@ fn read_matrix(
     goal: &str,
 ) -> Result<TeamGoalMatrixRecord, StoreError> {
     let cells = read_cells(conn, goal)?;
-    // Who set it last: 監工 when any cell is its own (the person setting cells sets them all).
+    // Who set it last: 駕駛員 when any cell is its own (the person setting cells sets them all).
     let (set_by, updated_at) = conn
         .query_row(
             "SELECT set_by, updated_at FROM team_goal_matrix WHERE goal_id = ?1 \

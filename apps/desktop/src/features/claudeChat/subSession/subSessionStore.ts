@@ -5,7 +5,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
-import type { Refusal } from './subSessionModel';
 
 /** Links kept across launches, the newest first; older ones are forgotten. */
 const MAX_LINKS = 300;
@@ -24,23 +23,17 @@ export interface SessionLink {
   id?: string;
 }
 
-/** What became of a start card: the tab it opened, or why it did not. */
-export interface StartRecord {
-  child: string | null;
-  refusal: Refusal | null;
-}
-
 interface SubSessionState {
   /** By the sub-session's CLI session id. */
   links: Record<string, SessionLink>;
   /** The title each sub-session was started with, by tab. */
   titles: Record<string, string>;
-  /** By `<parent tab>/<card item id>`. */
-  records: Record<string, StartRecord>;
+  /** Sessions a tab is being opened for here, as their start card said they started. */
+  adopting: Record<string, true>;
 }
 
 export const useSubSessionStore = create<SubSessionState>()(
-  persist(() => ({ links: {}, titles: {}, records: {} }), {
+  persist(() => ({ links: {}, titles: {}, adopting: {} }), {
     name: 'cm:sub-sessions',
     storage: createJSONStorage(() => localStorage),
     partialize: (state) => ({ links: state.links }),
@@ -61,18 +54,6 @@ function validLinks(persisted: unknown): Record<string, SessionLink> {
     kept[child] = { parent, title: title.slice(0, 200), at, ...(isAlias ? { id } : {}) };
   }
   return kept;
-}
-
-export const recordKey = (tabId: string, itemId: string) => `${tabId}/${itemId}`;
-
-export function keepRecord(tabId: string, itemId: string, record: StartRecord): void {
-  useSubSessionStore.setState((state) => ({
-    records: { ...state.records, [recordKey(tabId, itemId)]: record },
-  }));
-}
-
-export function useStartRecord(tabId: string, itemId: string): StartRecord | null {
-  return useSubSessionStore((state) => state.records[recordKey(tabId, itemId)] ?? null);
 }
 
 export function nameSubSession(tabId: string, title: string): void {
@@ -111,16 +92,26 @@ export function keepLink(child: string, link: SessionLink): void {
   });
 }
 
-/** Forgets what a closed tab had: its title and its cards' records. Links stay. */
+/** Forgets what a closed tab had: its title. Links stay. */
 export function forgetSubSessionTab(tabId: string): void {
   useSubSessionStore.setState((state) => {
+    if (!(tabId in state.titles)) return state;
     const { [tabId]: _title, ...titles } = state.titles;
-    const prefix = `${tabId}/`;
-    const records = Object.fromEntries(
-      Object.entries(state.records).filter(([key]) => !key.startsWith(prefix)),
-    );
-    return { titles, records };
+    return { titles };
   });
+}
+
+/** A tab is being opened here for `session`, or no longer is. */
+export function noteAdopting(session: string, isAdopting: boolean): void {
+  useSubSessionStore.setState((state) => {
+    if ((state.adopting[session] === true) === isAdopting) return state;
+    const { [session]: _was, ...others } = state.adopting;
+    return { adopting: isAdopting ? { ...others, [session]: true } : others };
+  });
+}
+
+export function useIsAdopting(session: string | null): boolean {
+  return useSubSessionStore((state) => session !== null && state.adopting[session] === true);
 }
 
 /** Forgets every link to or from a session that no longer exists. */

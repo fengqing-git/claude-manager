@@ -160,7 +160,7 @@ impl Crew {
                 "files",
                 "outside",
                 format!(
-                    "not reported yet: the lead and the user could not open these later (outside \
+                    "not reported yet: the pilot and the user could not open these later (outside \
                      the project's folders, or in a worktree that goes): {}. Copy what they need \
                      into {repository}/{DELIVERABLES}/{task}/ and name the copies; code you \
                      changed need not be named. Then report again.",

@@ -229,6 +229,7 @@
     "membership": "会员",
     "authSignedOut": "退出登录并显示登录界面",
     "authSignedOutOffline": "退出登录，且无法连接服务器",
+    "authEndedByServer": "服务器结束了登录（配对了 2 部手机）",
     "authSignedIn": "登录",
     "authSignedInOffline": "保持登录，但无法连接服务器",
     "authOnline": "恢复服务器连接",

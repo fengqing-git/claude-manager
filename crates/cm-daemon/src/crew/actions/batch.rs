@@ -28,7 +28,7 @@ enum Action {
     Continue,
 }
 
-/// What 監工's tools ask of a batch besides what `crew.batch` takes.
+/// What 駕駛員's tools ask of a batch besides what `crew.batch` takes.
 #[derive(Debug, Clone, Copy, Default)]
 pub(in crate::crew) struct Besides {
     /// `close` keeps the tasks' worktrees.
@@ -69,7 +69,7 @@ impl Crew {
         action: &Action,
         by: By,
     ) -> Vec<CrewBatchOutcome> {
-        // 監工 hears of many stops when it next speaks, not once for each.
+        // 駕駛員 hears of many stops when it next speaks, not once for each.
         let by = match by {
             By::You if matches!(action, Action::Stop) && tasks.len() > 1 => By::YouQuietly,
             by => by,

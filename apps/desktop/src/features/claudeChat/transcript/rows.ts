@@ -15,7 +15,7 @@ export type GroupRow = {
 };
 /** Calls whose work lives in the tasks panel: one line here, side by side ones sharing it. */
 export type TasksRow = { kind: 'tasks'; id: string; tools: readonly ToolItem[] };
-/** 監工's crew call as its own card; its smaller crew calls share a line. */
+/** 駕駛員's crew call as its own card; its smaller crew calls share a line. */
 export type CrewCardRow = { kind: 'crewCard'; id: string; tool: ToolItem };
 export type CrewStepsRow = { kind: 'crewSteps'; id: string; tools: readonly ToolItem[] };
 /**

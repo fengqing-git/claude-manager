@@ -48,7 +48,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Crew {
     /// `crew.inbox`.
-    pub(super) async fn inbox(&self, project: &str) -> Result<CrewInbox, ApiError> {
+    pub(crate) async fn inbox(&self, project: &str) -> Result<CrewInbox, ApiError> {
         self.project(project)?;
         Ok(CrewInbox {
             project: project.to_owned(),

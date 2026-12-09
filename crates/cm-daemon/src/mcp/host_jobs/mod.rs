@@ -6,6 +6,8 @@ mod alive;
 mod cleanup;
 mod connection;
 mod own;
+#[cfg(unix)]
+mod own_follow;
 mod queue;
 mod record;
 mod state;
@@ -30,7 +32,7 @@ use self::connection::{Live, caller_key, persist_owner};
 pub(crate) use self::own::{MAX_OWN_RUNNING, OwnStart, OwnStartError};
 use self::record::{
     CONNECTION_FILE, ConnectionNote, Marker, Record, has_marker, read_json, record_path, records,
-    remove_record, set_marker,
+    set_marker,
 };
 use self::state::{Around, describe, timestamp};
 use self::types::is_connection_id;
@@ -137,12 +139,7 @@ impl HostJobs {
                 continue;
             }
             for (name, record) in records(&folder.path) {
-                let alive = Alive::of(
-                    record.pid,
-                    record.start_us,
-                    &record.descendants,
-                    record.owns_group(self.started_ms),
-                );
+                let alive = Alive::of_record(&record, folder.instance.is_none(), self.started_ms);
                 if alive.holds(process) {
                     let around = self.around(&folder, is_open, Some(owner));
                     return Some(describe(&around, &name, &record));
@@ -208,12 +205,7 @@ impl HostJobs {
             return Err(StopJobError::NotRunning);
         }
         set_marker(&folder.path, &key.name, Marker::Stopped)?;
-        let alive = Alive::of(
-            record.pid,
-            record.start_us,
-            &record.descendants,
-            record.owns_group(self.started_ms),
-        );
+        let alive = Alive::of_record(&record, folder.instance.is_none(), self.started_ms);
         if !alive.is_empty() && !alive.end(STOP_GRACE) {
             return Err(StopJobError::StillRunning);
         }
@@ -243,7 +235,7 @@ impl HostJobs {
                     &record,
                 );
                 if !is_open && is_expired(&job, now) {
-                    remove_record(&folder.path, &name);
+                    self.forget_record(&folder, &name, &record);
                     continue;
                 }
                 is_empty = false;

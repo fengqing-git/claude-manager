@@ -155,8 +155,8 @@ impl Team {
         self.sub_sessions.open(account)
     }
 
-    /// The sub-sessions open in `account`. Tests of the fake build only.
-    #[cfg(all(feature = "fake", unix))]
+    /// What counts toward `account`'s limit of Claude's own work at once now: its open
+    /// sub-sessions and 協作's runs.
     pub(crate) fn sub_session_count(&self, account: InstanceId) -> usize {
         self.sub_sessions.count(account)
     }

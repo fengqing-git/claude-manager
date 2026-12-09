@@ -59,7 +59,7 @@ pub(crate) enum TakenUp {
 
 /// Why it cannot go on from here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Block {
+pub(super) enum Block {
     NoRecord,
     FolderGone,
 }
@@ -73,7 +73,7 @@ impl Block {
     }
 
     /// What a phone hears, without a path.
-    fn refusal(self) -> ApiError {
+    pub(super) fn refusal(self) -> ApiError {
         match self {
             Self::NoRecord => super::service::unknown_chat(),
             Self::FolderGone => ApiError::not_found("folder", "?"),
@@ -82,13 +82,13 @@ impl Block {
 }
 
 /// How it would go on.
-struct Plan {
-    owner: cm_model::InstanceId,
+pub(super) struct Plan {
+    pub(super) owner: cm_model::InstanceId,
     /// The folder to start in, as `chat.start` checks it.
-    cwd: String,
+    pub(super) cwd: String,
     /// What the daemon kept of it, when it kept anything.
     kept: Option<Kept>,
-    last: LaunchChoice,
+    pub(super) last: LaunchChoice,
 }
 
 fn model_id(instance: cm_proto::chat::InstanceId) -> cm_model::InstanceId {
@@ -234,7 +234,11 @@ impl ChatService {
 
     /// How `chat` would go on: under which account, in which folder, from what was kept.
     /// `ended` is the service's own conversation that ended, still readable.
-    async fn plan(&self, chat: &ChatRef, ended: Option<&Arc<Live>>) -> Result<Plan, Block> {
+    pub(super) async fn plan(
+        &self,
+        chat: &ChatRef,
+        ended: Option<&Arc<Live>>,
+    ) -> Result<Plan, Block> {
         if let Some(live) = ended {
             let status = live.runner.status().borrow().clone();
             let kept = Kept::of(Arc::clone(&live.host)).await;
@@ -321,7 +325,7 @@ impl ChatService {
 
     /// The folder to start in for `owner`, checked as `chat.start` checks one; a worktree that
     /// is gone gives way to its repository.
-    async fn start_in(
+    pub(super) async fn start_in(
         &self,
         owner: cm_model::InstanceId,
         cwd: &str,
@@ -341,7 +345,7 @@ impl ChatService {
     }
 
     /// A new host for the phone, as its own new conversation gets.
-    async fn phone_host(
+    pub(super) async fn phone_host(
         &self,
         owner: cm_model::InstanceId,
         cwd: &str,

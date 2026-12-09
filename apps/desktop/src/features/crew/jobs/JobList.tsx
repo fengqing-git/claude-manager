@@ -13,7 +13,7 @@ import styles from './Jobs.module.css';
 import { sortJobs } from './jobModel';
 import { StopJob } from './StopJob';
 
-/** What 監工 and members left running with `host`, and what of it has ended. */
+/** What 駕駛員 and members left running with `host`, and what of it has ended. */
 export function JobList({
   project,
   onOpen,

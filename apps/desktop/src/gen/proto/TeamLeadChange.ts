@@ -3,7 +3,7 @@ import type { TeamHandoverCause } from "./TeamHandoverCause";
 import type { TeamMemberName } from "./TeamMemberName";
 
 /**
- * The main conversation moved from one 監工 member to the next.
+ * The main conversation moved from one 駕駛員 member to the next.
  */
 export type TeamLeadChange = { from?: TeamMemberName, to: TeamMemberName, cause?: TeamHandoverCause, 
 /**

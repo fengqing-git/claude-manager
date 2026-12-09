@@ -37,7 +37,7 @@ tier?: string,
  */
 seats: number, 
 /**
- * What 監工 should know about it: what it is good at, what not to give it.
+ * What 駕駛員 should know about it: what it is good at, what not to give it.
  */
 note?: string, 
 /**

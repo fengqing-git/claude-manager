@@ -142,7 +142,7 @@ impl Pages {
 }
 
 impl Session {
-    fn list_key(&self, account: cm_chat_proto::InstanceId, background: bool) -> FeedKey {
+    pub(super) fn list_key(&self, account: cm_chat_proto::InstanceId, background: bool) -> FeedKey {
         FeedKey {
             account,
             background,
@@ -150,7 +150,7 @@ impl Session {
         }
     }
 
-    fn check_account(&self, account: cm_chat_proto::InstanceId) -> Result<(), ApiError> {
+    pub(super) fn check_account(&self, account: cm_chat_proto::InstanceId) -> Result<(), ApiError> {
         if self.shared.machine.has_account(account) == Some(false) {
             return Err(ApiError::NotFound {
                 what: Missing::Account,

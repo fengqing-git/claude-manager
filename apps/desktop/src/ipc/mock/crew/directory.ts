@@ -45,7 +45,7 @@ export function directoryHandlers(crew: CrewState) {
         createdAt: at,
         updatedAt: at,
       };
-      if (lead) crew.put(project, { name: '監工', worker: { account: lead }, isLead: true });
+      if (lead) crew.put(project, { name: '駕駛員', worker: { account: lead }, isLead: true });
       crew.projects.push(project);
       return crew.changedProject(project);
     },
@@ -99,7 +99,7 @@ export function directoryHandlers(crew: CrewState) {
       if (leadsOpenGoals !== undefined) project.leadsOpenGoals = leadsOpenGoals;
       if (maxOpenGoals !== undefined) {
         if (!Number.isInteger(maxOpenGoals) || maxOpenGoals < 1 || maxOpenGoals > MAX_OPEN_GOALS) {
-          throw refused('invalid_request', `leads may keep 1 to ${MAX_OPEN_GOALS} goals open`, {
+          throw refused('invalid_request', `pilots may keep 1 to ${MAX_OPEN_GOALS} goals open`, {
             field: 'maxOpenGoals',
             reason: 'range',
             limit: String(MAX_OPEN_GOALS),

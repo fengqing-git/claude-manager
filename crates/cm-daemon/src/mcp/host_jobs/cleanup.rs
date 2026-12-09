@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 
-use super::alive::Alive;
-use super::record::{End, RecordKind, record_path, records, remove_record, write_json};
+use super::alive::{Alive, ByGroup};
+use super::record::{End, Record, RecordKind, record_path, records, remove_record, write_json};
 use super::state::describe;
 use super::types::{HostJob, HostJobKind, HostJobState};
-use super::{HostJobs, STOP_GRACE, now_ms};
+use super::{Folder, HostJobs, STOP_GRACE, now_ms};
 
 /// How long an ended job stays listed.
 const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -38,6 +38,8 @@ impl HostJobs {
                     }
                     // Looking forgets what ended long ago.
                     jobs.scan();
+                    #[cfg(unix)]
+                    jobs.follow_own_left();
                 })
                 .await;
             })
@@ -54,8 +56,8 @@ impl HostJobs {
                 for (name, record) in records(&folder.path) {
                     let around = jobs.around(&folder, is_open, owner.as_ref());
                     let job = describe(&around, &name, &record);
-                    if job.state != HostJobState::Running && !job.is_lingering {
-                        remove_record(&folder.path, &name);
+                    if !job.is_active() {
+                        jobs.forget_record(&folder, &name, &record);
                     }
                 }
                 if !is_open {
@@ -64,6 +66,16 @@ impl HostJobs {
             }
         })
         .await;
+    }
+
+    /// Forgets a record, and with one of the daemon's own commands its log.
+    pub(super) fn forget_record(&self, folder: &Folder, name: &str, record: &Record) {
+        remove_record(&folder.path, name);
+        if folder.instance.is_none()
+            && let Some(own) = &self.own
+        {
+            super::own::remove_log(own, record);
+        }
     }
 
     /// Removes the folder of an ended connection that has no records left.
@@ -92,7 +104,11 @@ fn end_leftovers(folder: &Path, by_group: bool) {
         } else {
             &[]
         };
-        let by_group = by_group && !record.group_gone;
+        let by_group = if by_group && !record.group_gone {
+            ByGroup::Whole
+        } else {
+            ByGroup::No
+        };
         let alive = Alive::of(record.pid, record.start_us, marks, by_group);
         let is_over = alive.is_empty() || alive.end(STOP_GRACE);
         if !is_over {

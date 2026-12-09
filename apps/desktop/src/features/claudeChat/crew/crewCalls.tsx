@@ -1,4 +1,4 @@
-// What 監工's crew cards in a conversation draw from and lead to: the project's tasks as they are
+// What 駕駛員's crew cards in a conversation draw from and lead to: the project's tasks as they are
 // now, what each was called, and opening one beside the conversation (or in the middle). Outside
 // the 協作 page the cards have none of it, and read as plain records.
 import {

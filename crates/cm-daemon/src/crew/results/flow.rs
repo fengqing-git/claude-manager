@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn the_most_stuck_stage_is_where_most_waiting_adds_up() {
         let mut stages = STEPS.map(|step| (step, Waits::default()));
-        // One for 監工 since minute 0, three in the queue since minute 6: 10 against 12 at 10.
+        // One for 駕駛員 since minute 0, three in the queue since minute 6: 10 against 12 at 10.
         stages[slot(CrewFlowStep::Lead)].1.add(at(0));
         for _ in 0..3 {
             stages[slot(CrewFlowStep::Queue)].1.add(at(6));

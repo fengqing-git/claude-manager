@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use cm_remote::api::{
-    ApiError, ApiRequest, ApiResponse, CrewDelivery, CrewDeliveryState, CrewSent, Method, Missing,
+    ApiError, ApiRequest, ApiResponse, CrewBatchResult, CrewDelivery, CrewDeliveryState, CrewSent,
+    Method, Missing,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -41,6 +42,10 @@ enum CameTo {
         when: CrewDelivery,
         state: CrewDeliveryState,
     },
+    /// A task it made.
+    Task(String),
+    /// What became of each task: nothing in it changes.
+    Batch(CrewBatchResult),
 }
 
 /// What of `request` a repeat of it has too; `None` of one without a key.
@@ -61,6 +66,8 @@ pub(super) fn keyed(request: &ApiRequest) -> Option<Keyed> {
         }
         ApiRequest::CreateCrewProject(create) => &mut create.key,
         ApiRequest::AddCrewMember(add) => &mut add.key,
+        ApiRequest::ForkCrewTask(fork) => &mut fork.key,
+        ApiRequest::CrewBatch(batch) => &mut batch.key,
         _ => return None,
     };
     let key = std::mem::take(key);
@@ -89,8 +96,9 @@ impl Keyed {
         crews: &Arc<dyn Crews>,
         phone: PhoneId,
         method: Method,
+        crew2: bool,
     ) -> Option<Result<ApiResponse, ApiError>> {
-        let view = crews.view().ok()?;
+        let view = crews.view().ok()?.for_phone(crew2);
         let kept = match view.crew.kept_answer(&self.place(phone, method)).await {
             Ok(kept) => serde_json::from_str::<Kept>(&kept?).ok()?,
             // Whether it was done is not known: it is not done on the chance.
@@ -140,6 +148,8 @@ fn came_to(response: &ApiResponse) -> Option<CameTo> {
             when: sent.when,
             state: sent.state,
         },
+        ApiResponse::ForkCrewTask(task) => CameTo::Task(task.id.clone()),
+        ApiResponse::CrewBatch(result) => CameTo::Batch(result.clone()),
         _ => return None,
     })
 }
@@ -181,6 +191,12 @@ async fn answer(view: &View, method: Method, came_to: CameTo) -> Result<ApiRespo
                 task: Box::new(view.task(&task)),
             }))
         }
+        CameTo::Task(id) => {
+            let task = view.crew.task_view(&id).await;
+            let task = task.map_err(|error| to_phone(&error))?;
+            Ok(ApiResponse::ForkCrewTask(view.task(&task)))
+        }
+        CameTo::Batch(result) => Ok(ApiResponse::CrewBatch(result)),
     }
 }
 

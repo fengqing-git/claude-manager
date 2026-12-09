@@ -15,7 +15,7 @@ import styles from './StopWithTasks.module.css';
 
 const NONE: readonly CrewTask[] = [];
 
-/** What stopping a goal whole stops besides 監工: its tasks that work or wait. */
+/** What stopping a goal whole stops besides 駕駛員: its tasks that work or wait. */
 export function stoppedWith(goal: string, tasks: readonly CrewTask[]): readonly CrewTask[] {
   return tasks.filter(
     (task) => task.goal === goal && (task.state === 'working' || task.state === 'waiting'),
@@ -23,7 +23,7 @@ export function stoppedWith(goal: string, tasks: readonly CrewTask[]): readonly 
 }
 
 /**
- * Beside Stop while 監工's turn runs: stop the turn and the goal's tasks together. Its toast
+ * Beside Stop while 駕駛員's turn runs: stop the turn and the goal's tasks together. Its toast
  * lets the tasks go on again.
  */
 export function StopWithTasks({ goal }: { goal: CrewGoal }) {

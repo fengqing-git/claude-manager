@@ -22,8 +22,8 @@ use super::Crew;
 use super::directory::project_not_found;
 use crate::mcp::{HostJobKey, HostJobs, StopJobError};
 
-/// How long a lead's job keeps this computer awake, from its start: a server left running must
-/// not do so for good.
+/// How long a lead's jobs keep this computer awake, from when the first of a stretch of them
+/// running started: a server left running must not do so for good, nor one started after it.
 const AWAKE_FOR: SignedDuration = SignedDuration::from_hours(12);
 
 #[derive(Default)]
@@ -37,8 +37,8 @@ pub(super) struct Jobs {
 /// What the last looks at this computer's jobs found.
 #[derive(Default)]
 struct Seen {
-    /// Goals whose lead runs a job that would end with its conversation, with when the latest
-    /// of those started.
+    /// Goals whose lead runs a job that would end with its conversation, with when this stretch
+    /// of its jobs running began: it goes on while one runs at every look.
     leading: HashMap<String, Timestamp>,
     /// The jobs as last told; `None` before the first look.
     told: Option<HashMap<HostJobKey, CrewJob>>,
@@ -64,7 +64,7 @@ impl Crew {
     }
 
     /// `crew.jobs`: the project's running ones, then the latest ended ones, newest first.
-    pub(super) async fn jobs(&self, project: &str) -> Result<Vec<CrewJob>, ApiError> {
+    pub(crate) async fn jobs(&self, project: &str) -> Result<Vec<CrewJob>, ApiError> {
         if self.state().project(project).is_none() {
             return Err(project_not_found(project));
         }
@@ -92,7 +92,7 @@ impl Crew {
     }
 
     /// `crew.stopJob`, once its process is verified to be the job's.
-    pub(super) async fn stop_job(
+    pub(crate) async fn stop_job(
         self: &Arc<Self>,
         project: &str,
         job: &str,
@@ -141,6 +141,10 @@ impl Crew {
     pub(super) fn start_jobs(self: &Arc<Self>, shutdown: CancellationToken) {
         let crew = Arc::clone(self);
         tokio::spawn(async move {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                () = crew.stop_jobs_of_closed_tasks() => {}
+            }
             loop {
                 tokio::select! {
                     () = shutdown.cancelled() => return,

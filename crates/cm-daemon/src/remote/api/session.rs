@@ -20,10 +20,10 @@ use cm_remote::api::{
     Account, AccountAvatar, AccountAvatarQuery, AccountDetail, AccountOptions, AccountOptionsQuery,
     AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginCrewImage, BeginImage,
     ChatResumed, Computer, ComputerInfo, ComputerPlatform, CrewImageAdded, CrewProject, Folder,
-    FolderList, FollowCrewTask, GetAccountDetail, ListFolders, Method, Missing, NotificationPrefs,
-    PhoneCapabilities, PhoneCapability, PhoneCommand, ResumeConversation, SetCrewMemberImage,
-    StartAccount, StartConversation, StopAccount, UploadedCrewImage, UploadedImage, Visible,
-    WatchList, limits, mode_needs_full_access,
+    FolderList, FollowCrewTask, GetAccountDetail, Granted, ListFolders, Method, Missing,
+    NotificationPrefs, PhoneCapabilities, PhoneCapability, PhoneCommand, ResumeConversation,
+    SetCrewMemberImage, StartAccount, StartConversation, StopAccount, UploadedCrewImage,
+    UploadedImage, Visible, WatchChatPanel, WatchList, limits, mode_needs_full_access,
 };
 use tokio::task::AbortHandle;
 
@@ -34,6 +34,7 @@ use super::deferred::{StartIn, audited, start};
 use super::errors::to_phone;
 use super::gate::{self, Action};
 use super::reads;
+use super::served;
 use super::work::{Job, Work};
 use crate::remote::audit;
 use crate::remote::secrets::PhoneId;
@@ -42,6 +43,8 @@ use crate::remote::store::Keep;
 
 /// The phone's switches as they stand, for work that runs after its request was read.
 pub(crate) type Allowed = Arc<Mutex<PhoneCapabilities>>;
+/// What `computer.get` gave the session beyond the first version, likewise.
+pub(crate) type Given = Arc<Mutex<Granted>>;
 
 pub(crate) fn allowed_now(allowed: &Allowed) -> PhoneCapabilities {
     allowed
@@ -50,11 +53,16 @@ pub(crate) fn allowed_now(allowed: &Allowed) -> PhoneCapabilities {
         .clone()
 }
 
+pub(crate) fn given_now(given: &Given) -> Granted {
+    given.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 pub(crate) struct Session {
     pub(super) shared: Arc<Shared>,
     pub(super) phone: PhoneId,
     pub(super) name: String,
     pub(super) allowed: Allowed,
+    pub(super) given: Given,
     pub(super) keep: Keep,
     pub(super) wake: Wake,
     pub(super) work: Work,
@@ -65,6 +73,7 @@ pub(crate) struct Session {
     pub(super) accounts_feed: Option<super::accounts::AccountsFeed>,
     pub(super) crew: super::crew::CrewSession,
     pub(super) list: super::list::ListSession,
+    pub(super) panel: super::panel::PanelSession,
     is_forgotten: bool,
 }
 
@@ -80,6 +89,7 @@ impl Session {
             phone: context.phone,
             name: context.name.clone(),
             allowed: Arc::new(Mutex::new(PhoneCapabilities::none())),
+            given: Arc::new(Mutex::new(Granted::none())),
             keep: context.keep.clone(),
             work: Work::new(wake.clone()),
             wake,
@@ -90,12 +100,18 @@ impl Session {
             accounts_feed: None,
             crew: super::crew::CrewSession::default(),
             list: super::list::ListSession::default(),
+            panel: super::panel::PanelSession::default(),
             is_forgotten: false,
         }
     }
 
     pub(super) fn viewer(&self) -> PhoneViewer {
-        viewer_of(self.phone, &self.name, &allowed_now(&self.allowed))
+        viewer_of(
+            self.phone,
+            &self.name,
+            &allowed_now(&self.allowed),
+            &given_now(&self.given),
+        )
     }
 
     fn commander(&self) -> Commander {
@@ -103,6 +119,7 @@ impl Session {
             chats: Arc::clone(&self.shared.chats),
             notes: Arc::clone(&self.shared.notes),
             allowed: Arc::clone(&self.allowed),
+            given: Arc::clone(&self.given),
             phone: self.phone,
             name: self.name.clone(),
         }
@@ -136,7 +153,9 @@ impl Session {
         let Some(method) = Method::from_name(&request.method) else {
             return;
         };
-        let (action, instance, conversation) = match ApiRequest::decode(method, &request.body) {
+        let given = given_now(&self.given);
+        let decoded = ApiRequest::decode_granted(method, &request.body, &given);
+        let (action, instance, conversation) = match decoded {
             Ok(ApiRequest::Command(PhoneCommand { command, .. })) => {
                 match Action::of_command(&command.action) {
                     Some(action) => (
@@ -186,6 +205,29 @@ impl Session {
                 };
                 (action, Some(start.account), None)
             }
+            Ok(ApiRequest::ChatSetting(setting)) => (
+                Action::Setting,
+                Some(setting.chat.instance),
+                Some(setting.chat.session),
+            ),
+            Ok(ApiRequest::StopChatTask(stop)) => (
+                Action::StopTask,
+                Some(stop.chat.instance),
+                Some(stop.chat.session),
+            ),
+            Ok(ApiRequest::BranchChat(branch)) => (
+                Action::Branch,
+                Some(branch.chat.instance),
+                Some(branch.chat.session),
+            ),
+            Ok(ApiRequest::EndChat(end)) => (
+                Action::EndChat,
+                Some(end.chat.instance),
+                Some(end.chat.session),
+            ),
+            Ok(ApiRequest::RemoveWorktree(remove)) => {
+                (Action::Worktree, Some(remove.account), None)
+            }
             Ok(request) => match super::crew::logged(&request) {
                 Some((action, subject)) => (action, None, subject),
                 None => return,
@@ -204,11 +246,20 @@ impl Session {
     }
 }
 
-pub(super) fn viewer_of(phone: PhoneId, name: &str, allowed: &PhoneCapabilities) -> PhoneViewer {
+/// This phone as the conversations' other viewers see it, with what version 1 gives it and what
+/// its session was given beyond.
+pub(super) fn viewer_of(
+    phone: PhoneId,
+    name: &str,
+    allowed: &PhoneCapabilities,
+    given: &Granted,
+) -> PhoneViewer {
+    let mut capabilities = viewer_capabilities(allowed.contains(PhoneCapability::FullAccess));
+    capabilities.extend(given.chat().iter().copied());
     PhoneViewer {
         phone,
         name: name.to_owned(),
-        capabilities: viewer_capabilities(allowed.contains(PhoneCapability::FullAccess)),
+        capabilities,
     }
 }
 
@@ -229,6 +280,14 @@ fn platform() -> ComputerPlatform {
 }
 
 impl Computer for Session {
+    fn serves(&self, method: Method) -> bool {
+        served::serves(method)
+    }
+
+    fn granted(&mut self, granted: &Granted) {
+        *self.given.lock().unwrap_or_else(PoisonError::into_inner) = granted.clone();
+    }
+
     fn describe(&mut self, _hello: &ChatHello) -> Result<ComputerInfo, ApiError> {
         let machine = Arc::clone(&self.shared.machine);
         let allowed = Arc::clone(&self.allowed);
@@ -240,7 +299,10 @@ impl Computer for Session {
             } else {
                 Vec::new()
             };
-            let viewer = viewer_of(phone, &name, &capabilities);
+            // What it serves beyond version 1 too: the dispatcher keeps what the phone asked for.
+            let viewer = viewer_of(phone, &name, &capabilities, &Granted::none());
+            let mut offered = viewer.capabilities.clone();
+            offered.extend(served::CAPABILITIES);
             Ok(Answer::Described(ComputerInfo {
                 name: machine.name(),
                 platform: platform(),
@@ -248,12 +310,13 @@ impl Computer for Session {
                 chat: ChatHelloReply {
                     protocol: CHAT_PROTOCOL,
                     min_protocol: MIN_CHAT_PROTOCOL,
-                    capabilities: viewer.capabilities.clone(),
+                    capabilities: offered,
                     viewer: Some(viewer.reference()),
                 },
                 methods: Vec::new(),
                 capabilities: PhoneCapabilities::none(),
                 accounts,
+                features: served::FEATURES.to_vec(),
             }))
         })))
     }
@@ -364,7 +427,7 @@ impl Computer for Session {
     }
 
     fn chat_image(&mut self, query: ChatImageQuery) -> Result<ChatImageChunk, ApiError> {
-        let job = reads::image(Arc::clone(&self.shared.chats), query)?;
+        let job = reads::image(Arc::clone(&self.shared.chats), &self.viewer(), query)?;
         self.later(job)
     }
 
@@ -395,7 +458,7 @@ impl Computer for Session {
             Arc::clone(&self.shared.chats),
             Arc::clone(&self.shared.machine),
         );
-        let allowed = Arc::clone(&self.allowed);
+        let (allowed, given) = (Arc::clone(&self.allowed), Arc::clone(&self.given));
         let (keep, phone, name) = (self.keep.clone(), self.phone, self.name.clone());
         self.later(Job::Free(Box::pin(async move {
             let action = start_action(&request);
@@ -403,7 +466,7 @@ impl Computer for Session {
             let started = start(
                 chats,
                 machine,
-                &allowed,
+                (&allowed, &given),
                 phone,
                 &name,
                 request,
@@ -572,6 +635,48 @@ impl Computer for Session {
 
     fn unwatch_list(&mut self) {
         self.serve_unwatch_list();
+    }
+
+    fn chat(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        match request {
+            ApiRequest::ToolDetail(query) => {
+                let job = super::detail::tool_detail(
+                    Arc::clone(&self.shared.chats),
+                    self.viewer(),
+                    Arc::clone(&self.allowed),
+                    query,
+                );
+                self.later(job)
+            }
+            ApiRequest::TaskOutput(query) => {
+                let job = super::detail::task_output(
+                    Arc::clone(&self.shared.chats),
+                    Arc::clone(&self.allowed),
+                    query,
+                );
+                self.later(job)
+            }
+            ApiRequest::ChatPanel(get) => self.serve_panel(get),
+            ApiRequest::RefreshPanel(refresh) => self.serve_refresh_panel(refresh),
+            // Doing more in a conversation (P2).
+            ApiRequest::ChatSetting(change) => self.serve_setting(change),
+            ApiRequest::StopChatTask(stop) => self.serve_stop_task(stop),
+            ApiRequest::ChatFiles(query) => self.serve_files(query),
+            ApiRequest::BranchChat(branch) => self.serve_branch(branch),
+            ApiRequest::EndChat(end) => self.serve_end(end),
+            ApiRequest::ListWorktrees(list) => self.serve_list_worktrees(list),
+            ApiRequest::WorktreeStatus(query) => self.serve_worktree_status(query),
+            ApiRequest::RemoveWorktree(remove) => self.serve_remove_worktree(remove),
+            _ => Err(served::not_yet()),
+        }
+    }
+
+    fn watch_panel(&mut self, request: &WatchChatPanel) -> Result<(), ApiError> {
+        self.serve_watch_panel(request)
+    }
+
+    fn unwatch_panel(&mut self) {
+        self.serve_unwatch_panel();
     }
 }
 

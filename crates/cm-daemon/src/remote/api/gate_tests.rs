@@ -676,3 +676,60 @@ fn what_the_check_saw_goes_with_the_command() {
     let gone = checked_as(None, &command(send()));
     assert_eq!((gone.mode, gone.switching_to), (None, None));
 }
+
+fn sub_session_card() -> WaitingCard {
+    WaitingCard {
+        id: "request-9".to_owned(),
+        card: Card {
+            ask: CardAsk::SubSession {
+                title: "Fix CI".to_owned(),
+                prompt: String::new(),
+                folder: None,
+                is_worktree: false,
+                session: None,
+                refusal: None,
+            },
+            state: CardState::Pending,
+        },
+        since: None,
+    }
+}
+
+#[test]
+fn a_sub_session_is_skipped_with_answer_and_started_only_with_full_access() {
+    let mut state = live(PermissionModeId::Default);
+    state.cards = vec![sub_session_card()];
+    let skip = command(answer(
+        "request-9",
+        CardAnswer::SubSession { is_started: false },
+    ));
+    let start = command(answer(
+        "request-9",
+        CardAnswer::SubSession { is_started: true },
+    ));
+    assert_eq!(
+        check_command(&plain(), Some(&state), None, None, &skip),
+        Ok(())
+    );
+    assert_eq!(
+        check_command(&plain(), Some(&state), None, None, &start),
+        refused()
+    );
+    assert_eq!(
+        check_command(&full(), Some(&state), None, None, &start),
+        Ok(())
+    );
+    let without_answer = PhoneCapabilities::of(&[PhoneCapability::View, PhoneCapability::Send]);
+    assert_eq!(
+        check_command(&without_answer, Some(&state), None, None, &skip),
+        Err(ApiError::NotAllowed {
+            capability: PhoneCapability::Answer,
+        })
+    );
+    let mismatched = command(answer("request-9", allow(None)));
+    assert!(check_command(&full(), Some(&state), None, None, &mismatched).is_err());
+    assert_eq!(
+        Action::of_command(&start.action).map(Action::code),
+        Some("subSession")
+    );
+}

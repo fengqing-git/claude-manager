@@ -18,10 +18,7 @@ const MAX_READ: u32 = 5000;
 
 impl Crew {
     /// `crew.digest`.
-    pub(in crate::crew) async fn day_digest(
-        &self,
-        query: &CrewDigestQuery,
-    ) -> Result<CrewDigest, ApiError> {
+    pub(crate) async fn day_digest(&self, query: &CrewDigestQuery) -> Result<CrewDigest, ApiError> {
         let project = self.project(&query.project)?;
         let (from, to) = bounds(&Zoned::now(), query.day)?;
         let id = query.project.clone();

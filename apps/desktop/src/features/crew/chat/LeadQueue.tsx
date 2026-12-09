@@ -32,7 +32,7 @@ interface Unread {
   /** Its entry in the conversation's queue; null before it is there. */
   entry: string | null;
   text: string;
-  /** The daemon's own words to 監工, in place of a bubble. */
+  /** The daemon's own words to 駕駛員, in place of a bubble. */
   note: LeadNoteKind | null;
   /** With an `opened` note: whose goal opened it, and its brief. */
   opened?: OpenedBy | undefined;
@@ -52,7 +52,7 @@ function noteOf({ notes, said, opened }: LeadNotes): Pick<Unread, 'note' | 'open
 /**
  * The messages nobody read yet, at the end of the conversation: the person's, and a goal's first,
  * as outlined bubbles, each with where it is on its way and for how long. Until it is handed to
- * Claude the person's own goes back into the box; until it is read 監工's turn can be stopped for
+ * Claude the person's own goes back into the box; until it is read 駕駛員's turn can be stopped for
  * it. A message sent opens into place, and one that goes (read, or withdrawn) fades and folds away.
  */
 export function LeadQueue({
@@ -61,7 +61,7 @@ export function LeadQueue({
   onEmpty,
 }: {
   chatKey: string;
-  /** With 監工, whose turn may be stopped: its goal, and what the person told it. */
+  /** With 駕駛員, whose turn may be stopped: its goal, and what the person told it. */
   goal?: { id: string; said: Placed };
   /** The keyboard was here and nothing is left to take back: where it goes. */
   onEmpty: () => void;

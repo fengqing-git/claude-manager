@@ -5,6 +5,7 @@
 mod card;
 mod cut;
 mod label;
+mod sub_session;
 mod tool;
 mod turn;
 
@@ -14,6 +15,10 @@ pub use card::{
 };
 pub use cut::PLUGIN_INPUT_CHARS;
 pub use label::{answer_from_label, answer_label, label_words};
+pub use sub_session::{
+    MAX_SUB_SESSION_TASK_CHARS, MAX_SUB_SESSION_TITLE_CHARS, SubSessionOutcome, sub_session_ask,
+    title_line,
+};
 pub use tool::{
     ToolOutcome, ToolTarget, ended_call, is_isolation_refusal, started_call, tool_category,
     tool_target,

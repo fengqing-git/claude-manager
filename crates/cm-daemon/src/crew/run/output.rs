@@ -90,6 +90,7 @@ impl Crew {
                 self.edit(id, |task| {
                     task.live.is_chat_busy = false;
                     task.live.is_restricted = false;
+                    task.live.is_unsandboxed = false;
                     task.live.last_tool = None;
                     task.live.last_output_at = None;
                     if task.session.is_some() && session.is_some() {
@@ -169,6 +170,9 @@ impl Crew {
             Output::Heard => self.heard_from(id),
             Output::Silent { minutes } => self.fell_silent(id, minutes).await,
             Output::Restricted(is_restricted) => self.restricted(id, is_restricted),
+            Output::Sandboxed(is_sandboxed) => {
+                self.edit(id, |task| task.live.is_unsandboxed = !is_sandboxed);
+            }
         }
     }
 

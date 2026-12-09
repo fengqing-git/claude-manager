@@ -11,7 +11,7 @@ export interface CrewSearch {
   /** A goal, or `new` for one to start. */
   goal?: string;
   task?: string;
-  /** Where the task shows: beside 監工's conversation unless it was opened in the middle. */
+  /** Where the task shows: beside 駕駛員's conversation unless it was opened in the middle. */
   at?: 'middle';
 }
 

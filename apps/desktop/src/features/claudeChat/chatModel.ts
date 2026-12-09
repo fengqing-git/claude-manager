@@ -113,6 +113,8 @@ export type ChatItem =
       ref?: string;
       /** It waited in the list until a turn ended. */
       fromQueue?: true;
+      /** What sub-sessions reported back, passed on by the background service. */
+      isReport?: true;
     }
   | { kind: 'assistant'; id: string; text: string }
   | { kind: 'thinking'; id: string; text: string; startedAt: number; endedAt: number }
@@ -136,6 +138,8 @@ export type ChatItem =
       settled?: Settled;
       /** Nobody answered it while the plugin's hook could wait: it moved to the terminal by itself. */
       isExpired?: true;
+      /** Answered here, and still waiting: what came of it only the daemon can say. */
+      isAnswering?: true;
     }
   | {
       kind: 'notice';

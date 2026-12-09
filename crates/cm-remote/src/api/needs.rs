@@ -14,8 +14,14 @@
 //! send. The modes that need full access leave no permission request to answer either, so they
 //! need the switch to answer too. Every match here names each kind, so that one the chat contract
 //! adds does not slip through as harmless: nothing builds until someone decides what it needs.
+//!
+//! What changes a conversation beyond a message needs all four switches wherever it stands: a
+//! slash command, the effort, and starting a sub-session Claude asked for (`remote.md`, 第二期
+//! 契約). Skipping a card needs only the switch to answer.
 
-use cm_chat_proto::{CardAnswer, ChatAction, PermissionDecision, PermissionModeId, PlanDecision};
+use cm_chat_proto::{
+    CardAnswer, ChatAction, PermissionDecision, PermissionModeId, PlanDecision, is_slash_command,
+};
 
 use super::capability::{
     ANSWER, ANSWER_WITH_FULL_ACCESS, PhoneCapabilities, PhoneCapability, SEND, SEND_AND_ANSWER,
@@ -56,10 +62,11 @@ pub fn mode_needs_answer(mode: PermissionModeId) -> bool {
 /// [`capabilities_in_mode`].
 pub fn action_capabilities(action: &ChatAction) -> &'static [PhoneCapability] {
     match action {
+        ChatAction::Send { text, .. } if is_slash_command(text) => SEND_AND_ANSWER_WITH_FULL_ACCESS,
+        ChatAction::SetEffort { .. } => SEND_AND_ANSWER_WITH_FULL_ACCESS,
         ChatAction::Send { .. }
         | ChatAction::Stop
         | ChatAction::SetModel { .. }
-        | ChatAction::SetEffort { .. }
         | ChatAction::Unqueue { .. }
         | ChatAction::Retry => SEND,
         ChatAction::SetMode { mode, .. } => mode_capabilities(Some(*mode)),
@@ -83,9 +90,10 @@ pub fn answer_capabilities(answer: &CardAnswer) -> &'static [PhoneCapability] {
                 ANSWER_WITH_FULL_ACCESS
             }
         },
-        CardAnswer::Question { .. } | CardAnswer::SubSession { .. } | CardAnswer::Terminal => {
-            ANSWER
-        }
+        CardAnswer::SubSession { is_started: true } => SEND_AND_ANSWER_WITH_FULL_ACCESS,
+        CardAnswer::Question { .. }
+        | CardAnswer::SubSession { is_started: false }
+        | CardAnswer::Terminal => ANSWER,
         CardAnswer::Plan { decision } => match decision {
             PlanDecision::Approve { then } if !mode_needs_full_access(*then) => ANSWER,
             PlanDecision::KeepPlanning { .. } => ANSWER,
@@ -106,6 +114,9 @@ pub fn capabilities_in_mode(
     action: &ChatAction,
     current: PermissionModeId,
 ) -> &'static [PhoneCapability] {
+    if action_capabilities(action) == SEND_AND_ANSWER_WITH_FULL_ACCESS {
+        return SEND_AND_ANSWER_WITH_FULL_ACCESS;
+    }
     if mode_needs_full_access(current) {
         return match action {
             ChatAction::Send { .. } | ChatAction::Retry => SEND_AND_ANSWER_WITH_FULL_ACCESS,

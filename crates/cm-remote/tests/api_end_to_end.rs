@@ -124,6 +124,7 @@ fn a_phone_follows_and_drives_a_conversation_through_the_channel() {
             protocol: 1,
             capabilities: Capability::V1.to_vec(),
         },
+        features: Vec::new(),
     };
     let Ok(ApiResponse::GetComputer(info)) = remote.call(hello) else {
         panic!("expected the description");
@@ -281,6 +282,7 @@ fn a_request_beyond_the_phones_concurrency_is_answered_busy() {
             protocol: 1,
             capabilities: Vec::new(),
         },
+        features: Vec::new(),
     };
     assert!(remote.call(hello).is_ok());
     for _ in 0..=limits::MAX_CONCURRENT_REQUESTS {
@@ -324,6 +326,7 @@ fn a_phone_learns_its_name_sees_who_answered_and_takes_a_queued_message_back() {
             protocol: 1,
             capabilities: Capability::V1.to_vec(),
         },
+        features: Vec::new(),
     };
     let Ok(ApiResponse::GetComputer(info)) = remote.call(hello) else {
         panic!("expected the description");

@@ -1,4 +1,4 @@
-// How soon 監工 needs the answer, on the question's card: a word when it is not of normal
+// How soon 駕駛員 needs the answer, on the question's card: a word when it is not of normal
 // urgency, and by when in plain words, in amber as it nears and in red once it passed.
 import { Clock3 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';

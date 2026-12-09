@@ -209,7 +209,8 @@ impl Run<'_> {
                     .get("threadSettings")
                     .and_then(|settings| settings.get("sandboxPolicy"));
                 if let Some(policy) = policy {
-                    self.sandbox_is(open::is_restricted(policy)).await;
+                    self.sandbox_is(open::is_restricted(policy), open::is_sandboxed(policy))
+                        .await;
                 }
                 None
             }

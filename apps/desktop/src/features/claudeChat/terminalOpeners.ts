@@ -1,4 +1,4 @@
-// Where a conversation's terminal shows when it is not a tab's own pane: a 監工 conversation on the
+// Where a conversation's terminal shows when it is not a tab's own pane: a 駕駛員 conversation on the
 // 協作 page turns to its lead's terminal in its own place. Every "show the terminal" of the chat (a
 // card that moved there, a command that draws there, the MCP panel's link) asks here first.
 import { useEffect } from 'react';

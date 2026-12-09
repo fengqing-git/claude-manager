@@ -91,7 +91,7 @@ async fn records(daemon: &Daemon) -> Result<Vec<FolderRecord>, String> {
 }
 
 const NOT_THE_PROJECTS: &str = "the folder is no longer one of the project's, so it is not given \
-    to its leads; add it to the project again, or share it with this account";
+    to its pilots; add it to the project again, or share it with this account";
 
 /// `project`: the project's folders now.
 pub(super) async fn access(

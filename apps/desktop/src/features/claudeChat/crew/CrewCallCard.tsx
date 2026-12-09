@@ -224,7 +224,7 @@ function LandCard({ tool }: { tool: ToolItem }) {
 }
 
 /**
- * One of 監工's calls that matters to the person, as a quiet card in plain words: tasks handed
+ * One of 駕駛員's calls that matters to the person, as a quiet card in plain words: tasks handed
  * out, taken in, a conflict, an answer, what a task waits for, the goal landed, a lineup proposed.
  */
 export function CrewCallCard({ tool }: { tool: ToolItem }) {

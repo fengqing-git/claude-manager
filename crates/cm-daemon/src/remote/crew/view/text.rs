@@ -2,7 +2,7 @@
 //! say it: what is in a task's worktree by its path in the repository, what is in a project's
 //! folder from that folder's name on, the home folder as `~`. What a program or a provider said
 //! (an error, why a worktree stays) loses every other path, address and link's details too, and
-//! each line that looks like it holds a key, token or password.
+//! each line that looks like it holds a key, token or password, a private key's every line.
 //! Words are cut on a character boundary.
 
 use std::borrow::Cow;
@@ -11,7 +11,7 @@ use std::path::Path;
 use cm_chat_proto::limits::cut_bytes;
 use cm_remote::api::{CrewText, mask_email};
 
-use crate::teams::secrets::secret_line;
+use crate::teams::secrets::marked;
 
 /// A longer word of a program's is none to read.
 const MAX_WORD_BYTES: usize = 1024;
@@ -90,11 +90,43 @@ impl Places {
         cut_bytes(&self.plain_words(text), most).to_owned()
     }
 
+    /// What a command printed, or ran, as a tool's output reads: places as a phone reads them,
+    /// and each line that looks like it holds a key, token or password left out, a private
+    /// key's every line.
+    pub(crate) fn output(&self, text: &str) -> String {
+        let words = self.words(text);
+        let mut shown = String::with_capacity(words.len());
+        for (line, is_secret) in marked(words.split_inclusive('\n')) {
+            if is_secret {
+                shown.push_str(if line.ends_with('\n') { "…\n" } else { "…" });
+            } else {
+                shown.push_str(line);
+            }
+        }
+        shown
+    }
+
+    /// [`Self::output`] of lines read together, as a hunk's: a private key's lines are left out
+    /// though each comes on its own.
+    pub(crate) fn output_lines(&self, lines: &[String]) -> Vec<String> {
+        let words: Vec<String> = lines.iter().map(|line| self.words(line)).collect();
+        marked(words.iter().map(String::as_str))
+            .into_iter()
+            .map(|(line, is_secret)| {
+                if is_secret {
+                    "…".to_owned()
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect()
+    }
+
     fn plain_words(&self, text: &str) -> String {
         let words = self.words(text);
         let mut plain = String::with_capacity(words.len());
-        for line in words.split_inclusive('\n') {
-            if secret_line(line).is_some() {
+        for (line, is_secret) in marked(words.split_inclusive('\n')) {
+            if is_secret {
                 plain.push_str(if line.ends_with('\n') { "…\n" } else { "…" });
             } else {
                 plain_line(line, &mut plain);
@@ -503,6 +535,32 @@ mod tests {
             "401 from the provider\n…\ntry again"
         );
         assert_eq!(places.plain(&format!("bad {key}"), 500), "…");
+    }
+
+    #[test]
+    fn no_line_of_a_private_key_is_said() {
+        let places = places();
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
+        let said = format!("-----BEGIN PRIVATE KEY-----\n{body}\n-----END PRIVATE KEY-----\nok");
+        assert_eq!(places.plain(&said, 500), "…\n…\n…\nok");
+        assert_eq!(places.output(&said), "…\n…\n…\nok");
+    }
+
+    #[test]
+    fn no_line_of_a_private_key_in_a_hunk_is_said() {
+        let places = places();
+        let lines = [
+            " [server]",
+            "+-----BEGIN PRIVATE KEY-----",
+            "+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7",
+            "+-----END PRIVATE KEY-----",
+            "+port = 22",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            places.output_lines(&lines),
+            [" [server]", "…", "…", "…", "+port = 22"]
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::process::Command;
 
 use cm_platform::ProcessIdentity;
 
+use super::alive::ByGroup;
 use super::connection::JobsConnection;
 use super::record::{End, Record, RecordKind, write_json};
 use super::*;
@@ -238,7 +239,7 @@ async fn after_a_restart_ends_only_what_is_still_the_recorded_process() {
         job.state == HostJobState::Exited && job.cause == Some(EndCause::ConnectionEnded)
     }));
     assert_eq!(listed.len(), 2);
-    Alive::of(reused, start_of(reused), &[], false).end(Duration::from_secs(1));
+    Alive::of(reused, start_of(reused), &[], ByGroup::No).end(Duration::from_secs(1));
 }
 
 #[tokio::test]

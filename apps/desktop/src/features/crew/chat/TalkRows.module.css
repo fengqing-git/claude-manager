@@ -1,4 +1,4 @@
-/* 監工's head: a 32px tile, its name and a quiet line, the answer under the name. */
+/* 駕駛員's head: a 32px tile, its name and a quiet line, the answer under the name. */
 .head {
   position: relative;
   display: flex;
@@ -15,7 +15,7 @@
   animation: var(--motion-row-in);
 }
 
-/* The tile hangs beside what 監工 says, which stands indented under the name. */
+/* The tile hangs beside what 駕駛員 says, which stands indented under the name. */
 .tile.tile.tile {
   --_size: 32px;
   position: absolute;

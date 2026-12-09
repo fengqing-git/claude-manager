@@ -1,6 +1,7 @@
 //! The work behind what a phone reads of a conversation: opening it, paging back, a whole text,
 //! a piece of an image, and saying it saw it. What comes back goes through [`super::shown`] on
-//! its way out, and a whole text or an image a phone may not read never reaches the service.
+//! its way out, and a whole text or an image a phone may not read never reaches the service. A
+//! picture a tool gave back ([`super::detail`]) is read only by a phone shown tool calls whole.
 
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ use super::chats::{Chats, PhoneViewer};
 use super::deferred::{smaller_chunk, smaller_text};
 use super::errors::to_phone;
 use super::shown::attachment_note::without_attachment_note;
-use super::shown::{self, ShownFeed, Streaming};
+use super::shown::{self, ShownFeed, Sight, Streaming};
 use super::work::Job;
 use crate::crew::without_command;
 use crate::remote::service::Answer;
@@ -28,7 +29,7 @@ pub(super) fn open(chats: Arc<dyn Chats>, viewer: PhoneViewer, request: OpenChat
             .open(&viewer, request)
             .await
             .map_err(|error| to_phone(&error))?;
-        let mut streaming = Streaming::of(chats.is_crews(&chat));
+        let mut streaming = Streaming::of(chats.is_crews(&chat), Sight::of(&viewer));
         let opened = streaming.opened(opened);
         let epoch = match &opened {
             ChatOpened::Snapshot(snapshot) => snapshot.epoch.clone(),
@@ -50,7 +51,7 @@ pub(super) fn items(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ChatItems
             .items(&viewer, query)
             .await
             .map_err(|error| to_phone(&error))?;
-        let page = shown::page(page, is_crews);
+        let page = shown::page(page, is_crews, Sight::of(&viewer));
         Ok(Answer::ready(ApiResponse::ChatItems(page)))
     }))
 }
@@ -59,7 +60,7 @@ pub(super) fn items(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ChatItems
 pub(super) fn item_text(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ItemTextQuery) -> Job {
     Job::Free(Box::pin(async move {
         let held = chats.item(&query.chat, &query.item).await;
-        if !shown::may_read_text(held.as_ref(), &query.item) {
+        if !shown::may_read_text(held.as_ref(), &query.item, Sight::of(&viewer)) {
             return Err(ApiError::NotFound {
                 what: Missing::Item,
             });
@@ -107,8 +108,18 @@ async fn persons_text(
     limits::item_text_page(cut.as_deref().unwrap_or(&shown), query.offset)
 }
 
-/// Only an id that can name nothing but a person's image reaches the service.
-pub(super) fn image(chats: Arc<dyn Chats>, query: ChatImageQuery) -> Result<Job, ApiError> {
+/// Only an id that can name nothing but a person's image reaches the service; one of a picture a
+/// tool gave back is read here, for a phone shown tool calls whole.
+pub(super) fn image(
+    chats: Arc<dyn Chats>,
+    viewer: &PhoneViewer,
+    query: ChatImageQuery,
+) -> Result<Job, ApiError> {
+    if Sight::of(viewer) == Sight::Full
+        && let Some(job) = super::detail::tool_image(&chats, &query)
+    {
+        return Ok(job);
+    }
     if !shown::may_read_image(&query.image) {
         return Err(ApiError::NotFound {
             what: Missing::Image,
@@ -159,6 +170,7 @@ mod tests {
                 images: Vec::new(),
                 from_queue: false,
                 is_automatic: true,
+                is_report: false,
                 reference: None,
             },
         }]);

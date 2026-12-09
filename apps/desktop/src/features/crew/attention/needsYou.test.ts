@@ -50,11 +50,11 @@ describe('what newly needs the person', () => {
     expect(watch.isNew(known)).toBe(false);
   });
 
-  it('says nothing of what is 監工’s to handle', () => {
+  it('says nothing of what is 駕駛員’s to handle', () => {
     expect(new NeedsWatch(START).isNew(task({ state: 'done', next: 'lead' }))).toBe(false);
   });
 
-  it('is a command 監工 passed on since the app started, though it was asked before', () => {
+  it('is a command 駕駛員 passed on since the app started, though it was asked before', () => {
     const watch = new NeedsWatch(START);
     const command = { ...question('q1', -15), to: 'lead' as const, kind: 'command' as const };
     const withLead = task({ since: at(-15), next: 'lead', question: command });

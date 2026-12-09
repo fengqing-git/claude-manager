@@ -1,4 +1,4 @@
-//! Rests of a model family, rests the readings end early, and a 監工 waking a member
+//! Rests of a model family, rests the readings end early, and a 駕駛員 waking a member
 //! (`docs/crew.md`〈失敗〉).
 
 use cm_proto::{
@@ -169,7 +169,7 @@ async fn a_rest_the_readings_since_say_is_over_has_a_task_try() {
     assert_eq!(resumed.spec.task, task);
 }
 
-/// TVY9XSW8: the 監工 has a resting member try now.
+/// TVY9XSW8: the 駕駛員 has a resting member try now.
 #[tokio::test(start_paused = true)]
 async fn the_lead_wakes_a_member_at_a_limit_and_only_that() {
     let fixture = fixture().await;

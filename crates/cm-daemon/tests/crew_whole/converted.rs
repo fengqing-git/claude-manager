@@ -56,7 +56,7 @@ struct Old {
 }
 
 impl Old {
-    /// Its team: 監工, 程式設計 done by Codex and Lucky, one goal, and two tasks of it.
+    /// Its team: 駕駛員, 程式設計 done by Codex and Lucky, one goal, and two tasks of it.
     fn write(&self, state: &Path) {
         let at = Timestamp::from_second(1_790_000_000).unwrap();
         let mut store = Store::open(state).unwrap();

@@ -1,0 +1,42 @@
+{
+  "inView": {
+    "context": "context",
+    "model": "model",
+    "effort": "model",
+    "cost": "usage",
+    "usage": "usage"
+  },
+  "terminalScreens": [
+    "add-dir",
+    "agents",
+    "bug",
+    "chrome",
+    "config",
+    "doctor",
+    "feedback",
+    "help",
+    "hooks",
+    "ide",
+    "install-github-app",
+    "install-slack-app",
+    "keybindings",
+    "login",
+    "logout",
+    "mcp",
+    "memory",
+    "mobile",
+    "output-style",
+    "permissions",
+    "plugin",
+    "release-notes",
+    "remote-env",
+    "resume",
+    "rewind",
+    "settings",
+    "skills",
+    "status",
+    "tasks",
+    "theme",
+    "vim"
+  ]
+}

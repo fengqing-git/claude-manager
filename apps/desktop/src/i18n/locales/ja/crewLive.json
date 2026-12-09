@@ -65,7 +65,7 @@
       "said": "{helper} から新しいメッセージ",
       "step": "{helper}：{step}",
       "output": "{helper} に新しい出力があります",
-      "toLead": "{helper} が監督にメッセージを送りました"
+      "toLead": "{helper} がパイロットにメッセージを送りました"
     },
     "working": "作業中",
     "plan": {

@@ -1,4 +1,4 @@
-//! A hand-in 監工 asks for where the project asks before landing: as a goal's landing does, it
+//! A hand-in 駕駛員 asks for where the project asks before landing: as a goal's landing does, it
 //! waits for the person, who hands the task in themselves (`docs/crew.md`〈交件〉). Their own
 //! merge, in the app or on a phone, hands in at once, as their own landing lands at once.
 
@@ -11,12 +11,12 @@ use crate::crew::board::Task;
 use crate::crew::board::record::{from_json, json};
 use crate::crew::{Crew, State};
 
-/// What 監工 is told when its merge waits for the person.
+/// What 駕駛員 is told when its merge waits for the person.
 pub(in crate::crew) const ASKS_FIRST: &str = "the project asks before handing in: it waits for \
     the person, who sees the hand-in command and hands it in from the app. Do not merge it \
     again; tell the person it is ready";
 
-/// 監工's merge of a task that the person has yet to say yes to.
+/// 駕駛員's merge of a task that the person has yet to say yes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::crew) struct HandInAsk {
@@ -62,7 +62,7 @@ impl State {
 }
 
 impl Crew {
-    /// Whether the merge waits for the person instead of handing the task in: 監工's, of a task
+    /// Whether the merge waits for the person instead of handing the task in: 駕駛員's, of a task
     /// it could merge, in a project that hands work in and asks before landing.
     pub(in crate::crew) fn asks_before_hand_in(&self, id: &str, by: By) -> bool {
         if by != By::Lead {

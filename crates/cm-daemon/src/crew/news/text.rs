@@ -1,4 +1,4 @@
-//! The words 監工 reads. What members wrote stands between random boundaries, marked as data:
+//! The words 駕駛員 reads. What members wrote stands between random boundaries, marked as data:
 //! nothing in it is an instruction, and it cannot end its own block.
 
 use super::News;
@@ -292,7 +292,7 @@ fn entry(news: &News, boundary: &str) -> String {
         }
         News::Converted { text, tasks, more } => converted(text, tasks, *more, boundary),
         News::MovedIn { from, title, tasks } => format!(
-            "The lead of goal {} ({from}) moved these tasks to this goal: {}. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
+            "The pilot of goal {} ({from}) moved these tasks to this goal: {}. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
             quoted(title),
             named(tasks)
         ),

@@ -228,7 +228,7 @@ class Repos(unittest.TestCase):
 
     def run_helper(self, command, *arguments, env=None):
         environment = {key: value for key, value in os.environ.items()
-                       if not key.startswith(("GIT_", "CM_EXPORT_TEST_"))}
+                       if not key.startswith(("GIT_", "CM_EXPORT_TEST_", ex.DENY_ENV))}
         environment.update(env or {})
         extra = [] if command == "check" else ["--public", str(self.public)]
         return subprocess.run([sys.executable, "-I", str(HELPER), command, "--private", str(self.private), *extra,
@@ -246,6 +246,13 @@ class Repos(unittest.TestCase):
 
     def public_log(self, ref="HEAD"):
         return git(self.public, "log", "--format=%H|%an|%ae|%cn|%ce|%B%x00", ref).split("\0")
+
+    def private_deny(self, text):
+        """Puts the deny list in its private home, the git common dir's info/."""
+        path = self.private / ".git" / "info" / ex.DENY_NAME
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+        return path
 
 
 class Export(Repos):
@@ -369,6 +376,66 @@ class Export(Repos):
             self.assertEqual(result.returncode, 1, command)
             self.assertIn(f"{ex.FOREIGN_FILE}:1: '0565af0' is not a full lowercase commit SHA", result.stderr)
         self.assertFalse(self.public.exists())
+
+
+class DenyLocation(Repos):
+    """The deny list moves out of version control; until it has, the tracked copy still counts."""
+
+    def test_the_private_copy_wins_over_the_tracked_one(self):
+        self.private_deny("other\tgrey-owl\n")
+        self.write({"src/leak.rs": f"// {CODENAME}\n"})
+        self.commit()
+        self.assertEqual(self.run_helper("check").returncode, 0)
+        self.write({"src/leak.rs": "// grey-owl\n"})
+        self.commit()
+        result = self.run_helper("check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("src/leak.rs:1: other: grey-owl", result.stderr)
+
+    def test_the_tracked_copy_counts_until_it_moves(self):
+        result = self.run_helper("check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"read from the tracked {ex.DENY_FILE}; move it to", result.stderr)
+        git(self.private, "rm", "-q", ex.DENY_FILE)
+        self.commit()
+        result = self.run_helper("check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("private deny list", result.stderr)
+        self.assertIn("is missing", result.stderr)
+        self.private_deny(f"codename\t{CODENAME}\n")
+        result = self.run_helper("check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("tracked", result.stderr)
+        self.write({"src/leak.rs": f"// {CODENAME}\n"})
+        self.commit()
+        self.assertIn("src/leak.rs:1: codename", self.export().stderr)
+        self.assertFalse(self.public.exists())
+
+    def test_the_environment_names_another_place_and_then_only_that_counts(self):
+        elsewhere = self.folder / "deny.txt"
+        result = self.run_helper("check", env={ex.DENY_ENV: str(elsewhere)})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"the private deny list {elsewhere} is missing", result.stderr)
+        elsewhere.write_text("other\tgrey-owl\n")
+        self.write({"src/leak.rs": "// grey-owl\n"})
+        self.commit()
+        result = self.run_helper("check", env={ex.DENY_ENV: str(elsewhere)})
+        self.assertIn("src/leak.rs:1: other: grey-owl", result.stderr)
+        self.assertIn("must be an absolute path", self.run_helper("check", env={ex.DENY_ENV: "deny.txt"}).stderr)
+
+    def test_push_reads_the_private_copy(self):
+        self.assertEqual(self.export().returncode, 0)
+        remote = self.folder / "remote.git"
+        git(self.folder, "init", "-q", "--bare", str(remote))
+        git(self.public, "remote", "set-url", "origin", str(remote))
+        env = {ex.TEST_REMOTE: str(remote), ex.TEST_LOGIN: ex.IDENTITY_NAME}
+        (self.private / ex.DENY_FILE).unlink()
+        result = self.run_helper("push", env=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is missing", result.stderr)
+        self.private_deny(f"codename\t{CODENAME}\n")
+        result = self.run_helper("push", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class Push(Repos):

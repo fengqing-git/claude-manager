@@ -1,4 +1,4 @@
-// How a person's message reaches 監工 while its turn runs, as the daemon does it (docs/crew.md,
+// How a person's message reaches 駕駛員 while its turn runs, as the daemon does it (docs/crew.md,
 // 使用者說話立刻回): into Claude Code's box at once, read at its next step; a command that runs is
 // moved to the background for it; a turn that still does not read it is stopped. A task's member
 // reads it at its next step, and nothing is done to its turn. Quicker here than there.

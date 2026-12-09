@@ -25,7 +25,7 @@ folders: Array<string>,
  */
 members: Array<CrewMember>, capacities: Array<CrewCapacity>, 
 /**
- * 合併前問我: 監工 asks before it lands a goal on the work branch.
+ * 合併前問我: 駕駛員 asks before it lands a goal on the work branch.
  */
 askBeforeLanding: boolean, 
 /**
@@ -57,7 +57,7 @@ machineCommand?: string,
  */
 dashboardCommand?: string, 
 /**
- * 監工可以開新目標: its leads may open goals. The person's only; always sent.
+ * 駕駛員可以開新目標: its leads may open goals. The person's only; always sent.
  */
 leadsOpenGoals?: boolean, 
 /**

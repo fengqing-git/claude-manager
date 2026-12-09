@@ -6,7 +6,7 @@ import { useFormat } from '@/lib/useFormat';
 import { type CrewSeats, crewSeatsOf } from './crewSeats';
 
 export interface CrewSeatsText extends CrewSeats {
-  /** 「在 2 個專案擔任：前端、監工」, or empty while it is in none. */
+  /** 「在 2 個專案擔任：前端、駕駛員」, or empty while it is in none. */
   text: string;
 }
 

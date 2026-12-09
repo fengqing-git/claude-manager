@@ -128,14 +128,18 @@ fn methods_declare_the_switches_of_the_design() {
     for (method, capabilities) in expected {
         assert_eq!(method.capabilities(), capabilities, "{method:?}");
     }
-    // 協作's and the list's are in the table of `api_capabilities.rs`, by kind.
+    // 協作's, the list's and what the second phone version added to a conversation are in the
+    // table of `api_capabilities.rs`, by kind.
     let others = Method::ALL
         .iter()
         .filter(|method| expected.iter().all(|(known, _)| known != *method));
     for method in others {
         let name = method.name();
         assert!(
-            name.starts_with("crew.") || name.starts_with("list."),
+            name.starts_with("crew.")
+                || name.starts_with("list.")
+                || name.starts_with("worktree.")
+                || api_support::chat::body(*method).is_some(),
             "{method:?}"
         );
     }

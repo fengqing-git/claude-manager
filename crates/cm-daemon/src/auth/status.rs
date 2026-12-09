@@ -40,9 +40,11 @@ impl Remote {
             server,
             announcements: inner.announcements.clone(),
             web_sign_in: None,
+            ended: None,
         };
         if !inner.signed_in {
             status.web_sign_in = web_sign_in;
+            status.ended = inner.ended;
             return status;
         }
         status.offline_since = inner.offline_since;

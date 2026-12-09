@@ -17,6 +17,8 @@ mod changes;
 #[allow(dead_code)]
 #[path = "crew_whole/codex.rs"]
 mod codex;
+#[path = "remote_crew/crew2.rs"]
+mod crew2;
 #[allow(dead_code)]
 #[path = "remote/front.rs"]
 mod front;

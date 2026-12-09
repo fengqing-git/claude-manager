@@ -1,4 +1,4 @@
-//! What each goal's 監工 is told of the conversion.
+//! What each goal's 駕駛員 is told of the conversion.
 
 use cm_store::{CrewConversion, CrewNewsRecord};
 use jiff::Timestamp;
@@ -9,7 +9,7 @@ use crate::crew::news::News;
 const MAX_NOTED: usize = 100;
 const MAX_NOTED_CHARS: usize = 300;
 
-/// Each goal's 監工 is told once, in its instructions as it next takes the goal up.
+/// Each goal's 駕駛員 is told once, in its instructions as it next takes the goal up.
 pub(super) fn add(conversion: &mut CrewConversion, now: Timestamp) {
     let mut notes: Vec<CrewNewsRecord> = Vec::new();
     for goal in conversion.goals.iter().filter(|goal| !goal.is_archived) {

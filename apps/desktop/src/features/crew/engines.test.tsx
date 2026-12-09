@@ -84,7 +84,7 @@ describe('a member that waits for an authorization', () => {
     });
     await waitFor(() => expect(cardLabel('前端')).toContain('要授權一次'));
     expect(cardLabel('前端')).toContain('引擎：桌面版');
-    expect(cardLabel('監工')).not.toContain('要授權一次');
+    expect(cardLabel('駕駛員')).not.toContain('要授權一次');
   });
 });
 

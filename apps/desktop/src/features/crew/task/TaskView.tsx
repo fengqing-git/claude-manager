@@ -94,7 +94,7 @@ function showsHandIn(task: CrewTask): boolean {
 }
 
 /**
- * One task's conversation, beside 監工's or in the middle: what the member does and says, and
+ * One task's conversation, beside 駕駛員's or in the middle: what the member does and says, and
  * under it what it asks or reported and the box that reaches it in any state. In the middle,
  * what it changed can take the conversation's place.
  */
@@ -127,7 +127,7 @@ export function TaskView({
   const answer = useAnswer(task);
   const changes = useTaskChanges(task.id);
   const { question } = task;
-  // 監工's question is answered here only once the person says so.
+  // 駕駛員's question is answered here only once the person says so.
   const [steppedIn, setSteppedIn] = useState<string | null>(null);
   // A command is approved or not, never answered in words.
   const isCommand = question?.kind === 'command';

@@ -179,6 +179,9 @@ pub(crate) enum Output {
     Silent { minutes: u32 },
     /// Whether its sandbox lets it write less than it should (`.git` read-only).
     Restricted(bool),
+    /// Whether its program runs its commands in a sandbox, as it said: a program that says
+    /// nothing of one may have one all the same.
+    Sandboxed(bool),
 }
 
 /// Why a run ended.

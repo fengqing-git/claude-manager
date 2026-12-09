@@ -32,7 +32,7 @@
   line-height: 1.5;
 }
 
-/* 監工's word on it, tinted the way it leans. */
+/* 駕駛員's word on it, tinted the way it leans. */
 .advice {
   --advice-ink: var(--crew-ok-ink);
   display: flex;

@@ -10,6 +10,41 @@ use super::method::Method;
 #[serde(rename_all = "camelCase")]
 pub struct GetComputer {
     pub chat: ChatHello,
+    /// What of this contract beyond its first reading the phone takes, apart from the chat
+    /// contract's capabilities in `chat`. Older phones leave it out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<PhoneFeature>,
+}
+
+/// A part of this contract a phone takes only when it says so in `computer.get`: until then the
+/// computer sends it nothing of it, and refuses the requests that need it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PhoneFeature {
+    /// 協作 as the computer shows it since its second phone version (`docs/crew.md`, 手機): the
+    /// new fields of goals, tasks, waits and members, the new values of what they say (such as
+    /// [`CrewMergeResult::HandedIn`](super::CrewMergeResult)), and the `crew.watch` events
+    /// `inbox`, `watch` and `job`. A phone without it gets each new value as the nearest it
+    /// knows, and none of the new fields or events.
+    Crew2,
+    /// One a newer phone or computer added.
+    #[serde(other)]
+    Unknown,
+}
+
+impl PhoneFeature {
+    /// Every one this version knows.
+    pub const ALL: &[PhoneFeature] = &[PhoneFeature::Crew2];
+
+    /// What a computer that serves `served` gives a phone that asked for `asked`: those of
+    /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`.
+    pub fn granted(asked: &[PhoneFeature], served: &[PhoneFeature]) -> Vec<PhoneFeature> {
+        Self::ALL
+            .iter()
+            .copied()
+            .filter(|feature| asked.contains(feature) && served.contains(feature))
+            .collect()
+    }
 }
 
 /// The computer as this phone sees it.
@@ -30,11 +65,19 @@ pub struct ComputerInfo {
     pub capabilities: PhoneCapabilities,
     #[serde(default)]
     pub accounts: Vec<Account>,
+    /// The features of `computer.get` this computer gives this phone: only those it asked for.
+    /// Empty, and left out, for a phone that asked for none, and from an older computer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<PhoneFeature>,
 }
 
 impl ComputerInfo {
     pub fn serves(&self, method: Method) -> bool {
         self.methods.iter().any(|name| name == method.name())
+    }
+
+    pub fn has(&self, feature: PhoneFeature) -> bool {
+        feature != PhoneFeature::Unknown && self.features.contains(&feature)
     }
 }
 

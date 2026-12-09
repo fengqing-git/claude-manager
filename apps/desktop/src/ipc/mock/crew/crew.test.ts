@@ -117,9 +117,9 @@ it('keeps a name to one member and leads first', async () => {
       member: { name, worker: { agent: 'a1cx' }, ...(isLead ? { isLead } : {}) },
     });
   await expect(add('後端', false)).rejects.toMatchObject({ apiError: { code: 'conflict' } });
-  const project = await add('第三監工', true);
+  const project = await add('第三駕駛員', true);
   const lastLead = project.members.findLastIndex((member) => member.isLead);
-  expect(project.members[lastLead]?.name).toBe('第三監工');
+  expect(project.members[lastLead]?.name).toBe('第三駕駛員');
   expect(project.members.slice(lastLead + 1).some((member) => member.isLead)).toBe(false);
 });
 

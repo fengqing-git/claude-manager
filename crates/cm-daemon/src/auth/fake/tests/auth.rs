@@ -113,7 +113,7 @@ async fn codes_need_a_passing_turnstile_token() {
 
 #[tokio::test]
 async fn refreshing_rotates_and_reusing_an_old_token_revokes_the_session() {
-    let (_server, client, first) = signed_in().await;
+    let (server, client, first) = signed_in().await;
     let refresh = |token: &str| json!({"refreshToken": token, "device": device()});
     let second: AuthResult = client
         .post("/v1/auth/refresh", refresh(&first.refresh_token))
@@ -124,16 +124,26 @@ async fn refreshing_rotates_and_reusing_an_old_token_revokes_the_session() {
     let me: Me = client.signed_in(&second).get("/v1/me").await.ok();
     assert_eq!(me.id, first.me.id);
 
-    client
+    // Its own device may bring back a token whose answer it lost, for five minutes: the
+    // session rotates again, and the token never received retires as well.
+    server.advance(SignedDuration::from_mins(4));
+    let third: AuthResult = client
         .post("/v1/auth/refresh", refresh(&first.refresh_token))
         .await
-        .fails(401, "session_revoked");
+        .ok();
+    assert_ne!(third.refresh_token, second.refresh_token);
+    server.advance(SignedDuration::from_mins(2));
+    let late = client
+        .post("/v1/auth/refresh", refresh(&first.refresh_token))
+        .await;
+    late.fails(401, "session_revoked");
+    assert_eq!(late.params()["reason"], "refresh_reuse");
     client
-        .post("/v1/auth/refresh", refresh(&second.refresh_token))
+        .post("/v1/auth/refresh", refresh(&third.refresh_token))
         .await
         .fails(401, "session_revoked");
     client
-        .signed_in(&second)
+        .signed_in(&third)
         .get("/v1/me")
         .await
         .fails(401, "unauthorized");
@@ -141,6 +151,34 @@ async fn refreshing_rotates_and_reusing_an_old_token_revokes_the_session() {
         .post("/v1/auth/refresh", refresh("cmr_unknown"))
         .await
         .fails(401, "unauthorized");
+}
+
+#[tokio::test]
+async fn only_the_sessions_own_device_may_bring_back_an_old_token() {
+    let (_server, client, first) = signed_in().await;
+    let second: AuthResult = client
+        .post(
+            "/v1/auth/refresh",
+            json!({"refreshToken": first.refresh_token, "device": device()}),
+        )
+        .await
+        .ok();
+    let mut elsewhere = device();
+    elsewhere["id"] = json!("0b6c1f2e-5d7a-4c1e-9b8a-2f4d6e8a1c3b");
+    client
+        .post(
+            "/v1/auth/refresh",
+            json!({"refreshToken": first.refresh_token, "device": elsewhere}),
+        )
+        .await
+        .fails(401, "session_revoked");
+    client
+        .post(
+            "/v1/auth/refresh",
+            json!({"refreshToken": second.refresh_token, "device": device()}),
+        )
+        .await
+        .fails(401, "session_revoked");
 }
 
 #[tokio::test]
@@ -201,13 +239,14 @@ async fn logging_out_ends_the_session() {
         .get("/v1/me")
         .await
         .fails(401, "unauthorized");
-    client
+    let revoked = client
         .post(
             "/v1/auth/refresh",
             json!({"refreshToken": other.refresh_token, "device": device()}),
         )
-        .await
-        .fails(401, "session_revoked");
+        .await;
+    revoked.fails(401, "session_revoked");
+    assert_eq!(revoked.params()["reason"], "admin");
 }
 
 #[tokio::test]

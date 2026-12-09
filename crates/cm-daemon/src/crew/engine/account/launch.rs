@@ -1,6 +1,6 @@
 //! Starting a member's conversation: the account's Linux, then Claude Code in the task's
 //! worktree with full access, its instructions and its `task` server. Only the CLI's public
-//! flags, as for a goal's 監工.
+//! flags, as for a goal's 駕駛員.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use crate::crew::lead::code_mode::CodeMode;
 use crate::team::agents::command;
 use crate::team::models::CLAUDE_DEFAULT;
 
-/// Claude Code that is not ready this long after its terminal opened is stuck, as a 監工's.
+/// Claude Code that is not ready this long after its terminal opened is stuck, as a 駕駛員's.
 const READY: Duration = Duration::from_secs(90);
 const MAX_TITLE_CHARS: usize = 200;
 const TOO_LARGE: &str = "its conversation grew too large to take up again; it goes on in a new \

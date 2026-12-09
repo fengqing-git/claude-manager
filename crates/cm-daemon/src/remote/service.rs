@@ -177,6 +177,7 @@ impl Computer for Unsupported {
             methods: Vec::new(),
             capabilities: PhoneCapabilities::none(),
             accounts: Vec::new(),
+            features: Vec::new(),
         })
     }
 
@@ -426,5 +427,25 @@ impl Computer for Served<'_> {
 
     fn unwatch_list(&mut self) {
         self.0.unwatch_list();
+    }
+
+    fn serves(&self, method: cm_remote::api::Method) -> bool {
+        self.0.serves(method)
+    }
+
+    fn granted(&mut self, granted: &cm_remote::api::Granted) {
+        self.0.granted(granted);
+    }
+
+    fn chat(&mut self, request: cm_remote::api::ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.0.chat(request)
+    }
+
+    fn watch_panel(&mut self, request: &cm_remote::api::WatchChatPanel) -> Result<(), ApiError> {
+        self.0.watch_panel(request)
+    }
+
+    fn unwatch_panel(&mut self) {
+        self.0.unwatch_panel();
     }
 }

@@ -65,7 +65,7 @@
       "said": "{helper} 发来新的消息",
       "step": "{helper}：{step}",
       "output": "{helper} 有新的输出",
-      "toLead": "{helper} 给监工发了消息"
+      "toLead": "{helper} 给驾驶员发了消息"
     },
     "working": "工作中",
     "plan": {

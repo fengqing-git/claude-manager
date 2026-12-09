@@ -11,7 +11,9 @@
 //! where it counts 字.
 //!
 //! [`desktop`] is the desktop's own extension: none of it is conversation data, and a phone
-//! never receives or sends it.
+//! never receives or sends its types. Since the phone's second contract version a phone reads
+//! what of it it may through the remote API's own panel, which the daemon makes field by field
+//! (`docs/daemon-chat/remote.md`, 第二期契約).
 
 mod card;
 mod command;
@@ -36,8 +38,8 @@ mod version;
 
 pub use card::{
     Card, CardAnswer, CardAsk, CardState, OptionKind, OptionScope, Overruled, PermissionDecision,
-    PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption, ViewerKind,
-    ViewerRef,
+    PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption, SubSessionRefusal,
+    ViewerKind, ViewerRef,
 };
 pub use command::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatStarted,
@@ -51,8 +53,8 @@ pub use event::{
 };
 pub use id::{ChatRef, InstanceId, is_session_id};
 pub use item::{
-    ChatImage, ChatItem, ImageType, ItemBody, TaskEnd, TurnEndReason, TurnTokens, Usd,
-    WorktreeChange, notice,
+    ChatImage, ChatItem, ImageType, ItemBody, REPORT_HEAD, TaskEnd, TurnEndReason, TurnTokens, Usd,
+    WorktreeChange, is_report_text, notice,
 };
 /// The contract's time, re-exported so that its users name the same type.
 pub use jiff::Timestamp;
@@ -62,6 +64,7 @@ pub use list::{
 };
 pub use redact::{StreamRedaction, sees_desktop_fields};
 pub use request::{RequestError, ViewerRequest, parse_request};
+pub use rights::is_slash_command;
 pub use status::{
     AttentionReason, CannotResume, CannotSend, ChatControls, ChatNeed, ChatStatus,
     ConversationState, ModelChoice, PermissionModeId, QueuedMessage, QueuedStage, Switching,

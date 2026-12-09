@@ -2,7 +2,7 @@
 // CLI with `--session-id` before it ran. Starting it again goes on in that session (Reopen, a new
 // tab from the list, the app's next launch), so the id stays; a tab's own id does not. After
 // `/clear` the tab holds a new session, whose link carries the first one's id along.
-import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
 import { keepLink, useSubSessionStore } from './subSessionStore';
 
@@ -32,7 +32,15 @@ export function carrySubSession(tabId: string, session: string): void {
   keepLink(session, { parent: link.parent, title: link.title, at: Date.now(), id: link.id ?? own });
 }
 
-/** The open tab among `tabs` that `id` names: by the sub-session's id, or by the tab's own. */
-export function tabNamed(tabs: readonly TerminalTab[], id: string): TerminalTab | undefined {
-  return tabs.find((tab) => subSessionIdOf(tab.id) === id) ?? tabs.find((tab) => tab.id === id);
+/**
+ * The open tab of the account in `slot` whose conversation Claude knows by `session`: the one that
+ * holds it now, or one that went on from it in another session (`/clear`, a rewind's copy).
+ */
+export function sessionTabOf(slot: number, session: string): string | null {
+  const { tabs, order } = useTerminalStore.getState();
+  for (const id of order[slot] ?? []) {
+    if (!tabs[id]) continue;
+    if (conversationOf(id) === session || subSessionIdOf(id) === session) return id;
+  }
+  return null;
 }

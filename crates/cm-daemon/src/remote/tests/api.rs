@@ -280,6 +280,61 @@ async fn describes_the_computer_and_names_the_phone_as_a_viewer() {
     assert!(info["methods"].as_array().unwrap().len() > 10);
 }
 
+/// What the second phone version added and this computer does not serve yet is left out of the
+/// description and answers `notYet`, whatever it holds; a phone that asks for every capability
+/// and feature is given none that is not served.
+#[tokio::test(start_paused = true)]
+async fn leaves_out_what_it_does_not_serve_yet_and_answers_not_yet() {
+    let mut api = connected().await;
+    let mut asked = cm_chat_proto::Capability::V1.to_vec();
+    asked.extend(cm_chat_proto::Capability::PHONE);
+    let info = api
+        .call(
+            "computer.get",
+            json!({ "chat": { "protocol": 1, "capabilities": asked }, "features": ["crew2"] }),
+        )
+        .await
+        .unwrap();
+    let methods: Vec<&str> = info["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let given: Vec<&str> = info["chat"]["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    for capability in cm_chat_proto::Capability::PHONE {
+        let name = serde_json::to_value(capability).unwrap();
+        let is_served = crate::remote::api::served::CAPABILITIES.contains(capability);
+        assert_eq!(
+            given.contains(&name.as_str().unwrap()),
+            is_served,
+            "{capability:?}"
+        );
+    }
+    assert_eq!(
+        info.get("features").is_some(),
+        !crate::remote::api::served::FEATURES.is_empty()
+    );
+    for method in cm_remote::api::Method::ALL {
+        let is_served = crate::remote::api::served::serves(*method);
+        assert_eq!(methods.contains(&method.name()), is_served, "{method:?}");
+        if !is_served {
+            assert_eq!(
+                api.call(method.name(), json!({ "anything": true })).await,
+                Err(ApiError::Unsupported {
+                    what: cm_remote::api::NOT_YET.to_owned()
+                }),
+                "{method:?}"
+            );
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn serves_each_method_its_ordinary_way() {
     let mut api = connected().await;

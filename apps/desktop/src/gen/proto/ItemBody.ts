@@ -23,6 +23,11 @@ fromQueue: boolean,
  */
 isAutomatic?: boolean, 
 /**
+ * What sub-sessions reported back, passed on by the app: not the person's words. A
+ * viewer without `subSessions` never gets it.
+ */
+isReport?: boolean, 
+/**
  * Its id in Claude Code's session file, once it is there: what going back to it and
  * branching from it name. Only a viewer with `terminal` gets it
  * ([`ChatItem::redact_for`]).

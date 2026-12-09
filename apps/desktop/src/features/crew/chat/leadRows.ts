@@ -1,5 +1,5 @@
 // What the 協作 page sets into a goal's conversation: a line where another account took the lead,
-// placed by when it happened among the chat's rows, and a head where 監工 starts to answer.
+// placed by when it happened among the chat's rows, and a head where 駕駛員 starts to answer.
 import { isResumedMark } from '@/features/claudeChat/transcript/resumedMarks';
 import { firstItemOf, type OwnRow, type Row } from '@/features/claudeChat/transcript/rows';
 import type { TeamLeadChange } from '@/ipc/types';
@@ -18,12 +18,12 @@ export function isLeadEventRow(row: Row): row is LeadEventRow {
   return row.kind === 'own' && 'event' in row;
 }
 
-/** Where 監工 starts to answer in a turn: its tile and name, then what it said and did. */
+/** Where 駕駛員 starts to answer in a turn: its tile and name, then what it said and did. */
 export interface SayHeadRow extends OwnRow {
   say: {
     /** The row it heads, whose time it tells. */
     item: string;
-    /** The first answer, or the first after 監工 changed: it names who answers, not when. */
+    /** The first answer, or the first after 駕駛員 changed: it names who answers, not when. */
     namesWho: boolean;
   };
 }
@@ -67,7 +67,7 @@ function eventRow(event: LeadEvent): LeadEventRow {
   return { kind: 'own', id: event.id, event };
 }
 
-/** Rows of 監工's own: what it said, thought and called. */
+/** Rows of 駕駛員's own: what it said, thought and called. */
 function isLeadsOwn(row: Row): boolean {
   switch (row.kind) {
     case 'assistant':
@@ -82,7 +82,7 @@ function isLeadsOwn(row: Row): boolean {
   }
 }
 
-/** A row after which 監工 answers anew: the person's words, a turn's end, a resumed mark. */
+/** A row after which 駕駛員 answers anew: the person's words, a turn's end, a resumed mark. */
 function endsTurn(row: Row): boolean {
   return (
     row.kind === 'user' ||
@@ -93,8 +93,8 @@ function endsTurn(row: Row): boolean {
 }
 
 /**
- * The rows with a head before the first of 監工's own rows in each turn. The first head, and the
- * first after a change of 監工, name who answers; the others tell when.
+ * The rows with a head before the first of 駕駛員's own rows in each turn. The first head, and the
+ * first after a change of 駕駛員, name who answers; the others tell when.
  */
 export function withSayHeads(rows: readonly Row[]): readonly Row[] {
   const placed: Row[] = [];

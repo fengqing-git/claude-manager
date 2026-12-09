@@ -10,14 +10,18 @@ use std::sync::PoisonError;
 use cm_platform::ProcessIdentity;
 
 use super::record::{
-    CONNECTION_FILE, ConnectionNote, Record, RecordKind, read_json, record_path, records,
-    write_json,
+    CONNECTION_FILE, ConnectionNote, Marker, Record, RecordKind, has_marker, read_json,
+    record_path, records, write_json,
 };
-use super::types::{HostJob, HostJobState, JobOwner, is_connection_id};
+use super::types::{HostJob, JobOwner, is_connection_id};
 use super::{Folder, HostJobs, now_ms, subfolders};
 
-/// Most commands of one owner running at once.
+/// Most commands of one owner running at once, with those that ended but left something
+/// running.
 pub(crate) const MAX_OWN_RUNNING: usize = 8;
+/// Commands of one owner kept, newest first, as cm-hostctl keeps its detached ones: older ones
+/// that ended are forgotten with their logs.
+const MAX_OWN_KEPT: usize = 50;
 
 /// Records the exit code beside the log, as cm-hostctl's detached wrapper does: signals reach
 /// the command as usual, and the wrapper stays to write how it ended.
@@ -37,6 +41,7 @@ pub(crate) struct OwnStart {
     pub(crate) command: String,
     pub(crate) cwd: PathBuf,
     /// The whole environment; values may be secrets.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) env: Vec<(String, String)>,
 }
 
@@ -71,9 +76,7 @@ impl HostJobs {
         if let Some(folder) = owned_by(own, &start.owner) {
             let running = records(&folder.path)
                 .iter()
-                .filter(|(name, record)| {
-                    self.describe_in(&folder, name, record).state == HostJobState::Running
-                })
+                .filter(|(name, record)| self.describe_in(&folder, name, record).is_active())
                 .count();
             if running >= MAX_OWN_RUNNING {
                 return Err(OwnStartError::TooMany(running));
@@ -93,15 +96,16 @@ impl HostJobs {
             let started_ms = now_ms();
             let short = folder.connection.get(..8).unwrap_or_default();
             let log = logs.join(format!("{started_ms}-{short}-{name}.log"));
-            let pid = spawn(&start, &log)?;
+            let (pid, child) = spawn(&start, &log)?;
+            let start_us = ProcessIdentity::of(pid)
+                .ok()
+                .flatten()
+                .map(|identity| identity.start_time_us);
             let record = Record {
                 kind: RecordKind::Detached,
                 id: name.clone(),
                 pid,
-                start_us: ProcessIdentity::of(pid)
-                    .ok()
-                    .flatten()
-                    .map(|identity| identity.start_time_us),
+                start_us,
                 command: start.command,
                 cwd: start.cwd.display().to_string(),
                 started_ms,
@@ -111,11 +115,55 @@ impl HostJobs {
                 end: None,
                 group_gone: false,
             };
-            write_json(&record_path(&folder.path, &name), &record)?;
+            let path = record_path(&folder.path, &name);
+            let written = write_json(&path, &record);
+            // Reaped as it ends, whatever was written; a daemon that ends first leaves it running.
+            follow(path, child, pid, start_us);
+            written?;
             (folder, name, record)
         };
+        self.forget_old(&folder, own);
         Ok(self.describe_in(&folder, &name, &record))
     }
+
+    /// Forgets the owner's oldest commands past [`MAX_OWN_KEPT`], with their logs, once nothing
+    /// of them runs and their end was passed on.
+    fn forget_old(&self, folder: &Folder, own: &Path) {
+        let mut kept = records(&folder.path);
+        kept.sort_by_key(|(name, _)| std::cmp::Reverse(number_of(name)));
+        for (name, record) in kept.iter().skip(MAX_OWN_KEPT) {
+            let job = self.describe_in(folder, name, record);
+            if !job.is_active() && has_marker(&folder.path, name, Marker::Reported) {
+                super::record::remove_record(&folder.path, name);
+                remove_log(own, record);
+            }
+        }
+    }
+}
+
+/// Removes the log and exit code of one of the daemon's own commands: only in its logs folder.
+pub(super) fn remove_log(own: &Path, record: &Record) {
+    let Some(log) = &record.log else {
+        return;
+    };
+    let logs = own.join("logs");
+    if log.parent() != Some(logs.as_path()) || log.extension().is_none_or(|kind| kind != "log") {
+        return;
+    }
+    for path in [log.clone(), log.with_extension("exit")] {
+        if let Err(error) = fs::remove_file(&path)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!(%error, "could not remove the log of a member's job");
+        }
+    }
+}
+
+/// `7` of `d7`.
+fn number_of(name: &str) -> u64 {
+    name.get(1..)
+        .and_then(|number| number.parse().ok())
+        .unwrap_or(0)
 }
 
 /// The daemon's own connection folders.
@@ -173,7 +221,7 @@ fn next_name(folder: &Path) -> String {
 }
 
 #[cfg(unix)]
-fn spawn(start: &OwnStart, log: &Path) -> Result<u32, OwnStartError> {
+fn spawn(start: &OwnStart, log: &Path) -> Result<(u32, std::process::Child), OwnStartError> {
     use std::fs::OpenOptions;
     use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::process::CommandExt;
@@ -205,16 +253,37 @@ fn spawn(start: &OwnStart, log: &Path) -> Result<u32, OwnStartError> {
         .stdout(output.try_clone()?)
         .stderr(output)
         .process_group(0);
-    let mut child = cm_platform::spawn_std_child(&mut command)?;
-    let pid = child.id();
-    // Reaped as it ends; a daemon that ends first leaves it running.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(pid)
+    let child = cm_platform::spawn_std_child(&mut command)?;
+    Ok((child.id(), child))
 }
 
 #[cfg(not(unix))]
-fn spawn(_start: &OwnStart, _log: &Path) -> Result<u32, OwnStartError> {
+fn spawn(_start: &OwnStart, _log: &Path) -> Result<(u32, std::process::Child), OwnStartError> {
     Err(OwnStartError::Unsupported)
 }
+
+/// Follows what the shell `pid` starts, which leads its group, noting it in its record.
+#[cfg(unix)]
+fn follow(record: PathBuf, child: std::process::Child, pid: u32, start_us: Option<u64>) {
+    use super::own_follow::{Following, follow};
+
+    follow(Following {
+        record,
+        child: Some(child),
+        // Its number stays its while it is not reaped, so its group is known even when it
+        // ended before it could be looked at.
+        leader: Some(cm_platform::ProcessMark {
+            pid,
+            start_us: start_us.unwrap_or(0),
+        }),
+        noted: Vec::new(),
+        knows_group: true,
+    });
+}
+
+#[cfg(not(unix))]
+fn follow(_record: PathBuf, _child: std::process::Child, _pid: u32, _start_us: Option<u64>) {}
+
+#[cfg(all(test, unix))]
+#[path = "own_tests.rs"]
+mod tests;

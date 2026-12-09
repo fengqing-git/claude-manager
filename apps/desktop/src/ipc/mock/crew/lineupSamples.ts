@@ -1,4 +1,4 @@
-// 監工's lineup proposals in the preview: one waiting in 「登入頁改版並補測試」 that changes a card,
+// 駕駛員's lineup proposals in the preview: one waiting in 「登入頁改版並補測試」 that changes a card,
 // and in 「桌面版捲動卡頓」 one a newer one replaced and that newer one, applied.
 import type { CrewLineup, CrewLineupCard, CrewWorker, NewCrewMember } from '../../types';
 import { ids } from '../fixtures';

@@ -7,6 +7,15 @@ use crate::card::Card;
 use crate::desktop::DesktopWorktreeBase;
 use crate::tool::{FileChange, ToolCall};
 
+/// How a message the app passes on from sub-sessions to their parent begins.
+pub const REPORT_HEAD: &str = "[Sub-session update]";
+
+/// Whether a message reads as sub-sessions' report, which the app passed on (`ItemBody::User`'s
+/// `isReport`).
+pub fn is_report_text(text: &str) -> bool {
+    text.starts_with(REPORT_HEAD)
+}
+
 /// One row of a conversation's timeline. A later [`ItemBody`] for the same `id` replaces it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -49,6 +58,11 @@ pub enum ItemBody {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_automatic: bool,
+        /// What sub-sessions reported back, passed on by the app: not the person's words. A
+        /// viewer without `subSessions` never gets it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_report: bool,
         /// Its id in Claude Code's session file, once it is there: what going back to it and
         /// branching from it name. Only a viewer with `terminal` gets it
         /// ([`ChatItem::redact_for`]).

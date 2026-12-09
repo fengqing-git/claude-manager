@@ -49,7 +49,7 @@ function walk(event: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The goals column: every conversation with 監工 in three groups, 進行中, 等待中 and 已完成, each
+ * The goals column: every conversation with 駕駛員 in three groups, 進行中, 等待中 and 已完成, each
  * with who leads it, how its tasks stand and when it last moved. One highlight marks
  * the open goal and glides to the next; goals that join open into place, and groups open and fold
  * as goals come into them and leave.

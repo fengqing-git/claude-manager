@@ -234,7 +234,7 @@ export function ApprovalAsk(props: CardProps) {
   );
 }
 
-/** 監工's hand-in where the project asks first: the command it runs here, then the person's say. */
+/** 駕駛員's hand-in where the project asks first: the command it runs here, then the person's say. */
 export function HandInAsk(props: CardProps) {
   const { item, task, setting } = props;
   const { t } = useTranslation();

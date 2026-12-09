@@ -9,7 +9,7 @@ import { logChatTab } from '../sessionLog';
 import { restoreDaemonRecord } from '../viewer/daemonRestore';
 import { parseChatRecord } from './chatRecord';
 import { isEndedBy, noteHostEnded } from './hostEnded';
-import { putBackDraft, putBackInBox, putBackOutbox, waitingFromRecord } from './putBack';
+import { putBackDraft, putBackInBox, waitingFromRecord } from './putBack';
 import { currentSeam } from './seamState';
 
 /** A chat tab the tab side put back, with its host as `chatHost.list` gave it. */
@@ -27,7 +27,6 @@ export function restoreHost(tabId: string, host: ChatHost): void {
   if (useChatStore.getState().chats[tabId] !== undefined) return;
   const record = parseChatRecord(seam.recordOf(tabId));
   putBackDraft(tabId, record.draft);
-  putBackOutbox(tabId, record.outbox);
   void waitingFromRecord(tabId, host.id, seam.client, record.waiting, false).then((waiting) =>
     putBackInBox(tabId, waiting),
   );

@@ -6,7 +6,7 @@
     "retry": "Try again",
     "empty": {
       "title": "No projects yet",
-      "body": "Pick a folder and a lead to start.",
+      "body": "Pick a folder and a pilot to start.",
       "action": "New project"
     },
     "project": {
@@ -79,7 +79,7 @@
       "count": "{count, plural, one {# goal} other {# goals}}",
       "loading": "Loading goals",
       "loadFailed": "Couldn’t load this project’s goals",
-      "none": "No goals yet. Choose New goal and tell the lead what to do.",
+      "none": "No goals yet. Choose New goal and tell the pilot what to do.",
       "untitled": "Untitled goal",
       "more": "Goal options",
       "archive": "Archive this goal",
@@ -88,7 +88,7 @@
         "waiting": "Waiting",
         "done": "Done"
       },
-      "starting": "The lead is getting ready",
+      "starting": "The pilot is getting ready",
       "empty": "No tasks yet",
       "allDone": "Every task is closed",
       "menu": "The terminal is stuck on a menu",
@@ -98,7 +98,7 @@
         "merged": "{count, plural, other {# done, not accepted}}",
         "unmerged": "{count, plural, other {# closed unmerged}}",
         "working": "{count, plural, other {# in progress}}",
-        "forLead": "{count, plural, one {# for the lead} other {# for the lead}}",
+        "forLead": "{count, plural, one {# for the pilot} other {# for the pilot}}",
         "needsYou": "{count, plural, one {# needs you} other {# need you}}",
         "waiting": "{count, plural, other {# waiting}}"
       },
@@ -113,8 +113,8 @@
       "changed": "Last changed {time}"
     },
     "goalWait": {
-      "no_lead": "There is no lead yet",
-      "seats_full": "Every lead is busy; it starts when one is free",
+      "no_lead": "There is no pilot yet",
+      "seats_full": "Every pilot is busy; it starts when one is free",
       "folder_not_shared": "The folder isn’t shared with {name}",
       "claude_not_ready": "{name}’s Claude Code wasn’t ready",
       "why": {
@@ -123,11 +123,11 @@
         "timed_out": "Claude Code took too long to get ready after it started.",
         "gone": "{name} is gone.",
         "wider_folder": "The project is inside a wider shared folder, so it’s given only if you agree.",
-        "not_the_projects": "This folder is no longer one of the project’s, so it isn’t given to its leads. Add it to the project again, or share it with {name}.",
+        "not_the_projects": "This folder is no longer one of the project’s, so it isn’t given to its pilots. Add it to the project again, or share it with {name}.",
         "not_shared": "This folder is no longer in a shared folder."
       },
       "paused": "All work is paused",
-      "plain": "Waiting for a lead",
+      "plain": "Waiting for a pilot",
       "lineup": "Open the lineup",
       "folders": "Project folders",
       "anew": "A new conversation takes over with the goal, what is still open, the handbook and what this one last summed up. This record is kept.",
@@ -159,9 +159,9 @@
       "plain": "Short of memory; it starts once there is room"
     },
     "lead": {
-      "name": "Lead",
-      "panel": "Lead conversation: {title}",
-      "transcript": "Conversation with the lead: {title}",
+      "name": "Pilot",
+      "panel": "Pilot conversation: {title}",
+      "transcript": "Conversation with the pilot: {title}",
       "loading": "Loading the conversation",
       "folder": "Folder {name}, open in project settings",
       "news": "News of the tasks",
@@ -172,30 +172,30 @@
         "idle": "Standing by",
         "done": "Done"
       },
-      "took": "{to} is the lead · {time}",
-      "changed": "{from} {cause}; {to} leads now and the conversation goes on · {time}",
-      "changedFresh": "{from} {cause}; {to} leads now, starting afresh · {time}",
-      "opening": "Asking a lead to take this conversation up…",
+      "took": "{to} is the pilot · {time}",
+      "changed": "{from} {cause}; {to} is the pilot now and the conversation goes on · {time}",
+      "changedFresh": "{from} {cause}; {to} is the pilot now, starting afresh · {time}",
+      "opening": "Asking a pilot to take this conversation up…",
       "note": {
         "converted": "Moved to the new collaboration",
-        "convertedBody": "This goal and its conversation are kept. The lead hands out work the new way; tasks that were not finished are stopped with their branches and conversations kept, and the lead decides whether to go on, merge or close them.",
-        "goesOn": "The lead goes on",
-        "goesOnBody": "After a change of leads or a pause, the lead goes on in the same conversation from where it stopped.",
-        "brief": "The lead starts from a brief",
-        "briefBody": "The earlier conversation could not come along; the lead goes on from how the goal and its tasks stand.",
-        "opened": "The lead of “{from}” opened this goal",
-        "openedBody": "Another goal’s lead in this project opened this goal and wrote the brief below for its lead; those aren’t your words. You were told when it opened, and can archive it if it isn’t needed.",
-        "anew": "The lead takes over in a new conversation",
-        "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up.",
-        "handoverAsk": "The lead was asked for a handover note",
-        "handoverAskBody": "Before the goal goes to another lead or a new conversation, Claude Manager asks the lead for a short handover note for the one taking over. It hands over once the note is written or the time is up; the note stays on the Handover page under Goal options."
+        "convertedBody": "This goal and its conversation are kept. The pilot hands out work the new way; tasks that were not finished are stopped with their branches and conversations kept, and the pilot decides whether to go on, merge or close them.",
+        "goesOn": "The pilot goes on",
+        "goesOnBody": "After a change of pilots or a pause, the pilot goes on in the same conversation from where it stopped.",
+        "brief": "The pilot starts from a brief",
+        "briefBody": "The earlier conversation could not come along; the pilot goes on from how the goal and its tasks stand.",
+        "opened": "The pilot of “{from}” opened this goal",
+        "openedBody": "Another goal’s pilot in this project opened this goal and wrote the brief below for its pilot; those aren’t your words. You were told when it opened, and can archive it if it isn’t needed.",
+        "anew": "The pilot takes over in a new conversation",
+        "anewBody": "The earlier conversation stops where it was, its record kept. The pilot goes on from the goal, what is still open and what it last summed up.",
+        "handoverAsk": "The pilot was asked for a handover note",
+        "handoverAskBody": "Before the goal goes to another pilot or a new conversation, Claude Manager asks the pilot for a short handover note for the one taking over. It hands over once the note is written or the time is up; the note stays on the Handover page under Goal options."
       },
       "anew": {
         "record_too_large": "The record grew large; {to} went on in a new conversation · {time}",
         "started_anew": "As you asked, {to} went on in a new conversation · {time}"
       },
       "ahead": {
-        "title": "{to} now leads “{title}”",
+        "title": "{to} is now the pilot of “{title}”",
         "body": "{from} had nearly used up its usage, so it handed over before running out."
       }
     },
@@ -204,15 +204,15 @@
       "menu": "Start a new conversation…",
       "ask": "Start a new conversation?",
       "confirm": "Start new conversation",
-      "body": "The lead goes on in a new conversation, with the goal, what is still open, the handbook and what the earlier one last summed up. The earlier record is kept.",
+      "body": "The pilot goes on in a new conversation, with the goal, what is still open, the handbook and what the earlier one last summed up. The earlier record is kept.",
       "size": "This conversation’s record is {size} now.",
       "afterTurn": "A reply under way finishes first.",
-      "whenTaken": "No lead can take it up right now: the new conversation starts once one can.",
+      "whenTaken": "No pilot can take it up right now: the new conversation starts once one can.",
       "switched": "“{title}” went on in a new conversation",
-      "switchedBody": "Its record grew large, so the lead goes on in a new one. The earlier conversation is kept."
+      "switchedBody": "Its record grew large, so the pilot goes on in a new one. The earlier conversation is kept."
     },
     "record": {
-      "large": "The conversation’s record is {size}: the lead writes a handover note, then goes on in a new conversation by itself",
+      "large": "The conversation’s record is {size}: the pilot writes a handover note, then goes on in a new conversation by itself",
       "over": "The record is {size}, past {limit}: a new conversation takes over next"
     },
     "cause": {
@@ -231,7 +231,7 @@
       "other": "handed it on"
     },
     "terminal": {
-      "label": "The lead’s terminal for “{title}”",
+      "label": "The pilot’s terminal for “{title}”",
       "taskLabel": "The terminal of “{title}”",
       "live": "Live",
       "connecting": "Connecting",
@@ -251,10 +251,10 @@
       "interrupt": "Interrupt now"
     },
     "composer": {
-      "label": "Talk to the lead",
-      "startLabel": "Tell the lead a new goal",
-      "placeholder": "Tell the lead…",
-      "startPlaceholder": "Tell the lead what to do",
+      "label": "Talk to the pilot",
+      "startLabel": "Tell the pilot a new goal",
+      "placeholder": "Tell the pilot…",
+      "startPlaceholder": "Tell the pilot what to do",
       "members": "Members",
       "files": "Files",
       "mentionAdd": "Mention a member or file",
@@ -262,21 +262,21 @@
       "mentionEmpty": "No matching member or file",
       "mentionEmptyMember": "No matching member",
       "sent": "Sent to {name}",
-      "queueFull": "Too many unread messages. Send again once the lead has read them.",
+      "queueFull": "Too many unread messages. Send again once the pilot has read them.",
       "notSent": "Not sent. Your message is still in the box.",
       "unsupported": "Only PNG, JPEG, GIF or WebP pictures can be attached",
       "stopHint": "Stops this turn and answers the unread messages first",
-      "needsChat": "Commands need the lead’s conversation to be running"
+      "needsChat": "Commands need the pilot’s conversation to be running"
     },
     "newGoal": {
       "title": "New goal",
-      "body": "Tell the lead what to do. It splits the work, hands it out and brings it together.",
-      "leadOnly": "There is only a lead. Tell it what to do and it suggests a lineup, or add members first.",
-      "noLead": "Add a lead first.",
-      "noLeadShort": "Add a lead in the lineup first",
-      "noFolder": "Add a project folder first, so the lead knows where to work.",
+      "body": "Tell the pilot what to do. It splits the work, hands it out and brings it together.",
+      "leadOnly": "There is only a pilot. Tell it what to do and it suggests a lineup, or add members first.",
+      "noLead": "Add a pilot first.",
+      "noLeadShort": "Add a pilot in the lineup first",
+      "noFolder": "Add a project folder first, so the pilot knows where to work.",
       "noFolderShort": "Add a project folder first",
-      "addLead": "Add a lead",
+      "addLead": "Add a pilot",
       "addFolder": "Add a folder",
       "addMembers": "Add members"
     },
@@ -340,8 +340,8 @@
       "dirty": "You have uncommitted changes in {files}: commit or put them away first",
       "dirtyBare": "You have uncommitted changes on {into}: commit or put them away first",
       "branch_changed": "The folder isn’t on {into} now: switch back first",
-      "conflict": "Conflicts with {into}: {files}. Tell the lead what to do",
-      "conflictBare": "Conflicts with {into}. Tell the lead what to do",
+      "conflict": "Conflicts with {into}: {files}. Tell the pilot what to do",
+      "conflictBare": "Conflicts with {into}. Tell the pilot what to do",
       "ask_first": "{count, plural, one {# commit is ready. Land on {into}?} other {# commits are ready. Land on {into}?}}",
       "git": "git failed; couldn’t land on {into}",
       "retry": "Try again"
@@ -363,9 +363,9 @@
       "moreClosed": "Show more",
       "search": "Search number, file or text",
       "noMatch": "No matching tasks",
-      "empty": "No tasks yet. Tell the lead what to do and they show up here.",
+      "empty": "No tasks yet. Tell the pilot what to do and they show up here.",
       "allDone": "Every task is closed",
-      "tellLead": "Tell the lead",
+      "tellLead": "Tell the pilot",
       "unseen": "new result",
       "unread": "{count, plural, one {# message not read yet} other {# messages not read yet}}",
       "time": {
@@ -394,7 +394,7 @@
         "dependency": "Waiting for “{title}”",
         "dependencyMany": "Waiting for “{title}” ({count} tasks)",
         "dependencyUnknown": "{count, plural, one {Waiting for # earlier task} other {Waiting for # earlier tasks}}",
-        "dependencyStuck": "“{title}” stopped; the lead handles it",
+        "dependencyStuck": "“{title}” stopped; the pilot handles it",
         "seat": "Waiting for {member} to be free",
         "capacity": "Waiting for a “{name}” slot",
         "capacityBare": "Waiting for a slot",
@@ -404,8 +404,8 @@
       },
       "asking": {
         "you": "Asks you: {text}",
-        "lead": "Asks the lead: {text}",
-        "leadBare": "Waiting for the lead’s answer"
+        "lead": "Asks the pilot: {text}",
+        "leadBare": "Waiting for the pilot’s answer"
       },
       "stopped": {
         "quiet": "Stopped without a report",
@@ -413,13 +413,13 @@
         "error": "Stopped after repeated errors",
         "refused": "The provider refused the request",
         "cannot_start": "Couldn’t start",
-        "by_lead": "Stopped by the lead",
+        "by_lead": "Stopped by the pilot",
         "by_you": "Stopped by you",
         "update": "Stopped by an update",
         "plain": "Stopped"
       },
       "done": {
-        "plain": "Done, for the lead to take in",
+        "plain": "Done, for the pilot to take in",
         "forYou": "Done, waiting for you",
         "failed": "Didn’t work out: {text}",
         "failedBare": "Didn’t work out"
@@ -450,7 +450,7 @@
       "actions": "Task actions",
       "enlarge": "Open in the middle",
       "shrink": "Move to the side",
-      "backToLead": "Lead: {title}",
+      "backToLead": "Pilot: {title}",
       "copyBranch": "Copy branch name",
       "branchCopied": "Branch name copied",
       "openFolder": "Open the folder",
@@ -480,7 +480,7 @@
       "merged": "Merged “{title}”",
       "accepted": "“{title}” had nothing to merge; accepted",
       "conflict": "Merge conflict",
-      "conflictHint": "Undone; nothing went in. Ask it to resolve this, or tell the lead.",
+      "conflictHint": "Undone; nothing went in. Ask it to resolve this, or tell the pilot.",
       "refused": "Not merged",
       "note": {
         "secrets": "{more, plural, =0 {Files that look like secrets were not committed and stay in place: {files}} other {Files that look like secrets were not committed and stay in place: {files} and # more}}",
@@ -504,7 +504,7 @@
     },
     "question": {
       "you": "Waiting for your answer",
-      "lead": "Waiting for the lead’s answer",
+      "lead": "Waiting for the pilot’s answer",
       "options": "Suggested answers",
       "stepIn": "Answer it myself",
       "placeholder": "Answer {name}…",
@@ -538,14 +538,14 @@
     },
     "stopAll": {
       "label": "{count, plural, one {Stop with # task} other {Stop with # tasks}}",
-      "tip": "Stops the lead’s turn and this goal’s tasks",
-      "done": "{count, plural, one {Stopped the lead and # task} other {Stopped the lead and # tasks}}"
+      "tip": "Stops the pilot’s turn and this goal’s tasks",
+      "done": "{count, plural, one {Stopped the pilot and # task} other {Stopped the pilot and # tasks}}"
     },
     "notice": {
       "asks": "{name} has a question on “{title}”",
       "needs": "“{title}” needs you",
-      "handbook": "The lead changed the handbook of “{project}”",
-      "handbookPlain": "The lead changed the handbook",
+      "handbook": "The pilot changed the handbook of “{project}”",
+      "handbookPlain": "The pilot changed the handbook",
       "undo": "Undo",
       "restored": "The handbook is back to what you wrote",
       "view": "View"
@@ -709,9 +709,9 @@
       "answered": "That question was answered already",
       "worker_gone": "Who does it is gone; pick someone else",
       "not_now": "Not possible right now",
-      "queue_full": "Too many unread messages. Send again once the lead has read them.",
+      "queue_full": "Too many unread messages. Send again once the pilot has read them.",
       "archived": "This goal is archived and takes no messages",
-      "command": "Commands need the lead’s conversation to be running",
+      "command": "Commands need the pilot’s conversation to be running",
       "control": "Remove the control characters and send it again",
       "crew_unreadable": "The collaboration data can’t be read. Nothing was changed.",
       "handed_in": "It is handed in; withdraw it first",
@@ -739,8 +739,8 @@
       "compacting": "Compacting the conversation, then answers you…",
       "handover": {
         "to": "{from} {cause}; {to} is taking over…",
-        "from": "{from} {cause}; another lead is taking over…",
-        "plain": "Another lead is taking over…"
+        "from": "{from} {cause}; another pilot is taking over…",
+        "plain": "Another pilot is taking over…"
       },
       "anew": "Starting a new conversation to take over…"
     },
@@ -791,13 +791,13 @@
       "lineupDismissed": "You dismissed the lineup",
       "paused": "You paused all work",
       "resumed": "You resumed all work",
-      "movedIn": "{count, plural, one {The lead of goal “{title}” moved # task here; it is this goal’s now} other {The lead of goal “{title}” moved # tasks here; they are this goal’s now}}",
+      "movedIn": "{count, plural, one {The pilot of goal “{title}” moved # task here; it is this goal’s now} other {The pilot of goal “{title}” moved # tasks here; they are this goal’s now}}",
       "jobExited": "A background job ended with exit code {code}",
       "jobStopped": "A background job was stopped",
       "jobUnknown": "A background job ended; how isn’t known",
-      "watchMet": "Something the lead was watching for happened",
-      "watchCancelled": "You cancelled something the lead was watching for",
-      "watchMissed": "Something the lead was watching for didn’t happen in time",
+      "watchMet": "Something the pilot was watching for happened",
+      "watchCancelled": "You cancelled something the pilot was watching for",
+      "watchMissed": "Something the pilot was watching for didn’t happen in time",
       "handInMerged": "The project’s queue merged “{title}”",
       "handInMergedAs": "The project’s queue merged “{title}” as {commit}",
       "handInRejected": "The project’s queue turned down “{title}”",
@@ -822,8 +822,8 @@
       "variantsSettled": "{count, plural, one {The version of “{title}” is settled} other {All # versions of “{title}” are settled}}",
       "outsideScope": "{member}’s changes to “{title}” go beyond its scope",
       "chatsBusy": "{count, plural, one {Every conversation for crews is in use, so # task waits} other {Every conversation for crews is in use, so # tasks wait}}",
-      "userAnswered": "You answered the lead’s question",
-      "userDismissed": "You dismissed the lead’s question",
+      "userAnswered": "You answered the pilot’s question",
+      "userDismissed": "You dismissed the pilot’s question",
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
       "label": {
         "question": "Question",
@@ -831,14 +831,14 @@
         "command": "Command",
         "why": "Why",
         "conclusion": "Conclusion",
-        "forLead": "For the lead",
+        "forLead": "For the pilot",
         "forBoss": "For you",
         "report": "Report",
         "detail": "What it said",
         "lastLines": "Last lines",
         "watched": "Watching",
         "seen": "Seen",
-        "note": "Lead’s note",
+        "note": "Pilot’s note",
         "step": "Last step",
         "files": "Files",
         "reason": "Why",

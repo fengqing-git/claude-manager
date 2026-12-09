@@ -10,7 +10,7 @@ import type { TeamChangedFile } from "./TeamChangedFile";
  */
 export type CrewTaskDetail = { task: CrewTask, spec: string, model?: string, effort?: string, 
 /**
- * The speed it runs at, when the card or 監工 named one.
+ * The speed it runs at, when the card or 駕駛員 named one.
  */
 tier?: string, 
 /**

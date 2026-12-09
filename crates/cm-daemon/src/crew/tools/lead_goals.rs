@@ -1,4 +1,4 @@
-//! A lead's `goals`, and `move` with `goal` (`docs/crew.md`〈監工開的目標〉).
+//! A lead's `goals`, and `move` with `goal` (`docs/crew.md`〈駕駛員開的目標〉).
 
 use cm_proto::{ApiError, CrewGoal};
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use crate::crew::directory::validate::invalid;
 use crate::crew::lead_goals::Opening;
 use crate::team::stream::clean;
 
-const OPENED: &str = "Its lead takes it up with your brief; the person was told and may rename or archive it. Hand it tasks of yours with move and goal, or go on here.";
+const OPENED: &str = "Its pilot takes it up with your brief; the person was told and may rename or archive it. Hand it tasks of yours with move and goal, or go on here.";
 
 impl Lead<'_> {
     /// A goal as a lead sees it among the project's; its lead is named by its card.
@@ -49,7 +49,7 @@ impl Lead<'_> {
             _ => Err(invalid(
                 "title",
                 "with_brief",
-                "give title and brief (and lead, if you want) to open a goal; nothing to list them",
+                "give title and brief (and lead: a pilot card, if you want) to open a goal; nothing to list them",
             )),
         }
     }
@@ -63,7 +63,7 @@ impl Lead<'_> {
             .map(|goal| self.row(goal))
             .collect();
         let next = if !room.is_on {
-            "The person turned off that leads open goals here; move can still hand tasks to these."
+            "The person turned off that pilots open goals here; move can still hand tasks to these."
         } else if room.open >= room.most {
             "No more goals now: as many are open as the person allows. move can hand tasks to these."
         } else {
@@ -116,7 +116,7 @@ impl Lead<'_> {
         if !moved.is_empty() {
             self.crew.tell_moved_in(self.goal, &goal, moved).await;
         }
-        let next = "They are that goal's now: its lead hears of them. Go on with the rest here.";
+        let next = "They are that goal's now: its pilot hears of them. Go on with the rest here.";
         if is_one && let Some(task) = rows.pop() {
             return Ok(json!({"task": task, "next": next}));
         }

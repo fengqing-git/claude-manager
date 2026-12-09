@@ -12,7 +12,7 @@ use crate::crew::schedule::stuck::Stuck;
 use crate::crew::workers::{Kind, SignIn};
 
 impl Crew {
-    /// News of a task, for its goal's 監工.
+    /// News of a task, for its goal's 駕駛員.
     async fn tell_of(&self, id: &str, wakes: bool, news: impl FnOnce(&Task) -> Option<News>) {
         let found = {
             let state = self.state();
@@ -39,7 +39,7 @@ impl Crew {
         .await;
     }
 
-    /// The task asked: 監工 hears of it unless only the person can answer.
+    /// The task asked: 駕駛員 hears of it unless only the person can answer.
     pub(in crate::crew) async fn tell_asked(&self, id: &str) {
         self.tell_of(id, true, |task| {
             let question = task.question.as_ref()?;

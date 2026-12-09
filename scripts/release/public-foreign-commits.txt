@@ -1,7 +1,8 @@
 # Commits on the public main that are not zoefix's own exports and that the owner approved:
 # pull requests merged on GitHub. export-public.sh accepts exactly these full SHAs in the public
-# and the remote main although they are not by zoefix alone or have trailer lines; every other
-# commit must still be zoefix's, and the trees still pass the leak checks (docs/release.md).
+# and the remote main although they are not by zoefix alone or have trailer lines, and check-push
+# lets a push publish them although someone else made them; every other commit must still be
+# zoefix's, and the changes still pass the leak checks (docs/release.md).
 # <full commit SHA> TAB <date approved, YYYY-MM-DD> TAB <reason>
 
 0565af0b1bd36b978dd720aae6965d8d92386d89	2026-12-03	pull request #4 (Google Chrome in each account's Linux), merged on GitHub with the owner's approval
@@ -11,3 +12,79 @@
 7852e82a097e1afde29a3ff3bb7c715642a32445	2026-12-05	the merge of pull request #6 on GitHub, with the owner's approval
 b954961ca3f9798a46e045ebbf769130090064a1	2026-12-05	pull request #7 (crew operations: 26 improvements and 12 fixes), merged on GitHub with the owner's approval
 41410dec3b51499636afad5d6a1ee8e82221ea5b	2026-12-05	the merge of pull request #7 on GitHub, with the owner's approval
+22ed260b1dfc75203ba7d6044e94d5157818177e	2026-12-09	pull request #8 (crew: the gaps the review of pull request #7 found), merged on GitHub with the owner's approval
+695b39687fe6e2c0c43aacfda0af98bc7625df7d	2026-12-09	pull request #8, merged on GitHub with the owner's approval
+5e151c418fd59d9ee84aca56bfe1594ec6ebb5f3	2026-12-09	pull request #8, merged on GitHub with the owner's approval
+2194a9ffaeec5bc615646afa00e69c44520dea48	2026-12-09	the merge of pull request #8 on GitHub, with the owner's approval
+29d91ba7811eac1f27d409161ace7b0cd3ba392c	2026-12-09	pull request #9 (crew: long work with many members, after the feedback of 2026-12-06), merged on GitHub with the owner's approval
+79d9cc31057bf176ea04adcce67e9558b1245552	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+2a8461fcd3359ed38ac6ad92634d22a9f8e8c435	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+1852a8d0a7cbdbea05abd174ad6a49afc8027901	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+4385b027fd0f6fcda2b4dfcc09101c1f161426ad	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+09e59baba203267dbeaf0dea5b7cf32e65b5906a	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+7b82d4c8b81d2b9bd2bce2823b85d3319916f2c3	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+db810caf824818a89ab2281437dbb41b4ff816c2	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+a360dc74c9495f887a23e980081eba955d8bd7f7	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+291e2d2f08679ae57fb552cad9c0f5bd9b182d65	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+9b6d23f39adbf6394814b5f0832db35b3a2efe3b	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+8a8d6c65d345eabab67718f32e6f054a9cc8272b	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+f9becc49a0b3ba9944bc9c57f9decd105bc5da18	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+832577a87eec4e43a5a4305f6291bf2826be34e3	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+b90aac58af78be02f25360610bd91a795391edf1	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+66b1f3d3fa749d3a31c56d094bfd38bcc00c5332	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+da5b36dbac59f8278383c824a35eac504eda607a	2026-12-09	pull request #9, merged on GitHub with the owner's approval
+01b0ca30b2df3f1a075dfca590b9691b9cff09c7	2026-12-09	the merge of pull request #9 on GitHub, with the owner's approval
+df9efc494b9969efd838ca71a189d5dbf82439ea	2026-12-09	pull request #11 (faster Linux screen streaming on Windows, Windows 10 21H2 can install), merged on GitHub with the owner's approval
+b66894757d56688f94510c36ee56a7bca5f32ac9	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+d117870a73dc1db0217964aff74e0ad2e12940e5	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+5038f9a82cae14e5689cff8811a7ed8ab029b244	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+f8f0266143fbd69a9fbc2ec33dcf60d0ba7f6ba2	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+189ea934bbdaa5f4276703bd57cefaf33d3073f9	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+66466b6c6ec3675d3a2aae6e1714675ac48c1b63	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+ad824fdfbb3a20187758c1b6b3dce9d7e703d989	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+35bb7b5768480ef017f92815050f24936704b11c	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+8b51c32c3bd97b938c30d37275fad7f682eceba4	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+763b632b800badd9c2f8f9b70b8987228d5f87b7	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+5194a74c8fc9640776b72ce5b84bd34750673875	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+efa87ab43956ce54b2232c9c86ed5efd43a57f22	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+9b1c4419e0b00e209bd37173c770e65e48a01dc8	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+0a0ccbd0052d7cc3a630bab4b5956ebdf53aebd8	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+bf78ce7a10245c90f6b78adc850f3956c16263ba	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+83e4ae426103066c4ddfc52acd7b1acb0e935976	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+efa5a8cd842fb76fdfe99c138134367c2441e6e8	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+452f4a47a1e5430ba349561aa3d27d118e3708c7	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+8697c3976c68b51a761a90dcb2739c950919dead	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+373f13e4e717b2e8bede38c98b9b3aef28821e61	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+03a9a928a8b13de9062a0b0ecfc2ed12b582b1f9	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+26dfdd79d37a105f36b117b85786f6e9c2586514	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+7c0d87250b7b5393c21cd148d2e843d27d608e53	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+4f9b9ab854bd9bd5d8c6b1c1d6ae4a94c6410c97	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+f7966629519210f85ce73b65ab6d8d1e336d7040	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+04ffab93ad37a5fcc269426aa095d528b8d3f2b7	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+66ad161377e6dc1e4000e6fb444558498db38e10	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+9f2dd251e6c81116ccaad1622d572d4477a83e41	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+a6053d17e6427d22973e724c56fe5511f63ed5e7	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+ed4fa0c1b8bd3558ab2de2892f344be9d9075771	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+60413939622d8fda2508ed6d5101d2cbf9567546	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+8f94cf5e35d986627382bb58f66eb5d284d5d385	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+d8d21963b9aee02aebd120b567e3d824f25a454f	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+58407bdef9de53cfc76d44cf2c74fbdd0a137792	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+f45b79eab717861c412581ef4f8bf5dd2b7e2c25	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+2cfdd0525af1ee30a75a9707475a656330086dad	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+25acefbad165f37a169f548f5b5a3d5b10818341	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+e4d0301885d5b5c531c6a578cd6ca84fc1f47839	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+12d0c1119475a0520db0ccaefdeb787599458ac1	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+e0f6d995d7a4dfb1d3d4d992e9e828345940424f	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+04d83656b10c1c04dcec23b064385e04147f12e4	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+bad6a2c27cedd4dd990c7a510c2a250f2d8034b6	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+9bd434b65b9e919cafcbc872af776937f7cf9207	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+75b502231030e66c85724e2c588900a78983951c	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+25b7a51301c303cbeaa082d18eedbb588fbfa2fd	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+edfa401f87a1f617b809e51c17679bbd861ca155	2026-12-09	pull request #11, merged on GitHub with the owner's approval
+922ef9d8be97be6611f506489181bc20f29607c3	2026-12-09	the merge of pull request #11 on GitHub, with the owner's approval
+cc870abda32d30000cedc6996cf9c839d8d39dbc	2026-12-09	pull request #13 (Windows: the conversation store refusing a delete with EACCES is not a failed delete), merged on GitHub with the owner's approval
+7f1446f7dbdf684df13521d513047d8a34c20eb9	2026-12-09	the merge of pull request #13 on GitHub, with the owner's approval
+1f6e61deb7e2e928ee479577f143e0447802a663	2026-12-09	pull request #14 (Windows: deleting an account is no longer blocked by the conversation list watching its folder), merged on GitHub with the owner's approval
+efdd63ff522804f611ea70c6d6e7ab526af98934	2026-12-09	the merge of pull request #14 on GitHub, with the owner's approval
+abcaae5e9f8f566d7c90085c1e01b22824f79522	2026-12-09	pull request #15 (Windows 11: QEMU goes on when nested virtualization cannot be turned on), merged on GitHub with the owner's approval
+d6f53f7dc679ba962a4a62f1ac5043b4e3814c54	2026-12-09	the merge of pull request #15 on GitHub, with the owner's approval

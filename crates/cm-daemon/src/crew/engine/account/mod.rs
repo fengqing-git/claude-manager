@@ -1,5 +1,5 @@
 //! A member that is an account: its run is a conversation of the chat engine in a host of its
-//! own (`chat::team_chats`), in the task's worktree, as a goal's 監工 is. The app watches it and
+//! own (`chat::team_chats`), in the task's worktree, as a goal's 駕駛員 is. The app watches it and
 //! the person may type into it at any time; Claude Manager's messages go in for Claude Code's
 //! next step. The conversation is the account's own Claude Code, with its own sign-in, MCP
 //! servers and settings.
@@ -174,7 +174,7 @@ impl Accounts for DaemonAccounts {
     }
 }
 
-/// Why the account's engine cannot work, for 監工 to read.
+/// Why the account's engine cannot work, for 駕駛員 to read.
 pub(super) fn words(problem: CrewProblem) -> &'static str {
     match problem {
         CrewProblem::NeedsAuthorization => {

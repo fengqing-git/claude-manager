@@ -37,7 +37,7 @@ async fn a_goal_that_waits_to_land_and_what_the_lead_answered_are_told() {
     let of = replied.crew.clone().unwrap();
     assert_eq!(of.goal.as_deref(), Some(goal.as_str()));
     assert!(
-        replied.fallback.contains("監工回覆了：Looking into it."),
+        replied.fallback.contains("駕駛員回覆了：Looking into it."),
         "{}",
         replied.fallback
     );

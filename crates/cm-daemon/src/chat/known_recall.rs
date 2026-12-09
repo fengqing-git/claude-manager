@@ -30,7 +30,7 @@ impl ChatService {
         let mut kept = Vec::new();
         for host in self.surroundings.hosts.every().await {
             let record = &host.lock().record;
-            // A 監工's conversation (full access, owner decision of 2026-11-30) is no tab's.
+            // A 駕駛員's conversation (full access, owner decision of 2026-11-30) is no tab's.
             if is_from_phone(record) || crate::chat_host::team_owned::is_teams(record) {
                 continue;
             }

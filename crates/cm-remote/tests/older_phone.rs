@@ -446,6 +446,7 @@ fn every_method_the_released_phone_calls_is_there_as_it_was() {
             .collect(),
         capabilities: PhoneCapabilities::default(),
         accounts: Vec::new(),
+        features: Vec::new(),
     })
     .unwrap();
     let methods: Vec<String> = serde_json::from_value(info["methods"].clone()).unwrap();

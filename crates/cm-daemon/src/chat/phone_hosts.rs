@@ -68,6 +68,9 @@ impl ChatService {
         if is_own(host) {
             tracing::info!(host = %host.id, "removed the host of a conversation a phone started");
             self.surroundings.hosts.remove(host).await;
+        } else if super::sub_sessions::is_made_for_sub_session(&host.lock().record) {
+            tracing::info!(host = %host.id, "removed the host of a sub-session no window took up");
+            self.surroundings.hosts.remove(host).await;
         }
     }
 }

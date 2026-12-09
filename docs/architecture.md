@@ -164,7 +164,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `docs/conventions.md` | 開發慣例 |
 | `docs/protocol.md` | IPC 協定、方法、事件、錯誤碼 |
 | `docs/data-model.md` | 資料表、驗證規則、刪除流程 |
-| `docs/crew.md` | 協作：專案、成員、目標、任務、監工對話 |
+| `docs/crew.md` | 協作：專案、成員、目標、任務、駕駛員對話 |
 | `docs/delegation.md` | 協作的底層：自動共用資料夾、這台電腦上的 agent、額度、這台電腦的資源 |
 | `docs/netstack.md` | 網路閘道規格 |
 | `docs/vm.md` | VM、helper、映像、seed、guest 存取、共用資料夾 |

@@ -86,7 +86,8 @@ pub use account_archive::{
 };
 pub use auth::{
     Announcement, AnnouncementLevel, AuthPurpose, AuthState, AuthStatus, AuthUser, RegisterAccount,
-    SendAuthCode, ServerInfo, SetAvatar, SignIn, SignInOptions, UpdateProfile,
+    SendAuthCode, ServerInfo, SetAvatar, SignIn, SignInEndReason, SignInEnded, SignInOptions,
+    UpdateProfile,
 };
 pub use avatar::{
     AVATAR_SIZE, AvatarCrop, InstanceAvatar, MAX_AVATAR_INPUT_BYTES, SetInstanceAvatar,

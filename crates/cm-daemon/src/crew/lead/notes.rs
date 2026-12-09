@@ -51,7 +51,7 @@ mod tests {
     fn note(text: &str) -> CrewHandoverNote {
         CrewHandoverNote {
             text: text.into(),
-            by: "監工".into(),
+            by: "駕駛員".into(),
             at: Timestamp::UNIX_EPOCH,
             cause: TeamHandoverCause::NearlyFull,
         }

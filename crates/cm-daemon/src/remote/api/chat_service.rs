@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use cm_chat_proto::desktop::{ChatDesktop, DesktopAction, DesktopRefresh};
 use cm_chat_proto::limits::encoded_len;
 use cm_chat_proto::{
     AddChatImage, Card, CardState, ChatCommand, ChatCommandResult, ChatImageAdded, ChatImageChunk,
@@ -23,15 +24,17 @@ use cm_remote::api::limits::{ITEMS_PAGE, LIST_PAGE, MAX_BODY_BYTES, page_limit};
 use tokio::sync::{broadcast, watch};
 
 use super::chats::{
-    ChatChange, ChatFeed, ChatState, Chats, Checked, ModeFor, PhoneTakeUp, PhoneViewer,
-    QueuedWhole, TakenUp, WaitingCard,
+    Branched, BridgeMessage, ChatChange, ChatFeed, ChatQuestion, ChatState, Chats, Checked,
+    DesktopFeed, ModeFor, PhoneBranch, PhoneTakeUp, PhoneViewer, QueuedWhole, TakenUp, WaitingCard,
+    WorktreeLaunch,
 };
 use super::not_running;
 use super::resumable::Standing;
+use super::shown::{Sight, tool_lines, without_tool_detail};
 use super::watch_feed::WatchFeed;
 use crate::chat::current::ChatNow;
 use crate::chat::phone_fit::fit_snapshot;
-use crate::chat::{ChatService, Viewer};
+use crate::chat::{ChatService, DesktopChanges, Viewer};
 
 /// Room in one answer for what goes around a page or a snapshot.
 const AROUND: usize = 1024;
@@ -63,6 +66,14 @@ fn viewer(phone: &PhoneViewer) -> Viewer {
 
 fn fits<T: serde::Serialize>(value: &T) -> bool {
     encoded_len(value).is_ok_and(|len| len + AROUND <= MAX_BODY_BYTES)
+}
+
+/// For a phone shown items whole, each tool call as its line, as it will be sent: what it was
+/// given or gave back would otherwise count against one answer.
+fn as_sent(phone: &PhoneViewer, opened: &mut ChatOpened) {
+    if Sight::of(phone) == Sight::Full {
+        tool_lines(opened);
+    }
 }
 
 /// Where the conversation stands, as the computer's checks and notifications read it.
@@ -107,6 +118,7 @@ impl Chats for ServiceChats {
         let chat = request.chat.clone();
         let asked_epoch = request.epoch.clone();
         let mut watch = self.service.open(viewer(phone), request).await?;
+        as_sent(phone, &mut watch.opened);
         if matches!(watch.opened, ChatOpened::Events { .. }) && !fits(&watch.opened) {
             // More events than one answer holds: it starts over from a snapshot instead.
             drop(watch);
@@ -116,6 +128,7 @@ impl Chats for ServiceChats {
                 after: None,
             };
             watch = self.service.open(viewer(phone), again).await?;
+            as_sent(phone, &mut watch.opened);
         }
         if matches!(watch.opened, ChatOpened::Events { .. }) && !self.service.runs(&chat) {
             // Nothing runs it: a snapshot says where it stands now, whether it can go on too.
@@ -126,6 +139,7 @@ impl Chats for ServiceChats {
                 after: None,
             };
             watch = self.service.open(viewer(phone), again).await?;
+            as_sent(phone, &mut watch.opened);
         }
         if let ChatOpened::Snapshot(snapshot) = &mut watch.opened {
             fit_snapshot(snapshot, MAX_BODY_BYTES - AROUND);
@@ -172,7 +186,10 @@ impl Chats for ServiceChats {
                 limit: Some(limit),
                 ..query.clone()
             };
-            let page = self.service.items(&viewer, asked).await?;
+            let mut page = self.service.items(&viewer, asked).await?;
+            if Sight::of(phone) == Sight::Full {
+                page.items.iter_mut().for_each(without_tool_detail);
+            }
             if limit <= 1 || fits(&page) {
                 return Ok(page);
             }
@@ -269,80 +286,92 @@ impl Chats for ServiceChats {
     fn subscribe_crews_seen(&self) -> Option<broadcast::Receiver<ChatRef>> {
         Some(self.service.subscribe_hidden_seen())
     }
+
+    async fn whole_item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem> {
+        self.service.whole_item(chat, item).await
+    }
+
+    async fn desktop(&self, chat: &ChatRef) -> Option<ChatDesktop> {
+        self.service.phone_desktop(chat).await
+    }
+
+    async fn desktop_changes(&self, chat: &ChatRef) -> Option<Box<dyn DesktopFeed>> {
+        let changes = self.service.phone_desktop_changes(chat).await?;
+        Some(Box::new(changes))
+    }
+
+    async fn refresh(
+        &self,
+        phone: &PhoneViewer,
+        chat: &ChatRef,
+        what: DesktopRefresh,
+    ) -> Result<(), ApiError> {
+        self.service
+            .refresh_for_phone(&viewer(phone), chat, what)
+            .await
+    }
+
+    async fn task_tail(&self, chat: &ChatRef, task: &str) -> Option<String> {
+        self.service.task_tail(chat, task).await
+    }
+
+    async fn control(
+        &self,
+        phone: &PhoneViewer,
+        chat: &ChatRef,
+        key: String,
+        action: DesktopAction,
+    ) -> Result<(), ApiError> {
+        self.service
+            .phone_control(&viewer(phone), chat, key, action)
+            .await
+    }
+
+    async fn files(&self, chat: &ChatRef, query: &str) -> Result<Vec<String>, ApiError> {
+        self.service.phone_files(chat, query).await
+    }
+
+    async fn end(&self, chat: &ChatRef) -> Result<(), ApiError> {
+        self.service.end_for_phone(chat).await
+    }
+
+    async fn branch(&self, branch: PhoneBranch, mode_for: ModeFor) -> Result<Branched, ApiError> {
+        self.service.branch_for_phone(branch, mode_for).await
+    }
+
+    async fn start_in_worktree(
+        &self,
+        phone: &PhoneViewer,
+        start: StartChat,
+        worktree: WorktreeLaunch,
+    ) -> Result<ChatStarted, ApiError> {
+        self.service
+            .start_in_worktree(&viewer(phone), start, Some(worktree))
+            .await
+    }
+
+    fn live_folders(&self, account: InstanceId) -> Vec<String> {
+        self.service.live_folders(account)
+    }
+
+    async fn ask_in_folder(
+        &self,
+        account: InstanceId,
+        folder: &str,
+        question: ChatQuestion,
+    ) -> Option<Result<BridgeMessage, ApiError>> {
+        let live = self.service.live_in_folder(account, folder)?;
+        Some(self.service.ask_live(&live, question).await)
+    }
+}
+
+#[async_trait]
+impl DesktopFeed for DesktopChanges {
+    async fn changed(&mut self) -> bool {
+        DesktopChanges::changed(self).await
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use cm_chat_proto::{
-        CardAsk, ChatControls, ChatStatus, ConversationState, PermissionModeId, Timestamp,
-    };
-
-    use super::*;
-    use crate::chat::current::{QueuedWhole as Whole, WaitingCard as Waiting};
-
-    #[test]
-    fn where_a_conversation_stands_reads_as_the_checks_take_it() {
-        let ask = CardAsk::Question {
-            questions: Vec::new(),
-        };
-        let now = ChatNow {
-            chat: ChatRef {
-                instance: uuid::Uuid::nil().into(),
-                session: "33333333-2222-4333-8444-555555555555".into(),
-            },
-            title: "Fix login".into(),
-            status: ChatStatus {
-                state: ConversationState::NeedsAnswer,
-                need: None,
-                is_live: true,
-                turn_started_at: None,
-                turn_tokens: 0,
-                cannot_send: None,
-                cannot_resume: None,
-                is_unseen: false,
-                engine_block: None,
-            },
-            mode: Some(PermissionModeId::Plan),
-            model: None,
-            controls: ChatControls {
-                mode: Some(PermissionModeId::Plan),
-                ..ChatControls::default()
-            },
-            cards: vec![Waiting {
-                card: "c1".into(),
-                ask: ask.clone(),
-                since: Timestamp::UNIX_EPOCH,
-            }],
-            settled: vec!["c0".into()],
-            queued: vec![Whole {
-                id: "q1".into(),
-                text: "the whole message".into(),
-                images: Vec::new(),
-            }],
-            last_line: Some("Done.".into()),
-            is_watched: false,
-        };
-        let state = state_of(now);
-        let waiting = state.waiting("c1").expect("still waits");
-        assert_eq!(waiting.card.ask, ask);
-        assert_eq!(waiting.since, Some(Timestamp::UNIX_EPOCH));
-        assert!(state.is_settled("c0") && !state.is_settled("c1"));
-        assert_eq!(state.queued[0].text, "the whole message");
-        assert_eq!(state.controls.mode, Some(PermissionModeId::Plan));
-        assert_eq!(state.last_line.as_deref(), Some("Done."));
-    }
-
-    #[test]
-    fn a_phone_is_the_viewer_its_pairing_named() {
-        let phone = PhoneViewer {
-            phone: uuid::Uuid::from_bytes([7; 16]),
-            name: "Zoe 的 iPhone".into(),
-            capabilities: super::super::chats::viewer_capabilities(false),
-        };
-        let seen = viewer(&phone);
-        assert_eq!(seen.id, phone.id());
-        assert_eq!(seen.reference(), phone.reference());
-        assert!(!seen.is_desktop());
-        assert!(!seen.has(cm_chat_proto::Capability::FullAccess));
-    }
-}
+#[path = "chat_service_tests.rs"]
+mod tests;

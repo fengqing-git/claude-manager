@@ -22,8 +22,9 @@
 //! # Events
 //!
 //! Subscription 0 ([`SESSION_STREAM`]) carries [`SessionEvent`]s from the session's start;
-//! `computer.watch`, `accounts.watch`, `crew.watch`, `list.watch`, `crew.followTask` and
-//! `chat.open` each answer with a subscription and the sequence number of its next event. Sequence numbers count up by one from 1. When
+//! `computer.watch`, `accounts.watch`, `crew.watch`, `list.watch`, `chat.watchPanel`,
+//! `crew.followTask` and `chat.open` each answer with a subscription and the sequence number of
+//! its next event. Sequence numbers count up by one from 1. When
 //! [`Subscriptions`](crate::Subscriptions) reports a gap, the phone sends the request that
 //! opened the stream again, which answers with the same subscription, a fresh starting point and
 //! the sequence to follow from: `computer.watch` (then `computer.get` and `chat.list` again), or
@@ -33,6 +34,7 @@
 mod accounts;
 mod avatar;
 mod capability;
+mod chat;
 mod client;
 mod codec;
 mod command;
@@ -43,6 +45,7 @@ mod dispatch;
 mod error;
 mod event;
 mod followed;
+mod granted;
 mod lenient;
 pub mod limits;
 mod list;
@@ -73,38 +76,52 @@ pub use codec::{DecodeError, EncodeError};
 pub use command::PhoneCommand;
 pub use computer::{
     Account, AccountState, ChatStartBlock, ComputerInfo, ComputerPlatform, GetComputer,
-    StartAccount, WatchComputer,
+    PhoneFeature, StartAccount, WatchComputer,
 };
 pub use conversation::{
     ChatResumed, ChatWatch, Done, Folder, FolderList, Forget, ListFolders, ResumeConversation,
     StartConversation, Visible,
 };
 pub use crew::{
-    AddCrewMember, AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CREW_STANDARD_TIER,
-    CloseCrewTask, CreateCrewProject, CrewActivity, CrewActivityKind, CrewActor, CrewAvatar,
-    CrewCapacity, CrewChange, CrewChangedFile, CrewChanges, CrewChoices, CrewChoicesQuery,
-    CrewClosed, CrewClosedHow, CrewColor, CrewCounts, CrewCrop, CrewDelivery, CrewDeliveryState,
-    CrewEngineChoice, CrewFolder, CrewFolders, CrewFollowing, CrewGoal, CrewGoalDelay,
-    CrewGoalDelayReason, CrewGoalNeed, CrewGoalPage, CrewGoalState, CrewGoalWaitReason,
-    CrewGoalWaitWhy, CrewGoalWaiting, CrewGoalsQuery, CrewHandbook, CrewHandoverCause,
-    CrewHistoryEntry, CrewHistoryKind, CrewHostUsage, CrewIcon, CrewImageAdded, CrewImageFor,
-    CrewLanding, CrewLandingProblem, CrewLandingState, CrewLeadChange, CrewLineup, CrewLineupCard,
-    CrewLineupState, CrewLineups, CrewLineupsQuery, CrewMember, CrewMemberDraft,
-    CrewMemberImageQuery, CrewMerge, CrewMergeResult, CrewMerges, CrewModelChoice, CrewNext,
-    CrewOutcome, CrewOutputStream, CrewOverview, CrewPause, CrewProblem, CrewProject, CrewQuestion,
-    CrewQuestionTo, CrewQuota, CrewQuotaSource, CrewQuotaWindow, CrewRefusal, CrewRunsWith,
-    CrewSent, CrewShortage, CrewSpeaker, CrewStanding, CrewStop, CrewStopReason, CrewTask,
-    CrewTaskDetail, CrewTaskEvents, CrewTaskPage, CrewTaskState, CrewTaskTextQuery, CrewTasksQuery,
-    CrewText, CrewTextOf, CrewTierChoice, CrewTodo, CrewTodoStatus, CrewTranscript,
-    CrewTranscriptEvent, CrewTranscriptItem, CrewTranscriptQuery, CrewTranscriptSpeaker, CrewWait,
-    CrewWaitReason, CrewWaitingMessage, CrewWiderFolder, CrewWorker, CrewWorkerKind,
-    CrewWorkerName, CrewWorkerRef, CrewWorkerState, CrewWorkspace, DeleteCrewProject,
-    DismissCrewLineup, EndCrewRest, FinishCrewImage, FollowCrewTask, GetCrewGoal, GetCrewHandbook,
-    GetCrewHostUsage, GetCrewOverview, GetCrewTask, GiveCrewFolder, HoldCrewMember, LandCrewGoal,
-    ListCrewFolders, MergeCrewTasks, MoveCrewMember, MoveCrewTask, NewCrewCapacity, NewCrewMember,
-    OpenCrewGoal, PauseCrew, RemoveCrewMember, ResumeCrew, SendCrewGoal, SendCrewTask,
-    SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal, StopCrewTask,
-    UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, WatchCrew,
+    AddCrewMember, AnswerCrewAsk, AnswerCrewTask, ApplyCrewLineup, ApproveCrewCommand,
+    BeginCrewImage, CREW_STANDARD_TIER, CancelCrewWatch, CleanCrewOldWorktrees, CloseCrewTask,
+    CreateCrewProject, CrewActivity, CrewActivityKind, CrewActor, CrewAgent, CrewAgents,
+    CrewAgentsQuery, CrewAsk, CrewAskKind, CrewAvatar, CrewBatch, CrewBatchAction,
+    CrewBatchOutcome, CrewBatchResult, CrewBuildSlots, CrewCapacity, CrewChange, CrewChangedFile,
+    CrewChanges, CrewChoices, CrewChoicesQuery, CrewClosed, CrewClosedHow, CrewColor,
+    CrewCommandText, CrewCondition, CrewCounts, CrewCrop, CrewDay, CrewDelivery, CrewDeliveryState,
+    CrewDiffFile, CrewDiffHunk, CrewDiffStatus, CrewDigest, CrewDigestEntry, CrewDigestQuery,
+    CrewDigestQuota, CrewEngineChoice, CrewFolder, CrewFolders, CrewFollowing, CrewGoal,
+    CrewGoalDelay, CrewGoalDelayReason, CrewGoalNeed, CrewGoalPage, CrewGoalState,
+    CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, CrewGoalsQuery, CrewHandIn,
+    CrewHandInState, CrewHandInStep, CrewHandbook, CrewHandoverCause, CrewHistoryEntry,
+    CrewHistoryKind, CrewHostUsage, CrewIcon, CrewImageAdded, CrewImageFor, CrewInbox,
+    CrewInboxItem, CrewInboxKind, CrewJob, CrewJobState, CrewJobs, CrewJobsQuery, CrewLanding,
+    CrewLandingProblem, CrewLandingState, CrewLeadChange, CrewLineup, CrewLineupCard,
+    CrewLineupState, CrewLineups, CrewLineupsQuery, CrewMachine, CrewMachineEntry, CrewMachines,
+    CrewMachinesQuery, CrewMember, CrewMemberDraft, CrewMemberImageQuery, CrewMerge,
+    CrewMergeResult, CrewMerges, CrewModelChoice, CrewNext, CrewOldWorktree, CrewOldWorktrees,
+    CrewOldWorktreesQuery, CrewOutcome, CrewOutputStream, CrewOverview, CrewPause, CrewProblem,
+    CrewProject, CrewQuestion, CrewQuestionKind, CrewQuestionTo, CrewQuota, CrewQuotaSource,
+    CrewQuotaWindow, CrewRecordSize, CrewRefusal, CrewReportCard, CrewReportStanding, CrewReview,
+    CrewReviewComment, CrewReviewComments, CrewReviewCommentsQuery, CrewRunsWith, CrewSent,
+    CrewShortage, CrewSlotUse, CrewSpeaker, CrewStanding, CrewStop, CrewStopCause, CrewStopReason,
+    CrewTask, CrewTaskDetail, CrewTaskDiff, CrewTaskDiffQuery, CrewTaskEvents, CrewTaskNotes,
+    CrewTaskPage, CrewTaskState, CrewTaskTextQuery, CrewTasksQuery, CrewText, CrewTextOf,
+    CrewTierChoice, CrewTodo, CrewTodoStatus, CrewTranscript, CrewTranscriptEvent,
+    CrewTranscriptItem, CrewTranscriptQuery, CrewTranscriptSpeaker, CrewVariant, CrewVerdict,
+    CrewWait, CrewWaitReason, CrewWaitingMessage, CrewWatch, CrewWatchState, CrewWatches,
+    CrewWatchesQuery, CrewWiderFolder, CrewWorker, CrewWorkerKind, CrewWorkerName, CrewWorkerRef,
+    CrewWorkerState, CrewWorkflow, CrewWorkspace, CrewWorktree, CrewWorktreeState, CrewWorktrees,
+    CrewWorktreesQuery, DeleteCrewProject, DismissCrewAsk, DismissCrewLineup, EndCrewRest,
+    FinishCrewImage, FollowCrewTask, ForOlderPhone, ForkCrewTask, GetCrewGoal, GetCrewHandbook,
+    GetCrewHostUsage, GetCrewInbox, GetCrewOverview, GetCrewTask, GiveCrewFolder, HandInCrewTask,
+    HoldCrewMember, LandCrewGoal, ListCrewFolders, MergeCrewTasks, MoveCrewMember, MoveCrewTask,
+    NewCrewCapacity, NewCrewMember, OpenCrewGoal, OpenCrewGoalAnew, PauseCrew, RemoveCrewMember,
+    RemoveCrewWorktree, ResumeCrew, SendBackCrewReview, SendCrewGoal, SendCrewTask,
+    SetCrewAgentChoice, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal,
+    StopCrewJob, StopCrewTask, UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember,
+    UpdateCrewProject, WatchCrew, mark_hidden,
 };
 pub use dispatch::{CapabilitiesApplied, Computer, Dispatcher};
 pub use error::{ApiError, BusyReason, Missing, OpenPlace};
@@ -137,6 +154,21 @@ pub use upload::{
     OutgoingImage, PartReceived, UploadedCrewImage, UploadedImage, running_hash,
 };
 pub use uploads::Uploads;
+
+pub use chat::{
+    BranchChat, BranchDraft, BranchKind, ChangeChatSetting, ChatBranched, ChatFiles,
+    ChatFilesQuery, ChatPanel, ChatSettingAction, EndChat, GetChatPanel, ListWorktrees,
+    NewWorktree, PanelAnnouncements, PanelCardInput, PanelChanges, PanelCommand, PanelContext,
+    PanelContextCategory, PanelEngine, PanelMcpServer, PanelMcpSource, PanelMcpStatus, PanelModes,
+    PanelOutcome, PanelOutcomeResult, PanelPart, PanelPlanItem, PanelPlanStatus, PanelRateLimit,
+    PanelRefreshPart, PanelTask, PanelTaskKind, PanelTaskState, PanelUltracode, PanelUsage,
+    RefreshChatPanel, RemoveWorktree, SlashRoute, StopChatTask, TOOL_IMAGE_PREFIX, TaskOutputPage,
+    TaskOutputQuery, ToolDetailPage, ToolDetailQuery, UnwatchChatPanel, WatchChatPanel,
+    WorktreeBase, WorktreeEntry, WorktreeList, WorktreeMerge, WorktreeRemoval, WorktreeStatus,
+    WorktreeStatusQuery, parse_tool_image_id, tool_image_id,
+};
+pub use dispatch::NOT_YET;
+pub use granted::Granted;
 
 /// The version of this contract, which the channel's version agreement settles.
 pub const API_VERSION: u16 = 1;

@@ -46,7 +46,7 @@ pub enum PushMessageKind {
     /// A worker of 協作 cannot work at all until the person does something. Its title is the
     /// worker's name.
     CrewWorker,
-    /// 監工 finished the turn that read the person's message. Its title is the goal's.
+    /// 駕駛員 finished the turn that read the person's message. Its title is the goal's.
     CrewReply,
     /// A kind a newer computer added, by its code: show the title and the fallback line.
     Other(u8),
@@ -129,7 +129,7 @@ pub enum PushMessageDetail {
     Question { count: u8, first: PushText },
     /// Why a turn failed, in one line.
     Error { reason: PushText },
-    /// What a finished turn, or 監工's answer, came to, in one line.
+    /// What a finished turn, or 駕駛員's answer, came to, in one line.
     Line { text: PushText },
 }
 

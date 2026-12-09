@@ -12,7 +12,7 @@ import type { TeamLeadChange } from "./TeamLeadChange";
 import type { TeamMemberName } from "./TeamMemberName";
 
 /**
- * One goal: a 監工 conversation with its branch and its tasks.
+ * One goal: a 駕駛員 conversation with its branch and its tasks.
  */
 export type CrewGoal = { 
 /**

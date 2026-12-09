@@ -10,7 +10,6 @@ import { forgetHistory, NO_HISTORY, useHistoryStore } from './historyStore';
 vi.mock('../chatRoute', () => ({
   send: vi.fn(),
   ask: vi.fn(async () => null),
-  answerAppRequest: vi.fn(),
   detach: vi.fn(() => null),
 }));
 vi.mock('../chatActions', async (original) => ({

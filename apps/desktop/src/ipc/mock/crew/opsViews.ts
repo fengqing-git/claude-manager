@@ -82,7 +82,7 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     if (goal.project !== project || goal.isArchived) continue;
     const of = { goal: goal.id, title: goal.title };
     for (const ask of goal.asks ?? []) {
-      // A goal another 監工 opened: its notice names that goal's title.
+      // A goal another 駕駛員 opened: its notice names that goal's title.
       const isNewGoal = ask.kind === 'new_goal';
       items.push({
         ...of,

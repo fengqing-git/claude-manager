@@ -90,7 +90,7 @@ function DeliveryLine({ delivery, helper }: { delivery: Delivery; helper: string
   );
 }
 
-/** Who wrote: the person, 監工, or the member writing back to it. */
+/** Who wrote: the person, 駕駛員, or the member writing back to it. */
 function Speaker({ from, name }: { from: Message['from']; name: string }) {
   const { t } = useTranslation();
   if (from === 'helper') {
@@ -118,7 +118,7 @@ function Speaker({ from, name }: { from: Message['from']; name: string }) {
 }
 
 /**
- * A message between the sides: what 監工 and the person wrote goes to the member, on the right;
+ * A message between the sides: what 駕駛員 and the person wrote goes to the member, on the right;
  * what the member writes back comes from it, on the left. A long one opens on request.
  */
 export function MessageRow({ id, message, name }: { id: string; message: Message; name: string }) {

@@ -114,7 +114,7 @@ export function useCrewResultTasks(
   });
 }
 
-/** What a project's closed tasks are called, by id: 監工's conversation names them for good. */
+/** What a project's closed tasks are called, by id: 駕駛員's conversation names them for good. */
 export function useCrewClosedTitles(project: string, isWanted: boolean) {
   const client = useDaemon();
   return useQuery({
@@ -167,7 +167,7 @@ export function useCrewHandbook(project: string, isWanted = true) {
   });
 }
 
-/** Lineups 監工 proposed: pending ones and those decided in the last 7 days, newest first. */
+/** Lineups 駕駛員 proposed: pending ones and those decided in the last 7 days, newest first. */
 export function useCrewLineups(project: string) {
   const client = useDaemon();
   return useQuery({

@@ -6,7 +6,7 @@
 //!   each is told once, and none of before the daemon started;
 //! - a goal itself newly waits for the person;
 //! - a member of some project newly cannot work at all;
-//! - 監工 finished a turn that read the person's words, and nobody saw it;
+//! - 駕駛員 finished a turn that read the person's words, and nobody saw it;
 //! - a goal asks the person something, or a lineup waits ([`super::crew_decisions`]);
 //! - something serious went wrong ([`super::crew_alerts`]);
 //! - settled: take down what went out.
@@ -33,7 +33,7 @@ use super::crew_decisions::{Change, Decisions};
 use super::policy::NEEDS_YOU_AFTER;
 use crate::remote::crew::view::need_of;
 
-/// After 監工's turn ended, whether it was seen is looked at this much later.
+/// After 駕駛員's turn ended, whether it was seen is looked at this much later.
 const SEEN_AFTER: Duration = Duration::from_secs(2);
 /// Needs remembered as told.
 const MAX_TOLD: usize = 4000;
@@ -43,7 +43,7 @@ const MAX_TOLD: usize = 4000;
 pub(crate) enum Subject {
     Task(String),
     Goal(String),
-    /// What 監工 of the goal answered.
+    /// What 駕駛員 of the goal answered.
     Reply(String),
     Worker(TeamMemberRef),
     /// What the goal asks, beside what it waits for: questions, a card in its lead's chat,
@@ -87,7 +87,7 @@ pub(crate) enum News {
     Goal(Box<CrewGoal>),
     Workers(Vec<CrewWorker>),
     ProjectRemoved(String),
-    /// 監工 of the goal finished a turn that read the person's words.
+    /// 駕駛員 of the goal finished a turn that read the person's words.
     Answered(String),
     Lineup(Box<CrewLineup>),
     Alert(Alert),
@@ -95,7 +95,7 @@ pub(crate) enum News {
     Lagged,
 }
 
-/// Since when the task needs the person: a command 監工 had first, since it became theirs too.
+/// Since when the task needs the person: a command 駕駛員 had first, since it became theirs too.
 fn need_since(task: &CrewTask) -> Timestamp {
     task.question.as_ref().map_or(task.since, |asked| {
         asked
@@ -132,7 +132,7 @@ pub(crate) struct CrewPolicy {
     is_told_new: bool,
     /// Of it, what an earlier daemon told and this one saw nothing of yet.
     before: Told,
-    /// Goals whose 監工 answered, and their projects.
+    /// Goals whose 駕駛員 answered, and their projects.
     replied: HashMap<String, String>,
     decisions: Decisions,
     alerts: Alerts,

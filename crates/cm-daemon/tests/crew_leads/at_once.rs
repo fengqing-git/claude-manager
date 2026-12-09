@@ -332,7 +332,7 @@ async fn a_message_said_while_a_lead_takes_the_goal_up_goes_in_behind_its_line()
     let moved = crew.until_on(GOAL, crew.personal).await;
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
-    let line = entered(&personal, "[Lead handed over from 監工").await;
+    let line = entered(&personal, "[Pilot handed over from 駕駛員").await;
     if !line.contains(WORDS) {
         personal.lines(took("t2", &line));
         entered(&personal, WORDS).await;

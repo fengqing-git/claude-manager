@@ -200,7 +200,7 @@ describe('rows this round adds', () => {
   });
 });
 
-describe('監工’s crew calls', () => {
+describe('駕駛員’s crew calls', () => {
   const crew = (id: string, name: string, input: unknown): ChatItem => ({
     kind: 'tool',
     id,

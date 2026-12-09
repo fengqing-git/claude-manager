@@ -1,10 +1,10 @@
-//! 協作 (`docs/crew.md`): projects with member cards, goals (one 監工 conversation each) and
-//! tasks, each one member's conversation. 監工 names the member of every task; nothing here ever
+//! 協作 (`docs/crew.md`): projects with member cards, goals (one 駕駛員 conversation each) and
+//! tasks, each one member's conversation. 駕駛員 names the member of every task; nothing here ever
 //! gives a task to another.
 //!
 //! Everything the daemon holds of it is in one [`State`] behind one lock, never held across an
 //! await; the store keeps it ([`Crew::keep`]). Engines run the conversations (`engine`), the
-//! lead step runs 監工's (`lead_port`), git runs in an account's Linux (`git`).
+//! lead step runs 駕駛員's (`lead_port`), git runs in an account's Linux (`git`).
 
 mod actions;
 mod answers;
@@ -264,7 +264,7 @@ pub(crate) struct Crew {
     digests: digest::Digests,
     inboxes: inbox::Inboxes,
     scopes: scope::Scopes,
-    /// Goals whose 監工 finished a turn that read the person's words.
+    /// Goals whose 駕駛員 finished a turn that read the person's words.
     answered: tokio::sync::broadcast::Sender<String>,
 }
 
@@ -355,7 +355,7 @@ impl Crew {
         self.engine.get().cloned()
     }
 
-    /// What runs 監工's conversations; without it news waits and goals wait for a lead.
+    /// What runs 駕駛員's conversations; without it news waits and goals wait for a lead.
     pub(crate) fn set_lead(&self, lead: &Arc<dyn LeadSteps>) {
         let _ = self.lead.set(Arc::downgrade(lead));
         self.wake_leads();
@@ -379,7 +379,7 @@ impl Crew {
         self.is_loaded.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// Where goals whose 監工 answered the person are told.
+    /// Where goals whose 駕駛員 answered the person are told.
     pub(crate) fn answered(&self) -> tokio::sync::broadcast::Sender<String> {
         self.answered.clone()
     }

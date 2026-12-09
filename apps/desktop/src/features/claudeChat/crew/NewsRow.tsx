@@ -13,8 +13,8 @@ import { newsSentences } from './newsWords';
 const AS_CODE: ReadonlySet<NewsLabel> = new Set(['command', 'lastLines', 'step', 'files']);
 
 /**
- * What the program told 監工 of its tasks: one quiet line, its words on request, in the person's
- * language where the program's words are known; as 監工 read them on request too.
+ * What the program told 駕駛員 of its tasks: one quiet line, its words on request, in the person's
+ * language where the program's words are known; as 駕駛員 read them on request too.
  */
 export function NewsRow({
   id,

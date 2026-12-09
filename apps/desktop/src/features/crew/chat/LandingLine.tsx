@@ -52,7 +52,7 @@ function Line({ goal, landing }: { goal: string; landing: CrewLanding }) {
   let action: string | null = null;
   switch (landing.state) {
     case 'open':
-      // 監工 lands it once all is done: the person's own way is in the goal's menu.
+      // 駕駛員 lands it once all is done: the person's own way is in the goal's menu.
       words = t('crew.landing.open', { count: landing.ahead, into });
       break;
     case 'landing':

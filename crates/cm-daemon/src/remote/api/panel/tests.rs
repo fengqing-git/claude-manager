@@ -1,0 +1,157 @@
+use cm_chat_proto::Usd;
+use cm_chat_proto::desktop::{DesktopTaskKind, DesktopTaskState};
+use cm_chat_proto::limits::encoded_len;
+use cm_remote::api::limits::{MAX_BODY_BYTES, MAX_PANEL_TASKS, PANEL_TASK_RESULT_BYTES};
+use cm_remote::api::{PanelMcpStatus, PanelPlanStatus, PanelTaskKind, PanelTaskState, SlashRoute};
+
+use super::fit::fit;
+use super::made::panel_of;
+use crate::remote::api::shown::Sight;
+use crate::remote::testing::chats::chat;
+use crate::remote::testing::desktop::{desktop, task};
+
+fn words(panel: &cm_remote::api::ChatPanel, mark: &str) -> Vec<String> {
+    let text = serde_json::to_string(panel).unwrap();
+    let mut found: Vec<String> = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .filter(|word| word.ends_with(mark))
+        .map(str::to_owned)
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+#[test]
+fn a_panel_names_no_place_of_the_computers_whatever_the_phone_was_given() {
+    for sight in [Sight::Lines, Sight::Full] {
+        let panel = panel_of(chat(), Some(desktop()), sight);
+        assert_eq!(words(&panel, "SECRET"), Vec::<String>::new(), "{sight:?}");
+    }
+}
+
+#[test]
+fn without_full_items_a_task_has_no_summary_or_result_and_no_card_its_input() {
+    let panel = panel_of(chat(), Some(desktop()), Sight::Lines);
+    assert_eq!(words(&panel, "FULL"), Vec::<String>::new());
+    assert!(panel.cards.is_empty());
+    assert!(
+        panel
+            .tasks
+            .iter()
+            .all(|task| task.summary.is_empty() && task.result.is_empty())
+    );
+    assert!(panel.tasks.iter().all(|task| task.result_total.is_none()));
+    let full = panel_of(chat(), Some(desktop()), Sight::Full);
+    assert_eq!(
+        words(&full, "FULL"),
+        ["NEW-FULL", "OLD-FULL", "RESULT-FULL", "SUMMARY-FULL"]
+    );
+    let first = &full.tasks[0];
+    assert!(first.result.len() <= PANEL_TASK_RESULT_BYTES);
+    assert_eq!(
+        first.result_total,
+        Some(40_000),
+        "the rest by chat.taskOutput"
+    );
+}
+
+#[test]
+fn a_panel_says_what_the_computers_app_shows_in_the_phones_words() {
+    let panel = panel_of(chat(), Some(desktop()), Sight::Lines);
+    assert_eq!(panel.chat, chat());
+    assert_eq!(panel.plan[0].status, PanelPlanStatus::InProgress);
+    let usage = panel.usage.clone().unwrap();
+    assert_eq!(usage.context_tokens, Some(41_234));
+    assert_eq!(usage.context_percent, Some(21));
+    assert_eq!(usage.rate_limits[0].percent_used, 100, "a share is 0–100");
+    assert_eq!(usage.cost_usd, Some(Usd(1.25)));
+    assert_eq!(panel.context.clone().unwrap().percent, 21);
+    let servers = panel.mcp_servers.clone().unwrap();
+    assert_eq!(servers[0].status, PanelMcpStatus::NeedsAuth);
+    assert_eq!(panel.commands[0].route, SlashRoute::Conversation);
+    assert_eq!(panel.suggestion.as_deref(), Some("Run the tests"));
+    assert!(panel.announcements.clone().unwrap().is_from_organization);
+    let kinds: Vec<(PanelTaskKind, PanelTaskState)> = panel
+        .tasks
+        .iter()
+        .map(|task| (task.kind, task.state))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (PanelTaskKind::Agent, PanelTaskState::Done),
+            (PanelTaskKind::Shell, PanelTaskState::Running)
+        ]
+    );
+    assert_eq!(panel.tasks[0].latest_tool.as_deref(), Some("Grep"));
+    assert_eq!(panel.tasks[0].step_count, 7);
+    assert_eq!(panel.outcomes[0].key, "k1");
+    assert_eq!(panel.stream_chars, 120);
+    assert!(!panel.is_cut);
+    assert_eq!(
+        panel_of(chat(), None, Sight::Full),
+        cm_remote::api::ChatPanel::empty(chat())
+    );
+}
+
+#[test]
+fn each_command_says_where_it_lands_as_the_computers_app_sorts_it() {
+    let mut shown = desktop();
+    shown.commands = ["config", "context", "effort", "compact", "Login"]
+        .into_iter()
+        .map(|name| cm_chat_proto::desktop::DesktopSlashCommand {
+            name: name.to_owned(),
+            description: String::new(),
+        })
+        .collect();
+    let panel = panel_of(chat(), Some(shown), Sight::Lines);
+    let routes: Vec<SlashRoute> = panel.commands.iter().map(|command| command.route).collect();
+    assert_eq!(
+        routes,
+        [
+            SlashRoute::Terminal,
+            SlashRoute::Context,
+            SlashRoute::Effort,
+            SlashRoute::Conversation,
+            SlashRoute::Terminal
+        ]
+    );
+}
+
+#[test]
+fn a_panel_too_large_for_an_answer_gives_up_finished_tasks_first() {
+    let mut shown = desktop();
+    shown.tasks = (0..80)
+        .map(|at| {
+            let state = if at % 2 == 0 {
+                DesktopTaskState::Running
+            } else {
+                DesktopTaskState::Done
+            };
+            let mut long = task(&at.to_string(), DesktopTaskKind::Agent, state);
+            long.title = "\u{1}".repeat(2_000);
+            long
+        })
+        .collect();
+    let panel = panel_of(chat(), Some(shown), Sight::Full);
+    assert!(encoded_len(&panel).unwrap() < MAX_BODY_BYTES);
+    assert!(panel.is_cut);
+    assert!(panel.tasks.len() <= MAX_PANEL_TASKS);
+    let running = panel
+        .tasks
+        .iter()
+        .filter(|task| task.state == PanelTaskState::Running)
+        .count();
+    assert!(running > 0, "running tasks go last");
+    assert!(
+        panel.tasks.last().is_some_and(|task| task.id == "78"),
+        "the newest"
+    );
+
+    let mut everything = panel.clone();
+    everything.suggestion = Some("\u{1}".repeat(MAX_BODY_BYTES));
+    fit(&mut everything);
+    assert!(encoded_len(&everything).unwrap() < MAX_BODY_BYTES);
+    assert!(everything.tasks.is_empty() && everything.suggestion.is_none());
+}

@@ -153,7 +153,8 @@ mod tests {
         };
         assert_eq!(avatar(text(" 監 "), None).unwrap(), text("監"));
         assert!(avatar(text("UI"), None).is_ok());
-        assert!(avatar(text("監工"), None).is_ok());
+        assert!(avatar(text("駕駛"), None).is_ok());
+        assert!(avatar(text("駕駛員"), None).is_err());
         assert!(avatar(text("ABC"), None).is_err());
         assert!(avatar(text(""), None).is_err());
         assert!(avatar(text("a b"), None).is_err());

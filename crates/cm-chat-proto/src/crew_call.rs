@@ -1,4 +1,4 @@
-//! What a call of 監工's `crew` tools came to (`docs/crew.md`〈監工的工具〉), for a viewer that is
+//! What a call of 駕駛員's `crew` tools came to (`docs/crew.md`〈駕駛員的工具〉), for a viewer that is
 //! not given a call's input and output: read from both by the computer, field by field, and cut.
 //! Whatever does not read as expected is left out. Titles, names and reasons are data.
 
@@ -16,7 +16,7 @@ const MAX_NAMES: usize = 20;
 /// Longest reason, answer or refusal, in characters.
 const MAX_TEXT_CHARS: usize = 400;
 
-/// A call of one of 監工's tools.
+/// A call of one of 駕駛員's tools.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrewCall {
@@ -29,7 +29,7 @@ pub struct CrewCall {
     /// `move`: the member it goes to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,
-    /// `answer` and `send`: what 監工 said.
+    /// `answer` and `send`: what 駕駛員 said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
     /// `update`: the tasks it waits for now, the capacities it takes, whether it goes first.
@@ -131,7 +131,7 @@ impl CrewTool {
 }
 
 impl CrewCall {
-    /// What `call` came to, unless it is not one of 監工's tools.
+    /// What `call` came to, unless it is not one of 駕駛員's tools.
     pub fn of(call: &ToolCall) -> Option<Self> {
         let tool = CrewTool::of(&call.name)?;
         let empty = Map::new();

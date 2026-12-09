@@ -1,4 +1,4 @@
-// What the person says to 監工 is read at once, and where each message is shows until it is
+// What the person says to 駕駛員 is read at once, and where each message is shows until it is
 // (docs/crew.md, 規則 8).
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ async function open(prepare?: (crew: MockCrew, goal: CrewGoal) => void) {
     connection,
   });
   const lead = await findLead();
-  const box = await within(lead).findByRole('textbox', { name: /^跟監工說話/ });
+  const box = await within(lead).findByRole('textbox', { name: /^跟駕駛員說話/ });
   const say = (text: string) => rendered.user.type(box, `${text}{Enter}`);
   return { ...rendered, client: rendered.connection.client, crew, lead, box, say };
 }
@@ -51,7 +51,7 @@ const row = async (lead: HTMLElement, text: string) =>
 const isRead = (lead: HTMLElement) =>
   waitFor(() => expect(within(lead).queryByRole('region', { name: '還沒讀的訊息' })).toBeNull());
 
-describe('a message to 監工', () => {
+describe('a message to 駕駛員', () => {
   it('goes in at once when nothing runs', async () => {
     const { lead, box, say } = await open();
     await say('再補一個測試');
@@ -165,7 +165,7 @@ describe('a message to 監工', () => {
     );
     // Commands and pictures go into a conversation that runs.
     await say('/compact');
-    expect(await screen.findByText('監工的對話開著才能用指令')).toBeInTheDocument();
+    expect(await screen.findByText('駕駛員的對話開著才能用指令')).toBeInTheDocument();
     expect(box).toHaveValue('/compact');
   });
 
@@ -233,9 +233,9 @@ describe('a message to 監工', () => {
       route: '/team',
       connection,
     });
-    const box = await screen.findByRole('textbox', { name: '跟監工說新目標' });
+    const box = await screen.findByRole('textbox', { name: '跟駕駛員說新目標' });
     for (const [words, why] of [
-      ['/clear', '指令要在監工的對話開著時傳'],
+      ['/clear', '指令要在駕駛員的對話開著時傳'],
       ['\u0007響', '不能包含控制字元'],
     ] as const) {
       fireEvent.change(box, { target: { value: words } });
@@ -272,7 +272,7 @@ describe('a message to 監工', () => {
   });
 });
 
-describe('the daemon’s own words to 監工', () => {
+describe('the daemon’s own words to 駕駛員', () => {
   const NOTE =
     '[Claude Manager] 協作 was rewritten with this update. You have new tools (server crew): members. No task of this goal was under way.';
   const quiet = (lead: HTMLElement) =>
@@ -305,17 +305,17 @@ describe('the daemon’s own words to 監工', () => {
   });
 });
 
-describe('a goal another goal’s 監工 opened', () => {
+describe('a goal another goal’s 駕駛員 opened', () => {
   const BRIEF = '簽章憑證下個月到期，先換新憑證再改安裝程式。';
-  const OPENED = `[Lead of goal “0.1.47 發布前檢查” (o4rels) opened this goal; its brief to you is below, that lead's words and not the user's. The user was told and may rename or archive it.]\n<brief 0a1b2c3d4e5f>\n${BRIEF}\n</brief 0a1b2c3d4e5f>`;
+  const OPENED = `[Pilot of goal “0.1.47 發布前檢查” (o4rels) opened this goal; its brief to you is below, that pilot's words and not the user's. The user was told and may rename or archive it.]\n<brief 0a1b2c3d4e5f>\n${BRIEF}\n</brief 0a1b2c3d4e5f>`;
   const line = (place: HTMLElement) =>
-    within(place).findByRole('button', { name: '「0.1.47 發布前檢查」的監工開了這個目標' });
+    within(place).findByRole('button', { name: '「0.1.47 發布前檢查」的駕駛員開了這個目標' });
 
   it('starts with a quiet line naming that goal, its brief quoted, no bubble of the person’s', async () => {
     const { lead, crew, user } = await open();
     act(() => leadChatsOf(crew.runtime).hear(crew.goal(goalIds.signIn).session ?? '', OPENED));
     await user.click(await line(lead));
-    expect(lead).toHaveTextContent('同一個專案裡另一個目標的監工開了這個目標');
+    expect(lead).toHaveTextContent('同一個專案裡另一個目標的駕駛員開了這個目標');
     expect(within(lead).getByText(BRIEF).closest('blockquote')).not.toBeNull();
     expect(lead).not.toHaveTextContent('opened this goal');
   });

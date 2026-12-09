@@ -111,7 +111,7 @@ async fn news_a_limit_cut_short_goes_to_the_next_lead() {
     assert_eq!(crew.core.news_left(GOAL), [41], "never read");
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
-    let line = entered(&personal, "[Lead handed over from").await;
+    let line = entered(&personal, "[Pilot handed over from").await;
     personal.lines(took("t2", &line));
     let update = entered(&personal, DONE).await;
     personal.lines([user(&update), read(&update)]);

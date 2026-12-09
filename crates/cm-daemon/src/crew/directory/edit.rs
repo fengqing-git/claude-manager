@@ -198,6 +198,19 @@ impl Crew {
         for task in &ended {
             self.end_run(task).await;
         }
+        // Nothing the tasks' jobs left running goes on without them.
+        let tasks: Vec<String> = {
+            let state = self.state();
+            state
+                .tasks
+                .values()
+                .filter(|task| task.project == project)
+                .map(|task| task.id.clone())
+                .collect()
+        };
+        for task in &tasks {
+            self.stop_task_jobs(task).await;
+        }
         let left = self.left_by_project(project).await;
         self.remove_pictures(project).await;
         self.remove_transcripts(project).await;
@@ -275,7 +288,7 @@ impl Crew {
         .await
     }
 
-    /// Its tasks stay, for 監工 to move; refused while it works on one.
+    /// Its tasks stay, for 駕駛員 to move; refused while it works on one.
     pub(crate) async fn remove_member(
         self: &Arc<Self>,
         params: CrewMemberTarget,
@@ -475,7 +488,7 @@ fn keeps_a_lead(project: &Project, going: &CrewMember) -> Result<(), ApiError> {
         "member",
         "last_lead",
         format!(
-            "{} is the project's only lead; make another member a lead first",
+            "{} is the project's only pilot; make another member a pilot first",
             going.name
         ),
     ))

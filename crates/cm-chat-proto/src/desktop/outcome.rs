@@ -26,6 +26,7 @@ pub enum DesktopOutcomeAction {
     SetFast,
     SetOutputStyle,
     StopTask,
+    ReconnectMcp,
     #[serde(other)]
     Unknown,
 }

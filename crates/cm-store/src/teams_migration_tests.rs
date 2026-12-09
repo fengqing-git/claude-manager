@@ -59,7 +59,7 @@ fn members(team: &crate::TeamRecord, role: &str) -> Vec<(TeamWorkerRecord, u32)>
 }
 
 /// Two accounts with collaboration on and one with only old tasks each become a team: twelve
-/// preset roles, the account as 監工, its helpers and agents in 程式設計 with the old capacity,
+/// preset roles, the account as 駕駛員, its helpers and agents in 程式設計 with the old capacity,
 /// its factory switch, review policy and check commands, and its tasks as old records.
 #[test]
 fn accounts_with_collaboration_or_old_tasks_become_teams() {

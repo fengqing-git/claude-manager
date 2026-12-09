@@ -8,13 +8,12 @@ import { showChat } from '../chatTestKit';
 import { RequestCard } from '../PermissionCard';
 import { namedIds, ReportRow } from './ReportRow';
 import { SessionRecord } from './SessionRecord';
-import { askedRequest, skipAsked, startAsked } from './subSessionActions';
+import { skipAsked, startAsked } from './subSessionActions';
 import { REPORT_HEAD } from './subSessionModel';
-import { keepRecord, useSubSessionStore } from './subSessionStore';
+import { useSubSessionStore } from './subSessionStore';
 
 vi.mock('./subSessionActions', async (original) => ({
   ...(await original<typeof import('./subSessionActions')>()),
-  askedRequest: vi.fn(() => null),
   startAsked: vi.fn(),
   skipAsked: vi.fn(),
 }));
@@ -48,14 +47,13 @@ let parent = '';
 
 beforeEach(() => {
   parent = useTerminalStore.getState().openTab(1, 'claude', '/Users/me/app', { chat: true });
-  vi.mocked(askedRequest).mockReturnValue(null);
   vi.mocked(startAsked).mockClear();
   vi.mocked(skipAsked).mockClear();
 });
 
 afterEach(() => {
   useTerminalStore.getState().closeAll();
-  useSubSessionStore.setState({ links: {}, titles: {}, records: {} });
+  useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
 });
 
 describe('the start card', () => {
@@ -83,9 +81,12 @@ describe('what a start leaves in the conversation', () => {
       isBackground: true,
     });
     useTerminalStore.getState().setCollapsed(parent, true);
-    keepRecord(parent, 'request-4', { child, refusal: null });
+    const session = useTerminalStore.getState().tabs[child]?.newSession;
     const { user } = renderWithProviders(
-      <SessionRecord tabId={parent} item={item({ state: 'allowed' })} />,
+      <SessionRecord
+        tabId={parent}
+        item={item({ state: 'allowed', input: { ...INPUT, session } })}
+      />,
     );
     expect(await screen.findByText('Fix login')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '開啟子對話 Fix login' }));
@@ -94,22 +95,27 @@ describe('what a start leaves in the conversation', () => {
   });
 
   it('says why one could not start, and that one was skipped', async () => {
-    keepRecord(parent, 'request-4', { child: null, refusal: 'folder' });
     const { unmount } = renderWithProviders(
-      <SessionRecord tabId={parent} item={item({ state: 'denied' })} />,
+      <SessionRecord
+        tabId={parent}
+        item={item({ state: 'denied', input: { ...INPUT, refusal: 'folder' } })}
+      />,
     );
     expect(await screen.findByText(/無法開始子對話/)).toHaveTextContent(
       '這個資料夾沒有分享給這個帳號',
     );
     unmount();
-    keepRecord(parent, 'request-4', { child: null, refusal: null });
     renderWithProviders(<SessionRecord tabId={parent} item={item({ state: 'denied' })} />);
     expect(await screen.findByText(/已略過子對話/)).toBeInTheDocument();
   });
 
   it('says when the account was already at the limit the person set', async () => {
-    keepRecord(parent, 'request-4', { child: null, refusal: 'busy' });
-    renderWithProviders(<SessionRecord tabId={parent} item={item({ state: 'denied' })} />);
+    renderWithProviders(
+      <SessionRecord
+        tabId={parent}
+        item={item({ state: 'denied', input: { ...INPUT, refusal: 'busy' } })}
+      />,
+    );
     expect(await screen.findByText(/無法開始子對話/)).toHaveTextContent(
       '這個帳號同時進行的任務已達你設定的上限',
     );

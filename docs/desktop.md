@@ -312,7 +312,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 視窗關著也該讓人知道的事，殼直接變成 macOS 的系統通知（`system_notice/`）。目前有這幾種：
 
 - `notice` `open_files_low`：整台 Mac 開啟的檔案到了上限的 85 %，這台電腦上的 agent 暫停啟動新的執行（`docs/delegation.md`〈這台 Mac 開啟的檔案〉）。
-- `notice` `crew_ask_due`：監工有期限的問題快到期限、或過了還沒答（`docs/crew.md`〈問使用者〉）。標題說快到或已過，內文是目標標題（最多 40 字）與問題（最多 120 字），去掉控制字元；id 是 `needs-you-due-<問題 id>`，同一題後一段取代前一段。按下開「協作」。
+- `notice` `crew_ask_due`：駕駛員有期限的問題快到期限、或過了還沒答（`docs/crew.md`〈問使用者〉）。標題說快到或已過，內文是目標標題（最多 40 字）與問題（最多 120 字），去掉控制字元；id 是 `needs-you-due-<問題 id>`，同一題後一段取代前一段。按下開「協作」。
 - 協作任務需要你、而 App 不在 Dock（沒有圖示可以跳）時：介面照舊呼叫 `attention_request`，帶任務 id 與它自己的提醒文字（例如「前端在「忘記密碼流程」等你回答」，已是介面語言）；殼在圖示在 Dock 時讓它跳一次，不在時改送通知，所以同一件事只會有其中一種。標題是那句提醒（去掉控制字元、最多 120 字），內文是「按一下前往「協作」查看原因。」；id 是 `needs-you-<任務 id>`，每個任務一則。按下開「協作」。
 
 open_files_low 的細節：
@@ -340,7 +340,8 @@ open_files_low 的細節：
 - 元件：設定的「元件」顯示 Linux 基底映像的版本、大小與下載進度（`component.changed`），可以下載、取消、移除（移除前確認）。首次設定的「下載 Linux」一進入就開始下載。
 - MCP 伺服器（`features/mcp`）：`mcp.list` 沒有對應的事件，所以每次打開頁面、視窗回到前面時都重新讀取（`useMcpServers`）。替帳號開關（`mcp.setEnabled`）先改快取，被拒絕時只還原那一個帳號；同一個伺服器還有別的開關在途中時，先回來的結果不寫進快取，避免閃回。新增（`mcp.add`）時環境變數與標頭的值只放在請求裡，快取與畫面只有名稱；移除（`mcp.remove`）只用在 Claude Manager 新增的伺服器。
 - 子對話（Claude 用 `mcp__cm__start_session` 自己開的對話，`features/claudeChat/subSession`）：
-  - 第一則訊息由 App 組成一則一般訊息送進去（標題、任務、背景 `context`、從哪段對話開的、共用筆記資料夾），對話裡畫成「由 Claude 從「…」開啟」卡片：「任務」預設展開（長的摺起，［顯示更多］），「背景」預設收合，下方是共用筆記的路徑與［複製資料夾路徑］。卡片只從訊息文字讀出，從歷史接續時也一樣。
+  - 2026-12-05 起規則在背景服務（`docs/daemon-chat/remote.md`〈子對話（P3）〉）：開始的卡是對話裡一般的卡，App 畫它並以 `answer` 回答；背景服務在自己的 host 開子對話，App 看到卡片開始了就在上層分頁底下開背景分頁接上它。
+  - 第一則訊息由背景服務組成一則一般訊息送進去（標題、任務、背景 `context`、從哪段對話開的、共用筆記資料夾），對話裡畫成「由 Claude 從「…」開啟」卡片：「任務」預設展開（長的摺起，［顯示更多］），「背景」預設收合，下方是共用筆記的路徑與［複製資料夾路徑］。卡片只從訊息文字讀出，從歷史接續時也一樣。
   - 共用筆記資料夾：一組對話（最上層對話與底下所有子對話）在帳號 Linux 裡共用 `~/.local/share/claude-manager/session-notes/<最上層對話的 id>`，由橋接程式建立（`notes_folder`），任何一個成員的工作階段檔還在就保留（`notes_member`），全部刪掉又 2 天沒有變動才清掉。
   - 分頁的［重新開啟］／［重試］接回子對話自己的工作階段（`--resume`），不會變成空白的新對話。
   - Claude 拿到的子對話 id 是它的工作階段 id（從頭開時以 `--session-id` 指定），不是分頁 id：換到新分頁接續、App 重新啟動後再打開、倒回成複本都還是同一個 id（`subSessionIds.ts`）。
@@ -350,8 +351,8 @@ open_files_low 的細節：
   - 同一個狀態只有一種說法：成員、帳號與 agent 的用語都在 `model/words.ts`，任務的那一行在 `model/taskWords.ts`，目標的在 `chat/goalWords.ts`；顏色與外框在 `crewTheme.css`、`people/`。
   - 任務列的時間是它處在這個狀態多久（滑過說明量的是什麼），目標的時間是上次有變化。
   - 本機 agent 的任務：`task/useTaskTranscript` 先以 `crew.transcript` 讀最新一頁，之後接 `crew.taskEvents`，落後就補齊；`live/` 把事件轉成對話的列，畫法與自己的對話相同。帳號的任務就是一段對話（`chat.watch`）。
-  - 對監工說的話以 `crew.sendGoal` 立刻送（跑著、閒著、等人接都能送；圖片與斜線指令走對話本身，要對話開著）。還沒讀的訊息在對話最後，一行說明到哪了（`QueuedMessage.stage`，滿 5 秒加秒數），交給 Claude 前可撤回，讀之前可「立刻打斷」；讀了就成為一列，短暫顯示「已讀」。對話還看不到的來自目標的 `waitingMessages` 與這個視窗剛送的，以 key 併成一則（`crew/chat/outbox.ts`），直到佇列或對話裡有它。目標的 `delay` 在輸入框下方與目標清單各一行。預覽：`?leadBusy`、`?leadWaits`、`?leadDelay=linux|claude|handover|compacting`。
-  - 監工的 `crew` 工具只在協作頁的對話裡畫成小卡（`features/claudeChat/crew`）；別處是一般的工具列。背景服務送進對話的 `[Crew update]` 只顯示「任務有新消息」，按了才展開。
+  - 對駕駛員說的話以 `crew.sendGoal` 立刻送（跑著、閒著、等人接都能送；圖片與斜線指令走對話本身，要對話開著）。還沒讀的訊息在對話最後，一行說明到哪了（`QueuedMessage.stage`，滿 5 秒加秒數），交給 Claude 前可撤回，讀之前可「立刻打斷」；讀了就成為一列，短暫顯示「已讀」。對話還看不到的來自目標的 `waitingMessages` 與這個視窗剛送的，以 key 併成一則（`crew/chat/outbox.ts`），直到佇列或對話裡有它。目標的 `delay` 在輸入框下方與目標清單各一行。預覽：`?leadBusy`、`?leadWaits`、`?leadDelay=linux|claude|handover|compacting`。
+  - 駕駛員的 `crew` 工具只在協作頁的對話裡畫成小卡（`features/claudeChat/crew`）；別處是一般的工具列。背景服務送進對話的 `[Crew update]` 只顯示「任務有新消息」，按了才展開。
   - 改版前的對話：`mcp__team__*` 的呼叫是一般的工具列，以白話命名（`claudeChat/crew/pastTeam.ts`）；`[Collaboration update]` 同樣收成「任務有新消息」，去掉給 Claude 的欄位與任務編號。
   - 帳號自己的頁面只顯示它在哪些專案擔任什麼（`accounts/crewSeats`），按下去到那個專案的陣容。帳號「同時進行的任務」把在它裡面跑的協作任務（`crew.workers` 的 `running`）算進去。
   - 不必盯著也知道（`features/crew/attention`）：新的「需要你」與成員整體不可用各提醒一次；「需要你」的數量顯示在側邊欄與 Dock（`attention_badge`）。

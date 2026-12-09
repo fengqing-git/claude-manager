@@ -1,11 +1,10 @@
 // A held tab on the daemon's engine put back after the app came back (`stage2.md`, 第 1 階段的
 // record): what only this window knew comes back from the record (the box, the pane, a rewind
-// half done, what waited to go in on another's behalf), and the conversation itself comes from the
-// daemon's watch. A host that ended leaves the tab to carry on with a resume.
+// half done), and the conversation itself comes from the daemon's watch. A host that ended leaves the tab to carry on with a resume.
 import type { ChatHost } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { isEndedBy, noteHostEnded } from '../hosting/hostEnded';
-import { putBackDraft, putBackInBox, putBackOutbox, waitingFromRecord } from '../hosting/putBack';
+import { putBackDraft, putBackInBox, waitingFromRecord } from '../hosting/putBack';
 import type { HostSeam } from '../hostSeam';
 import { logChatTab } from '../sessionLog';
 import { restoreView } from './daemonFollow';
@@ -31,7 +30,6 @@ export function restoreDaemonRecord(tabId: string, host: ChatHost, seam: HostSea
     logChatTab(tabId, "a chat tab's conversation ended while the app was away", { endedBy });
     if (isHere) return;
     putBackDraft(tabId, record.draft);
-    putBackOutbox(tabId, record.outbox);
     if (waiting.length > 0) {
       void waitingFromRecord(tabId, host.id, seam.client, waiting, false).then((back) =>
         putBackInBox(tabId, back),
@@ -42,6 +40,5 @@ export function restoreDaemonRecord(tabId: string, host: ChatHost, seam: HostSea
   noteDaemonTab(tabId);
   if (isHere) return;
   putBackDraft(tabId, record.draft);
-  putBackOutbox(tabId, record.outbox);
   restoreView(tabId, { pane: record.pane, rewind: record.rewind });
 }

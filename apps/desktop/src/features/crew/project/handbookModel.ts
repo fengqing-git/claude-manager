@@ -1,4 +1,4 @@
-// What may go into a project's handbook: it reaches every 監工 and its members, so a line that
+// What may go into a project's handbook: it reaches every 駕駛員 and its members, so a line that
 // looks like a key, a token or a password is refused. The daemon checks again; this says so while
 // the person types.
 import type { ApiError } from '@/ipc/types';

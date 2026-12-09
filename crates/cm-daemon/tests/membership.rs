@@ -340,7 +340,15 @@ async fn a_session_the_server_ends_signs_out_and_stops_accounts() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, ErrorCode::AuthRequired);
-    until_state(&client, AuthState::SignedOut).await;
+    let status = until_state(&client, AuthState::SignedOut).await;
+    // The sign-in screen says why: an administrator ended it; no phone was paired.
+    assert_eq!(
+        status.ended,
+        Some(cm_proto::SignInEnded {
+            reason: cm_proto::SignInEndReason::Admin,
+            phones: 0,
+        })
+    );
     assert!(daemon.secrets.session_secret().unwrap().is_none());
     eventually(|| async { state_of(&client, "Work").await == InstanceState::Stopped }).await;
     daemon.stop().await;
@@ -360,6 +368,7 @@ async fn signing_out_forgets_the_session_and_stops_accounts_at_once() {
     let mut events = client.subscribe(None).await.unwrap();
     let status = client.call::<method::AuthLogout>(()).await.unwrap();
     assert_eq!(status.state, AuthState::SignedOut);
+    assert_eq!(status.ended, None, "signing out here is no news");
     let notice = next_event(
         &mut events,
         |event| matches!(event, Event::Notice(notice) if notice.code == NoticeCode::AccessEnded),

@@ -58,7 +58,7 @@ function withPlace(
 
 /**
  * 協作 (docs/crew.md): one project at a time, in two modes: 對話 with the goals, the conversation
- * with 監工 and the tasks beside it, and 陣容 of its member cards. While all work is paused
+ * with 駕駛員 and the tasks beside it, and 陣容 of its member cards. While all work is paused
  * (⇧⌘P), a thin line under the header says so.
  */
 export function CrewPage() {

@@ -3,9 +3,12 @@
 //! commands, the suggested next prompt, fast mode and output styles, Ultracode, the task
 //! panel), the controls that change it, and the requests Claude makes of the app itself.
 //!
-//! None of it is conversation data. The daemon sends it on the desktop's own stream only, and
-//! the remote API that phones reach has nothing of it: a phone never receives or sends these.
-//! Data from the daemon reads leniently, as everywhere in the contract; commands are strict.
+//! None of it is conversation data. The daemon sends it on the desktop's own stream only, and a
+//! phone never receives or sends these types. Since the phone's second contract version the
+//! remote API gives a phone what of them it may in a panel of its own (`chat.panel`), made field
+//! by field: never the session's folder, the CLI's version or the plugin's folders
+//! (`docs/daemon-chat/remote.md`, 第二期契約). Data from the daemon reads leniently, as everywhere
+//! in the contract; commands are strict.
 
 mod action;
 mod card;

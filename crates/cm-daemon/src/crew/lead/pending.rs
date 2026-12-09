@@ -525,7 +525,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("crew-leads");
         let mut pending = Pending::default();
-        pending.begin_with("[Lead handed over] Continue.".into(), false, false);
+        pending.begin_with("[Pilot handed over] Continue.".into(), false, false);
         pending.note = Some("The old tasks stopped.".into());
         pending.carry([Queued::new("k1".into(), "Also check Safari".into())]);
         keep(&folder, "oabc12", &pending);
@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(read_back, pending);
         assert_eq!(
             texts(&read_back, false),
-            ["[Lead handed over] Continue.", "Also check Safari"],
+            ["[Pilot handed over] Continue.", "Also check Safari"],
             "the note is no message"
         );
         pending.begin_with("A brief".into(), true, false);
@@ -600,7 +600,7 @@ mod tests {
         let handover = Handover {
             from: Some(Left {
                 account: InstanceId::generate(),
-                card: "監工".into(),
+                card: "駕駛員".into(),
                 name: "Work".into(),
             }),
             cause: Some(TeamHandoverCause::FiveHourLimit),
@@ -608,7 +608,7 @@ mod tests {
             unanswered: vec!["And Safari?".into()],
             note: Some(CrewHandoverNote {
                 text: "The login form is half done.".into(),
-                by: "監工".into(),
+                by: "駕駛員".into(),
                 at: jiff::Timestamp::UNIX_EPOCH,
                 cause: TeamHandoverCause::NearlyFull,
             }),

@@ -1,9 +1,15 @@
 //! The one check that keeps secrets out of what the crew keeps and passes on (the handbook,
-//! cards' notes, specs, what is committed): a line that looks like a private key,
-//! a well-known token (a JWT too), a password written down (`password=`, `clientSecret:`,
-//! `DB_PASS=`, `--password …`, `curl -u user:…`), an `Authorization` header with its value, or
-//! a URL with a password in it. It errs on the side of refusing; a refused line can always be
-//! written without its value. Every check reads the line once, without regular expressions.
+//! cards' notes, specs, what is committed): a private key, every line of it from `-----BEGIN` to
+//! `-----END` and lines of what looks like its base64 body anywhere, a well-known token (a JWT
+//! too), a password written down (`password=`, `clientSecret:`, `DB_PASS=`, `--password …`,
+//! `curl -u user:…`), an `Authorization` header with its value, or a URL with a password in it.
+//! It errs on the side of refusing; a refused line can always be written without its value.
+//! Every check reads the line once, without regular expressions.
+
+#[path = "secrets/keys.rs"]
+mod keys;
+
+use self::keys::{Seen, key_begins};
 
 /// Tokens that start with one of these and go on long enough are someone's credential.
 const TOKEN_PREFIXES: &[(&str, usize)] = &[
@@ -97,13 +103,31 @@ const STATE_WORDS: &[&str] = &[
 /// Words that may come before a key on its line: `export KEY=…`, `set KEY=…`, `ENV KEY …`.
 const KEY_LEADERS: &[&str] = &["export", "set", "env", "setenv", "declare", "readonly"];
 
-/// The first line (1-based) of `text` that looks like a secret.
+/// The first line (1-based) of `text` that looks like a secret by itself: one that only falls
+/// within a private key's lines is not named, its armor or body is.
 pub(crate) fn secret_line(text: &str) -> Option<usize> {
-    text.lines().position(is_secret_line).map(|index| index + 1)
+    keys::seen(text.lines())
+        .iter()
+        .position(|(_, seen)| *seen == Seen::Secret)
+        .map(|index| index + 1)
 }
 
-fn is_secret_line(line: &str) -> bool {
-    is_private_key(line)
+/// Each of `lines` with whether it holds a secret: one that looks like a secret on its own, and
+/// every line of a private key, from its `-----BEGIN` line to its `-----END` line (to the last
+/// line when it has none). A key that ends without having begun among `lines`, as in the end of
+/// a log, is taken to begin right after the last key before it, or with the first line. Two
+/// lines or more of what reads as a key's base64 body, at PEM's or OpenSSH's width, are left out
+/// wherever they are, as in a tail that both begins and ends inside a key; not one line alone,
+/// nor in a certificate's or public key's armor.
+pub(crate) fn marked<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<(&'a str, bool)> {
+    keys::seen(lines)
+        .into_iter()
+        .map(|(line, seen)| (line, seen != Seen::Clear))
+        .collect()
+}
+
+pub(super) fn is_secret_line(line: &str) -> bool {
+    key_begins(line).is_some()
         || words(line).any(is_token)
         || dotted_words(line).any(is_dotted_token)
         || has_named_secret(line)
@@ -113,10 +137,6 @@ fn is_secret_line(line: &str) -> bool {
         || has_url_password(line)
         || has_bearer_token(line)
         || has_authorization(line)
-}
-
-fn is_private_key(line: &str) -> bool {
-    line.contains("-----BEGIN ") && line.contains("PRIVATE KEY")
 }
 
 /// Runs of characters a token is made of.

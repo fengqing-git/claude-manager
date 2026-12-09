@@ -1,12 +1,13 @@
 use std::fmt;
 use std::time::Instant;
 
-use cm_chat_proto::{ChatEventBatch, ChatRef};
+use cm_chat_proto::{Capability, ChatEventBatch, ChatRef};
 
 use super::accounts::{AccountsEvent, WatchAccounts};
 use super::capability::PhoneCapabilities;
+use super::chat::{PanelChanges, WatchChatPanel};
 use super::codec::EncodeError;
-use super::computer::WatchComputer;
+use super::computer::{PhoneFeature, WatchComputer};
 use super::crew::{CrewChange, CrewTaskEvents, WatchCrew};
 use super::error::ApiError;
 use super::event::{ApiEvent, ComputerEvent, SessionEvent};
@@ -28,6 +29,8 @@ pub struct PhoneClient<T> {
 struct Described {
     methods: Vec<String>,
     capabilities: PhoneCapabilities,
+    chat: Vec<Capability>,
+    features: Vec<PhoneFeature>,
 }
 
 struct Pending<T> {
@@ -38,6 +41,8 @@ struct Pending<T> {
     task: Option<String>,
     /// What a `list.watch` asked to follow.
     list: Option<WatchList>,
+    /// What a `chat.watchPanel` asked to follow.
+    panel: Option<WatchChatPanel>,
     origin: Origin<T>,
 }
 
@@ -55,7 +60,7 @@ pub enum Reply<T> {
     /// The answer to a resync the client sent itself, to apply as that request's answer. After
     /// the computer's stream, read `computer.get` and `chat.list` again; after the accounts',
     /// `accounts.overview`; after the crew's, `crew.overview`; after a task's, `crew.transcript`
-    /// with `after`; after the list's, `list.get`.
+    /// with `after`; after the list's, `list.get`; after the panel's, `chat.panel`.
     Resynced(Result<ApiResponse, CallError>),
 }
 
@@ -69,6 +74,7 @@ pub enum Delivery {
     /// Where it starts may be past where the phone stands: `crew.transcript` fills the gap.
     CrewTask(CrewTaskEvents),
     List(ListChanges),
+    Panel(PanelChanges),
     /// Events went missing: send this; its answer comes back as [`Reply::Resynced`].
     Resync(Message),
     Dropped,
@@ -93,6 +99,7 @@ impl fmt::Debug for Delivery {
             Self::Crew(_) => formatter.write_str("Crew(..)"),
             Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
             Self::List(_) => formatter.write_str("List(..)"),
+            Self::Panel(_) => formatter.write_str("Panel(..)"),
             Self::Resync(message) => formatter.debug_tuple("Resync").field(message).finish(),
             Self::Dropped => formatter.write_str("Dropped"),
         }
@@ -186,6 +193,7 @@ impl<T> PhoneClient<T> {
             Observed::Deliver(ApiEvent::Crew(change)) => Delivery::Crew(change),
             Observed::Deliver(ApiEvent::CrewTask(batch)) => Delivery::CrewTask(batch),
             Observed::Deliver(ApiEvent::List(changes)) => Delivery::List(changes),
+            Observed::Deliver(ApiEvent::Panel(changes)) => Delivery::Panel(changes),
             Observed::Resync(resync) => {
                 let request = match resync {
                     Resync::Computer => ApiRequest::WatchComputer(WatchComputer {}),
@@ -194,6 +202,7 @@ impl<T> PhoneClient<T> {
                     Resync::Crew => ApiRequest::WatchCrew(WatchCrew {}),
                     Resync::CrewTask(follow) => ApiRequest::FollowCrewTask(follow),
                     Resync::List(watch) => ApiRequest::WatchList(watch),
+                    Resync::Panel(watch) => ApiRequest::WatchPanel(watch),
                 };
                 match self.start(request, Origin::Resync, deadline) {
                     Ok((_, message)) => Delivery::Resync(message),
@@ -215,6 +224,25 @@ impl<T> PhoneClient<T> {
         self.computer
             .as_ref()
             .is_some_and(|described| described.methods.iter().any(|name| name == method.name()))
+    }
+
+    /// Whether the computer gave this phone a capability of the chat contract's in
+    /// `computer.get`: only then does the phone send what needs it.
+    pub fn is_given(&self, capability: Capability) -> bool {
+        capability != Capability::Unknown
+            && self
+                .computer
+                .as_ref()
+                .is_some_and(|described| described.chat.contains(&capability))
+    }
+
+    /// Whether the computer gave this phone a feature it asked for in `computer.get`.
+    pub fn has(&self, feature: PhoneFeature) -> bool {
+        feature != PhoneFeature::Unknown
+            && self
+                .computer
+                .as_ref()
+                .is_some_and(|described| described.features.contains(&feature))
     }
 
     /// Stops waiting for a request; send the message so the computer stops too. The context is
@@ -257,19 +285,22 @@ impl<T> PhoneClient<T> {
     ) -> Result<(RequestId, Message), ClientError> {
         let body = request.encode()?;
         let method = request.method();
-        let (chat, task, list) = match request {
-            ApiRequest::OpenChat(open) => (Some((open.chat, open.epoch)), None, None),
-            ApiRequest::CloseChat(close) => (Some((close.chat, None)), None, None),
-            ApiRequest::FollowCrewTask(follow) => (None, Some(follow.task), None),
-            ApiRequest::UnfollowCrewTask(unfollow) => (None, Some(unfollow.task), None),
-            ApiRequest::WatchList(watch) => (None, None, Some(watch)),
-            _ => (None, None, None),
-        };
+        let (mut chat, mut task, mut list, mut panel) = (None, None, None, None);
+        match request {
+            ApiRequest::OpenChat(open) => chat = Some((open.chat, open.epoch)),
+            ApiRequest::CloseChat(close) => chat = Some((close.chat, None)),
+            ApiRequest::FollowCrewTask(follow) => task = Some(follow.task),
+            ApiRequest::UnfollowCrewTask(unfollow) => task = Some(unfollow.task),
+            ApiRequest::WatchList(watch) => list = Some(watch),
+            ApiRequest::WatchPanel(watch) => panel = Some(watch),
+            _ => {}
+        }
         let pending = Pending {
             method,
             chat,
             task,
             list,
+            panel,
             origin,
         };
         Ok(self.requests.start(method.name(), body, deadline, pending))
@@ -294,6 +325,8 @@ impl<T> PhoneClient<T> {
                 self.computer = Some(Described {
                     methods: info.methods.clone(),
                     capabilities: info.capabilities.clone(),
+                    chat: info.chat.capabilities.clone(),
+                    features: info.features.clone(),
                 });
             }
             (Ok(ApiResponse::WatchComputer(watching)), _) => {
@@ -311,6 +344,16 @@ impl<T> PhoneClient<T> {
                 }
             }
             (Ok(ApiResponse::UnwatchList(_)), _) => self.followed.unfollow_list(),
+            (Ok(ApiResponse::WatchPanel(watching)), _) => {
+                if let Some(watch) = &pending.panel {
+                    self.followed.follow_panel(watch.clone(), watching);
+                }
+            }
+            (Ok(ApiResponse::UnwatchPanel(_)), _) => self.followed.unfollow_panel(),
+            // A panel that cannot be followed again no longer is.
+            (Err(_), _) if pending.panel.is_some() && matches!(pending.origin, Origin::Resync) => {
+                self.followed.unfollow_panel();
+            }
             (Ok(ApiResponse::OpenChat(watch)), Some((chat, epoch))) => {
                 self.followed
                     .follow_chat(chat.clone(), epoch.clone(), watch);

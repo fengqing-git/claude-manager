@@ -1,4 +1,4 @@
-// What is typed into the tray's cards and 監工's questions, kept while they are out of sight: the
+// What is typed into the tray's cards and 駕駛員's questions, kept while they are out of sight: the
 // rail goes as a task opens at the side, and one ask shows in the lead chat too.
 import { create } from 'zustand';
 

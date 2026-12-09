@@ -7,6 +7,7 @@ use std::fmt;
 use cm_chat_proto::{ChatRef, InstanceId, PermissionModeId, StartChat};
 use serde::{Deserialize, Serialize};
 
+use crate::api::chat::NewWorktree;
 use crate::redact::Length;
 
 /// `list.rename`: the person's own title for a conversation; an empty one, or only blanks, goes
@@ -111,10 +112,14 @@ pub struct StartInProject {
     pub confirm_dangerous: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Start in a worktree of the project, as `chat.start`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<NewWorktree>,
 }
 
 impl StartInProject {
     /// The chat contract's request, once the computer has found the folder the id names.
+    /// `worktree` is not in it: the computer starts that itself.
     pub fn into_start_chat(self, folder: String) -> StartChat {
         StartChat {
             engine: None,
@@ -149,6 +154,7 @@ impl fmt::Debug for StartInProject {
             .field("mode", &self.mode)
             .field("confirm_dangerous", &self.confirm_dangerous)
             .field("model", &self.model)
+            .field("worktree", &self.worktree)
             .finish()
     }
 }

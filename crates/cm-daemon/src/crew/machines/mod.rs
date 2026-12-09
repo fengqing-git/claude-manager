@@ -49,7 +49,7 @@ struct Checked {
 
 impl Crew {
     /// `crew.machines`.
-    pub(super) async fn machines(&self, project: &str) -> Result<CrewMachines, ApiError> {
+    pub(crate) async fn machines(&self, project: &str) -> Result<CrewMachines, ApiError> {
         let (command, folder) = {
             let state = self.state();
             let found = state

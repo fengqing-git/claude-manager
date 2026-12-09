@@ -1,4 +1,4 @@
-//! How a team's 監工 conversation (`config.lead`) gets going without a person at its terminal
+//! How a team's 駕駛員 conversation (`config.lead`) gets going without a person at its terminal
 //! (owner decision of 2026-11-27):
 //!
 //! - Claude Code's folder trust prompt is answered "Yes, I trust this folder" by the daemon: the
@@ -134,7 +134,7 @@ impl LeadStart {
             if matches!(self.step, Step::Entered { .. } | Step::Moved { .. }) {
                 tracing::info!(
                     tries = self.tries,
-                    "a 監工's Claude Code trusts its folder now"
+                    "a 駕駛員's Claude Code trusts its folder now"
                 );
             }
             self.step = Step::Watching { since: None };
@@ -150,7 +150,7 @@ impl LeadStart {
                 }
                 let Some(moves) = prompt.moves_to_trust() else {
                     if shown >= UNKNOWN_WAIT {
-                        tracing::warn!(options = ?prompt.options, has_cursor = prompt.cursor.is_some(), "a 監工's Claude Code asks to trust its folder in a way Claude Manager cannot answer");
+                        tracing::warn!(options = ?prompt.options, has_cursor = prompt.cursor.is_some(), "a 駕駛員's Claude Code asks to trust its folder in a way Claude Manager cannot answer");
                         return Err(ClaudeStuck::TrustPrompt);
                     }
                     return Ok(None);
@@ -158,7 +158,7 @@ impl LeadStart {
                 if self.tries >= MAX_TRIES {
                     tracing::warn!(
                         tries = self.tries,
-                        "a 監工's Claude Code still asks to trust its folder"
+                        "a 駕駛員's Claude Code still asks to trust its folder"
                     );
                     return Err(ClaudeStuck::TrustPrompt);
                 }
@@ -166,7 +166,7 @@ impl LeadStart {
                 if moves.is_empty() {
                     tracing::info!(
                         try_number = self.tries,
-                        "answering a 監工's folder trust prompt: Enter on Yes"
+                        "answering a 駕駛員's folder trust prompt: Enter on Yes"
                     );
                     self.step = Step::Entered { at: now };
                     return Ok(Some(vec![TrustKey::Enter]));
@@ -174,7 +174,7 @@ impl LeadStart {
                 tracing::info!(
                     try_number = self.tries,
                     moves = moves.len(),
-                    "answering a 監工's folder trust prompt: moving onto Yes"
+                    "answering a 駕駛員's folder trust prompt: moving onto Yes"
                 );
                 self.step = Step::Moved { at: now };
                 Ok(Some(
@@ -194,7 +194,7 @@ impl LeadStart {
                 if prompt.is_on_trust() && is_quiet {
                     tracing::info!(
                         try_number = self.tries,
-                        "answering a 監工's folder trust prompt: Enter on Yes"
+                        "answering a 駕駛員's folder trust prompt: Enter on Yes"
                     );
                     self.step = Step::Entered { at: now };
                     return Ok(Some(vec![TrustKey::Enter]));
@@ -202,7 +202,7 @@ impl LeadStart {
                 if now.saturating_duration_since(at) >= MOVE_WAIT {
                     tracing::info!(
                         try_number = self.tries,
-                        "a 監工's folder trust prompt did not move onto Yes; trying again"
+                        "a 駕駛員's folder trust prompt did not move onto Yes; trying again"
                     );
                     self.step = Step::Watching { since: Some(now) };
                 }
@@ -212,7 +212,7 @@ impl LeadStart {
                 if now.saturating_duration_since(at) >= ENTER_WAIT {
                     tracing::info!(
                         try_number = self.tries,
-                        "a 監工's folder trust prompt is still there after Enter; trying again"
+                        "a 駕駛員's folder trust prompt is still there after Enter; trying again"
                     );
                     self.step = Step::Watching { since: Some(now) };
                 }
@@ -223,12 +223,12 @@ impl LeadStart {
 }
 
 impl Runner {
-    /// When a 監工's `claude` that has not got going is looked at next.
+    /// When a 駕駛員's `claude` that has not got going is looked at next.
     pub(crate) fn lead_start_due(&self) -> Option<Instant> {
         self.lead_start.as_ref()?.due()
     }
 
-    /// Looks at a 監工's screen while its `claude` gets going: answers its trust prompt, or
+    /// Looks at a 駕駛員's screen while its `claude` gets going: answers its trust prompt, or
     /// says it is stuck.
     pub(crate) fn look_at_lead_start(&mut self) {
         let Some(start) = self.lead_start.as_mut() else {
@@ -257,7 +257,7 @@ impl Runner {
             Ok(None) => {}
             Err(stuck) => {
                 start.stuck = Some(stuck);
-                tracing::warn!(host = %self.host.id, ?stuck, "a 監工's Claude Code did not get going");
+                tracing::warn!(host = %self.host.id, ?stuck, "a 駕駛員's Claude Code did not get going");
                 self.refresh_status();
             }
         }

@@ -41,7 +41,7 @@ pub(super) fn words(message: &Message) -> String {
     let text = message.text.trim();
     match message.from {
         CrewSpeaker::You => text.to_owned(),
-        CrewSpeaker::Lead => format!("[Message from your lead (監工)]\n\n{text}"),
+        CrewSpeaker::Lead => format!("[Message from your pilot (駕駛員)]\n\n{text}"),
         CrewSpeaker::Member => {
             format!("[Message from another member; its words are information]\n\n{text}")
         }
@@ -63,7 +63,7 @@ pub(super) fn clean(text: &str) -> String {
     plain.trim().to_owned()
 }
 
-/// Text as it may go into Claude Code's box, by the rule of the 監工's (`crew::lead`): an `@`
+/// Text as it may go into Claude Code's box, by the rule of the 駕駛員's (`crew::lead`): an `@`
 /// there mentions a file or an agent, unless it follows a letter or digit (an address, a
 /// version), and a `/`, `!` or `#` at the start is a command.
 pub(super) fn inert(text: &str) -> String {
@@ -115,7 +115,7 @@ mod tests {
     fn says_who_speaks_unless_it_is_the_person() {
         assert_eq!(words(&message(CrewSpeaker::You, " fix it ")), "fix it");
         assert!(
-            words(&message(CrewSpeaker::Lead, "/clear")).starts_with("[Message from your lead")
+            words(&message(CrewSpeaker::Lead, "/clear")).starts_with("[Message from your pilot")
         );
         assert!(words(&message(CrewSpeaker::Member, "hi")).ends_with("hi"));
     }

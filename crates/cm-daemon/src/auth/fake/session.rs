@@ -17,6 +17,9 @@ use crate::auth::wire::{
 const CODE_TTL: SignedDuration = SignedDuration::from_mins(10);
 const CODE_TRIES: u32 = 5;
 const SESSION_IDLE: SignedDuration = SignedDuration::from_hours(24 * 60);
+/// How long a session's own device may bring back a refresh token rotated away (the server's
+/// `REFRESH_RETRY_SECONDS`).
+const REFRESH_RETRY: SignedDuration = SignedDuration::from_mins(5);
 const MAX_EMAIL: usize = 254;
 const MAX_DEVICE_FIELD: usize = 256;
 
@@ -113,7 +116,9 @@ pub(super) fn login(state: &mut State, request: &LoginRequest) -> Result<AuthRes
     Ok(start_session(state, &user_id, &request.device.id))
 }
 
-/// Rotates the refresh token. A token that was already rotated away revokes the session.
+/// Rotates the refresh token. A token that was already rotated away revokes the session,
+/// unless its own device brings it back within [`REFRESH_RETRY`] of its rotation: the answer
+/// was lost, so the session rotates again and the token it never received retires too.
 pub(super) fn refresh(state: &mut State, request: &RefreshRequest) -> Result<AuthResult, Failure> {
     check_device(&request.device)?;
     let presented = digest(&request.refresh_token);
@@ -136,18 +141,26 @@ pub(super) fn refresh(state: &mut State, request: &RefreshRequest) -> Result<Aut
         .get_mut(&session_id)
         .ok_or_else(Failure::unauthorized)?;
     if session.revoked {
-        return Err(revoked());
+        return Err(revoked(session.revoke_reason));
     }
     if session.refresh != presented {
-        session.revoked = true;
-        return Err(revoked());
+        let is_retry = session.device == request.device.id.trim()
+            && session
+                .retired
+                .get(&presented)
+                .is_some_and(|rotated| now <= later(*rotated, REFRESH_RETRY));
+        if !is_retry {
+            session.revoke("refresh_reuse");
+            return Err(revoked(session.revoke_reason));
+        }
     }
     if later(session.last_used, SESSION_IDLE) <= now {
-        session.revoked = true;
+        session.revoke("expired");
         return Err(Failure::unauthorized());
     }
     let refresh_token = random::token("cmr_");
-    session.refresh = digest(&refresh_token);
+    let replaced = std::mem::replace(&mut session.refresh, digest(&refresh_token));
+    session.retired.insert(replaced, now);
     session.last_used = now;
     state
         .refresh_tokens
@@ -157,7 +170,7 @@ pub(super) fn refresh(state: &mut State, request: &RefreshRequest) -> Result<Aut
 
 pub(super) fn logout(state: &mut State, caller: &Caller) {
     if let Some(session) = state.sessions.get_mut(&caller.session_id) {
-        session.revoked = true;
+        session.revoke("logout");
     }
 }
 
@@ -196,8 +209,10 @@ pub(super) fn start_session(state: &mut State, user_id: &str, device: &str) -> A
             user_id: user_id.to_owned(),
             device: device.trim().to_owned(),
             refresh: digest(&refresh_token),
+            retired: std::collections::HashMap::new(),
             last_used: state.now(),
             revoked: false,
+            revoke_reason: None,
         },
     );
     tokens(state, user_id, &session_id, refresh_token)
@@ -277,8 +292,12 @@ fn banned() -> Failure {
     Failure::new("user_banned", "the user is banned")
 }
 
-fn revoked() -> Failure {
-    Failure::new("session_revoked", "the session was revoked")
+fn revoked(reason: Option<&str>) -> Failure {
+    let failure = Failure::new("session_revoked", "the session was revoked");
+    match reason {
+        Some(reason) => failure.with_param("reason", reason),
+        None => failure,
+    }
 }
 
 /// Ends every session of the user and blocks them.
@@ -286,7 +305,7 @@ pub(super) fn ban(state: &mut State, user_id: &str) {
     if let Some(user) = state.user_mut(user_id) {
         user.banned = true;
     }
-    state.revoke_sessions(user_id);
+    state.revoke_sessions(user_id, "banned");
 }
 
 /// The most recent code sent to `email`, for any purpose.

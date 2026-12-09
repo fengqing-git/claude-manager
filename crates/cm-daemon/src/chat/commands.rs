@@ -52,6 +52,13 @@ impl ChatService {
         let instance = command.chat.instance;
         command.chat = self.resolve(&command.chat);
         let live = self.live(&command.chat)?;
+        // A sub-session's card is the sub-session rules' to carry out.
+        // Boxed: starting one sends its brief through here.
+        if let Some(answered) = Box::pin(self.sub_sessions.answer(&live, &command)).await {
+            let mut result = answered?;
+            result.redact_for(&viewer.capabilities);
+            return Ok(result);
+        }
         let ids = match &command.action {
             ChatAction::Send { images, .. } => images.clone(),
             _ => Vec::new(),

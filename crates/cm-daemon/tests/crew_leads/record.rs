@@ -19,9 +19,9 @@ use crate::support::{
 const OVER: u64 = 1_100_000_000;
 const LARGE: u64 = 600_000_000;
 const SUMMARY: &str = "The login form is done; the tests are next.";
-const TOO_LARGE: &str = "[Lead conversation started anew: the earlier one grew too large";
-const ASKED: &str = "[Lead conversation started anew: the user asked for a new one]";
-const LEFT_AHEAD: &str = "[Lead conversation started anew: the earlier one grew large, so it was";
+const TOO_LARGE: &str = "[Pilot conversation started anew: the earlier one grew too large";
+const ASKED: &str = "[Pilot conversation started anew: the user asked for a new one]";
+const LEFT_AHEAD: &str = "[Pilot conversation started anew: the earlier one grew large, so it was";
 
 fn path(crew: &Crew, session: &str) -> PathBuf {
     crew.daemon

@@ -368,7 +368,7 @@ impl LinuxRepos {
             .or_else(|| candidates.first().copied())
             .ok_or_else(|| {
                 format!(
-                    "no account of the project may change {}; git needs one (share the folder with a lead or a member account)",
+                    "no account of the project may change {}; git needs one (share the folder with a pilot or a member account)",
                     folders::shown(&repository)
                 )
             })?;

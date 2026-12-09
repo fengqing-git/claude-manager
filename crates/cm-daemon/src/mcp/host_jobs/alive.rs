@@ -5,12 +5,27 @@ use std::time::{Duration, Instant};
 
 use cm_platform::ProcessIdentity;
 
-use super::record::ProcessMark;
+use super::record::{ProcessMark, Record};
 
 const POLL: Duration = Duration::from_millis(50);
 const KILL_GRACE: Duration = Duration::from_secs(1);
 const MAX_PROCESSES: usize = 512;
 const MAX_DEPTH: usize = 16;
+
+/// Whether what is in the group a command's shell led is taken for the command's once the shell
+/// ended; while it runs and leads it, it always is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ByGroup {
+    No,
+    /// While the shell is not reaped yet, or something noted of the command is still in it, as
+    /// `ProcessTree` takes it: for the daemon's own commands, whose follower notes what is in the
+    /// group too. One whose follower could not note that the group was left empty (a full disk,
+    /// no thread) leaves alone a group that took its number since.
+    WhileNoted,
+    /// All of it, as cm-hostctl notes only what left the group: only sound soon after, as its
+    /// number can be taken again.
+    Whole,
+}
 
 #[derive(Default)]
 pub(super) struct Alive {
@@ -25,13 +40,32 @@ pub(super) fn is_same(pid: u32, start_us: Option<u64>) -> bool {
 }
 
 impl Alive {
-    /// What of the shell `pid` and of `marks` still runs. With `by_group`, also the group of a
-    /// shell that already ended: only sound soon after, as its number can be taken again.
+    /// What of `record`'s command still runs. Of one of the daemon's own (`is_own`), what went
+    /// on as a service of its own is not the command's any more (`docs/crew.md`〈本機工作〉).
+    pub(super) fn of_record(record: &Record, is_own: bool, daemon_started_ms: u64) -> Self {
+        let marks: Vec<ProcessMark> = record
+            .descendants
+            .iter()
+            .copied()
+            .filter(|mark| !(is_own && is_service(mark)))
+            .collect();
+        let by_group = if is_own && !record.group_gone {
+            ByGroup::WhileNoted
+        } else if !is_own && record.owns_group(daemon_started_ms) {
+            ByGroup::Whole
+        } else {
+            ByGroup::No
+        };
+        Self::of(record.pid, record.start_us, &marks, by_group)
+    }
+
+    /// What of the shell `pid` and of `marks` still runs, and of the group the shell led as
+    /// `by_group` says.
     pub(super) fn of(
         pid: u32,
         start_us: Option<u64>,
         marks: &[ProcessMark],
-        by_group: bool,
+        by_group: ByGroup,
     ) -> Self {
         let mut found = Self::default();
         if is_ours_to_signal(pid) {
@@ -41,7 +75,17 @@ impl Alive {
             let leads = leader
                 .as_ref()
                 .is_some_and(|leader| leader.process_group == pid);
-            if (leads || (by_group && is_gone)) && group_exists(pid) {
+            let is_its = leads
+                || (is_gone
+                    && match by_group {
+                        ByGroup::No => false,
+                        ByGroup::WhileNoted => {
+                            is_unreaped(pid, start_us)
+                                || marks.iter().any(|mark| is_in_group(mark, pid))
+                        }
+                        ByGroup::Whole => true,
+                    });
+            if is_its && group_exists(pid) {
                 found.group = Some(pid);
             }
             found.processes.extend(leader);
@@ -166,6 +210,39 @@ impl Alive {
 
 fn identity(pid: u32) -> Option<ProcessIdentity> {
     ProcessIdentity::of(pid).ok().flatten()
+}
+
+/// Whether `mark` is still the process noted, in the group `group`.
+fn is_in_group(mark: &ProcessMark, group: u32) -> bool {
+    identity(mark.pid)
+        .is_some_and(|now| now.start_time_us == mark.start_us && now.process_group == group)
+}
+
+/// Whether the shell `pid` is one of the daemon's own that it has not reaped yet: macOS shows
+/// no process that ended and was not reaped, so only the daemon knows.
+#[cfg(unix)]
+fn is_unreaped(pid: u32, start_us: Option<u64>) -> bool {
+    start_us.is_some_and(|start_us| super::own_follow::is_unreaped(pid, start_us))
+}
+
+#[cfg(windows)]
+fn is_unreaped(_pid: u32, _start_us: Option<u64>) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn is_service(mark: &ProcessMark) -> bool {
+    cm_platform::ProcessMark {
+        pid: mark.pid,
+        start_us: mark.start_us,
+    }
+    .is_service()
+}
+
+/// The daemon's own commands do not run on Windows.
+#[cfg(windows)]
+fn is_service(_mark: &ProcessMark) -> bool {
+    false
 }
 
 /// Never the system's first processes, this daemon or its group, whatever a record says.

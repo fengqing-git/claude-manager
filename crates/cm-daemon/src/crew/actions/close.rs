@@ -60,7 +60,7 @@ impl Crew {
         if self.is_handed_in(id) {
             return self.merge_refused(id, HANDED_ALREADY.to_owned()).await;
         }
-        // As 監工's landing does, its hand-in waits for the person's yes; theirs goes at once.
+        // As 駕駛員's landing does, its hand-in waits for the person's yes; theirs goes at once.
         if self.asks_before_hand_in(id, by) {
             self.ask_hand_in(id).await;
             return self.merge_refused(id, ASKS_FIRST.to_owned()).await;

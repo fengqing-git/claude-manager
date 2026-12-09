@@ -1,15 +1,13 @@
-//! Projects with their member cards and handbook, and what changes them. A folder is named by
-//! the computer's own id alone, as in `folder.list`: no request carries a path.
+//! Projects with their member cards, and what changes them. A folder is named by the computer's
+//! own id alone, as in `folder.list`: no request carries a path.
 
-use std::fmt;
-
-use cm_chat_proto::{EngineId, ImageType, InstanceId, Timestamp};
+use cm_chat_proto::{EngineId, InstanceId, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use super::words::{CrewActor, CrewColor, CrewIcon};
+use super::handin::CrewWorkflow;
+use super::words::{CrewColor, CrewIcon};
 use super::worker::CrewWorkerRef;
 use crate::api::lenient::or_unknown;
-use crate::redact::Length;
 
 /// A folder of the computer. The phone names it back by `id` alone: never by a path.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -46,14 +44,17 @@ pub struct CrewProject {
     pub members: Vec<CrewMember>,
     #[serde(default)]
     pub capacities: Vec<CrewCapacity>,
-    /// 合併前問我: 監工 asks before it lands a goal on the work branch.
+    /// 合併前問我: 駕駛員 asks before it lands a goal on the work branch.
     #[serde(default)]
     pub ask_before_landing: bool,
-    /// When 監工 last changed the handbook, until the person writes it again.
+    /// When 駕駛員 last changed the handbook, until the person writes it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handbook_changed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+    /// `crew2`: what of it runs on the computer, shown only, and how its worktrees are kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<Box<CrewWorkflow>>,
 }
 
 /// One member card: a duty and who does it.
@@ -83,7 +84,7 @@ pub struct CrewMember {
     /// Tasks (for a lead: goals) at once.
     #[serde(default)]
     pub seats: u32,
-    /// What 監工 should know about it.
+    /// What 駕駛員 should know about it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// An account: whose sign-in it works with; `None` follows the account's setting.
@@ -92,6 +93,13 @@ pub struct CrewMember {
     /// The person holds it: it starts nothing.
     #[serde(default)]
     pub is_held: bool,
+    /// `crew2`: the parts a task's spec for it should have, as `##` titles; empty: the usual
+    /// ones (「任務說明範本」).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spec_template: Vec<String>,
+    /// `crew2`: `##` sections of the handbook that go with its tasks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handbook_sections: Vec<String>,
 }
 
 /// How a member looks.
@@ -214,6 +222,14 @@ pub struct NewCrewMember {
         deserialize_with = "super::words::known_if_given"
     )]
     pub engine: Option<EngineId>,
+    /// Absent: what the card had (a new card: the usual ones); empty: the usual ones. Sent only
+    /// to a computer that serves `crew.inbox`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec_template: Option<Vec<String>>,
+    /// Absent: what the card had. As `spec_template`, only to a computer that serves
+    /// `crew.inbox`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handbook_sections: Option<Vec<String>>,
 }
 
 impl From<CrewMemberDraft> for NewCrewMember {
@@ -229,6 +245,8 @@ impl From<CrewMemberDraft> for NewCrewMember {
             seats: draft.seats,
             note: draft.note,
             engine: draft.engine.filter(|engine| *engine != EngineId::Unknown),
+            spec_template: None,
+            handbook_sections: None,
         }
     }
 }
@@ -261,6 +279,9 @@ pub struct CreateCrewProject {
 }
 
 /// `crew.updateProject`: what is given replaces what the project had; an empty `name` clears it.
+/// What runs on the computer (the hand-in, status, members' and machine commands) is set only
+/// there: a request that names one is refused. The fields marked `crew2` go only to a computer
+/// that serves `crew.inbox`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateCrewProject {
@@ -274,6 +295,12 @@ pub struct UpdateCrewProject {
     pub capacities: Option<Vec<NewCrewCapacity>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_before_landing: Option<bool>,
+    /// `crew2`: worktrees stay after a confirmed merge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_merged_worktrees: Option<bool>,
+    /// `crew2`: worktrees made ahead for tasks to come, 0–3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spare_worktrees: Option<u32>,
 }
 
 /// `crew.deleteProject`: its goals, tasks and lineups go; folders and branches stay. The phone
@@ -329,91 +356,6 @@ pub struct HoldCrewMember {
     pub is_held: bool,
 }
 
-/// `crew.setMemberImage`: a whole upload begun for this member (`crew.beginImage`), every part
-/// of it sent; without `upload` the picture is taken off.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SetCrewMemberImage {
-    pub project: String,
-    pub member: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub upload: Option<String>,
-    /// The square to keep, in the picture's own pixels; absent: the largest centered one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crop: Option<CrewCrop>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CrewCrop {
-    pub x: u32,
-    pub y: u32,
-    pub size: u32,
-}
-
-/// `crew.memberImage`: a member's picture, small, unless the phone already has its version. The
-/// answer is [`AccountAvatar`](crate::api::AccountAvatar).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CrewMemberImageQuery {
-    pub project: String,
-    pub member: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
-}
-
-/// `crew.handbook`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GetCrewHandbook {
-    pub project: String,
-}
-
-/// What 監工 should know each time it takes a goal of the project up. `Debug` leaves the text
-/// out.
-#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CrewHandbook {
-    pub project: String,
-    #[serde(default)]
-    pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<Timestamp>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<CrewActor>,
-    /// What it said before leads changed it, until the person writes it: the way back.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<String>,
-}
-
-impl fmt::Debug for CrewHandbook {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("CrewHandbook")
-            .field("project", &self.project)
-            .field("text", &Length(self.text.len()))
-            .finish_non_exhaustive()
-    }
-}
-
-/// `crew.setHandbook`. `Debug` leaves the text out.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SetCrewHandbook {
-    pub project: String,
-    pub text: String,
-}
-
-impl fmt::Debug for SetCrewHandbook {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SetCrewHandbook")
-            .field("project", &self.project)
-            .field("text", &Length(self.text.len()))
-            .finish()
-    }
-}
-
 /// `crew.giveFolder`: lets an account that is a member of the project change the whole shared
 /// folder around the project's ([`CrewWiderFolder`](super::CrewWiderFolder)), as the phone
 /// showed the person.
@@ -424,49 +366,4 @@ pub struct GiveCrewFolder {
     /// [`CrewFolder::id`] of the wider folder.
     pub folder: String,
     pub account: InstanceId,
-}
-
-/// Whose picture an upload is.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub enum CrewImageFor {
-    /// For the first message of a goal the project gets.
-    Project { project: String },
-    /// For a message to a goal.
-    Goal { goal: String },
-    /// For a message to a task.
-    Task { task: String },
-    /// A member card's picture: `crew.setMemberImage` takes the upload itself.
-    Member { project: String, member: String },
-}
-
-/// `crew.beginImage`: an image for 協作, up to
-/// [`MAX_IMAGE_BYTES`](crate::api::limits::MAX_IMAGE_BYTES). Its parts go up with `image.part`,
-/// and `image.cancel` gives it up, as any upload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BeginCrewImage {
-    #[serde(rename = "for")]
-    pub owner: CrewImageFor,
-    pub media_type: ImageType,
-    pub bytes: u32,
-}
-
-/// `crew.finishImage`: every part is there; the id goes with the next message to the owner.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FinishCrewImage {
-    pub upload: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CrewImageAdded {
-    /// Good for 30 minutes, for one message.
-    pub id: String,
 }

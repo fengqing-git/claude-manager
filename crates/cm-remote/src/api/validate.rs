@@ -3,19 +3,21 @@
 
 use cm_chat_proto::limits::{base64_len, is_valid_key};
 use cm_chat_proto::{
-    CardAnswer, ChatAction, ChatCommand, ChatImageQuery, ChatItemsQuery, ChatListQuery, ChatRef,
-    CloseChat, ImageType, ItemTextQuery, MarkChatSeen, OpenChat, PermissionModeId, StartChat,
-    ViewerRequest, is_session_id,
+    Capability, CardAnswer, ChatAction, ChatCommand, ChatImageQuery, ChatItemsQuery, ChatListQuery,
+    ChatRef, CloseChat, ImageType, ItemTextQuery, MarkChatSeen, OpenChat, PermissionModeId,
+    StartChat, ViewerRequest, is_session_id,
 };
 use serde_json::Value;
 
 use super::avatar::AccountAvatarQuery;
+use super::chat::check_new_worktree;
 use super::codec::{DecodeError, PhoneRequest, parse, parse_chat};
 use super::command::PhoneCommand;
 use super::computer::{GetComputer, StartAccount, WatchComputer};
 use super::conversation::{Forget, ListFolders, ResumeConversation, StartConversation, Visible};
 use super::crew;
 use super::error::ApiError;
+use super::granted::Granted;
 use super::limits::{
     IMAGE_PART_BYTES, ITEMS_PAGE, LIST_PAGE, MAX_AVATAR_VERSION_LEN, MAX_IMAGE_BYTES,
     MAX_LANGUAGE_LEN,
@@ -62,16 +64,25 @@ fn check_chat(chat: &ChatRef) -> Result<(), ApiError> {
     }
 }
 
-/// What only the computer's own desktop may ask of a conversation. Every action and answer is
-/// named, so that one the chat contract adds is decided here.
-fn check_phone_action(action: &ChatAction) -> Result<(), ApiError> {
+fn require(granted: &Granted, capability: Capability, what: &str) -> Result<(), ApiError> {
+    if granted.has(capability) {
+        Ok(())
+    } else {
+        Err(ApiError::unsupported(what))
+    }
+}
+
+/// What a phone may ask of a conversation only once `computer.get` gave it the capability, and
+/// what only the computer's own desktop may. Every action and answer is named, so that one the
+/// chat contract adds is decided here.
+fn check_phone_action(action: &ChatAction, granted: &Granted) -> Result<(), ApiError> {
     match action {
-        ChatAction::SetEffort { .. } => Err(ApiError::unsupported("setEffort")),
-        ChatAction::Retry => Err(ApiError::unsupported("retry")),
+        ChatAction::SetEffort { .. } => require(granted, Capability::Effort, "setEffort"),
+        ChatAction::Retry => require(granted, Capability::Retry, "retry"),
         ChatAction::Answer {
             answer: CardAnswer::SubSession { .. },
             ..
-        } => Err(ApiError::unsupported("subSession")),
+        } => require(granted, Capability::SubSessions, "subSession"),
         ChatAction::Answer {
             answer: CardAnswer::Terminal,
             ..
@@ -191,6 +202,10 @@ impl PhoneRequest for ChatImageQuery {
 /// rest goes through the contract's own strict reading.
 impl PhoneRequest for PhoneCommand {
     fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
         let mut value: Value = parse(body)?;
         let seen = match value
             .as_object_mut()
@@ -204,10 +219,10 @@ impl PhoneRequest for PhoneCommand {
         };
         let rest = serde_json::to_vec(&value).map_err(DecodeError::Malformed)?;
         let command: ChatCommand = parse_chat(&rest)?;
-        check_phone_action(&command.action)?;
-        // Slash commands are the desktop's alone; everything else version 1 gives is a phone's.
+        check_phone_action(&command.action, granted)?;
+        // Slash commands and skipping a question card need what the session was given.
         command
-            .check_rights(cm_chat_proto::Capability::V1)
+            .check_rights(&granted.chat_rights())
             .map_err(DecodeError::Chat)?;
         if seen.is_some() && !matches!(command.action, ChatAction::Answer { .. }) {
             return Err(ApiError::invalid("seen").into());
@@ -222,18 +237,35 @@ impl PhoneRequest for MarkChatSeen {
     }
 }
 
+/// A new conversation's worktree, which only a session given `worktreeStart` may ask for.
+pub(crate) fn check_start_worktree(
+    worktree: Option<&super::chat::NewWorktree>,
+    granted: &Granted,
+) -> Result<(), ApiError> {
+    let Some(worktree) = worktree else {
+        return Ok(());
+    };
+    require(granted, Capability::WorktreeStart, "worktreeStart")?;
+    check_new_worktree(worktree)
+}
+
 impl PhoneRequest for StartConversation {
     fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
         let start: Self = parse(body)?;
         check_key("folder", &start.folder)?;
         if start.mode == Some(PermissionModeId::Bypass) && !start.confirm_dangerous {
             return Err(ApiError::invalid("confirmDangerous").into());
         }
+        check_start_worktree(start.worktree.as_ref(), granted)?;
         // The chat contract checks the rest.
         let probe: StartChat = start.clone().into_start_chat(start.folder.clone());
         probe.validate().map_err(DecodeError::Chat)?;
         probe
-            .check_rights(cm_chat_proto::Capability::V1)
+            .check_rights(&granted.chat_rights())
             .map_err(DecodeError::Chat)?;
         Ok(start)
     }
@@ -241,6 +273,10 @@ impl PhoneRequest for StartConversation {
 
 impl PhoneRequest for ResumeConversation {
     fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
         let resume: Self = parse(body)?;
         // The message is read as the chat contract reads one sent to a live conversation, the
         // conversation as any of its references; slash commands stay the desktop's.
@@ -248,7 +284,7 @@ impl PhoneRequest for ResumeConversation {
         let probe = serde_json::to_vec(&probe).map_err(DecodeError::Malformed)?;
         let probe: ChatCommand = parse_chat(&probe)?;
         probe
-            .check_rights(cm_chat_proto::Capability::V1)
+            .check_rights(&granted.chat_rights())
             .map_err(DecodeError::Chat)?;
         Ok(resume)
     }

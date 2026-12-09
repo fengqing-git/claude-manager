@@ -179,8 +179,8 @@ describe('a goal’s handover page', () => {
     // The lead's own, the soonest due first; members' waits are on their tasks.
     expect(page.watches.map((watch) => watch.id)).toEqual(['w00004', 'w00002']);
     expect(page.jobs.map((job) => job.id)).toEqual(['j00001']);
-    expect(page.notes.map((note) => note.by)).toEqual(['監工', '備援監工']);
-    expect(page.planned).toMatchObject({ cause: 'nearly_full', isAsked: false, to: '備援監工' });
+    expect(page.notes.map((note) => note.by)).toEqual(['駕駛員', '備援駕駛員']);
+    expect(page.planned).toMatchObject({ cause: 'nearly_full', isAsked: false, to: '備援駕駛員' });
     const today = new Date().toDateString();
     for (const merge of page.merged) expect(new Date(merge.at).toDateString()).toBe(today);
   });

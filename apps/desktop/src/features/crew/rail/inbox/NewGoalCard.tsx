@@ -14,7 +14,7 @@ import { useAnswers } from './useAnswers';
 import { forgetReply, openReply, useReplies } from './useReplies';
 
 /**
- * A goal another goal's 監工 opened: its title, and whose lead opened it. The person goes to it,
+ * A goal another goal's 駕駛員 opened: its title, and whose lead opened it. The person goes to it,
  * names it, puts it away or only takes note; each settles the notice.
  */
 export function NewGoalCard({ item, setting }: CardProps) {

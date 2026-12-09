@@ -7,7 +7,10 @@ import { applyViewerInput, type ChatViewer, createViewer } from './chatViewer';
 import type { ViewerEntry } from './viewerItems';
 import { type ChatViewState, INITIAL_VIEW } from './viewState';
 
-/** A card answered here: how it reads until the daemon's word on it comes. */
+/**
+ * A card answered here: how it reads until the daemon's word on it comes. `pending` for an answer
+ * whose outcome only the daemon knows (a sub-session's Start): the card waits, being answered.
+ */
 export interface Answering {
   state: PermissionState;
   summary: string;
@@ -26,14 +29,6 @@ export interface LocalNotice {
   place?: number;
 }
 
-/** Claude asks the app to start a sub-session (`appRequest`): its card, which the app draws. */
-export interface StartCard {
-  /** The request's id, which the answer names. */
-  request: string;
-  input: unknown;
-  state: PermissionState;
-}
-
 /** An item's whole text, for the `total` its item gave when it was asked for. */
 export interface FullText {
   text: string;
@@ -49,7 +44,6 @@ export interface DaemonChatState {
   notices: readonly LocalNotice[];
   /** Whole texts of items that held only their start (`chat.itemText`), by item id. */
   texts: Readonly<Record<string, FullText>>;
-  starts: readonly StartCard[];
   /** What a running background command has written so far, by the CLI's id for the task. */
   taskOutputs: Readonly<Record<string, string>>;
 }
@@ -65,7 +59,6 @@ export function createDaemonChat(chat: ChatRef, view: ChatViewState = INITIAL_VI
     withdrawing: [],
     notices: [],
     texts: {},
-    starts: [],
     taskOutputs: {},
   };
   return state;
@@ -119,12 +112,6 @@ export function markAnswering(
   id: string,
   answering: Answering,
 ): DaemonChatState {
-  const start = state.starts.findIndex((card) => `request-${card.request}` === id);
-  if (start >= 0) {
-    const starts = [...state.starts];
-    starts[start] = { ...(starts[start] as StartCard), state: answering.state };
-    return { ...state, starts };
-  }
   return { ...state, answering: { ...state.answering, [id]: answering } };
 }
 
@@ -169,23 +156,4 @@ export function keepText(state: DaemonChatState, item: string, full: FullText): 
 export function keepTaskOutput(state: DaemonChatState, task: string, text: string) {
   if (state.taskOutputs[task] === text) return state;
   return { ...state, taskOutputs: { ...state.taskOutputs, [task]: text } };
-}
-
-/** A start request came, again or taken back by the CLI. */
-export function putStart(
-  state: DaemonChatState,
-  request: string,
-  input: unknown,
-  isWithdrawn: boolean,
-): DaemonChatState {
-  const index = state.starts.findIndex((card) => card.request === request);
-  const was = index >= 0 ? state.starts[index] : undefined;
-  if (isWithdrawn) {
-    if (was?.state !== 'pending') return state;
-    const starts = [...state.starts];
-    starts[index] = { ...was, state: 'cancelled' };
-    return { ...state, starts };
-  }
-  if (was) return state;
-  return { ...state, starts: [...state.starts, { request, input, state: 'pending' }] };
 }

@@ -472,7 +472,7 @@ impl Follow<'_> {
                     .then(|| error.as_deref().and_then(limits::trouble))
                     .flatten();
                 if let Some(trouble) = trouble {
-                    self.settle_sent().await;
+                    self.settle_begun().await;
                     return Some(self.ran_into(trouble, error.as_deref()).await);
                 }
                 if *reason == TurnEndReason::Stopped {
@@ -485,7 +485,7 @@ impl Follow<'_> {
                 }
                 self.turns_ended = self.turns_ended.wrapping_add(1);
                 self.unanswered.clear();
-                self.settle_sent().await;
+                self.settle_begun().await;
                 self.note_turn_ended(*reason == TurnEndReason::Done);
                 // What waited for the turn's end happens now: the next turn may follow before
                 // the conversation is seen idle. A switch planned ahead waits until it is seen

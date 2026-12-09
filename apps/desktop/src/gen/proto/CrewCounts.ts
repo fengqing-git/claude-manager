@@ -9,7 +9,7 @@ export type CrewCounts = {
  */
 needsYou: number, working: number, waiting: number, 
 /**
- * `stopped`, or `done` and not merged or closed yet: 監工's to handle.
+ * `stopped`, or `done` and not merged or closed yet: 駕駛員's to handle.
  */
 forLead: number, closed: number, 
 /**

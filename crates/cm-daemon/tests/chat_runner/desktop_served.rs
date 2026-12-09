@@ -1,14 +1,14 @@
 //! The desktop's own side through the chat service, on the daemon's runner: `chat.desktop`
 //! from the engine, each kind of `chat.desktopCommand` reaching the bridge (a switch the engine
-//! keeps, a refresh, an MCP reconnect, the answer to Claude's request of the app, which the
-//! stream brought), and `chat.ask` answered both by request id and by an event that names none.
+//! keeps, a refresh, an MCP reconnect; Claude's requests of the app are the daemon's own to
+//! answer), and `chat.ask` answered both by request id and by an event that names none.
 
 use cm_client::ChatWatchItem;
 use cm_proto::chat::desktop::ChatDesktop;
 use cm_proto::{ViewerPlace, method};
 use serde_json::{Value, json};
 
-use crate::served::{Served, next, until};
+use crate::served::{Served, next};
 use crate::support::{WAIT, commands_until, event};
 
 /// The bridge's last command of `kind`, once there is one.
@@ -126,34 +126,26 @@ async fn the_desktops_commands_reach_the_bridge_and_its_state_comes_from_the_eng
         "github"
     );
 
-    // Claude asks the app; the stream brings it, the desktop answers it.
+    // Claude asks the app: the daemon's sub-session rules answer it, and the desktop's state
+    // still comes on the stream.
     served.run.say(
         &host,
         &[json!({"type": "permission", "id": "app-1", "kind": "sessions", "tool": "mcp__cm__sessions",
             "input": {}})],
     );
-    let items = until(&mut tab, |item| {
-        matches!(item, ChatWatchItem::AppRequest(_))
-    })
-    .await;
-    let Some(ChatWatchItem::AppRequest(request)) = items.last() else {
-        panic!("a request of the app");
-    };
-    assert_eq!(request.id, "app-1");
-    assert!(
-        items
-            .iter()
-            .any(|item| matches!(item, ChatWatchItem::Desktop(_))),
-        "the desktop's state came on the stream too"
-    );
-    let answer = json!({"kind": "answerAppRequest", "request": "app-1", "decision": "allow",
-        "answers": {"sessions": []}});
-    desktop_command(&served, &chat, "a1", answer).await;
     let answered = sent(&served, &host, "answer").await;
     assert_eq!(
         (answered["id"].as_str(), answered["decision"].as_str()),
         (Some("app-1"), Some("allow"))
     );
+    assert_eq!(answered["answers"]["sessions"], json!([]));
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(300);
+    while let Ok(Some(item)) = tokio::time::timeout_at(deadline, tab.next_item()).await {
+        assert!(
+            !matches!(item, ChatWatchItem::AppRequest(_)),
+            "no request of the app goes to the desktop"
+        );
+    }
     served.stop().await;
 }
 

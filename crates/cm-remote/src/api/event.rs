@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::accounts::AccountsEvent;
 use super::capability::PhoneCapabilities;
+use super::chat::PanelChanges;
 use super::codec::{self, EncodeError};
 use super::computer::Account;
 use super::crew::{CrewChange, CrewTaskEvents};
@@ -103,6 +104,8 @@ pub enum StreamKind {
     CrewTask,
     /// `list.watch`'s.
     List,
+    /// `chat.watchPanel`'s.
+    Panel,
 }
 
 /// Its `Debug` output names only the stream, but for the session's own events.
@@ -115,6 +118,7 @@ pub enum ApiEvent {
     Crew(CrewChange),
     CrewTask(CrewTaskEvents),
     List(ListChanges),
+    Panel(PanelChanges),
 }
 
 impl fmt::Debug for ApiEvent {
@@ -127,6 +131,7 @@ impl fmt::Debug for ApiEvent {
             Self::Crew(_) => formatter.write_str("Crew(..)"),
             Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
             Self::List(_) => formatter.write_str("List(..)"),
+            Self::Panel(_) => formatter.write_str("Panel(..)"),
         }
     }
 }
@@ -141,6 +146,7 @@ impl ApiEvent {
             Self::Crew(_) => StreamKind::Crew,
             Self::CrewTask(_) => StreamKind::CrewTask,
             Self::List(_) => StreamKind::List,
+            Self::Panel(_) => StreamKind::Panel,
         }
     }
 
@@ -153,6 +159,7 @@ impl ApiEvent {
             Self::Crew(change) => codec::encode(change),
             Self::CrewTask(batch) => codec::encode(batch),
             Self::List(changes) => codec::encode(changes),
+            Self::Panel(changes) => codec::encode(changes),
         }
     }
 
@@ -166,6 +173,7 @@ impl ApiEvent {
             StreamKind::Crew => Self::Crew(serde_json::from_slice(body)?),
             StreamKind::CrewTask => Self::CrewTask(serde_json::from_slice(body)?),
             StreamKind::List => Self::List(serde_json::from_slice(body)?),
+            StreamKind::Panel => Self::Panel(serde_json::from_slice(body)?),
         })
     }
 }

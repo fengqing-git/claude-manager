@@ -56,7 +56,7 @@ fn worktrees_of(folder: &str) -> impl Iterator<Item = &str> {
 #[derive(Default)]
 struct Sessions {
     members: HashSet<String>,
-    /// The goals' 監工 conversations.
+    /// The goals' 駕駛員 conversations.
     leads: HashSet<String>,
     all: Arc<HashSet<String>>,
 }
@@ -102,7 +102,7 @@ impl Hidden {
         }
     }
 
-    /// From now on exactly `sessions` are the goals' 監工 conversations (`crate::crew::lead`).
+    /// From now on exactly `sessions` are the goals' 駕駛員 conversations (`crate::crew::lead`).
     pub(crate) fn set_leads(&self, sessions: HashSet<String>) {
         let mut kept = self
             .sessions

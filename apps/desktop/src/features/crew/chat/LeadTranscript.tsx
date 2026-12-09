@@ -72,8 +72,8 @@ export function useChatRun(chatKey: string) {
 }
 
 /**
- * 監工's conversation as the chat keeps it, drawn the 對話 way: the person's words as bubbles on
- * the right, 監工's answers under its tile, its calls to the crew as quiet cards, and a line
+ * 駕駛員's conversation as the chat keeps it, drawn the 對話 way: the person's words as bubbles on
+ * the right, 駕駛員's answers under its tile, its calls to the crew as quiet cards, and a line
  * wherever another account took the lead. Tool calls, cards and streaming stay the chat's own.
  */
 export function LeadTranscript({
@@ -88,11 +88,11 @@ export function LeadTranscript({
   chatKey: string;
   project: CrewProject;
   goal: CrewGoal;
-  /** What the person told 監工 that is not read yet. */
+  /** What the person told 駕駛員 that is not read yet. */
   said: Placed;
   label: string;
   onShowTerminal: () => void;
-  /** The keyboard goes back to 監工's box. */
+  /** The keyboard goes back to 駕駛員's box. */
   onFocusBox: () => void;
 }) {
   const items = useChatStore((state) => state.chats[chatKey]?.items ?? NO_ITEMS);

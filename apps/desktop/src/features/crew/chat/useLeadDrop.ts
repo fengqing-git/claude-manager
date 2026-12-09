@@ -6,7 +6,7 @@ import { useHost } from '@/ipc/DaemonProvider';
 import { type DroppedPictures, readDropped } from './droppedPictures';
 
 /**
- * Files dropped on the window while 監工's box shows, unless a task's box holds the focus and so
+ * Files dropped on the window while 駕駛員's box shows, unless a task's box holds the focus and so
  * the drop. True while files hover over the window for this box.
  */
 export function useLeadDrop(

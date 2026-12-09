@@ -1,4 +1,4 @@
-//! The goals' 監工 conversations (`docs/crew.md`〈監工對話〉) on scripted runners in place of the
+//! The goals' 駕駛員 conversations (`docs/crew.md`〈駕駛員對話〉) on scripted runners in place of the
 //! accounts' Claude Code, over a stand-in for the crew's core: a goal starts on the first lead
 //! that can take it, a usage limit moves the same session to the next lead (or a new
 //! conversation from a brief when sync is off), nobody left means waiting and saying why, the

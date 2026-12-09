@@ -24,7 +24,7 @@ describe('SignOutDialog', () => {
     });
     const dialog = await screen.findByRole('alertdialog', { name: '要登出嗎？' });
     expect(
-      await within(dialog).findByText('這台電腦配對的 2 支手機會一併移除。'),
+      await within(dialog).findByText('這台電腦配對的 2 支手機也會一起登出。'),
     ).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).queryByText(/個帳號.*正在執行/)).toBeNull());
     const confirm = within(dialog).getByRole('button', { name: '登出' });

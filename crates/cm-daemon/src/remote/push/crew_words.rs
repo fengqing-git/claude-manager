@@ -113,16 +113,16 @@ impl Language {
                 };
             }
             Own::Card => [
-                "監工的對話在等你",
-                "监工的对话在等你",
-                "監督の会話があなたを待っています",
-                "The lead’s conversation waits for you",
+                "駕駛員的對話在等你",
+                "驾驶员的对话在等你",
+                "パイロットの会話があなたを待っています",
+                "The pilot’s conversation waits for you",
             ],
             Own::Asked => [
-                "監工有問題問你",
-                "监工有问题问你",
-                "監督から質問があります",
-                "The lead has a question for you",
+                "駕駛員有問題問你",
+                "驾驶员有问题问你",
+                "パイロットから質問があります",
+                "The pilot has a question for you",
             ],
             Own::Report => [
                 "回報裡有給你的話",
@@ -137,22 +137,22 @@ impl Language {
                 "A lineup waits for you",
             ],
             Own::DueSoon => [
-                "監工的問題快到期限了",
-                "监工的问题快到期限了",
-                "監督の質問の期限が近づいています",
-                "A question of the lead’s is due soon",
+                "駕駛員的問題快到期限了",
+                "驾驶员的问题快到期限了",
+                "パイロットの質問の期限が近づいています",
+                "A question of the pilot’s is due soon",
             ],
             Own::Overdue => [
-                "監工的問題已過期限",
-                "监工的问题已过期限",
-                "監督の質問が期限を過ぎています",
-                "A question of the lead’s is overdue",
+                "駕駛員的問題已過期限",
+                "驾驶员的问题已过期限",
+                "パイロットの質問が期限を過ぎています",
+                "A question of the pilot’s is overdue",
             ],
             Own::NewGoal => [
-                "監工開了新目標",
-                "监工开了新目标",
-                "監督が新しいゴールを作りました",
-                "A lead opened a new goal",
+                "駕駛員開了新目標",
+                "驾驶员开了新目标",
+                "パイロットが新しいゴールを作りました",
+                "A pilot opened a new goal",
             ],
         };
         self.pick(words).to_owned()
@@ -202,10 +202,10 @@ impl Language {
                 "The terminal is stuck on a menu",
             ],
             Some(Authorize) => [
-                "監工要授權一次",
-                "监工要授权一次",
-                "監督は一度の承認が必要です",
-                "The lead isn’t authorized yet",
+                "駕駛員要授權一次",
+                "驾驶员要授权一次",
+                "パイロットは一度の承認が必要です",
+                "The pilot isn’t authorized yet",
             ],
             Some(GoalFolder) => [
                 "等你同意使用資料夾",
@@ -220,10 +220,10 @@ impl Language {
                 "Can’t land: it needs you",
             ],
             _ => [
-                "沒有監工能接，等你處理",
-                "没有监工能接，等你处理",
-                "引き受けられる監督がいません",
-                "No lead can take it",
+                "沒有駕駛員能接，等你處理",
+                "没有驾驶员能接，等你处理",
+                "引き受けられるパイロットがいません",
+                "No pilot can take it",
             ],
         };
         self.pick(words)
@@ -271,10 +271,10 @@ impl Language {
 
     fn replied(self) -> &'static str {
         self.pick([
-            "監工回覆了",
-            "监工回复了",
-            "監督が返信しました",
-            "The lead replied",
+            "駕駛員回覆了",
+            "驾驶员回复了",
+            "パイロットが返信しました",
+            "The pilot replied",
         ])
     }
 
@@ -377,16 +377,16 @@ mod tests {
     #[test]
     fn a_reminder_of_a_due_time_says_so_in_each_language() {
         for (language, said) in [
-            ("zh-Hant-TW", "監工的問題已過期限"),
-            ("zh-Hans", "监工的问题已过期限"),
-            ("ja", "監督の質問が期限を過ぎています"),
-            ("en", "A question of the lead’s is overdue"),
+            ("zh-Hant-TW", "駕駛員的問題已過期限"),
+            ("zh-Hans", "驾驶员的问题已过期限"),
+            ("ja", "パイロットの質問が期限を過ぎています"),
+            ("en", "A question of the pilot’s is overdue"),
         ] {
             assert_eq!(Language::of(language).own(Own::Overdue, ""), said);
         }
         assert_eq!(
             Language::of("zh-TW").own(Own::DueSoon, ""),
-            "監工的問題快到期限了"
+            "駕駛員的問題快到期限了"
         );
     }
 
@@ -398,13 +398,13 @@ mod tests {
             need: PushCrewNeed::Question,
         };
         for (language, said) in [
-            ("zh-Hant-TW", "監工開了新目標 · 登入表單 · MacBook Pro"),
-            ("zh-Hans", "监工开了新目标 · 登入表單 · MacBook Pro"),
+            ("zh-Hant-TW", "駕駛員開了新目標 · 登入表單 · MacBook Pro"),
+            ("zh-Hans", "驾驶员开了新目标 · 登入表單 · MacBook Pro"),
             (
                 "ja",
-                "監督が新しいゴールを作りました · 登入表單 · MacBook Pro",
+                "パイロットが新しいゴールを作りました · 登入表單 · MacBook Pro",
             ),
-            ("en", "A lead opened a new goal · 登入表單 · MacBook Pro"),
+            ("en", "A pilot opened a new goal · 登入表單 · MacBook Pro"),
         ] {
             assert_eq!(worded(opened, language, false, Some(Own::NewGoal)), said);
         }
@@ -446,11 +446,11 @@ mod tests {
         };
         assert_eq!(
             line(reply, "zh-TW", true),
-            "監工回覆了：做完了 · 登入表單 · MacBook Pro"
+            "駕駛員回覆了：做完了 · 登入表單 · MacBook Pro"
         );
         assert_eq!(
             line(reply, "en", false),
-            "The lead replied · 登入表單 · MacBook Pro"
+            "The pilot replied · 登入表單 · MacBook Pro"
         );
     }
 }

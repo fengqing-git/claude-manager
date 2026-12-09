@@ -30,7 +30,7 @@ impl Crew {
         });
     }
 
-    /// 監工 hears of a silence once; the run goes on.
+    /// 駕駛員 hears of a silence once; the run goes on.
     pub(super) async fn fell_silent(self: &Arc<Self>, id: &str, minutes: u32) {
         let found = self
             .edit(id, |task| {

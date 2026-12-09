@@ -1,11 +1,10 @@
-// What a held tab's record kept, put back for a later launch of the app: the draft's words,
-// the messages that waited with their pictures, and what waited to go in on another's behalf.
+// What a held tab's record kept, put back for a later launch of the app: the draft's words, and
+// the messages that waited with their pictures.
 import type { QueuedPrompt } from '../chatModel';
 import type { PendingImage } from '../composerFiles';
 import { readDraft, restoreWaiting, setDraftText } from '../draft/draftStore';
-import { post } from '../subSession/courier';
 import { noteWaitingPutBack } from '../viewer/waitingPutBack';
-import type { ParcelRecord, WaitingRecord } from './chatRecord';
+import type { WaitingRecord } from './chatRecord';
 import { fetchImage, type ImageClient, noteKept } from './hostImages';
 
 /** A picture the host does not hand back by then is taken as lost. */
@@ -81,8 +80,4 @@ export function putBackDraft(tabId: string, text: string): void {
 export function putBackInBox(tabId: string, waiting: readonly QueuedPrompt[]): void {
   noteWaitingPutBack(tabId);
   restoreWaiting(tabId, waiting);
-}
-
-export function putBackOutbox(tabId: string, parcels: readonly ParcelRecord[]): void {
-  for (const parcel of parcels) post(tabId, parcel);
 }

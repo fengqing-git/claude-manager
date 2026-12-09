@@ -1,7 +1,11 @@
-/** How the daemon frames what 監工 tells an account's conversation (`crew/engine/frame.rs`). */
-const FROM_LEAD = '[Message from your lead (監工)]';
+/**
+ * How the daemon frames what 駕駛員 tells an account's conversation (`crew/engine/frame.rs`): as
+ * it does now, and as it did while the role was called lead, which earlier transcripts hold.
+ */
+const FROM_PILOT = ['[Message from your pilot (駕駛員)]', '[Message from your lead (監工)]'];
 
-/** What 監工 told the member, without its frame; null for words of anyone else's. */
+/** What 駕駛員 told the member, without its frame; null for words of anyone else's. */
 export function leadWords(text: string): string | null {
-  return text.startsWith(FROM_LEAD) ? text.slice(FROM_LEAD.length).trim() : null;
+  const frame = FROM_PILOT.find((begins) => text.startsWith(begins));
+  return frame === undefined ? null : text.slice(frame.length).trim();
 }

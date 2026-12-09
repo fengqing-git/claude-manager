@@ -415,7 +415,7 @@ pub enum RemoteAction {
     StartAccount,
     /// Stopped an account, after it showed what the stop ends.
     StopAccount,
-    /// Spoke to 監工 or to a member of 協作.
+    /// Spoke to 駕駛員 or to a member of 協作.
     CrewSend,
     /// Started a goal.
     CrewStartGoal,
@@ -455,6 +455,42 @@ pub enum RemoteAction {
     ArrangeProjects,
     /// Deleted a conversation for good.
     DeleteChat,
+    /// Sent a slash command.
+    SlashCommand,
+    /// Changed a conversation's effort.
+    SetEffort,
+    /// Changed fast mode, the output style, Ultracode, the sign-in, or reconnected an MCP server.
+    Setting,
+    /// Stopped a conversation's background task.
+    StopTask,
+    /// Went back in a conversation, or went on from a copy of it.
+    Branch,
+    /// Ended a conversation the computer ran for phones.
+    EndChat,
+    /// Removed a worktree.
+    Worktree,
+    /// Started or skipped a sub-session Claude asked for.
+    SubSession,
+    /// Answered or dismissed a question of 駕駛員's.
+    CrewAsk,
+    /// Sent a task back after its review.
+    CrewReview,
+    /// Had a task tried another way.
+    CrewFork,
+    /// Acted on several tasks at once.
+    CrewBatch,
+    /// Withdrew, let go of or marked a hand-in.
+    CrewHandIn,
+    /// Cancelled what a task waited on.
+    CrewWatch,
+    /// Stopped a background job of 協作.
+    CrewJob,
+    /// Decided on a command a member asked to run.
+    CrewApprove,
+    /// Removed a worktree of 協作, or cleaned up old ones.
+    CrewWorktree,
+    /// Changed a local agent's model or effort.
+    CrewAgent,
 }
 
 /// Something about a phone and the member's account the person should know: a phone signed in

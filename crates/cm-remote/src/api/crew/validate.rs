@@ -4,34 +4,24 @@
 use cm_chat_proto::ImageType;
 use cm_chat_proto::limits::{MAX_IMAGES, is_valid_key};
 
-use super::goal::{
-    CrewGoalsQuery, GetCrewGoal, LandCrewGoal, OpenCrewGoal, SendCrewGoal, StartCrewGoal,
-    StopCrewGoal, UpdateCrewGoal,
+use super::{
+    AddCrewMember, AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CloseCrewTask,
+    CreateCrewProject, CrewAvatar, CrewChoicesQuery, CrewClosedHow, CrewGoalsQuery, CrewImageFor,
+    CrewLineupsQuery, CrewMemberImageQuery, CrewTaskTextQuery, CrewTasksQuery, CrewTranscriptQuery,
+    DeleteCrewProject, DismissCrewLineup, EndCrewRest, FinishCrewImage, FollowCrewTask,
+    GetCrewGoal, GetCrewHandbook, GetCrewHostUsage, GetCrewOverview, GetCrewTask, GiveCrewFolder,
+    HoldCrewMember, LandCrewGoal, ListCrewFolders, MergeCrewTasks, MoveCrewMember, MoveCrewTask,
+    NewCrewMember, OpenCrewGoal, PauseCrew, RemoveCrewMember, ResumeCrew, SendCrewGoal,
+    SendCrewTask, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal, StopCrewTask,
+    UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, WatchCrew,
 };
-use super::overview::{
-    ApplyCrewLineup, CrewLineupsQuery, DismissCrewLineup, GetCrewOverview, PauseCrew, ResumeCrew,
-    UnwatchCrew, WatchCrew,
-};
-use super::project::{
-    AddCrewMember, BeginCrewImage, CreateCrewProject, CrewAvatar, CrewImageFor,
-    CrewMemberImageQuery, DeleteCrewProject, FinishCrewImage, GetCrewHandbook, GiveCrewFolder,
-    HoldCrewMember, ListCrewFolders, MoveCrewMember, NewCrewMember, RemoveCrewMember,
-    SetCrewHandbook, SetCrewMemberImage, UpdateCrewMember, UpdateCrewProject,
-};
-use super::task::{
-    AnswerCrewTask, CloseCrewTask, CrewTaskTextQuery, CrewTasksQuery, GetCrewTask, MergeCrewTasks,
-    MoveCrewTask, SendCrewTask, StopCrewTask,
-};
-use super::transcript::{CrewTranscriptQuery, FollowCrewTask, UnfollowCrewTask};
-use super::words::CrewClosedHow;
-use super::worker::{CrewChoicesQuery, EndCrewRest, GetCrewHostUsage};
 use crate::api::codec::{DecodeError, PhoneRequest, parse};
 use crate::api::error::ApiError;
 use crate::api::limits::{
     CREW_GOALS_PAGE, CREW_TASKS_PAGE, CREW_TRANSCRIPT_PAGE, MAX_AVATAR_VERSION_LEN,
     MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_GOAL_TEXT_BYTES, MAX_CREW_HANDBOOK_BYTES,
     MAX_CREW_LINE_BYTES, MAX_CREW_LINEUP_CARDS, MAX_CREW_MERGES, MAX_CREW_MESSAGE_BYTES,
-    MAX_IMAGE_BYTES,
+    MAX_CREW_SPARE_WORKTREES, MAX_IMAGE_BYTES,
 };
 
 fn is_id(text: &str, prefix: u8, lens: &[usize]) -> bool {
@@ -43,7 +33,7 @@ fn is_id(text: &str, prefix: u8, lens: &[usize]) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
-fn check(holds: bool, field: &str) -> Result<(), ApiError> {
+pub(super) fn check(holds: bool, field: &str) -> Result<(), ApiError> {
     if holds {
         Ok(())
     } else {
@@ -51,11 +41,11 @@ fn check(holds: bool, field: &str) -> Result<(), ApiError> {
     }
 }
 
-fn project(id: &str) -> Result<(), ApiError> {
+pub(super) fn project(id: &str) -> Result<(), ApiError> {
     check(is_id(id, b'g', &[6]), "project")
 }
 
-fn member(field: &str, id: &str) -> Result<(), ApiError> {
+pub(super) fn member(field: &str, id: &str) -> Result<(), ApiError> {
     check(is_id(id, b'm', &[6]), field)
 }
 
@@ -72,11 +62,11 @@ fn lineup(id: &str) -> Result<(), ApiError> {
     check(is_id(id, b'l', &[6]), "lineup")
 }
 
-fn key(field: &str, text: &str) -> Result<(), ApiError> {
+pub(super) fn key(field: &str, text: &str) -> Result<(), ApiError> {
     check(is_valid_key(text), field)
 }
 
-fn cursor(after: Option<&str>) -> Result<(), ApiError> {
+pub(super) fn cursor(after: Option<&str>) -> Result<(), ApiError> {
     after.map_or(Ok(()), |after| key("after", after))
 }
 
@@ -87,19 +77,19 @@ fn limit(limit: Option<u32>, most: u32) -> Result<(), ApiError> {
     )
 }
 
-fn bytes(field: &str, text: &str, most: usize) -> Result<(), ApiError> {
+pub(super) fn bytes(field: &str, text: &str, most: usize) -> Result<(), ApiError> {
     if text.len() > most {
         return Err(ApiError::too_large(field, most));
     }
     Ok(())
 }
 
-fn line(field: &str, text: Option<&str>) -> Result<(), ApiError> {
+pub(super) fn line(field: &str, text: Option<&str>) -> Result<(), ApiError> {
     text.map_or(Ok(()), |text| bytes(field, text, MAX_CREW_LINE_BYTES))
 }
 
 /// A message: something in it, at most `most` bytes and as many pictures as a message holds.
-fn message(text: &str, images: &[String], most: usize) -> Result<(), ApiError> {
+pub(super) fn message(text: &str, images: &[String], most: usize) -> Result<(), ApiError> {
     bytes("text", text, most)?;
     check(!(text.trim().is_empty() && images.is_empty()), "text")?;
     if images.len() > MAX_IMAGES {
@@ -121,6 +111,7 @@ fn card(card: &NewCrewMember) -> Result<(), ApiError> {
     line("effort", card.effort.as_deref())?;
     line("tier", card.tier.as_deref())?;
     line("note", card.note.as_deref())?;
+    super::checks::card_extras(card)?;
     match &card.avatar {
         Some(CrewAvatar::Text { text, .. }) => check(text.chars().count() <= 2, "avatar"),
         Some(CrewAvatar::Image { version }) => check(is_version(version), "avatar"),
@@ -146,6 +137,8 @@ macro_rules! reads {
         }
     )*};
 }
+
+pub(super) use reads;
 
 reads! {
     GetCrewOverview { get => cursor(get.after.as_deref()) }
@@ -260,7 +253,10 @@ reads! {
                 line("capacities", Some(&capacity.name))?;
             }
         }
-        Ok(())
+        check(
+            update.spare_worktrees.is_none_or(|spare| spare <= MAX_CREW_SPARE_WORKTREES),
+            "spareWorktrees",
+        )
     } }
     DeleteCrewProject { delete => project(&delete.project) }
     AddCrewMember { add => {

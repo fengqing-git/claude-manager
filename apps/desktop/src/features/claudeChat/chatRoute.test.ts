@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatCalls } from '@/ipc/chat';
-import { answerAppRequest, ask, send } from './chatRoute';
+import { ask, send } from './chatRoute';
 import { refreshSessions } from './history/historyActions';
 import { useHistoryStore } from './history/historyStore';
 import { dropDaemonPort } from './viewer/daemonAsk';
@@ -68,22 +68,13 @@ describe('a tab’s questions to its bridge', () => {
     expect(answer).toBeNull();
   });
 
-  it('answers what Claude asks the app with `answerAppRequest`, and stops with `stop`', async () => {
-    fake
-      .answer('chat.desktopCommand', () => null)
-      .answer('chat.command', () => ({ outcome: 'done' }));
-    answerAppRequest(DAEMON_TAB, 'r1', 'allow', { outcome: 'started', id: 's2' });
+  it('stops with `stop`', async () => {
+    fake.answer('chat.command', () => ({ outcome: 'done' }));
     send(DAEMON_TAB, { type: 'abort' });
-    await vi.waitFor(() => expect(fake.calls).toHaveLength(2));
-    expect(fake.sent('chat.desktopCommand')[0]).toMatchObject({
+    await vi.waitFor(() => expect(fake.calls).toHaveLength(1));
+    expect(fake.sent('chat.command')[0]).toMatchObject({
       chat: chatRef(),
-      action: {
-        kind: 'answerAppRequest',
-        request: 'r1',
-        decision: 'allow',
-        answers: { outcome: 'started', id: 's2' },
-      },
+      action: { kind: 'stop' },
     });
-    expect(fake.sent('chat.command')[0]).toMatchObject({ action: { kind: 'stop' } });
   });
 });

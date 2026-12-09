@@ -5,6 +5,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -14,8 +15,15 @@ use super::types::{JobOwner, is_record_name};
 pub(super) const CONNECTION_FILE: &str = "connection.json";
 /// Far more than a record holds, even with every output byte escaped.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
-/// Most records read of one connection.
+/// Most records read of one connection: the newest.
 const MAX_RECORDS: usize = 512;
+/// Most names looked at in one connection's folder, to sort for the newest.
+const MAX_NAMES: usize = 16 * MAX_RECORDS;
+
+/// Held while a record is read and written again by the daemon, and while one is removed: a
+/// record forgotten meanwhile is not written back without its markers, which would tell its end
+/// again. Only the daemon writes its own records, and only one daemon runs.
+static CHANGING: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,31 +142,80 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)
 }
 
+/// Changes the record at `path` with `change` and writes it again, unless it is gone by then;
+/// whether it was there.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(super) fn rewrite(path: &Path, change: impl FnOnce(&mut Record)) -> io::Result<bool> {
+    let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut record) = read_json::<Record>(path) else {
+        return Ok(false);
+    };
+    change(&mut record);
+    write_json(path, &record)?;
+    Ok(true)
+}
+
 pub(super) fn record_path(folder: &Path, name: &str) -> PathBuf {
     folder.join(format!("{name}.json"))
 }
 
-/// The records of a connection, by name.
+/// When a record's command started, all that is read of it to tell the newest.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Started {
+    started_ms: u64,
+}
+
+/// The records of a connection, newest first by when their commands started, then by number.
+/// Not by number alone: cm-hostctl names a detached command after its pid, which says nothing of
+/// when it ran.
 pub(super) fn records(folder: &Path) -> Vec<(String, Record)> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
-    let mut names: Vec<String> = entries
+    let mut names: Vec<(u64, String)> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name();
             let name = name.to_str()?.strip_suffix(".json")?;
-            is_record_name(name).then(|| name.to_owned())
+            let number = name.get(1..)?.parse().ok()?;
+            is_record_name(name).then(|| (number, name.to_owned()))
         })
-        .take(MAX_RECORDS)
+        .take(MAX_NAMES)
         .collect();
-    names.sort_unstable();
-    names
+    if names.len() > MAX_RECORDS {
+        // Sorted before any are left out, so that those left out are the oldest.
+        let mut dated: Vec<(u64, u64, String)> = names
+            .into_iter()
+            .map(|(number, name)| {
+                let started = read_json::<Started>(&record_path(folder, &name));
+                (
+                    started.map_or(0, |started| started.started_ms),
+                    number,
+                    name,
+                )
+            })
+            .collect();
+        dated.sort_unstable_by(|first, second| second.cmp(first));
+        dated.truncate(MAX_RECORDS);
+        names = dated
+            .into_iter()
+            .map(|(_, number, name)| (number, name))
+            .collect();
+    }
+    let mut found: Vec<(u64, String, Record)> = names
         .into_iter()
-        .filter_map(|name| {
+        .filter_map(|(number, name)| {
             let record = read_json(&record_path(folder, &name))?;
-            Some((name, record))
+            Some((number, name, record))
         })
+        .collect();
+    found.sort_by(|(first_number, _, first), (second_number, _, second)| {
+        (second.started_ms, second_number).cmp(&(first.started_ms, first_number))
+    });
+    found
+        .into_iter()
+        .map(|(_, name, record)| (name, record))
         .collect()
 }
 
@@ -173,6 +230,7 @@ pub(super) fn set_marker(folder: &Path, name: &str, marker: Marker) -> io::Resul
 }
 
 pub(super) fn remove_record(folder: &Path, name: &str) {
+    let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     for extension in [
         "json",
         Marker::Reported.extension(),
@@ -186,3 +244,7 @@ pub(super) fn remove_record(folder: &Path, name: &str) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "record_tests.rs"]
+mod tests;

@@ -21,7 +21,6 @@ impl SubSessions {
         }
     }
 
-    #[cfg(any(test, all(feature = "fake", unix)))]
     pub(crate) fn count(&self, account: InstanceId) -> usize {
         self.lock().get(&account).copied().unwrap_or(0)
     }

@@ -70,15 +70,19 @@ pub(super) async fn run(
 }
 
 /// The last line a command printed on stderr. Leads and members read it too: a line that looks
-/// like a secret is not said.
+/// like a secret is not said, read with the lines before it, as a line of a private key's body
+/// looks like one only among them.
 pub(in crate::crew) fn last_said(stderr: &str) -> Option<&str> {
-    stderr
-        .lines()
+    crate::teams::secrets::marked(stderr.lines())
+        .into_iter()
         .rev()
-        .find(|line| !line.trim().is_empty())
-        .map(|line| match crate::teams::secrets::secret_line(line) {
-            Some(_) => "(its last line looks like it holds a secret and is left out)",
-            None => line,
+        .find(|(line, _)| !line.trim().is_empty())
+        .map(|(line, is_secret)| {
+            if is_secret {
+                "(its last line looks like it holds a secret and is left out)"
+            } else {
+                line
+            }
         })
 }
 

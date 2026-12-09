@@ -25,7 +25,7 @@ const VERSION_REFUSED: &str = "newer than the maximum version";
 /// A member's Claude Code that did not get going once its terminal opened.
 pub(in crate::crew) const NOT_READY_DETAIL: &str =
     "Claude Code did not get ready in time after it started";
-/// What 監工 and the person read when Claude Code cannot load the settings its organization
+/// What 駕駛員 and the person read when Claude Code cannot load the settings its organization
 /// requires. It keeps the words "remote managed settings", by which a stop is known as one.
 pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str = "Claude Code could not load the remote \
     managed settings its organization requires, so it does not start. Most often it cannot reach \
@@ -102,7 +102,7 @@ fn says_org_settings(lowered: &str) -> bool {
             .any(|could| letters.contains(&format!("{could}yourorganizationssettings")))
 }
 
-/// The same of words from outside a member's run, such as 監工's conversation.
+/// The same of words from outside a member's run, such as 駕駛員's conversation.
 pub(in crate::crew) fn is_org_settings(said: &str) -> bool {
     says_org_settings(&said.to_lowercase())
 }

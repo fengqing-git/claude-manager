@@ -53,7 +53,7 @@ describe('a card’s one line', () => {
 
   it('says what holds it up while nothing is at work', () => {
     expect(lineWords(t, look({ kind: 'approval' }), clock, list)).toEqual({
-      text: '要執行指令，等監工決定',
+      text: '要執行指令，等駕駛員決定',
       tone: 'quiet',
     });
     const files: CardLine = {
@@ -74,7 +74,7 @@ describe('a card’s one line', () => {
   it('says it all to a screen reader', () => {
     const card = look({ kind: 'approval' });
     expect(cardSentence(t, member, card, lineWords(t, card, clock, list), [])).toBe(
-      '後端，由 Codex 做，要執行指令，等監工決定，0／2',
+      '後端，由 Codex 做，要執行指令，等駕駛員決定，0／2',
     );
   });
 });

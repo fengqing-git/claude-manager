@@ -235,12 +235,12 @@
         "canAnswer": "“{name}” can now answer approvals and questions",
         "canStartStop": "“{name}” can now start and stop accounts"
       },
-      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members. Can also delete conversations, which can’t be undone.",
+      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also change conversations: send slash commands, change the reasoning effort, fast mode and output style, rewind and fork, start sub-sessions, start or remove worktrees. Can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve members’ commands, change projects and members, clean up old worktrees. Can also delete conversations, which can’t be undone.",
       "canStartStop": "Start and stop accounts",
       "canStartStopNote": "Can start an account that is stopped, or stop one that runs. Stopping ends the conversations going on in that account; the phone says how many first and asks you to confirm.",
       "fullAccess": {
         "title": "Let “{name}” use full access?",
-        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members, and they do as it says. It can also delete conversations, which can’t be undone.",
+        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also send slash commands, change the reasoning effort, fast mode and output style, rewind or fork conversations, start sub-sessions, and start or remove worktrees. It can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve the commands members want to run, change projects and members, and clean up old worktrees, and they do as it says. It can also delete conversations, which can’t be undone.",
         "confirm": "Give full access",
         "granted": "“{name}” can now use full access"
       },
@@ -287,7 +287,25 @@
           "renameChat": "Renamed a conversation",
           "pinChat": "Pinned or unpinned a conversation",
           "arrangeProjects": "Reordered projects",
-          "deleteChat": "Deleted a conversation"
+          "deleteChat": "Deleted a conversation",
+          "slashCommand": "Sent a slash command",
+          "setEffort": "Changed the reasoning effort",
+          "setting": "Changed fast mode, the output style, ultracode, the sign-in or MCP",
+          "stopTask": "Stopped a background task",
+          "branch": "Rewound or forked a conversation",
+          "endChat": "Ended a conversation started on the phone",
+          "worktree": "Removed a worktree",
+          "subSession": "Started or skipped a sub-session",
+          "crewAsk": "Answered or dismissed the pilot’s question",
+          "crewReview": "Sent a review back",
+          "crewFork": "Tried another version",
+          "crewBatch": "Acted on several tasks at once",
+          "crewHandIn": "Withdrew, released or marked a hand-in",
+          "crewWatch": "Cancelled what a task waits for",
+          "crewJob": "Stopped a collaboration job",
+          "crewApprove": "Approved or declined a member’s command",
+          "crewWorktree": "Removed or cleaned up collaboration worktrees",
+          "crewAgent": "Changed a local agent’s model or effort"
         }
       },
       "remove": {

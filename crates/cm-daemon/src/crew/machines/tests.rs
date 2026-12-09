@@ -120,3 +120,21 @@ mod crew {
         );
     }
 }
+
+#[test]
+fn the_last_line_said_is_left_out_with_the_private_key_it_belongs_to() {
+    let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7aB3dE5fG7hJ9";
+    let left_out = Some("(its last line looks like it holds a secret and is left out)");
+    // A line of the key's body, which alone may not look like a secret.
+    let printed = format!("could not read the key:\n-----BEGIN PRIVATE KEY-----\n{body}\n\n");
+    assert_eq!(report::last_said(&printed), left_out);
+    assert_eq!(
+        report::last_said(&format!("cut off\n{body}\n{body}")),
+        left_out
+    );
+    assert_eq!(
+        report::last_said("ssh: connection refused\n"),
+        Some("ssh: connection refused")
+    );
+    assert_eq!(report::last_said(" \n"), None);
+}

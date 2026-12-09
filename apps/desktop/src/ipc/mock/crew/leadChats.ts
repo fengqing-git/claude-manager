@@ -1,10 +1,10 @@
-// The 監工 main conversations on the daemon's chat engine (docs/crew.md, 協作頁怎麼看): a
+// The 駕駛員 main conversations on the daemon's chat engine (docs/crew.md, 協作頁怎麼看): a
 // goal's `chat` is watched with `chat.watch` and talked to with `chat.command`, the same session
 // on whichever lead runs it. A message gets a reply streamed a few words at a time; one sent while
 // a turn runs is read in it (`leadReach.ts`). As the daemon does, what it sends itself (key
 // `lead-…`: a goal's first message, the person's of `crew.sendGoal`) waits in the conversation's
 // queue until its Claude Code said hello, which the desktop frame shows as the plugin's version. Each runs in a terminal of its own, where a menu turns
-// messages away until it closes (`leadMenus.ts`); a message that tells 監工 to ask something gets
+// messages away until it closes (`leadMenus.ts`); a message that tells 駕駛員 to ask something gets
 // a question card (AskUserQuestion), and the turn waits on it.
 import type { CardAnswer, ChatDesktopCommand, ChatImage, ChatItem, ChatStatus } from '@/gen/proto';
 import type {
@@ -32,7 +32,7 @@ type AnyHandler = (params: unknown) => unknown;
 /** How long a new goal's Claude Code takes to start: long enough to see in the preview. */
 const START_MS = { live: 2500, quiet: 400 } as const;
 
-/** What 監工 answers the person in the preview. */
+/** What 駕駛員 answers the person in the preview. */
 function leadReply(text: string): string {
   const asked = text.trim().split('\n')[0]?.slice(0, 40) ?? '';
   return `收到「${asked}」。我先看看成員手上的工作，再決定要不要拆成新的任務；有需要你決定的地方會直接問你。\n\n目前後端和前端都有事在做，測試要等它們做完。我會先把不互相影響的部分派出去，其餘排在後面，做完一併驗證再合起來。`;
@@ -82,7 +82,7 @@ export class MockLeadChats {
 
   /**
    * A goal just started with `text`: its first message waits in the queue, as the daemon's own
-   * send, until the lead's Claude Code is up; then it goes in and 監工 answers.
+   * send, until the lead's Claude Code is up; then it goes in and 駕駛員 answers.
    */
   start(session: string, text: string, images?: readonly string[]): void {
     const conversation = madeConversation(session, []);
@@ -289,7 +289,7 @@ export class MockLeadChats {
     }
   }
 
-  /** The person's message, then 監工's reply coming a few words at a time. */
+  /** The person's message, then 駕駛員's reply coming a few words at a time. */
   private say(
     conversation: Conversation,
     text: string,
@@ -329,7 +329,7 @@ export class MockLeadChats {
     });
   }
 
-  /** The person answered the card the turn waits on: 監工 goes on with it. */
+  /** The person answered the card the turn waits on: 駕駛員 goes on with it. */
   private answer(conversation: Conversation, card: string, given: CardAnswer): void {
     const item = conversation.items.find((one) => one.id === card);
     if (!item || conversation.asking !== card || item.body.kind !== 'card') {
@@ -347,7 +347,7 @@ export class MockLeadChats {
     this.reply(conversation, askAnswered(first?.labels[0] ?? first?.other ?? '—'));
   }
 
-  /** 監工's words, a few at a time, and the turn's end. */
+  /** 駕駛員's words, a few at a time, and the turn's end. */
   private reply(conversation: Conversation, text: string): void {
     const turn = conversation.turn;
     conversation.reply = streamReply(this.runtime, this.log, conversation, text, {

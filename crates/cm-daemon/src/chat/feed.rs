@@ -94,8 +94,10 @@ impl Feed {
         }
     }
 
+    /// None does any more: the daemon's sub-session rules answer every request
+    /// (`super::sub_sessions`), and a start is a card in the conversation.
     fn wants_app_requests(&self) -> bool {
-        self.viewer.is_desktop() && self.viewer.has(Capability::SubSessions)
+        false
     }
 
     /// A desktop that starts watching gets every request not yet answered, once.

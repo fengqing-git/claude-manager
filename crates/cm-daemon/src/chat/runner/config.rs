@@ -136,7 +136,7 @@ pub(crate) struct RunnerConfig {
     /// How what ends under the conversation is rebuilt.
     pub(crate) recovery: RecoveryPolicy,
     pub(crate) rebuild: Option<Rebuild>,
-    /// A conversation the daemon runs itself, a goal's 監工 (`crate::crew::lead`) or a task's
+    /// A conversation the daemon runs itself, a goal's 駕駛員 (`crate::crew::lead`) or a task's
     /// member (`crate::crew::engine`): what its `claude` gets besides the account's own. Kept in memory
     /// only, never in `conversation.json`.
     pub(crate) owned: Option<OwnedLaunch>,
@@ -146,7 +146,7 @@ pub(crate) struct RunnerConfig {
 /// with its token: open to this run's own session alone.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum OwnServer {
-    /// A 監工's `builtin:crew/lead/<goal>/<token>`.
+    /// A 駕駛員's `builtin:crew/lead/<goal>/<token>`.
     Lead(String),
     /// A member's `builtin:task/<task>/<token>`.
     Member(String),
@@ -177,7 +177,7 @@ pub(crate) struct OwnedLaunch {
     pub(crate) server: OwnServer,
     /// What `--append-system-prompt` adds.
     pub(crate) instructions: String,
-    /// Variables of its session, such as a git identity; empty for a 監工.
+    /// Variables of its session, such as a git identity; empty for a 駕駛員.
     pub(crate) env: Vec<(String, String)>,
     /// What becomes of a message a person sends while a turn runs.
     pub(crate) person: cm_chat::conversation::PersonMessages,

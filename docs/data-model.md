@@ -309,20 +309,20 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | 表 | 內容 |
 |---|---|
 | `crew_projects` | 專案：`folders`、`capacities`（JSON）、`ask_before_landing`、手冊（`handbook`，最多 32 KiB） |
-| `crew_members` | 一列一張成員卡：帳號或 agent 二擇一（被刪除時卡片跟著消失），`is_lead` 只能是帳號，`seats` 1–256，`position` 是使用者的順序（監工在前） |
-| `crew_goals` | 目標：監工對話、`lead_instance`、git（`repository`、`branch` = `cm/goal/<id>`、`base`、`work_branch`、`worktree`）、`landing`（`CrewLanding` JSON） |
+| `crew_members` | 一列一張成員卡：帳號或 agent 二擇一（被刪除時卡片跟著消失），`is_lead` 只能是帳號，`seats` 1–256，`position` 是使用者的順序（駕駛員在前） |
+| `crew_goals` | 目標：駕駛員對話、`lead_instance`、git（`repository`、`branch` = `cm/goal/<id>`、`base`、`work_branch`、`worktree`）、`landing`（`CrewLanding` JSON） |
 | `crew_tasks` | 清單會顯示的欄位；`seq` 是建立順序（分頁用），`rank` 是等待中的順序（`first` 的比誰都小）。`worker` 是 `account:<uuid>` 或 `agent:<id>`；`member_id` 在卡片消失後留著 |
 | `crew_task_texts` | 任務規格與最新報告，分開存：幾百個任務的清單從不讀它們 |
 | `crew_task_history` | 發生過的事，每個任務留最新 200 筆 |
 | `crew_messages`、`crew_message_images` | 成員還沒讀的訊息與它的圖片；讀了就刪 |
-| `crew_news` | 監工還沒讀的消息（daemon 寫的 JSON）；`wakes = 0` 的等它下次說話才給 |
+| `crew_news` | 駕駛員還沒讀的消息（daemon 寫的 JSON）；`wakes = 0` 的等它下次說話才給 |
 | `crew_lineups` | 陣容提案與套用了什麼 |
 | `crew_pause` | 全部暫停：暫停中才有一列 |
 | `crew_worker_states` | 用量上限中或整個不能用的帳號、agent |
 | `crew_meta` | `converted_at`；`converted_teams`（轉換過的團隊 id，JSON） |
 
 - 任務 id 是 `t` 加五個小寫字母或數字；舊任務的 `t` 加四個照舊。
-- 轉換：團隊 → 專案；角色的每個成員 → 一張卡（角色名，重複的加號碼；角色的職責 → 備註；`team_worker_holds` → `is_held`）；`team_memory` → 手冊；目標與它的對話 id、整合分支照用；未結束的任務（含「已接受、還在舊合併佇列」的）→ `stopped`（`update`），保留分支、worktree、對話 id 與還沒讀的訊息；已結束的 → `closed`（合併過 `merged`，接受了 `accepted`，失敗與取消 `kept`）；`is_legacy` → 唯讀的 `closed`，放在專案的一個封存目標裡；`team_pause` → `crew_pause`。每個沒封存的目標留一則 `converted` 消息給監工。
+- 轉換：團隊 → 專案；角色的每個成員 → 一張卡（角色名，重複的加號碼；角色的職責 → 備註；`team_worker_holds` → `is_held`）；`team_memory` → 手冊；目標與它的對話 id、整合分支照用；未結束的任務（含「已接受、還在舊合併佇列」的）→ `stopped`（`update`），保留分支、worktree、對話 id 與還沒讀的訊息；已結束的 → `closed`（合併過 `merged`，接受了 `accepted`，失敗與取消 `kept`）；`is_legacy` → 唯讀的 `closed`，放在專案的一個封存目標裡；`team_pause` → `crew_pause`。每個沒封存的目標留一則 `converted` 消息給駕駛員。
 - 任務的逐字稿與舊報告檔沿用 `teams/<專案>/tasks/`；成員的圖片在 `teams/<專案>/roles/<成員>.png`。
 
 #### 協作的操作（`0067_crew_ops.sql`）
@@ -336,15 +336,15 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | `crew_tasks` | `scope`（路徑前綴的 JSON 陣列）、`variant`、`forked_from`、`review`、`standing`（`done`…`failed`）、`hand_in`（JSON） |
 | `crew_task_texts.card` | 最新的結構化回報（256 KiB 內） |
 | `crew_asks` | 等使用者看、但不擋事的東西：`question`、`report`、`command` 的紀錄與回答 |
-| `crew_watches` | 監工的條件（`task_id` NULL）與成員的等待：條件、附註、期限、狀態 |
+| `crew_watches` | 駕駛員的條件（`task_id` NULL）與成員的等待：條件、附註、期限、狀態 |
 | `crew_task_digests` | 任務留給接手對話的摘要（64 KiB 內） |
 | `crew_task_paths` | 每個任務改過的檔案（搜尋與範圍警告用） |
 
 新表都跟著專案、目標或任務一起刪（`ON DELETE CASCADE`）。
 
-#### 監工開的目標（`0068_crew_new_goal_asks.sql`）
+#### 駕駛員開的目標（`0068_crew_new_goal_asks.sql`）
 
-接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的監工開了這個目標，`docs/crew.md`〈監工開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
+接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
 
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
@@ -421,7 +421,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
   - 含控制字元（包括換行）或不是標準形式（相對路徑、`.`、`..`、空的路徑段）的路徑。
   - `cm-instance` 在交給 VM 之前會再檢查一次：Claude Manager 的資料夾由 daemon 啟動帳號時交給它，Linux 自己的路徑用同一份 `LINUX_RESERVED_PATHS`。
 - 最多 64 個共用資料夾（`too_many_folders`）。
-- 帳號要做協作任務或接手監工對話時，daemon 自動把專案的資料夾共用給它、可以修改（只能讀取的改成可以修改），並在存取紀錄記下是哪個任務（`folder_access.task_*`，`FolderView.sharedForTasks`）；見 `docs/delegation.md`〈自動共用資料夾〉。使用者之後改回只能讀取或移除，以使用者的為準。
+- 帳號要做協作任務或接手駕駛員對話時，daemon 自動把專案的資料夾共用給它、可以修改（只能讀取的改成可以修改），並在存取紀錄記下是哪個任務（`folder_access.task_*`，`FolderView.sharedForTasks`）；見 `docs/delegation.md`〈自動共用資料夾〉。使用者之後改回只能讀取或移除，以使用者的為準。
 - 帳號的 Linux 看到的是：共用給它、路徑與身分都沒變、規則仍允許的資料夾；舊版留下的巢狀資料夾只交出外層那個，所以交給 VM 的資料夾永遠不重疊（`cm-instance` 也會拒絕重疊的組合）。資料夾的變更在回應之前就套用到執行中的帳號（最多等 30 秒）。
   - 當下不能用的資料夾（例如 daemon 隨開機啟動時，外接磁碟或網路磁碟還沒掛上）先不交出。daemon 每 5 秒（`Timing.folder_recheck`）再看一次所有共用資料夾，有帳號該看到卻沒交給它的資料夾時，重新算一次所有帳號的資料夾（`sharing::sync`）：執行中的帳號立刻掛上，對話檢視也包含它的專案；停止的帳號下次開機帶上（`sharing/recheck.rs`；測試：`tests/late_folders.rs` 以 fake harness 重新啟動 daemon 時資料夾不在；資料夾回來後，之後才開機的帳號與執行中的帳號都拿到它，對話檢視的規則也包含它）。
   - 變得不能用的資料夾只記 log、不因此撤下：磁碟一時沒回應，不該讓執行中的工作階段失去資料夾。它在下一次重新計算時撤下，和以前一樣。

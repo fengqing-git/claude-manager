@@ -81,7 +81,7 @@ impl Crew {
                     "that question asks to run no command: answer it",
                 )
             })?;
-        // One the member put to the person is theirs alone to allow; so is one 監工 passed on.
+        // One the member put to the person is theirs alone to allow; so is one 駕駛員 passed on.
         let is_persons = question.to == CrewQuestionTo::You
             || question
                 .passed_on

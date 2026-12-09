@@ -61,7 +61,7 @@ async fn a_task_starts_in_its_place_works_and_reports() {
     assert_eq!(
         crate::crew::report_for_person(detail.report.unwrap()),
         "# All\n\n- a.rs",
-        "the person's has no heading of 監工's"
+        "the person's has no heading of 駕駛員's"
     );
     let view = fixture
         .until_that(&task, |view| view.changes.is_some())
@@ -288,7 +288,7 @@ async fn settings_that_do_not_load_are_told_of_once_and_wait_in_the_tray() {
     assert_eq!(fixture.news(), "");
     assert_eq!(waits().await, [CrewInboxKind::OrgSettings]);
 
-    // The person has it tried now: 監工's account is passed over no more either.
+    // The person has it tried now: 駕駛員's account is passed over no more either.
     fixture
         .crew
         .end_rest(EndTeamRest {

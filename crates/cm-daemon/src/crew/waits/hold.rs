@@ -242,7 +242,7 @@ impl Crew {
         match &watch.task {
             Some(task) => {
                 let who = if why == CANCELLED_BY_LEAD {
-                    "the lead"
+                    "the pilot"
                 } else {
                     "the person"
                 };

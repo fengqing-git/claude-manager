@@ -1,4 +1,4 @@
-//! 監工's and an account member's conversations start and stop under the same account and
+//! 駕駛員's and an account member's conversations start and stop under the same account and
 //! session: `chat` stays, `isChatLive` says which it is now, and each change is told. What a
 //! phone opened while nothing ran is a record, and stays one.
 

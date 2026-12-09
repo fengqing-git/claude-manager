@@ -16,7 +16,7 @@ import { REPORT_HEAD } from './subSessionModel';
 const FOLDED_LINES = 6;
 const MAX_LINKS = 4;
 
-/** Whether a message is a report the app passed on from sub-sessions. */
+/** Whether a message reads as a report passed on from sub-sessions. */
 export function isReport(text: string): boolean {
   return text.startsWith(REPORT_HEAD);
 }
@@ -60,7 +60,7 @@ export function ReportRow({
   onPath?: (target: FileTarget) => void;
 }) {
   const { t } = useTranslation();
-  const body = text.slice(REPORT_HEAD.length).trim();
+  const body = (text.startsWith(REPORT_HEAD) ? text.slice(REPORT_HEAD.length) : text).trim();
   const isLong = body.split('\n').length > FOLDED_LINES || body.length > 600;
   const [isOpen, setIsOpen] = useState(false);
   const named = useNamedTabs(tabId, body);

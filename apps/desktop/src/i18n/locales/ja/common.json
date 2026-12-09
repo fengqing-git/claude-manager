@@ -229,6 +229,7 @@
     "membership": "メンバーシップ",
     "authSignedOut": "サインアウトしてサインイン画面を表示",
     "authSignedOutOffline": "サーバに接続できない状態でサインアウト",
+    "authEndedByServer": "サーバがサインインを終了（スマートフォン 2 台とペアリング済み）",
     "authSignedIn": "サインイン",
     "authSignedInOffline": "サーバに接続できない状態でサインインしたままにする",
     "authOnline": "サーバへの接続を回復",

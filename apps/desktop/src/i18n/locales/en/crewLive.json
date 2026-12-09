@@ -65,7 +65,7 @@
       "said": "New message from {helper}",
       "step": "{helper}: {step}",
       "output": "New output from {helper}",
-      "toLead": "{helper} sent the lead a message"
+      "toLead": "{helper} sent the pilot a message"
     },
     "working": "Working",
     "plan": {

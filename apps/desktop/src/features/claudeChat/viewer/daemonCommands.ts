@@ -217,6 +217,17 @@ export function answerQuestion(
   void answer(tabId, itemId, { kind: 'question', answers: questionAnswersOf(input, answers) });
 }
 
+/**
+ * Starts or skips the sub-session a card asks for. A skip reads as done at once; a start waits on
+ * the card until the daemon says it started, or why it could not.
+ */
+export function answerSubSession(tabId: string, itemId: string, isStarted: boolean): void {
+  const item = requestOf(tabId, itemId);
+  if (item?.request !== 'session' || item.state !== 'pending' || item.isAnswering) return;
+  useChatStore.getState().setRequest(tabId, itemId, isStarted ? 'pending' : 'denied');
+  void answer(tabId, itemId, { kind: 'subSession', isStarted });
+}
+
 /** Hands the card to the CLI's own dialog in the terminal (`Answer{Terminal}`). */
 export function answerInTerminal(tabId: string, itemId: string): void {
   useChatStore.getState().setRequest(tabId, itemId, 'moved');

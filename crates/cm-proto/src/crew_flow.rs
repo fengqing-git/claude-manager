@@ -34,7 +34,7 @@ pub struct CrewFlow {
 pub enum CrewFlowStep {
     /// Not started for want of a seat, an account's quota, capacity, chats or memory.
     Start,
-    /// For 監工: done to look at, stopped, or asking it.
+    /// For 駕駛員: done to look at, stopped, or asking it.
     Lead,
     /// For the person.
     You,

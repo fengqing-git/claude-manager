@@ -312,7 +312,7 @@ impl FakeAccountServer {
     pub fn revoke_sessions(&self, email: &str) {
         let mut state = self.lock();
         let id = known(&state, email);
-        state.revoke_sessions(&id);
+        state.revoke_sessions(&id, "admin");
     }
 
     /// How long access tokens last (15 minutes unless changed).

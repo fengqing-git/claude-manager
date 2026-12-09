@@ -4,12 +4,18 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatHost } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
-import { readDraft, setDraftText } from '../draft/draftStore';
+import {
+  addDraftFiles,
+  addDraftImages,
+  readDraft,
+  removeDraftFile,
+  removeDraftImage,
+  setDraftText,
+} from '../draft/draftStore';
 import { EMPTY_CHAT_RECORD } from '../hosting/chatRecord';
 import { fakeSeam } from '../hosting/hostTestKit';
 import { restoreHost } from '../hosting/restoreChat';
 import { installHostSeam } from '../hostSeam';
-import { outboxOf } from '../subSession/courier';
 import { readDaemonRecord } from './daemonRecord';
 import { startDaemonTab, watchDaemonHost } from './daemonStart';
 import { FakeChatClient, freshHost, HELLO } from './daemonTestKit';
@@ -128,6 +134,59 @@ describe('the record of a tab on the daemon’s engine', () => {
       }),
     );
   });
+
+  it('is written at once when the box comes to hold words, and when it holds none again', async () => {
+    await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
+    fake.watch.push('opened', new DaemonLog().opened());
+    await vi.waitFor(() => expect(side.records.get(tabId)).toMatchObject({ draft: '' }));
+    const last = () => side.patches.at(-1);
+    // The daemon holds a sub-session's report back while there are words in the box.
+    setDraftText(tabId, 'w');
+    expect(last()).toMatchObject({ isImmediate: true, value: { draft: 'w' } });
+    // More words go once typing stops.
+    setDraftText(tabId, 'wait');
+    expect(last()).toMatchObject({ value: { draft: 'w' } });
+    await vi.waitFor(() => expect(last()).toMatchObject({ value: { draft: 'wait' } }));
+    expect(last()?.isImmediate).toBe(false);
+    setDraftText(tabId, '');
+    expect(last()).toMatchObject({ isImmediate: true, value: { draft: '' } });
+    setDraftText(tabId, ' ');
+    expect(last()).toMatchObject({ isImmediate: true, value: { draft: ' ' } });
+    expect(last()?.value).not.toHaveProperty('hasAttachments');
+  });
+
+  it('says at once that the box holds pictures or files, and when it holds none again', async () => {
+    await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
+    fake.watch.push('opened', new DaemonLog().opened());
+    await vi.waitFor(() => expect(side.records.get(tabId)).toMatchObject({ draft: '' }));
+    const last = () => side.patches.at(-1);
+    const image = { id: 'i1', ext: 'png', preview: 'blob:i1', file: new Blob(['x']) };
+    addDraftImages(tabId, [image]);
+    expect(last()).toMatchObject({ isImmediate: true, value: { draft: '', hasAttachments: true } });
+    removeDraftImage(tabId, 'i1');
+    expect(last()).toMatchObject({ isImmediate: true, value: { draft: '' } });
+    expect(last()?.value).not.toHaveProperty('hasAttachments');
+    addDraftFiles(tabId, [{ id: 'f1', name: 'notes.txt', file: new Blob(['x']) }]);
+    expect(last()).toMatchObject({ isImmediate: true, value: { hasAttachments: true } });
+    // Words written beside it change nothing the daemon goes by: they wait for typing to stop.
+    const count = side.patches.length;
+    setDraftText(tabId, 'see');
+    expect(side.patches).toHaveLength(count);
+    await vi.waitFor(() => expect(last()).toMatchObject({ value: { draft: 'see' } }));
+    expect(last()).toMatchObject({ isImmediate: false, value: { hasAttachments: true } });
+    // The box still holds words: the flag goes once typing stops.
+    removeDraftFile(tabId, 'f1');
+    await vi.waitFor(() => expect(last()?.value).not.toHaveProperty('hasAttachments'));
+    expect(last()?.isImmediate).toBe(false);
+    // A record from before the flag reads as one without it.
+    expect(readDaemonRecord({ v: 2, pane: 'chat', draft: '' }).record).not.toHaveProperty(
+      'hasAttachments',
+    );
+    expect(readDaemonRecord(last()?.value).record).not.toHaveProperty('hasAttachments');
+    expect(readDaemonRecord({ v: 2, draft: '', hasAttachments: true }).record).toMatchObject({
+      hasAttachments: true,
+    });
+  });
 });
 
 describe('putting a tab on the daemon’s engine back', () => {
@@ -146,7 +205,7 @@ describe('putting a tab on the daemon’s engine back', () => {
     ...patch,
   });
 
-  it('puts the box and the outbox back, and the pane and the rewind once the chat shows', async () => {
+  it('puts the box back, and the pane and the rewind once the chat shows', async () => {
     side.records.set(tabId, {
       v: 2,
       pane: 'terminal',
@@ -157,7 +216,6 @@ describe('putting a tab on the daemon’s engine back', () => {
     });
     restoreHost(tabId, host());
     expect(readDraft(tabId).text).toBe('was typing');
-    expect(outboxOf(tabId)).toHaveLength(1);
     await watchDaemonHost(tabId, fake as never, host());
     fake.watch.push('opened', new DaemonLog().opened());
     expect(useChatStore.getState().chats[tabId]).toMatchObject({

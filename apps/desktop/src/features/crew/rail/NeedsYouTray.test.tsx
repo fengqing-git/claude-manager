@@ -113,7 +113,7 @@ describe('what waits for the person', () => {
     expect(approval).toHaveTextContent('指令裡有看不見的字元，已經標出來，請看清楚。');
   });
 
-  it('leads with what is said of a command 監工 passed on, and may approve it for the task', async () => {
+  it('leads with what is said of a command 駕駛員 passed on, and may approve it for the task', async () => {
     const { user, call } = open(undefined, {
       showcase: true,
       arrange: (crew) => {
@@ -129,7 +129,7 @@ describe('what waits for the person', () => {
     });
     const approval = await card(await findRail(), /^要你核准：部署登入頁預覽/);
     expect(approval).toHaveTextContent('前端的說明只把 dist/ 上傳到預覽站台，不動正式站。');
-    expect(approval).toHaveTextContent('監工建議不核准預覽站台今天在維護');
+    expect(approval).toHaveTextContent('駕駛員建議不核准預覽站台今天在維護');
     expect(approval).not.toHaveTextContent('pnpm run deploy:preview');
     await user.click(within(approval).getByRole('button', { name: '顯示完整指令' }));
     expect(approval).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
@@ -147,7 +147,7 @@ describe('what waits for the person', () => {
     });
   });
 
-  it('hands in what 監工 merged only once the person says so, naming the command', async () => {
+  it('hands in what 駕駛員 merged only once the person says so, naming the command', async () => {
     const { user, call } = open(undefined, {
       showcase: true,
       arrange: (crew) => {
@@ -158,7 +158,7 @@ describe('what waits for the person', () => {
       },
     });
     const handIn = await card(await findRail(), /^交件：改版登入頁版面/);
-    expect(handIn).toHaveTextContent('監工想交件，這個專案要先問你。');
+    expect(handIn).toHaveTextContent('駕駛員想交件，這個專案要先問你。');
     expect(handIn).toHaveTextContent('scripts/submit.sh⟨U+200B⟩ --queue main');
     expect(handIn).toHaveTextContent('指令裡有看不見的字元，已經標出來，請看清楚。');
     expect(call).not.toHaveBeenCalledWith('crew.mergeTasks', expect.anything());
@@ -190,18 +190,18 @@ describe('what waits for the person', () => {
     );
   });
 
-  it('takes 監工’s questions over its box or in the tray, and a report’s line', async () => {
+  it('takes 駕駛員’s questions over its box or in the tray, and a report’s line', async () => {
     const { user, call } = open(undefined, { showcase: true });
     const rail = await findRail();
-    const asks = await screen.findByRole('region', { name: '監工的問題' });
+    const asks = await screen.findByRole('region', { name: '駕駛員的問題' });
     await user.click(within(asks).getByRole('button', { name: /^附上/ }));
     expect(call).toHaveBeenCalledWith('crew.answerAsk', {
       goal: goalIds.signIn,
       ask: 'k00001',
       answer: '附上',
     });
-    await waitFor(() => expect(screen.queryByRole('region', { name: '監工的問題' })).toBeNull());
-    expect(within(rail).queryByRole('article', { name: /^監工的問題/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('region', { name: '駕駛員的問題' })).toBeNull());
+    expect(within(rail).queryByRole('article', { name: /^駕駛員的問題/ })).toBeNull();
     const report = await card(rail, /^給你的話/);
     await user.click(within(report).getByRole('button', { name: '知道了' }));
     expect(call).toHaveBeenCalledWith('crew.dismissAsk', { goal: goalIds.signIn, ask: 'k00002' });

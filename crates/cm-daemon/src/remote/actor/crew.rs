@@ -1,7 +1,7 @@
 //! Notifications of 協作 as the subsystem's task sends them (remote.md, 協作的通知): the crew's
 //! news goes through its policy, and each phone that may hear of one gets it at the pace's rate,
 //! as things stand when it goes. A phone that shows the task or the goal is not told of it, and
-//! 監工's answer waits for the person to look away from the computer, as any finished turn does.
+//! 駕駛員's answer waits for the person to look away from the computer, as any finished turn does.
 
 use std::sync::Arc;
 
@@ -103,7 +103,7 @@ impl Actor {
         }
     }
 
-    /// The person saw a conversation of 協作's: 監工's answer, when it is a goal's.
+    /// The person saw a conversation of 協作's: 駕駛員's answer, when it is a goal's.
     pub(super) fn on_crew_seen(&mut self, chat: &ChatRef) {
         let Ok(view) = self.shared.crews.view() else {
             return;
@@ -233,7 +233,7 @@ impl Actor {
         }
     }
 
-    /// 監工's answer is read where its conversation stands now; the rest is known here.
+    /// 駕駛員's answer is read where its conversation stands now; the rest is known here.
     pub(super) fn push_crew_soon(&mut self, phone: PhoneId, pending: CrewPending) {
         let Subject::Reply(goal) = &pending.subject else {
             self.push_crew(phone, &pending, None);

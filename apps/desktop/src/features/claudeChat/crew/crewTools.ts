@@ -1,4 +1,4 @@
-// 監工's `crew` tools (docs/crew.md〈監工的工具〉) as its conversation holds their calls: which tool
+// 駕駛員's `crew` tools (docs/crew.md〈駕駛員的工具〉) as its conversation holds their calls: which tool
 // a call is, what it asked for and what came of it. Whatever does not read as expected is left
 // out, so a call never breaks its row.
 import type { ToolChild } from '../chatModel';
@@ -201,7 +201,7 @@ export function tasksOfCall(item: ToolChild): string[] {
   return (Array.isArray(tasks) ? tasks : [task]).flatMap((value) => taskIn(value) ?? []);
 }
 
-/** The answer 監工 gave, and the member a `move` names. */
+/** The answer 駕駛員 gave, and the member a `move` names. */
 export function answerText(item: ToolChild): string {
   return text(record(item.input)?.answer) || text(record(item.input)?.text);
 }
@@ -216,7 +216,7 @@ export type AnswerWent = 'answered' | 'message' | 'nothing' | 'approved' | 'deni
 /**
  * What became of an `answer` call: words to a question, a command approved or not, or passed on
  * to the person to decide; with no question open, its words went as a message, or a decision had
- * nothing to decide (docs/crew.md〈監工的工具〉).
+ * nothing to decide (docs/crew.md〈駕駛員的工具〉).
  */
 export function answerWent(item: ToolChild): AnswerWent {
   const answer = item.output ? answerOf(item.output) : null;
@@ -236,7 +236,7 @@ export function approvesAlways(item: ToolChild): boolean {
   return isStanding(record(item.input));
 }
 
-/** What 監工 advised of a command it passed on; null where it said neither way. */
+/** What 駕駛員 advised of a command it passed on; null where it said neither way. */
 export function adviceOf(item: ToolChild): boolean | null {
   const { approve } = record(item.input) ?? {};
   return typeof approve === 'boolean' ? approve : null;

@@ -46,7 +46,7 @@ async fn cards_are_added_changed_and_put_in_order() {
         .unwrap();
     assert_eq!(
         names(&second),
-        ["Lead", "Second lead", "Front", "Codex"],
+        ["Pilot", "Second lead", "Front", "Codex"],
         "leads first"
     );
     let id = |name: &str| {
@@ -63,19 +63,19 @@ async fn cards_are_added_changed_and_put_in_order() {
         .move_member(MoveCrewMember {
             project: fixture.project.clone(),
             member: id("Codex"),
-            before: Some(id("Lead")),
+            before: Some(id("Pilot")),
         })
         .await
         .unwrap();
     assert_eq!(
         names(&moved),
-        ["Lead", "Second lead", "Codex", "Front"],
+        ["Pilot", "Second lead", "Codex", "Front"],
         "leads stay ahead"
     );
     // The last card that leads stays one, and an account's.
     let only_lead = |member: NewCrewMember| UpdateCrewMember {
         project: fixture.project.clone(),
-        id: id("Lead"),
+        id: id("Pilot"),
         member,
     };
     fixture
@@ -92,20 +92,20 @@ async fn cards_are_added_changed_and_put_in_order() {
         .crew
         .remove_member(CrewMemberTarget {
             project: fixture.project.clone(),
-            member: id("Lead"),
+            member: id("Pilot"),
         })
         .await
         .map(|_| ());
     let unleading = fixture
         .crew
-        .update_member(only_lead(card("Lead", boss.clone(), 1)))
+        .update_member(only_lead(card("Pilot", boss.clone(), 1)))
         .await
         .map(|_| ());
     let to_agent = fixture
         .crew
         .update_member(only_lead(NewCrewMember {
             is_lead: true,
-            ..card("Lead", codex(), 1)
+            ..card("Pilot", codex(), 1)
         }))
         .await
         .map(|_| ());
@@ -121,7 +121,7 @@ async fn cards_are_added_changed_and_put_in_order() {
                 text: "B".into(),
                 color: cm_proto::TeamColor::Pink,
             }),
-            ..card("Lead", boss.clone(), 1)
+            ..card("Pilot", boss.clone(), 1)
         }))
         .await
         .unwrap();
@@ -318,7 +318,7 @@ async fn a_lineup_waits_for_the_person_and_the_lead_hears() {
     let project = fixture.crew.project(&fixture.project).unwrap().view;
     assert_eq!(
         names(&project),
-        ["Lead", "Front", "Codex", "後端"],
+        ["Pilot", "Front", "Codex", "後端"],
         "none removed"
     );
     let front = project

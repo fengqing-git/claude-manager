@@ -1,6 +1,6 @@
 // What comes with a merge: what stayed behind, that the task goes on, why it did not merge, why a
 // closed task's worktree stays. The daemon says it in its own words (`crew/git`,
-// `crew/actions/close.rs`), which 監工 reads too; those known here read in the person's language,
+// `crew/actions/close.rs`), which 駕駛員 reads too; those known here read in the person's language,
 // any other as it came. `mergeNotes.json` has each as it is said, which the tests of both ends
 // hold to.
 import type { TFunction } from 'i18next';

@@ -202,7 +202,7 @@ pub fn body(method: Method) -> Option<Value> {
             "for": { "kind": "goal", "goal": GOAL }, "mediaType": "image/png", "bytes": 8,
         }),
         Method::FinishCrewImage => json!({ "upload": "u1" }),
-        _ => return None,
+        _ => return crew2_body(method.name()),
     })
 }
 
@@ -304,7 +304,7 @@ pub fn answer_json(method: Method) -> Value {
         Method::ApplyCrewLineup | Method::DismissCrewLineup => lineup_json(),
         Method::BeginCrewImage => json!({ "upload": "u1", "partBytes": 1024 }),
         Method::FinishCrewImage => json!({ "id": "i_1" }),
-        _ => json!({}),
+        _ => crew2_answer_json(method.name()).unwrap_or_else(|| json!({})),
     }
 }
 
@@ -312,3 +312,330 @@ pub fn answer(method: Method) -> ApiResponse {
     ApiResponse::decode(method, answer_json(method).to_string().as_bytes())
         .unwrap_or_else(|error| panic!("{method:?}: {error}"))
 }
+
+/// `extra` laid over `base`: objects merge field by field, anything else is replaced.
+pub fn merged(base: Value, extra: Value) -> Value {
+    match (base, extra) {
+        (Value::Object(mut base), Value::Object(extra)) => {
+            for (name, value) in extra {
+                let old = base.remove(&name).unwrap_or(Value::Null);
+                base.insert(name, merged(old, value));
+            }
+            Value::Object(base)
+        }
+        (_, extra) => extra,
+    }
+}
+
+/// A task as an older phone is sent it: waiting on a worker at rest, stopped once, kept.
+pub fn task_old_json() -> Value {
+    merged(
+        task_json(),
+        json!({
+            "wait": { "reason": "resting", "until": AT },
+            "stop": { "reason": "error", "detail": "網路斷了" },
+            "closed": { "how": "kept", "by": "user", "at": AT },
+        }),
+    )
+}
+
+/// The same task as a phone with `crew2` is sent it: every mark of its row, the real reason of
+/// its wait and what its question asks to run.
+pub fn task2_json() -> Value {
+    merged(
+        task_old_json(),
+        json!({
+            "variant": { "group": "v1a2b3", "index": 2, "of": 3 },
+            "forkedFrom": "ta7k2",
+            "review": { "of": "ta7k2", "round": 2, "verdict": "fix_then_merge", "isSentBack": true },
+            "standing": "unverified",
+            "handIn": {
+                "state": "queued", "id": "#88", "position": 2, "commit": "0a1b2c3d", "byHand": true,
+                "isReleased": true, "at": AT, "checkedAt": AT,
+            },
+            "lastToolAt": AT, "lastOutputAt": AT, "buildQueue": 1, "isRestricted": true,
+            "scope": ["src/login/"], "overlaps": ["ta7k2"], "outsideScope": ["README.md"],
+            "wait": {
+                "actualReason": "quota", "position": 2, "queue": 5, "holders": ["ta7k2"],
+                "eta": AT, "condition": { "kind": "log", "path": "build.log", "contains": "done" },
+                "watch": "w_7",
+            },
+            "question": {
+                "kind": "command",
+                "command": { "text": "rm -rf build⟨U+200B⟩", "hasHidden": true },
+            },
+            "stop": { "cause": "network" },
+            "closed": { "keepsWorktree": true },
+        }),
+    )
+}
+
+pub fn ask_json() -> Value {
+    json!({
+        "id": "a_1", "goal": GOAL, "kind": "question", "text": { "text": "要先做哪一個？" },
+        "options": ["登入", "註冊"], "recommended": "登入", "at": AT,
+    })
+}
+
+/// A goal as a phone with `crew2` is sent it; `goal_json` is what an older one gets.
+pub fn goal2_json() -> Value {
+    let mut lead_changes = goal_json()["leadChanges"].clone();
+    lead_changes[0]["actualCause"] = json!("record_too_large");
+    merged(
+        goal_json(),
+        json!({
+            "delay": { "actualCause": "weekly_limit" },
+            "leadChanges": lead_changes,
+            "asks": [ask_json(), {
+                "id": "a_2", "goal": GOAL, "task": TASK, "kind": "report",
+                "text": { "text": "要不要保留舊的 API？", "total": 4000 }, "at": AT,
+            }],
+            "cardSince": AT,
+            "record": { "bytes": 600_000_000_u64, "limit": 500_000_000_u64 },
+        }),
+    )
+}
+
+pub fn workflow_json() -> Value {
+    json!({
+        "handIn": { "text": "scripts/hand-in.sh" },
+        "handInStatus": { "text": "scripts/status.sh --json" },
+        "memberCommands": [{ "text": "pnpm test" }, { "text": "rm⟨U+00A0⟩-rf", "hasHidden": true }],
+        "machineCommand": { "text": "x".repeat(1000), "isCut": true },
+        "keepMergedWorktrees": true,
+        "spareWorktrees": 2,
+    })
+}
+
+/// A project as a phone with `crew2` is sent it; `project_json` is what an older one gets.
+pub fn project2_json() -> Value {
+    merged(
+        project_json(),
+        json!({
+            "workflow": workflow_json(),
+            "members": [merged(member_json(), json!({
+                "specTemplate": ["要做什麼", "怎麼驗"], "handbookSections": ["部署"],
+            }))],
+        }),
+    )
+}
+
+/// A worker as a phone with `crew2` is sent it; `worker_json` is what an older one gets.
+pub fn worker2_json() -> Value {
+    merged(
+        worker_json(),
+        json!({ "holdsNewStarts": true, "desktop": { "holdsNewStarts": true } }),
+    )
+}
+
+pub fn inbox_item_json() -> Value {
+    json!({
+        "key": "approval-t4k2az-q_1", "kind": "approval", "task": TASK, "title": "登入表單",
+        "worker": { "worker": { "agent": "a7k2" }, "name": "Codex" },
+        "text": { "text": "要清掉舊的建置" },
+        "command": { "text": "rm -rf build⟨U+200B⟩", "hasHidden": true },
+        "id": "q_1", "at": AT,
+    })
+}
+
+pub fn watch_json() -> Value {
+    json!({
+        "id": "w_7", "project": PROJECT, "goal": GOAL, "task": TASK,
+        "condition": { "kind": "file", "path": "out/ready" }, "note": "等建置",
+        "deadline": AT, "state": "met", "detail": "出現了", "at": AT, "endedAt": AT,
+    })
+}
+
+pub fn job_json() -> Value {
+    json!({
+        "id": "job_3", "project": PROJECT, "goal": GOAL, "task": TASK,
+        "command": { "text": "cargo build --release" }, "isDetached": true, "state": "exited",
+        "exitCode": 101, "startedAt": AT, "endedAt": AT,
+        "tail": { "text": "error: linking failed", "total": 9000 },
+    })
+}
+
+pub fn worktrees_json() -> Value {
+    json!({
+        "project": PROJECT,
+        "worktrees": [{
+            "id": "wt_4", "name": "cm-t4k2az", "branch": "cm/login-t4k2az", "task": TASK,
+            "goal": GOAL, "title": "登入表單", "state": "merged", "isMerged": true,
+            "bytes": 1_048_576, "changedAt": AT,
+        }],
+        "isMeasuring": true, "next": "w2",
+    })
+}
+
+pub fn agent_json() -> Value {
+    json!({
+        "id": "a7k2", "name": "Codex", "kind": "codex",
+        "program": { "text": "~/.local/bin/codex" },
+        "args": [{ "text": "--sandbox" }], "codexHome": "~/.codex-work",
+        "model": "gpt-5.5", "effort": "high", "concurrency": 2, "version": "0.98.0",
+        "problem": "signed out",
+    })
+}
+
+pub fn old_worktrees_json() -> Value {
+    json!({
+        "project": PROJECT,
+        "tasks": [{ "task": "ta7k2", "title": "舊的任務", "folder": "cm-ta7k2", "kept": "有未提交的檔案" }],
+        "total": 3, "isAgreed": true,
+    })
+}
+
+/// A sound body of every method of 協作 the computer's second phone version added, by name.
+pub fn crew2_body(method: &str) -> Option<Value> {
+    Some(match method {
+        "crew.inbox" => json!({ "project": PROJECT, "after": "p2" }),
+        "crew.answerAsk" => json!({ "goal": GOAL, "ask": "a_1", "answer": "登入\n比較急" }),
+        "crew.dismissAsk" => json!({ "goal": GOAL, "ask": "a_1" }),
+        "crew.reviewComments" => json!({ "task": TASK, "after": "c2" }),
+        "crew.sendBack" => json!({ "task": TASK, "comments": [0, 2], "note": "先修這兩條" }),
+        "crew.forkTask" => json!({
+            "key": "k-fork", "task": TASK, "direction": "改用伺服器端", "member": MEMBER,
+        }),
+        "crew.batch" => json!({
+            "key": "k-batch", "tasks": [TASK, "ta7k2"], "action": "close", "how": "kept",
+        }),
+        "crew.digest" => json!({ "project": PROJECT, "day": "yesterday", "after": "d2" }),
+        "crew.handIn" => json!({ "task": TASK, "step": "mark_merged", "commit": "0a1b2c3d" }),
+        "crew.watches" => json!({ "project": PROJECT }),
+        "crew.cancelWatch" => json!({ "watch": "w_7" }),
+        "crew.jobs" => json!({ "project": PROJECT, "after": "j2" }),
+        "crew.stopJob" => json!({ "project": PROJECT, "job": "job_3" }),
+        "crew.machines" => json!({ "project": PROJECT }),
+        "crew.openGoalAnew" => json!({ "goal": GOAL }),
+        "crew.taskDiff" => json!({ "task": TASK, "file": "f12", "after": "h2" }),
+        "crew.approve" => json!({
+            "task": TASK, "question": "q_1", "approve": true, "note": "只這一次",
+        }),
+        "crew.worktrees" => json!({ "project": PROJECT, "after": "w2" }),
+        "crew.removeWorktree" => json!({
+            "project": PROJECT, "id": "wt_4", "confirm": true, "unmerged": true,
+        }),
+        "crew.agents" => json!({ "project": PROJECT }),
+        "crew.setAgentChoice" => json!({
+            "project": PROJECT, "agent": "a7k2", "model": "gpt-5.5", "effort": "high",
+        }),
+        "crew.oldWorktrees" => json!({ "project": PROJECT }),
+        "crew.cleanOldWorktrees" => json!({ "project": PROJECT, "confirm": true }),
+        _ => return None,
+    })
+}
+
+/// What the computer answers each of those with, all of it said, by name.
+pub fn crew2_answer_json(method: &str) -> Option<Value> {
+    let entry = json!({
+        "task": TASK, "goal": GOAL, "title": "登入表單", "ref": "#12", "memberName": "前端",
+        "at": AT,
+    });
+    Some(match method {
+        "crew.inbox" => json!({
+            "project": PROJECT,
+            "items": [inbox_item_json(), {
+                "key": "folder-o1a2b3", "kind": "folder", "goal": GOAL,
+                "folder": {
+                    "folder": { "id": "f2", "name": "Developer", "location": "~" },
+                    "account": INSTANCE, "name": "Work",
+                },
+                "at": AT,
+            }],
+            "next": "p2",
+        }),
+        "crew.answerAsk" | "crew.dismissAsk" | "crew.openGoalAnew" => goal2_json(),
+        "crew.reviewComments" => json!({
+            "task": TASK,
+            "comments": [{
+                "index": 0, "file": "src/a.rs", "line": 12, "text": { "text": "這裡會溢位" },
+                "test": "login::overflows",
+            }],
+            "next": "c2",
+        }),
+        "crew.sendBack" | "crew.forkTask" | "crew.handIn" | "crew.approve" => task2_json(),
+        "crew.batch" => {
+            json!({ "outcomes": [{ "id": TASK }, { "id": "ta7k2", "reason": "handed_in" }] })
+        }
+        "crew.digest" => json!({
+            "project": PROJECT, "day": "today", "from": AT, "to": AT,
+            "merged": [entry.clone()],
+            "returned": [merged(entry.clone(), json!({ "how": "discarded", "reason": "CI 失敗" }))],
+            "working": [entry.clone()], "waiting": [],
+            "boss": [inbox_item_json()],
+            "quota": [{
+                "worker": { "account": INSTANCE }, "name": "Work", "holdsNewStarts": true,
+                "windows": [{
+                    "window": "weekly", "usedPercent": 92, "isLimited": false, "isStale": false,
+                    "observedAt": AT,
+                }],
+            }],
+            "next": "d2",
+        }),
+        "crew.watches" => json!({ "project": PROJECT, "watches": [watch_json()] }),
+        "crew.cancelWatch" => watch_json(),
+        "crew.jobs" => json!({ "project": PROJECT, "jobs": [job_json()], "next": "j2" }),
+        "crew.stopJob" => job_json(),
+        "crew.machines" => json!({
+            "project": PROJECT,
+            "buildSlots": {
+                "slots": 2,
+                "running": [{
+                    "name": "Work", "account": INSTANCE, "task": TASK, "label": "cargo build",
+                    "since": AT,
+                }],
+                "queued": [{ "name": "Home", "since": AT }],
+            },
+            "machines": [{
+                "name": "ci-1", "slots": 4,
+                "running": [{ "label": "web", "task": TASK, "since": AT }], "queued": [],
+            }],
+            "problem": "狀態指令逾時", "checkedAt": AT, "hasCommand": true,
+        }),
+        "crew.taskDiff" => json!({
+            "task": TASK,
+            "files": [{
+                "id": "f12", "path": "src/a.rs", "from": "src/b.rs", "status": "renamed",
+                "added": 3, "removed": 1,
+            }, { "id": "f13", "path": "logo.png", "status": "added", "isBinary": true }],
+            "file": "f12",
+            "hunks": [{
+                "oldStart": 1, "oldLines": 2, "newStart": 1, "newLines": 3,
+                "lines": [" fn a() {", "+    b();", " }"],
+            }],
+            "isBinary": false, "isCut": true, "base": "0a1b2c3", "head": "4d5e6f7", "next": "h2",
+        }),
+        "crew.worktrees" | "crew.removeWorktree" => worktrees_json(),
+        "crew.agents" => json!({ "agents": [agent_json()] }),
+        "crew.setAgentChoice" => agent_json(),
+        "crew.oldWorktrees" | "crew.cleanOldWorktrees" => old_worktrees_json(),
+        _ => return None,
+    })
+}
+
+/// Every method of 協作 the computer's second phone version added.
+pub const CREW2_METHODS: &[&str] = &[
+    "crew.inbox",
+    "crew.answerAsk",
+    "crew.dismissAsk",
+    "crew.reviewComments",
+    "crew.sendBack",
+    "crew.forkTask",
+    "crew.batch",
+    "crew.digest",
+    "crew.handIn",
+    "crew.watches",
+    "crew.cancelWatch",
+    "crew.jobs",
+    "crew.stopJob",
+    "crew.machines",
+    "crew.openGoalAnew",
+    "crew.taskDiff",
+    "crew.approve",
+    "crew.worktrees",
+    "crew.removeWorktree",
+    "crew.agents",
+    "crew.setAgentChoice",
+    "crew.oldWorktrees",
+    "crew.cleanOldWorktrees",
+];

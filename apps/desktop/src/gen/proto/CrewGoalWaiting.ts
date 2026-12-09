@@ -7,7 +7,7 @@ import type { TeamMemberName } from "./TeamMemberName";
 
 export type CrewGoalWaiting = { reason: CrewGoalWaitReason, worker?: TeamMemberName, until?: string, 
 /**
- * In plain words, when the reason alone does not say: English, 監工's and the programs'.
+ * In plain words, when the reason alone does not say: English, 駕駛員's and the programs'.
  */
 detail?: string, 
 /**

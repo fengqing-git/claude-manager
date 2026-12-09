@@ -9,7 +9,7 @@ import { InfoTip } from '../ui/InfoTip';
 import styles from './LeadGoalsSetting.module.css';
 
 /**
- * 監工可以開新目標, and while it may, how many goals may be open before it opens none: the
+ * 駕駛員可以開新目標, and while it may, how many goals may be open before it opens none: the
  * person's alone, as a daemon that says neither means on and twelve.
  */
 export function LeadGoalsSetting({ project, edits }: { project: CrewProject; edits: CrewEdits }) {

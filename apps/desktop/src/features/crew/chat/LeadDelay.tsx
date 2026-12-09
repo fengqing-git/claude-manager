@@ -7,7 +7,7 @@ import { delayWords } from './goalWords';
 import styles from './LeadDelay.module.css';
 
 /**
- * Under 監工's box, in one quiet line: what its answer waits for just now and for how long by
+ * Under 駕駛員's box, in one quiet line: what its answer waits for just now and for how long by
  * now, else that news waits for the person's word.
  */
 export function LeadDelay({ goal }: { goal: CrewGoal }) {

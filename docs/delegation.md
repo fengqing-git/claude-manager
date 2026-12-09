@@ -8,11 +8,11 @@
 
 使用者決定（一則使用者回報之後）：多個帳號協同開發時自動共用資料夾，不再讓使用者手動共用。
 
-- **何時**：帳號成員開始做任務之前（`crew/git/state.rs`），以及帳號接手監工對話之前（`crew/lead/share.rs`）。這台電腦上的 agent 不經過帳號的 Linux，不需要。
+- **何時**：帳號成員開始做任務之前（`crew/git/state.rs`），以及帳號接手駕駛員對話之前（`crew/lead/share.rs`）。這台電腦上的 agent 不經過帳號的 Linux，不需要。
 - **共用什麼**：專案那個共用資料夾紀錄本身，不往上層擴大，也不碰家目錄或其他資料夾。帳號沒有它時加上（可以修改）；只能讀取時改成可以修改（使用者決定：協作需要改檔）。已經可以修改時什麼都不做，所以不會重複。
 - **檢查**：沿用共用資料夾的規則與狀態（`sharing::unusable`：規則不允許、不在這台電腦、已換成別的資料夾、打不開都不共用），不能共用時任務不開始並說明原因。git 防護跟著 `folder.changed` 事件更新可以修改的帳號，和使用者共用時一樣。
 - **生效**：共用後立刻重新計算所有帳號的資料夾（`sharing::sync`）：執行中的帳號立刻掛上，停止的帳號下次開機帶上；接著才開機（帳號沒在執行時）。
-- **記下是哪次協作**：`folder_access` 的 `task_change`（`shared`／`writable`）、`task_leader`（監工的帳號；監工不是帳號時就是這個帳號自己）、`task_job`（任務或目標的 id）、`task_label`（當時的標題）、`task_at`（migration 0053）。`folder.list` 的 `FolderView.sharedForTasks` 帶出來，〈共用資料夾〉的列表寫「X 的權限由協作自動加上」，資料夾設定裡每個帳號底下寫是哪個任務，四種語言。daemon 的記錄：`a task changed an account's access to a folder so it can work there`（folder、instance、leader、job、label、change）。
+- **記下是哪次協作**：`folder_access` 的 `task_change`（`shared`／`writable`）、`task_leader`（駕駛員的帳號；駕駛員不是帳號時就是這個帳號自己）、`task_job`（任務或目標的 id）、`task_label`（當時的標題）、`task_at`（migration 0053）。`folder.list` 的 `FolderView.sharedForTasks` 帶出來，〈共用資料夾〉的列表寫「X 的權限由協作自動加上」，資料夾設定裡每個帳號底下寫是哪個任務，四種語言。daemon 的記錄：`a task changed an account's access to a folder so it can work there`（folder、instance、leader、job、label、change）。
 - **之後**：自動共用的存取保留，之後的協作不用再共用。使用者手動移除後，標記一起消失，下一次協作會再自動加回。使用者在資料夾設定裡改「只能讀取」時，「改成可以修改」的標記清掉（使用者的決定為準）；下一次協作仍會再改成可以修改並重新標記。備份還原不保留這些標記（還原只帶回誰可以存取、是否唯讀）。
 - **驗證**：`tests/task_sharing.rs`（fake harness：沒共用的帳號自動共用、第二次不重複、只能讀取的帳號改成可以修改、使用者改回唯讀時標記清掉、資料夾換成別的時回絕）；`cm-store` `tests/repositories.rs`；前端 `features/folders/FolderSheet.test.tsx`、`access.test.ts`。
 
@@ -20,8 +20,8 @@
 
 每個帳號一個設定（`instances.task_limit`；App 在帳號設定的「一般」頁，CLI 是 `cm edit <帳號> --task-limit auto|N`，1–1024）。
 
-- **自動**：沒有自己的上限。Claude 自己開的子對話照 App 原本的上限：每段對話 8 個、每個帳號 12 個、10 分鐘 8 次、深度 6。
-- **設為 N**：開新的子對話時，App 以還沒結束的子對話加上這個帳號進行中的協作任務計算，合計不超過 N；每段對話與每個帳號的子對話也都改成 N、10 分鐘 max(8, N) 次。
+- **自動**：沒有自己的上限。Claude 自己開的子對話照原本的上限：每段對話 8 個、每個帳號 12 個、10 分鐘 8 次、深度 6。
+- **設為 N**：開新的子對話時，背景服務（`chat/sub_sessions/`，2026-12-05 從 App 搬過去）以還沒結束的子對話加上這個帳號進行中的協作工作計算，合計不超過 N；每段對話與每個帳號的子對話也都改成 N、10 分鐘 max(8, N) 次。
 - 協作的派工不看這個設定，只看成員卡的席位（`docs/crew.md`〈席位〉）。使用者自己開的對話、終端機都不算。
 
 ## 這台電腦上的 agent（2026-11-13）
@@ -55,7 +55,7 @@
 - **未 commit 的檔案不算行尾差異**：agent 在 Windows 上以 git 的 `core.autocrlf` 寫出 CRLF 檔案時，Linux 的 git 不知道這個設定，`git status` 會把只有行尾不同的檔案當成已修改。「有未 commit 的變更」改成：`git status --porcelain` 的結果中，只標成修改（` M`、`M `、`MM`）的檔案要在 `git diff --numstat --ignore-cr-at-eol HEAD` 仍有行數變動才算；刪除、新增、改名與未追蹤的檔案照算。只有行尾不同時，`git worktree remove` 仍需要 `--force`，daemon 會自動加上，不需要使用者選 `force`。
 - **程序樹**：Codex 把每個指令放在自己的程序群組或工作階段，只對 agent 的群組送訊號會漏掉它們。Mac 上 daemon 每秒與送訊號前依父程序記下 agent 的所有後代；取消、逾時、強制結束與 agent 結束時，對仍在執行的後代（及它們領頭的群組）也送訊號，之後補掃最多 3 次。要它停在這一步結束時的 SIGINT 只送 agent 的群組。Windows 的 job 不允許 breakaway，所有後代都在裡面，結束 job 就全部結束。
 - **進度的寫法**：Codex 的 `command_execution` 寫成 `Bash <指令>`（去掉外層的 `/bin/zsh -lc "…"`），`file_change` 寫成 `Edit <路徑>`（多個檔案時加 `(+N)`），`mcp_tool_call` 寫成 `mcp__<伺服器>__<工具>`，`web_search` 寫成 `WebSearch <查詢>`；Gemini CLI 與 Antigravity CLI 的工具名稱換成 Claude Code 的（`run_shell_command`、`run_command`→`Bash`，`write_file`→`Write`，`replace_file_content`→`Edit` 等），Antigravity 的參數名稱也換成 Claude Code 的（`CommandLine`→`command`、`Path`／`TargetFile`→`file_path`）。Codex 的 `item.completed` 裡 `type: error` 的項目（例如設定警告）不算失敗；頂層的 `error` 與 `turn.failed` 才用來說明失敗原因。Codex 的事件沒有模型。
-- **太久沒有動靜**（`team/watchdog.rs`）：任何輸出（stdout、stderr）都算進度。步驟之間安靜 15 分鐘、步驟中（工具呼叫開始了、還沒有結果）45 分鐘只告訴監工一次，不結束任何東西：編譯或等別的機器可以安靜很久，結束會弄掉它在等的東西（`docs/crew.md`〈執行〉）。一有輸出就重新算。沒有任務時間上限（2026-11-19，使用者決定）。
+- **太久沒有動靜**（`team/watchdog.rs`）：任何輸出（stdout、stderr）都算進度。步驟之間安靜 15 分鐘、步驟中（工具呼叫開始了、還沒有結果）45 分鐘只告訴駕駛員一次，不結束任何東西：編譯或等別的機器可以安靜很久，結束會弄掉它在等的東西（`docs/crew.md`〈執行〉）。一有輸出就重新算。沒有任務時間上限（2026-11-19，使用者決定）。
 - **Windows**：agent 以 `CREATE_NO_WINDOW` 啟動，沒有主控台可收 Ctrl+Break；要它停時等這一步結束再結束整個 job。只在 Mac 上編譯與以 `cargo xwin check` 檢查過，沒有實測。
 - **system.reset**：所有 agent 一起清掉，進行中的任務被結束，送一則空的 `team.agents`。
 
@@ -76,10 +76,10 @@
 
 ### 安全
 
-這是刻意的信任邊界（`docs/security.md`）：監工（在帳號的 Linux 裡）可以要求 daemon 在這台電腦上，以使用者的身分、不設限地執行使用者登記的 agent，等同使用者對那個 agent 的全部權限，包括它自己的登入與雲端帳號。防線：
+這是刻意的信任邊界（`docs/security.md`）：駕駛員（在帳號的 Linux 裡）可以要求 daemon 在這台電腦上，以使用者的身分、不設限地執行使用者登記的 agent，等同使用者對那個 agent 的全部權限，包括它自己的登入與雲端帳號。防線：
 
 - 只能執行使用者登記、而且在專案成員卡上的 agent。
-- 程式與引數由使用者決定，監工只能給任務文字（stdin）與 agent 自己列出的模型、強度、速度。
+- 程式與引數由使用者決定，駕駛員只能給任務文字（stdin）與 agent 自己列出的模型、強度、速度。
 - cwd 固定是 worktree。
 - 有頻率與數量上限。
 
@@ -170,8 +170,8 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
   | < 80 %（`RELEASE_PERCENT`） | 解除暫停，等著的任務自動開始；在 80～85 % 之間來回不會一下暫停一下解除 |
   | < 65 %（`CALM_PERCENT`） | 高峰結束，記一行「恢復正常」；之後再升過 70 % 算新的高峰，85 % 時會再通知一次 |
 
-- **暫停什麼**：只擋「在這台電腦的 agent 上開始一次新的執行」（新任務、做完或停下後再傳話、回答後接著做、重試、重啟後接著做都一樣）；協作的任務 `waiting`／`memory`，`short` 是 `files`（`docs/crew.md`〈規則〉），不動成員、不叫醒監工。已在跑的不動。帳號 Linux 裡的工作不受影響（VM 有自己的檔案上限，見 `docs/vm.md`〈共用資料夾〉）。實作是 `crew/schedule/memory.rs` 的 `hold_agents`。
-- **說明為什麼在等**：任務欄寫「這台電腦開啟的檔案快到上限，降下來就開始」，3 個以上併成一列；監工在 `tasks` 看到 `short_of`。這不算「需要你」。
+- **暫停什麼**：只擋「在這台電腦的 agent 上開始一次新的執行」（新任務、做完或停下後再傳話、回答後接著做、重試、重啟後接著做都一樣）；協作的任務 `waiting`／`memory`，`short` 是 `files`（`docs/crew.md`〈規則〉），不動成員、不叫醒駕駛員。已在跑的不動。帳號 Linux 裡的工作不受影響（VM 有自己的檔案上限，見 `docs/vm.md`〈共用資料夾〉）。實作是 `crew/schedule/memory.rs` 的 `hold_agents`。
+- **說明為什麼在等**：任務欄寫「這台電腦開啟的檔案快到上限，降下來就開始」，3 個以上併成一列；駕駛員在 `tasks` 看到 `short_of`。這不算「需要你」。
 - **通知**：daemon 送一次 `notice`（`open_files_low`，參數 `percent`、`open`、`limit`、`resumeBelow`、`programs`），App 的殼把它變成 macOS 的系統通知（`docs/desktop.md`〈系統通知〉）。App 沒開時只有記錄；daemon 重新啟動後，第一段高峰會再通知。
 - **診斷包**：「回報問題」多一個 `system-files.json`（`docs/feedback.md`）：最近 3 小時每分鐘的讀數、daemon 啟動以來最滿的一次與當時的前 5 名、收集當下的讀數與前 5 名。記錄裡 70 % 以上的那幾行也在診斷包的背景服務記錄裡，Mac 重開後仍查得到。
 - **Windows**：沒有整台電腦共用的檔案上限，這個功能不啟用：不讀、不暫停、診斷包沒有這個檔案。
@@ -184,7 +184,7 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
 
 - **讀數**：每一輪排程前讀一次這台電腦現在能直接給出的記憶體。Mac 是空閒頁、可丟掉的檔案快取頁與可清除頁（`vm.page_free_count`、`vm.page_pageable_external_count`、`vm.page_purgeable_count`，乘上 `hw.pagesize`），不算程式佔著、要壓縮或寫進交換檔才拿得回來的部分，意思和 Linux 的 `MemAvailable` 相同；Windows 是 `GlobalMemoryStatusEx` 的 `ullAvailPhys`。讀不到時不擋任何東西。
 - **算法**（數字都是具名常數）：可用記憶體先扣掉保留給電腦本身與使用者的份（總記憶體的十分之一，1～3 GiB，`reserve`），再扣掉 1 分鐘內（`WARMUP`）剛開始、讀數還看不出用量的：每個 agent 的執行算 1 GiB（`AGENT_MEMORY`），正在開機或剛開機的帳號 Linux 各算 2 GiB（`LINUX_MEMORY`，最多到它自己的記憶體設定）。同一輪裡每開始一個 agent 的執行再扣 1 GiB，每為任務開機一個停著的帳號 Linux 再扣 2 GiB（同一個帳號只算一次）；剩下的不夠就不再開始，所以一大批任務會分好幾輪、隨讀數慢慢開始。已在跑的 Linux 接任務不另外扣（它裡面有自己的 `memory_low` 檢查）。這台電腦上一個 agent 都沒在跑時，一定讓一個開始，免得被別的程式佔住的記憶體卡死。
-- **擋什麼**：只擋新的開始：這台電腦上的 agent、會讓停著的帳號 Linux 開機的任務，以及監工對話要開機的（`crew/lead/memory.rs`）。已在跑的照常做完。
+- **擋什麼**：只擋新的開始：這台電腦上的 agent、會讓停著的帳號 Linux 開機的任務，以及駕駛員對話要開機的（`crew/lead/memory.rs`）。已在跑的照常做完。
 - **說明為什麼在等**：任務的等待原因是 `memory`；記憶體空出來後自己開始。
 - **驗證**：`scheduler/host.rs`（保留份、一輪內累計扣除、剛開始的先扣、沒有 agent 在跑時放行一個、同一個 Linux 只算一次、讀不到不擋、這台電腦實際讀得到）、`crew/schedule/plan_tests.rs`、`crew/tests/memory.rs`、`cm-platform` 的 `process_memory`（Mac 與 Windows 實際讀）。
 

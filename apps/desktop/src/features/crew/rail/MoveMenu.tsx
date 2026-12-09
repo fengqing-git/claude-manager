@@ -7,7 +7,7 @@ import { useMemberStanding } from '../chat/useCrewMentions';
 import { workerKey } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
 
-/** The cards a task may be handed to: every member but 監工, `exclude` aside. */
+/** The cards a task may be handed to: every member but 駕駛員, `exclude` aside. */
 export function movableTo(project: CrewProject, exclude?: string): CrewMember[] {
   return project.members.filter((member) => member.isLead !== true && member.id !== exclude);
 }

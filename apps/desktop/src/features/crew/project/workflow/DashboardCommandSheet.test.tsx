@@ -44,15 +44,18 @@ describe('儀表板指令', () => {
     expect(sheet).toHaveTextContent('git hooks、git 設定和腳本，帳號的沙箱改得到');
     expect(sheet).toHaveTextContent('"metrics"');
     expect(sheet).toHaveTextContent('最多 12 項，輸出最多 16 KiB。');
+    const field = within(sheet).getByRole('textbox', { name: '指令' });
+    // The sample is outside the project, where no member changes what runs as the person.
+    expect(field).toHaveAttribute('placeholder', '/usr/local/bin/project-dashboard');
+    expect(field).toHaveAccessibleDescription(
+      '請填專案以外、成員改不到的完整路徑。專案裡的腳本成員改得到，改過的內容 10 分鐘內就會用你的身分執行。',
+    );
     const save = within(sheet).getByRole('button', { name: '儲存' });
     expect(save).toBeDisabled();
-    await view.user.type(
-      within(sheet).getByRole('textbox', { name: '指令' }),
-      'scripts/dashboard.sh',
-    );
+    await view.user.type(field, '/usr/local/bin/project-dashboard');
     await view.user.click(save);
     await waitFor(async () =>
-      expect((await view.project()).dashboardCommand).toBe('scripts/dashboard.sh'),
+      expect((await view.project()).dashboardCommand).toBe('/usr/local/bin/project-dashboard'),
     );
     await waitFor(() => expect(view.row()).toHaveTextContent('已設定'));
     view.unmount();

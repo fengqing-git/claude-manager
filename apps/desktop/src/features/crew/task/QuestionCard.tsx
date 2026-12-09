@@ -9,7 +9,7 @@ import { programPrompt } from './taskModel';
 
 /**
  * The question a task stopped on, over the box its answer is written in: each suggested answer is
- * one press. One for 監工 only says it waits, until the person steps in. A prompt of the
+ * one press. One for 駕駛員 only says it waits, until the person steps in. A prompt of the
  * program's own says where to answer it.
  */
 export function QuestionCard({
@@ -21,7 +21,7 @@ export function QuestionCard({
   onShowTerminal,
 }: {
   question: CrewQuestion;
-  /** The person answers it: it is theirs, or they stepped in for 監工. */
+  /** The person answers it: it is theirs, or they stepped in for 駕駛員. */
   isAnswering: boolean;
   isPending: boolean;
   onAnswer: (answer: string) => void;

@@ -1,4 +1,4 @@
-//! Goals: each one 監工 conversation with its branch and tasks. The conversation itself is the
+//! Goals: each one 駕駛員 conversation with its branch and tasks. The conversation itself is the
 //! lead step's (`lead_port`); what a goal shows of it is kept here.
 
 use std::sync::Arc;
@@ -265,7 +265,7 @@ impl Crew {
             .ok_or_else(|| goal_not_found(goal))
     }
 
-    /// The goal whose 監工 conversation `session` is now.
+    /// The goal whose 駕駛員 conversation `session` is now.
     pub(crate) fn goal_of_session(&self, session: &str) -> Option<String> {
         self.state()
             .goals
@@ -467,7 +467,7 @@ impl Crew {
         self.goal_view(goal)
     }
 
-    /// `crew.sendGoal`: the person's words to 監工, at once or as soon as a lead took it up.
+    /// `crew.sendGoal`: the person's words to 駕駛員, at once or as soon as a lead took it up.
     pub(crate) async fn send_goal(
         self: &Arc<Self>,
         params: SendCrewGoal,
@@ -502,7 +502,7 @@ impl Crew {
         self.goal_view(&params.goal)
     }
 
-    /// The pictures of a message to 監工, held for `owner`, taken out.
+    /// The pictures of a message to 駕駛員, held for `owner`, taken out.
     fn take_pictures(&self, owner: &str, ids: &[String]) -> Result<Vec<Image>, ApiError> {
         if ids.len() > MAX_STEER_IMAGES {
             return Err(invalid(
@@ -583,7 +583,7 @@ impl Crew {
         Ok(view)
     }
 
-    /// Interrupts 監工's turn, ends what it watches, and stops every task of the goal that
+    /// Interrupts 駕駛員's turn, ends what it watches, and stops every task of the goal that
     /// works or waits.
     pub(crate) async fn stop_goal(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
         self.goal_view(goal)?;
@@ -608,7 +608,7 @@ impl Crew {
                 .collect()
         };
         for task in tasks {
-            // 監工 was stopped with them: it is not woken for each.
+            // 駕駛員 was stopped with them: it is not woken for each.
             let _ = self
                 .stop_task_by(&task, super::actions::By::YouQuietly)
                 .await;

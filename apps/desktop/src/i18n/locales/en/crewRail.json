@@ -5,7 +5,7 @@
       "working": "In progress",
       "verify": "To verify",
       "stopped": "Stopped",
-      "asking": "Asking the lead",
+      "asking": "Asking the pilot",
       "waiting": "Waiting",
       "done": "Closed"
     },
@@ -159,10 +159,10 @@
         "command": "Wants to run a command and needs your OK"
       },
       "lead": {
-        "permission": "Waiting for the lead on a permission",
-        "plan": "Waiting for the lead to look at its plan",
-        "terminal": "Stuck in its terminal until the lead helps",
-        "command": "Waiting for the lead to decide on a command"
+        "permission": "Waiting for the pilot on a permission",
+        "plan": "Waiting for the pilot to look at its plan",
+        "terminal": "Stuck in its terminal until the pilot helps",
+        "command": "Waiting for the pilot to decide on a command"
       }
     },
     "handIn": {
@@ -213,7 +213,7 @@
       "kinds": {
         "question": "Question",
         "approval": "Approval",
-        "ask": "The lead asks",
+        "ask": "The pilot asks",
         "report": "A note for you",
         "merge": "Merge",
         "hand_in": "Hand in",
@@ -222,9 +222,9 @@
         "sign_in": "Sign-in",
         "authorize": "Authorization",
         "org_settings": "Organization settings",
-        "lead_menu": "The lead’s menu",
+        "lead_menu": "The pilot’s menu",
         "new_goal": "New goal",
-        "chat_card": "The lead is waiting"
+        "chat_card": "The pilot is waiting"
       },
       "notCommand": "It isn’t asking to run a command, so there is nothing to approve",
       "said": {
@@ -266,23 +266,23 @@
       "gotIt": "Got it",
       "reply": "Reply…",
       "dismiss": "No answer needed",
-      "replyToLead": "Reply to the lead",
-      "answerToLead": "Answer the lead",
+      "replyToLead": "Reply to the pilot",
+      "answerToLead": "Answer the pilot",
       "mergeText": "Ready. Merge it into {into}?",
       "mergeTextBare": "Ready. Merge it?",
       "merge": "Merge into {into}",
       "mergeBare": "Merge",
-      "handInText": "The lead wants to hand this in, and this project asks you first. Handing it in runs this command on this computer as you:",
+      "handInText": "The pilot wants to hand this in, and this project asks you first. Handing it in runs this command on this computer as you:",
       "handIn": "Hand in",
       "handInFor": "Hand in “{title}”",
       "look": "Take a look",
-      "lineupText": "The lead suggests a lineup",
+      "lineupText": "The pilot suggests a lineup",
       "viewLineup": "View suggestion",
-      "menuText": "The lead waits for you to pick from a menu",
+      "menuText": "The pilot waits for you to pick from a menu",
       "openChat": "Open the conversation",
-      "cardText": "A card in the lead’s conversation waits for you",
-      "newGoalText": "The lead of “{from}” opened a new goal",
-      "newGoalTextBare": "A lead opened a new goal",
+      "cardText": "A card in the pilot’s conversation waits for you",
+      "newGoalText": "The pilot of “{from}” opened a new goal",
+      "newGoalTextBare": "A pilot opened a new goal",
       "openGoal": "Open",
       "rename": "Rename",
       "archive": "Archive",
@@ -310,8 +310,8 @@
       "show": "Show"
     },
     "leadAsks": {
-      "label": "Questions from the lead",
-      "title": "The lead asks you"
+      "label": "Questions from the pilot",
+      "title": "The pilot asks you"
     }
   }
 }

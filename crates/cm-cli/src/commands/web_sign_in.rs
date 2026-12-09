@@ -188,6 +188,7 @@ mod tests {
             },
             announcements: Vec::new(),
             web_sign_in,
+            ended: None,
         }
     }
 

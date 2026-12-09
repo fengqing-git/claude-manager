@@ -26,6 +26,7 @@ fn pins_the_computers_description() {
         methods: vec!["computer.get".to_owned(), "chat.list".to_owned()],
         capabilities: PhoneCapabilities::default(),
         accounts: vec![account()],
+        features: Vec::new(),
     };
     pins(
         &info,
@@ -79,6 +80,7 @@ fn pins_the_requests_this_contract_defines() {
     pins(
         &GetComputer {
             chat: from_json(json!({ "protocol": 1, "capabilities": ["images"] })),
+            features: Vec::new(),
         },
         json!({ "chat": { "protocol": 1, "capabilities": ["images"] } }),
     );
@@ -385,11 +387,12 @@ fn pins_every_event_of_the_session_and_the_computer() {
 
 #[test]
 fn every_sound_request_goes_through_the_codec_and_back() {
+    let granted = api_support::chat::granted();
     for request in api_support::sound_requests() {
         let body = request.encode().unwrap();
         assert!(body.len() <= limits::MAX_BODY_BYTES);
         assert_eq!(
-            ApiRequest::decode(request.method(), &body).unwrap(),
+            ApiRequest::decode_granted(request.method(), &body, &granted).unwrap(),
             request
         );
     }
@@ -459,14 +462,23 @@ fn every_answer_goes_through_the_codec_and_back() {
             }),
         }),
     ];
-    for response in responses {
+    let conversations = Method::ALL
+        .iter()
+        .filter(|method| api_support::chat::body(**method).is_some())
+        .filter(|method| !matches!(method, Method::WatchPanel | Method::UnwatchPanel))
+        .map(|method| api_support::chat::answer(*method));
+    let crew2 = Method::ALL
+        .iter()
+        .filter(|method| api_support::crew::crew2_body(method.name()).is_some())
+        .map(|method| api_support::crew::answer(*method));
+    for response in responses.into_iter().chain(conversations).chain(crew2) {
         let body = response.encode().unwrap();
         assert_eq!(
             ApiResponse::decode(response.method(), &body).unwrap(),
             response
         );
     }
-    assert_eq!(Method::ALL.len(), 86);
+    assert_eq!(Method::ALL.len(), 123);
 }
 
 #[test]

@@ -91,7 +91,7 @@ pub(super) async fn call(
     answered.map_err(|error| error.message)
 }
 
-/// A report as the person reads it: the files it named, without 監工's heading over them.
+/// A report as the person reads it: the files it named, without 駕駛員's heading over them.
 pub(crate) fn for_person(report: String) -> String {
     let Some((text, files)) = report.rsplit_once(card::FILES) else {
         return report;
@@ -190,7 +190,7 @@ impl Crew {
     }
 
     /// Who approved `command` for the rest of the task, when that answers what a working task
-    /// asks now: the person's approval answers anything; 監工's, only what is put to it.
+    /// asks now: the person's approval answers anything; 駕駛員's, only what is put to it.
     fn allowed_now(&self, id: &str, command: &str, to: CrewQuestionTo) -> Option<CrewSpeaker> {
         let by = self
             .edit(id, |task| {

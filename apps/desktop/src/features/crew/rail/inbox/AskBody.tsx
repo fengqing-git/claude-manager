@@ -1,4 +1,4 @@
-// What 監工 holds for the person, on the tray and in its conversation alike: a question with
+// What 駕駛員 holds for the person, on the tray and in its conversation alike: a question with
 // answers to pick from, or something it only tells, and the ways to deal with it.
 import { useRef } from 'react';
 import { Button } from 'react-aria-components';

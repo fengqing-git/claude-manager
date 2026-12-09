@@ -32,7 +32,7 @@ pub(super) struct Engine {
     ended: Option<ChatEndReason>,
     /// The desktop's commands, which the engine of package B answers once a key.
     pub(super) desktop_keys: Remembered<()>,
-    /// A 監工's `claude` a test says could not get going.
+    /// A 駕駛員's `claude` a test says could not get going.
     pub(super) stuck: Option<crate::chat::handle::ClaudeStuck>,
     /// What its terminal showed as it ended before `hello`, as a test says.
     pub(super) last_words: Option<String>,

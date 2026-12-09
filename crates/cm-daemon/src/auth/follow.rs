@@ -1,13 +1,15 @@
 //! The sign-in's background work while the daemon runs: syncing with the server every 30
 //! minutes (every minute while it can't be reached) and reading the profile alone every five,
-//! saving a renewed sign-in the secret store refused, and stopping the accounts that run once
-//! nobody is signed in any more (signed out here, or the server ended the session).
+//! saving a renewed sign-in the secret store refused, stopping the accounts that run once
+//! nobody is signed in any more (signed out here, or the server ended the session), and hearing
+//! when the computer sleeps and wakes, around which renewals wait.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, Event, InstanceState, Notice, NoticeCode};
+use cm_platform::power::{PowerEvent, PowerEvents};
+use cm_proto::{ApiError, Event, InstanceState, Notice, NoticeCode, RuntimeKind};
 use tokio::time::Instant;
 
 use super::service::Remote;
@@ -19,6 +21,36 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
         return;
     }
     tokio::spawn(run(Arc::clone(daemon)));
+    // The simulated runtime leaves the computer's sleep alone, as phone remote control does.
+    if daemon.runtime != RuntimeKind::Fake {
+        tokio::spawn(hear_sleep(Arc::clone(daemon)));
+    }
+}
+
+async fn hear_sleep(daemon: Arc<Daemon>) {
+    let Some(remote) = daemon.auth.remote.as_ref() else {
+        return;
+    };
+    let mut events = match PowerEvents::start() {
+        Ok(events) => events,
+        Err(error) => {
+            tracing::warn!(error = %crate::errors::Chain(&error), "could not hear when the computer sleeps; renewals go by the clock alone");
+            return;
+        }
+    };
+    loop {
+        tokio::select! {
+            () = daemon.shutdown.cancelled() => return,
+            event = events.recv() => match event {
+                Some(PowerEvent::WillSleep(notice)) => {
+                    remote.will_sleep().await;
+                    notice.ready();
+                }
+                Some(PowerEvent::Woke) => remote.woke(),
+                None => return,
+            },
+        }
+    }
 }
 
 async fn run(daemon: Arc<Daemon>) {

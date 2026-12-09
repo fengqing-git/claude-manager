@@ -12,8 +12,8 @@ use super::effects::{CommandOutcome, CommandRefused, Request};
 use super::items::Entry;
 use super::{Attention, Conversation, new_item};
 use crate::translate::{
-    answer_from_label, attention_of, bridge_answer, cancelled_state, card_item_id, label_words,
-    pending_card, settled_state,
+    SubSessionOutcome, answer_from_label, attention_of, bridge_answer, cancelled_state,
+    card_item_id, label_words, pending_card, settled_state,
 };
 use crate::wire::{CancelReason, Decision, PermissionRequest, RequestKind, SettledOutcome};
 
@@ -59,6 +59,9 @@ fn answer_of(ask: &CardAsk, decision: Decision) -> CardAnswer {
             answers: Vec::new(),
             is_skipped: is_deny,
         },
+        CardAsk::SubSession { .. } => CardAnswer::SubSession {
+            is_started: decision == Decision::Allow,
+        },
         CardAsk::PlanReview { .. } => CardAnswer::Plan {
             decision: if is_deny {
                 PlanDecision::KeepPlanning {
@@ -76,10 +79,6 @@ fn answer_of(ask: &CardAsk, decision: Decision) -> CardAnswer {
 
 impl Conversation {
     pub(super) fn on_permission(&mut self, request: PermissionRequest) {
-        // A sub-session's start is for the sub-session rules, which are the daemon's.
-        if request.kind == RequestKind::Session {
-            return;
-        }
         let id = card_item_id(&request.id);
         if self.items.contains(&id) {
             return;
@@ -199,6 +198,10 @@ impl Conversation {
             .filter(|_| told.is_none())
             .and_then(label_words)
             .map(str::to_owned);
+        // What came of a sub-session's start is in the label the daemon's rules gave.
+        let outcome = label
+            .filter(|_| matches!(card.ask, CardAsk::SubSession { .. }))
+            .and_then(SubSessionOutcome::of_label);
         let state = match decision {
             Decision::Terminal => CardState::InTerminal { is_expired: false },
             decision => CardState::Answered {
@@ -211,6 +214,9 @@ impl Conversation {
         };
         self.change_item(&id, |entry| {
             if let ItemBody::Card(card) = &mut entry.item.body {
+                if let Some(outcome) = &outcome {
+                    outcome.apply(&mut card.ask);
+                }
                 card.state = state;
             }
         });

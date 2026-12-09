@@ -20,7 +20,8 @@
     "noEmit": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@errors/*": ["../../crates/cm-proto/locales/*"]
+      "@errors/*": ["../../crates/cm-proto/locales/*"],
+      "@slashRoutes": ["../../crates/cm-daemon/src/remote/api/slash_routes.json"]
     }
   },
   "include": ["src"]

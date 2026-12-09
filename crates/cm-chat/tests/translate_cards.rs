@@ -171,7 +171,7 @@ fn a_plan_the_plugin_cut_is_never_the_whole() {
 }
 
 #[test]
-fn makes_question_and_plan_cards_and_leaves_sub_sessions_to_their_rules() {
+fn makes_question_plan_and_sub_session_cards() {
     let question = request(json!({
         "type": "permission", "id": "8", "tool": "AskUserQuestion", "kind": "question",
         "input": { "questions": [
@@ -205,9 +205,22 @@ fn makes_question_and_plan_cards_and_leaves_sub_sessions_to_their_rules() {
     assert!(!then.contains(&PermissionModeId::Bypass));
 
     let session = request(
-        json!({ "type": "permission", "id": "10", "tool": "mcp__cm__start_session", "kind": "session" }),
+        json!({ "type": "permission", "id": "10", "tool": "mcp__cm__start_session", "kind": "session",
+            "input": { "title": "/Fix\nCI", "prompt": "Make it green", "worktree": true } }),
     );
-    assert_eq!(pending_card(&session), None);
+    let card = pending_card(&session).expect("a sub-session's card waits for its rules");
+    assert_eq!(
+        card.ask,
+        CardAsk::SubSession {
+            title: "Fix CI".to_owned(),
+            prompt: "Make it green".to_owned(),
+            folder: None,
+            is_worktree: true,
+            session: None,
+            refusal: None,
+        }
+    );
+    assert!(card.ask.is_answerable_away());
 }
 
 #[test]

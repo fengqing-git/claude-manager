@@ -70,7 +70,7 @@ pub enum PushTrigger<'a> {
     },
     /// A worker of 協作 cannot work at all. The target's title is its name.
     CrewWorker { need: PushCrewNeed },
-    /// 監工 finished the turn that read the person's message; `summary` is one line of it.
+    /// 駕駛員 finished the turn that read the person's message; `summary` is one line of it.
     CrewReply {
         project: &'a str,
         goal: &'a str,

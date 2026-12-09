@@ -36,8 +36,8 @@ pub fn card_item_id(id: &str) -> String {
     format!("request-{id}")
 }
 
-/// The card a request asks for, waiting. `None` for a sub-session's: whether it is a card at all
-/// is for the sub-session rules to say.
+/// The card a request asks for, waiting. A sub-session's waits too: the daemon's sub-session rules
+/// answer it, at once or when the person does.
 pub fn pending_card(request: &PermissionRequest) -> Option<Card> {
     let ask = match request.kind {
         RequestKind::Permission => permission_ask(request),
@@ -48,7 +48,7 @@ pub fn pending_card(request: &PermissionRequest) -> Option<Card> {
                 .collect(),
         },
         RequestKind::Plan => plan_ask(request.input.as_ref()),
-        RequestKind::Session => return None,
+        RequestKind::Session => super::sub_session_ask(request.input.as_ref()),
     };
     Some(Card {
         ask,

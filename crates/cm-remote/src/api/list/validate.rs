@@ -9,10 +9,12 @@ use super::read::{GetList, ListPathQuery, ListRowsQuery};
 use super::watch::{UnwatchList, WatchList};
 use crate::api::codec::{DecodeError, PhoneRequest, parse};
 use crate::api::error::ApiError;
+use crate::api::granted::Granted;
 use crate::api::limits::{
     MAX_CONVERSATION_TITLE_CHARS, MAX_LIST_CONVERSATIONS, MAX_LIST_ROWS, MAX_LIST_ROWS_PAGE,
     MAX_RENAME_BYTES,
 };
+use crate::api::validate::check_start_worktree;
 
 fn check(holds: bool, field: &str) -> Result<(), ApiError> {
     if holds {
@@ -132,16 +134,21 @@ impl PhoneRequest for DeleteChat {
 
 impl PhoneRequest for StartInProject {
     fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
         let start: Self = parse(body)?;
         check_project(&start.project)?;
         if start.mode == Some(PermissionModeId::Bypass) && !start.confirm_dangerous {
             return Err(ApiError::invalid("confirmDangerous").into());
         }
+        check_start_worktree(start.worktree.as_ref(), granted)?;
         // The chat contract checks the rest, as for `chat.start`.
         let probe: StartChat = start.clone().into_start_chat(start.project.clone());
         probe.validate().map_err(DecodeError::Chat)?;
         probe
-            .check_rights(cm_chat_proto::Capability::V1)
+            .check_rights(&granted.chat_rights())
             .map_err(DecodeError::Chat)?;
         Ok(start)
     }

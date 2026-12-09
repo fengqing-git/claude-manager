@@ -1,4 +1,4 @@
-//! A goal's handover page (`docs/crew.md`〈監工對話〉): where the goal stands as Claude Manager
+//! A goal's handover page (`docs/crew.md`〈駕駛員對話〉): where the goal stands as Claude Manager
 //! keeps it, which a new lead conversation of the goal starts from, and the notes its leads
 //! wrote before a planned switch.
 

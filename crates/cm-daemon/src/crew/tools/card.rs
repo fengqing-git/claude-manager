@@ -14,7 +14,7 @@ use crate::crew::run::report::Fields;
 
 const MAX_FILES: usize = 100;
 const MAX_FILE_CHARS: usize = 300;
-/// Between a report's words and the files it named, for 監工.
+/// Between a report's words and the files it named, for 駕駛員.
 pub(super) const FILES: &str = "\n\nFiles:\n";
 
 #[derive(Debug, Deserialize)]

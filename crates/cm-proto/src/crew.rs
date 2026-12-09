@@ -1,5 +1,5 @@
-//! 協作 (`docs/crew.md`): projects with member cards, and goals (目標), each one 監工
-//! conversation. 監工 names the member of every task; nothing is ever moved to another member
+//! 協作 (`docs/crew.md`): projects with member cards, and goals (目標), each one 駕駛員
+//! conversation. 駕駛員 names the member of every task; nothing is ever moved to another member
 //! by the program.
 
 use cm_model::{FolderId, InstanceId};
@@ -75,7 +75,7 @@ pub struct CrewProject {
     /// In the person's order, leads first.
     pub members: Vec<CrewMember>,
     pub capacities: Vec<CrewCapacity>,
-    /// 合併前問我: 監工 asks before it lands a goal on the work branch.
+    /// 合併前問我: 駕駛員 asks before it lands a goal on the work branch.
     pub ask_before_landing: bool,
     /// The project's own merge queue: with it, `merge` hands tasks in instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,7 +105,7 @@ pub struct CrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub dashboard_command: Option<String>,
-    /// 監工可以開新目標: its leads may open goals. The person's only; always sent.
+    /// 駕駛員可以開新目標: its leads may open goals. The person's only; always sent.
     #[serde(default = "is_on")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub leads_open_goals: bool,
@@ -157,7 +157,7 @@ pub struct CrewMember {
     pub tier: Option<String>,
     /// Tasks (for a lead: goals) at once, 1–[`MAX_CREW_SEATS`].
     pub seats: u32,
-    /// What 監工 should know about it: what it is good at, what not to give it.
+    /// What 駕駛員 should know about it: what it is good at, what not to give it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub note: Option<String>,
@@ -310,7 +310,7 @@ pub enum CrewProblem {
     OrgSettings,
 }
 
-/// One goal: a 監工 conversation with its branch and its tasks.
+/// One goal: a 駕駛員 conversation with its branch and its tasks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -410,7 +410,7 @@ pub struct CrewGoalWaiting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub until: Option<Timestamp>,
-    /// In plain words, when the reason alone does not say: English, 監工's and the programs'.
+    /// In plain words, when the reason alone does not say: English, 駕駛員's and the programs'.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub detail: Option<String>,
@@ -601,7 +601,7 @@ pub struct CrewCounts {
     pub needs_you: u32,
     pub working: u32,
     pub waiting: u32,
-    /// `stopped`, or `done` and not merged or closed yet: 監工's to handle.
+    /// `stopped`, or `done` and not merged or closed yet: 駕駛員's to handle.
     pub for_lead: u32,
     pub closed: u32,
     /// What finished work came to (`CrewTaskResult`): `landed` and `unmerged` are closed ones,
@@ -793,7 +793,7 @@ pub struct SetCrewMemberImage {
     pub crop: Option<crate::avatar::AvatarCrop>,
 }
 
-/// What 監工 should know each time it takes a goal of the project up.
+/// What 駕駛員 should know each time it takes a goal of the project up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

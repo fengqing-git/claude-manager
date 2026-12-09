@@ -1,4 +1,4 @@
-// How near a question of 監工's is to its due time (docs/crew.md〈問使用者〉), as the daemon
+// How near a question of 駕駛員's is to its due time (docs/crew.md〈問使用者〉), as the daemon
 // reminds of it: within the last hour, or the last quarter of the time it had when that is
 // shorter, it is due soon.
 const SOON_MS = 60 * 60_000;

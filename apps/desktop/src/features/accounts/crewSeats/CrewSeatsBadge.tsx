@@ -9,7 +9,7 @@ import styles from './CrewSeatsBadge.module.css';
 import { useCrewSeats } from './useCrewSeats';
 
 /**
- * 「在 2 個專案擔任：前端、監工」 beside an account's state: the only trace of 協作 on the account's
+ * 「在 2 個專案擔任：前端、駕駛員」 beside an account's state: the only trace of 協作 on the account's
  * own pages. Pressing it shows the lineup of its first project.
  */
 export function CrewSeatsBadge({

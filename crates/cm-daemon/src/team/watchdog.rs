@@ -1,6 +1,6 @@
 //! When a run counts as quiet. Nothing is ended for it (`docs/crew.md`〈執行〉): a build, or a
 //! wait for another machine, can be silent for long, and ending the run would kill what it waits
-//! on. 監工 hears of each silence once. Any output, on stdout or stderr, ends a silence.
+//! on. 駕駛員 hears of each silence once. Any output, on stdout or stderr, ends a silence.
 
 use std::time::Duration;
 

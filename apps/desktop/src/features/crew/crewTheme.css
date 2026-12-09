@@ -35,7 +35,7 @@
   --crew-ok-ink: light-dark(#1a7532, #6ade89);
   --crew-ok-tint: color-mix(in srgb, var(--color-ok-dot) 13%, transparent);
   --crew-danger-ink: var(--color-danger);
-  /* 監工's move: between working and waiting. */
+  /* 駕駛員's move: between working and waiting. */
   --crew-lead: color-mix(in srgb, var(--color-accent) 45%, var(--color-off-dot));
   --crew-accent-fill: light-dark(#0a6fe0, #0b6ee0);
 

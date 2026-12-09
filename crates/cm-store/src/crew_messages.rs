@@ -1,4 +1,4 @@
-//! Messages to tasks not read yet, 監工's news, and the one-time conversion of the old teams
+//! Messages to tasks not read yet, 駕駛員's news, and the one-time conversion of the old teams
 //! into 協作 (`docs/crew.md`).
 
 use jiff::Timestamp;

@@ -73,7 +73,7 @@ async fn a_nearly_full_window_holds_new_starts_and_warns_once_until_told_to_star
         runs_out_at: None,
     };
     let five_hour = |percent| vec![reading(TeamQuotaWindow::FiveHour, percent)];
-    // 監工 hears of it where the goal has work.
+    // 駕駛員 hears of it where the goal has work.
     let (_, _other) = fixture.playing("Codex").await;
     let mut events = fixture.events.subscribe();
     fixture.team.observe_readings(&worker, five_hour(92)).await;

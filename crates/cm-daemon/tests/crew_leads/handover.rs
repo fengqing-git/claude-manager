@@ -46,7 +46,7 @@ async fn a_usage_limit_moves_the_same_session_to_the_next_lead() {
     personal.lines(cm_daemon::testing::ready_and_hello());
     entered(
         &personal,
-        "[Lead handed over from 監工 to 監工 2: 監工 reached its usage limit] Continue where \
+        "[Pilot handed over from 駕駛員 to 駕駛員 2: 駕駛員 reached its usage limit] Continue where \
          you left off.",
     )
     .await;
@@ -73,7 +73,7 @@ async fn without_sync_the_next_lead_starts_over_from_a_brief() {
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     assert_eq!(personal.started_with()["isResumed"], false);
     personal.lines(hello());
-    let brief = entered(&personal, "[Lead handed over from 監工").await;
+    let brief = entered(&personal, "[Pilot handed over from 駕駛員").await;
     assert!(
         brief.contains("its conversation could not come along"),
         "{brief}"
@@ -175,7 +175,7 @@ async fn a_message_claude_did_not_read_goes_along() {
     let moved = crew.until_on(GOAL, crew.personal).await;
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
-    let line = entered(&personal, "[Lead handed over from 監工").await;
+    let line = entered(&personal, "[Pilot handed over from 駕駛員").await;
     personal.lines(took("t2", &line));
     // With the line when both waited as it got going, else during its turn.
     if !line.contains("Also check Safari") {
@@ -224,7 +224,7 @@ async fn a_handover_line_waits_until_claude_code_took_it() {
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
     // The line goes into the box, but Personal stops before Claude Code took it.
-    filled_with(&personal, "[Lead handed over").await;
+    filled_with(&personal, "[Pilot handed over").await;
     personal.account_stopping();
     let idle = crew.until_idle(GOAL).await;
     assert_eq!(idle.lead, Some(crew.personal));
@@ -232,7 +232,7 @@ async fn a_handover_line_waits_until_claude_code_took_it() {
     let opened = crew.goal(GOAL);
     let again = crew.conversation(opened.chat.as_ref().unwrap()).await;
     again.lines(hello());
-    let line = entered(&again, "[Lead handed over from 監工 to 監工 2").await;
+    let line = entered(&again, "[Pilot handed over from 駕駛員 to 駕駛員 2").await;
     assert!(
         line.trim_end().ends_with("Continue where you left off."),
         "{line}"

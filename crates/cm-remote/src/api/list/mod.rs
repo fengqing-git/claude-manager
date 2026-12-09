@@ -20,6 +20,8 @@ pub mod rules;
 mod validate;
 mod watch;
 
+pub(crate) use validate::check_project;
+
 pub use act::*;
 pub use read::*;
 pub use watch::*;

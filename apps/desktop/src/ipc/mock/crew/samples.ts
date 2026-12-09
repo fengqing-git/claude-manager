@@ -93,11 +93,11 @@ export function sampleProjects(now: number): CrewProject[] {
       name: 'Claude Manager 開發',
       folders: [FOLDER],
       members: [
-        card(crewIds.lead, '監工', icon('lead', 'amber'), account(ids.personal), 2, {
+        card(crewIds.lead, '駕駛員', icon('lead', 'amber'), account(ids.personal), 2, {
           isLead: true,
           effort: 'xhigh',
         }),
-        card(crewIds.lead2, '備援監工', icon('lead', 'orange'), account(ids.research), 1, {
+        card(crewIds.lead2, '備援駕駛員', icon('lead', 'orange'), account(ids.research), 1, {
           isLead: true,
         }),
         card(crewIds.backend, '後端', icon('code', 'blue'), agent('a1cx'), 4, {
@@ -123,7 +123,7 @@ export function sampleProjects(now: number): CrewProject[] {
       id: crewIds.site,
       folders: [`${HOME}/Developer/company-site`],
       members: [
-        card('m9lead', '監工', icon('lead', 'amber'), account(ids.work), 1, { isLead: true }),
+        card('m9lead', '駕駛員', icon('lead', 'amber'), account(ids.work), 1, { isLead: true }),
       ],
       capacities: [],
       askBeforeLanding: true,

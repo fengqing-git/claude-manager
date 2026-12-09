@@ -57,17 +57,17 @@ export type ComposerTarget =
       kind: 'start';
       draftKey: string;
       isPending: boolean;
-      /** Why no goal can start now (the project has no 監工), said in the box. */
+      /** Why no goal can start now (the project has no 駕駛員), said in the box. */
       blocked?: string;
       onStart: () => void;
     };
 
 /**
- * The box under 監工's conversation, the account chat's own message box (its classes, ＋, the `@`
+ * The box under 駕駛員's conversation, the account chat's own message box (its classes, ＋, the `@`
  * list and Send) without what is set elsewhere: no model, effort or mode under it. `@` names the
  * project's members first, then the conversation's files; a goal nothing runs has no conversation
- * to list files from. Words and pictures go to 監工 at once, whether its conversation runs or not
- * (`useSendGoal`); slash commands go into the conversation itself. While 監工's turn runs, a second
+ * to list files from. Words and pictures go to 駕駛員 at once, whether its conversation runs or not
+ * (`useSendGoal`); slash commands go into the conversation itself. While 駕駛員's turn runs, a second
  * choice beside Stop stops the goal's tasks with it.
  */
 export function LeadComposer({

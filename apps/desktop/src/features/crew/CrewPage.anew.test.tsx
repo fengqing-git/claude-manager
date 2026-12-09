@@ -1,5 +1,5 @@
-// 監工 goes on in a new conversation: offered first when it could not get ready, and from the goal's
-// menu (docs/crew.md, 監工).
+// 駕駛員 goes on in a new conversation: offered first when it could not get ready, and from the goal's
+// menu (docs/crew.md, 駕駛員).
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goalIds, type MockCrew } from '@/ipc/mock/crew';
@@ -34,7 +34,7 @@ async function open(prepare: (crew: MockCrew, goal: CrewGoal) => void) {
 
 const anew = { goal: goalIds.signIn, anew: true };
 
-describe('a new conversation for 監工', () => {
+describe('a new conversation for 駕駛員', () => {
   it('is what a lead that could not get ready offers first, with why', async () => {
     const { call, user, lead } = await open((crew, goal) => crew.delays.stuck(goal));
     const panel = within(lead).getByRole('status');

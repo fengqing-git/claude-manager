@@ -1,4 +1,4 @@
-//! Conversations the daemon starts itself, for a goal's 監工 (`crate::crew::lead`) or a task's
+//! Conversations the daemon starts itself, for a goal's 駕駛員 (`crate::crew::lead`) or a task's
 //! member (`crate::crew::engine`): each in a host of its own, made for the run and removed when
 //! it ends, which no account's lists show. Watching and commanding work as for any live
 //! conversation; the daemon's own messages go in as a viewer of its own.
@@ -17,7 +17,7 @@ use crate::chat_host::team_owned;
 /// How long ending a run waits for its programs before the host goes anyway.
 const END_WAIT: Duration = Duration::from_secs(15);
 
-/// A 監工 conversation to start.
+/// A 駕駛員 conversation to start.
 pub(crate) struct TeamStart {
     pub(crate) instance: cm_model::InstanceId,
     /// The goal's folder, as the team names it.
@@ -39,7 +39,7 @@ pub(crate) struct OwnedStart {
 }
 
 impl ChatService {
-    /// Starts a 監工 conversation in a new host of its own.
+    /// Starts a 駕駛員 conversation in a new host of its own.
     pub(crate) async fn start_for_team(
         self: &Arc<Self>,
         start: TeamStart,

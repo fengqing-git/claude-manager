@@ -180,15 +180,12 @@ impl Live {
     fn answer(&mut self, finished: Finished) -> Result<Body, RemoteError> {
         let response = match finished.result {
             Ok(Answer::Ready(response)) => *response,
-            Ok(Answer::Described(mut info)) => {
-                info.methods = cm_remote::api::Method::ALL
-                    .iter()
-                    .map(|method| method.name().to_owned())
-                    .collect();
-                info.capabilities = self.dispatcher.capabilities().clone();
-                if !info.capabilities.contains(PhoneCapability::View) {
-                    info.accounts.clear();
-                }
+            Ok(Answer::Described(info)) => {
+                let session = &self.session;
+                let info = self
+                    .dispatcher
+                    .complete_description(info, |method| session.serves(method));
+                self.session.granted(self.dispatcher.granted());
                 ApiResponse::GetComputer(info)
             }
             Ok(Answer::Opened {

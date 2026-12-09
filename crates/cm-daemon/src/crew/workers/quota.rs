@@ -1,5 +1,5 @@
 //! Sign-ins whose quota is nearly used up (`docs/crew.md`〈額度〉): nothing new starts on them,
-//! and 監工 and the person are warned at 90 % and 95 % of a window, once for each of its resets.
+//! and 駕駛員 and the person are warned at 90 % and 95 % of a window, once for each of its resets.
 //! "Start anyway" (`crew.endRest`) lets a sign-in go until that reset.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -312,7 +312,7 @@ impl Crew {
         self.warn_of_quota(sign_in, used, level, is_held).await;
     }
 
-    /// The person gets a desktop notice, and each 監工 that works with the sign-in news.
+    /// The person gets a desktop notice, and each 駕駛員 that works with the sign-in news.
     /// `is_held`: whether new starts on it wait now, which a week at 90 % does not.
     async fn warn_of_quota(&self, sign_in: &SignIn, used: Used, level: u8, is_held: bool) {
         let name = self.state().names.get(&sign_in.worker).cloned();

@@ -1,4 +1,4 @@
-// What the desktop frame of a 監工 conversation holds in the preview, and the question 監工 asks
+// What the desktop frame of a 駕駛員 conversation holds in the preview, and the question 駕駛員 asks
 // when the person tells it to ask something (AskUserQuestion, a card on the 協作 page).
 import type { ChatDesktop, DesktopMcpServer, ItemBody } from '@/gen/proto';
 
@@ -28,7 +28,7 @@ export const LEAD_USAGE: NonNullable<ChatDesktop['usage']> = {
   rateLimits: [{ kind: 'five_hour', percentUsed: 42 }],
 };
 
-/** The person asked 監工 to ask them something. */
+/** The person asked 駕駛員 to ask them something. */
 export function isAskRequest(text: string): boolean {
   return /\bask\b|問|问|詢|询/i.test(text);
 }
@@ -55,7 +55,7 @@ export function askCard(): ItemBody {
   };
 }
 
-/** What 監工 says once the question is answered. */
+/** What 駕駛員 says once the question is answered. */
 export function askAnswered(choice: string): string {
   return `好，先跑 ${choice}。跑完我把結果整理給你，有失敗的會直接派給前端修。`;
 }

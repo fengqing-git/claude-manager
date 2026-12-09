@@ -1,4 +1,4 @@
-//! The things 監工 is told of, and what of each is kept.
+//! The things 駕駛員 is told of, and what of each is kept.
 
 use cm_store::CrewNewsRecord;
 use jiff::Timestamp;
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::crew::board::record::json;
 
-/// One thing to tell 監工.
+/// One thing to tell 駕駛員.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(in crate::crew) enum News {

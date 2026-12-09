@@ -119,6 +119,13 @@ pub(crate) struct HostJob {
     pub(crate) log: Option<PathBuf>,
 }
 
+impl HostJob {
+    /// Whether any of it runs: its command, or what that left running.
+    pub(crate) fn is_active(&self) -> bool {
+        self.state == HostJobState::Running || self.is_lingering
+    }
+}
+
 impl fmt::Debug for HostJob {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter

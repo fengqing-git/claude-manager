@@ -136,7 +136,7 @@ impl Changes {
             return Err(invalid(
                 "maxOpenGoals",
                 "range",
-                format!("leads may keep 1 to {MAX_CREW_OPEN_GOALS} goals open"),
+                format!("pilots may keep 1 to {MAX_CREW_OPEN_GOALS} goals open"),
             )
             .with_param("limit", MAX_CREW_OPEN_GOALS));
         }

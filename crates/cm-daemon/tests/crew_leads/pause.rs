@@ -62,7 +62,7 @@ async fn a_goal_that_changes_leads_meanwhile_is_taken_up_after_the_pause() {
     let moved = crew.until_on(GOAL, crew.personal).await;
     let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
     personal.lines(hello());
-    entered(&personal, "[Lead handed over from 監工 to 監工 2").await;
+    entered(&personal, "[Pilot handed over from 駕駛員 to 駕駛員 2").await;
     crew.stop().await;
 }
 

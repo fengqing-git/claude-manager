@@ -95,8 +95,8 @@ describe('專案設定', () => {
   });
 });
 
-describe('監工開的目標', () => {
-  const allowed = () => screen.getByRole('switch', { name: '監工可以開新目標' });
+describe('駕駛員開的目標', () => {
+  const allowed = () => screen.getByRole('switch', { name: '駕駛員可以開新目標' });
   const most = () => screen.queryByRole('textbox', { name: '最多同時開著的目標' });
 
   it('is on, up to twelve open goals, when the project says nothing', async () => {
@@ -146,8 +146,8 @@ describe('監工開的目標', () => {
     });
     expect(allowed()).not.toBeChecked();
     expect(most()).toBeNull();
-    await view.user.click(screen.getByRole('button', { name: '監工可以開新目標' }));
-    expect(await screen.findByRole('dialog', { name: '監工可以開新目標' })).toHaveTextContent(
+    await view.user.click(screen.getByRole('button', { name: '駕駛員可以開新目標' }));
+    expect(await screen.findByRole('dialog', { name: '駕駛員可以開新目標' })).toHaveTextContent(
       '每開一個，都會在「等你決定」通知你',
     );
     view.unmount();
@@ -215,33 +215,33 @@ describe('手冊', () => {
     view.unmount();
   });
 
-  it('offers what 監工 wrote meanwhile instead of writing over it', async () => {
+  it('offers what 駕駛員 wrote meanwhile instead of writing over it', async () => {
     const view = await open();
     await waitFor(async () => expect(await area()).toBeEnabled());
     await view.user.type(await area(), '我');
     await view.connection.client.call('crew.setHandbook', {
       project: crewIds.app,
-      text: '監工寫的',
+      text: '駕駛員寫的',
     });
-    expect(await screen.findByText('監工剛改過手冊')).toBeVisible();
+    expect(await screen.findByText('駕駛員剛改過手冊')).toBeVisible();
     await view.user.click(screen.getByRole('button', { name: '用它的' }));
-    expect(await area()).toHaveValue('監工寫的');
+    expect(await area()).toHaveValue('駕駛員寫的');
     view.unmount();
   });
 
-  it('goes back to the person’s words after 監工 changed them', async () => {
+  it('goes back to the person’s words after 駕駛員 changed them', async () => {
     const view = await open();
     await waitFor(async () => expect(await area()).toBeEnabled());
     act(() =>
       latestMockCrew()?.runtime.emit({
         event: 'crew.handbook',
-        data: { project: crewIds.app, text: '監工寫的', by: 'lead', before: '我寫的' },
+        data: { project: crewIds.app, text: '駕駛員寫的', by: 'lead', before: '我寫的' },
       }),
     );
-    expect(await screen.findByText('監工改過這份手冊')).toBeVisible();
+    expect(await screen.findByText('駕駛員改過這份手冊')).toBeVisible();
     await view.user.click(screen.getByRole('button', { name: '回到我的版本' }));
     await waitFor(async () => expect(await area()).toHaveValue('我寫的'));
-    expect(screen.queryByText('監工改過這份手冊')).toBeNull();
+    expect(screen.queryByText('駕駛員改過這份手冊')).toBeNull();
     view.unmount();
   });
 });

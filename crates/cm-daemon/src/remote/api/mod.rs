@@ -5,43 +5,57 @@
 //! bytes in from a phone.
 
 mod accounts;
+mod acts;
 mod avatar;
+mod branch;
 mod chat_service;
 mod chats;
 mod command;
 pub(crate) mod crew;
 mod deferred;
+mod detail;
 mod errors;
 mod events;
 pub(crate) mod gate;
+mod given;
 mod kept;
 mod list;
 pub(crate) mod machine;
 mod model_names;
+#[cfg(test)]
+mod no_chats;
 mod not_running;
 mod notes;
 pub(crate) mod options;
+mod panel;
 mod reads;
 pub(crate) mod resumable;
+pub(crate) mod served;
 mod session;
 pub(crate) mod shown;
+mod slash;
 pub(crate) mod text;
 mod watch_feed;
 mod work;
+mod worktrees;
 
 use std::sync::Arc;
 
 pub(crate) use chat_service::ServiceChats;
 #[cfg(test)]
-pub(crate) use chats::NoChats;
+pub(crate) use chats::DesktopFeed;
 #[cfg(test)]
 pub(crate) use chats::{
-    CARD_CHANGED, ChatPush, Checked, MODE_CHANGED, PhoneViewer, QueuedWhole, WaitingCard,
+    BranchWay, Branched, BranchedDraft, BridgeMessage, CARD_CHANGED, ChatPush, ChatQuestion,
+    Checked, MODE_CHANGED, ModeFor, PhoneBranch, PhoneViewer, QueuedWhole, WaitingCard,
+    WorktreeLaunch,
 };
 pub(crate) use chats::{ChatChange, ChatFeed, ChatState, Chats};
 pub(crate) use machine::Machine;
 #[cfg(test)]
 pub(crate) use machine::OfferedFolder;
+#[cfg(test)]
+pub(crate) use no_chats::NoChats;
 pub(crate) use notes::{Notes, Notified};
 
 use super::secrets::PhoneId;
@@ -82,6 +96,13 @@ pub(crate) struct Answers {
     >,
     /// What a phone had 協作 make or say, by phone, method and key.
     crew: kept::KeptAnswers<(PhoneId, cm_remote::api::Method, String), cm_remote::api::ApiResponse>,
+    /// `chat.branch`, by phone, session and key.
+    branched: kept::KeptAnswers<(PhoneId, String, String), cm_remote::api::ChatBranched>,
+    /// `worktree.remove`, by phone, account and key.
+    removed: kept::KeptAnswers<
+        (PhoneId, cm_chat_proto::InstanceId, String),
+        cm_remote::api::WorktreeRemoval,
+    >,
 }
 
 /// Opens the remote methods for each established session.

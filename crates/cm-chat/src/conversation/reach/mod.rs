@@ -1,5 +1,5 @@
 //! A person's message during a turn, until Claude reads it. In a conversation whose person is
-//! answered at once ([`PersonMessages::AtOnce`]: a goal's 監工) it never waits for the turn's end:
+//! answered at once ([`PersonMessages::AtOnce`]: a goal's 駕駛員) it never waits for the turn's end:
 //!
 //! 1. It goes into the CLI's box and is entered at once, ahead of the daemon's own messages; the
 //!    CLI queues it and folds it into the turn at its next step ([`super::delivery`]).

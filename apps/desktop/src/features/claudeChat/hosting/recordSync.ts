@@ -1,12 +1,13 @@
 // Writes the chat part of each held tab's record through the seam: what is typed once typing
 // stops (the tab side waits about a second more), and at once what must survive quitting right
-// after it: a send, a rewind half done, a report waiting to go. Before quitting,
-// `flushChatRecords` writes every tab at once.
+// after it: a send, a rewind half done. The box coming to hold words, pictures or files, or none
+// again, goes at once too: the daemon holds a sub-session's report back while it holds any.
+// Before quitting, `flushChatRecords` writes every tab at once.
 import type { ChatState } from '../chatModel';
 import { useChatStore } from '../chatStore';
-import { useDraftStore } from '../draft/draftStore';
+import { type ComposerDraft, useDraftStore } from '../draft/draftStore';
 import type { HostSeam } from '../hostSeam';
-import { daemonRecordOf } from '../viewer/daemonRecord';
+import { daemonRecordOf, hasAttachments } from '../viewer/daemonRecord';
 import { dropUnheld, forgetImages } from './hostImages';
 import { putBackSettled } from './putBack';
 import { onRecordChange } from './recordSignals';
@@ -59,6 +60,16 @@ function schedule(tabId: string, isImmediate: boolean): void {
   );
 }
 
+/**
+ * Whether the box holds anything, however the daemon reads the record's draft (spaces counted or
+ * not): words, pictures or files.
+ */
+function fillOf(draft: ComposerDraft | undefined): string {
+  const text = draft?.text ?? '';
+  const isAttached = hasAttachments(draft);
+  return `${isAttached || text !== ''}/${isAttached || text.trim() !== ''}`;
+}
+
 /** What in a chat the record keeps changed, and how soon it must be written. */
 function changeOf(chat: ChatState, was: ChatState | undefined): 'none' | 'soon' | 'now' {
   if (!was) return 'soon';
@@ -92,7 +103,13 @@ export function startRecordSync(seam: HostSeam): () => void {
     useDraftStore.subscribe((state, previous) => {
       const tabIds = new Set([...Object.keys(state.drafts), ...Object.keys(previous.drafts)]);
       for (const tabId of tabIds) {
-        if (state.drafts[tabId]?.text !== previous.drafts[tabId]?.text) schedule(tabId, false);
+        const draft = state.drafts[tabId];
+        const was = previous.drafts[tabId];
+        const isFillChanged = fillOf(draft) !== fillOf(was);
+        const isKeptChanged =
+          (draft?.text ?? '') !== (was?.text ?? '') ||
+          hasAttachments(draft) !== hasAttachments(was);
+        if (isFillChanged || isKeptChanged) schedule(tabId, isFillChanged);
       }
     }),
   ];

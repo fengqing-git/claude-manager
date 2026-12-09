@@ -37,8 +37,8 @@ export function yourTasksByGoal(tasks: readonly CrewTask[]): ReadonlyMap<string,
 
 /**
  * The goal's tasks by part, each once. Its `needsYou` counts every thing that waits for the person,
- * tasks or not (a merge to agree to, a lineup, a question of 監工's), so `yours` says how many tasks
- * do. Its `unlanded` counts open tasks that are done too, which are 監工's or the person's here.
+ * tasks or not (a merge to agree to, a lineup, a question of 駕駛員's), so `yours` says how many tasks
+ * do. Its `unlanded` counts open tasks that are done too, which are 駕駛員's or the person's here.
  */
 export function taskParts(goal: CrewGoal, yours: number): Readonly<Record<Part, number>> {
   const { closed, landed, unmerged, working, forLead, waiting } = goal.counts;

@@ -6,6 +6,7 @@ use cm_chat_proto::{
 };
 use serde::{Deserialize, Serialize};
 
+use super::chat::NewWorktree;
 use super::error::ApiError;
 use crate::channel::SubscriptionId;
 
@@ -61,7 +62,8 @@ pub struct Folder {
 /// `chat.start`: a new conversation of `account` in the folder `folder` names, its first
 /// message `text`. Images are ids from `image.finish`. `auto` and full access (`bypass`) need
 /// this phone's full-access switch, and `bypass` needs `confirmDangerous` as well. The key is
-/// the account's, as in the chat contract. `Debug` leaves the text out.
+/// the account's, as in the chat contract. `worktree` only to a computer that gave
+/// `worktreeStart`; an older one refuses the request. `Debug` leaves the text out.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartConversation {
@@ -78,11 +80,14 @@ pub struct StartConversation {
     pub confirm_dangerous: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Start in a worktree of the folder's project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<NewWorktree>,
 }
 
 impl StartConversation {
     /// The chat contract's request, once the computer has found the folder that the id names
-    /// among those it offered.
+    /// among those it offered. `worktree` is not in it: the computer starts that itself.
     pub fn into_start_chat(self, folder: String) -> StartChat {
         StartChat {
             engine: None,
@@ -117,6 +122,7 @@ impl fmt::Debug for StartConversation {
             .field("mode", &self.mode)
             .field("confirm_dangerous", &self.confirm_dangerous)
             .field("model", &self.model)
+            .field("worktree", &self.worktree)
             .finish()
     }
 }

@@ -1,9 +1,9 @@
-// What a goal's handover page shows (docs/crew.md〈監工對話〉): its open tasks by how they stand,
+// What a goal's handover page shows (docs/crew.md〈駕駛員對話〉): its open tasks by how they stand,
 // as the rail groups them, and whether there is anything to hand over at all.
 import type { CrewHandover, CrewTask, TeamHandoverCause } from '@/ipc/types';
 import { groupOf, isTrouble, type RailGroupId, STATUS_GROUPS } from '../model/rail';
 
-/** How a group's dot reads: the person's move, at work, done, in trouble, 監工's move, just there. */
+/** How a group's dot reads: the person's move, at work, done, in trouble, 駕駛員's move, just there. */
 export type GroupTone = 'you' | 'live' | 'ok' | 'danger' | 'lead' | 'quiet';
 
 export interface TaskGroup {

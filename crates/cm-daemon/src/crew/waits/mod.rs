@@ -34,7 +34,7 @@ const ENDED_SHOWN: u32 = 50;
 /// Waits a task's detail shows.
 const TASK_SHOWN: u32 = 20;
 const CANCELLED_BY_PERSON: &str = "the person cancelled it";
-const CANCELLED_BY_LEAD: &str = "the lead cancelled it";
+const CANCELLED_BY_LEAD: &str = "the pilot cancelled it";
 
 /// What the waits keep while the daemon lives.
 #[derive(Default)]
@@ -114,7 +114,7 @@ pub(super) struct WaitArgs {
 
 impl Crew {
     /// `crew.watches`.
-    pub(super) async fn watches(&self, project: &str) -> Result<Vec<CrewWatch>, ApiError> {
+    pub(crate) async fn watches(&self, project: &str) -> Result<Vec<CrewWatch>, ApiError> {
         if self.state().project(project).is_none() {
             return Err(project_not_found(project));
         }
@@ -127,7 +127,7 @@ impl Crew {
     }
 
     /// `crew.cancelWatch`: a member that waited goes on, the lead hears of its own.
-    pub(super) async fn cancel_watch(self: &Arc<Self>, watch: &str) -> Result<CrewWatch, ApiError> {
+    pub(crate) async fn cancel_watch(self: &Arc<Self>, watch: &str) -> Result<CrewWatch, ApiError> {
         let record = self.watch_record(watch).await?;
         let ended = self
             .end_watch(

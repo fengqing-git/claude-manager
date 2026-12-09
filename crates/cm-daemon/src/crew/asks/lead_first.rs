@@ -1,5 +1,5 @@
-//! A command a member put to 監工 is 監工's first (`docs/crew.md`〈指令核准〉): the person decides
-//! it too once 監工 passes it on with its advice, or once nobody decided it in time.
+//! A command a member put to 駕駛員 is 駕駛員's first (`docs/crew.md`〈指令核准〉): the person decides
+//! it too once 駕駛員 passes it on with its advice, or once nobody decided it in time.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,10 +10,10 @@ use jiff::Timestamp;
 use crate::crew::Crew;
 use crate::crew::board::Task;
 
-/// How long 監工 has a command to itself.
+/// How long 駕駛員 has a command to itself.
 pub(in crate::crew) const LEAD_FIRST: Duration = Duration::from_secs(10 * 60);
 
-/// The command a task asks 監工 to approve, which the person does not decide yet.
+/// The command a task asks 駕駛員 to approve, which the person does not decide yet.
 fn waits_for_lead(task: &Task) -> Option<(String, Timestamp)> {
     let question = task.question.as_ref()?;
     let waits = task.state == CrewTaskState::Asking
@@ -42,7 +42,7 @@ impl Crew {
         }
     }
 
-    /// After a restart: what waited for 監工 waits for the rest of its time.
+    /// After a restart: what waited for 駕駛員 waits for the rest of its time.
     pub(in crate::crew) async fn restore_lead_first(self: &Arc<Self>) {
         let waiting: Vec<(String, String, Timestamp, String)> = {
             let state = self.state();
@@ -67,7 +67,7 @@ impl Crew {
         }
     }
 
-    /// The person decides the command too: with 監工's advice, which replaces any before, or
+    /// The person decides the command too: with 駕駛員's advice, which replaces any before, or
     /// without, as nobody decided it in time. Whether the question was open for it.
     pub(in crate::crew) async fn pass_on(
         self: &Arc<Self>,

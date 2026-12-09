@@ -1,5 +1,5 @@
 // News of a conversation's tasks, which the daemon types in: no words of the person's. Today's
-// comes to 監工 (`[Crew update]`); the collaboration before crews wrote `[Collaboration update]`.
+// comes to 駕駛員 (`[Crew update]`); the collaboration before crews wrote `[Collaboration update]`.
 
 const HEAD = /^\s*\[(?:Crew|Collaboration) update\]/;
 

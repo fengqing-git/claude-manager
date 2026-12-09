@@ -36,8 +36,8 @@ export function leadCard(
 }
 
 /**
- * Where 監工 starts to answer: its tile, 「監工」, and who answers on what model the first time
- * (and after 監工 changed), else when.
+ * Where 駕駛員 starts to answer: its tile, 「駕駛員」, and who answers on what model the first time
+ * (and after 駕駛員 changed), else when.
  */
 export function SayHead({
   chatKey,
@@ -50,7 +50,7 @@ export function SayHead({
   project: CrewProject;
   goal: LedGoal;
   head: SayHeadRow;
-  /** 監工 just started to answer: the head comes in with its words. */
+  /** 駕駛員 just started to answer: the head comes in with its words. */
   isNew?: boolean;
 }) {
   const { t } = useTranslation();

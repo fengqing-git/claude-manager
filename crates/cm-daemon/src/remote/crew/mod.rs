@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cm_proto::{ApiError, GiveCrewFolder, HostUsage, TeamMemberRef};
+use cm_proto::{ApiError, GiveCrewFolder, HostAgent, HostUsage, TeamMemberRef, UpdateHostAgent};
 use cm_remote::api::CrewChoices;
 use tokio::sync::broadcast;
 
@@ -38,7 +38,7 @@ pub(crate) trait Crews: Send + Sync {
     async fn choices(&self, worker: &TeamMemberRef) -> Result<CrewChoices, ApiError>;
     /// The daemon's events, the crew's among them.
     fn events(&self) -> broadcast::Receiver<cm_proto::Event>;
-    /// Goals whose 監工 just finished a turn that read the person's words.
+    /// Goals whose 駕駛員 just finished a turn that read the person's words.
     fn answered(&self) -> broadcast::Receiver<String>;
 
     /// Whether the daemon is back after it stopped unexpectedly.
@@ -46,10 +46,21 @@ pub(crate) trait Crews: Send + Sync {
         false
     }
 
+    /// The agents on this computer that 協作 hands tasks to.
+    async fn agents(&self) -> Result<Vec<HostAgent>, ApiError> {
+        Ok(Vec::new())
+    }
+
+    /// Changes an agent as the app's settings do.
+    async fn update_agent(&self, update: UpdateHostAgent) -> Result<HostAgent, ApiError> {
+        Err(ApiError::not_found("worker", update.agent))
+    }
+
     fn view(&self) -> Result<View, ApiError> {
         Ok(View {
             crew: self.crew()?,
             home: self.home(),
+            crew2: false,
         })
     }
 }

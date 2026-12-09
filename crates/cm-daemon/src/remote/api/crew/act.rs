@@ -21,8 +21,9 @@ fn local_error(error: local::ApiError) -> ApiError {
 pub(super) async fn carry_out(
     crews: &Arc<dyn Crews>,
     request: ApiRequest,
+    crew2: bool,
 ) -> Result<ApiResponse, ApiError> {
-    let view = crews.view().map_err(local_error)?;
+    let view = crews.view().map_err(local_error)?.for_phone(crew2);
     match request {
         ApiRequest::StartCrewGoal(_)
         | ApiRequest::OpenCrewGoal(_)
@@ -41,6 +42,21 @@ pub(super) async fn carry_out(
         | ApiRequest::RemoveCrewMember(_)
         | ApiRequest::MoveCrewMember(_)
         | ApiRequest::HoldCrewMember(_) => member(&view, request).await,
+        ApiRequest::AnswerCrewAsk(_)
+        | ApiRequest::DismissCrewAsk(_)
+        | ApiRequest::SendBackCrewReview(_)
+        | ApiRequest::ForkCrewTask(_)
+        | ApiRequest::CrewBatch(_)
+        | ApiRequest::HandInCrewTask(_)
+        | ApiRequest::CancelCrewWatch(_)
+        | ApiRequest::StopCrewJob(_)
+        | ApiRequest::OpenCrewGoalAnew(_)
+        | ApiRequest::ApproveCrewCommand(_)
+        | ApiRequest::RemoveCrewWorktree(_)
+        | ApiRequest::CleanCrewOldWorktrees(_)
+        | ApiRequest::SetCrewAgentChoice(_) => super::steer::carry_out(crews, &view, request)
+            .await
+            .unwrap_or_else(|| Err(unexpected())),
         _ => project(crews, &view, request).await,
     }
 }
@@ -278,10 +294,10 @@ async fn project(
                             .collect()
                     }),
                     ask_before_landing: update.ask_before_landing,
-                    // Set only at the computer.
+                    keep_merged_worktrees: update.keep_merged_worktrees,
+                    spare_worktrees: update.spare_worktrees,
+                    // What runs on this computer is set only there.
                     hand_in: None,
-                    keep_merged_worktrees: None,
-                    spare_worktrees: None,
                     member_commands: None,
                     member_read_folders: None,
                     machine_command: None,

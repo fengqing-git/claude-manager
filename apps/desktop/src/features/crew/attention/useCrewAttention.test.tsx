@@ -63,7 +63,7 @@ describe('reminders', () => {
     expect(router.state.location.search).toMatchObject({ task: 't00004' });
   });
 
-  it('say nothing of a task that is done or stopped for 監工 to handle', async () => {
+  it('say nothing of a task that is done or stopped for 駕駛員 to handle', async () => {
     const { crew } = open();
     await count();
     act(() => {
@@ -84,7 +84,7 @@ describe('reminders', () => {
     expect(await screen.findByText('Personal 要重新登入')).toBeInTheDocument();
   });
 
-  it('say quietly that 監工 changed the handbook, and take it back', async () => {
+  it('say quietly that 駕駛員 changed the handbook, and take it back', async () => {
     const { crew, connection, user } = open();
     await count();
     const [project] = await connection.client.call('crew.projects', null);
@@ -95,7 +95,7 @@ describe('reminders', () => {
         data: { project: project.id, text: 'theirs', by: 'lead', before: 'mine' },
       });
     });
-    expect(await screen.findByText(/監工改了.*手冊/)).toBeInTheDocument();
+    expect(await screen.findByText(/駕駛員改了.*手冊/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '復原' }));
     await waitFor(async () => {
       const kept = await connection.client.call('crew.handbook', { project: project.id });

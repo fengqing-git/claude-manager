@@ -10,7 +10,7 @@
 
 use cm_chat_proto::{
     Card, CardAnswer, CardAsk, ChatAction, ChatCommand, PermissionDecision, PermissionModeId,
-    PlanDecision, QuestionAnswer,
+    PlanDecision, QuestionAnswer, is_slash_command,
 };
 use cm_remote::api::{
     ApiError, Method, Missing, PhoneCapabilities, SeenDigest, check_in_mode, check_start_mode,
@@ -19,6 +19,7 @@ use cm_remote::api::{
 use sha2::{Digest, Sha256};
 
 use super::chats::{ChatState, Checked};
+pub(crate) use super::given::{check_given, check_slash};
 use super::notes::Notified;
 
 /// What a phone's action counts as in the audit log, by its code there.
@@ -36,7 +37,7 @@ pub(crate) enum Action {
     StartAccount,
     StopAccount,
     Unqueue,
-    /// In 協作: spoke to 監工 or a member.
+    /// In 協作: spoke to 駕駛員 or a member.
     CrewSend,
     CrewStartGoal,
     CrewAnswer,
@@ -67,6 +68,42 @@ pub(crate) enum Action {
     /// Moved a project, or put the projects back in order of activity.
     ArrangeProjects,
     DeleteChat,
+    /// Sent a slash command.
+    SlashCommand,
+    /// Changed a conversation's effort.
+    SetEffort,
+    /// Changed fast mode, the output style, Ultracode, the sign-in, or reconnected an MCP server.
+    Setting,
+    /// Stopped a conversation's background task.
+    StopTask,
+    /// Went back in a conversation, or went on from a copy of it.
+    Branch,
+    /// Ended a conversation the computer ran for phones.
+    EndChat,
+    /// Removed a worktree.
+    Worktree,
+    /// Started or skipped a sub-session Claude asked for.
+    SubSession,
+    /// Answered or dismissed a question of 駕駛員's.
+    CrewAsk,
+    /// Sent a task back after its review.
+    CrewReview,
+    /// Had a task tried another way.
+    CrewFork,
+    /// Acted on several tasks at once.
+    CrewBatch,
+    /// Withdrew, let go of or marked a hand-in.
+    CrewHandIn,
+    /// Cancelled what a task waited on.
+    CrewWatch,
+    /// Stopped a background job of 協作.
+    CrewJob,
+    /// Decided on a command a member asked to run.
+    CrewApprove,
+    /// Removed a worktree of 協作, or cleaned up old ones.
+    CrewWorktree,
+    /// Changed a local agent's model or effort.
+    CrewAgent,
 }
 
 impl Action {
@@ -104,19 +141,42 @@ impl Action {
             Self::PinChat => "pinChat",
             Self::ArrangeProjects => "arrangeProjects",
             Self::DeleteChat => "deleteChat",
+            Self::SlashCommand => "slashCommand",
+            Self::SetEffort => "setEffort",
+            Self::Setting => "setting",
+            Self::StopTask => "stopTask",
+            Self::Branch => "branch",
+            Self::EndChat => "endChat",
+            Self::Worktree => "worktree",
+            Self::SubSession => "subSession",
+            Self::CrewAsk => "crewAsk",
+            Self::CrewReview => "crewReview",
+            Self::CrewFork => "crewFork",
+            Self::CrewBatch => "crewBatch",
+            Self::CrewHandIn => "crewHandIn",
+            Self::CrewWatch => "crewWatch",
+            Self::CrewJob => "crewJob",
+            Self::CrewApprove => "crewApprove",
+            Self::CrewWorktree => "crewWorktree",
+            Self::CrewAgent => "crewAgent",
         }
     }
 
     pub(crate) fn of_command(action: &ChatAction) -> Option<Self> {
         Some(match action {
-            ChatAction::Send { .. } => Self::Send,
+            ChatAction::Send { text, .. } if is_slash_command(text) => Self::SlashCommand,
+            ChatAction::Send { .. } | ChatAction::Retry => Self::Send,
             ChatAction::Stop => Self::Stop,
+            ChatAction::Answer {
+                answer: CardAnswer::SubSession { .. },
+                ..
+            } => Self::SubSession,
             ChatAction::Answer { .. } => Self::Answer,
             ChatAction::SetMode { mode, .. } if mode_needs_full_access(*mode) => Self::FullAccess,
             ChatAction::SetMode { .. } => Self::SetMode,
             ChatAction::SetModel { .. } => Self::SetModel,
+            ChatAction::SetEffort { .. } => Self::SetEffort,
             ChatAction::Unqueue { .. } => Self::Unqueue,
-            ChatAction::SetEffort { .. } | ChatAction::Retry => return None,
         })
     }
 }
@@ -227,7 +287,8 @@ pub(crate) fn check_command(
         })
     };
     match &command.action {
-        ChatAction::Send { .. } | ChatAction::Stop => Ok(()),
+        ChatAction::Send { text, .. } => check_slash(text),
+        ChatAction::Stop => Ok(()),
         ChatAction::SetModel { model } => {
             if live()?
                 .controls
@@ -275,9 +336,28 @@ pub(crate) fn check_command(
                 })
             }
         }
-        ChatAction::Unqueue { .. } => Err(unsupported("unqueue")),
-        ChatAction::SetEffort { .. } => Err(unsupported("setEffort")),
-        ChatAction::Retry => Err(unsupported("retry")),
+        ChatAction::Unqueue { entry, .. } => {
+            if live()?.queued.iter().any(|queued| queued.id == *entry) {
+                Ok(())
+            } else {
+                Err(ApiError::NotFound {
+                    what: Missing::Item,
+                })
+            }
+        }
+        ChatAction::SetEffort { level } => {
+            if live()?
+                .controls
+                .efforts
+                .iter()
+                .any(|offered| offered == level)
+            {
+                Ok(())
+            } else {
+                Err(unsupported("effort"))
+            }
+        }
+        ChatAction::Retry => live().map(|_| ()),
     }
 }
 
@@ -340,9 +420,10 @@ fn check_answer(
                 is_skipped,
             },
         ) => {
-            // Skipping a card whole is the desktop's (`Capability::SkipQuestions`).
+            // Declined whole: the session was given `skipQuestions`, and the chat contract
+            // took no answers with it.
             if *is_skipped {
-                return Err(invalid("isSkipped"));
+                return Ok(());
             }
             if answers.len() != questions.len() {
                 return Err(invalid("answers"));
@@ -363,6 +444,8 @@ fn check_answer(
             PlanDecision::KeepPlanning { .. } => Ok(()),
             PlanDecision::Unknown => Err(invalid("decision")),
         },
+        // Start or skip: the sub-session rules check the start again as it is carried out.
+        (CardAsk::SubSession { .. }, CardAnswer::SubSession { .. }) => Ok(()),
         _ => Err(invalid("answer")),
     }
 }
@@ -413,3 +496,7 @@ pub(crate) fn check_start(
 #[cfg(test)]
 #[path = "gate_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gate_do_tests.rs"]
+mod do_tests;

@@ -273,7 +273,7 @@ impl Crew {
     }
 
     /// `crew.worktrees`.
-    pub(in crate::crew) async fn worktrees(
+    pub(crate) async fn worktrees(
         self: &Arc<Self>,
         project: &str,
     ) -> Result<CrewWorktrees, ApiError> {

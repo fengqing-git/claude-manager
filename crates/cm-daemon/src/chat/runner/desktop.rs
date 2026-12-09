@@ -1,8 +1,8 @@
 //! A desktop window's `chat.desktopCommand` (stage2.md, 本機協定). Ultracode, fast mode, the
-//! output style, stopping a task and closing a menu of the CLI's own are the engine's: it
-//! checks each, answers once per key and follows what the CLI makes of it. The rest the runner
-//! asks the bridge itself, once `claude` said `hello`: MCP, the panel's refreshes and the
-//! answers to Claude's requests of the app.
+//! output style, stopping a task, reconnecting MCP servers and closing a menu of the CLI's own
+//! are the engine's: it checks each, answers once per key and follows what the CLI makes of it.
+//! The rest the runner asks the bridge itself, once `claude` said `hello`: the panel's refreshes
+//! and the answers to Claude's requests of the app.
 
 use cm_chat::conversation::{CommandOutcome, CommandRefused, Input, ViewerDesktopCommand};
 use cm_chat::wire::{BridgeCommand, Decision};
@@ -20,6 +20,7 @@ fn is_engines(action: &DesktopAction) -> bool {
             | DesktopAction::SetFast { .. }
             | DesktopAction::SetOutputStyle { .. }
             | DesktopAction::StopTask { .. }
+            | DesktopAction::ReconnectMcp { .. }
             | DesktopAction::CloseMenu
     )
 }
@@ -48,8 +49,7 @@ impl Runner {
         if !self.is_hello {
             return Err(CommandRefused::NotReady);
         }
-        let id = self.request_id('d');
-        let Some(bridge) = service_command(given.command.action, id) else {
+        let Some(bridge) = service_command(given.command.action) else {
             return Err(CommandRefused::NotOffered);
         };
         self.write_bridge(&bridge);
@@ -57,20 +57,16 @@ impl Runner {
     }
 }
 
-/// The bridge command a control of the service's own is, under request id `id`; none for the
-/// engine's.
-fn service_command(action: DesktopAction, id: String) -> Option<BridgeCommand> {
+/// The bridge command a control of the service's own is; none for the engine's.
+fn service_command(action: DesktopAction) -> Option<BridgeCommand> {
     Some(match action {
         DesktopAction::SetUltracode { .. }
         | DesktopAction::SetFast { .. }
         | DesktopAction::SetOutputStyle { .. }
         | DesktopAction::StopTask { .. }
+        | DesktopAction::ReconnectMcp { .. }
         | DesktopAction::SetEngine { .. }
         | DesktopAction::CloseMenu => return None,
-        DesktopAction::ReconnectMcp { server } => BridgeCommand::ReconnectMcp {
-            request_id: id,
-            server,
-        },
         DesktopAction::Refresh { what } => match what {
             DesktopRefresh::Usage => BridgeCommand::Usage,
             DesktopRefresh::Context => BridgeCommand::Context,

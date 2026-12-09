@@ -3,9 +3,13 @@
 //! Errors are the local protocol's, as the service gives them; [`super::errors`] turns them
 //! into what a phone may read.
 
-pub(crate) use crate::chat::{ModeFor, PhoneTakeUp, TakenUp};
+pub(crate) use crate::chat::{
+    BranchWay, Branched, BranchedDraft, ModeFor, PhoneBranch, PhoneTakeUp, TakenUp, WorktreeLaunch,
+};
 use async_trait::async_trait;
 pub(crate) use cm_chat::conversation::Checked;
+pub(crate) use cm_chat::wire::BridgeMessage;
+use cm_chat_proto::desktop::{ChatDesktop, DesktopAction, DesktopRefresh};
 use cm_chat_proto::{
     AddChatImage, Capability, Card, CardState, ChatCommand, ChatCommandResult, ChatControls,
     ChatEventBatch, ChatImage, ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItem,
@@ -14,6 +18,7 @@ use cm_chat_proto::{
     ViewerRef,
 };
 use cm_proto::ApiError;
+pub(crate) use cm_proto::chat_desktop::ChatQuestion;
 use tokio::sync::broadcast;
 
 use crate::remote::secrets::PhoneId;
@@ -147,6 +152,14 @@ pub(crate) trait ChatFeed: Send {
     async fn next(&mut self) -> Option<ChatPush>;
 }
 
+/// Wakes each time what the computer's app shows beside one conversation may have changed.
+#[async_trait]
+pub(crate) trait DesktopFeed: Send {
+    /// True after a change; false once the conversation no longer runs as it did (ended,
+    /// rebuilt, gone on under another name): ask [`Chats::desktop_changes`] again.
+    async fn changed(&mut self) -> bool;
+}
+
 /// The chat service's in-process interface, as far as phones use it. What it gives a viewer is
 /// redacted for it; [`super::shown`] decides again what reaches the phone.
 #[async_trait]
@@ -190,7 +203,7 @@ pub(crate) trait Chats: Send + Sync {
     ) -> Result<ChatCommandResult, ApiError>;
     /// `chat.seen`.
     async fn seen(&self, chat: &ChatRef) -> Result<(), ApiError>;
-    /// Whether it is 協作's: 監工's, or a member's.
+    /// Whether it is 協作's: 駕駛員's, or a member's.
     fn is_crews(&self, chat: &ChatRef) -> bool {
         let _ = chat;
         false
@@ -232,106 +245,108 @@ pub(crate) trait Chats: Send + Sync {
     fn subscribe_crews_seen(&self) -> Option<broadcast::Receiver<ChatRef>> {
         None
     }
+
+    // What a phone of the second contract version reads beside a conversation (P1).
+
+    /// Item `item` whole, as memory or else the record holds it: what `chat.toolDetail` reads.
+    /// In process only, as [`Self::item`].
+    async fn whole_item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem> {
+        self.item(chat, item).await
+    }
+    /// What the computer's app shows beside `chat` now; `None` when nothing runs it. In process
+    /// only: [`super::panel`] makes a phone's panel of it field by field.
+    async fn desktop(&self, chat: &ChatRef) -> Option<ChatDesktop> {
+        let _ = chat;
+        None
+    }
+    /// A wake for each change of [`Self::desktop`]; `None` when nothing runs `chat`.
+    async fn desktop_changes(&self, chat: &ChatRef) -> Option<Box<dyn DesktopFeed>> {
+        let _ = chat;
+        None
+    }
+    /// Has `chat` say one part of its panel again, as the computer's app does.
+    async fn refresh(
+        &self,
+        viewer: &PhoneViewer,
+        chat: &ChatRef,
+        what: DesktopRefresh,
+    ) -> Result<(), ApiError> {
+        let _ = (viewer, chat, what);
+        Err(ApiError::invalid_request("no panel here").with_param("reason", "unsupported"))
+    }
+    /// What background command `task` (its CLI id) has written lately, read again; `None` when
+    /// it cannot be told now.
+    async fn task_tail(&self, chat: &ChatRef, task: &str) -> Option<String> {
+        let _ = (chat, task);
+        None
+    }
+
+    // What a phone of the second contract version does beside a conversation (P2).
+
+    /// One of the computer's own controls beside the model, or stopping a background task, as
+    /// the computer's app commands it, once per `key`; what the CLI makes of it comes as an
+    /// outcome of the same key in [`Self::desktop`].
+    async fn control(
+        &self,
+        viewer: &PhoneViewer,
+        chat: &ChatRef,
+        key: String,
+        action: DesktopAction,
+    ) -> Result<(), ApiError> {
+        let _ = (viewer, chat, key, action);
+        Err(not_here())
+    }
+    /// The files of the conversation's folder whose path matches `query`, relative to it, best
+    /// first, as its bridge lists them.
+    async fn files(&self, chat: &ChatRef, query: &str) -> Result<Vec<String>, ApiError> {
+        let _ = (chat, query);
+        Err(not_here())
+    }
+    /// Ends a conversation the computer runs for phones; refused with `conversationInUse` and its
+    /// `place` where it is open elsewhere.
+    async fn end(&self, chat: &ChatRef) -> Result<(), ApiError> {
+        let _ = chat;
+        Err(not_here())
+    }
+    /// `chat.branch`, checked: the new conversation runs in `mode_for` of the copied one's mode.
+    async fn branch(&self, branch: PhoneBranch, mode_for: ModeFor) -> Result<Branched, ApiError> {
+        let _ = (branch, mode_for);
+        Err(not_here())
+    }
+    /// [`Self::start`] in `worktree` of the folder's project.
+    async fn start_in_worktree(
+        &self,
+        viewer: &PhoneViewer,
+        start: StartChat,
+        worktree: WorktreeLaunch,
+    ) -> Result<ChatStarted, ApiError> {
+        let _ = (viewer, start, worktree);
+        Err(not_here())
+    }
+    /// The folders the account's live conversations work in, each once.
+    fn live_folders(&self, account: InstanceId) -> Vec<String> {
+        let _ = account;
+        Vec::new()
+    }
+    /// What the bridge of a conversation of `account` that works in `folder`, or under it, ends
+    /// its answer to `question` with; `None` when nothing runs there. A question about the
+    /// folder's repository and its worktrees.
+    async fn ask_in_folder(
+        &self,
+        account: InstanceId,
+        folder: &str,
+        question: ChatQuestion,
+    ) -> Option<Result<BridgeMessage, ApiError>> {
+        let _ = (account, folder, question);
+        None
+    }
+}
+
+/// What a [`Chats`] that does not do something of the second contract version answers.
+fn not_here() -> ApiError {
+    ApiError::invalid_request("not here").with_param("reason", "unsupported")
 }
 
 /// The reasons the service gives when a command no longer stands as it was checked.
 pub(crate) const MODE_CHANGED: &str = "modeChanged";
 pub(crate) const CARD_CHANGED: &str = "cardChanged";
-
-/// For tests of the connection alone: no conversation runs, and every request says so.
-#[cfg(test)]
-pub(crate) struct NoChats(broadcast::Sender<ChatChange>);
-
-#[cfg(test)]
-impl NoChats {
-    pub(crate) fn new() -> Self {
-        Self(broadcast::channel(1).0)
-    }
-}
-
-#[cfg(test)]
-fn not_running() -> ApiError {
-    ApiError::invalid_request("the daemon does not run this conversation")
-        .with_param("reason", "unsupported")
-}
-
-#[cfg(test)]
-#[async_trait]
-impl Chats for NoChats {
-    async fn open(
-        &self,
-        _viewer: &PhoneViewer,
-        _request: OpenChat,
-    ) -> Result<(ChatOpened, Box<dyn ChatFeed>), ApiError> {
-        Err(not_running())
-    }
-
-    async fn list(&self, _query: ChatListQuery) -> Result<ChatListPage, ApiError> {
-        Ok(ChatListPage {
-            live: Vec::new(),
-            recent: Vec::new(),
-            cursor: None,
-        })
-    }
-
-    async fn items(
-        &self,
-        _viewer: &PhoneViewer,
-        _query: ChatItemsQuery,
-    ) -> Result<ChatItemsPage, ApiError> {
-        Err(not_running())
-    }
-
-    async fn item_text(
-        &self,
-        _viewer: &PhoneViewer,
-        _query: ItemTextQuery,
-    ) -> Result<ItemTextPage, ApiError> {
-        Err(not_running())
-    }
-
-    async fn item(&self, _chat: &ChatRef, _item: &str) -> Option<ChatItem> {
-        None
-    }
-
-    async fn image(&self, _query: ChatImageQuery) -> Result<ChatImageChunk, ApiError> {
-        Err(not_running())
-    }
-
-    fn add_image(
-        &self,
-        _viewer: &PhoneViewer,
-        _image: &AddChatImage,
-    ) -> Result<ChatImageAdded, ApiError> {
-        Err(not_running())
-    }
-
-    async fn start(
-        &self,
-        _viewer: &PhoneViewer,
-        _start: StartChat,
-    ) -> Result<ChatStarted, ApiError> {
-        Err(not_running())
-    }
-
-    async fn command(
-        &self,
-        _viewer: &PhoneViewer,
-        _command: ChatCommand,
-        _checked: Checked,
-    ) -> Result<ChatCommandResult, ApiError> {
-        Err(not_running())
-    }
-
-    async fn seen(&self, _chat: &ChatRef) -> Result<(), ApiError> {
-        Err(not_running())
-    }
-
-    async fn current(&self, _chat: &ChatRef) -> Option<ChatState> {
-        None
-    }
-
-    fn subscribe(&self) -> broadcast::Receiver<ChatChange> {
-        self.0.subscribe()
-    }
-}

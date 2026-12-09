@@ -3,6 +3,7 @@
 //! ends. The lead sees it, and its end wakes the task. A member sees and stops only its own; a
 //! task's are stopped as it is closed.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -136,13 +137,22 @@ impl Crew {
         if found.state != CrewTaskState::Working || found.live.is_closing {
             return Err(invalid("job", "not_working", "your task does not work now"));
         }
-        // Not a way around a sandbox the person's settings put it in.
+        // Not a way around a sandbox the person's settings put it in, said or not.
         if found.live.is_restricted {
             return Err(invalid(
                 "job",
                 "restricted",
                 "your program runs your commands in a sandbox, and a job would run outside it: \
                  run the command in your turn instead",
+            ));
+        }
+        if !found.live.is_unsandboxed {
+            return Err(invalid(
+                "job",
+                "sandbox_unknown",
+                "job is not available to you: your program does not tell Claude Manager \
+                 whether it runs your commands in a sandbox, and a job would run outside any. \
+                 Run the command in your turn instead",
             ));
         }
         found
@@ -212,13 +222,14 @@ impl Crew {
 
     /// The jobs that still run of a task about to be merged or closed are stopped, and waited
     /// for, before its worktree is merged or cleaned: none writes into it meanwhile, and nobody
-    /// is left to hear of their end. A task that is only done keeps them.
+    /// is left to hear of their end. So is what ended jobs left running, such as a server their
+    /// shell put in the background. A task that is only done keeps them.
     pub(in crate::crew) async fn stop_task_jobs(&self, task: &str) {
         let Some(host) = self.host_jobs() else {
             return;
         };
         let jobs = self.owned_jobs(task).await;
-        for job in jobs.iter().filter(|job| job.state == HostJobState::Running) {
+        for job in jobs.iter().filter(|job| job.is_active()) {
             for tried in 1..=STOP_TRIES {
                 match host.stop(&job.key).await {
                     Ok(stopped) => {
@@ -233,6 +244,39 @@ impl Crew {
                     }
                 }
             }
+        }
+    }
+
+    /// After a restart: the jobs of tasks that were closed, or are gone with their project, are
+    /// stopped, as closing them would have; a daemon before this one may not have.
+    pub(super) async fn stop_jobs_of_closed_tasks(&self) {
+        let Some(host) = self.host_jobs() else {
+            return;
+        };
+        // Tasks it could not read are not taken for gone.
+        if self.check().is_err() {
+            return;
+        }
+        let mut closed = HashSet::new();
+        for job in host.list().await {
+            let Some(JobOwner::Member { task }) = &job.owner else {
+                continue;
+            };
+            if job.kind == HostJobKind::Run || !job.is_active() {
+                continue;
+            }
+            let is_closed = self
+                .state()
+                .tasks
+                .get(task)
+                .is_none_or(|task| task.state == CrewTaskState::Closed);
+            if is_closed {
+                closed.insert(task.clone());
+            }
+        }
+        for task in closed {
+            tracing::info!(task, "stopping what a closed task's jobs left running");
+            self.stop_task_jobs(&task).await;
         }
     }
 
@@ -312,3 +356,7 @@ fn state_word(job: &HostJob) -> &'static str {
         HostJobState::Lost => "lost",
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "member_tests.rs"]
+mod tests;

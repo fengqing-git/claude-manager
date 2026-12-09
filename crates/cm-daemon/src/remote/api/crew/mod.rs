@@ -5,26 +5,31 @@
 
 mod act;
 mod again;
+mod diff;
+mod diff_page;
 mod errors;
 mod feed;
 mod fit;
 mod images;
 mod kind;
+mod look;
 mod read;
 mod said;
+mod steer;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_remote::Message;
 use cm_remote::api::{
     ApiError, ApiRequest, ApiResponse, BeginCrewImage, CrewImageAdded, CrewOverview, CrewProject,
-    FollowCrewTask, GetCrewOverview, SetCrewMemberImage, Streams, UploadedCrewImage,
+    FollowCrewTask, ForOlderPhone, GetCrewOverview, PhoneFeature, SetCrewMemberImage, Streams,
+    UploadedCrewImage,
 };
 use tokio::sync::Semaphore;
 
 use self::feed::{Feed, Sayings};
 use super::deferred::audited;
-use super::session::{Session, allowed_now};
+use super::session::{Given, Session, allowed_now, given_now};
 use super::work::Job;
 use crate::remote::service::{Answer, Finished};
 
@@ -91,14 +96,29 @@ impl Pages {
     }
 }
 
+/// Whether the phone asked for 協作 as the second phone version shows it.
+pub(super) fn is_crew2(given: &Given) -> bool {
+    given_now(given).has_feature(PhoneFeature::Crew2)
+}
+
+/// A refusal as a phone without `crew2` reads it.
+fn refused_as(crew2: bool, mut error: ApiError) -> ApiError {
+    if !crew2 {
+        error.for_older_phone();
+    }
+    error
+}
+
 impl Session {
     pub(super) fn serve_crew(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
         match request {
+            request if !super::served::serves(request.method()) => Err(super::served::not_yet()),
             ApiRequest::CrewOverview(get) => self.serve_crew_overview(get),
             request if kind::logged(&request).is_some() => self.serve_crew_act(request),
             request => {
                 let crews = Arc::clone(&self.shared.crews);
                 let allowed = Arc::clone(&self.allowed);
+                let crew2 = is_crew2(&self.given);
                 let programs =
                     kind::runs_a_program(&request).then(|| Arc::clone(&self.crew.programs));
                 self.later(Job::Free(Box::pin(async move {
@@ -108,10 +128,13 @@ impl Session {
                     };
                     let needed = request.capabilities();
                     allowed_now(&allowed).require(&needed)?;
-                    let answer = read::answer(&crews, request).await;
+                    let answer = read::answer(&crews, request, crew2).await;
                     // It may have been read while the switch was turned off.
                     allowed_now(&allowed).require(&needed)?;
-                    answer.unwrap_or(Err(ApiError::Internal)).map(Answer::ready)
+                    answer
+                        .unwrap_or(Err(ApiError::Internal))
+                        .map(Answer::ready)
+                        .map_err(|error| refused_as(crew2, error))
                 })))
             }
         }
@@ -133,10 +156,13 @@ impl Session {
             feed.begin_overview();
         }
         let crews = Arc::clone(&self.shared.crews);
+        let crew2 = is_crew2(&self.given);
         self.later(Job::Free(Box::pin(async move {
             let needed = cm_remote::api::Method::CrewOverview.capabilities();
             allowed_now(&allowed).require(needed)?;
-            let whole = read::overview(&crews).await?;
+            let whole = read::overview(&crews, crew2)
+                .await
+                .map_err(|error| refused_as(crew2, error))?;
             allowed_now(&allowed).require(needed)?;
             let page = pages
                 .lock()
@@ -169,6 +195,7 @@ impl Session {
         let crews = Arc::clone(&self.shared.crews);
         let allowed = Arc::clone(&self.allowed);
         let (keep, phone) = (self.keep.clone(), self.phone);
+        let crew2 = is_crew2(&self.given);
         let Some((action, subject)) = kind::logged(&request) else {
             return Err(ApiError::Internal);
         };
@@ -187,18 +214,20 @@ impl Session {
             let done = match allowed_now(&allowed).require(&request.capabilities()) {
                 Ok(()) => {
                     if let Some(keyed) = &keyed
-                        && let Some(again) = keyed.recall(&crews, phone, method).await
+                        && let Some(again) = keyed.recall(&crews, phone, method, crew2).await
                     {
-                        return again;
+                        return again.map_err(|error| refused_as(crew2, error));
                     }
-                    act::carry_out(&crews, request).await
+                    act::carry_out(&crews, request, crew2).await
                 }
                 Err(refusal) => Err(refusal),
             };
             if let (Some(keyed), Ok(response)) = (&keyed, &done) {
                 keyed.keep(&crews, phone, method, response).await;
             }
-            audited(&keep, phone, action, None, subject, done).await
+            audited(&keep, phone, action, None, subject, done)
+                .await
+                .map_err(|error| refused_as(crew2, error))
         };
         let shared = Arc::clone(&self.shared);
         let job = Box::pin(async move {
@@ -254,11 +283,12 @@ impl Session {
         let crews = Arc::clone(&self.shared.crews);
         let allowed = Arc::clone(&self.allowed);
         let (keep, phone) = (self.keep.clone(), self.phone);
+        let crew2 = is_crew2(&self.given);
         let subject = Some(request.member.clone());
         let work = async move {
             let needed = cm_remote::api::Method::SetCrewMemberImage.capabilities();
             let set = match allowed_now(&allowed).require(needed) {
-                Ok(()) => images::set_member(&crews, request, picture).await,
+                Ok(()) => images::set_member(&crews, request, picture, crew2).await,
                 Err(refusal) => Err(refusal),
             };
             let action = super::gate::Action::CrewMember;
@@ -305,11 +335,11 @@ impl Session {
     }
 
     fn crew_feed(&mut self) -> &mut Feed {
-        let (crews, wake) = (&self.shared.crews, &self.wake);
+        let (crews, wake, given) = (&self.shared.crews, &self.wake, &self.given);
         let work = &mut self.work;
         self.crew
             .feed
-            .get_or_insert_with(|| Feed::start(crews, work, wake.clone()))
+            .get_or_insert_with(|| Feed::start(crews, work, wake.clone(), Arc::clone(given)))
     }
 
     fn drop_idle_feed(&mut self) {
@@ -334,10 +364,13 @@ impl Session {
             feed.unwatch();
         }
         feed.keep_following(|task| streams.is_following_task(task));
+        let crew2 = is_crew2(&self.given);
         let mut messages = Vec::new();
         let mut queued = queued_bytes;
         for saying in feed.take(queued) {
             let said = match &saying {
+                // A phone without `crew2` is not told of what it cannot read.
+                Sayings::Change(change) if !crew2 && change.is_crew2_only() => continue,
                 Sayings::Change(change) => streams.crew_event(change),
                 Sayings::Task(batch) => streams.task_events(batch, queued),
             };

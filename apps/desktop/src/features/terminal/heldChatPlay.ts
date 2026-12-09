@@ -10,8 +10,6 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import type { PendingImage } from '@/features/claudeChat/composerFiles';
 import { sendDraft } from '@/features/claudeChat/composerSend';
 import { addDraftImages, setDraftText } from '@/features/claudeChat/draft/draftStore';
-import { setAccountFolders } from '@/features/claudeChat/subSession/accountFolders';
-import { forgetStartsAsked } from '@/features/claudeChat/subSession/startLimits';
 import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { APP as CWD } from '@/ipc/mock/chats/tabTestKit';
@@ -179,7 +177,6 @@ export function playHeldChats() {
       URL.revokeObjectURL = vi.fn();
       isSeamInstalled = options.seam ?? true;
       connection = createMockConnection({ live: false, latency: 0 });
-      setAccountFolders(SLOT, [CWD]);
       startWindow();
       await pass(10);
     },
@@ -194,9 +191,7 @@ export function playHeldChats() {
       resetChatHosts();
       await pass(100);
       connection.dispose();
-      setAccountFolders(SLOT, null);
-      forgetStartsAsked();
-      useSubSessionStore.setState({ links: {}, titles: {}, records: {} });
+      useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
       document.body.replaceChildren();
       vi.useRealTimers();
     },

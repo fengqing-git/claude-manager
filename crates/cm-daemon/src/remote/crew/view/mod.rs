@@ -4,13 +4,16 @@
 
 pub(crate) mod folder;
 mod goal;
+mod inbox;
 mod lineup;
+mod notes;
 mod project;
 mod runs;
 mod task;
 pub(crate) mod text;
 mod transcript;
 pub(crate) mod words;
+mod work;
 mod worker;
 
 use std::path::PathBuf;
@@ -18,13 +21,16 @@ use std::sync::Arc;
 
 use cm_chat_proto::InstanceId;
 use cm_proto::{CrewTask, TeamMemberRef, TeamsPauseState};
-use cm_remote::api::{CrewFolder, CrewPause, CrewWiderFolder, CrewWorkerName, CrewWorkerRef};
+use cm_remote::api::{
+    CrewFolder, CrewPause, CrewWiderFolder, CrewWorkerName, CrewWorkerRef, ForOlderPhone,
+};
 
 use self::text::Places;
 use crate::crew::Crew;
 
 pub(crate) use goal::need_of;
 pub(crate) use project::new_member;
+pub(crate) use work::{diff_file_id, job_from, worktree_id};
 pub(crate) use worker::host_usage;
 
 /// Files in conflict, or in the way, a phone is shown.
@@ -39,6 +45,9 @@ const MAX_NAME_BYTES: usize = 256;
 pub(crate) struct View {
     pub(crate) crew: Arc<Crew>,
     pub(crate) home: PathBuf,
+    /// The phone asked for `crew2` (remote.md, 第二期契約): without it, each thing made is as
+    /// the first version made it ([`ForOlderPhone`]).
+    pub(crate) crew2: bool,
 }
 
 pub(crate) fn account(id: cm_model::InstanceId) -> InstanceId {
@@ -81,6 +90,20 @@ pub(crate) fn pause(state: TeamsPauseState) -> CrewPause {
 }
 
 impl View {
+    /// The same, for a phone with `crew2` or without.
+    pub(crate) fn for_phone(mut self, crew2: bool) -> Self {
+        self.crew2 = crew2;
+        self
+    }
+
+    /// `value` as this phone reads it.
+    pub(crate) fn shown<T: ForOlderPhone>(&self, mut value: T) -> T {
+        if !self.crew2 {
+            value.for_older_phone();
+        }
+        value
+    }
+
     /// Places of this computer in general.
     fn places(&self) -> Places {
         Places::home(&self.home)
@@ -148,5 +171,8 @@ fn name_of(name: &str) -> String {
     cm_chat_proto::limits::cut_bytes(name, MAX_NAME_BYTES).to_owned()
 }
 
+#[cfg(all(test, unix))]
+#[path = "crew2_tests.rs"]
+mod crew2_tests;
 #[cfg(all(test, unix))]
 mod tests;

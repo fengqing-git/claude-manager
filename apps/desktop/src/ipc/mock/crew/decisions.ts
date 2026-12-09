@@ -1,4 +1,4 @@
-// What the person decided of 監工's questions and reports' lines (`crew.decisions`): those of
+// What the person decided of 駕駛員's questions and reports' lines (`crew.decisions`): those of
 // `decisionSamples.ts`, and each the preview answers or dismisses.
 import type { CrewAsk, CrewDecision, CrewDecisionPage, CrewDecisionsQuery } from '../../types';
 import { type CrewState, missing, refused } from './state';

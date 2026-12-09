@@ -1,4 +1,4 @@
-//! Lineups (陣容): the cards 監工 proposes for a goal, which the person applies as edited or
+//! Lineups (陣容): the cards 駕駛員 proposes for a goal, which the person applies as edited or
 //! dismisses.
 
 use std::sync::Arc;
@@ -105,7 +105,7 @@ impl Crew {
                     format!("two cards are called {}", card.name.trim()),
                 ));
             }
-            // 監工 says nothing of the sign-in: what the person chose on the card stays.
+            // 駕駛員 says nothing of the sign-in: what the person chose on the card stays.
             let engine = project
                 .member_named(&card.name)
                 .filter(|before| before.worker == worker)
@@ -331,7 +331,7 @@ impl Crew {
                 return Err(invalid(
                     "members",
                     "last_lead",
-                    "the project would have no lead left; keep one card that leads",
+                    "the project would have no pilot left; keep one card that pilots",
                 ));
             }
             Ok(())
@@ -373,7 +373,7 @@ impl Crew {
             .ok_or_else(decided)
     }
 
-    /// 監工 hears what the person decided.
+    /// 駕駛員 hears what the person decided.
     async fn decided(
         &self,
         record: &CrewLineupRecord,
@@ -408,7 +408,7 @@ fn lead_may_apply(project: &Project, cards: &[NewCrewMember]) -> Result<(), ApiE
     });
     if is_persons {
         return Err(ApiError::invalid_request(
-            "this lineup adds an account or agent the project does not have, or changes who leads it, which only the person can: ask them to press 套用 on the card",
+            "this lineup adds an account or agent the project does not have, or changes who pilots it, which only the person can: ask them to press 套用 on the card",
         )
         .with_param("reason", "needs_person"));
     }

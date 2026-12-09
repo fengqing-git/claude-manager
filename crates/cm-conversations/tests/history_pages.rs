@@ -257,6 +257,38 @@ fn long_texts_come_whole_by_item_text() {
 }
 
 #[test]
+fn an_item_reads_alone_as_its_page_holds_it() {
+    let scratch = scratch();
+    write(
+        scratch.path(),
+        &[
+            assistant(
+                "a",
+                None,
+                json!([
+                    text_block("on it"),
+                    tool_use("t", "Bash", json!({"command": "ls"}))
+                ]),
+            ),
+            user("b", Some("a"), json!([tool_result("t", json!("a.txt"))])),
+        ],
+        b"",
+    );
+    let mut history = open(scratch.path());
+    let page = history.page(None, None).unwrap();
+    for item in &page.items {
+        assert_eq!(&history.item(&item.id).unwrap(), item, "{}", item.id);
+    }
+    assert!(calls(&page.items)[0].input.is_some());
+    for bad in ["a-zz-0", "c-nope", "", &"c".repeat(300)] {
+        assert!(
+            matches!(history.item(bad), Err(HistoryError::NoItem)),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn what_was_left_out_is_said_on_the_oldest_page() {
     let scratch = scratch();
     let long = format!(

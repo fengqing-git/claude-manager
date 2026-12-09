@@ -5,7 +5,7 @@
       "working": "进行中",
       "verify": "待验收",
       "stopped": "停下了",
-      "asking": "问监工",
+      "asking": "问驾驶员",
       "waiting": "等待中",
       "done": "已关闭"
     },
@@ -159,10 +159,10 @@
         "command": "要运行命令，等你批准"
       },
       "lead": {
-        "permission": "有个权限问题，等监工处理",
-        "plan": "计划写好了，等监工看",
-        "terminal": "停在终端里，等监工处理",
-        "command": "要运行命令，等监工决定"
+        "permission": "有个权限问题，等驾驶员处理",
+        "plan": "计划写好了，等驾驶员看",
+        "terminal": "停在终端里，等驾驶员处理",
+        "command": "要运行命令，等驾驶员决定"
       }
     },
     "handIn": {
@@ -213,7 +213,7 @@
       "kinds": {
         "question": "提问",
         "approval": "要你批准",
-        "ask": "监工的问题",
+        "ask": "驾驶员的问题",
         "report": "给你的话",
         "merge": "合并",
         "hand_in": "交件",
@@ -222,9 +222,9 @@
         "sign_in": "登录",
         "authorize": "授权",
         "org_settings": "组织设置",
-        "lead_menu": "监工的菜单",
+        "lead_menu": "驾驶员的菜单",
         "new_goal": "新目标",
-        "chat_card": "监工在等你"
+        "chat_card": "驾驶员在等你"
       },
       "notCommand": "它没有要运行命令，不用批准",
       "said": {
@@ -266,23 +266,23 @@
       "gotIt": "知道了",
       "reply": "回复…",
       "dismiss": "不用回答",
-      "replyToLead": "回复监工",
-      "answerToLead": "回答监工的问题",
+      "replyToLead": "回复驾驶员",
+      "answerToLead": "回答驾驶员的问题",
       "mergeText": "做好了，要合并进 {into} 吗？",
       "mergeTextBare": "做好了，要合并吗？",
       "merge": "合并进 {into}",
       "mergeBare": "合并",
-      "handInText": "监工想交件，这个项目要先问你。交件时会以你的身份在这台电脑上运行这个命令：",
+      "handInText": "驾驶员想交件，这个项目要先问你。交件时会以你的身份在这台电脑上运行这个命令：",
       "handIn": "交件",
       "handInFor": "交件“{title}”",
       "look": "看看",
-      "lineupText": "监工建议了新的阵容",
+      "lineupText": "驾驶员建议了新的阵容",
       "viewLineup": "看建议",
-      "menuText": "监工在菜单里等你选",
+      "menuText": "驾驶员在菜单里等你选",
       "openChat": "打开对话",
-      "cardText": "监工的对话里有一张卡片等你回应",
-      "newGoalText": "“{from}”的监工开了新目标",
-      "newGoalTextBare": "监工开了新目标",
+      "cardText": "驾驶员的对话里有一张卡片等你回应",
+      "newGoalText": "“{from}”的驾驶员开了新目标",
+      "newGoalTextBare": "驾驶员开了新目标",
       "openGoal": "打开",
       "rename": "改名",
       "archive": "归档",
@@ -310,8 +310,8 @@
       "show": "查看"
     },
     "leadAsks": {
-      "label": "监工的问题",
-      "title": "监工想问你"
+      "label": "驾驶员的问题",
+      "title": "驾驶员想问你"
     }
   }
 }

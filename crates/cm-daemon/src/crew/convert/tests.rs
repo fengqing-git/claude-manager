@@ -307,7 +307,7 @@ async fn a_team_becomes_a_project_with_a_card_for_each_member() {
     assert_eq!(
         cards,
         [
-            ("監工", true, 2, false),
+            ("駕駛員", true, 2, false),
             ("程式設計", false, 4, false),
             ("程式設計 2", false, 256, true),
             ("程式設計 3", false, 1, false),
@@ -388,7 +388,7 @@ async fn unfinished_tasks_stop_with_everything_they_have() {
     assert_eq!(detail.effort.as_deref(), Some("high"));
     assert_eq!(detail.history.len(), 2);
 
-    // Accepted, but still in the old merge queue: 監工 merges it now.
+    // Accepted, but still in the old merge queue: 駕駛員 merges it now.
     let unmerged = crew.task_view("tb003").await.unwrap();
     assert_eq!(unmerged.state, CrewTaskState::Stopped);
 }

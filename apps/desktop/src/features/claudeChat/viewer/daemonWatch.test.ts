@@ -4,7 +4,6 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatItem } from '@/gen/proto';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
-import { outboxOf } from '../subSession/courier';
 import { linkOf } from './daemonLink';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, settle } from './daemonTestKit';
@@ -171,38 +170,29 @@ describe('the watch', () => {
     expect(linkOf(tabId)).toBeNull();
   });
 
-  it('tells the conversation it was started from when a turn ends, once', () => {
-    const parent = useTerminalStore.getState().openTab(5, 'claude', '/work', { chat: true });
-    useTerminalStore.getState().setParent(tabId, parent);
-    log.add('assistant-2', assistantBody('all done'));
-    log.add('summary-3', { kind: 'turnEnd', reason: 'done', files: [] });
-    const batch = log.batch();
-    fake.watch.push('events', batch);
-    // The same events again, as after a reconnect, report nothing more.
-    fake.watch.push('events', batch);
-    expect(outboxOf(parent)).toEqual([
-      expect.objectContaining({
-        kind: 'report',
-        report: expect.objectContaining({ outcome: 'answer', reply: 'all done' }),
-      }),
-    ]);
-    useTerminalStore.getState().closeTab(parent);
-  });
-
-  it('draws the start card Claude asks the app for, and drops it when the CLI takes it back', () => {
+  it('leaves what Claude asks the app itself to the daemon, and draws its start card', () => {
+    // One that still comes goes unheard: the daemon's own rules answer it now.
     fake.watch.push('appRequest', {
       id: 'r1',
       kind: 'startSession',
       input: { title: 'Tests', prompt: 'Run the tests' },
       isWithdrawn: false,
     });
+    expect(chat()?.items.some((item) => item.kind === 'request')).toBe(false);
+    log.add('request-r1', {
+      kind: 'card',
+      ask: { kind: 'subSession', title: 'Tests', prompt: 'Run the tests' },
+      state: { state: 'pending' },
+    });
+    fake.watch.push('events', log.batch());
     expect(chat()?.items.at(-1)).toMatchObject({
       kind: 'request',
       id: 'request-r1',
       request: 'session',
       state: 'pending',
     });
-    fake.watch.push('appRequest', { id: 'r1', kind: 'startSession', isWithdrawn: true });
+    log.change('request-r1', (body) => ({ ...body, state: { state: 'cancelled' } }) as never);
+    fake.watch.push('events', log.batch());
     expect(chat()?.items.at(-1)).toMatchObject({ id: 'request-r1', state: 'cancelled' });
   });
 });

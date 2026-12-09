@@ -59,7 +59,7 @@ async fn words_never_approve_a_command_and_the_lead_sees_it_whole() {
         .unwrap();
     let (_, text, _) = run.message().await;
     assert!(
-        text.contains("[Claude Manager approval] The lead"),
+        text.contains("[Claude Manager approval] The pilot"),
         "{text}"
     );
     assert!(text.contains("git push origin HEAD"), "{text}");
@@ -141,7 +141,7 @@ async fn the_same_command_asked_again_is_decided_by_the_id_the_lead_read() {
         .unwrap();
     let (_, text, _) = run.message().await;
     assert!(
-        text.contains("[Claude Manager approval] The lead"),
+        text.contains("[Claude Manager approval] The pilot"),
         "{text}"
     );
 
@@ -407,7 +407,19 @@ async fn a_question_due_soon_goes_first_and_reminds_the_person_once_a_stage() {
     assert_eq!(said("due"), Some(due.to_string().as_str()));
 
     fixture.restart().await;
-    let kept = fixture.crew.goal_view(&fixture.goal).unwrap().asks[1].clone();
+    // By its id: the two were asked within a millisecond or so, and kept asks come back in the
+    // order of the millisecond they were asked, then of their ids.
+    let asked_now = |fixture: &Fixture| {
+        fixture
+            .crew
+            .goal_view(&fixture.goal)
+            .unwrap()
+            .asks
+            .into_iter()
+            .find(|kept| kept.id == ask.id)
+            .unwrap()
+    };
+    let kept = asked_now(&fixture);
     assert_eq!(
         kept.reminded.map(|reminded| reminded.stage),
         Some(CrewDueStage::Soon)
@@ -433,7 +445,7 @@ async fn a_question_due_soon_goes_first_and_reminds_the_person_once_a_stage() {
     later["urgency"] = json!("low");
     let again = fixture.lead("ask_user", later).await.unwrap();
     assert_eq!(again["asked"], asked["asked"]);
-    let changed = fixture.crew.goal_view(&fixture.goal).unwrap().asks[1].clone();
+    let changed = asked_now(&fixture);
     assert_eq!(
         (changed.urgency, changed.reminded),
         (CrewUrgency::Low, None)

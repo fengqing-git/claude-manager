@@ -42,7 +42,7 @@ pub(super) fn definitions() -> Value {
                 "conclusion": {"type": "string", "description": "What came of it, at most 200 characters."},
                 "evidence": {"type": "array", "items": text(), "maxItems": 10, "description": "What shows it: what you ran, what it said."},
                 "next_step": text(),
-                "for_lead": {"type": "string", "description": "What the lead must know or do."},
+                "for_lead": {"type": "string", "description": "What the pilot must know or do."},
                 "for_boss": {"type": "string", "description": "What only the person can decide or do; shown to them."},
                 "report": {"type": "string", "description": "The whole report in Markdown, at most 30,000 characters."},
                 "files": {"type": "array", "items": text(), "description": "Files to open: in the project, not in a worktree (copy into .claude/crew-files/<task>/); not the code you changed."},
@@ -53,7 +53,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "ask",
-            "Asks instead of guessing, when you lack a decision or material. Then end your turn: the answer is your next message. to: lead (the default), or you (the person, for what only a person can decide or give). For a command you may not run yourself, give command and summary and say why in question; it is approved or refused.",
+            "Asks instead of guessing, when you lack a decision or material. Then end your turn: the answer is your next message. to: lead (the pilot, the default), or you (the person, for what only a person can decide or give). For a command you may not run yourself, give command and summary and say why in question; it is approved or refused.",
             json!({
                 "question": text(),
                 "options": {"type": "array", "items": text(), "maxItems": MAX_OPTIONS},
@@ -82,7 +82,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "job",
-            "Runs a command in the background: it outlives your turn, the lead sees it, its end wakes you. Your rules for commands hold. op: start (command; in your folder), list, stop (id).",
+            "Runs a command in the background: it outlives your turn, the pilot sees it, its end wakes you. Your rules for commands hold. op: start (command; in your folder), list, stop (id).",
             json!({
                 "op": {"type": "string", "enum": ["start", "list", "stop"]},
                 "command": text(),

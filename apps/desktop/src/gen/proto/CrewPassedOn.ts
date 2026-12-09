@@ -2,7 +2,7 @@
 import type { CrewAdvice } from "./CrewAdvice";
 
 /**
- * A command put to 監工 that the person decides too: 監工 passed it on with its advice, or
+ * A command put to 駕駛員 that the person decides too: 駕駛員 passed it on with its advice, or
  * nobody decided it in time.
  */
 export type CrewPassedOn = { 

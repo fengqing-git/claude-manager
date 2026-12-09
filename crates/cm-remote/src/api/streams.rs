@@ -3,12 +3,15 @@ use std::collections::HashMap;
 use cm_chat_proto::{ChatEventBatch, ChatOpened, ChatRef};
 
 use super::accounts::AccountsEvent;
+use super::chat::{PanelChanges, PanelPart};
 use super::codec::{self, EncodeError};
 use super::conversation::ChatWatch;
 use super::crew::{CrewChange, CrewFollowing, CrewTaskEvents};
 use super::error::{ApiError, BusyReason};
 use super::event::{ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
-use super::limits::{MAX_BATCH_BYTES, MAX_FOLLOWED_TASKS, MAX_LAG_BYTES, MAX_OPEN_CHATS};
+use super::limits::{
+    MAX_BATCH_BYTES, MAX_FOLLOWED_TASKS, MAX_LAG_BYTES, MAX_OPEN_CHATS, PANEL_EVENT_BYTES,
+};
 use super::list::ListChanges;
 use crate::channel::{Body, Event, Message, SubscriptionId};
 
@@ -25,6 +28,7 @@ pub struct Streams {
     accounts: Option<Stream>,
     crew: Option<Stream>,
     list: Option<Stream>,
+    panel: Option<Stream>,
     tasks: HashMap<String, Stream>,
 }
 
@@ -44,6 +48,7 @@ impl Default for Streams {
             accounts: None,
             crew: None,
             list: None,
+            panel: None,
             tasks: HashMap::new(),
         }
     }
@@ -181,6 +186,62 @@ impl Streams {
         Ok(Some(next_event(stream, body)))
     }
 
+    /// Asking again, as after a gap or for another conversation, keeps the subscription and its
+    /// numbering.
+    pub fn watch_panel(&mut self) -> Watching {
+        let stream = match self.panel {
+            Some(stream) => stream,
+            None => {
+                let stream = self.allocate();
+                self.panel = Some(stream);
+                stream
+            }
+        };
+        Watching {
+            subscription: stream.id.0,
+            sequence: stream.next,
+        }
+    }
+
+    pub fn unwatch_panel(&mut self) -> Option<SubscriptionId> {
+        self.panel.take().map(|stream| stream.id)
+    }
+
+    pub fn is_watching_panel(&self) -> bool {
+        self.panel.is_some()
+    }
+
+    /// The message to send, unless the phone does not follow a panel. One over
+    /// [`PANEL_EVENT_BYTES`], or one while more than [`MAX_LAG_BYTES`] wait in the channel,
+    /// goes out as `reload`: the phone reads `chat.panel` instead.
+    pub fn panel_event(
+        &mut self,
+        changes: &PanelChanges,
+        queued_bytes: usize,
+    ) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.panel.as_mut() else {
+            return Ok(None);
+        };
+        let whole = if queued_bytes > MAX_LAG_BYTES {
+            None
+        } else {
+            match codec::encode(changes) {
+                Ok(body) if body.len() <= PANEL_EVENT_BYTES => Some(body),
+                Ok(_) | Err(EncodeError::TooLarge { .. }) => None,
+                Err(error) => return Err(error),
+            }
+        };
+        let body = match whole {
+            Some(body) => body,
+            None => codec::encode(&PanelChanges {
+                chat: changes.chat.clone(),
+                revision: changes.revision,
+                parts: vec![PanelPart::Reload],
+            })?,
+        };
+        Ok(Some(next_event(stream, body)))
+    }
+
     /// Follows a task's transcript. Asking again keeps the subscription and its numbering.
     pub fn follow_task(&mut self, task: &str) -> Result<CrewFollowing, ApiError> {
         let stream = match self.tasks.get(task) {
@@ -281,6 +342,7 @@ impl Streams {
         self.accounts = None;
         self.crew = None;
         self.list = None;
+        self.panel = None;
         self.tasks.clear();
         self.chats.drain().map(|(chat, _)| chat).collect()
     }

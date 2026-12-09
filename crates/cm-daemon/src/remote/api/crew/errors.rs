@@ -9,7 +9,7 @@ use super::super::errors;
 pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
     let reason = error
         .param("reason")
-        .and_then(reason_of)
+        .and_then(refusal_of)
         .filter(|_| matches!(error.code, ErrorCode::InvalidRequest | ErrorCode::Internal));
     if let Some(reason) = reason {
         let limit = error.param("limit").and_then(|limit| limit.parse().ok());
@@ -38,7 +38,7 @@ pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
 }
 
 /// A word of the crew's own.
-fn reason_of(word: &str) -> Option<CrewRefusal> {
+pub(super) fn refusal_of(word: &str) -> Option<CrewRefusal> {
     // A command is approved only where all of it is shown: at the computer.
     if word == "needs_approval" {
         return Some(CrewRefusal::NeedsPerson);
@@ -55,6 +55,12 @@ fn missing(what: &str) -> Option<Missing> {
         "goal" => Missing::Goal,
         "task" => Missing::Task,
         "lineup" => Missing::Lineup,
+        "ask" => Missing::Ask,
+        "watch" => Missing::Watch,
+        "job" => Missing::Job,
+        "worktree" => Missing::Worktree,
+        "agent" => Missing::Agent,
+        "file" | "path" => Missing::File,
         _ => return None,
     })
 }

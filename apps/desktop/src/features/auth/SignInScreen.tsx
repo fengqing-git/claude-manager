@@ -9,6 +9,7 @@ import { useAuthStatus, useSignInOptions } from '@/ipc/queries';
 import type { AuthStatus, WebSignIn, WebSignInMethod } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { GateWindow } from './GateWindow';
+import { SignedOutNotice } from './SignedOutNotice';
 import { SignInForm } from './SignInForm';
 import styles from './SignInScreen.module.css';
 import { useHeightMorph } from './useHeightMorph';
@@ -118,6 +119,7 @@ function SignInCard({ status, turnstile, methods }: SignInCardProps) {
           {t('app.name')}
         </h1>
       </header>
+      {status.ended && <SignedOutNotice ended={status.ended} />}
       {signIn && <WebSignInPanel signIn={signIn} controls={controls} />}
       {isOffline && !signIn && <Unreachable />}
       {!isOffline && (

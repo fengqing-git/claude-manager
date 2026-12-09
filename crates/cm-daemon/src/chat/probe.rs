@@ -45,7 +45,7 @@ pub struct ProbeStart {
     pub size: Option<TtySize>,
     /// What runs as the bridge instead of `python3 -I -c …`.
     pub bridge: Vec<String>,
-    /// Runs it as a team's 監工 conversation whose `claude` must get going this soon after its
+    /// Runs it as a team's 駕駛員 conversation whose `claude` must get going this soon after its
     /// terminal opened (`runner::lead_start`).
     pub lead: Option<std::time::Duration>,
 }
@@ -80,9 +80,9 @@ pub struct ProbeStatus {
     pub ended: Option<ChatEndReason>,
     /// Its plugin said `hello`.
     pub is_linked: bool,
-    /// A 監工's `claude` that could not get going by itself.
+    /// A 駕駛員's `claude` that could not get going by itself.
     pub is_stuck: bool,
-    /// What its terminal last showed, when a 監工's `claude` ended before its `hello`.
+    /// What its terminal last showed, when a 駕駛員's `claude` ended before its `hello`.
     pub last_words: Option<String>,
 }
 

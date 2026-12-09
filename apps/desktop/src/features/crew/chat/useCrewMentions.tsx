@@ -22,7 +22,7 @@ export function useMemberStanding(project: CrewProject) {
 }
 
 /**
- * What `@` names in 監工's box before the files: the project's members, 監工 itself aside, each
+ * What `@` names in 駕駛員's box before the files: the project's members, 駕駛員 itself aside, each
  * with how it stands and what room it has.
  */
 export function useCrewMentions(project: CrewProject): readonly MentionItem[] {

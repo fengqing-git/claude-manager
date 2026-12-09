@@ -14,7 +14,7 @@ pub const SHIFT_TAB: &[u8] = b"\x1b[Z";
 pub const CONFIRM: &[u8] = b"1";
 /// Ctrl+B, which moves the running command or agent to the background.
 pub const BACKGROUND: &[u8] = b"\x02";
-/// Move a dialog's cursor: only ever typed into a 監工's folder trust prompt
+/// Move a dialog's cursor: only ever typed into a 駕駛員's folder trust prompt
 /// (`trust_prompt`), never at an engine's request.
 pub const ARROW_UP: &[u8] = b"\x1b[A";
 pub const ARROW_DOWN: &[u8] = b"\x1b[B";

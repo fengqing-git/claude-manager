@@ -19,6 +19,7 @@ async fn viewing() -> (Fixture, View) {
     let view = View {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
+        crew2: true,
     };
     (fixture, view)
 }
@@ -68,8 +69,11 @@ async fn nothing_a_phone_reads_names_a_place_of_this_computer() {
     }))
     .expect("a merge");
     let shown = view.merge(&handed);
-    assert_eq!(shown.result, cm_remote::api::CrewMergeResult::Merged);
+    assert_eq!(shown.result, cm_remote::api::CrewMergeResult::HandedIn);
     assert!(shown.is_handed_in);
+    let older = view.clone().for_phone(false).merge(&handed);
+    assert_eq!(older.result, cm_remote::api::CrewMergeResult::Merged);
+    assert!(older.is_handed_in && older.reason == shown.reason);
     assert!(
         shown
             .reason
@@ -255,7 +259,8 @@ async fn a_command_passed_on_is_the_persons_and_goes_without_its_words() {
     let question = task.question.as_mut().expect("a question");
     question.to = cm_proto::CrewQuestionTo::Lead;
     question.kind = Some(cm_proto::CrewQuestionKind::Command);
-    question.command = Some("make COMMAND-SECRET".into());
+    // Shown to a crew2 phone, so not a secret here.
+    question.command = Some("make COMMAND-WORDS".into());
     question.summary = Some("Builds SUMMARY-SECRET".into());
     let asked = is_kept(&view.task(&task));
     assert!(asked.contains(r#""to":"lead""#), "{asked}");
@@ -268,7 +273,18 @@ async fn a_command_passed_on_is_the_persons_and_goes_without_its_words() {
     });
     let passed = is_kept(&view.task(&task));
     assert!(passed.contains(r#""to":"you""#), "{passed}");
-    for secret in ["COMMAND-SECRET", "SUMMARY-SECRET", "ADVICE-SECRET"] {
+    // A crew2 phone reads the whole command to decide on it; the words about it stay here.
+    assert!(passed.contains("make COMMAND-WORDS"), "{passed}");
+    for secret in ["SUMMARY-SECRET", "ADVICE-SECRET"] {
         assert!(!passed.contains(secret), "{passed}");
+    }
+    let older = View {
+        crew2: false,
+        ..view
+    };
+    let shown = is_kept(&older.task(&task));
+    assert!(shown.contains(r#""to":"you""#), "{shown}");
+    for hidden in ["COMMAND-WORDS", "SUMMARY-SECRET", "ADVICE-SECRET"] {
+        assert!(!shown.contains(hidden), "{shown}");
     }
 }

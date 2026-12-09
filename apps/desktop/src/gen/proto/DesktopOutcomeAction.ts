@@ -3,4 +3,4 @@
 /**
  * Which kind of command it was.
  */
-export type DesktopOutcomeAction = "setUltracode" | "setFast" | "setOutputStyle" | "stopTask" | "unknown";
+export type DesktopOutcomeAction = "setUltracode" | "setFast" | "setOutputStyle" | "stopTask" | "reconnectMcp" | "unknown";

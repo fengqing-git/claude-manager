@@ -18,6 +18,13 @@ describe('news the daemon typed in', () => {
     expect(only?.parts).toEqual(entry.parts);
   });
 
+  it('read back news from before the pilot was renamed', () => {
+    const moved = named('moved_in');
+    const earlier = (moved?.text ?? '').replace('The pilot of goal', 'The lead of goal');
+    expect(earlier).toMatch(/^The lead of goal/);
+    expect(newsLines(told(earlier))?.entries[0]?.said).toEqual(moved?.said);
+  });
+
   it('come apart where a blank line stands outside members’ words, with how many more come', () => {
     const [question, done, stopped] = ['question', 'done', 'stopped'].map(named);
     const more = lines.more.replace('{count}', '3');
@@ -121,7 +128,7 @@ describe('news in the person’s language', () => {
       ],
     ],
     ['lineup_applied', ['你套用了陣容：前端、後端']],
-    ['moved_in', ['目標「舊目標」的監工把 2 個任務移到這個目標，現在歸這裡負責']],
+    ['moved_in', ['目標「舊目標」的駕駛員把 2 個任務移到這個目標，現在歸這裡負責']],
     ['job_exited', ['背景工作結束了，結束碼 1']],
     ['hand_in_merged', ['專案佇列已合併「登入頁」，提交 abc1234']],
     ['silent', ['前端在「登入頁」已經 20 分鐘沒有動靜']],

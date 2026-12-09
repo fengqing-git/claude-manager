@@ -360,7 +360,11 @@ impl Pair {
             protocol: 1,
             capabilities: cm_chat_proto::Capability::V1.to_vec(),
         };
-        pair.call(GetComputer { chat: hello }).unwrap();
+        pair.call(GetComputer {
+            chat: hello,
+            features: Vec::new(),
+        })
+        .unwrap();
         pair.computer.calls.clear();
         pair
     }

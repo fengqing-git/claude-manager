@@ -25,27 +25,28 @@ impl View {
             leading,
             is_live,
             desktop,
-            holds_new_starts: _,
+            holds_new_starts,
             family_rests: _,
         } = found;
         let places = self.places();
-        phone::CrewWorker {
+        self.shown(phone::CrewWorker {
             worker: worker(who),
             name: name_of(name),
             kind: words::worker_kind(*kind),
             standing: phone::CrewStanding {
                 state: words::worker_state(*state),
                 until: *until,
-                problem: problem.map(words::problem),
+                problem: problem.map(words::problem_as_is),
                 detail: plain(&places, detail.as_deref()),
                 windows: windows.iter().take(MAX_WINDOWS).map(quota).collect(),
+                holds_new_starts: *holds_new_starts,
             },
             running: running.iter().take(MAX_LISTED).cloned().collect(),
             leading: leading.iter().take(MAX_LISTED).cloned().collect(),
             is_live: *is_live,
             desktop: desktop.as_ref().map(|desktop| standing(&places, desktop)),
             engine: self.crew.engine_of(who).map(words::engine),
-        }
+        })
     }
 }
 
@@ -62,18 +63,19 @@ fn standing(places: &Places, sign_in: &CrewWorkerSignIn) -> phone::CrewStanding 
         problem,
         detail,
         windows,
-        holds_new_starts: _,
+        holds_new_starts,
     } = sign_in;
     phone::CrewStanding {
         state: words::worker_state(*state),
         until: *until,
-        problem: problem.map(words::problem),
+        problem: problem.map(words::problem_as_is),
         detail: plain(places, detail.as_deref()),
         windows: windows.iter().take(MAX_WINDOWS).map(quota).collect(),
+        holds_new_starts: *holds_new_starts,
     }
 }
 
-fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
+pub(super) fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
     let TeamQuotaReading {
         window,
         minutes,

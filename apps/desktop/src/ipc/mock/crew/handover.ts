@@ -1,4 +1,4 @@
-// A goal's handover page as the mock's 協作 puts it together (docs/crew.md〈監工對話〉): its open
+// A goal's handover page as the mock's 協作 puts it together (docs/crew.md〈駕駛員對話〉): its open
 // tasks, its lead's watches, the jobs that run and what waits for the person come from the state;
 // what its leads wrote and planned, and the asks settled, are kept here.
 import type {
@@ -31,13 +31,13 @@ export function sampleHandovers(now: number): Map<string, HandoverKept> {
     notes: [
       {
         text: '在做：登入頁改版。表單樣式和失敗次數限制做完了；「登入狀態與權杖更新」在等 CI，綠了就合併。\n答應過使用者：鎖定時間照客服規定，定案前先問他。\n接下來：權杖更新合併後，派「登入流程測試」。\n留意：權杖更新和表單樣式改到同一個檔案，合併前先看衝突；「第三方登入」還在試做法，不要催。',
-        by: '監工',
+        by: '駕駛員',
         at: at(-48),
         cause: 'record_too_large',
       },
       {
         text: '忘記密碼流程做到一半，在等使用者決定重設連結用信件還是簡訊。\n下一步：決定後讓前端接著做，再補測試。',
-        by: '備援監工',
+        by: '備援駕駛員',
         at: at(-100),
         cause: 'nearly_full',
       },
@@ -52,7 +52,13 @@ export function sampleHandovers(now: number): Map<string, HandoverKept> {
         at: at(-40),
       },
     ],
-    planned: { cause: 'nearly_full', since: at(-3), isAsked: false, until: at(12), to: '備援監工' },
+    planned: {
+      cause: 'nearly_full',
+      since: at(-3),
+      isAsked: false,
+      until: at(12),
+      to: '備援駕駛員',
+    },
   };
   return new Map([[goalIds.signIn, signIn]]);
 }

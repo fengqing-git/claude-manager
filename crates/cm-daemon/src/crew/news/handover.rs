@@ -1,4 +1,4 @@
-//! A goal's handover page (`docs/crew.md`〈監工對話〉), built from what Claude Manager keeps and
+//! A goal's handover page (`docs/crew.md`〈駕駛員對話〉), built from what Claude Manager keeps and
 //! nothing a model says: what a new lead conversation of the goal starts from, and what the
 //! person sees of it (`crew.handover`), with the notes its leads wrote before a planned switch.
 

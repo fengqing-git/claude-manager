@@ -69,7 +69,7 @@ pub enum CrewInboxKind {
     Report,
     /// A goal's branch waits for the person's yes before it lands: `goal`.
     Merge,
-    /// 監工 merged a task where the project asks before handing in: `task`, `detail` (the
+    /// 駕駛員 merged a task where the project asks before handing in: `task`, `detail` (the
     /// hand-in command that runs on this computer once the person hands it in, verbatim).
     HandIn,
     /// A proposed lineup: `goal`, `id` (the lineup), `text` (its intro).
@@ -135,7 +135,7 @@ pub struct CrewInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub summary: Option<String>,
-    /// An approval put to 監工 first: passed on with its advice, or not decided in time.
+    /// An approval put to 駕駛員 first: passed on with its advice, or not decided in time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub passed_on: Option<CrewPassedOn>,

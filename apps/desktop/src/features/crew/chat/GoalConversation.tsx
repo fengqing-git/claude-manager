@@ -66,8 +66,8 @@ function useLeadLine(goal: CrewGoal): string {
 
 /**
  * One goal's conversation: its title and state, where its branch stands, how its work flows into
- * the work branch, the conversation with 監工 as the chat keeps it, and the box to talk to it; or,
- * switched to, 監工's own terminal in their place. An idle goal is taken up again on its lead as
+ * the work branch, the conversation with 駕駛員 as the chat keeps it, and the box to talk to it; or,
+ * switched to, 駕駛員's own terminal in their place. An idle goal is taken up again on its lead as
  * it opens.
  */
 export function GoalConversation({

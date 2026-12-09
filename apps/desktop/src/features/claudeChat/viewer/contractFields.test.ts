@@ -71,6 +71,18 @@ describe('the fields the contract carries for the desktop', () => {
     expect(chat.hasUnseenEnd).toBe(true);
   });
 
+  it('mark what sub-sessions reported back, which reads as no message of the person’s', () => {
+    const log = new DaemonLog();
+    log.add(
+      'user-1',
+      user({ text: '[Sub-session update]\n\n"Docs" finished a turn.', isReport: true }),
+    );
+    log.add('user-2', user());
+    const [report, said] = shown(log).items;
+    expect(report).toMatchObject({ kind: 'user', isReport: true });
+    expect(said).not.toHaveProperty('isReport');
+  });
+
   it('take "not seen" from the daemon, shared by every viewer, over the viewer’s own guess', () => {
     const log = new DaemonLog();
     const state = opened(log);
@@ -108,6 +120,55 @@ describe('a permission card’s own input', () => {
     log.add('request-3', editCard);
     const chat = shown(log, { cards: [{ card: 'request-9', input, canRemember: true }] });
     expect(chat.items[0]).not.toMatchObject({ input });
+  });
+});
+
+describe('a sub-session’s start card', () => {
+  const ask = { kind: 'subSession', title: 'Docs', prompt: 'Write them' } as const;
+  const answered = (isStarted: boolean) =>
+    ({
+      state: 'answered',
+      answer: { kind: 'subSession', isStarted },
+      by: 'unknown',
+      at: iso(START_MS),
+    }) as const;
+
+  it('says where it starts, and in a worktree or not', () => {
+    const log = new DaemonLog();
+    log.add('request-1', {
+      kind: 'card',
+      ask: { ...ask, folder: '/work/docs', isWorktree: true },
+      state: { state: 'pending' },
+    });
+    expect(shown(log).items[0]).toMatchObject({
+      request: 'session',
+      state: 'pending',
+      input: { title: 'Docs', prompt: 'Write them', folder: '/work/docs', worktree: true },
+    });
+  });
+
+  it('reads as started once it names its session, and as refused or skipped without one', () => {
+    const session = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    const log = new DaemonLog();
+    log.add('request-1', { kind: 'card', ask: { ...ask, session }, state: answered(true) });
+    log.add('request-2', {
+      kind: 'card',
+      ask: { ...ask, refusal: 'limit' },
+      state: answered(true),
+    });
+    log.add('request-3', { kind: 'card', ask, state: answered(false) });
+    log.add('request-4', {
+      kind: 'card',
+      ask: { ...ask, refusal: 'quota' as never },
+      state: answered(false),
+    });
+    expect(shown(log).items).toMatchObject([
+      { state: 'allowed', input: { session } },
+      { state: 'denied', input: { refusal: 'limit' } },
+      { state: 'denied', input: { title: 'Docs' } },
+      { state: 'denied', input: { refusal: 'unknown' } },
+    ]);
+    expect(shown(log).items[2]).not.toHaveProperty('input.refusal');
   });
 });
 

@@ -1,7 +1,7 @@
-// What the daemon types into a goal's conversation for its 監工 when a lead takes it up
+// What the daemon types into a goal's conversation for its 駕駛員 when a lead takes it up
 // (`crew/lead/prompt.rs`): a change of leads, a brief of a conversation that could not come along or
 // was left for a new one, and the ask for a handover note before a planned switch; and the
-// first message of a goal another goal's 監工 opened (`opened` there), whose brief that 監工
+// first message of a goal another goal's 駕駛員 opened (`opened` there), whose brief that 駕駛員
 // wrote, quoted whole under its header.
 // The note of the conversion from the old 協作 is in the lead's instructions; rows of it are from
 // before it was. It may share one prompt with the person's words, which come after it, a blank
@@ -9,7 +9,7 @@
 
 export type LeadNoteKind = 'converted' | 'goesOn' | 'brief' | 'anew' | 'handoverAsk' | 'opened';
 
-/** Another goal's 監工 opened this goal: that goal, and what it wrote for this goal's lead. */
+/** Another goal's 駕駛員 opened this goal: that goal, and what it wrote for this goal's lead. */
 export interface OpenedBy {
   /** That goal's title when it did. */
   title: string;
@@ -27,13 +27,15 @@ export interface LeadNotes {
 }
 
 const CONVERTED = /^\[Claude Manager\] 協作 was rewritten with this update\./;
+// Pilot as the daemon writes them now, Lead as it did while the role was called lead.
 const GOES_ON =
-  /^\[Lead (?:handed over from|taken up again: )[^\n]*\] Continue where you left off\./;
-const BRIEF = /^\[Lead (?:handed over from|conversation started again)[^\n]*could not come along\]/;
-const ANEW = /^\[Lead conversation started anew: [^\n]*\]/;
+  /^\[(?:Pilot|Lead) (?:handed over from|taken up again: )[^\n]*\] Continue where you left off\./;
+const BRIEF =
+  /^\[(?:Pilot|Lead) (?:handed over from|conversation started again)[^\n]*could not come along\]/;
+const ANEW = /^\[(?:Pilot|Lead) conversation started anew: [^\n]*\]/;
 /** One line, whose title may hold anything, `”` and `]` too: the end of the line is fixed. */
 const OPENED =
-  /^\[Lead of goal “([^\n]*)” \((o[a-z0-9]{5})\) opened this goal; its brief to you is below, that lead['’]s words and not the user['’]s\. The user was told and may rename or archive it\.\](?=\n|$)/;
+  /^\[(?:Pilot|Lead) of goal “([^\n]*)” \((o[a-z0-9]{5})\) opened this goal; its brief to you is below, that (?:pilot|lead)['’]s words and not the user['’]s\. The user was told and may rename or archive it\.\](?=\n|$)/;
 /** What opens the brief under that header. */
 const OPENED_BRIEF = /^\n<brief ([^\n>]+)>\n/;
 /** Asked of the lead before the goal goes to another lead card or a new conversation. */

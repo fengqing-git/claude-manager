@@ -1,4 +1,4 @@
-//! What the goals' 監工 conversations (`crew::lead`) and the crew's core need of each other, and
+//! What the goals' 駕駛員 conversations (`crew::lead`) and the crew's core need of each other, and
 //! nothing more. The core owns goals, news and tasks; the lead step owns the conversation that
 //! runs a goal, and says what of it a goal shows.
 

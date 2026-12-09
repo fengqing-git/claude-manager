@@ -120,7 +120,7 @@ pub(super) enum Internal {
         pending: super::push::Pending,
         state: Option<Box<super::api::ChatState>>,
     },
-    /// What 監工 answered last, read for a notification of 協作 to `phone`.
+    /// What 駕駛員 answered last, read for a notification of 協作 to `phone`.
     CrewStood {
         phone: PhoneId,
         pending: super::push::CrewPending,

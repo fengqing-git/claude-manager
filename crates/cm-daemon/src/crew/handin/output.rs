@@ -88,10 +88,10 @@ pub(super) fn status(stdout: &str) -> Result<Status, String> {
 /// Words from a command, as they are kept: its last lines, without control characters or lines
 /// that look like secrets.
 pub(super) fn reason(text: &str) -> String {
-    let lines: Vec<String> = text
-        .lines()
-        .map(|line| {
-            if crate::teams::secrets::secret_line(line).is_some() {
+    let lines: Vec<String> = crate::teams::secrets::marked(text.lines())
+        .into_iter()
+        .map(|(line, is_secret)| {
+            if is_secret {
                 LEFT_OUT.to_owned()
             } else {
                 stream::clean(line, MAX_CREW_HAND_IN_REASON_CHARS)
@@ -189,6 +189,21 @@ mod tests {
         let long = reason(&format!("{}\nthe end", "x ".repeat(2000)));
         assert_eq!(long.chars().count(), MAX_CREW_HAND_IN_REASON_CHARS);
         assert!(long.starts_with('…') && long.ends_with("the end"));
+    }
+
+    #[test]
+    fn a_reason_leaves_out_every_line_of_a_private_key() {
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
+        let said = reason(&format!(
+            "-----BEGIN PRIVATE KEY-----\n{body}\n-----END PRIVATE KEY-----\nerror: rejected"
+        ));
+        assert!(!said.contains(body), "{said}");
+        assert!(said.ends_with("error: rejected"), "{said}");
+        // The end of a long output that begins inside the key.
+        let said = reason(&format!(
+            "{body}\n-----END PRIVATE KEY-----\nerror: rejected"
+        ));
+        assert!(!said.contains(body), "{said}");
     }
 
     #[test]

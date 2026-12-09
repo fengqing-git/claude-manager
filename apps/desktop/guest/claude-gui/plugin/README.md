@@ -67,7 +67,7 @@ goes to the debug log, and the ones after it are still taken.
   (`$.session.append`, added once the abort is done) that the person never sees; a turn that had
   ended by itself gets none.
 - `own_words` (`text`) names a message of the app's own that it entered while a turn ran, such as a
-  task's news for the lead. After a turn that was stopped, by the view or with Esc, Claude Code makes
+  task's news for the pilot. After a turn that was stopped, by the view or with Esc, Claude Code makes
   what it had queued the next prompt by itself; a turn that begins with nothing but such messages is
   ended as it starts (`$.turn.abort` in `turn.start`), before it asks the model. The messages stay in
   the conversation and go with the next prompt. A normal end of the turn forgets them.
