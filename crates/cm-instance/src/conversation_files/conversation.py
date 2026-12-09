@@ -8,10 +8,11 @@ process is still the Claude Code that wrote it. `remove <id>` deletes what belon
 conversation alone: its folder in each project of ~/.claude/projects, its checkpoints
 (file-history), its environment (session-env), tasks, todos and debug log, and only then its
 records, so a failure leaves the conversation listed and deleting it again finishes. What the
-conversation view keeps for this computer to remove is counted as kept, not failed. Nothing
-is followed through a link and nothing but entries named after the session id is touched. The
-answer to `stop` and `remove` is one JSON line; a failure names the first kind of entry that
-could not go and its error, never a path.
+conversation view keeps for this computer to remove is counted as kept, not failed: the view
+refuses with EPERM on a Mac, and on a Windows computer's share sshfs reports its refusal as
+EACCES. Nothing is followed through a link and nothing but entries named after the session id
+is touched. The answer to `stop` and `remove` is one JSON line; a failure names the first kind
+of entry that could not go and its error, never a path.
 """
 
 import errno
@@ -35,6 +36,11 @@ KILL_WAIT_S = 2
 OWN_FOLDERS = ("file-history", "session-env", "tasks")
 PROC = "/proc"
 UTMP = "/run/utmp"
+MOUNTINFO = "/proc/self/mountinfo"
+MAX_MOUNTINFO_BYTES = 1 << 20
+# How a Windows computer's shares are mounted: SFTP refuses with "permission denied", which
+# sshfs turns into EACCES.
+SSHFS_SHARE = [b"fuse.sshfs", b"cm:/"]
 # glibc's utmp record on 64-bit Linux: the type first, the seconds of `ut_tv` at 340.
 UTMP_RECORD = 384
 UTMP_SECONDS = 340
@@ -260,6 +266,39 @@ def remove_entry(path):
     return 1
 
 
+def sshfs_shares():
+    """The devices (`major:minor`) a Windows computer's shares are mounted from."""
+    try:
+        with open(MOUNTINFO, "rb") as source:
+            lines = source.read(MAX_MOUNTINFO_BYTES).splitlines()
+    except OSError:
+        return set()
+    devices = set()
+    for line in lines:
+        fields = line.split(b" ")
+        # The filesystem and where it comes from follow the "-" that ends the optional fields.
+        if b"-" in fields[6:]:
+            after = fields.index(b"-", 6) + 1
+            if fields[after : after + 2] == SSHFS_SHARE:
+                devices.add(fields[2])
+    return devices
+
+
+def is_kept(error, folder):
+    """Whether the conversation view refused to let Linux delete an entry in `folder`, leaving
+    it for this computer to remove. EACCES counts only on a Windows computer's share: on
+    Linux's own disk it is a failure."""
+    if error.errno == errno.EPERM:
+        return True
+    if error.errno != errno.EACCES:
+        return False
+    try:
+        device = os.lstat(folder).st_dev
+    except OSError:
+        return False
+    return f"{os.major(device)}:{os.minor(device)}".encode() in sshfs_shares()
+
+
 def remove(session):
     home = claude_home()
     # (kind, path): the kind of entry names a failure in the answer.
@@ -287,7 +326,7 @@ def remove(session):
         except OSError as error:
             # The view refuses to delete any record in this computer's conversation library,
             # subagents' too; the folder is removed from there along with the main record.
-            if kind == "projects" and error.errno == errno.EPERM:
+            if kind == "projects" and is_kept(error, os.path.dirname(path)):
                 kept += 1
             else:
                 failed += 1
@@ -301,7 +340,7 @@ def remove(session):
         except OSError as error:
             # A record in this computer's conversation library is removed from there; the view
             # never lets Linux delete one.
-            if error.errno == errno.EPERM:
+            if is_kept(error, os.path.dirname(path)):
                 kept += 1
             else:
                 failed += 1

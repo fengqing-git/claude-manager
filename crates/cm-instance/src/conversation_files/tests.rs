@@ -162,22 +162,21 @@ fn reads_the_helpers_answers() {
     assert!(parse::<RemovedConversationFiles>(b"", "x").is_err());
 }
 
-/// Runs the helper with `proc` and `utmp` standing in for `/proc` and `/run/utmp`, as Linux
-/// would show them; the exit code and what it printed.
-fn helper_seeing(home: &Path, proc: &Path, utmp: &Path, arguments: &[&str]) -> (bool, String) {
-    const HARNESS: &str = "import sys\n\
+/// Runs the helper with the files Linux would show at `stand_ins`' constants (`PROC`, `UTMP`,
+/// `MOUNTINFO`) taken from where it names; the exit code and what it printed.
+fn helper_with(home: &Path, stand_ins: &serde_json::Value, arguments: &[&str]) -> (bool, String) {
+    const HARNESS: &str = "import json, sys\n\
         helper = {'__name__': 'conversation'}\n\
         exec(compile(sys.argv[1], 'conversation.py', 'exec'), helper)\n\
-        helper['PROC'], helper['UTMP'] = sys.argv[2], sys.argv[3]\n\
-        helper['main'](sys.argv[4:])\n";
+        helper.update(json.loads(sys.argv[2]))\n\
+        helper['main'](sys.argv[3:])\n";
     let output = cm_platform::std_child_output(
         Command::new("python3")
             .arg("-I")
             .arg("-c")
             .arg(HARNESS)
             .arg(SCRIPT)
-            .arg(proc)
-            .arg(utmp)
+            .arg(stand_ins.to_string())
             .args(arguments)
             .env("HOME", home),
     )
@@ -185,6 +184,16 @@ fn helper_seeing(home: &Path, proc: &Path, utmp: &Path, arguments: &[&str]) -> (
     (
         output.status.success(),
         String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// Runs the helper with `proc` and `utmp` standing in for `/proc` and `/run/utmp`, as Linux
+/// would show them; the exit code and what it printed.
+fn helper_seeing(home: &Path, proc: &Path, utmp: &Path, arguments: &[&str]) -> (bool, String) {
+    helper_with(
+        home,
+        &serde_json::json!({ "PROC": proc, "UTMP": utmp }),
+        arguments,
     )
 }
 
@@ -487,4 +496,116 @@ fn a_folder_the_view_keeps_is_left_for_this_computer() {
     assert!(answer.get("failed_step").is_none(), "{answer}");
     assert!(!claude.join(format!("file-history/{SESSION}")).exists());
     assert!(record.exists() && subagent.exists());
+}
+
+/// A conversation in a library project folder whose record and subagent's record cannot be
+/// deleted (`EACCES`), as a Windows computer's view refuses them over sshfs, and a checkpoint
+/// that can; the two folders that refuse.
+#[cfg(unix)]
+fn refused_conversation(claude: &Path) -> [std::path::PathBuf; 2] {
+    let project = claude.join("projects/-mnt-cm-host-c-Users-me-app");
+    let subagents = project.join(format!("{SESSION}/subagents"));
+    for path in [
+        project.join(format!("{SESSION}.jsonl")),
+        subagents.join("agent-1.jsonl"),
+        claude.join(format!("file-history/{SESSION}/abc@v1")),
+    ] {
+        touch(&path);
+    }
+    let folders = [project, subagents];
+    set_writable(&folders, false);
+    folders
+}
+
+#[cfg(unix)]
+fn set_writable(folders: &[std::path::PathBuf], is_writable: bool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = if is_writable { 0o700 } else { 0o500 };
+    for folder in folders {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    }
+}
+
+/// A `/proc/self/mountinfo` in `at` with `folder`'s device mounted from `filesystem` `source`.
+#[cfg(unix)]
+fn mountinfo(at: &Path, folder: &Path, filesystem: &str, source: &str) -> std::path::PathBuf {
+    // The device as the helper writes it, which differs between macOS and Linux.
+    let output = cm_platform::std_child_output(
+        Command::new("python3")
+            .arg("-I")
+            .arg("-c")
+            .arg("import os, sys; d = os.lstat(sys.argv[1]).st_dev; print(f'{os.major(d)}:{os.minor(d)}')")
+            .arg(folder),
+    )
+    .unwrap();
+    assert!(output.status.success());
+    let device = String::from_utf8(output.stdout).unwrap();
+    let path = at.join("mountinfo");
+    fs::write(
+        &path,
+        format!(
+            "22 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw,errors=remount-ro\n\
+             40 22 0:0 / /mnt/cm rw,nosuid,nodev,relatime shared:20 - fuse.sshfs cm:/ rw,allow_other\n\
+             41 22 {} /conversations /home/u/.claude/projects rw,nosuid,relatime shared:20 master:7 - {filesystem} {source} rw\n",
+            device.trim()
+        ),
+    )
+    .unwrap();
+    path
+}
+
+/// Removes `SESSION` with `mounts` as the helper's mountinfo; its answer.
+#[cfg(unix)]
+fn remove_mounted(home: &Path, mounts: &Path) -> serde_json::Value {
+    let (is_ok, output) = helper_with(
+        home,
+        &serde_json::json!({ "MOUNTINFO": mounts }),
+        &["remove", SESSION],
+    );
+    assert!(is_ok, "{output}");
+    serde_json::from_str(&output).unwrap()
+}
+
+/// Over a Windows computer's share, sshfs reports the view's refusal as `EACCES`: those
+/// records are left for this computer to remove, as `EPERM` ones are on a Mac.
+#[cfg(unix)]
+#[test]
+fn a_refusal_through_a_windows_share_is_left_for_this_computer() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("home");
+    let claude = home.join(".claude");
+    let refusing = refused_conversation(&claude);
+    let mounts = mountinfo(folder.path(), &refusing[0], "fuse.sshfs", "cm:/");
+
+    let answer = remove_mounted(&home, &mounts);
+    set_writable(&refusing, true);
+    assert_eq!(answer["failed"], 0, "{answer}");
+    assert_eq!(answer["kept"], 2, "{answer}");
+    assert_eq!(answer["removed"], 1, "{answer}");
+    assert!(answer.get("failed_step").is_none(), "{answer}");
+    assert!(!claude.join(format!("file-history/{SESSION}")).exists());
+    assert!(refusing[0].join(format!("{SESSION}.jsonl")).exists());
+    assert!(refusing[1].join("agent-1.jsonl").exists());
+}
+
+/// `EACCES` on Linux's own disk, or on a share that is not this computer's, is a failure: the
+/// records are not even tried, so deleting again finishes.
+#[cfg(unix)]
+#[test]
+fn a_refusal_anywhere_else_is_a_failure() {
+    for (filesystem, source) in [("ext4", "/dev/vda2"), ("fuse.sshfs", "me@elsewhere:/")] {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join("home");
+        let refusing = refused_conversation(&home.join(".claude"));
+        let mounts = mountinfo(folder.path(), &refusing[0], filesystem, source);
+
+        let answer = remove_mounted(&home, &mounts);
+        set_writable(&refusing, true);
+        assert_eq!(answer["failed"], 1, "{source}: {answer}");
+        assert_eq!(answer["kept"], 0, "{source}: {answer}");
+        assert_eq!(answer["failed_step"], "projects", "{source}: {answer}");
+        assert_eq!(answer["failed_error"], "EACCES", "{source}: {answer}");
+        assert!(refusing[0].join(format!("{SESSION}.jsonl")).exists());
+    }
 }
