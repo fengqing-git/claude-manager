@@ -28,6 +28,7 @@ mod events;
 mod fake_chats;
 mod feedback;
 mod folder_health;
+mod folder_move;
 mod free_name;
 mod guard;
 mod guest_browser;

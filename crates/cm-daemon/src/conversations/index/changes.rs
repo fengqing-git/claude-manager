@@ -159,6 +159,19 @@ impl FolderChanges {
         self.lock()
             .retain(|_, known| now.saturating_duration_since(known.used_at) < unused);
     }
+
+    /// Stops watching `folder` now. On Windows a stream keeps its folder open, and nothing
+    /// above an open folder can be moved. Blocking: the stream's thread is joined.
+    pub(super) fn forget(&self, folder: &Path) {
+        // Taken out first, so the stream stops after the lock is let go.
+        let stopped = self.lock().remove(folder);
+        drop(stopped);
+    }
+
+    #[cfg(test)]
+    fn is_watching(&self, folder: &Path) -> bool {
+        self.lock().contains_key(folder)
+    }
 }
 
 /// Whether an event may change a list read from `root`: one about a project folder, a
@@ -236,5 +249,41 @@ mod tests {
             assert!(event(deep, flag));
             assert!(event("", flag));
         }
+    }
+
+    #[test]
+    fn forgetting_a_folder_stops_only_its_watch() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = directory.path().join("first");
+        let second = directory.path().join("second");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        let changes = FolderChanges::default();
+        assert!(changes.mark(&[&first, &second], Instant::now()).is_some());
+
+        changes.forget(&first);
+
+        assert!(!changes.is_watching(&first));
+        assert!(changes.is_watching(&second));
+        assert!(changes.mark(&[&first], Instant::now()).is_some());
+        assert!(changes.is_watching(&first), "a later list watches it again");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_watched_folder_keeps_the_folder_above_it_from_moving_until_forgotten() {
+        let directory = tempfile::tempdir().unwrap();
+        let account = directory.path().join("account");
+        let conversations = account.join("conversations");
+        fs::create_dir_all(&conversations).unwrap();
+        let trashed = directory.path().join("trashed");
+        let changes = FolderChanges::default();
+        assert!(changes.mark(&[&conversations], Instant::now()).is_some());
+
+        let refused = fs::rename(&account, &trashed).unwrap_err();
+        assert_eq!(refused.raw_os_error(), Some(5), "access denied: {refused}");
+
+        changes.forget(&conversations);
+        fs::rename(&account, &trashed).unwrap();
     }
 }
