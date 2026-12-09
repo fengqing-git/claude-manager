@@ -34,6 +34,16 @@ the program's `licenses/patches/`, which `package.py` installs in
   with "Oops: divide error" in `cpuid4_cache_lookup_regs()` (issue #3, Ryzen
   7 7840H, Windows build 26300). See `docs/windows/BUILD.md`, "AMD cache
   leaves".
+- `0005-windows-whpx-nested-virt-non-fatal.patch` is upstream QEMU commit
+  1ef95675a414 ("whpx: i386: make nested virtualisation init failure
+  non-fatal", merged after 11.1.0), unchanged. With the kernel irqchip, QEMU
+  11.1 turns on nested virtualization whenever WHPX reports
+  `NestedVirtSupport`, and exits if `WHvSetPartitionProperty()` refuses it.
+  Windows 11 23H2 with Hyper-V and VBS on refused it with
+  `WHV_E_UNKNOWN_PROPERTY` (0x80370302), so the account's Linux never
+  started (issue #10). The failure is now a warning and QEMU carries on
+  without nested virtualization. See `docs/windows/BUILD.md`, "Nested
+  virtualization refused".
 
 ## Why DiscardVirtualMemory
 
@@ -156,6 +166,10 @@ A map that fails after an unmap aborts QEMU, since the guest could no longer
 reach that memory.
 
 ## After updating QEMU
+
+Drop patch 0005 once the locked commit contains upstream 1ef95675a414 (a
+failure to turn on nested virtualization in `whpx_accel_init()` is then
+already a warning).
 
 Check that patch 0004 is still needed: whether upstream's WHPX CPUID exit
 list now covers 0x80000005 and 0x80000006, and whether the CPU model still
