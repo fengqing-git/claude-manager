@@ -1,0 +1,32 @@
+whpx: i386: make nested virtualisation init failure non-fatal
+
+Backport of upstream QEMU commit 1ef95675a41468efb03f2834d3008f9f4cc7180a
+(Mohamed Mediouni, merged into master on 2026-12-08, after 11.1.0;
+https://gitlab.com/qemu-project/qemu/-/work_items/4383), unchanged.
+
+With the kernel irqchip, which is the default, QEMU 11.1 turns on nested
+virtualization whenever WHvGetCapability(ProcessorFeaturesBanks) reports
+NestedVirtSupport, and stops if WHvSetPartitionProperty() refuses it. Some
+hosts report the feature but refuse the property: on Windows 11 23H2 (build
+22631, Core i7-1165G7, Hyper-V and VBS on) it fails with
+WHV_E_UNKNOWN_PROPERTY (0x80370302), so QEMU exited before the account's
+Linux could start (issue #10). Upstream saw the same on CPUs too old for
+Windows 11.
+
+Report the failure as a warning and carry on without nested virtualization,
+which nothing in Claude Manager's guests uses. Hosts that accept the property
+behave exactly as before.
+
+--- a/target/i386/whpx/whpx-all.c
++++ b/target/i386/whpx/whpx-all.c
+@@ -3239,9 +3239,7 @@
+             &prop,
+             sizeof(WHV_PARTITION_PROPERTY));
+             if (FAILED(hr)) {
+-                error_report("WHPX: Failed to enable nested virtualization, hr=%08lx", hr);
+-                ret = -EINVAL;
+-                goto error;
++                warn_report("WHPX: Failed to enable nested virtualization, hr=%08lx", hr);
+         }
+     }
+ 
