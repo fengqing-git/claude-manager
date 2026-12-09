@@ -217,6 +217,8 @@ impl PhoneSession for Session {
         messages.extend(self.take_list_events(streams, queued));
         let queued = queued_bytes + messages.iter().map(message_len).sum::<usize>();
         messages.extend(self.take_panel_events(streams, queued));
+        let queued = queued_bytes + messages.iter().map(message_len).sum::<usize>();
+        messages.extend(self.take_terminal_events(streams, queued));
         while let Ok((chat, push)) = self.pushes.receiver.try_recv() {
             let Some(batch) = self.batch_of(&chat, push) else {
                 continue;
@@ -235,6 +237,14 @@ impl PhoneSession for Session {
         for chat in chats {
             self.stop_following(&chat);
         }
+    }
+
+    fn attach_terminal(&mut self, ready: super::terminal::Ready) {
+        Session::attach_terminal(self, ready);
+    }
+
+    fn close_terminals(&mut self, terminals: Vec<String>) {
+        Session::close_terminals(self, terminals);
     }
 
     fn is_forgotten(&self) -> bool {

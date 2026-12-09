@@ -3,8 +3,8 @@ use cm_proto::TeamRoleAvatar;
 use cm_remote::api as phone;
 use cm_remote::api::CrewCommandText;
 use cm_remote::api::limits::{
-    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_TEMPLATE_CHARS,
-    MAX_CREW_TEMPLATE_PARTS,
+    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_READ_FOLDERS,
+    MAX_CREW_TEMPLATE_CHARS, MAX_CREW_TEMPLATE_PARTS,
 };
 
 use super::text::Places;
@@ -27,11 +27,10 @@ impl View {
             spare_worktrees,
             member_commands,
             machine_command,
-            // Settings of this computer's, kept and shown only there.
-            member_read_folders: _,
-            dashboard_command: _,
-            leads_open_goals: _,
-            max_open_goals: _,
+            member_read_folders,
+            dashboard_command,
+            leads_open_goals,
+            max_open_goals,
         } = project;
         let places = self.places();
         // What runs on this computer is shown verbatim, and set only there.
@@ -51,6 +50,7 @@ impl View {
             machine_command: machine_command.as_deref().map(CrewCommandText::of),
             keep_merged_worktrees: *keep_merged_worktrees,
             spare_worktrees: *spare_worktrees,
+            dashboard: dashboard_command.as_deref().map(CrewCommandText::of),
         };
         self.shown(phone::CrewProject {
             id: id.clone(),
@@ -73,6 +73,14 @@ impl View {
             created_at: *created_at,
             updated_at: *updated_at,
             workflow: Some(Box::new(workflow)),
+            leads_open_goals: Some(*leads_open_goals),
+            max_open_goals: Some(*max_open_goals),
+            // Paths of this computer: a phone reads each as any folder, and changes none.
+            read_folders: member_read_folders
+                .iter()
+                .take(MAX_CREW_READ_FOLDERS)
+                .map(|path| self.folder(path))
+                .collect(),
         })
     }
 

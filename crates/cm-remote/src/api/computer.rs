@@ -27,6 +27,15 @@ pub enum PhoneFeature {
     /// `inbox`, `watch` and `job`. A phone without it gets each new value as the nearest it
     /// knows, and none of the new fields or events.
     Crew2,
+    /// 協作 as the computer shows it since its third phone version (`remote.md`, 第三期契約):
+    /// what the computer's own app added after `crew2` (new goals its 駕駛員 opened, the handover
+    /// page, any of several files, the flow, the dashboard, the decisions, …). It includes
+    /// `crew2`: asking for it asks for that too. A phone without it gets each value as a phone
+    /// with `crew2` alone reads it ([`ForCrew2Phone`](super::ForCrew2Phone)).
+    Crew3,
+    /// A conversation's terminal (`chatTerminal.*`), and the switch for it in
+    /// [`ComputerInfo::capabilities`]: a phone without it is never told of that switch.
+    ChatTerminal,
     /// One a newer phone or computer added.
     #[serde(other)]
     Unknown,
@@ -34,15 +43,29 @@ pub enum PhoneFeature {
 
 impl PhoneFeature {
     /// Every one this version knows.
-    pub const ALL: &[PhoneFeature] = &[PhoneFeature::Crew2];
+    pub const ALL: &[PhoneFeature] = &[
+        PhoneFeature::Crew2,
+        PhoneFeature::Crew3,
+        PhoneFeature::ChatTerminal,
+    ];
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
-    /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`.
+    /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`. Asking for `crew3` asks for
+    /// `crew2` too, and `crew3` is given only along with `crew2`.
     pub fn granted(asked: &[PhoneFeature], served: &[PhoneFeature]) -> Vec<PhoneFeature> {
-        Self::ALL
+        let is_asked = |feature: PhoneFeature| {
+            asked.contains(&feature)
+                || (feature == PhoneFeature::Crew2 && asked.contains(&PhoneFeature::Crew3))
+        };
+        let given: Vec<PhoneFeature> = Self::ALL
             .iter()
             .copied()
-            .filter(|feature| asked.contains(feature) && served.contains(feature))
+            .filter(|feature| is_asked(*feature) && served.contains(feature))
+            .collect();
+        let has_crew2 = given.contains(&PhoneFeature::Crew2);
+        given
+            .into_iter()
+            .filter(|feature| *feature != PhoneFeature::Crew3 || has_crew2)
             .collect()
     }
 }

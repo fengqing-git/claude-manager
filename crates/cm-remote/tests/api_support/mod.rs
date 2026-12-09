@@ -3,7 +3,9 @@
 
 pub mod chat;
 pub mod crew;
+pub mod crew3;
 pub mod list;
+pub mod terminal;
 
 use std::fmt::Debug;
 
@@ -222,6 +224,8 @@ pub fn sound_requests() -> Vec<ApiRequest> {
     requests.extend(crew::sound_requests());
     requests.extend(list::sound_requests());
     requests.extend(chat::sound_requests());
+    requests.extend(terminal::sound_requests());
+    requests.extend(crew3::sound_requests());
     requests.sort_by_key(|request| {
         cm_remote::api::Method::ALL
             .iter()
@@ -336,6 +340,9 @@ pub struct FakeComputer {
     pub visible: Option<Visible>,
     pub prefs: Option<NotificationPrefs>,
     pub is_forgotten: bool,
+    /// What was asked of a terminal, and the terminals it follows for the session.
+    pub terminal: Vec<ApiRequest>,
+    pub terminals: Vec<String>,
 }
 
 impl Computer for FakeComputer {
@@ -700,5 +707,50 @@ impl Computer for FakeComputer {
     fn unwatch_panel(&mut self) {
         self.calls.push("unwatchPanel");
         self.watched_panel = None;
+    }
+
+    fn open_terminal(
+        &mut self,
+        request: cm_remote::api::OpenChatTerminal,
+    ) -> Result<cm_remote::api::TerminalOpening, ApiError> {
+        self.calls.push("openTerminal");
+        if request.chat != chat() {
+            return Err(ApiError::NotFound {
+                what: Missing::Conversation,
+            });
+        }
+        self.terminal.push(ApiRequest::OpenChatTerminal(request));
+        if !self.terminals.iter().any(|one| one == terminal::TERMINAL) {
+            self.terminals.push(terminal::TERMINAL.to_owned());
+        }
+        Ok(terminal::opening())
+    }
+
+    fn close_terminal(&mut self, terminal: &str) {
+        self.calls.push("closeTerminal");
+        self.terminals.retain(|one| one != terminal);
+    }
+
+    fn resync_terminal(&mut self, _terminal: &str) -> Result<(), ApiError> {
+        self.calls.push("resyncTerminal");
+        Ok(())
+    }
+
+    fn press_terminal_keys(
+        &mut self,
+        request: cm_remote::api::PressTerminalKeys,
+    ) -> Result<(), ApiError> {
+        self.calls.push("keys");
+        self.terminal.push(ApiRequest::PressTerminalKeys(request));
+        Ok(())
+    }
+
+    fn send_to_terminal(
+        &mut self,
+        request: cm_remote::api::SendToTerminal,
+    ) -> Result<(), ApiError> {
+        self.calls.push("paste");
+        self.terminal.push(ApiRequest::SendToTerminal(request));
+        Ok(())
     }
 }

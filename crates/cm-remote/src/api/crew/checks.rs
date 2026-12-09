@@ -8,8 +8,8 @@ use super::validate::{
 };
 use super::words::CrewClosedHow;
 use super::{
-    AnswerCrewAsk, ApproveCrewCommand, CancelCrewWatch, CleanCrewOldWorktrees, CrewAgentsQuery,
-    CrewBatch, CrewBatchAction, CrewDigestQuery, CrewHandInStep, CrewJobsQuery, CrewMachinesQuery,
+    AnswerCrewAsk, CancelCrewWatch, CleanCrewOldWorktrees, CrewAgentsQuery, CrewBatch,
+    CrewBatchAction, CrewDigestQuery, CrewHandInStep, CrewJobsQuery, CrewMachinesQuery,
     CrewOldWorktreesQuery, CrewReviewCommentsQuery, CrewTaskDiffQuery, CrewWatchesQuery,
     CrewWorktreesQuery, DismissCrewAsk, ForkCrewTask, GetCrewInbox, HandInCrewTask, NewCrewMember,
     OpenCrewGoalAnew, RemoveCrewWorktree, SendBackCrewReview, SetCrewAgentChoice, StopCrewJob,
@@ -23,7 +23,7 @@ use crate::api::limits::{
 };
 
 /// No control character but a line break or a tab.
-fn plain(field: &str, text: &str) -> Result<(), ApiError> {
+pub(super) fn plain(field: &str, text: &str) -> Result<(), ApiError> {
     check(
         !text
             .chars()
@@ -45,7 +45,7 @@ fn words(field: &str, text: &str, most: usize) -> Result<(), ApiError> {
 }
 
 /// A note said along with an action: when given, as [`words`].
-fn note(field: &str, text: Option<&str>) -> Result<(), ApiError> {
+pub(super) fn note(field: &str, text: Option<&str>) -> Result<(), ApiError> {
     text.map_or(Ok(()), |text| words(field, text, MAX_CREW_REASON_BYTES))
 }
 
@@ -159,11 +159,6 @@ reads! {
     DismissCrewAsk { dismiss => {
         goal(&dismiss.goal)?;
         key("ask", &dismiss.ask)
-    } }
-    ApproveCrewCommand { approve => {
-        task(&approve.task)?;
-        key("question", &approve.question)?;
-        note("note", approve.note.as_deref())
     } }
     CrewDigestQuery { query => {
         project(&query.project)?;

@@ -1,0 +1,42 @@
+.points {
+  display: grid;
+  gap: 10px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.point {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+}
+
+.glyph {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: var(--radius-item);
+  color: var(--color-accent-ink);
+  background: var(--color-tint-info);
+}
+
+.glyph svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+/* What makes the switch dangerous wears the warning color, as the switch itself does. */
+.point[data-tone="warn"] .glyph {
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+}
+
+/* The first line sits level with the middle of its glyph. */
+.text {
+  padding-top: 4px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}

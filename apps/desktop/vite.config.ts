@@ -13,6 +13,14 @@ const errorCatalogs = fileURLToPath(new URL('../../crates/cm-proto/locales', imp
 const slashRoutes = fileURLToPath(
   new URL('../../crates/cm-daemon/src/remote/api/slash_routes.json', import.meta.url),
 );
+// What a command's words say members can change: the phone's core reads the same table.
+const commandRisk = fileURLToPath(
+  new URL('../../crates/cm-crew-news/command_risk.json', import.meta.url),
+);
+// Each kind of crew news as the daemon says it, which the phone's core is tested by too.
+const newsLines = fileURLToPath(
+  new URL('../../crates/cm-crew-news/newsLines.json', import.meta.url),
+);
 
 export default defineConfig({
   plugins: [react(), xtermUnderFrozenPrototype()],
@@ -26,13 +34,15 @@ export default defineConfig({
       '@': source,
       '@errors': errorCatalogs,
       '@slashRoutes': slashRoutes,
+      '@commandRisk': commandRisk,
+      '@newsLines': newsLines,
     },
   },
   clearScreen: false,
   server: {
     port: 1420,
     strictPort: true,
-    fs: { allow: ['.', errorCatalogs, slashRoutes] },
+    fs: { allow: ['.', errorCatalogs, slashRoutes, commandRisk, newsLines] },
   },
   build: {
     target: 'safari18',

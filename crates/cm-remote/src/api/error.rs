@@ -100,6 +100,18 @@ pub enum BusyReason {
     /// terminal, where Claude Code asks it now. The answer was not taken; keep it, and say to
     /// answer at the computer. Older phones read it as `Unknown`.
     Expired,
+    /// What the computer's third phone version added for a terminal; only a phone given
+    /// `chatTerminal` calls what answers them. The keys or text name an earlier `claude` of the
+    /// conversation than the one in the terminal now: nothing was pressed.
+    TerminalChanged,
+    /// The computer is reading the terminal itself (a mode switch, an image, a dialog) and did
+    /// not finish within three seconds: nothing was pressed. Try again.
+    ScreenBusy,
+    /// The program in the terminal has bracketed paste off, so text would run line by line:
+    /// nothing was pasted.
+    NoPaste,
+    /// As many terminals as a session, the phone or the computer may have are open.
+    Terminals,
     #[serde(other)]
     Unknown,
 }
@@ -154,6 +166,9 @@ pub enum Missing {
     Agent,
     /// A file a task changed, by the id `crew.taskDiff` lists it with.
     File,
+    /// A terminal of this session's (`chatTerminal.*`); only a phone given `chatTerminal` is
+    /// told of one.
+    Terminal,
     #[serde(other)]
     Unknown,
 }

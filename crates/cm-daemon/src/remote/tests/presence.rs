@@ -39,6 +39,7 @@ const SEND: Raised = Raised {
     answer: false,
     full_access: false,
     start_stop: false,
+    terminal: false,
 };
 
 async fn started() -> Harness {
@@ -99,6 +100,7 @@ fn switches(
         can_answer: answer,
         can_use_full_access: full,
         can_start_stop: None,
+        can_use_terminal: None,
     }
 }
 
@@ -351,6 +353,7 @@ async fn turning_any_switch_on_asks_once_and_turning_one_off_does_not() {
         answer: true,
         full_access: true,
         start_stop: false,
+        terminal: false,
     };
     assert_eq!(
         harness.presence.reasons()[asked..],
@@ -404,6 +407,7 @@ async fn each_switch_turned_on_alone_asks_for_itself() {
         answer,
         full_access,
         start_stop: false,
+        terminal: false,
     };
     let each = [
         (
@@ -584,6 +588,7 @@ async fn an_answer_counts_only_for_the_request_it_was_given_for() {
             answer: true,
             full_access: false,
             start_stop: false,
+            terminal: false,
         },
     ))
     .await;

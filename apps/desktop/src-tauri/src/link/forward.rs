@@ -273,6 +273,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             ChatRunningTasksGet,
             RemoteNoticeDismiss,
             RemotePhoneSignOut,
+            RemotePhoneTerminalEnd,
         ]
     )
 }

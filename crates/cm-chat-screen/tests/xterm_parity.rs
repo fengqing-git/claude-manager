@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{ALL, Tape, whole, xterm_tail};
+use common::{ALL, PROBES_READ_OTHERWISE, Tape, whole, xterm_tail};
 
 /// The checkpoints where the tails differ, as "label: vt100 | xterm".
 fn differences(tape: &Tape) -> Vec<(String, String)> {
@@ -36,25 +36,6 @@ fn every_transcribed_real_cli_screen_reads_as_xterm_reads_it() {
     assert_eq!(tape.checkpoint_count(), 75);
 }
 
-/// The probes where vt100 and xterm read differently. Wider emoji and VS16 sequences come from
-/// vt100's newer width table, which the CLI's own frame does not use.
-const KNOWN: [&str; 14] = [
-    "C1 controls as UTF-8",
-    "DEC line drawing charset",
-    "VS16 emoji filling a row",
-    "VS16 emoji, then a column move",
-    "autowrap off",
-    "combining marks",
-    "insert mode",
-    "newer emoji filling a row",
-    "newer emoji, then a column move",
-    "orphaned right half at the row end",
-    "pending wrap then CUU",
-    "pending wrap then backspace",
-    "replacement character",
-    "zero width characters",
-];
-
 #[test]
 fn the_probes_differ_only_where_known() {
     let tape = Tape::read("probes-80x24");
@@ -63,5 +44,10 @@ fn the_probes_differ_only_where_known() {
         .map(|(label, _)| label)
         .collect();
     labels.sort_unstable();
-    assert_eq!(labels, KNOWN, "of {} probes", tape.checkpoint_count());
+    assert_eq!(
+        labels,
+        PROBES_READ_OTHERWISE,
+        "of {} probes",
+        tape.checkpoint_count()
+    );
 }

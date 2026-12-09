@@ -38,8 +38,8 @@ struct Asked {
 }
 
 impl Crew {
-    /// `crew.handover`.
-    pub(in crate::crew) async fn handover(&self, goal: &str) -> Result<CrewHandover, ApiError> {
+    /// `crew.handover`, at the app or on a phone.
+    pub(crate) async fn handover(&self, goal: &str) -> Result<CrewHandover, ApiError> {
         let (mut page, _) = self.handover_facts(goal).await?;
         if let Some(lead) = self.lead() {
             let kept = lead.handover(goal).await;

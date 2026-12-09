@@ -403,7 +403,7 @@ async fn follow(
             event = events.recv() => {
                 // What `computer.get` gave may change while the phone watches.
                 if let Some(view) = &mut view {
-                    view.crew2 = super::is_crew2(&given);
+                    view.see(super::sight_of(&given));
                 }
                 let mut state = locked(&state);
                 let is_due = match (event, &view) {

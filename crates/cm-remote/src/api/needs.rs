@@ -18,14 +18,18 @@
 //! What changes a conversation beyond a message needs all four switches wherever it stands: a
 //! slash command, the effort, and starting a sub-session Claude asked for (`remote.md`, 第二期
 //! 契約). Skipping a card needs only the switch to answer.
+//!
+//! Moving a permission card to the terminal leaves it to be answered there, with keys: it needs
+//! what the terminal needs, every switch that acts and the terminal's own (`remote.md`, 第三期
+//! 契約), in whatever mode the conversation works.
 
 use cm_chat_proto::{
     CardAnswer, ChatAction, PermissionDecision, PermissionModeId, PlanDecision, is_slash_command,
 };
 
 use super::capability::{
-    ANSWER, ANSWER_WITH_FULL_ACCESS, PhoneCapabilities, PhoneCapability, SEND, SEND_AND_ANSWER,
-    SEND_AND_ANSWER_WITH_FULL_ACCESS,
+    ANSWER, ANSWER_WITH_FULL_ACCESS, CHAT_TERMINAL, PhoneCapabilities, PhoneCapability, SEND,
+    SEND_AND_ANSWER, SEND_AND_ANSWER_WITH_FULL_ACCESS,
 };
 use super::error::ApiError;
 
@@ -91,9 +95,8 @@ pub fn answer_capabilities(answer: &CardAnswer) -> &'static [PhoneCapability] {
             }
         },
         CardAnswer::SubSession { is_started: true } => SEND_AND_ANSWER_WITH_FULL_ACCESS,
-        CardAnswer::Question { .. }
-        | CardAnswer::SubSession { is_started: false }
-        | CardAnswer::Terminal => ANSWER,
+        CardAnswer::Terminal => CHAT_TERMINAL,
+        CardAnswer::Question { .. } | CardAnswer::SubSession { is_started: false } => ANSWER,
         CardAnswer::Plan { decision } => match decision {
             PlanDecision::Approve { then } if !mode_needs_full_access(*then) => ANSWER,
             PlanDecision::KeepPlanning { .. } => ANSWER,
@@ -114,8 +117,11 @@ pub fn capabilities_in_mode(
     action: &ChatAction,
     current: PermissionModeId,
 ) -> &'static [PhoneCapability] {
-    if action_capabilities(action) == SEND_AND_ANSWER_WITH_FULL_ACCESS {
-        return SEND_AND_ANSWER_WITH_FULL_ACCESS;
+    let anywhere = action_capabilities(action);
+    if anywhere == SEND_AND_ANSWER_WITH_FULL_ACCESS
+        || anywhere.contains(&PhoneCapability::ChatTerminal)
+    {
+        return anywhere;
     }
     if mode_needs_full_access(current) {
         return match action {

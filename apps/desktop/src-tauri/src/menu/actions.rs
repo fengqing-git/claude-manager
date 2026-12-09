@@ -56,6 +56,9 @@ pub(crate) enum MenuCommand {
     OpenPhoneSettings,
     /// Its row about a new phone signed in to the member: 「設定 › 手機」 as well.
     OpenPhoneNotice,
+    /// Its row about phones using a conversation's terminal: 「設定 › 手機」, where their switch
+    /// turns off.
+    OpenPhoneTerminals,
     /// Its row of the tasks that need the person, while the Dock icon is hidden: 「協作」.
     OpenTeam,
     OpenApp,
@@ -78,6 +81,7 @@ impl MenuCommand {
             Self::OpenAccount(slot) => format!("{ACCOUNT_PREFIX}{slot}"),
             Self::OpenPhoneSettings => OPEN_PHONE_SETTINGS.to_owned(),
             Self::OpenPhoneNotice => "phoneNotice".to_owned(),
+            Self::OpenPhoneTerminals => "phoneTerminals".to_owned(),
             Self::OpenTeam => OPEN_TEAM.to_owned(),
             Self::OpenApp => "openApp".to_owned(),
             Self::StopAll => "stopAll".to_owned(),
@@ -94,6 +98,7 @@ impl MenuCommand {
         let command = match id {
             OPEN_PHONE_SETTINGS => Self::OpenPhoneSettings,
             "phoneNotice" => Self::OpenPhoneNotice,
+            "phoneTerminals" => Self::OpenPhoneTerminals,
             OPEN_TEAM => Self::OpenTeam,
             "openApp" => Self::OpenApp,
             "stopAll" => Self::StopAll,
@@ -134,6 +139,7 @@ mod tests {
                 MenuCommand::OpenAccount(12),
                 MenuCommand::OpenPhoneSettings,
                 MenuCommand::OpenPhoneNotice,
+                MenuCommand::OpenPhoneTerminals,
                 MenuCommand::OpenTeam,
                 MenuCommand::OpenApp,
                 MenuCommand::StopAll,

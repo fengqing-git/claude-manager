@@ -13,7 +13,7 @@ use super::avatar::AccountAvatarQuery;
 use super::chat::check_new_worktree;
 use super::codec::{DecodeError, PhoneRequest, parse, parse_chat};
 use super::command::PhoneCommand;
-use super::computer::{GetComputer, StartAccount, WatchComputer};
+use super::computer::{GetComputer, PhoneFeature, StartAccount, WatchComputer};
 use super::conversation::{Forget, ListFolders, ResumeConversation, StartConversation, Visible};
 use super::crew;
 use super::error::ApiError;
@@ -83,6 +83,11 @@ fn check_phone_action(action: &ChatAction, granted: &Granted) -> Result<(), ApiE
             answer: CardAnswer::SubSession { .. },
             ..
         } => require(granted, Capability::SubSessions, "subSession"),
+        // Moving a card to the terminal leaves it to be answered there, with keys.
+        ChatAction::Answer {
+            answer: CardAnswer::Terminal,
+            ..
+        } if granted.has_feature(PhoneFeature::ChatTerminal) => Ok(()),
         ChatAction::Answer {
             answer: CardAnswer::Terminal,
             ..
@@ -220,10 +225,21 @@ impl PhoneRequest for PhoneCommand {
         let rest = serde_json::to_vec(&value).map_err(DecodeError::Malformed)?;
         let command: ChatCommand = parse_chat(&rest)?;
         check_phone_action(&command.action, granted)?;
-        // Slash commands and skipping a question card need what the session was given.
-        command
-            .check_rights(&granted.chat_rights())
-            .map_err(DecodeError::Chat)?;
+        // Slash commands and skipping a question card need what the session was given. The
+        // chat contract lets only a terminal's own viewer move a card to the terminal: a phone
+        // given the terminal may too, as long as it names no viewer.
+        let mut rights = granted.chat_rights();
+        let is_to_terminal = matches!(
+            command.action,
+            ChatAction::Answer {
+                answer: CardAnswer::Terminal,
+                ..
+            }
+        );
+        if is_to_terminal && command.viewer.is_none() {
+            rights.push(Capability::Terminal);
+        }
+        command.check_rights(&rights).map_err(DecodeError::Chat)?;
         if seen.is_some() && !matches!(command.action, ChatAction::Answer { .. }) {
             return Err(ApiError::invalid("seen").into());
         }

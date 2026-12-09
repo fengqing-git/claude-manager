@@ -14,6 +14,7 @@ use super::event::{ApiEvent, ComputerEvent, SessionEvent};
 use super::followed::{Followed, Observed, Resync};
 use super::list::{ListChanges, WatchList};
 use super::method::{ApiRequest, ApiResponse, Call, Method};
+use super::terminal::TerminalEvent;
 use crate::channel::{Event, Message, RequestId, Response};
 use crate::rpc::Requests;
 
@@ -43,6 +44,8 @@ struct Pending<T> {
     list: Option<WatchList>,
     /// What a `chat.watchPanel` asked to follow.
     panel: Option<WatchChatPanel>,
+    /// The terminal a `chatTerminal.close` or `chatTerminal.resync` is about.
+    terminal: Option<String>,
     origin: Origin<T>,
 }
 
@@ -75,6 +78,11 @@ pub enum Delivery {
     CrewTask(CrewTaskEvents),
     List(ListChanges),
     Panel(PanelChanges),
+    /// An event of the terminal `terminal`; after `ended` it says nothing more.
+    ChatTerminal {
+        terminal: String,
+        event: TerminalEvent,
+    },
     /// Events went missing: send this; its answer comes back as [`Reply::Resynced`].
     Resync(Message),
     Dropped,
@@ -100,6 +108,11 @@ impl fmt::Debug for Delivery {
             Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
             Self::List(_) => formatter.write_str("List(..)"),
             Self::Panel(_) => formatter.write_str("Panel(..)"),
+            Self::ChatTerminal { terminal, event } => formatter
+                .debug_struct("ChatTerminal")
+                .field("terminal", terminal)
+                .field("event", event)
+                .finish(),
             Self::Resync(message) => formatter.debug_tuple("Resync").field(message).finish(),
             Self::Dropped => formatter.write_str("Dropped"),
         }
@@ -194,6 +207,9 @@ impl<T> PhoneClient<T> {
             Observed::Deliver(ApiEvent::CrewTask(batch)) => Delivery::CrewTask(batch),
             Observed::Deliver(ApiEvent::List(changes)) => Delivery::List(changes),
             Observed::Deliver(ApiEvent::Panel(changes)) => Delivery::Panel(changes),
+            // A terminal's events come with the terminal they are of.
+            Observed::Deliver(ApiEvent::ChatTerminal(_)) => Delivery::Dropped,
+            Observed::Terminal { terminal, event } => Delivery::ChatTerminal { terminal, event },
             Observed::Resync(resync) => {
                 let request = match resync {
                     Resync::Computer => ApiRequest::WatchComputer(WatchComputer {}),
@@ -203,6 +219,7 @@ impl<T> PhoneClient<T> {
                     Resync::CrewTask(follow) => ApiRequest::FollowCrewTask(follow),
                     Resync::List(watch) => ApiRequest::WatchList(watch),
                     Resync::Panel(watch) => ApiRequest::WatchPanel(watch),
+                    Resync::Terminal(resync) => ApiRequest::ResyncChatTerminal(resync),
                 };
                 match self.start(request, Origin::Resync, deadline) {
                     Ok((_, message)) => Delivery::Resync(message),
@@ -285,7 +302,8 @@ impl<T> PhoneClient<T> {
     ) -> Result<(RequestId, Message), ClientError> {
         let body = request.encode()?;
         let method = request.method();
-        let (mut chat, mut task, mut list, mut panel) = (None, None, None, None);
+        let (mut chat, mut task, mut list, mut panel, mut terminal) =
+            (None, None, None, None, None);
         match request {
             ApiRequest::OpenChat(open) => chat = Some((open.chat, open.epoch)),
             ApiRequest::CloseChat(close) => chat = Some((close.chat, None)),
@@ -293,6 +311,8 @@ impl<T> PhoneClient<T> {
             ApiRequest::UnfollowCrewTask(unfollow) => task = Some(unfollow.task),
             ApiRequest::WatchList(watch) => list = Some(watch),
             ApiRequest::WatchPanel(watch) => panel = Some(watch),
+            ApiRequest::CloseChatTerminal(close) => terminal = Some(close.terminal),
+            ApiRequest::ResyncChatTerminal(resync) => terminal = Some(resync.terminal),
             _ => {}
         }
         let pending = Pending {
@@ -301,12 +321,14 @@ impl<T> PhoneClient<T> {
             task,
             list,
             panel,
+            terminal,
             origin,
         };
         Ok(self.requests.start(method.name(), body, deadline, pending))
     }
 
     fn apply(&mut self, pending: &Pending<T>, result: &Result<ApiResponse, CallError>) {
+        self.apply_terminal(pending, result);
         if let Some(task) = &pending.task {
             match result {
                 Ok(ApiResponse::FollowCrewTask(following)) => {
@@ -362,6 +384,38 @@ impl<T> PhoneClient<T> {
             // A conversation that cannot be opened again is no longer followed.
             (Err(_), Some((chat, _))) if matches!(pending.origin, Origin::Resync) => {
                 self.followed.unfollow_chat(chat);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl<T> PhoneClient<T> {
+    fn apply_terminal(&mut self, pending: &Pending<T>, result: &Result<ApiResponse, CallError>) {
+        match (result, &pending.terminal) {
+            (Ok(ApiResponse::OpenChatTerminal(opened)), _) => {
+                self.followed.follow_terminal(
+                    opened.terminal.clone(),
+                    opened.subscription_id(),
+                    opened.sequence,
+                );
+            }
+            (Ok(ApiResponse::ResyncChatTerminal(watching)), Some(terminal)) => {
+                self.followed.follow_terminal(
+                    terminal.clone(),
+                    watching.subscription_id(),
+                    watching.sequence,
+                );
+            }
+            (Ok(ApiResponse::CloseChatTerminal(_)), Some(terminal)) => {
+                self.followed.unfollow_terminal(terminal);
+            }
+            // A terminal that cannot be followed again no longer is.
+            (Err(_), Some(terminal))
+                if pending.method == Method::ResyncChatTerminal
+                    && matches!(pending.origin, Origin::Resync) =>
+            {
+                self.followed.unfollow_terminal(terminal);
             }
             _ => {}
         }

@@ -26,6 +26,7 @@ use crate::api::list::WatchList;
 use crate::api::method::{ApiRequest, ApiResponse, Method};
 use crate::api::notification::NotificationPrefs;
 use crate::api::options::{AccountOptions, AccountOptionsQuery};
+use crate::api::terminal::{OpenChatTerminal, PressTerminalKeys, SendToTerminal, TerminalOpening};
 use crate::api::upload::{BeginImage, UploadedCrewImage, UploadedImage};
 
 /// What the daemon does for one phone. Each method answers at once; whatever takes longer
@@ -209,6 +210,45 @@ pub trait Computer {
         Err(ApiError::unsupported(NOT_YET))
     }
     fn unwatch_panel(&mut self) {}
+    /// `chatTerminal.open`: follows the terminal of the conversation `request` names for this
+    /// session, without becoming one of its viewers and without resizing it. Must refuse one this
+    /// phone may not see, one whose terminal it does not hold (`unsupported{notHosted}`), and
+    /// past the phone's or its own limit (`busy{terminals}`). The dispatcher numbers the stream;
+    /// the first event sent on it is a `screen`. Asked again for the same conversation, it
+    /// answers with the same terminal. A computer that does not serve the terminal leaves its
+    /// methods out.
+    fn open_terminal(&mut self, request: OpenChatTerminal) -> Result<TerminalOpening, ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported(NOT_YET))
+    }
+    /// The session follows `terminal` no more: it closed it, or it ended.
+    fn close_terminal(&mut self, terminal: &str) {
+        let _ = terminal;
+    }
+    /// `chatTerminal.resync` of a terminal the session follows: the next event of its stream is
+    /// a fresh `screen`.
+    fn resync_terminal(&mut self, terminal: &str) -> Result<(), ApiError> {
+        let _ = terminal;
+        Err(ApiError::unsupported(NOT_YET))
+    }
+    /// `chatTerminal.keys` of a terminal the session follows. In the same step as it writes to
+    /// the terminal, must check again this phone's switches at that moment, that the opening is
+    /// still followed, that `generation` is the terminal's (`busy{terminalChanged}`), and that
+    /// `n` is past the last taken (then it presses nothing and answers as done); and must wait
+    /// while it reads the screen itself, at most
+    /// [`TERMINAL_SCREEN_WAIT`](crate::api::limits::TERMINAL_SCREEN_WAIT) (`busy{screenBusy}`).
+    /// Must record how many keys.
+    fn press_terminal_keys(&mut self, request: PressTerminalKeys) -> Result<(), ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported(NOT_YET))
+    }
+    /// `chatTerminal.send`: as `press_terminal_keys`, and once per `key`; the text goes in as
+    /// one bracketed paste (`busy{noPaste}` while the program has it off). Must record it
+    /// without the text.
+    fn send_to_terminal(&mut self, request: SendToTerminal) -> Result<(), ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported(NOT_YET))
+    }
 }
 
 /// What a computer answers for a method of this contract it does not serve yet.

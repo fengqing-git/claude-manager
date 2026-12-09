@@ -6,8 +6,8 @@
 use cm_proto as local;
 use cm_remote::api as phone;
 use cm_remote::api::limits::{
-    CREW_LINE_BYTES, CREW_PATH_BYTES, MAX_CREW_EVIDENCE, MAX_CREW_HOLDERS, MAX_CREW_REPORT_FILES,
-    MAX_CREW_SCOPE,
+    CREW_LINE_BYTES, CREW_PATH_BYTES, MAX_CREW_CONDITION_FILES, MAX_CREW_EVIDENCE,
+    MAX_CREW_HOLDERS, MAX_CREW_REPORT_FILES, MAX_CREW_SCOPE,
 };
 
 use super::text::Places;
@@ -167,7 +167,12 @@ impl View {
         }
     }
 
+    /// What a phone with `crew2` reads of it; a phone with `crew3` reads it whole.
     pub(crate) fn watch(&self, watch: &local::CrewWatch) -> phone::CrewWatch {
+        self.shown_to_crew2(self.watch_made(watch))
+    }
+
+    fn watch_made(&self, watch: &local::CrewWatch) -> phone::CrewWatch {
         let local::CrewWatch {
             id,
             project,
@@ -227,17 +232,13 @@ impl View {
             local::CrewCondition::Job { job } => phone::CrewCondition::Job {
                 job: super::work::job_id(job),
             },
-            // A phone has no word for several files: it reads them as one, named together.
-            local::CrewCondition::Files { paths } => phone::CrewCondition::File {
-                path: cm_chat_proto::limits::cut_bytes(
-                    &paths
-                        .iter()
-                        .map(|path| self.relative(project, worktree, path))
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    CREW_PATH_BYTES,
-                )
-                .to_owned(),
+            // A phone without `crew3` reads them as one, named together (`ForCrew2Phone`).
+            local::CrewCondition::Files { paths } => phone::CrewCondition::Files {
+                paths: paths
+                    .iter()
+                    .take(MAX_CREW_CONDITION_FILES)
+                    .map(|path| self.relative(project, worktree, path))
+                    .collect(),
             },
         }
     }

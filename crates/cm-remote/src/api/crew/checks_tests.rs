@@ -4,7 +4,7 @@ use super::*;
 use crate::api::limits::{
     MAX_CREW_BATCH, MAX_CREW_MESSAGE_BYTES, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_TEMPLATE_PARTS,
 };
-use crate::api::{AddCrewMember, UpdateCrewProject};
+use crate::api::{AddCrewMember, ApproveCrewCommand, UpdateCrewProject};
 
 const PROJECT: &str = "g1a2b3";
 const GOAL: &str = "o1a2b3";

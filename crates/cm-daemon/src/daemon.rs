@@ -60,6 +60,8 @@ pub(crate) struct Daemon {
     pub(crate) remote: crate::remote::Remote,
     /// The accounts as the phones' overview shows them.
     pub(crate) remote_accounts: Arc<crate::remote::accounts::DaemonAccounts>,
+    /// The conversations' terminals phones have open.
+    pub(crate) phone_terminals: Arc<crate::remote::api::terminal::Room>,
     /// The conversations the daemon runs itself, for the app's windows and the phones.
     pub(crate) chat: Arc<crate::chat::ChatService>,
     chat_archive: Arc<crate::chat::DaemonArchive>,
@@ -162,6 +164,7 @@ fn start_remote(
     parts: &DaemonParts,
     chat: &Arc<crate::chat::ChatService>,
     crews: &Arc<crate::remote::crew::daemon::DaemonCrews>,
+    terminals: &Arc<crate::remote::api::terminal::Room>,
 ) -> (
     crate::remote::Remote,
     Arc<crate::remote::api::machine::daemon::DaemonMachine>,
@@ -214,6 +217,7 @@ fn start_remote(
         crews: Arc::clone(crews) as Arc<dyn crate::remote::crew::Crews>,
         lists: feeds,
         answers: crate::remote::api::Answers::default(),
+        terminals: Arc::clone(terminals),
     });
     let remote = Remote::start(Setup {
         server: Arc::new(server::AuthServer(Arc::clone(&parts.auth))),
@@ -310,8 +314,9 @@ impl Daemon {
             parts.events.clone(),
             crew.answered(),
         ));
+        let phone_terminals = Arc::new(crate::remote::api::terminal::Room::default());
         let (remote, machine, desk_input, remote_accounts, remote_lists) =
-            start_remote(&parts, &chat, &remote_crews);
+            start_remote(&parts, &chat, &remote_crews, &phone_terminals);
         let closing = CancellationToken::new();
         {
             let (closing, cores) = (closing.clone(), Arc::clone(&parts.proxy_cores));
@@ -342,6 +347,7 @@ impl Daemon {
             chat_hosts,
             remote,
             remote_accounts,
+            phone_terminals,
             chat,
             chat_archive,
             desk_input,

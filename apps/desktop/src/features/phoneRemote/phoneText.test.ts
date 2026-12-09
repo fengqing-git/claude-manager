@@ -28,6 +28,8 @@ function phone(overrides: Partial<PairedPhone> = {}): PairedPhone {
     canAnswer: true,
     canUseFullAccess: false,
     canStartStop: false,
+    canUseTerminal: false,
+    hasTerminalApp: true,
     ...overrides,
   };
 }

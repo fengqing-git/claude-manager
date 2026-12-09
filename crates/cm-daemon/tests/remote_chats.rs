@@ -75,5 +75,7 @@ mod sub_sessions;
 #[allow(dead_code)]
 #[path = "chat_runner/support.rs"]
 mod support;
+#[path = "remote_chats/terminal.rs"]
+mod terminal;
 #[path = "remote_chats/together.rs"]
 mod together;

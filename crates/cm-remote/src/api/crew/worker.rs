@@ -60,6 +60,21 @@ pub struct CrewWorker {
     /// Claude Code's own. Absent where the account was never read, and of an agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<EngineId>,
+    /// `crew3`: an agent whose model families each have their own usage: the families at their
+    /// limit while the agent as a whole works on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub family_rests: Vec<CrewFamilyRest>,
+}
+
+/// One model family of an agent at its limit.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrewFamilyRest {
+    /// As its usage names it (`Claude/GPT`): untrusted words, on one line.
+    #[serde(default)]
+    pub family: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Timestamp>,
 }
 
 /// How one sign-in of a worker stands.
@@ -110,6 +125,9 @@ pub struct CrewQuota {
     #[serde(default)]
     pub is_stale: bool,
     pub observed_at: Timestamp,
+    /// `crew3`: when it runs out at the rate its recent readings rise, if before it resets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_out_at: Option<Timestamp>,
 }
 
 /// `crew.memberChoices`: what a card of `worker` may choose.

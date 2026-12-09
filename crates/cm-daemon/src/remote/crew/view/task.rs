@@ -6,7 +6,7 @@ use cm_remote::api::limits::{
 };
 
 use super::text::Places;
-use super::{MAX_FILE_BYTES, View, account, name_of, words, worker};
+use super::{MAX_FILE_BYTES, View, account, inbox, name_of, words, worker};
 
 /// Tasks another waits for, and capacities it takes, a phone is shown.
 const MAX_LISTED: usize = 50;
@@ -70,7 +70,7 @@ impl View {
             review: _,
             standing: _,
             hand_in: _,
-            result: _,
+            result,
             last_tool: _,
             last_output_at: _,
             build_queue: _,
@@ -110,6 +110,7 @@ impl View {
                 self.wait_more(task, wait, shown)
             }),
             question: question.as_ref().map(|question| {
+                let is_command = question.kind == Some(CrewQuestionKind::Command);
                 let shown = phone::CrewQuestion {
                     id: question.id.clone(),
                     text: places.text(&question.text, CREW_QUESTION_BYTES),
@@ -130,6 +131,16 @@ impl View {
                     at: question.at,
                     kind: None,
                     command: None,
+                    summary: question
+                        .summary
+                        .as_deref()
+                        .filter(|_| is_command)
+                        .map(|summary| inbox::said_summary(places, summary)),
+                    passed_on: question
+                        .passed_on
+                        .as_ref()
+                        .filter(|_| is_command)
+                        .map(|passed_on| inbox::said_passed_on(places, passed_on)),
                 };
                 Self::question_more(question, shown)
             }),
@@ -151,6 +162,7 @@ impl View {
                 by: words::actor(closed.by),
                 at: closed.at,
                 keeps_worktree: closed.keeps_worktree,
+                landed_at: closed.landed_at,
             }),
             depends_on: depends_on.iter().take(MAX_LISTED).cloned().collect(),
             uses: uses
@@ -176,6 +188,7 @@ impl View {
             settled_at: *settled_at,
             since: *since,
             notes: self.notes(task, places),
+            result: result.map(words::task_result),
         }
     }
 

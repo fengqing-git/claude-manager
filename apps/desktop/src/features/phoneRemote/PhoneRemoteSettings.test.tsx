@@ -136,7 +136,7 @@ describe('設定 › 手機', () => {
     expect(within(old).getByText('已登出會員')).toBeInTheDocument();
     const tester = await row('測試機');
     expect(
-      within(tester).getByText(whole('Android · 完整訪問權限、可啟停帳號 · 在線')),
+      within(tester).getByText(whole('Android · 完整訪問權限與終端機、可啟停帳號 · 在線')),
     ).toBeInTheDocument();
     const tablet = await row('家裡的平板');
     expect(within(tablet).getByText('只能看')).toBeInTheDocument();
@@ -320,7 +320,7 @@ describe('設定 › 手機', () => {
     expect(within(activity).getByText('已拒絕')).toBeInTheDocument();
     expect(within(activity).getAllByText(/^Work · /)).not.toHaveLength(0);
     expect(within(activity).queryByText('配對')).toBeNull();
-    await user.click(within(activity).getByRole('button', { name: '顯示全部（16）' }));
+    await user.click(within(activity).getByRole('button', { name: '顯示全部（21）' }));
     expect(within(activity).getByText('配對')).toBeInTheDocument();
     expect(within(activity).getByText('停止帳號')).toBeInTheDocument();
     expect(within(activity).getByText('失敗')).toBeInTheDocument();
@@ -447,8 +447,8 @@ describe('設定 › 手機', () => {
     await user.click(await screen.findByRole('button', { name: 'Zoe 的 iPhone' }));
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).getAllByRole('switch')).toEqual(
-      ['送出訊息', '回答核准與提問', '使用完整訪問權限', '啟動與停止帳號'].map((name) =>
-        within(sheet).getByRole('switch', { name }),
+      ['送出訊息', '回答核准與提問', '使用完整訪問權限', '使用終端機', '啟動與停止帳號'].map(
+        (name) => within(sheet).getByRole('switch', { name }),
       ),
     );
     const send = within(sheet).getByRole('switch', { name: '送出訊息' });
@@ -561,7 +561,7 @@ describe('設定 › 手機', () => {
     unmount();
   });
 
-  it('turns off full access with 回答核准與提問 and says why', async () => {
+  it('turns off full access and the terminal with 回答核准與提問 and says why', async () => {
     const { user, unmount } = setup('limitReached');
     await user.click(await screen.findByRole('button', { name: '測試機' }));
     const sheet = await screen.findByRole('dialog');
@@ -570,8 +570,11 @@ describe('設定 › 手機', () => {
     expect(fullAccess).toBeChecked();
     await user.click(answers);
     await waitFor(() => expect(fullAccess).not.toBeChecked());
-    expect(await screen.findByText('也關掉了「使用完整訪問權限」')).toBeInTheDocument();
+    expect(
+      await screen.findByText('也關掉了「使用完整訪問權限」與「使用終端機」'),
+    ).toBeInTheDocument();
     expect(screen.getByText('完整訪問權限要先開著「回答核准與提問」。')).toBeInTheDocument();
+    expect(within(sheet).getByRole('switch', { name: '使用終端機' })).not.toBeChecked();
     unmount();
   });
 

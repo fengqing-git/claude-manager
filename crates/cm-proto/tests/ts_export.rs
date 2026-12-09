@@ -475,6 +475,7 @@ fn exports_typescript_bindings() {
     export::<DesktopAppOpened>(&config, write);
     export::<DesktopInstallProgress>(&config, write);
     export::<cm_proto::ChatHost>(&config, write);
+    export::<cm_proto::ChatHostPhone>(&config, write);
     export::<cm_proto::ChatHostQuery>(&config, write);
     export::<cm_proto::NewChatHost>(&config, write);
     export::<cm_proto::UpdateChatHost>(&config, write);
@@ -493,6 +494,7 @@ fn exports_typescript_bindings() {
     export::<cm_proto::PhoneNotice>(&config, write);
     export::<cm_proto::PhoneNoticeKind>(&config, write);
     export::<cm_proto::PhoneNoticeTarget>(&config, write);
+    export::<cm_proto::PhoneTerminalTarget>(&config, write);
     export::<cm_proto::PairedPhone>(&config, write);
     export::<cm_proto::PhoneName>(&config, write);
     export::<cm_proto::PhonePlatform>(&config, write);

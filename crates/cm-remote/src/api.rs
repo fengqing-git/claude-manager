@@ -1,7 +1,9 @@
 //! The contract a phone and its computer follow inside a [`Channel`](crate::Channel): the methods
 //! a phone calls to remote-control the chat conversations and 協作 on the computer, the events it
 //! follows, and what both carry. Nothing here reaches past them: no method carries a path to
-//! read, a command to run, terminal bytes or any setting of the computer.
+//! read, a command to run or any setting of the computer. A conversation's terminal is the one
+//! place a phone sees and types raw bytes, only when the computer gave it the terminal
+//! (`chatTerminal`, third version), and only as keys by name and text pasted whole.
 //!
 //! Bodies are UTF-8 JSON in camelCase, as in `cm-chat-proto`, whose types they carry wherever the
 //! chat contract has one. A request or a response is at most [`limits::MAX_BODY_BYTES`]; whatever
@@ -23,8 +25,8 @@
 //!
 //! Subscription 0 ([`SESSION_STREAM`]) carries [`SessionEvent`]s from the session's start;
 //! `computer.watch`, `accounts.watch`, `crew.watch`, `list.watch`, `chat.watchPanel`,
-//! `crew.followTask` and `chat.open` each answer with a subscription and the sequence number of
-//! its next event. Sequence numbers count up by one from 1. When
+//! `crew.followTask`, `chat.open` and `chatTerminal.open` each answer with a subscription and the
+//! sequence number of its next event. Sequence numbers count up by one from 1. When
 //! [`Subscriptions`](crate::Subscriptions) reports a gap, the phone sends the request that
 //! opened the stream again, which answers with the same subscription, a fresh starting point and
 //! the sequence to follow from: `computer.watch` (then `computer.get` and `chat.list` again), or
@@ -57,6 +59,7 @@ mod quota;
 mod rate;
 mod seen;
 mod streams;
+mod terminal;
 mod upload;
 mod uploads;
 mod validate;
@@ -123,6 +126,16 @@ pub use crew::{
     StopCrewJob, StopCrewTask, UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember,
     UpdateCrewProject, WatchCrew, mark_hidden,
 };
+// What the computer's third phone version added to 協作 (`crew3`).
+pub use crew::{
+    CrewAdvice, CrewBranchHealth, CrewBranchState, CrewChatSeats, CrewDashboard,
+    CrewDashboardProblem, CrewDashboardProblemKind, CrewDashboardQuery, CrewDashboardStatus,
+    CrewDecision, CrewDecisions, CrewDecisionsQuery, CrewDisk, CrewDueReminder, CrewDueStage,
+    CrewFamilyRest, CrewFlow, CrewFlowStage, CrewFlowStep, CrewHandover, CrewHandoverAnswer,
+    CrewHandoverMerge, CrewHandoverNote, CrewHandoverPlan, CrewMetric, CrewMetricBetter,
+    CrewMetricDay, CrewMetricFault, CrewPassedOn, CrewTaskResult, CrewUrgency, ForCrew2Phone,
+    GetCrewFlow, GetCrewHandover,
+};
 pub use dispatch::{CapabilitiesApplied, Computer, Dispatcher};
 pub use error::{ApiError, BusyReason, Missing, OpenPlace};
 pub use event::{
@@ -148,7 +161,12 @@ pub use quota::{
 };
 pub use rate::{RateClass, RateLimits};
 pub use seen::SeenDigest;
-pub use streams::Streams;
+pub use streams::{EndedTerminal, Streams};
+pub use terminal::{
+    CHAT_TERMINAL, CloseChatTerminal, NOT_HOSTED, OpenChatTerminal, PressTerminalKeys,
+    ResyncChatTerminal, SendToTerminal, TerminalEndReason, TerminalEvent, TerminalKey,
+    TerminalOpened, TerminalOpening,
+};
 pub use upload::{
     BeginImage, CancelImage, FinishImage, ImagePart, ImageParts, ImageUpload, OutgoingCrewImage,
     OutgoingImage, PartReceived, UploadedCrewImage, UploadedImage, running_hash,

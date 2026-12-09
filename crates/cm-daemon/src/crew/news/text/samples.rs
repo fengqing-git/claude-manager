@@ -7,8 +7,7 @@ use serde_json::Value;
 
 use super::*;
 
-const LINES: &str =
-    include_str!("../../../../../../apps/desktop/src/features/claudeChat/crew/newsLines.json");
+const LINES: &str = include_str!("../../../../../cm-crew-news/newsLines.json");
 const BOUNDARY: &str = "0123456789ab";
 
 fn texts(texts: &[&str]) -> Vec<String> {

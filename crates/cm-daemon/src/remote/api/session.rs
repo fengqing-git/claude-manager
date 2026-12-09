@@ -9,10 +9,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat_proto::{
-    AddChatImage, CHAT_PROTOCOL, ChatCommandResult, ChatHello, ChatHelloReply, ChatImageAdded,
-    ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListPage, ChatListQuery,
-    ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery, MIN_CHAT_PROTOCOL,
-    MarkChatSeen, OpenChat,
+    AddChatImage, CHAT_PROTOCOL, Capability, ChatCommandResult, ChatHello, ChatHelloReply,
+    ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListPage,
+    ChatListQuery, ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery,
+    MIN_CHAT_PROTOCOL, MarkChatSeen, OpenChat,
 };
 use cm_proto::RemoteOutcome;
 use cm_remote::RequestId;
@@ -21,9 +21,10 @@ use cm_remote::api::{
     AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginCrewImage, BeginImage,
     ChatResumed, Computer, ComputerInfo, ComputerPlatform, CrewImageAdded, CrewProject, Folder,
     FolderList, FollowCrewTask, GetAccountDetail, Granted, ListFolders, Method, Missing,
-    NotificationPrefs, PhoneCapabilities, PhoneCapability, PhoneCommand, ResumeConversation,
-    SetCrewMemberImage, StartAccount, StartConversation, StopAccount, UploadedCrewImage,
-    UploadedImage, Visible, WatchChatPanel, WatchList, limits, mode_needs_full_access,
+    NotificationPrefs, PhoneCapabilities, PhoneCapability, PhoneCommand, PhoneFeature,
+    ResumeConversation, SetCrewMemberImage, StartAccount, StartConversation, StopAccount,
+    UploadedCrewImage, UploadedImage, Visible, WatchChatPanel, WatchList, limits,
+    mode_needs_full_access,
 };
 use tokio::task::AbortHandle;
 
@@ -74,6 +75,8 @@ pub(crate) struct Session {
     pub(super) crew: super::crew::CrewSession,
     pub(super) list: super::list::ListSession,
     pub(super) panel: super::panel::PanelSession,
+    /// The terminals it follows (`chatTerminal.open`).
+    pub(super) terminals: super::terminal::Openings,
     is_forgotten: bool,
 }
 
@@ -101,6 +104,7 @@ impl Session {
             crew: super::crew::CrewSession::default(),
             list: super::list::ListSession::default(),
             panel: super::panel::PanelSession::default(),
+            terminals: super::terminal::Openings::default(),
             is_forgotten: false,
         }
     }
@@ -228,6 +232,13 @@ impl Session {
             Ok(ApiRequest::RemoveWorktree(remove)) => {
                 (Action::Worktree, Some(remove.account), None)
             }
+            Ok(ApiRequest::OpenChatTerminal(open)) => (
+                Action::TerminalOpen,
+                Some(open.chat.instance),
+                Some(open.chat.session),
+            ),
+            Ok(ApiRequest::PressTerminalKeys(_)) => (Action::TerminalKeys, None, None),
+            Ok(ApiRequest::SendToTerminal(_)) => (Action::TerminalSend, None, None),
             Ok(request) => match super::crew::logged(&request) {
                 Some((action, subject)) => (action, None, subject),
                 None => return,
@@ -256,6 +267,10 @@ pub(super) fn viewer_of(
 ) -> PhoneViewer {
     let mut capabilities = viewer_capabilities(allowed.contains(PhoneCapability::FullAccess));
     capabilities.extend(given.chat().iter().copied());
+    // Not asked for in its hello: it comes with what 協作 of the third version shows.
+    if given.has_feature(PhoneFeature::Crew3) {
+        capabilities.push(Capability::Crew3);
+    }
     PhoneViewer {
         phone,
         name: name.to_owned(),
@@ -286,6 +301,14 @@ impl Computer for Session {
 
     fn granted(&mut self, granted: &Granted) {
         *self.given.lock().unwrap_or_else(PoisonError::into_inner) = granted.clone();
+        let words = granted
+            .features()
+            .iter()
+            .filter_map(|feature| serde_json::to_value(feature).ok())
+            .filter_map(|word| word.as_str().map(str::to_owned))
+            .collect();
+        self.shared.notes.set_features(self.phone, words);
+        self.wake.wake();
     }
 
     fn describe(&mut self, _hello: &ChatHello) -> Result<ComputerInfo, ApiError> {
@@ -678,10 +701,59 @@ impl Computer for Session {
     fn unwatch_panel(&mut self) {
         self.serve_unwatch_panel();
     }
+
+    fn open_terminal(
+        &mut self,
+        request: cm_remote::api::OpenChatTerminal,
+    ) -> Result<cm_remote::api::TerminalOpening, ApiError> {
+        self.serve_open_terminal(request)
+    }
+
+    fn close_terminal(&mut self, terminal: &str) {
+        self.serve_close_terminal(terminal);
+    }
+
+    fn resync_terminal(&mut self, terminal: &str) -> Result<(), ApiError> {
+        self.serve_resync_terminal(terminal)
+    }
+
+    fn press_terminal_keys(
+        &mut self,
+        request: cm_remote::api::PressTerminalKeys,
+    ) -> Result<(), ApiError> {
+        self.serve_press_terminal_keys(request)
+    }
+
+    fn send_to_terminal(
+        &mut self,
+        request: cm_remote::api::SendToTerminal,
+    ) -> Result<(), ApiError> {
+        self.serve_send_to_terminal(request)
+    }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
         self.shared.notes.session_ended(self.phone);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a call of 駕駛員's tools came to reads as the third version says only for a phone
+    /// whose session was given `crew3`: no hello asks for it.
+    #[test]
+    fn a_phone_given_crew3_views_a_conversation_with_it() {
+        let phone = PhoneId::new_v4();
+        let allowed = PhoneCapabilities::all();
+        let given = |features: &[PhoneFeature]| {
+            let granted = Granted::new(&[], &[], features, served::FEATURES);
+            viewer_of(phone, "Phone", &allowed, &granted).capabilities
+        };
+        assert!(given(&[PhoneFeature::Crew2, PhoneFeature::Crew3]).contains(&Capability::Crew3));
+        assert!(!given(&[PhoneFeature::Crew2]).contains(&Capability::Crew3));
+        assert!(!given(&[]).contains(&Capability::Crew3));
     }
 }

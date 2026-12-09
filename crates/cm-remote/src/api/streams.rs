@@ -15,6 +15,10 @@ use super::limits::{
 use super::list::ListChanges;
 use crate::channel::{Body, Event, Message, SubscriptionId};
 
+mod terminal;
+
+pub use terminal::EndedTerminal;
+
 const FIRST_SEQUENCE: u64 = 1;
 
 /// The computer's side of one session's streams: which it sends, under which subscription, and
@@ -30,6 +34,8 @@ pub struct Streams {
     list: Option<Stream>,
     panel: Option<Stream>,
     tasks: HashMap<String, Stream>,
+    /// Each open terminal by its id.
+    terminals: HashMap<String, terminal::TerminalStream>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -50,6 +56,7 @@ impl Default for Streams {
             list: None,
             panel: None,
             tasks: HashMap::new(),
+            terminals: HashMap::new(),
         }
     }
 }
@@ -336,7 +343,8 @@ impl Streams {
         self.chats.keys()
     }
 
-    /// Stops every stream but the session's; returns the conversations that were open.
+    /// Stops every stream but the session's, terminals' too, which end without a word: see
+    /// [`Streams::end_terminals`]. Returns the conversations that were open.
     pub fn close_all(&mut self) -> Vec<ChatRef> {
         self.computer = None;
         self.accounts = None;
@@ -344,6 +352,7 @@ impl Streams {
         self.list = None;
         self.panel = None;
         self.tasks.clear();
+        self.terminals.clear();
         self.chats.drain().map(|(chat, _)| chat).collect()
     }
 

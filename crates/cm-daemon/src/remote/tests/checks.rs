@@ -141,6 +141,7 @@ async fn auto_and_bypass_need_the_switch_to_answer_as_well() {
             can_answer: Some(false),
             can_use_full_access: Some(true),
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap_err();

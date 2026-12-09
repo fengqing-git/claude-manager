@@ -226,6 +226,7 @@ async fn pairs_a_phone_serves_it_and_removes_it() {
             can_answer: None,
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap_err();
@@ -239,6 +240,7 @@ async fn pairs_a_phone_serves_it_and_removes_it() {
             can_answer: Some(false),
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap_err();
@@ -252,6 +254,7 @@ async fn pairs_a_phone_serves_it_and_removes_it() {
             can_answer: Some(false),
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();
@@ -265,6 +268,7 @@ async fn pairs_a_phone_serves_it_and_removes_it() {
         can_answer: can_use_full_access.then_some(true),
         can_use_full_access: Some(can_use_full_access),
         can_start_stop: None,
+        can_use_terminal: None,
     };
     let from_elsewhere = setup
         .client
@@ -483,6 +487,7 @@ async fn only_the_app_s_windows_change_phone_remote_control() {
             can_answer: None,
             can_use_full_access: Some(true),
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .map(drop),

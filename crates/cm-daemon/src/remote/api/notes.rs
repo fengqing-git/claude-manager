@@ -35,6 +35,9 @@ pub(crate) struct Notes {
     notes: Mutex<HashMap<PhoneId, Note>>,
     /// Phones whose preferences changed since the subsystem last saved them.
     changed: Mutex<HashSet<PhoneId>>,
+    /// What phones asked for beyond the first version in a `computer.get` since the subsystem
+    /// last saved it, as the contract words it.
+    features: Mutex<HashMap<PhoneId, Vec<String>>>,
 }
 
 impl Notes {
@@ -66,6 +69,26 @@ impl Notes {
     /// What the phone said in a session since the daemon started; `None` before it did.
     pub(crate) fn prefs(&self, phone: PhoneId) -> Option<NotificationPrefs> {
         self.notes().get(&phone)?.prefs.clone()
+    }
+
+    /// What `phone` was given beyond the first version in its last `computer.get`.
+    pub(crate) fn set_features(&self, phone: PhoneId, features: Vec<String>) {
+        self.features
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(phone, features);
+    }
+
+    /// The features phones were given since the last time, to save with their rows.
+    pub(crate) fn take_features(&self) -> Vec<(PhoneId, Vec<String>)> {
+        let mut features: Vec<(PhoneId, Vec<String>)> = self
+            .features
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drain()
+            .collect();
+        features.sort_unstable_by_key(|(phone, _)| *phone);
+        features
     }
 
     pub(crate) fn take_changed(&self) -> Vec<PhoneId> {

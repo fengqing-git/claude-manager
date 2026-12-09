@@ -179,6 +179,7 @@ async fn a_phone_that_only_looks_reads_the_list_but_changes_nothing() {
             can_answer: None,
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();

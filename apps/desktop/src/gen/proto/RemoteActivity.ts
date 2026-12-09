@@ -11,4 +11,9 @@ export type RemoteActivity = { at: string, action: RemoteAction, instance?: Inst
 /**
  * The Claude Code session id; of an action in 協作, the id of what it was about.
  */
-conversation?: string, outcome: RemoteOutcome, };
+conversation?: string, outcome: RemoteOutcome, 
+/**
+ * How many, for an action that counts: the keys of [`RemoteAction::TerminalKeys`], the size
+ * class of [`RemoteAction::TerminalSend`].
+ */
+amount?: number, };

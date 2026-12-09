@@ -32,6 +32,7 @@ pub(crate) async fn allow_full_access(computer: &Computer, phone: &PhoneLink) {
         can_answer: None,
         can_use_full_access: Some(true),
         can_start_stop: None,
+        can_use_terminal: None,
     };
     computer
         .served

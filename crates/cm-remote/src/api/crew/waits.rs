@@ -44,6 +44,13 @@ pub enum CrewCondition {
         #[serde(default)]
         job: String,
     },
+    /// `crew3`: any one of the files appears or changes; at most
+    /// [`MAX_CREW_CONDITION_FILES`](crate::api::limits::MAX_CREW_CONDITION_FILES), each relative
+    /// as `file`'s.
+    Files {
+        #[serde(default)]
+        paths: Vec<String>,
+    },
     /// A kind a newer computer added.
     #[default]
     #[serde(other)]

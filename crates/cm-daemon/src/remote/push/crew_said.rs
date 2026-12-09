@@ -132,7 +132,7 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 goal: goal.id,
                 task: String::new(),
                 member: String::new(),
-                need: PushCrewNeed::Question,
+                need: decision_need(own),
                 words: None,
                 own: Some(own),
                 alert: None,
@@ -262,6 +262,20 @@ fn task_need(task: &CrewTask) -> Option<PushCrewNeed> {
     })
 }
 
+/// What a goal's decision waits for, as the computer words it: an older phone reads each but a
+/// question as any need.
+fn decision_need(own: Own) -> PushCrewNeed {
+    match own {
+        Own::Overdue => PushCrewNeed::AskOverdue,
+        Own::DueSoon => PushCrewNeed::AskDueSoon,
+        Own::Card => PushCrewNeed::Card,
+        Own::Report => PushCrewNeed::Report,
+        Own::NewGoal => PushCrewNeed::NewGoal,
+        Own::Lineup => PushCrewNeed::Lineup,
+        Own::Asked | Own::Command => PushCrewNeed::Question,
+    }
+}
+
 fn goal_need(need: CrewGoalNeed) -> PushCrewNeed {
     match need {
         CrewGoalNeed::AskFirst => PushCrewNeed::AskFirst,
@@ -281,5 +295,28 @@ fn worker_need(problem: cm_proto::CrewProblem) -> PushCrewNeed {
         Problem::VersionNotAllowed => PushCrewNeed::VersionNotAllowed,
         Problem::NeedsAuthorization => PushCrewNeed::NeedsAuthorization,
         Problem::CannotStart | Problem::OrgSettings => PushCrewNeed::CannotStart,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A phone of the third version words a goal's decision as the computer does; an older one
+    /// reads each need but a question as one it does not know, and words it as any.
+    #[test]
+    fn a_decision_says_what_it_waits_for() {
+        let needs = [
+            (Own::Overdue, PushCrewNeed::AskOverdue),
+            (Own::DueSoon, PushCrewNeed::AskDueSoon),
+            (Own::Card, PushCrewNeed::Card),
+            (Own::Asked, PushCrewNeed::Question),
+            (Own::Report, PushCrewNeed::Report),
+            (Own::NewGoal, PushCrewNeed::NewGoal),
+            (Own::Lineup, PushCrewNeed::Lineup),
+        ];
+        for (own, need) in needs {
+            assert_eq!(decision_need(own), need, "{own:?}");
+        }
     }
 }

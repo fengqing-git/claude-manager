@@ -48,7 +48,13 @@ pub(super) fn logged(request: &ApiRequest) -> Option<(Action, Option<String>)> {
         ApiRequest::CancelCrewWatch(cancel) => (Action::CrewWatch, &cancel.watch),
         ApiRequest::StopCrewJob(stop) => (Action::CrewJob, &stop.project),
         ApiRequest::OpenCrewGoalAnew(open) => (Action::CrewGoal, &open.goal),
+        ApiRequest::ApproveCrewCommand(approve) if approve.always => {
+            (Action::CrewApproveAlways, &approve.task)
+        }
         ApiRequest::ApproveCrewCommand(approve) => (Action::CrewApprove, &approve.task),
+        ApiRequest::CrewDashboard(query) if query.refresh => {
+            (Action::CrewDashboard, &query.project)
+        }
         ApiRequest::RemoveCrewWorktree(remove) => (Action::CrewWorktree, &remove.project),
         ApiRequest::CleanCrewOldWorktrees(clean) => (Action::CrewWorktree, &clean.project),
         ApiRequest::SetCrewAgentChoice(set) => (Action::CrewAgent, &set.project),

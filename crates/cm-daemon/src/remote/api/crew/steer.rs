@@ -235,8 +235,8 @@ async fn approved(
         question: approve.question,
         approve: approve.approve,
         note: said_if("note", approve.note.as_deref())?,
-        // Approving the same command until the task closes is chosen only at the computer.
-        always: false,
+        // Only a session given `crew3`, and only with a yes; the person confirmed it on the phone.
+        always: approve.always && approve.approve,
     };
     let task = person::approve(crew, approve).await.map_err(local_error)?;
     Ok(ApiResponse::ApproveCrewCommand(view.task(&task)))

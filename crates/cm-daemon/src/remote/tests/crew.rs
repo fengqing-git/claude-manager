@@ -106,6 +106,9 @@ fn body(method: Method) -> Option<Value> {
         Method::SetCrewAgentChoice => {
             json!({ "project": PROJECT, "agent": "a0001", "model": "gpt-5.5" })
         }
+        Method::CrewHandover | Method::CrewFlow => json!({ "goal": GOAL }),
+        Method::CrewDecisions => json!({ "project": PROJECT, "text": "database" }),
+        Method::CrewDashboard => json!({ "project": PROJECT }),
         _ => return None,
     })
 }
@@ -134,6 +137,7 @@ async fn switches(api: &mut Api, can_send: bool, can_answer: bool, can_use_full_
             can_answer: Some(can_answer),
             can_use_full_access: Some(can_use_full_access),
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .expect("set");
@@ -144,6 +148,9 @@ async fn switches(api: &mut Api, can_send: bool, can_answer: bool, can_use_full_
 /// Calls each method of 協作: a phone with `granted` is refused exactly those that need more, for
 /// the first it lacks, and reaches the crew with the others.
 async fn each_method_asks_for_its_switches(api: &mut Api, granted: &[PhoneCapability]) {
+    // As the third phone version asks: what only `crew3` reads is read too.
+    let asked = json!({ "chat": { "protocol": 1 }, "features": ["crew2", "crew3"] });
+    api.call("computer.get", asked).await.expect("described");
     for (method, body) in methods() {
         // A phone may ask 120 times a minute.
         api.idle(Duration::from_secs(2)).await;
@@ -173,6 +180,14 @@ async fn a_phone_that_may_only_look_directs_nothing() {
     let mut api = connected().await;
     switches(&mut api, false, false, false).await;
     each_method_asks_for_its_switches(&mut api, &[PhoneCapability::View]).await;
+    // Having the dashboard's command run sooner is sending as well.
+    let refresh = json!({ "project": PROJECT, "refresh": true });
+    assert_eq!(
+        api.call("crew.dashboard", refresh).await,
+        Err(ApiError::NotAllowed {
+            capability: PhoneCapability::Send
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -26,7 +26,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use PhoneCapability::{Answer, FullAccess, Send, StartStop, View};
+use PhoneCapability::{Answer, ChatTerminal, FullAccess, Send, StartStop, View};
 
 const VIEW_SEND: &[PhoneCapability] = &[View, Send];
 const START_STOP: &[PhoneCapability] = &[View, Send, StartStop];
@@ -34,6 +34,7 @@ const VIEW_ANSWER: &[PhoneCapability] = &[View, Answer];
 const SEND_ANSWER: &[PhoneCapability] = &[View, Send, Answer];
 const SEND_ANSWER_FULL: &[PhoneCapability] = &[View, Send, Answer, FullAccess];
 const ANSWER_FULL: &[PhoneCapability] = &[View, Answer, FullAccess];
+const TERMINAL: &[PhoneCapability] = &[View, Send, Answer, FullAccess, ChatTerminal];
 
 #[derive(Debug, Clone)]
 enum Expect {
@@ -470,6 +471,39 @@ fn rows(method: Method) -> Vec<Row> {
         Method::CrewBatch => batch_rows(),
         Method::ChatSetting => setting_rows(),
         Method::BranchChat => branch_rows(),
+        Method::CrewHandover | Method::CrewFlow | Method::CrewDecisions => crew3_rows(vec![given(
+            method.name(),
+            method,
+            sound(method),
+            Expect::Needs(&[View], Some("crew")),
+        )]),
+        // Having the dashboard command run sooner is as reading the machines, which may run
+        // their status command: it needs to send.
+        Method::CrewDashboard => crew3_rows(vec![
+            given(
+                method.name(),
+                method,
+                sound(method),
+                Expect::Needs(&[View], Some("crew")),
+            ),
+            given(
+                "crew.dashboard refreshed",
+                method,
+                with(sound(method), json!({ "refresh": true })),
+                Expect::Needs(VIEW_SEND, Some("crew")),
+            ),
+            given(
+                "crew.dashboard of a path",
+                method,
+                json!({ "project": "../g1a2b3" }),
+                invalid("project"),
+            ),
+        ]),
+        Method::OpenChatTerminal
+        | Method::CloseChatTerminal
+        | Method::ResyncChatTerminal
+        | Method::PressTerminalKeys
+        | Method::SendToTerminal => terminal_rows(method),
         Method::RemoveWorktree => {
             let removes = Expect::Needs(SEND_ANSWER_FULL, Some("chat"));
             vec![
@@ -495,6 +529,187 @@ fn rows(method: Method) -> Vec<Row> {
             ]
         }
     }
+}
+
+/// Everything of a terminal needs every switch that acts and the terminal's own, and a session
+/// given it; keys, a paste and a resync need the terminal open in the session as well.
+fn terminal_rows(method: Method) -> Vec<Row> {
+    let open = (Method::OpenChatTerminal, sound(Method::OpenChatTerminal));
+    let with_open = |row: Row| Row {
+        setup: vec![open.clone()],
+        ..row
+    };
+    let reads = |name: &str, body: Value, expect: Expect| given(name, method, body, expect);
+    let missing = Expect::Refused(ApiError::NotFound {
+        what: cm_remote::api::Missing::Terminal,
+    });
+    let rows = match method {
+        Method::OpenChatTerminal => vec![
+            reads(
+                "chatTerminal.open",
+                sound(method),
+                Expect::Needs(TERMINAL, Some("openTerminal")),
+            ),
+            reads(
+                "chatTerminal.open naming a host",
+                json!({ "chat": { "instance": INSTANCE, "session": api_support::SESSION, "host": "h1" } }),
+                invalid("chat"),
+            ),
+        ],
+        // Closing ends nothing but the phone's own following: it needs no switch. Once a switch
+        // is off the terminal ended already (`a_terminal_ends_once_its_switch_goes_off`).
+        Method::CloseChatTerminal => vec![
+            reads(
+                "chatTerminal.close of one not open",
+                sound(method),
+                Expect::Needs(&[], None),
+            ),
+            reads(
+                "chatTerminal.close by a path",
+                json!({ "terminal": "../t1" }),
+                invalid("terminal"),
+            ),
+        ],
+        Method::ResyncChatTerminal => vec![
+            with_open(reads(
+                "chatTerminal.resync",
+                sound(method),
+                Expect::Needs(TERMINAL, Some("resyncTerminal")),
+            )),
+            reads(
+                "chatTerminal.resync of one not open",
+                sound(method),
+                missing.clone(),
+            ),
+        ],
+        Method::PressTerminalKeys => vec![
+            with_open(reads(
+                "chatTerminal.keys",
+                sound(method),
+                Expect::Needs(TERMINAL, Some("keys")),
+            )),
+            with_open(reads(
+                "chatTerminal.keys interrupt",
+                with(sound(method), json!({ "keys": ["interrupt"] })),
+                Expect::Needs(TERMINAL, Some("keys")),
+            )),
+            reads(
+                "chatTerminal.keys of one not open",
+                sound(method),
+                missing.clone(),
+            ),
+            reads(
+                "chatTerminal.keys none",
+                with(sound(method), json!({ "keys": [] })),
+                invalid("keys"),
+            ),
+            reads(
+                "chatTerminal.keys too many",
+                with(sound(method), json!({ "keys": vec!["up"; 17] })),
+                Expect::Refused(ApiError::TooLarge {
+                    field: "keys".to_owned(),
+                    limit: 16,
+                }),
+            ),
+            reads(
+                "chatTerminal.keys a key no version has",
+                with(sound(method), json!({ "keys": ["f1"] })),
+                invalid("body"),
+            ),
+            reads(
+                "chatTerminal.keys bytes",
+                with(sound(method), json!({ "bytes": "G1tB" })),
+                invalid("body"),
+            ),
+            reads(
+                "chatTerminal.keys numbered 0",
+                with(sound(method), json!({ "n": 0 })),
+                invalid("n"),
+            ),
+        ],
+        Method::SendToTerminal => vec![
+            with_open(reads(
+                "chatTerminal.send",
+                sound(method),
+                Expect::Needs(TERMINAL, Some("paste")),
+            )),
+            with_open(reads(
+                "chatTerminal.send a shell command",
+                with(sound(method), json!({ "text": "!git status" })),
+                Expect::Needs(TERMINAL, Some("paste")),
+            )),
+            with_open(reads(
+                "chatTerminal.send pasted only",
+                with(sound(method), json!({ "enter": false })),
+                Expect::Needs(TERMINAL, Some("paste")),
+            )),
+            reads("chatTerminal.send to one not open", sound(method), missing),
+            reads(
+                "chatTerminal.send nothing",
+                with(sound(method), json!({ "text": "" })),
+                invalid("text"),
+            ),
+            reads(
+                "chatTerminal.send without a key",
+                with(sound(method), json!({ "key": "a key" })),
+                invalid("key"),
+            ),
+        ],
+        other => panic!("{other:?} is not a terminal's"),
+    };
+    let mut all: Vec<Row> = rows
+        .iter()
+        .filter(|row| matches!(row.expect, Expect::Needs(..)))
+        .map(|row| Row {
+            setup: Vec::new(),
+            ..not_given(row, "chatTerminal")
+        })
+        .collect();
+    all.extend(rows);
+    all
+}
+
+/// `rows`, each also sent from a session not given `crew3`, refused for it.
+fn crew3_rows(rows: Vec<Row>) -> Vec<Row> {
+    let mut all: Vec<Row> = rows
+        .iter()
+        .filter(|row| matches!(row.expect, Expect::Needs(..)))
+        .map(|row| not_given(row, "crew3"))
+        .collect();
+    all.extend(rows);
+    all
+}
+
+/// What `crew3` added to requests older than it: approving for good needs what approving does,
+/// the settings of the goals leads open what the project's others do.
+fn crew3_field_rows() -> Vec<Row> {
+    let full = Expect::Needs(SEND_ANSWER_FULL, Some("crew"));
+    crew3_rows(vec![
+        given(
+            "crew.approve for good",
+            Method::ApproveCrewCommand,
+            json!({ "task": "t4k2az", "question": "q_1", "approve": true, "always": true }),
+            full.clone(),
+        ),
+        given(
+            "crew.approve refusing for good",
+            Method::ApproveCrewCommand,
+            json!({ "task": "t4k2az", "question": "q_1", "approve": false, "always": true }),
+            invalid("always"),
+        ),
+        given(
+            "crew.updateProject goals leads open",
+            Method::UpdateCrewProject,
+            json!({ "project": "g1a2b3", "leadsOpenGoals": true, "maxOpenGoals": 100 }),
+            full,
+        ),
+        given(
+            "crew.tasks of a result",
+            Method::CrewTasks,
+            json!({ "project": "g1a2b3", "result": "landed" }),
+            Expect::Needs(&[View], Some("crew")),
+        ),
+    ])
 }
 
 /// A batch that holds tasks back needs what stopping one needs; any other makes 協作 move.
@@ -958,10 +1173,11 @@ fn given_command_rows() -> Vec<Row> {
             json!({ "kind": "question", "answers": [], "isSkipped": true }),
             Expect::Needs(VIEW_ANSWER, Some("command")),
         ),
+        // A phone given the terminal may move a card to it, where it is answered with keys.
         given_answer(
             "terminal",
             json!({ "kind": "terminal" }),
-            refused_because("terminal"),
+            Expect::Needs(TERMINAL, Some("command")),
         ),
         // Skipping a card whole is not for an older phone.
         answer(
@@ -1069,6 +1285,7 @@ fn every_row() -> Vec<Row> {
     Method::ALL
         .iter()
         .flat_map(|method| rows(*method))
+        .chain(crew3_field_rows())
         .collect()
 }
 
@@ -1255,6 +1472,13 @@ fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking(
         let Expect::Needs(needs, _) = row.expect else {
             continue;
         };
+        // What one can do in a terminal is no less than what full access allows.
+        let is_terminal = row.method.name().starts_with("chatTerminal.")
+            || row.body.pointer("/action/answer/kind") == Some(&json!("terminal"));
+        if is_terminal && !needs.is_empty() {
+            assert_eq!(needs, TERMINAL, "{}", row.name);
+            continue;
+        }
         if row.method.name().starts_with("crew.") && needs.contains(&FullAccess) {
             assert_eq!(needs, SEND_ANSWER_FULL, "{}", row.name);
             continue;

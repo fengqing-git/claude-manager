@@ -1,4 +1,12 @@
-import { ChevronRight, Ellipsis, Eye, PenLine, ShieldAlert, Trash } from 'lucide-react';
+import {
+  ChevronRight,
+  Ellipsis,
+  Eye,
+  PenLine,
+  ShieldAlert,
+  SquareTerminal,
+  Trash,
+} from 'lucide-react';
 import { useId } from 'react';
 import { Button as AriaButton, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -30,22 +38,24 @@ const LEVEL_KEYS = {
   send: 'settings.phone.level.send',
   sendAndAnswer: 'settings.phone.level.sendAndAnswer',
   fullAccess: 'settings.phone.level.fullAccess',
+  terminal: 'settings.phone.level.terminal',
+} as const;
+
+const LEVEL_ICONS = {
+  viewOnly: <Eye aria-hidden="true" />,
+  fullAccess: <ShieldAlert aria-hidden="true" />,
+  terminal: <SquareTerminal aria-hidden="true" />,
 } as const;
 
 /**
- * How much the phone may do, in a word: looking only and full access carry an icon, full
- * access in the warning color wherever the phone is listed; starting and stopping accounts
- * follows when it is on.
+ * How much the phone may do, in a word: looking only, full access and the terminal carry an
+ * icon, the last two in the warning color wherever the phone is listed; starting and stopping
+ * accounts follows when it is on.
  */
 function PhoneLevelText({ phone }: { phone: PairedPhone }) {
   const { t } = useTranslation();
   const level = phoneLevel(phone);
-  const icon =
-    level === 'viewOnly' ? (
-      <Eye aria-hidden="true" />
-    ) : level === 'fullAccess' ? (
-      <ShieldAlert aria-hidden="true" />
-    ) : null;
+  const icon = level in LEVEL_ICONS ? LEVEL_ICONS[level as keyof typeof LEVEL_ICONS] : null;
   const words = t(LEVEL_KEYS[level]);
   return (
     <span className={styles.level} data-level={level}>

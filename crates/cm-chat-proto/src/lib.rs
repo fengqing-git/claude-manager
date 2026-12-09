@@ -45,7 +45,9 @@ pub use command::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatStarted,
     ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
 };
-pub use crew_call::{CrewCall, CrewCallResult, CrewCallTask, CrewTool};
+pub use crew_call::{
+    CrewCall, CrewCallDecided, CrewCallDecision, CrewCallResult, CrewCallTask, CrewTool,
+};
 pub use engine::{ClaudeEngine, EngineBlock, EngineId, EngineObstacle, EngineStanding};
 pub use event::{
     ChatEndReason, ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot, CloseChat,

@@ -1,5 +1,6 @@
 //! The terminal screen the chat feature reads, kept from the program's output with `vt100`.
 
+mod cells;
 mod escape;
 mod freshness;
 mod rows;
@@ -8,6 +9,7 @@ mod utf8;
 
 use std::num::NonZeroU16;
 
+pub use cells::{CellColor, CellLook, CellRun, Cursor, ScreenRow};
 use escape::EscapeState;
 use freshness::Freshness;
 pub use utf8::incomplete_tail as incomplete_utf8_tail;
@@ -95,9 +97,90 @@ impl Screen {
     /// sent (see `snapshot.rs` for what it leaves out). They start with a reset, are valid UTF-8,
     /// and end with the start of a character still waiting for its rest, if any.
     pub fn snapshot(&self) -> Vec<u8> {
-        let mut bytes = snapshot::snapshot(self.parser.screen()).into_bytes();
+        self.with_incomplete(snapshot::snapshot(self.parser.screen()))
+    }
+
+    /// [`Screen::snapshot`] in at most `max` bytes: the oldest rows of the scrollback are left
+    /// out, as few as it takes, and a terminal fed it has only the newest ones. When even the
+    /// screen without any scrollback is over `max`, it is that, over `max`.
+    ///
+    /// A terminal that grows taller pulls rows back out of its scrollback, so one fed this reads
+    /// as this screen after such a resize only while it kept at least as many rows as it pulls.
+    /// Finding how many rows fit draws the snapshot about log2 of the scrollback's rows times.
+    pub fn snapshot_within(&self, max: usize) -> Vec<u8> {
+        let max = max.saturating_sub(self.incomplete.len());
+        self.with_incomplete(snapshot::snapshot_within(self.parser.screen(), max))
+    }
+
+    fn with_incomplete(&self, snapshot: String) -> Vec<u8> {
+        let mut bytes = snapshot.into_bytes();
         bytes.extend_from_slice(&self.incomplete);
         bytes
+    }
+
+    /// Up to `count` rows from index `from` on, cell by cell. Indexes below
+    /// [`Screen::scrollback_len`] are the scrollback, oldest first; the screen's rows follow, top
+    /// to bottom. Indexes past the last row are left out.
+    ///
+    /// Each row reads as it does in a terminal fed [`Screen::snapshot`]. Reading scrollback
+    /// rows copies the screen once per call; the screen's own rows are read in place. vt100 reads
+    /// the scrollback only through a view moved with `&mut`, and moving it is not just a read: it
+    /// widens rows narrower than the screen and drops their wrapping, for good.
+    pub fn rows(&self, from: usize, count: usize) -> Vec<ScreenRow> {
+        let screen = self.parser.screen();
+        let (height, _) = screen.size();
+        let back = screen.scrollback_len();
+        let end = from
+            .saturating_add(count)
+            .min(back + usize::from(height.get()));
+        let mut found = Vec::with_capacity(end.saturating_sub(from));
+        if from < back.min(end) {
+            let mut view = screen.clone();
+            let mut at = from;
+            while at < back.min(end) {
+                // The view's top row is then scrollback row `at`.
+                view.set_scrollback(back - at);
+                let page = (back.min(end) - at).min(usize::from(height.get()));
+                found.extend(
+                    (0..height.get())
+                        .take(page)
+                        .map(|row| cells::row(&view, row)),
+                );
+                at += page;
+            }
+        }
+        found.extend(
+            (from.max(back)..end)
+                .filter_map(|index| u16::try_from(index - back).ok())
+                .map(|row| cells::row(screen, row)),
+        );
+        found
+    }
+
+    /// How many rows of scrollback [`Screen::rows`] reads before the screen's. vt100 keeps none
+    /// for the alternate screen, so while it is on it is 0 and `rows` reads only that screen.
+    pub fn scrollback_len(&self) -> usize {
+        self.parser.screen().scrollback_len()
+    }
+
+    /// Whether the program has switched to the alternate screen, as full-screen programs do.
+    pub fn is_alternate(&self) -> bool {
+        self.parser.screen().alternate_screen()
+    }
+
+    pub fn cursor(&self) -> Cursor {
+        cells::cursor(self.parser.screen())
+    }
+
+    /// Whether the program asked for pastes to come bracketed (`ESC [ ? 2004 h`).
+    pub fn is_bracketed_paste(&self) -> bool {
+        self.parser.screen().bracketed_paste()
+    }
+
+    /// Whether the program put the cursor keys in application mode (`DECCKM`, `ESC [ ? 1 h`):
+    /// the arrows then send `ESC O A` and the like rather than `ESC [ A`.
+    pub fn is_application_cursor(&self) -> bool {
+        self.parser.screen().application_cursor()
     }
 
     /// Where `bytes` start the escape sequence they would leave this screen inside, when it
@@ -260,6 +343,18 @@ mod tests {
         let screen = screen(10, 4, b"1\r\n2\r\n3\r\n4\r\n5\r\n\r\n");
         assert_eq!(screen.tail(10), "4\n5");
         assert_eq!(screen.tail(1), "5");
+    }
+
+    #[test]
+    fn tells_the_input_modes_the_program_set_and_a_snapshot_keeps_them() {
+        let mut screen = screen(20, 2, b"a");
+        assert!(!screen.is_bracketed_paste() && !screen.is_application_cursor());
+        screen.feed(b"\x1b[?2004h\x1b[?1h");
+        assert!(screen.is_bracketed_paste() && screen.is_application_cursor());
+        let copy = self::screen(20, 2, &screen.snapshot());
+        assert!(copy.is_bracketed_paste() && copy.is_application_cursor());
+        screen.feed(b"\x1b[?2004l\x1b[?1l");
+        assert!(!screen.is_bracketed_paste() && !screen.is_application_cursor());
     }
 }
 

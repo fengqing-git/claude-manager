@@ -117,11 +117,16 @@ fn parse(args: &[String]) -> Result<Request, String> {
                         start_stop: true,
                         ..Raised::default()
                     }),
+                    "terminal" => Purpose::Raise(Raised {
+                        terminal: true,
+                        ..Raised::default()
+                    }),
                     "all" => Purpose::Raise(Raised {
                         send: true,
                         answer: true,
                         full_access: true,
                         start_stop: true,
+                        terminal: true,
                     }),
                     other => return Err(format!("unknown purpose {other:?}")),
                 }

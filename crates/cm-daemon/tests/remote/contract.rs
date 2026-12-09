@@ -193,6 +193,7 @@ impl Runner {
                     can_answer: None,
                     can_use_full_access: Some(true),
                     can_start_stop: None,
+                    can_use_terminal: None,
                 };
                 let phone = self
                     .setup

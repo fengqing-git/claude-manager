@@ -112,12 +112,12 @@ pub use chat_desktop::{
 };
 pub use chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostDetachReason,
-    ChatHostEndedBy, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget, ChatHostQuery,
-    ChatHostRecovery, ChatHostReplay, ChatHostRole, ChatHostRoleState, ChatHostRoleStatus,
-    ChatHostSlot, ChatHostState, ChatHostTarget, ChatRecord, ChatRecoveryCause, ChatRecoveryState,
-    MAX_CHAT_HOST_IMAGE_BYTES, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS, MAX_CHAT_IMAGE_BYTES,
-    MAX_CHAT_IMAGES_BYTES, MAX_CHAT_RECORD_BYTES, MAX_CHAT_RECORD_DEPTH, NewChatHost,
-    PutChatHostImage, UpdateChatHost,
+    ChatHostEndedBy, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget, ChatHostPhone,
+    ChatHostQuery, ChatHostRecovery, ChatHostReplay, ChatHostRole, ChatHostRoleState,
+    ChatHostRoleStatus, ChatHostSlot, ChatHostState, ChatHostTarget, ChatRecord, ChatRecoveryCause,
+    ChatRecoveryState, MAX_CHAT_HOST_IMAGE_BYTES, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS,
+    MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES_BYTES, MAX_CHAT_RECORD_BYTES, MAX_CHAT_RECORD_DEPTH,
+    NewChatHost, PutChatHostImage, UpdateChatHost,
 };
 pub use chat_tasks::{ChatRunningTasks, RUNNING_TASKS_EVERY, RunningTasksQuery};
 pub use claude_choices::{CLAUDE_EFFORTS, CLAUDE_MODELS, is_claude_effort, is_claude_model};
@@ -273,9 +273,10 @@ pub use remote::{
     AnswerPairing, MAX_PAIRED_PHONES, MAX_PHONE_APP_VERSION_BYTES, MAX_PHONE_NAME_BYTES,
     MAX_PHONE_NOTICES, MAX_REMOTE_ACTIVITY, PAIRING_OFFER_LIFETIME, PAIRING_REQUEST_TIMEOUT,
     PRESENCE_TIMEOUT, PairedPhone, PairedPhoneRemoved, PairingQr, PairingQrText, PairingView,
-    PhoneName, PhoneNotice, PhoneNoticeKind, PhoneNoticeTarget, PhonePlatform, RemoteAction,
-    RemoteActivity, RemoteActivityQuery, RemoteLink, RemoteLinkReason, RemoteLinkState,
-    RemoteOutcome, RemoteStatus, RemovePairedPhone, SetRemoteEnabled, UpdatePairedPhone,
+    PhoneName, PhoneNotice, PhoneNoticeKind, PhoneNoticeTarget, PhonePlatform, PhoneTerminalTarget,
+    RemoteAction, RemoteActivity, RemoteActivityQuery, RemoteLink, RemoteLinkReason,
+    RemoteLinkState, RemoteOutcome, RemoteStatus, RemovePairedPhone, SetRemoteEnabled,
+    UpdatePairedPhone,
 };
 pub use share_page::{
     SetSharePageEnabled, SetSharePageExpiry, SharePage, SharePageStatus, SharePageTarget,

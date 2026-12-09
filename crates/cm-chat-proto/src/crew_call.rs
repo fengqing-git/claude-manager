@@ -8,6 +8,11 @@ use serde_json::{Map, Value};
 use crate::limits::{MAX_LINE_CHARS, cut_bytes};
 use crate::tool::{ToolCall, ToolState};
 
+#[path = "crew_call3.rs"]
+mod third;
+
+pub use third::{CrewCallDecided, CrewCallDecision};
+
 /// Tasks of one call shown at most: as many as one `merge` takes.
 const MAX_TASKS: usize = 50;
 /// Files in conflict shown of one task.
@@ -55,6 +60,18 @@ pub struct CrewCall {
     /// Why the call was turned down, in one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refusal: Option<String>,
+    /// `crew3`, `answer` deciding several commands at once: what became of each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<CrewCallDecision>,
+    /// `crew3`, `answer`: the command goes to the person to decide, with 駕駛員's advice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_passed_on: bool,
+    /// `crew3`, `answer`: approved, and the same command again for the rest of the task.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_always: bool,
+    /// `crew3`, `move`: the goal the task goes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -100,6 +117,14 @@ pub enum CrewTool {
     ProposeLineup,
     ApplyLineup,
     Notes,
+    /// `crew3`: the project's goals, read or opened.
+    Goals,
+    /// `crew3`: a condition or a timer to be woken by.
+    Watch,
+    /// `crew3`: a question for the person.
+    AskUser,
+    /// `crew3`: how the machines stand.
+    Machines,
     /// One a newer computer added.
     #[default]
     #[serde(other)]
@@ -159,6 +184,9 @@ impl CrewCall {
                     .find_map(|name| input.get(*name)?.as_array())
                     .and_then(|cards| u32::try_from(cards.len()).ok());
             }
+            CrewTool::Answer if input.contains_key("decisions") => {
+                crew.decisions = third::decisions(input, output);
+            }
             CrewTool::Read
             | CrewTool::Send
             | CrewTool::Answer
@@ -170,6 +198,10 @@ impl CrewCall {
             | CrewTool::Tasks
             | CrewTool::Land
             | CrewTool::Notes
+            | CrewTool::Goals
+            | CrewTool::Watch
+            | CrewTool::AskUser
+            | CrewTool::Machines
             | CrewTool::Unknown => {}
         }
         Some(crew)
@@ -192,8 +224,15 @@ impl CrewCall {
             });
         }
         match self.tool {
-            CrewTool::Move => self.member = line(input.get("member")),
-            CrewTool::Answer => self.answer = text(input.get("answer")),
+            CrewTool::Move => {
+                self.member = line(input.get("member"));
+                self.goal = third::goal_id(input.get("goal"));
+            }
+            CrewTool::Answer => {
+                self.answer = text(input.get("answer"));
+                self.is_passed_on = third::is_passed_on(input, output);
+                self.is_always = third::is_always(input);
+            }
             CrewTool::Send => self.answer = text(input.get("text")),
             CrewTool::Update => {
                 self.depends_on = names(input.get("depends_on"));

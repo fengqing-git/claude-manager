@@ -1,0 +1,42 @@
+/* One line per phone, stacked; the container decides where they float. */
+.bar {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  pointer-events: none;
+}
+
+/* Floating glass, thick enough to read over the terminal's text. */
+.line {
+  width: min(100%, 620px);
+  min-height: 40px;
+  pointer-events: auto;
+  background: var(--color-floating-thick);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+}
+
+.glyph {
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-text-secondary);
+  transition: color var(--duration-micro) var(--ease);
+}
+
+/* Typing: the accent, as a live cursor would be. */
+.glyph[data-typed] {
+  color: var(--color-accent-ink);
+}
+
+.text {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.text[data-typed] {
+  font-weight: var(--weight-semibold);
+}

@@ -240,6 +240,12 @@ impl Actor {
                 Entry::StartStopGranted,
                 Entry::StartStopRevoked,
             ),
+            (
+                before.can_terminal,
+                after.can_terminal,
+                Entry::TerminalGranted,
+                Entry::TerminalRevoked,
+            ),
         ] {
             if was != is {
                 let entry = if is { granted } else { revoked };
@@ -339,6 +345,11 @@ impl Actor {
             can_answer: switches.can_answer,
             can_use_full_access: switches.can_full_access,
             can_start_stop: switches.can_start_stop,
+            can_use_terminal: switches.can_terminal,
+            has_terminal_app: row
+                .features
+                .iter()
+                .any(|feature| feature == super::phones::TERMINAL_FEATURE),
             is_unverified: false,
         })
     }

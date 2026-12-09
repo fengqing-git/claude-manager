@@ -35,7 +35,7 @@ fn check(holds: bool, field: &str) -> Result<(), ApiError> {
 
 /// A request that names a conversation: its `chat` holds the account and the session alone,
 /// which the chat contract's own reading of a reference does not hold it to.
-fn parse_about_chat<T: DeserializeOwned>(body: &[u8]) -> Result<T, DecodeError> {
+pub(crate) fn parse_about_chat<T: DeserializeOwned>(body: &[u8]) -> Result<T, DecodeError> {
     let value: Value = parse(body)?;
     let chat = value
         .get("chat")
@@ -48,7 +48,7 @@ fn parse_about_chat<T: DeserializeOwned>(body: &[u8]) -> Result<T, DecodeError> 
     serde_json::from_value(value).map_err(DecodeError::Malformed)
 }
 
-fn check_chat(chat: &ChatRef) -> Result<(), ApiError> {
+pub(crate) fn check_chat(chat: &ChatRef) -> Result<(), ApiError> {
     check(is_session_id(&chat.session), "chat.session")
 }
 

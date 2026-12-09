@@ -277,6 +277,9 @@ async fn a_conversation_two_accounts_share_is_one_under_the_account_that_runs_it
             reason: BusyReason::InUse
         })
     );
+    // Nor does a phone given the terminal follow its terminal: the daemon holds none of it.
+    let by_app = json!({"instance": work, "session": BY_APP});
+    crate::terminal::not_hosted(&computer, &mut phone, by_app).await;
 
     // One nothing runs goes to the account that started it, and offers nothing to send to.
     let origins = computer.data().join("instances").join(&other);

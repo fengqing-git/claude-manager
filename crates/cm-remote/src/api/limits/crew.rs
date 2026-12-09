@@ -62,3 +62,27 @@ pub const MAX_CREW_TEMPLATE_CHARS: usize = 40;
 pub const MAX_CREW_HANDBOOK_SECTIONS: usize = 16;
 /// Why the person rejects a hand-in, and the note an approval or a review sent back carries.
 pub const MAX_CREW_REASON_BYTES: usize = 4 * 1024;
+
+// What the computer's third phone version added to 協作 (`crew3`).
+
+/// Files one "any of these files" condition names.
+pub const MAX_CREW_CONDITION_FILES: usize = 8;
+/// Disks `crew.machines` gives of this computer, and of each machine a status command reports;
+/// and a disk's name.
+pub const MAX_CREW_DISKS: usize = 16;
+pub const MAX_CREW_DISK_NAME_CHARS: usize = 100;
+/// A member's own words on what a command it asks for does.
+pub const MAX_CREW_COMMAND_SUMMARY_CHARS: usize = 400;
+/// Commands one task has approved for good (`crew.approve` with `always`).
+pub const MAX_CREW_ALWAYS_COMMANDS: usize = 32;
+/// Goals of a project its leads open none beyond, at most; the computer's default is 12.
+pub const MAX_CREW_OPEN_GOALS: u32 = 100;
+/// Folders a project's members may read without asking.
+pub const MAX_CREW_READ_FOLDERS: usize = 16;
+/// Notes a handover page holds, and one note.
+pub const MAX_CREW_HANDOVER_NOTES: usize = 5;
+pub const CREW_HANDOVER_NOTE_BYTES: usize = 4 * 1024;
+/// Metrics one reading of a dashboard keeps.
+pub const MAX_CREW_METRICS: usize = 12;
+/// What `crew.decisions` looks for.
+pub const MAX_CREW_DECISION_QUERY_CHARS: usize = 200;

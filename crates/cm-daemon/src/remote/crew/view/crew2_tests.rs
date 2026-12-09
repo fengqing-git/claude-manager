@@ -25,6 +25,7 @@ async fn viewing(crew2: bool) -> (Fixture, View) {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
         crew2,
+        crew3: false,
     };
     (fixture, view)
 }

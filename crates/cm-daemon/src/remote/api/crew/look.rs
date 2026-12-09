@@ -18,16 +18,16 @@ use serde::Serialize;
 use super::errors::to_phone;
 use super::fit;
 use crate::remote::crew::Crews;
-use crate::remote::crew::view::{View, words};
+use crate::remote::crew::view::{Sight, View, words};
 
 /// The answer to a read the second phone version added; `None` for any other request.
 pub(super) async fn answer(
     crews: &Arc<dyn Crews>,
     request: ApiRequest,
-    crew2: bool,
+    sight: Sight,
 ) -> Option<Result<ApiResponse, ApiError>> {
     let view = match crews.view() {
-        Ok(view) => view.for_phone(crew2),
+        Ok(view) => view.for_phone(sight),
         Err(error) => return Some(Err(to_phone(&error))),
     };
     Some(match request {
@@ -66,7 +66,7 @@ pub(super) async fn answer(
         ApiRequest::CrewAgents(query) => agents(crews, &view, &query.project)
             .await
             .map(ApiResponse::CrewAgents),
-        _ => return None,
+        request => return super::third::answer(&view, request).await,
     })
 }
 

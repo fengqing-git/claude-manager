@@ -16,7 +16,7 @@ mod panel_parts;
 mod validate;
 mod worktree;
 
-pub(crate) use validate::check_new_worktree;
+pub(crate) use validate::{check_chat, check_new_worktree, parse_about_chat};
 
 pub use act::*;
 pub use detail::*;

@@ -20,6 +20,7 @@ async fn viewing() -> (Fixture, View) {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
         crew2: true,
+        crew3: false,
     };
     (fixture, view)
 }
@@ -71,7 +72,7 @@ async fn nothing_a_phone_reads_names_a_place_of_this_computer() {
     let shown = view.merge(&handed);
     assert_eq!(shown.result, cm_remote::api::CrewMergeResult::HandedIn);
     assert!(shown.is_handed_in);
-    let older = view.clone().for_phone(false).merge(&handed);
+    let older = view.clone().for_phone(Sight::default()).merge(&handed);
     assert_eq!(older.result, cm_remote::api::CrewMergeResult::Merged);
     assert!(older.is_handed_in && older.reason == shown.reason);
     assert!(
@@ -280,6 +281,7 @@ async fn a_command_passed_on_is_the_persons_and_goes_without_its_words() {
     }
     let older = View {
         crew2: false,
+        crew3: false,
         ..view
     };
     let shown = is_kept(&older.task(&task));

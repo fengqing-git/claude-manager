@@ -60,6 +60,7 @@ export type {
   ChatHostImage,
   ChatHostImageAdded,
   ChatHostImageTarget,
+  ChatHostPhone,
   ChatHostQuery,
   ChatHostRecovery,
   ChatHostReplay,
@@ -539,6 +540,7 @@ export type {
   PhoneNoticeKind,
   PhoneNoticeTarget,
   PhonePlatform,
+  PhoneTerminalTarget,
   RemoteAction,
   RemoteActivity,
   RemoteActivityQuery,
@@ -741,6 +743,13 @@ export const REMOTE_ACTIONS = allOf<Proto.RemoteAction>()([
   'crewApprove',
   'crewWorktree',
   'crewAgent',
+  'crewApproveAlways',
+  'crewDashboard',
+  'terminalOpen',
+  'terminalClose',
+  'terminalKeys',
+  'terminalSend',
+  'terminalInterrupt',
 ]);
 
 export const ERROR_CODES = allOf<Proto.ErrorCode>()([

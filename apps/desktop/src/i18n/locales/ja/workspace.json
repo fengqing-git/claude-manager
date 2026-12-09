@@ -931,6 +931,22 @@
       "skipUnavailable": "この会話では、まだ質問をスキップできません",
       "reopen": "会話を開き直す"
     },
+    "phones": {
+      "label": "このターミナルを使用中のスマートフォン",
+      "watching": "「{name}」もこのターミナルを見ています",
+      "typed": "「{name}」から入力がありました",
+      "chip": "「{name}」がターミナルを使用中",
+      "chipMany": "{count, plural, other {# 台のスマートフォン}}がターミナルを使用中",
+      "end": "切断",
+      "endLabel": "「{name}」をこのターミナルから切断",
+      "endHint": "スマートフォンから再び開けます",
+      "switchOff": "許可しない",
+      "switchOffLabel": "「{name}」にターミナルを許可しない",
+      "switchOffHint": "このスマートフォンの「ターミナルを使用」をオフにします",
+      "ended": "「{name}」をこのターミナルから切断しました",
+      "switchedOff": "「{name}」のターミナルをオフにしました",
+      "switchedOffHint": "再び許可するには「設定 › スマートフォン」で「ターミナルを使用」をオンにしてください。"
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "この会話の処理中にエラーが起きました。再接続しています…",

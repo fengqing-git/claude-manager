@@ -10,7 +10,8 @@ use super::Actor;
 const REGISTERED: &str = "registered";
 
 impl Actor {
-    /// Saves the preferences phones told their sessions; telling them registers push again.
+    /// Saves the preferences phones told their sessions; telling them registers push again. Saves
+    /// too what each phone's app said it can do, for the settings.
     pub(super) async fn save_prefs(&mut self) {
         for phone in self.shared.notes.take_changed() {
             let (Some(prefs), Some(row)) =
@@ -29,6 +30,19 @@ impl Actor {
             let row = row.clone();
             if let Err(error) = self.keep.save_phone(row).await {
                 tracing::warn!(code = %error.code, "could not save a phone's notification preferences");
+            }
+        }
+        for (phone, features) in self.shared.notes.take_features() {
+            let Some(row) = self.rows.get_mut(&phone) else {
+                continue;
+            };
+            if row.features == features {
+                continue;
+            }
+            row.features = features;
+            let row = row.clone();
+            if let Err(error) = self.keep.save_phone(row).await {
+                tracing::warn!(code = %error.code, "could not save what a phone's app can do");
             }
         }
     }

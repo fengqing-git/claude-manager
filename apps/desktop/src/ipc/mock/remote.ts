@@ -81,6 +81,14 @@ const HELD = new Set<RemoteLinkState>(['retrying', 'replaced', 'keychainFailed']
 /** The daemon's `reason` on keychain errors: the catalog's own words are about proxies. */
 const PAIRINGS = { reason: 'phone_pairings' };
 
+/** What the phones' terminals do when a phone may no longer have one, or is sent away from one. */
+export interface MockTerminalSide {
+  /** The phone's terminal switch went off, or the phone went: every terminal it has ends. */
+  switchedOff(phone: string): void;
+  /** `remote.phoneTerminalEnd`: the phone leaves that host's terminal. */
+  end(phone: string, host: string): void;
+}
+
 /** Why a name is refused, as the daemon's `invalid_name` says in `reason`. */
 function nameProblem(name: string): string | null {
   const bytes = new TextEncoder().encode(name).length;
@@ -117,6 +125,8 @@ export class MockRemote {
   private isOfferUnverified = false;
   /** The account server couldn't be reached at the last word about signing in. */
   private wasOffline = false;
+  /** The phones' terminals, once the chat hosts are there to hold them. */
+  terminals: MockTerminalSide | null = null;
 
   constructor(
     private readonly runtime: MockRuntime,
@@ -291,6 +301,7 @@ export class MockRemote {
   /** Signing out, a member change or removing all data: every pairing and notice is void. */
   forget(): void {
     this.beginAttempt += 1;
+    for (const entry of this.phones) this.terminals?.switchedOff(entry.phone.id);
     this.phones = [];
     this.notices.clear();
     this.parked = [];
@@ -353,6 +364,7 @@ export class MockRemote {
 
   /** Forgets a phone here, settling the connection when it was the last one. */
   private drop(entry: MockPhone): void {
+    this.terminals?.switchedOff(entry.phone.id);
     this.phones = this.phones.filter((candidate) => candidate !== entry);
     if (!this.hasWork() && !HELD.has(this.link.state)) this.settle();
     else this.changed();
@@ -474,25 +486,32 @@ export class MockRemote {
     canAnswer,
     canUseFullAccess,
     canStartStop,
+    canUseTerminal,
   }) => {
     const problem = name === undefined ? null : nameProblem(name);
     if (problem)
       this.runtime.fail('invalid_name', 'the phone name is not allowed', { reason: problem });
     // As the daemon does: each switch builds on the one it needs (answering and starting and
-    // stopping on sending, full access on answering), so turning one on over one the change
-    // leaves off is refused before anything is asked, and turning one off turns off what builds
-    // on it.
+    // stopping on sending, full access on answering, the terminal on full access), so turning
+    // one on over one the change leaves off is refused before anything is asked, and turning one
+    // off turns off what builds on it.
     const before = this.find(phone).phone;
     const sends = canSend ?? before.canSend;
     const answers = canAnswer ?? before.canAnswer;
-    if ((canAnswer === true || canUseFullAccess === true || canStartStop === true) && !sends) {
+    const fullAccesses = canUseFullAccess ?? before.canUseFullAccess;
+    const buildsOn = (needs: string) =>
       this.runtime.fail('invalid_request', 'a switch can only be on over the one it builds on', {
-        needs: 'canSend',
+        needs,
       });
-    }
-    if (canUseFullAccess === true && !answers) {
-      this.runtime.fail('invalid_request', 'a switch can only be on over the one it builds on', {
-        needs: 'canAnswer',
+    const raisesOverSending =
+      canAnswer === true || canUseFullAccess === true || canStartStop === true;
+    if ((raisesOverSending || canUseTerminal === true) && !sends) buildsOn('canSend');
+    if ((canUseFullAccess === true || canUseTerminal === true) && !answers) buildsOn('canAnswer');
+    if (canUseTerminal === true && !fullAccesses) buildsOn('canUseFullAccess');
+    // The terminal also needs an app that asked for it.
+    if (canUseTerminal === true && !before.canUseTerminal && !before.hasTerminalApp) {
+      this.runtime.fail('invalid_request', 'the phone app does not have the terminal', {
+        needs: 'terminalApp',
       });
     }
     // Turning any switch on waits for one verification, and a miss changes nothing, the name
@@ -501,13 +520,16 @@ export class MockRemote {
       (canSend === true && !before.canSend) ||
       (canAnswer === true && !before.canAnswer) ||
       (canUseFullAccess === true && !before.canUseFullAccess) ||
-      (canStartStop === true && !before.canStartStop);
+      (canStartStop === true && !before.canStartStop) ||
+      (canUseTerminal === true && !before.canUseTerminal);
     const { isUnverified } = turnsOn ? await this.presence.confirm() : { isUnverified: false };
     const entry = this.find(phone);
     const send = canSend ?? entry.phone.canSend;
     const answer = (canAnswer ?? entry.phone.canAnswer) && send;
     const fullAccess = (canUseFullAccess ?? entry.phone.canUseFullAccess) && answer;
     const startStop = (canStartStop ?? entry.phone.canStartStop) && send;
+    const terminal = (canUseTerminal ?? entry.phone.canUseTerminal) && fullAccess;
+    const hadTerminal = entry.phone.canUseTerminal;
     entry.phone = {
       ...entry.phone,
       ...(name !== undefined ? { name } : {}),
@@ -515,7 +537,9 @@ export class MockRemote {
       canAnswer: answer,
       canUseFullAccess: fullAccess,
       canStartStop: startStop,
+      canUseTerminal: terminal,
     };
+    if (hadTerminal && !terminal) this.terminals?.switchedOff(entry.phone.id);
     this.changed();
     return { ...entry.phone, ...unverified(isUnverified) };
   };
@@ -542,6 +566,12 @@ export class MockRemote {
       this.runtime.fail('invalid_request', 'limit must be 1 to 50', { max: String(MAX_ACTIVITY) });
     }
     return this.find(phone).activity.slice(0, count);
+  };
+
+  private phoneTerminalEnd: Handler<'remote.phoneTerminalEnd'> = ({ phone, host }) => {
+    this.find(phone);
+    this.terminals?.end(phone, host);
+    return null;
   };
 
   private noticeDismiss: Handler<'remote.noticeDismiss'> = ({ device }) => {
@@ -574,6 +604,7 @@ export class MockRemote {
       'remote.activity': this.activity,
       'remote.noticeDismiss': this.noticeDismiss,
       'remote.phoneSignOut': this.phoneSignOut,
+      'remote.phoneTerminalEnd': this.phoneTerminalEnd,
     } satisfies { [M in keyof Methods & `remote.${string}`]: Handler<M> };
   }
 
@@ -632,6 +663,30 @@ export class MockRemote {
   /** Whether the server signs phones out when asked. */
   failSignOuts(fails: boolean): void {
     this.signOutFails = fails;
+  }
+
+  /**
+   * The first phone with a session open may use the terminal, its switches under it on too: the
+   * phone that opens one in the preview. `null` without such a phone.
+   */
+  letConnectedPhoneUseTerminal(): { phone: string; name: string } | null {
+    const entry = this.phones.find((candidate) => candidate.phone.isConnected);
+    if (!entry) return null;
+    entry.phone = {
+      ...entry.phone,
+      canSend: true,
+      canAnswer: true,
+      canUseFullAccess: true,
+      canUseTerminal: true,
+      hasTerminalApp: true,
+    };
+    this.changed();
+    return { phone: entry.phone.id, name: entry.phone.name };
+  }
+
+  /** Whether the phone may have a terminal open now. */
+  mayUseTerminal(phone: string): boolean {
+    return this.phones.some((entry) => entry.phone.id === phone && entry.phone.canUseTerminal);
   }
 
   /** What the system's verification answers from now on. */

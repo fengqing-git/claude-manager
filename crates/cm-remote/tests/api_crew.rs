@@ -24,11 +24,13 @@ use cm_remote::{Message, Request, Response};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+/// 協作's methods of the first two versions; `api_crew3.rs` has the third's.
 fn crew_methods() -> impl Iterator<Item = Method> {
     Method::ALL
         .iter()
         .copied()
         .filter(|method| method.name().starts_with("crew."))
+        .filter(|method| api_support::crew3::body(*method).is_none())
 }
 
 #[test]

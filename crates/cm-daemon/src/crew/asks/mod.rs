@@ -13,6 +13,8 @@ pub(super) mod notice;
 mod tests;
 mod turn;
 
+pub(crate) use decisions::cursor_after;
+
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 

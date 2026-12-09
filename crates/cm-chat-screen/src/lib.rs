@@ -8,6 +8,10 @@
 //! After a resize only `Screen::trusted_tail` of those rows may be read: the whole tail once it
 //! is redrawn, or else its fresh bottom rows when the module's `is_fresh_enough` accepts them.
 //! What each parser needs of them, and how soon after a resize it has it, is in RESIZE.md.
+//!
+//! A client that draws the terminal itself, as the phone does, is sent
+//! `Screen::snapshot_within` and then the output, feeds both to a `Screen` of its own and draws
+//! it from `Screen::rows` and `Screen::cursor`.
 
 pub mod code_mode_prompt;
 pub mod confirm_dialog;
@@ -21,4 +25,7 @@ mod screen;
 pub mod trust_prompt;
 pub mod ultracode;
 
-pub use screen::{MAX_SIDE, Screen, SizeError, TrustedTail, incomplete_utf8_tail};
+pub use screen::{
+    CellColor, CellLook, CellRun, Cursor, MAX_SIDE, Screen, ScreenRow, SizeError, TrustedTail,
+    incomplete_utf8_tail,
+};

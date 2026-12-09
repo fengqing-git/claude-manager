@@ -34,6 +34,7 @@ pub(crate) mod served;
 mod session;
 pub(crate) mod shown;
 mod slash;
+pub(crate) mod terminal;
 pub(crate) mod text;
 mod watch_feed;
 mod work;
@@ -74,6 +75,8 @@ pub(crate) struct Shared {
     pub(crate) lists: Arc<crate::remote::list::feed::ListFeeds>,
     /// The first answers to keyed requests, across a phone's sessions.
     pub(crate) answers: Answers,
+    /// How many terminals phones have open, and for how long one lasts.
+    pub(crate) terminals: Arc<terminal::Room>,
 }
 
 impl Shared {
@@ -103,6 +106,8 @@ pub(crate) struct Answers {
         (PhoneId, cm_chat_proto::InstanceId, String),
         cm_remote::api::WorktreeRemoval,
     >,
+    /// `chatTerminal.send`, by phone and key.
+    terminal_sent: kept::KeptAnswers<(PhoneId, String), ()>,
 }
 
 /// Opens the remote methods for each established session.

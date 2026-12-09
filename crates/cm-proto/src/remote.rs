@@ -146,6 +146,15 @@ pub struct PairedPhone {
     /// sending. A daemon from before it never sends it.
     #[serde(default)]
     pub can_start_stop: bool,
+    /// 「終端機」: see and work a conversation's terminal from the phone, keys and whole texts
+    /// included. Off until turned on; it builds on full access, since the terminal does all
+    /// that does and more. A daemon from before it never sends it.
+    #[serde(default)]
+    pub can_use_terminal: bool,
+    /// The phone's app asked for the terminal (`chatTerminal`) when it last connected; without
+    /// it the switch can't go on. A daemon from before it never sends it.
+    #[serde(default)]
+    pub has_terminal_app: bool,
     /// Only in the answer to the `remote.phoneSet` that turned a switch on: this computer had no
     /// system verification (Touch ID or the login password, Windows Hello), so the app's own
     /// confirmation alone allowed it.
@@ -330,6 +339,19 @@ pub struct UpdatePairedPhone {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub can_start_stop: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub can_use_terminal: Option<bool>,
+}
+
+/// Parameters of `remote.phoneTerminalEnd`: one phone's look at one chat host's terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhoneTerminalTarget {
+    pub phone: String,
+    /// The chat host whose terminal it has open.
+    pub host: String,
 }
 
 /// Parameters of `remote.phoneRemove`.
@@ -390,6 +412,11 @@ pub struct RemoteActivity {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub conversation: Option<String>,
     pub outcome: RemoteOutcome,
+    /// How many, for an action that counts: the keys of [`RemoteAction::TerminalKeys`], the size
+    /// class of [`RemoteAction::TerminalSend`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub amount: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -491,6 +518,23 @@ pub enum RemoteAction {
     CrewWorktree,
     /// Changed a local agent's model or effort.
     CrewAgent,
+    /// Approved a command a member asked to run, and the same one for the rest of its task.
+    CrewApproveAlways,
+    /// Had a project's dashboard command run sooner.
+    CrewDashboard,
+    /// Opened a conversation's terminal, after the phone's own check of its owner.
+    TerminalOpen,
+    /// Closed a conversation's terminal, or the computer ended it.
+    TerminalClose,
+    /// Pressed keys in a conversation's terminal: one entry a minute at most, `amount` the keys
+    /// pressed since the entry before.
+    TerminalKeys,
+    /// Pasted a text into a conversation's terminal, and pressed Return unless asked not to:
+    /// `amount` is its size class (1 up to 100 characters, 2 up to 1,000, 3 up to 10,000, 4
+    /// more), never the text.
+    TerminalSend,
+    /// Pressed Control-C in a conversation's terminal.
+    TerminalInterrupt,
 }
 
 /// Something about a phone and the member's account the person should know: a phone signed in

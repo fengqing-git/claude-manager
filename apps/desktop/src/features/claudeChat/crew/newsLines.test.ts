@@ -1,7 +1,7 @@
+import lines from '@newsLines';
 import { describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import { type NewsSaid, namedCount, newsLines } from './newsLines';
-import lines from './newsLines.json';
 import { newsSentences } from './newsWords';
 
 const told = (...entries: string[]) => `${lines.head}\n${entries.join('\n\n')}\n`;

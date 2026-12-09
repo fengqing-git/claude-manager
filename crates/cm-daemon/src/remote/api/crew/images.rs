@@ -11,6 +11,7 @@ use cm_remote::api::{
 
 use super::errors::to_phone;
 use crate::remote::crew::Crews;
+use crate::remote::crew::view::Sight;
 
 /// Keeps an uploaded picture for a message to its owner.
 pub(super) async fn add(
@@ -38,12 +39,12 @@ pub(super) async fn set_member(
     crews: &Arc<dyn Crews>,
     request: SetCrewMemberImage,
     picture: Option<UploadedCrewImage>,
-    crew2: bool,
+    sight: Sight,
 ) -> Result<CrewProject, ApiError> {
     let view = crews
         .view()
         .map_err(|error| to_phone(&error))?
-        .for_phone(crew2);
+        .for_phone(sight);
     let project = view
         .crew
         .set_member_image(local::SetCrewMemberImage {

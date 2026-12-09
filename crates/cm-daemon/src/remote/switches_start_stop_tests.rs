@@ -5,6 +5,7 @@ const EVERYTHING: Switches = Switches {
     can_answer: true,
     can_full_access: true,
     can_start_stop: true,
+    can_terminal: false,
 };
 
 #[test]

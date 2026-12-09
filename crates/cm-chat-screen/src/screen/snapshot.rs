@@ -12,7 +12,7 @@
 //!
 //! vt100 has no reader for the whole scrollback: [`vt100::Screen::set_scrollback`] scrolls the
 //! view back and `cell` reads the rows in view, so the rows are read a page at a time, oldest
-//! first, on a copy of the screen.
+//! first, on a copy of the screen. A snapshot cut down to a size starts that many rows back.
 
 use std::fmt::Write as _;
 
@@ -55,6 +55,42 @@ impl Attrs {
 }
 
 pub(crate) fn snapshot(screen: &vt100::Screen) -> String {
+    drawn(screen, usize::MAX).text
+}
+
+/// The snapshot with as many of the newest scrollback rows as fit in `max` bytes, or none.
+pub(crate) fn snapshot_within(screen: &vt100::Screen, max: usize) -> String {
+    let whole = drawn(screen, usize::MAX);
+    if whole.text.len() <= max {
+        return whole.text;
+    }
+    let mut fitting = drawn(screen, 0).text;
+    if fitting.len() > max {
+        return fitting;
+    }
+    // An older row only adds to what is drawn, so the rows that fit are found by halving.
+    let (mut low, mut high) = (1, whole.scrollback_len);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let text = drawn(screen, middle).text;
+        if text.len() <= max {
+            fitting = text;
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    fitting
+}
+
+struct Drawn {
+    text: String,
+    /// The rows of scrollback there were to draw.
+    scrollback_len: usize,
+}
+
+/// The snapshot with only the newest `keep` rows of the scrollback.
+fn drawn(screen: &vt100::Screen, keep: usize) -> Drawn {
     let (height, width) = screen.size();
     let mut copy = vt100::Parser::new(height, width, 0);
     *copy.screen_mut() = screen.clone();
@@ -70,7 +106,8 @@ pub(crate) fn snapshot(screen: &vt100::Screen) -> String {
         // Leaves the alternate screen without the restore of 1049, keeping its rows and cursor.
         copy.process(b"\x1b[?47l");
     }
-    writer.grid(copy.screen_mut());
+    let scrollback_len = copy.screen().scrollback_len();
+    writer.grid(copy.screen_mut(), keep);
     copy.process(b"\x1b8");
     let (row, col) = copy.screen().cursor_position();
     writer.move_to(row, col.min(writer.cols - 1));
@@ -87,7 +124,10 @@ pub(crate) fn snapshot(screen: &vt100::Screen) -> String {
         writer.out.push_str("\x1b[?25l");
     }
     writer.out.push_str(&screen.input_mode_formatted());
-    writer.out
+    Drawn {
+        text: writer.out,
+        scrollback_len,
+    }
 }
 
 /// How the row written last ended.
@@ -107,12 +147,12 @@ struct Writer {
 }
 
 impl Writer {
-    /// The scrollback, oldest row first, then the screen: the rows that do not fit scroll into
-    /// the receiving terminal's scrollback as they did on the screen.
-    fn grid(&mut self, screen: &mut vt100::Screen) {
+    /// The newest `keep` rows of the scrollback, oldest first, then the screen: the rows that do
+    /// not fit scroll into the receiving terminal's scrollback as they did on the screen.
+    fn grid(&mut self, screen: &mut vt100::Screen, keep: usize) {
         let (height, _) = screen.size();
         let mut previous = Previous::Nothing;
-        let mut back = screen.scrollback_len();
+        let mut back = screen.scrollback_len().min(keep);
         while back > 0 {
             screen.set_scrollback(back);
             let page = u16::try_from(back.min(usize::from(height.get()))).unwrap_or(height.get());

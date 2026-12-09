@@ -30,6 +30,10 @@ interface Sample {
   canUseFullAccess?: boolean;
   /** Off unless turned on, as on a newly paired phone. */
   canStartStop?: boolean;
+  /** Builds on full access; off unless turned on. */
+  canUseTerminal?: boolean;
+  /** The app asked for the terminal when it last connected; apps before 1.0.3 never do. */
+  hasTerminalApp: boolean;
 }
 
 /** The two phones of 「已連線」; the limit scenario adds the other three. */
@@ -41,6 +45,7 @@ const SAMPLES: readonly Sample[] = [
     pairedAgo: 9 * DAY,
     lastSeenAgo: 0,
     presence: 'connected',
+    hasTerminalApp: true,
   },
   {
     name: '工作用 Android',
@@ -49,6 +54,7 @@ const SAMPLES: readonly Sample[] = [
     pairedAgo: 30 * DAY,
     lastSeenAgo: 2 * HOUR + 4 * MINUTE,
     presence: 'offline',
+    hasTerminalApp: false,
   },
   {
     name: '舊的 iPhone',
@@ -58,6 +64,7 @@ const SAMPLES: readonly Sample[] = [
     lastSeenAgo: 41 * DAY,
     presence: 'offline',
     isSignedOut: true,
+    hasTerminalApp: false,
   },
   {
     name: '家裡的平板',
@@ -68,6 +75,7 @@ const SAMPLES: readonly Sample[] = [
     presence: 'offline',
     canSend: false,
     canAnswer: false,
+    hasTerminalApp: true,
   },
   {
     name: '測試機',
@@ -77,7 +85,9 @@ const SAMPLES: readonly Sample[] = [
     lastSeenAgo: 20 * MINUTE,
     presence: 'online',
     canUseFullAccess: true,
+    canUseTerminal: true,
     canStartStop: true,
+    hasTerminalApp: true,
   },
 ];
 
@@ -90,6 +100,25 @@ export const REQUESTING_PHONE = {
 } as const;
 
 const at = (now: number, ago: number) => new Date(now - ago).toISOString();
+const SECOND = 1_000;
+
+/** One look at a conversation's terminal from the phone, newest first, as the audit log keeps it. */
+function terminalVisit(now: number, ago: number, conversation: string): RemoteActivity[] {
+  const step = (seconds: number, action: RemoteActivity['action']): RemoteActivity => ({
+    at: at(now, ago + seconds * SECOND),
+    action,
+    instance: ids.work,
+    conversation,
+    outcome: 'succeeded',
+  });
+  return [
+    step(0, 'terminalClose'),
+    step(25, 'terminalInterrupt'),
+    step(50, 'terminalSend'),
+    step(80, 'terminalKeys'),
+    step(110, 'terminalOpen'),
+  ];
+}
 
 /** What a phone did lately, newest first: the kinds and ids the audit log keeps. */
 function sampleActivity(now: number, pairedAgo: number, isBusy: boolean): RemoteActivity[] {
@@ -130,6 +159,7 @@ function sampleActivity(now: number, pairedAgo: number, isBusy: boolean): Remote
       conversation,
       outcome: 'refused',
     },
+    ...terminalVisit(now, 10 * MINUTE, conversation),
     {
       at: at(now, 12 * MINUTE),
       action: 'stopAccount',
@@ -203,6 +233,8 @@ export function samplePhones(count: number, now: number): MockPhone[] {
       canAnswer: sample.canAnswer ?? true,
       canUseFullAccess: sample.canUseFullAccess ?? false,
       canStartStop: sample.canStartStop ?? false,
+      canUseTerminal: sample.canUseTerminal ?? false,
+      hasTerminalApp: sample.hasTerminalApp,
     },
     activity: sampleActivity(now, sample.pairedAgo, index === 0),
   }));
@@ -232,6 +264,8 @@ export function newPairedPhone(
       canAnswer: true,
       canUseFullAccess: false,
       canStartStop: false,
+      canUseTerminal: false,
+      hasTerminalApp: true,
     },
     activity: [{ at, action: 'paired', outcome: 'succeeded' }],
   };

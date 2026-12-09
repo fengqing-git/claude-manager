@@ -80,6 +80,7 @@ impl Crewed {
             can_answer,
             can_use_full_access,
             can_start_stop: None,
+            can_use_terminal: None,
         };
         self.app
             .call::<method::RemotePhoneSet>(update)

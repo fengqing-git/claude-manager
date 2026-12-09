@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use super::errors::to_phone;
 use crate::remote::api::kept::{Of, another_request};
 use crate::remote::crew::Crews;
-use crate::remote::crew::view::View;
+use crate::remote::crew::view::{Sight, View};
 use crate::remote::secrets::PhoneId;
 
 /// A request with a key of its phone's.
@@ -96,9 +96,9 @@ impl Keyed {
         crews: &Arc<dyn Crews>,
         phone: PhoneId,
         method: Method,
-        crew2: bool,
+        sight: Sight,
     ) -> Option<Result<ApiResponse, ApiError>> {
-        let view = crews.view().ok()?.for_phone(crew2);
+        let view = crews.view().ok()?.for_phone(sight);
         let kept = match view.crew.kept_answer(&self.place(phone, method)).await {
             Ok(kept) => serde_json::from_str::<Kept>(&kept?).ok()?,
             // Whether it was done is not known: it is not done on the chance.

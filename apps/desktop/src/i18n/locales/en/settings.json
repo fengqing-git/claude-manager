@@ -238,11 +238,22 @@
       "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also change conversations: send slash commands, change the reasoning effort, fast mode and output style, rewind and fork, start sub-sessions, start or remove worktrees. Can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve members’ commands, change projects and members, clean up old worktrees. Can also delete conversations, which can’t be undone.",
       "canStartStop": "Start and stop accounts",
       "canStartStopNote": "Can start an account that is stopped, or stop one that runs. Stopping ends the conversations going on in that account; the phone says how many first and asks you to confirm.",
+      "canUseTerminal": "Use the terminal",
+      "terminalNote": "Can see and work the terminal of conversations on this computer: press keys and send whole texts, run any command, and switch to bypass permissions mode. Each time, the phone asks for Face ID, a fingerprint or its passcode before it opens.",
       "fullAccess": {
         "title": "Let “{name}” use full access?",
         "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also send slash commands, change the reasoning effort, fast mode and output style, rewind or fork conversations, start sub-sessions, and start or remove worktrees. It can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve the commands members want to run, change projects and members, and clean up old worktrees, and they do as it says. It can also delete conversations, which can’t be undone.",
         "confirm": "Give full access",
         "granted": "“{name}” can now use full access"
+      },
+      "terminal": {
+        "title": "Let “{name}” use the terminal?",
+        "sameTerminal": "It sees and works the same terminal as this computer: keys and whole texts.",
+        "anyCommand": "It can run any command, and switch to bypass permissions mode.",
+        "everyTime": "Each time, the phone asks for Face ID, a fingerprint or its passcode before it opens.",
+        "sameSize": "It never changes the size of the terminal on this computer.",
+        "confirm": "Allow the terminal",
+        "granted": "“{name}” can now use the terminal"
       },
       "activity": {
         "title": "Recent activity",
@@ -305,7 +316,14 @@
           "crewJob": "Stopped a collaboration job",
           "crewApprove": "Approved or declined a member’s command",
           "crewWorktree": "Removed or cleaned up collaboration worktrees",
-          "crewAgent": "Changed a local agent’s model or effort"
+          "crewAgent": "Changed a local agent’s model or effort",
+          "crewApproveAlways": "Approved a member’s command for the rest of its task",
+          "crewDashboard": "Checked a project’s dashboard now",
+          "terminalOpen": "Opened the terminal",
+          "terminalClose": "Closed the terminal",
+          "terminalKeys": "Pressed keys in the terminal",
+          "terminalSend": "Sent text to the terminal",
+          "terminalInterrupt": "Interrupted in the terminal"
         }
       },
       "remove": {
@@ -362,6 +380,7 @@
         "busyHint": "Finish or cancel the verification there first.",
         "againPair": "To add this phone, press Allow again.",
         "againFullAccess": "To turn it on, press Give full access again.",
+        "againTerminal": "To turn it on, press Allow the terminal again.",
         "againAddPhone": "To add a phone, click Try again.",
         "againEnable": "To turn on phone remote, press the switch again.",
         "againSwitch": "To turn it on, press the switch again.",
@@ -380,7 +399,9 @@
       "needs": {
         "send": "Turn on Send messages first.",
         "answer": "Turn on Answer approvals and questions first.",
-        "sendAndAnswer": "Turn on Send messages and Answer approvals and questions first."
+        "sendAndAnswer": "Turn on Send messages and Answer approvals and questions first.",
+        "fullAccess": "The terminal can do more than full access, so turn on Use full access first.",
+        "terminalApp": "Update the app on this phone to use the terminal."
       },
       "alsoOff": {
         "answer": "Answer approvals and questions is off too",
@@ -390,12 +411,18 @@
         "answerAndStartStop": "Answer approvals and questions and Start and stop accounts are off too",
         "all": "Answer approvals and questions, Use full access and Start and stop accounts are off too",
         "viewOnly": "“{name}” can now only look.",
-        "needsAnswer": "Full access needs Answer approvals and questions on."
+        "needsAnswer": "Full access needs Answer approvals and questions on.",
+        "terminal": "Use the terminal is off too",
+        "fullAccessAndTerminal": "Use full access and Use the terminal are off too",
+        "answerFullAccessAndTerminal": "Answer approvals and questions, Use full access and Use the terminal are off too",
+        "allAndTerminal": "Answer approvals and questions, Use full access, Use the terminal and Start and stop accounts are off too",
+        "needsFullAccess": "The terminal needs Use full access on."
       },
       "level": {
         "send": "Can send",
         "sendAndAnswer": "Can send and answer",
         "fullAccess": "Full access",
+        "terminal": "Full access and terminal",
         "withStartStop": "{level}, starts and stops accounts"
       }
     },

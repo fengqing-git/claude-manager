@@ -21,7 +21,9 @@ use super::accounts::{
     UnwatchAccounts, WatchAccounts,
 };
 use super::avatar::{AccountAvatar, AccountAvatarQuery};
-use super::capability::{PhoneCapability, SEND, SEND_AND_ANSWER_WITH_FULL_ACCESS, START_STOP};
+use super::capability::{
+    CHAT_TERMINAL, PhoneCapability, SEND, SEND_AND_ANSWER_WITH_FULL_ACCESS, START_STOP,
+};
 use super::chat::{
     BranchChat, ChangeChatSetting, ChatBranched, ChatFiles, ChatFilesQuery, ChatPanel, EndChat,
     GetChatPanel, ListWorktrees, RefreshChatPanel, RemoveWorktree, StopChatTask, TaskOutputPage,
@@ -37,12 +39,14 @@ use super::conversation::{
 };
 use super::crew::{
     AddCrewMember, AnswerCrewAsk, ApproveCrewCommand, CancelCrewWatch, CleanCrewOldWorktrees,
-    CrewAgent, CrewAgents, CrewAgentsQuery, CrewBatch, CrewBatchResult, CrewDigest,
-    CrewDigestQuery, CrewInbox, CrewJob, CrewJobs, CrewJobsQuery, CrewMachines, CrewMachinesQuery,
+    CrewAgent, CrewAgents, CrewAgentsQuery, CrewBatch, CrewBatchResult, CrewDashboard,
+    CrewDashboardQuery, CrewDecisions, CrewDecisionsQuery, CrewDigest, CrewDigestQuery, CrewFlow,
+    CrewHandover, CrewInbox, CrewJob, CrewJobs, CrewJobsQuery, CrewMachines, CrewMachinesQuery,
     CrewOldWorktrees, CrewOldWorktreesQuery, CrewReviewComments, CrewReviewCommentsQuery,
     CrewTaskDiff, CrewTaskDiffQuery, CrewWatch, CrewWatches, CrewWatchesQuery, CrewWorktrees,
-    CrewWorktreesQuery, DismissCrewAsk, ForkCrewTask, GetCrewInbox, HandInCrewTask,
-    OpenCrewGoalAnew, RemoveCrewWorktree, SendBackCrewReview, SetCrewAgentChoice, StopCrewJob,
+    CrewWorktreesQuery, DismissCrewAsk, ForkCrewTask, GetCrewFlow, GetCrewHandover, GetCrewInbox,
+    HandInCrewTask, OpenCrewGoalAnew, RemoveCrewWorktree, SendBackCrewReview, SetCrewAgentChoice,
+    StopCrewJob,
 };
 use super::crew::{
     AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CloseCrewTask, CreateCrewProject, CrewChoices,
@@ -68,6 +72,10 @@ use super::list::{
 use super::notification::NotificationPrefs;
 use super::options::{AccountOptions, AccountOptionsQuery};
 use super::rate::RateClass;
+use super::terminal::{
+    CloseChatTerminal, OpenChatTerminal, PressTerminalKeys, ResyncChatTerminal, SendToTerminal,
+    TerminalOpened,
+};
 use super::upload::{BeginImage, CancelImage, FinishImage, ImagePart, ImageUpload, PartReceived};
 use crate::channel::Body;
 
@@ -343,6 +351,31 @@ methods! {
         needs VIEW, counts REQUEST;
     CleanCrewOldWorktrees = "crew.cleanOldWorktrees": CleanCrewOldWorktrees => CrewOldWorktrees,
         needs COMMAND_CREW, counts REQUEST;
+    /// A conversation's terminal, and the stream of its screen and output.
+    OpenChatTerminal = "chatTerminal.open": OpenChatTerminal => TerminalOpened,
+        needs CHAT_TERMINAL, counts REQUEST;
+    CloseChatTerminal = "chatTerminal.close": CloseChatTerminal => Done, needs ANYONE,
+        counts UNCOUNTED;
+    /// Keys by name; each counts as a key besides.
+    PressTerminalKeys = "chatTerminal.keys": PressTerminalKeys => Done, needs CHAT_TERMINAL,
+        counts REQUEST;
+    /// Text pasted whole; counts as a message sent.
+    SendToTerminal = "chatTerminal.send": SendToTerminal => Done, needs CHAT_TERMINAL,
+        counts SPEAK;
+    /// A fresh screen, after a gap.
+    ResyncChatTerminal = "chatTerminal.resync": ResyncChatTerminal => Watching,
+        needs CHAT_TERMINAL, counts REQUEST;
+    /// A goal's handover page; `crew3`.
+    CrewHandover = "crew.handover": GetCrewHandover => CrewHandover, needs VIEW,
+        counts REQUEST;
+    /// How a goal's work flows into the work branch; `crew3`.
+    CrewFlow = "crew.flow": GetCrewFlow => CrewFlow, needs VIEW, counts REQUEST;
+    /// A project's dashboard; having its command run sooner needs more. `crew3`.
+    CrewDashboard = "crew.dashboard": CrewDashboardQuery => CrewDashboard, needs VIEW,
+        counts REQUEST;
+    /// What the person decided of a project's, in pages; `crew3`.
+    CrewDecisions = "crew.decisions": CrewDecisionsQuery => CrewDecisions, needs VIEW,
+        counts REQUEST;
 }
 
 #[cfg(test)]

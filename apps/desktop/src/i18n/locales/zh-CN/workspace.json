@@ -931,6 +931,22 @@
       "skipUnavailable": "这段对话还不能跳过问题",
       "reopen": "重新打开对话"
     },
+    "phones": {
+      "label": "正在使用这个终端的手机",
+      "watching": "“{name}”也在看这个终端",
+      "typed": "刚从“{name}”输入",
+      "chip": "“{name}”正在使用终端",
+      "chipMany": "{count, plural, other {# 部手机}}正在使用终端",
+      "end": "断开",
+      "endLabel": "断开“{name}”与这个终端的连接",
+      "endHint": "手机可以再打开",
+      "switchOff": "不再允许",
+      "switchOffLabel": "不再允许“{name}”使用终端",
+      "switchOffHint": "关闭这部手机的“使用终端”",
+      "ended": "“{name}”已离开这个终端",
+      "switchedOff": "已关闭“{name}”的终端",
+      "switchedOffHint": "要再让它使用，到“设置 › 手机”打开“使用终端”。"
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "后台服务处理这段对话时出错，正在重新连接…",

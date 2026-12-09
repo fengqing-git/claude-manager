@@ -10,6 +10,7 @@ use super::codec::{self, EncodeError};
 use super::computer::Account;
 use super::crew::{CrewChange, CrewTaskEvents};
 use super::list::ListChanges;
+use super::terminal::TerminalEvent;
 use crate::channel::{Body, SubscriptionId};
 
 /// The stream every session has from its start, without asking.
@@ -106,6 +107,8 @@ pub enum StreamKind {
     List,
     /// `chat.watchPanel`'s.
     Panel,
+    /// `chatTerminal.open`'s: one terminal's.
+    ChatTerminal,
 }
 
 /// Its `Debug` output names only the stream, but for the session's own events.
@@ -119,6 +122,7 @@ pub enum ApiEvent {
     CrewTask(CrewTaskEvents),
     List(ListChanges),
     Panel(PanelChanges),
+    ChatTerminal(TerminalEvent),
 }
 
 impl fmt::Debug for ApiEvent {
@@ -132,6 +136,7 @@ impl fmt::Debug for ApiEvent {
             Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
             Self::List(_) => formatter.write_str("List(..)"),
             Self::Panel(_) => formatter.write_str("Panel(..)"),
+            Self::ChatTerminal(_) => formatter.write_str("ChatTerminal(..)"),
         }
     }
 }
@@ -147,6 +152,7 @@ impl ApiEvent {
             Self::CrewTask(_) => StreamKind::CrewTask,
             Self::List(_) => StreamKind::List,
             Self::Panel(_) => StreamKind::Panel,
+            Self::ChatTerminal(_) => StreamKind::ChatTerminal,
         }
     }
 
@@ -160,6 +166,7 @@ impl ApiEvent {
             Self::CrewTask(batch) => codec::encode(batch),
             Self::List(changes) => codec::encode(changes),
             Self::Panel(changes) => codec::encode(changes),
+            Self::ChatTerminal(event) => codec::encode(event),
         }
     }
 
@@ -174,6 +181,7 @@ impl ApiEvent {
             StreamKind::CrewTask => Self::CrewTask(serde_json::from_slice(body)?),
             StreamKind::List => Self::List(serde_json::from_slice(body)?),
             StreamKind::Panel => Self::Panel(serde_json::from_slice(body)?),
+            StreamKind::ChatTerminal => Self::ChatTerminal(serde_json::from_slice(body)?),
         })
     }
 }

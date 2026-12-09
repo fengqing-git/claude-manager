@@ -3,6 +3,7 @@ import type { ChatEngine } from '@/gen/proto';
 import type {
   ChatHost,
   ChatHostEndedBy,
+  ChatHostPhone,
   ChatHostRecovery,
   ChatHostRole,
   ChatHostState,
@@ -32,6 +33,8 @@ export interface MockHost {
   isRelaunching: boolean;
   /** The daemon's conversation in it is over, and was said to be. */
   isDaemonOver: boolean;
+  /** Phones with its terminal open, in the order they opened it. */
+  phones: ChatHostPhone[];
 }
 
 export function newHost(
@@ -55,6 +58,7 @@ export function newHost(
     chat: null,
     isRelaunching: false,
     isDaemonOver: false,
+    phones: [],
   };
 }
 
@@ -81,5 +85,6 @@ export function hostView(host: MockHost): ChatHost {
     engine: host.engine,
     chat: host.chat,
     ...(host.recovery ? { recovery: host.recovery } : {}),
+    ...(host.phones.length > 0 ? { phoneTerminals: host.phones } : {}),
   });
 }

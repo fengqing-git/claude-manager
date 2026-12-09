@@ -22,6 +22,8 @@ fn phone() -> PairedPhone {
         can_answer: true,
         can_use_full_access: false,
         can_start_stop: false,
+        can_use_terminal: false,
+        has_terminal_app: false,
         is_unverified: false,
     }
 }
@@ -82,6 +84,8 @@ fn status_has_the_documented_shape() {
                 "canAnswer": true,
                 "canUseFullAccess": false,
                 "canStartStop": false,
+                "canUseTerminal": false,
+                "hasTerminalApp": false,
             }],
             "pairing": {
                 "state": "requested",
@@ -262,6 +266,7 @@ fn requests_have_the_documented_shape_and_refuse_unknown_fields() {
         can_answer: Some(false),
         can_use_full_access: Some(true),
         can_start_stop: None,
+        can_use_terminal: None,
     };
     assert_eq!(
         serde_json::to_value(&switches).unwrap(),
@@ -283,6 +288,33 @@ fn requests_have_the_documented_shape_and_refuse_unknown_fields() {
     assert!(
         !older.can_start_stop,
         "a daemon from before it never had it on"
+    );
+    let terminal: UpdatePairedPhone =
+        serde_json::from_value(json!({"phone": "p1", "canUseTerminal": false})).unwrap();
+    assert_eq!(terminal.can_use_terminal, Some(false));
+    let before_terminal: PairedPhone = serde_json::from_value({
+        let mut value = serde_json::to_value(phone()).unwrap();
+        let fields = value.as_object_mut().unwrap();
+        fields.remove("canUseTerminal");
+        fields.remove("hasTerminalApp");
+        value
+    })
+    .unwrap();
+    assert!(
+        !before_terminal.can_use_terminal && !before_terminal.has_terminal_app,
+        "a daemon from before the terminal never had it on, nor a phone that asked for it"
+    );
+    let end = PhoneTerminalTarget {
+        phone: "p1".into(),
+        host: "h1".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&end).unwrap(),
+        json!({"phone": "p1", "host": "h1"})
+    );
+    assert!(
+        serde_json::from_value::<PhoneTerminalTarget>(json!({"phone": "p1"})).is_err(),
+        "the host is named"
     );
 
     let remove: RemovePairedPhone =
@@ -321,6 +353,7 @@ fn activity_names_the_conversation_but_carries_no_content() {
         instance: Some(instance),
         conversation: Some("0b9e4c1a-6f2d-4a8b-9c3e-1d2f3a4b5c6d".into()),
         outcome: RemoteOutcome::Refused,
+        amount: None,
     };
     let wire = serde_json::to_value(&entry).unwrap();
     assert_eq!(
@@ -343,10 +376,21 @@ fn activity_names_the_conversation_but_carries_no_content() {
         instance: None,
         conversation: None,
         outcome: RemoteOutcome::Succeeded,
+        amount: None,
     };
     assert_eq!(
         serde_json::to_value(&session).unwrap(),
         json!({"at": "2026-11-21T10:00:00Z", "action": "sessionStarted", "outcome": "succeeded"})
+    );
+    let keys = RemoteActivity {
+        action: RemoteAction::TerminalKeys,
+        amount: Some(12),
+        ..session
+    };
+    assert_eq!(
+        serde_json::to_value(&keys).unwrap(),
+        json!({"at": "2026-11-21T10:00:00Z", "action": "terminalKeys", "outcome": "succeeded",
+            "amount": 12})
     );
 }
 
@@ -385,6 +429,7 @@ fn the_qr_text_and_phone_names_stay_out_of_debug_output() {
         can_answer: None,
         can_use_full_access: None,
         can_start_stop: None,
+        can_use_terminal: None,
     };
     assert!(!format!("{rename:?}").contains("Zoe"));
 }

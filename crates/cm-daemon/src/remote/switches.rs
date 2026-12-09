@@ -3,21 +3,24 @@
 //! changing `state.db` gives no phone more than it had.
 //!
 //! Each switch builds on the one before it: answering on sending, full access on answering
-//! (the modes full access opens need the switch to answer too, `cm_remote`'s `needs.rs`), and
-//! starting and stopping accounts on sending, beside answering. A phone that may only look has
-//! nothing else on: one whose ground is off counts as off.
+//! (the modes full access opens need the switch to answer too, `cm_remote`'s `needs.rs`), the
+//! terminal on full access (in it a phone can do all full access lets it and more: switch to
+//! bypassing permissions, run `!` commands), and starting and stopping accounts on sending,
+//! beside answering. A phone that may only look has nothing else on: one whose ground is off
+//! counts as off.
 
 use cm_proto::{ApiError, UpdatePairedPhone};
 use cm_remote::api::{PhoneCapabilities, PhoneCapability};
 
-/// 「可以送訊息」「可以回答」「可以使用完整訪問權限」「啟動與停止帳號」. Looking needs no
-/// switch.
+/// 「可以送訊息」「可以回答」「可以使用完整訪問權限」「啟動與停止帳號」「終端機」. Looking needs
+/// no switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Switches {
     pub(crate) can_send: bool,
     pub(crate) can_answer: bool,
     pub(crate) can_full_access: bool,
     pub(crate) can_start_stop: bool,
+    pub(crate) can_terminal: bool,
 }
 
 impl Switches {
@@ -27,6 +30,7 @@ impl Switches {
         can_answer: true,
         can_full_access: false,
         can_start_stop: false,
+        can_terminal: false,
     };
     /// Looking only: what holds when nothing trustworthy says more.
     pub(crate) const VIEW_ONLY: Self = Self {
@@ -34,6 +38,7 @@ impl Switches {
         can_answer: false,
         can_full_access: false,
         can_start_stop: false,
+        can_terminal: false,
     };
     /// A pairing written before the switches were kept with its keys: sending, which every phone
     /// could then, and nothing the database alone claimed.
@@ -42,6 +47,7 @@ impl Switches {
         can_answer: false,
         can_full_access: false,
         can_start_stop: false,
+        can_terminal: false,
     };
 
     pub(crate) fn capabilities(self) -> PhoneCapabilities {
@@ -51,6 +57,7 @@ impl Switches {
             (self.can_answer, PhoneCapability::Answer),
             (self.can_full_access, PhoneCapability::FullAccess),
             (self.can_start_stop, PhoneCapability::StartStop),
+            (self.can_terminal, PhoneCapability::ChatTerminal),
         ] {
             if is_on {
                 capabilities = capabilities.with(capability);
@@ -62,11 +69,13 @@ impl Switches {
     /// Off wherever the switch it builds on is off.
     pub(crate) fn grounded(self) -> Self {
         let can_answer = self.can_answer && self.can_send;
+        let can_full_access = self.can_full_access && can_answer;
         Self {
             can_send: self.can_send,
             can_answer,
-            can_full_access: self.can_full_access && can_answer,
+            can_full_access,
             can_start_stop: self.can_start_stop && self.can_send,
+            can_terminal: self.can_terminal && can_full_access,
         }
     }
 
@@ -78,15 +87,21 @@ impl Switches {
             can_answer: change.answer.unwrap_or(self.can_answer),
             can_full_access: change.full_access.unwrap_or(self.can_full_access),
             can_start_stop: change.start_stop.unwrap_or(self.can_start_stop),
+            can_terminal: change.terminal.unwrap_or(self.can_terminal),
         };
         let needs_send = change.answer == Some(true)
             || change.full_access == Some(true)
-            || change.start_stop == Some(true);
+            || change.start_stop == Some(true)
+            || change.terminal == Some(true);
         if needs_send && !after.can_send {
             return Err(MissingSwitch::Send);
         }
-        if change.full_access == Some(true) && !after.can_answer {
+        let needs_answer = change.full_access == Some(true) || change.terminal == Some(true);
+        if needs_answer && !after.can_answer {
             return Err(MissingSwitch::Answer);
+        }
+        if change.terminal == Some(true) && !after.can_full_access {
+            return Err(MissingSwitch::FullAccess);
         }
         Ok(after.grounded())
     }
@@ -98,6 +113,7 @@ impl Switches {
             answer: self.can_answer && !before.can_answer,
             full_access: self.can_full_access && !before.can_full_access,
             start_stop: self.can_start_stop && !before.can_start_stop,
+            terminal: self.can_terminal && !before.can_terminal,
         }
     }
 
@@ -107,12 +123,14 @@ impl Switches {
     pub(crate) fn with_copy(self, copy: SwitchCopy) -> (Self, bool) {
         let is_tampered = (copy.can_answer && !self.can_answer)
             || (copy.can_full_access && !self.can_full_access)
-            || (copy.can_start_stop && !self.can_start_stop);
+            || (copy.can_start_stop && !self.can_start_stop)
+            || (copy.can_terminal && !self.can_terminal);
         let lowest = Self {
             can_send: self.can_send,
             can_answer: self.can_answer && copy.can_answer,
             can_full_access: self.can_full_access && copy.can_full_access,
             can_start_stop: self.can_start_stop && copy.can_start_stop,
+            can_terminal: self.can_terminal && copy.can_terminal,
         };
         (lowest.grounded(), is_tampered)
     }
@@ -123,6 +141,7 @@ impl Switches {
             can_answer: self.can_answer,
             can_full_access: self.can_full_access,
             can_start_stop: self.can_start_stop,
+            can_terminal: self.can_terminal,
         }
     }
 }
@@ -133,6 +152,7 @@ pub(crate) struct SwitchCopy {
     pub(crate) can_answer: bool,
     pub(crate) can_full_access: bool,
     pub(crate) can_start_stop: bool,
+    pub(crate) can_terminal: bool,
 }
 
 impl SwitchCopy {
@@ -141,6 +161,7 @@ impl SwitchCopy {
             can_answer: row.can_answer,
             can_full_access: row.can_full_access,
             can_start_stop: row.can_start_stop,
+            can_terminal: row.can_terminal,
         }
     }
 
@@ -148,6 +169,7 @@ impl SwitchCopy {
         row.can_answer = self.can_answer;
         row.can_full_access = self.can_full_access;
         row.can_start_stop = self.can_start_stop;
+        row.can_terminal = self.can_terminal;
     }
 }
 
@@ -158,6 +180,7 @@ pub(crate) struct SwitchChange {
     pub(crate) answer: Option<bool>,
     pub(crate) full_access: Option<bool>,
     pub(crate) start_stop: Option<bool>,
+    pub(crate) terminal: Option<bool>,
 }
 
 impl SwitchChange {
@@ -167,6 +190,7 @@ impl SwitchChange {
             answer: update.can_answer,
             full_access: update.can_use_full_access,
             start_stop: update.can_start_stop,
+            terminal: update.can_use_terminal,
         }
     }
 
@@ -179,6 +203,7 @@ impl SwitchChange {
             answer: on(raised.answer),
             full_access: on(raised.full_access),
             start_stop: on(raised.start_stop),
+            terminal: on(raised.terminal),
         }
     }
 
@@ -189,6 +214,7 @@ impl SwitchChange {
             answer: self.answer == Some(true),
             full_access: self.full_access == Some(true),
             start_stop: self.start_stop == Some(true),
+            terminal: self.terminal == Some(true),
         }
     }
 }
@@ -198,6 +224,7 @@ impl SwitchChange {
 pub(crate) enum MissingSwitch {
     Send,
     Answer,
+    FullAccess,
 }
 
 impl MissingSwitch {
@@ -205,6 +232,7 @@ impl MissingSwitch {
         let needs = match self {
             Self::Send => "canSend",
             Self::Answer => "canAnswer",
+            Self::FullAccess => "canUseFullAccess",
         };
         ApiError::invalid_request("a switch can only be on over the one it builds on")
             .with_param("needs", needs)
@@ -218,6 +246,7 @@ pub(crate) struct Raised {
     pub(crate) answer: bool,
     pub(crate) full_access: bool,
     pub(crate) start_stop: bool,
+    pub(crate) terminal: bool,
 }
 
 impl Raised {
@@ -226,10 +255,11 @@ impl Raised {
         answer: false,
         full_access: true,
         start_stop: false,
+        terminal: false,
     };
 
     pub(crate) fn is_any(self) -> bool {
-        self.send || self.answer || self.full_access || self.start_stop
+        self.send || self.answer || self.full_access || self.start_stop || self.terminal
     }
 
     /// Whether every switch `self` turns on is one `bound` was verified for.
@@ -238,12 +268,17 @@ impl Raised {
             && (!self.answer || bound.answer)
             && (!self.full_access || bound.full_access)
             && (!self.start_stop || bound.start_stop)
+            && (!self.terminal || bound.terminal)
     }
 }
 
 #[cfg(test)]
 #[path = "switches_start_stop_tests.rs"]
 mod start_stop_tests;
+
+#[cfg(test)]
+#[path = "switches_terminal_tests.rs"]
+mod terminal_tests;
 
 #[cfg(test)]
 mod tests {
@@ -254,6 +289,7 @@ mod tests {
             can_answer,
             can_full_access,
             can_start_stop: false,
+            can_terminal: false,
         }
     }
 
@@ -282,7 +318,8 @@ mod tests {
                 send: true,
                 answer: true,
                 full_access: false,
-                start_stop: false
+                start_stop: false,
+                terminal: false,
             }
         );
         assert!(
@@ -408,6 +445,7 @@ mod tests {
             answer: true,
             full_access: true,
             start_stop: false,
+            terminal: false,
         });
         assert_eq!(
             Switches::VIEW_ONLY.changed(everything),

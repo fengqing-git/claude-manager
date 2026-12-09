@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { PANE_SWITCH_KEYS } from '@/features/claudeChat/ChatPaneSwitch';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { useCloseMenu } from '@/features/claudeChat/useCloseMenu';
+import { PhoneTerminalBar } from '@/features/phoneRemote/PhoneTerminalBar';
 import { useTerminalCover } from '@/features/terminal/terminalCover';
 import { useTerminalConfig } from '@/features/terminal/useTerminalConfig';
 import { KeyHint } from '@/ui/KeyHint';
@@ -92,6 +93,7 @@ export function TerminalPane({
             />
           </div>
         )}
+        {shownPhase === 'live' && <PhoneTerminalBar host={host} className={styles.phones} />}
         {shownPhase === 'connecting' && (
           <div className={styles.cover} data-phase="connecting">
             <Spinner />

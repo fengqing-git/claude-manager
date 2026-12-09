@@ -39,6 +39,7 @@ import { Lifecycle } from './lifecycle';
 import { tailLogs } from './logs';
 import { mcpHandlers } from './mcp';
 import { MockPhoneChats, phoneChatFromUrl } from './phoneChats';
+import { MockPhoneTerminals, phoneTerminalFromUrl } from './phoneTerminals';
 import { portHandlers } from './ports';
 import { reportProxyHealth } from './proxyChecks';
 import { proxyHandlers } from './proxyHandlers';
@@ -178,6 +179,13 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const openSession = (params: AttachParams, terminalHandlers: TerminalHandlers) =>
     attachTerminal(runtime, lifecycle, worktrees, params, terminalHandlers);
   const chatHosts = new MockChatHosts(runtime, openSession, () => host.appVersion);
+  const phoneTerminals = new MockPhoneTerminals(
+    runtime,
+    chatHosts,
+    remote,
+    runtime.options.live ? phoneTerminalFromUrl() : 'off',
+  );
+  remote.terminals = phoneTerminals;
   const startAccount = async (instance: string) => {
     const entry = runtime.findInstance(instance);
     if (entry.status.state.kind === 'running') return true;
@@ -326,6 +334,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     chatHosts,
     tabChats,
     engines,
+    phoneTerminals,
   );
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));
