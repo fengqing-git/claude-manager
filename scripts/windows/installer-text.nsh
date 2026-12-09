@@ -76,15 +76,15 @@ LangString SetupRunning ${LANG_SIMPCHINESE} "另一个 Claude Manager 安装程�
 LangString SetupRunning ${LANG_JAPANESE} "別の Claude Manager セットアッププログラムが実行中です。終了するまで待ってから、もう一度お試しください。"
 
 ; Errors and questions of the setup program and the uninstaller.
-LangString NeedsAmd64 ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 22H2 or Windows 11 on an Intel or AMD 64-bit computer."
-LangString NeedsAmd64 ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 22H2 版或 Windows 11，並且是 Intel 或 AMD 的 64 位元電腦。"
-LangString NeedsAmd64 ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 22H2 版或 Windows 11，并且是 Intel 或 AMD 的 64 位电脑。"
-LangString NeedsAmd64 ${LANG_JAPANESE} "Claude Manager には、Intel または AMD の 64 ビット PC で動作する Windows 10 バージョン 22H2 または Windows 11 が必要です。"
+LangString NeedsAmd64 ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 21H2 (build 19044) or later, or Windows 11, on an Intel or AMD 64-bit computer."
+LangString NeedsAmd64 ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 21H2 版（組建 19044）或更新的版本，或 Windows 11，並且是 Intel 或 AMD 的 64 位元電腦。"
+LangString NeedsAmd64 ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 21H2 版（内部版本 19044）或更高版本，或 Windows 11，并且是 Intel 或 AMD 的 64 位电脑。"
+LangString NeedsAmd64 ${LANG_JAPANESE} "Claude Manager には、Intel または AMD の 64 ビット PC で動作する Windows 10 バージョン 21H2（ビルド 19044）以降または Windows 11 が必要です。"
 
-LangString NeedsBuild ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 22H2 (build 19045) or later."
-LangString NeedsBuild ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 22H2 版（組建 19045）或更新的版本。"
-LangString NeedsBuild ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 22H2 版（内部版本 19045）或更高版本。"
-LangString NeedsBuild ${LANG_JAPANESE} "Claude Manager には Windows 10 バージョン 22H2（ビルド 19045）以降が必要です。"
+LangString NeedsBuild ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 21H2 (build 19044) or later, including LTSC 2021."
+LangString NeedsBuild ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 21H2 版（組建 19044）或更新的版本，包括 LTSC 2021。"
+LangString NeedsBuild ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 21H2 版（内部版本 19044）或更高版本，包括 LTSC 2021。"
+LangString NeedsBuild ${LANG_JAPANESE} "Claude Manager には、LTSC 2021 を含む Windows 10 バージョン 21H2（ビルド 19044）以降が必要です。"
 
 LangString UninstallOtherFolder ${LANG_ENGLISH} "Claude Manager is installed in a different folder. Uninstall it from Installed apps in Windows Settings."
 LangString UninstallOtherFolder ${LANG_TRADCHINESE} "Claude Manager 安裝在另一個資料夾。請從 Windows「設定」的「已安裝的應用程式」解除安裝。"
@@ -318,6 +318,11 @@ LangString RuntimeFailed ${LANG_ENGLISH} "The runtime service could not be verif
 LangString RuntimeFailed ${LANG_TRADCHINESE} "無法驗證或安裝執行環境服務，虛擬機器會維持停用。$\r$\n$\r$\n詳細記錄：$INSTDIR\installer\runtime-install.log"
 LangString RuntimeFailed ${LANG_SIMPCHINESE} "无法验证或安装运行环境服务，虚拟机将保持停用。$\r$\n$\r$\n详细记录：$INSTDIR\installer\runtime-install.log"
 LangString RuntimeFailed ${LANG_JAPANESE} "ランタイムサービスを検証またはインストールできなかったため、仮想マシンは無効のままです。$\r$\n$\r$\n詳細：$INSTDIR\installer\runtime-install.log"
+
+LangString RuntimeFailedNoLog ${LANG_ENGLISH} "The runtime service could not be verified or installed, so virtual machines stay off.$\r$\n$\r$\nThe list of details above says why."
+LangString RuntimeFailedNoLog ${LANG_TRADCHINESE} "無法驗證或安裝執行環境服務，虛擬機器會維持停用。$\r$\n$\r$\n原因請看上方的詳細資料清單。"
+LangString RuntimeFailedNoLog ${LANG_SIMPCHINESE} "无法验证或安装运行环境服务，虚拟机将保持停用。$\r$\n$\r$\n原因请看上方的详细信息列表。"
+LangString RuntimeFailedNoLog ${LANG_JAPANESE} "ランタイムサービスを検証またはインストールできなかったため、仮想マシンは無効のままです。$\r$\n$\r$\n理由は上の詳細一覧に表示されています。"
 
 LangString WebView2Failed ${LANG_ENGLISH} "Microsoft Edge WebView2 could not be installed. Check the internet connection, then try again."
 LangString WebView2Failed ${LANG_TRADCHINESE} "無法安裝 Microsoft Edge WebView2。請檢查網路連線後再試一次。"

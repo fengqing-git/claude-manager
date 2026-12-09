@@ -18,6 +18,16 @@ function random(seed: number): () => number {
   };
 }
 
+/** The scale Linux renders this screen at: the page's own, to the nearest 120th, 1 to 4. */
+export function screenScale(): number {
+  return Math.min(4, Math.max(1, Math.round((window.devicePixelRatio || 1) * 120) / 120));
+}
+
+/** Buffer pixels for `logical` pixels at `scale`, rounded up as Linux sizes its buffers. */
+export function bufferSide(logical: number, scale: number): number {
+  return Math.ceil((logical * Math.round(scale * 120)) / 120);
+}
+
 export function fill(
   pixels: Uint8Array,
   width: number,
@@ -43,8 +53,8 @@ export function paintWindow(
   seed = 1,
   cornerRadius = 0,
 ): Uint8Array {
-  const bufferWidth = width * scale;
-  const bufferHeight = height * scale;
+  const bufferWidth = bufferSide(width, scale);
+  const bufferHeight = bufferSide(height, scale);
   const pixels = new Uint8Array(bufferWidth * bufferHeight * 4);
   const next = random(seed);
   const at = (value: number) => Math.round(value * scale);
@@ -95,7 +105,7 @@ export function paintWindow(
       paintGlyph(pixels, bufferWidth, at(x), at(line), at(7), at(14), next);
     }
   }
-  roundTopCorners(pixels, bufferWidth, cornerRadius * scale);
+  roundTopCorners(pixels, bufferWidth, Math.round(cornerRadius * scale));
   return pixels;
 }
 
@@ -136,8 +146,8 @@ function paintGlyph(
 
 /** A menu: rounded, opaque inside, with a soft translucent edge. */
 export function paintPopup(width: number, height: number, scale: number): Uint8Array {
-  const bufferWidth = width * scale;
-  const bufferHeight = height * scale;
+  const bufferWidth = bufferSide(width, scale);
+  const bufferHeight = bufferSide(height, scale);
   const pixels = new Uint8Array(bufferWidth * bufferHeight * 4);
   const edge = 6 * scale;
   const radius = 10 * scale;
@@ -161,12 +171,20 @@ export function paintPopup(width: number, height: number, scale: number): Uint8A
     }
   }
   for (let row = 0; row < 5; row++) {
-    const top = edge + (12 + row * 32) * scale;
+    const top = Math.round(edge + (12 + row * 32) * scale);
     if (top + 14 * scale > bufferHeight - edge) break;
     const next = random(row + 7);
     for (let x = edge + 16 * scale; x < bufferWidth - edge - 40 * scale; x += 8 * scale) {
       if (next() < 0.2) continue;
-      paintGlyph(pixels, bufferWidth, x, top, 7 * scale, 14 * scale, next);
+      paintGlyph(
+        pixels,
+        bufferWidth,
+        Math.round(x),
+        top,
+        Math.round(7 * scale),
+        Math.round(14 * scale),
+        next,
+      );
     }
   }
   return pixels;

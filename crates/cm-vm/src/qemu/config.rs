@@ -104,6 +104,11 @@ pub fn arguments(
         || CPU_ARGUMENTS[3].to_owned(),
         |brand| format!("{},model-id={brand}", CPU_ARGUMENTS[3]),
     );
+    // Checked only: the runtime service builds the launch arguments and decides `pic=off`.
+    #[cfg(any(windows, test))]
+    let machine = linux_cpu_policy::machine(false);
+    #[cfg(not(any(windows, test)))]
+    let machine = "q35";
     let mut result: Vec<OsString> = [
         "-no-user-config",
         "-nodefaults",
@@ -122,10 +127,10 @@ pub fn arguments(
         "-qmp",
         "stdio",
         "-machine",
-        "q35",
     ]
     .into_iter()
     .chain([
+        machine,
         CPU_ARGUMENTS[0],
         CPU_ARGUMENTS[1],
         CPU_ARGUMENTS[2],
@@ -192,7 +197,7 @@ pub fn arguments(
     arg(
         "-chardev",
         format!(
-            "socket,id=management,host=127.0.0.1,port={},server=off",
+            "socket,id=management,host=127.0.0.1,port={},server=off,nodelay=on",
             endpoints.management.port()
         )
         .into(),
@@ -284,6 +289,9 @@ mod tests {
         let args = arguments(&spec, &files, endpoints).unwrap();
         let values: Vec<_> = args.iter().map(|arg| arg.to_str().unwrap()).collect();
         assert!(values.contains(&"-S"));
+        // The app only validates; the service decides `pic=off`, so this stays the plain machine.
+        assert!(values.windows(2).any(|pair| pair == ["-machine", "q35"]));
+        assert!(!values.iter().any(|value| value.contains("pic=off")));
         assert_eq!(
             values
                 .windows(2)
@@ -292,7 +300,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ("-accel", "whpx"),
-                ("-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt")
+                (
+                    "-cpu",
+                    "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq"
+                )
             ]
         );
         assert_eq!(
@@ -358,8 +369,7 @@ mod tests {
 
         let args = arguments(&spec, &files, endpoints).unwrap();
         let values: Vec<_> = args.iter().map(|arg| arg.to_str().unwrap()).collect();
-        let cpu =
-            "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,model-id=Example CPU-sse4.2vendor=AuthenticAMD";
+        let cpu = "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq,model-id=Example CPU-sse4.2vendor=AuthenticAMD";
         assert!(values.windows(2).any(|pair| pair == ["-cpu", cpu]));
         assert!(
             values

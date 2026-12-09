@@ -23,8 +23,10 @@ mod native;
 mod open_path;
 mod outbox;
 pub(crate) mod picker;
+mod scale;
 mod session;
 mod sessions;
+pub(crate) mod shared_frames;
 mod status;
 mod surfaces;
 mod transport;
@@ -48,6 +50,35 @@ pub(crate) fn page_started<R: Runtime>(app: &AppHandle<R>, label: &str) {
         && let Some(sessions) = app.try_state::<DesktopSessions>()
     {
         sessions.page_started(label);
+    }
+    forget_shared_frames(app, label);
+}
+
+/// A desktop window is gone: what it never fetched is dropped.
+pub(crate) fn window_closed<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if is_desktop_window(label)
+        && let Some(frames) = app.try_state::<shared_frames::SharedFrames>()
+    {
+        log_tally(label, frames.closed(label));
+    }
+}
+
+fn forget_shared_frames<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if is_desktop_window(label)
+        && let Some(frames) = app.try_state::<shared_frames::SharedFrames>()
+    {
+        log_tally(label, frames.forget(label));
+    }
+}
+
+fn log_tally(label: &str, tally: Option<shared_frames::Tally>) {
+    if let Some(tally) = tally {
+        tracing::info!(
+            window = label,
+            shared = tally.shared,
+            fallbacks = tally.fallbacks,
+            "desktop frames through shared memory, for this page"
+        );
     }
 }
 

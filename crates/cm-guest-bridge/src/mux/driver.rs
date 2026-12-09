@@ -49,8 +49,19 @@ async fn drive(
     let (input, mut received) = mpsc::channel(64);
     let (events, mut local) = mpsc::channel(128);
     let writer = tokio::spawn(async move {
-        while let Some(frame) = outgoing.recv().await {
-            if wire::write(&mut write, frame).await.is_err() {
+        let mut carry = None;
+        loop {
+            let first = match carry.take() {
+                Some(frame) => frame,
+                None => match outgoing.recv().await {
+                    Some(frame) => frame,
+                    None => break,
+                },
+            };
+            if wire::write_batch(&mut write, first, &mut carry, || outgoing.try_recv().ok())
+                .await
+                .is_err()
+            {
                 break;
             }
         }

@@ -67,6 +67,7 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
         .invoke_handler(tauri::generate_handler![
             desktop::commands::desktop_window_attach,
             desktop::commands::desktop_frame_done,
+            desktop::shared_frames::command::desktop_frame_fallback,
             desktop::commands::desktop_input,
             desktop::commands::desktop_paste,
             desktop::commands::desktop_window_command,

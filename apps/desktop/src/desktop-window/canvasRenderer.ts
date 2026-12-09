@@ -1,4 +1,4 @@
-import { clampSide, isPixelExact, type Renderer } from './renderer';
+import { clampSide, placeLayer, type Renderer } from './renderer';
 
 /** The slow path for a webview without WebGL: one 2D canvas per surface. */
 export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer | null {
@@ -52,27 +52,26 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement): Renderer | null
       for (const layer of layers) {
         const buffer = buffers.get(layer.id);
         if (!buffer) continue;
-        const { width, height } = buffer.canvas;
         if (layer.backdrop) {
+          const { width } = buffer.canvas;
           // ImageData is straight alpha: its colour is already the solid one.
           const [red, green, blue] = buffer.getImageData(Math.floor(width / 2), 0, 1, 1).data;
           screen.fillStyle = `rgb(${red ?? 0} ${green ?? 0} ${blue ?? 0})`;
           screen.fillRect(0, 0, canvas.width, canvas.height);
           continue;
         }
-        screen.imageSmoothingEnabled = !isPixelExact(layer, ratio);
-        // A band stretches the first row.
-        const rows = layer.band === undefined ? height : 1;
+        const place = placeLayer(layer, buffer.canvas, ratio, canvas.width);
+        screen.imageSmoothingEnabled = !place.isPixelExact;
         screen.drawImage(
           buffer.canvas,
           0,
           0,
-          width,
-          rows,
-          layer.x * ratio,
-          layer.y * ratio,
-          (width / layer.scale) * ratio,
-          (layer.band ?? height / layer.scale) * ratio,
+          place.source.width,
+          place.source.height,
+          place.x,
+          place.y,
+          place.width,
+          place.height,
         );
       }
     },

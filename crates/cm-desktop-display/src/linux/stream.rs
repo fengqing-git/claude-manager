@@ -3,17 +3,17 @@
 
 use std::collections::HashMap;
 
-use cm_desktop_wire::MAX_BUFFER_SIDE;
 use wayland_server::backend::ObjectId;
 
 use crate::canvas::{Layer, Shared};
-use crate::frame::{FramePlan, fit_rects, take_up_to};
+use crate::frame::{FramePlan, fit_rects, frame_size, take_up_to};
 use crate::geometry::Rect;
 use crate::linux::commit::MAX_SUBSURFACE_DEPTH;
 use crate::linux::frame_out::{FrameJob, FrameLog, Unsent};
 use crate::linux::state::State;
 use crate::linux::surface::{Role, Surface};
 use crate::linux::window::{Window, WindowKey};
+use crate::scale::{Scale, place};
 use crate::timing;
 
 impl State {
@@ -25,6 +25,7 @@ impl State {
             return;
         };
         let limit = self.frames_in_flight;
+        let is_fractional = self.output.is_fractional;
         let Some(window) = self.windows.get_mut(key) else {
             return;
         };
@@ -37,19 +38,15 @@ impl State {
         let Some(root) = self.surfaces.get(&window.surface) else {
             return;
         };
-        let scale = root.scale.max(1);
-        let width = geometry.width.saturating_mul(scale);
-        let height = geometry.height.saturating_mul(scale);
-        if width <= 0
-            || height <= 0
-            || width > MAX_BUFFER_SIDE as i32
-            || height > MAX_BUFFER_SIDE as i32
-        {
+        let scale = root.drawn_scale;
+        let logical = (geometry.width, geometry.height);
+        let Some((width, height)) = frame_size(logical, scale, &self.told) else {
             window.damage.clear();
             return;
-        }
+        };
         let bounds = Rect::from_size(width, height);
-        if window.frame_size != Some((scale, width, height)) {
+        let size = (scale.get_120(), width as u32, height as u32);
+        if window.frame_size != Some(size) {
             window.damage.clear();
             window.damage.add(bounds);
             window.frame_cap = None;
@@ -72,7 +69,7 @@ impl State {
         collect_layers(
             &self.surfaces,
             &window.surface,
-            (-geometry.x * scale, -geometry.y * scale),
+            (-geometry.x, -geometry.y),
             scale,
             0,
             &mut layers,
@@ -84,7 +81,7 @@ impl State {
             std::time::Instant::now(),
             crate::linux::output::frame_interval(),
         );
-        window.frame_size = Some((scale, width, height));
+        window.frame_size = Some(size);
         let log = started.map(|started| {
             let frame = std::mem::take(&mut window.times);
             let queued_at = timing::now_us();
@@ -104,7 +101,8 @@ impl State {
             plan: FramePlan {
                 id,
                 serial: window.frame_serial,
-                scale: scale as u32,
+                scale: scale.whole_up(),
+                scale_120: is_fractional.then_some(scale.get_120()),
                 width: width as u32,
                 height: height as u32,
                 rects,
@@ -130,12 +128,7 @@ impl State {
         {
             return;
         }
-        let size = unsent.size;
-        if window
-            .frame_size
-            .map(|(scale, width, height)| (scale as u32, width as u32, height as u32))
-            != Some(size)
-        {
+        if window.frame_size != Some(unsent.size) {
             // The window has another size by now: its next frame is whole anyway, and a limit
             // from the old size means nothing for the new one.
             self.settle_callbacks(key);
@@ -210,12 +203,14 @@ fn release_callbacks(window: &mut Window) {
     State::fire_callbacks(std::mem::take(&mut window.callbacks));
 }
 
-/// The surface and its subsurfaces bottom to top, placed in window buffer pixels.
+/// The surface and its subsurfaces bottom to top, placed in window buffer pixels; `offset`
+/// is the surface's corner from the window's, logical pixels. Surfaces drawn at another scale
+/// than the window's are left out.
 fn collect_layers<'a>(
     surfaces: &'a HashMap<ObjectId, Surface>,
     id: &ObjectId,
-    at: (i32, i32),
-    scale: i32,
+    offset: (i32, i32),
+    scale: Scale,
     depth: usize,
     layers: &mut Vec<Layer<'a>>,
 ) {
@@ -227,19 +222,20 @@ fn collect_layers<'a>(
     };
     let child = |child: &ObjectId, layers: &mut Vec<Layer<'a>>| {
         if let Some(Role::Subsurface(subsurface)) = surfaces.get(child).map(|child| &child.role) {
-            let place = (at.0 + subsurface.x * scale, at.1 + subsurface.y * scale);
-            collect_layers(surfaces, child, place, scale, depth + 1, layers);
+            let offset = (
+                offset.0.saturating_add(subsurface.x),
+                offset.1.saturating_add(subsurface.y),
+            );
+            collect_layers(surfaces, child, offset, scale, depth + 1, layers);
         }
     };
     for below in &surface.below {
         child(below, layers);
     }
-    if surface.has_content && surface.scale == scale {
-        layers.push(Layer {
-            canvas: &surface.canvas,
-            x: at.0,
-            y: at.1,
-        });
+    if surface.has_content && surface.drawn_scale == scale {
+        let (x, y) = place(offset, surface.mapping.origin(), scale);
+        let shown = surface.mapping.shown_pixels();
+        layers.push(Layer::cropped(&surface.canvas, x, y, shown));
     }
     for above in &surface.above {
         child(above, layers);

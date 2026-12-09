@@ -67,6 +67,8 @@
   | `CM_RUNTIME` | 帳號執行環境（`fake`、`none`） | 改變信任 |
   | `CM_SELF_TEST` | 桌面殼的自我測試 | 改變信任 |
   | `CM_DESKTOP_DEV_SOCKET` | 桌面版不經 daemon，改連這個 Unix socket，當成與 Linux 顯示程式之間的原始位元組串流（給 `e2e desktop-serve`；鑰匙圈那一行由它自己寫；Windows 不支援） | 改變信任 |
+  | `CM_DESKTOP_SHARED_FRAMES` | `0`、`off`、`false` 或 `no`：Windows 桌面版的大畫面不走 WebView2 共享記憶體、照舊經 Tauri 的傳遞（同一版本開／關對比；`docs/claude-desktop.md`） | 無害：一律採用 |
+  | `CM_DESKTOP_SHARED_FRAMES_FAULT` | 只在除錯版，或以 `--features cm-desktop/shared-frames-fault` 建的測試版：讓每次共享記憶體傳遞都失敗，驗證補發。不經 `EnvOverride`，發行版沒有這段程式 | 僅測試版 |
   | `CM_NATIVE_FIRST_FRAME_DIAGNOSTIC` | 僅測試程式使用的原生視窗尺寸診斷 | 改變信任 |
   | `CM_NATIVE_UI_FIRST_FRAME_DIAGNOSTICS` | 僅測試程式使用的原生首幀診斷記錄 | 改變信任 |
 

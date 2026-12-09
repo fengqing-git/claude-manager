@@ -60,12 +60,13 @@ pub struct HypervisorCaps {
 pub enum MemoryReturn {
     /// Whenever Linux frees it, because reusing returned memory is cheap: HVF faults it back
     /// in by itself, and on WHPX the bundled QEMU refills it 2 MiB at a time (Windows QEMU
-    /// patch 0002).
+    /// patch 0002) where Windows offers partial unmap and `WHvAdviseGpaRange`.
     #[default]
     Always,
-    /// Only while the account is quiet (cm-instance's `memory_trim`), for a WHPX QEMU without
-    /// that refill: the hypervisor faults returned memory back in one page at a time (about
-    /// 19 s per GiB per vCPU on the test PC), so reporting stays off while anyone works.
+    /// Only while the account is quiet (cm-instance's `memory_trim`), where WHPX lacks what
+    /// that refill needs, as on Windows 10: the hypervisor faults returned memory back in one
+    /// page at a time (about 19 s per GiB per vCPU on the test PC), so reporting stays off while
+    /// anyone works.
     WhileIdle,
 }
 

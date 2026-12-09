@@ -29,6 +29,22 @@ describe('Surfaces', () => {
     expect(surfaces.hit(160, 81).id).toBe(1);
   });
 
+  it('hits a popup at a fractional scale up to its logical edge, not its rounded-up buffer’s', () => {
+    const surfaces = new Surfaces(1);
+    surfaces.apply(popup(2, 37, 20, 1001, 701));
+    const menu = surfaces.get(2);
+    if (!menu) throw new Error('missing popup');
+    // 1001 × 701 at 1.25 is 1251.25 × 876.25 buffer pixels, which Linux rounds up.
+    menu.buffer = { width: 1252, height: 877, scale: 1.25 };
+    expect(surfaces.hit(37 + 1000.9, 20 + 700.9).id).toBe(2);
+    expect(surfaces.hit(37 + 1001, 30).id).toBe(1);
+    expect(surfaces.hit(40, 20 + 701.2).id).toBe(1);
+    // 6 logical pixels at 140 / 120 are exactly 7 buffer pixels.
+    menu.buffer = { width: 7, height: 7, scale: 140 / 120 };
+    expect(surfaces.hit(37 + 5.9, 20 + 5.9).id).toBe(2);
+    expect(surfaces.hit(37 + 6, 20).id).toBe(1);
+  });
+
   it('stacks toplevels under popups, popups in the order they appeared', () => {
     const surfaces = new Surfaces(1);
     surfaces.apply(popup(5, 0, 0));

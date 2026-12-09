@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use super::histogram::Histogram;
+use crate::desktop::scale::Scale;
 
 /// Frames closer together than this belong to one burst of drawing; a longer gap is the app
 /// resting (a blinking caret, the person reading).
@@ -32,7 +33,7 @@ pub(super) struct WindowStats {
     superseded: u32,
     unanswered: u32,
     /// The toplevel's last buffer: scale, width, height.
-    size: Option<(u32, u32, u32)>,
+    size: Option<(Scale, u32, u32)>,
     pub(super) gap: Histogram,
     pub(super) turn: Histogram,
     pub(super) shell: Histogram,
@@ -71,7 +72,7 @@ impl WindowStats {
         &mut self,
         bytes: usize,
         pixels: u64,
-        size: Option<(u32, u32, u32)>,
+        size: Option<(Scale, u32, u32)>,
         gap: Option<Duration>,
     ) {
         self.frames = self.frames.saturating_add(1);
@@ -203,7 +204,12 @@ mod tests {
     async fn summarises_rates_sizes_and_percentiles() {
         let start = Instant::now();
         let mut stats = WindowStats::new(start);
-        stats.arrived(2048, 2_000_000, Some((2, 2400, 1600)), None);
+        stats.arrived(
+            2048,
+            2_000_000,
+            Some((Scale::of_frame(2, None), 2400, 1600)),
+            None,
+        );
         for _ in 0..60 {
             stats.arrived(2048, 2_000_000, None, Some(Duration::from_micros(16_667)));
             stats.turn.record(Duration::from_millis(8));

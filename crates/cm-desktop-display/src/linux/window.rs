@@ -77,8 +77,8 @@ pub(crate) struct Window {
     /// Frames sent and not answered yet, at most `State::frames_in_flight`.
     pub in_flight: crate::in_flight::InFlight,
     pub frame_serial: u64,
-    /// Scale, width and height of the last frame sent.
-    pub frame_size: Option<(i32, i32, i32)>,
+    /// Scale (120ths), width and height of the last frame sent.
+    pub frame_size: Option<(u32, u32, u32)>,
     /// Most pixel bytes in one frame, once a frame of this size was too large to send.
     pub frame_cap: Option<usize>,
     /// Frame callbacks of the commits since the app last could draw: they go out with the next

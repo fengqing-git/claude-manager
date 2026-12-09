@@ -20,6 +20,8 @@ pub struct HostWindow {
     pub rect: (i32, i32, u32, u32),
     pub title: Option<String>,
     pub scale: u32,
+    /// The exact scale, when the hello gave one.
+    pub scale_120: Option<u32>,
     pub width: u32,
     pub height: u32,
     /// BGRA, premultiplied.
@@ -345,6 +347,7 @@ impl Host {
                     id,
                     serial,
                     scale,
+                    scale_120,
                     width,
                     height,
                     rects,
@@ -366,7 +369,7 @@ impl Host {
                         acked = Instant::now();
                     }
                     let decoding = Instant::now();
-                    self.apply_frame(id, scale, width, height, &rects, &payload)?;
+                    self.apply_frame(id, (scale, scale_120), width, height, &rects, &payload)?;
                     let decode = decoding.elapsed();
                     if !self.ack_first {
                         self.send(&ToGuest::FrameDone { id, serial }).await?;
@@ -410,7 +413,7 @@ impl Host {
     fn apply_frame(
         &mut self,
         id: WindowId,
-        scale: u32,
+        (scale, scale_120): (u32, Option<u32>),
         width: u32,
         height: u32,
         rects: &[cm_desktop_wire::FrameRect],
@@ -419,10 +422,13 @@ impl Host {
         let Some(window) = self.windows.get_mut(&id) else {
             bail!("a frame for window {id}, which Linux never announced");
         };
-        if (window.width, window.height, window.scale) != (width, height, scale) {
+        if (window.width, window.height, window.scale, window.scale_120)
+            != (width, height, scale, scale_120)
+        {
             window.width = width;
             window.height = height;
             window.scale = scale;
+            window.scale_120 = scale_120;
             window.pixels = vec![0; width as usize * height as usize * 4];
             let covers = rects.iter().any(|rect| {
                 rect.x == 0 && rect.y == 0 && rect.width == width && rect.height == height
@@ -472,6 +478,7 @@ impl Host {
                     rect: (0, 0, 0, 0),
                     title: None,
                     scale: 0,
+                    scale_120: None,
                     width: 0,
                     height: 0,
                     pixels: Vec::new(),

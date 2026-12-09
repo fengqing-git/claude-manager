@@ -75,7 +75,7 @@ pub(super) fn channel(
     let outbound_frames = frames.clone();
     let outgoing_events = events.clone();
     let outgoing = tokio::spawn(async move {
-        let mut bytes = vec![0; wire::LIMIT];
+        let mut bytes = vec![0; wire::SEND_LIMIT];
         loop {
             let count = match read.read(&mut bytes).await {
                 Ok(0) => {

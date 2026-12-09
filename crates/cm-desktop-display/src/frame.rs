@@ -1,18 +1,47 @@
 //! A `frame` message: the changed rectangles of a window, one LZ4 block each.
 
-use cm_desktop_wire::{FrameRect, ToHost, WindowId, WireError, encode_header};
+use cm_desktop_wire::{
+    FrameRect, MAX_BUFFER_SIDE, SCALE_DENOMINATOR, ToHost, WindowId, WireError, encode_header,
+};
 
 use crate::geometry::Rect;
+use crate::scale::{Scale, Told};
 
 #[derive(Debug, Clone)]
 pub(crate) struct FramePlan {
     pub id: WindowId,
     pub serial: u64,
+    /// Whole, the next one up from `scale_120`.
     pub scale: u32,
+    /// Exact, when this computer's hello gave a fractional scale.
+    pub scale_120: Option<u32>,
     pub width: u32,
     pub height: u32,
     /// Inside `width` × `height`, none empty.
     pub rects: Vec<Rect>,
+}
+
+impl FramePlan {
+    pub fn scale_120(&self) -> u32 {
+        self.scale_120
+            .unwrap_or(self.scale.saturating_mul(SCALE_DENOMINATOR))
+    }
+
+    /// `2`, `1.25`.
+    pub fn scale_shown(&self) -> Scale {
+        Scale::from_120(self.scale_120())
+    }
+}
+
+/// The buffer pixels of a window of `logical` pixels drawn at `scale`, or `None` when no frame
+/// may go out: nothing to draw, more than the wire carries, or a scale above every one told.
+/// The host ends the session over that last one (a Mac as well as Windows), so a window whose
+/// app draws above them all on its own shows nothing instead; any scale told since the start,
+/// whole or exact, goes out.
+pub(crate) fn frame_size(logical: (i32, i32), scale: Scale, told: &Told) -> Option<(i32, i32)> {
+    let (width, height) = (scale.ceil(logical.0), scale.ceil(logical.1));
+    let fits = |side: i32| side > 0 && side <= MAX_BUFFER_SIDE as i32;
+    (fits(width) && fits(height) && scale <= told.highest()).then_some((width, height))
 }
 
 /// Rectangles whose areas add up to more than the buffer (they overlap) become their bounding
@@ -92,6 +121,7 @@ pub(crate) fn encode_frame_header(
         id: plan.id,
         serial: plan.serial,
         scale: plan.scale,
+        scale_120: plan.scale_120,
         width: plan.width,
         height: plan.height,
         rects,
@@ -128,15 +158,12 @@ mod tests {
     #[test]
     fn round_trips_through_the_host_decoder() {
         let window = canvas(20, 10);
-        let layers = [Layer {
-            canvas: &window,
-            x: 0,
-            y: 0,
-        }];
+        let layers = [Layer::new(&window, 0, 0)];
         let plan = FramePlan {
             id: 3,
             serial: 9,
             scale: 2,
+            scale_120: None,
             width: 20,
             height: 10,
             rects: vec![Rect::new(0, 0, 4, 2), Rect::new(10, 5, 10, 5)],
@@ -172,6 +199,79 @@ mod tests {
     }
 
     #[test]
+    fn a_fractional_frame_carries_its_exact_scale_and_a_whole_one_does_not() {
+        let window = canvas(2560, 2);
+        let layers = [Layer::new(&window, 0, 0)];
+        for (scale, scale_120, shown) in
+            [(2, Some(150), "1.25"), (2, None, "2"), (1, Some(120), "1")]
+        {
+            let plan = FramePlan {
+                id: 1,
+                serial: 1,
+                scale,
+                scale_120,
+                width: 2560,
+                height: 2,
+                rects: vec![Rect::new(0, 0, 2560, 2)],
+            };
+            assert_eq!(plan.scale_shown().to_string(), shown);
+            let mut packer = Packer::new(Limits::for_this_machine());
+            let mut payload = Vec::new();
+            let lens = packer
+                .pack(&plan.rects, &layers, &mut payload, false)
+                .lens
+                .to_vec();
+            let mut bytes = encode_frame_header(&plan, &lens, payload.len()).unwrap();
+            bytes.extend_from_slice(&payload);
+            let mut decoder = Decoder::new();
+            decoder.push(&bytes);
+            let (message, _) = decoder.next::<ToHost>().unwrap().unwrap();
+            let ToHost::Frame {
+                scale: sent,
+                scale_120: sent_120,
+                ..
+            } = message
+            else {
+                panic!("not a frame");
+            };
+            assert_eq!((sent, sent_120), (scale, scale_120));
+        }
+    }
+
+    #[test]
+    fn a_frame_goes_out_at_any_scale_told_since_the_start_and_none_above() {
+        // A Mac whose window went from a Retina screen to one at 1: an app still at 2 goes on.
+        let mut told = Told::new();
+        told.tell(Scale::whole(2), false);
+        told.tell(Scale::ONE, false);
+        assert_eq!(
+            frame_size((800, 600), Scale::whole(2), &told),
+            Some((1600, 1200))
+        );
+        assert_eq!(frame_size((800, 600), Scale::ONE, &told), Some((800, 600)));
+        // Its own buffer scale of 3, never told: the host would end the session over it.
+        assert_eq!(frame_size((800, 600), Scale::whole(3), &told), None);
+
+        // Windows at 125 %: exact, or the whole scale of apps without fractional scales.
+        let mut told = Told::new();
+        told.tell(Scale::from_120(150), true);
+        assert_eq!(
+            frame_size((1001, 600), Scale::from_120(150), &told),
+            Some((1252, 750))
+        );
+        assert_eq!(
+            frame_size((1001, 600), Scale::whole(2), &told),
+            Some((2002, 1200))
+        );
+        assert_eq!(frame_size((1001, 600), Scale::from_120(300), &told), None);
+
+        let side = MAX_BUFFER_SIDE as i32;
+        assert_eq!(frame_size((0, 600), Scale::ONE, &told), None);
+        assert_eq!(frame_size((side, 1), Scale::ONE, &told), Some((side, 1)));
+        assert_eq!(frame_size((side, 1), Scale::whole(2), &told), None);
+    }
+
+    #[test]
     fn overlapping_rectangles_that_cover_more_than_the_buffer_become_one() {
         let overlapping = vec![
             Rect::new(0, 0, 10, 8),
@@ -184,6 +284,7 @@ mod tests {
             id: 1,
             serial: 1,
             scale: 1,
+            scale_120: None,
             width: 10,
             height: 10,
             rects: fitted,
@@ -222,6 +323,7 @@ mod tests {
             id: 1,
             serial: 1,
             scale: 1,
+            scale_120: None,
             width: 10,
             height: 10,
             rects: vec![Rect::new(5, 5, 10, 10)],

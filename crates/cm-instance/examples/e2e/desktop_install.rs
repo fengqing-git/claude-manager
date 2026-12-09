@@ -98,6 +98,7 @@ async fn first_window(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Resul
         output_height: 900,
         dark: false,
         frames_in_flight: cm_desktop_wire::MAX_FRAMES_IN_FLIGHT,
+        scale_120: None,
     };
     input
         .write(Bytes::from(cm_desktop_wire::encode(&hello, b"")?))

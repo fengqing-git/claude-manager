@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::chooser::{self, ListingError};
+use crate::scale::is_valid_scale;
 use crate::transfer::{self, ClipboardItem, FileRef};
 use crate::{
     MAX_APP_ICON_BYTES, MAX_BUFFER_SIDE, MAX_CLIPBOARD_BYTES, MAX_CLIPBOARD_IMAGE_BYTES,
-    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_SCALE, MAX_TEXT_BYTES, MAX_TITLE_CHARS,
+    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_TEXT_BYTES, MAX_TITLE_CHARS,
     MAX_URL_BYTES, WireError,
 };
 
@@ -152,6 +153,10 @@ pub enum ToHost {
         id: WindowId,
         serial: u64,
         scale: u32,
+        /// The exact scale in 120ths, `scale` being the next whole one up: sent whenever this
+        /// computer's hello gave a `scale_120`, never otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale_120: Option<u32>,
         width: u32,
         height: u32,
         rects: Vec<FrameRect>,
@@ -241,16 +246,24 @@ pub enum ToGuest {
         /// it ignores it and sends one at a time.
         #[serde(default = "one_frame")]
         frames_in_flight: u32,
+        /// The exact scale in 120ths (150 is 125 %), `scale` being the next whole one up: Linux
+        /// renders at it, and a display program before it at `scale`. Only Windows sends it;
+        /// missing (whole scales only) from macOS and from apps before it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale_120: Option<u32>,
     },
     /// This computer switched between light and dark.
     Appearance {
         dark: bool,
     },
-    /// The screen changed, or a window moved to a screen of another scale.
+    /// The screen changed, or a window moved to a screen of another scale. `scale_120` as in
+    /// [`ToGuest::Hello`].
     Output {
         scale: u32,
         width: u32,
         height: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale_120: Option<u32>,
     },
     /// The size and state of a toplevel's window on this computer, in logical pixels.
     Configure {
@@ -395,12 +408,13 @@ impl ToHost {
         match self {
             Self::Frame {
                 scale,
+                scale_120,
                 width,
                 height,
                 rects,
                 ..
             } => {
-                if !(1..=MAX_SCALE).contains(scale) {
+                if !is_valid_scale(*scale, *scale_120) {
                     return invalid("frame scale out of range");
                 }
                 if *width == 0
@@ -526,11 +540,12 @@ impl ToGuest {
     pub fn validate(&self) -> Result<(), WireError> {
         let invalid = |reason: &'static str| Err(WireError::Invalid(reason));
         match self {
-            Self::Hello { scale, .. } | Self::Output { scale, .. }
-                if !(1..=MAX_SCALE).contains(scale) =>
-            {
-                invalid("scale out of range")
+            Self::Hello {
+                scale, scale_120, ..
             }
+            | Self::Output {
+                scale, scale_120, ..
+            } if !is_valid_scale(*scale, *scale_120) => invalid("scale out of range"),
             Self::Preedit { text, .. } | Self::Commit { text } if text.len() > MAX_TEXT_BYTES => {
                 invalid("composed text too long")
             }

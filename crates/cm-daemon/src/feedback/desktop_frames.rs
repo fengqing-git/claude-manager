@@ -106,7 +106,8 @@ fn parse(line: &str, since: Timestamp) -> Option<(Timestamp, String)> {
 }
 
 /// `key=value`: one of the shell's keys and a value of what its numbers use: digits, `.`, `/`
-/// (median/95th), `x` and `@` (a buffer size), `s` (seconds) and `-` (no samples).
+/// (median/95th), `x` and `@` (a buffer size and its scale, `2560x1550@1.25`), `s` (seconds)
+/// and `-` (no samples).
 fn is_number(token: &str) -> bool {
     let Some((key, value)) = token.split_once('=') else {
         return false;
@@ -256,6 +257,20 @@ mod tests {
             .map(|token| token.split_once('=').unwrap().0)
             .collect();
         assert_eq!(keys, KEYS);
+    }
+
+    /// A window at 125 % on Windows: the shell's `desktop/frame_stats/tests.rs` writes this very
+    /// line, and the two keep it alike.
+    #[test]
+    fn takes_an_exact_scale_the_shell_writes() {
+        let numbers = "window=3 secs=30 frames=61 busy=1.0s fps=60.0 kib=2 mpx=2.00 \
+            size=2560x1550@1.25 late=0 superseded=1 inputs=0 unanswered=0 gap=16.9/16.9 \
+            turn=8.1/8.1 shell=- page=- work=- paint=- drawn=- input=-";
+        let since = Timestamp::try_from(SystemTime::now() - Duration::from_secs(3600)).unwrap();
+        let line = format!("{} {PREFIX}{numbers}", time(1));
+        let (_, kept) = parse(&line, since).expect("an exact scale is taken");
+        assert!(kept.ends_with(numbers));
+        assert!(kept.contains(" size=2560x1550@1.25 "));
     }
 
     #[test]

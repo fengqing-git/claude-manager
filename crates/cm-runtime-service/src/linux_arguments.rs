@@ -8,6 +8,7 @@ pub(crate) fn build(
     disk: &Path,
     seed: &Path,
     chassis: Option<&Path>,
+    pic_off: bool,
 ) -> io::Result<Vec<String>> {
     request.validate()?;
     if request.chassis_table()?.is_some() != chassis.is_some() {
@@ -36,10 +37,15 @@ pub(crate) fn build(
         "-qmp",
         "stdio",
         "-machine",
-        "q35",
     ]
     .into_iter()
-    .chain(["-accel", "whpx", "-cpu", cpu.as_str()])
+    .chain([
+        crate::linux_cpu_policy::machine(pic_off),
+        "-accel",
+        "whpx",
+        "-cpu",
+        cpu.as_str(),
+    ])
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let mut add = |key: &str, value: String| {
@@ -98,7 +104,7 @@ pub(crate) fn build(
     add(
         "-chardev",
         format!(
-            "socket,id=management,host=127.0.0.1,port={},server=off",
+            "socket,id=management,host=127.0.0.1,port={},server=off,nodelay=on",
             request.management_port
         ),
     );
@@ -152,7 +158,7 @@ mod tests {
             disk_identity: None,
             cpu_brand: None,
         };
-        let args = build(&request, &firmware, &variables, &disk, &seed, None).unwrap();
+        let args = build(&request, &firmware, &variables, &disk, &seed, None, false).unwrap();
         assert_eq!(
             args.windows(2)
                 .filter(|pair| matches!(pair[0].as_str(), "-accel" | "-cpu"))
@@ -160,9 +166,49 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ("-accel", "whpx"),
-                ("-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt")
+                (
+                    "-cpu",
+                    "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq"
+                )
             ]
         );
+        let without_pic = build(&request, &firmware, &variables, &disk, &seed, None, true).unwrap();
+        assert_eq!(
+            args[..18],
+            [
+                "-no-user-config",
+                "-nodefaults",
+                "-no-reboot",
+                "-S",
+                "-display",
+                "none",
+                "-monitor",
+                "none",
+                "-chardev",
+                "ringbuf,id=cm-uart-log,size=65536",
+                "-serial",
+                "chardev:cm-uart-log",
+                "-chardev",
+                "ringbuf,id=cm-hvc-log,size=65536",
+                "-qmp",
+                "stdio",
+                "-machine",
+                "q35",
+            ]
+        );
+        assert_eq!(
+            args[18..22],
+            [
+                "-accel",
+                "whpx",
+                "-cpu",
+                "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq"
+            ]
+        );
+        let mut expected = args.clone();
+        expected[17] = "q35,pic=off".into();
+        assert_eq!(without_pic, expected);
+        assert!(!args.iter().any(|argument| argument.contains("pic=off")));
         assert!(!args.iter().any(|argument| argument.contains("tcg")
             || argument == "qemu64"
             || argument.contains("accel=")));
@@ -303,18 +349,18 @@ mod tests {
         let path =
             Path::new(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\vm\chassis,one.bin");
         let root = Path::new("root");
-        let args = build(&request, root, root, root, root, Some(path)).unwrap();
+        let args = build(&request, root, root, root, root, Some(path), false).unwrap();
         assert!(args.windows(2).any(|pair| pair
             == [
                 "-smbios",
                 r"file=\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\vm\chassis,,one.bin"
             ]));
         assert!(!args.iter().any(|value| value.starts_with("type=3,")));
-        assert!(build(&request, root, root, root, root, None).is_err());
+        assert!(build(&request, root, root, root, root, None, false).is_err());
         let mut legacy = request;
         legacy.presentation.as_mut().unwrap().chassis_type = None;
-        assert!(build(&legacy, root, root, root, root, Some(path)).is_err());
-        let args = build(&legacy, root, root, root, root, None).unwrap();
+        assert!(build(&legacy, root, root, root, root, Some(path), false).is_err());
+        let args = build(&legacy, root, root, root, root, None, false).unwrap();
         assert!(args.iter().any(|value| value.starts_with("type=3,")));
     }
 

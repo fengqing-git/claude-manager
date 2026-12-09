@@ -139,6 +139,17 @@ pub(in crate::desktop) enum PageMessage {
     },
 }
 
+/// The screen Linux renders for, as `hello` and `output` tell it: the whole scale, the exact one
+/// in 120ths that Linux renders at instead (from Windows only), and the work area in logical
+/// pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::desktop) struct Screen {
+    pub(in crate::desktop) scale: u32,
+    pub(in crate::desktop) scale_120: Option<u32>,
+    pub(in crate::desktop) width: u32,
+    pub(in crate::desktop) height: u32,
+}
+
 /// A toplevel's native window as the session last saw it, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::desktop) struct NativeState {

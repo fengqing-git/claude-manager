@@ -128,6 +128,37 @@ impl LinuxPaths {
         })
     }
 }
+/// Whether to drop the PIC. Decided and logged once per process once the hypervisor's features
+/// were read; a failed read is not remembered (the next start reads again) and a repeated
+/// identical failure is logged once.
+fn pic_off() -> bool {
+    struct State {
+        chosen: Option<bool>,
+        last_error: Option<String>,
+    }
+    static STATE: std::sync::Mutex<State> = std::sync::Mutex::new(State {
+        chosen: None,
+        last_error: None,
+    });
+    let mut state = STATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(off) = state.chosen {
+        return off;
+    }
+    let features = cm_platform::whpx_irqchip_features();
+    let readable = features.is_ok();
+    let (off, reason) = crate::linux_cpu_policy::pic_off(features);
+    if readable {
+        state.chosen = Some(off);
+    } else if state.last_error.as_deref() == Some(reason.as_str()) {
+        return off;
+    } else {
+        state.last_error = Some(reason.clone());
+    }
+    super::diagnostics::pic_off(off, &reason);
+    off
+}
 pub(super) fn arguments(
     request: &crate::linux::Linux,
     paths: &LinuxPaths,
@@ -140,6 +171,7 @@ pub(super) fn arguments(
         &paths.disk,
         &paths.seed,
         paths.chassis.as_ref().map(|chassis| chassis.path.as_path()),
+        pic_off(),
     )
 }
 pub(super) fn environment(directory: &Path) -> io::Result<Vec<u16>> {
