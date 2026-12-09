@@ -97,6 +97,8 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         NoticeCode::OpenFilesLow => "notice.open_files_low",
         NoticeCode::CrewQuotaNearlyFull if is_held => "notice.crew_quota_nearly_full",
         NoticeCode::CrewQuotaNearlyFull => "notice.crew_quota_high",
+        NoticeCode::CrewAskDue => "notice.crew_ask_due",
+        NoticeCode::CrewLeadNearlyFull => "notice.crew_lead_nearly_full",
     })
 }
 

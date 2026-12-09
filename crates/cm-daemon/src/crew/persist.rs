@@ -52,6 +52,20 @@ pub(super) fn refused(refused: &Refused) -> ApiError {
     ApiError::invalid_request(refused.0).with_param("reason", "not_now")
 }
 
+/// An entry of a task's history, as it is kept: now.
+pub(super) fn history_entry(
+    what: CrewEventKind,
+    by: Option<CrewSpeaker>,
+    text: Option<String>,
+) -> CrewHistoryRecord {
+    CrewHistoryRecord {
+        at: Timestamp::now(),
+        speaker: by.map(|by| word(&by)),
+        what: word(&what),
+        text: text.map(|text| crate::team::stream::clean(&text, 2000)),
+    }
+}
+
 impl State {
     pub(super) fn about(&self, task: &Task, is_live: bool) -> About {
         let card = self.card(task);
@@ -66,7 +80,7 @@ impl State {
             is_live,
             needs_person: self
                 .workers
-                .get(&self.sign_in(task))
+                .get(&self.sign_in(task).base())
                 .is_some_and(super::workers::Worker::needs_person),
             is_stuck: waits_on(CrewWaitReason::Dependency)
                 && task
@@ -147,12 +161,20 @@ impl Crew {
         if self.state().tasks.contains_key(id) {
             return Ok(());
         }
-        let task = self.closed_task(id).await?;
+        let mut task = self.closed_task(id).await?;
         if task.is_read_only {
             return Err(refused(&Refused(
                 "the task is a record from before 協作 was rewritten and can only be read",
             )));
         }
+        // Messages left for when it goes on.
+        let kept = self.store.call(|store| store.crew_messages()).await?;
+        let state = task.state;
+        task.live.unread.extend(
+            kept.into_iter()
+                .filter(|message| message.task == id)
+                .map(|message| super::messages::unread(message, state)),
+        );
         self.state().tasks.entry(task.id.clone()).or_insert(task);
         Ok(())
     }
@@ -228,7 +250,9 @@ impl Crew {
             self.keep_held_report(id).await;
             self.forget_old_hand_in_ask(id).await;
         }
-        self.let_go(id);
+        if let Some(goal) = self.let_go(id) {
+            self.recount_results(&goal).await;
+        }
     }
 
     /// A report held for the end of a turn outlives the daemon.
@@ -281,18 +305,19 @@ impl Crew {
         Ok(())
     }
 
-    /// A closed task whose run ended stays only in the store.
-    fn let_go(&self, id: &str) {
+    /// A closed task whose run ended stays only in the store. The goal, when the task closed
+    /// just now.
+    fn let_go(&self, id: &str) -> Option<String> {
         let mut state = self.state();
-        let Some(task) = state.tasks.get(id) else {
-            return;
-        };
-        let Some(closed) = task
+        let task = state.tasks.get(id)?;
+        let closed = task
             .closed
             .clone()
-            .filter(|_| task.state == CrewTaskState::Closed)
-        else {
-            return;
+            .filter(|_| task.state == CrewTaskState::Closed)?;
+        let ended = {
+            let mut ended = super::results::Ended::default();
+            ended.add(task);
+            ended
         };
         let goal = task.goal.clone();
         let project = task.project.clone();
@@ -300,6 +325,8 @@ impl Crew {
         let is_new = state.closed.insert(id.to_owned(), closed.how).is_none();
         if is_new && let Some(goal) = state.goals.get_mut(&goal) {
             goal.closed = goal.closed.saturating_add(1);
+            goal.ended.landed = goal.ended.landed.saturating_add(ended.landed);
+            goal.ended.merged = goal.ended.merged.saturating_add(ended.merged);
         }
         if !is_running {
             state.tasks.remove(id);
@@ -309,6 +336,7 @@ impl Crew {
             // Scopes overlap only among tasks that are not closed.
             self.refresh_overlaps(&project);
         }
+        is_new.then_some(goal)
     }
 
     /// A closed task goes on: it is open again.
@@ -327,6 +355,8 @@ impl Crew {
         }
         drop(state);
         self.refresh_overlaps(&project);
+        // How it had ended is not known here any more: the store says.
+        self.recount_later(&goal);
     }
 
     pub(super) fn publish_task(&self, id: &str) {
@@ -420,12 +450,7 @@ impl Crew {
         by: Option<CrewSpeaker>,
         text: Option<String>,
     ) {
-        let entry = CrewHistoryRecord {
-            at: Timestamp::now(),
-            speaker: by.map(|by| word(&by)),
-            what: word(&what),
-            text: text.map(|text| crate::team::stream::clean(&text, 2000)),
-        };
+        let entry = history_entry(what, by, text);
         let task = id.to_owned();
         let added = self
             .store

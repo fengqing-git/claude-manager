@@ -22,6 +22,9 @@ pub(in crate::crew) enum News {
         /// The id approving that command takes.
         #[serde(default)]
         asked: Option<String>,
+        /// What the command does, in the member's words.
+        #[serde(default)]
+        summary: Option<String>,
     },
     Done {
         task: String,
@@ -73,6 +76,12 @@ pub(in crate::crew) enum News {
         resting: bool,
         until: Option<Timestamp>,
         why: String,
+        /// The model family whose limit it is, when only that family's tasks rest.
+        #[serde(default)]
+        family: Option<String>,
+        /// The goal's cards of the worker on another model family, which keep taking work.
+        #[serde(default)]
+        others: Vec<String>,
     },
     Lineup {
         applied: bool,
@@ -138,6 +147,18 @@ pub(in crate::crew) enum News {
         #[serde(default)]
         is_held: bool,
     },
+    /// A window of a sign-in the goal works with runs out within the hour at the rate it is
+    /// used, before it resets.
+    QuotaRunsOut {
+        worker: String,
+        /// `five_hour` or `weekly`, with the model family a named window is of.
+        window: String,
+        runs_out_at: Timestamp,
+        resets_at: Option<Timestamp>,
+        members: Vec<String>,
+        /// The goal's cards that could take more now.
+        room: Vec<String>,
+    },
     /// Where a review of a task stands.
     Review {
         task: String,
@@ -167,6 +188,13 @@ pub(in crate::crew) enum News {
         question: String,
         answer: Option<String>,
     },
+    /// Another goal's lead moved tasks to this goal.
+    MovedIn {
+        from: String,
+        /// That goal's title.
+        title: String,
+        tasks: Vec<String>,
+    },
     /// The conversion from before the rewrite.
     Converted {
         text: String,
@@ -176,6 +204,11 @@ pub(in crate::crew) enum News {
         /// How many more there are.
         #[serde(default)]
         more: usize,
+    },
+    /// Disks the project's work lands on are nearly full (`machines/disks`).
+    DisksLow {
+        /// One a line: where, and how much is free; names are data.
+        disks: Vec<String>,
     },
 }
 
@@ -195,12 +228,15 @@ impl News {
             Self::HandInNote { .. } => "hand_in_note",
             Self::Silent { .. } => "silent",
             Self::Quota { .. } => "quota",
+            Self::QuotaRunsOut { .. } => "quota_runs_out",
             Self::Review { .. } => "review",
             Self::Variants { .. } => "variants",
             Self::OutsideScope { .. } => "outside_scope",
             Self::ChatsBusy { .. } => "chats_busy",
             Self::UserAnswered { .. } => "user_answered",
+            Self::MovedIn { .. } => "moved_in",
             Self::Converted { .. } => "converted",
+            Self::DisksLow { .. } => "disks_low",
         }
     }
 

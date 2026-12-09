@@ -5,8 +5,19 @@ export type GoalGroup = 'running' | 'waiting' | 'done';
 
 export const GOAL_GROUPS: readonly GoalGroup[] = ['running', 'waiting', 'done'];
 
-/** A goal's tasks by what they need, in the order of its strip. */
-export const PARTS = ['closed', 'working', 'forLead', 'needsYou', 'waiting'] as const;
+/**
+ * A goal's tasks by what they need, in the order of its strip: the closed ones first, by what their
+ * work came to (in the work branch, merged and not accepted there yet, closed without merging).
+ */
+export const PARTS = [
+  'landed',
+  'merged',
+  'unmerged',
+  'working',
+  'forLead',
+  'needsYou',
+  'waiting',
+] as const;
 export type Part = (typeof PARTS)[number];
 
 /** Newest first, as they came; an archived goal is out of the column. */
@@ -25,11 +36,21 @@ export function yourTasksByGoal(tasks: readonly CrewTask[]): ReadonlyMap<string,
 }
 
 /**
- * The goal's tasks by part. Its `needsYou` counts every thing that waits for the person, tasks or
- * not (a merge to agree to, a lineup, a question of 監工's), so `yours` says how many tasks do.
+ * The goal's tasks by part, each once. Its `needsYou` counts every thing that waits for the person,
+ * tasks or not (a merge to agree to, a lineup, a question of 監工's), so `yours` says how many tasks
+ * do. Its `unlanded` counts open tasks that are done too, which are 監工's or the person's here.
  */
 export function taskParts(goal: CrewGoal, yours: number): Readonly<Record<Part, number>> {
-  return { ...goal.counts, needsYou: yours };
+  const { closed, landed, unmerged, working, forLead, waiting } = goal.counts;
+  return {
+    landed,
+    merged: Math.max(0, closed - landed - unmerged),
+    unmerged,
+    working,
+    forLead,
+    needsYou: yours,
+    waiting,
+  };
 }
 
 /** `isHandedIn`: the project hands finished work in to its own queue, so no goal of it lands. */

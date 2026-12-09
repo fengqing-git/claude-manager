@@ -29,7 +29,8 @@ const ENVIRONMENT = [
 
 const HAND_IN_OUTPUT = '{"id":"MR-128"}';
 const STATUS_OUTPUT =
-  '{"state":"queued | verifying | merged | rejected",\n "position":2, "reason":"…", "commit":"sha"}';
+  '{"state":"queued | verifying | merged | rejected",\n "position":2, "reason":"…", ' +
+  '"commit":"sha",\n "branch":"green | red"}';
 
 function Contract() {
   const { t } = useTranslation();
@@ -47,6 +48,7 @@ function Contract() {
       <pre>{HAND_IN_OUTPUT}</pre>
       <p>{t('crewPanels.handIn.statusPrints')}</p>
       <pre>{STATUS_OUTPUT}</pre>
+      <p>{t('crewPanels.handIn.statusBranch')}</p>
     </div>
   );
 }

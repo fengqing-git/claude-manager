@@ -24,7 +24,8 @@ export class NeedsWatch {
     const need = needOf(task);
     if (this.told.has(need)) return false;
     this.told.add(need);
-    const at = task.question?.at ?? task.since;
+    // A command 監工 passed on became the person's when it was passed on, not when it was asked.
+    const at = task.question?.passedOn?.at ?? task.question?.at ?? task.since;
     return Date.parse(at) >= this.startedAt || !Number.isFinite(Date.parse(at));
   }
 }

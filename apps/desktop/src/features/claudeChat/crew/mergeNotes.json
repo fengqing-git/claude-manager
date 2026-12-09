@@ -46,5 +46,11 @@
     "branch": "cm/a-t00001",
     "reason": "cm/a-t00001 has commits that were not merged; it stays"
   },
-  "goesOn": "a message came for it meanwhile: it goes on with that"
+  "goesOn": "a message came for it meanwhile: it goes on with that",
+  "keptAsked": "its worktree is kept, as asked",
+  "locked": "its worktree is locked (git worktree lock); it stays",
+  "paused": "all work is paused; nothing merges until it is resumed",
+  "closing": "Claude Manager is closing; nothing merges now",
+  "handedAlready": "it is handed in to the project's queue already; wait for the queue, or withdraw it",
+  "asksFirst": "the project asks before handing in: it waits for the person, who sees the hand-in command and hands it in from the app. Do not merge it again; tell the person it is ready"
 }

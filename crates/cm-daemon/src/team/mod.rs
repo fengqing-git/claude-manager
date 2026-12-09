@@ -81,6 +81,8 @@ pub(crate) struct Team {
     /// What each account has left of its usage.
     quota: Mutex<quota::QuotaBook>,
     probes: Mutex<quota::Probes>,
+    /// The windows' recent readings, for when each runs out.
+    trends: Mutex<quota::Trends>,
     /// What each agent on this computer has left of its usage, and when its sources are read.
     agent_quota: agent_quota::AgentQuota,
     /// Who wants to hear that a usage reading changed.
@@ -120,6 +122,7 @@ impl Team {
             sub_sessions: Arc::default(),
             quota: Mutex::default(),
             probes: Mutex::default(),
+            trends: Mutex::default(),
             agent_quota: agent_quota::AgentQuota::default(),
             usage: quota::UsageChanges::default(),
             cpu: host_usage::CpuReading::default(),

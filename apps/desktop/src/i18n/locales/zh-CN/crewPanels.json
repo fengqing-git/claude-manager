@@ -62,11 +62,106 @@
       "unread": "读取不到这一天的摘要",
       "yesterday": "昨天"
     },
+    "dashboardCommand": {
+      "about": "打印项目数字的命令。数字会显示在每个目标上方，各自附上最近 30 天的走势。",
+      "command": "命令",
+      "field": {
+        "better": "选填：up 或 down，哪个方向更好；用来给与昨天相比的变化上色。",
+        "key": "英文字母、数字和 _ - . :，最多 40 个字符。key 不变，走势就接得上。",
+        "label": "显示的名称；不写就用 key。",
+        "status": "选填：green 或 red，整个项目的状态。",
+        "unit": "选填，显示在数字后面。",
+        "value": "一个数字。"
+      },
+      "format": "命令需打印这样的 JSON，可以是整段输出，也可以是最后一行：",
+      "limits": "最多 12 项，输出最多 16 KiB。",
+      "remove": "移除命令",
+      "removed": "已移除仪表板命令",
+      "saved": "仪表板命令已保存",
+      "title": "仪表板命令",
+      "warning": "项目有未归档的目标、协作也没有暂停时，这个命令每 10 分钟会以你的身份在这台电脑上运行一次，点“立即读取”时也会运行，限时 60 秒。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。"
+    },
+    "decisions": {
+      "by": {
+        "lead": "监工",
+        "you": "你"
+      },
+      "chosen": "已选",
+      "clear": "清除搜索",
+      "goal": "这个目标",
+      "menu": "查看决定记录",
+      "more": "加载更多",
+      "none": "还没有记录。你回答监工的问题、或表示不用回答之后，会留在这里。",
+      "notFound": "没有含“{text}”的记录",
+      "options": "选项",
+      "outcome": {
+        "answered": "{who}回答了",
+        "dismissed": "{who}表示不用回答",
+        "replied": "{who}回复了",
+        "seen": "{who}看过了"
+      },
+      "project": "整个项目",
+      "scope": "显示范围",
+      "search": "搜索问题或回答",
+      "title": "决定记录",
+      "unread": "读不到决定记录"
+    },
+    "disks": {
+      "about": "关于磁盘空间",
+      "free": "可用 {size}",
+      "here": "这台电脑",
+      "join": "，",
+      "lowCount": "{count, plural, other {# 个快满了}}",
+      "lowSaid": "快满了",
+      "network": "网络",
+      "of": "共 {total}",
+      "others": "其他机器的磁盘来自机器状态命令：每台机器可以多报告 disks（格式见命令的设置）。",
+      "project": "项目",
+      "rule": "可用空间不到 20 GB、也不到容量的一成时标成橙色。项目文件夹所在的磁盘、启动磁盘和其他机器的磁盘还会告诉监工一次。只是提醒，不会挡住任何工作。",
+      "said": "{name}：可用 {free}",
+      "saidOf": "{name}：可用 {free}，共 {total}",
+      "title": "磁盘空间"
+    },
     "entry": {
       "daily": "今日",
       "dailyLabel": "今日摘要",
+      "decisions": "决定记录",
       "machines": "机器与作业",
       "machinesRunning": "{count, plural, other {机器与作业，# 个作业运行中}}"
+    },
+    "flow": {
+      "branch": "工作分支",
+      "branchNone": "项目的合并队列回报后才会显示",
+      "branchWaiting": "合并队列还没回报",
+      "calm": "没有卡住的地方",
+      "decide": "等你决定",
+      "fold": "收起细节",
+      "green": "绿灯",
+      "label": "流动",
+      "landed": "今天有 {today} 件合入工作分支，昨天 {yesterday} 件",
+      "more": "{count, plural, other {还有 # 件}}",
+      "noWait": "没有在等的",
+      "queue": "排队",
+      "quota": "各账号周额度",
+      "readAt": "{time} 读到",
+      "red": "红灯",
+      "stages": {
+        "land": "已合并，还没进工作分支",
+        "lead": "等监工处理",
+        "queue": "在合并队列里",
+        "start": "等着开始",
+        "you": "等你决定"
+      },
+      "stuck": "最卡",
+      "stuckAt": "{stage} · {count, plural, other {# 件}} · 最久等了 {wait}",
+      "taskWaits": "等你处理",
+      "tasks": "{count, plural, other {# 件}}",
+      "today": "今天合入工作分支",
+      "unfold": "展开细节",
+      "unknown": "还不知道",
+      "unread": "读取不到流动的数据",
+      "wait": "平均等待",
+      "yesterday": "昨天 {count}"
     },
     "handIn": {
       "about": "项目有自己的合并队列时，监工合并任务会改为运行你的命令。",
@@ -88,12 +183,58 @@
       "handInPrints": "交件命令可以打印一行 JSON 带回编号；退出码不是 0 就算退回。",
       "saved": "交件命令已保存",
       "status": "查询状态命令（选填）",
+      "statusBranch": "也可以加上“branch”：工作分支的检查通过输出 green，没通过输出 red，会显示在每个目标的最上方。",
       "statusHint": "定期运行，返回排第几、验证中、已合并或退回；不填就由你或监工标记。",
       "statusPrints": "查询命令需打印：",
       "title": "交件",
       "turnOff": "停用交件",
       "turnedOff": "已停用交件，合并改回在这台电脑直接做",
       "warning": "这两个命令会以你的身份在这台电脑上运行，能做你能做的任何事。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。只填你信得过的命令。"
+    },
+    "handover": {
+      "about": "“{title}”换监工或开新对话时，接手的监工从这一页开始。",
+      "answer": "回复：{answer}",
+      "at": "整理于 {time}",
+      "dismissed": "略过了",
+      "empty": "还没有要交接的事",
+      "emptyAbout": "没有未完成的任务、等候或交接笔记。换手时，接手的监工从目标本身开始。",
+      "menu": "交接页",
+      "none": {
+        "answered": "今天还没有回复过。",
+        "asks": "没有等你回复的事。",
+        "jobs": "没有在运行的后台作业。",
+        "merged": "今天还没有合并的任务。",
+        "tasks": "没有未完成的任务。",
+        "watches": "监工没有在等什么。"
+      },
+      "notes": {
+        "none": "还没有交接笔记。换手前，监工会先写一则。",
+        "older": "{count, plural, other {较早的 # 则笔记}}",
+        "title": "交接笔记"
+      },
+      "planned": {
+        "anew": "即将开新对话接手",
+        "asked": "已请监工写交接笔记",
+        "to": "即将改由 {to} 担任监工",
+        "toAsk": "这一轮结束后，会请监工写交接笔记",
+        "until": "最晚 {time} 换手",
+        "wait": "监工正在回答，或有任务正在合并时，会等它结束再换。",
+        "why": {
+          "nearly_full": "目前监工的额度快用完了。",
+          "record_too_large": "这段对话的记录变大了。"
+        }
+      },
+      "sections": {
+        "answered": "今天回复过的",
+        "asks": "等你回复",
+        "jobs": "运行中的后台作业",
+        "merged": "今天合并的",
+        "tasks": "任务",
+        "watches": "监工的等候与计时"
+      },
+      "title": "交接页",
+      "unread": "读取不到交接页",
+      "until": "最晚 {time}"
     },
     "inbox": {
       "aMember": "某位成员",
@@ -106,7 +247,8 @@
       "lead_menu": "监工停在一个要你选择的界面",
       "lineup": "监工建议调整成员",
       "merge": "可以合并了，等你同意",
-      "org_settings": "{name}读不到组织的管理设置",
+      "new_goal": "监工开了新目标",
+      "org_settings": "{name}加载不了组织要求的设置",
       "question": "{name}问你",
       "report": "给你的话",
       "sign_in": "{name}需要重新登录"
@@ -115,13 +257,16 @@
       "aTask": "一个任务",
       "command": "命令",
       "copy": "复制命令",
+      "copyLog": "复制日志文件路径",
       "detached": "对话结束后仍会继续",
       "failed": "失败，退出码 {code}",
       "lead": "监工",
       "leadOf": "监工 · {goal}",
+      "log": "日志文件",
       "noOutput": "没有输出",
       "none": "目前没有后台作业。",
       "output": "命令与输出",
+      "pid": "进程 {pid}",
       "state": {
         "ended": "已结束",
         "lost": "失联",
@@ -139,6 +284,7 @@
     "machineCommand": {
       "about": "查询构建机、测试机的命令。监工和成员也能看到结果，但只能看。",
       "command": "命令",
+      "disksFormat": "要显示磁盘空间，每台机器可以多一个 disks（字节）：",
       "format": "命令需打印这样的 JSON：",
       "remove": "移除命令",
       "removed": "已移除机器状态命令",
@@ -148,6 +294,10 @@
     },
     "machines": {
       "busy": "{running}/{slots} 在用",
+      "chats": "这台电脑的成员对话",
+      "chatsAbout": "所有项目共用，上限和你自己的对话分开算。全都在用时，任务会等着，有对话结束就开始。",
+      "chatsInUse": "{inUse}/{limit} 在用",
+      "chatsWaiting": "{count, plural, other {# 个任务在等}}",
       "checked": "{time} 查询",
       "editCommand": "修改命令…",
       "for": "用了{time}",
@@ -168,6 +318,16 @@
       "waited": "等了{time}"
     },
     "notice": {
+      "due": {
+        "overdue": "“{title}”的问题已过期限",
+        "soon": "“{title}”的问题快到期限了"
+      },
+      "lead": {
+        "alone": "又没有其他监工卡能接手，可以加一张或空出一张监工卡",
+        "fiveHour": "{name}的 5 小时额度已用 {percent}%",
+        "title": "“{title}”的监工额度快用完了",
+        "weekly": "{name}的每周额度已用 {percent}%"
+      },
       "quota": {
         "fiveHour": "{name}的 5 小时额度快满了",
         "holds": "重置前暂不开始新任务",
@@ -184,6 +344,27 @@
       "holdShort": "新任务先等着",
       "startAnyway": "照样开始",
       "startAnywayFor": "让“{name}”照样开始新任务"
+    },
+    "readFolders": {
+      "about": "成员不用先问就能读这些文件夹里的文件，但不会改动，例如规格、设计稿或别的仓库的文档。",
+      "add": "添加文件夹",
+      "addButton": "添加",
+      "advisory": "这是写给成员的规矩，不是沙箱，技术上成员仍改得动。不要放含密码或密钥的文件夹。",
+      "choose": "选择文件夹…",
+      "empty": "还没有文件夹。成员要读别处的文件时会先问。",
+      "fixListed": "先移除清单里标出的文件夹，再试一次。",
+      "full": "最多 {count} 个。",
+      "keptAs": "已按实际位置保存：{folder}",
+      "missing": "找不到这个文件夹。",
+      "outside": "只能是项目文件夹或共享文件夹里的文件夹。",
+      "parent": "路径里不能有“..”。",
+      "placeholder": "例如：{example}",
+      "placeholderBare": "文件夹的完整路径",
+      "relative": "请填写完整路径。",
+      "remove": "移除“{folder}”",
+      "taken": "清单里已经有了。",
+      "title": "成员可只读的文件夹",
+      "tooLong": "路径最长 {count} 字。"
     },
     "spec": {
       "add": "添加一段",
@@ -219,15 +400,18 @@
       "cleanedAfterMerge": "合并后清理",
       "commands": "成员可自行运行的命令",
       "commandsCount": "{count, plural, =0 {没有} other {# 条}}",
+      "dashboard": "仪表板命令",
       "handIn": "交件",
       "handInOff": "在这台电脑直接合并",
       "handInOn": "合并时交给你的命令",
       "keptAfterMerge": "合并后保留",
       "machine": "机器状态命令",
       "notSet": "未设置",
+      "readFolders": "成员可只读的文件夹",
+      "readFoldersCount": "{count, plural, =0 {没有} other {# 个}}",
       "set": "已设置",
       "spares": "{count, plural, other {备用 # 个}}",
-      "title": "交件、权限与机器",
+      "title": "交件、权限、机器与仪表板",
       "worktrees": "工作树"
     },
     "worktrees": {

@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { mergeNote } from '@/features/claudeChat/crew/mergeNote';
 import { useCrewOldWorktrees } from '@/ipc/crewQueries';
 import { useDaemonMutation } from '@/ipc/mutations';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { CrewOldWorktrees } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
+import { WithOriginal } from '../ui/WithOriginal';
 import { useRefusal } from '../useRefusal';
 import styles from './OldWorktrees.module.css';
 
@@ -58,7 +60,11 @@ export function OldWorktreesSheet({ project, ...props }: ModalProps & { project:
               <span className={styles.title}>{task.title}</span>
               <span className={styles.folder}>{task.folder}</span>
               {task.kept && (
-                <span className={styles.kept}>{t('crew.old.kept', { reason: task.kept })}</span>
+                <span className={styles.kept}>
+                  <WithOriginal words={mergeNote(task.kept, t)} original={task.kept}>
+                    {(reason) => t('crew.old.kept', { reason })}
+                  </WithOriginal>
+                </span>
               )}
             </li>
           ))}

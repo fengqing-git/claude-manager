@@ -166,11 +166,14 @@ pub(super) fn decide(
         })
         .collect();
     waiting.sort_by_key(|task| (task.rank, task.seq));
+    // An agent's trouble is its every model family's.
     let is_trying = |sign_in: &SignIn| {
-        state
-            .workers
-            .get(sign_in)
-            .is_some_and(crate::crew::workers::Worker::is_trying)
+        [sign_in.clone(), sign_in.base()].iter().any(|sign_in| {
+            state
+                .workers
+                .get(sign_in)
+                .is_some_and(crate::crew::workers::Worker::is_trying)
+        })
     };
     // Sign-ins whose one task is under way.
     let mut tried: HashSet<SignIn> = HashSet::new();
@@ -279,7 +282,12 @@ fn wait_of(
         });
     }
     if task.live.is_chat_busy {
-        return Some(CrewWait::of(CrewWaitReason::Chats));
+        let (position, queue) = state.chat_place(&task.id).unzip();
+        return Some(CrewWait {
+            position,
+            queue,
+            ..CrewWait::of(CrewWaitReason::Chats)
+        });
     }
     if let Some(until) = rest {
         return Some(CrewWait {

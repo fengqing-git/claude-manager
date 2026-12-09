@@ -100,10 +100,15 @@ impl Store {
         Ok(counts)
     }
 
-    /// When the last of a goal's tasks was done, stopped or closed.
+    /// When the last of a goal's tasks was done, stopped or closed, or moved: one moved in from
+    /// another goal is new work for it.
     pub fn crew_goal_settled_at(&self, goal: &str) -> Result<Option<Timestamp>, StoreError> {
         Ok(self.conn.query_row(
-            "SELECT MAX(settled_at) AS settled_at FROM crew_tasks WHERE goal_id = ?1",
+            "SELECT MAX(at) AS settled_at FROM ( \
+             SELECT settled_at AS at FROM crew_tasks WHERE goal_id = ?1 \
+             UNION ALL SELECT history.at FROM crew_task_history AS history \
+             JOIN crew_tasks AS task ON task.id = history.task_id \
+             WHERE task.goal_id = ?1 AND history.what = 'moved')",
             [goal],
             |row| optional_timestamp(row, "settled_at"),
         )?)

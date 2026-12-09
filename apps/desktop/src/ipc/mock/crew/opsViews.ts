@@ -1,10 +1,16 @@
-// What the mock's 協作 computes from its state: the inbox, a day's page, worktrees, machines.
+// What the mock's 協作 computes from its state: the inbox, a day's page, a goal's flow,
+// worktrees, machines.
+import { isForPerson } from '@/features/crew/model/approval';
 import { enginesOf, resolveEngine } from '@/features/engines/engineModel';
 import type {
   ClaudeEngine,
+  CrewBranchHealth,
   CrewDay,
   CrewDigest,
   CrewDigestEntry,
+  CrewFlow,
+  CrewFlowStage,
+  CrewFlowStep,
   CrewInbox,
   CrewInboxItem,
   CrewInboxKind,
@@ -12,6 +18,8 @@ import type {
   CrewMember,
   CrewProblem,
   CrewTask,
+  CrewUrgency,
+  CrewWaitReason,
   CrewWorker,
   CrewWorktreeEntry,
   CrewWorktreeState,
@@ -22,6 +30,7 @@ import { workerKey } from './samples';
 import type { CrewState } from './state';
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 const MB = 1024 * 1024;
 
 export function inboxOf(crew: CrewState, project: string): CrewInbox {
@@ -31,7 +40,7 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     if (task.project !== project) continue;
     const of = { goal: task.goal, task: task.id, title: task.title };
     const { question } = task;
-    if (task.state === 'asking' && question?.to === 'you') {
+    if (task.state === 'asking' && question && isForPerson(question)) {
       const kind = question.kind === 'command' ? 'approval' : 'question';
       items.push({
         ...of,
@@ -41,8 +50,10 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
         text: question.text,
         ...(question.command ? { detail: question.command } : {}),
         ...(question.options ? { options: [...question.options] } : {}),
+        ...(question.summary ? { summary: question.summary } : {}),
+        ...(question.passedOn ? { passedOn: structuredClone(question.passedOn) } : {}),
         id: question.id,
-        at: question.at,
+        at: question.passedOn?.at ?? question.at,
       });
     }
     const asked = crew.handInAsks.get(task.id);
@@ -71,14 +82,18 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     if (goal.project !== project || goal.isArchived) continue;
     const of = { goal: goal.id, title: goal.title };
     for (const ask of goal.asks ?? []) {
+      // A goal another 監工 opened: its notice names that goal's title.
+      const isNewGoal = ask.kind === 'new_goal';
       items.push({
         ...of,
-        key: `ask:${ask.id}`,
-        kind: ask.kind === 'report' ? 'report' : 'ask',
+        key: isNewGoal ? `new_goal:${ask.id}` : `ask:${ask.id}`,
+        kind: isNewGoal ? 'new_goal' : ask.kind === 'report' ? 'report' : 'ask',
         ...(ask.task ? { task: ask.task } : {}),
         text: ask.text,
         ...(ask.options ? { options: [...ask.options] } : {}),
         ...(ask.recommended ? { recommended: ask.recommended } : {}),
+        ...(ask.urgency ? { urgency: ask.urgency } : {}),
+        ...(ask.due ? { due: ask.due } : {}),
         id: ask.id,
         at: ask.at,
       });
@@ -107,8 +122,14 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     });
   }
   items.push(...signInItems(crew, view?.members ?? []));
-  return { project, items: items.toSorted((a, b) => a.at.localeCompare(b.at)) };
+  const rank = (item: CrewInboxItem) => URGENCY_RANK[item.urgency ?? 'normal'];
+  return {
+    project,
+    items: items.toSorted((a, b) => rank(a) - rank(b) || a.at.localeCompare(b.at)),
+  };
 }
+
+const URGENCY_RANK: Record<CrewUrgency, number> = { high: 0, normal: 1, low: 2 };
 
 /** The tray's card for each of a sign-in's troubles it has one for. */
 const TROUBLE_KINDS: Partial<Record<CrewProblem, CrewInboxKind>> = {
@@ -210,6 +231,116 @@ export function digestOf(crew: CrewState, project: string, day: CrewDay): CrewDi
   };
 }
 
+/** Waits that only hold a task back from starting: not on other work, a condition or a pause. */
+const SHORT_WAITS: ReadonlySet<CrewWaitReason> = new Set([
+  'seat',
+  'resting',
+  'memory',
+  'capacity',
+  'quota',
+  'chats',
+]);
+
+/** Handed in and not taken in yet, as the daemon tells it (`handin::is_pending`). */
+function isHandedIn(task: CrewTask): boolean {
+  const { handIn } = task;
+  if (task.state === 'closed' || !handIn) return false;
+  if (handIn.state === 'merged') return task.settledAt !== undefined && task.settledAt <= handIn.at;
+  return handIn.state === 'sending' || handIn.state === 'queued' || handIn.state === 'verifying';
+}
+
+/** Where an open task waits on its way into the work branch, and since when (`flow::stage_of`). */
+function stageOf(task: CrewTask): [CrewFlowStep, string] | null {
+  if (task.state === 'closed') return null;
+  if (task.next === 'you') return ['you', task.question?.at ?? task.since];
+  if (isHandedIn(task)) return ['queue', task.handIn?.at ?? task.since];
+  if (task.next === 'lead') return ['lead', task.since];
+  const isShort = task.wait !== undefined && SHORT_WAITS.has(task.wait.reason);
+  return task.state === 'waiting' && isShort ? ['start', task.since] : null;
+}
+
+/** The stages where something waits, the most stuck first: by how long all of it waits. */
+function ranked(waits: ReadonlyMap<CrewFlowStep, string[]>, now: number): CrewFlowStage[] {
+  const total = (times: readonly string[]) =>
+    times.reduce((sum, at) => sum + now - Date.parse(at), 0);
+  return [...waits]
+    .toSorted(([, one], [, other]) => total(other) - total(one) || other.length - one.length)
+    .map(([step, times]) => ({
+      step,
+      count: times.length,
+      oldest: times.reduce((first, at) => (at < first ? at : first)),
+    }));
+}
+
+/**
+ * What the project's status command last said of the work branch: as it last checked a hand-in,
+ * red while one was turned away in the past day.
+ */
+function branchOf(crew: CrewState, project: string): CrewBranchHealth | undefined {
+  if (!crew.project(project).handIn?.status) return undefined;
+  const handIns = crew.tasks.flatMap((task) =>
+    task.project === project && task.handIn ? [task.handIn] : [],
+  );
+  const at = handIns.reduce(
+    (last, { checkedAt }) => (checkedAt && checkedAt > last ? checkedAt : last),
+    '',
+  );
+  if (at === '') return undefined;
+  const dayAgo = new Date(crew.runtime.now() - DAY).toISOString();
+  const isRed = handIns.some((handIn) => handIn.state === 'rejected' && handIn.at >= dayAgo);
+  return { state: isRed ? 'red' : 'green', at };
+}
+
+/** `crew.flow`, as `crew/results/flow.rs` tells it from the same state. */
+export function flowOf(crew: CrewState, goal: string): CrewFlow {
+  const { project } = crew.goal(goal);
+  const now = crew.runtime.now();
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const today = midnight.toISOString();
+  midnight.setDate(midnight.getDate() - 1);
+  const yesterday = midnight.toISOString();
+  const waits = new Map<CrewFlowStep, string[]>();
+  const wait = (step: CrewFlowStep, since: string) => {
+    waits.set(step, [...(waits.get(step) ?? []), since]);
+  };
+  const queue: number[] = [];
+  let landedToday = 0;
+  let landedYesterday = 0;
+  for (const task of crew.tasks) {
+    if (task.goal !== goal) continue;
+    const { closed } = task;
+    if (task.state === 'closed') {
+      if (closed?.how !== 'merged') continue;
+      if (closed.landedAt === undefined) {
+        queue.push(Date.parse(task.settledAt ?? task.since));
+        wait('land', task.since);
+      } else if (closed.landedAt >= today) landedToday += 1;
+      else if (closed.landedAt >= yesterday) landedYesterday += 1;
+      continue;
+    }
+    if (task.state === 'done' || isHandedIn(task)) {
+      queue.push(Date.parse(task.settledAt ?? task.since));
+    }
+    const stage = stageOf(task);
+    if (stage) wait(...stage);
+  }
+  for (const item of inboxOf(crew, project).items) {
+    if (item.goal === goal && item.task === undefined) wait('you', item.at);
+  }
+  const since = queue.length > 0 ? queue.reduce((sum, at) => sum + at, 0) / queue.length : null;
+  const branch = branchOf(crew, project);
+  return {
+    goal,
+    landedToday,
+    landedYesterday,
+    queue: queue.length,
+    ...(since === null ? {} : { queueSince: new Date(Math.round(since)).toISOString() }),
+    ...(branch ? { branch } : {}),
+    stages: ranked(waits, now),
+  };
+}
+
 function worktreeState(task: CrewTask): CrewWorktreeState | null {
   if (task.state === 'closed') {
     if (task.closed?.keepsWorktree) return 'kept';
@@ -300,5 +431,6 @@ export function machinesOf(crew: CrewState, project: string): CrewMachines {
       : [],
     ...(view.machineCommand ? { checkedAt: since(0) } : {}),
     hasCommand: view.machineCommand !== undefined,
+    ...(crew.chatSeats ? { chats: { ...crew.chatSeats } } : {}),
   };
 }

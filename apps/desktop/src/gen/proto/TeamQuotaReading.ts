@@ -33,4 +33,9 @@ isLimited?: boolean,
  * source failed to read again since (a sign-in that ended, say): still shown, with its
  * `observedAt`, but it no longer keeps the agent from tasks.
  */
-isStale?: boolean, observedAt: string, };
+isStale?: boolean, observedAt: string, 
+/**
+ * When it runs out at the rate its recent readings rise, if before it resets: only from
+ * enough fresh readings of this window.
+ */
+runsOutAt?: string, };

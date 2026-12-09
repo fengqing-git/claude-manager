@@ -20,6 +20,7 @@ use cm_proto::{
     MoveCrewTask, TeamActor, TeamMemberRef,
 };
 
+pub(super) use self::batch::Besides;
 pub(super) use self::claim::Claim;
 pub(super) use self::close::Ended;
 pub(super) use self::hand_out::NewTask;

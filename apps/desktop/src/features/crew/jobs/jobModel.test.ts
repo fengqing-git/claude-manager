@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CrewJob } from '@/ipc/types';
-import { jobLength, jobOutcome, sortJobs } from './jobModel';
+import { jobLength, jobOutcome, jobProcess, sortJobs } from './jobModel';
 
 const job = (id: string, more: Partial<CrewJob> = {}): CrewJob => ({
   id,
@@ -36,5 +36,12 @@ describe('jobs', () => {
       60_000,
     );
     expect(jobLength(job('a', { state: 'lost' }), now)).toBeNull();
+  });
+
+  it('tells its process only while that may still run', () => {
+    expect(jobProcess(job('a', { pid: 4242 }))).toBe(4242);
+    expect(jobProcess(job('a', { state: 'lost', pid: 4242 }))).toBe(4242);
+    expect(jobProcess(job('a', { state: 'exited', exitCode: 0, pid: 4242 }))).toBeNull();
+    expect(jobProcess(job('a'))).toBeNull();
   });
 });

@@ -8,12 +8,12 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use tokio::sync::oneshot;
 
-use super::files;
 use super::pending::{self, Anew, Queued, Said};
 use super::pick::Lead;
 use super::run::Command;
 use super::{By, Leads, goal_not_found, lock};
-use crate::crew::lead_port::{LeadGoal, LeadSteps};
+use super::{files, notes};
+use crate::crew::lead_port::{LeadGoal, LeadHandover, LeadSteps};
 use crate::crew::words;
 use crate::team::live::images::Image;
 
@@ -274,5 +274,17 @@ impl LeadSteps for Leads {
 
     fn leading(&self, account: InstanceId) -> Vec<String> {
         self.led_by(account)
+    }
+
+    fn handover<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, LeadHandover> {
+        async move {
+            let planned = self.slot(goal).and_then(|slot| lock(&slot.planned).clone());
+            let (folder, id) = (self.folder.clone(), goal.to_owned());
+            let notes = tokio::task::spawn_blocking(move || notes::read(&folder, &id))
+                .await
+                .unwrap_or_default();
+            LeadHandover { notes, planned }
+        }
+        .boxed()
     }
 }

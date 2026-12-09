@@ -7,7 +7,11 @@ import styles from './EventLine.module.css';
 import { isAnewCause } from './goalWords';
 import type { LeadEvent } from './leadRows';
 
-const LIMITS: ReadonlySet<TeamHandoverCause> = new Set(['five_hour_limit', 'weekly_limit']);
+const LIMITS: ReadonlySet<TeamHandoverCause> = new Set([
+  'five_hour_limit',
+  'weekly_limit',
+  'nearly_full',
+]);
 
 /**
  * A line set into the conversation between its rows, hairlines either side: another account leads

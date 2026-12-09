@@ -141,6 +141,17 @@ impl Crew {
                 let (path, roots, mark) = (PathBuf::from(path), roots.to_vec(), kept.mark);
                 blocking(move || file_news(&path, &roots, mark)).await
             }
+            CrewCondition::Files { paths } => {
+                let (paths, roots, marks) = (paths.clone(), roots.to_vec(), kept.marks.clone());
+                blocking(move || {
+                    paths.iter().enumerate().find_map(|(index, path)| {
+                        let before = marks.get(index).copied().flatten();
+                        let news = file_news(Path::new(path), &roots, before)?;
+                        Some(format!("{news}: {path}"))
+                    })
+                })
+                .await
+            }
             CrewCondition::Log { path, contains } => {
                 let before = self.waits.read().get(watch).copied();
                 let (path, roots) = (PathBuf::from(path), roots.to_vec());

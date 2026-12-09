@@ -1,11 +1,11 @@
-//! A member's tools: `ask`, `report`, `wait`, `note`, `machines`.
+//! A member's tools: `ask`, `report`, `wait`, `job`, `note`, `machines`.
 
 use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewEventKind, CrewOutcome, CrewQuestion, CrewQuestionKind, CrewQuestionTo,
-    CrewReportCard, CrewSpeaker, CrewTaskState, MAX_CREW_COMMAND_CHARS, MAX_CREW_MESSAGE_BYTES,
-    MAX_CREW_REPORT_CHARS,
+    CrewReportCard, CrewSpeaker, CrewTaskState, MAX_CREW_COMMAND_CHARS,
+    MAX_CREW_COMMAND_SUMMARY_CHARS, MAX_CREW_MESSAGE_BYTES, MAX_CREW_REPORT_CHARS,
 };
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -18,7 +18,9 @@ use crate::crew::board::Reported;
 use crate::crew::board::record::json as to_json;
 use crate::crew::board::state::Event;
 use crate::crew::directory::validate::{self, invalid};
+use crate::crew::jobs::JobArgs;
 use crate::crew::persist::task_not_found;
+use crate::crew::run::report::Written;
 use crate::crew::waits::WaitArgs;
 
 const MAX_SUMMARY_CHARS: usize = 400;
@@ -34,6 +36,9 @@ struct Ask {
     to: Option<CrewQuestionTo>,
     #[serde(default)]
     command: Option<String>,
+    /// With `command`: what it does, in the person's words.
+    #[serde(default)]
+    summary: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,7 +58,8 @@ pub(super) async fn call(
             let ask: Ask =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
             let to = ask.to.unwrap_or(CrewQuestionTo::Lead);
-            crew.take_question(task, &ask.question, ask.options, to, ask.command)
+            let command = ask.command.map(|command| (command, ask.summary));
+            crew.take_question(task, &ask.question, ask.options, to, command)
                 .await
         }
         "report" => {
@@ -65,6 +71,11 @@ pub(super) async fn call(
             let wait: WaitArgs =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
             crew.member_wait(task, wait).await
+        }
+        "job" => {
+            let job: JobArgs =
+                serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
+            crew.member_job(task, job).await
         }
         "machines" => match crew.task_view(task).await {
             Ok(view) => crew.machines_tool(&view.project).await,
@@ -92,14 +103,15 @@ pub(crate) fn for_person(report: String) -> String {
 }
 
 impl Crew {
-    /// The member asks; the task waits for the answer. With `command`, whether it may run it.
+    /// The member asks; the task waits for the answer. With `command` and its summary, whether
+    /// it may run it: one approved until the task closes is approved at once.
     pub(in crate::crew) async fn take_question(
         self: &Arc<Self>,
         id: &str,
         question: &str,
         options: Vec<String>,
         to: CrewQuestionTo,
-        command: Option<String>,
+        command: Option<(String, Option<String>)>,
     ) -> Result<Value, ApiError> {
         let text = validate::text("question", question, MAX_CREW_MESSAGE_BYTES)?;
         if text.is_empty() {
@@ -116,7 +128,28 @@ impl Crew {
             .iter()
             .map(|option| validate::line("options", option, 200))
             .collect::<Result<Vec<_>, _>>()?;
-        let command = command.as_deref().map(checked_command).transpose()?;
+        let (command, summary) = match command {
+            Some((command, summary)) => (
+                Some(checked_command(&command)?),
+                summary
+                    .as_deref()
+                    .map(checked_summary)
+                    .transpose()?
+                    .flatten(),
+            ),
+            None => (None, None),
+        };
+        if let Some(command) = &command
+            && let Some(by) = self.allowed_now(id, command, to)
+        {
+            let approval = self.approved_again(id, command, by).await?;
+            return Ok(json!({
+                "asked": false,
+                "approved": approval,
+                "next": "Run it now, as approved; then go on. Do not end your turn for it.",
+            }));
+        }
+        let lacks_summary = command.is_some() && summary.is_none();
         let asked = CrewQuestion {
             id: crate::team::live::token("q"),
             text: text.clone(),
@@ -125,6 +158,8 @@ impl Crew {
             at: Timestamp::now(),
             kind: command.as_ref().map(|_| CrewQuestionKind::Command),
             command,
+            summary,
+            passed_on: None,
         };
         self.apply_with(id, Event::Ask(asked), |task| {
             task.live.reported = None;
@@ -139,11 +174,57 @@ impl Crew {
         )
         .await;
         self.tell_asked(id).await;
+        self.lead_first(id).await;
         self.kick();
+        if lacks_summary {
+            return Ok(json!({
+                "asked": true,
+                "next": "End your turn now. The answer is your next message. Next time give \
+                    summary with command: the person reads it first.",
+            }));
+        }
         Ok(json!({
             "asked": true,
             "next": "End your turn now. The answer is your next message.",
         }))
+    }
+
+    /// Who approved `command` for the rest of the task, when that answers what a working task
+    /// asks now: the person's approval answers anything; 監工's, only what is put to it.
+    fn allowed_now(&self, id: &str, command: &str, to: CrewQuestionTo) -> Option<CrewSpeaker> {
+        let by = self
+            .edit(id, |task| {
+                (task.state == CrewTaskState::Working)
+                    .then(|| task.allowed_by(command))
+                    .flatten()
+            })
+            .flatten()?;
+        (by == CrewSpeaker::You || to == CrewQuestionTo::Lead).then_some(by)
+    }
+
+    /// A report written in a turn's last words: with its report card when the fields it wrote
+    /// pass the `report` tool's checks, else as words.
+    pub(in crate::crew) async fn take_written_report(
+        self: &Arc<Self>,
+        id: &str,
+        written: Written,
+    ) -> Result<Value, ApiError> {
+        let Written {
+            outcome,
+            text,
+            fields,
+        } = written;
+        let Some(fields) = fields else {
+            return self.take_report(id, outcome, None, &text, None).await;
+        };
+        let conclusion = fields.conclusion.clone();
+        match card::read(card::Report::written(outcome, fields)) {
+            Ok(read) => {
+                self.take_report(id, read.outcome, Some(read.summary), &read.text, read.card)
+                    .await
+            }
+            Err(_) => self.take_report(id, outcome, conclusion, &text, None).await,
+        }
     }
 
     /// The `report` tool: its files checked, then taken.
@@ -268,6 +349,31 @@ fn checked_command(command: &str) -> Result<String, ApiError> {
         ));
     }
     Ok(command)
+}
+
+/// What a command does, in the member's words: none when it says nothing. Nothing in it may
+/// hide or reorder what the person reads first.
+fn checked_summary(summary: &str) -> Result<Option<String>, ApiError> {
+    let summary = validate::text(
+        "summary",
+        &summary.replace("\r\n", "\n"),
+        MAX_CREW_COMMAND_SUMMARY_CHARS * 4,
+    )?;
+    if summary.chars().count() > MAX_CREW_COMMAND_SUMMARY_CHARS {
+        return Err(invalid(
+            "summary",
+            "too_long",
+            format!("summary is at most {MAX_CREW_COMMAND_SUMMARY_CHARS} characters"),
+        ));
+    }
+    if summary.chars().any(is_unseen) {
+        return Err(invalid(
+            "summary",
+            "invalid",
+            "summary has characters that cannot be seen or that reorder the text: write it plainly",
+        ));
+    }
+    Ok((!summary.is_empty()).then_some(summary))
 }
 
 /// A carriage return, an invisible character or one that changes the direction of the text: what

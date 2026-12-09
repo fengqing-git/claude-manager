@@ -8,8 +8,8 @@ const LEAST_SHOWN = 3;
 
 /**
  * One window's bar: the track, and the share used sliding in from the left. Amber when nearly
- * full, red at the limit, faded when the reading is old, empty once the window has reset.
- * Decorative: the words beside it say the same.
+ * full, red at the limit, a faint grey whatever its tone when the reading is old, empty once the
+ * window has reset. Decorative: the words beside it say the same.
  */
 export function QuotaTrack({
   bar,

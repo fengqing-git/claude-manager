@@ -92,6 +92,8 @@ pub(super) enum Order {
     From(InstanceId),
     /// The one after the account it leaves, which comes last.
     After(InstanceId),
+    /// The card a switch planned ahead goes to, then as [`Order::After`] the account it leaves.
+    To(String, InstanceId),
 }
 
 /// What the goal needs of its lead.
@@ -149,6 +151,12 @@ fn in_order(cards: &[CrewMember], order: &Order) -> Vec<Lead> {
                 .partition(|lead| lead.account != *account);
             others.into_iter().chain(own).collect()
         }
+        Order::To(card, account) => {
+            let (to, others): (Vec<Lead>, Vec<Lead>) = in_order(cards, &Order::After(*account))
+                .into_iter()
+                .partition(|lead| lead.card == *card);
+            to.into_iter().chain(others).collect()
+        }
     }
 }
 
@@ -205,6 +213,45 @@ impl Leads {
                 wider: None,
             },
         })
+    }
+
+    /// Another lead card than `from`'s account's that could take `slot`'s goal over now, and
+    /// whose account is not `nearly_full` either: card `first` if it can, else the first after
+    /// `from`, in the cards' order. Its seat is held for the goal's switch planned ahead
+    /// (`bind_seat`).
+    pub(super) async fn spare(
+        &self,
+        daemon: &Daemon,
+        slot: &Slot,
+        from: InstanceId,
+        first: Option<&str>,
+        nearly_full: impl Fn(&Lead) -> bool,
+    ) -> Option<Lead> {
+        let goal = self.core.goal(&slot.goal)?;
+        let cards = self.core.leads(&goal.project);
+        let folders = self.core.folders(&goal.project);
+        let wanted = Wanted {
+            goal: &goal,
+            folders: &folders,
+        };
+        let now = Timestamp::now();
+        let order = match first {
+            Some(card) => Order::To(card.to_owned(), from),
+            None => Order::After(from),
+        };
+        for mut lead in in_order(&cards, &order) {
+            if lead.account == from {
+                continue;
+            }
+            if lead.engine.is_none() {
+                lead.engine = account::last_engine(daemon, &goal, lead.account).await;
+            }
+            let is_free = self.blocked(daemon, &lead, &wanted, now).await.is_none();
+            if is_free && !nearly_full(&lead) && self.bind_seat(slot, &lead) {
+                return Some(lead);
+            }
+        }
+        None
     }
 
     async fn blocked(
@@ -347,6 +394,16 @@ pub(super) mod tests {
             order(Order::Card("mcodex".into())),
             ["Work", "Personal", "Third"],
             "an agent never leads"
+        );
+        assert_eq!(
+            order(Order::To("mthird".into(), work)),
+            ["Third", "Personal", "Work"],
+            "a switch planned ahead goes to its card, and leaves the account it leaves last"
+        );
+        assert_eq!(
+            order(Order::To("mgone".into(), work)),
+            ["Personal", "Third", "Work"],
+            "a card no longer there is as any change of leads"
         );
     }
 

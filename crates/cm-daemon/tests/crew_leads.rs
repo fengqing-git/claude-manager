@@ -3,7 +3,8 @@
 //! that can take it, a usage limit moves the same session to the next lead (or a new
 //! conversation from a brief when sync is off), nobody left means waiting and saying why, the
 //! goals' conversations stay out of every account's lists, news goes in at once and wakes an
-//! idle goal, a pause holds both, and a daemon that starts again goes on from there.
+//! idle goal, a pause holds both, a switch is planned ahead with the lead's handover note, and a
+//! daemon that starts again goes on from there.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -34,6 +35,8 @@ mod news;
 mod pause;
 #[path = "crew_leads/pictures.rs"]
 mod pictures;
+#[path = "crew_leads/planned.rs"]
+mod planned;
 #[path = "crew_leads/record.rs"]
 mod record;
 #[path = "crew_leads/restart.rs"]

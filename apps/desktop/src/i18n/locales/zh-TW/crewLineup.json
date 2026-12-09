@@ -28,6 +28,10 @@
     "line": {
       "more": "+{count}",
       "waiting": "{count, plural, other {# 個等著}}",
+      "familyResting": "{family}模型休息中",
+      "familyRestingUntil": "{family}模型休息到 {time}",
+      "familyOthers": "{others}照常",
+      "familyOthersPlain": "其他模型照常",
       "stillRunning": "{count, plural, other {做完手上 # 個}}"
     },
     "card": {
@@ -238,6 +242,17 @@
       "meterOpen": "{label}額度還沒用完",
       "meterReset": "{label}額度已恢復，等下一次讀數",
       "stale": "這是 {time}的讀數",
+      "fresh": "{time}讀取",
+      "runsOut": {
+        "minutes": "約 {count} 分鐘後用完",
+        "hours": "約 {count} 小時後用完",
+        "days": "約 {count} 天後用完"
+      },
+      "runsOutLong": {
+        "minutes": "照目前速度約 {count} 分鐘後用完（恢復前）",
+        "hours": "照目前速度約 {count} 小時後用完（恢復前）",
+        "days": "照目前速度約 {count} 天後用完（恢復前）"
+      },
       "source": {
         "claude_code": "Claude Code 回報",
         "codex_records": "Codex 紀錄",
@@ -267,6 +282,10 @@
       "removeCapacity": "移除「{name}」",
       "ask": "合併前問我",
       "askAbout": "監工把目標合進工作分支之前，先等你同意。一律不會推送。",
+      "leadGoals": "監工可以開新目標",
+      "leadGoalsAbout": "監工可以在這個專案裡開新目標，把該分開的工作另外做。每開一個，都會在「等你決定」通知你，你可以打開、改名或封存。",
+      "openGoals": "最多同時開著的目標",
+      "openGoalsAbout": "專案裡沒有封存的目標到了這個數，監工就不再開新目標。你自己開目標不受限制。",
       "handbook": "手冊",
       "handbookAbout": "監工每次接手都會先讀。寫做法與慣例，不放密碼或金鑰。",
       "handbookPlaceholder": "改動前先讀哪些文件、怎麼建置、哪些別碰…",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
 import type { DaemonEvent } from '@/ipc/types';
-import { crewIds, latestMockCrew } from '.';
+import { crewIds, goalIds, latestMockCrew } from '.';
 
 const project = crewIds.app;
 
@@ -101,5 +101,119 @@ describe('every newer state', () => {
     await expect(client.call('crew.answerAsk', answer)).rejects.toMatchObject({
       apiError: { code: 'conflict' },
     });
+  });
+
+  it('puts an urgent question first and keeps what the person decided, found by its words', async () => {
+    const { client } = connect({ showcase: true });
+    const inbox = await client.call('crew.inbox', { project });
+    expect(inbox.items[0]).toMatchObject({ kind: 'ask', id: 'k00001', urgency: 'high' });
+    expect(inbox.items[0]?.due).toBeDefined();
+    await client.call('crew.answerAsk', { goal: 'o1role', ask: 'k00001', answer: '附上' });
+    await client.call('crew.dismissAsk', { goal: 'o1role', ask: 'k00002' });
+    const found = await client.call('crew.decisions', { project, text: '登入裝置' });
+    expect(found.decisions).toMatchObject([
+      { id: 'k00001', answer: '附上', urgency: 'high', title: '登入頁改版並補測試' },
+    ]);
+    const ofGoal = await client.call('crew.decisions', { project, goal: 'o1role' });
+    expect(ofGoal.decisions.map((each) => each.id)).toEqual(
+      expect.arrayContaining(['k00001', 'k00002']),
+    );
+    expect(ofGoal.decisions.find((each) => each.id === 'k00002')?.answer).toBeUndefined();
+    const first = await client.call('crew.decisions', { project, limit: 2 });
+    expect(first.next).toBeDefined();
+    const after = first.next ?? '';
+    const second = await client.call('crew.decisions', { project, limit: 2, after });
+    const ids = [...first.decisions, ...second.decisions].map((each) => each.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('tells of a goal a lead opened until the person names it', async () => {
+    const { client } = connect({ showcase: true });
+    const { items } = await client.call('crew.inbox', { project });
+    expect(items.find((item) => item.kind === 'new_goal')).toMatchObject({
+      key: 'new_goal:k00003',
+      goal: 'o3sign',
+      id: 'k00003',
+      title: 'Windows 安裝程式簽章',
+      text: '0.1.47 發布前檢查',
+    });
+    await expect(
+      client.call('crew.updateGoal', { goal: 'o3sign', title: ' ' }),
+    ).rejects.toMatchObject({ apiError: { params: { reason: 'empty' } } });
+    const renamed = await client.call('crew.updateGoal', { goal: 'o3sign', title: ' 簽章 ' });
+    expect([renamed.title, renamed.asks]).toEqual(['簽章', undefined]);
+    const after = await client.call('crew.inbox', { project });
+    expect(after.items.map((item) => item.kind)).not.toContain('new_goal');
+  });
+});
+
+describe('a project’s settings', () => {
+  it('keeps whether leads open goals, and how many may be open, within bounds', async () => {
+    const { client } = connect();
+    const changed = await client.call('crew.updateProject', {
+      project,
+      leadsOpenGoals: false,
+      maxOpenGoals: 100,
+    });
+    expect([changed.leadsOpenGoals, changed.maxOpenGoals]).toEqual([false, 100]);
+    const range = { field: 'maxOpenGoals', reason: 'range', limit: '100' };
+    await expect(
+      client.call('crew.updateProject', { project, maxOpenGoals: 101 }),
+    ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
+    await expect(
+      client.call('crew.updateProject', { project, maxOpenGoals: 0 }),
+    ).rejects.toMatchObject({ apiError: { params: range } });
+  });
+});
+
+describe('a goal’s handover page', () => {
+  it('is put together from what the goal keeps', async () => {
+    const { client } = connect();
+    const page = await client.call('crew.handover', { goal: goalIds.signIn });
+    expect(page.tasks.length).toBeGreaterThan(0);
+    for (const task of page.tasks) {
+      expect([task.goal, task.state === 'closed']).toEqual([goalIds.signIn, false]);
+    }
+    const since = page.tasks.map((task) => task.since);
+    expect(since).toEqual(since.toSorted().reverse());
+    // The lead's own, the soonest due first; members' waits are on their tasks.
+    expect(page.watches.map((watch) => watch.id)).toEqual(['w00004', 'w00002']);
+    expect(page.jobs.map((job) => job.id)).toEqual(['j00001']);
+    expect(page.notes.map((note) => note.by)).toEqual(['監工', '備援監工']);
+    expect(page.planned).toMatchObject({ cause: 'nearly_full', isAsked: false, to: '備援監工' });
+    const today = new Date().toDateString();
+    for (const merge of page.merged) expect(new Date(merge.at).toDateString()).toBe(today);
+  });
+
+  it('is empty for a goal with nothing to hand over', async () => {
+    const { client } = connect();
+    const page = await client.call('crew.handover', { goal: goalIds.scroll });
+    const none = {
+      tasks: [],
+      watches: [],
+      jobs: [],
+      asks: [],
+      answered: [],
+      merged: [],
+      notes: [],
+    };
+    expect(page).toMatchObject(none);
+    expect(page.planned).toBeUndefined();
+    await expect(client.call('crew.handover', { goal: 'onone1' })).rejects.toMatchObject({
+      apiError: { code: 'not_found' },
+    });
+  });
+
+  it('lists what the person answered or dismissed today, the latest first', async () => {
+    const { client } = connect({ showcase: true });
+    expect((await client.call('crew.handover', { goal: goalIds.signIn })).asks).toHaveLength(2);
+    await client.call('crew.answerAsk', { goal: goalIds.signIn, ask: 'k00001', answer: '附上' });
+    await client.call('crew.dismissAsk', { goal: goalIds.signIn, ask: 'k00002' });
+    const page = await client.call('crew.handover', { goal: goalIds.signIn });
+    expect(page.asks).toEqual([]);
+    const [dismissed, answered] = page.answered;
+    expect(dismissed).toMatchObject({ id: 'k00002', kind: 'report' });
+    expect(dismissed).not.toHaveProperty('answer');
+    expect(answered).toMatchObject({ id: 'k00001', kind: 'question', answer: '附上' });
   });
 });

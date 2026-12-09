@@ -7,7 +7,15 @@
       "stopped": "停下了",
       "asking": "問監工",
       "waiting": "等待中",
-      "done": "已完成"
+      "done": "已關閉"
+    },
+    "results": {
+      "label": "依結果篩選",
+      "landed": "已合入工作分支",
+      "unlanded": "做完未驗收",
+      "unmerged": "關閉未合入",
+      "chip": "{name}，{count, plural, other {# 個任務}}",
+      "none": "這裡沒有符合的任務"
     },
     "group": {
       "label": "{group}，{count, plural, other {# 個任務}}",
@@ -108,8 +116,8 @@
       "chats": "同時開的對話太多，有空位就開始"
     },
     "problem": {
-      "orgSettings": "組織的管理設定不讓它用",
-      "orgSettingsNamed": "組織的管理設定不讓{name}用"
+      "orgSettings": "載入不了組織要求的設定",
+      "orgSettingsNamed": "{name}載入不了組織要求的設定"
     },
     "wait": {
       "quota": "{name}的額度快用完了",
@@ -119,6 +127,7 @@
       "handInUnknown": "等前面的交件合併",
       "time": "等到 {time}",
       "file": "等 {name} 出現",
+      "files": "等 {name} 或另外 {count, plural, other {# 個檔案}}出現",
       "log": "等 {name} 出現「{text}」",
       "process": "等一個程式跑完",
       "job": "等背景作業跑完",
@@ -134,7 +143,7 @@
     "stop": {
       "cause": {
         "open_elsewhere": "對話在別處開著，接不下去",
-        "org_settings": "組織的管理設定不讓它用",
+        "org_settings": "載入不了組織要求的設定",
         "chats_full": "同時開的對話太多，開不了",
         "context_full": "對話太長，接不下去",
         "disk_full": "磁碟空間滿了",
@@ -214,6 +223,7 @@
         "authorize": "授權",
         "org_settings": "組織設定",
         "lead_menu": "監工的選單",
+        "new_goal": "新目標",
         "chat_card": "監工在等你"
       },
       "notCommand": "它沒有要執行指令，不用核准",
@@ -221,12 +231,24 @@
         "answered": "已回覆",
         "approved": "已核准",
         "denied": "沒有核准",
+        "approvedAlways": "已核准，這個任務之後同一條指令也直接核准",
         "dismissed": "已收起",
+        "renamed": "已改名",
+        "archived": "已封存",
+        "unarchived": "已取消封存",
         "landing": "正在合併",
         "handedIn": "已交件"
       },
       "send": "送出",
       "recommended": "建議",
+      "urgency": {
+        "high": "緊急",
+        "low": "不急"
+      },
+      "due": {
+        "by": "期限 {time}，還有 {left}",
+        "overdue": "期限 {time}，已超過 {late}"
+      },
       "more": "展開",
       "less": "收起",
       "openTask": "打開任務",
@@ -259,10 +281,17 @@
       "menuText": "監工在選單裡等你選",
       "openChat": "打開對話",
       "cardText": "監工的對話裡有一張卡片等你回應",
+      "newGoalText": "「{from}」的監工開了新目標",
+      "newGoalTextBare": "監工開了新目標",
+      "openGoal": "打開",
+      "rename": "改名",
+      "archive": "封存",
+      "undo": "復原",
+      "renameLabel": "目標名稱",
       "toLineup": "看陣容",
       "authorizeText": "{name}要授權一次才能做事",
       "signedOutText": "{name}要重新登入",
-      "orgSettingsText": "{name}讀不到組織要求的管理設定，會自己再試",
+      "orgSettingsText": "{name}載入不了組織要求的設定。通常是網路或代理伺服器連不到 Anthropic，或是要重新登入；都不是的話，請找組織的管理員。它會自己再試，也可以按「現在試試」。",
       "gone": "「{title}」的事已經在別處處理了，你寫的內容沒有送出",
       "goneBare": "這件事已經在別處處理了，你寫的內容沒有送出"
     },

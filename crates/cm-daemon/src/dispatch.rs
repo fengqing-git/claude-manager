@@ -532,6 +532,7 @@ async fn run(
         Call::CrewDigestGet(params) => {
             reply::<method::CrewDigestGet>(crew::digest(daemon, params).await)
         }
+        Call::CrewFlowGet(params) => reply::<method::CrewFlowGet>(crew::flow(daemon, params).await),
         Call::CrewBatchRun(params) => {
             reply::<method::CrewBatchRun>(crew::batch(daemon, params).await)
         }
@@ -563,11 +564,20 @@ async fn run(
         Call::CrewMachinesGet(params) => {
             reply::<method::CrewMachinesGet>(crew::machines(daemon, params).await)
         }
+        Call::CrewDashboardGet(params) => {
+            reply::<method::CrewDashboardGet>(crew::dashboard(daemon, params).await)
+        }
+        Call::CrewHandoverGet(params) => {
+            reply::<method::CrewHandoverGet>(crew::handover(daemon, params).await)
+        }
         Call::CrewAnswerAsk(params) => {
             reply::<method::CrewAnswerAsk>(crew::answer_ask(daemon, params).await)
         }
         Call::CrewDismissAsk(params) => {
             reply::<method::CrewDismissAsk>(crew::dismiss_ask(daemon, params).await)
+        }
+        Call::CrewDecisionsGet(params) => {
+            reply::<method::CrewDecisionsGet>(crew::decisions(daemon, params).await)
         }
         Call::CrewApproveCommand(params) => {
             reply::<method::CrewApproveCommand>(crew::approve(daemon, params).await)

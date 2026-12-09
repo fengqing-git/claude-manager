@@ -23,18 +23,10 @@ import { EngineFixButton } from '../../ui/EngineFixButton';
 import { TalkButton } from '../../ui/TalkButton';
 import { useEngineOf } from '../../useWorkers';
 import { AskBody } from './AskBody';
-import { CardHead, CardText } from './CardParts';
+import { CardHead, CardText, Mark } from './CardParts';
 import type { CardProps } from './cardSetting';
 import styles from './InboxCard.module.css';
 import { useAnswers } from './useAnswers';
-
-function Mark({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className={styles.mark}>
-      <Icon aria-hidden="true" />
-    </span>
-  );
-}
 
 /** From 監工, about a goal: pressed it shows the conversation. */
 function LeadHead({
@@ -64,6 +56,9 @@ export function LeadAskCard({ item, task, setting }: CardProps) {
     text: item.text ?? '',
     ...(item.options ? { options: item.options } : {}),
     ...(item.recommended ? { recommended: item.recommended } : {}),
+    ...(item.urgency ? { urgency: item.urgency } : {}),
+    ...(item.due ? { due: item.due } : {}),
+    at: item.at,
   };
   return (
     <>

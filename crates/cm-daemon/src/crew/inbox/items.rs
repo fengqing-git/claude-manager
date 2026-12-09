@@ -4,13 +4,13 @@ use std::collections::HashSet;
 
 use cm_proto::{
     CrewAskKind, CrewGoalState, CrewGoalWaitReason, CrewInboxItem, CrewInboxKind,
-    CrewLandingProblem, CrewLandingState, CrewNext, CrewProblem, CrewQuestionTo, CrewTaskState,
+    CrewLandingProblem, CrewLandingState, CrewNext, CrewProblem, CrewTaskState, CrewUrgency,
     CrewWaitReason, TeamMemberName, TeamMemberRef,
 };
 use jiff::Timestamp;
 
 use crate::crew::State;
-use crate::crew::board::Task;
+use crate::crew::board::{Task, is_for_person};
 use crate::crew::engine::is_org_settings;
 use crate::crew::goals::Goal;
 use crate::crew::workers::{Kind, SignIn};
@@ -45,6 +45,10 @@ fn item(key: String, kind: CrewInboxKind, at: Timestamp) -> CrewInboxItem {
         detail: None,
         options: Vec::new(),
         recommended: None,
+        urgency: CrewUrgency::Normal,
+        due: None,
+        summary: None,
+        passed_on: None,
         id: None,
         folder: None,
         at,
@@ -166,7 +170,7 @@ impl State {
             CrewTaskState::Asking => task
                 .question
                 .as_ref()
-                .filter(|question| question.to == CrewQuestionTo::You)
+                .filter(|question| is_for_person(question))
                 .map(|question| {
                     let (kind, word) = if question.command.is_some() {
                         (CrewInboxKind::Approval, "approval")
@@ -174,12 +178,19 @@ impl State {
                         (CrewInboxKind::Question, "question")
                     };
                     let key = format!("{word}:{}:{}", task.id, question.id);
+                    // A command 監工 had first is the person's since it was passed on.
+                    let since = question
+                        .passed_on
+                        .as_ref()
+                        .map_or(question.at, |passed| passed.at);
                     CrewInboxItem {
                         text: Some(question.text.clone()),
                         detail: question.command.clone(),
                         options: question.options.clone(),
+                        summary: question.summary.clone(),
+                        passed_on: question.passed_on.clone(),
                         id: Some(question.id.clone()),
-                        ..about(key, kind, question.at)
+                        ..about(key, kind, since)
                     }
                 }),
             CrewTaskState::Waiting => task.live.wait.as_ref().and_then(|wait| {
@@ -193,7 +204,7 @@ impl State {
                 if wait.reason != CrewWaitReason::Resting {
                     return None;
                 }
-                let sign_in = self.sign_in(task);
+                let sign_in = self.sign_in(task).base();
                 let kind = self.persons_trouble(&sign_in)?;
                 Some(self.worker_item(kind, &sign_in.worker, task.since))
             }),
@@ -217,6 +228,7 @@ impl State {
             let (kind, word) = match ask.kind {
                 CrewAskKind::Question => (CrewInboxKind::Ask, "ask"),
                 CrewAskKind::Report => (CrewInboxKind::Report, "report"),
+                CrewAskKind::NewGoal => (CrewInboxKind::NewGoal, "new_goal"),
             };
             let mut found = of_goal(goal, format!("{word}:{}", ask.id), kind, ask.at);
             if let Some(task) = ask.task.as_ref().and_then(|id| self.tasks.get(id)) {
@@ -226,6 +238,8 @@ impl State {
             found.text = Some(ask.text.clone());
             found.options.clone_from(&ask.options);
             found.recommended.clone_from(&ask.recommended);
+            found.urgency = ask.urgency;
+            found.due = ask.due;
             found.id = Some(ask.id.clone());
             of.add(found);
         }

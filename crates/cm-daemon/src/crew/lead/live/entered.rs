@@ -96,6 +96,10 @@ impl Entered {
         let words = flat(&sent.text);
         match &sent.what {
             Sending::News(_) | Sending::Kept(What::Line) => push(&mut self.ours, words),
+            // A goal another lead opened begins with that lead's brief, not the person's words.
+            Sending::Kept(What::First) if prompt::is_opened(&sent.text) => {
+                push(&mut self.ours, words);
+            }
             Sending::Kept(What::First | What::Said(_)) => push(&mut self.said, (words, sent.at)),
         }
     }
@@ -321,6 +325,25 @@ mod tests {
         assert_eq!(
             persons(&mut entered, "Land it"),
             Some(("Land it".into(), at(50)))
+        );
+    }
+
+    #[test]
+    fn a_goal_another_lead_opened_begins_with_none_of_the_persons_words() {
+        let opened = prompt::opened("Login", "oabc12", "Make signup.");
+        let mut entered = Entered::default();
+        entered.note(&sent(Sending::Kept(What::First), &opened, 5));
+        assert_eq!(persons(&mut entered, &opened), None);
+        assert_eq!(
+            persons(&mut entered, &format!("{opened}\n\nAnd docs")),
+            Some(("And docs".into(), now())),
+            "typed after it"
+        );
+        let mut asked = Entered::default();
+        asked.note(&sent(Sending::Kept(What::First), "Make signup.", 5));
+        assert_eq!(
+            persons(&mut asked, "Make signup."),
+            Some(("Make signup.".into(), at(5)))
         );
     }
 

@@ -149,6 +149,7 @@ impl Crew {
         let (spec, report) = texts.unwrap_or_default();
         // What a conversation that takes the task over reads, else its latest report.
         let report = self.takeover_text(id).await.or(report);
+        let language = self.persons_language();
         let (instructions, start, carried) = {
             let mut state = self.state();
             if let Some(task) = state
@@ -178,6 +179,10 @@ impl Crew {
                 member_commands: state
                     .project(&task.project)
                     .map_or(&[], |project| &project.view.member_commands),
+                member_read_folders: state
+                    .project(&task.project)
+                    .map_or(&[], |project| &project.view.member_read_folders),
+                language,
             };
             let instructions = prompt::instructions(&about);
             let start = match &task.session {
@@ -292,7 +297,32 @@ impl Crew {
             task.worktree = Some(worktree);
         });
         self.keep(&task.id).await;
+        // Its first start may have brought the work branch into the goal's.
+        if task.branch.is_none() && placed.branch.is_some() {
+            self.count_ahead(&task.goal).await;
+        }
         Ok(placed)
+    }
+
+    /// Counts again how far the goal is ahead, when that changed: the work branch brought into a
+    /// goal's branch with work of its own adds a merge.
+    async fn count_ahead(&self, goal: &str) {
+        let landing = self
+            .state()
+            .goals
+            .get(goal)
+            .and_then(|found| found.landing.clone());
+        let Some(landing) = landing.filter(|landing| landing.ahead > 0) else {
+            return;
+        };
+        let Ok(git) = self.goal_git(goal) else {
+            return;
+        };
+        if let Ok(Some(standing)) = self.repos.standing(git).await
+            && (standing.into != landing.into || standing.ahead != landing.ahead)
+        {
+            self.goal_changed(goal).await;
+        }
     }
 
     /// Follows the run until it ends, ending it once its task needs it no more.

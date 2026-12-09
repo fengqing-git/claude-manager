@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
 use cm_proto::{
-    CrewAsk, CrewGoalWaiting, CrewHandInCommands, CrewHandbook, CrewLanding, CrewMember,
-    CrewProject, CrewQuestion, CrewWait, CrewWiderFolder, TeamColor, TeamMemberRef, TeamRoleAvatar,
+    CrewAdvice, CrewAsk, CrewGoalWaiting, CrewHandInCommands, CrewHandbook, CrewLanding,
+    CrewMember, CrewPassedOn, CrewProject, CrewQuestion, CrewQuestionTo, CrewUrgency, CrewWait,
+    CrewWiderFolder, TeamColor, TeamMemberRef, TeamRoleAvatar,
 };
 use cm_store::CrewGoalRecord;
 use pretty_assertions::assert_eq;
@@ -78,7 +79,11 @@ fn state(goals: &[&str], tasks: Vec<Task>, ask_before_landing: bool) -> State {
                 keep_merged_worktrees: false,
                 spare_worktrees: 0,
                 member_commands: Vec::new(),
+                member_read_folders: Vec::new(),
                 machine_command: None,
+                dashboard_command: None,
+                leads_open_goals: true,
+                max_open_goals: 12,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },
@@ -112,6 +117,8 @@ fn asking(id: &str, to: CrewQuestionTo, command: Option<&str>) -> Task {
         at: at(10),
         command: command.map(str::to_owned),
         kind: None,
+        summary: None,
+        passed_on: None,
     });
     task
 }
@@ -168,6 +175,39 @@ fn only_what_is_asked_of_the_person_is_theirs() {
     assert_eq!(of.items[0].options, ["a"]);
     assert_eq!(state.needs_you(goal), 2);
     assert_eq!(state.counts(goal).needs_you, 2);
+    assert_eq!(state.counts(goal).for_lead, 1);
+}
+
+#[test]
+fn a_command_the_lead_had_first_is_the_persons_once_passed_on() {
+    let mut passed = asking("taaaa1", CrewQuestionTo::Lead, Some("git push"));
+    if let Some(question) = &mut passed.question {
+        question.summary = Some("Pushes the branch.".into());
+        question.passed_on = Some(CrewPassedOn {
+            advice: Some(CrewAdvice {
+                approve: true,
+                note: Some("Fine.".into()),
+            }),
+            at: at(700),
+        });
+    }
+    let waiting = asking("taaaa2", CrewQuestionTo::Lead, Some("make deploy"));
+    let state = state(&["oaaaaa"], vec![passed, waiting], false);
+    let goal = &state.goals["oaaaaa"];
+    let of = state.goal_inbox(goal);
+    assert_eq!(
+        kinds(&of),
+        [(CrewInboxKind::Approval, "approval:taaaa1:q1")]
+    );
+    let item = &of.items[0];
+    assert_eq!(item.summary.as_deref(), Some("Pushes the branch."));
+    let advice = item
+        .passed_on
+        .as_ref()
+        .and_then(|passed| passed.advice.as_ref());
+    assert_eq!(advice.map(|advice| advice.approve), Some(true));
+    assert_eq!(item.at, at(700), "the person's since it was passed on");
+    assert_eq!(state.needs_you(goal), 1);
     assert_eq!(state.counts(goal).for_lead, 1);
 }
 
@@ -321,6 +361,9 @@ fn what_the_goal_itself_waits_for_is_listed_and_an_archived_one_has_nothing() {
             options: vec!["yes".into(), "no".into()],
             recommended: Some("yes".into()),
             at: at(1),
+            urgency: CrewUrgency::High,
+            due: Some(at(3601)),
+            reminded: None,
         }];
         goal.lineups = vec![PendingLineup {
             id: "l00001".into(),
@@ -341,6 +384,10 @@ fn what_the_goal_itself_waits_for_is_listed_and_an_archived_one_has_nothing() {
         ]
     );
     assert_eq!(of.items[0].recommended.as_deref(), Some("yes"));
+    assert_eq!(
+        (of.items[0].urgency, of.items[0].due),
+        (CrewUrgency::High, Some(at(3601)))
+    );
     assert_eq!(state.needs_you(&state.goals["oaaaaa"]), 4);
 
     state.goals.get_mut("oaaaaa").unwrap().is_archived = true;

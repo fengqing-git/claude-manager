@@ -139,15 +139,15 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
 
 | 種類 | 來源（`TeamQuotaSource`） | 多久讀一次 |
 |---|---|---|
-| Codex | 自己的紀錄 `$CODEX_HOME`（沒有時 `~/.codex`，Windows `%USERPROFILE%\.codex`）`sessions/` 與 `archived_sessions/` 的 `rollout-*.jsonl` 裡 `token_count` 的 `rate_limits`（`codex_records`，只看最近幾天的日期資料夾、只讀檔案新增的部分，每分鐘最多 16 MiB）；`codex app-server` 的 `account/rateLimits/read`（`agent_command`） | 紀錄每分鐘；app-server 每 5 分鐘 |
+| Codex | 自己的紀錄 `$CODEX_HOME`（沒有時 `~/.codex`，Windows `%USERPROFILE%\.codex`）`sessions/` 與 `archived_sessions/` 的 `rollout-*.jsonl` 裡 `token_count` 的 `rate_limits`（`codex_records`，只看最近幾天的日期資料夾、只讀檔案新增的部分，每分鐘最多 16 MiB）；`codex app-server` 的 `account/rateLimits/read`（`agent_command`）。`credits` 說還有（或不限）時視窗滿了也不算上限 | 紀錄每分鐘；app-server 每 5 分鐘 |
 | Claude Code（本機） | 執行中的 `rate_limit_event`；閒著時 `claude -p /usage`（和帳號同一個指令，加 `--settings '{"disableAllHooks":true}'` 不跑使用者的 hook（組織 managed 設定的 hook 除外）；用 agent 的環境，固定在 Claude Manager 資料目錄裡的 `agent-usage`（0700），免得每次一個新資料夾讓 `~/.claude.json` 越來越大；只問版本 ≥ `ClaudeVersion::MINIMUM`（2.1.325）的，`claude_code`） | `/usage` 每 10 分鐘，只在它沒有執行時 |
-| Antigravity | `agy -p /usage --output-format json --print-timeout 90s`（`agent_command`）：版本要 ≥ 1.1.11、標準輸入是空的、在 0700 的私人暫存資料夾、`AGY_CLI_DISABLE_AUTO_UPDATE=true`、`PATH` 前面放會失敗的 `open`／`xdg-open`（`BROWSER` 也指向它）所以不會開瀏覽器、100 秒、輸出最多 1 MiB；不讀別的程序的 CSRF token。**讀額度絕不能開出瀏覽器或登入頁**，而 agy 沒有不登入就能問「登入了沒」的指令或檔案，那些替身也擋不住 LaunchServices、絕對路徑或 Windows 的 `start`／rundll32：所以只在 Mac 上、這個 agent 在 Claude Manager 裡最近一次執行以報告結束（表示已登入）時才問；說未登入的執行或讀失敗就停，直到下一次成功的執行。Windows 上一律不問，等在真的電腦上確認過 | 最多每 5 分鐘 |
+| Antigravity | `agy -p /usage --output-format json --print-timeout 90s`（`agent_command`）：版本要 ≥ 1.1.11、標準輸入是空的、在 0700 的私人暫存資料夾、`AGY_CLI_DISABLE_AUTO_UPDATE=true`、`PATH` 前面放會失敗的 `open`／`xdg-open`（`BROWSER` 也指向它）所以不會開瀏覽器、100 秒、輸出最多 1 MiB；不讀別的程序的 CSRF token。**讀額度絕不能開出瀏覽器或登入頁**，而 agy 沒有不登入就能問「登入了沒」的指令或檔案，那些替身也擋不住 LaunchServices、絕對路徑或 Windows 的 `start`／rundll32：所以只在 Mac 上、這個 agent 在 Claude Manager 裡最近一次執行以報告或用量上限結束（表示已登入）時才問，休息時也照讀；說未登入的執行或讀失敗就停，直到下一次成功的執行。Windows 上一律不問，等在真的電腦上確認過 | 最多每 5 分鐘 |
 | Gemini CLI | `~/.gemini/oauth_creds.json` 的 `access_token` → `cloudcode-pa.googleapis.com` 的 `loadCodeAssist`、`retrieveUserQuota`；每個模型家族一個一天的視窗（`vendor`） | 最多每 5 分鐘 |
 | Kimi Code | `credentials/kimi-code.json` → `api.kimi.com/coding/v1/usages`（`vendor`） | 最多每 5 分鐘 |
 | Droid | `FACTORY_API_KEY`（agent 的環境，否則 `~/.factory/.env` 那一行）→ `api.factory.ai/api/billing/limits`（`vendor`） | 最多每 5 分鐘 |
 | Qoder | 瀏覽器的 `qoder.com`（或 `.cn`）Cookie → `/api/v2/me/usages/big_model_credits`（`vendor`） | 最多每 5 分鐘 |
 
-- **讀誰**：只讀已登記、而且在某個專案成員卡上的 agent；一個都沒有就什麼都不跑。共用同一個程式或同一份登入的 agent 共用一次讀取。不再是成員的 agent，讀數立刻忘掉。
+- **讀誰**：只讀已登記、而且在某個專案成員卡上的 agent；一個都沒有就什麼都不跑。共用同一個程式或同一份登入的 agent 共用一次讀取。Claude Manager 不替 Antigravity agent 分開登入資料夾：用同一個 `agy` 的 agent 是同一個 Google 登入，讀數與上限時間都一樣。不再是成員的 agent，讀數立刻忘掉。
 - **節奏**：讀失敗等 15 分鐘；廠商回 401／403 就停，直到憑證改變。新憑證只解除這兩種等待，從不縮短 5 分鐘；廠商的憑證也最多每 5 分鐘看一次（Qoder 的是 `qoder.com` 那幾筆 Cookie 本身：主機、名稱、到期與存的值，不看資料庫檔案，瀏覽器每幾秒就會改寫它）。廠商的一次讀取最多 60 秒（含鑰匙圈的允許視窗），超過就算失敗、讓出名額；名額都滿時這一輪其餘的等下一輪，不卡住整個讀取。讀數只在記憶體，daemon 重新啟動後各來源重新讀：本機來源立刻讀，廠商等一分鐘後才第一次問，免得一直重啟的 daemon 每次都去問廠商（和鑰匙圈）。
 - **擋派工**：已達上限（或用到 100%）休息到 `resetsAt`，它的任務等著（`docs/crew.md`〈失敗〉）。
 - **有名稱的視窗**（某個模型或家族的：Antigravity 的 Claude/GPT、Gemini 的 Flash Lite、Claude Code 的 Opus）只在 agent 跑的就是那個模型時才擋：使用者設的模型，沒設時用 agent 自己說的預設（知道的話）；兩者都沒有就只有沒名稱的視窗會擋。每個視窗照樣顯示（`agent_quota/scope.rs`）。

@@ -25,8 +25,12 @@ const VERSION_REFUSED: &str = "newer than the maximum version";
 /// A member's Claude Code that did not get going once its terminal opened.
 pub(in crate::crew) const NOT_READY_DETAIL: &str =
     "Claude Code did not get ready in time after it started";
-pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str =
-    "Claude Code could not load the remote managed settings its organization requires";
+/// What 監工 and the person read when Claude Code cannot load the settings its organization
+/// requires. It keeps the words "remote managed settings", by which a stop is known as one.
+pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str = "Claude Code could not load the remote \
+    managed settings its organization requires, so it does not start. Most often it cannot reach \
+    Anthropic through the network or proxy, or must sign in again; if the settings themselves \
+    are wrong, the organization's admin fixes them.";
 const OPEN_ELSEWHERE_DETAIL: &str = "the conversation is open in another Codex window or app (it \
                                      already has an active writer)";
 
@@ -87,10 +91,15 @@ fn says(said: &str) -> Option<Says> {
     None
 }
 
-/// Matched without any space: a terminal wraps the words anywhere.
+/// Matched without any space: a terminal wraps the words anywhere. Newer versions say they
+/// could not load the organization's settings; what those settings forbid is another matter.
 fn says_org_settings(lowered: &str) -> bool {
     let joined: String = lowered.split_whitespace().collect();
+    let letters: String = lowered.chars().filter(|c| c.is_alphanumeric()).collect();
     joined.contains("remotemanagedsettings")
+        || ["couldntload", "couldnotload"]
+            .iter()
+            .any(|could| letters.contains(&format!("{could}yourorganizationssettings")))
 }
 
 /// The same of words from outside a member's run, such as 監工's conversation.

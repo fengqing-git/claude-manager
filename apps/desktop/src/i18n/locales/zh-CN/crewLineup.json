@@ -28,6 +28,10 @@
     "line": {
       "more": "+{count}",
       "waiting": "{count, plural, other {# 个等着}}",
+      "familyResting": "{family}模型休息中",
+      "familyRestingUntil": "{family}模型休息到 {time}",
+      "familyOthers": "{others}照常",
+      "familyOthersPlain": "其他模型照常",
       "stillRunning": "{count, plural, other {做完手上 # 个}}"
     },
     "card": {
@@ -238,6 +242,17 @@
       "meterOpen": "{label}额度还没用完",
       "meterReset": "{label}额度已恢复，等下一次读数",
       "stale": "这是 {time}的读数",
+      "fresh": "{time}读取",
+      "runsOut": {
+        "minutes": "约 {count} 分钟后用完",
+        "hours": "约 {count} 小时后用完",
+        "days": "约 {count} 天后用完"
+      },
+      "runsOutLong": {
+        "minutes": "按目前速度约 {count} 分钟后用完（恢复前）",
+        "hours": "按目前速度约 {count} 小时后用完（恢复前）",
+        "days": "按目前速度约 {count} 天后用完（恢复前）"
+      },
       "source": {
         "claude_code": "Claude Code 回报",
         "codex_records": "Codex 记录",
@@ -267,6 +282,10 @@
       "removeCapacity": "移除“{name}”",
       "ask": "合并前问我",
       "askAbout": "监工把目标合进工作分支之前，先等你同意。一律不会推送。",
+      "leadGoals": "监工可以开新目标",
+      "leadGoalsAbout": "监工可以在这个项目里开新目标，把该分开的工作另外做。每开一个，都会在“等你决定”通知你，你可以打开、改名或归档。",
+      "openGoals": "最多同时开着的目标",
+      "openGoalsAbout": "项目里没有归档的目标到了这个数，监工就不再开新目标。你自己开目标不受限制。",
       "handbook": "手册",
       "handbookAbout": "监工每次接手都会先读。写做法与惯例，不放密码或密钥。",
       "handbookPlaceholder": "改动前先读哪些文档、怎么构建、哪些别碰…",

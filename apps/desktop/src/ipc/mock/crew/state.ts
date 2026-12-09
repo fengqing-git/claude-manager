@@ -4,6 +4,8 @@
 import { apiError, DaemonError } from '../../errors';
 import type { Methods } from '../../methods';
 import type {
+  CrewChatSeats,
+  CrewDecision,
   CrewGoal,
   CrewJob,
   CrewLineup,
@@ -12,6 +14,7 @@ import type {
   CrewProject,
   CrewReportCard,
   CrewTask,
+  CrewTaskResult,
   CrewTaskState,
   CrewWatch,
   CrewWorker,
@@ -21,7 +24,9 @@ import type {
 } from '../../types';
 import type { MockRuntime } from '../runtime';
 import { leadSamples, taskSample } from './chatSamples';
+import { sampleDecisions } from './decisionSamples';
 import { GoalDelays } from './goalDelays';
+import { type HandoverKept, sampleHandovers } from './handover';
 import { leadChatsOf } from './leadChats';
 import { leadHostOf } from './leadTerminals';
 import { sampleLineups } from './lineupSamples';
@@ -79,12 +84,39 @@ export function missing(what: string): DaemonError {
   return refused('not_found', `no such ${what}`);
 }
 
+/** Handed in and not taken in yet, as the daemon tells it (`handin::is_pending`). */
+function isPending(task: CrewTask): boolean {
+  const { handIn } = task;
+  if (task.state === 'closed' || !handIn) return false;
+  if (handIn.state === 'merged') return task.settledAt !== undefined && task.settledAt <= handIn.at;
+  return ['sending', 'queued', 'verifying'].includes(handIn.state);
+}
+
+/** What a task's work came to, once it is done, as the daemon tells it (`results::result_of`). */
+export function resultOf(task: CrewTask): CrewTaskResult | undefined {
+  if (task.state !== 'closed') {
+    return task.state === 'done' || isPending(task) ? 'unlanded' : undefined;
+  }
+  if (task.closed?.how !== 'merged') return 'unmerged';
+  const isTakenIn = task.handIn?.state === 'merged';
+  return task.closed.landedAt !== undefined || isTakenIn ? 'landed' : 'unlanded';
+}
+
+/** Keeps the task's result as the daemon would say it. */
+function noteResult(task: CrewTask): void {
+  const result = resultOf(task);
+  if (result) task.result = result;
+  else delete task.result;
+}
+
 export class CrewState {
   projects: CrewProject[];
   goals: CrewGoal[];
   tasks: CrewTask[];
   workers: CrewWorker[];
   lineups: CrewLineup[] = [];
+  /** What the person answered or dismissed of the goals' asks, newest first. */
+  decisions: CrewDecision[];
   pause: TeamsPauseState = { paused: false, held: 0, waiting: 0 };
   /** For tests and the preview: every method answers that its data could not be read. */
   isUnreadable = unreadableFromUrl();
@@ -98,6 +130,10 @@ export class CrewState {
   readonly kept = new Map<string, string>();
   watches: CrewWatch[];
   jobs: CrewJob[];
+  /** Members' conversations on this computer, every project's; null: the daemon says nothing. */
+  chatSeats: CrewChatSeats | null = { inUse: 9, limit: 64, waiting: 0 };
+  /** What each goal's handover page keeps beyond the rest: its leads' notes, a planned switch. */
+  readonly handovers: Map<string, HandoverKept>;
   /** Structured reports, by task. */
   readonly cards = new Map<string, CrewReportCard>();
   /** Paths of the worktrees the person removed. */
@@ -115,8 +151,10 @@ export class CrewState {
     this.tasks = sampleTasks(now);
     this.workers = sampleWorkers(now);
     this.lineups = sampleLineups(now, this.workers);
+    this.decisions = sampleDecisions(now);
     this.watches = sampleWatches(now);
     this.jobs = sampleJobs(now);
+    this.handovers = sampleHandovers(now);
     this.transcripts = new MockTranscripts(
       runtime,
       (id) =>
@@ -137,6 +175,7 @@ export class CrewState {
     const old = manyFromUrl('crewOld');
     for (const project of this.projects) if (old > 0) this.leaveOld(project.id, old);
     this.delays.fromUrl(this.goals, this.tasks);
+    for (const task of this.tasks) noteResult(task);
     for (const goal of this.goals) this.count(goal);
     this.countWorkers();
   }
@@ -240,7 +279,23 @@ export class CrewState {
         (task) => ['asking', 'stopped', 'done'].includes(task.state) && task.next !== 'you',
       ),
       closed: of((task) => task.state === 'closed'),
+      landed: of((task) => resultOf(task) === 'landed'),
+      unlanded: of((task) => resultOf(task) === 'unlanded'),
+      unmerged: of((task) => resultOf(task) === 'unmerged'),
     };
+  }
+
+  /** The goal landed at `at`: the work of what was merged before is in the work branch. */
+  landed(goal: CrewGoal, at: string): void {
+    for (const task of this.tasks) {
+      if (task.goal !== goal.id || task.state !== 'closed' || task.closed?.how !== 'merged') {
+        continue;
+      }
+      if (task.closed.landedAt !== undefined || task.since > at) continue;
+      task.closed.landedAt = at;
+      noteResult(task);
+      this.runtime.emit({ event: 'crew.task', data: structuredClone(task) });
+    }
   }
 
   countWorkers(): void {
@@ -281,6 +336,7 @@ export class CrewState {
     if (task.state !== 'asking') delete task.question;
     if (task.state !== 'stopped') delete task.stop;
     if (task.state !== 'closed') delete task.closed;
+    noteResult(task);
     this.holdChat(task);
     this.runtime.emit({ event: 'crew.task', data: structuredClone(task) });
     const goal = this.goals.find((each) => each.id === task.goal);

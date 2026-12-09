@@ -91,6 +91,26 @@ fn what_needed_the_person_before_the_daemon_started_is_no_news() {
     );
 }
 
+#[test]
+fn a_command_passed_on_to_the_person_after_the_daemon_started_is_news() {
+    let mut task = asks("q1");
+    if let Some(asked) = &mut task.question {
+        asked.at = "2026-10-31T23:55:00Z".parse().unwrap();
+        asked.passed_on = Some(cm_proto::CrewPassedOn {
+            advice: None,
+            at: "2026-11-01T00:05:00Z".parse().unwrap(),
+        });
+    }
+    let mut policy = CrewPolicy {
+        started: "2026-11-01T00:00:00Z".parse().unwrap(),
+        ..CrewPolicy::default()
+    };
+    policy.seed(std::slice::from_ref(&task), &[]);
+    let now = Instant::now();
+    assert_eq!(policy.task(&task, now), None);
+    assert_eq!(policy.due(now + NOW), [self::task()]);
+}
+
 fn waiting(reason: &str) -> CrewGoal {
     let mut goal = sample::goal_json(GOAL);
     goal["waiting"] = serde_json::json!({ "reason": reason });
@@ -316,6 +336,35 @@ fn a_question_of_the_lead_is_told_once_and_settled_when_answered() {
         [],
         "asked before the daemon started"
     );
+}
+
+#[test]
+fn each_reminder_of_a_due_time_is_told_once() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let decision = Subject::Decision(GOAL.into());
+    let mut goal = asking("a1");
+    policy.goal(&goal, now);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&decision));
+    let reminded = |stage, at: &str| {
+        Some(cm_proto::CrewDueReminder {
+            stage,
+            at: at.parse().unwrap(),
+        })
+    };
+    goal.asks[0].reminded = reminded(cm_proto::CrewDueStage::Soon, "2026-12-01T01:00:00Z");
+    assert_eq!(policy.goal(&goal, now + NOW), []);
+    assert_eq!(policy.due(now + NOW * 2), std::slice::from_ref(&decision));
+    policy.goal(&goal, now + NOW * 2);
+    assert_eq!(policy.due(now + NOW * 4), [], "told already");
+    goal.asks[0].reminded = reminded(cm_proto::CrewDueStage::Overdue, "2026-12-01T02:00:00Z");
+    policy.goal(&goal, now + NOW * 4);
+    assert_eq!(policy.due(now + NOW * 5), std::slice::from_ref(&decision));
+    // One kept from before the daemon started is no news.
+    let mut old = asking("a2");
+    old.asks[0].at = "2026-10-01T00:00:00Z".parse().unwrap();
+    old.asks[0].reminded = reminded(cm_proto::CrewDueStage::Soon, "2026-10-02T00:00:00Z");
+    policy.goal(&old, now + NOW * 5);
+    assert_eq!(policy.due(now + NOW * 7), []);
 }
 
 #[test]

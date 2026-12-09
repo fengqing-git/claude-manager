@@ -1,15 +1,28 @@
 //! The crew's side of `lead_port`.
 
-use cm_model::InstanceId;
+use std::sync::Arc;
+
+use cm_model::{InstanceId, Language};
 use cm_proto::{
-    ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, TeamMemberRef,
+    ApiError, ClaudeEngine, CrewGoal, CrewHandInState, CrewLandingState, CrewMember, CrewProblem,
+    CrewShortage, Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
 use super::Crew;
+use super::board::Task;
 use super::goals::Goal;
-use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate};
+use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate, LeadUsage};
+
+/// Whether `task` is merged or closed now, or handed in by the command that runs now.
+fn is_merged_now(task: &Task) -> bool {
+    task.live.is_closing
+        || task
+            .hand_in
+            .as_ref()
+            .is_some_and(|hand_in| hand_in.state == CrewHandInState::Sending)
+}
 
 fn lead_goal(goal: &Goal) -> LeadGoal {
     LeadGoal {
@@ -32,6 +45,60 @@ impl CrewForLead for Crew {
 
     fn has_running_work(&self, goal: &str) -> bool {
         self.has_running_jobs(goal)
+    }
+
+    fn handover_page<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(self.handover_text(goal))
+    }
+
+    fn is_merging(&self, goal: &str) -> bool {
+        let state = self.state();
+        let is_landing = state.goals.get(goal).is_some_and(|found| {
+            found
+                .landing
+                .as_ref()
+                .is_some_and(|landing| landing.state == CrewLandingState::Landing)
+        });
+        is_landing
+            || state
+                .tasks
+                .values()
+                .any(|task| task.goal == goal && is_merged_now(task))
+    }
+
+    fn usage(&self, account: InstanceId, choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+        self.lead_usage(account, choice)
+    }
+
+    fn lead_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
+        let (title, name) = {
+            let state = self.state();
+            let Some(found) = state.goals.get(goal) else {
+                return;
+            };
+            let card = state.project(&found.project).and_then(|project| {
+                project.view.members.iter().find(|member| {
+                    member.is_lead && member.worker == TeamMemberRef::Account(account)
+                })
+            });
+            let name = card.map(|card| card.name.clone()).unwrap_or_default();
+            (found.title.clone(), name)
+        };
+        let mut notice = Notice::new(NoticeCode::CrewLeadNearlyFull, Some(account));
+        let mut param = |key: &str, value: String| notice.params.insert(key.into(), value);
+        param("goal", goal.to_owned());
+        param("title", title);
+        param("name", name);
+        let window = match usage.window {
+            TeamQuotaWindow::FiveHour => "five_hour",
+            TeamQuotaWindow::Weekly => "weekly",
+        };
+        param("window", window.into());
+        param("percent", usage.percent.to_string());
+        if let Some(resets_at) = usage.resets_at {
+            param("resetsAt", resets_at.to_string());
+        }
+        self.events.publish(Event::Notice(notice));
     }
 
     fn goals(&self) -> Vec<LeadGoal> {
@@ -77,6 +144,10 @@ impl CrewForLead for Crew {
         self.brief_of(goal)
     }
 
+    fn language(&self) -> Language {
+        self.persons_language()
+    }
+
     fn take_conversion_note(&self, goal: &str) -> Option<String> {
         self.take_converted(goal)
     }
@@ -103,6 +174,13 @@ impl CrewForLead for Crew {
 
     fn person_spoke(&self, goal: &str, at: Timestamp) {
         self.goal_spoken_to(goal, at);
+        // Speaking to a goal another lead opened is knowing of it.
+        if let Some(crew) = self.arc() {
+            let (seen, goal) = (Arc::clone(&crew), goal.to_owned());
+            crew.spawn(async move {
+                seen.new_goal_seen(&goal).await;
+            });
+        }
     }
 
     fn answered(&self, goal: &str) {
@@ -220,11 +298,52 @@ impl Crew {
                 "The project asks before landing: the user agrees first, then `land` with agreed: true.\n",
             );
         }
+        if project.view.dashboard_command.is_some() {
+            text.push_str("The project has a dashboard: `machines` gives its latest numbers.\n");
+        }
         let counts = state.counts(found);
         text.push_str(&format!(
             "Tasks: {} working, {} waiting, {} for you, {} waiting for the person, {} closed\n",
             counts.working, counts.waiting, counts.for_lead, counts.needs_you, counts.closed
         ));
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_proto::CrewHandIn;
+
+    use super::*;
+    use crate::crew::board::record::tests::task;
+
+    fn handed_in(state: CrewHandInState) -> Task {
+        let mut task = task("t1");
+        task.hand_in = Some(CrewHandIn {
+            state,
+            id: None,
+            position: None,
+            reason: None,
+            commit: None,
+            merged_commit: None,
+            by_hand: false,
+            is_released: false,
+            at: Timestamp::UNIX_EPOCH,
+            checked_at: None,
+        });
+        task
+    }
+
+    #[test]
+    fn a_hand_in_on_its_way_counts_as_merging() {
+        assert!(!is_merged_now(&task("t1")));
+        assert!(is_merged_now(&handed_in(CrewHandInState::Sending)));
+        assert!(
+            !is_merged_now(&handed_in(CrewHandInState::Queued)),
+            "the project's queue takes it on by itself"
+        );
+        let mut closing = task("t1");
+        closing.live.is_closing = true;
+        assert!(is_merged_now(&closing));
     }
 }

@@ -2,7 +2,8 @@
 // room, Client A at its weekly limit (a reading two hours old), Work at its 5-hour limit; Codex
 // from its records, Gemini's model families by the day from Google, Antigravity's model groups
 // from `agy` (its Claude/GPT 5 hours used up), Qoder's credit pool. Agents with no source
-// (Aider, Goose) have none.
+// (Aider, Goose) have none. At the rate they are used, Personal's 5 hours run out within the
+// hour and Research's in about 3, both before they reset.
 import type { TeamQuotaReading } from '../../types';
 import { ids } from '../fixtures';
 
@@ -12,11 +13,13 @@ const DAY = 24 * HOUR;
 
 const PERSONAL_RESET = 2 * HOUR;
 
-type Sample = Omit<TeamQuotaReading, 'observedAt' | 'resetsAt'> & {
+type Sample = Omit<TeamQuotaReading, 'observedAt' | 'resetsAt' | 'runsOutAt'> & {
   /** From now. */
   resetsIn?: number;
   /** Before now. */
   readAgo: number;
+  /** From now. */
+  runsOutIn?: number;
 };
 
 const five = (usedPercent: number, resetsIn: number, readAgo: number): Sample => ({
@@ -39,12 +42,12 @@ const week = (usedPercent: number, resetsIn: number, readAgo: number): Sample =>
 
 const SAMPLES: Readonly<Record<string, readonly Sample[]>> = {
   [`account:${ids.personal}`]: [
-    five(93, PERSONAL_RESET, 4 * MINUTE),
+    { ...five(93, PERSONAL_RESET, 4 * MINUTE), runsOutIn: 25 * MINUTE },
     week(71, 4 * DAY + 3 * HOUR, 4 * MINUTE),
     { ...week(48, 4 * DAY + 3 * HOUR, 4 * MINUTE), name: 'Fable' },
   ],
   [`account:${ids.research}`]: [
-    five(35, 3 * HOUR + 20 * MINUTE, 6 * MINUTE),
+    { ...five(35, 3 * HOUR + 20 * MINUTE, 6 * MINUTE), runsOutIn: 3 * HOUR + 5 * MINUTE },
     week(82, 3 * DAY, 6 * MINUTE),
   ],
   [`account:${ids.work}`]: [five(100, 115 * MINUTE, 2 * MINUTE), week(58, 3 * DAY, 2 * MINUTE)],
@@ -91,10 +94,11 @@ const SAMPLES: Readonly<Record<string, readonly Sample[]>> = {
 export function sampleWindows(key: string, now: number): TeamQuotaReading[] | undefined {
   const samples = SAMPLES[key];
   if (!samples) return undefined;
-  return samples.map(({ resetsIn, readAgo, ...reading }) => ({
+  return samples.map(({ resetsIn, readAgo, runsOutIn, ...reading }) => ({
     ...reading,
     ...(reading.usedPercent !== undefined && reading.usedPercent >= 100 ? { isLimited: true } : {}),
     ...(resetsIn === undefined ? {} : { resetsAt: new Date(now + resetsIn).toISOString() }),
     observedAt: new Date(now - readAgo).toISOString(),
+    ...(runsOutIn === undefined ? {} : { runsOutAt: new Date(now + runsOutIn).toISOString() }),
   }));
 }

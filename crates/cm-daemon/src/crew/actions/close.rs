@@ -10,6 +10,7 @@ use jiff::Timestamp;
 
 use super::{By, Claim};
 use crate::crew::Crew;
+use crate::crew::board::Stage;
 use crate::crew::board::state::Event;
 use crate::crew::git::{Cleaned, Keeping, Merged, Ready, TaskGit};
 use crate::crew::handin::ASKS_FIRST;
@@ -20,6 +21,8 @@ const GOES_ON: &str = "a message came for it meanwhile: it goes on with that";
 const KEPT_ASKED: &str = "its worktree is kept, as asked";
 const HANDED_ALREADY: &str =
     "it is handed in to the project's queue already; wait for the queue, or withdraw it";
+const CLOSING: &str = "Claude Manager is closing; nothing merges now";
+const PAUSED: &str = "all work is paused; nothing merges until it is resumed";
 
 /// How a closing ended.
 pub(in crate::crew) enum Ended {
@@ -45,9 +48,9 @@ impl Crew {
     async fn merge_task(self: &Arc<Self>, id: &str, by: By) -> Result<CrewMerge, ApiError> {
         self.must_be_open(id).await?;
         let stopped = if self.is_closing() {
-            Some("Claude Manager is closing; nothing merges now")
+            Some(CLOSING)
         } else if self.state().paused.is_some() {
-            Some("all work is paused; nothing merges until it is resumed")
+            Some(PAUSED)
         } else {
             None
         };
@@ -101,6 +104,8 @@ impl Crew {
                 }
             }
         }
+        // Nothing of its own writes into what is merged and removed.
+        self.stop_task_jobs(id).await;
         let merged = self.repos.merge(goal, TaskGit::of(&task)).await;
         self.goal_changed(&task.goal).await;
         let (how, result, commit, cleaned) = match merged {
@@ -202,6 +207,7 @@ impl Crew {
         let Some(task) = self.state().tasks.get(id).cloned() else {
             return Err(task_not_found(id));
         };
+        self.stop_task_jobs(id).await;
         let has_worktree = task.branch.is_some() && task.workspace == CrewWorkspace::Own;
         let keeps_worktree = keeps_worktree && has_worktree && task.worktree.is_some();
         let cleaned = if keeps_worktree {
@@ -253,17 +259,26 @@ impl Crew {
     ) -> Result<Ended, ApiError> {
         let id = claim.id;
         let is_variant = self.edit(id, |task| task.variant.is_some()) == Some(true);
-        let closed = CrewClosed {
+        let mut closed = CrewClosed {
             how,
             commit: commit.clone(),
             by: by.actor(),
             at: Timestamp::now(),
             keeps_worktree,
+            landed_at: None,
         };
-        let is_closed = self
+        let (is_closed, later) = self
             .edit(id, |task| {
                 if is_gone {
                     task.worktree = None;
+                }
+                // What the project's queue took in was found in the work branch.
+                let is_taken_in = task
+                    .hand_in
+                    .as_ref()
+                    .is_some_and(|hand_in| hand_in.state == cm_proto::CrewHandInState::Merged);
+                if how == CrewClosedHow::Merged && is_taken_in {
+                    closed.landed_at = Some(closed.at);
                 }
                 let goes_on = claim.heard(task);
                 let next = if goes_on {
@@ -271,7 +286,16 @@ impl Crew {
                 } else {
                     Event::Close(closed)
                 };
-                task.apply(next, Timestamp::now()).map(|()| !goes_on)
+                // What was left for when it goes on stays for that, closed or not.
+                let later: Vec<String> = task
+                    .live
+                    .unread
+                    .iter()
+                    .filter(|message| message.stage == Stage::Later)
+                    .map(|message| message.id.clone())
+                    .collect();
+                task.apply(next, Timestamp::now())
+                    .map(|()| (!goes_on, later))
             })
             .ok_or_else(|| task_not_found(id))?
             .map_err(|error| refused(&error))?;
@@ -307,7 +331,7 @@ impl Crew {
         if !is_closed {
             return Ok(Ended::GoesOn);
         }
-        for message in &claim.known {
+        for message in claim.known.iter().filter(|known| !later.contains(known)) {
             self.forget_message(message).await;
         }
         self.kick();
@@ -322,5 +346,15 @@ mod tests {
     #[test]
     fn that_a_task_goes_on_is_said_as_the_app_reads_it() {
         assert_eq!(super::GOES_ON, crate::crew::git::merge_notes()["goesOn"]);
+    }
+
+    #[test]
+    fn why_a_merge_waits_or_a_worktree_stays_is_said_as_the_app_reads_it() {
+        let notes = crate::crew::git::merge_notes();
+        assert_eq!(super::KEPT_ASKED, notes["keptAsked"]);
+        assert_eq!(super::HANDED_ALREADY, notes["handedAlready"]);
+        assert_eq!(super::CLOSING, notes["closing"]);
+        assert_eq!(super::PAUSED, notes["paused"]);
+        assert_eq!(super::ASKS_FIRST, notes["asksFirst"]);
     }
 }

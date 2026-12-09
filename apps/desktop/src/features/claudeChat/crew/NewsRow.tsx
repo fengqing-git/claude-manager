@@ -1,11 +1,21 @@
 import { ChevronRight, Handshake } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { OriginalToggle } from '@/features/crew/ui/OriginalToggle';
 import { Collapse } from '@/lib/motion/Collapse';
+import { useFormat } from '@/lib/useFormat';
 import styles from './NewsRow.module.css';
 import { newsBody } from './news';
+import { type NewsLabel, type NewsLines, type NewsPart, newsLines } from './newsLines';
+import { newsSentences } from './newsWords';
 
-/** What the program told 監工 of its tasks: one quiet line, its words on request. */
+/** What programs and commands gave, in their own lines and type. */
+const AS_CODE: ReadonlySet<NewsLabel> = new Set(['command', 'lastLines', 'step', 'files']);
+
+/**
+ * What the program told 監工 of its tasks: one quiet line, its words on request, in the person's
+ * language where the program's words are known; as 監工 read them on request too.
+ */
 export function NewsRow({
   id,
   text,
@@ -18,6 +28,9 @@ export function NewsRow({
   const { t } = useTranslation();
   const panel = useId();
   const [isOpen, setIsOpen] = useState(false);
+  const [isOriginal, setIsOriginal] = useState(false);
+  const lines = useMemo(() => newsLines(text), [text]);
+  const known = lines?.entries.some((entry) => entry.said !== null) ? lines : null;
   return (
     <div className={styles.news} data-item-id={id} data-arrived={isNew || undefined}>
       <button
@@ -39,9 +52,71 @@ export function NewsRow({
       </button>
       <div id={panel}>
         <Collapse isOpen={isOpen}>
-          <p className={styles.body}>{newsBody(text)}</p>
+          <div className={styles.body}>
+            {known && (
+              <div className={styles.tools}>
+                <OriginalToggle isOriginal={isOriginal} onChange={setIsOriginal} />
+              </div>
+            )}
+            {known && !isOriginal ? (
+              <NewsWords lines={known} />
+            ) : (
+              <p className={styles.words} lang={known ? 'en' : undefined}>
+                {newsBody(text)}
+              </p>
+            )}
+          </div>
         </Collapse>
       </div>
+    </div>
+  );
+}
+
+function NewsWords({ lines }: { lines: NewsLines }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const clock = (at: string) => format.clock(at);
+  return (
+    <ul className={styles.entries}>
+      {lines.entries.map((entry, index) => {
+        const [first, ...more] = entry.said ? newsSentences(entry.said, t, clock) : [];
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a message's news never change.
+          <li key={index} className={styles.entry}>
+            {first === undefined ? (
+              <p className={styles.words}>{entry.original}</p>
+            ) : (
+              <>
+                <p className={styles.said}>{first}</p>
+                {more.map((sentence) => (
+                  <p key={sentence} className={styles.aside}>
+                    {sentence}
+                  </p>
+                ))}
+                {entry.parts.map((part, at) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: as above.
+                  <Part key={at} part={part} />
+                ))}
+              </>
+            )}
+          </li>
+        );
+      })}
+      {lines.more > 0 && (
+        <li className={styles.more}>{t('crew.news.more', { count: lines.more })}</li>
+      )}
+    </ul>
+  );
+}
+
+/** Words that came with the news, as they came: a member's, a program's, the person's. */
+function Part({ part }: { part: NewsPart }) {
+  const { t } = useTranslation();
+  const isCode = part.label !== null && AS_CODE.has(part.label);
+  return (
+    <div className={styles.part}>
+      {part.label && <span className={styles.label}>{t(`crew.news.label.${part.label}`)}</span>}
+      <p className={isCode ? styles.code : styles.quote}>{part.text}</p>
     </div>
   );
 }

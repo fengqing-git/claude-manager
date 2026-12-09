@@ -3,15 +3,19 @@ import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { CrewJob } from '@/ipc/types';
+import { tildePath } from '@/lib/paths';
 import { useFormat } from '@/lib/useFormat';
 import { Button as ActionButton } from '@/ui/Button';
 import { CopyButton } from '@/ui/CopyButton';
 import { Disclosure } from '@/ui/Disclosure';
 import { useWhen } from '../useWhen';
 import styles from './Jobs.module.css';
-import { jobLength, jobOutcome } from './jobModel';
+import { jobLength, jobOutcome, jobProcess } from './jobModel';
 
-/** One background job: how it stands, whose it is, its command, and its last words. */
+/**
+ * One background job: how it stands, whose it is, its command and process, its last words and
+ * the file they go to.
+ */
 export function JobRow({
   job,
   owner,
@@ -33,6 +37,8 @@ export function JobRow({
   const host = useHost();
   const outcome = jobOutcome(job);
   const length = jobLength(job, now);
+  const pid = jobProcess(job);
+  const log = job.log;
   const state =
     outcome === 'failed'
       ? t('crewPanels.jobs.failed', { code: job.exitCode ?? 0 })
@@ -79,6 +85,7 @@ export function JobRow({
             {t('crewPanels.jobs.detached')}
           </span>
         )}
+        {pid !== null && <span className={styles.pid}>{t('crewPanels.jobs.pid', { pid })}</span>}
       </div>
       <Disclosure title={t('crewPanels.jobs.output')} level={4} className={styles.more}>
         <div className={styles.block}>
@@ -105,6 +112,19 @@ export function JobRow({
             <p className={styles.noOutput}>{t('crewPanels.jobs.noOutput')}</p>
           )}
         </div>
+        {log && (
+          <div className={styles.block}>
+            <div className={styles.blockHead}>
+              <span>{t('crewPanels.jobs.log')}</span>
+              <CopyButton
+                size="small"
+                label={t('crewPanels.jobs.copyLog')}
+                onCopy={() => host.copyText(log)}
+              />
+            </div>
+            <p className={styles.path}>{tildePath(log)}</p>
+          </div>
+        )}
       </Disclosure>
     </div>
   );

@@ -18,6 +18,14 @@ ul:has(> li:last-child:not([data-head])) + .closed {
   list-style: none;
 }
 
+/* A result whose tasks the member's chip leaves out. */
+.none {
+  margin: 0;
+  padding: 6px 10px 8px 24px;
+  color: var(--crew-text-4);
+  font: 12px / 1.4 var(--font-ui);
+}
+
 .more {
   display: block;
   width: 100%;

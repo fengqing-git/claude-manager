@@ -11,6 +11,20 @@ const counts = (patch: Partial<CrewCounts>): CrewCounts => ({
   waiting: 0,
   forLead: 0,
   closed: 0,
+  landed: 0,
+  unlanded: 0,
+  unmerged: 0,
+  ...patch,
+});
+
+const parts = (patch: Partial<ReturnType<typeof taskParts>>) => ({
+  landed: 0,
+  merged: 0,
+  unmerged: 0,
+  working: 0,
+  forLead: 0,
+  needsYou: 0,
+  waiting: 0,
   ...patch,
 });
 
@@ -25,8 +39,18 @@ describe('how a goal’s tasks stand', () => {
     ]);
     expect([yours.get('o1'), yours.get('o2')]).toEqual([2, 1]);
     // A lineup and a merge to agree to wait for the person as well.
-    const goal = { counts: counts({ needsYou: 4, working: 1, closed: 1 }) } as CrewGoal;
-    expect(taskParts(goal, 2)).toEqual(counts({ needsYou: 2, working: 1, closed: 1 }));
+    const goal = { counts: counts({ needsYou: 4, working: 1, closed: 1, landed: 1 }) } as CrewGoal;
+    expect(taskParts(goal, 2)).toEqual(parts({ needsYou: 2, working: 1, landed: 1 }));
+  });
+
+  it('shows each task once, the closed ones by what their work came to', () => {
+    // Two open ones are done and not in the work branch: 監工's to see through, not closed.
+    const goal = {
+      counts: counts({ forLead: 2, closed: 9, landed: 4, unlanded: 5, unmerged: 2 }),
+    } as CrewGoal;
+    const split = taskParts(goal, 0);
+    expect(split).toEqual(parts({ landed: 4, merged: 3, unmerged: 2, forLead: 2 }));
+    expect(Object.values(split).reduce((sum, count) => sum + count, 0)).toBe(11);
   });
 
   it('is done only once nothing waits for anyone, a task or not', () => {

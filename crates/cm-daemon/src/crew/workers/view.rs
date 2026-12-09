@@ -82,6 +82,7 @@ impl Crew {
         SignIn {
             worker: worker.clone(),
             is_second: is_alone,
+            family: None,
         }
     }
 
@@ -130,7 +131,7 @@ impl Crew {
     }
 
     /// What keeps a sign-in from working as Linux was last read; nothing where it was not.
-    fn sign_in_problem(&self, sign_in: &SignIn) -> Option<CrewProblem> {
+    pub(super) fn sign_in_problem(&self, sign_in: &SignIn) -> Option<CrewProblem> {
         let TeamMemberRef::Account(account) = &sign_in.worker else {
             return None;
         };
@@ -200,7 +201,12 @@ impl Crew {
         let desktop = (!own.is_second)
             .then(|| self.desktop_view(&state, &worker, now))
             .flatten();
-        let holds_new_starts = state.capacity.quota.of(&own).is_some();
+        let holds_new_starts = state.capacity.quota.holds_any(&own);
+        let family_rests = if matches!(view, CrewWorkerState::Ready | CrewWorkerState::Working) {
+            self.family_rests(&state, &worker, &windows, now)
+        } else {
+            Vec::new()
+        };
         CrewWorker {
             worker,
             name,
@@ -222,6 +228,7 @@ impl Crew {
             leading,
             is_live,
             desktop,
+            family_rests,
             holds_new_starts,
         }
     }

@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 mod fork;
+mod starts;
 mod sweep;
 mod trees;
 
@@ -125,6 +126,7 @@ fn task(id: &str, placed: Option<&Placed>) -> TaskGit {
         base: placed.and_then(|placed| placed.base.clone()),
         worktree: placed.map(|placed| placed.worktree.display().to_string()),
         from: None,
+        is_finished: false,
     }
 }
 

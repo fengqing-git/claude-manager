@@ -1,6 +1,7 @@
 //! How large the record of a goal's conversation is (`chat::record_size`): read as a lead takes
-//! it up, after each compaction and when it could not get ready; told on the goal once large, and
-//! past the limit the goal goes on in a new conversation.
+//! it up, after each compaction and when it could not get ready; told on the goal once large,
+//! when a new conversation is planned ahead (`live::planned`), and past the limit the goal goes on
+//! in a new conversation at once.
 
 use cm_model::InstanceId;
 use cm_proto::CrewRecordSize;
@@ -21,6 +22,12 @@ fn shown(bytes: u64) -> Option<CrewRecordSize> {
 
 pub(super) fn is_too_large(bytes: u64) -> bool {
     bytes >= LIMIT_BYTES
+}
+
+/// Whether a record of `bytes` is large enough for the goal to go on in a new conversation
+/// ahead, as planned (`live::planned`).
+pub(super) fn is_large(bytes: u64) -> bool {
+    (WARN_BYTES..LIMIT_BYTES).contains(&bytes)
 }
 
 impl Leads {
@@ -87,6 +94,7 @@ impl Leads {
         session: &str,
         to: InstanceId,
         why: Anew,
+        given: prompt::Given<'_>,
     ) -> String {
         let mut summary = None;
         let before = goal.lead.filter(|before| *before != to);
@@ -102,6 +110,6 @@ impl Leads {
                 "no summary of a goal's conversation could be read"
             );
         }
-        prompt::anew(&goal.title, why, summary.as_deref())
+        prompt::anew(&goal.title, why, summary.as_deref(), given)
     }
 }

@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use cm_proto::{
     AddCrewMember, ApiError, CrewCapacity, CrewHandbook, CrewMember, CrewMemberTarget, CrewProject,
-    CrewTaskState, Event, HoldCrewMember, MAX_CREW_PROJECTS, MoveCrewMember, NewCrewMember,
-    NewCrewProject, Removed, TeamMemberRef, UpdateCrewMember, UpdateCrewProject,
+    CrewTaskState, DEFAULT_CREW_OPEN_GOALS, Event, HoldCrewMember, MAX_CREW_PROJECTS,
+    MoveCrewMember, NewCrewMember, NewCrewProject, Removed, TeamMemberRef, UpdateCrewMember,
+    UpdateCrewProject,
 };
 use jiff::Timestamp;
 
 use super::validate::{self, invalid};
-use super::{Project, convert, member_not_found, project_not_found, settings};
+use super::{Project, convert, member_not_found, project_not_found, read_folders, settings};
 use crate::crew::{Crew, ids};
 
 impl Crew {
@@ -79,7 +80,11 @@ impl Crew {
                 keep_merged_worktrees: false,
                 spare_worktrees: 0,
                 member_commands: Vec::new(),
+                member_read_folders: Vec::new(),
                 machine_command: None,
+                dashboard_command: None,
+                leads_open_goals: true,
+                max_open_goals: DEFAULT_CREW_OPEN_GOALS,
                 created_at: now,
                 updated_at: now,
             },
@@ -101,8 +106,16 @@ impl Crew {
         params: UpdateCrewProject,
     ) -> Result<CrewProject, ApiError> {
         let changes = settings::Changes::of(&params)?;
+        let sets_dashboard = changes.sets_dashboard();
         let folders = match params.folders {
             Some(folders) => Some(self.checked_folders(folders).await?),
+            None => None,
+        };
+        let read_folders = match params.member_read_folders {
+            Some(read) => Some(
+                self.checked_read_folders(&params.project, read, folders.as_deref())
+                    .await?,
+            ),
             None => None,
         };
         let capacities: Option<Vec<CrewCapacity>> =
@@ -119,6 +132,9 @@ impl Crew {
             if let Some(folders) = folders {
                 project.view.folders = folders;
             }
+            if let Some(read) = read_folders {
+                project.view.member_read_folders = read;
+            }
             if let Some(capacities) = capacities {
                 project.view.capacities = capacities;
             }
@@ -129,6 +145,11 @@ impl Crew {
             Ok(())
         })
         .await
+        .inspect(|changed| {
+            if sets_dashboard {
+                self.dashboard_changed(&changed.id);
+            }
+        })
     }
 
     /// Refused while a task of it works; branches, conversations and the worktrees of tasks that
@@ -199,6 +220,7 @@ impl Crew {
         };
         // From here no command starts for them; those running end.
         self.end_hand_ins(&gone);
+        self.forget_dashboard(project).await;
         for goal in &goals {
             self.stops.forget(goal);
         }
@@ -385,6 +407,27 @@ impl Crew {
         }
         let shared = self.store.call(|store| store.list_folders()).await?;
         tokio::task::spawn_blocking(move || crate::teams::validate::folders(folders, &shared))
+            .await
+            .map_err(|_| ApiError::internal("the folders could not be checked"))?
+    }
+
+    /// Folders members may read, against the project's folders as they are about to be.
+    async fn checked_read_folders(
+        &self,
+        project: &str,
+        read: Vec<String>,
+        folders: Option<&[String]>,
+    ) -> Result<Vec<String>, ApiError> {
+        let own = match folders {
+            Some(folders) => folders.to_vec(),
+            None => self
+                .state()
+                .project(project)
+                .map(|project| project.view.folders.clone())
+                .ok_or_else(|| project_not_found(project))?,
+        };
+        let shared = self.store.call(|store| store.list_folders()).await?;
+        tokio::task::spawn_blocking(move || read_folders::checked(&read, &own, &shared))
             .await
             .map_err(|_| ApiError::internal("the folders could not be checked"))?
     }

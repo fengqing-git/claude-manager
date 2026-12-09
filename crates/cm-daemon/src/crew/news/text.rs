@@ -88,6 +88,7 @@ fn entry(news: &News, boundary: &str) -> String {
             options,
             command,
             asked,
+            summary,
         } => {
             let options = if options.is_empty() {
                 String::new()
@@ -98,9 +99,18 @@ fn entry(news: &News, boundary: &str) -> String {
                 .as_deref()
                 .map(|id| format!(", question {id}"))
                 .unwrap_or_default();
+            let summary = summary
+                .as_deref()
+                .map(|summary| {
+                    format!(
+                        "\nIts summary, as the person reads it first:\n{}",
+                        data(summary)
+                    )
+                })
+                .unwrap_or_default();
             match command {
                 Some(command) => format!(
-                    "{member} asks to run a command for {} ({task}). Read it whole:\n{}\nWhy:\n{}\nNext: answer with approve true or false (task {task}{asked}). Approve only what you would run yourself; else deny it, or tell the person it waits for them on the task.",
+                    "{member} asks to run a command for {} ({task}). Read it whole:\n{}\nWhy:\n{}{summary}\nNext: answer with approve true or false (task {task}{asked}); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too.",
                     quoted(title),
                     data(&cut(command, MAX_WORDS_CHARS)),
                     data(&cut(question, MAX_WORDS_CHARS))
@@ -214,6 +224,8 @@ fn entry(news: &News, boundary: &str) -> String {
             resting,
             until,
             why,
+            family,
+            others,
         } => {
             let what = if *resting {
                 match until {
@@ -228,9 +240,36 @@ fn entry(news: &News, boundary: &str) -> String {
             } else {
                 format!("\n{}", data(&cut(why, MAX_WORDS_CHARS)))
             };
+            let members = members.join(", ");
+            let (who, next) = match family {
+                // Only that family's tasks rest: its other cards go on.
+                Some(family) => {
+                    let switch = format!("a lineup can set {members} to a model outside {family}");
+                    let next = if others.is_empty() {
+                        format!("nothing, or move a task that cannot wait; {switch}")
+                    } else {
+                        format!(
+                            "nothing, or move a task that cannot wait to {}; {switch}",
+                            others.join(", ")
+                        )
+                    };
+                    let who = if others.is_empty() {
+                        format!("{worker} on its {family} models ({members})")
+                    } else {
+                        format!(
+                            "{worker} on its {family} models ({members}; its cards on other models keep working: {})",
+                            others.join(", ")
+                        )
+                    };
+                    (who, next)
+                }
+                None => (
+                    format!("{worker} ({members})"),
+                    "nothing, or move a task that cannot wait".to_owned(),
+                ),
+            };
             format!(
-                "{worker} ({}) {what}.{why}\nIts tasks here wait and go on by themselves: {}.\nNext: nothing, or move a task that cannot wait.",
-                members.join(", "),
+                "{who} {what}.{why}\nIts tasks here wait and go on by themselves: {}.\nNext: {next}.",
                 named(tasks)
             )
         }
@@ -252,6 +291,11 @@ fn entry(news: &News, boundary: &str) -> String {
             "The person resumed all work; what was paused goes on by itself.".to_owned()
         }
         News::Converted { text, tasks, more } => converted(text, tasks, *more, boundary),
+        News::MovedIn { from, title, tasks } => format!(
+            "The lead of goal {} ({from}) moved these tasks to this goal: {}. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
+            quoted(title),
+            named(tasks)
+        ),
         News::JobEnded {
             job,
             command,
@@ -389,6 +433,31 @@ fn entry(news: &News, boundary: &str) -> String {
                 members.join(", ")
             )
         }
+        News::QuotaRunsOut {
+            worker,
+            window,
+            runs_out_at,
+            resets_at,
+            members,
+            room,
+        } => {
+            let resets = resets_at
+                .map(|at| format!(", before it resets {at}"))
+                .unwrap_or_default();
+            let next = if room.is_empty() {
+                "No card has room now.\nNext: plan a handover, or let its work wait for the reset."
+                    .to_owned()
+            } else {
+                format!(
+                    "Cards with room now: {}.\nNext: move waiting work there, or plan a handover.",
+                    room.join(", ")
+                )
+            };
+            format!(
+                "{worker} ({}) runs out of its {window} usage at about {runs_out_at} at this rate{resets}.\n{next}",
+                members.join(", ")
+            )
+        }
         // Claude Manager's own words.
         News::Review { task, title, text } => format!(
             "Review of {} ({task}): {}",
@@ -437,6 +506,10 @@ fn entry(news: &News, boundary: &str) -> String {
                 data(&cut(question, MAX_WORDS_CHARS))
             ),
         },
+        News::DisksLow { disks } => format!(
+            "Nearly full, under 20 GB and a tenth free; nothing waits for it:\n{}\nNext: have space freed there or build elsewhere; machines tells how each stands.",
+            data(&cut(&disks.join("\n"), MAX_WORDS_CHARS))
+        ),
     }
 }
 
@@ -508,5 +581,7 @@ pub(in crate::crew) fn boundary() -> String {
     random.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+#[cfg(test)]
+mod samples;
 #[cfg(test)]
 mod tests;

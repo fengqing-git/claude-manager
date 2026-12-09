@@ -11,6 +11,7 @@ use cm_proto::{
 use jiff::{SignedDuration, Timestamp};
 
 use super::SignIn;
+use crate::crew::lead_port::LeadUsage;
 use crate::crew::news::News;
 use crate::crew::{Crew, State};
 use crate::team::quota::book::nearly_full_at;
@@ -34,6 +35,20 @@ impl Holds {
     /// `Some` while new starts on `sign_in` are held: until when, as far as known.
     pub(super) fn of(&self, sign_in: &SignIn) -> Option<Option<Timestamp>> {
         self.held.get(sign_in).copied()
+    }
+
+    /// Whether new starts on `sign_in` or on one of its model families are held.
+    pub(super) fn holds_any(&self, sign_in: &SignIn) -> bool {
+        self.held.keys().any(|held| held.base() == *sign_in)
+    }
+
+    /// The model families of `worker` held now.
+    pub(super) fn families_of(&self, worker: &TeamMemberRef) -> Vec<SignIn> {
+        self.held
+            .keys()
+            .filter(|held| held.worker == *worker && held.family.is_some())
+            .cloned()
+            .collect()
     }
 }
 
@@ -114,10 +129,10 @@ fn fullest(readings: impl Iterator<Item = TeamQuotaReading>) -> Vec<Used> {
 }
 
 /// One goal that hears of a sign-in's quota.
-struct Hears {
-    goal: String,
+pub(super) struct Hears {
+    pub(super) goal: String,
     /// The cards and tasks of its that work with the sign-in.
-    members: Vec<String>,
+    pub(super) members: Vec<String>,
     /// New work of its waits for it: its lead is woken.
     is_held_up: bool,
 }
@@ -128,12 +143,12 @@ impl State {
         self.projects
             .iter()
             .flat_map(|project| &project.view.members)
-            .map(|card| self.sign_in_of(&card.worker, card.engine))
+            .map(|card| self.card_sign_in(card))
             .chain(self.tasks.values().map(|task| self.sign_in(task)))
             .collect()
     }
 
-    fn goals_using(&self, sign_in: &SignIn) -> Vec<Hears> {
+    pub(super) fn goals_using(&self, sign_in: &SignIn) -> Vec<Hears> {
         self.goals
             .values()
             .filter(|goal| !goal.is_archived)
@@ -150,7 +165,7 @@ impl State {
                 let members: BTreeSet<String> = cards
                     .into_iter()
                     .flat_map(|project| &project.members)
-                    .filter(|card| self.sign_in_of(&card.worker, card.engine) == *sign_in)
+                    .filter(|card| self.card_sign_in(card) == *sign_in)
                     .map(|card| card.name.clone())
                     .chain(
                         tasks
@@ -200,6 +215,7 @@ impl Crew {
             for used in used {
                 self.warn_once(&sign_in, used, is_held, now).await;
             }
+            self.warn_of_running_out(&sign_in, now).await;
             if is_held {
                 // Unknown while one of them is.
                 let until = resets
@@ -244,7 +260,9 @@ impl Crew {
                     .filter(|reading| reading.name.is_none() && !reading.is_stale),
             ),
             TeamMemberRef::Agent(agent) => {
-                let standing = self.team.agent_standing(agent, now);
+                let standing = self
+                    .team
+                    .agent_limits(agent, sign_in.family.as_deref(), now);
                 // A named window counts only when it is what the agent is nearly full of.
                 let named = standing.nearly_full;
                 fullest(standing.windows.into_iter().filter(|reading| {
@@ -253,6 +271,26 @@ impl Crew {
                 }))
             }
         }
+    }
+
+    /// What a lead on `account` working with `choice` has used of each window, as its latest
+    /// fresh readings say (`lead::live::planned`).
+    pub(in crate::crew) fn lead_usage(
+        &self,
+        account: cm_model::InstanceId,
+        choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Vec<LeadUsage> {
+        let sign_in = self
+            .state()
+            .sign_in_of(&TeamMemberRef::Account(account), choice);
+        self.used_of(&sign_in, Timestamp::now())
+            .into_iter()
+            .map(|used| LeadUsage {
+                window: used.window,
+                percent: used.percent,
+                resets_at: used.resets_at,
+            })
+            .collect()
     }
 
     /// Warns of the highest level newly reached; the levels below count as told with it.
@@ -283,6 +321,9 @@ impl Crew {
         };
         if sign_in.is_second {
             name.push_str(" (Claude Desktop)");
+        }
+        if let Some(family) = &sign_in.family {
+            name = format!("{name} ({family})");
         }
         let account = match &sign_in.worker {
             TeamMemberRef::Account(account) => Some(*account),
@@ -337,7 +378,7 @@ impl Crew {
         self.kick();
     }
 
-    async fn quota_mark(&self, key: String) -> Option<String> {
+    pub(super) async fn quota_mark(&self, key: String) -> Option<String> {
         self.store
             .call(move |store| store.crew_mark(&key))
             .await
@@ -345,7 +386,7 @@ impl Crew {
             .flatten()
     }
 
-    async fn keep_quota_mark(&self, key: String, until: Timestamp) {
+    pub(super) async fn keep_quota_mark(&self, key: String, until: Timestamp) {
         let value = until.to_string();
         let kept = self
             .store
@@ -374,6 +415,7 @@ mod tests {
             is_limited: false,
             is_stale: false,
             observed_at: "2026-12-05T00:00:00Z".parse().unwrap(),
+            runs_out_at: None,
         }
     }
 

@@ -9,7 +9,7 @@ use jiff::Timestamp;
 
 use crate::crew::Crew;
 use crate::crew::board::state::{Event, Refused};
-use crate::crew::board::{Task, Unread};
+use crate::crew::board::{Stage, Task, Unread};
 use crate::crew::handin::is_pending;
 use crate::crew::persist::{refused, task_not_found};
 
@@ -22,9 +22,11 @@ pub(in crate::crew) struct Claim<'a> {
 }
 
 impl Claim<'_> {
-    /// Whether a message came for the task since it was taken.
+    /// Whether a message came for the task since it was taken; one left for later does not
+    /// count.
     pub(in crate::crew) fn heard(&self, task: &Task) -> bool {
-        let is_new = |message: &Unread| !self.known.contains(&message.id);
+        let is_new =
+            |message: &Unread| message.stage != Stage::Later && !self.known.contains(&message.id);
         task.live.unread.iter().any(is_new)
     }
 }
@@ -85,7 +87,7 @@ impl Crew {
                         _ => "it cannot be merged or closed now",
                     }));
                 }
-                if state == CrewTaskState::Done && !task.live.unread.is_empty() {
+                if state == CrewTaskState::Done && task.has_unread() {
                     return Err(Refused(
                         "there are messages it has not read; send it one more to have it go on with them",
                     ));

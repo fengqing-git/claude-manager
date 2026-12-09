@@ -4,13 +4,14 @@
 //! bucket has a `primary` and a `secondary` window of `{usedPercent, windowDurationMins,
 //! resetsAt}` (epoch seconds) and `rateLimitReachedType` once a limit is reached;
 //! `ordinaryUsageAllowed` false means the account may not run now, whatever the shares say.
-//! Only the `codex` bucket counts, as with Codex's records (`codex_records`).
+//! Only the `codex` bucket counts, as with Codex's records (`codex_records`). Credits left in
+//! the bucket's `credits` carry the account past its windows: then none limits it.
 
 use cm_proto::TeamQuotaSource;
 use jiff::Timestamp;
 use serde_json::Value;
 
-use super::window::{Snapshot, Window, number_of, time_of};
+use super::window::{Snapshot, Window, number_of, runs_on_credits, time_of};
 
 /// The windows the answer `result` gives, observed at `observed_at`; `None` without any.
 pub(crate) fn snapshot_of(result: &Value, observed_at: Timestamp) -> Option<Snapshot> {
@@ -40,10 +41,17 @@ pub(crate) fn snapshot_of(result: &Value, observed_at: Timestamp) -> Option<Snap
     if windows.is_empty() {
         return None;
     }
-    let is_reached = bucket
-        .get("rateLimitReachedType")
-        .is_some_and(Value::is_string)
-        || result.get("ordinaryUsageAllowed") == Some(&Value::Bool(false));
+    let on_credits = runs_on_credits(bucket.get("credits"));
+    if on_credits {
+        for window in &mut windows {
+            window.is_limited = false;
+        }
+    }
+    let is_reached = !on_credits
+        && (bucket
+            .get("rateLimitReachedType")
+            .is_some_and(Value::is_string)
+            || result.get("ordinaryUsageAllowed") == Some(&Value::Bool(false)));
     // Codex says the account may not run without saying which window ran out: the fullest
     // one, the longer on a tie, is the one waited for.
     if is_reached
@@ -155,6 +163,28 @@ mod tests {
         let snapshot = snapshot_of(&result, now()).unwrap();
         assert!(snapshot.windows[0].is_limited);
         assert!(!snapshot.windows[1].is_limited);
+    }
+
+    #[test]
+    fn credits_left_carry_the_account_past_a_full_window() {
+        let result = json!({
+            "ordinaryUsageAllowed": false,
+            "rateLimits": {
+                "limitId": "codex",
+                "primary": {"usedPercent": 100.0, "windowDurationMins": 300, "resetsAt": 1_794_354_000},
+                "secondary": {"usedPercent": 100.0, "windowDurationMins": 10_080, "resetsAt": 1_794_897_479},
+                "rateLimitReachedType": "rate_limit_reached",
+                "credits": {"hasCredits": true, "unlimited": false, "balance": "120"},
+            },
+        });
+        let snapshot = snapshot_of(&result, now()).unwrap();
+        assert!(snapshot.windows.iter().all(|window| !window.is_limited));
+        assert_eq!(snapshot.windows[0].percent(), 100);
+        let spent = json!({"rateLimits": {
+            "primary": {"usedPercent": 100.0, "windowDurationMins": 300},
+            "credits": {"hasCredits": false, "unlimited": false},
+        }});
+        assert!(snapshot_of(&spent, now()).unwrap().windows[0].is_limited);
     }
 
     #[test]

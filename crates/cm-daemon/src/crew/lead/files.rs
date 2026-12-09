@@ -1,7 +1,8 @@
 //! What the goals' 監工 conversations keep on disk, in `<data>/crew-leads`, private (0700 and
 //! 0600): `<goal>.txt` its first message, `<goal>.next` what else waits to go in and how it
 //! stood, `<goal>.sessions` every conversation it ran, `<goal>.started` what the one it runs was
-//! started with, `<goal>.pictures` the pictures of what waits. Only checked goal ids name files.
+//! started with, `<goal>.pictures` the pictures of what waits, `<goal>.notes` the notes its leads
+//! wrote before a planned switch. Only checked goal ids name files.
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -17,10 +18,17 @@ pub(super) enum Kind {
     Next,
     Sessions,
     Started,
+    Notes,
 }
 
 impl Kind {
-    const ALL: [Self; 4] = [Self::First, Self::Next, Self::Sessions, Self::Started];
+    const ALL: [Self; 5] = [
+        Self::First,
+        Self::Next,
+        Self::Sessions,
+        Self::Started,
+        Self::Notes,
+    ];
 
     fn extension(self) -> &'static str {
         match self {
@@ -28,6 +36,7 @@ impl Kind {
             Self::Next => "next",
             Self::Sessions => "sessions",
             Self::Started => "started",
+            Self::Notes => "notes",
         }
     }
 }

@@ -15,6 +15,13 @@ export function sortJobs(jobs: readonly CrewJob[]): CrewJob[] {
   );
 }
 
+/**
+ * Its process, while that may still run: once it exited, the number may already name another.
+ */
+export function jobProcess({ state, pid }: CrewJob): number | null {
+  return state === 'exited' ? null : (pid ?? null);
+}
+
 /** How long it has run, or ran; null when its end was never seen. */
 export function jobLength({ state, startedAt, endedAt }: CrewJob, now: number): number | null {
   if (state === 'running') return now - Date.parse(startedAt);

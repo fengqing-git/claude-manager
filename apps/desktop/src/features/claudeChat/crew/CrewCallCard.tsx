@@ -1,29 +1,14 @@
 import type { TFunction } from 'i18next';
-import {
-  Check,
-  CircleAlert,
-  GitMerge,
-  ListOrdered,
-  type LucideIcon,
-  MessageCircleReply,
-  Send,
-  UsersRound,
-  Zap,
-} from 'lucide-react';
-import { type ReactNode, useId } from 'react';
-import { Button } from 'react-aria-components';
+import { Check, CircleAlert, GitMerge, ListOrdered, Send, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { MemberAvatar } from '@/features/crew/people/MemberAvatar';
-import { useRunsWith } from '@/features/crew/useRunsWith';
-import type { CrewTask } from '@/ipc/types';
+import { WithOriginal } from '@/features/crew/ui/WithOriginal';
 import { tightenPunctuation } from '@/lib/quotes';
-import { Spinner } from '@/ui/Spinner';
-import { Tooltip } from '@/ui/Tooltip';
 import type { ToolItem } from '../chatModel';
+import { AnswerCard } from './AnswerCard';
+import { Card, Chips, TaskChip } from './CallParts';
 import styles from './CrewCallCard.module.css';
-import { useCrewCalls, useTaskTitles } from './crewCalls';
+import { useTaskTitles } from './crewCalls';
 import {
-  answerText,
   crewToolOf,
   landedAs,
   lineupSize,
@@ -40,137 +25,6 @@ import { mergeNote } from './mergeNote';
 
 /** Files a conflict names before it says how many more. */
 const MAX_FILES = 4;
-
-type Tone = 'plain' | 'ok' | 'warn';
-
-function Card({
-  icon: Icon,
-  title,
-  tone = 'plain',
-  isRunning,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  tone?: Tone;
-  isRunning: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <div className={styles.card} data-tone={tone}>
-      <p className={styles.head}>
-        <span className={styles.icon} aria-hidden="true">
-          {isRunning ? <Spinner size="small" /> : <Icon />}
-        </span>
-        <span className={styles.title}>{title}</span>
-      </p>
-      {children}
-    </div>
-  );
-}
-
-/** How a chip's dot reads: the person's move, at work, done, in trouble; else quiet. */
-function dotOf(task: CrewTask): string {
-  if (task.next === 'you') return 'you';
-  const reason = task.stop?.reason;
-  const isMeant = reason === 'by_you' || reason === 'by_lead' || reason === 'update';
-  return task.state === 'stopped' && isMeant ? 'rests' : task.state;
-}
-
-/** Two bolts for this one, as on its card. */
-const FASTEST = 'ultrafast';
-
-/** What a task works with, quietly after its title; whole in `id` for a screen reader. */
-function ChipRuns({ id, task }: { id: string; task: CrewTask }) {
-  const { t } = useTranslation();
-  const runs = useRunsWith(task);
-  const tip = [
-    runs.words.sentence,
-    runs.speed ? t('crewLineup.speed.is', { tier: runs.speed }) : null,
-  ]
-    .filter(Boolean)
-    .join(t('common.listSeparator'));
-  return (
-    <>
-      <span className={styles.chipRuns} title={tip} aria-hidden="true">
-        <span className={styles.chipRunsText}>
-          {[runs.words.model, runs.words.effort].filter(Boolean).join(' · ')}
-        </span>
-        {runs.speed && <Zap className={styles.chipSpeed} />}
-        {runs.speed && task.tier === FASTEST && <Zap className={styles.chipSpeed} />}
-      </span>
-      <span id={id} className="visually-hidden">
-        {tip}
-      </span>
-    </>
-  );
-}
-
-/**
- * A task by its title and what it works with: pressed it opens beside the conversation,
- * ⌘-pressed in the middle.
- */
-function TaskChip({
-  id,
-  title,
-  member,
-  problem,
-}: {
-  id: string | null;
-  title: string;
-  member?: string;
-  problem?: string | null;
-}) {
-  const { t } = useTranslation();
-  const runsId = useId();
-  const calls = useCrewCalls();
-  const task = id ? calls?.taskOf(id) : undefined;
-  const card = calls?.project.members.find((each) => each.id === task?.member);
-  const face = card ?? (member ? calls?.memberNamed(member) : undefined);
-  const words = task?.title ?? title;
-  const shown = words || t('crew.call.someTask');
-  const inside = (
-    <>
-      {face && calls && (
-        <MemberAvatar
-          project={calls.project.id}
-          member={face}
-          size={20}
-          className={styles.chipFace}
-        />
-      )}
-      <span className={styles.chipTitle}>{shown}</span>
-      {task && <ChipRuns id={runsId} task={task} />}
-      {task && <span className={styles.chipDot} data-state={dotOf(task)} />}
-    </>
-  );
-  if (problem) {
-    return (
-      <Tooltip content={problem}>
-        <Button className={styles.chip} data-problem="">
-          <CircleAlert className={styles.chipAlert} aria-hidden="true" />
-          {inside}
-        </Button>
-      </Tooltip>
-    );
-  }
-  if (!id || !calls) return <span className={styles.chip}>{inside}</span>;
-  return (
-    <Button
-      className={styles.chip}
-      data-opens=""
-      aria-label={t('crew.call.open', { title: shown })}
-      aria-describedby={task ? runsId : undefined}
-      onPress={(event) => calls.open(id, event.metaKey || event.ctrlKey ? 'middle' : 'side')}
-    >
-      {inside}
-    </Button>
-  );
-}
-
-function Chips({ children }: { children: ReactNode }) {
-  return <div className={styles.chips}>{children}</div>;
-}
 
 /** The lead's call that did not go through: what, and why in one line. */
 function Refused({ tool, reason }: { tool: ToolItem; reason: string }) {
@@ -249,8 +103,8 @@ function MergeCard({ tool }: { tool: ToolItem }) {
           {merged.map(
             (one, at) =>
               one.reason && (
-                <p key={one.id ?? at} className={styles.note} title={one.reason}>
-                  {mergeNote(one.reason, t)}
+                <p key={one.id ?? at} className={styles.note}>
+                  <WithOriginal words={mergeNote(one.reason, t)} original={one.reason} />
                 </p>
               ),
           )}
@@ -268,7 +122,11 @@ function MergeCard({ tool }: { tool: ToolItem }) {
             <TaskChip id={one.id} title={nameOf(one)} />
           </Chips>
           {one.files.length > 0 && <Files files={one.files} />}
-          {one.reason && <p className={styles.note}>{one.reason}</p>}
+          {one.reason && (
+            <p className={styles.note}>
+              <WithOriginal words={mergeNote(one.reason, t)} original={one.reason} />
+            </p>
+          )}
         </Card>
       ))}
     </>
@@ -371,7 +229,6 @@ function LandCard({ tool }: { tool: ToolItem }) {
  */
 export function CrewCallCard({ tool }: { tool: ToolItem }) {
   const { t } = useTranslation();
-  const titleOf = useTaskTitles([tool]);
   const reason = refusalIn(tool);
   if (reason !== null) return <Refused tool={tool} reason={reason} />;
   const isRunning = tool.state === 'running';
@@ -384,24 +241,8 @@ export function CrewCallCard({ tool }: { tool: ToolItem }) {
       return <UpdateCard tool={tool} />;
     case 'land':
       return <LandCard tool={tool} />;
-    case 'answer': {
-      const [id] = tasksOfCall(tool);
-      const words = answerText(tool);
-      return (
-        <Card
-          icon={MessageCircleReply}
-          title={t(isRunning ? 'crew.call.answering' : 'crew.call.answered')}
-          isRunning={isRunning}
-        >
-          {id && (
-            <Chips>
-              <TaskChip id={id} title={titleOf(id) ?? ''} />
-            </Chips>
-          )}
-          {words && <p className={styles.note}>{words}</p>}
-        </Card>
-      );
-    }
+    case 'answer':
+      return <AnswerCard tool={tool} />;
     default:
       return (
         <Card

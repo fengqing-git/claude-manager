@@ -74,7 +74,7 @@ use self::discovery::{Discovery, Scope};
 pub(crate) use self::host_control::HostControl;
 pub(crate) use self::host_jobs::{
     BUILD_SLOTS, BuildEntry, EndCause, HostJob, HostJobKey, HostJobKind, HostJobState, HostJobs,
-    JobOwner, StopJobError,
+    JobOwner, MAX_OWN_RUNNING, OwnStart, OwnStartError, StopJobError,
 };
 pub(crate) use self::host_process::Launch;
 pub(crate) use self::hub::{AccountBridge, Ended, serve};

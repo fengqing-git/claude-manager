@@ -17,6 +17,7 @@ mod limits;
 mod live;
 mod memory;
 mod menu;
+mod notes;
 mod owned;
 mod pending;
 mod pick;
@@ -40,14 +41,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, CrewGoalWaiting, CrewWaitingMessage};
+use cm_proto::{
+    ApiError, CrewGoalWaiting, CrewHandoverNote, CrewHandoverPlan, CrewWaitingMessage,
+    TeamQuotaWindow,
+};
+use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use pick::Lead;
+pub(in crate::crew) use prompt::opened;
 use run::Command;
 
-use super::lead_port::{CrewForLead, LeadGoal, LeadUpdate};
+use super::lead_port::{CrewForLead, LeadGoal, LeadUpdate, LeadUsage};
 use crate::daemon::Daemon;
 
 /// How long a goal's conversation may go without a turn while nobody watches it before its
@@ -66,6 +72,8 @@ const BETWEEN_BOOTS: Duration = Duration::from_secs(10);
 pub(crate) const MENU: Duration = Duration::from_secs(90);
 /// How long the daemon's stop waits for every goal's conversation to end.
 const STOP_WAIT: Duration = Duration::from_secs(20);
+/// How long a switch planned ahead waits for the lead's handover note (`live::planned`).
+const NOTE: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Timing {
@@ -77,6 +85,8 @@ pub(crate) struct Timing {
     pub(crate) menu: Duration,
     /// How far apart the Linuxes of goals nobody waits for start.
     pub(crate) between_boots: Duration,
+    /// How long a switch planned ahead waits for the lead's handover note.
+    pub(crate) note: Duration,
 }
 
 impl Default for Timing {
@@ -87,6 +97,7 @@ impl Default for Timing {
             ready: READY,
             menu: MENU,
             between_boots: BETWEEN_BOOTS,
+            note: NOTE,
         }
     }
 }
@@ -113,6 +124,10 @@ pub(super) struct Slot {
     is_persons: AtomicBool,
     /// Its conversation is started the other way round as to Code Mode.
     second: Mutex<Option<code_mode::Second>>,
+    /// The switch planned ahead, as the person sees it.
+    planned: Mutex<Option<CrewHandoverPlan>>,
+    /// The lead card that switch goes to, whose seat other goals' plans leave to it.
+    bound_for: Mutex<Option<String>>,
     commands: mpsc::UnboundedSender<Command>,
     /// Cancelled once its task ended.
     done: CancellationToken,
@@ -128,6 +143,8 @@ impl Slot {
             is_menu_told: Mutex::default(),
             is_persons: AtomicBool::new(false),
             second: Mutex::default(),
+            planned: Mutex::default(),
+            bound_for: Mutex::default(),
             commands,
             done: CancellationToken::new(),
         })
@@ -181,6 +198,9 @@ pub(crate) struct Leads {
     booted: tokio::sync::Mutex<Option<tokio::time::Instant>>,
     /// The daemon stops: goals that wait for a lead wait again once it starts.
     is_stopping: AtomicBool,
+    /// Until when the person counts as told that no other lead card could take a goal over
+    /// from an account nearly out of a window.
+    told_alone: Mutex<HashMap<(String, InstanceId, TeamQuotaWindow), Timestamp>>,
 }
 
 impl std::fmt::Debug for Leads {
@@ -235,6 +255,7 @@ impl Leads {
             told_news: Mutex::default(),
             booted: tokio::sync::Mutex::default(),
             is_stopping: AtomicBool::new(false),
+            told_alone: Mutex::default(),
         })
     }
 
@@ -255,21 +276,63 @@ impl Leads {
     /// together cannot both take its last one.
     fn claim(&self, slot: &Slot, lead: &Lead) -> bool {
         let slots = self.slots();
-        let runs = slots
-            .values()
-            .filter(|other| {
-                other.project == slot.project
-                    && other.goal != slot.goal
-                    && other
-                        .running()
-                        .is_some_and(|running| running.card == lead.card)
-            })
-            .count();
-        if runs >= lead.seats {
+        if runs_on(&slots, slot, lead) >= lead.seats {
             return false;
         }
         slot.set_running(Some(lead.clone()));
         true
+    }
+
+    /// Holds a seat of `lead`'s card for the switch `slot`'s goal plans ahead, unless the card
+    /// runs as many of the project's other goals as its seats, or their plans hold the rest:
+    /// counted and held at once, so two goals never plan for one seat.
+    fn bind_seat(&self, slot: &Slot, lead: &Lead) -> bool {
+        let slots = self.slots();
+        let bound = slots
+            .values()
+            .filter(|other| {
+                other.project == slot.project
+                    && other.goal != slot.goal
+                    && lock(&other.bound_for).as_deref() == Some(lead.card.as_str())
+            })
+            .count();
+        if runs_on(&slots, slot, lead) + bound >= lead.seats {
+            return false;
+        }
+        *lock(&slot.bound_for) = Some(lead.card.clone());
+        true
+    }
+
+    /// Tells the person, once until the window resets, that no other lead card could take
+    /// `goal` over from `account`, which has nearly used it up.
+    fn tell_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
+        let now = Timestamp::now();
+        let length = match usage.window {
+            TeamQuotaWindow::FiveHour => jiff::SignedDuration::from_hours(5),
+            TeamQuotaWindow::Weekly => jiff::SignedDuration::from_hours(7 * 24),
+        };
+        let until = usage
+            .resets_at
+            .filter(|at| *at > now)
+            .unwrap_or(now + length);
+        {
+            let mut told = lock(&self.told_alone);
+            told.retain(|_, until| *until > now);
+            let key = (goal.to_owned(), account, usage.window);
+            if told.contains_key(&key) {
+                return;
+            }
+            told.insert(key, until);
+        }
+        tracing::info!(goal, instance = %account, percent = usage.percent, "a goal's lead has nearly used up a window and no other lead card can take over; the person is told");
+        self.core.lead_alone(goal, account, usage);
+    }
+
+    /// Keeps the note a goal's lead wrote before it handed over.
+    async fn keep_note(&self, goal: &str, note: CrewHandoverNote) {
+        let _writing = self.writing.lock().await;
+        let (folder, goal) = (self.folder.clone(), goal.to_owned());
+        let _ = tokio::task::spawn_blocking(move || notes::add(&folder, &goal, note)).await;
     }
 
     /// Ends every goal's conversation as the daemon stops, before the accounts do: their
@@ -375,6 +438,20 @@ impl Leads {
         led.sort();
         led
     }
+}
+
+/// How many of the project's goals other than `slot`'s `lead`'s card runs.
+fn runs_on(slots: &HashMap<String, Arc<Slot>>, slot: &Slot, lead: &Lead) -> usize {
+    slots
+        .values()
+        .filter(|other| {
+            other.project == slot.project
+                && other.goal != slot.goal
+                && other
+                    .running()
+                    .is_some_and(|running| running.card == lead.card)
+        })
+        .count()
 }
 
 fn goal_not_found(goal: &str) -> ApiError {

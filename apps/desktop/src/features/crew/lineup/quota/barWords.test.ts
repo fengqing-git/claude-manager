@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { i18n, LANGUAGES } from '@/i18n';
 import type { TeamQuotaReading } from '@/ipc/types';
-import { meterSentence, resetLong, resetShort, valueWords, windowLabel } from './barWords';
+import {
+  meterSentence,
+  noteShort,
+  readWords,
+  resetLong,
+  resetShort,
+  runOutLong,
+  runOutShort,
+  valueWords,
+  windowLabel,
+} from './barWords';
 import { barOf, spanOf } from './quotaBars';
 
 const t = i18n.t;
@@ -10,7 +20,10 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const at = (ms: number) => new Date(NOW + ms).toISOString();
-const relative = (time: number) => `${Math.round((NOW - time) / HOUR)} 小時前`;
+const relative = (time: number) => {
+  const minutes = Math.round((NOW - time) / MINUTE);
+  return minutes < 60 ? `${minutes} 分鐘前` : `${Math.round(minutes / 60)} 小時前`;
+};
 
 function bar(patch: Partial<TeamQuotaReading> = {}) {
   return barOf(
@@ -67,12 +80,12 @@ describe('a usage bar’s words', () => {
     expect(resetLong(t, bar({ resetsAt: at(3 * HOUR) }), NOW, 'zh-TW')).toBe('3 小時後恢復');
   });
 
-  it('says a whole bar for a screen reader: share, nearly full, reset and age', () => {
+  it('says a whole bar for a screen reader: share, nearly full, reset and when it was read', () => {
     expect(meterSentence(t, bar(), NOW, 'zh-TW', relative)).toBe(
-      '5 小時額度已用 62%，2 小時 14 分後恢復',
+      '5 小時額度已用 62%，2 小時 14 分後恢復，2 分鐘前讀取',
     );
     expect(meterSentence(t, bar({ usedPercent: 93 }), NOW, 'zh-TW', relative)).toBe(
-      '5 小時額度已用 93%，快用完了，2 小時 14 分後恢復',
+      '5 小時額度已用 93%，快用完了，2 小時 14 分後恢復，2 分鐘前讀取',
     );
     expect(
       meterSentence(
@@ -84,8 +97,90 @@ describe('a usage bar’s words', () => {
       ),
     ).toBe('Claude/GPT 5 小時額度已用完，2 小時 14 分後恢復，這是 2 小時前的讀數');
     expect(meterSentence(t, bar({ resetsAt: at(-MINUTE) }), NOW, 'zh-TW', relative)).toBe(
-      '5 小時額度已恢復，等下一次讀數',
+      '5 小時額度已恢復，等下一次讀數，2 分鐘前讀取',
     );
+    expect(
+      meterSentence(
+        t,
+        bar({ resetsAt: at(-15 * HOUR), observedAt: at(-20 * HOUR) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe('5 小時額度已恢復，等下一次讀數，這是 20 小時前的讀數');
+    expect(meterSentence(i18n.getFixedT('en'), bar(), NOW, 'en-US', () => '2 minutes ago')).toBe(
+      '5-hour usage: 62% used, Resets in 2 hr 14 min, read 2 minutes ago',
+    );
+  });
+
+  it('says when a stale reading was read where its reset would be, and a fresh one’s reset', () => {
+    const stale = bar({ usedPercent: 71, observedAt: at(-20 * HOUR) });
+    expect(noteShort(t, bar(), NOW, 'zh-TW', relative)).toBe('2:14 後恢復');
+    expect(noteShort(t, stale, NOW, 'zh-TW', relative)).toBe('20 小時前讀取');
+    expect(
+      noteShort(
+        t,
+        bar({ resetsAt: at(-15 * HOUR), observedAt: at(-20 * HOUR) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe('20 小時前讀取');
+    // The daemon may call one stale that it failed to read again since.
+    expect(noteShort(t, bar({ isStale: true }), NOW, 'zh-TW', relative)).toBe('2 分鐘前讀取');
+    expect(readWords(i18n.getFixedT('en'), stale, () => '20 hours ago')).toBe('Read 20 hours ago');
+    expect(readWords(i18n.getFixedT('ja'), stale, () => '20 時間前')).toBe('20 時間前に読み取り');
+  });
+
+  it('says about when a window runs out at this rate: short on a card, in full elsewhere', () => {
+    const soon = bar({ usedPercent: 93, runsOutAt: at(25 * MINUTE) });
+    expect(runOutShort(t, soon, NOW)).toBe('約 25 分鐘後用完');
+    expect(runOutLong(t, soon, NOW)).toBe('照目前速度約 25 分鐘後用完（恢復前）');
+    expect(runOutShort(t, bar({ runsOutAt: at(HOUR + 50 * MINUTE) }), NOW)).toBe('約 2 小時後用完');
+    expect(runOutShort(t, bar(), NOW)).toBe('');
+    expect(runOutLong(t, bar(), NOW)).toBe('');
+    const week = bar({
+      window: 'weekly',
+      minutes: 10_080,
+      resetsAt: at(5 * DAY),
+      runsOutAt: at(3 * DAY),
+    });
+    expect(runOutShort(t, week, NOW)).toBe('約 3 天後用完');
+    const en = i18n.getFixedT('en');
+    expect(runOutShort(en, soon, NOW)).toBe('Runs out in ~25m');
+    expect(runOutLong(en, bar({ runsOutAt: at(HOUR) }), NOW)).toBe(
+      'At this rate, runs out in about 1 hour (before it resets)',
+    );
+    expect(runOutLong(en, week, NOW)).toBe(
+      'At this rate, runs out in about 3 days (before it resets)',
+    );
+    expect(runOutShort(i18n.getFixedT('ja'), soon, NOW)).toBe('約 25 分で上限');
+    expect(runOutLong(i18n.getFixedT('zh-CN'), soon, NOW)).toBe(
+      '按目前速度约 25 分钟后用完（恢复前）',
+    );
+  });
+
+  it('tells a screen reader when a bar runs out at this rate, and nothing of it once stale', () => {
+    expect(
+      meterSentence(
+        t,
+        bar({ usedPercent: 93, runsOutAt: at(25 * MINUTE) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe(
+      '5 小時額度已用 93%，快用完了，照目前速度約 25 分鐘後用完（恢復前），2 小時 14 分後恢復，2 分鐘前讀取',
+    );
+    expect(
+      meterSentence(
+        t,
+        bar({ runsOutAt: at(25 * MINUTE), observedAt: at(-2 * HOUR) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe('5 小時額度已用 62%，2 小時 14 分後恢復，這是 2 小時前的讀數');
   });
 
   it('has every word in each of the four languages', () => {
@@ -96,6 +191,11 @@ describe('a usage bar’s words', () => {
       'crewLineup.quota.reset.hours',
       'crewLineup.quota.resetLong.hours',
       'crewLineup.quota.meter',
+      'crewLineup.quota.read',
+      'crewLineup.quota.stale',
+      'crewLineup.quota.fresh',
+      'crewLineup.quota.runsOut.minutes',
+      'crewLineup.quota.runsOutLong.days',
       'crewLineup.quota.source.vendor',
       'crewLineup.quota.vendor',
       'crewLineup.quota.qoder',

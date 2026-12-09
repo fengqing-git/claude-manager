@@ -4,7 +4,8 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::crew_tasks::{CrewClosedHow, CrewTask, CrewWiderFolder};
+use crate::crew_asks::CrewUrgency;
+use crate::crew_tasks::{CrewClosedHow, CrewPassedOn, CrewTask, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamMemberName, TeamMemberRef};
 
@@ -85,6 +86,9 @@ pub enum CrewInboxKind {
     LeadMenu,
     /// A question card waits in the lead's chat: `goal`.
     ChatCard,
+    /// Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal
+    /// whose lead opened it).
+    NewGoal,
 }
 
 /// One thing that waits for the person, as data; the app words it.
@@ -120,6 +124,21 @@ pub struct CrewInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub recommended: Option<String>,
+    /// `ask`: how soon, and by when, the lead needs the answer.
+    #[serde(default, skip_serializing_if = "CrewUrgency::is_normal")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<CrewUrgency>"))]
+    pub urgency: CrewUrgency,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub due: Option<Timestamp>,
+    /// An approval's plain words on what the command does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub summary: Option<String>,
+    /// An approval put to 監工 first: passed on with its advice, or not decided in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub passed_on: Option<CrewPassedOn>,
     /// The question, ask or lineup to act on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -131,7 +150,7 @@ pub struct CrewInboxItem {
 }
 
 /// `crew.inbox` and the event of the same name: everything of a project that waits for the
-/// person, oldest first.
+/// person, by urgency, then oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

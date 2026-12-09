@@ -1,5 +1,6 @@
 //! Looking at this computer's jobs and build queue every few seconds: ends become news for the
-//! lead, changes are told to the app, and tasks show their place in the build queue.
+//! lead and wake the member of a detached one, changes are told to the app, and tasks show their
+//! place in the build queue.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -27,7 +28,7 @@ impl Crew {
         self.finish(async move { crew.look_at_jobs().await }).await;
     }
 
-    async fn look_at_jobs(&self) {
+    async fn look_at_jobs(self: &Arc<Self>) {
         let _looking = self.jobs.looking.lock().await;
         let Some(host) = self.host_jobs().cloned() else {
             return;
@@ -68,8 +69,8 @@ impl Crew {
         }
     }
 
-    /// Tells the goal's lead of a job that ended, once.
-    async fn report_end(&self, host: &Arc<HostJobs>, job: HostJob) {
+    /// Tells the goal's lead of a job that ended, once; a member's detached one wakes its task.
+    async fn report_end(self: &Arc<Self>, host: &Arc<HostJobs>, job: HostJob) {
         if let Some(owner) = &job.owner
             && let Some((_, goal)) = self.place_of(owner).await
             && self.state().goals.contains_key(&goal)
@@ -87,6 +88,12 @@ impl Crew {
             let mut tail = without_secrets(&job.tail);
             if job.cause.is_some() {
                 tail.push_str(&format!("\n[Claude Manager: {}]", how_it_ended(&job)));
+            }
+            if let Some(task) = &task
+                && job.kind == HostJobKind::Detached
+                && job.cause != Some(EndCause::ConnectionEnded)
+            {
+                self.wake_for_job(task, &job).await;
             }
             let news = News::JobEnded {
                 job: job.id.clone(),
@@ -159,7 +166,7 @@ fn leading(jobs: &[HostJob]) -> HashMap<String, Timestamp> {
 
 /// What a job ran or printed, as the lead is told it: the lead may be another account's Claude,
 /// so a line that looks like it holds a secret is left out, as a hand-in's reason leaves it out.
-fn without_secrets(text: &str) -> String {
+pub(in crate::crew) fn without_secrets(text: &str) -> String {
     text.lines()
         .map(|line| match crate::teams::secrets::secret_line(line) {
             Some(_) => LEFT_OUT,

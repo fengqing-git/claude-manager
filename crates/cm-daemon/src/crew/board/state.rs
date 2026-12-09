@@ -54,6 +54,8 @@ impl Task {
             Event::Close(closed) => {
                 self.closed = Some(closed);
                 self.settled_at.get_or_insert(now);
+                // What was approved for the rest of it ends with it.
+                self.live.allowed.clear();
             }
         }
         if next != State::Working {
@@ -64,6 +66,9 @@ impl Task {
             self.live.wait = None;
             self.live.hold = None;
         }
+        if matches!(next, State::Waiting | State::Working) {
+            self.take_up_later();
+        }
         if next != self.state {
             self.state = next;
             self.since = now;
@@ -71,9 +76,12 @@ impl Task {
         Ok(())
     }
 
-    /// What only belongs to the state it leaves.
+    /// What only belongs to the state it leaves; a command it asked about is remembered until
+    /// an answer to it is taken.
     fn leave(&mut self) {
-        self.question = None;
+        if let Some(question) = self.question.take() {
+            self.remember_asked(&question);
+        }
         self.stop = None;
         self.closed = None;
     }
@@ -133,6 +141,8 @@ mod tests {
                     at,
                     command: None,
                     kind: None,
+                    summary: None,
+                    passed_on: None,
                 }),
             ),
             ("report", Event::Report(CrewOutcome::Succeeded)),
@@ -154,6 +164,7 @@ mod tests {
                     by: TeamActor::Lead,
                     at,
                     keeps_worktree: false,
+                    landed_at: None,
                 }),
             ),
         ]
@@ -250,6 +261,104 @@ mod tests {
         assert_eq!(task.outcome, Some(CrewOutcome::Failed), "kept once closed");
         task.apply(Event::Wait, now).unwrap();
         assert!(task.closed.is_none() && task.outcome.is_none());
+    }
+
+    #[test]
+    fn what_is_kept_for_later_waits_until_it_goes_on_and_a_command_asked_again_is_known() {
+        use cm_proto::{CrewQuestionKind, CrewSpeaker};
+
+        use super::super::{Stage, Unread};
+
+        let now = Timestamp::now();
+        let ask = |id: &str| {
+            Event::Ask(CrewQuestion {
+                id: id.into(),
+                text: "?".into(),
+                options: Vec::new(),
+                to: CrewQuestionTo::Lead,
+                at: now,
+                command: Some("make".into()),
+                kind: Some(CrewQuestionKind::Command),
+                summary: None,
+                passed_on: None,
+            })
+        };
+        let mut task = task("taaaaa");
+        task.apply(Event::Start, now).unwrap();
+        task.apply(ask("q1"), now).unwrap();
+        task.apply(ask("q2"), now).unwrap();
+        let again = task.asked_again("q1").map(|question| question.id.clone());
+        assert_eq!(again.as_deref(), Some("q2"));
+        assert!(task.asked_again("q2").is_none());
+        task.live.unread.push(Unread {
+            id: "s1".into(),
+            from: CrewSpeaker::Lead,
+            text: "later".into(),
+            has_images: false,
+            stage: Stage::Later,
+        });
+        assert!(!task.has_unread(), "it may be merged");
+        assert!(task.blocks_settling(), "a report waits for the answer");
+        let stop = CrewStop {
+            reason: CrewStopReason::ByLead,
+            detail: None,
+            cause: None,
+        };
+        task.apply(Event::Stop(stop), now).unwrap();
+        assert_eq!(task.live.unread[0].stage, Stage::Later);
+        assert!(!task.blocks_settling());
+        task.forget_asked("make");
+        assert!(task.live.asked.is_empty());
+        task.apply(Event::Wait, now).unwrap();
+        assert_eq!(
+            task.live.unread[0].stage,
+            Stage::Held,
+            "read once it goes on"
+        );
+        assert!(task.has_unread());
+    }
+
+    #[test]
+    fn a_command_approved_for_the_task_is_that_very_one_only_until_it_closes() {
+        use cm_proto::{CrewClosed, CrewSpeaker};
+
+        let now = Timestamp::now();
+        let mut task = task("taaaaa");
+        task.allow(" cargo test\n", CrewSpeaker::Lead);
+        task.allow(r#"rm -rf "a b""#, CrewSpeaker::You);
+        assert_eq!(task.allowed_by("cargo test"), Some(CrewSpeaker::Lead));
+        assert_eq!(task.allowed_by("\tcargo test "), Some(CrewSpeaker::Lead));
+        // A blank inside may be part of what it names: another path is another command.
+        for other in [
+            "cargo  test",
+            "cargo\ttest",
+            "cargo test\nrm -rf /",
+            r#"rm -rf "a  b""#,
+            "rm -rf \"a\tb\"",
+        ] {
+            assert_eq!(task.allowed_by(other), None, "{other:?}");
+        }
+        assert_eq!(task.allowed_by(r#"rm -rf "a b""#), Some(CrewSpeaker::You));
+        task.allow("cargo test", CrewSpeaker::You);
+        assert_eq!(task.allowed_by("cargo test"), Some(CrewSpeaker::You));
+        for number in 0..40 {
+            task.allow(&format!("echo {number}"), CrewSpeaker::Lead);
+        }
+        assert_eq!(task.live.allowed.len(), 32, "the oldest go");
+        assert!(task.allowed_by("echo 39").is_some());
+        let closed = CrewClosed {
+            how: CrewClosedHow::Kept,
+            by: TeamActor::Lead,
+            at: now,
+            commit: None,
+            keeps_worktree: false,
+            landed_at: None,
+        };
+        task.apply(Event::Close(closed), now).unwrap();
+        assert!(
+            task.allowed_by("echo 39").is_none(),
+            "it ends with the task"
+        );
     }
 
     #[test]

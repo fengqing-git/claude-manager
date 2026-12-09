@@ -1,5 +1,6 @@
 // What every card of the tray is made of: who and what it is about, then its words in full or
 // the first of them.
+import type { LucideIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,15 @@ import styles from './InboxCard.module.css';
 /** Words longer than this start folded to their first lines. */
 const LONG_FROM = 120;
 const LONG_LINES = 5;
+
+/** The face of a card from no one person: what it is about, as a small sign. */
+export function Mark({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className={styles.mark}>
+      <Icon aria-hidden="true" />
+    </span>
+  );
+}
 
 /** Who it is from and what it is about; pressed it goes there. */
 export function CardHead({

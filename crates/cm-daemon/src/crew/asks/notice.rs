@@ -142,15 +142,51 @@ pub(super) fn decision(
     is_approved: bool,
     note: Option<&str>,
 ) -> String {
+    decided(command, by, is_approved, false, note)
+}
+
+/// An approval of `command`; `for_task`: it holds for the same command until the task closes.
+pub(super) fn approval(
+    command: &str,
+    by: CrewSpeaker,
+    for_task: bool,
+    note: Option<&str>,
+) -> String {
+    decided(command, by, true, for_task, note)
+}
+
+/// `command`, approved for the rest of the task, asked for again.
+pub(super) fn approved_again(command: &str, by: CrewSpeaker) -> String {
+    format!(
+        "{} It was approved for the rest of this task. {RUN_ONCE}\n{command}",
+        heading(by, true)
+    )
+}
+
+const RUN_ONCE: &str = "Run it once, exactly as you asked it, from the same folder, then go on. This approves \
+     nothing else:";
+
+fn decided(
+    command: &str,
+    by: CrewSpeaker,
+    is_approved: bool,
+    is_for_task: bool,
+    note: Option<&str>,
+) -> String {
     let heading = heading(by, is_approved);
     let then = if is_approved {
-        "Run it once, exactly as you asked it, from the same folder, then go on. This approves \
-         nothing else:"
+        RUN_ONCE
     } else {
         "Do not run it, and do not get its effect another way: go on without it, or say in your \
          report that it is needed:"
     };
     let mut text = format!("{heading} {then}\n{command}");
+    if is_for_task {
+        text.push_str(
+            "\nWhen you need it again in this task, ask again with the same command, character \
+             for character: it is approved at once.",
+        );
+    }
     if let Some(note) = note {
         text.push_str(&format!("\nNote from them:\n{}", not_a_notice(note)));
     }

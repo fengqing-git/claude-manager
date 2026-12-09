@@ -163,7 +163,15 @@ impl Leads {
             .await
             .map_err(Failed::Folder)?;
         let mut plan = self.plan(daemon, goal, lead, handover).await;
-        plan.open = self.core.open_items(&goal.id).await;
+        // A brief with the handover page holds them already.
+        if !plan
+            .pending
+            .line
+            .as_deref()
+            .is_some_and(prompt::holds_given)
+        {
+            plan.open = self.core.open_items(&goal.id).await;
+        }
         let session = plan.start.session().to_owned();
         // Hidden before it starts, so that no list ever shows it.
         self.owned
@@ -281,6 +289,7 @@ impl Leads {
                 handbook: &self.core.handbook(&goal.project),
                 note: plan.pending.note.as_deref(),
                 open: &plan.open,
+                language: self.core.language(),
             }),
             env: code_mode.env(),
             person: PersonMessages::AtOnce,
@@ -330,16 +339,16 @@ impl Leads {
     }
 }
 
-/// The goal stays with the lead that ran it, unless it moves on from one; one that never ran
-/// goes to the card the person asked for first.
+/// The goal stays with the lead that ran it, unless it moves on from one (to the card a switch
+/// planned ahead chose); one that never ran goes to the card the person asked for first.
 fn first_order(goal: &LeadGoal, handover: Option<&Handover>) -> Order {
     if let Some(handover) = handover
         && let Some(from) = &handover.from
     {
-        return if handover.is_anew() {
-            Order::From(from.account)
-        } else {
-            Order::After(from.account)
+        return match &handover.to {
+            _ if handover.is_anew() => Order::From(from.account),
+            Some(card) => Order::To(card.clone(), from.account),
+            None => Order::After(from.account),
         };
     }
     match (goal.lead, &goal.wanted) {

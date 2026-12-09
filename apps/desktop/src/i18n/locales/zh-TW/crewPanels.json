@@ -62,11 +62,106 @@
       "unread": "讀不到這一天的摘要",
       "yesterday": "昨天"
     },
+    "dashboardCommand": {
+      "about": "印出專案數字的指令。數字會顯示在每個目標上方，各自附上最近 30 天的走勢。",
+      "command": "指令",
+      "field": {
+        "better": "選填：up 或 down，哪個方向比較好；用來替跟昨天比的變化上色。",
+        "key": "英文字母、數字和 _ - . :，最多 40 字。key 不變，走勢就接得上。",
+        "label": "顯示的名稱；沒寫就用 key。",
+        "status": "選填：green 或 red，整個專案的狀態。",
+        "unit": "選填，顯示在數字後面。",
+        "value": "一個數字。"
+      },
+      "format": "指令要印出這樣的 JSON，可以是整段輸出，也可以是最後一行：",
+      "limits": "最多 12 項，輸出最多 16 KiB。",
+      "remove": "移除指令",
+      "removed": "已移除儀表板指令",
+      "saved": "儀表板指令已儲存",
+      "title": "儀表板指令",
+      "warning": "專案有未封存的目標、協作也沒有暫停時，這個指令每 10 分鐘會用你的身分在這台電腦上執行一次，按「立即讀取」時也會執行，限時 60 秒。共享資料夾裡的 git hooks、git 設定和腳本，帳號的沙箱改得到，改過的內容也會在這台電腦上跟著執行。"
+    },
+    "decisions": {
+      "by": {
+        "lead": "監工",
+        "you": "你"
+      },
+      "chosen": "已選",
+      "clear": "清除搜尋",
+      "goal": "這個目標",
+      "menu": "看決定紀錄",
+      "more": "載入更多",
+      "none": "還沒有紀錄。你回答監工的問題、或表示不用回答之後，會留在這裡。",
+      "notFound": "沒有含「{text}」的紀錄",
+      "options": "選項",
+      "outcome": {
+        "answered": "{who}回答了",
+        "dismissed": "{who}表示不用回答",
+        "replied": "{who}回覆了",
+        "seen": "{who}看過了"
+      },
+      "project": "整個專案",
+      "scope": "顯示範圍",
+      "search": "搜尋問題或回答",
+      "title": "決定紀錄",
+      "unread": "讀不到決定紀錄"
+    },
+    "disks": {
+      "about": "關於磁碟空間",
+      "free": "可用 {size}",
+      "here": "這台電腦",
+      "join": "，",
+      "lowCount": "{count, plural, other {# 個快滿了}}",
+      "lowSaid": "快滿了",
+      "network": "網路",
+      "of": "共 {total}",
+      "others": "其他機器的磁碟來自機器狀態指令：每台機器可以多回報 disks（格式見指令的設定）。",
+      "project": "專案",
+      "rule": "可用空間不到 20 GB、也不到容量的一成時標成橘色。專案資料夾所在的磁碟、開機磁碟和其他機器的磁碟還會告訴監工一次。只是提醒，不會擋住任何工作。",
+      "said": "{name}：可用 {free}",
+      "saidOf": "{name}：可用 {free}，共 {total}",
+      "title": "磁碟空間"
+    },
     "entry": {
       "daily": "今日",
       "dailyLabel": "今日摘要",
+      "decisions": "決定紀錄",
       "machines": "機器與作業",
       "machinesRunning": "{count, plural, other {機器與作業，# 個作業執行中}}"
+    },
+    "flow": {
+      "branch": "工作分支",
+      "branchNone": "專案的合併佇列回報後才會顯示",
+      "branchWaiting": "合併佇列還沒回報",
+      "calm": "沒有卡住的地方",
+      "decide": "等你決定",
+      "fold": "收起細節",
+      "green": "綠燈",
+      "label": "流動",
+      "landed": "今天有 {today} 件合入工作分支，昨天 {yesterday} 件",
+      "more": "{count, plural, other {還有 # 件}}",
+      "noWait": "沒有在等的",
+      "queue": "排隊",
+      "quota": "各帳號週額度",
+      "readAt": "{time} 讀到",
+      "red": "紅燈",
+      "stages": {
+        "land": "已合併，還沒進工作分支",
+        "lead": "等監工處理",
+        "queue": "在合併佇列裡",
+        "start": "等著開始",
+        "you": "等你決定"
+      },
+      "stuck": "最卡",
+      "stuckAt": "{stage} · {count, plural, other {# 件}} · 最久等了 {wait}",
+      "taskWaits": "等你處理",
+      "tasks": "{count, plural, other {# 件}}",
+      "today": "今天合入工作分支",
+      "unfold": "展開細節",
+      "unknown": "還不知道",
+      "unread": "讀不到流動的資料",
+      "wait": "平均等待",
+      "yesterday": "昨天 {count}"
     },
     "handIn": {
       "about": "專案有自己的合併隊伍時，監工合併任務會改成執行你的指令。",
@@ -88,12 +183,58 @@
       "handInPrints": "交件指令可以印一行 JSON 帶回編號；結束碼不是 0 就算退回。",
       "saved": "交件指令已儲存",
       "status": "查詢狀態指令（選填）",
+      "statusBranch": "也可以加上「branch」：工作分支的檢查通過印 green，沒通過印 red，會顯示在每個目標的最上方。",
       "statusHint": "定期執行，回報排第幾、驗證中、已併或退回；沒填就由你或監工標記。",
       "statusPrints": "查詢指令要印出：",
       "title": "交件",
       "turnOff": "停用交件",
       "turnedOff": "已停用交件，合併改回在這台電腦直接做",
       "warning": "這兩個指令會用你的身分在這台電腦上執行，能做你能做的任何事。共享資料夾裡的 git hooks、git 設定和腳本，帳號的沙箱改得到，改過的內容也會在這台電腦上跟著執行。只填你信得過的指令。"
+    },
+    "handover": {
+      "about": "「{title}」換監工或開新對話時，接手的監工從這一頁開始。",
+      "answer": "回覆：{answer}",
+      "at": "整理於 {time}",
+      "dismissed": "略過了",
+      "empty": "還沒有要交接的事",
+      "emptyAbout": "沒有未完成的任務、等候或交接筆記。換手時，接手的監工從目標本身開始。",
+      "menu": "交接頁",
+      "none": {
+        "answered": "今天還沒有回覆過。",
+        "asks": "沒有等你回覆的事。",
+        "jobs": "沒有在執行的背景作業。",
+        "merged": "今天還沒有合併的任務。",
+        "tasks": "沒有未完成的任務。",
+        "watches": "監工沒有在等什麼。"
+      },
+      "notes": {
+        "none": "還沒有交接筆記。換手前，監工會先寫一則。",
+        "older": "{count, plural, other {較早的 # 則筆記}}",
+        "title": "交接筆記"
+      },
+      "planned": {
+        "anew": "即將開新對話接手",
+        "asked": "已請監工寫交接筆記",
+        "to": "即將改由 {to} 擔任監工",
+        "toAsk": "這一輪結束後，會請監工寫交接筆記",
+        "until": "最晚 {time} 換手",
+        "wait": "監工正在回答，或有任務正在合併時，會等它結束再換。",
+        "why": {
+          "nearly_full": "目前監工的額度快用完了。",
+          "record_too_large": "這段對話的紀錄變大了。"
+        }
+      },
+      "sections": {
+        "answered": "今天回覆過的",
+        "asks": "等你回覆",
+        "jobs": "執行中的背景作業",
+        "merged": "今天合併的",
+        "tasks": "任務",
+        "watches": "監工的等候與計時"
+      },
+      "title": "交接頁",
+      "unread": "讀不到交接頁",
+      "until": "最晚 {time}"
     },
     "inbox": {
       "aMember": "有位成員",
@@ -106,7 +247,8 @@
       "lead_menu": "監工停在一個要你選的畫面",
       "lineup": "監工建議調整成員",
       "merge": "可以合併了，等你同意",
-      "org_settings": "{name}讀不到組織的管理設定",
+      "new_goal": "監工開了新目標",
+      "org_settings": "{name}載入不了組織要求的設定",
       "question": "{name}問你",
       "report": "給你的話",
       "sign_in": "{name}需要重新登入"
@@ -115,13 +257,16 @@
       "aTask": "一個任務",
       "command": "指令",
       "copy": "複製指令",
+      "copyLog": "複製記錄檔路徑",
       "detached": "對話結束後仍會繼續",
       "failed": "失敗，結束碼 {code}",
       "lead": "監工",
       "leadOf": "監工 · {goal}",
+      "log": "記錄檔",
       "noOutput": "沒有輸出",
       "none": "目前沒有背景作業。",
       "output": "指令與輸出",
+      "pid": "程序 {pid}",
       "state": {
         "ended": "已結束",
         "lost": "失聯",
@@ -139,6 +284,7 @@
     "machineCommand": {
       "about": "查詢建置機、測試機的指令。監工和成員也看得到結果，但只能看。",
       "command": "指令",
+      "disksFormat": "要顯示磁碟空間，每台機器可以多一個 disks（位元組）：",
       "format": "指令要印出這樣的 JSON：",
       "remove": "移除指令",
       "removed": "已移除機器狀態指令",
@@ -148,6 +294,10 @@
     },
     "machines": {
       "busy": "{running}/{slots} 在用",
+      "chats": "這台電腦的成員對話",
+      "chatsAbout": "所有專案共用，上限和你自己的對話分開算。全都在用時，任務會等著，有對話結束就開始。",
+      "chatsInUse": "{inUse}/{limit} 在用",
+      "chatsWaiting": "{count, plural, other {# 個任務在等}}",
       "checked": "{time} 查詢",
       "editCommand": "改指令…",
       "for": "用了{time}",
@@ -168,6 +318,16 @@
       "waited": "等了{time}"
     },
     "notice": {
+      "due": {
+        "overdue": "「{title}」的問題已過期限",
+        "soon": "「{title}」的問題快到期限了"
+      },
+      "lead": {
+        "alone": "又沒有其他監工卡能接手，可以加一張或空出一張監工卡",
+        "fiveHour": "{name}的 5 小時額度已用 {percent}%",
+        "title": "「{title}」的監工額度快用完了",
+        "weekly": "{name}的每週額度已用 {percent}%"
+      },
       "quota": {
         "fiveHour": "{name}的 5 小時額度快滿了",
         "holds": "重置前先不開新任務",
@@ -184,6 +344,27 @@
       "holdShort": "新任務先等著",
       "startAnyway": "照樣開始",
       "startAnywayFor": "讓「{name}」照樣開始新任務"
+    },
+    "readFolders": {
+      "about": "成員不用先問就能讀這些資料夾裡的檔案，但不會改動，例如規格、設計稿或別的儲存庫的文件。",
+      "add": "加入資料夾",
+      "addButton": "加入",
+      "advisory": "這是寫給成員的規矩，不是沙箱，技術上成員仍改得動。不要放含密碼或金鑰的資料夾。",
+      "choose": "選擇資料夾…",
+      "empty": "還沒有資料夾。成員要讀別處的檔案時會先問。",
+      "fixListed": "先移除清單裡標出的資料夾，再試一次。",
+      "full": "最多 {count} 個。",
+      "keptAs": "已照實際位置儲存：{folder}",
+      "missing": "找不到這個資料夾。",
+      "outside": "只能是專案資料夾或共用資料夾裡的資料夾。",
+      "parent": "路徑裡不能有「..」。",
+      "placeholder": "例如：{example}",
+      "placeholderBare": "資料夾的完整路徑",
+      "relative": "請填完整路徑。",
+      "remove": "移除「{folder}」",
+      "taken": "清單裡已經有了。",
+      "title": "成員可只讀的資料夾",
+      "tooLong": "路徑最長 {count} 字。"
     },
     "spec": {
       "add": "加一段",
@@ -219,15 +400,18 @@
       "cleanedAfterMerge": "合併後清掉",
       "commands": "成員可自己跑的指令",
       "commandsCount": "{count, plural, =0 {沒有} other {# 條}}",
+      "dashboard": "儀表板指令",
       "handIn": "交件",
       "handInOff": "在這台電腦直接合併",
       "handInOn": "合併時交給你的指令",
       "keptAfterMerge": "合併後保留",
       "machine": "機器狀態指令",
       "notSet": "未設定",
+      "readFolders": "成員可只讀的資料夾",
+      "readFoldersCount": "{count, plural, =0 {沒有} other {# 個}}",
       "set": "已設定",
       "spares": "{count, plural, other {備用 # 個}}",
-      "title": "交件、權限與機器",
+      "title": "交件、權限、機器與儀表板",
       "worktrees": "工作樹"
     },
     "worktrees": {

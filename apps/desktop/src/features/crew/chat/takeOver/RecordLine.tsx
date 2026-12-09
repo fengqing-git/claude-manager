@@ -14,8 +14,8 @@ function isSaidElsewhere(goal: CrewGoal): boolean {
 }
 
 /**
- * One line under the head once the conversation's record is large: how large, what happens at the
- * limit, and the way to start a new conversation now.
+ * One line under the head once the conversation's record is large: how large, that the lead
+ * writes a handover note and goes on in a new conversation by itself, and the way to start one now.
  */
 export function RecordLine({ goal }: { goal: CrewGoal }) {
   const record = goal.isArchived || isSaidElsewhere(goal) ? undefined : goal.record;
@@ -31,10 +31,10 @@ function Line({ goal, record }: { goal: CrewGoal; record: CrewRecordSize }) {
   const { bytes } = useFormat();
   const [isAsking, setAsking] = useState(false);
   const isOver = record.bytes >= record.limit;
-  const words = t(isOver ? 'crew.record.over' : 'crew.record.large', {
-    size: bytes(record.bytes),
-    limit: bytes(record.limit),
-  });
+  const size = bytes(record.bytes);
+  const words = isOver
+    ? t('crew.record.over', { size, limit: bytes(record.limit) })
+    : t('crew.record.large', { size });
   return (
     <div className={styles.line} data-over={isOver || undefined} role="status">
       <span className={styles.icon} aria-hidden="true">

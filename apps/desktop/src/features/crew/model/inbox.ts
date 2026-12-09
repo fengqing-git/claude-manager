@@ -1,6 +1,7 @@
 // The tray's entries (docs/crew.md〈介面〉): what the project's inbox says waits for the person,
-// and every task that waits for them with nothing there about it. All goals, the oldest first.
-import type { CrewInboxItem, CrewInboxKind, CrewTask } from '@/ipc/types';
+// and every task that waits for them with nothing there about it. All goals, the most urgent
+// first, then the oldest.
+import type { CrewInboxItem, CrewInboxKind, CrewTask, CrewUrgency } from '@/ipc/types';
 import { workerKey } from './workers';
 
 export type TrayEntry =
@@ -12,6 +13,16 @@ export type TrayEntry =
 const ABOUT_TASK: ReadonlySet<CrewInboxKind> = new Set(['question', 'approval', 'folder']);
 /** Items that unblock every task waiting for their account or agent. */
 const ABOUT_WORKER: ReadonlySet<CrewInboxKind> = new Set(['sign_in', 'authorize', 'org_settings']);
+/** What 監工 says is urgent goes first, what can wait last; the rest is normal. */
+const URGENCY_RANK: Readonly<Record<CrewUrgency, number>> = { high: 0, normal: 1, low: 2 };
+
+export function urgencyRank(urgency: CrewUrgency | undefined): number {
+  return URGENCY_RANK[urgency ?? 'normal'];
+}
+
+function rankOf(entry: TrayEntry): number {
+  return urgencyRank(entry.kind === 'item' ? entry.item.urgency : undefined);
+}
 
 /**
  * What one item is, so that another question of the same task is another card: its own typing
@@ -71,5 +82,7 @@ export function trayOf(
     if (task.next !== 'you' || task.state === 'closed' || covered.has(task.id)) continue;
     entries.push({ kind: 'task', key: `task:${task.id}`, at: task.since, task });
   }
-  return entries.toSorted((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
+  return entries.toSorted(
+    (a, b) => rankOf(a) - rankOf(b) || a.at.localeCompare(b.at) || a.key.localeCompare(b.key),
+  );
 }

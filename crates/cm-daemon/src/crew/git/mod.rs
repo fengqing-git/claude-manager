@@ -12,11 +12,13 @@ mod hunks;
 mod land;
 mod leftovers;
 mod merge;
+mod moving;
 mod place;
 mod plain;
 mod remove;
 mod scan;
 mod spare;
+mod start;
 mod state;
 mod sweep;
 #[cfg(test)]
@@ -28,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_model::InstanceId;
-use cm_proto::{CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
+use cm_proto::{CrewChanges, CrewTaskState, CrewWorkspace, TeamChangedFile, TeamMemberRef};
 use futures::future::BoxFuture;
 
 pub(super) use self::plain::is_plain;
@@ -77,6 +79,8 @@ pub(super) struct TaskGit {
     pub(super) worktree: Option<String>,
     /// A fork whose branch is not made yet: the original's commit to make it at.
     pub(super) from: Option<String>,
+    /// Closed or handed in: its work may be on the goal's or the work branch already.
+    pub(super) is_finished: bool,
 }
 
 impl TaskGit {
@@ -91,6 +95,7 @@ impl TaskGit {
             base: task.base.clone().filter(|_| from.is_none()),
             worktree: task.worktree.clone(),
             from,
+            is_finished: task.state == CrewTaskState::Closed || super::handin::is_pending(task),
         }
     }
 }
@@ -247,6 +252,14 @@ pub(super) trait Repos: Trees + Send + Sync {
         leader: Option<InstanceId>,
         task: TaskGit,
     ) -> BoxFuture<'_, Result<(), String>>;
+    /// Whether the task's branch, or where it starts, holds commits of its goal's (`from`)
+    /// that the work branch `to` lands in lacks: they would go along to that goal.
+    fn holds_unlanded(
+        &self,
+        from: GoalGit,
+        to: GoalGit,
+        task: TaskGit,
+    ) -> BoxFuture<'_, Result<bool, String>>;
 }
 
 /// What comes with a merge, as it is said, for the tests of each end that says or reads it.

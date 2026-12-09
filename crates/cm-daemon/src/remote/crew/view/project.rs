@@ -21,7 +21,11 @@ impl View {
             keep_merged_worktrees: _,
             spare_worktrees: _,
             member_commands: _,
+            member_read_folders: _,
             machine_command: _,
+            dashboard_command: _,
+            leads_open_goals: _,
+            max_open_goals: _,
         } = project;
         let places = self.places();
         phone::CrewProject {

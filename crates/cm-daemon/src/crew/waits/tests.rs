@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use cm_proto::{
     CrewCondition, CrewTaskState, CrewWaitReason, CrewWatch, CrewWatchState,
-    DEFAULT_CREW_WATCH_HOURS, UpdateCrewProject,
+    DEFAULT_CREW_WATCH_HOURS, MAX_CREW_WATCHES, UpdateCrewProject,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
@@ -509,6 +509,158 @@ async fn stopping_the_goal_ends_what_its_lead_watches() {
         .check_waits_at(Timestamp::now() + SignedDuration::from_hours(1))
         .await;
     assert!(!fixture.news().contains("What you watch"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_member_waits_for_any_of_several_files() {
+    let fixture = shared().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    let folder = worktree(&fixture, &task);
+    fs::create_dir_all(folder.join("out")).unwrap();
+    // There already: only a change of it counts.
+    fs::write(folder.join("out/old.log"), "before").unwrap();
+    let files = json!(["out/a.done", "out/a.failed", "out/old.log"]);
+    let answer = fixture
+        .member(&task, "wait", json!({"files": files}))
+        .await
+        .unwrap();
+    assert!(
+        answer["waiting_for"]
+            .as_str()
+            .unwrap()
+            .starts_with("one of the files"),
+        "{answer}"
+    );
+    run.turn_ended("Waiting.").await;
+    held(&fixture, &task).await;
+    let wait = fixture.view(&task).await.wait.unwrap();
+    let Some(CrewCondition::Files { paths }) = &wait.condition else {
+        panic!("{wait:?}");
+    };
+    assert_eq!(paths.len(), 3);
+    fixture.crew.check_waits().await;
+    assert!(run.is_quiet(), "nothing came yet");
+
+    let failed = folder.join("out/a.failed");
+    fs::write(&failed, "boom").unwrap();
+    fixture.crew.check_waits().await;
+    let (_, text, _) = run.message().await;
+    let seen = format!("the file appeared: {}", failed.display());
+    assert!(text.contains(&seen), "{text}");
+    let ended = &waits(&fixture, &task).await[0];
+    assert_eq!(ended.state, CrewWatchState::Met);
+    assert_eq!(ended.detail.as_deref(), Some(seen.as_str()));
+
+    let many: Vec<String> = (0..9).map(|index| format!("{index}.done")).collect();
+    let (other, _run) = fixture.playing("Codex").await;
+    let error = fixture
+        .member(&other, "wait", json!({"files": many}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("at most 8"), "{error}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn members_waits_leave_the_leads_room_and_the_lead_sees_and_cancels_them() {
+    let fixture = shared().await;
+    led_by_boss(&fixture).await;
+    for _ in 0..MAX_CREW_WATCHES {
+        fixture
+            .lead("watch", json!({"after_minutes": 30}))
+            .await
+            .unwrap();
+    }
+    let error = fixture
+        .lead("watch", json!({"after_minutes": 30}))
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("the most at once") && error.contains("op list"),
+        "{error}"
+    );
+
+    // The goal's lead is full; a member still waits.
+    let (task, mut run) = fixture.playing("Front").await;
+    worktree(&fixture, &task);
+    fixture
+        .member(
+            &task,
+            "wait",
+            json!({"after_minutes": 60, "note": "then test"}),
+        )
+        .await
+        .unwrap();
+    run.turn_ended("Waiting.").await;
+    held(&fixture, &task).await;
+    let listed = fixture.lead("watch", json!({"op": "list"})).await.unwrap();
+    let rows = listed["watches"].as_array().unwrap();
+    assert_eq!(rows.len(), MAX_CREW_WATCHES + 1);
+    let wait = rows
+        .iter()
+        .find(|row| row["task"] == task.as_str())
+        .unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!(wait["note"], "then test");
+
+    let id = wait["id"].as_str().unwrap().to_owned();
+    fixture
+        .lead("watch", json!({"op": "cancel", "id": id}))
+        .await
+        .unwrap();
+    let (_, text, _) = run.message().await;
+    assert!(text.contains("the lead cancelled your wait"), "{text}");
+    fixture.until(&task, CrewTaskState::Working).await;
+    let ended = &waits(&fixture, &task).await[0];
+    assert_eq!(ended.state, CrewWatchState::Cancelled);
+    assert_eq!(ended.detail.as_deref(), Some("the lead cancelled it"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_ends_with_its_task() {
+    let fixture = shared().await;
+    let (task, run) = fixture.playing("Front").await;
+    worktree(&fixture, &task);
+    fixture
+        .member(&task, "wait", json!({"after_minutes": 60}))
+        .await
+        .unwrap();
+    run.turn_ended("Waiting.").await;
+    held(&fixture, &task).await;
+    fixture.lead("stop", json!({"task": task})).await.unwrap();
+    run.end(End::Stopped);
+    fixture.crew.check_waits().await;
+    let ended = &waits(&fixture, &task).await[0];
+    assert_eq!(ended.state, CrewWatchState::Cancelled);
+    assert_eq!(ended.detail.as_deref(), Some("the task ended"));
+}
+
+#[tokio::test]
+async fn what_the_lead_watches_outlives_its_conversation() {
+    let fixture = shared().await;
+    led_by_boss(&fixture).await;
+    let answer = fixture
+        .lead(
+            "watch",
+            json!({"file": "release.done", "label": "then ship"}),
+        )
+        .await
+        .unwrap();
+    let id = id_of(&answer);
+    // A new conversation, here of another account, is told what is watched…
+    let led = LeadUpdate {
+        lead: Some(fixture.other),
+        ..LeadUpdate::default()
+    };
+    fixture.crew.update(&fixture.goal, led).await.unwrap();
+    let open = fixture.crew.open_items_text(&fixture.goal).await;
+    assert!(open.contains("You watch:") && open.contains(&id), "{open}");
+    // …and hears when it happens.
+    fs::write(fixture.repo.join("release.done"), "ok").unwrap();
+    fixture.crew.check_waits().await;
+    let news = fixture.read_news().await;
+    assert!(
+        news.contains(&format!("What you watch ({id}) happened")) && news.contains("then ship"),
+        "{news}"
+    );
 }
 
 /// Ends the process whatever the test does.

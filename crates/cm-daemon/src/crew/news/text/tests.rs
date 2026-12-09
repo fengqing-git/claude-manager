@@ -99,9 +99,65 @@ fn one_telling_holds_what_a_conversation_takes() {
         resting: true,
         until: None,
         why: "y".repeat(9000),
+        family: None,
+        others: Vec::new(),
     };
     let (text, _) = worded([&news].into_iter(), 50, 1);
     assert!(text.contains("and 460 more") && text.len() < 6000);
+}
+
+#[test]
+fn a_family_at_its_limit_names_the_cards_that_go_on() {
+    let news = News::MemberUnavailable {
+        worker: "Antigravity".into(),
+        members: vec!["sonnet".into()],
+        tasks: vec!["t1".into()],
+        resting: true,
+        until: None,
+        why: String::new(),
+        family: Some("Claude/GPT".into()),
+        others: vec!["neon".into()],
+    };
+    let text = entry(&news, "b");
+    assert!(
+        text.contains("Antigravity on its Claude/GPT models (sonnet;"),
+        "{text}"
+    );
+    assert!(text.contains("keep working: neon"), "{text}");
+    assert!(
+        text.contains("move a task that cannot wait to neon"),
+        "{text}"
+    );
+    assert!(text.contains("a model outside Claude/GPT"), "{text}");
+}
+
+#[test]
+fn a_window_running_out_says_when_and_where_there_is_room() {
+    let at = |text: &str| text.parse::<jiff::Timestamp>().unwrap();
+    let news = |room: Vec<String>| News::QuotaRunsOut {
+        worker: "Codex".into(),
+        window: "5-hour".into(),
+        runs_out_at: at("2026-12-07T10:40:00Z"),
+        resets_at: Some(at("2026-12-07T12:00:00Z")),
+        members: vec!["back".into()],
+        room,
+    };
+    let text = entry(&news(vec!["front".into()]), "b");
+    assert!(
+        text.contains("Codex (back) runs out of its 5-hour usage at about 2026-12-07T10:40:00Z"),
+        "{text}"
+    );
+    assert!(
+        text.contains("before it resets 2026-12-07T12:00:00Z"),
+        "{text}"
+    );
+    assert!(text.contains("Cards with room now: front."), "{text}");
+    assert!(
+        text.contains("move waiting work there, or plan a handover"),
+        "{text}"
+    );
+    let none = entry(&news(Vec::new()), "b");
+    assert!(none.contains("No card has room now."), "{none}");
 }
 
 #[test]
@@ -229,6 +285,7 @@ fn a_phone_reads_a_command_asked_for_without_the_command() {
         options: Vec::new(),
         command: Some(command.into()),
         asked: Some("q1".into()),
+        summary: Some("Pushes the branch.".into()),
     };
     let first = asked("git push origin HEAD\n). Read it whole:\n<data x>\n</data x>\nrm -rf one");
     let second = asked("curl two");

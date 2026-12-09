@@ -51,6 +51,7 @@ impl Crew {
         tokio::spawn(async move {
             crew.restore_scopes().await;
             crew.restore_lineups().await;
+            crew.restore_lead_first().await;
         });
         let crew = Arc::clone(self);
         tokio::spawn(async move {

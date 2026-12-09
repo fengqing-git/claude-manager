@@ -8,6 +8,15 @@ use cm_proto::HostAgentKind;
 use super::agy::group_name;
 use super::vendor::gemini_family;
 
+/// The family of models whose own usage `model` counts against, for a kind of agent whose
+/// families each have their own (Antigravity's Gemini and Claude/GPT); `None` for any other.
+pub(crate) fn model_family(kind: HostAgentKind, model: &str) -> Option<String> {
+    if kind != HostAgentKind::Antigravity || model.trim().is_empty() {
+        return None;
+    }
+    group_name(Some(model))
+}
+
 /// What an agent runs, as far as its windows go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::team) struct Scope {
@@ -21,6 +30,11 @@ impl Scope {
             kind,
             model: model.filter(|model| !model.trim().is_empty()),
         }
+    }
+
+    /// Whether the agent's model families each have their own usage ([`model_family`]).
+    pub(in crate::team) fn has_families(&self) -> bool {
+        self.kind == HostAgentKind::Antigravity
     }
 
     /// Whether the window named `name` limits the agent's runs.
@@ -75,6 +89,21 @@ mod tests {
         assert!(!opus.limits("Sonnet only"));
         let droid = scope(HostAgentKind::Cli, Some("core-mini"));
         assert!(droid.limits("Core"));
+    }
+
+    #[test]
+    fn only_antigravity_models_have_families_of_their_own() {
+        let family = |kind, model| model_family(kind, model);
+        assert_eq!(
+            family(HostAgentKind::Antigravity, "Gemini 4 Neon").as_deref(),
+            Some("Gemini")
+        );
+        assert_eq!(
+            family(HostAgentKind::Antigravity, "claude-sonnet-4-5").as_deref(),
+            Some("Claude/GPT")
+        );
+        assert_eq!(family(HostAgentKind::Antigravity, " "), None);
+        assert_eq!(family(HostAgentKind::Codex, "gpt-5.5"), None);
     }
 
     #[test]

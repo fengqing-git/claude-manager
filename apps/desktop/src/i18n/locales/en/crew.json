@@ -90,11 +90,13 @@
       },
       "starting": "The lead is getting ready",
       "empty": "No tasks yet",
-      "allDone": "Every task is done",
+      "allDone": "Every task is closed",
       "menu": "The terminal is stuck on a menu",
       "progress": "{count, plural, one {# task: {parts}} other {# tasks: {parts}}}",
       "parts": {
-        "closed": "{count, plural, other {# done}}",
+        "landed": "{count, plural, other {# in the work branch}}",
+        "merged": "{count, plural, other {# done, not accepted}}",
+        "unmerged": "{count, plural, other {# closed unmerged}}",
         "working": "{count, plural, other {# in progress}}",
         "forLead": "{count, plural, one {# for the lead} other {# for the lead}}",
         "needsYou": "{count, plural, one {# needs you} other {# need you}}",
@@ -181,12 +183,20 @@
         "goesOnBody": "After a change of leads or a pause, the lead goes on in the same conversation from where it stopped.",
         "brief": "The lead starts from a brief",
         "briefBody": "The earlier conversation could not come along; the lead goes on from how the goal and its tasks stand.",
+        "opened": "The lead of “{from}” opened this goal",
+        "openedBody": "Another goal’s lead in this project opened this goal and wrote the brief below for its lead; those aren’t your words. You were told when it opened, and can archive it if it isn’t needed.",
         "anew": "The lead takes over in a new conversation",
-        "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up."
+        "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up.",
+        "handoverAsk": "The lead was asked for a handover note",
+        "handoverAskBody": "Before the goal goes to another lead or a new conversation, Claude Manager asks the lead for a short handover note for the one taking over. It hands over once the note is written or the time is up; the note stays on the Handover page under Goal options."
       },
       "anew": {
-        "record_too_large": "The record grew too large; {to} went on in a new conversation · {time}",
+        "record_too_large": "The record grew large; {to} went on in a new conversation · {time}",
         "started_anew": "As you asked, {to} went on in a new conversation · {time}"
+      },
+      "ahead": {
+        "title": "{to} now leads “{title}”",
+        "body": "{from} had nearly used up its usage, so it handed over before running out."
       }
     },
     "anew": {
@@ -199,10 +209,10 @@
       "afterTurn": "A reply under way finishes first.",
       "whenTaken": "No lead can take it up right now: the new conversation starts once one can.",
       "switched": "“{title}” went on in a new conversation",
-      "switchedBody": "Its record grew too large to take up again. The earlier one is kept."
+      "switchedBody": "Its record grew large, so the lead goes on in a new one. The earlier conversation is kept."
     },
     "record": {
-      "large": "The conversation’s record is {size}; at {limit} a new conversation takes over by itself",
+      "large": "The conversation’s record is {size}: the lead writes a handover note, then goes on in a new conversation by itself",
       "over": "The record is {size}, past {limit}: a new conversation takes over next"
     },
     "cause": {
@@ -217,6 +227,7 @@
       "escalated": "handed it on",
       "record_too_large": "outgrew its conversation",
       "started_anew": "started a new conversation",
+      "nearly_full": "had nearly used up its usage",
       "other": "handed it on"
     },
     "terminal": {
@@ -269,6 +280,56 @@
       "addFolder": "Add a folder",
       "addMembers": "Add members"
     },
+    "dashboard": {
+      "better": {
+        "down": "Lower is better",
+        "up": "Higher is better"
+      },
+      "change": "{change} since yesterday",
+      "chart": "Chart",
+      "checking": "Checking…",
+      "day": "Day",
+      "days": "Last 30 days",
+      "editCommand": "Edit command",
+      "fault": {
+        "better": "better can only be up or down",
+        "key": "its key is missing, has a character other than letters, digits and _ - . :, or is over 40 characters",
+        "not_object": "it isn’t a JSON object",
+        "other": "it couldn’t be read",
+        "repeated": "its key repeats an earlier one",
+        "value": "its value is missing or isn’t a number"
+      },
+      "label": "Dashboard",
+      "noReading": "No numbers yet",
+      "none": "No reading",
+      "point": "{day}: {value}",
+      "problem": {
+        "exited": "The command ended with exit code {code}.",
+        "metric": "Metric {place} isn’t shown: {why}.",
+        "not_json": "The output wasn’t a JSON object with a metrics list, or it was over 16 KiB.",
+        "not_run": "The command couldn’t start.",
+        "other": "The command ran into a problem.",
+        "signaled": "The command was stopped before it finished.",
+        "status": "status can only be green or red, so no status is shown this time.",
+        "timed_out": "The command didn’t finish within 60 seconds.",
+        "too_many": "{count, plural, other {It printed # metrics; only the first 12 are shown.}}"
+      },
+      "problems": "{count, plural, one {# problem} other {# problems}}",
+      "problemsTitle": "Problems in the last check",
+      "readAt": "Updated {time}",
+      "refresh": "Check now",
+      "stale": "The check at {checked} didn’t work; the numbers shown are from {read}.",
+      "status": {
+        "green": "Green",
+        "red": "Red"
+      },
+      "table": "Table",
+      "tile": "{label}: {value}",
+      "tileChange": "{label}: {value}, {change} since yesterday",
+      "today": "Today",
+      "value": "Value",
+      "view": "Show as"
+    },
     "landing": {
       "open": "{count, plural, one {# commit not on {into} yet} other {# commits not on {into} yet}}",
       "land": "Land on {into}",
@@ -303,7 +364,7 @@
       "search": "Search number, file or text",
       "noMatch": "No matching tasks",
       "empty": "No tasks yet. Tell the lead what to do and they show up here.",
-      "allDone": "Every task is done",
+      "allDone": "Every task is closed",
       "tellLead": "Tell the lead",
       "unseen": "new result",
       "unread": "{count, plural, one {# message not read yet} other {# messages not read yet}}",
@@ -425,7 +486,13 @@
         "secrets": "{more, plural, =0 {Files that look like secrets were not committed and stay in place: {files}} other {Files that look like secrets were not committed and stay in place: {files} and # more}}",
         "committed": "Uncommitted changes were committed on {branch}, which stays",
         "unmerged": "{branch} has commits that were not merged; it stays",
-        "goesOn": "A message came meanwhile; the task goes on with it"
+        "goesOn": "A message came meanwhile; the task goes on with it",
+        "keptAsked": "Kept, as asked when it was closed",
+        "locked": "Its work folder is locked (git worktree lock), so it stays",
+        "paused": "All work is paused; nothing merges until it resumes",
+        "closing": "Claude Manager is quitting; nothing merges now",
+        "handedAlready": "It’s already handed in to the project’s queue; wait for the queue, or withdraw it",
+        "asksFirst": "This project asks before handing in, so it waits for you to hand it in"
       }
     },
     "report": {
@@ -496,6 +563,34 @@
       "notLanded": "Not landed yet",
       "answering": "Answering a question",
       "answered": "Answered a question",
+      "answeredAsMessage": "No question was open, so it went as a message",
+      "notAnswered": "No question was open: nothing was decided",
+      "noQuestion": "No open question for {task}",
+      "leaving": "Leaving a message for {task}",
+      "left": "Left a message for {task}",
+      "approvedCommand": "Approved a command",
+      "deniedCommand": "Didn’t approve a command",
+      "passedOn": "Passed on to you",
+      "deciding": "Deciding on a command",
+      "passingOn": "Passing it on to you",
+      "adviseApprove": "Recommends approving",
+      "adviseDeny": "Recommends against it",
+      "alwaysAllowed": "The same command is approved for the rest of this task",
+      "decidingMany": "{count, plural, one {Deciding # command} other {Deciding # commands}}",
+      "decidedMany": "{count, plural, one {Decided # command} other {Decided # commands}}",
+      "decidedNone": "None of the commands were decided",
+      "decided": {
+        "approved": "Approved",
+        "denied": "Not approved",
+        "passed_on": "For you",
+        "refused": "Didn’t go through"
+      },
+      "alwaysSome": "{count, plural, one {# stays approved for the rest of its task} other {# stay approved for the rest of their tasks}}",
+      "decidingTask": "Deciding on a command from {task}",
+      "passingOnTask": "Passing a command from {task} on to you",
+      "approvedTask": "Approved a command from {task}",
+      "deniedTask": "Didn’t approve a command from {task}",
+      "passedOnTask": "Passed a command from {task} on to you",
       "live": {
         "members": "Looking at the members",
         "tasks": "Looking at the tasks",
@@ -539,6 +634,7 @@
         "read": "reading a task",
         "send": "a message",
         "answer": "answering a question",
+        "decide": "deciding commands",
         "stop": "stopping a task",
         "move": "handing a task over",
         "merge": "merging",
@@ -653,6 +749,103 @@
       "body": "Your projects, goals and tasks are untouched: nothing was changed or deleted. No task runs until the data can be read.",
       "tell": "Report the problem…",
       "again": "The background service tries again by itself when it starts next."
+    },
+    "original": {
+      "label": "Original",
+      "hint": "Show it in English, as Claude Manager wrote it"
+    },
+    "news": {
+      "more": "{count, plural, one {# more comes later} other {# more come later}}",
+      "question": "{member} asks about “{title}”",
+      "approval": "{member} asks to run a command for “{title}”",
+      "done": {
+        "done": "{member} reports “{title}” done",
+        "unverified": "{member} reports “{title}” done, not verified yet",
+        "waiting_external": "{member} says “{title}” waits on something outside it",
+        "needs_decision": "{member} says “{title}” needs a decision first",
+        "failed": "{member} could not do “{title}”"
+      },
+      "variant": "Version {variant} of {of}",
+      "verdict": "Review: {verdict}, {count, plural, one {# comment} other {# comments}}",
+      "stopped": "{member} stopped on “{title}”: {reason}",
+      "stop": {
+        "quiet": "its turns ended without a report or a question",
+        "exited": "its program ended by itself",
+        "error": "the same error three times in a row",
+        "refused": "the provider refuses this conversation, and would again for this member",
+        "cannot_start": "it could not start, three times",
+        "by_you": "you stopped it",
+        "update": "Claude Manager was updated",
+        "other": "it was stopped"
+      },
+      "stuckGone": "“{title}” waits, but {member}, who was to do it, has left the project",
+      "stuckDiscarded": "{count, plural, one {“{title}” waits for a task that was discarded} other {“{title}” waits for # tasks that were discarded}}",
+      "resting": "{who} is at its usage limit until {time}",
+      "restingUnknown": "{who} is at its usage limit; when it resets isn’t known",
+      "unavailable": "{who} can’t work right now; you were told",
+      "who": "{worker} ({members})",
+      "family": "{worker} on its {family} models",
+      "othersWork": "Its cards on other models keep working: {cards}",
+      "tasksWait": "{count, plural, one {Its task here waits and goes on by itself} other {Its # tasks here wait and go on by themselves}}",
+      "lineupApplied": "You applied the lineup: {cards}",
+      "lineupDismissed": "You dismissed the lineup",
+      "paused": "You paused all work",
+      "resumed": "You resumed all work",
+      "movedIn": "{count, plural, one {The lead of goal “{title}” moved # task here; it is this goal’s now} other {The lead of goal “{title}” moved # tasks here; they are this goal’s now}}",
+      "jobExited": "A background job ended with exit code {code}",
+      "jobStopped": "A background job was stopped",
+      "jobUnknown": "A background job ended; how isn’t known",
+      "watchMet": "Something the lead was watching for happened",
+      "watchCancelled": "You cancelled something the lead was watching for",
+      "watchMissed": "Something the lead was watching for didn’t happen in time",
+      "handInMerged": "The project’s queue merged “{title}”",
+      "handInMergedAs": "The project’s queue merged “{title}” as {commit}",
+      "handInRejected": "The project’s queue turned down “{title}”",
+      "handInWithdrawn": "You withdrew “{title}” from the project’s queue",
+      "handInWaits": "The project’s queue merged “{title}”, but it can’t be taken in here yet",
+      "silent": "{member} has put nothing out for {minutes} minutes on “{title}”",
+      "quota": "{who} has used {percent}% of its {window} limit",
+      "quotaResets": "{who} has used {percent}% of its {window} limit; it resets {time}",
+      "window": {
+        "five_hour": "5-hour",
+        "weekly": "weekly"
+      },
+      "quotaHeld": "New tasks on it wait for the reset",
+      "quotaStarts": "New tasks still start on it",
+      "quotaRunsOut": "At this rate, {who} runs out of its {window} usage at about {time}",
+      "quotaRunsOutResets": "At this rate, {who} runs out of its {window} usage at about {time}, before it resets {resets}",
+      "windowOf": "{name} {window}",
+      "quotaRoom": "Cards with room now: {cards}",
+      "quotaNoRoom": "No card has room now",
+      "review": "On the review of “{title}”",
+      "variantsMerged": "{count, plural, one {A version of “{title}” is merged; # other is still open} other {A version of “{title}” is merged; # others are still open}}",
+      "variantsSettled": "{count, plural, one {The version of “{title}” is settled} other {All # versions of “{title}” are settled}}",
+      "outsideScope": "{member}’s changes to “{title}” go beyond its scope",
+      "chatsBusy": "{count, plural, one {Every conversation for crews is in use, so # task waits} other {Every conversation for crews is in use, so # tasks wait}}",
+      "userAnswered": "You answered the lead’s question",
+      "userDismissed": "You dismissed the lead’s question",
+      "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
+      "label": {
+        "question": "Question",
+        "options": "Options",
+        "command": "Command",
+        "why": "Why",
+        "conclusion": "Conclusion",
+        "forLead": "For the lead",
+        "forBoss": "For you",
+        "report": "Report",
+        "detail": "What it said",
+        "lastLines": "Last lines",
+        "watched": "Watching",
+        "seen": "Seen",
+        "note": "Lead’s note",
+        "step": "Last step",
+        "files": "Files",
+        "reason": "Why",
+        "answer": "Your answer",
+        "summary": "What it says it does",
+        "disks": "Disks"
+      }
     }
   }
 }

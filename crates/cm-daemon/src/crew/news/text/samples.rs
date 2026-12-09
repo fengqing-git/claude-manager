@@ -1,0 +1,438 @@
+//! Each kind of news as the app reads it back (`newsLines.json`): what it knows there reads in the
+//! person's language, the rest as it came, so a change of words here is one there too.
+
+use jiff::Timestamp;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+
+use super::*;
+
+const LINES: &str =
+    include_str!("../../../../../../apps/desktop/src/features/claudeChat/crew/newsLines.json");
+const BOUNDARY: &str = "0123456789ab";
+
+fn texts(texts: &[&str]) -> Vec<String> {
+    texts.iter().map(|text| (*text).to_owned()).collect()
+}
+
+fn at(text: &str) -> Timestamp {
+    text.parse().unwrap()
+}
+
+fn asked(command: Option<&str>, summary: Option<&str>) -> News {
+    News::Question {
+        task: "t00001".into(),
+        title: "登入頁".into(),
+        member: "前端".into(),
+        question: if command.is_some() {
+            "To publish the build.".into()
+        } else {
+            "Which font?".into()
+        },
+        options: if command.is_some() {
+            Vec::new()
+        } else {
+            texts(&["Inter", "System"])
+        },
+        command: command.map(str::to_owned),
+        asked: Some("q2".into()),
+        summary: summary.map(str::to_owned),
+    }
+}
+
+fn done(standing: Option<&str>, failed: bool) -> News {
+    reported(standing, failed, |_| {})
+}
+
+/// A done task of `部署`, with what `fill` gives its report.
+fn reported(standing: Option<&str>, failed: bool, fill: impl FnOnce(&mut Report)) -> News {
+    let mut report = Report::default();
+    fill(&mut report);
+    News::Done {
+        task: "t00005".into(),
+        title: "部署".into(),
+        member: "前端".into(),
+        failed,
+        report: report.whole,
+        standing: standing.map(str::to_owned),
+        conclusion: report.conclusion,
+        for_lead: None,
+        for_boss: None,
+        variant: None,
+        next: report.next,
+        verdict: report.verdict,
+        comments: report.comments,
+    }
+}
+
+#[derive(Default)]
+struct Report {
+    whole: String,
+    conclusion: Option<String>,
+    next: Option<String>,
+    verdict: Option<String>,
+    comments: usize,
+}
+
+fn stopped(reason: &str, detail: Option<&str>) -> News {
+    News::Stopped {
+        task: "t00006".into(),
+        title: "API 限流".into(),
+        member: "後端".into(),
+        reason: reason.into(),
+        detail: detail.map(str::to_owned),
+    }
+}
+
+fn unavailable(resting: bool, until: Option<Timestamp>, why: &str) -> News {
+    News::MemberUnavailable {
+        worker: "Work".into(),
+        members: texts(&["前端", "後端"]),
+        tasks: texts(&["t00001", "t00002"]),
+        resting,
+        until,
+        why: why.into(),
+        family: None,
+        others: Vec::new(),
+    }
+}
+
+/// Work's Claude/GPT models at their limit, and its cards on other models that go on.
+fn family_rest(going: &[&str]) -> News {
+    let mut news = unavailable(
+        true,
+        Some(at("2026-12-06T13:26:00Z")),
+        "Third-party quota reached.",
+    );
+    if let News::MemberUnavailable { family, others, .. } = &mut news {
+        *family = Some("Claude/GPT".into());
+        *others = texts(going);
+    }
+    news
+}
+
+fn job(task: Option<&str>, exit_code: Option<i32>, is_stopped: bool) -> News {
+    News::JobEnded {
+        job: "j1".into(),
+        command: "cargo test".into(),
+        task: task.map(str::to_owned),
+        exit_code,
+        is_stopped,
+        tail: "test result: FAILED".into(),
+    }
+}
+
+fn watch(met: bool, is_cancelled: bool, note: Option<&str>) -> News {
+    News::Watch {
+        watch: "w1".into(),
+        what: "file build/done".into(),
+        met,
+        is_cancelled,
+        detail: Some("build/done appeared".into()),
+        note: note.map(str::to_owned),
+    }
+}
+
+fn quota(window: &str, percent: u32, resets_at: Option<Timestamp>, is_held: bool) -> News {
+    News::Quota {
+        worker: "Work".into(),
+        window: window.into(),
+        percent,
+        resets_at,
+        members: texts(&["前端"]),
+        is_held,
+    }
+}
+
+fn runs_out(worker: &str, window: &str, resets_at: Option<Timestamp>, room: &[&str]) -> News {
+    News::QuotaRunsOut {
+        worker: worker.into(),
+        window: window.into(),
+        runs_out_at: at("2026-12-06T16:00:00Z"),
+        resets_at,
+        members: texts(&["前端"]),
+        room: texts(room),
+    }
+}
+
+/// One of each kind and of each way it is said, in the order of `newsLines.json`.
+fn samples() -> Vec<(&'static str, News)> {
+    vec![
+        ("question", asked(None, None)),
+        ("approval", asked(Some("git push origin main"), None)),
+        (
+            "approval_summary",
+            asked(
+                Some("git push origin main"),
+                Some("Pushes the release build to main."),
+            ),
+        ),
+        (
+            "done",
+            News::Done {
+                task: "t00002".into(),
+                title: "註冊頁".into(),
+                member: "後端".into(),
+                failed: false,
+                report: String::new(),
+                standing: Some("done".into()),
+                conclusion: Some("All tests pass.".into()),
+                for_lead: Some("Check the migration.".into()),
+                for_boss: Some("Pick a color.".into()),
+                variant: Some("1 of 2".into()),
+                next: Some("Next: merge it, send it more, or close it.".into()),
+                verdict: None,
+                comments: 0,
+            },
+        ),
+        (
+            "done_failed",
+            reported(None, true, |report| {
+                report.whole = "Could not reach the API.".into();
+            }),
+        ),
+        (
+            "done_review",
+            reported(Some("unverified"), false, |report| {
+                report.conclusion = Some("Two issues.".into());
+                report.next = Some("Next: read it.".into());
+                report.verdict = Some("fix_then_merge".into());
+                report.comments = 2;
+            }),
+        ),
+        ("done_waiting", done(Some("waiting_external"), false)),
+        ("done_decision", done(Some("needs_decision"), false)),
+        ("done_cannot", done(Some("failed"), false)),
+        ("done_plain", done(None, false)),
+        ("stopped", stopped("error", Some("429 Too Many Requests"))),
+        ("stopped_quiet", stopped("quiet", None)),
+        ("stopped_exited", stopped("exited", None)),
+        ("stopped_refused", stopped("refused", None)),
+        ("stopped_cannot_start", stopped("cannot_start", None)),
+        ("stopped_by_you", stopped("by_you", None)),
+        ("stopped_update", stopped("update", None)),
+        ("stopped_other", stopped("by_lead", None)),
+        (
+            "stuck_gone",
+            News::Stuck {
+                task: "t00007".into(),
+                title: "文件".into(),
+                member: "文件組".into(),
+                discarded: Vec::new(),
+            },
+        ),
+        (
+            "stuck_discarded",
+            News::Stuck {
+                task: "t00008".into(),
+                title: "發版".into(),
+                member: "前端".into(),
+                discarded: texts(&["t00009", "t0000a"]),
+            },
+        ),
+        (
+            "resting",
+            unavailable(
+                true,
+                Some(at("2026-12-06T13:26:00Z")),
+                "Usage limit reached.",
+            ),
+        ),
+        ("resting_unknown", unavailable(true, None, "")),
+        ("unavailable", unavailable(false, None, "Signed out.")),
+        ("resting_family", family_rest(&[])),
+        ("resting_family_others", family_rest(&["審查"])),
+        (
+            "lineup_applied",
+            News::Lineup {
+                applied: true,
+                cards: texts(&["前端", "後端"]),
+            },
+        ),
+        (
+            "lineup_dismissed",
+            News::Lineup {
+                applied: false,
+                cards: Vec::new(),
+            },
+        ),
+        ("paused", News::Paused { paused: true }),
+        ("resumed", News::Paused { paused: false }),
+        (
+            "moved_in",
+            News::MovedIn {
+                from: "o00002".into(),
+                title: "舊目標".into(),
+                tasks: texts(&["t00001", "t00002"]),
+            },
+        ),
+        ("job_exited", job(Some("t00001"), Some(1), false)),
+        ("job_stopped", job(None, None, true)),
+        ("job_unknown", job(None, None, false)),
+        ("watch_met", watch(true, false, Some("then merge"))),
+        ("watch_cancelled", watch(false, true, None)),
+        ("watch_missed", watch(false, false, None)),
+        (
+            "hand_in_merged",
+            News::HandIn {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                merged: true,
+                reason: None,
+                commit: Some("abc1234".into()),
+            },
+        ),
+        (
+            "hand_in_rejected",
+            News::HandIn {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                merged: false,
+                reason: Some("CI failed.".into()),
+                commit: None,
+            },
+        ),
+        (
+            "hand_in_withdrawn",
+            News::HandInNote {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                waits: None,
+            },
+        ),
+        (
+            "hand_in_waits",
+            News::HandInNote {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                waits: Some("Pull the work branch first.".into()),
+            },
+        ),
+        (
+            "silent",
+            News::Silent {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                member: "前端".into(),
+                minutes: 20,
+                last_tool: Some("Bash: cargo build".into()),
+            },
+        ),
+        (
+            "quota_held",
+            quota("five_hour", 95, Some(at("2026-12-06T18:43:00Z")), true),
+        ),
+        ("quota_weekly", quota("weekly", 80, None, false)),
+        (
+            "quota_runs_out",
+            runs_out(
+                "Work",
+                "weekly",
+                Some(at("2026-12-07T08:43:00Z")),
+                &["審查", "後端"],
+            ),
+        ),
+        (
+            "quota_runs_out_named",
+            runs_out("Antigravity (Claude/GPT)", "Claude/GPT 5-hour", None, &[]),
+        ),
+        (
+            "review",
+            News::Review {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                text: "It reported its fix, but review t0000b has had its 3 rounds.".into(),
+            },
+        ),
+        (
+            "variants_merged",
+            News::Variants {
+                title: "登入頁".into(),
+                tasks: texts(&["t00002"]),
+                is_merged: true,
+            },
+        ),
+        (
+            "variants_settled",
+            News::Variants {
+                title: "登入頁".into(),
+                tasks: texts(&["t00001", "t00002"]),
+                is_merged: false,
+            },
+        ),
+        (
+            "outside_scope",
+            News::OutsideScope {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                member: "前端".into(),
+                files: texts(&["docs/a.md", "src/b.rs"]),
+            },
+        ),
+        (
+            "chats_busy",
+            News::ChatsBusy {
+                tasks: texts(&["t00001", "t00002", "t00003"]),
+            },
+        ),
+        (
+            "user_answered",
+            News::UserAnswered {
+                question: "Ship today?".into(),
+                answer: Some("Yes.\nAfter lunch.".into()),
+            },
+        ),
+        (
+            "user_dismissed",
+            News::UserAnswered {
+                question: "Ship today?".into(),
+                answer: None,
+            },
+        ),
+        (
+            "disks_low",
+            News::DisksLow {
+                disks: texts(&[
+                    "On this computer, T7: 12.4 GB free of 1.0 TB",
+                    "On build-mac, Macintosh HD: 9.5 GB free of 494 GB",
+                ]),
+            },
+        ),
+    ]
+}
+
+fn lines() -> Value {
+    serde_json::from_str(LINES).expect("JSON")
+}
+
+#[test]
+fn the_app_reads_each_kind_as_it_is_said() {
+    let lines = lines();
+    assert_eq!(lines["boundary"], BOUNDARY);
+    let listed = lines["entries"].as_array().unwrap();
+    let samples = samples();
+    let names: Vec<&str> = listed
+        .iter()
+        .map(|entry| entry["name"].as_str().unwrap())
+        .collect();
+    let made: Vec<&str> = samples.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, made);
+    for ((name, news), listed) in samples.iter().zip(listed) {
+        assert_eq!(
+            entry(news, BOUNDARY),
+            listed["text"].as_str().unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_app_reads_where_a_telling_starts_and_what_comes_after_it() {
+    let lines = lines();
+    let news = News::Paused { paused: true };
+    let (text, told) = worded([&news, &news].into_iter(), 1, 4);
+    assert_eq!(told, 1);
+    assert!(text.starts_with(lines["head"].as_str().unwrap()), "{text}");
+    let more = lines["more"].as_str().unwrap().replace("{count}", "3");
+    assert!(text.ends_with(&format!("\n{more}\n")), "{text}");
+}

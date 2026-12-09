@@ -53,6 +53,17 @@ describe('what newly needs the person', () => {
   it('says nothing of what is 監工’s to handle', () => {
     expect(new NeedsWatch(START).isNew(task({ state: 'done', next: 'lead' }))).toBe(false);
   });
+
+  it('is a command 監工 passed on since the app started, though it was asked before', () => {
+    const watch = new NeedsWatch(START);
+    const command = { ...question('q1', -15), to: 'lead' as const, kind: 'command' as const };
+    const withLead = task({ since: at(-15), next: 'lead', question: command });
+    expect(watch.isNew(withLead)).toBe(false);
+    const passedOn = { ...command, passedOn: { at: at(2), advice: { approve: true } } };
+    expect(watch.isNew(task({ since: at(-15), question: passedOn }))).toBe(true);
+    const before = { ...command, id: 'q2', passedOn: { at: at(-5) } };
+    expect(watch.isNew(task({ since: at(-15), question: before }))).toBe(false);
+  });
 });
 
 describe('a worker that cannot work', () => {

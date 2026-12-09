@@ -77,11 +77,17 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewDashboard,
+  CrewDashboardQuery,
+  CrewDecisionPage,
+  CrewDecisionsQuery,
   CrewDigest,
   CrewDigestQuery,
+  CrewFlow,
   CrewGoal,
   CrewGoalTarget,
   CrewHandbook,
+  CrewHandover,
   CrewInbox,
   CrewJob,
   CrewJobTarget,
@@ -588,6 +594,8 @@ export interface Methods {
   'crew.inbox': { params: CrewProjectTarget; result: CrewInbox };
   /** One day of a project on one page. */
   'crew.digest': { params: CrewDigestQuery; result: CrewDigest };
+  /** How a goal's work flows into the work branch, at a glance. */
+  'crew.flow': { params: CrewGoalTarget; result: CrewFlow };
   /** One action on several tasks; each answers for itself. */
   'crew.batch': { params: CrewBatch; result: CrewBatchOutcome[] };
   /** A new task from this one's branch and spec, trying another way. */
@@ -607,8 +615,14 @@ export interface Methods {
   'crew.stopJob': { params: CrewJobTarget; result: CrewJob };
   /** This computer's build slots and what the project's status command says of others. */
   'crew.machines': { params: CrewProjectTarget; result: CrewMachines };
+  /** The numbers the project's dashboard command printed last, with their daily trend. */
+  'crew.dashboard': { params: CrewDashboardQuery; result: CrewDashboard };
+  /** What a new lead conversation of the goal starts from, with its leads' notes. */
+  'crew.handover': { params: CrewGoalTarget; result: CrewHandover };
   'crew.answerAsk': { params: AnswerCrewAsk; result: CrewGoal };
   'crew.dismissAsk': { params: CrewAskTarget; result: CrewGoal };
+  /** The project's answered and dismissed asks, newest first. */
+  'crew.decisions': { params: CrewDecisionsQuery; result: CrewDecisionPage };
   /** The person decides on a member's request to run a command. */
   'crew.approve': { params: ApproveCrewCommand; result: CrewTask };
   /** A review's comments go to the author of the task under review, which is returned. */
@@ -885,6 +899,7 @@ export const PROTOCOL_METHODS = [
   'crew.closeTask',
   'crew.inbox',
   'crew.digest',
+  'crew.flow',
   'crew.batch',
   'crew.forkTask',
   'crew.taskDiff',
@@ -896,8 +911,11 @@ export const PROTOCOL_METHODS = [
   'crew.jobs',
   'crew.stopJob',
   'crew.machines',
+  'crew.dashboard',
+  'crew.handover',
   'crew.answerAsk',
   'crew.dismissAsk',
+  'crew.decisions',
   'crew.approve',
   'crew.sendBack',
   'crew.lineups',

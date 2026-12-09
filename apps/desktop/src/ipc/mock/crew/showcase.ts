@@ -20,6 +20,7 @@ export function showcase(crew: CrewState): void {
   project.spareWorktrees = 1;
   project.memberCommands = ['git push origin HEAD', 'pnpm install'];
   project.machineCommand = 'scripts/machines.sh --json';
+  project.dashboardCommand = 'scripts/dashboard.sh';
   const backend = project.members.find((member) => member.id === crewIds.backend);
   if (backend) {
     backend.specTemplate = ['背景', '要做什麼', '不要動', '完成標準'];
@@ -153,8 +154,9 @@ export function showcase(crew: CrewState): void {
   add('th0007', '整理登入相關文件', crewIds.design, 9, {
     state: 'waiting',
     next: 'itself',
-    wait: { reason: 'chats' },
+    wait: { reason: 'chats', position: 1, queue: 1 },
   });
+  crew.chatSeats = { inUse: 64, limit: 64, waiting: 1 };
   add('th0008', '登入 API 速率限制', crewIds.backend, 8, {
     state: 'waiting',
     next: 'itself',
@@ -249,6 +251,8 @@ export function showcase(crew: CrewState): void {
       options: ['附上', '不附'],
       recommended: '附上',
       at: at(14),
+      urgency: 'high',
+      due: later(25),
     },
     {
       id: 'k00002',
@@ -260,6 +264,11 @@ export function showcase(crew: CrewState): void {
     },
   ];
   crew.goal(goalIds.scroll).cardSince = at(9);
+  // A goal the lead of the release check opened, which the person was told of.
+  const signing = crew.goal(goalIds.signing);
+  signing.asks = [
+    { id: 'k00003', goal: signing.id, kind: 'new_goal', text: '0.1.47 發布前檢查', at: at(5) },
+  ];
 
   const frontend = project.members.find((member) => member.id === crewIds.frontend);
   for (const worker of crew.workers) {
@@ -270,9 +279,27 @@ export function showcase(crew: CrewState): void {
     }
   }
 
+  // Antigravity works on while its Claude/GPT models rest: only the card running them waits.
+  for (const worker of crew.workers) {
+    if (!('agent' in worker.worker) || worker.worker.agent !== 'a6ag') continue;
+    const limit = worker.windows?.find(
+      (reading) => reading.name === 'Claude/GPT' && reading.isLimited,
+    );
+    worker.state = 'ready';
+    delete worker.until;
+    worker.familyRests = [
+      {
+        family: 'Claude/GPT',
+        ...(limit?.resetsAt ? { until: limit.resetsAt } : {}),
+        cards: [crewIds.test],
+        others: ['Gemini'],
+      },
+    ];
+  }
+
   crew.changedProject(project);
   for (const task of crew.tasks) {
     if (task.id.startsWith('th') || /^t0000[2-6]$/.test(task.id)) crew.changed(task);
   }
-  for (const goal of [signIn, crew.goal(goalIds.scroll)]) crew.changedGoal(goal);
+  for (const goal of [signIn, crew.goal(goalIds.scroll), signing]) crew.changedGoal(goal);
 }

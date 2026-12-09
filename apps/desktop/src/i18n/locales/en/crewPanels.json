@@ -62,11 +62,106 @@
       "unread": "Couldn’t read this day’s summary",
       "yesterday": "Yesterday"
     },
+    "dashboardCommand": {
+      "about": "A command that prints the project’s numbers. They show at the top of each goal, each with its trend over the last 30 days.",
+      "command": "Command",
+      "field": {
+        "better": "Optional: up or down, the way that is better. It colors the change since yesterday.",
+        "key": "Letters, digits and _ - . :, up to 40 characters. The trend stays with the key.",
+        "label": "The name shown; the key when left out.",
+        "status": "Optional: green or red, for the project as a whole.",
+        "unit": "Optional, shown after the number.",
+        "value": "A number."
+      },
+      "format": "The command prints JSON like this, as its whole output or its last line:",
+      "limits": "At most 12 metrics, and at most 16 KiB of output.",
+      "remove": "Remove command",
+      "removed": "Dashboard command removed",
+      "saved": "Dashboard command saved",
+      "title": "Dashboard command",
+      "warning": "This command runs on this computer as you every 10 minutes while the project has open goals and work isn’t paused, and when you check now, with 60 seconds each time. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too."
+    },
+    "decisions": {
+      "by": {
+        "lead": "The lead",
+        "you": "You"
+      },
+      "chosen": "chosen",
+      "clear": "Clear search",
+      "goal": "This goal",
+      "menu": "See decisions",
+      "more": "Load more",
+      "none": "No decisions yet. When you answer the lead’s questions, or say no answer is needed, they’re kept here.",
+      "notFound": "No decisions with “{text}”",
+      "options": "Options",
+      "outcome": {
+        "answered": "{who} answered",
+        "dismissed": "{who} said no answer was needed",
+        "replied": "{who} replied",
+        "seen": "{who} read it"
+      },
+      "project": "Whole project",
+      "scope": "Show",
+      "search": "Search questions and answers",
+      "title": "Decisions",
+      "unread": "Couldn’t read the decisions"
+    },
+    "disks": {
+      "about": "About disk space",
+      "free": "{size} free",
+      "here": "This computer",
+      "join": ", ",
+      "lowCount": "{count, plural, other {# nearly full}}",
+      "lowSaid": "nearly full",
+      "network": "Network",
+      "of": "of {total}",
+      "others": "Other machines’ disks come from the machine status command: each machine can also report disks (the format is in the command’s settings).",
+      "project": "Project",
+      "rule": "A disk turns amber with under 20 GB and under a tenth of its size free. For the disks of the project’s folders, the startup disk and other machines’ disks, the lead is also told once. It is only a reminder: no work waits for it.",
+      "said": "{name}: {free} free",
+      "saidOf": "{name}: {free} free of {total}",
+      "title": "Disk space"
+    },
     "entry": {
       "daily": "Today",
       "dailyLabel": "Today’s summary",
+      "decisions": "Decisions",
       "machines": "Machines and jobs",
       "machinesRunning": "{count, plural, one {Machines and jobs, # job running} other {Machines and jobs, # jobs running}}"
+    },
+    "flow": {
+      "branch": "Work branch",
+      "branchNone": "Shown once the project’s merge queue reports it",
+      "branchWaiting": "The merge queue hasn’t reported on it yet",
+      "calm": "Nothing is held up",
+      "decide": "For you to decide",
+      "fold": "Hide details",
+      "green": "Green",
+      "label": "Flow",
+      "landed": "{today, plural, one {# task} other {# tasks}} reached the work branch today, {yesterday} yesterday",
+      "more": "{count, plural, other {# more}}",
+      "noWait": "Nothing is waiting",
+      "queue": "In line",
+      "quota": "Weekly usage",
+      "readAt": "As of {time}",
+      "red": "Red",
+      "stages": {
+        "land": "Merged, not in the work branch yet",
+        "lead": "Waiting for the lead",
+        "queue": "In the merge queue",
+        "start": "Waiting to start",
+        "you": "Waiting for you"
+      },
+      "stuck": "Held up most",
+      "stuckAt": "{stage} · {count, plural, one {# task} other {# tasks}} · longest {wait}",
+      "taskWaits": "Waiting for you",
+      "tasks": "{count, plural, one {# task} other {# tasks}}",
+      "today": "Into the work branch today",
+      "unfold": "Show details",
+      "unknown": "Not known yet",
+      "unread": "Couldn’t read how the work flows",
+      "wait": "Average wait",
+      "yesterday": "Yesterday {count}"
     },
     "handIn": {
       "about": "When the project has a merge queue of its own, the lead’s merges run your command instead.",
@@ -88,12 +183,58 @@
       "handInPrints": "The hand-in command may print one line of JSON with an id; a non-zero exit sends the task back.",
       "saved": "Hand-in saved",
       "status": "Status command (optional)",
+      "statusBranch": "It may add “branch”: green when the work branch’s checks pass, red when they fail. Each goal shows it at the top.",
       "statusHint": "Asked now and then for the place in line, verifying, merged or rejected. Without it, you or the lead mark the outcome.",
       "statusPrints": "The status command prints:",
       "title": "Hand-in",
       "turnOff": "Turn hand-in off",
       "turnedOff": "Hand-in is off; merges happen on this computer again",
       "warning": "These commands run on this computer as you and can do anything you can. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too. Only use commands you trust."
+    },
+    "handover": {
+      "about": "When “{title}” goes to another lead or a new conversation, the lead taking over starts from this page.",
+      "answer": "Answered: {answer}",
+      "at": "As of {time}",
+      "dismissed": "Dismissed",
+      "empty": "Nothing to hand over yet",
+      "emptyAbout": "No open tasks, waits or handover notes. A lead taking over starts from the goal itself.",
+      "menu": "Handover page",
+      "none": {
+        "answered": "Nothing answered today.",
+        "asks": "Nothing waits for your reply.",
+        "jobs": "No background jobs running.",
+        "merged": "Nothing merged today.",
+        "tasks": "No open tasks.",
+        "watches": "The lead is not waiting on anything."
+      },
+      "notes": {
+        "none": "No handover notes yet. The lead writes one before it hands over.",
+        "older": "{count, plural, one {# earlier note} other {# earlier notes}}",
+        "title": "Handover notes"
+      },
+      "planned": {
+        "anew": "A new conversation takes over soon",
+        "asked": "The lead was asked for a handover note",
+        "to": "{to} takes over as lead soon",
+        "toAsk": "The lead is asked for a handover note once this turn ends",
+        "until": "Hands over by {time} at the latest",
+        "wait": "Not while the lead is answering or a task is being merged: it waits for that to finish.",
+        "why": {
+          "nearly_full": "The lead has nearly used up its usage.",
+          "record_too_large": "This conversation’s record has grown large."
+        }
+      },
+      "sections": {
+        "answered": "Answered today",
+        "asks": "Waiting for your reply",
+        "jobs": "Background jobs running",
+        "merged": "Merged today",
+        "tasks": "Tasks",
+        "watches": "The lead’s waits and timers"
+      },
+      "title": "Handover page",
+      "unread": "Couldn’t read the handover page",
+      "until": "by {time} at the latest"
     },
     "inbox": {
       "aMember": "A member",
@@ -106,7 +247,8 @@
       "lead_menu": "The lead is stopped at a screen where you choose",
       "lineup": "The lead suggests lineup changes",
       "merge": "Ready to merge, waiting for your OK",
-      "org_settings": "{name} can’t load its organization’s settings",
+      "new_goal": "A lead opened a new goal",
+      "org_settings": "{name} can’t load the settings its organization requires",
       "question": "{name} asks you",
       "report": "A note for you",
       "sign_in": "{name} needs to sign in again"
@@ -115,13 +257,16 @@
       "aTask": "A task",
       "command": "Command",
       "copy": "Copy command",
+      "copyLog": "Copy log file path",
       "detached": "Keeps going after its conversation ends",
       "failed": "Failed, exit code {code}",
       "lead": "Lead",
       "leadOf": "Lead · {goal}",
+      "log": "Log file",
       "noOutput": "No output",
       "none": "Nothing is running in the background.",
       "output": "Command and output",
+      "pid": "Process {pid}",
       "state": {
         "ended": "Done",
         "lost": "Lost track",
@@ -139,6 +284,7 @@
     "machineCommand": {
       "about": "A command that reports on your build and test machines. The lead and members can see the result, read-only.",
       "command": "Command",
+      "disksFormat": "To show their disk space, each machine can also have disks, in bytes:",
       "format": "The command prints JSON like this:",
       "remove": "Remove command",
       "removed": "Machine status command removed",
@@ -148,6 +294,10 @@
     },
     "machines": {
       "busy": "{running} of {slots} busy",
+      "chats": "Members’ conversations on this computer",
+      "chatsAbout": "All projects share them, under a limit of their own apart from your own conversations. A task that finds them all in use waits, and starts when one ends.",
+      "chatsInUse": "{inUse} of {limit} in use",
+      "chatsWaiting": "{count, plural, one {# task waiting} other {# tasks waiting}}",
       "checked": "Checked {time}",
       "editCommand": "Edit command…",
       "for": "{time} so far",
@@ -168,6 +318,16 @@
       "waited": "Waited {time}"
     },
     "notice": {
+      "due": {
+        "overdue": "A question on “{title}” is overdue",
+        "soon": "A question on “{title}” is due soon"
+      },
+      "lead": {
+        "alone": "and no other lead card can take over: add or free another lead card",
+        "fiveHour": "{name} has used {percent}% of its 5-hour usage",
+        "title": "The lead of “{title}” is nearly out of usage",
+        "weekly": "{name} has used {percent}% of its weekly usage"
+      },
       "quota": {
         "fiveHour": "{name}’s 5-hour limit is nearly used up",
         "holds": "new tasks wait until then",
@@ -184,6 +344,27 @@
       "holdShort": "New tasks waiting",
       "startAnyway": "Start anyway",
       "startAnywayFor": "Start new tasks for “{name}” anyway"
+    },
+    "readFolders": {
+      "about": "Members may read the files in these folders without asking first, and never change them: specs, designs or another repository’s docs, say.",
+      "add": "Add a folder",
+      "addButton": "Add",
+      "advisory": "This is a rule the members are told, not a sandbox: technically they could still change these folders. Don’t add folders that hold passwords or keys.",
+      "choose": "Choose folder…",
+      "empty": "No folders yet. Members ask first before reading files elsewhere.",
+      "fixListed": "Remove the folder marked in the list, then try again.",
+      "full": "At most {count} folders.",
+      "keptAs": "Saved as where it really is: {folder}",
+      "missing": "There is no such folder.",
+      "outside": "It must be inside the project’s folders or a shared folder.",
+      "parent": "The path can’t go up with “..”.",
+      "placeholder": "e.g. {example}",
+      "placeholderBare": "The folder’s full path",
+      "relative": "Use the folder’s full path.",
+      "remove": "Remove “{folder}”",
+      "taken": "It is already on the list.",
+      "title": "Folders members may read",
+      "tooLong": "A path can be at most {count} characters."
     },
     "spec": {
       "add": "Add a part",
@@ -219,15 +400,18 @@
       "cleanedAfterMerge": "Cleared after merge",
       "commands": "Member commands",
       "commandsCount": "{count, plural, =0 {None} one {# command} other {# commands}}",
+      "dashboard": "Dashboard command",
       "handIn": "Hand-in",
       "handInOff": "Merged on this computer",
       "handInOn": "Merges run your command",
       "keptAfterMerge": "Kept after merge",
       "machine": "Machine status command",
       "notSet": "Not set",
+      "readFolders": "Folders members may read",
+      "readFoldersCount": "{count, plural, =0 {None} one {# folder} other {# folders}}",
       "set": "Set",
       "spares": "{count, plural, one {# spare} other {# spares}}",
-      "title": "Hand-in, permissions and machines",
+      "title": "Hand-in, permissions, machines and dashboard",
       "worktrees": "Work folders"
     },
     "worktrees": {

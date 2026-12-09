@@ -1,8 +1,6 @@
 //! A task as clients see it, with whose move it is.
 
-use cm_proto::{
-    CrewNext, CrewQuestionTo, CrewTask, CrewTaskState, CrewWait, CrewWaitReason, TeamInput,
-};
+use cm_proto::{CrewNext, CrewTask, CrewTaskState, CrewWait, CrewWaitReason, TeamInput};
 
 use super::{Live, Task};
 
@@ -87,6 +85,7 @@ impl Task {
             review: self.review.clone(),
             standing: self.standing,
             hand_in: self.hand_in.clone(),
+            result: crate::crew::results::result_of(self),
             last_tool: last_tool.clone().filter(|_| is_working),
             last_output_at: last_output_at.filter(|_| is_working),
             build_queue: *build_queue,
@@ -99,7 +98,7 @@ impl Task {
         match self.state {
             CrewTaskState::Working => CrewNext::Member,
             CrewTaskState::Asking => match &self.question {
-                Some(question) if question.to == CrewQuestionTo::You => CrewNext::You,
+                Some(question) if super::is_for_person(question) => CrewNext::You,
                 _ => CrewNext::Lead,
             },
             CrewTaskState::Stopped | CrewTaskState::Done => {
@@ -125,7 +124,7 @@ fn waiting_next(wait: Option<&CrewWait>, about: About) -> CrewNext {
 
 #[cfg(test)]
 mod tests {
-    use cm_proto::{CrewQuestion, CrewWait};
+    use cm_proto::{CrewQuestion, CrewQuestionTo, CrewWait};
     use jiff::Timestamp;
     use pretty_assertions::assert_eq;
 
@@ -157,6 +156,8 @@ mod tests {
                 at: Timestamp::UNIX_EPOCH,
                 command: None,
                 kind: None,
+                summary: None,
+                passed_on: None,
             });
             task.view(about).next
         };

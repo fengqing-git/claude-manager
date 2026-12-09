@@ -23,7 +23,14 @@ import { EngineMark } from './EngineMark';
 import styles from './MemberCard.module.css';
 import { type CardLook, canLead } from './model/cards';
 import { cardSentence, lineWords } from './model/words';
-import { meterSentence, resetShort, valueWords, windowLabel } from './quota/barWords';
+import {
+  meterSentence,
+  readWords,
+  resetShort,
+  runOutShort,
+  valueWords,
+  windowLabel,
+} from './quota/barWords';
 import { CardQuota } from './quota/CardQuota';
 import type { CardWindows } from './quota/quotaBars';
 import { SeatsStepper } from './SeatsStepper';
@@ -106,17 +113,23 @@ export function MemberCard({
   const button = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => button.current as HTMLButtonElement);
   const [isMenuOpen, setMenuOpen] = useState(false);
-  const line = lineWords(t, look, clock);
+  const line = lineWords(t, look, clock, format.list);
   const speedName = useTierLabel(member.worker, speed);
   const bars = [...windows.main, ...windows.extra];
+  const relative = (at: number) => format.relative(at, now);
   const quota = [
-    ...bars.map((bar) =>
-      meterSentence(t, bar, now, format.locale, (at) => format.relative(at, now)),
-    ),
+    ...bars.map((bar) => meterSentence(t, bar, now, format.locale, relative)),
     ...(isHolding ? [t('crewPanels.quota.hold')] : []),
   ];
+  // Each window in full: a stale one's card says when it was read in place of its reset.
   const resets = bars.map((bar) =>
-    [windowLabel(t, bar), valueWords(t, bar), resetShort(t, bar, now, format.locale)]
+    [
+      windowLabel(t, bar),
+      valueWords(t, bar),
+      resetShort(t, bar, now, format.locale),
+      runOutShort(t, bar, now),
+      bar.isStale ? readWords(t, bar, relative) : '',
+    ]
       .filter(Boolean)
       .join(' · '),
   );

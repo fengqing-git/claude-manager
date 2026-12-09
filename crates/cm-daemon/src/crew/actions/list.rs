@@ -1,10 +1,10 @@
 //! Lists of tasks and one task whole.
 
 use cm_proto::{
-    ApiError, CrewEvent, CrewEventKind, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskState,
-    CrewTasksQuery, MAX_CREW_TASK_PAGE,
+    ApiError, CrewEvent, CrewEventKind, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskResult,
+    CrewTaskState, CrewTasksQuery, MAX_CREW_TASK_PAGE,
 };
-use cm_store::CrewTaskFilter;
+use cm_store::{CrewResult, CrewTaskFilter};
 
 use crate::crew::Crew;
 use crate::crew::board::Task;
@@ -57,24 +57,38 @@ impl Crew {
                 "name the project or the goal whose tasks to list",
             ));
         }
-        self.list(Query {
+        let result = query.result.map(|result| match result {
+            CrewTaskResult::Landed => CrewResult::Landed,
+            CrewTaskResult::Unlanded => CrewResult::Unlanded,
+            CrewTaskResult::Unmerged => CrewResult::Unmerged,
+        });
+        let query = Query {
             project: query.project,
             goal: query.goal,
-            states: if query.closed {
-                vec![CrewTaskState::Closed]
-            } else {
-                OPEN.to_vec()
+            states: match (result, query.closed) {
+                (Some(_), _) => Vec::new(),
+                (None, true) => vec![CrewTaskState::Closed],
+                (None, false) => OPEN.to_vec(),
             },
             member: query.member,
             reference: None,
             text: query.text,
             after: query.after,
             limit: query.limit,
-        })
-        .await
+        };
+        self.list_of(query, result).await
     }
 
     pub(in crate::crew) async fn list(&self, query: Query) -> Result<CrewTaskPage, ApiError> {
+        self.list_of(query, None).await
+    }
+
+    /// Like [`Self::list`], only those of `result` when it is given.
+    async fn list_of(
+        &self,
+        query: Query,
+        result: Option<CrewResult>,
+    ) -> Result<CrewTaskPage, ApiError> {
         let before = query
             .after
             .as_deref()
@@ -111,6 +125,7 @@ impl Crew {
             text,
             before,
             limit,
+            result,
         };
         // What was just changed is written before it is read.
         let (records, total) = {

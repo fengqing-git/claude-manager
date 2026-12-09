@@ -26,6 +26,12 @@ function conditionWords(
       return t('crewTask.waits.time', { time: clock(condition.at) });
     case 'file':
       return t('crewTask.waits.file', { path: shownPath(condition.path, folders) });
+    case 'files': {
+      const paths = condition.paths.map((path) => shownPath(path, folders));
+      return paths.length === 1
+        ? t('crewTask.waits.file', { path: paths[0] })
+        : t('crewTask.waits.files', { paths: paths.join(t('common.listSeparator')) });
+    }
     case 'log':
       return t('crewTask.waits.log', {
         path: shownPath(condition.path, folders),

@@ -29,6 +29,8 @@ struct Machine {
     running: Vec<Entry>,
     #[serde(default)]
     queued: Vec<Entry>,
+    #[serde(default)]
+    disks: super::disks::Said,
 }
 
 #[derive(Deserialize)]
@@ -59,27 +61,30 @@ pub(super) async fn run(
         Some(0) => parse(&ran.stdout),
         code => {
             let code = code.map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
-            // Leads and members read it too: a line that looks like a secret is not said.
-            let said = ran
-                .stderr
-                .lines()
-                .rev()
-                .find(|line| !line.trim().is_empty())
-                .map(|line| match crate::teams::secrets::secret_line(line) {
-                    Some(_) => "(its last line looks like it holds a secret and is left out)",
-                    None => line,
-                });
             Err(shown(&format!(
                 "the command ended with {code}: {}",
-                said.unwrap_or("it printed no error")
+                last_said(&ran.stderr).unwrap_or("it printed no error")
             )))
         }
     }
 }
 
+/// The last line a command printed on stderr. Leads and members read it too: a line that looks
+/// like a secret is not said.
+pub(in crate::crew) fn last_said(stderr: &str) -> Option<&str> {
+    stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .map(|line| match crate::teams::secrets::secret_line(line) {
+            Some(_) => "(its last line looks like it holds a secret and is left out)",
+            None => line,
+        })
+}
+
 /// The command and folder are arguments of their own, never written into a script.
 #[cfg(unix)]
-fn shell(command: &str, folder: Option<&str>) -> (PathBuf, Vec<String>) {
+pub(in crate::crew) fn shell(command: &str, folder: Option<&str>) -> (PathBuf, Vec<String>) {
     let shell = if cfg!(target_os = "macos") {
         "/bin/zsh"
     } else {
@@ -91,7 +96,7 @@ fn shell(command: &str, folder: Option<&str>) -> (PathBuf, Vec<String>) {
 }
 
 #[cfg(windows)]
-fn shell(command: &str, _folder: Option<&str>) -> (PathBuf, Vec<String>) {
+pub(in crate::crew) fn shell(command: &str, _folder: Option<&str>) -> (PathBuf, Vec<String>) {
     let args = ["-NoProfile", "-NonInteractive", "-Command", command];
     (
         PathBuf::from("powershell.exe"),
@@ -110,6 +115,7 @@ pub(super) fn parse(stdout: &str) -> Result<Vec<CrewMachine>, String> {
             slots: machine.slots,
             running: entries(machine.running),
             queued: entries(machine.queued),
+            disks: machine.disks.disks(),
         })
         .collect())
 }

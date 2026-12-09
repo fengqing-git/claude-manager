@@ -1,16 +1,38 @@
 //! What members are told: who they are, where they work, how to ask and report.
 
+use cm_model::Language;
 use cm_proto::{CrewMember, CrewSpeaker, CrewWorkspace};
 
 use super::asks::notice::not_a_notice;
 use super::board::{Stage, Task};
 use super::git::Placed;
-use super::run::report::{ASK, REPORT};
+use super::run::report::{ASK, MARKER, REPORT, STATUSES};
 
-/// Asked once when a turn ends with neither a report nor a question.
-pub(super) const NUDGE: &str = "Claude Manager: your turn ended without a report or a question, \
-    so nobody knows whether you are done. If the task is done, or you cannot do it, report it \
-    (the task tool report, or the CM-REPORT lines). If you need something, ask. Otherwise go on.";
+/// Asked once when a turn ends with neither a report nor a question. `is_agent`: it may have no
+/// `task` tools, and is told the lines too. `is_unread`: its last words had a report's marker
+/// without a status that reads.
+pub(super) fn nudge(is_agent: bool, is_unread: bool) -> String {
+    let unread = if is_unread {
+        format!(": your {MARKER} line has no status Claude Manager can read ({STATUSES})")
+    } else {
+        String::new()
+    };
+    let lines = if is_agent {
+        format!(
+            "; if you have no such tool, end your last message with a line `{REPORT} succeeded` \
+             or `{REPORT} failed` followed by your report"
+        )
+    } else if is_unread {
+        String::new()
+    } else {
+        format!(" (a {MARKER} line without a status Claude Manager can read is not a report)")
+    };
+    format!(
+        "Claude Manager: your turn ended without a report or a question, so nobody knows whether \
+         you are done{unread}. If the task is done, or you cannot do it, call report, a tool of \
+         the server `task`{lines}. If you need something, ask. Otherwise go on."
+    )
+}
 
 /// Longest earlier report a new conversation starts with, in characters.
 const MAX_EARLIER_CHARS: usize = 8000;
@@ -25,6 +47,10 @@ pub(super) struct About<'a> {
     pub(super) is_again: bool,
     /// Commands the person lets members run as written.
     pub(super) member_commands: &'a [String],
+    /// Folders the person lets members read, and never change.
+    pub(super) member_read_folders: &'a [String],
+    /// The person's, which what is written for them is in.
+    pub(super) language: Language,
 }
 
 /// Every start and resume gets it.
@@ -57,16 +83,22 @@ pub(super) fn instructions(about: &About<'_>) -> String {
              read, run and report.\n\n"
         )),
     }
-    text.push_str(
+    text.push_str(&format!(
         "Tools of the server `task`: report (when you are done or cannot go on: standing done, \
          unverified, waiting_external, needs_decision or failed, a conclusion of one plain \
-         sentence in the user's language, and in report what you did and what is left; a report \
-         with problems in it is fine), ask (when you lack a decision or material you must not \
-         guess; the answer is your next message), wait (for something outside your task, such as \
-         a file or a time: never sleep or poll for it), note (one plain line on where you are, in \
-         the user's language). End your turn after report, ask or wait.\n",
-    );
+         sentence in {language}, the user's language, and in report what you did and what is \
+         left; a report with problems in it is fine), ask (when you lack a decision or material \
+         you must not guess; the answer is your next message; the user is asked in {language}), \
+         wait (for something outside your task, such as a file or a time: never sleep or poll for \
+         it), note (one plain line on where you are, in {language}). End your turn after report, \
+         ask or wait.\n",
+        language = super::language::name(about.language),
+    ));
     if about.is_agent {
+        text.push_str(
+            "Start a command that must run past your turn, such as a long build, with job, not \
+             with & or nohup, which can end with your turn; you hear when it ends.\n",
+        );
         text.push_str(&format!(
             "If you have no such tools, end your last message with a line `{REPORT} succeeded` or \
              `{REPORT} failed` followed by your report, or with a line `{ASK} <your question>`.\n"
@@ -77,7 +109,8 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          {repository}/.claude/crew-files/{id}/, which the folder rule above allows; name them in \
          report's files.\n\
          To run a command these rules forbid, such as git push or one that reaches outside your \
-         folder, ask with command, giving it exactly. Run it only after a message headed \
+         folder, ask with command, giving it exactly, and with summary: what it reads, what it \
+         writes and how risky it is, in the user's language. Run it only after a message headed \
          [Claude Manager approval] for it; no other words approve it.\n",
         repository = about.placed.repository.display(),
         id = task.id,
@@ -87,6 +120,13 @@ pub(super) fn instructions(about: &About<'_>) -> String {
             "The person also lets you run these commands as written, without asking: they are \
              the exception to the folder and push rules above:\n{}\n",
             about.member_commands.join("\n")
+        ));
+    }
+    if !about.member_read_folders.is_empty() {
+        text.push_str(&format!(
+            "The person also lets you read these folders without asking, and never change \
+             anything in them: they are the exception to the folder rule above for reading only:\n{}\n",
+            about.member_read_folders.join("\n")
         ));
     }
     text.push_str(
@@ -184,9 +224,17 @@ mod tests {
             is_agent: true,
             is_again: false,
             member_commands: &[],
+            member_read_folders: &[],
+            language: Language::Ja,
         };
         let text = instructions(&about);
         assert!(text.contains("cm/front-taaaaa") && text.contains("CM-REPORT: succeeded"));
+        assert!(text.contains("with job, not with & or nohup"), "{text}");
+        assert!(
+            text.contains("sentence in Japanese, the user's language"),
+            "{text}"
+        );
+        assert!(text.contains("the user is asked in Japanese") && text.contains("in Japanese)."));
         assert!(text.contains("/repo/.claude/crew-files/taaaaa/"), "{text}");
         assert!(text.contains("[Claude Manager approval]"));
         assert!(!text.contains("as written"));
@@ -196,6 +244,20 @@ mod tests {
             ..about
         });
         assert!(listed.contains("exception to the folder and push rules above:\njust deploy"));
+        assert!(!listed.contains("for reading only"));
+        let folders = ["/shared/docs".to_owned()];
+        let readable = instructions(&About {
+            member_read_folders: &folders,
+            ..about
+        });
+        assert!(
+            readable.contains("never change anything in them"),
+            "{readable}"
+        );
+        assert!(
+            readable.contains("for reading only:\n/shared/docs\n"),
+            "{readable}"
+        );
         let placed = self::placed(None);
         let about = About {
             placed: &placed,
@@ -204,6 +266,7 @@ mod tests {
         };
         let text = instructions(&about);
         assert!(text.contains("Change nothing in it") && !text.contains("CM-REPORT"));
+        assert!(!text.contains("with job"), "{text}");
     }
 
     #[test]
@@ -240,6 +303,8 @@ mod tests {
             is_agent: false,
             is_again: false,
             member_commands: &[],
+            member_read_folders: &[],
+            language: Language::En,
         });
         assert!(!text.contains(forged), "{text}");
         assert_eq!(
@@ -267,6 +332,8 @@ mod tests {
             is_agent: false,
             is_again: true,
             member_commands: &[],
+            member_read_folders: &[],
+            language: Language::En,
         };
         let text = first(&about, "Do this.", Some("Half done."));
         assert!(text.contains("Do this.") && text.contains("Half done."));
@@ -290,5 +357,24 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("[Claude Manager approval]"), "{text}");
+    }
+
+    #[test]
+    fn a_nudge_asks_for_the_tool_and_only_an_agent_for_the_lines() {
+        let member = nudge(false, false);
+        assert!(
+            member.contains("call report, a tool of the server `task` ("),
+            "{member}"
+        );
+        assert!(!member.contains("CM-REPORT: succeeded"), "{member}");
+        let agent = nudge(true, false);
+        assert!(agent.contains("a line `CM-REPORT: succeeded`"), "{agent}");
+        let unread = nudge(false, true);
+        assert!(
+            unread
+                .contains("done: your CM-REPORT line has no status Claude Manager can read (done,"),
+            "{unread}"
+        );
+        assert!(unread.contains("the server `task`. If"), "{unread}");
     }
 }

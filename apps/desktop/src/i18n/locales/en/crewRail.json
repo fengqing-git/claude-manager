@@ -7,7 +7,15 @@
       "stopped": "Stopped",
       "asking": "Asking the lead",
       "waiting": "Waiting",
-      "done": "Done"
+      "done": "Closed"
+    },
+    "results": {
+      "label": "Filter by result",
+      "landed": "In the work branch",
+      "unlanded": "Done, not accepted",
+      "unmerged": "Closed unmerged",
+      "chip": "{name}, {count, plural, one {# task} other {# tasks}}",
+      "none": "No matching tasks here"
     },
     "group": {
       "label": "{group}, {count, plural, one {# task} other {# tasks}}",
@@ -108,8 +116,8 @@
       "chats": "Too many conversations are open; it starts when there is room"
     },
     "problem": {
-      "orgSettings": "Blocked by its organization’s settings",
-      "orgSettingsNamed": "{name} is blocked by its organization’s settings"
+      "orgSettings": "Can’t load the settings its organization requires",
+      "orgSettingsNamed": "{name} can’t load the settings its organization requires"
     },
     "wait": {
       "quota": "{name} is nearly out of quota",
@@ -119,6 +127,7 @@
       "handInUnknown": "Waiting for an earlier hand-in to merge",
       "time": "Waiting until {time}",
       "file": "Waiting for {name} to appear",
+      "files": "Waiting for {name} or {count, plural, one {# other file} other {# other files}} to appear",
       "log": "Waiting for “{text}” in {name}",
       "process": "Waiting for a program to end",
       "job": "Waiting for a background job",
@@ -134,7 +143,7 @@
     "stop": {
       "cause": {
         "open_elsewhere": "Its conversation is open elsewhere",
-        "org_settings": "Its organization’s settings block it",
+        "org_settings": "Couldn’t load the settings its organization requires",
         "chats_full": "Too many conversations are open",
         "context_full": "Its conversation grew too long",
         "disk_full": "The disk is full",
@@ -214,6 +223,7 @@
         "authorize": "Authorization",
         "org_settings": "Organization settings",
         "lead_menu": "The lead’s menu",
+        "new_goal": "New goal",
         "chat_card": "The lead is waiting"
       },
       "notCommand": "It isn’t asking to run a command, so there is nothing to approve",
@@ -221,12 +231,24 @@
         "answered": "Answered",
         "approved": "Approved",
         "denied": "Not approved",
+        "approvedAlways": "Approved, along with the same command later in this task",
         "dismissed": "Dismissed",
+        "renamed": "Renamed",
+        "archived": "Archived",
+        "unarchived": "Unarchived",
         "landing": "Merging",
         "handedIn": "Handed in"
       },
       "send": "Send",
       "recommended": "Suggested",
+      "urgency": {
+        "high": "Urgent",
+        "low": "No rush"
+      },
+      "due": {
+        "by": "Due {time}, {left} left",
+        "overdue": "Was due {time}, {late} ago"
+      },
       "more": "More",
       "less": "Less",
       "openTask": "Open the task",
@@ -259,10 +281,17 @@
       "menuText": "The lead waits for you to pick from a menu",
       "openChat": "Open the conversation",
       "cardText": "A card in the lead’s conversation waits for you",
+      "newGoalText": "The lead of “{from}” opened a new goal",
+      "newGoalTextBare": "A lead opened a new goal",
+      "openGoal": "Open",
+      "rename": "Rename",
+      "archive": "Archive",
+      "undo": "Undo",
+      "renameLabel": "Goal name",
       "toLineup": "Open the lineup",
       "authorizeText": "{name} needs your authorization once",
       "signedOutText": "{name} needs to sign in again",
-      "orgSettingsText": "{name} can’t load its organization’s required settings; it tries again by itself",
+      "orgSettingsText": "{name} can’t load the settings its organization requires. Usually its network or proxy can’t reach Anthropic, or it needs to sign in again; otherwise ask the organization’s admin. It tries again by itself, or press Try now.",
       "gone": "“{title}” was dealt with elsewhere, so what you typed wasn’t sent",
       "goneBare": "That was dealt with elsewhere, so what you typed wasn’t sent"
     },

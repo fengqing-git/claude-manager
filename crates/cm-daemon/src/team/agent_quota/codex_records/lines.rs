@@ -103,6 +103,13 @@ pub(super) fn windows(rate_limits: &Map<String, Value>, at: Timestamp) -> Vec<Wi
             windows.push(window);
         }
     }
+    // Credits left carry the account past every window.
+    if super::super::window::runs_on_credits(rate_limits.get("credits")) {
+        for window in &mut windows {
+            window.is_limited = false;
+        }
+        return windows;
+    }
     let is_reached = matches!(
         rate_limits.get("rate_limit_reached_type"),
         Some(Value::String(reached)) if !reached.is_empty()

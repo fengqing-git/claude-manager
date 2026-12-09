@@ -1,0 +1,48 @@
+/* A goal a lead opened: its title first, whose lead opened it under it. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--crew-text);
+  font: 600 13px / 1.45 var(--font-ui);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.from {
+  margin: 0;
+  color: var(--crew-text-3);
+  font: 400 12px / 1.5 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+/* The new name takes the title's place, as wide as the card. */
+.field {
+  margin-bottom: 3px;
+  animation: var(--motion-fade-in);
+}
+
+.field input {
+  font-weight: 560;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  animation: var(--motion-fade-in);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field,
+  .foot {
+    animation: none;
+  }
+}

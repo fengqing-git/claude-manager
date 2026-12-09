@@ -3,6 +3,8 @@
 
 mod agents;
 mod chats;
+mod families;
+mod forecast;
 mod hold;
 mod quota;
 mod sign_in;
@@ -27,9 +29,12 @@ use self::sign_in::is_persons;
 use super::board::record::{from_word, word};
 use super::engine::ORG_SETTINGS_DETAIL;
 use super::{Crew, State};
+use crate::team::quota::Standing;
 
 /// How long a worker rests when nothing says when its limit resets.
 const UNKNOWN_REST: SignedDuration = SignedDuration::from_hours(1);
+/// A rest that readings since say is over is tried again at most this often.
+const READ_AGAIN: SignedDuration = SignedDuration::from_mins(30);
 /// Waits before a worker that cannot work is checked again: longer each time it still cannot.
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const LAST_CHECK: Duration = Duration::from_secs(30 * 60);
@@ -53,10 +58,11 @@ pub(super) struct Worker {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// `shown`: the reset its limit named.
+    /// `shown`: the reset its limit named; `since`: when it began.
     Resting {
         until: Timestamp,
         shown: Option<Timestamp>,
+        since: Timestamp,
     },
     /// It rested for a limit whose end nobody named: one of its tasks tries first, and the rest
     /// go on once that got somewhere.
@@ -124,6 +130,7 @@ pub(super) fn recall(records: Vec<CrewWorkerStateRecord>) -> HashMap<SignIn, Wor
                 Kind::Resting {
                     until: record.until.unwrap_or(record.since + UNKNOWN_REST),
                     shown: record.until,
+                    since: record.since,
                 }
             } else {
                 Kind::Unavailable {
@@ -157,7 +164,7 @@ impl Crew {
     ) -> Option<Option<Timestamp>> {
         if let Some(Kind::Unavailable {
             is_trying: false, ..
-        }) = state.workers.get(sign_in).map(|found| found.kind)
+        }) = state.workers.get(&sign_in.base()).map(|found| found.kind)
         {
             return Some(None);
         }
@@ -171,22 +178,55 @@ impl Crew {
         sign_in: &SignIn,
         now: Timestamp,
     ) -> Option<Option<Timestamp>> {
-        if let Some(Kind::Resting { until, shown }) =
-            state.workers.get(sign_in).map(|found| found.kind)
+        let resting = |sign_in: &SignIn| match state.workers.get(sign_in).map(|found| found.kind) {
             // Without a known end it rests until one task is let through.
-            && (until > now || shown.is_none())
-        {
-            return Some(shown);
+            Some(Kind::Resting { until, shown, .. }) if until > now || shown.is_none() => {
+                Some(shown)
+            }
+            _ => None,
+        };
+        // A rest of the whole agent holds each of its model families too.
+        let rest = resting(sign_in).or_else(|| {
+            sign_in
+                .family
+                .is_some()
+                .then(|| resting(&sign_in.base()))
+                .flatten()
+        });
+        if rest.is_some() {
+            return rest;
         }
         // An account's readings are Claude Code's own sign-in's.
         if sign_in.is_second {
             return None;
         }
-        let (_, until) = match &sign_in.worker {
-            TeamMemberRef::Account(account) => self.team.standing(*account).limited,
-            TeamMemberRef::Agent(agent) => self.team.agent_standing(agent, now).limited,
-        }?;
+        let (_, until) = self.read_limits(sign_in, now).limited?;
         (until > now).then_some(Some(until))
+    }
+
+    /// What `sign_in`'s readings say of the windows that limit it.
+    fn read_limits(&self, sign_in: &SignIn, now: Timestamp) -> Standing {
+        match &sign_in.worker {
+            TeamMemberRef::Account(account) => self.team.standing(*account),
+            TeamMemberRef::Agent(agent) => {
+                self.team
+                    .agent_limits(agent, sign_in.family.as_deref(), now)
+            }
+        }
+    }
+
+    /// Whether readings taken after `since` say `sign_in` is at no limit: its rest may be over
+    /// before the reset it named, as when its account got more usage or is another one now.
+    fn is_read_free(&self, sign_in: &SignIn, since: Timestamp, now: Timestamp) -> bool {
+        if sign_in.is_second {
+            return false;
+        }
+        let standing = self.read_limits(sign_in, now);
+        standing.limited.is_none()
+            && standing
+                .windows
+                .iter()
+                .any(|reading| reading.observed_at > since)
     }
 
     /// The worker is at its usage limit, until it resets when that is known.
@@ -197,6 +237,8 @@ impl Crew {
         detail: &str,
     ) {
         let record = self.note_limited(sign_in, until, detail);
+        // It reached its service, so it is signed in: its usage is read while it rests.
+        self.team.note_agent_sign_in(&sign_in.worker, true);
         self.keep_worker(record).await;
     }
 
@@ -221,6 +263,7 @@ impl Crew {
                 kind: Kind::Resting {
                     until: until.unwrap_or(now + UNKNOWN_REST),
                     shown: until,
+                    since: now,
                 },
                 detail: detail.to_owned(),
                 told,
@@ -256,6 +299,8 @@ impl Crew {
         problem: CrewProblem,
         detail: &str,
     ) -> CrewWorkerStateRecord {
+        // Trouble is the whole agent's, whatever model its task ran.
+        let sign_in = &sign_in.base();
         let now = Timestamp::now();
         let record = {
             let mut state = self.state();
@@ -344,6 +389,12 @@ impl Crew {
         self.worker_held(sign_in, |kind| {
             matches!(kind, Kind::Unavailable { .. } | Kind::Trying)
         });
+        // Its agent got somewhere: what held the agent as a whole is over too.
+        if sign_in.family.is_some() {
+            self.worker_held(&sign_in.base(), |kind| {
+                matches!(kind, Kind::Unavailable { .. } | Kind::Trying)
+            });
+        }
     }
 
     /// Its model answered in the middle of a turn: it is at no limit any more, and has the
@@ -428,12 +479,21 @@ impl Crew {
         if let TeamMemberRef::Account(account) = worker {
             sign_ins.push(SignIn::second_of(account));
         }
+        sign_ins.extend(self.state().capacity.quota.families_of(&worker));
         // "Start anyway" for what is nearly full, noted from the readings before they lift.
         for sign_in in &sign_ins {
             self.start_anyway(sign_in).await;
         }
         self.team.lift_readings(&worker).await;
-        for sign_in in sign_ins {
+        // Each of its model families' rests too.
+        let kept: Vec<SignIn> = self
+            .state()
+            .workers
+            .keys()
+            .filter(|sign_in| sign_in.worker == worker)
+            .cloned()
+            .collect();
+        for sign_in in kept {
             if self.state().workers.remove(&sign_in).is_some() {
                 self.forget_worker_state(&sign_in);
             }
@@ -446,6 +506,67 @@ impl Crew {
         self.watch_quota().await;
         self.pass().await;
         self.workers().await
+    }
+
+    /// A 監工's `members` with `wake`: a worker at a usage limit is read as not yet read, and
+    /// one of its tasks (one of each model family's) tries now; the rest follow once that got
+    /// somewhere. What is nearly full still holds it, and trouble stays the person's.
+    pub(in crate::crew) async fn wake_worker(self: &Arc<Self>, worker: &TeamMemberRef) -> bool {
+        let now = Timestamp::now();
+        let is_read_limited = match worker {
+            TeamMemberRef::Account(account) => self.team.standing(*account).limited.is_some(),
+            TeamMemberRef::Agent(agent) => self
+                .team
+                .agent_standing(agent, now)
+                .windows
+                .iter()
+                .any(|reading| reading.is_limited),
+        };
+        let woken: Vec<SignIn> = {
+            let mut state = self.state();
+            let mut woken = Vec::new();
+            for (sign_in, found) in &mut state.workers {
+                if sign_in.worker == *worker && matches!(found.kind, Kind::Resting { .. }) {
+                    found.kind = Kind::Trying;
+                    woken.push(sign_in.clone());
+                }
+            }
+            let base = SignIn::from(worker);
+            if is_read_limited && !state.workers.contains_key(&base) {
+                state.workers.insert(
+                    base.clone(),
+                    Worker {
+                        kind: Kind::Trying,
+                        detail: String::new(),
+                        told: HashSet::new(),
+                    },
+                );
+                woken.push(base);
+            }
+            woken
+        };
+        if woken.is_empty() {
+            return false;
+        }
+        tracing::info!(worker = %worker.key(), "a 監工 has a resting worker try now");
+        self.team.lift_readings(worker).await;
+        for sign_in in &woken {
+            // Kept as resting no more: a limit met again is kept anew.
+            let (store, key) = (self.store.clone(), sign_in.key());
+            let _ = store
+                .call(move |store| store.clear_crew_worker_state(&key))
+                .await;
+        }
+        self.publish_tasks_of_worker(worker);
+        self.tell_workers();
+        if let TeamMemberRef::Account(account) = worker
+            && let Some(lead) = self.lead()
+        {
+            lead.try_again(*account);
+        }
+        self.watch_quota().await;
+        self.pass().await;
+        true
     }
 
     /// Looks whether workers that could not work can again, and whether rests are over.
@@ -474,8 +595,22 @@ impl Crew {
                     Kind::Resting {
                         until,
                         shown: Some(_),
+                        ..
                     } if *until <= now => rested.push(worker.clone()),
-                    Kind::Resting { until, shown: None } if *until <= now => {
+                    Kind::Resting {
+                        until, shown: None, ..
+                    } if *until <= now => {
+                        found.kind = Kind::Trying;
+                        trying.push(worker.clone());
+                    }
+                    // Read since at no limit: one of its tasks tries before the reset it named.
+                    Kind::Resting { since, .. }
+                        if *since + READ_AGAIN <= now && self.is_read_free(worker, *since, now) =>
+                    {
+                        tracing::info!(
+                            worker = %worker.key(),
+                            "a resting worker's usage reads as available again"
+                        );
                         found.kind = Kind::Trying;
                         trying.push(worker.clone());
                     }

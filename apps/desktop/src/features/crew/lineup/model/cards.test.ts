@@ -77,6 +77,42 @@ describe('how a card stands', () => {
     });
   });
 
+  it('rests for its model family alone while its agent works on, and only the cards in it', () => {
+    const until = new Date(NOW + 65 * 60_000).toISOString();
+    const familyRests = [
+      { family: 'Claude/GPT', until, cards: [crewIds.test], others: ['Gemini'] },
+    ];
+    const working: Partial<CrewWorker> = { state: 'ready', until: undefined, familyRests };
+    expect(look(member(crewIds.test), working)).toMatchObject({
+      state: 'resting',
+      waiting: 3,
+      line: { kind: 'resting', until, family: { name: 'Claude/GPT', others: ['Gemini'] } },
+    });
+    // Another card of the same agent, whose tasks run in Gemini, goes on as it was.
+    expect(look(member(crewIds.test, { id: 'm9gemi' }), working)).toMatchObject({
+      state: 'ready',
+      line: { kind: 'ready' },
+    });
+  });
+
+  it('says of a family’s rest only what it knows, and lets its worker’s rest or a hold come first', () => {
+    const familyRests = [
+      {
+        family: 'Claude/GPT',
+        until: new Date(NOW - 60_000).toISOString(),
+        cards: [crewIds.test],
+      },
+    ];
+    expect(look(member(crewIds.test), { state: 'ready', familyRests }).line).toEqual({
+      kind: 'resting',
+      family: { name: 'Claude/GPT', others: [] },
+    });
+    expect(look(member(crewIds.test), { familyRests }).line).not.toHaveProperty('family');
+    expect(
+      look(member(crewIds.test, { isHeld: true }), { state: 'ready', familyRests }).state,
+    ).toBe('held');
+  });
+
   it('names what keeps it from working, or that it is gone', () => {
     expect(
       look(member(crewIds.research), { state: 'unavailable', problem: 'signed_out' }),
@@ -105,6 +141,109 @@ describe('how a card stands', () => {
         now: NOW,
       }).state,
     ).toBe('unknown');
+  });
+});
+
+describe('what a card says it is stuck on', () => {
+  const AT = new Date(NOW - 30 * 60_000).toISOString();
+  const research = member(crewIds.research);
+
+  function taskOf(
+    id: string,
+    patch: Partial<CrewTask> & Pick<CrewTask, 'state' | 'next'>,
+  ): CrewTask {
+    return {
+      id,
+      goal: 'o1role',
+      project: crewIds.app,
+      title: id,
+      member: crewIds.research,
+      memberName: research.name,
+      worker: research.worker,
+      workerName: research.workerName,
+      workspace: 'own',
+      input: { isLive: true, canContinue: true },
+      createdAt: AT,
+      since: AT,
+      ...patch,
+    };
+  }
+
+  const toLead = taskOf('tlead', {
+    state: 'asking',
+    next: 'lead',
+    question: { id: 'q8', text: 'May I?', to: 'lead', at: AT, kind: 'command', command: 'pnpm i' },
+  });
+  const toYou = taskOf('tyou', {
+    state: 'asking',
+    next: 'you',
+    question: { id: 'q9', text: 'Which one?', to: 'you', at: AT },
+  });
+  const atWork = taskOf('twork', { state: 'working', next: 'member', title: '寫測試' });
+  const onFile = taskOf('tfile', {
+    state: 'waiting',
+    next: 'itself',
+    since: new Date(NOW - 5 * 60_000).toISOString(),
+    wait: { reason: 'condition', condition: { kind: 'files', paths: ['/a/a.done', '/a/b.done'] } },
+  });
+  const onTime = taskOf('ttime', {
+    state: 'waiting',
+    next: 'itself',
+    since: new Date(NOW - 50 * 60_000).toISOString(),
+    wait: { reason: 'condition', condition: { kind: 'time', at: AT } },
+  });
+
+  it('says where its first task stands in the build queue, beside its title', () => {
+    const at = (id: string) =>
+      tasks.map((each) => (each.id === id ? { ...each, buildQueue: 2 } : each));
+    expect(look(member(crewIds.backend), {}, at('t00003')).line).toEqual({
+      kind: 'doing',
+      title: '登入狀態與權杖更新',
+      more: 1,
+      buildQueue: 2,
+    });
+    // Another task's place is not the one the card shows.
+    expect(look(member(crewIds.backend), {}, at('t00004')).line).toEqual({
+      kind: 'doing',
+      title: '登入狀態與權杖更新',
+      more: 1,
+    });
+  });
+
+  it('says a task waits for the lead to decide on a command while nothing is at work', () => {
+    expect(look(research, {}, [toLead])).toMatchObject({
+      state: 'ready',
+      line: { kind: 'approval' },
+    });
+    // A question for the lead that runs nothing says no more than that it is free.
+    const question = { id: 'q7', text: 'Which way?', to: 'lead', at: AT } as const;
+    expect(look(research, {}, [{ ...toLead, question }]).line).toEqual({ kind: 'ready' });
+    expect(look(research, {}, [toLead, atWork]).line).toMatchObject({
+      kind: 'doing',
+      title: '寫測試',
+    });
+    expect(look(research, {}, [toLead, toYou]).line).toEqual({ kind: 'asking' });
+  });
+
+  it('says what its tasks wait for, the longest waiting first, while nothing is at work', () => {
+    expect(look(research, {}, [onFile, onTime])).toMatchObject({
+      state: 'ready',
+      line: { kind: 'condition', condition: { kind: 'time', at: AT }, more: 1 },
+    });
+    expect(look(research, {}, [onFile]).line).toEqual({
+      kind: 'condition',
+      condition: { kind: 'files', paths: ['/a/a.done', '/a/b.done'] },
+      more: 0,
+    });
+    expect(look(research, {}, [onFile, toLead]).line).toEqual({ kind: 'approval' });
+    expect(look(research, {}, [onFile, atWork]).line).toMatchObject({ kind: 'doing' });
+  });
+
+  it('still says first that it is held, gone or resting', () => {
+    const stuck = [onFile, toLead];
+    expect(look(member(crewIds.research, { isHeld: true }), {}, stuck).line.kind).toBe('held');
+    expect(look(research, null, stuck).line).toEqual({ kind: 'problem', problem: 'gone' });
+    expect(look(research, { state: 'resting' }, stuck).line.kind).toBe('resting');
   });
 });
 

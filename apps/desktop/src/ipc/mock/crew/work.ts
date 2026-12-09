@@ -1,7 +1,8 @@
 // The mock's answers on goals and tasks.
+import { MAX_GOAL_TITLE_CHARS } from '@/features/crew/lineup/model/limits';
 import type { CrewGoal, CrewSent, CrewTask } from '../../types';
 import { leadChatsOf } from './leadChats';
-import { type CrewState, type Handlers, missing, refused } from './state';
+import { type CrewState, type Handlers, missing, refused, resultOf } from './state';
 
 const LEFT_BEHIND =
   'it had changes that were not committed: they are committed on cm/sign-in-t00002, which stays';
@@ -12,6 +13,27 @@ const copy = <T>(value: T): T => structuredClone(value);
 function searched(crew: CrewState, task: CrewTask): string {
   const { id, ref, title, summary, scope } = task;
   return [id, ref, title, summary, crew.specs.get(id), ...(scope ?? [])].join(' ');
+}
+
+/** A goal's title as the daemon takes it: one line, trimmed, of at most 80 characters. */
+function goalTitle(text: string): string {
+  const title = text.trim();
+  if (title === '') throw refused('invalid_request', 'title is empty', { reason: 'empty' });
+  if (Array.from(title).length > MAX_GOAL_TITLE_CHARS) {
+    throw refused('invalid_request', 'title is too long', { reason: 'too_long' });
+  }
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what is looked for.
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(title)) {
+    throw refused('invalid_request', 'title has control characters', { reason: 'control' });
+  }
+  return title;
+}
+
+/** Named, put away or spoken to by the person, a goal a 監工 opened needs no notice any more. */
+function seenNewGoal(goal: CrewGoal): void {
+  const rest = goal.asks?.filter((ask) => ask.kind !== 'new_goal') ?? [];
+  if (rest.length > 0) goal.asks = rest;
+  else delete goal.asks;
 }
 
 /** What a conversation would never take is refused before anything waits for it. */
@@ -52,7 +74,16 @@ export function workHandlers(crew: CrewState) {
                 { key: 'first', text, ...(images ? { images: images.length } : {}), at },
               ],
             }),
-        counts: { needsYou: 0, working: 0, waiting: 0, forLead: 0, closed: 0 },
+        counts: {
+          needsYou: 0,
+          working: 0,
+          waiting: 0,
+          forLead: 0,
+          closed: 0,
+          landed: 0,
+          unlanded: 0,
+          unmerged: 0,
+        },
         createdAt: at,
         updatedAt: at,
       };
@@ -82,16 +113,18 @@ export function workHandlers(crew: CrewState) {
         if (goal.chat) leadChatsOf(crew.runtime).hear(goal.chat.session, text, images, key);
         else crew.delays.keep(goal, key, text, images);
       }
+      seenNewGoal(goal);
       return crew.changedGoal(goal);
     },
     'crew.updateGoal': ({ goal: id, title, isArchived }) => {
       const goal = crew.goal(id);
-      if (title !== undefined) goal.title = title;
+      if (title !== undefined) goal.title = goalTitle(title);
       if (isArchived === true) {
         goal.isArchived = true;
         goal.state = 'idle';
         delete goal.chat;
       } else if (isArchived === false) delete goal.isArchived;
+      seenNewGoal(goal);
       return crew.changedGoal(goal);
     },
     'crew.stopGoal': ({ goal: id }) => {
@@ -105,22 +138,27 @@ export function workHandlers(crew: CrewState) {
     },
     'crew.landGoal': ({ goal: id }) => {
       const goal = crew.goal(id);
+      const at = crew.runtime.timestamp();
       goal.landing = {
         state: 'landed',
         into: goal.landing?.into ?? 'main',
         ahead: 0,
         commit: 'b7d31f2',
-        at: crew.runtime.timestamp(),
+        at,
         by: 'user',
       };
+      crew.landed(goal, at);
       return crew.changedGoal(goal);
     },
-    'crew.tasks': ({ project, goal, text, closed, after, limit }) => {
+    'crew.tasks': ({ project, goal, text, closed, result, after, limit }) => {
       const found = crew.tasks
         .filter(
           (task) =>
             (goal ? task.goal === goal : !project || task.project === project) &&
-            (task.state === 'closed') === (closed ?? false) &&
+            // A result is of open tasks and closed ones alike.
+            (result
+              ? resultOf(task) === result
+              : (task.state === 'closed') === (closed ?? false)) &&
             (!text || searched(crew, task).includes(text)),
         )
         .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));

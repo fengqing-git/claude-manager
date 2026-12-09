@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cm_model::InstanceId;
-use cm_proto::TeamHandoverCause;
+use cm_proto::{CrewHandoverNote, TeamHandoverCause};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +54,12 @@ pub(super) struct Handover {
     /// conversation, unless that cannot come along.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) unanswered: Vec<String>,
+    /// What the lead it leaves wrote for the next one, asked before a planned switch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) note: Option<CrewHandoverNote>,
+    /// The id of the lead card a planned switch goes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) to: Option<String>,
 }
 
 /// Why the goal's conversation is to be left for a new one.
@@ -64,13 +70,15 @@ pub(super) enum Anew {
     Asked,
     /// Its record is too large to take up again.
     TooLarge,
+    /// Its record grew past the size the person is warned at: it is left ahead.
+    Large,
 }
 
 impl Anew {
     pub(super) fn cause(self) -> TeamHandoverCause {
         match self {
             Self::Asked => TeamHandoverCause::StartedAnew,
-            Self::TooLarge => TeamHandoverCause::RecordTooLarge,
+            Self::TooLarge | Self::Large => TeamHandoverCause::RecordTooLarge,
         }
     }
 }
@@ -598,6 +606,13 @@ mod tests {
             cause: Some(TeamHandoverCause::FiveHourLimit),
             is_interrupted: true,
             unanswered: vec!["And Safari?".into()],
+            note: Some(CrewHandoverNote {
+                text: "The login form is half done.".into(),
+                by: "監工".into(),
+                at: jiff::Timestamp::UNIX_EPOCH,
+                cause: TeamHandoverCause::NearlyFull,
+            }),
+            to: Some("mpers1".into()),
         };
         change(&folder, "oabc12", |pending| {
             pending.stood = Some(Stood::Waiting);

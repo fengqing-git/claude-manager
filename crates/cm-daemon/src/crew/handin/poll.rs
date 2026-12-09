@@ -209,6 +209,9 @@ impl Crew {
                     .await;
             }
         };
+        if let Some(branch) = report.branch {
+            self.branch_said(id, branch).await;
+        }
         match report.state {
             CrewHandInState::Rejected => {
                 let reason = report

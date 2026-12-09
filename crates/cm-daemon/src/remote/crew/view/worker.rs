@@ -26,6 +26,7 @@ impl View {
             is_live,
             desktop,
             holds_new_starts: _,
+            family_rests: _,
         } = found;
         let places = self.places();
         phone::CrewWorker {
@@ -83,6 +84,7 @@ fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
         is_limited,
         is_stale,
         observed_at,
+        runs_out_at: _,
     } = reading;
     phone::CrewQuota {
         window: words::quota_window(*window),

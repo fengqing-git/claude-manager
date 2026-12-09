@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::lead::Lead;
 use super::lead_answers as answers;
 use super::lead_args::{Fork, HandInStep, Targets, Update};
-use crate::crew::actions::By;
+use crate::crew::actions::{Besides, By};
 use crate::crew::asks::AskUserArgs;
 use crate::crew::directory::validate::invalid;
 use crate::crew::waits::WatchArgs;
@@ -41,6 +41,7 @@ impl Lead<'_> {
         &self,
         tasks: Vec<String>,
         params: CrewBatch,
+        besides: Besides,
     ) -> Result<Value, ApiError> {
         let mut rows = Vec::with_capacity(tasks.len());
         let mut own = Vec::with_capacity(tasks.len());
@@ -57,11 +58,12 @@ impl Lead<'_> {
             let _begun = self.call.begin().await?;
             let outcomes = self
                 .crew
-                .batch(
+                .batch_with(
                     CrewBatch {
                         tasks: own,
                         ..params
                     },
+                    besides,
                     By::Lead,
                 )
                 .await?;
@@ -72,7 +74,10 @@ impl Lead<'_> {
 
     pub(super) async fn stop(&self, targets: Targets) -> Result<Value, ApiError> {
         match target(targets.task, targets.tasks)? {
-            Target::Many(tasks) => self.many(tasks, of(CrewBatchAction::Stop)).await,
+            Target::Many(tasks) => {
+                let besides = Besides::default();
+                self.many(tasks, of(CrewBatchAction::Stop), besides).await
+            }
             Target::One(task) => {
                 self.own(&task).await?;
                 let task = self.crew.stop_task_by(&task, By::Lead).await?;
@@ -181,13 +186,30 @@ impl Lead<'_> {
         self.crew.watch_tool(self.goal, args).await
     }
 
-    pub(super) async fn ask_user(&self, args: AskUserArgs) -> Result<Value, ApiError> {
+    pub(super) async fn ask_user(&self, mut args: AskUserArgs) -> Result<Value, ApiError> {
+        if let Some(text) = args.past.take() {
+            if !args.is_only_past() {
+                return Err(invalid(
+                    "past",
+                    "alone",
+                    "past lists what the person decided before: give it alone",
+                ));
+            }
+            let (decisions, more) = self.crew.past_decisions(self.goal, &text).await?;
+            return Ok(answers::decisions(&decisions, more));
+        }
         let _begun = self.call.begin().await?;
         self.crew.ask_user(self.goal, args).await
     }
 
     pub(super) async fn machines(&self) -> Result<Value, ApiError> {
-        self.crew.machines_tool(&self.project()?).await
+        let project = self.project()?;
+        let mut answer = self.crew.machines_tool(&project).await?;
+        // The dashboard is the lead's, not the members'.
+        if let Some(dashboard) = self.crew.dashboard_tool(&project).await {
+            answer["dashboard"] = dashboard;
+        }
+        Ok(answer)
     }
 }
 

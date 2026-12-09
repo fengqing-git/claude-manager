@@ -13,6 +13,7 @@
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--duration-panel) var(--ease);
 }
 
 /* The short window and the long one, side by side. */
@@ -69,6 +70,8 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+  /* Its color eases as its bar's does: into a tone, or the grey of a stale reading. */
+  transition: color var(--duration-panel) var(--ease);
 }
 
 .line .value {
@@ -85,10 +88,43 @@
   white-space: nowrap;
 }
 
+/* About when it runs out at this rate, close under its reset: amber once within the hour. */
+.runOut {
+  margin-top: -2px;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: var(--motion-fade-in);
+  transition: color var(--duration-panel) var(--ease);
+}
+
+.runOut[data-soon] {
+  color: var(--crew-rest-ink);
+}
+
+.line + .runOut {
+  margin-top: -3px;
+}
+
 [data-tone="warn"] .value {
   color: var(--crew-rest-ink);
 }
 
 [data-tone="full"] .value {
   color: var(--crew-danger-ink);
+}
+
+/* A stale reading is all the quietest grey that still reads, its tone and its weight let go. */
+.group[data-stale],
+[data-stale] .label,
+[data-stale] .value,
+[data-stale] .reset {
+  color: var(--crew-text-4);
+}
+
+[data-stale] .value {
+  font-weight: 500;
 }

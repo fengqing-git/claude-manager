@@ -6,15 +6,15 @@ use cm_proto::{
     AddCrewMember, AddTeamImage, AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup,
     ApproveCrewCommand, ChangeCrewHandIn, CloseCrewTask, CrewAskTarget, CrewBatch,
     CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewGoal, CrewGoalTarget, CrewHandbook,
-    CrewInbox, CrewJob, CrewJobTarget, CrewLineup, CrewLineupQuery, CrewLineupTarget, CrewMachines,
-    CrewMemberTarget, CrewMerge, CrewOldWorktrees, CrewProject, CrewProjectTarget, CrewSent,
-    CrewTask, CrewTaskDetail, CrewTaskDiff, CrewTaskDiffQuery, CrewTaskPage, CrewTaskTarget,
-    CrewTasksQuery, CrewWatch, CrewWatchTarget, CrewWorker, CrewWorktrees, EndTeamRest, FolderView,
-    ForkCrewTask, GiveCrewFolder, HoldCrewMember, HostUsage, MergeCrewTasks, MoveCrewMember,
-    MoveCrewTask, NewCrewProject, OpenCrewGoal, RemoveCrewWorktree, SendBackCrewReview,
-    SendCrewGoal, SendCrewTask, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, TeamImageAdded,
-    TeamRoleImage, TeamTranscript, TeamTranscriptQuery, TeamsPauseState, UpdateCrewGoal,
-    UpdateCrewMember, UpdateCrewProject,
+    CrewHandover, CrewInbox, CrewJob, CrewJobTarget, CrewLineup, CrewLineupQuery, CrewLineupTarget,
+    CrewMachines, CrewMemberTarget, CrewMerge, CrewOldWorktrees, CrewProject, CrewProjectTarget,
+    CrewSent, CrewTask, CrewTaskDetail, CrewTaskDiff, CrewTaskDiffQuery, CrewTaskPage,
+    CrewTaskTarget, CrewTasksQuery, CrewWatch, CrewWatchTarget, CrewWorker, CrewWorktrees,
+    EndTeamRest, FolderView, ForkCrewTask, GiveCrewFolder, HoldCrewMember, HostUsage,
+    MergeCrewTasks, MoveCrewMember, MoveCrewTask, NewCrewProject, OpenCrewGoal, RemoveCrewWorktree,
+    SendBackCrewReview, SendCrewGoal, SendCrewTask, SetCrewHandbook, SetCrewMemberImage,
+    StartCrewGoal, TeamImageAdded, TeamRoleImage, TeamTranscript, TeamTranscriptQuery,
+    TeamsPauseState, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject,
 };
 
 use super::person;
@@ -333,6 +333,13 @@ pub(crate) async fn digest(
     crew(daemon)?.day_digest(&params).await
 }
 
+pub(crate) async fn flow(
+    daemon: &Arc<Daemon>,
+    params: CrewGoalTarget,
+) -> Result<cm_proto::CrewFlow, ApiError> {
+    crew(daemon)?.flow(&params.goal).await
+}
+
 pub(crate) async fn batch(
     daemon: &Arc<Daemon>,
     params: CrewBatch,
@@ -410,6 +417,20 @@ pub(crate) async fn machines(
     crew(daemon)?.machines(&params.project).await
 }
 
+pub(crate) async fn dashboard(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewDashboardQuery,
+) -> Result<cm_proto::CrewDashboard, ApiError> {
+    crew(daemon)?.dashboard(params).await
+}
+
+pub(crate) async fn handover(
+    daemon: &Arc<Daemon>,
+    params: CrewGoalTarget,
+) -> Result<CrewHandover, ApiError> {
+    crew(daemon)?.handover(&params.goal).await
+}
+
 pub(crate) async fn answer_ask(
     daemon: &Arc<Daemon>,
     params: AnswerCrewAsk,
@@ -422,6 +443,13 @@ pub(crate) async fn dismiss_ask(
     params: CrewAskTarget,
 ) -> Result<CrewGoal, ApiError> {
     crew(daemon)?.dismiss_ask(params).await
+}
+
+pub(crate) async fn decisions(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewDecisionsQuery,
+) -> Result<cm_proto::CrewDecisionPage, ApiError> {
+    crew(daemon)?.decisions(params).await
 }
 
 pub(crate) async fn approve(

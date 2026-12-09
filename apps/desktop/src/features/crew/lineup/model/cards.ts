@@ -2,6 +2,7 @@
 // and no words here.
 import type {
   ClaudeEngine,
+  CrewCondition,
   CrewGoal,
   CrewMember,
   CrewProblem,
@@ -16,11 +17,19 @@ export type CardState = 'ready' | 'working' | 'resting' | 'unavailable' | 'held'
 /** Its one line, as data. */
 export type CardLine =
   | { kind: 'ready' | 'unknown' }
-  /** What it does now: the first title, and how many more. */
-  | { kind: 'doing'; title: string; more: number }
+  /** What it does now: the first title, how many more, and the first's place in the build queue. */
+  | { kind: 'doing'; title: string; more: number; buildQueue?: number }
   /** A task of it waits for the person's answer. */
   | { kind: 'asking' }
-  | { kind: 'resting'; until?: string }
+  /** Nothing at work, and a task of it waits for the lead to decide on a command. */
+  | { kind: 'approval' }
+  /** Nothing at work, and tasks of it wait for conditions: the longest waiting's, how many more. */
+  | { kind: 'condition'; condition?: CrewCondition; more: number }
+  /**
+   * At a usage limit: its worker's, or with `family` only that model family's (Antigravity's
+   * Claude/GPT), which its new tasks run in while the worker's `others` go on.
+   */
+  | { kind: 'resting'; until?: string; family?: { name: string; others: string[] } }
   | { kind: 'held'; running: number }
   | { kind: 'problem'; problem: CrewProblem | 'gone' };
 
@@ -52,11 +61,27 @@ export function doingOf(
   member: CrewMember,
   tasks: readonly CrewTask[],
   goals: readonly CrewGoal[],
-): { id: string; title: string }[] {
+): { id: string; title: string; buildQueue?: number }[] {
   const working = tasks
     .filter((task) => task.member === member.id && task.state === 'working')
     .toSorted((a, b) => (a.startedAt ?? a.createdAt).localeCompare(b.startedAt ?? b.createdAt));
   return member.isLead ? [...ledBy(member, goals), ...working] : working;
+}
+
+/** A task of it asks to run a command, and the lead decides. */
+const asksLeadToRun = (task: CrewTask) =>
+  task.state === 'asking' && task.next === 'lead' && task.question?.command !== undefined;
+
+/** With nothing at work: what holds its tasks up, else that it is free. */
+function stuckOn(mine: readonly CrewTask[]): CardLine {
+  if (mine.some(asksLeadToRun)) return { kind: 'approval' };
+  const waits = mine
+    .filter((task) => task.state === 'waiting' && task.wait?.reason === 'condition')
+    .toSorted((a, b) => a.since.localeCompare(b.since));
+  const [first] = waits;
+  if (!first) return { kind: 'ready' };
+  const condition = first.wait?.condition;
+  return { kind: 'condition', ...(condition ? { condition } : {}), more: waits.length - 1 };
 }
 
 export function lookOf({
@@ -96,19 +121,39 @@ export function lookOf({
     const until = stillAhead(worker.until, now);
     return { ...base, state: 'resting', line: { kind: 'resting', ...(until ? { until } : {}) } };
   }
+  // The worker works, but not in the model family this card's new tasks run in.
+  const familyRest = worker.familyRests?.find((rest) => rest.cards.includes(member.id));
+  if (familyRest) {
+    const until = stillAhead(familyRest.until, now);
+    return {
+      ...base,
+      state: 'resting',
+      line: {
+        kind: 'resting',
+        ...(until ? { until } : {}),
+        family: { name: familyRest.family, others: familyRest.others ?? [] },
+      },
+    };
+  }
   const state: CardState = doing.length > 0 ? 'working' : 'ready';
   if (mine.some((task) => task.state === 'asking' && task.next === 'you')) {
     return { ...base, state, line: { kind: 'asking' } };
   }
   const [first] = doing;
   if (first) {
+    const queue = first.buildQueue;
     return {
       ...base,
       state,
-      line: { kind: 'doing', title: first.title, more: doing.length - 1 },
+      line: {
+        kind: 'doing',
+        title: first.title,
+        more: doing.length - 1,
+        ...(queue !== undefined && queue > 0 ? { buildQueue: queue } : {}),
+      },
     };
   }
-  return { ...base, state, line: { kind: 'ready' } };
+  return { ...base, state, line: stuckOn(mine) };
 }
 
 /**

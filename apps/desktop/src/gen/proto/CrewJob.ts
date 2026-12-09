@@ -17,4 +17,12 @@ task?: string, command: string, isDetached?: boolean, state: CrewJobState, exitC
 /**
  * Its last lines.
  */
-tail?: string, };
+tail?: string, 
+/**
+ * The process that runs it on this computer.
+ */
+pid?: number, 
+/**
+ * Where its output goes, when it has a file of its own.
+ */
+log?: string, };

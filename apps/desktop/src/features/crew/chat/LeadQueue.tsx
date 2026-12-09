@@ -4,7 +4,12 @@ import { useTranslation } from 'react-i18next';
 import type { QueuedPrompt } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { LeadNoteRow } from '@/features/claudeChat/crew/LeadNoteRow';
-import { type LeadNoteKind, leadNotesOf } from '@/features/claudeChat/crew/leadNotes';
+import {
+  type LeadNoteKind,
+  type LeadNotes,
+  leadNotesOf,
+  type OpenedBy,
+} from '@/features/claudeChat/crew/leadNotes';
 import { trackTakeBack } from '@/features/claudeChat/queue/WaitingList';
 import { sendNow, takeBack } from '@/features/claudeChat/queue/waitingQueue';
 import type { QueuedMessage } from '@/gen/proto';
@@ -29,11 +34,19 @@ interface Unread {
   text: string;
   /** The daemon's own words to 監工, in place of a bubble. */
   note: LeadNoteKind | null;
+  /** With an `opened` note: whose goal opened it, and its brief. */
+  opened?: OpenedBy | undefined;
   photos: number;
   isFailed: boolean;
   stage: QueuedMessage['stage'];
   since: number;
   canWithdraw: boolean;
+}
+
+/** The note shown for a message that is the daemon's words alone; none with the person's. */
+function noteOf({ notes, said, opened }: LeadNotes): Pick<Unread, 'note' | 'opened'> {
+  if (said !== '') return { note: null, opened: undefined };
+  return opened ? { note: 'opened', opened } : { note: notes[0] ?? null, opened: undefined };
 }
 
 /**
@@ -71,12 +84,12 @@ export function LeadQueue({
     const entry = entries.get(prompt.id);
     if (!isShownEntry(entry?.key)) continue;
     const said = goal?.said.queued.get(prompt.id);
-    const { notes, said: words } = leadNotesOf(prompt.text);
+    const notes = leadNotesOf(prompt.text);
     shown.push({
       id: said?.key ?? prompt.id,
       entry: prompt.id,
-      text: words,
-      note: words === '' ? (notes[0] ?? null) : null,
+      text: notes.said,
+      ...noteOf(notes),
       photos: prompt.images.length,
       isFailed: prompt.state === 'failed',
       stage: entry?.stage,
@@ -148,7 +161,7 @@ export function LeadQueue({
                 {...motion.rowProps(motionEntry)}
                 hidden={motionEntry.isExiting || undefined}
               >
-                <LeadNoteRow kind={each.note} />
+                <LeadNoteRow kind={each.note} opened={each.opened} />
               </li>
             );
           }

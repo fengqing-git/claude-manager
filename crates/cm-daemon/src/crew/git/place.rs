@@ -23,6 +23,11 @@ impl LinuxRepos {
         let held = lock.lock().await;
         let placed = self.goal_branch(&site, &goal).await?;
         let goal_worktree = self.goal_worktree(&site, &goal.id, &placed).await?;
+        let is_first =
+            task.workspace == CrewWorkspace::Own && task.from.is_none() && task.branch.is_none();
+        if is_first && !goal.is_worktree_used {
+            self.catch_up(&site, &goal, &placed, &goal_worktree).await;
+        }
         drop(held);
         let placed = GoalPlaced {
             worktree: Some(goal_worktree.display().to_string()),
@@ -69,6 +74,28 @@ impl LinuxRepos {
             branch: Some(branch),
             base: Some(base),
         })
+    }
+
+    /// Brings the work branch's new commits into the goal's before a task first starts from it.
+    /// A conflict or a failure stops no task: it starts from the goal's branch as it is.
+    async fn catch_up(
+        &self,
+        site: &Site<'_>,
+        goal: &GoalGit,
+        placed: &GoalPlaced,
+        worktree: &Path,
+    ) {
+        match self.sync(site, placed, worktree).await {
+            Ok(files) if files.is_empty() => {}
+            Ok(_) => tracing::info!(
+                goal = goal.id,
+                "the work branch conflicts with the goal's; a task starts from the goal's"
+            ),
+            Err(_) => tracing::warn!(
+                goal = goal.id,
+                "could not bring the work branch into the goal's before a task"
+            ),
+        }
     }
 
     /// The goal's branch, made from what its folder is on the first time.

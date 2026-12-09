@@ -186,6 +186,10 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub hand_in: Option<CrewHandIn>,
+    /// What its work came to, once it is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub result: Option<CrewTaskResult>,
     /// With `working`: the last tool it called.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -420,6 +424,39 @@ pub struct CrewQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub kind: Option<CrewQuestionKind>,
+    /// `kind` `command`: the member's plain words on it, in the person's language: what it
+    /// reads, what it writes and how risky it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub summary: Option<String>,
+    /// `kind` `command` put to 監工 that waits for the person too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub passed_on: Option<CrewPassedOn>,
+}
+
+/// A command put to 監工 that the person decides too: 監工 passed it on with its advice, or
+/// nobody decided it in time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewPassedOn {
+    /// None: nobody decided it in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub advice: Option<CrewAdvice>,
+    pub at: Timestamp,
+}
+
+/// What 監工 advises the person on a command it passed on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewAdvice {
+    pub approve: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -520,6 +557,25 @@ pub struct CrewClosed {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub keeps_worktree: bool,
+    /// With `merged`: since when its work is in the work branch (the project's queue took it
+    /// in, or the goal landed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub landed_at: Option<Timestamp>,
+}
+
+/// What a finished task's work came to (`docs/crew.md`〈結果〉).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewTaskResult {
+    /// Merged, and in the work branch.
+    Landed,
+    /// Done and not in the work branch yet: done or handed in and not taken in, or merged into
+    /// the goal's branch, which has not landed since.
+    Unlanded,
+    /// Closed without being merged: accepted, kept or discarded.
+    Unmerged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -576,6 +632,10 @@ pub struct CrewTasksQuery {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub closed: bool,
+    /// The tasks of one result, open or closed: `closed` does not count then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub result: Option<CrewTaskResult>,
     /// The `next` of the page before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

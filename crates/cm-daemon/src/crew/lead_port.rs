@@ -2,11 +2,12 @@
 //! nothing more. The core owns goals, news and tasks; the lead step owns the conversation that
 //! runs a goal, and says what of it a goal shows.
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Language};
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    ApiError, ClaudeEngine, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewMember,
-    CrewProblem, CrewRecordSize, CrewShortage, CrewWaitingMessage, TeamLeadChange,
+    ApiError, ClaudeEngine, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting,
+    CrewHandoverNote, CrewHandoverPlan, CrewMember, CrewProblem, CrewRecordSize, CrewShortage,
+    CrewWaitingMessage, TeamLeadChange, TeamQuotaWindow,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
@@ -61,6 +62,22 @@ pub(crate) struct LeadUpdate {
     pub(crate) lead_change: Option<TeamLeadChange>,
 }
 
+/// How much of one usage window an account has used, as its latest fresh reading says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LeadUsage {
+    pub(crate) window: TeamQuotaWindow,
+    pub(crate) percent: u8,
+    pub(crate) resets_at: Option<Timestamp>,
+}
+
+/// What the lead step keeps of a goal's handovers: its leads' notes, newest first, and the
+/// switch it plans now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct LeadHandover {
+    pub(crate) notes: Vec<CrewHandoverNote>,
+    pub(crate) planned: Option<CrewHandoverPlan>,
+}
+
 /// The core's side, which the lead step calls.
 pub(crate) trait CrewForLead: Send + Sync {
     fn goal(&self, goal: &str) -> Option<LeadGoal>;
@@ -74,6 +91,10 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn handbook(&self, project: &str) -> String;
     /// Members, capacities and what is under way, worded for the instructions.
     fn brief(&self, goal: &str) -> String;
+    /// The language the person reads Claude Manager in (`crew::language`).
+    fn language(&self) -> Language {
+        Language::En
+    }
     /// Told once after the conversion from the old 協作: which tasks stopped.
     fn take_conversion_note(&self, goal: &str) -> Option<String>;
     /// News waiting for the goal, oldest first, as one text; the same until `told`.
@@ -93,6 +114,23 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn has_running_work(&self, _goal: &str) -> bool {
         false
     }
+    /// Where the goal stands, worded for a new lead conversation of it (`crew::news`); empty
+    /// when nothing is known.
+    fn handover_page<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(async { String::new() })
+    }
+    /// Whether a task of the goal is being merged or closed, or the goal lands: its lead is not
+    /// switched meanwhile.
+    fn is_merging(&self, _goal: &str) -> bool {
+        false
+    }
+    /// The windows of `account`'s usage its latest fresh readings tell of.
+    fn usage(&self, _account: InstanceId, _choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+        Vec::new()
+    }
+    /// The goal's lead on `account` has nearly used up a window and no other lead card can
+    /// take over: the person hears of it.
+    fn lead_alone(&self, _goal: &str, _account: InstanceId, _usage: LeadUsage) {}
     fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()>;
     /// The person spoke in the goal's conversation; they sent it at `at`.
     fn person_spoke(&self, goal: &str, at: Timestamp);
@@ -184,4 +222,8 @@ pub(crate) trait LeadSteps: Send + Sync {
     fn try_again(&self, _account: InstanceId) {}
     /// Goals `account` leads now.
     fn leading(&self, account: InstanceId) -> Vec<String>;
+    /// The notes of the goal's leads and the switch planned now.
+    fn handover<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, LeadHandover> {
+        Box::pin(async { LeadHandover::default() })
+    }
 }

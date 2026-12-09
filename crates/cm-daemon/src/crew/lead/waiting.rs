@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use super::files;
 use super::pending::{self, Handover, Pictures, Queued, Stood, What};
 use super::pick::Lead;
+use super::prompt::is_opened;
 use super::run::not_running;
 use super::start::TakeUp;
 use super::{Leads, Slot, lock};
@@ -40,8 +41,9 @@ impl Leads {
         else {
             return;
         };
+        // A brief another goal's lead wrote is not the person's.
         let first = first
-            .filter(|_| !going.contains(&&What::First))
+            .filter(|(text, _)| !going.contains(&&What::First) && !is_opened(text))
             .map(|(text, at)| shown(FIRST, &text, &kept.first, at));
         let is_going = |key: &str| {
             let is_it = |what: &&&What| matches!(what, What::Said(going) if going == key);

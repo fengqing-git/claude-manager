@@ -32,7 +32,11 @@
   --_fill: var(--color-danger-dot);
 }
 
-/* An hour-old reading still shows where it was, faintly: more may be used since. */
+/* An hour-old reading still shows where it was, faintly and in grey: more may be used since. */
+.track[data-stale] {
+  --_fill: var(--crew-text-4);
+}
+
 .track[data-stale] .fill {
   opacity: 0.45;
 }
@@ -57,5 +61,13 @@
 
   .track[data-tone="ok"] {
     --_fill: var(--crew-text-2);
+  }
+
+  .track[data-stale] {
+    --_fill: var(--crew-text-4);
+  }
+
+  .track[data-stale]:not([data-reset]) .fill {
+    opacity: 0.7;
   }
 }

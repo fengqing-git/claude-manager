@@ -12,12 +12,13 @@ use serde_json::{Value, json};
 
 use super::lead_answers as answers;
 use super::lead_args::{
-    Answer, ApplyLineup, Close, Land, Merge, Move, Notes, OneTask, Send, Start, Tasks, Update, read,
+    Answer, ApplyLineup, Close, Goals, Land, Members, Merge, Move, Notes, OneTask, Send, Start,
+    Tasks, Update, read,
 };
 use super::lead_more::{Target, of, target};
 use super::unknown_tool;
 use crate::crew::Crew;
-use crate::crew::actions::{By, Change, NewTask, Query};
+use crate::crew::actions::{Besides, By, Change, NewTask, Query};
 use crate::crew::directory::validate::invalid;
 use crate::crew::lineup::Proposal;
 use crate::crew::stops::Call;
@@ -51,7 +52,10 @@ pub(super) async fn call_as(
         call,
     };
     let answered = match name {
-        "members" => lead.members().await,
+        "members" => {
+            lead.members(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
         "start" => {
             lead.start(read(arguments).map_err(|error| error.message)?)
                 .await
@@ -69,7 +73,7 @@ pub(super) async fn call_as(
                 .await
         }
         "answer" => {
-            lead.answer(read(arguments).map_err(|error| error.message)?)
+            lead.answer_any(read(arguments).map_err(|error| error.message)?)
                 .await
         }
         "stop" => {
@@ -79,6 +83,14 @@ pub(super) async fn call_as(
         "move" => {
             lead.move_task(read(arguments).map_err(|error| error.message)?)
                 .await
+        }
+        "goals" => {
+            let goals = if arguments.is_null() {
+                Goals::default()
+            } else {
+                read(arguments).map_err(|error| error.message)?
+            };
+            lead.goals(goals).await
         }
         "fork" => {
             lead.fork(read(arguments).map_err(|error| error.message)?)
@@ -160,8 +172,23 @@ impl Lead<'_> {
         Ok(self.crew.goal_view(self.goal)?.project)
     }
 
-    async fn members(&self) -> Result<Value, ApiError> {
+    async fn members(&self, members: Members) -> Result<Value, ApiError> {
         let project = self.crew.project(&self.project()?)?;
+        if let Some(name) = members.wake.as_deref() {
+            let card = project
+                .view
+                .members
+                .iter()
+                .find(|member| member.name == name)
+                .ok_or_else(|| invalid("wake", "unknown", format!("no member here is {name}")))?;
+            if !self.crew.wake_worker(&card.worker).await {
+                return Err(invalid(
+                    "wake",
+                    "not_resting",
+                    format!("{name} is at no usage limit"),
+                ));
+            }
+        }
         let workers = self.crew.workers().await?;
         let running = {
             let state = self.crew.state();
@@ -198,12 +225,29 @@ impl Lead<'_> {
                 .map(|member| member.id.clone())
                 .collect()
         };
+        // Cards whose model family rests while their agent as a whole does not.
+        let family_rests = {
+            let state = self.crew.state();
+            let now = jiff::Timestamp::now();
+            project
+                .view
+                .members
+                .iter()
+                .filter_map(|member| {
+                    let sign_in = state.card_sign_in(member);
+                    sign_in.family.as_ref()?;
+                    let until = self.crew.rest_of(&state, &sign_in, now)?;
+                    Some((member.id.clone(), until))
+                })
+                .collect()
+        };
         Ok(answers::members(
             &project.view,
             &workers,
             &seconds,
             &running,
             &tiers,
+            &family_rests,
         ))
     }
 
@@ -349,7 +393,12 @@ impl Lead<'_> {
             let verdict = detail.report_card.as_ref().and_then(|card| card.verdict);
             self.crew.done_next(&one.task, verdict)
         });
-        Ok(answers::whole(&detail, &words, done))
+        let mut answer = answers::whole(&detail, &words, done);
+        let jobs = self.crew.task_jobs(&one.task).await;
+        if !jobs.is_empty() {
+            answer["jobs"] = answers::jobs(&jobs);
+        }
+        Ok(answer)
     }
 
     async fn send(&self, send: Send) -> Result<Value, ApiError> {
@@ -366,34 +415,66 @@ impl Lead<'_> {
         if send.text.trim().is_empty() {
             return Err(invalid("text", "empty", "the message is empty"));
         }
+        let wakes = send.wake != Some(false);
+        if !wakes && send.interrupt {
+            return Err(invalid(
+                "interrupt",
+                "invalid",
+                "a message that wakes nothing interrupts nothing: leave out interrupt or wake",
+            ));
+        }
         let task = match target(send.task, send.tasks)? {
             Target::Many(tasks) => {
                 let params = CrewBatch {
                     text: Some(send.text),
                     ..of(CrewBatchAction::Send)
                 };
-                return self.many(tasks, params).await;
+                let besides = Besides {
+                    is_left: !wakes,
+                    ..Besides::default()
+                };
+                return self.many(tasks, params, besides).await;
             }
             Target::One(task) => task,
         };
         self.own(&task).await?;
         let _begun = self.call.begin().await?;
-        let sent = self
-            .crew
-            .send(&task, CrewSpeaker::Lead, &send.text, &[], send.interrupt)
-            .await?;
-        Ok(answers::sent(&sent))
+        let sent = if wakes {
+            self.crew
+                .send(&task, CrewSpeaker::Lead, &send.text, &[], send.interrupt)
+                .await?
+        } else {
+            self.crew
+                .leave_message(&task, CrewSpeaker::Lead, &send.text)
+                .await?
+        };
+        Ok(answers::sent(&sent, !wakes))
     }
 
-    async fn answer(&self, answer: Answer) -> Result<Value, ApiError> {
-        let view = self.own(&answer.task).await?;
-        let question = view.question.ok_or_else(|| {
-            ApiError::invalid_request(
-                "the task has no open question; use send to say something to it",
-            )
-        })?;
-        let _begun = self.call.begin().await?;
-        let task = if question.kind == Some(CrewQuestionKind::Command) {
+    /// One task's question; `answer_any` takes several commands too.
+    pub(super) async fn answer(&self, answer: Answer) -> Result<Value, ApiError> {
+        let task = answer
+            .task
+            .clone()
+            .ok_or_else(|| invalid("task", "empty", "name the task, or give decisions"))?;
+        let view = self.own(&task).await?;
+        let Some(question) = view.question.clone() else {
+            return self.answer_without_question(answer, &view).await;
+        };
+        if answer.to_person {
+            return self.pass_to_person(&task, &answer, &question).await;
+        }
+        let is_command = question.kind == Some(CrewQuestionKind::Command);
+        if answer.always && (!is_command || answer.approve != Some(true)) {
+            return Err(invalid(
+                "always",
+                "needs_approval",
+                "always goes with approve true on a command",
+            ));
+        }
+        let begun = self.call.begin().await?;
+        let words = answer.answer.clone();
+        let answered = if is_command {
             let approve = answer.approve.ok_or_else(|| {
                 invalid(
                     "approve",
@@ -401,9 +482,10 @@ impl Lead<'_> {
                     "it asks to run a command: say approve true or false",
                 )
             })?;
-            // The task may ask for another command than the one the lead read.
+            // The task may ask for another command than the one the lead read; one asked
+            // again for the same command is the one read.
             let is_other = match &answer.question {
-                Some(read) => *read != question.id,
+                Some(read) => !self.crew.counts_for(&task, read, &question.id),
                 None => approve,
             };
             if is_other {
@@ -414,46 +496,94 @@ impl Lead<'_> {
                 ));
             }
             let params = ApproveCrewCommand {
-                task: answer.task,
+                task: task.clone(),
                 question: question.id,
                 approve,
-                note: answer.answer,
+                note: words,
+                always: answer.always,
             };
-            self.crew.approve(params, CrewSpeaker::Lead).await?
+            self.crew.approve(params, CrewSpeaker::Lead).await
         } else {
-            let words = answer
-                .answer
-                .ok_or_else(|| invalid("answer", "empty", "say your answer"))?;
+            let words = words.ok_or_else(|| invalid("answer", "empty", "say your answer"))?;
             let params = AnswerCrewTask {
-                task: answer.task,
+                task: task.clone(),
                 question: question.id,
                 answer: words,
             };
-            self.crew.answer(params, CrewSpeaker::Lead).await?
+            self.crew.answer(params, CrewSpeaker::Lead).await
         };
-        Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
+        match answered {
+            Ok(task) => Ok(json!({"task": answers::row(&task), "next": answers::WAIT})),
+            // Answered meanwhile, or it went on: as if it had asked nothing.
+            Err(error) if error.param("reason") == Some("answered") => {
+                drop(begun);
+                let view = self.own(&task).await?;
+                self.answer_without_question(answer, &view).await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// An answer for a task that asks nothing now: its words go to it as a message; a decision
+    /// has nothing to decide. Neither fails, so that the person sees no failure for it.
+    async fn answer_without_question(
+        &self,
+        answer: Answer,
+        view: &CrewTask,
+    ) -> Result<Value, ApiError> {
+        let is_decision = answer.approve.is_some();
+        let words = answer
+            .answer
+            .filter(|words| !words.trim().is_empty() && !is_decision);
+        let Some(words) = words else {
+            let why = if is_decision {
+                "it asks nothing now (answered, or it went on): nothing was approved or denied"
+            } else {
+                "it asks nothing now (answered, or it went on): nothing was answered"
+            };
+            return Ok(json!({
+                "task": answers::row(view),
+                "answered": false,
+                "why": why,
+                "next": "Read the task's state. To say something to it, use send.",
+            }));
+        };
+        let _begun = self.call.begin().await?;
+        // A late answer wakes nothing: one that does not work keeps it for when it goes on.
+        let sent = self
+            .crew
+            .leave_message(&view.id, CrewSpeaker::Lead, &words)
+            .await?;
+        let mut said = answers::sent(&sent, true);
+        said["answered"] = json!(false);
+        said["as"] = json!("message");
+        said["why"] = json!("it asked nothing now: your words went to it as a message");
+        Ok(said)
     }
 
     async fn move_task(&self, moving: Move) -> Result<Value, ApiError> {
+        if moving.goal.is_some() {
+            return self.move_to_goal(moving).await;
+        }
+        let member = moving
+            .member
+            .ok_or_else(|| invalid("member", "one_of", "give member, or goal"))?;
         let task = match target(moving.task, moving.tasks)? {
             Target::Many(tasks) => {
                 if moving.tier.is_some() {
                     return Err(invalid("tier", "one_task", "tier goes with one task"));
                 }
                 let params = CrewBatch {
-                    member: Some(moving.member),
+                    member: Some(member),
                     ..of(CrewBatchAction::Move)
                 };
-                return self.many(tasks, params).await;
+                return self.many(tasks, params, Besides::default()).await;
             }
             Target::One(task) => task,
         };
         self.own(&task).await?;
         let _begun = self.call.begin().await?;
-        let params = MoveCrewTask {
-            task,
-            member: moving.member,
-        };
+        let params = MoveCrewTask { task, member };
         let task = self
             .crew
             .move_task_by(&params, moving.tier, By::Lead)
@@ -521,18 +651,16 @@ impl Lead<'_> {
     async fn close(&self, close: Close) -> Result<Value, ApiError> {
         let id = match target(close.task, close.tasks)? {
             Target::Many(tasks) => {
-                if close.keep_worktree {
-                    return Err(invalid(
-                        "keep_worktree",
-                        "one_task",
-                        "keep_worktree goes with one task",
-                    ));
-                }
                 let params = CrewBatch {
                     how: Some(close.how),
                     ..of(CrewBatchAction::Close)
                 };
-                return self.many(tasks, params).await;
+                // Several are closed as accepted or kept only: none leaves a task stuck.
+                let besides = Besides {
+                    keeps_worktree: close.keep_worktree,
+                    ..Besides::default()
+                };
+                return self.many(tasks, params, besides).await;
             }
             Target::One(task) => task,
         };

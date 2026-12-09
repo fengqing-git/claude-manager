@@ -22,6 +22,8 @@ fn not_merged(branch: &str) -> String {
     format!("{branch} has commits that were not merged; it stays")
 }
 
+const LOCKED: &str = "its worktree is locked (git worktree lock); it stays";
+
 impl LinuxRepos {
     pub(super) async fn clean_closed(
         &self,
@@ -63,9 +65,7 @@ impl LinuxRepos {
         match self.listed(site, &worktree).await? {
             Some(gone) if gone.is_prunable => self.forget_gone(site, &worktree, &gone).await?,
             Some(listed) if listed.lock.is_some() => {
-                return Ok(Cleaned::kept(
-                    "its worktree is locked (git worktree lock); it stays".into(),
-                ));
+                return Ok(Cleaned::kept(LOCKED.into()));
             }
             Some(_) => {
                 let left = self
@@ -257,5 +257,6 @@ mod tests {
         let branch = notes["committed"]["branch"].as_str().unwrap();
         assert_eq!(committed_on(branch), notes["committed"]["reason"]);
         assert_eq!(not_merged(branch), notes["unmerged"]["reason"]);
+        assert_eq!(LOCKED, notes["locked"]);
     }
 }

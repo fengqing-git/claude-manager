@@ -317,6 +317,7 @@ pub(crate) fn judge<'a>(
             is_limited: !limits.is_empty(),
             is_stale: false,
             observed_at,
+            runs_out_at: None,
         });
     }
     if standing.limited.is_some() {

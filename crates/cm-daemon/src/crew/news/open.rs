@@ -12,6 +12,7 @@ use jiff::tz::TimeZone;
 use super::text::{boundary, stop_words};
 use crate::crew::Crew;
 use crate::crew::board::record::word;
+use crate::crew::waits::condition_words;
 
 /// Most bytes of the list.
 const MAX_BYTES: usize = 6 * 1024;
@@ -113,20 +114,23 @@ fn compose(open: &Open) -> String {
         }
     }
     let watching = open.watches.iter().map(watch_line).collect();
-    listed([
-        ("Your move:", yours),
-        ("The person's move:", persons),
-        ("Under way:", under_way),
-        ("You watch:", watching),
-    ])
+    listed(
+        &[
+            ("Your move:", yours),
+            ("The person's move:", persons),
+            ("Under way:", under_way),
+            ("You watch:", watching),
+        ],
+        MAX_BYTES,
+    )
 }
 
-/// The sections that hold anything, as many lines as fit.
-fn listed(sections: [(&str, Vec<String>); 4]) -> String {
+/// The sections that hold anything, as many lines as fit in `max` bytes.
+pub(super) fn listed(sections: &[(&str, Vec<String>)], max: usize) -> String {
     let total: usize = sections.iter().map(|(_, lines)| lines.len()).sum();
     let mut text = String::new();
     let mut told = 0;
-    'sections: for (head, lines) in &sections {
+    'sections: for (head, lines) in sections {
         for (index, line) in lines.iter().enumerate() {
             let head = if index == 0 {
                 format!("{head}\n")
@@ -134,7 +138,7 @@ fn listed(sections: [(&str, Vec<String>); 4]) -> String {
                 String::new()
             };
             // Room is kept for the line that says how many more there are.
-            if text.len() + head.len() + line.len() + 1 > MAX_BYTES - 80 {
+            if text.len() + head.len() + line.len() + 1 > max - 80 {
                 break 'sections;
             }
             text.push_str(&head);
@@ -153,7 +157,7 @@ fn listed(sections: [(&str, Vec<String>); 4]) -> String {
     text
 }
 
-fn task_line(task: &CrewTask, tasks: &[CrewTask]) -> String {
+pub(super) fn task_line(task: &CrewTask, tasks: &[CrewTask]) -> String {
     let mut parts = vec![state_words(task)];
     if let Some(review) = &task.review {
         let verdict = review
@@ -200,7 +204,11 @@ fn state_words(task: &CrewTask) -> String {
         CrewTaskState::Working => "working".to_owned(),
         CrewTaskState::Asking => match &task.question {
             Some(question) if question.kind == Some(CrewQuestionKind::Command) => {
-                "asks to run a command (read it)".to_owned()
+                match question.passed_on {
+                    Some(_) => "asks to run a command, which the person decides too (read it)",
+                    None => "asks to run a command (read it)",
+                }
+                .to_owned()
             }
             Some(question) if question.to == CrewQuestionTo::You => "asks the person".to_owned(),
             _ => "asks".to_owned(),
@@ -244,30 +252,50 @@ fn waiting_words(task: &CrewTask) -> String {
         ),
         CrewWaitReason::Paused => "waiting, all work is paused".to_owned(),
         CrewWaitReason::Folder => "waiting for a folder the person must give".to_owned(),
-        CrewWaitReason::Chats => "waiting for a free conversation".to_owned(),
-        CrewWaitReason::Condition => format!("waiting for what it watches{until}"),
+        CrewWaitReason::Chats => match (wait.position, wait.queue) {
+            (Some(position), Some(queue)) => {
+                format!("waiting for a free conversation, {position} of {queue} in line")
+            }
+            _ => "waiting for a free conversation".to_owned(),
+        },
+        CrewWaitReason::Condition => match &wait.condition {
+            Some(condition) => format!("waiting for {}{until}", condition_words(condition)),
+            None => format!("waiting for what it watches{until}"),
+        },
     }
 }
 
-fn ask_line(ask: &CrewAsk, mark: &str) -> String {
+pub(super) fn ask_line(ask: &CrewAsk, mark: &str) -> String {
     match (ask.kind, &ask.task) {
         (CrewAskKind::Report, Some(task)) => format!(
             "- for the person, from {task}'s report (since {}):\n<data {mark}>\n{}\n</data {mark}>",
             at(ask.at),
             ask.text.replace(mark, "·")
         ),
-        _ => format!(
-            "- you asked with ask_user (since {}): “{}”",
-            at(ask.at),
-            ask.text
+        (CrewAskKind::NewGoal, _) => format!(
+            "- the person was told another goal's lead opened this one (since {}); they may rename or archive it",
+            at(ask.at)
         ),
+        _ => {
+            let mut since = at(ask.at);
+            if !ask.urgency.is_normal() {
+                since = format!("{since}, {}", word(&ask.urgency));
+            }
+            if let Some(due) = ask.due {
+                since = format!("{since}, due {}", at(due));
+            }
+            format!("- you asked with ask_user (since {since}): “{}”", ask.text)
+        }
     }
 }
 
-fn watch_line(watch: &CrewWatch) -> String {
+pub(super) fn watch_line(watch: &CrewWatch) -> String {
     let what = match &watch.condition {
         CrewCondition::Time { at: time } => format!("the time {}", at(*time)),
         CrewCondition::File { path } => format!("the file {path} appears or changes"),
+        CrewCondition::Files { paths } => {
+            format!("one of the files {} appears or changes", paths.join(", "))
+        }
         CrewCondition::Log { path, contains } => format!("{path} contains “{contains}”"),
         CrewCondition::Process { pid } => format!("process {pid} ends"),
         CrewCondition::Job { job } => format!("job {job} ends"),
@@ -289,7 +317,7 @@ fn watch_line(watch: &CrewWatch) -> String {
     )
 }
 
-fn at(time: Timestamp) -> String {
+pub(super) fn at(time: Timestamp) -> String {
     time.to_zoned(TimeZone::system())
         .strftime("%m-%d %H:%M")
         .to_string()
@@ -304,12 +332,15 @@ mod tests {
         let lines: Vec<String> = (0..200)
             .map(|number| format!("- t{number:04} {}", "長".repeat(20)))
             .collect();
-        let text = listed([
-            ("Your move:", lines),
-            ("The person's move:", vec!["- a lineup".to_owned()]),
-            ("Under way:", Vec::new()),
-            ("You watch:", Vec::new()),
-        ]);
+        let text = listed(
+            &[
+                ("Your move:", lines),
+                ("The person's move:", vec!["- a lineup".to_owned()]),
+                ("Under way:", Vec::new()),
+                ("You watch:", Vec::new()),
+            ],
+            MAX_BYTES,
+        );
         assert!(text.len() <= MAX_BYTES, "{}", text.len());
         assert!(text.starts_with("Your move:\n- t0000"));
         let told = text.matches("\n- t").count();

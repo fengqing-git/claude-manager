@@ -1,0 +1,8 @@
+.entry {
+  flex: none;
+}
+
+.entry[aria-expanded="true"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}

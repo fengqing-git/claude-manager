@@ -5,6 +5,8 @@ use cm_model::InstanceId;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::CrewDisk;
+
 /// Most of a job's command that is shown, in characters.
 pub const MAX_CREW_JOB_COMMAND_CHARS: usize = 1000;
 /// As much of a job's last output as is shown, in bytes.
@@ -56,6 +58,14 @@ pub struct CrewJob {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub tail: Option<String>,
+    /// The process that runs it on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub pid: Option<u32>,
+    /// Where its output goes, when it has a file of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub log: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +132,9 @@ pub struct CrewMachine {
     pub slots: Option<u32>,
     pub running: Vec<CrewMachineEntry>,
     pub queued: Vec<CrewMachineEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewDisk>>"))]
+    pub disks: Vec<CrewDisk>,
 }
 
 /// `crew.machines`.
@@ -141,4 +154,23 @@ pub struct CrewMachines {
     pub checked_at: Option<Timestamp>,
     /// The project has a status command.
     pub has_command: bool,
+    /// Members' conversations on this computer, which have a limit of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub chats: Option<CrewChatSeats>,
+    /// This computer's volumes: those of the project's folders first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewDisk>>"))]
+    pub disks: Vec<CrewDisk>,
+}
+
+/// How many members' conversations are open, of how many there may be, and how many tasks wait
+/// for one; across every project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewChatSeats {
+    pub in_use: u32,
+    pub limit: u32,
+    pub waiting: u32,
 }

@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { applyEvent } from './events';
 import { queryKeys } from './queryKeys';
-import type { CrewTask, CrewTaskDetail, CrewTaskPage } from './types';
+import type { CrewCounts, CrewGoal, CrewTask, CrewTaskDetail, CrewTaskPage } from './types';
 
 const PROJECT = 'g1cmdv';
 
@@ -88,6 +88,59 @@ describe('crew.task', () => {
     expect(queries.getQueryState(key)?.isInvalidated).toBe(false);
     applyEvent(queries, { event: 'crew.task', data: task({ state: 'done' }) });
     expect(queries.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+});
+
+function goal(counts: Partial<CrewCounts> = {}): CrewGoal {
+  return {
+    id: 'o1role',
+    project: PROJECT,
+    title: '登入頁',
+    folder: '/work',
+    state: 'running',
+    counts: {
+      needsYou: 0,
+      working: 1,
+      waiting: 0,
+      forLead: 0,
+      closed: 2,
+      landed: 1,
+      unlanded: 0,
+      unmerged: 1,
+      ...counts,
+    },
+    createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+  };
+}
+
+describe('crew.goal', () => {
+  it('reads the flow and the lists by result again only when its counts change', () => {
+    const queries = client();
+    const flow = queryKeys.crewFlow(PROJECT, 'o1role');
+    const landed = queryKeys.crewResultTasks(PROJECT, 'o1role', 'landed', '');
+    const closed = queryKeys.crewClosedTasks(PROJECT, 'o1role', '');
+    queries.setQueryData(queryKeys.crewGoals(PROJECT), [goal()]);
+    queries.setQueryData(flow, { goal: 'o1role' });
+    queries.setQueryData(landed, closedPages([]));
+    queries.setQueryData(closed, closedPages([]));
+    applyEvent(queries, { event: 'crew.goal', data: { ...goal(), title: '新標題' } });
+    expect(queries.getQueryState(flow)?.isInvalidated).toBe(false);
+    expect(queries.getQueryState(landed)?.isInvalidated).toBe(false);
+    applyEvent(queries, { event: 'crew.goal', data: goal({ working: 0, waiting: 1 }) });
+    expect(queries.getQueryState(flow)?.isInvalidated).toBe(true);
+    expect(queries.getQueryState(landed)?.isInvalidated).toBe(true);
+    expect(queries.getQueryState(closed)?.isInvalidated).toBe(false);
+    applyEvent(queries, { event: 'crew.goal', data: goal({ landed: 2, unmerged: 0 }) });
+    expect(queries.getQueryState(closed)?.isInvalidated).toBe(true);
+  });
+
+  it('reads the flow again when what waits for the person changes', () => {
+    const queries = client();
+    const flow = queryKeys.crewFlow(PROJECT, 'o1role');
+    queries.setQueryData(flow, { goal: 'o1role' });
+    applyEvent(queries, { event: 'crew.inbox', data: { project: PROJECT, items: [] } });
+    expect(queries.getQueryState(flow)?.isInvalidated).toBe(true);
   });
 });
 

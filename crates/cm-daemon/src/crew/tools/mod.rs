@@ -6,6 +6,8 @@ pub(super) mod files;
 mod lead;
 mod lead_answers;
 mod lead_args;
+mod lead_decide;
+mod lead_goals;
 mod lead_more;
 mod lead_schema;
 pub(super) mod member;
@@ -152,7 +154,7 @@ struct TaskTools {
 #[async_trait]
 impl builtin_rpc::Tools for TaskTools {
     fn definitions(&self) -> Value {
-        member_schema::definitions()
+        member_schema::definitions_for(self.account.is_none())
     }
 
     async fn call(&self, name: String, arguments: Value) -> Value {

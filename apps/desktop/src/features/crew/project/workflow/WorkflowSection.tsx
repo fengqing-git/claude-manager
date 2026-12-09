@@ -1,22 +1,34 @@
-import { ChevronRight, FolderGit2, Send, Server, SquareTerminal } from 'lucide-react';
+import {
+  ChevronRight,
+  FolderGit2,
+  FolderSearch,
+  Gauge,
+  Send,
+  Server,
+  SquareTerminal,
+} from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import type { CrewProject } from '@/ipc/types';
 import { WorktreesSheet } from '../../worktrees/WorktreesSheet';
 import { Section } from '../Section';
+import { DashboardCommandSheet } from './DashboardCommandSheet';
 import { HandInSheet } from './HandInSheet';
 import { MachineCommandSheet } from './MachineCommandSheet';
 import { MemberCommandsSheet } from './MemberCommandsSheet';
+import { ReadFoldersSheet } from './ReadFoldersSheet';
 import styles from './WorkflowSection.module.css';
 
-type Panel = 'handIn' | 'commands' | 'worktrees' | 'machine';
+type Panel = 'handIn' | 'commands' | 'readFolders' | 'worktrees' | 'machine' | 'dashboard';
 
 const SHEETS = {
   handIn: HandInSheet,
   commands: MemberCommandsSheet,
+  readFolders: ReadFoldersSheet,
   worktrees: WorktreesSheet,
   machine: MachineCommandSheet,
+  dashboard: DashboardCommandSheet,
 } as const;
 
 interface Row {
@@ -26,7 +38,8 @@ interface Row {
   summary: string;
 }
 
-/** How work is handed in, what members may run, the worktrees and the machines. */
+/** How work is handed in, what members may run and read, the worktrees, the machines and the
+ * dashboard. */
 export function WorkflowSection({ project }: { project: CrewProject }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Panel | null>(null);
@@ -49,6 +62,14 @@ export function WorkflowSection({ project }: { project: CrewProject }) {
       }),
     },
     {
+      id: 'readFolders',
+      icon: <FolderSearch />,
+      title: t('crewPanels.workflow.readFolders'),
+      summary: t('crewPanels.workflow.readFoldersCount', {
+        count: project.memberReadFolders?.length ?? 0,
+      }),
+    },
+    {
       id: 'worktrees',
       icon: <FolderGit2 />,
       title: t('crewPanels.workflow.worktrees'),
@@ -66,6 +87,14 @@ export function WorkflowSection({ project }: { project: CrewProject }) {
       icon: <Server />,
       title: t('crewPanels.workflow.machine'),
       summary: t(project.machineCommand ? 'crewPanels.workflow.set' : 'crewPanels.workflow.notSet'),
+    },
+    {
+      id: 'dashboard',
+      icon: <Gauge />,
+      title: t('crewPanels.workflow.dashboard'),
+      summary: t(
+        project.dashboardCommand ? 'crewPanels.workflow.set' : 'crewPanels.workflow.notSet',
+      ),
     },
   ];
   const SheetOf = open ? SHEETS[open] : null;

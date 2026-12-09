@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use cm_proto::{AgentModel, ApiError, Event, TeamMemberRef};
+use cm_proto::{AgentModel, ApiError, Event, HostAgentKind, TeamMemberRef};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
@@ -13,6 +13,7 @@ use crate::crew::Crew;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AgentReading {
+    pub(crate) kind: Option<HostAgentKind>,
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,
     /// Empty until it listed them.
@@ -34,6 +35,7 @@ impl Crew {
             .into_iter()
             .map(|(agent, models)| {
                 let reading = AgentReading {
+                    kind: Some(agent.kind),
                     model: agent.model,
                     effort: agent.effort,
                     models,

@@ -32,6 +32,21 @@ struct Look {
 }
 
 impl State {
+    /// The task's place in the line for a conversation, first being 1, and how many wait.
+    pub(in crate::crew) fn chat_place(&self, task: &str) -> Option<(u32, u32)> {
+        let since = &self.capacity.chats.since;
+        let mut line: Vec<(Instant, i64, &str)> = self
+            .tasks
+            .values()
+            .filter(|task| task.live.is_chat_busy)
+            .filter_map(|task| Some((*since.get(&task.id)?, task.seq, task.id.as_str())))
+            .collect();
+        line.sort_unstable();
+        let index = line.iter().position(|(.., id)| *id == task)?;
+        let count = |number: usize| u32::try_from(number).unwrap_or(u32::MAX);
+        Some((count(index + 1), count(line.len())))
+    }
+
     /// Looks at who waits for a conversation, `room` of which are free.
     fn look_at_chat_waits(&mut self, room: usize, now: Instant) -> Look {
         let Self {

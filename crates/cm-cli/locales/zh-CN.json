@@ -191,6 +191,8 @@
   "notice.open_files_low": "这台 Mac 能同时打开的文件快用完了，Claude Manager 暂时不在这台 Mac 上启动新的 agent，降下来后会自动继续。建议先停掉几个任务。",
   "notice.crew_quota_nearly_full": "协作里有账号或 agent 的额度快用完了，它的新任务先等着。可以在 App 的“协作”里照样开始。",
   "notice.crew_quota_high": "协作里有账号或 agent 的额度快用完了，目前新任务照常开始。",
+  "notice.crew_ask_due": "协作里有监工的问题快到或已过期限，请到 App 的“协作”回答。",
+  "notice.crew_lead_nearly_full": "有个目标的监工额度快用完了，又没有其他监工卡能接手。可以在 App 的“协作”里加一张或空出一张监工卡。",
   "guard.none": "Claude Manager 还没有从共享仓库中移出任何内容。",
   "guard.kind.config": "移出了 git 配置 {details}",
   "guard.kind.hook": "移走了 git hook {details}",

@@ -5,10 +5,14 @@ import { useNow } from '@/lib/useFormat';
 import { taskLine } from '../model/taskWords';
 import { useWordContext } from '../useWordContext';
 import styles from './ClosedTasks.module.css';
+import { mergedWords } from './results';
 import { TaskRow } from './TaskRow';
 import { useTaskTime } from './useTaskTime';
 
-/** Closed tasks as rows: how each ended, and when. */
+/**
+ * Closed tasks as rows: how each ended (a merged one, whether its work reached the work branch),
+ * and when.
+ */
 export function ClosedRows({
   project,
   tasks,
@@ -30,7 +34,7 @@ export function ClosedRows({
     <ul className={styles.list} {...motion.listProps}>
       {motion.entries.map((entry) => {
         const task = entry.item;
-        const { text: line, tone } = taskLine(task, context, t);
+        const { text: line, tone } = mergedWords(task, t) ?? taskLine(task, context, t);
         return (
           <li key={entry.key} {...motion.rowProps(entry)}>
             <TaskRow

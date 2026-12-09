@@ -269,8 +269,18 @@
     background-color var(--duration-panel) var(--ease);
 }
 
-.strip > i[data-part="closed"] {
+.strip > i[data-part="landed"] {
   background: var(--crew-ok);
+}
+
+/* Merged, not in the work branch yet: the same green, paler. */
+.strip > i[data-part="merged"] {
+  background: color-mix(in srgb, var(--crew-ok) 42%, var(--crew-line-2));
+}
+
+/* Closed without merging: over, and nothing of it went in. */
+.strip > i[data-part="unmerged"] {
+  background: var(--crew-line-3);
 }
 
 .strip > i[data-part="working"] {

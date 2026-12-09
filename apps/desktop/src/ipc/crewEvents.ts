@@ -39,6 +39,7 @@ const CREW_ROOTS: readonly QueryKey[] = [
   ['crewOpenTasks'],
   ['crewClosedTasks'],
   ['crewClosedTitles'],
+  ['crewResultTasks'],
   ['crewTask'],
   ['crewOldWorktrees'],
   ['crewHandbook'],
@@ -46,9 +47,11 @@ const CREW_ROOTS: readonly QueryKey[] = [
   queryKeys.crewPause,
   ['crewInbox'],
   ['crewDigest'],
+  ['crewFlow'],
   ['crewWatches'],
   ['crewJobs'],
   ['crewMachines'],
+  ['crewDashboard'],
   ['crewWorktrees'],
   ['crewTaskDiff'],
 ];
@@ -139,19 +142,42 @@ function applyWatch(client: QueryClient, watch: CrewWatch): void {
   if (watch.task) void client.invalidateQueries({ queryKey: queryKeys.crewTask(watch.task) });
 }
 
+/** What a goal's tasks came to, or where they wait, changed: its flow and the lists of results
+ * are read again. */
+function countsChanged(client: QueryClient, goal: CrewGoal): void {
+  const known = client
+    .getQueryData<CrewGoal[]>(queryKeys.crewGoals(goal.project))
+    ?.find((each) => each.id === goal.id);
+  const before = known?.counts;
+  const after = goal.counts;
+  const isSame =
+    before !== undefined &&
+    (Object.keys(after) as (keyof typeof after)[]).every((name) => before[name] === after[name]);
+  if (isSame) return;
+  void client.invalidateQueries({ queryKey: queryKeys.crewFlow(goal.project, goal.id) });
+  void client.invalidateQueries({ queryKey: ['crewResultTasks', goal.project] });
+  // Closed tasks that reached the work branch as the goal landed say so only when read again.
+  if (before?.landed !== after.landed) {
+    void client.invalidateQueries({ queryKey: ['crewClosedTasks', goal.project] });
+  }
+}
+
 function forgetProject(client: QueryClient, project: string): void {
   for (const key of [
     queryKeys.crewGoals(project),
     queryKeys.crewOpenTasks(project),
     ['crewClosedTasks', project],
+    ['crewResultTasks', project],
     queryKeys.crewOldWorktrees(project),
     queryKeys.crewHandbook(project),
     queryKeys.crewLineups(project),
     queryKeys.crewInbox(project),
     ['crewDigest', project],
+    ['crewFlow', project],
     queryKeys.crewWatches(project),
     queryKeys.crewJobs(project),
     queryKeys.crewMachines(project),
+    queryKeys.crewDashboard(project),
     queryKeys.crewWorktrees(project),
   ]) {
     client.removeQueries({ queryKey: key });
@@ -180,6 +206,7 @@ export function applyCrewEvent(client: QueryClient, event: CrewDaemonEvent): voi
       replace(client, queryKeys.crewWorkers, event.data);
       return;
     case 'crew.goal':
+      countsChanged(client, event.data);
       changeList<CrewGoal>(client, queryKeys.crewGoals(event.data.project), (list) =>
         upsertBy(list, event.data, byId),
       );
@@ -207,6 +234,7 @@ export function applyCrewEvent(client: QueryClient, event: CrewDaemonEvent): voi
       return;
     case 'crew.inbox':
       replace(client, queryKeys.crewInbox(event.data.project), event.data);
+      void client.invalidateQueries({ queryKey: ['crewFlow', event.data.project] });
       return;
   }
 }

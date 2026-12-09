@@ -7,13 +7,17 @@ import type { CrewAsk } from '@/ipc/types';
 import { Spinner } from '@/ui/Spinner';
 import { TalkButton } from '../../ui/TalkButton';
 import { CardText } from './CardParts';
+import { DueLine } from './DueLine';
 import styles from './InboxCard.module.css';
 import { OptionButtons } from './OptionButtons';
 import { ReplyBox } from './ReplyBox';
 import { useAnswers } from './useAnswers';
 import { openReply, useReplies } from './useReplies';
 
-export type HeldAsk = Pick<CrewAsk, 'id' | 'kind' | 'text' | 'options' | 'recommended'>;
+export type HeldAsk = Pick<
+  CrewAsk,
+  'id' | 'kind' | 'text' | 'options' | 'recommended' | 'urgency' | 'due' | 'at'
+>;
 
 export function AskBody({ project, goal, ask }: { project: string; goal: string; ask: HeldAsk }) {
   const { t } = useTranslation();
@@ -27,6 +31,7 @@ export function AskBody({ project, goal, ask }: { project: string; goal: string;
     void answers.answerAsk(goal, ask.id, answer, action);
   return (
     <>
+      <DueLine urgency={ask.urgency} due={ask.due} at={ask.at} />
       <CardText text={ask.text} />
       <div className={styles.actions}>
         {options.length > 0 && (

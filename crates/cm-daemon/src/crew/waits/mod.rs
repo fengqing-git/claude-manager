@@ -1,6 +1,6 @@
-//! External conditions the lead watches and members wait for (`docs/crew.md`): a time, a file,
-//! a line in a log, a host job of their own or a process of one. The daemon checks them without
-//! any model, across restarts.
+//! External conditions the lead watches and members wait for (`docs/crew.md`): a time, a file
+//! or any of several, a line in a log, a host job of their own or a process of one. The daemon
+//! checks them without any model, across restarts.
 //!
 //! A task that waits has `Live::hold` set, and the scheduler holds it while it is; a transition
 //! out of `waiting` clears it.
@@ -20,11 +20,12 @@ mod tools;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use cm_proto::{ApiError, CrewWatch, CrewWatchState};
+use cm_proto::{ApiError, CrewCondition, CrewWatch, CrewWatchState};
 use serde::Deserialize;
 
 use self::check::ReadTo;
 use self::condition::Fields;
+pub(in crate::crew) use self::condition::words as condition_words;
 use super::Crew;
 use super::directory::project_not_found;
 
@@ -33,6 +34,7 @@ const ENDED_SHOWN: u32 = 50;
 /// Waits a task's detail shows.
 const TASK_SHOWN: u32 = 20;
 const CANCELLED_BY_PERSON: &str = "the person cancelled it";
+const CANCELLED_BY_LEAD: &str = "the lead cancelled it";
 
 /// What the waits keep while the daemon lives.
 #[derive(Default)]
@@ -66,6 +68,9 @@ pub(super) struct WatchArgs {
     pub(super) after_minutes: Option<u32>,
     #[serde(default)]
     pub(super) file: Option<String>,
+    /// Any of them.
+    #[serde(default)]
+    pub(super) files: Vec<String>,
     #[serde(default)]
     pub(super) log: Option<String>,
     #[serde(default)]
@@ -89,6 +94,9 @@ pub(super) struct WaitArgs {
     pub(super) after_minutes: Option<u32>,
     #[serde(default)]
     pub(super) file: Option<String>,
+    /// Any of them.
+    #[serde(default)]
+    pub(super) files: Vec<String>,
     #[serde(default)]
     pub(super) log: Option<String>,
     #[serde(default)]
@@ -129,7 +137,7 @@ impl Crew {
             )
             .await
             .ok_or_else(ended_already)?;
-        self.tell_cancelled(&ended).await;
+        self.tell_cancelled(&ended, CANCELLED_BY_PERSON).await;
         Ok(ended)
     }
 
@@ -161,6 +169,16 @@ impl Crew {
         Ok(records.into_iter().filter_map(condition::view).collect())
     }
 
+    /// Whether the task waits for the host job `key`, or was woken as it ended.
+    pub(in crate::crew) async fn waits_for_job(&self, task: &str, key: &str) -> bool {
+        self.task_watches(task).await.is_ok_and(|watches| {
+            watches.iter().any(|watch| {
+                matches!(&watch.condition, CrewCondition::Job { job } if job == key)
+                    && matches!(watch.state, CrewWatchState::Pending | CrewWatchState::Met)
+            })
+        })
+    }
+
     async fn watch_record(&self, watch: &str) -> Result<cm_store::CrewWatchRecord, ApiError> {
         let wanted = watch.to_owned();
         self.store
@@ -180,6 +198,7 @@ impl WatchArgs {
             at: self.at.as_deref(),
             after_minutes: self.after_minutes,
             file: self.file.as_deref(),
+            files: &self.files,
             log: self.log.as_deref(),
             contains: self.contains.as_deref(),
             pid: self.pid,
@@ -194,6 +213,7 @@ impl WaitArgs {
             at: self.at.as_deref(),
             after_minutes: self.after_minutes,
             file: self.file.as_deref(),
+            files: &self.files,
             log: self.log.as_deref(),
             contains: self.contains.as_deref(),
             pid: self.pid,

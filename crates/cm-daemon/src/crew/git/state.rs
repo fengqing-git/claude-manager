@@ -8,6 +8,7 @@ use cm_store::TaskShare;
 use futures::future::BoxFuture;
 
 use super::place::task_place;
+use super::start::{self, Start};
 use super::{
     Cleaned, Committed, GoalGit, Keeping, Landed, LinuxRepos, Merged, Placed, Repos, Site,
     Standing, Still, Swept, TaskGit,
@@ -29,12 +30,42 @@ impl LinuxRepos {
         };
         let site = self.site_up(&goal).await?;
         let (worktree, branch) = task_place(&site.repository, &task);
-        if self.is_listed(&site, &worktree).await? {
-            // What is not committed yet counts too.
-            return numstat(&site, &worktree, &base).await;
+        let is_listed = self.is_listed(&site, &worktree).await?;
+        let (cwd, head) = if is_listed {
+            (
+                worktree.clone(),
+                site.repo(&worktree).commit_of("HEAD").await?,
+            )
+        } else {
+            (
+                site.repository.clone(),
+                site.here().branch_commit(&branch).await?,
+            )
+        };
+        let starts = match head.as_deref() {
+            Some(head) => {
+                let found =
+                    start::find(&site, &goal, Some(base.as_str()), head, task.is_finished).await?;
+                match found {
+                    Start::At(start) => vec![start],
+                    Start::Apart(starts) => starts,
+                    Start::Unknown => vec![base],
+                }
+            }
+            None => vec![base],
+        };
+        let tip = head.unwrap_or_else(|| format!("refs/heads/{branch}"));
+        let mut lists = Vec::new();
+        for start in starts {
+            // In its worktree, what is not committed yet counts too.
+            let range = if is_listed {
+                start
+            } else {
+                format!("{start}..{tip}")
+            };
+            lists.push(numstat(&site, &cwd, &range).await?);
         }
-        let range = format!("{base}..refs/heads/{branch}");
-        numstat(&site, &site.repository, &range).await
+        Ok(start::in_each(lists))
     }
 
     async fn has_identity(&self, goal: &GoalGit, worktree: &Path, worker: &TeamMemberRef) -> bool {
@@ -219,5 +250,14 @@ impl Repos for LinuxRepos {
                 TeamMemberRef::Agent(_) => Ok(()),
             }
         })
+    }
+
+    fn holds_unlanded(
+        &self,
+        from: GoalGit,
+        to: GoalGit,
+        task: TaskGit,
+    ) -> BoxFuture<'_, Result<bool, String>> {
+        Box::pin(self.unlanded_of(from, to, task))
     }
 }

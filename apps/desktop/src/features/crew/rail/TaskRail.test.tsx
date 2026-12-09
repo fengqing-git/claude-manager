@@ -244,3 +244,32 @@ describe('several tasks at once', () => {
     });
   });
 });
+
+describe('what the closed ones came to', () => {
+  it('stays in sight under 已關閉 and lists one result at a time', async () => {
+    const { user, rail } = await atWork();
+    const results = await within(rail).findByRole('radiogroup', { name: '依結果篩選' });
+    expect(
+      within(results)
+        .getAllByRole('radio')
+        .map((chip) => chip.textContent),
+    ).toEqual(['已合入工作分支11', '做完未驗收10', '關閉未合入3']);
+    const closed = within(rail).getByRole('region', { name: '已關閉' });
+    expect(head(rail, '已關閉')).toHaveAttribute('aria-expanded', 'false');
+
+    // Pressed while folded, the group opens on what is done and not accepted, open or closed.
+    await user.click(within(results).getByRole('radio', { name: /^做完未驗收/ }));
+    expect(head(rail, '已關閉')).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(rowsIn(rail, 'done')).toHaveLength(10));
+    expect(closed.querySelector('[data-task-open="t00006"]')).not.toBeNull();
+    expect(rowOf(closed, 't00013')).toHaveTextContent('做完未驗收');
+
+    await user.click(within(results).getByRole('radio', { name: /^已合入工作分支/ }));
+    await waitFor(() => expect(rowsIn(rail, 'done')).toHaveLength(11));
+    expect(rowOf(closed, 't00023')).toHaveTextContent('已合入工作分支');
+
+    // Again: every closed one.
+    await user.click(within(results).getByRole('radio', { name: /^已合入工作分支/ }));
+    await waitFor(() => expect(rowsIn(rail, 'done')).toHaveLength(23));
+  });
+});

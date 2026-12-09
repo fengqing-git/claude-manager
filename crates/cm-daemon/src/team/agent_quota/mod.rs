@@ -27,6 +27,7 @@ use jiff::Timestamp;
 use self::book::AgentBook;
 use self::cadence::Cadence;
 use self::codex_records::CodexRecords;
+pub(crate) use self::scope::model_family;
 use self::window::Snapshot;
 use super::Team;
 use super::quota::{Reading, Standing};
@@ -75,7 +76,30 @@ impl Team {
 
     /// What `agent`'s live readings mean now; empty without any.
     pub(crate) fn agent_standing(&self, agent: &str, now: Timestamp) -> Standing {
-        self.agent_book().standing(agent, now)
+        let mut standing = self.agent_book().standing(agent, now);
+        self.forecast(
+            &TeamMemberRef::Agent(agent.to_owned()),
+            &mut standing.windows,
+            now,
+        );
+        standing
+    }
+
+    /// What limits `agent`'s work in model family `family` (its own model's without one) at
+    /// `now`: only the windows that do are listed.
+    pub(crate) fn agent_limits(
+        &self,
+        agent: &str,
+        family: Option<&str>,
+        now: Timestamp,
+    ) -> Standing {
+        let mut standing = self.agent_book().limiting(agent, family, now);
+        self.forecast(
+            &TeamMemberRef::Agent(agent.to_owned()),
+            &mut standing.windows,
+            now,
+        );
+        standing
     }
 
     /// Notes what each of `agents` runs, for which of its named windows limit it: the model
@@ -120,7 +144,16 @@ impl Team {
                 })
                 .collect()
         };
+        self.note_agent_trends(agents, now);
         self.after_observing(&changes);
+    }
+
+    /// Notes `agents`' windows as they read now, for when each runs out.
+    fn note_agent_trends(&self, agents: &[String], now: Timestamp) {
+        for agent in agents {
+            let windows = self.agent_book().standing(agent, now).windows;
+            self.note_trends(&TeamMemberRef::Agent(agent.clone()), &windows);
+        }
     }
 
     /// Keeps what a host Claude Code agent's run or `/usage` said of one window.
@@ -142,6 +175,7 @@ impl Team {
                 changes_work(&before, &book.standing(agent, now)),
             )
         };
+        self.note_agent_trends(&[agent.to_owned()], now);
         self.after_observing(&[change]);
     }
 

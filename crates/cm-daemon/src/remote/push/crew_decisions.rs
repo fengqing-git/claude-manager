@@ -1,10 +1,11 @@
 //! What a goal asks the person beside what it waits for ([`super::crew`]): the questions of its
 //! lead and the lines its reports have for them, a card waiting in its lead's chat, and lineups
-//! to decide. Each new one is told once; none of before the daemon started.
+//! to decide. Each new one is told once, and so is each reminder of a question's due time; none
+//! of before the daemon started.
 
 use std::collections::{BTreeSet, HashMap};
 
-use cm_proto::{CrewGoal, CrewLineup, TeamLineupState};
+use cm_proto::{CrewDueStage, CrewGoal, CrewLineup, TeamLineupState};
 use jiff::Timestamp;
 
 /// What the change of a goal's asks or lineups comes to.
@@ -37,10 +38,16 @@ pub(crate) struct Decisions(HashMap<String, Pending>);
 
 impl Decisions {
     pub(crate) fn goal(&mut self, goal: &CrewGoal, started: Timestamp) -> Change {
-        let asks = goal
-            .asks
-            .iter()
-            .map(|ask| (format!("ask:{}", ask.id), ask.at));
+        let asks = goal.asks.iter().flat_map(|ask| {
+            let reminded = ask.reminded.map(|reminded| {
+                let stage = match reminded.stage {
+                    CrewDueStage::Soon => "soon",
+                    CrewDueStage::Overdue => "overdue",
+                };
+                (format!("due:{}:{stage}", ask.id), reminded.at)
+            });
+            std::iter::once((format!("ask:{}", ask.id), ask.at)).chain(reminded)
+        });
         let card = goal
             .card_since
             .map(|since| (format!("card:{since}"), since));

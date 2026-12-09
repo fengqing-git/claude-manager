@@ -1,7 +1,9 @@
-//! Host jobs of leads and members (`docs/crew.md`): their ends become news, and the person sees
-//! and stops them. Commands and output may hold secrets: kept private, never logged.
+//! Host jobs of leads and members (`docs/crew.md`), and members' own background jobs: their ends
+//! become news, and the person sees and stops them. Commands and output may hold secrets: kept
+//! private, never logged.
 
 mod follow;
+mod member;
 #[cfg(all(test, unix))]
 pub(in crate::crew) mod tests;
 mod view;
@@ -13,6 +15,8 @@ use cm_proto::{ApiError, CrewJob, CrewJobState, Event, MAX_CREW_JOBS};
 use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
 
+pub(super) use self::follow::without_secrets;
+pub(super) use self::member::JobArgs;
 pub(super) use self::view::how_it_ended;
 use super::Crew;
 use super::directory::project_not_found;

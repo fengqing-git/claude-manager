@@ -90,11 +90,13 @@
       },
       "starting": "監工準備中",
       "empty": "還沒有任務",
-      "allDone": "任務都完成了",
+      "allDone": "任務都結束了",
       "menu": "終端機停在選單上，等你處理",
       "progress": "{count, plural, other {# 個任務：{parts}}}",
       "parts": {
-        "closed": "{count, plural, other {# 個已完成}}",
+        "landed": "{count, plural, other {# 個已合入工作分支}}",
+        "merged": "{count, plural, other {# 個做完未驗收}}",
+        "unmerged": "{count, plural, other {# 個關閉未合入}}",
         "working": "{count, plural, other {# 個進行中}}",
         "forLead": "{count, plural, other {# 個等監工處理}}",
         "needsYou": "{count, plural, other {# 個等你}}",
@@ -181,12 +183,20 @@
         "goesOnBody": "換人或恢復之後，監工從停下的地方接續同一段對話。",
         "brief": "監工從摘要接手",
         "briefBody": "先前的對話帶不過來，監工從這個目標與任務的現況接著做。",
+        "opened": "「{from}」的監工開了這個目標",
+        "openedBody": "同一個專案裡另一個目標的監工開了這個目標，下面是它寫給這個目標監工的交代，不是你說的話。開的時候已經通知你；用不到的話，可以封存。",
         "anew": "監工開新對話接手",
-        "anewBody": "之前的對話停在原處，紀錄保留。監工帶著目標、未辦事項和之前最後一次整理的摘要接著做。"
+        "anewBody": "之前的對話停在原處，紀錄保留。監工帶著目標、未辦事項和之前最後一次整理的摘要接著做。",
+        "handoverAsk": "已請監工寫交接筆記",
+        "handoverAskBody": "換監工或開新對話之前，Claude Manager 先請監工寫一則簡短的交接筆記，留給接手的監工。寫好或時間到就換手；筆記會留在目標選項的「交接頁」。"
       },
       "anew": {
-        "record_too_large": "對話紀錄太大，{to} 開了新對話接手 · {time}",
+        "record_too_large": "對話紀錄變大了，{to} 開了新對話接手 · {time}",
         "started_anew": "按你的要求，{to} 開了新對話接手 · {time}"
+      },
+      "ahead": {
+        "title": "「{title}」改由 {to} 擔任監工",
+        "body": "{from}的額度快用完了，在用完之前先換手。"
       }
     },
     "anew": {
@@ -199,10 +209,10 @@
       "afterTurn": "正在回答的話，這一輪結束後才換。",
       "whenTaken": "現在還沒有監工能接手，等有監工能接手時才開始新對話。",
       "switched": "「{title}」開了新對話接手",
-      "switchedBody": "舊對話的紀錄太大，沒辦法再接續；它還保留著。"
+      "switchedBody": "舊對話的紀錄變大了，監工改在新對話接著做；舊對話還保留著。"
     },
     "record": {
-      "large": "對話紀錄已有 {size}，到 {limit} 會自動開新對話接手",
+      "large": "對話紀錄已有 {size}：監工寫好交接筆記後，會自動開新對話接手",
       "over": "對話紀錄已有 {size}，超過 {limit}，接下來開新對話接手"
     },
     "cause": {
@@ -217,6 +227,7 @@
       "escalated": "交給別人",
       "record_too_large": "對話紀錄太大",
       "started_anew": "開了新對話",
+      "nearly_full": "額度快用完",
       "other": "交給下一位"
     },
     "terminal": {
@@ -269,6 +280,56 @@
       "addFolder": "加入資料夾",
       "addMembers": "加入成員"
     },
+    "dashboard": {
+      "better": {
+        "down": "越低越好",
+        "up": "越高越好"
+      },
+      "change": "比昨天 {change}",
+      "chart": "圖表",
+      "checking": "正在讀取…",
+      "day": "日期",
+      "days": "最近 30 天",
+      "editCommand": "編輯指令",
+      "fault": {
+        "better": "better 只能是 up 或 down",
+        "key": "key 缺少、超過 40 字，或含有字母、數字和 _ - . : 以外的字元",
+        "not_object": "不是 JSON 物件",
+        "other": "無法讀取",
+        "repeated": "key 和前面某一項重複",
+        "value": "value 缺少或不是數字"
+      },
+      "label": "儀表板",
+      "noReading": "還沒有數字",
+      "none": "沒有讀數",
+      "point": "{day}：{value}",
+      "problem": {
+        "exited": "指令以結束碼 {code} 結束。",
+        "metric": "第 {place} 項沒有顯示：{why}。",
+        "not_json": "輸出不是含 metrics 清單的 JSON 物件，或超過 16 KiB。",
+        "not_run": "指令無法啟動。",
+        "other": "指令出了問題。",
+        "signaled": "指令還沒跑完就被中止了。",
+        "status": "status 只能是 green 或 red，這次不顯示狀態。",
+        "timed_out": "指令 60 秒內沒有結束。",
+        "too_many": "{count, plural, other {印出了 # 項，只顯示前 12 項。}}"
+      },
+      "problems": "{count, plural, other {# 個問題}}",
+      "problemsTitle": "上次讀取的問題",
+      "readAt": "{time} 更新",
+      "refresh": "立即讀取",
+      "stale": "{checked} 那次讀取沒有成功，顯示的是 {read} 讀到的數字。",
+      "status": {
+        "green": "綠燈",
+        "red": "紅燈"
+      },
+      "table": "表格",
+      "tile": "{label}：{value}",
+      "tileChange": "{label}：{value}，比昨天 {change}",
+      "today": "今天",
+      "value": "數值",
+      "view": "顯示方式"
+    },
     "landing": {
       "open": "{count, plural, other {# 個提交還沒合進 {into}}}",
       "land": "合進 {into}",
@@ -303,7 +364,7 @@
       "search": "搜尋單號、檔名或文字",
       "noMatch": "沒有符合的任務",
       "empty": "還沒有任務。跟監工說要做什麼，任務會出現在這裡。",
-      "allDone": "任務都完成了",
+      "allDone": "任務都結束了",
       "tellLead": "跟監工說",
       "unseen": "有新結果",
       "unread": "{count, plural, other {# 則訊息還沒讀}}",
@@ -425,7 +486,13 @@
         "secrets": "{more, plural, =0 {看起來像機密的檔案沒有提交，留在原處：{files}} other {看起來像機密的檔案沒有提交，留在原處：{files}，還有 # 個}}",
         "committed": "沒提交的修改已提交到分支 {branch}，分支留著",
         "unmerged": "分支 {branch} 還有沒合併的提交，留著",
-        "goesOn": "途中來了新訊息，任務接著做"
+        "goesOn": "途中來了新訊息，任務接著做",
+        "keptAsked": "關閉時要求保留",
+        "locked": "工作資料夾被 git worktree lock 鎖住，所以留著",
+        "paused": "所有工作都已暫停，恢復前不會合併",
+        "closing": "Claude Manager 正在結束，現在不會合併",
+        "handedAlready": "已經交給專案佇列了，等佇列處理，或撤回交件",
+        "asksFirst": "這個專案交件前要先問你，等你來交件"
       }
     },
     "report": {
@@ -496,6 +563,34 @@
       "notLanded": "還沒合進工作分支",
       "answering": "正在回答問題",
       "answered": "問題已回答",
+      "answeredAsMessage": "沒有待回答的問題，改成傳話",
+      "notAnswered": "沒有待回答的問題，什麼也沒決定",
+      "noQuestion": "{task}沒有待回答的問題",
+      "leaving": "正在留言給{task}",
+      "left": "留言給{task}",
+      "approvedCommand": "已核准指令",
+      "deniedCommand": "沒有核准指令",
+      "passedOn": "交給你決定",
+      "deciding": "正在決定指令",
+      "passingOn": "正在交給你決定",
+      "adviseApprove": "建議核准",
+      "adviseDeny": "建議不核准",
+      "alwaysAllowed": "這個任務之後再跑同一條指令，也直接核准",
+      "decidingMany": "{count, plural, other {正在決定 # 條指令}}",
+      "decidedMany": "{count, plural, other {決定了 # 條指令}}",
+      "decidedNone": "一條指令也沒決定成",
+      "decided": {
+        "approved": "已核准",
+        "denied": "沒有核准",
+        "passed_on": "交給你決定",
+        "refused": "沒有成功"
+      },
+      "alwaysSome": "{count, plural, other {其中 # 條核准到任務收掉為止，同一條指令再跑不用再問}}",
+      "decidingTask": "正在決定{task}的指令",
+      "passingOnTask": "正在把{task}的指令交給你決定",
+      "approvedTask": "核准了{task}的指令",
+      "deniedTask": "沒有核准{task}的指令",
+      "passedOnTask": "把{task}的指令交給你決定",
       "live": {
         "members": "正在看成員",
         "tasks": "正在看任務",
@@ -539,6 +634,7 @@
         "read": "看任務",
         "send": "傳話",
         "answer": "回答問題",
+        "decide": "決定指令",
         "stop": "停下任務",
         "move": "交給別人",
         "merge": "合併",
@@ -653,6 +749,103 @@
       "body": "專案、目標和任務都原封不動，沒有改動，也沒有刪除。讀出來之前，協作不會執行任何任務。",
       "tell": "回報問題…",
       "again": "背景服務下次啟動時會自動再試一次。"
+    },
+    "original": {
+      "label": "原文",
+      "hint": "顯示 Claude Manager 寫的英文原文"
+    },
+    "news": {
+      "more": "之後還有 {count} 則",
+      "question": "{member}對「{title}」有個問題",
+      "approval": "{member}為「{title}」請求執行指令",
+      "done": {
+        "done": "{member}回報「{title}」完成了",
+        "unverified": "{member}回報「{title}」完成，但還沒驗證",
+        "waiting_external": "{member}回報「{title}」在等外部條件",
+        "needs_decision": "{member}回報「{title}」需要先做決定",
+        "failed": "{member}回報「{title}」做不到"
+      },
+      "variant": "第 {variant} 版，共 {of} 版",
+      "verdict": "審查結論：{verdict}，{count} 則意見",
+      "stopped": "{member}在「{title}」停下了：{reason}",
+      "stop": {
+        "quiet": "回合結束了，卻沒有回報也沒有提問",
+        "exited": "程式自己結束了",
+        "error": "同樣的錯誤連續出現三次",
+        "refused": "服務商拒絕這段對話，換成同一位成員也會被拒",
+        "cannot_start": "連續三次都啟動不了",
+        "by_you": "你停下了它",
+        "update": "Claude Manager 更新了",
+        "other": "被停下了"
+      },
+      "stuckGone": "「{title}」在等，但原本負責的{member}已不在專案裡",
+      "stuckDiscarded": "「{title}」在等的 {count} 個任務已被捨棄",
+      "resting": "{who}已達用量上限，{time} 重置",
+      "restingUnknown": "{who}已達用量上限，不知道何時重置",
+      "unavailable": "{who}目前無法工作，已通知你",
+      "who": "{worker}（{members}）",
+      "family": "{worker}的{family}模型",
+      "othersWork": "它在其他模型上的卡片照常工作：{cards}",
+      "tasksWait": "它在這裡的 {count} 個任務會等著，之後自動接續",
+      "lineupApplied": "你套用了陣容：{cards}",
+      "lineupDismissed": "你略過了這份陣容",
+      "paused": "你暫停了所有工作",
+      "resumed": "你恢復了所有工作",
+      "movedIn": "目標「{title}」的監工把 {count} 個任務移到這個目標，現在歸這裡負責",
+      "jobExited": "背景工作結束了，結束碼 {code}",
+      "jobStopped": "背景工作被停下了",
+      "jobUnknown": "背景工作結束了，不知道結果如何",
+      "watchMet": "監工在等的事發生了",
+      "watchCancelled": "你取消了監工在等的事",
+      "watchMissed": "監工在等的事沒有在時限內發生",
+      "handInMerged": "專案佇列已合併「{title}」",
+      "handInMergedAs": "專案佇列已合併「{title}」，提交 {commit}",
+      "handInRejected": "專案佇列退回了「{title}」的交件",
+      "handInWithdrawn": "你撤回了「{title}」的交件",
+      "handInWaits": "佇列已合併「{title}」，但這台電腦還接不上",
+      "silent": "{member}在「{title}」已經 {minutes} 分鐘沒有動靜",
+      "quota": "{who}的{window}額度已用了 {percent}%",
+      "quotaResets": "{who}的{window}額度已用了 {percent}%，{time} 重置",
+      "window": {
+        "five_hour": "5 小時",
+        "weekly": "每週"
+      },
+      "quotaHeld": "新任務會等它重置後再開始",
+      "quotaStarts": "新任務仍會在它上面開始",
+      "quotaRunsOut": "照目前的速度，{who}的{window}額度約在 {time} 用完",
+      "quotaRunsOutResets": "照目前的速度，{who}的{window}額度約在 {time} 用完，比 {resets} 的重置還早",
+      "windowOf": "{name} {window}",
+      "quotaRoom": "現在還有餘力的卡片：{cards}",
+      "quotaNoRoom": "現在沒有卡片還有餘力",
+      "review": "關於「{title}」的審查",
+      "variantsMerged": "「{title}」已合併其中一版，還有 {count} 版開著",
+      "variantsSettled": "「{title}」的 {count} 個版本都有結果了",
+      "outsideScope": "{member}在「{title}」的改動超出了範圍",
+      "chatsBusy": "協作用的對話都在使用中，{count} 個任務排隊等候",
+      "userAnswered": "你回答了監工的問題",
+      "userDismissed": "你略過了監工的問題",
+      "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
+      "label": {
+        "question": "問題",
+        "options": "選項",
+        "command": "指令",
+        "why": "原因",
+        "conclusion": "結論",
+        "forLead": "給監工",
+        "forBoss": "給你",
+        "report": "回報",
+        "detail": "程式說的話",
+        "lastLines": "最後幾行",
+        "watched": "在等",
+        "seen": "看到",
+        "note": "監工的備註",
+        "step": "最後一步",
+        "files": "檔案",
+        "reason": "原因",
+        "answer": "你的回答",
+        "summary": "成員的說明",
+        "disks": "磁碟"
+      }
     }
   }
 }

@@ -126,6 +126,8 @@ impl Crew {
             Err(error) => return Settled::Waits(error.message),
         };
         let keeps_merged = goal.keeps_merged;
+        // Nothing of its own writes into what is taken in and removed.
+        self.stop_task_jobs(id).await;
         let confirmed = self
             .repos
             .confirm(goal, TaskGit::of(&task), commit.clone())

@@ -181,10 +181,7 @@ pub(super) fn words(problem: CrewProblem) -> &'static str {
             "Claude Code in this account needs the user to authorize it once for the account \
              Claude Desktop is signed in with"
         }
-        CrewProblem::OrgSettings => {
-            "Claude Code in this account could not load the remote managed settings its \
-             organization requires"
-        }
+        CrewProblem::OrgSettings => super::ORG_SETTINGS_DETAIL,
         _ => "Claude Code in this account is signed out",
     }
 }

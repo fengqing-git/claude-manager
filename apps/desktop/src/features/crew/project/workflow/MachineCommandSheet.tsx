@@ -18,6 +18,10 @@ const OUTPUT = `{"machines":[{"name":"linux-box","slots":2,
               "since":"2026-12-05T09:30:00Z"}],
   "queued":[{"label":"release build"}]}]}`;
 
+/** What a machine may add of its disks, in bytes. */
+const DISKS = `"disks":[{"name":"C:","freeBytes":81000000000,
+          "totalBytes":476000000000}]`;
+
 /** How the project's build and test machines are asked who runs and who waits. */
 export function MachineCommandSheet({
   project: given,
@@ -95,6 +99,8 @@ export function MachineCommandSheet({
         <div className={styles.contract}>
           <p>{t('crewPanels.machineCommand.format')}</p>
           <pre>{OUTPUT}</pre>
+          <p>{t('crewPanels.machineCommand.disksFormat')}</p>
+          <pre>{DISKS}</pre>
         </div>
         {refusal && <ErrorNotice error={refusal} title={t('crewPanels.common.notSaved')} />}
       </div>

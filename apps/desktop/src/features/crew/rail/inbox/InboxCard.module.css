@@ -226,9 +226,66 @@
   line-height: 18px;
 }
 
+/* How soon 監工 needs it: a word for what is not of normal urgency, then by when. */
+.due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--crew-text-3);
+  font: 500 11.5px / 18px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.due[data-stage="soon"] {
+  color: var(--crew-rest-ink);
+}
+
+.due[data-stage="overdue"] {
+  color: var(--crew-danger-ink);
+}
+
+.urgency {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 99px;
+  font: 600 10.5px / 17px var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.urgency[data-urgency="high"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.urgency[data-urgency="low"] {
+  background: var(--crew-card-2);
+  color: var(--crew-text-3);
+}
+
+.dueWords {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dueIcon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .head,
   .quiet {
     transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .urgency {
+    border: 1px solid CanvasText;
   }
 }

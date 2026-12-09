@@ -188,6 +188,39 @@
   overflow-wrap: anywhere;
 }
 
+/* Which way 監工 leans on a command it passed on. */
+.lean {
+  margin: 0;
+  color: var(--color-text);
+  font: 600 12.5px / 1.55 var(--font-ui);
+}
+
+.lean[data-leans="approve"] {
+  color: var(--crew-ok-ink, var(--color-ok));
+}
+
+.lean[data-leans="deny"] {
+  color: var(--crew-danger-ink, var(--color-danger));
+}
+
+/* Commands decided at once: what became of them, then their tasks. */
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.groupLabel {
+  flex: none;
+  min-width: 3.5em;
+  margin-inline-end: 2px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 26px;
+}
+
 .files {
   display: flex;
   flex-direction: column;

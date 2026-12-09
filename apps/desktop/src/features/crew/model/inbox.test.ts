@@ -36,6 +36,25 @@ describe('the tray', () => {
     expect(draftKeyOf({ key: 'menu:o1', kind: 'lead_menu' })).toBe('menu:o1');
   });
 
+  it('puts what 監工 says is urgent first and what can wait last, each the oldest first', () => {
+    const entries = trayOf(
+      [
+        item({ key: 'ask:k1', kind: 'ask', id: 'k1', at: AT(1), urgency: 'low' }),
+        item({ key: 'ask:k2', kind: 'ask', id: 'k2', at: AT(2) }),
+        item({ key: 'ask:k3', kind: 'ask', id: 'k3', at: AT(4), urgency: 'high' }),
+        item({ key: 'ask:k4', kind: 'ask', id: 'k4', at: AT(3), urgency: 'high' }),
+      ],
+      [task('t', { state: 'done', since: AT(0) })],
+    );
+    expect(entries.map((entry) => entry.key)).toEqual([
+      'ask:k4',
+      'ask:k3',
+      'task:t',
+      'ask:k2',
+      'ask:k1',
+    ]);
+  });
+
   it('drops what no longer waits and adds the tasks the inbox says nothing of', () => {
     const entries = trayOf(
       [

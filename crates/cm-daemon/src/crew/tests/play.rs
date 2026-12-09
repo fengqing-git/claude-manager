@@ -1,7 +1,7 @@
 //! Engines, git and leads the test plays.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -163,6 +163,8 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) fails: Mutex<Option<String>>,
     pub(in crate::crew) merges: Mutex<Vec<Result<Merged, String>>>,
     pub(in crate::crew) landed: Mutex<Option<Landed>>,
+    /// How far a goal's branch is ahead of the work branch, when not 1.
+    pub(in crate::crew) ahead: Mutex<Option<u32>>,
     pub(in crate::crew) cleaned: Mutex<Vec<(String, Keeping)>>,
     pub(in crate::crew) shared: Mutex<Vec<(String, TeamMemberRef)>>,
     /// How cleaning and sweeping end, when not well.
@@ -175,6 +177,8 @@ pub(in crate::crew) struct Places {
     /// The files every task is said to have changed.
     pub(in crate::crew) changed: Mutex<Vec<TeamChangedFile>>,
     pub(in crate::crew) trees: super::trees::Script,
+    /// The tasks whose branches hold work of their goal's that has not landed.
+    pub(in crate::crew) unlanded: Mutex<Vec<String>>,
 }
 
 impl Places {
@@ -307,10 +311,11 @@ impl Repos for Places {
     }
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
-        Box::pin(async {
+        let ahead = self.ahead.lock().unwrap().unwrap_or(1);
+        Box::pin(async move {
             Ok(Some(Standing {
                 into: "main".into(),
-                ahead: 1,
+                ahead,
             }))
         })
     }
@@ -344,6 +349,16 @@ impl Repos for Places {
         self.shared.lock().unwrap().push((task.id, worker));
         Box::pin(async { Ok(()) })
     }
+
+    fn holds_unlanded(
+        &self,
+        _from: GoalGit,
+        _to: GoalGit,
+        task: TaskGit,
+    ) -> BoxFuture<'_, Result<bool, String>> {
+        let holds = self.unlanded.lock().unwrap().contains(&task.id);
+        Box::pin(async move { Ok(holds) })
+    }
 }
 
 /// What the lead step was asked.
@@ -352,6 +367,10 @@ pub(in crate::crew) struct Leads {
     pub(in crate::crew) woken: Mutex<Vec<String>>,
     pub(in crate::crew) asked: Mutex<Vec<String>>,
     pub(in crate::crew) pictures: Mutex<Vec<Image>>,
+    /// The first message of each goal it started.
+    pub(in crate::crew) firsts: Mutex<Vec<(String, String)>>,
+    /// Starting a goal fails.
+    pub(in crate::crew) refuses_start: AtomicBool,
 }
 
 impl Leads {
@@ -368,11 +387,15 @@ impl LeadSteps for Leads {
     fn start<'a>(
         &'a self,
         goal: &'a str,
-        _text: String,
+        text: String,
         pictures: Vec<Image>,
     ) -> BoxFuture<'a, Result<(), ApiError>> {
         self.ask("start", goal);
+        self.firsts.lock().unwrap().push((goal.to_owned(), text));
         self.pictures.lock().unwrap().extend(pictures);
+        if self.refuses_start.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ApiError::internal("the first message was not kept")) });
+        }
         Box::pin(async { Ok(()) })
     }
 

@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use serde::Deserialize;
 
 use crate::crew::directory::validate::{self, invalid};
+use crate::crew::run::report::Fields;
 
 const MAX_FILES: usize = 100;
 const MAX_FILE_CHARS: usize = 300;
@@ -43,6 +44,26 @@ pub(super) struct Report {
     verdict: Option<CrewVerdict>,
     #[serde(default)]
     comments: Vec<CrewReviewComment>,
+}
+
+impl Report {
+    /// The fields a member wrote out in its words rather than called the tool with.
+    pub(super) fn written(outcome: CrewOutcome, fields: Fields) -> Self {
+        Self {
+            outcome: Some(outcome),
+            summary: None,
+            report: fields.report,
+            files: Vec::new(),
+            standing: fields.standing,
+            conclusion: fields.conclusion,
+            evidence: fields.evidence,
+            next_step: fields.next_step,
+            for_lead: fields.for_lead,
+            for_boss: fields.for_boss,
+            verdict: None,
+            comments: Vec::new(),
+        }
+    }
 }
 
 /// What a report call comes to.
@@ -257,5 +278,29 @@ mod tests {
         let long = "長".repeat(MAX_CREW_CONCLUSION_CHARS + 1);
         assert!(reading(json!({"conclusion": long})).is_err());
         assert!(reading(json!({"standing": "done"})).is_err());
+    }
+
+    #[test]
+    fn written_fields_pass_the_tools_checks() {
+        let fields = Fields {
+            standing: Some(CrewStanding::Unverified),
+            conclusion: Some("Fixed it.".into()),
+            evidence: vec!["cargo test".into()],
+            ..Fields::default()
+        };
+        let written = read(Report::written(CrewOutcome::Succeeded, fields.clone())).unwrap();
+        assert_eq!(written.outcome, CrewOutcome::Succeeded);
+        assert_eq!(
+            (written.summary.as_str(), written.text.as_str()),
+            ("Fixed it.", "Fixed it.")
+        );
+        let card = written.card.unwrap();
+        assert_eq!(card.standing, CrewStanding::Unverified);
+        assert_eq!(card.evidence, ["cargo test"]);
+        let many = Fields {
+            evidence: vec!["seen".into(); MAX_CREW_EVIDENCE + 1],
+            ..fields
+        };
+        assert!(read(Report::written(CrewOutcome::Succeeded, many)).is_err());
     }
 }

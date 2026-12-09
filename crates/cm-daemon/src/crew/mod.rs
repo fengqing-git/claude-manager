@@ -11,6 +11,7 @@ mod answers;
 mod asks;
 mod board;
 pub(crate) mod convert;
+mod dashboard;
 mod diff;
 mod digest;
 mod directory;
@@ -25,7 +26,9 @@ mod ids;
 mod inbox;
 mod jobs;
 mod landing;
+pub(crate) mod language;
 pub(crate) mod lead;
+mod lead_goals;
 pub(crate) mod lead_port;
 mod limits;
 mod lineup;
@@ -37,6 +40,7 @@ mod persist;
 pub(crate) mod person;
 mod port;
 mod prompt;
+mod results;
 mod review;
 mod run;
 mod schedule;
@@ -250,6 +254,7 @@ pub(crate) struct Crew {
     waits: waits::Waits,
     jobs: jobs::Jobs,
     machines: machines::Machines,
+    dashboards: dashboard::Dashboards,
     hand_ins: handin::HandIns,
     diffs: diff::Diffs,
     worktrees: worktrees::Worktrees,
@@ -316,6 +321,7 @@ impl Crew {
             waits: waits::Waits::default(),
             jobs: jobs::Jobs::default(),
             machines: machines::Machines::default(),
+            dashboards: dashboard::Dashboards::new(&setup.data),
             hand_ins: handin::HandIns::new(&setup.data),
             diffs: diff::Diffs::default(),
             worktrees: worktrees::Worktrees::default(),
@@ -434,7 +440,7 @@ impl Crew {
                 .collect();
             for message in messages {
                 if let Some(task) = state.tasks.get_mut(&message.task) {
-                    task.live.unread.push(messages::unread(message));
+                    task.live.unread.push(messages::unread(message, task.state));
                 }
             }
             state.workers = workers::recall(workers);
@@ -449,6 +455,7 @@ impl Crew {
         self.is_loaded
             .store(true, std::sync::atomic::Ordering::SeqCst);
         self.recall_closed().await?;
+        self.recall_results().await?;
         self.load_news().await?;
         self.load_asks().await?;
         self.recall_waits().await?;
@@ -491,6 +498,7 @@ impl Crew {
                 task.live.last = Some(workers::SignIn {
                     worker: TeamMemberRef::Account(account),
                     is_second: last == ClaudeEngine::Desktop,
+                    family: None,
                 });
             }
         }
@@ -507,9 +515,12 @@ impl Crew {
         self.start_transcripts(shutdown.child_token());
         self.start_sweeping(shutdown.child_token());
         self.start_waits(shutdown.child_token());
+        self.start_reminders(shutdown.child_token());
         self.start_jobs(shutdown.child_token());
         self.start_hand_ins(shutdown.child_token());
         self.start_spares(shutdown.child_token());
+        self.start_disk_watch(shutdown.child_token());
+        self.start_dashboards(shutdown.child_token());
         self.kick();
     }
 
@@ -572,6 +583,7 @@ impl Crew {
         }
         self.transcripts.forget_all();
         self.jobs_erased().await;
+        self.forget_dashboards().await;
         for id in projects {
             self.remove_transcripts(&id).await;
             self.events

@@ -3,12 +3,17 @@ import { i18n } from '@/i18n';
 import type { ChatItem, ToolItem } from '../chatModel';
 import { groupRows } from '../transcript/rows';
 import {
+  adviceOf,
+  answerWent,
+  approvesAlways,
   crewToolOf,
+  decisionsOf,
   landedAs,
   lineupOfCall,
   mergedTasks,
   refusalIn,
   startedTasks,
+  tasksOfCall,
   titleInAnswer,
   updatedTask,
 } from './crewTools';
@@ -136,6 +141,80 @@ describe('a crew call in words', () => {
     expect(words('members', {})).toBe('看了成員');
     expect(words('notes', {})).toBe('看了專案手冊');
     expect(words('brand_new', { task: 't00001' })).toBe('安排了協作');
+  });
+
+  it('says an answer with no question open went as a message, or decided nothing', () => {
+    const answered = (output: unknown) =>
+      tool('answer', { input: { task: 't00001', answer: '8080' }, output: JSON.stringify(output) });
+    const asMessage = answered({ answered: false, as: 'message', sent: 'next_step' });
+    const nothing = answered({ answered: false, why: '…' });
+    const plain = answered({ task: { id: 't00001' } });
+    expect([asMessage, nothing, plain].map(answerWent)).toEqual(['message', 'nothing', 'answered']);
+    expect(answerWent(tool('answer', { state: 'running' }))).toBe('answered');
+    expect(crewStepTitle(asMessage, false, t, titleOf)).toBe('傳話給「登入頁」');
+    expect(crewStepTitle(nothing, false, t, titleOf)).toBe('「登入頁」沒有待回答的問題');
+    expect(crewStepTitle(plain, false, t, titleOf)).toBe('回答了「登入頁」');
+    expect(refusalIn(asMessage)).toBeNull();
+  });
+
+  it('tells a command approved, turned down or passed on to the person with its advice', () => {
+    const decided = (input: object, output: object = { task: { id: 't00001' } }) =>
+      tool('answer', {
+        input: { task: 't00001', question: 'q2', ...input },
+        output: JSON.stringify(output),
+      });
+    const approved = decided({ approve: true, always: true });
+    const denied = decided({ approve: false, answer: '先別部署' });
+    const passed = decided(
+      { to_person: true, approve: false, answer: '會動到正式站' },
+      { task: { id: 't00001' }, passed_on: true, next: '…' },
+    );
+    expect([approved, denied, passed].map(answerWent)).toEqual(['approved', 'denied', 'passed_on']);
+    expect(approvesAlways(approved)).toBe(true);
+    expect(approvesAlways(decided({ approve: false, always: true }))).toBe(false);
+    expect(adviceOf(passed)).toBe(false);
+    expect(crewStepTitle(approved, false, t, titleOf)).toBe('核准了「登入頁」的指令');
+    expect(crewStepTitle(denied, false, t, titleOf)).toBe('沒有核准「登入頁」的指令');
+    expect(crewStepTitle(passed, false, t, titleOf)).toBe('把「登入頁」的指令交給你決定');
+    expect(crewStepTitle(passed, true, t, titleOf)).toBe('正在把「登入頁」的指令交給你決定');
+  });
+
+  it('reads several commands decided at once, each task once, and what became of each', () => {
+    const input = {
+      decisions: [
+        { task: 't00001', question: 'q1', approve: true, always: true },
+        { task: 't00002', question: 'q4', approve: false, answer: '不要動正式站' },
+        { task: 't00003', question: 'q5', approve: true, to_person: true },
+        { task: 't00001', question: 'q9', approve: true, always: true },
+      ],
+    };
+    const running = tool('answer', { input, state: 'running' });
+    expect(tasksOfCall(running)).toEqual(['t00001', 't00002', 't00003']);
+    expect(crewStepTitle(running, true, t, titleOf)).toBe('正在決定 4 條指令');
+    const results = [
+      { task: { id: 't00001', title: '登入頁' }, question: 'q1', result: 'approved' },
+      { task: { id: 't00002', title: '權杖' }, question: 'q4', result: 'denied' },
+      { task: { id: 't00003', title: '報表' }, question: 'q5', result: 'passed_on' },
+      { task: { id: 't00001' }, question: 'q9', result: 'refused', reason: '已經決定過了' },
+    ];
+    const done = tool('answer', { input, output: JSON.stringify({ results, next: '…' }) });
+    expect(decisionsOf(done)).toEqual([
+      { id: 't00001', title: '登入頁', result: 'approved', reason: '', isStanding: true },
+      { id: 't00002', title: '權杖', result: 'denied', reason: '', isStanding: false },
+      { id: 't00003', title: '報表', result: 'passed_on', reason: '', isStanding: false },
+      { id: 't00001', title: '', result: 'refused', reason: '已經決定過了', isStanding: false },
+    ]);
+    expect(titleInAnswer(done, 't00002')).toBe('權杖');
+    expect(crewStepTitle(done, false, t, titleOf)).toBe('決定了 3 條指令');
+    expect(decisionsOf(tool('answer', { input: { task: 't00001', approve: true } }))).toBeNull();
+  });
+
+  it('tells words left without waking a task from a message that wakes it', () => {
+    const left = tool('send', { input: { task: 't00001', text: 'later', wake: false } });
+    expect(crewStepTitle(left, false, t, titleOf)).toBe('留言給「登入頁」');
+    expect(crewStepTitle(left, true, t, titleOf)).toBe('正在留言給「登入頁」');
+    const sent = tool('send', { input: { task: 't00001', text: 'now', wake: true } });
+    expect(crewStepTitle(sent, false, t, titleOf)).toBe('傳話給「登入頁」');
   });
 });
 

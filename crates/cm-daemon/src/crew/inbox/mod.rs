@@ -112,7 +112,8 @@ impl Crew {
         }
     }
 
-    /// The project's inbox, oldest first. An item keeps the time it was first seen with.
+    /// The project's inbox, the most urgent first, then the oldest. An item keeps the time it
+    /// was first seen with.
     fn inbox_now(&self, project: &str) -> Vec<CrewInboxItem> {
         let mut items = self.state().project_inbox(project);
         {
@@ -128,8 +129,9 @@ impl Crew {
             since.insert(project.to_owned(), kept);
         }
         items.sort_by(|left, right| {
-            left.at
-                .cmp(&right.at)
+            left.urgency
+                .cmp(&right.urgency)
+                .then_with(|| left.at.cmp(&right.at))
                 .then_with(|| left.key.cmp(&right.key))
         });
         items.truncate(MAX_CREW_INBOX);

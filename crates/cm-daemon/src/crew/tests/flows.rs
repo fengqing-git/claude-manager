@@ -252,6 +252,7 @@ async fn what_the_person_handles_leaves_the_inbox_and_the_count() {
         question,
         approve: true,
         note: None,
+        always: false,
     };
     fixture
         .crew

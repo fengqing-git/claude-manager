@@ -411,6 +411,7 @@ fn task(
                 by: TeamActor::Lead,
                 at: job.updated_at,
                 keeps_worktree: false,
+                landed_at: None,
             }),
             vec![
                 event(job.created_at, "created", None),

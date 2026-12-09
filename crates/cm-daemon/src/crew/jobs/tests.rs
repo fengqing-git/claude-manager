@@ -7,11 +7,12 @@ use std::process::{Child, Command};
 use std::sync::Arc;
 
 use cm_platform::ProcessIdentity;
-use cm_proto::CrewJobState;
+use cm_proto::{CrewJobState, CrewTaskState};
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+use crate::crew::engine::End;
 use crate::crew::tests::{Fixture, fixture};
 use crate::mcp::HostJobs;
 
@@ -241,6 +242,292 @@ async fn a_members_job_shows_its_task_and_its_wait_needs_it_detached() {
     // A member's job does not keep the lead.
     fixture.crew.follow_jobs().await;
     assert!(!fixture.crew.has_running_jobs(&fixture.goal));
+}
+
+/// A member's task with its folder there, its run played, and this computer's jobs bound.
+async fn at_work(fixture: &Fixture, member: &str) -> (String, crate::crew::tests::play::Played) {
+    connection(fixture, json!({"kind": "lead", "goal": fixture.goal})).await;
+    let (task, run) = fixture.playing(member).await;
+    let view = fixture.view(&task).await;
+    let folder = view
+        .worktree
+        .unwrap_or_else(|| fixture.repo.display().to_string());
+    fs::create_dir_all(folder).unwrap();
+    (task, run)
+}
+
+/// The next message to the run, within a while.
+async fn told(run: &mut crate::crew::tests::play::Played) -> String {
+    let heard = tokio::time::timeout(std::time::Duration::from_secs(20), run.message()).await;
+    heard.expect("a message comes").1
+}
+
+/// The job once it no longer runs.
+async fn ended(fixture: &Fixture, task: &str, id: &str) -> cm_proto::CrewJob {
+    for _ in 0..400 {
+        let jobs = fixture.crew.jobs(&fixture.project).await.unwrap();
+        let found = jobs
+            .into_iter()
+            .find(|job| job.task.as_deref() == Some(task) && job.id.ends_with(&format!(".{id}")));
+        if let Some(job) = found.filter(|job| job.state != CrewJobState::Running) {
+            return job;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("job {id} never ended");
+}
+
+#[tokio::test]
+async fn a_members_job_runs_past_its_turn_and_its_end_wakes_it() {
+    let fixture = fixture().await;
+    let (task, mut run) = at_work(&fixture, "Codex").await;
+    let answer = fixture
+        .member(
+            &task,
+            "job",
+            json!({"command": "echo started; sleep 1; echo finished; exit 3"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(answer["id"], "d1", "{answer}");
+    let pid = u32::try_from(answer["pid"].as_u64().unwrap()).unwrap();
+    // Apart from the member's process group: what ends that leaves it running.
+    let identity = ProcessIdentity::of(pid).unwrap().unwrap();
+    assert_eq!(identity.process_group, pid);
+    let log = answer["log"].as_str().unwrap().to_owned();
+
+    let read = fixture.lead("read", json!({"task": task})).await.unwrap();
+    let job = &read["jobs"][0];
+    assert_eq!(job["id"], "d1", "{read}");
+    assert_eq!(job["pid"], pid);
+    assert_eq!(job["log"], log.as_str());
+
+    let job = ended(&fixture, &task, "d1").await;
+    assert_eq!(job.exit_code, Some(3));
+    assert_eq!(job.pid, Some(pid));
+    assert!(fs::read_to_string(&log).unwrap().contains("finished"));
+    fixture.crew.follow_jobs().await;
+    // A member that reads only between turns gets it as its turn ends.
+    run.turn_ended("Still at it.").await;
+    let text = told(&mut run).await;
+    assert!(
+        text.contains("your background job d1")
+            && text.contains("exit code 3")
+            && text.contains("finished"),
+        "{text}"
+    );
+    fixture.crew.follow_jobs().await;
+    assert!(run.is_quiet(), "told once");
+}
+
+#[tokio::test]
+async fn a_member_waiting_for_its_job_is_woken_once() {
+    let fixture = fixture().await;
+    let (task, mut run) = at_work(&fixture, "Codex").await;
+    fixture
+        .member(&task, "job", json!({"command": "sleep 1"}))
+        .await
+        .unwrap();
+    let answer = fixture
+        .member(&task, "wait", json!({"job": "d1"}))
+        .await
+        .unwrap();
+    assert!(answer["waiting_for"].is_string(), "{answer}");
+    run.turn_ended("Waiting for it.").await;
+    ended(&fixture, &task, "d1").await;
+    fixture.crew.follow_jobs().await;
+    fixture.crew.check_waits().await;
+    fixture.crew.follow_jobs().await;
+    let text = told(&mut run).await;
+    assert!(text.contains("what you waited for"), "{text}");
+    assert!(
+        run.is_quiet(),
+        "its wait tells it, the job's end does not again"
+    );
+}
+
+#[tokio::test]
+async fn a_member_stops_its_own_job_only() {
+    let fixture = fixture().await;
+    let (task, mut run) = at_work(&fixture, "Codex").await;
+    let answer = fixture
+        .member(&task, "job", json!({"op": "start", "command": "sleep 30"}))
+        .await
+        .unwrap();
+    assert_eq!(answer["state"], "running", "{answer}");
+    let (other, _other_run) = at_work(&fixture, "Codex").await;
+    let error = fixture
+        .member(&other, "job", json!({"op": "stop", "id": "d1"}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("no such job"), "{error}");
+    let listed = fixture.member(&other, "job", json!({})).await.unwrap();
+    assert_eq!(listed["jobs"], json!([]));
+
+    let listed = fixture
+        .member(&task, "job", json!({"op": "list"}))
+        .await
+        .unwrap();
+    assert_eq!(listed["jobs"][0]["state"], "running", "{listed}");
+    let stopped = fixture
+        .member(&task, "job", json!({"op": "stop", "id": "d1"}))
+        .await
+        .unwrap();
+    assert!(
+        stopped["how"].as_str().unwrap().contains("stopped"),
+        "{stopped}"
+    );
+    fixture.crew.follow_jobs().await;
+    assert!(run.is_quiet(), "it stopped it itself");
+
+    let refused = fixture
+        .member(&task, "job", json!({"op": "start", "command": "  "}))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("needs the command"), "{refused}");
+}
+
+#[tokio::test]
+async fn closing_a_task_stops_its_jobs_and_being_done_does_not() {
+    let fixture = fixture().await;
+    let (task, run) = at_work(&fixture, "Codex").await;
+    fixture
+        .member(&task, "job", json!({"command": "sleep 30"}))
+        .await
+        .unwrap();
+    let report = json!({"outcome": "succeeded", "summary": "Built."});
+    fixture.member(&task, "report", report).await.unwrap();
+    run.turn_ended("Built.").await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    run.end(End::Stopped);
+    fixture.crew.follow_jobs().await;
+    let jobs = fixture.crew.jobs(&fixture.project).await.unwrap();
+    let job = jobs.iter().find(|job| job.task.as_deref() == Some(&task));
+    assert_eq!(
+        job.map(|job| job.state),
+        Some(CrewJobState::Running),
+        "the lead may still send a done task on"
+    );
+
+    fixture
+        .lead("close", json!({"task": task, "how": "accepted"}))
+        .await
+        .unwrap();
+    let pid = ended(&fixture, &task, "d1").await.pid.unwrap();
+    let mut is_gone = false;
+    for _ in 0..200 {
+        is_gone = ProcessIdentity::of(pid).unwrap().is_none();
+        if is_gone {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(is_gone, "its process is gone");
+    fixture.crew.follow_jobs().await;
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Closed);
+}
+
+#[tokio::test]
+async fn a_tasks_jobs_end_before_it_is_merged() {
+    let fixture = fixture().await;
+    let (task, run) = at_work(&fixture, "Codex").await;
+    fixture
+        .member(&task, "job", json!({"command": "sleep 30"}))
+        .await
+        .unwrap();
+    let report = json!({"outcome": "succeeded", "summary": "Built."});
+    fixture.member(&task, "report", report).await.unwrap();
+    run.turn_ended("Built.").await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    run.end(End::Stopped);
+    fixture.crew.follow_jobs().await;
+    let jobs = fixture.crew.jobs(&fixture.project).await.unwrap();
+    let job = jobs.iter().find(|job| job.task.as_deref() == Some(&task));
+    let pid = job.and_then(|job| job.pid).unwrap();
+
+    let gate = fixture.places.close_gate();
+    let crew = Arc::clone(&fixture.crew);
+    let (goal, merged) = (fixture.goal.clone(), json!({"tasks": [task]}));
+    let merging = tokio::spawn(async move { crew.call_lead_tool(&goal, "merge", merged).await });
+    let mut is_gone = false;
+    for _ in 0..400 {
+        is_gone = ProcessIdentity::of(pid).unwrap().is_none();
+        if is_gone {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(is_gone, "its job ended first");
+    assert!(!merging.is_finished(), "the merge waits for it");
+    gate.add_permits(1);
+    let merged = merging.await.unwrap().unwrap();
+    assert_eq!(merged["results"][0]["result"], "merged", "{merged}");
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Closed);
+}
+
+#[tokio::test]
+async fn a_member_in_its_own_linux_is_sent_to_the_host_server() {
+    let fixture = fixture().await;
+    let (task, _run) = at_work(&fixture, "Front").await;
+    let error = fixture
+        .member(&task, "job", json!({"command": "make"}))
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("job_start") && error.contains("detached"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_member_in_a_sandbox_starts_no_job_outside_it() {
+    let fixture = fixture().await;
+    let (task, _run) = at_work(&fixture, "Codex").await;
+    fixture
+        .crew
+        .edit(&task, |task| task.live.is_restricted = true);
+    let error = fixture
+        .member(&task, "job", json!({"command": "make"}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("sandbox"), "{error}");
+    let listed = fixture.member(&task, "job", json!({})).await.unwrap();
+    assert_eq!(listed["jobs"], json!([]));
+}
+
+#[tokio::test]
+async fn an_account_members_detached_host_job_wakes_it_as_well() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    let (folder, _) = connection(&fixture, json!({"kind": "member", "task": task})).await;
+    // No process has this number: it ended, and its shell wrote how beside its log.
+    record_as(
+        &folder,
+        "detached",
+        "d1",
+        999_999_999,
+        None,
+        Timestamp::now(),
+    );
+    let logs = folder.parent().unwrap().parent().unwrap().join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let log = logs.join("d1.log");
+    fs::write(&log, "linking\nlinked\n").unwrap();
+    fs::write(log.with_extension("exit"), "2\n").unwrap();
+    let path = folder.join("d1.json");
+    let mut kept: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    kept["log"] = log.display().to_string().into();
+    fs::write(path, kept.to_string()).unwrap();
+
+    fixture.crew.follow_jobs().await;
+    run.turn_ended("Still at it.").await;
+    let text = told(&mut run).await;
+    assert!(
+        text.contains("your background job d1")
+            && text.contains("exit code 2")
+            && text.contains("linked"),
+        "{text}"
+    );
 }
 
 #[tokio::test]

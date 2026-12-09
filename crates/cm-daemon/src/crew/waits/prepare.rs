@@ -82,16 +82,24 @@ impl Crew {
         })
     }
 
+    /// Room for one more watch of the goal's lead; members' waits do not count.
     pub(super) async fn check_room(&self, goal: &str) -> Result<(), ApiError> {
         let pending = self
             .store
             .call(|store| store.pending_crew_watches())
             .await?;
-        if pending.iter().filter(|watch| watch.goal == goal).count() >= MAX_CREW_WATCHES {
+        let leads = pending
+            .iter()
+            .filter(|watch| watch.goal == goal && watch.task.is_none())
+            .count();
+        if leads >= MAX_CREW_WATCHES {
             return Err(invalid(
                 "condition",
                 "too_many",
-                format!("at most {MAX_CREW_WATCHES} watches of a goal are pending at once"),
+                format!(
+                    "you have {MAX_CREW_WATCHES} watches pending, the most at once: cancel those \
+                     you no longer need (op list lists them), or add this when one ends"
+                ),
             ));
         }
         Ok(())
@@ -107,6 +115,7 @@ impl Crew {
         let roots = self
             .watched_roots(&asker.project, &asker.goal, asker.task.as_deref())
             .await;
+        let mut marks = Vec::new();
         let (condition, mark) = match wanted {
             Wanted::Time(at) => (CrewCondition::Time { at }, None),
             Wanted::File(text) => {
@@ -114,6 +123,15 @@ impl Crew {
                 let mark = marked(&path, &roots).await?;
                 let path = path.display().to_string();
                 (CrewCondition::File { path }, mark)
+            }
+            Wanted::Files(texts) => {
+                let mut paths = Vec::new();
+                for text in texts {
+                    let path = watched_path(&text, &asker.base, &roots)?;
+                    marks.push(marked(&path, &roots).await?);
+                    paths.push(path.display().to_string());
+                }
+                (CrewCondition::Files { paths }, None)
             }
             Wanted::Log { path, contains } => {
                 let path = watched_path(&path, &asker.base, &roots)?;
@@ -136,6 +154,7 @@ impl Crew {
         let kept = Kept {
             condition,
             mark,
+            marks,
             member: asker.member.clone(),
             session: asker.session.clone(),
         };
@@ -185,7 +204,7 @@ impl Crew {
             invalid(
                 "job",
                 "unknown",
-                "there is no such job of yours: job_list lists them",
+                "there is no such job of yours: job_list, or the job tool's list, lists them",
             )
         })?;
         if asker.task.is_some()

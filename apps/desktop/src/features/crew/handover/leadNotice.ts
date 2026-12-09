@@ -1,0 +1,34 @@
+// The `crew_lead_nearly_full` notice as a toast in the window: a goal's lead nearly used up a
+// usage window and no other lead card can take the goal over ahead of the limit.
+import type { TFunction } from 'i18next';
+import type { Notice } from '@/ipc/types';
+import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';
+import type { ToastMessage } from '@/ui/Toast';
+import { clockText } from '../model/when';
+
+export function leadNoticeToast(
+  notice: Notice,
+  t: TFunction,
+  now: number,
+  locale: string,
+): ToastMessage | null {
+  if (notice.code !== 'crew_lead_nearly_full') return null;
+  const { title = '', name = '', window: span, percent, resetsAt } = notice.params ?? {};
+  const named = title || t('crew.goals.untitled');
+  const wrapper = wrapperIn(t('crewPanels.notice.lead.title', { title: '' }));
+  const usage = span === 'weekly' ? 'weekly' : 'fiveHour';
+  const lead = spacedName(name || t('crew.lead.name'));
+  const used = percent
+    ? t(`crewPanels.notice.lead.${usage}`, { name: lead, percent })
+    : t(`crewPanels.notice.quota.${usage}`, { name: lead });
+  const at = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  const reset = Number.isFinite(at)
+    ? t('crewPanels.notice.quota.resets', { time: clockText(at, now, locale) })
+    : '';
+  const parts = [used, reset, t('crewPanels.notice.lead.alone')].filter(Boolean);
+  return {
+    title: t('crewPanels.notice.lead.title', { title: nestQuotes(named, wrapper) }),
+    description: tightenPunctuation(parts.join(t('crewPanels.notice.quota.join'))),
+    tone: 'warn',
+  };
+}

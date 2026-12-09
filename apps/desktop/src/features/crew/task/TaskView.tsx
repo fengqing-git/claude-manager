@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LinkAccountProvider, useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { Files } from '@/features/claudeChat/crew/CrewCallCard';
+import { mergeNote } from '@/features/claudeChat/crew/mergeNote';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { useCrewTask } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewProject, CrewTask } from '@/ipc/types';
@@ -16,6 +17,7 @@ import { taskChatKey, useWatchedChat } from '../chat/watchedChat';
 import { isHandInPending, takeInProblem } from '../model/handIn';
 import { GiveFolder } from '../project/GiveFolder';
 import { useScrollEdges } from '../ui/scrollEdges';
+import { WithOriginal } from '../ui/WithOriginal';
 import { AgentTranscript } from './AgentTranscript';
 import { ApprovalCard } from './ApprovalCard';
 import { HandInCard } from './HandInCard';
@@ -56,7 +58,13 @@ function KeptLine({ task }: { task: CrewTask }) {
   const { t } = useTranslation();
   const { data: detail } = useCrewTask(task.id);
   if (detail?.kept) {
-    return <p className={styles.kept}>{t('crew.task.kept', { reason: detail.kept })}</p>;
+    return (
+      <p className={styles.kept}>
+        <WithOriginal words={mergeNote(detail.kept, t)} original={detail.kept}>
+          {(reason) => t('crew.task.kept', { reason })}
+        </WithOriginal>
+      </p>
+    );
   }
   if (!task.closed?.keepsWorktree) return null;
   return <p className={styles.kept}>{t('crewTask.close.keptFolder')}</p>;
@@ -217,7 +225,12 @@ export function TaskView({
                       <Files files={actions.problem.files} />
                     )}
                     {actions.problem.reason && (
-                      <p className={styles.problemText}>{actions.problem.reason}</p>
+                      <p className={styles.problemText}>
+                        <WithOriginal
+                          words={mergeNote(actions.problem.reason, t)}
+                          original={actions.problem.reason}
+                        />
+                      </p>
                     )}
                     {actions.problem.result === 'conflict' && (
                       <p className={styles.problemText}>{t('crew.merge.conflictHint')}</p>

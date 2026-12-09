@@ -133,7 +133,7 @@ daemon 回覆其中一種：
 | `browser.guest` | `{isActive}`：帳號的瀏覽器換了。`true` 是帳號 Linux 裡的 Google Chrome（團隊瀏覽器，`docs/browser.md`），`false` 是這台電腦的帳號瀏覽器。結果有變才送：伺服器上的開關改了（daemon 每 5 分鐘讀一次），或登入、登出、換人登入；之後連上的用戶端看快照的 `guestBrowser`。不屬於任何帳號 |
 | `daemon.stopping` | 無 |
 
-`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉）。
+`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：監工有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的監工帳號某個視窗用到 90 %，又沒有別的監工卡能先接手；`params.goal`、`title`、`name`（監工卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈監工對話〉的計畫換手）。
 
 - 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
@@ -990,22 +990,22 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 #### 額度的讀數（`docs/delegation.md`〈額度〉）
 
-- `TeamQuotaReading`：`window`（`five_hour`／`weekly`）、`minutes`（視窗長度，300、1440、10080、43200…；額度池沒有長度時省略）、`name`（視窗只算某個模型或家族時的名稱，如 `Fable`、`Opus`、`Pro`、`Flash`）、`source`（`TeamQuotaSource`）、`isStale`（只有 agent：一週或更長、已達上限、讀到超過 1 小時、之後那個來源再讀都失敗的視窗為 `true`，照樣顯示、保留 `observedAt`，但不再擋）等。一天以內的視窗是 `five_hour`，更長的（週、月、額度池）是 `weekly`。
+- `TeamQuotaReading`：`window`（`five_hour`／`weekly`）、`minutes`（視窗長度，300、1440、10080、43200…；額度池沒有長度時省略）、`name`（視窗只算某個模型或家族時的名稱，如 `Fable`、`Opus`、`Pro`、`Flash`）、`source`（`TeamQuotaSource`）、`isStale`（只有 agent：一週或更長、已達上限、讀到超過 1 小時、之後那個來源再讀都失敗的視窗為 `true`，照樣顯示、保留 `observedAt`，但不再擋）、`runsOutAt`（照最近讀數上升的速度、會在重置前用完時的時間；讀數不夠或過時就省略，見 `docs/crew.md`〈額度快用完〉）等。一天以內的視窗是 `five_hour`，更長的（週、月、額度池）是 `weekly`。
 - `TeamQuotaSource`：`claude_code`（Claude Code 自己的回報：執行中的 `rate_limit_event` 或 `/usage`）、`codex_records`（Codex 在這台電腦的工作階段紀錄）、`agent_command`（agent 自己的指令或協定：`codex app-server`、`agy -p /usage`）、`vendor`（用 agent 存在這台電腦的登入問它的廠商）。
-- `CrewWorker.windows`：沒名稱的依長度在前，有名稱的在後。
+- `CrewWorker.windows`：沒名稱的依長度在前，有名稱的在後。`CrewWorker.familyRests`（`CrewFamilyRest`：`family`、`until?`、`cards`、`others?`）：agent 整體可用、只有某個模型家族到上限時才有。
 
 #### 協作（crew，`docs/crew.md`）
 
-型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`）。
+型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`，2026-12-07 的 `crew_flow.rs`）。
 
 | 方法 | 說明 |
 |---|---|
-| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有） |
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（監工可以開新目標，預設 true）、`maxOpenGoals`（監工開到幾個未封存的目標為止，1–100，預設 12） |
 | `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給監工 `move` |
 | `crew.handbook`、`setHandbook` | 專案手冊 |
 | `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），監工用這個帳號時一起重試 |
 | `crew.goals`、`startGoal`、`openGoal`、`sendGoal`、`updateGoal`、`stopGoal`、`landGoal` | 目標。`sendGoal` 是使用者對監工說的話（同一個 `key` 只送一次），沒人在跑就立刻接手；`delay` 說回應在等什麼。`openGoal {goal, anew?}`：`anew` 讓監工改在一段新對話接著做（`docs/crew.md`〈監工對話〉）；監工對話的紀錄超過 500 MB 時目標帶 `record {bytes, limit}`。`stopGoal` 打斷監工、取消監工自己的等待條件，並停下它等待、進行、詢問中的任務（監工不會因此被叫醒，下次說話時才知道） |
-| `crew.tasks` | 一個專案或目標的任務，新的在前。沒給 `closed` 是還沒收掉的，給了**只有**收掉的；`after` 是上一頁的 `next` |
+| `crew.tasks` | 一個專案或目標的任務，新的在前。沒給 `closed` 是還沒收掉的，給了**只有**收掉的；給了 `result`（`landed`／`unlanded`／`unmerged`，`docs/crew.md`〈結果〉）是那一種、不論狀態；`after` 是上一頁的 `next`。任務帶 `result`，收掉的 `closed` 帶 `landedAt`；目標的 `counts` 另有 `landed`、`unlanded`、`unmerged` |
 | `crew.taskDetail` | 規格、報告、歷史；`files` 由 git 算，帳號的 Linux 都沒在跑時是空的（不為了看檔案開機） |
 | `crew.oldWorktrees`、`cleanOldWorktrees` | 舊版轉來、已收掉的任務還留著的 worktree，與上次為什麼沒清掉。`cleanOldWorktrees` 是使用者同意清理（每個專案一次，之後在背景清），也讓沒清掉的再試一次；只在 App，手機連線沒有 |
 | `crew.transcript`、`addImage` | 本機 agent 的逐字稿（`job` 是任務 id）；訊息的圖片 |
@@ -1014,6 +1014,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.pauseAll`、`resumeAll`、`pauseState` | `held`：做到一半而停著（或正要停）的；`waiting`：只因為暫停而沒開始的 |
 | `crew.inbox` | `{project}` → 要使用者處理的事（`docs/crew.md`〈批次、收件匣與每日摘要〉） |
 | `crew.digest` | `{project, day: today｜yesterday}` → 那一天的摘要 |
+| `crew.flow` | `{goal}` → 今天與昨天合入工作分支幾件、還差幾件與平均等多久、工作分支紅綠、最卡的幾關（`docs/crew.md`〈流動〉） |
 | `crew.batch` | `{tasks, action: send｜close｜move｜stop｜first｜continue, text?, how?, member?}`，1–200 個任務 id → 每個一個結果（`id`；成功帶 `task`，否則 `error` 與 `reason`） |
 | `crew.forkTask` | `{task, direction, member?}` → 新任務 |
 | `crew.taskDiff` | `{task, path?}` → 改動的檔案；給 `path` 時帶那個檔案的差異 |
@@ -1022,11 +1023,13 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.watches`、`cancelWatch` | `{project}`／`{watch}`：監工的條件與成員的等待（待處理的與最近結束的） |
 | `crew.jobs`、`stopJob` | `{project}`／`{project, job}`：監工與成員起的本機工作 |
 | `crew.machines` | `{project}` → 建置名額與機器狀態指令的結果 |
+| `crew.handover` | `{goal}` → 交接頁：未收掉的任務、等使用者的事、監工的條件與計時、跑著的本機工作、今天回答的提問與合併的任務、監工的交接筆記（最近 5 則）、正在計畫的換手（`planned?`） |
 | `crew.answerAsk`、`dismissAsk` | `{goal, ask, answer}`／`{goal, ask}` → 目標 |
+| `crew.decisions` | `{project, goal?, text?, after?, limit?}` → `{decisions, next?}`：使用者回答或略過的監工問題與給你的話，新的在前（`docs/crew.md`〈問使用者〉） |
 | `crew.approve` | `{task, question, approve, note?}`：回成員要跑指令的請求（`docs/crew.md`〈指令核准〉） |
 | `crew.sendBack` | `{task, comments?, note?}`：審查任務的意見退回給作者；`comments` 是意見的位置（沒給是全部），回作者的任務 |
 
-- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
+- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`notice`（`new_goal` 只能略過）、`too_many_goals`、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
 - 指令核准在手機上只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，任務歷史的這兩種事件記成「已回答」、不帶文字；指令只在電腦上看得到（`docs/daemon-chat/remote.md`〈協作〉）。
 - 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
 - 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）。

@@ -18,6 +18,12 @@ pub(crate) enum Own {
     /// A report has something for the person.
     Report,
     Lineup,
+    /// A question of the lead's nears its due time, unanswered.
+    DueSoon,
+    /// A question of the lead's is past its due time.
+    Overdue,
+    /// Another goal's lead opened the goal.
+    NewGoal,
 }
 
 /// The line for `message` in `language`; `computer` is the name to show.
@@ -129,6 +135,24 @@ impl Language {
                 "有一份阵容等你确认",
                 "編成があなたの確認を待っています",
                 "A lineup waits for you",
+            ],
+            Own::DueSoon => [
+                "監工的問題快到期限了",
+                "监工的问题快到期限了",
+                "監督の質問の期限が近づいています",
+                "A question of the lead’s is due soon",
+            ],
+            Own::Overdue => [
+                "監工的問題已過期限",
+                "监工的问题已过期限",
+                "監督の質問が期限を過ぎています",
+                "A question of the lead’s is overdue",
+            ],
+            Own::NewGoal => [
+                "監工開了新目標",
+                "监工开了新目标",
+                "監督が新しいゴールを作りました",
+                "A lead opened a new goal",
             ],
         };
         self.pick(words).to_owned()
@@ -281,6 +305,15 @@ mod tests {
     use super::*;
 
     fn line(trigger: PushTrigger<'_>, language: &str, is_detailed: bool) -> String {
+        worded(trigger, language, is_detailed, None)
+    }
+
+    fn worded(
+        trigger: PushTrigger<'_>,
+        language: &str,
+        is_detailed: bool,
+        own: Option<Own>,
+    ) -> String {
         let capabilities = PhoneCapabilities::all();
         let target = PushTarget {
             computer: ComputerId::from_bytes([1; 16]),
@@ -294,7 +327,7 @@ mod tests {
         let mut prefs = NotificationPrefs::new(language);
         prefs.is_detailed = is_detailed;
         PushMessage::build(trigger, &target, &prefs, |message, language| {
-            fallback(message, language, "MacBook Pro", None)
+            fallback(message, language, "MacBook Pro", own)
         })
         .unwrap()
         .unwrap()
@@ -339,6 +372,42 @@ mod tests {
             "Codex 等你回答 · 登入表單 · MacBook Pro",
             "without detail, not what it asks"
         );
+    }
+
+    #[test]
+    fn a_reminder_of_a_due_time_says_so_in_each_language() {
+        for (language, said) in [
+            ("zh-Hant-TW", "監工的問題已過期限"),
+            ("zh-Hans", "监工的问题已过期限"),
+            ("ja", "監督の質問が期限を過ぎています"),
+            ("en", "A question of the lead’s is overdue"),
+        ] {
+            assert_eq!(Language::of(language).own(Own::Overdue, ""), said);
+        }
+        assert_eq!(
+            Language::of("zh-TW").own(Own::DueSoon, ""),
+            "監工的問題快到期限了"
+        );
+    }
+
+    #[test]
+    fn a_goal_a_lead_opened_is_told_in_each_language() {
+        let opened = PushTrigger::CrewGoal {
+            project: "g1a2b3",
+            goal: "o1a2b3",
+            need: PushCrewNeed::Question,
+        };
+        for (language, said) in [
+            ("zh-Hant-TW", "監工開了新目標 · 登入表單 · MacBook Pro"),
+            ("zh-Hans", "监工开了新目标 · 登入表單 · MacBook Pro"),
+            (
+                "ja",
+                "監督が新しいゴールを作りました · 登入表單 · MacBook Pro",
+            ),
+            ("en", "A lead opened a new goal · 登入表單 · MacBook Pro"),
+        ] {
+            assert_eq!(worded(opened, language, false, Some(Own::NewGoal)), said);
+        }
     }
 
     #[test]

@@ -1,9 +1,34 @@
 // The mock's answers on projects, members, workers, lineups and the pause.
+import {
+  MAX_OPEN_GOALS,
+  MAX_READ_FOLDER_CHARS,
+  MAX_READ_FOLDERS,
+} from '@/features/crew/lineup/model/limits';
+import { isWithin } from '@/lib/paths';
 import type { CrewProject } from '../../types';
 import { workerKey } from './samples';
 import { type CrewState, type Handlers, missing, refused } from './state';
 
 const copy = <T>(value: T): T => structuredClone(value);
+
+/** The daemon's checks of the folders members may read, as far as the mock knows the disk. */
+function readFolderRefusal(crew: CrewState, project: CrewProject, folders: readonly string[]) {
+  const field = 'memberReadFolders';
+  if (folders.length > MAX_READ_FOLDERS) {
+    return refused('invalid_request', 'too many folders', { field, reason: 'too_many' });
+  }
+  const roots = [...project.folders, ...crew.runtime.state.folders.map((folder) => folder.path)];
+  for (const folder of folders) {
+    let reason: string | null = null;
+    if (folder.length > MAX_READ_FOLDER_CHARS) reason = 'too_long';
+    else if (!folder.startsWith('/')) reason = 'relative';
+    else if (folder.split('/').includes('..')) reason = 'parent';
+    else if (!roots.some((root) => isWithin(folder, root))) reason = 'outside';
+    if (reason)
+      return refused('invalid_request', `${folder}: ${reason}`, { field, reason, folder });
+  }
+  return null;
+}
 
 export function directoryHandlers(crew: CrewState) {
   return {
@@ -40,7 +65,21 @@ export function directoryHandlers(crew: CrewState) {
       if (folders) project.folders = folders;
       if (capacities) project.capacities = capacities;
       if (askBeforeLanding !== undefined) project.askBeforeLanding = askBeforeLanding;
-      const { handIn, keepMergedWorktrees, spareWorktrees, memberCommands, machineCommand } = more;
+      const {
+        handIn,
+        keepMergedWorktrees,
+        spareWorktrees,
+        memberCommands,
+        machineCommand,
+        dashboardCommand,
+      } = more;
+      if (more.memberReadFolders) {
+        const kept = more.memberReadFolders.map((folder) => folder.replace(/(.)\/+$/, '$1'));
+        const refusal = readFolderRefusal(crew, project, kept);
+        if (refusal) throw refusal;
+        if (kept.length > 0) project.memberReadFolders = kept;
+        else delete project.memberReadFolders;
+      }
       if (handIn) {
         if (handIn.command.trim()) project.handIn = handIn;
         else delete project.handIn;
@@ -51,6 +90,22 @@ export function directoryHandlers(crew: CrewState) {
       if (machineCommand !== undefined) {
         if (machineCommand.trim()) project.machineCommand = machineCommand.trim();
         else delete project.machineCommand;
+      }
+      if (dashboardCommand !== undefined) {
+        if (dashboardCommand.trim()) project.dashboardCommand = dashboardCommand.trim();
+        else delete project.dashboardCommand;
+      }
+      const { leadsOpenGoals, maxOpenGoals } = more;
+      if (leadsOpenGoals !== undefined) project.leadsOpenGoals = leadsOpenGoals;
+      if (maxOpenGoals !== undefined) {
+        if (!Number.isInteger(maxOpenGoals) || maxOpenGoals < 1 || maxOpenGoals > MAX_OPEN_GOALS) {
+          throw refused('invalid_request', `leads may keep 1 to ${MAX_OPEN_GOALS} goals open`, {
+            field: 'maxOpenGoals',
+            reason: 'range',
+            limit: String(MAX_OPEN_GOALS),
+          });
+        }
+        project.maxOpenGoals = maxOpenGoals;
       }
       return crew.changedProject(project);
     },
@@ -150,6 +205,7 @@ export function directoryHandlers(crew: CrewState) {
         each.state = 'ready';
         delete each.until;
         delete each.holdsNewStarts;
+        delete each.familyRests;
         // Trying again forgets settings that did not load; a sign-in's own trouble stays.
         if (each.problem === 'org_settings') {
           delete each.problem;

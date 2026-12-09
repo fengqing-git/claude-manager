@@ -31,6 +31,10 @@ pub const MAX_CREW_HANDBOOK_BYTES: usize = 32 * 1024;
 pub const MAX_CREW_WAITING_CHARS: usize = 500;
 /// Most capacities one project has.
 pub const MAX_CREW_CAPACITIES: usize = 16;
+/// Open goals of a project at which its leads open no more, unless the person sets another
+/// number, up to the most.
+pub const DEFAULT_CREW_OPEN_GOALS: u32 = 12;
+pub const MAX_CREW_OPEN_GOALS: u32 = 100;
 
 /// Whether `id` is a project id: `g` and five lowercase letters or digits (a team's id before
 /// the rewrite).
@@ -89,12 +93,37 @@ pub struct CrewProject {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub member_commands: Vec<String>,
+    /// Folders members may read without asking, and never change, resolved. The person's only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub member_read_folders: Vec<String>,
     /// Says how other build machines stand, as JSON; runs on this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub machine_command: Option<String>,
+    /// Prints the project's numbers for its dashboard, as JSON; runs on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub dashboard_command: Option<String>,
+    /// 監工可以開新目標: its leads may open goals. The person's only; always sent.
+    #[serde(default = "is_on")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub leads_open_goals: bool,
+    /// Its leads open none while this many of its goals are open (not archived),
+    /// 1–[`MAX_CREW_OPEN_GOALS`]. The person's only; always sent.
+    #[serde(default = "open_goals")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub max_open_goals: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+fn is_on() -> bool {
+    true
+}
+
+fn open_goals() -> u32 {
+    DEFAULT_CREW_OPEN_GOALS
 }
 
 /// One member card: a duty and who does it.
@@ -202,6 +231,29 @@ pub struct CrewWorker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub desktop: Option<CrewWorkerSignIn>,
+    /// An agent whose model families each have their own usage (Antigravity's Gemini and
+    /// Claude/GPT): the families at their limit while the agent as a whole works.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewFamilyRest>>"))]
+    pub family_rests: Vec<CrewFamilyRest>,
+}
+
+/// One model family of an agent at its limit (`CrewWorker::family_rests`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewFamilyRest {
+    /// As its usage names it (`Claude/GPT`).
+    pub family: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub until: Option<Timestamp>,
+    /// Ids of the cards, in every project, whose new tasks run in it.
+    pub cards: Vec<String>,
+    /// The agent's other families, which go on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub others: Vec<String>,
 }
 
 /// An account's second sign-in as a worker (`CrewWorker::desktop`).
@@ -552,6 +604,15 @@ pub struct CrewCounts {
     /// `stopped`, or `done` and not merged or closed yet: 監工's to handle.
     pub for_lead: u32,
     pub closed: u32,
+    /// What finished work came to (`CrewTaskResult`): `landed` and `unmerged` are closed ones,
+    /// `unlanded` open ones that are done or handed in, and closed ones merged into the goal's
+    /// branch only.
+    #[serde(default)]
+    pub landed: u32,
+    #[serde(default)]
+    pub unlanded: u32,
+    #[serde(default)]
+    pub unmerged: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -606,10 +667,24 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub member_commands: Option<Vec<String>>,
+    /// Absolute paths inside the project's or shared folders, without `..`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub member_read_folders: Option<Vec<String>>,
     /// Empty: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub machine_command: Option<String>,
+    /// Empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub dashboard_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub leads_open_goals: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub max_open_goals: Option<u32>,
 }
 
 /// A member card as the person or a lineup writes it.

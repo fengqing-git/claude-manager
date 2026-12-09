@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params, params_from_iter};
 
 use crate::Store;
 use crate::convert::{millis, optional_timestamp, timestamp};
+use crate::crew_results::CrewResult;
 use crate::error::StoreError;
 
 /// History entries kept per task; the oldest go first.
@@ -104,6 +105,8 @@ pub struct CrewTaskFilter {
     /// Tasks made before the one with this `seq`.
     pub before: Option<i64>,
     pub limit: u32,
+    /// Only those of one result, whatever their state.
+    pub result: Option<CrewResult>,
 }
 
 pub(crate) const COLUMNS: &str = "seq, id, goal_id, project_id, title, reference, member_id, member_name, \
@@ -271,6 +274,9 @@ impl Store {
             let mark = values.len();
             wheres.push(text_condition(mark));
         }
+        if let Some(result) = filter.result {
+            wheres.push(result.condition());
+        }
         let condition = |wheres: &[String]| {
             if wheres.is_empty() {
                 String::new()
@@ -330,8 +336,8 @@ impl Store {
         Ok(seqs)
     }
 
-    /// Keeps what changes of a task; what a task never changes (its goal, order and making)
-    /// stays as it was added.
+    /// Keeps what changes of a task; what a task never changes (its order and making) stays as
+    /// it was added, and its goal changes only with [`Self::set_crew_task_goal`].
     pub fn save_crew_task(&mut self, task: &CrewTaskRecord) -> Result<(), StoreError> {
         self.conn.execute(
             "UPDATE crew_tasks SET title = ?2, reference = ?3, member_id = ?4, member_name = ?5, \
@@ -382,6 +388,33 @@ impl Store {
         Ok(())
     }
 
+    /// Moves the task to another goal of its project, with its open asks, and adds `entry` to
+    /// its history, all at once; whether it moved.
+    pub fn set_crew_task_goal(
+        &mut self,
+        id: &str,
+        goal: &str,
+        entry: &CrewHistoryRecord,
+    ) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction()?;
+        let changed = tx.execute(
+            "UPDATE crew_tasks SET goal_id = ?2 WHERE id = ?1 AND project_id = \
+             (SELECT project_id FROM crew_goals WHERE id = ?2)",
+            params![id, goal],
+        )?;
+        if changed != 1 {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE crew_asks SET goal_id = ?2 WHERE task_id = ?1 AND state = 'open'",
+            params![id, goal],
+        )?;
+        insert_history(&tx, id, entry)?;
+        keep_latest_history(&tx, id)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// The task's spec and its latest report.
     pub fn crew_task_texts(
         &self,
@@ -412,11 +445,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         insert_history(&tx, task, entry)?;
-        tx.execute(
-            "DELETE FROM crew_task_history WHERE task_id = ?1 AND id NOT IN \
-             (SELECT id FROM crew_task_history WHERE task_id = ?1 ORDER BY id DESC LIMIT ?2)",
-            params![task, MAX_CREW_HISTORY],
-        )?;
+        keep_latest_history(&tx, task)?;
         tx.commit()?;
         Ok(())
     }
@@ -458,10 +487,23 @@ fn text_condition(mark: usize) -> String {
     )
 }
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     text.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
+}
+
+/// Lets go of the task's oldest history past [`MAX_CREW_HISTORY`], but for when it last moved:
+/// a goal's landing goes by that (`crew_goal_settled_at`).
+fn keep_latest_history(tx: &Transaction<'_>, task: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM crew_task_history WHERE task_id = ?1 AND id NOT IN \
+         (SELECT id FROM crew_task_history WHERE task_id = ?1 ORDER BY id DESC LIMIT ?2) \
+         AND id IS NOT \
+         (SELECT MAX(id) FROM crew_task_history WHERE task_id = ?1 AND what = 'moved')",
+        params![task, MAX_CREW_HISTORY],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn insert_history(

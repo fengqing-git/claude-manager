@@ -71,6 +71,8 @@ mod signature;
 #[cfg_attr(windows, path = "windows/spawn.rs")]
 mod spawn;
 mod ssh_config;
+#[cfg(target_os = "macos")]
+mod volumes;
 #[cfg(windows)]
 mod windows;
 #[cfg(any(windows, test))]
@@ -161,5 +163,7 @@ pub use signature::{CodeSignature, SignatureError, code_signature};
 pub use spawn::spawn_hidden_console;
 pub use spawn::{reap_in_background, spawn_detached};
 pub use ssh_config::{SshConfigError, SshConfigFiles, SshHost, ssh_alias};
+#[cfg(target_os = "macos")]
+pub use volumes::{MountedVolume, mounted_volumes, volume_name, volume_space};
 #[cfg(target_os = "macos")]
 pub mod code_signature;

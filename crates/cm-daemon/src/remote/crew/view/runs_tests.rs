@@ -128,7 +128,7 @@ fn what_a_task_does_not_say_its_agent_and_its_list_fill_in() {
     let set = AgentReading {
         model: some("gpt-5.5-mini-x"),
         effort: some("low"),
-        models: Vec::new(),
+        ..AgentReading::default()
     };
     assert_eq!(
         shown(&unsaid, Some(&set)),

@@ -65,6 +65,7 @@ async fn after_a_restart_what_worked_goes_on_in_its_conversation() {
             waiting: 1,
             for_lead: 1,
             closed: 0,
+            ..CrewCounts::default()
         }
     );
     assert!(

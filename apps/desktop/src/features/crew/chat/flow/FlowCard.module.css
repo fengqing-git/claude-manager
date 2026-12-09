@@ -1,0 +1,258 @@
+/*
+ * The flow card under the goal's head, as wide as the head's words: today's merges into the work
+ * branch large on the left, the queue, its wait and the branch's light in three fixed places, then
+ * the stage most stuck, each account's week and what the person decides. Narrow, the three facts
+ * move under the large figure and share its width.
+ */
+.frame {
+  flex: none;
+}
+
+.card {
+  container: flow / inline-size;
+  margin: 12px var(--head-end, 22px) 6px var(--head-start, 28px);
+  padding: 14px 14px 14px 18px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text);
+  font: 400 12.5px / 1.4 var(--font-ui);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  column-gap: 28px;
+}
+
+.landed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.landedLabel {
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.landedLine {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The largest figure on the page: one that changes in sight rises into place. */
+.number {
+  color: var(--crew-text);
+  font: 650 30px / 32px var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+.number[data-new] {
+  animation: flow-tick var(--duration-panel) var(--ease-out) backwards;
+}
+
+.number[data-unknown] {
+  color: var(--crew-text-4);
+  font-weight: 400;
+}
+
+@keyframes flow-tick {
+  from {
+    opacity: 0.3;
+    transform: translateY(calc(5px * var(--motion-scale)));
+  }
+}
+
+.yesterday {
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Three facts, each a small label over its figure, always in the same order and place. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  column-gap: 26px;
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fact dt {
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fact dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--crew-text-2);
+  font: 600 14px / 20px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fact dd[data-quiet] {
+  color: var(--crew-text-4);
+  font-weight: 400;
+}
+
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: opacity var(--duration-panel) var(--ease);
+}
+
+.branch[data-state="unknown"] {
+  color: var(--crew-text-4);
+  font-weight: 400;
+}
+
+.branch[data-state="red"] {
+  color: var(--crew-danger-ink);
+}
+
+/* An hour-old reading still says what it said, faintly: the branch may have changed since. */
+.branch[data-stale] {
+  opacity: 0.5;
+}
+
+.light {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-off-dot);
+  transition:
+    background-color var(--duration-panel) var(--ease),
+    box-shadow var(--duration-panel) var(--ease);
+}
+
+.branch[data-state="green"] .light {
+  background: var(--crew-ok);
+  box-shadow: 0 0 0 3px var(--crew-ok-tint);
+}
+
+.branch[data-state="red"] .light {
+  background: var(--color-danger-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger-dot) 16%, transparent);
+}
+
+.fold {
+  align-self: start;
+  margin: -6px -6px 0 -10px;
+}
+
+.chevron {
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.fold[aria-expanded="false"] .chevron {
+  transform: rotate(-90deg);
+}
+
+.rest {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--crew-line);
+}
+
+/* One line, kept while nothing is stuck so the lines under it never move. */
+.stuck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 20px;
+  margin: 0;
+  color: var(--crew-text-3);
+}
+
+.stuck[data-state="unread"] {
+  color: var(--crew-rest-ink);
+}
+
+.stuckIcon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+  color: var(--crew-text-4);
+}
+
+.stuck[data-state="stuck"] .stuckIcon {
+  color: var(--crew-rest-ink);
+}
+
+.stuck[data-state="calm"] .stuckIcon {
+  color: var(--crew-ok-ink);
+}
+
+.stuck[data-state="unread"] .stuckIcon {
+  color: inherit;
+}
+
+.stuckWords {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stuckLabel {
+  color: var(--crew-text-2);
+  font-weight: 600;
+}
+
+@container flow (width < 540px) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 14px;
+  }
+
+  .facts {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow: 0 0 0 1px var(--crew-line-3);
+  }
+
+  .branch[data-stale] {
+    opacity: 0.75;
+  }
+}

@@ -7,4 +7,9 @@ export type ApproveCrewCommand = { task: string,
 /**
  * The task's question (`CrewQuestion::id`).
  */
-question: string, approve: boolean, note?: string, };
+question: string, approve: boolean, note?: string, 
+/**
+ * With `approve`: the same command, asked again by the task, is approved at once until the
+ * task closes.
+ */
+always?: boolean, };

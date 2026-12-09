@@ -12,7 +12,6 @@ pub(super) const OPEN_FILES_ID: &str = "open-files-low";
 /// A crew worker's quota: one notification per worker and window, followed by both.
 const QUOTA_PREFIX: &str = "crew-quota-";
 /// Something of 協作 that needs the person: one notification each, followed by its id.
-#[cfg(any(target_os = "macos", test))]
 pub(super) const NEEDS_YOU_PREFIX: &str = "needs-you-";
 /// Program names the notification lists.
 const NAMED: usize = 3;

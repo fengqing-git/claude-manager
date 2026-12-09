@@ -8,8 +8,8 @@ pub(super) mod view;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     CrewActivity, CrewChanges, CrewClosed, CrewCondition, CrewHandIn, CrewOutcome, CrewQuestion,
-    CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState, CrewToolCall, CrewVariant,
-    CrewWait, CrewWorkspace, TeamMemberRef,
+    CrewQuestionTo, CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState, CrewToolCall,
+    CrewVariant, CrewWait, CrewWorkspace, TeamMemberRef,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,11 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::engine::Input;
+
+/// Whether the person is to decide it: put to them, or a command put to 監工 and passed on.
+pub(super) fn is_for_person(question: &CrewQuestion) -> bool {
+    question.to == CrewQuestionTo::You || question.passed_on.is_some()
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct Task {
@@ -121,6 +126,10 @@ pub(super) struct Live {
     pub(super) outside_scope: Vec<String>,
     /// 監工 merged it where the project asks before handing in: it waits for the person.
     pub(in crate::crew) hand_in_ask: Option<super::handin::HandInAsk>,
+    /// Commands it asked to run that left it unanswered, newest last: the id and the command.
+    pub(super) asked: Vec<(String, String)>,
+    /// Commands approved for the rest of the task, trimmed, and by whom.
+    pub(super) allowed: Vec<(String, CrewSpeaker)>,
 }
 
 /// An external condition a task waits for (`waits`).
@@ -192,7 +201,15 @@ pub(super) enum Stage {
     Sent,
     /// The run would not read it: the next run starts with it.
     Deferred,
+    /// Kept for when the task goes on, which it neither starts nor holds up: left for a task
+    /// that does not work, or 監工's words to one that asks, read after the answer.
+    Later,
 }
+
+/// Commands asked earlier that are remembered, of one task.
+const MAX_ASKED: usize = 8;
+/// Commands one task may have approved for the rest of it.
+const MAX_ALLOWED: usize = 32;
 
 impl Task {
     /// The question of that id, while it waits for its answer.
@@ -200,16 +217,84 @@ impl Task {
         self.question.as_ref().filter(|question| question.id == id)
     }
 
+    /// The open question that asks again, as a new one, for the command an earlier question of
+    /// that id asked and nobody answered.
+    pub(super) fn asked_again(&self, id: &str) -> Option<&CrewQuestion> {
+        let question = self.question.as_ref()?;
+        let command = question.command.as_deref()?;
+        let is_same = self
+            .live
+            .asked
+            .iter()
+            .any(|(earlier, asked)| earlier == id && asked == command);
+        is_same.then_some(question)
+    }
+
+    /// A command question leaves it unanswered: an answer to it may still count for the same
+    /// command asked again.
+    pub(super) fn remember_asked(&mut self, question: &CrewQuestion) {
+        if let Some(command) = &question.command {
+            self.live.asked.retain(|(id, _)| *id != question.id);
+            self.live.asked.push((question.id.clone(), command.clone()));
+            let over = self.live.asked.len().saturating_sub(MAX_ASKED);
+            self.live.asked.drain(..over);
+        }
+    }
+
+    /// The command was answered: no earlier question of it counts any more.
+    pub(super) fn forget_asked(&mut self, command: &str) {
+        self.live.asked.retain(|(_, asked)| asked != command);
+    }
+
+    /// Who approved `command` for the rest of the task, if anyone did. Only that very command
+    /// counts: a blank inside it may be part of what it names, such as a path in quotes.
+    pub(super) fn allowed_by(&self, command: &str) -> Option<CrewSpeaker> {
+        let command = command.trim();
+        self.live
+            .allowed
+            .iter()
+            .find(|(allowed, _)| allowed == command)
+            .map(|(_, by)| *by)
+    }
+
+    /// `command` is approved for the rest of the task, the oldest such forgotten past the most.
+    pub(super) fn allow(&mut self, command: &str, by: CrewSpeaker) {
+        let command = command.trim();
+        self.live.allowed.retain(|(allowed, _)| allowed != command);
+        self.live.allowed.push((command.to_owned(), by));
+        let over = self.live.allowed.len().saturating_sub(MAX_ALLOWED);
+        self.live.allowed.drain(..over);
+    }
+
+    /// Messages kept for later are read once it goes on.
+    pub(super) fn take_up_later(&mut self) {
+        for message in &mut self.live.unread {
+            if message.stage == Stage::Later {
+                message.stage = Stage::Held;
+            }
+        }
+    }
+
     /// The run under way, unless it was told to end.
     pub(super) fn usable_run(&self) -> Option<&Run> {
         self.live.run.as_ref().filter(|run| !run.is_ending)
     }
 
-    /// Messages that come before it may settle.
-    pub(super) fn blocks_settling(&self) -> bool {
+    /// Messages it is to read before it may be merged: not those kept for when it goes on.
+    pub(super) fn has_unread(&self) -> bool {
         self.live
             .unread
             .iter()
-            .any(|message| message.stage != Stage::Deferred)
+            .any(|message| message.stage != Stage::Later)
+    }
+
+    /// Messages that come before it may settle: one that asks reads what was kept for after
+    /// its answer first.
+    pub(super) fn blocks_settling(&self) -> bool {
+        self.live.unread.iter().any(|message| match message.stage {
+            Stage::Deferred => false,
+            Stage::Later => self.state == CrewTaskState::Asking,
+            Stage::Held | Stage::InPrompt | Stage::Sent => true,
+        })
     }
 }

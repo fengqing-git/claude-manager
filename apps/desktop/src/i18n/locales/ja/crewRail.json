@@ -7,7 +7,15 @@
       "stopped": "停止中",
       "asking": "監督に質問中",
       "waiting": "待機中",
-      "done": "完了"
+      "done": "終了"
+    },
+    "results": {
+      "label": "結果で絞り込み",
+      "landed": "作業ブランチに取り込み済み",
+      "unlanded": "完了・未検収",
+      "unmerged": "マージせず終了",
+      "chip": "{name}、{count, plural, other {# 件}}",
+      "none": "ここには該当するタスクがありません"
     },
     "group": {
       "label": "{group}、{count, plural, other {タスク # 件}}",
@@ -108,8 +116,8 @@
       "chats": "会話が多すぎます。空きしだい始まります"
     },
     "problem": {
-      "orgSettings": "組織の管理設定で使えません",
-      "orgSettingsNamed": "{name}は組織の管理設定で使えません"
+      "orgSettings": "組織で必須の設定を読み込めません",
+      "orgSettingsNamed": "{name}は組織で必須の設定を読み込めません"
     },
     "wait": {
       "quota": "{name}の利用枠が残りわずか",
@@ -119,6 +127,7 @@
       "handInUnknown": "先の提出のマージを待っています",
       "time": "{time} まで待機",
       "file": "{name} ができるのを待っています",
+      "files": "{name} ほか {count, plural, other {# 件}}のどれかができるのを待っています",
       "log": "{name} に「{text}」が出るのを待っています",
       "process": "プログラムの終了を待っています",
       "job": "バックグラウンド処理を待っています",
@@ -134,7 +143,7 @@
     "stop": {
       "cause": {
         "open_elsewhere": "会話が別の場所で開かれていて続けられません",
-        "org_settings": "組織の管理設定で使えません",
+        "org_settings": "組織で必須の設定を読み込めませんでした",
         "chats_full": "会話が多すぎて開始できません",
         "context_full": "会話が長くなりすぎて続けられません",
         "disk_full": "ディスクの空きがありません",
@@ -214,6 +223,7 @@
         "authorize": "認証の許可",
         "org_settings": "組織の設定",
         "lead_menu": "監督のメニュー",
+        "new_goal": "新しいゴール",
         "chat_card": "監督が待っています"
       },
       "notCommand": "コマンドの実行を求めていないため、承認は不要です",
@@ -221,12 +231,24 @@
         "answered": "回答しました",
         "approved": "承認しました",
         "denied": "承認しませんでした",
+        "approvedAlways": "承認しました。このタスクでは同じコマンドも承認します",
         "dismissed": "閉じました",
+        "renamed": "名前を変更しました",
+        "archived": "アーカイブしました",
+        "unarchived": "アーカイブを取り消しました",
         "landing": "マージしています",
         "handedIn": "提出しました"
       },
       "send": "送信",
       "recommended": "おすすめ",
+      "urgency": {
+        "high": "急ぎ",
+        "low": "急がない"
+      },
+      "due": {
+        "by": "期限 {time}、あと {left}",
+        "overdue": "期限 {time}、{late}過ぎています"
+      },
       "more": "もっと見る",
       "less": "折りたたむ",
       "openTask": "タスクを開く",
@@ -259,10 +281,17 @@
       "menuText": "監督がメニューの選択を待っています",
       "openChat": "会話を開く",
       "cardText": "監督との会話に、返事を待つカードがあります",
+      "newGoalText": "「{from}」の監督が新しいゴールを作成しました",
+      "newGoalTextBare": "監督が新しいゴールを作成しました",
+      "openGoal": "開く",
+      "rename": "名前を変更",
+      "archive": "アーカイブ",
+      "undo": "元に戻す",
+      "renameLabel": "ゴールの名前",
       "toLineup": "編成を開く",
       "authorizeText": "{name}は一度の承認が必要です",
       "signedOutText": "{name}は再サインインが必要です",
-      "orgSettingsText": "{name}は組織で必須の管理設定を読み込めません。自動で再試行します",
+      "orgSettingsText": "{name}は組織で必須の設定を読み込めません。多くはネットワークやプロキシから Anthropic に接続できないか、再サインインが必要なためです。どちらでもなければ組織の管理者に確認してください。自動で再試行します。「今すぐ試す」でもすぐ試せます。",
       "gone": "「{title}」の件は別の場所で対応されたため、入力内容は送られませんでした",
       "goneBare": "別の場所で対応されたため、入力内容は送られませんでした"
     },

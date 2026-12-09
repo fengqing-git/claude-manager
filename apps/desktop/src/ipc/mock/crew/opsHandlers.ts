@@ -1,9 +1,13 @@
-// The mock's answers on the inbox, batches, forks, hand-ins, worktrees, waits, jobs, machines,
-// asks, approvals and reviews (docs/crew.md). The refusal reasons are those the daemon uses.
+// The mock's answers on the inbox, a goal's flow, batches, forks, hand-ins, worktrees, waits,
+// jobs, machines, handover pages, asks, approvals and reviews (docs/crew.md). The refusal
+// reasons are those the daemon uses.
 import { toApiError } from '../../errors';
 import type { CrewGoal, CrewTask } from '../../types';
+import { decisionsOf, recordDecision } from './decisions';
+import { withDisks } from './disks';
+import { handoverOf, keepAnswer } from './handover';
 import { sampleDiff } from './opsSamples';
-import { digestOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
+import { digestOf, flowOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
 import { type CrewState, type Handlers, missing, refused } from './state';
 import { workHandlers } from './work';
 
@@ -20,14 +24,16 @@ function letGo(crew: CrewState, of: CrewTask): void {
   }
 }
 
-function withoutAsk(crew: CrewState, id: string, ask: string): CrewGoal {
+/** The ask settled, with the person's `answer`, or dismissed without one. */
+function withoutAsk(crew: CrewState, id: string, ask: string, answer?: string): CrewGoal {
   const goal = crew.goal(id);
-  const rest = goal.asks?.filter((each) => each.id !== ask) ?? [];
-  if (rest.length === (goal.asks?.length ?? 0)) {
-    throw refused('conflict', 'it was answered already', { reason: 'answered' });
-  }
+  const settled = goal.asks?.find((each) => each.id === ask);
+  if (!settled) throw refused('conflict', 'it was answered already', { reason: 'answered' });
+  recordDecision(crew, goal.id, settled, answer);
+  const rest = goal.asks?.filter((each) => each !== settled) ?? [];
   if (rest.length > 0) goal.asks = rest;
   else delete goal.asks;
+  keepAnswer(crew, settled, answer);
   return crew.changedGoal(goal);
 }
 
@@ -39,6 +45,7 @@ export function opsHandlers(crew: CrewState) {
       return inboxOf(crew, project);
     },
     'crew.digest': ({ project, day }) => digestOf(crew, project, day),
+    'crew.flow': ({ goal }) => flowOf(crew, goal),
     'crew.batch': ({ tasks, action, text, how, member }) => {
       if (action === 'send' && !text?.trim()) {
         throw refused('invalid_request', 'say what to send', { reason: 'text' });
@@ -178,19 +185,24 @@ export function opsHandlers(crew: CrewState) {
       }
       return copy(job);
     },
-    'crew.machines': ({ project }) => machinesOf(crew, project),
+    'crew.machines': ({ project }) => withDisks(machinesOf(crew, project)),
+    'crew.handover': ({ goal }) => handoverOf(crew, goal),
     'crew.answerAsk': ({ goal, ask, answer }) => {
       if (!answer.trim()) throw refused('invalid_request', 'say something', { reason: 'text' });
-      return withoutAsk(crew, goal, ask);
+      return withoutAsk(crew, goal, ask, answer.trim());
     },
     'crew.dismissAsk': ({ goal, ask }) => withoutAsk(crew, goal, ask),
-    'crew.approve': ({ task: id, question }) => {
+    'crew.decisions': (query) => decisionsOf(crew, query),
+    'crew.approve': ({ task: id, question, approve, always }) => {
       const task = crew.task(id);
       if (task.question?.id !== question) {
         throw refused('conflict', 'the question was answered already', { reason: 'answered' });
       }
       if (task.question.kind !== 'command') {
         throw refused('invalid_request', 'it asks for no command', { reason: 'not_a_command' });
+      }
+      if (always && !approve) {
+        throw refused('invalid_request', 'always goes only with approve', { field: 'always' });
       }
       return crew.goOn(task);
     },

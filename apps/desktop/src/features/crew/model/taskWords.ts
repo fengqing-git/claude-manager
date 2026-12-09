@@ -11,6 +11,7 @@ import type {
   CrewWorker,
 } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
+import { isForPerson } from './approval';
 import { handInWords, takeInProblem } from './handIn';
 import { conditionWords, holderWords, queueParts } from './waitDetails';
 import { heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
@@ -200,7 +201,8 @@ export function rowLine(
 function asking(task: CrewTask, t: TFunction, isBrief: boolean): StateWords {
   const isYours = task.next === 'you';
   const question = task.question;
-  const to = question?.to ?? (isYours ? 'you' : 'lead');
+  // A command 監工 passed on is the person's now, though it was asked of 監工.
+  const to = (question ? isForPerson(question) : isYours) ? 'you' : 'lead';
   const tone = isYours ? 'you' : 'quiet';
   // Claude Manager's own questions are worded here, not as its programs say them.
   if (!isBrief && question?.kind) {

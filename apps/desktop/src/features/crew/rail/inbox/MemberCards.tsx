@@ -5,7 +5,11 @@ import { useMemo, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
+import { spacedName } from '@/lib/quotes';
 import { TextArea } from '@/ui/TextArea';
+import { AlwaysAllow } from '../../approval/AlwaysAllow';
+import { CommandSummary, LeadAdvice } from '../../approval/ApprovalWords';
+import { CommandReveal } from '../../approval/CommandReveal';
 import { draftKeyOf } from '../../model/inbox';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
@@ -108,27 +112,34 @@ export function QuestionAsk(props: CardProps) {
   );
 }
 
-/** A command as the task's approval card shows it: whatever a reader would not see is named. */
-function ShownCommand({ command }: { command: string }) {
+/**
+ * A command as the task's approval card shows it: whatever a reader would not see is named, and
+ * said so even while it is folded away behind a summary.
+ */
+function ShownCommand({ command, isFolded = false }: { command: string; isFolded?: boolean }) {
   const { t } = useTranslation();
   const parts = useMemo(() => commandParts(command), [command]);
+  const hasHidden = parts.some((part) => part.isHidden);
+  const whole = (
+    <pre className={styles.command}>
+      <code>
+        {parts.map((part, index) =>
+          part.isHidden ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
+            <mark key={index} className={styles.hidden}>
+              {part.text}
+            </mark>
+          ) : (
+            part.text
+          ),
+        )}
+      </code>
+    </pre>
+  );
   return (
     <>
-      <pre className={styles.command}>
-        <code>
-          {parts.map((part, index) =>
-            part.isHidden ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
-              <mark key={index} className={styles.hidden}>
-                {part.text}
-              </mark>
-            ) : (
-              part.text
-            ),
-          )}
-        </code>
-      </pre>
-      {parts.some((part) => part.isHidden) && (
+      {isFolded ? <CommandReveal isOpenAtFirst={hasHidden}>{whole}</CommandReveal> : whole}
+      {hasHidden && (
         <p className={styles.hiddenWarning}>
           <TriangleAlert aria-hidden="true" />
           {t('crewTask.approval.hidden')}
@@ -145,20 +156,36 @@ export function ApprovalAsk(props: CardProps) {
   const answers = useAnswers(setting.project.id, card);
   const note = useReplies((state) => state.drafts[card] ?? '');
   const [isNoting, setIsNoting] = useState(false);
+  const [always, setAlways] = useState(false);
   const noteButton = useRef<HTMLButtonElement>(null);
-  const command = item.detail ?? task?.question?.command;
+  const asked = task?.question;
+  const command = item.detail ?? asked?.command;
   const words = item.text && item.text !== command ? item.text : undefined;
+  const summary = (item.summary ?? asked?.summary)?.trim();
+  const passedOn = item.passedOn ?? asked?.passedOn;
+  const name = spacedName(task?.memberName ?? item.worker?.name ?? '');
   const title = task?.title ?? item.title ?? '';
   const decide = (approve: boolean) => {
     if (item.task && item.id) {
-      void answers.decide(item.task, item.id, approve, note.trim() || undefined);
+      void answers.decide(item.task, item.id, approve, {
+        note: note.trim() || undefined,
+        always: approve && always,
+      });
     }
   };
   return (
     <>
       <MemberHead {...props} />
       <CardText text={words ?? t('crewRail.tray.approvalAsk')} />
-      {command && <ShownCommand command={command} />}
+      {summary && <CommandSummary name={name} text={summary} isCompact />}
+      {passedOn && <LeadAdvice passedOn={passedOn} />}
+      {command && <ShownCommand command={command} isFolded={Boolean(summary)} />}
+      <AlwaysAllow
+        isSelected={always}
+        isDisabled={answers.running !== null}
+        isCompact
+        onChange={setAlways}
+      />
       <div className={styles.actions}>
         <TalkButton
           size="small"

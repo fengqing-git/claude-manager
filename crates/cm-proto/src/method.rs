@@ -43,9 +43,14 @@ use crate::crew::{
     OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
     UpdateCrewMember, UpdateCrewProject,
 };
-use crate::crew_asks::{AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget};
+use crate::crew_asks::{
+    AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget, CrewDecisionPage, CrewDecisionsQuery,
+};
+use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
+use crate::crew_flow::CrewFlow;
 use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
+use crate::crew_handover::CrewHandover;
 use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
 use crate::crew_overview::{
@@ -547,6 +552,8 @@ methods! {
     "crew.inbox" => CrewInboxGet(CrewProjectTarget) -> CrewInbox;
     /// One day of a project on one page.
     "crew.digest" => CrewDigestGet(CrewDigestQuery) -> CrewDigest;
+    /// How a goal's work flows into the work branch, at a glance.
+    "crew.flow" => CrewFlowGet(CrewGoalTarget) -> CrewFlow;
     /// One action on several tasks; each answers for itself.
     "crew.batch" => CrewBatchRun(CrewBatch) -> Vec<CrewBatchOutcome>;
     /// A new task from this one's branch and spec, trying another way.
@@ -567,8 +574,14 @@ methods! {
     "crew.stopJob" => CrewStopJob(CrewJobTarget) -> CrewJob;
     /// This computer's build slots and what the project's status command says of other machines.
     "crew.machines" => CrewMachinesGet(CrewProjectTarget) -> CrewMachines;
+    /// The numbers the project's dashboard command printed last, with their daily trend.
+    "crew.dashboard" => CrewDashboardGet(CrewDashboardQuery) -> CrewDashboard;
+    /// What a new lead conversation of the goal starts from, with its leads' notes.
+    "crew.handover" => CrewHandoverGet(CrewGoalTarget) -> CrewHandover;
     "crew.answerAsk" => CrewAnswerAsk(AnswerCrewAsk) -> CrewGoal;
     "crew.dismissAsk" => CrewDismissAsk(CrewAskTarget) -> CrewGoal;
+    /// The project's answered and dismissed asks, newest first.
+    "crew.decisions" => CrewDecisionsGet(CrewDecisionsQuery) -> CrewDecisionPage;
     /// The person decides on a member's request to run a command.
     "crew.approve" => CrewApproveCommand(ApproveCrewCommand) -> CrewTask;
     /// A review's comments go to the author of the task under review, which is returned.
