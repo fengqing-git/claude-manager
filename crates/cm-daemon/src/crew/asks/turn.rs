@@ -39,7 +39,8 @@ impl Crew {
         }
     }
 
-    /// Whether a member works, a lead is in a turn, or a lead's job runs.
+    /// Whether a member works, a lead is in a turn, or a lead's job runs that started recently
+    /// enough to keep this computer awake.
     pub(crate) fn is_busy(&self) -> bool {
         let is_leading = !self
             .asks
@@ -61,6 +62,9 @@ impl Crew {
             }
             state.goals.keys().cloned().collect()
         };
-        goals.iter().any(|goal| self.has_running_jobs(goal))
+        let now = Timestamp::now();
+        goals
+            .iter()
+            .any(|goal| self.has_job_keeping_awake(goal, now))
     }
 }

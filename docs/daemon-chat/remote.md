@@ -237,7 +237,7 @@
 
 ## 不讓電腦睡著
 
-- **何時持有**：`phoneRemote` 開著、已登入、有配對過的手機，而且有任何一段對話的一輪正在進行（回覆中，或這一輪停在權限、問題、計畫卡上，停在卡上最多算 30 分鐘），或協作在做事（成員工作中、監工回合中、監工的本機工作在跑；2026-12-05，每 60 秒再看一次）。最後一件結束 60 秒後才放掉（排隊的下一輪接著開始時不會一放一拿）；關開關、登出時立刻放掉。範圍見待決定 4。
+- **何時持有**：`phoneRemote` 開著、已登入、有配對過的手機，而且有任何一段對話的一輪正在進行（回覆中，或這一輪停在權限、問題、計畫卡上，停在卡上最多算 30 分鐘），或協作在做事（成員工作中、監工回合中、監工的本機工作在跑（每個工作只算起跑後 12 小時，開發伺服器之類不會讓電腦一直醒著）；2026-12-05，每 60 秒再看一次）。最後一件結束 60 秒後才放掉（排隊的下一輪接著開始時不會一放一拿）；關開關、登出時立刻放掉。範圍見待決定 4。
 - **macOS**：`IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleSystemSleep, …)`，名稱寫明是手機遙控（`pmset -g assertions` 看得到），`IOPMAssertionRelease` 放掉。只擋閒置睡眠：螢幕照常變暗；闔上螢幕（沒接外接螢幕時）、選單的「睡眠」、電量過低照樣睡。`IORegisterForSystemPower` 收到 `kIOMessageSystemWillSleep` 時對在線的手機送 `computer.changed {state: asleep}`（最多等 1 秒）再 `IOAllowPowerChange`，手機據此顯示「睡眠中」與最後上線。
 - **Windows**：`PowerCreateRequest`（理由字串同上）＋`PowerSetRequest(PowerRequestSystemRequired)`，`PowerClearRequest` 放掉；`PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK)` 的 `PBT_APMSUSPEND` 同樣送 `asleep`。闔上與電源鍵照系統設定睡眠。**未驗證**：Modern Standby 的電腦上，這個要求擋不擋得住螢幕關閉後進入待機，要實機確認（可能還要 `PowerRequestExecutionRequired`）。
 - FFI 只在 cm-platform 的 `power/macos.rs`、`power/windows.rs`（`#[allow(unsafe_code)]` 與 `// SAFETY:`），`remote/awake.rs` 只決定時機。

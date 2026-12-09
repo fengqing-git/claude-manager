@@ -1,6 +1,6 @@
 //! External conditions the lead watches and members wait for (`docs/crew.md`): a time, a file,
-//! a line in a log, a process of this computer or a host job. The daemon checks them without any
-//! model, across restarts.
+//! a line in a log, a host job of their own or a process of one. The daemon checks them without
+//! any model, across restarts.
 //!
 //! A task that waits has `Live::hold` set, and the scheduler holds it while it is; a transition
 //! out of `waiting` clears it.

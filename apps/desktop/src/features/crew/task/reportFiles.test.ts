@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliveredFile, resolveFile } from './reportFiles';
+import { deliveredFile, pathInProject, reportRoots, resolveFile } from './reportFiles';
 
 const REPOSITORY = '/Users/me/app';
 const BASE = `${REPOSITORY}/.claude/worktrees/cm-t00006`;
@@ -51,5 +51,51 @@ describe('a file named in a report', () => {
     expect(resolveFile('../other/secret', CHANGED, BASE)).toBeNull();
     expect(resolveFile('~/notes.md', CHANGED, BASE)).toBeNull();
     expect(resolveFile('docs/lockout.md', CHANGED, undefined)).toBeNull();
+  });
+});
+
+describe('where a report’s files may be opened from', () => {
+  const roots = reportRoots(['/Users/me/app'], '/Users/me/app', BASE);
+
+  it('is the project, the goal’s folder and the task’s worktree', () => {
+    for (const path of ['/Users/me/app', '/Users/me/app/docs/a.md', `${BASE}/src/x.rs`]) {
+      expect(pathInProject(path, roots)).toBe(path);
+    }
+    for (const path of [
+      '/etc/hosts',
+      '/Users/me/.ssh/id_rsa',
+      '/Users/me/app-secrets/key',
+      '/Users/me/app/../.ssh/id_rsa',
+      `${BASE}/../../../../.ssh/id_rsa`,
+    ]) {
+      expect(pathInProject(path, roots)).toBeNull();
+    }
+  });
+
+  it('includes what was delivered to the repository around the worktree', () => {
+    // The goal works in a folder below the repository's own.
+    const below = reportRoots(
+      ['/Users/me/mono/web'],
+      '/Users/me/mono/web',
+      '/Users/me/mono/.claude/worktrees/cm-t1',
+    );
+    expect(pathInProject('/Users/me/mono/.claude/crew-files/t1/a.png', below)).not.toBeNull();
+    expect(pathInProject('/Users/me/mono/server/.env', below)).toBeNull();
+  });
+
+  it('compares Windows paths as Windows does, and Linux’s names for them', () => {
+    const windows = reportRoots(['C:\\Users\\me\\app'], undefined, undefined);
+    expect(pathInProject('c:/users/ME/app/a.md', windows)).not.toBeNull();
+    expect(pathInProject('/mnt/cm-host/c/Users/me/app/a.md', windows)).toBe(
+      'C:\\Users\\me\\app\\a.md',
+    );
+    for (const path of [
+      'C:\\Users\\me\\app\\..\\.ssh\\key',
+      '/mnt/cm-host/c/Windows/system.ini',
+      '/home/claude/notes.md',
+      '\\\\server\\share\\x',
+    ]) {
+      expect(pathInProject(path, windows)).toBeNull();
+    }
   });
 });

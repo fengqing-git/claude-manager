@@ -8,6 +8,8 @@ mod output;
 mod poll;
 #[cfg(test)]
 mod races;
+#[cfg(unix)]
+mod records;
 mod send;
 mod settle;
 #[cfg(test)]
@@ -15,6 +17,7 @@ mod tests;
 mod words;
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use cm_proto::{ApiError, CrewHandIn, CrewHandInCommands, CrewHandInState, CrewTaskState};
@@ -31,6 +34,7 @@ use super::board::Task;
 #[derive(Default)]
 pub(super) struct HandIns {
     shell: OnceLock<command::Shell>,
+    runs: command::Runs,
     track: Mutex<Track>,
     /// Wakes the polling loop.
     wake: Notify,
@@ -52,6 +56,14 @@ struct Track {
 }
 
 impl HandIns {
+    /// What the commands start is noted under `data`, the daemon's data folder.
+    pub(super) fn new(data: &Path) -> Self {
+        Self {
+            runs: command::Runs::noted_in(data.join("hand-in-runs")),
+            ..Self::default()
+        }
+    }
+
     fn track(&self) -> MutexGuard<'_, Track> {
         self.track.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -171,6 +183,11 @@ impl Crew {
         let state = self.state();
         let task = state.tasks.get(task)?;
         state.project(&task.project)?.view.hand_in.clone()
+    }
+
+    /// Ends what the commands of an earlier daemon, which crashed, left running. Blocks.
+    pub(super) fn end_left_commands(&self) {
+        self.hand_ins.runs.end_left();
     }
 
     /// Whether crew `merge` of the task hands it in instead.

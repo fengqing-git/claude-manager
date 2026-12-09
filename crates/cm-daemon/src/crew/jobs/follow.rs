@@ -1,11 +1,12 @@
 //! Looking at this computer's jobs and build queue every few seconds: ends become news for the
 //! lead, changes are told to the app, and tasks show their place in the build queue.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_proto::{CrewTaskState, Event};
+use jiff::Timestamp;
 
 use super::view::{exit_code, how_it_ended};
 use crate::crew::Crew;
@@ -32,15 +33,7 @@ impl Crew {
             return;
         };
         let jobs = host.list().await;
-        let leading: HashSet<String> = jobs
-            .iter()
-            .filter(|job| job.kind == HostJobKind::Job && job.state == HostJobState::Running)
-            .filter_map(|job| match &job.owner {
-                Some(JobOwner::Lead { goal }) => Some(goal.clone()),
-                _ => None,
-            })
-            .collect();
-        self.jobs.seen().leading = leading;
+        self.jobs.seen().leading = leading(&jobs);
         self.tell_job_changes(&jobs).await;
         for job in host.unreported_ends().await {
             self.report_end(&host, job).await;
@@ -146,6 +139,22 @@ impl Crew {
             self.publish_activity(&task);
         }
     }
+}
+
+/// The goals whose lead runs a job that would end with its conversation, each with when the
+/// latest of those started.
+fn leading(jobs: &[HostJob]) -> HashMap<String, Timestamp> {
+    let mut leading = HashMap::new();
+    for job in jobs {
+        if let Some(JobOwner::Lead { goal }) = &job.owner
+            && job.kind == HostJobKind::Job
+            && job.state == HostJobState::Running
+        {
+            let latest = leading.entry(goal.clone()).or_insert(job.started_at);
+            *latest = job.started_at.max(*latest);
+        }
+    }
+    leading
 }
 
 /// What a job ran or printed, as the lead is told it: the lead may be another account's Claude,

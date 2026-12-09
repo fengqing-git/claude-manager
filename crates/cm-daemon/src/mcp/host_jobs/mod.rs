@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cm_model::InstanceId;
+use cm_platform::ProcessIdentity;
 use jiff::Timestamp;
 use tokio::sync::OnceCell;
 
@@ -101,6 +102,40 @@ impl HostJobs {
         self.list().await.into_iter().find(|job| {
             job.owner.as_ref() == Some(owner) && (job.id == id || job.key.to_string() == id)
         })
+    }
+
+    /// The command of `owner` that `process` is part of: its shell, or what that started.
+    pub(crate) async fn job_of_process(
+        self: &Arc<Self>,
+        owner: &JobOwner,
+        process: &ProcessIdentity,
+    ) -> Option<HostJob> {
+        self.recover().await;
+        let (owner, process) = (owner.clone(), process.clone());
+        self.blocking(move |jobs| jobs.holding(&owner, &process))
+            .await?
+    }
+
+    fn holding(&self, owner: &JobOwner, process: &ProcessIdentity) -> Option<HostJob> {
+        for folder in self.folders() {
+            let (is_open, found) = self.surroundings(&folder);
+            if found.as_ref() != Some(owner) {
+                continue;
+            }
+            for (name, record) in records(&folder.path) {
+                let alive = Alive::of(
+                    record.pid,
+                    record.start_us,
+                    &record.descendants,
+                    record.owns_group(self.started_ms),
+                );
+                if alive.holds(process) {
+                    let around = self.around(&folder, is_open, Some(owner));
+                    return Some(describe(&around, &name, &record));
+                }
+            }
+        }
+        None
     }
 
     /// Crew jobs that ended and were not passed on yet; confirm each with

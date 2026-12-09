@@ -56,6 +56,8 @@ mod private_file;
 mod process;
 #[cfg_attr(windows, path = "windows/process_memory.rs")]
 mod process_memory;
+#[cfg(unix)]
+mod process_tree;
 #[cfg_attr(windows, path = "windows/process_usage.rs")]
 mod process_usage;
 #[cfg_attr(windows, path = "windows/secrets.rs")]
@@ -129,6 +131,8 @@ pub use process_memory::process_footprint;
 #[cfg(windows)]
 pub use process_memory::{JobProcess, job_processes};
 pub use process_memory::{available_memory_bytes, physical_memory_bytes};
+#[cfg(unix)]
+pub use process_tree::{ProcessMark, ProcessTree};
 pub use process_usage::{ProcessUsage, process_usage};
 pub use secrets::{KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore};
 #[cfg(not(windows))]

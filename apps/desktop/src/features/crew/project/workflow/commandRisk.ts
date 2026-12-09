@@ -8,6 +8,8 @@ export type CommandRisk =
   | { kind: 'file'; word: string; folder: string }
   /** A tool that does what files in the project say, such as `make` or `npm run`. */
   | { kind: 'runner'; word: string }
+  /** `git` or `gh`, which run the repository's hooks and settings. */
+  | { kind: 'git'; word: string }
   /** A file inside a task's worktree, which is its member's own. */
   | { kind: 'worktree'; word: string };
 
@@ -32,6 +34,10 @@ const RUNNERS = new Set([
   'mage',
 ]);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
+/** Case does not matter on the Mac's or Windows' usual disks. */
+const GIT = /^(?:git|gh)(?:\.exe)?$/i;
+/** The same inside `$(…)` or backquotes, where it is no word of its own. */
+const SUBSTITUTED_GIT = /(?:\$\(|`)\s*(?:[^\s`()]*[\\/])?(git|gh)(?:\.exe)?(?=[\s)`]|$)/gi;
 /** Runners only with this subcommand; otherwise they run the file named. */
 const TASK_COMMANDS: Readonly<Record<string, string>> = { bun: 'run', deno: 'task' };
 const INTERPRETERS = new Set([
@@ -170,6 +176,7 @@ function risksOf(words: readonly string[], folders: readonly string[]): CommandR
     if (RUNNERS.has(name) || isModule || (first !== undefined && TASK_COMMANDS[name] === first)) {
       risks.push({ kind: 'runner', word: [name, first].filter(Boolean).join(' ') });
     }
+    if (GIT.test(name)) risks.push({ kind: 'git', word: name });
     if (namesFile(program, true)) file(program);
     for (const word of rest) {
       const value = /^--?[\w-]+=(.+)$/.exec(word)?.[1] ?? word;
@@ -187,7 +194,11 @@ function risksOf(words: readonly string[], folders: readonly string[]): CommandR
  */
 export function commandRisks(command: string, folders: readonly string[]): CommandRisk[] {
   const seen = new Set<string>();
-  return risksOf(wordsOf(command), folders).filter((risk) => {
+  const substituted: CommandRisk[] = Array.from(
+    folders.length > 0 ? command.matchAll(SUBSTITUTED_GIT) : [],
+    (found) => ({ kind: 'git', word: found[1] ?? 'git' }),
+  );
+  return [...risksOf(wordsOf(command), folders), ...substituted].filter((risk) => {
     const key = `${risk.kind}\n${risk.word}`;
     if (seen.has(key)) return false;
     seen.add(key);

@@ -9,6 +9,7 @@
     "command": {
       "risk": {
         "file": "“{word}” is in “{folder}”, which members can change; whatever they put there runs as you.",
+        "git": "“{word}” runs the repository’s hooks and settings, which members can change.",
         "more": "{count, plural, one {# more like this} other {# more like these}}",
         "runner": "“{word}” does what files in the project say, and members can change them.",
         "worktree": "“{word}” is in the task’s own worktree, written by the member doing the task."

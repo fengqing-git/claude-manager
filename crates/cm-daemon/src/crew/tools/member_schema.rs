@@ -58,7 +58,7 @@ pub(super) fn definitions() -> Value {
                 "file": {"type": "string", "description": "A project file that appears or changes."},
                 "log": {"type": "string", "description": "A file that comes to hold contains."},
                 "contains": text(),
-                "pid": {"type": "integer", "description": "A process on this computer that ends."},
+                "pid": {"type": "integer", "description": "A process of your detached host job that ends."},
                 "job": {"type": "string", "description": "A host job of yours that ends."},
                 "hours": {"type": "integer", "minimum": 1, "maximum": 168, "description": "Given up after; 24 by default."},
                 "note": {"type": "string", "description": "What you do then."},

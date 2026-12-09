@@ -3,19 +3,24 @@
 
 mod follow;
 #[cfg(all(test, unix))]
-mod tests;
+pub(in crate::crew) mod tests;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use cm_proto::{ApiError, CrewJob, CrewJobState, Event, MAX_CREW_JOBS};
+use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
 
 pub(super) use self::view::how_it_ended;
 use super::Crew;
 use super::directory::project_not_found;
 use crate::mcp::{HostJobKey, HostJobs, StopJobError};
+
+/// How long a lead's job keeps this computer awake, from its start: a server left running must
+/// not do so for good.
+const AWAKE_FOR: SignedDuration = SignedDuration::from_hours(12);
 
 #[derive(Default)]
 pub(super) struct Jobs {
@@ -28,8 +33,9 @@ pub(super) struct Jobs {
 /// What the last looks at this computer's jobs found.
 #[derive(Default)]
 struct Seen {
-    /// Goals whose lead runs a job that would end with its conversation.
-    leading: HashSet<String>,
+    /// Goals whose lead runs a job that would end with its conversation, with when the latest
+    /// of those started.
+    leading: HashMap<String, Timestamp>,
     /// The jobs as last told; `None` before the first look.
     told: Option<HashMap<HostJobKey, CrewJob>>,
     /// The project and goal of closed tasks that had jobs.
@@ -116,7 +122,16 @@ impl Crew {
 
     /// Whether the goal's lead has a job running: it is not idle then.
     pub(super) fn has_running_jobs(&self, goal: &str) -> bool {
-        self.jobs.seen().leading.contains(goal)
+        self.jobs.seen().leading.contains_key(goal)
+    }
+
+    /// Whether a job of the goal's lead still keeps this computer awake at `now`.
+    pub(super) fn has_job_keeping_awake(&self, goal: &str, now: Timestamp) -> bool {
+        self.jobs
+            .seen()
+            .leading
+            .get(goal)
+            .is_some_and(|started| now.duration_since(*started) < AWAKE_FOR)
     }
 
     pub(super) fn start_jobs(self: &Arc<Self>, shutdown: CancellationToken) {

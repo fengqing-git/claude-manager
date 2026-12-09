@@ -139,6 +139,8 @@ pub(crate) async fn take_over(daemon: &Arc<Daemon>) {
 /// what an earlier daemon left of conversations is cleared, then tasks go on in theirs.
 pub(crate) async fn start(daemon: &Arc<Daemon>) {
     if daemon.crew.check().is_err() {
+        // Nothing of the crew runs, but a crash may have left hand-in commands running.
+        daemon.crew.end_left_commands();
         lead::hide(daemon).await;
         daemon.chat.hidden.told();
         return;
@@ -314,7 +316,7 @@ impl Crew {
             waits: waits::Waits::default(),
             jobs: jobs::Jobs::default(),
             machines: machines::Machines::default(),
-            hand_ins: handin::HandIns::default(),
+            hand_ins: handin::HandIns::new(&setup.data),
             diffs: diff::Diffs::default(),
             worktrees: worktrees::Worktrees::default(),
             reviews: review::Reviews::default(),

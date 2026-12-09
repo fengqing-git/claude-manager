@@ -9,6 +9,7 @@
     "command": {
       "risk": {
         "file": "“{word}”在成员能改的“{folder}”文件夹里，改过的内容会以你的身份运行。",
+        "git": "“{word}”会运行仓库里的钩子和设置，而成员能改这些。",
         "more": "{count, plural, other {还有 # 处也是}}",
         "runner": "“{word}”会按项目里的文件执行，而成员能改这些文件。",
         "worktree": "“{word}”在任务自己的 worktree 里，内容由做这个任务的成员写。"

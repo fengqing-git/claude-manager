@@ -325,6 +325,29 @@ async fn a_command_cut_off_by_a_restart_leaves_the_hand_in_waiting() {
 }
 
 #[tokio::test]
+async fn what_a_cut_off_command_left_running_is_ended_at_the_next_start() {
+    // A program in a session of its own, which ending the command's group does not reach.
+    let command = "(/usr/bin/perl -MPOSIX -e 'POSIX::setsid(); sleep 3; open(F, q(>), q(late))' \
+                   >/dev/null 2>&1 & echo > started; sleep 30)";
+    let mut fixture = queueing(command, None).await;
+    let (task, _) = merged_done(&fixture).await;
+    for _ in 0..2000 {
+        if fixture.repo.join("started").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Long enough to be noted.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    fixture.restart().await;
+    fixture.crew.recover_hand_ins().await;
+    let hand_in = fixture.view(&task).await.hand_in.unwrap();
+    assert_eq!(hand_in.state, CrewHandInState::Queued);
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert!(!fixture.repo.join("late").exists());
+}
+
+#[tokio::test]
 async fn a_lead_of_a_project_with_its_own_queue_is_not_told_to_land() {
     let fixture = queueing(TAKES, Some(STATUS)).await;
     let brief = fixture.crew.brief(&fixture.goal);

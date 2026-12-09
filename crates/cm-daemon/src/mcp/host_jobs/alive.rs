@@ -87,6 +87,14 @@ impl Alive {
         }
     }
 
+    /// Whether `process` is one of these: found, or in the group the shell leads.
+    pub(super) fn holds(&self, process: &ProcessIdentity) -> bool {
+        self.group == Some(process.process_group)
+            || self.processes.iter().any(|found| {
+                found.pid == process.pid && found.start_time_us == process.start_time_us
+            })
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         !self.group.is_some_and(group_exists)
             && !self

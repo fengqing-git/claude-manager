@@ -1,6 +1,7 @@
 // Files on this computer that a task names: text opens in the editor, as an account that
-// shares the folder sees it, and anything else is shown where it is.
-import { useCallback } from 'react';
+// shares the folder sees it, and anything else is shown where it is. Its words come from a
+// member, so nothing outside the project's folders opens or shows.
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { guestFolder } from '@/features/claudeChat/fileLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
@@ -9,6 +10,7 @@ import { toApiError } from '@/ipc/errors';
 import type { CrewProject, CrewTask } from '@/ipc/types';
 import { baseName, isWithin, tildePath } from '@/lib/paths';
 import { showToast } from '@/ui/Toast';
+import { pathInProject, reportRoots } from './reportFiles';
 
 /** What no text editor should be handed. */
 const NOT_TEXT =
@@ -32,43 +34,58 @@ function editorAccount(task: CrewTask, project: CrewProject): string | null {
   return lead && 'account' in lead.worker ? lead.worker.account : null;
 }
 
-export function useOpenFile(task: CrewTask, project: CrewProject) {
+/** `repository` is the goal's folder, where delivered files are. */
+export function useOpenFile(task: CrewTask, project: CrewProject, repository?: string) {
   const { t } = useTranslation();
   const host = useHost();
   const showError = useErrorToast();
   const account = editorAccount(task, project);
-  const notFound = useCallback(
-    (path: string) =>
-      showToast({
-        title: t('crewTask.report.notFound', { name: baseName(path) }),
-        tone: 'warn',
-      }),
+  const roots = useMemo(
+    () => reportRoots(project.folders, repository, task.worktree),
+    [project.folders, repository, task.worktree],
+  );
+  const canOpen = useCallback((path: string) => pathInProject(path, roots) !== null, [roots]);
+  const warn = useCallback(
+    (key: 'crewTask.report.notFound' | 'crewTask.report.outside', path: string) =>
+      showToast({ title: t(key, { name: baseName(path) }), tone: 'warn' }),
     [t],
+  );
+  // The app looks at the same folders again with every link followed.
+  const refused = useCallback(
+    (error: unknown, path: string) => {
+      const { code } = toApiError(error);
+      if (code === 'folder_not_shared') warn('crewTask.report.outside', path);
+      else if (code === 'not_found') warn('crewTask.report.notFound', path);
+      else showError(error);
+    },
+    [warn, showError],
   );
   const reveal = useCallback(
     (path: string) => {
-      void host.revealInFinder(path).catch((error: unknown) => {
-        if (toApiError(error).code === 'not_found') notFound(path);
-        else showError(error);
-      });
+      const local = pathInProject(path, roots);
+      if (local === null) {
+        warn('crewTask.report.outside', path);
+        return;
+      }
+      void host.revealInFinder(local, roots).catch((error: unknown) => refused(error, local));
     },
-    [host, notFound, showError],
+    [host, roots, warn, refused],
   );
   const open = useCallback(
     (path: string, line?: number) => {
-      const linuxPath = guestFolder(path);
-      if (account === null || linuxPath === null || !isTextPath(path)) {
+      const local = pathInProject(path, roots);
+      const linuxPath = local === null ? null : guestFolder(local);
+      if (local === null || account === null || linuxPath === null || !isTextPath(local)) {
         reveal(path);
         return;
       }
-      void host.openInEditor(account, linuxPath, line).catch((error: unknown) => {
-        const { code } = toApiError(error);
-        if (code === 'folder_not_shared') reveal(path);
-        else if (code === 'not_found') notFound(path);
-        else showError(error);
+      void host.openInEditor(account, linuxPath, line, roots).catch((error: unknown) => {
+        // Not shared with the account, or outside after all: showing it tells which.
+        if (toApiError(error).code === 'folder_not_shared') reveal(local);
+        else refused(error, local);
       });
     },
-    [account, host, notFound, reveal, showError],
+    [account, host, roots, reveal, refused],
   );
-  return { open, reveal };
+  return { open, reveal, canOpen };
 }

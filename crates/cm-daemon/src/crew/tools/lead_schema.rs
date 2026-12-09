@@ -184,7 +184,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "watch",
-            "Waits for something outside the crew: add (default), list, or cancel by id. You are told when it happens or times out. add takes at, after_minutes, file, log+contains, pid or job.",
+            "Waits for something outside the crew: add (default), list, or cancel by id. You hear when it happens or times out. add takes at, after_minutes, file, log+contains, job or a job's pid.",
             json!({
                 "op": {"type": "string", "enum": ["add", "list", "cancel"]},
                 "id": text(),

@@ -149,6 +149,7 @@ impl Crew {
             cwd: &cwd,
             env,
             limit,
+            runs: &self.hand_ins.runs,
         };
         command::run(run, cancel).await
     }

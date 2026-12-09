@@ -10,6 +10,7 @@ use cm_platform::ProcessIdentity;
 use cm_proto::{CrewCondition, CrewWatchState};
 use cm_store::CrewWatchRecord;
 use jiff::Timestamp;
+use memchr::memmem;
 use tokio_util::sync::CancellationToken;
 
 use super::condition::{Kept, Mark, words};
@@ -215,18 +216,9 @@ fn search(
     let mut bytes = Vec::new();
     file.take(LOG_STEP + overlap).read_to_end(&mut bytes).ok()?;
     let upto = start + bytes.len() as u64;
-    Some((holds(&bytes, needle), ReadTo { identity, upto }))
-}
-
-fn holds(bytes: &[u8], needle: &[u8]) -> bool {
-    let Some((first, rest)) = needle.split_first() else {
-        return true;
-    };
-    bytes
-        .iter()
-        .enumerate()
-        .filter(|(_, byte)| *byte == first)
-        .any(|(at, _)| bytes[at + 1..].starts_with(rest))
+    // Linear whatever the log holds: members write it, so a naive search could be made slow.
+    let is_found = memmem::find(&bytes, needle).is_some();
+    Some((is_found, ReadTo { identity, upto }))
 }
 
 /// A process ended once none has its number that started when it did.

@@ -9,6 +9,7 @@
     "command": {
       "risk": {
         "file": "「{word}」在成員改得到的「{folder}」資料夾裡，改過的內容會以你的身分執行。",
+        "git": "「{word}」會執行儲存庫裡的 hooks 與設定，而成員能改這些。",
         "more": "{count, plural, other {還有 # 處也是}}",
         "runner": "「{word}」會照專案裡的檔案做事，而成員能改這些檔案。",
         "worktree": "「{word}」在任務自己的 worktree 裡，內容是做這個任務的成員寫的。"

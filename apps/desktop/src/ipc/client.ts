@@ -316,7 +316,11 @@ export interface HostBridge {
   readDroppedFile(path: string): Promise<Blob>;
   /** Asks where and saves an image there. Resolves to the path, or null when cancelled. */
   saveImage(suggestedName: string, data: Uint8Array): Promise<string | null>;
-  revealInFinder(path: string): Promise<void>;
+  /**
+   * Selects a file or folder of this computer in its file manager. With `within`, only one
+   * really inside one of those folders, links followed, else `folder_not_shared`.
+   */
+  revealInFinder(path: string, within?: readonly string[]): Promise<void>;
   openSystemSettings(pane: SystemSettingsPane): Promise<void>;
   /**
    * Windows: turns on Windows Hypervisor Platform after the administrator prompt. Can take
@@ -330,9 +334,15 @@ export interface HostBridge {
   /**
    * Opens a file or folder an account's Linux path names in this computer's editor, at `line`
    * when given. Only inside a folder shared with that account (`folder_not_shared`); a missing
-   * one is `not_found`.
+   * one is `not_found`. With `within`, also only inside one of those folders of this computer,
+   * as `revealInFinder` does.
    */
-  openInEditor(instance: string, path: string, line?: number): Promise<void>;
+  openInEditor(
+    instance: string,
+    path: string,
+    line?: number,
+    within?: readonly string[],
+  ): Promise<void>;
   copyText(text: string): Promise<void>;
   getLaunchAtLogin(): Promise<boolean>;
   setLaunchAtLogin(enabled: boolean): Promise<void>;

@@ -60,10 +60,7 @@ impl ProcessIdentity {
         };
         Ok(Some(Self {
             pid,
-            start_time_us: info
-                .pbi_start_tvsec
-                .saturating_mul(1_000_000)
-                .saturating_add(info.pbi_start_tvusec),
+            start_time_us: start_time_us(&info),
             executable,
             process_group: info.pbi_pgid,
         }))
@@ -117,6 +114,19 @@ pub fn terminate(recorded: &ProcessIdentity, grace: Duration) -> io::Result<Term
 
 /// The live (not yet exited) children of `parent`.
 pub fn child_processes(parent: u32) -> io::Result<Vec<ProcessIdentity>> {
+    let pids = child_pids(parent)?;
+    let mut children = Vec::with_capacity(pids.len());
+    for pid in pids {
+        // A child that exited in the meantime simply has no identity any more.
+        if let Some(identity) = ProcessIdentity::of(pid)? {
+            children.push(identity);
+        }
+    }
+    Ok(children)
+}
+
+/// The numbers of the children of `parent`, those not yet reaped included.
+pub(crate) fn child_pids(parent: u32) -> io::Result<Vec<u32>> {
     let Ok(raw_parent) = libc::pid_t::try_from(parent) else {
         return Ok(Vec::new());
     };
@@ -130,17 +140,17 @@ pub fn child_processes(parent: u32) -> io::Result<Vec<ProcessIdentity>> {
         return Err(io::Error::last_os_error());
     };
     pids.truncate(count.min(MAX_CHILDREN));
-    let mut children = Vec::with_capacity(pids.len());
-    for pid in pids {
-        let Ok(pid) = u32::try_from(pid) else {
-            continue;
-        };
-        // A child that exited in the meantime simply has no identity any more.
-        if let Some(identity) = ProcessIdentity::of(pid)? {
-            children.push(identity);
-        }
-    }
-    Ok(children)
+    Ok(pids
+        .into_iter()
+        .filter_map(|pid| u32::try_from(pid).ok())
+        .collect())
+}
+
+/// When a process started, in microseconds since the Unix epoch.
+pub(crate) fn start_time_us(info: &libc::proc_bsdinfo) -> u64 {
+    info.pbi_start_tvsec
+        .saturating_mul(1_000_000)
+        .saturating_add(info.pbi_start_tvusec)
 }
 
 pub(crate) fn bsd_info(pid: libc::c_int) -> io::Result<Option<libc::proc_bsdinfo>> {

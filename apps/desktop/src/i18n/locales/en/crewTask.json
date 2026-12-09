@@ -16,7 +16,9 @@
       "open": "Open",
       "named": "{action}: {name}",
       "seeAt": "See {file} line {line}",
-      "notFound": "Couldn’t find {name}; it may have moved"
+      "notFound": "Couldn’t find {name}; it may have moved",
+      "outside": "{name} is outside the project, so it wasn’t opened",
+      "outsideFolder": "Outside the project · {folder}"
     },
     "review": {
       "verdict": {
