@@ -346,6 +346,10 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
 
+#### 駕駛員卡的預設名（`0070_crew_pilot_names.sql`）
+
+接在 `0069` 之後（2026-12-10），只改資料。「監工」改叫「駕駛員」後，卡片名字是建立時寫進 `crew_members.name` 的，舊卡仍叫舊名。`is_lead = 1` 而名字**完全等於**舊預設的卡改成同語言的新預設：`監工`→`駕駛員`、`监工`→`驾驶员`、`監督`→`パイロット`、`Lead`→`Pilot`；舊團隊轉換時重名加上的號碼（一個半形空格加數字，例如 `監工 2`）照留，改成 `駕駛員 2`，其他寫法（`監工2x`、`監工 二`）不動；使用者改過的名字、不是駕駛員的卡（例如叫 `Lead` 的一般卡）、同專案已有新名字（不分大小寫）的，都不動。`pending` 的陣容提案（`crew_lineups.body`）裡，指向被改名那張卡的提案卡跟著改；提案的新駕駛員卡若叫舊預設、專案又沒有同名卡，也照同樣規則改。已決定的陣容、消息、訊息、任務歷程與交接紀錄是當時說的話，不改。再跑一次不會再變。
+
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
 使用者登記的、這台電腦上的 agent（`docs/delegation.md`〈這台電腦上的 agent〉）。
