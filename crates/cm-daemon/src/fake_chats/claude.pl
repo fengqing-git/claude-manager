@@ -8,7 +8,8 @@
 # answers them). Files the test drops into `screen-N/` are printed
 # as they are, but `<name>.flood` prints as many MiB of lines as it says, then `FLOOD-DONE`.
 # While `claude-N.hold` exists the model dialog `/model` opens is drawn only once it is gone.
-# `claude-N.exit` ends it, and `claude-N.kill` makes it kill itself by its own pid.
+# `claude-N.exit` ends it, and `claude-N.kill` makes it kill itself by its own pid. Started while
+# `claude-N.stubborn` exists, it ignores its terminal's hangup, as a program slow to end on it.
 use strict;
 use warnings;
 use IO::Handle;
@@ -20,6 +21,7 @@ STDOUT->autoflush(1);
 my $run = 1;
 # Several may start at once: each claims its number with a folder only one can make.
 $run += 1 while -e "$dir/claude-$run.args" || !mkdir("$dir/claim-$run");
+$SIG{HUP} = 'IGNORE' if -e "$dir/claude-$run.stubborn";
 open(my $pid, '>', "$dir/claude-$run.pid") or die;
 print $pid "$$\n";
 close $pid;

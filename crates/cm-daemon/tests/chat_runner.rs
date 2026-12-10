@@ -44,6 +44,8 @@ mod screen;
 mod served;
 #[path = "chat_runner/start.rs"]
 mod start;
+#[path = "chat_runner/stop_served.rs"]
+mod stop_served;
 #[path = "chat_runner/sub_sessions_rules_served.rs"]
 mod sub_sessions_rules_served;
 #[path = "chat_runner/sub_sessions_served.rs"]
