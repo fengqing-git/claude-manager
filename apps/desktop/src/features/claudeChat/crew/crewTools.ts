@@ -20,6 +20,10 @@ export const CREW_TOOLS = [
   'propose_lineup',
   'apply_lineup',
   'notes',
+  'goals',
+  'watch',
+  'ask_user',
+  'machines',
 ] as const;
 
 export type CrewTool = (typeof CREW_TOOLS)[number];

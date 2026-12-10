@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 pub mod parsers;
+pub mod rows;
 pub mod synthetic;
 
 use std::path::{Path, PathBuf};
@@ -62,6 +63,12 @@ pub enum Event {
 }
 
 #[derive(Deserialize)]
+struct OracleCheckpoint {
+    rows: Vec<String>,
+    cursor: [u16; 2],
+}
+
+#[derive(Deserialize)]
 struct RawTape {
     name: String,
     cols: u16,
@@ -105,24 +112,32 @@ impl Tape {
 
     /// The rows xterm read at each checkpoint, in order.
     pub fn oracle(&self) -> Vec<Vec<String>> {
-        #[derive(Deserialize)]
-        struct Snapshot {
-            rows: Vec<String>,
-        }
+        self.oracle_checkpoints()
+            .into_iter()
+            .map(|snapshot| snapshot.rows)
+            .collect()
+    }
+
+    /// Where xterm had the cursor at each checkpoint, in order: `[col, row]`, the column one
+    /// past the last while the cursor waits to wrap.
+    pub fn oracle_cursors(&self) -> Vec<[u16; 2]> {
+        self.oracle_checkpoints()
+            .into_iter()
+            .map(|snapshot| snapshot.cursor)
+            .collect()
+    }
+
+    fn oracle_checkpoints(&self) -> Vec<OracleCheckpoint> {
         #[derive(Deserialize)]
         struct Oracle {
-            checkpoints: Vec<Snapshot>,
+            checkpoints: Vec<OracleCheckpoint>,
         }
         let path = fixtures()
             .join("oracle")
             .join(format!("{}.json", self.name));
         let text = std::fs::read_to_string(&path).expect("an oracle copied from the spike");
         let oracle: Oracle = serde_json::from_str(&text).expect("an oracle in its format");
-        oracle
-            .checkpoints
-            .into_iter()
-            .map(|snapshot| snapshot.rows)
-            .collect()
+        oracle.checkpoints
     }
 
     pub fn checkpoint_count(&self) -> usize {
@@ -157,6 +172,25 @@ impl Tape {
         }
     }
 }
+
+/// The probes where vt100 and xterm read differently. Wider emoji and VS16 sequences come from
+/// vt100's newer width table, which the CLI's own frame does not use.
+pub const PROBES_READ_OTHERWISE: [&str; 14] = [
+    "C1 controls as UTF-8",
+    "DEC line drawing charset",
+    "VS16 emoji filling a row",
+    "VS16 emoji, then a column move",
+    "autowrap off",
+    "combining marks",
+    "insert mode",
+    "newer emoji filling a row",
+    "newer emoji, then a column move",
+    "orphaned right half at the row end",
+    "pending wrap then CUU",
+    "pending wrap then backspace",
+    "replacement character",
+    "zero width characters",
+];
 
 pub fn whole(screen: &mut Screen, bytes: &[u8]) {
     screen.feed(bytes);

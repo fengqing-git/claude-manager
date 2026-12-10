@@ -10,7 +10,7 @@ use nix::sys::signal::Signal as HostSignal;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::command::PreparedCommand;
 use super::{CHUNK_SIZE, DRAIN_GRACE, STOP_GRACE, SessionEnds, process};
@@ -27,6 +27,7 @@ pub(super) fn spawn(
         input: input_queue,
         output: output_queue,
         terminate,
+        ended,
     } = ends;
     match command.program {
         Err(reason) => {
@@ -56,6 +57,7 @@ pub(super) fn spawn(
                 output_queue,
                 terminate,
                 children.clone(),
+                ended,
             ));
         }
     }
@@ -68,6 +70,7 @@ async fn supervise(
     output: mpsc::Sender<SessionOutput>,
     terminate: CancellationToken,
     children: ChildRegistry,
+    ended: DropGuard,
 ) {
     let Some(pid) = child.id() else {
         let _ = output
@@ -76,6 +79,7 @@ async fn supervise(
         return;
     };
     children.record(pid);
+    let mut orphan = process::OrphanGuard::new(pid);
     let mut readers = Vec::new();
     if let Some(stdout) = child.stdout.take() {
         readers.push(tokio::spawn(copy(
@@ -106,6 +110,8 @@ async fn supervise(
             }
         }
     };
+    orphan.collected();
+    drop(ended);
     writer.abort();
     // Output written just before exiting must arrive before the exit status; descendants that
     // keep the pipes open are not waited for beyond a short grace period.

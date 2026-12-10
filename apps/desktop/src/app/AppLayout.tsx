@@ -4,6 +4,7 @@ import { useFollowProxyRegion } from '@/features/accounts/useFollowProxyRegion';
 import { ConversationSyncNotice } from '@/features/conversations/ConversationSyncNotice';
 import { useCrewAttention } from '@/features/crew/attention/useCrewAttention';
 import { useClaudeReportToasts } from '@/features/feedback/useClaudeReportToasts';
+import { useFollowPhoneTerminals } from '@/features/phoneRemote/phonesAtTerminal';
 import { useOrphanTabs } from '@/features/terminal/useOrphanTabs';
 import { WallpaperLayer } from '@/features/wallpaper/WallpaperLayer';
 import { detectHost, isWindows } from '@/lib/platform';
@@ -35,6 +36,7 @@ export function AppLayout() {
   useOrphanTabs();
   useCrewAttention();
   useFollowProxyRegion();
+  useFollowPhoneTerminals();
   const { sidebarCollapsed, sidebarWidth } = useUiPreferences();
   // While the edge is dragged the sidebar follows it; the preference changes on release.
   const [preview, setPreview] = useState<SidebarSize | null>(null);

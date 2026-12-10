@@ -75,6 +75,13 @@ pub(crate) enum Answer {
     },
     /// `computer.get`: the subsystem adds the methods and the switches.
     Described(ComputerInfo),
+    /// `chatTerminal.open`: the subsystem numbers the stream, then hands the opening back with
+    /// [`PhoneSession::attach_terminal`].
+    TerminalOpened {
+        chat: ChatRef,
+        opening: cm_remote::api::TerminalOpening,
+        ready: Box<super::api::terminal::Ready>,
+    },
 }
 
 impl Answer {
@@ -117,6 +124,12 @@ pub(crate) trait PhoneSession: Computer + Send {
 
     /// `chats` are no longer viewed through this session: drop their viewer registrations.
     fn release(&mut self, _chats: Vec<ChatRef>) {}
+
+    /// A terminal the phone opened is followed from now on.
+    fn attach_terminal(&mut self, _ready: super::api::terminal::Ready) {}
+
+    /// `terminals` are no longer followed through this session: their streams ended.
+    fn close_terminals(&mut self, _terminals: Vec<String>) {}
 
     /// Whether `forget` succeeded, so the subsystem removes the phone.
     fn is_forgotten(&self) -> bool {
@@ -447,5 +460,34 @@ impl Computer for Served<'_> {
 
     fn unwatch_panel(&mut self) {
         self.0.unwatch_panel();
+    }
+
+    fn open_terminal(
+        &mut self,
+        request: cm_remote::api::OpenChatTerminal,
+    ) -> Result<cm_remote::api::TerminalOpening, ApiError> {
+        self.0.open_terminal(request)
+    }
+
+    fn close_terminal(&mut self, terminal: &str) {
+        self.0.close_terminal(terminal);
+    }
+
+    fn resync_terminal(&mut self, terminal: &str) -> Result<(), ApiError> {
+        self.0.resync_terminal(terminal)
+    }
+
+    fn press_terminal_keys(
+        &mut self,
+        request: cm_remote::api::PressTerminalKeys,
+    ) -> Result<(), ApiError> {
+        self.0.press_terminal_keys(request)
+    }
+
+    fn send_to_terminal(
+        &mut self,
+        request: cm_remote::api::SendToTerminal,
+    ) -> Result<(), ApiError> {
+        self.0.send_to_terminal(request)
     }
 }

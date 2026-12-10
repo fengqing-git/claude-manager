@@ -104,8 +104,8 @@ fn is_within(at: Timestamp, now: Timestamp, span: SignedDuration) -> bool {
 
 impl Crew {
     /// `crew.dashboard`: what is kept, at once. `refresh` starts the command too, unless it is
-    /// under way or ended just now.
-    pub(super) async fn dashboard(
+    /// under way or ended just now. At the app or on a phone.
+    pub(crate) async fn dashboard(
         self: &Arc<Self>,
         query: CrewDashboardQuery,
     ) -> Result<CrewDashboard, ApiError> {

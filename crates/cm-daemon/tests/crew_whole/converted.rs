@@ -20,8 +20,8 @@ const GOAL: &str = "oaaaaa";
 const SESSION: &str = "0f3a52c4-6a0e-4f0e-9c39-1b7a3de1a001";
 const THREAD: &str = "01a1d6aa-a4c0-72a2-b06f-ce07465de3e5";
 
-/// What is in `state.db` as 0.1.5x left it: nothing of the crew's or the engines', at migration
-/// 63.
+/// What is in `state.db` as 0.1.5x left it: nothing of the crew's or the engines', nor what a
+/// phone's terminal added to its row and to the activity, at migration 63.
 fn take_back(state: &Path) {
     let conn = rusqlite::Connection::open(state).unwrap();
     let tables: Vec<String> = conn
@@ -40,7 +40,10 @@ fn take_back(state: &Path) {
         "DROP TABLE conversation_engines; DROP TABLE engine_sign_ins; \
          DROP TABLE conversation_last_engines; DROP TABLE engine_unverified; \
          ALTER TABLE instances DROP COLUMN engine; \
-         ALTER TABLE host_agents DROP COLUMN codex_home; PRAGMA user_version = 63",
+         ALTER TABLE host_agents DROP COLUMN codex_home; \
+         ALTER TABLE remote_phones DROP COLUMN can_terminal; \
+         ALTER TABLE remote_phones DROP COLUMN features; \
+         ALTER TABLE remote_audit DROP COLUMN amount; PRAGMA user_version = 63",
     )
     .unwrap();
 }

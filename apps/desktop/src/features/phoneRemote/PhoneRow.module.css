@@ -118,7 +118,8 @@ li.row + li.row::before {
   height: 12px;
 }
 
-.level[data-level="fullAccess"] {
+.level[data-level="fullAccess"],
+.level[data-level="terminal"] {
   color: var(--color-warn);
 }
 

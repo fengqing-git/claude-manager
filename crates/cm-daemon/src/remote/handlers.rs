@@ -15,8 +15,8 @@
 use cm_proto::{
     AnswerPairing, ApiError, ClientKind, ErrorCode, Event, MAX_PHONE_NAME_BYTES,
     MAX_REMOTE_ACTIVITY, PairedPhone, PairedPhoneRemoved, PairingQr, PairingView,
-    PhoneNoticeTarget, RemoteActivity, RemoteActivityQuery, RemoteStatus, RemovePairedPhone,
-    SetRemoteEnabled, UpdatePairedPhone,
+    PhoneNoticeTarget, PhoneTerminalTarget, RemoteActivity, RemoteActivityQuery, RemoteStatus,
+    RemovePairedPhone, SetRemoteEnabled, UpdatePairedPhone,
 };
 
 use crate::connection::ConnectionId;
@@ -187,6 +187,27 @@ pub(crate) async fn phone_sign_out(
     for_the_app(daemon, client, "remote.phoneSignOut", None).await?;
     let is_signed_out = daemon.remote.sign_out_phone(params.device).await?;
     Ok(PairedPhoneRemoved { is_signed_out })
+}
+
+/// The app sends a phone away from one host's terminal: each opening it has there ends with
+/// `closedOnComputer`, and the phone may open it again. Nothing happens when it has none.
+pub(crate) async fn phone_terminal_end(
+    daemon: &Daemon,
+    params: PhoneTerminalTarget,
+    client: ClientKind,
+) -> Result<(), ApiError> {
+    for_the_app(
+        daemon,
+        client,
+        "remote.phoneTerminalEnd",
+        Some(params.phone.as_str()),
+    )
+    .await?;
+    if let Ok(phone) = params.phone.parse() {
+        let ended = daemon.phone_terminals.end_at(phone, &params.host);
+        tracing::info!(ended, "the app sent a phone away from a terminal");
+    }
+    Ok(())
 }
 
 pub(crate) async fn activity(

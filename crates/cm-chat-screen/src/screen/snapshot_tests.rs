@@ -238,3 +238,42 @@ fn starts_with_a_reset_and_draws_a_blank_screen_as_one() {
         state(original.screen())
     );
 }
+
+#[test]
+fn keeps_as_many_of_the_newest_scrollback_rows_as_fit() {
+    let mut bytes = String::new();
+    for line in 0..60 {
+        bytes.push_str(&match line % 5 {
+            0 => format!("{line:02} a line long enough to wrap\r\n"),
+            1 => format!("\x1b[3{}m{line:02}\x1b[m\r\n", line % 8),
+            2 => String::from("\r\n"),
+            3 => format!("\x1b[44m{line:02}\x1b[K\x1b[m 中文\r\n"),
+            _ => format!("{line:02} 一二三四五六七\r\n"),
+        });
+    }
+    for is_alternate in [false, true] {
+        let mut original = parser(12, 4, 1000);
+        original.process(bytes.as_bytes());
+        if is_alternate {
+            original.process(b"\x1b[?1049h\x1b[2;2Hfull screen");
+        }
+        let screen = original.screen();
+        let all = drawn(screen, 0).scrollback_len;
+        assert!(all > 40, "{all}");
+        let sizes: Vec<usize> = (0..=all)
+            .map(|keep| drawn(screen, keep).text.len())
+            .collect();
+        // What the halving relies on.
+        assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
+        assert_eq!(drawn(screen, all).text, snapshot(screen));
+        let edges = sizes.iter().flat_map(|&size| [size - 1, size, size + 1]);
+        for max in edges.chain([0]) {
+            let keep = sizes.iter().rposition(|&size| size <= max).unwrap_or(0);
+            assert_eq!(
+                snapshot_within(screen, max),
+                drawn(screen, keep).text,
+                "within {max}"
+            );
+        }
+    }
+}

@@ -15,13 +15,14 @@ windows_browser_stage="${CM_WINDOWS_BROWSER_STAGE:-$root/target/windows-browser-
 windows_target="${CM_WINDOWS_TARGET_DIR:-$root/target/windows-readiness}"
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
 artifacts="${CM_RELEASE_ARTIFACTS:-$root/target/release-artifacts}"
-# The "Claude Manager Code Signing" certificate (SHA-1) every macOS release is signed with; see
-# docs/release.md. Installed apps only accept updates signed by the same certificate.
-mac_signer_sha1="5031b08ec8ef3834fc5f2fe528ca77cb95a09fe0"
 platforms=(macos-arm64 windows-x64)
 
 # shellcheck source=scripts/release/lib.sh
 source "$root/scripts/release/lib.sh"
+# shellcheck source=scripts/release/macos.sh
+source "$root/scripts/release/macos.sh"
+# shellcheck source=scripts/release/preflight.sh
+source "$root/scripts/release/preflight.sh"
 # shellcheck source=scripts/release/production.sh
 source "$root/scripts/release/production.sh"
 # shellcheck source=scripts/release/patches.sh
@@ -30,6 +31,7 @@ source "$root/scripts/release/patches.sh"
 usage() {
     cat <<'EOF'
 Usage: ./release.sh <version|patch|minor|major> [options]
+       ./release.sh --check [--platform macos|windows|all]
 
   --platform macos|windows|all   what to build (default: all)
   --notes <notes.json>           release notes: {"zh-TW": "…", "zh-CN": "…", "en": "…"}
@@ -38,10 +40,12 @@ Usage: ./release.sh <version|patch|minor|major> [options]
   --rebuild                      build again even if this version's artifacts exist
   --yes                          with --commit: do not ask (needed when not run from a terminal)
   --dry-run                      everything but the GitHub writes, which are printed instead
+  --without-notarization         macOS: ship the Developer ID app before Apple notarizes it; it is
+                                 sent to Apple without waiting and not stapled (docs/release.md)
 
-Without --commit or --dry-run the script bumps the version, builds, signs and checks the
-artifacts under target/release-artifacts/<version>/, writes the update pointers, and uploads
-nothing.
+Without --commit or --dry-run the script bumps the version, builds, signs, notarizes and checks
+the artifacts under target/release-artifacts/<version>/, writes the update pointers, and uploads
+nothing. --check only lists what this Mac lacks to release, changing nothing.
 EOF
     exit "${1:-2}"
 }
@@ -70,6 +74,26 @@ case $1 in -h | --help) usage 0 ;; esac
 spec=$1
 shift
 choice=all notes_source="" commit="" rebuild=0 assume_yes=0 dry_run=0
+if [[ $spec == --check ]]; then
+    case ${1:-} in
+        "") ;;
+        --platform) [[ $# -eq 2 ]] || usage && choice=$2 ;;
+        --platform=*) [[ $# -eq 1 ]] || usage && choice=${1#*=} ;;
+        *) usage ;;
+    esac
+    case $choice in
+        macos) targets=(macos-arm64) ;;
+        windows) targets=(windows-x64) ;;
+        all) targets=(macos-arm64 windows-x64) ;;
+        *) die "--platform must be macos, windows or all" ;;
+    esac
+    [[ $(uname -s) == Darwin ]] || die "releases are built on the Mac"
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/cm-release.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    trusted_keys="$(trusted_release_keys)"
+    check_only "${targets[@]}"
+    exit
+fi
 while (($#)); do
     case $1 in
         --platform) [[ $# -ge 2 ]] || usage && choice=$2 && shift ;;
@@ -81,6 +105,7 @@ while (($#)); do
         --rebuild) rebuild=1 ;;
         --yes) assume_yes=1 ;;
         --dry-run) dry_run=1 ;;
+        --without-notarization) notarize_wait=0 ;;
         -h | --help) usage 0 ;;
         *) say "unknown option: $1" && usage ;;
     esac
@@ -155,37 +180,9 @@ if ((publishing && !rebuild)) && [[ $version == "$current_version" ]]; then
 fi
 ((reuse || !fake)) || die "the stand-in artifacts of $version are not all in $out"
 
-for target in "${targets[@]}"; do
-    ((reuse)) && break
-    case $target in
-        macos-arm64)
-            for tool in just pnpm cargo cargo-zigbuild go ditto codesign plutil; do need "$tool"; done
-            security find-identity -p codesigning 2>/dev/null | grep -qi "$mac_signer_sha1" ||
-                die "the Claude Manager Code Signing certificate is not in the login keychain (docs/release.md)"
-            ;;
-        windows-x64)
-            for tool in pnpm cargo cargo-zigbuild zig go makensis; do need "$tool"; done
-            (cd "$root" && rustup target list --installed 2>/dev/null) | grep -qx x86_64-unknown-linux-musl ||
-                die "the Rust target for the Windows release's Linux programs is missing (rustup target add x86_64-unknown-linux-musl)"
-            cargo xwin --version >/dev/null 2>&1 || die "cargo-xwin is missing"
-            [[ -d $windows_stage && ! -L $windows_stage ]] ||
-                die "no reviewed Windows runtime stage at $windows_stage (docs/windows/BUILD.md; set CM_WINDOWS_STAGE)"
-            if ! python3 -I - "$root" "$windows_browser_stage" <<'PY'
-import runpy, sys
-from pathlib import Path
-packaging = runpy.run_path(str(Path(sys.argv[1]) / "scripts/windows/package.py"))
-try:
-    packaging["checked_browser_core"](Path(sys.argv[2]))
-except ValueError as error:
-    sys.exit(str(error))
-PY
-            then
-                die "no current Windows browser core at $windows_browser_stage (docs/windows/BUILD.md; set CM_WINDOWS_BROWSER_STAGE)"
-            fi
-            py private-file "$windows_key" "the Windows runtime signing key" "$root"
-            ;;
-    esac
-done
+# What the build needs (scripts/release/preflight.sh), all of it before anything changes. Without
+# notarytool's credentials a real run stops; a dry run builds the app and leaves it unnotarized.
+((reuse)) || prerequisites "${targets[@]}"
 
 # The bundled Xray-core (MPL-2.0) points at upstream's source of the pinned commit; it must still
 # be there, unchanged, before a release carrying it goes out (docs/proxies.md).
@@ -279,6 +276,8 @@ build_macos() {
     (cd "$root" && just bundle-production)
     [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]] ||
         die "the built app is not version $version"
+    # --without-notarization sends the release's zip after the checks instead (follow_notarization).
+    ((!notarize_wait)) || notarize_app "$app"
     rm -f "$zip"
     ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
     # The zip is the release. An app left in target/ stays registered with macOS, which may then
@@ -391,8 +390,10 @@ check_contents() {
             local app="$work/app/Claude Manager.app"
             [[ -d $app ]] || die "$file holds no Claude Manager.app"
             codesign --verify --deep --strict "$app" || die "the app in $file does not verify"
-            codesign --verify --deep --strict -R "=identifier \"dev.zoe.claude-manager\" and certificate root = H\"$mac_signer_sha1\"" "$app" ||
-                die "the app in $file is not signed by the Claude Manager Code Signing certificate"
+            check_mac_signer "$app" dev.zoe.claude-manager
+            python3 -I "$root/scripts/macos/check-signing.py" --hardened --team "$mac_team" "$app" ||
+                die "the programs in $file are not signed the way notarization needs (above)"
+            check_gatekeeper "$app"
             [[ $(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist") == dev.zoe.claude-manager ]] ||
                 die "the app in $file has another bundle identifier"
             [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]] ||
@@ -405,8 +406,8 @@ check_contents() {
             for entry in Claude:desktop Chrome:chrome; do
                 IFS=: read -r name suffix <<<"$entry"
                 helper="$app/Contents/Helpers/$name.app"
-                codesign --verify --strict -R "=identifier \"dev.zoe.claude-manager.$suffix\" and certificate root = H\"$mac_signer_sha1\"" "$helper" ||
-                    die "the app in $file has no $name 桌面版 helper signed by the Claude Manager Code Signing certificate"
+                [[ -d $helper ]] || die "the app in $file has no $name 桌面版 helper"
+                check_mac_signer "$helper" "dev.zoe.claude-manager.$suffix"
                 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$helper/Contents/Info.plist") == "$version" ]] ||
                     die "the $name 桌面版 helper in $file is not version $version"
                 check_binaries "$app/Contents/MacOS/cm-daemon" "$helper/Contents/MacOS/claude-manager"
@@ -442,6 +443,11 @@ verify() {
 for target in "${targets[@]}"; do
     verify "$target"
 done
+# --without-notarization: the checked zip, built now or before, goes to Apple on the side.
+mac_record="$out/Claude-Manager-$version-macos-arm64-notarization.json"
+if ((!notarize_wait && !fake)) && is_target macos-arm64; then
+    follow_notarization "$out/$(artifact_name macos-arm64)" "$mac_record"
+fi
 
 # ---- update patches ----
 
@@ -461,7 +467,7 @@ make_pointer() {
     work="$(mktemp -d "$tmp/pointer.XXXXXX")"
     open_document "$out/$name.release.json" "$work" >/dev/null
     [[ ! -f $tmp/patches-$target.json ]] || patches="$tmp/patches-$target.json"
-    py pointer "$work/payload.json" "$notes_file" "$patches" "$work/latest.json"
+    py pointer "$work/payload.json" "$(notes_for "$target")" "$patches" "$work/latest.json"
     sign_document "$work/latest.json" "$out/latest-$target.json"
 }
 
@@ -488,11 +494,31 @@ made_patches() {
     [[ ! -f $tmp/patches-$1.txt ]] || cat "$tmp/patches-$1.txt"
 }
 
+# The notes each platform's pointer carries.
+notes_for() {
+    if [[ $1 == macos-arm64 ]]; then printf '%s\n' "$mac_notes_file"; else printf '%s\n' "$notes_file"; fi
+}
+
+# The first Developer ID release asks the users of the self-signed versions to reinstall the Mac
+# app once (docs/release.md 〈從自簽換成 Developer ID〉): their apps cannot install it themselves.
+# Only the macOS pointer and the release text carry it.
+mac_notes_file=$notes_file
+if ((publishing)) && is_target macos-arm64; then
+    previous_version=""
+    code="$(fetch "$download_base/latest/download/latest-macos-arm64.json" "$tmp/latest-macos-now.json")"
+    if [[ $code == 200 ]]; then
+        read -r previous_version _ <<<"$(pointer_facts "$tmp/latest-macos-now.json" macos-arm64)"
+    fi
+    mac_notes_file="$(mac_release_notes "$notes_file" "$previous_version" "$tmp/notes-macos.json")"
+    [[ $mac_notes_file == "$notes_file" ]] ||
+        say "note: the notes ask the users of $mac_self_signed_last and older to reinstall the Mac app once"
+fi
+
 rm -f "$out"/latest-*.json
 for target in "${targets[@]}"; do
     make_pointer "$target"
     read -r size digest _ <"$tmp/checked-$target"
-    [[ $(pointer_facts "$out/latest-$target.json" "$target" "$notes_file") == "$version $(artifact_name "$target") $size $digest" ]] ||
+    [[ $(pointer_facts "$out/latest-$target.json" "$target" "$(notes_for "$target")") == "$version $(artifact_name "$target") $size $digest" ]] ||
         die "latest-$target.json does not describe $(artifact_name "$target")"
     [[ $(pointer_patches "$out/latest-$target.json" "$target") == "$(made_patches "$target")" ]] ||
         die "latest-$target.json does not list the patches made for $target"
@@ -552,7 +578,7 @@ done
 (cd "$out" && shasum -a 256 -- "${names[@]}") >"$tmp/sums"
 mv "$tmp/sums" "$out/SHA256SUMS"
 add_asset "$out/SHA256SUMS"
-py body "$notes_file" "$version" "$out/github-release.md"
+py body "$mac_notes_file" "$version" "$out/github-release.md"
 
 say ""
 say "Release $version ($out)"
@@ -567,6 +593,15 @@ for target in "${targets[@]}"; do
         say "    no patches"
     fi
 done
+if ((!notarize_wait)) && is_target macos-arm64; then
+    if ((mac_notarized)); then
+        say "    notarized by Apple"
+    elif [[ -f $mac_record ]]; then
+        say "    not notarized yet: Apple is checking submission $(python3 -I "$root/scripts/release/notary.py" recorded "$mac_record" | cut -d' ' -f1)"
+    else
+        say "    not notarized and not sent to Apple (above)"
+    fi
+fi
 for entry in ${carried[@]+"${carried[@]}"}; do
     read -r platform previous_version <<<"$entry"
     say "  $platform  stays at $previous_version (its pointer is carried over)"
@@ -575,8 +610,8 @@ for name in "$qemu_source_name" "$licenses_name"; do
     read -r size digest <<<"$(py file-facts "$out/$name")"
     say "  $name  $(human "$size")  sha256 $digest"
 done
-if [[ $notes_file != - ]]; then
-    say "  notes: $(py languages "$notes_file")"
+if [[ $mac_notes_file != - ]]; then
+    say "  notes: $(py languages "$mac_notes_file")"
 else
     say "  notes: none"
 fi

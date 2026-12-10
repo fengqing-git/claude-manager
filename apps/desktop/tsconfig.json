@@ -21,7 +21,9 @@
     "paths": {
       "@/*": ["./src/*"],
       "@errors/*": ["../../crates/cm-proto/locales/*"],
-      "@slashRoutes": ["../../crates/cm-daemon/src/remote/api/slash_routes.json"]
+      "@slashRoutes": ["../../crates/cm-daemon/src/remote/api/slash_routes.json"],
+      "@commandRisk": ["../../crates/cm-crew-news/command_risk.json"],
+      "@newsLines": ["../../crates/cm-crew-news/newsLines.json"]
     }
   },
   "include": ["src"]

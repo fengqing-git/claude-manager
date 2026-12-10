@@ -1,5 +1,5 @@
-import { ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { ShieldAlert, SquareTerminal } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PairedPhone } from '@/ipc/types';
 import { SettingsGroup } from '@/ui/SettingsGroup';
@@ -7,34 +7,15 @@ import { showToast } from '@/ui/Toast';
 import { FullAccessDialog } from './FullAccessDialog';
 import styles from './PhoneSheet.module.css';
 import { PresenceSwitchRow } from './PresenceSwitchRow';
-import { missingFor, type PhoneSwitch, turnsOffWith } from './switchRules';
+import { type PhoneSwitch, turnsOffWith } from './switchRules';
+import { alsoOffDescription, alsoOffKey, requirementKey } from './switchText';
+import { TerminalDialog } from './TerminalDialog';
 import { usePhoneSwitch } from './usePhoneSwitch';
 import type { useRemoteActions } from './useRemoteActions';
 
 export interface PhoneSwitchesProps {
   phone: PairedPhone;
   actions: ReturnType<typeof useRemoteActions>;
-}
-
-/** What to turn on first, for a switch whose ground is off. */
-function requirementKey(missing: readonly PhoneSwitch[]) {
-  if (missing.length === 0) return null;
-  if (missing.length > 1) return 'settings.phone.needs.sendAndAnswer';
-  return missing[0] === 'canSend' ? 'settings.phone.needs.send' : 'settings.phone.needs.answer';
-}
-
-/** Which switches went off along, by what a change can take with it. */
-function alsoOffKey(also: readonly PhoneSwitch[]) {
-  const has = (key: PhoneSwitch) => also.includes(key);
-  if (has('canStartStop')) {
-    if (has('canUseFullAccess')) return 'settings.phone.alsoOff.all';
-    if (has('canAnswer')) return 'settings.phone.alsoOff.answerAndStartStop';
-    return 'settings.phone.alsoOff.startStop';
-  }
-  if (also.length > 1) return 'settings.phone.alsoOff.both';
-  return also[0] === 'canAnswer'
-    ? 'settings.phone.alsoOff.answer'
-    : 'settings.phone.alsoOff.fullAccess';
 }
 
 /**
@@ -49,32 +30,42 @@ function useTurnOff(phone: PairedPhone, actions: ReturnType<typeof useRemoteActi
     if (also.length === 0) return;
     showToast({
       title: t(alsoOffKey(also)),
-      description:
-        key === 'canSend'
-          ? t('settings.phone.alsoOff.viewOnly', { name: phone.name })
-          : t('settings.phone.alsoOff.needsAnswer'),
+      description: t(alsoOffDescription(key), { name: phone.name }),
     });
   };
 }
 
+/** A label in the warning color's company: the switches that let Claude act unasked. */
+function DangerLabel({ icon, children }: { icon: ReactNode; children: string }) {
+  return (
+    <span className={styles.dangerLabel}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
 /**
  * What this phone may do besides looking, which pairing alone allows: send, answer the cards,
- * and full access, each building on the one before, and start and stop accounts, which builds
- * on sending. Full access and starting and stopping are off unless turned on here; full access
- * is drawn in the warning color and asked about first. Turning any of them on waits for the
- * system to verify the person; one whose ground is off says what to turn on first.
+ * full access and the terminal, each building on the one before, and start and stop accounts,
+ * which builds on sending. Full access, the terminal and starting and stopping are off unless
+ * turned on here; the first two are drawn in the warning color and asked about first. Turning
+ * any of them on waits for the system to verify the person; one whose ground is off says what to
+ * turn on first.
  */
 export function PhoneSwitches({ phone, actions }: PhoneSwitchesProps) {
   const { t } = useTranslation();
-  const [isConfirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState<'fullAccess' | 'terminal' | null>(null);
   const turnOff = useTurnOff(phone, actions);
   const send = usePhoneSwitch(phone, 'canSend', actions, turnOff);
   const answer = usePhoneSwitch(phone, 'canAnswer', actions, turnOff);
   const startStop = usePhoneSwitch(phone, 'canStartStop', actions, turnOff);
   const needs = (key: PhoneSwitch) => {
-    const missing = requirementKey(missingFor(phone, key));
+    const missing = requirementKey(phone, key);
     return missing ? t(missing) : undefined;
   };
+  const askOpen = (which: 'fullAccess' | 'terminal') => (isOpen: boolean) =>
+    setAsking(isOpen ? which : null);
 
   return (
     <SettingsGroup>
@@ -95,20 +86,33 @@ export function PhoneSwitches({ phone, actions }: PhoneSwitchesProps) {
         requirement={needs('canAnswer')}
         onChange={answer.change}
       />
-      {/* The dialog says how its verification goes, so the row itself never waits. */}
+      {/* The dialogs say how their verification goes, so these rows never wait. */}
       <PresenceSwitchRow
         label={
-          <span className={styles.dangerLabel}>
-            <ShieldAlert aria-hidden="true" />
+          <DangerLabel icon={<ShieldAlert aria-hidden="true" />}>
             {t('settings.phone.canUseFullAccess')}
-          </span>
+          </DangerLabel>
         }
         description={t('settings.phone.fullAccessNote')}
         isSelected={phone.canUseFullAccess}
         presence={null}
         purpose="fullAccess"
         requirement={needs('canUseFullAccess')}
-        onChange={(isOn) => (isOn ? setConfirming(true) : turnOff('canUseFullAccess'))}
+        onChange={(isOn) => (isOn ? setAsking('fullAccess') : turnOff('canUseFullAccess'))}
+        switchClassName={styles.dangerSwitch}
+      />
+      <PresenceSwitchRow
+        label={
+          <DangerLabel icon={<SquareTerminal aria-hidden="true" />}>
+            {t('settings.phone.canUseTerminal')}
+          </DangerLabel>
+        }
+        description={t('settings.phone.terminalNote')}
+        isSelected={phone.canUseTerminal === true}
+        presence={null}
+        purpose="terminal"
+        requirement={needs('canUseTerminal')}
+        onChange={(isOn) => (isOn ? setAsking('terminal') : turnOff('canUseTerminal'))}
         switchClassName={styles.dangerSwitch}
       />
       <PresenceSwitchRow
@@ -123,8 +127,14 @@ export function PhoneSwitches({ phone, actions }: PhoneSwitchesProps) {
       <FullAccessDialog
         phone={phone}
         actions={actions}
-        isOpen={isConfirming}
-        onOpenChange={setConfirming}
+        isOpen={asking === 'fullAccess'}
+        onOpenChange={askOpen('fullAccess')}
+      />
+      <TerminalDialog
+        phone={phone}
+        actions={actions}
+        isOpen={asking === 'terminal'}
+        onOpenChange={askOpen('terminal')}
       />
     </SettingsGroup>
   );

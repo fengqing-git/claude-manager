@@ -7,6 +7,7 @@ import type {
   AttachParams,
   ChatHost,
   ChatHostDetachReason,
+  ChatHostPhone,
   ChatHostRecovery,
   ChatHostSlot,
   ChatRecoveryCause,
@@ -296,6 +297,25 @@ export class MockChatHosts {
   /** The hosts as `chatHost.list` has them. */
   list(): ChatHost[] {
     return [...this.hosts.values()].map(hostView);
+  }
+
+  /** The live hosts whose terminal runs, which a phone could open. */
+  terminalHosts(): string[] {
+    return [...this.hosts.values()]
+      .filter((host) => hostState(host).kind === 'live' && host.roles.terminal?.isRunning())
+      .map((host) => host.id);
+  }
+
+  /** Which phones have a host's terminal open now; the window hears it as `chatHost.changed`. */
+  setPhones(id: string, phones: readonly ChatHostPhone[]): void {
+    const host = this.hosts.get(id);
+    if (!host) return;
+    host.phones = [...phones];
+    this.changed(host);
+  }
+
+  phonesOf(id: string): readonly ChatHostPhone[] {
+    return this.hosts.get(id)?.phones ?? [];
   }
 
   /** Lets the windows watching the terminals go; counts the ones it let go. */

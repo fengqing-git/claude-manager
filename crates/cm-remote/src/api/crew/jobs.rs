@@ -46,6 +46,10 @@ pub struct CrewJob {
     /// Its last lines: at most [`CREW_JOB_TAIL_BYTES`](crate::api::limits::CREW_JOB_TAIL_BYTES).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail: Option<CrewText>,
+    /// `crew3`: its process id on the computer, while it runs. Its log stays on the computer:
+    /// a phone is never sent where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u32>,
 }
 
 /// `crew.jobs`: a project's running jobs and the latest ended, at most
@@ -104,6 +108,51 @@ pub struct CrewMachines {
     /// The project has a status command.
     #[serde(default)]
     pub has_command: bool,
+    /// `crew3`: members' conversations on this computer, which have a limit of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chats: Option<CrewChatSeats>,
+    /// `crew3`: this computer's disks, those of the project's folders first; at most
+    /// [`MAX_CREW_DISKS`](crate::api::limits::MAX_CREW_DISKS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disks: Vec<CrewDisk>,
+}
+
+/// How many members' conversations are open, of how many there may be, and how many tasks wait
+/// for one; across every project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrewChatSeats {
+    #[serde(default)]
+    pub in_use: u32,
+    #[serde(default)]
+    pub limit: u32,
+    #[serde(default)]
+    pub waiting: u32,
+}
+
+/// One disk of this computer, or one a status command reports, by name alone: never where it is
+/// mounted.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrewDisk {
+    /// Untrusted words, on one line, at most
+    /// [`MAX_CREW_DISK_NAME_CHARS`](crate::api::limits::MAX_CREW_DISK_NAME_CHARS).
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub free_bytes: u64,
+    /// None when the system or the command does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    /// It holds one of the project's folders.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_project: bool,
+    /// Another computer's, mounted over the network.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_network: bool,
+    /// Nearly full.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_low: bool,
 }
 
 /// The build slots every account's jobs share on the computer; agents do not queue here.
@@ -148,6 +197,10 @@ pub struct CrewMachine {
     pub running: Vec<CrewMachineEntry>,
     #[serde(default)]
     pub queued: Vec<CrewMachineEntry>,
+    /// `crew3`: its disks as the status command says, at most
+    /// [`MAX_CREW_DISKS`](crate::api::limits::MAX_CREW_DISKS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disks: Vec<CrewDisk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

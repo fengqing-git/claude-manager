@@ -92,10 +92,7 @@ impl Crew {
         let next = records
             .last()
             .filter(|_| records.len() == limit)
-            .and_then(|last| {
-                let at = last.answered_at?;
-                Some(format!("{}:{}", at.as_millisecond(), last.id))
-            });
+            .and_then(|last| Some(cursor_at(last.answered_at?, &last.id)));
         let state = self.state();
         let decisions = records
             .into_iter()
@@ -137,6 +134,15 @@ fn decision(record: CrewAskRecord, title: String) -> Option<CrewDecision> {
         asked_at: record.created_at,
         at: record.answered_at?,
     })
+}
+
+/// Where a page that ends with `decision` goes on: for a phone given fewer than a page holds.
+pub(crate) fn cursor_after(decision: &CrewDecision) -> String {
+    cursor_at(decision.at, &decision.id)
+}
+
+fn cursor_at(at: Timestamp, id: &str) -> String {
+    format!("{}:{id}", at.as_millisecond())
 }
 
 /// `<milliseconds>:<id>` of the last decision of the page before.

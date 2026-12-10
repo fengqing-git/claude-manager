@@ -219,6 +219,15 @@ pub struct CrewCounts {
     pub for_lead: u32,
     #[serde(default)]
     pub closed: u32,
+    /// `crew3`: what finished work came to ([`CrewTaskResult`](super::CrewTaskResult)):
+    /// `landed` and `unmerged` are closed ones, `unlanded` open ones that are done or handed in,
+    /// and closed ones merged into the goal's branch only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unlanded: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unmerged: Option<u32>,
 }
 
 /// `crew.goals`: a project's goals, newest first, archived ones too.

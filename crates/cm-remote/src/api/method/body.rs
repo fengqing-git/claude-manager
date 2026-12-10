@@ -5,7 +5,7 @@ use cm_chat_proto::{ChatAction, is_slash_command};
 use crate::api::crew::CrewBatchAction;
 
 use super::{ANYONE, ApiRequest, SEND_MESSAGE, UNCOUNTED, VIEW};
-use crate::api::capability::{PhoneCapability, SEND_AND_ANSWER_WITH_FULL_ACCESS};
+use crate::api::capability::{PhoneCapability, SEND, SEND_AND_ANSWER_WITH_FULL_ACCESS};
 use crate::api::needs::{action_capabilities, mode_capabilities};
 use crate::api::rate::RateClass;
 
@@ -37,6 +37,8 @@ impl ApiRequest {
             Self::SetVisible(visible) if !visible.is_nothing() => VIEW,
             // Letting a member go on starts what waits for it.
             Self::HoldCrewMember(hold) if !hold.is_held => COMMAND_CREW,
+            // Has the dashboard command run sooner, as reading the machines may run theirs.
+            Self::CrewDashboard(query) if query.refresh => SEND,
             Self::GetComputer(_)
             | Self::WatchComputer(_)
             | Self::StartAccount(_)
@@ -156,6 +158,15 @@ impl ApiRequest {
             | Self::SetCrewAgentChoice(_)
             | Self::CrewOldWorktrees(_)
             | Self::CleanCrewOldWorktrees(_)
+            | Self::OpenChatTerminal(_)
+            | Self::CloseChatTerminal(_)
+            | Self::PressTerminalKeys(_)
+            | Self::SendToTerminal(_)
+            | Self::ResyncChatTerminal(_)
+            | Self::CrewHandover(_)
+            | Self::CrewFlow(_)
+            | Self::CrewDashboard(_)
+            | Self::CrewDecisions(_)
             // The mode is the conversation's, which only the computer knows: it checks it
             // with `resume_mode` and starts in `default` where this phone may not.
             | Self::ResumeChat(_) => ANYONE,
@@ -184,6 +195,14 @@ impl ApiRequest {
             // Words to every task of the batch.
             Self::CrewBatch(batch) if batch.action == CrewBatchAction::Send => SEND_MESSAGE,
             _ => UNCOUNTED,
+        }
+    }
+
+    /// The keys this call presses, each of which counts against [`RateClass::TerminalKey`].
+    pub fn key_presses(&self) -> usize {
+        match self {
+            Self::PressTerminalKeys(press) => press.keys.len(),
+            _ => 0,
         }
     }
 }

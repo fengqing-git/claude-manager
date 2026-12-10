@@ -1,8 +1,9 @@
 //! The news the daemon types into a goal's pilot conversation (`[Crew update]`, cm-daemon
 //! `crew/news/text.rs`), read back into what each piece says, so that whoever shows it can word
 //! it in the person's language while Claude reads the English. The rules are those of the
-//! desktop app's `claudeChat/crew/newsLines.ts`; both are held to `newsLines.json` beside it,
-//! which has each kind as the daemon says it. A piece that reads otherwise is left as it came.
+//! desktop app's `claudeChat/crew/newsLines.ts`; both are held to `newsLines.json` beside this
+//! crate, which has each kind as the daemon says it. A piece that reads otherwise is left as it
+//! came.
 
 mod entry;
 mod js;
@@ -18,6 +19,11 @@ use regex::Regex;
 
 use crate::entry::Piece;
 use crate::js::pattern;
+
+/// The words a command the person sets is read by to say what of it crew members can change
+/// (`command_risk.json` beside this crate): the desktop app's `commandRisk.ts` reads the same
+/// table, so that a phone warns of what the app warns of.
+pub const COMMAND_RISK_RULES: &str = include_str!("../command_risk.json");
 
 /// A `[Crew update]` message as its pieces of news.
 #[derive(Debug, Clone, PartialEq, Eq)]

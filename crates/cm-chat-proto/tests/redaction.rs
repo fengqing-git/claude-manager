@@ -414,6 +414,46 @@ fn a_call_of_the_crews_tools_says_what_it_came_to_whatever_the_phone_was_given()
     assert_eq!(desktop_sees.body, call);
 }
 
+/// What the phone's third contract version added to a call is given only with `crew3`, which the
+/// computer adds for a phone whose remote session was given it; any other phone reads the call
+/// as before.
+#[test]
+fn only_a_viewer_given_crew3_reads_what_a_call_of_the_pilot_decided_as_the_third_version_says() {
+    let call = ItemBody::Tool(Box::new(ToolCall {
+        call: "toolu_9".to_owned(),
+        name: "mcp__crew__answer".to_owned(),
+        category: ToolCategory::Other,
+        group: "g9".to_owned(),
+        target: None,
+        state: ToolState::Done,
+        is_blocked: false,
+        file_change: None,
+        input: Some(json!({"task": "t00001", "approve": true, "always": true})),
+        output: Some("{}".to_owned()),
+        output_total: None,
+        detail: None,
+        ended_at: Some(at()),
+        crew: None,
+    }));
+    let crew_of = |granted: &[Capability]| {
+        let mut shown = item("m", call.clone());
+        shown.redact_for(granted);
+        let ItemBody::Tool(shown) = shown.body else {
+            panic!("a tool call");
+        };
+        shown.crew.expect("what it came to")
+    };
+    for granted in [phone().to_vec(), full_phone()] {
+        assert!(!crew_of(&granted).is_always, "{granted:?}");
+        let with = [granted.as_slice(), &[Capability::Crew3]].concat();
+        assert!(crew_of(&with).is_always, "{with:?}");
+    }
+    assert!(
+        !Capability::PHONE.contains(&Capability::Crew3),
+        "never asked for in a hello"
+    );
+}
+
 #[test]
 fn a_phone_given_full_items_keeps_the_thinking_it_was_shown_streaming() {
     let mut stream = StreamRedaction::new(&full_phone());

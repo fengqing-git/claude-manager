@@ -104,6 +104,20 @@ pub(crate) enum Action {
     CrewWorktree,
     /// Changed a local agent's model or effort.
     CrewAgent,
+    /// Approved a command a member asked to run, and the same one for the rest of its task.
+    CrewApproveAlways,
+    /// Had a project's dashboard command run sooner.
+    CrewDashboard,
+    /// Opened a conversation's terminal.
+    TerminalOpen,
+    /// Closed a conversation's terminal, or the computer ended it.
+    TerminalClose,
+    /// Pressed keys in a conversation's terminal.
+    TerminalKeys,
+    /// Pasted text into a conversation's terminal.
+    TerminalSend,
+    /// Pressed Control+C in a conversation's terminal.
+    TerminalInterrupt,
 }
 
 impl Action {
@@ -159,6 +173,13 @@ impl Action {
             Self::CrewApprove => "crewApprove",
             Self::CrewWorktree => "crewWorktree",
             Self::CrewAgent => "crewAgent",
+            Self::CrewApproveAlways => "crewApproveAlways",
+            Self::CrewDashboard => "crewDashboard",
+            Self::TerminalOpen => "terminalOpen",
+            Self::TerminalClose => "terminalClose",
+            Self::TerminalKeys => "terminalKeys",
+            Self::TerminalSend => "terminalSend",
+            Self::TerminalInterrupt => "terminalInterrupt",
         }
     }
 
@@ -446,6 +467,8 @@ fn check_answer(
         },
         // Start or skip: the sub-session rules check the start again as it is carried out.
         (CardAsk::SubSession { .. }, CardAnswer::SubSession { .. }) => Ok(()),
+        // To the terminal, where Claude Code asks it again: any card it can answer there.
+        (_, CardAnswer::Terminal) => Ok(()),
         _ => Err(invalid("answer")),
     }
 }

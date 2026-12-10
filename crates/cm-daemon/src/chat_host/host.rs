@@ -63,6 +63,8 @@ pub(crate) struct HostState {
     pub(crate) is_relaunching: bool,
     /// The person ended the `claude` of the daemon's conversation from its window (`engine.rs`).
     pub(crate) is_closed: bool,
+    /// Paired phones that follow the terminal (`phones.rs`), in the order they opened it.
+    pub(crate) phone_terminals: Vec<super::phones::PhoneOpening>,
 }
 
 impl HostState {
@@ -215,6 +217,7 @@ impl Host {
             parked: None,
             is_relaunching: false,
             is_closed: false,
+            phone_terminals: Vec::new(),
         };
         state.refresh_idle();
         Self {
@@ -281,6 +284,11 @@ impl Host {
             engine: state.engine,
             chat: state.chat.clone(),
             recovery: state.recovery.clone(),
+            phone_terminals: state
+                .phone_terminals
+                .iter()
+                .map(|opening| opening.terminal.clone())
+                .collect(),
         }
     }
 

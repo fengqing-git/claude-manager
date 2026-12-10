@@ -1,6 +1,8 @@
 // What a command the person sets would run that crew members can change: it runs as the person,
 // in the project's folder, which accounts write to, as they do to every folder shared with them.
-// A read of the command's words, not a promise: a script may run further files of its own.
+// A read of the command's words, not a promise: a script may run further files of its own. The
+// words it knows are in a table the phone's core reads too (`crates/cm-crew-news/command_risk.json`).
+import rules from '@commandRisk';
 import { isWithin } from '@/lib/paths';
 
 export type CommandRisk =
@@ -13,48 +15,21 @@ export type CommandRisk =
   /** A file inside a task's worktree, which is its member's own. */
   | { kind: 'worktree'; word: string };
 
-const OPERATORS = ';|&()<>';
-const SCRIPT = /\.(?:sh|bash|zsh|command|py|rb|js|mjs|cjs|ts|mts|pl|php|ps1|bat|cmd)$/i;
-const RUNNERS = new Set([
-  'make',
-  'gmake',
-  'npm',
-  'pnpm',
-  'yarn',
-  'just',
-  'task',
-  'rake',
-  'cargo',
-  'gradle',
-  'mvn',
-  'composer',
-  'poetry',
-  'tox',
-  'nox',
-  'mage',
-]);
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
+const OPERATORS = rules.operators;
+const SCRIPT = new RegExp(`\\.(?:${rules.scriptExtensions.join('|')})$`, 'i');
+const RUNNERS = new Set(rules.runners);
+const SHELLS = new Set(rules.shells);
+const GIT_NAMES = rules.git.join('|');
 /** Case does not matter on the Mac's or Windows' usual disks. */
-const GIT = /^(?:git|gh)(?:\.exe)?$/i;
+const GIT = new RegExp(`^(?:${GIT_NAMES})(?:\\.exe)?$`, 'i');
 /** The same inside `$(…)` or backquotes, where it is no word of its own. */
-const SUBSTITUTED_GIT = /(?:\$\(|`)\s*(?:[^\s`()]*[\\/])?(git|gh)(?:\.exe)?(?=[\s)`]|$)/gi;
+const SUBSTITUTED_GIT = new RegExp(
+  `(?:\\$\\(|\`)\\s*(?:[^\\s\`()]*[\\\\/])?(${GIT_NAMES})(?:\\.exe)?(?=[\\s)\`]|$)`,
+  'gi',
+);
 /** Runners only with this subcommand; otherwise they run the file named. */
-const TASK_COMMANDS: Readonly<Record<string, string>> = { bun: 'run', deno: 'task' };
-const INTERPRETERS = new Set([
-  ...SHELLS,
-  'python',
-  'python3',
-  'node',
-  'ruby',
-  'perl',
-  'php',
-  'deno',
-  'bun',
-  'tsx',
-  'ts-node',
-  'pwsh',
-  'powershell',
-]);
+const TASK_COMMANDS: Readonly<Record<string, string>> = rules.taskCommands;
+const INTERPRETERS = new Set([...SHELLS, ...rules.interpreters]);
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
 /** A shell command's words with their quotes taken off; each operator is a word of its own. */

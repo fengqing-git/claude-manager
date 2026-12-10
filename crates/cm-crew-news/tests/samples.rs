@@ -1,4 +1,4 @@
-//! Each kind of news as the daemon says it, from the desktop's `newsLines.json`, read as the
+//! Each kind of news as the daemon says it, from `newsLines.json` beside this crate, read as the
 //! desktop reads it (`newsLines.test.ts`): a kind the daemon adds there fails here until it is
 //! read here too.
 
@@ -11,8 +11,7 @@ use desktop::{parts_json, reason, said_json, standing, window_name};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-const LINES: &str =
-    include_str!("../../../apps/desktop/src/features/claudeChat/crew/newsLines.json");
+const LINES: &str = include_str!("../newsLines.json");
 
 /// Every kind the desktop knows, as `newsLines.ts` names them.
 const KINDS: [&str; 35] = [

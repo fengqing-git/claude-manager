@@ -83,6 +83,7 @@ impl Kept {
             crews: Arc::new(crate::remote::crew::NoCrews::default()),
             lists: lists.feeds(),
             answers: crate::remote::api::Answers::default(),
+            terminals: std::sync::Arc::default(),
         });
         let mut harness = Harness::with(Options {
             is_enabled: true,
@@ -135,6 +136,7 @@ async fn the_keychain_holds_the_switches_and_the_database_cannot_give_more() {
             can_answer: None,
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();
@@ -216,6 +218,7 @@ async fn a_phone_that_may_not_send_can_only_look() {
             can_answer: Some(false),
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();
@@ -267,6 +270,7 @@ async fn a_keychain_that_says_less_than_the_database_decides_every_rule() {
                 can_answer: None,
                 can_use_full_access: Some(true),
                 can_start_stop: None,
+                can_use_terminal: None,
             })
             .await
             .unwrap();
@@ -393,6 +397,7 @@ async fn a_phone_that_may_not_send_reads_everything_and_changes_nothing() {
             can_answer: None,
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();
@@ -479,6 +484,7 @@ fn change(
         can_answer: answer,
         can_use_full_access: full,
         can_start_stop: None,
+        can_use_terminal: None,
     }
 }
 
@@ -594,6 +600,7 @@ async fn a_switch_kept_on_over_one_that_is_off_counts_as_off() {
         can_answer: true,
         can_full_access: true,
         can_start_stop: false,
+        can_terminal: true,
     });
     let mut api = kept.serve(phone).await;
     let status = api.harness.status().await;

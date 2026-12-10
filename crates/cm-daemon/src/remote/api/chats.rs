@@ -4,7 +4,8 @@
 //! into what a phone may read.
 
 pub(crate) use crate::chat::{
-    BranchWay, Branched, BranchedDraft, ModeFor, PhoneBranch, PhoneTakeUp, TakenUp, WorktreeLaunch,
+    BranchWay, Branched, BranchedDraft, ModeFor, PhoneBranch, PhoneTakeUp, TakenUp, TerminalHost,
+    WorktreeLaunch,
 };
 use async_trait::async_trait;
 pub(crate) use cm_chat::conversation::Checked;
@@ -323,6 +324,15 @@ pub(crate) trait Chats: Send + Sync {
         let _ = (viewer, start, worktree);
         Err(not_here())
     }
+    // What a phone of the third contract version follows (`chatTerminal`).
+
+    /// The host whose terminal runs `chat`'s `claude`, for a phone to follow as the daemon reads
+    /// it. In process only: what reaches the phone is the remote methods' to decide.
+    async fn terminal_host(&self, chat: &ChatRef) -> TerminalHost {
+        let _ = chat;
+        TerminalHost::NotLive
+    }
+
     /// The folders the account's live conversations work in, each once.
     fn live_folders(&self, account: InstanceId) -> Vec<String> {
         let _ = account;

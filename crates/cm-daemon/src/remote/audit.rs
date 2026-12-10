@@ -65,6 +65,9 @@ pub(crate) enum Entry {
     /// The person let a phone start and stop accounts, or took it back.
     StartStopGranted,
     StartStopRevoked,
+    /// The person let a phone use conversations' terminals, or took it back.
+    TerminalGranted,
+    TerminalRevoked,
     /// The database claimed more for a phone, or for the switch, than the keychain allows:
     /// something changed it around the daemon. The keychain's, lower, held.
     SwitchesMismatch,
@@ -105,6 +108,8 @@ impl Entry {
             Self::AnswerRevoked => "answerRevoked",
             Self::StartStopGranted => "startStopGranted",
             Self::StartStopRevoked => "startStopRevoked",
+            Self::TerminalGranted => "terminalGranted",
+            Self::TerminalRevoked => "terminalRevoked",
             Self::SwitchesMismatch => "switchesMismatch",
             Self::UnpairedSignedOut => "unpairedSignedOut",
         }
@@ -177,6 +182,13 @@ const ACTIONS: &[(&str, RemoteAction)] = &[
     ("crewApprove", RemoteAction::CrewApprove),
     ("crewWorktree", RemoteAction::CrewWorktree),
     ("crewAgent", RemoteAction::CrewAgent),
+    ("crewApproveAlways", RemoteAction::CrewApproveAlways),
+    ("crewDashboard", RemoteAction::CrewDashboard),
+    ("terminalOpen", RemoteAction::TerminalOpen),
+    ("terminalClose", RemoteAction::TerminalClose),
+    ("terminalKeys", RemoteAction::TerminalKeys),
+    ("terminalSend", RemoteAction::TerminalSend),
+    ("terminalInterrupt", RemoteAction::TerminalInterrupt),
 ];
 
 /// The codes of [`ACTIONS`], to read from the log.
@@ -204,6 +216,7 @@ pub(crate) fn record(
         instance: None,
         conversation: None,
         outcome: outcome_code(outcome).to_owned(),
+        amount: None,
     }
 }
 
@@ -223,6 +236,7 @@ pub(crate) fn action(
         instance: instance.map(|instance| instance.to_string()),
         conversation,
         outcome: outcome_code(outcome).to_owned(),
+        amount: None,
     }
 }
 
@@ -246,6 +260,9 @@ pub(crate) fn activity(record: RemoteAuditRecord) -> Option<RemoteActivity> {
             .and_then(|instance| instance.parse::<InstanceId>().ok()),
         conversation: record.conversation,
         outcome,
+        amount: record
+            .amount
+            .map(|amount| u32::try_from(amount).unwrap_or(u32::MAX)),
     })
 }
 
@@ -292,6 +309,13 @@ mod tests {
             "crewApprove",
             "crewWorktree",
             "crewAgent",
+            "crewApproveAlways",
+            "crewDashboard",
+            "terminalOpen",
+            "terminalClose",
+            "terminalKeys",
+            "terminalSend",
+            "terminalInterrupt",
         ] {
             let mut done = record(Entry::Paired, Some(phone), RemoteOutcome::Succeeded);
             done.action = code.to_owned();

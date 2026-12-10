@@ -45,6 +45,8 @@ mod phone_hosts;
 pub(crate) use phone_hosts::is_from_phone;
 mod phone_reads;
 pub(crate) use phone_reads::DesktopChanges;
+mod phone_terminal;
+pub(crate) use phone_terminal::TerminalHost;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod probe;
 mod queue;

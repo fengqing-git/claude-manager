@@ -78,6 +78,7 @@ async fn switches_taken_away_while_the_list_is_read_stop_the_change() {
                     can_answer: None,
                     can_use_full_access: None,
                     can_start_stop: None,
+                    can_use_terminal: None,
                 })
                 .await
                 .unwrap();
@@ -102,6 +103,7 @@ async fn switches_taken_away_while_the_list_is_read_stop_the_change() {
                 can_answer: Some(true),
                 can_use_full_access: Some(true),
                 can_start_stop: None,
+                can_use_terminal: None,
             })
             .await
             .unwrap();

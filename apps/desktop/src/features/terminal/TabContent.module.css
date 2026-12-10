@@ -34,6 +34,22 @@
   opacity: 0;
 }
 
+/* What floats over a chat tab's terminal: phones at it, then what the chat waits on. */
+.bars {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  left: 14px;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.bars:empty {
+  display: none;
+}
+
 .overlay {
   position: absolute;
   inset: 0;

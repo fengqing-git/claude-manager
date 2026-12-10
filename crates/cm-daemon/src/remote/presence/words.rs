@@ -75,30 +75,34 @@ fn reason_for(purpose: Purpose, name: &str, language: Language, windows: bool) -
 
 /// What the raised switches let the phone do, as one phrase.
 fn switches(raised: Raised, language: Language) -> String {
-    let words: [&str; 4] = match language {
+    let words: [&str; 5] = match language {
         Language::ZhTw => [
             "送訊息",
             "回答權限詢問",
             "使用完整訪問權限",
             "啟動與停止帳號",
+            "使用終端機",
         ],
         Language::ZhCn => [
             "发送消息",
             "回答权限请求",
             "使用完全访问权限",
             "启动与停止账号",
+            "使用终端",
         ],
         Language::Ja => [
             "メッセージの送信",
             "権限の確認への回答",
             "フルアクセス",
             "アカウントの起動と停止",
+            "ターミナルの使用",
         ],
         Language::En => [
             "send messages",
             "answer permission requests",
             "use full access",
             "start and stop accounts",
+            "use the terminal",
         ],
     };
     let items: Vec<&str> = [
@@ -106,6 +110,7 @@ fn switches(raised: Raised, language: Language) -> String {
         raised.answer,
         raised.full_access,
         raised.start_stop,
+        raised.terminal,
     ]
     .into_iter()
     .zip(words)
@@ -195,12 +200,14 @@ mod tests {
         answer: false,
         full_access: false,
         start_stop: false,
+        terminal: false,
     };
     const ALL: Raised = Raised {
         send: true,
         answer: true,
         full_access: true,
         start_stop: false,
+        terminal: false,
     };
 
     #[test]
@@ -265,6 +272,34 @@ mod tests {
         assert_eq!(
             reason_for(Purpose::Raise(start_stop), "Pixel", Language::Ja, false),
             "「Pixel」にアカウントの起動と停止を許可"
+        );
+        let terminal = Raised {
+            terminal: true,
+            ..Raised::default()
+        };
+        for (language, said) in [
+            (Language::ZhTw, "讓「Pixel」使用終端機"),
+            (Language::ZhCn, "让“Pixel”使用终端"),
+            (Language::Ja, "「Pixel」にターミナルの使用を許可"),
+            (Language::En, "let “Pixel” use the terminal"),
+        ] {
+            assert_eq!(
+                reason_for(Purpose::Raise(terminal), "Pixel", language, false),
+                said
+            );
+        }
+        let with_full_access = Raised {
+            full_access: true,
+            ..terminal
+        };
+        assert_eq!(
+            reason_for(
+                Purpose::Raise(with_full_access),
+                "Pixel",
+                Language::ZhTw,
+                false
+            ),
+            "讓「Pixel」使用完整訪問權限並使用終端機"
         );
     }
 

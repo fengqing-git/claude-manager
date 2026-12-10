@@ -1,6 +1,7 @@
-//! What this computer serves of the phone's second contract version (remote.md, 第二期契約), in
-//! one place: the methods it does not serve yet, which `computer.get` leaves out and which answer
-//! `unsupported{notYet}`, and the chat capabilities and features it gives a phone that asks.
+//! What this computer serves of the phone's second and third contract versions (remote.md,
+//! 第二期契約 and 第三期契約), in one place: the methods it does not serve yet, which
+//! `computer.get` leaves out and which answer `unsupported{notYet}`, and the chat capabilities and
+//! features it gives a phone that asks.
 //!
 //! The part that serves a group takes its methods out of `NOT_YET` and adds what it gives to
 //! `CAPABILITIES` or `FEATURES`, keeping the comment lines, so that parts done apart merge
@@ -13,6 +14,8 @@ const NOT_YET: &[Method] = &[
     // Seeing a conversation whole (P1).
     // Doing more in a conversation (P2).
     // 協作 (P4): served.
+    // 協作 of the third version (Q4): served.
+    // A conversation's terminal (Q1): served.
 ];
 
 /// The chat contract's capabilities beyond version 1 this computer gives a phone that asks.
@@ -35,6 +38,10 @@ pub(crate) const CAPABILITIES: &[Capability] = &[
 pub(crate) const FEATURES: &[PhoneFeature] = &[
     // 協作 (P4): `Crew2`.
     PhoneFeature::Crew2,
+    // 協作 of the third version (Q4): `Crew3`.
+    PhoneFeature::Crew3,
+    // A conversation's terminal (Q1): `ChatTerminal`.
+    PhoneFeature::ChatTerminal,
 ];
 
 pub(crate) fn serves(method: Method) -> bool {
@@ -77,13 +84,40 @@ mod tests {
             assert!(serves(method), "{method:?}");
         }
         assert!(
-            NOT_YET.is_empty(),
-            "every method of the second version is built"
-        );
-        assert!(
             CAPABILITIES
                 .iter()
                 .all(|capability| Capability::PHONE.contains(capability))
+        );
+    }
+
+    /// A feature of the third version is given exactly when all of its methods are served, so
+    /// that no phone is told of one it cannot use.
+    #[test]
+    fn gives_a_feature_of_the_third_version_with_all_of_its_methods() {
+        let terminal: Vec<Method> = Method::ALL
+            .iter()
+            .copied()
+            .filter(|method| method.name().starts_with("chatTerminal."))
+            .collect();
+        assert_eq!(terminal.len(), 5);
+        let is_given = FEATURES.contains(&PhoneFeature::ChatTerminal);
+        for method in terminal {
+            assert_eq!(serves(method), is_given, "{method:?}");
+        }
+        let is_given = FEATURES.contains(&PhoneFeature::Crew3);
+        for method in [
+            Method::CrewHandover,
+            Method::CrewFlow,
+            Method::CrewDashboard,
+            Method::CrewDecisions,
+        ] {
+            assert_eq!(serves(method), is_given, "{method:?}");
+        }
+        assert_eq!(
+            not_yet(),
+            ApiError::Unsupported {
+                what: "notYet".to_owned()
+            }
         );
     }
 }

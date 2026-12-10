@@ -43,19 +43,32 @@ fn sees_full_items(granted: &[Capability]) -> bool {
     granted.contains(&Capability::FullItems)
 }
 
+/// Whether a viewer given `granted` reads what a call of 駕駛員's tools came to whole.
+fn sees_crew3(granted: &[Capability]) -> bool {
+    granted.contains(&Capability::Crew3)
+}
+
+/// What a call of 駕駛員's tools came to, read once, as a viewer reads it.
+fn read_crew(call: &mut crate::tool::ToolCall, is_crew3: bool) {
+    if call.crew.is_none() {
+        call.crew = CrewCall::of(call).map(Box::new);
+    }
+    if !is_crew3 && let Some(crew) = &mut call.crew {
+        crew.for_older_viewer();
+    }
+}
+
 impl ItemBody {
     /// Whether what was taken out is the item's content, which its plain text then must not
     /// hold either. With `is_full` only a message's `ref` goes.
-    fn strip_desktop_fields(&mut self, is_full: bool) -> bool {
+    fn strip_desktop_fields(&mut self, is_full: bool, is_crew3: bool) -> bool {
         match self {
             ItemBody::User { reference, .. } => {
                 *reference = None;
                 return false;
             }
             ItemBody::Tool(call) if is_full => {
-                if call.crew.is_none() {
-                    call.crew = CrewCall::of(call).map(Box::new);
-                }
+                read_crew(call, is_crew3);
                 return false;
             }
             _ if is_full => return false,
@@ -67,9 +80,7 @@ impl ItemBody {
             }
             ItemBody::Tool(call) => {
                 // Read before what it is read from goes; again is as once.
-                if call.crew.is_none() {
-                    call.crew = CrewCall::of(call).map(Box::new);
-                }
+                read_crew(call, is_crew3);
                 call.input = None;
                 call.output = None;
                 call.output_total = None;
@@ -138,7 +149,10 @@ impl ChatItem {
         if !granted.contains(&Capability::SubSessions) {
             self.body.strip_sub_session_fields();
         }
-        if !sees_desktop_fields(granted) && self.body.strip_desktop_fields(sees_full_items(granted))
+        if !sees_desktop_fields(granted)
+            && self
+                .body
+                .strip_desktop_fields(sees_full_items(granted), sees_crew3(granted))
         {
             self.fallback = None;
         }

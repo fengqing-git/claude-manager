@@ -356,6 +356,7 @@ async fn new_switches_reach_a_connected_phone_at_once() {
             can_answer: None,
             can_use_full_access: Some(true),
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();
@@ -376,6 +377,7 @@ async fn new_switches_reach_a_connected_phone_at_once() {
             can_answer: Some(false),
             can_use_full_access: None,
             can_start_stop: None,
+            can_use_terminal: None,
         })
         .await
         .unwrap();

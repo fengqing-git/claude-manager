@@ -67,6 +67,10 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
     case 'tasks':
     case 'land':
     case 'notes':
+    case 'goals':
+    case 'watch':
+    case 'ask_user':
+    case 'machines':
       return t(`crew.call.${mood}.${tool}`);
     case 'unknown':
       return t(`crew.call.${mood}.unknown`);

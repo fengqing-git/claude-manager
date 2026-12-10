@@ -11,16 +11,24 @@
 //!
 //! What the computer's second phone version added is marked `crew2`: it goes only to a phone
 //! that asked for [`PhoneFeature::Crew2`](crate::api::PhoneFeature); [`ForOlderPhone`] makes
-//! the rest of what any other phone reads as it was.
+//! the rest of what any other phone reads as it was. What its third version added is marked
+//! `crew3` likewise: [`ForCrew2Phone`] makes what a phone with `crew2` alone reads as it read it
+//! before, and the computer applies both, that one first.
 
 mod agents;
 mod checks;
+mod checks3;
 mod command;
+mod crew3;
+mod dashboard;
+mod decisions;
 mod diff;
 mod digest;
+mod flow;
 mod goal;
 mod handbook;
 mod handin;
+mod handover;
 mod images;
 mod inbox;
 mod jobs;
@@ -39,6 +47,7 @@ mod transcript;
 mod validate;
 mod waits;
 mod words;
+mod words3;
 mod worker;
 mod worktrees;
 
@@ -46,11 +55,16 @@ pub(crate) use validate::{goal as check_goal, task as check_task};
 
 pub use agents::*;
 pub use command::{CrewCommandText, mark_hidden};
+pub use crew3::ForCrew2Phone;
+pub use dashboard::*;
+pub use decisions::*;
 pub use diff::*;
 pub use digest::*;
+pub use flow::*;
 pub use goal::*;
 pub use handbook::*;
 pub use handin::*;
+pub use handover::*;
 pub use images::*;
 pub use inbox::*;
 pub use jobs::*;
@@ -74,6 +88,10 @@ pub use words::{
     CrewQuestionTo, CrewQuotaSource, CrewQuotaWindow, CrewShortage, CrewSpeaker, CrewStopReason,
     CrewTaskState, CrewTextOf, CrewTodoStatus, CrewTranscriptSpeaker, CrewWaitReason,
     CrewWorkerKind, CrewWorkerState, CrewWorkspace,
+};
+pub use words3::{
+    CrewBranchState, CrewDashboardProblemKind, CrewDashboardStatus, CrewDueStage, CrewFlowStep,
+    CrewMetricBetter, CrewMetricFault, CrewTaskResult, CrewUrgency,
 };
 pub use worker::*;
 pub use worktrees::*;

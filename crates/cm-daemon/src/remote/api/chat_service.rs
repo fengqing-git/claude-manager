@@ -350,6 +350,10 @@ impl Chats for ServiceChats {
             .await
     }
 
+    async fn terminal_host(&self, chat: &ChatRef) -> super::chats::TerminalHost {
+        self.service.terminal_host(chat).await
+    }
+
     fn live_folders(&self, account: InstanceId) -> Vec<String> {
         self.service.live_folders(account)
     }

@@ -258,6 +258,7 @@ async fn a_month_old_push_key_is_replaced_saved_before_it_is_offered() {
         crews: Arc::new(crate::remote::crew::NoCrews::default()),
         lists: Arc::new(crate::remote::testing::lists::FakeLists::default()).feeds(),
         answers: crate::remote::api::Answers::default(),
+        terminals: std::sync::Arc::default(),
     });
     let mut harness = Harness::with(Options {
         secrets: Arc::clone(&secrets),

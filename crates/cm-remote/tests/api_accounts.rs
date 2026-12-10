@@ -322,7 +322,14 @@ fn pins_the_streams_events_and_the_switch() {
     pins(&PhoneCapability::StartStop, json!("startStop"));
     pins(
         &PhoneCapabilities::all(),
-        json!(["view", "send", "answer", "fullAccess", "startStop"]),
+        json!([
+            "view",
+            "send",
+            "answer",
+            "fullAccess",
+            "startStop",
+            "chatTerminal"
+        ]),
     );
     pins(&NotificationKind::QuotaReached, json!("quotaReached"));
     pins(&NotificationKind::QuotaRestored, json!("quotaRestored"));

@@ -9,6 +9,9 @@ use super::{View, name_of, words, worker};
 const MAX_WINDOWS: usize = 12;
 /// Tasks or goals of one worker.
 const MAX_LISTED: usize = 256;
+/// Model families of one agent at their limit, and the longest name of one.
+const MAX_FAMILIES: usize = 8;
+const MAX_FAMILY_CHARS: usize = 100;
 
 impl View {
     pub(crate) fn worker(&self, found: &cm_proto::CrewWorker) -> phone::CrewWorker {
@@ -26,7 +29,7 @@ impl View {
             is_live,
             desktop,
             holds_new_starts,
-            family_rests: _,
+            family_rests,
         } = found;
         let places = self.places();
         self.shown(phone::CrewWorker {
@@ -46,6 +49,14 @@ impl View {
             is_live: *is_live,
             desktop: desktop.as_ref().map(|desktop| standing(&places, desktop)),
             engine: self.crew.engine_of(who).map(words::engine),
+            family_rests: family_rests
+                .iter()
+                .take(MAX_FAMILIES)
+                .map(|rest| phone::CrewFamilyRest {
+                    family: places.plain_line(&rest.family, MAX_FAMILY_CHARS),
+                    until: rest.until,
+                })
+                .collect(),
         })
     }
 }
@@ -86,7 +97,7 @@ pub(super) fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
         is_limited,
         is_stale,
         observed_at,
-        runs_out_at: _,
+        runs_out_at,
     } = reading;
     phone::CrewQuota {
         window: words::quota_window(*window),
@@ -98,6 +109,7 @@ pub(super) fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
         is_limited: *is_limited,
         is_stale: *is_stale,
         observed_at: *observed_at,
+        runs_out_at: *runs_out_at,
     }
 }
 

@@ -46,7 +46,14 @@ fn pins_the_computers_description() {
     pins(&ComputerPlatform::Windows, json!("windows"));
     pins(
         &PhoneCapabilities::all(),
-        json!(["view", "send", "answer", "fullAccess", "startStop"]),
+        json!([
+            "view",
+            "send",
+            "answer",
+            "fullAccess",
+            "startStop",
+            "chatTerminal"
+        ]),
     );
 }
 
@@ -471,14 +478,38 @@ fn every_answer_goes_through_the_codec_and_back() {
         .iter()
         .filter(|method| api_support::crew::crew2_body(method.name()).is_some())
         .map(|method| api_support::crew::answer(*method));
-    for response in responses.into_iter().chain(conversations).chain(crew2) {
+    let crew3 = Method::ALL
+        .iter()
+        .filter(|method| api_support::crew3::body(**method).is_some())
+        .map(|method| api_support::crew::answer(*method));
+    let terminal = [
+        ApiResponse::OpenChatTerminal(cm_remote::api::TerminalOpened::of(
+            api_support::terminal::opening(),
+            cm_remote::SubscriptionId(6),
+            1,
+        )),
+        ApiResponse::CloseChatTerminal(Done {}),
+        ApiResponse::PressTerminalKeys(Done {}),
+        ApiResponse::SendToTerminal(Done {}),
+        ApiResponse::ResyncChatTerminal(cm_remote::api::Watching {
+            subscription: 6,
+            sequence: 9,
+        }),
+    ];
+    for response in responses
+        .into_iter()
+        .chain(conversations)
+        .chain(crew2)
+        .chain(crew3)
+        .chain(terminal)
+    {
         let body = response.encode().unwrap();
         assert_eq!(
             ApiResponse::decode(response.method(), &body).unwrap(),
             response
         );
     }
-    assert_eq!(Method::ALL.len(), 123);
+    assert_eq!(Method::ALL.len(), 132);
 }
 
 #[test]

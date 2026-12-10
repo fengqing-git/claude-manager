@@ -361,3 +361,28 @@ fn a_conversation_goes_on_in_its_last_mode_only_where_the_phone_may_start_in_it(
         assert_eq!(resume_mode(unknown, &full, true), Default, "{unknown:?}");
     }
 }
+
+#[test]
+fn moving_a_card_to_the_terminal_needs_the_terminal_in_every_mode() {
+    let to_terminal = answer(CardAnswer::Terminal);
+    assert_eq!(action_capabilities(&to_terminal), CHAT_TERMINAL);
+    let full_access = PhoneCapabilities::all().without(PhoneCapability::ChatTerminal);
+    for mode in MODES {
+        assert_eq!(
+            capabilities_in_mode(&to_terminal, mode),
+            CHAT_TERMINAL,
+            "{mode:?}"
+        );
+        assert_eq!(
+            check_in_mode(&to_terminal, mode, &full_access),
+            Err(ApiError::NotAllowed {
+                capability: PhoneCapability::ChatTerminal
+            }),
+            "{mode:?}"
+        );
+        assert_eq!(
+            check_in_mode(&to_terminal, mode, &PhoneCapabilities::all()),
+            Ok(())
+        );
+    }
+}

@@ -61,6 +61,7 @@ pub(crate) trait Crews: Send + Sync {
             crew: self.crew()?,
             home: self.home(),
             crew2: false,
+            crew3: false,
         })
     }
 }

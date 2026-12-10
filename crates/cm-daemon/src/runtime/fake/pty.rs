@@ -11,7 +11,7 @@ use nix::sys::wait::{WaitStatus, waitpid};
 use nix::unistd::Pid;
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::sync::{mpsc, oneshot};
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::command::PreparedCommand;
 use super::{CHUNK_SIZE, DRAIN_GRACE, STOP_GRACE, SessionEnds, process};
@@ -32,6 +32,7 @@ pub(super) fn spawn(
         input: input_queue,
         output: output_queue,
         terminate,
+        ended,
     } = ends;
     let program = match command.program {
         Ok(program) => program,
@@ -70,6 +71,7 @@ pub(super) fn spawn(
         .ok_or_else(|| ApiError::internal("a started session has no process id"))?;
     // Exit statuses are collected with waitpid below, which reports signals precisely.
     drop(child);
+    let orphan = process::OrphanGuard::new(pid);
     children.record(pid);
 
     let reader = pair
@@ -96,6 +98,8 @@ pub(super) fn spawn(
         output_finished,
         terminate,
         children.clone(),
+        orphan,
+        ended,
     ));
     Ok(())
 }
@@ -106,6 +110,8 @@ async fn supervise(
     output_finished: oneshot::Receiver<()>,
     terminate: CancellationToken,
     children: ChildRegistry,
+    mut orphan: process::OrphanGuard,
+    ended: DropGuard,
 ) {
     let mut waiting = tokio::task::spawn_blocking(move || wait_for_exit(pid));
     let status = tokio::select! {
@@ -122,6 +128,8 @@ async fn supervise(
             }
         }
     };
+    orphan.collected();
+    drop(ended);
     let _ = tokio::time::timeout(DRAIN_GRACE, output_finished).await;
     children.forget(pid);
     let exit = match status {

@@ -70,6 +70,26 @@ pub struct ChatHost {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub recovery: Option<ChatHostRecovery>,
+    /// Phones with this host's terminal open now, in the order they opened it. Absent when
+    /// none has, and from older daemons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ChatHostPhone>>", optional))]
+    pub phone_terminals: Vec<ChatHostPhone>,
+}
+
+/// A phone looking at a chat host's terminal from afar (`chatTerminal.open`). It never changes
+/// the terminal's size and is no viewer of it: the app's pane goes on as before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHostPhone {
+    /// The paired phone's id, `phone` in `remote.*`.
+    pub phone: String,
+    pub name: crate::PhoneName,
+    /// When it last pressed a key or sent a text here; absent until it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub typed_at: Option<Timestamp>,
 }
 
 fn app_engine() -> ChatEngine {
@@ -400,6 +420,7 @@ mod tests {
             engine: ChatEngine::App,
             chat: None,
             recovery: None,
+            phone_terminals: Vec::new(),
         }
     }
 
@@ -456,6 +477,38 @@ mod tests {
         let read: ChatHost = serde_json::from_value(older).unwrap();
         assert_eq!(read.engine, ChatEngine::App);
         assert_eq!(read.chat, None);
+    }
+
+    #[test]
+    fn phones_at_the_terminal_are_told_only_while_there_are_some() {
+        let mut watched = host();
+        watched.phone_terminals = vec![
+            ChatHostPhone {
+                phone: "p1".into(),
+                name: crate::PhoneName::new("Zoe 的 iPhone"),
+                typed_at: Some("2026-12-09T08:00:00Z".parse().unwrap()),
+            },
+            ChatHostPhone {
+                phone: "p2".into(),
+                name: crate::PhoneName::new("Pixel"),
+                typed_at: None,
+            },
+        ];
+        let wire = serde_json::to_value(&watched).unwrap();
+        assert_eq!(
+            wire["phoneTerminals"],
+            json!([
+                {"phone": "p1", "name": "Zoe 的 iPhone", "typedAt": "2026-12-09T08:00:00Z"},
+                {"phone": "p2", "name": "Pixel"},
+            ])
+        );
+        assert_eq!(serde_json::from_value::<ChatHost>(wire).unwrap(), watched);
+        assert!(
+            !format!("{watched:?}").contains("Zoe"),
+            "names stay out of logs"
+        );
+        let unwatched = serde_json::to_value(host()).unwrap();
+        assert!(unwatched.get("phoneTerminals").is_none(), "{unwatched}");
     }
 
     #[test]

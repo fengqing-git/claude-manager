@@ -178,6 +178,7 @@ import type {
   Passkey,
   PasskeyTarget,
   PhoneNoticeTarget,
+  PhoneTerminalTarget,
   PinConversation,
   PortForward,
   PortForwardTarget,
@@ -669,6 +670,8 @@ export interface Methods {
   'remote.noticeDismiss': { params: PhoneNoticeTarget; result: null };
   /** Has the server sign out the phone a notice names, removing it here first if paired. */
   'remote.phoneSignOut': { params: PhoneNoticeTarget; result: PairedPhoneRemoved };
+  /** Sends one phone away from a chat host's terminal; it may open it again. */
+  'remote.phoneTerminalEnd': { params: PhoneTerminalTarget; result: null };
   /**
    * The chat contract's versions and capabilities, and whether tabs that start now run on the
    * daemon's engine (`engine.isOn`). Until the daemon's chat service is in, every `chat.*` is
@@ -956,6 +959,7 @@ export const PROTOCOL_METHODS = [
   'chat.runningTasks',
   'remote.noticeDismiss',
   'remote.phoneSignOut',
+  'remote.phoneTerminalEnd',
 ] as const satisfies readonly (keyof Methods)[];
 
 // Every method must be listed above.

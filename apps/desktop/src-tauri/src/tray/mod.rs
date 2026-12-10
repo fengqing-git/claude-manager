@@ -4,6 +4,7 @@
 
 mod model;
 mod remote;
+mod terminals;
 mod unseen;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -57,6 +58,9 @@ pub(crate) fn sync<R: Runtime>(
     }
     if model.is_connected && model.remote == remote::Remote::Unknown {
         remote::ask_status_once(app, model.snapshots);
+    }
+    if model.is_connected {
+        terminals::ask_hosts_once(app, model.snapshots);
     }
     let unseen = unseen::shown(model.unseen, dock::is_hidden(app));
     let menu = build_menu(app, model, unseen, language)?;
@@ -133,12 +137,14 @@ fn remote_rows(model: &TrayModel) -> Option<&RemoteSummary> {
     model.is_connected.then(|| model.remote.summary()).flatten()
 }
 
-/// Under the accounts: the connection (or the phone asking to pair), a new phone signed in, and
-/// keeping awake. The first two open 「設定 › 手機」, where a request opens on itself.
+/// Under the accounts: the connection (or the phone asking to pair), a new phone signed in, a
+/// phone using a conversation's terminal, and keeping awake. The first three open 「設定 › 手機」,
+/// where a request opens on itself.
 fn add_remote_rows<'m, R: Runtime>(
     app: &AppHandle<R>,
     mut menu: MenuBuilder<'m, R, AppHandle<R>>,
     summary: &RemoteSummary,
+    phones_at_terminals: &[&str],
     language: Language,
 ) -> tauri::Result<MenuBuilder<'m, R, AppHandle<R>>> {
     let title = match &summary.asking {
@@ -152,6 +158,11 @@ fn add_remote_rows<'m, R: Runtime>(
         let notice = remote::new_phone_text(language);
         menu = menu
             .item(&MenuItemBuilder::with_id(MenuCommand::OpenPhoneNotice.id(), notice).build(app)?);
+    }
+    if let Some(using) = terminals::text(phones_at_terminals, language) {
+        menu = menu.item(
+            &MenuItemBuilder::with_id(MenuCommand::OpenPhoneTerminals.id(), using).build(app)?,
+        );
     }
     if summary.is_keeping_awake {
         menu = menu.item(
@@ -195,7 +206,8 @@ fn build_menu<R: Runtime>(
         );
     }
     if let Some(summary) = remote_rows(model) {
-        menu = add_remote_rows(app, menu, summary, language)?;
+        let phones = model.phone_terminals.names();
+        menu = add_remote_rows(app, menu, summary, &phones, language)?;
     }
     menu.item(&PredefinedMenuItem::separator(app)?)
         .item(
@@ -262,7 +274,13 @@ mod tests {
     fn the_phone_rows_have_ids_of_their_own() {
         let status = MenuCommand::OpenPhoneSettings.id();
         let notice = MenuCommand::OpenPhoneNotice.id();
+        let terminals = MenuCommand::OpenPhoneTerminals.id();
         assert_ne!(status, notice);
+        assert!(terminals != status && terminals != notice);
+        assert_eq!(
+            MenuCommand::parse(&terminals),
+            Some(MenuCommand::OpenPhoneTerminals)
+        );
         assert_eq!(
             MenuCommand::parse(&status),
             Some(MenuCommand::OpenPhoneSettings)

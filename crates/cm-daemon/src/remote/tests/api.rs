@@ -63,6 +63,7 @@ pub(super) async fn connected_to(
         crews,
         lists: feeds,
         answers: crate::remote::api::Answers::default(),
+        terminals: std::sync::Arc::default(),
     });
     let mut harness = Harness::with(Options {
         services: Box::new(PhoneApi::new(Arc::clone(&shared))),
@@ -186,6 +187,7 @@ impl Api {
                 can_answer: Some(can_answer),
                 can_use_full_access: Some(can_use_full_access),
                 can_start_stop: None,
+                can_use_terminal: None,
             })
             .await
             .expect("set");
@@ -206,6 +208,7 @@ impl Api {
                 can_answer: None,
                 can_use_full_access: None,
                 can_start_stop: Some(is_on),
+                can_use_terminal: None,
             })
             .await
             .expect("set");

@@ -27,7 +27,8 @@ pub(super) use words;
 
 // A word marked `crew2` goes only to a phone that asked for [`PhoneFeature::Crew2`]
 // (`crate::api::PhoneFeature`); any other reads it as the nearest one it knows
-// (`super::older`).
+// (`super::older`). One marked `crew3` likewise goes only to a phone given `Crew3`
+// (`super::crew3`).
 words! {
     CrewWorkerKind {
         /// A Claude Manager account (Claude Code in its Linux).
@@ -177,6 +178,9 @@ words! {
         RecordTooLarge,
         /// `crew2`: the person had it go on in a new conversation (`crew.openGoalAnew`).
         StartedAnew,
+        /// `crew3`: its account was nearly at its limit and another lead card could take over,
+        /// so it wrote its handover note and handed over between two turns.
+        NearlyFull,
     }
 
     CrewLandingState {

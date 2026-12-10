@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::command::CrewCommandText;
 use super::goal::CrewWiderFolder;
+use super::inbox::CrewPassedOn;
 use super::review::CrewReportCard;
 use super::runs::CrewRunsWith;
 use super::task_notes::{CrewQuestionKind, CrewStopCause, CrewTaskNotes};
@@ -17,6 +18,7 @@ use super::words::{
     CrewQuestionTo, CrewShortage, CrewSpeaker, CrewStopReason, CrewTaskState, CrewTextOf,
     CrewWaitReason, CrewWorkspace,
 };
+use super::words3::CrewTaskResult;
 use super::worker::CrewWorkerRef;
 use crate::api::lenient::or_unknown;
 use crate::redact::Length;
@@ -135,6 +137,9 @@ pub struct CrewTask {
     /// `crew2`: what its row marks.
     #[serde(flatten)]
     pub notes: CrewTaskNotes,
+    /// `crew3`: what its work came to, once it is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<CrewTaskResult>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,6 +222,13 @@ pub struct CrewQuestion {
     /// whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<CrewCommandText>,
+    /// `crew3`, with `command`: the member's own words on what it does, as
+    /// [`CrewInboxItem::summary`](super::CrewInboxItem::summary).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// `crew3`, with `command`: 駕駛員 put it to the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passed_on: Option<CrewPassedOn>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -246,6 +258,9 @@ pub struct CrewClosed {
     /// `crew2`: its worktree stays until the person removes it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keeps_worktree: bool,
+    /// `crew3`, with `merged`: since when its work is in the work branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landed_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -276,6 +291,10 @@ pub struct CrewTasksQuery {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    /// `crew3`, only to a computer that gave it: the tasks of one result, open or closed;
+    /// `closed` does not count then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<CrewTaskResult>,
     /// The `next` of the page before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,

@@ -6,6 +6,7 @@ use cm_chat_proto::limits::{
 };
 
 use super::error::ApiError;
+use super::limits::TERMINAL_KEYS_PER_MINUTE;
 
 const WINDOW: Duration = Duration::from_secs(60);
 
@@ -19,6 +20,8 @@ pub enum RateClass {
     AddImage,
     StartChat,
     StartAccount,
+    /// Each key of a `chatTerminal.keys`.
+    TerminalKey,
 }
 
 impl RateClass {
@@ -29,6 +32,7 @@ impl RateClass {
             Self::AddImage => count(MAX_ADDED_IMAGES_PER_MINUTE),
             Self::StartChat => count(MAX_STARTS_PER_MINUTE),
             Self::StartAccount => 6,
+            Self::TerminalKey => TERMINAL_KEYS_PER_MINUTE,
         }
     }
 }
@@ -52,6 +56,17 @@ impl RateLimits {
     /// Counts one request of `class` at `now`, unless the last minute already holds as many as
     /// it may.
     pub fn take(&mut self, class: RateClass, now: Instant) -> Result<(), ApiError> {
+        self.take_many(class, 1, now)
+    }
+
+    /// Counts `count` of `class` at `now`, all of them or none: none when the last minute
+    /// already holds more than `class` lets them in.
+    pub fn take_many(
+        &mut self,
+        class: RateClass,
+        count: usize,
+        now: Instant,
+    ) -> Result<(), ApiError> {
         let taken = self.taken.entry(class).or_default();
         while let Some(oldest) = taken.front() {
             match oldest.checked_add(WINDOW) {
@@ -61,12 +76,16 @@ impl RateLimits {
                 }
             }
         }
-        if taken.len() < class.per_minute() {
-            taken.push_back(now);
+        let limit = class.per_minute();
+        if taken.len().saturating_add(count) <= limit {
+            taken.extend(std::iter::repeat_n(now, count));
             return Ok(());
         }
-        let wait = taken
-            .front()
+        // Room for `count` once as many of the oldest have gone as there are too many.
+        let wait = (taken.len() + count)
+            .checked_sub(limit + 1)
+            .filter(|_| count <= limit)
+            .and_then(|at| taken.get(at))
             .and_then(|oldest| oldest.checked_add(WINDOW))
             .map_or(WINDOW, |free_at| free_at.saturating_duration_since(now));
         Err(ApiError::RateLimited {
@@ -106,5 +125,34 @@ mod tests {
         assert_eq!(RateClass::AddImage.per_minute(), 20);
         assert_eq!(RateClass::StartChat.per_minute(), 10);
         assert_eq!(RateClass::Request.per_minute(), 120);
+        assert_eq!(RateClass::TerminalKey.per_minute(), 240);
+    }
+
+    #[test]
+    fn takes_keys_all_at_once_or_none_of_them() {
+        let start = Instant::now();
+        let mut limits = RateLimits::new();
+        for second in 0..15 {
+            let now = start + Duration::from_secs(second);
+            assert_eq!(limits.take_many(RateClass::TerminalKey, 16, now), Ok(()));
+        }
+        let at = start + Duration::from_secs(20);
+        // 240 taken: 16 more fit once the first second's 16 have gone.
+        assert_eq!(
+            limits.take_many(RateClass::TerminalKey, 16, at),
+            Err(ApiError::RateLimited {
+                retry_after_seconds: 41
+            })
+        );
+        assert_eq!(limits.take_many(RateClass::TerminalKey, 0, at), Ok(()));
+        let later = start + Duration::from_secs(60);
+        assert_eq!(limits.take_many(RateClass::TerminalKey, 16, later), Ok(()));
+        assert!(limits.take(RateClass::TerminalKey, later).is_err());
+        assert_eq!(
+            limits.take_many(RateClass::TerminalKey, 241, later + WINDOW * 2),
+            Err(ApiError::RateLimited {
+                retry_after_seconds: 61
+            })
+        );
     }
 }

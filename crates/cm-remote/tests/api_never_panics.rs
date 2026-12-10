@@ -66,7 +66,7 @@ fn body() -> impl Strategy<Value = Vec<u8>> {
 }
 
 /// A client of this version, given all it asks for, that follows the computer (subscription 1),
-/// one conversation (2), 協作 (3), a task (4) and the conversation's panel (5).
+/// one conversation (2), 協作 (3), a task (4), the conversation's panel (5) and its terminal (6).
 fn following_client() -> PhoneClient<()> {
     let mut client = PhoneClient::new();
     let mut dispatcher = Dispatcher::new(PhoneCapabilities::all());
@@ -110,6 +110,11 @@ fn following_client() -> PhoneClient<()> {
     };
     let request = client.call(panel, deadline, ());
     ask(&mut client, request);
+    let terminal = cm_remote::api::OpenChatTerminal {
+        chat: api_support::chat(),
+    };
+    let request = client.call(terminal, deadline, ());
+    ask(&mut client, request);
     client
 }
 
@@ -130,6 +135,7 @@ fn read_everything(body: &[u8]) {
         StreamKind::CrewTask,
         StreamKind::List,
         StreamKind::Panel,
+        StreamKind::ChatTerminal,
     ] {
         let _ = ApiEvent::decode(kind, body);
     }
@@ -170,7 +176,7 @@ proptest! {
 
     #[test]
     fn arbitrary_events_never_panic_the_client(
-        subscription in 0u64..7,
+        subscription in 0u64..8,
         sequence in 0u64..6,
         bodies in prop::collection::vec(body(), 1..6),
     ) {

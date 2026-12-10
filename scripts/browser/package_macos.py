@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,8 +27,11 @@ MAIN = "Chromium.app/Contents/MacOS/Chromium"
 MANIFEST = "Chromium.app/Contents/Resources/cm-browser-manifest.json"
 SIGNATURE = "Chromium.app/Contents/_CodeSignature/CodeResources"
 MAGIC = {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"}
+ENTITLEMENTS = ROOT / "macos"
 RESERVE = 37 * 1024**3
 WORKSPACE = 128 * 1024**2
+RESIGN_MARGIN = 4 * 1024**3
+SIGN_ATTEMPTS = 3
 INCOMPLETE = ".cm-refresh-incomplete.json"
 DEVTOOLS_READY = b'{"v":1,"event":"ready","spawn_broker":1,"devtools":1}'
 LOCAL_SERVICES_READY = b'{"v":1,"event":"ready","spawn_broker":1,"devtools":1,"local_services":1}'
@@ -105,8 +109,32 @@ def digest(path):
     return value.hexdigest()
 
 
-def sign(path, identity):
-    subprocess.run(["/usr/bin/codesign", "--force", "--timestamp=none", "--sign", identity, str(path)], check=True)
+def sign(path, identity, entitlements=None):
+    command = ["/usr/bin/codesign", "--force", "--sign", identity]
+    # Notarization needs the hardened runtime and a secure timestamp; ad hoc signing gets neither.
+    command += ["--timestamp=none"] if identity == "-" else ["--options", "runtime", "--timestamp"]
+    if entitlements:
+        command += ["--entitlements", str(ENTITLEMENTS / f"{entitlements}.entitlements")]
+    for attempt in range(1, SIGN_ATTEMPTS + 1):
+        try:
+            subprocess.run(command + [str(path)], check=True)
+            return
+        except subprocess.CalledProcessError:
+            # Apple's timestamp server now and then answers nothing ("A timestamp was expected").
+            if identity == "-" or attempt == SIGN_ATTEMPTS:
+                raise
+            time.sleep(2 * attempt)
+
+
+def entitlements_for(bundle):
+    """The entitlements file (in macos/) a bundle of the core is signed with, as upstream signs
+    Chrome: the browser may use the camera and microphone, its renderer and GPU helpers (the
+    Aperitif ones too) need V8's JIT, everything else nothing."""
+    if bundle.name == "Chromium.app" and bundle.parent.name != "Helpers":
+        return "chromium"
+    if re.fullmatch(r"Chromium Helper \((?:.+ )?(?:Renderer|GPU)\)\.app", bundle.name):
+        return "chromium-jit"
+    return None
 
 
 def require_staging_space(source, parent, reserve=RESERVE):
@@ -267,15 +295,9 @@ def snapshot(root):
             for path in root.rglob("*") for info in [path.lstat()]}
 
 
-def checked_manifest(destination, revision):
-    payload = owned_file(destination / MANIFEST)
-    manifest = json.loads(payload)
-    if (manifest.get("version") != 1 or manifest.get("platform") != "macos-arm64"
-            or manifest.get("gate_build") is not True or manifest.get("source_revision") != revision
-            or type(manifest.get("fingerprint_algorithm")) is not int
-            or manifest.get("fingerprint_algorithm") not in (1, 2) or manifest.get("spawn_broker") != 1
-            or manifest.get("network_ipc") != 1):
-        raise ValueError("Only the current pinned diagnostic Core can be refreshed")
+def check_inventory(destination, manifest):
+    """Every file of the core but its main program, manifest and outer seal is in <manifest>,
+    with its size and SHA-256, and nothing else is."""
     expected = set()
     for entry in manifest["files"]:
         name = entry["path"]
@@ -289,6 +311,24 @@ def checked_manifest(destination, revision):
     present = {str(path.relative_to(destination)) for path in files(destination)} - {MAIN, MANIFEST, SIGNATURE}
     if expected != present:
         raise ValueError("Existing Core contains unrecorded assets")
+
+
+def inventory(destination):
+    return [{"path": str(path.relative_to(destination)), "size": path.stat().st_size, "sha256": digest(path)}
+            for path in files(destination)
+            if str(path.relative_to(destination)) not in {MAIN, MANIFEST, SIGNATURE, INCOMPLETE}]
+
+
+def checked_manifest(destination, revision):
+    payload = owned_file(destination / MANIFEST)
+    manifest = json.loads(payload)
+    if (manifest.get("version") != 1 or manifest.get("platform") != "macos-arm64"
+            or manifest.get("gate_build") is not True or manifest.get("source_revision") != revision
+            or type(manifest.get("fingerprint_algorithm")) is not int
+            or manifest.get("fingerprint_algorithm") not in (1, 2) or manifest.get("spawn_broker") != 1
+            or manifest.get("network_ipc") != 1):
+        raise ValueError("Only the current pinned diagnostic Core can be refreshed")
+    check_inventory(destination, manifest)
     receipt_path = destination.parent / (destination.name + "-receipt.json")
     receipt_bytes = owned_file(receipt_path)
     receipt = json.loads(receipt_bytes)
@@ -414,17 +454,10 @@ def _stage(source, destination, identity, diagnostic, revision=None, refresh_own
     return report
 
 
-def finish(source, destination, identity, gate, revision, refreshing=False, reserve=RESERVE):
-    from fingerprint.package_version import require_algorithm_v2
-
-    require_algorithm_v2(source / "libchrome_dll.dylib", MAGIC)
-    require_algorithm_v2(destination / "libchrome_dll.dylib", MAGIC)
-    require_profile_crypto(source)
-    require_profile_crypto(destination)
-    local_services = require_devtools(destination)
-    lan_access = require_lan_access(destination)
-    if local_services != require_devtools(source) or lan_access != require_lan_access(source):
-        raise ValueError("The staged browser capability differs from its built source")
+def sign_contents(destination, identity, refreshing=False, reserve=RESERVE):
+    """Signs every Mach-O file of the stage, then its bundles from the deepest out (each with
+    its entitlements), all but Chromium.app itself, which seals the manifest last. Returns the
+    largest file's size."""
     app = destination / "Chromium.app"
     largest = max(path.stat().st_size for path in files(destination))
     for path in files(destination):
@@ -445,7 +478,23 @@ def finish(source, destination, identity, gate, revision, refreshing=False, rese
         require_reserve(destination, reserve)
         if refreshing:
             require_refresh_space(destination, largest, reserve)
-        sign(path, identity)
+        sign(path, identity, entitlements_for(path))
+    return largest
+
+
+def finish(source, destination, identity, gate, revision, refreshing=False, reserve=RESERVE):
+    from fingerprint.package_version import require_algorithm_v2
+
+    require_algorithm_v2(source / "libchrome_dll.dylib", MAGIC)
+    require_algorithm_v2(destination / "libchrome_dll.dylib", MAGIC)
+    require_profile_crypto(source)
+    require_profile_crypto(destination)
+    local_services = require_devtools(destination)
+    lan_access = require_lan_access(destination)
+    if local_services != require_devtools(source) or lan_access != require_lan_access(source):
+        raise ValueError("The staged browser capability differs from its built source")
+    app = destination / "Chromium.app"
+    largest = sign_contents(destination, identity, refreshing, reserve)
     helpers = []
     roles = {"Chromium Helper": "utility", "Chromium Helper (Renderer)": "renderer", "Chromium Helper (GPU)": "gpu-process"}
     for path in files(destination):
@@ -456,12 +505,11 @@ def finish(source, destination, identity, gate, revision, refreshing=False, rese
     import plistlib
     with (app / "Contents/Info.plist").open("rb") as stream:
         version = plistlib.load(stream)["CFBundleShortVersionString"]
-    inventory = [{"path": str(path.relative_to(destination)), "size": path.stat().st_size, "sha256": digest(path)}
-                 for path in files(destination) if str(path.relative_to(destination)) not in {MAIN, MANIFEST, SIGNATURE, INCOMPLETE}]
+    listed = inventory(destination)
     manifest = {"version": 1, "platform": "macos-arm64", "fingerprint_algorithm": 2, "spawn_broker": 1, "network_ipc": 1,
                 "profile_crypto": 1, "profile_rekey": 1,
                 "gate_build": gate, "devtools_ipc": 1, "chromium_version": version, "source_revision": revision,
-                "files": inventory, "helpers": helpers}
+                "files": listed, "helpers": helpers}
     if local_services:
         manifest["local_services_gate"] = local_services
     if lan_access:
@@ -474,27 +522,87 @@ def finish(source, destination, identity, gate, revision, refreshing=False, rese
     path.chmod(0o644)
     if refreshing:
         require_refresh_space(destination, largest, reserve)
-    sign(app, identity)
+    sign(app, identity, entitlements_for(app))
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", str(app)], check=True)
     report = {"root": str(destination), "gate_build": gate, "version": version,"source_revision":revision,
               "valid":True,"status":"complete",
               "local_services_gate":local_services,
               "profile_crypto":1,"profile_rekey":1,
-              "files": len(inventory), "helpers": len(helpers), "manifest_sha256": digest(path)}
+              "files": len(listed), "helpers": len(helpers), "manifest_sha256": digest(path)}
     if lan_access:
         report["lan_access"] = lan_access
+    return report
+
+
+def resign(stage, destination, identity):
+    """Copies the production core staged at <stage> into the new folder <destination>, signed by
+    <identity> instead: for a new signing certificate (Developer ID, and each renewal), without
+    the Chromium build. The stage must verify and match its manifest; the copy is signed inside
+    out with the hardened runtime, its manifest lists the re-signed files, and every program in
+    it must then be <identity>'s."""
+    stage = stage.resolve(strict=True)
+    destination = destination.absolute()
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("The staging directory must be new")
+    payload = owned_file(stage / MANIFEST)
+    manifest = json.loads(payload)
+    if (manifest.get("version") != 1 or manifest.get("platform") != "macos-arm64"
+            or manifest.get("gate_build") is not False):
+        raise ValueError("Only a production core can be re-signed")
+    check_inventory(stage, manifest)
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", str(stage / "Chromium.app")],
+                   check=True, capture_output=True, timeout=600)
+    certificate = signer_certificate(identity)
+    size = sum(path.stat().st_size for path in files(stage))
+    if shutil.disk_usage(destination.parent).free < size + RESIGN_MARGIN:
+        raise ValueError("Re-signing needs room for a full copy of the core")
+    destination.mkdir(mode=0o700)
+    subprocess.run(["/usr/bin/ditto", "--clone", str(stage / "Chromium.app"), str(destination / "Chromium.app")], check=True)
+    for library in sorted(stage.glob("*.dylib")):
+        if library.is_symlink() or not library.is_file():
+            raise ValueError("Unexpected component library")
+        subprocess.run(["/bin/cp", "-cp", str(library), str(destination / library.name)], check=True)
+    app = destination / "Chromium.app"
+    sign_contents(destination, identity, reserve=0)
+    manifest["files"] = inventory(destination)
+    path = destination / MANIFEST
+    replace_record(path, manifest)
+    path.chmod(0o644)
+    sign(app, identity, entitlements_for(app))
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", str(app)], check=True)
+    check_inventory(destination, json.loads(owned_file(path)))
+    verify_signer(app, certificate)
+    for program in files(destination):
+        with program.open("rb") as stream:
+            macho = stream.read(4) in MAGIC
+        if macho:
+            verify_signer(program, certificate)
+    report = {"root": str(destination), "gate_build": False, "version": manifest["chromium_version"],
+              "source_revision": manifest["source_revision"], "valid": True, "status": "complete",
+              "files": len(manifest["files"]), "helpers": len(manifest["helpers"]),
+              "manifest_sha256": digest(path), "resigned_from": hashlib.sha256(payload).hexdigest(),
+              "signer_sha256": certificate}
+    write_new(destination.parent / (destination.name + "-receipt.json"), report)
     return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     add_space_arguments(parser)
-    parser.add_argument("--source", type=Path, required=True)
+    origin = parser.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--source", type=Path)
+    origin.add_argument("--resign", type=Path, metavar="STAGE",
+                        help="Copy this staged production core to --destination, signed by --identity")
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--identity", required=True)
     parser.add_argument("--diagnostic", action="store_true")
     parser.add_argument("--refresh-owned-stage", action="store_true",
                         help="Refresh only an owned uninstalled diagnostic verification stage")
     options = parser.parse_args()
-    stage(options.source, options.destination, options.identity, options.diagnostic,
-          options.refresh_owned_stage, SpacePolicy(options.budget_gib, options.headroom_gib))
+    if options.resign:
+        if options.diagnostic or options.refresh_owned_stage:
+            parser.error("--resign takes no --diagnostic or --refresh-owned-stage")
+        print(json.dumps(resign(options.resign, options.destination, options.identity)))
+    else:
+        stage(options.source, options.destination, options.identity, options.diagnostic,
+              options.refresh_owned_stage, SpacePolicy(options.budget_gib, options.headroom_gib))

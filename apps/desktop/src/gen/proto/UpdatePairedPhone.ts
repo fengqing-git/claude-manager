@@ -9,4 +9,4 @@ export type UpdatePairedPhone = { phone: string,
 /**
  * The name this computer shows for it; the phone is not told.
  */
-name?: PhoneName, canSend?: boolean, canAnswer?: boolean, canUseFullAccess?: boolean, canStartStop?: boolean, };
+name?: PhoneName, canSend?: boolean, canAnswer?: boolean, canUseFullAccess?: boolean, canStartStop?: boolean, canUseTerminal?: boolean, };

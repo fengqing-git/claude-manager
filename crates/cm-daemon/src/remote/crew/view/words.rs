@@ -58,8 +58,7 @@ same! {
     }
     handover_as_is: TeamHandoverCause => CrewHandoverCause {
         WeeklyLimit FiveHourLimit Failures SignInEnded MemberHeld MemberRemoved Unavailable
-        Rerouted Escalated RecordTooLarge StartedAnew;
-        NearlyFull as Unknown
+        Rerouted Escalated RecordTooLarge StartedAnew NearlyFull
     }
     landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
     landing_problem: CrewLandingProblem => CrewLandingProblem {
@@ -113,11 +112,10 @@ same! {
         Sending Queued Verifying Merged Rejected Withdrawn
     }
     watch_state: CrewWatchState => CrewWatchState { Pending Met Expired Cancelled }
-    ask_kind: CrewAskKind => CrewAskKind { Question Report; NewGoal as Unknown }
+    ask_kind: CrewAskKind => CrewAskKind { Question Report NewGoal }
     inbox_kind: CrewInboxKind => CrewInboxKind {
         Question Approval Ask Report Merge HandIn Lineup Folder SignIn Authorize OrgSettings
-        LeadMenu ChatCard;
-        NewGoal as Unknown
+        LeadMenu ChatCard NewGoal
     }
     job_state: CrewJobState => CrewJobState { Running Exited Lost }
     diff_status: CrewDiffStatus => CrewDiffStatus {
@@ -127,6 +125,17 @@ same! {
         Active Done HandIn Kept Merged Spare Unknown
     }
     day: CrewDay => CrewDay { Today Yesterday }
+    urgency: CrewUrgency => CrewUrgency { High Normal Low }
+    due_stage: CrewDueStage => CrewDueStage { Soon Overdue }
+    task_result: CrewTaskResult => CrewTaskResult { Landed Unlanded Unmerged }
+    flow_step: CrewFlowStep => CrewFlowStep { Start Lead You Queue Land }
+    branch_state: CrewBranchState => CrewBranchState { Green Red }
+    dashboard_status: CrewDashboardStatus => CrewDashboardStatus { Green Red }
+    metric_better: CrewMetricBetter => CrewMetricBetter { Up Down }
+    dashboard_problem: CrewDashboardProblemKind => CrewDashboardProblemKind {
+        NotRun TimedOut Exited NotJson Metric TooMany Status
+    }
+    metric_fault: CrewMetricFault => CrewMetricFault { NotObject Key Repeated Value Better }
 }
 
 /// What a phone writes; its reading refused what this version does not know.
@@ -150,6 +159,7 @@ back! {
         Slate Red Orange Amber Green Teal Blue Indigo Violet Pink
     }
     closed_from: CrewClosedHow => CrewClosedHow { Merged Accepted Kept Discarded }
+    task_result_from: CrewTaskResult => CrewTaskResult { Landed Unlanded Unmerged }
     batch_from: CrewBatchAction => CrewBatchAction { Send Close Move Stop First Continue }
     day_from: CrewDay => CrewDay { Today Yesterday }
 }

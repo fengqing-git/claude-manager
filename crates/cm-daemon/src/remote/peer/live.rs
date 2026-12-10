@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use cm_remote::api::{
-    ApiError, ApiResponse, Dispatcher, EncodeError, PartingReason, PhoneCapabilities,
-    PhoneCapability, RateLimits, limits,
+    ApiError, ApiResponse, Dispatcher, EncodeError, EndedTerminal, Method, PartingReason,
+    PhoneCapabilities, PhoneCapability, RateLimits, TerminalEndReason, limits,
 };
 use cm_remote::{
     Admission, Body, Channel, ChannelError, KeepAlive, KeepAliveAction, Message, Received,
@@ -215,6 +215,29 @@ impl Live {
                 }
                 ApiResponse::OpenChat(watch)
             }
+            Ok(Answer::TerminalOpened {
+                chat,
+                opening,
+                ready,
+            }) => {
+                // The switches may have gone off while it opened.
+                self.dispatcher
+                    .capabilities()
+                    .require(Method::OpenChatTerminal.capabilities())
+                    .map_err(|error| error.to_remote())?;
+                let terminal = opening.terminal.clone();
+                let opened = self
+                    .dispatcher
+                    .streams()
+                    .open_terminal(chat, opening)
+                    .map_err(|error| error.to_remote())?;
+                if self.serving_has(finished.id) {
+                    self.session.attach_terminal(*ready);
+                } else {
+                    self.dispatcher.streams().close_terminal(&terminal);
+                }
+                ApiResponse::OpenChatTerminal(opened)
+            }
             Err(error) => return Err(error.to_remote()),
         };
         response.encode().map_err(|error| {
@@ -258,8 +281,17 @@ impl Live {
         self.is_parting && self.channel.queued_bytes() == 0
     }
 
-    /// Queues the computer's last word; the session ends once it is sent.
+    /// Queues the computer's last word; the session ends once it is sent. The terminals it
+    /// follows end first: the computer goes to sleep, or the phone may no longer use them.
     pub(crate) fn part(&mut self, reason: PartingReason) {
+        let ended = match reason {
+            PartingReason::Asleep => TerminalEndReason::ComputerAsleep,
+            _ => TerminalEndReason::SwitchOff,
+        };
+        match self.dispatcher.streams().end_terminals(ended) {
+            Ok(terminals) => self.end_terminals(terminals),
+            Err(error) => tracing::warn!(%error, "could not tell a phone its terminals ended"),
+        }
         self.is_parting = true;
         match self.dispatcher.part(reason) {
             Ok(message) => {
@@ -274,9 +306,22 @@ impl Live {
         match self.dispatcher.set_capabilities(capabilities) {
             Ok(applied) => {
                 let _ = self.channel.send(&applied.event);
+                self.end_terminals(applied.ended_terminals);
                 self.session.release(applied.closed);
             }
             Err(error) => tracing::warn!(%error, "could not tell a phone its new switches"),
+        }
+    }
+
+    /// Tells the phone each of `terminals` ended, and stops following them.
+    fn end_terminals(&mut self, terminals: Vec<EndedTerminal>) {
+        let mut stopped = Vec::with_capacity(terminals.len());
+        for EndedTerminal { terminal, event } in terminals {
+            let _ = self.channel.send(&event);
+            stopped.push(terminal);
+        }
+        if !stopped.is_empty() {
+            self.session.close_terminals(stopped);
         }
     }
 
@@ -307,6 +352,8 @@ impl Live {
     pub(crate) fn end(mut self) {
         self.serving.abandon_all();
         self.waiting.clear();
+        let terminals = self.dispatcher.open_terminals();
+        self.session.close_terminals(terminals);
         let closed = self.dispatcher.end();
         self.session.release(closed);
     }

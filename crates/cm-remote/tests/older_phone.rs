@@ -314,10 +314,202 @@ fn an_accounts_sign_ins_are_left_aside() {
     assert_eq!(read.account["name"], "Work");
 }
 
+/// The switches as a session that was not given the terminal is told them, when every switch is
+/// on: as the computer tells it when they change, and in `computer.get`.
+fn told_switches(hello: Value) -> (Value, Value) {
+    let mut dispatcher = cm_remote::api::Dispatcher::new(PhoneCapabilities::all());
+    let mut computer = Describing;
+    let request = cm_remote::Request {
+        id: cm_remote::RequestId(1),
+        method: "computer.get".to_owned(),
+        body: zeroize::Zeroizing::new(hello.to_string().into_bytes()),
+    };
+    let mut limits = cm_remote::api::RateLimits::new();
+    let answer = dispatcher
+        .handle(
+            &mut computer,
+            &mut limits,
+            &request,
+            std::time::Instant::now(),
+        )
+        .unwrap();
+    let info: Value = serde_json::from_slice(&answer).unwrap();
+    let applied = dispatcher
+        .set_capabilities(PhoneCapabilities::all())
+        .unwrap();
+    let cm_remote::Message::Event(event) = applied.event else {
+        panic!("not an event");
+    };
+    let changed: Value = serde_json::from_slice(&event.body).unwrap();
+    (changed, info)
+}
+
+/// A computer that only says what it is, serving every feature there is.
+struct Describing;
+
+impl cm_remote::api::Computer for Describing {
+    fn describe(
+        &mut self,
+        _: &cm_chat_proto::ChatHello,
+    ) -> Result<cm_remote::api::ComputerInfo, NewError> {
+        Ok(cm_remote::api::ComputerInfo {
+            name: "Studio".to_owned(),
+            platform: cm_remote::api::ComputerPlatform::Mac,
+            app_version: "0.1.60".to_owned(),
+            chat: cm_chat_proto::ChatHelloReply {
+                protocol: 1,
+                min_protocol: 1,
+                capabilities: Vec::new(),
+                viewer: None,
+            },
+            methods: Vec::new(),
+            capabilities: PhoneCapabilities::none(),
+            accounts: Vec::new(),
+            features: cm_remote::api::PhoneFeature::ALL.to_vec(),
+        })
+    }
+    fn watch_computer(&mut self) -> Result<(), NewError> {
+        unreachable!()
+    }
+    fn start_account(
+        &mut self,
+        _: cm_remote::api::StartAccount,
+    ) -> Result<cm_remote::api::Account, NewError> {
+        unreachable!()
+    }
+    fn list_folders(
+        &mut self,
+        _: cm_remote::api::ListFolders,
+    ) -> Result<cm_remote::api::FolderList, NewError> {
+        unreachable!()
+    }
+    fn list_chats(
+        &mut self,
+        _: cm_chat_proto::ChatListQuery,
+    ) -> Result<cm_chat_proto::ChatListPage, NewError> {
+        unreachable!()
+    }
+    fn open_chat(
+        &mut self,
+        _: cm_chat_proto::OpenChat,
+    ) -> Result<cm_chat_proto::ChatOpened, NewError> {
+        unreachable!()
+    }
+    fn close_chat(&mut self, _: cm_chat_proto::CloseChat) -> Result<(), NewError> {
+        unreachable!()
+    }
+    fn chat_items(
+        &mut self,
+        _: cm_chat_proto::ChatItemsQuery,
+    ) -> Result<cm_chat_proto::ChatItemsPage, NewError> {
+        unreachable!()
+    }
+    fn item_text(
+        &mut self,
+        _: cm_chat_proto::ItemTextQuery,
+    ) -> Result<cm_chat_proto::ItemTextPage, NewError> {
+        unreachable!()
+    }
+    fn chat_image(
+        &mut self,
+        _: cm_chat_proto::ChatImageQuery,
+    ) -> Result<cm_chat_proto::ChatImageChunk, NewError> {
+        unreachable!()
+    }
+    fn command(
+        &mut self,
+        _: cm_remote::api::PhoneCommand,
+    ) -> Result<cm_chat_proto::ChatCommandResult, NewError> {
+        unreachable!()
+    }
+    fn mark_seen(&mut self, _: cm_chat_proto::MarkChatSeen) -> Result<(), NewError> {
+        unreachable!()
+    }
+    fn start_chat(
+        &mut self,
+        _: cm_remote::api::StartConversation,
+    ) -> Result<cm_chat_proto::ChatStarted, NewError> {
+        unreachable!()
+    }
+    fn begin_image(&mut self, _: &cm_remote::api::BeginImage) -> Result<(), NewError> {
+        unreachable!()
+    }
+    fn add_image(
+        &mut self,
+        _: cm_remote::api::UploadedImage,
+    ) -> Result<cm_chat_proto::ChatImageAdded, NewError> {
+        unreachable!()
+    }
+    fn set_visible(&mut self, _: cm_remote::api::Visible) -> Result<(), NewError> {
+        unreachable!()
+    }
+    fn set_notifications(&mut self, _: NotificationPrefs) -> Result<(), NewError> {
+        unreachable!()
+    }
+    fn forget(&mut self) -> Result<(), NewError> {
+        unreachable!()
+    }
+}
+
+/// A phone that did not ask for the terminal is never told of its switch: not when the switches
+/// change, not in `computer.get`; every switch it is told is one it knows.
+#[test]
+fn a_phone_without_the_terminal_is_told_the_switches_it_knows() {
+    let (changed, info) = told_switches(json!({ "chat": { "protocol": 1, "capabilities": [] } }));
+    let read: OldSession = serde_json::from_value(changed).unwrap();
+    let OldSession::CapabilitiesChanged { capabilities } = read else {
+        panic!("{read:?}");
+    };
+    assert!(!capabilities.contains(&OldCapability::Unknown));
+    assert_eq!(
+        info["capabilities"],
+        json!(["view", "send", "answer", "fullAccess", "startStop"])
+    );
+    assert!(info.get("features").is_none());
+    // A phone of the second version, given `crew2`, is told just as much.
+    let (_, info) = told_switches(json!({
+        "chat": { "protocol": 1, "capabilities": [] }, "features": ["crew2"],
+    }));
+    assert_eq!(
+        info["capabilities"],
+        json!(["view", "send", "answer", "fullAccess", "startStop"])
+    );
+    assert_eq!(info["features"], json!(["crew2"]));
+    // A phone of this version is told of the terminal's switch.
+    let (changed, info) = told_switches(json!({
+        "chat": { "protocol": 1, "capabilities": [] },
+        "features": ["crew2", "crew3", "chatTerminal"],
+    }));
+    assert_eq!(
+        info["capabilities"],
+        json!([
+            "view",
+            "send",
+            "answer",
+            "fullAccess",
+            "startStop",
+            "chatTerminal"
+        ])
+    );
+    assert_eq!(info["features"], json!(["crew2", "crew3", "chatTerminal"]));
+    assert_eq!(
+        changed["capabilities"],
+        json!([
+            "view",
+            "send",
+            "answer",
+            "fullAccess",
+            "startStop",
+            "chatTerminal"
+        ])
+    );
+}
+
 #[test]
 fn a_sessions_events_are_all_ones_it_knows() {
     let changed = NewSession::CapabilitiesChanged {
-        capabilities: PhoneCapabilities::all(),
+        capabilities: PhoneCapabilities::all()
+            .without(cm_remote::api::PhoneCapability::ChatTerminal),
     };
     let read: OldSession = old(&changed);
     let OldSession::CapabilitiesChanged { capabilities } = read else {

@@ -53,6 +53,17 @@ canUseFullAccess: boolean,
  */
 canStartStop: boolean, 
 /**
+ * 「終端機」: see and work a conversation's terminal from the phone, keys and whole texts
+ * included. Off until turned on; it builds on full access, since the terminal does all
+ * that does and more. A daemon from before it never sends it.
+ */
+canUseTerminal: boolean, 
+/**
+ * The phone's app asked for the terminal (`chatTerminal`) when it last connected; without
+ * it the switch can't go on. A daemon from before it never sends it.
+ */
+hasTerminalApp: boolean, 
+/**
  * Only in the answer to the `remote.phoneSet` that turned a switch on: this computer had no
  * system verification (Touch ID or the login password, Windows Hello), so the app's own
  * confirmation alone allowed it.

@@ -5,6 +5,7 @@ use cm_model::{InstanceId, LanguagePreference};
 use cm_proto::{Event, InstanceState, InstanceView};
 
 use super::remote::Remote;
+use super::terminals::PhoneTerminals;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AccountState {
@@ -67,6 +68,8 @@ pub(crate) struct TrayModel {
     pub(crate) snapshots: u64,
     /// How many tasks need the person in 協作, as the window counts them for the Dock badge.
     pub(crate) unseen: u32,
+    /// Phones with a conversation's terminal open; listed again after each snapshot.
+    pub(crate) phone_terminals: PhoneTerminals,
 }
 
 impl TrayModel {
@@ -79,6 +82,7 @@ impl TrayModel {
             remote: Remote::Unknown,
             snapshots: 0,
             unseen: 0,
+            phone_terminals: PhoneTerminals::new(),
         }
     }
 
@@ -91,8 +95,10 @@ impl TrayModel {
                 self.sort();
                 self.is_wanted = Some(snapshot.preferences.menu_bar);
                 self.language = Some(snapshot.preferences.language);
-                // A snapshot leaves phone remote control out; it is asked for again.
+                // A snapshot leaves phone remote control and the hosts out; both are asked for
+                // again.
                 self.remote = Remote::Unknown;
+                self.phone_terminals = PhoneTerminals::new();
                 self.snapshots += 1;
             }
             Event::InstanceChanged(view) => {
@@ -125,6 +131,8 @@ impl TrayModel {
             }
             Event::RemoteChanged(status) => self.remote = Remote::of(status),
             Event::RemotePairing(pairing) => self.remote.follow_pairing(pairing),
+            Event::ChatHostChanged(host) => self.phone_terminals.follow(host),
+            Event::ChatHostRemoved(removed) => self.phone_terminals.forget(&removed.id),
             _ => {}
         }
         *self != before
@@ -215,6 +223,23 @@ mod tests {
         assert!(model.apply(&Event::Snapshot(Box::new(snapshot))));
         assert_eq!(model.remote, Remote::Unknown);
         assert_eq!(model.snapshots, 1);
+    }
+
+    #[test]
+    fn follows_phones_at_terminals_and_forgets_them_at_each_snapshot() {
+        let host: cm_proto::ChatHost = serde_json::from_value(json!({
+            "id": "h1", "instance": WORK, "cwd": "/Users/me/app", "record": {}, "revision": 1,
+            "appVersion": "0.1.60", "state": {"kind": "live"}, "terminal": null, "bridge": null,
+            "engine": "daemon", "chat": null,
+            "phoneTerminals": [{"phone": "p1", "name": "Zoe 的 iPhone"}],
+        }))
+        .unwrap();
+        let mut model = TrayModel::new();
+        assert!(model.apply(&Event::ChatHostChanged(Box::new(host.clone()))));
+        assert_eq!(model.phone_terminals.names(), ["Zoe 的 iPhone"]);
+        assert!(!model.apply(&Event::ChatHostChanged(Box::new(host))));
+        assert!(model.apply(&Event::ChatHostRemoved(Removed { id: "h1".into() })));
+        assert!(model.phone_terminals.names().is_empty());
     }
 
     #[test]

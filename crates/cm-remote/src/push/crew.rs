@@ -158,11 +158,24 @@ pub enum PushCrewNeed {
     VersionNotAllowed,
     NeedsAuthorization,
     CannotStart,
+    /// What the computer's third phone version added, to word a goal's notification as the
+    /// computer does; an older phone reads each as `Other`, and words it as any need. Another
+    /// goal's 駕駛員 opened this goal.
+    NewGoal,
+    /// A question of 駕駛員's with a due time: it is soon, or past.
+    AskDueSoon,
+    AskOverdue,
+    /// A question card waits in 駕駛員's conversation.
+    Card,
+    /// A task's report has a line for the person.
+    Report,
+    /// A lineup waits for the person.
+    Lineup,
     /// One a newer computer added, by its code.
     Other(u8),
 }
 
-const NEEDS: [PushCrewNeed; 14] = [
+const NEEDS: [PushCrewNeed; 20] = [
     PushCrewNeed::Question,
     PushCrewNeed::Worker,
     PushCrewNeed::TaskFolder,
@@ -177,6 +190,12 @@ const NEEDS: [PushCrewNeed; 14] = [
     PushCrewNeed::VersionNotAllowed,
     PushCrewNeed::NeedsAuthorization,
     PushCrewNeed::CannotStart,
+    PushCrewNeed::NewGoal,
+    PushCrewNeed::AskDueSoon,
+    PushCrewNeed::AskOverdue,
+    PushCrewNeed::Card,
+    PushCrewNeed::Report,
+    PushCrewNeed::Lineup,
 ];
 
 impl PushCrewNeed {

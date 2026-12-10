@@ -113,6 +113,7 @@ impl Default for Options {
                 crews: Arc::new(crate::remote::crew::NoCrews::default()),
                 lists: Arc::new(lists::FakeLists::default()).feeds(),
                 answers: crate::remote::api::Answers::default(),
+                terminals: std::sync::Arc::default(),
             }),
         }
     }

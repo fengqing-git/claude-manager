@@ -264,6 +264,124 @@ class PackageTests(unittest.TestCase):
         self.assertFalse((self.destination/package.INCOMPLETE).exists())
 
 
+class ResignTests(unittest.TestCase):
+    """A staged production core signed anew by another certificate (package_macos.resign)."""
+
+    def setUp(self):
+        base = PackageTests()
+        base.setUp()
+        self.addCleanup(base.doCleanups)
+        self.base = base
+        self.stage = base.root / "production"
+        self.stage.mkdir(mode=0o700)
+        shutil.copytree(base.source / "Chromium.app", self.stage / "Chromium.app", symlinks=True)
+        for library in base.source.glob("*.dylib"):
+            shutil.copy2(library, self.stage / library.name)
+        package.finish(base.source, self.stage, "old signer", False, base.revision)
+        self.old_manifest = (self.stage / package.MANIFEST).read_bytes()
+        self.signed = []
+        package.sign.side_effect = self.sign
+        package.subprocess.run.side_effect = self.run_tool
+        self.destination = base.root / "resigned"
+
+    def sign(self, path, identity, entitlements=None):
+        self.signed.append((str(path.relative_to(self.destination)) if path.is_relative_to(self.destination)
+                            else str(path), identity, entitlements))
+        if path.is_file():
+            path.write_bytes(path.read_bytes() + b"-signed-by-" + identity.encode())
+
+    def run_tool(self, command, **_):
+        if command[0] == "/usr/bin/ditto":
+            shutil.copytree(command[2], command[3], symlinks=True)
+        elif command[0] == "/bin/cp":
+            shutil.copy2(command[2], command[3])
+        return types.SimpleNamespace(returncode=0)
+
+    def test_copy_is_signed_inside_out_with_upstream_entitlements_and_a_new_inventory(self):
+        report = package.resign(self.stage, self.destination, "new signer")
+        manifest = json.loads((self.destination / package.MANIFEST).read_bytes())
+        package.check_inventory(self.destination, manifest)
+        self.assertEqual(report["resigned_from"], hashlib.sha256(self.old_manifest).hexdigest())
+        self.assertEqual(report["signer_sha256"], "c"*64)
+        self.assertEqual((self.stage / package.MANIFEST).read_bytes(), self.old_manifest)
+        self.assertTrue(all(identity == "new signer" for _, identity, _ in self.signed))
+        bundles = {name.rsplit("/", 1)[-1]: entitlements for name, _, entitlements in self.signed
+                   if name.endswith(".app")}
+        self.assertEqual(bundles, {"Chromium Helper.app": None, "Chromium Helper (Renderer).app": "chromium-jit",
+                                   "Chromium Helper (GPU).app": "chromium-jit", "Chromium.app": "chromium"})
+        self.assertEqual(self.signed[-1][0], "Chromium.app")
+        checked = {Path(call.args[0]).name for call in self.base.verify.call_args_list}
+        self.assertIn("sample.dylib", checked)
+        self.assertIn("Chromium Helper (Renderer)", checked)
+        self.assertTrue(all(call.args[1] == "c"*64 for call in self.base.verify.call_args_list))
+        self.assertEqual(json.loads((self.base.root / "resigned-receipt.json").read_text())["manifest_sha256"],
+                         report["manifest_sha256"])
+
+    def test_a_stage_that_differs_from_its_manifest_is_refused_before_copying(self):
+        (self.stage / "sample.dylib").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            package.resign(self.stage, self.destination, "new signer")
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(self.signed, [])
+
+    def test_only_a_production_core_into_a_new_folder(self):
+        self.destination.mkdir()
+        with self.assertRaises(ValueError):
+            package.resign(self.stage, self.destination, "new signer")
+        self.destination.rmdir()
+        with self.assertRaises(ValueError):
+            package.resign(self.base.destination, self.destination, "new signer")
+        self.assertEqual(self.signed, [])
+
+
+class SigningOptionTests(unittest.TestCase):
+    def test_named_identities_sign_hardened_and_timestamped(self):
+        with mock.patch.object(package.subprocess, "run") as run:
+            package.sign(Path("/x/Helper.app"), "Developer ID Application: T (6ZFGXDJSXR)", "chromium-jit")
+            package.sign(Path("/x/lib.dylib"), "-")
+        named, ad_hoc = (call.args[0] for call in run.call_args_list)
+        self.assertEqual(named[:4], ["/usr/bin/codesign", "--force", "--sign", "Developer ID Application: T (6ZFGXDJSXR)"])
+        self.assertIn("runtime", named)
+        self.assertIn("--timestamp", named)
+        self.assertEqual(named[named.index("--entitlements") + 1], str(package.ENTITLEMENTS / "chromium-jit.entitlements"))
+        self.assertIn("--timestamp=none", ad_hoc)
+        self.assertNotIn("runtime", ad_hoc)
+        self.assertNotIn("--entitlements", ad_hoc)
+
+    def test_a_missing_timestamp_is_tried_again_and_ad_hoc_is_not(self):
+        failure = package.subprocess.CalledProcessError(1, "codesign")
+        with mock.patch.object(package.subprocess, "run", side_effect=[failure, failure, None]) as run, \
+                mock.patch.object(package.time, "sleep") as sleep:
+            package.sign(Path("/x/lib.dylib"), "Developer ID Application: T (6ZFGXDJSXR)")
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+        with mock.patch.object(package.subprocess, "run", side_effect=[failure] * 3), \
+                mock.patch.object(package.time, "sleep"):
+            with self.assertRaises(package.subprocess.CalledProcessError):
+                package.sign(Path("/x/lib.dylib"), "Developer ID Application: T (6ZFGXDJSXR)")
+        with mock.patch.object(package.subprocess, "run", side_effect=[failure]) as run:
+            with self.assertRaises(package.subprocess.CalledProcessError):
+                package.sign(Path("/x/lib.dylib"), "-")
+        self.assertEqual(run.call_count, 1)
+
+    def test_entitlements_follow_upstream_chrome(self):
+        helpers = Path("Chromium.app/Contents/Frameworks/F.framework/Versions/1/Helpers")
+        expected = {"Chromium Helper (Renderer).app": "chromium-jit", "Chromium Helper (GPU).app": "chromium-jit",
+                    "Chromium Helper (Aperitif Renderer).app": "chromium-jit",
+                    "Chromium Helper (Aperitif GPU).app": "chromium-jit", "Chromium Helper.app": None,
+                    "Chromium Helper (Alerts).app": None, "Chromium Helper (Aperitif).app": None,
+                    "Chromium Helper (Aperitif Alerts).app": None, "app_mode_loader": None}
+        for name, entitlements in expected.items():
+            self.assertEqual(package.entitlements_for(helpers / name), entitlements, name)
+        self.assertEqual(package.entitlements_for(Path("browser/Chromium.app")), "chromium")
+        self.assertIsNone(package.entitlements_for(Path("Chromium.app/Contents/Frameworks/F.framework")))
+        granted = {name: plistlib.loads((package.ENTITLEMENTS / f"{name}.entitlements").read_bytes())
+                   for name in ("chromium", "chromium-jit")}
+        self.assertEqual(granted, {"chromium": {"com.apple.security.device.audio-input": True,
+                                                "com.apple.security.device.camera": True},
+                                   "chromium-jit": {"com.apple.security.cs.allow-jit": True}})
+
+
 class SignerTests(unittest.TestCase):
     def test_exact_named_identity_selects_its_public_certificate(self):
         certificate=b"public certificate fixture"

@@ -17,7 +17,9 @@ pub const MAX_REMOTE_AUDIT: usize = 10_000;
 const PHONE_COLUMNS: &str = "phone, device_id, name, platform, app_version, paired_at, \
      confirmed_at, last_seen_at, can_answer, can_full_access, notify_needs_you, \
      notify_finished, language, push_state, is_signed_out, notify_failed, notify_detailed, \
-     can_start_stop, notify_quota_reached, notify_quota_restored";
+     can_start_stop, notify_quota_reached, notify_quota_restored, can_terminal, features";
+/// The most bytes the features a phone asked for take, joined with spaces.
+const MAX_FEATURES_BYTES: usize = 256;
 
 /// One paired phone as this computer describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +40,11 @@ pub struct RemotePhoneRecord {
     pub can_full_access: bool,
     /// The copy of the switch to start and stop accounts.
     pub can_start_stop: bool,
+    /// The copy of the switch to use a conversation's terminal.
+    pub can_terminal: bool,
+    /// What the phone asked for beyond the first version in its last `computer.get`, as the
+    /// contract words them (`chatTerminal`); only plain words are kept.
+    pub features: Vec<String>,
     pub notify_needs_you: bool,
     pub notify_finished: bool,
     pub notify_failed: bool,
@@ -62,6 +69,8 @@ pub struct RemoteAuditRecord {
     pub conversation: Option<String>,
     /// `succeeded`, `refused` or `failed`.
     pub outcome: String,
+    /// How many of what it records, where it counts something: keys pressed, a size class.
+    pub amount: Option<u64>,
 }
 
 impl Store {
@@ -126,15 +135,19 @@ impl Store {
     pub fn add_remote_audit(&mut self, record: &RemoteAuditRecord) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         tx.execute(
-            "INSERT INTO remote_audit (at, phone, action, instance_id, conversation, outcome) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO remote_audit \
+             (at, phone, action, instance_id, conversation, outcome, amount) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 millis(record.at),
                 record.phone,
                 record.action,
                 record.instance,
                 record.conversation,
-                record.outcome
+                record.outcome,
+                record
+                    .amount
+                    .map(|amount| i64::try_from(amount).unwrap_or(i64::MAX)),
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -158,8 +171,8 @@ impl Store {
             .collect::<Vec<_>>()
             .join(", ");
         let mut statement = self.conn.prepare(&format!(
-            "SELECT at, phone, action, instance_id, conversation, outcome FROM remote_audit \
-             WHERE action IN ({placeholders}) ORDER BY at DESC, id DESC LIMIT ?1"
+            "SELECT at, phone, action, instance_id, conversation, outcome, amount \
+             FROM remote_audit WHERE action IN ({placeholders}) ORDER BY at DESC, id DESC LIMIT ?1"
         ))?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let mut values: Vec<&dyn rusqlite::ToSql> = vec![&limit];
@@ -185,8 +198,8 @@ impl Store {
             .collect::<Vec<_>>()
             .join(", ");
         let mut statement = self.conn.prepare(&format!(
-            "SELECT at, phone, action, instance_id, conversation, outcome FROM remote_audit \
-             WHERE phone = ?1 AND action IN ({placeholders}) ORDER BY at DESC, id DESC LIMIT ?2"
+            "SELECT at, phone, action, instance_id, conversation, outcome, amount \
+             FROM remote_audit WHERE phone = ?1 AND action IN ({placeholders}) ORDER BY at DESC, id DESC LIMIT ?2"
         ))?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let mut values: Vec<&dyn rusqlite::ToSql> = vec![&phone, &limit];
@@ -203,7 +216,7 @@ fn save_phone(conn: &Connection, record: &RemotePhoneRecord) -> Result<(), Store
         &format!(
             "INSERT OR REPLACE INTO remote_phones ({PHONE_COLUMNS}) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19, ?20)"
+             ?18, ?19, ?20, ?21, ?22)"
         ),
         params![
             record.phone,
@@ -226,6 +239,8 @@ fn save_phone(conn: &Connection, record: &RemotePhoneRecord) -> Result<(), Store
             record.can_start_stop,
             record.notify_quota_reached,
             record.notify_quota_restored,
+            record.can_terminal,
+            joined_features(&record.features),
         ],
     )?;
     Ok(())
@@ -246,6 +261,25 @@ fn prune_audit(conn: &Connection, newest: i64, now: Timestamp) -> Result<(), Sto
     Ok(())
 }
 
+/// The plain words of `features`, joined with spaces, as many as fit.
+fn joined_features(features: &[String]) -> String {
+    let mut joined = String::new();
+    for feature in features.iter().filter(|feature| is_plain_word(feature)) {
+        if joined.len() + 1 + feature.len() > MAX_FEATURES_BYTES {
+            break;
+        }
+        if !joined.is_empty() {
+            joined.push(' ');
+        }
+        joined.push_str(feature);
+    }
+    joined
+}
+
+fn is_plain_word(word: &str) -> bool {
+    (1..=32).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
 fn phone_from_row(row: &Row<'_>) -> rusqlite::Result<RemotePhoneRecord> {
     Ok(RemotePhoneRecord {
         phone: row.get("phone")?,
@@ -259,6 +293,13 @@ fn phone_from_row(row: &Row<'_>) -> rusqlite::Result<RemotePhoneRecord> {
         can_answer: row.get("can_answer")?,
         can_full_access: row.get("can_full_access")?,
         can_start_stop: row.get("can_start_stop")?,
+        can_terminal: row.get("can_terminal")?,
+        features: row
+            .get::<_, String>("features")?
+            .split(' ')
+            .filter(|feature| is_plain_word(feature))
+            .map(str::to_owned)
+            .collect(),
         notify_needs_you: row.get("notify_needs_you")?,
         notify_finished: row.get("notify_finished")?,
         notify_failed: row.get("notify_failed")?,
@@ -279,6 +320,9 @@ fn audit_from_row(row: &Row<'_>) -> rusqlite::Result<RemoteAuditRecord> {
         instance: row.get("instance_id")?,
         conversation: row.get("conversation")?,
         outcome: row.get("outcome")?,
+        amount: row
+            .get::<_, Option<i64>>("amount")?
+            .and_then(|amount| u64::try_from(amount).ok()),
     })
 }
 

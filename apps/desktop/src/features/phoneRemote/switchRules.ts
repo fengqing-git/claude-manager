@@ -1,24 +1,32 @@
 import type { PairedPhone } from '@/ipc/types';
 
 /** What a phone may do besides looking, which pairing alone allows. */
-export type PhoneSwitch = 'canSend' | 'canAnswer' | 'canUseFullAccess' | 'canStartStop';
+export type PhoneSwitch =
+  | 'canSend'
+  | 'canAnswer'
+  | 'canUseFullAccess'
+  | 'canUseTerminal'
+  | 'canStartStop';
 
 /** In the order the settings list them. */
 export const PHONE_SWITCHES: readonly PhoneSwitch[] = [
   'canSend',
   'canAnswer',
   'canUseFullAccess',
+  'canUseTerminal',
   'canStartStop',
 ];
 
 /**
  * What each switch builds on, as the daemon holds them (`remote/switches.rs`): answering on
- * sending, full access on answering, starting and stopping accounts on sending alone.
+ * sending, full access on answering, the terminal on full access, since it does all full access
+ * does and more, and starting and stopping accounts on sending alone.
  */
 const GROUND: Readonly<Record<PhoneSwitch, readonly PhoneSwitch[]>> = {
   canSend: [],
   canAnswer: ['canSend'],
   canUseFullAccess: ['canSend', 'canAnswer'],
+  canUseTerminal: ['canSend', 'canAnswer', 'canUseFullAccess'],
   canStartStop: ['canSend'],
 };
 
@@ -39,15 +47,17 @@ export function withSwitch<T extends Switches>(phone: T, key: PhoneSwitch, isOn:
   const next = { ...phone, [key]: isOn };
   next.canAnswer = next.canAnswer && next.canSend;
   next.canUseFullAccess = next.canUseFullAccess && next.canAnswer;
+  next.canUseTerminal = next.canUseTerminal && next.canUseFullAccess;
   next.canStartStop = next.canStartStop && next.canSend;
   return next;
 }
 
-/** How much a phone may do, from looking only to full access, for its line in the list. */
-export type PhoneLevel = 'viewOnly' | 'send' | 'sendAndAnswer' | 'fullAccess';
+/** How much a phone may do, from looking only to the terminal, for its line in the list. */
+export type PhoneLevel = 'viewOnly' | 'send' | 'sendAndAnswer' | 'fullAccess' | 'terminal';
 
 export function phoneLevel(phone: Switches): PhoneLevel {
   if (!phone.canSend) return 'viewOnly';
   if (!phone.canAnswer) return 'send';
-  return phone.canUseFullAccess ? 'fullAccess' : 'sendAndAnswer';
+  if (!phone.canUseFullAccess) return 'sendAndAnswer';
+  return phone.canUseTerminal ? 'terminal' : 'fullAccess';
 }

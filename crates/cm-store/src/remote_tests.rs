@@ -20,6 +20,8 @@ fn phone(id: &str, paired_at: Timestamp) -> RemotePhoneRecord {
         can_answer: true,
         can_full_access: false,
         can_start_stop: false,
+        can_terminal: false,
+        features: Vec::new(),
         notify_needs_you: true,
         notify_finished: true,
         notify_failed: true,
@@ -40,6 +42,7 @@ fn audit(phone: &str, action: &str, at: Timestamp) -> RemoteAuditRecord {
         instance: None,
         conversation: None,
         outcome: "succeeded".to_owned(),
+        amount: None,
     }
 }
 
@@ -190,4 +193,38 @@ fn the_whole_log_shows_entries_without_a_phone_too() {
     assert_eq!(actions, [("qrShown", false), ("paired", true)]);
     assert_eq!(store.remote_audit(&["paired"], 10).unwrap().len(), 1);
     assert!(store.remote_audit(&[], 10).unwrap().is_empty());
+}
+
+#[test]
+fn keeps_the_terminal_switch_the_features_asked_for_and_a_count() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut told = phone(FIRST, at(10));
+    told.can_terminal = true;
+    told.features = vec![
+        "crew2".to_owned(),
+        "chat terminal".to_owned(),
+        String::new(),
+        "chatTerminal".to_owned(),
+    ];
+    store.save_remote_phone(&told).unwrap();
+    let kept = store.remote_phones().unwrap().remove(0);
+    assert!(kept.can_terminal);
+    assert_eq!(kept.features, ["crew2", "chatTerminal"], "plain words only");
+
+    told.features = vec!["x".repeat(32); 20];
+    store.save_remote_phone(&told).unwrap();
+    let kept = store.remote_phones().unwrap().remove(0);
+    assert_eq!(kept.features.len(), 7, "as many as fit");
+
+    let mut pressed = audit(FIRST, "terminalKeys", at(20));
+    pressed.amount = Some(17);
+    store.add_remote_audit(&pressed).unwrap();
+    store
+        .add_remote_audit(&audit(FIRST, "terminalOpen", at(21)))
+        .unwrap();
+    let log = store
+        .remote_activity(FIRST, &["terminalKeys", "terminalOpen"], 10)
+        .unwrap();
+    assert_eq!(log[0].amount, None);
+    assert_eq!(log[1].amount, Some(17));
 }

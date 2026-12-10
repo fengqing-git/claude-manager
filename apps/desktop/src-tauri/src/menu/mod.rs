@@ -152,7 +152,9 @@ pub(crate) fn handle(app: &AppHandle<Wry>, id: &str) {
     match command {
         MenuCommand::Window(action) => forward(app, action.name(), None),
         MenuCommand::OpenAccount(slot) => forward(app, "openAccount", Some(slot)),
-        MenuCommand::OpenPhoneSettings | MenuCommand::OpenPhoneNotice => {
+        MenuCommand::OpenPhoneSettings
+        | MenuCommand::OpenPhoneNotice
+        | MenuCommand::OpenPhoneTerminals => {
             forward(app, actions::OPEN_PHONE_SETTINGS, None);
         }
         MenuCommand::OpenTeam => forward(app, actions::OPEN_TEAM, None),

@@ -47,10 +47,9 @@ impl View {
             waiting: waiting_tasks,
             for_lead,
             closed,
-            // Only at the computer.
-            landed: _,
-            unlanded: _,
-            unmerged: _,
+            landed,
+            unlanded,
+            unmerged,
         } = *counts;
         self.shown(phone::CrewGoal {
             id: id.clone(),
@@ -115,6 +114,9 @@ impl View {
                 waiting: waiting_tasks,
                 for_lead,
                 closed,
+                landed: Some(landed),
+                unlanded: Some(unlanded),
+                unmerged: Some(unmerged),
             },
             is_archived: *is_archived,
             created_at: *created_at,

@@ -11,6 +11,7 @@ mod project;
 mod runs;
 mod task;
 pub(crate) mod text;
+mod third;
 mod transcript;
 pub(crate) mod words;
 mod work;
@@ -22,7 +23,8 @@ use std::sync::Arc;
 use cm_chat_proto::InstanceId;
 use cm_proto::{CrewTask, TeamMemberRef, TeamsPauseState};
 use cm_remote::api::{
-    CrewFolder, CrewPause, CrewWiderFolder, CrewWorkerName, CrewWorkerRef, ForOlderPhone,
+    CrewFolder, CrewPause, CrewWiderFolder, CrewWorkerName, CrewWorkerRef, ForCrew2Phone,
+    ForOlderPhone,
 };
 
 use self::text::Places;
@@ -48,6 +50,16 @@ pub(crate) struct View {
     /// The phone asked for `crew2` (remote.md, 第二期契約): without it, each thing made is as
     /// the first version made it ([`ForOlderPhone`]).
     pub(crate) crew2: bool,
+    /// The phone asked for `crew3` (remote.md, 第三期契約): without it, each thing made is as
+    /// the second version made it ([`ForCrew2Phone`]).
+    pub(crate) crew3: bool,
+}
+
+/// What of 協作 a phone asked for and was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Sight {
+    pub(crate) crew2: bool,
+    pub(crate) crew3: bool,
 }
 
 pub(crate) fn account(id: cm_model::InstanceId) -> InstanceId {
@@ -90,16 +102,31 @@ pub(crate) fn pause(state: TeamsPauseState) -> CrewPause {
 }
 
 impl View {
-    /// The same, for a phone with `crew2` or without.
-    pub(crate) fn for_phone(mut self, crew2: bool) -> Self {
-        self.crew2 = crew2;
+    /// The same, for a phone that asked for what `sight` says.
+    pub(crate) fn for_phone(mut self, sight: Sight) -> Self {
+        self.see(sight);
         self
     }
 
-    /// `value` as this phone reads it.
-    pub(crate) fn shown<T: ForOlderPhone>(&self, mut value: T) -> T {
+    pub(crate) fn see(&mut self, sight: Sight) {
+        self.crew2 = sight.crew2;
+        self.crew3 = sight.crew2 && sight.crew3;
+    }
+
+    /// `value` as this phone reads it: made as for `crew3`, then as each older version made it.
+    pub(crate) fn shown<T: ForOlderPhone + ForCrew2Phone>(&self, value: T) -> T {
+        let mut value = self.shown_to_crew2(value);
         if !self.crew2 {
             value.for_older_phone();
+        }
+        value
+    }
+
+    /// A value of the second version's own methods, which only a phone with `crew2` calls, as
+    /// this phone reads it.
+    pub(crate) fn shown_to_crew2<T: ForCrew2Phone>(&self, mut value: T) -> T {
+        if !self.crew3 {
+            value.for_crew2_phone();
         }
         value
     }
@@ -172,7 +199,16 @@ fn name_of(name: &str) -> String {
 }
 
 #[cfg(all(test, unix))]
+#[path = "crew2_bytes.rs"]
+mod crew2_bytes;
+#[cfg(all(test, unix))]
 #[path = "crew2_tests.rs"]
 mod crew2_tests;
+#[cfg(all(test, unix))]
+#[path = "crew3_inputs.rs"]
+mod crew3_inputs;
+#[cfg(all(test, unix))]
+#[path = "crew3_tests.rs"]
+mod crew3_tests;
 #[cfg(all(test, unix))]
 mod tests;

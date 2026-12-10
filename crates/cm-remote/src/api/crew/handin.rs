@@ -120,6 +120,9 @@ pub struct CrewWorkflow {
     /// Worktrees made ahead for tasks to come, 0–3.
     #[serde(default)]
     pub spare_worktrees: u32,
+    /// `crew3`: prints the project's numbers for its dashboard (`crew.dashboard`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dashboard: Option<CrewCommandText>,
 }
 
 impl CrewWorkflow {

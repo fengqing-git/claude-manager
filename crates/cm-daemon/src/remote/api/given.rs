@@ -4,7 +4,7 @@
 //! computer's terminal.
 
 use cm_chat_proto::{Capability, CardAnswer, ChatAction, is_slash_command};
-use cm_remote::api::{ApiError, Granted, SlashRoute};
+use cm_remote::api::{ApiError, Granted, PhoneFeature, SlashRoute};
 
 use super::slash;
 
@@ -22,6 +22,9 @@ fn unsupported(what: &str) -> ApiError {
 /// the dispatcher read the request with what was given then. Taking a waiting message out for
 /// good (`unqueueDrop`) only the computer checks.
 pub(crate) fn check_given(given: &Granted, action: &ChatAction) -> Result<(), ApiError> {
+    if is_to_terminal(action) && !given.has_feature(PhoneFeature::ChatTerminal) {
+        return Err(unsupported("terminal"));
+    }
     let needed = match action {
         ChatAction::Send { text, .. } if is_slash_command(text) => Some(Capability::SlashCommands),
         ChatAction::SetEffort { .. } => Some(Capability::Effort),
@@ -51,6 +54,17 @@ pub(crate) fn check_given(given: &Granted, action: &ChatAction) -> Result<(), Ap
         Some(capability) if !given.has(capability) => Err(unsupported(capability_word(capability))),
         _ => Ok(()),
     }
+}
+
+/// Whether `action` moves a card to the terminal, which only a session given the terminal may.
+pub(crate) fn is_to_terminal(action: &ChatAction) -> bool {
+    matches!(
+        action,
+        ChatAction::Answer {
+            answer: CardAnswer::Terminal,
+            ..
+        }
+    )
 }
 
 /// How `unsupported` names a capability a session was not given, as the dispatcher does.

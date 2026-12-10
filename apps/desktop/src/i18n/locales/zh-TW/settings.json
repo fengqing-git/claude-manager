@@ -238,11 +238,22 @@
       "fullAccessNote": "可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能改變對話：送斜線指令、切換推理強度、快速模式與輸出風格、倒回與分岔、開始子對話、開新的 worktree 或移除 worktree。也能指揮協作：對駕駛員與成員說話、派工、合併、核准成員的指令、修改專案與成員、清理舊版 worktree。也能刪除對話（刪了不能復原）。",
       "canStartStop": "啟動與停止帳號",
       "canStartStopNote": "可以啟動停著的帳號，或停止執行中的帳號。停止會中斷那個帳號裡進行中的對話，手機會先說有幾段並請你確認。",
+      "canUseTerminal": "使用終端機",
+      "terminalNote": "可以看與操作這台電腦上對話的終端機：按鍵、整段送出文字，能執行任何指令，也能切到略過權限的模式。每次打開都要在手機上用 Face ID、指紋或手機密碼確認。",
       "fullAccess": {
         "title": "要讓「{name}」使用完整訪問權限嗎？",
         "body": "這支手機能把對話切到「自動」或「完整訪問權限」並在其中繼續，也能在核准時選「之後都允許」；Claude 會不經確認就修改檔案、執行指令。它也能送斜線指令、切換推理強度、快速模式與輸出風格，倒回或分岔對話，開始子對話，開新的 worktree 或移除 worktree。它也能指揮協作：對駕駛員與成員說話、派工、合併任務、核准成員要執行的指令、修改專案與成員、清理舊版 worktree，駕駛員與成員會照做。它也能刪除對話（刪了不能復原）。",
         "confirm": "開啟完整訪問權限",
         "granted": "已讓「{name}」使用完整訪問權限"
+      },
+      "terminal": {
+        "title": "要讓「{name}」使用終端機嗎？",
+        "sameTerminal": "看到並操作這台電腦上同一個終端機：按鍵、整段送出文字。",
+        "anyCommand": "可以執行任何指令，也能切到略過權限的模式。",
+        "everyTime": "每次打開都要在手機上用 Face ID、指紋或手機密碼確認。",
+        "sameSize": "不會改變這台電腦上終端機的大小。",
+        "confirm": "開啟終端機",
+        "granted": "已讓「{name}」使用終端機"
       },
       "activity": {
         "title": "最近的操作",
@@ -305,7 +316,14 @@
           "crewJob": "停止協作的背景作業",
           "crewApprove": "核准或拒絕成員的指令",
           "crewWorktree": "移除或清理協作的 worktree",
-          "crewAgent": "修改本機 agent 的模型或強度"
+          "crewAgent": "修改本機 agent 的模型或強度",
+          "crewApproveAlways": "核准成員的指令，本任務內同樣的指令都允許",
+          "crewDashboard": "立即讀取專案的儀表板",
+          "terminalOpen": "打開終端機",
+          "terminalClose": "關閉終端機",
+          "terminalKeys": "在終端機按鍵",
+          "terminalSend": "送出文字到終端機",
+          "terminalInterrupt": "在終端機中斷執行"
         }
       },
       "remove": {
@@ -362,6 +380,7 @@
         "busyHint": "請先在那個視窗完成或取消驗證。",
         "againPair": "要加入這支手機，再按一次「允許」。",
         "againFullAccess": "要開啟，再按一次「開啟完整訪問權限」。",
+        "againTerminal": "要開啟，再按一次「開啟終端機」。",
         "againAddPhone": "要加入手機，再按一次「重試」。",
         "againEnable": "要打開手機遙控，再按一次開關。",
         "againSwitch": "要開啟，再按一次開關。",
@@ -380,7 +399,9 @@
       "needs": {
         "send": "要先打開「送出訊息」。",
         "answer": "要先打開「回答核准與提問」。",
-        "sendAndAnswer": "要先打開「送出訊息」與「回答核准與提問」。"
+        "sendAndAnswer": "要先打開「送出訊息」與「回答核准與提問」。",
+        "fullAccess": "終端機可以做的事比完整訪問權限更多，要先打開「使用完整訪問權限」。",
+        "terminalApp": "這支手機的 App 要更新才能用終端機。"
       },
       "alsoOff": {
         "answer": "也關掉了「回答核准與提問」",
@@ -390,12 +411,18 @@
         "answerAndStartStop": "也關掉了「回答核准與提問」與「啟動與停止帳號」",
         "all": "也關掉了「回答核准與提問」、「使用完整訪問權限」與「啟動與停止帳號」",
         "viewOnly": "「{name}」現在只能看。",
-        "needsAnswer": "完整訪問權限要先開著「回答核准與提問」。"
+        "needsAnswer": "完整訪問權限要先開著「回答核准與提問」。",
+        "terminal": "也關掉了「使用終端機」",
+        "fullAccessAndTerminal": "也關掉了「使用完整訪問權限」與「使用終端機」",
+        "answerFullAccessAndTerminal": "也關掉了「回答核准與提問」、「使用完整訪問權限」與「使用終端機」",
+        "allAndTerminal": "也關掉了「回答核准與提問」、「使用完整訪問權限」、「使用終端機」與「啟動與停止帳號」",
+        "needsFullAccess": "終端機要先開著「使用完整訪問權限」。"
       },
       "level": {
         "send": "可送訊息",
         "sendAndAnswer": "可送訊息與回答",
         "fullAccess": "完整訪問權限",
+        "terminal": "完整訪問權限與終端機",
         "withStartStop": "{level}、可啟停帳號"
       }
     },

@@ -377,3 +377,7 @@ pub(super) fn remove_dir(path: &Path) {
 #[cfg(test)]
 #[path = "macos_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "macos_signer_tests.rs"]
+mod signer_tests;

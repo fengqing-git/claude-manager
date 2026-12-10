@@ -25,6 +25,8 @@ fn phone(id: &str) -> RemotePhoneRecord {
         can_answer: true,
         can_full_access: false,
         can_start_stop: false,
+        can_terminal: false,
+        features: Vec::new(),
         notify_needs_you: true,
         notify_finished: true,
         notify_failed: true,

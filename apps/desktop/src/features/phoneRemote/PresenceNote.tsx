@@ -28,6 +28,7 @@ const AGAIN = {
   addPhone: 'settings.phone.presence.againAddPhone',
   pair: 'settings.phone.presence.againPair',
   fullAccess: 'settings.phone.presence.againFullAccess',
+  terminal: 'settings.phone.presence.againTerminal',
   enable: 'settings.phone.presence.againEnable',
   switch: 'settings.phone.presence.againSwitch',
 } as const satisfies Record<PresencePurpose, string>;

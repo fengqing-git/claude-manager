@@ -630,7 +630,108 @@
 - **路徑**：範圍、超出範圍、回報卡的檔案與佐證、審查意見、條件的路徑都寫成相對於 worktree 或專案資料夾；在外面的只剩最後一段。本機 agent 的程式、參數、Codex 資料夾只把家目錄寫成 `~`。
 - **只改得到的**：`crew.updateProject` 收 `keepMergedWorktrees`、`spareWorktrees`；成員卡收 `specTemplate`、`handbookSections`。`crew.setAgentChoice` 的模型與強度要在 `crew.memberChoices` 列出的裡面（讀不到清單時照格式檢查），程式、參數、並行數、Codex 資料夾照舊。
 - **動作的通道**：回答或略過提問、退回審查、核准、批次的傳話走「話」的順序；分岔、交件、移除 worktree、清理舊版、批次的收掉佔 git 名額；看改動、審查意見、worktree 清單、機器佔讀程式的名額。分岔與批次以 `key` 防重送（`again.rs`）。
-- **PR #8、#9 新增的（2026-12-09 併入）**：協定不加欄位與字值，電腦逐欄決定。駕駛員開的新目標（提問與收件匣的 `new_goal`）讀成 `unknown`；交接的 `nearly_full` 讀成 `unknown`；「任何一個檔案」的條件（`files`）讀成 `file`，路徑以「, 」接成一個（≤ `CREW_PATH_BYTES`）；駕駛員交給使用者的指令提問 `to` 是 `you`；`crew.approve` 只核准這一次（`always` 只在 App）。提問與收件匣的輕重緩急、期限與提醒、成員的白話說明（`summary`）、駕駛員的建議（`passedOn`）、背景作業的 pid 與紀錄檔、機器面板的對話名額與磁碟、成員的模型家族休息、額度預估、專案的唯讀資料夾、儀表板指令、駕駛員開目標的設定、目標的三種收掉結果都只在 App。
+- **PR #8、#9 新增的（2026-12-09 併入）**：給宣告 `crew3` 的手機（〈第三期契約〉）。只有 `crew2` 的手機照第二期讀，由 `ForCrew2Phone::for_crew2_phone` 併：駕駛員開的新目標（提問與收件匣的 `new_goal`）與交接的 `nearly_full` 讀成 `unknown`；「任何一個檔案」的條件（`files`）讀成 `file`，路徑以「, 」接成一個（≤ `CREW_PATH_BYTES`）；駕駛員交給使用者的指令提問 `to` 是 `you`；`crew.approve` 只核准這一次。提問與收件匣的輕重緩急、期限與提醒、成員的白話說明（`summary`）、駕駛員的建議（`passedOn`）、背景作業的 pid、機器面板的對話名額與磁碟、成員的模型家族休息、額度預估、專案的唯讀資料夾、儀表板指令、駕駛員開目標的設定、目標的三種收掉結果都不給它。
+
+## 第三期契約（2026-12-09）
+
+手機看與操作對話的終端機（手機儲存庫 `docs/terminal.md`），和同事 PR #9 的協作補齊（`docs/crew-pr9-parity.md`）。全部是新增：`API_VERSION`、`CHAT_PROTOCOL` 都維持 1。型別在 `cm-remote` 的 `api/terminal/`（終端機）與 `api/crew/`（協作，欄位與字值標 `crew3`）；畫面的讀法在 `cm-chat-screen`，電腦與手機核心共用。
+
+**怎麼對上**
+- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminal`、`crew3`（`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`chatTerminal`）。要 `crew3` 就等於也要 `crew2`；電腦沒給 `crew2` 就不給 `crew3`。電腦只回「手機要了、電腦也做得到」的（`served.rs` 的 `FEATURES`）。
+- 新開關 `PhoneCapability::ChatTerminal`（`"chatTerminal"`）：只告訴拿到 `chatTerminal` 的工作階段。沒拿到的（舊手機、`computer.get` 之前），`computer.get` 的 `capabilities` 與 `capabilitiesChanged` 都拿掉這一項，收到的位元組和以前一樣（`Dispatcher::told`，`older_phone.rs` 有測）。聊天合約的 `Capability::terminal` 照舊永不給手機。
+- 開關疊在完整訪問上：終端機的每個方法都要「看、送、回答、完整訪問、終端機」五個全開（`capability::CHAT_TERMINAL`），所以合約這一層不會比完整訪問少要求；`Switches::grounded`、鑰匙圈與 `state.db` 的副本由 Q1 做。
+- `served.rs`：五個 `chatTerminal.*` 與四個新的協作方法先列在 `NOT_YET`（`computer.get` 不列、回 `unsupported{notYet}`），`FEATURES` 先不給 `chatTerminal`、`crew3`。測試釘住「給了功能就一定做好了它全部的方法，反之亦然」：Q1 拿掉終端機的方法時同時在 `FEATURES` 加 `ChatTerminal`，Q4 拿掉協作的四個時加 `Crew3`，註解行留著。
+- 舊電腦：方法表沒有 `chatTerminal.open` 時手機停用終端機並說「更新電腦版」；`computer.get` 沒回 `crew3` 時不送 `crew3` 的請求欄位、不叫新方法。舊手機：不宣告，什麼都不變。
+
+**終端機的方法**（「送」＝每分鐘 30 次那一類；「鍵」＝`RateClass::TerminalKey`，每支手機每分鐘 240 個，一次請求的鍵全部算進去或一個都不算，`RateLimits::take_many`）
+
+| 方法 | 請求 → 回答 | 需要 | 計次 |
+|---|---|---|---|
+| `chatTerminal.open` | `OpenChatTerminal{chat}` → `TerminalOpened{subscription, sequence, terminal, generation, cols, rows, isDesktopWatching}`。`chat` 只收 `instance`、`session`（同 `chat.open`，協作用 `goal.chat`、`task.chat`）；請求不帶任何驗證證明（T1＝A）。同一段對話再開一次：同一個 `terminal` 與訂閱，接著送新的 `screen` | 五個全開 | 一般 |
+| `chatTerminal.close` | `{terminal}` → `{}`；不是這個工作階段的也回 `{}` | — | 不計 |
+| `chatTerminal.keys` | `PressTerminalKeys{terminal, generation, n, keys}` → `{}`。`keys` 1～16 個；`n` 從 1 起、這次打開內遞增，不大於上一次的不再按（回 `{}`） | 五個全開 | 一般＋每鍵一「鍵」 |
+| `chatTerminal.send` | `SendToTerminal{terminal, generation, key, text, enter?}` → `{}`。`text` 不能空、≤ `MAX_SEND_CHARS`（且在 256 KiB 的請求內）；同一個 `key` 一小時內再送回第一次的答案 | 五個全開 | 送 |
+| `chatTerminal.resync` | `{terminal}` → `Watching{subscription, sequence}`：串流從 `sequence` 接著走，那裡的第一則是新的 `screen` | 五個全開 | 一般 |
+
+- `TerminalKey`（`camelCase`，不認得的一律拒收）：`esc`、`tab`、`backTab`、`up`、`down`、`left`、`right`、`enter`、`one`、`two`、`three`、`interrupt`。位元組固定在 `TerminalKey::bytes(is_application_cursor)`：方向鍵照這份畫面的游標鍵模式送 `ESC [ A` 或 `ESC O A`，`backTab` 是 `ESC [ Z`，`enter` 是 `\r`，`interrupt` 是 0x03（不是訊號）。
+- `send` 的文字由電腦一律做成一次 bracketed paste（`cm_chat_screen::input::bracketed_paste`，去掉換行與 tab 以外的控制字元）再視 `enter` 按一次 `\r`；不經 `as_prompt` 與斜線指令的擋法。合約只擋空字串與長度。
+- 手機的 `chat.command` 的 `answer {kind: terminal}`（權限卡「交給終端機」）：拿到 `chatTerminal` 的工作階段才讀得進（不帶 `viewer`），要五個全開，在任何模式都一樣（`needs.rs`）；其他工作階段照舊 `unsupported{terminal}`。電腦端照舊用 `check_in_mode` 再查一次。
+
+**終端機的串流**（`StreamKind::ChatTerminal`，事件 `TerminalEvent`，`kind` 標籤；每則照訂閱的 `sequence` 連號，缺號時手機叫 `chatTerminal.resync`，`PhoneClient` 自己做）
+
+| 事件 | 內容 |
+|---|---|
+| `screen` | `{generation, cols, rows, part, parts, data}`：一份快照（`Screen::snapshot_within(192 KiB)`）切成 `parts` 段，`part` 從 1 起，每段原始 ≤ 24 KiB、`data` 是 base64。手機收到第 1 段就以這個大小開新畫面，收齊才顯示。畫面本身就大於 192 KiB 時會更大，最多 256 段 |
+| `output` | `{generation, at, data}`：快照之後的原始輸出，`at` 是這一代輸出裡的位元組位置；對不上就 `resync` |
+| `resize` | `{generation, cols, rows}`：電腦的窗格改了大小，依序夾在輸出之間。手機永遠不改大小 |
+| `relaunching` | 電腦正在換 `claude`，之後是新代別的 `screen` |
+| `desktop` | `{isWatching}`：電腦有沒有人開著這個終端機窗格 |
+| `ended` | `{reason}`：`exited`、`accountStopped`、`hostGone`、`switchOff`、`timeUp`、`computerAsleep`、`closedOnComputer`（2026-12-09 加：電腦上的人在窗格上方中斷了這支手機，`remote.phoneTerminalEnd`；手機可以再打開）（不認得的讀成 `unknown`）。之後這個訂閱不再有事件，雙方都不再跟 |
+
+- 事件與請求的 `Debug` 只印長度，不印位元組與文字。
+- 手機那一端：`PhoneClient` 收到 `TerminalOpened` 就開始跟，事件交成 `Delivery::ChatTerminal{terminal, event}`；缺號送 `chatTerminal.resync`，答案回來以新的 `sequence` 重新跟；`ended` 之後的事件丟掉。
+
+**dispatcher 做的**（`api/dispatch/`、`api/streams/terminal.rs`）
+- 一個工作階段最多 2 個終端機（`MAX_SESSION_TERMINALS`），開第三段對話的回 `busy{terminals}`，不叫電腦；電腦給同一段對話另一個 `terminal` 時舊的訂閱讓位。電腦給的 `terminal` 不是合法的 key 時回 `internal` 並叫 `close_terminal`。
+- `keys`、`send` 的終端機不是這個工作階段開著的回 `notFound{terminal}`，不叫電腦。
+- `set_capabilities` 後只要缺五個中的任何一個，這個工作階段所有終端機立刻結束：`CapabilitiesApplied.ended_terminals` 列出每個的 `terminal` 與 `ended{switchOff}` 事件，電腦先送 `event` 再送這些，並停掉跟隨者。工作階段結束時 `Dispatcher::open_terminals()` 給要停的跟隨者（`end()` 不送事件）；電腦要睡著等時用 `streams().end_terminals(reason)`。
+
+**電腦要做的**（Q1；`Computer` 的新方法預設回 `unsupported{notYet}`）
+- `open_terminal`：不登記成觀看者、不改大小，照 `follow/bytes.rs` 的做法以 `tap` 與 `terminal_since` 讀，餵自己的 `Screen`（捲動區 300 列，`TERMINAL_SCROLLBACK_ROWS`），先送 `screen`；擋看不到的對話、不在背景服務 host 裡的（`unsupported{notHosted}`）、每支手機 2 個與整台 6 個的上限（`busy{terminals}`）。
+- `press_terminal_keys`、`send_to_terminal`：寫進 PTY 前再以當下的開關、這次的訂閱、`generation`（不符 `busy{terminalChanged}`）、`n` 查一次；電腦正在讀畫面時等，最多 3 秒（`busy{screenBusy}`）；`send` 在程式關著 bracketed paste 時 `busy{noPaste}`。
+- 輸出每 100 ms 最多一則、每則原始 ≤ 24 KiB；積壓超過 256 KiB 就丟掉、改送新的 `screen`；代別換了或紀錄不含跟隨者的位置（`Rebuilt`）照樣重送 `screen`；一次打開最多 30 分鐘（`ended{timeUp}`）。
+- `snapshot_within` 拿掉了最舊的捲動列時，之後畫面變高、要從捲動區拉回的列比保留的多，手機那份會和電腦不同：這時改送新的 `screen`，不送 `resize`（`cm-chat-screen` 的說明）。
+- 稽核：`terminalOpen`、`terminalKeys`（數字）、`terminalSend`（字數級距）、`terminalInterrupt`，擋下的照 `audit_refusal` 記；位元組與文字不寫記錄、不進推播。
+
+**協作 `crew3` 的新方法**（「看」＝`view`；Q4 做，先列在 `NOT_YET`；只讀給拿到 `crew3` 的工作階段，其他回 `unsupported{crew3}`）
+
+| 方法 | 請求 → 回答 | 需要 | 計次 |
+|---|---|---|---|
+| `crew.handover` | `{goal}` → `CrewHandover{goal, at, tasks, more?, watches, jobs, asks, answered, merged, notes, planned?}`。`tasks` 是沒收掉的任務、不帶 `notes`；放不下時先少給任務，`more` 以 `CrewCounts` 的各組說還有幾個。交接筆記每則 ≤ 4 KiB、最多 5 則，標明是駕駛員寫的 | 看 | 一般 |
+| `crew.flow` | `{goal}` → `CrewFlow{goal, landedToday, landedYesterday, queue, queueSince?, branch?{state, at}, stages[{step, count, oldest}]}` | 看 | 一般 |
+| `crew.dashboard` | `{project, refresh?}` → `CrewDashboard{project, hasCommand, metrics[{key, label, value, unit?, better?, days[{day, value}]}], status?, readAt?, checkedAt?, problems[], isChecking}`；`value` 是 JSON 數字 | 看；`refresh` 看＋送 | 一般 |
+| `crew.decisions` | `{project, goal?, text?, after?}` → `CrewDecisions{project, decisions[], next?}`；`text` ≤ 200 字、一行、不含控制字元；`after` 照傳電腦的游標 | 看 | 一般 |
+
+**`crew3` 加在既有型別上的**（沒有 `crew3` 的手機一律沒有；名稱照 `cm-proto`）
+- 字值：`CrewAskKind::NewGoal`、`CrewInboxKind::NewGoal`（`goal`＝新目標、`title`＝它的標題、`text`＝開它的目標的標題、`id`＝提問）、`CrewHandoverCause::NearlyFull`（只在 `actualCause`；`cause` 照舊是最舊的字）、`CrewCondition::Files{paths ≤ 8}`；新的字：`CrewUrgency`、`CrewDueStage`、`CrewTaskResult`、`CrewFlowStep`、`CrewBranchState`、`CrewDashboardStatus`、`CrewMetricBetter`、`CrewDashboardProblemKind`、`CrewMetricFault`。
+- 欄位：駕駛員提問 `CrewAsk` 的 `urgency`（一般不送）、`due`、`reminded{stage, at}`；收件匣 `CrewInboxItem` 的 `urgency`、`due`、`summary`、`passedOn{advice?{approve, note?}, at}`；任務提問 `CrewQuestion` 的 `summary`、`passedOn`；任務的 `result`、`closed.landedAt`；目標 `counts` 的 `landed`、`unlanded`、`unmerged`；專案的 `leadsOpenGoals`、`maxOpenGoals`、`readFolders[CrewFolder]`、`workflow.dashboard`（指令原文）；成員的 `familyRests[{family, until?}]`、額度視窗的 `runsOutAt`；背景作業的 `pid`（紀錄檔永遠不送）；機器面板的 `chats{inUse, limit, waiting}`、`disks[{name, freeBytes, totalBytes?, hasProject, isNetwork, isLow}]` 與每台機器的 `disks`（不帶掛載路徑）。
+- 請求欄位（只讀給拿到 `crew3` 的工作階段，其他回 `unsupported{crew3}`）：`crew.approve` 的 `always`（只在 `approve: true` 時，否則 `invalid{always}`；四個全開，同方法）、`crew.updateProject` 的 `leadsOpenGoals`、`maxOpenGoals`（1～100，否則 `invalid{maxOpenGoals}`；`readFolders` 與 `dashboardCommand` 照舊 `invalid{body}`）、`crew.tasks` 的 `result`。
+- 推播：`PushCrewNeed` 加 `newGoal`、`askDueSoon`、`askOverdue`、`card`、`report`、`lineup`（碼 15～20，接在既有的 14 個後面），舊手機讀成 `Other`。什麼時候送由 Q4 決定。
+
+**給 `crew2` 手機的併法**（從 daemon 搬進 cm-remote）
+- `ForCrew2Phone::for_crew2_phone`（`api/crew/crew3.rs`）：`crew3` 的欄位拿掉，`NewGoal`、`NearlyFull` 讀成 `unknown`，`Files` 以「, 」接成一個 `File`、裁到 `CREW_PATH_BYTES`。電腦一律先做 `crew3` 的樣子，沒有 `crew3` 的手機呼叫它，沒有 `crew2` 的再呼叫 `for_older_phone`。
+- daemon：`View` 多 `crew3`，`Sight{crew2, crew3}` 取代原本的 `crew2: bool`（`api/crew/mod.rs` 的 `sight_of`）；`View::shown` 兩層都做，第二期自己的方法（收件匣、今日、條件、背景作業、機器）用 `View::shown_to_crew2`。`view/words.rs` 的 `handover_as_is`、`ask_kind`、`inbox_kind` 與 `view/notes.rs` 的多檔條件改成照實做出。`crew3` 的新欄位 Q0 都先不填（`None`／空），Q4 填。
+- Q4（電腦端，`feat/phone-p3-crew`）做的，`served.rs` 的 `FEATURES` 給 `Crew3`、四個方法拿出 `NOT_YET`：
+  - 新欄位由 `remote/crew/view/` 照實填：提問與收件匣的 `urgency`（一般不送）、`due`、`reminded`；`summary` 與 `passedOn` 只在指令核准（收件匣的 `approval`、任務提問的 `kind: command`），兩者都是模型寫的，經 `Places::output` 把像機密的行換成「…」，`summary` ≤ 400 字、建議的附註 ≤ `CREW_ASK_BYTES`；任務的 `result`、`closed.landedAt`；目標 `counts` 的三個結果數；專案的 `leadsOpenGoals`、`maxOpenGoals`、`readFolders`（照 `CrewFolder`，最多 16 個）、`workflow.dashboard`（原文）；成員的 `familyRests`（不帶卡片 id，家族名照不可信文字、一行、≤ 100 字）、額度的 `runsOutAt`；背景作業的 `pid` 只在執行中（`log` 永遠不送）；機器面板的 `chats`、這台與每台機器的 `disks`（不帶 `path`，名稱照不可信文字、一行、≤ 100 字，每組 ≤ 16 顆）。
+  - 新方法在 `remote/api/crew/third.rs`，手機的樣子在 `remote/crew/view/third.rs`。`crew.handover`：任務不帶 `notes`；作業同 `crew.jobs` 但不帶 `pid`；交接筆記照模型的字清理（像機密的行換成「…」）、≤ 4 KiB、最多 5 則；其他各列最多 50 筆。放不下 256 KiB 時先從最舊的任務拿掉，`more` 依目標的分組說各拿掉幾個；只剩其他列還放不下時從最長那列的尾端拿。`crew.flow` 照電腦的，沒有路徑與指令。`crew.dashboard`：指標的 key、名稱、單位照不可信文字、一行、照電腦的字數上限；問題的細節照程式的話清理；`refresh` 要看＋送訊息，走動作的路（`kind::logged`、稽核 `crewDashboard`），不等指令跑完。`crew.decisions`：電腦一頁 50 筆，放不下 128 KiB 時從尾端少給，`next` 改成最後一筆的時間游標（`crew::decision_cursor`，與電腦的同格式）。
+  - `crew.approve` 的 `always`：照收（只在 `approve: true` 時、只給拿到 `crew3` 的工作階段，放不下全文照舊 `crew{needsPerson}`），電腦不驗證手機有沒有做確認與裝置驗證。稽核記成 `crewApproveAlways`（設定 › 手機 › 最近的操作：「核准成員的指令，本任務內同樣的指令都允許」，四種語言），與只核准一次的 `crewApprove` 分開。允許的範圍照電腦的（同一任務、去頭尾空白後一字不差、到任務收掉或背景服務重啟、每任務 32 條）。
+  - `crew.updateProject` 的 `leadsOpenGoals`、`maxOpenGoals` 照收（稽核照 `crewProject`）；`crew.tasks` 的 `result` 照傳。
+  - 推播：目標的決定（`Subject::Decision`）依電腦自己的說法給需求碼：過期 `askOverdue`、快到 `askDueSoon`、卡片 `card`、提問 `question`、回報 `report`、新目標 `newGoal`、陣容 `lineup`；舊手機讀成 `Other`。
+  - 聊天合約的 `CrewCall`（`cm-chat-proto/src/crew_call3.rs`）多 `decisions[{task, title?, result?, isAlways}]`（`result`：`approved`、`denied`、`passed_on`、`refused`；回答前沒有）、`isPassedOn`、`isAlways`、`goal`（`move` 的目標，只收目標代號的格式），工具多 `goals`、`watch`、`ask_user`、`machines`。沒有 `crew3` 的檢視者：新的聊天能力 `Capability::Crew3` 不在手機的 hello 裡，由電腦在工作階段拿到 `crew3` 時加進這支手機的檢視者能力（`session.rs` 的 `viewer_of`）；沒有它的檢視者，`redact_for` 在讀出 `CrewCall` 後呼叫 `CrewCall::for_older_viewer`：新欄位拿掉、新工具讀成 `unknown`，位元組和以前一樣（有測）。
+  - 共用的 `cm-crew-news`（C2＝A）與風險提示的共用規則表見 `docs/crew.md`〈手機〉第三期。
+
+**`cm-chat-screen` 新的讀法**（電腦與手機共用）
+- `Screen::rows(from, count) -> Vec<ScreenRow>`：列號 0 起是捲動區（舊的在前），接著是畫面；每列是從第 0 欄起首尾相接的 `CellRun{col, cells, text, look, isWide}`，同一段的格子一樣寬，每格一個字元（空格子是空白）；一格放了多個字元（組合字、VS16、ZWJ）的自成一段。被擦除的格子只留背景色（同 xterm），尾端預設樣式的擦除格不給。`ScreenRow.isWrapped` 是程式的字在這列尾端折到下一列。
+- `Screen::cursor()`（畫面內的列與欄、是否顯示）、`scrollback_len()`、`is_alternate()`（替代畫面沒有捲動區）。
+- `Screen::snapshot_within(max)`：放不下就從最舊的捲動列拿掉，畫面本身就放不下時只給畫面。
+
+**新代碼**：`Missing::Terminal`；`BusyReason` 加 `terminalChanged`、`screenBusy`、`noPaste`、`terminals`；`unsupported` 的 `what` 加 `chatTerminal`、`notHosted`、`crew3`。舊手機叫不到會回這些的方法，讀到也是 `unknown`。
+
+## 第三期：電腦的終端機服務（Q1，2026-12-09）
+
+程式在 `remote/api/terminal/`：`serve.rs`（工作階段的五個方法與串流）、`follower.rs`（跟隨者）、`copy.rs`（給手機的那份畫面）、`backlog.rs`（等著送的事件與節奏）、`input.rs`（按鍵與貼上的最後一關）、`opening.rs`（一次打開共用的狀態與稽核）、`room.rs`（每支手機 2 個、整台 6 個）。
+
+- **找 host**：`ChatService::terminal_host`（`chat/phone_terminal.rs`）。背景服務正在執行的對話給它的 host；App 舊引擎的分頁或帳號 Linux 裡別的 Claude Code 開著（`runs_on_app`、`held_elsewhere`）回 `unsupported{notHosted}`；沒在跑或不認得回 `notFound{conversation}`。
+- **跟隨者**：訂閱 host 的 `tap`，第一次與換代別時以 `terminal_since(代別, u64::MAX)` 從紀錄的底稿重建（`Rebuilt`），之後照位置讀；不登記觀看者、不送 resize、不設 `hold`。自己的 `Screen` 只吃到「沒收完的控制序列」之前，那一段留到下一則一起送，所以快照永遠切在兩個序列之間；送出的 `output` 就是這份畫面吃下的位元組。大於 64 KiB 或做快照時放 blocking 執行緒。
+- **節奏**：`output` 每 100 ms 最多一則、每則原始 ≤ 24 KiB；等著的輸出超過 256 KiB 就丟掉、改送新的 `screen`。通道裡已排了 256 KiB（手機收得慢）時什麼都不送，等它消化。`resync` 與同一段對話再開一次：清掉等著的、下一則一定是新的 `screen`，接著再送一次 `desktop{isWatching}`。快照拿掉過最舊的捲動列（`snapshot_within`）之後畫面變高時改送新的 `screen`。
+- **結束原因**：帳號停止中或 host 以 `instanceStopping` 結束 → `accountStopped`；host 以 `exited` 結束、或 `claude` 結束而 host 不再等下一個 → `exited`；host 被移除或以閒置、daemon 重新啟動結束 → `hostGone`；開關（跟隨者每 250 ms 也自己看一次）或這次給的功能沒了 → `switchOff`；開滿 30 分鐘 → `timeUp`；電腦上的人在窗格上方中斷這支手機（`remote.phoneTerminalEnd {phone, host}`，`room.rs` 記著每次打開）→ `closedOnComputer`，手機可以再打開。工作階段道別時先送 `ended`：電腦要睡 → `computerAsleep`，關掉遙控、登出、移除手機 → `switchOff`。
+- **按鍵與送出**：都走對話的有序工作，寫入前再查當下的五個開關、這次給的功能、這次打開還在、手機看到的代別就是終端機現在的與跟隨者的那一份（否則 `busy{terminalChanged}`）；電腦讀畫面（`tap` 的 hold）時等，最多 3 秒（`busy{screenBusy}`）。方向鍵照跟隨者那份畫面的游標鍵模式；`send` 是一次 bracketed paste，100 ms 後（同對話自己的打字）再查一次才按 Enter；程式沒開 bracketed paste 時 `busy{noPaste}`。同一個 `key` 一小時內回第一次的答案、不再貼。
+- **稽核**：`terminalOpen`（對話 id）；`terminalClose`（每次打開結束時一列，不論誰關的）；`terminalKeys` 的 `amount` 是按鍵數，每次打開累計、滿一分鐘後的下一次按鍵或關閉時寫一列；`terminalInterrupt` 每次 ⌃C 一列；`terminalSend` 的 `amount` 是字數級距（1：≤ 100、2：≤ 1,000、3：≤ 10,000、4：更多）。擋下的照 `audit_refusal` 記，寫入時被拒的也記。`remote.activity` 多一個可省略的 `amount`；`state.db` 的 `remote_audit.amount`（`0069_remote_terminal.sql`）。
+- **開關**：`Switches::can_terminal` 疊在完整訪問上（`grounded`、`changed` 缺完整訪問時回 `needs: canUseFullAccess`），打開要系統驗證（理由句「使用終端機」四種語言），鑰匙圈 `switches.terminal` 只在開著時寫，`state.db` 的 `remote_phones.can_terminal` 是副本；`remote_phones.features` 記手機最後一次 `computer.get` 拿到的功能字，`PairedPhone.hasTerminalApp` 照它。`remote.phoneSet` 的 `canUseTerminal`、`PairedPhone.canUseTerminal`。
+- **電腦看得到**：`ChatHost.phoneTerminals: [ChatHostPhone{phone, name, typedAt?}]`，打開與關閉時送 `chatHost.changed`；`typedAt` 是最近一次按鍵或送出，最多每秒更新一次，給窗格的「剛從…輸入」。
+- **權限卡交給終端機**：`Answer{Terminal}` 只給拿到 `chatTerminal` 的工作階段（`given.rs`），照 `check_in_mode` 要五個全開；交給服務時只為這一個指令在觀看者的權利加上 `terminal`（命令不帶 `viewer` 才加），回答照手機的檢視遮掉。
+- **測試**：`terminal/*_tests.rs`、`switches_terminal_tests.rs`；整條路在 `tests/remote_chats/terminal.rs`（`cm_daemon::testing::phone_terminals_last` 把 30 分鐘縮短）。
+- 擦掉的格子只留背景色：對照過 xterm 6 的 `InputHandler._eraseAttrData`（只留目前的背景色，前景與屬性都清掉），和 `cm-chat-screen` 一致。
 
 ## 已決定（2026-11-21）
 

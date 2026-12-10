@@ -219,6 +219,9 @@ struct SwitchesDocument {
     /// Written only while on, so that an older daemon still reads every other pairing.
     #[serde(default, skip_serializing_if = "is_false")]
     start_stop: bool,
+    /// Likewise.
+    #[serde(default, skip_serializing_if = "is_false")]
+    terminal: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -276,6 +279,7 @@ impl From<&PairedKeys> for PhoneDocument {
                 answer: phone.switches.can_answer,
                 full_access: phone.switches.can_full_access,
                 start_stop: phone.switches.can_start_stop,
+                terminal: phone.switches.can_terminal,
             }),
             signed_in_for_pairing: phone.signed_in_for_pairing,
         }
@@ -294,6 +298,7 @@ impl PhoneDocument {
                 can_answer: switches.answer,
                 can_full_access: switches.full_access,
                 can_start_stop: switches.start_stop,
+                can_terminal: switches.terminal,
             },
             _ => return Err(PairingsError::Invalid("switches")),
         };

@@ -432,6 +432,7 @@ mod tests {
             engine: cm_model::ChatEngine::App,
             chat: None,
             recovery: None,
+            phone_terminals: Vec::new(),
         };
         let changed = Event::ChatHostChanged(Box::new(host));
         assert_eq!(changed.instance(), Some(instance));

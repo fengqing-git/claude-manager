@@ -667,6 +667,9 @@ async fn run(
         Call::RemotePhoneSignOut(params) => reply::<method::RemotePhoneSignOut>(
             remote::phone_sign_out(daemon, params, client).await,
         ),
+        Call::RemotePhoneTerminalEnd(params) => reply::<method::RemotePhoneTerminalEnd>(
+            remote::phone_terminal_end(daemon, params, client).await,
+        ),
         Call::RemoteActivityList(params) => {
             reply::<method::RemoteActivityList>(remote::activity(daemon, params).await)
         }

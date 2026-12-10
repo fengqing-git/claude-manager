@@ -67,15 +67,24 @@ fn request(method: Method, body: &Value) -> ApiRequest {
 async fn carried_out(crews: &Arc<dyn Crews>, request: ApiRequest) -> ApiResponse {
     let keyed = keyed(&request).expect("a key");
     let method = request.method();
-    assert!(keyed.recall(crews, PHONE, method, false).await.is_none());
-    let response = act::carry_out(crews, request, false).await.expect("done");
+    assert!(
+        keyed
+            .recall(crews, PHONE, method, Sight::default())
+            .await
+            .is_none()
+    );
+    let response = act::carry_out(crews, request, Sight::default())
+        .await
+        .expect("done");
     keyed.keep(crews, PHONE, method, &response).await;
     response
 }
 
 async fn recalled(crews: &Arc<dyn Crews>, request: &ApiRequest) -> Result<ApiResponse, ApiError> {
     let keyed = keyed(request).expect("a key");
-    let again = keyed.recall(crews, PHONE, request.method(), false).await;
+    let again = keyed
+        .recall(crews, PHONE, request.method(), Sight::default())
+        .await;
     again.expect("it was kept")
 }
 
@@ -106,7 +115,12 @@ async fn a_goal_is_started_once_though_the_daemon_that_started_it_is_gone() {
         (PhoneId::from_bytes([8; 16]), Method::StartCrewGoal),
         (PHONE, Method::SendCrewGoal),
     ] {
-        assert!(keyed.recall(&crews, phone, method, false).await.is_none());
+        assert!(
+            keyed
+                .recall(&crews, phone, method, Sight::default())
+                .await
+                .is_none()
+        );
     }
 }
 

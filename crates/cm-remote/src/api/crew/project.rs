@@ -55,6 +55,19 @@ pub struct CrewProject {
     /// `crew2`: what of it runs on the computer, shown only, and how its worktrees are kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<Box<CrewWorkflow>>,
+    /// `crew3`: 駕駛員可以開新目標, its leads may open goals of their own (the computer's default
+    /// is on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads_open_goals: Option<bool>,
+    /// `crew3`: its leads open none while this many of its goals are open, 1 to
+    /// [`MAX_CREW_OPEN_GOALS`](crate::api::limits::MAX_CREW_OPEN_GOALS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_open_goals: Option<u32>,
+    /// `crew3`: folders its members may read without asking and never change, at most
+    /// [`MAX_CREW_READ_FOLDERS`](crate::api::limits::MAX_CREW_READ_FOLDERS); set only at the
+    /// computer, as each is a path.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_folders: Vec<CrewFolder>,
 }
 
 /// One member card: a duty and who does it.
@@ -279,9 +292,10 @@ pub struct CreateCrewProject {
 }
 
 /// `crew.updateProject`: what is given replaces what the project had; an empty `name` clears it.
-/// What runs on the computer (the hand-in, status, members' and machine commands) is set only
-/// there: a request that names one is refused. The fields marked `crew2` go only to a computer
-/// that serves `crew.inbox`.
+/// What runs on the computer (the hand-in, status, members', machine and dashboard commands) and
+/// the folders members may read are set only there: a request that names one is refused. The
+/// fields marked `crew2` go only to a computer that serves `crew.inbox`, those marked `crew3`
+/// only to one that gave `crew3`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateCrewProject {
@@ -301,6 +315,12 @@ pub struct UpdateCrewProject {
     /// `crew2`: worktrees made ahead for tasks to come, 0–3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spare_worktrees: Option<u32>,
+    /// `crew3`: as [`CrewProject::leads_open_goals`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads_open_goals: Option<bool>,
+    /// `crew3`: as [`CrewProject::max_open_goals`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_open_goals: Option<u32>,
 }
 
 /// `crew.deleteProject`: its goals, tasks and lineups go; folders and branches stay. The phone

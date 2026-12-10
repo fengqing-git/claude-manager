@@ -125,6 +125,22 @@ pub(crate) fn set_unseen<R: Runtime>(app: &AppHandle<R>, count: u32) {
     }
 }
 
+/// Every chat host, as listed after a snapshot, for the extra's row about phones at terminals.
+pub(crate) fn take_chat_hosts<R: Runtime>(app: &AppHandle<R>, hosts: &[cm_proto::ChatHost]) {
+    let Some(state) = app.try_state::<NativeState>() else {
+        return;
+    };
+    let is_changed = {
+        let mut inner = state.lock();
+        let before = inner.tray.phone_terminals.clone();
+        inner.tray.phone_terminals.take(hosts);
+        inner.tray.phone_terminals != before
+    };
+    if is_changed {
+        refresh(app, Update::Tray);
+    }
+}
+
 /// Rebuilds the menu bar extra, and the menu bar too when the language changed; then the Dock
 /// icon follows, since the extra may have come or gone.
 fn refresh<R: Runtime>(app: &AppHandle<R>, update: Update) {

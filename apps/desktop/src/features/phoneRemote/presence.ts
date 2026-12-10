@@ -15,10 +15,10 @@ export type PresenceProblem =
 
 /**
  * What asked the system to verify the person, which decides how the note says to try again:
- * making the add sheet's QR code, 「允許」 under a request, the full-access dialog, the phone
- * remote switch, or one of a phone's own switches.
+ * making the add sheet's QR code, 「允許」 under a request, the full-access or the terminal
+ * dialog, the phone remote switch, or one of a phone's own switches.
  */
-export type PresencePurpose = 'addPhone' | 'pair' | 'fullAccess' | 'enable' | 'switch';
+export type PresencePurpose = 'addPhone' | 'pair' | 'fullAccess' | 'terminal' | 'enable' | 'switch';
 
 /** What the status line under a switch, the request or in the full-access dialog says. */
 export type PresenceState =

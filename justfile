@@ -79,7 +79,7 @@ dev:
     just helper debug
     cd apps/desktop && CM_RUNTIME="${CM_RUNTIME-fake}" CM_SECRETS="${CM_SECRETS-memory}" pnpm tauri dev --config src-tauri/tauri.dev.conf.json
 
-# Build Claude Manager.app with its helpers, signed inside out (ad hoc unless CM_SIGN_IDENTITY)
+# Build Claude Manager.app with its helpers, signed inside out with the team's Developer ID (or CM_SIGN_IDENTITY)
 bundle:
     just _server-csp > /dev/null
     cargo build --release -p cm-cli -p cm-daemon -p cm-hostctl

@@ -12,7 +12,7 @@ use super::said::{said, said_to_lead};
 use crate::crew::person;
 use crate::remote::crew::Crews;
 use crate::remote::crew::view::folder;
-use crate::remote::crew::view::{View, account_from, new_member, pause, words, worker_from};
+use crate::remote::crew::view::{Sight, View, account_from, new_member, pause, words, worker_from};
 
 fn local_error(error: local::ApiError) -> ApiError {
     to_phone(&error)
@@ -21,9 +21,9 @@ fn local_error(error: local::ApiError) -> ApiError {
 pub(super) async fn carry_out(
     crews: &Arc<dyn Crews>,
     request: ApiRequest,
-    crew2: bool,
+    sight: Sight,
 ) -> Result<ApiResponse, ApiError> {
-    let view = crews.view().map_err(local_error)?.for_phone(crew2);
+    let view = crews.view().map_err(local_error)?.for_phone(sight);
     match request {
         ApiRequest::StartCrewGoal(_)
         | ApiRequest::OpenCrewGoal(_)
@@ -57,6 +57,8 @@ pub(super) async fn carry_out(
         | ApiRequest::SetCrewAgentChoice(_) => super::steer::carry_out(crews, &view, request)
             .await
             .unwrap_or_else(|| Err(unexpected())),
+        // A read that has the command run sooner.
+        ApiRequest::CrewDashboard(query) => super::third::dashboard(&view, query).await,
         _ => project(crews, &view, request).await,
     }
 }
@@ -302,8 +304,9 @@ async fn project(
                     member_read_folders: None,
                     machine_command: None,
                     dashboard_command: None,
-                    leads_open_goals: None,
-                    max_open_goals: None,
+                    // Switches and a number, not commands: only a session given `crew3` sends them.
+                    leads_open_goals: update.leads_open_goals,
+                    max_open_goals: update.max_open_goals,
                 })
                 .await
                 .map_err(local_error)?;

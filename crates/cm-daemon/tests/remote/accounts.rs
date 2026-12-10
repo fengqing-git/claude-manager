@@ -164,6 +164,7 @@ async fn a_phone_reads_the_accounts_hears_of_their_limits_and_stops_one_behind_i
             can_answer: None,
             can_use_full_access: None,
             can_start_stop: Some(true),
+            can_use_terminal: None,
         })
         .await
         .unwrap();

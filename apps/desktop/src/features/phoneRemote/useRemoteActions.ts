@@ -117,5 +117,7 @@ export function useRemoteActions() {
       turnOff.mutate(switchChange(phone, key, false)),
     grantFullAccess: (phone: PairedPhone) =>
       turnOn.mutateAsync(switchChange(phone, 'canUseFullAccess', true)),
+    grantTerminal: (phone: PairedPhone) =>
+      turnOn.mutateAsync(switchChange(phone, 'canUseTerminal', true)),
   };
 }

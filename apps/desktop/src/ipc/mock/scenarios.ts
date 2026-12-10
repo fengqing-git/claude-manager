@@ -20,6 +20,7 @@ import type { MockAuthorizationEnd, MockEngineCase, MockEngines } from './engine
 import { HOME, type MockInstance } from './fixtures';
 import type { MockHost } from './host';
 import type { Lifecycle } from './lifecycle';
+import type { MockPhoneTerminal, MockPhoneTerminals } from './phoneTerminals';
 import { reportProxyHealth } from './proxyChecks';
 import type { MockRemote, MockRemoteScenario } from './remote';
 import type { MockPresenceAnswer } from './remotePresence';
@@ -261,6 +262,13 @@ export interface MockScenarios {
    * verified, cancelled, failed, timed out, or nothing to verify with.
    */
   presenceAnswers(answer: MockPresenceAnswer): void;
+  /**
+   * The phone in use (with full access and the terminal turned on for it) opens every running
+   * chat tab's terminal and only looks, or types every few seconds in the preview; `off` ends it.
+   */
+  phoneAtTerminal(scenario: MockPhoneTerminal): void;
+  /** The phone at the terminals presses a key at each. */
+  phoneTypes(): void;
   /** How the account's two sign-ins stand (docs/engines.md). */
   engines(slot: number, which: MockEngineCase): void;
   /** How authorizations go from now on. */
@@ -295,6 +303,7 @@ export function createScenarios(
   chatHosts: MockChatHosts,
   tabChats: MockTabChats,
   engines: MockEngines,
+  phoneTerminals: MockPhoneTerminals,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -769,6 +778,12 @@ export function createScenarios(
     },
     presenceAnswers(answer) {
       remote.presenceAnswers(answer);
+    },
+    phoneAtTerminal(scenario) {
+      phoneTerminals.play(scenario);
+    },
+    phoneTypes() {
+      phoneTerminals.types();
     },
     engines(slot, which) {
       engines.play(slot, which);

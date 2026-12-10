@@ -931,6 +931,22 @@
       "skipUnavailable": "這段對話還不能略過問題",
       "reopen": "重新開啟對話"
     },
+    "phones": {
+      "label": "正在使用這個終端機的手機",
+      "watching": "「{name}」也在看這個終端機",
+      "typed": "剛從「{name}」輸入",
+      "chip": "「{name}」正在使用終端機",
+      "chipMany": "{count, plural, other {# 支手機}}正在使用終端機",
+      "end": "中斷",
+      "endLabel": "中斷「{name}」與這個終端機的連線",
+      "endHint": "手機可以再打開",
+      "switchOff": "不再允許",
+      "switchOffLabel": "不再允許「{name}」使用終端機",
+      "switchOffHint": "關掉這支手機的「使用終端機」",
+      "ended": "「{name}」已離開這個終端機",
+      "switchedOff": "已關掉「{name}」的終端機",
+      "switchedOffHint": "要再讓它使用，到「設定 › 手機」打開「使用終端機」。"
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "背景服務處理這段對話時出錯，正在重新接上…",

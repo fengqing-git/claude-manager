@@ -11,6 +11,7 @@ mod engines;
 mod pipes;
 mod plugins;
 mod process;
+mod programs;
 mod pty;
 mod setup;
 
@@ -78,6 +79,8 @@ pub(crate) struct FakeRuntime {
     stop_times: Mutex<HashMap<InstanceId, Duration>>,
     /// Accounts whose last stop was forced before it finished.
     forced: Mutex<HashSet<InstanceId>>,
+    /// The programs each account runs, which its stop ends.
+    programs: programs::Programs,
 }
 
 /// One simulated account.
@@ -97,11 +100,12 @@ pub(crate) struct FakeMachine {
 }
 
 /// The daemon's ends of a session: where input comes from, where output goes, and how the
-/// program is ended.
+/// program is ended; `ended` is dropped once it exited and was collected, or never started.
 pub(super) struct SessionEnds {
     pub(super) input: mpsc::Receiver<SessionInput>,
     pub(super) output: mpsc::Sender<SessionOutput>,
     pub(super) terminate: CancellationToken,
+    pub(super) ended: DropGuard,
 }
 
 impl FakeRuntime {
@@ -127,6 +131,7 @@ impl FakeRuntime {
             open_desktops: Mutex::new(HashMap::new()),
             stop_times: Mutex::new(HashMap::new()),
             forced: Mutex::new(HashSet::new()),
+            programs: programs::Programs::default(),
         }
     }
 
@@ -228,15 +233,18 @@ impl FakeAccount {
         })
     }
 
+    /// Like Linux's, the stop ends the programs that run in the account and is over once they
+    /// all ended, or once `force` says it may not wait any longer.
     pub(crate) async fn stop(&self, machine: FakeMachine, force: &CancellationToken) {
         drop(machine);
         self.setup.send_replace(None);
+        let programs = programs::all_ended(self.runtime.programs.end(self.id));
         let takes = lock(&self.runtime.stop_times)
             .get(&self.id)
             .copied()
             .unwrap_or(self.runtime.step);
         let is_forced = tokio::select! {
-            () = tokio::time::sleep(takes) => false,
+            ((), ()) = futures::future::join(tokio::time::sleep(takes), programs) => false,
             () = force.cancelled() => true,
         };
         let mut forced = lock(&self.runtime.forced);
@@ -305,6 +313,7 @@ impl FakeAccount {
             input: input_queue,
             output: output_queue,
             terminate: terminate.clone(),
+            ended: self.runtime.programs.add(self.id, terminate.clone()),
         };
         let engine = match request.program {
             Program::Claude { .. } => self.engine_env(instance, request),

@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use cm_chat_proto::limits::cut_bytes;
+use cm_chat_proto::limits::{cut_bytes, cut_chars};
 use cm_remote::api::{CrewText, mask_email};
 
 use crate::teams::secrets::marked;
@@ -90,6 +90,21 @@ impl Places {
         cut_bytes(&self.plain_words(text), most).to_owned()
     }
 
+    /// [`Self::plain`] on one line, without control, direction or zero-width characters, of at
+    /// most `most` characters.
+    pub(crate) fn plain_line(&self, text: &str, most: usize) -> String {
+        let line = self.plain_words(text);
+        let line = line.split(['\n', '\r']).next().unwrap_or_default();
+        let line: String = line.chars().filter(|c| !is_unseen(*c)).collect();
+        cut_chars(line.trim(), most).to_owned()
+    }
+
+    /// What a model wrote, cut to `most` bytes: places as a phone reads them, and each line that
+    /// looks like it holds a key, token or password replaced with `…`.
+    pub(crate) fn said(&self, text: &str, most: usize) -> String {
+        cut_bytes(&self.output(text), most).to_owned()
+    }
+
     /// What a command printed, or ran, as a tool's output reads: places as a phone reads them,
     /// and each line that looks like it holds a key, token or password left out, a private
     /// key's every line.
@@ -134,6 +149,15 @@ impl Places {
         }
         plain
     }
+}
+
+/// What shows as nothing, or turns the words around it.
+fn is_unseen(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            u32::from(character),
+            0xad | 0x61c | 0x180e | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2069 | 0xfeff
+        )
 }
 
 fn cut_text(whole: &str, most: usize) -> CrewText {

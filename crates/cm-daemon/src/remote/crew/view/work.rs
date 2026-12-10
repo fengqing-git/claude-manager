@@ -7,7 +7,8 @@ use cm_proto as local;
 use cm_remote::api as phone;
 use cm_remote::api::CrewCommandText;
 use cm_remote::api::limits::{
-    CREW_JOB_TAIL_BYTES, CREW_LINE_BYTES, CREW_PATH_BYTES, MAX_CREW_AGENT_ARGS, MAX_CREW_MACHINES,
+    CREW_JOB_TAIL_BYTES, CREW_LINE_BYTES, CREW_PATH_BYTES, MAX_CREW_AGENT_ARGS,
+    MAX_CREW_DISK_NAME_CHARS, MAX_CREW_DISKS, MAX_CREW_MACHINES,
 };
 use sha2::{Digest, Sha256};
 
@@ -78,8 +79,29 @@ fn tail(text: &str, most: usize) -> phone::CrewText {
     }
 }
 
+/// Disks by name alone: where this computer mounts one is not a phone's to read.
+fn shown_disks(places: &Places, disks: &[local::CrewDisk]) -> Vec<phone::CrewDisk> {
+    disks
+        .iter()
+        .take(MAX_CREW_DISKS)
+        .map(|disk| phone::CrewDisk {
+            name: places.plain_line(&disk.name, MAX_CREW_DISK_NAME_CHARS),
+            free_bytes: disk.free_bytes,
+            total_bytes: disk.total_bytes,
+            has_project: disk.has_project,
+            is_network: disk.is_network,
+            is_low: disk.is_low,
+        })
+        .collect()
+}
+
 impl View {
+    /// What a phone with `crew2` reads of it; a phone with `crew3` reads it whole.
     pub(crate) fn job(&self, job: &local::CrewJob) -> phone::CrewJob {
+        self.shown_to_crew2(self.job_made(job))
+    }
+
+    fn job_made(&self, job: &local::CrewJob) -> phone::CrewJob {
         let local::CrewJob {
             id,
             project,
@@ -92,8 +114,8 @@ impl View {
             started_at,
             ended_at,
             tail: printed,
-            // Of this computer's only.
-            pid: _,
+            pid,
+            // Where on this computer: never a phone's to read.
             log: _,
         } = job;
         let worktree = task
@@ -115,11 +137,17 @@ impl View {
             tail: printed
                 .as_deref()
                 .map(|printed| tail(&places.output(printed), CREW_JOB_TAIL_BYTES)),
+            pid: pid.filter(|_| *state == local::CrewJobState::Running),
         }
     }
 
     /// What the project's status command said is read as untrusted words.
+    /// What a phone with `crew2` reads of it; a phone with `crew3` reads it whole.
     pub(crate) fn machines(&self, machines: &local::CrewMachines) -> phone::CrewMachines {
+        self.shown_to_crew2(self.machines_made(machines))
+    }
+
+    fn machines_made(&self, machines: &local::CrewMachines) -> phone::CrewMachines {
         let local::CrewMachines {
             project,
             build_slots,
@@ -127,9 +155,8 @@ impl View {
             problem,
             checked_at,
             has_command,
-            // Only at the computer.
-            chats: _,
-            disks: _,
+            chats,
+            disks,
         } = machines;
         let places = self.places_in(project);
         let label = |label: &str| places.plain(label, MAX_LABEL_BYTES);
@@ -180,6 +207,7 @@ impl View {
                         .take(MAX_SLOT_USES)
                         .map(entry)
                         .collect(),
+                    disks: shown_disks(&places, &machine.disks),
                 })
                 .collect(),
             problem: problem
@@ -187,6 +215,12 @@ impl View {
                 .map(|problem| places.plain(problem, CREW_LINE_BYTES)),
             checked_at: *checked_at,
             has_command: *has_command,
+            chats: chats.map(|chats| phone::CrewChatSeats {
+                in_use: chats.in_use,
+                limit: chats.limit,
+                waiting: chats.waiting,
+            }),
+            disks: shown_disks(&places, disks),
         }
     }
 

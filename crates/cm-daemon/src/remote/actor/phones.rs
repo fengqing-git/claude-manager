@@ -370,6 +370,10 @@ impl Actor {
     }
 }
 
+/// How `computer.get` words [`cm_remote::api::PhoneFeature::ChatTerminal`], as a phone's row
+/// keeps what it asked for.
+pub(super) const TERMINAL_FEATURE: &str = "chatTerminal";
+
 pub(super) fn new_row(
     phone: PhoneId,
     device: cm_remote::DeviceId,
@@ -390,6 +394,8 @@ pub(super) fn new_row(
         can_answer: true,
         can_full_access: false,
         can_start_stop: false,
+        can_terminal: false,
+        features: Vec::new(),
         notify_needs_you: true,
         notify_finished: true,
         notify_failed: true,

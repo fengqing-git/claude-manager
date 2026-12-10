@@ -124,6 +124,44 @@ fn is_version(version: &str) -> bool {
         && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
+/// `crew.tasks` as the first two versions read it.
+pub(super) fn tasks_query(query: &CrewTasksQuery) -> Result<(), ApiError> {
+    check(query.project.is_some() || query.goal.is_some(), "project")?;
+    query.project.as_deref().map_or(Ok(()), project)?;
+    query.goal.as_deref().map_or(Ok(()), goal)?;
+    query
+        .member
+        .as_deref()
+        .map_or(Ok(()), |id| member("member", id))?;
+    line("text", query.text.as_deref())?;
+    cursor(query.after.as_deref())?;
+    limit(query.limit, CREW_TASKS_PAGE)
+}
+
+/// `crew.updateProject` as the first two versions read it.
+pub(super) fn project_update(update: &UpdateCrewProject) -> Result<(), ApiError> {
+    project(&update.project)?;
+    line("name", update.name.as_deref())?;
+    if let Some(ids) = &update.folders {
+        check(!ids.is_empty(), "folders")?;
+        folders(ids)?;
+    }
+    if let Some(capacities) = &update.capacities {
+        if capacities.len() > MAX_CREW_CAPACITIES {
+            return Err(ApiError::too_large("capacities", MAX_CREW_CAPACITIES));
+        }
+        for capacity in capacities {
+            line("capacities", Some(&capacity.name))?;
+        }
+    }
+    check(
+        update
+            .spare_worktrees
+            .is_none_or(|spare| spare <= MAX_CREW_SPARE_WORKTREES),
+        "spareWorktrees",
+    )
+}
+
 /// Reads the body as the type says, then holds it to `check`.
 macro_rules! reads {
     ($($request:ty { $name:ident => $check:expr })*) => {$(
@@ -180,15 +218,6 @@ reads! {
     } }
     StopCrewGoal { stop => goal(&stop.goal) }
     LandCrewGoal { land => goal(&land.goal) }
-    CrewTasksQuery { query => {
-        check(query.project.is_some() || query.goal.is_some(), "project")?;
-        query.project.as_deref().map_or(Ok(()), project)?;
-        query.goal.as_deref().map_or(Ok(()), goal)?;
-        query.member.as_deref().map_or(Ok(()), |id| member("member", id))?;
-        line("text", query.text.as_deref())?;
-        cursor(query.after.as_deref())?;
-        limit(query.limit, CREW_TASKS_PAGE)
-    } }
     GetCrewTask { get => task(&get.task) }
     CrewTaskTextQuery { query => task(&query.task) }
     CrewTranscriptQuery { query => {
@@ -237,26 +266,6 @@ reads! {
         line("name", create.name.as_deref())?;
         check(!create.folders.is_empty(), "folders")?;
         folders(&create.folders)
-    } }
-    UpdateCrewProject { update => {
-        project(&update.project)?;
-        line("name", update.name.as_deref())?;
-        if let Some(ids) = &update.folders {
-            check(!ids.is_empty(), "folders")?;
-            folders(ids)?;
-        }
-        if let Some(capacities) = &update.capacities {
-            if capacities.len() > MAX_CREW_CAPACITIES {
-                return Err(ApiError::too_large("capacities", MAX_CREW_CAPACITIES).into());
-            }
-            for capacity in capacities {
-                line("capacities", Some(&capacity.name))?;
-            }
-        }
-        check(
-            update.spare_worktrees.is_none_or(|spare| spare <= MAX_CREW_SPARE_WORKTREES),
-            "spareWorktrees",
-        )
     } }
     DeleteCrewProject { delete => project(&delete.project) }
     AddCrewMember { add => {

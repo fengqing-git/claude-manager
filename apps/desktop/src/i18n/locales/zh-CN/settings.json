@@ -238,11 +238,22 @@
       "fullAccessNote": "可以让 Claude 无需确认就运行命令：切换到“自动”或“完全访问权限”，或在批准时选择“始终允许”。也可以改变对话：发送斜杠命令、切换推理强度、快速模式与输出风格、回退与分叉、开始子对话、新建或移除 worktree。也可以指挥协作：对驾驶员与成员说话、派工、合并、批准成员的命令、修改项目与成员、清理旧版 worktree。也可以删除对话（删除后无法恢复）。",
       "canStartStop": "启动与停止账号",
       "canStartStopNote": "可以启动停着的账号，或停止运行中的账号。停止会中断那个账号里进行中的对话，手机会先说有几段并请你确认。",
+      "canUseTerminal": "使用终端",
+      "terminalNote": "可以查看与操作这台电脑上对话的终端：按键、整段发送文字，能运行任何命令，也能切换到跳过权限的模式。每次打开都要在手机上用 Face ID、指纹或手机密码确认。",
       "fullAccess": {
         "title": "要让“{name}”使用完全访问权限吗？",
         "body": "这部手机可以把对话切换到“自动”或“完全访问权限”并在其中继续，也可以在批准时选择“始终允许”；Claude 会无需确认就修改文件、运行命令。它也可以发送斜杠命令、切换推理强度、快速模式与输出风格，回退或分叉对话，开始子对话，新建或移除 worktree。它也可以指挥协作：对驾驶员与成员说话、派工、合并任务、批准成员要运行的命令、修改项目与成员、清理旧版 worktree，驾驶员与成员会照做。它也可以删除对话（删除后无法恢复）。",
         "confirm": "开启完全访问权限",
         "granted": "已让“{name}”使用完全访问权限"
+      },
+      "terminal": {
+        "title": "要让“{name}”使用终端吗？",
+        "sameTerminal": "看到并操作这台电脑上同一个终端：按键、整段发送文字。",
+        "anyCommand": "可以运行任何命令，也能切换到跳过权限的模式。",
+        "everyTime": "每次打开都要在手机上用 Face ID、指纹或手机密码确认。",
+        "sameSize": "不会改变这台电脑上终端的大小。",
+        "confirm": "开启终端",
+        "granted": "已让“{name}”使用终端"
       },
       "activity": {
         "title": "最近的操作",
@@ -305,7 +316,14 @@
           "crewJob": "停止协作的后台作业",
           "crewApprove": "批准或拒绝成员的命令",
           "crewWorktree": "移除或清理协作的 worktree",
-          "crewAgent": "修改本机 agent 的模型或强度"
+          "crewAgent": "修改本机 agent 的模型或强度",
+          "crewApproveAlways": "批准成员的命令，本任务内同样的命令都允许",
+          "crewDashboard": "立即读取项目的仪表板",
+          "terminalOpen": "打开终端",
+          "terminalClose": "关闭终端",
+          "terminalKeys": "在终端按键",
+          "terminalSend": "发送文字到终端",
+          "terminalInterrupt": "在终端中断运行"
         }
       },
       "remove": {
@@ -362,6 +380,7 @@
         "busyHint": "请先在那个窗口完成或取消验证。",
         "againPair": "要添加这部手机，请再点一次“允许”。",
         "againFullAccess": "要开启，请再点一次“开启完全访问权限”。",
+        "againTerminal": "要开启，请再点一次“开启终端”。",
         "againAddPhone": "要添加手机，请再按一次“重试”。",
         "againEnable": "要打开手机遥控，请再点一次开关。",
         "againSwitch": "要开启，请再点一次开关。",
@@ -380,7 +399,9 @@
       "needs": {
         "send": "需要先打开“发送消息”。",
         "answer": "需要先打开“回答批准与提问”。",
-        "sendAndAnswer": "需要先打开“发送消息”和“回答批准与提问”。"
+        "sendAndAnswer": "需要先打开“发送消息”和“回答批准与提问”。",
+        "fullAccess": "终端可以做的事比完全访问权限更多，需要先打开“使用完全访问权限”。",
+        "terminalApp": "这部手机的 App 需要更新才能使用终端。"
       },
       "alsoOff": {
         "answer": "也关闭了“回答批准与提问”",
@@ -390,12 +411,18 @@
         "answerAndStartStop": "也关闭了“回答批准与提问”和“启动与停止账号”",
         "all": "也关闭了“回答批准与提问”、“使用完全访问权限”和“启动与停止账号”",
         "viewOnly": "“{name}”现在只能查看。",
-        "needsAnswer": "完全访问权限需要先打开“回答批准与提问”。"
+        "needsAnswer": "完全访问权限需要先打开“回答批准与提问”。",
+        "terminal": "也关闭了“使用终端”",
+        "fullAccessAndTerminal": "也关闭了“使用完全访问权限”和“使用终端”",
+        "answerFullAccessAndTerminal": "也关闭了“回答批准与提问”、“使用完全访问权限”和“使用终端”",
+        "allAndTerminal": "也关闭了“回答批准与提问”、“使用完全访问权限”、“使用终端”和“启动与停止账号”",
+        "needsFullAccess": "终端需要先打开“使用完全访问权限”。"
       },
       "level": {
         "send": "可发送消息",
         "sendAndAnswer": "可发送消息与回答",
         "fullAccess": "完全访问权限",
+        "terminal": "完全访问权限与终端",
         "withStartStop": "{level}、可启停账号"
       }
     },

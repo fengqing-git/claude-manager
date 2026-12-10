@@ -16,7 +16,7 @@ use cm_remote::api::{
 use super::errors::to_phone;
 use super::fit;
 use crate::remote::crew::Crews;
-use crate::remote::crew::view::{View, pause, worker_from};
+use crate::remote::crew::view::{Sight, View, pause, words, worker_from};
 
 /// Tasks that wait for the person an overview lists; a computer with more lists the longest
 /// waiting.
@@ -26,11 +26,11 @@ const MAX_NEEDING: usize = 200;
 pub(super) async fn answer(
     crews: &Arc<dyn Crews>,
     request: ApiRequest,
-    crew2: bool,
+    sight: Sight,
 ) -> Option<Result<ApiResponse, ApiError>> {
     Some(match request {
-        ApiRequest::CrewGoals(query) => goals(crews, crew2, &query).map(ApiResponse::CrewGoals),
-        ApiRequest::CrewGoal(get) => view(crews, crew2).and_then(|view| {
+        ApiRequest::CrewGoals(query) => goals(crews, sight, &query).map(ApiResponse::CrewGoals),
+        ApiRequest::CrewGoal(get) => view(crews, sight).and_then(|view| {
             let goal = view
                 .crew
                 .goal_view(&get.goal)
@@ -38,12 +38,12 @@ pub(super) async fn answer(
             Ok(ApiResponse::CrewGoal(view.goal(&goal)))
         }),
         ApiRequest::CrewTasks(query) => {
-            tasks(crews, crew2, query).await.map(ApiResponse::CrewTasks)
+            tasks(crews, sight, query).await.map(ApiResponse::CrewTasks)
         }
-        ApiRequest::CrewTaskDetail(get) => detail(crews, crew2, &get.task).await,
-        ApiRequest::CrewTaskText(query) => text(crews, crew2, &query).await,
-        ApiRequest::CrewTranscript(query) => transcript(crews, crew2, query).await,
-        ApiRequest::CrewHandbook(get) => view(crews, crew2).and_then(|view| {
+        ApiRequest::CrewTaskDetail(get) => detail(crews, sight, &get.task).await,
+        ApiRequest::CrewTaskText(query) => text(crews, sight, &query).await,
+        ApiRequest::CrewTranscript(query) => transcript(crews, sight, query).await,
+        ApiRequest::CrewHandbook(get) => view(crews, sight).and_then(|view| {
             let handbook = view
                 .crew
                 .handbook(&get.project)
@@ -55,33 +55,33 @@ pub(super) async fn answer(
                 project: query.project,
                 member: query.member,
             };
-            picture(crews, crew2, target, query.version).await
+            picture(crews, sight, target, query.version).await
         }
         ApiRequest::CrewHostUsage(_) => crews
             .host_usage()
             .await
             .map(|usage| ApiResponse::CrewHostUsage(crate::remote::crew::view::host_usage(&usage)))
             .map_err(|error| to_phone(&error)),
-        ApiRequest::CrewLineups(query) => lineups(crews, crew2, &query.project).await,
-        ApiRequest::CrewFolders(_) => folders(crews, crew2).await,
-        ApiRequest::CrewChoices(query) => choices(crews, crew2, &query.worker).await,
-        request => return super::look::answer(crews, request, crew2).await,
+        ApiRequest::CrewLineups(query) => lineups(crews, sight, &query.project).await,
+        ApiRequest::CrewFolders(_) => folders(crews, sight).await,
+        ApiRequest::CrewChoices(query) => choices(crews, sight, &query.worker).await,
+        request => return super::look::answer(crews, request, sight).await,
     })
 }
 
-fn view(crews: &Arc<dyn Crews>, crew2: bool) -> Result<View, ApiError> {
+fn view(crews: &Arc<dyn Crews>, sight: Sight) -> Result<View, ApiError> {
     crews
         .view()
-        .map(|view| view.for_phone(crew2))
+        .map(|view| view.for_phone(sight))
         .map_err(|error| to_phone(&error))
 }
 
 /// All of 協作 as it is now.
 pub(super) async fn overview(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
 ) -> Result<CrewOverview, ApiError> {
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let crew = &view.crew;
     let projects = crew.projects();
     let workers = crew.workers().await.map_err(|error| to_phone(&error))?;
@@ -123,10 +123,10 @@ pub(super) async fn overview(
 /// A goal is its own place in the list: the next page begins after it.
 fn goals(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     query: &CrewGoalsQuery,
 ) -> Result<CrewGoalPage, ApiError> {
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let mut listed = view
         .crew
         .goals(&query.project)
@@ -168,10 +168,10 @@ fn goals(
 /// Fewer tasks when the page would not fit, its `next` then the crew's own for what it left.
 async fn tasks(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     query: cm_remote::api::CrewTasksQuery,
 ) -> Result<CrewTaskPage, ApiError> {
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let mut limit = page_limit(query.limit, CREW_TASKS_PAGE);
     loop {
         let asked = CrewTasksQuery {
@@ -180,7 +180,8 @@ async fn tasks(
             member: query.member.clone(),
             text: query.text.clone(),
             closed: query.closed,
-            result: None,
+            // Only a session given `crew3` was let ask by result.
+            result: query.result.and_then(words::task_result_from),
             after: query.after.clone(),
             limit: Some(limit),
         };
@@ -201,8 +202,8 @@ async fn tasks(
     }
 }
 
-async fn detail(crews: &Arc<dyn Crews>, crew2: bool, task: &str) -> Result<ApiResponse, ApiError> {
-    let view = view(crews, crew2)?;
+async fn detail(crews: &Arc<dyn Crews>, sight: Sight, task: &str) -> Result<ApiResponse, ApiError> {
+    let view = view(crews, sight)?;
     let detail = view
         .crew
         .task_detail(task)
@@ -215,10 +216,10 @@ async fn detail(crews: &Arc<dyn Crews>, crew2: bool, task: &str) -> Result<ApiRe
 
 async fn text(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     query: &CrewTaskTextQuery,
 ) -> Result<ApiResponse, ApiError> {
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let (task, spec, report) = view
         .crew
         .task_texts(&query.task)
@@ -240,10 +241,10 @@ async fn text(
 
 async fn transcript(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     query: CrewTranscriptQuery,
 ) -> Result<ApiResponse, ApiError> {
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let task = view
         .crew
         .task_view(&query.task)
@@ -269,10 +270,10 @@ async fn transcript(
 
 async fn lineups(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     project: &str,
 ) -> Result<ApiResponse, ApiError> {
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let listed = view
         .crew
         .lineups(project)
@@ -287,8 +288,8 @@ async fn lineups(
     })))
 }
 
-async fn folders(crews: &Arc<dyn Crews>, crew2: bool) -> Result<ApiResponse, ApiError> {
-    let view = view(crews, crew2)?;
+async fn folders(crews: &Arc<dyn Crews>, sight: Sight) -> Result<ApiResponse, ApiError> {
+    let view = view(crews, sight)?;
     let shared = crews
         .shared_folders()
         .await
@@ -304,11 +305,11 @@ async fn folders(crews: &Arc<dyn Crews>, crew2: bool) -> Result<ApiResponse, Api
 
 async fn choices(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     worker: &cm_remote::api::CrewWorkerRef,
 ) -> Result<ApiResponse, ApiError> {
     // Read first, so that a crew that could not be read says so.
-    view(crews, crew2)?;
+    view(crews, sight)?;
     let worker = worker_from(worker).ok_or(ApiError::NotFound {
         what: Missing::Worker,
     })?;
@@ -322,13 +323,13 @@ async fn choices(
 /// A member's picture made small, unless the phone has its version.
 async fn picture(
     crews: &Arc<dyn Crews>,
-    crew2: bool,
+    sight: Sight,
     target: CrewMemberTarget,
     version: Option<String>,
 ) -> Result<ApiResponse, ApiError> {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
-    let view = view(crews, crew2)?;
+    let view = view(crews, sight)?;
     let found = view
         .crew
         .member_image(target)

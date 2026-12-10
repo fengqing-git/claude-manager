@@ -124,6 +124,7 @@ fn the_switches_and_the_off_switch_round_trip_with_the_keys() {
         can_answer: true,
         can_full_access: true,
         can_start_stop: false,
+        can_terminal: false,
     };
     keys.signed_in_for_pairing = true;
     pairings.phones.insert(phone, keys);
@@ -175,6 +176,41 @@ fn the_switch_to_start_and_stop_is_kept_only_while_on() {
     );
 }
 
+/// The terminal's switch too, so that a daemon from before it reads every pairing but the one
+/// that has it on: that one it cannot read, rather than read it with less than it says.
+#[test]
+fn the_switch_for_the_terminal_is_kept_only_while_on() {
+    let mut pairings = Pairings::create("user-1".to_owned()).unwrap();
+    let phone = Uuid::new_v4();
+    let mut keys = paired(7);
+    keys.switches = Switches {
+        can_full_access: true,
+        can_terminal: true,
+        ..Switches::NEW_PHONE
+    };
+    pairings.phones.insert(phone, keys);
+    let encoded = pairings.encode().unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+    assert_eq!(
+        document["phones"][phone.to_string()]["switches"]["terminal"],
+        true
+    );
+    assert!(
+        Pairings::decode(&encoded).unwrap().phones[&phone]
+            .switches
+            .can_terminal
+    );
+    if let Some(keys) = pairings.phones.get_mut(&phone) {
+        keys.switches.can_terminal = false;
+    }
+    let document: serde_json::Value = serde_json::from_slice(&pairings.encode().unwrap()).unwrap();
+    assert!(
+        document["phones"][phone.to_string()]["switches"]
+            .get("terminal")
+            .is_none()
+    );
+}
+
 /// A document from before the switches were kept here grants sending only, whatever the
 /// database says; a newer one without them is not one of ours.
 #[test]
@@ -187,6 +223,7 @@ fn a_first_version_document_grants_no_more_than_sending() {
         can_answer: true,
         can_full_access: true,
         can_start_stop: true,
+        can_terminal: true,
     };
     pairings.phones.insert(phone, keys);
     let mut document: serde_json::Value =

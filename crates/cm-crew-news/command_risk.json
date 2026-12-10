@@ -1,0 +1,19 @@
+{
+  "about": "What a command the person sets reads as, word by word, to say what of it crew members can change: the app's commandRisk.ts and the phone's core read this one table.",
+  "operators": ";|&()<>",
+  "scriptExtensions": [
+    "sh", "bash", "zsh", "command", "py", "rb", "js", "mjs", "cjs", "ts", "mts", "pl", "php",
+    "ps1", "bat", "cmd"
+  ],
+  "runners": [
+    "make", "gmake", "npm", "pnpm", "yarn", "just", "task", "rake", "cargo", "gradle", "mvn",
+    "composer", "poetry", "tox", "nox", "mage"
+  ],
+  "shells": ["sh", "bash", "zsh", "dash"],
+  "git": ["git", "gh"],
+  "taskCommands": { "bun": "run", "deno": "task" },
+  "interpreters": [
+    "python", "python3", "node", "ruby", "perl", "php", "deno", "bun", "tsx", "ts-node", "pwsh",
+    "powershell"
+  ]
+}

@@ -23,6 +23,12 @@ pub enum PhoneCapability {
     /// Start and stop the account's Linux from the phone. Stopping ends what runs there, so it
     /// is a switch of its own, off until the person turns it on; it needs the switch to send.
     StartStop,
+    /// See a conversation's terminal, press keys in it and paste text into it
+    /// (`chatTerminal.*`), and move a permission card to it. One can do there anything full
+    /// access allows and more (run any command, switch to `bypass`), so it builds on full access:
+    /// the computer keeps it off while full access is. Only a phone given
+    /// [`PhoneFeature::ChatTerminal`](super::PhoneFeature::ChatTerminal) is told of it.
+    ChatTerminal,
     /// One a newer computer added.
     #[serde(other)]
     Unknown,
@@ -46,6 +52,7 @@ impl PhoneCapabilities {
             PhoneCapability::Answer,
             PhoneCapability::FullAccess,
             PhoneCapability::StartStop,
+            PhoneCapability::ChatTerminal,
         ])
     }
 
@@ -130,6 +137,14 @@ pub(crate) const START_STOP: &[PhoneCapability] = &[
     PhoneCapability::Send,
     PhoneCapability::StartStop,
 ];
+/// A conversation's terminal: every switch that acts on a conversation, and the terminal's own.
+pub(crate) const CHAT_TERMINAL: &[PhoneCapability] = &[
+    PhoneCapability::View,
+    PhoneCapability::Send,
+    PhoneCapability::Answer,
+    PhoneCapability::FullAccess,
+    PhoneCapability::ChatTerminal,
+];
 pub(crate) const ANSWER_WITH_FULL_ACCESS: &[PhoneCapability] = &[
     PhoneCapability::View,
     PhoneCapability::Answer,
@@ -163,6 +178,7 @@ mod tests {
             SEND_AND_ANSWER,
             SEND_AND_ANSWER_WITH_FULL_ACCESS,
             ANSWER_WITH_FULL_ACCESS,
+            CHAT_TERMINAL,
         ] {
             assert_eq!(needed.first(), Some(&PhoneCapability::View));
             assert_eq!(blind.missing(needed), Some(PhoneCapability::View));
@@ -188,8 +204,28 @@ mod tests {
                 PhoneCapability::View,
                 PhoneCapability::Answer,
                 PhoneCapability::FullAccess,
-                PhoneCapability::StartStop
+                PhoneCapability::StartStop,
+                PhoneCapability::ChatTerminal,
             ])
+        );
+    }
+
+    #[test]
+    fn the_terminal_needs_every_switch_that_acts_and_its_own() {
+        assert!(!PhoneCapabilities::default().contains(PhoneCapability::ChatTerminal));
+        let without_full_access = PhoneCapabilities::all().without(PhoneCapability::FullAccess);
+        assert_eq!(
+            without_full_access.missing(CHAT_TERMINAL),
+            Some(PhoneCapability::FullAccess)
+        );
+        let full_access = PhoneCapabilities::default().with(PhoneCapability::FullAccess);
+        assert_eq!(
+            full_access.missing(CHAT_TERMINAL),
+            Some(PhoneCapability::ChatTerminal)
+        );
+        assert_eq!(
+            serde_json::to_value(PhoneCapability::ChatTerminal).unwrap(),
+            "chatTerminal"
         );
     }
 

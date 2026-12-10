@@ -92,8 +92,8 @@ use crate::port_forward::{
 use crate::proxy::{DraftProxy, ProxyCheck, ProxyLink, ProxyLinkPreview};
 use crate::remote::{
     AnswerPairing, PairedPhone, PairedPhoneRemoved, PairingQr, PairingView, PhoneNoticeTarget,
-    RemoteActivity, RemoteActivityQuery, RemoteStatus, RemovePairedPhone, SetRemoteEnabled,
-    UpdatePairedPhone,
+    PhoneTerminalTarget, RemoteActivity, RemoteActivityQuery, RemoteStatus, RemovePairedPhone,
+    SetRemoteEnabled, UpdatePairedPhone,
 };
 use crate::share_page::{
     SetSharePageEnabled, SetSharePageExpiry, SharePage, SharePageTarget, SharePages,
@@ -660,6 +660,9 @@ methods! {
     /// Has the server sign out the phone a notice names, removing it here first if it is
     /// paired; the notice stays while the server has not.
     "remote.phoneSignOut" => RemotePhoneSignOut(PhoneNoticeTarget) -> PairedPhoneRemoved;
+    /// Ends one phone's look at a chat host's terminal: its stream ends with `closedOnComputer`,
+    /// and the phone may open it again. Nothing happens when it has none open there.
+    "remote.phoneTerminalEnd" => RemotePhoneTerminalEnd(PhoneTerminalTarget) -> ();
 }
 
 methods! {
@@ -834,6 +837,10 @@ mod tests {
             ("remote.activity", json!({"phone": "p1", "limit": 20})),
             ("remote.noticeDismiss", json!({"device": "d1"})),
             ("remote.phoneSignOut", json!({"device": "d1"})),
+            (
+                "remote.phoneTerminalEnd",
+                json!({"phone": "p1", "host": "h1"}),
+            ),
         ];
         for (method, params) in cases {
             let call = Call::decode(method, params).unwrap();

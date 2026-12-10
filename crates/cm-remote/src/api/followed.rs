@@ -8,6 +8,7 @@ use super::conversation::ChatWatch;
 use super::crew::{CrewChange, CrewFollowing, CrewTaskEvents, FollowCrewTask};
 use super::event::{ApiEvent, ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
 use super::list::{ListChanges, WatchList};
+use super::terminal::{ResyncChatTerminal, TerminalEvent};
 use crate::channel::{Event, SubscriptionId};
 use crate::rpc::{EventOrder, Subscriptions};
 
@@ -33,6 +34,8 @@ enum Stream {
     List(WatchList),
     /// A conversation's panel, as last asked.
     Panel(WatchChatPanel),
+    /// A terminal, by its id.
+    Terminal(String),
 }
 
 struct ChatPosition {
@@ -46,6 +49,11 @@ struct ChatPosition {
 
 pub(crate) enum Observed {
     Deliver(ApiEvent),
+    /// An event of a terminal's, which names it.
+    Terminal {
+        terminal: String,
+        event: TerminalEvent,
+    },
     Resync(Resync),
     Drop,
 }
@@ -64,6 +72,8 @@ pub(crate) enum Resync {
     List(WatchList),
     /// `chat.watchPanel` again, then `chat.panel`.
     Panel(WatchChatPanel),
+    /// `chatTerminal.resync`, then a fresh `screen` on the stream.
+    Terminal(ResyncChatTerminal),
 }
 
 impl ChatPosition {
@@ -183,6 +193,24 @@ impl Followed {
         self.drop_streams(|stream| matches!(stream, Stream::CrewTask(one) if one == task));
     }
 
+    /// Follows a terminal's stream from `sequence`: when `chatTerminal.open` answers, and again
+    /// when `chatTerminal.resync` does.
+    pub(crate) fn follow_terminal(
+        &mut self,
+        terminal: String,
+        subscription: SubscriptionId,
+        sequence: u64,
+    ) {
+        self.unfollow_terminal(&terminal);
+        self.streams
+            .insert(subscription, Stream::Terminal(terminal));
+        self.order.track(subscription, sequence);
+    }
+
+    pub(crate) fn unfollow_terminal(&mut self, terminal: &str) {
+        self.drop_streams(|stream| matches!(stream, Stream::Terminal(one) if one == terminal));
+    }
+
     fn drop_streams(&mut self, is_dropped: impl Fn(&Stream) -> bool) {
         let dropped: Vec<SubscriptionId> = self
             .streams
@@ -264,6 +292,20 @@ impl Followed {
             }
             (EventOrder::Gap { .. }, Stream::Panel(watch)) => {
                 Observed::Resync(Resync::Panel(watch.clone()))
+            }
+            (EventOrder::Deliver, Stream::Terminal(terminal)) => {
+                let terminal = terminal.clone();
+                let event = serde_json::from_slice(&event.body).unwrap_or(TerminalEvent::Unknown);
+                // Nothing follows an end.
+                if event.is_ended() {
+                    self.unfollow_terminal(&terminal);
+                }
+                Observed::Terminal { terminal, event }
+            }
+            (EventOrder::Gap { .. }, Stream::Terminal(terminal)) => {
+                Observed::Resync(Resync::Terminal(ResyncChatTerminal {
+                    terminal: terminal.clone(),
+                }))
             }
             (EventOrder::Duplicate | EventOrder::AwaitingResend | EventOrder::Unknown, _) => {
                 Observed::Drop

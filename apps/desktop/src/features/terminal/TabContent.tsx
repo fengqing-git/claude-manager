@@ -16,6 +16,8 @@ import { EnginePanel } from '@/features/engines/EnginePanel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { actionsFor } from '@/features/errors/errorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
+import { PhoneTerminalBar } from '@/features/phoneRemote/PhoneTerminalBar';
+import { useTabHost } from '@/features/phoneRemote/phonesAtTerminal';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { SetupChecklist } from '@/features/workspace/SetupChecklist';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
@@ -60,6 +62,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const pane = useChatStore((state) => state.chats[tab.id]?.pane);
   const chatPhase = useChatStore((state) => state.chats[tab.id]?.phase);
   const recovery = useHostRecovery(tab.id);
+  const hostId = useTabHost(tab.id);
   const refusal = useEngineRefusal(tab);
   const showsChat = pane === 'chat' && tab.phase === 'ready';
   const isChatComing = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
@@ -158,13 +161,18 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       >
         <TerminalView tab={tab} view={view} />
       </div>
-      {tab.chat && !showsChat && tab.phase !== 'exited' && (
-        <TerminalChatBar
-          tabId={tab.id}
-          onReopen={() => void reopenAfterFailure(tab.id, targetOf())}
-        />
-      )}
       {showsChat && <ChatView tabId={tab.id} folder={tab.title} />}
+      {tab.chat && !showsChat && tab.phase !== 'exited' && (
+        // Over the terminal, never taking room from it: a new size would redraw it. The chat
+        // says which phones are at the terminal in the tab's bar instead (PhoneTerminalChip).
+        <div className={styles.bars}>
+          <PhoneTerminalBar host={hostId} />
+          <TerminalChatBar
+            tabId={tab.id}
+            onReopen={() => void reopenAfterFailure(tab.id, targetOf())}
+          />
+        </div>
+      )}
       {isChatComing && !waiting && (
         <div className={styles.overlay}>
           <div className={styles.connecting}>

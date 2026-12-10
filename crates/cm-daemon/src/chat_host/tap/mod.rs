@@ -117,6 +117,12 @@ impl Tap {
             .send_if_modified(|held| std::mem::replace(held, is_held) != is_held);
     }
 
+    /// True while the runner reads the screen for something under way, so that what a phone
+    /// types waits for it.
+    pub(crate) fn screen_hold(&self) -> watch::Receiver<bool> {
+        self.hold.subscribe()
+    }
+
     pub(crate) fn resize_pace(&self) -> ResizePace {
         ResizePace {
             hold: self.hold.subscribe(),

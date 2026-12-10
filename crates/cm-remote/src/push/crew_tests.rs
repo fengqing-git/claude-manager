@@ -202,3 +202,31 @@ fn a_withdrawal_takes_one_of_the_crews_down() {
     );
     assert!(withdraw.encode().is_ok());
 }
+
+/// The needs of the third version follow the others in number; an older phone reads each as a
+/// need it does not know.
+#[test]
+fn the_needs_of_the_third_version_keep_their_numbers() {
+    let sound = every_kind().remove(1);
+    let newer = [
+        PushCrewNeed::NewGoal,
+        PushCrewNeed::AskDueSoon,
+        PushCrewNeed::AskOverdue,
+        PushCrewNeed::Card,
+        PushCrewNeed::Report,
+        PushCrewNeed::Lineup,
+    ];
+    for (need, code) in newer.into_iter().zip(15u8..) {
+        let mut message = sound.clone();
+        message.crew.as_mut().unwrap().need = Some(need);
+        let read = PushMessage::decode(&message.encode().unwrap()).unwrap();
+        assert_eq!(read.crew.unwrap().need, Some(need));
+        let mut older = sound.clone();
+        older.crew.as_mut().unwrap().need = Some(PushCrewNeed::Other(code));
+        assert!(older.encode().is_err(), "{code} is {need:?}'s");
+    }
+    let mut next = sound;
+    next.crew.as_mut().unwrap().need = Some(PushCrewNeed::Other(21));
+    let read = PushMessage::decode(&next.encode().unwrap()).unwrap();
+    assert_eq!(read.crew.unwrap().need, Some(PushCrewNeed::Other(21)));
+}

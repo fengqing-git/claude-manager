@@ -6,13 +6,14 @@
 
 use std::sync::Arc;
 
-use cm_chat_proto::{ChatAction, ChatCommandResult};
+use cm_chat_proto::{Capability, ChatAction, ChatCommand, ChatCommandResult};
 use cm_remote::api::{ApiError, BusyReason, PhoneCommand};
 
-use super::chats::{CARD_CHANGED, Chats, MODE_CHANGED};
+use super::chats::{CARD_CHANGED, Chats, MODE_CHANGED, PhoneViewer};
 use super::deferred::{defuse_command, starting};
 use super::errors::{to_phone, to_phone_of};
 use super::gate;
+use super::given::is_to_terminal;
 use super::notes::Notes;
 use super::session::{Allowed, Given, allowed_now, given_now, viewer_of};
 use super::shown;
@@ -70,7 +71,11 @@ impl Commander {
             let checked = gate::checked_as(state.as_ref(), &command);
             let done = self
                 .chats
-                .command(&viewer, defuse_command(command.clone()), checked)
+                .command(
+                    &rights_for(&viewer, &command),
+                    defuse_command(command.clone()),
+                    checked,
+                )
                 .await;
             match done {
                 Ok(result) => {
@@ -89,4 +94,16 @@ impl Commander {
             reason: BusyReason::Unknown,
         })
     }
+}
+
+/// The viewer the service carries `command` out for. The chat contract lets only a terminal's
+/// own viewer move a card to the terminal; a phone given the terminal, whose switches the checks
+/// above held to all five, may too, for this command alone and as long as it names no viewer.
+/// What comes back is still shown as `viewer` may see it.
+fn rights_for(viewer: &PhoneViewer, command: &ChatCommand) -> PhoneViewer {
+    let mut rights = viewer.clone();
+    if is_to_terminal(&command.action) && command.viewer.is_none() {
+        rights.capabilities.push(Capability::Terminal);
+    }
+    rights
 }

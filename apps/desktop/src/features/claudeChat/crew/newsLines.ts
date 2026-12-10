@@ -1,7 +1,8 @@
 // The news the daemon types in for 駕駛員 (`crew/news/text.rs`), read back into what each piece says,
 // so that the person reads it in their language while Claude reads the English. `newsLines.json`
-// has each kind as the daemon says it, which the tests of both ends hold to; a piece that reads
-// otherwise is left as it came.
+// (beside `crates/cm-crew-news`, which reads the same news for the phone's core) has each kind as
+// the daemon says it, which the tests of every end hold to; a piece that reads otherwise is left
+// as it came.
 
 export type NewsLabel =
   | 'question'

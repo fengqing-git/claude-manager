@@ -931,6 +931,22 @@
       "skipUnavailable": "This conversation can’t skip questions yet",
       "reopen": "Reopen the conversation"
     },
+    "phones": {
+      "label": "Phones at this terminal",
+      "watching": "“{name}” is also watching this terminal",
+      "typed": "“{name}” just typed here",
+      "chip": "“{name}” is using the terminal",
+      "chipMany": "{count, plural, one {# phone is} other {# phones are}} using the terminal",
+      "end": "Disconnect",
+      "endLabel": "Disconnect “{name}” from this terminal",
+      "endHint": "The phone can open it again",
+      "switchOff": "Don’t allow",
+      "switchOffLabel": "Don’t allow “{name}” to use the terminal",
+      "switchOffHint": "Turns off Use the terminal for this phone",
+      "ended": "“{name}” left this terminal",
+      "switchedOff": "“{name}” can no longer use the terminal",
+      "switchedOffHint": "To allow it again, turn on Use the terminal in Settings › Phones."
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "Something went wrong running this conversation. Reconnecting…",

@@ -6,12 +6,14 @@ use std::time::Duration;
 mod chat;
 mod crew;
 mod cuts;
+mod terminal;
 
 pub use chat::*;
 #[allow(unused_imports)]
 pub use crew::*;
 pub(crate) use cuts::fit_command_result;
 pub use cuts::{image_chunk, item_text_page, page_limit, withdrawal_fits};
+pub use terminal::*;
 
 /// Each request's and response's body, as JSON.
 pub const MAX_BODY_BYTES: usize = 256 * 1024;
@@ -44,9 +46,10 @@ pub const UPLOAD_IDLE: Duration = Duration::from_secs(60);
 /// Conversations one session follows at once.
 pub const MAX_OPEN_CHATS: usize = 8;
 /// Streams one session asks for: the computer's, the accounts', the crew's, the list's, a
-/// conversation's panel, the conversations' and the crew's tasks'. The session's own stream
-/// comes on top.
-pub const MAX_SUBSCRIPTIONS: usize = 5 + MAX_OPEN_CHATS + MAX_FOLLOWED_TASKS;
+/// conversation's panel, the conversations', the crew's tasks' and the terminals'. The session's
+/// own stream comes on top.
+pub const MAX_SUBSCRIPTIONS: usize =
+    5 + MAX_OPEN_CHATS + MAX_FOLLOWED_TASKS + MAX_SESSION_TERMINALS;
 /// Tasks of agents one session follows at once (`crew.followTask`).
 pub const MAX_FOLLOWED_TASKS: usize = 4;
 /// Accounts `accounts.overview` lists at most; a computer with more lists the first.

@@ -8,6 +8,7 @@ import { TasksButton } from '@/features/claudeChat/tasks/TasksButton';
 import { CloseWorktreeDialog } from '@/features/claudeChat/worktree/CloseWorktreeDialog';
 import { useWorktreeToasts } from '@/features/claudeChat/worktree/useWorktreeToasts';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { PhoneTerminalChip } from '@/features/phoneRemote/PhoneTerminalChip';
 import { ConversationSidebar } from '@/features/sidebar/ConversationSidebar';
 import { StartAccountDialog } from '@/features/sidebar/SidebarDialogs';
 import { type MenuRequest, SidebarMenu } from '@/features/sidebar/SidebarMenu';
@@ -141,6 +142,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           <span className={styles.spacer} />
         )}
         <div className={styles.trailing}>
+          {activeTab?.chat && !isRefused && <PhoneTerminalChip tabId={activeTab.id} />}
           {activeTab?.chat && !isRefused && <TasksButton tabId={activeTab.id} />}
           {activeTab?.chat && !isRefused && <ChatPaneSwitch tabId={activeTab.id} />}
           <CliSessionsButton view={view} />

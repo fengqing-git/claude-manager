@@ -1,0 +1,141 @@
+/* A small capsule in the tab bar, in the accent's tint: something to notice, nothing wrong. */
+.chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--control-small);
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) var(--text-secondary) / 1 var(--font-ui);
+  /* The link ink, not the accent: it keeps 4.5:1 on the tint in both schemes. */
+  color: var(--color-link);
+  background: var(--color-tint-info);
+  outline: none;
+  animation: var(--motion-pop-in);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.chip svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.chip[data-hovered],
+.chip[data-pressed] {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.label,
+.short {
+  max-width: 18em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.short {
+  display: none;
+  max-width: 10em;
+}
+
+/* The conversation's own title comes first: a narrower card keeps the phone's name, or how
+   many, and a narrow one the glyph; the tooltip and the spoken name still say it all. */
+@container tab-card (width < 1100px) {
+  .label {
+    display: none;
+  }
+
+  .short {
+    display: block;
+  }
+}
+
+@container tab-card (width < 640px) {
+  .chip {
+    padding: 0 7px;
+  }
+
+  .short {
+    display: none;
+  }
+}
+
+.popover {
+  width: 360px;
+  padding: 6px;
+}
+
+.title {
+  padding: 8px 10px 4px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.list {
+  display: grid;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+/* What the phone does on the first line, what to do about it under it. */
+.phone {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 8px;
+  padding: 9px 10px 10px;
+}
+
+.phone + .phone {
+  border-top: 0.5px solid var(--color-separator);
+}
+
+.glyph {
+  display: inline-flex;
+  padding-top: 2px;
+  color: var(--color-text-tertiary);
+}
+
+.glyph svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.phone[data-typed] .glyph {
+  color: var(--color-accent-ink);
+}
+
+.what {
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.phone[data-typed] .what {
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 6px;
+}

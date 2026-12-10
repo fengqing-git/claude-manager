@@ -304,7 +304,9 @@ pub fn answer_json(method: Method) -> Value {
         Method::ApplyCrewLineup | Method::DismissCrewLineup => lineup_json(),
         Method::BeginCrewImage => json!({ "upload": "u1", "partBytes": 1024 }),
         Method::FinishCrewImage => json!({ "id": "i_1" }),
-        _ => crew2_answer_json(method.name()).unwrap_or_else(|| json!({})),
+        _ => crew2_answer_json(method.name())
+            .or_else(|| super::crew3::answer_json(method.name()))
+            .unwrap_or_else(|| json!({})),
     }
 }
 

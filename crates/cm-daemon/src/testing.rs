@@ -412,6 +412,13 @@ pub fn run_chats(
     Some(())
 }
 
+/// From now on a phone's opening of a conversation's terminal, on the daemon whose data folder
+/// is `data`, lasts `lasts` at most rather than half an hour.
+pub fn phone_terminals_last(data: &Path, lasts: std::time::Duration) -> Option<()> {
+    daemon(data)?.phone_terminals.set_open_limit(lasts);
+    Some(())
+}
+
 /// From now on conversations started on the daemon whose data folder is `data` are rebuilt as
 /// `timing` says when something ends under them.
 pub fn rebuild_chats_within(data: &Path, timing: RebuildTiming) -> Option<()> {

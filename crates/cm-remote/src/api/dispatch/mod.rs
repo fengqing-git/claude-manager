@@ -1,10 +1,11 @@
 mod computer;
+mod terminal;
 
 use std::time::Instant;
 
 use cm_chat_proto::ChatRef;
 
-use super::capability::{PhoneCapabilities, PhoneCapability, SEND};
+use super::capability::{CHAT_TERMINAL, PhoneCapabilities, PhoneCapability, SEND};
 use super::codec::EncodeError;
 use super::computer::{ComputerInfo, GetComputer};
 use super::conversation::Done;
@@ -14,8 +15,9 @@ use super::event::{PartingReason, SessionEvent};
 use super::granted::Granted;
 use super::limits::fit_command_result;
 use super::method::{ApiRequest, ApiResponse, Method};
-use super::rate::RateLimits;
-use super::streams::Streams;
+use super::rate::{RateClass, RateLimits};
+use super::streams::{EndedTerminal, Streams};
+use super::terminal::TerminalEndReason;
 use super::uploads::Uploads;
 use crate::channel::{Body, Message, RemoteError, Request};
 
@@ -43,6 +45,9 @@ pub struct CapabilitiesApplied {
     pub event: Message,
     /// Conversations whose viewer registration to drop, when the phone may no longer view.
     pub closed: Vec<ChatRef>,
+    /// Terminals whose following to stop, once the phone may no longer use one: send each
+    /// one's `ended{switchOff}` after `event`.
+    pub ended_terminals: Vec<EndedTerminal>,
 }
 
 impl Dispatcher {
@@ -66,10 +71,11 @@ impl Dispatcher {
     }
 
     /// `computer.get`'s answer as the phone gets it, from the computer's [`Computer::describe`]:
-    /// the methods `serves` lets through, this phone's switches, no accounts for a phone that
-    /// may not view, and of the chat capabilities and features beyond the first version only
-    /// those the phone asked for. From now on its requests are read with what it was given. A
-    /// computer that answers `computer.get` later calls this with its answer.
+    /// the methods `serves` lets through, this phone's switches (the terminal's only when it was
+    /// given the terminal), no accounts for a phone that may not view, and of the chat
+    /// capabilities and features beyond the first version only those the phone asked for. From
+    /// now on its requests are read with what it was given. A computer that answers
+    /// `computer.get` later calls this with its answer.
     pub fn complete_description(
         &mut self,
         mut info: ComputerInfo,
@@ -80,7 +86,6 @@ impl Dispatcher {
             .filter(|method| serves(**method))
             .map(|method| method.name().to_owned())
             .collect();
-        info.capabilities = self.capabilities.clone();
         if !self.capabilities.contains(PhoneCapability::View) {
             info.accounts.clear();
         }
@@ -101,6 +106,7 @@ impl Dispatcher {
             &info.features,
         );
         self.granted.tell(&mut info);
+        info.capabilities = self.told(&self.capabilities);
         info
     }
 
@@ -153,6 +159,7 @@ impl Dispatcher {
         for class in decoded.rate_classes() {
             limits.take(*class, now)?;
         }
+        limits.take_many(RateClass::TerminalKey, decoded.key_presses(), now)?;
         self.call(computer, decoded, now)
     }
 
@@ -334,6 +341,11 @@ impl Dispatcher {
                 computer.unwatch_panel();
                 ApiResponse::UnwatchPanel(Done {})
             }
+            request @ (ApiRequest::OpenChatTerminal(_)
+            | ApiRequest::CloseChatTerminal(_)
+            | ApiRequest::ResyncChatTerminal(_)
+            | ApiRequest::PressTerminalKeys(_)
+            | ApiRequest::SendToTerminal(_)) => self.terminal(computer, request)?,
             request @ (ApiRequest::ToolDetail(_)
             | ApiRequest::ChatPanel(_)
             | ApiRequest::RefreshPanel(_)
@@ -431,7 +443,11 @@ impl Dispatcher {
             | ApiRequest::CrewAgents(_)
             | ApiRequest::SetCrewAgentChoice(_)
             | ApiRequest::CrewOldWorktrees(_)
-            | ApiRequest::CleanCrewOldWorktrees(_)) => {
+            | ApiRequest::CleanCrewOldWorktrees(_)
+            | ApiRequest::CrewHandover(_)
+            | ApiRequest::CrewFlow(_)
+            | ApiRequest::CrewDashboard(_)
+            | ApiRequest::CrewDecisions(_)) => {
                 let method = request.method();
                 let response = computer.crew(request)?;
                 if response.method() != method {
@@ -442,13 +458,19 @@ impl Dispatcher {
         })
     }
 
-    /// Applies new switches at once: without `view` every stream stops, and once the phone may
-    /// not send (without `send`, or without `view`, which sending needs too) every upload is
-    /// dropped.
+    /// Applies new switches at once: without `view` every stream stops, once the phone may not
+    /// send (without `send`, or without `view`, which sending needs too) every upload is
+    /// dropped, and once it may not use the terminal (without it or a switch it builds on) every
+    /// terminal ends.
     pub fn set_capabilities(
         &mut self,
         capabilities: PhoneCapabilities,
     ) -> Result<CapabilitiesApplied, EncodeError> {
+        let ended_terminals = if capabilities.missing(CHAT_TERMINAL).is_some() {
+            self.streams.end_terminals(TerminalEndReason::SwitchOff)?
+        } else {
+            Vec::new()
+        };
         let closed = if capabilities.contains(PhoneCapability::View) {
             Vec::new()
         } else {
@@ -457,11 +479,16 @@ impl Dispatcher {
         if capabilities.missing(SEND).is_some() {
             self.uploads.abandon_all();
         }
-        self.capabilities = capabilities.clone();
+        let told = self.told(&capabilities);
+        self.capabilities = capabilities;
         let event = self
             .streams
-            .session_event(&SessionEvent::CapabilitiesChanged { capabilities })?;
-        Ok(CapabilitiesApplied { event, closed })
+            .session_event(&SessionEvent::CapabilitiesChanged { capabilities: told })?;
+        Ok(CapabilitiesApplied {
+            event,
+            closed,
+            ended_terminals,
+        })
     }
 
     /// The computer's last word: send it, then end the session.
@@ -479,7 +506,13 @@ impl Dispatcher {
         self.uploads.next_deadline()
     }
 
-    /// The session is over: the conversations whose viewer registration to drop.
+    /// The terminals this session follows, by id: whose following to stop when it ends.
+    pub fn open_terminals(&self) -> Vec<String> {
+        self.streams.open_terminals().map(str::to_owned).collect()
+    }
+
+    /// The session is over: the conversations whose viewer registration to drop. Its
+    /// terminals end without a word ([`Dispatcher::open_terminals`] names them first).
     pub fn end(&mut self) -> Vec<ChatRef> {
         self.uploads.abandon_all();
         self.streams.close_all()

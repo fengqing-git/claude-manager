@@ -48,6 +48,11 @@ pub enum Capability {
     /// A new conversation may start in a worktree of its own. A phone's: the desktop starts one
     /// with `worktreeStart`, which needs `terminal`.
     WorktreeStart,
+    /// What a call of 駕駛員's tools came to says what the phone's third contract version added
+    /// ([`crate::CrewCall`]'s `decisions`, `isPassedOn`, `isAlways`, `goal` and the newer tools).
+    /// Never asked for in a hello: the computer gives it to a phone whose remote session was
+    /// given the feature `crew3`.
+    Crew3,
     #[serde(other)]
     Unknown,
 }
