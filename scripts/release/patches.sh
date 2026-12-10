@@ -3,7 +3,7 @@
 # App update patches (docs/release.md 〈增量更新〉), sourced after lib.sh by release.sh and
 # scripts/release/make-patch.sh: making and checking one patch and, for release.sh, choosing the
 # published versions to make them from. Callers set root, target_dir, version (the version the
-# patches lead to), mac_signer_sha1 and fake; release.sh also sets tmp, out, artifacts,
+# patches lead to) and fake, and source macos.sh; release.sh also sets tmp, out, artifacts,
 # publishing, dry_run and trusted_keys, and runs patch_cleanup on exit.
 
 # The first version on each platform whose app applies patches. Patches are only made from it
@@ -109,14 +109,22 @@ make_patch() {
 
 # The patch from the app of <from> in <old zip> to the app of $version in <new zip>: applied to
 # the old app the way the app applies it, it must make the new one exactly, which must verify
-# and (stand-ins aside) be signed by the Claude Manager Code Signing certificate. Patches carry
-# no extended attributes, so the new app may have none but the ones macOS adds.
+# and (stand-ins aside) be signed with the team's Developer ID. Patches carry no extended
+# attributes, so the new app may have none but the ones macOS adds. No patch is made (and none
+# written) when the old app would refuse the new one's signature, as the apps signed by the
+# earlier self-signed certificate refuse every Developer ID release: they install it by hand.
 make_macos_patch() {
     local platform=$1 from=$2 old_zip=$3 new_zip=$4 patch=$5 work summary size
     work="$(mktemp -d "$patch_scratch/patch.XXXXXX")"
     mkdir "$work/old" "$work/new" "$work/applied"
     unpack_app "$old_zip" "$work/old" "$from"
     unpack_app "$new_zip" "$work/new" "$version"
+    if ! accepts_update "$work/old/$app_bundle" "$work/new/$app_bundle"; then
+        say "note: the app of $from would refuse $version's signature, so it cannot install a patch either; none is made from it"
+        rm -f "$patch"
+        remove_tree "$work"
+        return 0
+    fi
     xattr -r -s "$work/new/$app_bundle" >"$work/xattrs" ||
         die "could not list the extended attributes of the app in $new_zip"
     awk -F': ' '$NF != "com.apple.provenance" && $NF != "com.apple.quarantine"' "$work/xattrs" >"$work/unexpected"
@@ -136,8 +144,7 @@ make_macos_patch() {
     codesign --verify --deep --strict "$work/applied/$app_bundle" ||
         die "the app the patch from $from makes does not verify"
     if ((!fake)); then
-        codesign --verify --deep --strict -R "=identifier \"dev.zoe.claude-manager\" and certificate root = H\"$mac_signer_sha1\"" "$work/applied/$app_bundle" ||
-            die "the app the patch from $from makes is not signed by the Claude Manager Code Signing certificate"
+        check_mac_signer "$work/applied/$app_bundle" dev.zoe.claude-manager
     fi
     rm -f "$patch"
     mv "$work/patch" "$patch"
@@ -319,6 +326,7 @@ release_patches() {
         name="$(py patch-name "$version" "$target" "$from")"
         make_patch "$target" "$from" "$patch_old" "$artifact" "$out/$name"
         [[ $patch_old != "$patch_scratch"/* ]] || rm -rf "${patch_old%/*}"
+        [[ -f $out/$name ]] || continue
         read -r size digest <<<"$(py file-facts "$out/$name")"
         if ((size >= full)); then
             say "note: the patch from $from is no smaller than the whole release; it is left out"

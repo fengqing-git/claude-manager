@@ -5,9 +5,10 @@
 # dry_run, assume_yes and tmp. docs/release.md describes the documents and the steps.
 
 github_repo="zoefix/claude-manager"
-# The only identity GitHub writes may use. It is checked before every write; nothing here
-# switches gh accounts or signs in.
-github_identity="zoefix"
+# The GitHub accounts that may write releases, one login each (docs/release.md 〈金鑰與身分〉
+# says how to add or remove one). gh's signed-in account is checked against it before every
+# write; nothing here switches gh accounts, signs in or signs out.
+github_identities=(zoefix fengqing-git)
 github_releases="https://github.com/$github_repo/releases"
 # GitHub's limit for one release file.
 asset_limit=$((2 * 1024 * 1024 * 1024))
@@ -89,11 +90,21 @@ github_value() {
     printf '%s\n' "$value"
 }
 
+# Whether <login> is one of github_identities, exactly.
+github_writer() {
+    local allowed
+    for allowed in "${github_identities[@]}"; do
+        [[ $1 == "$allowed" ]] && return 0
+    done
+    return 1
+}
+
 check_identity() {
     local login
     login="$(github_value user .login)"
-    [[ $login == "$github_identity" ]] ||
-        stop "gh is signed in as ${login:-no one}, not $github_identity; make $github_identity gh's active account yourself, then run again"
+    if [[ -z $login ]] || ! github_writer "$login"; then
+        stop "gh is signed in as ${login:-no one}, which may not write releases (${github_identities[*]} may); make one of them gh's active account yourself, then run again"
+    fi
 }
 
 # Every GitHub write goes through here: the identity is asked first, and a dry run only prints.

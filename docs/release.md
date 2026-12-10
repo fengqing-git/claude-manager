@@ -18,17 +18,21 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 
 | 金鑰 | 位置 | 用途 |
 |---|---|---|
-| 發行金鑰（Ed25519） | 私鑰只在這台 Mac：`~/.local/share/claude-manager-release/updates/release-private.pem`（0600） | 簽發行文件、更新指標與 Linux 映像的元件清單。公鑰 `7511a75dd153c3c2 9zL2jEv3IazRnlSrIBKdSr_fyRxDOZwCgaphVxUnYB0` 內建在 App（`crates/cm-daemon/src/releases/mod.rs` 的 `RELEASE_KEYS`，可以是清單） |
+| 發行金鑰（Ed25519） | 私鑰在發版的 Mac 上：`~/.local/share/claude-manager-release/updates/release-private.pem`（0600；兩人發版時同事的 Mac 也有一份，見〈兩人發版〉） | 簽發行文件、更新指標與 Linux 映像的元件清單。公鑰 `7511a75dd153c3c2 9zL2jEv3IazRnlSrIBKdSr_fyRxDOZwCgaphVxUnYB0` 內建在 App（`crates/cm-daemon/src/releases/mod.rs` 的 `RELEASE_KEYS`，可以是清單） |
 | Windows 執行環境金鑰 | `~/.local/share/claude-manager-release/windows/release-private.pem` | `scripts/windows/package.py` 簽安裝程式裡的執行環境清單（`docs/windows/BUILD.md`），和 App 更新無關 |
 | 伺服器簽章金鑰 | 帳號伺服器上 | 通行證；不能簽發行版、更新指標或 GitHub 上的元件清單 |
-| macOS 程式碼簽章憑證 | 登入鑰匙圈的「Claude Manager Code Signing」（自簽、RSA 2048，到 2046 年；SHA-1 `5031b08ec8ef3834fc5f2fe528ca77cb95a09fe0`） | 簽 App 本身；每一版的簽章身分相同，隱私權限在更新後保留，鑰匙圈則會在新版第一次讀取每個項目時再問一次（見下方〈安裝〉） |
-| GitHub 身分 | `gh` 登入的 `zoefix` 帳號 | 唯一可以寫入 GitHub 的身分：推送公開倉庫的程式碼、建立與發布 Release |
+| macOS 程式碼簽章憑證 | 登入鑰匙圈的「Developer ID Application: …（6ZFGXDJSXR）」：Apple 發給開發者帳號 team `6ZFGXDJSXR` 的憑證，效期 5 年，私鑰在鑰匙圈裡 | 簽 App 與裡面的每個程式（0.1.59 起；見〈Developer ID 與公證〉）。已安裝的 App 只認 Apple 的 Developer ID 憑證鏈與這個 team，不認某一張憑證，所以續發的憑證照樣能更新 |
+| 公證用的 App Store Connect API 金鑰 | `~/.local/share/claude-manager-release/notary/AuthKey_<Key ID>.p8`（0600）與 `notary.json`（Key ID、Issuer ID），存進鑰匙圈的 notarytool 設定檔 `claude-manager-notary` | `xcrun notarytool` 把 App 送 Apple 公證（〈Developer ID 與公證〉）；不能簽任何東西 |
+| 0.1.58 以前的自簽憑證 | 登入鑰匙圈的「Claude Manager Code Signing」（自簽、RSA 2048；SHA-1 `5031b08ec8ef3834fc5f2fe528ca77cb95a09fe0`） | 不再使用。0.1.58 以前的 App 只接受這張憑證簽的更新，所以它們要手動安裝 0.1.59（〈從自簽換成 Developer ID〉）；在大家換完以前留著，不要刪 |
+| GitHub 身分 | `gh` 登入的帳號，必須在允許清單裡：`zoefix`（專案負責人）與 `fengqing-git`（一起發版的同事，`zoefix/claude-manager` 有寫入權限的協作者） | 只有這些帳號可以寫入 GitHub：推送公開倉庫的程式碼、建立與發布 Release |
 
-- 私鑰不得複製、印出、上傳、加入版本控制，也不得自行產生新的取代。腳本只讓 `openssl` 在原處讀它：私鑰必須是自己的檔案、權限 600（或 400）、不在 repo 裡，而且它的公鑰必須是 App 信任的其中一把，否則什麼都不做。
+- 私鑰不得複製、印出、上傳、加入版本控制，也不得自行產生新的取代。唯一的例外是〈兩人發版〉：以 `scripts/release/kit.sh` 加密匯出一份給一起發版的同事（2026-12-09 專案負責人決定，只限這個用途）。腳本只讓 `openssl` 在原處讀它：私鑰必須是自己的檔案、權限 600（或 400）、不在 repo 裡，而且它的公鑰必須是 App 信任的其中一把，否則什麼都不做。
 - 簽章用 Homebrew 的 OpenSSL 3（`/opt/homebrew/opt/openssl@3/bin/openssl pkeyutl -sign -rawin`）；macOS 內建的 LibreSSL 沒有 Ed25519。
 - 換金鑰：先把新公鑰加進 `RELEASE_KEYS`，發行一版同時信任新舊兩把的 App，等大家更新後再改用新金鑰簽章。
 - 測試一律用臨時產生的金鑰：`CM_RELEASE_KEY` 指向它，`CM_BUILD_RELEASE_KEYS` 列出它的公鑰（建置出來的 App 只信任這把，不是正式版）。
-- GitHub 寫入只能用 `zoefix`。兩支腳本的每一個寫入（建立、上傳、編輯 Release）都經過同一個函式（`scripts/release/lib.sh` 的 `github_write`），寫入前先以 `gh api user --jq .login` 確認是 `zoefix`，不是就停下。腳本從不執行 `gh auth switch` 或 `gh auth login`，也不讀 `GH_REPO`（倉庫一律明寫，`GH_HOST` 固定為 github.com）。
+- GitHub 寫入只能用允許清單裡的帳號。清單只有一處：`scripts/release/lib.sh` 的 `github_identities=(zoefix fengqing-git)`（2026-12-09 專案負責人決定同事用自己的帳號發布）。兩支腳本（`release.sh`、`linux-image.sh`）的每一個寫入（建立、上傳、編輯 Release）都經過同一個函式（`lib.sh` 的 `github_write`），寫入前先以 `gh api user --jq .login` 問 `gh` 現在登入的是誰，完全相同的帳號名稱在清單裡才繼續，否則停下（演練列為「a real run stops here」）；`release.sh --check` 也會提醒。腳本從不執行 `gh auth switch`、`gh auth login` 或 `gh auth logout`，也不讀 `GH_REPO`（倉庫一律明寫，`GH_HOST` 固定為 github.com）。
+- **增減帳號**：改 `github_identities` 那一行（帳號名稱以空白分隔，大小寫照 GitHub 顯示的），提交、經 pull request 合併；`scripts/release/test_github_identity.py` 檢查清單只有這一處、清單內的帳號能寫、清單外的停下，所以清單改了要一起改測試裡的帳號。加帳號之前，那個帳號要先是 `zoefix/claude-manager` 有寫入權限的協作者；拿掉帳號時，同時在 GitHub 拿掉他的協作者權限（腳本的清單只是第二道關卡，GitHub 的權限才是第一道）。
+- `export-public.sh push` 只用於當初的橋接提交、之後不再用，所以照舊只允許 `zoefix`（〈推送（`push`）〉）。
 
 ## 簽章文件（App 依此驗證）
 
@@ -101,17 +105,73 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 - **發行與驗證**：`python3 -I scripts/windows/patch_package.py unpack <setup.exe> <空資料夾> --version <版本>` 以 7-Zip 解開正式安裝程式，只留下簽章清單的檔案（控制檔的 `.cm-new` 改回原名），先以 Windows 發行公鑰驗證 `runtime-release.sig`，再逐檔核對大小與 SHA-256，不能多也不能少。`make-patch.sh windows-x64 …` 與 `release.sh` 用它解開兩版、`cm-patch create`／`check`，再把舊版的複本以 `cm-patch stage`／`swap` 就地更新並和新版 `diff -r`，最後 `patch_package.py build` 建出安裝程式，並以 7-Zip 確認它帶的 `.cmpatch`、`cm-patch.exe` 與 helper 正是建置時給的位元組。`build --test-root <資料夾>` 建出只更新那個資料夾的測試版（只有補丁步驟，不讀寫登錄、服務、捷徑或 App；檔名必須含 `test`，`release.sh` 從不使用）。
 - 2026-11-30 實測 0.1.53→0.1.54（本機的 0.1.53、0.1.54 正式安裝程式）：`make-patch.sh` 約 60 秒，`.cmpatch` 11,436,032 位元組（1357 項：10 個以補丁、1289 個不變、沒有移除），安裝程式 12,904,504 位元組。測試機（Windows 11、NVMe）上把 0.1.53 解到暫存資料夾：`cm-patch stage` 2.8–3.4 秒、`swap` 0.2 秒，1299 個檔案以 .NET 的 SHA-256 逐一核對都等於 0.1.54；測試版安裝程式（`/UPDATE`）7.1–8.1 秒完成、紀錄 `result=ok`，結果同樣全部相符；先改一個不變的檔案時以 3 結束、紀錄 `stage=patch`、`changed=0`、沒有留下暫存檔；換檔時有程式占用 `cm-daemon.exe` 時以 3 結束、紀錄 `stage=swap`、`changed=0`，1299 個檔案全部回到 0.1.53。沒有實測：真正的提權提示，以補丁更新真正的安裝（服務、登錄、解除安裝程式、重新開啟），殼等 `staged` 與退回完整版的整段流程。
 
+## Developer ID 與公證
+
+0.1.59 起，macOS 版以 Apple 個人開發者帳號（team `6ZFGXDJSXR`）的「Developer ID Application」憑證簽章，並送 Apple 公證（notarization）：從網路下載的 App 第一次開啟時不再被 Gatekeeper 擋下，App 與背景服務在 macOS 眼中也是同一個開發者的程式（鑰匙圈與隱私權限以 Team ID 記錄）。
+
+### 簽章（`scripts/macos/sign-app.sh`）
+
+- **身分**：鑰匙圈裡 team `6ZFGXDJSXR` 唯一有效的「Developer ID Application」憑證（依 `security find-identity -v -p codesigning` 的名稱結尾 `(6ZFGXDJSXR)` 找；續發後同時有兩張時要以 `CM_SIGN_IDENTITY=<SHA-1>` 指定）。`CM_SIGN_IDENTITY` 也可以是別的身分或 `-`（ad hoc，沒有強化執行環境，只給不含瀏覽器核心的測試）。都沒有時是 ad hoc。
+- **由內而外**：QEMU、VM helper、xray、瀏覽器啟動器、`cm-hostctl`、DevTools MCP 的 node、`cm-daemon`、`cm`、兩個桌面版小程式，最後是 App。每個都帶 `--options runtime`（強化執行環境）與 `--timestamp`（Apple 的安全時間戳記），這是公證的條件。Apple 的時間戳記伺服器偶爾不回應（`A timestamp was expected but was not found`，2026-12-09 重簽核心的 880 個檔案時出現了好幾次），所以每個程式最多簽三次（間隔 2、4 秒），`package_macos.py` 也一樣。
+- **瀏覽器核心**（`Contents/Resources/browser`）在放進 App 之前就簽好（`scripts/browser/package_macos.py`，同樣是強化執行環境與時間戳記），`sign-app.sh` 只確認它是同一張憑證簽的；背景服務啟動核心前也比對核心與自己的憑證（`cm_platform::code_signature`）。換憑證（改用 Developer ID、每次續發）時，用 `package_macos.py --resign <現有核心> --destination <新資料夾> --identity <新身分>` 複製一份新簽的核心，不必重建 Chromium：先確認現有核心的簽章與清單（每個檔案的大小與 SHA-256）相符，在複本裡由內而外重簽、重寫清單（只有簽章改變，清單的其他欄位不變）、簽 `Chromium.app`，再確認每個程式都是新憑證簽的；在旁邊留下 `<資料夾>-receipt.json`（`resigned_from` 是原本清單的 SHA-256）。
+- **Entitlements**：只給需要的，每個程式的檔案在 `macos/`：
+
+| 程式 | Entitlements | 原因 |
+|---|---|---|
+| `Contents/MacOS/cm-sandbox`（QEMU） | `com.apple.security.hypervisor`（`qemu.entitlements`） | `-accel hvf` 用 Hypervisor.framework；只用 HVF、不用 TCG，所以不需要 JIT |
+| `Contents/Resources/mcp/chrome-devtools/node` | `com.apple.security.cs.allow-jit`（`node.entitlements`） | V8 的 JIT。Node 官方簽章要的另外幾項（`get-task-allow`、`disable-library-validation`、`allow-dyld-environment-variables` 等）不給：`get-task-allow` 會讓公證被退，後兩項會讓別的程式把程式碼注入一個帶我們 Team ID 的程式，而鑰匙圈以 Team ID 認人 |
+| `Chromium.app` 主程式 | `com.apple.security.device.audio-input`、`com.apple.security.device.camera`（`chromium.entitlements`） | 帳號瀏覽器的麥克風與相機（`docs/browser.md`〈媒體〉）。強化執行環境下沒有這兩項，macOS 連詢問都不會；定位、照片等 Chrome 會要的不給（不取用 Mac 的位置） |
+| `Chromium Helper (Renderer)`、`(GPU)`，以及 `(Aperitif Renderer)`、`(Aperitif GPU)` | `com.apple.security.cs.allow-jit`（`chromium-jit.entitlements`） | V8 與 GPU 的 JIT，和 Chromium 上游的簽章設定（`chrome/installer/mac/signing/parts.py`）相同 |
+| 其他（主程式、`cm-daemon`、`cm`、`cm-vmhelper`、`cm-hostctl`、`cm-browser-launcher`、xray、桌面版小程式、核心的其他程式與 dylib） | 無 | WebView 的 JIT 在 WebKit 自己的程序裡；沒有程式載入別的開發者的 dylib、送 Apple Events 或用 DYLD 環境變數 |
+
+- **檢查**：`scripts/macos/check-signing.py <App> [--hardened] [--team 6ZFGXDJSXR]` 讀每個 Mach-O 的簽章：entitlements 正好是上表那份、沒有 `get-task-allow`；`--hardened` 另外要求強化執行環境、安全時間戳記，而且全部是同一個 Team ID。`sign-app.sh` 最後跑一次（具名身分時帶 `--hardened`），`release.sh` 對 zip 裡的 App 再跑一次。這些是 Apple 公證會退件的項目，沒有憑證也能先在這裡發現。
+
+### 公證（`release.sh`，`scripts/release/macos.sh`）
+
+1. 建置前：`xcrun notarytool history --keychain-profile <設定檔>` 必須成功（設定檔是 `CM_NOTARY_PROFILE`，預設 `claude-manager-notary`；以 `xcrun notarytool store-credentials` 或 `scripts/release/kit.sh notary` 建立，用 App Store Connect 的團隊 API 金鑰，權限 Developer，見〈兩人發版〉）。沒有時真正執行在建置前停下並說明缺什麼；演練照樣建置，App 不公證，並列為「a real run stops here」。有認證時演練也會送公證（App 只交給 Apple 檢查，不公開），所以演練建好的檔案可以直接發布。
+2. 建好、簽好的 App 打成 zip，`xcrun notarytool submit … --keychain-profile <設定檔> --wait --timeout <CM_NOTARY_TIMEOUT，預設 2h>`。結果不是 `Accepted` 時以 `notarytool log` 取回 Apple 的問題清單（`scripts/release/notary.py` 列出每個程式與原因）並停下。逾時還沒有結果時，以 `notarytool info` 確認仍是 `In Progress`，說明送件編號後停下：等 `xcrun notarytool info <編號> --keychain-profile <設定檔>` 變成 `Accepted`，再以 `--rebuild` 重跑（或把 `CM_NOTARY_TIMEOUT` 設長一點）。新的 team 頭幾次送件 Apple 可能要好幾個小時：2026-12-09 第一次送一個最小的測試 App，30 分鐘後仍是 `In Progress`。
+3. `xcrun stapler staple` 把票證釘在 App 上（離線也能通過 Gatekeeper），再打包成發行的 zip。
+4. 檢查（建置後與沿用已建好的檔案時都做）：`xcrun stapler validate`，以及 `spctl --assess -vvv --type exec` 必須是 `accepted` 且 `source=Notarized Developer ID`。沿用的檔案沒有公證時，真正執行停下，要在 notarytool 有認證之後以 `--rebuild` 重新建置。
+
+### 要求，而不是一張憑證
+
+- 發行版與補丁做出的 App，以及兩個桌面版小程式，必須符合 `identifier "<bundle id>" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "6ZFGXDJSXR"`：Apple 的 Developer ID 憑證鏈（中繼憑證與葉憑證的 Developer ID 標記）加上 team。原本釘死自簽憑證 SHA-1 的 `mac_signer_sha1` 已拿掉。
+- 已安裝的 App 照舊以**它自己**的 designated requirement 檢查新版（〈安裝〉）。Developer ID 簽的 App，codesign 產生的 designated requirement 就是上面這種形式（只多了 `/* exists */` 註解），只認 team、不認某一張憑證，所以 5 年後續發的憑證（同一個 team）簽的版本照樣能從 App 內更新，`release.sh` 也不必改。`macos_signer_tests.rs` 以臨時產生的憑證驗證：requirement 只認 team 時，同一個 team 的另一張憑證通過、別的 team 被拒；釘死憑證的 requirement（自簽時代）則拒絕另一張憑證。
+- 只有換 team（例如改用公司帳號）才會讓已安裝的 App 拒收，那時要像下面一樣手動重裝。
+
+### 從自簽換成 Developer ID（0.1.58 → 0.1.59）
+
+- 0.1.58 以前的 App 是「Claude Manager Code Signing」自簽憑證簽的，它的 designated requirement 釘死那張憑證（`certificate root = H"5031b08e…"`），所以**會拒收 0.1.59 的自動更新**（「the new app is not signed by the same certificate」），補丁也一樣。這是接受的代價：0.1.58 以前的使用者要自己從 GitHub Release 下載 0.1.59 的 zip、解開後拖進「應用程式」取代舊版（帳號與資料都在 `~/Library/Application Support`，不受影響）。Release 說明要寫這一點。
+- `release.sh` 只為「舊版 App 會接受新版簽章」的版本做補丁（`scripts/release/macos.sh` 的 `accepts_update`：以舊 App 的 designated requirement 檢查新 App，和 App 自己的檢查相同），所以 0.1.59 不會附 0.1.56–0.1.58 的補丁，之後的版本照常。
+- 換過去以後，鑰匙圈的每一筆項目（登入資料、代理伺服器密碼等）在 0.1.59 第一次讀取時還會再問一次，選「永遠允許」；macOS 從此以 Team ID 記錄允許的程式，之後的更新不會再問。隱私權限（例如「區域網路」）也會因為簽章身分改變而再問一次。
+- 自簽憑證在大家換完以前留在鑰匙圈，不要刪；之後不再用它簽任何東西。
+
+### 沒有 Developer ID 憑證時的驗證
+
+憑證與公證認證都要專案負責人在 Apple 開發者帳號建立。在那之前，可以用同一個 team 的「Apple Development」憑證走完整條本機路徑：
+
+```sh
+python3 -I scripts/browser/package_macos.py --resign <現有核心> --destination <新資料夾> \
+  --identity "<Apple Development 憑證的 SHA-1>"        # 核心換成這張憑證簽的；放到 apps/desktop/src-tauri/binaries/browser
+CM_SIGN_IDENTITY="<同一個 SHA-1>" ./release.sh <版本> --platform macos --dry-run
+```
+
+演練會建置、以強化執行環境簽章、跑 `check-signing.py --hardened --team 6ZFGXDJSXR`，並在三個地方列出「a real run stops here」：`CM_SIGN_IDENTITY` 不是 Developer ID、notarytool 沒有認證（不公證）、App 不符合 Developer ID 的要求（改以「Apple 發給這個 team 的憑證」檢查）。Apple 是否接受公證，只有用真的 Developer ID 送出才知道。
+
 ## 發行腳本 `release.sh`
 
 ```sh
 ./release.sh <版本|patch|minor|major> [--platform macos|windows|all] [--notes notes.json]
              [--commit <公開 commit>] [--rebuild] [--yes] [--dry-run]
+./release.sh --check [--platform macos|windows|all]
 ```
 
-### 預設：建置、簽章、檢查（不上傳）
+`--check` 只檢查這台 Mac 能不能發版：逐項列出缺的工具、憑證、公證設定檔、發行金鑰與 Windows 的材料（`scripts/release/preflight.sh`；`gh` 登入的帳號不在〈金鑰與身分〉的允許清單裡時另外提醒），齊全時以 0 結束，缺東西時以 1 結束，什麼都不建置、不改。
+
+### 預設：建置、簽章、公證、檢查（不上傳）
 
 1. 算出新版本（不能比目前的舊；等於目前版本時不改版本號），改 `Cargo.toml` 與 `package.json`，`cargo update --workspace --offline` 更新 `Cargo.lock`。
-2. macOS：`just bundle-production`（正式伺服器網址、伺服器公鑰、CSP 的 `frame-src`，以及檢查更新的儲存庫 `CM_BUILD_UPDATE_REPO=zoefix/claude-manager`；沒有它的建置從不檢查 App 更新），再 `ditto -c -k --sequesterRsrc --keepParent` 打包成 `Claude-Manager-<版本>-macos-arm64.zip`（保留符號連結與程式碼簽章）。
+2. macOS：`just bundle-production`（正式伺服器網址、伺服器公鑰、CSP 的 `frame-src`，以及檢查更新的儲存庫 `CM_BUILD_UPDATE_REPO=zoefix/claude-manager`；沒有它的建置從不檢查 App 更新；以 Developer ID 簽章，見〈Developer ID 與公證〉），送 Apple 公證並把公證票證釘在 App 上，再 `ditto -c -k --sequesterRsrc --keepParent` 打包成 `Claude-Manager-<版本>-macos-arm64.zip`（保留符號連結、程式碼簽章與票證）。
 3. Windows：`pnpm build`，以 `cargo xwin build --frozen --release` 建置四個執行檔（同樣的正式網址與公鑰，CSP 用 `TAURI_CONFIG`），再把審核過的執行環境（`CM_WINDOWS_STAGE`，預設 `target/windows-runtime-stage`）以 APFS clone 複製到 `target/windows-dist/release-<版本>/runtime-stage`，由 `package.py` 在這份複本裡放進這次建的程式並打包成 `Claude-Manager-<版本>-windows-x64-setup.exe`，build id 為 `cm-windows-<版本>`。審核過的執行環境裡有符號連結就停下（複製會保留連結，可能指向任何檔案）；打包成功後刪掉之前版本留下的 `release-*/runtime-stage` 複本，只留這一版的。`package.py` 會把 `scripts/windows/released-bridges.json` 列的舊版 bridge 雜湊簽進 `linux/assets.json`（`previous_helpers`，見 `docs/vm.md`〈cloud-init seed〉）；這次的 bridge 不在清單裡時，它會印出雜湊提醒。**Windows 版發布後，把那一行印出的雜湊加進清單並提交**，下一版才認得這一版出的 bridge。反過來，從清單拿掉一個 bridge（例如發現它有漏洞），之後的版本就不再讓帶著它的 seed 在換不上去時照常開機：照樣換成新的，換不上去就不開機。換不上去時每次開機都記一則警告；次數沒有上限，因為使用者選的是照常開機，而會一直換不上去的，是這台電腦本身的問題（磁碟滿、檔案被鎖）。
 4. 每個檔案簽一份 `<檔名>.release.json`；放進 QEMU 原始碼封存與授權全文（見下方〈QEMU 原始碼與授權全文〉）；有 `--notes` 時寫入 `Claude-Manager-<版本>-notes.json`；有 `PATCH_SINCE` 的平台做出並檢查差異補丁（〈增量更新〉）；為建置的平台寫並簽 `latest-<平台>.json`（列出補丁）；寫 Release 內文 `github-release.md`（每種語言一節：繁體中文、简体中文、English）與 `SHA256SUMS`。
 5. 執行下方的檢查，列出摘要：每個檔案的大小、SHA-256、簽章金鑰、說明有哪些語言，以及要上傳的檔案。
@@ -124,7 +184,7 @@ macOS 桌面正式版必須啟用 `tauri/custom-protocol`，由標準 Tauri 建�
 
 **發布前一定要先取得專案負責人的明確同意**，每個版本各問一次。`--commit` 是 GitHub `main` 上要打 tag 的 commit（完整 40 字元），通常是合併 pull request 之後的 `main`；程式碼依〈公開倉庫：在 GitHub 開發〉推上 GitHub，`release.sh` 不推送程式碼。
 
-1. 開始建置前先問 GitHub（只讀）：`gh` 是 `zoefix`；commit 在 GitHub 上，而且在預設分支裡（`compare` 為 `identical` 或 `behind`，排除只有 fork 才有的 commit）；tag `v<版本>` 還不存在，也沒有已發布的同名 Release；Xray-core 鎖檔的上游原始碼封存（`source.url`）還在且 sha256 相同（`docs/proxies.md`）；這一版要建置的每個平台，`scripts/linux-packages` 釘住的 Linux 映像都已發布（`linux-image-<映像版本>` 裡的 `components-<平台>.json` 以發行公鑰驗證通過、映像正是那個版本、就在那個 Release 裡，壓縮檔以完整大小提供），否則新安裝的 App 無法建立帳號，要先用 `linux-image.sh` 發布映像。不是在終端機執行又沒有 `--yes` 時，在這之前就停下。
+1. 開始建置前先問 GitHub（只讀）：`gh` 登入的帳號在允許清單裡（〈金鑰與身分〉）；commit 在 GitHub 上，而且在預設分支裡（`compare` 為 `identical` 或 `behind`，排除只有 fork 才有的 commit）；tag `v<版本>` 還不存在，也沒有已發布的同名 Release；Xray-core 鎖檔的上游原始碼封存（`source.url`）還在且 sha256 相同（`docs/proxies.md`）；這一版要建置的每個平台，`scripts/linux-packages` 釘住的 Linux 映像都已發布（`linux-image-<映像版本>` 裡的 `components-<平台>.json` 以發行公鑰驗證通過、映像正是那個版本、就在那個 Release 裡，壓縮檔以完整大小提供），否則新安裝的 App 無法建立帳號，要先用 `linux-image.sh` 發布映像。不是在終端機執行又沒有 `--yes` 時，在這之前就停下。
 2. 這個版本的檔案已經建好（等於目前版本，且每個平台的檔案與簽章文件都在）時直接使用，不重新建置，所以發布的就是先前檢查過的那一份；`--rebuild` 則重新建置。之後重新檢查所有檔案（同下方）並重寫指標。
 3. 讀目前最新 Release 的兩份 `latest-<平台>.json`（公開網址）並驗證：版本必須比這一版舊（否則停下）；這次沒建置的平台，把它原封不動放進這一版。還沒有任何 Release 時，必須兩個平台一起發布。
 4. 寫 `SHA256SUMS`，任何檔案超過 2 GiB 就停下。
@@ -153,8 +213,9 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 - macOS：`just`、`pnpm`、`cargo`、`cargo-zigbuild`（Linux 端的 bridge）、`go`（Xray-core；`scripts/xray/build.py` 會換成鎖檔指定的 Go 1.27.3，第一次要下載，原始碼與 Go 模組也是）與 Xcode 命令列工具（QEMU）。第一次建置要連線抓 QEMU 與 glib 的原始碼，約需數分鐘，之後用 `target/qemu/` 的快取（`scripts/macos/build-qemu.sh`）。`just bundle` 會以 `scripts/linux-packages/packages.py stage` 放入 Linux 首次佈建用的 Debian 套件（`Contents/Resources/linux-packages`，約 18.9 MiB；`target/linux-packages/arm64` 沒有時從 deb.debian.org 下載，逐檔比對鎖定的 SHA-256，見 `docs/instance.md`〈內附的 Debian 套件〉）。
 - Windows：`cargo-xwin`、`makensis`、`7zz`（7-Zip，做補丁時解開舊版與新版的安裝程式）、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。`CM_WINDOWS_BROWSER_STAGE` 指定正式核心資料夾，預設為 `target/windows-browser-core/browser`。核心的 manifest 要把 `network_ipc`、`devtools_ipc`、`local_services_gate`、`profile_crypto`、`profile_rekey`、`lan_access` 都標為 `1`（`scripts/windows/package.py` 的 `BROWSER_FEATURES`；`devtools_ipc` 讓內建 Chrome DevTools MCP 有可用的帳號瀏覽器）。daemon 照樣執行缺項的舊核心，只是關掉那項功能（例如缺 `lan_access` 時，沒開區網的帳號看到的是 Chromium 原本的錯誤頁，不是區網說明頁，見 `docs/browser.md`），所以要在打包時擋下：缺少核心、缺任何一項或是診斷版時，`release.sh` 在改版本號之前就停下，訊息寫出資料夾與缺的項目。
 - `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進兩個桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉、〈Google Chrome〉），簽章時先簽它們再簽 App。
-- `scripts/macos/sign-app.sh` 在登入鑰匙圈有「Claude Manager Code Signing」時用它簽章，否則 ad hoc；`CM_SIGN_IDENTITY` 可指定別的身分或 `-`。`release.sh` 的 macOS 發行版一定要用這張憑證（指紋寫在 `release.sh` 的 `mac_signer_sha1`），找不到就停下。
-- 發布：`gh`（以 `zoefix` 登入且是作用中的帳號）與 `curl`。
+- macOS 簽章與公證：鑰匙圈裡 team `6ZFGXDJSXR` 的「Developer ID Application」憑證（含私鑰；只能有一張，有兩張時以 `CM_SIGN_IDENTITY=<SHA-1>` 指定），以及 notarytool 的設定檔（`CM_NOTARY_PROFILE`，預設 `claude-manager-notary`），見〈Developer ID 與公證〉。缺憑證時建置前就停下；缺公證設定檔時真正執行在建置前停下，演練照樣建置、不公證。
+- 發布：`gh`（作用中的帳號在〈金鑰與身分〉的允許清單裡：`zoefix` 或 `fengqing-git`）與 `curl`。
+- `./release.sh --check` 一次列出上面缺的項目。
 
 ### 腳本讀的環境變數
 
@@ -168,6 +229,9 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 | `CM_WINDOWS_STAGE`、`CM_WINDOWS_RUNTIME_KEY`、`CM_WINDOWS_TARGET_DIR` | `target/windows-runtime-stage`、Windows 執行環境金鑰、`target/windows-readiness` | Windows 打包 |
 | `CM_WINDOWS_BROWSER_STAGE` | `target/windows-browser-core/browser` | 經核對、功能標記齊全的 Windows 正式瀏覽器核心（見上方 Windows 項目） |
 | `CM_RELEASE_OPENSSL` | `/opt/homebrew/opt/openssl@3/bin/openssl` | |
+| `CM_SIGN_IDENTITY` | 鑰匙圈裡 team `6ZFGXDJSXR` 唯一的 Developer ID Application 憑證 | `sign-app.sh` 簽章用的身分（SHA-1 或完整名稱，`-` 為 ad hoc）。真正的發行只接受這個 team 的 Developer ID；演練可以指定同一個 team 的 Apple Development 憑證（見〈Developer ID 與公證〉的〈沒有 Developer ID 憑證時的驗證〉） |
+| `CM_NOTARY_PROFILE` | `claude-manager-notary` | `xcrun notarytool` 存在鑰匙圈的設定檔名稱 |
+| `CM_NOTARY_TIMEOUT` | `2h` | 等 Apple 公證結果的上限（`notarytool --timeout` 的寫法，例如 `12h`） |
 | `CM_RELEASE_FAKE_ARTIFACTS=1` | — | 只限 `--dry-run`：檔案是測試用的替身，不檢查內容（簽章、指標與 GitHub 步驟照常） |
 | `CM_RELEASE_DOWNLOAD_BASE` | — | 只限 `--dry-run`：以本機替身取代 `https://github.com/zoefix/claude-manager/releases`，讀最新的指標並演練發布後的下載核對 |
 | `CM_RELEASE_PATCH_SINCE` | `patches.sh` 的起始版本 | 只限 `--dry-run`：取代兩個平台的 `PATCH_SINCE`（`-` 表示不做補丁） |
@@ -178,6 +242,103 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 | `CM_EXPORT_TEST_REMOTE`、`CM_EXPORT_TEST_GH_LOGIN` | — | 只給 `export-public.sh` 的測試：本機 bare repository 與假設的 `gh` 登入（見〈橋接提交與匯出〉） |
 
 正式網址、伺服器公鑰與檢查更新的儲存庫只取自 `justfile` 的 `bundle-production`（`scripts/release/production.sh`；儲存庫必須是 `zoefix/claude-manager`。`scripts/browser/windows-build/build_windows_test.sh` 也用它，但測試版不設儲存庫、不檢查更新），預設的發行公鑰只取自 `crates/cm-daemon/src/releases/mod.rs`；兩處格式變了腳本會拒絕執行。
+
+## 兩人發版
+
+另一位發版的人（以下稱「同事」）在自己的 Mac 上跑同一支 `release.sh`。他需要的簽章身分與金鑰由 `scripts/release/kit.sh` 從這台 Mac 匯出成一個加密的封裝，在他的 Mac 上匯入。
+
+**這改掉了〈金鑰與身分〉「私鑰不得複製」的規則，只限這個用途**（2026-12-09 專案負責人決定）：以 `kit.sh export` 做出的加密封裝交給同事。其他情況照舊不得複製、印出、上傳或加入版本控制。
+
+```sh
+scripts/release/kit.sh notary <AuthKey_<KeyID>.p8> --key-id <KeyID> --issuer <Issuer ID>   # 每台 Mac 一次（匯入封裝時自動做）
+scripts/release/kit.sh export <輸出.dmg> [--identity <SHA-1>]                               # 這台 Mac
+    [--notary-key <AuthKey_<KeyID>.p8> --key-id <KeyID> --issuer <Issuer ID>]             # 公證金鑰留在原處時
+scripts/release/kit.sh import <封裝.dmg> [--platform macos|windows|all]                     # 同事的 Mac
+scripts/release/kit.sh check [--platform macos|windows|all]                                 # 任何一台：能不能發版
+```
+
+### 封裝裡有什麼
+
+| 檔案 | 內容 |
+|---|---|
+| `identity.p12` | team `6ZFGXDJSXR` 的「Developer ID Application」憑證與私鑰，以封裝的密碼加密 |
+| `identity.cer` | 同一張憑證（公開的部分），用來讀出名稱與到期日 |
+| `release/` | `~/.local/share/claude-manager-release/` 的完整複本：`updates/release-private.pem`（發行金鑰）、`windows/release-private.pem`（Windows 執行環境金鑰）、`notary/AuthKey_<KeyID>.p8` 與 `notary/notary.json`（公證用的 App Store Connect API 金鑰與它的 Key ID、Issuer ID） |
+| `kit.json` | team、身分的 SHA-1、憑證名稱與到期日、建立時間、公證金鑰的 Key ID 與 Issuer ID，以及每個檔案的大小與 SHA-256；不含任何密碼或金鑰內容（`scripts/release/kit_inventory.py`） |
+
+整個封裝是 `hdiutil` 的 AES-256 加密映像（權限 600）。macOS 的瀏覽器核心（`apps/desktop/src-tauri/binaries/browser`，已是同一張 Developer ID 簽的，可以直接複製）、Windows 的審核過執行環境與瀏覽器核心、`gh` 的登入、私有的 deny 清單都不在裡面（見下方）。
+
+### 密碼
+
+- 在終端機輸入，不顯示；匯出時輸入兩次比對。標準輸入不是終端機時讀第一行（給測試用）。
+- 腳本不接受以命令列參數或環境變數傳入密碼，不印出，也不寫進任何檔案；交給 `hdiutil` 與 Swift 輔助程式（`scripts/release/kit_identity.swift`）時都走標準輸入。至少 12 個字元；建議用密碼管理工具產生的長隨機字串。
+- 同一個密碼同時加密映像與裡面的 `.p12`。
+
+### `export`（這台 Mac）
+
+1. 輸出檔名必須以 `.dmg` 結尾、還不存在（不覆蓋任何檔案）。
+2. 在登入鑰匙圈找 team `6ZFGXDJSXR` 未過期、未撤銷的「Developer ID Application」身分；不只一個時（例如續發後新舊並存）停下並列出，以 `--identity <SHA-1>` 指定。
+3. 發行資料夾必須有發行金鑰，不能有符號連結或檔案以外的東西；沒有 Windows 金鑰或公證金鑰時提示（同事就不能發 Windows 版或公證）。公證金鑰可以留在下載的地方：`--notary-key <.p8> --key-id <KeyID> --issuer <Issuer ID>` 只把它放進封裝（`release/notary/`），不複製到發行資料夾；發行資料夾已有公證金鑰時不接受這個選項。
+4. 讀密碼，再以 Security.framework 只匯出那一個身分。**macOS 會詢問是否允許匯出私鑰，要輸入登入密碼並允許。**
+5. 寫 `kit.json`，建立加密映像，再以同一個密碼掛載一次、核對每個檔案的 SHA-256，最後才放到輸出位置。暫存資料夾（700）與掛載在結束時一律刪除、卸載。
+6. 印出封裝的大小與 SHA-256、身分與到期日、包含的發行檔案路徑。
+
+### `import`（同事的 Mac）
+
+1. 以密碼掛載（`-nobrowse -readonly`，掛在 `$TMPDIR` 底下的私有暫存資料夾）；密碼錯誤或不是封裝就停下。
+2. 核對 `kit.json`：team、檔案正好是清單列的那些、每個的 SHA-256、沒有連結。
+3. 發行資料夾裡已經有內容不同的同名檔案時，**什麼都不改就停下**，請他先移開；內容相同的略過。
+4. 鑰匙圈已有這個身分就略過，否則匯入登入鑰匙圈，並讓 `/usr/bin/codesign` 可以使用它。**第一次簽章時 macOS 仍會詢問，選「永遠允許」。**
+5. 發行檔案放進 `~/.local/share/claude-manager-release/`（檔案 600、資料夾 700）。
+6. 身分還不被信任時提示補上 Developer ID 中繼憑證（裝 Xcode 會帶，或從 https://www.apple.com/certificateauthority/ 下載「Developer ID - G2」）。
+7. 有公證金鑰時以 `xcrun notarytool store-credentials "$CM_NOTARY_PROFILE"`（預設 `claude-manager-notary`）存進他的鑰匙圈（notarytool 會向 Apple 驗證）。
+8. 執行 `release.sh --check --platform <平台>`，列出還缺的工具與檔案。只是告知，不影響匯入成功與否。
+
+### `notary`
+
+把從 App Store Connect（使用者與存取權限 › 整合 › App Store Connect API）下載的 `.p8` 放進 `notary/AuthKey_<KeyID>.p8`（600），寫 `notary/notary.json`，再存成 keychain profile。Key ID 是 10 個字元，Issuer ID 是金鑰清單上方的 UUID。`.p8` 只能下載一次：確認 `release.sh --check` 通過後，自己刪掉「下載項目」裡那份。
+
+### `check`
+
+列出這台 Mac 的 Developer ID 身分（是否被信任）、公證 profile（以 `notarytool history` 問 Apple）、發行金鑰（與 Windows 執行環境金鑰）是否都在，再執行 `release.sh --check`；任何一項缺少就以 1 結束。發行資料夾沒有公證金鑰檔只是提醒：發版只需要 profile，匯出封裝時再以 `--notary-key` 帶上金鑰檔。
+
+### 交接
+
+- **封裝檔與密碼分兩個管道給**：例如封裝檔用隨身碟或公司檔案分享，密碼當面說或用另一個即時通訊；不要放在同一封信、同一個對話或同一個雲端資料夾。
+- 同事匯入成功、`kit.sh check` 通過後，雙方刪掉傳遞用的封裝檔副本（這台 Mac 留一份放在安全的地方當備份也可以）。
+- 封裝與密碼要當成私鑰本身保管：任何一個外洩都要當成全部外洩處理（見下方）。
+
+### 同事的 Mac 要先有的
+
+照〈前置條件〉：
+
+- Apple Silicon 的 Mac、Xcode（或 Command Line Tools 加 Developer ID 中繼憑證）、Homebrew 的 `openssl@3`。
+- macOS 版：`just`、`pnpm`、`cargo`（版本照 `rust-toolchain.toml`）、`cargo-zigbuild`、`zig`、`go`，以及 macOS 瀏覽器核心（`apps/desktop/src-tauri/binaries/browser`，數 GB，不在封裝裡，另外複製）。
+- Windows 版：`cargo-xwin`、`makensis`、`7zz`、`mingw-w64`（版本符合 `scripts/windows/qemu-build-lock.json`）、`rustup target add x86_64-unknown-linux-musl`、審核過的執行環境與正式瀏覽器核心（`docs/windows/BUILD.md`，同樣另外準備）。
+- 發布：`gh` 與 `curl`（見下一節）。
+- 他也要推送程式碼時：`scripts/dev/install-hooks.sh` 與私有的 deny 清單（〈私有路徑與 deny 清單〉，用不經過倉庫的方式給）。
+
+### 誰能寫入 GitHub
+
+- 2026-12-09 專案負責人決定：同事用**他自己的 GitHub 帳號 `fengqing-git`** 發布（他已經是 `zoefix/claude-manager` 有寫入權限的協作者），不共用 `zoefix` 的登入。
+- 腳本的允許清單是 `scripts/release/lib.sh` 的 `github_identities=(zoefix fengqing-git)`（〈金鑰與身分〉寫了怎麼增減）。同事在他的 Mac 上以 `gh auth login` 登入自己的帳號（腳本從不替他登入或切換帳號），`release.sh` 與 `linux-image.sh` 的每個寫入前都會確認登入的是清單裡的帳號。GitHub 的紀錄會寫出是誰建立、發布的 Release，撤銷時也只影響他。
+- 封裝不包含任何 GitHub 憑證。
+- 推送程式碼：推送的帳號同樣要在清單裡；commit 的作者與提交者照舊是 zoefix 的 noreply 位址（〈推送前檢查〉的 (c) 沒變），所以同事的倉庫也要設成那個身分，並裝好推送前檢查與私有的 deny 清單。
+- `export-public.sh push` 只用於當初的橋接，照舊只允許 `zoefix`。
+- 發布前照舊要取得專案負責人對那一次發布的明確同意。
+
+### 撤銷與更換
+
+- **Developer ID 憑證外洩**：到 Apple Developer 網站（Certificates, Identifiers & Profiles）撤銷那張憑證，網站不提供時聯絡 Apple Developer Program 支援，並說明外洩的時間點。之後在 Xcode 建一張新的，以 `package_macos.py --resign` 重簽瀏覽器核心、重簽並公證新版本，再重做封裝。
+  - App 的更新檢查只要求「Apple 的 Developer ID 憑證鏈、同一個 Team ID、同一個 bundle id」，所以用新憑證簽的版本，已安裝的 App 仍會接受（〈要求，而不是一張憑證〉）。
+  - 已安裝的舊版能不能繼續開，要看 Apple 設定的撤銷日期：在那之後簽的會被 Gatekeeper 拒絕，之前簽、已公證的通常不受影響。
+- **公證用的 API 金鑰外洩**：在 App Store Connect 撤銷那把金鑰，建一把新的，每台 Mac 跑一次 `kit.sh notary`，再重做封裝。舊金鑰只能用來送公證，不能簽 App。
+- **發行金鑰外洩**：照〈金鑰與身分〉換金鑰（新公鑰先加進 `RELEASE_KEYS`、發行一版同時信任新舊兩把、之後改用新金鑰並拿掉舊的）；確定外洩時盡快發行不再信任舊鑰的版本。
+  - macOS 的更新另外要求 Developer ID 簽章，只有發行金鑰還不夠。
+  - Windows 的安裝程式沒有 Authenticode：發行金鑰加上 GitHub 寫入權限就能發出假更新，所以兩者要一起檢查。
+  - Windows 執行環境金鑰照 `docs/windows/BUILD.md` 換。
+- **同事不再負責發版**：請他刪掉發行資料夾、鑰匙圈裡的身分（「鑰匙圈存取」裡刪除那張憑證與私鑰）與 notary profile；在 GitHub 拿掉 `fengqing-git` 的協作者權限，並從 `github_identities` 拿掉他（〈金鑰與身分〉）；撤銷 API 金鑰。無法確認他已刪除時，照上面三項當成外洩處理。
+- **換封裝密碼**：重新 `export` 一份、用新密碼交出去。舊的封裝檔仍能用舊密碼打開，所以舊密碼外洩時，要照上面換掉裡面的東西，而不是只換密碼。
 
 ## 公開倉庫：在 GitHub 開發
 
@@ -190,7 +351,7 @@ GitHub main ─switch -c─▶ 本機分支 ─commit（zoefix）─▶ git push
 ```
 
 - **推分支、開 pull request 不必另外問；合併進 `main`、發版、部署都要先取得專案負責人的明確同意**，同意只對那一次有效。不強制推送 `main`。
-- 公開的 commit 作者與提交者都是 `zoefix <277453498+zoefix@users.noreply.github.com>`（倉庫本身的 `user.name`／`user.email`），保留 `Co-Authored-By: Claude …` 這類 trailer。寫入 GitHub 的帳號只能是 `zoefix`（〈金鑰與身分〉）：https 推送用 `gh auth git-credential` 時，`gh api user --jq .login` 必須是 `zoefix`。pre-push 檢查看不到 git 用哪個帳號登入，這一項要自己確認。
+- 公開的 commit 作者與提交者都是 `zoefix <277453498+zoefix@users.noreply.github.com>`（倉庫本身的 `user.name`／`user.email`），保留 `Co-Authored-By: Claude …` 這類 trailer。寫入 GitHub 的帳號必須在〈金鑰與身分〉的允許清單裡（`zoefix`、`fengqing-git`）：https 推送用 `gh auth git-credential` 時，`gh api user --jq .login` 必須是其中之一。pre-push 檢查看不到 git 用哪個帳號登入，這一項要自己確認。
 - 每一次推送前都會跑外洩檢查（〈推送前檢查〉）；檢查不通過就什麼都不會推出去。
 
 ### 開始一個分支
@@ -263,7 +424,7 @@ scripts/release/export-public.sh push                                   # 取得
 ```
 
 - 匯出前先把本機公開倉庫快轉到 GitHub 的 `main`（`git fetch` 後 `git merge --ff-only origin/main`）；GitHub `main` 上不是 zoefix 或帶 trailer 的 commit 都要先列進 `public-foreign-commits.txt`（〈外來 commit〉）。
-- **只能以 `zoefix` 推送。** `push` 一開始就以 `gh api user --jq .login` 確認是 `zoefix`（和 `lib.sh` 的 `github_write` 同樣的檢查），推送前再確認一次；不是就停下。腳本從不執行 `gh auth switch`、`gh auth login` 或 `gh auth logout`。
+- **只能以 `zoefix` 推送。** `push` 一開始就以 `gh api user --jq .login` 確認是 `zoefix`（`lib.sh` 的 `github_write` 允許清單裡的其他帳號在這裡不算：這個指令只用於當初的橋接提交），推送前再確認一次；不是就停下。腳本從不執行 `gh auth switch`、`gh auth login` 或 `gh auth logout`。
 - 不強制推送：GitHub 上的 `main` 必須是我們 `main` 的祖先。
 
 #### 匯出（`export`）
@@ -333,7 +494,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 
 發布 `scripts/linux-packages/{arm64,amd64}.json` 的 `image` 釘住的 Debian 映像（兩份鎖檔的版本必須相同，目前是 `20261021-2638`）。換映像時先用 `packages.py pin --image <版本>` 更新鎖檔（`docs/instance.md`），再跑這支腳本。同樣要先取得使用者同意；`--dry-run`、`--yes` 與上面相同。
 
-1. 檢查 GitHub（只讀）：`gh` 是 `zoefix`；有 `--commit` 時同上檢查 commit（沒有時 tag 打在預設分支當時的最新 commit）；tag `linux-image-<版本>` 還不存在。
+1. 檢查 GitHub（只讀）：`gh` 登入的帳號在允許清單裡（〈金鑰與身分〉）；有 `--commit` 時同上檢查 commit（沒有時 tag 打在預設分支當時的最新 commit）；tag `linux-image-<版本>` 還不存在。
 2. 下載 `https://cloud.debian.org/images/cloud/<release>/<版本>/SHA512SUMS`。Debian 沒有簽這個檔；它是用 HTTPS 新抓的，而且必須仍列出鎖檔 `manifest_sha512` 那份映像清單，證明和解析套件時是同一個資料夾。
 3. 下載兩個 `.tar.xz` 到 `target/linux-image-release/<版本>/`（中斷可續傳；已下載的照樣重新核對）。SHA-512 必須等於 `SHA512SUMS`，不符就刪掉。
 4. 用和 App 相同的方式讀出壓縮檔最上層唯一的 `disk.raw`，算出 `rawSha512`，必須等於 `SHA512SUMS` 的 `<映像名稱>.raw`。
@@ -347,8 +508,8 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | 簽章 | 每份簽章文件以 App 信任的公鑰（依 `keyId`）用 OpenSSL 驗證；簽章用的私鑰本身也必須是其中一把 |
 | 發行文件 | 欄位完全符合、`typ`、`v`、版本、平台、檔名、大小、SHA-256 與實際檔案相同、`createdAt` 是 RFC 3339 |
 | 更新指標 | 同上，`typ` 是 `latest`，內容等於這一版的發行文件，說明等於說明檔，`patches` 等於這次做出的補丁；帶過來的上一版指標驗證通過、版本較舊 |
-| 差異補丁 | 舊版檔案的大小與 SHA-256 等於那一版簽章的指標；套用到舊版後和新版逐檔相同（內容、mode、連結）；macOS 結果通過 `codesign --verify --deep --strict` 與正式憑證，Windows 兩版都符合簽章清單、就地更新舊版的複本後和新版相同、安裝程式帶的檔案正是建置時給的；比完整版小；發布後公開網址的大小正確（〈增量更新〉） |
-| macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 `identifier "dev.zoe.claude-manager" and certificate root = H"<mac_signer_sha1>"`、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app` 的簽章分別符合 `identifier "dev.zoe.claude-manager.desktop"`、`"dev.zoe.claude-manager.chrome"` 與同一張憑證、版本相同，它們的程式裡也有伺服器網址 |
+| 差異補丁 | 舊版檔案的大小與 SHA-256 等於那一版簽章的指標；舊版 App 會接受新版的簽章（否則不做，〈從自簽換成 Developer ID〉）；套用到舊版後和新版逐檔相同（內容、mode、連結）；macOS 結果通過 `codesign --verify --deep --strict` 與 Developer ID 的要求，Windows 兩版都符合簽章清單、就地更新舊版的複本後和新版相同、安裝程式帶的檔案正是建置時給的；比完整版小；發布後公開網址的大小正確（〈增量更新〉） |
+| macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 Developer ID 的要求（`identifier "dev.zoe.claude-manager"`、Apple 的 Developer ID 憑證鏈、team `6ZFGXDJSXR`，見〈Developer ID 與公證〉）、每個 Mach-O 的 entitlements、強化執行環境、時間戳記與 Team ID（`scripts/macos/check-signing.py --hardened`）、公證票證與 Gatekeeper（`stapler validate`、`spctl` 為 `Notarized Developer ID`）、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app` 的簽章分別符合 `identifier "dev.zoe.claude-manager.desktop"`、`"dev.zoe.claude-manager.chrome"` 與同樣的 Developer ID 要求、版本相同，它們的程式裡也有伺服器網址 |
 | Windows | 建置後 `cm-daemon.exe`、`claude-manager.exe` 同上；安裝程式是 Windows 執行檔（`package.py` 另外驗證它簽的執行環境清單） |
 | Xray-core | macOS App 裡的 `Contents/MacOS/xray` 與 Windows 執行環境資料夾裡的 `xray.exe` 都必須是 `scripts/xray/xray-lock.json` 那一份（`build.py verify`；macOS 的程式重新簽過，先把簽章正規化再比對），三個授權檔都在 |
 | Xray-core 原始碼 | 發布（或演練）時先下載鎖檔的 `source.url`（上游該 commit 的原始碼封存），sha256 必須等於鎖檔的 `source.sha256`，否則什麼都不上傳 |
@@ -360,7 +521,8 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 沒有檢查、也無法在這裡檢查的：
 
 - Windows 的既有安裝與瀏覽器 M3 驗證見 [Windows 帳號瀏覽器](browser-windows.md)。每次新的發行套件仍須獨立驗證安裝、帳號保留與服務，不能以交叉編譯或舊版結果替代；最近一次完整實機驗收見該文件的「2026-11-04 Windows 對等驗收」。
-- 安裝程式本身沒有 Authenticode 簽章；macOS App 是自簽憑證簽的，沒有 Apple 公證，新使用者第一次從網路下載安裝時要在「系統設定 › 隱私權與安全性」允許（見下方）。
+- 安裝程式本身沒有 Authenticode 簽章。macOS App 0.1.59 起有 Developer ID 簽章與公證；0.1.58 以前是自簽憑證、沒有公證，新使用者第一次從網路下載安裝時要在「系統設定 › 隱私權與安全性」允許。
+- Apple 公證會不會接受、強化執行環境下的帳號瀏覽器（麥克風、相機、JIT）在每台 Mac 上是否都正常，只有用真的 Developer ID 憑證送出、裝上之後才能確定。
 - `scripts/windows/installer.nsi` 的「解除安裝」資訊版本號由 `package.py` 從根目錄 `Cargo.toml` 的 workspace 版本帶入（`-DAPP_VERSION`）。
 
 ## App 這一端
@@ -384,9 +546,9 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
   4. 交給分離的 helper（`apps/desktop/src-tauri/src/update/swap.sh`），App 結束。
   5. helper 等 App 與背景服務都結束（各最多 120 秒，否則刪掉暫存、重新開啟舊版，什麼都不動），把舊 App 移到 `.<名稱>.previous`、新的放到原位，開啟新版。上一次留下的 `.<名稱>.previous` 刪不掉時（例如另一位管理者擁有的檔案），解壓前就失敗；helper 換檔時那裡若又出現東西，也什麼都不動、重新開啟舊版，以免把舊 App 搬進那個資料夾、還原時又把它整個放回原位。
   6. 新版啟動後寫入 `<資料>/app-update/launched`（內容是版本）；helper 在 120 秒內看到就刪掉舊版，看不到就把舊版放回來並重新開啟。過程記在 `<資料>/app-update/swap.log`。
-  - 目前的 App 若是用憑證簽的，新版必須符合目前 App 的簽章要求（同一個 bundle id、同一張憑證），否則拒絕安裝；ad hoc 簽章的 App（0.1.2 以前）沒有可沿用的要求，只檢查簽章本身。
-  - 每次更新後，新版第一次讀取每一筆鑰匙圈項目（登入資料、代理伺服器密碼等）時，macOS 都會再問一次，使用者選「永遠允許」即可。原因是自簽憑證沒有 Team ID，登入鑰匙圈的 partition list 以程式的 cdhash 記錄允許的程式，每個新版本的 cdhash 都不同；要根治得改用 Apple 開發者憑證。背景服務啟動時第一次讀鑰匙圈就會停在這個詢問上，App 在這段時間顯示「請允許 Claude Manager 使用鑰匙圈」的說明（`docs/desktop.md` 連線狀態 `waitingForKeychain`）。
-  - 換電腦或憑證遺失：用「鑰匙圈存取」把這張憑證（含私鑰）匯出成 .p12 備份；用新憑證簽的版本會被已安裝的 App 拒絕，只能手動安裝，並且要更新 `mac_signer_sha1`。
+  - 目前的 App 若是用憑證簽的，新版必須符合目前 App 自己的 designated requirement（`codesign --display --requirements -` 讀出、以 `codesign -R` 檢查），否則拒絕安裝；ad hoc 簽章的 App（0.1.2 以前）沒有可沿用的要求，只檢查簽章本身。Developer ID 簽的 App 的要求是 Apple 的 Developer ID 憑證鏈加上 team，所以續發的憑證照樣通過；0.1.58 以前的自簽 App 的要求釘死自簽憑證，會拒收 Developer ID 版（〈從自簽換成 Developer ID〉）。
+  - 鑰匙圈：0.1.58 以前（自簽、沒有 Team ID）每次更新後，新版第一次讀取每一筆鑰匙圈項目時 macOS 都會再問一次，因為登入鑰匙圈的 partition list 以程式的 cdhash 記錄允許的程式。0.1.59 起以 Team ID 記錄，換成 Developer ID 那一次再問一次（選「永遠允許」），之後的更新不再問。背景服務啟動時第一次讀鑰匙圈就會停在這個詢問上，App 在這段時間顯示「請允許 Claude Manager 使用鑰匙圈」的說明（`docs/desktop.md` 連線狀態 `waitingForKeychain`）。
+  - 換電腦或憑證遺失：Developer ID 憑證可以在 Apple 開發者網站重新申請（同一個 team，已安裝的 App 照樣接受），或用〈兩人發版〉的加密封裝搬到另一台 Mac。
   - 移到「應用程式」資料夾（`app_move_to_applications`）：把正在執行的 App 用 `ditto` 複製到 `/Applications/.Claude Manager.app.update-<pid>/`、`xattr -d -r com.apple.quarantine` 去掉隔離標記、做和更新相同的簽章與 bundle id 檢查，之後同上第 3–6 步，放到 `/Applications/Claude Manager.app`。那裡已有同一個 bundle id 的較舊版本時先移到 `.Claude Manager.app.previous`，新的沒啟動就放回來並重新開啟原本那份；相同或更新的版本不覆蓋（永不降版），改為去掉它的隔離標記、結束後開啟那一份；bundle id 不同時拒絕（`app_move_failed`）。新的啟動後，原本那份所在的位置能寫入就刪掉它（等於搬移），唯讀時保留（等於複製）。`/Applications` 不能寫入時不提供這個動作；在「應用程式」以外被拒絕啟動的 App 則改放 `~/Applications`（見 `docs/desktop.md`〈只從「應用程式」資料夾啟動〉，那裡也說明背景服務還在執行時怎麼處理）。
 - Windows（`update/windows.rs`、`scripts/windows/installer.nsi`）：下載的是補丁時，安裝程式是補丁的安裝程式，殼等它在 App 結束前準備好檔案，不合就改用完整版（〈增量更新〉的〈Windows〉）；以下是完整版。
   1. 介面顯示「正在準備更新…」；殼取得 `update.file`（安裝程式）並檢查它是 `.exe`。
@@ -420,6 +582,12 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | `python3 -I scripts/windows/test_patch_package.py` | `installer.nsi` 的補丁模式：在 App 還在時準備並核對、失敗是 `stage=patch`、控制檔最後換、中途停止就丟掉暫存檔、只接受 `/UPDATE`、測試版只碰自己的資料夾；解除安裝清掉補丁留下的檔案；有 `makensis`、7-Zip 與 OpenSSL 時：以臨時金鑰簽的替身發行版建出完整安裝程式，`unpack` 還原出簽章清單的檔案、拒絕別的版本、被改過的檔案與別的金鑰，`build` 建出只帶補丁、`cm-patch.exe` 與 helper 的補丁安裝程式 |
 | `python3 -I scripts/release/test_patches.py` | `patches.sh`：兩個平台的 `PATCH_SINCE`、刪除唯讀的暫存、只建置不發布時下載不到舊版就不做那個補丁、發布時停下 |
 | `cargo test -p cm-desktop link::` | 停止背景服務後不重新連線，`resume` 之後重新連上，且只有一個 supervisor |
+| `cargo test -p cm-desktop update::macos::signer_tests` | 已安裝的 App 以自己的 designated requirement 檢查新版：Developer ID App 的要求（codesign 印出的原文，含 `/* exists */` 註解）解析後能編譯、不釘死憑證；以臨時鑰匙圈裡臨時產生的自簽憑證，只認 team 的要求讓同一個 team 的另一張憑證（續發）通過、別的 team 被拒，釘死憑證的要求拒絕另一張。鑰匙圈用完刪除，不加進搜尋清單 |
+| `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（含 Aperitif 的 helper、核心外同名的程式不算）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
+| `python3 -I -m unittest discover -s scripts/browser -p 'test_package_macos.py'` | 另外包括 `--resign`：只接受正式版核心、新資料夾，清單不符就在複製前停下；複本由內而外以新身分簽章（Renderer、GPU 帶 JIT，`Chromium.app` 帶相機與麥克風）、清單列出重簽後的檔案、每個程式都驗證新憑證、原本的核心不變；具名身分帶 `--options runtime --timestamp`，ad hoc 兩者都沒有 |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_github_identity.py'` | 允許清單：以替身 `gh`，`zoefix` 與 `fengqing-git` 的寫入照常執行；其他帳號、名稱相近的帳號、沒有登入時在寫入之前停下；演練只印出指令、身分不符列為「a real run stops here」；清單只在 `lib.sh` 一處，沒有任何腳本比對寫死的帳號或執行 `gh auth switch／login／logout` |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_notary.py'` | `notary.py`：讀 `notarytool submit` 的結果與 `notarytool log` 的問題清單，不是預期格式時當成未知，控制字元去掉、太長的清單截斷 |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_kit.py'` | `kit.sh`（〈兩人發版〉）：用 OpenSSL 產生的假憑證（team `6ZFGXDJSXR`）與臨時鑰匙圈，`notarytool` 與 `release.sh` 用替身，結束時還原鑰匙圈搜尋清單並刪除臨時鑰匙圈，不碰登入鑰匙圈。匯出的映像、輸出與 `kit.json` 裡沒有密碼與金鑰內容；匯入到另一個鑰匙圈與發行資料夾後身分、檔案、權限、公證 profile 都對；密碼錯誤時什麼都不變；已有不同檔案時在任何改動之前停下；不覆蓋已存在的輸出；拒絕太短的密碼與以參數傳入的密碼；有兩個身分時要求指定 |
 
 發布流程的演練不寫入 GitHub、不用正式金鑰，也不需要真的建置：
 

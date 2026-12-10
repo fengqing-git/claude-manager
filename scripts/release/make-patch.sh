@@ -3,7 +3,7 @@
 # does (scripts/release/patches.sh, docs/release.md 〈增量更新〉): from two macOS zips, or two
 # Windows setup programs (the patch is then a setup program too). Needs no key and does not touch
 # GitHub. CM_RELEASE_FAKE_ARTIFACTS=1: stand-in macOS apps, whose signing certificate is not
-# checked.
+# checked (that the old app would accept the new one's signature still is).
 set -euo pipefail
 umask 022
 
@@ -14,6 +14,8 @@ dry_run=0
 
 # shellcheck source=scripts/release/lib.sh
 source "$root/scripts/release/lib.sh"
+# shellcheck source=scripts/release/macos.sh
+source "$root/scripts/release/macos.sh"
 # shellcheck source=scripts/release/patches.sh
 source "$root/scripts/release/patches.sh"
 
@@ -30,12 +32,8 @@ for artifact in "$old_artifact" "$new_artifact"; do
     [[ -f $artifact ]] || die "no file at $artifact"
 done
 [[ -d $out_dir ]] || die "no folder at $out_dir"
-mac_signer_sha1=""
 if [[ $platform == macos-arm64 ]]; then
     for tool in ditto codesign plutil xattr; do need "$tool"; done
-    # The certificate release.sh signs macOS releases with.
-    mac_signer_sha1="$(sed -n -E 's/^mac_signer_sha1="([0-9a-f]{40})"$/\1/p' "$root/release.sh")"
-    [[ -n $mac_signer_sha1 ]] || die "could not find mac_signer_sha1 in release.sh"
 fi
 fake=0
 if [[ ${CM_RELEASE_FAKE_ARTIFACTS:-} == 1 ]]; then
@@ -49,5 +47,6 @@ build_patch_tool
 [[ $platform != windows-x64 ]] || build_windows_patch_tool
 make_patch "$platform" "$from" "$old_artifact" "$new_artifact" "$out_dir/$name"
 patch_cleanup
+[[ -f $out_dir/$name ]] || die "no patch from $from: its app would not install $version (above)"
 read -r size digest <<<"$(py file-facts "$out_dir/$name")"
 printf '%s %s %s\n' "$out_dir/$name" "$size" "$digest"
