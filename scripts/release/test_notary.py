@@ -18,7 +18,7 @@ class NotaryTests(unittest.TestCase):
         path.write_text(value if isinstance(value, str) else json.dumps(value))
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            notary.COMMANDS[command](str(path))
+            notary.COMMANDS[command][0](str(path))
         return output.getvalue()
 
     def test_result_reads_the_submission_and_its_status(self):
@@ -54,6 +54,33 @@ class NotaryTests(unittest.TestCase):
     def test_a_log_without_issues_says_so(self):
         self.assertIn("no problems", self.run_command("issues", {"status": "Accepted", "issues": None}))
         self.assertIn("no problems", self.run_command("issues", "garbage"))
+
+    def test_a_submission_sent_without_waiting_is_kept_with_its_file(self):
+        folder = Path(self.directory.name)
+        artifact = folder / "Claude-Manager-0.1.59-macos-arm64.zip"
+        artifact.write_bytes(b"zip bytes")
+        submit = folder / "submit.json"
+        submit.write_text(json.dumps({"id": "5bd19724-150b-4a3b-86c8-2b84c89f3e3e",
+                                      "message": "Successfully uploaded file", "path": str(artifact)}))
+        kept = folder / "record.json"
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            notary.record(str(submit), str(artifact), str(kept))
+        self.assertEqual(output.getvalue(), "5bd19724-150b-4a3b-86c8-2b84c89f3e3e\n")
+        record = json.loads(kept.read_text())
+        self.assertEqual({key: record[key] for key in ("v", "id", "file", "size")},
+                         {"v": 1, "id": "5bd19724-150b-4a3b-86c8-2b84c89f3e3e",
+                          "file": "Claude-Manager-0.1.59-macos-arm64.zip", "size": 9})
+        self.assertEqual(len(record["sha256"]), 64)
+        self.assertNotIn(str(folder), kept.read_text())
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            notary.recorded(str(kept))
+        self.assertEqual(output.getvalue(), "5bd19724-150b-4a3b-86c8-2b84c89f3e3e Claude-Manager-0.1.59-macos-arm64.zip\n")
+        submit.write_text(json.dumps({"message": "upload failed"}))
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            notary.record(str(submit), str(artifact), str(folder / "none.json"))
+        self.assertFalse((folder / "none.json").exists())
 
     def test_long_logs_are_cut(self):
         log = {"issues": [{"severity": "error", "path": f"p{index}", "message": "m"} for index in range(50)]}

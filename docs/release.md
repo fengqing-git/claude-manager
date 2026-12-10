@@ -143,8 +143,25 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 
 - 0.1.58 以前的 App 是「Claude Manager Code Signing」自簽憑證簽的，它的 designated requirement 釘死那張憑證（`certificate root = H"5031b08e…"`），所以**會拒收 0.1.59 的自動更新**（「the new app is not signed by the same certificate」），補丁也一樣。這是接受的代價：0.1.58 以前的使用者要自己從 GitHub Release 下載 0.1.59 的 zip、解開後拖進「應用程式」取代舊版（帳號與資料都在 `~/Library/Application Support`，不受影響）。Release 說明要寫這一點。
 - `release.sh` 只為「舊版 App 會接受新版簽章」的版本做補丁（`scripts/release/macos.sh` 的 `accepts_update`：以舊 App 的 designated requirement 檢查新 App，和 App 自己的檢查相同），所以 0.1.59 不會附 0.1.56–0.1.58 的補丁，之後的版本照常。
+- 說明自動加上重新安裝的提醒：發布（或演練）時，GitHub 上目前最新的 macOS 版本若是 0.1.58 以前（`macos.sh` 的 `mac_self_signed_last`），`release.sh` 把 `scripts/release/notes-macos-reinstall.json` 的一節接在說明每種語言的最後（沒有 `--notes` 時就只有這一節），`{version}` 換成這一版：0.1.58 以前的使用者要手動下載 zip、拖進「應用程式」重裝一次，第一次開啟被擋時到「系統設定 › 隱私權與安全性」按「強制打開」，以及鑰匙圈會再問一次。只有 macOS 的更新指標（0.1.58 的 App 在更新視窗裡看得到）與 Release 內文帶這一節，Windows 的指標照原本的說明；之後的版本不再加。
 - 換過去以後，鑰匙圈的每一筆項目（登入資料、代理伺服器密碼等）在 0.1.59 第一次讀取時還會再問一次，選「永遠允許」；macOS 從此以 Team ID 記錄允許的程式，之後的更新不會再問。隱私權限（例如「區域網路」）也會因為簽章身分改變而再問一次。
 - 自簽憑證在大家換完以前留在鑰匙圈，不要刪；之後不再用它簽任何東西。
+
+### 在公證完成前發布（`--without-notarization`）
+
+新的 team 頭幾次送公證，Apple 可能要好幾天：2026-12-09 的兩筆送件 4～6 小時後仍是 `In Progress`。2026-12-10 專案負責人決定：0.1.59 先以 Developer ID 簽章發布，公證在旁邊繼續。
+
+```sh
+./release.sh 0.1.59 --without-notarization --notes notes.json --commit <公開 commit> --dry-run
+```
+
+- **簽章一項不少**：team `6ZFGXDJSXR` 的 Developer ID、強化執行環境、時間戳記、`check-signing.py --hardened --team`、designated requirement 與瀏覽器核心的簽章者檢查都照舊；缺憑證照樣在建置前停下。
+- **不等 Apple、不 staple**：檢查完之後（這次建置的或沿用的檔案都一樣），把發行用的 zip 本身以 `xcrun notarytool submit`（不帶 `--wait`）送出，印出送件編號，記在版本資料夾的 `Claude-Manager-<版本>-macos-arm64-notarization.json`（只留在本機，不上傳）。已經有這份紀錄、Gatekeeper 已經認得公證，或是演練時都不送。notarytool 沒有認證或上傳失敗時只警告、照樣發布，之後可以自己送同一個 zip。
+- **Gatekeeper**：`spctl --assess -vvv --type exec` 必須認得這是 team `6ZFGXDJSXR` 的 Developer ID 軟體：`accepted`／`source=Notarized Developer ID`（Apple 已經答覆）或 `rejected`／`source=Unnotarized Developer ID`（還沒）；其他結果照樣停下。
+- **使用者看到的**：從網路下載、第一次開啟時，macOS 說無法確認開發者（或無法檢查是否含有惡意軟體），不讓開。到「系統設定 › 隱私權與安全性」，在下方找到 Claude Manager、按「強制打開」，再開一次；和 0.1.58 以前自簽版的步驟相同。App 內更新不受影響：已安裝的 App 只以自己的 designated requirement（Developer ID 加 team）檢查新版，和公證無關（`cargo test -p cm-desktop update::macos`），換上的新版也沒有隔離標記，Gatekeeper 不再檢查。
+- **Apple 接受之後**：沒有釘上票證的 App，Gatekeeper 會上網依程式的 cdhash 查公證票證，所以之後下載的人直接就能開，不必重新發布；只有離線時的第一次開啟還會被擋。
+- **查送件**：`xcrun notarytool info <編號> --keychain-profile claude-manager-notary`。`Accepted` 之後可以把版本資料夾裡的 zip 解開，`spctl --assess -vvv --type exec` 應該變成 `Notarized Developer ID`；`Invalid` 時以 `xcrun notarytool log <編號> --keychain-profile claude-manager-notary` 看原因，修好之後要發新版本。
+- **重送同一個建置沒有幫助**：Apple 不會因此比較快，只是多一筆要等的送件；票證依程式的 cdhash 對應，等第一筆就好。`release.sh` 有紀錄時也不會再送。
 
 ### 沒有 Developer ID 憑證時的驗證
 
@@ -162,7 +179,7 @@ CM_SIGN_IDENTITY="<同一個 SHA-1>" ./release.sh <版本> --platform macos --dr
 
 ```sh
 ./release.sh <版本|patch|minor|major> [--platform macos|windows|all] [--notes notes.json]
-             [--commit <公開 commit>] [--rebuild] [--yes] [--dry-run]
+             [--commit <公開 commit>] [--rebuild] [--yes] [--dry-run] [--without-notarization]
 ./release.sh --check [--platform macos|windows|all]
 ```
 
@@ -509,7 +526,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | 發行文件 | 欄位完全符合、`typ`、`v`、版本、平台、檔名、大小、SHA-256 與實際檔案相同、`createdAt` 是 RFC 3339 |
 | 更新指標 | 同上，`typ` 是 `latest`，內容等於這一版的發行文件，說明等於說明檔，`patches` 等於這次做出的補丁；帶過來的上一版指標驗證通過、版本較舊 |
 | 差異補丁 | 舊版檔案的大小與 SHA-256 等於那一版簽章的指標；舊版 App 會接受新版的簽章（否則不做，〈從自簽換成 Developer ID〉）；套用到舊版後和新版逐檔相同（內容、mode、連結）；macOS 結果通過 `codesign --verify --deep --strict` 與 Developer ID 的要求，Windows 兩版都符合簽章清單、就地更新舊版的複本後和新版相同、安裝程式帶的檔案正是建置時給的；比完整版小；發布後公開網址的大小正確（〈增量更新〉） |
-| macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 Developer ID 的要求（`identifier "dev.zoe.claude-manager"`、Apple 的 Developer ID 憑證鏈、team `6ZFGXDJSXR`，見〈Developer ID 與公證〉）、每個 Mach-O 的 entitlements、強化執行環境、時間戳記與 Team ID（`scripts/macos/check-signing.py --hardened`）、公證票證與 Gatekeeper（`stapler validate`、`spctl` 為 `Notarized Developer ID`）、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app` 的簽章分別符合 `identifier "dev.zoe.claude-manager.desktop"`、`"dev.zoe.claude-manager.chrome"` 與同樣的 Developer ID 要求、版本相同，它們的程式裡也有伺服器網址 |
+| macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 Developer ID 的要求（`identifier "dev.zoe.claude-manager"`、Apple 的 Developer ID 憑證鏈、team `6ZFGXDJSXR`，見〈Developer ID 與公證〉）、每個 Mach-O 的 entitlements、強化執行環境、時間戳記與 Team ID（`scripts/macos/check-signing.py --hardened`）、公證票證與 Gatekeeper（`stapler validate`、`spctl` 為 `Notarized Developer ID`；`--without-notarization` 時只要求 `spctl` 認得這個 team 的 Developer ID，見〈在公證完成前發布〉）、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app` 的簽章分別符合 `identifier "dev.zoe.claude-manager.desktop"`、`"dev.zoe.claude-manager.chrome"` 與同樣的 Developer ID 要求、版本相同，它們的程式裡也有伺服器網址 |
 | Windows | 建置後 `cm-daemon.exe`、`claude-manager.exe` 同上；安裝程式是 Windows 執行檔（`package.py` 另外驗證它簽的執行環境清單） |
 | Xray-core | macOS App 裡的 `Contents/MacOS/xray` 與 Windows 執行環境資料夾裡的 `xray.exe` 都必須是 `scripts/xray/xray-lock.json` 那一份（`build.py verify`；macOS 的程式重新簽過，先把簽章正規化再比對），三個授權檔都在 |
 | Xray-core 原始碼 | 發布（或演練）時先下載鎖檔的 `source.url`（上游該 commit 的原始碼封存），sha256 必須等於鎖檔的 `source.sha256`，否則什麼都不上傳 |
@@ -586,7 +603,8 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（含 Aperitif 的 helper、核心外同名的程式不算）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
 | `python3 -I -m unittest discover -s scripts/browser -p 'test_package_macos.py'` | 另外包括 `--resign`：只接受正式版核心、新資料夾，清單不符就在複製前停下；複本由內而外以新身分簽章（Renderer、GPU 帶 JIT，`Chromium.app` 帶相機與麥克風）、清單列出重簽後的檔案、每個程式都驗證新憑證、原本的核心不變；具名身分帶 `--options runtime --timestamp`，ad hoc 兩者都沒有 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_github_identity.py'` | 允許清單：以替身 `gh`，`zoefix` 與 `fengqing-git` 的寫入照常執行；其他帳號、名稱相近的帳號、沒有登入時在寫入之前停下；演練只印出指令、身分不符列為「a real run stops here」；清單只在 `lib.sh` 一處，沒有任何腳本比對寫死的帳號或執行 `gh auth switch／login／logout` |
-| `python3 -I -m unittest discover -s scripts/release -p 'test_notary.py'` | `notary.py`：讀 `notarytool submit` 的結果與 `notarytool log` 的問題清單，不是預期格式時當成未知，控制字元去掉、太長的清單截斷 |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_notary.py'` | `notary.py`：讀 `notarytool submit` 的結果與 `notarytool log` 的問題清單，不是預期格式時當成未知，控制字元去掉、太長的清單截斷；不等待送出的送件記下編號、檔名、大小與 SHA-256（不含本機路徑），沒有編號時不寫紀錄 |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_mac_release.py'` | 以替身 `xcrun`（notarytool、stapler）、`spctl`、`security` 與建置工具跑 `macos.sh`：照舊的路徑等 Apple、staple、要求票證與 `Notarized Developer ID`，不另外送件；`--without-notarization` 接受這個 team 尚未或已經公證的 Developer ID，其他判定（沒有簽章、別的 team、Apple Development）停下、演練列為「a real run stops here」；zip 只送一次、不帶 `--wait`、不 staple、記下送件，已公證或演練時不送；沒有認證或上傳失敗只警告，但缺 Developer ID 憑證照樣停下；建置與沿用的檔案走同一段檢查；說明在最新版是 0.1.58 以前時加上重新安裝的提醒（每種語言、只加一次、沒有說明時三種語言都有），之後的版本照原樣 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_kit.py'` | `kit.sh`（〈兩人發版〉）：用 OpenSSL 產生的假憑證（team `6ZFGXDJSXR`）與臨時鑰匙圈，`notarytool` 與 `release.sh` 用替身，結束時還原鑰匙圈搜尋清單並刪除臨時鑰匙圈，不碰登入鑰匙圈。匯出的映像、輸出與 `kit.json` 裡沒有密碼與金鑰內容；匯入到另一個鑰匙圈與發行資料夾後身分、檔案、權限、公證 profile 都對；密碼錯誤時什麼都不變；已有不同檔案時在任何改動之前停下；不覆蓋已存在的輸出；拒絕太短的密碼與以參數傳入的密碼；有兩個身分時要求指定 |
 
 發布流程的演練不寫入 GitHub、不用正式金鑰，也不需要真的建置：

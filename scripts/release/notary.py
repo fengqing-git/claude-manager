@@ -3,9 +3,16 @@
   notary.py result <answer.json>   `<id> <status>` of `notarytool submit` or `notarytool info`
                                    with --output-format json (`- unknown` when it is not that)
   notary.py issues <log.json>      the problems `notarytool log` lists, one a line
+  notary.py record <submit.json> <file> <record.json>
+                                   keeps the submission of <file> (`notarytool submit` without
+                                   --wait) in <record.json> and prints its id
+  notary.py recorded <record.json> `<id> <file>` of a kept submission
 """
 
+import datetime
+import hashlib
 import json
+import os
 import re
 import sys
 
@@ -54,14 +61,42 @@ def issues(path):
         print(f"  ... and {len(listed) - MAX_ISSUES} more")
 
 
-COMMANDS = {"result": result, "issues": issues}
+def record(path, artifact, out):
+    """What a submission sent without waiting is followed by: its id and exactly which file."""
+    submission = _word(_load(path).get("id"))
+    if submission is None:
+        print("notary.py: notarytool gave no submission id", file=sys.stderr)
+        sys.exit(1)
+    digest = hashlib.sha256()
+    with open(artifact, "rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    kept = {"v": 1, "id": submission, "file": os.path.basename(artifact), "size": os.path.getsize(artifact),
+            "sha256": digest.hexdigest(),
+            "submittedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    with open(out, "w", encoding="utf-8") as stream:
+        json.dump(kept, stream, indent=2)
+        stream.write("\n")
+    print(submission)
+
+
+def recorded(path):
+    kept = _load(path)
+    submission, artifact = _word(kept.get("id")), kept.get("file")
+    if kept.get("v") != 1 or submission is None or not isinstance(artifact, str):
+        print(f"notary.py: {path} is not a kept submission", file=sys.stderr)
+        sys.exit(1)
+    print(submission, _clean(artifact))
+
+
+COMMANDS = {"result": (result, 1), "issues": (issues, 1), "record": (record, 3), "recorded": (recorded, 1)}
 
 
 def main(arguments):
-    if len(arguments) != 2 or arguments[0] not in COMMANDS:
+    if not arguments or arguments[0] not in COMMANDS or len(arguments) - 1 != COMMANDS[arguments[0]][1]:
         print(__doc__, file=sys.stderr)
         return 2
-    COMMANDS[arguments[0]](arguments[1])
+    COMMANDS[arguments[0]][0](*arguments[1:])
     return 0
 
 

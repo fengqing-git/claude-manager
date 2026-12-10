@@ -43,7 +43,13 @@ macos_prerequisites() {
     for tool in just pnpm cargo cargo-zigbuild go ditto codesign plutil xcrun spctl; do have "$tool"; done
     macos_identity
     check_notary
-    [[ -z $notary_problem ]] || trouble "$notary_problem"
+    if [[ -n $notary_problem ]]; then
+        if ((notarize_wait || checking)); then
+            trouble "$notary_problem"
+        else
+            say "warning: the app will be signed but not sent to Apple: $notary_problem"
+        fi
+    fi
 }
 
 windows_prerequisites() {

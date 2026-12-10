@@ -40,6 +40,8 @@ Usage: ./release.sh <version|patch|minor|major> [options]
   --rebuild                      build again even if this version's artifacts exist
   --yes                          with --commit: do not ask (needed when not run from a terminal)
   --dry-run                      everything but the GitHub writes, which are printed instead
+  --without-notarization         macOS: ship the Developer ID app before Apple notarizes it; it is
+                                 sent to Apple without waiting and not stapled (docs/release.md)
 
 Without --commit or --dry-run the script bumps the version, builds, signs, notarizes and checks
 the artifacts under target/release-artifacts/<version>/, writes the update pointers, and uploads
@@ -103,6 +105,7 @@ while (($#)); do
         --rebuild) rebuild=1 ;;
         --yes) assume_yes=1 ;;
         --dry-run) dry_run=1 ;;
+        --without-notarization) notarize_wait=0 ;;
         -h | --help) usage 0 ;;
         *) say "unknown option: $1" && usage ;;
     esac
@@ -273,7 +276,8 @@ build_macos() {
     (cd "$root" && just bundle-production)
     [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]] ||
         die "the built app is not version $version"
-    notarize_app "$app"
+    # --without-notarization sends the release's zip after the checks instead (follow_notarization).
+    ((!notarize_wait)) || notarize_app "$app"
     rm -f "$zip"
     ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
     # The zip is the release. An app left in target/ stays registered with macOS, which may then
@@ -389,7 +393,7 @@ check_contents() {
             check_mac_signer "$app" dev.zoe.claude-manager
             python3 -I "$root/scripts/macos/check-signing.py" --hardened --team "$mac_team" "$app" ||
                 die "the programs in $file are not signed the way notarization needs (above)"
-            check_notarized "$app"
+            check_gatekeeper "$app"
             [[ $(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist") == dev.zoe.claude-manager ]] ||
                 die "the app in $file has another bundle identifier"
             [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]] ||
@@ -439,6 +443,11 @@ verify() {
 for target in "${targets[@]}"; do
     verify "$target"
 done
+# --without-notarization: the checked zip, built now or before, goes to Apple on the side.
+mac_record="$out/Claude-Manager-$version-macos-arm64-notarization.json"
+if ((!notarize_wait && !fake)) && is_target macos-arm64; then
+    follow_notarization "$out/$(artifact_name macos-arm64)" "$mac_record"
+fi
 
 # ---- update patches ----
 
@@ -458,7 +467,7 @@ make_pointer() {
     work="$(mktemp -d "$tmp/pointer.XXXXXX")"
     open_document "$out/$name.release.json" "$work" >/dev/null
     [[ ! -f $tmp/patches-$target.json ]] || patches="$tmp/patches-$target.json"
-    py pointer "$work/payload.json" "$notes_file" "$patches" "$work/latest.json"
+    py pointer "$work/payload.json" "$(notes_for "$target")" "$patches" "$work/latest.json"
     sign_document "$work/latest.json" "$out/latest-$target.json"
 }
 
@@ -485,11 +494,31 @@ made_patches() {
     [[ ! -f $tmp/patches-$1.txt ]] || cat "$tmp/patches-$1.txt"
 }
 
+# The notes each platform's pointer carries.
+notes_for() {
+    if [[ $1 == macos-arm64 ]]; then printf '%s\n' "$mac_notes_file"; else printf '%s\n' "$notes_file"; fi
+}
+
+# The first Developer ID release asks the users of the self-signed versions to reinstall the Mac
+# app once (docs/release.md 〈從自簽換成 Developer ID〉): their apps cannot install it themselves.
+# Only the macOS pointer and the release text carry it.
+mac_notes_file=$notes_file
+if ((publishing)) && is_target macos-arm64; then
+    previous_version=""
+    code="$(fetch "$download_base/latest/download/latest-macos-arm64.json" "$tmp/latest-macos-now.json")"
+    if [[ $code == 200 ]]; then
+        read -r previous_version _ <<<"$(pointer_facts "$tmp/latest-macos-now.json" macos-arm64)"
+    fi
+    mac_notes_file="$(mac_release_notes "$notes_file" "$previous_version" "$tmp/notes-macos.json")"
+    [[ $mac_notes_file == "$notes_file" ]] ||
+        say "note: the notes ask the users of $mac_self_signed_last and older to reinstall the Mac app once"
+fi
+
 rm -f "$out"/latest-*.json
 for target in "${targets[@]}"; do
     make_pointer "$target"
     read -r size digest _ <"$tmp/checked-$target"
-    [[ $(pointer_facts "$out/latest-$target.json" "$target" "$notes_file") == "$version $(artifact_name "$target") $size $digest" ]] ||
+    [[ $(pointer_facts "$out/latest-$target.json" "$target" "$(notes_for "$target")") == "$version $(artifact_name "$target") $size $digest" ]] ||
         die "latest-$target.json does not describe $(artifact_name "$target")"
     [[ $(pointer_patches "$out/latest-$target.json" "$target") == "$(made_patches "$target")" ]] ||
         die "latest-$target.json does not list the patches made for $target"
@@ -549,7 +578,7 @@ done
 (cd "$out" && shasum -a 256 -- "${names[@]}") >"$tmp/sums"
 mv "$tmp/sums" "$out/SHA256SUMS"
 add_asset "$out/SHA256SUMS"
-py body "$notes_file" "$version" "$out/github-release.md"
+py body "$mac_notes_file" "$version" "$out/github-release.md"
 
 say ""
 say "Release $version ($out)"
@@ -564,6 +593,15 @@ for target in "${targets[@]}"; do
         say "    no patches"
     fi
 done
+if ((!notarize_wait)) && is_target macos-arm64; then
+    if ((mac_notarized)); then
+        say "    notarized by Apple"
+    elif [[ -f $mac_record ]]; then
+        say "    not notarized yet: Apple is checking submission $(python3 -I "$root/scripts/release/notary.py" recorded "$mac_record" | cut -d' ' -f1)"
+    else
+        say "    not notarized and not sent to Apple (above)"
+    fi
+fi
 for entry in ${carried[@]+"${carried[@]}"}; do
     read -r platform previous_version <<<"$entry"
     say "  $platform  stays at $previous_version (its pointer is carried over)"
@@ -572,8 +610,8 @@ for name in "$qemu_source_name" "$licenses_name"; do
     read -r size digest <<<"$(py file-facts "$out/$name")"
     say "  $name  $(human "$size")  sha256 $digest"
 done
-if [[ $notes_file != - ]]; then
-    say "  notes: $(py languages "$notes_file")"
+if [[ $mac_notes_file != - ]]; then
+    say "  notes: $(py languages "$mac_notes_file")"
 else
     say "  notes: none"
 fi
