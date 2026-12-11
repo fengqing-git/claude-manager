@@ -143,6 +143,7 @@ mod tests {
                     kind: None,
                     summary: None,
                     passed_on: None,
+                    reminded: None,
                 }),
             ),
             ("report", Event::Report(CrewOutcome::Succeeded)),
@@ -281,6 +282,7 @@ mod tests {
                 kind: Some(CrewQuestionKind::Command),
                 summary: None,
                 passed_on: None,
+                reminded: None,
             })
         };
         let mut task = task("taaaaa");

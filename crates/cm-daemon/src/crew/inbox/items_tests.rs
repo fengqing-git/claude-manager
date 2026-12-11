@@ -119,6 +119,7 @@ fn asking(id: &str, to: CrewQuestionTo, command: Option<&str>) -> Task {
         kind: None,
         summary: None,
         passed_on: None,
+        reminded: None,
     });
     task
 }

@@ -337,6 +337,14 @@
         "resets": "{time} 恢复",
         "used": "已用 {percent}%",
         "weekly": "{name}的每周额度快满了"
+      },
+      "terminal": {
+        "hour": "{name}在“{title}”的终端里等你 1 小时了",
+        "menu": "停在菜单“{menu}”，可以在任务里关掉",
+        "minutes": "{name}在“{title}”的终端里等你 {minutes} 分钟了",
+        "permission": "等你在终端里授权",
+        "plan": "等你批准它的计划",
+        "terminal": "等你在终端里回答"
       }
     },
     "quota": {

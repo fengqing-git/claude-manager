@@ -44,7 +44,11 @@
       "terminal": "在终端里等你回答",
       "showTerminal": "看终端",
       "answerOnCard": "用上面的卡片回答。",
-      "answerInTerminal": "到终端里回答。"
+      "answerInTerminal": "到终端里回答。",
+      "menu": "终端停在 Claude Code 的菜单上",
+      "menuHint": "菜单关掉之前，发给它的消息都会等着。关闭只按 Esc，不会选任何选项。",
+      "closeMenu": "关闭菜单",
+      "selected": "当前选中"
     },
     "approval": {
       "title": "要运行这条命令吗？",

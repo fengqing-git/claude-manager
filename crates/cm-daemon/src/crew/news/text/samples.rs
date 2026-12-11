@@ -36,6 +36,32 @@ fn asked(command: Option<&str>, summary: Option<&str>) -> News {
         command: command.map(str::to_owned),
         asked: Some("q2".into()),
         summary: summary.map(str::to_owned),
+        held: None,
+    }
+}
+
+/// X8DD9AT2: a terminal that held the task's conversation for long.
+fn held(held: Held) -> News {
+    let (question, options) = match held {
+        Held::Menu => (
+            "Claude Code shows a menu of its own in its terminal and takes no message until it closes.\nMenu: Select model\n1. Default (recommended) (selected)\n2. Haiku 5.5",
+            texts(&["close the menu"]),
+        ),
+        Held::Person => (
+            "Claude Code waits in its terminal for a permission, which only the person can give there.",
+            Vec::new(),
+        ),
+    };
+    News::Question {
+        task: "t00001".into(),
+        title: "登入頁".into(),
+        member: "前端".into(),
+        question: question.into(),
+        options,
+        command: None,
+        asked: None,
+        summary: None,
+        held: Some(held),
     }
 }
 
@@ -185,6 +211,8 @@ fn samples() -> Vec<(&'static str, News)> {
                 Some("Pushes the release build to main."),
             ),
         ),
+        ("question_menu", held(Held::Menu)),
+        ("question_in_terminal", held(Held::Person)),
         (
             "done",
             News::Done {

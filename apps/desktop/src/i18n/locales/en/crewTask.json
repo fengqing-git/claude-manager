@@ -44,7 +44,11 @@
       "terminal": "Waiting for you in the terminal",
       "showTerminal": "Open the terminal",
       "answerOnCard": "Answer it with the card above.",
-      "answerInTerminal": "Answer it in the terminal."
+      "answerInTerminal": "Answer it in the terminal.",
+      "menu": "The terminal is stuck on a Claude Code menu",
+      "menuHint": "Messages to it wait until the menu closes. Closing only presses Esc: it picks none of the options.",
+      "closeMenu": "Close the menu",
+      "selected": "Selected"
     },
     "approval": {
       "title": "Run this command?",

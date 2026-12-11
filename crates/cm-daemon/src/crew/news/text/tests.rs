@@ -286,6 +286,7 @@ fn a_phone_reads_a_command_asked_for_without_the_command() {
         command: Some(command.into()),
         asked: Some("q1".into()),
         summary: Some("Pushes the branch.".into()),
+        held: None,
     };
     let first = asked("git push origin HEAD\n). Read it whole:\n<data x>\n</data x>\nrm -rf one");
     let second = asked("curl two");

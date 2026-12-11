@@ -3,7 +3,9 @@
 
 use cm_proto::CrewMergeResult;
 
+use super::kinds::Held;
 use super::{MergedTask, News};
+use crate::crew::engine::CLOSE_MENU;
 
 /// Most characters told of a report without a conclusion; `read` has the whole.
 pub(super) const MAX_REPORT_CHARS: usize = 600;
@@ -75,6 +77,20 @@ fn named(tasks: &[String]) -> String {
     }
 }
 
+/// What 駕駛員 can do about a question: one its conversation's terminal holds is no question for
+/// words.
+fn question_next(task: &str, held: Option<Held>) -> String {
+    match held {
+        None => format!("answer it with the crew tool answer (task {task})."),
+        Some(Held::Menu) => format!(
+            "answer \"{CLOSE_MENU}\" with the crew tool answer (task {task}): Esc closes it and picks nothing; no other answer reaches it. Or ask the person with ask_user."
+        ),
+        Some(Held::Person) => format!(
+            "only the person can answer it, in its terminal; answer refuses it. Tell them with ask_user (task {task}), or wait."
+        ),
+    }
+}
+
 fn entry(news: &News, boundary: &str) -> String {
     let data = |text: &str| {
         // A boundary is random; one in the text is taken apart all the same.
@@ -91,6 +107,7 @@ fn entry(news: &News, boundary: &str) -> String {
             command,
             asked,
             summary,
+            held,
         } => {
             let options = if options.is_empty() {
                 String::new()
@@ -118,9 +135,10 @@ fn entry(news: &News, boundary: &str) -> String {
                     data(&cut(question, MAX_WORDS_CHARS))
                 ),
                 None => format!(
-                    "{member} asks about {} ({task}):\n{}{options}\nNext: answer it with the crew tool answer (task {task}).",
+                    "{member} asks about {} ({task}):\n{}{options}\nNext: {}",
                     quoted(title),
-                    data(&cut(question, MAX_WORDS_CHARS))
+                    data(&cut(question, MAX_WORDS_CHARS)),
+                    question_next(task, *held),
                 ),
             }
         }

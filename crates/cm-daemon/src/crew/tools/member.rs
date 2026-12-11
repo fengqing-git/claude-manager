@@ -160,6 +160,7 @@ impl Crew {
             command,
             summary,
             passed_on: None,
+            reminded: None,
         };
         self.apply_with(id, Event::Ask(asked), |task| {
             task.live.reported = None;

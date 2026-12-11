@@ -155,6 +155,7 @@
 | 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊 |
 | `ChatStatus.cannotSend` | `inTerminal`、`queueFull`、`inUse`、`notRunning`（新） | `notRunning`：哪裡都沒在跑、只有紀錄；舊手機讀成 `unknown`，一樣不能送 |
 | `ChatNeed` 的 `terminal`（2026-11-23） | 可省略的 `isExpired: true` | 卡片等太久沒人回答、已轉到電腦的終端機；`reason` 照舊是 `question`／`plan`／`permission`。舊手機不認得這個欄位，讀成一般的「要到電腦的終端機回答」 |
+| `ChatNeed` 的 `terminal`（2026-12-11） | 可省略的 `prompt {title, options?[{number, text, isSelected?}]}` | `reason: menu` 時 CLI 自己的選單顯示什麼（`docs/daemon-chat/protocol.md`）。舊手機忽略這個欄位，照舊讀成要到電腦的終端機處理 |
 | 卡片狀態 `inTerminal`（2026-11-23） | 可省略的 `isExpired: true` | 這張卡是等太久自己轉過去的（不是有人按「交給終端機」）；之後的回答回 `busy{expired}`。舊手機讀成一般的 `inTerminal` |
 | `ChatStatus.cannotResume`（2026-11-22，只給手機） | `noRecord`、`folderGone`；`engineOff`、`enginePaused`（0.1.56 起不再送，值留給舊手機） | 只跟著 `cannotSend: notRunning` 出現：這段現在接不下去的原因；省略＝可以用 `chat.resume` 接下去（電腦的方法表要有它）。`inUse` 不另外說，`cannotSend` 已經是 `inUse`。不認得的值讀成 `unknown`。手機開著這段時原因一變，電腦就補送一則 `statusChanged`（不佔新的 `seq`，見〈手機接續已結束的對話〉的「打字前就知道」） |
 | `chat.resume` 的回答 | `mode`（實際用的模式）、`previousMode?`（上次的模式，和 `mode` 不同時才有）、`isJoined?`、`sent?`（`queued{position}`／`done`）、`unsent?`（錯誤，同上面的代碼） | `unsent` 時對話已經接起來、訊息沒進去，手機保留草稿；`unsent` 不認得的代碼讀成 `internal`。同一個 `key` 重送拿到的是第一次的這份（`sent.position` 也是當時的） |

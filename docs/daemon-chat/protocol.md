@@ -164,11 +164,14 @@ pub struct ChatListEntry { pub chat: ChatRef, pub title: String, pub project: St
     pub is_unseen: bool, pub is_linux_only: bool, pub parent: Option<String> }
 pub enum ConversationState { NeedsApproval, NeedsAnswer, NeedsPlanReview, Replying, Idle, Finished, Failed, #[serde(other)] Unknown }
 pub enum ChatNeed { Approval { tool: String, subject: String }, Questions { count: u8 }, PlanReview,   // tag = "kind"
-    Terminal { reason: AttentionReason }, #[serde(other)] Unknown }
+    Terminal { reason: AttentionReason, is_expired: bool, prompt: Option<TerminalPrompt> }, #[serde(other)] Unknown }
+pub struct TerminalPrompt { pub title: String, pub options: Vec<TerminalOption> }   // options 空時省略
+pub struct TerminalOption { pub number: u8, pub text: String, pub is_selected: bool } // false 時省略
 pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Option<u32> }   // → { items, earlier }
 ```
 
 - `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算；新對話為讀模型名稱打開的 `/model` 按 Esc 後 5 秒沒結束、footer 也沒回來時也算（不等填框被拒）。提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
+- `menu` 的 `prompt`（可省略）：daemon 從終端機畫面底部讀到的選單（`cm-chat-screen` 的 `menu_prompt`，只在選單佔著鍵盤時讀最後 40 列）：`title` 是選單的第一列，`options` 是編號選項（最多 8 個，`isSelected` 是 CLI 的 `❯` 游標所在，Enter 會選它），文字各最多 200 字。讀不到（畫面還沒畫好、不像選單）就省略，選單關掉時跟著消失。只供顯示：關選單照舊只用 `closeMenu`（Esc，不選任何選項）。舊的檢視者忽略這個欄位。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
 - 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的問帳號的查詢 helper，帳號沒開時回 `instance_not_running`。

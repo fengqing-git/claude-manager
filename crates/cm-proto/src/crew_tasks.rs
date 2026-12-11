@@ -206,6 +206,11 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_restricted: bool,
+    /// Since when Claude Code's terminal holds its conversation (a menu of its own, or what only
+    /// the person answers there): messages to it wait until that frees up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub held_since: Option<Timestamp>,
 }
 
 #[expect(
@@ -433,6 +438,20 @@ pub struct CrewQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub passed_on: Option<CrewPassedOn>,
+    /// `kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while
+    /// it went unanswered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub reminded: Option<CrewQuestionReminder>,
+}
+
+/// A reminder of a question only the person answers, after it waited `minutes`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewQuestionReminder {
+    pub minutes: u32,
+    pub at: Timestamp,
 }
 
 /// A command put to 駕駛員 that the person decides too: 駕駛員 passed it on with its advice, or

@@ -44,7 +44,11 @@
       "terminal": "在終端機裡等你回答",
       "showTerminal": "看終端機",
       "answerOnCard": "用上面的卡片回答。",
-      "answerInTerminal": "到終端機裡回答。"
+      "answerInTerminal": "到終端機裡回答。",
+      "menu": "終端機停在 Claude Code 的選單上",
+      "menuHint": "選單關掉之前，傳給它的訊息都會等著。關閉只按 Esc，不會選任何選項。",
+      "closeMenu": "關閉選單",
+      "selected": "目前選取"
     },
     "approval": {
       "title": "要執行這個指令嗎？",

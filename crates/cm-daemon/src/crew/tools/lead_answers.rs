@@ -14,10 +14,14 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::{Map, Value, json};
 
 use crate::crew::news::text::boundary;
+use crate::crew::run::held::is_menu;
 use crate::crew::waits::condition_words;
 
 pub(super) const WAIT: &str =
     "Nothing to wait for here: go on, or end your turn; you hear when it asks, is done or stops.";
+/// While Claude Code's terminal holds a task's conversation, for a menu of its own.
+const HELD_BY_MENU: &str = "Answer \"close the menu\" to close it with Esc, which picks nothing; or ask the person with ask_user.";
+const HELD_FOR_PERSON: &str = "Only the person can answer it, in its terminal: tell them with ask_user, or wait; you hear when it goes on.";
 
 /// A usage reading older than this may be used up by now: the app marks it so too.
 const STALE_AFTER: SignedDuration = SignedDuration::from_hours(1);
@@ -150,6 +154,7 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
         "outside_scope": (!task.outside_scope.is_empty())
             .then(|| format!("{} files", task.outside_scope.len())),
         "build_queue": task.build_queue,
+        "held_in_terminal": task.held_since.map(local),
         "worktree": task.worktree.as_deref().and_then(worktree),
         "unread": (task.unread > 0).then_some(task.unread),
     }))
@@ -516,8 +521,45 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<Stri
     })
 }
 
+/// What 駕駛員 can do while Claude Code's terminal holds `task`'s conversation.
+fn held_next(task: &CrewTask) -> &'static str {
+    if task.question.as_ref().is_some_and(is_menu) {
+        HELD_BY_MENU
+    } else {
+        HELD_FOR_PERSON
+    }
+}
+
+/// Esc closed the menu that held the task's terminal.
+pub(super) fn menu_closed(task: &CrewTask) -> Value {
+    json!({
+        "task": row(task),
+        "menu": "closed",
+        "when": "Esc went in, which picks nothing: the menu closes and what it turned away goes in again",
+        "next": WAIT,
+    })
+}
+
+/// An answer that what holds the task's terminal takes not: `why`, and what can be done.
+pub(super) fn not_answered_held(task: &CrewTask, why: &str) -> Value {
+    json!({
+        "task": row(task),
+        "answered": false,
+        "why": why,
+        "next": held_next(task),
+    })
+}
+
 /// `is_left`: it was sent without waking the task.
 pub(super) fn sent(sent: &CrewSent, is_left: bool) -> Value {
+    if sent.task.held_since.is_some() {
+        return json!({
+            "sent": "held",
+            "when": "Claude Code's terminal holds its conversation: it reads this once that frees up",
+            "task": row(&sent.task),
+            "next": held_next(&sent.task),
+        });
+    }
     // 駕駛員's words to a task that asks wait for the answer; one that does not work keeps them.
     let kept = match sent.task.state {
         CrewTaskState::Asking => Some((

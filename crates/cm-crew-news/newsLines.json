@@ -65,6 +65,40 @@
       ]
     },
     {
+      "name": "question_menu",
+      "text": "前端 asks about “登入頁” (t00001):\n<data 0123456789ab>\nClaude Code shows a menu of its own in its terminal and takes no message until it closes.\nMenu: Select model\n1. Default (recommended) (selected)\n2. Haiku 5.5\n</data 0123456789ab>\nOptions:\n<data 0123456789ab>\nclose the menu\n</data 0123456789ab>\nNext: answer \"close the menu\" with the crew tool answer (task t00001): Esc closes it and picks nothing; no other answer reaches it. Or ask the person with ask_user.",
+      "said": {
+        "kind": "question",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "Claude Code shows a menu of its own in its terminal and takes no message until it closes.\nMenu: Select model\n1. Default (recommended) (selected)\n2. Haiku 5.5"
+        },
+        {
+          "label": "options",
+          "text": "close the menu"
+        }
+      ]
+    },
+    {
+      "name": "question_in_terminal",
+      "text": "前端 asks about “登入頁” (t00001):\n<data 0123456789ab>\nClaude Code waits in its terminal for a permission, which only the person can give there.\n</data 0123456789ab>\nNext: only the person can answer it, in its terminal; answer refuses it. Tell them with ask_user (task t00001), or wait.",
+      "said": {
+        "kind": "question",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "Claude Code waits in its terminal for a permission, which only the person can give there."
+        }
+      ]
+    },
+    {
       "name": "done",
       "text": "後端 reports done: “註冊頁” (t00002) (variant 1 of 2).\n<data 0123456789ab>\nConclusion: All tests pass.\nFor you: Check the migration.\nFor the person: Pick a color.\n</data 0123456789ab>\nread t00002 for the whole report.\nNext: merge it, send it more, or close it.",
       "said": {

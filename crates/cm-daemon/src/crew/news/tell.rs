@@ -2,12 +2,15 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use cm_proto::{CrewQuestionTo, CrewReportCard, CrewTaskState};
+use cm_proto::{CrewQuestionKind, CrewQuestionTo, CrewReportCard, CrewTaskState};
+use jiff::Timestamp;
 
+use super::kinds::Held;
 use super::{News, text};
 use crate::crew::Crew;
 use crate::crew::board::Task;
 use crate::crew::board::record::{from_json, word};
+use crate::crew::engine::CLOSE_MENU;
 use crate::crew::schedule::stuck::Stuck;
 use crate::crew::workers::{Kind, SignIn};
 
@@ -52,6 +55,32 @@ impl Crew {
                 command: question.command.clone(),
                 asked: question.command.as_ref().map(|_| question.id.clone()),
                 summary: question.summary.clone(),
+                held: None,
+            })
+        })
+        .await;
+    }
+
+    /// The task's terminal has held its conversation since `since`, the one question it asks
+    /// still open: 駕駛員 hears of it once, with what it shows and what can be done about it.
+    pub(in crate::crew) async fn tell_held(&self, id: &str, since: Timestamp) {
+        self.tell_of(id, true, |task| {
+            task.live.held.as_ref().filter(|held| held.since == since)?;
+            let question = task.question.as_ref().filter(|question| {
+                task.state == CrewTaskState::Asking
+                    && question.kind == Some(CrewQuestionKind::Terminal)
+            })?;
+            let is_menu = question.options.iter().any(|option| option == CLOSE_MENU);
+            Some(News::Question {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                member: task.member_name.clone(),
+                question: question.text.clone(),
+                options: question.options.clone(),
+                command: None,
+                asked: None,
+                summary: None,
+                held: Some(if is_menu { Held::Menu } else { Held::Person }),
             })
         })
         .await;

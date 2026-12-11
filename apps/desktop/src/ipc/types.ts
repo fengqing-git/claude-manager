@@ -620,6 +620,8 @@ export type {
   ItemTextQuery,
   MarkChatSeen,
   RunningTasksQuery,
+  TerminalOption,
+  TerminalPrompt,
   ViewerPlace,
   WatchChat,
   WorktreeStart,

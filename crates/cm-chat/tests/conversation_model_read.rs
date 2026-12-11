@@ -43,6 +43,7 @@ fn menu() -> Option<ChatNeed> {
     Some(ChatNeed::Terminal {
         reason: AttentionReason::Menu,
         is_expired: false,
+        prompt: None,
     })
 }
 

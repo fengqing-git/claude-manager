@@ -20,6 +20,7 @@ use crate::crew::Crew;
 use crate::crew::actions::{Besides, By, Change, NewTask, Query};
 use crate::crew::directory::validate::invalid;
 use crate::crew::lineup::Proposal;
+use crate::crew::run::held::{is_close_menu, is_menu};
 use crate::crew::stops::Call;
 use crate::mcp::builtin_rpc::Progress;
 
@@ -477,6 +478,7 @@ impl Lead<'_> {
         }
         let begun = self.call.begin().await?;
         let words = answer.answer.clone();
+        let is_closing = is_menu(&question) && words.as_deref().is_some_and(is_close_menu);
         let answered = if is_command {
             let approve = answer.approve.ok_or_else(|| {
                 invalid(
@@ -516,7 +518,14 @@ impl Lead<'_> {
             self.crew.answer(params, CrewSpeaker::Lead).await
         };
         match answered {
+            Ok(task) if is_closing => Ok(answers::menu_closed(&task)),
             Ok(task) => Ok(json!({"task": answers::row(&task), "next": answers::WAIT})),
+            // What Claude Code's terminal holds takes no words.
+            Err(error) if matches!(error.param("reason"), Some("in_terminal" | "menu_gone")) => {
+                drop(begun);
+                let view = self.own(&task).await?;
+                Ok(answers::not_answered_held(&view, &error.message))
+            }
             // Answered meanwhile, or it went on: as if it had asked nothing.
             Err(error) if error.param("reason") == Some("answered") => {
                 drop(begun);

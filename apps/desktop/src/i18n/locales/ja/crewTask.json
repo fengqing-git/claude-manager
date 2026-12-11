@@ -44,7 +44,11 @@
       "terminal": "ターミナルで回答を待っています",
       "showTerminal": "ターミナルを開く",
       "answerOnCard": "上のカードで回答してください。",
-      "answerInTerminal": "ターミナルで回答してください。"
+      "answerInTerminal": "ターミナルで回答してください。",
+      "menu": "ターミナルが Claude Code のメニューで止まっています",
+      "menuHint": "メニューを閉じるまで、送ったメッセージは待機します。閉じるときは Esc を押すだけで、どの項目も選びません。",
+      "closeMenu": "メニューを閉じる",
+      "selected": "選択中"
     },
     "approval": {
       "title": "このコマンドを実行しますか？",

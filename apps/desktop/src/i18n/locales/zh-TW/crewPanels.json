@@ -337,6 +337,14 @@
         "resets": "{time} 恢復",
         "used": "已用 {percent}%",
         "weekly": "{name}的每週額度快滿了"
+      },
+      "terminal": {
+        "hour": "{name}在「{title}」的終端機等你 1 小時了",
+        "menu": "停在選單「{menu}」，可以在任務裡關掉",
+        "minutes": "{name}在「{title}」的終端機等你 {minutes} 分鐘了",
+        "permission": "等你在終端機授權",
+        "plan": "等你核准它的計畫",
+        "terminal": "等你在終端機回答"
       }
     },
     "quota": {

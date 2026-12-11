@@ -337,6 +337,14 @@
         "resets": "resets {time}",
         "used": "{percent}% used",
         "weekly": "{name}’s weekly limit is nearly used up"
+      },
+      "terminal": {
+        "hour": "{name} has waited an hour for you in the terminal of “{title}”",
+        "menu": "Stuck on the menu “{menu}”: you can close it from the task",
+        "minutes": "{name} has waited {minutes} minutes for you in the terminal of “{title}”",
+        "permission": "It waits for your permission in its terminal",
+        "plan": "It waits for you to approve its plan",
+        "terminal": "It waits for your answer in its terminal"
       }
     },
     "quota": {

@@ -7,6 +7,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::crew::board::record::json;
 
+/// What holds a task's conversation in its terminal, as 駕駛員 is told of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::crew) enum Held {
+    /// A menu of Claude Code's own, which Esc closes.
+    Menu,
+    /// What only the person answers there.
+    Person,
+}
+
 /// One thing to tell 駕駛員.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -26,6 +36,9 @@ pub(in crate::crew) enum News {
         /// What the command does, in the member's words.
         #[serde(default)]
         summary: Option<String>,
+        /// Claude Code's terminal has long held its conversation with it.
+        #[serde(default)]
+        held: Option<Held>,
     },
     Done {
         task: String,
