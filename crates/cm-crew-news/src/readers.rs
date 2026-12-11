@@ -58,7 +58,7 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 30] = [
+    let readers: [(String, Read); 32] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
@@ -337,6 +337,14 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             exact("Nearly full, under 20 GB and a tenth free; nothing waits for it:"),
             |_| Some(Said::DisksLow),
         ),
+        (
+            r"^Your merge went on after it answered and is done now; merged: (\d+) of the (\d+) tasks it was still merging\.$".into(),
+            |found| merges(found, true),
+        ),
+        (
+            r"^Your merge is done, but its answer did not reach you; merged: (\d+) of its (\d+) tasks\.$".into(),
+            |found| merges(found, false),
+        ),
     ];
     readers
         .into_iter()
@@ -363,6 +371,14 @@ pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
         .map(|said| (said, None))
 }
 
+fn merges(found: &Captures<'_>, is_rest: bool) -> Option<Said> {
+    Some(Said::Merges {
+        merged: at(found, 1).parse().ok()?,
+        count: at(found, 2).parse().ok()?,
+        is_rest,
+    })
+}
+
 fn given(found: &Captures<'_>, group: usize) -> Option<String> {
     Some(at(found, group))
         .filter(|text| !text.is_empty())
@@ -382,7 +398,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 30);
+        assert_eq!(READERS.len(), 32);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }

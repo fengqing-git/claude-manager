@@ -8,6 +8,7 @@ mod lead_answers;
 mod lead_args;
 mod lead_decide;
 mod lead_goals;
+mod lead_merge;
 mod lead_more;
 mod lead_schema;
 pub(super) mod member;
@@ -24,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use super::Crew;
 use super::grants::{Grants, LeadAdmission};
 use crate::mcp::GuestPipe;
-use crate::mcp::builtin_rpc::{self, Settings};
+use crate::mcp::builtin_rpc::{self, Progress, Settings};
 
 /// A member's run connects to `builtin:task/<task>/<token>`.
 pub(crate) const TASK_SERVER_PREFIX: &str = "builtin:task/";
@@ -36,6 +37,9 @@ pub(crate) const LEAD_SERVER_PREFIX: &str = "builtin:crew/lead/";
 /// Claude Code knows the lead's server by this name: its tools are `mcp__crew__…`.
 pub(crate) const LEAD_SERVER_NAME: &str = "crew";
 pub(crate) const LEAD_ALLOW_RULE: &str = "mcp__crew";
+
+#[cfg(all(test, unix))]
+pub(super) use self::lead_merge::BUDGET as MERGE_BUDGET;
 
 const CLOSED: &str = "this run is over, so its tools are closed; whoever goes on has its own";
 
@@ -157,7 +161,7 @@ impl builtin_rpc::Tools for TaskTools {
         member_schema::definitions_for(self.account.is_none())
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: Progress) -> Value {
         let grants = &self.crew.grants;
         let admitted = grants
             .admits_task(&self.task, &self.token, self.account)
@@ -218,7 +222,7 @@ impl builtin_rpc::Tools for LeadTools {
         lead_schema::definitions()
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, progress: Progress) -> Value {
         if !self.crew.grants.is_lead(&self.token) {
             return builtin_rpc::answer(Err(
                 "this conversation is no longer the goal's pilot; its tools are closed".to_owned(),
@@ -232,7 +236,7 @@ impl builtin_rpc::Tools for LeadTools {
         let (goal, token) = (self.goal.clone(), self.token.clone());
         let work = async move {
             let _slot = slot;
-            lead::call(&crew, &goal, &token, &name, arguments).await
+            lead::call(&crew, (&goal, &token), &name, arguments, progress).await
         };
         builtin_rpc::answer(done(self.crew.finish(work).await))
     }
@@ -281,7 +285,19 @@ impl Crew {
         name: &str,
         arguments: Value,
     ) -> Result<Value, String> {
-        lead::call(self, goal, "", name, arguments).await
+        self.call_lead_tool_heard(goal, name, arguments, Progress::none())
+            .await
+    }
+
+    /// The same, of a call whose client hears how far it is. Tests only.
+    pub(super) async fn call_lead_tool_heard(
+        self: &Arc<Self>,
+        goal: &str,
+        name: &str,
+        arguments: Value,
+        progress: Progress,
+    ) -> Result<Value, String> {
+        lead::call(self, (goal, ""), name, arguments, progress).await
     }
 
     /// The same, of a turn that asked for it earlier. Tests only.
@@ -292,6 +308,6 @@ impl Crew {
         arguments: Value,
         call: super::stops::Call,
     ) -> Result<Value, String> {
-        lead::call_as(self, (goal, ""), name, arguments, call).await
+        lead::call_as(self, (goal, ""), name, arguments, (call, Progress::none())).await
     }
 }

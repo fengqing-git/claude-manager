@@ -4,16 +4,15 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AnswerCrewTask, ApiError, ApproveCrewCommand, CrewBatch, CrewBatchAction, CrewMerge,
-    CrewMergeResult, CrewQuestionKind, CrewSpeaker, CrewTask, CrewTaskState, MAX_CREW_START,
-    MoveCrewTask, TeamActor, TeamMemberRef,
+    AnswerCrewTask, ApiError, ApproveCrewCommand, CrewBatch, CrewBatchAction, CrewQuestionKind,
+    CrewSpeaker, CrewTask, CrewTaskState, MAX_CREW_START, MoveCrewTask, TeamActor, TeamMemberRef,
 };
 use serde_json::{Value, json};
 
 use super::lead_answers as answers;
 use super::lead_args::{
-    Answer, ApplyLineup, Close, Goals, Land, Members, Merge, Move, Notes, OneTask, Send, Start,
-    Tasks, Update, read,
+    Answer, ApplyLineup, Close, Goals, Land, Members, Move, Notes, OneTask, Send, Start, Tasks,
+    Update, read,
 };
 use super::lead_more::{Target, of, target};
 use super::unknown_tool;
@@ -22,20 +21,21 @@ use crate::crew::actions::{Besides, By, Change, NewTask, Query};
 use crate::crew::directory::validate::invalid;
 use crate::crew::lineup::Proposal;
 use crate::crew::stops::Call;
+use crate::mcp::builtin_rpc::Progress;
 
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 100;
-const MAX_MERGES: usize = 50;
 
 /// `token` is the run's: a lineup names the conversation it was proposed in.
 pub(super) async fn call(
     crew: &Arc<Crew>,
-    goal: &str,
-    token: &str,
+    (goal, token): (&str, &str),
     name: &str,
     arguments: Value,
+    progress: Progress,
 ) -> Result<Value, String> {
-    call_as(crew, (goal, token), name, arguments, crew.stops.call(goal)).await
+    let call = crew.stops.call(goal);
+    call_as(crew, (goal, token), name, arguments, (call, progress)).await
 }
 
 pub(super) async fn call_as(
@@ -43,13 +43,14 @@ pub(super) async fn call_as(
     (goal, token): (&str, &str),
     name: &str,
     arguments: Value,
-    call: Call,
+    (call, progress): (Call, Progress),
 ) -> Result<Value, String> {
     let lead = Lead {
         crew,
         goal,
         token,
         call,
+        progress,
     };
     let answered = match name {
         "members" => {
@@ -145,8 +146,10 @@ pub(super) async fn call_as(
 pub(super) struct Lead<'a> {
     pub(super) crew: &'a Arc<Crew>,
     pub(super) goal: &'a str,
-    token: &'a str,
+    pub(super) token: &'a str,
     pub(super) call: Call,
+    /// Tells the client how far a long call is.
+    pub(super) progress: Progress,
 }
 
 impl Lead<'_> {
@@ -589,63 +592,6 @@ impl Lead<'_> {
             .move_task_by(&params, moving.tier, By::Lead)
             .await?;
         Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
-    }
-
-    async fn merge(&self, merge: Merge) -> Result<Value, ApiError> {
-        if merge.tasks.is_empty() || merge.tasks.len() > MAX_MERGES {
-            return Err(invalid(
-                "tasks",
-                "count",
-                format!("merge 1 to {MAX_MERGES} tasks at once"),
-            ));
-        }
-        let mut rows = Vec::with_capacity(merge.tasks.len());
-        let mut worst = CrewMergeResult::Merged;
-        let mut is_by_hand = false;
-        for id in &merge.tasks {
-            match self.merge_one(id).await {
-                Ok(merges) => {
-                    for merge in merges {
-                        is_by_hand |= merge.result == CrewMergeResult::HandedIn
-                            && merge
-                                .task
-                                .hand_in
-                                .as_ref()
-                                .is_some_and(|hand_in| hand_in.by_hand);
-                        match merge.result {
-                            CrewMergeResult::Conflict | CrewMergeResult::Refused => {
-                                worst = merge.result;
-                            }
-                            CrewMergeResult::HandedIn if worst == CrewMergeResult::Merged => {
-                                worst = merge.result;
-                            }
-                            _ => {}
-                        }
-                        rows.push(answers::merged(&merge));
-                    }
-                }
-                Err(error) => {
-                    worst = CrewMergeResult::Refused;
-                    rows.push(json!({
-                        "task": {"id": crate::team::stream::clean(id, 20)},
-                        "result": CrewMergeResult::Refused,
-                        "reason": error.message,
-                    }));
-                }
-            }
-        }
-        let goal = self.crew.goal_view(self.goal)?;
-        Ok(json!({
-            "results": rows,
-            "ahead": goal.landing.map(|landing| landing.ahead),
-            "next": answers::after_merge(worst, is_by_hand),
-        }))
-    }
-
-    async fn merge_one(&self, task: &str) -> Result<Vec<CrewMerge>, ApiError> {
-        self.own(task).await?;
-        let _begun = self.call.begin().await?;
-        self.crew.merge_tasks_by(&[task.to_owned()], By::Lead).await
     }
 
     async fn close(&self, close: Close) -> Result<Value, ApiError> {

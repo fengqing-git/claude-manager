@@ -837,6 +837,8 @@
       "userAnswered": "你回答了駕駛員的問題",
       "userDismissed": "你略過了駕駛員的問題",
       "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
+      "mergesRest": "駕駛員的合併在背景做完了：其餘 {count} 個任務中有 {merged} 個已合併",
+      "mergesLost": "駕駛員的合併做完了，但結果沒送到駕駛員：{count} 個任務中有 {merged} 個已合併",
       "label": {
         "question": "問題",
         "options": "選項",

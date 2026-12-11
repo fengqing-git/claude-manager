@@ -837,6 +837,8 @@
       "userAnswered": "You answered the pilot’s question",
       "userDismissed": "You dismissed the pilot’s question",
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
+      "mergesRest": "{count, plural, one {The pilot’s merge finished in the background: {merged} of # more task merged} other {The pilot’s merge finished in the background: {merged} of # more tasks merged}}",
+      "mergesLost": "{count, plural, one {The pilot’s merge finished, but its answer didn’t reach the pilot: {merged} of # task merged} other {The pilot’s merge finished, but its answer didn’t reach the pilot: {merged} of # tasks merged}}",
       "label": {
         "question": "Question",
         "options": "Options",

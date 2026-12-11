@@ -17,6 +17,7 @@ mod holds;
 mod kept;
 mod lead;
 mod memory;
+mod merges;
 pub(in crate::crew) mod play;
 mod rests;
 mod runs;

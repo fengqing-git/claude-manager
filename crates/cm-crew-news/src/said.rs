@@ -140,6 +140,13 @@ pub enum Said {
     UserAnswered,
     UserDismissed,
     DisksLow,
+    /// A merge of the pilot's that it did not hear all of: `merged` of the `count` tasks told
+    /// went in; the others came in its answer first when `is_rest`, else its answer was lost.
+    Merges {
+        merged: u32,
+        count: u32,
+        is_rest: bool,
+    },
 }
 
 /// How a member's report says the task stands.

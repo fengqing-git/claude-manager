@@ -1,5 +1,6 @@
 //! The things 駕駛員 is told of, and what of each is kept.
 
+use cm_proto::CrewMergeResult;
 use cm_store::CrewNewsRecord;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -210,6 +211,45 @@ pub(in crate::crew) enum News {
         /// One a line: where, and how much is free; names are data.
         disks: Vec<String>,
     },
+    /// A merge of the lead's it did not hear all of: it went on in the background after it
+    /// answered, or its answer did not reach the lead.
+    Merges {
+        /// Those the lead did not hear of, in the order it asked.
+        tasks: Vec<MergedTask>,
+        /// It answered with the others first.
+        #[serde(default)]
+        is_rest: bool,
+        /// What to do next, as the results have it.
+        next: String,
+    },
+}
+
+/// How one task of a merge went.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::crew) struct MergedTask {
+    pub(in crate::crew) task: String,
+    /// None when the task could not be read.
+    #[serde(default)]
+    pub(in crate::crew) title: Option<String>,
+    pub(in crate::crew) result: CrewMergeResult,
+    /// In conflict.
+    #[serde(default)]
+    pub(in crate::crew) files: Vec<String>,
+    /// Why it was not merged, or what stayed behind.
+    #[serde(default)]
+    pub(in crate::crew) reason: Option<String>,
+    #[serde(default)]
+    pub(in crate::crew) commit: Option<String>,
+}
+
+impl MergedTask {
+    /// Its work is in the goal's branch, or it had none.
+    pub(in crate::crew) fn is_in(&self) -> bool {
+        matches!(
+            self.result,
+            CrewMergeResult::Merged | CrewMergeResult::Nothing
+        )
+    }
 }
 
 impl News {
@@ -237,6 +277,7 @@ impl News {
             Self::MovedIn { .. } => "moved_in",
             Self::Converted { .. } => "converted",
             Self::DisksLow { .. } => "disks_low",
+            Self::Merges { .. } => "merges",
         }
     }
 
@@ -268,6 +309,7 @@ impl News {
                 | Self::Paused { .. }
                 | Self::JobEnded { .. }
                 | Self::Watch { .. }
+                | Self::Merges { .. }
         )
     }
 

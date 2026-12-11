@@ -726,6 +726,38 @@
           "text": "On this computer, T7: 12.4 GB free of 1.0 TB\nOn build-mac, Macintosh HD: 9.5 GB free of 494 GB"
         }
       ]
+    },
+    {
+      "name": "merges_rest",
+      "text": "Your merge went on after it answered and is done now; merged: 1 of the 2 tasks it was still merging.\n<data 0123456789ab>\nt00003 “登入頁”: merged as abc1234\nt00004 “註冊頁”: conflict in src/a.rs, src/b.rs; nothing was changed\n</data 0123456789ab>\nNext: Send the task in conflict a message: merge the goal's branch into its own, resolve the files named, report again. Nothing was changed by the attempt.",
+      "said": {
+        "kind": "merges",
+        "merged": 1,
+        "count": 2,
+        "isRest": true
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "t00003 “登入頁”: merged as abc1234\nt00004 “註冊頁”: conflict in src/a.rs, src/b.rs; nothing was changed"
+        }
+      ]
+    },
+    {
+      "name": "merges_lost",
+      "text": "Your merge is done, but its answer did not reach you; merged: 1 of its 2 tasks.\n<data 0123456789ab>\nt00005 “部署”: nothing to merge, closed as accepted\nt00006: not merged: all work is paused; nothing merges until it is resumed\n</data 0123456789ab>\nNext: See the reason of what was refused; the others are merged.",
+      "said": {
+        "kind": "merges",
+        "merged": 1,
+        "count": 2,
+        "isRest": false
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "t00005 “部署”: nothing to merge, closed as accepted\nt00006: not merged: all work is paused; nothing merges until it is resumed"
+        }
+      ]
     }
   ]
 }

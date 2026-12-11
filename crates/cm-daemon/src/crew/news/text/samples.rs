@@ -154,6 +154,25 @@ fn runs_out(worker: &str, window: &str, resets_at: Option<Timestamp>, room: &[&s
     }
 }
 
+/// A task of a merge, as `fill` says it went besides.
+fn merged(
+    task: &str,
+    title: Option<&str>,
+    result: CrewMergeResult,
+    fill: impl FnOnce(&mut MergedTask),
+) -> MergedTask {
+    let mut merged = MergedTask {
+        task: task.into(),
+        title: title.map(str::to_owned),
+        result,
+        files: Vec::new(),
+        reason: None,
+        commit: None,
+    };
+    fill(&mut merged);
+    merged
+}
+
 /// One of each kind and of each way it is said, in the order of `newsLines.json`.
 fn samples() -> Vec<(&'static str, News)> {
     vec![
@@ -395,6 +414,35 @@ fn samples() -> Vec<(&'static str, News)> {
                     "On this computer, T7: 12.4 GB free of 1.0 TB",
                     "On build-mac, Macintosh HD: 9.5 GB free of 494 GB",
                 ]),
+            },
+        ),
+        (
+            "merges_rest",
+            News::Merges {
+                tasks: vec![
+                    merged("t00003", Some("登入頁"), CrewMergeResult::Merged, |task| {
+                        task.commit = Some("abc1234".into());
+                    }),
+                    merged("t00004", Some("註冊頁"), CrewMergeResult::Conflict, |task| {
+                        task.files = texts(&["src/a.rs", "src/b.rs"]);
+                    }),
+                ],
+                is_rest: true,
+                next: "Send the task in conflict a message: merge the goal's branch into its own, resolve the files named, report again. Nothing was changed by the attempt.".into(),
+            },
+        ),
+        (
+            "merges_lost",
+            News::Merges {
+                tasks: vec![
+                    merged("t00005", Some("部署"), CrewMergeResult::Nothing, |_| {}),
+                    merged("t00006", None, CrewMergeResult::Refused, |task| {
+                        task.reason =
+                            Some("all work is paused; nothing merges until it is resumed".into());
+                    }),
+                ],
+                is_rest: false,
+                next: "See the reason of what was refused; the others are merged.".into(),
             },
         ),
     ]

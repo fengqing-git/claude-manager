@@ -159,6 +159,13 @@ export function newsSentences(
         return [t('crew.news.outsideScope', named({ member: said.member, title: said.title }))];
       case 'chatsBusy':
         return [t('crew.news.chatsBusy', { count: said.count })];
+      case 'merges':
+        return [
+          t(said.isRest ? 'crew.news.mergesRest' : 'crew.news.mergesLost', {
+            merged: said.merged,
+            count: said.count,
+          }),
+        ];
       default:
         return [t(`crew.news.${said.kind}`)];
     }

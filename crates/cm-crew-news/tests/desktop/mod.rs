@@ -197,6 +197,18 @@ pub fn said_json(said: &Said) -> Value {
         Said::UserAnswered => object("userAnswered", Vec::new()),
         Said::UserDismissed => object("userDismissed", Vec::new()),
         Said::DisksLow => object("disksLow", Vec::new()),
+        Said::Merges {
+            merged,
+            count,
+            is_rest,
+        } => object(
+            "merges",
+            vec![
+                ("merged", some(*merged)),
+                ("count", some(*count)),
+                ("isRest", some(*is_rest)),
+            ],
+        ),
     }
 }
 

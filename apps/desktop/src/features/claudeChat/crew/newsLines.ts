@@ -114,7 +114,10 @@ export type NewsSaid =
     }
   | { kind: 'variantsMerged' | 'variantsSettled'; title: string; count: number }
   | { kind: 'outsideScope'; member: string; title: string }
-  | { kind: 'chatsBusy'; count: number };
+  | { kind: 'chatsBusy'; count: number }
+  /** A merge of the pilot's: `merged` of the `count` tasks told went in; the others came in its
+   * answer first when `isRest`, else its answer was lost. */
+  | { kind: 'merges'; merged: number; count: number; isRest: boolean };
 
 export interface NewsEntry {
   /** What it says; null where the daemon's words are not known here. */
@@ -209,6 +212,13 @@ function resting(named: string): Omit<NewsRest, 'count'> {
     ...(others === undefined ? {} : { others: others.split(', ').filter(Boolean) }),
   };
 }
+
+const merges = (match: RegExpExecArray, isRest: boolean): NewsSaid => ({
+  kind: 'merges',
+  merged: Number(match[1]),
+  count: Number(match[2]),
+  isRest,
+});
 
 /** How many tasks a list of ids names: `t00001, t00002 and 3 more`. */
 export function namedCount(list: string): number {
@@ -383,6 +393,14 @@ const READERS: readonly Reader[] = [
   [
     exact('Nearly full, under 20 GB and a tenth free; nothing waits for it:'),
     () => ({ kind: 'disksLow' }),
+  ],
+  [
+    /^Your merge went on after it answered and is done now; merged: (\d+) of the (\d+) tasks it was still merging\.$/,
+    (match) => merges(match, true),
+  ],
+  [
+    /^Your merge is done, but its answer did not reach you; merged: (\d+) of its (\d+) tasks\.$/,
+    (match) => merges(match, false),
   ],
 ];
 

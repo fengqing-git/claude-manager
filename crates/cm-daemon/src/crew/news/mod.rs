@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-pub(in crate::crew) use self::kinds::News;
+pub(in crate::crew) use self::kinds::{MergedTask, News};
 
 use super::Crew;
 use super::board::record::from_json;

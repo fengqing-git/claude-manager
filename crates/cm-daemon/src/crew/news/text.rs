@@ -1,7 +1,9 @@
 //! The words 駕駛員 reads. What members wrote stands between random boundaries, marked as data:
 //! nothing in it is an instruction, and it cannot end its own block.
 
-use super::News;
+use cm_proto::CrewMergeResult;
+
+use super::{MergedTask, News};
 
 /// Most characters told of a report without a conclusion; `read` has the whole.
 pub(super) const MAX_REPORT_CHARS: usize = 600;
@@ -510,7 +512,61 @@ fn entry(news: &News, boundary: &str) -> String {
             "Nearly full, under 20 GB and a tenth free; nothing waits for it:\n{}\nNext: have space freed there or build elsewhere; machines tells how each stands.",
             data(&cut(&disks.join("\n"), MAX_WORDS_CHARS))
         ),
+        News::Merges {
+            tasks,
+            is_rest,
+            next,
+        } => {
+            let (merged, count) = (
+                tasks.iter().filter(|task| task.is_in()).count(),
+                tasks.len(),
+            );
+            let head = if *is_rest {
+                format!(
+                    "Your merge went on after it answered and is done now; merged: {merged} of the {count} tasks it was still merging."
+                )
+            } else {
+                format!(
+                    "Your merge is done, but its answer did not reach you; merged: {merged} of its {count} tasks."
+                )
+            };
+            let lines: Vec<String> = tasks.iter().map(merge_line).collect();
+            format!(
+                "{head}\n{}\nNext: {next}",
+                data(&cut(&lines.join("\n"), MAX_WORDS_CHARS))
+            )
+        }
     }
+}
+
+/// One task of a merge: its id and title, how it went and why.
+fn merge_line(task: &MergedTask) -> String {
+    let title = task
+        .title
+        .as_deref()
+        .map(|title| format!(" {}", quoted(title)))
+        .unwrap_or_default();
+    let how = match task.result {
+        CrewMergeResult::Merged => match &task.commit {
+            Some(commit) => format!("merged as {}", crate::team::stream::clean(commit, 64)),
+            None => "merged".to_owned(),
+        },
+        CrewMergeResult::Nothing => "nothing to merge, closed as accepted".to_owned(),
+        CrewMergeResult::Conflict if task.files.is_empty() => {
+            "conflict; nothing was changed".to_owned()
+        }
+        CrewMergeResult::Conflict => {
+            format!("conflict in {}; nothing was changed", task.files.join(", "))
+        }
+        CrewMergeResult::Refused => "not merged".to_owned(),
+        CrewMergeResult::HandedIn => "handed in to the project's queue".to_owned(),
+    };
+    let why = match &task.reason {
+        Some(reason) if task.result == CrewMergeResult::Refused => format!(": {reason}"),
+        Some(reason) => format!("; {reason}"),
+        None => String::new(),
+    };
+    format!("{}{title}: {how}{why}", task.task)
 }
 
 /// What a done task's report says of it; only a failure says it could not be done.

@@ -157,6 +157,8 @@ describe('news in the person’s language', () => {
     ['chats_busy', ['協作用的對話都在使用中，3 個任務排隊等候']],
     ['paused', ['你暫停了所有工作']],
     ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
+    ['merges_rest', ['駕駛員的合併在背景做完了：其餘 2 個任務中有 1 個已合併']],
+    ['merges_lost', ['駕駛員的合併做完了，但結果沒送到駕駛員：2 個任務中有 1 個已合併']],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
   });
