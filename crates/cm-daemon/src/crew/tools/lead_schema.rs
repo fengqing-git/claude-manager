@@ -65,14 +65,15 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "tasks",
-            "The goal's tasks, newest first. Without state: those not closed.",
+            "The goal's tasks, newest first. Without state: not closed. news: instead, updates not yet told.",
             json!({
                 "state": {"type": "array", "items": {"type": "string", "enum": ["waiting", "working", "asking", "stopped", "done", "closed"]}},
                 "member": text(),
                 "query": {"type": "string", "description": "In ref, title, summary, spec, report, scope, changed files."},
                 "ref": text(),
-                "after": {"type": "string", "description": "next_page of the last answer."},
+                "after": {"type": "string", "description": "The last next_page."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                "news": {"type": "boolean"},
             }),
             &[],
         ),

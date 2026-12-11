@@ -1001,7 +1001,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 | 方法 | 說明 |
 |---|---|
-| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（駕駛員可以開新目標，預設 true）、`maxOpenGoals`（駕駛員開到幾個未封存的目標為止，1–100，預設 12） |
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（駕駛員可以開新目標，預設 true）、`maxOpenGoals`（駕駛員開到幾個未封存的目標為止，1–100，預設 12）、`newsMinutes`（駕駛員多久聽一次不急的消息，0–60 分鐘，預設 5，0 是隨到隨送；手機的專案看不到也改不了） |
 | `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給駕駛員 `move` |
 | `crew.handbook`、`setHandbook` | 專案手冊 |
 | `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），駕駛員用這個帳號時一起重試 |

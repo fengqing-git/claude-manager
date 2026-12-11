@@ -779,6 +779,7 @@
       "more": "あと {count} 件は次に届きます",
       "question": "{member}が「{title}」について質問しています",
       "approval": "{member}が「{title}」でコマンドの実行を求めています",
+      "approvalSame": "{member}が「{title}」で同じコマンドの実行を求めています",
       "done": {
         "done": "{member}が「{title}」の完了を報告しました",
         "unverified": "{member}が「{title}」の完了を報告しました（未検証）",

@@ -19,6 +19,21 @@ pub(in crate::crew) enum Held {
     Person,
 }
 
+/// How soon 駕駛員 hears a kind of news (`docs/crew.md`〈規則〉 7), its project's pace being N
+/// minutes ([`News::tier`] places each kind).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) enum Tier {
+    /// At once, also in the middle of a turn: the person answered or paused, a task stopped or
+    /// can go no further. The lead's own merges that end late, and a stuck terminal, are such.
+    Now,
+    /// A member's question or a command to approve: together, one message every `min(2, N)`
+    /// minutes at most.
+    Asks,
+    /// Reports, what it watches, jobs that ended, and the rest: together, one message every N
+    /// minutes at most.
+    Reports,
+}
+
 /// One thing to tell 駕駛員.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -335,20 +350,44 @@ impl News {
         }
     }
 
-    /// Whether it reaches the lead during its turn; the rest comes as one once the turn ends.
-    pub(super) fn is_urgent(&self) -> bool {
-        matches!(
-            self,
-            Self::Question { .. }
-                | Self::Stopped { .. }
-                | Self::Stuck { .. }
-                | Self::UserAnswered { .. }
-                | Self::Lineup { .. }
-                | Self::Paused { .. }
-                | Self::JobEnded { .. }
-                | Self::Watch { .. }
-                | Self::Merges { .. }
-        )
+    /// How soon the lead hears of it. Every kind is placed here, a new one too: what cannot
+    /// wait, even in the middle of a long turn, is `Now`; what asks the lead to decide, `Asks`;
+    /// everything else, `Reports`.
+    pub(super) fn tier(&self) -> Tier {
+        match self {
+            Self::UserAnswered { .. }
+            | Self::Lineup { .. }
+            | Self::Paused { .. }
+            | Self::Stopped { .. }
+            | Self::Stuck { .. }
+            | Self::Merges { .. }
+            | Self::Question { held: Some(_), .. } => Tier::Now,
+            Self::Question { .. } => Tier::Asks,
+            Self::Done { .. }
+            | Self::Watch { .. }
+            | Self::JobEnded { .. }
+            | Self::HandIn { .. }
+            | Self::HandInNote { .. }
+            | Self::Review { .. }
+            | Self::Variants { .. }
+            | Self::OutsideScope { .. }
+            | Self::Silent { .. }
+            | Self::MemberUnavailable { .. }
+            | Self::Quota { .. }
+            | Self::QuotaRunsOut { .. }
+            | Self::ChatsBusy { .. }
+            | Self::MovedIn { .. }
+            | Self::Converted { .. }
+            | Self::DisksLow { .. }
+            | Self::MemberBack { .. }
+            | Self::RuleDecided { .. } => Tier::Reports,
+        }
+    }
+
+    /// Whether it reaches the lead during its turn when the project tells news as it comes (its
+    /// pace at 0, as before there were tiers): the rest waits for the turn to end.
+    pub(super) fn is_urgent_untiered(&self) -> bool {
+        self.tier() != Tier::Reports || matches!(self, Self::JobEnded { .. } | Self::Watch { .. })
     }
 
     pub(in crate::crew) fn record(&self, goal: &str, wakes: bool) -> CrewNewsRecord {

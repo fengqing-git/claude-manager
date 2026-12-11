@@ -94,6 +94,22 @@ fn rule_decided(written: &str, state: CrewRuleState) -> News {
     }
 }
 
+/// 後端 asks to run the command 前端 asked to run just above it ([`again`]).
+fn asked_again(summary: Option<&str>) -> News {
+    News::Question {
+        task: "t00002".into(),
+        title: "註冊頁".into(),
+        member: "後端".into(),
+        question: "To ship the sign-up page.".into(),
+        options: Vec::new(),
+        command: Some("git push origin main".into()),
+        asked: Some("q3".into()),
+        summary: summary.map(str::to_owned),
+        held: None,
+        script: None,
+    }
+}
+
 fn done(standing: Option<&str>, failed: bool) -> News {
     reported(standing, failed, |_| {})
 }
@@ -242,6 +258,11 @@ fn samples() -> Vec<(&'static str, News)> {
         ),
         ("question_menu", held(Held::Menu)),
         ("question_in_terminal", held(Held::Person)),
+        ("approval_same", asked_again(None)),
+        (
+            "approval_same_summary",
+            asked_again(Some("Pushes the release build to main.")),
+        ),
         (
             "done",
             News::Done {
@@ -579,11 +600,12 @@ fn the_app_reads_each_kind_as_it_is_said() {
     let made: Vec<&str> = samples.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, made);
     for ((name, news), listed) in samples.iter().zip(listed) {
-        assert_eq!(
-            entry(news, BOUNDARY),
-            listed["text"].as_str().unwrap(),
-            "{name}"
-        );
+        let said = if name.starts_with("approval_same") {
+            again::entry(news, BOUNDARY)
+        } else {
+            entry(news, BOUNDARY)
+        };
+        assert_eq!(said, listed["text"].as_str().unwrap(), "{name}");
     }
 }
 

@@ -779,6 +779,7 @@
       "more": "{count, plural, one {# more comes later} other {# more come later}}",
       "question": "{member} asks about “{title}”",
       "approval": "{member} asks to run a command for “{title}”",
+      "approvalSame": "{member} asks to run the same command for “{title}”",
       "done": {
         "done": "{member} reports “{title}” done",
         "unverified": "{member} reports “{title}” done, not verified yet",

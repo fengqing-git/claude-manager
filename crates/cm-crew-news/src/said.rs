@@ -16,6 +16,11 @@ pub enum Said {
         member: String,
         title: String,
     },
+    /// Another member asks to run the command asked just before it.
+    ApprovalSame {
+        member: String,
+        title: String,
+    },
     /// A member reports on a task.
     Done {
         how: Standing,

@@ -46,6 +46,7 @@ export function newsSentences(
     switch (said.kind) {
       case 'question':
       case 'approval':
+      case 'approvalSame':
         return [t(`crew.news.${said.kind}`, named({ member: said.member, title: said.title }))];
       case 'done': {
         const verdict = said.verdict;

@@ -1,5 +1,6 @@
 // The mock's answers on projects, members, workers, lineups and the pause.
 import {
+  MAX_NEWS_MINUTES,
   MAX_OPEN_GOALS,
   MAX_READ_FOLDER_CHARS,
   MAX_READ_FOLDERS,
@@ -106,6 +107,21 @@ export function directoryHandlers(crew: CrewState) {
           });
         }
         project.maxOpenGoals = maxOpenGoals;
+      }
+      const { newsMinutes } = more;
+      if (newsMinutes !== undefined) {
+        if (!Number.isInteger(newsMinutes) || newsMinutes < 0 || newsMinutes > MAX_NEWS_MINUTES) {
+          throw refused(
+            'invalid_request',
+            `news is held back at most ${MAX_NEWS_MINUTES} minutes`,
+            {
+              field: 'newsMinutes',
+              reason: 'range',
+              limit: String(MAX_NEWS_MINUTES),
+            },
+          );
+        }
+        project.newsMinutes = newsMinutes;
       }
       return crew.changedProject(project);
     },

@@ -156,8 +156,8 @@ impl CrewForLead for Crew {
         self.news_for(goal)
     }
 
-    fn urgent_news(&self, goal: &str) -> Option<LeadNews> {
-        self.urgent_news_for(goal)
+    fn news_now(&self, goal: &str, is_turn_on: bool) -> Option<LeadNews> {
+        Crew::news_now(self, goal, is_turn_on)
     }
 
     fn turn_state(&self, goal: &str, is_on: bool, card_since: Option<Timestamp>) {

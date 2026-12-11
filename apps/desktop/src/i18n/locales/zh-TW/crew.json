@@ -779,6 +779,7 @@
       "more": "之後還有 {count} 則",
       "question": "{member}對「{title}」有個問題",
       "approval": "{member}為「{title}」請求執行指令",
+      "approvalSame": "{member}為「{title}」請求執行同一條指令",
       "done": {
         "done": "{member}回報「{title}」完成了",
         "unverified": "{member}回報「{title}」完成，但還沒驗證",

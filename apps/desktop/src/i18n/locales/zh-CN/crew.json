@@ -779,6 +779,7 @@
       "more": "之后还有 {count} 条",
       "question": "{member}对“{title}”有个问题",
       "approval": "{member}为“{title}”请求执行命令",
+      "approvalSame": "{member}为“{title}”请求执行同一条命令",
       "done": {
         "done": "{member}汇报“{title}”完成了",
         "unverified": "{member}汇报“{title}”完成，但还没验证",

@@ -351,6 +351,13 @@ impl Lead<'_> {
     }
 
     async fn tasks(&self, query: Tasks) -> Result<Value, ApiError> {
+        if query.news {
+            let news = self.crew.pull_news(self.goal).await;
+            return Ok(match news {
+                Some(news) => json!({"news": news}),
+                None => json!({"news": null, "next": answers::WAIT}),
+            });
+        }
         let member = match &query.member {
             None => None,
             Some(named) => {

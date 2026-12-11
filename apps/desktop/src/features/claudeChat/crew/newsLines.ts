@@ -61,7 +61,7 @@ export interface NewsRest {
 }
 
 export type NewsSaid =
-  | { kind: 'question' | 'approval'; member: string; title: string }
+  | { kind: 'question' | 'approval' | 'approvalSame'; member: string; title: string }
   | {
       kind: 'done';
       how: NewsDone;
@@ -247,6 +247,10 @@ const READERS: readonly Reader[] = [
   [
     new RegExp(`^(.+?) asks to run a command for ${TITLE}\\. Read it whole:$`),
     (match) => ({ kind: 'approval', member: at(match, 1), title: at(match, 2) }),
+  ],
+  [
+    new RegExp(`^(.+?) asks to run the same command for ${TITLE}\\.$`),
+    (match) => ({ kind: 'approvalSame', member: at(match, 1), title: at(match, 2) }),
   ],
   [
     new RegExp(`^(.+?) asks about ${TITLE}:$`),

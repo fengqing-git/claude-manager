@@ -28,6 +28,9 @@ pub(super) struct Tasks {
     pub(super) after: Option<String>,
     #[serde(default)]
     pub(super) limit: Option<u32>,
+    /// Instead of tasks, the news that waits to be told (`crew::news`).
+    #[serde(default)]
+    pub(super) news: bool,
 }
 
 #[derive(Debug, Deserialize)]

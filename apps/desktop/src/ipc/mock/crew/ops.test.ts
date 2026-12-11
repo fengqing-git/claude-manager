@@ -180,6 +180,19 @@ describe('a project’s settings', () => {
       client.call('crew.updateProject', { project, maxOpenGoals: 0 }),
     ).rejects.toMatchObject({ apiError: { params: range } });
   });
+
+  /** 09JFB2J1, SRPTGR5E. */
+  it('keeps how often pilots hear news, from 0 to an hour', async () => {
+    const { client } = connect();
+    const atOnce = await client.call('crew.updateProject', { project, newsMinutes: 0 });
+    expect(atOnce.newsMinutes).toBe(0);
+    const hourly = await client.call('crew.updateProject', { project, newsMinutes: 60 });
+    expect(hourly.newsMinutes).toBe(60);
+    const range = { field: 'newsMinutes', reason: 'range', limit: '60' };
+    await expect(
+      client.call('crew.updateProject', { project, newsMinutes: 61 }),
+    ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
+  });
 });
 
 describe('a goal’s handover page', () => {

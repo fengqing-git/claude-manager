@@ -347,3 +347,36 @@ describe('新專案', () => {
     view.unmount();
   });
 });
+
+/** 09JFB2J1, SRPTGR5E. */
+describe('消息匯總間隔', () => {
+  const minutes = () => screen.getByRole('textbox', { name: '消息匯總間隔（分鐘）' });
+
+  it('is five minutes, questions at two, when the project says nothing', async () => {
+    const view = await open();
+    expect(minutes()).toHaveValue('5');
+    expect(
+      screen.getByText('急事立刻送，提問每 2 分鐘、其他每 5 分鐘最多一則'),
+    ).toBeInTheDocument();
+    view.unmount();
+  });
+
+  it('steps down to telling each piece of news as it comes', async () => {
+    const view = await open(undefined, (project) => {
+      project.newsMinutes = 1;
+    });
+    expect(screen.getByText('急事立刻送，其他每 1 分鐘最多一則')).toBeInTheDocument();
+    await view.user.click(screen.getByRole('button', { name: '少 1 分鐘' }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.updateProject', {
+        project: crewIds.app,
+        newsMinutes: 0,
+      }),
+    );
+    await waitFor(async () => expect((await view.project()).newsMinutes).toBe(0));
+    expect(await screen.findByText('每則消息一到就送給駕駛員')).toBeInTheDocument();
+    expect(minutes()).toHaveValue('0');
+    expect(screen.getByRole('button', { name: '少 1 分鐘' })).toBeDisabled();
+    view.unmount();
+  });
+});

@@ -99,6 +99,40 @@
       ]
     },
     {
+      "name": "approval_same",
+      "text": "後端 asks to run the same command for “註冊頁” (t00002).\nWhy:\n<data 0123456789ab>\nTo ship the sign-up page.\n</data 0123456789ab>\nNext: decide it with the one above (task t00002, question q3); answer with decisions takes them in one call.",
+      "said": {
+        "kind": "approvalSame",
+        "member": "後端",
+        "title": "註冊頁"
+      },
+      "parts": [
+        {
+          "label": "why",
+          "text": "To ship the sign-up page."
+        }
+      ]
+    },
+    {
+      "name": "approval_same_summary",
+      "text": "後端 asks to run the same command for “註冊頁” (t00002).\nWhy:\n<data 0123456789ab>\nTo ship the sign-up page.\n</data 0123456789ab>\nIts summary, as the person reads it first:\n<data 0123456789ab>\nPushes the release build to main.\n</data 0123456789ab>\nNext: decide it with the one above (task t00002, question q3); answer with decisions takes them in one call.",
+      "said": {
+        "kind": "approvalSame",
+        "member": "後端",
+        "title": "註冊頁"
+      },
+      "parts": [
+        {
+          "label": "why",
+          "text": "To ship the sign-up page."
+        },
+        {
+          "label": "summary",
+          "text": "Pushes the release build to main."
+        }
+      ]
+    },
+    {
       "name": "done",
       "text": "後端 reports done: “註冊頁” (t00002) (variant 1 of 2).\n<data 0123456789ab>\nConclusion: All tests pass.\nFor you: Check the migration.\nFor the person: Pick a color.\n</data 0123456789ab>\nread t00002 for the whole report.\nNext: merge it, send it more, or close it.",
       "said": {

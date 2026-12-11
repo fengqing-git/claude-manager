@@ -74,6 +74,7 @@ pub fn said_json(said: &Said) -> Value {
     match said {
         Said::Question { member, title } => of_member("question", member, title),
         Said::Approval { member, title } => of_member("approval", member, title),
+        Said::ApprovalSame { member, title } => of_member("approvalSame", member, title),
         Said::Done {
             how,
             member,

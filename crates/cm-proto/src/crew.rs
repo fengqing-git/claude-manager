@@ -36,6 +36,10 @@ pub const MAX_CREW_CAPACITIES: usize = 16;
 /// number, up to the most.
 pub const DEFAULT_CREW_OPEN_GOALS: u32 = 12;
 pub const MAX_CREW_OPEN_GOALS: u32 = 100;
+/// Minutes apart that a project's pilots hear news that can wait, unless the person sets
+/// another number, up to the most; 0 tells each as it comes.
+pub const DEFAULT_CREW_NEWS_MINUTES: u32 = 5;
+pub const MAX_CREW_NEWS_MINUTES: u32 = 60;
 
 /// Whether `id` is a project id: `g` and five lowercase letters or digits (a team's id before
 /// the rewrite).
@@ -115,6 +119,13 @@ pub struct CrewProject {
     #[serde(default = "open_goals")]
     #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
     pub max_open_goals: u32,
+    /// How many minutes apart its pilots hear news that can wait: members' questions at most
+    /// every `min(2, this)`, reports and the rest every this many; 0 tells each as it comes, as
+    /// before (`docs/crew.md`〈規則〉 7). 0–[`MAX_CREW_NEWS_MINUTES`]. The person's only; always
+    /// sent.
+    #[serde(default = "news_minutes")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub news_minutes: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -125,6 +136,10 @@ fn is_on() -> bool {
 
 fn open_goals() -> u32 {
     DEFAULT_CREW_OPEN_GOALS
+}
+
+fn news_minutes() -> u32 {
+    DEFAULT_CREW_NEWS_MINUTES
 }
 
 /// One member card: a duty and who does it.
@@ -690,6 +705,9 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub max_open_goals: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub news_minutes: Option<u32>,
 }
 
 /// A member card as the person or a lineup writes it.

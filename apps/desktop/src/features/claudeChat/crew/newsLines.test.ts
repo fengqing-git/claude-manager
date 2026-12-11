@@ -96,6 +96,7 @@ describe('news in the person’s language', () => {
     ['approval', ['前端為「登入頁」請求執行指令']],
     ['approval_summary', ['前端為「登入頁」請求執行指令']],
     ['approval_script_changed', ['前端為「登入頁」請求執行指令']],
+    ['approval_same', ['後端為「註冊頁」請求執行同一條指令']],
     ['done', ['後端回報「註冊頁」完成了', '第 1 版，共 2 版']],
     ['done_review', ['前端回報「部署」完成，但還沒驗證', '審查結論：修了再放行，2 則意見']],
     ['done_failed', ['前端回報「部署」做不到']],

@@ -58,11 +58,20 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 36] = [
+    let readers: [(String, Read); 37] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
                 Some(Said::Approval {
+                    member: at(found, 1).into(),
+                    title: at(found, 2).into(),
+                })
+            },
+        ),
+        (
+            concat!(r"^(.+?) asks to run the same command for ", title!(), r"\.$").into(),
+            |found| {
+                Some(Said::ApprovalSame {
                     member: at(found, 1).into(),
                     title: at(found, 2).into(),
                 })
@@ -422,7 +431,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 36);
+        assert_eq!(READERS.len(), 37);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }
