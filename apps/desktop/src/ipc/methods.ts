@@ -78,6 +78,8 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewBranches,
+  CrewBranchesQuery,
   CrewClearedWorktrees,
   CrewCommandScript,
   CrewCommandScriptQuery,
@@ -575,7 +577,10 @@ export interface Methods {
   'crew.openGoal': { params: OpenCrewGoal; result: CrewGoal };
   /** A message for its lead, whether its conversation runs or not; answers at once. */
   'crew.sendGoal': { params: SendCrewGoal; result: CrewGoal };
+  /** `base` changes only until its branch is made from it (`already_made`). */
   'crew.updateGoal': { params: UpdateCrewGoal; result: CrewGoal };
+  /** The local branches a goal may start from, read from git's files; none of `cm/`. */
+  'crew.branches': { params: CrewBranchesQuery; result: CrewBranches };
   /** Interrupts 駕駛員's turn and stops every task of the goal that works or waits. */
   'crew.stopGoal': { params: CrewGoalTarget; result: CrewGoal };
   /** The person lands it; never pushes, never touches uncommitted work. */
@@ -906,6 +911,7 @@ export const PROTOCOL_METHODS = [
   'crew.openGoal',
   'crew.sendGoal',
   'crew.updateGoal',
+  'crew.branches',
   'crew.stopGoal',
   'crew.landGoal',
   'crew.tasks',

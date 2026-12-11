@@ -730,6 +730,88 @@
       ]
     },
     {
+      "name": "hand_in_returned",
+      "text": "The project's queue rejected “登入頁” (t00001), so it went back to 前端 by itself (1 of 3).\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: nothing to do now; merge it again once it reports.",
+      "said": {
+        "kind": "handInReturned",
+        "title": "登入頁",
+        "member": "前端",
+        "round": 1,
+        "of": 3
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_rounds",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: it already went back 3 times.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: send it what to fix, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "rounds",
+        "times": 3
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_gone",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: its card is not in the project any more.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: move it to another member with what to fix, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "gone"
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_unavailable",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: its account cannot work now.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: send it what to fix (it goes on once its account works), move it to another member, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "unavailable"
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_failed",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: the message could not reach it.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: send it what to fix, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "failed"
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
       "name": "silent",
       "text": "前端 has put nothing out for 20 minutes on “登入頁” (t00001).\nIts last step:\n<data 0123456789ab>\nBash: cargo build\n</data 0123456789ab>\nNext: read it, send it a message with interrupt, or leave it be.",
       "said": {

@@ -7,7 +7,7 @@ use regex::{Captures, Regex};
 
 use crate::js::{at, exact, pattern};
 use crate::named::{named_count, resting, whose};
-use crate::said::{RuleDecision, Said, Standing, StopReason, Variant, Window};
+use crate::said::{Kept, RuleDecision, Said, Standing, StopReason, Variant, Window};
 
 /// A task's title and id: `“登入頁” (t00001)`.
 macro_rules! title {
@@ -47,6 +47,12 @@ const STOPS: [(&str, StopReason); 8] = [
     ("it was stopped", StopReason::Other),
 ];
 
+const KEPT: [(&str, Kept); 3] = [
+    ("its card is not in the project any more", Kept::Gone),
+    ("its account cannot work now", Kept::Unavailable),
+    ("the message could not reach it", Kept::Failed),
+];
+
 type Read = fn(&Captures<'_>) -> Option<Said>;
 
 static REVIEW: LazyLock<Regex> =
@@ -58,7 +64,7 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 39] = [
+    let readers: [(String, Read); 41] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
@@ -256,6 +262,42 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             },
         ),
         (
+            concat!(
+                r"^The project's queue rejected ",
+                title!(),
+                r", so it went back to (.+) by itself \((\d+) of (\d+)\)\.$"
+            )
+            .into(),
+            |found| {
+                Some(Said::HandInReturned {
+                    title: at(found, 1).into(),
+                    member: at(found, 2).into(),
+                    round: at(found, 3).parse().ok()?,
+                    of: at(found, 4).parse().ok()?,
+                })
+            },
+        ),
+        (
+            concat!(
+                r"^The project's queue rejected ",
+                title!(),
+                r", and it did not go back to (.+?): (it already went back (\d+) times|.+)\.$"
+            )
+            .into(),
+            |found| {
+                let (why, times) = match found.get(4) {
+                    Some(times) => (Kept::Rounds, Some(times.as_str().parse().ok()?)),
+                    None => (lookup(&KEPT, at(found, 3))?, None),
+                };
+                Some(Said::HandInKept {
+                    title: at(found, 1).into(),
+                    member: at(found, 2).into(),
+                    why,
+                    times,
+                })
+            },
+        ),
+        (
             concat!(r"^The person withdrew ", title!(), r" from the project's queue\.$").into(),
             |found| {
                 Some(Said::HandInWithdrawn {
@@ -447,7 +489,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 39);
+        assert_eq!(READERS.len(), 41);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }

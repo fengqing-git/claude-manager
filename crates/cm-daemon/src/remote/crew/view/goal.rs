@@ -32,6 +32,7 @@ impl View {
             menu_since,
             lead_changes,
             branch,
+            work_branch: _,
             landing,
             counts,
             is_archived,

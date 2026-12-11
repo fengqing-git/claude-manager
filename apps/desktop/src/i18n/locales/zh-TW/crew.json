@@ -339,12 +339,19 @@
       "files": "{file} 等 {count} 個檔案",
       "dirty": "{files} 有你還沒提交的修改，先提交或收起",
       "dirtyBare": "{into} 有你還沒提交的修改，先提交或收起",
-      "branch_changed": "資料夾現在不在 {into}，切回去再合",
+      "branch_changed": "資料夾不在 {into}，切到 {into} 再合",
       "conflict": "和 {into} 衝突：{files}，跟駕駛員說怎麼處理",
       "conflictBare": "和 {into} 衝突，跟駕駛員說怎麼處理",
       "ask_first": "{count, plural, other {# 個提交做好了，要合進 {into} 嗎？}}",
       "git": "git 出錯，合不進 {into}",
       "retry": "再合一次"
+    },
+    "base": {
+      "label": "目標從哪裡開始",
+      "startsFrom": "起點",
+      "folders": "資料夾目前的分支",
+      "madeFrom": "從 {branch} 開出，也合回 {branch}",
+      "change": "從 {branch} 開始，按一下更改"
     },
     "rail": {
       "title": "任務",
@@ -736,6 +743,7 @@
       "crew_unreadable": "讀不到協作的資料，什麼都沒有改動",
       "handed_in": "任務正在交件，要先撤回才能這樣做",
       "no_hand_in": "這個任務現在沒有在交件",
+      "too_soon": "剛剛才查過，請過幾秒再試",
       "active": "還在使用中，現在不能移除",
       "unmerged": "裡面還有沒合併的成果，要先確認才能移除",
       "ended": "這個等待已經結束了",
@@ -827,6 +835,13 @@
       "handInMerged": "專案佇列已合併「{title}」",
       "handInMergedAs": "專案佇列已合併「{title}」，提交 {commit}",
       "handInRejected": "專案佇列退回了「{title}」的交件",
+      "handInReturned": "專案佇列退回了「{title}」的交件，已自動交回{member}（第 {round} 次，最多 {of} 次）",
+      "handInKept": {
+        "rounds": "專案佇列又退回了「{title}」的交件；已自動交回{member} {times} 次，這次不再交回",
+        "gone": "專案佇列退回了「{title}」的交件；{member}已不在專案裡，沒有交回",
+        "unavailable": "專案佇列退回了「{title}」的交件；{member}的帳號目前無法工作，沒有交回",
+        "failed": "專案佇列退回了「{title}」的交件；沒能交回{member}"
+      },
       "handInWithdrawn": "你撤回了「{title}」的交件",
       "handInWaits": "佇列已合併「{title}」，但這台電腦還接不上",
       "silent": "{member}在「{title}」已經 {minutes} 分鐘沒有動靜",

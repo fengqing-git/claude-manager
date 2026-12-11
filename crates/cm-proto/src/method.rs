@@ -46,6 +46,7 @@ use crate::crew::{
 use crate::crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget, CrewDecisionPage, CrewDecisionsQuery,
 };
+use crate::crew_branches::{CrewBranches, CrewBranchesQuery};
 use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
@@ -530,6 +531,9 @@ methods! {
     "crew.openGoal" => CrewOpenGoal(OpenCrewGoal) -> CrewGoal;
     "crew.sendGoal" => CrewSendGoal(SendCrewGoal) -> CrewGoal;
     "crew.updateGoal" => CrewUpdateGoal(UpdateCrewGoal) -> CrewGoal;
+    /// The local branches of a project folder's repository, for where a goal starts; read from
+    /// git's own files, so no account starts for it.
+    "crew.branches" => CrewBranchesGet(CrewBranchesQuery) -> CrewBranches;
     /// Interrupts 駕駛員's turn and stops every task of the goal that works or waits.
     "crew.stopGoal" => CrewStopGoal(CrewGoalTarget) -> CrewGoal;
     /// The person lands it; never pushes, never touches uncommitted work.

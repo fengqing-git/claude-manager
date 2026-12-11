@@ -162,6 +162,8 @@ pub(super) struct NewGoal {
     pub(super) wanted: Option<String>,
     /// A lead opens it: the project's room for leads holds.
     pub(super) is_by_lead: bool,
+    /// The checked branch its branch starts from; absent: the folder's then.
+    pub(super) base: Option<String>,
 }
 
 /// How a goal's tasks stand: those that wait for the person, whatever their state, apart.
@@ -214,6 +216,7 @@ impl super::State {
             menu_since: goal.menu_since,
             lead_changes: goal.lead_changes.clone(),
             branch: goal.branch.clone(),
+            work_branch: goal.work_branch.clone(),
             landing: goal.landing.clone(),
             counts: self.counts(goal),
             is_archived: goal.is_archived,
@@ -365,6 +368,10 @@ impl Crew {
         {
             return Err(super::directory::member_not_found(lead));
         }
+        let base = match params.base.as_deref() {
+            Some(base) => self.chosen_base(&project, &folder, base).await?,
+            None => None,
+        };
         let pictures = self.take_pictures(&params.project, &params.images)?;
         let made = NewGoal {
             project: params.project.clone(),
@@ -372,6 +379,7 @@ impl Crew {
             folder,
             wanted: params.lead,
             is_by_lead: false,
+            base,
         };
         let id = match self.make_goal(made).await {
             Ok(id) => id,
@@ -406,7 +414,7 @@ impl Crew {
                 repository: None,
                 branch: None,
                 base: None,
-                work_branch: None,
+                work_branch: made.base,
                 worktree: None,
                 landing: None,
                 is_archived: false,
@@ -565,6 +573,9 @@ impl Crew {
             .map(|title| validate::line("title", title, MAX_TITLE_CHARS))
             .transpose()?;
         let is_archiving = params.is_archived == Some(true);
+        if let Some(base) = params.base.as_deref() {
+            self.change_base(&params.goal, base).await?;
+        }
         let mut view = self
             .change_goal(&params.goal, |goal| {
                 if let Some(title) = title {

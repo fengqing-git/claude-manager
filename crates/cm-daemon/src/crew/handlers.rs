@@ -193,6 +193,13 @@ pub(crate) async fn update_goal(
     crew(daemon)?.update_goal(params).await
 }
 
+pub(crate) async fn branches(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewBranchesQuery,
+) -> Result<cm_proto::CrewBranches, ApiError> {
+    crew(daemon)?.branches(params).await
+}
+
 pub(crate) async fn stop_goal(
     daemon: &Arc<Daemon>,
     params: CrewGoalTarget,

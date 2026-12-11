@@ -311,6 +311,8 @@ fn exports_typescript_bindings() {
     export::<cm_proto::SetCrewHandbook>(&config, write);
     export::<cm_proto::GiveCrewFolder>(&config, write);
     export::<cm_proto::StartCrewGoal>(&config, write);
+    export::<cm_proto::CrewBranchesQuery>(&config, write);
+    export::<cm_proto::CrewBranches>(&config, write);
     export::<cm_proto::SendCrewGoal>(&config, write);
     export::<cm_proto::CrewGoalTarget>(&config, write);
     export::<cm_proto::OpenCrewGoal>(&config, write);

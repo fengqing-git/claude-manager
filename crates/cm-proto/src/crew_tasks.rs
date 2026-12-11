@@ -821,7 +821,7 @@ pub enum CrewEventKind {
     Waits,
     /// The condition was met, or its deadline passed.
     Woke,
-    /// A review's comments went back to it.
+    /// A review's comments, or why its hand-in was rejected, went back to it.
     SentBack,
 }
 

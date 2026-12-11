@@ -111,6 +111,16 @@ fn asked_again(summary: Option<&str>) -> News {
     }
 }
 
+fn kept(why: KeptWhy) -> News {
+    News::HandInKept {
+        task: "t00001".into(),
+        title: "登入頁".into(),
+        member: "前端".into(),
+        reason: "CI failed.".into(),
+        why,
+    }
+}
+
 fn done(standing: Option<&str>, failed: bool) -> News {
     reported(standing, failed, |_| {})
 }
@@ -462,6 +472,20 @@ fn samples() -> Vec<(&'static str, News)> {
                 waits: Some("Pull the work branch first.".into()),
             },
         ),
+        (
+            "hand_in_returned",
+            News::HandInReturned {
+                task: "t00001".into(),
+                title: "登入頁".into(),
+                member: "前端".into(),
+                round: 1,
+                reason: "CI failed.".into(),
+            },
+        ),
+        ("hand_in_kept_rounds", kept(KeptWhy::Rounds)),
+        ("hand_in_kept_gone", kept(KeptWhy::Gone)),
+        ("hand_in_kept_unavailable", kept(KeptWhy::Unavailable)),
+        ("hand_in_kept_failed", kept(KeptWhy::Failed)),
         (
             "silent",
             News::Silent {

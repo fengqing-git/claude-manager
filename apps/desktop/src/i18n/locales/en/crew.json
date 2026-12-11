@@ -339,12 +339,19 @@
       "files": "{file} and more ({count} files)",
       "dirty": "You have uncommitted changes in {files}: commit or put them away first",
       "dirtyBare": "You have uncommitted changes on {into}: commit or put them away first",
-      "branch_changed": "The folder isn’t on {into} now: switch back first",
+      "branch_changed": "The folder isn’t on {into}: switch it to {into}, then land",
       "conflict": "Conflicts with {into}: {files}. Tell the pilot what to do",
       "conflictBare": "Conflicts with {into}. Tell the pilot what to do",
       "ask_first": "{count, plural, one {# commit is ready. Land on {into}?} other {# commits are ready. Land on {into}?}}",
       "git": "git failed; couldn’t land on {into}",
       "retry": "Try again"
+    },
+    "base": {
+      "label": "Where the goal starts",
+      "startsFrom": "Starts from",
+      "folders": "Folder’s current branch",
+      "madeFrom": "Started from {branch}, and lands there",
+      "change": "Starts from {branch}. Change where it starts"
     },
     "rail": {
       "title": "Tasks",
@@ -736,6 +743,7 @@
       "crew_unreadable": "The collaboration data can’t be read. Nothing was changed.",
       "handed_in": "It is handed in; withdraw it first",
       "no_hand_in": "It isn’t handed in now",
+      "too_soon": "It was just checked; try again in a few seconds",
       "active": "It is still in use, so it wasn’t removed",
       "unmerged": "It has work that isn’t merged; confirm to remove it",
       "ended": "That wait has already ended",
@@ -827,6 +835,13 @@
       "handInMerged": "The project’s queue merged “{title}”",
       "handInMergedAs": "The project’s queue merged “{title}” as {commit}",
       "handInRejected": "The project’s queue turned down “{title}”",
+      "handInReturned": "The project’s queue turned down “{title}”; it went back to {member} by itself ({round} of {of})",
+      "handInKept": {
+        "rounds": "The project’s queue turned down “{title}” again; it already went back to {member} {times, plural, one {once} other {# times}}, so not this time",
+        "gone": "The project’s queue turned down “{title}”; it didn’t go back to {member}, who has left the project",
+        "unavailable": "The project’s queue turned down “{title}”; it didn’t go back to {member}, whose account can’t work right now",
+        "failed": "The project’s queue turned down “{title}”; it couldn’t go back to {member}"
+      },
       "handInWithdrawn": "You withdrew “{title}” from the project’s queue",
       "handInWaits": "The project’s queue merged “{title}”, but it can’t be taken in here yet",
       "silent": "{member} has put nothing out for {minutes} minutes on “{title}”",

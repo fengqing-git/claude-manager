@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 mod agents;
+mod base;
 mod board;
 mod capacity;
 mod claims;
@@ -209,6 +210,7 @@ pub(crate) async fn fixture() -> Fixture {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();

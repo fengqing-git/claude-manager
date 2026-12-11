@@ -1,6 +1,6 @@
 //! What the desktop's `newsLines.ts` makes of the same news, as `newsLines.json` writes it.
 
-use cm_crew_news::{Label, Part, Rest, RuleDecision, Said, Standing, StopReason, Window};
+use cm_crew_news::{Kept, Label, Part, Rest, RuleDecision, Said, Standing, StopReason, Window};
 use serde_json::{Map, Value, json};
 
 fn object(kind: &str, fields: Vec<(&str, Option<Value>)>) -> Value {
@@ -59,6 +59,15 @@ pub fn reason(reason: StopReason) -> &'static str {
         StopReason::ByYou => "by_you",
         StopReason::Update => "update",
         StopReason::Other => "other",
+    }
+}
+
+pub fn kept(why: Kept) -> &'static str {
+    match why {
+        Kept::Rounds => "rounds",
+        Kept::Gone => "gone",
+        Kept::Unavailable => "unavailable",
+        Kept::Failed => "failed",
     }
 }
 
@@ -141,6 +150,34 @@ pub fn said_json(said: &Said) -> Value {
             ],
         ),
         Said::HandInRejected { title } => titled("handInRejected", title),
+        Said::HandInReturned {
+            title,
+            member,
+            round,
+            of,
+        } => object(
+            "handInReturned",
+            vec![
+                ("title", some(title.as_str())),
+                ("member", some(member.as_str())),
+                ("round", some(*round)),
+                ("of", some(*of)),
+            ],
+        ),
+        Said::HandInKept {
+            title,
+            member,
+            why,
+            times,
+        } => object(
+            "handInKept",
+            vec![
+                ("title", some(title.as_str())),
+                ("member", some(member.as_str())),
+                ("why", some(kept(*why))),
+                ("times", times.map(Value::from)),
+            ],
+        ),
         Said::HandInWithdrawn { title } => titled("handInWithdrawn", title),
         Said::HandInWaits { title } => titled("handInWaits", title),
         Said::Review { title } => titled("review", title),

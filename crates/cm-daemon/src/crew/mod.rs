@@ -19,6 +19,7 @@ mod directory;
 pub(crate) mod engine;
 mod folder;
 mod git;
+mod goal_base;
 mod goals;
 mod grants;
 mod handin;

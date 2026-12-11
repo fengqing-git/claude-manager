@@ -284,6 +284,7 @@ impl FakeGoal {
             menu_since: self.menu_since,
             lead_changes: self.lead_changes.clone(),
             branch: None,
+            work_branch: None,
             landing: None,
             counts: CrewCounts::default(),
             asks: Vec::new(),

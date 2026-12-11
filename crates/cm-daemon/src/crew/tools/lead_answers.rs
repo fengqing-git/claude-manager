@@ -625,16 +625,18 @@ pub(super) fn landed(goal: &CrewGoal) -> Value {
     let Some(landing) = &goal.landing else {
         return json!({"landing": {}, "next": "The goal has nothing to land."});
     };
-    let next = match (landing.state, landing.problem) {
+    let switch = format!(
+        "The folder must be on {0} to land: ask the person to switch it to {0}, then land again.",
+        landing.into
+    );
+    let next: &str = match (landing.state, landing.problem) {
         (CrewLandingState::Landed, _) => {
             "It is on the work branch, not pushed. Tell the person what landed."
         }
         (_, Some(CrewLandingProblem::Dirty)) => {
             "The person has uncommitted changes in these files: ask them to commit or stash, then land again."
         }
-        (_, Some(CrewLandingProblem::BranchChanged)) => {
-            "The folder is on another branch now: ask the person to switch back, or which branch to land on."
-        }
+        (_, Some(CrewLandingProblem::BranchChanged)) => &switch,
         (_, Some(CrewLandingProblem::Conflict)) => {
             "The work branch conflicts with the goal's: hand out a task that merges the work branch and resolves these files, merge it, then land again."
         }

@@ -170,6 +170,22 @@ pub(in crate::crew) enum News {
         reason: Option<String>,
         commit: Option<String>,
     },
+    /// A rejected hand-in went back to its member by itself, the `round`th time.
+    HandInReturned {
+        task: String,
+        title: String,
+        member: String,
+        round: u32,
+        reason: String,
+    },
+    /// A rejected hand-in that did not go back to its member: the lead's to see to.
+    HandInKept {
+        task: String,
+        title: String,
+        member: String,
+        reason: String,
+        why: KeptWhy,
+    },
     /// The person took a hand-in back, or the queue's merge cannot be taken in here yet.
     HandInNote {
         task: String,
@@ -317,6 +333,20 @@ pub(in crate::crew) enum Sent {
     Not { task: String, why: String },
 }
 
+/// Why a rejected hand-in did not go back to its member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::crew) enum KeptWhy {
+    /// It went back as often as it may.
+    Rounds,
+    /// Its member card is not in the project any more.
+    Gone,
+    /// Its member's account cannot work now.
+    Unavailable,
+    /// The message could not reach it.
+    Failed,
+}
+
 impl News {
     fn kind(&self) -> &'static str {
         match self {
@@ -331,6 +361,8 @@ impl News {
             Self::JobEnded { .. } => "job_ended",
             Self::Watch { .. } => "watch",
             Self::HandIn { .. } => "hand_in",
+            Self::HandInReturned { .. } => "hand_in_returned",
+            Self::HandInKept { .. } => "hand_in_kept",
             Self::HandInNote { .. } => "hand_in_note",
             Self::Silent { .. } => "silent",
             Self::Quota { .. } => "quota",
@@ -355,6 +387,8 @@ impl News {
             | Self::Stopped { task, .. }
             | Self::Stuck { task, .. }
             | Self::HandIn { task, .. }
+            | Self::HandInReturned { task, .. }
+            | Self::HandInKept { task, .. }
             | Self::HandInNote { task, .. }
             | Self::Silent { task, .. }
             | Self::Review { task, .. }
@@ -375,6 +409,7 @@ impl News {
             | Self::Stopped { .. }
             | Self::Stuck { .. }
             | Self::Merges { .. }
+            | Self::HandInKept { .. }
             | Self::Question { held: Some(_), .. } => Tier::Now,
             Self::Question { .. } => Tier::Asks,
             Self::Done { .. }
@@ -393,6 +428,7 @@ impl News {
             | Self::MovedIn { .. }
             | Self::Converted { .. }
             | Self::DisksLow { .. }
+            | Self::HandInReturned { .. }
             | Self::MemberBack { .. }
             | Self::RuleDecided { .. } => Tier::Reports,
         }

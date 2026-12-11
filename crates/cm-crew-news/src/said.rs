@@ -98,6 +98,22 @@ pub enum Said {
     HandInRejected {
         title: String,
     },
+    /// The queue rejected it, and it went back to its member by itself: the `round`th time of
+    /// at most `of`.
+    HandInReturned {
+        title: String,
+        member: String,
+        round: u32,
+        of: u32,
+    },
+    /// The queue rejected it, and it did not go back to its member; `times` it went back
+    /// already, when that is why.
+    HandInKept {
+        title: String,
+        member: String,
+        why: Kept,
+        times: Option<u32>,
+    },
     HandInWithdrawn {
         title: String,
     },
@@ -205,6 +221,19 @@ pub enum StopReason {
     /// Claude Manager was updated.
     Update,
     Other,
+}
+
+/// Why a rejected hand-in did not go back to its member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kept {
+    /// It went back as often as it may.
+    Rounds,
+    /// Its member card left the project.
+    Gone,
+    /// Its member's account cannot work now.
+    Unavailable,
+    /// The message could not reach it.
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -180,7 +180,9 @@ fn first_label(said: &Said) -> Option<Label> {
         | Said::RestingUnknown { .. }
         | Said::Unavailable { .. }
         | Said::HandInWaits { .. } => Some(Label::Why),
-        Said::HandInRejected { .. } => Some(Label::Reason),
+        Said::HandInRejected { .. } | Said::HandInReturned { .. } | Said::HandInKept { .. } => {
+            Some(Label::Reason)
+        }
         Said::OutsideScope { .. } => Some(Label::Files),
         Said::DisksLow => Some(Label::Disks),
         Said::RuleDecided { .. } => Some(Label::Rule),

@@ -11,7 +11,7 @@ mod named;
 mod readers;
 mod said;
 
-pub use said::{Rest, RuleDecision, Said, Standing, StopReason, Variant, Verdict, Window};
+pub use said::{Kept, Rest, RuleDecision, Said, Standing, StopReason, Variant, Verdict, Window};
 
 use std::sync::LazyLock;
 

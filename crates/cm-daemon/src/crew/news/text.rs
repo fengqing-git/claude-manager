@@ -3,12 +3,12 @@
 
 mod again;
 
-use cm_proto::{CrewMergeResult, CrewRuleState};
+use cm_proto::{CrewMergeResult, CrewRuleState, MAX_CREW_HAND_IN_RETURNS};
 
 use self::script::script_words;
 pub(in crate::crew) use self::script::{SCRIPT_LABELS, SCRIPT_MORE};
 use super::kinds::Held;
-use super::{MergedTask, News};
+use super::{KeptWhy, MergedTask, News};
 use crate::crew::engine::CLOSE_MENU;
 
 /// Most characters told of a report without a conclusion; `read` has the whole.
@@ -468,6 +468,48 @@ fn entry(news: &News, boundary: &str) -> String {
                     "The project's queue rejected {title} ({task}).{reason}\nNext: send it what to fix, or close it."
                 )
             }
+        }
+        News::HandInReturned {
+            task,
+            title,
+            member,
+            round,
+            reason,
+        } => format!(
+            "The project's queue rejected {} ({task}), so it went back to {member} by itself ({round} of {MAX_CREW_HAND_IN_RETURNS}).\n{}\nNext: nothing to do now; merge it again once it reports.",
+            quoted(title),
+            data(&cut(reason, MAX_WORDS_CHARS))
+        ),
+        News::HandInKept {
+            task,
+            title,
+            member,
+            reason,
+            why,
+        } => {
+            let (why, next) = match why {
+                KeptWhy::Rounds => (
+                    format!("it already went back {MAX_CREW_HAND_IN_RETURNS} times"),
+                    "send it what to fix, or close it",
+                ),
+                KeptWhy::Gone => (
+                    "its card is not in the project any more".to_owned(),
+                    "move it to another member with what to fix, or close it",
+                ),
+                KeptWhy::Unavailable => (
+                    "its account cannot work now".to_owned(),
+                    "send it what to fix (it goes on once its account works), move it to another member, or close it",
+                ),
+                KeptWhy::Failed => (
+                    "the message could not reach it".to_owned(),
+                    "send it what to fix, or close it",
+                ),
+            };
+            format!(
+                "The project's queue rejected {} ({task}), and it did not go back to {member}: {why}.\n{}\nNext: {next}.",
+                quoted(title),
+                data(&cut(reason, MAX_WORDS_CHARS))
+            )
         }
         News::HandInNote { task, title, waits } => {
             let title = quoted(title);

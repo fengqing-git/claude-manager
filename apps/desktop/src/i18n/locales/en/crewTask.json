@@ -101,6 +101,7 @@
       "checked": "Last checked {time}",
       "waiting": "{count, plural, one {“{title}” waits for it to merge} other {# tasks wait for it to merge}}",
       "released": "Later tasks started without waiting for it",
+      "checkNow": "Check now",
       "dontWait": "Don’t wait",
       "dontWaitTitle": "Let later tasks start now?",
       "dontWaitBody": "They start without this hand-in’s changes.",

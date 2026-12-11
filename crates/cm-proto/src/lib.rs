@@ -23,6 +23,7 @@ mod conversation_index;
 mod conversations;
 mod crew;
 mod crew_asks;
+mod crew_branches;
 mod crew_dashboard;
 mod crew_diff;
 mod crew_disks;
@@ -160,6 +161,7 @@ pub use crew_asks::{
     MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPTION_CHARS, MAX_CREW_READ_FOLDERS,
     MIN_CREW_ASK_DUE_MINUTES, MIN_CREW_ASK_OPTIONS,
 };
+pub use crew_branches::{CrewBranches, CrewBranchesQuery, MAX_CREW_BRANCHES};
 pub use crew_dashboard::{
     CREW_METRIC_DAYS, CrewDashboard, CrewDashboardProblem, CrewDashboardProblemKind,
     CrewDashboardQuery, CrewDashboardStatus, CrewMetric, CrewMetricBetter, CrewMetricDay,
@@ -175,8 +177,8 @@ pub use crew_flow::{CrewBranchHealth, CrewBranchState, CrewFlow, CrewFlowStage, 
 pub use crew_handin::{
     ChangeCrewHandIn, CrewClearedWorktrees, CrewHandIn, CrewHandInCommands, CrewHandInState,
     CrewHandInStep, CrewKeptWorktree, CrewWorktreeEntry, CrewWorktreeState, CrewWorktreeStays,
-    CrewWorktrees, MAX_CREW_COMMAND_CHARS, MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_SPARE_WORKTREES,
-    MAX_CREW_WORKTREES, RemoveCrewWorktree,
+    CrewWorktrees, MAX_CREW_COMMAND_CHARS, MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_HAND_IN_RETURNS,
+    MAX_CREW_SPARE_WORKTREES, MAX_CREW_WORKTREES, RemoveCrewWorktree,
 };
 pub use crew_handover::{
     CrewHandover, CrewHandoverAnswer, CrewHandoverMerge, CrewHandoverNote, CrewHandoverPlan,

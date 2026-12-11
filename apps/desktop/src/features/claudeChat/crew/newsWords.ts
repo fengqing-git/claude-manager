@@ -117,6 +117,20 @@ export function newsSentences(
       case 'handInWaits':
       case 'review':
         return [t(`crew.news.${said.kind}`, named({ title: said.title }))];
+      case 'handInReturned':
+        return [
+          t(
+            'crew.news.handInReturned',
+            named({ title: said.title, member: said.member, round: said.round, of: said.of }),
+          ),
+        ];
+      case 'handInKept':
+        return [
+          t(
+            `crew.news.handInKept.${said.why}`,
+            named({ title: said.title, member: said.member, times: said.times ?? 0 }),
+          ),
+        ];
       case 'silent':
         return [
           t(

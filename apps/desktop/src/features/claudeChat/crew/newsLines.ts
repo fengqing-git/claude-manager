@@ -41,6 +41,8 @@ export interface NewsPart {
 }
 
 export type NewsDone = 'done' | 'unverified' | 'waiting_external' | 'needs_decision' | 'failed';
+/** Why a rejected hand-in did not go back to its member. */
+export type NewsKept = 'rounds' | 'gone' | 'unavailable' | 'failed';
 export type NewsStop =
   | 'quiet'
   | 'exited'
@@ -99,6 +101,15 @@ export type NewsSaid =
   | { kind: 'jobExited'; code: number }
   | { kind: 'handInMerged'; title: string; commit?: string }
   | { kind: 'handInRejected' | 'handInWithdrawn' | 'handInWaits' | 'review'; title: string }
+  | { kind: 'handInReturned'; title: string; member: string; round: number; of: number }
+  | {
+      kind: 'handInKept';
+      title: string;
+      member: string;
+      why: NewsKept;
+      /** How often it went back already, when that is why. */
+      times?: number;
+    }
   | { kind: 'silent'; member: string; title: string; minutes: number }
   | {
       kind: 'quota';
@@ -164,6 +175,12 @@ const DONE: Record<string, NewsDone> = {
   'reports that it waits for something outside it': 'waiting_external',
   'reports that something must be decided first': 'needs_decision',
   'reports that it could not do': 'failed',
+};
+
+const KEPT: Record<string, NewsKept> = {
+  'its card is not in the project any more': 'gone',
+  'its account cannot work now': 'unavailable',
+  'the message could not reach it': 'failed',
 };
 
 const STOPS: Record<string, NewsStop> = {
@@ -360,6 +377,29 @@ const READERS: readonly Reader[] = [
     (match) => ({ kind: 'handInRejected', title: at(match, 1) }),
   ],
   [
+    new RegExp(
+      `^The project's queue rejected ${TITLE}, so it went back to (.+) by itself \\((\\d+) of (\\d+)\\)\\.$`,
+    ),
+    (match) => ({
+      kind: 'handInReturned',
+      title: at(match, 1),
+      member: at(match, 2),
+      round: Number(match[3]),
+      of: Number(match[4]),
+    }),
+  ],
+  [
+    new RegExp(
+      `^The project's queue rejected ${TITLE}, and it did not go back to (.+?): (it already went back (\\d+) times|.+)\\.$`,
+    ),
+    (match) => {
+      const base = { kind: 'handInKept', title: at(match, 1), member: at(match, 2) } as const;
+      if (match[4] !== undefined) return { ...base, why: 'rounds', times: Number(match[4]) };
+      const why = KEPT[at(match, 3)];
+      return why ? { ...base, why } : null;
+    },
+  ],
+  [
     new RegExp(`^The person withdrew ${TITLE} from the project's queue\\.$`),
     (match) => ({ kind: 'handInWithdrawn', title: at(match, 1) }),
   ],
@@ -478,6 +518,8 @@ function firstLabel(said: NewsSaid): NewsLabel | null {
     case 'handInWaits':
       return 'why';
     case 'handInRejected':
+    case 'handInReturned':
+    case 'handInKept':
       return 'reason';
     case 'outsideScope':
       return 'files';

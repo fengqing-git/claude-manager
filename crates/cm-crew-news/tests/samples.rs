@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const LINES: &str = include_str!("../newsLines.json");
 
 /// Every kind the desktop knows, as `newsLines.ts` names them.
-const KINDS: [&str; 41] = [
+const KINDS: [&str; 43] = [
     "question",
     "approval",
     "approvalSame",
@@ -41,6 +41,8 @@ const KINDS: [&str; 41] = [
     "watchEnded",
     "handInMerged",
     "handInRejected",
+    "handInReturned",
+    "handInKept",
     "handInWithdrawn",
     "handInWaits",
     "review",

@@ -476,6 +476,9 @@ async fn run(
         Call::CrewUpdateGoal(params) => {
             reply::<method::CrewUpdateGoal>(crew::update_goal(daemon, params).await)
         }
+        Call::CrewBranchesGet(params) => {
+            reply::<method::CrewBranchesGet>(crew::branches(daemon, params).await)
+        }
         Call::CrewStopGoal(params) => {
             reply::<method::CrewStopGoal>(crew::stop_goal(daemon, params).await)
         }

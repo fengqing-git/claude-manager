@@ -193,6 +193,8 @@ export type * from './CrewAskTarget';
 export type * from './CrewBatch';
 export type * from './CrewBatchAction';
 export type * from './CrewBatchOutcome';
+export type * from './CrewBranches';
+export type * from './CrewBranchesQuery';
 export type * from './CrewBranchHealth';
 export type * from './CrewBranchState';
 export type * from './CrewBuildSlots';

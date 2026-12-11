@@ -24,6 +24,7 @@ const REASONS = [
   'crew_unreadable',
   'handed_in',
   'no_hand_in',
+  'too_soon',
   'active',
   'unmerged',
   'ended',

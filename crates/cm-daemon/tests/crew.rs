@@ -172,6 +172,7 @@ async fn a_project_its_cards_and_goals_are_kept() {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();
@@ -282,6 +283,7 @@ async fn the_methods_of_fewer_approvals_answer_through_the_protocol() {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();

@@ -391,6 +391,11 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub branch: Option<String>,
+    /// The local branch its branch starts from and lands in: the one chosen (`base`) until its
+    /// branch is made, then the one it was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub work_branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub landing: Option<CrewLanding>,
@@ -885,6 +890,11 @@ pub struct StartCrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub lead: Option<String>,
+    /// The local branch its branch starts from and lands in; absent: the folder's branch when
+    /// its first task starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub base: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -937,4 +947,9 @@ pub struct UpdateCrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub is_archived: Option<bool>,
+    /// Where its branch starts, as with `crew.startGoal`; empty: the folder's branch again.
+    /// Refused once its branch is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub base: Option<String>,
 }

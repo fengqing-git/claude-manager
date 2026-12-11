@@ -117,6 +117,9 @@ export const queryKeys = {
     ['crewMemberImage', project, member, version] as const,
   crewOldWorktrees: (project: string) => ['crewOldWorktrees', project] as const,
   crewHandbook: (project: string) => ['crewHandbook', project] as const,
+  /** The local branches a goal of the folder may start from; read again as it is opened. */
+  crewBranches: (project: string, folder: string | null) =>
+    ['crewBranches', project, folder] as const,
   crewLineups: (project: string) => ['crewLineups', project] as const,
   /** What waits for the person; `crew.inbox` keeps it current. */
   crewInbox: (project: string) => ['crewInbox', project] as const,

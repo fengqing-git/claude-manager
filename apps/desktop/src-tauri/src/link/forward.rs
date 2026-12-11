@@ -195,6 +195,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             CrewOpenGoal,
             CrewSendGoal,
             CrewUpdateGoal,
+            CrewBranchesGet,
             CrewStopGoal,
             CrewLandGoal,
             CrewTasks,

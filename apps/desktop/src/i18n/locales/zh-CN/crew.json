@@ -339,12 +339,19 @@
       "files": "{file} 等 {count} 个文件",
       "dirty": "{files} 有你未提交的修改，先提交或收起",
       "dirtyBare": "{into} 有你未提交的修改，先提交或收起",
-      "branch_changed": "文件夹现在不在 {into}，切回去再合",
+      "branch_changed": "文件夹不在 {into}，切到 {into} 再合",
       "conflict": "和 {into} 冲突：{files}，跟驾驶员说怎么处理",
       "conflictBare": "和 {into} 冲突，跟驾驶员说怎么处理",
       "ask_first": "{count, plural, other {# 个提交做好了，要合进 {into} 吗？}}",
       "git": "git 出错，合不进 {into}",
       "retry": "再合一次"
+    },
+    "base": {
+      "label": "目标从哪里开始",
+      "startsFrom": "起点",
+      "folders": "文件夹当前的分支",
+      "madeFrom": "从 {branch} 开出，也合回 {branch}",
+      "change": "从 {branch} 开始，点按更改"
     },
     "rail": {
       "title": "任务",
@@ -736,6 +743,7 @@
       "crew_unreadable": "读不到协作的数据，什么都没有改动",
       "handed_in": "任务正在交件，要先撤回才能这样做",
       "no_hand_in": "这个任务现在没有在交件",
+      "too_soon": "刚刚才查过，请过几秒再试",
       "active": "还在使用中，现在不能移除",
       "unmerged": "里面还有没合并的成果，要先确认才能移除",
       "ended": "这个等待已经结束了",
@@ -827,6 +835,13 @@
       "handInMerged": "项目队列已合并“{title}”",
       "handInMergedAs": "项目队列已合并“{title}”，提交 {commit}",
       "handInRejected": "项目队列退回了“{title}”的交件",
+      "handInReturned": "项目队列退回了“{title}”的交件，已自动交回{member}（第 {round} 次，最多 {of} 次）",
+      "handInKept": {
+        "rounds": "项目队列又退回了“{title}”的交件；已自动交回{member} {times} 次，这次不再交回",
+        "gone": "项目队列退回了“{title}”的交件；{member}已不在项目里，没有交回",
+        "unavailable": "项目队列退回了“{title}”的交件；{member}的账号目前无法工作，没有交回",
+        "failed": "项目队列退回了“{title}”的交件；没能交回{member}"
+      },
       "handInWithdrawn": "你撤回了“{title}”的交件",
       "handInWaits": "队列已合并“{title}”，但这台电脑还接不上",
       "silent": "{member}在“{title}”已经 {minutes} 分钟没有动静",

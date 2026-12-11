@@ -10,6 +10,9 @@ pub const MAX_CREW_COMMAND_CHARS: usize = 1000;
 pub const MAX_CREW_SPARE_WORKTREES: u32 = 3;
 /// Longest reason of a rejection, in characters.
 pub const MAX_CREW_HAND_IN_REASON_CHARS: usize = 1000;
+/// Most rejections of one task that go back to its member by themselves; the next goes to the
+/// pilot.
+pub const MAX_CREW_HAND_IN_RETURNS: u32 = 3;
 /// Most worktrees one `crew.worktrees` answer holds.
 pub const MAX_CREW_WORKTREES: usize = 500;
 
@@ -78,6 +81,19 @@ pub struct CrewHandIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub checked_at: Option<Timestamp>,
+    /// How many rejections of the task went back to its member by themselves; carried from one
+    /// hand-in to the next.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub returned: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +104,8 @@ pub enum CrewHandInStep {
     MarkMerged,
     MarkRejected,
     DontWait,
+    /// Runs the status command now; at most once in 10 seconds (`too_soon`).
+    Check,
 }
 
 /// `crew.handIn`: what the person does about a task's hand-in.

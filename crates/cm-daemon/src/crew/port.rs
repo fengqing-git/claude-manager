@@ -330,6 +330,7 @@ mod tests {
             is_released: false,
             at: Timestamp::UNIX_EPOCH,
             checked_at: None,
+            returned: 0,
         });
         task
     }

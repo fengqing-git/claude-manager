@@ -48,7 +48,12 @@ menuSince?: string, leadChanges?: Array<TeamLeadChange>,
 /**
  * Its branch (`cm/goal/<id>`), once a task started.
  */
-branch?: string, landing?: CrewLanding, 
+branch?: string, 
+/**
+ * The local branch its branch starts from and lands in: the one chosen (`base`) until its
+ * branch is made, then the one it was made from.
+ */
+workBranch?: string, landing?: CrewLanding, 
 /**
  * What it asks the person, without blocking its lead.
  */

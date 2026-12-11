@@ -121,6 +121,11 @@ export function opsHandlers(crew: CrewState) {
         throw refused('invalid_request', 'it is not handed in', { reason: 'no_hand_in' });
       }
       const at = crew.runtime.timestamp();
+      if (step === 'check') {
+        // The queue says nothing new here: only when it looked changes.
+        handIn.checkedAt = at;
+        return crew.changed(task);
+      }
       handIn.at = at;
       switch (step) {
         case 'withdraw':

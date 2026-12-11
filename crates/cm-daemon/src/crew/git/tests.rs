@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 mod asides;
+mod base;
 mod clear;
 mod fork;
 mod starts;

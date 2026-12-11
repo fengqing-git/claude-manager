@@ -25,6 +25,7 @@ import styles from './Conversation.module.css';
 import { showPane, useOwnTerminal, usePaneView } from './chatPane';
 import { FlowCard } from './flow/FlowCard';
 import { requestLeadFocus } from './focusLead';
+import { GoalBranch } from './GoalBase';
 import { GoalWaitPanel } from './GoalWaitPanel';
 import { groupOf } from './goalGroups';
 import { goalWaitWords } from './goalWords';
@@ -137,6 +138,7 @@ export function GoalConversation({
             labelClassName={styles.paneName}
           />
         )}
+        <GoalBranch goal={goal} className={styles.branch} />
         <button
           type="button"
           className={styles.folder}

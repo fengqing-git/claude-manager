@@ -109,8 +109,8 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "goals",
-            "The project's goals. With title and brief: opens one (lead: a pilot card, yours by default); the person is told.",
-            json!({"title": text(), "brief": text(), "lead": text()}),
+            "The project's goals. With title and brief: opens one (lead: pilot card, else yours; base: local branch to start from); the person is told.",
+            json!({"title": text(), "brief": text(), "lead": text(), "base": text()}),
             &[],
         ),
         tool(
@@ -133,13 +133,13 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "update",
-            "Changes what a task that waits (or is stopped) waits for; what is left out stays. Or, alone, one step of a hand-in.",
+            "Changes what a waiting or stopped task waits for; the rest stays. Or, alone, a hand-in step.",
             json!({
                 "task": task(),
                 "depends_on": {"type": "array", "items": text(), "description": "All of them; [] for none."},
                 "uses": {"type": "array", "items": text()},
-                "first": {"type": "boolean", "description": "Ahead of everything that waits."},
-                "hand_in": {"type": "string", "enum": ["merged", "rejected", "withdraw", "release"], "description": "merged, rejected: without a status command. release: dependents need not wait."},
+                "first": {"type": "boolean", "description": "Before all that waits."},
+                "hand_in": {"type": "string", "enum": ["merged", "rejected", "withdraw", "release", "check"], "description": "merged, rejected: without a status command; check: run it now. release: dependents need not wait."},
                 "reason": text(),
                 "commit": text(),
             }),

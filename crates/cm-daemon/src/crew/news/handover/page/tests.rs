@@ -223,6 +223,7 @@ fn the_page_tells_what_each_task_asks_came_to_and_said_last() {
         is_released: false,
         at: time("2026-12-07T08:00:00Z"),
         checked_at: None,
+        returned: 0,
     });
     let waiting = task("t0006a", CrewTaskState::Waiting);
     let mut words = HashMap::new();

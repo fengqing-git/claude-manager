@@ -101,6 +101,7 @@
       "checked": "最終確認：{time}",
       "waiting": "{count, plural, =1 {「{title}」がマージを待っています} other {# 件のタスクがマージを待っています}}",
       "released": "後のタスクは待たずに開始しました",
+      "checkNow": "今すぐ確認",
       "dontWait": "待たない",
       "dontWaitTitle": "後のタスクを先に始めますか？",
       "dontWaitBody": "この提出の変更を含まずに始まります。",

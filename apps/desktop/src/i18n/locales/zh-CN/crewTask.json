@@ -101,6 +101,7 @@
       "checked": "上次查看：{time}",
       "waiting": "{count, plural, =1 {“{title}”在等它并完} other {# 个任务在等它并完}}",
       "released": "后面的任务已经先开始，不再等它",
+      "checkNow": "现在查一次",
       "dontWait": "不用等",
       "dontWaitTitle": "让后面的任务先开始？",
       "dontWaitBody": "它们开始时看不到这次交件的改动。",

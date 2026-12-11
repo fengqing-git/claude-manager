@@ -128,6 +128,8 @@ export type {
   CrewBatch,
   CrewBatchAction,
   CrewBatchOutcome,
+  CrewBranches,
+  CrewBranchesQuery,
   CrewBranchHealth,
   CrewBranchState,
   CrewBuildSlots,

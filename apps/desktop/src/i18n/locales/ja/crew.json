@@ -339,12 +339,19 @@
       "files": "{file} など {count} ファイル",
       "dirty": "{files} に未コミットの変更があります。先にコミットか退避を",
       "dirtyBare": "{into} に未コミットの変更があります。先にコミットか退避を",
-      "branch_changed": "フォルダは {into} ではありません。切り替えてから取り込みます",
+      "branch_changed": "フォルダが {into} ではありません。{into} に切り替えてから取り込みます",
       "conflict": "{into} と競合：{files}。パイロットに伝えてください",
       "conflictBare": "{into} と競合。パイロットに伝えてください",
       "ask_first": "{count, plural, other {コミット # 件の準備完了。{into} に取り込みますか？}}",
       "git": "git エラーで {into} に取り込めません",
       "retry": "もう一度"
+    },
+    "base": {
+      "label": "ゴールの起点",
+      "startsFrom": "起点",
+      "folders": "フォルダの現在のブランチ",
+      "madeFrom": "{branch} から作成し、{branch} に取り込みます",
+      "change": "{branch} から開始。クリックで変更"
     },
     "rail": {
       "title": "タスク",
@@ -736,6 +743,7 @@
       "crew_unreadable": "コラボレーションのデータを読み込めません。何も変更していません",
       "handed_in": "提出中です。取り下げてから操作してください",
       "no_hand_in": "このタスクは提出中ではありません",
+      "too_soon": "たった今確認したところです。数秒後にもう一度お試しください",
       "active": "使用中のため削除できません",
       "unmerged": "マージしていない成果があります。削除するには確認が必要です",
       "ended": "その待機はすでに終了しています",
@@ -827,6 +835,13 @@
       "handInMerged": "プロジェクトのキューが「{title}」をマージしました",
       "handInMergedAs": "プロジェクトのキューが「{title}」をマージしました（コミット {commit}）",
       "handInRejected": "プロジェクトのキューが「{title}」を差し戻しました",
+      "handInReturned": "プロジェクトのキューが「{title}」を差し戻しました。{member}に自動で戻しました（{of} 回中 {round} 回目）",
+      "handInKept": {
+        "rounds": "プロジェクトのキューが「{title}」をまた差し戻しました。{member}にはすでに {times} 回戻したため、今回は戻していません",
+        "gone": "プロジェクトのキューが「{title}」を差し戻しました。{member}はもうプロジェクトにいないため、戻していません",
+        "unavailable": "プロジェクトのキューが「{title}」を差し戻しました。{member}のアカウントが今は作業できないため、戻していません",
+        "failed": "プロジェクトのキューが「{title}」を差し戻しました。{member}に戻せませんでした"
+      },
       "handInWithdrawn": "「{title}」の提出を取り下げました",
       "handInWaits": "キューでは「{title}」がマージ済みですが、このコンピュータではまだ取り込めません",
       "silent": "{member}が「{title}」で {minutes} 分間何も出力していません",

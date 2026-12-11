@@ -83,6 +83,7 @@ async fn goal(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiError>
                     images: start.images,
                     folder,
                     lead: start.lead,
+                    base: None,
                 })
                 .await
                 .map_err(local_error)?;
@@ -110,6 +111,7 @@ async fn goal(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiError>
                     goal: update.goal,
                     title: update.title,
                     is_archived: update.is_archived,
+                    base: None,
                 })
                 .await
                 .map_err(local_error)?;

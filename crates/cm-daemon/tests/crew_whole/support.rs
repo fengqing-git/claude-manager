@@ -316,6 +316,7 @@ impl Whole {
                 images: Vec::new(),
                 folder: None,
                 lead: None,
+                base: None,
             })
             .await
             .unwrap();
