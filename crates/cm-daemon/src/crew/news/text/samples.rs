@@ -1,11 +1,13 @@
 //! Each kind of news as the app reads it back (`newsLines.json`): what it knows there reads in the
 //! person's language, the rest as it came, so a change of words here is one there too.
 
+use cm_proto::CrewScriptChange;
 use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
 use super::*;
+use crate::crew::allow::ToldScript;
 
 const LINES: &str = include_str!("../../../../../cm-crew-news/newsLines.json");
 const BOUNDARY: &str = "0123456789ab";
@@ -37,6 +39,7 @@ fn asked(command: Option<&str>, summary: Option<&str>) -> News {
         asked: Some("q2".into()),
         summary: summary.map(str::to_owned),
         held: None,
+        script: None,
     }
 }
 
@@ -62,6 +65,32 @@ fn held(held: Held) -> News {
         asked: None,
         summary: None,
         held: Some(held),
+        script: None,
+    }
+}
+
+/// A command that runs a script of the project, as it stands against the one approved last.
+fn scripted(command: &str, path: &str, change: CrewScriptChange, lines: Option<&str>) -> News {
+    let mut news = asked(Some(command), None);
+    if let News::Question {
+        question, script, ..
+    } = &mut news
+    {
+        *question = "To run the checks.".into();
+        *script = Some(ToldScript {
+            path: path.into(),
+            change,
+            lines: lines.map(str::to_owned),
+        });
+    }
+    news
+}
+
+fn rule_decided(written: &str, state: CrewRuleState) -> News {
+    News::RuleDecided {
+        rule: "r0a1b2c3d4e5f".into(),
+        written: written.into(),
+        state,
     }
 }
 
@@ -490,6 +519,45 @@ fn samples() -> Vec<(&'static str, News)> {
                 is_rest: false,
                 next: "See the reason of what was refused; the others are merged.".into(),
             },
+        ),
+        (
+            "approval_script_new",
+            scripted(
+                "bash scripts/check.sh",
+                "scripts/check.sh",
+                CrewScriptChange::New,
+                Some("#!/bin/sh\ncargo test --quiet\n"),
+            ),
+        ),
+        (
+            "approval_script_changed",
+            scripted(
+                "./scripts/check.sh",
+                "scripts/check.sh",
+                CrewScriptChange::Changed,
+                Some("@@ -1,2 +1,2 @@\n #!/bin/sh\n-cargo test --quiet\n+cargo test --quiet --all"),
+            ),
+        ),
+        (
+            "approval_script_same",
+            scripted(
+                "python3 scripts/check.py --fast",
+                "scripts/check.py",
+                CrewScriptChange::Same,
+                None,
+            ),
+        ),
+        (
+            "rule_confirmed",
+            rule_decided("prefix:cargo test", CrewRuleState::Active),
+        ),
+        (
+            "rule_declined",
+            rule_decided("read:/Users/me/data", CrewRuleState::Declined),
+        ),
+        (
+            "rule_revoked",
+            rule_decided("tool:/opt/tools/lint", CrewRuleState::Revoked),
         ),
     ]
 }

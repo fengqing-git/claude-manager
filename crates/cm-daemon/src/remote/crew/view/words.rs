@@ -115,7 +115,8 @@ same! {
     ask_kind: CrewAskKind => CrewAskKind { Question Report NewGoal }
     inbox_kind: CrewInboxKind => CrewInboxKind {
         Question Approval Ask Report Merge HandIn Lineup Folder SignIn Authorize OrgSettings
-        LeadMenu ChatCard NewGoal
+        LeadMenu ChatCard NewGoal;
+        Rule as Lineup
     }
     job_state: CrewJobState => CrewJobState { Running Exited Lost }
     diff_status: CrewDiffStatus => CrewDiffStatus {

@@ -73,7 +73,10 @@
       "runsBy": "核准後由{name}執行",
       "approved": "已核准，{name}會執行",
       "approvedAlways": "已核准，{name}會執行；這個任務再跑同一條指令也直接核准",
-      "denied": "已拒絕，{name}不會執行"
+      "denied": "已拒絕，{name}不會執行",
+      "alwaysScript": "在這個目標裡，只要腳本內容不變，之後都直接核准",
+      "alwaysScriptHint": "這個目標的任務再跑這個腳本都不必問；腳本內容一改，就會再問你。",
+      "approvedAlwaysScript": "已核准，{name}會執行；這個目標裡腳本內容不變就不再問"
     },
     "handIn": {
       "action": "交件",

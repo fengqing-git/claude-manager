@@ -73,7 +73,10 @@
       "runsBy": "{name} runs it once you approve",
       "approved": "Approved; {name} will run it",
       "approvedAlways": "Approved; {name} will run it, and the same command again in this task",
-      "denied": "Not approved; {name} won’t run it"
+      "denied": "Not approved; {name} won’t run it",
+      "alwaysScript": "Keep approving it in this goal while the script stays the same",
+      "alwaysScriptHint": "Any task of this goal runs it without asking; once the script changes, you’re asked again.",
+      "approvedAlwaysScript": "Approved; {name} will run it, and this goal’s tasks too while the script stays the same"
     },
     "handIn": {
       "action": "Hand in",

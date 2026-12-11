@@ -1,6 +1,6 @@
 //! What the desktop's `newsLines.ts` makes of the same news, as `newsLines.json` writes it.
 
-use cm_crew_news::{Label, Part, Rest, Said, Standing, StopReason, Window};
+use cm_crew_news::{Label, Part, Rest, RuleDecision, Said, Standing, StopReason, Window};
 use serde_json::{Map, Value, json};
 
 fn object(kind: &str, fields: Vec<(&str, Option<Value>)>) -> Value {
@@ -210,6 +210,20 @@ pub fn said_json(said: &Said) -> Value {
                 ("isRest", some(*is_rest)),
             ],
         ),
+        Said::RuleDecided { rule, decision } => object(
+            "ruleDecided",
+            vec![
+                ("rule", some(rule.as_str())),
+                (
+                    "decision",
+                    some(match decision {
+                        RuleDecision::Confirmed => "confirmed",
+                        RuleDecision::Declined => "declined",
+                        RuleDecision::Revoked => "revoked",
+                    }),
+                ),
+            ],
+        ),
     }
 }
 
@@ -234,6 +248,12 @@ fn label(label: Label) -> &'static str {
         Label::Answer => "answer",
         Label::Summary => "summary",
         Label::Disks => "disks",
+        Label::ScriptNew => "scriptNew",
+        Label::ScriptSame => "scriptSame",
+        Label::ScriptChanged => "scriptChanged",
+        Label::ScriptLines => "scriptLines",
+        Label::Changes => "changes",
+        Label::Rule => "rule",
     }
 }
 

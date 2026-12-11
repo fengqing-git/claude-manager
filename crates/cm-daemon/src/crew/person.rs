@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup, ApproveCrewCommand, ChangeCrewHandIn,
-    CloseCrewTask, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewClearedWorktrees, CrewGoal,
-    CrewGoalTarget, CrewHandbook, CrewLineup, CrewLineupTarget, CrewMerge, CrewProjectTarget,
-    CrewSent, CrewSpeaker, CrewTask, CrewTaskTarget, CrewWorktrees, ForkCrewTask, GiveCrewFolder,
-    MergeCrewTasks, MoveCrewTask, RemoveCrewWorktree, SendBackCrewReview, SendCrewTask,
-    SetCrewHandbook, TeamActor,
+    AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup, ApproveCrewCommand,
+    ApproveCrewCommands, ChangeCrewHandIn, CloseCrewTask, CrewBatch, CrewBatchAction,
+    CrewBatchOutcome, CrewClearedWorktrees, CrewGoal, CrewGoalTarget, CrewHandbook, CrewLineup,
+    CrewLineupTarget, CrewMerge, CrewProjectTarget, CrewSent, CrewSpeaker, CrewTask,
+    CrewTaskTarget, CrewWorktrees, ForkCrewTask, GiveCrewFolder, MergeCrewTasks, MoveCrewTask,
+    RemoveCrewWorktree, SendBackCrewReview, SendCrewTask, SetCrewHandbook, TeamActor,
 };
 use cm_store::FolderRecord;
 
@@ -213,6 +213,19 @@ pub(crate) async fn approve(
     let task = crew.approve(params, CrewSpeaker::You).await?;
     crew.person_started(&task.id);
     Ok(task)
+}
+
+/// Several commands decided the same way; each that took goes on.
+pub(crate) async fn approve_many(
+    crew: &Arc<Crew>,
+    params: ApproveCrewCommands,
+) -> Result<Vec<CrewBatchOutcome>, ApiError> {
+    let approving = Arc::clone(crew);
+    let outcomes = finish(crew, async move { approving.approve_many(params).await }).await?;
+    for outcome in outcomes.iter().filter(|outcome| outcome.error.is_none()) {
+        crew.person_started(&outcome.id);
+    }
+    Ok(outcomes)
 }
 
 pub(crate) async fn send_back(

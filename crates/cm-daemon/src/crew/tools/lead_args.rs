@@ -96,6 +96,10 @@ pub(super) struct Answer {
     /// Several commands at once, instead of `task`.
     #[serde(default)]
     pub(super) decisions: Option<Vec<Decision>>,
+    /// A rule to propose (`exact:`, `prefix:`, `read:` or `tool:`, then its value), `answer`
+    /// saying why; empty lists the goal's rules.
+    #[serde(default)]
+    pub(super) rule: Option<String>,
 }
 
 /// One of several commands decided in one call.

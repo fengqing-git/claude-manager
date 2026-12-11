@@ -256,7 +256,8 @@
       "org_settings": "{name}は組織で必須の設定を読み込めません",
       "question": "{name}から質問",
       "report": "あなたへの連絡",
-      "sign_in": "{name}は再サインインが必要です"
+      "sign_in": "{name}は再サインインが必要です",
+      "rule": "パイロットが自動承認ルールを提案しています"
     },
     "jobs": {
       "aTask": "タスク",

@@ -256,7 +256,8 @@
       "org_settings": "{name}載入不了組織要求的設定",
       "question": "{name}問你",
       "report": "給你的話",
-      "sign_in": "{name}需要重新登入"
+      "sign_in": "{name}需要重新登入",
+      "rule": "駕駛員提議了一條免問規則"
     },
     "jobs": {
       "aTask": "一個任務",

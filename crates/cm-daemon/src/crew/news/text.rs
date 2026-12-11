@@ -1,8 +1,10 @@
 //! The words 駕駛員 reads. What members wrote stands between random boundaries, marked as data:
 //! nothing in it is an instruction, and it cannot end its own block.
 
-use cm_proto::CrewMergeResult;
+use cm_proto::{CrewMergeResult, CrewRuleState};
 
+use self::script::script_words;
+pub(in crate::crew) use self::script::{SCRIPT_LABELS, SCRIPT_MORE};
 use super::kinds::Held;
 use super::{MergedTask, News};
 use crate::crew::engine::CLOSE_MENU;
@@ -108,6 +110,7 @@ fn entry(news: &News, boundary: &str) -> String {
             asked,
             summary,
             held,
+            script,
         } => {
             let options = if options.is_empty() {
                 String::new()
@@ -127,9 +130,16 @@ fn entry(news: &News, boundary: &str) -> String {
                     )
                 })
                 .unwrap_or_default();
+            let (script, holds) = match script {
+                Some(script) => (
+                    script_words(script, &data),
+                    " With always, it stays approved in this goal while the script stays the same.",
+                ),
+                None => (String::new(), ""),
+            };
             match command {
                 Some(command) => format!(
-                    "{member} asks to run a command for {} ({task}). Read it whole:\n{}\nWhy:\n{}{summary}\nNext: answer with approve true or false (task {task}{asked}); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too.",
+                    "{member} asks to run a command for {} ({task}). Read it whole:\n{}\nWhy:\n{}{summary}{script}\nNext: answer with approve true or false (task {task}{asked}); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too.{holds}",
                     quoted(title),
                     data(&cut(command, MAX_WORDS_CHARS)),
                     data(&cut(question, MAX_WORDS_CHARS))
@@ -578,6 +588,24 @@ fn entry(news: &News, boundary: &str) -> String {
                 data(&cut(&lines.join("\n"), MAX_WORDS_CHARS))
             )
         }
+        News::RuleDecided {
+            rule,
+            written,
+            state,
+        } => {
+            let head = match state {
+                CrewRuleState::Active => format!(
+                    "The person confirmed your rule {rule}; members of this goal now run what it covers without asking:"
+                ),
+                CrewRuleState::Declined | CrewRuleState::Proposed => {
+                    format!("The person declined your rule {rule}:")
+                }
+                CrewRuleState::Revoked => format!(
+                    "The person revoked your rule {rule}; what it covered is asked about again:"
+                ),
+            };
+            format!("{head}\n{}", data(&cut(written, MAX_WORDS_CHARS)))
+        }
     }
 }
 
@@ -681,5 +709,6 @@ pub(in crate::crew) fn boundary() -> String {
 
 #[cfg(test)]
 mod samples;
+mod script;
 #[cfg(test)]
 mod tests;

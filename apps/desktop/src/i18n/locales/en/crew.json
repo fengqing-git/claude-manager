@@ -656,7 +656,9 @@
         "watch": "setting something to wait for",
         "ask_user": "asking you",
         "machines": "checking the machines",
-        "update": "changing what a task waits for"
+        "update": "changing what a task waits for",
+        "rule": "proposing a rule",
+        "rules": "listing the rules"
       },
       "repeated": "{text} ({count}×)",
       "updating": "Changing what a task waits for",
@@ -670,7 +672,13 @@
         "first": "Goes first",
         "inOrder": "Goes in order",
         "join": "; "
-      }
+      },
+      "proposingRule": "Proposing a rule",
+      "proposedRule": "Proposed a rule: {kind} {value}",
+      "proposedRuleBare": "Proposed a rule",
+      "listingRules": "Listing the rules",
+      "listedRules": "Listed the rules",
+      "ruleWaits": "It waits for you to confirm it."
     },
     "past": {
       "delegate": "Handed “{title}” to {helper}",
@@ -733,7 +741,8 @@
       "ended": "That wait has already ended",
       "not_a_command": "It asked for no command to approve",
       "not_a_review": "That isn’t a review, so there is nothing to send back",
-      "needs_approval": "A command is approved or denied only with its buttons, on this computer"
+      "needs_approval": "A command is approved or denied only with its buttons, on this computer",
+      "changed": "The rule just changed; take another look"
     },
     "stage": {
       "waiting": "Waiting",
@@ -860,8 +869,94 @@
         "reason": "Why",
         "answer": "Your answer",
         "summary": "What it says it does",
-        "disks": "Disks"
+        "disks": "Disks",
+        "scriptNew": "Script, not approved before in this goal",
+        "scriptSame": "Script, same as when approved",
+        "scriptChanged": "Script, changed since approved",
+        "scriptLines": "First lines",
+        "changes": "What changed since then",
+        "rule": "Rule"
+      },
+      "ruleDecided": {
+        "confirmed": "You confirmed the pilot’s rule; this goal’s members now run what it covers without asking",
+        "declined": "You declined the pilot’s rule",
+        "revoked": "You revoked a rule; what it covered is asked about again"
       }
+    },
+    "rules": {
+      "menu": "{count, plural, =0 {Auto-approve rules} other {Auto-approve rules (# in force)}}",
+      "title": "Auto-approve rules",
+      "description": "The pilot may propose rules; only you put them in force. A rule in force lets this goal’s members run what it covers without asking.",
+      "kinds": {
+        "exact": "Exact command",
+        "prefix": "Starts with",
+        "read": "Read a folder",
+        "tool": "Run a program"
+      },
+      "explain": {
+        "exact": "Covers this very command, spaces around it aside.",
+        "prefix": "Covers commands that start with this. One with {symbols}, a backquote or a new line isn’t covered and is still asked.",
+        "read": "Covers reading this folder’s files with programs that only read, and copying them into the task’s own folder.",
+        "tool": "Covers running the program at this path."
+      },
+      "note": "Once you confirm it, this goal’s members run what it covers without asking. You can revoke it any time.",
+      "hidden": "It holds characters you can’t see; they are marked. Read it closely.",
+      "confirm": "Confirm",
+      "decline": "Decline",
+      "revoke": "Revoke",
+      "confirmFor": "Confirm the rule: {rule}",
+      "declineFor": "Decline the rule: {rule}",
+      "revokeFor": "Revoke the rule: {rule}",
+      "said": {
+        "confirm": "The rule is in force",
+        "decline": "Rule declined",
+        "revoke": "Rule revoked; what it covered is asked about again"
+      },
+      "proposed": "Waiting for you",
+      "active": "In force",
+      "proposedAt": "Proposed {when}",
+      "decidedAt": "In force since {when}",
+      "hits": "{count, plural, =0 {Not used yet} one {Let # command through} other {Let # commands through}}",
+      "lastHit": "last {when}",
+      "empty": "No rules for this goal yet. When the same kind of command keeps being asked about, the pilot may propose one.",
+      "recent": "Let through without asking",
+      "noHits": "Nothing has gone through by these rules yet.",
+      "hitsFailed": "Couldn’t read what went through",
+      "revokeTitle": "Revoke this rule?",
+      "revokeBody": "What it covers will be asked about again. What already went through stays as it is.",
+      "reasonBy": "The pilot’s reason"
+    },
+    "script": {
+      "label": "Script",
+      "change": {
+        "new": "New script",
+        "same": "Same as approved",
+        "changed": "Changed since approved"
+      },
+      "hint": {
+        "new": "Not approved before in this goal. Read it before you decide.",
+        "same": "Exactly as it was when last approved in this goal.",
+        "changed": "Approved before in this goal, but changed since. Check what changed."
+      },
+      "short": {
+        "new": "new",
+        "same": "same",
+        "changed": "changed"
+      },
+      "marker": "Script: {change}",
+      "look": "Look at the script",
+      "lookFor": "Look at the script of “{title}”",
+      "changes": "Compared with the version approved {when}",
+      "noDiff": "Too much changed, or it isn’t plain text, to show what changed here.",
+      "whole": "{count, plural, one {Show the whole script (# line)} other {Show the whole script (# lines)}}",
+      "hide": "Hide the script",
+      "text": "Script content",
+      "noText": "It isn’t plain text, or is over 64 KB, so it can’t be shown here.",
+      "readWhen": "As read when the member asked.",
+      "loading": "Reading the script…",
+      "failed": "Couldn’t read the script",
+      "copy": "Copy the script",
+      "hidden": "The script holds characters you can’t see; they are marked. Read it closely."
     }
   }
 }

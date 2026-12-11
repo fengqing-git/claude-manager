@@ -12,7 +12,7 @@ pub(in crate::crew) mod paths;
 mod prepare;
 #[cfg(all(test, unix))]
 mod races;
-mod roots;
+pub(in crate::crew) mod roots;
 #[cfg(all(test, unix))]
 mod tests;
 mod tools;

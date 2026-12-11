@@ -656,7 +656,9 @@
         "watch": "設定要等的事",
         "ask_user": "問你",
         "machines": "查看機器",
-        "update": "調整要等什麼"
+        "update": "調整要等什麼",
+        "rule": "提議免問規則",
+        "rules": "列出免問規則"
       },
       "repeated": "{text}（{count} 次）",
       "updating": "正在調整要等什麼",
@@ -670,7 +672,13 @@
         "first": "排到最前面",
         "inOrder": "照順序排",
         "join": "，"
-      }
+      },
+      "proposingRule": "正在提議免問規則",
+      "proposedRule": "提議了免問規則：{kind} {value}",
+      "proposedRuleBare": "提議了免問規則",
+      "listingRules": "正在列出免問規則",
+      "listedRules": "列出了免問規則",
+      "ruleWaits": "要等你確認才會生效。"
     },
     "past": {
       "delegate": "把「{title}」交給 {helper}",
@@ -733,7 +741,8 @@
       "ended": "這個等待已經結束了",
       "not_a_command": "它沒有要執行指令，不用核准",
       "not_a_review": "這不是審查任務，沒有意見可以退回",
-      "needs_approval": "要不要執行指令，只能在這台電腦上用按鈕決定"
+      "needs_approval": "要不要執行指令，只能在這台電腦上用按鈕決定",
+      "changed": "這條規則剛剛有變動，請再看一次"
     },
     "stage": {
       "waiting": "排隊中",
@@ -860,8 +869,94 @@
         "reason": "原因",
         "answer": "你的回答",
         "summary": "成員的說明",
-        "disks": "磁碟"
+        "disks": "磁碟",
+        "scriptNew": "腳本（這個目標還沒核准過）",
+        "scriptSame": "腳本（和核准時相同）",
+        "scriptChanged": "腳本（核准後改過）",
+        "scriptLines": "開頭幾行",
+        "changes": "核准後改了什麼",
+        "rule": "規則"
+      },
+      "ruleDecided": {
+        "confirmed": "你確認了駕駛員提議的免問規則，這個目標的成員跑它涵蓋的指令不用再問",
+        "declined": "你沒有採用駕駛員提議的免問規則",
+        "revoked": "你撤銷了一條免問規則，它涵蓋的指令會重新問你"
       }
+    },
+    "rules": {
+      "menu": "{count, plural, =0 {免問規則} other {免問規則（# 條生效中）}}",
+      "title": "免問規則",
+      "description": "駕駛員可以提議免問規則，但只有你確認後才會生效。生效的規則讓這個目標的成員跑它涵蓋的指令時不必再問。",
+      "kinds": {
+        "exact": "整條指令",
+        "prefix": "指令開頭",
+        "read": "讀取資料夾",
+        "tool": "執行程式"
+      },
+      "explain": {
+        "exact": "涵蓋一字不差的這條指令，頭尾的空白不算。",
+        "prefix": "涵蓋以這段開頭的指令；含有 {symbols}、反引號或換行的不算，仍然會問你。",
+        "read": "涵蓋用只讀的程式讀取這個資料夾的檔案，或把它們複製到任務自己的資料夾。",
+        "tool": "涵蓋執行這個路徑的程式。"
+      },
+      "note": "確認後，這個目標的成員跑它涵蓋的指令不必再問，可以隨時撤銷。",
+      "hidden": "規則裡有看不見的字元，已經標出來，請看清楚。",
+      "confirm": "確認生效",
+      "decline": "不採用",
+      "revoke": "撤銷",
+      "confirmFor": "確認生效：{rule}",
+      "declineFor": "不採用：{rule}",
+      "revokeFor": "撤銷：{rule}",
+      "said": {
+        "confirm": "免問規則已生效",
+        "decline": "沒有採用這條規則",
+        "revoke": "已撤銷，它涵蓋的指令會重新問你"
+      },
+      "proposed": "等你確認",
+      "active": "生效中",
+      "proposedAt": "{when} 提議",
+      "decidedAt": "{when} 生效",
+      "hits": "{count, plural, =0 {還沒放行過指令} other {放行了 # 次}}",
+      "lastHit": "最近一次 {when}",
+      "empty": "這個目標還沒有免問規則。同一類指令一直要你核准時，駕駛員可能會在這裡提議。",
+      "recent": "最近直接放行的指令",
+      "noHits": "還沒有指令因為這些規則直接放行。",
+      "hitsFailed": "讀不到放行紀錄",
+      "revokeTitle": "撤銷這條免問規則？",
+      "revokeBody": "撤銷後，它涵蓋的指令會重新問你；已經放行的不受影響。",
+      "reasonBy": "駕駛員的理由"
+    },
+    "script": {
+      "label": "腳本",
+      "change": {
+        "new": "新的腳本",
+        "same": "和核准時相同",
+        "changed": "核准後改過"
+      },
+      "hint": {
+        "new": "這個目標還沒核准過這個腳本，請看過內容再決定。",
+        "same": "內容和這個目標上次核准時一模一樣。",
+        "changed": "這個目標核准過它，但之後內容改了，請看看改了什麼。"
+      },
+      "short": {
+        "new": "新",
+        "same": "相同",
+        "changed": "已改動"
+      },
+      "marker": "腳本：{change}",
+      "look": "看腳本",
+      "lookFor": "看「{title}」的腳本",
+      "changes": "和 {when} 核准的版本相比",
+      "noDiff": "改動太多，或不是純文字，這裡列不出改了什麼。",
+      "whole": "顯示完整腳本（{count, plural, other {# 行}}）",
+      "hide": "收起腳本",
+      "text": "腳本內容",
+      "noText": "這個腳本不是純文字，或超過 64 KB，這裡沒辦法顯示內容。",
+      "readWhen": "內容是成員提問當下讀到的。",
+      "loading": "正在讀取腳本…",
+      "failed": "讀不到這個腳本",
+      "copy": "複製腳本內容",
+      "hidden": "腳本裡有看不見的字元，已經標出來，請看清楚。"
     }
   }
 }

@@ -153,8 +153,9 @@ a goal for it (the user is told); `move` with goal hands it your tasks that are 
 const WHILE_THEY_WORK: &str = "### While they work\n\
 - `answer` a member's question (that is what it waits for). A command it asks to run: read it \
 whole and approve only what you would run yourself, else deny it or leave it to the user. \
-`send` is for everything else, whatever the task's state (`tasks` for many); interrupt only when \
-what it does now is wrong.\n\
+Asked the same kind again and again, propose a rule (`answer` rule): only the user makes it \
+active. `send` is for everything else, whatever the task's state (`tasks` for many); interrupt \
+only when what it does now is wrong.\n\
 - What only the user can decide: `ask_user` (not for landing), and go on meanwhile. For things \
 outside the crew (a time, a file, a job), `watch` instead of checking yourself.\n\
 - A report says the member finished, not that the work is right: `read` it, and the changed \

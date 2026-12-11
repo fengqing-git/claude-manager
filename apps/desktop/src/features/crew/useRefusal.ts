@@ -30,6 +30,7 @@ const REASONS = [
   'not_a_command',
   'not_a_review',
   'needs_approval',
+  'changed',
 ] as const;
 
 export type RefusalReason = (typeof REASONS)[number];

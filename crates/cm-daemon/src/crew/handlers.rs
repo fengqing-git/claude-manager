@@ -21,6 +21,10 @@ use super::person;
 use super::report_for_person;
 use crate::daemon::Daemon;
 
+mod approvals;
+
+pub(crate) use approvals::{approve_many, command_script, decide_rule, rule_hits};
+
 /// This computer's usage, with the crew's agents and what waits for memory.
 pub(crate) async fn host_usage(daemon: &Arc<Daemon>) -> Result<HostUsage, ApiError> {
     let usage = daemon.team.host_usage().await?;

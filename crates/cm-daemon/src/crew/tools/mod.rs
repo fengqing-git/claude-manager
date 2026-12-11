@@ -12,6 +12,7 @@ mod lead_held;
 mod lead_merge;
 mod lead_more;
 mod lead_read;
+mod lead_rules;
 mod lead_schema;
 pub(super) mod member;
 mod member_schema;

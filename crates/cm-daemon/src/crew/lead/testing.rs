@@ -287,6 +287,7 @@ impl FakeGoal {
             landing: None,
             counts: CrewCounts::default(),
             asks: Vec::new(),
+            rules: Vec::new(),
             card_since: None,
             record: self.record,
             is_archived: self.is_archived,

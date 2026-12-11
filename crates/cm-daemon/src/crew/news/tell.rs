@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use super::kinds::Held;
 use super::{News, text};
 use crate::crew::Crew;
+use crate::crew::allow::ToldScript;
 use crate::crew::board::Task;
 use crate::crew::board::record::{from_json, word};
 use crate::crew::engine::CLOSE_MENU;
@@ -43,7 +44,7 @@ impl Crew {
     }
 
     /// The task asked: 駕駛員 hears of it unless only the person can answer.
-    pub(in crate::crew) async fn tell_asked(&self, id: &str) {
+    pub(in crate::crew) async fn tell_asked(&self, id: &str, script: Option<ToldScript>) {
         self.tell_of(id, true, |task| {
             let question = task.question.as_ref()?;
             (question.to == CrewQuestionTo::Lead).then(|| News::Question {
@@ -56,6 +57,7 @@ impl Crew {
                 asked: question.command.as_ref().map(|_| question.id.clone()),
                 summary: question.summary.clone(),
                 held: None,
+                script,
             })
         })
         .await;
@@ -81,6 +83,7 @@ impl Crew {
                 asked: None,
                 summary: None,
                 held: Some(if is_menu { Held::Menu } else { Held::Person }),
+                script: None,
             })
         })
         .await;

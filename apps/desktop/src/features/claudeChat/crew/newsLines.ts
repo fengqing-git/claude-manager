@@ -23,7 +23,13 @@ export type NewsLabel =
   | 'reason'
   | 'answer'
   | 'summary'
-  | 'disks';
+  | 'disks'
+  | 'scriptNew'
+  | 'scriptSame'
+  | 'scriptChanged'
+  | 'scriptLines'
+  | 'changes'
+  | 'rule';
 
 /** Words that came with a piece of news: a member's, a program's, the person's. */
 export interface NewsPart {
@@ -117,7 +123,11 @@ export type NewsSaid =
   | { kind: 'chatsBusy'; count: number }
   /** A merge of the pilot's: `merged` of the `count` tasks told went in; the others came in its
    * answer first when `isRest`, else its answer was lost. */
-  | { kind: 'merges'; merged: number; count: number; isRest: boolean };
+  | { kind: 'merges'; merged: number; count: number; isRest: boolean }
+  /** The person decided on a rule of 駕駛員's; the rule, as its tool writes it, comes first. */
+  | { kind: 'ruleDecided'; rule: string; decision: RuleDecision };
+
+export type RuleDecision = 'confirmed' | 'declined' | 'revoked';
 
 export interface NewsEntry {
   /** What it says; null where the daemon's words are not known here. */
@@ -143,6 +153,7 @@ const ID = 't[a-z0-9]{4,5}';
 const TITLE = `“(.*)” \\(${ID}\\)`;
 /** A task's own id, which only tools name it by. */
 const TASK_ID = new RegExp(` \\(${ID}\\)`, 'g');
+const RULE_ID = 'r[0-9a-f]+';
 
 const DONE: Record<string, NewsDone> = {
   'reports done': 'done',
@@ -174,6 +185,11 @@ const LABELS: Record<string, NewsLabel> = {
   'Its last step:': 'step',
   "Their answer, the person's own words:": 'answer',
   'Its summary, as the person reads it first:': 'summary',
+  'Its script, not approved before in this goal:': 'scriptNew',
+  'Its script, the same as when it was approved in this goal:': 'scriptSame',
+  'Its script, changed since it was approved in this goal:': 'scriptChanged',
+  'Its first lines:': 'scriptLines',
+  'What changed since then:': 'changes',
 };
 
 /** Where a done task's report says what, inside its members' words. */
@@ -406,6 +422,22 @@ const READERS: readonly Reader[] = [
     /^Your merge is done, but its answer did not reach you; merged: (\d+) of its (\d+) tasks\.$/,
     (match) => merges(match, false),
   ],
+  [
+    new RegExp(
+      `^The person confirmed your rule (${RULE_ID}); members of this goal now run what it covers without asking:$`,
+    ),
+    (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'confirmed' }),
+  ],
+  [
+    new RegExp(`^The person declined your rule (${RULE_ID}):$`),
+    (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'declined' }),
+  ],
+  [
+    new RegExp(
+      `^The person revoked your rule (${RULE_ID}); what it covered is asked about again:$`,
+    ),
+    (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'revoked' }),
+  ],
 ];
 
 /** Of a review, what Claude Manager says of it stays as it came. */
@@ -436,6 +468,8 @@ function firstLabel(said: NewsSaid): NewsLabel | null {
       return 'files';
     case 'disksLow':
       return 'disks';
+    case 'ruleDecided':
+      return 'rule';
     default:
       return null;
   }

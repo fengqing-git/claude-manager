@@ -171,6 +171,8 @@ export function newsSentences(
             count: said.count,
           }),
         ];
+      case 'ruleDecided':
+        return [t(`crew.news.ruleDecided.${said.decision}`)];
       default:
         return [t(`crew.news.${said.kind}`)];
     }

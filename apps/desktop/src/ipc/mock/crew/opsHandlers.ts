@@ -1,6 +1,6 @@
 // The mock's answers on the inbox, a goal's flow, batches, forks, hand-ins, worktrees, waits,
-// jobs, machines, handover pages, asks, approvals and reviews (docs/crew.md). The refusal
-// reasons are those the daemon uses.
+// jobs, machines, handover pages, asks and reviews (docs/crew.md); approvals are
+// `approvals.ts`'s. The refusal reasons are those the daemon uses.
 import { toApiError } from '../../errors';
 import type { CrewGoal, CrewKeptWorktree, CrewTask } from '../../types';
 import { decisionsOf, recordDecision } from './decisions';
@@ -207,19 +207,6 @@ export function opsHandlers(crew: CrewState) {
     },
     'crew.dismissAsk': ({ goal, ask }) => withoutAsk(crew, goal, ask),
     'crew.decisions': (query) => decisionsOf(crew, query),
-    'crew.approve': ({ task: id, question, approve, always }) => {
-      const task = crew.task(id);
-      if (task.question?.id !== question) {
-        throw refused('conflict', 'the question was answered already', { reason: 'answered' });
-      }
-      if (task.question.kind !== 'command') {
-        throw refused('invalid_request', 'it asks for no command', { reason: 'not_a_command' });
-      }
-      if (always && !approve) {
-        throw refused('invalid_request', 'always goes only with approve', { field: 'always' });
-      }
-      return crew.goOn(task);
-    },
     'crew.sendBack': ({ task: id }) => {
       const review = crew.task(id);
       if (!review.review) {

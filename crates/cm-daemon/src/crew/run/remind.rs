@@ -122,6 +122,7 @@ mod tests {
             summary: None,
             passed_on: None,
             reminded: reminded.map(|minutes| CrewQuestionReminder { minutes, at }),
+            script: None,
         }
     }
 

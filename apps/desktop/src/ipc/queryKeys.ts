@@ -139,6 +139,14 @@ export const queryKeys = {
   crewWorktrees: (project: string) => ['crewWorktrees', project] as const,
   /** A task's changes; `path` is '' for the list of files. */
   crewTaskDiff: (task: string, path: string) => ['crewTaskDiff', task, path] as const,
+  /** The script an open question's command runs, as read when it was asked: it never changes. */
+  crewCommandScript: (task: string, question: string) =>
+    ['crewCommandScript', task, question] as const,
+  /**
+   * What a goal's rules let through, read again as it is shown; `seen`, the newest the goal's
+   * rules tell of, reads it again when a rule lets one more through.
+   */
+  crewRuleHits: (goal: string, seen = '') => ['crewRuleHits', goal, seen] as const,
   crewPause: ['crewPause'] as const,
   agentOptions: (kind: string, program: string, codexHome = '') =>
     ['agentOptions', kind, program, codexHome] as const,

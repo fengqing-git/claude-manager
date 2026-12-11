@@ -585,6 +585,18 @@ async fn run(
         Call::CrewApproveCommand(params) => {
             reply::<method::CrewApproveCommand>(crew::approve(daemon, params).await)
         }
+        Call::CrewApproveCommands(params) => {
+            reply::<method::CrewApproveCommands>(crew::approve_many(daemon, params).await)
+        }
+        Call::CrewCommandScriptGet(params) => {
+            reply::<method::CrewCommandScriptGet>(crew::command_script(daemon, params).await)
+        }
+        Call::CrewDecideRule(params) => {
+            reply::<method::CrewDecideRule>(crew::decide_rule(daemon, params).await)
+        }
+        Call::CrewRuleHitsGet(params) => {
+            reply::<method::CrewRuleHitsGet>(crew::rule_hits(daemon, params).await)
+        }
         Call::CrewSendBack(params) => {
             reply::<method::CrewSendBack>(crew::send_back(daemon, params).await)
         }

@@ -73,6 +73,8 @@ pub(super) struct Goal {
     pub(super) record_size: Option<CrewRecordSize>,
     /// The lineups proposed for it that wait for the person.
     pub(super) lineups: Vec<PendingLineup>,
+    /// Its rules that are proposed or active, oldest first.
+    pub(super) rules: Vec<cm_proto::CrewRule>,
 }
 
 impl Goal {
@@ -111,6 +113,7 @@ impl Goal {
             card_since: None,
             record_size: None,
             lineups: Vec::new(),
+            rules: Vec::new(),
         }
     }
 
@@ -217,6 +220,7 @@ impl super::State {
             created_at: goal.created_at,
             updated_at: goal.updated_at,
             asks: goal.asks.clone(),
+            rules: goal.rules.clone(),
             card_since: goal.card_since,
             record: goal.record_size,
         }

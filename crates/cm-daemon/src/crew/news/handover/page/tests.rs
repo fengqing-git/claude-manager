@@ -58,6 +58,8 @@ fn question(id: &str, text: &str) -> CrewQuestion {
         kind: None,
         summary: None,
         passed_on: None,
+        reminded: None,
+        script: None,
     }
 }
 

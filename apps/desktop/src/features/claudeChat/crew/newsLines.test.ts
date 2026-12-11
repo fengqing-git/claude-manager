@@ -95,6 +95,7 @@ describe('news in the person’s language', () => {
     ['question', ['前端對「登入頁」有個問題']],
     ['approval', ['前端為「登入頁」請求執行指令']],
     ['approval_summary', ['前端為「登入頁」請求執行指令']],
+    ['approval_script_changed', ['前端為「登入頁」請求執行指令']],
     ['done', ['後端回報「註冊頁」完成了', '第 1 版，共 2 版']],
     ['done_review', ['前端回報「部署」完成，但還沒驗證', '審查結論：修了再放行，2 則意見']],
     ['done_failed', ['前端回報「部署」做不到']],
@@ -161,6 +162,9 @@ describe('news in the person’s language', () => {
     ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
     ['merges_rest', ['駕駛員的合併在背景做完了：其餘 2 個任務中有 1 個已合併']],
     ['merges_lost', ['駕駛員的合併做完了，但結果沒送到駕駛員：2 個任務中有 1 個已合併']],
+    ['rule_confirmed', ['你確認了駕駛員提議的免問規則，這個目標的成員跑它涵蓋的指令不用再問']],
+    ['rule_declined', ['你沒有採用駕駛員提議的免問規則']],
+    ['rule_revoked', ['你撤銷了一條免問規則，它涵蓋的指令會重新問你']],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
   });

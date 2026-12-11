@@ -144,6 +144,7 @@ mod tests {
                     summary: None,
                     passed_on: None,
                     reminded: None,
+                    script: None,
                 }),
             ),
             ("report", Event::Report(CrewOutcome::Succeeded)),
@@ -283,6 +284,7 @@ mod tests {
                 summary: None,
                 passed_on: None,
                 reminded: None,
+                script: None,
             })
         };
         let mut task = task("taaaaa");

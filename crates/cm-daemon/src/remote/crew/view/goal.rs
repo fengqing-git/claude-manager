@@ -1,6 +1,7 @@
 use cm_chat_proto::ChatRef;
 use cm_proto::{
-    CrewGoalState, CrewGoalWaitReason, CrewLandingProblem, CrewLandingState, TeamMemberRef,
+    CrewGoalState, CrewGoalWaitReason, CrewLandingProblem, CrewLandingState, CrewRuleState,
+    TeamMemberRef,
 };
 use cm_remote::api as phone;
 use cm_remote::api::limits::{CREW_LINE_BYTES, MAX_CREW_ASKS};
@@ -39,7 +40,13 @@ impl View {
             asks,
             card_since,
             record,
+            rules,
         } = goal;
+        // A rule waiting for the person is decided at the computer only: no phone lists it.
+        let rules_asked = rules
+            .iter()
+            .filter(|rule| rule.state == CrewRuleState::Proposed)
+            .count();
         let places = self.places_of_goal(project, folder);
         let cm_proto::CrewCounts {
             needs_you,
@@ -109,7 +116,7 @@ impl View {
             branch: branch.as_deref().map(name_of),
             landing: landing.as_ref().map(|landing| self.landing(landing)),
             counts: phone::CrewCounts {
-                needs_you,
+                needs_you: needs_you.saturating_sub(u32::try_from(rules_asked).unwrap_or(u32::MAX)),
                 working,
                 waiting: waiting_tasks,
                 for_lead,

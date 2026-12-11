@@ -3,6 +3,7 @@ import type { CrewPassedOn } from "./CrewPassedOn";
 import type { CrewQuestionKind } from "./CrewQuestionKind";
 import type { CrewQuestionReminder } from "./CrewQuestionReminder";
 import type { CrewQuestionTo } from "./CrewQuestionTo";
+import type { CrewScript } from "./CrewScript";
 
 export type CrewQuestion = { id: string, text: string, options?: Array<string>, to: CrewQuestionTo, at: string, 
 /**
@@ -26,4 +27,9 @@ passedOn?: CrewPassedOn,
  * `kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while
  * it went unanswered.
  */
-reminded?: CrewQuestionReminder, };
+reminded?: CrewQuestionReminder, 
+/**
+ * `kind` `command` that runs a script of the project: as it was read when asked
+ * (`crew.commandScript` has its text).
+ */
+script?: CrewScript, };

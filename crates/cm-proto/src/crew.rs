@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::chat::{ChatRef, ClaudeEngine};
 use crate::crew_asks::CrewAsk;
 use crate::crew_handin::CrewHandInCommands;
+use crate::crew_rules::CrewRule;
 use crate::crew_tasks::{CrewShortage, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamActor, TeamMemberName, TeamMemberRef, TeamRoleAvatar};
@@ -372,6 +373,10 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewAsk>>"))]
     pub asks: Vec<CrewAsk>,
+    /// Its rules that are proposed or active, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewRule>>"))]
+    pub rules: Vec<CrewRule>,
     /// A question card has waited in its lead's chat since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

@@ -11,6 +11,7 @@ use crate::crew::{CrewProblem, is_short};
 use crate::crew_handin::CrewHandIn;
 use crate::crew_overview::{CrewToolCall, CrewVariant};
 use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
+use crate::crew_rules::CrewScript;
 use crate::crew_waits::{CrewCondition, CrewWatch};
 use crate::team_live::{TeamDeliveryState, TeamInput};
 use crate::teams::{TeamActor, TeamMemberRef};
@@ -448,6 +449,11 @@ pub struct CrewQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub reminded: Option<CrewQuestionReminder>,
+    /// `kind` `command` that runs a script of the project: as it was read when asked
+    /// (`crew.commandScript` has its text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub script: Option<CrewScript>,
 }
 
 /// A reminder of a question only the person answers, after it waited `minutes`.

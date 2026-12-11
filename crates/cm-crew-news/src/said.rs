@@ -152,6 +152,18 @@ pub enum Said {
         count: u32,
         is_rest: bool,
     },
+    /// The person decided on a rule of the pilot's; the rule is the first part.
+    RuleDecided {
+        rule: String,
+        decision: RuleDecision,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RuleDecision {
+    Confirmed,
+    Declined,
+    Revoked,
 }
 
 /// How a member's report says the task stands.

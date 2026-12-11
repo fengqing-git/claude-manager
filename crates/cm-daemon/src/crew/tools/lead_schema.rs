@@ -90,8 +90,8 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "answer",
-            "Answers a task's question; a command: approve, with question, its id (answer: a note). always: approves the same command asked again until the task closes. to_person: the person decides it, approve being your advice. decisions: up to 20 commands, each with these fields.",
-            json!({"task": task(), "answer": text(), "approve": {"type": "boolean"}, "question": text(), "always": {"type": "boolean"}, "to_person": {"type": "boolean"}, "decisions": {"type": "array", "items": {"type": "object"}}}),
+            "Answers a task's question; a command: approve, with question, its id (answer: a note). always: also when asked again. to_person: the person decides, approve is advice. decisions: ≤20 commands with these fields. rule: exact:/prefix:/read:/tool:… proposes one (answer: why); empty lists.",
+            json!({"task": task(), "answer": text(), "approve": {"type": "boolean"}, "question": text(), "always": {"type": "boolean"}, "to_person": {"type": "boolean"}, "decisions": {"type": "array", "items": {"type": "object"}}, "rule": text()}),
             &[],
         ),
         tool(

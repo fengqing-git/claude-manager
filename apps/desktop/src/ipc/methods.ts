@@ -16,6 +16,7 @@ import type {
   AnswerPairing,
   ApplyCrewLineup,
   ApproveCrewCommand,
+  ApproveCrewCommands,
   ArchiveOperationTarget,
   ArrangeProjects,
   AskChat,
@@ -78,6 +79,8 @@ import type {
   CrewBatch,
   CrewBatchOutcome,
   CrewClearedWorktrees,
+  CrewCommandScript,
+  CrewCommandScriptQuery,
   CrewDashboard,
   CrewDashboardQuery,
   CrewDecisionPage,
@@ -101,6 +104,8 @@ import type {
   CrewOldWorktrees,
   CrewProject,
   CrewProjectTarget,
+  CrewRuleHit,
+  CrewRuleHitsQuery,
   CrewSent,
   CrewTask,
   CrewTaskDetail,
@@ -113,6 +118,7 @@ import type {
   CrewWatchTarget,
   CrewWorker,
   CrewWorktrees,
+  DecideCrewRule,
   DeleteConversation,
   DeleteInstance,
   DetectedHostAgent,
@@ -629,6 +635,17 @@ export interface Methods {
   'crew.decisions': { params: CrewDecisionsQuery; result: CrewDecisionPage };
   /** The person decides on a member's request to run a command. */
   'crew.approve': { params: ApproveCrewCommand; result: CrewTask };
+  /** Several commands decided the same way at once; each answers for itself, by its task. */
+  'crew.approveMany': { params: ApproveCrewCommands; result: CrewBatchOutcome[] };
+  /**
+   * The script an open question's command runs, as it was read when asked, and how it differs
+   * from the version approved last in its goal; `not_found` once answered or without a script.
+   */
+  'crew.commandScript': { params: CrewCommandScriptQuery; result: CrewCommandScript };
+  /** Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one in force. */
+  'crew.decideRule': { params: DecideCrewRule; result: CrewGoal };
+  /** The commands a goal's rules let through without asking, newest first. */
+  'crew.ruleHits': { params: CrewRuleHitsQuery; result: CrewRuleHit[] };
   /** A review's comments go to the author of the task under review, which is returned. */
   'crew.sendBack': { params: SendBackCrewReview; result: CrewTask };
   /** Pending ones and those decided in the last 7 days, newest first. */
@@ -924,6 +941,10 @@ export const PROTOCOL_METHODS = [
   'crew.dismissAsk',
   'crew.decisions',
   'crew.approve',
+  'crew.approveMany',
+  'crew.commandScript',
+  'crew.decideRule',
+  'crew.ruleHits',
   'crew.sendBack',
   'crew.lineups',
   'crew.applyLineup',

@@ -656,7 +656,9 @@
         "watch": "设置要等的事",
         "ask_user": "问你",
         "machines": "查看机器",
-        "update": "调整要等什么"
+        "update": "调整要等什么",
+        "rule": "提议免问规则",
+        "rules": "列出免问规则"
       },
       "repeated": "{text}（{count} 次）",
       "updating": "正在调整要等什么",
@@ -670,7 +672,13 @@
         "first": "排到最前面",
         "inOrder": "按顺序排",
         "join": "，"
-      }
+      },
+      "proposingRule": "正在提议免问规则",
+      "proposedRule": "提议了免问规则：{kind} {value}",
+      "proposedRuleBare": "提议了免问规则",
+      "listingRules": "正在列出免问规则",
+      "listedRules": "列出了免问规则",
+      "ruleWaits": "要等你确认才会生效。"
     },
     "past": {
       "delegate": "把“{title}”交给 {helper}",
@@ -733,7 +741,8 @@
       "ended": "这个等待已经结束了",
       "not_a_command": "它没有要运行命令，不用批准",
       "not_a_review": "这不是审查任务，没有意见可以退回",
-      "needs_approval": "要不要运行命令，只能在这台电脑上用按钮决定"
+      "needs_approval": "要不要运行命令，只能在这台电脑上用按钮决定",
+      "changed": "这条规则刚刚有变动，请再看一次"
     },
     "stage": {
       "waiting": "排队中",
@@ -860,8 +869,94 @@
         "reason": "原因",
         "answer": "你的回答",
         "summary": "成员的说明",
-        "disks": "磁盘"
+        "disks": "磁盘",
+        "scriptNew": "脚本（这个目标还没批准过）",
+        "scriptSame": "脚本（和批准时相同）",
+        "scriptChanged": "脚本（批准后改过）",
+        "scriptLines": "开头几行",
+        "changes": "批准后改了什么",
+        "rule": "规则"
+      },
+      "ruleDecided": {
+        "confirmed": "你确认了驾驶员提议的免问规则，这个目标的成员运行它涵盖的命令不用再问",
+        "declined": "你没有采用驾驶员提议的免问规则",
+        "revoked": "你撤销了一条免问规则，它涵盖的命令会重新问你"
       }
+    },
+    "rules": {
+      "menu": "{count, plural, =0 {免问规则} other {免问规则（# 条生效中）}}",
+      "title": "免问规则",
+      "description": "驾驶员可以提议免问规则，但只有你确认后才会生效。生效的规则让这个目标的成员运行它涵盖的命令时不必再问。",
+      "kinds": {
+        "exact": "整条命令",
+        "prefix": "命令开头",
+        "read": "读取文件夹",
+        "tool": "运行程序"
+      },
+      "explain": {
+        "exact": "涵盖一字不差的这条命令，头尾的空白不算。",
+        "prefix": "涵盖以这段开头的命令；含有 {symbols}、反引号或换行的不算，仍然会问你。",
+        "read": "涵盖用只读的程序读取这个文件夹的文件，或把它们复制到任务自己的文件夹。",
+        "tool": "涵盖运行这个路径的程序。"
+      },
+      "note": "确认后，这个目标的成员运行它涵盖的命令不必再问，可以随时撤销。",
+      "hidden": "规则里有看不见的字符，已经标出来，请看清楚。",
+      "confirm": "确认生效",
+      "decline": "不采用",
+      "revoke": "撤销",
+      "confirmFor": "确认生效：{rule}",
+      "declineFor": "不采用：{rule}",
+      "revokeFor": "撤销：{rule}",
+      "said": {
+        "confirm": "免问规则已生效",
+        "decline": "没有采用这条规则",
+        "revoke": "已撤销，它涵盖的命令会重新问你"
+      },
+      "proposed": "等你确认",
+      "active": "生效中",
+      "proposedAt": "{when} 提议",
+      "decidedAt": "{when} 生效",
+      "hits": "{count, plural, =0 {还没放行过命令} other {放行了 # 次}}",
+      "lastHit": "最近一次 {when}",
+      "empty": "这个目标还没有免问规则。同一类命令一直要你批准时，驾驶员可能会在这里提议。",
+      "recent": "最近直接放行的命令",
+      "noHits": "还没有命令因为这些规则直接放行。",
+      "hitsFailed": "读不到放行记录",
+      "revokeTitle": "撤销这条免问规则？",
+      "revokeBody": "撤销后，它涵盖的命令会重新问你；已经放行的不受影响。",
+      "reasonBy": "驾驶员的理由"
+    },
+    "script": {
+      "label": "脚本",
+      "change": {
+        "new": "新的脚本",
+        "same": "和批准时相同",
+        "changed": "批准后改过"
+      },
+      "hint": {
+        "new": "这个目标还没批准过这个脚本，请看过内容再决定。",
+        "same": "内容和这个目标上次批准时一模一样。",
+        "changed": "这个目标批准过它，但之后内容改了，请看看改了什么。"
+      },
+      "short": {
+        "new": "新",
+        "same": "相同",
+        "changed": "已改动"
+      },
+      "marker": "脚本：{change}",
+      "look": "看脚本",
+      "lookFor": "看“{title}”的脚本",
+      "changes": "和 {when} 批准的版本相比",
+      "noDiff": "改动太多，或不是纯文本，这里列不出改了什么。",
+      "whole": "显示完整脚本（{count, plural, other {# 行}}）",
+      "hide": "收起脚本",
+      "text": "脚本内容",
+      "noText": "这个脚本不是纯文本，或超过 64 KB，这里没办法显示内容。",
+      "readWhen": "内容是成员提问当时读到的。",
+      "loading": "正在读取脚本…",
+      "failed": "读不到这个脚本",
+      "copy": "复制脚本内容",
+      "hidden": "脚本里有看不见的字符，已经标出来，请看清楚。"
     }
   }
 }

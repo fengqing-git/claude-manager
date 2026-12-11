@@ -21,7 +21,7 @@ pub(crate) struct Piece {
 }
 
 /// What a line before a member's words says they are.
-const LABELS: [(&str, Label); 9] = [
+const LABELS: [(&str, Label); 14] = [
     ("Options:", Label::Options),
     ("Why:", Label::Why),
     ("Its last lines:", Label::LastLines),
@@ -31,6 +31,20 @@ const LABELS: [(&str, Label); 9] = [
     ("Its last step:", Label::Step),
     ("Their answer, the person's own words:", Label::Answer),
     ("Its summary, as the person reads it first:", Label::Summary),
+    (
+        "Its script, not approved before in this goal:",
+        Label::ScriptNew,
+    ),
+    (
+        "Its script, the same as when it was approved in this goal:",
+        Label::ScriptSame,
+    ),
+    (
+        "Its script, changed since it was approved in this goal:",
+        Label::ScriptChanged,
+    ),
+    ("Its first lines:", Label::ScriptLines),
+    ("What changed since then:", Label::Changes),
 ];
 
 /// Where a done task's report says what, inside its members' words.
@@ -162,6 +176,7 @@ fn first_label(said: &Said) -> Option<Label> {
         Said::HandInRejected { .. } => Some(Label::Reason),
         Said::OutsideScope { .. } => Some(Label::Files),
         Said::DisksLow => Some(Label::Disks),
+        Said::RuleDecided { .. } => Some(Label::Rule),
         _ => None,
     }
 }

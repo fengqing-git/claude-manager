@@ -73,7 +73,10 @@
       "runsBy": "批准后由{name}运行",
       "approved": "已批准，{name}会运行",
       "approvedAlways": "已批准，{name}会运行；这个任务再运行同一条命令也直接批准",
-      "denied": "已拒绝，{name}不会运行"
+      "denied": "已拒绝，{name}不会运行",
+      "alwaysScript": "在这个目标里，只要脚本内容不变，之后都直接批准",
+      "alwaysScriptHint": "这个目标的任务再运行这个脚本都不必问；脚本内容一改，就会再问你。",
+      "approvedAlwaysScript": "已批准，{name}会运行；这个目标里脚本内容不变就不再问"
     },
     "handIn": {
       "action": "交件",

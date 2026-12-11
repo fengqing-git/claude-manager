@@ -1,10 +1,12 @@
 //! The things 駕駛員 is told of, and what of each is kept.
 
 use cm_proto::CrewMergeResult;
+use cm_proto::CrewRuleState;
 use cm_store::CrewNewsRecord;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::crew::allow::ToldScript;
 use crate::crew::board::record::json;
 
 /// What holds a task's conversation in its terminal, as 駕駛員 is told of it.
@@ -39,6 +41,9 @@ pub(in crate::crew) enum News {
         /// Claude Code's terminal has long held its conversation with it.
         #[serde(default)]
         held: Option<Held>,
+        /// The project's script the command runs, as it was read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        script: Option<ToldScript>,
     },
     Done {
         task: String,
@@ -245,6 +250,14 @@ pub(in crate::crew) enum News {
         /// What to do next, as the results have it.
         next: String,
     },
+    /// The person confirmed, declined or revoked a rule 駕駛員 proposed.
+    RuleDecided {
+        rule: String,
+        /// As 駕駛員 wrote it: `prefix:cargo test`.
+        written: String,
+        /// Where it is now: `active`, `declined` or `revoked`.
+        state: CrewRuleState,
+    },
 }
 
 /// How one task of a merge went.
@@ -302,6 +315,7 @@ impl News {
             Self::Converted { .. } => "converted",
             Self::DisksLow { .. } => "disks_low",
             Self::Merges { .. } => "merges",
+            Self::RuleDecided { .. } => "rule_decided",
         }
     }
 

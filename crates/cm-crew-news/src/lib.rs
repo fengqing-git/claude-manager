@@ -11,7 +11,7 @@ mod named;
 mod readers;
 mod said;
 
-pub use said::{Rest, Said, Standing, StopReason, Variant, Verdict, Window};
+pub use said::{Rest, RuleDecision, Said, Standing, StopReason, Variant, Verdict, Window};
 
 use std::sync::LazyLock;
 
@@ -84,6 +84,18 @@ pub enum Label {
     /// A member's summary of the command it asks to run.
     Summary,
     Disks,
+    /// The script a command runs, never approved in its goal: its path.
+    ScriptNew,
+    /// The same as when it was approved in its goal.
+    ScriptSame,
+    /// Changed since it was approved in its goal.
+    ScriptChanged,
+    /// A new script's first lines.
+    ScriptLines,
+    /// What changed in a script since it was approved.
+    Changes,
+    /// A rule of the pilot's, as its tool writes it.
+    Rule,
 }
 
 const ABOUT: &str = "News of this goal's tasks.";

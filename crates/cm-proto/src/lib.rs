@@ -33,6 +33,7 @@ mod crew_jobs;
 mod crew_lineup;
 mod crew_overview;
 mod crew_report;
+mod crew_rules;
 mod crew_tasks;
 mod crew_waits;
 mod delivery;
@@ -202,6 +203,12 @@ pub use crew_report::{
     MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE,
     MAX_CREW_REPORT_LINE_CHARS, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_REVIEW_ROUNDS,
     SendBackCrewReview,
+};
+pub use crew_rules::{
+    ApproveCrewCommands, CrewApprovalTarget, CrewApprovedScript, CrewCommandScript,
+    CrewCommandScriptQuery, CrewRule, CrewRuleDecision, CrewRuleHit, CrewRuleHitsQuery,
+    CrewRuleKind, CrewRuleState, CrewScript, CrewScriptChange, DecideCrewRule, MAX_CREW_APPROVALS,
+    MAX_CREW_RULE_CHARS, MAX_CREW_RULE_HITS, MAX_CREW_RULES, MAX_CREW_SCRIPT_BYTES,
 };
 pub use crew_tasks::CrewTaskResult;
 pub use crew_tasks::{

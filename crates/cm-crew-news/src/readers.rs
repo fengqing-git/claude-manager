@@ -7,7 +7,7 @@ use regex::{Captures, Regex};
 
 use crate::js::{at, exact, pattern};
 use crate::named::{named_count, resting, whose};
-use crate::said::{Said, Standing, StopReason, Variant, Window};
+use crate::said::{RuleDecision, Said, Standing, StopReason, Variant, Window};
 
 /// A task's title and id: `“登入頁” (t00001)`.
 macro_rules! title {
@@ -58,7 +58,7 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 33] = [
+    let readers: [(String, Read); 36] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
@@ -350,6 +350,18 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             r"^Your merge is done, but its answer did not reach you; merged: (\d+) of its (\d+) tasks\.$".into(),
             |found| merges(found, false),
         ),
+        (
+            r"^The person confirmed your rule (r[0-9a-f]+); members of this goal now run what it covers without asking:$".into(),
+            |found| rule_decided(found, RuleDecision::Confirmed),
+        ),
+        (
+            r"^The person declined your rule (r[0-9a-f]+):$".into(),
+            |found| rule_decided(found, RuleDecision::Declined),
+        ),
+        (
+            r"^The person revoked your rule (r[0-9a-f]+); what it covered is asked about again:$".into(),
+            |found| rule_decided(found, RuleDecision::Revoked),
+        ),
     ];
     readers
         .into_iter()
@@ -390,6 +402,13 @@ fn given(found: &Captures<'_>, group: usize) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn rule_decided(found: &Captures<'_>, decision: RuleDecision) -> Option<Said> {
+    Some(Said::RuleDecided {
+        rule: at(found, 1).into(),
+        decision,
+    })
+}
+
 fn lookup<T: Copy>(table: &[(&str, T)], words: &str) -> Option<T> {
     table
         .iter()
@@ -403,7 +422,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 33);
+        assert_eq!(READERS.len(), 36);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }

@@ -164,6 +164,7 @@ mod tests {
                 summary: None,
                 passed_on: None,
                 reminded: None,
+                script: None,
             });
             task.view(about).next
         };

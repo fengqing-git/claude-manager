@@ -59,6 +59,10 @@ use crate::crew_overview::{
     CrewBatch, CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewInbox, ForkCrewTask,
 };
 use crate::crew_report::SendBackCrewReview;
+use crate::crew_rules::{
+    ApproveCrewCommands, CrewCommandScript, CrewCommandScriptQuery, CrewRuleHit, CrewRuleHitsQuery,
+    DecideCrewRule,
+};
 use crate::crew_tasks::{
     AnswerCrewTask, CloseCrewTask, CrewMerge, CrewOldWorktrees, CrewSent, CrewTask, CrewTaskDetail,
     CrewTaskPage, CrewTaskTarget, CrewTasksQuery, MergeCrewTasks, MoveCrewTask, SendCrewTask,
@@ -589,6 +593,15 @@ methods! {
     "crew.decisions" => CrewDecisionsGet(CrewDecisionsQuery) -> CrewDecisionPage;
     /// The person decides on a member's request to run a command.
     "crew.approve" => CrewApproveCommand(ApproveCrewCommand) -> CrewTask;
+    /// The person decides several commands the same way at once; each answers for itself.
+    "crew.approveMany" => CrewApproveCommands(ApproveCrewCommands) -> Vec<CrewBatchOutcome>;
+    /// The script an open question's command runs, as it was read when asked, and how it
+    /// differs from the version approved last in its goal.
+    "crew.commandScript" => CrewCommandScriptGet(CrewCommandScriptQuery) -> CrewCommandScript;
+    /// Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one.
+    "crew.decideRule" => CrewDecideRule(DecideCrewRule) -> CrewGoal;
+    /// The commands a goal's rules approved without asking, newest first.
+    "crew.ruleHits" => CrewRuleHitsGet(CrewRuleHitsQuery) -> Vec<CrewRuleHit>;
     /// A review's comments go to the author of the task under review, which is returned.
     "crew.sendBack" => CrewSendBack(SendBackCrewReview) -> CrewTask;
     /// Pending ones and those decided in the last 7 days, newest first.

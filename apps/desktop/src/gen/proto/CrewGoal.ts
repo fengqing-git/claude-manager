@@ -7,6 +7,7 @@ import type { CrewGoalState } from "./CrewGoalState";
 import type { CrewGoalWaiting } from "./CrewGoalWaiting";
 import type { CrewLanding } from "./CrewLanding";
 import type { CrewRecordSize } from "./CrewRecordSize";
+import type { CrewRule } from "./CrewRule";
 import type { CrewWaitingMessage } from "./CrewWaitingMessage";
 import type { TeamLeadChange } from "./TeamLeadChange";
 import type { TeamMemberName } from "./TeamMemberName";
@@ -52,6 +53,10 @@ branch?: string, landing?: CrewLanding,
  * What it asks the person, without blocking its lead.
  */
 asks?: Array<CrewAsk>, 
+/**
+ * Its rules that are proposed or active, oldest first.
+ */
+rules?: Array<CrewRule>, 
 /**
  * A question card has waited in its lead's chat since.
  */
