@@ -224,6 +224,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             CrewChangeHandIn,
             CrewWorktreesGet,
             CrewRemoveWorktree,
+            CrewClearClosedWorktrees,
             CrewWatches,
             CrewCancelWatch,
             CrewJobs,
