@@ -136,6 +136,7 @@ fn trouble(state: &mut State, problem: CrewProblem) {
     let worker = Worker {
         kind: Kind::Unavailable {
             problem,
+            since: jiff::Timestamp::now(),
             check_at: Instant::now(),
             wait: std::time::Duration::from_secs(60),
             is_seen_ended: false,

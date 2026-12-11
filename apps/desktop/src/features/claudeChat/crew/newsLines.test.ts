@@ -112,6 +112,8 @@ describe('news in the person’s language', () => {
       'unavailable',
       ['Work（前端、後端）目前無法工作，已通知你', '它在這裡的 2 個任務會等著，之後自動接續'],
     ],
+    ['member_back', ['Work（前端、後端）又可以工作了', '它在這裡的 2 個任務會自動接續']],
+    ['member_back_family', ['Work 的 Claude/GPT 模型（前端）又可以工作了']],
     [
       'resting_family',
       [

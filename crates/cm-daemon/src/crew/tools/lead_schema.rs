@@ -78,9 +78,9 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "read",
-            "One task whole: spec, report, question, last words, changed files, history.",
-            json!({"task": task()}),
-            &["task"],
+            "A task whole: spec, report, question, last words, files, history; tasks: up to 10, short.",
+            json!({"task": task(), "tasks": tasks()}),
+            &[],
         ),
         tool(
             "send",

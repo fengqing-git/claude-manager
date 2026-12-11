@@ -65,7 +65,7 @@ impl Data {
         format!("<data {boundary}>\n{}\n</data {boundary}>", text.trim())
     }
 
-    fn maybe(&self, text: Option<&str>) -> Option<String> {
+    pub(super) fn maybe(&self, text: Option<&str>) -> Option<String> {
         text.filter(|text| !text.trim().is_empty())
             .map(|text| self.mark(text))
     }
@@ -98,6 +98,9 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
             "tasks": wait.tasks,
             "capacity": wait.capacity,
             "until": wait.until.map(local),
+            "worker": matches!(wait.reason, CrewWaitReason::Resting | CrewWaitReason::Quota)
+                .then_some(&task.worker_name),
+            "worker_problem": wait.problem,
             "place": wait.position.map(|position| match wait.queue {
                 Some(queue) => format!("{position} of {queue}"),
                 None => position.to_string(),
@@ -186,7 +189,7 @@ fn worktree(path: &str) -> Option<String> {
 }
 
 /// A time as the person's clock shows it.
-fn local(at: Timestamp) -> String {
+pub(super) fn local(at: Timestamp) -> String {
     at.to_zoned(TimeZone::system())
         .strftime("%Y-%m-%d %H:%M %:z")
         .to_string()
@@ -239,7 +242,8 @@ fn worker(worker: &CrewWorker) -> Map<String, Value> {
 }
 
 /// `running`: tasks under way by card id and by capacity; `tiers`: the speeds each card's model
-/// may run at; `family_rests`: until when the cards whose model family is at a limit rest.
+/// may run at; `family_rests`: until when the cards whose model family is at a limit rest;
+/// `held`: what more is said of what holds a card's worker.
 pub(super) fn members(
     project: &CrewProject,
     workers: &[CrewWorker],
@@ -247,6 +251,7 @@ pub(super) fn members(
     running: &HashMap<String, u32>,
     tiers: &HashMap<String, Vec<AgentTier>>,
     family_rests: &HashMap<String, Option<Timestamp>>,
+    held: &HashMap<String, Map<String, Value>>,
 ) -> Value {
     let members: Vec<Value> = project
         .members
@@ -311,6 +316,9 @@ pub(super) fn members(
             }
             if member.is_held {
                 fields.insert("held".into(), json!(true));
+            }
+            if let Some(more) = held.get(&member.id) {
+                fields.extend(more.clone());
             }
             Value::Object(fields)
         })

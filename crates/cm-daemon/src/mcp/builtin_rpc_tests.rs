@@ -197,8 +197,13 @@ async fn limits_running_calls_and_cancels_them() {
     write(&program, &slow(2)).await;
     write(&program, &slow(3)).await;
     let answer = read(&mut program).await;
-    assert_eq!(answer["error"]["code"], BUSY);
-    assert_eq!(answer["error"]["message"], "too many calls");
+    assert_eq!(answer["id"], 3);
+    assert_eq!(answer["result"]["isError"], true);
+    let text = answer["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap(),
+        json!({"error": "too many calls"})
+    );
     write(
         &program,
         r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
@@ -216,6 +221,26 @@ async fn limits_running_calls_and_cancels_them() {
         9,
         "the cancelled call made room"
     );
+    cancel.cancel();
+}
+
+/// 09JFB2J1.
+#[tokio::test]
+async fn calls_past_the_limit_are_refused_without_closing_the_connection() {
+    let Served {
+        mut program,
+        cancel,
+        ..
+    } = start();
+    let slow = |id: u32| called(id, "slow", &Value::Null, None);
+    write(&program, &slow(1)).await;
+    write(&program, &slow(2)).await;
+    for id in 3..=(MAX_BAD_LINES + 10) {
+        write(&program, &slow(id)).await;
+        assert_eq!(read(&mut program).await["result"]["isError"], true);
+    }
+    write(&program, r#"{"jsonrpc":"2.0","id":"p","method":"ping"}"#).await;
+    assert_eq!(read(&mut program).await["id"], "p");
     cancel.cancel();
 }
 

@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::ChatRef;
-use crate::crew::is_short;
+use crate::crew::{CrewProblem, is_short};
 use crate::crew_handin::CrewHandIn;
 use crate::crew_overview::{CrewToolCall, CrewVariant};
 use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
@@ -296,6 +296,10 @@ pub struct CrewWait {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub until: Option<Timestamp>,
+    /// `resting`: what keeps its worker from working, when that is no usage limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub problem: Option<CrewProblem>,
     /// `memory`: what is short.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -340,6 +344,7 @@ impl CrewWait {
             tasks: Vec::new(),
             capacity: None,
             until: None,
+            problem: None,
             short: None,
             wider: None,
             position: None,

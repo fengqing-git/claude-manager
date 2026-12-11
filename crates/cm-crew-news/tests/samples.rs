@@ -24,6 +24,7 @@ const KINDS: [&str; 36] = [
     "resting",
     "restingUnknown",
     "unavailable",
+    "memberBack",
     "lineupApplied",
     "lineupDismissed",
     "paused",

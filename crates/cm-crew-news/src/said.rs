@@ -52,6 +52,11 @@ pub enum Said {
     Unavailable {
         rest: Rest,
     },
+    /// An account, or one model family of it, that rested or could not work can again; `count`
+    /// of the goal's tasks on it go on.
+    MemberBack {
+        rest: Rest,
+    },
     /// The person applied the pilot's lineup: the cards it set.
     LineupApplied {
         cards: Vec<String>,

@@ -94,6 +94,11 @@ export function newsSentences(
           ...othersWork(said),
           ...tasksWait(said.count),
         ];
+      case 'memberBack':
+        return [
+          t('crew.news.memberBack', named({ who: rester(said) })),
+          ...(said.count > 0 ? [t('crew.news.tasksGoOn', { count: said.count })] : []),
+        ];
       case 'lineupApplied':
         return [t('crew.news.lineupApplied', { cards: listed(said.cards.split(', ')) })];
       case 'movedIn':

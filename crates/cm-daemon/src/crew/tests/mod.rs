@@ -20,6 +20,7 @@ mod lead;
 mod memory;
 mod merges;
 pub(in crate::crew) mod play;
+mod reads;
 mod rests;
 mod runs;
 mod sweep;

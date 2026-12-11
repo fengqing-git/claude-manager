@@ -52,6 +52,8 @@ static READ_WHOLE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^read t[a-z0-9]{4,5} for the whole report\.$"));
 static TASKS_WAIT: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^Its tasks here wait and go on by themselves: (.+)\.$"));
+static TASKS_GO_ON: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Its tasks here go on by themselves: (.+)\.$"));
 static ROOM: LazyLock<Regex> = LazyLock::new(|| pattern(r"^Cards with room now: (.+)\.$"));
 
 pub(crate) fn entry(pieces: &[Piece]) -> Entry {
@@ -181,6 +183,15 @@ fn read_line(said: &mut Said, line: &str) -> bool {
         }
         Said::Resting { rest, .. } | Said::RestingUnknown { rest } | Said::Unavailable { rest } => {
             let count = TASKS_WAIT
+                .captures(line)
+                .and_then(|found| named_count(at(&found, 1)));
+            if let Some(count) = count {
+                rest.count = count;
+            }
+            count.is_some()
+        }
+        Said::MemberBack { rest } => {
+            let count = TASKS_GO_ON
                 .captures(line)
                 .and_then(|found| named_count(at(&found, 1)));
             if let Some(count) = count {

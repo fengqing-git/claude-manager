@@ -293,6 +293,30 @@ fn entry(news: &News, boundary: &str) -> String {
                 named(tasks)
             )
         }
+        News::MemberBack {
+            worker,
+            members,
+            tasks,
+            family,
+        } => {
+            let worker = match family {
+                Some(family) => format!("{worker} on its {family} models"),
+                None => worker.clone(),
+            };
+            let who = if members.is_empty() {
+                worker
+            } else {
+                format!("{worker} ({})", members.join(", "))
+            };
+            if tasks.is_empty() {
+                format!("{who} can work again.\nNext: nothing; it can take work again.")
+            } else {
+                format!(
+                    "{who} can work again.\nIts tasks here go on by themselves: {}.\nNext: nothing.",
+                    named(tasks)
+                )
+            }
+        }
         News::Lineup { applied, cards } => {
             if *applied {
                 format!(

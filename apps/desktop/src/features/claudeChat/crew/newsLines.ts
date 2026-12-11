@@ -70,7 +70,7 @@ export type NewsSaid =
   | { kind: 'stuckGone'; title: string; member: string }
   | { kind: 'stuckDiscarded'; title: string; count: number }
   | ({ kind: 'resting'; until: string } & NewsRest)
-  | ({ kind: 'restingUnknown' | 'unavailable' } & NewsRest)
+  | ({ kind: 'restingUnknown' | 'unavailable' | 'memberBack' } & NewsRest)
   | { kind: 'lineupApplied'; cards: string }
   | {
       kind:
@@ -275,6 +275,10 @@ const READERS: readonly Reader[] = [
     (match) => ({ kind: 'unavailable', ...resting(at(match, 1)), count: 0 }),
   ],
   [
+    /^(.+) can work again\.$/,
+    (match) => ({ kind: 'memberBack', ...resting(at(match, 1)), count: 0 }),
+  ],
+  [
     /^The person applied your lineup\. The cards it set: (.*)\. Call members for the project's members now\.$/,
     (match) => ({ kind: 'lineupApplied', cards: at(match, 1) }),
   ],
@@ -452,6 +456,11 @@ function readLine(said: NewsSaid, line: string): boolean {
   }
   if (said.kind === 'resting' || said.kind === 'restingUnknown' || said.kind === 'unavailable') {
     const tasks = /^Its tasks here wait and go on by themselves: (.+)\.$/.exec(line);
+    if (tasks) said.count = namedCount(at(tasks, 1));
+    return tasks !== null;
+  }
+  if (said.kind === 'memberBack') {
+    const tasks = /^Its tasks here go on by themselves: (.+)\.$/.exec(line);
     if (tasks) said.count = namedCount(at(tasks, 1));
     return tasks !== null;
   }

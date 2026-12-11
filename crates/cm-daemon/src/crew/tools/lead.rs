@@ -14,6 +14,7 @@ use super::lead_args::{
     Answer, ApplyLineup, Close, Goals, Land, Members, Move, Notes, OneTask, Send, Start, Tasks,
     Update, read,
 };
+use super::lead_held;
 use super::lead_more::{Target, of, target};
 use super::unknown_tool;
 use crate::crew::Crew;
@@ -22,6 +23,7 @@ use crate::crew::directory::validate::invalid;
 use crate::crew::lineup::Proposal;
 use crate::crew::run::held::{is_close_menu, is_menu};
 use crate::crew::stops::Call;
+use crate::crew::workers::Wake;
 use crate::mcp::builtin_rpc::Progress;
 
 const DEFAULT_LIMIT: u32 = 50;
@@ -67,7 +69,7 @@ pub(super) async fn call_as(
                 .await
         }
         "read" => {
-            lead.read(read(arguments).map_err(|error| error.message)?)
+            lead.read_any(read(arguments).map_err(|error| error.message)?)
                 .await
         }
         "send" => {
@@ -185,12 +187,26 @@ impl Lead<'_> {
                 .iter()
                 .find(|member| member.name == name)
                 .ok_or_else(|| invalid("wake", "unknown", format!("no member here is {name}")))?;
-            if !self.crew.wake_worker(&card.worker).await {
-                return Err(invalid(
-                    "wake",
-                    "not_resting",
-                    format!("{name} is at no usage limit"),
-                ));
+            match self.crew.wake_worker(&card.worker).await {
+                Wake::Tried => {}
+                Wake::Nothing => {
+                    return Err(invalid(
+                        "wake",
+                        "not_resting",
+                        format!(
+                            "{name} is at no usage limit, nor waits for its organization's settings to load"
+                        ),
+                    ));
+                }
+                Wake::TooSoon => {
+                    return Err(invalid(
+                        "wake",
+                        "too_soon",
+                        format!(
+                            "{name} was tried again less than 5 minutes ago; it is tried again by itself, later each time (tried_again_at)"
+                        ),
+                    ));
+                }
             }
         }
         let workers = self.crew.workers().await?;
@@ -245,6 +261,7 @@ impl Lead<'_> {
                 })
                 .collect()
         };
+        let held = lead_held::held(self.crew, self.goal, &project.view);
         Ok(answers::members(
             &project.view,
             &workers,
@@ -252,6 +269,7 @@ impl Lead<'_> {
             &running,
             &tiers,
             &family_rests,
+            &held,
         ))
     }
 
@@ -381,7 +399,7 @@ impl Lead<'_> {
         }))
     }
 
-    async fn read(&self, one: OneTask) -> Result<Value, ApiError> {
+    pub(super) async fn read(&self, one: OneTask) -> Result<Value, ApiError> {
         let view = self.own(&one.task).await?;
         let detail = self.crew.task_detail(&one.task).await?;
         let words = if view.has_transcript {

@@ -397,6 +397,29 @@
       ]
     },
     {
+      "name": "member_back",
+      "text": "Work (前端, 後端) can work again.\nIts tasks here go on by themselves: t00001, t00002.\nNext: nothing.",
+      "said": {
+        "kind": "memberBack",
+        "worker": "Work",
+        "members": ["前端", "後端"],
+        "count": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "member_back_family",
+      "text": "Work on its Claude/GPT models (前端) can work again.\nNext: nothing; it can take work again.",
+      "said": {
+        "kind": "memberBack",
+        "worker": "Work",
+        "members": ["前端"],
+        "family": "Claude/GPT",
+        "count": 0
+      },
+      "parts": []
+    },
+    {
       "name": "lineup_applied",
       "text": "The person applied your lineup. The cards it set: 前端, 後端. Call members for the project's members now.",
       "said": {

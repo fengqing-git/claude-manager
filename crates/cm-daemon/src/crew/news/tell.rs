@@ -269,6 +269,67 @@ impl Crew {
         }
     }
 
+    /// A worker the goals in `told` heard rests or cannot work can again: each hears it,
+    /// without being woken for it, with its tasks there that go on.
+    pub(in crate::crew) async fn tell_back(&self, sign_in: &SignIn, told: HashSet<String>) {
+        let news: Vec<(String, News)> = {
+            let state = self.state();
+            let worker = &sign_in.worker;
+            let is_its = |task: &Task| {
+                let of = state.sign_in(task);
+                of == *sign_in || (sign_in.family.is_none() && of.base() == *sign_in)
+            };
+            told.into_iter()
+                .filter_map(|goal| {
+                    let project = state.goals.get(&goal)?.project.clone();
+                    let mut tasks: Vec<String> = state
+                        .tasks
+                        .values()
+                        .filter(|task| {
+                            task.goal == goal
+                                && matches!(
+                                    task.state,
+                                    CrewTaskState::Waiting | CrewTaskState::Working
+                                )
+                                && is_its(task)
+                        })
+                        .map(|task| task.id.clone())
+                        .collect();
+                    tasks.sort();
+                    let mut members: Vec<String> = state
+                        .project(&project)
+                        .into_iter()
+                        .flat_map(|project| &project.view.members)
+                        .filter(|card| {
+                            card.worker == *worker
+                                && !card.is_lead
+                                && (sign_in.family.is_none()
+                                    || state.family_of(&card.worker, card.model.as_deref())
+                                        == sign_in.family)
+                        })
+                        .map(|card| card.name.clone())
+                        .collect();
+                    members.sort();
+                    members.dedup();
+                    let news = News::MemberBack {
+                        worker: state
+                            .names
+                            .get(worker)
+                            .cloned()
+                            .unwrap_or_else(|| worker.key()),
+                        members,
+                        tasks,
+                        family: sign_in.family.clone(),
+                    };
+                    Some((goal, news))
+                })
+                .collect()
+        };
+        for (goal, news) in news {
+            self.tell(&goal, news, false).await;
+        }
+    }
+
     /// Every goal with a task under way hears that all work was paused, or goes on.
     pub(in crate::crew) async fn tell_paused(&self, paused: bool) {
         let goals: Vec<String> = {

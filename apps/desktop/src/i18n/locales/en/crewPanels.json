@@ -203,9 +203,11 @@
       "none": {
         "answered": "Nothing answered today.",
         "asks": "Nothing waits for your reply.",
+        "handIns": "Nothing is handed in.",
         "jobs": "No background jobs running.",
         "merged": "Nothing merged today.",
         "tasks": "No open tasks.",
+        "waits": "No member is waiting for anything.",
         "watches": "The pilot is not waiting on anything."
       },
       "notes": {
@@ -228,9 +230,11 @@
       "sections": {
         "answered": "Answered today",
         "asks": "Waiting for your reply",
+        "handIns": "Hand-ins",
         "jobs": "Background jobs running",
         "merged": "Merged today",
         "tasks": "Tasks",
+        "waits": "What members wait for",
         "watches": "The pilot’s waits and timers"
       },
       "title": "Handover page",

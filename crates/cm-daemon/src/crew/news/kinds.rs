@@ -97,6 +97,16 @@ pub(in crate::crew) enum News {
         #[serde(default)]
         others: Vec<String>,
     },
+    /// A worker the goal heard rests or cannot work can again.
+    MemberBack {
+        worker: String,
+        members: Vec<String>,
+        /// Its tasks here that wait or work.
+        tasks: Vec<String>,
+        /// The model family whose limit it was.
+        #[serde(default)]
+        family: Option<String>,
+    },
     Lineup {
         applied: bool,
         cards: Vec<String>,
@@ -273,6 +283,7 @@ impl News {
             Self::Stopped { .. } => "stopped",
             Self::Stuck { .. } => "stuck",
             Self::MemberUnavailable { .. } => "member_unavailable",
+            Self::MemberBack { .. } => "member_back",
             Self::Lineup { .. } => "lineup",
             Self::Paused { .. } => "paused",
             Self::JobEnded { .. } => "job_ended",

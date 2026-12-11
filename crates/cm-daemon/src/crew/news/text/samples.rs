@@ -289,6 +289,24 @@ fn samples() -> Vec<(&'static str, News)> {
         ("resting_family", family_rest(&[])),
         ("resting_family_others", family_rest(&["審查"])),
         (
+            "member_back",
+            News::MemberBack {
+                worker: "Work".into(),
+                members: texts(&["前端", "後端"]),
+                tasks: texts(&["t00001", "t00002"]),
+                family: None,
+            },
+        ),
+        (
+            "member_back_family",
+            News::MemberBack {
+                worker: "Work".into(),
+                members: texts(&["前端"]),
+                tasks: Vec::new(),
+                family: Some("Claude/GPT".into()),
+            },
+        ),
+        (
             "lineup_applied",
             News::Lineup {
                 applied: true,

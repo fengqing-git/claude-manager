@@ -116,6 +116,7 @@ pub fn said_json(said: &Said) -> Value {
         }
         Said::RestingUnknown { rest: of } => object("restingUnknown", rest(of)),
         Said::Unavailable { rest: of } => object("unavailable", rest(of)),
+        Said::MemberBack { rest: of } => object("memberBack", rest(of)),
         Said::LineupApplied { cards } => {
             object("lineupApplied", vec![("cards", some(cards.join(", ")))])
         }

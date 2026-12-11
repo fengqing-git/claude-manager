@@ -24,7 +24,6 @@ const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
-const BUSY: i64 = -32000;
 
 /// What sets one server apart from another.
 pub(crate) struct Settings {
@@ -35,7 +34,7 @@ pub(crate) struct Settings {
     pub(crate) max_line: usize,
     /// Tool calls one connection may have running at once.
     pub(crate) max_calls: usize,
-    /// The refusal past `max_calls`.
+    /// The refusal past `max_calls`: the call's own error, which says it did not run.
     pub(crate) busy: &'static str,
 }
 
@@ -249,7 +248,11 @@ impl Connection<'_> {
             return failed(INVALID_REQUEST, "a call with this id is still running");
         }
         if self.calls.len() >= self.settings.max_calls {
-            return failed(BUSY, self.settings.busy);
+            // A tool's error, which its caller reads, rather than a request it got wrong.
+            return Some(Reply {
+                text: result(&id, answer(Err(self.settings.busy.to_owned()))),
+                is_error: false,
+            });
         }
         let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
         let token = token(params);
