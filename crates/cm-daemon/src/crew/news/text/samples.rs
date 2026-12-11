@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::crew::allow::ToldScript;
+use crate::crew::news::Sent;
 
 const LINES: &str = include_str!("../../../../../cm-crew-news/newsLines.json");
 const BOUNDARY: &str = "0123456789ab";
@@ -200,7 +201,23 @@ fn watch(met: bool, is_cancelled: bool, note: Option<&str>) -> News {
         is_cancelled,
         detail: Some("build/done appeared".into()),
         note: note.map(str::to_owned),
+        times: None,
+        sent: None,
     }
+}
+
+/// One that goes on (`times`), and what it sent.
+fn watch_on(met: bool, times: Option<u32>, sent: Option<Sent>) -> News {
+    let mut news = watch(met, false, None);
+    if let News::Watch {
+        times: held,
+        sent: said,
+        ..
+    } = &mut news
+    {
+        (*held, *said) = (times, sent);
+    }
+    news
 }
 
 fn quota(window: &str, percent: u32, resets_at: Option<Timestamp>, is_held: bool) -> News {
@@ -386,6 +403,29 @@ fn samples() -> Vec<(&'static str, News)> {
         ("watch_met", watch(true, false, Some("then merge"))),
         ("watch_cancelled", watch(false, true, None)),
         ("watch_missed", watch(false, false, None)),
+        (
+            "watch_met_sent",
+            watch_on(
+                true,
+                None,
+                Some(Sent::To {
+                    task: "t00001".into(),
+                    title: "登入頁".into(),
+                }),
+            ),
+        ),
+        (
+            "watch_again",
+            watch_on(
+                true,
+                Some(3),
+                Some(Sent::Not {
+                    task: "t00001".into(),
+                    why: "the task was handed in.".into(),
+                }),
+            ),
+        ),
+        ("watch_ended", watch_on(false, Some(1), None)),
         (
             "hand_in_merged",
             News::HandIn {

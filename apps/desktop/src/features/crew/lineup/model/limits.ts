@@ -26,6 +26,10 @@ export const MAX_OPEN_GOALS = 100;
 export const DEFAULT_NEWS_MINUTES = 5;
 export const MAX_NEWS_MINUTES = 60;
 export const MOST_ASKS_MINUTES = 2;
+/** Watches each goal's pilot keeps at once (`crew_waits.rs`), unless the person sets another. */
+export const DEFAULT_LEAD_WATCHES = 32;
+export const MIN_LEAD_WATCHES = 8;
+export const MAX_LEAD_WATCHES = 128;
 /** Longest goal title (`crates/cm-daemon/src/crew/goals.rs`). */
 export const MAX_GOAL_TITLE_CHARS = 80;
 

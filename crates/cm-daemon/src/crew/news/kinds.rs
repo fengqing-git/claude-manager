@@ -155,6 +155,12 @@ pub(in crate::crew) enum News {
         is_cancelled: bool,
         detail: Option<String>,
         note: Option<String>,
+        /// Of one that goes on: how many times it held so far.
+        #[serde(default)]
+        times: Option<u32>,
+        /// What became of the words it sends as it holds.
+        #[serde(default)]
+        sent: Option<Sent>,
     },
     /// The project's queue merged or rejected a task that was handed in.
     HandIn {
@@ -303,6 +309,14 @@ impl MergedTask {
     }
 }
 
+/// What became of the words a watch of the lead's sends a task as it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(in crate::crew) enum Sent {
+    To { task: String, title: String },
+    Not { task: String, why: String },
+}
+
 impl News {
     fn kind(&self) -> &'static str {
         match self {
@@ -387,7 +401,11 @@ impl News {
     /// Whether it reaches the lead during its turn when the project tells news as it comes (its
     /// pace at 0, as before there were tiers): the rest waits for the turn to end.
     pub(super) fn is_urgent_untiered(&self) -> bool {
-        self.tier() != Tier::Reports || matches!(self, Self::JobEnded { .. } | Self::Watch { .. })
+        self.tier() != Tier::Reports
+            || matches!(
+                self,
+                Self::JobEnded { .. } | Self::Watch { times: None, .. }
+            )
     }
 
     pub(in crate::crew) fn record(&self, goal: &str, wakes: bool) -> CrewNewsRecord {

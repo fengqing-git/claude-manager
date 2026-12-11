@@ -71,4 +71,9 @@ maxOpenGoals?: number,
  * before (`docs/crew.md`〈規則〉 7). 0–[`MAX_CREW_NEWS_MINUTES`]. The person's only; always
  * sent.
  */
-newsMinutes?: number, createdAt: string, updatedAt: string, };
+newsMinutes?: number, 
+/**
+ * Watches each goal's lead keeps pending at once, `MIN_CREW_WATCHES` to
+ * `MAX_CREW_WATCHES`; members' waits do not count. The person's only; always sent.
+ */
+maxWatches?: number, createdAt: string, updatedAt: string, };

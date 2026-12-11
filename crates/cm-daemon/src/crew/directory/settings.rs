@@ -1,13 +1,14 @@
 //! A project's settings that only the person writes (hand-in, worktrees, member commands and
 //! read folders, the machine status and dashboard commands, the goals its leads may open, how
-//! far apart its leads hear news that can wait) and a card's spec template: as the store keeps
-//! them, and checked.
+//! far apart its leads hear news that can wait, the watches each lead keeps) and a card's spec
+//! template: as the store keeps them, and checked.
 
 use cm_proto::{
     ApiError, CrewHandInCommands, CrewMember, CrewProject, DEFAULT_CREW_NEWS_MINUTES,
-    DEFAULT_CREW_OPEN_GOALS, MAX_CREW_COMMAND_CHARS, MAX_CREW_HANDBOOK_SECTIONS,
-    MAX_CREW_MEMBER_COMMANDS, MAX_CREW_NEWS_MINUTES, MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES,
-    MAX_CREW_TEMPLATE_CHARS, MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
+    DEFAULT_CREW_OPEN_GOALS, DEFAULT_CREW_WATCHES, MAX_CREW_COMMAND_CHARS,
+    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_NEWS_MINUTES,
+    MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_TEMPLATE_CHARS,
+    MAX_CREW_TEMPLATE_PARTS, MAX_CREW_WATCHES, MIN_CREW_WATCHES, UpdateCrewProject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +39,8 @@ struct Settings {
     max_open_goals: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     news_minutes: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_watches: Option<u32>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -62,6 +65,7 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         max_open_goals: (view.max_open_goals != DEFAULT_CREW_OPEN_GOALS)
             .then_some(view.max_open_goals),
         news_minutes: (view.news_minutes != DEFAULT_CREW_NEWS_MINUTES).then_some(view.news_minutes),
+        max_watches: (view.max_watches != DEFAULT_CREW_WATCHES).then_some(view.max_watches),
     }))
 }
 
@@ -83,6 +87,10 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
         .news_minutes
         .unwrap_or(DEFAULT_CREW_NEWS_MINUTES)
         .min(MAX_CREW_NEWS_MINUTES);
+    view.max_watches = settings
+        .max_watches
+        .unwrap_or(DEFAULT_CREW_WATCHES)
+        .clamp(MIN_CREW_WATCHES, MAX_CREW_WATCHES);
 }
 
 pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
@@ -112,6 +120,7 @@ pub(super) struct Changes {
     leads_open_goals: Option<bool>,
     max_open_goals: Option<u32>,
     news_minutes: Option<u32>,
+    max_watches: Option<u32>,
 }
 
 impl Changes {
@@ -159,6 +168,16 @@ impl Changes {
             )
             .with_param("limit", MAX_CREW_NEWS_MINUTES));
         }
+        if let Some(most) = update.max_watches
+            && !(MIN_CREW_WATCHES..=MAX_CREW_WATCHES).contains(&most)
+        {
+            return Err(invalid(
+                "maxWatches",
+                "range",
+                format!("a pilot keeps {MIN_CREW_WATCHES} to {MAX_CREW_WATCHES} watches at once"),
+            )
+            .with_param("limit", MAX_CREW_WATCHES));
+        }
         Ok(Self {
             hand_in,
             keep_merged_worktrees: update.keep_merged_worktrees,
@@ -181,6 +200,7 @@ impl Changes {
             leads_open_goals: update.leads_open_goals,
             max_open_goals: update.max_open_goals,
             news_minutes: update.news_minutes,
+            max_watches: update.max_watches,
         })
     }
 
@@ -211,6 +231,9 @@ impl Changes {
         }
         if let Some(minutes) = self.news_minutes {
             view.news_minutes = minutes;
+        }
+        if let Some(most) = self.max_watches {
+            view.max_watches = most;
         }
     }
 

@@ -75,6 +75,10 @@ pub enum Label {
     Seen,
     /// The pilot's own note to itself.
     Note,
+    /// The task a watch gave the pilot's words to: its title.
+    SentTo,
+    /// Why a watch could not give the pilot's words to their task.
+    NotSent,
     /// A silent member's last step.
     Step,
     Files,

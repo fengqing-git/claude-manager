@@ -82,6 +82,14 @@ pub enum Said {
     WatchMet,
     WatchCancelled,
     WatchMissed,
+    /// A watch that goes on held again: `count` times so far.
+    WatchAgain {
+        count: u32,
+    },
+    /// A watch that went on ended as its time ran out, having held `count` times.
+    WatchEnded {
+        count: u32,
+    },
     /// The project's queue merged a task's hand-in, as `commit` when it says.
     HandInMerged {
         title: String,

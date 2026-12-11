@@ -192,6 +192,8 @@ mod tests {
             is_cancelled: false,
             detail: None,
             note: None,
+            times: None,
+            sent: None,
         }
     }
 

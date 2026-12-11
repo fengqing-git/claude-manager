@@ -68,6 +68,8 @@ fn watched(watch: &str) -> News {
         is_cancelled: false,
         detail: None,
         note: None,
+        times: None,
+        sent: None,
     }
 }
 

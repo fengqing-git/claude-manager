@@ -184,6 +184,7 @@ impl ForCrew2Phone for CrewProject {
     fn for_crew2_phone(&mut self) {
         self.leads_open_goals = None;
         self.max_open_goals = None;
+        self.max_watches = None;
         self.read_folders.clear();
         if let Some(workflow) = &mut self.workflow {
             workflow.dashboard = None;

@@ -344,7 +344,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 #### 駕駛員開的目標（`0068_crew_new_goal_asks.sql`）
 
-接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
+接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。之後（2026-12-11）再多一項 `maxWatches`（每個目標的駕駛員同時等幾個條件，8–128，預設 32，同樣只在改過時寫，讀到範圍外的值收回範圍內），不用遷移；`crew_watches.condition` 的 JSON 多 `repeat{everyMinutes, times, last?, readTo?}` 與 `thenSend{task, text}`，沒有就省略，舊的照讀。
 
 之後（2026-12-11）`crew_projects.settings` 再多 `newsMinutes`（消息匯總間隔，`docs/crew.md`〈規則〉7），一樣只在不是預設的 5 時才寫，不用 migration。
 

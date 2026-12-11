@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use cm_proto::{
     AddCrewMember, ApiError, CrewCapacity, CrewHandbook, CrewMember, CrewMemberTarget, CrewProject,
-    CrewTaskState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS, Event, HoldCrewMember,
-    MAX_CREW_PROJECTS, MoveCrewMember, NewCrewMember, NewCrewProject, Removed, TeamMemberRef,
-    UpdateCrewMember, UpdateCrewProject,
+    CrewTaskState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS, DEFAULT_CREW_WATCHES, Event,
+    HoldCrewMember, MAX_CREW_PROJECTS, MoveCrewMember, NewCrewMember, NewCrewProject, Removed,
+    TeamMemberRef, UpdateCrewMember, UpdateCrewProject,
 };
 use jiff::Timestamp;
 
@@ -86,6 +86,7 @@ impl Crew {
                 leads_open_goals: true,
                 max_open_goals: DEFAULT_CREW_OPEN_GOALS,
                 news_minutes: DEFAULT_CREW_NEWS_MINUTES,
+                max_watches: DEFAULT_CREW_WATCHES,
                 created_at: now,
                 updated_at: now,
             },

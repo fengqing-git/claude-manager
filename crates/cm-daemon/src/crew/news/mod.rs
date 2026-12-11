@@ -20,7 +20,7 @@ use cm_proto::DEFAULT_CREW_NEWS_MINUTES;
 use jiff::Timestamp;
 use tokio::time::Instant;
 
-pub(in crate::crew) use self::kinds::{MergedTask, News};
+pub(in crate::crew) use self::kinds::{MergedTask, News, Sent};
 use self::pace::{Last, Pace};
 
 use super::Crew;

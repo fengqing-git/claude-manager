@@ -11,6 +11,7 @@ use crate::crew_asks::CrewAsk;
 use crate::crew_handin::CrewHandInCommands;
 use crate::crew_rules::CrewRule;
 use crate::crew_tasks::{CrewShortage, CrewWiderFolder};
+use crate::crew_waits::DEFAULT_CREW_WATCHES;
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamActor, TeamMemberName, TeamMemberRef, TeamRoleAvatar};
 
@@ -126,6 +127,11 @@ pub struct CrewProject {
     #[serde(default = "news_minutes")]
     #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
     pub news_minutes: u32,
+    /// Watches each goal's lead keeps pending at once, `MIN_CREW_WATCHES` to
+    /// `MAX_CREW_WATCHES`; members' waits do not count. The person's only; always sent.
+    #[serde(default = "watches")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub max_watches: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -140,6 +146,10 @@ fn open_goals() -> u32 {
 
 fn news_minutes() -> u32 {
     DEFAULT_CREW_NEWS_MINUTES
+}
+
+fn watches() -> u32 {
+    DEFAULT_CREW_WATCHES
 }
 
 /// One member card: a duty and who does it.
@@ -708,6 +718,9 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub news_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub max_watches: Option<u32>,
 }
 
 /// A member card as the person or a lineup writes it.

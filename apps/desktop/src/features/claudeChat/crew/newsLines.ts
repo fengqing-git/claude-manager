@@ -18,6 +18,8 @@ export type NewsLabel =
   | 'watched'
   | 'seen'
   | 'note'
+  | 'sentTo'
+  | 'notSent'
   | 'step'
   | 'files'
   | 'reason'
@@ -93,6 +95,7 @@ export type NewsSaid =
         | 'disksLow';
     }
   | { kind: 'movedIn'; title: string; count: number }
+  | { kind: 'watchAgain' | 'watchEnded'; count: number }
   | { kind: 'jobExited'; code: number }
   | { kind: 'handInMerged'; title: string; commit?: string }
   | { kind: 'handInRejected' | 'handInWithdrawn' | 'handInWaits' | 'review'; title: string }
@@ -337,6 +340,14 @@ const READERS: readonly Reader[] = [
     },
   ],
   [
+    /^What you watch \(.+\) happened, (\d+) times? so far; it goes on\.$/,
+    (match) => ({ kind: 'watchAgain', count: Number(at(match, 1)) }),
+  ],
+  [
+    /^What you watch \(.+\) ended as its time ran out; it happened (\d+) times?\.$/,
+    (match) => ({ kind: 'watchEnded', count: Number(at(match, 1)) }),
+  ],
+  [
     new RegExp(`^The project's queue merged ${TITLE}(?: as (.+))?\\.$`),
     (match) => ({
       kind: 'handInMerged',
@@ -518,6 +529,15 @@ function readLine(said: NewsSaid, line: string): boolean {
   return false;
 }
 
+/** What a watch did with 駕駛員's words: the task's title, or why they were not sent. */
+function sentPart(said: NewsSaid, line: string): NewsPart | null {
+  if (said.kind !== 'watchMet' && said.kind !== 'watchAgain') return null;
+  const to = new RegExp(`^Your message went to ${TITLE}\\.$`).exec(line);
+  if (to) return { label: 'sentTo', text: at(to, 1) };
+  const not = new RegExp(`^Your message to ${ID} was not sent: (.+)\\.$`).exec(line);
+  return not ? { label: 'notSent', text: at(not, 1) } : null;
+}
+
 /** A done task's report as its parts: its conclusion, what it says for whom. */
 function reportParts(text: string): NewsPart[] {
   const parts: NewsPart[] = [];
@@ -569,8 +589,10 @@ function entryOf(pieces: readonly Piece[]): NewsEntry {
       isAnswer = label === 'answer';
     } else if (isAnswer && /^>( |$)/.test(piece.text)) {
       answer.push(piece.text.replace(/^> ?/, ''));
-    } else if (!readLine(said, piece.text)) {
-      parts.push({ label: null, text: piece.text });
+    } else {
+      const sent = sentPart(said, piece.text);
+      if (sent) parts.push(sent);
+      else if (!readLine(said, piece.text)) parts.push({ label: null, text: piece.text });
     }
   }
   if (answer.length > 0) parts.push({ label: 'answer', text: answer.join('\n') });

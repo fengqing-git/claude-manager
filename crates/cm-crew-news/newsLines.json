@@ -622,6 +622,67 @@
       ]
     },
     {
+      "name": "watch_met_sent",
+      "text": "What you watch (w1) happened.\nYour message went to “登入頁” (t00001).\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nSeen:\n<data 0123456789ab>\nbuild/done appeared\n</data 0123456789ab>\nNext: act on it.",
+      "said": {
+        "kind": "watchMet"
+      },
+      "parts": [
+        {
+          "label": "sentTo",
+          "text": "登入頁"
+        },
+        {
+          "label": "watched",
+          "text": "file build/done"
+        },
+        {
+          "label": "seen",
+          "text": "build/done appeared"
+        }
+      ]
+    },
+    {
+      "name": "watch_again",
+      "text": "What you watch (w1) happened, 3 times so far; it goes on.\nYour message to t00001 was not sent: the task was handed in.\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nSeen:\n<data 0123456789ab>\nbuild/done appeared\n</data 0123456789ab>\nNext: act on it if need be; it goes on until its time runs out or you cancel it.",
+      "said": {
+        "kind": "watchAgain",
+        "count": 3
+      },
+      "parts": [
+        {
+          "label": "notSent",
+          "text": "the task was handed in"
+        },
+        {
+          "label": "watched",
+          "text": "file build/done"
+        },
+        {
+          "label": "seen",
+          "text": "build/done appeared"
+        }
+      ]
+    },
+    {
+      "name": "watch_ended",
+      "text": "What you watch (w1) ended as its time ran out; it happened 1 time.\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nSeen:\n<data 0123456789ab>\nbuild/done appeared\n</data 0123456789ab>\nNext: add it again if you still need it.",
+      "said": {
+        "kind": "watchEnded",
+        "count": 1
+      },
+      "parts": [
+        {
+          "label": "watched",
+          "text": "file build/done"
+        },
+        {
+          "label": "seen",
+          "text": "build/done appeared"
+        }
+      ]
+    },
+    {
       "name": "hand_in_merged",
       "text": "The project's queue merged “登入頁” (t00001) as abc1234.",
       "said": {

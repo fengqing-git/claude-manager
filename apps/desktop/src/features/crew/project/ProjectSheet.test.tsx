@@ -95,6 +95,35 @@ describe('專案設定', () => {
   });
 });
 
+// 09JFB2J1: the person sets how many watches each goal's pilot keeps at once.
+describe('駕駛員同時等的條件', () => {
+  const most = () => screen.getByRole('textbox', { name: '每個目標同時等的條件上限' });
+
+  it('is thirty-two when the project says nothing, and steps from there', async () => {
+    const view = await open();
+    expect(most()).toHaveValue('32');
+    const row = most().closest('[data-limit]') as HTMLElement;
+    await view.user.click(within(row).getByRole('button', { name: /增加一個/ }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.updateProject', {
+        project: crewIds.app,
+        maxWatches: 33,
+      }),
+    );
+    await waitFor(async () => expect((await view.project()).maxWatches).toBe(33));
+    view.unmount();
+  });
+
+  it('goes no lower than eight', async () => {
+    const view = await open(undefined, (project) => {
+      project.maxWatches = 8;
+    });
+    const row = most().closest('[data-limit]') as HTMLElement;
+    expect(within(row).getByRole('button', { name: /減少一個/ })).toBeDisabled();
+    view.unmount();
+  });
+});
+
 describe('駕駛員開的目標', () => {
   const allowed = () => screen.getByRole('switch', { name: '駕駛員可以開新目標' });
   const most = () => screen.queryByRole('textbox', { name: '最多同時開著的目標' });

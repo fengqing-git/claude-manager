@@ -132,6 +132,7 @@ async fn a_goal_a_project_and_a_worker_say_what_pr9_added() {
     let text = is_kept(&shown);
     assert_eq!(shown.leads_open_goals, Some(false));
     assert_eq!(shown.max_open_goals, Some(5));
+    assert_eq!(shown.max_watches, Some(64));
     let names: Vec<_> = shown
         .read_folders
         .iter()

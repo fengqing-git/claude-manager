@@ -295,6 +295,8 @@
       "newsPaceNow": "每条消息一到就发给驾驶员",
       "newsPacePaced": "急事立刻发，提问每 {asks} 分钟、其他每 {minutes} 分钟最多一条",
       "newsPaceEven": "急事立刻发，其他每 {minutes} 分钟最多一条",
+      "watches": "每个目标同时等的条件上限",
+      "watchesAbout": "每个目标的驾驶员同时能等几个外部条件（时间、文件、日志里的字、后台作业），8 到 128 个。同一个条件再登记一次不会多占名额；成员自己的等待不算在内。",
       "handbook": "手册",
       "handbookAbout": "驾驶员每次接手都会先读。写做法与惯例，不放密码或密钥。",
       "handbookPlaceholder": "改动前先读哪些文档、怎么构建、哪些别碰…",

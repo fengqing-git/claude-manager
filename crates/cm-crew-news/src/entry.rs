@@ -69,6 +69,11 @@ static TASKS_WAIT: LazyLock<Regex> =
 static TASKS_GO_ON: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^Its tasks here go on by themselves: (.+)\.$"));
 static ROOM: LazyLock<Regex> = LazyLock::new(|| pattern(r"^Cards with room now: (.+)\.$"));
+/// The task a watch gave the pilot's words to, or why it could not.
+static SENT_TO: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Your message went to “(.*)” \(t[a-z0-9]{4,5}\)\.$"));
+static NOT_SENT: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Your message to t[a-z0-9]{4,5} was not sent: (.+)\.$"));
 
 pub(crate) fn entry(pieces: &[Piece]) -> Entry {
     let original = pieces
@@ -125,6 +130,8 @@ pub(crate) fn entry(pieces: &[Piece]) -> Entry {
             is_answer = named == Label::Answer;
         } else if is_answer && let Some(line) = quoted(&piece.text) {
             answer.push(line);
+        } else if let Some(part) = sent_part(&said, &piece.text) {
+            parts.push(part);
         } else if !read_line(&mut said, &piece.text) {
             parts.push(Part {
                 label: None,
@@ -179,6 +186,21 @@ fn first_label(said: &Said) -> Option<Label> {
         Said::RuleDecided { .. } => Some(Label::Rule),
         _ => None,
     }
+}
+
+/// What a watch did with the pilot's words: the task's title, or why they were not sent.
+fn sent_part(said: &Said, line: &str) -> Option<Part> {
+    if !matches!(said, Said::WatchMet | Said::WatchAgain { .. }) {
+        return None;
+    }
+    let (label, found) = match SENT_TO.captures(line) {
+        Some(found) => (Label::SentTo, found),
+        None => (Label::NotSent, NOT_SENT.captures(line)?),
+    };
+    Some(Part {
+        label: Some(label),
+        text: at(&found, 1).to_owned(),
+    })
 }
 
 /// A line of the daemon's own that says something of the news it follows.

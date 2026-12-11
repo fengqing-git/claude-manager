@@ -265,6 +265,8 @@ fn a_job_or_watch_that_was_stopped_is_not_called_lost_or_late() {
         is_cancelled: true,
         detail: Some("the person cancelled it; its time had not run out".into()),
         note: None,
+        times: None,
+        sent: None,
     };
     let (text, _) = worded([&job, &watch].into_iter(), 2, 3);
     assert!(text.contains("Job j1 was stopped:"), "{text}");

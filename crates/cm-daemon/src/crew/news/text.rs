@@ -425,15 +425,11 @@ fn entry(news: &News, boundary: &str) -> String {
             is_cancelled,
             detail,
             note,
+            times,
+            sent,
         } => {
-            let (how, next) = match (met, is_cancelled) {
-                (true, _) => ("happened", "act on it."),
-                (false, true) => (
-                    "ended: the person cancelled it",
-                    "go on without it, or ask them if you cannot.",
-                ),
-                (false, false) => ("did not happen in time", "act on it."),
-            };
+            let (how, next) = watch::how(*met, *is_cancelled, *times);
+            let sent = sent.as_ref().map(watch::sent).unwrap_or_default();
             let words: String = [
                 ("Watched", Some(what)),
                 ("Seen", detail.as_ref().filter(|_| !is_cancelled)),
@@ -447,7 +443,7 @@ fn entry(news: &News, boundary: &str) -> String {
                 ))
             })
             .collect();
-            format!("What you watch ({watch}) {how}.{words}\nNext: {next}")
+            format!("What you watch ({watch}) {how}.{sent}{words}\nNext: {next}")
         }
         News::HandIn {
             task,
@@ -748,3 +744,4 @@ mod samples;
 mod script;
 #[cfg(test)]
 mod tests;
+mod watch;

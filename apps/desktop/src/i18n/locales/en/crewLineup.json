@@ -295,6 +295,8 @@
       "newsPaceNow": "Each piece of news goes to the pilot as it comes",
       "newsPacePaced": "Urgent news at once, questions at most every {asks} min, the rest every {minutes} min",
       "newsPaceEven": "Urgent news at once, the rest at most every {minutes} min",
+      "watches": "Most watches per goal at once",
+      "watchesAbout": "How many outside conditions (a time, a file, a line in a log, a job) each goal’s pilot waits for at once, 8 to 128. The same one asked for again takes no other place; members’ own waits don’t count.",
       "handbook": "Handbook",
       "handbookAbout": "The pilot reads it each time it takes over. Ways of working only — no passwords or keys.",
       "handbookPlaceholder": "What to read first, how to build, what not to touch…",

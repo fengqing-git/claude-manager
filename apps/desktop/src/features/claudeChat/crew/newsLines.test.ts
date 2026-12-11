@@ -1,7 +1,7 @@
 import lines from '@newsLines';
 import { describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
-import { type NewsSaid, namedCount, newsLines } from './newsLines';
+import { type NewsLabel, type NewsSaid, namedCount, newsLines } from './newsLines';
 import { newsSentences } from './newsWords';
 
 const told = (...entries: string[]) => `${lines.head}\n${entries.join('\n\n')}\n`;
@@ -159,6 +159,9 @@ describe('news in the person’s language', () => {
       ],
     ],
     ['chats_busy', ['協作用的對話都在使用中，3 個任務排隊等候']],
+    ['watch_met_sent', ['駕駛員在等的事發生了']],
+    ['watch_again', ['駕駛員持續在等的事發生了（目前第 3 次），會繼續等']],
+    ['watch_ended', ['駕駛員持續在等的事到了時限，不再等了，期間發生 1 次']],
     ['paused', ['你暫停了所有工作']],
     ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
     ['merges_rest', ['駕駛員的合併在背景做完了：其餘 2 個任務中有 1 個已合併']],
@@ -173,6 +176,23 @@ describe('news in the person’s language', () => {
   it('sets a Latin name apart and steps a title’s own quotes down', () => {
     const asked: NewsSaid = { kind: 'question', member: 'Codex', title: '改「登入」頁' };
     expect(newsSentences(asked, t, clock)).toEqual(['Codex 對「改『登入』頁」有個問題']);
+  });
+
+  // SRPTGR5E: a watch sends the pilot's words as it holds; the person reads where they went.
+  it('names each kind of words that came with the news in every language', () => {
+    const labels = new Set(
+      lines.entries.flatMap((entry) =>
+        entry.parts.flatMap((part) => (part.label ? [part.label as NewsLabel] : [])),
+      ),
+    );
+    expect(labels).toContain('sentTo');
+    expect(labels).toContain('notSent');
+    for (const language of ['en', 'zh-TW', 'zh-CN', 'ja']) {
+      const each = i18n.getFixedT(language);
+      for (const label of labels) {
+        expect(each(`crew.news.label.${label}`), `${language} ${label}`).not.toMatch(/crew\.news/);
+      }
+    }
   });
 
   it('has a sentence for every kind the daemon says', () => {

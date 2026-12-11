@@ -224,9 +224,9 @@ pub use crew_tasks::{
     is_crew_task_id,
 };
 pub use crew_waits::{
-    CrewCondition, CrewWatch, CrewWatchState, CrewWatchTarget, DEFAULT_CREW_WATCH_HOURS,
-    MAX_CREW_WATCH_FILES, MAX_CREW_WATCH_HOURS, MAX_CREW_WATCH_NOTE_CHARS,
-    MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES,
+    CrewCondition, CrewWatch, CrewWatchState, CrewWatchTarget, DEFAULT_CREW_WATCH_EVERY_MINUTES,
+    DEFAULT_CREW_WATCH_HOURS, DEFAULT_CREW_WATCHES, MAX_CREW_WATCH_FILES, MAX_CREW_WATCH_HOURS,
+    MAX_CREW_WATCH_NOTE_CHARS, MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES, MIN_CREW_WATCHES,
 };
 pub use delivery::{DeliveryState, DeliveryUpdate};
 pub use desktop_app::{

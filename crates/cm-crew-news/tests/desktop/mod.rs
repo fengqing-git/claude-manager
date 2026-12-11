@@ -131,6 +131,8 @@ pub fn said_json(said: &Said) -> Value {
         Said::WatchMet => object("watchMet", Vec::new()),
         Said::WatchCancelled => object("watchCancelled", Vec::new()),
         Said::WatchMissed => object("watchMissed", Vec::new()),
+        Said::WatchAgain { count } => object("watchAgain", vec![("count", some(*count))]),
+        Said::WatchEnded { count } => object("watchEnded", vec![("count", some(*count))]),
         Said::HandInMerged { title, commit } => object(
             "handInMerged",
             vec![
@@ -243,6 +245,8 @@ fn label(label: Label) -> &'static str {
         Label::Watched => "watched",
         Label::Seen => "seen",
         Label::Note => "note",
+        Label::SentTo => "sentTo",
+        Label::NotSent => "notSent",
         Label::Step => "step",
         Label::Files => "files",
         Label::Reason => "reason",

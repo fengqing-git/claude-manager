@@ -85,6 +85,7 @@ fn state(goals: &[&str], tasks: Vec<Task>, ask_before_landing: bool) -> State {
                 leads_open_goals: true,
                 max_open_goals: 12,
                 news_minutes: 5,
+                max_watches: 32,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

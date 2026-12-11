@@ -193,6 +193,21 @@ describe('a project’s settings', () => {
       client.call('crew.updateProject', { project, newsMinutes: 61 }),
     ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
   });
+
+  // 09JFB2J1: how many watches a goal's pilot keeps at once is the person's to set.
+  it('keeps how many watches a pilot may keep within bounds', async () => {
+    const { client } = connect();
+    for (const maxWatches of [8, 128]) {
+      const changed = await client.call('crew.updateProject', { project, maxWatches });
+      expect(changed.maxWatches).toBe(maxWatches);
+    }
+    const range = { field: 'maxWatches', reason: 'range', limit: '128' };
+    for (const maxWatches of [7, 129]) {
+      await expect(
+        client.call('crew.updateProject', { project, maxWatches }),
+      ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
+    }
+  });
 });
 
 describe('a goal’s handover page', () => {
