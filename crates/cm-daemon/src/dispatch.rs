@@ -551,6 +551,9 @@ async fn run(
         Call::CrewRemoveWorktree(params) => {
             reply::<method::CrewRemoveWorktree>(crew::remove_worktree(daemon, params).await)
         }
+        Call::CrewClearClosedWorktrees(params) => reply::<method::CrewClearClosedWorktrees>(
+            crew::clear_closed_worktrees(daemon, params).await,
+        ),
         Call::CrewWatches(params) => {
             reply::<method::CrewWatches>(crew::watches(daemon, params).await)
         }

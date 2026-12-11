@@ -168,6 +168,52 @@ pub struct CrewWorktrees {
     pub is_measuring: bool,
 }
 
+/// `crew.clearClosedWorktrees`: what clearing the worktrees of a project's closed tasks came to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewClearedWorktrees {
+    pub removed: u32,
+    /// Those that stay, at most [`MAX_CREW_WORKTREES`].
+    pub kept: Vec<CrewKeptWorktree>,
+    /// How many stay in all.
+    pub kept_total: u32,
+    /// The project's worktrees now.
+    pub worktrees: CrewWorktrees,
+}
+
+/// A closed task's worktree that stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewKeptWorktree {
+    pub path: String,
+    pub task: String,
+    pub title: String,
+    pub why: CrewWorktreeStays,
+    /// With `other`: what Claude Manager or git said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewWorktreeStays {
+    /// Kept when its task was closed.
+    Kept,
+    /// The project keeps the worktrees of merged tasks.
+    KeepsMerged,
+    /// It has changes that are not committed.
+    Uncommitted,
+    /// Its branch has commits the goal's branch lacks.
+    Unmerged,
+    /// Another task works there, or its task is open again.
+    InUse,
+    Other,
+}
+
 /// `crew.removeWorktree`: the person removes one by hand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

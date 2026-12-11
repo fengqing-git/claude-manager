@@ -77,6 +77,7 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewClearedWorktrees,
   CrewDashboard,
   CrewDashboardQuery,
   CrewDecisionPage,
@@ -608,6 +609,8 @@ export interface Methods {
   /** Every crew worktree of a project, with its size. */
   'crew.worktrees': { params: CrewProjectTarget; result: CrewWorktrees };
   'crew.removeWorktree': { params: RemoveCrewWorktree; result: CrewWorktrees };
+  /** Removes closed tasks' worktrees whose work is committed and merged; the rest say why. */
+  'crew.clearClosedWorktrees': { params: CrewProjectTarget; result: CrewClearedWorktrees };
   /** Pending watches and waits, and the latest ended; `crew.watch` keeps them current. */
   'crew.watches': { params: CrewProjectTarget; result: CrewWatch[] };
   'crew.cancelWatch': { params: CrewWatchTarget; result: CrewWatch };
@@ -909,6 +912,7 @@ export const PROTOCOL_METHODS = [
   'crew.handIn',
   'crew.worktrees',
   'crew.removeWorktree',
+  'crew.clearClosedWorktrees',
   'crew.watches',
   'crew.cancelWatch',
   'crew.jobs',

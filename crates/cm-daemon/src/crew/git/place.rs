@@ -299,7 +299,7 @@ impl LinuxRepos {
     }
 
     /// The turn to make a worktree: one at a time in a repository.
-    async fn turn(&self, repository: &Path) -> Turn {
+    pub(super) async fn turn(&self, repository: &Path) -> Turn {
         let mut waiting = match self.team.worktrees().try_turn(repository) {
             Ok(turn) => return turn,
             Err(waiting) => waiting,

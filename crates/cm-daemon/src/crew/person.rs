@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use cm_proto::{
     AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup, ApproveCrewCommand, ChangeCrewHandIn,
-    CloseCrewTask, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewGoal, CrewGoalTarget,
-    CrewHandbook, CrewLineup, CrewLineupTarget, CrewMerge, CrewSent, CrewSpeaker, CrewTask,
-    CrewTaskTarget, CrewWorktrees, ForkCrewTask, GiveCrewFolder, MergeCrewTasks, MoveCrewTask,
-    RemoveCrewWorktree, SendBackCrewReview, SendCrewTask, SetCrewHandbook, TeamActor,
+    CloseCrewTask, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewClearedWorktrees, CrewGoal,
+    CrewGoalTarget, CrewHandbook, CrewLineup, CrewLineupTarget, CrewMerge, CrewProjectTarget,
+    CrewSent, CrewSpeaker, CrewTask, CrewTaskTarget, CrewWorktrees, ForkCrewTask, GiveCrewFolder,
+    MergeCrewTasks, MoveCrewTask, RemoveCrewWorktree, SendBackCrewReview, SendCrewTask,
+    SetCrewHandbook, TeamActor,
 };
 use cm_store::FolderRecord;
 
@@ -183,6 +184,17 @@ pub(crate) async fn remove_worktree(
 ) -> Result<CrewWorktrees, ApiError> {
     let removing = Arc::clone(crew);
     finish(crew, async move { removing.remove_worktree(params).await }).await
+}
+
+pub(crate) async fn clear_closed_worktrees(
+    crew: &Arc<Crew>,
+    params: CrewProjectTarget,
+) -> Result<CrewClearedWorktrees, ApiError> {
+    let clearing = Arc::clone(crew);
+    finish(crew, async move {
+        clearing.clear_closed_worktrees(&params.project).await
+    })
+    .await
 }
 
 pub(crate) async fn answer_ask(

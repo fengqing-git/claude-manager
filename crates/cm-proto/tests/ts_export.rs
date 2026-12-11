@@ -391,6 +391,9 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewWorktreeEntry>(&config, write);
     export::<cm_proto::CrewWorktrees>(&config, write);
     export::<cm_proto::RemoveCrewWorktree>(&config, write);
+    export::<cm_proto::CrewWorktreeStays>(&config, write);
+    export::<cm_proto::CrewKeptWorktree>(&config, write);
+    export::<cm_proto::CrewClearedWorktrees>(&config, write);
     export::<cm_proto::CrewDiffStatus>(&config, write);
     export::<cm_proto::CrewDiffFile>(&config, write);
     export::<cm_proto::CrewDiffHunk>(&config, write);

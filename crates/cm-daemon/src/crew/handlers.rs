@@ -5,16 +5,16 @@ use std::sync::Arc;
 use cm_proto::{
     AddCrewMember, AddTeamImage, AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup,
     ApproveCrewCommand, ChangeCrewHandIn, CloseCrewTask, CrewAskTarget, CrewBatch,
-    CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewGoal, CrewGoalTarget, CrewHandbook,
-    CrewHandover, CrewInbox, CrewJob, CrewJobTarget, CrewLineup, CrewLineupQuery, CrewLineupTarget,
-    CrewMachines, CrewMemberTarget, CrewMerge, CrewOldWorktrees, CrewProject, CrewProjectTarget,
-    CrewSent, CrewTask, CrewTaskDetail, CrewTaskDiff, CrewTaskDiffQuery, CrewTaskPage,
-    CrewTaskTarget, CrewTasksQuery, CrewWatch, CrewWatchTarget, CrewWorker, CrewWorktrees,
-    EndTeamRest, FolderView, ForkCrewTask, GiveCrewFolder, HoldCrewMember, HostUsage,
-    MergeCrewTasks, MoveCrewMember, MoveCrewTask, NewCrewProject, OpenCrewGoal, RemoveCrewWorktree,
-    SendBackCrewReview, SendCrewGoal, SendCrewTask, SetCrewHandbook, SetCrewMemberImage,
-    StartCrewGoal, TeamImageAdded, TeamRoleImage, TeamTranscript, TeamTranscriptQuery,
-    TeamsPauseState, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject,
+    CrewBatchOutcome, CrewClearedWorktrees, CrewDigest, CrewDigestQuery, CrewGoal, CrewGoalTarget,
+    CrewHandbook, CrewHandover, CrewInbox, CrewJob, CrewJobTarget, CrewLineup, CrewLineupQuery,
+    CrewLineupTarget, CrewMachines, CrewMemberTarget, CrewMerge, CrewOldWorktrees, CrewProject,
+    CrewProjectTarget, CrewSent, CrewTask, CrewTaskDetail, CrewTaskDiff, CrewTaskDiffQuery,
+    CrewTaskPage, CrewTaskTarget, CrewTasksQuery, CrewWatch, CrewWatchTarget, CrewWorker,
+    CrewWorktrees, EndTeamRest, FolderView, ForkCrewTask, GiveCrewFolder, HoldCrewMember,
+    HostUsage, MergeCrewTasks, MoveCrewMember, MoveCrewTask, NewCrewProject, OpenCrewGoal,
+    RemoveCrewWorktree, SendBackCrewReview, SendCrewGoal, SendCrewTask, SetCrewHandbook,
+    SetCrewMemberImage, StartCrewGoal, TeamImageAdded, TeamRoleImage, TeamTranscript,
+    TeamTranscriptQuery, TeamsPauseState, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject,
 };
 
 use super::person;
@@ -380,6 +380,13 @@ pub(crate) async fn remove_worktree(
     params: RemoveCrewWorktree,
 ) -> Result<CrewWorktrees, ApiError> {
     person::remove_worktree(crew(daemon)?, params).await
+}
+
+pub(crate) async fn clear_closed_worktrees(
+    daemon: &Arc<Daemon>,
+    params: CrewProjectTarget,
+) -> Result<CrewClearedWorktrees, ApiError> {
+    person::clear_closed_worktrees(crew(daemon)?, params).await
 }
 
 pub(crate) async fn watches(

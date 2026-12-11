@@ -2,6 +2,8 @@
 // The test Linux runs git and Mac paths.
 #![cfg(unix)]
 
+mod asides;
+mod clear;
 mod fork;
 mod starts;
 mod sweep;

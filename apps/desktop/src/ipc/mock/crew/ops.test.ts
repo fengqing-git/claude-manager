@@ -91,6 +91,22 @@ describe('every newer state', () => {
     expect(left.items.map((item) => item.path)).not.toContain(unknown);
   });
 
+  it('clears the closed tasks’ worktrees that may go, and says why the rest stay', async () => {
+    const { client } = connect({ showcase: true });
+    await client.call('crew.handIn', { task: 'th0001', step: 'mark_merged' });
+    const { items } = await client.call('crew.worktrees', { project });
+    const merged = items.filter((item) => item.state === 'merged').map((item) => item.path);
+    expect(merged.length).toBeGreaterThan(0);
+    const kept = items.filter((item) => item.state === 'kept').map((item) => item.path);
+    const cleared = await client.call('crew.clearClosedWorktrees', { project });
+    expect(cleared.removed).toBe(merged.length);
+    expect(cleared.kept.map((each) => [each.path, each.why])).toEqual(
+      kept.map((path) => [path, 'kept']),
+    );
+    const left = cleared.worktrees.items.map((item) => item.path);
+    for (const path of merged) expect(left).not.toContain(path);
+  });
+
   it('sends a review back and takes an answer once', async () => {
     const { client } = connect({ showcase: true });
     const author = await client.call('crew.sendBack', { task: 'th0012' });

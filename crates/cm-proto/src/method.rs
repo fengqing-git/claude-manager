@@ -49,7 +49,9 @@ use crate::crew_asks::{
 use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
-use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
+use crate::crew_handin::{
+    ChangeCrewHandIn, CrewClearedWorktrees, CrewWorktrees, RemoveCrewWorktree,
+};
 use crate::crew_handover::CrewHandover;
 use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
@@ -565,6 +567,9 @@ methods! {
     /// Every crew worktree of a project, with its size.
     "crew.worktrees" => CrewWorktreesGet(CrewProjectTarget) -> CrewWorktrees;
     "crew.removeWorktree" => CrewRemoveWorktree(RemoveCrewWorktree) -> CrewWorktrees;
+    /// Removes the worktrees of the project's closed tasks whose work is all committed and
+    /// merged; every one kept on purpose, or in any doubt, stays and says why.
+    "crew.clearClosedWorktrees" => CrewClearClosedWorktrees(CrewProjectTarget) -> CrewClearedWorktrees;
     /// The project's watches and members' waits, pending ones and the latest ended; `crew.watch`
     /// keeps them current.
     "crew.watches" => CrewWatches(CrewProjectTarget) -> Vec<CrewWatch>;

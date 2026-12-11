@@ -2,7 +2,7 @@
 // jobs, machines, handover pages, asks, approvals and reviews (docs/crew.md). The refusal
 // reasons are those the daemon uses.
 import { toApiError } from '../../errors';
-import type { CrewGoal, CrewTask } from '../../types';
+import type { CrewGoal, CrewKeptWorktree, CrewTask } from '../../types';
 import { decisionsOf, recordDecision } from './decisions';
 import { withDisks } from './disks';
 import { handoverOf, keepAnswer } from './handover';
@@ -158,6 +158,20 @@ export function opsHandlers(crew: CrewState) {
       }
       crew.removedWorktrees.add(path);
       return worktreesOf(crew, project);
+    },
+    'crew.clearClosedWorktrees': ({ project }) => {
+      const kept: CrewKeptWorktree[] = [];
+      let removed = 0;
+      for (const item of worktreesOf(crew, project).items) {
+        if (item.state === 'merged') {
+          crew.removedWorktrees.add(item.path);
+          removed += 1;
+        } else if (item.state === 'kept' && item.task) {
+          const title = item.title ?? item.task;
+          kept.push({ path: item.path, task: item.task, title, why: 'kept' });
+        }
+      }
+      return { removed, kept, keptTotal: kept.length, worktrees: worktreesOf(crew, project) };
     },
     'crew.watches': ({ project }) => copy(crew.watches.filter((each) => each.project === project)),
     'crew.cancelWatch': ({ watch: id }) => {

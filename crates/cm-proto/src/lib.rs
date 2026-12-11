@@ -171,10 +171,10 @@ pub use crew_diff::{
 pub use crew_disks::{CrewDisk, MAX_CREW_DISKS};
 pub use crew_flow::{CrewBranchHealth, CrewBranchState, CrewFlow, CrewFlowStage, CrewFlowStep};
 pub use crew_handin::{
-    ChangeCrewHandIn, CrewHandIn, CrewHandInCommands, CrewHandInState, CrewHandInStep,
-    CrewWorktreeEntry, CrewWorktreeState, CrewWorktrees, MAX_CREW_COMMAND_CHARS,
-    MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_WORKTREES,
-    RemoveCrewWorktree,
+    ChangeCrewHandIn, CrewClearedWorktrees, CrewHandIn, CrewHandInCommands, CrewHandInState,
+    CrewHandInStep, CrewKeptWorktree, CrewWorktreeEntry, CrewWorktreeState, CrewWorktreeStays,
+    CrewWorktrees, MAX_CREW_COMMAND_CHARS, MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_SPARE_WORKTREES,
+    MAX_CREW_WORKTREES, RemoveCrewWorktree,
 };
 pub use crew_handover::{
     CrewHandover, CrewHandoverAnswer, CrewHandoverMerge, CrewHandoverNote, CrewHandoverPlan,
