@@ -148,7 +148,8 @@
         "context_full": "對話太長，接不下去",
         "disk_full": "磁碟空間滿了",
         "network": "網路連不上",
-        "signed_out": "帳號已登出"
+        "signed_out": "帳號已登出",
+        "open_files": "開啟的檔案太多"
       }
     },
     "question": {

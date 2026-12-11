@@ -13,6 +13,7 @@ use super::overview::{CrewChange, CrewOverview};
 use super::project::CrewProject;
 use super::task::{CrewQuestion, CrewTask, CrewTaskDetail, CrewTaskPage};
 use super::task_act::{CrewMerge, CrewMerges, CrewSent};
+use super::task_notes::CrewStopCause;
 use super::waits::{CrewCondition, CrewWatch, CrewWatches};
 use super::words::CrewHandoverCause;
 use super::worker::{CrewQuota, CrewStanding, CrewWorker};
@@ -122,6 +123,11 @@ impl ForCrew2Phone for CrewTask {
         }
         if let Some(condition) = self.wait.as_mut().and_then(|wait| wait.condition.as_mut()) {
             condition.for_crew2_phone();
+        }
+        if let Some(stop) = &mut self.stop {
+            stop.cause = stop
+                .cause
+                .filter(|cause| *cause != CrewStopCause::OpenFiles);
         }
     }
 }

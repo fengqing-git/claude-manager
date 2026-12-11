@@ -512,6 +512,8 @@ pub enum CrewStopCause {
     DiskFull,
     Network,
     SignedOut,
+    /// Its account's Linux has as many files open in shared folders at once as it may.
+    OpenFiles,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

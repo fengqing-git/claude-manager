@@ -229,6 +229,29 @@ async fn a_phone_with_crew2_alone_reads_none_of_it() {
     );
 }
 
+/// 2147D2GJ: a stop for files open says so to a phone with `crew3`; one with `crew2` alone
+/// reads the stop and its words without it.
+#[tokio::test]
+async fn a_stop_for_files_open_names_its_cause_to_a_phone_with_crew3_alone() {
+    let (_fixture, mut view) = viewing().await;
+    let mut task = sample::task_json("t1a2b3", "stopped", "you");
+    task["stop"] = json!({
+        "reason": "cannot_start", "detail": "fatal: Too many open files", "cause": "open_files",
+    });
+    let task: cm_proto::CrewTask = local(task);
+    let stop = view.task(&task).stop.expect("a stop");
+    assert_eq!(stop.cause, Some(phone::CrewStopCause::OpenFiles));
+    view.see(Sight {
+        crew2: true,
+        crew3: false,
+    });
+    let stop = view.task(&task).stop.expect("a stop");
+    assert_eq!(
+        (stop.cause, stop.detail.as_deref()),
+        (None, Some("fatal: Too many open files"))
+    );
+}
+
 #[tokio::test]
 async fn a_handover_page_holds_a_pilots_notes_without_secrets() {
     let (_fixture, view) = viewing().await;

@@ -102,7 +102,7 @@ same! {
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
     question_kind: CrewQuestionKind => CrewQuestionKind { Permission Plan Terminal Command }
     stop_cause: CrewStopCause => CrewStopCause {
-        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut
+        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut OpenFiles
     }
     standing: CrewStanding => CrewReportStanding {
         Done Unverified WaitingExternal NeedsDecision Failed

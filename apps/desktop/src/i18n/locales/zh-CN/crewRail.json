@@ -148,7 +148,8 @@
         "context_full": "对话太长，接不下去",
         "disk_full": "磁盘空间满了",
         "network": "网络连不上",
-        "signed_out": "账号已登出"
+        "signed_out": "账号已登出",
+        "open_files": "打开的文件太多"
       }
     },
     "question": {

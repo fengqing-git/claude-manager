@@ -148,7 +148,8 @@
         "context_full": "Its conversation grew too long",
         "disk_full": "The disk is full",
         "network": "The network is out of reach",
-        "signed_out": "Signed out"
+        "signed_out": "Signed out",
+        "open_files": "Too many files open"
       }
     },
     "question": {
