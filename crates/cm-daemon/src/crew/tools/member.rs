@@ -185,7 +185,7 @@ impl Crew {
             reminded: None,
             script,
         };
-        self.apply_with(id, Event::Ask(asked), |task| {
+        self.apply_with(id, Event::Ask(Box::new(asked)), |task| {
             task.live.reported = None;
             task.live.is_held_open = false;
         })
