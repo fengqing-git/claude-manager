@@ -5,6 +5,7 @@
 //! only those that have not ended when the person set a number, which also counts 協作's work
 //! (`Census`).
 
+use std::path::Path;
 use std::time::Duration;
 
 use cm_chat::wire::{BridgeCommand, BridgeMessage, RepoState, WorktreeMessage};
@@ -122,7 +123,7 @@ pub(super) async fn check(
         return Err(problem);
     }
     if request.is_worktree
-        && (request.folder.is_none() || folder == live.host.cwd)
+        && (request.folder.is_none() || plain(&folder) == plain(&live.host.cwd))
         && repo_state(live)
             .await
             .is_some_and(|state| state != RepoState::Ready)
@@ -153,50 +154,50 @@ pub(super) async fn folder_for(
     let Some(guest) = guest else {
         return Some(cwd);
     };
-    let mapped = host_path(&guest, &cwd);
-    let trimmed = mapped.trim_end_matches(['/', '\\']);
-    let folder = if trimmed.is_empty() { "/" } else { trimmed };
-    if is_within(folder, &cwd) {
-        return Some(folder.to_owned());
+    let folder = host_path(&guest, &cwd);
+    if is_within(&folder, &cwd) {
+        return Some(folder);
     }
     service
         .surroundings
         .archive
-        .start_folder(live.host.instance, folder)
+        .start_folder(live.host.instance, &folder)
         .await
         .ok()
 }
 
-/// A Linux path as this computer names it: unchanged on the Mac, `/mnt/cm-host/c/…` → `C:\…`
-/// when the parent's folder is a Windows path. One that would climb stays as it is.
+/// A Linux folder as this computer names it, with no separator at its end but a root's own:
+/// unchanged on the Mac, `/mnt/cm-host/c/…` → `C:\…` when the parent's folder is a Windows
+/// path, with `\\?\` before it or not. One that would climb stays as it is.
 fn host_path(guest: &str, cwd: &str) -> String {
-    let is_windows = cwd.as_bytes().get(1) == Some(&b':')
-        && cwd.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
-    let Some(rest) = guest.strip_prefix("/mnt/cm-host/").filter(|_| is_windows) else {
-        return guest.to_owned();
+    let guest = match guest.trim_end_matches(['/', '\\']) {
+        "" => "/",
+        trimmed => trimmed,
     };
-    let mut parts = rest
-        .split(['/', '\\'])
-        .filter(|part| !part.is_empty() && *part != ".");
-    let Some(drive) = parts
-        .next()
-        .filter(|drive| drive.len() == 1 && drive.chars().all(|char| char.is_ascii_lowercase()))
-    else {
-        return guest.to_owned();
-    };
-    let parts: Vec<&str> = parts.collect();
-    if parts.contains(&"..") {
-        return guest.to_owned();
+    let is_windows =
+        matches!(plain(cwd).as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic());
+    if is_windows && let Some(path) = cm_model::windows_host_path(guest) {
+        return path;
     }
-    format!("{}:\\{}", drive.to_ascii_uppercase(), parts.join("\\"))
+    guest.to_owned()
 }
 
+/// Whether `path` is `folder` or inside it, with `\\?\` before either or not.
 fn is_within(path: &str, folder: &str) -> bool {
+    let (path, folder) = (plain(path), plain(folder));
     let folder = folder.trim_end_matches(['/', '\\']);
     path == folder
         || path
             .strip_prefix(folder)
             .is_some_and(|rest| rest.starts_with(['/', '\\']))
+}
+
+/// `path` without the `\\?\` that Windows puts before a drive path it resolves, as the
+/// parent's folder has it.
+fn plain(path: &str) -> String {
+    cm_platform::without_verbatim_prefix(Path::new(path))
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Whether the parent's folder has a git repository with a commit, as its plugin says; none
