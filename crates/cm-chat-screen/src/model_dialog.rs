@@ -10,7 +10,8 @@ use crate::js_text;
 /// The rows `modelDialog.ts` reads.
 pub const TAIL_ROWS: usize = 40;
 const TITLE: &str = "Select model";
-const FOOTER_END: &str = "Esc to cancel";
+/// In lower case: `Esc to cancel` until 2.1.340, `esc to cancel` since 2.1.341.
+const FOOTER_END: &str = "esc to cancel";
 
 static ROW: LazyLock<Regex> =
     LazyLock::new(|| js_text::regex(r"^[{S}]*(?:❯[{S}]*)?[0-9]+\.[{S}]+([^{S}]{D}*)$"));
@@ -43,15 +44,15 @@ pub fn is_open(tail: &str) -> bool {
 }
 
 /// Whether the dialog is what the terminal ends with: its title in `tail` and its footer, which
-/// ends `Esc to cancel`, the last row. Stricter than `is_open`, which a title left in the
-/// history above a closed dialog also passes.
+/// ends `Esc to cancel` in either case, at the bottom. Stricter than `is_open`, which a title left
+/// in the history above a closed dialog also passes.
 pub fn is_drawn(tail: &str) -> bool {
-    let last = tail
-        .split('\n')
-        .rev()
-        .map(js_text::trim)
-        .find(|row| !row.is_empty());
-    is_open(tail) && last.is_some_and(|row| row.ends_with(FOOTER_END))
+    let mut rows = js_text::trim(tail).rsplit('\n').map(js_text::trim);
+    let last = rows.next().unwrap_or_default();
+    // A narrow terminal may have wrapped the footer inside these very words.
+    let before_last = rows.next().unwrap_or_default();
+    let bottom = format!("{before_last} {last}").to_ascii_lowercase();
+    is_open(tail) && bottom.ends_with(FOOTER_END)
 }
 
 /// Whether a `Screen::fresh_tail` holds the dialog's title. `parse_model_dialog` reads only from
@@ -142,7 +143,11 @@ pub fn parse_model_dialog(screen: &str) -> Vec<ModelChoice> {
 }
 
 #[cfg(test)]
+mod screens;
+
+#[cfg(test)]
 mod tests {
+    use super::screens::{V2_1_341, V2_1_346, V2_1_346_NARROW};
     use super::*;
 
     fn choice(value: &str, name: &str, description: Option<&str>) -> ModelChoice {
@@ -178,6 +183,73 @@ mod tests {
         assert!(is_open(closed));
         assert!(!is_drawn(closed));
         assert!(!is_drawn(" Esc to cancel"));
+    }
+
+    #[test]
+    fn tells_a_drawn_dialog_by_its_footer_in_either_case() {
+        assert!(is_drawn(SCREEN), "until 2.1.340");
+        assert!(is_drawn(V2_1_341), "since 2.1.341");
+        assert!(is_drawn(V2_1_346));
+        assert!(is_drawn(&format!("{V2_1_346}\n\n")));
+        let closed = " Select model\n  ⎿  Kept model as Sonnet 5.5\n\n╭───╮\n│ > │\n╰───╯";
+        assert!(!is_drawn(closed));
+        assert!(!is_drawn(" esc to cancel"), "no title");
+    }
+
+    #[test]
+    fn tells_a_drawn_dialog_by_a_footer_the_terminal_wrapped() {
+        assert!(is_drawn(V2_1_346_NARROW));
+        let (above, footer) = V2_1_346.rsplit_once("\n  ").expect("a footer");
+        for (at, _) in footer.match_indices(' ') {
+            let (first, rest) = footer.split_at(at);
+            let wrapped = format!("{above}\n  {first}\n {rest}");
+            assert!(is_drawn(&wrapped), "{wrapped}");
+        }
+        assert!(!is_drawn(" Select model\n enter to save · esc to"));
+        assert!(!is_drawn(" Select model\n esc to\n\n cancel"));
+    }
+
+    #[test]
+    fn reads_the_models_of_the_recorded_dialogs() {
+        assert_eq!(
+            parse_model_dialog(V2_1_341),
+            [
+                choice("opus", "Opus 5.5", Some("Best for everyday, complex tasks")),
+                choice(
+                    "fable",
+                    "Fable 5.2",
+                    Some("Most capable for your hardest and longest-running tasks")
+                ),
+                choice("sonnet", "Sonnet 5.5", Some("Efficient for routine tasks")),
+                choice("haiku", "Haiku 5.5", Some("Fastest for quick answers")),
+            ]
+        );
+        assert_eq!(
+            parse_model_dialog(V2_1_346),
+            [
+                choice(
+                    "opus",
+                    "Opus 5.5",
+                    Some("For complex work and everyday tasks")
+                ),
+                choice("fable", "Fable 5.2", Some("For your toughest challenges")),
+                choice(
+                    "sonnet",
+                    "Sonnet 5.5",
+                    Some("Most efficient for simpler tasks")
+                ),
+                choice("haiku", "Haiku 5.5", Some("Fastest for quick answers")),
+            ]
+        );
+        assert_eq!(
+            parse_model_dialog(V2_1_346_NARROW),
+            [
+                choice("opus", "Opus 5.5", None),
+                choice("fable", "Fable 5.2", None),
+                choice("sonnet", "Sonnet 5.5", None),
+                choice("haiku", "Haiku 5.5", None),
+            ]
+        );
     }
 
     #[test]
