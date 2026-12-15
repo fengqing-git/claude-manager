@@ -1,0 +1,229 @@
+{
+  "store": {
+    "title": "ストア",
+    "sidebar": {
+      "updates": "ストア、{count, plural, other {# 件のプラグインを更新できます}}"
+    },
+    "tabs": {
+      "explore": "見つける",
+      "installed": "インストール済み",
+      "updates": "{count, plural, other {# 件の更新}}"
+    },
+    "search": {
+      "label": "プラグインを検索",
+      "placeholder": "プラグインを検索",
+      "clear": "検索をクリア"
+    },
+    "categories": {
+      "label": "カテゴリ",
+      "all": "すべて",
+      "productivity": "効率化",
+      "chat": "会話の強化",
+      "accounts": "アカウントと使用量",
+      "network": "プロキシとネットワーク",
+      "developer-tools": "開発ツール",
+      "data": "データとエクスポート",
+      "appearance": "外観テーマ",
+      "collaboration": "チームでの協働"
+    },
+    "sort": {
+      "label": "並べ替え",
+      "button": "並べ替え：{sort}",
+      "popular": "人気順",
+      "new": "新着順",
+      "rating": "評価の高い順"
+    },
+    "featured": {
+      "title": "ピックアップ",
+      "eyebrow": {
+        "official": "公式プラグイン",
+        "partner": "パートナー提供",
+        "regular": "人気"
+      }
+    },
+    "list": {
+      "loading": "プラグインを読み込み中",
+      "noResults": "「{query}」に一致するプラグインはありません",
+      "noResultsHint": "別のキーワードで検索してください。",
+      "emptyCategory": "このカテゴリにはまだプラグインがありません",
+      "showAll": "すべてのプラグインを表示",
+      "failed": "プラグインを読み込めません",
+      "results": "検索結果",
+      "popular": "人気のプラグイン",
+      "newest": "新着のプラグイン",
+      "topRated": "評価の高いプラグイン",
+      "count": "{count, plural, other {# 件}}",
+      "loadingMore": "さらに読み込み中",
+      "moreFailed": "これ以上読み込めませんでした",
+      "plugins": "{count, plural, other {# 件のプラグイン}}",
+      "installed": "{count, plural, other {# 件インストール済み}}"
+    },
+    "empty": {
+      "title": "ストアにはまだプラグインがありません",
+      "hint": "最初のプラグインが公開されると、ここに表示されます。"
+    },
+    "offline": {
+      "title": "ストアに接続できません",
+      "hint": "ネットワーク接続を確認してから、もう一度お試しください。"
+    },
+    "meta": {
+      "installs": "{count, plural, other {{shown} 回インストール}}"
+    },
+    "rating": {
+      "none": "まだ評価はありません",
+      "summary": "星 {average}、{count, plural, other {# 件の評価}}"
+    },
+    "get": {
+      "get": "入手",
+      "update": "更新",
+      "installed": "インストール済み",
+      "named": "「{name}」を{action}",
+      "stop": "「{name}」のインストールを停止",
+      "stopUpdate": "「{name}」の更新を停止",
+      "progress": "{percent}% 完了",
+      "blocked": "停止済み"
+    },
+    "pause": {
+      "maintenance": "メンテナンス中",
+      "maintenanceNote": "開発者が更新中のため、いまはインストールできません。",
+      "needsNewerApp": "アプリの更新が必要",
+      "needsNewerAppNote": "Claude Manager {version} 以降が必要です。",
+      "unsupported": "このコンピュータ非対応",
+      "unsupportedNote": "開発者はこの種類のコンピュータ向けの版を提供していません。",
+      "blocked": "公式に停止",
+      "blockedNote": "安全性または品質に問題があるため、オンにできません。"
+    },
+    "update": {
+      "failed": "「{name}」を更新できません"
+    },
+    "badge": {
+      "developer": "開発者：{tier}",
+      "author": "作者",
+      "tier": {
+        "official": "公式",
+        "partner": "パートナー",
+        "regular": "サードパーティ"
+      },
+      "tierTitle": {
+        "official": "公式プラグイン",
+        "partner": "パートナーのプラグイン",
+        "regular": "サードパーティのプラグイン"
+      },
+      "tierHint": {
+        "official": "Claude Manager チームが開発・保守",
+        "partner": "Claude Manager のパートナーが開発・保守",
+        "regular": "ほかの開発者が開発・保守"
+      },
+      "kind": {
+        "app": "アプリ単位",
+        "account": "アカウント単位"
+      },
+      "kindHint": {
+        "app": "アプリ全体にインストール",
+        "account": "選んだアカウントにインストール"
+      },
+      "kindTip": "{kind}：{hint}"
+    },
+    "facts": {
+      "ratings": "評価",
+      "ratingCount": "{count, plural, other {# 件の評価}}",
+      "installs": "インストール",
+      "installsSub": "回",
+      "kind": "種類",
+      "category": "カテゴリ",
+      "developer": "開発者",
+      "size": "サイズ",
+      "version": "バージョン"
+    },
+    "page": {
+      "loading": "読み込み中",
+      "install": "インストール",
+      "update": "更新",
+      "autoUpdate": "自動更新",
+      "newVersion": "新しいバージョン {version}",
+      "about": "紹介",
+      "more": "さらに表示",
+      "requires": "Claude Manager {version} 以降が必要です。",
+      "abilities": "このプラグインができること",
+      "versions": "バージョン履歴",
+      "latest": "最新",
+      "versionDetail": "{size} · {version} 以降が必要",
+      "allVersions": "すべてのバージョン履歴（{count, plural, other {# 件}}）",
+      "developer": "開発者",
+      "links": {
+        "label": "開発者のリンク",
+        "website": "ウェブサイト",
+        "support": "サポート",
+        "privacy": "プライバシー",
+        "policy": "プライバシーポリシー",
+        "open": "{label}：{place}"
+      },
+      "publisherPlugins": "{count, plural, other {# 件のプラグイン}}",
+      "publisherStats": "{count, plural, other {# 件のプラグイン}} · 平均 {average} 点",
+      "samePublisher": "同じ開発者のプラグイン",
+      "side": "評価、バージョン、開発者",
+      "backToStore": "ストアに戻る",
+      "failed": "このプラグインを読み込めません"
+    },
+    "abilities": {
+      "sees": "見えるもの",
+      "does": "すること",
+      "connects": "接続先",
+      "none": "このプラグインに必要な権限はありません。"
+    },
+    "shots": {
+      "label": "「{name}」のスクリーンショット",
+      "open": "スクリーンショット {index}／{count} を拡大",
+      "back": "前へ",
+      "forward": "次へ"
+    },
+    "install": {
+      "title": "「{name}」をインストール",
+      "version": "バージョン {version}",
+      "lead": "インストールすると、次のことを行います：",
+      "accounts": "インストールするアカウント",
+      "selectAll": "すべて選択",
+      "selectNone": "選択を解除",
+      "stoppedNote": "停止中のアカウントには、次回の起動時にインストールされます。",
+      "folders": "開いた会話で読めるフォルダ",
+      "foldersReadOnly": "会話はこれらのフォルダを読むだけで、ファイルの変更、コマンドの実行、ネットへの接続はしません。",
+      "foldersNone": "フォルダを選ばないと、会話を開けません。あとで「インストール済み」からも選べます。",
+      "foldersAfterAccounts": "アカウントを選ぶと、そのアカウントと共有しているフォルダがここに表示されます。",
+      "foldersEmpty": "選べる共有フォルダがまだないため、今は会話を開けません。",
+      "foldersLimit": "フォルダは {count} 個まで選べます。",
+      "trust": "審査済み、Claude Manager が署名",
+      "removeLater": "あとで「インストール済み」から削除できます",
+      "pickAccounts": "インストールするアカウントを選んでください",
+      "install": "インストール",
+      "installTo": "{count, plural, other {# 個のアカウントにインストール}}",
+      "preparing": "プラグインの情報を読み込み中",
+      "previewFailed": "このプラグインのインストール情報を取得できません",
+      "phase": {
+        "downloading": "ダウンロード中",
+        "verifying": "検証中",
+        "unpacking": "展開中",
+        "preparing": "準備中",
+        "starting": "起動中"
+      },
+      "bytes": "{received}／{total}",
+      "stop": "インストールを停止",
+      "doneTitle": "「{name}」をインストールしました",
+      "doneApp": "実行中です。",
+      "doneAccounts": "{count, plural, other {# 個のアカウントにインストールしました}}。",
+      "finish": "完了",
+      "failed": "「{name}」をインストールできません",
+      "blocked": "Claude Manager がこのプラグインを停止しました",
+      "notInstallable": "この版の Claude Manager ではプラグインをインストールできません",
+      "notInstallableNote": "Claude Manager を更新してから、もう一度お試しください。",
+      "replaced": "このプラグインの新しいバージョンが公開されました",
+      "replacedHint": "新しいバージョンができることは次のとおりです。"
+    },
+    "updateNotes": {
+      "title": "「{name}」の更新内容",
+      "to": "から",
+      "update": "今すぐアップデート",
+      "later": "あとで",
+      "source": "更新内容は開発者が書いたものです。"
+    }
+  }
+}

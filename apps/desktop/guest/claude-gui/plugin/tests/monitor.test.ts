@@ -145,6 +145,9 @@ test('a marker the check refuses, or that is no file, leaves the plugin as witho
 });
 
 test('each event is recorded as hook.py records it, and nothing a prompt, a call or a path holds', async ($, on) => {
+  // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+  // stays out of reach, as before.
+  on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
   const clock = await terminal(on);
   const seat = monitored(on, clock);
   settingsHooks(on);
@@ -286,6 +289,9 @@ test('a turn whose usage cannot be read still counts, with no limits and no cost
 });
 
 test('a write that fails is let go, and the lines after it are written', async ($, on) => {
+  // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+  // stays out of reach, as before.
+  on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
   const clock = await terminal(on);
   const seat = monitored(on, clock);
   on('tool.call', () => ({ result: { stdout: '' }, text: '' }));
@@ -395,6 +401,9 @@ test(
   'with the clock and the session out of reach every hook passes its event on, and the answer from beneath',
   { plugins: [ORG_WITHHOLDS] },
   async ($, on) => {
+    // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+    // stays out of reach, as before.
+    on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
     const clock = await terminal(on);
     const seat = monitored(on, clock);
     const reached: string[] = [];
@@ -450,6 +459,9 @@ test(
 );
 
 test('every hook passes its event on, and the answer from beneath, as without the marker', async ($, on) => {
+  // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+  // stays out of reach, as before.
+  on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
   const clock = await terminal(on);
   monitored(on, clock);
   const reached: string[] = [];
@@ -531,6 +543,9 @@ test(
   'a call whose classic events are sent past the plugin is told from its own events',
   { plugins: [ORG_CLASSIC] },
   async ($, on) => {
+    // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+    // stays out of reach, as before.
+    on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
     const clock = await terminal(on);
     const seat = monitored(on, clock);
     on('tool.check', () => ({ decision: 'ask' }));
@@ -558,6 +573,9 @@ test(
   'a permission request told from the ask is not told again when its classic event comes',
   { plugins: [ORG_PROMPTS] },
   async ($, on) => {
+    // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+    // stays out of reach, as before.
+    on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
     const clock = await terminal(on);
     const seat = monitored(on, clock);
     on('tool.check', () => ({ decision: 'ask' }));
@@ -577,6 +595,9 @@ test(
 );
 
 test('a call whose PreToolUse reached the plugin waits for its own PermissionRequest', async ($, on) => {
+  // The session is no plugin's conversation (`hooks/tools.ts`); the rest of the environment
+  // stays out of reach, as before.
+  on('env.get', { name: 'CM_TOOLS' }, () => ({ value: undefined }));
   const clock = await terminal(on);
   const seat = monitored(on, clock);
   on('tool.check', () => ({ decision: 'ask' }));

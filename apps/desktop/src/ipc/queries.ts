@@ -242,7 +242,7 @@ export function useInstanceUsage(
 
 /**
  * This computer's memory, processors and agent runs (`host.usage`), asked every two seconds
- * while `isWatching` (陣容 on screen, its window in front) and never otherwise. The last reading
+ * while `isWatching` (陣容 on screen, its window in sight) and never otherwise. The last reading
  * stays shown while the next one comes; the first after a pause takes about a second.
  */
 export function useHostUsage(isWatching: boolean) {

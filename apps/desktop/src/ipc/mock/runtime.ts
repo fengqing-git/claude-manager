@@ -12,6 +12,7 @@ import type {
 } from '../types';
 import type { MockInstance, MockState } from './fixtures';
 import type { MockPhoneChat } from './phoneChats';
+import type { MockPluginChat } from './pluginChats';
 
 export interface RuntimeOptions {
   /** Background activity: boots advancing, sessions opening, health checks. */
@@ -27,6 +28,8 @@ export interface RuntimeOptions {
   sampleConversations?: boolean;
   /** A conversation a phone started, run by the background service with no tab (`phoneChats.ts`). */
   phoneChat?: MockPhoneChat;
+  /** A conversation a plugin opened, run likewise (`pluginChats.ts`). */
+  pluginChat?: MockPluginChat;
   /** The signed-in person's team browser is on from the start (`?guestBrowser` in the preview). */
   guestBrowser?: boolean;
 }

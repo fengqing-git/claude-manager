@@ -1,0 +1,88 @@
+.search {
+  display: flex;
+  align-items: center;
+  width: 220px;
+  min-width: 0;
+  height: var(--control);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    0 0.5px 1px rgb(0 0 0 / 0.04);
+  transition: box-shadow var(--duration-micro) var(--ease);
+}
+
+.search:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
+@container page (width < 640px) {
+  .search {
+    width: 168px;
+  }
+}
+
+.icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-inline: 10px 2px;
+  color: var(--color-text-tertiary);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 2px;
+  border: 0;
+  outline: none;
+  font: var(--weight-regular) var(--text-body) / 1 var(--font-ui);
+  color: var(--color-text);
+  background: transparent;
+}
+
+/* The field's own ring stands for the input's. */
+.input:focus-visible,
+.input[data-focus-visible] {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.hint {
+  flex: none;
+  margin-inline-end: 6px;
+}
+
+.clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-surface);
+  background: var(--color-text-tertiary);
+}
+
+.clear[data-hovered] {
+  background: var(--color-text-secondary);
+}
+
+.clear svg:global(.lucide) {
+  width: 10px;
+  height: 10px;
+  stroke-width: 3;
+}

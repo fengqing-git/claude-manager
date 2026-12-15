@@ -373,7 +373,23 @@ pub(crate) fn parse_link(params: ProxyLink) -> Result<ProxyLinkPreview, ApiError
 }
 
 pub(crate) fn link_error(error: cm_proxy_link::LinkError) -> ApiError {
-    ApiError::new(ErrorCode::ProxyLinkInvalid, error.to_string())
+    use cm_proxy_link::LinkError;
+    let refused = ApiError::new(ErrorCode::ProxyLinkInvalid, error.to_string());
+    if let Some(setting) = error.forbidden_setting() {
+        return refused
+            .with_param("reason", "forbidden_setting")
+            .with_param("setting", setting);
+    }
+    match error {
+        LinkError::Environment(setting) => refused
+            .with_param("reason", "environment_value")
+            .with_param("setting", setting),
+        LinkError::Mask(kind) => refused
+            .with_param("reason", "forbidden_mask")
+            .with_param("setting", kind),
+        LinkError::Repeated(_) => refused.with_param("reason", "repeated_setting"),
+        _ => refused,
+    }
 }
 
 pub(crate) async fn delete(daemon: &Daemon, params: ProxyTarget) -> Result<(), ApiError> {

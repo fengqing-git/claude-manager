@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewEventKind, CrewSpeaker, CrewStop, CrewStopReason, CrewTask, CrewTaskState,
-    MoveCrewTask, TeamActor, TeamMemberRef,
+    MoveCrewTask, PluginActor, TeamActor, TeamMemberRef,
 };
 
 pub(super) use self::batch::Besides;
@@ -33,27 +33,63 @@ use super::directory::member_not_found;
 use super::persist::refused;
 
 /// Who does it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum By {
     Lead,
     You,
     /// The person, who stopped the whole goal: 駕駛員 hears of it when it next speaks.
     YouQuietly,
+    /// A plugin, by its own calls: neither the person nor 駕駛員 (`crew::asker`).
+    Plugin(Arc<PluginActor>),
+    /// A plugin that stopped the whole goal, as [`Self::YouQuietly`].
+    PluginQuietly(Arc<PluginActor>),
 }
 
 impl By {
-    pub(super) fn speaker(self) -> CrewSpeaker {
+    /// Who asked for what is under way: the person, or a plugin; refused when nobody said.
+    pub(super) fn asking() -> Result<Self, ApiError> {
+        Ok(match super::asker::asker()? {
+            super::asker::Asker::Person => Self::You,
+            super::asker::Asker::Plugin(plugin) => Self::Plugin(plugin),
+        })
+    }
+
+    pub(super) fn speaker(&self) -> CrewSpeaker {
         match self {
             Self::Lead => CrewSpeaker::Lead,
             Self::You | Self::YouQuietly => CrewSpeaker::You,
+            Self::Plugin(_) | Self::PluginQuietly(_) => CrewSpeaker::Plugin,
         }
     }
 
-    pub(super) fn actor(self) -> TeamActor {
+    pub(super) fn actor(&self) -> TeamActor {
         match self {
             Self::Lead => TeamActor::Lead,
             Self::You | Self::YouQuietly => TeamActor::User,
+            Self::Plugin(_) | Self::PluginQuietly(_) => TeamActor::Plugin,
         }
+    }
+
+    /// The plugin that does it.
+    pub(super) fn plugin(&self) -> Option<&PluginActor> {
+        match self {
+            Self::Plugin(plugin) | Self::PluginQuietly(plugin) => Some(plugin),
+            Self::Lead | Self::You | Self::YouQuietly => None,
+        }
+    }
+
+    /// The same, for each task of a goal stopped whole: 駕駛員 hears of them when it next speaks.
+    pub(super) fn quietly(&self) -> Self {
+        match self {
+            Self::You => Self::YouQuietly,
+            Self::Plugin(plugin) => Self::PluginQuietly(Arc::clone(plugin)),
+            by => by.clone(),
+        }
+    }
+
+    /// The person, either way.
+    pub(super) fn is_person(&self) -> bool {
+        matches!(self, Self::You | Self::YouQuietly)
     }
 }
 
@@ -67,21 +103,22 @@ impl Crew {
         let reason = match by {
             By::Lead => CrewStopReason::ByLead,
             By::You | By::YouQuietly => CrewStopReason::ByYou,
+            By::Plugin(_) | By::PluginQuietly(_) => CrewStopReason::ByPlugin,
         };
         let stop = CrewStop {
             reason,
             detail: None,
             cause: None,
+            plugin: by.plugin().cloned(),
         };
         self.apply_with(id, Event::Stop(stop), |task| task.live.reported = None)
             .await?;
         self.tell_to_end(id);
-        self.note(id, CrewEventKind::Stopped, Some(by.speaker()), None)
-            .await;
+        self.note_by(id, CrewEventKind::Stopped, &by, None).await;
         match by {
             By::Lead => {}
-            By::You => self.tell_stopped(id).await,
-            By::YouQuietly => self.tell_stopped_quietly(id).await,
+            By::You | By::Plugin(_) => self.tell_stopped(id).await,
+            By::YouQuietly | By::PluginQuietly(_) => self.tell_stopped_quietly(id).await,
         }
         self.kick();
         self.task_view(id).await
@@ -136,6 +173,17 @@ impl Crew {
                     "that member is a pilot; move the task to one that does tasks",
                 )));
             }
+            // Moved, a task goes on: a plugin neither opens what was closed nor goes against
+            // the person's stop.
+            let is_persons_stop = task
+                .stop
+                .as_ref()
+                .is_some_and(|stop| stop.reason == CrewStopReason::ByYou);
+            if by.plugin().is_some() && (task.state == CrewTaskState::Closed || is_persons_stop) {
+                return Err(super::asker::only_the_persons(
+                    "has a task they stopped or closed go on",
+                ));
+            }
             (card.clone(), task.state == CrewTaskState::Closed)
         };
         self.offered_tier(&card.worker, card.model.as_deref(), tier.as_deref())
@@ -171,7 +219,7 @@ impl Crew {
             self.reopened(id);
         }
         self.tell_to_end(id);
-        self.note(id, CrewEventKind::Moved, Some(by.speaker()), Some(name))
+        self.note_by(id, CrewEventKind::Moved, &by, Some(name))
             .await;
         self.pass().await;
         self.task_view(id).await

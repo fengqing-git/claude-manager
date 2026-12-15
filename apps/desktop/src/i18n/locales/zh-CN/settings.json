@@ -12,8 +12,10 @@
       "conversations": "对话",
       "sharePages": "分享链接",
       "components": "组件",
+      "plugins": "插件",
       "backup": "备份",
-      "about": "关于与诊断"
+      "about": "关于与诊断",
+      "developer": "开发者"
     },
     "nav": "设置类别",
     "general": {

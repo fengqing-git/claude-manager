@@ -2,6 +2,7 @@
 // (the daemon types it into the terminal, or queues it while Claude works), and the list is the
 // daemon's queue, which an entry leaves by `unqueue`, back to the box or not. An entry taken back
 // leaves the list at once and comes back if the daemon would not let it go.
+import { pluginWords } from '@/features/plugins/pluginWords';
 import type { ApiError, ChatImage } from '@/gen/proto';
 import { withAttachments, withoutAttachmentNote } from '../attachmentNote';
 import { useChatStore } from '../chatStore';
@@ -185,6 +186,8 @@ export function takeBackAll(tabId: string): number {
   let room = MAX_IMAGES - readDraft(tabId).images.length;
   const taken: string[] = [];
   for (const entry of store().chats[tabId]?.waiting ?? []) {
+    // A plugin's words never become the person's to send.
+    if (pluginWords(entry.text)) continue;
     if (entry.images.length > room) break;
     room -= entry.images.length;
     taken.push(entry.id);

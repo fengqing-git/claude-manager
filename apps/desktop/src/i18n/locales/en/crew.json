@@ -47,7 +47,8 @@
       "paused": "Collaboration, paused",
       "needsYou": "{count, plural, one {Collaboration, # task needs you} other {Collaboration, # tasks need you}}",
       "pausedNeedsYou": "{count, plural, one {Collaboration, paused, # task needs you} other {Collaboration, paused, # tasks need you}}",
-      "pausedSince": "All work paused since {time}"
+      "pausedSince": "All work paused since {time}",
+      "pausedSinceByPlugin": "All work paused by plugin “{name}” since {time}"
     },
     "pause": {
       "pill": {
@@ -62,6 +63,7 @@
       },
       "banner": {
         "since": "Paused at {time}",
+        "byPlugin": "Plugin “{name}” paused at {time}",
         "note": "Progress is kept; work picks up where it stopped"
       },
       "toast": {
@@ -127,6 +129,7 @@
         "not_shared": "This folder is no longer in a shared folder."
       },
       "paused": "All work is paused",
+      "pausedByPlugin": "Plugin “{name}” paused all work",
       "plain": "Waiting for a pilot",
       "lineup": "Open the lineup",
       "folders": "Project folders",
@@ -198,6 +201,10 @@
         "title": "{to} is now the pilot of “{title}”",
         "body": "{from} had nearly used up its usage, so it handed over before running out."
       }
+    },
+    "plugin": {
+      "named": "Plugin “{name}”",
+      "unnamed": "A plugin"
     },
     "anew": {
       "start": "Start a new conversation",
@@ -399,6 +406,7 @@
         "capacity": "Waiting for a “{name}” slot",
         "capacityBare": "Waiting for a slot",
         "paused": "All work is paused",
+        "pausedByPlugin": "Plugin “{name}” paused all work",
         "folder": "{name} can’t use the project’s folder yet",
         "plain": "In line"
       },
@@ -415,6 +423,7 @@
         "cannot_start": "Couldn’t start",
         "by_lead": "Stopped by the pilot",
         "by_you": "Stopped by you",
+        "by_plugin": "Stopped by plugin “{name}”",
         "update": "Stopped by an update",
         "plain": "Stopped"
       },
@@ -688,6 +697,8 @@
       "asking": "Waiting for your answer",
       "held": "Paused",
       "heldNamed": "{name} is paused",
+      "heldByPlugin": "Paused by plugin “{plugin}”",
+      "heldNamedByPlugin": "{name} is paused by plugin “{plugin}”",
       "resting": "Resting",
       "restingNamed": "{name} is resting",
       "restingUntil": "Resting until {time}",
@@ -787,6 +798,7 @@
         "refused": "the provider refuses this conversation, and would again for this member",
         "cannot_start": "it could not start, three times",
         "by_you": "you stopped it",
+        "by_plugin": "plugin “{plugin}” stopped it",
         "update": "Claude Manager was updated",
         "other": "it was stopped"
       },
@@ -803,12 +815,15 @@
       "lineupDismissed": "You dismissed the lineup",
       "paused": "You paused all work",
       "resumed": "You resumed all work",
+      "pausedByPlugin": "Plugin “{plugin}” paused all work",
+      "resumedByPlugin": "Plugin “{plugin}” resumed all work",
       "movedIn": "{count, plural, one {The pilot of goal “{title}” moved # task here; it is this goal’s now} other {The pilot of goal “{title}” moved # tasks here; they are this goal’s now}}",
       "jobExited": "A background job ended with exit code {code}",
       "jobStopped": "A background job was stopped",
       "jobUnknown": "A background job ended; how isn’t known",
       "watchMet": "Something the pilot was watching for happened",
       "watchCancelled": "You cancelled something the pilot was watching for",
+      "watchCancelledByPlugin": "Plugin “{plugin}” cancelled something the pilot was watching for",
       "watchMissed": "Something the pilot was watching for didn’t happen in time",
       "handInMerged": "The project’s queue merged “{title}”",
       "handInMergedAs": "The project’s queue merged “{title}” as {commit}",

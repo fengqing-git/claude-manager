@@ -54,7 +54,8 @@
     "restartWindows": "重新開機…",
     "showRuntimeLogs": "顯示記錄",
     "moveToApplications": "移到應用程式資料夾並重新開啟…",
-    "revealApp": "在 Finder 中顯示"
+    "revealApp": "在 Finder 中顯示",
+    "openDeveloperSettings": "前往開發者設定"
   },
   "errorReason": {
     "terminalImage": {
@@ -107,6 +108,13 @@
         "hint": "你以公司帳號登入 Windows，所以 Claude Manager 會建立一個專屬於你的隱藏本機帳號來執行沙箱。這台電腦已經有同名的本機帳號，但不是 Claude Manager 建立的，所以不會使用它。請 IT 部門刪除名稱以 cmlinux- 開頭的本機帳號，Claude Manager 會自己重新建立需要的帳號。然後再啟動一次帳號。"
       }
     },
+    "proxyLink": {
+      "savedTitle": "代理伺服器「{proxy}」無法使用",
+      "forbidden": "裡面的「{setting}」設定不能用：它會影響這台電腦，或不經過代理節點連網。請刪掉它，再重新貼上。",
+      "environment": "「{setting}」的值用了「env:」，會讀取這台電腦的環境變數，不能這樣寫。請改成實際的值，再重新貼上。",
+      "mask": "finalmask（連結裡寫作 fm）裡類型為「{setting}」的混淆不能用：它會影響這台電腦，或不經過代理節點連網。請刪掉它，再重新貼上。",
+      "repeated": "同一個設定寫了兩次，只有大小寫不同（例如 address 和 Address）。請只留一個，再重新貼上。"
+    },
     "phonePairings": {
       "title": "無法讀取或儲存手機的配對"
     },
@@ -116,6 +124,10 @@
     "desktopHelperLeft": {
       "title": "沒辦法從這裡關掉桌面版",
       "hint": "它可能是更新前開的舊版本。請在 Dock 上的 Claude 圖示按右鍵選「結束」，再試一次。"
+    },
+    "remoteDaemon": {
+      "title": "連著另一台電腦時無法這樣做",
+      "hint": "背景服務在另一台電腦上執行。請在那台電腦的 Claude Manager 裡操作。"
     }
   },
   "hypervisor": {

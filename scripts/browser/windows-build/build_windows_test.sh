@@ -21,15 +21,16 @@ fi
 # shellcheck source=scripts/release/production.sh
 source "$root/scripts/release/production.sh"
 if ! production_server "$root/justfile"; then
-    printf "The justfile's bundle-production recipe changed; update scripts/release/production.sh.\n" >&2
+    printf "The justfile's bundle-production recipe is not what scripts/release/production.sh expects.\n" >&2
     exit 2
 fi
 csp="$(CM_BUILD_SERVER_URL="$production_url" just _server-csp)"
 (cd apps/desktop && pnpm build)
 CARGO_TARGET_DIR="$root/target/windows-readiness" CM_BUILD_SERVER_URL="$production_url" \
-    CM_BUILD_SERVER_KEYS="$production_keys" TAURI_CONFIG="$csp" \
+    CM_BUILD_SERVER_KEYS="$production_keys" CM_BUILD_STORE_KEYS="$production_store_keys" TAURI_CONFIG="$csp" \
     cargo xwin build --frozen --release --target x86_64-pc-windows-msvc \
-    -p cm-cli -p cm-desktop -p cm-daemon -p cm-hostctl -p cm-runtime-service --bins --features tauri/custom-protocol
+    -p cm-cli -p cm-desktop -p cm-daemon -p cm-hostctl -p cm-plugin-host -p cm-plugin-cli -p cm-runtime-service \
+    --bins --features tauri/custom-protocol
 release_dir="$root/target/windows-readiness/x86_64-pc-windows-msvc/release"
 mkdir -p "$dist"
 stage="$dist/runtime-stage"

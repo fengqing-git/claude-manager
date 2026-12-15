@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { CrewCallsProvider } from '@/features/claudeChat/crew/crewCalls';
+import { PluginPanelTabs } from '@/features/plugins/frame/PluginPanelTabs';
 import { useCrewGoals, useCrewOpenTasks, useCrewTask } from '@/ipc/crewQueries';
 import type { CrewProject, CrewTask } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
@@ -328,19 +329,21 @@ export function ChatTab({
           data-crew-glass={side === 'panel' || undefined}
         >
           {columns.edge('panel', panelId)}
-          <WaitingBanner count={isAtSide ? elsewhere : 0} onShow={backToList} />
-          <PanelStage
-            stageKey={isAtSide ? `task-${task.id}` : 'list'}
-            depth={isAtSide ? 1 : 0}
-            isShown={!isPanelDrawer || side === 'panel'}
-            focusOn={(panel) =>
-              isAtSide
-                ? panel.querySelector<HTMLElement>('[data-task-title]')
-                : panel.querySelector<HTMLElement>(`[data-task-open="${lastAtSide.current}"]`)
-            }
-          >
-            {isAtSide ? view(task, 'side') : rail}
-          </PanelStage>
+          <PluginPanelTabs>
+            <WaitingBanner count={isAtSide ? elsewhere : 0} onShow={backToList} />
+            <PanelStage
+              stageKey={isAtSide ? `task-${task.id}` : 'list'}
+              depth={isAtSide ? 1 : 0}
+              isShown={!isPanelDrawer || side === 'panel'}
+              focusOn={(panel) =>
+                isAtSide
+                  ? panel.querySelector<HTMLElement>('[data-task-title]')
+                  : panel.querySelector<HTMLElement>(`[data-task-open="${lastAtSide.current}"]`)
+              }
+            >
+              {isAtSide ? view(task, 'side') : rail}
+            </PanelStage>
+          </PluginPanelTabs>
         </div>
       </div>
     </CrewCallsProvider>

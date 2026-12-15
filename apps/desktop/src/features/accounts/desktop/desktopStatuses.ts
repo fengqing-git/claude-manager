@@ -1,8 +1,16 @@
-import type { DesktopAppBridge, DesktopStatus } from '@/ipc/desktopApp';
+import { type DesktopAppBridge, type DesktopStatus, isOpenElsewhere } from '@/ipc/desktopApp';
 import type { ApiError, InstanceId } from '@/ipc/types';
 
 /** More accounts than anyone keeps; statuses for ones the window never shows stay bounded. */
 const MAX_TRACKED = 64;
+
+/**
+ * Closed, or never opened here because another Claude Manager shows it: that refusal is asked
+ * about in a dialog, not left on the account's row as a failure.
+ */
+function leavesNothing(status: DesktopStatus): boolean {
+  return status.phase === 'closed' || (status.phase === 'failed' && isOpenElsewhere(status.error));
+}
 
 /**
  * Every account's Claude Desktop status, kept once per bridge: one listener for the whole
@@ -54,7 +62,7 @@ export class DesktopStatuses {
         let changed = false;
         for (const status of list) {
           if (status.app === 'chrome') continue;
-          if (heard.has(status.instance) || status.phase === 'closed') continue;
+          if (heard.has(status.instance) || leavesNothing(status)) continue;
           this.put(status);
           changed = true;
         }
@@ -65,7 +73,7 @@ export class DesktopStatuses {
   }
 
   private save(status: DesktopStatus): void {
-    if (status.phase === 'closed') this.statuses.delete(status.instance);
+    if (leavesNothing(status)) this.statuses.delete(status.instance);
     else this.put(status);
     this.notify();
   }

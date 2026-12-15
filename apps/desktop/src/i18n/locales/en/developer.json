@@ -1,0 +1,380 @@
+{
+  "developer": {
+    "badge": {
+      "label": "In development",
+      "hint": "Loaded from a folder on your computer. Not reviewed, and runs only on this computer."
+    },
+    "loadFailed": "Couldn’t read developer mode",
+    "mode": {
+      "label": "Developer mode",
+      "description": "Load plugins from folders on this computer",
+      "risk": "Plugins loaded from folders aren’t reviewed. Load only code you trust.",
+      "offReminder": "Turning it off stops plugins loaded from folders and keeps their data.",
+      "stopped": "{count, plural, one {# plugin loaded from a folder is stopped. Its data is kept.} other {# plugins loaded from folders are stopped. Their data is kept.}}",
+      "requirement": {
+        "signedOut": "Sign in to your membership first",
+        "checking": "Checking your developer status with the store…",
+        "unknown": "Couldn’t check your developer status with the store",
+        "notDeveloper": "Only developers can turn it on",
+        "suspended": "Your developer status is suspended"
+      },
+      "turnedOff": {
+        "title": "Developer mode turned off by itself",
+        "signedOut": "It turns off when you sign out. Plugins loaded from folders are stopped, and their data is kept.",
+        "otherPerson": "It turns off when someone else signs in. Plugins loaded from folders are stopped, and their data is kept.",
+        "notDeveloper": "The store says this member is no longer a developer. Plugins loaded from folders are stopped, and their data is kept."
+      }
+    },
+    "load": {
+      "label": "Load a plugin from a folder",
+      "description": "Choose a folder with a cm-plugin.json",
+      "choose": "Choose folder…",
+      "busy": "Another build is still running",
+      "busyHint": "Wait for it to finish or cancel it, then try again."
+    },
+    "build": {
+      "title": "Building {name}",
+      "automatic": "Files changed, building again",
+      "elapsed": "{time} so far",
+      "cancel": "Cancel build",
+      "steps": "Build steps",
+      "step": {
+        "check": "Check",
+        "fetch": "Fetch",
+        "build": "Compile",
+        "pack": "Pack",
+        "install": "Install"
+      },
+      "doing": {
+        "check": "Checking…",
+        "fetch": "Fetching dependencies…",
+        "build": "Compiling…",
+        "pack": "Packing…",
+        "install": "Installing…"
+      },
+      "stepDone": "{step}, done in {time}",
+      "stepCurrent": "{step}, in progress",
+      "stepPending": "{step}, not started",
+      "line": "Latest output from the tools:",
+      "failed": "Build failed"
+    },
+    "time": {
+      "seconds": "{seconds} s",
+      "minutes": "{minutes} min {seconds} s"
+    },
+    "failure": {
+      "reload": "Doesn’t build. The previous version is still running",
+      "toolsNote": "Claude Manager doesn’t download or install these tools for you.",
+      "copyCommand": "Copy command",
+      "message": "Message from the tools:",
+      "problems": "{count, plural, one {# problem} other {# problems}}",
+      "more": "{count, plural, other {Show # more}}",
+      "severity": {
+        "error": "Error",
+        "warning": "Warning",
+        "ignored": "Unused setting"
+      },
+      "reveal": "Show {place} in Finder",
+      "windows": {
+        "reveal": "Show {place} in File Explorer"
+      },
+      "log": "Build log",
+      "copyLog": "Copy log",
+      "retry": "Try again",
+      "rust_missing": {
+        "title": "Rust isn’t installed on this computer",
+        "hint": "Install rustup from rustup.rs, then run this command."
+      },
+      "rust_toolchain_missing": {
+        "title": "Rust {rust} isn’t installed",
+        "hint": "Plugins always build with this version. Run this command to install it."
+      },
+      "rust_version": {
+        "title": "Wrong Rust version",
+        "hint": "Plugins always build with Rust {rust}. Run this command to install it; the version you use stays as it is."
+      },
+      "rust_target_missing": {
+        "title": "Rust {rust} is missing {target}",
+        "hint": "Plugins compile to WebAssembly. Run this command to add it."
+      },
+      "node_missing": {
+        "title": "Node.js isn’t installed on this computer",
+        "hint": "TypeScript plugins build with Node.js {node} or later. Install it from nodejs.org."
+      },
+      "node_version": {
+        "title": "Node.js is too old",
+        "hint": "TypeScript plugins build with Node.js {node} or later. Install a newer one from nodejs.org."
+      },
+      "npm_missing": {
+        "title": "npm isn’t installed",
+        "hint": "npm comes with Node.js. Install Node.js {node} or later from nodejs.org."
+      },
+      "npm_version": {
+        "title": "npm is too old",
+        "hint": "Builds need npm {npm} or later. Install a newer Node.js from nodejs.org."
+      },
+      "tool_version": {
+        "title": "Wrong build tool version",
+        "hint": "package-lock.json has a different version than cm-plugin builds with. Install the exact version the message below names."
+      },
+      "sdk_not_found": {
+        "title": "Couldn’t find the SDK folder",
+        "hint": "Cargo.toml or package.json points to claude-manager-plugin or @claude-manager/plugin by path, but there’s no SDK at that path."
+      },
+      "cm_plugin_missing": {
+        "title": "Couldn’t find the cm-plugin build tool",
+        "hint": "It comes with Claude Manager. Reinstall Claude Manager."
+      },
+      "native_unsupported": {
+        "title": "Loading native plugins from a folder isn’t supported yet",
+        "hint": "For now, only plugins that compile to WebAssembly can be loaded."
+      },
+      "official_only": {
+        "title": "This plugin uses abilities only official plugins have",
+        "hint": "Only official developers can load it. Remove those abilities and try again."
+      },
+      "not_a_plugin": {
+        "title": "This folder isn’t a plugin",
+        "hint": "Choose a folder with a cm-plugin.json."
+      },
+      "build_failed": {
+        "title": "Compiling failed",
+        "hint": "Fix the problems the compiler found below, then try again."
+      },
+      "typecheck_failed": {
+        "title": "The type check failed",
+        "hint": "Fix the problems tsc found below, then try again."
+      },
+      "componentize_failed": {
+        "title": "Couldn’t make a WebAssembly component",
+        "hint": "jco wrote why in the build log."
+      },
+      "install_failed": {
+        "title": "Built, but couldn’t install",
+        "hint": "The message below says why."
+      },
+      "generic": {
+        "title": "Build failed",
+        "hint": "The message below says why."
+      }
+    },
+    "install": {
+      "replaces": "Replaces the same plugin loaded from {folder}",
+      "installing": "Installing and starting…",
+      "removeLater": "You can remove it later in Settings › Developer"
+    },
+    "plugins": {
+      "title": "Plugins loaded from folders",
+      "version": "{version} (build {build})",
+      "state": {
+        "running": "Running",
+        "starting": "Starting…",
+        "stopped": "Stopped",
+        "failed": "Stopped on an error",
+        "off": "Turned off"
+      },
+      "autoReload": "Reload automatically",
+      "reload": "Reload",
+      "reloaded": "Reloaded {name}",
+      "logs": "Log",
+      "usage": "Usage",
+      "remove": "Remove…",
+      "waiting": {
+        "title": "Version {version} wants to do more",
+        "allow": "Allow and install"
+      }
+    },
+    "remove": {
+      "title": "Remove {name}?",
+      "message": "The plugin stops and is removed from this computer. Files in its folder aren’t touched.",
+      "deleteData": "Also delete its data",
+      "deleteDataHint": "If kept, the data is there again the next time you load the same plugin.",
+      "confirm": "Remove",
+      "done": "{name} removed"
+    },
+    "section": {
+      "title": "In development",
+      "description": "Loaded from folders on this computer, and runs only here.",
+      "off": "Developer mode is off, so these plugins don’t run."
+    },
+    "count": "{count, number} / {limit, number}",
+    "signedOut": {
+      "title": "Sign in to use this",
+      "description": "Developer mode, applying to be a developer and developer keys all belong to the member who’s signed in."
+    },
+    "apply": {
+      "title": "Apply to be a developer",
+      "description": "As a developer, you can publish plugins in the store, reply to comments, and load plugins from folders on this computer.",
+      "loading": "Reading your application",
+      "loadFailed": "Couldn’t read your application",
+      "field": {
+        "displayName": {
+          "label": "Display name",
+          "hint": "Shown with your plugins in the store"
+        },
+        "contact": {
+          "label": "Contact",
+          "hint": "An email address or another way to reach you. Only the store’s staff see it"
+        },
+        "portfolio": {
+          "label": "Portfolio",
+          "hint": "A link to GitHub, your website or other work"
+        },
+        "reason": {
+          "label": "Why you’re applying",
+          "hint": "What plugins you want to make, and who they’re for"
+        }
+      },
+      "problem": {
+        "empty": "Fill this in",
+        "tooLong": "Keep it to {limit, number} characters",
+        "refused": "The store didn’t accept this. Change it and send again"
+      },
+      "incomplete": "Fill in your display name, contact and why you’re applying to send it.",
+      "ready": "The store’s staff review it. Once it’s approved, your developer settings appear here.",
+      "send": "Send application",
+      "sent": "Application sent",
+      "rateLimited": "You can send up to {count, plural, one {# application} other {# applications}} a day. Try again in {time}.",
+      "summary": "What you sent",
+      "pending": {
+        "title": "Application under review",
+        "detail": "Sent {time}. This updates by itself once there’s an answer."
+      },
+      "rejected": {
+        "title": "Your application wasn’t approved",
+        "detail": "The store answered {time}",
+        "note": "From the store’s staff",
+        "noNote": "The staff didn’t leave a note.",
+        "again": "You can apply again any time, up to {count, plural, one {# time} other {# times}} a day.",
+        "applyAgain": "Apply again"
+      },
+      "approved": {
+        "title": "Application approved",
+        "detail": "Updating your developer status…"
+      }
+    },
+    "keys": {
+      "title": "Developer keys",
+      "description": "Let Claude Code outside this app publish plugins, reply to comments and read numbers in the store for you.",
+      "loading": "Reading your developer keys",
+      "loadFailed": "Couldn’t read your developer keys",
+      "emptyTitle": "No developer keys yet",
+      "emptyBody": "Create a key and put it in Claude Code’s own settings to manage your plugins outside the app.",
+      "create": "Create key…",
+      "limit": "Up to {limit, number} keys can be in use at once.",
+      "full": "{limit, number} keys are in use. Revoke one you don’t need to create another.",
+      "suspended": "While your developer account is suspended, you can’t create keys. You can still see and revoke the ones you have.",
+      "state": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      },
+      "createdOn": "Created {date}",
+      "expiresOn": "Expires {date}",
+      "expiredOn": "Expired {date}",
+      "revokedOn": "Revoked {date}",
+      "lastUsed": "Last used {time}",
+      "neverUsed": "Never used",
+      "revoke": "Revoke…",
+      "revokeNamed": "Revoke {name}…",
+      "scope": {
+        "pluginsWrite": {
+          "label": "Publish and manage plugins",
+          "short": "Manage plugins",
+          "description": "Send plugins and versions, follow their reviews, list or pause them, and edit store pages, release notes, your website and picture"
+        },
+        "communityReply": {
+          "label": "Reply to comments",
+          "short": "Reply to comments",
+          "description": "Read comments and ratings, reply as the author, and pin comments"
+        },
+        "statsRead": {
+          "label": "Read numbers",
+          "short": "Read numbers",
+          "description": "Read your plugins’ installs, ratings and other numbers"
+        }
+      },
+      "sheet": {
+        "title": "Create a developer key",
+        "description": "For Claude Code outside this app. The key is shown only once, right after it’s created.",
+        "name": "Name",
+        "nameHint": "Only you see it. For example, “Claude Code on my work computer”",
+        "nameEmpty": "Give the key a name",
+        "nameTooLong": "Keep it to {limit, number} characters",
+        "scopes": "What it can do",
+        "scopesHint": "Choose at least one, and only what you need.",
+        "expiry": "Expires after",
+        "days": "{days, plural, one {# day} other {# days}}",
+        "custom": "Custom",
+        "customDays": "Days",
+        "customHint": "1 to {max, number} days",
+        "daysRange": "Enter a whole number from 1 to {max, number}",
+        "expiresOn": "Expires on {date}",
+        "create": "Create key",
+        "refused": "The store didn’t accept this. Change it and try again"
+      },
+      "secret": {
+        "title": "Key created",
+        "description": "Copy the key below into Claude Code’s own settings.",
+        "label": "Your new developer key",
+        "copy": "Copy key",
+        "onceTitle": "This is the only time you’ll see this key",
+        "onceHint": "Once you close this, it can’t be shown again. If you didn’t copy it, revoke it and create a new one.",
+        "where": "Put it in Claude Code’s own settings, so it stays on your computer.",
+        "notProject": "Never put it in a project’s <code>.mcp.json</code>: that file is often committed or shared along with the project, and the key with it."
+      },
+      "revokeDialog": {
+        "title": "Revoke {name}?",
+        "body": "Claude Code using this key loses access to the store at once. This can’t be undone; the key stays in the list as revoked.",
+        "confirm": "Revoke",
+        "done": "{name} revoked"
+      }
+    },
+    "profile": {
+      "title": "Developer profile",
+      "description": "Your plugin pages in the store show this picture and these links by your name.",
+      "loading": "Reading your developer profile",
+      "loadFailed": "Couldn’t read your developer profile",
+      "footer": "Links must start with https:// and use a domain name.",
+      "suspended": "While your developer account is suspended, you can see your profile but not change it.",
+      "avatar": {
+        "change": "Change picture",
+        "choose": "Choose picture…",
+        "remove": "Remove picture",
+        "hint": "PNG, JPEG or WebP, up to {megabytes, number} MB. The store crops it to a square.",
+        "sending": "Uploading picture…",
+        "removing": "Removing picture…",
+        "sent": "Picture updated",
+        "removed": "Picture removed",
+        "unreadable": "Couldn’t read this picture",
+        "unreadableHint": "The file may have been moved or deleted. Choose it again.",
+        "problem": {
+          "tooLarge": "This picture is larger than {megabytes, number} MB. Choose a smaller one.",
+          "notPicture": "This file isn’t a PNG, JPEG or WebP picture.",
+          "tooWide": "This picture is wider or taller than {side, number} pixels. Choose a smaller one."
+        }
+      },
+      "link": {
+        "website": "Website",
+        "support": "Support",
+        "privacy": "Privacy policy",
+        "none": "Not set",
+        "addNamed": "Add {label}",
+        "editNamed": "Edit {label}",
+        "remove": "Remove",
+        "removeNamed": "Remove {label}",
+        "open": "Open {label} in the browser: {place}",
+        "saved": "{label} updated",
+        "removed": "{label} removed",
+        "problem": {
+          "notHttps": "Only links that start with https:// can be used",
+          "notDomain": "Use a domain name, not an IP address or localhost",
+          "credentials": "Links can’t include a user name or password",
+          "tooLong": "Links can be up to {limit, number} characters",
+          "invalid": "This isn’t a valid web address",
+          "refused": "The store doesn’t accept this link. Check it and try again"
+        }
+      }
+    }
+  }
+}

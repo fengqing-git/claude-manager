@@ -25,23 +25,29 @@ pub(crate) fn settings(outbound: &Object) -> Option<&Object> {
     outbound.get("settings").and_then(Value::as_object)
 }
 
-/// The settings object that names the server: flat, or the first of `vnext` / `servers`.
+/// The settings object that names the server Xray connects to: flat, or else the first of the
+/// list its protocol has. Xray ignores the other protocols' list.
 pub(crate) fn server_settings(outbound: &Object) -> Option<&Object> {
     let settings = settings(outbound)?;
     if settings.contains_key("address") {
         return Some(settings);
     }
-    ["vnext", "servers"]
-        .iter()
-        .find_map(|key| settings.get(*key)?.as_array()?.first()?.as_object())
+    let list = match protocol(outbound) {
+        "vless" | "vmess" => "vnext",
+        "trojan" | "shadowsocks" | "http" | "socks" => "servers",
+        _ => return None,
+    };
+    settings.get(list)?.as_array()?.first()?.as_object()
 }
 
-/// The account fields (`id`, `flow`, `encryption`): flat, or the first user of `vnext`.
+/// The account fields (`id`, `flow`, `encryption`): flat like the address, or the first user of
+/// `vnext`.
 pub(crate) fn account(outbound: &Object) -> Option<&Object> {
     let server = server_settings(outbound)?;
+    let is_flat = settings(outbound)?.contains_key("address");
     match server.get("users").and_then(Value::as_array) {
-        Some(users) => users.first()?.as_object(),
-        None => Some(server),
+        Some(users) if !is_flat => users.first()?.as_object(),
+        _ => Some(server),
     }
 }
 

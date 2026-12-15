@@ -37,7 +37,7 @@ waitingMessages?: Array<CrewWaitingMessage>,
  */
 newsWaits?: boolean, 
 /**
- * Where to watch it now (`chat.watch`), while it runs.
+ * Its conversation, while it runs.
  */
 chat?: ChatRef, host?: string, 
 /**

@@ -71,7 +71,9 @@ impl Crew {
     ) -> Vec<CrewBatchOutcome> {
         // 駕駛員 hears of many stops when it next speaks, not once for each.
         let by = match by {
-            By::You if matches!(action, Action::Stop) && tasks.len() > 1 => By::YouQuietly,
+            By::You | By::Plugin(_) if matches!(action, Action::Stop) && tasks.len() > 1 => {
+                by.quietly()
+            }
             by => by,
         };
         let done: Vec<(String, Result<(), ApiError>)> = {
@@ -81,7 +83,7 @@ impl Crew {
             } else {
                 let mut done = Vec::with_capacity(tasks.len());
                 for id in tasks {
-                    let result = self.act(&id, action, by).await;
+                    let result = self.act(&id, action, &by).await;
                     done.push((id, result));
                 }
                 done
@@ -109,33 +111,34 @@ impl Crew {
         outcomes
     }
 
-    async fn act(self: &Arc<Self>, id: &str, action: &Action, by: By) -> Result<(), ApiError> {
+    async fn act(self: &Arc<Self>, id: &str, action: &Action, by: &By) -> Result<(), ApiError> {
         match action {
             Action::Send(text) => {
-                self.send(id, by.speaker(), text, &[], false).await?;
+                self.send(id, by, text, &[], false).await?;
             }
             Action::Leave(text) => {
-                self.leave_message(id, by.speaker(), text).await?;
+                self.leave_message(id, by, text).await?;
             }
             Action::Close(how, keeps_worktree) => {
-                self.close_task_by(id, *how, *keeps_worktree, by).await?;
+                self.close_task_by(id, *how, *keeps_worktree, by.clone())
+                    .await?;
             }
             Action::Move(member) => {
                 let params = MoveCrewTask {
                     task: id.to_owned(),
                     member: member.clone(),
                 };
-                self.move_task_by(&params, None, by).await?;
+                self.move_task_by(&params, None, by.clone()).await?;
             }
             Action::Stop => {
-                self.stop_task_by(id, by).await?;
+                self.stop_task_by(id, by.clone()).await?;
             }
             Action::Continue => {
                 let state = self.state().tasks.get(id).map(|task| task.state);
                 if state != Some(CrewTaskState::Stopped) {
                     return Err(refused(&Refused("only a stopped task can go on like this")));
                 }
-                self.send(id, by.speaker(), CONTINUE, &[], false).await?;
+                self.send(id, by, CONTINUE, &[], false).await?;
             }
             // Done for all of them at once.
             Action::First => {}

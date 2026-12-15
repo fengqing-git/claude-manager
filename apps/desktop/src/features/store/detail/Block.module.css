@@ -1,0 +1,34 @@
+.block {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  scroll-margin-top: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.title {
+  margin: 0;
+  font: var(--weight-bold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  letter-spacing: -0.005em;
+  color: var(--color-text);
+}
+
+.title:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.pane {
+  border-radius: var(--radius-list);
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-list);
+  overflow: hidden;
+}

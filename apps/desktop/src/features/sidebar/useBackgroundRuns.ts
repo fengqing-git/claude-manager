@@ -1,13 +1,15 @@
 // The account's conversations the background service runs on its own engine, by session: one a
-// phone started, or one a closed tab gave back to the phone. A row with no tab of its own shows
-// from this that it runs and what it waits for, and which ones came from the phone.
+// phone started or a plugin opened, or one a closed tab gave back to them. A row with no tab of
+// its own shows from this that it runs and what it waits for, and which came from the phone or
+// from which plugin.
 import { useEffect, useRef, useState } from 'react';
 import type { TabActivity } from '@/features/claudeChat/tabActivity';
 import { runsConversation } from '@/features/claudeChat/viewer/daemonJoin';
 import { readHostRecord } from '@/features/terminal/hostRecord';
 import { isMadeForPhone } from '@/features/terminal/phoneHandBack';
+import { pluginOfRecord } from '@/features/terminal/pluginHandBack';
 import { useDaemon, useDaemonEvents } from '@/ipc/DaemonProvider';
-import type { ChatHost, ChatListEntry, DaemonEvent } from '@/ipc/types';
+import type { ChatHost, ChatListEntry, DaemonEvent, PluginActor } from '@/ipc/types';
 
 export interface BackgroundRun {
   /** What the conversation is doing, as a tab's mark says it; null while it waits for a message. */
@@ -18,6 +20,8 @@ export interface BackgroundRun {
   isExpired: boolean;
   /** A phone started it. */
   isFromPhone: boolean;
+  /** The plugin that opened it, as its host names it; null for one no plugin opened. */
+  fromPlugin: PluginActor | null;
 }
 
 const NO_RUNS: ReadonlyMap<string, BackgroundRun> = new Map();
@@ -59,6 +63,7 @@ export function backgroundRuns(
       isAtTerminal: false,
       isExpired: false,
       isFromPhone: isFromPhone(host),
+      fromPlugin: pluginOfRecord(host.record),
     });
   }
   for (const entry of live) applyEntry(runs, entry);

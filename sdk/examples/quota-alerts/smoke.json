@@ -1,0 +1,292 @@
+{
+  "startAt": "2026-12-12T08:00:00Z",
+  "methods": {
+    "accounts.list": [
+      {
+        "answers": [
+          {
+            "ok": [
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+                  "slot": 1,
+                  "name": "工作"
+                },
+                "status": {
+                  "state": {
+                    "kind": "running"
+                  }
+                }
+              },
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+                  "slot": 2,
+                  "name": "研究"
+                },
+                "status": {
+                  "state": {
+                    "kind": "running"
+                  }
+                }
+              },
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+                  "slot": 3,
+                  "name": "舊帳號"
+                },
+                "status": {
+                  "state": {
+                    "kind": "stopped"
+                  }
+                }
+              },
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e04",
+                  "slot": 4,
+                  "name": "清理中"
+                },
+                "status": {
+                  "state": {
+                    "kind": "deleting"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "accounts.quota": [
+      {
+        "params": {
+          "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01"
+        },
+        "answers": [
+          {
+            "ok": {
+              "fiveHour": {
+                "percent": 42,
+                "resetsAt": "2026-12-12T10:30:00Z"
+              },
+              "weekly": {
+                "percent": 13,
+                "resetsAt": "2026-12-15T00:00:00Z"
+              },
+              "readAt": "2026-12-12T07:58:00Z"
+            }
+          },
+          {
+            "ok": {
+              "fiveHour": {
+                "percent": 81,
+                "resetsAt": "2026-12-12T10:30:00Z"
+              },
+              "weekly": {
+                "percent": 13,
+                "resetsAt": "2026-12-15T00:00:00Z"
+              },
+              "readAt": "2026-12-12T07:58:00Z"
+            }
+          },
+          {
+            "ok": {
+              "fiveHour": {
+                "percent": 85,
+                "resetsAt": "2026-12-12T10:30:00Z"
+              },
+              "weekly": {
+                "percent": 13,
+                "resetsAt": "2026-12-15T00:00:00Z"
+              },
+              "readAt": "2026-12-12T07:58:00Z"
+            }
+          },
+          {
+            "ok": {
+              "fiveHour": {
+                "percent": 96,
+                "resetsAt": "2026-12-12T10:30:00Z"
+              },
+              "weekly": {
+                "percent": 13,
+                "resetsAt": "2026-12-15T00:00:00Z"
+              },
+              "readAt": "2026-12-12T07:58:00Z"
+            }
+          }
+        ]
+      },
+      {
+        "params": {
+          "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02"
+        },
+        "answers": [
+          {
+            "ok": {
+              "weekly": {
+                "percent": 79,
+                "resetsAt": "2026-12-14T06:00:00Z"
+              }
+            }
+          },
+          {
+            "ok": {
+              "weekly": {
+                "percent": 80,
+                "resetsAt": "2026-12-14T06:00:00Z"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "params": {
+          "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03"
+        },
+        "answers": [
+          {
+            "ok": {
+              "fiveHour": {
+                "percent": 90,
+                "resetsAt": "2026-12-12T07:00:00Z"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "params": {
+          "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e04"
+        },
+        "answers": [
+          {
+            "error": {
+              "code": "unavailable",
+              "message": "the account is being deleted"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "runs": [
+    {
+      "name": "first run: a welcome, then each threshold once",
+      "language": "zh-TW",
+      "stopAfterMs": 1620000,
+      "expect": {
+        "notifications": [
+          [
+            "額度提醒已開啟",
+            "每 5 分鐘看一次 4 個帳號的用量，超過 80% 和 95% 時通知你。目前最高：研究的每週額度已用 79%。"
+          ],
+          [
+            "工作的 5 小時額度已用 81%",
+            "約 2 小時 25 分後重置"
+          ],
+          [
+            "研究的每週額度已用 80%",
+            "約 1 天 21 小時後重置"
+          ],
+          [
+            "工作的 5 小時額度已用 96%",
+            "約 2 小時 15 分後重置"
+          ]
+        ],
+        "logs": [
+          "每 5 分鐘看一次各帳號的用量",
+          "工作：5 小時 42%，每週 13%",
+          "舊帳號：5 小時 —，每週 —",
+          "讀不到清理中的用量：the account is being deleted (unavailable)"
+        ],
+        "storage": {
+          "welcomed": "2026-12-12T08:00:00Z",
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01/five-hour": "2026-12-12T10:30:00Z|95",
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01/weekly": null,
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02/weekly": "2026-12-14T06:00:00Z|80",
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03/five-hour": null
+        }
+      }
+    },
+    {
+      "name": "after a restart: nothing again",
+      "language": "en",
+      "storage": {
+        "welcomed": "2026-12-12T08:00:00Z",
+        "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01/five-hour": "2026-12-12T10:30:00Z|95",
+        "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02/weekly": "2026-12-14T06:00:00Z|80"
+      },
+      "stopAfterMs": 1620000,
+      "expect": {
+        "notifications": [],
+        "logs": [
+          "Checking every account's usage every 5 minutes; alerts at 80% and 95%.",
+          "工作: 5-hour 96%, weekly 13%"
+        ],
+        "storage": {
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01/five-hour": "2026-12-12T10:30:00Z|95"
+        }
+      }
+    },
+    {
+      "name": "a new window: the thresholds again; a gone account forgotten",
+      "language": "ja",
+      "storage": {
+        "welcomed": "2026-12-12T08:00:00Z",
+        "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01/five-hour": "2026-12-12T05:30:00Z|95",
+        "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e09/weekly": "2026-12-14T06:00:00Z|80"
+      },
+      "stopAfterMs": 1620000,
+      "expect": {
+        "notifications": [
+          [
+            "工作の 5 時間枠を 81% 使用",
+            "約 2 時間 25 分後にリセット"
+          ],
+          [
+            "研究の週間枠を 80% 使用",
+            "約 1 日 21 時間後にリセット"
+          ],
+          [
+            "工作の 5 時間枠を 96% 使用",
+            "約 2 時間 15 分後にリセット"
+          ]
+        ],
+        "storage": {
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01/five-hour": "2026-12-12T10:30:00Z|95",
+          "sent/0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e09/weekly": null
+        }
+      }
+    },
+    {
+      "name": "no accounts yet",
+      "language": "zh-CN",
+      "methods": {
+        "accounts.list": [
+          {
+            "answers": [
+              {
+                "ok": []
+              }
+            ]
+          }
+        ]
+      },
+      "stopAfterMs": 60000,
+      "expect": {
+        "notifications": [
+          [
+            "额度提醒已开启",
+            "还没有账号。添加账号后，每 5 分钟查看一次用量，超过 80% 和 95% 时通知你。"
+          ]
+        ],
+        "storage": {
+          "welcomed": "2026-12-12T08:00:00Z"
+        }
+      }
+    }
+  ]
+}

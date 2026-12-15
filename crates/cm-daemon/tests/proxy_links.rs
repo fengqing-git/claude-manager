@@ -188,6 +188,50 @@ async fn a_link_with_an_address_or_credentials_is_refused() {
 }
 
 #[tokio::test]
+async fn a_link_refused_for_a_setting_says_which() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let json = |stream: &str| {
+        format!(
+            r#"{{"protocol":"trojan","settings":{{"address":"node.example.com","port":443,
+               "password":"trojan-secret-pass"}},"streamSettings":{{"security":"tls",{stream}}}}}"#
+        )
+    };
+    for (stream, reason, setting) in [
+        (
+            r#""sockopt":{"domainstrategy":"UseIP"}"#,
+            Some("forbidden_setting"),
+            Some("domainStrategy"),
+        ),
+        (
+            r#""finalmask":{"udp":[{"type":"udphop","settings":{"remotePorts":"env:PORTS"}}]}"#,
+            Some("environment_value"),
+            Some("remotePorts"),
+        ),
+        (
+            r#""finalmask":{"udp":[{"type":"Realm","settings":{}}]}"#,
+            Some("forbidden_mask"),
+            Some("realm"),
+        ),
+        (
+            r#""network":"raw","Network":"ws""#,
+            Some("repeated_setting"),
+            None,
+        ),
+        (r#""network":"carrier-pigeon""#, None, None),
+    ] {
+        let error = client
+            .call::<method::ProxyParseLink>(ProxyLink { link: json(stream) })
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::ProxyLinkInvalid);
+        assert_eq!(error.param("reason"), reason, "{stream}");
+        assert_eq!(error.param("setting"), setting, "{stream}");
+        assert!(!format!("{error:?}").contains("secret"), "{error:?}");
+    }
+}
+
+#[tokio::test]
 async fn replacing_a_definition_keeps_only_the_secret_it_needs() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;

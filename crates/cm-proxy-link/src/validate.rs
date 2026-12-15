@@ -2,7 +2,8 @@
 //! must not leave through anything but its own node: no freedom, blackhole, DNS or loopback
 //! outbounds, no hops out of the fragment, no interfaces or socket marks, no local name
 //! resolution of destinations, no files or environment variables read on this machine, no
-//! reverse tunnels.
+//! reverse tunnels. Names are compared as they are: [`crate::names`] has brought them to Xray's
+//! spelling.
 
 use std::net::IpAddr;
 
@@ -40,7 +41,7 @@ const REFUSED_PROTOCOLS: &[&str] = &[
     "masque",
 ];
 
-const OUTBOUND_KEYS: &[&str] = &[
+pub(crate) const OUTBOUND_KEYS: &[&str] = &[
     "protocol",
     "tag",
     "settings",
@@ -63,14 +64,16 @@ const NETWORKS: &[&str] = &[
     "hysteria",
 ];
 
-/// Settings that pick the host's interfaces or socket options, write TLS secrets to a file,
-/// fetch ECH configs on their own, or open a reverse tunnel into this machine.
-const FORBIDDEN_KEYS: &[&str] = &[
+/// Settings that pick the host's interfaces or socket options, write TLS secrets to a file or
+/// run a script from one, fetch ECH configs on their own, or open a reverse tunnel into this
+/// machine.
+pub(crate) const FORBIDDEN_KEYS: &[&str] = &[
     "interface",
     "mark",
     "tproxy",
     "customSockopt",
     "masterKeyLog",
+    "script",
     "echSockopt",
     "reverse",
     "xdriveSettings",
@@ -81,7 +84,7 @@ const FORBIDDEN_KEYS: &[&str] = &[
 const FORBIDDEN_MASKS: &[&str] = &["realm", "xdns", "xicmp"];
 
 /// Keys Xray reads `env:` values for.
-const ENV_KEYS: &[&str] = &["address", "port", "remotePorts", "remoteIPs"];
+pub(crate) const ENV_KEYS: &[&str] = &["address", "port", "remotePorts", "remoteIPs"];
 
 /// The fragment's outbounds in hop order: the one tagged [`ENTRY_TAG`] first, then each hop
 /// it goes through.
@@ -211,6 +214,41 @@ fn check_stream(stream: &Object) -> Result<(), LinkError> {
     check_keys(&rest, Place::Inside)
 }
 
+/// XHTTP's own download connection. Xray opens it as XHTTP whatever it is set to be, and exits
+/// at the first one when these settings name another transport, none (then it is RAW) or no
+/// address.
+fn check_download(download: &Object) -> Result<(), LinkError> {
+    const XHTTP: &[&str] = &["xhttp", "splithttp"];
+    const SECURITY: &[&str] = &["", "none", "tls", "reality"];
+    // To Xray, null is the same as not written.
+    let written = |key: &str| download.get(key).filter(|value| !value.is_null());
+    for (key, allowed) in [
+        ("network", XHTTP),
+        ("method", XHTTP),
+        ("security", SECURITY),
+    ] {
+        if written(key).is_some_and(|value| !is_one_of(value, allowed)) {
+            return Err(LinkError::UnsupportedOption(format!(
+                "downloadSettings.{key}"
+            )));
+        }
+    }
+    if written("network").or(written("method")).is_none() {
+        return Err(LinkError::Missing("downloadSettings.network"));
+    }
+    if written("address").is_none() {
+        return Err(LinkError::Missing("downloadSettings.address"));
+    }
+    Ok(())
+}
+
+/// Whether `value` is one of `names`, in any letter case.
+fn is_one_of(value: &Value, names: &[&str]) -> bool {
+    value
+        .as_str()
+        .is_some_and(|value| names.iter().any(|name| name.eq_ignore_ascii_case(value)))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
     /// `streamSettings.sockopt` of an outbound, where `dialerProxy` names its next hop.
@@ -222,7 +260,7 @@ enum Place {
 /// names.
 fn check_keys(object: &Object, place: Place) -> Result<(), LinkError> {
     for (key, value) in object {
-        if key.ends_with("File") {
+        if names_a_file(key) {
             let known = known_name(key, &["certificateFile", "keyFile"]);
             return Err(LinkError::Forbidden(known));
         }
@@ -234,39 +272,65 @@ fn check_keys(object: &Object, place: Place) -> Result<(), LinkError> {
             "domainStrategy" | "targetStrategy" => !is_as_is(Some(value)),
             "addressPortStrategy" => !matches!(value.as_str(), Some("" | "none")),
             "echConfigList" => value.as_str().is_some_and(|list| list.contains("://")),
-            "type" => value
-                .as_str()
-                .is_some_and(|kind| FORBIDDEN_MASKS.contains(&kind)),
             _ => false,
         };
         if is_forbidden {
-            let name = FORBIDDEN_MASKS
-                .iter()
-                .find(|mask| value.as_str() == Some(**mask) && key == "type")
-                .map_or(key.as_str(), |mask| mask);
-            return Err(LinkError::forbidden(name));
+            return Err(LinkError::forbidden(key));
         }
-        let reads_env = ENV_KEYS.contains(&key.as_str())
-            && value
-                .as_str()
-                .is_some_and(|text| text.trim_start().starts_with("env:"));
-        if reads_env {
-            return Err(LinkError::forbidden("env"));
+        if key == "type"
+            && let Some(mask) = value.as_str().and_then(forbidden_mask)
+        {
+            return Err(LinkError::Mask(mask));
         }
-        match value {
-            Value::Object(_) if key == "headers" => {}
-            Value::Object(inner) => check_keys(inner, Place::Inside)?,
-            Value::Array(items) => {
-                for item in items {
-                    if let Value::Object(inner) = item {
-                        check_keys(inner, Place::Inside)?;
-                    }
-                }
-            }
-            _ => {}
+        if let Some(name) = ENV_KEYS.iter().find(|name| *name == key)
+            && value.as_str().is_some_and(reads_env)
+        {
+            return Err(LinkError::Environment(name));
+        }
+        if key != "headers" || !value.is_object() {
+            check_value(value)?;
+        }
+        if key == "downloadSettings"
+            && let Some(download) = value.as_object()
+        {
+            check_download(download)?;
         }
     }
     Ok(())
+}
+
+fn check_value(value: &Value) -> Result<(), LinkError> {
+    match value {
+        Value::Object(inner) => check_keys(inner, Place::Inside),
+        Value::Array(items) => items.iter().try_for_each(check_value),
+        _ => Ok(()),
+    }
+}
+
+/// Whether `key` ends in the word `File`, as `certificateFile` does and `bbrProfile` does not.
+fn names_a_file(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key.ends_with("file") && !key.ends_with("profile")
+}
+
+/// The forbidden mask Xray reads `kind` as: it lowercases the name, which in Go also makes `İ`
+/// an `i` and the Kelvin sign a `k`.
+fn forbidden_mask(kind: &str) -> Option<&'static str> {
+    let kind: String = kind
+        .chars()
+        .map(|letter| match letter {
+            '\u{130}' => 'i',
+            '\u{212a}' => 'k',
+            _ => letter.to_ascii_lowercase(),
+        })
+        .collect();
+    FORBIDDEN_MASKS.iter().copied().find(|mask| *mask == kind)
+}
+
+/// Whether Xray would take `text`, or one port of a list, from the environment.
+fn reads_env(text: &str) -> bool {
+    text.split(',')
+        .any(|item| item.trim_start().starts_with("env:"))
 }
 
 fn is_as_is(value: Option<&Value>) -> bool {

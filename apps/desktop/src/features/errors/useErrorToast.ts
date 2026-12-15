@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { toLanguage } from '@/i18n';
+import { isOpenElsewhere } from '@/ipc/desktopApp';
 import { toApiError } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceView } from '@/ipc/types';
@@ -19,6 +20,8 @@ export function useErrorToast() {
   const resolve = useErrorActionResolver();
   return useCallback(
     (error: unknown, context: ErrorContext = {}) => {
+      // The shell's status about it asks whether to take the app over instead.
+      if (isOpenElsewhere(error)) return;
       const apiError = toApiError(error);
       // Read when shown, so the function stays the same while accounts change.
       const instances = queries.getQueryData<InstanceView[]>(queryKeys.instances);

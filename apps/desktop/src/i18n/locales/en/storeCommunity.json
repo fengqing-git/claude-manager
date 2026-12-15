@@ -1,0 +1,137 @@
+{
+  "storeCommunity": {
+    "you": "You",
+    "gave": "{count, plural, one {Gave # star} other {Gave # stars}}",
+    "count": "{count}/{limit}",
+    "action": {
+      "report": "Report…",
+      "delete": "Delete"
+    },
+    "ratings": {
+      "title": "Ratings",
+      "loading": "Reading ratings",
+      "outOf": "out of 5",
+      "averageLabel": "Average {average} out of 5 stars",
+      "none": "No ratings yet",
+      "count": "{count, plural, one {# rating} other {# ratings}}",
+      "distribution": "Share of each star rating",
+      "bar": "{count, plural, one {# star} other {# stars}}: {percent}",
+      "mine": "Your rating",
+      "mineLabel": "{count, plural, one {Your rating: # star, change} other {Your rating: # stars, change}}",
+      "mineHiddenLabel": "{count, plural, one {Your rating: # star, hidden, change} other {Your rating: # stars, hidden, change}}",
+      "hidden": "Hidden",
+      "installFirst": "Install it to rate"
+    },
+    "rate": {
+      "title": "Rate {name}",
+      "editTitle": "Change your rating of {name}",
+      "titlePlain": "Rate",
+      "starsLabel": "Stars",
+      "stars": "{count, plural, one {# star} other {# stars}}",
+      "meaning": {
+        "1": "Poor",
+        "2": "Not great",
+        "3": "Okay",
+        "4": "Good",
+        "5": "Great"
+      },
+      "textLabel": "Review (optional)",
+      "textPlaceholder": "How has it been to use?",
+      "tooLong": "A review can be up to {limit} characters",
+      "hidden": "Claude Manager hid your rating: others don’t see it and it doesn’t count toward the average. It stays hidden if you rewrite it.",
+      "submit": "Submit",
+      "remove": "Delete rating"
+    },
+    "reviews": {
+      "open": "See all reviews",
+      "title": "Reviews",
+      "loading": "Reading reviews",
+      "empty": "No one has written a review yet.",
+      "more": "Load more reviews",
+      "menu": "Review by {name}",
+      "edit": "Change your review"
+    },
+    "comments": {
+      "title": "Comments",
+      "countLabel": "{count, plural, one {# in all} other {# in all}}",
+      "sort": "Sort",
+      "hot": "Top",
+      "new": "Newest",
+      "loading": "Reading comments",
+      "empty": "No comments yet",
+      "more": "Show more comments"
+    },
+    "comment": {
+      "label": "Comment by {name}",
+      "menu": "Actions for the comment by {name}",
+      "reply": "Reply",
+      "replyTo": "Reply to {name}",
+      "replyLead": "Replying to",
+      "replyColon": ": ",
+      "like": "{count, plural, one {Like, # in all} other {Like, # in all}}",
+      "pinned": "Pinned",
+      "hidden": "Hidden",
+      "hiddenNote": "Claude Manager hid this comment; only you can see it.",
+      "removed": "This comment was deleted",
+      "sending": "Sending…",
+      "sendingList": "Replies being sent",
+      "repliesTo": "Replies to the comment by {name}",
+      "showReplies": "{count, plural, one {Show # reply} other {Show # replies}}",
+      "showRepliesAuthor": "{count, plural, one {Show # reply, the author replied} other {Show # replies, the author replied}}",
+      "authorReplied": "Author replied",
+      "moreReplies": "Show more",
+      "hideReplies": "Hide",
+      "loadingReplies": "Reading replies"
+    },
+    "composer": {
+      "label": "Comment",
+      "placeholder": "Share your thoughts…",
+      "replyLabel": "Reply to {name}",
+      "replyPlaceholder": "Reply to {name}…",
+      "replyTo": "Replying to",
+      "cancelReply": "Don’t reply",
+      "send": "Send"
+    },
+    "delete": {
+      "title": "Delete this comment?",
+      "message": "This can’t be undone.",
+      "withReplies": "This can’t be undone. Replies under it stay."
+    },
+    "report": {
+      "title": {
+        "comment": "Report this comment",
+        "rating": "Report this review"
+      },
+      "description": "Claude Manager reviews what you report before deciding what to do.",
+      "reason": "Reason",
+      "reasons": {
+        "spam": "Spam or advertising",
+        "abuse": "Harassment or abuse",
+        "misleading": "False or misleading",
+        "malicious": "Malicious or dangerous",
+        "infringement": "Infringes rights",
+        "other": "Something else"
+      },
+      "textOptional": "More details (optional)",
+      "textRequired": "Tell us why",
+      "tooLong": "Details can be up to {limit} characters",
+      "send": "Send report",
+      "sent": "Report sent"
+    },
+    "error": {
+      "rateLimited": "That’s too often. Try again in {seconds} seconds.",
+      "rateLimitedSoon": "That’s too often. Try again in a moment.",
+      "offline": "Can’t reach the store. Check your network and try again.",
+      "unavailable": "This plugin was taken off the store; ratings and comments are closed.",
+      "closed": "The store isn’t open right now.",
+      "muted": "You can’t comment on, rate or report plugins for now.",
+      "mutedUntil": "You can’t comment on, rate or report plugins until {until}.",
+      "suspended": "You can’t comment on, rate or report plugins, or apply to be a developer, for now.",
+      "suspendedUntil": "You can’t comment on, rate or report plugins, or apply to be a developer, until {until}.",
+      "notInstalled": "Install this plugin to rate it.",
+      "signIn": "Sign in to your membership to rate and comment.",
+      "commentGone": "That comment no longer exists.",
+      "text": "The text is empty or too long."
+    }
+  }
+}

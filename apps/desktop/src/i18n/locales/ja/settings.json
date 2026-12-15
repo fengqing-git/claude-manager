@@ -12,8 +12,10 @@
       "conversations": "会話",
       "sharePages": "共有リンク",
       "components": "コンポーネント",
+      "plugins": "プラグイン",
       "backup": "バックアップ",
-      "about": "情報と診断"
+      "about": "情報と診断",
+      "developer": "開発者"
     },
     "nav": "設定のセクション",
     "general": {

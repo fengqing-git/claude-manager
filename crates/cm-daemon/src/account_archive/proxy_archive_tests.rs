@@ -6,6 +6,7 @@ use std::num::NonZeroU16;
 
 use cm_model::{Host, Proxy, ProxyCredentials, ProxyId, ProxyName, ProxyProtocol};
 use cm_platform::{BrowserEncryptionKey, MemoryStore, SecretStore};
+use cm_proto::{ApiError, ErrorCode};
 use jiff::Timestamp;
 use serde::Deserialize;
 use zeroize::Zeroizing;
@@ -263,13 +264,24 @@ fn a_saved_node_is_exported_with_its_secret() {
             created_at: Timestamp::now(),
         })
         .unwrap();
-    assert!(
-        matches!(
-            configuration::collect(&store, &secrets, account.id),
-            Err(ArchiveError::Invalid(_))
-        ),
+    let refusal = |secrets: &MemoryStore| {
+        let refused = configuration::collect(&store, secrets, account.id).err();
+        ApiError::from(refused.unwrap())
+    };
+    let error = refusal(&secrets);
+    assert_eq!(
+        error.code,
+        ErrorCode::KeychainFailed,
         "a node without its secret is not exported"
     );
+
+    let network = r#""network":"raw""#;
+    let marked = format!(r#"{network},"SockOpt":{{"MARK":1}}"#);
+    let json = node().as_json().replacen(network, &marked, 1);
+    secrets.set_proxy_core(proxy.id, json.as_bytes()).unwrap();
+    let error = refusal(&secrets);
+    assert_eq!(error.code, ErrorCode::ProxyLinkInvalid);
+    assert_eq!(error.param("setting"), Some("mark"), "what to take out");
 
     secrets
         .set_proxy_core(proxy.id, node().as_json().as_bytes())

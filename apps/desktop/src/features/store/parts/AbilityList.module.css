@@ -1,0 +1,127 @@
+.groups {
+  display: grid;
+  gap: 12px;
+}
+
+.group {
+  display: grid;
+  gap: 6px;
+}
+
+.groupTitle {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: 16px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-tertiary);
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-pane));
+  box-shadow: var(--group-shadow, inset 0 0 0 0.5px var(--glass-edge), var(--shadow-list));
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 9px 14px;
+}
+
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 54px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-item, 8px);
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.tile svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.label {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.why {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.host {
+  font: var(--weight-regular) 12.5px / 1 var(--font-mono);
+}
+
+/* The install panel: smaller tiles, the reason beside the sentence when it fits. */
+.rows[data-variant="panel"] .row {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 11px;
+  min-height: 40px;
+  padding: 7px 14px 7px 10px;
+}
+
+.rows[data-variant="panel"] .row + .row::before {
+  left: 45px;
+}
+
+.rows[data-variant="panel"] .tile {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-chip);
+}
+
+.rows[data-variant="panel"] .tile svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.rows[data-variant="panel"] .text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.none {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}

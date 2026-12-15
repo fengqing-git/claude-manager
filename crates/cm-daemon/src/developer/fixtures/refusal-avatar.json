@@ -1,0 +1,10 @@
+{
+  "status": 400,
+  "body": {
+    "error": {
+      "code": "avatar_invalid",
+      "message": "the picture must be a PNG, JPEG or WebP file of at most 5 MB",
+      "params": {}
+    }
+  }
+}

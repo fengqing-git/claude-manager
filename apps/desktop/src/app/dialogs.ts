@@ -1,6 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { AccountSettingsSection } from '@/features/accounts/accountSettingsSections';
-import type { ApiError, ClaudeEngine, InstanceId, ProxyId, SshServerId } from '@/ipc/types';
+import type {
+  ApiError,
+  ClaudeEngine,
+  DesktopApp,
+  InstanceId,
+  ProxyId,
+  SshServerId,
+} from '@/ipc/types';
 
 // Kept apart from the provider, which imports every sheet: editing a sheet during development
 // must not recreate this context, or mounted consumers would lose their provider.
@@ -35,7 +42,9 @@ export type DialogRequest =
    * The other side of an account is in use: says that both at once take more of its sandbox
    * before `proceed` opens this one.
    */
-  | { kind: 'bothSides'; instanceId: InstanceId; opening: BothSidesOpening; proceed: () => void };
+  | { kind: 'bothSides'; instanceId: InstanceId; opening: BothSidesOpening; proceed: () => void }
+  /** An app of the account another Claude Manager shows: close it there and open it here. */
+  | { kind: 'openElsewhere'; instanceId: InstanceId; app: DesktopApp };
 
 /**
  * What would make both sides run: a conversation or shell while 桌面版 is open, 「改用終端機版」

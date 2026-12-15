@@ -33,6 +33,24 @@ describe('an account’s Chrome that cannot open', () => {
     unmount();
   });
 
+  it('leaves one another Claude Manager shows to the question about taking it over', async () => {
+    const { connection, queryClient, unmount } = renderWithProviders(<Listener />);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.instances)).toBeDefined());
+    const status = { instance: ids.work, app: 'chrome', phase: 'failed' } as const;
+    connection.desktopApp.publishForeign({
+      ...status,
+      error: apiError('busy', 'already open for this account', { reason: 'open_elsewhere' }),
+    });
+    connection.desktopApp.publishForeign({
+      ...status,
+      error: apiError('internal', 'apt-get exited with status 100'),
+    });
+    expect(await screen.findByText('無法開啟 Work 的 Chrome')).toBeInTheDocument();
+    expect(toastQueue.visibleToasts).toHaveLength(1);
+    expect(screen.queryByText('Claude Manager 正在忙')).toBeNull();
+    unmount();
+  });
+
   it('says while it is being installed, and stops saying once it is not', async () => {
     const { connection, queryClient, unmount } = renderWithProviders(<Listener />);
     await waitFor(() => expect(queryClient.getQueryData(queryKeys.instances)).toBeDefined());

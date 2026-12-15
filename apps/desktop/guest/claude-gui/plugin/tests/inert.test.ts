@@ -250,9 +250,10 @@ test('without a rendezvous or the marker every hook passes its event on and the 
   const answered = await $.turn.complete(ANSWERED);
   await $.classic.SessionEnd({ reason: 'prompt_input_exit' });
 
-  // The marker is looked for as the session starts, then once a minute (here refused).
+  // The marker is looked for as the session starts, then once a minute (here refused); the
+  // limit of a plugin's conversation is read as it starts, and there is none.
   expect(made).toEqual(['fs.stat', 'clock.every']);
-  expect(reads).toEqual(['CM_RENDEZVOUS']);
+  expect(reads).toEqual(['CM_TOOLS', 'CM_RENDEZVOUS']);
   expect(scanned.filter((name) => name !== 'env.get')).toEqual(CALLS);
   expect(reached['prompt.submit']?.[0]).toMatchObject(PROMPT);
   expect(reached['turn.start']).toEqual([

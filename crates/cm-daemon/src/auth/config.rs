@@ -186,7 +186,8 @@ fn same_origin(one: &Url, other: &Url) -> bool {
         && one.port_or_known_default() == other.port_or_known_default()
 }
 
-fn read_key_file(path: &Path) -> Result<SigningKeys, ServerConfigError> {
+/// The keys of a small key file, as `CM_SERVER_KEYS` and `CM_STORE_KEYS` name.
+pub(crate) fn read_key_file(path: &Path) -> Result<SigningKeys, ServerConfigError> {
     let failed = |source| ServerConfigError::KeyFile {
         path: path.display().to_string(),
         source,

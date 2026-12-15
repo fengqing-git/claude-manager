@@ -7,6 +7,7 @@ import { ICON_XS } from '@/features/claudeChat/kit/icons';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { TeamImage } from '@/ipc/types';
+import { pluginWho } from '../model/plugins';
 import type { Delivery, LiveOwn } from './liveModel';
 import styles from './MessageRow.module.css';
 
@@ -90,9 +91,10 @@ function DeliveryLine({ delivery, helper }: { delivery: Delivery; helper: string
   );
 }
 
-/** Who wrote: the person, 駕駛員, or the member writing back to it. */
-function Speaker({ from, name }: { from: Message['from']; name: string }) {
+/** Who wrote: the person, 駕駛員, a plugin by its name, or the member writing back to it. */
+function Speaker({ message, name }: { message: Message; name: string }) {
   const { t } = useTranslation();
+  const { from } = message;
   if (from === 'helper') {
     return (
       <p className={styles.speaker}>
@@ -111,7 +113,9 @@ function Speaker({ from, name }: { from: Message['from']; name: string }) {
           ? t('crewLive.message.you')
           : from === 'leader'
             ? t('crew.lead.name')
-            : 'Claude Manager'}
+            : from === 'plugin'
+              ? pluginWho(t, message.plugin)
+              : 'Claude Manager'}
       </span>
     </p>
   );
@@ -133,7 +137,7 @@ export function MessageRow({ id, message, name }: { id: string; message: Message
   const isLong = words.length > FOLD_CHARS || words.split('\n').length > FOLD_LINES;
   return (
     <div className={styles.message} data-from={message.from} data-item-id={id}>
-      <Speaker from={message.from} name={name} />
+      <Speaker message={message} name={name} />
       <Images images={message.images} />
       {words && (
         <div id={text} className={styles.bubble} data-folded={(isLong && !isWhole) || undefined}>

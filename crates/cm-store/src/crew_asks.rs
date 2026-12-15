@@ -36,14 +36,16 @@ pub struct CrewAskRecord {
     /// `open`, `answered` or `dismissed`.
     pub state: String,
     pub answer: Option<String>,
-    /// `user` or `lead`.
+    /// `user`, `lead` or `plugin`.
     pub answered_by: Option<String>,
     pub created_at: Timestamp,
     pub answered_at: Option<Timestamp>,
+    /// With `plugin`: which, as JSON the daemon writes.
+    pub plugin: Option<String>,
 }
 
 const COLUMNS: &str = "id, goal_id, task_id, kind, body, state, answer, answered_by, created_at, \
-    answered_at";
+    answered_at, plugin";
 
 impl Store {
     /// Adds an ask, and lets go of the goal's oldest settled ones.
@@ -52,7 +54,7 @@ impl Store {
         tx.execute(
             &format!(
                 "INSERT INTO crew_asks ({COLUMNS}) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
             ),
             params![
                 ask.id,
@@ -65,6 +67,7 @@ impl Store {
                 ask.answered_by,
                 millis(ask.created_at),
                 ask.answered_at.map(millis),
+                ask.plugin,
             ],
         )?;
         // Commands, which come often, never push decisions out.
@@ -170,19 +173,20 @@ impl Store {
         Ok(decisions)
     }
 
-    /// Answers or dismisses an open ask; whether it was open.
+    /// Answers or dismisses an open ask; whether it was open. `plugin` goes with `by` `plugin`.
     pub fn settle_crew_ask(
         &mut self,
         id: &str,
         state: &str,
         answer: Option<&str>,
         by: Option<&str>,
+        plugin: Option<&str>,
         at: Timestamp,
     ) -> Result<bool, StoreError> {
         let changed = self.conn.execute(
-            "UPDATE crew_asks SET state = ?2, answer = ?3, answered_by = ?4, answered_at = ?5 \
-             WHERE id = ?1 AND state = 'open'",
-            params![id, state, answer, by, millis(at)],
+            "UPDATE crew_asks SET state = ?2, answer = ?3, answered_by = ?4, answered_at = ?5, \
+             plugin = ?6 WHERE id = ?1 AND state = 'open'",
+            params![id, state, answer, by, millis(at), plugin],
         )?;
         Ok(changed > 0)
     }
@@ -200,5 +204,6 @@ fn ask_from_row(row: &Row<'_>) -> rusqlite::Result<CrewAskRecord> {
         answered_by: row.get("answered_by")?,
         created_at: timestamp(row, "created_at")?,
         answered_at: optional_timestamp(row, "answered_at")?,
+        plugin: row.get("plugin")?,
     })
 }

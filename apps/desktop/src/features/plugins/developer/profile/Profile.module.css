@@ -1,0 +1,306 @@
+.group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Who the store shows: the picture, the name and its badge, as on a plugin's page. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.picture {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 14px;
+  font: var(--weight-semibold) 24px / 1 var(--font-display);
+  color: var(--color-text-secondary);
+  background: linear-gradient(170deg, light-dark(#ffffff, #4a4a4f), light-dark(#e9edf4, #38383c));
+  box-shadow:
+    inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12)),
+    0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.picture[data-picture] {
+  background: var(--color-control);
+}
+
+.picture[data-picture]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
+  pointer-events: none;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: var(--motion-fade-in);
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* While the store makes the picture: the old one dims under a spinner. */
+.busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--color-text);
+  background: light-dark(rgb(255 255 255 / 0.62), rgb(28 28 30 / 0.55));
+  backdrop-filter: blur(2px);
+  animation: var(--motion-fade-in);
+}
+
+.pictureButton {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  outline: none;
+  cursor: default;
+  transition: filter var(--duration-micro) var(--ease);
+}
+
+.pictureButton[data-hovered] {
+  filter: brightness(0.96);
+}
+
+.pictureButton[data-pressed] {
+  filter: brightness(0.9);
+}
+
+.pictureButton[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* A small camera on the picture's corner: it can be changed. */
+.badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-raised);
+  box-shadow:
+    0 0 0 2px var(--group-gap, var(--group-fill, var(--color-surface))),
+    var(--shadow-control);
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.pictureButton[data-disabled] .badge {
+  opacity: 0;
+}
+
+.badge svg:global(.lucide) {
+  width: 12px;
+  height: 12px;
+}
+
+.who {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.hint {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+/* One link: its icon and name, where it goes, and the way to change it. */
+.linkRow {
+  min-width: 0;
+}
+
+/* Hairlines between links start where their words do. */
+.linkRow + .linkRow::before {
+  left: 40px;
+}
+
+.link {
+  display: grid;
+  grid-template-columns: 16px minmax(64px, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-width: 0;
+}
+
+.linkIcon {
+  justify-self: center;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+.linkLabel {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.linkValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 4px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-link);
+  text-decoration: none;
+  outline: none;
+  cursor: pointer;
+  animation: var(--motion-fade-in);
+}
+
+.linkText {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.linkValue[data-hovered] .linkText {
+  text-decoration: underline;
+}
+
+.linkValue[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.linkValue svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.linkEmpty {
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-tertiary);
+}
+
+/* Editing one link in its own row: the address, what is wrong with it, and what to do. */
+.editor {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  padding-block: 4px 2px;
+}
+
+.editorField,
+.editorActions {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.editorField {
+  max-width: 460px;
+  animation: var(--motion-fade-in);
+}
+
+.editorActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 460px;
+}
+
+.editorSpacer {
+  flex: 1;
+}
+
+.empty {
+  padding-block: 24px 22px;
+}
+
+.footer {
+  text-wrap: pretty;
+}
+
+/* Where the profile will appear: faint shapes that breathe, never a flash of empty rows. */
+.placeholder {
+  display: block;
+  height: 10px;
+  margin: 4px 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.placeholder[data-size="small"] {
+  height: 8px;
+  margin: 4px 0 3px;
+}
+
+.picture[data-placeholder] {
+  background: var(--color-control);
+  box-shadow: none;
+  animation: var(--motion-breathe);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder,
+  .picture[data-placeholder],
+  .image,
+  .busy,
+  .linkValue,
+  .editorField {
+    animation: none;
+  }
+
+  .pictureButton,
+  .badge {
+    transition: none;
+  }
+}

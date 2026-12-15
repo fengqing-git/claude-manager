@@ -1,0 +1,20 @@
+// Copied from crates/cm-api-gen/wit-static by 'just api-gen'. Edit it there.
+
+/// What happens in the app, as it happens.
+interface events {
+  use errors.{api-error};
+
+  record event {
+    /// Its public name, such as `accounts.changed`.
+    name: string,
+    /// The account it is about, if it is about one.
+    account: option<string>,
+    /// What the event carries, as JSON text; `null` when it carries nothing.
+    json: string,
+  }
+
+  /// Events with one of these public names, from now on and until the stream is dropped. Each
+  /// needs the permission `api.json` gives for it. A plugin attached to accounts hears of those
+  /// alone.
+  subscribe: async func(names: list<string>) -> result<stream<event>, api-error>;
+}

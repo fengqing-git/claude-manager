@@ -3,6 +3,7 @@
 mod guard;
 mod localize;
 mod mcp;
+mod plugins;
 mod ports;
 mod ssh;
 
@@ -15,6 +16,7 @@ use cm_model::Language;
 pub(crate) use guard::GuardCommand;
 pub(crate) use localize::command;
 pub(crate) use mcp::{McpChoice, McpCommand};
+pub(crate) use plugins::PluginsCommand;
 pub(crate) use ports::PortCommand;
 pub(crate) use ssh::SshCommand;
 
@@ -172,6 +174,9 @@ pub(crate) enum Command {
     /// Let this computer's own ssh reach accounts, as in `ssh claude1`.
     #[command(subcommand)]
     Ssh(SshCommand),
+    /// Manage plugins from the plugin store.
+    #[command(subcommand)]
+    Plugins(PluginsCommand),
     /// Carry one SSH connection to an account. ssh runs this itself, as the ProxyCommand of
     /// the hosts that `cm ssh enable` adds.
     #[command(hide = true)]

@@ -1,0 +1,30 @@
+{
+  "name": "@claude-manager/plugin",
+  "version": "0.1.0",
+  "description": "Write Claude Manager plugins in TypeScript (preview)",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./cm-plugin-ui.js": "./cm-plugin-ui.js"
+  },
+  "files": [
+    "src",
+    "types",
+    "wit",
+    "cm-plugin-ui.js",
+    "cm-plugin-ui.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "gen": "node scripts/world-types.mjs && node scripts/ui-script.mjs",
+    "typecheck": "node scripts/world-types.mjs --check && node scripts/ui-script.mjs --check && tsc -p . && tsc -p src/ui"
+  },
+  "devDependencies": {
+    "@bytecodealliance/jco": "1.43.0",
+    "rolldown": "1.5.0",
+    "typescript": "7.0.2"
+  }
+}

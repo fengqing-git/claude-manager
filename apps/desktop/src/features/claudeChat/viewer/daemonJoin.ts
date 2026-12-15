@@ -1,11 +1,13 @@
 // One `claude` for one conversation (`docs/daemon-chat/stage2.md`, 一段對話一個程序): a tab
-// opened on a conversation the daemon's runner already runs, one a phone started or one a closed
-// tab gave back, watches that runner in its own host, whatever the engine switch says, and never
-// starts a second `claude` on it. The tab's record goes into that host, so it comes back as this
-// tab after a relaunch; one the phone started remembers so, and goes back to the phone on close.
+// opened on a conversation the daemon's runner already runs, one a phone started, one a plugin
+// opened or one a closed tab gave back, watches that runner in its own host, whatever the engine
+// switch says, and never starts a second `claude` on it. The tab's record goes into that host, so
+// it comes back as this tab after a relaunch; one the phone started or a plugin opened remembers
+// whose it was, and goes back to them on close.
 import { holdChatHost, isRoleRunning, tabOfHost } from '@/features/terminal/chatHosts';
 import { patchHostRecord } from '@/features/terminal/hostRecord';
 import { isMadeForPhone } from '@/features/terminal/phoneHandBack';
+import { madeForPlugin } from '@/features/terminal/pluginHandBack';
 import { closeTab } from '@/features/terminal/tabActions';
 import { currentTabRecord } from '@/features/terminal/tabRecord';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -62,7 +64,12 @@ export async function joinRunningHost(
     return 'shownElsewhere';
   }
   holdChatHost(tabId, host, client as DaemonClient);
+  const plugin = madeForPlugin(host.record);
   if (isMadeForPhone(host.record)) void patchHostRecord(tabId, 'origin', 'phone');
+  else if (plugin) {
+    void patchHostRecord(tabId, 'origin', 'plugin');
+    void patchHostRecord(tabId, 'plugin', plugin);
+  }
   const record = currentTabRecord(tabId);
   if (record) void patchHostRecord(tabId, 'tab', record, { immediate: true });
   await watchDaemonHost(tabId, client, host);

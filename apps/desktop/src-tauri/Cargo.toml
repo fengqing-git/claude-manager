@@ -46,7 +46,6 @@ tauri-runtime.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 url.workspace = true
-# Voice input's session ids (`voice::session`).
 uuid.workspace = true
 # Lets cm-client's tracing events reach the log plugin's gui.log.
 tracing = { workspace = true, features = ["log"] }

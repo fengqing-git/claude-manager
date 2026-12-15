@@ -4,6 +4,7 @@ import { CircleAlert, type LucideIcon, Zap } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { isTrouble } from '@/features/crew/model/rail';
 import { MemberAvatar } from '@/features/crew/people/MemberAvatar';
 import { useRunsWith } from '@/features/crew/useRunsWith';
 import type { CrewTask } from '@/ipc/types';
@@ -43,9 +44,7 @@ export function Card({
 /** How a chip's dot reads: the person's move, at work, done, in trouble; else quiet. */
 function dotOf(task: CrewTask): string {
   if (task.next === 'you') return 'you';
-  const reason = task.stop?.reason;
-  const isMeant = reason === 'by_you' || reason === 'by_lead' || reason === 'update';
-  return task.state === 'stopped' && isMeant ? 'rests' : task.state;
+  return task.state === 'stopped' && !isTrouble(task) ? 'rests' : task.state;
 }
 
 /** Two bolts for this one, as on its card. */

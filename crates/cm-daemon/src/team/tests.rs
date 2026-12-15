@@ -100,6 +100,7 @@ impl Fixture {
                 note: None,
                 is_held: false,
                 template: None,
+                held_by: None,
             })
             .collect();
         let project = CrewProjectRecord {

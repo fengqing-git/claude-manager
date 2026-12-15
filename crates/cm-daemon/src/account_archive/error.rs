@@ -85,6 +85,8 @@ pub(super) enum ArchiveError {
     Store(#[from] cm_store::StoreError),
     #[error("account credentials could not be transferred")]
     Secrets(#[from] cm_platform::SecretError),
+    #[error("the account's proxy could not be read")]
+    Proxy(#[source] ApiError),
     #[error("invalid account settings")]
     Validation(#[from] cm_model::ValidationError),
     #[error("the archive password is incorrect")]
@@ -254,6 +256,7 @@ impl From<ArchiveError> for ApiError {
             ArchiveError::Conflict => ErrorCode::AccountArchiveConflict,
             ArchiveError::Cancelled => ErrorCode::Cancelled,
             ArchiveError::CopyRestricted => return crate::seat_copies::refused(),
+            ArchiveError::Proxy(error) => return error,
             ArchiveError::Paths(_)
             | ArchiveError::Encrypt(_)
             | ArchiveError::Store(_)

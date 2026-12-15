@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-avatar-pick"
+description = "Enables the avatar_pick command without any pre-configured scope."
+commands.allow = ["avatar_pick"]
+
+[[permission]]
+identifier = "deny-avatar-pick"
+description = "Denies the avatar_pick command without any pre-configured scope."
+commands.deny = ["avatar_pick"]

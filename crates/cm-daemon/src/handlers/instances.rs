@@ -6,9 +6,9 @@ use cm_model::{
 };
 use cm_platform::create_private_dir;
 use cm_proto::{
-    ApiError, ClaudeVersionChange, DeleteInstance, ErrorCode, Event, InstancePatch, InstanceStatus,
-    InstanceTarget, InstanceView, NewInstance, ProxyLocationChange, Removed, SessionInfo,
-    StartInstance, StopAll, StopInstance, TaskLimitChange, UpdateInstance,
+    ApiError, ClaudeVersionChange, DeleteInstance, ErrorCode, Event, InstancePatch, InstanceQuota,
+    InstanceStatus, InstanceTarget, InstanceView, NewInstance, ProxyLocationChange, Removed,
+    SessionInfo, StartInstance, StopAll, StopInstance, TaskLimitChange, UpdateInstance,
 };
 use cm_store::NewInstanceRecord;
 use jiff::Timestamp;
@@ -549,6 +549,15 @@ pub(crate) async fn sessions(
 ) -> Result<Vec<SessionInfo>, ApiError> {
     let (_, handle) = resolve::handle(daemon, &params.instance).await?;
     handle.sessions().await
+}
+
+/// The account's usage as Claude Code last reported it; never starts the account to read it.
+pub(crate) async fn quota(
+    daemon: &Daemon,
+    params: InstanceTarget,
+) -> Result<InstanceQuota, ApiError> {
+    let account = resolve::instance(daemon, &params.instance).await?;
+    Ok(daemon.crew.account_quota(account.id))
 }
 
 /// Whether the company manages the account's proxy: it is hidden, or the account is

@@ -17,9 +17,9 @@ pub struct ChatCommand {
     /// 1–64 of `[A-Za-z0-9_-]`, one per action of the person's.
     pub key: String,
     pub action: ChatAction,
-    /// The desktop window it comes from, as its `chat.watch` named it, so that an answer to a
-    /// card says whose it was: the desktop sends every command on one connection. Needs
-    /// `terminal`; a phone's viewer is its connection.
+    /// The window of the app it comes from, by the id the daemon gave that window, so that an
+    /// answer to a card says whose it was: the desktop sends every command on one connection.
+    /// Needs `terminal`; any other viewer is its connection and leaves this out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub viewer: Option<String>,
@@ -121,8 +121,8 @@ pub struct StartChat {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub worktree_start: Option<WorktreeStart>,
-    /// The chat host (`chatHost.create`) whose tab this conversation runs in; the daemon
-    /// records it there and marks the host as its own.
+    /// The chat host whose tab in the app this conversation runs in; the daemon records it
+    /// there and marks the host as its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub host: Option<String>,

@@ -1,0 +1,11 @@
+.count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font: var(--weight-semibold) 11px / 18px var(--font-ui);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-link);
+  background: var(--color-accent-tint);
+}

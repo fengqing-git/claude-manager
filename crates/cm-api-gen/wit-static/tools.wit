@@ -1,0 +1,20 @@
+/// The tools the plugin gives the Claude of the accounts it is attached to.
+interface tools {
+  record tool-def {
+    name: string,
+    /// Tells Claude what the tool does and when to use it.
+    description: string,
+    /// What the tool takes: a JSON Schema, as JSON text.
+    input-schema: string,
+  }
+
+  record tool-error {
+    /// Tells Claude what went wrong.
+    message: string,
+  }
+
+  %list: async func() -> list<tool-def>;
+
+  /// Claude calls a tool in a conversation of `account`. `args` and the answer are JSON text.
+  call: async func(account: string, name: string, args: string) -> result<string, tool-error>;
+}

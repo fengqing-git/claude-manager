@@ -44,6 +44,14 @@ impl ClaudeVersion {
         patch: 325,
     };
 
+    /// The oldest release a plugin's conversation starts on: the flags that keep it to reading a
+    /// folder were tried on this one (`docs/plugins.md`〈插件開的對話〉).
+    pub const PLUGIN_CHATS: ClaudeVersion = ClaudeVersion {
+        major: 2,
+        minor: 1,
+        patch: 340,
+    };
+
     /// A new choice: `2.1.325`, without spaces around it, leading zeros, a `v` or a suffix; at
     /// least [`Self::MINIMUM`].
     pub fn parse(text: &str) -> Result<Self, ClaudeVersionError> {

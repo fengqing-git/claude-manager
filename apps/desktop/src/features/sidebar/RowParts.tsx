@@ -1,9 +1,10 @@
-import { Monitor, Smartphone, UserRound } from 'lucide-react';
+import { Monitor, Puzzle, Smartphone, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
 import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
 import type { TabActivity } from '@/features/claudeChat/tabActivity';
-import type { InstanceView } from '@/ipc/types';
+import { quotedIn, usePluginNames } from '@/features/plugins/pluginNames';
+import type { InstanceView, PluginActor } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { useFormat } from '@/lib/useFormat';
 import { Spinner } from '@/ui/Spinner';
@@ -67,14 +68,17 @@ export function Age({ time, now }: { time: number; now: number }) {
   );
 }
 
-/** Who started a conversation, when another account, this computer or a phone did. */
+/** Who started a conversation, when another account, this computer, a phone or a plugin did. */
 export type Origin =
   | { kind: 'computer' }
   | { kind: 'phone' }
+  | { kind: 'plugin'; plugin: PluginActor }
   | { kind: 'account'; view: InstanceView | null };
 
+/** The short name of whoever started it, for its badge. */
 export function useOriginWords(): (origin: Origin) => string {
   const { t } = useTranslation();
+  const nameOf = usePluginNames();
   return (origin) => {
     if (origin.kind === 'computer') {
       return t(
@@ -82,17 +86,42 @@ export function useOriginWords(): (origin: Origin) => string {
       );
     }
     if (origin.kind === 'phone') return t('sidebar.row.phone');
+    if (origin.kind === 'plugin') return nameOf(origin.plugin);
     return origin.view?.instance.name ?? t('chat.history.origin.otherAccount');
   };
 }
 
-const GLYPHS = { computer: <Monitor />, phone: <Smartphone />, account: <UserRound /> } as const;
+/** Who started it, as a phrase: 「來自 手機」, or 「插件「名字」開的」 for one a plugin opened. */
+export function useOriginText(): (origin: Origin) => string {
+  const { t } = useTranslation();
+  const words = useOriginWords();
+  return (origin) => {
+    if (origin.kind !== 'plugin') return t('sidebar.row.startedBy', { place: words(origin) });
+    const name = words(origin);
+    return t('sidebar.row.pluginOpened', {
+      name: quotedIn(t('sidebar.row.pluginOpened', { name: '' }), name),
+    });
+  };
+}
+
+const GLYPHS = {
+  computer: <Monitor />,
+  phone: <Smartphone />,
+  plugin: <Puzzle />,
+  account: <UserRound />,
+} as const;
 
 /** The face of whoever started it, and their name where the list has room. */
 export function OriginBadge({ origin }: { origin: Origin }) {
   const name = useOriginWords()(origin);
+  const text = useOriginText()(origin);
   return (
-    <span className={styles.origin} title={name} aria-hidden="true" data-origin={origin.kind}>
+    <span
+      className={styles.origin}
+      title={origin.kind === 'plugin' ? text : name}
+      aria-hidden="true"
+      data-origin={origin.kind}
+    >
       {origin.kind === 'account' && origin.view ? (
         <AccountAvatar instance={origin.view.instance} size="tiny" />
       ) : (

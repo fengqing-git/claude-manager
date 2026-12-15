@@ -3,8 +3,8 @@
 //! protocol method, a new method can't be forgotten.
 
 use cm_client::Client;
-use cm_proto::ApiError;
 use cm_proto::method::{self, Call, DecodeError};
+use cm_proto::{ApiError, Event};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -19,12 +19,26 @@ macro_rules! forward {
             Call::UpdateFileGet(_) | Call::UpdateWithoutPatch(_) => Err(ApiError::invalid_request(
                 "the app installs updates itself",
             )),
+            // The shell serves plugin pages to their frames itself (`plugin_ui`).
+            Call::PluginUiFileGet(_) => Err(ApiError::invalid_request(
+                "the app serves plugin pages itself",
+            )),
         }
     };
 }
 
-pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result<Value, ApiError> {
+/// Passes `method` on. A daemon on another computer (`is_remote`) never gets the requests that
+/// [`kept_from_remote`] names.
+pub(super) async fn call(
+    client: &Client,
+    method: &str,
+    params: Value,
+    is_remote: bool,
+) -> Result<Value, ApiError> {
     let call = Call::decode(method, params).map_err(decode_error)?;
+    if is_remote && kept_from_remote(&call) {
+        return Err(super::remote_refusal(method));
+    }
     forward!(
         client,
         call,
@@ -80,6 +94,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             InstanceStopAll,
             InstanceSessions,
             InstanceUsageGet,
+            InstanceQuotaGet,
             InstructionsGet,
             InstructionsSet,
             SshList,
@@ -267,6 +282,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             ChatStart,
             ChatCommandSend,
             ChatSeen,
+            ChatEnd,
             ChatDesktopGet,
             ChatDesktopCommandSend,
             ChatAsk,
@@ -274,6 +290,55 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             RemoteNoticeDismiss,
             RemotePhoneSignOut,
             RemotePhoneTerminalEnd,
+            StoreStatusGet,
+            StoreCatalogGet,
+            StorePluginGet,
+            StoreImageGet,
+            StoreReleaseNotesGet,
+            StoreRatingGet,
+            StoreSetRating,
+            StoreRemoveRating,
+            StoreRatingsGet,
+            StoreCommentsGet,
+            StoreAddComment,
+            StoreRemoveComment,
+            StoreLikeComment,
+            StoreReport,
+            PluginList,
+            PluginPreviewGet,
+            PluginInstall,
+            PluginCancel,
+            PluginUninstall,
+            PluginRestore,
+            PluginSetEnabled,
+            PluginCheckUpdates,
+            PluginUpdate,
+            PluginSetAutoUpdate,
+            PluginSetAccounts,
+            PluginSetFolders,
+            PluginLogs,
+            PluginIcon,
+            PluginUiCallSend,
+            PluginDevStatus,
+            PluginDevSetEnabled,
+            PluginDevBuild,
+            PluginDevCancel,
+            PluginDevInstall,
+            PluginDevReload,
+            PluginDevSetAutoReload,
+            PluginDevRemove,
+            PluginDevLogs,
+            PluginDevUsage,
+            PluginDevTool,
+            DeveloperApplicationGet,
+            DeveloperApply,
+            DeveloperKeysGet,
+            DeveloperCreateKey,
+            DeveloperRevokeKey,
+            DeveloperProfileGet,
+            DeveloperUpdateProfile,
+            DeveloperSetAvatar,
+            DeveloperRemoveAvatar,
             VoiceStartSession,
             VoiceAudioChunk,
             VoiceFinish,
@@ -284,6 +349,94 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             VoiceSetKey,
             VoiceModelsList,
         ]
+    )
+}
+
+/// What a daemon on another computer must not be asked from here: to stop or erase itself, to
+/// delete an account or sign out, or to read or write files at this computer's paths, which mean
+/// nothing there. That computer's own app does these. Nor anything of the store or its plugins
+/// yet: installing, changing or reaching that computer's plugins, and the store's signed-in
+/// writes; its reads too, until plugins on another computer are shown here.
+fn kept_from_remote(call: &Call) -> bool {
+    matches!(
+        call,
+        Call::SystemShutdown(_)
+            | Call::SystemReset(_)
+            | Call::InstanceDelete(_)
+            | Call::AuthLogout(_)
+            | Call::BackupCreate(_)
+            | Call::BackupInspect(_)
+            | Call::BackupRestore(_)
+            | Call::AccountArchiveCreate(_)
+            | Call::AccountArchiveInspect(_)
+            | Call::AccountArchiveImport(_)
+            | Call::FolderAdd(_)
+            | Call::StoreStatusGet(_)
+            | Call::StoreCatalogGet(_)
+            | Call::StorePluginGet(_)
+            | Call::StoreImageGet(_)
+            | Call::StoreReleaseNotesGet(_)
+            | Call::StoreRatingGet(_)
+            | Call::StoreSetRating(_)
+            | Call::StoreRemoveRating(_)
+            | Call::StoreRatingsGet(_)
+            | Call::StoreCommentsGet(_)
+            | Call::StoreAddComment(_)
+            | Call::StoreRemoveComment(_)
+            | Call::StoreLikeComment(_)
+            | Call::StoreReport(_)
+            | Call::PluginList(_)
+            | Call::PluginPreviewGet(_)
+            | Call::PluginInstall(_)
+            | Call::PluginCancel(_)
+            | Call::PluginUninstall(_)
+            | Call::PluginRestore(_)
+            | Call::PluginSetEnabled(_)
+            | Call::PluginCheckUpdates(_)
+            | Call::PluginUpdate(_)
+            | Call::PluginSetAutoUpdate(_)
+            | Call::PluginSetAccounts(_)
+            | Call::PluginSetFolders(_)
+            | Call::PluginLogs(_)
+            | Call::PluginIcon(_)
+            | Call::PluginUiFileGet(_)
+            | Call::PluginUiCallSend(_)
+            | Call::PluginDevStatus(_)
+            | Call::PluginDevSetEnabled(_)
+            | Call::PluginDevBuild(_)
+            | Call::PluginDevCancel(_)
+            | Call::PluginDevInstall(_)
+            | Call::PluginDevReload(_)
+            | Call::PluginDevSetAutoReload(_)
+            | Call::PluginDevRemove(_)
+            | Call::PluginDevLogs(_)
+            | Call::PluginDevUsage(_)
+            | Call::PluginDevTool(_)
+            | Call::DeveloperApplicationGet(_)
+            | Call::DeveloperApply(_)
+            | Call::DeveloperKeysGet(_)
+            | Call::DeveloperCreateKey(_)
+            | Call::DeveloperRevokeKey(_)
+            | Call::DeveloperProfileGet(_)
+            | Call::DeveloperUpdateProfile(_)
+            | Call::DeveloperSetAvatar(_)
+            | Call::DeveloperRemoveAvatar(_)
+    )
+}
+
+/// Events of the store and its plugins from a daemon on another computer stay there, as their
+/// requests do ([`kept_from_remote`]): that computer's plugins are not shown here, and what they
+/// have to tell is for that computer's own app.
+pub(super) fn event_kept_from_remote(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::StoreChanged(_)
+            | Event::PluginsChanged(_)
+            | Event::PluginProgress(_)
+            | Event::PluginUiMessage(_)
+            | Event::PluginUiOpen(_)
+            | Event::PluginNotified(_)
+            | Event::PluginDevChanged(_)
     )
 }
 
@@ -397,6 +550,7 @@ mod tests {
                 serde_json::json!({"chat": chat, "key": "k-1", "action": {"kind": "stop"}}),
             ),
             ("chat.seen", serde_json::json!({"chat": chat})),
+            ("chat.end", serde_json::json!({"chat": chat})),
             ("chat.desktop", serde_json::json!({"chat": chat})),
             (
                 "chat.desktopCommand",
@@ -434,6 +588,225 @@ mod tests {
                 "the window must not list the stream {stream} as a request"
             );
         }
+    }
+
+    /// Every `store.*` and `plugin.*` request stays here while the daemon runs on another
+    /// computer.
+    #[test]
+    fn keeps_the_store_and_plugins_from_a_remote_daemon() {
+        let plugin = serde_json::json!({"plugin": "0f8fad5b-d9cb-469f-a165-70867728950e"});
+        let slug = serde_json::json!({"slug": "weather"});
+        let requests = [
+            ("store.status", Value::Null),
+            ("store.catalog", serde_json::json!({})),
+            ("store.plugin", slug.clone()),
+            (
+                "store.image",
+                serde_json::json!({"path": "weather/icon.png"}),
+            ),
+            (
+                "store.releaseNotes",
+                serde_json::json!({"slug": "weather", "version": "1.2.0"}),
+            ),
+            ("store.rating", slug.clone()),
+            (
+                "store.setRating",
+                serde_json::json!({"slug": "weather", "stars": 5}),
+            ),
+            ("store.removeRating", slug.clone()),
+            ("store.ratings", slug.clone()),
+            ("store.comments", slug.clone()),
+            (
+                "store.addComment",
+                serde_json::json!({"slug": "weather", "text": "Nice"}),
+            ),
+            ("store.removeComment", serde_json::json!({"comment": "c-1"})),
+            (
+                "store.likeComment",
+                serde_json::json!({"comment": "c-1", "liked": true}),
+            ),
+            (
+                "store.report",
+                serde_json::json!({"target": {"kind": "plugin", "slug": "weather"}, "reason": "spam"}),
+            ),
+            ("plugin.list", Value::Null),
+            ("plugin.preview", slug.clone()),
+            (
+                "plugin.install",
+                serde_json::json!({"slug": "weather", "package": "p-1"}),
+            ),
+            ("plugin.cancel", slug),
+            ("plugin.uninstall", plugin.clone()),
+            ("plugin.restore", plugin.clone()),
+            (
+                "plugin.setEnabled",
+                serde_json::json!({"plugin": plugin["plugin"], "enabled": false}),
+            ),
+            ("plugin.checkUpdates", Value::Null),
+            ("plugin.update", plugin.clone()),
+            ("plugin.setAutoUpdate", serde_json::json!({"enabled": true})),
+            (
+                "plugin.setAccounts",
+                serde_json::json!({"plugin": plugin["plugin"], "accounts": []}),
+            ),
+            (
+                "plugin.setFolders",
+                serde_json::json!({"plugin": plugin["plugin"], "folders": []}),
+            ),
+            ("plugin.logs", plugin.clone()),
+            ("plugin.icon", plugin.clone()),
+            (
+                "plugin.uiFile",
+                serde_json::json!({"slug": "weather", "path": "ui/index.html"}),
+            ),
+            (
+                "plugin.uiCall",
+                serde_json::json!({"plugin": plugin["plugin"], "page": "main", "json": "{}"}),
+            ),
+            ("plugin.devStatus", Value::Null),
+            ("plugin.devSetEnabled", serde_json::json!({"enabled": true})),
+            (
+                "plugin.devBuild",
+                serde_json::json!({"folder": "/tmp/weather"}),
+            ),
+            ("plugin.devCancel", Value::Null),
+            ("plugin.devInstall", serde_json::json!({"package": "p-1"})),
+            ("plugin.devReload", plugin.clone()),
+            (
+                "plugin.devSetAutoReload",
+                serde_json::json!({"plugin": plugin["plugin"], "enabled": false}),
+            ),
+            (
+                "plugin.devRemove",
+                serde_json::json!({"plugin": plugin["plugin"], "deleteData": false}),
+            ),
+            ("plugin.devLogs", plugin.clone()),
+            ("plugin.devUsage", plugin.clone()),
+            (
+                "plugin.devTool",
+                serde_json::json!({"name": "dev_plugin_logs", "arguments": {}}),
+            ),
+            ("developer.application", Value::Null),
+            (
+                "developer.apply",
+                serde_json::json!({"displayName": "Sky", "contact": "sky@example.com", "reason": "Plugins"}),
+            ),
+            ("developer.keys", Value::Null),
+            (
+                "developer.createKey",
+                serde_json::json!({"name": "Mac", "scopes": ["stats:read"], "expiresInDays": 30}),
+            ),
+            ("developer.revokeKey", serde_json::json!({"id": "k-1"})),
+            ("developer.profile", Value::Null),
+            (
+                "developer.updateProfile",
+                serde_json::json!({"website": "https://sky.example.com/"}),
+            ),
+            (
+                "developer.setAvatar",
+                serde_json::json!({"file": "/Users/sky/Pictures/sky.png"}),
+            ),
+            ("developer.removeAvatar", Value::Null),
+        ];
+        let store_and_plugins: BTreeSet<&str> = method::METHODS
+            .iter()
+            .copied()
+            .filter(|name| {
+                name.starts_with("store.")
+                    || name.starts_with("plugin.")
+                    || name.starts_with("developer.")
+            })
+            .collect();
+        let covered: BTreeSet<&str> = requests.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            covered, store_and_plugins,
+            "every store.*, plugin.* and developer.* request is tried here"
+        );
+        for (name, params) in requests {
+            let call =
+                Call::decode(name, params).unwrap_or_else(|error| panic!("{name}: {error:?}"));
+            assert!(
+                kept_from_remote(&call),
+                "{name} reached another computer's daemon"
+            );
+        }
+    }
+
+    /// Every `store.*` and `plugin.*` event of a daemon on another computer stays there; the
+    /// others come through.
+    #[test]
+    fn keeps_the_store_and_plugin_events_of_a_remote_daemon() {
+        let plugin = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let samples = [
+            (
+                "store.changed",
+                serde_json::json!({"open": true, "installable": true}),
+            ),
+            (
+                "plugin.changed",
+                serde_json::json!({"plugins": [], "removed": [], "autoUpdate": true}),
+            ),
+            (
+                "plugin.progress",
+                serde_json::json!({
+                    "slug": "weather",
+                    "phase": "downloading",
+                    "receivedBytes": 1,
+                    "totalBytes": 2,
+                }),
+            ),
+            (
+                "plugin.uiMessage",
+                serde_json::json!({"plugin": plugin, "page": "main", "json": "{}"}),
+            ),
+            (
+                "plugin.uiOpen",
+                serde_json::json!({"plugin": plugin, "page": "main"}),
+            ),
+            (
+                "plugin.notified",
+                serde_json::json!({
+                    "plugin": plugin,
+                    "slug": "weather",
+                    "name": "Weather",
+                    "title": "Rain",
+                    "body": "",
+                    "at": "2026-12-12T08:00:00Z",
+                }),
+            ),
+            (
+                "plugin.devChanged",
+                serde_json::json!({
+                    "access": "developer",
+                    "tier": "regular",
+                    "enabled": true,
+                    "turnedOff": null,
+                    "build": null,
+                    "plugins": [],
+                }),
+            ),
+        ];
+        let store_and_plugins: BTreeSet<&str> = cm_proto::plugin_api::exposed_events()
+            .iter()
+            .map(|exposed| exposed.event)
+            .filter(|name| name.starts_with("store.") || name.starts_with("plugin."))
+            .collect();
+        let covered: BTreeSet<&str> = samples.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            covered, store_and_plugins,
+            "every store.* and plugin.* event is tried here"
+        );
+        for (name, data) in samples {
+            let event: Event =
+                serde_json::from_value(serde_json::json!({"event": name, "data": data}))
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(
+                event_kept_from_remote(&event),
+                "{name} came from another computer's daemon"
+            );
+        }
+        assert!(!event_kept_from_remote(&Event::DaemonStopping));
+        assert!(!event_kept_from_remote(&Event::SharePagesChanged));
     }
 
     #[test]

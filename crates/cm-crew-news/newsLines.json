@@ -262,6 +262,17 @@
       "parts": []
     },
     {
+      "name": "stopped_by_plugin",
+      "text": "後端 stopped on “API 限流” (t00006): plugin “Tidy” stopped it.\nNext: send it a message to go on, move it to another member, or close it.",
+      "said": {
+        "kind": "stoppedByPlugin",
+        "plugin": "Tidy",
+        "member": "後端",
+        "title": "API 限流"
+      },
+      "parts": []
+    },
+    {
       "name": "stuck_gone",
       "text": "“文件” (t00007) waits, and 文件組, who was to do it, is not in the project any more.\nNext: move it to another member, or close it.",
       "said": {
@@ -396,6 +407,24 @@
       "parts": []
     },
     {
+      "name": "paused_by_plugin",
+      "text": "Plugin “Tidy” paused all work: nothing starts, merges or lands until it is resumed.",
+      "said": {
+        "kind": "pausedByPlugin",
+        "plugin": "Tidy"
+      },
+      "parts": []
+    },
+    {
+      "name": "resumed_by_plugin",
+      "text": "Plugin “Tidy” resumed all work; what was paused goes on by itself.",
+      "said": {
+        "kind": "resumedByPlugin",
+        "plugin": "Tidy"
+      },
+      "parts": []
+    },
+    {
       "name": "moved_in",
       "text": "The pilot of goal “舊目標” (o00002) moved these tasks to this goal: t00001, t00002. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
       "said": {
@@ -483,6 +512,20 @@
       "text": "What you watch (w1) ended: the person cancelled it.\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nNext: go on without it, or ask them if you cannot.",
       "said": {
         "kind": "watchCancelled"
+      },
+      "parts": [
+        {
+          "label": "watched",
+          "text": "file build/done"
+        }
+      ]
+    },
+    {
+      "name": "watch_cancelled_by_plugin",
+      "text": "What you watch (w1) ended: plugin “Tidy” cancelled it.\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nNext: go on without it; if you cannot, ask with ask_user.",
+      "said": {
+        "kind": "watchCancelledByPlugin",
+        "plugin": "Tidy"
       },
       "parts": [
         {

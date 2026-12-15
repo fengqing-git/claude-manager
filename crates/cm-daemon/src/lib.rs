@@ -4,6 +4,7 @@
 //! data folder); [`run`] is the `cm-daemon run` entry point with logging and signals.
 
 mod account_archive;
+mod app_store;
 pub mod auth;
 mod avatar;
 mod backup;
@@ -19,6 +20,7 @@ mod conversations;
 mod crew;
 mod daemon;
 mod delivery;
+mod developer;
 mod dispatch;
 mod doctor;
 mod engines;
@@ -44,6 +46,7 @@ mod meters;
 mod monitoring;
 mod open_files;
 mod options;
+mod plugins;
 mod port_forward;
 mod program;
 mod proxy_check;
@@ -381,6 +384,10 @@ pub async fn serve(
     monitoring::follow(&daemon);
     update::follow(&daemon);
     delivery::follow(&daemon);
+    app_store::follow(&daemon);
+    daemon.plugins.attach(&daemon);
+    plugins::install::follow(&daemon);
+    plugins::dev::follow(&daemon);
     traffic::follow(&daemon);
     conversations::follow(&daemon);
     open_files::follow(&daemon);
@@ -419,6 +426,7 @@ async fn stop(
     // Stopping accounts because the app was updated is worth telling the next daemon's user.
     let stopped_for_update = daemon.is_outdated() && daemon.is_busy();
     daemon.events.publish(Event::DaemonStopping);
+    daemon.plugins.stop_all().await;
     // Before the accounts stop: their programs ending with them must not move a goal.
     if let Some(leads) = daemon.crew_leads.get() {
         leads.stop_all().await;

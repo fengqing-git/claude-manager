@@ -94,6 +94,10 @@ impl SigningKeys {
         self.keys.is_empty()
     }
 
+    pub(crate) fn contains(&self, key_id: &str) -> bool {
+        self.keys.contains_key(key_id)
+    }
+
     /// Checks `signature` over exactly `message` with the key named `key_id`.
     pub(crate) fn verify(
         &self,

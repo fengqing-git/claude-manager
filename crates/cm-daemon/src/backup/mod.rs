@@ -33,6 +33,7 @@ use self::plan::{FolderScan, OnDisk};
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api};
 use crate::handlers::proxies::{forget_core, forget_socks_credentials};
+use crate::proxy_upstream::saved_core;
 use crate::shortcuts;
 use crate::views::{self, instance_view};
 
@@ -174,10 +175,10 @@ async fn stored_secrets(daemon: &Daemon, proxies: &[Proxy]) -> Result<StoredSecr
         .filter(|proxy| proxy.has_credentials)
         .map(|proxy| proxy.id)
         .collect();
-    let with_cores: Vec<ProxyId> = proxies
+    let with_cores: Vec<Proxy> = proxies
         .iter()
         .filter(|proxy| !proxy.protocol.is_native())
-        .map(|proxy| proxy.id)
+        .cloned()
         .collect();
     let secrets = Arc::clone(&daemon.secrets);
     tokio::task::spawn_blocking(move || {
@@ -191,20 +192,9 @@ async fn stored_secrets(daemon: &Daemon, proxies: &[Proxy]) -> Result<StoredSecr
             }
         }
         let mut cores = BTreeMap::new();
-        for id in with_cores {
+        for proxy in with_cores {
             // Without its node such a proxy can't be restored: the backup is refused.
-            let spec = secrets
-                .proxy_core(id)
-                .map_err(api)?
-                .and_then(|json| {
-                    std::str::from_utf8(&json)
-                        .ok()
-                        .and_then(|json| cm_proxy_link::CoreSpec::from_json(json).ok())
-                })
-                .ok_or_else(|| {
-                    ApiError::new(ErrorCode::KeychainFailed, "a proxy's settings are missing or invalid")
-                })?;
-            cores.insert(id, spec);
+            cores.insert(proxy.id, saved_core(secrets.as_ref(), &proxy)?);
         }
         Ok::<_, ApiError>((credentials, cores))
     })

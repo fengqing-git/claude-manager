@@ -152,7 +152,7 @@ fn first_label(said: &Said) -> Option<Label> {
         Said::Approval { .. } | Said::JobExited { .. } | Said::JobStopped | Said::JobUnknown => {
             Some(Label::Command)
         }
-        Said::Stopped { .. } => Some(Label::Detail),
+        Said::Stopped { .. } | Said::StoppedByPlugin { .. } => Some(Label::Detail),
         Said::Resting { .. }
         | Said::RestingUnknown { .. }
         | Said::Unavailable { .. }

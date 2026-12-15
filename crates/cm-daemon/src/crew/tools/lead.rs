@@ -441,11 +441,11 @@ impl Lead<'_> {
         let _begun = self.call.begin().await?;
         let sent = if wakes {
             self.crew
-                .send(&task, CrewSpeaker::Lead, &send.text, &[], send.interrupt)
+                .send(&task, &By::Lead, &send.text, &[], send.interrupt)
                 .await?
         } else {
             self.crew
-                .leave_message(&task, CrewSpeaker::Lead, &send.text)
+                .leave_message(&task, &By::Lead, &send.text)
                 .await?
         };
         Ok(answers::sent(&sent, !wakes))
@@ -550,10 +550,7 @@ impl Lead<'_> {
         };
         let _begun = self.call.begin().await?;
         // A late answer wakes nothing: one that does not work keeps it for when it goes on.
-        let sent = self
-            .crew
-            .leave_message(&view.id, CrewSpeaker::Lead, &words)
-            .await?;
+        let sent = self.crew.leave_message(&view.id, &By::Lead, &words).await?;
         let mut said = answers::sent(&sent, true);
         said["answered"] = json!(false);
         said["as"] = json!("message");

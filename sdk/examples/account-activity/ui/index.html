@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Account activity</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="cm-plugin-ui.js" defer></script>
+    <script src="text.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="page" id="page" hidden>
+      <header class="header">
+        <div class="heading">
+          <h1 class="title" id="title"></h1>
+          <p class="subtitle">
+            <span class="live" id="live"><span class="live-dot" aria-hidden="true"></span><span id="live-label"></span></span>
+            <span id="subtitle"></span>
+          </p>
+        </div>
+        <div class="filter" id="filter" role="group">
+          <button type="button" class="filter-option" data-filter="all" aria-pressed="true"></button>
+          <button type="button" class="filter-option" data-filter="failed" aria-pressed="false"></button>
+        </div>
+      </header>
+      <section class="notice" id="notice" role="status" hidden>
+        <span class="notice-glyph" id="notice-glyph" aria-hidden="true"></span>
+        <div class="notice-text">
+          <p class="notice-title" id="notice-title"></p>
+          <p class="notice-body" id="notice-body"></p>
+        </div>
+        <button type="button" class="button" id="retry"></button>
+      </section>
+      <div class="days" id="days"></div>
+      <div class="empty" id="empty" hidden>
+        <span class="empty-glyph" id="empty-glyph" aria-hidden="true"></span>
+        <p class="empty-title" id="empty-title"></p>
+        <p class="empty-body" id="empty-body"></p>
+      </div>
+    </div>
+    <div class="outside" id="outside" hidden>
+      <p class="outside-title" id="outside-title"></p>
+      <p class="outside-body" id="outside-body"></p>
+    </div>
+    <p class="visually-hidden" id="announce" aria-live="polite"></p>
+  </body>
+</html>

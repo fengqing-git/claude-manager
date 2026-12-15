@@ -119,6 +119,15 @@ pub enum ChatWatchEvent {
 /// The desktop's extension of the contract, as the watch stream carries it.
 pub use cm_chat_proto::desktop::{ChatAppRequest, ChatDesktop};
 
+/// `chat.end`: a plugin ends a conversation it opened and still has, as its own stop would
+/// (`docs/plugins.md`〈插件開的對話〉). The app ends a tab's conversation with its host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EndChat {
+    pub chat: ChatRef,
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;

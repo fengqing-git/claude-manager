@@ -1,6 +1,6 @@
 import { isWindows } from '@/lib/platform';
 import type { Unsubscribe } from '../client';
-import type { DesktopAppBridge, DesktopStatus } from '../desktopApp';
+import { type DesktopAppBridge, type DesktopStatus, isOpenElsewhere } from '../desktopApp';
 import { apiError, DaemonError, toApiError } from '../errors';
 import type { ApiError, DesktopApp, InstanceId, InstanceStatus } from '../types';
 import { ids } from './fixtures';
@@ -122,6 +122,18 @@ export class MockDesktopApp implements DesktopAppBridge {
     this.cancel(instance);
     if (this.timing.closing > 0) await this.runtime.sleep(this.timing.closing);
     this.closeWindows(instance);
+  }
+
+  /** Nothing else shows the preview's apps: taking one over only opens it here. */
+  takeOver(instance: InstanceId, app: DesktopApp = 'claude'): Promise<void> {
+    return this.open(instance, app);
+  }
+
+  /** As the shell does, a refusal kept for Claude Desktop goes, and it says the app is closed. */
+  async dismiss(instance: InstanceId, app: DesktopApp = 'claude'): Promise<void> {
+    const status = this.current.get(instance);
+    if (app !== 'claude' || status?.phase !== 'failed' || !isOpenElsewhere(status.error)) return;
+    this.publish({ instance, phase: 'closed' });
   }
 
   async statuses(): Promise<DesktopStatus[]> {

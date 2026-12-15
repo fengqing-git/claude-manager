@@ -276,6 +276,7 @@ impl Leads {
                 worktree: None,
                 engine: lead.engine,
                 last_engine: None,
+                plugin: None,
             },
         );
         config.title.clone_from(&goal.title);

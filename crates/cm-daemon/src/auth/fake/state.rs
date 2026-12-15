@@ -49,6 +49,12 @@ pub(super) struct State {
     pub(super) feedback_chunk_failure: Option<u32>,
     /// Share pages and their uploads.
     pub(super) pages: super::pages::Pages,
+    /// The store's developers: their names by user id.
+    pub(super) developers: HashMap<String, String>,
+    /// Each member's latest application to be a developer, as the store answers it, by user id.
+    pub(super) applications: HashMap<String, serde_json::Value>,
+    /// Whether the store is open (`GET /v1/store/status`): closed until a test opens it.
+    pub(super) store_open: bool,
     /// Signing in in the browser.
     pub(super) web: super::web_sign_in::WebSignIns,
     pub(super) passkeys: super::passkeys::Passkeys,
@@ -166,6 +172,9 @@ impl State {
             feedback: Vec::new(),
             feedback_chunk_failure: None,
             pages: super::pages::Pages::default(),
+            developers: HashMap::new(),
+            applications: HashMap::new(),
+            store_open: false,
             web: super::web_sign_in::WebSignIns::default(),
             passkeys: super::passkeys::Passkeys::default(),
         }

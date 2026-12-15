@@ -1,0 +1,49 @@
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tabLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font: var(--weight-semibold) 11px / 16px var(--font-ui);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  background: var(--color-accent-fill);
+}
+
+.closed {
+  display: grid;
+  gap: 20px;
+}
+
+.closedNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-fill);
+}
+
+.closedNote svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}

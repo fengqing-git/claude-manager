@@ -111,8 +111,12 @@ pub(crate) fn api(error: &ServerError) -> ApiError {
                     ErrorCode::NotFound,
                     "the account server doesn't know the account",
                 ),
-                (None, _) => {
-                    tracing::warn!(%code, "the account server failed a request");
+                (None, code) => {
+                    // Ordinary answers about the store, which is asked again and again: it is
+                    // closed to the person, or they are not one of its developers.
+                    if !matches!(code, "store_closed" | "not_developer") {
+                        tracing::warn!(%code, "the account server failed a request");
+                    }
                     ApiError::internal("the account server could not complete the request")
                 }
             }
@@ -133,7 +137,24 @@ pub(crate) fn auth_required() -> ApiError {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
     use super::*;
+
+    #[derive(Clone, Default)]
+    struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Buffer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
 
     fn answer(code: &str, params: &[(&str, Value)]) -> ServerError {
         ServerError::answer(
@@ -206,6 +227,27 @@ mod tests {
             api(&ServerError::Unreachable("refused".into())).code,
             ErrorCode::ServerUnreachable
         );
+    }
+
+    #[test]
+    fn a_closed_store_or_not_being_a_developer_is_refused_without_a_warning() {
+        let logged = |code: &str| {
+            let buffer = Buffer::default();
+            let writer = buffer.clone();
+            let subscriber = tracing_subscriber::fmt()
+                .without_time()
+                .with_ansi(false)
+                .with_writer(move || writer.clone())
+                .finish();
+            tracing::subscriber::with_default(subscriber, || {
+                assert_eq!(api(&answer(code, &[])).code, ErrorCode::Internal, "{code}");
+            });
+            String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap()
+        };
+        for code in ["store_closed", "not_developer"] {
+            assert_eq!(logged(code), "", "{code}");
+        }
+        assert!(logged("brand_new").contains("the account server failed a request"));
     }
 
     #[test]

@@ -121,6 +121,7 @@ impl Crew {
                     is_cancelled: false,
                     detail: ended.detail,
                     note: ended.note,
+                    plugin: None,
                 };
                 self.tell(&ended.goal, news, true).await;
             }

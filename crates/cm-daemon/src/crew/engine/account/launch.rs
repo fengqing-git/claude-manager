@@ -177,6 +177,7 @@ fn config(
         worktree: None,
         engine: spec.engine,
         last_engine: None,
+        plugin: None,
     };
     let mut config = RunnerConfig::new(start, choice);
     config.title = crate::team::stream::clean(&spec.title, MAX_TITLE_CHARS);

@@ -1,6 +1,7 @@
 //! The MCP servers the daemon answers itself (`crew`, `task`, `ssh`), over the connection an account's
 //! hub handed over: newline-delimited JSON-RPC 2.0 with the methods a tools server needs.
-//! Each `tools/call` runs on its own task, so slow tools never hold up the others.
+//! Each `tools/call` runs on its own task, so slow tools never hold up the others. A server whose
+//! tools change while it runs (a plugin's) says so with `notifications/tools/list_changed`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bytes::Bytes;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -27,6 +28,7 @@ const BUSY: i64 = -32000;
 pub(crate) struct Settings {
     /// `serverInfo.name`.
     pub(crate) name: &'static str,
+    /// Left out of `initialize` when empty.
     pub(crate) instructions: &'static str,
     /// Longest request line, in bytes.
     pub(crate) max_line: usize,
@@ -65,6 +67,20 @@ pub(crate) async fn serve(
     pipe: GuestPipe,
     cancel: CancellationToken,
 ) {
+    serve_changing(settings, tools, pipe, cancel, None).await;
+}
+
+/// [`serve`] for tools that change: each move of `changes` after the client listed them tells it
+/// to list them again.
+pub(crate) async fn serve_changing(
+    settings: &Settings,
+    tools: Arc<dyn Tools>,
+    pipe: GuestPipe,
+    cancel: CancellationToken,
+    mut changes: Option<watch::Receiver<u64>>,
+) {
+    let is_changing = changes.is_some();
+    let mut is_listed = false;
     let GuestPipe { input, mut output } = pipe;
     let (answers, mut answered) = mpsc::channel::<(String, String)>(settings.max_calls * 2);
     let mut calls: HashMap<String, AbortHandle> = HashMap::new();
@@ -102,7 +118,7 @@ pub(crate) async fn serve(
                     if message.iter().all(u8::is_ascii_whitespace) {
                         continue;
                     }
-                    let mut connection = Connection { settings, tools: &tools, answers: &answers, calls: &mut calls };
+                    let mut connection = Connection { settings, tools: &tools, answers: &answers, calls: &mut calls, is_changing, is_listed: &mut is_listed };
                     if let Some(reply) = connection.handle(&message) {
                         if reply.is_error { bad_lines += 1; }
                         if !send(&input, reply.text).await { break; }
@@ -117,11 +133,30 @@ pub(crate) async fn serve(
                 calls.remove(&key);
                 if !send(&input, answer).await { break; }
             }
+            is_changed = changed(&mut changes) => {
+                if is_changed && is_listed && !send(&input, LIST_CHANGED.to_owned()).await {
+                    break;
+                }
+            }
         }
     }
     for call in calls.into_values() {
         call.abort();
     }
+}
+
+const LIST_CHANGED: &str = r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#;
+
+/// Whether `changes` moved; never, without one or once its sender is gone.
+async fn changed(changes: &mut Option<watch::Receiver<u64>>) -> bool {
+    let Some(receiver) = changes else {
+        return std::future::pending().await;
+    };
+    if receiver.changed().await.is_ok() {
+        return true;
+    }
+    *changes = None;
+    false
 }
 
 struct Reply {
@@ -134,6 +169,8 @@ struct Connection<'a> {
     tools: &'a Arc<dyn Tools>,
     answers: &'a mpsc::Sender<(String, String)>,
     calls: &'a mut HashMap<String, AbortHandle>,
+    is_changing: bool,
+    is_listed: &'a mut bool,
 }
 
 impl Connection<'_> {
@@ -173,18 +210,21 @@ impl Connection<'_> {
                     .iter()
                     .find(|known| Some(**known) == requested)
                     .unwrap_or(&PROTOCOL_VERSIONS[0]);
-                result(
-                    &id,
-                    json!({
-                        "protocolVersion": version,
-                        "capabilities": {"tools": {"listChanged": false}},
-                        "serverInfo": {"name": self.settings.name, "version": cm_proto::VERSION},
-                        "instructions": self.settings.instructions,
-                    }),
-                )
+                let mut answer = json!({
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {"listChanged": self.is_changing}},
+                    "serverInfo": {"name": self.settings.name, "version": cm_proto::VERSION},
+                });
+                if !self.settings.instructions.is_empty() {
+                    answer["instructions"] = json!(self.settings.instructions);
+                }
+                result(&id, answer)
             }
             "ping" => result(&id, json!({})),
-            "tools/list" => result(&id, json!({"tools": self.tools.definitions()})),
+            "tools/list" => {
+                *self.is_listed = true;
+                result(&id, json!({"tools": self.tools.definitions()}))
+            }
             "tools/call" => return self.call(id, &params),
             _ => return failed(&id, METHOD_NOT_FOUND, "unknown method"),
         };
@@ -312,6 +352,10 @@ mod tests {
         let answer = read(&mut program).await;
         assert_eq!(answer["result"]["protocolVersion"], "2025-03-26");
         assert_eq!(answer["result"]["serverInfo"]["name"], "cm-test");
+        assert_eq!(
+            answer["result"]["capabilities"]["tools"]["listChanged"],
+            false
+        );
         write(
             &program,
             r#"{"jsonrpc":"2.0","id":"x","method":"initialize","params":{"protocolVersion":"1999"}}"#,
@@ -397,6 +441,40 @@ mod tests {
             read(&mut program).await["id"],
             9,
             "the cancelled call made room"
+        );
+        cancel.cancel();
+    }
+
+    #[tokio::test]
+    async fn tells_the_client_when_the_tools_it_listed_change() {
+        let (pipe, mut program) = testing::pipe();
+        let cancel = CancellationToken::new();
+        let (changed, changes) = watch::channel(0u64);
+        tokio::spawn({
+            let cancel = cancel.clone();
+            async move {
+                serve_changing(&SETTINGS, Arc::new(Echo), pipe, cancel, Some(changes)).await;
+            }
+        });
+        write(
+            &program,
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+        )
+        .await;
+        assert_eq!(
+            read(&mut program).await["result"]["capabilities"]["tools"]["listChanged"],
+            true
+        );
+        write(
+            &program,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        )
+        .await;
+        assert_eq!(read(&mut program).await["id"], 2);
+        changed.send_replace(1);
+        assert_eq!(
+            read(&mut program).await,
+            json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
         );
         cancel.cancel();
     }

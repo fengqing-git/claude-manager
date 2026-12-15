@@ -18,7 +18,22 @@
       "menu": "Menu",
       "after": "Open the folder in Claude Desktop once first. Import again whenever there are new conversations."
     },
-    "seatNotice": "{name} is a company-managed account, but its Claude Code isn’t signed in to the company account. The company’s usage-reporting plugin is installed only after that sign-in, and without it the company’s checks may block your messages. Open the terminal and sign in to the company account with /login. If nobody is signed in there, signing in to it in Claude Desktop and opening a Code conversation works too."
+    "seatNotice": "{name} is a company-managed account, but its Claude Code isn’t signed in to the company account. The company’s usage-reporting plugin is installed only after that sign-in, and without it the company’s checks may block your messages. Open the terminal and sign in to the company account with /login. If nobody is signed in there, signing in to it in Claude Desktop and opening a Code conversation works too.",
+    "elsewhere": {
+      "chromeTitle": "{name}’s Chrome is open on another computer or in another window",
+      "desktopTitle": "{name}’s Claude Desktop is open on another computer or in another window",
+      "body": "Close it there and open it here? Its windows there will close, the same as quitting it there.",
+      "takeOver": "Close it there and open it here",
+      "chromeClosing": "Closing Chrome there…",
+      "desktopClosing": "Closing Claude Desktop there…",
+      "wait": "This can take up to half a minute.",
+      "chromeFailed": "Couldn’t close Chrome there",
+      "desktopFailed": "Couldn’t close Claude Desktop there",
+      "notClosed": "It didn’t quit there, and may still be starting. Close it there, or try again later.",
+      "noFolder": "Closing it there needs a folder shared with this account, and one couldn’t be set up: {problem}. {fix}",
+      "closeThere": "Close it there first, then open it here.",
+      "gotIt": "Got it"
+    }
   },
   "startChoice": {
     "title": "Start {name}",

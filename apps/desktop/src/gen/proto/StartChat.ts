@@ -28,8 +28,8 @@ worktree?: string,
  */
 worktreeStart?: WorktreeStart, 
 /**
- * The chat host (`chatHost.create`) whose tab this conversation runs in; the daemon
- * records it there and marks the host as its own.
+ * The chat host whose tab in the app this conversation runs in; the daemon records it
+ * there and marks the host as its own.
  */
 host?: string, 
 /**

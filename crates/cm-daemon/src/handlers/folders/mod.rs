@@ -2,6 +2,9 @@ mod containment;
 mod lookup;
 mod plan;
 mod read_only;
+#[cfg(test)]
+mod share_tests;
+mod sharer;
 mod workspace;
 
 use std::collections::BTreeMap;
@@ -19,6 +22,7 @@ pub(crate) use self::containment::is_inside;
 pub(crate) use self::lookup::{check, require_shared};
 use self::plan::{Plan, merged_access, merged_read_only, plan};
 pub(crate) use self::read_only::set_read_only;
+pub(crate) use self::sharer::Sharer;
 pub(crate) use self::workspace::workspace;
 use crate::daemon::Daemon;
 use crate::errors::api;
@@ -47,12 +51,20 @@ struct Shared {
 /// overlap: a folder inside a shared one is answered with that folder, and a folder around
 /// shared ones replaces them only with `replace`. Adding a folder again accepts whatever is
 /// now at its path. Accounts that get the folder here may change it; accounts that see it
-/// already keep what they may do.
-pub(crate) async fn add(daemon: &Daemon, params: AddFolder) -> Result<FolderView, ApiError> {
+/// already keep what they may do. A plugin shares only what `sharer` allows, never replaces
+/// folders or accepts what is now at a path, and the accounts it adds only read the folder.
+pub(crate) async fn add(
+    daemon: &Daemon,
+    params: AddFolder,
+    sharer: Sharer,
+) -> Result<FolderView, ApiError> {
     check_account_count(params.instances.len())?;
     let instances = resolve::instances(daemon, &params.instances).await?;
     let info = inspect(&params.path).await?;
     check_rules(daemon, &info.path)?;
+    if sharer == Sharer::Plugin {
+        sharer::check(&info.path, &home_folder(daemon)?)?;
+    }
     let commands_of: BTreeMap<InstanceId, String> = instances
         .iter()
         .map(|instance| (instance.id, instance.slot.command()))
@@ -61,7 +73,7 @@ pub(crate) async fn add(daemon: &Daemon, params: AddFolder) -> Result<FolderView
     // Planning and changing happen in one store call, so concurrent requests can't overlap.
     let shared = daemon
         .store
-        .call(move |store| share(store, info, &commands_of, replace))
+        .call(move |store| share(store, info, &commands_of, replace, sharer))
         .await??;
     for id in &shared.replaced {
         daemon
@@ -88,7 +100,9 @@ fn share(
     info: FolderInfo,
     commands_of: &BTreeMap<InstanceId, String>,
     replace: bool,
+    sharer: Sharer,
 ) -> Result<Result<Shared, ApiError>, StoreError> {
+    let replace = replace && sharer == Sharer::Person;
     let ids: Vec<InstanceId> = commands_of.keys().copied().collect();
     let records = store.list_folders()?;
     let now = Timestamp::now();
@@ -99,6 +113,14 @@ fn share(
             .map_or_else(String::new, |record| record.folder.path.clone())
     };
     let shared = match plan(&records, &info.path, &ids) {
+        Plan::Existing(id) if sharer == Sharer::Plugin => {
+            store.grant_folder_reading(id, &ids, now)?;
+            Shared {
+                id,
+                replaced: Vec::new(),
+                is_changed: true,
+            }
+        }
         Plan::Existing(id) => {
             let existing = records.iter().find(|record| record.folder.id == id);
             if existing.is_some_and(|record| record.folder.identity != info.identity) {
@@ -150,7 +172,11 @@ fn share(
                 return Ok(Err(too_many_folders()));
             }
             let folder = new_folder(info, now);
-            store.create_folder(&folder, &ids, &[])?;
+            let read_only = match sharer {
+                Sharer::Person => &[][..],
+                Sharer::Plugin => &ids[..],
+            };
+            store.create_folder(&folder, &ids, read_only)?;
             Shared {
                 id: folder.id,
                 replaced: Vec::new(),
@@ -196,30 +222,57 @@ pub(crate) async fn give(
     view
 }
 
+/// Sets which accounts see a folder. For a plugin the folder must be one it may share, and the
+/// accounts it adds only read it.
 pub(crate) async fn set_access(
     daemon: &Daemon,
     params: SetFolderAccess,
+    sharer: Sharer,
 ) -> Result<FolderView, ApiError> {
     check_account_count(params.instances.len())?;
     let id = params.id;
     let ids = params.instances;
+    let home = match sharer {
+        Sharer::Person => None,
+        Sharer::Plugin => Some(home_folder(daemon)?),
+    };
     let record = daemon
         .store
-        .call(move |store| {
-            for instance in &ids {
-                if store.instance(*instance)?.is_none() {
-                    return Ok(Err(ApiError::not_found("account", instance)));
-                }
-            }
-            store.set_folder_access(id, &ids, Timestamp::now())?;
-            Ok(store
-                .folder(id)?
-                .ok_or_else(|| ApiError::not_found("folder", id)))
-        })
+        .call(move |store| reassign(store, id, &ids, home.as_deref()))
         .await??;
     let view = publish(daemon, record).await;
     sharing::sync(daemon).await;
     view
+}
+
+/// Checks and changes who sees the folder in one store call. `plugin_home` is the person's
+/// home folder when a plugin asks.
+fn reassign(
+    store: &mut Store,
+    id: FolderId,
+    ids: &[InstanceId],
+    plugin_home: Option<&str>,
+) -> Result<Result<FolderRecord, ApiError>, StoreError> {
+    for instance in ids {
+        if store.instance(*instance)?.is_none() {
+            return Ok(Err(ApiError::not_found("account", instance)));
+        }
+    }
+    match plugin_home {
+        None => store.set_folder_access(id, ids, Timestamp::now())?,
+        Some(home) => {
+            let Some(record) = store.folder(id)? else {
+                return Ok(Err(ApiError::not_found("folder", id)));
+            };
+            if let Err(error) = sharer::check(&record.folder.path, home) {
+                return Ok(Err(error));
+            }
+            store.set_folder_access_reading(id, ids, Timestamp::now())?;
+        }
+    }
+    Ok(store
+        .folder(id)?
+        .ok_or_else(|| ApiError::not_found("folder", id)))
 }
 
 pub(crate) async fn remove(daemon: &Daemon, params: FolderTarget) -> Result<(), ApiError> {
@@ -271,6 +324,16 @@ pub(super) async fn inspect(path: &str) -> Result<FolderInfo, ApiError> {
         .await
         .map_err(api)?
         .map_err(api)
+}
+
+/// The person's home folder, as the rules of what a plugin may share read it.
+fn home_folder(daemon: &Daemon) -> Result<String, ApiError> {
+    daemon
+        .folder_rules()
+        .home()
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| ApiError::internal("the home folder's path is not UTF-8"))
 }
 
 fn check_rules(daemon: &Daemon, path: &str) -> Result<(), ApiError> {

@@ -11,17 +11,24 @@ import enCrewRail from './locales/en/crewRail.json';
 import enCrewTask from './locales/en/crewTask.json';
 import enDesktopApp from './locales/en/desktopApp.json';
 import enDesktopPicker from './locales/en/desktopPicker.json';
+import enDeveloper from './locales/en/developer.json';
+import enDevTools from './locales/en/devTools.json';
 import enEngines from './locales/en/engines.json';
 import enFeedback from './locales/en/feedback.json';
 import enFolders from './locales/en/folders.json';
 import enMcp from './locales/en/mcp.json';
 import enOnboarding from './locales/en/onboarding.json';
 import enOverview from './locales/en/overview.json';
+import enPluginFrames from './locales/en/pluginFrames.json';
+import enPluginNotices from './locales/en/pluginNotices.json';
+import enPlugins from './locales/en/plugins.json';
 import enProxies from './locales/en/proxies.json';
 import enSettings from './locales/en/settings.json';
 import enSharePages from './locales/en/sharePages.json';
 import enSidebar from './locales/en/sidebar.json';
 import enSshServers from './locales/en/sshServers.json';
+import enStore from './locales/en/store.json';
+import enStoreCommunity from './locales/en/storeCommunity.json';
 import enSubSession from './locales/en/subSession.json';
 import enSystem from './locales/en/system.json';
 import enUpdate from './locales/en/update.json';
@@ -40,17 +47,24 @@ import jaCrewRail from './locales/ja/crewRail.json';
 import jaCrewTask from './locales/ja/crewTask.json';
 import jaDesktopApp from './locales/ja/desktopApp.json';
 import jaDesktopPicker from './locales/ja/desktopPicker.json';
+import jaDeveloper from './locales/ja/developer.json';
+import jaDevTools from './locales/ja/devTools.json';
 import jaEngines from './locales/ja/engines.json';
 import jaFeedback from './locales/ja/feedback.json';
 import jaFolders from './locales/ja/folders.json';
 import jaMcp from './locales/ja/mcp.json';
 import jaOnboarding from './locales/ja/onboarding.json';
 import jaOverview from './locales/ja/overview.json';
+import jaPluginFrames from './locales/ja/pluginFrames.json';
+import jaPluginNotices from './locales/ja/pluginNotices.json';
+import jaPlugins from './locales/ja/plugins.json';
 import jaProxies from './locales/ja/proxies.json';
 import jaSettings from './locales/ja/settings.json';
 import jaSharePages from './locales/ja/sharePages.json';
 import jaSidebar from './locales/ja/sidebar.json';
 import jaSshServers from './locales/ja/sshServers.json';
+import jaStore from './locales/ja/store.json';
+import jaStoreCommunity from './locales/ja/storeCommunity.json';
 import jaSubSession from './locales/ja/subSession.json';
 import jaSystem from './locales/ja/system.json';
 import jaUpdate from './locales/ja/update.json';
@@ -69,17 +83,24 @@ import zhCNCrewRail from './locales/zh-CN/crewRail.json';
 import zhCNCrewTask from './locales/zh-CN/crewTask.json';
 import zhCNDesktopApp from './locales/zh-CN/desktopApp.json';
 import zhCNDesktopPicker from './locales/zh-CN/desktopPicker.json';
+import zhCNDeveloper from './locales/zh-CN/developer.json';
+import zhCNDevTools from './locales/zh-CN/devTools.json';
 import zhCNEngines from './locales/zh-CN/engines.json';
 import zhCNFeedback from './locales/zh-CN/feedback.json';
 import zhCNFolders from './locales/zh-CN/folders.json';
 import zhCNMcp from './locales/zh-CN/mcp.json';
 import zhCNOnboarding from './locales/zh-CN/onboarding.json';
 import zhCNOverview from './locales/zh-CN/overview.json';
+import zhCNPluginFrames from './locales/zh-CN/pluginFrames.json';
+import zhCNPluginNotices from './locales/zh-CN/pluginNotices.json';
+import zhCNPlugins from './locales/zh-CN/plugins.json';
 import zhCNProxies from './locales/zh-CN/proxies.json';
 import zhCNSettings from './locales/zh-CN/settings.json';
 import zhCNSharePages from './locales/zh-CN/sharePages.json';
 import zhCNSidebar from './locales/zh-CN/sidebar.json';
 import zhCNSshServers from './locales/zh-CN/sshServers.json';
+import zhCNStore from './locales/zh-CN/store.json';
+import zhCNStoreCommunity from './locales/zh-CN/storeCommunity.json';
 import zhCNSubSession from './locales/zh-CN/subSession.json';
 import zhCNSystem from './locales/zh-CN/system.json';
 import zhCNUpdate from './locales/zh-CN/update.json';
@@ -98,17 +119,24 @@ import zhTWCrewRail from './locales/zh-TW/crewRail.json';
 import zhTWCrewTask from './locales/zh-TW/crewTask.json';
 import zhTWDesktopApp from './locales/zh-TW/desktopApp.json';
 import zhTWDesktopPicker from './locales/zh-TW/desktopPicker.json';
+import zhTWDeveloper from './locales/zh-TW/developer.json';
+import zhTWDevTools from './locales/zh-TW/devTools.json';
 import zhTWEngines from './locales/zh-TW/engines.json';
 import zhTWFeedback from './locales/zh-TW/feedback.json';
 import zhTWFolders from './locales/zh-TW/folders.json';
 import zhTWMcp from './locales/zh-TW/mcp.json';
 import zhTWOnboarding from './locales/zh-TW/onboarding.json';
 import zhTWOverview from './locales/zh-TW/overview.json';
+import zhTWPluginFrames from './locales/zh-TW/pluginFrames.json';
+import zhTWPluginNotices from './locales/zh-TW/pluginNotices.json';
+import zhTWPlugins from './locales/zh-TW/plugins.json';
 import zhTWProxies from './locales/zh-TW/proxies.json';
 import zhTWSettings from './locales/zh-TW/settings.json';
 import zhTWSharePages from './locales/zh-TW/sharePages.json';
 import zhTWSidebar from './locales/zh-TW/sidebar.json';
 import zhTWSshServers from './locales/zh-TW/sshServers.json';
+import zhTWStore from './locales/zh-TW/store.json';
+import zhTWStoreCommunity from './locales/zh-TW/storeCommunity.json';
 import zhTWSubSession from './locales/zh-TW/subSession.json';
 import zhTWSystem from './locales/zh-TW/system.json';
 import zhTWUpdate from './locales/zh-TW/update.json';
@@ -146,6 +174,13 @@ const zhTW = {
   ...zhTWCrewTask,
   ...zhTWSubSession,
   ...zhTWSidebar,
+  ...zhTWPluginFrames,
+  ...zhTWStore,
+  ...zhTWPlugins,
+  ...zhTWPluginNotices,
+  ...zhTWStoreCommunity,
+  ...zhTWDeveloper,
+  ...zhTWDevTools,
   ...zhTWVoice,
 };
 
@@ -178,6 +213,13 @@ const zhCN: typeof zhTW = {
   ...zhCNCrewTask,
   ...zhCNSubSession,
   ...zhCNSidebar,
+  ...zhCNPluginFrames,
+  ...zhCNStore,
+  ...zhCNPlugins,
+  ...zhCNPluginNotices,
+  ...zhCNStoreCommunity,
+  ...zhCNDeveloper,
+  ...zhCNDevTools,
   ...zhCNVoice,
 };
 
@@ -210,6 +252,13 @@ const ja: typeof zhTW = {
   ...jaCrewTask,
   ...jaSubSession,
   ...jaSidebar,
+  ...jaPluginFrames,
+  ...jaStore,
+  ...jaPlugins,
+  ...jaPluginNotices,
+  ...jaStoreCommunity,
+  ...jaDeveloper,
+  ...jaDevTools,
   ...jaVoice,
 };
 
@@ -242,6 +291,13 @@ const en: typeof zhTW = {
   ...enCrewTask,
   ...enSubSession,
   ...enSidebar,
+  ...enPluginFrames,
+  ...enStore,
+  ...enPlugins,
+  ...enPluginNotices,
+  ...enStoreCommunity,
+  ...enDeveloper,
+  ...enDevTools,
   ...enVoice,
 };
 

@@ -135,6 +135,7 @@ impl Crew {
                 member: task.member_name.clone(),
                 reason: word(&stop.reason),
                 detail: stop.detail.clone(),
+                plugin: stop.plugin.as_ref().map(crate::plugins::said::who),
             })
         })
         .await;
@@ -240,8 +241,9 @@ impl Crew {
         }
     }
 
-    /// Every goal with a task under way hears that all work was paused, or goes on.
-    pub(in crate::crew) async fn tell_paused(&self, paused: bool) {
+    /// Every goal with a task under way hears that all work was paused, or goes on: by the
+    /// person, or by `plugin` (`plugin “Tidy”`).
+    pub(in crate::crew) async fn tell_paused(&self, paused: bool, plugin: Option<String>) {
         let goals: Vec<String> = {
             let state = self.state();
             let mut goals: Vec<String> = state
@@ -258,7 +260,11 @@ impl Crew {
         };
         for goal in goals {
             // Nobody is woken to hear that nothing happens.
-            self.tell(&goal, News::Paused { paused }, false).await;
+            let news = News::Paused {
+                paused,
+                plugin: plugin.clone(),
+            };
+            self.tell(&goal, news, false).await;
         }
     }
 }

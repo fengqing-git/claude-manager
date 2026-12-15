@@ -1,0 +1,380 @@
+{
+  "developer": {
+    "badge": {
+      "label": "開發中",
+      "hint": "從你電腦上的資料夾載入，沒有經過審核，只在這台電腦執行。"
+    },
+    "loadFailed": "無法讀取開發者模式的狀態",
+    "mode": {
+      "label": "開發者模式",
+      "description": "從這台電腦的資料夾載入插件",
+      "risk": "從資料夾載入的插件沒有經過審核，只載入你信得過的程式碼。",
+      "offReminder": "關掉後，從資料夾載入的插件會停止，資料會留著。",
+      "stopped": "{count, plural, other {從資料夾載入的 # 個插件已停止，資料都還在。}}",
+      "requirement": {
+        "signedOut": "要先登入會員",
+        "checking": "正在向商店確認開發者身分…",
+        "unknown": "暫時無法向商店確認開發者身分",
+        "notDeveloper": "只有開發者能打開",
+        "suspended": "開發者資格已被暫停"
+      },
+      "turnedOff": {
+        "title": "開發者模式已自動關閉",
+        "signedOut": "會員登出時會自動關閉。從資料夾載入的插件已停止，資料都還在。",
+        "otherPerson": "換成另一位會員登入時會自動關閉。從資料夾載入的插件已停止，資料都還在。",
+        "notDeveloper": "商店說這位會員已經不是開發者。從資料夾載入的插件已停止，資料都還在。"
+      }
+    },
+    "load": {
+      "label": "從資料夾載入插件",
+      "description": "選擇有 cm-plugin.json 的資料夾",
+      "choose": "選擇資料夾…",
+      "busy": "另一個建置還沒結束",
+      "busyHint": "等它結束或取消它，再試一次。"
+    },
+    "build": {
+      "title": "正在建置「{name}」",
+      "automatic": "檔案改了，正在重新建置",
+      "elapsed": "已用 {time}",
+      "cancel": "取消建置",
+      "steps": "建置步驟",
+      "step": {
+        "check": "檢查",
+        "fetch": "取得依賴",
+        "build": "編譯",
+        "pack": "打包",
+        "install": "安裝"
+      },
+      "doing": {
+        "check": "正在檢查…",
+        "fetch": "正在取得依賴…",
+        "build": "正在編譯…",
+        "pack": "正在打包…",
+        "install": "正在安裝…"
+      },
+      "stepDone": "{step}，已完成，用了 {time}",
+      "stepCurrent": "{step}，進行中",
+      "stepPending": "{step}，還沒開始",
+      "line": "工具最新的輸出：",
+      "failed": "建置失敗"
+    },
+    "time": {
+      "seconds": "{seconds} 秒",
+      "minutes": "{minutes} 分 {seconds} 秒"
+    },
+    "failure": {
+      "reload": "編不過，仍在執行上一版",
+      "toolsNote": "Claude Manager 不會替你下載或安裝這些工具。",
+      "copyCommand": "複製指令",
+      "message": "工具的訊息：",
+      "problems": "{count, plural, other {# 個問題}}",
+      "more": "{count, plural, other {再顯示 # 個}}",
+      "severity": {
+        "error": "錯誤",
+        "warning": "警告",
+        "ignored": "不使用的設定"
+      },
+      "reveal": "在 Finder 中顯示 {place}",
+      "windows": {
+        "reveal": "在檔案總管中顯示 {place}"
+      },
+      "log": "建置記錄",
+      "copyLog": "複製記錄",
+      "retry": "再試一次",
+      "rust_missing": {
+        "title": "這台電腦沒有安裝 Rust",
+        "hint": "先到 rustup.rs 安裝 rustup，再執行這行指令。"
+      },
+      "rust_toolchain_missing": {
+        "title": "沒有安裝 Rust {rust}",
+        "hint": "插件一律用這個版本建置，執行這行指令安裝。"
+      },
+      "rust_version": {
+        "title": "Rust 的版本不對",
+        "hint": "插件一律用 Rust {rust} 建置。執行這行指令安裝，原本的版本不受影響。"
+      },
+      "rust_target_missing": {
+        "title": "Rust {rust} 少了 {target}",
+        "hint": "插件要編譯成 WebAssembly，執行這行指令加上它。"
+      },
+      "node_missing": {
+        "title": "這台電腦沒有安裝 Node.js",
+        "hint": "TypeScript 插件要用 Node.js {node} 以上的版本建置，請到 nodejs.org 安裝。"
+      },
+      "node_version": {
+        "title": "Node.js 的版本太舊",
+        "hint": "TypeScript 插件要用 Node.js {node} 以上的版本建置，請到 nodejs.org 安裝新版。"
+      },
+      "npm_missing": {
+        "title": "這台電腦沒有 npm",
+        "hint": "npm 隨 Node.js 一起安裝，請到 nodejs.org 安裝 Node.js {node} 以上的版本。"
+      },
+      "npm_version": {
+        "title": "npm 的版本太舊",
+        "hint": "要用 npm {npm} 以上的版本，請到 nodejs.org 安裝新版的 Node.js。"
+      },
+      "tool_version": {
+        "title": "建置工具的版本不對",
+        "hint": "package-lock.json 裡的版本和 cm-plugin 用的不同，照下面的訊息安裝指定的版本。"
+      },
+      "sdk_not_found": {
+        "title": "找不到 SDK 的資料夾",
+        "hint": "Cargo.toml 或 package.json 用路徑依賴指向 claude-manager-plugin 或 @claude-manager/plugin，但那個路徑找不到 SDK。"
+      },
+      "cm_plugin_missing": {
+        "title": "找不到建置工具 cm-plugin",
+        "hint": "它隨 Claude Manager 一起安裝，請重新安裝 Claude Manager。"
+      },
+      "native_unsupported": {
+        "title": "還不支援從資料夾載入原生插件",
+        "hint": "目前只能載入編譯成 WebAssembly 的插件。"
+      },
+      "official_only": {
+        "title": "這個插件要用官方專屬的能力",
+        "hint": "只有官方開發者能載入它，拿掉這些能力後再試一次。"
+      },
+      "not_a_plugin": {
+        "title": "這個資料夾不是插件",
+        "hint": "請選擇有 cm-plugin.json 的資料夾。"
+      },
+      "build_failed": {
+        "title": "編譯失敗",
+        "hint": "照下面編譯器指出的問題修改後，再試一次。"
+      },
+      "typecheck_failed": {
+        "title": "型別檢查沒有通過",
+        "hint": "照下面 tsc 指出的問題修改後，再試一次。"
+      },
+      "componentize_failed": {
+        "title": "沒能做成 WebAssembly 元件",
+        "hint": "jco 寫下的原因在建置記錄裡。"
+      },
+      "install_failed": {
+        "title": "建置好了，但沒能安裝",
+        "hint": "原因寫在下面的訊息裡。"
+      },
+      "generic": {
+        "title": "建置失敗",
+        "hint": "原因寫在下面的訊息裡。"
+      }
+    },
+    "install": {
+      "replaces": "會取代從 {folder} 載入的同一個插件",
+      "installing": "正在安裝並啟動…",
+      "removeLater": "之後可以在「設定 › 開發者」移除"
+    },
+    "plugins": {
+      "title": "從資料夾載入的插件",
+      "version": "{version}（第 {build} 次建置）",
+      "state": {
+        "running": "執行中",
+        "starting": "啟動中…",
+        "stopped": "已停止",
+        "failed": "出錯停止了",
+        "off": "已停用"
+      },
+      "autoReload": "自動重新載入",
+      "reload": "重新載入",
+      "reloaded": "已重新載入「{name}」",
+      "logs": "記錄",
+      "usage": "用量",
+      "remove": "移除…",
+      "waiting": {
+        "title": "新版本 {version} 要多做這些事",
+        "allow": "允許並安裝"
+      }
+    },
+    "remove": {
+      "title": "移除「{name}」？",
+      "message": "插件會停止並從這台電腦移除，資料夾裡的檔案不受影響。",
+      "deleteData": "一併刪除它的資料",
+      "deleteDataHint": "留著的話，下次載入同一個插件時資料還在。",
+      "confirm": "移除",
+      "done": "已移除「{name}」"
+    },
+    "section": {
+      "title": "開發中",
+      "description": "從這台電腦的資料夾載入，只在這台電腦執行。",
+      "off": "開發者模式關著，這些插件不會執行。"
+    },
+    "count": "{count, number}／{limit, number}",
+    "signedOut": {
+      "title": "登入會員後才能使用",
+      "description": "開發者模式、申請成為開發者和開發者金鑰，都屬於登入的會員。"
+    },
+    "apply": {
+      "title": "申請成為開發者",
+      "description": "成為開發者後，就能在商店發布插件、回覆評論，也能從這台電腦的資料夾載入插件。",
+      "loading": "正在讀取申請狀態",
+      "loadFailed": "無法讀取申請狀態",
+      "field": {
+        "displayName": {
+          "label": "顯示名稱",
+          "hint": "會和你的插件一起顯示在商店"
+        },
+        "contact": {
+          "label": "聯絡方式",
+          "hint": "Email 或其他聯絡方式，只有商店的工作人員看得到"
+        },
+        "portfolio": {
+          "label": "作品集",
+          "hint": "GitHub、個人網站或其他作品的連結"
+        },
+        "reason": {
+          "label": "申請原因",
+          "hint": "想做什麼樣的插件、給誰用"
+        }
+      },
+      "problem": {
+        "empty": "請填寫這一欄",
+        "tooLong": "最多 {limit, number} 個字",
+        "refused": "商店不接受這個內容，請修改後再送出"
+      },
+      "incomplete": "填好顯示名稱、聯絡方式和申請原因，就能送出。",
+      "ready": "送出後由商店的工作人員審核，通過後這裡會換成開發者的設定。",
+      "send": "送出申請",
+      "sent": "已送出申請",
+      "rateLimited": "一天最多可以送出 {count, number} 次申請。{time}後就能再送出。",
+      "summary": "你送出的內容",
+      "pending": {
+        "title": "申請審核中",
+        "detail": "{time} 送出。審核有結果後，這裡會自動更新。"
+      },
+      "rejected": {
+        "title": "這次的申請沒有通過",
+        "detail": "商店在 {time} 回覆",
+        "note": "工作人員的說明",
+        "noNote": "工作人員沒有留下說明。",
+        "again": "隨時可以再申請一次，一天最多 {count, number} 次。",
+        "applyAgain": "再申請一次"
+      },
+      "approved": {
+        "title": "申請通過了",
+        "detail": "正在更新你的開發者身分…"
+      }
+    },
+    "keys": {
+      "title": "開發者金鑰",
+      "description": "讓這個 App 以外的 Claude Code 代你在商店發布插件、回覆評論和查看數據。",
+      "loading": "正在讀取開發者金鑰",
+      "loadFailed": "無法讀取開發者金鑰",
+      "emptyTitle": "還沒有開發者金鑰",
+      "emptyBody": "建立一把金鑰，放進 Claude Code 自己的設定，就能在 App 以外管理你的插件。",
+      "create": "建立金鑰…",
+      "limit": "同時最多可以有 {limit, number} 把可用的金鑰。",
+      "full": "已經有 {limit, number} 把可用的金鑰，撤銷一把不用的才能再建立。",
+      "suspended": "開發者身分停權期間不能建立金鑰；現有的金鑰仍可查看和撤銷。",
+      "state": {
+        "active": "可用",
+        "expired": "已過期",
+        "revoked": "已撤銷"
+      },
+      "createdOn": "{date}建立",
+      "expiresOn": "{date}到期",
+      "expiredOn": "{date}過期",
+      "revokedOn": "{date}撤銷",
+      "lastUsed": "{time}用過",
+      "neverUsed": "還沒用過",
+      "revoke": "撤銷…",
+      "revokeNamed": "撤銷「{name}」…",
+      "scope": {
+        "pluginsWrite": {
+          "label": "發布與管理插件",
+          "short": "管理插件",
+          "description": "送出插件和新版本、查看審核進度、上架或暫停插件，並編輯商店頁面、版本說明、網站和頭像"
+        },
+        "communityReply": {
+          "label": "回覆評論",
+          "short": "回覆評論",
+          "description": "讀取評論和評分、以作者身分回覆，並置頂留言"
+        },
+        "statsRead": {
+          "label": "查看數據",
+          "short": "查看數據",
+          "description": "讀取插件的安裝數、評分等數據"
+        }
+      },
+      "sheet": {
+        "title": "建立開發者金鑰",
+        "description": "給這個 App 以外的 Claude Code 使用，金鑰只會在建立後顯示一次。",
+        "name": "名稱",
+        "nameHint": "只有你看得到，例如「公司電腦上的 Claude Code」",
+        "nameEmpty": "請替金鑰取個名稱",
+        "nameTooLong": "最多 {limit, number} 個字",
+        "scopes": "可以做的事",
+        "scopesHint": "至少選一項，只選用得到的就好。",
+        "expiry": "有效期限",
+        "days": "{days, plural, other {# 天}}",
+        "custom": "自訂",
+        "customDays": "天數",
+        "customHint": "1 到 {max, number} 天",
+        "daysRange": "請輸入 1 到 {max, number} 之間的整數",
+        "expiresOn": "到期日：{date}",
+        "create": "建立金鑰",
+        "refused": "商店不接受這個內容，請修改後再試"
+      },
+      "secret": {
+        "title": "金鑰已建立",
+        "description": "複製下面的金鑰，放進 Claude Code 自己的設定。",
+        "label": "新的開發者金鑰",
+        "copy": "複製金鑰",
+        "onceTitle": "這是唯一一次能看到這把金鑰",
+        "onceHint": "關掉之後就再也看不到了。忘了複製的話，撤銷它，再建立一把新的。",
+        "where": "放進 Claude Code 自己的設定，只留在你的電腦上。",
+        "notProject": "不要放進專案的 <code>.mcp.json</code>：它常會跟著專案提交或分享出去，金鑰也就跟著外流。"
+      },
+      "revokeDialog": {
+        "title": "撤銷「{name}」？",
+        "body": "用這把金鑰的 Claude Code 會立刻無法再存取商店。撤銷後不能復原；它會留在清單裡，標示為已撤銷。",
+        "confirm": "撤銷",
+        "done": "已撤銷「{name}」"
+      }
+    },
+    "profile": {
+      "title": "開發者資料",
+      "description": "商店的插件頁會在你的名字旁顯示這張頭像和這些連結。",
+      "loading": "正在讀取開發者資料",
+      "loadFailed": "無法讀取開發者資料",
+      "footer": "連結只接受以 https:// 開頭、使用網域名稱的網址。",
+      "suspended": "開發者身分停權期間，資料只能查看，不能修改。",
+      "avatar": {
+        "change": "更換頭像",
+        "choose": "選擇圖片…",
+        "remove": "移除頭像",
+        "hint": "PNG、JPEG 或 WebP，不超過 {megabytes, number} MB；商店會裁成正方形。",
+        "sending": "正在上傳頭像…",
+        "removing": "正在移除頭像…",
+        "sent": "頭像已更新",
+        "removed": "頭像已移除",
+        "unreadable": "無法讀取這張圖片",
+        "unreadableHint": "這個檔案可能已被移動或刪除，請重新選擇。",
+        "problem": {
+          "tooLarge": "這張圖片超過 {megabytes, number} MB，請換一張小一點的。",
+          "notPicture": "這個檔案不是 PNG、JPEG 或 WebP 圖片。",
+          "tooWide": "圖片的寬或高超過 {side, number} 像素，請換一張小一點的。"
+        }
+      },
+      "link": {
+        "website": "網站",
+        "support": "支援",
+        "privacy": "隱私權政策",
+        "none": "未設定",
+        "addNamed": "新增{label}",
+        "editNamed": "編輯{label}",
+        "remove": "移除",
+        "removeNamed": "移除{label}",
+        "open": "在瀏覽器開啟{label}：{place}",
+        "saved": "{label}已更新",
+        "removed": "{label}已移除",
+        "problem": {
+          "notHttps": "只能使用以 https:// 開頭的連結",
+          "notDomain": "請使用網域名稱，不能是 IP 位址或 localhost",
+          "credentials": "連結裡不能有使用者名稱或密碼",
+          "tooLong": "連結最多 {limit, number} 個字元",
+          "invalid": "這不是有效的網址",
+          "refused": "商店不接受這個連結，請檢查後再試"
+        }
+      }
+    }
+  }
+}

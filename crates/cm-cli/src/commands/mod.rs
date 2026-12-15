@@ -15,6 +15,10 @@ mod guard;
 mod launch_options;
 mod logs;
 mod mcp;
+mod plugin_install;
+mod plugin_mcp;
+mod plugin_panel;
+mod plugins;
 mod ports;
 mod proxies;
 mod proxy_link;
@@ -96,6 +100,7 @@ pub(crate) async fn run(app: &mut App, command: Option<Command>) -> Result<i32, 
         Command::Mcp(command) => mcp::run(app, command).await,
         Command::Port(command) => ports::run(app, command).await,
         Command::Ssh(command) => ssh::run(app, command).await,
+        Command::Plugins(command) => plugins::run(app, command).await,
         Command::SshProxy { account } => ssh_proxy::run(app, &account).await,
         Command::TeamTask { job, token } => team_task::run(app, &job, &token).await,
         Command::Auth(command) => auth::run(app, command).await,

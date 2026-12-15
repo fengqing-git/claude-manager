@@ -12,8 +12,10 @@
       "conversations": "Conversations",
       "sharePages": "Share links",
       "components": "Components",
+      "plugins": "Plugins",
       "backup": "Backup",
-      "about": "About and diagnostics"
+      "about": "About and diagnostics",
+      "developer": "Developer"
     },
     "nav": "Settings sections",
     "general": {

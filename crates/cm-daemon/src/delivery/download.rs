@@ -1,7 +1,8 @@
-//! Fetching a delivered copy into `<data>/deliveries/<id>.cmaccount.part`, resuming with an
-//! HTTP range after an interruption, and accepting it only with exactly the size and SHA-256
-//! the server listed. Local names come from the delivery's checked UUID alone, never from
-//! what the server calls the file.
+//! Fetching a file the server lists with its size and SHA-256 into `<name>.part`, resuming with
+//! an HTTP range after an interruption, and accepting it only with exactly that size and hash.
+//! Delivered copies go to `<data>/deliveries/<id>.cmaccount`: local names come from the
+//! delivery's checked UUID alone, never from what the server calls the file. The plugin store's
+//! packages come the same way (`crate::app_store`).
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use crate::auth::Auth;
 const STALL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, thiserror::Error)]
-pub(super) enum DownloadError {
+pub(crate) enum DownloadError {
     /// The connection broke or the server could not be reached; the partial file stays.
     #[error("the download was interrupted")]
     Interrupted(#[source] Option<ApiError>),
@@ -28,7 +29,7 @@ pub(super) enum DownloadError {
     #[error("the server refused the download")]
     Refused(#[source] ApiError),
     /// What arrived is not what the server listed; the partial file is gone.
-    #[error("the download does not match the delivery ({0})")]
+    #[error("the download does not match what was listed ({0})")]
     Mismatch(&'static str),
     #[error("could not write the download")]
     Io(#[from] io::Error),
@@ -91,6 +92,18 @@ impl Files {
     }
 }
 
+/// A file to download: where the server has it, where it goes, and what it must be.
+pub(crate) struct Wanted {
+    /// On the app's own server.
+    pub(crate) path: String,
+    /// The finished file, in a private folder made when missing.
+    pub(crate) target: PathBuf,
+    /// What has arrived so far, in the same folder.
+    pub(crate) part: PathBuf,
+    pub(crate) size: u64,
+    pub(crate) sha256: [u8; 32],
+}
+
 /// Downloads what is missing of `delivery` and checks the whole file; `progress` gets the bytes
 /// held. Returns the verified copy's path.
 pub(super) async fn fetch(
@@ -99,25 +112,45 @@ pub(super) async fn fetch(
     delivery: &Delivery,
     progress: &(dyn Fn(u64) + Send + Sync),
 ) -> Result<PathBuf, DownloadError> {
-    let folder = files.folder.clone();
+    let wanted = Wanted {
+        path: format!("/v1/deliveries/{}/file", delivery.id),
+        target: files.archive(&delivery.id),
+        part: files.part(&delivery.id),
+        size: delivery.size,
+        sha256: delivery.sha256,
+    };
+    fetch_file(auth, &wanted, progress).await
+}
+
+/// Downloads what is missing of `wanted` and checks the whole file; `progress` gets the bytes
+/// held. Returns the verified file's path.
+pub(crate) async fn fetch_file(
+    auth: &Auth,
+    wanted: &Wanted,
+    progress: &(dyn Fn(u64) + Send + Sync),
+) -> Result<PathBuf, DownloadError> {
+    let folder = wanted
+        .target
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no folder"))?
+        .to_owned();
     tokio::task::spawn_blocking(move || cm_platform::create_private_dir(&folder))
         .await
         .map_err(io::Error::other)?
         .map_err(io::Error::other)?;
-    let target = files.archive(&delivery.id);
-    let part = files.part(&delivery.id);
-    // A copy verified before (its import had to wait) is checked again rather than fetched.
-    let (verified, size) = hash_existing(&target, delivery.size).await?;
-    if size == delivery.size && verified.finalize().as_slice() == delivery.sha256 {
+    let target = wanted.target.clone();
+    let part = &wanted.part;
+    // A file verified before (its use had to wait) is checked again rather than fetched.
+    let (verified, size) = hash_existing(&target, wanted.size).await?;
+    if size == wanted.size && verified.finalize().as_slice() == wanted.sha256 {
         progress(size);
         return Ok(target);
     }
     remove_quietly(&target).await;
-    let (mut hasher, mut held) = hash_existing(&part, delivery.size).await?;
+    let (mut hasher, mut held) = hash_existing(part, wanted.size).await?;
     progress(held);
-    if held < delivery.size {
-        let path = format!("/v1/deliveries/{}/file", delivery.id);
-        let mut response = match auth.authed_stream(&path, held).await {
+    if held < wanted.size {
+        let mut response = match auth.authed_stream(&wanted.path, held).await {
             Ok(response) => response,
             Err(error) if is_transient(&error) => {
                 return Err(DownloadError::Interrupted(Some(error)));
@@ -129,12 +162,12 @@ pub(super) async fn fetch(
                 if content_range_start(&response) != Some(held) {
                     return Err(DownloadError::Interrupted(None));
                 }
-                open_append(&part).await?
+                open_append(part).await?
             }
             StatusCode::OK => {
                 hasher = Sha256::new();
                 held = 0;
-                create_new(&part).await?
+                create_new(part).await?
             }
             _ => return Err(DownloadError::Interrupted(None)),
         };
@@ -147,9 +180,9 @@ pub(super) async fn fetch(
                     return Err(DownloadError::Interrupted(None));
                 }
             };
-            if held + chunk.len() as u64 > delivery.size {
+            if held + chunk.len() as u64 > wanted.size {
                 drop(file);
-                remove_quietly(&part).await;
+                remove_quietly(part).await;
                 return Err(DownloadError::Mismatch("size"));
             }
             file.write_all(&chunk).await?;
@@ -158,15 +191,15 @@ pub(super) async fn fetch(
             progress(held);
         }
         file.sync_all().await?;
-        if held < delivery.size {
+        if held < wanted.size {
             return Err(DownloadError::Interrupted(None));
         }
     }
-    if hasher.finalize().as_slice() != delivery.sha256 {
-        remove_quietly(&part).await;
+    if hasher.finalize().as_slice() != wanted.sha256 {
+        remove_quietly(part).await;
         return Err(DownloadError::Mismatch("SHA-256"));
     }
-    tokio::fs::rename(&part, &target).await?;
+    tokio::fs::rename(part, &target).await?;
     Ok(target)
 }
 
@@ -256,6 +289,6 @@ async fn remove_quietly(path: &Path) {
     if let Err(error) = tokio::fs::remove_file(path).await
         && error.kind() != io::ErrorKind::NotFound
     {
-        tracing::warn!(%error, "could not remove a delivery download");
+        tracing::warn!(%error, "could not remove a download");
     }
 }

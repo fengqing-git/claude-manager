@@ -13,6 +13,7 @@ use cm_store::CrewHistoryRecord;
 use jiff::Timestamp;
 use tokio::time::Instant;
 
+use super::actions::By;
 use super::board::Task;
 use super::board::record::{from_json, json, word};
 use super::board::state::{Event as Move, Refused};
@@ -63,6 +64,19 @@ pub(super) fn history_entry(
         speaker: by.map(|by| word(&by)),
         what: word(&what),
         text: text.map(|text| crate::team::stream::clean(&text, 2000)),
+        plugin: None,
+    }
+}
+
+/// The same, by `by`: a plugin's names which plugin.
+pub(super) fn history_entry_by(
+    what: CrewEventKind,
+    by: &By,
+    text: Option<String>,
+) -> CrewHistoryRecord {
+    CrewHistoryRecord {
+        plugin: by.plugin().map(json),
+        ..history_entry(what, Some(by.speaker()), text)
     }
 }
 
@@ -450,7 +464,23 @@ impl Crew {
         by: Option<CrewSpeaker>,
         text: Option<String>,
     ) {
-        let entry = history_entry(what, by, text);
+        // A plugin's entry names which plugin: `note_by` writes it.
+        debug_assert_ne!(by, Some(CrewSpeaker::Plugin));
+        self.keep_note(id, history_entry(what, by, text)).await;
+    }
+
+    /// [`Self::note`], by `by`.
+    pub(super) async fn note_by(
+        &self,
+        id: &str,
+        what: CrewEventKind,
+        by: &By,
+        text: Option<String>,
+    ) {
+        self.keep_note(id, history_entry_by(what, by, text)).await;
+    }
+
+    async fn keep_note(&self, id: &str, entry: CrewHistoryRecord) {
         let task = id.to_owned();
         let added = self
             .store

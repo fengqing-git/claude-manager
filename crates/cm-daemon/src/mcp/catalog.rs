@@ -218,15 +218,20 @@ fn applies(scope: &Scope, place: Option<Place<'_>>, shared: &[PathBuf]) -> bool 
 }
 
 /// Whether `path` is `folder` or inside it, component by component (case-insensitively on
-/// Windows, as its file systems compare names).
+/// Windows, as its file systems compare names), with `\\?\` before either or not: shared
+/// folders keep the one Windows resolved them with, paths Linux names come without.
 pub(crate) fn is_within(path: &Path, folder: &Path) -> bool {
+    let (path, folder) = (
+        cm_platform::without_verbatim_prefix(path),
+        cm_platform::without_verbatim_prefix(folder),
+    );
     let mut path = path.components();
     folder
         .components()
         .all(|wanted| path.next().is_some_and(|part| same_component(part, wanted)))
 }
 
-fn same_folder(first: &Path, second: &Path) -> bool {
+pub(super) fn same_folder(first: &Path, second: &Path) -> bool {
     is_within(first, second) && is_within(second, first)
 }
 
@@ -609,6 +614,17 @@ mod tests {
         assert!(is_within(Path::new("/a/b"), Path::new("/a/b")));
         assert!(!is_within(Path::new("/a/bc"), Path::new("/a/b")));
         assert!(!is_within(Path::new("/a"), Path::new("/a/b")));
+    }
+
+    #[test]
+    fn a_folder_windows_resolved_is_the_one_linux_names_without_its_prefix() {
+        assert!(is_within(Path::new(r"D:\work"), Path::new(r"\\?\D:\work")));
+        assert!(is_within(Path::new(r"\\?\D:\work"), Path::new(r"D:\work")));
+        assert!(same_folder(Path::new(r"\\?\D:\"), Path::new(r"D:\")));
+        assert!(!is_within(
+            Path::new(r"\\server\share\work"),
+            Path::new(r"\\?\UNC\server\share\work")
+        ));
     }
 
     #[test]

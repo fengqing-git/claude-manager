@@ -160,6 +160,10 @@ export function createMockHost({
       await wait(250);
       return '/Users/me/.ssh/id_ed25519';
     },
+    async pickAvatarImage() {
+      await wait(250);
+      return '/Users/me/Pictures/avatar.png';
+    },
     async pickAccountArchive() {
       return '/Users/me/Documents/Claude Manager account.cmaccount';
     },
@@ -236,6 +240,13 @@ export function createMockHost({
     async showWindow() {},
     async setBadgeCount() {},
     async requestAttention() {},
+    // A browser has no system notifications: the window keeps them until it is in front.
+    async showPluginNotice() {
+      return false;
+    },
+    onPluginNoticeOpened() {
+      return () => {};
+    },
     async installUpdate() {
       // The Windows shell asks for administrator rights before anything stops.
       if (isWindows()) {

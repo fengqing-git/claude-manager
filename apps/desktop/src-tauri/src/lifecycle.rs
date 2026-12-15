@@ -147,7 +147,9 @@ pub(crate) async fn quit<R: Runtime>(app: &AppHandle<R>, stop_all: bool) -> Resu
     if stop_all {
         let link = app.state::<DaemonLink>().inner().clone();
         link.stop_daemon().await?;
-        tracing::info!("the background service stopped; quitting");
+        if !link.is_remote() {
+            tracing::info!("the background service stopped; quitting");
+        }
     }
     app.exit(0);
     Ok(())

@@ -2,6 +2,6 @@
 import type { SshSecret } from "./SshSecret";
 
 /**
- * A secret for `sshServer.add`, `sshServer.update` and draft tests.
+ * How to sign in to a server, with the secret itself; the daemon never gives it back.
  */
 export type SshAuthInput = { "kind": "password", password: SshSecret, } | { "kind": "key", privateKey: SshSecret, passphrase: SshSecret | null, } | { "kind": "keyFile", path: string, passphrase: SshSecret | null, } | { "kind": "generate", installPassword: SshSecret | null, } | { "kind": "keep" };

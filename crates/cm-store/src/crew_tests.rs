@@ -54,6 +54,7 @@ fn member(id: &str, name: &str, worker: TeamWorkerRecord, is_lead: bool) -> Crew
         note: None,
         engine: None,
         is_held: false,
+        held_by: None,
         template: None,
     }
 }
@@ -291,6 +292,7 @@ fn a_tasks_changes_texts_and_history_are_kept() {
             speaker: None,
             what: "note".into(),
             text: Some(index.to_string()),
+            plugin: None,
         };
         store.add_crew_history("taaaaa", &entry).unwrap();
     }
@@ -317,6 +319,7 @@ fn a_task_moves_to_another_goal_of_its_project_only() {
         answered_by: None,
         created_at: at(4),
         answered_at: None,
+        plugin: None,
     };
     store.add_crew_ask(&line("qaaaaa", "open")).unwrap();
     store.add_crew_ask(&line("qbbbbb", "dismissed")).unwrap();
@@ -326,6 +329,7 @@ fn a_task_moves_to_another_goal_of_its_project_only() {
         speaker: Some("lead".into()),
         what: "moved".into(),
         text: Some("to goal “B” (obbbbb)".into()),
+        plugin: None,
     };
 
     assert!(
@@ -368,6 +372,7 @@ fn a_task_moves_to_another_goal_of_its_project_only() {
             speaker: None,
             what: "note".into(),
             text: Some(index.to_string()),
+            plugin: None,
         };
         store.add_crew_history("taaaaa", &entry).unwrap();
     }
@@ -489,6 +494,7 @@ fn the_conversion_writes_everything_once() {
                 speaker: None,
                 what: "created".into(),
                 text: None,
+                plugin: None,
             }],
             message: None,
         }],
@@ -608,6 +614,7 @@ fn old_tasks_worktrees_are_listed_until_the_person_agrees() {
                 speaker: None,
                 what: "kept".into(),
                 text: Some("a secret".into()),
+                plugin: None,
             },
         )
         .unwrap();

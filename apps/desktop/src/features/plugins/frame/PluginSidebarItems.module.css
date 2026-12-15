@@ -1,0 +1,16 @@
+.blocked,
+.failed,
+.window {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+.blocked,
+.failed {
+  color: var(--color-warn);
+}
+
+.window {
+  color: var(--color-text-tertiary);
+}

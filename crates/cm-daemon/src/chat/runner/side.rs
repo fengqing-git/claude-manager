@@ -22,6 +22,18 @@ impl Runner {
             self.counters.unreadable_lines += 1;
             return;
         };
+        if self.config.launch.plugin.is_some() && is_persons_words(&message) {
+            self.take_from_plugin();
+        }
+        if self.config.launch.plugin.is_some()
+            && let Some(tool) = forbidden_tool(&message)
+        {
+            // A plugin's conversation used a tool it never has: Claude Code's flags did not hold.
+            // It ends here, before anything else of it is taken.
+            tracing::error!(host = %self.host.id, tool, "a plugin's conversation used a tool beyond reading; it was ended");
+            self.done();
+            return;
+        }
         self.questions.route(&message);
         self.notice(&message);
         // A team's conversation keeps no card for a sub-session it asks for: nobody answers
@@ -314,6 +326,50 @@ fn is_sign_in_failure(event: &BridgeEvent) -> bool {
         if reason == "error" && crate::team::says_signed_out(detail))
 }
 
+/// The tool a bridge's line says Claude uses or asks to use, when a plugin's conversation never
+/// has it (`crate::chat::plugin_tier::TOOLS`); the app's own sub-session tools ask the app
+/// without a tool's line.
+fn forbidden_tool(message: &BridgeMessage) -> Option<&str> {
+    let tool = match message {
+        BridgeMessage::Event {
+            event: BridgeEvent::ToolStart { tool, .. },
+        } => tool,
+        BridgeMessage::Permission(request) => &request.tool,
+        BridgeMessage::AppRequest { kind, .. } => {
+            return Some(match kind {
+                AppRequestKind::Sessions => "mcp__cm__list_sessions",
+                AppRequestKind::SessionMessage => "mcp__cm__send_to_session",
+            });
+        }
+        _ => return None,
+    };
+    (!crate::chat::plugin_tier::allows(tool)).then_some(tool.as_str())
+}
+
+/// Whether a bridge's line says words went in that are not a plugin's marked ones: the person's,
+/// typed in the app, on a phone or in the terminal.
+fn is_persons_words(message: &BridgeMessage) -> bool {
+    matches!(message, BridgeMessage::Event {
+        event: BridgeEvent::User { text, .. },
+    } if !crate::plugins::said::is_whole_words(text.trim()))
+}
+
+impl Runner {
+    /// The person sent something in a conversation a plugin opened: it is theirs for good, kept
+    /// so with the conversation. Its limits stay until it ends.
+    pub(super) fn take_from_plugin(&mut self) {
+        let Some(launch) = &mut self.config.launch.plugin else {
+            return;
+        };
+        if launch.is_taken_over {
+            return;
+        }
+        launch.is_taken_over = true;
+        tracing::info!(host = %self.host.id, "the person took over a plugin's conversation");
+        self.after_input();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +394,63 @@ mod tests {
         assert_eq!(folder_name("/Users/someone/app/"), "app");
         assert_eq!(folder_name(r"C:\Users\someone\proj"), "proj");
         assert_eq!(folder_name("/"), "");
+    }
+
+    fn line(raw: serde_json::Value) -> BridgeMessage {
+        cm_chat::wire::parse_line(&raw.to_string()).unwrap()
+    }
+
+    fn said(text: &str, origin: &str) -> BridgeMessage {
+        line(serde_json::json!({
+            "type": "event",
+            "event": {"kind": "user", "text": text, "origin": origin, "images": 0},
+        }))
+    }
+
+    #[test]
+    fn whatever_the_person_sends_is_theirs_never_the_plugins_marked_words() {
+        let plugin = cm_proto::PluginActor {
+            id: "p-tidy".into(),
+            slug: "tidy".into(),
+            name: "Tidy".into(),
+        };
+        let marked = crate::plugins::said::words(&plugin, "List the TODOs");
+        assert!(!is_persons_words(&said(&marked, "composer")));
+        for (text, origin) in [
+            ("typed in the terminal", "terminal"),
+            ("sent from the app", "composer"),
+            ("[Message from plugin “Tidy”] posing", "queue"),
+        ] {
+            assert!(is_persons_words(&said(text, origin)), "{text}");
+        }
+        let tool = line(serde_json::json!({
+            "type": "event",
+            "event": {"kind": "tool_start", "id": "t1", "tool": "Read"},
+        }));
+        assert!(!is_persons_words(&tool));
+    }
+
+    #[test]
+    fn a_tool_beyond_reading_is_forbidden_however_it_shows() {
+        let started = |tool: &str| {
+            line(serde_json::json!({
+                "type": "event",
+                "event": {"kind": "tool_start", "id": "t1", "tool": tool},
+            }))
+        };
+        for tool in ["Read", "Grep", "Glob"] {
+            assert_eq!(forbidden_tool(&started(tool)), None, "{tool}");
+        }
+        for tool in [
+            "Bash",
+            "Write",
+            "Edit",
+            "WebFetch",
+            "Agent",
+            "mcp__cm__start_session",
+        ] {
+            assert_eq!(forbidden_tool(&started(tool)), Some(tool), "{tool}");
+        }
     }
 
     fn turn_end(reason: &str, detail: &str) -> BridgeEvent {

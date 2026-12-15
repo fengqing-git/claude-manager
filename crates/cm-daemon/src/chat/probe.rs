@@ -48,6 +48,8 @@ pub struct ProbeStart {
     /// Runs it as a team's 駕駛員 conversation whose `claude` must get going this soon after its
     /// terminal opened (`runner::lead_start`).
     pub lead: Option<std::time::Duration>,
+    /// Runs it as a conversation this plugin opened (`plugin_tier`, `runner::plugin_start`).
+    pub plugin: Option<cm_proto::PluginActor>,
 }
 
 #[derive(Debug, Clone)]
@@ -84,6 +86,8 @@ pub struct ProbeStatus {
     pub is_stuck: bool,
     /// What its terminal last showed, when a 駕駛員's `claude` ended before its `hello`.
     pub last_words: Option<String>,
+    /// Why its `claude` was refused or ended unanswered.
+    pub refused: Option<cm_proto::ErrorCode>,
 }
 
 /// What a host's bridge runs instead of `python3 -I -c …`, by the host's id.
@@ -162,6 +166,10 @@ impl RoleOpener for Replacing {
     fn sign_in_failed(&self, host: &Host) {
         self.opener.sign_in_failed(host);
     }
+
+    fn account_text(&self, host: &Host) -> Vec<Arc<crate::plugins::account::AccountText>> {
+        self.opener.account_text(host)
+    }
 }
 
 fn viewer() -> ViewerRef {
@@ -209,6 +217,9 @@ pub(crate) async fn start(daemon: Arc<Daemon>, setup: ProbeStart) -> Result<Chat
                 }),
                 engine: None,
                 last_engine: None,
+                plugin: setup
+                    .plugin
+                    .map(crate::chat::plugin_tier::PluginLaunch::new),
             };
             let mut config = RunnerConfig::new(start, choice);
             config.size = setup.size;
@@ -350,6 +361,7 @@ impl ChatProbe {
             is_linked: status.is_linked,
             is_stuck: status.stuck.is_some(),
             last_words: status.last_words,
+            refused: status.refused,
         }
     }
 

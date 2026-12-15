@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "name": "額度提醒",
+  "names": {
+    "zh-TW": "額度提醒",
+    "zh-CN": "额度提醒",
+    "en": "Quota Alerts",
+    "ja": "利用枠アラート"
+  },
+  "slug": "quota-alerts",
+  "version": "1.0.0",
+  "kind": "app",
+  "language": "rust",
+  "api": "1",
+  "summary": {
+    "zh-TW": "帳號的 5 小時或每週額度用到 80%、95% 時，用系統通知提醒你",
+    "zh-CN": "账号的 5 小时或每周额度用到 80%、95% 时，用系统通知提醒你",
+    "en": "Notifies you when an account’s 5-hour or weekly usage passes 80%, then 95%",
+    "ja": "アカウントの 5 時間枠や週間枠が 80%、95% を超えたら通知します"
+  },
+  "description": {
+    "zh-TW": "docs/zh-TW.md",
+    "zh-CN": "docs/zh-CN.md",
+    "en": "docs/en.md",
+    "ja": "docs/ja.md"
+  },
+  "icon": "assets/icon.svg",
+  "categories": [
+    "accounts",
+    "productivity"
+  ],
+  "build": {
+    "rust": {
+      "package": "quota-alerts"
+    }
+  },
+  "permissions": [
+    {
+      "scope": "accounts.read",
+      "why": {
+        "zh-TW": "只讀帳號名稱與額度用量，不會因此啟動帳號",
+        "zh-CN": "只读账号名称与额度用量，不会因此启动账号",
+        "en": "Only names and usage; checking never starts an account",
+        "ja": "アカウント名と使用量だけを読み、アカウントは起動しません"
+      }
+    },
+    {
+      "scope": "notify",
+      "why": {
+        "zh-TW": "額度用過 80%、95% 時各通知一次，剛裝好時也會通知一次",
+        "zh-CN": "额度用过 80%、95% 时各通知一次，刚装好时也会通知一次",
+        "en": "At 80% and 95% of each window, and once right after install",
+        "ja": "各枠が 80%、95% を超えたときに 1 回ずつ。インストール直後にも 1 回"
+      }
+    }
+  ],
+  "minApp": "0.1.59"
+}

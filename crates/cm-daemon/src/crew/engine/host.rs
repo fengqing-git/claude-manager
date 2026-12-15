@@ -118,7 +118,7 @@ impl Host {
             program: agent.program.clone(),
             args,
             env,
-            cwd: spec.worktree.clone(),
+            cwd: cm_platform::without_verbatim_prefix(&spec.worktree),
         };
         self.computer
             .spawn(&launch)

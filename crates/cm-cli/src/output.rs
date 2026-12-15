@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use anstyle::{AnsiColor, Style};
-use cm_proto::ApiError;
-use cm_proto::catalog::describe;
+use cm_proto::catalog::{ErrorText, describe};
+use cm_proto::{ApiError, ErrorCode};
 use unicode_width::UnicodeWidthStr;
 
 use crate::i18n::Texts;
@@ -18,13 +18,39 @@ pub(crate) const GOOD: Style = AnsiColor::Green.on_default();
 
 /// Prints an error from the daemon as "what happened" plus "how to fix it".
 pub(crate) fn print_error(texts: Texts, error: &ApiError) {
-    let text = describe(error, texts.language());
+    let text = error_text(texts, error);
     let label = texts.get("error.label");
     anstream::eprintln!("{BAD}{label}{BAD:#}{}", text.title);
     if !text.hint.is_empty() {
         anstream::eprintln!("{}", text.hint);
     }
     tracing_detail(error);
+}
+
+/// The catalog's text. For a proxy it is about a link just given, cut short most of the time;
+/// a saved proxy is named instead, and so is the setting a proxy is refused for.
+fn error_text(texts: Texts, error: &ApiError) -> ErrorText {
+    let mut text = describe(error, texts.language());
+    if error.code != ErrorCode::ProxyLinkInvalid {
+        return text;
+    }
+    if let Some(proxy) = error.param("proxy") {
+        text.title = texts.format("proxy.saved_unusable", &[("proxy", &proxy)]);
+    }
+    text.hint = match (error.param("reason"), error.param("setting")) {
+        (Some("forbidden_setting"), Some(setting)) => {
+            texts.format("proxy.setting_forbidden", &[("setting", &setting)])
+        }
+        (Some("environment_value"), Some(setting)) => {
+            texts.format("proxy.setting_environment", &[("setting", &setting)])
+        }
+        (Some("forbidden_mask"), Some(mask)) => {
+            texts.format("proxy.mask_forbidden", &[("mask", &mask)])
+        }
+        (Some("repeated_setting"), _) => texts.get("proxy.setting_repeated").to_owned(),
+        _ => return text,
+    };
+    text
 }
 
 /// Prints a message that the command line tool wrote itself.
@@ -122,7 +148,43 @@ fn line(cells: &[String], widths: &[usize]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use cm_model::Language;
+
     use super::*;
+
+    #[test]
+    fn a_proxy_refused_for_a_setting_says_which() {
+        let refused = ApiError::new(ErrorCode::ProxyLinkInvalid, "refused");
+        for &language in Language::ALL {
+            let text = |error: &ApiError| error_text(Texts::new(language), error);
+            let general = text(&refused);
+            assert_eq!(general, describe(&refused, language));
+
+            let forbidden = refused.clone().with_param("reason", "forbidden_setting");
+            assert_eq!(text(&forbidden), general, "no setting to name");
+            let named = text(&forbidden.with_param("setting", "domainStrategy"));
+            assert_eq!(named.title, general.title);
+            assert!(named.hint.contains("domainStrategy"), "{language}");
+            for (reason, setting, words) in [
+                ("environment_value", "address", &["address", "env:"][..]),
+                ("forbidden_mask", "realm", &["realm", "finalmask", "fm"]),
+            ] {
+                let refused = refused.clone().with_param("reason", reason);
+                assert_eq!(text(&refused), general, "nothing to name");
+                let hint = text(&refused.with_param("setting", setting)).hint;
+                assert!(
+                    words.iter().all(|word| hint.contains(word)),
+                    "{language}: {hint}"
+                );
+            }
+            let repeated = refused.clone().with_param("reason", "repeated_setting");
+            assert!(text(&repeated).hint.contains("Address"), "{language}");
+
+            let saved = text(&refused.clone().with_param("proxy", "Tokyo"));
+            assert!(saved.title.contains("Tokyo"), "{language}");
+            assert_eq!(saved.hint, general.hint);
+        }
+    }
 
     #[test]
     fn aligns_wide_characters() {

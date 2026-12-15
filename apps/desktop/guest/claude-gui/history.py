@@ -211,9 +211,17 @@ def first_line(text, is_typed, file_names):
     return None
 
 
+PLUGIN_HEAD = "[Message from plugin \u201c"
+PLUGIN_WORDS = re.compile(r"\n<<<plugin ([0-9a-f]+)>>>\n([\s\S]*?)(?:\n<<<end \1>>>|\Z)")
+
+
 def prompt_title(text):
     """The person's typed words around a paste, else the first line of what was pasted, else
-    the name of the first file attached."""
+    the name of the first file attached. A conversation a plugin opened goes by what the plugin
+    said (the daemon's plugins/said.rs), never by the marks around it."""
+    if text.startswith(PLUGIN_HEAD):
+        found = PLUGIN_WORDS.search(text[:MAX_TITLE_SCAN])
+        return prompt_title(found.group(2)) if found else None
     pasted, file_names = [], []
 
     def keep(found):

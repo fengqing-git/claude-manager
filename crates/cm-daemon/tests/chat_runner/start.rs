@@ -38,7 +38,7 @@ async fn starts_the_bridge_then_claude_and_types_only_what_the_engine_asks() {
     let token = init["token"].as_str().unwrap();
     assert!(token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert_eq!(init["session"].as_str().unwrap().len(), 32);
-    assert_eq!(init["files"].as_object().unwrap().len(), 24);
+    assert_eq!(init["files"].as_object().unwrap().len(), 25);
 
     // `ready` started `claude` with the public flags alone.
     let args = file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;

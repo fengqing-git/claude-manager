@@ -1,0 +1,71 @@
+{
+  "devTools": {
+    "views": {
+      "label": "開発者ツール",
+      "logs": "ログ",
+      "abilities": "権限",
+      "resources": "リソース",
+      "events": "イベント"
+    },
+    "times": "{count, plural, other {# 回}}",
+    "noLimit": "上限なし",
+    "logs": {
+      "label": "ログ",
+      "search": "ログを検索",
+      "clearSearch": "検索をクリア",
+      "levels": "レベル",
+      "level": {
+        "debug": "デバッグ",
+        "info": "情報",
+        "warn": "警告",
+        "error": "エラー"
+      },
+      "loading": "ログを読み込んでいます",
+      "failed": "ログを読み込めませんでした",
+      "stale": "ログを更新できませんでした",
+      "empty": "まだログはありません",
+      "cleared": "画面をクリアしました",
+      "noMatch": "一致するログはありません",
+      "showAll": "すべて表示",
+      "earlier": "以前のログを表示",
+      "gap": "以前のログは省略されました",
+      "latest": "最新へ移動",
+      "count": "{count, plural, other {# 行}}",
+      "matching": "{count, plural, other {# 行}}が一致（全 {total, number} 行）",
+      "clear": "画面をクリア",
+      "copy": "コピー",
+      "copied": "{count, plural, other {# 行のログをコピーしました}}"
+    },
+    "usage": {
+      "loading": "使用状況を読み込んでいます",
+      "failed": "使用状況を読み込めませんでした",
+      "since": "{time} から"
+    },
+    "abilities": {
+      "method": "メソッド",
+      "calls": "呼び出し",
+      "denied": "拒否",
+      "rateLimited": "回数制限",
+      "empty": "まだメソッドは呼び出されていません"
+    },
+    "resources": {
+      "notRunning": "プラグインは実行されていません",
+      "measuring": "計測中",
+      "cpu": "プロセッサ",
+      "memory": "メモリ",
+      "memoryOfLimit": "{used}／{limit}",
+      "memoryLimit": "メモリ上限",
+      "busyLimit": "連続実行の上限",
+      "milliseconds": "{count, number} ミリ秒",
+      "uptime": "実行時間",
+      "restarts": "自動再起動",
+      "lastRestart": "前回の再起動",
+      "timeouts": "応答タイムアウト"
+    },
+    "events": {
+      "time": "時刻",
+      "kind": "種類",
+      "empty": "まだイベントを受け取っていません"
+    }
+  }
+}

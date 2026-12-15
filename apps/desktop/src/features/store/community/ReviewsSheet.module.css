@@ -1,0 +1,105 @@
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "avatar head actions"
+    "avatar text text";
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 12px 2px;
+}
+
+.review + .review::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 40px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.avatar {
+  grid-area: avatar;
+  margin-top: 1px;
+}
+
+.head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.mine {
+  height: 18px;
+  padding: 0 6px;
+}
+
+.time {
+  margin-inline-start: 4px;
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.text {
+  grid-area: text;
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.actions {
+  grid-area: actions;
+}
+
+.status {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+}
+
+.empty {
+  padding: 32px 0;
+  font-size: var(--text-body);
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.more {
+  justify-self: center;
+  margin-top: 8px;
+}
+
+.moreError {
+  margin-top: 8px;
+  font-size: var(--text-secondary);
+  text-align: center;
+  color: var(--color-danger);
+}

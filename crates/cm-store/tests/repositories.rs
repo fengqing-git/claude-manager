@@ -296,6 +296,44 @@ fn replacing_folders_moves_their_access_in_one_step() {
 }
 
 #[test]
+fn reading_grants_let_new_accounts_only_read() {
+    let mut store = Store::open_in_memory().unwrap();
+    let one = store.create_instance(new_instance("One", None)).unwrap();
+    let two = store.create_instance(new_instance("Two", None)).unwrap();
+    let three = store.create_instance(new_instance("Three", None)).unwrap();
+    let project = folder("/Users/me/project");
+    store.create_folder(&project, &[one.id], &[]).unwrap();
+    let record = |store: &Store| store.folder(project.id).unwrap().unwrap();
+
+    store
+        .grant_folder_reading(project.id, &[one.id, two.id], now())
+        .unwrap();
+    assert!(
+        record(&store).can_write(one.id),
+        "kept access keeps its mode"
+    );
+    assert_eq!(record(&store).read_only, vec![two.id]);
+
+    store
+        .set_folder_access_reading(project.id, &[one.id, two.id, three.id], now())
+        .unwrap();
+    let after = record(&store);
+    assert!(after.can_write(one.id));
+    assert!(!after.can_write(two.id));
+    assert!(!after.can_write(three.id), "new access only reads");
+
+    store
+        .set_folder_access_reading(project.id, &[three.id], now())
+        .unwrap();
+    assert_eq!(record(&store).instances, vec![three.id]);
+    assert_eq!(record(&store).read_only, vec![three.id]);
+    assert!(matches!(
+        store.grant_folder_reading(FolderId::generate(), &[one.id], now()),
+        Err(StoreError::NotFound { .. })
+    ));
+}
+
+#[test]
 fn every_account_writes_unless_the_folder_is_read_only_for_it() {
     let mut store = Store::open_in_memory().unwrap();
     let one = store.create_instance(new_instance("One", None)).unwrap();

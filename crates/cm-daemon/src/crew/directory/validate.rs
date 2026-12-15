@@ -229,6 +229,9 @@ pub(in crate::crew) fn member(
         note,
         engine: new.engine,
         is_held: before.is_some_and(|before| before.is_held),
+        held_by: before
+            .filter(|before| before.is_held)
+            .and_then(|before| before.held_by.clone()),
         spec_template,
         handbook_sections,
     })

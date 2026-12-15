@@ -83,7 +83,7 @@ export function lineWords(t: TFunction, look: CardLook, clock: Clock, list: List
       };
     case 'held':
       return {
-        text: heldWords(t),
+        text: heldWords(t, undefined, line.by),
         ...(line.running > 0
           ? { extra: t('crewLineup.line.stillRunning', { count: line.running }) }
           : {}),

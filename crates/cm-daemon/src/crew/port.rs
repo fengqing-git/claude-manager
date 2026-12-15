@@ -260,16 +260,18 @@ impl Crew {
         };
         let mut text = String::from("Members (name: worker, seats, note):\n");
         for member in project.view.members.iter().filter(|member| !member.is_lead) {
+            let held = match (&member.held_by, member.is_held) {
+                (_, false) => String::new(),
+                (None, true) => ", held by the person".to_owned(),
+                (Some(plugin), true) => {
+                    format!(", held by {}", crate::plugins::said::who(plugin))
+                }
+            };
             text.push_str(&format!(
-                "- {}: {}, {} at once{}{}\n",
+                "- {}: {}, {} at once{held}{}\n",
                 member.name,
                 member.worker_name,
                 member.seats,
-                if member.is_held {
-                    ", held by the person"
-                } else {
-                    ""
-                },
                 member
                     .note
                     .as_deref()

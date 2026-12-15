@@ -1,0 +1,137 @@
+{
+  "storeCommunity": {
+    "you": "你",
+    "gave": "给了 {count} 颗星",
+    "count": "{count}／{limit}",
+    "action": {
+      "report": "举报…",
+      "delete": "删除"
+    },
+    "ratings": {
+      "title": "评分",
+      "loading": "正在读取评分",
+      "outOf": "满分 5 分",
+      "averageLabel": "平均 {average} 颗星，满分 5 颗",
+      "none": "还没有评分",
+      "count": "{count, plural, other {# 条评分}}",
+      "distribution": "各星级的比例",
+      "bar": "{count} 颗星：{percent}",
+      "mine": "你的评分",
+      "mineLabel": "你的评分：{count} 颗星，修改",
+      "mineHiddenLabel": "你的评分：{count} 颗星，已隐藏，修改",
+      "hidden": "已隐藏",
+      "installFirst": "安装过才能评分"
+    },
+    "rate": {
+      "title": "评分“{name}”",
+      "editTitle": "修改“{name}”的评分",
+      "titlePlain": "评分",
+      "starsLabel": "星级",
+      "stars": "{count} 颗星",
+      "meaning": {
+        "1": "很差",
+        "2": "不太好",
+        "3": "一般",
+        "4": "不错",
+        "5": "很棒"
+      },
+      "textLabel": "评价（选填）",
+      "textPlaceholder": "说说用起来的感觉",
+      "tooLong": "评价最多 {limit} 个字",
+      "hidden": "Claude Manager 隐藏了你的评分：别人看不到，也不计入平均。改写后仍然隐藏。",
+      "submit": "提交",
+      "remove": "删除评分"
+    },
+    "reviews": {
+      "open": "查看所有评价",
+      "title": "评价",
+      "loading": "正在读取评价",
+      "empty": "还没有人写评价。",
+      "more": "加载更多评价",
+      "menu": "{name} 的评价",
+      "edit": "修改你的评价"
+    },
+    "comments": {
+      "title": "留言",
+      "countLabel": "{count, plural, other {共 # 条}}",
+      "sort": "排序",
+      "hot": "热门",
+      "new": "最新",
+      "loading": "正在读取留言",
+      "empty": "还没有留言",
+      "more": "显示更多留言"
+    },
+    "comment": {
+      "label": "{name} 的留言",
+      "menu": "{name} 的留言的操作",
+      "reply": "回复",
+      "replyTo": "回复 {name}",
+      "replyLead": "回复",
+      "replyColon": "：",
+      "like": "喜欢，共 {count} 个",
+      "pinned": "置顶",
+      "hidden": "已隐藏",
+      "hiddenNote": "Claude Manager 隐藏了这条留言，只有你看得到。",
+      "removed": "这条留言已删除",
+      "sending": "发送中…",
+      "sendingList": "发送中的回复",
+      "repliesTo": "{name} 的留言的回复",
+      "showReplies": "{count, plural, other {展开 # 条回复}}",
+      "showRepliesAuthor": "{count, plural, other {展开 # 条回复，作者已回复}}",
+      "authorReplied": "作者已回复",
+      "moreReplies": "展开更多",
+      "hideReplies": "收起",
+      "loadingReplies": "正在读取回复"
+    },
+    "composer": {
+      "label": "留言",
+      "placeholder": "留下你的看法…",
+      "replyLabel": "回复 {name}",
+      "replyPlaceholder": "回复 {name}…",
+      "replyTo": "回复",
+      "cancelReply": "不回复了",
+      "send": "发送"
+    },
+    "delete": {
+      "title": "删除这条留言？",
+      "message": "删除后无法恢复。",
+      "withReplies": "删除后无法恢复；下面的回复会保留。"
+    },
+    "report": {
+      "title": {
+        "comment": "举报这条留言",
+        "rating": "举报这条评价"
+      },
+      "description": "Claude Manager 会看过内容再决定怎么处理。",
+      "reason": "原因",
+      "reasons": {
+        "spam": "垃圾信息或广告",
+        "abuse": "骚扰或辱骂",
+        "misleading": "不实或误导",
+        "malicious": "恶意或危险内容",
+        "infringement": "侵权",
+        "other": "其他"
+      },
+      "textOptional": "补充说明（选填）",
+      "textRequired": "说明原因",
+      "tooLong": "说明最多 {limit} 个字",
+      "send": "提交举报",
+      "sent": "已提交举报"
+    },
+    "error": {
+      "rateLimited": "太频繁了，请 {seconds} 秒后再试。",
+      "rateLimitedSoon": "太频繁了，请稍后再试。",
+      "offline": "连不上商店，请检查网络后再试。",
+      "unavailable": "这个插件已下架，评分与留言都已关闭。",
+      "closed": "商店目前没有开放。",
+      "muted": "你目前不能留言、评分或举报插件。",
+      "mutedUntil": "{until} 之前，你不能留言、评分或举报插件。",
+      "suspended": "你目前不能留言、评分、举报插件，也不能申请成为开发者。",
+      "suspendedUntil": "{until} 之前，你不能留言、评分、举报插件，也不能申请成为开发者。",
+      "notInstalled": "安装过这个插件才能评分。",
+      "signIn": "登录会员后才能使用评分与留言。",
+      "commentGone": "这条留言已经不在了。",
+      "text": "内容是空的或太长了。"
+    }
+  }
+}

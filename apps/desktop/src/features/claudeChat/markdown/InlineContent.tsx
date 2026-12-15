@@ -8,6 +8,14 @@ export interface LinkHandlers {
   onLink: (url: string) => void;
   /** Without it, paths stay text. */
   onPath?: (target: FileTarget) => void;
+  /** Only https addresses become links; any other stays text. */
+  isSecureOnly?: boolean;
+}
+
+/** The address when it may be a link here. */
+function linkable(url: string | null, links: LinkHandlers): string | null {
+  if (url === null || !links.isSecureOnly) return url;
+  return new URL(url).protocol === 'https:' ? url : null;
 }
 
 const PATH =
@@ -118,7 +126,7 @@ function plainText(text: string, onPath: LinkHandlers['onPath']): ReactNode[] {
 function codeNode(text: string, links: LinkHandlers, isInLink: boolean): ReactNode {
   const code = <code className={styles.inlineCode}>{breakable(text)}</code>;
   if (isInLink) return code;
-  const url = webUrl(text);
+  const url = linkable(webUrl(text), links);
   if (url) return <WebLink url={url} onLink={links.onLink} label={code} />;
   const target = links.onPath ? fileTarget(text, { strict: false }) : null;
   if (target && links.onPath) {
@@ -134,7 +142,7 @@ function nodeView(node: Inline, links: LinkHandlers, isInLink: boolean): ReactNo
     case 'code':
       return codeNode(node.text, links, isInLink);
     case 'url':
-      return isInLink ? (
+      return isInLink || !linkable(node.url, links) ? (
         node.url
       ) : (
         <WebLink url={node.url} onLink={links.onLink} label={breakable(node.url)} />
@@ -165,7 +173,7 @@ function linkNode(
 ): ReactNode {
   const label = render(children, links, true);
   if (isInLink) return label;
-  const url = webUrl(destination);
+  const url = linkable(webUrl(destination), links);
   if (url) return <WebLink url={url} onLink={links.onLink} label={label} />;
   const target = links.onPath ? fileTarget(destination, { strict: false }) : null;
   if (target && links.onPath) {

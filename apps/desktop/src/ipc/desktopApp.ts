@@ -51,9 +51,39 @@ export interface DesktopAppBridge {
    * over (`busy` while it is still closing). Absent where nothing here can end it.
    */
   close?(instance: InstanceId, app?: DesktopApp): Promise<void>;
+  /**
+   * Has the account's app that another Claude Manager shows quit there, as its own menu would,
+   * then opens it here, resolving once it is opening (`busy` with `not_closed` when the other
+   * side never let go). Absent where nothing here can take it over.
+   */
+  takeOver?(instance: InstanceId, app?: DesktopApp): Promise<void>;
+  /**
+   * The person declined to take the app over: the shell forgets the refusal's status, so a
+   * reloaded window doesn't ask again, and for Chrome the page that waited for it. Absent where
+   * nothing here keeps them.
+   */
+  dismiss?(instance: InstanceId, app?: DesktopApp): Promise<void>;
   /** Every app of every account that has a status right now, for a page that just loaded. */
   statuses(): Promise<DesktopStatus[]>;
   onStatus(listener: (status: DesktopStatus) => void): Unsubscribe;
+}
+
+/**
+ * An open the person asked for, refused because another Claude Manager, on another computer or
+ * in another window, shows the account's app: the shell says so in a `failed` status too.
+ */
+export function isOpenElsewhere(error: unknown): boolean {
+  return toApiError(error).params?.reason === 'open_elsewhere';
+}
+
+/** `takeOver` gave up: the app shown elsewhere never quit there. */
+export function isNotClosed(error: unknown): boolean {
+  return toApiError(error).params?.reason === 'not_closed';
+}
+
+/** `takeOver` failed for want of a folder shared with the account, to quit the app there from. */
+export function isFolderProblem(error: unknown): boolean {
+  return toApiError(error).params?.step === 'shared_folder';
 }
 
 const STATUS_EVENT = 'desktop-status';
@@ -117,6 +147,8 @@ function createTauriDesktopApp(): DesktopAppBridge {
     isSupported: isMac() || isWindows(),
     open: (instance, app) => command<void>('desktop_open', appArgs(instance, app)),
     close: (instance, app) => command<void>('desktop_close', appArgs(instance, app)),
+    takeOver: (instance, app) => command<void>('desktop_take_over', appArgs(instance, app)),
+    dismiss: (instance, app) => command<void>('desktop_dismiss', appArgs(instance, app)),
     async statuses() {
       const list = await command<unknown>('desktop_statuses');
       if (!Array.isArray(list)) return [];

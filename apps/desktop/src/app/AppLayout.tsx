@@ -5,6 +5,7 @@ import { ConversationSyncNotice } from '@/features/conversations/ConversationSyn
 import { useCrewAttention } from '@/features/crew/attention/useCrewAttention';
 import { useClaudeReportToasts } from '@/features/feedback/useClaudeReportToasts';
 import { useFollowPhoneTerminals } from '@/features/phoneRemote/phonesAtTerminal';
+import { usePluginOpenRequests } from '@/features/plugins/frame/useOpenRequests';
 import { useOrphanTabs } from '@/features/terminal/useOrphanTabs';
 import { VoiceWindow } from '@/features/voice/VoiceWindow';
 import { WallpaperLayer } from '@/features/wallpaper/WallpaperLayer';
@@ -38,6 +39,7 @@ export function AppLayout() {
   useCrewAttention();
   useFollowProxyRegion();
   useFollowPhoneTerminals();
+  usePluginOpenRequests();
   const { sidebarCollapsed, sidebarWidth } = useUiPreferences();
   // While the edge is dragged the sidebar follows it; the preference changes on release.
   const [preview, setPreview] = useState<SidebarSize | null>(null);

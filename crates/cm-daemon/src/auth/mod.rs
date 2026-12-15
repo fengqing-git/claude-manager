@@ -43,10 +43,12 @@ use cm_proto::{
 use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 
+pub(crate) use config::read_key_file;
 pub use config::{ServerConfig, ServerConfigError};
 pub(crate) use errors::unreachable as errors_unreachable;
 pub(crate) use files::{read as read_private, remove as remove_private, write as write_private};
 pub(crate) use follow::follow;
+pub(crate) use keys::SignatureError;
 pub use keys::{KeyError, SigningKeys};
 
 use self::client::{Http, LanguageFn};
@@ -422,6 +424,15 @@ impl Auth {
             .map(|answer| answer.bytes)
     }
 
+    /// A request without the sign-in's token, for what the server gives every computer (the
+    /// plugin store's blocklist): its answer's bytes as they came.
+    pub(crate) async fn public_bytes(&self, call: client::Call) -> Result<Vec<u8>, ApiError> {
+        self.remote()?
+            .public_answer(call, None)
+            .await
+            .map(|answer| answer.bytes)
+    }
+
     /// As [`Self::authed_bytes`], keeping the server's own error code and parameters.
     pub(crate) async fn authed_detailed(&self, call: client::Call) -> Result<Vec<u8>, Refusal> {
         self.remote()
@@ -549,6 +560,15 @@ impl Refusal {
 
     pub(crate) fn param(&self, key: &str) -> Option<&str> {
         self.params.get(key).map(String::as_str)
+    }
+}
+
+#[cfg(test)]
+impl Refusal {
+    /// The refusal a request gets when the server answers `status` with `body`.
+    pub(crate) fn answered(status: u16, body: &[u8]) -> Self {
+        let status = reqwest::StatusCode::from_u16(status).expect("an HTTP status");
+        Self::from_server(&client::failure(status, body))
     }
 }
 

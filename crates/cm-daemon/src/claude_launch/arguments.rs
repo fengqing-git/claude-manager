@@ -144,6 +144,13 @@ pub(crate) fn is_session(args: &[String]) -> bool {
     matches!(invocation(args), Invocation::Session { .. })
 }
 
+/// Whether `args` start Claude Code restricted: a plugin's conversation
+/// (`crate::chat::plugin_tier`), which gets none of the account's options, MCP servers,
+/// attachments or build hooks.
+pub(crate) fn is_restricted(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--restricted")
+}
+
 /// `args` with `ours` merged into the `--settings` Claude Code reads (`merge_settings`), or
 /// given in a `--settings` of their own in front when there is none.
 pub(crate) fn with_settings(mut args: Vec<String>, ours: &Map<String, Value>) -> Vec<String> {

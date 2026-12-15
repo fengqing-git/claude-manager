@@ -1,17 +1,28 @@
 //! System notifications for what the person should hear of even while the window is closed:
 //! this Mac running short of files it can have open at once, a crew worker's quota nearly full
-//! and a crew lead's question near or past its due time (daemon notices), and what needs them in
-//! 協作 while the app has no Dock icon to bounce (`docs/desktop.md`〈系統通知〉).
+//! and a crew lead's question near or past its due time (daemon notices), what needs them in
+//! 協作 while the app has no Dock icon to bounce, and plugins' notifications while the window is
+//! not in front (`docs/desktop.md`〈系統通知〉).
 //! The text follows the interface language. Only the installed app on macOS shows them; the
 //! daemon never sends such a notice on Windows.
 
 mod due;
 #[cfg(target_os = "macos")]
 mod macos;
+mod plugin;
 mod text;
+
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 
 use cm_model::Language;
 use cm_proto::{Event, NoticeCode};
+
+pub(crate) use self::plugin::{PluginPage, is_page_id, is_plugin_id, plugin_note};
+
+/// How long [`show_answered`] waits; the first time, macOS asks the person before it answers.
+#[cfg(target_os = "macos")]
+const ANSWER_WAIT: Duration = Duration::from_secs(20);
 
 /// One notification. A later one with the same id takes the place of an earlier one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,14 +58,38 @@ pub(crate) fn is_available(is_self_test: bool) -> bool {
 
 pub(crate) fn show(note: SystemNote) {
     #[cfg(target_os = "macos")]
-    macos::post(note);
+    macos::post(note, None);
     #[cfg(not(target_os = "macos"))]
     drop(note);
 }
 
-/// Clicking a notification brings the main window up, on 「協作」 for what needs the person there.
-/// Before the page first paints it does nothing: the first paint shows the window anyway, and the page
-/// would not hear where to go yet.
+/// [`show`], answering whether the notification reached Notification Center: not where the
+/// person turned notifications off for the app, nor without an answer in time, nor off macOS.
+pub(crate) async fn show_answered(note: SystemNote) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        macos::post(
+            note,
+            Some(Box::new(move |is_shown| {
+                let _ = sender.send(is_shown);
+            })),
+        );
+        matches!(
+            tokio::time::timeout(ANSWER_WAIT, receiver).await,
+            Ok(Ok(true))
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        drop(note);
+        false
+    }
+}
+
+/// Clicking a notification brings the main window up, on 「協作」 for what needs the person there
+/// and on the plugin's page for a plugin's. Before the page first paints it does nothing: the
+/// first paint shows the window anyway, and the page would not hear where to go yet.
 #[cfg(target_os = "macos")]
 pub(crate) fn reveal_on_click<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let app = app.clone();
@@ -64,6 +99,8 @@ pub(crate) fn reveal_on_click<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         }
         if id.starts_with(text::NEEDS_YOU_PREFIX) {
             crate::menu::open_team(&app);
+        } else if let Some(target) = plugin::page_of(id) {
+            plugin::open(&app, &target);
         } else {
             crate::window::reveal(&app);
         }

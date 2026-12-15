@@ -83,10 +83,12 @@ pub struct CrewOldWorktreeRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrewHistoryRecord {
     pub at: Timestamp,
-    /// `you`, `lead` or `member`; `None` is Claude Manager.
+    /// `you`, `lead`, `member` or `plugin`; `None` is Claude Manager.
     pub speaker: Option<String>,
     pub what: String,
     pub text: Option<String>,
+    /// With `plugin`: which, as JSON the daemon writes.
+    pub plugin: Option<String>,
 }
 
 /// Which tasks a page lists, newest first.
@@ -453,7 +455,8 @@ impl Store {
     /// The task's latest entries, oldest first.
     pub fn crew_history(&self, task: &str) -> Result<Vec<CrewHistoryRecord>, StoreError> {
         let mut statement = self.conn.prepare(
-            "SELECT at, speaker, what, text FROM crew_task_history WHERE task_id = ?1 ORDER BY id",
+            "SELECT at, speaker, what, text, plugin FROM crew_task_history WHERE task_id = ?1 \
+             ORDER BY id",
         )?;
         let entries = statement
             .query_map([task], |row| {
@@ -462,6 +465,7 @@ impl Store {
                     speaker: row.get("speaker")?,
                     what: row.get("what")?,
                     text: row.get("text")?,
+                    plugin: row.get("plugin")?,
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -512,14 +516,15 @@ pub(crate) fn insert_history(
     entry: &CrewHistoryRecord,
 ) -> Result<(), StoreError> {
     tx.execute(
-        "INSERT INTO crew_task_history (task_id, at, speaker, what, text) \
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO crew_task_history (task_id, at, speaker, what, text, plugin) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             task,
             millis(entry.at),
             entry.speaker,
             entry.what,
-            entry.text
+            entry.text,
+            entry.plugin
         ],
     )?;
     Ok(())

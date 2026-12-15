@@ -30,7 +30,20 @@ const AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Methods that need someone signed in; the daemon refuses them otherwise. */
-const NEEDS_SIGN_IN = new Set<string>(['instance.create', 'instance.start', 'instance.restart']);
+const NEEDS_SIGN_IN = new Set<string>([
+  'instance.create',
+  'instance.start',
+  'instance.restart',
+  'developer.application',
+  'developer.apply',
+  'developer.keys',
+  'developer.createKey',
+  'developer.revokeKey',
+  'developer.profile',
+  'developer.updateProfile',
+  'developer.setAvatar',
+  'developer.removeAvatar',
+]);
 
 interface SentCode {
   purpose: AuthPurpose;

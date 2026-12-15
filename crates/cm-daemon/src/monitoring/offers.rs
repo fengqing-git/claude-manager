@@ -173,7 +173,8 @@ fn link_problem(error: &cm_proxy_link::LinkError) -> &'static str {
         LinkError::Credentials => "credentials",
         LinkError::Host => "host",
         LinkError::Port => "port",
-        LinkError::Forbidden(_) => "forbidden",
+        LinkError::Forbidden(_) | LinkError::Environment(_) | LinkError::Mask(_) => "forbidden",
+        LinkError::Repeated(_) => "repeated",
     }
 }
 

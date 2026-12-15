@@ -1,0 +1,10 @@
+{
+  "status": 403,
+  "body": {
+    "error": {
+      "code": "developer_suspended",
+      "message": "the developer is suspended",
+      "params": {}
+    }
+  }
+}

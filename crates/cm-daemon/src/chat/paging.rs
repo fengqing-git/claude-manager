@@ -78,8 +78,22 @@ impl ChatService {
         viewer: &Viewer,
         query: ChatItemsQuery,
     ) -> Result<ChatItemsPage, ApiError> {
+        let owned = match viewer.as_plugin() {
+            Some(plugin) => {
+                let live = self.live(&self.resolve(&query.chat))?;
+                super::plugin_chats::check_owner(plugin, &live)?;
+                Some((plugin, live))
+            }
+            None => None,
+        };
         let mut page = self.page(query).await?;
         page.redact_for(&viewer.capabilities);
+        if let Some((plugin, live)) = owned {
+            // What the person typed in the terminal may have come in while the page was read:
+            // its takeover is marked before its item, so a page that holds it fails here.
+            super::plugin_chats::check_owner(plugin, &live)?;
+            super::plugin_chats::cut_page(&mut page);
+        }
         Ok(page)
     }
 

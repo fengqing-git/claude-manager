@@ -1,5 +1,5 @@
 import { toApiError } from '@/ipc/errors';
-import type { ChatHost, ChatRecord } from '@/ipc/types';
+import type { ChatHost, ChatRecord, PluginActor } from '@/ipc/types';
 import {
   chatHostOf,
   type HostClient,
@@ -12,19 +12,23 @@ import { readTabRecord, type TabRecord } from './tabRecord';
 /**
  * What a chat tab's host keeps for the app across quits and restarts. `tab` is the tab itself,
  * written here; `chat` belongs to the chat view and is kept as it is given. `origin` says the
- * host is one the background service made for a phone that this tab took up: closing the tab
- * gives it back rather than ending the conversation.
+ * host is one the background service made for a phone, or for the plugin `plugin`, that this
+ * tab took up: closing the tab gives it back rather than ending the conversation.
  */
 export interface HostRecord {
   v: 1;
   tab: TabRecord;
   chat?: unknown;
-  origin?: 'phone';
+  origin?: HostOrigin;
+  plugin?: PluginActor;
 }
 
-export type HostRecordPart = 'tab' | 'chat' | 'origin';
+/** Who a host was made for before a tab took it up. */
+export type HostOrigin = 'phone' | 'plugin';
 
-const PARTS: readonly HostRecordPart[] = ['tab', 'chat', 'origin'];
+export type HostRecordPart = 'tab' | 'chat' | 'origin' | 'plugin';
+
+const PARTS: readonly HostRecordPart[] = ['tab', 'chat', 'origin', 'plugin'];
 
 /** Typing goes on for a moment; one write a second is plenty. */
 const WRITE_DELAY_MS = 1000;
@@ -64,6 +68,24 @@ function bookOf(tabId: string): Book {
   return book;
 }
 
+/** A plugin as a record names it, by its store id; null for anything else. */
+export function readPluginActor(value: unknown): PluginActor | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, slug, name } = value as Record<string, unknown>;
+  if (typeof id !== 'string' || id === '' || typeof slug !== 'string') return null;
+  return { id, slug, name: typeof name === 'string' ? name : '' };
+}
+
+/** Who the host was made for, with its plugin: a plugin's origin is nothing without one. */
+function originParts(
+  origin: unknown,
+  plugin: PluginActor | null | undefined,
+): Pick<HostRecord, 'origin' | 'plugin'> {
+  if (origin === 'phone') return { origin: 'phone' };
+  if (origin === 'plugin' && plugin) return { origin: 'plugin', plugin };
+  return {};
+}
+
 /** A host's record as this app wrote it; null for one it cannot read. */
 export function readHostRecord(record: ChatRecord): HostRecord | null {
   if (record.v !== 1) return null;
@@ -73,7 +95,7 @@ export function readHostRecord(record: ChatRecord): HostRecord | null {
     v: 1,
     tab,
     ...(record.chat !== undefined ? { chat: record.chat } : {}),
-    ...(record.origin === 'phone' ? { origin: 'phone' as const } : {}),
+    ...originParts(record.origin, readPluginActor(record.plugin)),
   };
 }
 
@@ -85,12 +107,14 @@ export function hostRecordOf(tabId: string): HostRecord | null {
   const tab = (book?.pending.tab as TabRecord | undefined) ?? saved?.tab;
   if (!tab) return null;
   const chat = book && 'chat' in book.pending ? book.pending.chat : saved?.chat;
-  const origin = book?.pending.origin === 'phone' ? 'phone' : saved?.origin;
+  const origin = book && 'origin' in book.pending ? book.pending.origin : saved?.origin;
+  const plugin =
+    book && 'plugin' in book.pending ? readPluginActor(book.pending.plugin) : saved?.plugin;
   return {
     v: 1,
     tab,
     ...(chat !== undefined ? { chat } : {}),
-    ...(origin ? { origin } : {}),
+    ...originParts(origin, plugin),
   };
 }
 

@@ -1,0 +1,140 @@
+{
+  "plugins": {
+    "loading": "インストール済みのプラグインを読み込んでいます",
+    "loadFailed": "インストール済みのプラグインを読み込めませんでした",
+    "empty": {
+      "title": "プラグインはまだインストールされていません",
+      "description": "「見つける」で合うプラグインを探しましょう。インストールするとここに表示されます。",
+      "browse": "プラグインを見つける"
+    },
+    "noResults": "「{query}」に一致するプラグインはありません",
+    "kind": {
+      "app": {
+        "title": "アプリ全体",
+        "description": "Claude Manager にインストールされ、すべてのアカウントで共用します。"
+      },
+      "account": {
+        "title": "アカウント単位",
+        "description": "個々のアカウントにインストールされ、選んだアカウントでだけ動作します。"
+      },
+      "count": "{count, plural, other {# 個}}"
+    },
+    "autoUpdate": {
+      "label": "自動アップデート",
+      "description": "プラグインはアイドル中に自動でアップデートされ、作業を妨げません。",
+      "checked": "最終確認：<time>{time}</time>"
+    },
+    "row": {
+      "menu": "「{name}」の操作",
+      "show": "ストアで「{name}」を見る"
+    },
+    "version": {
+      "new": "新バージョン",
+      "update": "バージョン {current}、新バージョン {version} があります"
+    },
+    "where": {
+      "app": "アプリ全体",
+      "accounts": "{count, plural, other {# 個のアカウント}}"
+    },
+    "status": {
+      "updated": "{time}に更新",
+      "off": "オフ",
+      "starting": "起動中…",
+      "failed": "エラーで停止しました",
+      "blocked": "Claude Manager によってオフにされました"
+    },
+    "action": {
+      "open": "開く",
+      "enable": "オンにする",
+      "disable": "オフにする",
+      "accounts": "アカウントを管理…",
+      "folders": "フォルダを管理…",
+      "check": "アップデートを確認",
+      "logs": "ログを見る",
+      "uninstall": "アンインストール…"
+    },
+    "check": {
+      "upToDate": "「{name}」は最新バージョンです"
+    },
+    "update": {
+      "auto": "{version} はバックグラウンドで自動的にアップデートされます",
+      "available": "新バージョン {version} があります",
+      "now": "今すぐアップデート",
+      "install": "アップデート",
+      "notes": "更新内容",
+      "running": "{version} にアップデートしています",
+      "preparing": "準備中",
+      "downloading": "ダウンロード中 {percent}%",
+      "phase": {
+        "downloading": "ダウンロード中",
+        "verifying": "パッケージを確認中",
+        "unpacking": "展開中",
+        "preparing": "準備中",
+        "starting": "新バージョンを起動中"
+      },
+      "failed": "{version} にアップデートできませんでした。引き続き {current} を使っています。",
+      "failure": {
+        "download": "ダウンロードが終わりませんでした。ネットワークかストアに一時的につながらないようです。",
+        "package": "ダウンロードしたパッケージが確認を通りませんでした。",
+        "needsNewerApp": "このバージョンには新しい Claude Manager が必要です。アプリをアップデートすればインストールできます。",
+        "prepare": "新しいバージョンをこのコンピュータで準備できませんでした。",
+        "start": "新しいバージョンが起動しませんでした。",
+        "crashed": "新しいバージョンでエラーが続いたため、元のバージョンに戻しました。",
+        "blocked": "Claude Manager がこのバージョンをオフにしました。",
+        "other": "予期しない問題が起きました。詳しくはログにあります。"
+      },
+      "tryAgain": "もう一度試す"
+    },
+    "maintenance": {
+      "title": "メンテナンス中",
+      "text": "開発者が問題に対応しています。インストール済みのものはそのまま動作し、修正後に自動でアップデートされます。"
+    },
+    "blocked": {
+      "disable": "Claude Manager がこのプラグインをオフにしました",
+      "uninstall": "Claude Manager がこのプラグインを削除します"
+    },
+    "failed": "プラグインがエラーで停止しました。原因はログにあります。",
+    "logs": {
+      "show": "ログを見る",
+      "title": "「{name}」のログ",
+      "label": "ログ",
+      "loading": "ログを読み込んでいます",
+      "failed": "ログを読み込めませんでした",
+      "empty": "まだログはありません。",
+      "refresh": "再読み込み",
+      "copyAll": "すべてコピー",
+      "copied": "ログをコピーしました"
+    },
+    "accounts": {
+      "title": "「{name}」を使うアカウント",
+      "description": "チェックしたアカウントでだけ動作します。",
+      "list": "アカウント",
+      "pickOne": "アカウントを 1 つ以上選んでください",
+      "none": "アカウントはまだありません。"
+    },
+    "folders": {
+      "title": "「{name}」が読めるフォルダ",
+      "description": "このプラグインが開く会話は、チェックしたフォルダを読むだけです。ファイルの変更、コマンドの実行、ネットへの接続はしません。",
+      "list": "フォルダ",
+      "none": "フォルダを選ばないと、会話を開けません。",
+      "limit": "フォルダは {count} 個まで選べます。",
+      "empty": "選べる共有フォルダはまだありません。",
+      "unshared": "共有されていません",
+      "otherAccounts": "このプラグインのアカウントとは共有されていません"
+    },
+    "uninstall": {
+      "title": "「{name}」をアンインストールしますか？",
+      "message": "プラグインは停止して削除されます。データは 7 日間保管され、その間は「最近削除した項目」から復元できます。アカウント内の会話とファイルには影響しません。",
+      "confirm": "アンインストール",
+      "done": "「{name}」をアンインストールしました",
+      "note": "アンインストール後もプラグインのデータは 7 日間保管され、復元できます。アカウント内の会話とファイルには影響しません。"
+    },
+    "removed": {
+      "title": "最近削除した項目",
+      "until": "{version} · {date}まで復元できます",
+      "restore": "復元",
+      "restoreName": "「{name}」を復元",
+      "restored": "「{name}」を復元しました"
+    }
+  }
+}

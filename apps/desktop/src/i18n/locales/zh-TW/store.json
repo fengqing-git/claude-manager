@@ -1,0 +1,229 @@
+{
+  "store": {
+    "title": "應用商店",
+    "sidebar": {
+      "updates": "應用商店，{count, plural, other {# 個插件可以更新}}"
+    },
+    "tabs": {
+      "explore": "探索",
+      "installed": "已安裝",
+      "updates": "{count, plural, other {# 個可更新}}"
+    },
+    "search": {
+      "label": "搜尋插件",
+      "placeholder": "搜尋插件",
+      "clear": "清除搜尋"
+    },
+    "categories": {
+      "label": "分類",
+      "all": "全部",
+      "productivity": "效率",
+      "chat": "對話增強",
+      "accounts": "帳號與額度",
+      "network": "代理與網路",
+      "developer-tools": "開發工具",
+      "data": "資料與匯出",
+      "appearance": "外觀主題",
+      "collaboration": "團隊協作"
+    },
+    "sort": {
+      "label": "排序方式",
+      "button": "排序方式：{sort}",
+      "popular": "熱門優先",
+      "new": "最新上架",
+      "rating": "評分最高"
+    },
+    "featured": {
+      "title": "精選",
+      "eyebrow": {
+        "official": "官方出品",
+        "partner": "合作方出品",
+        "regular": "人氣之選"
+      }
+    },
+    "list": {
+      "loading": "正在載入插件",
+      "noResults": "找不到「{query}」相關的插件",
+      "noResultsHint": "換個關鍵字再搜尋一次。",
+      "emptyCategory": "這個分類還沒有插件",
+      "showAll": "顯示全部插件",
+      "failed": "無法載入插件",
+      "results": "搜尋結果",
+      "popular": "熱門插件",
+      "newest": "最新插件",
+      "topRated": "好評插件",
+      "count": "{count, plural, other {# 個結果}}",
+      "loadingMore": "正在載入更多插件",
+      "moreFailed": "沒能載入更多插件",
+      "plugins": "{count, plural, other {# 個插件}}",
+      "installed": "已安裝 {count, plural, other {# 個}}"
+    },
+    "empty": {
+      "title": "商店裡還沒有插件",
+      "hint": "第一批插件上架後會出現在這裡。"
+    },
+    "offline": {
+      "title": "連不上應用商店",
+      "hint": "檢查網路連線後再試一次。"
+    },
+    "meta": {
+      "installs": "{count, plural, other {{shown} 次安裝}}"
+    },
+    "rating": {
+      "none": "還沒有評分",
+      "summary": "{average} 顆星，{count, plural, other {# 則評分}}"
+    },
+    "get": {
+      "get": "取得",
+      "update": "更新",
+      "installed": "已安裝",
+      "named": "{action}「{name}」",
+      "stop": "停止安裝「{name}」",
+      "stopUpdate": "停止更新「{name}」",
+      "progress": "已完成 {percent}%",
+      "blocked": "已停用"
+    },
+    "pause": {
+      "maintenance": "維護中",
+      "maintenanceNote": "開發者正在更新它，暫時無法安裝。",
+      "needsNewerApp": "需要更新 App",
+      "needsNewerAppNote": "需要 Claude Manager {version} 或更新的版本。",
+      "unsupported": "不支援這台電腦",
+      "unsupportedNote": "開發者沒有提供這種電腦的版本。",
+      "blocked": "官方停用",
+      "blockedNote": "這個插件有安全或品質上的問題，所以不能開啟。"
+    },
+    "update": {
+      "failed": "無法更新「{name}」"
+    },
+    "badge": {
+      "developer": "開發者：{tier}",
+      "author": "作者",
+      "tier": {
+        "official": "官方",
+        "partner": "合作方",
+        "regular": "第三方"
+      },
+      "tierTitle": {
+        "official": "官方插件",
+        "partner": "合作方插件",
+        "regular": "第三方插件"
+      },
+      "tierHint": {
+        "official": "由 Claude Manager 團隊開發與維護",
+        "partner": "由 Claude Manager 的合作方開發與維護",
+        "regular": "由其他開發者開發與維護"
+      },
+      "kind": {
+        "app": "App 級",
+        "account": "帳號級"
+      },
+      "kindHint": {
+        "app": "裝在 App 裡，不綁定帳號",
+        "account": "裝到選定的帳號裡"
+      },
+      "kindTip": "{kind}：{hint}"
+    },
+    "facts": {
+      "ratings": "評分",
+      "ratingCount": "{count, plural, other {# 則評分}}",
+      "installs": "安裝",
+      "installsSub": "次",
+      "kind": "種類",
+      "category": "類別",
+      "developer": "開發者",
+      "size": "大小",
+      "version": "版本"
+    },
+    "page": {
+      "loading": "正在載入插件",
+      "install": "安裝",
+      "update": "更新",
+      "autoUpdate": "自動更新",
+      "newVersion": "新版本 {version}",
+      "about": "介紹",
+      "more": "更多",
+      "requires": "需要 Claude Manager {version} 或更新的版本。",
+      "abilities": "這個插件會做的事",
+      "versions": "版本紀錄",
+      "latest": "最新",
+      "versionDetail": "{size} · 需要 {version} 以上",
+      "allVersions": "查看全部版本紀錄（{count, plural, other {# 個}}）",
+      "developer": "開發者",
+      "links": {
+        "label": "開發者的連結",
+        "website": "網站",
+        "support": "支援",
+        "privacy": "隱私權",
+        "policy": "隱私權政策",
+        "open": "{label}：{place}"
+      },
+      "publisherPlugins": "{count, plural, other {# 個插件}}",
+      "publisherStats": "{count, plural, other {# 個插件}} · 平均 {average} 分",
+      "samePublisher": "同一位開發者",
+      "side": "評分、版本與開發者",
+      "backToStore": "回到應用商店",
+      "failed": "無法載入這個插件"
+    },
+    "abilities": {
+      "sees": "看得到",
+      "does": "會做",
+      "connects": "會連線到",
+      "none": "這個插件不需要任何權限。"
+    },
+    "shots": {
+      "label": "「{name}」的截圖",
+      "open": "放大第 {index} 張截圖，共 {count} 張",
+      "back": "上一組",
+      "forward": "下一組"
+    },
+    "install": {
+      "title": "安裝「{name}」",
+      "version": "版本 {version}",
+      "lead": "安裝後，它會：",
+      "accounts": "安裝到哪些帳號",
+      "selectAll": "全選",
+      "selectNone": "全不選",
+      "stoppedNote": "已停止的帳號會在下次啟動時裝好。",
+      "folders": "它開的對話可以讀取哪些資料夾",
+      "foldersReadOnly": "對話只會讀取這些資料夾，不會修改檔案、執行指令或連上網路。",
+      "foldersNone": "不勾選資料夾，它就無法開啟對話；之後也可以在「已安裝」挑選。",
+      "foldersAfterAccounts": "選好帳號後，這裡會列出與它們共用的資料夾。",
+      "foldersEmpty": "還沒有可以挑選的共用資料夾，它暫時無法開啟對話。",
+      "foldersLimit": "最多可以選 {count} 個資料夾。",
+      "trust": "已通過審核，並由 Claude Manager 簽章",
+      "removeLater": "之後可以在「已安裝」移除",
+      "pickAccounts": "先選要安裝的帳號",
+      "install": "安裝",
+      "installTo": "安裝到 {count, plural, other {# 個帳號}}",
+      "preparing": "正在讀取插件資訊",
+      "previewFailed": "無法取得這個插件的安裝資訊",
+      "phase": {
+        "downloading": "正在下載",
+        "verifying": "正在檢查",
+        "unpacking": "正在解開",
+        "preparing": "正在準備",
+        "starting": "正在啟動"
+      },
+      "bytes": "{received}／{total}",
+      "stop": "停止安裝",
+      "doneTitle": "「{name}」已安裝",
+      "doneApp": "它已經在執行。",
+      "doneAccounts": "已裝到 {count, plural, other {# 個帳號}}。",
+      "finish": "完成",
+      "failed": "無法安裝「{name}」",
+      "blocked": "Claude Manager 已停用這個插件",
+      "notInstallable": "這個版本的 Claude Manager 不能安裝插件",
+      "notInstallableNote": "請更新 Claude Manager 後再試一次。",
+      "replaced": "這個插件剛發布了新版本",
+      "replacedHint": "下面是新版本會做的事。"
+    },
+    "updateNotes": {
+      "title": "「{name}」這次更新了什麼",
+      "to": "更新到",
+      "update": "立即更新",
+      "later": "稍後",
+      "source": "更新說明由開發者撰寫。"
+    }
+  }
+}

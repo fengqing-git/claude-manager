@@ -10,11 +10,12 @@ use cm_proto::{
 
 use super::actor::Target;
 use super::pairing::Begun;
-use super::presence::{self, Asking, Checked, Confirmed, Ticket};
+use super::presence::{self, Asking, Checked, Confirmed, Purpose, Ticket};
 use super::removals::Known;
 use super::switches::SwitchChange;
 use super::{Answer, Command, Grant, Remote};
 use crate::connection::ConnectionId;
+use tokio_util::sync::CancellationToken;
 
 impl Remote {
     /// Has the system verify the person before phone remote control is turned on; `None` when
@@ -31,6 +32,29 @@ impl Remote {
             .await?
             .map(Some)
             .ok_or_else(|| ApiError::new(ErrorCode::Cancelled, "phone remote control changed"))
+    }
+
+    /// Has the system verify the person before developer mode is turned on. A computer with
+    /// nothing to verify with refuses (`presence_unavailable`): plugins nobody reviewed don't
+    /// start on the app's own confirmation.
+    pub(crate) async fn confirm_developer_mode(&self) -> Result<(), ApiError> {
+        let asking = self.gate.begin().map_err(|refusal| refusal.error)?;
+        let reason = presence::reason(Purpose::DeveloperMode, "", self.language());
+        match asking.confirm(&reason, &CancellationToken::new()).await {
+            Checked::Confirmed(Confirmed::BySystem) => Ok(()),
+            Checked::Confirmed(Confirmed::InAppOnly) => Err(ApiError::new(
+                ErrorCode::PresenceUnavailable,
+                "this computer has no way to verify the person",
+            )),
+            Checked::Ended => Err(ApiError::new(
+                ErrorCode::Cancelled,
+                "the verification ended",
+            )),
+            Checked::Refused(refusal) => {
+                tracing::info!(code = %refusal.error.code, "the person was not verified for developer mode");
+                Err(refusal.error)
+            }
+        }
     }
 
     /// The system verifies the person before anything is asked of the server: the QR code

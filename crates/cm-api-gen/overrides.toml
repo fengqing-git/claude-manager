@@ -1,0 +1,15 @@
+# What the TypeScript declarations and the Rust sources do not settle about the public API, decided
+# by hand. cm-api-gen refuses an entry that no longer matches anything, so nothing stale stays here.
+
+# Words of type, field and case names the public API says differently, as the method table already
+# does in method names (`instance.list` is `accounts.list`). `wire` in api.json keeps the daemon's.
+[words]
+instance = "account"
+instances = "accounts"
+
+# Public names of whole types.
+[types]
+# The daemon's record of something that went wrong, such as why an account did not start. Its own
+# name would be `api-error`, which is what every call of a plugin fails with.
+ApiError = "failure"
+ErrorCode = "failure-code"

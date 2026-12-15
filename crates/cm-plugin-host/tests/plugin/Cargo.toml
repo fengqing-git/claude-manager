@@ -1,0 +1,22 @@
+# A plugin for the host's own tests, built for wasm32-wasip3 apart from the workspace:
+# `just test-plugin-host`. What it does is chosen by the config `lifecycle.start` gets.
+[package]
+name = "host-test-plugin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "=0.64.1", features = ["async-spawn"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

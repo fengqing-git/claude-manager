@@ -19,6 +19,7 @@ import { useTranscriptFind } from './find/useTranscriptFind';
 import { ICON_SM } from './kit/icons';
 import { CompanyAnnouncement } from './org/CompanyAnnouncement';
 import { PlanCard } from './PlanCard';
+import { PluginChatNote } from './PluginChatNote';
 import { StatusLine } from './StatusLine';
 import {
   arrivedBelow,
@@ -437,7 +438,12 @@ export function ChatTranscript({
       hasEarlier={hasEarlier}
       onEarlier={hasEarlier ? () => showEarlier(tabId) : undefined}
       earlierNote={isEarlierFailed ? t('chat.history.resumeFailed') : undefined}
-      preface={<CompanyAnnouncement tabId={tabId} level={3} className={styles.announcement} />}
+      preface={
+        <>
+          <PluginChatNote tabId={tabId} />
+          <CompanyAnnouncement tabId={tabId} level={3} className={styles.announcement} />
+        </>
+      }
       footer={
         <>
           {/* Right under the turn: when it ends, the turn's line takes this very space. */}

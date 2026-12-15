@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plugin-window",
+  "description": "A plugin's page in a window of its own: the app's page there frames it, asks for the frame's one-time address, hears its own plugin's messages, colours and language, and sends the page's messages to its own plugin. Which plugin and page is the shell's, kept from when the main window opened it. The page gets no event, window or daemon permission; the plugin's page itself, in its frame, gets nothing.",
+  "local": true,
+  "windows": ["plugin-*"],
+  "permissions": ["allow-plugin-frame-url", "allow-plugin-window-feed", "allow-plugin-window-call"]
+}

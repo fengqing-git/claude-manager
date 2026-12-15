@@ -1,0 +1,12 @@
+{
+  "status": 429,
+  "body": {
+    "error": {
+      "code": "rate_limited",
+      "message": "too many requests",
+      "params": {
+        "retryAfter": "3600"
+      }
+    }
+  }
+}

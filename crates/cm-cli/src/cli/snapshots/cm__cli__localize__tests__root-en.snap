@@ -30,6 +30,7 @@ Commands:
   mcp              This computer's MCP servers that every account's Claude Code gets
   port             Forward local or LAN TCP ports to services inside the sandbox
   ssh              Let this computer's own ssh reach accounts, as in `ssh claude1`
+  plugins          Manage plugins from the plugin store
   auth             Who is signed in to Claude Manager
   doctor           Check everything accounts need and suggest fixes
   completions      Print a completion script for your shell

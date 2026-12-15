@@ -19,7 +19,7 @@ pub const MAX_CREW_WORKTREES: usize = 500;
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CrewHandInCommands {
-    /// Hands a finished task in. Empty in `crew.updateProject`: no hand-in, merge locally.
+    /// Hands a finished task in. Setting it empty takes the hand-in away: tasks merge locally.
     pub command: String,
     /// Prints how a hand-in stands, as JSON; absent: the person or the lead marks it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

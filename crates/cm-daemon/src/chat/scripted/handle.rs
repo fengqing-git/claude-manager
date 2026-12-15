@@ -105,6 +105,7 @@ impl Runner for Scripted {
     }
 
     async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
+        self.lines_at_read();
         Ok(lock(&self.engine).conversation.items_before(&query))
     }
 
@@ -151,6 +152,11 @@ impl Runner for Scripted {
         Ok(receiver)
     }
 
+    async fn take_from_plugin(&self) -> Result<(), RunnerGone> {
+        Scripted::take_from_plugin(self);
+        Ok(())
+    }
+
     async fn seen(&self) -> Result<(), RunnerGone> {
         let mut engine = lock(&self.engine);
         let effects = engine.conversation.seen(Timestamp::now());
@@ -168,6 +174,10 @@ impl Runner for Scripted {
 
     async fn finished(&self) {
         self.closed.cancelled().await;
+    }
+
+    fn is_finished(&self) -> bool {
+        self.closed.is_cancelled()
     }
 
     async fn approx_bytes(&self) -> Result<usize, RunnerGone> {

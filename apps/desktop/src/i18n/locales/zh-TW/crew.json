@@ -47,7 +47,8 @@
       "paused": "協作，已暫停",
       "needsYou": "{count, plural, other {協作，# 個任務等你}}",
       "pausedNeedsYou": "{count, plural, other {協作，已暫停，# 個任務等你}}",
-      "pausedSince": "協作已暫停 · {time} 起"
+      "pausedSince": "協作已暫停 · {time} 起",
+      "pausedSinceByPlugin": "插件「{name}」暫停了協作 · {time} 起"
     },
     "pause": {
       "pill": {
@@ -62,6 +63,7 @@
       },
       "banner": {
         "since": "{time} 暫停",
+        "byPlugin": "插件「{name}」在 {time} 暫停",
         "note": "進度已保留，繼續後從停下的地方接著做"
       },
       "toast": {
@@ -127,6 +129,7 @@
         "not_shared": "這個資料夾已經不在共用資料夾裡。"
       },
       "paused": "全部暫停中",
+      "pausedByPlugin": "插件「{name}」暫停了全部工作",
       "plain": "等駕駛員",
       "lineup": "看陣容",
       "folders": "專案資料夾",
@@ -198,6 +201,10 @@
         "title": "「{title}」改由 {to} 擔任駕駛員",
         "body": "{from}的額度快用完了，在用完之前先換手。"
       }
+    },
+    "plugin": {
+      "named": "插件「{name}」",
+      "unnamed": "插件"
     },
     "anew": {
       "start": "開新對話接手",
@@ -399,6 +406,7 @@
         "capacity": "等「{name}」名額",
         "capacityBare": "等名額",
         "paused": "全部暫停中",
+        "pausedByPlugin": "插件「{name}」暫停了全部工作",
         "folder": "{name}還不能用專案的資料夾",
         "plain": "排隊中"
       },
@@ -415,6 +423,7 @@
         "cannot_start": "啟動不了",
         "by_lead": "駕駛員停下的",
         "by_you": "你停下的",
+        "by_plugin": "插件「{name}」停下的",
         "update": "更新時停下的",
         "plain": "停下了"
       },
@@ -688,6 +697,8 @@
       "asking": "等你回答",
       "held": "已暫停",
       "heldNamed": "{name}已暫停",
+      "heldByPlugin": "已被插件「{plugin}」暫停",
+      "heldNamedByPlugin": "{name}已被插件「{plugin}」暫停",
       "resting": "休息中",
       "restingNamed": "{name}休息中",
       "restingUntil": "休息到 {time}",
@@ -787,6 +798,7 @@
         "refused": "服務商拒絕這段對話，換成同一位成員也會被拒",
         "cannot_start": "連續三次都啟動不了",
         "by_you": "你停下了它",
+        "by_plugin": "插件「{plugin}」停下了它",
         "update": "Claude Manager 更新了",
         "other": "被停下了"
       },
@@ -803,12 +815,15 @@
       "lineupDismissed": "你略過了這份陣容",
       "paused": "你暫停了所有工作",
       "resumed": "你恢復了所有工作",
+      "pausedByPlugin": "插件「{plugin}」暫停了所有工作",
+      "resumedByPlugin": "插件「{plugin}」恢復了所有工作",
       "movedIn": "目標「{title}」的駕駛員把 {count} 個任務移到這個目標，現在歸這裡負責",
       "jobExited": "背景工作結束了，結束碼 {code}",
       "jobStopped": "背景工作被停下了",
       "jobUnknown": "背景工作結束了，不知道結果如何",
       "watchMet": "駕駛員在等的事發生了",
       "watchCancelled": "你取消了駕駛員在等的事",
+      "watchCancelledByPlugin": "插件「{plugin}」取消了駕駛員在等的事",
       "watchMissed": "駕駛員在等的事沒有在時限內發生",
       "handInMerged": "專案佇列已合併「{title}」",
       "handInMergedAs": "專案佇列已合併「{title}」，提交 {commit}",

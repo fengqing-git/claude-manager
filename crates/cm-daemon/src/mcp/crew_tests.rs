@@ -22,6 +22,7 @@ async fn only_a_lead_and_a_tasks_own_run_get_the_crews_servers() {
             SessionTools {
                 task: None,
                 lead: Some(lead),
+                developer: false,
             },
             Some(("crew", lead)),
             vec!["mcp__crew"],
@@ -30,6 +31,7 @@ async fn only_a_lead_and_a_tasks_own_run_get_the_crews_servers() {
             SessionTools {
                 task: Some(task),
                 lead: None,
+                developer: false,
             },
             Some(("task", task)),
             vec!["mcp__task"],

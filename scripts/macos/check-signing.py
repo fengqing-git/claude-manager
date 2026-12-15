@@ -32,6 +32,8 @@ def entitlements_file(relative):
         return "qemu"
     if relative == "Contents/Resources/mcp/chrome-devtools/node":
         return "node"
+    if relative == "Contents/MacOS/cm-plugin-host":
+        return "plugin-host"
     if relative == CORE + "/Contents/MacOS/Chromium":
         return "chromium"
     if relative.startswith(CORE + "/"):

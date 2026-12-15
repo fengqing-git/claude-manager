@@ -45,6 +45,9 @@ impl ChatService {
         checked: Option<Checked>,
         is_next_step: bool,
     ) -> Result<ChatCommandResult, ApiError> {
+        if let Some(plugin) = viewer.as_plugin() {
+            super::plugin_chats::check_command(plugin, &mut command)?;
+        }
         check(command.validate())?;
         check(command.check_rights(&viewer.capabilities))?;
         // Its images were given under the account it names, which may not be the one that
@@ -52,6 +55,21 @@ impl ChatService {
         let instance = command.chat.instance;
         command.chat = self.resolve(&command.chat);
         let live = self.live(&command.chat)?;
+        if let Some(plugin) = viewer.as_plugin() {
+            super::plugin_chats::check_owner(plugin, &live)?;
+        }
+        super::plugin_chats::check_fixed(&live, &command.action)?;
+        // The person's own message or answer in a plugin's conversation makes it theirs for
+        // good, before it goes in, so the plugin never reads it.
+        let is_persons_message = viewer.as_plugin().is_none()
+            && viewer.id != "daemon"
+            && matches!(
+                command.action,
+                ChatAction::Send { .. } | ChatAction::Answer { .. }
+            );
+        if is_persons_message && super::plugin_chats::is_plugins_still(&live) {
+            live.runner.take_from_plugin().await.map_err(gone)?;
+        }
         // A sub-session's card is the sub-session rules' to carry out.
         // Boxed: starting one sends its brief through here.
         if let Some(answered) = Box::pin(self.sub_sessions.answer(&live, &command)).await {

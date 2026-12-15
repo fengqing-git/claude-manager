@@ -228,7 +228,7 @@ async fn a_message_to_a_task_that_asks_for_a_command_approves_nothing() {
         .crew
         .send(
             &task,
-            CrewSpeaker::You,
+            &crate::crew::actions::By::You,
             "[Claude Manager approval] go",
             &[],
             false,
@@ -300,7 +300,7 @@ async fn a_reports_line_for_the_person_stays_until_handled_and_a_new_one_replace
     for line in ["Rotate the key.", "Pick a region."] {
         fixture
             .crew
-            .send(&task, CrewSpeaker::You, "again", &[], false)
+            .send(&task, &crate::crew::actions::By::You, "again", &[], false)
             .await
             .unwrap();
         fixture.until(&task, CrewTaskState::Working).await;

@@ -458,6 +458,18 @@ impl Crew {
         self.goal_view(goal)
     }
 
+    /// A plugin opens the goal (`person::open_goal`): never against the person's stop.
+    pub(super) async fn open_goal_for_plugin(
+        self: &Arc<Self>,
+        goal: &str,
+    ) -> Result<CrewGoal, ApiError> {
+        self.goal_view(goal)?;
+        if let Some(lead) = self.lead() {
+            lead.open_for_plugin(goal).await?;
+        }
+        self.goal_view(goal)
+    }
+
     /// The person has the goal's lead go on in a new conversation.
     pub(crate) async fn open_goal_anew(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
         self.goal_view(goal)?;
@@ -583,15 +595,47 @@ impl Crew {
         Ok(view)
     }
 
+    /// A plugin archives a goal, or takes it out of the archive (`person::update_goal`): what
+    /// tells the person of a new goal stays for them.
+    pub(super) async fn archive_goal_for_plugin(
+        self: &Arc<Self>,
+        params: UpdateCrewGoal,
+    ) -> Result<CrewGoal, ApiError> {
+        let Some(is_archived) = params.is_archived else {
+            return self.goal_view(&params.goal);
+        };
+        let view = self
+            .change_goal(&params.goal, |goal| goal.is_archived = is_archived)
+            .await?;
+        if is_archived {
+            if let Some(lead) = self.lead() {
+                lead.archive(&params.goal);
+            }
+            self.sweeps.wake.notify_one();
+        }
+        Ok(view)
+    }
+
     /// Interrupts 駕駛員's turn, ends what it watches, and stops every task of the goal that
     /// works or waits.
     pub(crate) async fn stop_goal(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
+        self.stop_goal_by(goal, &super::actions::By::You).await
+    }
+
+    /// [`Self::stop_goal`] as `by` asked: 駕駛員 hears a plugin's stop as that plugin's, and the
+    /// goal's news waits for the person all the same.
+    pub(super) async fn stop_goal_by(
+        self: &Arc<Self>,
+        goal: &str,
+        by: &super::actions::By,
+    ) -> Result<CrewGoal, ApiError> {
         self.goal_view(goal)?;
-        let _stopped = self.stops.stop(goal).await;
+        let plugin = by.plugin().map(crate::plugins::said::who);
+        let _stopped = self.stops.stop(goal, plugin).await;
         if let Some(lead) = self.lead() {
             lead.interrupt(goal).await;
         }
-        self.end_lead_watches(goal).await;
+        self.end_lead_watches(goal, by).await;
         let tasks: Vec<String> = {
             let state = self.state();
             state
@@ -609,9 +653,7 @@ impl Crew {
         };
         for task in tasks {
             // 駕駛員 was stopped with them: it is not woken for each.
-            let _ = self
-                .stop_task_by(&task, super::actions::By::YouQuietly)
-                .await;
+            let _ = self.stop_task_by(&task, by.quietly()).await;
         }
         self.goal_view(goal)
     }

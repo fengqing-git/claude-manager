@@ -7,12 +7,14 @@
 //! `xray run -test -c stdin:`, which builds every outbound without contacting anything.
 
 mod samples;
+mod support;
 
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
 use cm_proxy_link::{CoreSpec, LinkSecret, parse};
 use serde_json::{Value, json};
+use support::{SERVER_LISTS, outbound_with, server};
 
 fn full_config(spec: &CoreSpec) -> Value {
     json!({
@@ -85,6 +87,62 @@ fn xray_accepts_every_generated_fragment() {
     );
     eprintln!("Xray accepted {checked} fragments");
     assert!(checked >= 30, "only {checked} fragments checked");
+}
+
+/// The rule setting names are read by here has to be the engine's own.
+#[test]
+fn xray_reads_a_name_in_every_spelling() {
+    let Some(binary) = std::env::var_os("CM_PROXY_CORE") else {
+        return;
+    };
+    let is_read = |name: &str| {
+        let mut stream = json!({ "security": "tls" });
+        stream[name] = json!({ "dialerProxy": ["not a tag"] });
+        let config = json!({
+            "outbounds": [{
+                "protocol": "vless", "tag": "proxy",
+                "settings": {
+                    "address": "v.example.com", "port": 443, "id": samples::UUID,
+                    "encryption": "none",
+                },
+                "streamSettings": stream,
+            }],
+        });
+        check(&binary, &config).is_err()
+    };
+    for name in ["sockopt", "SOCKOPT", "SockOpt", "\u{17f}oc\u{212a}opt"] {
+        assert!(is_read(name), "{name}");
+    }
+    for name in ["sock_opt", "sock-opt", "sockopts"] {
+        assert!(!is_read(name), "{name}");
+    }
+}
+
+/// The server described here has to be the one the engine takes. It refuses a list of two
+/// servers where it reads one, and ignores it elsewhere.
+#[test]
+fn xray_takes_the_server_from_the_same_place() {
+    let Some(binary) = std::env::var_os("CM_PROXY_CORE") else {
+        return;
+    };
+    let refused = json!([{}, {}]);
+    for (protocol, own, other) in SERVER_LISTS {
+        let servers = json!([server("n.example.com")]);
+        let mut flat = server("n.example.com");
+        flat[own] = refused.clone();
+        flat[other] = refused.clone();
+        for (settings, is_taken) in [
+            (flat, true),
+            (json!({ own: servers, other: refused }), true),
+            (json!({ own: refused, other: servers }), false),
+            (json!({ other: servers }), false),
+        ] {
+            let outbound = outbound_with(protocol, &settings);
+            assert_eq!(parse(&outbound.to_string()).is_ok(), is_taken, "{outbound}");
+            let checked = check(&binary, &json!({ "outbounds": [outbound] }));
+            assert_eq!(checked.is_ok(), is_taken, "{settings}: {checked:?}");
+        }
+    }
 }
 
 #[test]

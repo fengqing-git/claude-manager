@@ -18,7 +18,7 @@ const CONVERTED_TEAMS: &str = "converted_teams";
 pub struct CrewMessageRecord {
     pub id: String,
     pub task: String,
-    /// `you`, `lead` or `member`.
+    /// `you`, `lead`, `member` or `plugin`; a plugin's text is already marked as its words.
     pub speaker: String,
     pub text: String,
     pub images: Vec<CrewImageRecord>,

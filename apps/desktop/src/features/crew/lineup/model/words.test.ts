@@ -77,6 +77,17 @@ describe('a card’s one line', () => {
       '後端，由 Codex 做，要執行指令，等駕駛員決定，0／2',
     );
   });
+
+  it('says who holds it: the person, or a plugin by its name', () => {
+    expect(lineWords(t, look({ kind: 'held', running: 0 }), clock, list).text).toBe('已暫停');
+    const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+    const held = look({ kind: 'held', running: 1, by: plugin }, 1);
+    expect(lineWords(t, held, clock, list)).toEqual({
+      text: '已被插件「Tidy」暫停',
+      extra: '做完手上 1 個',
+      tone: 'quiet',
+    });
+  });
 });
 
 function resting(

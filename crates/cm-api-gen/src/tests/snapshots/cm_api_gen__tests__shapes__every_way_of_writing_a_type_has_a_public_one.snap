@@ -1,0 +1,290 @@
+---
+source: crates/cm-api-gen/src/tests/shapes.rs
+expression: text
+---
+{
+  "schema": 1,
+  "package": "claude-manager:plugin@1.0.0",
+  "interfaces": [
+    {
+      "name": "proxies",
+      "functions": [
+        {"api":"orders.list","wit":"orders-list","method":"order.list","scope":"proxies","access":"read","rate":"read","params":null,"result":{"list":{"ref":"order"}},"docs":"Every order.\n\nNewest first."},
+        {"api":"orderState","wit":"order-state","method":"order.state","scope":"proxies","access":"write","rate":"write","params":{"ref":"order-query"},"result":{"option":{"ref":"order-state"}},"docs":""}
+      ]
+    }
+  ],
+  "types": {
+    "card": {
+      "record": [
+        {"name":"number","wire":"number","type":"string"}
+      ]
+    },
+    "discount": {
+      "variant": [
+        {"name":"none","wire":"none"},
+        {"name":"share","wire":"share","type":"u8"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "tag": "kind",
+      "content": "value"
+    },
+    "entry": {
+      "variant": [
+        {"name":"line","wire":"line","type":{"ref":"order-line"}},
+        {"name":"card","wire":"card","type":{"ref":"card"}},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "tag": "type"
+    },
+    "order": {
+      "record": [
+        {"name":"id","wire":"id","type":{"ref":"order-id"}},
+        {"name":"client-id","wire":"customerId","type":"string"},
+        {"name":"paid-at","wire":"paidAt","type":{"option":{"ref":"timestamp"}},"docs":"Not yet, while it is `null`."},
+        {"name":"total","wire":"total","type":"u64"},
+        {"name":"weight","wire":"weight","type":"f32"},
+        {"name":"is-gift","wire":"isGift","type":"bool"},
+        {"name":"lines","wire":"lines","type":{"list":{"ref":"order-line"}}},
+        {"name":"note","wire":"note","type":{"option":"string"},"optional":true},
+        {"name":"labels","wire":"labels","type":{"map":"string"}},
+        {"name":"extra","wire":"extra","type":{"map":"json"}},
+        {"name":"raw","wire":"raw","type":{"option":"json"},"optional":true},
+        {"name":"state","wire":"state","type":{"ref":"order-state"}},
+        {"name":"payment","wire":"payment","type":{"ref":"payment"}},
+        {"name":"shipping","wire":"shipping","type":{"ref":"shipping"}},
+        {"name":"discount","wire":"discount","type":{"ref":"discount"}},
+        {"name":"entry","wire":"entry","type":{"ref":"entry"}},
+        {"name":"history","wire":"history","type":{"ref":"page-order-line"}},
+        {"name":"error","wire":"error","type":{"option":{"ref":"refusal"}}}
+      ],
+      "docs": "What a customer bought, with at most 100 lines and a note of\n2 KiB. `orders.list` has them all, `order.forget` none; `client.name` is in\n`order-line`. `null` for the ones `order-state.in_transit`."
+    },
+    "order-change": {
+      "enum": [
+        {"name":"paid","wire":"paid"},
+        {"name":"sent","wire":"sent"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ]
+    },
+    "order-id": {"alias":"string"},
+    "order-line": {
+      "record": [
+        {"name":"from","wire":"from","type":"string"},
+        {"name":"count","wire":"count","type":"u16"}
+      ]
+    },
+    "order-query": {
+      "record": [
+        {"name":"id","wire":"id","type":{"ref":"order-id"}},
+        {"name":"sort","wire":"sort","type":{"ref":"order-sort"}}
+      ]
+    },
+    "order-sort": {
+      "enum": [
+        {"name":"newest","wire":"newest"},
+        {"name":"oldest","wire":"oldest"}
+      ]
+    },
+    "order-state": {
+      "enum": [
+        {"name":"open","wire":"open"},
+        {"name":"in-transit","wire":"in_transit","docs":"On its way, by `orders.list`; `orders.changed` tells when it is not."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ]
+    },
+    "page-order-line": {
+      "record": [
+        {"name":"items","wire":"items","type":{"list":{"ref":"order-line"}}},
+        {"name":"next","wire":"next","type":{"option":"u32"},"optional":true}
+      ]
+    },
+    "payment": {
+      "variant": [
+        {"name":"cash","wire":"cash"},
+        {"name":"card","wire":"card","type":{"ref":"card"}},
+        {"name":"transfer","wire":"transfer","type":{"ref":"payment-transfer"}},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ]
+    },
+    "payment-transfer": {
+      "record": [
+        {"name":"account","wire":"account","type":"string"}
+      ]
+    },
+    "refusal": {
+      "record": [
+        {"name":"code","wire":"code","type":"string"}
+      ]
+    },
+    "shipping": {
+      "variant": [
+        {"name":"pickup","wire":"pickup"},
+        {"name":"courier","wire":"courier","type":{"ref":"shipping-courier"},"docs":"To the door."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "tag": "kind"
+    },
+    "shipping-courier": {
+      "record": [
+        {"name":"address","wire":"address","type":"string"},
+        {"name":"floor","wire":"floor","type":{"option":"s8"}}
+      ]
+    },
+    "timestamp": {"alias":"string","docs":"A time in UTC, written as RFC 3339 has it, such as `2026-12-12T09:30:00Z`."}
+  },
+  "events": [
+    {"api":"orders.changed","event":"order.changed","scope":"proxies","payload":{"ref":"order-change"},"docs":"An order is not what it was."},
+    {"api":"shop.closing","event":"closing","scope":"settings","payload":null}
+  ]
+}
+
+=== api.wit
+// Generated by 'just api-gen'. Do not edit.
+
+/// Every call the daemon answers. Which of them a plugin may make depends on the scopes
+/// it was granted; the others answer `denied`.
+world api {
+  import proxies;
+}
+
+=== types.wit
+// Generated by 'just api-gen'. Do not edit.
+
+/// What the calls take and answer with, and what events carry.
+interface types {
+  record card {
+    number: string,
+  }
+
+  variant discount {
+    none,
+    share(u8),
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  variant entry {
+    line(order-line),
+    card(card),
+    unknown,
+  }
+
+  /// What a customer bought, with at most 100 lines and a note of
+  /// 2 KiB. `orders.list` has them all, `order.forget` none; `client.name` is in
+  /// `order-line`. `null` for the ones `order-state.in_transit`.
+  record order {
+    id: order-id,
+    client-id: string,
+    /// Not yet, while it is `null`.
+    paid-at: option<timestamp>,
+    total: u64,
+    weight: f32,
+    is-gift: bool,
+    lines: list<order-line>,
+    note: option<string>,
+    labels: list<tuple<string, string>>,
+    /// As JSON text.
+    extra: list<tuple<string, string>>,
+    /// As JSON text.
+    raw: option<string>,
+    state: order-state,
+    payment: payment,
+    shipping: shipping,
+    discount: discount,
+    entry: entry,
+    history: page-order-line,
+    error: option<refusal>,
+  }
+
+  enum order-change {
+    paid,
+    sent,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  type order-id = string;
+
+  record order-line {
+    %from: string,
+    count: u16,
+  }
+
+  record order-query {
+    id: order-id,
+    sort: order-sort,
+  }
+
+  enum order-sort {
+    newest,
+    oldest,
+  }
+
+  enum order-state {
+    open,
+    /// On its way, by `orders.list`; `orders.changed` tells when it is not.
+    in-transit,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  record page-order-line {
+    items: list<order-line>,
+    next: option<u32>,
+  }
+
+  variant payment {
+    cash,
+    card(card),
+    transfer(payment-transfer),
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  record payment-transfer {
+    account: string,
+  }
+
+  record refusal {
+    code: string,
+  }
+
+  variant shipping {
+    pickup,
+    /// To the door.
+    courier(shipping-courier),
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  record shipping-courier {
+    address: string,
+    floor: option<s8>,
+  }
+
+  /// A time in UTC, written as RFC 3339 has it, such as `2026-12-12T09:30:00Z`.
+  type timestamp = string;
+}
+
+=== proxies.wit
+// Generated by 'just api-gen'. Do not edit.
+
+interface proxies {
+  use errors.{api-error};
+  use types.{
+    order,
+    order-query,
+    order-state as order-state-type,
+  };
+
+  /// Every order.
+  ///
+  /// Newest first.
+  ///
+  /// Needs `proxies`.
+  orders-list: async func() -> result<list<order>, api-error>;
+
+  /// Needs `proxies`.
+  order-state: async func(params: order-query) -> result<option<order-state-type>, api-error>;
+}

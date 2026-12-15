@@ -256,6 +256,31 @@ fn core_of(daemon: &TestDaemon, id: cm_model::ProxyId) -> Option<String> {
 }
 
 #[tokio::test]
+async fn a_node_that_may_not_run_is_named_instead_of_backed_up() {
+    use cm_platform::SecretStore;
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let osaka = by_link(&client, "osaka", TROJAN).await;
+    let network = r#""network":"raw""#;
+    let marked = format!(r#"{network},"SockOpt":{{"MARK":1}}"#);
+    let node = core_of(&daemon, osaka.id).unwrap();
+    let node = node.replacen(network, &marked, 1);
+    daemon
+        .secrets
+        .set_proxy_core(osaka.id, node.as_bytes())
+        .unwrap();
+
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+    let error = create(&client, &path).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::ProxyLinkInvalid);
+    assert_eq!(error.param("proxy"), Some("osaka"));
+    assert_eq!(error.param("setting"), Some("mark"));
+    assert!(!path.exists());
+    daemon.stop().await;
+}
+
+#[tokio::test]
 async fn nodes_are_backed_up_as_version_2_and_restored_with_their_secret() {
     use cm_platform::SecretStore;
     let daemon = TestDaemon::start().await;

@@ -23,7 +23,7 @@ pub struct GuardItem {
     /// Commands of the accounts that could change the folder then, such as `claude2`.
     pub accounts: Vec<String>,
     pub state: GuardItemState,
-    /// Whether `guard.restore` can put it back now.
+    /// Whether the person can put it back now.
     pub restorable: bool,
 }
 

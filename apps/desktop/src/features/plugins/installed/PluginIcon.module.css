@@ -1,0 +1,63 @@
+.icon {
+  --_size: 36px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+  overflow: hidden;
+  border-radius: calc(var(--_size) * 0.25);
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgb(255 255 255 / 0.3), transparent 55%),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--hue-graphite) 70%, white),
+      var(--hue-graphite) 55%,
+      color-mix(in srgb, var(--hue-graphite) 78%, black)
+    );
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 6px 14px -8px rgb(16 24 40 / 0.4);
+  transition: filter var(--duration-short) var(--ease);
+}
+
+/* A hairline over the picture, so white icons keep their edge on a white row. */
+.icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.1),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+  pointer-events: none;
+}
+
+.initial {
+  font: var(--weight-semibold) calc(var(--_size) * 0.44) / 1 var(--font-display);
+  color: #fff;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.16);
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.icon[data-picture] .picture {
+  opacity: 1;
+}
+
+.icon[data-picture] .initial {
+  visibility: hidden;
+}
+
+.icon[data-muted] {
+  filter: grayscale(1) opacity(0.55);
+}

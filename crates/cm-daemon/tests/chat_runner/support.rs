@@ -115,6 +115,7 @@ impl Run {
                 bridge.to_str().unwrap().into(),
             ],
             lead: None,
+            plugin: None,
         };
         change(&mut setup);
         cm_daemon::testing::start_chat(self.daemon.paths.data_dir(), setup)

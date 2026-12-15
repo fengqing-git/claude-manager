@@ -1,6 +1,7 @@
 /*
  * Messages to the helper sit on the right, as the person's prompts do in the chat. The person's
- * own take the chat's bubble; the leader's Claude speaks in a quiet one, its account named above.
+ * own take the chat's bubble; the leader's Claude speaks in a quiet one, its account named above,
+ * and so does a plugin, by its name: neither is the person.
  */
 .message {
   display: flex;
@@ -36,7 +37,8 @@
   user-select: text;
 }
 
-.message[data-from="leader"] .bubble {
+.message[data-from="leader"] .bubble,
+.message[data-from="plugin"] .bubble {
   border-radius: var(--radius-tile);
   background: var(--cc-bubble-quiet);
   color: var(--cc-text);

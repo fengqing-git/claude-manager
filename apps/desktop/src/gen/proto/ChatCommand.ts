@@ -12,8 +12,8 @@ export type ChatCommand = { chat: ChatRef,
  */
 key: string, action: ChatAction, 
 /**
- * The desktop window it comes from, as its `chat.watch` named it, so that an answer to a
- * card says whose it was: the desktop sends every command on one connection. Needs
- * `terminal`; a phone's viewer is its connection.
+ * The window of the app it comes from, by the id the daemon gave that window, so that an
+ * answer to a card says whose it was: the desktop sends every command on one connection.
+ * Needs `terminal`; any other viewer is its connection and leaves this out.
  */
 viewer?: string, };

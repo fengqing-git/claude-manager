@@ -12,7 +12,7 @@ use crate::replies::{
     claude, cut_items, pages, person, record, said, shed, shown, streamed, sync_on, turn, whole,
     words,
 };
-use crate::support::{Chats, event, eventually, next, snapshot, user, user_ref};
+use crate::support::{Chats, WAIT, event, eventually, next, snapshot, user, user_ref};
 
 const ORIGIN: &str = "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const FORK: &str = "6b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
@@ -73,7 +73,9 @@ async fn a_forks_reply_comes_back_from_the_forks_own_record() {
 
 #[tokio::test]
 async fn replies_on_either_side_of_clear_come_back_from_their_own_records() {
-    let chats = Chats::start().await;
+    // The conversation `/clear` ends is read last, after mebibytes of the next one: it stays
+    // until then however slow the computer, not only the moment `KEPT` gives.
+    let chats = Chats::start_keeping(WAIT).await;
     sync_on(&chats).await;
     let started = chats.start_chat().await;
     let first = started.chat.clone();

@@ -101,7 +101,7 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
       <span className={styles.icon} aria-hidden="true">
         {ICONS[reason]}
       </span>
-      <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t)}</h3>
+      <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t, pause.state?.plugin)}</h3>
       {detail && !isFolder && <p className={styles.body}>{detail}</p>}
       {canStartAnew && (
         <p className={styles.body}>

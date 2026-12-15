@@ -28,6 +28,8 @@ function carriedId(child: TerminalTab, session: string, previous: string | null)
 function nameFromLink(tabId: string, session: string): void {
   const { links, titles } = useSubSessionStore.getState();
   const title = links[session]?.title;
+  // A link kept after the title was lost holds the folder's name, which would hide a better title.
+  if (title === terminal().tabs[tabId]?.title) return;
   if (!titles[tabId] && title) nameSubSession(tabId, title);
 }
 

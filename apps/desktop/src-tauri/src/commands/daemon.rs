@@ -17,7 +17,11 @@ pub(crate) async fn rpc(
     params: Value,
 ) -> Result<Value, ApiError> {
     check_started(&webview)?;
-    let outcome = link.call(&method, params).await;
+    // A page for an account's Google Chrome may open Chrome here first.
+    let outcome = match crate::desktop::pages::page_method(&method) {
+        Some(page) => crate::desktop::pages::open(webview.app_handle(), &link, page, params).await,
+        None => link.call(&method, params).await,
+    };
     if let Err(error) = &outcome {
         tracing::debug!(method, code = %error.code, "a request from a window failed");
     }

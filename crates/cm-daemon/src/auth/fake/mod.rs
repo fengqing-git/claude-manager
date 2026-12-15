@@ -8,6 +8,7 @@
 mod accounts;
 mod claude_versions;
 mod deliveries;
+mod developers;
 mod failure;
 mod feedback;
 mod github;
@@ -382,6 +383,18 @@ impl FakeAccountServer {
         let mut state = self.lock();
         let user = known(&state, email);
         state.pages.quotas.insert(user, bytes);
+    }
+
+    /// Makes `email` a developer at the store, shown as `name`, approving their application.
+    pub fn make_developer(&self, email: &str, name: &str) {
+        let mut state = self.lock();
+        let user = known(&state, email);
+        developers::approve(&mut state, user, name);
+    }
+
+    /// Opens the store to everyone signed in, or closes it again (`GET /v1/store/status`).
+    pub fn set_store_open(&self, open: bool) {
+        self.lock().store_open = open;
     }
 
     /// How many pages each person may have.

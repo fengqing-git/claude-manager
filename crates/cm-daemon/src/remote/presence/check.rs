@@ -104,6 +104,7 @@ fn parse(args: &[String]) -> Result<Request, String> {
                 request.purpose = match value.as_str() {
                     "add-phone" => Purpose::AddPhone,
                     "turn-on" => Purpose::TurnOn,
+                    "developer-mode" => Purpose::DeveloperMode,
                     "send" => Purpose::Raise(Raised {
                         send: true,
                         ..Raised::default()

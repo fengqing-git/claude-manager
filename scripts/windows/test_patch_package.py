@@ -133,7 +133,8 @@ class PatchPackageRoundTrip(unittest.TestCase):
     patch's setup program built from it."""
 
     FILES = {"claude-manager.exe": "client", "cm.exe": "client", "cm-daemon.exe": "client",
-             "cm-runtime-service.exe": "service", "cm-hostctl.exe": "data", "xray.exe": "data",
+             "cm-runtime-service.exe": "service", "cm-hostctl.exe": "data", "cm-plugin.exe": "data",
+             "xray.exe": "data",
              "installer/install-runtime.ps1": "data", "browser/chrome.exe": "browser",
              "browser/cm-browser-manifest.json": "browser", "linux/qemu/cm-sandbox.exe": "linux_qemu",
              "linux/qemu/share/edk2-x86_64-code.fd": "linux_firmware"}

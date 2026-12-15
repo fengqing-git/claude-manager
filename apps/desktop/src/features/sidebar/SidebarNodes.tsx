@@ -57,6 +57,13 @@ function originOf(start: ConversationStart | undefined, context: RowContext): Or
   return { kind: 'account', view: view ?? null };
 }
 
+/** Who a conversation the background service runs was started by: a phone, or a plugin. */
+function runOrigin(run: BackgroundRun | undefined): Origin | null {
+  if (run?.isFromPhone) return { kind: 'phone' };
+  if (run?.fromPlugin) return { kind: 'plugin', plugin: run.fromPlugin };
+  return null;
+}
+
 function isLive(node: ConversationNode | ShellNode): boolean {
   const phase = node.tab?.phase;
   return phase === 'connecting' || phase === 'starting' || phase === 'ready';
@@ -141,7 +148,7 @@ export function NodeRow({
       foldedTabs={under?.flatMap((child) => (!isTaskRow(child) && child.tab ? [child.tab.id] : []))}
       isUnseen={unseen}
       isChecking={session !== null && context.checking.has(session)}
-      origin={run?.isFromPhone ? { kind: 'phone' } : originOf(indexed?.origin, context)}
+      origin={runOrigin(run) ?? originOf(indexed?.origin, context)}
       run={isLive(node) ? undefined : run}
       where={where}
       isRenaming={context.renaming === node.key}

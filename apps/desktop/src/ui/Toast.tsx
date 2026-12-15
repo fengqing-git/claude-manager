@@ -21,7 +21,7 @@ export interface ToastMessage {
 }
 
 /** A queue whose toasts slide out toward the window's edge before they are gone. */
-class LeavingToastQueue<T> extends ToastQueue<T> {
+export class LeavingToastQueue<T> extends ToastQueue<T> {
   override close(key: string): void {
     const element = document.querySelector(`[data-toast-key="${CSS.escape(key)}"]`);
     if (!canAnimate(element)) {
@@ -85,16 +85,27 @@ function isSame(a: ToastMessage, b: ToastMessage): boolean {
 
 /**
  * A toast that glides to its new place when one above or below it comes or goes, instead of
- * jumping. Its place is measured from the stack's foot, which stays put as the window resizes.
+ * jumping. Its place is measured from the edge the stack grows from (`from`, its foot unless
+ * said otherwise), which stays put as the window resizes.
  */
-function Settling({ id, children }: { id: string; children: ReactNode }) {
+export function Settling({
+  id,
+  from = 'bottom',
+  children,
+}: {
+  id: string;
+  from?: 'top' | 'bottom';
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const placed = useRef<number | null>(null);
   useLayoutEffect(() => {
     const element = ref.current;
     const region = element?.closest('[data-toast-region]');
     if (!canAnimate(element) || !region) return;
-    const offset = region.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom;
+    const edges = region.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    const offset = from === 'top' ? edges.top - box.top : edges.bottom - box.bottom;
     const before = placed.current;
     placed.current = offset;
     const scale = motionScale();

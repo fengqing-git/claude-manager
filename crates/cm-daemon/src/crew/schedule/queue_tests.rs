@@ -30,6 +30,7 @@ fn member(seats: u32, is_held: bool) -> CrewMember {
         is_held,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        held_by: None,
     }
 }
 

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { LinkAccountProvider } from '@/features/accounts/browser/webLinks';
 import { PaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { CrewCardsScope } from '@/features/claudeChat/crew/crewCardsScope';
+import { useCrewPause } from '@/ipc/crewQueries';
 import { useConnection } from '@/ipc/DaemonProvider';
 import type { CrewGoal, CrewProject } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
@@ -60,7 +61,8 @@ function talkState(goal: CrewGoal, isHandedIn: boolean, readiness: ChatReadiness
 function useLeadLine(goal: CrewGoal): string {
   const { t } = useTranslation();
   const { clock } = useWhen();
-  if (goal.state === 'waiting') return goalWaitWords(goal.waiting, clock, t);
+  const { data: pause } = useCrewPause();
+  if (goal.state === 'waiting') return goalWaitWords(goal.waiting, clock, t, pause?.plugin);
   return goal.lead?.name ?? '';
 }
 

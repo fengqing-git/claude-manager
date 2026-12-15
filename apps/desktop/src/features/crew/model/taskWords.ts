@@ -9,10 +9,13 @@ import type {
   CrewTask,
   CrewWait,
   CrewWorker,
+  PluginActor,
 } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { isForPerson } from './approval';
 import { handInWords, takeInProblem } from './handIn';
+import { pluginName } from './plugins';
+import { isTrouble } from './rail';
 import { conditionWords, holderWords, queueParts } from './waitDetails';
 import { heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
 
@@ -24,6 +27,8 @@ export interface WordContext {
   workerOf: (task: Pick<CrewTask, 'worker' | 'member'>) => CrewWorker | null | undefined;
   clock: (at: string) => string;
   isPaused: boolean;
+  /** The plugin that paused all work; none where the person did. */
+  pausedBy?: PluginActor | undefined;
 }
 
 /** Between the parts of a line put together from several. */
@@ -77,10 +82,12 @@ export function waitWords(
   switch (wait?.reason) {
     case 'dependency':
       return dependency(wait, task.next === 'lead', context, t);
-    case 'seat':
-      return context.memberOf(task.member)?.isHeld
-        ? heldWords(t, task.memberName)
+    case 'seat': {
+      const card = context.memberOf(task.member);
+      return card?.isHeld
+        ? heldWords(t, task.memberName, card.heldBy)
         : tightenPunctuation(t('crew.line.wait.seat', { member: spacedName(task.memberName) }));
+    }
     case 'resting': {
       const worker = context.workerOf(task);
       if (worker?.state === 'unavailable') {
@@ -97,7 +104,9 @@ export function waitWords(
     case 'folder':
       return tightenPunctuation(t('crew.line.wait.folder', { name: spacedName(task.workerName) }));
     case 'paused':
-      return t('crew.line.wait.paused');
+      return context.pausedBy
+        ? t('crew.line.wait.pausedByPlugin', { name: pluginName(t, context.pausedBy) })
+        : t('crew.line.wait.paused');
     case 'quota': {
       const name = spacedName(task.workerName);
       return tightenPunctuation(
@@ -121,12 +130,16 @@ export function waitWords(
   }
 }
 
-/** What was known of the stop says more than its kind. */
+/** What was known of the stop says more than its kind; a plugin's says which. */
 export function stopWords(stop: CrewStop | undefined, t: TFunction): string {
   if (!stop) return t('crew.line.stopped.plain');
-  return stop.cause
-    ? t(`crewRail.stop.cause.${stop.cause}`)
-    : t(`crew.line.stopped.${stop.reason}`);
+  if (stop.cause) return t(`crewRail.stop.cause.${stop.cause}`);
+  if (stop.reason === 'by_plugin') {
+    return stop.plugin
+      ? t('crew.line.stopped.by_plugin', { name: pluginName(t, stop.plugin) })
+      : t('crew.line.stopped.plain');
+  }
+  return t(`crew.line.stopped.${stop.reason}`);
 }
 
 export function closedWords(how: CrewClosedHow | undefined, t: TFunction): string {
@@ -257,9 +270,7 @@ export function taskLine(
     case 'stopped': {
       const text = stopWords(task.stop, t);
       if (isYours) return { text: t('crew.line.forYou', { text }), tone: 'you' };
-      const reason = task.stop?.reason;
-      const isPlain = reason === 'by_you' || reason === 'by_lead' || reason === 'update';
-      return { text, tone: isPlain ? 'quiet' : 'danger' };
+      return { text, tone: isTrouble(task) ? 'danger' : 'quiet' };
     }
     case 'done':
       return done(task, t, isBrief);

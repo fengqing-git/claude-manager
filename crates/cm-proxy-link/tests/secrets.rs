@@ -52,6 +52,7 @@ fn errors_never_repeat_secrets() {
             r#"{{"protocol":"vless","settings":{{"address":"v.example.com","port":"{SECRET}"}}}}"#
         ),
         format!(r#"{{"protocol":"vless","settings":{{"address":"{SECRET}_x","port":1}}}}"#),
+        format!(r#"{{"protocol":"vless","settings":{{"address":"env:{SECRET}","port":1}}}}"#),
         format!(
             r#"{{"protocol":"vless","settings":{{"address":"v.example.com","port":443,"id":{SECRET}}}}}"#
         ),

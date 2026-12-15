@@ -1,0 +1,28 @@
+.body {
+  display: grid;
+  gap: 16px;
+}
+
+.hidden {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text);
+  background: var(--color-tint-warn);
+}
+
+.hidden svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--color-warn);
+}
+
+.remove {
+  margin-inline-end: auto;
+}

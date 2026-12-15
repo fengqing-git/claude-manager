@@ -46,7 +46,7 @@ use cm_proto::{ApiError, ErrorCode, method};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::link::DaemonLink;
+use crate::link::{self, DaemonLink};
 #[cfg(target_os = "macos")]
 use whole::whole_release;
 
@@ -85,6 +85,8 @@ pub(crate) enum UpdateOutcome {
 #[tauri::command]
 pub(crate) async fn update_install(app: AppHandle) -> Result<(), ApiError> {
     app.state::<LaunchGate>().refuse_if_blocked()?;
+    // The update is for the other computer, whose own app installs it.
+    link::refuse_if_remote(&app, "installing an update")?;
     install(app).await
 }
 
@@ -139,6 +141,7 @@ async fn whole_release(_link: &DaemonLink) -> Result<UpdateFile, ApiError> {
 /// update itself. Returns only on failure.
 #[tauri::command]
 pub(crate) async fn app_move_to_applications(app: AppHandle) -> Result<(), ApiError> {
+    link::refuse_if_remote(&app, "moving the app")?;
     move_to_applications(app).await
 }
 
@@ -173,7 +176,11 @@ async fn move_to_applications(_app: AppHandle) -> Result<(), ApiError> {
 /// Where the app runs from, for the interface to suggest moving it; `None` when that doesn't
 /// apply.
 #[tauri::command]
-pub(crate) async fn app_location() -> Option<AppLocation> {
+pub(crate) async fn app_location(app: AppHandle) -> Option<AppLocation> {
+    // One for another computer's daemon is a development build that never moves.
+    if link::refuse_if_remote(&app, "moving the app").is_err() {
+        return None;
+    }
     current_location()
 }
 

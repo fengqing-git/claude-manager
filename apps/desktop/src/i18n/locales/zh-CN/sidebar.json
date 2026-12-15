@@ -13,6 +13,7 @@
       "headless": "后台",
       "headlessWords": "后台对话",
       "phone": "手机",
+      "pluginOpened": "插件“{name}”开的",
       "atTerminal": "在电脑的终端等你",
       "movedToTerminal": "已转到电脑的终端"
     },
@@ -94,6 +95,14 @@
         "title": "对话仍在手机上进行",
         "body": "“{title}”是从手机开始的，关掉标签页不会结束它；在对话列表点它就能再打开。",
         "bodyUntitled": "这段对话是从手机开始的，关掉标签页不会结束它；在对话列表点它就能再打开。",
+        "end": "结束对话"
+      }
+    },
+    "plugin": {
+      "handedBack": {
+        "title": "对话仍由插件“{name}”进行",
+        "body": "“{title}”是插件开的，关掉标签页不会结束它；在对话列表点它就能再打开。",
+        "bodyUntitled": "这段对话是插件开的，关掉标签页不会结束它；在对话列表点它就能再打开。",
         "end": "结束对话"
       }
     }

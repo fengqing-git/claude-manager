@@ -23,6 +23,9 @@ impl DaemonLink {
     /// Restarts the background service, stopping its accounts, and returns once the link is
     /// back (or has had time to be).
     pub(crate) async fn restart_daemon(&self) -> Result<(), ApiError> {
+        if self.shared.is_remote {
+            return Err(super::remote_refusal("restarting the background service"));
+        }
         // Only a development build attached to the installed app's service never replaces it.
         if self.shared.link_options.replace == Replace::Never {
             return Err(ApiError::invalid_request(

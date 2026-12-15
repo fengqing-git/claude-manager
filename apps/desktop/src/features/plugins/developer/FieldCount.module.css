@@ -1,0 +1,23 @@
+/* The hint at the start, the count at the end, on one line while there is room. */
+.help {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.hint {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  flex: none;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+.count[data-over] {
+  color: var(--color-danger);
+}

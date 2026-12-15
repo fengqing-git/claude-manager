@@ -29,6 +29,7 @@ fn member(id: &str, worker: TeamMemberRef, seats: u32) -> CrewMember {
         is_held: false,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        held_by: None,
     }
 }
 

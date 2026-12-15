@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AccountBrowserNotice } from '@/features/accounts/browser/AccountBrowserStatus';
 import { browserIsUnavailable } from '@/features/accounts/browser/browserText';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { isOpenElsewhere } from '@/ipc/desktopApp';
 import { toApiError } from '@/ipc/errors';
 import type { InstanceId } from '@/ipc/types';
 import { Button } from '@/ui/Button';
@@ -93,7 +94,7 @@ export function ChromeExtensionPanel({ instance, isOn }: { instance: InstanceId;
           )}
         </>
       )}
-      {install.error && (
+      {install.error && !isOpenElsewhere(install.error) && (
         <ErrorNotice
           error={toApiError(install.error)}
           instanceId={instance}

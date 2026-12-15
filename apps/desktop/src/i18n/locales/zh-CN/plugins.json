@@ -1,0 +1,140 @@
+{
+  "plugins": {
+    "loading": "正在读取已安装的插件",
+    "loadFailed": "无法读取已安装的插件",
+    "empty": {
+      "title": "还没有安装插件",
+      "description": "到“探索”找适合你的插件，装好就会出现在这里。",
+      "browse": "探索插件"
+    },
+    "noResults": "没有符合“{query}”的插件",
+    "kind": {
+      "app": {
+        "title": "App 级",
+        "description": "装在 Claude Manager 上，所有账号共用。"
+      },
+      "account": {
+        "title": "账号级",
+        "description": "装在个别账号里，只在你选的账号上运行。"
+      },
+      "count": "{count, plural, other {# 个}}"
+    },
+    "autoUpdate": {
+      "label": "自动更新",
+      "description": "插件会在空闲时自动更新，不打扰你。",
+      "checked": "上次检查：<time>{time}</time>"
+    },
+    "row": {
+      "menu": "“{name}”的操作",
+      "show": "在商店查看“{name}”"
+    },
+    "version": {
+      "new": "有新版本",
+      "update": "版本 {current}，有新版本 {version}"
+    },
+    "where": {
+      "app": "整个 App",
+      "accounts": "{count, plural, other {# 个账号}}"
+    },
+    "status": {
+      "updated": "{time}更新",
+      "off": "已停用",
+      "starting": "启动中…",
+      "failed": "出错停止了",
+      "blocked": "已被 Claude Manager 停用"
+    },
+    "action": {
+      "open": "打开",
+      "enable": "启用",
+      "disable": "停用",
+      "accounts": "管理账号…",
+      "folders": "管理文件夹…",
+      "check": "检查更新",
+      "logs": "查看日志",
+      "uninstall": "卸载…"
+    },
+    "check": {
+      "upToDate": "“{name}”已是最新版本"
+    },
+    "update": {
+      "auto": "{version} 会在后台自动更新",
+      "available": "有新版本 {version}",
+      "now": "立即更新",
+      "install": "更新",
+      "notes": "更新内容",
+      "running": "正在更新到 {version}",
+      "preparing": "准备中",
+      "downloading": "下载中 {percent}%",
+      "phase": {
+        "downloading": "下载中",
+        "verifying": "检查安装包",
+        "unpacking": "解压文件",
+        "preparing": "准备中",
+        "starting": "启动新版本"
+      },
+      "failed": "没能更新到 {version}，仍在使用 {current}。",
+      "failure": {
+        "download": "下载没有完成，可能是网络或商店暂时连不上。",
+        "package": "下载的安装包有问题，没有通过检查。",
+        "needsNewerApp": "这个版本需要较新的 Claude Manager，先更新 App 就能装。",
+        "prepare": "新版本没办法在这台电脑上准备好。",
+        "start": "新版本没能启动。",
+        "crashed": "新版本一运行就出错，已换回原来的版本。",
+        "blocked": "Claude Manager 停用了这个版本。",
+        "other": "出了点意外，详情写在日志里。"
+      },
+      "tryAgain": "再试一次"
+    },
+    "maintenance": {
+      "title": "维护中",
+      "text": "开发者正在处理问题；你已安装的照常运行，修好后会自动更新。"
+    },
+    "blocked": {
+      "disable": "Claude Manager 已停用这个插件",
+      "uninstall": "Claude Manager 会移除这个插件"
+    },
+    "failed": "插件出错停止了，原因写在日志里。",
+    "logs": {
+      "show": "查看日志",
+      "title": "“{name}”的日志",
+      "label": "日志",
+      "loading": "正在读取日志",
+      "failed": "无法读取日志",
+      "empty": "还没有日志。",
+      "refresh": "刷新",
+      "copyAll": "全部复制",
+      "copied": "已复制日志"
+    },
+    "accounts": {
+      "title": "“{name}”用在哪些账号",
+      "description": "插件只在勾选的账号上运行。",
+      "list": "账号",
+      "pickOne": "至少选一个账号",
+      "none": "还没有账号。"
+    },
+    "folders": {
+      "title": "“{name}”可以读取的文件夹",
+      "description": "它开启的对话只会读取勾选的文件夹，不会修改文件、执行命令或联网。",
+      "list": "文件夹",
+      "none": "不勾选文件夹，它就无法开启对话。",
+      "limit": "最多可以选 {count} 个文件夹。",
+      "empty": "还没有可以挑选的共享文件夹。",
+      "unshared": "已停止共享",
+      "otherAccounts": "没有与它的账号共享"
+    },
+    "uninstall": {
+      "title": "卸载“{name}”？",
+      "message": "插件会停止并移除。它的数据保留 7 天，这段时间可以在“最近移除”恢复；账号里的对话与文件不受影响。",
+      "confirm": "卸载",
+      "done": "已卸载“{name}”",
+      "note": "卸载后，插件的数据保留 7 天，可以恢复；账号里的对话与文件不受影响。"
+    },
+    "removed": {
+      "title": "最近移除",
+      "until": "{version} · {date}前可以恢复",
+      "restore": "恢复",
+      "restoreName": "恢复“{name}”",
+      "restored": "已恢复“{name}”"
+    }
+  }
+}

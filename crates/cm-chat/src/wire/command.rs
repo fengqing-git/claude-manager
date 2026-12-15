@@ -32,6 +32,10 @@ pub enum BridgeCommand {
         files: BTreeMap<String, String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         claim: Option<String>,
+        /// The files of more Claude Code plugins for `claude` to load, one map each: the skills,
+        /// commands and agents of account-level plugins.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        account_plugins: Vec<BTreeMap<String, String>>,
     },
     View {
         view: View,

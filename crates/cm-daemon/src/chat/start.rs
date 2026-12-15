@@ -16,11 +16,13 @@ use cm_proto::chat::{
     ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, SendWhen, StartChat,
     ViewerRequest,
 };
-use cm_proto::{ApiError, ErrorCode, TtySize};
+use cm_proto::{ApiError, ErrorCode, PluginActor, TtySize};
 use tokio::time::Instant;
 
 use super::handlers::check;
 use super::keys::Remembered;
+use super::plugin_chats;
+use super::plugin_tier::{self, PluginLaunch};
 use super::runner::config::WorktreeBase;
 use super::runners::{DeliveredImage, LaunchChoice, LaunchStart, RunnerConfig, WorktreeLaunch};
 use super::service::{ChatRefStart, ChatService, Found, Live};
@@ -45,9 +47,13 @@ impl ChatService {
     pub(crate) async fn start_in_worktree(
         self: &Arc<Self>,
         viewer: &Viewer,
-        start: StartChat,
+        mut start: StartChat,
         worktree: Option<WorktreeLaunch>,
     ) -> Result<ChatStarted, ApiError> {
+        let plugin = viewer.as_plugin().cloned();
+        if let Some(plugin) = &plugin {
+            plugin_chats::check_start(plugin, &mut start)?;
+        }
         check(start.validate())?;
         check(start.check_rights(&viewer.capabilities))?;
         let is_own_host = start.host.is_none();
@@ -58,9 +64,23 @@ impl ChatService {
             return Err(super::unsupported());
         }
         let instance = start.instance;
+        // A plugin's keys are its own: it never gets back what another start of the account made.
+        let key = match &plugin {
+            Some(plugin) => format!("plugin {} {}", plugin.id, start.key),
+            None => start.key.clone(),
+        };
         let mut starts = self.starts.lock().await;
-        if let Some(started) = remembered(&mut starts, &start).get(&start.key, Instant::now()) {
+        if let Some(started) = remembered(&mut starts, &start).get(&key, Instant::now()) {
             return Ok(started);
+        }
+        if let Some(plugin) = &plugin
+            && self.running_for(&plugin.id) >= plugin_chats::MAX_PER_PLUGIN
+        {
+            return Err(ApiError::invalid_request(format!(
+                "a plugin runs at most {} conversations at once",
+                plugin_chats::MAX_PER_PLUGIN
+            ))
+            .with_param("reason", "too_many_conversations"));
         }
         let tab_host = match &start.host {
             Some(id) => Some(
@@ -113,7 +133,7 @@ impl ChatService {
         // Made once nothing else can refuse the start.
         let host = match tab_host {
             Some(host) => host,
-            None => match self.own_host(&start).await {
+            None => match self.own_host(&start, own_record(plugin.as_deref())).await {
                 Ok(host) => host,
                 Err(error) => {
                     self.images.put_back(instance, &start.images);
@@ -128,6 +148,10 @@ impl ChatService {
         let mut config = config(&start);
         if worktree.is_some() {
             config.launch.worktree = worktree;
+        }
+        if let Some(plugin) = &plugin {
+            config.launch.plugin = Some(PluginLaunch::new(PluginActor::clone(plugin)));
+            config.launch.mode = Some(plugin_tier::mode(start.mode));
         }
         self.inherit_engine(&start, &mut config.launch).await;
         if let Some(kept) = &kept
@@ -158,7 +182,7 @@ impl ChatService {
             chat: chat.clone(),
             host: Some(live.host.id.clone()),
         };
-        remembered(&mut starts, &start).put(&start.key, started.clone(), Instant::now());
+        remembered(&mut starts, &start).put(&key, started.clone(), Instant::now());
         drop(starts);
         if viewer.is_desktop() && start.resume.is_none() && start.parent.is_none() {
             self.known.desktop_started(instance, start.mode);
@@ -225,6 +249,11 @@ pub(super) struct FirstMessage {
     pub(super) images: Vec<String>,
 }
 
+/// The record of the host the service makes for a start with no tab: a plugin's, else a phone's.
+fn own_record(plugin: Option<&PluginActor>) -> cm_proto::ChatRecord {
+    plugin.map_or_else(super::phone_hosts::record, plugin_chats::record)
+}
+
 /// The keys of starts in `start`'s account.
 fn remembered<'a>(starts: &'a mut Starts, start: &StartChat) -> &'a mut Remembered<ChatRefStart> {
     starts.entry(model_id(start.instance)).or_default()
@@ -253,6 +282,7 @@ fn config(start: &StartChat) -> RunnerConfig {
         worktree: worktree_launch(start),
         engine: start.engine,
         last_engine: None,
+        plugin: None,
     };
     let mut config = RunnerConfig::new(launch, choice);
     config.size = start.size.map(|size| TtySize {

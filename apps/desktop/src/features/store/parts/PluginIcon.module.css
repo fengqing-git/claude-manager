@@ -1,0 +1,94 @@
+/* One frame for every plugin icon: a rounded square, a hairline edge and a soft drop. */
+.icon {
+  --_size: 56px;
+  --_hue: var(--hue-blue);
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: calc(var(--_size) * 0.25);
+  overflow: hidden;
+  background: var(--color-control);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 6px 14px -8px rgb(16 24 40 / 0.35);
+  isolation: isolate;
+}
+
+/* The edge sits over the picture, so a white icon still has an outline on a white card. */
+.icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.14));
+  pointer-events: none;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: var(--motion-fade-in);
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.icon[data-state="loading"] {
+  box-shadow: none;
+}
+
+.icon[data-state="initial"] {
+  color: #ffffff;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgb(255 255 255 / 0.3), transparent 55%),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--_hue) 80%, white),
+      var(--_hue) 52%,
+      color-mix(in srgb, var(--_hue) 78%, black)
+    );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 6px 14px -8px color-mix(in srgb, var(--_hue) 70%, black);
+}
+
+.initial {
+  font: var(--weight-semibold) calc(var(--_size) * 0.46) / 1 var(--font-display);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.16);
+  user-select: none;
+}
+
+.icon[data-hue="blue"] {
+  --_hue: var(--hue-blue);
+}
+.icon[data-hue="purple"] {
+  --_hue: var(--hue-purple);
+}
+.icon[data-hue="pink"] {
+  --_hue: var(--hue-pink);
+}
+.icon[data-hue="orange"] {
+  --_hue: var(--hue-orange);
+}
+.icon[data-hue="yellow"] {
+  --_hue: var(--hue-yellow);
+}
+.icon[data-hue="green"] {
+  --_hue: var(--hue-green);
+}
+.icon[data-hue="teal"] {
+  --_hue: var(--hue-teal);
+}
+.icon[data-hue="graphite"] {
+  --_hue: var(--hue-graphite);
+}
+
+.icon[data-muted] {
+  filter: grayscale(1) opacity(0.55);
+}

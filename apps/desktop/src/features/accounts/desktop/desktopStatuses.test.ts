@@ -107,6 +107,27 @@ describe('Claude Desktop statuses in the window', () => {
     expect(store.get('work')).toBeNull();
   });
 
+  it('keeps no failure for an open refused because another Claude Manager shows it', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    store.subscribe(() => {});
+    const elsewhere = {
+      code: 'busy' as const,
+      message: 'Claude Desktop is already open for this account',
+      params: { account: '1', reason: 'open_elsewhere' },
+    };
+    shell.send({ instance: 'work', phase: 'starting' });
+    shell.send({ instance: 'work', phase: 'failed', error: elsewhere });
+    await shell.answer([
+      { instance: 'side', phase: 'failed', error: elsewhere },
+      { instance: 'lab', phase: 'failed', error: { code: 'busy', message: 'y' } },
+    ]);
+    expect(store.get('work')).toBeNull();
+    expect(store.get('side')).toBeNull();
+    // Any other failure stays to be explained under the account.
+    expect(store.get('lab')?.phase).toBe('failed');
+  });
+
   it('shows nothing when the shell cannot list them', async () => {
     const bridge: DesktopAppBridge = {
       isSupported: true,

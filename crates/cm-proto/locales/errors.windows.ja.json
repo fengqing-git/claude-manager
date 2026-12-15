@@ -58,5 +58,9 @@
   "desktop_keyring_failed": {
     "title": "Claude Desktop のサインイン情報を守るパスワードを読み書きできませんでした",
     "hint": "Windows 資格情報マネージャーで要求を完了できませんでした。もう一度お試しください。繰り返し発生する場合は、ログファイルを確認してください。"
+  },
+  "presence_unavailable": {
+    "title": "このコンピュータには本人確認の手段がありません",
+    "hint": "オンにするには Windows Hello での本人確認が必要です。「設定 › アカウント › サインイン オプション」で Windows Hello（顔、指紋、PIN）を設定してから、もう一度お試しください。"
   }
 }

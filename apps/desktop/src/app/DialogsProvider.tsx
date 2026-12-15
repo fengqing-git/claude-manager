@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { AccountSettingsSheet } from '@/features/accounts/AccountSettingsSheet';
 import { DeleteAccountDialog } from '@/features/accounts/DeleteAccountDialog';
+import { OpenElsewhereDialog } from '@/features/accounts/desktop/OpenElsewhereDialog';
 import { NewAccountSheet } from '@/features/accounts/NewAccountSheet';
 import { BothSidesDialog } from '@/features/accounts/startChoice/BothSidesDialog';
 import { StartChoiceSheet } from '@/features/accounts/startChoice/StartChoiceSheet';
@@ -120,5 +121,7 @@ function DialogHost({
           proceed={request.proceed}
         />
       );
+    case 'openElsewhere':
+      return <OpenElsewhereDialog {...props} instanceId={request.instanceId} app={request.app} />;
   }
 }

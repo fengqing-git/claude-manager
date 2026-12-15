@@ -1,0 +1,10 @@
+/* One line, clipped on every side: stacked combining marks stay inside their own box. */
+.otherText {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+  overflow-wrap: normal;
+}

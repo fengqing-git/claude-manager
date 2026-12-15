@@ -27,6 +27,7 @@ fn writes_init_with_its_token_and_keeps_the_token_out_of_debug() {
         session: "a".repeat(32),
         files: BTreeMap::from([("plugin.json".to_owned(), "{}".to_owned())]),
         claim: Some("33333333-2222-4333-8444-555555555555".to_owned()),
+        account_plugins: Vec::new(),
     };
     assert_eq!(
         line(&init),
@@ -39,6 +40,24 @@ fn writes_init_with_its_token_and_keeps_the_token_out_of_debug() {
         })
     );
     assert!(!format!("{init:?}").contains("0123456789abcdef"));
+}
+
+#[test]
+fn writes_init_with_the_files_of_account_plugins() {
+    let init = BridgeCommand::Init {
+        token: SecretString::from("0123456789abcdef"),
+        session: "a".repeat(32),
+        files: BTreeMap::new(),
+        claim: None,
+        account_plugins: vec![BTreeMap::from([(
+            "commands/coach.md".to_owned(),
+            "Coach.\n".to_owned(),
+        )])],
+    };
+    assert_eq!(
+        line(&init)["accountPlugins"],
+        json!([{ "commands/coach.md": "Coach.\n" }])
+    );
 }
 
 #[test]

@@ -1,0 +1,63 @@
+.stars {
+  --_star: light-dark(#4b4b50, #d4d4d9);
+  --_empty: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.2));
+  --_size: 11px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  color: var(--_star);
+}
+
+.stars[data-size="tiny"] {
+  --_size: 10px;
+}
+
+.stars[data-size="medium"] {
+  --_size: 14px;
+}
+
+.stars[data-size="large"] {
+  --_size: 18px;
+  gap: 2px;
+}
+
+.star,
+.empty {
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+  fill: currentColor;
+  stroke-width: 0;
+}
+
+.empty {
+  color: var(--_empty);
+}
+
+.part {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+}
+
+.part > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.part > svg + svg {
+  clip-path: inset(0 calc((1 - var(--_share)) * 100%) 0 0);
+}
+
+:dir(rtl) .part > svg + svg {
+  clip-path: inset(0 0 0 calc((1 - var(--_share)) * 100%));
+}
+
+@media (prefers-contrast: more) {
+  .stars {
+    --_empty: light-dark(rgb(0 0 0 / 0.38), rgb(255 255 255 / 0.42));
+  }
+}

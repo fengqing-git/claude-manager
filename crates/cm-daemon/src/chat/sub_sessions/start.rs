@@ -241,6 +241,7 @@ async fn open(
         worktree,
         engine: service.engine_of(instance, &parent.chat.session).await,
         last_engine: service.last_engine_of(instance, &parent.chat.session).await,
+        plugin: None,
     };
     let mut config = RunnerConfig::new(
         LaunchStart::New {

@@ -47,6 +47,26 @@ describe.each([false, true])('terminal image errors on Windows=%s', (windows) =>
   });
 });
 
+describe('requests refused while the background service runs on another computer', () => {
+  it('say so, and where to go instead, rather than calling the request invalid', () => {
+    const error = {
+      code: 'invalid_request' as const,
+      message: 'system.shutdown is left to the app on the computer the background service runs on',
+      params: { reason: 'remote_daemon' },
+    };
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: '连着另一台电脑时不能这样做',
+      hint: '后台服务在另一台电脑上运行。请在那台电脑的 Claude Manager 里操作。',
+    });
+    expect(describeError(error, 'en').title).toBe(
+      'Not available while connected to another computer',
+    );
+    expect(describeError({ ...error, code: 'busy' }, 'en')).toEqual(
+      describeError({ code: 'busy', message: 'hidden' }, 'en'),
+    );
+  });
+});
+
 describe('download errors', () => {
   it('names the base image the daemon calls Linux as the sandbox base image', () => {
     platform.windows = false;
@@ -246,6 +266,74 @@ describe('shared folder errors', () => {
     platform.windows = true;
     expect(describeError(denied('no_permission'), 'en').hint).toContain('Windows');
     platform.windows = false;
+  });
+});
+
+describe('proxies refused for one of their settings', () => {
+  const refused = (params?: Record<string, string>) => ({
+    code: 'proxy_link_invalid' as const,
+    message: 'the proxy configuration is not allowed',
+    ...(params && { params }),
+  });
+
+  it('name the setting to remove', () => {
+    const error = refused({ reason: 'forbidden_setting', setting: 'domainStrategy' });
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: '无法使用这个代理链接',
+      hint: '其中的“domainStrategy”设置不能用：它会影响这台电脑，或不经过代理节点联网。请删掉它，再重新粘贴。',
+    });
+    for (const language of ['en', 'zh-TW', 'ja'] as const) {
+      const text = describeError(error, language);
+      expect(text.title).toBe(describeError(refused(), language).title);
+      expect(text.hint).toContain('domainStrategy');
+    }
+  });
+
+  it('say what to look for when a value or a mask is refused, not the setting', () => {
+    const environment = refused({ reason: 'environment_value', setting: 'address' });
+    expect(describeError(environment, 'zh-CN')).toEqual({
+      title: '无法使用这个代理链接',
+      hint: '“address”的值用了“env:”，会读取这台电脑的环境变量，不能这样写。请改成实际的值，再重新粘贴。',
+    });
+    const mask = refused({ reason: 'forbidden_mask', setting: 'realm' });
+    expect(describeError(mask, 'zh-CN')).toEqual({
+      title: '无法使用这个代理链接',
+      hint: 'finalmask（链接里写作 fm）里类型为“realm”的混淆不能用：它会影响这台电脑，或不经过代理节点联网。请删掉它，再重新粘贴。',
+    });
+    for (const language of ['en', 'zh-TW', 'ja'] as const) {
+      expect(describeError(environment, language).hint).toMatch(/address.*env:/);
+      const { hint } = describeError(mask, language);
+      for (const word of ['finalmask', 'fm', 'realm']) expect(hint).toContain(word);
+    }
+  });
+
+  it('name a saved proxy, whatever it is refused for', () => {
+    const saved = { proxy: 'Tokyo' };
+    for (const language of ['en', 'zh-CN', 'zh-TW', 'ja'] as const) {
+      const text = describeError(refused(saved), language);
+      expect(text.title).toContain('Tokyo');
+      expect(text.hint).toBe(describeError(refused(), language).hint);
+      const repeated = describeError(refused({ ...saved, reason: 'repeated_setting' }), language);
+      expect(repeated.title).toBe(text.title);
+    }
+  });
+
+  it('say that one setting is there twice', () => {
+    for (const language of ['en', 'zh-CN', 'zh-TW', 'ja'] as const) {
+      const { hint } = describeError(refused({ reason: 'repeated_setting' }), language);
+      expect(hint).toContain('Address');
+    }
+  });
+
+  it('keep the general text for any other problem', () => {
+    const general = describeError(refused(), 'en');
+    expect(general.hint).toContain('VLESS');
+    for (const reason of ['forbidden_setting', 'environment_value', 'forbidden_mask']) {
+      expect(describeError(refused({ reason }), 'en')).toEqual(general);
+    }
+    for (const reason of ['something-new', 'constructor']) {
+      expect(describeError(refused({ reason, setting: 'address' }), 'en')).toEqual(general);
+    }
   });
 });
 

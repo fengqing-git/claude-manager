@@ -107,6 +107,7 @@ mod tests {
             at: Timestamp::now(),
             keeps_worktree: false,
             landed_at: None,
+            plugin: None,
         })
     }
 

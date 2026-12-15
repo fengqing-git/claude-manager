@@ -588,6 +588,11 @@ impl CrewLeads {
         LeadSteps::open(&*self.0, goal).await
     }
 
+    /// A plugin opens it (`crew::asker`).
+    pub async fn open_for_plugin(&self, goal: &str) -> Result<(), ApiError> {
+        LeadSteps::open_for_plugin(&*self.0, goal).await
+    }
+
     /// The person has the lead go on in a new conversation.
     pub async fn open_anew(&self, goal: &str) -> Result<(), ApiError> {
         LeadSteps::open_anew(&*self.0, goal).await

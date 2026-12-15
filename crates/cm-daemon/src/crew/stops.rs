@@ -1,5 +1,5 @@
-//! The person stopping a goal, against what its 駕駛員 still does: what it has begun is finished
-//! first, and nothing it asked for before it was stopped begins after.
+//! The person, or a plugin, stopping a goal, against what its 駕駛員 still does: what it has
+//! begun is finished first, and nothing it asked for before it was stopped begins after.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,6 +15,8 @@ pub(super) struct Stops(Mutex<HashMap<String, Arc<Gate>>>);
 struct Gate {
     count: AtomicU64,
     turn: Arc<RwLock<()>>,
+    /// Who stopped it last, when it was not the person: a plugin, as 駕駛員 reads its name.
+    by: Mutex<Option<String>>,
 }
 
 /// One call of a lead's tool, from when it came.
@@ -38,8 +40,10 @@ impl Stops {
     }
 
     /// Nothing more of what was asked before begins; what has begun is done once this is held.
-    pub(super) async fn stop(&self, goal: &str) -> OwnedRwLockWriteGuard<()> {
+    /// `by` names the plugin that stopped it; `None`: the person did.
+    pub(super) async fn stop(&self, goal: &str, by: Option<String>) -> OwnedRwLockWriteGuard<()> {
         let gate = self.gate(goal);
+        *gate.by.lock().unwrap_or_else(PoisonError::into_inner) = by;
         gate.count.fetch_add(1, Ordering::AcqRel);
         Arc::clone(&gate.turn).write_owned().await
     }
@@ -67,12 +71,22 @@ impl Call {
     pub(super) async fn begin(&self) -> Result<OwnedRwLockReadGuard<()>, ApiError> {
         let turn = Arc::clone(&self.gate.turn).read_owned().await;
         if self.gate.count.load(Ordering::Acquire) == self.count {
-            Ok(turn)
-        } else {
-            Err(ApiError::invalid_request(
-                "the person stopped the goal and everything of it: end your turn now",
-            )
-            .with_param("reason", "stopped"))
+            return Ok(turn);
         }
+        let by = self
+            .gate
+            .by
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let message = match by {
+            None => {
+                "the person stopped the goal and everything of it: end your turn now".to_owned()
+            }
+            Some(plugin) => {
+                format!("{plugin} stopped the goal and everything of it: end your turn now")
+            }
+        };
+        Err(ApiError::invalid_request(message).with_param("reason", "stopped"))
     }
 }

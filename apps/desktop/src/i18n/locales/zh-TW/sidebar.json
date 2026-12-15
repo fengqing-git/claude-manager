@@ -13,6 +13,7 @@
       "headless": "背景",
       "headlessWords": "背景對話",
       "phone": "手機",
+      "pluginOpened": "插件「{name}」開的",
       "atTerminal": "在電腦的終端機等你",
       "movedToTerminal": "已轉到電腦的終端機"
     },
@@ -94,6 +95,14 @@
         "title": "對話仍在手機上進行",
         "body": "「{title}」是從手機開始的，關掉分頁不會結束它；在對話列表點它就能再打開。",
         "bodyUntitled": "這段對話是從手機開始的，關掉分頁不會結束它；在對話列表點它就能再打開。",
+        "end": "結束對話"
+      }
+    },
+    "plugin": {
+      "handedBack": {
+        "title": "對話仍由插件「{name}」進行",
+        "body": "「{title}」是插件開的，關掉分頁不會結束它；在對話列表點它就能再打開。",
+        "bodyUntitled": "這段對話是插件開的，關掉分頁不會結束它；在對話列表點它就能再打開。",
         "end": "結束對話"
       }
     }

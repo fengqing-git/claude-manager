@@ -1,0 +1,54 @@
+[package]
+name = "cm-plugin-host"
+description = "Runs one plugin's WebAssembly component for Claude Manager's daemon, inside the operating system's sandbox."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "cm-plugin-host"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+cm-plugin-channel.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["codec"] }
+# Pinned: the plugin host is what stands between a plugin and this computer. 48.x is the LTS
+# line; follow its security releases. No Winch (it cannot do epoch interruption), no GC, no
+# Wasmtime cache of its own.
+wasmtime = { version = "=48.0.11", default-features = false, features = ["async", "call-hook", "component-model", "component-model-async", "cranelift", "parallel-compilation", "runtime", "std"] }
+# Only cli, clocks, random, io and a filesystem without directories are linked (src/link/wasi.rs).
+wasmtime-wasi = { version = "=48.0.11", default-features = false, features = ["p2", "p3"] }
+wasmtime-wasi-io = { version = "=48.0.11", default-features = false, features = ["std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+cm-plugin-channel = { workspace = true, features = ["testing"] }
+pretty_assertions.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "process", "rt", "rt-multi-thread", "sync", "time"] }
+wasmtime = { version = "=48.0.11", default-features = false, features = ["wat"] }
+wat = "1"

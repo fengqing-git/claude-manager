@@ -44,6 +44,9 @@ impl Crew {
                     "a member cannot approve a command",
                 ));
             }
+            CrewSpeaker::Plugin => {
+                return Err(crate::crew::asker::only_the_persons("approves a command"));
+            }
         };
         if params.always && !params.approve {
             return Err(invalid(
@@ -176,6 +179,7 @@ impl Crew {
             answered_by: Some(kept.by.to_owned()),
             created_at: kept.asked_at,
             answered_at: Some(Timestamp::now()),
+            plugin: None,
         };
         let added = self
             .store

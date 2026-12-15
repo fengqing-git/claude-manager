@@ -7,7 +7,7 @@ mod catalog;
 
 use cm_proto::{ApiError, ClaudeLaunchOption, ClaudeLaunchVariable};
 
-pub(crate) use arguments::{Surface, is_session, with_options, with_settings};
+pub(crate) use arguments::{Surface, is_restricted, is_session, with_options, with_settings};
 
 /// The catalog as clients see it (`claude.launchOptions`).
 pub(crate) fn catalog() -> Vec<ClaudeLaunchOption> {

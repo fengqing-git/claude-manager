@@ -55,11 +55,12 @@ describe('the rail by status', () => {
   });
 
   it('calls a stop trouble only when nobody chose it', () => {
-    const stopped = (reason: 'refused' | 'by_you' | 'by_lead' | 'update') =>
+    const stopped = (reason: 'refused' | 'by_you' | 'by_lead' | 'by_plugin' | 'update') =>
       waiting('t1', { state: 'stopped', stop: { reason } });
     expect(isTrouble(stopped('refused'))).toBe(true);
     expect(isTrouble(stopped('by_you'))).toBe(false);
     expect(isTrouble(stopped('by_lead'))).toBe(false);
+    expect(isTrouble(stopped('by_plugin'))).toBe(false);
     expect(isTrouble(stopped('update'))).toBe(false);
     expect(isTrouble(waiting('t1'))).toBe(false);
   });

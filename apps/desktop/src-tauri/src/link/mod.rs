@@ -18,6 +18,7 @@ use cm_proto::{ApiError, ErrorCode, Event, ShutdownParams, Welcome};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::watch;
 
 use self::feed::Feed;
@@ -72,6 +73,9 @@ struct Shared {
     options: ConnectOptions,
     /// The data folder whose daemon may be waiting on the keychain.
     keychain: Option<Paths>,
+    /// The daemon runs on another computer (`CM_REMOTE_DAEMON`), with that computer's accounts:
+    /// the app neither stops nor restarts it, and no page may.
+    is_remote: bool,
     client: watch::Sender<Option<Arc<Client>>>,
     state: watch::Sender<ConnectionState>,
     feed: Mutex<Feed<Channel<InvokeResponseBody>>>,
@@ -84,11 +88,37 @@ struct Shared {
     restarting: AtomicBool,
 }
 
+/// The `reason` of a request refused because the daemon runs on another computer, whose own
+/// app alone may make it; pages explain it by this.
+pub(crate) const REMOTE_REASON: &str = "remote_daemon";
+
+/// Refuses `what` (a method, or what the app was asked to do) while the daemon runs on another
+/// computer.
+pub(crate) fn remote_refusal(what: &str) -> ApiError {
+    ApiError::invalid_request(format!(
+        "{what} is left to the app on the computer the background service runs on"
+    ))
+    .with_param("reason", REMOTE_REASON)
+}
+
+/// Refuses `what` when `app`'s daemon runs on another computer.
+pub(crate) fn refuse_if_remote<R: Runtime>(app: &AppHandle<R>, what: &str) -> Result<(), ApiError> {
+    match app.try_state::<DaemonLink>() {
+        Some(link) if link.is_remote() => Err(remote_refusal(what)),
+        _ => Ok(()),
+    }
+}
+
 impl DaemonLink {
     /// While it cannot connect, the link also checks `keychain`'s folder for a daemon waiting
     /// for the person to allow keychain access, and says so
-    /// ([`ConnectionState::WaitingForKeychain`]).
-    pub(crate) fn new(link_options: ConnectOptions, keychain: Option<Paths>) -> Self {
+    /// ([`ConnectionState::WaitingForKeychain`]). `is_remote`: the daemon runs on another
+    /// computer, which this app never stops it on.
+    pub(crate) fn new(
+        link_options: ConnectOptions,
+        keychain: Option<Paths>,
+        is_remote: bool,
+    ) -> Self {
         let options = ConnectOptions {
             replace: Replace::Never,
             ..link_options.clone()
@@ -98,6 +128,7 @@ impl DaemonLink {
                 link_options,
                 options,
                 keychain,
+                is_remote,
                 client: watch::Sender::new(None),
                 state: watch::Sender::new(ConnectionState::Connecting),
                 feed: Mutex::new(Feed::default()),
@@ -125,6 +156,11 @@ impl DaemonLink {
         &self.shared.options
     }
 
+    /// Whether the daemon runs on another computer (`CM_REMOTE_DAEMON`).
+    pub(crate) fn is_remote(&self) -> bool {
+        self.shared.is_remote
+    }
+
     pub(crate) fn state(&self) -> ConnectionState {
         self.shared.state.borrow().clone()
     }
@@ -138,7 +174,7 @@ impl DaemonLink {
         let client = self.shared.client().await?;
         #[cfg(windows)]
         crate::foreground::lend_to_daemon(client.welcome().pid, method, &params);
-        forward::call(&client, method, params).await
+        forward::call(&client, method, params, self.shared.is_remote).await
     }
 
     pub(crate) async fn call_typed<M: Unary>(
@@ -235,6 +271,9 @@ impl Shared {
     }
 
     fn dispatch(self: &Arc<Self>, event: &Event) {
+        if self.is_remote && forward::event_kept_from_remote(event) {
+            return;
+        }
         match serde_json::to_string(event) {
             Ok(json) => {
                 let reprime = lock(&self.feed).deliver(event, &json.into());
@@ -273,6 +312,11 @@ impl Shared {
     }
 
     async fn stop_daemon(&self) -> Result<(), ApiError> {
+        // One on another computer keeps that computer's accounts running.
+        if self.is_remote {
+            tracing::info!("leaving the background service on the other computer running");
+            return Ok(());
+        }
         // A development build attached to the installed app's service leaves it running.
         if cfg!(debug_assertions)
             && matches!(cm_platform::profile_from_env(), Ok(cm_model::Profile::Prod))

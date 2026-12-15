@@ -47,7 +47,8 @@
       "paused": "コラボレーション、一時停止中",
       "needsYou": "{count, plural, other {コラボレーション、あなた待ち # 件}}",
       "pausedNeedsYou": "{count, plural, other {コラボレーション、一時停止中、あなた待ち # 件}}",
-      "pausedSince": "{time} からコラボを一時停止中"
+      "pausedSince": "{time} からコラボを一時停止中",
+      "pausedSinceByPlugin": "{time} からプラグイン「{name}」によりコラボを一時停止中"
     },
     "pause": {
       "pill": {
@@ -62,6 +63,7 @@
       },
       "banner": {
         "since": "{time} に一時停止",
+        "byPlugin": "{time} にプラグイン「{name}」により一時停止",
         "note": "進捗はそのままで、再開すると止まったところから続きます"
       },
       "toast": {
@@ -127,6 +129,7 @@
         "not_shared": "このフォルダはもう共有フォルダの中にありません。"
       },
       "paused": "すべて一時停止中",
+      "pausedByPlugin": "プラグイン「{name}」によりすべて一時停止中",
       "plain": "パイロットを待っています",
       "lineup": "編成を開く",
       "folders": "プロジェクトのフォルダ",
@@ -198,6 +201,10 @@
         "title": "「{title}」のパイロットは {to} に交代しました",
         "body": "{from}の利用枠が残りわずかになったため、使い切る前に交代しました。"
       }
+    },
+    "plugin": {
+      "named": "プラグイン「{name}」",
+      "unnamed": "プラグイン"
     },
     "anew": {
       "start": "新しい会話で引き継ぐ",
@@ -399,6 +406,7 @@
         "capacity": "「{name}」の枠待ち",
         "capacityBare": "枠の空き待ち",
         "paused": "すべて一時停止中",
+        "pausedByPlugin": "プラグイン「{name}」によりすべて一時停止中",
         "folder": "{name}はまだプロジェクトのフォルダを使えません",
         "plain": "順番待ち"
       },
@@ -415,6 +423,7 @@
         "cannot_start": "起動できません",
         "by_lead": "パイロットが停止",
         "by_you": "あなたが停止",
+        "by_plugin": "プラグイン「{name}」により停止",
         "update": "更新のため停止",
         "plain": "停止"
       },
@@ -688,6 +697,8 @@
       "asking": "あなたの返事待ち",
       "held": "一時停止中",
       "heldNamed": "{name}は一時停止中",
+      "heldByPlugin": "プラグイン「{plugin}」により一時停止中",
+      "heldNamedByPlugin": "{name}はプラグイン「{plugin}」により一時停止中",
       "resting": "休憩中",
       "restingNamed": "{name}は休憩中",
       "restingUntil": "{time} まで休憩",
@@ -787,6 +798,7 @@
         "refused": "プロバイダーがこの会話を拒否しており、このメンバーでは再び拒否されます",
         "cannot_start": "3 回続けて起動できませんでした",
         "by_you": "あなたが止めました",
+        "by_plugin": "プラグイン「{plugin}」が止めました",
         "update": "Claude Manager が更新されました",
         "other": "止められました"
       },
@@ -803,12 +815,15 @@
       "lineupDismissed": "この編成を見送りました",
       "paused": "すべての作業を一時停止しました",
       "resumed": "すべての作業を再開しました",
+      "pausedByPlugin": "プラグイン「{plugin}」がすべての作業を一時停止しました",
+      "resumedByPlugin": "プラグイン「{plugin}」がすべての作業を再開しました",
       "movedIn": "目標「{title}」のパイロットがタスク {count} 件をこの目標に移しました。いまはこの目標のタスクです",
       "jobExited": "バックグラウンド作業が終了コード {code} で終わりました",
       "jobStopped": "バックグラウンド作業が止められました",
       "jobUnknown": "バックグラウンド作業が終わりました。結果は不明です",
       "watchMet": "パイロットが待っていたことが起きました",
       "watchCancelled": "パイロットが待っていたことをあなたが取り消しました",
+      "watchCancelledByPlugin": "パイロットが待っていたことをプラグイン「{plugin}」が取り消しました",
       "watchMissed": "パイロットが待っていたことは時間内に起きませんでした",
       "handInMerged": "プロジェクトのキューが「{title}」をマージしました",
       "handInMergedAs": "プロジェクトのキューが「{title}」をマージしました（コミット {commit}）",

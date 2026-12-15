@@ -1,0 +1,31 @@
+// Copied from crates/cm-api-gen/wit-static by 'just api-gen'. Edit it there.
+
+/// The plugin's own pages in the app, by the `id` the manifest gives each of them.
+interface ui {
+  use errors.{api-error};
+
+  enum color-scheme {
+    light,
+    dark,
+  }
+
+  /// Shows a page, as if the person had opened it.
+  ///
+  /// Needs `ui`.
+  open: async func(page: string) -> result<_, api-error>;
+
+  /// Sends JSON text to a page. It is lost when the page is not open.
+  ///
+  /// Needs `ui`.
+  post-message: async func(page: string, json: string) -> result<_, api-error>;
+
+  /// The colours the app shows now.
+  ///
+  /// Needs `ui`.
+  theme: async func() -> result<color-scheme, api-error>;
+
+  /// The language the app shows now, such as `zh-TW`.
+  ///
+  /// Needs `ui`.
+  locale: async func() -> result<string, api-error>;
+}

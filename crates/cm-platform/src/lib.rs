@@ -3,6 +3,7 @@
 mod account_policy;
 #[cfg_attr(windows, path = "windows/app.rs")]
 mod app;
+mod appearance;
 #[cfg(windows)]
 #[path = "windows/atomic_file.rs"]
 mod atomic_file;
@@ -84,6 +85,7 @@ pub use account_policy::{
 #[cfg(windows)]
 pub use app::installed_app_dir;
 pub use app::{OpenAppError, open_app};
+pub use appearance::system_prefers_dark;
 #[cfg(windows)]
 pub use atomic_file::WindowsAtomicFile;
 pub use bounded::CommandError;
@@ -119,7 +121,9 @@ pub use machine::{
 pub use machine::{whpx_irqchip_features, whpx_memory_features};
 pub use open_files::{OpenFileCount, OpenFileHolder, open_file_count, open_file_holders};
 pub use os_version::os_version;
-pub use overrides::{EnvOverride, env_override, is_installed_app, warn_about_ignored_overrides};
+pub use overrides::{
+    EnvOverride, env_override, is_installed_app, is_remote_daemon, warn_about_ignored_overrides,
+};
 #[cfg(windows)]
 pub use paths::create_private_dir_new;
 pub use paths::{Paths, PathsError, create_private_dir, profile_from_env, without_verbatim_prefix};

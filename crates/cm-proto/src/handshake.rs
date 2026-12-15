@@ -18,6 +18,10 @@ pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 pub enum ClientKind {
     Cli,
     Gui,
+    /// A plugin's program, through its own channel (`docs/plugins.md`): never the person, never
+    /// the app's windows. No hello can claim it, and it is never sent.
+    #[serde(skip)]
+    Plugin,
 }
 
 /// `{"hello":{"protocol":1,"client":"cli","version":"0.1.0"}}`

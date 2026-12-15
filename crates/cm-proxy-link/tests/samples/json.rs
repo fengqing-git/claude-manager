@@ -71,6 +71,38 @@ pub fn pasted_json() -> Vec<Sample> {
         }
         .sample(),
         Core {
+            case: "vless over xhttp under its old name, downloading from another server",
+            input: format!(
+                r#"{{"protocol":"vless","tag":"split","settings":{{"address":"up.example.com",
+                   "port":443,"id":"{UUID}","encryption":"none"}},
+                   "streamSettings":{{"network":"splithttp","security":"tls",
+                     "splithttpSettings":{{"path":"/xh","downloadSettings":{{
+                       "address":"down.example.com","port":443,"method":"splithttp","security":"tls",
+                       "splithttpSettings":{{"path":"/xh"}}}}}}}}}}"#
+            ),
+            protocol: Vless,
+            address: ("up.example.com", 443),
+            detail: Some("XHTTP · TLS"),
+            name: Some("split"),
+            fragment: single(json!({
+                "protocol": "vless", "tag": "proxy",
+                "settings": {
+                    "address": "up.example.com", "port": 443, "id": UUID, "encryption": "none",
+                },
+                "streamSettings": {
+                    "network": "splithttp", "security": "tls",
+                    "splithttpSettings": {
+                        "path": "/xh",
+                        "downloadSettings": {
+                            "address": "down.example.com", "port": 443, "method": "splithttp",
+                            "security": "tls", "splithttpSettings": { "path": "/xh" },
+                        },
+                    },
+                },
+            })),
+        }
+        .sample(),
+        Core {
             case: "wireguard outbound with remote dns",
             input: format!(
                 r#"{{"protocol":"wireguard","tag":"wg","settings":{{"secretKey":"{WG_PRIVATE}",

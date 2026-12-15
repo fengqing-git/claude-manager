@@ -1,0 +1,66 @@
+.about {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 68ch;
+  padding: 0 4px;
+}
+
+.description {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* The reader's own root: the page's callout size rather than a chat's. */
+.description > div {
+  gap: 10px;
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+}
+
+.description[data-clamped] {
+  max-height: var(--_clamp);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: -4px;
+  padding: 0;
+  border: 0;
+  font: var(--weight-medium) var(--text-body) / var(--leading-body) var(--font-ui);
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.more svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.more[data-hovered] {
+  text-decoration: underline;
+}
+
+.requirement {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.requirement svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}

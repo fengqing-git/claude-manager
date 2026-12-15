@@ -92,8 +92,13 @@ export function groupOf(task: CrewTask): RailGroupId | null {
   }
 }
 
-/** Stops someone chose, which are no trouble. */
-const CHOSEN_STOPS: ReadonlySet<CrewStopReason> = new Set(['by_you', 'by_lead', 'update']);
+/** Stops someone chose, which are no trouble: the person, 駕駛員, a plugin, an update. */
+const CHOSEN_STOPS: ReadonlySet<CrewStopReason> = new Set([
+  'by_you',
+  'by_lead',
+  'by_plugin',
+  'update',
+]);
 
 /** Stopped because something went wrong. */
 export function isTrouble(task: CrewTask): boolean {

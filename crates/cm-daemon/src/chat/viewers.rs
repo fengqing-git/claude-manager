@@ -32,6 +32,9 @@ pub(crate) enum ViewerOrigin {
     },
     /// A paired phone, by its id.
     Phone { phone: String },
+    /// A plugin, by its own calls: it starts and drives only the conversations it opened, which
+    /// the engine treats as a phone's (`crate::chat::plugin_chats`).
+    Plugin { plugin: Arc<cm_proto::PluginActor> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,10 +121,31 @@ impl Viewer {
         }
     }
 
+    /// A plugin, with what its connection was given.
+    pub(crate) fn plugin(
+        plugin: Arc<cm_proto::PluginActor>,
+        capabilities: Vec<Capability>,
+    ) -> Self {
+        Self {
+            id: format!("plugin-{}", plugin.id),
+            name: Some(plugin.name.clone()),
+            origin: ViewerOrigin::Plugin { plugin },
+            capabilities,
+        }
+    }
+
     pub(crate) fn kind(&self) -> ViewerKind {
         match self.origin {
             ViewerOrigin::Desktop { .. } => ViewerKind::Desktop,
-            ViewerOrigin::Phone { .. } => ViewerKind::Phone,
+            ViewerOrigin::Phone { .. } | ViewerOrigin::Plugin { .. } => ViewerKind::Phone,
+        }
+    }
+
+    /// The plugin this viewer is, if it is one.
+    pub(crate) fn as_plugin(&self) -> Option<&Arc<cm_proto::PluginActor>> {
+        match &self.origin {
+            ViewerOrigin::Plugin { plugin } => Some(plugin),
+            _ => None,
         }
     }
 

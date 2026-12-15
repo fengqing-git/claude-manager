@@ -1,0 +1,7 @@
+/* While the other side quits: quieter than the question, and in no hurry to arrive. */
+.wait {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}

@@ -7,6 +7,7 @@ import { StatusLine } from '@/features/claudeChat/StatusLine';
 import { useKeptRows } from '@/features/claudeChat/transcript/keptRows';
 import type { Row } from '@/features/claudeChat/transcript/rows';
 import { showEarlier } from '@/features/claudeChat/viewer/daemonWatch';
+import { pluginWords } from '@/features/plugins/pluginWords';
 import type { CrewTask } from '@/ipc/types';
 import { TranscriptSkeleton } from '../chat/ConversationSkeleton';
 import { LeadQueue } from '../chat/LeadQueue';
@@ -38,17 +39,27 @@ export function TaskChat({
   const rows = useKeptRows(items);
   const isLive = task.chat !== undefined;
   // What 駕駛員 asked for opens it, and what it says later is framed: its words, not the person's.
+  // A plugin's words are marked as that plugin's, and go under its name.
   const first = hasEarlier ? undefined : rows[0]?.id;
   const renderRow = useCallback(
     (row: Row) => {
       if (row.kind !== 'user') return undefined;
-      const text = leadWords(row.text) ?? (row.id === first ? row.text : null);
+      const said = pluginWords(row.text);
+      const text = said?.text ?? leadWords(row.text) ?? (row.id === first ? row.text : null);
       if (text === null) return undefined;
+      const from = said ? 'plugin' : 'leader';
       return (
         <MessageRow
           id={row.id}
           name={task.workerName}
-          message={{ kind: 'message', from: 'leader', text, images: [], delivery: null }}
+          message={{
+            kind: 'message',
+            from,
+            ...(said ? { plugin: said.plugin } : {}),
+            text,
+            images: [],
+            delivery: null,
+          }}
         />
       );
     },

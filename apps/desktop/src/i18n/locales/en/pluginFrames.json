@@ -1,0 +1,54 @@
+{
+  "pluginFrames": {
+    "loading": "Loading…",
+    "reload": "Reload",
+    "untitled": "Plugin",
+    "frameTitle": "{plugin}: {page}",
+    "missing": {
+      "title": "This page isn’t available",
+      "body": "The plugin may have been removed, or its new version no longer has this page."
+    },
+    "disabled": {
+      "title": "This plugin is turned off",
+      "body": "Turn the plugin on to see this page here."
+    },
+    "blocked": {
+      "title": "This plugin was blocked",
+      "body": "To keep your computer safe, Claude Manager no longer runs it.",
+      "reason": "Reason"
+    },
+    "stopped": "The plugin isn’t running",
+    "crashed": {
+      "title": "The plugin ran into a problem",
+      "body": "Its program stopped. Turn it off and on again, or update it, then try again."
+    },
+    "timeout": {
+      "title": "The page didn’t respond",
+      "body": "The plugin’s page didn’t connect to Claude Manager in time."
+    },
+    "left": {
+      "title": "The page was stopped",
+      "body": "The plugin’s page tried to go to another address, so it was stopped to keep you safe."
+    },
+    "newerApp": {
+      "title": "Claude Manager needs an update",
+      "body": "This plugin’s page needs a newer version of Claude Manager."
+    },
+    "loadFailed": "The page couldn’t load",
+    "sidebarHeading": "Plugins",
+    "opensWindow": "Opens in its own window",
+    "blockedMark": "Blocked",
+    "failedMark": "Problem",
+    "settingsEmpty": {
+      "title": "No plugin settings",
+      "body": "Plugins that have settings show them here."
+    },
+    "panelTabs": "Side panel",
+    "crewTab": "Tasks",
+    "toolbarButton": "{page} ({plugin})",
+    "disconnected": {
+      "title": "Lost the connection to the background service",
+      "body": "The page comes back once it reconnects."
+    }
+  }
+}

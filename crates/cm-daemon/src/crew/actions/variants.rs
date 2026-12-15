@@ -287,6 +287,7 @@ mod tests {
             at: Timestamp::UNIX_EPOCH,
             keeps_worktree: false,
             landed_at: None,
+            plugin: None,
         });
         task
     }

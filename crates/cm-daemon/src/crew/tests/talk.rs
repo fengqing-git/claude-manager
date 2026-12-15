@@ -15,7 +15,7 @@ use crate::crew::engine::{End, Input, Output, Start};
 async fn send(fixture: &Fixture, task: &str, text: &str, interrupt: bool) -> cm_proto::CrewSent {
     fixture
         .crew
-        .send(task, CrewSpeaker::You, text, &[], interrupt)
+        .send(task, &crate::crew::actions::By::You, text, &[], interrupt)
         .await
         .unwrap()
 }
@@ -456,7 +456,7 @@ async fn pictures_go_with_the_message_and_stay_until_it_is_read() {
         .crew
         .send(
             &task,
-            CrewSpeaker::You,
+            &crate::crew::actions::By::You,
             "see",
             std::slice::from_ref(&added.id),
             false,
@@ -474,7 +474,13 @@ async fn pictures_go_with_the_message_and_stay_until_it_is_read() {
     }
     let again = fixture
         .crew
-        .send(&task, CrewSpeaker::You, "see", &[added.id], false)
+        .send(
+            &task,
+            &crate::crew::actions::By::You,
+            "see",
+            &[added.id],
+            false,
+        )
         .await
         .unwrap_err();
     assert!(

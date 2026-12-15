@@ -1,0 +1,109 @@
+.picker {
+  display: grid;
+  gap: 6px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-semibold);
+}
+
+.all {
+  padding: 0;
+  border: 0;
+  font: var(--weight-medium) var(--text-secondary) / var(--leading-secondary) var(--font-ui);
+  color: var(--color-link);
+  background: none;
+}
+
+.all[data-hovered] {
+  text-decoration: underline;
+}
+
+.rows {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-pane));
+  box-shadow: var(--group-shadow, inset 0 0 0 0.5px var(--glass-edge), var(--shadow-list));
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 14px;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+/* The checkbox's own label span takes the rest of the row. */
+.row > span:last-child,
+.row > span:last-child > span {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.row[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.row[data-hovered] {
+  background: var(--color-row-hover, var(--color-fill-hover));
+}
+
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 40px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.account {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.footnote {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}

@@ -947,6 +947,15 @@
       "switchedOff": "“{name}” can no longer use the terminal",
       "switchedOffHint": "To allow it again, turn on Use the terminal in Settings › Phones."
     },
+    "plugin": {
+      "says": "Plugin “{name}” says",
+      "fixed": "A conversation a plugin opened keeps the model, effort and permission mode it started with.",
+      "model": "Model: {model}",
+      "mode": "Permission mode: {mode}",
+      "opened": "A conversation plugin “{name}” opened",
+      "openedNote": "Here Claude can only read this folder’s files and talk with you. It cannot change files, run commands or reach the network.",
+      "yours": "This conversation is yours now: the plugin can’t read what you type."
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "Something went wrong running this conversation. Reconnecting…",

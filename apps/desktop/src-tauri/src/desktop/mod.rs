@@ -8,11 +8,13 @@
 mod bucket;
 mod caret;
 pub(crate) mod commands;
+pub(crate) mod elsewhere;
 mod engine;
 mod files;
 mod frame_stats;
 mod frames;
 mod gate;
+pub(crate) mod guest;
 #[cfg(target_os = "macos")]
 pub(crate) mod helper;
 mod host_clipboard;
@@ -22,6 +24,7 @@ mod input;
 mod native;
 mod open_path;
 mod outbox;
+pub(crate) mod pages;
 pub(crate) mod picker;
 mod scale;
 mod session;
@@ -35,6 +38,7 @@ pub(crate) mod wanted;
 
 use tauri::{AppHandle, Manager, Runtime};
 
+pub(crate) use self::elsewhere::PendingPages;
 pub(crate) use self::icon_store::DesktopIcons;
 pub(crate) use self::native::is_desktop_window;
 pub(crate) use self::sessions::DesktopSessions;
@@ -122,13 +126,20 @@ pub(crate) fn open_relaunched(app: &AppHandle, args: &[String]) -> bool {
         ) else {
             return;
         };
+        if !key.app.is_claude()
+            && let Some(pages) = app.try_state::<PendingPages>()
+        {
+            // Chrome alone: a page that waited for it is not wanted any more.
+            pages.forget(key.instance);
+        }
         // Right after the app was closed its session may still be ending; the click on the
         // pinned icon waits for it rather than being lost.
         if let Err(error) = sessions.open_once_over(&app, &link, key).await {
             tracing::info!(app = %key.app, code = %error.code, "a pinned desktop app did not open");
             // Google Chrome has no line under its account: the main window says why it did not
-            // open (for one, when the accounts' browser is no longer Google Chrome).
-            if !key.app.is_claude() {
+            // open (for one, when the accounts' browser is no longer Google Chrome). Open in
+            // another app, either app is the person's to move here there.
+            if !key.app.is_claude() || elsewhere::is_marked(&error) {
                 crate::window::reveal(&app);
             }
         }

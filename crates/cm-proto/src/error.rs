@@ -230,6 +230,55 @@ error_codes! {
     /// The password of Claude Desktop's keyring could not be read from this computer's
     /// keychain or saved there.
     DesktopKeyringFailed = "desktop_keyring_failed",
+    /// Not in this version of the app yet: a method still to come, or installing from the
+    /// store in a build that does not carry the store's key.
+    Unavailable = "unavailable",
+    /// The plugin store is not open to the signed-in person.
+    StoreClosed = "store_closed",
+    /// The store's staff stopped the signed-in person commenting, rating and reporting until
+    /// `until`, when there is one.
+    Muted = "muted",
+    /// The store's staff suspended the signed-in person: no commenting, rating, reporting or
+    /// applying to be a developer until `until`, when there is one.
+    StoreSuspended = "store_suspended",
+    /// The plugin was taken off the store (`reason`: `delisted`, `disabled` or `deleted`).
+    PluginUnavailable = "plugin_unavailable",
+    /// Its publisher is working on the plugin: only people who have it installed get it now.
+    PluginMaintenance = "plugin_maintenance",
+    /// Only people who installed a plugin once may rate it.
+    PluginNotInstalled = "plugin_not_installed",
+    /// A plugin's package failed its checks (`reason`), so nothing was installed.
+    PluginPackageInvalid = "plugin_package_invalid",
+    /// The store's blocklist stops this plugin or version.
+    PluginBlocked = "plugin_blocked",
+    /// The plugin needs a newer version of the app (`minimum`).
+    PluginNeedsNewerApp = "plugin_needs_newer_app",
+    /// The plugin has no program for this kind of computer.
+    PluginUnsupported = "plugin_unsupported",
+    /// The plugin did not start once installed, updated, restored or turned on; what was
+    /// there before is back (`reason` for the log).
+    PluginStartFailed = "plugin_start_failed",
+    /// Developer mode is only for developers at the store (`reason`: `signedOut`, `checking`,
+    /// `unknown` when the store could not be asked, `notDeveloper`, `suspended`).
+    NotDeveloper = "not_developer",
+    /// Developer mode is off on this computer.
+    DeveloperModeOff = "developer_mode_off",
+    /// This computer has nothing the system can verify the person with (no login password on
+    /// macOS, Windows Hello not set up), so what needs it stays off.
+    PresenceUnavailable = "presence_unavailable",
+    /// A plugin's conversation stopped at Claude Code's question whether to trust its folder,
+    /// which only the person answers: it ended. Opening the folder once in an ordinary
+    /// conversation and trusting it there lets a plugin's start it.
+    FolderNotTrusted = "folder_not_trusted",
+    /// An application to be a developer at the store is already waiting for its staff.
+    ApplicationPending = "application_pending",
+    /// The signed-in person is a developer at the store already.
+    AlreadyDeveloper = "already_developer",
+    /// The store suspended the signed-in person as a developer: they can read what is theirs
+    /// but not change it.
+    DeveloperSuspended = "developer_suspended",
+    /// The developer has as many developer keys in use as the store allows (`limit`).
+    TooManyKeys = "too_many_keys",
     /// Voice input lacks a setting or key (`part`: `asr` or `llm`; `field`: `key`, `model` or
     /// `address`).
     VoiceNotConfigured = "voice_not_configured",

@@ -24,6 +24,15 @@ pub enum LinkError {
     Credentials,
     #[error("the proxy configuration is not allowed: {0}")]
     Forbidden(String),
+    /// The setting whose value is written as `env:NAME`.
+    #[error("the proxy configuration takes a value from the environment: {0}")]
+    Environment(&'static str),
+    /// The `type` of a mask in `finalmask`.
+    #[error("the proxy configuration has a mask that is not allowed: {0}")]
+    Mask(&'static str),
+    /// Under names that Xray takes for the same one, such as `address` and `Address`.
+    #[error("the proxy configuration gives a setting twice: {0}")]
+    Repeated(String),
 }
 
 impl LinkError {
@@ -33,6 +42,15 @@ impl LinkError {
 
     pub(crate) fn forbidden(name: &str) -> Self {
         Self::Forbidden(name.to_owned())
+    }
+
+    /// The setting that has to go, when the fragment is refused for one.
+    pub fn forbidden_setting(&self) -> Option<&str> {
+        match self {
+            // Anything else refused is described in words, such as "hop loop".
+            Self::Forbidden(name) if !name.contains(' ') => Some(name),
+            _ => None,
+        }
     }
 }
 
@@ -57,7 +75,7 @@ pub(crate) const CONFIG_KEYS: &[&str] = &[
     "api",
     "stats",
     "reverse",
-    "fakedns",
+    "fakeDns",
     "observatory",
     "burstObservatory",
     "transport",

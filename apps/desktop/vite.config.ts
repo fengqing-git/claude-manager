@@ -52,6 +52,8 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         desktop: fileURLToPath(new URL('./desktop.html', import.meta.url)),
+        // A plugin's page in a window of its own.
+        plugin: fileURLToPath(new URL('./plugin.html', import.meta.url)),
         capsule: fileURLToPath(new URL('./capsule.html', import.meta.url)),
       },
     },

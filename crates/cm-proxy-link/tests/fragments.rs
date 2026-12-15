@@ -4,7 +4,7 @@
 mod samples;
 mod support;
 
-use cm_proxy_link::{CoreSpec, LinkError};
+use cm_proxy_link::{CoreSpec, LinkError, parse};
 use samples::{UUID, WG_PRIVATE, WG_PUBLIC};
 use support::{assert_refused, forbidden, unsupported};
 
@@ -141,7 +141,7 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
                 "",
                 r#","finalmask":{"udp":[{"type":"realm","settings":{}}]}"#,
             ),
-            forbidden("realm"),
+            LinkError::Mask("realm"),
         ),
         (
             vless(
@@ -149,7 +149,15 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
                 "",
                 r#","finalmask":{"udp":[{"type":"xdns","settings":{}}]}"#,
             ),
-            forbidden("xdns"),
+            LinkError::Mask("xdns"),
+        ),
+        (
+            vless(
+                "",
+                "",
+                r#","finalmask":{"udp":[{"type":"noise","settings":{"script":"/tmp/n.lua"}}]}"#,
+            ),
+            forbidden("script"),
         ),
         (
             vless("", "", r#","address":"other.example.com""#),
@@ -165,7 +173,7 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
         ),
         (
             vless("", "", "").replace(r#""n.example.com""#, r#""env:HOME""#),
-            forbidden("env"),
+            LinkError::Environment("address"),
         ),
         (
             vless("", "", "").replace(r#","security":"tls""#, ""),
@@ -212,6 +220,76 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
             LinkError::TooLong,
         ),
     ]);
+}
+
+#[test]
+fn the_download_connection_of_xhttp_has_to_be_xhttp_too() {
+    let node = |download: &str| {
+        let xhttp = format!(r#"{{"extra":{{"downloadSettings":{download}}}}}"#);
+        vless(
+            "",
+            "",
+            &format!(r#","network":"xhttp","xhttpSettings":{xhttp}"#),
+        )
+    };
+    let refuses = |error: LinkError, downloads: &[&str]| {
+        for download in downloads {
+            assert_refused(&[(node(download), error.clone())]);
+        }
+    };
+    refuses(
+        unsupported("downloadSettings.network"),
+        &[
+            r#"{"address":"d.example.com","network":"raw"}"#,
+            r#"{"address":"d.example.com","network":"ws"}"#,
+            r#"{"address":"d.example.com","network":"xdrive"}"#,
+            r#"{"address":"d.example.com","network":["xhttp"]}"#,
+            r#"{"address":"d.example.com","network":"ws","method":"xhttp"}"#,
+        ],
+    );
+    refuses(
+        unsupported("downloadSettings.method"),
+        &[
+            r#"{"address":"d.example.com","method":"raw"}"#,
+            r#"{"address":"d.example.com","network":"xhttp","method":"masque"}"#,
+        ],
+    );
+    refuses(
+        unsupported("downloadSettings.security"),
+        &[
+            r#"{"address":"d.example.com","network":"xhttp","security":"xtls"}"#,
+            r#"{"address":"d.example.com","network":"xhttp","security":"other"}"#,
+            r#"{"address":"d.example.com","network":"xhttp","security":true}"#,
+        ],
+    );
+    refuses(
+        LinkError::Missing("downloadSettings.network"),
+        &[
+            "{}",
+            r#"{"address":"d.example.com"}"#,
+            r#"{"address":"d.example.com","network":null}"#,
+        ],
+    );
+    refuses(
+        LinkError::Missing("downloadSettings.address"),
+        &[
+            r#"{"network":"xhttp"}"#,
+            r#"{"network":"xhttp","address":null}"#,
+        ],
+    );
+    for download in [
+        r#"{"address":"d.example.com","network":"xhttp"}"#,
+        r#"{"address":"d.example.com","network":"splithttp","security":""}"#,
+        r#"{"address":"d.example.com","network":"XHTTP","security":"TLS"}"#,
+        r#"{"address":"d.example.com","method":"xhttp","security":"none"}"#,
+        r#"{"address":"d.example.com","method":"SplitHTTP","security":"tls"}"#,
+        r#"{"address":"d.example.com","network":"xhttp","security":"reality"}"#,
+        r#"{"address":"d.example.com","network":"xhttp","method":null,"security":null}"#,
+        "null",
+    ] {
+        let parsed = parse(&node(download));
+        assert!(parsed.is_ok(), "{download}: {parsed:?}");
+    }
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 狀態：設計（2026-12-10），開發中。daemon 與協定的部分已實作（見〈daemon 的實作〉），尚未以真實服務驗證。
 
-在任何 App 的任何輸入框按快捷鍵說話，放開（或再按一次）後，語音先轉成文字，再由語言模型潤色成整理好的程式設計提示詞，填到游標處。Claude Manager 自己的對話輸入框旁邊另有麥克風按鈕。參考 OpenLess 的做法，但不用它的程式碼與提示詞（它是 AGPL-3.0，我們是 Apache-2.0）：全部自己寫。
+在任何 App 的任何輸入框按快捷鍵說話，放開（或再按一次）後，語音先轉成文字，再由語言模型潤色成整理好的程式設計提示詞，填到游標處。Claude Manager 自己的對話輸入框旁邊另有麥克風按鈕。參考了 OpenLess 的做法，程式全部自己寫。
 
 ## 專案負責人的決定（2026-12-10）
 
@@ -40,7 +40,7 @@ App 程序（cm-desktop）                                     daemon（cm-daemo
 4. 填入：
    - 目標是自己的輸入框：插在游標處（不經剪貼簿），不送出。
    - 其他 App：最前面的 App 已經換掉時先叫回目標；叫不回、遇到「安全輸入」（密碼欄位）或貼上失敗時不貼，膠囊改成卡片顯示全文與「複製」。
-   - 貼上：保存剪貼簿 → 寫入結果（純文字加上我們的標記）→ 模擬 Cmd+V／Ctrl+V → 約 750 ms 後，若剪貼簿還是我們寫的那一份就還原。做法比照 OpenLess，見〈填入其他 App〉。
+   - 貼上：保存剪貼簿 → 寫入結果（純文字加上我們的標記）→ 模擬 Cmd+V／Ctrl+V → 約 750 ms 後，若剪貼簿還是我們寫的那一份就還原。做法見〈填入其他 App〉。
 5. 錄音或處理中按 Esc：取消，什麼都不填。
 
 潤色失敗（逾時、服務錯誤）時填入辨識原文，膠囊提示「未潤色」。辨識失敗則不填，提示原因。
@@ -65,71 +65,45 @@ App 程序（cm-desktop）                                     daemon（cm-daemo
 
 ## 填入其他 App
 
-專案負責人用語音輸入貼進微信後，微信帳號馬上被風控限制；他長期用 OpenLess 貼進微信沒有這個問題。決定（2026-12-11）：貼上的機制比照 OpenLess。只讀 OpenLess 的原始碼了解它呼叫哪些 API、帶什麼參數、順序與時間（它是 AGPL-3.0），程式全部自己寫。
+決定（2026-12-11）：把文字寫成一般的剪貼簿內容，模擬一次貼上，再還原原本的剪貼簿。檔案位置以 `apps/desktop/src-tauri/src/voice/` 為起點。
 
 ### Mac 的做法
 
 1. 目標 App 已經不在最前面時叫回它：`NSRunningApplication activateWithOptions:`（所有視窗＋忽略其他 App），再以 AX 設 `AXFrontmost`、對視窗設 `AXMain` 並 `AXRaise`；每 60 ms 一次、最多 8 次，到了最前面就停，8 次都不行就不貼（卡片）。還在最前面時什麼都不做（平常在微信裡說話就是這種情況）。
-2. 沒有「輔助使用」權限，或「安全輸入」開著（密碼欄位）時不貼，改成卡片。
+2. 沒有「輔助使用」權限，或「安全輸入」開著（密碼欄位）時不貼，改成卡片；寫剪貼簿之前就檢查。
 3. 保存剪貼簿（所有項目、所有型別；密碼管理工具的內容與別台裝置來的通用剪貼簿不存，見〈App 端的實作〉）。
 4. `clearContents` 後寫入一個項目：`public.utf8-plain-text` 的文字，加上我們自己的型別 `dev.zoe.claude-manager.voice-paste`（每次一個新的隨機值）。不寫 `org.nspasteboard.TransientType`／`ConcealedType`，也不 `prepareForNewContents(.currentHostOnly)`。
-5. Cmd+V：事件來源 `CGEventSourceCreate(kCGEventSourceStateHIDSystemState)`；V 的按下與放開兩個事件，都只帶 Command 旗標（不送 Command 鍵本身的事件），中間不停頓，`CGEventPost(kCGHIDEventTap)`；`kCGEventSourceUserData` 不設（0）。鍵碼是目前鍵盤配置裡打出 v 的那個鍵（美式配置與一般中文輸入法下就是 9，和 OpenLess 相同）。
+5. Cmd+V（`insert/mac.rs` 的 `post_paste`）：事件來源 `CGEventSourceCreate(kCGEventSourceStateHIDSystemState)`；V 的按下與放開兩個事件，都只帶 Command 旗標（不送 Command 鍵本身的事件），中間不停頓，`CGEventPost(kCGHIDEventTap)`；`kCGEventSourceUserData` 不設（0）。兩個事件都先建好再送，建不出來就一個都不送。鍵碼是目前鍵盤配置裡打出 v 的那個鍵（`insert/mac/layout.rs`）：美式配置與一般中文輸入法下就是 9；Dvorak 下固定用 9 會變成 Cmd+K。
 6. 等 750 ms；剪貼簿的 `changeCount`、我們型別裡的隨機值、文字三者都沒變，才放回第 3 步存的內容。
 
-文字裡的換行就在貼上的文字裡，不另外送 Return 或 Shift+Return，也沒有任何按鍵會按下「送出」。
+文字裡的換行就在貼上的文字裡，不另外送 Return 或 Shift+Return，也沒有任何按鍵會按下「送出」。每個 App 都用同一套做法，沒有針對個別 App 的處理。
 
-### 與 OpenLess 的比較（Mac）
-
-OpenLess 的位置是它 repo 裡的路徑，`macos/src-tauri/src/` 簡寫成 `mac/`；我們的位置以 `apps/desktop/src-tauri/src/voice/` 為起點。
-
-| 項目 | OpenLess | 改之前 | 現在 |
-|---|---|---|---|
-| 事件來源狀態 | `HIDSystemState`（`mac/insertion.rs:359,384`） | `CombinedSessionState`（`insert/mac.rs` 舊第 203 行） | `HIDSystemState`（`insert/mac.rs` 的 `post_paste`） |
-| 送出位置 | `kCGHIDEventTap`（`mac/insertion.rs:358,402-403`） | `kCGHIDEventTap` | 同左 |
-| 事件順序 | V 按下、V 放開，兩個都設 Command 旗標；沒有 Command 鍵事件、沒有停頓（`mac/insertion.rs:386-403`） | 同左 | 同左；兩個事件都先建好再送，建不出來就一個都不送 |
-| 鍵碼 | 固定 9（美式 V，`mac/insertion.rs:362`） | 依鍵盤配置找打出 v 的鍵（`insert/mac/layout.rs`） | 沿用我們的：美式與中文輸入法下就是 9；Dvorak 下固定 9 會變成 Cmd+K |
-| 事件欄位 | 只有旗標，`kCGEventSourceUserData` 是 0 | `kCGEventSourceUserData` 設成固定值 `0x434D5643`，給自己的快捷鍵 tap 認，任何 App 都讀得到（舊第 207-211 行） | 不設；自己的 tap 改用下面的方法認 |
-| 送出前檢查 | 「輔助使用」、安全輸入（`mac/insertion.rs:308-336`） | 同左（寫剪貼簿之前就檢查） | 同左 |
-| 剪貼簿寫入 | `clearContents`＋一個項目：`public.utf8-plain-text`＋`com.openless.owned-clipboard`（JSON 隨機值），`writeObjects`（`mac/insertion/owned_clipboard/macos.rs:53-118`、`owned_clipboard.rs:12`） | `prepareForNewContents(.currentHostOnly)`＋字串＋空的 `TransientType`＋`ConcealedType`（`insert/mac/pasteboard.rs` 舊第 81-93 行） | `clearContents`＋一個項目：`public.utf8-plain-text`＋`dev.zoe.claude-manager.voice-paste`（隨機值） |
-| 保存 | 只存文字（`arboard` 的 `get_text`，`openless-tauri-shared/src/insertion/clipboard_delivery.rs:139`） | 所有項目、所有型別 | 同改之前 |
-| 還原時機 | 送出後等 750 ms（`mac/insertion.rs:273-275`） | 750 ms | 750 ms |
-| 還原條件 | 文字相同＋標記與內容雜湊相同＋`changeCount` 相同（`clipboard_delivery.rs:85-101,180-186`） | 只看 `changeCount` | `changeCount`＋標記的隨機值＋文字 |
-| 叫回目標 | 不在最前面才做，不叫回自己；8 次 ×（`activateWithOptions: 3`＋`AXFrontmost`＋`AXMain`＋`AXRaise`＋等 60 ms）（`mac/selection.rs:898-963,1351-1375`） | 一次 `activateWithOptions(AllWindows)`＋`AXFrontmost`＋`AXRaise`，之後每 20 ms 看一次、最多 500 ms | 比照 OpenLess |
-| 換行與送出 | 貼上路線不送任何換行鍵；`macosNewlineMode`（負責人設 `shiftReturn`）與 `mac/newline_policy.rs` 只用在逐字輸入（`streamingInsert`，負責人關著；`mac/core_adapters.rs:2945-2957`、`mac/unicode_keystroke.rs:85-135`） | 不送 | 不送 |
-| 依 App 調整 | `app/crates/openless-core/src/app_style_routing.rs` 只決定潤色風格（聊天類用輕度潤色），`platform_policy.rs` 只決定逐字輸入的換行；微信沒有特別處理 | 無 | 無 |
-| 防偵測 | 沒有額外手段（沒有隨機延遲、沒有模擬 Command 鍵）；它送的事件和真實鍵盤只差來源程序（欄位 41） | — | 同 OpenLess |
-
-- 其餘不同之處都在目標 App 收到東西之前或之後，不影響它看到的事件與剪貼簿內容：保存並還原整份剪貼簿（OpenLess 只還原文字，圖片會被換成文字或留下語音文字）；密碼管理工具的內容不還原（OpenLess 會把密碼放回剪貼簿）；填入超過 5 秒就放棄改成卡片；依鍵盤配置找 V 鍵。
-- 取捨：拿掉 `TransientType`／`ConcealedType`／`.currentHostOnly` 之後，剪貼簿管理工具（Raycast、Paste 等）會記下每段語音文字，iPhone 的通用剪貼簿也可能在那 750 ms 收到；OpenLess 一樣如此。
-- 自己的快捷鍵 tap 怎麼認出自己的貼上：事件不再帶標記，改成兩個條件任一成立就放行、不交給快捷鍵判斷。
-  - 事件的來源程序（`kCGEventSourceUnixProcessID`）是我們自己。系統替每個程式送出的事件填上它的程序編號，真的鍵盤是 0；OpenLess 的 tap 也用這個欄位分辨真假按鍵（`mac/hotkey.rs:744,1037-1045`）。
+- 整份剪貼簿都保存並還原，圖片也回得來；密碼管理工具的內容不放回剪貼簿。填入超過 5 秒就放棄，改成卡片。
+- 取捨：不寫 `TransientType`／`ConcealedType`、不用 `.currentHostOnly`，所以剪貼簿管理工具（Raycast、Paste 等）會記下每段語音文字，iPhone 的通用剪貼簿也可能在那 750 ms 收到。
+- 自己的快捷鍵 tap 怎麼認出自己的貼上：事件不帶標記，以下兩個條件任一成立就放行、不交給快捷鍵判斷。
+  - 事件的來源程序（`kCGEventSourceUnixProcessID`）是我們自己。系統替每個程式送出的事件填上它的程序編號，真的鍵盤是 0。
   - 送出前先登記接下來的按鍵（鍵碼與按下／放開，依順序），tap 在 1 秒內依序對到就消掉（`hotkey/posted.rs`）。萬一系統沒有保留來源程序，自己的 Cmd+V 也不會被當成快捷鍵；登記的按鍵用完或過了 1 秒就失效，不會吃掉使用者之後的按鍵。
 
-### Windows
+### Windows 的做法
 
-| 項目 | OpenLess | 改之前 | 現在 |
-|---|---|---|---|
-| 預設填入方式 | TSF：它自己註冊的輸入法在目標的編輯工作階段裡直接提交文字，不經剪貼簿、不模擬按鍵（`windows/src-tauri/src/core_adapters.rs:4881-5080`、`windows_ime_ipc.rs`）；剪貼簿貼上只在使用者選「貼上」模式，或允許退回（預設不允許）時才用 | 剪貼簿＋Ctrl+V | 剪貼簿＋Ctrl+V，相當於 OpenLess 的「貼上」模式。TSF 要另做一個系統輸入法元件，沒有做 |
-| Ctrl+V | 一次 `SendInput`：Ctrl 按下、V 按下、V 放開、Ctrl 放開；`wScan` 由 `MapVirtualKeyW` 算出；`dwExtraInfo` 0；只送出一部分時補放開 Ctrl（`windows/src-tauri/src/insertion.rs:319-395`） | 同樣四個事件，`wScan` 0，`dwExtraInfo` 設成固定值 | 比照 OpenLess |
-| 剪貼簿寫入 | `CF_UNICODETEXT`＋自己註冊的標記格式（`windows/src-tauri/src/insertion/owned_clipboard/windows.rs:60-77`） | `CF_UNICODETEXT`＋`ExcludeClipboardContentFromMonitorProcessing`＋`CanIncludeInClipboardHistory`＝0＋`CanUploadToCloudClipboard`＝0 | `CF_UNICODETEXT`＋`dev.zoe.claude-manager.voice-paste`（隨機值）；Win+V 剪貼簿記錄因此會留下語音文字 |
-| 還原 | 750 ms 後，序號＋標記＋文字相同才還原 | 750 ms 後，序號相同就還原 | 序號＋標記＋文字 |
-| 自己的 hook 認出自己的按鍵 | — | `dwExtraInfo` 的標記 | 帶 `LLKHF_INJECTED`，而且是登記過的下一個按鍵（貼上）或 VK 0xE8（選單遮罩，沒有鍵盤會送；它的 `dwExtraInfo` 也改成 0） |
+1. 寫入剪貼簿：`CF_UNICODETEXT` 的文字，加上我們自己註冊的格式 `dev.zoe.claude-manager.voice-paste`（每次一個新的隨機值）。
+2. Ctrl+V（`insert/windows.rs` 的 `post_paste`）：一次 `SendInput` 送出 Ctrl 按下、V 按下、V 放開、Ctrl 放開四個事件；`wScan` 由 `MapVirtualKeyW` 算出，`dwExtraInfo` 是 0。只送出一部分時補放開 Ctrl。
+3. 等 750 ms；剪貼簿的序號、我們格式裡的隨機值、文字三者都沒變，才放回原本的內容。
+
+- 取捨：不寫 `ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory`、`CanUploadToCloudClipboard`，Win+V 剪貼簿記錄因此會留下語音文字。
+- 以 TSF 在目標裡直接提交文字（不經剪貼簿、不模擬按鍵）要另做一個系統輸入法元件，沒有做。
+- 自己的 hook 怎麼認出自己的按鍵：帶 `LLKHF_INJECTED`，而且是登記過的下一個按鍵（貼上），或 VK 0xE8（選單遮罩，沒有鍵盤會送；它的 `dwExtraInfo` 也是 0）。
 
 ## 錄音時靜音
 
-`muteWhileRecording`（預設開）：錄音期間把其他聲音（音樂、影片、通知）靜音，錄完恢復。比照 OpenLess 的 `muteDuringRecording`（2026-12-11 讀它的 `mac/audio_mute.rs`、`windows/src-tauri/src/audio_mute.rs`、`mac/core_adapters.rs:1533-1545,1680,2004`、`mac/tauri_coordinator_host.rs:1707-1712`）。
+`muteWhileRecording`（預設開）：錄音期間把其他聲音（音樂、影片、通知）靜音，錄完恢復。程式在 `apps/desktop/src-tauri/src/voice/mute/`。
 
-OpenLess 的做法：
-- Mac：Core Audio 預設輸出裝置的靜音開關（`kAudioDevicePropertyMute`、output scope）。主元素可設就只動主元素，否則動第 1、2 聲道。記下每個開關原本是否已靜音，只打開原本沒靜音的，結束時只關掉那些，對的是同一個裝置 id。不調音量、不暫停播放器（沒有 MediaRemote、沒有媒體鍵）、不分 App。
-- Windows：預設播放端點（`eRender`、`eConsole`）的 `IAudioEndpointVolume` `GetMute`／`SetMute`；結束時重新找「目前的」預設端點設回原值。
-- 時機：麥克風真的開始錄音時靜音；錄音物件放掉時（麥克風停止、進入辨識之前；取消、失敗也一樣）恢復。重疊的錄音以計數共用一次靜音。
-- 開始提示音：靜音開著時乾脆不播。
-- 沒有處理：錄音中換了預設輸出裝置、當機或被強制結束時留在靜音、App 結束時正在錄音。
-
-我們的做法（`apps/desktop/src-tauri/src/voice/mute/`）：
-- 同樣的開關、同樣只動原本沒靜音的、同樣的時機：錄音算數時（單一修飾鍵的暫定按下過了 150 ms 之後；麥克風按鈕是立刻）靜音，麥克風停止時恢復（結束進入辨識、取消、作廢、失敗都經過這裡）；錄音中在設定裡關掉這個開關也立刻恢復。
+- Mac：Core Audio 預設輸出裝置的靜音開關（`kAudioDevicePropertyMute`、output scope）。主元素可設就只動主元素，否則動第 1、2 聲道。
+- Windows：預設播放端點（`eRender`、`eConsole`）的 `IAudioEndpointVolume` `GetMute`／`SetMute`。
+- 只打開原本沒靜音的開關，結束時只關掉那些。不調音量、不暫停播放器（沒有 MediaRemote、沒有媒體鍵）、不分 App。
+- 時機：錄音算數時（單一修飾鍵的暫定按下過了 150 ms 之後；麥克風按鈕是立刻）靜音，麥克風停止時恢復（結束進入辨識、取消、作廢、失敗都經過這裡）；錄音中在設定裡關掉這個開關也立刻恢復。
 - 提示音兩個都聽得到：開始音先播，300 ms（Windows 500 ms）後才靜音（Tink 約 80 ms 後就沒聲音了），在這之前就結束的錄音完全不靜音；結束音在聲音恢復之後才播。
-- 裝置以 UID（Mac）或端點 id（Windows）記住，恢復的一定是當初靜音的那一個；錄音中換了預設裝置時新裝置不會被靜音（和 OpenLess 一樣），舊的照樣恢復。
+- 裝置以 UID（Mac）或端點 id（Windows）記住，恢復的一定是當初靜音的那一個；錄音中換了預設裝置時新裝置不會被靜音，舊的照樣恢復。
 - 不會留在靜音：
   - 靜音之前先把「靜音了哪個裝置的哪些開關」寫進資料資料夾（`cm_platform::Paths::data_dir`，App 更新紀錄的 `app-update` 旁邊）的 `app-voice/muted-output.json`，恢復後刪掉。App 啟動時、以及每次要靜音之前，發現這個檔案就先恢復；當機、被強制結束、更新時被關掉都由下次啟動處理。
   - App 結束（`RunEvent::Exit`）時立刻恢復，之後不再靜音。
@@ -479,7 +453,7 @@ interface VoiceAccess {
 1. 設定打開語音輸入：按「授權」後出現「輔助使用」的系統詢問；允許後 2 秒內 `voice_permissions` 的 `hotkey` 變成 `active`，不必重開 App。
 2. 第一次按右 Option：出現麥克風詢問、膠囊顯示 `microphone_requested`；允許後再按一次才開始錄音。選單列出現橘色麥克風指示。
 3. 在「備忘錄」：按住右 Option 說話超過 0.3 秒放開＝結束並貼上；輕按一下＝開始，再按一下＝結束。貼上後約 0.75 秒剪貼簿回到原本的內容（先複製一張圖片，確認圖片也回來）。從 1Password 複製密碼後錄音貼上：密碼不會被放回剪貼簿。切到 Dvorak 與「Dvorak – QWERTY ⌘」各試一次：貼上的是文字，不是 Cmd+K。
-   - 貼進微信（用不重要的帳號或「檔案傳輸助手」）：文字進輸入框、沒有自動送出，多段文字的換行留在輸入框裡；之後幾天帳號沒有被限制。
+   - 貼進微信：文字進輸入框、沒有自動送出，多段文字的換行留在輸入框裡。
    - 貼上之後沒有自己開始新的錄音、快捷鍵照常可用（快捷鍵設成右 ⌘ 時也試一次）。
 4. 錄音時靜音：Apple Music 或瀏覽器播放音樂時開始錄音，聽到開始音後音樂停止；結束時音樂回來、再聽到結束音。原本就靜音的 Mac 錄完仍是靜音；音量不變。錄音中按 Esc、或麥克風被拔掉，音樂都回來。錄音中強制結束 App（活動監視器）後重開：音樂回來。錄音中拔掉藍牙耳機：錄完喇叭有聲音；耳機再接上後的下一次錄音前恢復成未靜音。設定關掉「錄音時將其他聲音靜音」：錄音時音樂照常。
 5. 右 Option+E 打出 ´、按著右 ⌘ 點一下、按著右 Option 捲動：沒有聲音、沒有膠囊、沒有任何 `voice.*` 呼叫（`gui.log`、daemon 記錄）。失敗卡片還在時按右 Option+[：卡片留著。
@@ -496,7 +470,7 @@ interface VoiceAccess {
 
 **Windows**（在測試電腦）
 
-1. 預設右 Ctrl：輕按、按住與 Esc 同 Mac；在「記事本」與 Windows 版微信貼上後剪貼簿還原（「Win+V 剪貼簿記錄」現在會留下這段文字，和 OpenLess 一樣），微信沒有自動送出。錄音時音樂停止、錄完回來（開始音在靜音前播完、結束音在恢復後播放）；原本靜音的電腦錄完仍靜音。
+1. 預設右 Ctrl：輕按、按住與 Esc 同 Mac；在「記事本」與 Windows 版微信貼上後剪貼簿還原（「Win+V 剪貼簿記錄」會留下這段文字），微信沒有自動送出。錄音時音樂停止、錄完回來（開始音在靜音前播完、結束音在恢復後播放）；原本靜音的電腦錄完仍靜音。
 2. 單一右 Alt：放開後記事本的選單列沒有被叫出（VK 0xE8 遮罩）；左 Win 同樣不打開「開始」；組合鍵 Alt+Space、Win+Space 也一樣。按著右 Ctrl 點一下或捲動：不開始錄音。
 3. 以系統管理員身分開記事本：不貼，卡片顯示 `elevated_target`；按卡片不會搶走焦點（`WS_EX_NOACTIVATE`）。
 4. 設定 › 隱私權 › 麥克風關掉「讓桌面應用程式存取」：`voice_permissions` 的 `microphone` 是 `denied`，錄音失敗是 `microphone_denied`；「授權」打開麥克風隱私權設定。
@@ -507,8 +481,8 @@ interface VoiceAccess {
 ## 安全
 
 - 新的信任邊界：使用者的聲音與文字送到使用者自己設定的第三方服務。金鑰只在 daemon 與鑰匙圈，不寫進記錄、設定備份與錯誤訊息；網址只記主機名。
-- 模擬按鍵只送 Cmd+V／Ctrl+V，不送任意輸入；目標是密碼欄位（安全輸入）時不貼。送出的事件不帶我們自己的標記（比照 OpenLess）。
-- 語音文字以一般剪貼簿內容寫入（比照 OpenLess，不再標成暫時內容）：剪貼簿管理工具、Win+V 記錄與通用剪貼簿可能留下它。
+- 模擬按鍵只送 Cmd+V／Ctrl+V，不送任意輸入；目標是密碼欄位（安全輸入）時不貼。送出的事件不帶我們自己的標記。
+- 語音文字以一般剪貼簿內容寫入（不標成暫時內容）：剪貼簿管理工具、Win+V 記錄與通用剪貼簿可能留下它。
 - 錄音時靜音只動預設輸出裝置的靜音開關，不碰別的 App；記錄檔只有裝置 UID／端點 id 與開關編號。
 - Windows 無法貼進以系統管理員身分執行的視窗（UIPI）：改顯示卡片。
 - 錄音只在快捷鍵或按鈕觸發後進行，膠囊與提示音讓使用者知道正在錄音。

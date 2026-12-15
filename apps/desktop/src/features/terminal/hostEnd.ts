@@ -1,9 +1,11 @@
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { isTakenOver } from '@/features/claudeChat/pluginChat';
 import { detachedPortSettled } from '@/features/claudeChat/viewer/daemonAsk';
 import type { ChatHost, ChatRecord } from '@/ipc/types';
 import { type HostClient, isRoleRunning, releaseChatHost } from './chatHosts';
 import { forgetHostRecord, hostRecordOf, readHostRecord } from './hostRecord';
 import { giveBackToPhone } from './phoneHandBack';
+import { giveBackToPlugin } from './pluginHandBack';
 
 function end(client: HostClient, host: string): void {
   void client.call('chatHost.end', { host }).catch(() => {});
@@ -25,19 +27,26 @@ function markClosing(client: HostClient, host: ChatHost): void {
 
 /**
  * Ends a closed chat tab's host: its programs, its record and its pictures. A conversation the
- * phone started and the tab took up goes back to the phone instead, still running, unless the
- * person ends it there and then.
+ * phone started or a plugin opened, which the tab took up, goes back to them instead, still
+ * running, unless the person ends it there and then.
  */
 export function endChatHost(tabId: string): void {
-  const isFromPhone = hostRecordOf(tabId)?.origin === 'phone';
+  const record = hostRecordOf(tabId);
   const chat = useChatStore.getState().chats[tabId];
   const title = chat?.cliTitle?.title ?? chat?.title ?? null;
   const held = releaseChatHost(tabId);
   forgetHostRecord(tabId);
   if (!held) return;
   const { host, client } = held;
-  if (isFromPhone && host.engine === 'daemon' && isRoleRunning(host.terminal)) {
+  const isRunning = host.engine === 'daemon' && isRoleRunning(host.terminal);
+  if (isRunning && record?.origin === 'phone') {
     giveBackToPhone(client, host, title, () => end(client, host.id));
+    return;
+  }
+  // Once the person sent something in it, the conversation is theirs: it ends with the tab.
+  const isPersons = isTakenOver(chat?.items ?? []);
+  if (isRunning && record?.plugin && !isPersons) {
+    giveBackToPlugin(client, host, record.plugin, title, () => end(client, host.id));
     return;
   }
   // A worktree is being removed through the conversation: its host goes once that is done.

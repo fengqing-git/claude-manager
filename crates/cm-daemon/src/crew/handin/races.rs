@@ -5,9 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::{
-    ApiError, ChangeCrewHandIn, CrewHandInState, CrewHandInStep, CrewSpeaker, CrewTask, TeamActor,
-};
+use cm_proto::{ApiError, ChangeCrewHandIn, CrewHandInState, CrewHandInStep, CrewTask, TeamActor};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use tokio::task::JoinHandle;
@@ -63,7 +61,13 @@ async fn a_message_that_comes_while_it_is_handed_in_is_gone_on_with_instead() {
     // Comes while its run ends for the merge.
     fixture
         .crew
-        .send(&task, CrewSpeaker::You, "One more thing.", &[], false)
+        .send(
+            &task,
+            &crate::crew::actions::By::You,
+            "One more thing.",
+            &[],
+            false,
+        )
         .await
         .unwrap();
     run.end(End::Stopped);

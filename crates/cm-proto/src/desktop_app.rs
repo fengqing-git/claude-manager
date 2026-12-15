@@ -32,8 +32,7 @@ pub struct DesktopWanted {
     pub from_guest: bool,
 }
 
-/// Which browser the accounts use: the `browser.guest` event, and
-/// [`crate::Snapshot::guest_browser`].
+/// Which browser the accounts use, as the `browser.guest` event tells.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

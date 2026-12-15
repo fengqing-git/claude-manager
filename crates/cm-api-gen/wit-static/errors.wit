@@ -1,0 +1,31 @@
+/// What every call fails with.
+interface errors {
+  enum error-code {
+    /// The plugin was not granted what the call needs, or is not attached to the account.
+    denied,
+    /// What the call is about does not exist.
+    not-found,
+    /// The call does not fit, such as a value out of range or an account that has to be stopped.
+    invalid,
+    /// Too many calls in a short time.
+    rate-limited,
+    /// What the call needs is not there right now; trying again later may work.
+    unavailable,
+    /// The app failed.
+    internal,
+  }
+
+  record api-error {
+    code: error-code,
+    /// What went wrong, for a person to read. Programs go by the codes.
+    message: string,
+    /// The app's own code when it refused the call, such as `proxy_in_use`: the codes that the
+    /// docs of the calls speak of. There are more of them with time.
+    app-code: option<string>,
+    /// What the app's code leaves open, by name: often a `reason`, such as `port_in_use`, or the
+    /// `field` or `limit` it is about.
+    params: list<tuple<string, string>>,
+    /// How long to wait before the next try, when the code is `rate-limited`.
+    retry-after-ms: option<u64>,
+  }
+}

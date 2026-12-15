@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::chat::handlers::{self as chat, ChatConnection};
 use crate::chat_host::handlers as chat_host;
 use crate::connection::ConnectionId;
+use crate::crew::asker::{Asker, asking};
 use crate::crew::handlers as crew;
 use crate::daemon::Daemon;
 use crate::errors::api;
@@ -17,8 +18,11 @@ use crate::handlers::{
     auth, browser, components, engine, folders, hardware, instances, instructions, login, mcp,
     preferences, proxies, system, update,
 };
+use crate::plugins::install::handlers as installs;
 use crate::remote::handlers as remote;
-use crate::{account_archive, backup, feedback, shortcuts, ssh_access, team, voice, wallpaper};
+use crate::{
+    account_archive, app_store, backup, feedback, shortcuts, ssh_access, team, voice, wallpaper,
+};
 
 /// Answers `request` from a client whose hello said it is `client`, at `client_version`,
 /// on the connection `connection` whose part in the chat is `chat`.
@@ -35,7 +39,12 @@ pub(crate) async fn dispatch(
         Ok(()) => match Call::decode(&request.method, request.params) {
             Ok(call) => {
                 let caller = remote::Caller { client, connection };
-                run(daemon, call, caller, client_version, chat).await
+                let work = run(daemon, call, caller, client_version, chat);
+                match client {
+                    ClientKind::Cli | ClientKind::Gui => asking(Asker::Person, work).await,
+                    // Its host said which plugin it is (`plugins::host`); none said is refused.
+                    ClientKind::Plugin => work.await,
+                }
             }
             Err(error) => Err(decode_error(error)),
         },
@@ -95,6 +104,84 @@ async fn run(
         Call::SharePageDelete(params) => {
             reply::<method::SharePageDelete>(daemon.share_pages.delete(params).await)
         }
+        call @ (Call::StoreStatusGet(_)
+        | Call::StoreCatalogGet(_)
+        | Call::StorePluginGet(_)
+        | Call::StoreImageGet(_)
+        | Call::StoreReleaseNotesGet(_)
+        | Call::StoreRatingGet(_)
+        | Call::StoreSetRating(_)
+        | Call::StoreRemoveRating(_)
+        | Call::StoreRatingsGet(_)
+        | Call::StoreCommentsGet(_)
+        | Call::StoreAddComment(_)
+        | Call::StoreRemoveComment(_)
+        | Call::StoreLikeComment(_)
+        | Call::StoreReport(_)
+        | Call::PluginPreviewGet(_)) => app_store::handlers::run(daemon, call).await,
+        Call::PluginList(()) => reply::<method::PluginList>(installs::list(daemon).await),
+        Call::PluginInstall(params) => {
+            reply::<method::PluginInstall>(installs::install(daemon, params).await)
+        }
+        Call::PluginCancel(params) => {
+            reply::<method::PluginCancel>(installs::cancel(daemon, params).await)
+        }
+        Call::PluginUninstall(params) => {
+            reply::<method::PluginUninstall>(installs::uninstall(daemon, params).await)
+        }
+        Call::PluginRestore(params) => {
+            reply::<method::PluginRestore>(installs::restore(daemon, params).await)
+        }
+        Call::PluginSetEnabled(params) => {
+            reply::<method::PluginSetEnabled>(installs::set_enabled(daemon, params).await)
+        }
+        Call::PluginCheckUpdates(()) => {
+            reply::<method::PluginCheckUpdates>(installs::check_updates(daemon).await)
+        }
+        Call::PluginUpdate(params) => {
+            reply::<method::PluginUpdate>(installs::update(daemon, params).await)
+        }
+        Call::PluginSetAutoUpdate(params) => {
+            reply::<method::PluginSetAutoUpdate>(installs::set_auto_update(daemon, params).await)
+        }
+        Call::PluginSetAccounts(params) => {
+            reply::<method::PluginSetAccounts>(installs::set_accounts(daemon, params).await)
+        }
+        Call::PluginSetFolders(params) => {
+            reply::<method::PluginSetFolders>(installs::set_folders(daemon, params).await)
+        }
+        Call::PluginLogs(params) => {
+            reply::<method::PluginLogs>(installs::logs(daemon, params).await)
+        }
+        Call::PluginIcon(params) => {
+            reply::<method::PluginIcon>(installs::icon(daemon, params).await)
+        }
+        Call::PluginUiFileGet(params) => {
+            reply::<method::PluginUiFileGet>(installs::ui_file(daemon, params).await)
+        }
+        Call::PluginUiCallSend(params) => reply::<method::PluginUiCallSend>(
+            crate::plugins::ui::call(&daemon.plugins, params).await,
+        ),
+        call @ (Call::PluginDevStatus(_)
+        | Call::PluginDevSetEnabled(_)
+        | Call::PluginDevBuild(_)
+        | Call::PluginDevCancel(_)
+        | Call::PluginDevInstall(_)
+        | Call::PluginDevReload(_)
+        | Call::PluginDevSetAutoReload(_)
+        | Call::PluginDevRemove(_)
+        | Call::PluginDevLogs(_)
+        | Call::PluginDevUsage(_)) => crate::plugins::dev::handlers::run(daemon, call).await,
+        call @ (Call::PluginDevTool(_)
+        | Call::DeveloperApplicationGet(_)
+        | Call::DeveloperApply(_)
+        | Call::DeveloperKeysGet(_)
+        | Call::DeveloperCreateKey(_)
+        | Call::DeveloperRevokeKey(_)
+        | Call::DeveloperProfileGet(_)
+        | Call::DeveloperUpdateProfile(_)
+        | Call::DeveloperSetAvatar(_)
+        | Call::DeveloperRemoveAvatar(_)) => crate::developer::handlers::run(daemon, call).await,
         Call::SystemReset(params) => {
             let reset = system::reset(daemon, params).await;
             if reset.is_ok() {
@@ -144,6 +231,9 @@ async fn run(
         }
         Call::InstanceUsageGet(params) => {
             reply::<method::InstanceUsageGet>(crate::meters::get(daemon, params).await)
+        }
+        Call::InstanceQuotaGet(params) => {
+            reply::<method::InstanceQuotaGet>(instances::quota(daemon, params).await)
         }
         Call::InstructionsGet(params) => {
             reply::<method::InstructionsGet>(instructions::get(daemon, params).await)
@@ -212,12 +302,17 @@ async fn run(
             reply::<method::ProxyParseLink>(proxies::parse_link(params))
         }
         Call::FolderList(()) => reply::<method::FolderList>(folders::list(daemon).await),
-        Call::FolderAdd(params) => reply::<method::FolderAdd>(folders::add(daemon, params).await),
+        Call::FolderAdd(params) => {
+            let sharer = folders::Sharer::of(client);
+            reply::<method::FolderAdd>(folders::add(daemon, params, sharer).await)
+        }
         Call::FolderSetAccess(params) => {
-            reply::<method::FolderSetAccess>(folders::set_access(daemon, params).await)
+            let sharer = folders::Sharer::of(client);
+            reply::<method::FolderSetAccess>(folders::set_access(daemon, params, sharer).await)
         }
         Call::FolderSetReadOnly(params) => {
-            reply::<method::FolderSetReadOnly>(folders::set_read_only(daemon, params).await)
+            let sharer = folders::Sharer::of(client);
+            reply::<method::FolderSetReadOnly>(folders::set_read_only(daemon, params, sharer).await)
         }
         Call::FolderRemove(params) => {
             reply::<method::FolderRemove>(folders::remove(daemon, params).await)
@@ -598,7 +693,7 @@ async fn run(
             reply::<method::SshServerRemove>(daemon.ssh_servers.remove(params.server).await)
         }
         Call::SshServerSetAccess(params) => {
-            reply::<method::SshServerSetAccess>(daemon.ssh_servers.set_access(params).await)
+            reply::<method::SshServerSetAccess>(daemon.ssh_servers.set_access(params, client).await)
         }
         Call::SshServerTest(params) => {
             reply::<method::SshServerTest>(daemon.ssh_servers.test(params).await)
@@ -697,6 +792,9 @@ async fn run(
             reply::<method::ChatCommandSend>(chat::command(daemon, connection, params).await)
         }
         Call::ChatSeen(params) => reply::<method::ChatSeen>(chat::seen(daemon, params).await),
+        Call::ChatEnd(params) => {
+            reply::<method::ChatEnd>(chat::end(daemon, connection, params).await)
+        }
         Call::ChatDesktopGet(params) => {
             reply::<method::ChatDesktopGet>(chat::desktop(daemon, connection, params).await)
         }

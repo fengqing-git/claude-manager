@@ -10,7 +10,9 @@ import { classNames } from './classNames';
 import styles from './SidebarItem.module.css';
 
 export interface SidebarItemProps {
-  href: string;
+  /** Where the row leads; without it the row acts through `onPress`, such as opening a window. */
+  href?: string;
+  onPress?: () => void;
   label: ReactNode;
   icon?: ReactNode;
   /** Shown at the end of the row: a status dot, a count, a warning. */

@@ -4,15 +4,21 @@
 //! `--worktree`). A test holds them to what the app's own engine, taken out in 0.1.56, made of
 //! the same choices (`tests/chat/fixtures/launch.json`).
 
-use cm_chat::wire::{BridgeCommand, EncodeError, Ready};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use cm_chat::wire::{BridgeCommand, EncodeError, MAX_PLUGIN_DIRS, Ready};
 use cm_proto::chat::PermissionModeId;
 use cm_proto::{Program, TerminalEnv};
 use secrecy::SecretString;
 
 use super::guest::{BRIDGE_LOADER, plugin_files};
 use super::runner::config::{LaunchChoice, LaunchStart, OwnedLaunch, WorktreeBase, WorktreeLaunch};
+use crate::plugins::account::AccountText;
 
 const MAX_WORKTREE_NAME_CHARS: usize = 64;
+/// How long `init` may be: the bridge reads at most 8 MiB of it.
+const MAX_INIT_BYTES: usize = 6 * 1024 * 1024;
 
 /// `EFFORTS` of `modelCatalog.ts` ([`cm_proto::CLAUDE_EFFORTS`]).
 pub(crate) fn is_effort(level: &str) -> bool {
@@ -120,8 +126,19 @@ fn launch_args(
     choice: &LaunchChoice,
     fallback: Option<PermissionModeId>,
 ) -> Vec<String> {
+    if let Some(plugin) = &choice.plugin {
+        return super::plugin_tier::args(
+            ready.plugin_dir.as_deref(),
+            &ready.rendezvous,
+            plugin,
+            choice.mode,
+        );
+    }
     let mut args = Vec::new();
     if let Some(folder) = &ready.plugin_dir {
+        args.extend(["--plugin-dir".to_owned(), folder.clone()]);
+    }
+    for folder in &ready.plugin_dirs {
         args.extend(["--plugin-dir".to_owned(), folder.clone()]);
     }
     args.push("--settings".into());
@@ -159,7 +176,9 @@ pub(crate) fn claude_args(
         }
         _ => {
             args.extend(resume_args(start));
-            args.extend(worktree_args(choice.worktree.as_ref()));
+            if choice.plugin.is_none() {
+                args.extend(worktree_args(choice.worktree.as_ref()));
+            }
         }
     }
     args
@@ -186,19 +205,44 @@ pub(crate) fn taken(ready: &Ready, start: &LaunchStart) -> LaunchStart {
 }
 
 /// The bridge's `init`: the plugin's token (made by the daemon, never logged), the bridge's own
-/// session name, the plugin's files, and the conversation to `claim`.
+/// session name, the plugin's files, the conversation to `claim`, and the skills, commands and
+/// agents of the account's plugins, as many as the line has room for.
 pub(crate) fn init_line(
     token: SecretString,
     session: String,
     claim: Option<&str>,
+    account_text: &[Arc<AccountText>],
 ) -> Result<String, EncodeError> {
-    BridgeCommand::Init {
+    let mut init = BridgeCommand::Init {
         token,
         session,
         files: plugin_files(),
         claim: claim.map(str::to_owned),
+        account_plugins: Vec::new(),
+    };
+    let room = MAX_INIT_BYTES.saturating_sub(init.encode()?.len());
+    if let BridgeCommand::Init {
+        account_plugins, ..
+    } = &mut init
+    {
+        *account_plugins = fitting(account_text, room);
     }
-    .encode()
+    init.encode()
+}
+
+/// The files of the account's plugins, in order, as many as fit in `room` bytes of `init`.
+fn fitting(account_text: &[Arc<AccountText>], mut room: usize) -> Vec<BTreeMap<String, String>> {
+    let mut fitting = Vec::new();
+    for text in account_text {
+        let size = serde_json::to_string(text.files()).map_or(usize::MAX, |json| json.len() + 1);
+        if fitting.len() == MAX_PLUGIN_DIRS || size > room {
+            tracing::warn!(plugin = %text.slug(), "a plugin's skills, commands and agents did not fit in a conversation's start, which goes on without them");
+            continue;
+        }
+        room -= size;
+        fitting.push(text.files().clone());
+    }
+    fitting
 }
 
 /// The bridge's program: the loader, which reads the program off its input.

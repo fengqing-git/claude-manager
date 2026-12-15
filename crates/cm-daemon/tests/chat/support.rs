@@ -79,20 +79,30 @@ pub fn app_options(daemon: &TestDaemon) -> ConnectOptions {
 
 impl Chats {
     pub async fn start() -> Self {
+        Self::start_keeping(KEPT).await
+    }
+
+    /// [`Self::start`], an ended conversation nobody watches kept for `kept` instead of [`KEPT`].
+    pub async fn start_keeping(kept: Duration) -> Self {
         let gate = shared().await;
-        let mut chats = Self::on(launch(TempDir::new().unwrap(), fast_timing()).await).await;
+        let daemon = launch(TempDir::new().unwrap(), fast_timing()).await;
+        let mut chats = Self::on_keeping(daemon, kept).await;
         chats._gate = Some(gate);
         chats
     }
 
     /// On `daemon`, whose conversations from now on run on scripted runners.
     pub async fn on(daemon: TestDaemon) -> Self {
+        Self::on_keeping(daemon, KEPT).await
+    }
+
+    async fn on_keeping(daemon: TestDaemon, kept: Duration) -> Self {
         let cli = daemon.client().await;
         let app = Client::connect(&app_options(&daemon)).await.unwrap();
         let instance = ready_instance(&cli, "Work").await.instance.id;
         let project = project_dir();
         share(&cli, project.path(), instance).await;
-        let runners = script_chats(daemon.paths.data_dir(), KEPT, TICK).unwrap();
+        let runners = script_chats(daemon.paths.data_dir(), kept, TICK).unwrap();
         Self {
             daemon,
             cli,

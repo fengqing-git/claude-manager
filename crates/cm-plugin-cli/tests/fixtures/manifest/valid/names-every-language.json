@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "name": "Sample plugin",
+  "names": {
+    "zh-TW": "範例插件",
+    "zh-CN": "范例插件",
+    "en": "Sample plugin",
+    "ja": "サンプルプラグイン"
+  },
+  "slug": "sample-plugin",
+  "version": "1.0.0",
+  "kind": "app",
+  "language": "rust",
+  "api": "1",
+  "summary": {
+    "zh-TW": "範例插件",
+    "zh-CN": "范例插件",
+    "en": "A sample plugin",
+    "ja": "サンプルのプラグイン"
+  },
+  "icon": "assets/icon.png",
+  "categories": [
+    "productivity"
+  ],
+  "build": {
+    "rust": {
+      "package": "sample-plugin"
+    }
+  },
+  "minApp": "0.1.70"
+}

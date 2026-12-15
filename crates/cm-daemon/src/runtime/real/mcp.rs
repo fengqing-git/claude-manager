@@ -167,6 +167,7 @@ impl RealAccount {
         let SessionCommand::Claude(args) = &mut request.command else {
             return request;
         };
+        let developer = crate::mcp::builtin_developer::is_mounted(args);
         let launcher = AccountLauncher(Arc::downgrade(self));
         let name = format!("session-{session}");
         let preparing = self.services.mcp.session_config(
@@ -177,6 +178,7 @@ impl RealAccount {
             crate::mcp::SessionTools {
                 task: task_tools.as_deref(),
                 lead: lead_tools.as_deref(),
+                developer,
             },
         );
         match tokio::time::timeout(PREPARE_LIMIT, preparing).await {

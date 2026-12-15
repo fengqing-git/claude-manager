@@ -1,0 +1,71 @@
+/*
+ * The frame's place. The plugin's page fills it once it has connected; until then, and whenever
+ * it can't show, the app's own words cover it. The page never shows half-loaded or blank.
+ */
+.frame {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  contain: layout paint style;
+}
+
+/* The sidebar, the crew panel and a window: the page fills its place. */
+.frame[data-fill] {
+  height: 100%;
+  contain: strict;
+}
+
+/* Settings and the toolbar's popover: as tall as the page asks, within the place's limits. */
+.frame[data-sized] {
+  height: var(--plugin-frame-height);
+  transition: height var(--duration-short) var(--ease);
+}
+
+.iframe {
+  grid-area: 1 / 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.frame[data-shown] .iframe {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--duration-short) var(--ease-out);
+}
+
+.cover {
+  grid-area: 1 / 1;
+  z-index: 1;
+  display: grid;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  /* A page that answers at once never flashes this. */
+  animation: var(--motion-fade-in);
+  animation-delay: 240ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame[data-sized],
+  .frame[data-shown] .iframe {
+    transition: none;
+  }
+}

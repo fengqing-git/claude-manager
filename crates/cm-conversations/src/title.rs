@@ -44,9 +44,30 @@ pub struct PromptTitle {
     pub is_paste_only: bool,
 }
 
+/// How Claude Manager begins a plugin's words (the daemon's `plugins/said.rs`).
+const PLUGIN_HEAD: &str = "[Message from plugin “";
+
+/// What a plugin said, without the marks around it: `Some(None)` when the marks begin the text
+/// but its words are not there whole, `None` for any other text. The marks name nothing.
+fn plugin_words(text: &str) -> Option<Option<&str>> {
+    let rest = text.strip_prefix(PLUGIN_HEAD)?;
+    let words = (|| {
+        let after = &rest[rest.find("\n<<<plugin ")? + "\n<<<plugin ".len()..];
+        let edge_end = after.find(">>>\n")?;
+        let edge = &after[..edge_end];
+        let body = &after[edge_end + ">>>\n".len()..];
+        let end = format!("\n<<<end {edge}>>>");
+        Some(body.find(&end).map_or(body, |at| &body[..at]))
+    })();
+    Some(words)
+}
+
 /// The person's typed words around a paste, else the first line of what was pasted, else the
-/// name of the first file attached.
+/// name of the first file attached. A conversation a plugin opened goes by what the plugin said.
 pub fn prompt_title(text: &str) -> PromptTitle {
+    if let Some(words) = plugin_words(text) {
+        return words.map(prompt_title).unwrap_or_default();
+    }
     let head: String = text.chars().take(MAX_TITLE_SCAN).collect();
     let head: Vec<char> = head
         .replace("\r\n", "\n")

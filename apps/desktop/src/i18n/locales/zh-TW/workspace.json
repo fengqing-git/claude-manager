@@ -947,6 +947,15 @@
       "switchedOff": "已關掉「{name}」的終端機",
       "switchedOffHint": "要再讓它使用，到「設定 › 手機」打開「使用終端機」。"
     },
+    "plugin": {
+      "says": "插件「{name}」說",
+      "fixed": "插件開的對話會一直使用開始時的模型、思考強度和權限模式，不能更改。",
+      "model": "模型：{model}",
+      "mode": "權限模式：{mode}",
+      "opened": "插件「{name}」開的對話",
+      "openedNote": "Claude 在這裡只能讀這個資料夾的檔案、與你交談，不會修改檔案、執行指令或連上網路。",
+      "yours": "這段對話已經歸你，插件讀不到你打的字。"
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "背景服務處理這段對話時出錯，正在重新接上…",

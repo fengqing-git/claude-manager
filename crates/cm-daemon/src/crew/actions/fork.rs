@@ -41,7 +41,7 @@ impl Crew {
         fork.base = self.work_taken_up(&original).await?;
         fork.id = self.new_task_id().await?;
         let spec = self
-            .fork_spec(&original, &direction, fork.base.as_deref())
+            .fork_spec(&original, &direction, fork.base.as_deref(), &by)
             .await?;
         let id = fork.id.clone();
         let draft = Draft {
@@ -49,21 +49,11 @@ impl Crew {
             spec,
             warnings: Vec::new(),
         };
-        self.add(vec![draft], by.speaker()).await?;
-        self.note(
-            &original.id,
-            CrewEventKind::Forked,
-            Some(by.speaker()),
-            Some(id.clone()),
-        )
-        .await;
-        self.note(
-            &id,
-            CrewEventKind::Forked,
-            Some(by.speaker()),
-            Some(original.id),
-        )
-        .await;
+        self.add(vec![draft], &by).await?;
+        self.note_by(&original.id, CrewEventKind::Forked, &by, Some(id.clone()))
+            .await;
+        self.note_by(&id, CrewEventKind::Forked, &by, Some(original.id))
+            .await;
         self.task_view(&id).await
     }
 
@@ -181,6 +171,7 @@ impl Crew {
         original: &Task,
         direction: &str,
         work: Option<&str>,
+        by: &By,
     ) -> Result<String, ApiError> {
         let wanted = original.id.clone();
         let texts = self
@@ -188,12 +179,27 @@ impl Crew {
             .call(move |store| store.crew_task_texts(&wanted))
             .await?;
         let spec = texts.map(|(spec, _)| spec).unwrap_or_default();
-        let mut text = format!(
-            "{}\n\n## Direction\nThis is a fork of task {}, which goes on by itself. Try this \
-             instead:\n{direction}",
-            spec.trim(),
-            original.id
-        );
+        let mut text = match by.plugin() {
+            // What to try is that plugin's words, marked as such: information against the spec.
+            Some(plugin) => format!(
+                "{}\n\n## Direction\nThis is a fork of task {}, which goes on by itself. {} \
+                 asked for it; what it says to try instead is below, its words and not the \
+                 person's or your pilot's:\n{}",
+                spec.trim(),
+                original.id,
+                crate::plugins::said::who_first(plugin),
+                crate::plugins::said::words(
+                    plugin,
+                    &crate::crew::asks::notice::not_a_notice(direction)
+                )
+            ),
+            None => format!(
+                "{}\n\n## Direction\nThis is a fork of task {}, which goes on by itself. Try \
+                 this instead:\n{direction}",
+                spec.trim(),
+                original.id
+            ),
+        };
         if let Some(commit) = work {
             let short = commit.get(..12).unwrap_or(commit);
             text.push_str(&format!(
@@ -266,6 +272,7 @@ mod tests {
                 at: Timestamp::UNIX_EPOCH,
                 keeps_worktree: false,
                 landed_at: None,
+                plugin: None,
             });
             assert_eq!(is_over_with(&original), is_over);
         }

@@ -80,6 +80,7 @@ fn stopped(reason: &str, detail: Option<&str>) -> News {
         member: "後端".into(),
         reason: reason.into(),
         detail: detail.map(str::to_owned),
+        plugin: None,
     }
 }
 
@@ -129,6 +130,7 @@ fn watch(met: bool, is_cancelled: bool, note: Option<&str>) -> News {
         is_cancelled,
         detail: Some("build/done appeared".into()),
         note: note.map(str::to_owned),
+        plugin: None,
     }
 }
 
@@ -211,6 +213,13 @@ fn samples() -> Vec<(&'static str, News)> {
         ("stopped_by_you", stopped("by_you", None)),
         ("stopped_update", stopped("update", None)),
         ("stopped_other", stopped("by_lead", None)),
+        ("stopped_by_plugin", {
+            let mut news = stopped("by_plugin", None);
+            if let News::Stopped { plugin, .. } = &mut news {
+                *plugin = Some("plugin “Tidy”".into());
+            }
+            news
+        }),
         (
             "stuck_gone",
             News::Stuck {
@@ -255,8 +264,34 @@ fn samples() -> Vec<(&'static str, News)> {
                 cards: Vec::new(),
             },
         ),
-        ("paused", News::Paused { paused: true }),
-        ("resumed", News::Paused { paused: false }),
+        (
+            "paused",
+            News::Paused {
+                paused: true,
+                plugin: None,
+            },
+        ),
+        (
+            "resumed",
+            News::Paused {
+                paused: false,
+                plugin: None,
+            },
+        ),
+        (
+            "paused_by_plugin",
+            News::Paused {
+                paused: true,
+                plugin: Some("plugin “Tidy”".into()),
+            },
+        ),
+        (
+            "resumed_by_plugin",
+            News::Paused {
+                paused: false,
+                plugin: Some("plugin “Tidy”".into()),
+            },
+        ),
         (
             "moved_in",
             News::MovedIn {
@@ -270,6 +305,13 @@ fn samples() -> Vec<(&'static str, News)> {
         ("job_unknown", job(None, None, false)),
         ("watch_met", watch(true, false, Some("then merge"))),
         ("watch_cancelled", watch(false, true, None)),
+        ("watch_cancelled_by_plugin", {
+            let mut news = watch(false, true, None);
+            if let News::Watch { plugin, .. } = &mut news {
+                *plugin = Some("plugin “Tidy”".into());
+            }
+            news
+        }),
         ("watch_missed", watch(false, false, None)),
         (
             "hand_in_merged",
@@ -428,7 +470,10 @@ fn the_app_reads_each_kind_as_it_is_said() {
 #[test]
 fn the_app_reads_where_a_telling_starts_and_what_comes_after_it() {
     let lines = lines();
-    let news = News::Paused { paused: true };
+    let news = News::Paused {
+        paused: true,
+        plugin: None,
+    };
     let (text, told) = worded([&news, &news].into_iter(), 1, 4);
     assert_eq!(told, 1);
     assert!(text.starts_with(lines["head"].as_str().unwrap()), "{text}");

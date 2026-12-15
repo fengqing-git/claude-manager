@@ -100,6 +100,7 @@ describe('news in the person’s language', () => {
     ['done_failed', ['前端回報「部署」做不到']],
     ['stopped', ['後端在「API 限流」停下了：同樣的錯誤連續出現三次']],
     ['stopped_other', ['後端在「API 限流」停下了：被停下了']],
+    ['stopped_by_plugin', ['後端在「API 限流」停下了：插件「Tidy」停下了它']],
     ['stuck_discarded', ['「發版」在等的 2 個任務已被捨棄']],
     [
       'resting',
@@ -156,6 +157,9 @@ describe('news in the person’s language', () => {
     ],
     ['chats_busy', ['協作用的對話都在使用中，3 個任務排隊等候']],
     ['paused', ['你暫停了所有工作']],
+    ['paused_by_plugin', ['插件「Tidy」暫停了所有工作']],
+    ['resumed_by_plugin', ['插件「Tidy」恢復了所有工作']],
+    ['watch_cancelled_by_plugin', ['插件「Tidy」取消了駕駛員在等的事']],
     ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
@@ -164,6 +168,20 @@ describe('news in the person’s language', () => {
   it('sets a Latin name apart and steps a title’s own quotes down', () => {
     const asked: NewsSaid = { kind: 'question', member: 'Codex', title: '改「登入」頁' };
     expect(newsSentences(asked, t, clock)).toEqual(['Codex 對「改『登入』頁」有個問題']);
+  });
+
+  it('names a plugin for what it did, never the person', () => {
+    const paused: NewsSaid = { kind: 'pausedByPlugin', plugin: '「整理」小幫手' };
+    expect(newsSentences(paused, t, clock)).toEqual(['插件「『整理』小幫手」暫停了所有工作']);
+    for (const name of ['stopped_by_plugin', 'paused_by_plugin', 'watch_cancelled_by_plugin']) {
+      for (const sentence of newsSentences(said(name), t, clock)) {
+        expect(sentence, name).not.toMatch(/你/);
+      }
+    }
+    const english = i18n.getFixedT('en');
+    expect(newsSentences(said('stopped_by_plugin'), english, clock)).toEqual([
+      '後端 stopped on “API 限流”: plugin “Tidy” stopped it',
+    ]);
   });
 
   it('has a sentence for every kind the daemon says', () => {

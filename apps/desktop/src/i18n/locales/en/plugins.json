@@ -1,0 +1,140 @@
+{
+  "plugins": {
+    "loading": "Reading installed plugins",
+    "loadFailed": "Couldn’t read the installed plugins",
+    "empty": {
+      "title": "No plugins installed yet",
+      "description": "Find plugins that suit you in Discover; once installed, they show up here.",
+      "browse": "Discover plugins"
+    },
+    "noResults": "No plugins match “{query}”",
+    "kind": {
+      "app": {
+        "title": "App-wide",
+        "description": "Installed in Claude Manager and shared by every account."
+      },
+      "account": {
+        "title": "Per account",
+        "description": "Installed in individual accounts and run only on the ones you pick."
+      },
+      "count": "{count, plural, one {# plugin} other {# plugins}}"
+    },
+    "autoUpdate": {
+      "label": "Automatic updates",
+      "description": "Plugins update while idle, without getting in your way.",
+      "checked": "Last checked <time>{time}</time>"
+    },
+    "row": {
+      "menu": "Actions for {name}",
+      "show": "View {name} in the store"
+    },
+    "version": {
+      "new": "Update",
+      "update": "Version {current}, update {version} available"
+    },
+    "where": {
+      "app": "Whole app",
+      "accounts": "{count, plural, one {# account} other {# accounts}}"
+    },
+    "status": {
+      "updated": "Updated {time}",
+      "off": "Turned off",
+      "starting": "Starting…",
+      "failed": "Stopped on an error",
+      "blocked": "Turned off by Claude Manager"
+    },
+    "action": {
+      "open": "Open",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "accounts": "Manage accounts…",
+      "folders": "Manage folders…",
+      "check": "Check for updates",
+      "logs": "View log",
+      "uninstall": "Uninstall…"
+    },
+    "check": {
+      "upToDate": "{name} is up to date"
+    },
+    "update": {
+      "auto": "{version} will update automatically in the background",
+      "available": "Version {version} is available",
+      "now": "Update now",
+      "install": "Update",
+      "notes": "What’s new",
+      "running": "Updating to {version}",
+      "preparing": "Getting ready",
+      "downloading": "Downloading {percent}%",
+      "phase": {
+        "downloading": "Downloading",
+        "verifying": "Checking the package",
+        "unpacking": "Unpacking",
+        "preparing": "Getting ready",
+        "starting": "Starting the new version"
+      },
+      "failed": "Couldn’t update to {version}; still on {current}.",
+      "failure": {
+        "download": "The download didn’t finish. The network or the store may be unreachable for now.",
+        "package": "The downloaded package didn’t pass its checks.",
+        "needsNewerApp": "This version needs a newer Claude Manager. Update the app, then it can install.",
+        "prepare": "The new version couldn’t be set up on this computer.",
+        "start": "The new version didn’t start.",
+        "crashed": "The new version kept failing, so the previous one is back.",
+        "blocked": "Claude Manager turned this version off.",
+        "other": "Something unexpected went wrong. The log has the details."
+      },
+      "tryAgain": "Try again"
+    },
+    "maintenance": {
+      "title": "Under maintenance",
+      "text": "The developer is working on a problem. Your copy keeps working and updates once it’s fixed."
+    },
+    "blocked": {
+      "disable": "Claude Manager turned this plugin off",
+      "uninstall": "Claude Manager will remove this plugin"
+    },
+    "failed": "The plugin stopped on an error. The log says why.",
+    "logs": {
+      "show": "View log",
+      "title": "Log of {name}",
+      "label": "Log",
+      "loading": "Reading the log",
+      "failed": "Couldn’t read the log",
+      "empty": "Nothing logged yet.",
+      "refresh": "Refresh",
+      "copyAll": "Copy all",
+      "copied": "Log copied"
+    },
+    "accounts": {
+      "title": "Accounts for {name}",
+      "description": "The plugin runs only on the accounts you check.",
+      "list": "Accounts",
+      "pickOne": "Pick at least one account",
+      "none": "No accounts yet."
+    },
+    "folders": {
+      "title": "Folders {name} can read",
+      "description": "Conversations it opens only read the folders you check. They don’t change files, run commands or go online.",
+      "list": "Folders",
+      "none": "With no folders checked, it can’t open conversations.",
+      "limit": "{count, plural, one {You can pick up to # folder.} other {You can pick up to # folders.}}",
+      "empty": "No shared folders to pick yet.",
+      "unshared": "No longer shared",
+      "otherAccounts": "Not shared with its accounts"
+    },
+    "uninstall": {
+      "title": "Uninstall {name}?",
+      "message": "The plugin stops and is removed. Its data is kept for 7 days, during which you can restore it from Recently removed. Conversations and files in your accounts aren’t affected.",
+      "confirm": "Uninstall",
+      "done": "{name} uninstalled",
+      "note": "After uninstalling, a plugin’s data is kept for 7 days so it can be restored. Conversations and files in your accounts aren’t affected."
+    },
+    "removed": {
+      "title": "Recently removed",
+      "until": "{version} · Restorable until {date}",
+      "restore": "Restore",
+      "restoreName": "Restore {name}",
+      "restored": "{name} restored"
+    }
+  }
+}

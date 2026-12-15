@@ -5,8 +5,10 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use cm_model::InstanceId;
 use cm_proto::{
-    CrewTaskState, Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaReading, TeamQuotaWindow,
+    CrewTaskState, Event, InstanceQuota, Notice, NoticeCode, QuotaWindow, TeamMemberRef,
+    TeamQuotaReading, TeamQuotaWindow,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -128,6 +130,31 @@ fn fullest(readings: impl Iterator<Item = TeamQuotaReading>) -> Vec<Used> {
     found
 }
 
+/// The 5-hour and weekly windows of every model in `windows`, each at its fullest reading, and
+/// when the newest of those was taken.
+fn quota_of(windows: Vec<TeamQuotaReading>) -> InstanceQuota {
+    let heard: Vec<TeamQuotaReading> = windows
+        .into_iter()
+        .filter(|reading| reading.name.is_none() && !reading.is_stale)
+        .filter(|reading| reading.is_limited || reading.used_percent.is_some())
+        .collect();
+    let read_at = heard.iter().map(|reading| reading.observed_at).max();
+    let used = fullest(heard.into_iter());
+    let window = |window| {
+        used.iter()
+            .find(|used| used.window == window)
+            .map(|used| QuotaWindow {
+                percent: used.percent,
+                resets_at: used.resets_at,
+            })
+    };
+    InstanceQuota {
+        five_hour: window(TeamQuotaWindow::FiveHour),
+        weekly: window(TeamQuotaWindow::Weekly),
+        read_at,
+    }
+}
+
 /// One goal that hears of a sign-in's quota.
 pub(super) struct Hears {
     pub(super) goal: String,
@@ -190,6 +217,12 @@ impl State {
 }
 
 impl Crew {
+    /// `account`'s usage as heard so far, counted as the holds here count it (`instance.quota`).
+    /// Reading it starts nothing.
+    pub(crate) fn account_quota(&self, account: InstanceId) -> InstanceQuota {
+        quota_of(self.team.standing(account).windows)
+    }
+
     /// Looks at every sign-in the crew works with: which are held, and whom to warn.
     pub(in crate::crew) async fn watch_quota(self: &Arc<Self>) {
         let looking = Arc::clone(&self.state().capacity.quota.looking);
@@ -403,6 +436,7 @@ mod tests {
     use cm_proto::TeamQuotaSource;
 
     use super::*;
+    use crate::team::quota::book::{QuotaBook, Reading};
 
     fn reading(window: TeamQuotaWindow, percent: u8, resets_at: Option<&str>) -> TeamQuotaReading {
         TeamQuotaReading {
@@ -465,5 +499,66 @@ mod tests {
         let after = "2026-12-05T06:00:00Z".parse().unwrap();
         assert!(!unknown.is_marked(Some("2026-12-05T06:00:00Z"), after));
         assert!(!five_hour.is_marked(None, now) && !five_hour.is_marked(Some("x"), now));
+    }
+
+    /// A book of `account`'s readings: kind, share used, when it resets, when it was read.
+    fn book_of(account: InstanceId, readings: &[(&str, u8, &str, &str)]) -> QuotaBook {
+        let mut book = QuotaBook::default();
+        for (kind, percent, resets_at, observed_at) in readings {
+            let reading = Reading {
+                used_percent: Some(*percent),
+                resets_at: Some(resets_at.parse().unwrap()),
+                is_limited: *percent >= 100,
+                observed_at: observed_at.parse().unwrap(),
+            };
+            book.observe(account, kind, reading);
+        }
+        book
+    }
+
+    #[test]
+    fn instance_quota_is_each_window_of_every_model_at_its_fullest() {
+        let account = InstanceId::generate();
+        let (soon, week) = ("2026-12-05T05:00:00Z", "2026-12-09T00:00:00Z");
+        let book = book_of(
+            account,
+            &[
+                ("five_hour", 42, soon, "2026-12-05T00:10:00Z"),
+                ("seven_day", 100, week, "2026-12-05T00:20:00Z"),
+                ("seven_day_opus", 70, week, "2026-12-05T00:30:00Z"),
+            ],
+        );
+        let now = "2026-12-05T01:00:00Z".parse().unwrap();
+        let quota = quota_of(book.standing(account, now).windows);
+        let window = |percent, at: &str| {
+            Some(QuotaWindow {
+                percent,
+                resets_at: Some(at.parse().unwrap()),
+            })
+        };
+        assert_eq!(quota.five_hour, window(42, soon));
+        assert_eq!(quota.weekly, window(100, week));
+        assert_eq!(quota.read_at, Some("2026-12-05T00:20:00Z".parse().unwrap()));
+    }
+
+    #[test]
+    fn instance_quota_is_null_for_what_was_not_read_since_it_reset() {
+        let account = InstanceId::generate();
+        let now = "2026-12-05T01:00:00Z".parse().unwrap();
+        let null = serde_json::json!({"fiveHour": null, "weekly": null, "readAt": null});
+        let never_read = quota_of(QuotaBook::default().standing(account, now).windows);
+        assert_eq!(serde_json::to_value(never_read).unwrap(), null);
+
+        let reset = book_of(
+            account,
+            &[(
+                "five_hour",
+                80,
+                "2026-12-05T00:30:00Z",
+                "2026-12-04T20:00:00Z",
+            )],
+        );
+        let quota = quota_of(reset.standing(account, now).windows);
+        assert_eq!(serde_json::to_value(quota).unwrap(), null);
     }
 }

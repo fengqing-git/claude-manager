@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "name": "帳號動態",
+  "names": {
+    "zh-TW": "帳號動態",
+    "zh-CN": "账号动态",
+    "en": "Account Activity",
+    "ja": "アカウントの動き"
+  },
+  "slug": "account-activity",
+  "version": "1.0.0",
+  "kind": "app",
+  "language": "typescript",
+  "api": "1",
+  "summary": {
+    "zh-TW": "帳號開始執行、停止或無法啟動時通知你，並在側邊欄即時列出最近的變化",
+    "zh-CN": "账号开始运行、停止或无法启动时通知你，并在侧边栏实时列出最近的变化",
+    "en": "Know when accounts start, stop or can’t start, with a live list in the sidebar",
+    "ja": "アカウントの起動・停止・起動の失敗を通知し、最近の動きをサイドバーに表示します"
+  },
+  "description": {
+    "zh-TW": "docs/zh-TW.md",
+    "zh-CN": "docs/zh-CN.md",
+    "en": "docs/en.md",
+    "ja": "docs/ja.md"
+  },
+  "icon": "assets/icon.svg",
+  "categories": [
+    "accounts",
+    "productivity"
+  ],
+  "build": {
+    "typescript": {
+      "entry": "src/main.ts"
+    }
+  },
+  "permissions": [
+    {
+      "scope": "accounts.read",
+      "why": {
+        "zh-TW": "只看帳號名稱與狀態變化",
+        "zh-CN": "只看账号名称与状态变化",
+        "en": "Only account names and status changes",
+        "ja": "アカウント名と状態の変化だけを読みます"
+      }
+    },
+    {
+      "scope": "notify",
+      "why": {
+        "zh-TW": "帳號開始執行、停止或無法啟動時",
+        "zh-CN": "账号开始运行、停止或无法启动时",
+        "en": "When an account starts running, stops or can’t start",
+        "ja": "アカウントが実行中になった、停止した、起動できなかったとき"
+      }
+    },
+    {
+      "scope": "ui",
+      "why": {
+        "zh-TW": "在側邊欄的「帳號動態」頁即時顯示變化",
+        "zh-CN": "在侧边栏的“账号动态”页实时显示变化",
+        "en": "Shows the changes live on its sidebar page",
+        "ja": "サイドバーの「アカウントの動き」に変化をすぐ表示します"
+      }
+    }
+  ],
+  "ui": {
+    "placements": [
+      {
+        "id": "activity",
+        "where": "sidebar",
+        "entry": "ui/index.html",
+        "title": {
+          "zh-TW": "帳號動態",
+          "zh-CN": "账号动态",
+          "en": "Account activity",
+          "ja": "アカウントの動き"
+        }
+      }
+    ]
+  },
+  "minApp": "0.1.59"
+}

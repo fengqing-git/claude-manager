@@ -1,0 +1,28 @@
+// Copied from crates/cm-api-gen/wit-static by 'just api-gen'. Edit it there.
+
+/// Requests to the hosts the plugin's manifest names, which the app sends for it.
+interface http {
+  use errors.{api-error};
+
+  record request {
+    /// Such as `GET`.
+    method: string,
+    url: string,
+    headers: list<tuple<string, string>>,
+    body: option<list<u8>>,
+  }
+
+  record response {
+    status: u16,
+    headers: list<tuple<string, string>>,
+    body: list<u8>,
+  }
+
+  /// Any answer of the server is a response, whatever its status. An error means that there was
+  /// none. Only `https` URLs of the hosts the manifest names are fetched, and cookies are not
+  /// kept. A redirect to such a URL is followed; any other redirect is not, and comes back as the
+  /// response.
+  ///
+  /// Needs `network`.
+  fetch: async func(request: request) -> result<response, api-error>;
+}

@@ -103,11 +103,60 @@ pub struct HostUsage {
     pub observed_at: jiff::Timestamp,
 }
 
+/// An account's 5-hour and weekly usage windows as Claude Code last reported them while the
+/// account worked (`instance.quota`); a window not read since it last reset is `null`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct InstanceQuota {
+    pub five_hour: Option<QuotaWindow>,
+    /// The weekly window of every model; windows of one model are left out.
+    pub weekly: Option<QuotaWindow>,
+    /// When the newest of these readings was taken.
+    pub read_at: Option<jiff::Timestamp>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaWindow {
+    /// Share used, 0–100; a reached limit reads as 100.
+    pub percent: u8,
+    /// When the window starts afresh, if the reading said.
+    pub resets_at: Option<jiff::Timestamp>,
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn instance_quota_is_camel_case_with_nulls_for_what_was_not_read() {
+        let reset = jiff::Timestamp::from_second(1_800_000_000).unwrap();
+        let quota = InstanceQuota {
+            five_hour: Some(QuotaWindow {
+                percent: 42,
+                resets_at: Some(reset),
+            }),
+            weekly: None,
+            read_at: None,
+        };
+        let value = serde_json::to_value(quota).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "fiveHour": {"percent": 42, "resetsAt": "2027-01-15T08:00:00Z"},
+                "weekly": null,
+                "readAt": null,
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<InstanceQuota>(value).unwrap(),
+            quota
+        );
+    }
 
     #[test]
     fn host_usage_is_camel_case_and_leaves_an_unread_processor_out() {

@@ -1,0 +1,43 @@
+.notes {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Someone else's words: kept as written, and inside their own box. */
+.text {
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text[data-clamped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--_lines);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+}
+
+.more[data-hovered] {
+  text-decoration: underline;
+}
+
+.more svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}

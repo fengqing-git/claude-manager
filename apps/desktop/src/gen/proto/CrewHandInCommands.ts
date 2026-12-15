@@ -6,7 +6,7 @@
  */
 export type CrewHandInCommands = { 
 /**
- * Hands a finished task in. Empty in `crew.updateProject`: no hand-in, merge locally.
+ * Hands a finished task in. Setting it empty takes the hand-in away: tasks merge locally.
  */
 command: string, 
 /**

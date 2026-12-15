@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from 'react';
+import { isWindows } from './platform';
 
 /**
  * Nobody can see the page: its window is minimized, hidden or otherwise put away. A window that is
  * only behind another app, or open on a second screen while the person works elsewhere, is still
- * watched, so it is not unseen: its clocks and spinners keep showing that work goes on.
+ * watched, so it is not unseen: its clocks and spinners keep showing that work goes on. Not so on
+ * Windows, where the page may never hear that its window was minimized: only the window in front
+ * counts as seen there.
  */
 export function isPageUnseen(): boolean {
   if (typeof document === 'undefined') return false;
-  return document.visibilityState === 'hidden';
+  return document.visibilityState === 'hidden' || (isWindows() && !document.hasFocus());
 }
 
 /** The window is not the one in front (or nobody can see it), as for a text field's caret. */
@@ -16,19 +19,13 @@ export function isPageInactive(): boolean {
   return isPageUnseen() || !document.hasFocus();
 }
 
-/** Calls `onChange` whenever the page may have come into or gone out of sight. */
+/** Calls `onChange` whenever the page may have come into or gone out of sight, or of the front. */
 export function subscribePageSight(onChange: () => void): () => void {
   document.addEventListener('visibilitychange', onChange);
-  return () => document.removeEventListener('visibilitychange', onChange);
-}
-
-/** Calls `onChange` whenever the page may have come to the front or left it, or sight changed. */
-function subscribePageActivity(onChange: () => void): () => void {
-  const stopSight = subscribePageSight(onChange);
   window.addEventListener('focus', onChange);
   window.addEventListener('blur', onChange);
   return () => {
-    stopSight();
+    document.removeEventListener('visibilitychange', onChange);
     window.removeEventListener('focus', onChange);
     window.removeEventListener('blur', onChange);
   };
@@ -46,7 +43,7 @@ export function markUnseenPage(root: HTMLElement): () => void {
     root.toggleAttribute(INACTIVE, isPageInactive());
   };
   mark();
-  return subscribePageActivity(mark);
+  return subscribePageSight(mark);
 }
 
 const isPageSeen = () => !isPageUnseen();
@@ -54,4 +51,11 @@ const isPageSeen = () => !isPageUnseen();
 /** Whether anybody can see the page, kept current. */
 export function usePageSeen(): boolean {
   return useSyncExternalStore(subscribePageSight, isPageSeen, () => true);
+}
+
+const isPageActive = () => !isPageInactive();
+
+/** Whether the window is the one in front, kept current. */
+export function usePageActive(): boolean {
+  return useSyncExternalStore(subscribePageSight, isPageActive, () => true);
 }

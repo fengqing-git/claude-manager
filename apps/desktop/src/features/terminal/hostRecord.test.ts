@@ -7,6 +7,7 @@ import {
   flushHostRecords,
   hostRecordOf,
   patchHostRecord,
+  readHostRecord,
   recordForNewHost,
   resetHostRecords,
 } from './hostRecord';
@@ -206,5 +207,49 @@ describe('a held tab’s record', () => {
       tab: { id: 'tab-new', order: 0, title: 'app' },
       chat: { draft: 'early' },
     });
+  });
+});
+
+describe('whose a taken-up host was', () => {
+  const TIDY = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+
+  it('is kept with the plugin that opened it, which a plugin’s origin needs', () => {
+    expect(readHostRecord({ v: 1, tab: TAB, origin: 'plugin', plugin: TIDY })).toEqual({
+      v: 1,
+      tab: TAB,
+      origin: 'plugin',
+      plugin: TIDY,
+    });
+    expect(readHostRecord({ v: 1, tab: TAB, origin: 'plugin' })).toEqual({ v: 1, tab: TAB });
+    expect(readHostRecord({ v: 1, tab: TAB, origin: 'plugin', plugin: { slug: 'x' } })).toEqual({
+      v: 1,
+      tab: TAB,
+    });
+    expect(readHostRecord({ v: 1, tab: TAB, origin: 'phone' })).toEqual({
+      v: 1,
+      tab: TAB,
+      origin: 'phone',
+    });
+    expect(readHostRecord({ v: 1, tab: TAB })).toEqual({ v: 1, tab: TAB });
+  });
+
+  it('is nothing of a host the background service keeps for itself', () => {
+    expect(readHostRecord({ madeFor: 'phone' })).toBeNull();
+    expect(readHostRecord({ madeFor: 'plugin', plugin: TIDY })).toBeNull();
+    expect(
+      readHostRecord({ madeFor: 'team', team: 'gab123', goal: 'oab', task: 'tab' }),
+    ).toBeNull();
+  });
+
+  it('is written with the tab’s record, and never carried to a new host', async () => {
+    const { client } = serve();
+    void patchHostRecord(TAB.id, 'origin', 'plugin');
+    const written = patchHostRecord(TAB.id, 'plugin', TIDY, { immediate: true });
+    expect(hostRecordOf(TAB.id)).toMatchObject({ origin: 'plugin', plugin: TIDY });
+    expect(await written).toBe(true);
+    const [last] = updates(client).slice(-1) as UpdateChatHost[];
+    expect(last?.record).toMatchObject({ origin: 'plugin', plugin: TIDY });
+    expect(hostRecordOf(TAB.id)).toMatchObject({ origin: 'plugin', plugin: TIDY });
+    expect(recordForNewHost(TAB.id, TAB)).toEqual({ v: 1, tab: TAB });
   });
 });

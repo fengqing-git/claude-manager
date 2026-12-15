@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, CrewEventKind, CrewSpeaker, CrewTask, CrewTaskState, CrewWorkspace,
-    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_SCOPE_CHARS, MAX_CREW_SECTION_BYTES, MAX_CREW_SPEC_BYTES,
-    MAX_CREW_TITLE_CHARS,
+    ApiError, CrewEventKind, CrewTask, CrewTaskState, CrewWorkspace, MAX_CREW_HANDBOOK_SECTIONS,
+    MAX_CREW_SCOPE_CHARS, MAX_CREW_SECTION_BYTES, MAX_CREW_SPEC_BYTES, MAX_CREW_TITLE_CHARS,
 };
 use jiff::Timestamp;
 use serde::Deserialize;
 
+use super::By;
 use super::links::{capacities_named, check_links, checked_scope, first_rank};
 use crate::crew::board::{Live, Task};
 use crate::crew::directory::sections::{missing_parts, sections};
@@ -93,7 +93,7 @@ impl Crew {
         }
         let draft = self.draft(goal, new, &spec).await?;
         let id = draft.task.id.clone();
-        self.add(vec![draft], CrewSpeaker::Lead).await?;
+        self.add(vec![draft], &By::Lead).await?;
         self.task_view(&id).await
     }
 
@@ -155,7 +155,7 @@ impl Crew {
     }
 
     /// Adds drafted tasks, all or none, and tells of them.
-    pub(super) async fn add(&self, drafts: Vec<Draft>, by: CrewSpeaker) -> Result<(), ApiError> {
+    pub(super) async fn add(&self, drafts: Vec<Draft>, by: &By) -> Result<(), ApiError> {
         let records: Vec<_> = drafts
             .iter()
             .map(|draft| (draft.task.record(), draft.spec.clone()))
@@ -178,7 +178,7 @@ impl Crew {
             tracing::warn!(code = %error.code, "could not read how the tasks they wait for were closed");
         }
         for (id, _) in &added {
-            self.note(id, CrewEventKind::Created, Some(by), None).await;
+            self.note_by(id, CrewEventKind::Created, by, None).await;
         }
         if let Some((_, project)) = added.first() {
             self.refresh_overlaps(project);

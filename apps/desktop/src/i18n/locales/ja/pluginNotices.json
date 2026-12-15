@@ -1,0 +1,7 @@
+{
+  "pluginNotices": {
+    "region": "プラグインの通知",
+    "kind": "プラグイン",
+    "more": "{count, plural, other {ほか # 件}}"
+  }
+}

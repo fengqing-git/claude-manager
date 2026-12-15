@@ -84,6 +84,16 @@ pub(crate) struct Daemon {
     pub(crate) claude_reports: Arc<crate::feedback::ClaudeReports>,
     /// Pages the accounts' Claude publishes on the share server.
     pub(crate) share_pages: Arc<crate::share_pages::SharePages>,
+    /// The plugin store: what the app shows of it, signed packages, the blocklist and install
+    /// reports (`docs/app-store.md`).
+    pub(crate) app_store: Arc<crate::app_store::AppStore>,
+    /// The plugins that run, their channels and the gate between them and the daemon
+    /// (`docs/plugins.md`).
+    pub(crate) plugins: Arc<crate::plugins::Plugins>,
+    /// Installing, updating and removing the store's plugins; set once the daemon is up.
+    pub(crate) plugin_installs: std::sync::OnceLock<Arc<crate::plugins::install::Installer>>,
+    /// Developer mode: plugins loaded from folders on this computer; set once the daemon is up.
+    pub(crate) developer_mode: std::sync::OnceLock<Arc<crate::plugins::dev::DevMode>>,
     /// Each account's last usage reading, the base for the next one's rates (`instance.usage`).
     pub(crate) meters: Arc<crate::meters::Meters>,
     /// The desktop apps open in the accounts (`desktop.open`).
@@ -343,6 +353,14 @@ impl Daemon {
                 parts.events.clone(),
                 Arc::new(crate::share_pages::AuthServer::new(Arc::clone(&parts.auth))),
             ),
+            app_store: crate::app_store::AppStore::new(
+                Arc::clone(&parts.auth),
+                parts.events.clone(),
+                &parts.paths,
+            ),
+            plugins: Arc::default(),
+            plugin_installs: std::sync::OnceLock::new(),
+            developer_mode: std::sync::OnceLock::new(),
             team,
             crew,
             crew_leads: std::sync::OnceLock::new(),
@@ -429,6 +447,7 @@ impl Daemon {
             )));
         daemon.mcp.bind_feedback(Arc::clone(&daemon.claude_reports));
         daemon.mcp.bind_pages(Arc::clone(&daemon.share_pages));
+        daemon.mcp.bind_plugins(Arc::clone(&daemon.plugins));
         #[cfg(all(feature = "fake", unix))]
         crate::testing::register(&daemon);
         daemon.ssh_servers.bind_daemon(Arc::downgrade(&daemon));

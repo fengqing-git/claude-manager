@@ -100,6 +100,16 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
   - 開發：`just desktop-helper-dev` 在 debug 程式旁建 `desktop-helper.noindex/Claude.app`，裡面的程式是連到 debug 程式的連結：核心記錄的程式路徑在 bundle 外，所以小程式沿用 Claude Manager 傳下去的 `CM_*` 開發設定；安裝好的小程式是副本，一律不讀。沒有小程式時桌面版照舊在 Claude Manager 自己的程序裡（`CM_DESKTOP_DEV_SOCKET` 的開發工作階段一律如此）。
 - **Windows：同一個程序，每個帳號一個工作列群組**。每個桌面版視窗設 `PKEY_AppUserModel_ID` = `<識別碼>.desktop.<帳號 id>`，以及 `RelaunchCommand`（`claude-manager.exe --desktop <帳號 id>`）、`RelaunchDisplayNameResource`（「Claude · 帳號名稱」）、`RelaunchIconResource`（快取的 `desktop-icons/<帳號>.ico`）；還沒有 `.ico` 時改設 `PreventPinning`。視窗的大、小圖示都換成帳號的圖示（tao 只設小圖示，所以由 `native/taskbar` 自己建兩個 HICON）。視窗先隱藏建立，設好這些才顯示（要取得焦點時一般顯示，否則以 `SW_SHOWNOACTIVATE` 顯示並請求注意），所以不會先閃進 Claude Manager 的按鈕；圖示在開始開啟時就畫好，第一個視窗通常已有。視窗關閉前先在主執行緒清掉這些屬性。釘選到工作列的圖示以 `--desktop <帳號 id>` 啟動 Claude Manager（已在執行時經單一實例交給它），開啟那個帳號的桌面版，等同按「桌面版」；上一個工作階段還在結束時最多等 10 秒。
 
+### 開在別的 App 裡（2026-12-12）
+
+daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另一台電腦，或這台電腦的另一個 Claude Manager 時，`desktop.open` 對其他 App 回 `busy`（帶 `account`）。
+
+- **問使用者**：殼把這個拒絕加上 `reason: open_elsewhere`（`desktop/elsewhere`）。使用者開的（按鈕、釘選的工作列圖示、Chrome 的網頁與連結）以 `failed` 狀態與 reject 告訴主視窗，主視窗問要不要關掉那邊、在這裡開；Windows 釘選的圖示被拒時，兩個 App 都把主視窗帶出來。這個狀態留在殼裡，直到使用者回答：Claude Manager 沒開著時點釘選的圖示或 Mac 的小程式，拒絕比主視窗先到，主視窗載入時從 `desktop_statuses` 讀到再問。daemon 想顯示的（`desktop.wanted`）不算失敗，那邊的 App 會顯示它。
+- `invoke('desktop_dismiss', { instance, app? })`：使用者按「取消」（或 Esc）時呼叫，只有主視窗能呼叫。殼（和 Mac 的小程式）丟掉這個拒絕的狀態，重新載入的主視窗不再問；Chrome 也丟掉等著它的網頁。
+- `invoke('desktop_take_over', { instance, app? })`：使用者確定後呼叫，只有主視窗能呼叫。殼先在帳號的 Linux 裡把那個 App 結束，和在它自己的選單按結束一樣：Chrome 的主程序收到 SIGINT，Claude Desktop 開的程序收到 SIGTERM；不結束的才照顯示程式的做法加重。那邊的 App 看到工作階段結束，視窗照常關掉，不報錯。確定時那邊可能已經關了，所以先試開一次，被拒才結束那邊；之後每秒試著開一次，直到 daemon 放行；10 秒後還被拒就再請一次，90 秒內沒放行以 `busy`（`reason: not_closed`）reject。顯示程式會等 App 自己重開的寬限（Claude Desktop 20 秒、Chrome 8 秒），所以接手 Claude Desktop 約 20 多秒，Chrome 約 10 秒（對 Windows 上官方 0.1.59 的 daemon 實測：25 秒、9 秒，那邊的工作階段以結束碼 0 結束）。Mac 有小程式時，接手後由小程式開，並等它聽到 daemon 放行或拒絕，最多 15 秒。
+- **只用既有的請求**：`folder.list`（沒有可用的就用 `folder.workspace`，它會建好並共用帳號自己的資料夾；失敗時錯誤多帶 `step: shared_folder`，主視窗說是資料夾的問題）找一個和帳號共用的資料夾，再以 `terminal.attach` 在那裡執行 `/bin/sh -c <quit-app.sh> quit-app <app>`（沒有終端機，`origin` 為 `Claude Manager`）。官方 0.1.59 的 daemon 不用改；接手期間帳號短暫多一個沒有終端機的工作階段。腳本只找這個 Linux 使用者的顯示程式：以 `/usr/local/libexec/cm/cm-desktop-display session` 執行、`--dir` 是這個 App 的資料夾（`cm-chrome.*`／`cm-desktop.*`；找 Claude Desktop 時略過帶 `--app chrome` 的），再加上它們底下的程序。
+- **網頁**：帳號的瀏覽器是 Linux 裡的 Chrome、或 daemon 在另一台電腦時，主視窗的 `browser.open`、`engine.openPage` 與 Claude Desktop 裡點的連結都先在這裡開 Chrome（`desktop/pages.rs`），再把網頁交給 daemon。Mac 的小程式裡的 Claude Desktop 不在此列：小程式不知道帳號的瀏覽器在哪裡，裡面點的連結照舊交給 daemon。Chrome 開在別的 App 時，網頁先留著（每個帳號只留最新一個），等使用者回答：確定後 2 分鐘內接手成功就打開；取消，或之後不帶網頁開 Chrome（Chrome 按鈕、釘選的圖示），就丟掉它。
+
 ## Google Chrome（團隊瀏覽器）
 
 公司替使用者打開團隊瀏覽器時，帳號的瀏覽器是帳號 Linux 裡的 Google Chrome（行為總覽見 `docs/browser.md`〈團隊瀏覽器〉）。它用和 Claude Desktop 同一套串流與顯示程式，但在 Dock／工作列上是自己的 App。開關關著時 daemon 不開它（`desktop.open` 回 `invalid_request`）。
@@ -298,4 +308,4 @@ desktop frame stats window=1 secs=30 frames=1843 busy=29.8s fps=61.4 kib=212 mpx
 
 ## 尚未做
 
-系統通知、伺服器端轉址（302）交回的 `claude://`（目前只接頁面要求的導覽）、Windows 帳號瀏覽器核心的登入回程實測、Cowork（帳號的 Linux 沒有巢狀虛擬化）。
+系統通知、伺服器端轉址（302）交回的 `claude://`（目前只接頁面要求的導覽）、Windows 帳號瀏覽器核心的登入回程實測、Cowork（帳號的 Linux 沒有巢狀虛擬化）。接手開在別的 App 裡的桌面版要等顯示程式的寬限；daemon 若加一個結束指定串流的請求，就能讓那邊的工作階段立刻道別（舊 daemon 仍走上面的做法）。

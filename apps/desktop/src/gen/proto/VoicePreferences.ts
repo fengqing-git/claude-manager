@@ -17,7 +17,7 @@ enabled: boolean, hotkey: VoiceHotkey, mode: VoiceMode, asr: VoiceAsr, llm: Voic
  */
 styles: Array<VoiceStyle>, 
 /**
- * The id of the style `voice.finish` uses when it names none.
+ * The id of the style used unless another is named.
  */
 activeStyle: string, 
 /**

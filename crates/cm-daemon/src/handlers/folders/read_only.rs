@@ -1,11 +1,12 @@
 //! What each account that sees a shared folder may do with it. Every account may change it,
-//! unless the folder is read-only for that account.
+//! unless the folder is read-only for that account. A plugin only makes folders read-only.
 
 use cm_model::{FolderId, InstanceId};
 use cm_proto::{ApiError, ErrorCode, FolderView, SetFolderReadOnly};
 use cm_store::{FolderRecord, Store, StoreError};
 
-use super::publish;
+use super::sharer::{self, Sharer};
+use super::{home_folder, publish};
 use crate::daemon::Daemon;
 use crate::sharing;
 
@@ -13,15 +14,20 @@ use crate::sharing;
 pub(crate) async fn set_read_only(
     daemon: &Daemon,
     params: SetFolderReadOnly,
+    sharer: Sharer,
 ) -> Result<FolderView, ApiError> {
     let SetFolderReadOnly {
         id,
         instance,
         read_only,
     } = params;
+    let home = match sharer {
+        Sharer::Person => None,
+        Sharer::Plugin => Some(home_folder(daemon)?),
+    };
     let record = daemon
         .store
-        .call(move |store| assign(store, id, instance, read_only))
+        .call(move |store| assign(store, id, instance, read_only, home.as_deref()))
         .await??;
     tracing::info!(folder = %id, %instance, read_only, "changed what an account may do with a shared folder");
     let view = publish(daemon, record).await;
@@ -30,15 +36,25 @@ pub(crate) async fn set_read_only(
 }
 
 /// Checks and changes the access in one store call, so access can't change in between.
-fn assign(
+/// `plugin_home` is the person's home folder when a plugin asks.
+pub(super) fn assign(
     store: &mut Store,
     id: FolderId,
     instance: InstanceId,
     read_only: bool,
+    plugin_home: Option<&str>,
 ) -> Result<Result<FolderRecord, ApiError>, StoreError> {
     let Some(record) = store.folder(id)? else {
         return Ok(Err(ApiError::not_found("folder", id)));
     };
+    if let Some(home) = plugin_home {
+        if let Err(error) = sharer::check(&record.folder.path, home) {
+            return Ok(Err(error));
+        }
+        if !read_only {
+            return Ok(Err(sharer::reads_only(&record.folder.path)));
+        }
+    }
     let Some(account) = store.instance(instance)? else {
         return Ok(Err(ApiError::not_found("account", instance)));
     };

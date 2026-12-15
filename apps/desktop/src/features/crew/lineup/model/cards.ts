@@ -8,6 +8,7 @@ import type {
   CrewProblem,
   CrewTask,
   CrewWorker,
+  PluginActor,
 } from '@/ipc/types';
 import { stillAhead } from '../../model/words';
 import { isAccount, workerKey } from '../../model/workers';
@@ -30,7 +31,8 @@ export type CardLine =
    * Claude/GPT), which its new tasks run in while the worker's `others` go on.
    */
   | { kind: 'resting'; until?: string; family?: { name: string; others: string[] } }
-  | { kind: 'held'; running: number }
+  /** Held by the person, or by the plugin `by` names. */
+  | { kind: 'held'; running: number; by?: PluginActor }
   | { kind: 'problem'; problem: CrewProblem | 'gone' };
 
 export interface CardLook {
@@ -107,7 +109,8 @@ export function lookOf({
       .length,
   };
   if (member.isHeld) {
-    return { ...base, state: 'held', line: { kind: 'held', running: doing.length } };
+    const by = member.heldBy ? { by: member.heldBy } : {};
+    return { ...base, state: 'held', line: { kind: 'held', running: doing.length, ...by } };
   }
   if (worker === undefined) return { ...base, state: 'unknown', line: { kind: 'unknown' } };
   if (worker === null) {

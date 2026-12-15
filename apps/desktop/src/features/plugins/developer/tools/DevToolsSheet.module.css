@@ -1,0 +1,66 @@
+/* A steady height, so the sheet doesn't jump between views; it shrinks in short windows. */
+.body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  height: min(600px, 68vh);
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The four views as one segmented control over them. */
+.bar {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding: 4px 24px 14px;
+}
+
+.view {
+  min-width: 76px;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  padding: 0 24px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  animation: var(--motion-fade-in);
+}
+
+/* The view left gives way at once; the new one settles in alone. */
+.panel[data-exiting] {
+  display: none;
+}
+
+/* The log scrolls inside itself, between its search and its count. */
+.logs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  overflow: hidden;
+}
+
+.meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.slug {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  color: var(--color-text-secondary);
+}

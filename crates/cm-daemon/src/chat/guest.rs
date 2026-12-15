@@ -30,7 +30,7 @@ pub(crate) const PROGRAM: [(&str, &str); 9] = [
 ];
 
 /// Every file the plugin runs on, by its path in the plugin's folder.
-pub(crate) const PLUGIN_FILES: [(&str, &str); 24] = [
+pub(crate) const PLUGIN_FILES: [(&str, &str); 25] = [
     (
         ".claude-plugin/plugin.json",
         guest!("plugin/.claude-plugin/plugin.json"),
@@ -60,6 +60,7 @@ pub(crate) const PLUGIN_FILES: [(&str, &str); 24] = [
     ("hooks/sessions.ts", guest!("plugin/hooks/sessions.ts")),
     ("hooks/suggest.ts", guest!("plugin/hooks/suggest.ts")),
     ("hooks/tasks.ts", guest!("plugin/hooks/tasks.ts")),
+    ("hooks/tools.ts", guest!("plugin/hooks/tools.ts")),
     ("hooks/worktree.ts", guest!("plugin/hooks/worktree.ts")),
 ];
 

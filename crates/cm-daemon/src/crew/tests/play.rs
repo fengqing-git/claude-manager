@@ -404,6 +404,11 @@ impl LeadSteps for Leads {
         Box::pin(async { Ok(()) })
     }
 
+    fn open_for_plugin<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>> {
+        self.ask("open_for_plugin", goal);
+        Box::pin(async { Ok(()) })
+    }
+
     fn say<'a>(
         &'a self,
         goal: &'a str,

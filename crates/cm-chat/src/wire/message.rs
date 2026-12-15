@@ -10,12 +10,14 @@ use super::event_parse::parse_event;
 use super::history::{HistoryMessage, parse_history_message};
 use super::suggestion::{PermissionSuggestion, parse_suggestions};
 use super::values::{
-    Object, array, is_plain_path, is_true, name, one_of, request_id, session_id, sized, text,
-    text_or_empty, utf16_len,
+    MAX_NAME_UNITS, Object, array, is_plain_path, is_true, name, one_of, plain, request_id,
+    session_id, sized, text, text_or_empty, utf16_len,
 };
 use super::worktree::{WorktreeMessage, parse_worktree_message};
 
 const MAX_PLUGIN_VERSION_UNITS: usize = 32;
+/// `MAX_ACCOUNT_PLUGINS` in the bridge.
+pub const MAX_PLUGIN_DIRS: usize = 32;
 const MAX_REASON_UNITS: usize = 300;
 const MAX_FILE_ENTRIES: usize = 50;
 const MAX_FILE_PATH_UNITS: usize = 1024;
@@ -101,6 +103,10 @@ pub enum BridgeMessage {
 pub struct Ready {
     /// None when the organization seats the plugin: `claude` starts without `--plugin-dir`.
     pub plugin_dir: Option<String>,
+    /// Where the bridge wrote the account-level plugins `init` gave it; none when the
+    /// organization seats the plugin, whose settings would refuse them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plugin_dirs: Vec<String>,
     pub rendezvous: String,
     pub cli: Option<String>,
     pub marketplace: Option<MarketplaceState>,
@@ -245,11 +251,26 @@ fn parse_ready(raw: &Object) -> Option<BridgeMessage> {
     };
     Some(BridgeMessage::Ready(Ready {
         plugin_dir,
+        plugin_dirs: folders(raw.get("pluginDirs")),
         rendezvous: name(raw.get("rendezvous"))?,
         cli: name(raw.get("cli")),
         marketplace: one_of(raw.get("marketplace"), MARKETPLACE_STATES),
         claimed: is_true(raw.get("claimed")),
     }))
+}
+
+/// The folders of account-level plugins: absolute paths, at most [`MAX_PLUGIN_DIRS`]; anything
+/// else said of them is left out.
+fn folders(raw: Option<&Value>) -> Vec<String> {
+    let Some(Value::Array(folders)) = raw else {
+        return Vec::new();
+    };
+    folders
+        .iter()
+        .filter_map(|folder| plain(Some(folder), MAX_NAME_UNITS))
+        .filter(|folder| folder.starts_with('/'))
+        .take(MAX_PLUGIN_DIRS)
+        .collect()
 }
 
 fn parse_hello(raw: &Object) -> Option<BridgeMessage> {

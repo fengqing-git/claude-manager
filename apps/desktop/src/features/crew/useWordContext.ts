@@ -14,6 +14,7 @@ export function useWordContext(project: CrewProject): WordContext {
   const { data: pause } = useCrewPause();
   const { clock } = useWhen();
   const isPaused = pause?.paused === true;
+  const pausedBy = isPaused ? pause?.plugin : undefined;
   const context = useMemo(() => {
     const titles = new Map(tasks.map((task) => [task.id, task.title]));
     return {
@@ -24,7 +25,8 @@ export function useWordContext(project: CrewProject): WordContext {
         return workerFor({ worker, ...(engine ? { engine } : {}) });
       },
       isPaused,
+      pausedBy,
     };
-  }, [tasks, project.members, workerFor, isPaused]);
+  }, [tasks, project.members, workerFor, isPaused, pausedBy]);
   return { ...context, clock };
 }

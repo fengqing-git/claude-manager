@@ -23,6 +23,7 @@ fn closed(how: CrewClosedHow, landed_at: Option<Timestamp>) -> Task {
         at: Timestamp::UNIX_EPOCH,
         keeps_worktree: false,
         landed_at,
+        plugin: None,
     });
     task
 }

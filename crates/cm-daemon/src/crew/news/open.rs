@@ -223,7 +223,12 @@ fn state_words(task: &CrewTask) -> String {
         }
         .to_owned(),
         CrewTaskState::Stopped => match &task.stop {
-            Some(stop) => format!("stopped ({})", stop_words(&word(&stop.reason))),
+            Some(stop) => match &stop.plugin {
+                Some(plugin) => {
+                    format!("stopped ({} stopped it)", crate::plugins::said::who(plugin))
+                }
+                None => format!("stopped ({})", stop_words(&word(&stop.reason))),
+            },
             None => "stopped".to_owned(),
         },
         CrewTaskState::Closed => "closed".to_owned(),

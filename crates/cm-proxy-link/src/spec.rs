@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 
 use crate::summary::{Summary, summarize};
 use crate::validate::{self, validate_fragment};
-use crate::{LinkError, MAX_INPUT, MAX_SPEC, node};
+use crate::{LinkError, MAX_INPUT, MAX_SPEC, names, node};
 
 /// A validated Xray config fragment, `{"outbounds": [...]}`, whose first outbound is the entry,
 /// tagged [`ENTRY_TAG`](crate::ENTRY_TAG), followed by the hops it goes through. Holds secrets
@@ -34,9 +34,10 @@ impl CoreSpec {
         Self::build(value)
     }
 
-    /// Validates and puts the outbounds in hop order, the entry first: Xray routes to its
-    /// first outbound by default.
+    /// Brings setting names to Xray's spelling, validates, and puts the outbounds in hop order,
+    /// the entry first: Xray routes to its first outbound by default.
     pub(crate) fn build(value: Value) -> Result<Self, LinkError> {
+        let value = names::normalize(value)?;
         let chain = validate_fragment(&value)?;
         let ordered: Vec<Value> = chain
             .outbounds

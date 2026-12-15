@@ -95,6 +95,7 @@ fn item(item: &TeamJobItem, places: &Places) -> Option<phone::CrewTranscriptItem
             text: said,
             images,
             id: named,
+            plugin: _,
         } => Item::Message {
             from: words::transcript_speaker(*from),
             // A decision on a command says here how it was decided, never the command.
@@ -264,6 +265,7 @@ mod tests {
             text: said,
             images: Vec::new(),
             id: Some("s1".into()),
+            plugin: None,
         });
         let asked = shown(&TeamJobItem::Tool {
             id: "c2".into(),

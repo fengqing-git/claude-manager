@@ -119,7 +119,7 @@ impl HandIns {
     }
 
     fn handed_by(&self, task: &str) -> By {
-        self.track().by.get(task).copied().unwrap_or(By::You)
+        self.track().by.get(task).cloned().unwrap_or(By::You)
     }
 
     fn forget(&self, task: &str) {

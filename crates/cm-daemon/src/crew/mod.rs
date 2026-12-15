@@ -8,6 +8,7 @@
 
 mod actions;
 mod answers;
+pub(crate) mod asker;
 mod asks;
 mod board;
 pub(crate) mod convert;
@@ -183,6 +184,8 @@ struct State {
     names: HashMap<TeamMemberRef, String>,
     agents: HashMap<String, AgentReading>,
     paused: Option<Timestamp>,
+    /// The plugin that paused all work; none: the person did.
+    paused_by: Option<cm_proto::PluginActor>,
     next_run: u64,
     /// What holds new starts besides the workers' own state.
     capacity: workers::Capacity,
@@ -418,7 +421,7 @@ impl Crew {
                     store.open_crew_tasks()?,
                     store.crew_messages()?,
                     store.crew_worker_states()?,
-                    store.crew_pause()?,
+                    store.crew_pause_by()?,
                 ))
             })
             .await?;
@@ -445,7 +448,15 @@ impl Crew {
                 }
             }
             state.workers = workers::recall(workers);
+            let (paused, paused_by) = match paused {
+                Some((since, by)) => (
+                    Some(since),
+                    by.as_deref().and_then(board::record::from_json),
+                ),
+                None => (None, None),
+            };
             state.paused = paused;
+            state.paused_by = paused_by;
             for goal in state.goals.values_mut() {
                 // Nothing runs it yet; the lead step takes it up again.
                 goal.state = cm_proto::CrewGoalState::Idle;
@@ -581,6 +592,7 @@ impl Crew {
             state.workers.clear();
             state.closed.clear();
             state.paused = None;
+            state.paused_by = None;
         }
         self.transcripts.forget_all();
         self.jobs_erased().await;

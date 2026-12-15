@@ -1,0 +1,7 @@
+// Copied from crates/cm-api-gen/wit-static by 'just api-gen'. Edit it there.
+
+/// What the plugin's pages send it.
+interface ui-messages {
+  /// JSON text from the page of this `id`.
+  on-message: async func(page: string, json: string);
+}

@@ -59,8 +59,8 @@ copyFromLinux: boolean, onboardingDone: boolean,
  */
 shortcuts: ShortcutPreferences | null, wallpaper: WallpaperPreferences, 
 /**
- * Phone remote control (`docs/daemon-chat/remote.md`); changed only through
- * `remote.setEnabled`, and signing out leaves it as it is.
+ * Phone remote control (`docs/daemon-chat/remote.md`); changed only by its own switch in
+ * the app, and signing out leaves it as it is.
  */
 phoneRemote: boolean, 
 /**

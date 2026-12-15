@@ -27,8 +27,8 @@ pub use history::{AgentRun, HistoryItem, HistoryMessage, SessionSummary, TaskEnd
 pub use lines::LineSplitter;
 pub use mcp::{McpServerState, McpSource, McpStatus};
 pub use message::{
-    AppRequestKind, BridgeMessage, CancelReason, FileEntry, Hello, MarketplaceState,
-    PermissionRequest, PluginTier, Ready, RequestKind, WorktreeBase,
+    AppRequestKind, BridgeMessage, CancelReason, FileEntry, Hello, MAX_PLUGIN_DIRS,
+    MarketplaceState, PermissionRequest, PluginTier, Ready, RequestKind, WorktreeBase,
 };
 pub use suggestion::{Destination, PermissionRule, PermissionSuggestion, RuleBehavior};
 pub use worktree::{

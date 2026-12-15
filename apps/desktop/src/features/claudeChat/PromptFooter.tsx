@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react';
 import { BuildPlacePicker } from './BuildPlacePicker';
 import type { Draft } from './branch/branchActions';
 import { EnginePicker } from './engine/EnginePicker';
+import { FixedControls } from './FixedControls';
 import { FolderChip } from './folder/FolderChip';
 import { isShown } from './kit/isShown';
 import { ModelPicker } from './ModelPicker';
 import { ModePicker } from './ModePicker';
 import styles from './PromptFooter.module.css';
+import { useTabPlugin } from './pluginChat';
 import { UsageMeter } from './UsageMeter';
 import { WorktreeControl } from './worktree/WorktreeControl';
 
@@ -25,7 +27,7 @@ const SHORTCUTS: Readonly<Record<string, FooterPanel>> = { KeyM: 'mode', KeyI: '
 /**
  * Under the message box, outside it: the folder, the worktree and where builds run on the left;
  * model and effort, the permission mode and usage on the right. One of their panels is open at
- * a time.
+ * a time. A conversation a plugin opened keeps its model, effort and mode: they only show.
  */
 export function PromptFooter({
   tabId,
@@ -39,6 +41,7 @@ export function PromptFooter({
   readDraft: () => Draft | null;
 }) {
   const footer = useRef<HTMLDivElement>(null);
+  const isPluginChat = useTabPlugin(tabId) !== null;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -65,8 +68,14 @@ export function PromptFooter({
       </div>
       <div className={styles.right}>
         <EnginePicker tabId={tabId} {...panelProps('engine')} />
-        <ModelPicker tabId={tabId} {...panelProps('model')} />
-        <ModePicker tabId={tabId} {...panelProps('mode')} />
+        {isPluginChat ? (
+          <FixedControls tabId={tabId} />
+        ) : (
+          <>
+            <ModelPicker tabId={tabId} {...panelProps('model')} />
+            <ModePicker tabId={tabId} {...panelProps('mode')} />
+          </>
+        )}
         <UsageMeter tabId={tabId} {...panelProps('usage')} />
       </div>
     </div>

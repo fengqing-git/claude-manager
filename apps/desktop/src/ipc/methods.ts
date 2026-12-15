@@ -7,6 +7,7 @@ import type {
   AddCrewMember,
   AddFeedbackImage,
   AddFolder,
+  AddStoreComment,
   AddTeamImage,
   AgentCli,
   AgentOptions,
@@ -14,6 +15,7 @@ import type {
   AnswerCrewAsk,
   AnswerCrewTask,
   AnswerPairing,
+  ApplyAsDeveloper,
   ApplyCrewLineup,
   ApproveCrewCommand,
   ArchiveOperationTarget,
@@ -74,6 +76,7 @@ import type {
   ConversationTarget,
   CreateAccountArchive,
   CreateBackup,
+  CreatedDeveloperKey,
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
@@ -115,8 +118,22 @@ import type {
   DeleteConversation,
   DeleteInstance,
   DetectedHostAgent,
+  DevBuildRequest,
+  DevBuildResult,
+  DeveloperApplicationState,
+  DeveloperKey,
+  DeveloperKeyTarget,
+  DeveloperProfile,
+  DeveloperProfileState,
+  DevInstall,
+  DevLogs,
+  DevLogsQuery,
+  DevStatus,
+  DevToolAnswer,
+  DevToolCall,
   DiskUsage,
   DraftProxy,
+  EndChat,
   EndTeamRest,
   EngineAuthorization,
   EngineAuthorizationTarget,
@@ -140,15 +157,19 @@ import type {
   HostUsage,
   ImportSshServers,
   InstallComponent,
+  InstalledPlugins,
+  InstallPlugin,
   InstallShortcuts,
   InstallSshKey,
   InstanceAvatar,
+  InstanceQuota,
   InstanceStatus,
   InstanceTarget,
   InstanceUsage,
   InstanceView,
   ItemTextPage,
   ItemTextQuery,
+  LikeStoreComment,
   LinkConversation,
   LinkedIdentity,
   ListVoiceModels,
@@ -162,6 +183,7 @@ import type {
   MoveCrewTask,
   NewChatHost,
   NewCrewProject,
+  NewDeveloperKey,
   NewHostAgent,
   NewInstance,
   NewMcpServer,
@@ -182,6 +204,16 @@ import type {
   PhoneNoticeTarget,
   PhoneTerminalTarget,
   PinConversation,
+  PluginImage,
+  PluginLogLine,
+  PluginLogsQuery,
+  PluginPreview,
+  PluginSlug,
+  PluginTarget,
+  PluginUiCall,
+  PluginUiFile,
+  PluginUiFileQuery,
+  PluginUsage,
   PolishVoice,
   PortForward,
   PortForwardTarget,
@@ -190,6 +222,7 @@ import type {
   PreferencesPatch,
   PrepareFeedback,
   PresetSummary,
+  PreviewPlugin,
   ProxyCheck,
   ProxyLink,
   ProxyLinkPreview,
@@ -202,8 +235,10 @@ import type {
   RemoteStatus,
   RemoveBrowserLocalService,
   RemoveCrewWorktree,
+  RemoveDevPlugin,
   RemovePairedPhone,
   RenameConversation,
+  ReportToStore,
   ResetParams,
   RestoreReport,
   RunningTasksQuery,
@@ -217,14 +252,22 @@ import type {
   SetClaudeInstructions,
   SetCrewHandbook,
   SetCrewMemberImage,
+  SetDevAutoReload,
+  SetDeveloperAvatar,
+  SetDevMode,
   SetFolderAccess,
   SetFolderReadOnly,
   SetInstanceAvatar,
   SetMcpEnabled,
+  SetPluginAccounts,
+  SetPluginAutoUpdate,
+  SetPluginEnabled,
+  SetPluginFolders,
   SetRemoteEnabled,
   SetSharePageEnabled,
   SetSharePageExpiry,
   SetSshServerAccess,
+  SetStoreRating,
   SetVoiceKey,
   SetWallpaper,
   SharePage,
@@ -252,6 +295,23 @@ import type {
   StartWebSignIn,
   StopAll,
   StopInstance,
+  StoreCatalog,
+  StoreCatalogQuery,
+  StoreComment,
+  StoreCommentLikes,
+  StoreCommentPage,
+  StoreCommentsQuery,
+  StoreCommentTarget,
+  StoreImageQuery,
+  StorePluginPage,
+  StorePluginQuery,
+  StoreRatingState,
+  StoreRatingsQuery,
+  StoreReleaseNotes,
+  StoreReleaseNotesQuery,
+  StoreReviewPage,
+  StoreSlug,
+  StoreStatus,
   SubmitEngineCode,
   SubmitFeedback,
   SystemStatus,
@@ -266,6 +326,7 @@ import type {
   UpdateCrewGoal,
   UpdateCrewMember,
   UpdateCrewProject,
+  UpdateDeveloperProfile,
   UpdateFile,
   UpdateHostAgent,
   UpdateInstance,
@@ -356,6 +417,88 @@ export interface Methods {
   'sharePage.setExpiry': { params: SetSharePageExpiry; result: SharePage };
   /** Removes the page and its files; the link stops working at once. */
   'sharePage.delete': { params: SharePageTarget; result: null };
+  /** Whether the store is shown and this build can install from it; `store.changed` follows. */
+  'store.status': { params: null; result: StoreStatus };
+  /** A page of the catalog in the order asked for; `store_closed` while the store is not open. */
+  'store.catalog': { params: StoreCatalogQuery; result: StoreCatalog };
+  /** A plugin's page; `plugin_unavailable` once it was taken off the store. */
+  'store.plugin': { params: StorePluginQuery; result: StorePluginPage };
+  /** An icon, screenshot or avatar a catalog or page named, as a `data:` URL for `<img>` only. */
+  'store.image': { params: StoreImageQuery; result: PluginImage };
+  /** What changed in a version, as its publisher wrote it: plain text, for the update panel. */
+  'store.releaseNotes': { params: StoreReleaseNotesQuery; result: StoreReleaseNotes };
+  'store.rating': { params: StoreSlug; result: StoreRatingState };
+  /** Replaces the person's rating whole; `plugin_not_installed` unless they installed it once. */
+  'store.setRating': { params: SetStoreRating; result: StoreRatingState };
+  'store.removeRating': { params: StoreSlug; result: StoreRatingState };
+  /** Ratings with text, newest first. */
+  'store.ratings': { params: StoreRatingsQuery; result: StoreReviewPage };
+  /** A plugin's comments, or the replies under one (`root`). */
+  'store.comments': { params: StoreCommentsQuery; result: StoreCommentPage };
+  'store.addComment': { params: AddStoreComment; result: StoreComment };
+  'store.removeComment': { params: StoreCommentTarget; result: null };
+  'store.likeComment': { params: LikeStoreComment; result: StoreCommentLikes };
+  'store.report': { params: ReportToStore; result: null };
+  /** The plugins here, those removed lately and the auto-update switch; `plugin.changed` follows. */
+  'plugin.list': { params: null; result: InstalledPlugins };
+  /** The install panel, made from the plugin's checked, signed package. */
+  'plugin.preview': { params: PreviewPlugin; result: PluginPreview };
+  /** Answers once the plugin runs; `plugin.progress` events follow meanwhile. */
+  'plugin.install': { params: InstallPlugin; result: null };
+  /** Stops an install or update under way; it answers `cancelled`. */
+  'plugin.cancel': { params: PluginSlug; result: null };
+  /** Its data stays 7 days for `plugin.restore`. */
+  'plugin.uninstall': { params: PluginTarget; result: null };
+  'plugin.restore': { params: PluginTarget; result: null };
+  'plugin.setEnabled': { params: SetPluginEnabled; result: null };
+  'plugin.checkUpdates': { params: null; result: InstalledPlugins };
+  /** Answers once the new version runs; `plugin.progress` events follow meanwhile. */
+  'plugin.update': { params: PluginTarget; result: null };
+  'plugin.setAutoUpdate': { params: SetPluginAutoUpdate; result: null };
+  'plugin.setAccounts': { params: SetPluginAccounts; result: null };
+  /** The shared folders its conversations may read, whole; at most `MAX_PLUGIN_FOLDERS`. */
+  'plugin.setFolders': { params: SetPluginFolders; result: null };
+  /** The newest lines of a plugin's log, oldest first. */
+  'plugin.logs': { params: PluginLogsQuery; result: PluginLogLine[] };
+  'plugin.icon': { params: PluginTarget; result: PluginImage };
+  /** A file of the running version's pages, for the shell; only under `ui/` and signed. */
+  'plugin.uiFile': { params: PluginUiFileQuery; result: PluginUiFile };
+  /** JSON text a plugin's page sends the plugin; answers come as `plugin.uiMessage` events. */
+  'plugin.uiCall': { params: PluginUiCall; result: null };
+  /** Developer mode on this computer; `plugin.devChanged` tells every change. */
+  'plugin.devStatus': { params: null; result: DevStatus };
+  /** On only after the system verified the person; off stops the plugins loaded from folders. */
+  'plugin.devSetEnabled': { params: SetDevMode; result: DevStatus };
+  /** Answers once cm-plugin is done; `busy` while another build runs. */
+  'plugin.devBuild': { params: DevBuildRequest; result: DevBuildResult };
+  'plugin.devCancel': { params: null; result: null };
+  /** Answers once the build runs. */
+  'plugin.devInstall': { params: DevInstall; result: null };
+  'plugin.devReload': { params: PluginTarget; result: DevBuildResult };
+  'plugin.devSetAutoReload': { params: SetDevAutoReload; result: null };
+  'plugin.devRemove': { params: RemoveDevPlugin; result: null };
+  /** Lines after `after`, oldest first; any plugin, in developer mode. */
+  'plugin.devLogs': { params: DevLogsQuery; result: DevLogs };
+  'plugin.devUsage': { params: PluginTarget; result: PluginUsage };
+  /** One of the local developer tools `cm plugins mcp` relays; a refusal is in the answer. */
+  'plugin.devTool': { params: DevToolCall; result: DevToolAnswer };
+  /** The person's newest application to be a developer, and the developer they are once one. */
+  'developer.application': { params: null; result: DeveloperApplicationState };
+  /** Refused with `application_pending`, `already_developer` or `store_suspended`. */
+  'developer.apply': { params: ApplyAsDeveloper; result: DeveloperApplicationState };
+  /** The developer's keys, newest first, revoked and expired ones too; never a key itself. */
+  'developer.keys': { params: null; result: DeveloperKey[] };
+  /** The only answer that ever holds the key; `too_many_keys` at the limit. */
+  'developer.createKey': { params: NewDeveloperKey; result: CreatedDeveloperKey };
+  /** It stops working at once and stays listed as revoked. */
+  'developer.revokeKey': { params: DeveloperKeyTarget; result: DeveloperKey };
+  /** The developer, and the links and picture the store shows by their name. */
+  'developer.profile': { params: null; result: DeveloperProfileState };
+  /** `https://` on a domain name only, checked before sending; an empty link comes off. */
+  'developer.updateProfile': { params: UpdateDeveloperProfile; result: DeveloperProfile };
+  /** The daemon reads the picture at `file` and sends it; `avatar_invalid` with `reason`. */
+  'developer.setAvatar': { params: SetDeveloperAvatar; result: DeveloperProfile };
+  'developer.removeAvatar': { params: null; result: DeveloperProfile };
   'instance.list': { params: null; result: InstanceView[] };
   'instance.get': { params: InstanceTarget; result: InstanceView };
   'instance.create': { params: NewInstance; result: InstanceView };
@@ -374,6 +517,7 @@ export interface Methods {
   'instance.sessions': { params: InstanceTarget; result: SessionInfo[] };
   /** What the account's Linux costs this computer now; polled while its page is on screen. */
   'instance.usage': { params: UsageQuery; result: InstanceUsage };
+  'instance.quota': { params: InstanceTarget; result: InstanceQuota };
   /** `~/.claude/CLAUDE.md` in the account's Linux; `instance_not_running` unless it runs. */
   'instructions.get': { params: InstanceTarget; result: ClaudeInstructions };
   /** Saves it while it still holds `revision`; `instructions_changed` otherwise. */
@@ -735,6 +879,7 @@ export interface Methods {
   'chat.command': { params: ChatCommand; result: ChatCommandResult };
   /** The person saw how the conversation stands. */
   'chat.seen': { params: MarkChatSeen; result: null };
+  'chat.end': { params: EndChat; result: null };
   /** What only the desktop shows; `chat.watch` also pushes it as it changes. */
   'chat.desktop': { params: ChatDesktopQuery; result: ChatDesktop };
   'chat.desktopCommand': { params: ChatDesktopCommand; result: null };
@@ -786,6 +931,56 @@ export const PROTOCOL_METHODS = [
   'sharePage.setEnabled',
   'sharePage.setExpiry',
   'sharePage.delete',
+  'store.status',
+  'store.catalog',
+  'store.plugin',
+  'store.image',
+  'store.releaseNotes',
+  'store.rating',
+  'store.setRating',
+  'store.removeRating',
+  'store.ratings',
+  'store.comments',
+  'store.addComment',
+  'store.removeComment',
+  'store.likeComment',
+  'store.report',
+  'plugin.list',
+  'plugin.preview',
+  'plugin.install',
+  'plugin.cancel',
+  'plugin.uninstall',
+  'plugin.restore',
+  'plugin.setEnabled',
+  'plugin.checkUpdates',
+  'plugin.update',
+  'plugin.setAutoUpdate',
+  'plugin.setAccounts',
+  'plugin.setFolders',
+  'plugin.logs',
+  'plugin.icon',
+  'plugin.uiFile',
+  'plugin.uiCall',
+  'plugin.devStatus',
+  'plugin.devSetEnabled',
+  'plugin.devBuild',
+  'plugin.devCancel',
+  'plugin.devInstall',
+  'plugin.devReload',
+  'plugin.devSetAutoReload',
+  'plugin.devRemove',
+  'plugin.devLogs',
+  'plugin.devUsage',
+  'plugin.devTool',
+  'developer.application',
+  'developer.apply',
+  'developer.keys',
+  'developer.createKey',
+  'developer.revokeKey',
+  'developer.profile',
+  'developer.updateProfile',
+  'developer.setAvatar',
+  'developer.removeAvatar',
   'instance.list',
   'instance.get',
   'instance.create',
@@ -800,6 +995,7 @@ export const PROTOCOL_METHODS = [
   'instance.stopAll',
   'instance.sessions',
   'instance.usage',
+  'instance.quota',
   'instructions.get',
   'instructions.set',
   'ssh.list',
@@ -989,6 +1185,7 @@ export const PROTOCOL_METHODS = [
   'chat.start',
   'chat.command',
   'chat.seen',
+  'chat.end',
   'chat.desktop',
   'chat.desktopCommand',
   'chat.ask',

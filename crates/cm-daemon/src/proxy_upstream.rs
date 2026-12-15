@@ -72,7 +72,10 @@ pub(crate) async fn load(
         let config = crate::proxy_check::config(&proxy, credentials.as_ref());
         return Ok((proxy, Upstream::Socks(config)));
     }
-    let spec = core_spec(secrets, id).await?;
+    let (secrets, saved) = (Arc::clone(secrets), proxy.clone());
+    let spec = tokio::task::spawn_blocking(move || saved_core(secrets.as_ref(), &saved))
+        .await
+        .map_err(api)??;
     let upstream = Upstream::Core(CoreUpstream {
         key: key_of(&spec),
         spec,
@@ -82,26 +85,23 @@ pub(crate) async fn load(
 }
 
 /// The node of a proxy that is not SOCKS5, checked again: the rules may be stricter than when
-/// it was saved.
-async fn core_spec(secrets: &Arc<dyn SecretStore>, id: ProxyId) -> Result<CoreSpec, ApiError> {
-    let secrets = Arc::clone(secrets);
-    let stored = tokio::task::spawn_blocking(move || secrets.proxy_core(id))
-        .await
-        .map_err(api)?
-        .map_err(api)?
-        .ok_or_else(|| {
-            ApiError::new(
-                ErrorCode::KeychainFailed,
-                "the proxy's settings are missing",
-            )
-        })?;
+/// it was saved. Blocking.
+pub(crate) fn saved_core(secrets: &dyn SecretStore, proxy: &Proxy) -> Result<CoreSpec, ApiError> {
+    let stored = secrets.proxy_core(proxy.id).map_err(api)?.ok_or_else(|| {
+        ApiError::new(
+            ErrorCode::KeychainFailed,
+            "the proxy's settings are missing",
+        )
+    })?;
     let json = std::str::from_utf8(&stored).map_err(|_| {
         ApiError::new(
             ErrorCode::KeychainFailed,
             "the proxy's settings are unreadable",
         )
     })?;
-    CoreSpec::from_json(json).map_err(crate::handlers::proxies::link_error)
+    CoreSpec::from_json(json).map_err(|error| {
+        crate::handlers::proxies::link_error(error).with_param("proxy", proxy.name.as_str())
+    })
 }
 
 /// What unsaved settings from the editor connect through, and the label for their errors.
@@ -202,6 +202,50 @@ mod tests {
             .unwrap();
         let error = load(&store, &secrets, proxy.id).await.err().unwrap();
         assert_eq!(error.code, ErrorCode::ProxyLinkInvalid);
+    }
+
+    #[tokio::test]
+    async fn a_saved_node_is_checked_by_the_names_xray_reads() {
+        let mut store = cm_store::Store::open_in_memory().unwrap();
+        let proxy = saved(&mut store);
+        let store = StoreHandle::new(store);
+        let secrets: Arc<dyn SecretStore> = Arc::new(MemoryStore::new());
+        let load_changed = async |from: &str, to: &str| {
+            let json = node().as_json().replacen(from, to, 1);
+            assert_ne!(json, node().as_json());
+            secrets.set_proxy_core(proxy.id, json.as_bytes()).unwrap();
+            load(&store, &secrets, proxy.id).await
+        };
+
+        let (_, upstream) = load_changed("serverName", "ServerName").await.unwrap();
+        let Upstream::Core(core) = upstream else {
+            panic!("a node runs in Xray");
+        };
+        assert_eq!(core.spec.as_json(), node().as_json(), "the same node");
+
+        let network = r#""network":"raw""#;
+        for (added, reason, setting) in [
+            (
+                r#","SockOpt":{"MARK":1}"#,
+                "forbidden_setting",
+                Some("mark"),
+            ),
+            (
+                r#","FinalMask":{"udp":[{"Type":"realm"}]}"#,
+                "forbidden_mask",
+                Some("realm"),
+            ),
+            (r#","Network":"raw""#, "repeated_setting", None),
+        ] {
+            let error = load_changed(network, &format!("{network}{added}"))
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(error.code, ErrorCode::ProxyLinkInvalid);
+            assert_eq!(error.param("reason"), Some(reason));
+            assert_eq!(error.param("setting"), setting);
+            assert_eq!(error.param("proxy"), Some(proxy.name.as_str()));
+        }
     }
 
     #[tokio::test]

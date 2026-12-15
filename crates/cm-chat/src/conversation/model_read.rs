@@ -2,7 +2,7 @@
 //! terminal once, while nothing else goes on, has its rows read off the screen and closes it, as a
 //! person would (`modelDialog.ts`). Messages wait until it is closed. What it opened is closed also
 //! when its rows could not be read: Enter there would save a model as the account's default. The
-//! crew's conversations never open it (`Config::reads_models`).
+//! crew's and a plugin's conversations never open it (`Config::reads_models`).
 
 use super::menu::Holder;
 use super::timers::Purpose;

@@ -1,0 +1,54 @@
+{
+  "pluginFrames": {
+    "loading": "正在載入…",
+    "reload": "重新載入",
+    "untitled": "插件",
+    "frameTitle": "{plugin}：{page}",
+    "missing": {
+      "title": "找不到這個畫面",
+      "body": "插件可能已經移除，或新版不再提供這個畫面。"
+    },
+    "disabled": {
+      "title": "插件已停用",
+      "body": "啟用這個插件後，畫面就會顯示在這裡。"
+    },
+    "blocked": {
+      "title": "這個插件已被官方停用",
+      "body": "為了保護你的電腦，Claude Manager 不再執行它。",
+      "reason": "停用理由"
+    },
+    "stopped": "插件沒有在執行",
+    "crashed": {
+      "title": "插件出了問題",
+      "body": "插件的程式停止了。重新啟用或更新後再試。"
+    },
+    "timeout": {
+      "title": "畫面沒有回應",
+      "body": "插件的畫面沒有在時限內接上 Claude Manager。"
+    },
+    "left": {
+      "title": "畫面已被擋下",
+      "body": "插件的畫面想換到別的網址，為了安全已經擋下。"
+    },
+    "newerApp": {
+      "title": "需要更新 Claude Manager",
+      "body": "這個插件的畫面需要較新版本的 Claude Manager。"
+    },
+    "loadFailed": "畫面載入失敗",
+    "sidebarHeading": "插件",
+    "opensWindow": "在獨立視窗開啟",
+    "blockedMark": "已被官方停用",
+    "failedMark": "出了問題",
+    "settingsEmpty": {
+      "title": "沒有插件設定",
+      "body": "裝了有設定的插件後，會顯示在這裡。"
+    },
+    "panelTabs": "右欄",
+    "crewTab": "任務",
+    "toolbarButton": "{page}（{plugin}）",
+    "disconnected": {
+      "title": "與背景服務的連線中斷了",
+      "body": "重新連上後，畫面會自動回來。"
+    }
+  }
+}

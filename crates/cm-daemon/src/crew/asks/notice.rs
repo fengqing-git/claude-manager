@@ -157,6 +157,8 @@ fn deciders(by: CrewSpeaker) -> &'static [&'static str] {
     match by {
         CrewSpeaker::Lead => &["The pilot (駕駛員)", "The lead (監工)"],
         CrewSpeaker::You | CrewSpeaker::Member => &["The person"],
+        // Never decides one (`crew::asker`); said plainly all the same.
+        CrewSpeaker::Plugin => &["A plugin"],
     }
 }
 

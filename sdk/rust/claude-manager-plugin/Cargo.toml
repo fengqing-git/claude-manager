@@ -1,0 +1,19 @@
+[package]
+name = "claude-manager-plugin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+description = "Claude Manager plugins in Rust: the plugin API as WASI 0.3 component bindings"
+readme = "README.md"
+# The name on crates.io and the account that publishes it are not settled yet.
+publish = false
+
+[features]
+# For plugins of kind `account`: the world `account`, which adds the tools the plugin gives Claude.
+account = []
+
+[dependencies]
+claude-manager-plugin-macros = { path = "../claude-manager-plugin-macros", version = "=0.1.0" }
+serde_json = "1"
+wit-bindgen = "=0.64.1"

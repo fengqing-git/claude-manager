@@ -13,7 +13,7 @@ use crate::crew_overview::{CrewToolCall, CrewVariant};
 use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
 use crate::crew_waits::{CrewCondition, CrewWatch};
 use crate::team_live::{TeamDeliveryState, TeamInput};
-use crate::teams::{TeamActor, TeamMemberRef};
+use crate::teams::{PluginActor, TeamActor, TeamMemberRef};
 
 /// Longest task title, in characters.
 pub const MAX_CREW_TITLE_CHARS: usize = 120;
@@ -123,8 +123,8 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub changes: Option<CrewChanges>,
-    /// An account's conversation, while its program runs: `chat.watch`, and with `host`
-    /// `chatHost.attach` for its terminal.
+    /// An account's conversation, while its program runs; `host` is the chat host that holds its
+    /// terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub chat: Option<ChatRef>,
@@ -136,7 +136,7 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub session: Option<String>,
-    /// It has a transcript of its own (`crew.transcript`): an agent on this computer.
+    /// An agent on this computer does it, with a transcript of its own and no conversation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_transcript: bool,
@@ -495,6 +495,10 @@ pub struct CrewStop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cause: Option<CrewStopCause>,
+    /// With `by_plugin`: which plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub plugin: Option<PluginActor>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -532,6 +536,8 @@ pub enum CrewStopReason {
     ByYou,
     /// Claude Manager was updated or restarted, or it comes from before the rewrite.
     Update,
+    /// A plugin stopped it; [`CrewStop::plugin`] says which.
+    ByPlugin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -562,6 +568,10 @@ pub struct CrewClosed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub landed_at: Option<Timestamp>,
+    /// With `by` `plugin`: which plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub plugin: Option<PluginActor>,
 }
 
 /// What a finished task's work came to (`docs/crew.md`〈結果〉).
@@ -739,6 +749,10 @@ pub struct CrewEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub by: Option<CrewSpeaker>,
+    /// With `by` `plugin`: which plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub plugin: Option<PluginActor>,
     pub what: CrewEventKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -752,6 +766,8 @@ pub enum CrewSpeaker {
     You,
     Lead,
     Member,
+    /// A plugin, whose words are information, never the person's: which one is beside it.
+    Plugin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

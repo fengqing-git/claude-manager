@@ -25,6 +25,8 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `cm`／`claudeN` | 命令列客戶端。`claudeN` 是指向 `cm` 的 symlink，依 argv[0] 判斷要用哪個帳號。 |
 | App（Tauri） | 圖形客戶端。關閉視窗不影響 daemon 或執行中的 VM。 |
 | `cm-vmhelper` | 每台 VM 一個：在沙箱裡啟動 QEMU、提供共用資料夾（virtio-fs）。控制通道一斷就停 QEMU 並結束（fail-closed）。Windows 改由 `cm-runtime-service` 啟動 QEMU。 |
+| `cm-plugin-host` | 每個執行中的 WebAssembly 插件一個：在作業系統的沙箱裡用 Wasmtime 執行插件，經標準輸入輸出與 daemon 講插件通道（`docs/plugin-host.md`）。 |
+| `cm-plugin` | 開發者的命令列工具：照商店收件的方式檢查、建置、打包插件（`docs/plugins.md`）。隨 App 安裝在 daemon 旁邊；開發者模式從資料夾載入插件時，daemon 在獨立的行程裡呼叫它。 |
 | `cm-browser-launcher`／Chromium | 啟動已驗證的帳號核心；daemon 分別管理主程序與 helper，保留 Chromium 原有沙盒並禁止直接網路連線。控制、網路與 helper 啟動使用三條獨立 IPC。 |
 
 ### 停止時的行為
@@ -51,6 +53,8 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `cm-instance` | 單一帳號的執行協調：VM＋網路＋SSH（M2） |
 | `cm-daemon` | 背景服務本體 |
 | `cm-cli` | `cm` 與 `claudeN` |
+| `cm-plugin-host` | 插件執行程式：載入預先編譯的元件、宿主函式、上限與沙箱 |
+| `cm-plugin-cli` | `cm-plugin`：插件的檢查、建置與打包 |
 | `cm-hostctl` | 內建的 `host` MCP 伺服器：讓每個帳號控制這台電腦（指令、截圖、介面、輸入），以及操作中的圖示與停止快速鍵 |
 
 另有不屬於 Rust workspace 的部分：

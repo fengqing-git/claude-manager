@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use cm_proto::{
-    CrewCounts, CrewSpeaker, CrewStopReason, CrewTaskState, CrewTasksQuery, CrewWaitReason, Event,
+    CrewCounts, CrewStopReason, CrewTaskState, CrewTasksQuery, CrewWaitReason, Event,
     UpdateCrewGoal,
 };
 use pretty_assertions::assert_eq;
@@ -27,7 +27,13 @@ async fn after_a_restart_what_worked_goes_on_in_its_conversation() {
     let waiting = fixture.start("Front").await;
     fixture
         .crew
-        .send(&waiting, CrewSpeaker::You, "with this", &[], false)
+        .send(
+            &waiting,
+            &crate::crew::actions::By::You,
+            "with this",
+            &[],
+            false,
+        )
         .await
         .unwrap();
 

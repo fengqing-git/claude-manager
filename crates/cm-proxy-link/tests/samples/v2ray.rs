@@ -84,6 +84,38 @@ pub fn vless() -> Vec<Sample> {
         }
         .sample(),
         Core {
+            case: "vless xhttp with a download connection of its own",
+            input: format!(
+                "vless://{UUID}@up.example.com:443?security=tls&sni=up.example.com&type=xhttp\
+                 &path=%2Fxh&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22\
+                 down.example.com%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C\
+                 %22security%22%3A%22tls%22%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22\
+                 %2Fxh%22%7D%7D%7D"
+            ),
+            protocol: Vless,
+            address: ("up.example.com", 443),
+            detail: Some("XHTTP · TLS"),
+            name: None,
+            fragment: single(json!({
+                "protocol": "vless", "tag": "proxy",
+                "settings": {
+                    "address": "up.example.com", "port": 443, "id": UUID, "encryption": "none",
+                },
+                "streamSettings": {
+                    "network": "xhttp", "security": "tls",
+                    "xhttpSettings": {
+                        "path": "/xh",
+                        "extra": { "downloadSettings": {
+                            "address": "down.example.com", "port": 443, "network": "xhttp",
+                            "security": "tls", "xhttpSettings": { "path": "/xh" },
+                        } },
+                    },
+                    "tlsSettings": { "serverName": "up.example.com" },
+                },
+            })),
+        }
+        .sample(),
+        Core {
             case: "vless websocket tls with early data",
             input: format!(
                 "vless://{UUID}@203.0.113.10:443?encryption=none&security=tls\

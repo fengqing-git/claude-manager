@@ -62,6 +62,7 @@ import {
   reportNotification,
   showPlan,
 } from './tasks.ts';
+import { limitOf, readToolLimit } from './tools.ts';
 import { noteAgentCwd, reportCwd, worktreeOf } from './worktree.ts';
 
 const PLAN_TOOL = 'mcp__cm__update_plan';
@@ -123,6 +124,7 @@ export const register: Register = (on) => {
   registerRenewal(on);
 
   on('session.start', async ($, e, next) => {
+    await readToolLimit($);
     const started = await next(e);
     startMonitor($);
     void recordStartUsage($);
@@ -338,6 +340,8 @@ export const register: Register = (on) => {
   });
 
   on('tool.check', async ($, e, next) => {
+    const limit = limitOf(e.tool);
+    if (limit) return limit;
     const verdict = await next(e);
     if (hasLink() && verdict.decision === 'ask') {
       noteAsk($, e.tool_use_id, verdict.plugin ?? verdict.hook);
@@ -346,15 +350,19 @@ export const register: Register = (on) => {
     return verdict;
   });
 
-  on('tool.check', { tool: PLAN_TOOL }, (_$, e, next) =>
-    isPlanToolOffered() ? { decision: 'allow' } : next(e),
-  );
+  on('tool.check', { tool: PLAN_TOOL }, (_$, e, next) => {
+    const limit = limitOf(e.tool);
+    if (limit) return limit;
+    return isPlanToolOffered() ? { decision: 'allow' } : next(e);
+  });
 
   // The view asks the person itself: a start waits on its card unless their own message asked
   // for it. That stands in for Claude Code's default ask alone; a deny, and an ask that a rule, a
   // hook, a plugin beneath or the organization made, stand.
   for (const tool of [START_TOOL, SEND_TOOL, LIST_TOOL]) {
     on('tool.check', { tool }, async (_$, e, next) => {
+      const limit = limitOf(e.tool);
+      if (limit) return limit;
       const verdict = await next(e);
       return isSessionTool(tool) && isDefaultAsk(verdict, e.ceiling)
         ? { decision: 'allow' }

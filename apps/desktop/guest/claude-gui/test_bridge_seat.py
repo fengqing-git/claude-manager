@@ -135,8 +135,9 @@ class BridgeCase(unittest.TestCase):
         return message
 
     @contextlib.contextmanager
-    def session(self):
-        """A tab from its `init` line to the end of its stdin; gives the `ready` line and the rest."""
+    def session(self, **more):
+        """A tab from its `init` line, with `more` in it, to the end of its stdin; gives the `ready`
+        line and the rest."""
         self.sessions += 1
         failures = []
 
@@ -152,7 +153,7 @@ class BridgeCase(unittest.TestCase):
             with mock.patch.object(sys, "stdin", stdin), mock.patch.object(sys, "stdout", out):
                 tab = threading.Thread(target=run, daemon=True)
                 tab.start()
-                init = {"type": "init", "token": TOKEN, "session": f"{self.sessions:016x}", "files": FILES}
+                init = {"type": "init", "token": TOKEN, "session": f"{self.sessions:016x}", "files": FILES, **more}
                 app.write(json.dumps(init) + "\n")
                 app.flush()
                 self.app = app
@@ -174,6 +175,42 @@ class BridgeCase(unittest.TestCase):
         """The app's side: one command on the session's stdin."""
         self.app.write(json.dumps(command) + "\n")
         self.app.flush()
+
+
+ACCOUNT = {".claude-plugin/plugin.json": '{"name":"plugin-weather-helper"}\n', "commands/coach.md": "Coach.\n"}
+
+
+class AccountPluginTest(BridgeCase):
+    def test_ready_names_a_folder_for_each_account_plugin_it_could_write(self):
+        other = {**ACCOUNT, "commands/coach.md": "Other.\n"}
+        given = [ACCOUNT, "not files", {"commands/a.md": 1}, {"../out.md": "x"}, {"/abs.md": "x"}, other, ACCOUNT]
+        with self.session(accountPlugins=given) as (ready, _):
+            folders = ready["pluginDirs"]
+            self.assertEqual(len(folders), 2)
+            for folder, files in zip(folders, (ACCOUNT, other)):
+                self.assertRegex(folder, "^" + re.escape(self.base) + "/plugin-[0-9a-f]{24}$")
+                with open(os.path.join(folder, "commands", "coach.md"), encoding="utf-8") as file:
+                    self.assertEqual(file.read(), files["commands/coach.md"])
+            self.assertNotIn(ready["pluginDir"], folders)
+        self.assertFalse(os.path.lexists(os.path.join(os.path.dirname(self.base), "out.md")))
+        # Nothing half written is left behind.
+        self.assertFalse([name for name in os.listdir(self.base) if name.startswith("install-")])
+
+    def test_what_is_no_list_of_plugins_gives_none(self):
+        for given in ("files", {"commands/a.md": "x"}, None, 7):
+            with self.session(accountPlugins=given) as (ready, _):
+                self.assertEqual(ready["pluginDirs"], [])
+
+    def test_no_more_plugins_than_the_limit_are_written(self):
+        many = [{**ACCOUNT, "commands/coach.md": f"{n}\n"} for n in range(PROGRAM["MAX_ACCOUNT_PLUGINS"] + 3)]
+        with self.session(accountPlugins=many) as (ready, _):
+            self.assertEqual(len(ready["pluginDirs"]), PROGRAM["MAX_ACCOUNT_PLUGINS"])
+
+    def test_a_seated_session_starts_without_them(self):
+        self.seat()
+        with self.session(accountPlugins=[ACCOUNT]) as (ready, _):
+            self.assertIsNone(ready["pluginDir"])
+            self.assertEqual(ready["pluginDirs"], [])
 
 
 class InputTest(BridgeCase):
@@ -264,7 +301,11 @@ class SeatTest(BridgeCase):
 
     def test_ready_names_the_plugin_folder_and_what_became_of_the_marketplace(self):
         with self.session() as (ready, _):
-            self.assertEqual(sorted(ready), ["claimed", "cli", "marketplace", "pluginDir", "rendezvous", "type"])
+            self.assertEqual(
+                sorted(ready), ["claimed", "cli", "marketplace", "pluginDir", "pluginDirs", "rendezvous", "type"]
+            )
+            # No account-level plugin was given: there is no folder of one.
+            self.assertEqual(ready["pluginDirs"], [])
             self.assertEqual((ready["type"], ready["cli"], ready["marketplace"]), ("ready", "2.1.325", "repaired"))
             # No conversation was named to take up: the tab starts its own.
             self.assertIs(ready["claimed"], False)
