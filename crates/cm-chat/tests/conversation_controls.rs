@@ -282,6 +282,25 @@ fn takes_a_model_named_otherwise_for_a_refusal_and_waits_no_longer_than_its_answ
     );
 }
 
+/// `/model` without a name opens the CLI's menu.
+#[test]
+fn refuses_a_blank_model_at_once() {
+    let mut harness = Harness::started();
+    for model in ["", "  "] {
+        let refused = harness.raw_command(
+            ViewerKind::Desktop,
+            "k1",
+            json!({ "kind": "setModel", "model": model }),
+        );
+        assert!(
+            matches!(refused, Err(CommandRefused::Invalid(_))),
+            "{refused:?}"
+        );
+    }
+    assert!(harness.sent("switch_model").is_empty());
+    assert_eq!(switching(&harness), None);
+}
+
 #[test]
 fn switches_nothing_while_a_turn_runs() {
     let mut harness = Harness::started();
