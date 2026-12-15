@@ -144,3 +144,48 @@ fn a_linux_folder_is_named_as_this_computer_names_it() {
     assert!(!is_within("/work/application", "/work/app"));
     assert!(is_within(r"C:\a\b", r"C:\a"));
 }
+
+#[test]
+fn a_linux_folder_is_named_as_windows_names_it_when_the_parents_folder_was_resolved() {
+    let cwd = r"\\?\C:\Users\me";
+    assert_eq!(
+        host_path("/mnt/cm-host/c/Users/me/app", cwd),
+        r"C:\Users\me\app"
+    );
+    assert!(is_within(r"C:\Users\me\app", cwd));
+    assert_eq!(host_path("/mnt/cm-host/c/Users/me/", cwd), r"C:\Users\me");
+    assert!(is_within(r"C:\Users\me", cwd));
+    assert!(!is_within(r"C:\Users\meow", cwd));
+    assert_eq!(
+        host_path("/mnt/cm-host/c/Users/me/../..", cwd),
+        "/mnt/cm-host/c/Users/me/../..",
+        "never climbs out of a Windows folder"
+    );
+    assert!(!is_within("/mnt/cm-host/c/Users/me/../..", cwd));
+}
+
+#[test]
+fn a_drives_root_keeps_its_separator() {
+    for guest in ["/mnt/cm-host/c", "/mnt/cm-host/c/"] {
+        assert_eq!(host_path(guest, r"\\?\C:\Users\me"), r"C:\", "{guest}");
+    }
+    assert!(is_within(r"C:\", r"\\?\C:\"));
+    assert!(is_within(r"C:\Users", r"\\?\C:\"));
+    assert_eq!(host_path("/work/app/", "/Users/me"), "/work/app");
+    assert_eq!(host_path("/", "/Users/me"), "/");
+}
+
+#[test]
+fn only_a_drive_paths_prefix_makes_the_parents_folder_a_windows_one() {
+    for cwd in [
+        r"\\?\UNC\server\share\me",
+        r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\me",
+    ] {
+        assert_eq!(
+            host_path("/mnt/cm-host/c/Users/me", cwd),
+            "/mnt/cm-host/c/Users/me",
+            "{cwd}"
+        );
+    }
+    assert!(!is_within(r"\\server\share\me", r"\\?\UNC\server\share\me"));
+}
