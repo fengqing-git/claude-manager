@@ -1,6 +1,7 @@
 /**
  * How the daemon frames what 駕駛員 tells an account's conversation (`crew/engine/frame.rs`): as
- * it does now, and as it did while the role was called lead, which earlier transcripts hold.
+ * it does now, and as it did while the role was called lead, which earlier transcripts hold. A
+ * plugin's words have marks of their own (`@/features/plugins/pluginWords`).
  */
 const FROM_PILOT = ['[Message from your pilot (駕駛員)]', '[Message from your lead (監工)]'];
 

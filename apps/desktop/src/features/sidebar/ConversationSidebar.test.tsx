@@ -20,12 +20,17 @@ const SPEED = '0192f7a0-0006-7000-8001-000000000005';
 const work = sampleInstance('work');
 const research = sampleInstance('research');
 
-function render(view = work, phoneChat: 'off' | 'terminal' | 'expired' = 'off') {
+function render(
+  view = work,
+  phoneChat: 'off' | 'terminal' | 'expired' = 'off',
+  pluginChat: 'off' | 'idle' = 'off',
+) {
   const connection = createMockConnection({
     live: false,
     latency: 0,
     sampleConversations: true,
     phoneChat,
+    pluginChat,
   });
   return renderWithProviders(<TerminalArea view={view} />, { connection });
 }
@@ -109,6 +114,25 @@ describe('the conversation sidebar', () => {
     const [tabId] = useTerminalStore.getState().order[1] ?? [];
     expect(useTerminalStore.getState().tabs[tabId ?? '']).toMatchObject({
       resume: '00000000-0000-4000-8000-000000000001',
+    });
+    unmount();
+  });
+
+  it('says which plugin opened one it runs, and opens it without asking', async () => {
+    const { user, unmount } = render(work, 'off', 'idle');
+    const tree = await list();
+    const row = await within(tree).findByRole('row', {
+      name: '列出還沒做完的 TODO，執行中，插件「提示詞片語庫」開的',
+    });
+    const badge = row.querySelector('[data-origin="plugin"]');
+    expect(badge?.textContent).toBe('提示詞片語庫');
+    expect(badge?.getAttribute('title')).toBe('插件「提示詞片語庫」開的');
+    await user.click(within(row).getByText('列出還沒做完的 TODO'));
+    await waitFor(() => expect(useTerminalStore.getState().order[1]).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const [tabId] = useTerminalStore.getState().order[1] ?? [];
+    expect(useTerminalStore.getState().tabs[tabId ?? '']).toMatchObject({
+      resume: '0192f7a0-0006-7000-8001-000000000f01',
     });
     unmount();
   });

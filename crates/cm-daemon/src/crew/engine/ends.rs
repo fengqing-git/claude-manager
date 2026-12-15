@@ -296,7 +296,7 @@ pub(in crate::crew) fn cause_of(reason: CrewStopReason, detail: &str) -> Option<
     let lowered = detail.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| lowered.contains(word));
     match reason {
-        Reason::Quiet | Reason::ByLead | Reason::ByYou | Reason::Update => None,
+        Reason::Quiet | Reason::ByLead | Reason::ByYou | Reason::ByPlugin | Reason::Update => None,
         Reason::Refused => has(CONTEXT_FULL).then_some(CrewStopCause::ContextFull),
         Reason::Exited | Reason::Error | Reason::CannotStart => {
             if has(OPEN_ELSEWHERE) {

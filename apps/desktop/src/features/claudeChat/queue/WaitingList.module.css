@@ -162,7 +162,8 @@
 }
 
 .photos,
-.failed {
+.failed,
+.from {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -178,6 +179,20 @@
 .failed {
   color: var(--cc-warn-glyph);
   font-weight: var(--weight-medium);
+}
+
+/* A plugin's message waits under its name, as it shows once sent. */
+.from {
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.from > svg {
+  flex: none;
 }
 
 .actions {

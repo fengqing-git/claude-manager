@@ -184,6 +184,30 @@ function folderText(error: ApiError, language: Language): ErrorText | null {
 
 const FOLDER_DENIALS = { refused: 'refused', no_permission: 'noPermission' } as const;
 
+/**
+ * The catalog is about a link just pasted, cut short most of the time. This names a saved
+ * proxy, and the setting a proxy is refused for.
+ */
+function proxyLinkText(error: ApiError, language: Language): ErrorText | null {
+  const general = catalogEntry(error.code, language);
+  if (error.code !== 'proxy_link_invalid' || !general) return null;
+  const { proxy, reason = '', setting } = error.params ?? {};
+  const t = i18n.getFixedT(language);
+  const title = proxy ? t('errorReason.proxyLink.savedTitle', { proxy }) : general.title;
+  if (reason === 'repeated_setting') return { title, hint: t('errorReason.proxyLink.repeated') };
+  if (setting && Object.hasOwn(REFUSED_SETTINGS, reason)) {
+    const refused = REFUSED_SETTINGS[reason as keyof typeof REFUSED_SETTINGS];
+    return { title, hint: t(`errorReason.proxyLink.${refused}`, { setting }) };
+  }
+  return { title, hint: general.hint };
+}
+
+const REFUSED_SETTINGS = {
+  forbidden_setting: 'forbidden',
+  environment_value: 'environment',
+  forbidden_mask: 'mask',
+} as const;
+
 /** Known reasons refine a general protocol code without displaying raw daemon text. */
 function reasonText(error: ApiError, language: Language): ErrorText | null {
   const raw = error.params?.reason ?? '';
@@ -205,6 +229,8 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('accountTransfer.diskDamagedHint'),
     };
   }
+  const proxyLink = proxyLinkText(error, language);
+  if (proxyLink) return proxyLink;
   // The catalog's own title is about proxy passwords; its hint fits the phone pairings too.
   if (error.code === 'keychain_failed' && raw === 'phone_pairings') {
     return {
@@ -228,6 +254,14 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
     return {
       title: t('errorReason.terminalImage.limit.title'),
       hint: t('errorReason.terminalImage.limit.hint'),
+    };
+  }
+  // A build connected to another computer's background service leaves some things to the app
+  // on that computer.
+  if (error.code === 'invalid_request' && raw === 'remote_daemon') {
+    return {
+      title: t('errorReason.remoteDaemon.title'),
+      hint: t('errorReason.remoteDaemon.hint'),
     };
   }
   if (error.code === 'invalid_request' && (raw === 'locked' || raw === 'page_locked')) {

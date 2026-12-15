@@ -1,0 +1,33 @@
+[package]
+name = "cm-plugin-cli"
+description = "cm-plugin: checks, builds and packs a Claude Manager plugin the way the store takes it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "cm-plugin"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sys-locale.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+# Reads Cargo.toml and Cargo.lock, and moves the SDK's paths in a copy of Cargo.toml without
+# changing anything else in it. Already in the lockfile.
+toml_edit = { version = "0.25.17", default-features = false, features = ["parse", "display"] }
+# Reads what a built component imports and exports. Already in the lockfile.
+wasmparser = { version = "0.264.0", default-features = false, features = ["std", "component-model"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true

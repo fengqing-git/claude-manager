@@ -1,0 +1,290 @@
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.search {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 28px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: var(--radius-field);
+  outline: none;
+  font: inherit;
+  font-size: var(--text-body);
+  color: var(--color-text);
+  background: var(--color-sheet-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.searchInput[data-focused] {
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.searchClear {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  outline: none;
+  color: var(--color-text-tertiary);
+  background: transparent;
+  transform: translateY(-50%);
+}
+
+.searchClear svg {
+  width: 13px;
+  height: 13px;
+}
+
+.searchClear[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-fill);
+}
+
+.searchClear[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.levels {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Each level's colour, as its lines wear it. */
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 4px;
+  border-radius: 50%;
+  background: var(--color-off-dot);
+}
+
+.dot[data-level="info"] {
+  background: var(--color-text-secondary);
+}
+
+.dot[data-level="warn"] {
+  background: var(--color-warn-dot);
+}
+
+.dot[data-level="error"] {
+  background: var(--color-danger-dot);
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.log {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-tile);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.log:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.lines {
+  margin: 0;
+  font: 11.5px / 1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+/*
+ * One line, the rest of a long message hanging under its first word. Marks piled on a letter
+ * stay inside the line instead of covering the ones around it.
+ */
+.line {
+  display: block;
+  padding: 0 14px 0 calc(14px + 19ch);
+  overflow: hidden;
+  text-indent: -19ch;
+}
+
+.line:hover {
+  background: var(--color-row-hover);
+}
+
+.time {
+  display: inline-block;
+  min-width: 12ch;
+  text-indent: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.level {
+  display: inline-block;
+  width: 5ch;
+  text-indent: 0;
+  color: var(--color-text-tertiary);
+}
+
+/* The plugin's own words: plain text whose direction marks stay inside it. */
+.message {
+  unicode-bidi: isolate;
+}
+
+.line[data-level="debug"] .message {
+  color: var(--color-text-tertiary);
+}
+
+.line[data-level="warn"] {
+  background: color-mix(in srgb, var(--color-tint-warn) 70%, transparent);
+}
+
+.line[data-level="error"] {
+  background: color-mix(in srgb, var(--color-tint-danger) 70%, transparent);
+}
+
+.line[data-level="warn"] .level,
+.line[data-level="warn"] .message {
+  color: var(--color-warn);
+}
+
+.line[data-level="error"] .level,
+.line[data-level="error"] .message {
+  color: var(--color-danger);
+}
+
+.message mark {
+  --mark: light-dark(#fff1b8, rgba(255, 214, 10, 0.24));
+  border-radius: 2px;
+  color: inherit;
+  background: var(--mark);
+  box-shadow: 0 0 0 1px var(--mark);
+}
+
+/* Where the background service no longer had the lines in between. */
+.gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 14px;
+  font: var(--weight-medium) 11px / 16px var(--font-ui);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.gap::before,
+.gap::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--color-border);
+}
+
+.earlier {
+  display: flex;
+  justify-content: center;
+  padding: 0 14px 6px;
+}
+
+.placeholder {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  min-height: 100%;
+  padding: 24px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: center;
+  color: var(--color-text-tertiary);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Back to the newest lines, floating over the log while it is scrolled up. */
+.latest {
+  --button-fill: var(--color-floating-thick);
+  --button-fill-hover: var(--color-floating-thick);
+  --button-shadow: var(--shadow-popover);
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  translate: -50% 0;
+  animation: var(--motion-rise-in);
+}
+
+.status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 16px;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.stale {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-warn);
+}
+
+.stale svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.clear {
+  margin-inline-end: auto;
+}

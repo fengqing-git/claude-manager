@@ -206,6 +206,18 @@ impl ChatService {
         let granted = &viewer.capabilities;
         let found = self.find(&query.chat);
         let held = held_in(&found, &query.item).await;
+        if let Some(plugin) = viewer.as_plugin() {
+            let Found::Live(live) = &found else {
+                return Err(super::plugin_chats::not_its_own());
+            };
+            super::plugin_chats::check_owner(plugin, live)?;
+            if !held
+                .as_ref()
+                .is_some_and(|item| super::plugin_chats::is_text_for_plugin(&item.body))
+            {
+                return Err(no_text());
+            }
+        }
         let recorded = match &held {
             Some(item) if !item.body.is_text_for(granted) => return Err(no_text()),
             Some(item) => record_id(item),

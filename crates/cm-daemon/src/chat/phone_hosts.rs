@@ -40,8 +40,13 @@ pub(crate) fn is_from_phone(record: &ChatRecord) -> bool {
 }
 
 impl ChatService {
-    /// A new host for a phone's `start`, in a folder shared with its account.
-    pub(super) async fn own_host(&self, start: &StartChat) -> Result<Arc<Host>, ApiError> {
+    /// A new host for a phone's or a plugin's `start` (`record` says which), in a folder shared
+    /// with its account.
+    pub(super) async fn own_host(
+        &self,
+        start: &StartChat,
+        record: ChatRecord,
+    ) -> Result<Arc<Host>, ApiError> {
         let instance = cm_model::InstanceId::from(start.instance.as_uuid());
         let cwd = self
             .surroundings
@@ -51,7 +56,7 @@ impl ChatService {
         let made = self
             .surroundings
             .hosts
-            .create(instance, cwd, record(), cm_proto::VERSION.to_owned())
+            .create(instance, cwd, record, cm_proto::VERSION.to_owned())
             .await?;
         self.surroundings
             .hosts
@@ -67,6 +72,9 @@ impl ChatService {
         }
         if is_own(host) {
             tracing::info!(host = %host.id, "removed the host of a conversation a phone started");
+            self.surroundings.hosts.remove(host).await;
+        } else if super::plugin_chats::is_plugins(&host.lock().record) {
+            tracing::info!(host = %host.id, "removed the host of a conversation a plugin started");
             self.surroundings.hosts.remove(host).await;
         } else if super::sub_sessions::is_made_for_sub_session(&host.lock().record) {
             tracing::info!(host = %host.id, "removed the host of a sub-session no window took up");

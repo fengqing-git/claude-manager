@@ -479,6 +479,86 @@
     "title": "无法读取或保存保护 Claude Desktop 登录信息的密码",
     "hint": "请确认登录钥匙串已解锁，然后重试。"
   },
+  "unavailable": {
+    "title": "这项功能还不能使用",
+    "hint": "请更新 Claude Manager 后再试一次。"
+  },
+  "store_closed": {
+    "title": "插件商店还没有对你开放",
+    "hint": "开放后就会出现在 App 里。"
+  },
+  "muted": {
+    "title": "你目前不能在商店留言、评分或举报",
+    "hint": "这是商店管理员设下的临时限制，到期会自动解除。"
+  },
+  "store_suspended": {
+    "title": "你在商店的权限已暂停",
+    "hint": "目前不能留言、评分、举报，也不能申请成为开发者。"
+  },
+  "plugin_unavailable": {
+    "title": "这个插件已经不在商店里了",
+    "hint": "它已经无法安装或评分。"
+  },
+  "plugin_maintenance": {
+    "title": "这个插件正在维护",
+    "hint": "开发者正在更新它，请稍后再安装。"
+  },
+  "plugin_not_installed": {
+    "title": "安装过这个插件才能评分",
+    "hint": "在任何一台电脑上装过，就能评分。"
+  },
+  "plugin_package_invalid": {
+    "title": "插件的安装包没有通过检查",
+    "hint": "它可能在传输途中损坏或被改动，所以没有安装任何东西。请稍后再试。"
+  },
+  "plugin_blocked": {
+    "title": "Claude Manager 已停用这个插件",
+    "hint": "它被发现有安全或质量问题，所以不能安装或开启。"
+  },
+  "plugin_needs_newer_app": {
+    "title": "这个插件需要较新版本的 Claude Manager",
+    "hint": "请更新到 {minimum} 或更新的版本后再安装。"
+  },
+  "plugin_unsupported": {
+    "title": "这个插件无法在这台电脑上运行",
+    "hint": "开发者只为其他类型的电脑提供它。"
+  },
+  "plugin_start_failed": {
+    "title": "插件没有启动起来",
+    "hint": "什么都没变：原本的状态已经恢复。它的日志里可能有原因，请稍后再试。"
+  },
+  "not_developer": {
+    "title": "只有开发者能使用开发者模式",
+    "hint": "用开发者账号登录，或先在商店申请成为开发者，再回来打开。"
+  },
+  "developer_mode_off": {
+    "title": "开发者模式没有打开",
+    "hint": "请先在“设置 › 开发者”打开开发者模式。"
+  },
+  "presence_unavailable": {
+    "title": "这台电脑没有可用的系统验证",
+    "hint": "打开前要先用 Touch ID 或这台 Mac 的登录密码确认是你本人。请先在“系统设置 › 用户与群组”为你的账户设置登录密码，再试一次。"
+  },
+  "folder_not_trusted": {
+    "title": "Claude Code 还没有信任这个文件夹",
+    "hint": "请先在 Claude Manager 里用普通对话打开这个文件夹一次，并在那里选择信任它，再试一次。"
+  },
+  "application_pending": {
+    "title": "你的申请还在审核",
+    "hint": "请等商店的工作人员回复；在那之前不能再送一份。"
+  },
+  "already_developer": {
+    "title": "你已经是开发者了",
+    "hint": "开发者的设置在“设置 › 开发者”。"
+  },
+  "developer_suspended": {
+    "title": "你的开发者身份被停权了",
+    "hint": "还能看到自己的插件，但在停权解除前，不能修改，也不能建立金钥。"
+  },
+  "too_many_keys": {
+    "title": "金钥已经到上限",
+    "hint": "同时最多只能有 {limit} 把可用的金钥。撤销一把不用的，再试一次。"
+  },
   "voice_not_configured": {
     "title": "语音输入还没设置好",
     "hint": "请在“设置 › 语音输入”填好缺少的服务设置和密钥。"

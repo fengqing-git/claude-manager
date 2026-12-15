@@ -1,0 +1,49 @@
+.modeGroup {
+  display: grid;
+  gap: 10px;
+}
+
+/* Under the switch: the risk first, then what turning it off does to the loaded plugins. */
+.notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* Notes without an icon line up with the words of the one that has it. */
+.notes > li:not(:has(svg)) {
+  padding-inline-start: 20px;
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-secondary);
+}
+
+.warning svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--color-warn);
+}
+
+/* A build in the group: the full width of the row, under the button that started it. */
+.buildRow.buildRow[data-layout] {
+  padding-block: 10px 12px;
+}
+
+.dialogText {
+  margin: 0;
+}
+
+.deleteData {
+  text-align: start;
+}

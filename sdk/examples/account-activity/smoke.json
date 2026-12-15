@@ -1,0 +1,424 @@
+{
+  "startAt": "2026-12-12T08:00:00Z",
+  "methods": {
+    "accounts.list": [
+      {
+        "answers": [
+          {
+            "ok": [
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+                  "slot": 1,
+                  "name": "工作"
+                },
+                "status": {
+                  "state": {
+                    "kind": "running"
+                  }
+                }
+              },
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+                  "slot": 2,
+                  "name": "研究"
+                },
+                "status": {
+                  "state": {
+                    "kind": "stopped"
+                  }
+                }
+              },
+              {
+                "instance": {
+                  "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+                  "slot": 3,
+                  "name": "測試"
+                },
+                "status": {
+                  "state": {
+                    "kind": "starting",
+                    "phase": "startingLinux"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "events": [
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+        "status": {
+          "state": {
+            "kind": "starting",
+            "phase": "waitingForLinux"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+        "status": {
+          "state": {
+            "kind": "running"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+        "status": {
+          "state": {
+            "kind": "stopping"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+        "status": {
+          "state": {
+            "kind": "stopped"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+        "status": {
+          "state": {
+            "kind": "starting",
+            "phase": "checkingProxy"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+        "status": {
+          "state": {
+            "kind": "failed",
+            "error": {
+              "code": "proxy_unreachable",
+              "message": "The proxy did not answer"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.changed",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e04",
+      "payload": {
+        "instance": {
+          "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e04",
+          "slot": 4,
+          "name": "新帳號"
+        },
+        "status": {
+          "state": {
+            "kind": "stopped"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.changed",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+      "payload": {
+        "instance": {
+          "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+          "slot": 1,
+          "name": "工作（主）"
+        },
+        "status": {
+          "state": {
+            "kind": "stopped"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e01",
+        "status": {
+          "state": {
+            "kind": "starting",
+            "phase": "ready"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.removed",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+      "payload": {
+        "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03"
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+        "status": {
+          "state": {
+            "kind": "starting",
+            "phase": "startingLinux"
+          }
+        }
+      }
+    },
+    {
+      "name": "accounts.status",
+      "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+      "payload": {
+        "instance": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+        "status": {
+          "state": {
+            "kind": "failed",
+            "error": {
+              "code": "login_expired",
+              "message": "The sign-in has expired"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "runs": [
+    {
+      "name": "the changes: logged, posted, and those that matter notified",
+      "language": "zh-TW",
+      "stopWhen": {
+        "idle": true
+      },
+      "pageMessages": [
+        [
+          "activity",
+          {
+            "kind": "hello"
+          }
+        ]
+      ],
+      "expect": {
+        "notifications": [
+          [
+            "帳號動態",
+            "測試已開始執行"
+          ],
+          [
+            "帳號動態",
+            "工作已停止"
+          ],
+          [
+            "帳號動態",
+            "研究無法啟動：連不上代理伺服器"
+          ],
+          [
+            "帳號動態",
+            "研究無法啟動：The sign-in has expired"
+          ]
+        ],
+        "logs": [
+          "開始留意帳號的變化。",
+          "工作正在停止",
+          "研究正在啟動",
+          "新增了帳號新帳號",
+          "工作（主）正在啟動",
+          "刪除了帳號測試"
+        ],
+        "posts": [
+          [
+            "activity",
+            {
+              "kind": "entry",
+              "entry": {
+                "what": "running",
+                "name": "測試",
+                "account": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e03",
+                "at": 1797062400000
+              }
+            }
+          ],
+          [
+            "activity",
+            {
+              "kind": "entry",
+              "entry": {
+                "what": "failed",
+                "name": "研究",
+                "cause": "proxy"
+              }
+            }
+          ],
+          [
+            "activity",
+            {
+              "kind": "entry",
+              "entry": {
+                "what": "failed",
+                "name": "研究",
+                "detail": "The sign-in has expired"
+              }
+            }
+          ],
+          [
+            "activity",
+            {
+              "kind": "entries",
+              "entries": [
+                {
+                  "what": "removed",
+                  "name": "測試"
+                },
+                {
+                  "what": "added",
+                  "name": "新帳號"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "after a restart: the saved changes go to the page",
+      "language": "en",
+      "storage": {
+        "history": "[{\"at\": 1797058800000, \"account\": \"0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02\", \"name\": \"研究\", \"what\": \"stopped\"}]"
+      },
+      "stopWhen": {
+        "idle": true
+      },
+      "pageMessages": [
+        [
+          "activity",
+          {
+            "kind": "hello"
+          }
+        ]
+      ],
+      "expect": {
+        "notifications": [
+          [
+            "Account activity",
+            "測試 is running"
+          ],
+          [
+            "Account activity",
+            "工作 has stopped"
+          ],
+          [
+            "Account activity",
+            "研究 couldn’t start: its proxy can’t be reached"
+          ],
+          [
+            "Account activity",
+            "研究 couldn’t start: The sign-in has expired"
+          ]
+        ],
+        "logs": [
+          "Following the accounts.",
+          "工作（主） is starting",
+          "研究 is starting"
+        ],
+        "posts": [
+          [
+            "activity",
+            {
+              "kind": "entries",
+              "entries": [
+                {
+                  "what": "stopped",
+                  "name": "研究",
+                  "at": 1797058800000
+                },
+                {
+                  "what": "removed",
+                  "name": "測試"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "name": "accounts it did not know of are added as they come; Japanese",
+      "language": "ja",
+      "methods": {
+        "accounts.list": [
+          {
+            "answers": [
+              {
+                "ok": [
+                  {
+                    "instance": {
+                      "id": "0b6f3c1e-5d2a-4f8b-9c7e-1a2b3c4d5e02",
+                      "slot": 2,
+                      "name": "研究"
+                    },
+                    "status": {
+                      "state": {
+                        "kind": "starting",
+                        "phase": "checkingProxy"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "stopWhen": {
+        "idle": true
+      },
+      "expect": {
+        "notifications": [
+          [
+            "アカウントの動き",
+            "研究を起動できませんでした：プロキシに接続できません"
+          ],
+          [
+            "アカウントの動き",
+            "研究を起動できませんでした：The sign-in has expired"
+          ]
+        ],
+        "logs": [
+          "アカウントの動きを見ています。",
+          "研究を起動できませんでした：プロキシに接続できません",
+          "新帳號が追加されました",
+          "工作（主）が追加されました",
+          "工作（主）を起動しています",
+          "研究を起動しています"
+        ]
+      }
+    }
+  ]
+}

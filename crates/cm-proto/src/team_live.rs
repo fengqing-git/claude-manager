@@ -118,6 +118,10 @@ pub enum TeamJobItem {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         id: Option<String>,
+        /// With `from` `plugin`: which plugin; `text` is its words as it sent them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        plugin: Option<crate::teams::PluginActor>,
     },
     /// What a message from the user reached.
     Delivery {
@@ -229,6 +233,8 @@ pub enum TeamSpeaker {
     Check,
     /// The member of another engine that cross-reviewed the task, sending it back.
     Reviewer,
+    /// A plugin, by its own calls: its words go to the helper marked as a plugin's.
+    Plugin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

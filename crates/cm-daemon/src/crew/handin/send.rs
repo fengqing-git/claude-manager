@@ -57,16 +57,11 @@ impl Crew {
         if is_taken != Some(true) {
             return false;
         }
-        self.hand_ins.handed(id, by);
+        self.hand_ins.handed(id, by.clone());
         self.keep(id).await;
         self.publish_dependents(id);
-        self.note(
-            id,
-            CrewEventKind::HandedIn,
-            Some(by.speaker()),
-            Some(commit),
-        )
-        .await;
+        self.note_by(id, CrewEventKind::HandedIn, &by, Some(commit))
+            .await;
         self.send_hand_in(id.to_owned(), at);
         self.kick();
         true

@@ -1,0 +1,54 @@
+{
+  "pluginFrames": {
+    "loading": "読み込んでいます…",
+    "reload": "再読み込み",
+    "untitled": "プラグイン",
+    "frameTitle": "{plugin}：{page}",
+    "missing": {
+      "title": "この画面が見つかりません",
+      "body": "プラグインが削除されたか、新しいバージョンにこの画面がありません。"
+    },
+    "disabled": {
+      "title": "プラグインはオフです",
+      "body": "プラグインをオンにすると、ここに表示されます。"
+    },
+    "blocked": {
+      "title": "このプラグインは公式に停止されました",
+      "body": "お使いのコンピュータを守るため、Claude Manager はこのプラグインを実行しません。",
+      "reason": "停止の理由"
+    },
+    "stopped": "プラグインは動いていません",
+    "crashed": {
+      "title": "プラグインで問題が起きました",
+      "body": "プラグインのプログラムが止まりました。オンにし直すかアップデートしてから、もう一度お試しください。"
+    },
+    "timeout": {
+      "title": "画面が応答しません",
+      "body": "プラグインの画面が時間内に Claude Manager とつながりませんでした。"
+    },
+    "left": {
+      "title": "画面を止めました",
+      "body": "プラグインの画面が別のアドレスへ移ろうとしたため、安全のために止めました。"
+    },
+    "newerApp": {
+      "title": "Claude Manager のアップデートが必要です",
+      "body": "このプラグインの画面には、新しいバージョンの Claude Manager が必要です。"
+    },
+    "loadFailed": "画面を読み込めませんでした",
+    "sidebarHeading": "プラグイン",
+    "opensWindow": "別のウインドウで開く",
+    "blockedMark": "公式に停止",
+    "failedMark": "問題あり",
+    "settingsEmpty": {
+      "title": "プラグインの設定はありません",
+      "body": "設定のあるプラグインを入れると、ここに表示されます。"
+    },
+    "panelTabs": "右パネル",
+    "crewTab": "タスク",
+    "toolbarButton": "{page}（{plugin}）",
+    "disconnected": {
+      "title": "バックグラウンドサービスとの接続が切れました",
+      "body": "再接続すると、画面は自動的に戻ります。"
+    }
+  }
+}

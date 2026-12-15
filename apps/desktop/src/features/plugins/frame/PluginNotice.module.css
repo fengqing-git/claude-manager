@@ -1,0 +1,132 @@
+/* Centered in the frame's place, as an empty state is: an icon, one sentence, at most one more. */
+.notice {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 24px;
+  text-align: center;
+  animation: var(--motion-fade-in);
+}
+
+.icon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-tile);
+  color: var(--color-text-secondary);
+  background: var(--color-fill);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+}
+
+.icon svg:global(.lucide) {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.8;
+}
+
+.words {
+  display: grid;
+  gap: 4px;
+  max-width: 380px;
+  min-width: 0;
+}
+
+.title {
+  font: var(--weight-semibold) var(--text-callout) / var(--leading-callout) var(--font-ui);
+  color: var(--color-text);
+}
+
+.description {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+/* Someone else's words: plain text in a quiet well, clipped to three lines and to its box. */
+.quote {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-field);
+  text-align: start;
+  background: var(--color-surface-muted);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  overflow: hidden;
+}
+
+.quoteLabel {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-tertiary);
+}
+
+.quoteText {
+  display: -webkit-box;
+  margin: 0;
+  max-height: calc(var(--leading-body) * 3);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  unicode-bidi: isolate;
+}
+
+.action {
+  margin-top: 10px;
+}
+
+/* Small places: the icon beside the words, all on the left. */
+.notice[data-density="compact"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+  column-gap: 12px;
+  padding: 16px;
+  text-align: start;
+}
+
+.notice[data-density="compact"] .icon {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-radius: var(--radius-item);
+}
+
+.notice[data-density="compact"] .icon svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.notice[data-density="compact"] .title {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.notice[data-density="compact"] .description {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.notice[data-density="compact"] .action {
+  grid-column: 2;
+  margin-top: 4px;
+}
+
+@media (prefers-contrast: more) {
+  .quote,
+  .icon {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

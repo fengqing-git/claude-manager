@@ -1,7 +1,7 @@
 //! What 駕駛員 says to a task that does not work, or that asks: kept for when it goes on, and
 //! never a turn of its own.
 
-use cm_proto::{CrewSpeaker, CrewTaskState};
+use cm_proto::CrewTaskState;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -155,7 +155,13 @@ async fn the_leads_words_to_a_task_that_asks_come_after_the_answer() {
     fixture.until(&task, CrewTaskState::Asking).await;
     fixture
         .crew
-        .send(&task, CrewSpeaker::You, "Never mind.", &[], false)
+        .send(
+            &task,
+            &crate::crew::actions::By::You,
+            "Never mind.",
+            &[],
+            false,
+        )
         .await
         .unwrap();
     let view = fixture.view(&task).await;

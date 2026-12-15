@@ -13,14 +13,17 @@ export function newsSentences(
   clock: (at: string) => string,
 ): string[] {
   const wrapper = wrapperIn(t('crewRail.quoted', { title: '' }));
-  /** Names stand apart from Chinese and Japanese words; a title's own quotes step down. */
+  /** Names stand apart from Chinese and Japanese words; quoted words' own quotes step down. */
   const named = (values: Record<string, unknown>) => {
     const put: Record<string, unknown> = { ...values };
     for (const key of ['member', 'who', 'window', 'time', 'resets']) {
       const value = put[key];
       if (typeof value === 'string') put[key] = spacedName(value);
     }
-    if (typeof put.title === 'string') put.title = nestQuotes(put.title, wrapper);
+    for (const key of ['title', 'plugin']) {
+      const value = put[key];
+      if (typeof value === 'string') put[key] = nestQuotes(value, wrapper);
+    }
     return put;
   };
   const tasksWait = (count: number) => (count > 0 ? [t('crew.news.tasksWait', { count })] : []);
@@ -77,6 +80,21 @@ export function newsSentences(
             }),
           ),
         ];
+      case 'stoppedByPlugin':
+        return [
+          t(
+            'crew.news.stopped',
+            named({
+              member: said.member,
+              title: said.title,
+              reason: t('crew.news.stop.by_plugin', named({ plugin: said.plugin })),
+            }),
+          ),
+        ];
+      case 'pausedByPlugin':
+      case 'resumedByPlugin':
+      case 'watchCancelledByPlugin':
+        return [t(`crew.news.${said.kind}`, named({ plugin: said.plugin }))];
       case 'stuckGone':
         return [t('crew.news.stuckGone', named({ title: said.title, member: said.member }))];
       case 'stuckDiscarded':

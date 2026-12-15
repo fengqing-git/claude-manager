@@ -18,6 +18,7 @@ mod kept;
 mod lead;
 mod memory;
 pub(in crate::crew) mod play;
+mod plugins;
 mod rests;
 mod runs;
 mod sweep;

@@ -7,6 +7,7 @@ import type { CrewDecision } from '@/ipc/types';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { Spinner } from '@/ui/Spinner';
+import { pluginWho } from '../model/plugins';
 import { useSettled } from '../rail/useTaskSearch';
 import { LoadProblem } from '../ui/LoadProblem';
 import { useCrewNav } from '../useCrewNav';
@@ -36,7 +37,10 @@ function DecisionRow({
   const options = decision.options ?? [];
   const { answer } = decision;
   const chosen = answer !== undefined && options.includes(answer) ? answer : undefined;
-  const who = t(`crewPanels.decisions.by.${decision.by === 'lead' ? 'lead' : 'you'}`);
+  const who =
+    decision.by === 'plugin'
+      ? pluginWho(t, decision.plugin)
+      : t(`crewPanels.decisions.by.${decision.by === 'lead' ? 'lead' : 'you'}`);
   const urgency = decision.urgency === 'normal' ? undefined : decision.urgency;
   return (
     <li className={styles.row}>

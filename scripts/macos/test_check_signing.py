@@ -26,6 +26,7 @@ class PolicyTests(unittest.TestCase):
         expected = {
             "Contents/MacOS/cm-sandbox": "qemu",
             "Contents/Resources/mcp/chrome-devtools/node": "node",
+            "Contents/MacOS/cm-plugin-host": "plugin-host",
             CORE + "/Contents/MacOS/Chromium": "chromium",
             HELPERS + "/Chromium Helper (Renderer).app/Contents/MacOS/Chromium Helper (Renderer)": "chromium-jit",
             HELPERS + "/Chromium Helper (GPU).app/Contents/MacOS/Chromium Helper (GPU)": "chromium-jit",
@@ -37,6 +38,7 @@ class PolicyTests(unittest.TestCase):
             "Contents/Resources/browser/libchrome_dll.dylib": None,
             "Contents/MacOS/claude-manager": "app",
             "Contents/MacOS/cm-daemon": None,
+            "Contents/MacOS/cm-plugin": None,
             "Contents/MacOS/xray": None,
             # The helper apps are copies of the app's program, without its microphone.
             "Contents/Helpers/Claude.app/Contents/MacOS/claude-manager": None,
@@ -50,9 +52,11 @@ class PolicyTests(unittest.TestCase):
     def test_entitlement_files_grant_only_what_is_needed(self):
         granted = {name: check.expected_entitlements(path) for name, path in {
             "qemu": "Contents/MacOS/cm-sandbox", "node": "Contents/Resources/mcp/chrome-devtools/node",
+            "plugin-host": "Contents/MacOS/cm-plugin-host",
             "app": "Contents/MacOS/claude-manager"}.items()}
         self.assertEqual(granted, {"qemu": {"com.apple.security.hypervisor": True},
                                    "node": {"com.apple.security.cs.allow-jit": True},
+                                   "plugin-host": {"com.apple.security.cs.allow-jit": True},
                                    "app": {"com.apple.security.device.audio-input": True}})
 
 
@@ -75,7 +79,7 @@ class BundleTests(unittest.TestCase):
         self.addCleanup(self.work.cleanup)
         self.app = Path(self.work.name) / "Claude Manager.app"
         self.bundle(self.app, "claude-manager", "dev.zoe.claude-manager")
-        for name in ["cm-sandbox", "cm-daemon"]:
+        for name in ["cm-sandbox", "cm-daemon", "cm-plugin-host", "cm-plugin"]:
             self.copy(self.app / "Contents/MacOS" / name)
         self.copy(self.app / "Contents/Resources/mcp/chrome-devtools/node")
         self.bundle(self.app / CORE, "Chromium", "org.chromium.Chromium")
@@ -99,9 +103,11 @@ class BundleTests(unittest.TestCase):
             command += ["--entitlements", str(check.ENTITLEMENTS / f"{entitlements}.entitlements")]
         subprocess.run(command + [str(path)], check=True, capture_output=True)
 
-    def sign_all(self, *options, node="node"):
+    def sign_all(self, *options, node="node", plugin_host="plugin-host"):
         self.sign(self.app / "Contents/MacOS/cm-sandbox", "qemu", *options)
         self.sign(self.app / "Contents/MacOS/cm-daemon", None, *options)
+        self.sign(self.app / "Contents/MacOS/cm-plugin-host", plugin_host, *options)
+        self.sign(self.app / "Contents/MacOS/cm-plugin", None, *options)
         self.sign(self.app / "Contents/Resources/mcp/chrome-devtools/node", node, *options)
         self.sign(self.app / SIGNED_HELPERS / "Chromium Helper (Renderer).app", "chromium-jit", *options)
         self.sign(self.app / SIGNED_HELPERS / "Chromium Helper.app", None, *options)
@@ -125,6 +131,20 @@ class BundleTests(unittest.TestCase):
         found = "\n".join(check.problems(self.app))
         self.assertIn("chrome-devtools/node: requests com.apple.security.get-task-allow", found)
         self.assertIn("cm-sandbox: entitlements [] instead of ['com.apple.security.hypervisor']", found)
+
+    def test_the_plugin_host_gets_the_jit_and_the_daemon_does_not(self):
+        self.sign_all(plugin_host=None)
+        self.sign(self.app / "Contents/MacOS/cm-daemon", "plugin-host")
+        found = "\n".join(check.problems(self.app))
+        self.assertIn("cm-plugin-host: entitlements [] instead of ['com.apple.security.cs.allow-jit']", found)
+        self.assertIn("cm-daemon: entitlements ['com.apple.security.cs.allow-jit'] instead of []", found)
+
+    def test_the_plugin_builder_gets_no_jit(self):
+        self.sign_all()
+        self.sign(self.app / "Contents/MacOS/cm-plugin", "plugin-host")
+        found = "\n".join(check.problems(self.app))
+        self.assertIn("MacOS/cm-plugin: entitlements ['com.apple.security.cs.allow-jit'] instead of []", found)
+        self.assertNotIn("cm-plugin-host:", found)
 
     def test_hardened_needs_the_runtime_a_timestamp_and_a_team(self):
         self.sign_all()

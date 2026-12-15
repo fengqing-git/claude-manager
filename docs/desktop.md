@@ -13,18 +13,19 @@
 | `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、背景服務沒有回應時的出路（`recovery`） |
 | `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`） |
 | `update/` | 安裝背景服務已下載並驗證的 App 更新（`update_install`）：macOS 解壓、檢查並由分離的 helper（`swap.sh`）替換 App（`macos`），Windows 靜默執行安裝程式（`windows`）；macOS 另有 App 在磁碟上的位置（`location`，被 App Translocation 搬去執行時查出原位置：`translocation`）與「移到應用程式資料夾」（`relocate`），見 `docs/release.md` |
-| `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、拖進視窗的圖片（`dropped`）、背景服務沒有回應時的出路（`recovery`） |
+| `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、拖進視窗的圖片（`dropped`）、背景服務沒有回應時的出路（`recovery`）、插件的通知（`plugin_notice`） |
 | `diagnostics/` | 背景服務沒有回應時，殼自己收集的診斷資訊：版本、位置、占用資料夾的程序與記錄檔的結尾（`tail`），一律先遮蔽，見「背景服務沒有回應」 |
 | `editor/` | 用這台電腦的編輯器開啟對話裡的檔案路徑（`open_in_editor`）：請求檢查（`mod`）、共用資料夾內的實際位置（`target`）、`vscode://` 連結（`vscode`）、選擇開啟方式（`launch`）、平台的偵測與啟動（`macos`、`windows`），見「開啟對話裡的檔案」 |
 | `lifecycle.rs` | 第一次繪製後才顯示視窗、結束 App、Dock 與系統事件 |
 | `window.rs` | 主視窗：顯示、叫到前面、關閉時隱藏、關掉 AppKit 的自動分頁 |
 | `dock/` | macOS：Claude Manager 自己的 Dock 圖示，「在背景執行時隱藏 Dock 圖示」開啟時跟著主視窗進出 Dock（判斷在 `policy`），見「視窗與生命週期」 |
 | `navigation.rs` | 讓主視窗只停在 App 自己的頁面，並只在主視窗凍結 `Object.prototype` |
+| `plugin_ui/` | 插件畫面：供應插件的檔案（`serve`、`content`）、插件檔案的位址（`address`）、框的一次性門票（`tickets`）、Windows 上框的導覽守衛（`frames`）、在每個框最先執行的防護腳本（`jail.js`）、插件自己的視窗（`plugin_windows`、`feed`、`commands`），見「插件畫面」 |
 | `menu/` | macOS 的選單列（`mod`）、項目的意義與 id（`actions`）、按鍵（`keys`）、各語言的文字（`labels`）；Windows 沒有選單列 |
 | `browser_chrome.rs` | 讓 webview 不像瀏覽器：Windows 關掉 WebView2 的瀏覽器按鍵，右鍵選單只留剪下／拷貝／貼上／全選 |
 | `tray/` | 選單列圖示（menu bar extra；Windows 是通知區域圖示）與它顯示的帳號模型（`model`） |
 | `native.rs` | 讓選單語言、選單列圖示與系統通知跟著背景服務的事件更新 |
-| `system_notice/` | 背景服務的幾種 `notice` 變成 macOS 的系統通知：哪些要通知（`mod`）、各語言的文字（`text`）、User Notifications framework（`macos`），見「系統通知」 |
+| `system_notice/` | 背景服務的幾種 `notice` 與插件的通知變成 macOS 的系統通知：哪些要通知（`mod`）、各語言的文字（`text`）、插件的通知（`plugin`）、User Notifications framework（`macos`），見「系統通知」 |
 | `selftest.rs` | 自我測試的開關與參數（見「自我測試」） |
 | `voice/` | 語音輸入的 App 端（`docs/voice-input.md`）：全域快捷鍵（`hotkey`：判斷規則 `interpreter`、鍵名 `keys`、Mac 的 event tap、Windows 的 `WH_KEYBOARD_LL`）、錄音（`capture`：cpal，轉成 16 kHz 單聲道 PCM16 的 `convert` 與 `resample`）、一段錄音的流程（`session`）、填入（`insert`：自己的輸入框，或貼到其他 App）、膠囊視窗（`overlay`）、權限（`permissions`）、提示音（`sounds`）、對背景服務的呼叫（`daemon`，只有這裡）與指令（`commands`）。只在主 App 啟動；桌面版小程式、自我測試與被拒絕的啟動都不啟動 |
 | `logging.rs`、`paths.rs`、`error.rs`、`accessibility.rs` | `gui.log`、`CM_HOME` 下的位置、錯誤、VoiceOver 狀態 |
@@ -73,6 +74,7 @@
   - 連線中訂閱時，殼替它要一份 `system.snapshot`；等待期間到達的事件先保留，在 snapshot 之後依序送出。事件帶完整實體，所以每個實體以最後一則為準。
   - 未連線時訂閱，等下一次連線時背景服務送來的 snapshot。
   - 保留的事件超過 4096 則時，改要一份更新的 snapshot。
+- 背景服務在另一台電腦時，`store.*` 與 `plugin.*` 的事件不送進視窗，和 `forward.rs` 不轉送這些請求一樣：那台電腦的插件不在這裡顯示，它們的通知由那台電腦自己的 App 顯示。
 - 背景服務只對第一位訂閱者送一次的 `daemon_recovered` 與 `daemon_updated` 通知，若到達時主視窗還沒有訂閱，殼會保留到主視窗的事件流開始。
 - 選單語言與選單列圖示是殼內的監聽者，同樣由事件更新。
 
@@ -109,6 +111,7 @@
 | `window_show` | — | — | 把視窗叫到前面（例如結束對話框需要回答時） |
 | `attention_badge` | `count`（`null` 或 0 拿掉） | — | 協作「需要你」的任務數：Dock 圖示的數字（最多 9999）；App 不在 Dock 時改由選單列圖示表示（見「選單與選單列圖示」） |
 | `attention_request` | `failed`（`{task, headline}` 或 `null`） | 只在失敗時回傳 | 讓 Dock 圖示跳一次；App 不在 Dock 而 `failed` 有值時改送系統通知（見「系統通知」）。`task` 是 1–64 個英數字、`-`、`_`，`headline` 不得空白、最多 4096 位元組，否則 `invalid_request` |
+| `plugin_notice` | `notice`（`{plugin, name, title, body, page?}`） | `true` 或 `false` | 視窗不在前面時，把插件的通知（`plugin.notified`）送成系統通知（見「系統通知」），回答它有沒有進到通知中心：Windows、不是安裝好的 App、通知被關掉、20 秒內沒有答覆，或視窗其實在前面，都回 `false`，介面就自己留著，等視窗回到前面再顯示。`plugin` 是 1–64 個英數字或 `-`，`page` 照 manifest 的畫面 id；名稱與標題不得空白，名稱最多 40 字、標題最多 100 字、內文最多 1000 字，否則 `invalid_request` |
 | `folder_pick` | — | 路徑或 `null` | 選擇要共用的資料夾 |
 | `backup_pick` | — | 路徑或 `null` | 選擇要還原的 `.cmbackup` |
 | `backup_destination` | `suggestedName` | `{path, replaces}` 或 `null` | 儲存位置；`replaces` 表示存檔面板已經問過要不要取代 |
@@ -320,6 +323,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 
 - `notice` `open_files_low`：整台 Mac 開啟的檔案到了上限的 85 %，這台電腦上的 agent 暫停啟動新的執行（`docs/delegation.md`〈這台 Mac 開啟的檔案〉）。
 - `notice` `crew_ask_due`：駕駛員有期限的問題快到期限、或過了還沒答（`docs/crew.md`〈問使用者〉）。標題說快到或已過，內文是目標標題（最多 40 字）與問題（最多 120 字），去掉控制字元；id 是 `needs-you-due-<問題 id>`，同一題後一段取代前一段。按下開「協作」。
+- 插件的通知（`plugin.notified`），視窗不在前面時：介面呼叫 `plugin_notice`（視窗在前面時介面自己顯示，見 `docs/plugins.md`〈通知〉）。標題前寫明是哪個插件，例如「插件「天氣小幫手」：下午有雷陣雨」（簡中用“”，日文是「プラグイン「…」：…」，英文是 `Plugin “…”: …`），內文是插件寫的內容；名稱、標題與內文再清理一次成純文字（`cm_model::plain_text`），照背景服務的上限裁切。id 是 `plugin/<插件 id>/<畫面 id>/<序號>`，每則一個，不互相取代。按下叫回主視窗，並以 `cm://plugin-notice` 事件（`{plugin, page?}`）告訴介面開那個插件的畫面。Windows 沒有系統通知，介面留到視窗回到前面再顯示。
 - 協作任務需要你、而 App 不在 Dock（沒有圖示可以跳）時：介面照舊呼叫 `attention_request`，帶任務 id 與它自己的提醒文字（例如「前端在「忘記密碼流程」等你回答」，已是介面語言）；殼在圖示在 Dock 時讓它跳一次，不在時改送通知，所以同一件事只會有其中一種。標題是那句提醒（去掉控制字元、最多 120 字），內文是「按一下前往「協作」查看原因。」；id 是 `needs-you-<任務 id>`，每個任務一則。按下開「協作」。
 
 open_files_low 的細節：
@@ -392,15 +396,89 @@ open_files_low 的細節：
 - App 的「降低透明度」、系統的降低透明度與增加對比、Windows 的強制色彩開啟時不畫桌布，所有表面維持原本的實色，設定頁會說明原因。
 - 不進備份（和 `shortcuts` 一樣是這台電腦的偏好，還原時保留這台的值）；「移除所有資料」會一併刪除。
 
+## 插件畫面
+
+插件可以附上自己的網頁畫面（套件 `ui/` 底下的檔案），App 依插件 manifest 的 `placements` 把它放進固定的位置。畫面是別人寫的程式：它關在沙箱框裡，看不到 App 的頁面，拿不到殼的指令，對外只有一條橋，通到它自己的插件。
+
+### 位置
+
+| `place` | 在哪裡 | 大小 |
+|---|---|---|
+| `sidebar` | 側欄「插件」區的一項，打開是 `/plugins/<slug>/<page>` 這一頁 | 填滿內容區 |
+| `settings` | 設定的「插件」分區，每個插件一段 | 畫面回報高度：80～1200 px，回報前 320 px |
+| `crewPanel` | 任務對話右欄的分頁 | 填滿右欄 |
+| `toolbar` | 工作區工具列的按鈕，按下開出 360 px 寬的浮出面板 | 畫面回報高度：80～560 px，回報前 240 px |
+| `window` | 插件自己的視窗，標籤 `plugin-<slug>:<page>`，一個畫面一個視窗 | 起始 900×640，最小 360×280 |
+
+- 只有啟用的插件出現在這些位置。被官方停用的插件仍留在側欄並帶標記，打開後由 App 說明，停用理由原樣當文字顯示；封鎖清單本來就在這台電腦上，不必登入也看得到。
+- 應用商店「已安裝」的每一行，以及插件在商店的頁面（主按鈕旁），都有「開啟」：打開插件的一個畫面，依序找側欄、自己的視窗、設定分區、右欄、工具列；右欄與工具列的畫面這時改在內容區打開。商店關著或沒登入時照樣能開。插件沒有畫面、停用或被官方停用時沒有「開啟」。
+- 插件可以請 App 打開自己的某個畫面（事件 `plugin.uiOpen`）。App 只理會執行中、啟用且沒被官方停用的插件，同一個插件兩秒最多一次，而且只打開視窗、側欄的頁面或設定分區；右欄分頁與工具列面板只由使用者打開。
+- 視窗的 `floating`（浮在最上層）目前只認得，當一般視窗開啟。
+
+### 檔案與網址
+
+- 殼用自訂 scheme 供應插件的檔案：macOS 是 `cmplugin://<slug>/ui/…`；Windows 的 WebView2 把自訂 scheme 放在 localhost 底下，是 `http://cmplugin.localhost/<slug>/ui/…`。內容由背景服務的 `plugin.uiFile` 讀出，只限 `ui/` 底下。路徑照套件檢查的規則：全長最多 200 bytes，每段最多 64 bytes、只用英數字與 `_`、`-`、`.`，不以 `.` 開頭或結尾，不收 `CON`、`NUL` 這類裝置名稱，編碼過的字元（`%2e`、`%2f`）一律不收。連到別台電腦時殼一律拒絕。
+- 檔案的型別只看副檔名，不認得的一律 `application/octet-stream`。每個回應都帶：
+  - CSP：`default-src 'none'`；`script-src`、`style-src`（另加 `'unsafe-inline'`）、`img-src`（另加 `data:`、`blob:`）、`font-src`、`media-src` 只准這個插件自己的檔案；`connect-src`、`frame-src`、`child-src`、`object-src`、`worker-src`、`manifest-src`、`base-uri`、`form-action` 都是 `'none'`。HTML 另有 `sandbox allow-scripts`；其他被當成文件打開的檔案（例如單獨打開的 SVG）是 `sandbox`，不能執行程式。
+  - `Access-Control-Allow-Origin: null`：框是不透明來源，module script 與字型要通過 CORS 檢查才載得進來。這沒有放寬什麼：`connect-src 'none'` 讓 `fetch` 仍然讀不到任何東西，別的插件的框也只准載自己的檔案。
+  - `X-Content-Type-Options: nosniff`、`Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-DNS-Prefetch-Control: off`，以及關掉相機、麥克風、定位、螢幕擷取、全螢幕、付款、USB、序列埠、HID、藍牙、MIDI、剪貼簿、螢幕常亮、分享與 passkey 的 `Permissions-Policy`。
+
+### 框
+
+- `<iframe sandbox="allow-scripts" allow="" referrerpolicy="no-referrer">`：畫面在不透明來源執行，沒有 same-origin、表單、彈出視窗、頂層導覽、下載，也沒有任何裝置權限。
+- 一次一張門票：每次載入，App 都向殼要一個新網址（`plugin_frame_url`），網址帶 `?cm-frame=<128 位元隨機值>`。門票只對要它的那個視窗、那個插件的那個檔案有效，30 秒內用掉一次就作廢（同時最多 64 張，最舊的先丟）。殼的導覽守衛只放行帶有效門票的框載入，所以畫面不能重新載入自己，也不能換到別的畫面，不論是自己插件的還是別的插件的。
+- 平台差異：macOS 的 WKWebView 每個框的導覽都問導覽守衛（`navigation.rs`）；Windows 的 WebView2 只問視窗本身的頁面，框的導覽由 `plugin_ui/frames.rs` 接 `FrameNavigationStarting` 另外守住。視窗本身從來不是插件的頁面；萬一變成了，殼立刻離開那一頁。
+- 防護腳本 `plugin_ui/jail.js` 在每個框的任何腳本之前執行，只在插件頁面作用：拿掉 WebRTC（CSP 管不到它）；不讓頁面做出巢狀框，因為新的空白框會帶來一份沒動過的 `RTCPeerConnection`。框的元素做不出來，解析的文字先去掉框，框放不進頁面，已經存在的框 `contentWindow` 是 `null`；頁面換掉 DOM 的方法也沒用，腳本一開始就留下了原本的。
+- 第二次載入表示畫面離開了 App 給的網址：App 立刻撤下框、關掉橋，改顯示說明，使用者按「重新載入」才拿新門票重來。畫面 20 秒內沒有載入，或載入後 10 秒內沒有接上橋，也改由 App 說明。
+- 框以外都由 App 繪製：載入中、停用、被官方停用、沒有在執行、出了問題、找不到畫面、需要更新 App，框不會空白。App 的對話框與安全提示一律在插件畫面之上：對話框出現時其餘內容都是 inert，插件畫面收不到輸入；插件畫面也拿不到全螢幕。
+
+### 橋（版本 1）
+
+1. 畫面載入後對 `parent` 送 `postMessage({ type: 'cm-plugin:connect', bridge: 1 }, '*')`。
+2. App 只理會自己做的那個框（`event.source` 完全相同，框裡的框、別的框都不算），回一個 `MessagePort`，訊息是 `{ type: 'cm-plugin:port', bridge: 1 }`。版本不同時 App 改為說明需要更新 Claude Manager。重新連線會關掉舊的連接埠，每秒最多 5 次。
+3. 之後雙方只用這個連接埠：
+
+| 方向 | 訊息 | 說明 |
+|---|---|---|
+| App → 畫面 | `{ type: 'init', page, where, appearance }` | 連上後第一則；`where` 是畫面現在所在的位置 |
+| App → 畫面 | `{ type: 'appearance', appearance }` | 主題、語言或「減少動態效果」改變時 |
+| App → 畫面 | `{ type: 'message', json }` | 插件送來的訊息（`plugin.uiMessage`）；還沒連上時先留著，最多 32 則、共 4 MiB |
+| App → 畫面 | `{ type: 'sent', id, error? }` | 畫面送出的訊息的結果；`error` 是 `too-large`、`too-often`、`not-running` 或 `failed` |
+| 畫面 → App | `{ type: 'message', id, json }` | 交給插件（`plugin.uiCall`）；`id` 是最多 64 字的字串或整數，`json` 最多 1 MiB（UTF-8），每秒最多 30 則 |
+| 畫面 → App | `{ type: 'height', px }` | 只在 `settings` 與 `toolbar` 有效，限在該位置的範圍內 |
+
+- 哪個插件、哪個畫面，是 App 做框的時候就決定的，畫面送來的任何欄位都改變不了。App 只讀最上層的欄位，看不懂的訊息一律忽略、不回應。
+- `appearance` 有 `theme`（`light`／`dark`）、`locale`（`zh-TW`、`zh-CN`、`en`、`ja`）、`reducedMotion`，以及 `variables`：App 此刻的顏色、圓角、間距與字型，顏色是 `rgb()`／`rgba()`，長度是 px。名稱公開後只增不改：`--cm-background`、`--cm-card`、`--cm-field`、`--cm-control`、`--cm-separator`、`--cm-border`、`--cm-text`、`--cm-text-secondary`、`--cm-text-disabled`、`--cm-accent`、`--cm-on-accent`、`--cm-link`、`--cm-success`、`--cm-warning`、`--cm-danger`、`--cm-focus`、`--cm-radius-small`、`--cm-radius-medium`、`--cm-radius-large`、`--cm-space`、`--cm-font`、`--cm-font-mono`、`--cm-font-size-small`、`--cm-font-size-body`、`--cm-font-size-large`、`--cm-font-size-title`。
+
+### 插件自己的視窗
+
+- 主視窗以 `plugin_window_open` 開啟或叫出視窗；視窗載入 App 的 `plugin.html`，插件畫面同樣在裡面的沙箱框。
+- 視窗的 capability 是 `capabilities/plugin-window.json`，只有三個指令：`plugin_frame_url`、`plugin_window_feed`（自己插件的狀態與訊息、外觀與語言、與背景服務的連線）、`plugin_window_call`（`plugin.uiCall`，插件與畫面由殼依視窗補上）。沒有事件、視窗或背景服務的其他權限。
+- 視窗標題只用插件與畫面的名稱，去掉控制字元與雙向文字控制字元，最多 120 字。
+
+### 給插件作者的限制
+
+- 畫面連不到網路，也看不到 App：`fetch`、XHR、WebSocket、EventSource、Worker、WebRTC 都不能用；要資料就經過橋問自己的插件。
+- 只能載入自己 `ui/` 底下的檔案：不能用 CDN、遠端字型或遠端圖片；`data:`、`blob:` 圖片可以。
+- 行內 `<script>` 與行內事件屬性（`onclick="…"`）不會執行；行內樣式可以。
+- 不透明來源沒有 `localStorage`、IndexedDB 與 cookie；要保存的東西交給插件。
+- 沒有巢狀框、`<object>`、`<embed>`、表單送出、彈出視窗、下載、相機、麥克風、定位、剪貼簿與全螢幕；`document.write`、`setHTML`、`XSLTProcessor` 不能用，以 `innerHTML` 等方法設定的文字會先去掉框。
+- 不能換頁：內容都在同一頁裡切換；離開 App 給的網址，畫面就會被撤下。
+- 訊息最多 1 MiB、每秒 30 則；高度只在設定與工具列有效。
+
+### 開發時預覽
+
+`pnpm dev` 的網址加上 `?pluginFrames`，假的背景服務會列出幾個範例插件（天氣、惡意範例、被官方停用、出了問題），畫面以 `blob:` 網址在同樣的沙箱框裡執行，惡意範例會試著做畫面不該做到的事並列出結果。網址檢查、回應標頭與防護腳本屬於殼，不在預覽裡。
+
 ## 安全
 
-- **CSP**：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'`。
+- **CSP**：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src cmplugin: http://cmplugin.localhost; form-action 'none'`。`frame-src` 只列插件畫面的位址（見「插件畫面」）。
   - `style-src` 不讓 Tauri 加入雜湊（`dangerousDisableAssetCspModification: ["style-src"]`）：有雜湊時瀏覽器會忽略 `'unsafe-inline'`，而 xterm 與 React 的行內樣式需要它。`script-src` 照常由 Tauri 管理。
 - **凍結 `Object.prototype`**：只在主視窗，由 `navigation.rs` 的外掛初始化腳本在任何頁面腳本之前執行（標籤是 `main` 才凍結）。設定檔的 `freezePrototype` 關閉：它會凍結每個 WebView，當初是為了不影響顯示 claude.ai 的登入視窗；登入視窗已移除，之後可以改用設定檔。xterm.js 的 `KeyCodeUtils` 命名空間會對普通物件指定 `toString`，在凍結的原型下會拋出例外；`apps/desktop/build/frozenPrototype.ts` 在打包與開發伺服器中把這個指定改成定義屬性，測試確保 xterm 的模組裡不再有這種指定。
 - 沒有全域 `window.__TAURI__`（`withGlobalTauri: false`）。
-- **權限**：`capabilities/main.json` 只給 `main` 視窗，只列出用到的指令與外掛權限。App 的指令都有 app manifest，沒有符合任何 capability 的視窗一個指令都不能呼叫。
+- **權限**：`capabilities/main.json` 只給 `main` 視窗，只列出用到的指令與外掛權限；插件自己的視窗（`plugin-*`）只有 `capabilities/plugin-window.json` 的三個指令（見「插件畫面」）。App 的指令都有 app manifest，沒有符合任何 capability 的視窗一個指令都不能呼叫。
 - **語音輸入的膠囊**（`voice-capsule`，`voice/overlay`）沒有任何 capability：頁面不能呼叫指令，也不能 `listen`。殼以 `eval` 把狀態放進 `window.__cmVoiceState` 並送出 `cm-voice-state` DOM 事件；卡片的「複製」「關閉」導覽到 `https://voice-capsule.invalid/copy`、`/dismiss`，膠囊自己的導覽處理把這兩個網址當成動作並取消導覽，其他網址照一般規則（只能停在 App 自己的頁面）。頁面不送任何資料：複製的是殼保存的那一段文字。膠囊不存視窗位置，也不算進 Dock 圖示的「有視窗開著」（`dock`），不會讓 App 回到 Dock。
-- **語音輸入的權限**：主程式的簽章帶 `com.apple.security.device.audio-input`（`macos/app.entitlements`；桌面版小程式沒有），麥克風的說明文字在 `src-tauri/Info.plist`。全域快捷鍵與模擬貼上需要「輔助使用」：沒有時不建立 event tap，也不在啟動時詢問，只在使用者按「授權」時詢問。模擬按鍵只送 Cmd+V／Ctrl+V（以及 Windows 的選單遮罩鍵 VK 0xE8），都帶標記，自己的 hook 不處理。滑鼠按下與捲動也會被聽（Mac 在同一個 event tap，Windows 是 `WH_MOUSE_LL`），只用來判斷單一修飾鍵是不是在跟滑鼠一起用，一律放行、不記錄位置。
+- **語音輸入的權限**：主程式的簽章帶 `com.apple.security.device.audio-input`（`macos/app.entitlements`；桌面版小程式沒有），麥克風的說明文字在 `src-tauri/Info.plist`。全域快捷鍵與模擬貼上需要「輔助使用」：沒有時不建立 event tap，也不在啟動時詢問，只在使用者按「授權」時詢問。模擬按鍵只送 Cmd+V／Ctrl+V（以及 Windows 的選單遮罩鍵 VK 0xE8），事件不帶標記；自己的 hook 認得出自己送的按鍵，不處理（見 `docs/voice-input.md`〈填入其他 App〉）。滑鼠按下與捲動也會被聽（Mac 在同一個 event tap，Windows 是 `WH_MOUSE_LL`），只用來判斷單一修飾鍵是不是在跟滑鼠一起用，一律放行、不記錄位置。
 - **導覽**：主視窗只能停在 App 自己的頁面（正式版 `tauri://localhost`，開發版另外允許 `devUrl` 的來源）。主視窗開著 webview 的拖放處理（`dragDropEnabled`），拖進視窗的檔案由它接住，頁面不會被帶走；意外的連結同樣被擋下，被擋下時只記錄網址的 scheme。頁面只拿到拖進來的檔案路徑；帳號頭像與桌布要用拖進來的圖時經 `dropped_image_read` 讀取：殼記住主視窗最近一次放下的路徑（最多 20 個，下一次放下就換掉），只讀其中的一般檔案、檔頭是 PNG／JPEG／GIF／WebP／HEIC、10 MiB 以內（頁面說明是給桌布用的 `purpose: "wallpaper"` 時 50 MiB 以內；位元組以二進位回應交給頁面，不經背景服務的框架），頁面自己指定的路徑一律拒絕。聊天的輸入框要附上拖進來的任何檔案時經 `dropped_file_read` 讀取，同樣只讀最近一次放下的一般檔案，30 MiB 以內，資料夾不讀。兩個指令都不讀路徑上任何一段（含檔案本身）是 symlink 的檔案（`dropped_file_read` 回 `invalid_request`、`dropped_image_read` 回 `avatar_invalid`，都帶 `reason: link`）：帳號的 Linux 能在可寫的共用資料夾裡放指向這台電腦任何位置的連結。Mac 以 `O_NOFOLLOW_ANY` 開檔，由核心在開檔當下檢查，路徑開頭是 macOS 自己的 `/tmp`、`/var`、`/etc` 時先換成 `/private/…`；Windows 在開檔前逐段檢查（含 junction），檢查之後才換上的連結擋不到。其他標籤的視窗同樣只能停在 App 自己的頁面。
 - opener 外掛不攔截頁面上的連結（`open_js_links_on_click(false)`），開啟網址只能經過檢查過的 `open_external`。
 - 殼的輸入都有驗證與上限：路徑必須是絕對路徑、網址只接受 http／https、建議檔名不得含 `/`、剪貼簿與終端機輸入有大小上限、同時開啟的終端機最多 64 個、記錄視窗最多 4 個。`open_in_editor` 只開帳號看得到的共用資料夾裡的實際位置，且只用編輯器或檔案管理員（見「開啟對話裡的檔案」）。
@@ -457,7 +535,7 @@ $CM daemon stop
 |---|---|
 | `tauri.conf.json` | 正式版：識別碼 `dev.zoe.claude-manager`、視窗、安全性、打包（版本取自 `package.json`） |
 | `tauri.dev.conf.json` | 開發版：識別碼 `dev.zoe.claude-manager.dev`，資料與正式版分開。開發版（debug build）可開網頁檢閱器，正式版沒有 `devtools` feature |
-| `tauri.bundle.conf.json` | 只在打包時合併：`externalBin` 加入 `cm`、`cm-daemon`、`cm-vmhelper`、`cm-sandbox`（QEMU，見 `docs/vm.md`）、`cm-hostctl`、`xray`；`resources` 放 `qemu/`（韌體與授權）、`xray-core/`（授權與原始碼提供說明）與 `linux-bridge/` 等。`tauri.browser-macos.conf.json` 的兩份清單必須同步（合併時陣列整個取代）。放在基本設定外，乾淨的 checkout 也能直接 `cargo clippy` |
+| `tauri.bundle.conf.json` | 只在打包時合併：`externalBin` 加入 `cm`、`cm-daemon`、`cm-vmhelper`、`cm-sandbox`（QEMU，見 `docs/vm.md`）、`cm-hostctl`、`cm-plugin-host`（插件執行程式，見 `docs/plugin-host.md`）、`cm-plugin`（開發者模式檢查、編譯、打包插件，見 `docs/plugins.md`）、`xray`；`resources` 放 `qemu/`（韌體與授權）、`xray-core/`（授權與原始碼提供說明）與 `linux-bridge/` 等。`tauri.browser-macos.conf.json` 的兩份清單必須同步（合併時陣列整個取代）。放在基本設定外，乾淨的 checkout 也能直接 `cargo clippy` |
 
 ## 建置
 
@@ -469,7 +547,7 @@ $CM daemon stop
 | `just bundle` | release 建置所有程式 → `scripts/macos/stage-binaries.sh` 放到 `src-tauri/binaries` → `pnpm tauri build --no-sign --bundles app`（合併打包設定）→ `scripts/macos/sign-app.sh` 由內而外簽章。產物在 `target/release/bundle/macos/`，這個 `bundle` 是指向 `bundle.noindex` 的連結：Spotlight 不索引 `.noindex` 資料夾，搜尋 App 時才不會多出建置中的副本 |
 | `just install` | 先 `just bundle`，再以 `ditto` 複製成 `/Applications` 裡的隱藏暫存名稱，整份換上後刪除舊版和建置產物，並取消它們的登記（`scripts/macos/app-registry.sh forget`）。系統裡只留 `/Applications` 這一份：Launch Services 會記住看過的 App 副本（連垃圾桶裡的也會在垃圾桶變動時重新登記），可能開到舊的那份。`release.sh` 打包成 zip 後也刪掉建置產物 |
 
-- 簽章順序：`cm-sandbox`（QEMU；只有 `com.apple.security.hypervisor`）→ `cm-vmhelper`（沒有 entitlement）→ `xray`（沒有 entitlement；簽完再以 `scripts/xray/build.py verify` 確認是鎖檔那一份）→ `cm-browser-launcher` → 核對 Chromium 核心的簽章 → `cm-daemon` → `cm` → 桌面版小程式 `Claude.app`、`Chrome.app` → App。身分為 `${CM_SIGN_IDENTITY:--}`（預設 ad hoc）。
+- 簽章順序：`cm-sandbox`（QEMU；只有 `com.apple.security.hypervisor`）→ `cm-vmhelper`（沒有 entitlement）→ `xray`（沒有 entitlement；簽完再以 `scripts/xray/build.py verify` 確認是鎖檔那一份）→ `cm-browser-launcher` → 核對 Chromium 核心的簽章 → `cm-hostctl` → `cm-plugin`（沒有 entitlement）→ `cm-plugin-host`（只有 `com.apple.security.cs.allow-jit`）→ DevTools MCP 的 node → `cm-daemon` → `cm` → 桌面版小程式 `Claude.app`、`Chrome.app` → App。身分為 `${CM_SIGN_IDENTITY:--}`（預設 ad hoc）。
 - 圖示（「帶著走」，和手機 App 同一個）：`src-tauri/icons/source/*.svg` 是原始檔，改了之後執行 `scripts/macos/render-icons.sh`（要 `rsvg-convert`、`iconutil`、`python3`），產生的檔案和原始檔一起提交。
   - `piece-1024.svg`：設計定稿，原樣取自手機 repo 的 `docs/design/icons/b-piece/icon-1024.svg`（1024 滿版），不要改。
   - `app-icon.svg`（Mac）：定稿縮進 macOS 格線的 824 圓角方塊（連續曲率圓角，四周留 100），加上和 Apple 自己的 `.icns` 相同的淡陰影與一圈很淡的內緣，白底在淺色背景上才有邊界。它也是 `icon.png`（關於視窗、開發時的 Dock）與前端「移到應用程式」畫面用的圖。`app-icon-windows.svg`：同一張圖放進四周只留 64 的圓角方塊，沒有陰影。兩者都內含定稿的圖形，定稿改了要一起換。

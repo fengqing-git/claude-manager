@@ -1,0 +1,181 @@
+.row {
+  --row-separator-inset: 66px;
+  display: grid;
+  /* Wide enough for the longest button and the menu in every language, so rows line up. */
+  grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, 1fr) minmax(max-content, 128px);
+  grid-template-areas:
+    "icon identity where actions"
+    ". notice notice notice";
+  align-items: center;
+  column-gap: 14px;
+  min-height: 64px;
+  padding: 12px 12px 12px 16px;
+}
+
+.icon {
+  grid-area: icon;
+}
+
+.identity {
+  grid-area: identity;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.target {
+  display: flex;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.row[data-off] .name {
+  color: var(--color-text-secondary);
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.publisher {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A plugin loaded from a folder: the slug its manifest has, as the developer wrote it. */
+.slug {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.dot {
+  flex: none;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.version {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+}
+
+.version svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.2;
+}
+
+.newVersion {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.chip {
+  height: 18px;
+  padding: 0 6px;
+}
+
+.where {
+  grid-area: where;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.whereTop {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.whereTop > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.whereSub {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: inline-flex;
+  flex: none;
+}
+
+.stack > .stacked {
+  box-shadow: 0 0 0 1.5px var(--color-surface-pane);
+}
+
+.stack > .stacked + .stacked {
+  margin-inline-start: -4px;
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+@container installed (width < 640px) {
+  .row {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon identity actions"
+      ". where where"
+      ". notice notice";
+  }
+
+  .where {
+    margin-top: 6px;
+  }
+}

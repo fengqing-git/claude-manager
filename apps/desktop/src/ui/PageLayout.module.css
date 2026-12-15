@@ -30,7 +30,9 @@
     max(var(--page-gutter), var(--caption-width) - var(--_margin));
 }
 
+/* Positioned, so absolute boxes inside, like screen-reader-only text, scroll with the page. */
 .scroller {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

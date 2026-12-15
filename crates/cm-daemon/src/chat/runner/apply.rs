@@ -221,6 +221,7 @@ impl Runner {
                 worktree: None,
                 engine: self.config.launch.engine,
                 last_engine: self.config.launch.last_engine,
+                plugin: self.config.launch.plugin.clone(),
             },
             refused: self.refused,
             tasks: Vec::new(),
@@ -276,6 +277,7 @@ impl Runner {
             worktree: None,
             engine: None,
             last_engine: None,
+            plugin: None,
         };
         saved.last = (last.mode.is_some() || last.model.is_some()).then_some(last);
         saved.is_unseen = self.status.borrow().is_unseen;

@@ -2,7 +2,9 @@
 // stand.
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import type { CrewGoal, CrewGoalWaiting, TeamHandoverCause } from '@/ipc/types';
+import { useCrewPause } from '@/ipc/crewQueries';
+import type { CrewGoal, CrewGoalWaiting, PluginActor, TeamHandoverCause } from '@/ipc/types';
+import { pluginName } from '../model/plugins';
 import {
   type Clock,
   heldWords,
@@ -14,11 +16,12 @@ import {
 import { workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
 
-/** Why no lead runs a goal now. */
+/** Why no lead runs a goal now; `pausedBy` is the plugin that paused all work, if one did. */
 export function goalWaitWords(
   waiting: CrewGoalWaiting | undefined,
   clock: Clock,
   t: TFunction,
+  pausedBy?: PluginActor,
 ): string {
   const name = waiting?.worker?.name ?? t('crew.lead.name');
   switch (waiting?.reason) {
@@ -41,7 +44,9 @@ export function goalWaitWords(
     case 'claude_not_ready':
       return t('crew.goalWait.claude_not_ready', { name });
     case 'paused':
-      return t('crew.goalWait.paused');
+      return pausedBy
+        ? t('crew.goalWait.pausedByPlugin', { name: pluginName(t, pausedBy) })
+        : t('crew.goalWait.paused');
     case 'memory':
       return shortWords(t, waiting.short, name);
     case 'chats':
@@ -97,9 +102,10 @@ export function delayWords(
 export function useGoalWords(): (goal: CrewGoal) => StateWords {
   const { t } = useTranslation();
   const { clock } = useWhen();
+  const { data: pause } = useCrewPause();
   return (goal) => {
     if (goal.state === 'waiting') {
-      return { text: goalWaitWords(goal.waiting, clock, t), tone: 'rest' };
+      return { text: goalWaitWords(goal.waiting, clock, t, pause?.plugin), tone: 'rest' };
     }
     if (goal.menuSince !== undefined) return { text: t('crew.goals.menu'), tone: 'you' };
     const { needsYou, working, forLead, waiting, unlanded } = goal.counts;

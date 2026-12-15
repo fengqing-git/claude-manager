@@ -67,6 +67,8 @@ export type NewsSaid =
       comments?: number;
     }
   | { kind: 'stopped'; reason: NewsStop; member: string; title: string }
+  /** A plugin stopped a task: not the person, and not the pilot. `plugin` is its name. */
+  | { kind: 'stoppedByPlugin'; plugin: string; member: string; title: string }
   | { kind: 'stuckGone'; title: string; member: string }
   | { kind: 'stuckDiscarded'; title: string; count: number }
   | ({ kind: 'resting'; until: string } & NewsRest)
@@ -86,6 +88,8 @@ export type NewsSaid =
         | 'userDismissed'
         | 'disksLow';
     }
+  /** A plugin paused or resumed all work, or cancelled what the pilot watched, by its name. */
+  | { kind: 'pausedByPlugin' | 'resumedByPlugin' | 'watchCancelledByPlugin'; plugin: string }
   | { kind: 'movedIn'; title: string; count: number }
   | { kind: 'jobExited'; code: number }
   | { kind: 'handInMerged'; title: string; commit?: string }
@@ -238,6 +242,15 @@ const READERS: readonly Reader[] = [
     },
   ],
   [
+    new RegExp(`^(.+?) stopped on ${TITLE}: plugin “([^”]*)” stopped it\\.$`),
+    (match) => ({
+      kind: 'stoppedByPlugin',
+      plugin: at(match, 3),
+      member: at(match, 1),
+      title: at(match, 2),
+    }),
+  ],
+  [
     new RegExp(`^(.+?) stopped on ${TITLE}: (.+)\\.$`),
     (match) => {
       const reason = STOPS[at(match, 3)];
@@ -281,6 +294,14 @@ const READERS: readonly Reader[] = [
     () => ({ kind: 'resumed' }),
   ],
   [
+    /^Plugin “([^”]*)” paused all work: nothing starts, merges or lands until it is resumed\.$/,
+    (match) => ({ kind: 'pausedByPlugin', plugin: at(match, 1) }),
+  ],
+  [
+    /^Plugin “([^”]*)” resumed all work; what was paused goes on by itself\.$/,
+    (match) => ({ kind: 'resumedByPlugin', plugin: at(match, 1) }),
+  ],
+  [
     // The pilot was called the lead, as news from before the rename says.
     /^The (?:pilot|lead) of goal “(.*)” \(\S+\) moved these tasks to this goal: (.+)\. They are this goal's now\.$/,
     (match) => ({ kind: 'movedIn', title: at(match, 1), count: namedCount(at(match, 2)) }),
@@ -293,6 +314,10 @@ const READERS: readonly Reader[] = [
       if (match[2] !== undefined) return { kind: 'jobExited', code: Number(match[2]) };
       return { kind: at(match, 1) === 'was stopped' ? 'jobStopped' : 'jobUnknown' };
     },
+  ],
+  [
+    /^What you watch \(.+\) ended: plugin “([^”]*)” cancelled it\.$/,
+    (match) => ({ kind: 'watchCancelledByPlugin', plugin: at(match, 1) }),
   ],
   [
     /^What you watch \(.+\) (happened|ended: the person cancelled it|did not happen in time)\.$/,
@@ -402,6 +427,7 @@ function firstLabel(said: NewsSaid): NewsLabel | null {
     case 'jobUnknown':
       return 'command';
     case 'stopped':
+    case 'stoppedByPlugin':
       return 'detail';
     case 'resting':
     case 'restingUnknown':

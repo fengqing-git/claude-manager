@@ -152,6 +152,7 @@ mod tests {
                     reason: CrewStopReason::ByYou,
                     detail: None,
                     cause: None,
+                    plugin: None,
                 }),
             ),
             ("wait", Event::Wait),
@@ -165,6 +166,7 @@ mod tests {
                     at,
                     keeps_worktree: false,
                     landed_at: None,
+                    plugin: None,
                 }),
             ),
         ]
@@ -247,6 +249,7 @@ mod tests {
             reason: CrewStopReason::ByLead,
             detail: Some("why".into()),
             cause: None,
+            plugin: None,
         };
         task.apply(Event::Stop(stop), now).unwrap();
         assert!(task.question.is_none() && task.stop.is_some());
@@ -303,6 +306,7 @@ mod tests {
             reason: CrewStopReason::ByLead,
             detail: None,
             cause: None,
+            plugin: None,
         };
         task.apply(Event::Stop(stop), now).unwrap();
         assert_eq!(task.live.unread[0].stage, Stage::Later);
@@ -353,6 +357,7 @@ mod tests {
             commit: None,
             keeps_worktree: false,
             landed_at: None,
+            plugin: None,
         };
         task.apply(Event::Close(closed), now).unwrap();
         assert!(

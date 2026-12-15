@@ -69,6 +69,9 @@ pub(crate) enum Message {
     Seen {
         reply: oneshot::Sender<()>,
     },
+    TakenFromPlugin {
+        reply: oneshot::Sender<()>,
+    },
     Waiting {
         reply: oneshot::Sender<Vec<cm_chat::conversation::WaitingMessage>>,
     },
@@ -133,6 +136,10 @@ impl Runner {
             }
             Message::Ask { question, reply } => {
                 let _ = reply.send(self.ask(question));
+            }
+            Message::TakenFromPlugin { reply } => {
+                self.take_from_plugin();
+                let _ = reply.send(());
             }
             Message::Seen { reply } => {
                 let effects = self.conversation.seen(Timestamp::now());

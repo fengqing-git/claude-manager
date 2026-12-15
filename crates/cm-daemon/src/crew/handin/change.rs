@@ -101,14 +101,22 @@ impl Crew {
         let who = match by {
             TeamActor::Lead => By::Lead,
             TeamActor::User => By::You,
+            TeamActor::Plugin => {
+                return Err(crate::crew::asker::only_the_persons(
+                    "hands work in or takes it back",
+                ));
+            }
         };
         match step {
             CrewHandInStep::Withdraw => self.withdraw_hand_in(&id, who).await,
             CrewHandInStep::MarkMerged => self.mark_merged(&id, hand_in, commit, who).await?,
             CrewHandInStep::MarkRejected => {
-                let reason = reason.unwrap_or_else(|| match who {
+                let reason = reason.unwrap_or_else(|| match &who {
                     By::Lead => "the pilot marked it rejected".to_owned(),
                     By::You | By::YouQuietly => "you marked it rejected".to_owned(),
+                    By::Plugin(plugin) | By::PluginQuietly(plugin) => {
+                        format!("{} marked it rejected", crate::plugins::said::who(plugin))
+                    }
                 });
                 self.reject_hand_in(&id, hand_in.at, &reason, who != By::Lead)
                     .await;
@@ -151,13 +159,8 @@ impl Crew {
         });
         self.keep(id).await;
         self.publish_dependents(id);
-        self.note(
-            id,
-            CrewEventKind::Returned,
-            Some(by.speaker()),
-            Some(WITHDRAWN.to_owned()),
-        )
-        .await;
+        self.note_by(id, CrewEventKind::Returned, &by, Some(WITHDRAWN.to_owned()))
+            .await;
         if by != By::Lead {
             self.tell_hand_in_note(id, None).await;
         }
@@ -183,7 +186,7 @@ impl Crew {
             hand_in.reason = None;
         })
         .await;
-        self.hand_ins.handed(id, by);
+        self.hand_ins.handed(id, by.clone());
         let Settled::Waits(why) = self.settle_merged(id, by != By::Lead).await else {
             return Ok(());
         };

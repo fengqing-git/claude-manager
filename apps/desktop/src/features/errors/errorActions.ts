@@ -28,6 +28,8 @@ export const ERROR_ACTION_IDS = [
   /** macOS: asks, then moves the app into the Applications folder and opens it from there. */
   'moveToApplications',
   'revealApp',
+  /** 「設定 › 開發者」, where developer mode is turned on. */
+  'openDeveloperSettings',
 ] as const;
 
 export type ErrorActionId = (typeof ERROR_ACTION_IDS)[number];
@@ -63,7 +65,8 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   proxy_in_use: ['chooseProxy'],
   proxy_not_set: ['chooseProxy'],
   proxy_managed: [],
-  proxy_link_invalid: [],
+  // A saved one; a link just pasted is fixed in the editor it was pasted into.
+  proxy_link_invalid: ['editProxy'],
   proxy_core_failed: ['showLogs'],
   // Windows only, picked by `params.reason`; macOS offers no fix.
   virtualization_unavailable: ['enableHypervisor', 'restartWindows', 'showRuntimeLogs'],
@@ -184,6 +187,33 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   // Only Anthropic can change which processors it builds for.
   desktop_unsupported: [],
   desktop_keyring_failed: ['retry', 'showLogs'],
+  unavailable: [],
+  store_closed: [],
+  // Only the store's staff can lift a mute or a suspension, and both end by themselves.
+  muted: [],
+  store_suspended: [],
+  plugin_unavailable: [],
+  plugin_maintenance: [],
+  plugin_not_installed: [],
+  plugin_package_invalid: ['retry'],
+  plugin_blocked: [],
+  plugin_needs_newer_app: [],
+  plugin_unsupported: [],
+  plugin_start_failed: [],
+  // Only the store can make someone a developer; the catalog says how to become one.
+  not_developer: [],
+  developer_mode_off: ['openDeveloperSettings'],
+  // The system's own settings add a login password or Windows Hello; the text says where.
+  presence_unavailable: [],
+  // A plugin's conversation; the person trusts the folder in an ordinary conversation.
+  folder_not_trusted: [],
+  // Only 「設定 › 開發者」 applies, and it reads the application again to show where it stands.
+  application_pending: [],
+  already_developer: [],
+  // Only the store's staff can lift it; reading and revoking keys still work.
+  developer_suspended: [],
+  // The key list beside the sheet revokes one.
+  too_many_keys: [],
   // Voice input says what to fix in its own capsule and settings section.
   voice_not_configured: [],
   voice_auth_failed: [],

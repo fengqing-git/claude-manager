@@ -243,6 +243,19 @@ export type MenuRequest = { action: string; slot?: number };
 /** What needs the person in 協作: its id, and the reminder naming it, already translated. */
 export type FailedTaskNotice = { task: string; headline: string };
 
+/** A plugin's notification for the system to show: its words already plain text and cut. */
+export type PluginNoticeRequest = {
+  plugin: string;
+  name: string;
+  title: string;
+  body: string;
+  /** The page a click on it opens. */
+  page?: string;
+};
+
+/** A plugin's system notification was clicked: the plugin, and its page to open if any. */
+export type PluginNoticeTarget = { plugin: string; page?: string };
+
 /**
  * One item dropped on the window. The desktop shell hands over paths only; a browser hands over
  * the file itself and no path.
@@ -300,6 +313,11 @@ export interface HostBridge {
   pickAccountArchive(): Promise<string | null>;
   /** A private key file for an SSH server; only its path, which the daemon reads once. */
   pickSshKey(): Promise<string | null>;
+  /**
+   * A PNG, JPEG or WebP picture for the developer's profile; only its path, which the daemon
+   * reads and checks.
+   */
+  pickAvatarImage(): Promise<string | null>;
   chooseAccountArchiveDestination(suggestedName: string): Promise<BackupDestination | null>;
   /**
    * The bytes of a picture dropped on the window, by the path its drop reported (the shell hands
@@ -359,6 +377,14 @@ export interface HostBridge {
    * is hidden, it becomes a system notification with the window's `headline`.
    */
   requestAttention(failed?: FailedTaskNotice): Promise<void>;
+  /**
+   * A plugin's notification while the window is not in front: on a Mac, a system notification
+   * titled with the plugin's name. Resolves to whether it was shown; not on Windows, outside
+   * the installed app, where notifications are off, or when the window is in front after all.
+   */
+  showPluginNotice(notice: PluginNoticeRequest): Promise<boolean>;
+  /** A plugin's system notification was clicked; the window is already in front. */
+  onPluginNoticeOpened(listener: (target: PluginNoticeTarget) => void): Unsubscribe;
   /**
    * Quits the app. With `stopAll`, every account and the background service stop first;
    * resolves only if that fails.

@@ -167,6 +167,20 @@ impl ScriptedConversation {
         self.0.refresh(&engine);
     }
 
+    /// A plugin's `claude` stops at the question whether to trust its folder: the conversation
+    /// ends, refused with `folder_not_trusted`, as D's runner ends it (`runner::plugin_start`).
+    pub fn folder_not_trusted(&self) {
+        lock(&self.0.engine).refused = Some(cm_proto::ErrorCode::FolderNotTrusted);
+        self.0
+            .input(Input::Fact(Fact::ProgramExited { is_failure: true }));
+    }
+
+    /// The bridge writes `raws` just as the next page of items is read: what comes in while a
+    /// viewer's read goes on.
+    pub fn lines_at_next_read(&self, raws: impl IntoIterator<Item = Value>) {
+        lock(&self.0.at_next_read).extend(raws);
+    }
+
     /// Its `claude` ends before its plugin said `hello`, its terminal showing `words`.
     pub fn claude_refused(&self, words: &str) {
         lock(&self.0.engine).last_words = Some(words.to_owned());

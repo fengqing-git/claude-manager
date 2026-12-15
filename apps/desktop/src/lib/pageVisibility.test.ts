@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { INACTIVE, markUnseenPage, UNSEEN, usePageSeen } from './pageVisibility';
+import { pretendPlatform } from '@/test/fixtures';
+import { INACTIVE, markUnseenPage, UNSEEN, usePageActive, usePageSeen } from './pageVisibility';
 
 function setFocused(isFocused: boolean) {
   vi.spyOn(document, 'hasFocus').mockReturnValue(isFocused);
@@ -70,5 +71,34 @@ describe('usePageSeen', () => {
     expect(result.current).toBe(false);
     act(() => setHidden(false));
     expect(result.current).toBe(true);
+  });
+});
+
+describe('a window that loses the focus but stays visible', () => {
+  /** What the hooks and the root say in front, behind another app, and in front again. */
+  function around() {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { result } = renderHook(() => ({ isSeen: usePageSeen(), isActive: usePageActive() }));
+    const stop = markUnseenPage(root);
+    const told = [{ ...result.current, ...marks() }];
+    for (const isFocused of [false, true]) {
+      act(() => setFocused(isFocused));
+      told.push({ ...result.current, ...marks() });
+    }
+    stop();
+    return told;
+  }
+  const inFront = { isSeen: true, isActive: true, unseen: false, inactive: false };
+
+  it('counts as unseen on Windows, where a minimized window may never turn hidden', () => {
+    pretendPlatform('windows');
+    const behind = { isSeen: false, isActive: false, unseen: true, inactive: true };
+    expect(around()).toEqual([inFront, behind, inFront]);
+  });
+
+  it('stays seen on a Mac, only no longer in front', () => {
+    pretendPlatform('mac');
+    const behind = { isSeen: true, isActive: false, unseen: false, inactive: true };
+    expect(around()).toEqual([inFront, behind, inFront]);
   });
 });

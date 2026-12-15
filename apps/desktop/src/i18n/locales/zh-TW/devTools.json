@@ -1,0 +1,71 @@
+{
+  "devTools": {
+    "views": {
+      "label": "開發者工具",
+      "logs": "記錄",
+      "abilities": "能力",
+      "resources": "資源",
+      "events": "事件"
+    },
+    "times": "{count, plural, other {# 次}}",
+    "noLimit": "沒有上限",
+    "logs": {
+      "label": "記錄",
+      "search": "搜尋記錄",
+      "clearSearch": "清除搜尋",
+      "levels": "等級",
+      "level": {
+        "debug": "偵錯",
+        "info": "資訊",
+        "warn": "警告",
+        "error": "錯誤"
+      },
+      "loading": "正在讀取記錄",
+      "failed": "無法讀取記錄",
+      "stale": "記錄沒能更新",
+      "empty": "還沒有記錄",
+      "cleared": "畫面已清除",
+      "noMatch": "沒有符合的記錄",
+      "showAll": "顯示全部",
+      "earlier": "顯示更早的記錄",
+      "gap": "較早的記錄已略過",
+      "latest": "跳到最新",
+      "count": "{count, plural, other {# 行}}",
+      "matching": "符合 {count, plural, other {# 行}}，共 {total, number} 行",
+      "clear": "清除畫面",
+      "copy": "複製",
+      "copied": "{count, plural, other {已複製 # 行記錄}}"
+    },
+    "usage": {
+      "loading": "正在讀取用量",
+      "failed": "無法讀取用量",
+      "since": "自 {time} 起"
+    },
+    "abilities": {
+      "method": "方法",
+      "calls": "呼叫",
+      "denied": "拒絕",
+      "rateLimited": "頻率限制",
+      "empty": "還沒有呼叫任何方法"
+    },
+    "resources": {
+      "notRunning": "插件沒有在執行",
+      "measuring": "正在測量",
+      "cpu": "處理器",
+      "memory": "記憶體",
+      "memoryOfLimit": "{used}／{limit}",
+      "memoryLimit": "記憶體上限",
+      "busyLimit": "連續執行上限",
+      "milliseconds": "{count, number} 毫秒",
+      "uptime": "已執行",
+      "restarts": "自動重新啟動",
+      "lastRestart": "上次重新啟動",
+      "timeouts": "逾時未回應"
+    },
+    "events": {
+      "time": "時間",
+      "kind": "種類",
+      "empty": "還沒有收到事件"
+    }
+  }
+}

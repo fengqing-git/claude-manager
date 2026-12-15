@@ -199,5 +199,18 @@
   "cm.team-task:job": "任务的 id",
   "cm.team-task:token": "本次运行的 token",
   "cm.create:claude_version": "账号固定使用的 Claude Code 版本，例如 2.1.325（2.1.325 或更新）：安装这个版本，不会自动更新。latest 跟随最新版，由 Claude Code 自动更新（默认）。修改后下次启动账号时生效",
-  "cm.edit:claude_version": "账号固定使用的 Claude Code 版本，例如 2.1.325（2.1.325 或更新）：安装这个版本，不会自动更新。latest 跟随最新版，由 Claude Code 自动更新（默认）。修改后下次启动账号时生效"
+  "cm.edit:claude_version": "账号固定使用的 Claude Code 版本，例如 2.1.325（2.1.325 或更新）：安装这个版本，不会自动更新。latest 跟随最新版，由 Claude Code 自动更新（默认）。修改后下次启动账号时生效",
+  "cm.plugins": "管理插件商店的插件",
+  "cm.plugins.list": "列出这台电脑上安装的插件，以及最近 7 天内移除的插件",
+  "cm.plugins.list:json": "以 JSON 输出，而不是表格",
+  "cm.plugins.install": "显示商店中的插件会做的事，然后安装它",
+  "cm.plugins.install:slug": "插件的 slug：它在商店中的简短名称，例如 weather-helper",
+  "cm.plugins.install:accounts": "账号级插件要安装到的账号（名称、编号、claudeN 命令或 id）；可重复指定",
+  "cm.plugins.install:yes": "不经询问直接安装",
+  "cm.plugins.uninstall": "停止并移除插件。它的数据会保留 7 天",
+  "cm.plugins.uninstall:plugin": "插件的 slug 或 id",
+  "cm.plugins.mcp": "通过标准输入和输出，把开发中插件的开发者工具提供给 Claude Code：claude mcp add cm-plugins -- cm plugins mcp",
+  "cm.plugins.logs": "显示插件最新的日志",
+  "cm.plugins.logs:plugin": "插件的 slug 或 id",
+  "cm.plugins.logs:lines": "要显示最近多少行，最多 1000 行；未指定时显示 200 行"
 }

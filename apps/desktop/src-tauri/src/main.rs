@@ -23,6 +23,7 @@ mod native;
 mod navigation;
 mod nofollow;
 mod paths;
+mod plugin_ui;
 mod selftest;
 mod shell;
 mod streams;

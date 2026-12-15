@@ -60,6 +60,20 @@ XRAY_LOCK = ROOT / "scripts/xray/xray-lock.json"
 # together, so an interrupted update leaves the previous release's set whole.
 CONTROL_FILES = ("claude-manager.exe", "cm.exe", "cm-daemon.exe", "cm-runtime-service.exe",
                  "runtime-release.json", "runtime-release.sig")
+# What Cargo builds that goes beside cm-daemon.exe as it is. cm-plugin, which the daemon runs to
+# build plugins in developer mode, is plain data like cm-hostctl, and no sandbox may read it.
+PROGRAMS = ("claude-manager", "cm", "cm-daemon", "cm-hostctl", "cm-plugin", "cm-runtime-service")
+PLUGIN_HOST = "cm-plugin-host.exe"
+
+
+def stage_plugin_host(stage, source):
+    """The plugin host next to cm-daemon.exe, which starts it from there. Its AppContainers may
+    read this one program and nothing else of the installation (install-acl.ps1
+    Grant-PluginHostSandboxRead). Plain data to the service, like Xray-core."""
+    if not source.is_file():
+        raise ValueError(f"the plugin host was not built: {source}")
+    pe(source)
+    shutil.copy2(source, stage / PLUGIN_HOST)
 
 
 def stage_setup_packages(stage):
@@ -618,11 +632,12 @@ def main():
     inventory(stage, hash_files=False)
     if args.output.resolve().is_relative_to(stage):
         raise ValueError("installer output must be outside the runtime stage")
-    for name in ["claude-manager", "cm", "cm-daemon", "cm-hostctl", "cm-runtime-service"]:
+    for name in PROGRAMS:
         source = release / (name + ".exe")
         pe(source)
         refuse_helper_test_build(source, args.helper_test_build, args.build_id)
         shutil.copy2(source, stage / source.name)
+    stage_plugin_host(stage, release / "cm-plugin-host.exe")
     pe(stage / LINUX_QEMU)
     license_text = license_page(stage)
     windows = ROOT / "scripts/windows"

@@ -1,0 +1,40 @@
+.versions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.versions svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+  color: var(--color-text-tertiary);
+}
+
+.version {
+  font-family: var(--font-mono);
+}
+
+.version[data-new] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+/* The publisher's words, kept as written and inside their own box. */
+.notes {
+  margin: 0;
+  max-height: min(52vh, 420px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.source {
+  margin: 12px 0 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}

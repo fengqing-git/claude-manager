@@ -1,0 +1,11 @@
+.action[data-size="large"] {
+  min-width: 116px;
+}
+
+.action[data-size="regular"] {
+  min-width: 72px;
+}
+
+.quiet[data-size="large"] {
+  min-width: 116px;
+}

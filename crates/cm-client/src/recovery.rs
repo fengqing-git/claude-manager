@@ -3,6 +3,7 @@
 //! `cm_platform::DaemonProcess` verifies it as this app's own `cm-daemon`, run by this user.
 
 use std::io;
+use std::path::Path;
 use std::time::Duration;
 
 use cm_model::Profile;
@@ -29,7 +30,7 @@ pub(crate) async fn replace_silent(
     connection: &Connection,
     options: &ConnectOptions,
 ) -> Result<(), ApiError> {
-    let Some(program) = options.daemon_program.clone() else {
+    let Some(program) = options.startable_program().map(Path::to_owned) else {
         return Err(establish::silent());
     };
     let pid = ipc::peer_process_id(connection.get_ref()).map_err(|error| {
@@ -77,9 +78,13 @@ pub async fn find_daemon(paths: &Paths) -> Result<Option<DaemonProcess>, ApiErro
 /// this app's. Running accounts stop either way. For the person's explicit request: the app's
 /// automatic replacement never stops a daemon that runs this very program.
 pub async fn restart_daemon(options: &ConnectOptions, paths: &Paths) -> Result<Welcome, ApiError> {
-    if options.daemon_program.is_none() {
+    if options.startable_program().is_none() {
         return Err(ApiError::invalid_request(
-            "this program does not start the background service",
+            if cm_platform::is_remote_daemon() {
+                "the background service runs on another computer, which restarts it"
+            } else {
+                "this program does not start the background service"
+            },
         ));
     }
     if let Some((process, stream)) = locate(paths).await? {

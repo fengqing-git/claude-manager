@@ -54,7 +54,8 @@
     "restartWindows": "重启…",
     "showRuntimeLogs": "查看日志",
     "moveToApplications": "移到“应用程序”文件夹并重新打开…",
-    "revealApp": "在 Finder 中显示"
+    "revealApp": "在 Finder 中显示",
+    "openDeveloperSettings": "前往开发者设置"
   },
   "errorReason": {
     "terminalImage": {
@@ -107,6 +108,13 @@
         "hint": "你使用工作账号登录 Windows，所以 Claude Manager 会为你创建一个专用的隐藏本地账号来运行沙箱。这台电脑上已有同名的本地账号，但不是 Claude Manager 创建的，所以不会使用它。请 IT 部门删除名称以 cmlinux- 开头的本地账号，Claude Manager 会自动重新创建需要的账号。然后再启动一次账号。"
       }
     },
+    "proxyLink": {
+      "savedTitle": "代理服务器“{proxy}”无法使用",
+      "forbidden": "其中的“{setting}”设置不能用：它会影响这台电脑，或不经过代理节点联网。请删掉它，再重新粘贴。",
+      "environment": "“{setting}”的值用了“env:”，会读取这台电脑的环境变量，不能这样写。请改成实际的值，再重新粘贴。",
+      "mask": "finalmask（链接里写作 fm）里类型为“{setting}”的混淆不能用：它会影响这台电脑，或不经过代理节点联网。请删掉它，再重新粘贴。",
+      "repeated": "同一个设置写了两次，只是大小写不同（例如 address 和 Address）。请只留一个，再重新粘贴。"
+    },
     "phonePairings": {
       "title": "无法读取或保存手机的配对"
     },
@@ -116,6 +124,10 @@
     "desktopHelperLeft": {
       "title": "无法从这里关掉桌面版",
       "hint": "它可能是更新前打开的旧版本。请在 Dock 上的 Claude 图标点右键选择“退出”，再试一次。"
+    },
+    "remoteDaemon": {
+      "title": "连着另一台电脑时不能这样做",
+      "hint": "后台服务在另一台电脑上运行。请在那台电脑的 Claude Manager 里操作。"
     }
   },
   "hypervisor": {

@@ -36,6 +36,15 @@ const TASK_SHOWN: u32 = 20;
 const CANCELLED_BY_PERSON: &str = "the person cancelled it";
 const CANCELLED_BY_LEAD: &str = "the pilot cancelled it";
 
+/// Who cancelled a watch, as the member that waited and 駕駛員 hear it.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Canceller<'a> {
+    Pilot,
+    Person,
+    /// A plugin, as [`crate::plugins::said::who`] names it.
+    Plugin(&'a str),
+}
+
 /// What the waits keep while the daemon lives.
 #[derive(Default)]
 pub(super) struct Waits {
@@ -128,21 +137,39 @@ impl Crew {
 
     /// `crew.cancelWatch`: a member that waited goes on, the lead hears of its own.
     pub(crate) async fn cancel_watch(self: &Arc<Self>, watch: &str) -> Result<CrewWatch, ApiError> {
+        self.cancel_watch_by(watch, &super::actions::By::You).await
+    }
+
+    /// [`Self::cancel_watch`] as `by` asked: a plugin's cancelling is told as that plugin's.
+    pub(super) async fn cancel_watch_by(
+        self: &Arc<Self>,
+        watch: &str,
+        by: &super::actions::By,
+    ) -> Result<CrewWatch, ApiError> {
         let record = self.watch_record(watch).await?;
+        let who = by.plugin().map(crate::plugins::said::who);
+        let why = match &who {
+            Some(who) => format!("{who} cancelled it"),
+            None => CANCELLED_BY_PERSON.to_owned(),
+        };
         let ended = self
-            .end_watch(
-                &record.id,
-                CrewWatchState::Cancelled,
-                Some(CANCELLED_BY_PERSON),
-            )
+            .end_watch(&record.id, CrewWatchState::Cancelled, Some(&why))
             .await
             .ok_or_else(ended_already)?;
-        self.tell_cancelled(&ended, CANCELLED_BY_PERSON).await;
+        let canceller = match &who {
+            Some(who) => Canceller::Plugin(who),
+            None => Canceller::Person,
+        };
+        self.tell_cancelled(&ended, &why, canceller).await;
         Ok(ended)
     }
 
-    /// The person stopped the goal: what its lead watches no longer wakes it.
-    pub(super) async fn end_lead_watches(&self, goal: &str) {
+    /// The person or a plugin stopped the goal: what its lead watches no longer wakes it.
+    pub(super) async fn end_lead_watches(&self, goal: &str, by: &super::actions::By) {
+        let why = match by.plugin() {
+            Some(plugin) => format!("{} stopped the goal", crate::plugins::said::who(plugin)),
+            None => "the person stopped the goal".to_owned(),
+        };
         let records = match self.store.call(|store| store.pending_crew_watches()).await {
             Ok(records) => records,
             Err(error) => {
@@ -152,8 +179,7 @@ impl Crew {
         };
         for record in records {
             if record.goal == goal && record.task.is_none() {
-                let why = Some("the person stopped the goal");
-                self.end_watch(&record.id, CrewWatchState::Cancelled, why)
+                self.end_watch(&record.id, CrewWatchState::Cancelled, Some(&why))
                     .await;
             }
         }

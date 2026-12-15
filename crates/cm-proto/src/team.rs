@@ -132,7 +132,7 @@ pub struct UpdateHostAgent {
     pub codex_home: Option<String>,
 }
 
-/// Names one agent for `team.removeAgent` and `team.checkAgent`.
+/// Names one agent on this computer by its id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

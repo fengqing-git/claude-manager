@@ -4,7 +4,7 @@
 
 ## 總則
 
-- 寧可簡單：只做需求要的東西，不替沒用到的情境預留擴充點；不做外掛系統、通用狀態機框架、ORM。
+- 寧可簡單：只做需求要的東西，不替沒用到的情境預留擴充點；不做通用狀態機框架、ORM。插件系統見 [plugins.md](plugins.md)。
 - 一個模組只負責一件事。檔案超過約 400 行就依職責拆開；不要建立 `utils.rs` 這類雜物檔。
 - 子代理與任何工具都不得把使用者的 email 或其他個資放進對外請求（包括 User-Agent）。
 
@@ -58,11 +58,13 @@
   |---|---|---|
   | `CM_LOG` | log 等級 | 無害：一律採用 |
   | `CM_DEBUG` | CLI 顯示錯誤碼等除錯細節 | 無害：一律採用 |
+  | `CM_WINDOWS_BOOT_DIAGNOSTICS` | Windows 上 QEMU 主控台的開機診斷（有上限） | 無害：一律採用 |
   | `CM_PROFILE` | dev／prod（資料位置、鑰匙圈服務名稱、開發功能）；忽略時依建置決定，release 為 prod | 改變信任 |
   | `CM_HOME` | 資料根目錄 | 改變信任 |
   | `CM_USER_HOME` | 使用者的家目錄（預設取自使用者資料庫）；給另外啟動 `cm` 等程式的測試指向暫存的家目錄 | 改變信任 |
   | `CM_DAEMON_BIN` | 用戶端自動啟動的 daemon 程式 | 改變信任 |
   | `CM_VMHELPER` | VM helper 程式 | 改變信任 |
+  | `CM_PROXY_CORE` | SOCKS5 以外的代理所用的代理引擎程式 | 改變信任 |
   | `CM_SECRETS` | 代理帳密存放處（`memory`） | 改變信任 |
   | `CM_RUNTIME` | 帳號執行環境（`fake`、`none`） | 改變信任 |
   | `CM_SELF_TEST` | 桌面殼的自我測試 | 改變信任 |
@@ -71,8 +73,14 @@
   | `CM_DESKTOP_SHARED_FRAMES_FAULT` | 只在除錯版，或以 `--features cm-desktop/shared-frames-fault` 建的測試版：讓每次共享記憶體傳遞都失敗，驗證補發。不經 `EnvOverride`，發行版沒有這段程式 | 僅測試版 |
   | `CM_NATIVE_FIRST_FRAME_DIAGNOSTIC` | 僅測試程式使用的原生視窗尺寸診斷 | 改變信任 |
   | `CM_NATIVE_UI_FIRST_FRAME_DIAGNOSTICS` | 僅測試程式使用的原生首幀診斷記錄 | 改變信任 |
+  | `CM_SERVER_URL` | 改連另一台帳號伺服器（例如本機的） | 改變信任 |
+  | `CM_SERVER_KEYS` | 帳號伺服器簽章用的額外公鑰檔 | 改變信任 |
+  | `CM_STORE_KEYS` | 插件商店簽署套件用的額外公鑰檔（`docs/app-store.md`） | 改變信任 |
+  | `CM_REMOTE_DAEMON` | 資料夾裡的 socket 通往另一台電腦上的 daemon：用戶端只連線，不自動啟動 | 改變信任 |
+  | `CM_FAKE_CHATS` | 模擬執行環境的 daemon 播放對話腳本的資料夾。只在以 `fake` 功能建置的版本 | 改變信任 |
+  | `CM_FAKE_PRESENCE` | `confirm`：dev profile 把開啟開發者模式時的系統驗證當成已通過，讓需要它的測試不必有人在電腦前。只在以 `fake` 功能建置的版本；給使用者的版本絕不設定 | 改變信任 |
 
-- 不是設定、不經上述 helper 的：`CM_OSC_TOKEN`、`CM_RENDEZVOUS`、`CM_MONITOR_WRITER`（Linux 裡的變數；最後一個由 `cm` 外掛在工作階段內設定，讓同一個行程裡只有一份外掛寫監控紀錄，見 `docs/monitoring-usage.md`）、`CM_ASSET_END_OF_FILE`（heredoc 分隔字串）、`CM_SIGN_IDENTITY`（只給 `justfile` 簽章用）、`CM_RELEASE_*`／`CM_WINDOWS_*`（只給 `release.sh`，見 `docs/release.md`）、`CM_PUBLIC_REPO`／`CM_EXPORT_TEST_*`（只給 `scripts/release/export-public.sh`，同上），以及編譯時讀的 `CM_BUILD_SERVER_URL`／`CM_BUILD_SERVER_KEYS`／`CM_BUILD_RELEASE_KEYS`（`option_env!`，見 `docs/membership.md`、`docs/release.md`）。
+- 不是設定、不經上述 helper 的：`CM_OSC_TOKEN`、`CM_RENDEZVOUS`、`CM_MONITOR_WRITER`（Linux 裡的變數；最後一個由 `cm` 外掛在工作階段內設定，讓同一個行程裡只有一份外掛寫監控紀錄，見 `docs/monitoring-usage.md`）、`CM_ASSET_END_OF_FILE`（heredoc 分隔字串）、`CM_SIGN_IDENTITY`（只給 `justfile` 簽章用）、`CM_RELEASE_*`／`CM_WINDOWS_*`（只給 `release.sh`，見 `docs/release.md`）、`CM_PUBLIC_REPO`／`CM_EXPORT_TEST_*`（只給 `scripts/release/export-public.sh`，同上），以及編譯時讀的 `CM_BUILD_SERVER_URL`／`CM_BUILD_SERVER_KEYS`／`CM_BUILD_RELEASE_KEYS`／`CM_BUILD_STORE_KEYS`（`option_env!`，見 `docs/membership.md`、`docs/release.md`、`docs/app-store.md`）。
 - 新增 `CM_*` 變數時加進 `EnvOverride` 並決定類別；拿不準就算改變信任。
 
 ### 啟動子程序

@@ -128,6 +128,7 @@ fn setup(
     let link = DaemonLink::new(
         ConnectOptions::existing(ClientKind::Cli, paths.socket()),
         None,
+        cm_client::is_remote_daemon(),
     );
     app.manage(link.clone());
     icon_store::follow(&handle, &link);

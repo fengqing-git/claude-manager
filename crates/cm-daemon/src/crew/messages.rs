@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use cm_proto::{
     AnswerCrewTask, ApiError, CrewDelivery, CrewEventKind, CrewQuestionKind, CrewSent, CrewSpeaker,
-    CrewTask, CrewTaskState, MAX_CREW_MESSAGE_BYTES, MAX_STEER_IMAGES, TeamDeliveryState,
-    TeamImage, TeamJobItem, TeamSpeaker,
+    CrewStopReason, CrewTask, CrewTaskState, MAX_CREW_MESSAGE_BYTES, MAX_STEER_IMAGES, PluginActor,
+    TeamDeliveryState, TeamImage, TeamJobItem, TeamSpeaker,
 };
 use cm_store::{CrewImageRecord, CrewMessageRecord};
 use jiff::Timestamp;
 
 use super::Crew;
+use super::actions::By;
 use super::asks::notice::{NOT_APPROVED, not_a_notice};
 use super::board::record::{from_json, from_word, json, word};
 use super::board::state::{Event, Refused};
@@ -32,12 +33,12 @@ pub(super) fn message_id() -> String {
 /// A message the store kept for a task in `state`; its pictures are read when it is handed over.
 pub(super) fn unread(record: CrewMessageRecord, state: CrewTaskState) -> Unread {
     let from = from_word(&record.speaker).unwrap_or(CrewSpeaker::Lead);
-    // What 駕駛員 left for one that does not work waits for it to go on; a closed one keeps
-    // nothing else.
+    // What 駕駛員 or a plugin left for one that does not work waits for it to go on; a closed
+    // one keeps nothing else.
     let is_later = match state {
         CrewTaskState::Waiting | CrewTaskState::Working => false,
         CrewTaskState::Closed => true,
-        _ => from == CrewSpeaker::Lead,
+        _ => matches!(from, CrewSpeaker::Lead | CrewSpeaker::Plugin),
     };
     Unread {
         from,
@@ -94,6 +95,14 @@ impl What {
         !matches!(self, Self::Left(_))
     }
 
+    /// A message's words as they were sent, before anything marked them.
+    fn said(&self) -> Option<&str> {
+        match self {
+            Self::Message(words) | Self::Left(words) => Some(words),
+            Self::Answer { .. } | Self::Approval { .. } | Self::Noted { .. } => None,
+        }
+    }
+
     fn note(self) -> (CrewEventKind, String) {
         match self {
             Self::Message(words) | Self::Left(words) => (CrewEventKind::Messaged, words),
@@ -126,6 +135,29 @@ fn needs_approval() -> ApiError {
     )
 }
 
+/// Who a message is from: what someone did as [`By`] says, a plugin's with which plugin, or only
+/// a speaker.
+enum Sender<'a> {
+    By(&'a By),
+    Speaker(CrewSpeaker),
+}
+
+impl Sender<'_> {
+    fn speaker(&self) -> CrewSpeaker {
+        match self {
+            Self::By(by) => by.speaker(),
+            Self::Speaker(speaker) => *speaker,
+        }
+    }
+
+    fn plugin(&self) -> Option<&PluginActor> {
+        match self {
+            Self::By(by) => by.plugin(),
+            Self::Speaker(_) => None,
+        }
+    }
+}
+
 /// How a message reached its task.
 enum Reach {
     /// Given to the run under way.
@@ -138,16 +170,17 @@ enum Reach {
 }
 
 impl Crew {
-    /// A message from the person or 駕駛員, and what exactly happened to it.
+    /// A message from the person, 駕駛員 or a plugin, and what exactly happened to it. A
+    /// plugin's goes to the member marked as that plugin's words (`plugins::said`).
     pub(super) async fn send(
         self: &Arc<Self>,
         id: &str,
-        from: CrewSpeaker,
+        by: &By,
         text: &str,
         images: &[String],
         interrupt: bool,
     ) -> Result<CrewSent, ApiError> {
-        self.send_as(id, from, text, images, interrupt, true).await
+        self.send_as(id, by, text, images, interrupt, true).await
     }
 
     /// A message left for a task without waking it: one that is stopped, done or closed stays
@@ -155,21 +188,22 @@ impl Crew {
     pub(super) async fn leave_message(
         self: &Arc<Self>,
         id: &str,
-        from: CrewSpeaker,
+        by: &By,
         text: &str,
     ) -> Result<CrewSent, ApiError> {
-        self.send_as(id, from, text, &[], false, false).await
+        self.send_as(id, by, text, &[], false, false).await
     }
 
     async fn send_as(
         self: &Arc<Self>,
         id: &str,
-        from: CrewSpeaker,
+        by: &By,
         text: &str,
         images: &[String],
         interrupt: bool,
         wakes: bool,
     ) -> Result<CrewSent, ApiError> {
+        let from = by.speaker();
         if images.len() > MAX_STEER_IMAGES {
             return Err(invalid(
                 "images",
@@ -196,11 +230,18 @@ impl Crew {
             What::Left(text.clone())
         };
         let mut said = not_a_notice(&text);
+        if let Some(plugin) = by.plugin() {
+            said = crate::plugins::said::words(plugin, &said);
+        }
         // 駕駛員's words wait for its decision, which they come after.
         if from != CrewSpeaker::Lead && self.asks_command(id) {
             said.push_str(NOT_APPROVED);
         }
-        match self.put(id, from, &said, pictures, interrupt, what).await {
+        let sender = Sender::By(by);
+        match self
+            .put(id, &sender, &said, pictures, interrupt, what)
+            .await
+        {
             Ok(sent) => Ok(sent),
             Err(error) => {
                 self.drop_if_closed(id);
@@ -228,11 +269,42 @@ impl Crew {
         kind: CrewEventKind,
         words: String,
     ) -> Result<CrewSent, ApiError> {
+        self.tell_member_as(id, &Sender::Speaker(from), text, kind, words)
+            .await
+    }
+
+    /// [`Self::tell_member`], as `by` asked: a plugin's begins by saying which plugin had it
+    /// sent, and marks what that plugin wrote in it.
+    pub(super) async fn tell_member_by(
+        self: &Arc<Self>,
+        id: &str,
+        by: &By,
+        text: &str,
+        kind: CrewEventKind,
+        words: String,
+    ) -> Result<CrewSent, ApiError> {
+        if by.plugin().is_some() && !crate::plugins::said::is_marked(text) {
+            return Err(ApiError::internal(
+                "a plugin's message did not say whose it is; nothing was sent",
+            ));
+        }
+        self.tell_member_as(id, &Sender::By(by), text, kind, words)
+            .await
+    }
+
+    async fn tell_member_as(
+        self: &Arc<Self>,
+        id: &str,
+        sender: &Sender<'_>,
+        text: &str,
+        kind: CrewEventKind,
+        words: String,
+    ) -> Result<CrewSent, ApiError> {
         self.hold(id).await?;
         let sent = match self.check_not_pending(id) {
             Ok(()) => {
                 let what = What::Noted { kind, words };
-                self.put(id, from, text, Vec::new(), false, what).await
+                self.put(id, sender, text, Vec::new(), false, what).await
             }
             Err(error) => Err(error),
         };
@@ -257,18 +329,25 @@ impl Crew {
             decision,
             words,
         };
-        self.put(id, from, text, Vec::new(), false, what).await
+        self.put(id, &Sender::Speaker(from), text, Vec::new(), false, what)
+            .await
     }
 
     async fn put(
         self: &Arc<Self>,
         id: &str,
-        from: CrewSpeaker,
+        sender: &Sender<'_>,
         text: &str,
         pictures: Vec<Image>,
         interrupt: bool,
         what: What,
     ) -> Result<CrewSent, ApiError> {
+        let from = sender.speaker();
+        if from == CrewSpeaker::Plugin && sender.plugin().is_none() {
+            return Err(ApiError::internal(
+                "a plugin's message came without the plugin; nothing was sent",
+            ));
+        }
         let message = message_id();
         let record = CrewMessageRecord {
             id: message.clone(),
@@ -325,12 +404,20 @@ impl Crew {
         if was_closed && !is_kept {
             self.reopened(id);
         }
+        // The transcript shows a plugin's words as it sent them, under its name.
+        let shown = match sender.plugin() {
+            Some(_) => what.said().unwrap_or(text).to_owned(),
+            None => text.to_owned(),
+        };
         let (kind, words) = what.note();
-        self.note(id, kind, Some(from), Some(words)).await;
+        match sender {
+            Sender::By(by) => self.note_by(id, kind, by, Some(words)).await,
+            Sender::Speaker(from) => self.note(id, kind, Some(*from), Some(words)).await,
+        }
         if !is_kept {
             self.waits_heard(id);
         }
-        self.record_message(id, &message, from, text, views);
+        self.record_message(id, &message, from, sender.plugin(), &shown, views);
         let (when, state) = match reach {
             Reach::Now(when) => {
                 self.give(id, &message, interrupt).await;
@@ -377,9 +464,10 @@ impl Crew {
         what: &What,
     ) -> Result<Reach, ApiError> {
         let answers = what.question();
-        // 駕駛員's words leave a question open: they come after its answer.
-        let waits_for_answer =
-            message.from == CrewSpeaker::Lead && matches!(what, What::Message(_) | What::Left(_));
+        // 駕駛員's words, and a plugin's, leave a question open: they come after its answer.
+        let waits_for_answer = matches!(message.from, CrewSpeaker::Lead | CrewSpeaker::Plugin)
+            && matches!(what, What::Message(_) | What::Left(_));
+        let is_plugins = message.from == CrewSpeaker::Plugin;
         self.edit(id, |task| {
             let not_now = |why| refused(&Refused(why));
             if task.is_read_only {
@@ -437,6 +525,18 @@ impl Crew {
                 CrewTaskState::Asking if waits_for_answer => Reach::Kept,
                 CrewTaskState::Stopped | CrewTaskState::Done | CrewTaskState::Closed
                     if !what.wakes() =>
+                {
+                    Reach::Kept
+                }
+                // A plugin's words neither go against the person's stop nor open what was
+                // closed: they wait for the task to go on.
+                CrewTaskState::Closed if is_plugins => Reach::Kept,
+                CrewTaskState::Stopped
+                    if is_plugins
+                        && task
+                            .stop
+                            .as_ref()
+                            .is_some_and(|stop| stop.reason == CrewStopReason::ByYou) =>
                 {
                     Reach::Kept
                 }
@@ -647,7 +747,14 @@ impl Crew {
             words: answer,
         };
         let sent = self
-            .put(&params.task, from, &text, Vec::new(), false, what)
+            .put(
+                &params.task,
+                &Sender::Speaker(from),
+                &text,
+                Vec::new(),
+                false,
+                what,
+            )
             .await?;
         if is_held_open {
             self.edit(&params.task, |task| {
@@ -666,6 +773,7 @@ impl Crew {
         id: &str,
         message: &str,
         from: CrewSpeaker,
+        plugin: Option<&PluginActor>,
         text: &str,
         images: Vec<TeamImage>,
     ) {
@@ -679,10 +787,12 @@ impl Crew {
                     CrewSpeaker::You => TeamSpeaker::User,
                     CrewSpeaker::Lead => TeamSpeaker::Leader,
                     CrewSpeaker::Member => TeamSpeaker::Helper,
+                    CrewSpeaker::Plugin => TeamSpeaker::Plugin,
                 },
                 text: text.to_owned(),
                 images,
                 id: Some(message.to_owned()),
+                plugin: plugin.cloned(),
             }],
         );
     }

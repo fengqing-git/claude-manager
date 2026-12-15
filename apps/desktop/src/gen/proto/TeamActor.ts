@@ -4,4 +4,4 @@
  * Who did something either may do: the person in the app, or 駕駛員 with its tools (who landed a
  * goal, who decided a lineup proposal).
  */
-export type TeamActor = "user" | "lead";
+export type TeamActor = "user" | "lead" | "plugin";

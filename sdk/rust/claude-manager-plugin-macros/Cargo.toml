@@ -1,0 +1,11 @@
+[package]
+name = "claude-manager-plugin-macros"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+description = "The #[plugin::start] attribute of claude-manager-plugin"
+publish = false
+
+[lib]
+proc-macro = true

@@ -59,6 +59,9 @@ pub(in crate::crew) enum News {
         member: String,
         reason: String,
         detail: Option<String>,
+        /// With `by_plugin`: which, as 駕駛員 reads it (`plugin “Tidy”`).
+        #[serde(default)]
+        plugin: Option<String>,
     },
     /// What it waits for will not come by itself.
     Stuck {
@@ -89,6 +92,9 @@ pub(in crate::crew) enum News {
     },
     Paused {
         paused: bool,
+        /// The plugin that paused or resumed it, as 駕駛員 reads it; none: the person.
+        #[serde(default)]
+        plugin: Option<String>,
     },
     /// A host job of the goal's ended, or was lost.
     JobEnded {
@@ -102,7 +108,7 @@ pub(in crate::crew) enum News {
         is_stopped: bool,
         tail: String,
     },
-    /// A watch of the lead's was met, its time ran out, or the person cancelled it.
+    /// A watch of the lead's was met, its time ran out, or the person or a plugin cancelled it.
     Watch {
         watch: String,
         what: String,
@@ -111,6 +117,9 @@ pub(in crate::crew) enum News {
         is_cancelled: bool,
         detail: Option<String>,
         note: Option<String>,
+        /// The plugin that cancelled it, as 駕駛員 reads it; none: the person.
+        #[serde(default)]
+        plugin: Option<String>,
     },
     /// The project's queue merged or rejected a task that was handed in.
     HandIn {

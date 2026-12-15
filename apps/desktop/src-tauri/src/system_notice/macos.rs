@@ -5,7 +5,7 @@
 
 #![allow(unsafe_code)]
 
-use std::sync::{Once, OnceLock};
+use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
 
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
@@ -22,6 +22,26 @@ use super::SystemNote;
 
 /// Told the clicked notification's id.
 type Opener = Box<dyn Fn(&str) + Send + Sync>;
+
+/// Told whether a notification reached Notification Center.
+pub(super) type Answer = Box<dyn FnOnce(bool) + Send>;
+
+/// An [`Answer`] the framework's callbacks share; the first word counts.
+#[derive(Clone)]
+struct Reply(Arc<Mutex<Option<Answer>>>);
+
+impl Reply {
+    fn new(answer: Option<Answer>) -> Self {
+        Self(Arc::new(Mutex::new(answer)))
+    }
+
+    fn send(&self, is_shown: bool) {
+        let answer = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(answer) = answer {
+            answer(is_shown);
+        }
+    }
+}
 
 /// What a click on a notification does.
 static OPENER: OnceLock<Opener> = OnceLock::new();
@@ -85,9 +105,12 @@ pub(super) fn open_on_click(open: Opener) {
     present(&UNUserNotificationCenter::currentNotificationCenter());
 }
 
-pub(super) fn post(note: SystemNote) {
+/// Posts `note`; `answer`, when given, hears whether it reached Notification Center.
+pub(super) fn post(note: SystemNote, answer: Option<Answer>) {
+    let reply = Reply::new(answer);
     if !is_app_bundle() {
         tracing::debug!(id = %note.id, "not an app bundle, so no system notification");
+        reply.send(false);
         return;
     }
     let center = UNUserNotificationCenter::currentNotificationCenter();
@@ -96,6 +119,7 @@ pub(super) fn post(note: SystemNote) {
     let answered = RcBlock::new(move |is_allowed: Bool, _error: *mut NSError| {
         if !is_allowed.as_bool() {
             tracing::info!(id = %id, "notifications are turned off for this app");
+            reply.send(false);
             return;
         }
         let content = UNMutableNotificationContent::new();
@@ -107,8 +131,10 @@ pub(super) fn post(note: SystemNote) {
             &content,
             None,
         );
+        let reply = reply.clone();
+        let added = RcBlock::new(move |error: *mut NSError| reply.send(error.is_null()));
         UNUserNotificationCenter::currentNotificationCenter()
-            .addNotificationRequest_withCompletionHandler(&request, None);
+            .addNotificationRequest_withCompletionHandler(&request, Some(&added));
         tracing::info!(id = %id, "posted a system notification");
     });
     center.requestAuthorizationWithOptions_completionHandler(

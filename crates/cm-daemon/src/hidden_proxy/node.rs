@@ -10,13 +10,13 @@ use crate::proxy_upstream::Upstream;
 /// Shortest text taken out of errors; shorter ones would mangle ordinary words.
 const SCRUBBED_WORD: usize = 3;
 
-/// Fields of an Xray node whose text names its server or opens it.
+/// Fields of an Xray node whose text names its server or opens it, and the `Host` header, which
+/// may be in any letter case.
 const NODE_WORDS: &[&str] = &[
     "address",
     "endpoint",
     "serverName",
     "host",
-    "Host",
     "path",
     "serviceName",
     "id",
@@ -121,7 +121,8 @@ impl Node {
 /// Text under [`NODE_WORDS`] anywhere in a node, and its server's address and port in the
 /// forms errors write them.
 fn collect_words(value: &Value, key: Option<&str>, words: &mut Vec<String>) {
-    let is_word = key.is_some_and(|key| NODE_WORDS.contains(&key));
+    let is_word =
+        key.is_some_and(|key| NODE_WORDS.iter().any(|word| word.eq_ignore_ascii_case(key)));
     match value {
         Value::String(text) if is_word => {
             if key == Some("endpoint")
@@ -224,6 +225,22 @@ mod tests {
             assert!(!shown.contains(secret), "{shown}");
         }
         assert!(shown.contains("managed-0123"), "{shown}");
+    }
+
+    #[test]
+    fn errors_lose_the_host_header_in_any_letter_case() {
+        for header in ["Host", "HOST", "host"] {
+            let node = Node::of(&core(&format!(
+                r#"{{"protocol":"vmess","settings":{{"address":"node.example.com","port":443,"id":"{UUID}"}},
+                   "streamSettings":{{"network":"ws","wsSettings":{{"headers":{{"{header}":"cdn.example.com"}}}}}}}}"#
+            )));
+            let error = ApiError::new(
+                ErrorCode::ProxyUnreachable,
+                "no answer from cdn.example.com",
+            );
+            let shown = format!("{:?}", node.scrub(error));
+            assert!(!shown.contains("cdn.example.com"), "{header}: {shown}");
+        }
     }
 
     #[test]

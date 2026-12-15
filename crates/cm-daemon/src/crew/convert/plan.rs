@@ -107,6 +107,7 @@ fn project(
                 note: note_of(role),
                 engine: None,
                 is_held: old.held.contains(&member.worker),
+                held_by: None,
                 template: None,
             });
         }
@@ -393,6 +394,7 @@ fn task(
                 reason: CrewStopReason::Update,
                 detail: Some(format!("before the update: {state}")),
                 cause: None,
+                plugin: None,
             }),
             None,
             None,
@@ -412,6 +414,7 @@ fn task(
                 at: job.updated_at,
                 keeps_worktree: false,
                 landed_at: None,
+                plugin: None,
             }),
             vec![
                 event(job.created_at, "created", None),
@@ -528,5 +531,6 @@ fn event(at: Timestamp, what: &str, text: Option<String>) -> CrewHistoryRecord {
         speaker: None,
         what: what.to_owned(),
         text,
+        plugin: None,
     }
 }

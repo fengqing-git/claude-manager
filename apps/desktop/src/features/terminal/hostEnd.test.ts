@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INITIAL_CHAT } from '@/features/claudeChat/chatModel';
+import { useChatStore } from '@/features/claudeChat/chatStore';
 import type { ChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { endChatHost } from './hostEnd';
 import { hostRecordOf, patchHostRecord, resetHostRecords } from './hostRecord';
 
-const toasts = vi.hoisted(() => ({ shown: [] as { action?: { onAction: () => void } }[] }));
+type Shown = { title?: string; action?: { onAction: () => void } };
+const toasts = vi.hoisted(() => ({ shown: [] as Shown[] }));
 vi.mock('@/ui/Toast', () => ({
-  showToast: (message: { action?: { onAction: () => void } }) => {
+  showToast: (message: Shown) => {
     toasts.shown.push(message);
     return 'toast';
   },
@@ -23,6 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  useChatStore.setState({ chats: {} });
   resetHostRecords();
   resetChatHosts();
   toasts.shown.length = 0;
@@ -128,11 +132,121 @@ describe('closing a tab on a conversation the phone started', () => {
     expect(toasts.shown).toEqual([]);
   });
 
+  it('ends a crew member’s host as any other, giving it to no phone or plugin', () => {
+    const { client } = fakeClient();
+    const member = phoneTab({
+      record: { madeFor: 'team', team: 'gab123', goal: 'oab123', task: 'tab123' },
+    });
+    holdChatHost('tab-p', member, client);
+    endChatHost('tab-p');
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.end', { host: 'host-tab-p' });
+    expect(toasts.shown).toEqual([]);
+  });
+
   it('ends a conversation the desktop started, whoever else watches it', () => {
     const { client } = fakeClient();
     const own = phoneTab({ record: { v: 1, tab: { id: 'tab-p', order: 0, title: 'app' } } });
     holdChatHost('tab-p', own, client);
     endChatHost('tab-p');
     expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.end', { host: 'host-tab-p' });
+  });
+});
+
+describe('closing a tab on a conversation a plugin opened', () => {
+  const TIDY = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+  const pluginTab = (change: Partial<ChatHost> = {}) =>
+    liveHost(
+      { id: 'tab-g' },
+      {
+        engine: 'daemon',
+        chat: { instance: 'work', session: '33333333-2222-4333-8444-555555555556' },
+        record: {
+          v: 1,
+          tab: { id: 'tab-g', order: 0, title: 'app' },
+          origin: 'plugin',
+          plugin: TIDY,
+        },
+        ...change,
+      },
+    );
+
+  it('gives it back to the plugin, still running, and lets the person end it from the notice', async () => {
+    const { client } = fakeClient();
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.update', {
+      host: 'host-tab-g',
+      record: { madeFor: 'plugin', plugin: TIDY },
+      revision: 1,
+    });
+    expect(toasts.shown).toHaveLength(1);
+    expect(toasts.shown[0]?.title).toBe('對話仍由插件「Tidy」進行');
+    toasts.shown[0]?.action?.onAction();
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-g' });
+  });
+
+  it('keeps one the person sent something in: it is theirs, and ends with the tab', async () => {
+    const framed =
+      '[Message from plugin “Tidy”, not from the person, your pilot or Claude Manager.]\n' +
+      '<<<plugin 0a1b2c3d4e5f>>>\nList the TODOs\n<<<end 0a1b2c3d4e5f>>>';
+    const said = (id: string, text: string) => ({ kind: 'user' as const, id, text, images: [] });
+    useChatStore.setState({
+      chats: {
+        'tab-g': { ...INITIAL_CHAT, items: [said('u1', framed), said('u2', 'and my own words')] },
+      },
+    });
+    const { client } = fakeClient();
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.end', { host: 'host-tab-g' });
+    expect(toasts.shown).toEqual([]);
+  });
+
+  it('gives back one the person only looked at, whose words are all the plugin’s', async () => {
+    const framed =
+      '[Message from plugin “Tidy”, not from the person, your pilot or Claude Manager.]\n' +
+      '<<<plugin 0a1b2c3d4e5f>>>\nList the TODOs\n<<<end 0a1b2c3d4e5f>>>';
+    useChatStore.setState({
+      chats: {
+        'tab-g': {
+          ...INITIAL_CHAT,
+          items: [{ kind: 'user', id: 'u1', text: framed, images: [] }],
+        },
+      },
+    });
+    const { client } = fakeClient();
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenCalledWith('chatHost.update', {
+      host: 'host-tab-g',
+      record: { madeFor: 'plugin', plugin: TIDY },
+      revision: 1,
+    });
+  });
+
+  it('ends one the service says the person took over, with no word of the plugin', async () => {
+    const { client } = fakeClient((method) => {
+      if (method === 'chatHost.update') {
+        throw { code: 'invalid_request', message: 'theirs', params: { reason: 'taken_over' } };
+      }
+      return null;
+    });
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-g' });
+    expect(toasts.shown).toEqual([]);
+  });
+
+  it('ends one whose `claude` is no longer running, as any other', () => {
+    const { client } = fakeClient();
+    const exited = { ...pluginTab().terminal, state: { kind: 'exited' } } as ChatHost['terminal'];
+    holdChatHost('tab-g', pluginTab({ terminal: exited }), client);
+    endChatHost('tab-g');
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.end', { host: 'host-tab-g' });
+    expect(toasts.shown).toEqual([]);
   });
 });

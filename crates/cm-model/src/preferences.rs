@@ -53,8 +53,8 @@ pub struct Preferences {
     /// Where the terminal commands are installed; changed only through `shortcuts.*`.
     pub shortcuts: Option<ShortcutPreferences>,
     pub wallpaper: WallpaperPreferences,
-    /// Phone remote control (`docs/daemon-chat/remote.md`); changed only through
-    /// `remote.setEnabled`, and signing out leaves it as it is.
+    /// Phone remote control (`docs/daemon-chat/remote.md`); changed only by its own switch in
+    /// the app, and signing out leaves it as it is.
     pub phone_remote: bool,
     /// Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
     pub voice: VoicePreferences,

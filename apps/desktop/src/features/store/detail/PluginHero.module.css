@@ -1,0 +1,153 @@
+.hero {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 22px;
+  padding: 6px 4px 0;
+}
+
+.hero .icon {
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.08),
+    0 14px 28px -14px rgb(0 0 0 / 0.45);
+}
+
+.iconPlaceholder {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  background: var(--color-control);
+}
+
+.titles {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font: var(--weight-bold) 26px / 34px var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.namePlaceholder,
+.linePlaceholder {
+  display: block;
+  border-radius: 6px;
+  background: var(--color-control);
+}
+
+.namePlaceholder {
+  width: min(240px, 70%);
+  height: 22px;
+  margin-block: 6px;
+}
+
+.linePlaceholder {
+  width: min(320px, 90%);
+  height: 12px;
+  margin-top: 6px;
+  opacity: 0.7;
+}
+
+.developer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.developerName {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--weight-medium);
+  color: var(--color-link);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.developerText {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.developerName[data-hovered] {
+  text-decoration: underline;
+}
+
+.summary {
+  margin: 2px 0 0;
+  max-width: 56ch;
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+
+.note {
+  margin-top: 6px;
+  max-width: 56ch;
+}
+
+.cta {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding-inline-end: 4px;
+}
+
+.subline {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+/* 「開啟」 beside the button, whose line stays under it. */
+.cta[data-open] {
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.cta[data-open] .subline {
+  grid-column: 2;
+}
+
+@container page (width < 600px) {
+  .hero {
+    grid-template-columns: 96px minmax(0, 1fr);
+    row-gap: 16px;
+  }
+
+  .cta {
+    grid-column: 1 / -1;
+    justify-items: start;
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: start;
+    gap: 12px;
+  }
+
+  .cta[data-open] {
+    grid-template-columns: none;
+  }
+
+  .cta[data-open] .subline {
+    grid-column: auto;
+  }
+}

@@ -10,6 +10,7 @@ pub(crate) mod dropped;
 pub(crate) mod host;
 pub(crate) mod hypervisor;
 pub(crate) mod licenses;
+pub(crate) mod plugin_notice;
 pub(crate) mod recovery;
 pub(crate) mod streams;
 
@@ -21,6 +22,13 @@ mod tests {
 
     const MAIN: &str = include_str!("../../capabilities/main.json");
     const DESKTOP: &str = include_str!("../../capabilities/desktop.json");
+    const PLUGIN_WINDOW: &str = include_str!("../../capabilities/plugin-window.json");
+    /// What a plugin window's page may call: its frame's address, its feed, and its own plugin.
+    const PLUGIN_WINDOW_COMMANDS: [&str; 3] = [
+        "plugin_frame_url",
+        "plugin_window_feed",
+        "plugin_window_call",
+    ];
     /// What a desktop window's page may call: its own toplevel's frames and input.
     const DESKTOP_COMMANDS: [&str; 12] = [
         "desktop_window_attach",
@@ -229,17 +237,19 @@ mod tests {
     }
 
     #[test]
-    fn only_the_main_and_the_desktop_windows_hold_a_capability() {
+    fn only_the_main_desktop_and_plugin_windows_hold_a_capability() {
         let main: Value = serde_json::from_str(MAIN).unwrap();
         assert_eq!(strings(&main, "windows"), ["main"]);
-        let desktop: Value = serde_json::from_str(DESKTOP).unwrap();
-        assert_eq!(strings(&desktop, "windows"), ["desktop-*"]);
-        assert_eq!(desktop["local"], true);
-        assert!(desktop.get("webviews").is_none() && desktop.get("remote").is_none());
+        for (capability, windows) in [(DESKTOP, "desktop-*"), (PLUGIN_WINDOW, "plugin-*")] {
+            let capability: Value = serde_json::from_str(capability).unwrap();
+            assert_eq!(strings(&capability, "windows"), [windows]);
+            assert_eq!(capability["local"], true);
+            assert!(capability.get("webviews").is_none() && capability.get("remote").is_none());
+        }
         let config: Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         assert_eq!(
             config["app"]["security"]["capabilities"],
-            serde_json::json!(["main", "desktop"])
+            serde_json::json!(["main", "desktop", "plugin-window"])
         );
         assert!(crate::desktop::is_desktop_window("desktop-1"));
         assert!(!crate::desktop::is_desktop_window(crate::window::MAIN));
@@ -274,8 +284,31 @@ mod tests {
             main_granted.is_disjoint(&desktop_granted),
             "the main window holds none of a desktop window's commands"
         );
-        let all: BTreeSet<String> = main_granted.union(&desktop_granted).cloned().collect();
-        assert_eq!(all, commands, "every command belongs to one of the two");
+        let (plugin_granted, plugin_others) =
+            granted(&serde_json::from_str(PLUGIN_WINDOW).unwrap());
+        assert!(
+            plugin_others.is_empty(),
+            "a plugin window gets no event, window or other permission: {plugin_others:?}"
+        );
+        assert_eq!(
+            plugin_granted,
+            PLUGIN_WINDOW_COMMANDS.map(str::to_owned).into(),
+            "a plugin window holds exactly its own commands"
+        );
+        assert_eq!(
+            main_granted
+                .intersection(&plugin_granted)
+                .collect::<Vec<_>>(),
+            ["plugin_frame_url"],
+            "the main window frames plugin pages too, and reaches no plugin window's plugin"
+        );
+        let all: BTreeSet<String> = main_granted
+            .iter()
+            .chain(&desktop_granted)
+            .chain(&plugin_granted)
+            .cloned()
+            .collect();
+        assert_eq!(all, commands, "every command belongs to one of the three");
     }
 
     #[tauri::command]
@@ -283,9 +316,19 @@ mod tests {
     #[tauri::command]
     fn desktop_open() {}
     #[tauri::command]
+    fn desktop_take_over() {}
+    #[tauri::command]
+    fn desktop_dismiss() {}
+    #[tauri::command]
     fn desktop_close() {}
     #[tauri::command]
     fn desktop_input() {}
+    #[tauri::command]
+    fn plugin_frame_url() {}
+    #[tauri::command]
+    fn plugin_window_open() {}
+    #[tauri::command]
+    fn plugin_window_call() {}
 
     #[tauri::command]
     fn voice_toggle() {}
@@ -363,8 +406,13 @@ mod tests {
             .invoke_handler(tauri::generate_handler![
                 rpc,
                 desktop_open,
+                desktop_take_over,
+                desktop_dismiss,
                 desktop_close,
-                desktop_input
+                desktop_input,
+                plugin_frame_url,
+                plugin_window_open,
+                plugin_window_call
             ])
             .build(tauri::generate_context!(test = true))
             .unwrap();
@@ -374,15 +422,36 @@ mod tests {
                 .unwrap()
         };
         let (main, desktop, other) = (window("main"), window("desktop-7"), window("settings"));
+        let plugin = window("plugin-weather:forecast");
         // Closing an account's desktop app is the main window's alone: no desktop page, not even
-        // the account's own, can end a session other than through its window commands.
-        for command in ["rpc", "desktop_open", "desktop_close"] {
+        // the account's own, can end a session other than through its window commands, or have
+        // it quit where another app shows it, or forget that it is shown there.
+        for command in [
+            "rpc",
+            "desktop_open",
+            "desktop_take_over",
+            "desktop_dismiss",
+            "desktop_close",
+        ] {
             assert!(invoke(&main, command).is_ok(), "{command}");
             assert!(invoke(&desktop, command).is_err(), "{command}");
             assert!(invoke(&other, command).is_err(), "{command}");
+            assert!(invoke(&plugin, command).is_err(), "{command}");
         }
         assert!(invoke(&desktop, "desktop_input").is_ok());
         assert!(invoke(&main, "desktop_input").is_err());
         assert!(invoke(&other, "desktop_input").is_err());
+        assert!(invoke(&plugin, "desktop_input").is_err());
+        // A plugin window's page frames its page and reaches its plugin; it opens no window.
+        for (command, from_main, from_plugin) in [
+            ("plugin_frame_url", true, true),
+            ("plugin_window_open", true, false),
+            ("plugin_window_call", false, true),
+        ] {
+            assert_eq!(invoke(&main, command).is_ok(), from_main, "{command}");
+            assert_eq!(invoke(&plugin, command).is_ok(), from_plugin, "{command}");
+            assert!(invoke(&desktop, command).is_err(), "{command}");
+            assert!(invoke(&other, command).is_err(), "{command}");
+        }
     }
 }

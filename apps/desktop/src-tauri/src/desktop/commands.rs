@@ -43,7 +43,7 @@ pub(super) const PLATFORM: &str = if cfg!(target_os = "macos") {
 };
 
 /// Opens an app of the account (`app`: Claude Desktop when left out), or brings its windows to
-/// the front.
+/// the front. `busy` with `reason: open_elsewhere` when another app shows it (`elsewhere`).
 #[tauri::command]
 pub(crate) async fn desktop_open(
     webview: Webview,
@@ -58,15 +58,25 @@ pub(crate) async fn desktop_open(
         .parse()
         .map_err(|_| ApiError::invalid_request("desktop_open needs an account id"))?;
     let key = AppKey::new(instance, app.unwrap_or_default());
+    open_here(&handle, &link, &sessions, key).await
+}
+
+/// Opens `key`'s app on this computer, or brings its windows to the front.
+pub(super) async fn open_here(
+    handle: &AppHandle,
+    link: &DaemonLink,
+    sessions: &DesktopSessions,
+    key: AppKey,
+) -> Result<(), ApiError> {
     // macOS: the app's own helper, with its own Dock icon (`helper`).
     #[cfg(target_os = "macos")]
     if let Some(helpers) = handle.try_state::<super::helper::DesktopHelpers>()
         && helpers.is_available(key.app)
     {
         let language = handle.state::<crate::native::NativeState>().language();
-        return helpers.open(&handle, key, language).await;
+        return helpers.open(handle, key, language).await;
     }
-    sessions.open(&handle, &link, key).await
+    sessions.open(handle, link, key).await
 }
 
 /// Closes an app of the account (`app`: Claude Desktop when left out) as quitting it from one of

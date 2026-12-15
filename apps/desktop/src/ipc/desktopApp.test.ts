@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   type DesktopAppBridge,
   desktopAppFor,
+  isNotClosed,
+  isOpenElsewhere,
   parseDesktopStatus,
   provideDesktopApp,
 } from './desktopApp';
+import { DaemonError } from './errors';
 import { createMockConnection } from './mock';
 
 describe('Claude Desktop statuses from the shell', () => {
@@ -108,6 +111,38 @@ describe('Claude Desktop statuses from the shell', () => {
       expect(heard.at(-1)).toBe('closed');
       // Nothing open: nothing to do.
       await connection.desktopApp.close(work);
+    } finally {
+      connection.dispose();
+    }
+  });
+});
+
+describe('an account’s app another Claude Manager shows', () => {
+  it('is told apart by the reason the shell marks it with', () => {
+    const elsewhere = {
+      code: 'busy' as const,
+      message: 'Google Chrome is already open for this account',
+      params: { account: '1', reason: 'open_elsewhere', app: 'chrome' },
+    };
+    expect(isOpenElsewhere(elsewhere)).toBe(true);
+    expect(isOpenElsewhere(new DaemonError(elsewhere))).toBe(true);
+    expect(isOpenElsewhere({ code: 'busy', message: 'the account is busy' })).toBe(false);
+    expect(isOpenElsewhere(undefined)).toBe(false);
+    const stuck = { code: 'busy' as const, message: 'x', params: { reason: 'not_closed' } };
+    expect(isNotClosed(new DaemonError(stuck))).toBe(true);
+    expect(isNotClosed(new DaemonError(elsewhere))).toBe(false);
+  });
+
+  it('only opens in the mock, where nothing else shows it', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const work = '0192f7a0-0001-7000-8000-000000000001';
+    try {
+      await connection.desktopApp.takeOver(work, 'chrome');
+      await connection.desktopApp.takeOver(work);
+      expect(await connection.desktopApp.statuses()).toEqual([
+        { instance: work, phase: 'running' },
+        { instance: work, app: 'chrome', phase: 'running' },
+      ]);
     } finally {
       connection.dispose();
     }

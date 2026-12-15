@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::CrewSpeaker;
+use crate::{CrewSpeaker, PluginActor};
 
 /// Fewest and most options of a question of the lead's.
 pub const MIN_CREW_ASK_OPTIONS: usize = 2;
@@ -206,6 +206,10 @@ pub struct CrewDecision {
     pub answer: Option<String>,
     /// Who answered or dismissed it.
     pub by: CrewSpeaker,
+    /// With `by` `plugin`: which plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub plugin: Option<PluginActor>,
     /// When it was asked.
     pub asked_at: Timestamp,
     /// When it was answered or dismissed.

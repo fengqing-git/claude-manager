@@ -93,8 +93,8 @@ worktree?: string,
  */
 changes?: CrewChanges, 
 /**
- * An account's conversation, while its program runs: `chat.watch`, and with `host`
- * `chatHost.attach` for its terminal.
+ * An account's conversation, while its program runs; `host` is the chat host that holds its
+ * terminal.
  */
 chat?: ChatRef, host?: string, 
 /**
@@ -103,7 +103,7 @@ chat?: ChatRef, host?: string,
  */
 session?: string, 
 /**
- * It has a transcript of its own (`crew.transcript`): an agent on this computer.
+ * An agent on this computer does it, with a transcript of its own and no conversation.
  */
 hasTranscript?: boolean, input: TeamInput, 
 /**

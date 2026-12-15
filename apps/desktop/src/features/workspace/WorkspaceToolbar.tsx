@@ -26,6 +26,7 @@ import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
 import { MonitoredBadge } from '@/features/accounts/MonitoredBadge';
 import type { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useAccountStatus } from '@/features/accounts/useAccountStatus';
+import { PluginToolbarButtons } from '@/features/plugins/frame/PluginToolbarButtons';
 import type { InstanceView } from '@/ipc/types';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/Menu';
 import { Spinner } from '@/ui/Spinner';
@@ -124,6 +125,7 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
           <MeterCapsule view={view} density={density} className={styles.meters} />
         )}
         <ProxyCapsule view={view} />
+        <PluginToolbarButtons />
         <Toolbar aria-label={t('workspace.actions')} className={styles.actions}>
           {active ? (
             <ActionButton

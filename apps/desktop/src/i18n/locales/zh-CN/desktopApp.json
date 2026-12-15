@@ -18,7 +18,22 @@
       "menu": "菜单",
       "after": "文件夹要先在桌面版打开过一次。之后有新的对话，再导入一次即可。"
     },
-    "seatNotice": "{name} 是公司管理的账号，但它的 Claude Code 没有登录公司账号。公司的用量上报插件要登录后才会安装；没有它，消息可能会被公司的检查拦下。请打开终端，用 /login 登录公司账号；终端没有登录任何账号时，在桌面版登录公司账号、开一个 Code 对话也可以。"
+    "seatNotice": "{name} 是公司管理的账号，但它的 Claude Code 没有登录公司账号。公司的用量上报插件要登录后才会安装；没有它，消息可能会被公司的检查拦下。请打开终端，用 /login 登录公司账号；终端没有登录任何账号时，在桌面版登录公司账号、开一个 Code 对话也可以。",
+    "elsewhere": {
+      "chromeTitle": "{name} 的 Chrome 正在另一台电脑或另一个窗口里开着",
+      "desktopTitle": "{name} 的桌面版正在另一台电脑或另一个窗口里开着",
+      "body": "要关掉那边的，在这里打开吗？那边的窗口会关闭，就像在那边退出一样。",
+      "takeOver": "关闭那边并在这里打开",
+      "chromeClosing": "正在关闭那边的 Chrome…",
+      "desktopClosing": "正在关闭那边的桌面版…",
+      "wait": "可能要半分钟。",
+      "chromeFailed": "没能关掉那边的 Chrome",
+      "desktopFailed": "没能关掉那边的桌面版",
+      "notClosed": "那边一直没有退出，可能还在启动。请到那边关掉它，或稍后再试一次。",
+      "noFolder": "要关掉那边，需要一个和这个账号共用的文件夹，但没能准备好：{problem}。{fix}",
+      "closeThere": "请先到那边关掉它，再在这里打开。",
+      "gotIt": "知道了"
+    }
   },
   "startChoice": {
     "title": "启动 {name}",

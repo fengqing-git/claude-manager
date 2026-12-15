@@ -58,5 +58,9 @@
   "desktop_keyring_failed": {
     "title": "無法讀取或儲存保護 Claude Desktop 登入資料的密碼",
     "hint": "Windows 認證管理員無法完成這項要求。請再試一次；如果一直發生，請查看記錄檔。"
+  },
+  "presence_unavailable": {
+    "title": "這台電腦沒有可用的系統驗證",
+    "hint": "打開前要先用 Windows Hello 確認是你本人。請先在「設定 › 帳戶 › 登入選項」設定 Windows Hello（臉部、指紋或 PIN），再試一次。"
   }
 }

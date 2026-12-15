@@ -1,0 +1,137 @@
+{
+  "storeCommunity": {
+    "you": "あなた",
+    "gave": "星 {count} 個",
+    "count": "{count}／{limit}",
+    "action": {
+      "report": "報告…",
+      "delete": "削除"
+    },
+    "ratings": {
+      "title": "評価",
+      "loading": "評価を読み込んでいます",
+      "outOf": "5 点満点",
+      "averageLabel": "平均 {average}、5 点満点",
+      "none": "まだ評価はありません",
+      "count": "{count, plural, other {# 件の評価}}",
+      "distribution": "星の数ごとの割合",
+      "bar": "星 {count} 個：{percent}",
+      "mine": "あなたの評価",
+      "mineLabel": "あなたの評価：星 {count} 個、変更",
+      "mineHiddenLabel": "あなたの評価：星 {count} 個、非表示、変更",
+      "hidden": "非表示",
+      "installFirst": "インストールすると評価できます"
+    },
+    "rate": {
+      "title": "「{name}」を評価",
+      "editTitle": "「{name}」の評価を変更",
+      "titlePlain": "評価",
+      "starsLabel": "星の数",
+      "stars": "星 {count} 個",
+      "meaning": {
+        "1": "よくない",
+        "2": "いまひとつ",
+        "3": "ふつう",
+        "4": "よい",
+        "5": "とてもよい"
+      },
+      "textLabel": "レビュー（任意）",
+      "textPlaceholder": "使ってみた感想を書きましょう",
+      "tooLong": "レビューは {limit} 文字までです",
+      "hidden": "Claude Manager があなたの評価を非表示にしました。ほかの人には見えず、平均にも含まれません。書き直しても非表示のままです。",
+      "submit": "送信",
+      "remove": "評価を削除"
+    },
+    "reviews": {
+      "open": "すべてのレビューを見る",
+      "title": "レビュー",
+      "loading": "レビューを読み込んでいます",
+      "empty": "まだレビューはありません。",
+      "more": "レビューをさらに読み込む",
+      "menu": "{name} のレビュー",
+      "edit": "あなたのレビューを変更"
+    },
+    "comments": {
+      "title": "コメント",
+      "countLabel": "{count, plural, other {全 # 件}}",
+      "sort": "並べ替え",
+      "hot": "人気",
+      "new": "新着",
+      "loading": "コメントを読み込んでいます",
+      "empty": "まだコメントはありません",
+      "more": "コメントをさらに表示"
+    },
+    "comment": {
+      "label": "{name} のコメント",
+      "menu": "{name} のコメントの操作",
+      "reply": "返信",
+      "replyTo": "{name} に返信",
+      "replyLead": "返信先",
+      "replyColon": "：",
+      "like": "いいね、全 {count} 件",
+      "pinned": "固定",
+      "hidden": "非表示",
+      "hiddenNote": "Claude Manager がこのコメントを非表示にしました。あなただけに見えています。",
+      "removed": "このコメントは削除されました",
+      "sending": "送信中…",
+      "sendingList": "送信中の返信",
+      "repliesTo": "{name} のコメントへの返信",
+      "showReplies": "{count, plural, other {# 件の返信を表示}}",
+      "showRepliesAuthor": "{count, plural, other {# 件の返信を表示、作者が返信}}",
+      "authorReplied": "作者が返信",
+      "moreReplies": "さらに表示",
+      "hideReplies": "閉じる",
+      "loadingReplies": "返信を読み込んでいます"
+    },
+    "composer": {
+      "label": "コメント",
+      "placeholder": "感想を書きましょう…",
+      "replyLabel": "{name} に返信",
+      "replyPlaceholder": "{name} に返信…",
+      "replyTo": "返信先",
+      "cancelReply": "返信をやめる",
+      "send": "送信"
+    },
+    "delete": {
+      "title": "このコメントを削除しますか？",
+      "message": "削除すると元に戻せません。",
+      "withReplies": "削除すると元に戻せません。下の返信は残ります。"
+    },
+    "report": {
+      "title": {
+        "comment": "このコメントを報告",
+        "rating": "このレビューを報告"
+      },
+      "description": "Claude Manager が内容を確認してから対応を決めます。",
+      "reason": "理由",
+      "reasons": {
+        "spam": "スパムや広告",
+        "abuse": "嫌がらせや暴言",
+        "misleading": "虚偽や誤解を招く内容",
+        "malicious": "悪意のある内容や危険な内容",
+        "infringement": "権利の侵害",
+        "other": "その他"
+      },
+      "textOptional": "補足（任意）",
+      "textRequired": "理由を書いてください",
+      "tooLong": "補足は {limit} 文字までです",
+      "send": "報告を送信",
+      "sent": "報告を送信しました"
+    },
+    "error": {
+      "rateLimited": "操作が多すぎます。{seconds} 秒後にもう一度お試しください。",
+      "rateLimitedSoon": "操作が多すぎます。少し待ってからもう一度お試しください。",
+      "offline": "ストアに接続できません。ネットワークを確認してもう一度お試しください。",
+      "unavailable": "このプラグインはストアから取り下げられたため、評価とコメントは締め切られました。",
+      "closed": "ストアは現在開いていません。",
+      "muted": "現在、プラグインへのコメント・評価・報告はできません。",
+      "mutedUntil": "{until} まで、プラグインへのコメント・評価・報告はできません。",
+      "suspended": "現在、プラグインへのコメント・評価・報告と、開発者への申請はできません。",
+      "suspendedUntil": "{until} まで、プラグインへのコメント・評価・報告と、開発者への申請はできません。",
+      "notInstalled": "このプラグインをインストールすると評価できます。",
+      "signIn": "評価とコメントにはメンバーとしてサインインしてください。",
+      "commentGone": "そのコメントはもうありません。",
+      "text": "内容が空か、長すぎます。"
+    }
+  }
+}

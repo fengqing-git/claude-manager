@@ -5,6 +5,8 @@ import { useDeliveryToasts } from '@/features/accounts/delivery/useDeliveryToast
 import { MailboxRenewalReminder } from '@/features/accounts/mailboxRenewal/MailboxRenewalReminder';
 import { AuthGate } from '@/features/auth/AuthGate';
 import { useAuthGate } from '@/features/auth/useAuthGate';
+import { PluginNotices } from '@/features/pluginNotices/PluginNotices';
+import { useKeepPluginNames } from '@/features/plugins/pluginNames';
 import { RequiredUpdateScreen } from '@/features/updates/RequiredUpdateScreen';
 import { UpdateWaiter } from '@/features/updates/UpdateWaiter';
 import { useUpdateStatus } from '@/ipc/queries';
@@ -12,23 +14,29 @@ import { QuitDialog } from './QuitDialog';
 import { useChromeFailures } from './useChromeFailures';
 import { useLoginLinkToasts } from './useLoginLinkToasts';
 import { useMenuActions } from './useMenuActions';
+import { useOpenElsewhere } from './useOpenElsewhere';
 
 /**
  * The app behind the gate, with what only the main window has: menu items, sign-in links, word
- * of an account's Chrome that could not open or that Linux asked for a page of,
- * word of accounts the company delivers, which may arrive during the first-run flow too, and
- * the reminder to renew a team-managed seat's mailbox.
+ * of an account's Chrome that could not open or that Linux asked for a page of, the question
+ * whether to take over an account's app that another Claude Manager shows, word of accounts the
+ * company delivers, which may arrive during the first-run flow too, the reminder to renew a
+ * team-managed seat's mailbox, and the installed plugins' names in the app's language, which
+ * words put together outside a page use.
  */
 function MainWindowContent() {
+  useKeepPluginNames();
   useMenuActions();
   useLoginLinkToasts();
   useChromeFailures();
+  useOpenElsewhere();
   useChromeOffers();
   useDeliveryToasts();
   return (
     <>
       <Outlet />
       <MailboxRenewalReminder />
+      <PluginNotices />
     </>
   );
 }

@@ -13,6 +13,7 @@
       "headless": "Background",
       "headlessWords": "Background conversation",
       "phone": "Phone",
+      "pluginOpened": "Opened by plugin “{name}”",
       "atTerminal": "Waiting for you in the terminal",
       "movedToTerminal": "Moved to the computer’s terminal"
     },
@@ -94,6 +95,14 @@
         "title": "The conversation goes on for your phone",
         "body": "“{title}” started on your phone, so closing its tab doesn’t end it. Click it in the conversation list to open it again.",
         "bodyUntitled": "It started on your phone, so closing its tab doesn’t end it. Click it in the conversation list to open it again.",
+        "end": "End conversation"
+      }
+    },
+    "plugin": {
+      "handedBack": {
+        "title": "The conversation goes on for plugin “{name}”",
+        "body": "A plugin opened “{title}”, so closing its tab doesn’t end it. Click it in the conversation list to open it again.",
+        "bodyUntitled": "A plugin opened it, so closing its tab doesn’t end it. Click it in the conversation list to open it again.",
         "end": "End conversation"
       }
     }

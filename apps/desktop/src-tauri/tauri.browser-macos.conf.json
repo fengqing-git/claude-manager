@@ -23,6 +23,8 @@
       "binaries/cm-vmhelper",
       "binaries/cm-sandbox",
       "binaries/cm-hostctl",
+      "binaries/cm-plugin-host",
+      "binaries/cm-plugin",
       "binaries/xray",
       "binaries/cm-browser-launcher"
     ]

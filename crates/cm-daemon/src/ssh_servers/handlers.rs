@@ -3,7 +3,9 @@
 //! for MCP servers.
 
 use cm_model::{InstanceId, SshServerId};
-use cm_proto::{ApiError, ErrorCode, NewSshServer, SetSshServerAccess, SshServer, UpdateSshServer};
+use cm_proto::{
+    ApiError, ClientKind, ErrorCode, NewSshServer, SetSshServerAccess, SshServer, UpdateSshServer,
+};
 use cm_store::{SshAuthRecord, SshRouteRecord, SshServerRecord};
 use jiff::{SignedDuration, Timestamp};
 
@@ -160,15 +162,21 @@ impl SshServers {
         Ok(())
     }
 
+    /// A plugin only takes accounts away: checked here, under the lock, so an account the
+    /// person took away in the meantime stays away.
     pub(crate) async fn set_access(
         &self,
         params: SetSshServerAccess,
+        client: ClientKind,
     ) -> Result<SshServer, ApiError> {
         let _mutation = self.mutation().await;
         let id = params.server;
         let before = self.load().await?;
         if before.server(id).is_none() {
             return Err(ApiError::not_found("SSH server", id));
+        }
+        if client == ClientKind::Plugin {
+            only_revokes(&before.accounts(id), &params.accounts)?;
         }
         let accounts = params.accounts.clone();
         self.store
@@ -347,5 +355,40 @@ fn name_error(error: ApiError, name: &str) -> ApiError {
         validate::name_taken(name)
     } else {
         error
+    }
+}
+
+/// A plugin's list of accounts may only leave out some of those `allowed` now.
+fn only_revokes(allowed: &[InstanceId], wanted: &[InstanceId]) -> Result<(), ApiError> {
+    if wanted.iter().all(|account| allowed.contains(account)) {
+        return Ok(());
+    }
+    Err(
+        ApiError::invalid_request("only the person lets an account use an SSH server")
+            .with_param("reason", "revokes_only")
+            .with_param("field", "accounts"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugins_only_leave_accounts_out() {
+        let (one, two, three) = (
+            InstanceId::generate(),
+            InstanceId::generate(),
+            InstanceId::generate(),
+        );
+        let allowed = [one, two];
+        for wanted in [&[][..], &[one][..], &[two, one][..]] {
+            assert!(only_revokes(&allowed, wanted).is_ok(), "{wanted:?}");
+        }
+        for wanted in [&[three][..], &[one, three][..]] {
+            let error = only_revokes(&allowed, wanted).unwrap_err();
+            assert_eq!(error.param("reason"), Some("revokes_only"), "{wanted:?}");
+        }
+        assert!(only_revokes(&[], &[one]).is_err());
     }
 }

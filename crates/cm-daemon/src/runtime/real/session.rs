@@ -42,6 +42,13 @@ pub(super) fn spawn(
     let (opened, ready) = oneshot::channel();
     let terminate = CancellationToken::new();
     let is_claude = matches!(request.program, Program::Claude { .. });
+    let is_restricted = matches!(&request.program, Program::Claude { args }
+        if crate::claude_launch::is_restricted(args));
+    let options: &[String] = if is_restricted {
+        &[]
+    } else {
+        &instance.claude_options
+    };
     let opening = Opening {
         engine: request.engine.clone(),
         is_session: matches!(&request.program, Program::Claude { args }
@@ -52,7 +59,8 @@ pub(super) fn spawn(
         account: Arc::clone(account),
         // Holds Linux up until the session counts as activity by itself.
         hold: account.hold(),
-        request: guest_request(request, &instance.claude_options),
+        request: guest_request(request, options),
+        is_restricted,
         instance: instance.id,
         command: instance.slot.command(),
         session: id,
@@ -90,6 +98,8 @@ struct Opening {
     logins: Arc<Logins>,
     /// Where the pages the session asks for go.
     guest_browser: Arc<GuestBrowser>,
+    /// A plugin's conversation: none of the account's extras ([`crate::claude_launch::is_restricted`]).
+    is_restricted: bool,
 }
 
 async fn run(
@@ -114,6 +124,7 @@ async fn run(
         session,
         logins,
         guest_browser,
+        is_restricted,
     } = opening;
     let placing = account.services.engine_places.begin(session);
     let result = tokio::select! {
@@ -150,17 +161,22 @@ async fn run(
                 placing.decided(!launch.env.is_empty());
                 request.env.extend(launch.env);
             }
-            // `claude` gets this computer's MCP servers; other sessions pass through.
-            let request = account
-                .with_mcp(request, session, task_tools, lead_tools)
-                .await;
-            // Known once Linux is up, which a `claude` session waited for above.
-            let request = if account.runtime.has_build_guard() {
-                super::build_guard::with_build_guard(request)
-            } else {
+            // A plugin's conversation reads its folder and nothing else.
+            let request = if is_restricted {
                 request
+            } else {
+                // `claude` gets this computer's MCP servers; other sessions pass through.
+                let request = account
+                    .with_mcp(request, session, task_tools, lead_tools)
+                    .await;
+                // Known once Linux is up, which a `claude` session waited for above.
+                let request = if account.runtime.has_build_guard() {
+                    super::build_guard::with_build_guard(request)
+                } else {
+                    request
+                };
+                super::attachment_access::with_attachment_access(request)
             };
-            let request = super::attachment_access::with_attachment_access(request);
             account
                 .runtime
                 .open_session(request)

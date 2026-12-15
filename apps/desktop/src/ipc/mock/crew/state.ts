@@ -19,6 +19,7 @@ import type {
   CrewWatch,
   CrewWorker,
   NewCrewMember,
+  PluginActor,
   TeamMemberRef,
   TeamsPauseState,
 } from '../../types';
@@ -433,7 +434,8 @@ export class CrewState {
     return structuredClone(lineup);
   }
 
-  setPause(paused: boolean): TeamsPauseState {
+  /** All work paused or resumed: by the person, or by `plugin` for tests. */
+  setPause(paused: boolean, plugin?: PluginActor): TeamsPauseState {
     for (const task of this.tasks) {
       if (paused && task.state === 'working') {
         task.next = 'itself';
@@ -448,7 +450,7 @@ export class CrewState {
       ? this.tasks.filter((task) => task.state === 'waiting').length - held
       : 0;
     this.pause = paused
-      ? { paused, since: this.runtime.timestamp(), held, waiting }
+      ? { paused, since: this.runtime.timestamp(), ...(plugin ? { plugin } : {}), held, waiting }
       : { paused, held: 0, waiting: 0 };
     this.runtime.emit({ event: 'crew.pauseState', data: structuredClone(this.pause) });
     return structuredClone(this.pause);

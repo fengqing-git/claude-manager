@@ -45,4 +45,21 @@ describe('the sidebar’s 協作 while all work is paused', () => {
     });
     await waitFor(() => expect(item).not.toHaveAccessibleName(/已暫停/));
   });
+
+  it('says which plugin paused it, never that the person did', async () => {
+    const { crew, user } = open('/accounts');
+    const nav = await screen.findByRole('navigation', { name: '側邊欄' });
+    const item = await within(nav).findByRole('link', { name: /^協作/ });
+    await waitFor(() => expect(item).toHaveAccessibleName('協作，1 個任務等你'));
+
+    act(() => {
+      crew.setPause(true, { id: 'p1', slug: 'tidy', name: 'Tidy' });
+    });
+    await waitFor(() => expect(item).toHaveAccessibleName('協作，已暫停，1 個任務等你'));
+    await user.tab();
+    act(() => item.focus());
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent(`插件「Tidy」暫停了協作 · ${clock(new Date().toISOString())} 起`);
+    expect(item).toHaveAccessibleDescription(tip.textContent ?? '');
+  });
 });

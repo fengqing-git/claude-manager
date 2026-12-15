@@ -79,6 +79,38 @@ async fn a_goal_stopped_while_idle_is_not_woken_until_it_is_opened() {
     crew.stop().await;
 }
 
+/// A plugin is not the person: it never lets go of their stop, and opens only what they did not
+/// stop.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_does_not_open_a_goal_the_person_stopped() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.answered(GOAL).await;
+    crew.until_idle(GOAL).await;
+    crew.leads.interrupt(GOAL).await;
+    news(&crew, 41, DONE);
+    crew.until(GOAL, "saying that news waits", |goal| goal.news_waits)
+        .await;
+    let refused = crew.leads.open_for_plugin(GOAL).await.unwrap_err();
+    assert_eq!(refused.param("reason"), Some("only_the_person"));
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(crew.goal(GOAL).chat.is_none(), "not woken");
+    assert!(crew.goal(GOAL).news_waits);
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_opens_a_goal_nobody_stopped() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.answered(GOAL).await;
+    crew.until_idle(GOAL).await;
+    crew.leads.open_for_plugin(GOAL).await.unwrap();
+    let goal = crew.until_on(GOAL, crew.work).await;
+    let again = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    again.lines(hello());
+    assert!(!crew.goal(GOAL).news_waits);
+    crew.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn starting_something_in_it_lets_its_news_in() {
     let crew = Crew::start(Setup::default()).await;

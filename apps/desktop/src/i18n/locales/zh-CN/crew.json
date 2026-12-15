@@ -47,7 +47,8 @@
       "paused": "协作，已暂停",
       "needsYou": "{count, plural, other {协作，# 个任务等你}}",
       "pausedNeedsYou": "{count, plural, other {协作，已暂停，# 个任务等你}}",
-      "pausedSince": "协作已暂停 · {time} 起"
+      "pausedSince": "协作已暂停 · {time} 起",
+      "pausedSinceByPlugin": "插件“{name}”暂停了协作 · {time} 起"
     },
     "pause": {
       "pill": {
@@ -62,6 +63,7 @@
       },
       "banner": {
         "since": "{time} 暂停",
+        "byPlugin": "插件“{name}”在 {time} 暂停",
         "note": "进度已保留，继续后从停下的地方接着做"
       },
       "toast": {
@@ -127,6 +129,7 @@
         "not_shared": "这个文件夹已经不在共享文件夹里。"
       },
       "paused": "全部暂停中",
+      "pausedByPlugin": "插件“{name}”暂停了全部工作",
       "plain": "等驾驶员",
       "lineup": "看阵容",
       "folders": "项目文件夹",
@@ -198,6 +201,10 @@
         "title": "“{title}”改由 {to} 担任驾驶员",
         "body": "{from}的额度快用完了，在用完之前先换手。"
       }
+    },
+    "plugin": {
+      "named": "插件“{name}”",
+      "unnamed": "插件"
     },
     "anew": {
       "start": "开新对话接手",
@@ -399,6 +406,7 @@
         "capacity": "等“{name}”名额",
         "capacityBare": "等名额",
         "paused": "全部暂停中",
+        "pausedByPlugin": "插件“{name}”暂停了全部工作",
         "folder": "{name}还不能用项目的文件夹",
         "plain": "排队中"
       },
@@ -415,6 +423,7 @@
         "cannot_start": "启动不了",
         "by_lead": "驾驶员停下的",
         "by_you": "你停下的",
+        "by_plugin": "插件“{name}”停下的",
         "update": "更新时停下的",
         "plain": "停下了"
       },
@@ -688,6 +697,8 @@
       "asking": "等你回答",
       "held": "已暂停",
       "heldNamed": "{name}已暂停",
+      "heldByPlugin": "已被插件“{plugin}”暂停",
+      "heldNamedByPlugin": "{name}已被插件“{plugin}”暂停",
       "resting": "休息中",
       "restingNamed": "{name}休息中",
       "restingUntil": "休息到 {time}",
@@ -787,6 +798,7 @@
         "refused": "服务商拒绝这段对话，换成同一位成员也会被拒",
         "cannot_start": "连续三次都启动不了",
         "by_you": "你停下了它",
+        "by_plugin": "插件“{plugin}”停下了它",
         "update": "Claude Manager 更新了",
         "other": "被停下了"
       },
@@ -803,12 +815,15 @@
       "lineupDismissed": "你略过了这份阵容",
       "paused": "你暂停了所有工作",
       "resumed": "你恢复了所有工作",
+      "pausedByPlugin": "插件“{plugin}”暂停了所有工作",
+      "resumedByPlugin": "插件“{plugin}”恢复了所有工作",
       "movedIn": "目标“{title}”的驾驶员把 {count} 个任务移到这个目标，现在归这里负责",
       "jobExited": "后台作业结束了，退出码 {code}",
       "jobStopped": "后台作业被停下了",
       "jobUnknown": "后台作业结束了，不知道结果如何",
       "watchMet": "驾驶员在等的事发生了",
       "watchCancelled": "你取消了驾驶员在等的事",
+      "watchCancelledByPlugin": "插件“{plugin}”取消了驾驶员在等的事",
       "watchMissed": "驾驶员在等的事没有在时限内发生",
       "handInMerged": "项目队列已合并“{title}”",
       "handInMergedAs": "项目队列已合并“{title}”，提交 {commit}",

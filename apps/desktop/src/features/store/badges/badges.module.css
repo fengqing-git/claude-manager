@@ -1,0 +1,182 @@
+/*
+ * Who made a plugin, the developer's own replies, and what a plugin installs into. The three
+ * developer identities differ by icon, word and fill, so they read apart without colour; every
+ * ink keeps at least 5.3:1 against the content area, glass cards and sheets.
+ */
+.developer {
+  --_ink: light-dark(#4b4b50, #c6c6cb);
+  --_tint: transparent;
+  --_edge: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.24));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: var(--radius-chip);
+  font: var(--weight-medium) 12px / 1 var(--font-ui);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: var(--_ink);
+  background: var(--_tint);
+  box-shadow: inset 0 0 0 1px var(--_edge);
+}
+
+.developer svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.9;
+}
+
+.developer[data-tier="official"] {
+  --_ink: light-dark(#186d2f, #6ee08a);
+  --_tint: light-dark(rgb(52 199 89 / 0.14), rgb(48 209 88 / 0.16));
+  --_edge: light-dark(rgb(30 150 64 / 0.34), rgb(48 209 88 / 0.36));
+}
+
+.developer[data-tier="partner"] {
+  --_ink: light-dark(#6c3fb8, #d4b8ff);
+  --_tint: light-dark(rgb(138 85 214 / 0.13), rgb(175 130 255 / 0.16));
+  --_edge: light-dark(rgb(122 76 194 / 0.32), rgb(175 130 255 / 0.4));
+}
+
+.developer:is([data-tier="official"], [data-tier="partner"]) {
+  font-weight: var(--weight-semibold);
+}
+
+.developer[data-size="medium"] {
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  font-size: 13px;
+}
+
+/* What a plugin installs into: a neutral chip, never coloured. */
+.kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border-radius: var(--radius-chip);
+  font: var(--weight-medium) 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  vertical-align: middle;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.kind svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+  color: var(--color-text-tertiary);
+}
+
+.kind[data-size="medium"] {
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  font-size: 13px;
+}
+
+.kind[data-size="medium"] svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+/* Short of room it keeps only its icon; the word stays for screen readers and the tooltip. */
+.kind[data-compact] {
+  width: 20px;
+  padding: 0;
+}
+
+/* The developer's own replies under their plugin. */
+.author {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-tag);
+  font: var(--weight-semibold) 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  vertical-align: middle;
+  color: light-dark(#0059c2, #8ac4ff);
+  background: light-dark(rgb(0 122 255 / 0.1), rgb(10 132 255 / 0.16));
+}
+
+.author[data-size="medium"] {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-chip);
+  font-size: 13px;
+}
+
+@media (prefers-contrast: more) {
+  .developer,
+  .author {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+
+  .kind {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}
+
+/* The detailed tooltip at a plugin page's head. */
+.tip {
+  display: grid;
+  gap: 4px;
+  max-width: 264px;
+  padding: 4px 2px 3px;
+  white-space: normal;
+}
+
+.tipHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: var(--weight-semibold) var(--text-body) / var(--leading-body) var(--font-ui);
+  color: var(--color-text);
+}
+
+.tip .tipHead svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.tipHead[data-tier="official"] svg:global(.lucide) {
+  color: light-dark(#1e9640, #6ee08a);
+}
+
+.tipHead[data-tier="partner"] svg:global(.lucide) {
+  color: light-dark(#7a4cc2, #d4b8ff);
+}
+
+.tipHead[data-tier="regular"] svg:global(.lucide) {
+  color: var(--color-text-secondary);
+}
+
+.tipText {
+  font: var(--weight-regular) var(--text-secondary) / var(--leading-secondary) var(--font-ui);
+  color: var(--color-text-secondary);
+}
+
+/* Icon sizes that outrank the plain icon rules above. */
+.developer[data-size="medium"] svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+/* Last: the heavier stroke for the two filled identities outranks the icon rules above. */
+.developer:is([data-tier="official"], [data-tier="partner"]) svg:global(.lucide) {
+  stroke-width: 2.1;
+}

@@ -30,6 +30,12 @@ pub enum Said {
         member: String,
         title: String,
     },
+    /// A plugin stopped a task: not the person, and not the pilot. `plugin` is its name.
+    StoppedByPlugin {
+        plugin: String,
+        member: String,
+        title: String,
+    },
     /// A task waits for a member who left the project.
     StuckGone {
         title: String,
@@ -59,6 +65,13 @@ pub enum Said {
     LineupDismissed,
     Paused,
     Resumed,
+    /// A plugin paused all work, by its name.
+    PausedByPlugin {
+        plugin: String,
+    },
+    ResumedByPlugin {
+        plugin: String,
+    },
     /// Another goal's pilot moved `count` tasks to this goal.
     MovedIn {
         title: String,
@@ -71,6 +84,10 @@ pub enum Said {
     JobUnknown,
     WatchMet,
     WatchCancelled,
+    /// A plugin cancelled what the pilot watched, by its name.
+    WatchCancelledByPlugin {
+        plugin: String,
+    },
     WatchMissed,
     /// The project's queue merged a task's hand-in, as `commit` when it says.
     HandInMerged {

@@ -1,7 +1,19 @@
-import { CircleAlert, Clock3, File as FileIcon, ImageIcon, RotateCw, Undo2, X } from 'lucide-react';
+import {
+  CircleAlert,
+  Clock3,
+  File as FileIcon,
+  ImageIcon,
+  Puzzle,
+  RotateCw,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { type FocusEvent, useEffect, useRef } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { quotedIn, usePluginNames } from '@/features/plugins/pluginNames';
+import { pluginWords } from '@/features/plugins/pluginWords';
+import type { PluginActor } from '@/ipc/types';
 import { shortcutLabel } from '@/lib/platform';
 import { announce } from '@/ui/LiveRegion';
 import { splitAttachedFiles } from '../attachmentNote';
@@ -10,6 +22,7 @@ import { useChatStore } from '../chatStore';
 import { ChatIconButton } from '../kit/ChatButton';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_SM, ICON_XS } from '../kit/icons';
+import { useTabPlugin } from '../pluginChat';
 import styles from './WaitingList.module.css';
 
 const NO_WAITING: readonly QueuedPrompt[] = [];
@@ -132,6 +145,7 @@ export function WaitingList({
         {waiting.map((entry) => (
           <WaitingEntry
             key={entry.id}
+            tabId={tabId}
             entry={entry}
             onTakeBack={() => onTakeBack(entry.id)}
             onDiscard={() => onDiscard(entry.id)}
@@ -142,11 +156,23 @@ export function WaitingList({
   );
 }
 
+/** Who a plugin's waiting message is from: the plugin, by the name the app gives it. */
+function usePluginSpeaker(tabId: string, plugin: PluginActor | null): string | null {
+  const { t } = useTranslation();
+  const opener = useTabPlugin(tabId);
+  const nameOf = usePluginNames();
+  if (!plugin) return null;
+  const name = nameOf(opener ?? plugin);
+  return t('chat.plugin.says', { name: quotedIn(t('chat.plugin.says', { name: '' }), name) });
+}
+
 function WaitingEntry({
+  tabId,
   entry,
   onTakeBack,
   onDiscard,
 }: {
+  tabId: string;
   entry: QueuedPrompt;
   onTakeBack: () => void;
   onDiscard: () => void;
@@ -154,8 +180,11 @@ function WaitingEntry({
   const { t } = useTranslation();
   const isFailed = entry.state === 'failed';
   const photos = entry.images.length;
-  const { words, files } = splitAttachedFiles(entry.text);
-  const full = [words, ...files.map((file) => file.name)].filter(Boolean).join('\n');
+  // A plugin's words wait under its name, and never go into the person's box.
+  const said = pluginWords(entry.text);
+  const speaker = usePluginSpeaker(tabId, said?.plugin ?? null);
+  const { words, files } = splitAttachedFiles(said?.text ?? entry.text);
+  const full = [speaker, words, ...files.map((file) => file.name)].filter(Boolean).join('\n');
   return (
     <li className={styles.entry} data-state={entry.state}>
       {isFailed ? (
@@ -165,6 +194,12 @@ function WaitingEntry({
       )}
       <span className={styles.body} title={full || undefined}>
         {isFailed && <span className={styles.failed}>{t('chat.queue.failedTitle')}</span>}
+        {speaker && (
+          <span className={styles.from}>
+            <Puzzle {...ICON_XS} />
+            {speaker}
+          </span>
+        )}
         {words && <span className={styles.text}>{words}</span>}
         {photos > 0 && (
           <span className={styles.photos}>
@@ -180,14 +215,16 @@ function WaitingEntry({
         )}
       </span>
       <span className={styles.actions}>
-        <ChatIconButton
-          label={t('chat.queue.takeBack')}
-          hint={t('chat.queue.takeBackHint')}
-          size="small"
-          isMuted
-          icon={<Undo2 {...ICON_SM} />}
-          onPress={onTakeBack}
-        />
+        {!said && (
+          <ChatIconButton
+            label={t('chat.queue.takeBack')}
+            hint={t('chat.queue.takeBackHint')}
+            size="small"
+            isMuted
+            icon={<Undo2 {...ICON_SM} />}
+            onPress={onTakeBack}
+          />
+        )}
         <ChatIconButton
           label={t('chat.queue.discard')}
           hint={t('chat.queue.discardHint')}

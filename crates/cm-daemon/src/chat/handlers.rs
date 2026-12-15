@@ -5,7 +5,7 @@
 //! rather than as a boundary; fields new to the desktop need `terminal`, which only the app is
 //! given.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_proto::chat::desktop::{ChatDesktop, ChatDesktopCommand};
 use cm_proto::chat::{
@@ -17,7 +17,7 @@ use cm_proto::chat::{
 use cm_proto::chat_desktop::{
     AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded,
 };
-use cm_proto::{ApiError, ClientKind};
+use cm_proto::{ApiError, ClientKind, PluginActor};
 use serde_json::Value;
 
 use super::files::{Added, WholeFile};
@@ -30,14 +30,21 @@ pub(crate) struct ChatConnection {
     client: ClientKind,
     number: u64,
     granted: Mutex<Option<Vec<Capability>>>,
+    /// The plugin a plugin's connection is.
+    plugin: Option<Arc<PluginActor>>,
+    /// Cancelled once the run of that plugin has ended.
+    plugin_ended: Option<tokio_util::sync::CancellationToken>,
 }
 
-/// What a kind of client may be given.
+/// What a kind of client may be given. Plugins never get full access: the person grants it
+/// in the app's own windows only.
 pub(crate) fn offered(client: ClientKind) -> Vec<Capability> {
     let mut offered = Capability::V1.to_vec();
     offered.push(Capability::ImageParts);
-    if client == ClientKind::Gui {
-        offered.extend_from_slice(Capability::DESKTOP);
+    match client {
+        ClientKind::Gui => offered.extend_from_slice(Capability::DESKTOP),
+        ClientKind::Plugin => offered.retain(|capability| *capability != Capability::FullAccess),
+        ClientKind::Cli => {}
     }
     offered
 }
@@ -48,7 +55,29 @@ impl ChatConnection {
             client,
             number: next_number(),
             granted: Mutex::new(None),
+            plugin: None,
+            plugin_ended: None,
         }
+    }
+
+    /// A plugin's connection: it acts as that plugin, never as a window of the app, for as
+    /// long as its run lasts (`ended`).
+    pub(crate) fn plugin(
+        plugin: Arc<PluginActor>,
+        ended: tokio_util::sync::CancellationToken,
+    ) -> Self {
+        Self {
+            plugin: Some(plugin),
+            plugin_ended: Some(ended),
+            ..Self::new(ClientKind::Plugin)
+        }
+    }
+
+    /// The plugin's run these calls came from has ended.
+    fn has_plugin_ended(&self) -> bool {
+        self.plugin_ended
+            .as_ref()
+            .is_some_and(tokio_util::sync::CancellationToken::is_cancelled)
     }
 
     fn granted(&self) -> Vec<Capability> {
@@ -59,9 +88,19 @@ impl ChatConnection {
             .unwrap_or_else(|| offered(self.client))
     }
 
-    /// The desktop window a command names, or the connection itself.
+    /// The desktop window a command names, or the connection itself; a plugin as itself, and
+    /// a plugin's connection that is no plugin's is refused.
     fn viewer(&self, named: Option<&str>) -> Result<Viewer, ApiError> {
-        Viewer::desktop(self.number, named, self.granted())
+        match (&self.plugin, self.client) {
+            (Some(plugin), _) if named.is_none() => {
+                Ok(Viewer::plugin(Arc::clone(plugin), self.granted()))
+            }
+            (Some(_), _) => Err(ApiError::invalid_request("viewer is not a window's place")),
+            (None, ClientKind::Plugin) => Err(ApiError::internal(
+                "Claude Manager could not tell which plugin asked for this; nothing was done",
+            )),
+            (None, _) => Viewer::desktop(self.number, named, self.granted()),
+        }
     }
 
     fn require_app(&self) -> Result<(), ApiError> {
@@ -210,7 +249,60 @@ pub(crate) async fn start(
     connection: &ChatConnection,
     start: StartChat,
 ) -> Result<ChatStarted, ApiError> {
-    daemon.chat.start(&connection.viewer(None)?, start).await
+    let viewer = connection.viewer(None)?;
+    if let Some(plugin) = viewer.as_plugin() {
+        plugin_may_start(daemon, plugin, &start).await?;
+    }
+    let started = daemon.chat.start(&viewer, start).await?;
+    // The plugin stopped while its start went on: what it started ends with it, and nothing a
+    // later run of it opened.
+    if let Some(plugin) = viewer.as_plugin()
+        && connection.has_plugin_ended()
+    {
+        // Already ended with the plugin's other conversations, or the person's by now.
+        let _ = daemon.chat.end_for_plugin(plugin, &started.chat).await;
+        return Err(ApiError::new(
+            cm_proto::ErrorCode::Unavailable,
+            "the plugin stopped while its conversation started; the conversation was ended",
+        ));
+    }
+    Ok(started)
+}
+
+/// What a plugin's start needs of the account first: a folder the person picked for it (the
+/// folder as it truly is, links followed), and a Claude Code its limits were tried on.
+async fn plugin_may_start(
+    daemon: &Daemon,
+    plugin: &PluginActor,
+    start: &StartChat,
+) -> Result<(), ApiError> {
+    let (instance, handle) = crate::resolve::handle(daemon, &start.instance.to_string()).await?;
+    let cwd = crate::handlers::folders::require_shared(daemon, &instance, &start.folder).await?;
+    let picked = crate::plugins::install::handlers::folders_of(daemon, &plugin.id);
+    if !super::plugin_chats::is_picked(&cwd, &picked) {
+        return Err(ApiError::invalid_request(
+            "the person has not picked this folder for the plugin's conversations",
+        )
+        .with_param("reason", "folder_not_picked")
+        .with_param("field", "folder"));
+    }
+    let known = handle
+        .status()
+        .claude_code
+        .and_then(|code| code.version)
+        .and_then(|version| cm_model::ClaudeVersion::read(&version).ok())
+        .or(instance.claude_version);
+    if known.is_some_and(|version| version < cm_model::ClaudeVersion::PLUGIN_CHATS) {
+        return Err(ApiError::new(
+            cm_proto::ErrorCode::ClaudeVersionTooOld,
+            format!(
+                "a plugin's conversation needs Claude Code {} or newer in this account",
+                cm_model::ClaudeVersion::PLUGIN_CHATS
+            ),
+        )
+        .with_param("minimum", cm_model::ClaudeVersion::PLUGIN_CHATS.to_string()));
+    }
+    Ok(())
 }
 
 pub(crate) async fn command(
@@ -220,6 +312,21 @@ pub(crate) async fn command(
 ) -> Result<ChatCommandResult, ApiError> {
     let viewer = connection.viewer(command.viewer.as_deref())?;
     daemon.chat.command(&viewer, command).await
+}
+
+/// `chat.end`: a plugin ends a conversation it still has; nobody else asks it so.
+pub(crate) async fn end(
+    daemon: &Daemon,
+    connection: &ChatConnection,
+    end: cm_proto::chat::EndChat,
+) -> Result<(), ApiError> {
+    let viewer = connection.viewer(None)?;
+    let Some(plugin) = viewer.as_plugin() else {
+        return Err(ApiError::invalid_request(
+            "only a plugin ends a conversation this way; the app ends its tab's host",
+        ));
+    };
+    daemon.chat.end_for_plugin(plugin, &end.chat).await
 }
 
 pub(crate) async fn seen(daemon: &Daemon, seen: MarkChatSeen) -> Result<(), ApiError> {

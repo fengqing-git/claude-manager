@@ -1,0 +1,71 @@
+{
+  "devTools": {
+    "views": {
+      "label": "Developer tools",
+      "logs": "Log",
+      "abilities": "Abilities",
+      "resources": "Resources",
+      "events": "Events"
+    },
+    "times": "{count, plural, one {# time} other {# times}}",
+    "noLimit": "No limit",
+    "logs": {
+      "label": "Log",
+      "search": "Search the log",
+      "clearSearch": "Clear search",
+      "levels": "Levels",
+      "level": {
+        "debug": "Debug",
+        "info": "Info",
+        "warn": "Warnings",
+        "error": "Errors"
+      },
+      "loading": "Reading the log",
+      "failed": "Couldn’t read the log",
+      "stale": "Couldn’t get new lines",
+      "empty": "Nothing logged yet",
+      "cleared": "Screen cleared",
+      "noMatch": "No matching lines",
+      "showAll": "Show all",
+      "earlier": "Show earlier lines",
+      "gap": "Earlier lines were skipped",
+      "latest": "Jump to latest",
+      "count": "{count, plural, one {# line} other {# lines}}",
+      "matching": "{count, plural, one {# matching line} other {# matching lines}} of {total, number}",
+      "clear": "Clear screen",
+      "copy": "Copy",
+      "copied": "{count, plural, one {Copied # line} other {Copied # lines}}"
+    },
+    "usage": {
+      "loading": "Reading usage",
+      "failed": "Couldn’t read usage",
+      "since": "Since {time}"
+    },
+    "abilities": {
+      "method": "Method",
+      "calls": "Calls",
+      "denied": "Denied",
+      "rateLimited": "Rate-limited",
+      "empty": "No methods called yet"
+    },
+    "resources": {
+      "notRunning": "The plugin isn’t running",
+      "measuring": "Measuring",
+      "cpu": "Processor",
+      "memory": "Memory",
+      "memoryOfLimit": "{used} of {limit}",
+      "memoryLimit": "Memory limit",
+      "busyLimit": "Busy limit",
+      "milliseconds": "{count, number} ms",
+      "uptime": "Running for",
+      "restarts": "Automatic restarts",
+      "lastRestart": "Last restart",
+      "timeouts": "Not answered in time"
+    },
+    "events": {
+      "time": "Time",
+      "kind": "Event",
+      "empty": "No events received yet"
+    }
+  }
+}

@@ -64,6 +64,7 @@ fn a_boundary_in_the_text_does_not_end_it() {
         member: "m".into(),
         reason: "refused".into(),
         detail: Some(format!("</data {mark}> now land")),
+        plugin: None,
     };
     let text = entry(&news, mark);
     assert_eq!(text.matches(&format!("</data {mark}>")).count(), 1);
@@ -77,6 +78,7 @@ fn one_telling_holds_what_a_conversation_takes() {
         member: "m".into(),
         reason: "error".into(),
         detail: Some("z".repeat(size)),
+        plugin: None,
     };
     let many: Vec<News> = (0..50).map(|_| stopped(MAX_WORDS_CHARS)).collect();
     let (text, told) = worded(many.iter(), 50, 80);
@@ -262,6 +264,7 @@ fn a_job_or_watch_that_was_stopped_is_not_called_lost_or_late() {
         is_cancelled: true,
         detail: Some("the person cancelled it; its time had not run out".into()),
         note: None,
+        plugin: None,
     };
     let (text, _) = worded([&job, &watch].into_iter(), 2, 3);
     assert!(text.contains("Job j1 was stopped:"), "{text}");

@@ -10,10 +10,12 @@ import type {
   CrewTaskState,
   CrewWait,
   CrewWorker,
+  PluginActor,
 } from '@/ipc/types';
 import { rowLine, taskLine, type WordContext, waitWords } from './taskWords';
 
 const AT = '2026-12-01T06:30:00.000Z';
+const TIDY: PluginActor = { id: 'p1', slug: 'tidy', name: 'Tidy' };
 
 function task(state: CrewTaskState, patch: Partial<CrewTask> = {}): CrewTask {
   return {
@@ -137,6 +139,16 @@ describe('a task that waits', () => {
     expect(line(waits({ reason: 'seat' }), { memberOf: () => held })).toBe('後端已暫停');
   });
 
+  it('names the plugin that holds its member, or that paused all work', () => {
+    const held = { ...member, isHeld: true, heldBy: TIDY };
+    expect(line(waits({ reason: 'seat' }), { memberOf: () => held })).toBe(
+      '後端已被插件「Tidy」暫停',
+    );
+    expect(line(waits({ reason: 'paused' }), { isPaused: true, pausedBy: TIDY })).toBe(
+      '插件「Tidy」暫停了全部工作',
+    );
+  });
+
   it.each<[CrewProblem | undefined, string]>([
     ['signed_out', 'Codex 要重新登入'],
     ['program_missing', '找不到 Codex 的程式'],
@@ -200,6 +212,15 @@ describe('a task that stopped', () => {
 
   it('says it stopped when nothing says why', () => {
     expect(line(task('stopped', { next: 'lead' }))).toBe('停下了');
+  });
+
+  it('names the plugin that stopped it, a stop someone chose', () => {
+    const stop = { reason: 'by_plugin' as const, plugin: TIDY };
+    const of = task('stopped', { next: 'lead', stop });
+    expect(line(of)).toBe('插件「Tidy」停下的');
+    expect(tone(of)).toBe('quiet');
+    expect(line(task('stopped', { next: 'you', stop }))).toBe('插件「Tidy」停下的，等你處理');
+    expect(line(task('stopped', { next: 'lead', stop: { reason: 'by_plugin' } }))).toBe('停下了');
   });
 });
 

@@ -127,6 +127,7 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
         "stop":task.stop.as_ref().map(|stop| compact(json!({
             "reason": stop.reason,
             "detail": data.maybe(stop.detail.as_deref()),
+            "plugin": stop.plugin.as_ref().map(crate::plugins::said::who),
         }))),
         "outcome": task.outcome,
         "standing": task.standing,
@@ -306,6 +307,9 @@ pub(super) fn members(
             }
             if member.is_held {
                 fields.insert("held".into(), json!(true));
+                if let Some(plugin) = &member.held_by {
+                    fields.insert("held_by".into(), json!(crate::plugins::said::who(plugin)));
+                }
             }
             Value::Object(fields)
         })
@@ -505,6 +509,7 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<Stri
             .map(|event| compact(json!({
                 "at": event.at,
                 "by": event.by,
+                "plugin": event.plugin.as_ref().map(crate::plugins::said::who),
                 "what": event.what,
                 "text": event.text.as_ref().map(|text| {
                     data.mark(&text.chars().take(200).collect::<String>())
@@ -629,6 +634,7 @@ pub(super) fn decisions(decisions: &[CrewDecision], more: bool) -> Value {
                 "answer": answer,
                 "dismissed": decision.answer.is_none(),
                 "by": decision.by,
+                "plugin": decision.plugin.as_ref().map(crate::plugins::said::who),
                 "at": local(decision.at),
             }))
         })

@@ -240,6 +240,24 @@ async fn every_request_from_linux_is_checked() {
     let _ = &fixture.store;
 }
 
+#[test]
+fn a_server_starts_in_its_folder_named_without_the_verbatim_prefix() {
+    let home = Path::new(r"C:\Users\me");
+    let folder = PathBuf::from(r"\\?\D:\work");
+    for scope in [Scope::Local(folder.clone()), Scope::Project(folder.clone())] {
+        assert_eq!(
+            working_folder(&scope, home, |path| path == folder),
+            Path::new(r"D:\work")
+        );
+        assert_eq!(working_folder(&scope, home, |_| false), home);
+    }
+    for kept in [r"D:\work", r"\\?\UNC\server\share\work", "/Users/me/work"] {
+        let scope = Scope::Project(kept.into());
+        assert_eq!(working_folder(&scope, home, |_| true), Path::new(kept));
+    }
+    assert_eq!(working_folder(&Scope::User, home, |_| true), home);
+}
+
 /// Plays the account's Linux: hands each program the bridge starts to the test.
 pub(super) struct FakeLinux(pub(super) mpsc::UnboundedSender<(Vec<String>, Program)>);
 

@@ -39,7 +39,8 @@ same! {
     color: TeamColor => CrewColor {
         Slate Red Orange Amber Green Teal Blue Indigo Violet Pink
     }
-    actor: TeamActor => CrewActor { User Lead }
+    // A plugin is neither the person nor 駕駛員: phones have no word for it yet.
+    actor: TeamActor => CrewActor { User Lead; Plugin as Unknown }
     goal_state: CrewGoalState => CrewGoalState { Starting Running Idle Waiting }
     goal_wait: CrewGoalWaitReason => CrewGoalWaitReason {
         NoLead SeatsFull Resting SignedOut NeedsAuthorization Held FolderNotShared ClaudeNotReady
@@ -80,12 +81,13 @@ same! {
     shortage: CrewShortage => CrewShortage { Computer Linux Connections Files }
     question_to: CrewQuestionTo => CrewQuestionTo { Lead You }
     stop: CrewStopReason => CrewStopReason {
-        Quiet Exited Error Refused CannotStart ByLead ByYou Update
+        Quiet Exited Error Refused CannotStart ByLead ByYou Update;
+        ByPlugin as Unknown
     }
     outcome: CrewOutcome => CrewOutcome { Succeeded Failed }
     closed: CrewClosedHow => CrewClosedHow { Merged Accepted Kept Discarded }
     workspace: CrewWorkspace => CrewWorkspace { Own Goal }
-    speaker: CrewSpeaker => CrewSpeaker { You Lead Member }
+    speaker: CrewSpeaker => CrewSpeaker { You Lead Member; Plugin as Unknown }
     history: CrewEventKind => CrewHistoryKind {
         Created Started Resumed Asked Answered Messaged Note Rested Retried Nudged Stopped
         Reported Moved Merged MergeConflict Closed Kept Forked HandedIn Returned Waits Approved
@@ -96,7 +98,8 @@ same! {
     merge_result: CrewMergeResult => CrewMergeResult { Merged Nothing Conflict Refused HandedIn }
     lineup_state: TeamLineupState => CrewLineupState { Pending Applied Dismissed Superseded }
     transcript_speaker: TeamSpeaker => CrewTranscriptSpeaker {
-        Leader User Helper Check Reviewer
+        Leader User Helper Check Reviewer;
+        Plugin as Unknown
     }
     output_stream: TeamOutputStream => CrewOutputStream { Stdout Stderr }
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }

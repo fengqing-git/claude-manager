@@ -22,6 +22,13 @@ use super::keys::{SignatureError, SigningKeys};
 pub(crate) const VERSION: u32 = 1;
 /// Larger than any manifest the server writes.
 const MAX_PAYLOAD: usize = 256 * 1024;
+/// What the store's build machine signs before a package document's JSON bytes.
+pub(crate) const STORE_PACKAGE_PREFIX: &[u8] = b"cm-store-package\n";
+/// The longest package document, in characters of its payload: 2 MiB once decoded.
+pub(crate) const MAX_STORE_PACKAGE_CHARS: usize = 2_796_204;
+/// An Ed25519 signature.
+const SIGNATURE_BYTES: usize = 64;
+const MAX_SIGNATURE_CHARS: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,14 +71,47 @@ impl Signed {
         let payload = decode(&self.payload).ok_or(SignedError::Malformed)?;
         let signature = decode(&self.signature).ok_or(SignedError::Malformed)?;
         keys.verify(&self.key_id, &payload, &signature)?;
-        let value: T = serde_json::from_slice(&payload).map_err(|_| SignedError::Malformed)?;
-        if value.typ() != T::TYP {
-            return Err(SignedError::Kind(value.typ().to_owned()));
+        parse(&payload)
+    }
+
+    /// A package document of the store, checked as [`Self::open_strict`] does with the store's
+    /// keys: its signature covers [`STORE_PACKAGE_PREFIX`] and then the JSON bytes, so no other
+    /// document signed with the same key passes for one.
+    pub(crate) fn open_store_package<T: DeserializeOwned + Versioned>(
+        &self,
+        store_keys: &SigningKeys,
+    ) -> Result<T, SignedError> {
+        self.open_strict(store_keys, STORE_PACKAGE_PREFIX, MAX_STORE_PACKAGE_CHARS)
+    }
+
+    /// The payload of one of the store's documents, checked strictly: at most `max_chars`
+    /// characters (not even decoded otherwise), named by a key among `keys`, in unpadded
+    /// base64url without stray bits, with a 64-byte signature over `prefix` followed by the JSON
+    /// bytes. Only then is the JSON read, exactly as it was signed.
+    pub(crate) fn open_strict<T: DeserializeOwned + Versioned>(
+        &self,
+        keys: &SigningKeys,
+        prefix: &[u8],
+        max_chars: usize,
+    ) -> Result<T, SignedError> {
+        if self.payload.len() > max_chars || self.signature.len() > MAX_SIGNATURE_CHARS {
+            return Err(SignedError::Malformed);
         }
-        match value.version() {
-            VERSION => Ok(value),
-            other => Err(SignedError::Version(other)),
+        if !keys.contains(&self.key_id) {
+            return Err(SignatureError::UnknownKey.into());
         }
+        let malformed = |_| SignedError::Malformed;
+        let json = URL_SAFE_NO_PAD.decode(&self.payload).map_err(malformed)?;
+        let signature = URL_SAFE_NO_PAD.decode(&self.signature).map_err(malformed)?;
+        if signature.len() != SIGNATURE_BYTES {
+            return Err(SignedError::Malformed);
+        }
+        keys.verify(
+            &self.key_id,
+            &[prefix, json.as_slice()].concat(),
+            &signature,
+        )?;
+        parse(&json)
     }
 
     /// Signs `payload` the way the server does. For the development server and tests.
@@ -88,6 +128,35 @@ impl Signed {
             payload: URL_SAFE_NO_PAD.encode(bytes),
             key_id: key_id.to_owned(),
         }
+    }
+
+    /// Signs `json` after `prefix`, as the store's build machine signs packages. For tests.
+    #[cfg(test)]
+    pub(crate) fn sign_prefixed(
+        json: &[u8],
+        prefix: &[u8],
+        key_id: &str,
+        key: &ed25519_dalek::SigningKey,
+    ) -> Self {
+        use ed25519_dalek::Signer;
+        let message = [prefix, json].concat();
+        Self {
+            signature: URL_SAFE_NO_PAD.encode(key.sign(&message).to_bytes()),
+            payload: URL_SAFE_NO_PAD.encode(json),
+            key_id: key_id.to_owned(),
+        }
+    }
+}
+
+/// The JSON of a payload whose signature verified, once it is of the kind and version expected.
+fn parse<T: DeserializeOwned + Versioned>(json: &[u8]) -> Result<T, SignedError> {
+    let value: T = serde_json::from_slice(json).map_err(|_| SignedError::Malformed)?;
+    if value.typ() != T::TYP {
+        return Err(SignedError::Kind(value.typ().to_owned()));
+    }
+    match value.version() {
+        VERSION => Ok(value),
+        other => Err(SignedError::Version(other)),
     }
 }
 
@@ -205,88 +274,5 @@ versioned! {
 }
 
 #[cfg(test)]
-mod tests {
-    use ed25519_dalek::SigningKey;
-
-    use super::*;
-
-    fn plugin() -> MonitorPluginPayload {
-        MonitorPluginPayload {
-            v: VERSION,
-            typ: "monitorPlugin".into(),
-            id: uuid::Uuid::nil(),
-            name: "receiver".into(),
-            sha256: "00".repeat(32),
-            size: 1,
-            hashes: vec!["a".into()],
-            issued_at: Timestamp::now(),
-        }
-    }
-
-    #[test]
-    fn opens_only_what_the_trusted_key_signed() {
-        let key = SigningKey::from_bytes(&[9; 32]);
-        let keys = SigningKeys::single(key.verifying_key().to_bytes()).unwrap();
-        let id = keys.ids()[0].to_owned();
-        let signed = Signed::sign(&plugin(), &id, &key);
-        assert_eq!(
-            signed.open::<MonitorPluginPayload>(&keys).unwrap(),
-            plugin_like(&signed)
-        );
-
-        let mut tampered = signed.clone();
-        let mut changed = plugin_like(&signed);
-        changed.hashes.push("b".into());
-        tampered.payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&changed).unwrap());
-        assert_eq!(
-            tampered.open::<MonitorPluginPayload>(&keys),
-            Err(SignedError::Signature(SignatureError::Mismatch))
-        );
-
-        let other = SigningKey::from_bytes(&[8; 32]);
-        let forged = Signed::sign(&changed, &id, &other);
-        assert!(forged.open::<MonitorPluginPayload>(&keys).is_err());
-        let unknown = Signed {
-            key_id: "other".into(),
-            ..signed.clone()
-        };
-        assert_eq!(
-            unknown.open::<MonitorPluginPayload>(&keys),
-            Err(SignedError::Signature(SignatureError::UnknownKey))
-        );
-        let garbage = Signed {
-            payload: "%%%".into(),
-            ..signed
-        };
-        assert_eq!(
-            garbage.open::<MonitorPluginPayload>(&keys),
-            Err(SignedError::Malformed)
-        );
-    }
-
-    #[test]
-    fn refuses_other_versions_and_kinds() {
-        let key = SigningKey::from_bytes(&[9; 32]);
-        let keys = SigningKeys::single(key.verifying_key().to_bytes()).unwrap();
-        let id = keys.ids()[0].to_owned();
-        let mut payload = plugin();
-        payload.v = 2;
-        let signed = Signed::sign(&payload, &id, &key);
-        assert_eq!(
-            signed.open::<MonitorPluginPayload>(&keys),
-            Err(SignedError::Version(2))
-        );
-        // A pass an older server signs is no other kind of document.
-        let mut payload = plugin();
-        payload.typ = "ticket".into();
-        let signed = Signed::sign(&payload, &id, &key);
-        assert_eq!(
-            signed.open::<MonitorPluginPayload>(&keys),
-            Err(SignedError::Kind("ticket".into()))
-        );
-    }
-
-    fn plugin_like(signed: &Signed) -> MonitorPluginPayload {
-        serde_json::from_slice(&decode(&signed.payload).unwrap()).unwrap()
-    }
-}
+#[path = "signed_tests.rs"]
+mod tests;

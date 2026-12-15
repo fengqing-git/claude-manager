@@ -206,8 +206,9 @@ describe('the box under 駕駛員’s conversation', () => {
     expect(members.map((option) => option.textContent)).toEqual([
       '後端 Codex · 正在做 2/4',
       '前端 Personal · 正在做 1/2',
-      expect.stringMatching(/^介面設計 Work · 休息到 \d/),
-      expect.stringMatching(/^測試 Antigravity · 休息到 \d/),
+      // Rests end 100 minutes from now: after midnight late in the evening, so with the weekday.
+      expect.stringMatching(/^介面設計 Work · 休息到 (週. )?\d{2}:\d{2}$/),
+      expect.stringMatching(/^測試 Antigravity · 休息到 (週. )?\d{2}:\d{2}$/),
       '調研 Gemini · 有空',
       expect.stringMatching(/已暫停$/),
     ]);

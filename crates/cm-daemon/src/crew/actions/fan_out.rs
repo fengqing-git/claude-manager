@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, CrewSpeaker, CrewTask, CrewVariant, CrewWorkspace, MAX_CREW_VARIANTS,
-    MIN_CREW_VARIANTS,
+    ApiError, CrewTask, CrewVariant, CrewWorkspace, MAX_CREW_VARIANTS, MIN_CREW_VARIANTS,
 };
 
+use super::By;
 use super::NewTask;
 use super::variants::group_key;
 use crate::crew::directory::validate::invalid;
@@ -63,7 +63,7 @@ impl Crew {
         self.store
             .call(move |store| store.set_crew_mark(&key, &listed))
             .await?;
-        self.add(drafts, CrewSpeaker::Lead).await?;
+        self.add(drafts, &By::Lead).await?;
         let first = ids
             .first()
             .ok_or_else(|| ApiError::internal("no task was made"))?;

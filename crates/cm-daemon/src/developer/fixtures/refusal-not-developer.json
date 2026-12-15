@@ -1,0 +1,10 @@
+{
+  "status": 403,
+  "body": {
+    "error": {
+      "code": "not_developer",
+      "message": "this member is not a developer",
+      "params": {}
+    }
+  }
+}

@@ -196,6 +196,7 @@ mod tests {
             at: at(hour),
             keeps_worktree: false,
             landed_at: None,
+            plugin: None,
         });
         task
     }

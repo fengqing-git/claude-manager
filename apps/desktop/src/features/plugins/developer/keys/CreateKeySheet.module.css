@@ -1,0 +1,170 @@
+/* ── Making a key ── */
+
+.form {
+  display: grid;
+  gap: 18px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.help {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.help[data-invalid] {
+  color: var(--color-danger);
+}
+
+.help:empty {
+  display: none;
+}
+
+/* The three scopes as one card of rows, each with the line that says what it allows. */
+.scopes {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+  overflow: hidden;
+}
+
+.scope {
+  position: relative;
+  display: flex;
+  width: 100%;
+  padding: 10px 14px;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.scope[data-hovered] {
+  background: var(--color-row-hover, var(--color-fill-hover));
+}
+
+.scope[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.scope + .scope::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 39px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.scope > span:last-child {
+  flex: 1;
+}
+
+.customDays {
+  max-width: 180px;
+  padding-top: 4px;
+}
+
+/* ── The key, once ── */
+
+.created {
+  display: grid;
+  gap: 16px;
+}
+
+.secretBlock {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.secretBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-field);
+  background: var(--color-sheet-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+}
+
+/* Every character in view, broken anywhere, so nothing of the key hides past an edge. */
+.secret {
+  flex: 1;
+  min-width: 0;
+  font: var(--weight-medium) var(--text-code) / 1.55 var(--font-mono);
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  color: var(--color-text);
+}
+
+.secretBox > button {
+  flex: none;
+}
+
+.about {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+/* Where it belongs and where it never does, one line each. */
+.rules {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+}
+
+.rules li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.rules svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+  margin-top: calc((var(--leading-body) - 15px) / 2);
+}
+
+.rules [data-kind="do"] svg {
+  color: var(--color-ok);
+}
+
+.rules [data-kind="dont"] svg {
+  color: var(--color-danger);
+}
+
+.rules code {
+  padding: 1px 5px;
+  border-radius: var(--radius-chip);
+  font-size: 12px;
+  color: var(--color-text);
+  background: var(--color-control);
+}

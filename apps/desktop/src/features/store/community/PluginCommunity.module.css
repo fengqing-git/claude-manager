@@ -1,0 +1,92 @@
+/* Positioned, so the count read out to screen readers stays inside the scrolling page. */
+.block {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.title {
+  font: var(--weight-bold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  letter-spacing: -0.005em;
+  color: var(--color-text);
+}
+
+.count {
+  margin-inline-start: 6px;
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A smaller switch than a page's, as it sorts one block. */
+.sort > label {
+  min-height: 22px;
+  padding: 0 11px;
+  font-size: var(--text-secondary);
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 160px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.statusText {
+  max-width: 40ch;
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px 8px;
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+}
+
+.empty svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.6;
+  color: var(--color-text-tertiary);
+}
+
+.more {
+  justify-self: center;
+  margin-top: 4px;
+}
+
+.moreError {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: var(--text-secondary);
+  color: var(--color-danger);
+}

@@ -26,6 +26,8 @@ export interface RenderOptions {
   path?: string;
   /** A route pattern such as `/accounts/$slot`, for components that read its params. */
   route?: string;
+  /** Pages by route pattern, shown at the `<Outlet />` in `ui`, for a flow across pages. */
+  pages?: Record<string, () => ReactNode>;
   language?: Language;
   connection?: MockConnection;
 }
@@ -55,15 +57,19 @@ export function renderWithProviders(ui: ReactNode, options: RenderOptions = {}) 
   void i18n.changeLanguage(options.language ?? 'zh-TW');
   const connection = options.connection ?? createMockConnection({ live: false, latency: 0 });
   const queryClient = createQueryClient();
-  const { route } = options;
+  const { route, pages = {} } = options;
   const rootRoute = createRootRoute({
     component: () => <Providers>{route ? <Outlet /> : ui}</Providers>,
   });
-  const routeTree = route
-    ? rootRoute.addChildren([
-        createRoute({ getParentRoute: () => rootRoute, path: route, component: () => ui }),
-      ])
-    : rootRoute;
+  const routes = Object.entries(pages).map(([path, page]) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component: page }),
+  );
+  if (route) {
+    routes.unshift(
+      createRoute({ getParentRoute: () => rootRoute, path: route, component: () => ui }),
+    );
+  }
+  const routeTree = routes.length > 0 ? rootRoute.addChildren(routes) : rootRoute;
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [options.path ?? '/'] }),

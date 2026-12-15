@@ -136,6 +136,7 @@ pub struct Conversation {
     launched_model: Option<String>,
     launched_effort: Option<String>,
     is_resumed: bool,
+    /// It reads `/model` once as it starts.
     reads_models: bool,
     /// Claude Code's record holds a past older than anything memory has.
     has_past: bool,

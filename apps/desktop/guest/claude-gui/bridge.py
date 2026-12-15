@@ -99,6 +99,8 @@ WORKTREE_COMMANDS = (
 PLUGIN_TIERS = ("prepend", "user", "append", "builtin")
 WORKTREE_BASES = ("fresh", "head")
 MAX_PLUGIN_VERSION = 32
+# `MAX_PLUGIN_DIRS` in the app: the account-level plugins a session loads at most.
+MAX_ACCOUNT_PLUGINS = 32
 DECISIONS = ("allow", "allow_session", "deny", "terminal")
 # Why the plugin withdraws a request: a stop, its hook's time running out, a failed hook.
 CANCEL_REASONS = ("aborted", "expired", "terminal")
@@ -760,6 +762,22 @@ def install_plugin(files):
     return target
 
 
+def install_account_plugins(given):
+    """The folders of the account-level plugins `init` gave, each written as `install_plugin` writes
+    the app's own; one that cannot be written is left out, and the session starts without it."""
+    folders = []
+    for files in given[:MAX_ACCOUNT_PLUGINS] if isinstance(given, list) else []:
+        if not isinstance(files, dict) or not all(isinstance(text, str) for text in files.values()):
+            continue
+        try:
+            folder = install_plugin(files)
+        except (OSError, ValueError):
+            continue
+        if folder not in folders:
+            folders.append(folder)
+    return folders
+
+
 def marketplace_tree(files):
     """What the marketplace folder holds, as {path: bytes}: its manifest, and the plugin in cm/."""
     tree = {".claude-plugin/marketplace.json": MARKETPLACE_MANIFEST.encode()}
@@ -1020,6 +1038,7 @@ def main():
     ensure_private_base()
     remove_stale()
     plugin = install_plugin(init["files"])
+    account_plugins = install_account_plugins(init.get("accountPlugins"))
     marketplace = install_marketplace(init["files"], MARKETPLACE, run_as_root)
     path = os.path.join(BASE, f"s-{session}.sock")
     rendezvous = os.path.join(BASE, f"s-{session}.json")
@@ -1038,6 +1057,8 @@ def main():
         {
             "type": "ready",
             "pluginDir": None if was_seated else plugin,
+            # Managed settings that seat the app's plugin would refuse these as they would its folder.
+            "pluginDirs": [] if was_seated else account_plugins,
             "rendezvous": rendezvous,
             "cli": cli_version(),
             "marketplace": marketplace,

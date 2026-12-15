@@ -22,7 +22,7 @@ pub(crate) enum Replacement {
 }
 
 pub(crate) fn may_replace(options: &ConnectOptions, busy: bool) -> bool {
-    options.daemon_program.is_some()
+    options.startable_program().is_some()
         && match options.replace {
             Replace::Never => false,
             Replace::WhenIdle => !busy,

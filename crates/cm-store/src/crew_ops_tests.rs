@@ -29,6 +29,7 @@ fn ask(id: &str) -> CrewAskRecord {
         answered_by: None,
         created_at: at(2),
         answered_at: None,
+        plugin: None,
     }
 }
 
@@ -127,12 +128,19 @@ fn asks_are_answered_once() {
     assert_eq!(store.open_crew_asks().unwrap(), [ask("qaaaaa")]);
     assert!(
         store
-            .settle_crew_ask("qaaaaa", "answered", Some("Email"), Some("user"), at(3))
+            .settle_crew_ask(
+                "qaaaaa",
+                "answered",
+                Some("Email"),
+                Some("user"),
+                None,
+                at(3)
+            )
             .unwrap()
     );
     assert!(
         !store
-            .settle_crew_ask("qaaaaa", "dismissed", None, Some("user"), at(4))
+            .settle_crew_ask("qaaaaa", "dismissed", None, Some("user"), None, at(4))
             .unwrap()
     );
     let settled = store.crew_ask("qaaaaa").unwrap().unwrap();
@@ -150,7 +158,7 @@ fn an_open_asks_body_changes_until_it_is_settled() {
     assert!(store.set_crew_ask_body("qaaaaa", body).unwrap());
     assert_eq!(store.crew_ask("qaaaaa").unwrap().unwrap().body, body);
     store
-        .settle_crew_ask("qaaaaa", "dismissed", None, Some("user"), at(3))
+        .settle_crew_ask("qaaaaa", "dismissed", None, Some("user"), None, at(3))
         .unwrap();
     assert!(!store.set_crew_ask_body("qaaaaa", "{}").unwrap());
     assert_eq!(store.crew_ask("qaaaaa").unwrap().unwrap().body, body);
@@ -177,6 +185,7 @@ fn decisions_outlast_commands_and_are_found_by_their_words() {
             answered_by: Some("user".into()),
             created_at: at(second),
             answered_at: Some(at(second + 1)),
+            plugin: None,
             ..ask(id)
         };
     let email = r#"{"text":"Email or SMS?","options":["Email","SMS"]}"#;

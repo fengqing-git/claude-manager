@@ -55,6 +55,18 @@ function Grant-BrowserSandboxRead([string]$Root) {
     Assert-Trusted $browser
 }
 
+# The plugin host's AppContainers must read the program; nothing else of the installation is open
+# to them. A DLL put beside it would be closed to them, so the program could not start there.
+function Grant-PluginHostSandboxRead([string]$Root) {
+    $program = Join-Path $Root 'cm-plugin-host.exe'
+    if (-not (Test-Path -LiteralPath $program -PathType Leaf)) { return }
+    Assert-Trusted $program
+    $icacls = Join-Path ([Environment]::GetFolderPath('System')) 'icacls.exe'
+    & $icacls $program /grant '*S-1-15-2-1:(RX)' /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'The plugin host could not be opened to its sandboxes.' }
+    Assert-Trusted $program
+}
+
 function New-TrustedAcl {
     $acl = [Security.AccessControl.DirectorySecurity]::new()
     $acl.SetOwner($administrators)

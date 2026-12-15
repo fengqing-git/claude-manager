@@ -73,6 +73,10 @@ python3 -I "$root/scripts/xray/build.py" verify "$programs/xray" darwin-arm64
 sign "$programs/cm-browser-launcher"
 codesign --verify --deep --strict "$core"
 sign "$programs/cm-hostctl"
+# cm-plugin builds plugins in developer mode with the developer's own toolchains: no entitlements.
+sign "$programs/cm-plugin"
+# The plugin host turns plugins into machine code: the JIT, and nothing else (docs/plugin-host.md).
+entitled plugin-host "$programs/cm-plugin-host"
 # Node's own signature asks for more than the JIT it needs (debugging and loading foreign
 # libraries among it); it gets only macos/node.entitlements.
 entitled node "$devtools/node"

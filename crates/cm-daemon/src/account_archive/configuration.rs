@@ -5,6 +5,7 @@ use jiff::Timestamp;
 
 use super::error::{ArchiveError, Result};
 use super::format::{self, ArchivedCore, ArchivedProxy, Manifest};
+use crate::proxy_upstream::saved_core;
 
 pub(super) fn collect(
     store: &Store,
@@ -43,13 +44,7 @@ pub(super) fn collect(
                 });
             }
             if !proxy.protocol.is_native() {
-                let stored = secrets
-                    .proxy_core(id)?
-                    .ok_or(ArchiveError::Invalid("proxy settings are missing"))?;
-                let core = std::str::from_utf8(&stored)
-                    .ok()
-                    .and_then(|json| cm_proxy_link::CoreSpec::from_json(json).ok())
-                    .ok_or(ArchiveError::Invalid("proxy settings are invalid"))?;
+                let core = saved_core(secrets, &proxy).map_err(ArchiveError::Proxy)?;
                 return Ok(ArchivedProxy {
                     proxy,
                     credentials: None,

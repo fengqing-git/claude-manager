@@ -8,7 +8,7 @@ import type { WallpaperFit } from "./WallpaperFit";
 export type WallpaperPreferences = { 
 /**
  * Version of `wallpaper.jpg`, absent without a wallpaper. Changed only by
- * `wallpaper.set`, `wallpaper.clear` and `system.reset`.
+ * `wallpaper.set`, `wallpaper.clear` and resetting the app.
  */
 version: string | null, 
 /**

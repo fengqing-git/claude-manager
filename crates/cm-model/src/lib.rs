@@ -19,6 +19,7 @@ mod instance_ref;
 mod launch_options;
 mod login_session;
 mod name;
+pub mod plain_text;
 mod preferences;
 mod profile;
 mod proxy;

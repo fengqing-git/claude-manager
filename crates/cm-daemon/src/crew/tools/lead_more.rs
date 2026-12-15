@@ -3,7 +3,7 @@
 
 use cm_proto::{
     ApiError, ChangeCrewHandIn, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewHandInStep,
-    CrewSpeaker, CrewTaskState, ForkCrewTask, MAX_CREW_BATCH, SendBackCrewReview, TeamActor,
+    CrewTaskState, ForkCrewTask, MAX_CREW_BATCH, SendBackCrewReview, TeamActor,
 };
 use serde_json::{Value, json};
 
@@ -115,7 +115,7 @@ impl Lead<'_> {
                     comments: Vec::new(),
                     note: (!note.is_empty()).then(|| note.to_owned()),
                 },
-                CrewSpeaker::Lead,
+                &By::Lead,
             )
             .await?;
         let next = if view.state == CrewTaskState::Closed {

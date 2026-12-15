@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::condition::{self, Kept, words};
 use super::prepare::Asker;
-use super::{CANCELLED_BY_LEAD, WaitArgs, WatchArgs, ended_already};
+use super::{CANCELLED_BY_LEAD, Canceller, WaitArgs, WatchArgs, ended_already};
 use crate::crew::Crew;
 use crate::crew::board::Hold;
 use crate::crew::board::record::{json as to_json, word};
@@ -156,7 +156,7 @@ impl Crew {
             .await
             .ok_or_else(ended_already)?;
         if ended.task.is_some() {
-            self.tell_cancelled(&ended, why).await;
+            self.tell_cancelled(&ended, why, Canceller::Pilot).await;
         }
         Ok(json!({"cancelled": record.id}))
     }

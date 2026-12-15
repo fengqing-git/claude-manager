@@ -335,15 +335,24 @@ impl ChatHosts {
         Ok(view)
     }
 
-    /// The person's chats and the crew's members are counted apart, so that neither fills up the
-    /// other's room.
+    /// The person's chats, the crew's members and plugins' conversations are counted apart, so
+    /// that none fills up another's room.
     fn check_room(&self, record: &ChatRecord) -> Result<(), ApiError> {
+        let is_plugins = crate::chat::plugin_chats::is_plugins;
         if team_owned::is_members(record) {
             if self.member_room() == 0 {
                 return Err(team_owned::members_full());
             }
+        } else if is_plugins(record) {
+            if self.count(is_plugins) >= crate::chat::plugin_chats::MAX_PLUGIN_HOSTS {
+                return Err(ApiError::new(
+                    ErrorCode::Busy,
+                    "plugins keep as many conversations as they may now",
+                ));
+            }
         } else if !team_owned::is_teams(record)
-            && self.count(|record| !team_owned::is_teams(record)) >= MAX_CHAT_HOSTS
+            && self.count(|record| !team_owned::is_teams(record) && !is_plugins(record))
+                >= MAX_CHAT_HOSTS
         {
             return Err(ApiError::new(
                 ErrorCode::Busy,

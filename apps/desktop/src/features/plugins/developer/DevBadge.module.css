@@ -1,0 +1,46 @@
+/*
+ * The developer badges' shape and size, in a colour none of them has; the dashed edge reads as
+ * "not from the store" without colour. Ink keeps at least 5.3:1 on the content area and sheets.
+ */
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border: 1px dashed light-dark(rgb(176 92 8 / 0.55), rgb(255 166 77 / 0.55));
+  border-radius: var(--radius-chip);
+  font: var(--weight-semibold) 12px / 1 var(--font-ui);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: light-dark(#8a4300, #ffb066);
+  background: light-dark(rgb(255 149 0 / 0.11), rgb(255 159 10 / 0.14));
+}
+
+.badge svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.1;
+}
+
+.badge[data-size="medium"] {
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  font-size: 13px;
+}
+
+.badge[data-size="medium"] svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+@media (prefers-contrast: more) {
+  .badge {
+    border-style: solid;
+    border-color: currentColor;
+  }
+}

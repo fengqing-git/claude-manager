@@ -417,6 +417,11 @@ impl RunnerHandle {
         self.read(|reply| Message::Seen { reply }).await
     }
 
+    /// See [`super::runners::Runner::take_from_plugin`].
+    pub(crate) async fn take_from_plugin(&self) -> Result<(), RunnerGone> {
+        self.read(|reply| Message::TakenFromPlugin { reply }).await
+    }
+
     /// The messages that have not gone in yet, whole, oldest first: the one going in until its
     /// Enter, then the queue (a rebuilt runner's, the queue it took back).
     pub(crate) async fn waiting(
@@ -435,6 +440,11 @@ impl RunnerHandle {
     /// its host gone, or a rebuild given up and that runner let go too.
     pub(crate) async fn finished(&self) {
         self.shared.finished().cancelled().await;
+    }
+
+    /// Whether [`Self::finished`] has resolved.
+    pub(crate) fn is_finished(&self) -> bool {
+        self.shared.finished().is_cancelled()
     }
 
     /// Makes the runner now fail as a test asks.

@@ -199,5 +199,18 @@
   "cm.team-task:job": "タスクの ID",
   "cm.team-task:token": "この実行のトークン",
   "cm.create:claude_version": "アカウントで固定する Claude Code のバージョン（例：2.1.325、2.1.325 以降）。このバージョンをインストールし、自動では更新しません。latest は最新版に追従し、Claude Code が自動で更新します（既定）。変更は次にアカウントを起動したときに適用されます",
-  "cm.edit:claude_version": "アカウントで固定する Claude Code のバージョン（例：2.1.325、2.1.325 以降）。このバージョンをインストールし、自動では更新しません。latest は最新版に追従し、Claude Code が自動で更新します（既定）。変更は次にアカウントを起動したときに適用されます"
+  "cm.edit:claude_version": "アカウントで固定する Claude Code のバージョン（例：2.1.325、2.1.325 以降）。このバージョンをインストールし、自動では更新しません。latest は最新版に追従し、Claude Code が自動で更新します（既定）。変更は次にアカウントを起動したときに適用されます",
+  "cm.plugins": "プラグインストアのプラグインを管理",
+  "cm.plugins.list": "このコンピュータにインストールしたプラグインと、最近 7 日以内に削除したプラグインを一覧表示",
+  "cm.plugins.list:json": "表ではなく JSON で出力",
+  "cm.plugins.install": "ストアのプラグインが行うことを表示してから、インストール",
+  "cm.plugins.install:slug": "プラグインの slug。ストアでの短い名前。例：weather-helper",
+  "cm.plugins.install:accounts": "アカウント単位のプラグインをインストールするアカウント（名前、番号、claudeN コマンド、または ID）。繰り返して複数指定可",
+  "cm.plugins.install:yes": "確認せずにインストール",
+  "cm.plugins.uninstall": "プラグインを停止して削除。データは 7 日間保持される",
+  "cm.plugins.uninstall:plugin": "プラグインの slug または ID",
+  "cm.plugins.mcp": "開発中のプラグイン用の開発者ツールを、標準入出力で Claude Code に提供：claude mcp add cm-plugins -- cm plugins mcp",
+  "cm.plugins.logs": "プラグインの最新のログを表示",
+  "cm.plugins.logs:plugin": "プラグインの slug または ID",
+  "cm.plugins.logs:lines": "表示する最近の行数。最大 1000 行。指定しない場合は 200 行"
 }

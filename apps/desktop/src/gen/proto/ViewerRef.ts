@@ -5,8 +5,8 @@
  */
 export type ViewerRef = { 
 /**
- * The daemon's id for it: a desktop window's place (`chat.watch`'s answer), or a paired
- * phone's id (`chat.hello`'s answer). Opaque; compare it, never show it.
+ * The daemon's id for it: a desktop window's place, or a paired phone's id. Opaque; compare
+ * it, never show it.
  */
 id: string, 
 /**

@@ -425,7 +425,7 @@ async fn ended_and_older_tasks_are_closed() {
         assert!(goal.is_archived);
         assert_eq!(goal.title, "舊協作紀錄");
         let refused = crew
-            .send(id, cm_proto::CrewSpeaker::You, "go on", &[], false)
+            .send(id, &crate::crew::actions::By::You, "go on", &[], false)
             .await
             .unwrap_err();
         assert!(refused.message.contains("only be read"));

@@ -1,0 +1,111 @@
+.page {
+  display: grid;
+  gap: 24px;
+  padding-bottom: 40px;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 328px;
+  /* The last row takes what the side column needs beyond the main one, below everything. */
+  grid-template-rows: auto 1fr;
+  column-gap: 36px;
+  row-gap: 32px;
+  align-items: start;
+  margin-top: 8px;
+}
+
+.main {
+  display: grid;
+  grid-column: 1;
+  grid-row: 1;
+  gap: 32px;
+  min-width: 0;
+}
+
+.side {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: 20px;
+  min-width: 0;
+}
+
+.side[data-sticky] {
+  position: sticky;
+  top: 8px;
+}
+
+.community {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+
+.community:empty {
+  display: none;
+}
+
+@container page (width < 860px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .main,
+  .side,
+  .community {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .side[data-sticky] {
+    position: static;
+  }
+
+  .side {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    align-items: start;
+    gap: 20px 24px;
+  }
+}
+
+/* While the page comes: the head is already there, the rest in outline. */
+.skeleton {
+  display: grid;
+  gap: 24px;
+  animation: var(--motion-fade-in);
+  animation-delay: 120ms;
+}
+
+.skeletonFacts {
+  display: block;
+  height: 76px;
+  border-block: 1px solid var(--color-separator);
+}
+
+.skeletonShots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.skeletonShots > span {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-list);
+  background: var(--color-control);
+}
+
+.skeletonLine {
+  display: block;
+  width: min(560px, 80%);
+  height: 11px;
+  border-radius: 5.5px;
+  background: var(--color-control);
+  opacity: 0.7;
+}
+
+.skeletonLine[data-short] {
+  width: min(360px, 52%);
+  margin-top: -12px;
+}

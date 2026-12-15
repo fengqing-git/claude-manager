@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { crewIds, goalIds } from '@/ipc/mock/crew';
+import { crewIds, goalIds, latestMockCrew } from '@/ipc/mock/crew';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { crewMock, resetCrew, useSampleProject } from '../lineup/testKit';
 import { DecisionsEntry } from './DecisionsEntry';
@@ -55,6 +55,32 @@ describe('決定紀錄', () => {
     await view.user.clear(within(sheet).getByRole('searchbox', { name: '搜尋問題或回答' }));
     await view.user.type(within(sheet).getByRole('searchbox', { name: '搜尋問題或回答' }), '沒有');
     expect(await within(sheet).findByText('沒有含「沒有」的紀錄')).toBeInTheDocument();
+    view.unmount();
+  });
+
+  it('names the plugin that settled one, never the person', async () => {
+    const { connection } = crewMock();
+    const at = new Date().toISOString();
+    latestMockCrew()?.decisions.unshift({
+      id: 'kd0004',
+      goal: goalIds.scroll,
+      title: '',
+      kind: 'report',
+      text: '預覽圖改成捲完才載入。',
+      by: 'plugin',
+      plugin: { id: 'p1', slug: 'tidy', name: 'Tidy' },
+      askedAt: at,
+      at,
+    });
+    const view = renderWithProviders(
+      <DecisionsSheet project={crewIds.app} goal={goalIds.scroll} isOpen onOpenChange={() => {}} />,
+      { connection, path: '/team', route: '/team' },
+    );
+    const sheet = await screen.findByRole('dialog', { name: '決定紀錄' });
+    const row = (await within(sheet).findByText('預覽圖改成捲完才載入。')).closest('li');
+    expect(row).toHaveTextContent('插件「Tidy」看過了');
+    expect(row).not.toHaveTextContent('你看過了');
+    expect(rowsOf(sheet)[1]).toHaveTextContent('你回答了');
     view.unmount();
   });
 

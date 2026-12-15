@@ -1,0 +1,83 @@
+/* A glass capsule like the toolbar's actions beside it. */
+.capsule {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-capsule);
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  outline: none;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.button[data-hovered],
+.button[data-pressed] {
+  background: var(--color-control);
+}
+
+.button[data-pressed] {
+  transform: scale(calc(1 - 0.025 * var(--motion-scale)));
+}
+
+.button[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* 360 px wide; the page decides its height within the place's limits. */
+.popover {
+  width: 360px;
+  max-width: min(360px, calc(100vw - 24px));
+  overflow: hidden;
+}
+
+/* The app names whose page this is, on the popover's glass; the page sits in an opaque well. */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px 9px;
+}
+
+.title {
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.owner {
+  flex: 0 1 auto;
+  max-width: 45%;
+  margin-left: auto;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.body {
+  display: grid;
+  min-height: 0;
+  background: var(--color-content);
+  box-shadow: inset 0 0.5px 0 var(--color-separator);
+}

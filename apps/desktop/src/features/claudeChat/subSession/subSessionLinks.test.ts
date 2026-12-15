@@ -78,9 +78,9 @@ describe('the link to the parent across launches', () => {
 
 describe('a sub-session put back nested after its page loaded again', () => {
   /** The window's tabs as the background service gave them back: nested, without titles. */
-  function putBack(): { parent: string; child: string } {
+  function putBack(title = 'Fix login'): { parent: string; child: string } {
     followSubSessions();
-    keepLink(CHILD, { parent: PARENT, title: 'Fix login', at: 1 });
+    keepLink(CHILD, { parent: PARENT, title, at: 1 });
     const parent = terminal().openTab(1, 'claude', '/work/app', { chat: true });
     const child = terminal().openTab(1, 'claude', '/work/app', { chat: true, parent });
     return { parent, child };
@@ -93,6 +93,13 @@ describe('a sub-session put back nested after its page loaded again', () => {
     sessionIn(parent, PARENT);
     expect(useSubSessionStore.getState().titles[child]).toBe('Fix login');
     expect(useSubSessionStore.getState().links[CHILD]?.title).toBe('Fix login');
+  });
+
+  it('gets none from a link that only holds its folder’s name', () => {
+    const { parent, child } = putBack('app');
+    sessionIn(child, CHILD);
+    sessionIn(parent, PARENT);
+    expect(useSubSessionStore.getState().titles[child]).toBeUndefined();
   });
 
   it('keeps its title when both sessions are heard at once, the parent first', () => {

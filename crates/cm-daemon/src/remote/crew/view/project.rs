@@ -137,6 +137,8 @@ fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
         note,
         engine,
         is_held,
+        // Phones have no word yet for the plugin that holds it: they show it held.
+        held_by: _,
         spec_template,
         handbook_sections,
     } = member;

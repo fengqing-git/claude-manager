@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/desktop/src-tauri"]
-exclude = ["vendor"]
+exclude = ["vendor", "sdk"]
 
 [workspace.package]
-version = "0.1.59"
+version = "0.1.60"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -50,6 +50,8 @@ cm-patch = { path = "crates/cm-patch" }
 cm-chat = { path = "crates/cm-chat" }
 cm-remote = { path = "crates/cm-remote" }
 cm-crew-news = { path = "crates/cm-crew-news" }
+cm-plugin-channel = { path = "crates/cm-plugin-channel" }
+cm-plugin-cli = { path = "crates/cm-plugin-cli" }
 
 # Async runtime and I/O
 tokio = "1.53.3"

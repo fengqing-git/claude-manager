@@ -8,8 +8,8 @@ use super::http::{Call, Reply};
 use super::session::{self, Caller};
 use super::state::State;
 use super::{
-    Shared, accounts, deliveries, feedback, mailbox_proxies, monitoring, options, page_uploads,
-    pages, passkeys, plugins, profile, releases, turnstile, web_sign_in,
+    Shared, accounts, deliveries, developers, feedback, mailbox_proxies, monitoring, options,
+    page_uploads, pages, passkeys, plugins, profile, releases, turnstile, web_sign_in,
 };
 use crate::auth::signed::{ManifestPayload, Signed, VERSION};
 use crate::auth::wire::{
@@ -272,6 +272,22 @@ pub(super) fn handle(shared: &Shared, call: &Call) -> Result<Reply, Failure> {
             let caller = caller(state, call)?;
             pages::delete(state, &caller.user_id, id)
         }
+        (&Method::GET, ["v1", "developer", "me"]) => {
+            let caller = caller(state, call)?;
+            developers::me(state, &caller.user_id)
+        }
+        (&Method::GET, ["v1", "developer", "applications", "me"]) => {
+            let caller = caller(state, call)?;
+            developers::application(state, &caller.user_id)
+        }
+        (&Method::POST, ["v1", "developer", "applications"]) => {
+            let caller = caller(state, call)?;
+            developers::apply(state, &caller.user_id, call)
+        }
+        (&Method::GET, ["v1", "store", "status"]) => {
+            caller(state, call)?;
+            Reply::json(&serde_json::json!({ "open": state.store_open }))
+        }
 
         (_, segments) if is_route(segments) => {
             Err(Failure::invalid("method not allowed").with_status(StatusCode::METHOD_NOT_ALLOWED))
@@ -329,5 +345,8 @@ fn is_route(segments: &[&str]) -> bool {
             | ["v1", "me", "avatar"]
             | ["v1", "avatars", _]
             | ["v1", "accounts", _]
+            | ["v1", "developer", "me" | "applications"]
+            | ["v1", "developer", "applications", "me"]
+            | ["v1", "store", "status"]
     )
 }

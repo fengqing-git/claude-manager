@@ -64,8 +64,8 @@ impl State {
 impl Crew {
     /// Whether the merge waits for the person instead of handing the task in: 駕駛員's, of a task
     /// it could merge, in a project that hands work in and asks before landing.
-    pub(in crate::crew) fn asks_before_hand_in(&self, id: &str, by: By) -> bool {
-        if by != By::Lead {
+    pub(in crate::crew) fn asks_before_hand_in(&self, id: &str, by: &By) -> bool {
+        if *by != By::Lead {
             return false;
         }
         let state = self.state();

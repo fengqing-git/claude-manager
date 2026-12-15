@@ -69,8 +69,12 @@ impl Leads {
 
     /// Makes sure the goal's task runs, and waits until it decided who runs it.
     async fn settle(&self, goal: &LeadGoal) {
+        self.settle_for(goal, By::Person).await;
+    }
+
+    async fn settle_for(&self, goal: &LeadGoal, by: By) {
         let (reply, settled) = oneshot::channel();
-        self.ensure_slot(goal, Some(reply), By::Person);
+        self.ensure_slot(goal, Some(reply), by);
         let _ = tokio::time::timeout(SETTLE_WAIT, settled).await;
     }
 
@@ -150,6 +154,28 @@ impl LeadSteps for Leads {
                 self.let_news(&goal.id).await;
                 self.settle(&goal).await;
             }
+            Ok(())
+        }
+        .boxed()
+    }
+
+    fn open_for_plugin<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>> {
+        async move {
+            let goal = self.known(goal)?;
+            if goal.is_archived {
+                return Ok(());
+            }
+            if self.guard.is_held(&goal.id) {
+                return Err(crate::crew::asker::only_the_persons(
+                    "opens a goal they stopped again: its news waits for them",
+                ));
+            }
+            for lead in self.core.leads(&goal.project).iter().filter_map(Lead::of) {
+                for is_second in [false, true] {
+                    self.book.forget_unavailable((lead.account, is_second));
+                }
+            }
+            self.settle_for(&goal, By::Itself).await;
             Ok(())
         }
         .boxed()

@@ -87,9 +87,11 @@ pub(crate) fn worker_from(worker: &CrewWorkerRef) -> Option<TeamMemberRef> {
 }
 
 pub(crate) fn pause(state: TeamsPauseState) -> CrewPause {
+    // Phones have no word yet for the plugin that paused it.
     let TeamsPauseState {
         paused,
         since,
+        plugin: _,
         held,
         waiting,
     } = state;

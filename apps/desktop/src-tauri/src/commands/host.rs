@@ -27,6 +27,8 @@ const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_IMAGE_NAME_BYTES: usize = 100;
 const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
+/// The pictures the store takes as a developer's avatar.
+const AVATAR_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const IMAGE_NAME_HEADER: &str = "x-file-name";
 
 /// Panes of System Settings the interface sends people to.
@@ -101,6 +103,14 @@ pub(crate) async fn ssh_key_pick(app: AppHandle) -> Result<Option<String>, ApiEr
             dialog = dialog.set_directory(keys);
         }
     }
+    choose(|done| dialog.pick_file(done)).await
+}
+
+/// A picture for the developer's profile. Only the path comes back; the daemon reads the file
+/// and checks it before anything is sent.
+#[tauri::command]
+pub(crate) async fn avatar_pick(app: AppHandle) -> Result<Option<String>, ApiError> {
+    let dialog = dialog(&app).add_filter("PNG, JPEG, WebP", &AVATAR_EXTENSIONS);
     choose(|done| dialog.pick_file(done)).await
 }
 
@@ -299,6 +309,8 @@ pub(crate) fn renew_login_item(app: &AppHandle) {
 
 #[tauri::command]
 pub(crate) async fn autostart_set(app: AppHandle, enabled: bool) -> Result<(), ApiError> {
+    // A login item would open the app without the settings that lead it to the other computer.
+    crate::link::refuse_if_remote(&app, "opening the app at login")?;
     let outcome = tokio::task::spawn_blocking(move || {
         let login_item = app.autolaunch();
         if enabled {

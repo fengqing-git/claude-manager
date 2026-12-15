@@ -83,6 +83,10 @@ pub(crate) struct LaunchChoice {
     /// moves to another sign-in by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last_engine: Option<ClaudeEngine>,
+    /// A plugin opened it: its `claude` only reads, whatever else this asks for, for as long as
+    /// it runs and whoever takes it over (`crate::chat::plugin_tier`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) plugin: Option<crate::chat::plugin_tier::PluginLaunch>,
 }
 
 /// An image of a waiting message, kept in the host's `images/`.

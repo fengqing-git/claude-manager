@@ -184,6 +184,7 @@ mod tests {
         let mode = launch_mode(desktop_mode);
         let ready = Ready {
             plugin_dir: None,
+            plugin_dirs: Vec::new(),
             rendezvous: "r".into(),
             cli: Some("2.1.332".into()),
             marketplace: None,

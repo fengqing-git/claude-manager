@@ -27,6 +27,8 @@ import { MockAgents } from './crew/agents';
 import { leadChatsOf } from './crew/leadChats';
 import { MockDeliveries } from './deliveries';
 import { desktopAppModeFromUrl, MockDesktopApp } from './desktopApp';
+import { devModeFromUrl, MockDeveloper } from './developer';
+import { MockDeveloperAccount } from './developerAccount';
 import { MockEngines } from './engines';
 import { feedbackHandlers } from './feedback';
 import { createInitialState, ids } from './fixtures';
@@ -40,6 +42,10 @@ import { tailLogs } from './logs';
 import { mcpHandlers } from './mcp';
 import { MockPhoneChats, phoneChatFromUrl } from './phoneChats';
 import { MockPhoneTerminals, phoneTerminalFromUrl } from './phoneTerminals';
+import { MockPluginChats, pluginChatFromUrl } from './pluginChats';
+import { pluginFrameHandlers } from './pluginFrames';
+import { pluginNoticesPreviewFromUrl, previewPluginNotices } from './pluginNotices';
+import { MockPlugins, pluginsModeFromUrl } from './plugins';
 import { portHandlers } from './ports';
 import { reportProxyHealth } from './proxyChecks';
 import { proxyHandlers } from './proxyHandlers';
@@ -50,6 +56,8 @@ import { MockSharePages, sharePagesMode } from './sharePages';
 import { shortcutHandlers } from './shortcuts';
 import { sshAccessHandlers } from './sshAccess';
 import { MockSshServers } from './sshServers';
+import { communityModeOf, MockStore, storeFlagsFromUrl } from './store';
+import { communityModeFromUrl, MockStoreCommunity } from './storeCommunity';
 import { systemHandlers } from './systemHandlers';
 import { attachTerminal } from './terminal';
 import { MockTraffic } from './traffic';
@@ -154,6 +162,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     browserTestMode: options.browserTestMode ?? false,
     sampleConversations: options.sampleConversations ?? options.live ?? true,
     phoneChat: options.phoneChat ?? phoneChatFromUrl(),
+    pluginChat: options.pluginChat ?? pluginChatFromUrl(),
     guestBrowser: options.guestBrowser ?? guestBrowserFromUrl(),
   });
   const traffic = new MockTraffic(runtime);
@@ -208,7 +217,31 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     runtime.options.phoneChat ?? 'off',
     () => host.appVersion,
   );
+  const pluginChats = new MockPluginChats(
+    runtime,
+    runtime.options.pluginChat ?? 'off',
+    () => host.appVersion,
+  );
   const streams = new AppStreams();
+  // One list of installed plugins for the store and the installed page alike; the store's counts
+  // are the community's.
+  const storeFlags = storeFlagsFromUrl();
+  const plugins = new MockPlugins(runtime, storeFlags.has('none') ? 'empty' : pluginsModeFromUrl());
+  const developer = new MockDeveloper(runtime, plugins, devModeFromUrl(), () =>
+    Boolean(auth.status().user),
+  );
+  const developerAccount = new MockDeveloperAccount(runtime, {
+    access: developer.storeAccess,
+    recheck: (access) => developer.setAccess(access),
+    isStoreOpen: () => !storeFlags.has('closed'),
+  });
+  const community = new MockStoreCommunity(
+    () => runtime.now(),
+    () => Boolean(auth.status().user),
+    communityModeOf(storeFlags) ?? communityModeFromUrl(),
+    (slug) => plugins.wasInstalled(slug),
+  );
+  const store = new MockStore(runtime, plugins, community, storeFlags);
   const system = systemHandlers(runtime, lifecycle, () => chatHosts.removeAccount(null));
   const voice = new MockVoice(runtime);
   const handlers = {
@@ -253,8 +286,15 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...updates.handlers(),
     ...chatHelloHandlers(),
     ...tabChats.handlers(),
+    ...plugins.handlers(),
+    ...developer.handlers(),
+    ...developerAccount.handlers(),
+    ...community.handlers(),
+    ...store.handlers(),
+    ...pluginFrameHandlers(runtime),
   } as Partial<Record<MethodName, AnyHandler>>;
   Object.assign(handlers, phoneChats.handlers({ ...handlers }));
+  Object.assign(handlers, pluginChats.handlers({ ...handlers }));
   const leadChats = leadChatsOf(runtime);
   Object.assign(handlers, leadChats.handlers({ ...handlers }));
 
@@ -296,9 +336,11 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
       chatHosts.startHeld(params, slot, terminalHandlers),
     attachChatHost: (params, terminalHandlers) =>
       leadChats.attachTerminal(params.host, terminalHandlers) ??
+      pluginChats.attachTerminal(params.host, terminalHandlers) ??
       chatHosts.attach(params, terminalHandlers),
     watchChat: (params, watchHandlers) =>
       leadChats.watch(params, watchHandlers) ??
+      pluginChats.watch(params, watchHandlers) ??
       tabChats.watch(params, watchHandlers) ??
       missingWatch(runtime, params, watchHandlers),
     tailLogs: (params, onLine) => tailLogs(runtime, params, onLine),
@@ -342,6 +384,10 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   );
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));
+  const noticesPreview = pluginNoticesPreviewFromUrl();
+  if (noticesPreview) {
+    previewPluginNotices(runtime, noticesPreview, () => client.call('plugin.list', null));
+  }
   if (runtime.options.live) {
     startLife(runtime, lifecycle);
     traffic.start();

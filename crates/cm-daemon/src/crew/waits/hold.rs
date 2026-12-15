@@ -9,8 +9,8 @@ use cm_proto::{
 use cm_store::{CrewMessageRecord, CrewWatchRecord};
 use jiff::Timestamp;
 
+use super::Canceller;
 use super::condition::{self, Kept, words};
-use super::{CANCELLED_BY_LEAD, CANCELLED_BY_PERSON};
 use crate::crew::Crew;
 use crate::crew::asks::notice::not_a_notice;
 use crate::crew::board::record::word;
@@ -235,16 +235,16 @@ impl Crew {
         self.go_on(task, &watch.id, text, history).await;
     }
 
-    /// A watch the person, or for a member's the lead, cancelled (`why`): its member goes on,
-    /// or the lead hears of its own.
-    pub(super) async fn tell_cancelled(&self, watch: &CrewWatch, why: &str) {
+    /// A watch the person or a plugin, or for a member's the lead, cancelled (`why`): its member
+    /// goes on, or the lead hears of its own.
+    pub(super) async fn tell_cancelled(&self, watch: &CrewWatch, why: &str, by: Canceller<'_>) {
         let what = words(&watch.condition);
         match &watch.task {
             Some(task) => {
-                let who = if why == CANCELLED_BY_LEAD {
-                    "the pilot"
-                } else {
-                    "the person"
+                let who = match by {
+                    Canceller::Pilot => "the pilot",
+                    Canceller::Person => "the person",
+                    Canceller::Plugin(who) => who,
                 };
                 let text = format!(
                     "Claude Manager: {who} cancelled your wait for {}. Go on without it, or ask \
@@ -254,13 +254,18 @@ impl Crew {
                 self.go_on(task, &watch.id, text, why.to_owned()).await;
             }
             None => {
+                let plugin = match by {
+                    Canceller::Plugin(who) => Some(who.to_owned()),
+                    Canceller::Person | Canceller::Pilot => None,
+                };
                 let news = News::Watch {
                     watch: watch.id.clone(),
                     what,
                     met: false,
                     is_cancelled: true,
-                    detail: Some(format!("{CANCELLED_BY_PERSON}; its time had not run out")),
+                    detail: Some(format!("{why}; its time had not run out")),
                     note: watch.note.clone(),
+                    plugin,
                 };
                 self.tell(&watch.goal, news, true).await;
             }
@@ -317,6 +322,7 @@ impl Crew {
                 text,
                 images: Vec::new(),
                 id: Some(message),
+                plugin: None,
             };
             self.record_items(task, vec![item]);
         }

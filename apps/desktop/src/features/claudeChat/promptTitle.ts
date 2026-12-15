@@ -1,9 +1,10 @@
 // A conversation's automatic title from its first message: the words the person typed, not the
 // wrappers around them. Claude Code wraps pasted text in <pasted_content>, slash commands and
 // shell input in tags of their own, and adds reminders and image markers; Claude Manager adds a
-// note about attached files. None of that names the conversation, and an attached file's path
-// counts only as the file's name. guest/claude-gui/history.py follows the same rules for past
-// sessions.
+// note about attached files, and marks a plugin's words as the plugin's. None of that names the
+// conversation, and an attached file's path counts only as the file's name.
+// guest/claude-gui/history.py follows the same rules for past sessions.
+import { beginsAsPluginWords, pluginWords } from '@/features/plugins/pluginWords';
 import { SENT_FILE } from './attachmentNote';
 
 /** The longest title kept; the panel cuts it shorter to fit. */
@@ -79,6 +80,10 @@ function firstLine(text: string, isTyped: boolean, fileNames: string[]): string 
  * else the first line of what was pasted, else the name of the first file attached.
  */
 export function promptTitle(text: string): PromptTitle {
+  // A conversation a plugin opened goes by what the plugin said, never by its marks.
+  const said = pluginWords(text);
+  if (said) return promptTitle(said.text);
+  if (beginsAsPluginWords(text)) return { title: null, isPasteOnly: false };
   const pasted: string[] = [];
   const fileNames: string[] = [];
   // A title needs only the start; the tag patterns would rescan a huge paste for every tag.

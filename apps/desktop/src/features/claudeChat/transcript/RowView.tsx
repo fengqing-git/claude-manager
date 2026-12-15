@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react';
+import { pluginWords } from '@/features/plugins/pluginWords';
 import { splitAttachedFiles } from '../attachmentNote';
 import { MessageActions } from '../branch/MessageActions';
 import { ChatFiles } from '../ChatFiles';
@@ -23,6 +24,7 @@ import { ToolGroup } from '../ToolGroup';
 import { TaskLine } from '../tasks/TaskLine';
 import { TaskResultRow } from '../tasks/TaskResultRow';
 import { WorktreeRow } from '../worktree/WorktreeRow';
+import { PluginSaid } from './PluginSaid';
 import type { Row } from './rows';
 import { CommandRow, NoticeRow } from './SystemRows';
 
@@ -123,6 +125,7 @@ export const RowView = memo(function RowView({
   onShowTerminal,
   isOpening = false,
 }: RowViewProps) {
+  const fromPlugin = row.kind === 'user' ? pluginWords(row.text) : null;
   switch (row.kind) {
     case 'user':
       // What sub-sessions reported back was not written by the person: no bubble of theirs.
@@ -137,6 +140,8 @@ export const RowView = memo(function RowView({
           />
         );
       }
+      // A plugin's words are the plugin's, under its name.
+      if (fromPlugin) return <PluginSaid tabId={tabId} id={row.id} said={fromPlugin} />;
       // News of the conversation's tasks is the app's, as reports are.
       if (isNews(row.text)) return <NewsRow id={row.id} text={row.text} />;
       if (hasLeadNote(row.text)) {

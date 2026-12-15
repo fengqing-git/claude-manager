@@ -1,0 +1,107 @@
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: var(--page-header-height);
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: var(--control);
+  margin-inline-start: -10px;
+  padding-inline: 8px 12px;
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) 13px / 1 var(--font-ui);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.back[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.back[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.back svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.1;
+}
+
+.mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition:
+    opacity var(--duration-short) var(--ease),
+    transform var(--duration-panel) var(--ease-out);
+}
+
+.mini[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+.rule {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--color-separator);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  color: var(--color-text);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--duration-short) var(--ease),
+    transform var(--duration-panel) var(--ease-out);
+}
+
+.actions[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini,
+  .actions {
+    transform: none;
+  }
+}

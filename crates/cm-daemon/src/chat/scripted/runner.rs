@@ -36,6 +36,8 @@ pub(super) struct Engine {
     pub(super) stuck: Option<crate::chat::handle::ClaudeStuck>,
     /// What its terminal showed as it ended before `hello`, as a test says.
     pub(super) last_words: Option<String>,
+    /// Why its `claude` was refused, as a test says.
+    pub(super) refused: Option<cm_proto::ErrorCode>,
 }
 
 pub(super) struct Scripted {
@@ -52,6 +54,10 @@ pub(super) struct Scripted {
     pub(super) next_ask: AtomicU64,
     pub(super) bytes: AtomicUsize,
     pub(super) sheds: AtomicUsize,
+    /// As D's runner: the person sent something in a plugin's conversation.
+    pub(super) is_taken_over: std::sync::atomic::AtomicBool,
+    /// Lines the bridge writes just as the next page of items is read, as a test says.
+    pub(super) at_next_read: Mutex<Vec<Value>>,
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -85,13 +91,13 @@ impl Scripted {
                 model: config.launch.model.clone(),
                 effort: config.launch.effort.clone(),
                 is_resumed: config.start.is_resumed(),
-                reads_models: config.owned.is_none(),
                 is_fork,
                 request_prefix: "s".to_owned(),
                 person: config
                     .owned
                     .as_ref()
                     .map_or_else(Default::default, |owned| owned.person),
+                reads_models: config.owned.is_none() && config.launch.plugin.is_none(),
             },
         );
         let stand_in = is_fork.then(|| chat.clone());
@@ -111,7 +117,11 @@ impl Scripted {
             parent: config.parent.clone(),
             is_unseen: false,
             ended: None,
-            running: crate::chat::runners::LaunchChoice::default(),
+            // As D's runner: a plugin's conversation says so from its start.
+            running: crate::chat::runners::LaunchChoice {
+                plugin: config.launch.plugin.clone(),
+                ..crate::chat::runners::LaunchChoice::default()
+            },
             refused: None,
             tasks: Vec::new(),
             updated_at: Timestamp::now(),
@@ -130,6 +140,7 @@ impl Scripted {
                 desktop_keys: Remembered::default(),
                 stuck: None,
                 last_words: None,
+                refused: None,
             }),
             status: watch::channel(status).0,
             events: broadcast::channel(SUBSCRIBERS_BEHIND).0,
@@ -139,6 +150,8 @@ impl Scripted {
             next_ask: AtomicU64::new(1),
             bytes: AtomicUsize::new(0),
             sheds: AtomicUsize::new(0),
+            is_taken_over: std::sync::atomic::AtomicBool::new(false),
+            at_next_read: Mutex::default(),
         });
         scripted.take(&mut lock(&scripted.engine), effects, true);
         scripted.watch_host();
@@ -181,7 +194,34 @@ impl Scripted {
         self.refresh(&lock(&self.engine));
     }
 
+    /// The plugin's launch as it stands, taken over or not.
+    pub(super) fn plugin_launch(&self) -> Option<crate::chat::plugin_tier::PluginLaunch> {
+        let mut launch = self.config.launch.plugin.clone()?;
+        launch.is_taken_over = self.is_taken_over.load(std::sync::atomic::Ordering::SeqCst);
+        Some(launch)
+    }
+
+    /// See [`crate::chat::runners::Runner::take_from_plugin`].
+    pub(super) fn take_from_plugin(&self) {
+        if self.config.launch.plugin.is_some() {
+            self.is_taken_over
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            self.refresh(&lock(&self.engine));
+        }
+    }
+
     fn line(&self, raw: &Value, is_told: bool) {
+        // As D's runner (`runner::side`): the person's words in a plugin's conversation.
+        let event = &raw["event"];
+        let is_persons = raw["type"] == "event"
+            && event["kind"] == "user"
+            && event["text"]
+                .as_str()
+                .is_some_and(|text| !crate::plugins::said::is_whole_words(text.trim()));
+        if is_persons && self.config.launch.plugin.is_some() {
+            self.is_taken_over
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         if let Some(id) = raw.get("requestId").and_then(Value::as_str)
             && let Ok(message) = parse_line(&raw.to_string())
         {
@@ -207,6 +247,14 @@ impl Scripted {
 
     pub(super) fn input(&self, input: Input) -> Option<CommandOutcome> {
         self.handle(input, true)
+    }
+
+    /// Plays what a test said comes in as the next page of items is read.
+    pub(super) fn lines_at_read(&self) {
+        let due = std::mem::take(&mut *lock(&self.at_next_read));
+        if !due.is_empty() {
+            self.lines(due);
+        }
     }
 
     fn handle(&self, input: Input, is_told: bool) -> Option<CommandOutcome> {
@@ -296,8 +344,11 @@ impl Scripted {
             parent: self.config.parent.clone(),
             is_unseen: engine.conversation.has_unseen_end(),
             ended: engine.ended,
-            running: crate::chat::runners::LaunchChoice::default(),
-            refused: None,
+            running: crate::chat::runners::LaunchChoice {
+                plugin: self.plugin_launch(),
+                ..crate::chat::runners::LaunchChoice::default()
+            },
+            refused: engine.refused,
             tasks: engine.conversation.running_tasks(),
             updated_at: Timestamp::now(),
         };
@@ -308,7 +359,6 @@ impl Scripted {
             }
             // Only the tasks changed: the list entry stays the same, as the real runner's.
             let is_tasks_only = RunnerStatus {
-                refused: None,
                 tasks: current.tasks.clone(),
                 ..status.clone()
             } == *current;

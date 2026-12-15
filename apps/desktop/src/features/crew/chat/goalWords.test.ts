@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { CrewGoalWaiting, CrewGoalWaitReason, CrewGoalWaitWhy } from '@/ipc/types';
-import { delayWords, goalWaitDetail } from './goalWords';
+import { delayWords, goalWaitDetail, goalWaitWords } from './goalWords';
 
 const t = i18n.t.bind(i18n);
 
@@ -63,5 +63,15 @@ describe('a goal handed over ahead of its lead’s limit', () => {
     };
     const lead = { worker: { account: '2' }, name: 'Personal' };
     expect(delayWords({ delay, lead }, t)).toBe(said);
+  });
+});
+
+describe('a goal that waits while all work is paused', () => {
+  it('names the plugin that paused it, else says only that all is paused', () => {
+    const paused: CrewGoalWaiting = { reason: 'paused' };
+    const clock = () => '14:30';
+    const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+    expect(goalWaitWords(paused, clock, t)).toBe('全部暫停中');
+    expect(goalWaitWords(paused, clock, t, plugin)).toBe('插件「Tidy」暫停了全部工作');
   });
 });

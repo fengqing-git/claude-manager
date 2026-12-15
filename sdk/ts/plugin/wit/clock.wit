@@ -1,0 +1,10 @@
+// Copied from crates/cm-api-gen/wit-static by 'just api-gen'. Edit it there.
+
+/// The time, for languages whose own way to it does not work in a plugin.
+interface clock {
+  /// Milliseconds since 1970-01-01 00:00 UTC.
+  now: func() -> u64;
+
+  /// Returns once this many milliseconds have passed.
+  sleep: async func(ms: u64);
+}

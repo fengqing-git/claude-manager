@@ -6,6 +6,7 @@ import { DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
 import { OverviewPage } from '../OverviewPage';
 
 /** A shell whose statuses the test sends itself. */
@@ -188,6 +189,32 @@ describe('Claude Desktop from the overview', () => {
       await user.click(within(row).getByRole('button', { name: '開啟 Personal 的桌面版' }));
       expect(await within(row).findByText('無法開啟 Personal 的桌面版')).toBeVisible();
     } finally {
+      unmount();
+      connection.dispose();
+    }
+  });
+
+  it('leaves to its own question an open refused because another Claude Manager shows it', async () => {
+    const { bridge, connection, send } = shellWith();
+    const refusal = {
+      code: 'busy' as const,
+      message: 'Claude Desktop is already open for this account',
+      params: { account: '2', reason: 'open_elsewhere' },
+    };
+    bridge.open.mockRejectedValueOnce(new DaemonError(refusal));
+    const { user, unmount } = renderWithProviders(<OverviewPage />, { connection });
+    try {
+      const row = await rowOf('Personal');
+      const button = within(row).getByRole('button', { name: '開啟 Personal 的桌面版' });
+      await user.click(button);
+      await send({ instance: ids.personal, phase: 'starting' });
+      await send({ instance: ids.personal, phase: 'failed', error: refusal });
+      await waitFor(() => expect(button).not.toHaveAttribute('data-pending'));
+      expect(within(row).queryByText('無法開啟 Personal 的桌面版')).toBeNull();
+      expect(within(row).queryByText('正在啟動沙箱…')).toBeNull();
+      expect(toastQueue.visibleToasts).toHaveLength(0);
+    } finally {
+      toastQueue.clear();
       unmount();
       connection.dispose();
     }

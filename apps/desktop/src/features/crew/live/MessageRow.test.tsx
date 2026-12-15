@@ -31,3 +31,25 @@ it('leaves the person’s words as they wrote them', async () => {
   expect(await screen.findByText(/## 為什麼/)).toBeInTheDocument();
   expect(container.querySelector('strong')).toBeNull();
 });
+
+it('names a plugin as who wrote its words, never the person', async () => {
+  const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+  const { container } = renderWithProviders(
+    <MessageRow
+      id="m1"
+      name="後端"
+      message={{
+        kind: 'message',
+        from: 'plugin',
+        plugin,
+        text: '先跑測試',
+        images: [],
+        delivery: null,
+      }}
+    />,
+  );
+  expect(await screen.findByText('插件「Tidy」')).toBeInTheDocument();
+  expect(screen.getByText('先跑測試')).toBeInTheDocument();
+  expect(screen.queryByText('你')).toBeNull();
+  expect(container.querySelector('[data-from="plugin"]')).not.toBeNull();
+});

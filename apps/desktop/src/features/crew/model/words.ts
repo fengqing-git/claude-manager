@@ -1,9 +1,10 @@
 // How a member, an account or agent stands, in the same words wherever it is said: on a card, in
 // the task list, the goals column and the `@` list. `Named` forms say whose state it is.
 import type { TFunction } from 'i18next';
-import type { CrewMember, CrewProblem, CrewShortage, CrewWorker } from '@/ipc/types';
+import type { CrewMember, CrewProblem, CrewShortage, CrewWorker, PluginActor } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
+import { pluginName } from './plugins';
 
 /** How a line reads at a glance: at work, the person's move, resting, in trouble, done, just there. */
 export type LineTone = 'live' | 'you' | 'rest' | 'danger' | 'ok' | 'quiet';
@@ -63,10 +64,17 @@ export function restWords(
   );
 }
 
-export function heldWords(t: TFunction, name?: string): string {
-  return name === undefined
-    ? t('crew.state.held')
-    : tightenPunctuation(t('crew.state.heldNamed', { name: spacedName(name) }));
+/** Held by the person, or by the plugin `by` names. */
+export function heldWords(t: TFunction, name?: string, by?: PluginActor): string {
+  const plugin = by ? pluginName(t, by) : undefined;
+  if (name === undefined) {
+    return plugin === undefined ? t('crew.state.held') : t('crew.state.heldByPlugin', { plugin });
+  }
+  return tightenPunctuation(
+    plugin === undefined
+      ? t('crew.state.heldNamed', { name: spacedName(name) })
+      : t('crew.state.heldNamedByPlugin', { name: spacedName(name), plugin }),
+  );
 }
 
 /** What there is too little of to start on `name`, and what helps. */
@@ -121,7 +129,7 @@ export function memberWords(
   now: number,
   clock: Clock,
 ): StateWords {
-  if (member.isHeld) return { text: heldWords(t), tone: 'quiet' };
+  if (member.isHeld) return { text: heldWords(t, undefined, member.heldBy), tone: 'quiet' };
   const blocked = blockWords(t, worker, now, clock);
   if (blocked) return blocked;
   return running > 0

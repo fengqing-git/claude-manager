@@ -5,8 +5,10 @@
 mod builtin;
 #[cfg(all(test, unix))]
 mod builtin_browser_tests;
+pub(crate) mod builtin_developer;
 mod builtin_feedback;
 mod builtin_pages;
+mod builtin_plugin;
 pub(crate) mod builtin_rpc;
 mod catalog;
 pub(crate) mod command;
@@ -140,6 +142,18 @@ pub(crate) enum Target {
         pages: Arc<crate::share_pages::SharePages>,
         cwd: String,
     },
+    /// An account-level plugin's tools (`plugin-<slug>`), answered through the daemon.
+    Plugin {
+        tools: Arc<builtin_plugin::PluginTools>,
+        id: String,
+        slug: String,
+    },
+    /// `cm-plugins` (applying to be a developer, and the developer's tools), for a session
+    /// working in `cwd` (a Linux path).
+    Developer {
+        backing: Arc<dyn builtin_developer::Backing>,
+        cwd: String,
+    },
 }
 
 impl Target {
@@ -154,7 +168,9 @@ impl Target {
             | Self::Ssh { .. }
             | Self::SshForward(_)
             | Self::Feedback { .. }
-            | Self::Pages { .. } => false,
+            | Self::Pages { .. }
+            | Self::Plugin { .. }
+            | Self::Developer { .. } => false,
         }
     }
 }
@@ -182,6 +198,10 @@ pub(crate) struct McpHost {
     ssh: OnceLock<Arc<crate::ssh_servers::SshServers>>,
     feedback: OnceLock<Arc<crate::feedback::ClaudeReports>>,
     pages: OnceLock<Arc<crate::share_pages::SharePages>>,
+    /// The tools of account-level plugins.
+    plugin_tools: OnceLock<Arc<builtin_plugin::PluginTools>>,
+    /// What `cm-plugins` works with, once developer mode has started.
+    developer: OnceLock<Arc<dyn builtin_developer::Backing>>,
     /// Takes what a program in an account's Linux asks to open.
     guest_browser: OnceLock<Arc<crate::guest_browser::GuestBrowser>>,
     /// MCP programs running for every account together.
@@ -236,6 +256,8 @@ impl McpHost {
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
+            plugin_tools: OnceLock::new(),
+            developer: OnceLock::new(),
             guest_browser: OnceLock::new(),
             programs: limits::Programs::default(),
         })
@@ -272,6 +294,8 @@ impl McpHost {
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
+            plugin_tools: OnceLock::new(),
+            developer: OnceLock::new(),
             guest_browser: OnceLock::new(),
             programs: limits::Programs::default(),
         })
@@ -348,6 +372,44 @@ impl McpHost {
 
     pub(crate) fn bind_pages(&self, pages: Arc<crate::share_pages::SharePages>) {
         let _ = self.pages.set(pages);
+    }
+
+    pub(crate) fn bind_plugins(&self, plugins: Arc<crate::plugins::Plugins>) {
+        let _ = self
+            .plugin_tools
+            .set(Arc::new(builtin_plugin::PluginTools::new(plugins)));
+    }
+
+    pub(crate) fn bind_developer(&self, backing: Arc<dyn builtin_developer::Backing>) {
+        let _ = self.developer.set(backing);
+    }
+
+    /// `cm-plugins`, for any session but a plugin's (see [`SessionTools::developer`]); who sees
+    /// which tools is decided on every list and call.
+    fn developer_target(&self, cwd: Option<&str>) -> Result<Target, String> {
+        let backing = self
+            .developer
+            .get()
+            .ok_or("the developer tools are unavailable")?;
+        let cwd = cwd
+            .filter(|cwd| valid_guest_cwd(cwd))
+            .ok_or("the working folder is not valid")?;
+        Ok(Target::Developer {
+            backing: Arc::clone(backing),
+            cwd: cwd.to_owned(),
+        })
+    }
+
+    /// An account-level plugin's tools, while the plugin is attached to the account; checked
+    /// again on every tool call.
+    fn plugin_target(&self, instance: InstanceId, id: &str) -> Result<Target, String> {
+        let tools = self.plugin_tools.get().ok_or("plugins are unavailable")?;
+        let slug = tools.admits(id, instance)?;
+        Ok(Target::Plugin {
+            tools: Arc::clone(tools),
+            id: id.to_owned(),
+            slug,
+        })
     }
 
     /// The `cm-feedback` server, unless turned off for the account; checked again on every
@@ -648,6 +710,13 @@ impl McpHost {
             ApiError::invalid_request(format!("an MCP server named {name:?} already exists"))
                 .with_param("name", &name)
         };
+        if name.starts_with(crate::plugins::account::NAME_PREFIX) {
+            return Err(ApiError::invalid_request(format!(
+                "names starting with {:?} are kept for plugins' tools",
+                crate::plugins::account::NAME_PREFIX
+            ))
+            .with_param("name", &name));
+        }
         let loaded = self.load(false).await?;
         if matches!(
             name.as_str(),
@@ -781,6 +850,12 @@ impl McpHost {
         }
         if server == builtin_pages::ID {
             return self.pages_target(instance, cwd).await;
+        }
+        if server == builtin_developer::ID {
+            return self.developer_target(cwd);
+        }
+        if let Some(id) = server.strip_prefix(crate::plugins::account::SERVER_PREFIX) {
+            return self.plugin_target(instance, id);
         }
         if server.starts_with(crate::ssh_servers::FORWARD_PREFIX) {
             let servers = self.ssh.get().ok_or("SSH servers are unavailable")?;
@@ -1124,10 +1199,37 @@ impl McpHost {
                 }),
             );
         }
+        if let Some(plugin_tools) = self.plugin_tools.get() {
+            for (name, entry) in plugin_tools.session_entries(instance).await {
+                // A server of the person's own keeps its name.
+                if entries.contains_key(&name) || native.contains(&name) {
+                    tracing::warn!(%instance, server = %name, "a plugin's tools share a name with another MCP server; the plugin's are left out");
+                    continue;
+                }
+                entries.insert(name, entry);
+            }
+        }
+        let has_developer_tools = tools.developer
+            && self.developer.get().is_some()
+            && !entries.contains_key(builtin_developer::NAME)
+            && !native.contains(builtin_developer::NAME);
+        if has_developer_tools {
+            entries.insert(
+                builtin_developer::NAME.to_owned(),
+                serde_json::json!({
+                    "type": "stdio",
+                    "command": MCP_BRIDGE,
+                    "args": ["connect", builtin_developer::ID],
+                }),
+            );
+        }
         let text = config::render_entries(entries)?;
         let mut allowed = allowed_rules(&effective, is_ssh_offered, task_tools.is_some());
         if tools.lead.is_some() {
             allowed.push(crate::crew::LEAD_ALLOW_RULE);
+        }
+        if has_developer_tools {
+            allowed.extend(builtin_developer::ALLOWED_WITHOUT_ASKING);
         }
         match write_config(launcher, name, &text).await {
             Ok(path) => {
@@ -1149,6 +1251,9 @@ pub(crate) struct SessionTools<'a> {
     pub(crate) task: Option<&'a str>,
     /// A goal's `crew` server (`builtin:crew/lead/<goal>/<token>`).
     pub(crate) lead: Option<&'a str>,
+    /// `cm-plugins`, for applying to be a developer and the developer's tools: every session's
+    /// but a plugin's ([`builtin_developer::is_mounted`]).
+    pub(crate) developer: bool,
 }
 
 impl McpHost {
@@ -1268,10 +1373,7 @@ fn launch(server: &Server, home: &Path, environment: &Environment) -> Result<Lau
     let Some(Plan::Run { command, args, env }) = &server.plan else {
         return Err("this MCP server is not run on the host".into());
     };
-    let cwd = match &server.scope {
-        Scope::Local(folder) | Scope::Project(folder) if folder.is_dir() => folder.clone(),
-        _ => home.to_owned(),
-    };
+    let cwd = working_folder(&server.scope, home, Path::is_dir);
     let mut variables: Vec<(String, String)> = environment
         .iter()
         .filter(|(name, _)| !env.keys().any(|own| same_variable(own, name)))
@@ -1311,6 +1413,18 @@ fn launch(server: &Server, home: &Path, environment: &Environment) -> Result<Lau
         server: server.id.clone(),
         is_host_control: false,
     })
+}
+
+/// Where a server of `scope` starts: in its folder while that is there, named without the
+/// `\\?\` Windows resolves folders with. The `cmd.exe` that `npx` and the like run through
+/// takes no such working folder and goes to `C:\Windows` instead.
+fn working_folder(scope: &Scope, home: &Path, is_dir: impl Fn(&Path) -> bool) -> PathBuf {
+    match scope {
+        Scope::Local(folder) | Scope::Project(folder) if is_dir(folder) => {
+            cm_platform::without_verbatim_prefix(folder)
+        }
+        _ => home.to_owned(),
+    }
 }
 
 fn same_variable(first: &str, second: &str) -> bool {

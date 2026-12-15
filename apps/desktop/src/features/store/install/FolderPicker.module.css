@@ -1,0 +1,81 @@
+.picker {
+  display: grid;
+  gap: 6px;
+}
+
+.heading {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-semibold);
+}
+
+.rows {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-pane));
+  box-shadow: var(--group-shadow, inset 0 0 0 0.5px var(--glass-edge), var(--shadow-list));
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 14px;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+/* The checkbox's own label span takes the rest of the row. */
+.row > span:last-child,
+.row > span:last-child > span {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.row[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.row[data-hovered]:not([data-disabled]) {
+  background: var(--color-row-hover, var(--color-fill-hover));
+}
+
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 40px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.empty {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--radius-list);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--group-fill, var(--color-surface-pane));
+  box-shadow: var(--group-shadow, inset 0 0 0 0.5px var(--glass-edge), var(--shadow-list));
+  text-wrap: pretty;
+}
+
+.footnote {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.footnote[data-hint] {
+  color: var(--color-text-secondary);
+}

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::{CrewMergeResult, CrewSpeaker, CrewTaskState};
+use cm_proto::{CrewMergeResult, CrewTaskState};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -31,7 +31,7 @@ async fn a_message_that_comes_while_a_merge_conflicts_is_gone_on_with() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     fixture
         .crew
-        .send(&task, CrewSpeaker::You, "Wait!", &[], false)
+        .send(&task, &crate::crew::actions::By::You, "Wait!", &[], false)
         .await
         .unwrap();
     gate.add_permits(1);

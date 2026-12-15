@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { toLanguage } from '@/i18n';
 import { useHost } from '@/ipc/DaemonProvider';
-import { desktopAppFor } from '@/ipc/desktopApp';
+import { desktopAppFor, isOpenElsewhere } from '@/ipc/desktopApp';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceId, InstanceView } from '@/ipc/types';
 import { showToast, toastQueue } from '@/ui/Toast';
@@ -35,7 +35,8 @@ export function useChromeFailures(): void {
           installing.current.delete(status.instance);
         }
         const isNewInstall = status.phase === 'installing' && shown === undefined;
-        if (!isNewInstall && !status.error) return;
+        // Shown by another Claude Manager: useOpenElsewhere asks about taking it over.
+        if (!isNewInstall && (!status.error || isOpenElsewhere(status.error))) return;
         const view = cache
           .getQueryData<InstanceView[]>(queryKeys.instances)
           ?.find((each) => each.instance.id === status.instance);

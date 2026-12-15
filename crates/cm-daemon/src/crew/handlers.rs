@@ -95,7 +95,7 @@ pub(crate) async fn hold_member(
     daemon: &Arc<Daemon>,
     params: HoldCrewMember,
 ) -> Result<CrewProject, ApiError> {
-    crew(daemon)?.hold_member(params).await
+    person::hold_member(crew(daemon)?, params).await
 }
 
 pub(crate) async fn set_member_image(
@@ -167,12 +167,7 @@ pub(crate) async fn open_goal(
     daemon: &Arc<Daemon>,
     params: OpenCrewGoal,
 ) -> Result<CrewGoal, ApiError> {
-    let crew = crew(daemon)?;
-    if params.anew {
-        crew.open_goal_anew(&params.goal).await
-    } else {
-        crew.open_goal(&params.goal).await
-    }
+    person::open_goal(crew(daemon)?, params).await
 }
 
 pub(crate) async fn send_goal(
@@ -186,14 +181,14 @@ pub(crate) async fn update_goal(
     daemon: &Arc<Daemon>,
     params: UpdateCrewGoal,
 ) -> Result<CrewGoal, ApiError> {
-    crew(daemon)?.update_goal(params).await
+    person::update_goal(crew(daemon)?, params).await
 }
 
 pub(crate) async fn stop_goal(
     daemon: &Arc<Daemon>,
     params: CrewGoalTarget,
 ) -> Result<CrewGoal, ApiError> {
-    crew(daemon)?.stop_goal(&params.goal).await
+    person::stop_goal(crew(daemon)?, params).await
 }
 
 pub(crate) async fn land_goal(
@@ -308,11 +303,11 @@ pub(crate) async fn dismiss_lineup(
 }
 
 pub(crate) async fn pause_all(daemon: &Arc<Daemon>) -> Result<TeamsPauseState, ApiError> {
-    crew(daemon)?.pause_all().await
+    person::pause_all(crew(daemon)?).await
 }
 
 pub(crate) async fn resume_all(daemon: &Arc<Daemon>) -> Result<TeamsPauseState, ApiError> {
-    crew(daemon)?.resume_all().await
+    person::resume_all(crew(daemon)?).await
 }
 
 pub(crate) async fn pause_state(daemon: &Arc<Daemon>) -> Result<TeamsPauseState, ApiError> {
@@ -393,7 +388,7 @@ pub(crate) async fn cancel_watch(
     daemon: &Arc<Daemon>,
     params: CrewWatchTarget,
 ) -> Result<CrewWatch, ApiError> {
-    crew(daemon)?.cancel_watch(&params.watch).await
+    person::cancel_watch(crew(daemon)?, params).await
 }
 
 pub(crate) async fn jobs(
@@ -442,7 +437,7 @@ pub(crate) async fn dismiss_ask(
     daemon: &Arc<Daemon>,
     params: CrewAskTarget,
 ) -> Result<CrewGoal, ApiError> {
-    crew(daemon)?.dismiss_ask(params).await
+    person::dismiss_ask(crew(daemon)?, params).await
 }
 
 pub(crate) async fn decisions(

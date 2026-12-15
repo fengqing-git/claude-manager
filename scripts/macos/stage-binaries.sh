@@ -18,7 +18,7 @@ triple="$(rustc -vV | sed -n 's/^host: //p')"
 
 mkdir -p "$binaries"
 bash "$root/scripts/macos/stage-browser.sh"
-for program in cm cm-daemon cm-vmhelper cm-hostctl cm-sandbox xray; do
+for program in cm cm-daemon cm-vmhelper cm-hostctl cm-plugin-host cm-plugin cm-sandbox xray; do
   install -m 0755 "$release_dir/$program" "$binaries/$program-$triple"
 done
 # QEMU's name before it ran as cm-sandbox.

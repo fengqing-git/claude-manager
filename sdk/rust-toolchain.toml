@@ -1,0 +1,6 @@
+# Plugins are WASI 0.3 components: wasm32-wasip3 needs Rust 1.100 or later, while the app itself
+# stays on the toolchain of the repository's root.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-wasip3"]
+profile = "minimal"

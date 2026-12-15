@@ -19,6 +19,7 @@ use crate::chat_host::{HeldStart, Host, Owned};
 use crate::daemon::Daemon;
 use crate::handlers::folders;
 use crate::instance::SessionOpen;
+use crate::plugins::account::AccountText;
 use crate::runtime::{SessionInput, SessionRequest};
 
 /// What the runner opens a role with.
@@ -51,6 +52,12 @@ pub(crate) trait RoleOpener: Send + Sync {
     /// Claude Code in `host`'s account said a turn failed for its sign-in, which may have just
     /// ended: the account reads who is signed in again. Nothing without an account behind it.
     fn sign_in_failed(&self, _host: &Host) {}
+
+    /// The skills, commands and agents of the plugins attached to `host`'s account, which its
+    /// conversations' `claude` loads as it starts. None without an account behind it.
+    fn account_text(&self, _host: &Host) -> Vec<Arc<AccountText>> {
+        Vec::new()
+    }
 }
 
 /// Opens roles in the daemon's own accounts.
@@ -134,6 +141,18 @@ impl RoleOpener for DaemonOpener {
             tracing::info!(host = %host.id, "a chat's turn failed for its sign-in; reading the sign-in again");
             account.refresh_signed_in(1);
         }
+    }
+
+    fn account_text(&self, host: &Host) -> Vec<Arc<AccountText>> {
+        let Some(daemon) = self.daemon.upgrade() else {
+            return Vec::new();
+        };
+        daemon
+            .plugins
+            .offers(host.instance)
+            .into_iter()
+            .filter_map(|offer| offer.text)
+            .collect()
     }
 }
 

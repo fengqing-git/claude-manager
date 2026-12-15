@@ -64,6 +64,11 @@ fn member(record: CrewMemberRecord) -> CrewMember {
         note: record.note,
         engine: record.engine.as_deref().and_then(ClaudeEngine::from_word),
         is_held: record.is_held,
+        held_by: record
+            .held_by
+            .as_deref()
+            .filter(|_| record.is_held)
+            .and_then(from_json),
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
     };
@@ -105,6 +110,7 @@ pub(in crate::crew) fn member_record(member: &CrewMember) -> CrewMemberRecord {
         note: member.note.clone(),
         engine: member.engine.map(|engine| engine.as_str().to_owned()),
         is_held: member.is_held,
+        held_by: member.held_by.as_ref().filter(|_| member.is_held).map(json),
         template: settings::kept_template(member),
     }
 }

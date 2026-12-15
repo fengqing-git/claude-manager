@@ -626,6 +626,33 @@ impl Opening {
                 })
                 .await;
             }
+            Target::Plugin { tools, id, slug } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                super::builtin_plugin::serve(super::builtin_plugin::Caller {
+                    tools,
+                    id,
+                    slug,
+                    instance: self.instance,
+                    pipe,
+                    cancel: self.cancel.clone(),
+                })
+                .await;
+            }
+            Target::Developer { backing, cwd } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                super::builtin_developer::serve(super::builtin_developer::Caller {
+                    backing,
+                    instance: self.instance,
+                    cwd,
+                    pipe,
+                    cancel: self.cancel.clone(),
+                })
+                .await;
+            }
             Target::SshForward(forwarded) => {
                 let connecting = forwarded.connect();
                 let connected = tokio::select! {

@@ -107,6 +107,18 @@ pub fn said_json(said: &Said) -> Value {
                 ("title", some(title.as_str())),
             ],
         ),
+        Said::StoppedByPlugin {
+            plugin,
+            member,
+            title,
+        } => object(
+            "stoppedByPlugin",
+            vec![
+                ("plugin", some(plugin.as_str())),
+                ("member", some(member.as_str())),
+                ("title", some(title.as_str())),
+            ],
+        ),
         Said::StuckGone { title, member } => of_member("stuckGone", member, title),
         Said::StuckDiscarded { title, count } => counted("stuckDiscarded", title, *count),
         Said::Resting { rest: of, until } => {
@@ -122,12 +134,22 @@ pub fn said_json(said: &Said) -> Value {
         Said::LineupDismissed => object("lineupDismissed", Vec::new()),
         Said::Paused => object("paused", Vec::new()),
         Said::Resumed => object("resumed", Vec::new()),
+        Said::PausedByPlugin { plugin } => {
+            object("pausedByPlugin", vec![("plugin", some(plugin.as_str()))])
+        }
+        Said::ResumedByPlugin { plugin } => {
+            object("resumedByPlugin", vec![("plugin", some(plugin.as_str()))])
+        }
         Said::MovedIn { title, count } => counted("movedIn", title, *count),
         Said::JobExited { code } => object("jobExited", vec![("code", some(*code))]),
         Said::JobStopped => object("jobStopped", Vec::new()),
         Said::JobUnknown => object("jobUnknown", Vec::new()),
         Said::WatchMet => object("watchMet", Vec::new()),
         Said::WatchCancelled => object("watchCancelled", Vec::new()),
+        Said::WatchCancelledByPlugin { plugin } => object(
+            "watchCancelledByPlugin",
+            vec![("plugin", some(plugin.as_str()))],
+        ),
         Said::WatchMissed => object("watchMissed", Vec::new()),
         Said::HandInMerged { title, commit } => object(
             "handInMerged",

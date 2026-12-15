@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { isOpenElsewhere } from '@/ipc/desktopApp';
 import { toApiError } from '@/ipc/errors';
 import type { BrowserLocalServiceTarget, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
@@ -24,7 +25,9 @@ export function BrowserLocalServicesSection({ view }: { view: InstanceView }) {
   const [adding, setAdding] = useState(false);
   const rules = services.rules.data ?? [];
   const pending = services.change.isPending;
-  const error = services.change.error ?? services.open.error ?? services.rules.error;
+  // Chrome shown by another Claude Manager is asked about in a dialog of its own.
+  const opening = isOpenElsewhere(services.open.error) ? null : services.open.error;
+  const error = services.change.error ?? opening ?? services.rules.error;
   const count = rules.length;
   const groupFooter = (target: BrowserLocalServiceTarget) =>
     target === 'guest' && view.status.state.kind !== 'running'

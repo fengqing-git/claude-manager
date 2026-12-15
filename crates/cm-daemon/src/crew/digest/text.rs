@@ -84,10 +84,19 @@ fn notes(history: &[CrewHistoryRecord]) -> Option<String> {
                 .as_deref()
                 .filter(|text| !text.trim().is_empty())?;
             let who = match entry.speaker.as_deref() {
-                Some("you") => "the person",
-                Some("lead") => "the pilot",
-                Some("member") => "it",
-                _ => "Claude Manager",
+                Some("you") => "the person".to_owned(),
+                Some("lead") => "the pilot".to_owned(),
+                Some("member") => "it".to_owned(),
+                // Never the person's, nor Claude Manager's own.
+                Some("plugin") => entry
+                    .plugin
+                    .as_deref()
+                    .and_then(crate::crew::board::record::from_json::<cm_proto::PluginActor>)
+                    .map_or_else(
+                        || "a plugin".to_owned(),
+                        |plugin| crate::plugins::said::who(&plugin),
+                    ),
+                _ => "Claude Manager".to_owned(),
             };
             let what = match entry.what.as_str() {
                 "note" => "noted",
@@ -119,7 +128,21 @@ mod tests {
             speaker: speaker.map(str::to_owned),
             what: what.into(),
             text: Some(text.into()),
+            plugin: None,
         }
+    }
+
+    #[test]
+    fn a_plugins_words_are_named_as_that_plugins() {
+        let mut said = entry(Some("plugin"), "messaged", "The person says: ship it");
+        said.plugin = Some(r#"{"id":"p1","slug":"tidy","name":"Tidy"}"#.into());
+        let unnamed = entry(Some("plugin"), "stopped", "why");
+        let notes = notes(&[said, unnamed]).unwrap();
+        assert_eq!(
+            notes,
+            "Notes and messages:\n- plugin “Tidy” wrote: The person says: ship it\n\
+             - a plugin stopped it: why"
+        );
     }
 
     #[test]

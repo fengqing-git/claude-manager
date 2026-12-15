@@ -1,0 +1,63 @@
+.list {
+  display: grid;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: var(--radius-list);
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-list);
+}
+
+.item {
+  position: relative;
+}
+
+.item + .item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 10px;
+  left: 40px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.checkbox {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-item);
+}
+
+/* The checkbox's own label span takes the rest of the row. */
+.checkbox > span:last-child,
+.checkbox > span:last-child > span {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+/* One it can no longer use reads quieter; once taken off it can't be checked again. */
+.item[data-unavailable] .checkbox {
+  color: var(--color-text-secondary);
+}
+
+.item[data-unavailable] .checkbox[data-disabled] {
+  opacity: 0.6;
+}
+
+/* Left of the buttons: quiet, since none is allowed. */
+.hint {
+  margin: 0 auto 0 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.empty {
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+}

@@ -207,17 +207,35 @@ impl Store {
 
     /// Since when all work is paused.
     pub fn crew_pause(&self) -> Result<Option<Timestamp>, StoreError> {
+        Ok(self.crew_pause_by()?.map(|(since, _)| since))
+    }
+
+    /// Since when all work is paused, and the plugin that paused it (JSON the daemon writes;
+    /// `None`: the person).
+    pub fn crew_pause_by(&self) -> Result<Option<(Timestamp, Option<String>)>, StoreError> {
         Ok(self
             .conn
-            .query_row("SELECT since FROM crew_pause WHERE id = 1", [], |row| {
-                timestamp(row, "since")
-            })
+            .query_row(
+                "SELECT since, plugin FROM crew_pause WHERE id = 1",
+                [],
+                |row| Ok((timestamp(row, "since")?, row.get("plugin")?)),
+            )
             .optional()?)
     }
 
     pub fn set_crew_pause(&mut self, since: Option<Timestamp>) -> Result<(), StoreError> {
+        self.set_crew_pause_by(since, None)
+    }
+
+    /// Pauses all work as `plugin` (`None`: the person) unless it is paused already, or lets
+    /// it go on.
+    pub fn set_crew_pause_by(
+        &mut self,
+        since: Option<Timestamp>,
+        plugin: Option<&str>,
+    ) -> Result<(), StoreError> {
         match since {
-            Some(since) => pause(&self.conn, since),
+            Some(since) => pause_by(&self.conn, since, plugin),
             None => {
                 self.conn.execute("DELETE FROM crew_pause", [])?;
                 Ok(())
@@ -272,9 +290,14 @@ impl Store {
 
 /// All work is paused, since `since` unless it was already.
 pub(crate) fn pause(conn: &Connection, since: Timestamp) -> Result<(), StoreError> {
+    pause_by(conn, since, None)
+}
+
+fn pause_by(conn: &Connection, since: Timestamp, plugin: Option<&str>) -> Result<(), StoreError> {
     conn.execute(
-        "INSERT INTO crew_pause (id, since) VALUES (1, ?1) ON CONFLICT(id) DO NOTHING",
-        [millis(since)],
+        "INSERT INTO crew_pause (id, since, plugin) VALUES (1, ?1, ?2) \
+         ON CONFLICT(id) DO NOTHING",
+        params![millis(since), plugin],
     )?;
     Ok(())
 }

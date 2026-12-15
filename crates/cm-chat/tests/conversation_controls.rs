@@ -464,6 +464,20 @@ fn reads_the_model_menu_once_for_a_new_session_and_holds_messages_until_it_close
 }
 
 #[test]
+fn a_conversation_that_never_changes_its_model_reads_no_menu_and_holds_nothing_back() {
+    let mut config = support::config();
+    config.is_resumed = false;
+    config.reads_models = false;
+    let mut harness = Harness::with(config);
+    harness.lines(vec![support::ready(), support::hello()]);
+    harness.send("k1", "hello").ok();
+    harness.advance(800);
+    harness.advance(100);
+    assert!(harness.typed().is_empty(), "{:?}", harness.typed());
+    assert_eq!(harness.sent("fill_prompt").len(), 1);
+}
+
+#[test]
 fn says_the_cli_moved_its_model_and_effort_at_each_request() {
     let mut harness = Harness::started();
     harness.line(event(

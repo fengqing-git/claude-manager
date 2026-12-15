@@ -187,6 +187,7 @@ impl Crew {
             cause: detail
                 .as_deref()
                 .and_then(|detail| cause_of(reason, detail)),
+            plugin: None,
         };
         if self.apply(id, Event::Stop(stop)).await.is_err() {
             return;

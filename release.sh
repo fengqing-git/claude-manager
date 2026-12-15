@@ -145,9 +145,10 @@ tag="v$version"
 qemu_source_name="Claude-Manager-$version-qemu-source.tar.xz"
 licenses_name="THIRD-PARTY-LICENSES.txt"
 
-# Sign-in stays on the production account server: the binaries must carry its URL and keys.
+# Sign-in and the plugin store stay on the production server: the binaries must carry its URL,
+# its key and the store's.
 production_server "$root/justfile" ||
-    die "the justfile's bundle-production recipe changed; update scripts/release/production.sh"
+    die "the justfile's bundle-production recipe is not what scripts/release/production.sh expects"
 [[ $production_repo == "$github_repo" ]] ||
     die "the justfile's bundle-production looks for updates in $production_repo, not $github_repo"
 trusted_keys="$(trusted_release_keys)"
@@ -263,6 +264,7 @@ check_binaries() {
     local daemon=$1 shell=$2
     contains "$daemon" "$production_url" "the production server URL"
     contains "$daemon" "${production_keys#* }" "the production server key"
+    contains "$daemon" "${production_store_keys#* }" "the store key"
     contains "$daemon" "$signing_public" "the release key $signing_id"
     contains "$daemon" "cm-build: app updates from GitHub Releases" "update checks (CM_BUILD_UPDATE_REPO)"
     # The CSP's origin may be compiled into instructions instead of one stored string: on Windows
@@ -292,9 +294,11 @@ build_windows() {
     csp="$(cd "$root" && CM_BUILD_SERVER_URL="$production_url" just _server-csp)"
     (cd "$root/apps/desktop" && pnpm build)
     (cd "$root" && CARGO_TARGET_DIR="$windows_target" CM_BUILD_SERVER_URL="$production_url" \
-        CM_BUILD_SERVER_KEYS="$production_keys" CM_BUILD_UPDATE_REPO="$production_repo" TAURI_CONFIG="$csp" \
+        CM_BUILD_SERVER_KEYS="$production_keys" CM_BUILD_STORE_KEYS="$production_store_keys" \
+        CM_BUILD_UPDATE_REPO="$production_repo" TAURI_CONFIG="$csp" \
         cargo xwin build --frozen --release --target x86_64-pc-windows-msvc \
-        -p cm-cli -p cm-desktop -p cm-daemon -p cm-hostctl -p cm-runtime-service \
+        -p cm-cli -p cm-desktop -p cm-daemon -p cm-hostctl -p cm-plugin-host -p cm-plugin-cli \
+        -p cm-runtime-service \
         --bins --features tauri/custom-protocol)
     release_dir="$windows_target/x86_64-pc-windows-msvc/release"
     check_binaries "$release_dir/cm-daemon.exe" "$release_dir/claude-manager.exe"

@@ -1,0 +1,219 @@
+.stack {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 0;
+}
+
+/* A view with nothing in it yet: a quiet dashed box, as the other sheets draw one. */
+.quiet {
+  margin: 0;
+  padding: 28px 16px;
+  border: 1px dashed var(--color-separator);
+  border-radius: var(--radius-list);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-align: center;
+  text-wrap: pretty;
+  color: var(--color-text-tertiary);
+}
+
+.since {
+  justify-self: end;
+  margin: -2px 0 0;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+/* A table on the same card as a settings group in a sheet. */
+.card {
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-glass));
+  box-shadow: var(--group-shadow, var(--shadow-surface));
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 9px 14px;
+  font-weight: var(--weight-regular);
+  text-align: start;
+  vertical-align: baseline;
+  color: var(--color-text);
+}
+
+.table thead th {
+  padding-block: 9px 7px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  box-shadow: inset 0 -1px 0 var(--color-separator);
+}
+
+/* Hairlines between rows start where the text does, as in grouped lists. */
+.table tbody tr + tr > * {
+  background-image: linear-gradient(var(--color-separator), var(--color-separator));
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+}
+
+.table tbody tr + tr > :first-child {
+  background-position: 14px 0;
+}
+
+.table .number {
+  width: 96px;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.table .number[data-tone="quiet"] {
+  color: var(--color-text-tertiary);
+}
+
+.table .number[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.table .number[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.table .time {
+  width: 128px;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.table thead .time {
+  color: var(--color-text-tertiary);
+}
+
+/* Names the app gives: methods, error codes, events. They can be selected and copied. */
+.code {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.reasons .code {
+  font-size: 11.5px;
+  color: var(--color-danger);
+}
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.value[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.muted {
+  color: var(--color-text-tertiary);
+}
+
+/* Quiet like the disk usage bars: the colour of text, not of a call to action. */
+.track {
+  position: relative;
+  flex: none;
+  width: 120px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--color-text-tertiary);
+  transition:
+    width var(--duration-panel) var(--ease),
+    background-color var(--duration-short) var(--ease);
+}
+
+.fill[data-level="near"] {
+  background: var(--color-warn-dot);
+}
+
+.fill[data-level="full"] {
+  background: var(--color-danger-dot);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-tint-info);
+}
+
+.notice svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* Why it stopped, as the log says it: words from the plugin, kept inside their box. */
+.reason {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-field);
+  font: 11.5px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  color: var(--color-text-secondary);
+  background: var(--group-well, var(--color-surface-well));
+  -webkit-user-select: text;
+  user-select: text;
+}

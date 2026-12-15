@@ -40,7 +40,7 @@ impl Crew {
     ) -> Result<Vec<CrewMerge>, ApiError> {
         let mut merges = Vec::with_capacity(ids.len());
         for id in ids {
-            merges.push(self.merge_task(id, by).await?);
+            merges.push(self.merge_task(id, by.clone()).await?);
         }
         Ok(merges)
     }
@@ -61,7 +61,7 @@ impl Crew {
             return self.merge_refused(id, HANDED_ALREADY.to_owned()).await;
         }
         // As 駕駛員's landing does, its hand-in waits for the person's yes; theirs goes at once.
-        if self.asks_before_hand_in(id, by) {
+        if self.asks_before_hand_in(id, &by) {
             self.ask_hand_in(id).await;
             return self.merge_refused(id, ASKS_FIRST.to_owned()).await;
         }
@@ -86,7 +86,7 @@ impl Crew {
         if self.hands_in(id) {
             match self.repos.ready(goal.clone(), TaskGit::of(&task)).await {
                 Ok(Ready::Branch { commit }) => {
-                    let is_handed_in = self.hand_in(&claim, id, commit, by).await;
+                    let is_handed_in = self.hand_in(&claim, id, commit, by.clone()).await;
                     drop(claim);
                     self.publish_task(id);
                     if !is_handed_in {
@@ -122,10 +122,10 @@ impl Crew {
                 cleaned,
             ),
             Ok(Merged::Conflict(files)) => {
-                self.note(
+                self.note_by(
                     id,
                     CrewEventKind::MergeConflict,
-                    Some(by.speaker()),
+                    &by,
                     Some(files.join(", ")),
                 )
                 .await;
@@ -266,6 +266,7 @@ impl Crew {
             at: Timestamp::now(),
             keeps_worktree,
             landed_at: None,
+            plugin: by.plugin().cloned(),
         };
         let (is_closed, later) = self
             .edit(id, |task| {
@@ -317,7 +318,7 @@ impl Crew {
         };
         if is_closed || how == CrewClosedHow::Merged {
             let text = kept.clone().or(commit);
-            self.note(id, what, Some(by.speaker()), text).await;
+            self.note_by(id, what, &by, text).await;
         }
         if !is_gone {
             if let Some(kept) = kept {

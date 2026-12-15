@@ -1,0 +1,109 @@
+.versions {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 16px 11px;
+}
+
+.version + .version::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.number {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.latest {
+  height: 18px;
+  padding: 0 6px;
+}
+
+.date {
+  margin-inline-start: auto;
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.detail {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.notes {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+/* Under what changed, the size and requirement step back. */
+.notes + .detail {
+  color: var(--color-text-tertiary);
+}
+
+.all {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px 0 16px;
+  border: 0;
+  font: var(--weight-regular) var(--text-body) / var(--leading-body) var(--font-ui);
+  text-align: start;
+  color: var(--color-link);
+  background: none;
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.all::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.all[data-hovered] {
+  background: var(--color-row-hover);
+}
+
+.all[data-focus-visible] {
+  outline-offset: -3px;
+}
+
+.all svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}

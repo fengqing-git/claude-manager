@@ -115,8 +115,14 @@ fn decision(record: CrewAskRecord, title: String) -> Option<CrewDecision> {
     let by = match record.answered_by.as_deref()? {
         "user" => CrewSpeaker::You,
         "lead" => CrewSpeaker::Lead,
+        "plugin" => CrewSpeaker::Plugin,
         _ => return None,
     };
+    let plugin = record
+        .plugin
+        .as_deref()
+        .filter(|_| by == CrewSpeaker::Plugin)
+        .and_then(from_json);
     let answer = record.answer.filter(|_| record.state == "answered");
     Some(CrewDecision {
         id: record.id,
@@ -131,6 +137,7 @@ fn decision(record: CrewAskRecord, title: String) -> Option<CrewDecision> {
         due: body.due,
         answer,
         by,
+        plugin,
         asked_at: record.created_at,
         at: record.answered_at?,
     })

@@ -1,0 +1,12 @@
+{
+  "status": 400,
+  "body": {
+    "error": {
+      "code": "invalid_request",
+      "message": "links are https:// addresses on a domain name, at most 500 characters",
+      "params": {
+        "field": "website"
+      }
+    }
+  }
+}

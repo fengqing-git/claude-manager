@@ -39,6 +39,7 @@ fn member() -> CrewMember {
         is_held: false,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        held_by: None,
     }
 }
 

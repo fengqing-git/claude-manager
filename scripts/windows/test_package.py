@@ -322,6 +322,57 @@ class XrayPackageContract(unittest.TestCase):
             self.assertNotIn("test build", page)
 
 
+class PluginHostPackageContract(unittest.TestCase):
+    @staticmethod
+    def program(machine=0x8664):
+        return b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0" + machine.to_bytes(2, "little")
+
+    def test_the_host_is_beside_the_daemon_with_no_service_privilege(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "stage").mkdir()
+            (root / "cm-plugin-host.exe").write_bytes(self.program())
+            PACKAGE.stage_plugin_host(root / "stage", root / "cm-plugin-host.exe")
+            staged = "cm-plugin-host.exe"
+            self.assertEqual((root / "stage" / staged).read_bytes(), self.program())
+            self.assertEqual([path.name for path in (root / "stage").iterdir()], [staged])
+            self.assertEqual(PACKAGE.role(staged, root / "stage" / staged), "data")
+            self.assertNotIn(staged, PACKAGE.CONTROL_FILES)
+
+    def test_another_architecture_or_a_missing_build_leaves_the_stage_alone(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "stage").mkdir()
+            with self.assertRaises(ValueError):
+                PACKAGE.stage_plugin_host(root / "stage", root / "cm-plugin-host.exe")
+            (root / "cm-plugin-host.exe").write_bytes(self.program(0xAA64))
+            with self.assertRaises(ValueError):
+                PACKAGE.stage_plugin_host(root / "stage", root / "cm-plugin-host.exe")
+            self.assertEqual(list((root / "stage").iterdir()), [])
+
+    def test_installation_opens_only_the_program_to_app_containers(self):
+        acl = (Path(__file__).parent / "install-acl.ps1").read_text()
+        runtime = (Path(__file__).parent / "install-runtime.ps1").read_text()
+        grant = acl[acl.index("function Grant-PluginHostSandboxRead"):]
+        grant = grant[:grant.index("\n}\n")]
+        self.assertIn("Join-Path $Root 'cm-plugin-host.exe'", grant)
+        self.assertIn("'*S-1-15-2-1:(RX)'", grant)
+        self.assertNotIn("(OI)", grant)
+        self.assertNotIn("/T", grant)
+        self.assertIn("Grant-PluginHostSandboxRead $root", runtime)
+
+
+class PluginBuilderPackageContract(unittest.TestCase):
+    def test_cm_plugin_is_beside_the_daemon_with_no_service_privilege(self):
+        self.assertIn("cm-plugin", PACKAGE.PROGRAMS)
+        self.assertEqual(PACKAGE.role("cm-plugin.exe", Path("cm-plugin.exe")), "data")
+        self.assertNotIn("cm-plugin.exe", PACKAGE.CONTROL_FILES)
+
+    def test_no_sandbox_is_opened_to_it(self):
+        for script in ("install-acl.ps1", "install-runtime.ps1"):
+            self.assertNotIn("cm-plugin.exe", (Path(__file__).parent / script).read_text(), script)
+
+
 class DesktopDisplayPackageContract(unittest.TestCase):
     ELF = b"\x7fELF\x02\x01\x01" + bytes(11) + (62).to_bytes(2, "little") + b"display"
 
@@ -532,7 +583,7 @@ class GuestPackagesContract(unittest.TestCase):
 
 
 class InstallerPayloadContract(unittest.TestCase):
-    FILES = ["browser/chrome.exe", "claude-manager.exe", "cm-daemon.exe", "cm-hostctl.exe",
+    FILES = ["browser/chrome.exe", "claude-manager.exe", "cm-daemon.exe", "cm-hostctl.exe", "cm-plugin.exe",
              "cm-runtime-service.exe", "cm.exe", "installer/install-runtime.ps1", "xray.exe"]
     ROLES = {"claude-manager.exe": "client", "cm.exe": "client", "cm-daemon.exe": "client",
              "cm-runtime-service.exe": "service"}

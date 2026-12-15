@@ -14,6 +14,7 @@ mod inbox;
 mod lead_start;
 mod lifecycle;
 mod opener;
+mod plugin_start;
 mod questions;
 mod side;
 mod spawn;
@@ -76,6 +77,8 @@ pub(crate) struct Runner {
     pub(crate) last_words: Option<String>,
     /// The daemon's own `claude` getting going with nobody at its terminal.
     pub(crate) lead_start: Option<lead_start::LeadStart>,
+    /// When a plugin's `claude` that has not got going is looked at next (`plugin_start`).
+    pub(crate) plugin_look_at: Option<Instant>,
     /// What the bridge said once ready, which every `claude` of this conversation starts with.
     pub(crate) ready: Option<Ready>,
     /// How `claude` was last started, as the bridge's `ready` made it.
@@ -167,6 +170,7 @@ impl Runner {
         while !self.is_done {
             let poll_at = self.screen.next_poll().map(Instant::from_std);
             let lead_due = self.lead_start_due();
+            let plugin_due = self.plugin_start_due();
             tokio::select! {
                 message = messages.recv() => match message {
                     Some(message) => self.on_message(message).await,
@@ -187,6 +191,7 @@ impl Runner {
                     self.open_bridge().await;
                 }
                 () = sleep_until(lead_due) => self.look_at_lead_start(),
+                () = sleep_until(plugin_due) => self.look_at_plugin_start().await,
             }
             self.try_engine().await;
         }

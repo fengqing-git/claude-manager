@@ -30,6 +30,7 @@ expression: "help(Language::ZhTw, path)"
   mcp              每個帳號的 Claude Code 都能使用的、這台電腦上的 MCP 伺服器
   port             將本機或內網 TCP 連接埠轉送到沙箱裡的服務
   ssh              讓這台電腦自己的 ssh 連進帳號，例如 `ssh claude1`
+  plugins          管理插件商店的插件
   auth             誰登入了 Claude Manager
   doctor           檢查帳號需要的一切，並提供修正方式
   completions      輸出 shell 的自動完成腳本

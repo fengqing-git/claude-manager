@@ -77,6 +77,14 @@ pub(crate) async fn create(
 
 pub(crate) async fn update(daemon: &Daemon, params: UpdateChatHost) -> Result<ChatHost, ApiError> {
     check_clients(&params.record)?;
+    if crate::chat::plugin_chats::is_plugins(&params.record)
+        && daemon.chat.is_taken_over_in(&params.host)
+    {
+        return Err(ApiError::invalid_request(
+            "the person sent something in this conversation: it is theirs, and goes back to no plugin",
+        )
+        .with_param("reason", "taken_over"));
+    }
     let host = host(daemon, &params.host).await?;
     let _saving = host.saving.lock().await;
     let saved = {

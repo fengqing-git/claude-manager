@@ -1,0 +1,71 @@
+{
+  "devTools": {
+    "views": {
+      "label": "开发者工具",
+      "logs": "日志",
+      "abilities": "能力",
+      "resources": "资源",
+      "events": "事件"
+    },
+    "times": "{count, plural, other {# 次}}",
+    "noLimit": "没有上限",
+    "logs": {
+      "label": "日志",
+      "search": "搜索日志",
+      "clearSearch": "清除搜索",
+      "levels": "级别",
+      "level": {
+        "debug": "调试",
+        "info": "信息",
+        "warn": "警告",
+        "error": "错误"
+      },
+      "loading": "正在读取日志",
+      "failed": "无法读取日志",
+      "stale": "日志没能更新",
+      "empty": "还没有日志",
+      "cleared": "画面已清除",
+      "noMatch": "没有符合的日志",
+      "showAll": "显示全部",
+      "earlier": "显示更早的日志",
+      "gap": "较早的日志已略过",
+      "latest": "跳到最新",
+      "count": "{count, plural, other {# 行}}",
+      "matching": "符合 {count, plural, other {# 行}}，共 {total, number} 行",
+      "clear": "清除画面",
+      "copy": "复制",
+      "copied": "{count, plural, other {已复制 # 行日志}}"
+    },
+    "usage": {
+      "loading": "正在读取用量",
+      "failed": "无法读取用量",
+      "since": "自 {time} 起"
+    },
+    "abilities": {
+      "method": "方法",
+      "calls": "调用",
+      "denied": "拒绝",
+      "rateLimited": "频率限制",
+      "empty": "还没有调用任何方法"
+    },
+    "resources": {
+      "notRunning": "插件没有在运行",
+      "measuring": "正在测量",
+      "cpu": "处理器",
+      "memory": "内存",
+      "memoryOfLimit": "{used}／{limit}",
+      "memoryLimit": "内存上限",
+      "busyLimit": "连续运行上限",
+      "milliseconds": "{count, number} 毫秒",
+      "uptime": "已运行",
+      "restarts": "自动重新启动",
+      "lastRestart": "上次重新启动",
+      "timeouts": "超时未响应"
+    },
+    "events": {
+      "time": "时间",
+      "kind": "种类",
+      "empty": "还没有收到事件"
+    }
+  }
+}

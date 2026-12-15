@@ -11,7 +11,7 @@ use crate::crew_asks::CrewAsk;
 use crate::crew_handin::CrewHandInCommands;
 use crate::crew_tasks::{CrewShortage, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
-use crate::teams::{TeamActor, TeamMemberName, TeamMemberRef, TeamRoleAvatar};
+use crate::teams::{PluginActor, TeamActor, TeamMemberName, TeamMemberRef, TeamRoleAvatar};
 
 /// Most projects on this computer.
 pub const MAX_CREW_PROJECTS: usize = 64;
@@ -165,10 +165,14 @@ pub struct CrewMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub engine: Option<ClaudeEngine>,
-    /// The person holds it: it starts nothing.
+    /// Held: it starts nothing. The person holds it, unless `heldBy` names a plugin.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_held: bool,
+    /// With `isHeld`: the plugin that holds it; absent: the person does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub held_by: Option<PluginActor>,
     /// The parts a task's spec for it should have, as `##` titles; empty: the usual ones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
@@ -221,7 +225,7 @@ pub struct CrewWorker {
     /// It reads messages while it works; otherwise they wait for its turn to end.
     pub is_live: bool,
     /// Nearly full: it starts nothing new until its window resets or the person says to start
-    /// anyway (`crew.endRest`).
+    /// anyway.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub holds_new_starts: bool,
@@ -302,8 +306,7 @@ pub enum CrewProblem {
     ProgramMissing,
     /// Its organization does not allow this Claude Code version.
     VersionNotAllowed,
-    /// Claude Desktop's account, for which Claude Code is not authorized yet
-    /// (`engine.authorize`).
+    /// Claude Desktop's account, for which the person has not authorized Claude Code yet.
     NeedsAuthorization,
     CannotStart,
     /// Its organization's remote managed settings could not be loaded.
@@ -344,7 +347,7 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub news_waits: bool,
-    /// Where to watch it now (`chat.watch`), while it runs.
+    /// Its conversation, while it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub chat: Option<ChatRef>,

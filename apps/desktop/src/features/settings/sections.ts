@@ -10,7 +10,9 @@ export const SETTINGS_SECTIONS = [
   'conversations',
   'sharePages',
   'components',
+  'plugins',
   'backup',
+  'developer',
   'about',
 ] as const;
 

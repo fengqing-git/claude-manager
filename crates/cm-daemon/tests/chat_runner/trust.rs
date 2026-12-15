@@ -1,11 +1,16 @@
 //! A team's 駕駛員 conversation gets going with nobody at its terminal: Claude Code's folder trust
 //! prompt is answered "Yes, I trust this folder" by the runner, once it settled, and only for a
-//! lead; a lead stuck on a screen it cannot get past says so.
+//! lead; a lead stuck on a screen it cannot get past says so. A plugin's conversation that meets
+//! the prompt ends unanswered, with `folder_not_trusted`; an ordinary chat leaves it to the person.
+//! Neither a lead's nor a plugin's opens `/model` to read the models' names.
 
 use std::time::Duration;
 
-use cm_daemon::testing::ProbeLaunch;
+use cm_daemon::testing::{ProbeLaunch, ProbeStart};
 use cm_proto::chat::ChatRef;
+use cm_proto::{ErrorCode, PluginActor};
+use nix::sys::signal::kill;
+use nix::unistd::Pid;
 
 use crate::support::{Run, SESSION, commands_until, contains, file_until, hello, send};
 
@@ -38,6 +43,23 @@ fn trust_prompt(cursor: usize) -> String {
     format!("\x1b[H\x1b[2J{}", rows.join("\r\n"))
 }
 
+/// What the bridge says once ready, of a Claude Code a plugin's conversation runs on
+/// (`plugin_tier::is_new_enough`).
+const READY_FOR_PLUGINS: &str = r#"{"type":"ready","pluginDir":"/fake/plugin","rendezvous":"/fake/s.json","cli":"2.1.346","marketplace":null,"claimed":false}"#;
+
+fn tidy() -> PluginActor {
+    PluginActor {
+        id: "p-tidy".into(),
+        slug: "tidy".into(),
+        name: "Tidy".into(),
+    }
+}
+
+fn pid_in(file: &std::path::Path) -> Pid {
+    let text = std::fs::read_to_string(file).unwrap();
+    Pid::from_raw(text.trim().parse().unwrap())
+}
+
 async fn typed(run: &Run) -> Vec<u8> {
     std::fs::read(run.ctl_file("claude-1.input")).unwrap_or_default()
 }
@@ -48,10 +70,16 @@ async fn started(
     host: &str,
     lead: Option<Duration>,
 ) -> (cm_daemon::testing::ChatProbe, ChatRef) {
+    started_with(run, host, |setup| setup.lead = lead).await
+}
+
+async fn started_with(
+    run: &Run,
+    host: &str,
+    change: impl FnOnce(&mut ProbeStart),
+) -> (cm_daemon::testing::ChatProbe, ChatRef) {
     let probe = run
-        .chat_with(host, ProbeLaunch::New(SESSION.into()), |setup| {
-            setup.lead = lead;
-        })
+        .chat_with(host, ProbeLaunch::New(SESSION.into()), change)
         .await;
     let chat = probe.status().chat;
     probe
@@ -116,7 +144,77 @@ async fn an_ordinary_chats_trust_prompt_is_left_to_the_person() {
         String::from_utf8_lossy(&typed)
     );
     assert!(!probe.status().is_stuck);
+    assert_eq!((probe.status().ended, probe.status().refused), (None, None));
     run.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_plugins_conversation_at_the_trust_prompt_ends_unanswered() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    std::fs::write(run.bridge(&host.id).join("ready.json"), READY_FOR_PLUGINS).unwrap();
+    let probe = run
+        .chat_with(&host.id, ProbeLaunch::New(SESSION.into()), |setup| {
+            setup.plugin = Some(tidy());
+        })
+        .await;
+    let chat = probe.status().chat;
+    probe
+        .command(send(&chat, "first", "Tidy up the notes"), Vec::new())
+        .await
+        .unwrap();
+    file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
+    let claude = pid_in(&run.ctl_file("claude-1.pid"));
+    run.screen(1, "a-trust", &trust_prompt(0));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while probe.status().ended.is_none() || kill(claude, None).is_ok() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "it ends, and its claude with it: {:?}",
+            probe.status()
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let status = probe.status();
+    assert_eq!(status.refused, Some(ErrorCode::FolderNotTrusted));
+    assert!(!status.is_linked);
+    let typed = typed(&run).await;
+    assert!(
+        !contains(&typed, DOWN) && !contains(&typed, b"\r"),
+        "nobody answered it: {:?}",
+        String::from_utf8_lossy(&typed)
+    );
+    run.stop().await;
+}
+
+/// Its first message goes in after `hello`, with no `/model` typed before it.
+async fn opens_no_model_menu(change: impl FnOnce(&mut ProbeStart)) {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let bridge = run.bridge(&host.id);
+    std::fs::write(bridge.join("ready.json"), READY_FOR_PLUGINS).unwrap();
+    let _started = started_with(&run, &host.id, change).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    commands_until(&bridge, |command| command["type"] == "fill_prompt").await;
+    let typed = typed(&run).await;
+    assert!(
+        !contains(&typed, b"/model"),
+        "{:?}",
+        String::from_utf8_lossy(&typed)
+    );
+    run.stop().await;
+}
+
+/// Nobody may be at its terminal to close the menu.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_leads_conversation_never_opens_the_model_menu() {
+    opens_no_model_menu(|setup| setup.lead = Some(Duration::from_secs(90))).await;
+}
+
+/// It never changes its model, and its `/model` is off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_plugins_conversation_never_opens_the_model_menu() {
+    opens_no_model_menu(|setup| setup.plugin = Some(tidy())).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

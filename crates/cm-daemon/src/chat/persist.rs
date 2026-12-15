@@ -92,6 +92,7 @@ impl SavedConversation {
             worktree: None,
             engine: self.launch.engine,
             last_engine: self.launch.last_engine,
+            plugin: self.launch.plugin.clone(),
         }
     }
 

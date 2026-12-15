@@ -37,7 +37,7 @@ pub struct VoicePreferences {
     pub llm: VoiceLlm,
     /// The built-in styles first unless moved; 1–30, ids unique.
     pub styles: Vec<VoiceStyle>,
-    /// The id of the style `voice.finish` uses when it names none.
+    /// The id of the style used unless another is named.
     pub active_style: String,
     /// Terms to recognize and keep as written: recognition hot words and words the polish
     /// must spell this way. At most 200, each 1–64 characters on one line.

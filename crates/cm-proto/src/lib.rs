@@ -6,6 +6,7 @@
 //! [`StreamCommand`], and raw DATA frames).
 
 mod account_archive;
+mod app_store;
 mod auth;
 mod avatar;
 mod backup;
@@ -37,6 +38,8 @@ mod crew_tasks;
 mod crew_waits;
 mod delivery;
 mod desktop_app;
+pub mod dev_tools;
+mod developer;
 mod disk;
 mod doctor;
 mod engine;
@@ -52,6 +55,10 @@ mod mcp;
 mod message;
 pub mod method;
 mod params;
+mod plugin;
+pub mod plugin_api;
+mod plugin_dev;
+mod plugin_notice;
 mod port_forward;
 mod proxy;
 mod remote;
@@ -84,6 +91,17 @@ pub use account_archive::{
     AccountArchiveCreated, AccountArchiveImported, AccountArchiveProgress, AccountArchiveSummary,
     ArchiveOperation, ArchiveOperationTarget, ArchiveStage, BrowserLeftOut, CreateAccountArchive,
     OpenAccountArchive,
+};
+pub use app_store::{
+    AddStoreComment, LikeStoreComment, MAX_STORE_COMMENT_CHARS, MAX_STORE_IMAGE_BYTES,
+    MAX_STORE_QUERY_CHARS, MAX_STORE_RATING_CHARS, MAX_STORE_REPORT_CHARS, PluginImage,
+    ReportToStore, SetStoreRating, StoreCatalog, StoreCatalogQuery, StoreCatalogSort,
+    StoreCategory, StoreComment, StoreCommentAuthor, StoreCommentLikes, StoreCommentPage,
+    StoreCommentSort, StoreCommentState, StoreCommentTarget, StoreCommentsQuery, StoreImageQuery,
+    StoreListing, StoreMember, StoreMine, StoreOwnRating, StorePluginPage, StorePluginQuery,
+    StorePublisher, StorePublisherPage, StoreRatingState, StoreRatingStats, StoreRatingSummary,
+    StoreRatingsQuery, StoreReleaseNotes, StoreReleaseNotesQuery, StoreReportReason,
+    StoreReportTarget, StoreReview, StoreReviewPage, StoreSlug, StoreStatus, StoreVersion,
 };
 pub use auth::{
     Announcement, AnnouncementLevel, AuthPurpose, AuthState, AuthStatus, AuthUser, RegisterAccount,
@@ -225,6 +243,16 @@ pub use delivery::{DeliveryState, DeliveryUpdate};
 pub use desktop_app::{
     DesktopAppOpened, DesktopInstallProgress, DesktopWanted, GuestBrowserState, OpenDesktopApp,
 };
+pub use developer::{
+    ApplyAsDeveloper, CreatedDeveloperKey, DevToolAnswer, DevToolCall, DeveloperApplication,
+    DeveloperApplicationState, DeveloperApplicationStatus, DeveloperKey, DeveloperKeyScope,
+    DeveloperKeyState, DeveloperKeyTarget, DeveloperProfile, DeveloperProfileState,
+    MAX_DEVELOPER_AVATAR_BYTES, MAX_DEVELOPER_AVATAR_SIDE, MAX_DEVELOPER_CONTACT_CHARS,
+    MAX_DEVELOPER_KEY_DAYS, MAX_DEVELOPER_KEY_NAME_CHARS, MAX_DEVELOPER_KEYS,
+    MAX_DEVELOPER_LINK_CHARS, MAX_DEVELOPER_NAME_CHARS, MAX_DEVELOPER_PORTFOLIO_CHARS,
+    MAX_DEVELOPER_REASON_CHARS, NewDeveloperKey, SetDeveloperAvatar, StoreDeveloper,
+    UpdateDeveloperProfile,
+};
 pub use disk::{AccountDiskUsage, DiskUsage};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{
@@ -262,6 +290,27 @@ pub use params::{
     UpdateProxy,
 };
 pub use params::{RESET_CONFIRMATION, ResetParams, SetFolderReadOnly};
+pub use plugin::{
+    InstallPlugin, InstalledPlugin, InstalledPlugins, MAX_PLUGIN_FOLDERS, MAX_PLUGIN_LOG_LINES,
+    MAX_PLUGIN_UI_FILE_BYTES, MAX_PLUGIN_UI_MESSAGE_BYTES, PLUGIN_RESTORE_DAYS, PluginAbilities,
+    PluginAbility, PluginBlock, PluginBlockAction, PluginFailedUpdate, PluginKind, PluginLogLevel,
+    PluginLogLine, PluginLogsQuery, PluginPhase, PluginPlace, PluginPlacement, PluginPreview,
+    PluginProgress, PluginSlug, PluginState, PluginSupport, PluginTarget, PluginUiCall,
+    PluginUiFile, PluginUiFileQuery, PluginUiMessage, PluginUiPage, PluginUpdateFailure,
+    PluginVersion, PreviewPlugin, PublisherTier, RemovedPlugin, SetPluginAccounts,
+    SetPluginAutoUpdate, SetPluginEnabled, SetPluginFolders,
+};
+pub use plugin_dev::{
+    DEV_RELOAD_QUIET_MS, DEV_SLUG_PREFIX, DevAccess, DevBuild, DevBuildRequest, DevBuildResult,
+    DevBuildState, DevBuildStep, DevInstall, DevLogLine, DevLogs, DevLogsQuery, DevPlugin,
+    DevPreview, DevProblem, DevSeverity, DevStatus, DevStepTime, DevTurnedOff, InstalledDevSource,
+    MAX_DEV_LOG_LINES, MAX_PLUGIN_USAGE_EVENTS, PluginDenial, PluginEventSeen, PluginMethodUsage,
+    PluginResources, PluginRestart, PluginUsage, RemoveDevPlugin, SetDevAutoReload, SetDevMode,
+};
+pub use plugin_notice::{
+    MAX_PLUGIN_NAME_CHARS, MAX_PLUGIN_NOTICE_BODY_CHARS, MAX_PLUGIN_NOTICE_TITLE_CHARS,
+    PluginNotice,
+};
 pub use port_forward::{
     NewPortForward, PortForward, PortForwardState, PortForwardTarget, PortInterface,
     UpdatePortForward,
@@ -322,9 +371,9 @@ pub use team_quota::{
     TeamQuotaSource, TeamQuotaState, TeamQuotaWindow,
 };
 pub use teams::{
-    MAX_ROLE_MONOGRAM_CHARS, MAX_TEAM_FOLDERS, TeamActor, TeamColor, TeamMemberName, TeamMemberRef,
-    TeamRoleAvatar, TeamRoleIcon, TeamRoleImage, TeamRolePreset, is_goal_id, is_role_id,
-    is_team_id,
+    MAX_ROLE_MONOGRAM_CHARS, MAX_TEAM_FOLDERS, PluginActor, TeamActor, TeamColor, TeamMemberName,
+    TeamMemberRef, TeamRoleAvatar, TeamRoleIcon, TeamRoleImage, TeamRolePreset, is_goal_id,
+    is_role_id, is_team_id,
 };
 pub use teams_goals::{MAX_GOAL_TEXT_BYTES, MAX_LEAD_CHANGES, TeamLeadChange};
 pub use teams_integration::{MAX_CONFLICT_FILE_CHARS, MAX_CONFLICT_FILES, TeamLanding};
@@ -332,7 +381,10 @@ pub use teams_lineup::{TeamLineupState, is_lineup_id};
 pub use teams_pause::TeamsPauseState;
 pub use traffic::TrafficSample;
 pub use update::{UpdateFile, UpdateRelease, UpdateState, UpdateStatus};
-pub use usage::{HostUsage, InstanceUsage, LINUX_USAGE_PERIOD_SECS, LinuxUsage, UsageQuery};
+pub use usage::{
+    HostUsage, InstanceQuota, InstanceUsage, LINUX_USAGE_PERIOD_SECS, LinuxUsage, QuotaWindow,
+    UsageQuery,
+};
 pub use view::{
     FolderCause, FolderCheck, FolderIssue, FolderState, FolderTaskChange, FolderTaskShare,
     FolderView, InstanceView, OsError, RuntimeKind, Snapshot, SystemStatus,

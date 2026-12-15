@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { DeliveryProgress } from '@/features/accounts/delivery/DeliveryProgress';
 import { isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { useNeedsYouCount } from '@/features/crew/attention/useNeedsYouCount';
+import { pluginName } from '@/features/crew/model/plugins';
 import { useWhen } from '@/features/crew/useWhen';
+import {
+  PluginSidebarItems,
+  useSidebarPluginPages,
+} from '@/features/plugins/frame/PluginSidebarItems';
+import { StoreSidebarItem } from '@/features/store/StoreSidebarItem';
 import { useCrewPause } from '@/ipc/crewQueries';
 import { isFailing } from '@/ipc/proxyChecks';
 import { useFolders, useInstances, useProxyReports } from '@/ipc/queries';
@@ -43,6 +49,13 @@ function CrewItem({ isCurrent }: { isCurrent: boolean }) {
   const { data: pause } = useCrewPause();
   const mark = useRef<HTMLSpanElement>(null);
   const isPaused = pause?.paused === true;
+  const pausedSince = (since: string) =>
+    pause?.plugin
+      ? t('crew.sidebar.pausedSinceByPlugin', {
+          name: pluginName(t, pause.plugin),
+          time: when.clock(since),
+        })
+      : t('crew.sidebar.pausedSince', { time: when.clock(since) });
   const label = isPaused
     ? needsYou > 0
       ? t('crew.sidebar.pausedNeedsYou', { count: needsYou })
@@ -63,11 +76,7 @@ function CrewItem({ isCurrent }: { isCurrent: boolean }) {
     ) : undefined;
   return (
     <Tooltip
-      content={
-        pause?.since
-          ? t('crew.sidebar.pausedSince', { time: when.clock(pause.since) })
-          : t('crew.pause.pill.paused')
-      }
+      content={pause?.since ? pausedSince(pause.since) : t('crew.pause.pill.paused')}
       placement="end"
       triggerRef={mark}
       isDisabled={!isPaused}
@@ -101,6 +110,8 @@ export function Sidebar({ isHidden, isResizing = false }: SidebarProps) {
   const navId = useId();
   const accountsHeading = useId();
   const manageHeading = useId();
+  const pluginsHeading = useId();
+  const pluginPages = useSidebarPluginPages();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { data: instances } = useInstances();
   const reports = useProxyReports();
@@ -219,8 +230,23 @@ export function Sidebar({ isHidden, isResizing = false }: SidebarProps) {
                 <li>
                   <CrewItem isCurrent={pathname === '/team'} />
                 </li>
+                <StoreSidebarItem
+                  isCurrent={pathname === '/store' || pathname.startsWith('/store/')}
+                />
               </ul>
             </section>
+            {pluginPages.length > 0 && (
+              <section className={styles.section} aria-labelledby={pluginsHeading}>
+                <div className={styles.sectionHeader}>
+                  <h2 id={pluginsHeading} className={styles.sectionLabel}>
+                    {t('pluginFrames.sidebarHeading')}
+                  </h2>
+                </div>
+                <ul className={styles.list}>
+                  <PluginSidebarItems pages={pluginPages} pathname={pathname} />
+                </ul>
+              </section>
+            )}
           </nav>
           <div className={styles.footer}>
             <SidebarProfileItem isCurrent={pathname.startsWith('/settings')} />

@@ -35,6 +35,8 @@ cm-conversations.workspace = true
 cm-model.workspace = true
 cm-netstack.workspace = true
 cm-platform.workspace = true
+cm-plugin-channel.workspace = true
+cm-plugin-cli.workspace = true
 cm-proto.workspace = true
 cm-proxy-link.workspace = true
 cm-remote.workspace = true
@@ -91,6 +93,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 age-core.workspace = true
 cm-client.workspace = true
 cm-instance = { workspace = true, features = ["test-util"] }
+cm-plugin-channel = { workspace = true, features = ["testing"] }
 liblzma.workspace = true
 pretty_assertions.workspace = true
 tar.workspace = true

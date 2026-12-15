@@ -6,7 +6,7 @@
 //! (`crate::company_proxy`). Nothing happens while signed out, and a delivery for the other
 //! platform is never touched.
 
-mod download;
+pub(crate) mod download;
 mod import;
 mod managed;
 mod wire;

@@ -19,6 +19,7 @@ use tokio::sync::{Notify, mpsc, watch};
 
 use super::protocol::{self, FromHelper, FromMain, Lines};
 use super::{appkit, is_socket_name, launch, socket_path};
+use crate::desktop::elsewhere::is_marked;
 use crate::desktop::sessions::{CLOSE_LIMIT, RAISED_LATELY, emit_to_main, still_closing};
 use crate::desktop::status::{self, AppKey, DesktopStatus, Phase};
 
@@ -27,6 +28,8 @@ const START_WAIT: Duration = Duration::from_secs(15);
 const RETRY_DELAY: Duration = Duration::from_millis(100);
 /// How long a helper may take to say hello.
 const HELLO_WAIT: Duration = Duration::from_secs(3);
+/// How long a helper may take to hear whether the daemon lets it open its app.
+const ADMISSION_WAIT: Duration = Duration::from_secs(15);
 /// How long a helper may take to quit once it told Claude Manager how its session ended: it
 /// quits 200 ms after that while Claude Manager is connected (`server::end_with_the_session`).
 const HELPER_EXIT_WAIT: Duration = Duration::from_secs(5);
@@ -107,6 +110,18 @@ impl DesktopHelpers {
             .collect()
     }
 
+    /// Forgets the refusal a helper of `key` failed with (`elsewhere`), which the person answered
+    /// by leaving the app where it is; false when its status is another by now.
+    pub(crate) fn forget_refusal(&self, key: AppKey) -> bool {
+        let mut inner = self.lock();
+        let is_refused = inner.get(&key).is_some_and(|entry| {
+            entry.connection.is_none()
+                && entry.status.phase == Phase::Failed
+                && entry.status.error.as_ref().is_some_and(is_marked)
+        });
+        is_refused && inner.remove(&key).is_some()
+    }
+
     /// Opens the app in its helper, or brings the running one forward.
     pub(crate) async fn open(
         &self,
@@ -163,6 +178,34 @@ impl DesktopHelpers {
                 Err(error)
             }
         }
+    }
+
+    /// Waits for the daemon to let the helper of `key` open its app, and answers its refusal: a
+    /// helper started just now asks only once it answered on its socket. One still waiting
+    /// after [`ADMISSION_WAIT`] counts as let in; it says how it goes as ever.
+    pub(crate) async fn admission(&self, key: AppKey) -> Result<(), ApiError> {
+        let decided = async {
+            loop {
+                let changed = self.changed.notified();
+                tokio::pin!(changed);
+                changed.as_mut().enable();
+                let status = self.lock().get(&key).map(|entry| entry.status.clone());
+                match status {
+                    Some(status) if status.phase == Phase::Failed => {
+                        return Err(status.error.unwrap_or_else(ApiError::disconnected));
+                    }
+                    Some(status)
+                        if status.phase == Phase::Starting && status.boot_phase.is_none() =>
+                    {
+                        changed.await;
+                    }
+                    _ => return Ok(()),
+                }
+            }
+        };
+        tokio::time::timeout(ADMISSION_WAIT, decided)
+            .await
+            .unwrap_or(Ok(()))
     }
 
     /// Makes the helper the active app (Claude Manager is, when the person just clicked in it),
@@ -664,6 +707,33 @@ mod tests {
             helpers.statuses(),
             [DesktopStatus::new(claude, Phase::Running)]
         );
+    }
+
+    #[test]
+    fn forgets_a_refusal_once_the_person_answered_it() {
+        let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
+        let helpers = no_helpers();
+        let refused = |error: ApiError| Entry {
+            status: DesktopStatus::failed(key, error),
+            connection: None,
+            is_starting: false,
+            raised_at: None,
+        };
+        let refusal = ApiError::new(ErrorCode::Busy, "Google Chrome is already open")
+            .with_param("account", "w1")
+            .with_param("reason", "open_elsewhere");
+        helpers
+            .lock()
+            .insert(key, refused(ApiError::disconnected()));
+        assert!(!helpers.forget_refusal(key), "another failure stays");
+        helpers.lock().insert(key, refused(refusal));
+        assert!(helpers.forget_refusal(key));
+        assert!(helpers.statuses().is_empty());
+        assert!(!helpers.forget_refusal(key), "once");
+
+        let (connection, _heard, _farewell) = connection();
+        add(&helpers, key, connection);
+        assert!(!helpers.forget_refusal(key), "one that runs stays");
     }
 
     #[tokio::test(start_paused = true)]

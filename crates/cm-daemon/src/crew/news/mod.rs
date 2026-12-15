@@ -82,9 +82,9 @@ impl Crew {
             let waiting = desk.entry(goal.to_owned()).or_default();
             let mut dropped = Vec::new();
             // A pause nobody heard of is over.
-            if matches!(news, News::Paused { paused: false }) {
+            if matches!(news, News::Paused { paused: false, .. }) {
                 waiting.retain(|old| {
-                    let is_over = matches!(old.news, News::Paused { paused: true });
+                    let is_over = matches!(old.news, News::Paused { paused: true, .. });
                     if is_over {
                         dropped.push(old.id);
                     }

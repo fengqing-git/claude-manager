@@ -2,7 +2,7 @@
 #![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
-use cm_proto::{CrewSpeaker, CrewTaskState, CrewVerdict, SendBackCrewReview};
+use cm_proto::{CrewTaskState, CrewVerdict, SendBackCrewReview};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -131,7 +131,7 @@ async fn only_done_work_is_reviewed_and_only_reviews_send_comments() {
     };
     let error = fixture
         .crew
-        .send_back(params, CrewSpeaker::You)
+        .send_back(params, &crate::crew::actions::By::You)
         .await
         .unwrap_err();
     assert_eq!(error.param("reason"), Some("not_a_review"));

@@ -1,0 +1,11 @@
+/// Lines in the plugin's log, which the person can read in the app.
+interface log {
+  enum level {
+    debug,
+    info,
+    warn,
+    error,
+  }
+
+  write: func(level: level, message: string);
+}

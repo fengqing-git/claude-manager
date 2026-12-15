@@ -132,7 +132,7 @@ pub struct SshHostKey {
     pub fingerprint: String,
 }
 
-/// A secret for `sshServer.add`, `sshServer.update` and draft tests.
+/// How to sign in to a server, with the secret itself; the daemon never gives it back.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -161,7 +161,7 @@ pub enum SshAuthInput {
         #[serde(default, rename = "installPassword")]
         install_password: Option<SshSecret>,
     },
-    /// Whatever the server has now; only for `sshServer.update` and drafts with a `base`.
+    /// Whatever the server has now; refused for a new one, which has nothing yet.
     Keep,
 }
 

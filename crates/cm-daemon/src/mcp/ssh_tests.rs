@@ -222,10 +222,13 @@ async fn an_authorized_account_reaches_the_ssh_tools_and_every_call_is_checked()
     assert_eq!(listed, json!({"forwards": []}));
     // Losing access takes effect at the next call.
     servers
-        .set_access(cm_proto::SetSshServerAccess {
-            server: servers.list().await.unwrap()[1].id,
-            accounts: Vec::new(),
-        })
+        .set_access(
+            cm_proto::SetSshServerAccess {
+                server: servers.list().await.unwrap()[1].id,
+                accounts: Vec::new(),
+            },
+            cm_proto::ClientKind::Gui,
+        )
         .await
         .unwrap();
     let (is_error, _) = call(
@@ -246,10 +249,13 @@ async fn an_authorized_account_reaches_the_ssh_tools_and_every_call_is_checked()
 
     // An account without any server is refused at the hub.
     servers
-        .set_access(cm_proto::SetSshServerAccess {
-            server: servers.list().await.unwrap()[2].id,
-            accounts: Vec::new(),
-        })
+        .set_access(
+            cm_proto::SetSshServerAccess {
+                server: servers.list().await.unwrap()[2].id,
+                accounts: Vec::new(),
+            },
+            cm_proto::ClientKind::Gui,
+        )
         .await
         .unwrap();
     let other_bridge = AccountBridge::new(other);
@@ -288,6 +294,43 @@ async fn an_authorized_account_reaches_the_ssh_tools_and_every_call_is_checked()
     connections.cancel();
     serving.abort();
     refusing.abort();
+}
+
+#[tokio::test]
+async fn plugins_only_take_accounts_away_while_the_person_gives_them() {
+    let fixture = fixture().await;
+    let (account, other) = (fixture.sharing, fixture.lonely);
+    let servers = SshServers::new(
+        fixture.store.clone(),
+        Arc::new(MemoryStore::new()),
+        EventBus::new(),
+        fixture.home.join("instances"),
+        fixture.home.clone(),
+    );
+    add(&servers, "prod", Some(host_key()), vec![account]).await;
+    let id = servers.list().await.unwrap()[0].id;
+    let access = |accounts: Vec<InstanceId>| cm_proto::SetSshServerAccess {
+        server: id,
+        accounts,
+    };
+    let refused = servers
+        .set_access(access(vec![account, other]), cm_proto::ClientKind::Plugin)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.param("reason"), Some("revokes_only"));
+    assert_eq!(servers.list().await.unwrap()[0].accounts, vec![account]);
+    for client in [cm_proto::ClientKind::Gui, cm_proto::ClientKind::Cli] {
+        let given = servers
+            .set_access(access(vec![account, other]), client)
+            .await
+            .unwrap();
+        assert_eq!(given.accounts.len(), 2, "{client:?}");
+        let taken = servers
+            .set_access(access(vec![other]), cm_proto::ClientKind::Plugin)
+            .await
+            .unwrap();
+        assert_eq!(taken.accounts, vec![other], "{client:?}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -68,6 +68,38 @@ fn ready_still_needs_somewhere_to_meet_the_plugin_with_or_without_a_directory() 
 }
 
 #[test]
+fn ready_reads_the_folders_of_account_plugins_and_leaves_out_what_is_no_folder() {
+    let said = json!([
+        "/home/u/.cache/cm/plugin-2",
+        "",
+        "relative/plugin",
+        7,
+        null,
+        "/home/u/\u{7}",
+        "/home/u/.cache/cm/plugin-3",
+    ]);
+    assert_matches(
+        ready(&[("pluginDirs", Some(said))]),
+        &json!({ "pluginDirs": ["/home/u/.cache/cm/plugin-2", "/home/u/.cache/cm/plugin-3"] }),
+    );
+    for said in [
+        None,
+        Some(Value::Null),
+        Some(json!("/p")),
+        Some(json!({ "dir": "/p" })),
+    ] {
+        let ready = ready(&[("pluginDirs", said.clone())]).expect("still ready");
+        assert!(ready.get("pluginDirs").is_none(), "{said:?}");
+    }
+    let many: Vec<String> = (0..40).map(|n| format!("/p{n}")).collect();
+    let ready = ready(&[("pluginDirs", Some(json!(many)))]).expect("still ready");
+    assert_eq!(
+        ready["pluginDirs"].as_array().map(Vec::len),
+        Some(cm_chat::wire::MAX_PLUGIN_DIRS)
+    );
+}
+
+#[test]
 fn ready_reads_each_thing_the_bridge_can_say_of_the_managed_directory() {
     for state in ["installed", "current", "repaired", "unavailable"] {
         assert_matches(

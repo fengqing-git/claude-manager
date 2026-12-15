@@ -196,6 +196,9 @@ pub(crate) trait LeadSteps: Send + Sync {
     fn open_anew<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>> {
         self.open(goal)
     }
+    /// The same for a plugin (`crew::asker`): refused while the person's stop holds the goal's
+    /// news, which only they let go, and with no claim to a lead before other goals.
+    fn open_for_plugin<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>>;
     /// The person's `text` and `pictures` for the goal (`crew.sendGoal`): into its conversation
     /// at once when it runs, else as soon as a lead took it up, which starts now. Answers at
     /// once.

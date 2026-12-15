@@ -91,13 +91,15 @@ pub(crate) fn spawn(
             model: config.launch.model.clone(),
             effort: config.launch.effort.clone(),
             is_resumed: config.start.is_resumed(),
-            reads_models: config.owned.is_none(),
             is_fork,
             request_prefix: request_prefix.clone(),
             person: config
                 .owned
                 .as_ref()
                 .map_or_else(Default::default, |owned| owned.person),
+            // Nobody may be at the terminal of the crew's; a plugin's never changes its model,
+            // and its `/model` is off.
+            reads_models: config.owned.is_none() && config.launch.plugin.is_none(),
         },
     );
     let chain = config
@@ -166,6 +168,7 @@ pub(crate) fn spawn(
             .owned
             .as_ref()
             .map(|lead| super::lead_start::LeadStart::new(lead.ready_within)),
+        plugin_look_at: None,
         ready: None,
         own_session: match &config.start {
             LaunchStart::Resume { session } => Some(session.clone()),

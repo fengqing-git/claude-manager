@@ -33,6 +33,7 @@
 | 內建帳號瀏覽器 | App 隨附的固定版 Node 與 Chrome DevTools MCP | `builtin:chrome-devtools`（名稱 `cm-chrome-devtools`，介面顯示 Chrome DevTools） | **預設關閉**，逐帳號啟用；僅控制該帳號的 CM 瀏覽器，沿用其代理與 profile |
 | 內建回報 | daemon 自己回答 | `builtin:feedback`（名稱 `cm-feedback`，介面顯示「Claude Manager 回報」） | **預設開啟**，可逐帳號關閉（`mcp_disabled`）；讓 Claude 直接送出 Claude Manager 的回報，見下方〈內建的 `cm-feedback`〉 |
 | 內建分享頁 | daemon 自己回答 | `builtin:pages`（名稱 `cm-pages`） | **預設開啟**，可逐帳號關閉（`mcp_disabled`）；讓 Claude 把靜態網頁發布成公開連結並管理，見下方〈內建的 `cm-pages`〉 |
+| 帳號級插件 | daemon 轉給插件回答 | `builtin:plugin/<插件 id>`（名稱 `plugin-<slug>`） | 只給插件綁定的帳號，插件啟用時才有；不在 `mcp.list`，不寫進 Linux 的持久設定，不自動放行，`mcp.add` 不接受 `plugin-` 開頭的名稱；見 `docs/account-plugins.md` |
 
 內建 `host` 的權限檢查與控制需要 daemon 和目前登入同一個畫面工作階段；WindowServer 重新啟動後留下的舊 daemon 由 `host.status` 的 `isGuiSessionLost` 告知，App 提供「重新啟動背景服務」，沒有帳號在執行時連線當下就自動重新啟動（見 `docs/host-control.md`〈權限與系統限制〉）。
 
@@ -126,7 +127,7 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
    - 突發 128 條是為了同時開始的對話（例如 20 段 × 6 個伺服器）都連得上：被拒的伺服器在那段對話裡就是連線失敗。之後每秒 4 條，限制反覆開關造成的程式啟動；全部用完後約 30 秒恢復。
    - 協作排程在開始任務前看帳號開著幾條：再開一段工作階段（以 16 條計）就會超過 128 條時，任務等到有連線關閉（`docs/delegation.md`〈帳號暫不接單〉）。
    - `caller` 是 Linux 說的，可以造假：對話上限只是讓出錯的對話佔不滿帳號，不是安全邊界。保護這台電腦的是帳號上限、速度與下面的整台電腦上限。
-   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`，以及內建瀏覽器的 Node）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
+   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`，以及內建瀏覽器的 Node）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`、`plugin-<slug>`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
 2. 重新讀設定，伺服器 id 必須存在、沒有問題、對這個帳號開著。
 3. 有 `cwd`（stdio）：必須是乾淨的絕對 Linux 路徑（沒有 `.`、`..`、空的段落、控制字元）。user／手動伺服器可以從 VM 的家目錄等位置使用；local／project 伺服器另須對應回主機路徑、位於該帳號的共用資料夾，且符合該專案範圍。route 必須是 `thisComputer`。
 4. 沒有 `cwd`（forwarded port）：伺服器必須適用於這個帳號的某個共用資料夾，route 是 `forwarded`。連線目標只來自主機的設定，Linux 選不了。

@@ -1,0 +1,284 @@
+/* Positioned, so the average read out to screen readers stays inside the scrolling page. */
+.block {
+  --star: light-dark(#4b4b50, #d4d4d9);
+  position: relative;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.title {
+  padding: 0 4px;
+  font: var(--weight-bold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  letter-spacing: -0.005em;
+  color: var(--color-text);
+}
+
+.pane {
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-list);
+}
+
+.status {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 150px;
+  padding: 16px;
+  text-align: center;
+}
+
+.statusText {
+  max-width: 32ch;
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 16px 16px 12px;
+}
+
+.big {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.average {
+  font: 700 44px / 46px var(--font-display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.outOf {
+  font-size: var(--text-secondary);
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.bars {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.barStars {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 0.5px;
+  color: var(--star);
+}
+
+.barStars svg {
+  width: 8px;
+  height: 8px;
+  fill: currentColor;
+  stroke-width: 0;
+}
+
+.track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-control);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-text-secondary);
+  transition: width var(--duration-panel) var(--ease);
+}
+
+.percent {
+  font-size: var(--text-secondary);
+  line-height: 16px;
+  text-align: right;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 44px;
+  padding: 8px 12px 8px 16px;
+  border-top: 1px solid var(--color-separator);
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  white-space: nowrap;
+}
+
+.mineLabel {
+  white-space: nowrap;
+}
+
+.pick,
+.mine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mine {
+  gap: 8px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-item);
+  font: inherit;
+  color: inherit;
+  background: none;
+  outline: none;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.mine[data-hovered] {
+  background: var(--color-control);
+}
+
+.mine[data-focus-visible],
+.pickStar[data-focus-visible],
+.link[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.hiddenMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: var(--weight-medium);
+  color: var(--color-warn);
+}
+
+.hiddenMark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pickStar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  margin: 0 -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.pickIcon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--color-text-tertiary);
+  stroke-width: 1.6;
+  transition:
+    fill var(--duration-micro) var(--ease),
+    stroke var(--duration-micro) var(--ease);
+}
+
+.pickStar[data-on] .pickIcon {
+  fill: var(--star);
+  stroke: var(--star);
+}
+
+.pickStar[data-pressed] .pickIcon {
+  transform: scale(0.9);
+}
+
+.cannot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cannot svg {
+  width: 13px;
+  height: 13px;
+}
+
+.link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px 0 16px;
+  border: 0;
+  font: inherit;
+  font-size: var(--text-body);
+  text-align: start;
+  color: var(--color-link);
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.link::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.link[data-hovered] {
+  background: var(--color-row-hover);
+}
+
+.link svg {
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+@media (forced-colors: active) {
+  .fill,
+  .barStars svg {
+    background: CanvasText;
+    fill: CanvasText;
+  }
+
+  .pickStar[data-on] .pickIcon {
+    fill: Highlight;
+    stroke: Highlight;
+  }
+}

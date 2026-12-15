@@ -1,0 +1,7 @@
+/// Notifications of the operating system.
+interface notify {
+  use errors.{api-error};
+
+  /// Needs `notify`.
+  send: async func(title: string, body: string) -> result<_, api-error>;
+}

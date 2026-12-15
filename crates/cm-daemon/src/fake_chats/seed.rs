@@ -111,6 +111,7 @@ async fn ensure(daemon: &Daemon, folder: &Path, is_recorded: bool) -> Result<(),
             instances: vec![account.instance.id.to_string()],
             replace: false,
         },
+        folders::Sharer::Person,
     )
     .await?;
     tracing::info!("made the played conversations' account and project folder");

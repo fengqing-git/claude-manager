@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use cm_proto::McpTransport;
 
+use super::catalog::same_folder;
 use super::spec::{Spec, rough_view};
 use crate::errors::Chain;
 
@@ -125,16 +126,19 @@ impl Discovery {
                 );
             }
         }
-        let mut projects: Vec<PathBuf> = self
+        let mut projects: Vec<PathBuf> = shared
+            .iter()
+            .flat_map(|folder| [folder.clone(), super::project_folder(folder)])
+            .collect();
+        // Claude Code names a folder shared from Windows without the `\\?\` it was shared with.
+        let named: Vec<PathBuf> = self
             .projects
             .iter()
             .filter(|project| is_relevant(project))
+            .filter(|project| !projects.iter().any(|known| same_folder(known, project)))
             .cloned()
             .collect();
-        for folder in shared {
-            projects.push(folder.clone());
-            projects.push(super::project_folder(folder));
-        }
+        projects.extend(named);
         projects.sort_unstable();
         projects.dedup();
         self.mcp_json.retain(|folder, _| projects.contains(folder));

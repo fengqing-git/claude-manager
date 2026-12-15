@@ -15,6 +15,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{mpsc, watch};
 
+use super::elsewhere;
 use super::native::LABEL_PREFIX;
 use super::session::{self, Command, Started};
 use super::status::{self, AppKey, DesktopStatus, Phase};
@@ -215,8 +216,9 @@ impl DesktopSessions {
             Ok(opened) => opened,
             Err(error) => {
                 tracing::info!(instance = %key.instance, app = %key.app, code = %error.code, "could not open the desktop app");
-                self.finish(app, key, number, DesktopStatus::failed(key, error.clone()));
-                return Err(status::about(key.app, error));
+                let (status, error) = elsewhere::not_opened(key, &again, error);
+                self.finish(app, key, number, status);
+                return Err(error);
             }
         };
         let task = tauri::async_runtime::spawn(session::run(Started {
@@ -321,6 +323,16 @@ impl DesktopSessions {
             .values()
             .map(|entry| entry.status.clone())
             .collect()
+    }
+
+    /// Forgets the refusal `key`'s last open ended with (`elsewhere`), which the person answered
+    /// by leaving the app where it is; false when its status is another by now.
+    pub(super) fn forget_refusal(&self, key: AppKey) -> bool {
+        let mut inner = self.lock();
+        let status = inner.sessions.get(&key).map(|entry| &entry.status);
+        let error = status.and_then(|status| status.error.as_ref());
+        let is_refused = error.is_some_and(elsewhere::is_marked);
+        is_refused && inner.sessions.remove(&key).is_some()
     }
 
     /// The session of a desktop window.
@@ -532,6 +544,10 @@ pub(super) fn emit_to_main(app: &AppHandle, status: &DesktopStatus) {
         tracing::debug!(%error, "could not tell the window about the desktop app");
     }
 }
+
+#[cfg(test)]
+#[path = "elsewhere/sessions_tests.rs"]
+mod elsewhere_tests;
 
 #[cfg(test)]
 mod tests {

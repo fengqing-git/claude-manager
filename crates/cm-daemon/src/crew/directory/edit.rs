@@ -339,10 +339,55 @@ impl Crew {
         self: &Arc<Self>,
         params: HoldCrewMember,
     ) -> Result<CrewProject, ApiError> {
+        self.hold_member_by(params, &crate::crew::actions::By::You)
+            .await
+    }
+
+    /// [`Self::hold_member`] as `by` asked. A plugin holds only a card that does tasks (a pilot
+    /// card held would hand its goals to another pilot, which only the person decides), keeps
+    /// to a hold already there, and lets go only of a card it held itself.
+    pub(in crate::crew) async fn hold_member_by(
+        self: &Arc<Self>,
+        params: HoldCrewMember,
+        by: &crate::crew::actions::By,
+    ) -> Result<CrewProject, ApiError> {
+        let plugin = by.plugin().cloned();
         let changed = self
             .change_project(&params.project, |project| {
                 let at = position(project, &params.member)?;
-                project.view.members[at].is_held = params.is_held;
+                let card = &mut project.view.members[at];
+                match plugin {
+                    None => {
+                        card.is_held = params.is_held;
+                        card.held_by = None;
+                    }
+                    Some(_) if card.is_lead && params.is_held => {
+                        return Err(crate::crew::asker::only_the_persons(
+                            "holds a pilot card: its goals would go to another pilot",
+                        ));
+                    }
+                    Some(plugin) if params.is_held => {
+                        if !card.is_held {
+                            card.is_held = true;
+                            card.held_by = Some(plugin);
+                        }
+                    }
+                    Some(plugin) => {
+                        let is_its_own = card
+                            .held_by
+                            .as_ref()
+                            .is_some_and(|held_by| held_by.id == plugin.id);
+                        if card.is_held && !is_its_own {
+                            return Err(ApiError::invalid_request(
+                                "only who held the card lets it work again: the person, or the \
+                                 plugin that did",
+                            )
+                            .with_param("reason", "not_its_hold"));
+                        }
+                        card.is_held = false;
+                        card.held_by = None;
+                    }
+                }
                 Ok(())
             })
             .await?;

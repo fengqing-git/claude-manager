@@ -184,6 +184,27 @@ describe('messages to and from the helper', () => {
     expect(chat(entries, 'turn_summary')[0]?.files).toBe(1);
   });
 
+  it('keep which plugin wrote one, and follow only the person’s until it arrives', () => {
+    const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+    const { rows, entries } = read([
+      {
+        kind: 'message',
+        from: 'plugin',
+        plugin,
+        text: 'Run the tests first.',
+        images: [],
+        id: 'm1',
+      },
+      { kind: 'message', from: 'user', text: 'Also the footer.', images: [], id: 'm2' },
+    ]);
+    const words = own(entries, 'message');
+    expect(words.map((each) => [each.from, each.plugin, each.delivery])).toEqual([
+      ['plugin', plugin, null],
+      ['user', undefined, { state: 'pending', reason: null }],
+    ]);
+    expect(rows.filter(isLiveRow).map((row) => row.isPrompt === true)).toEqual([true, true]);
+  });
+
   it('fold how far a message got into it, the later word winning', () => {
     const message: TeamJobItem = {
       kind: 'message',

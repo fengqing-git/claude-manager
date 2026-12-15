@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "name": "天氣小幫手",
+  "slug": "weather-helper",
+  "version": "1.2.0",
+  "kind": "app",
+  "native": false,
+  "language": "rust",
+  "api": "1",
+  "summary": {
+    "zh-TW": "看看你所在城市的天氣，需要時請 Claude 幫你分析",
+    "zh-CN": "看看你所在城市的天气，需要时请 Claude 帮你分析",
+    "en": "Check your city's weather and ask Claude to explain it",
+    "ja": "街の天気を確認して、Claude に解説を頼めます"
+  },
+  "description": {
+    "zh-TW": "docs/zh-TW.md",
+    "en": "docs/en.md"
+  },
+  "icon": "assets/icon.png",
+  "screenshots": [
+    "assets/1.png",
+    "assets/2.webp"
+  ],
+  "categories": [
+    "productivity"
+  ],
+  "build": {
+    "rust": {
+      "package": "weather-helper"
+    }
+  },
+  "permissions": [
+    {
+      "scope": "accounts.read"
+    },
+    {
+      "scope": "chat.send",
+      "why": {
+        "zh-TW": "只在你按下「請 Claude 分析」時",
+        "en": "Only when you press \"Ask Claude\""
+      }
+    }
+  ],
+  "network": {
+    "domains": [
+      {
+        "host": "api.open-meteo.com",
+        "why": {
+          "zh-TW": "只傳城市名稱，不含對話內容",
+          "en": "Sends only the city name, never your chats"
+        }
+      }
+    ]
+  },
+  "ui": {
+    "placements": [
+      {
+        "id": "main",
+        "where": "sidebar",
+        "entry": "ui/index.html",
+        "title": {
+          "zh-TW": "天氣",
+          "zh-CN": "天气",
+          "en": "Weather",
+          "ja": "天気"
+        }
+      }
+    ]
+  },
+  "minApp": "0.1.70"
+}

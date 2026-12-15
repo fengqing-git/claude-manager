@@ -1,0 +1,149 @@
+.progress {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0 2px;
+  animation: var(--motion-fade-in);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.headText {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 5px;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.elapsed {
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Five steps on one track: a mark each, joined by a line that fills as steps finish. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  min-width: 0;
+  padding-inline-end: 6px;
+}
+
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 4px;
+  left: 22px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-separator);
+  transition: background-color var(--duration-short) var(--ease);
+}
+
+.step[data-state="done"]::after {
+  background: color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--color-text-tertiary);
+  box-shadow: inset 0 0 0 1.5px var(--color-border-strong);
+}
+
+.step[data-state="done"] .mark {
+  color: var(--color-accent-text);
+  background: var(--color-accent-fill);
+  box-shadow: none;
+  animation: var(--motion-pop-in);
+}
+
+.step[data-state="current"] .mark {
+  color: var(--color-accent);
+  box-shadow: none;
+}
+
+.mark svg:global(.lucide) {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+
+.stepName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.step[data-state="done"] .stepName {
+  color: var(--color-text-secondary);
+}
+
+.step[data-state="current"] .stepName {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.stepTime {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The tools' newest line, as they wrote it. */
+.line {
+  margin: 0;
+  padding: 6px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  font: 12px / 18px var(--font-mono);
+  white-space: pre;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-well);
+}

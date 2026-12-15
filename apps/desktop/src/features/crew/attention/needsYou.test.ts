@@ -104,4 +104,11 @@ describe('what the person has not looked at', () => {
     const stopped = task({ state: 'stopped', since: at(2), stop: { reason: 'by_you' } });
     expect(isUnseen(stopped, useSeenStore.getState().seen)).toBe(false);
   });
+
+  it('is what a plugin stopped: the person did not', () => {
+    resetSeen(START);
+    const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+    const stopped = task({ state: 'stopped', since: at(2), stop: { reason: 'by_plugin', plugin } });
+    expect(isUnseen(stopped, useSeenStore.getState().seen)).toBe(true);
+  });
 });

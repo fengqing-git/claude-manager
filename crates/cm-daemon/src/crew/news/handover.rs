@@ -429,6 +429,7 @@ mod tests {
             answered_by: Some("user".into()),
             created_at: today,
             answered_at: answered_at.map(time),
+            plugin: None,
         };
         let answered = settled(record("answered", Some("2026-12-07T08:00:00Z")), today);
         assert_eq!(answered.and_then(|it| it.answer), Some("Yes".into()));

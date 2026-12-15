@@ -60,6 +60,11 @@ pub(crate) trait Runner: Send + Sync {
     async fn ask(&self, question: Question) -> Result<Answers, AskRefused>;
     /// `chat.seen`; every viewer is told at once.
     async fn seen(&self) -> Result<(), RunnerGone>;
+    /// The person sent something in a conversation a plugin opened: it is theirs for good
+    /// (`crate::chat::plugin_chats`). Nothing for any other conversation.
+    async fn take_from_plugin(&self) -> Result<(), RunnerGone> {
+        Ok(())
+    }
     /// The messages that have not gone in yet, whole: the one going in until its Enter, then
     /// the queue. Viewers see only their first characters.
     async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone>;
@@ -68,6 +73,11 @@ pub(crate) trait Runner: Send + Sync {
     async fn drop_full_texts(&self) -> Result<usize, RunnerGone>;
     async fn close(&self);
     async fn finished(&self);
+    /// Whether [`Self::finished`] has resolved: the conversation is over, though the service
+    /// may still list it for a moment.
+    fn is_finished(&self) -> bool {
+        false
+    }
     /// Makes the runner now fail as a test asks; runners a test plays ignore it.
     #[cfg(all(feature = "fake", unix))]
     async fn fault(&self, _fault: super::probe::ChatFault) {}
@@ -180,6 +190,10 @@ impl Runner for RunnerHandle {
         RunnerHandle::seen(self).await
     }
 
+    async fn take_from_plugin(&self) -> Result<(), RunnerGone> {
+        RunnerHandle::take_from_plugin(self).await
+    }
+
     async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone> {
         RunnerHandle::waiting(self).await
     }
@@ -198,6 +212,10 @@ impl Runner for RunnerHandle {
 
     async fn finished(&self) {
         RunnerHandle::finished(self).await;
+    }
+
+    fn is_finished(&self) -> bool {
+        RunnerHandle::is_finished(self)
     }
 
     #[cfg(all(feature = "fake", unix))]

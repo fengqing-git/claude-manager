@@ -1,0 +1,97 @@
+.facts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--color-separator);
+}
+
+.fact {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.fact + .fact::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 1px;
+  background: var(--color-separator);
+}
+
+.label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: 16px;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  margin: 0;
+  font: var(--weight-bold) 18px / 26px var(--font-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.figure {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.figure svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.9;
+}
+
+.unit {
+  margin-inline-start: 1px;
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 16px;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+/* Narrow pages: two rows, each starting without a rule. */
+@container page (width < 720px) {
+  .facts {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+
+  .fact:nth-child(4n + 1)::before {
+    display: none;
+  }
+}

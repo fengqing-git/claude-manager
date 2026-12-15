@@ -9,7 +9,7 @@ use crate::error::{CONFIG_KEYS, known_name};
 use crate::fragment::{Fragment, Object};
 use crate::text::clean_name;
 use crate::uri::{parse_host, parse_port};
-use crate::{ENTRY_TAG, LinkError, node};
+use crate::{ENTRY_TAG, LinkError, names, node};
 
 /// Keys a plain SOCKS outbound may have and still be dialed natively.
 const NATIVE_SOCKS_KEYS: &[&str] = &["protocol", "tag", "settings"];
@@ -21,7 +21,7 @@ pub(super) fn read(text: &str) -> Result<Parsed, LinkError> {
     let text = text.strip_suffix(',').unwrap_or(text).trim_end();
     // serde_json's messages quote the offending value, which may be a secret.
     let value: Value = serde_json::from_str(text).map_err(|_| LinkError::Malformed)?;
-    let Value::Object(object) = value else {
+    let Value::Object(object) = names::normalize(value)? else {
         return Err(LinkError::Malformed);
     };
     let mut outbounds = if object.contains_key("protocol") {

@@ -1,0 +1,17 @@
+{
+  "name": "account-activity",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p . && tsc -p tsconfig.ui.json",
+    "build": "tsc -p . && jco componentize src/main.ts --wit node_modules/@claude-manager/plugin/wit -n app --backend qjs --backend-qjs-stub-wasi -o plugin.wasm"
+  },
+  "dependencies": {
+    "@claude-manager/plugin": "file:../../ts/plugin"
+  },
+  "devDependencies": {
+    "@bytecodealliance/jco": "1.43.0",
+    "typescript": "7.0.2"
+  }
+}

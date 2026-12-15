@@ -1,0 +1,22 @@
+package claude-manager:plugin@1.0.0;
+
+/// A plugin that works for the whole app.
+world app {
+  include api;
+  import clock;
+  import events;
+  import http;
+  import log;
+  import notify;
+  import storage;
+  import ui;
+
+  export lifecycle;
+  export ui-messages;
+}
+
+/// A plugin attached to accounts, which gives the Claude of each of them its tools.
+world account {
+  include app;
+  export tools;
+}

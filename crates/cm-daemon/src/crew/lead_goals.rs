@@ -19,7 +19,7 @@ use super::directory::{Project, project_not_found};
 use super::git::TaskGit;
 use super::goals::{Goal, MAX_TITLE_CHARS, NewGoal, goal_not_found};
 use super::news::News;
-use super::persist::{history_entry, refused, task_not_found};
+use super::persist::{history_entry_by, refused, task_not_found};
 use super::{Crew, State, words};
 
 /// Longest brief of a goal a lead opens, in bytes.
@@ -291,7 +291,7 @@ impl Crew {
         self.leaves_nothing_behind(id, &from, to).await?;
         // Its history says when it came: for this goal's landing it is new work from then on.
         let note = format!("to goal “{to_title}” ({to})");
-        let entry = history_entry(CrewEventKind::Moved, Some(by.speaker()), Some(note));
+        let entry = history_entry_by(CrewEventKind::Moved, &by, Some(note));
         if !self.move_with_asks(id, &from, to, entry).await? {
             return Err(task_not_found(id));
         }

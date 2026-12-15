@@ -1,0 +1,380 @@
+{
+  "developer": {
+    "badge": {
+      "label": "開発中",
+      "hint": "このコンピュータのフォルダから読み込んだもので、審査を受けておらず、このコンピュータでだけ動きます。"
+    },
+    "loadFailed": "開発者モードの状態を読み込めませんでした",
+    "mode": {
+      "label": "開発者モード",
+      "description": "このコンピュータのフォルダからプラグインを読み込みます",
+      "risk": "フォルダから読み込んだプラグインは審査を受けていません。信頼できるコードだけを読み込んでください。",
+      "offReminder": "オフにすると、フォルダから読み込んだプラグインは停止し、データは残ります。",
+      "stopped": "{count, plural, other {フォルダから読み込んだ # 個のプラグインは停止しています。データは残っています。}}",
+      "requirement": {
+        "signedOut": "先にメンバーとしてサインインしてください",
+        "checking": "開発者かどうかをストアに確認しています…",
+        "unknown": "開発者かどうかをストアに確認できません",
+        "notDeveloper": "開発者だけがオンにできます",
+        "suspended": "開発者資格が停止されています"
+      },
+      "turnedOff": {
+        "title": "開発者モードが自動でオフになりました",
+        "signedOut": "サインアウトすると自動でオフになります。フォルダから読み込んだプラグインは停止し、データは残っています。",
+        "otherPerson": "別のメンバーがサインインすると自動でオフになります。フォルダから読み込んだプラグインは停止し、データは残っています。",
+        "notDeveloper": "ストアによると、このメンバーはもう開発者ではありません。フォルダから読み込んだプラグインは停止し、データは残っています。"
+      }
+    },
+    "load": {
+      "label": "フォルダからプラグインを読み込む",
+      "description": "cm-plugin.json があるフォルダを選んでください",
+      "choose": "フォルダを選択…",
+      "busy": "別のビルドがまだ終わっていません",
+      "busyHint": "終わるのを待つかキャンセルしてから、もう一度お試しください。"
+    },
+    "build": {
+      "title": "「{name}」をビルドしています",
+      "automatic": "ファイルが変わったので、もう一度ビルドしています",
+      "elapsed": "経過 {time}",
+      "cancel": "ビルドをキャンセル",
+      "steps": "ビルドの手順",
+      "step": {
+        "check": "確認",
+        "fetch": "取得",
+        "build": "コンパイル",
+        "pack": "パック",
+        "install": "インストール"
+      },
+      "doing": {
+        "check": "確認しています…",
+        "fetch": "依存関係を取得しています…",
+        "build": "コンパイルしています…",
+        "pack": "パッケージにしています…",
+        "install": "インストールしています…"
+      },
+      "stepDone": "{step}、完了（{time}）",
+      "stepCurrent": "{step}、進行中",
+      "stepPending": "{step}、未開始",
+      "line": "ツールの最新の出力：",
+      "failed": "ビルドに失敗しました"
+    },
+    "time": {
+      "seconds": "{seconds} 秒",
+      "minutes": "{minutes} 分 {seconds} 秒"
+    },
+    "failure": {
+      "reload": "ビルドできないため、前のバージョンが動いています",
+      "toolsNote": "Claude Manager がこれらのツールをダウンロードしたりインストールしたりすることはありません。",
+      "copyCommand": "コマンドをコピー",
+      "message": "ツールのメッセージ：",
+      "problems": "{count, plural, other {# 件の問題}}",
+      "more": "{count, plural, other {さらに # 件を表示}}",
+      "severity": {
+        "error": "エラー",
+        "warning": "警告",
+        "ignored": "使われない設定"
+      },
+      "reveal": "{place} を Finder で表示",
+      "windows": {
+        "reveal": "{place} をエクスプローラーで表示"
+      },
+      "log": "ビルドログ",
+      "copyLog": "ログをコピー",
+      "retry": "もう一度試す",
+      "rust_missing": {
+        "title": "このコンピュータに Rust がインストールされていません",
+        "hint": "rustup.rs から rustup をインストールしてから、このコマンドを実行してください。"
+      },
+      "rust_toolchain_missing": {
+        "title": "Rust {rust} がインストールされていません",
+        "hint": "プラグインは常にこのバージョンでビルドします。このコマンドでインストールしてください。"
+      },
+      "rust_version": {
+        "title": "Rust のバージョンが違います",
+        "hint": "プラグインは常に Rust {rust} でビルドします。このコマンドでインストールしてください。今のバージョンはそのまま使えます。"
+      },
+      "rust_target_missing": {
+        "title": "Rust {rust} に {target} がありません",
+        "hint": "プラグインは WebAssembly にコンパイルします。このコマンドで追加してください。"
+      },
+      "node_missing": {
+        "title": "このコンピュータに Node.js がインストールされていません",
+        "hint": "TypeScript のプラグインは Node.js {node} 以降でビルドします。nodejs.org からインストールしてください。"
+      },
+      "node_version": {
+        "title": "Node.js のバージョンが古すぎます",
+        "hint": "TypeScript のプラグインは Node.js {node} 以降でビルドします。nodejs.org から新しいものをインストールしてください。"
+      },
+      "npm_missing": {
+        "title": "npm がインストールされていません",
+        "hint": "npm は Node.js と一緒にインストールされます。nodejs.org から Node.js {node} 以降をインストールしてください。"
+      },
+      "npm_version": {
+        "title": "npm のバージョンが古すぎます",
+        "hint": "npm {npm} 以降が必要です。nodejs.org から新しい Node.js をインストールしてください。"
+      },
+      "tool_version": {
+        "title": "ビルドツールのバージョンが違います",
+        "hint": "package-lock.json のバージョンが cm-plugin の使うものと違います。下のメッセージにある正確なバージョンをインストールしてください。"
+      },
+      "sdk_not_found": {
+        "title": "SDK のフォルダが見つかりません",
+        "hint": "Cargo.toml または package.json がパス依存で claude-manager-plugin または @claude-manager/plugin を指していますが、そのパスに SDK がありません。"
+      },
+      "cm_plugin_missing": {
+        "title": "ビルドツール cm-plugin が見つかりません",
+        "hint": "Claude Manager と一緒にインストールされるものです。Claude Manager をインストールし直してください。"
+      },
+      "native_unsupported": {
+        "title": "フォルダからのネイティブプラグインの読み込みにはまだ対応していません",
+        "hint": "今は WebAssembly にコンパイルするプラグインだけを読み込めます。"
+      },
+      "official_only": {
+        "title": "このプラグインは公式専用の機能を使います",
+        "hint": "公式の開発者だけが読み込めます。それらの機能を外してから、もう一度お試しください。"
+      },
+      "not_a_plugin": {
+        "title": "このフォルダはプラグインではありません",
+        "hint": "cm-plugin.json があるフォルダを選んでください。"
+      },
+      "build_failed": {
+        "title": "コンパイルに失敗しました",
+        "hint": "下にあるコンパイラの指摘を直してから、もう一度お試しください。"
+      },
+      "typecheck_failed": {
+        "title": "型チェックを通りませんでした",
+        "hint": "下にある tsc の指摘を直してから、もう一度お試しください。"
+      },
+      "componentize_failed": {
+        "title": "WebAssembly コンポーネントを作れませんでした",
+        "hint": "jco が書いた理由はビルドログにあります。"
+      },
+      "install_failed": {
+        "title": "ビルドはできましたが、インストールできませんでした",
+        "hint": "理由は下のメッセージにあります。"
+      },
+      "generic": {
+        "title": "ビルドに失敗しました",
+        "hint": "理由は下のメッセージにあります。"
+      }
+    },
+    "install": {
+      "replaces": "{folder} から読み込んだ同じプラグインを置き換えます",
+      "installing": "インストールして起動しています…",
+      "removeLater": "あとで「設定 › 開発者」から取り除けます"
+    },
+    "plugins": {
+      "title": "フォルダから読み込んだプラグイン",
+      "version": "{version}（ビルド {build}）",
+      "state": {
+        "running": "実行中",
+        "starting": "起動中…",
+        "stopped": "停止中",
+        "failed": "エラーで停止しました",
+        "off": "オフ"
+      },
+      "autoReload": "自動で読み込み直す",
+      "reload": "読み込み直す",
+      "reloaded": "「{name}」を読み込み直しました",
+      "logs": "ログ",
+      "usage": "使用状況",
+      "remove": "取り除く…",
+      "waiting": {
+        "title": "バージョン {version} はさらに次のことを行います",
+        "allow": "許可してインストール"
+      }
+    },
+    "remove": {
+      "title": "「{name}」を取り除きますか？",
+      "message": "プラグインは停止し、このコンピュータから取り除かれます。フォルダ内のファイルには影響しません。",
+      "deleteData": "データも削除する",
+      "deleteDataHint": "残しておくと、次に同じプラグインを読み込んだときにデータがそのまま使えます。",
+      "confirm": "取り除く",
+      "done": "「{name}」を取り除きました"
+    },
+    "section": {
+      "title": "開発中",
+      "description": "このコンピュータのフォルダから読み込み、このコンピュータでだけ動きます。",
+      "off": "開発者モードがオフのため、これらのプラグインは動きません。"
+    },
+    "count": "{count, number}／{limit, number}",
+    "signedOut": {
+      "title": "サインインすると使えます",
+      "description": "開発者モード、開発者への申請、開発者キーは、サインインしているメンバーのものです。"
+    },
+    "apply": {
+      "title": "開発者に申請",
+      "description": "開発者になると、ストアでプラグインを公開したりコメントに返信したりできるほか、このコンピュータのフォルダからプラグインを読み込めます。",
+      "loading": "申請の状況を読み込んでいます",
+      "loadFailed": "申請の状況を読み込めませんでした",
+      "field": {
+        "displayName": {
+          "label": "表示名",
+          "hint": "ストアでプラグインと一緒に表示されます"
+        },
+        "contact": {
+          "label": "連絡先",
+          "hint": "メールアドレスなどの連絡先。ストアのスタッフだけが見られます"
+        },
+        "portfolio": {
+          "label": "ポートフォリオ",
+          "hint": "GitHub や個人サイトなど、作ったもののリンク"
+        },
+        "reason": {
+          "label": "申請の理由",
+          "hint": "どんなプラグインを、誰のために作りたいか"
+        }
+      },
+      "problem": {
+        "empty": "入力してください",
+        "tooLong": "{limit, number} 文字以内にしてください",
+        "refused": "ストアがこの内容を受け付けませんでした。修正してから送信してください"
+      },
+      "incomplete": "表示名、連絡先、申請の理由を入力すると送信できます。",
+      "ready": "送信後、ストアのスタッフが審査します。承認されると、ここに開発者の設定が表示されます。",
+      "send": "申請を送信",
+      "sent": "申請を送信しました",
+      "rateLimited": "申請は 1 日 {count, number} 回までです。再び送信できるまで、あと {time}です。",
+      "summary": "送信した内容",
+      "pending": {
+        "title": "審査中",
+        "detail": "{time} に送信しました。結果が出ると、ここが自動で更新されます。"
+      },
+      "rejected": {
+        "title": "今回の申請は承認されませんでした",
+        "detail": "{time} にストアから回答がありました",
+        "note": "スタッフからのコメント",
+        "noNote": "スタッフからのコメントはありません。",
+        "again": "いつでも申請し直せます（1 日 {count, number} 回まで）。",
+        "applyAgain": "もう一度申請"
+      },
+      "approved": {
+        "title": "申請が承認されました",
+        "detail": "開発者の情報を更新しています…"
+      }
+    },
+    "keys": {
+      "title": "開発者キー",
+      "description": "このアプリ以外の Claude Code が、あなたの代わりにストアでプラグインを公開したり、コメントに返信したり、数値を確認したりできるようにします。",
+      "loading": "開発者キーを読み込んでいます",
+      "loadFailed": "開発者キーを読み込めませんでした",
+      "emptyTitle": "開発者キーはまだありません",
+      "emptyBody": "キーを作成して Claude Code 自身の設定に入れると、アプリの外からプラグインを管理できます。",
+      "create": "キーを作成…",
+      "limit": "同時に使えるキーは {limit, number} 本までです。",
+      "full": "使えるキーが {limit, number} 本あります。不要なキーを無効にすると、新しく作成できます。",
+      "suspended": "開発者アカウントの停止中はキーを作成できません。今あるキーの確認と無効化はできます。",
+      "state": {
+        "active": "有効",
+        "expired": "期限切れ",
+        "revoked": "無効化済み"
+      },
+      "createdOn": "{date}に作成",
+      "expiresOn": "{date}まで有効",
+      "expiredOn": "{date}に期限切れ",
+      "revokedOn": "{date}に無効化",
+      "lastUsed": "{time}に使用",
+      "neverUsed": "未使用",
+      "revoke": "無効にする…",
+      "revokeNamed": "「{name}」を無効にする…",
+      "scope": {
+        "pluginsWrite": {
+          "label": "プラグインの公開と管理",
+          "short": "プラグインの管理",
+          "description": "プラグインや新しいバージョンの送信、審査状況の確認、公開と一時停止、ストアページやリリースノート、Web サイト、画像の編集"
+        },
+        "communityReply": {
+          "label": "コメントへの返信",
+          "short": "コメントへの返信",
+          "description": "コメントと評価の閲覧、作者としての返信、ピン留め"
+        },
+        "statsRead": {
+          "label": "数値の確認",
+          "short": "数値の確認",
+          "description": "インストール数や評価など、プラグインの数値の閲覧"
+        }
+      },
+      "sheet": {
+        "title": "開発者キーを作成",
+        "description": "このアプリ以外の Claude Code で使います。キーは作成した直後に一度だけ表示されます。",
+        "name": "名前",
+        "nameHint": "あなただけに表示されます。例：「会社のコンピュータの Claude Code」",
+        "nameEmpty": "キーの名前を入力してください",
+        "nameTooLong": "{limit, number} 文字以内にしてください",
+        "scopes": "できること",
+        "scopesHint": "1 つ以上、必要なものだけを選んでください。",
+        "expiry": "有効期間",
+        "days": "{days, plural, other {# 日}}",
+        "custom": "カスタム",
+        "customDays": "日数",
+        "customHint": "1〜{max, number} 日",
+        "daysRange": "1〜{max, number} の整数を入力してください",
+        "expiresOn": "有効期限：{date}",
+        "create": "キーを作成",
+        "refused": "ストアがこの内容を受け付けませんでした。修正してもう一度お試しください"
+      },
+      "secret": {
+        "title": "キーを作成しました",
+        "description": "下のキーをコピーして、Claude Code 自身の設定に入れてください。",
+        "label": "新しい開発者キー",
+        "copy": "キーをコピー",
+        "onceTitle": "このキーが表示されるのは今回だけです",
+        "onceHint": "閉じると二度と表示できません。コピーし忘れたときは、無効にしてから新しく作成してください。",
+        "where": "Claude Code 自身の設定に入れて、あなたのコンピュータの中だけに置いてください。",
+        "notProject": "プロジェクトの <code>.mcp.json</code> には入れないでください。プロジェクトと一緒にコミットや共有されやすく、キーが漏れてしまいます。"
+      },
+      "revokeDialog": {
+        "title": "「{name}」を無効にしますか？",
+        "body": "このキーを使っている Claude Code は、すぐにストアにアクセスできなくなります。元に戻すことはできません。キーは無効化済みとして一覧に残ります。",
+        "confirm": "無効にする",
+        "done": "「{name}」を無効にしました"
+      }
+    },
+    "profile": {
+      "title": "開発者プロフィール",
+      "description": "ストアのプラグインページで、あなたの名前の横にこの画像とリンクが表示されます。",
+      "loading": "開発者プロフィールを読み込んでいます",
+      "loadFailed": "開発者プロフィールを読み込めませんでした",
+      "footer": "リンクには、https:// で始まりドメイン名を使ったアドレスだけを使えます。",
+      "suspended": "開発者アカウントの停止中は、プロフィールの確認だけができ、変更はできません。",
+      "avatar": {
+        "change": "画像を変更",
+        "choose": "画像を選択…",
+        "remove": "画像を削除",
+        "hint": "PNG、JPEG、WebP（{megabytes, number} MB まで）。ストアで正方形に切り抜かれます。",
+        "sending": "画像をアップロードしています…",
+        "removing": "画像を削除しています…",
+        "sent": "画像を更新しました",
+        "removed": "画像を削除しました",
+        "unreadable": "この画像を読み込めません",
+        "unreadableHint": "ファイルが移動または削除された可能性があります。もう一度選択してください。",
+        "problem": {
+          "tooLarge": "この画像は {megabytes, number} MB を超えています。もっと小さい画像を選んでください。",
+          "notPicture": "このファイルは PNG、JPEG、WebP の画像ではありません。",
+          "tooWide": "画像の幅または高さが {side, number} ピクセルを超えています。もっと小さい画像を選んでください。"
+        }
+      },
+      "link": {
+        "website": "ウェブサイト",
+        "support": "サポート",
+        "privacy": "プライバシーポリシー",
+        "none": "未設定",
+        "addNamed": "{label}を追加",
+        "editNamed": "{label}を編集",
+        "remove": "削除",
+        "removeNamed": "{label}を削除",
+        "open": "{label}をブラウザで開く：{place}",
+        "saved": "{label}を更新しました",
+        "removed": "{label}を削除しました",
+        "problem": {
+          "notHttps": "https:// で始まるリンクだけを使えます",
+          "notDomain": "IP アドレスや localhost ではなく、ドメイン名を使ってください",
+          "credentials": "リンクにユーザー名やパスワードは含められません",
+          "tooLong": "リンクは {limit, number} 文字までです",
+          "invalid": "有効なアドレスではありません",
+          "refused": "ストアはこのリンクを受け付けませんでした。確認してもう一度お試しください"
+        }
+      }
+    }
+  }
+}

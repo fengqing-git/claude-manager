@@ -244,12 +244,29 @@ pub enum TeamActor {
     User,
     /// The goal's 駕駛員, with its tools.
     Lead,
+    /// A plugin, by its own calls (`docs/plugins.md`): neither the person nor 駕駛員. Which one
+    /// is beside it, as a [`PluginActor`].
+    Plugin,
 }
 
 impl TeamActor {
     pub fn is_user(&self) -> bool {
         *self == Self::User
     }
+}
+
+/// A plugin that did something in the crew, as the store named it when it did: it still reads
+/// so once the plugin is renamed or removed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PluginActor {
+    /// Its id in the store.
+    pub id: String,
+    /// The name its programs know it by.
+    pub slug: String,
+    /// Its name, from its signed manifest.
+    pub name: String,
 }
 
 #[cfg(test)]

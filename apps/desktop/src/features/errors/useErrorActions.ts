@@ -131,6 +131,8 @@ export function useErrorActionResolver() {
         openStorageSettings: () => void host.openSystemSettings('storage'),
         openCommandsSettings: () =>
           void navigate({ to: '/settings/$section', params: { section: 'commands' } }),
+        openDeveloperSettings: () =>
+          void navigate({ to: '/settings/$section', params: { section: 'developer' } }),
         // The button itself is the consent the daemon asks for before editing a shell file.
         addToPath: () => void client.call('shortcuts.install', { addToPath: true }).catch(report),
         stopAllAndRetry: context.retry

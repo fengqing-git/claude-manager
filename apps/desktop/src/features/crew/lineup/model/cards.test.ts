@@ -131,6 +131,19 @@ describe('how a card stands', () => {
     });
   });
 
+  it('keeps which plugin holds it; none where the person does', () => {
+    const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+    expect(look(member(crewIds.backend, { isHeld: true, heldBy: plugin })).line).toEqual({
+      kind: 'held',
+      running: 2,
+      by: plugin,
+    });
+    expect(look(member(crewIds.backend, { isHeld: true })).line).toEqual({
+      kind: 'held',
+      running: 2,
+    });
+  });
+
   it('is unknown until the workers are read', () => {
     expect(
       lookOf({

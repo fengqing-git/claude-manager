@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router';
 import {
   Archive,
+  Hammer,
   Info,
   KeyRound,
   Link2,
@@ -8,6 +9,7 @@ import {
   Mic,
   Package,
   Palette,
+  Puzzle,
   SlidersHorizontal,
   Smartphone,
   SquareTerminal,
@@ -17,6 +19,10 @@ import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { UserAvatar } from '@/features/membership/UserAvatar';
 import { PhoneRemoteSettings } from '@/features/phoneRemote/PhoneRemoteSettings';
+import { DeveloperSettings } from '@/features/plugins/developer/DeveloperSettings';
+import { offersDevMode, useDevStatus } from '@/features/plugins/developer/useDevStatus';
+import { PluginSettings, useSettingsPluginPages } from '@/features/plugins/frame/PluginSettings';
+import { useStoreStatus } from '@/features/store/data/useStoreStatus';
 import { useAuthStatus } from '@/ipc/queries';
 import { canAnimate, motionDuration } from '@/lib/motion/tokens';
 import { PageHeader } from '@/ui/PageHeader';
@@ -47,7 +53,9 @@ const ICONS: Record<Exclude<SettingsSection, 'account'>, { icon: ReactNode; hue:
   conversations: { icon: <MessagesSquare />, hue: 'green' },
   sharePages: { icon: <Link2 />, hue: 'pink' },
   components: { icon: <Package />, hue: 'orange' },
+  plugins: { icon: <Puzzle />, hue: 'purple' },
   backup: { icon: <Archive />, hue: 'teal' },
+  developer: { icon: <Hammer />, hue: 'blue' },
   about: { icon: <Info />, hue: 'graphite' },
 };
 
@@ -62,7 +70,9 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
   conversations: ConversationsSettings,
   sharePages: SharePagesSettings,
   components: ComponentsSettings,
+  plugins: PluginSettings,
   backup: BackupSettings,
+  developer: DeveloperSettings,
   about: AboutSettings,
 };
 
@@ -97,6 +107,17 @@ export function SettingsPage() {
     setLeaving(canAnimate(frame.current) && motionDuration('micro') > 0 ? current : null);
   }
   const Leaving = leaving && leaving !== section ? CONTENT[leaving] : null;
+  // Plugins have a section only while one of them brings settings, or while it is open.
+  const hasPluginSettings = useSettingsPluginPages().length > 0;
+  // Developers have theirs, and so has whoever still has developer mode on; while the store is
+  // open, everyone else applies there to become one.
+  const isStoreOpen = useStoreStatus().open;
+  const hasDeveloper = offersDevMode(useDevStatus().data) || isStoreOpen;
+  const sections = SETTINGS_SECTIONS.filter(
+    (id) =>
+      (id !== 'plugins' || hasPluginSettings || section === 'plugins') &&
+      (id !== 'developer' || hasDeveloper || section === 'developer'),
+  );
 
   useEffect(() => {
     if (!leaving) return;
@@ -142,7 +163,7 @@ export function SettingsPage() {
         <nav ref={nav} className={styles.nav} aria-label={t('settings.nav')}>
           <span ref={selection} className={styles.selection} aria-hidden="true" />
           <ul className={styles.links}>
-            {SETTINGS_SECTIONS.map((id) => (
+            {sections.map((id) => (
               <li key={id}>
                 <Link
                   href={`/settings/${id}`}

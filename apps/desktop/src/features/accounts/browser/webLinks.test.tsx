@@ -1,5 +1,5 @@
-import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSources } from '@/features/claudeChat/tools/WebSources';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
@@ -8,9 +8,12 @@ import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceId } from '@/ipc/types';
 import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
 import { LinkAccountProvider, useOpenWebLink } from './webLinks';
 
 const PAGE = 'https://example.com/docs';
+
+afterEach(() => toastQueue.clear());
 
 function Links({ account }: { account: InstanceId | null }) {
   const { data } = useInstances();
@@ -72,6 +75,26 @@ describe('links of an account’s terminal and conversation', () => {
     );
     await user.click(open);
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(external).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('leaves a Chrome another Claude Manager shows to the question about taking it over', async () => {
+    const { user, connection, external, unmount } = await setUp('mac');
+    const open = await screen.findByRole('button', { name: 'named' });
+    const call = vi
+      .spyOn(connection.client, 'call')
+      .mockRejectedValue(
+        new DaemonError(
+          apiError('busy', 'already open for this account', { reason: 'open_elsewhere' }),
+        ),
+      );
+    await user.click(open);
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('browser.open', { instance: ids.work, url: PAGE }),
+    );
+    await act(async () => {});
+    expect(toastQueue.visibleToasts).toHaveLength(0);
     expect(external).not.toHaveBeenCalled();
     unmount();
   });

@@ -92,7 +92,8 @@ pub enum ItemBody {
     },
     Tool(Box<ToolCall>),
     Card(Box<Card>),
-    /// Something to tell the person, by a code of [`notice`]; viewers word it themselves.
+    /// Something to tell the person, by a code such as `turn_stopped`; viewers word it
+    /// themselves.
     Notice {
         code: String,
         #[serde(default)]

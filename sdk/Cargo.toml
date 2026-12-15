@@ -1,0 +1,12 @@
+# The Rust SDK, built for wasm32-wasip3. The Rust example is a plugin, a workspace of its own as
+# every plugin is, and so is the smoke host, a native program.
+[workspace]
+resolver = "3"
+members = ["rust/claude-manager-plugin", "rust/claude-manager-plugin-macros"]
+exclude = ["smoke-host", "examples/quota-alerts"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

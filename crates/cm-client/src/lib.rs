@@ -22,7 +22,9 @@ pub use cm_platform::{DaemonProcess, Paths, Refusal, os_version};
 /// For the command line tool and the desktop shell, which depend on this crate only: every
 /// `CM_*` setting is read through `env_override`, and the home folder comes from the user
 /// database.
-pub use cm_platform::{EnvOverride, env_override, user_home_dir, warn_about_ignored_overrides};
+pub use cm_platform::{
+    EnvOverride, env_override, is_remote_daemon, user_home_dir, warn_about_ignored_overrides,
+};
 pub use desktop::{DesktopEvent, DesktopTunnel, open_desktop_app};
 pub use held::{HeldEvent, HeldSession, attach_chat_host, start_held};
 pub use options::{ConnectOptions, Replace};

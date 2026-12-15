@@ -2,11 +2,13 @@
 //! settings), with the right summary.
 
 mod samples;
+mod support;
 
-use cm_proxy_link::{CoreSpec, LinkSecret, is_insecure, parse};
-use samples::{Expected, Sample};
+use cm_proxy_link::{CoreSpec, LinkError, LinkSecret, is_insecure, parse};
+use samples::{Expected, Sample, UUID, VLESS_ENCRYPTION_KEY};
 use secrecy::ExposeSecret;
-use serde_json::Value;
+use serde_json::{Value, json};
+use support::{SERVER_LISTS, outbound_with, server};
 
 fn check(samples: Vec<Sample>) {
     assert!(!samples.is_empty());
@@ -89,6 +91,51 @@ fn reads_socks5_links_and_bare_addresses() {
 #[test]
 fn reads_pasted_xray_json() {
     check(samples::pasted_json());
+}
+
+/// The flat one, or else the one in the protocol's own list.
+#[test]
+fn the_server_described_is_the_one_xray_connects_to() {
+    let read = |protocol: &str, settings: &Value| {
+        let outbound = outbound_with(protocol, settings);
+        parse(&outbound.to_string()).map(|parsed| parsed.host.to_string())
+    };
+    let no_server = Err(LinkError::Missing("server"));
+    for (protocol, own, other) in SERVER_LISTS {
+        let mut settings = json!({ other: [server("other.example.com")] });
+        assert_eq!(read(protocol, &settings), no_server, "{protocol}");
+        settings[own] = json!([server("own.example.com")]);
+        let host = read(protocol, &settings);
+        assert_eq!(host, Ok("own.example.com".into()), "{protocol}");
+
+        let mut flat = server("flat.example.com");
+        flat[own] = settings[own].take();
+        flat[other] = settings[other].take();
+        let host = read(protocol, &flat);
+        assert_eq!(host, Ok("flat.example.com".into()), "{protocol}");
+    }
+    for list in ["vnext", "servers"] {
+        let settings = json!({ list: [server("own.example.com")] });
+        assert_eq!(read("hysteria", &settings), no_server, "{list}");
+    }
+}
+
+#[test]
+fn users_beside_a_flat_address_do_not_count() {
+    let encryption = format!("mlkem768x25519plus.native.0rtt.{VLESS_ENCRYPTION_KEY}");
+    let outbound = json!({
+        "protocol": "vless",
+        "settings": {
+            "address": "node.test", "port": 443, "id": UUID, "encryption": "none",
+            "users": [{ "id": UUID, "flow": "xtls-rprx-vision", "encryption": encryption }],
+        },
+    });
+    let parsed = parse(&outbound.to_string()).unwrap();
+    assert_eq!(parsed.detail.as_deref(), Some("TCP"));
+    let LinkSecret::Core(spec) = parsed.secret else {
+        panic!("not a core proxy");
+    };
+    assert!(is_insecure(&spec));
 }
 
 #[test]

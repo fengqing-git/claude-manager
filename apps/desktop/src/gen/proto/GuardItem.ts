@@ -28,6 +28,6 @@ details: Array<string>,
  */
 accounts: Array<string>, state: GuardItemState, 
 /**
- * Whether `guard.restore` can put it back now.
+ * Whether the person can put it back now.
  */
 restorable: boolean, };

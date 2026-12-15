@@ -2,6 +2,7 @@
 import type { CrewAskKind } from "./CrewAskKind";
 import type { CrewSpeaker } from "./CrewSpeaker";
 import type { CrewUrgency } from "./CrewUrgency";
+import type { PluginActor } from "./PluginActor";
 
 /**
  * An ask the person answered or dismissed.
@@ -23,6 +24,10 @@ answer?: string,
  * Who answered or dismissed it.
  */
 by: CrewSpeaker, 
+/**
+ * With `by` `plugin`: which plugin.
+ */
+plugin?: PluginActor, 
 /**
  * When it was asked.
  */

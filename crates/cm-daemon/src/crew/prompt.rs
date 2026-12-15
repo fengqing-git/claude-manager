@@ -207,6 +207,8 @@ fn speaker(from: CrewSpeaker) -> &'static str {
         CrewSpeaker::You => "the person",
         CrewSpeaker::Lead => "the pilot",
         CrewSpeaker::Member => "a member",
+        // Plugins never answer (`crew::asker`): said plainly all the same.
+        CrewSpeaker::Plugin => "a plugin",
     }
 }
 

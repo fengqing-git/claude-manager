@@ -26,6 +26,12 @@ Xray-core 沒有的協定不支援：TUIC、AnyTLS、Snell、ShadowTLS、Hysteri
 
 讀得懂的連結：`vless://`、`vmess://`（v2rayN 的 base64 JSON 與標準格式）、`trojan://`、`ss://`（SIP002 與舊式 base64）、`hysteria2://`／`hy2://`、`http(s)://`、`socks5://` 等、`wireguard://`，參數依 [XTLS 的分享連結標準](https://github.com/XTLS/Xray-core/discussions/716)。每個參數怎麼對到 Xray 的欄位寫在 `crates/cm-proxy-link`；Xray-core 做不到的參數（例如已移除的 `allowInsecure`）直接拒絕並說明，不默默忽略。
 
+貼上 JSON 時，伺服器照 Xray 的讀法取：直接寫在 `settings` 裡的 `address` 優先，其次是協定自己的清單（VLESS、VMess 是 `vnext`，Trojan、Shadowsocks、HTTP、SOCKS 是 `servers`）；別的協定的清單不算。介面顯示的就是實際連線的伺服器。
+
+XHTTP 的 `downloadSettings` 只能是另一條 XHTTP 連線，`network`（或 `method`）與 `address` 都要寫：Xray-core 一律用 XHTTP 開這條下載連線，寫成別的傳輸、沒寫（等於 RAW）或沒有位址，它在第一次連線時就會結束，所以先拒絕。`security` 只能不寫、留空、`none`、`tls` 或 `reality`。
+
+設定名照 Xray 的讀法比對：它解碼 JSON 時不分大小寫，U+017F 與 U+212A 也算 `s` 與 `k`，底線與連字號則算不同的名稱。`crates/cm-proxy-link/src/names.rs` 先把每一層認得的名稱改成 Xray 的寫法（標頭對照表除外），之後的檢查、簡述與儲存都用改好的這一份；同一個物件裡同一個設定寫了兩次就拒絕。程式要找新的設定時，名稱要加進那份清單；測試會掃過原始碼，確認用到的設定名都在清單裡。
+
 ## Xray-core 在哪裡跑、為什麼
 
 ```
@@ -69,7 +75,7 @@ Linux／帳號瀏覽器／SSH 路線／檢查 ─ 帳號閘道（cm-netstack）�
 
 - **版本**：Xray-core 26.11.9（commit `676eaf6`），Go 1.27.3，`CGO_ENABLED=0`，上游發布用的參數（`-trimpath -buildvcs=false -gcflags=all=-l=4`，`-ldflags "-X github.com/xtls/xray-core/core.build=676eaf6 -s -w -buildid="`），全部釘在 `scripts/xray/xray-lock.json`。建出的 darwin/arm64 與 windows/amd64 程式和 XTLS 在 GitHub 發布的逐位元組相同。
 - **建置**：`scripts/xray/build.py build` 下載釘住雜湊的原始碼，取得它編譯的 Go 模組（以 go.sum 驗證），再從原始碼包離線建置兩個平台，兩者都必須和鎖檔的 sha256 一模一樣；同時產生授權資料夾與原始碼包。`just xray` 把程式放到 `target/<profile>/xray`（daemon 旁邊）；`just bundle` 會自動做。Windows 由 `scripts/windows/package.py` 放到 `cm-daemon.exe` 旁邊。
-- **升級**：改鎖檔的版本、commit、原始碼雜湊、Go 版本與 `ldflags` 裡的短 commit，確認 `upstream_build` 仍是上游 `.github/workflows/release.yml` 的建置參數，執行 `build.py build --update-lock`，和 XTLS 發布的程式比對雜湊，檢查 `cm-proxy-link` 的欄位對照是否仍成立，再建一次確認重現。
+- **升級**：改鎖檔的版本、commit、原始碼雜湊、Go 版本與 `ldflags` 裡的短 commit，確認 `upstream_build` 仍是上游 `.github/workflows/release.yml` 的建置參數，執行 `build.py build --update-lock`，和 XTLS 發布的程式比對雜湊，檢查 `cm-proxy-link` 的欄位對照與設定名的讀法是否仍成立（`CM_PROXY_CORE=<新版程式> cargo test -p cm-proxy-link --test xray_check`），再建一次確認重現。
 - **授權**：Mozilla Public License 2.0。Xray-core 是獨立程式，App 只經命令列、stdin 與 socket 和它溝通，不連結、不修改。
 - **App 裡的授權檔**：macOS 在 `Contents/Resources/xray-core/licenses/`，Windows 在安裝資料夾的 `xray-core\licenses\`，內容是 MPL 2.0 全文（`LICENSE`）、編進去的 Go 模組授權（`THIRD-PARTY-NOTICES.txt`，其中 `github.com/juju/ratelimit` 是附靜態連結例外的 LGPLv3）與原始碼提供說明（`SOURCE.txt`）。Windows 安裝程式的授權頁在 QEMU 之後列出 Xray-core 的原始碼提供說明與 MPL 全文。
 - **原始碼提供**：指向 Xray-core 官方的這個版本（`https://github.com/XTLS/Xray-core/releases/tag/v26.11.9`），並寫明 commit 與原始碼封存的網址和 sha256；`build.py` 自己做的原始碼包只用來確認離線重建結果相同，不對外發布。`release.sh --push` 會先下載上游的原始碼封存比對 sha256，上游不再提供同一份時就停止。

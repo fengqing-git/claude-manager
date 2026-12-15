@@ -48,16 +48,26 @@ pub enum EnvOverride {
     ServerUrl,
     /// `CM_SERVER_KEYS`: a file of further public keys the account server signs with.
     ServerKeys,
+    /// `CM_STORE_KEYS`: a file of further public keys the plugin store signs packages with.
+    StoreKeys,
     /// `CM_DESKTOP_DEV_SOCKET`: a Unix socket the app's desktop windows use as the byte
     /// stream of Claude Desktop's display program instead of asking the daemon.
     DesktopDevSocket,
     /// `CM_DESKTOP_SHARED_FRAMES`: `0` sends Windows desktop frames the usual way instead of in
     /// WebView2 shared memory.
     DesktopSharedFrames,
+    /// `CM_REMOTE_DAEMON`: the data folder's socket leads to a daemon on another computer, which
+    /// clients only connect to (see [`is_remote_daemon`]).
+    RemoteDaemon,
     /// `CM_FAKE_CHATS`: the folder whose scripts play the conversations of a daemon with the
     /// simulated runtime. Only in builds with the `fake` feature.
     #[cfg(feature = "fake")]
     FakeChats,
+    /// `CM_FAKE_PRESENCE`: `confirm` takes the person's system verification as given in the
+    /// development profile, so tests of what needs it run with nobody at the computer. Only in
+    /// builds with the `fake` feature.
+    #[cfg(feature = "fake")]
+    FakePresence,
 }
 
 impl EnvOverride {
@@ -78,10 +88,14 @@ impl EnvOverride {
         Self::NativeUiFirstFrameDiagnostics,
         Self::ServerUrl,
         Self::ServerKeys,
+        Self::StoreKeys,
         Self::DesktopDevSocket,
         Self::DesktopSharedFrames,
+        Self::RemoteDaemon,
         #[cfg(feature = "fake")]
         Self::FakeChats,
+        #[cfg(feature = "fake")]
+        Self::FakePresence,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -102,10 +116,14 @@ impl EnvOverride {
             Self::NativeUiFirstFrameDiagnostics => "CM_NATIVE_UI_FIRST_FRAME_DIAGNOSTICS",
             Self::ServerUrl => "CM_SERVER_URL",
             Self::ServerKeys => "CM_SERVER_KEYS",
+            Self::StoreKeys => "CM_STORE_KEYS",
             Self::DesktopDevSocket => "CM_DESKTOP_DEV_SOCKET",
             Self::DesktopSharedFrames => "CM_DESKTOP_SHARED_FRAMES",
+            Self::RemoteDaemon => "CM_REMOTE_DAEMON",
             #[cfg(feature = "fake")]
             Self::FakeChats => "CM_FAKE_CHATS",
+            #[cfg(feature = "fake")]
+            Self::FakePresence => "CM_FAKE_PRESENCE",
         }
     }
 
@@ -122,6 +140,24 @@ impl EnvOverride {
 /// setting changes trust. Empty values are passed on; each caller decides what they mean.
 pub fn env_override(setting: EnvOverride) -> Option<OsString> {
     resolve(setting, is_installed_app(), |name| std::env::var_os(name))
+}
+
+/// Whether the data folder's socket leads to a daemon on another computer: `CM_REMOTE_DAEMON`
+/// is set to anything but empty, `0`, `off`, `false` or `no`, as for a development build that
+/// reaches another computer's Claude Manager through a tunnel. Clients then never start,
+/// replace, restart or stop a daemon: none of theirs runs there, and the one they reach runs
+/// that computer's accounts. Never for the installed app.
+pub fn is_remote_daemon() -> bool {
+    is_switched_on(env_override(EnvOverride::RemoteDaemon).as_deref())
+}
+
+fn is_switched_on(value: Option<&OsStr>) -> bool {
+    value.is_some_and(|value| {
+        !matches!(
+            value.to_string_lossy().trim().to_ascii_lowercase().as_str(),
+            "" | "0" | "off" | "false" | "no"
+        )
+    })
 }
 
 /// Whether this program runs from inside an app bundle (`….app/Contents/MacOS/<program>`).
@@ -289,6 +325,28 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_daemon_is_any_value_but_an_empty_or_negative_one() {
+        for on in ["1", "yes", "true", "on", " 1 ", "TRUE", "remote"] {
+            assert!(is_switched_on(Some(OsStr::new(on))), "{on:?}");
+        }
+        for off in ["", " ", "0", "off", "false", "no", "No", " FALSE "] {
+            assert!(!is_switched_on(Some(OsStr::new(off))), "{off:?}");
+        }
+        assert!(!is_switched_on(None));
+    }
+
+    #[test]
+    fn the_installed_app_ignores_a_remote_daemon() {
+        let setting = EnvOverride::RemoteDaemon;
+        assert_eq!(setting.name(), "CM_REMOTE_DAEMON");
+        assert!(setting.changes_trust());
+        let lookup = environment(&[("CM_REMOTE_DAEMON", "1")]);
+        assert_eq!(resolve(setting, true, &lookup), None);
+        assert_eq!(resolve(setting, false, &lookup), Some(OsString::from("1")));
+        assert_eq!(ignored(true, &lookup), ["CM_REMOTE_DAEMON"]);
+    }
+
+    #[test]
     fn installed_programs_ignore_native_window_test_controls() {
         for setting in [
             EnvOverride::NativeFirstFrameDiagnostic,
@@ -328,11 +386,12 @@ mod tests {
     fn helper_prints_its_settings() {
         if std::env::var_os("PRINT_SETTINGS").is_some() {
             println!(
-                "installed={} home={:?} log={:?} profile={:?}",
+                "installed={} home={:?} log={:?} profile={:?} remote={}",
                 is_installed_app(),
                 env_override(EnvOverride::Home),
                 env_override(EnvOverride::Log),
-                crate::paths::profile_from_env()
+                crate::paths::profile_from_env(),
+                is_remote_daemon()
             );
         }
     }
@@ -351,6 +410,7 @@ mod tests {
                 .arg("overrides::tests::helper_prints_its_settings")
                 .env("CM_HOME", "/tmp/elsewhere")
                 .env("CM_LOG", "debug")
+                .env("CM_REMOTE_DAEMON", "1")
                 .env_remove("CM_PROFILE")
                 .env("PRINT_SETTINGS", "1");
             if let Some(profile) = profile {
@@ -360,7 +420,9 @@ mod tests {
             assert!(output.status.success(), "{output:?}");
             let stdout = String::from_utf8_lossy(&output.stdout);
             assert!(
-                stdout.contains("installed=true home=None log=Some(\"debug\") profile=Ok(Prod)"),
+                stdout.contains(
+                    "installed=true home=None log=Some(\"debug\") profile=Ok(Prod) remote=false"
+                ),
                 "{stdout}"
             );
         }
@@ -385,6 +447,7 @@ mod tests {
                 .arg("overrides::tests::helper_prints_its_settings")
                 .env("CM_HOME", "/tmp/elsewhere")
                 .env("CM_LOG", "debug")
+                .env("CM_REMOTE_DAEMON", "1")
                 .env_remove("CM_PROFILE")
                 .env("PRINT_SETTINGS", "1");
             if let Some(profile) = profile {
@@ -395,6 +458,7 @@ mod tests {
             let stdout = String::from_utf8_lossy(&output.stdout);
             assert!(stdout.contains("installed=false"), "{stdout}");
             assert!(stdout.contains(&format!("profile={expected}")), "{stdout}");
+            assert!(stdout.contains("remote=true"), "{stdout}");
         }
     }
 }

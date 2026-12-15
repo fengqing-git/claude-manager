@@ -22,6 +22,8 @@ pub(crate) enum Purpose {
     TurnOn,
     /// Turning switches of a phone on; one verification covers all of them.
     Raise(Raised),
+    /// Turning developer mode on, which runs plugins nobody reviewed.
+    DeveloperMode,
 }
 
 /// The dialog's reason for `purpose`, about the phone `name` when it names one, as this
@@ -43,6 +45,14 @@ fn reason_for(purpose: Purpose, name: &str, language: Language, windows: bool) -
             Language::ZhCn => "打开手机遥控".to_owned(),
             Language::Ja => "スマートフォン連携の開始を許可".to_owned(),
             Language::En => "turn on phone remote".to_owned(),
+        },
+        Purpose::DeveloperMode => match language {
+            Language::ZhTw => "打開開發者模式，執行未經審核的插件".to_owned(),
+            Language::ZhCn => "打开开发者模式，运行未经审核的插件".to_owned(),
+            Language::Ja => {
+                "開発者モードの開始（審査されていないプラグインの実行）を許可".to_owned()
+            }
+            Language::En => "turn on developer mode and run plugins nobody reviewed".to_owned(),
         },
         Purpose::Raise(raised) => {
             let name = shown_name(name).unwrap_or_else(|| unnamed(language).to_owned());

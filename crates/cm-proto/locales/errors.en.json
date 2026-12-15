@@ -479,6 +479,86 @@
     "title": "Couldn't read or save the password that protects Claude Desktop's sign-in",
     "hint": "Make sure your login keychain is unlocked, then try again."
   },
+  "unavailable": {
+    "title": "This isn't available yet",
+    "hint": "Update Claude Manager, then try again."
+  },
+  "store_closed": {
+    "title": "The plugin store isn't open to you yet",
+    "hint": "It shows up in the app once it opens."
+  },
+  "muted": {
+    "title": "You can't comment, rate or report in the store for now",
+    "hint": "The store's staff set this limit for a while; it ends by itself."
+  },
+  "store_suspended": {
+    "title": "Your use of the store is suspended",
+    "hint": "You can't comment, rate, report or apply to be a developer for now."
+  },
+  "plugin_unavailable": {
+    "title": "This plugin is no longer in the store",
+    "hint": "It can't be installed or rated any more."
+  },
+  "plugin_maintenance": {
+    "title": "This plugin is being worked on",
+    "hint": "Its developer is updating it. Try installing it again later."
+  },
+  "plugin_not_installed": {
+    "title": "Install this plugin before rating it",
+    "hint": "Anyone who installed it on any computer can rate it."
+  },
+  "plugin_package_invalid": {
+    "title": "The plugin's package didn't pass its checks",
+    "hint": "It may have been damaged or changed on the way, so nothing was installed. Try again later."
+  },
+  "plugin_blocked": {
+    "title": "Claude Manager has stopped this plugin",
+    "hint": "It was found to be unsafe or broken, so it can't be installed or turned on."
+  },
+  "plugin_needs_newer_app": {
+    "title": "This plugin needs a newer Claude Manager",
+    "hint": "Update to version {minimum} or newer, then install it."
+  },
+  "plugin_unsupported": {
+    "title": "This plugin doesn't run on this computer",
+    "hint": "Its developer made it only for other kinds of computers."
+  },
+  "plugin_start_failed": {
+    "title": "The plugin didn't start",
+    "hint": "Nothing changed: what was there before is back as it was. Its log may say why; try again later."
+  },
+  "not_developer": {
+    "title": "Developer mode is for developers",
+    "hint": "Sign in with a developer account, or become a developer in the store first, then come back to turn it on."
+  },
+  "developer_mode_off": {
+    "title": "Developer mode is off",
+    "hint": "Turn it on first in Settings › Developer."
+  },
+  "presence_unavailable": {
+    "title": "This computer has no way to verify it’s you",
+    "hint": "Turning it on needs Touch ID or the login password of this Mac. Set a login password for your account in System Settings › Users & Groups, then try again."
+  },
+  "folder_not_trusted": {
+    "title": "Claude Code doesn't trust this folder yet",
+    "hint": "Open the folder once in Claude Manager with an ordinary conversation and choose to trust it there, then try again."
+  },
+  "application_pending": {
+    "title": "Your application is still being reviewed",
+    "hint": "The store's staff will answer it; you can't send another one until then."
+  },
+  "already_developer": {
+    "title": "You're a developer already",
+    "hint": "Your developer settings are in Settings › Developer."
+  },
+  "developer_suspended": {
+    "title": "Your developer account is suspended",
+    "hint": "You can still see your plugins, but you can't change them or make keys until the store lifts it."
+  },
+  "too_many_keys": {
+    "title": "You have as many keys as you can",
+    "hint": "You can have up to {limit} keys in use. Revoke one you no longer need, then try again."
+  },
   "voice_not_configured": {
     "title": "Voice input isn't set up yet",
     "hint": "Fill in the missing service settings and key in Settings › Voice Input."

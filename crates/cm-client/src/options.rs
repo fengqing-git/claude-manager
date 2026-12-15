@@ -32,13 +32,17 @@ pub enum Replace {
 
 impl ConnectOptions {
     /// The socket for the current profile (`CM_PROFILE`, `CM_HOME`), starting the daemon from
-    /// `$CM_DAEMON_BIN` or, by default, the `cm-daemon` next to the current program. The
-    /// installed app ignores all three (see `cm_platform::env_override`).
+    /// `$CM_DAEMON_BIN` or, by default, the `cm-daemon` next to the current program. With
+    /// `CM_REMOTE_DAEMON` the socket leads to a daemon on another computer, which is only ever
+    /// connected to. The installed app ignores all four (see `cm_platform::env_override`).
     pub fn from_env(client: ClientKind) -> Result<Self, ApiError> {
         let paths = Paths::from_env().map_err(|error| ApiError::internal(error.to_string()))?;
         paths
             .check_socket_path()
             .map_err(|error| ApiError::internal(error.to_string()))?;
+        if cm_platform::is_remote_daemon() {
+            return Ok(Self::existing(client, paths.socket()));
+        }
         Ok(Self {
             client,
             socket: paths.socket(),
@@ -57,6 +61,15 @@ impl ConnectOptions {
             start_timeout: START_TIMEOUT,
             replace: Replace::Never,
         }
+    }
+
+    /// The program to start the daemon with, or to replace it with. None for a daemon on another
+    /// computer (`CM_REMOTE_DAEMON`), whatever the options say: no client starts one here in its
+    /// place, nor stops the one there.
+    pub(crate) fn startable_program(&self) -> Option<&Path> {
+        self.daemon_program
+            .as_deref()
+            .filter(|_| !cm_platform::is_remote_daemon())
     }
 }
 

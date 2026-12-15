@@ -1,0 +1,32 @@
+.page {
+  display: grid;
+  gap: 24px;
+  max-width: 760px;
+  padding-bottom: 40px;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-fill);
+}
+
+.note > svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.note > span {
+  flex: 1;
+  min-width: 0;
+}

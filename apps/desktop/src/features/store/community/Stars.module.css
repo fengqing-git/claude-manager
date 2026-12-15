@@ -1,0 +1,59 @@
+.stars {
+  --_size: 11px;
+  --star: light-dark(#4b4b50, #d4d4d9);
+  --star-empty: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.2));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  vertical-align: middle;
+}
+
+.stars[data-size="tiny"] {
+  --_size: 9px;
+  gap: 0.5px;
+}
+
+.stars[data-size="medium"] {
+  --_size: 14px;
+}
+
+.stars[data-size="large"] {
+  --_size: 18px;
+}
+
+.star {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+}
+
+.star svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke-width: 0;
+}
+
+.empty {
+  fill: var(--star-empty);
+}
+
+.full {
+  fill: var(--star);
+}
+
+@media (forced-colors: active) {
+  .empty {
+    fill: none;
+    stroke: CanvasText;
+    stroke-width: 1.5;
+  }
+
+  .full {
+    fill: CanvasText;
+  }
+}

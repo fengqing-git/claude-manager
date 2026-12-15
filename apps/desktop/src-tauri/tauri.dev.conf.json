@@ -4,7 +4,7 @@
   "app": {
     "security": {
       "csp": {
-        "frame-src": "http://127.0.0.1:58080"
+        "frame-src": "http://127.0.0.1:58080 cmplugin: http://cmplugin.localhost"
       }
     }
   }

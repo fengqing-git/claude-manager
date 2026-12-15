@@ -187,15 +187,19 @@ fn entry(news: &News, boundary: &str) -> String {
             member,
             reason,
             detail,
+            plugin,
         } => {
             let detail = detail
                 .as_deref()
                 .map(|detail| format!("\n{}", data(&cut(detail, MAX_WORDS_CHARS))))
                 .unwrap_or_default();
+            let why = match (reason.as_str(), plugin) {
+                ("by_plugin", Some(plugin)) => format!("{plugin} stopped it"),
+                _ => stop_words(reason).to_owned(),
+            };
             format!(
-                "{member} stopped on {} ({task}): {}.{detail}\nNext: send it a message to go on, move it to another member, or close it.",
+                "{member} stopped on {} ({task}): {why}.{detail}\nNext: send it a message to go on, move it to another member, or close it.",
                 quoted(title),
-                stop_words(reason)
             )
         }
         News::Stuck {
@@ -283,13 +287,29 @@ fn entry(news: &News, boundary: &str) -> String {
                 "The person dismissed your lineup. Go on with the members there are.".to_owned()
             }
         }
-        News::Paused { paused: true } => {
-            "The person paused all work: nothing starts, merges or lands until it is resumed."
-                .to_owned()
-        }
-        News::Paused { paused: false } => {
-            "The person resumed all work; what was paused goes on by itself.".to_owned()
-        }
+        News::Paused {
+            paused: true,
+            plugin: None,
+        } => "The person paused all work: nothing starts, merges or lands until it is resumed."
+            .to_owned(),
+        News::Paused {
+            paused: false,
+            plugin: None,
+        } => "The person resumed all work; what was paused goes on by itself.".to_owned(),
+        News::Paused {
+            paused: true,
+            plugin: Some(plugin),
+        } => format!(
+            "{} paused all work: nothing starts, merges or lands until it is resumed.",
+            first_upper(plugin)
+        ),
+        News::Paused {
+            paused: false,
+            plugin: Some(plugin),
+        } => format!(
+            "{} resumed all work; what was paused goes on by itself.",
+            first_upper(plugin)
+        ),
         News::Converted { text, tasks, more } => converted(text, tasks, *more, boundary),
         News::MovedIn { from, title, tasks } => format!(
             "The pilot of goal {} ({from}) moved these tasks to this goal: {}. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
@@ -335,14 +355,19 @@ fn entry(news: &News, boundary: &str) -> String {
             is_cancelled,
             detail,
             note,
+            plugin,
         } => {
-            let (how, next) = match (met, is_cancelled) {
-                (true, _) => ("happened", "act on it."),
-                (false, true) => (
-                    "ended: the person cancelled it",
+            let (how, next) = match (met, is_cancelled, plugin) {
+                (true, ..) => ("happened".to_owned(), "act on it."),
+                (false, true, None) => (
+                    "ended: the person cancelled it".to_owned(),
                     "go on without it, or ask them if you cannot.",
                 ),
-                (false, false) => ("did not happen in time", "act on it."),
+                (false, true, Some(plugin)) => (
+                    format!("ended: {plugin} cancelled it"),
+                    "go on without it; if you cannot, ask with ask_user.",
+                ),
+                (false, false, _) => ("did not happen in time".to_owned(), "act on it."),
             };
             let words: String = [
                 ("Watched", Some(what)),
@@ -553,6 +578,15 @@ pub(super) fn converted(text: &str, tasks: &[String], more: usize, boundary: &st
     note
 }
 
+/// `plugin “Tidy”` at the start of a sentence.
+fn first_upper(who: &str) -> String {
+    let mut letters = who.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
 fn quoted(title: &str) -> String {
     format!("“{}”", crate::team::stream::clean(title, MAX_LINE_CHARS))
 }
@@ -565,6 +599,7 @@ pub(super) fn stop_words(reason: &str) -> &'static str {
         "refused" => "the provider refuses this conversation, and would again for this member",
         "cannot_start" => "it could not start, three times",
         "by_you" => "the person stopped it",
+        "by_plugin" => "a plugin stopped it",
         "update" => "Claude Manager was updated",
         _ => "it was stopped",
     }

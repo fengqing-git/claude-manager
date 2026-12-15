@@ -1,0 +1,18 @@
+[package]
+name = "smoke-host"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Runs a plugin against a pretend app that a scenario scripts, for the SDK's tests"
+publish = false
+
+[workspace]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
+wasmtime = "=48.0.11"
+wasmtime-wasi = { version = "=48.0.11", default-features = false, features = ["p2", "p3"] }
+
+[profile.release]
+debug = false

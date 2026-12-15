@@ -17,7 +17,7 @@ const VERSION_LEN: usize = 16;
 #[serde(rename_all = "camelCase", default)]
 pub struct WallpaperPreferences {
     /// Version of `wallpaper.jpg`, absent without a wallpaper. Changed only by
-    /// `wallpaper.set`, `wallpaper.clear` and `system.reset`.
+    /// `wallpaper.set`, `wallpaper.clear` and resetting the app.
     pub version: Option<String>,
     /// How far the picture recedes behind the interface, in percent (0–80).
     pub dim: u32,

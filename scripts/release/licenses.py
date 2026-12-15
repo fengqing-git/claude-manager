@@ -39,12 +39,14 @@ LINE = "-" * 80
 # scripts/macos/vm-assets.sh and Tauri's build) for macOS, release.sh and scripts/windows/package.py
 # for Windows. test_licenses.py checks that those scripts still build these.
 BUILDS = (
-    ("aarch64-apple-darwin", ("cm-cli", "cm-daemon", "cm-hostctl"), ()),
+    ("aarch64-apple-darwin", ("cm-cli", "cm-daemon", "cm-hostctl", "cm-plugin-host", "cm-plugin-cli"), ()),
     ("aarch64-apple-darwin", ("cm-vmhelper",), ("--features", "helper")),
     ("aarch64-apple-darwin", ("cm-desktop",), ("--features", "tauri/custom-protocol")),
     ("aarch64-unknown-linux-musl", ("cm-guest-bridge",), ("--no-default-features", "--features", "guest")),
     ("aarch64-unknown-linux-musl", ("cm-desktop-display",), ()),
-    ("x86_64-pc-windows-msvc", ("cm-cli", "cm-desktop", "cm-daemon", "cm-hostctl", "cm-runtime-service"),
+    ("x86_64-pc-windows-msvc",
+     ("cm-cli", "cm-desktop", "cm-daemon", "cm-hostctl", "cm-plugin-host", "cm-plugin-cli",
+      "cm-runtime-service"),
      ("--features", "tauri/custom-protocol")),
     ("x86_64-unknown-linux-musl", ("cm-guest-bridge",), ("--no-default-features", "--features", "guest")),
     ("x86_64-unknown-linux-musl", ("cm-desktop-display",), ()),

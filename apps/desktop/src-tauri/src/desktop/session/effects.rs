@@ -3,7 +3,7 @@
 
 use cm_desktop_wire::{WindowAction, WindowId, encode};
 use cm_proto::OpenBrowser;
-use cm_proto::method::BrowserOpen;
+use cm_proto::method::{BrowserOpen, Method as _};
 use tauri::Theme;
 use tauri_plugin_opener::OpenerExt as _;
 use tokio::time::Instant;
@@ -241,13 +241,15 @@ impl Session {
                 .app
                 .run_on_main_thread(crate::desktop::helper::yield_to_chrome);
         }
-        let link = self.link.clone();
-        let params = OpenBrowser {
+        let (app, link) = (self.app.clone(), self.link.clone());
+        let params = serde_json::json!(OpenBrowser {
             instance: self.instance,
             url: Some(url),
-        };
+        });
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = link.call_typed::<BrowserOpen>(params).await {
+            // Claude Manager may open the account's Chrome here for it first (`pages`).
+            let opened = crate::desktop::pages::open(&app, &link, BrowserOpen::NAME, params);
+            if let Err(error) = opened.await {
                 tracing::info!(code = %error.code, "could not open Claude Desktop's link");
             }
         });

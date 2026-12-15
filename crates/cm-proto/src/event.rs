@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use cm_model::{FolderId, InstanceId, Preferences, Proxy, ProxyId, SessionId};
 use serde::{Deserialize, Serialize};
 
+use crate::app_store::StoreStatus;
 use crate::auth::AuthStatus;
 use crate::chat_host::ChatHost;
 use crate::components::ComponentInfo;
@@ -13,6 +14,9 @@ use crate::delivery::DeliveryUpdate;
 use crate::desktop_app::{DesktopWanted, GuestBrowserState};
 use crate::feedback::{ClaudeFeedbackSummary, FeedbackProgress};
 use crate::login::{LoginFinished, LoginRequest};
+use crate::plugin::{InstalledPlugins, PluginProgress, PluginUiMessage, PluginUiPage};
+use crate::plugin_dev::DevStatus;
+use crate::plugin_notice::PluginNotice;
 use crate::proxy::ProxyHealthChanged;
 use crate::remote::{PairingView, RemoteStatus};
 use crate::status::{BootPhase, InstanceStatus, SessionInfo};
@@ -76,8 +80,7 @@ pub enum Event {
     #[serde(rename = "desktop.wanted")]
     DesktopWanted(DesktopWanted),
     /// The accounts' browser changed: Google Chrome in their Linux (the team browser) or this
-    /// computer's account browser. `Snapshot::guest_browser` has it for a client that starts
-    /// later.
+    /// computer's account browser.
     #[serde(rename = "browser.guest")]
     GuestBrowser(GuestBrowserState),
     #[serde(rename = "notice")]
@@ -169,6 +172,31 @@ pub enum Event {
     /// one starts or ends, else at most every [`crate::RUNNING_TASKS_EVERY`].
     #[serde(rename = "chat.tasks")]
     ChatTasks(Box<crate::chat_tasks::ChatRunningTasks>),
+    /// Whether the plugin store is shown, or whether this build can install from it, changed.
+    #[serde(rename = "store.changed")]
+    StoreChanged(StoreStatus),
+    /// Anything about the plugins here changed: one installed, updated, removed, restored,
+    /// turned on or off, stopped by the blocklist, its state, accounts or update, or the
+    /// auto-update switch. The list, whole.
+    #[serde(rename = "plugin.changed")]
+    PluginsChanged(Box<InstalledPlugins>),
+    /// An install or update under way moved along.
+    #[serde(rename = "plugin.progress")]
+    PluginProgress(PluginProgress),
+    /// A plugin sent one of its pages JSON text.
+    #[serde(rename = "plugin.uiMessage")]
+    PluginUiMessage(Box<PluginUiMessage>),
+    /// A plugin asks to show one of its pages.
+    #[serde(rename = "plugin.uiOpen")]
+    PluginUiOpen(PluginUiPage),
+    /// A plugin sent a notification (`notify.send`), past its permission and rate limit.
+    #[serde(rename = "plugin.notified")]
+    PluginNotified(Box<PluginNotice>),
+    /// Anything about developer mode changed: switched on or off, who may use it, a build
+    /// moved along (at most four times a second), or a plugin loaded from a folder changed.
+    /// The status, whole.
+    #[serde(rename = "plugin.devChanged")]
+    PluginDevChanged(Box<DevStatus>),
     /// What voice input recognized so far (`docs/voice-input.md`).
     #[serde(rename = "voice.partial")]
     VoicePartial(crate::voice::VoicePartial),
@@ -240,6 +268,13 @@ impl Event {
             | Self::VoicePolishing(_)
             // Only its id is left.
             | Self::ChatHostRemoved(_)
+            | Self::StoreChanged(_)
+            | Self::PluginsChanged(_)
+            | Self::PluginProgress(_)
+            | Self::PluginUiMessage(_)
+            | Self::PluginUiOpen(_)
+            | Self::PluginNotified(_)
+            | Self::PluginDevChanged(_)
             | Self::DaemonStopping => None,
         }
     }

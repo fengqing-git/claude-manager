@@ -281,6 +281,8 @@ impl Actor {
             self.state.level = 0.0;
             self.publish();
             self.linger_until = Some(Instant::now() + CANCELLED_LINGER);
+        } else {
+            self.sync_hotkey(SessionView::Idle { ended_at: None });
         }
     }
 
@@ -299,6 +301,8 @@ impl Actor {
         self.end_session();
         if was_shown {
             self.go_idle();
+        } else {
+            self.sync_hotkey(SessionView::Idle { ended_at: None });
         }
     }
 

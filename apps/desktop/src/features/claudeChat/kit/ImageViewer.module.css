@@ -154,6 +154,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What the image shows, in whoever made it's own words: a quiet band at the foot. */
+.caption {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  max-width: min(720px, calc(100% - 152px));
+  margin: 0;
+  padding: 8px 14px;
+  overflow: hidden;
+  border-radius: var(--radius-field);
+  background: rgba(44, 44, 44, 0.82);
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    0 8px 24px rgba(0, 0, 0, 0.32);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  color: #ededed;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: var(--motion-fade-in);
+}
+
 .side {
   position: absolute;
   top: 50%;
@@ -190,7 +216,8 @@
 @media (prefers-reduced-motion: reduce) {
   .overlay[data-entering],
   .overlay[data-exiting],
-  .image[data-ready] {
+  .image[data-ready],
+  .caption {
     animation: none;
   }
 

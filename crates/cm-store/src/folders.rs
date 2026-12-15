@@ -202,9 +202,30 @@ impl Store {
         instances: &[InstanceId],
         granted_at: Timestamp,
     ) -> Result<(), StoreError> {
+        self.add_folder_access(id, instances, &[], granted_at)
+    }
+
+    /// Lets more accounts see a folder and only read it; the accounts that see it already keep
+    /// what they may do.
+    pub fn grant_folder_reading(
+        &mut self,
+        id: FolderId,
+        instances: &[InstanceId],
+        granted_at: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.add_folder_access(id, instances, instances, granted_at)
+    }
+
+    fn add_folder_access(
+        &mut self,
+        id: FolderId,
+        instances: &[InstanceId],
+        read_only: &[InstanceId],
+        granted_at: Timestamp,
+    ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         ensure_exists(&tx, id)?;
-        grant(&tx, id, instances, &[], granted_at)?;
+        grant(&tx, id, instances, read_only, granted_at)?;
         tx.commit()?;
         Ok(())
     }
@@ -215,6 +236,27 @@ impl Store {
         &mut self,
         id: FolderId,
         instances: &[InstanceId],
+        granted_at: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.replace_folder_access(id, instances, &[], granted_at)
+    }
+
+    /// Replaces the set of accounts that may see a folder. The accounts that keep their access
+    /// keep what they may do; the new ones only read it.
+    pub fn set_folder_access_reading(
+        &mut self,
+        id: FolderId,
+        instances: &[InstanceId],
+        granted_at: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.replace_folder_access(id, instances, instances, granted_at)
+    }
+
+    fn replace_folder_access(
+        &mut self,
+        id: FolderId,
+        instances: &[InstanceId],
+        read_only: &[InstanceId],
         granted_at: Timestamp,
     ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
@@ -229,7 +271,7 @@ impl Store {
                 )?;
             }
         }
-        grant(&tx, id, instances, &[], granted_at)?;
+        grant(&tx, id, instances, read_only, granted_at)?;
         tx.commit()?;
         Ok(())
     }

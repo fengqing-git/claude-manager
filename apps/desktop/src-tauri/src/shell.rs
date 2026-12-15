@@ -12,7 +12,9 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::commands::dropped::{self, DroppedPaths};
-use crate::commands::{app, attention, daemon, host, hypervisor, licenses, recovery, streams};
+use crate::commands::{
+    app, attention, daemon, host, hypervisor, licenses, plugin_notice, recovery, streams,
+};
 use crate::desktop::{self, DesktopSessions};
 use crate::link::DaemonLink;
 use crate::native::NativeState;
@@ -25,8 +27,8 @@ use crate::system_menu;
 #[cfg(target_os = "macos")]
 use crate::system_notice;
 use crate::{
-    browser_chrome, dock, editor, lifecycle, logging, menu, native, navigation, selftest, update,
-    voice, window,
+    browser_chrome, dock, editor, lifecycle, logging, menu, native, navigation, plugin_ui,
+    selftest, update, voice, window,
 };
 
 const CONNECTION_EVENT: &str = "cm://connection";
@@ -48,6 +50,8 @@ pub(crate) fn run() -> ExitCode {
     // release builds never share one.
     let login_item_name = context.config().identifier.clone();
     let paths = ShellPaths::from_env();
+    // The data folder's socket leads to a daemon on another computer, only ever connected to.
+    let is_remote = cm_client::is_remote_daemon();
     let self_test = selftest::requested();
     // The login item starts the app out of the Dock until the first show settles whether it
     // stays in the background (`lifecycle`, `dock`).
@@ -60,10 +64,10 @@ pub(crate) fn run() -> ExitCode {
     if let Some(file) = &paths.window_state {
         window_state = window_state.with_filename(file.to_string_lossy());
     }
-    // One app per data folder: a self-test, or a run with a data folder of its own (never the
-    // installed app), runs beside the installed app instead of handing over to it, and leaves
-    // the installed app's old site data alone.
-    let is_standalone = self_test.is_some() || paths.is_separate();
+    // One app per data folder: a self-test, a run with a data folder of its own (never the
+    // installed app), or one for another computer's daemon, runs beside the installed app
+    // instead of handing over to it, and leaves the installed app's old site data alone.
+    let is_standalone = self_test.is_some() || paths.is_separate() || is_remote;
     let gate = update::LaunchGate::decide(is_standalone);
     let mut builder = tauri::Builder::default();
     if !is_standalone {
@@ -107,6 +111,7 @@ pub(crate) fn run() -> ExitCode {
     let built = builder
         .plugin(logging::plugin(paths.log_dir.clone(), logging::MAIN_FILE))
         .plugin(navigation::guard())
+        .plugin(plugin_ui::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
@@ -126,6 +131,7 @@ pub(crate) fn run() -> ExitCode {
         .manage(ChatWatches::new())
         .manage(DroppedPaths::default())
         .manage(DesktopSessions::new())
+        .manage(desktop::PendingPages::default())
         .manage(desktop::DesktopIcons::default())
         .invoke_handler(tauri::generate_handler![
             daemon::rpc,
@@ -153,8 +159,10 @@ pub(crate) fn run() -> ExitCode {
             app::window_show,
             attention::attention_badge,
             attention::attention_request,
+            plugin_notice::plugin_notice,
             host::folder_pick,
             host::ssh_key_pick,
+            host::avatar_pick,
             host::backup_pick,
             host::backup_destination,
             host::image_save,
@@ -179,6 +187,8 @@ pub(crate) fn run() -> ExitCode {
             update::gate::app_launch_blocked,
             update::gate::app_launch_blocked_service,
             desktop::commands::desktop_open,
+            desktop::elsewhere::commands::desktop_take_over,
+            desktop::elsewhere::commands::desktop_dismiss,
             desktop::commands::desktop_close,
             desktop::commands::desktop_statuses,
             desktop::commands::desktop_window_attach,
@@ -193,6 +203,10 @@ pub(crate) fn run() -> ExitCode {
             desktop::picker::commands::desktop_picker_make_folder,
             desktop::picker::commands::desktop_picker_browse,
             desktop::picker::commands::desktop_picker_answer,
+            plugin_ui::commands::plugin_frame_url,
+            plugin_ui::commands::plugin_window_open,
+            plugin_ui::commands::plugin_window_feed,
+            plugin_ui::commands::plugin_window_call,
             voice::commands::voice_toggle,
             voice::commands::voice_cancel,
             voice::commands::voice_state,
@@ -219,7 +233,7 @@ pub(crate) fn run() -> ExitCode {
                 desktop::page_started(webview.app_handle(), webview.label());
             }
         })
-        .setup(setup)
+        .setup(move |app| setup(app, is_remote))
         .build(context);
     match built {
         #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
@@ -256,41 +270,31 @@ pub(crate) fn run() -> ExitCode {
     }
 }
 
-fn setup(app: &mut App<Wry>) -> Result<(), Box<dyn std::error::Error>> {
+fn setup(app: &mut App<Wry>, is_remote: bool) -> Result<(), Box<dyn std::error::Error>> {
     cm_client::warn_about_ignored_overrides();
     let handle = app.handle().clone();
     let is_blocked = handle.state::<update::LaunchGate>().is_blocked();
-    // Opening the app after an update switches to the new background service, even when that
-    // stops running accounts: an outdated one can no longer read the Keychain. A development
-    // build pointed at the installed app's service must never stop it, and a refused launch
-    // never starts or replaces one at all.
     let is_development_on_installed_service =
         cfg!(debug_assertions) && matches!(cm_platform::profile_from_env(), Ok(Profile::Prod));
     let defaults = ConnectOptions::from_env(ClientKind::Gui)
         .map_err(|error| format!("cannot locate the background service: {}", error.message))?;
-    let options = if is_blocked {
-        ConnectOptions {
-            daemon_program: None,
-            replace: Replace::Never,
-            ..defaults
-        }
-    } else {
-        ConnectOptions {
-            replace: if is_development_on_installed_service {
-                Replace::Never
-            } else {
-                Replace::Always
-            },
-            ..defaults
-        }
-    };
+    let options = link_options(
+        defaults,
+        is_blocked || is_remote,
+        is_development_on_installed_service,
+    );
     // Keychain prompts are macOS's; elsewhere nothing writes the note.
-    let link = DaemonLink::new(options, cm_client::Paths::from_env().ok());
+    let link = DaemonLink::new(options, cm_client::Paths::from_env().ok(), is_remote);
     let listener = handle.clone();
     link.add_listener(move |event| native::on_link_event(&listener, event));
     desktop::icon_store::follow(&handle, &link);
-    // An account's Google Chrome, when the daemon wants it seen.
-    desktop::wanted::follow(&handle, &link);
+    desktop::guest::follow(&handle, &link);
+    plugin_ui::follow(&handle, &link);
+    // An account's Google Chrome, when the daemon wants it seen; another computer's daemon wants
+    // it seen there, by that computer's app.
+    if !is_remote {
+        desktop::wanted::follow(&handle, &link);
+    }
     app.manage(link.clone());
 
     let language = handle.state::<NativeState>().language();
@@ -349,6 +353,33 @@ fn setup(app: &mut App<Wry>) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// How the app reaches its daemon. Opening the app after an update switches to the new
+/// background service, even when that stops running accounts: an outdated one can no longer
+/// read the Keychain. A development build pointed at the installed app's service must never stop
+/// it, and an app that `only_connects` (a refused launch, or one whose daemon runs on another
+/// computer) never starts or replaces one at all.
+fn link_options(
+    defaults: ConnectOptions,
+    only_connects: bool,
+    is_development_on_installed_service: bool,
+) -> ConnectOptions {
+    if only_connects {
+        return ConnectOptions {
+            daemon_program: None,
+            replace: Replace::Never,
+            ..defaults
+        };
+    }
+    ConnectOptions {
+        replace: if is_development_on_installed_service {
+            Replace::Never
+        } else {
+            Replace::Always
+        },
+        ..defaults
+    }
+}
+
 /// Tells the app's windows whenever the connection to the daemon changes.
 fn forward_connection_state(app: &AppHandle, link: &DaemonLink) {
     let mut states = link.watch_state();
@@ -371,6 +402,10 @@ fn forward_connection_state(app: &AppHandle, link: &DaemonLink) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
     const SHELL: &str = include_str!("shell.rs");
 
     /// The body of `fn setup`.
@@ -406,12 +441,42 @@ mod tests {
         assert!(!setup[reported..].contains(")?;"), "{}", &setup[reported..]);
     }
 
+    fn defaults() -> ConnectOptions {
+        ConnectOptions {
+            daemon_program: Some(PathBuf::from("/opt/cm/cm-daemon")),
+            ..ConnectOptions::existing(ClientKind::Gui, PathBuf::from("/tmp/cm/run/cm.sock"))
+        }
+    }
+
     #[test]
-    fn a_refused_launch_can_neither_start_nor_replace_a_service() {
+    fn a_refused_launch_or_another_computers_service_is_never_started_nor_replaced() {
         let setup = setup();
-        let options = &setup[setup.find("let options = if is_blocked {").unwrap()..];
-        let refused = &options[..options.find("} else {").unwrap()];
-        assert!(refused.contains("daemon_program: None"), "{refused}");
-        assert!(refused.contains("replace: Replace::Never"), "{refused}");
+        assert!(setup.contains("is_blocked || is_remote,"), "{setup}");
+        for is_development_on_installed_service in [false, true] {
+            let options = link_options(defaults(), true, is_development_on_installed_service);
+            assert_eq!(options.daemon_program, None);
+            assert_eq!(options.replace, Replace::Never);
+        }
+    }
+
+    #[test]
+    fn otherwise_the_app_switches_to_its_own_service_unless_it_is_the_installed_ones() {
+        let options = link_options(defaults(), false, false);
+        assert!(options.daemon_program.is_some());
+        assert_eq!(options.replace, Replace::Always);
+        let options = link_options(defaults(), false, true);
+        assert!(options.daemon_program.is_some());
+        assert_eq!(options.replace, Replace::Never);
+    }
+
+    #[test]
+    fn another_computers_daemon_shows_its_chrome_there() {
+        let setup = setup();
+        let follow = setup.find("desktop::wanted::follow(").unwrap();
+        assert!(
+            setup[..follow].ends_with("if !is_remote {\n        "),
+            "{}",
+            &setup[..follow]
+        );
     }
 }

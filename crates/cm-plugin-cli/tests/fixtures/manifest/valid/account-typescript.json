@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "name": "Commit Coach",
+  "slug": "commit-coach",
+  "version": "0.3.1",
+  "kind": "account",
+  "language": "typescript",
+  "api": "1",
+  "summary": {
+    "zh-TW": "幫帳號裡的 Claude 寫出清楚的提交說明",
+    "zh-CN": "帮账号里的 Claude 写出清楚的提交说明",
+    "en": "Helps your account's Claude write clear commit messages",
+    "ja": "アカウントの Claude が分かりやすいコミットメッセージを書けます"
+  },
+  "icon": "assets/icon.svg",
+  "categories": [
+    "developer-tools",
+    "chat"
+  ],
+  "build": {
+    "typescript": {
+      "entry": "src/index.ts"
+    }
+  },
+  "permissions": [
+    {
+      "scope": "chat.read",
+      "why": {
+        "zh-TW": "只讀你指定的對話",
+        "zh-CN": "只读你指定的对话",
+        "en": "Only the chats you point it at",
+        "ja": "指定した会話だけを読みます"
+      }
+    },
+    {
+      "scope": "storage"
+    }
+  ],
+  "ui": {
+    "placements": [
+      {
+        "id": "settings",
+        "where": "settings",
+        "entry": "ui/settings.html",
+        "title": {
+          "en": "Commit Coach"
+        }
+      }
+    ]
+  },
+  "account": {
+    "skills": [
+      "skills/commit-style/SKILL.md"
+    ],
+    "commands": [
+      "commands/coach.md"
+    ],
+    "agents": [
+      "agents/reviewer.md"
+    ]
+  },
+  "minApp": "0.1.70"
+}

@@ -9,6 +9,7 @@ use cm_remote::api::{ApiError, ApiRequest, ApiResponse, CrewMerges, CrewWorker, 
 use super::errors::to_phone;
 use super::fit;
 use super::said::{said, said_to_lead};
+use crate::crew::asker::{Asker, asking};
 use crate::crew::person;
 use crate::remote::crew::Crews;
 use crate::remote::crew::view::folder;
@@ -18,7 +19,16 @@ fn local_error(error: local::ApiError) -> ApiError {
     to_phone(&error)
 }
 
+/// A phone is the person's: what it has 協作 do is theirs (`crew::asker`).
 pub(super) async fn carry_out(
+    crews: &Arc<dyn Crews>,
+    request: ApiRequest,
+    sight: Sight,
+) -> Result<ApiResponse, ApiError> {
+    asking(Asker::Person, carry_out_for_person(crews, request, sight)).await
+}
+
+async fn carry_out_for_person(
     crews: &Arc<dyn Crews>,
     request: ApiRequest,
     sight: Sight,

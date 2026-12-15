@@ -608,6 +608,38 @@ pub async fn open_crew_tools(
     Some(opened)
 }
 
+/// A connection to the built-in `cm-plugins` server from `instance`'s Linux, working in `cwd`,
+/// on the daemon whose data folder is `data`: admitted as a real one is, then initialized.
+pub async fn developer_tools(
+    data: &Path,
+    instance: InstanceId,
+    cwd: &str,
+) -> Option<Result<LeadConnection, String>> {
+    use crate::mcp::Target;
+    let daemon = daemon(data)?;
+    let target = daemon
+        .mcp
+        .target(instance, crate::mcp::builtin_developer::ID, Some(cwd))
+        .await;
+    let opened = match target {
+        Ok(Target::Developer { backing, cwd }) => {
+            LeadConnection::open(|pipe, cancel| {
+                crate::mcp::builtin_developer::serve(crate::mcp::builtin_developer::Caller {
+                    backing,
+                    instance,
+                    cwd,
+                    pipe,
+                    cancel,
+                })
+            })
+            .await
+        }
+        Ok(_) => Err("not the developer's server".into()),
+        Err(error) => Err(error),
+    };
+    Some(opened)
+}
+
 /// The task tools a program on this computer opens by its run's token.
 fn here(daemon: &Daemon, server: &str) -> Result<crate::mcp::Target, String> {
     let (task, token) = server
@@ -622,12 +654,16 @@ fn here(daemon: &Daemon, server: &str) -> Result<crate::mcp::Target, String> {
     })
 }
 
-/// See [`open_crew_tools`].
+/// See [`open_crew_tools`] and [`developer_tools`].
 pub struct LeadConnection {
     to_tools: tokio::sync::mpsc::Sender<bytes::Bytes>,
     from_tools: tokio::sync::mpsc::Receiver<crate::mcp::ToGuest>,
     pending: Vec<u8>,
     next: u64,
+    /// Notifications the server sent, oldest first, until [`Self::notified`] takes them.
+    notifications: Vec<Value>,
+    /// The server's answer to `initialize`.
+    initialized: Value,
     cancel: tokio_util::sync::CancellationToken,
 }
 
@@ -651,11 +687,13 @@ impl LeadConnection {
             from_tools,
             pending: Vec::new(),
             next: 1,
+            notifications: Vec::new(),
+            initialized: Value::Null,
             cancel,
         };
         let initialize = serde_json::json!({"protocolVersion": "2025-06-18", "capabilities": {},
             "clientInfo": {"name": "test", "version": "1"}});
-        connection.ask("initialize", initialize).await?;
+        connection.initialized = connection.ask("initialize", initialize).await?;
         let initialized =
             serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
         let closed = connection.send(&initialized).await;
@@ -679,19 +717,83 @@ impl LeadConnection {
         let closed = || "the tools closed".to_owned();
         self.send(&request).await.map_err(|()| closed())?;
         loop {
-            while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = self.pending.drain(..=end).collect();
-                if let Ok(message) = serde_json::from_slice::<Value>(&line)
-                    && message["id"] == id
-                {
+            while let Some(message) = self.next_message() {
+                if message["id"] == id {
                     return Ok(message["result"].clone());
                 }
             }
-            match self.from_tools.recv().await {
-                Some(crate::mcp::ToGuest::Data(bytes)) => self.pending.extend_from_slice(&bytes),
-                Some(crate::mcp::ToGuest::Eof) | None => return Err(closed()),
+            if !self.read_more().await {
+                return Err(closed());
             }
         }
+    }
+
+    /// The next whole message read, keeping notifications aside.
+    fn next_message(&mut self) -> Option<Value> {
+        while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = self.pending.drain(..=end).collect();
+            let Ok(message) = serde_json::from_slice::<Value>(&line) else {
+                continue;
+            };
+            if message.get("id").is_none() && message.get("method").is_some() {
+                self.notifications.push(message.clone());
+            }
+            return Some(message);
+        }
+        None
+    }
+
+    /// `false` once the connection closed.
+    async fn read_more(&mut self) -> bool {
+        match self.from_tools.recv().await {
+            Some(crate::mcp::ToGuest::Data(bytes)) => {
+                self.pending.extend_from_slice(&bytes);
+                true
+            }
+            Some(crate::mcp::ToGuest::Eof) | None => false,
+        }
+    }
+
+    /// Whether the server sends notification `method` within `limit`, counting those it sent
+    /// since the last look; the ones looked at are forgotten.
+    pub async fn notified(&mut self, method: &str, limit: Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            while self.next_message().is_some() {}
+            let seen = self
+                .notifications
+                .iter()
+                .any(|notification| notification["method"] == method);
+            if seen {
+                self.notifications.clear();
+                return true;
+            }
+            match tokio::time::timeout_at(deadline, self.read_more()).await {
+                Ok(true) => {}
+                Ok(false) | Err(_) => return false,
+            }
+        }
+    }
+
+    /// The server's answer to `initialize`: its name, capabilities and instructions.
+    pub fn initialized(&self) -> &Value {
+        &self.initialized
+    }
+
+    /// The tools `tools/list` answers, as the server describes them.
+    pub async fn tools(&mut self) -> Result<Vec<Value>, String> {
+        let listed = self.ask("tools/list", serde_json::json!({})).await?;
+        Ok(listed["tools"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// The names `tools/list` answers, or that the connection closed.
+    pub async fn tool_names(&mut self) -> Result<Vec<String>, String> {
+        Ok(self
+            .tools()
+            .await?
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect())
     }
 
     /// The `tools/call` result of tool `name`, or that the connection closed.

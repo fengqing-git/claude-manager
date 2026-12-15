@@ -947,6 +947,15 @@
       "switchedOff": "已关闭“{name}”的终端",
       "switchedOffHint": "要再让它使用，到“设置 › 手机”打开“使用终端”。"
     },
+    "plugin": {
+      "says": "插件“{name}”说",
+      "fixed": "插件开的对话会一直使用开始时的模型、思考强度和权限模式，不能更改。",
+      "model": "模型：{model}",
+      "mode": "权限模式：{mode}",
+      "opened": "插件“{name}”开的对话",
+      "openedNote": "Claude 在这里只能读这个文件夹的文件、与你交谈，不会修改文件、运行命令或连上网络。",
+      "yours": "这段对话已经归你，插件读不到你打的字。"
+    },
     "recovery": {
       "rebuilding": {
         "runnerFailed": "后台服务处理这段对话时出错，正在重新连接…",

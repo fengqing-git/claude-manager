@@ -228,6 +228,8 @@ impl View {
             due,
             answer,
             by,
+            // Phones have no word yet for a plugin: `by` reads as unknown.
+            plugin: _,
             asked_at,
             at,
         } = decision;

@@ -1,8 +1,8 @@
 //! Lists of tasks and one task whole.
 
 use cm_proto::{
-    ApiError, CrewEvent, CrewEventKind, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskResult,
-    CrewTaskState, CrewTasksQuery, MAX_CREW_TASK_PAGE,
+    ApiError, CrewEvent, CrewEventKind, CrewSpeaker, CrewTask, CrewTaskDetail, CrewTaskPage,
+    CrewTaskResult, CrewTaskState, CrewTasksQuery, MAX_CREW_TASK_PAGE,
 };
 use cm_store::{CrewResult, CrewTaskFilter};
 
@@ -187,9 +187,15 @@ impl Crew {
             history: history
                 .into_iter()
                 .filter_map(|entry| {
+                    let by = entry.speaker.as_deref().and_then(from_word);
                     Some(CrewEvent {
                         at: entry.at,
-                        by: entry.speaker.as_deref().and_then(from_word),
+                        plugin: entry
+                            .plugin
+                            .as_deref()
+                            .filter(|_| by == Some(CrewSpeaker::Plugin))
+                            .and_then(from_json),
+                        by,
                         what: from_word(&entry.what)?,
                         text: entry.text,
                     })

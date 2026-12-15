@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "Sample",
+  "slug": "sample-plugin",
+  "version": "1.0.0",
+  "kind": "app",
+  "language": "ru

@@ -1,0 +1,49 @@
+/// What the plugin keeps between runs: short texts by key, and files in a folder of its own.
+/// Nobody but the plugin reads them, and they go when it is removed.
+interface storage {
+  use errors.{api-error};
+
+  record file {
+    /// From the plugin's folder, with `/` between its parts.
+    path: string,
+    size: u64,
+  }
+
+  /// Nothing when the key was never set.
+  ///
+  /// Needs `storage`.
+  get: async func(key: string) -> result<option<string>, api-error>;
+
+  /// Needs `storage`.
+  set: async func(key: string, value: string) -> result<_, api-error>;
+
+  /// Does nothing when the key was never set.
+  ///
+  /// Needs `storage`.
+  delete: async func(key: string) -> result<_, api-error>;
+
+  /// The keys that start with `prefix`, in order.
+  ///
+  /// Needs `storage`.
+  keys: async func(prefix: string) -> result<list<string>, api-error>;
+
+  /// Fails with `not-found` when there is no such file.
+  ///
+  /// Needs `storage`.
+  read-file: async func(path: string) -> result<list<u8>, api-error>;
+
+  /// Replaces the file as a whole, and makes the folders it is in.
+  ///
+  /// Needs `storage`.
+  write-file: async func(path: string, bytes: list<u8>) -> result<_, api-error>;
+
+  /// Does nothing when there is no such file.
+  ///
+  /// Needs `storage`.
+  delete-file: async func(path: string) -> result<_, api-error>;
+
+  /// Every file in the plugin's folder and the folders in it, by path.
+  ///
+  /// Needs `storage`.
+  files: async func() -> result<list<file>, api-error>;
+}

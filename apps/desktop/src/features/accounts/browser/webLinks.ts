@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toLanguage } from '@/i18n';
 import { openAccountBrowser } from '@/ipc/browser';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
+import { isOpenElsewhere } from '@/ipc/desktopApp';
 import { toApiError } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceId, InstanceView } from '@/ipc/types';
@@ -55,6 +56,8 @@ export function useOpenWebLink(): (url: string, account?: InstanceId | null) => 
         return;
       }
       openAccountBrowser(client, cache, account, url).catch((error: unknown) => {
+        // The shell's status about it asks whether to take Chrome over instead.
+        if (isOpenElsewhere(error)) return;
         const view = cache
           .getQueryData<InstanceView[]>(queryKeys.instances)
           ?.find((each) => each.instance.id === account);

@@ -1,0 +1,263 @@
+{
+  "valid": [
+    "valid/app-rust-full.json",
+    "valid/account-typescript.json",
+    "valid/native-sample.json",
+    "valid/names-every-language.json",
+    "valid/names-one-language.json"
+  ],
+  "invalid": {
+    "invalid/account-on-app.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "not_account_kind",
+          "path": "/account"
+        }
+      ]
+    },
+    "invalid/api-2.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unsupported_api",
+          "path": "/api"
+        }
+      ]
+    },
+    "invalid/build-mismatch.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "build_mismatch",
+          "path": "/build"
+        }
+      ]
+    },
+    "invalid/category-unknown.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unknown_category",
+          "path": "/categories/0"
+        }
+      ]
+    },
+    "invalid/device-name.json": {
+      "schema": false,
+      "problems": [
+        {
+          "code": "invalid_path",
+          "path": "/screenshots/0"
+        }
+      ]
+    },
+    "invalid/duplicate-key.json": {
+      "schema": false,
+      "problems": [
+        {
+          "code": "duplicate_key",
+          "path": ""
+        }
+      ]
+    },
+    "invalid/duplicate-scope.json": {
+      "schema": false,
+      "problems": [
+        {
+          "code": "duplicate",
+          "path": "/permissions/1/scope"
+        }
+      ]
+    },
+    "invalid/host-ip.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "invalid_host",
+          "path": "/network/domains/0/host"
+        }
+      ]
+    },
+    "invalid/host-wildcard.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "invalid_host",
+          "path": "/network/domains/0/host"
+        }
+      ]
+    },
+    "invalid/icon-missing.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "missing",
+          "path": "/icon"
+        }
+      ]
+    },
+    "invalid/icon-outside-assets.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "wrong_folder",
+          "path": "/icon"
+        }
+      ]
+    },
+    "invalid/icon-path-traversal.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "invalid_path",
+          "path": "/icon"
+        }
+      ]
+    },
+    "invalid/min-app-missing.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "missing",
+          "path": "/minApp"
+        }
+      ]
+    },
+    "invalid/name-bidi-override.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "invalid_characters",
+          "path": "/name"
+        }
+      ]
+    },
+    "invalid/names-too-long.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "too_long",
+          "path": "/names/zh-TW"
+        }
+      ]
+    },
+    "invalid/names-unknown-language.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unknown_locale",
+          "path": "/names"
+        }
+      ]
+    },
+    "invalid/native-typescript.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "native_needs_rust",
+          "path": "/native"
+        }
+      ]
+    },
+    "invalid/network-without-domains.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "network_without_domains",
+          "path": "/permissions/0/scope"
+        }
+      ]
+    },
+    "invalid/not-json.json": {
+      "schema": false,
+      "problems": [
+        {
+          "code": "not_json",
+          "path": ""
+        }
+      ]
+    },
+    "invalid/placement-unknown.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unknown_placement",
+          "path": "/ui/placements/0/where"
+        }
+      ]
+    },
+    "invalid/schema-2.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unsupported_schema",
+          "path": "/schema"
+        }
+      ]
+    },
+    "invalid/skill-layout.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "wrong_file_type",
+          "path": "/account/skills/0"
+        }
+      ]
+    },
+    "invalid/slug-uppercase.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "invalid_slug",
+          "path": "/slug"
+        }
+      ]
+    },
+    "invalid/summary-missing-ja.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "missing",
+          "path": "/summary/ja"
+        }
+      ]
+    },
+    "invalid/unknown-field.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unknown_field",
+          "path": ""
+        }
+      ]
+    },
+    "invalid/unknown-scope.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "unknown_scope",
+          "path": "/permissions/1/scope"
+        }
+      ]
+    },
+    "invalid/version-two-parts.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "invalid_version",
+          "path": "/version"
+        }
+      ]
+    },
+    "invalid/why-too-long.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "too_long",
+          "path": "/permissions/0/why/en"
+        }
+      ]
+    }
+  }
+}

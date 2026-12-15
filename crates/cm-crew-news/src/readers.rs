@@ -58,7 +58,7 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 30] = [
+    let readers: [(String, Read); 34] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
@@ -94,6 +94,16 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
                     title: at(found, 3).into(),
                     variant,
                     verdict: None,
+                })
+            },
+        ),
+        (
+            concat!(r"^(.+?) stopped on ", title!(), r": plugin “([^”]*)” stopped it\.$").into(),
+            |found| {
+                Some(Said::StoppedByPlugin {
+                    plugin: at(found, 3).into(),
+                    member: at(found, 1).into(),
+                    title: at(found, 2).into(),
                 })
             },
         ),
@@ -169,6 +179,22 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             |_| Some(Said::Resumed),
         ),
         (
+            r"^Plugin “([^”]*)” paused all work: nothing starts, merges or lands until it is resumed\.$".into(),
+            |found| {
+                Some(Said::PausedByPlugin {
+                    plugin: at(found, 1).into(),
+                })
+            },
+        ),
+        (
+            r"^Plugin “([^”]*)” resumed all work; what was paused goes on by itself\.$".into(),
+            |found| {
+                Some(Said::ResumedByPlugin {
+                    plugin: at(found, 1).into(),
+                })
+            },
+        ),
+        (
             // The pilot was called the lead, as news from before the rename says.
             r"^The (?:pilot|lead) of goal “(.*)” \(\S+\) moved these tasks to this goal: (.+)\. They are this goal's now\.$".into(),
             |found| {
@@ -190,6 +216,14 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
                     Said::JobStopped
                 } else {
                     Said::JobUnknown
+                })
+            },
+        ),
+        (
+            r"^What you watch \(.+\) ended: plugin “([^”]*)” cancelled it\.$".into(),
+            |found| {
+                Some(Said::WatchCancelledByPlugin {
+                    plugin: at(found, 1).into(),
                 })
             },
         ),
@@ -382,7 +416,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 30);
+        assert_eq!(READERS.len(), 34);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }

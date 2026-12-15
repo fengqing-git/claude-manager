@@ -67,9 +67,10 @@ async fn asked(fixture: &Fixture) -> Vec<CrewInboxItem> {
 async fn person_merges(fixture: &Fixture, task: &str, mut run: Played) -> CrewMergeResult {
     let crew = Arc::clone(&fixture.crew);
     let tasks = vec![task.to_owned()];
-    let merging = tokio::spawn(async move {
-        crate::crew::person::merge_tasks(&crew, MergeCrewTasks { tasks }).await
-    });
+    let merging = tokio::spawn(crate::crew::asker::asking(
+        crate::crew::asker::Asker::Person,
+        async move { crate::crew::person::merge_tasks(&crew, MergeCrewTasks { tasks }).await },
+    ));
     assert!(matches!(run.heard().await, Input::Stop));
     run.end(End::Stopped);
     merging.await.unwrap().unwrap()[0].result

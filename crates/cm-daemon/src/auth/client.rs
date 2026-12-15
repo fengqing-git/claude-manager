@@ -71,6 +71,15 @@ impl Call {
         Self::new(Method::PATCH, path, json(body))
     }
 
+    pub(crate) fn put(path: impl Into<String>, body: &impl Serialize) -> Self {
+        Self::new(Method::PUT, path, json(body))
+    }
+
+    /// A POST that carries nothing but its path.
+    pub(crate) fn post_empty(path: impl Into<String>) -> Self {
+        Self::new(Method::POST, path, Body::Empty)
+    }
+
     pub(crate) fn put_raw(
         path: impl Into<String>,
         bytes: Vec<u8>,
@@ -284,7 +293,7 @@ fn network(error: reqwest::Error) -> ServerError {
     ServerError::Unreachable(crate::errors::Chain(&error.without_url()).to_string())
 }
 
-fn failure(status: StatusCode, bytes: &[u8]) -> ServerError {
+pub(super) fn failure(status: StatusCode, bytes: &[u8]) -> ServerError {
     let detail = serde_json::from_slice::<ErrorBody>(bytes)
         .map(|body| body.error)
         .or_else(|_| {

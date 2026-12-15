@@ -1,6 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 target_dir := env_var_or_default("CARGO_TARGET_DIR", justfile_directory() / "target")
+sdk_target := target_dir / "sdk"
 
 default:
     @just --list
@@ -17,6 +18,16 @@ check:
 # Run all automated tests
 test:
     cargo test --workspace
+
+# The plugin host's tests with real plugins: builds the test plugin (Rust 1.100.1 with the
+# wasm32-wasip3 target) and runs every test of cm-plugin-host, the ignored ones too
+test-plugin-host:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target="{{target_dir}}/plugin-host-test-plugin"
+    (cd crates/cm-plugin-host/tests/plugin && cargo +1.100.1 build --release --target wasm32-wasip3 --target-dir "$target")
+    export CM_PLUGIN_HOST_TEST_PLUGIN="$target/wasm32-wasip3/release/host_test_plugin.wasm"
+    cargo test -p cm-plugin-host -- --include-ignored --skip startup_time_and_memory
 
 # Build the VM helper, QEMU and everything else a Linux VM needs into target/<profile>
 helper profile="debug":
@@ -65,6 +76,71 @@ _export-types dir:
         done
     } > index.ts
 
+# Regenerate the plugin API, api/ and wit/plugin, from cm-proto ('just gen' first when types changed)
+api-gen:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fresh="$(mktemp -d)"
+    trap 'rm -rf "$fresh"' EXIT
+    cargo run -q -p cm-api-gen -- . "$fresh"
+    rm -rf wit/plugin
+    cp -R "$fresh/api" "$fresh/wit" .
+    just sdk-gen
+
+# Fail when the generated plugin API no longer matches cm-proto
+api-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fresh="$(mktemp -d)"
+    trap 'rm -rf "$fresh"' EXIT
+    cargo run -q -p cm-api-gen -- . "$fresh"
+    stale=0
+    for path in api/api.json api/api-table.md wit/plugin; do
+        diff -r "$fresh/$path" "$path" || stale=1
+    done
+    if [ "$stale" = 1 ]; then
+        echo "The generated plugin API is stale; run 'just api-gen'." >&2
+        exit 1
+    fi
+    python3 -I sdk/scripts/gen.py --check
+    just _sdk-npm sdk/ts/plugin
+    node sdk/ts/plugin/scripts/world-types.mjs --check
+
+# Regenerate what the plugin SDKs in sdk/ take from the plugin API ('just api-gen' runs it)
+sdk-gen: (_sdk-npm "sdk/ts/plugin")
+    python3 -I sdk/scripts/gen.py
+    node sdk/ts/plugin/scripts/world-types.mjs
+    node sdk/ts/plugin/scripts/ui-script.mjs sdk/examples/account-activity/ui/cm-plugin-ui.js
+
+# Check the types of the TypeScript SDK and of the TypeScript example with its page
+sdk-typecheck: (_sdk-npm "sdk/ts/plugin") (_sdk-npm "sdk/examples/account-activity")
+    node sdk/ts/plugin/scripts/ui-script.mjs --check sdk/examples/account-activity/ui/cm-plugin-ui.js
+    cd sdk/ts/plugin && npm run --silent typecheck
+    cd sdk/examples/account-activity && npm run --silent typecheck
+
+# Build the example plugins with cm-plugin into target/sdk/<example>/plugin.wasm
+sdk-build: sdk-typecheck (_cm-plugin "build" "quota-alerts") (_cm-plugin "build" "account-activity")
+
+# Run the example plugins through their scenarios on the smoke host, which stands in for the app
+sdk-smoke: sdk-build
+    cd sdk/smoke-host && cargo build --release --locked --target-dir "{{sdk_target}}"
+    for example in quota-alerts account-activity; do \
+        "{{sdk_target}}/release/smoke-host" --api api/api.json --manifest "sdk/examples/$example/cm-plugin.json" \
+            --scenario "sdk/examples/$example/smoke.json" "{{sdk_target}}/$example/plugin.wasm"; \
+    done
+
+# Pack the example plugins as the store takes them, into target/sdk/packages
+sdk-pack: sdk-typecheck (_cm-plugin "pack" "quota-alerts" sdk_target / "packages") (_cm-plugin "pack" "account-activity" sdk_target / "packages")
+
+# Run cm-plugin on an example, with the SDK in this repository in place of a published one
+_cm-plugin command example out="":
+    cargo run -q -p cm-plugin-cli -- {{command}} "sdk/examples/{{example}}" --sdk sdk \
+        --target-dir {{quote(sdk_target / example)}} {{ if out == "" { "" } else { "--out " + quote(out) } }}
+
+# Install the pinned packages of a TypeScript folder in sdk/ when it has none yet
+_sdk-npm dir:
+    cd "{{dir}}" && { [ -d node_modules ] || npm ci --no-audit --no-fund; }
+
 # The 桌面版 helper apps (Claude and Chrome) beside a debug build of the desktop app (links to
 # the build, so build once and the helpers follow; without them 桌面版 runs inside the main app
 # as on Windows)
@@ -82,7 +158,7 @@ dev:
 # Build Claude Manager.app with its helpers, signed inside out with the team's Developer ID (or CM_SIGN_IDENTITY)
 bundle:
     just _server-csp > /dev/null
-    cargo build --release -p cm-cli -p cm-daemon -p cm-hostctl
+    cargo build --release -p cm-cli -p cm-daemon -p cm-hostctl -p cm-plugin-host -p cm-plugin-cli
     just helper release
     just xray release
     scripts/macos/stage-binaries.sh "{{target_dir}}/release"
@@ -92,7 +168,8 @@ bundle:
     scripts/macos/sign-app.sh "{{target_dir}}/release/bundle/macos/Claude Manager.app"
     scripts/macos/app-registry.sh forget "{{target_dir}}/release/bundle/macos/Claude Manager.app"
 
-# The CSP patch that lets the sign-in screens embed the account server's Turnstile page
+# The CSP patch that lets the sign-in screens embed the account server's Turnstile page, keeping
+# the plugin pages' sources of `tauri.conf.json`
 _server-csp:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -105,12 +182,12 @@ _server-csp:
     if [[ -z "${CM_BUILD_SERVER_URL:-}" ]]; then
         echo "note: no CM_BUILD_SERVER_URL; this build uses the local development server" >&2
     fi
-    printf '{"app":{"security":{"csp":{"frame-src":"%s"}}}}' "$origin"
+    printf '{"app":{"security":{"csp":{"frame-src":"%s cmplugin: http://cmplugin.localhost"}}}}' "$origin"
 
-# Build Claude Manager.app against the production account server (public signing key only),
+# Build Claude Manager.app against the production account server and plugin store (public keys only),
 # looking for its updates on GitHub
 bundle-production:
-    CM_BUILD_SERVER_URL=https://cmc.moe CM_BUILD_SERVER_KEYS="6be8e7d44e460d40 CtmvNucyGnDCg5nzks5RQmM1e-PsIuKnz0XcbQ0gj_k" CM_BUILD_UPDATE_REPO=zoefix/claude-manager just bundle
+    CM_BUILD_SERVER_URL=https://cmc.moe CM_BUILD_SERVER_KEYS="6be8e7d44e460d40 CtmvNucyGnDCg5nzks5RQmM1e-PsIuKnz0XcbQ0gj_k" CM_BUILD_STORE_KEYS="4ce7b58ec16d139d iHM6WKHzBvGnQow7XOVrB4zszNrK-GwYgCuHT9XFHe8" CM_BUILD_UPDATE_REPO=zoefix/claude-manager just bundle
 
 # Copy the freshly built app into /Applications
 install: bundle _install-built

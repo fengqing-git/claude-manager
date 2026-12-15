@@ -55,6 +55,7 @@ import { useFileDrop } from './mention/useFileDrop';
 import { type TextAt, useMentionMenu, withMentionStart } from './mention/useMentionMenu';
 import { PlusMenu } from './PlusMenu';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
+import { useTabPlugin } from './pluginChat';
 import { trackTakeBack, WaitingList } from './queue/WaitingList';
 import { discard, MAX_WAITING, sendNow, takeBack, takeBackAll } from './queue/waitingQueue';
 import { SendControls } from './SendControls';
@@ -120,6 +121,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const backOver = useRef<string | null>(null);
   const slash = useSlashMenu(tabId, isHeld ? '' : text);
   const isFlashing = useUltracodeFlash(tabId);
+  // A conversation a plugin opened keeps its mode: Shift+Tab says so rather than trying.
+  const isPluginChat = useTabPlugin(tabId) !== null;
   const suggestionHint = useId();
   const suggestionLine = useRef<HTMLSpanElement>(null);
 
@@ -425,9 +428,12 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       restore(() => takeBackAll(tabId) === waiting);
     } else if (event.key === 'Tab' && event.shiftKey) {
       event.preventDefault();
-      void cycleMode(tabId).then((problem) => {
-        if (problem) showToast({ title: t(problem), tone: 'warn' });
-      });
+      if (isPluginChat) showToast({ title: t('chat.plugin.fixed'), tone: 'warn' });
+      else {
+        void cycleMode(tabId).then((problem) => {
+          if (problem) showToast({ title: t(problem), tone: 'warn' });
+        });
+      }
     }
   };
 

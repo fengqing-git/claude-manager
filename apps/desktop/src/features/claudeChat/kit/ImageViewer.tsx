@@ -25,6 +25,8 @@ const DRAG_SLOP_PX = 4;
 
 export interface ImageViewerProps {
   images: readonly string[];
+  /** A line under each image, such as what a screenshot shows; plain text, `null` for none. */
+  captions?: readonly (string | null)[];
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
@@ -58,10 +60,11 @@ function ToolButton({
 }
 
 /** One image at any size: fits the window at first, then wheel or buttons to zoom, drag to look around. */
-export function ImageViewer({ images, index, onIndexChange, onClose }: ImageViewerProps) {
+export function ImageViewer({ images, captions, index, onIndexChange, onClose }: ImageViewerProps) {
   const { t } = useTranslation();
   const host = useHost();
   const url = images[index] ?? '';
+  const caption = captions?.[index]?.trim() || null;
   const stage = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState<Size>({ width: 0, height: 0 });
   const [natural, setNatural] = useState<Size | null>(null);
@@ -381,6 +384,11 @@ export function ImageViewer({ images, index, onIndexChange, onClose }: ImageView
                 <X {...ICON} />
               </ToolButton>
             </div>
+            {caption && (
+              <p key={index} className={styles.caption}>
+                {caption}
+              </p>
+            )}
             {hasPrevious && (
               <Button
                 className={styles.side}

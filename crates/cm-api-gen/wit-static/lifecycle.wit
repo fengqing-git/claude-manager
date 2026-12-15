@@ -1,0 +1,11 @@
+/// What the app calls when the plugin starts and stops.
+interface lifecycle {
+  /// Called once, before anything else of the plugin. It may go on for as long as the plugin
+  /// runs, such as to follow events. An error ends the plugin and shows in its log.
+  ///
+  /// `config` is a JSON object. Later versions of the app may add to it.
+  start: async func(config: string) -> result<_, string>;
+
+  /// The plugin is about to end, as when it is turned off, updated or removed.
+  stop: async func();
+}

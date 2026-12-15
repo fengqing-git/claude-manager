@@ -1,0 +1,22 @@
+[package]
+name = "quota-alerts"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+claude-manager-plugin = { path = "../../rust/claude-manager-plugin" }
+
+# A plugin builds on its own: its own workspace, lockfile and release profile.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

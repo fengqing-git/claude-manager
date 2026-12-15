@@ -37,7 +37,7 @@ leading?: Array<string>,
 isLive: boolean, 
 /**
  * Nearly full: it starts nothing new until its window resets or the person says to start
- * anyway (`crew.endRest`).
+ * anyway.
  */
 holdsNewStarts?: boolean, 
 /**

@@ -10,6 +10,7 @@ use cm_model::{Host, ProxyCredentials, ProxyProtocol};
 
 mod error;
 mod fragment;
+mod names;
 mod node;
 mod schemes;
 mod spec;

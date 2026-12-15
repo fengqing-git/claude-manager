@@ -103,15 +103,21 @@ export function Markdown({
   onLink,
   onPath,
   onCopy,
+  isSecureOnly,
 }: {
   text: string;
   onLink: (url: string) => void;
   onPath?: (target: FileTarget) => void;
   onCopy?: (text: string) => void;
+  /** Only https addresses become links, for text written by people outside this computer. */
+  isSecureOnly?: boolean;
 }) {
   const context = useMemo<Context>(
-    () => ({ links: onPath ? { onLink, onPath } : { onLink }, onCopy }),
-    [onLink, onPath, onCopy],
+    () => ({
+      links: { onLink, ...(onPath && { onPath }), ...(isSecureOnly && { isSecureOnly }) },
+      onCopy,
+    }),
+    [onLink, onPath, onCopy, isSecureOnly],
   );
   const blocks = useMemo(() => parseBlocks(text), [text]);
   return (

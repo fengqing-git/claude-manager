@@ -1,0 +1,346 @@
+/* A first-level comment: avatar, words and foot in the middle, the like on its own column. */
+.comment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 40px;
+  grid-auto-rows: auto;
+  column-gap: 12px;
+  padding: 12px 6px 12px 10px;
+  border-radius: var(--radius-list);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.comment:not([data-pinned]):hover {
+  background: var(--color-row-hover);
+  box-shadow: inset 0 0 0 0.5px var(--glass-edge);
+}
+
+/* Only the developer's pinned comment sits on glass. */
+.comment[data-pinned] {
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-list);
+}
+
+.avatar {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  padding-top: 2px;
+}
+
+.removedAvatar {
+  display: block;
+  border-radius: 50%;
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+}
+
+.head {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 20px;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.stars {
+  margin-inline-start: 2px;
+}
+
+.pinned {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 2px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-tertiary);
+}
+
+.pinned svg {
+  width: 12px;
+  height: 12px;
+}
+
+.hiddenChip {
+  height: 18px;
+  padding: 0 6px;
+}
+
+/* Someone else's words: plain text, their line breaks kept, long words broken anywhere. */
+.text {
+  grid-column: 2;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.text[data-hidden] {
+  color: var(--color-text-secondary);
+}
+
+.hiddenNote {
+  grid-column: 2;
+  margin-top: 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-warn);
+}
+
+.replyLead {
+  color: var(--color-text-tertiary);
+}
+
+.at {
+  font-weight: var(--weight-medium);
+  color: var(--color-link);
+}
+
+.removed {
+  grid-column: 2;
+  align-self: center;
+  min-height: 32px;
+  padding-top: 6px;
+  font-size: var(--text-body);
+  color: var(--color-text-tertiary);
+}
+
+.foot {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 24px;
+  margin-top: 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.replyButton {
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.replyButton[data-hovered] {
+  color: var(--color-text);
+}
+
+.replyButton[data-focus-visible],
+.heart[data-focus-visible],
+.toggle[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* The menu waits until the comment is pointed at or reached by keyboard. */
+.more {
+  margin-inline-start: -8px;
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease);
+}
+
+.more[data-focus-visible],
+.more[aria-expanded="true"],
+.foot:focus-within .more,
+.replyItem:hover .more,
+.comment:hover > .foot .more {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
+}
+
+.sending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.like {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  align-self: start;
+  justify-self: center;
+  padding-top: 14px;
+}
+
+.heart {
+  display: inline-grid;
+  justify-items: center;
+  gap: 1px;
+  min-width: 34px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--radius-item);
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+  background: none;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  cursor: default;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+.heartIcon {
+  width: 17px;
+  height: 17px;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.heart[data-hovered] {
+  color: var(--color-text-secondary);
+}
+
+.heart[data-selected] {
+  color: var(--color-danger-dot);
+}
+
+.heart[data-selected] .heartIcon {
+  fill: currentColor;
+  animation: pop var(--duration-short) var(--ease-out, var(--ease));
+}
+
+.heart[data-pressed] .heartIcon {
+  transform: scale(0.86);
+}
+
+@keyframes pop {
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heart[data-selected] .heartIcon {
+    animation: none;
+  }
+}
+
+/* The thread runs under the words and under the like column. */
+.thread {
+  grid-column: 2 / 4;
+  display: grid;
+  margin-top: 6px;
+}
+
+.replies {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replyItem {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 40px;
+  column-gap: 10px;
+  margin-inline-end: -6px;
+  padding: 8px 0 6px;
+}
+
+.replyItem .text {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.replyItem .avatar {
+  padding-top: 1px;
+}
+
+.replyItem .like {
+  padding-top: 10px;
+}
+
+[data-pending] {
+  opacity: 0.62;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  padding-top: 4px;
+}
+
+.toggles:empty {
+  display: none;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 4px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: 18px;
+  color: var(--color-text-tertiary);
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.toggle svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+
+.toggle[data-rule]::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  margin-inline-end: 4px;
+  background: var(--color-border-strong);
+}
+
+.toggle[data-hovered] {
+  color: var(--color-text-secondary);
+}
+
+.toggle > :last-child:not(svg) {
+  margin-inline-start: 4px;
+}
+
+.threadError {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-secondary);
+  color: var(--color-danger);
+}

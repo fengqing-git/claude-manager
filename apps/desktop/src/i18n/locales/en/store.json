@@ -1,0 +1,229 @@
+{
+  "store": {
+    "title": "Store",
+    "sidebar": {
+      "updates": "Store, {count, plural, one {# plugin can be updated} other {# plugins can be updated}}"
+    },
+    "tabs": {
+      "explore": "Explore",
+      "installed": "Installed",
+      "updates": "{count, plural, one {# update} other {# updates}}"
+    },
+    "search": {
+      "label": "Search plugins",
+      "placeholder": "Search plugins",
+      "clear": "Clear search"
+    },
+    "categories": {
+      "label": "Categories",
+      "all": "All",
+      "productivity": "Productivity",
+      "chat": "Chat",
+      "accounts": "Accounts & usage",
+      "network": "Proxies & network",
+      "developer-tools": "Developer tools",
+      "data": "Data & export",
+      "appearance": "Appearance",
+      "collaboration": "Teamwork"
+    },
+    "sort": {
+      "label": "Sort by",
+      "button": "Sort by: {sort}",
+      "popular": "Most popular",
+      "new": "Newest",
+      "rating": "Highest rated"
+    },
+    "featured": {
+      "title": "Featured",
+      "eyebrow": {
+        "official": "Official",
+        "partner": "From a partner",
+        "regular": "Popular"
+      }
+    },
+    "list": {
+      "loading": "Loading plugins",
+      "noResults": "No plugins match “{query}”",
+      "noResultsHint": "Try another keyword.",
+      "emptyCategory": "No plugins in this category yet",
+      "showAll": "Show all plugins",
+      "failed": "Couldn’t load plugins",
+      "results": "Results",
+      "popular": "Popular plugins",
+      "newest": "New plugins",
+      "topRated": "Top-rated plugins",
+      "count": "{count, plural, one {# result} other {# results}}",
+      "loadingMore": "Loading more plugins",
+      "moreFailed": "Couldn’t load more plugins",
+      "plugins": "{count, plural, one {# plugin} other {# plugins}}",
+      "installed": "{count, plural, other {# installed}}"
+    },
+    "empty": {
+      "title": "No plugins in the store yet",
+      "hint": "The first plugins will show up here once they’re published."
+    },
+    "offline": {
+      "title": "Can’t reach the store",
+      "hint": "Check your network connection, then try again."
+    },
+    "meta": {
+      "installs": "{count, plural, one {{shown} install} other {{shown} installs}}"
+    },
+    "rating": {
+      "none": "No ratings yet",
+      "summary": "{average} stars, {count, plural, one {# rating} other {# ratings}}"
+    },
+    "get": {
+      "get": "Get",
+      "update": "Update",
+      "installed": "Installed",
+      "named": "{action} {name}",
+      "stop": "Stop installing {name}",
+      "stopUpdate": "Stop updating {name}",
+      "progress": "{percent}% done",
+      "blocked": "Stopped"
+    },
+    "pause": {
+      "maintenance": "Maintenance",
+      "maintenanceNote": "Its developer is updating it, so it can’t be installed right now.",
+      "needsNewerApp": "Needs a newer app",
+      "needsNewerAppNote": "Needs Claude Manager {version} or newer.",
+      "unsupported": "Not for this computer",
+      "unsupportedNote": "Its developer doesn’t offer a version for this kind of computer.",
+      "blocked": "Stopped by Claude Manager",
+      "blockedNote": "It has a security or quality problem, so it can’t be turned on."
+    },
+    "update": {
+      "failed": "Couldn’t update {name}"
+    },
+    "badge": {
+      "developer": "Developer: {tier}",
+      "author": "Author",
+      "tier": {
+        "official": "Official",
+        "partner": "Partner",
+        "regular": "Third-party"
+      },
+      "tierTitle": {
+        "official": "Official plugin",
+        "partner": "Partner plugin",
+        "regular": "Third-party plugin"
+      },
+      "tierHint": {
+        "official": "Made and maintained by the Claude Manager team",
+        "partner": "Made and maintained by a Claude Manager partner",
+        "regular": "Made and maintained by another developer"
+      },
+      "kind": {
+        "app": "App-level",
+        "account": "Account-level"
+      },
+      "kindHint": {
+        "app": "Installs into the app, not an account",
+        "account": "Installs into the accounts you choose"
+      },
+      "kindTip": "{kind}: {hint}"
+    },
+    "facts": {
+      "ratings": "Ratings",
+      "ratingCount": "{count, plural, one {# rating} other {# ratings}}",
+      "installs": "Installs",
+      "installsSub": "all time",
+      "kind": "Kind",
+      "category": "Category",
+      "developer": "Developer",
+      "size": "Size",
+      "version": "Version"
+    },
+    "page": {
+      "loading": "Loading plugin",
+      "install": "Install",
+      "update": "Update",
+      "autoUpdate": "Updates automatically",
+      "newVersion": "Version {version} available",
+      "about": "About",
+      "more": "More",
+      "requires": "Needs Claude Manager {version} or newer.",
+      "abilities": "What this plugin does",
+      "versions": "Version history",
+      "latest": "Latest",
+      "versionDetail": "{size} · Needs {version} or newer",
+      "allVersions": "Show all {count, plural, one {# version} other {# versions}}",
+      "developer": "Developer",
+      "links": {
+        "label": "Developer links",
+        "website": "Website",
+        "support": "Support",
+        "privacy": "Privacy",
+        "policy": "Privacy policy",
+        "open": "{label}: {place}"
+      },
+      "publisherPlugins": "{count, plural, one {# plugin} other {# plugins}}",
+      "publisherStats": "{count, plural, one {# plugin} other {# plugins}} · {average} average",
+      "samePublisher": "More from this developer",
+      "side": "Ratings, versions and developer",
+      "backToStore": "Back to the store",
+      "failed": "Couldn’t load this plugin"
+    },
+    "abilities": {
+      "sees": "Can see",
+      "does": "Can do",
+      "connects": "Connects to",
+      "none": "This plugin needs no permissions."
+    },
+    "shots": {
+      "label": "Screenshots of {name}",
+      "open": "Enlarge screenshot {index} of {count}",
+      "back": "Previous",
+      "forward": "Next"
+    },
+    "install": {
+      "title": "Install {name}",
+      "version": "Version {version}",
+      "lead": "Once installed, it will:",
+      "accounts": "Accounts to install for",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "stoppedNote": "Stopped accounts get it the next time they start.",
+      "folders": "Folders its conversations can read",
+      "foldersReadOnly": "Its conversations only read these folders. They don’t change files, run commands or go online.",
+      "foldersNone": "With no folders checked, it can’t open conversations. You can pick some later in Installed.",
+      "foldersAfterAccounts": "Folders shared with the accounts you choose will show here.",
+      "foldersEmpty": "No shared folders to pick yet, so it can’t open conversations for now.",
+      "foldersLimit": "{count, plural, one {You can pick up to # folder.} other {You can pick up to # folders.}}",
+      "trust": "Reviewed and signed by Claude Manager",
+      "removeLater": "You can remove it later in Installed",
+      "pickAccounts": "Choose the accounts to install it for",
+      "install": "Install",
+      "installTo": "{count, plural, one {Install for # account} other {Install for # accounts}}",
+      "preparing": "Reading the plugin’s details",
+      "previewFailed": "Couldn’t get this plugin’s install details",
+      "phase": {
+        "downloading": "Downloading",
+        "verifying": "Checking",
+        "unpacking": "Unpacking",
+        "preparing": "Preparing",
+        "starting": "Starting"
+      },
+      "bytes": "{received} of {total}",
+      "stop": "Stop installing",
+      "doneTitle": "{name} is installed",
+      "doneApp": "It’s running now.",
+      "doneAccounts": "{count, plural, one {Installed for # account.} other {Installed for # accounts.}}",
+      "finish": "Done",
+      "failed": "Couldn’t install {name}",
+      "blocked": "Claude Manager has stopped this plugin",
+      "notInstallable": "This version of Claude Manager can’t install plugins",
+      "notInstallableNote": "Update Claude Manager, then try again.",
+      "replaced": "This plugin just published a new version",
+      "replacedHint": "Here’s what the new version does."
+    },
+    "updateNotes": {
+      "title": "What’s new in {name}",
+      "to": "to",
+      "update": "Update now",
+      "later": "Later",
+      "source": "Written by the developer."
+    }
+  }
+}

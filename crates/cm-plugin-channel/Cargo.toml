@@ -1,0 +1,29 @@
+[package]
+name = "cm-plugin-channel"
+description = "The channel between Claude Manager's daemon and a plugin's process: frames, messages, and a plugin for tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# A plugin that speaks the channel from Rust, for tests of whatever runs plugins.
+testing = ["tokio/sync", "tokio/rt", "tokio/macros", "tokio/io-util", "tokio/io-std", "tokio/time"]
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["codec"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tokio = { workspace = true, features = ["io-util", "io-std", "macros", "rt", "sync", "time"] }

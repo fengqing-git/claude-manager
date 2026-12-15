@@ -278,6 +278,7 @@ impl Crew {
                 "answered",
                 Some(&answer),
                 Some("user"),
+                None,
             )
             .await?;
         if !settled {
@@ -296,10 +297,45 @@ impl Crew {
         self: &Arc<Self>,
         params: CrewAskTarget,
     ) -> Result<CrewGoal, ApiError> {
+        self.dismiss_ask_by(params, &super::actions::By::You).await
+    }
+
+    /// [`Self::dismiss_ask`] as `by` asked: a plugin sets aside a report's line in its own name,
+    /// which the person's decisions show; never 駕駛員's question, which only the person answers,
+    /// nor the notice of a new goal, which is there for the person to see.
+    pub(super) async fn dismiss_ask_by(
+        self: &Arc<Self>,
+        params: CrewAskTarget,
+        by: &super::actions::By,
+    ) -> Result<CrewGoal, ApiError> {
         let _changing = self.asks.changing.lock().await;
         let ask = self.open_ask(&params.goal, &params.ask)?;
+        let plugin = by.plugin();
+        if plugin.is_some() {
+            match ask.kind {
+                CrewAskKind::Report => {}
+                CrewAskKind::Question => {
+                    return Err(super::asker::only_the_persons(
+                        "answers or sets aside the pilot's questions",
+                    ));
+                }
+                CrewAskKind::NewGoal => {
+                    return Err(super::asker::only_the_persons(
+                        "sets aside what tells them of a new goal",
+                    ));
+                }
+            }
+        }
+        let who = if plugin.is_some() { "plugin" } else { "user" };
         let settled = self
-            .settle_ask(&params.goal, &ask.id, "dismissed", None, Some("user"))
+            .settle_ask(
+                &params.goal,
+                &ask.id,
+                "dismissed",
+                None,
+                Some(who),
+                plugin.map(to_json),
+            )
             .await?;
         if !settled {
             return Err(answered_already());
@@ -344,7 +380,7 @@ impl Crew {
             .take((kept + 1).saturating_sub(MAX_CREW_ASKS));
         for ask in replaced.chain(oldest) {
             if let Err(error) = self
-                .settle_ask(&goal, &ask.id, "dismissed", None, None)
+                .settle_ask(&goal, &ask.id, "dismissed", None, None, None)
                 .await
             {
                 tracing::warn!(task, code = %error.code, "could not replace a report's line");
@@ -392,7 +428,9 @@ impl Crew {
         let notices = notices();
         let was_open = !notices.is_empty();
         for ask in notices {
-            let settled = self.settle_ask(goal, &ask, "dismissed", None, by).await;
+            let settled = self
+                .settle_ask(goal, &ask, "dismissed", None, by, None)
+                .await;
             if let Err(error) = settled {
                 tracing::warn!(goal, code = %error.code, "could not settle a new goal's notice");
             }
@@ -493,6 +531,7 @@ impl Crew {
             // To the millisecond, as it is kept.
             created_at: Timestamp::from_millisecond(now.as_millisecond()).unwrap_or(now),
             answered_at: None,
+            plugin: None,
         };
         let kept = record.clone();
         self.store
@@ -528,6 +567,7 @@ impl Crew {
     }
 
     /// Answers or dismisses an open ask; whether it was open.
+    /// `plugin`, with `by` `plugin`: which plugin, as JSON.
     async fn settle_ask(
         &self,
         goal: &str,
@@ -535,12 +575,20 @@ impl Crew {
         state: &'static str,
         answer: Option<&str>,
         by: Option<&'static str>,
+        plugin: Option<String>,
     ) -> Result<bool, ApiError> {
         let (id, answer) = (ask.to_owned(), answer.map(str::to_owned));
         let was_open = self
             .store
             .call(move |store| {
-                store.settle_crew_ask(&id, state, answer.as_deref(), by, Timestamp::now())
+                store.settle_crew_ask(
+                    &id,
+                    state,
+                    answer.as_deref(),
+                    by,
+                    plugin.as_deref(),
+                    Timestamp::now(),
+                )
             })
             .await?;
         if let Some(found) = self.state().goals.get_mut(goal) {

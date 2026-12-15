@@ -5,6 +5,7 @@
 import type { ChatItem, ToolChild, ToolItem } from '@/features/claudeChat/chatModel';
 import type { OwnRow, Row } from '@/features/claudeChat/transcript/rows';
 import type {
+  PluginActor,
   TeamDeliveryState,
   TeamImage,
   TeamJobEvent,
@@ -46,6 +47,8 @@ export type LiveOwn =
   | {
       kind: 'message';
       from: TeamSpeaker;
+      /** With `from` `plugin`: which plugin, as it was named when it sent its words. */
+      plugin?: PluginActor;
       text: string;
       images: readonly TeamImage[];
       /** How far a message from the person got; null for one that is not followed. */
@@ -219,6 +222,7 @@ class Walk {
     const message: MessageOwn = {
       kind: 'message',
       from: item.from,
+      ...(item.plugin ? { plugin: item.plugin } : {}),
       text: item.text,
       images: item.images,
       // Only the person's own messages are followed until they arrive.

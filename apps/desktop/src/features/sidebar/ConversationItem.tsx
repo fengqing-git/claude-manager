@@ -26,7 +26,7 @@ import {
   OriginBadge,
   type RowStatus,
   StatusMark,
-  useOriginWords,
+  useOriginText,
 } from './RowParts';
 import type { RowTitle } from './rowTitles';
 import styles from './SidebarRow.module.css';
@@ -118,7 +118,7 @@ export function ConversationItem({
   children,
 }: ConversationItemProps) {
   const { t } = useTranslation();
-  const originWords = useOriginWords();
+  const originTextOf = useOriginText();
   const activity = useTabActivity(node.tab?.id ?? '');
   // A card nobody answered in time moved to the terminal, which now waits on the person.
   const hasTabMoved = useChatStore(
@@ -185,7 +185,7 @@ export function ConversationItem({
           .filter(Boolean)
           .join(t('common.listSeparator'))
       : null;
-  const originText = origin ? t('sidebar.row.startedBy', { place: originWords(origin) }) : null;
+  const originText = origin ? originTextOf(origin) : null;
   const worktreeWords = worktree ? t('sidebar.row.worktree', { name: worktree }) : null;
   // Ran with `claude -p` only; listed when the person asked for those.
   const isHeadless = node.kind === 'conversation' && node.indexed?.isHeadless === true;

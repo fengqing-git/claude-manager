@@ -11,6 +11,11 @@ import { OverviewPage } from '@/features/accounts/OverviewPage';
 import { type CrewSearch, type CrewSearchInput, parseCrewSearch } from '@/features/crew/crewSearch';
 import { parseStep } from '@/features/onboarding/stepIds';
 import { isSettingsSection, type SettingsSection } from '@/features/settings/sections';
+import {
+  parseStoreSearch,
+  type StoreSearch,
+  type StoreSearchInput,
+} from '@/features/store/storeSearch';
 import { AppLayout } from './AppLayout';
 import { MainWindowLayout } from './MainWindowLayout';
 import { RootLayout } from './RootLayout';
@@ -38,7 +43,10 @@ const pages = {
     'SshTerminalPage',
   ),
   team: lazyRouteComponent(() => import('@/features/crew/CrewPage'), 'CrewPage'),
+  store: lazyRouteComponent(() => import('@/features/store/StorePage'), 'StorePage'),
+  storePlugin: lazyRouteComponent(() => import('@/features/store/detail/PluginPage'), 'PluginPage'),
   settings: lazyRouteComponent(() => import('@/features/settings/SettingsPage'), 'SettingsPage'),
+  plugin: lazyRouteComponent(() => import('@/features/plugins/frame/PluginPage'), 'PluginPage'),
   styles: lazyRouteComponent(() => import('@/features/dev/StyleGalleryPage'), 'StyleGalleryPage'),
 };
 
@@ -134,6 +142,27 @@ const teamRoute = createRoute({
   component: pages.team,
 });
 
+const storeRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/store',
+  validateSearch: (search: StoreSearchInput & SearchSchemaInput): StoreSearch =>
+    parseStoreSearch(search),
+  component: pages.store,
+});
+
+const storePluginRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/store/$slug',
+  component: pages.storePlugin,
+});
+
+/** A plugin's page in the content area; the plugin's slug and the page's id name it. */
+const pluginRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: '/plugins/$slug/$page',
+  component: pages.plugin,
+});
+
 const settingsIndexRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/settings',
@@ -176,6 +205,9 @@ const routeTree = rootRoute.addChildren([
       sshServersRoute,
       sshTerminalRoute,
       teamRoute,
+      storeRoute,
+      storePluginRoute,
+      pluginRoute,
       settingsIndexRoute,
       settingsRoute,
       devStylesRoute,

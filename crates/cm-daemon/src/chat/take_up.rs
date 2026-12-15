@@ -261,6 +261,11 @@ impl ChatService {
                     .running
                     .last_engine
                     .or_else(|| saved.as_ref()?.last_engine),
+                plugin: status
+                    .running
+                    .plugin
+                    .clone()
+                    .or_else(|| saved.as_ref()?.plugin.clone()),
             };
             let owner = live.host.instance;
             let cwd = self.start_in(owner, &live.host.cwd, None).await?;

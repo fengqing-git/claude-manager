@@ -154,6 +154,29 @@ describe('opening a conversation the daemon already runs', () => {
     expect(written?.host).toBe('phone-host');
     expect(written?.record).toMatchObject({ v: 1, tab: { id: tabId, resume: SESSION } });
     expect(written?.record.origin).toBe('phone');
+    expect(written?.record.plugin).toBeUndefined();
+  });
+
+  it('says nothing of a phone or a plugin for one a closed tab of the person’s gave back', async () => {
+    const given = phoneHost({ record: { v: 1, tab: { id: 'gone', order: 0, title: 'app' } } });
+    fake.answer('chatHost.list', () => [given]);
+    await startTab(tab(), target(), { resume: SESSION });
+    expectNoSecondClaude();
+    await settle();
+    const [written] = updates();
+    expect(written?.record).toMatchObject({ v: 1, tab: { id: tabId, resume: SESSION } });
+    expect(written?.record.origin).toBeUndefined();
+    expect(written?.record.plugin).toBeUndefined();
+  });
+
+  it('remembers the plugin that opened it, by its store id, to give it back on close', async () => {
+    const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
+    fake.answer('chatHost.list', () => [phoneHost({ record: { madeFor: 'plugin', plugin } })]);
+    await startTab(tab(), target(), { resume: SESSION });
+    expectNoSecondClaude();
+    await settle();
+    const [written] = updates();
+    expect(written?.record).toMatchObject({ v: 1, origin: 'plugin', plugin });
   });
 
   it('starts a fork of it as a conversation of its own', async () => {

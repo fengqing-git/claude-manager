@@ -1,0 +1,154 @@
+//! Plugins run only while someone is signed in to Claude Manager (`docs/plugins.md`): signing
+//! out, the server ending the sign-in, or someone else signing in stops every plugin; signing in
+//! starts again those that are on. Switches, data and accounts stay as they are. A server out of
+//! reach signs nobody out, so it stops nothing; the blocklist applies either way.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use tokio::sync::watch;
+
+use super::ports::RunState;
+use super::service::Installer;
+
+/// Who is signed in, as `Auth::signed_in_user` says: nobody, or someone the server may not have
+/// named yet.
+pub(crate) type SignedIn = Option<Option<String>>;
+
+/// What a change of who is signed in does to the plugins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Turn {
+    Nothing,
+    Start,
+    Stop,
+    /// Someone else signed in: what ran for the one before stops, then starts for them.
+    Restart,
+}
+
+/// Whom plugins last ran for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Member {
+    signed_in: bool,
+    /// Who, once the server named them.
+    known: Option<String>,
+}
+
+impl Member {
+    pub(super) fn new(now: &SignedIn) -> Self {
+        Self {
+            signed_in: now.is_some(),
+            known: now.clone().flatten(),
+        }
+    }
+
+    /// What `now` changes. Only someone named and different counts as someone else: the server
+    /// naming whoever signed in changes nothing.
+    pub(super) fn turn(&mut self, now: SignedIn) -> Turn {
+        let Some(who) = now else {
+            let was_signed_in = self.signed_in;
+            *self = Self::new(&None);
+            return if was_signed_in {
+                Turn::Stop
+            } else {
+                Turn::Nothing
+            };
+        };
+        let turn = if !self.signed_in {
+            Turn::Start
+        } else if who.is_some() && self.known.is_some() && who != self.known {
+            Turn::Restart
+        } else {
+            Turn::Nothing
+        };
+        self.signed_in = true;
+        if who.is_some() {
+            self.known = who;
+        }
+        turn
+    }
+}
+
+impl Installer {
+    /// Someone signed in: the plugins that are on start, as at a start.
+    pub(crate) async fn sign_in(&self) {
+        if self.signed_in.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let records = self.read(|state| state.plugins.clone());
+        for record in records {
+            // An install or update under way starts the plugin itself as it ends.
+            if self.is_working(&record.slug) {
+                continue;
+            }
+            let _lock = self.lock(&record.slug).await;
+            let Some(record) = self.read(|state| state.record(&record.id).cloned()) else {
+                continue;
+            };
+            self.start_if_stopped(&record).await;
+            let runs = self
+                .runner
+                .status(&record.id)
+                .is_some_and(|status| status.state != RunState::Stopped);
+            if runs && record.trial && record.previous.is_some() {
+                self.on_trial(&record.id, record.current);
+            }
+        }
+        self.changed();
+    }
+
+    /// Nobody is signed in any more, or someone else is about to be: every plugin stops.
+    pub(crate) async fn sign_out(&self) {
+        if !self.signed_in.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        // Plugins loaded from folders wait for developer mode, which goes off with the person
+        // (`plugins/dev`), to let them run again: whoever signs in next does not start them.
+        self.set_folders_allowed(false);
+        let records = self.read(|state| state.plugins.clone());
+        let mut busy = Vec::new();
+        for record in records {
+            match self.try_lock(&record.slug) {
+                Some(_lock) => self.runner.stop(&record.id).await,
+                None => busy.push(record),
+            }
+        }
+        // A change under way, such as turning one on, ends first; what it started stops then.
+        if let Some(installer) = self.me().filter(|_| !busy.is_empty()) {
+            tokio::spawn(async move {
+                for record in busy {
+                    let _lock = installer.lock(&record.slug).await;
+                    if !installer.may_run() {
+                        installer.runner.stop(&record.id).await;
+                    }
+                }
+                installer.changed();
+            });
+        }
+        self.changed();
+    }
+
+    /// Follows who is signed in until `changes`, which ticks with every change of the sign-in's
+    /// status, ends; `who` says who is signed in now.
+    pub(super) async fn follow_members(
+        self: Arc<Self>,
+        mut changes: watch::Receiver<u64>,
+        mut member: Member,
+        who: impl Fn() -> SignedIn + Send,
+    ) {
+        while changes.changed().await.is_ok() {
+            match member.turn(who()) {
+                Turn::Nothing => {}
+                Turn::Start => self.sign_in().await,
+                Turn::Stop => self.sign_out().await,
+                Turn::Restart => {
+                    self.sign_out().await;
+                    self.sign_in().await;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "members_tests.rs"]
+mod tests;

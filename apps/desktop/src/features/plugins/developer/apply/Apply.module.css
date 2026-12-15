@@ -1,0 +1,241 @@
+/* ── The form ── */
+
+.formRow[data-layout] {
+  padding: 16px 16px 14px;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.optional {
+  margin-inline-start: 6px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-tertiary);
+}
+
+.reason textarea {
+  min-height: calc(var(--leading-body) * 5 + 12px);
+}
+
+/* Under the answers: what sending does, or what is still missing, then the buttons. */
+.formFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.formNote {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.formActions {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+/* ── Where the application stands ── */
+
+.statusRow[data-layout] {
+  padding-block: 14px;
+}
+
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-item);
+}
+
+.mark svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.mark[data-tone="info"] {
+  color: var(--color-link);
+  background: var(--color-tint-info);
+}
+
+.mark[data-tone="warn"] {
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+}
+
+.mark[data-tone="ok"] {
+  color: var(--color-ok);
+  background: var(--color-tint-ok);
+}
+
+.mark[data-placeholder] {
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.statusText {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  /* The mark is a little taller than the title's line; this centers the title on it. */
+  padding-top: 5px;
+}
+
+.statusTitle {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+/* Focus lands here only after the form that was here went away; no ring for that. */
+.statusTitle:focus,
+.statusTitle:focus-visible {
+  outline: none;
+}
+
+.statusDetail {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.updating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* What the staff wrote, set apart from the app's own words. */
+.note {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--color-fill);
+  box-shadow: inset 0 0 0 0.5px var(--glass-edge);
+}
+
+.note figcaption {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.note blockquote {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.noNote {
+  margin: 8px 0 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+.again p {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+/* ── What was sent ── */
+
+.summaryRow[data-layout] {
+  padding-block: 12px 14px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px 20px;
+  margin: 0;
+  /* Lines up with the status words, past the mark. */
+  padding-inline-start: 44px;
+}
+
+/* One term and its answer; the columns are the list's, so every answer starts at one edge. */
+.summaryItem {
+  display: contents;
+}
+
+.summaryItem dt {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.summaryItem dd {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+@media (max-width: 640px) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding-inline-start: 0;
+  }
+
+  .summaryItem + .summaryItem dt {
+    margin-top: 8px;
+  }
+}
+
+/* ── Signed out ── */
+
+.empty {
+  padding-block: 24px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-placeholder] {
+    animation: none;
+  }
+}

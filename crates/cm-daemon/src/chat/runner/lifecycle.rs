@@ -71,7 +71,18 @@ impl Runner {
         self.is_greeted = true;
         let program = cm_chat::wire::encode_source(crate::chat::guest::bridge_source());
         let token = SecretString::from(random_hex(32));
-        let init = launch::init_line(token, random_hex(16), self.config.start.claim());
+        // A plugin's conversation gets none of the account's plugins.
+        let account_text = if self.config.launch.plugin.is_some() {
+            Vec::new()
+        } else {
+            self.opener.account_text(&self.host)
+        };
+        let init = launch::init_line(
+            token,
+            random_hex(16),
+            self.config.start.claim(),
+            &account_text,
+        );
         match (program, init) {
             (Ok(program), Ok(init)) => {
                 bridge.write(program);
@@ -210,6 +221,12 @@ impl Runner {
 
     /// The engine's `StartClaude`: the bridge is ready.
     pub(crate) async fn start_claude(&mut self, ready: cm_chat::wire::Ready) {
+        if self.config.launch.plugin.is_some()
+            && !crate::chat::plugin_tier::is_new_enough(ready.cli.as_deref())
+        {
+            self.refuse_old_cli(ready.cli.as_deref());
+            return;
+        }
         let args = launch::claude_args(
             &ready,
             &self.config.start,
@@ -222,6 +239,15 @@ impl Runner {
         }
         self.ready = Some(ready);
         self.open_terminal(args).await;
+    }
+
+    /// A plugin's conversation on a Claude Code its limits were never tried on: it ends without
+    /// starting `claude`, never runs without them (`plugin_tier::is_new_enough`).
+    fn refuse_old_cli(&mut self, cli: Option<&str>) {
+        tracing::warn!(host = %self.host.id, cli = ?cli, "a plugin's conversation needs a newer Claude Code; it did not start");
+        self.refused = Some(cm_proto::ErrorCode::ClaudeVersionTooOld);
+        self.pending
+            .push_back(Input::Fact(Fact::ProgramExited { is_failure: true }));
     }
 
     async fn open_terminal(&mut self, args: Vec<String>) {
@@ -276,6 +302,7 @@ impl Runner {
                 if let Some(start) = &mut self.lead_start {
                     start.opened(tokio::time::Instant::now());
                 }
+                self.plugin_terminal_opened();
             }
             Err(error) => {
                 tracing::warn!(host = %self.host.id, code = %error.code, "could not start a chat's claude");
@@ -323,6 +350,7 @@ impl Runner {
             worktree,
             engine: self.config.launch.engine,
             last_engine: self.config.launch.last_engine,
+            plugin: self.config.launch.plugin.clone(),
         };
         let ready = cm_chat::wire::Ready {
             claimed: false,

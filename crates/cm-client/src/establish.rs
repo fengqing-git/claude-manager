@@ -8,6 +8,7 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
+use cm_model::Profile;
 use cm_platform::ipc::{self, Stream as IpcStream};
 use cm_platform::{reap_in_background, spawn_detached};
 use cm_proto::method::{self, Method};
@@ -50,6 +51,17 @@ pub(crate) async fn open(options: &ConnectOptions) -> Result<(Connection, Welcom
         };
         match hello {
             ServerHello::Welcome(welcome) => {
+                if !is_expected_service(&welcome, cm_platform::is_remote_daemon()) {
+                    tracing::warn!(
+                        profile = ?welcome.profile,
+                        "the socket of a background service on another computer led to a \
+                         development one; not using it"
+                    );
+                    return Err(ApiError::new(
+                        ErrorCode::Disconnected,
+                        "the background service that answered is not the other computer's",
+                    ));
+                }
                 let reason = if has_replaced {
                     None
                 } else {
@@ -89,6 +101,13 @@ pub(crate) async fn open(options: &ConnectOptions) -> Result<(Connection, Welcom
     }
 }
 
+/// Whether `welcome` comes from the kind of daemon expected. Another computer's is an installed
+/// Claude Manager's, so production; one in development, such as a stray one started here when
+/// the tunnel was down, is never used in its place.
+fn is_expected_service(welcome: &Welcome, is_remote: bool) -> bool {
+    !is_remote || welcome.profile == Profile::Prod
+}
+
 pub(crate) async fn connect_or_launch(options: &ConnectOptions) -> Result<IpcStream, ApiError> {
     let deadline = Instant::now() + options.start_timeout;
     let mut last_launch: Option<Instant> = None;
@@ -96,7 +115,7 @@ pub(crate) async fn connect_or_launch(options: &ConnectOptions) -> Result<IpcStr
         match ipc::connect(&options.socket).await {
             Ok(stream) => return Ok(stream),
             Err(error) if is_absent(&error) => {
-                let Some(program) = &options.daemon_program else {
+                let Some(program) = options.startable_program() else {
                     return Err(unreachable(&error));
                 };
                 if last_launch.is_none_or(|launched| launched.elapsed() >= RELAUNCH_INTERVAL) {
@@ -279,8 +298,32 @@ fn unreachable(error: &io::Error) -> ApiError {
 
 #[cfg(test)]
 mod tests {
-    use super::{daemon_env_name, is_daemon_env};
+    use super::{daemon_env_name, is_daemon_env, is_expected_service};
+    use cm_model::{Language, Profile};
+    use cm_proto::Welcome;
     use std::ffi::OsStr;
+
+    fn welcome(profile: Profile) -> Welcome {
+        Welcome {
+            protocol: cm_proto::PROTOCOL_VERSION,
+            daemon_version: cm_proto::VERSION.to_owned(),
+            pid: 4242,
+            profile,
+            language: Language::En,
+            outdated: false,
+            busy: false,
+            login: None,
+        }
+    }
+
+    #[test]
+    fn another_computers_service_is_a_production_one() {
+        assert!(is_expected_service(&welcome(Profile::Prod), true));
+        assert!(!is_expected_service(&welcome(Profile::Dev), true));
+        for profile in [Profile::Dev, Profile::Prod] {
+            assert!(is_expected_service(&welcome(profile), false), "{profile:?}");
+        }
+    }
 
     #[test]
     fn windows_daemon_keeps_command_lookup_without_shell_tokens() {
