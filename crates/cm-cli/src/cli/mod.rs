@@ -277,7 +277,11 @@ pub(crate) struct TerminalChoice {
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProxyCommand {
     /// List proxy servers.
-    List,
+    List {
+        /// Print JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
     /// Add a proxy server: host:port for SOCKS5, or --link with a share link or Xray outbound JSON.
     Add {
         /// Name for the proxy server.
@@ -307,7 +311,11 @@ pub(crate) enum ProxyCommand {
 #[derive(Debug, Subcommand)]
 pub(crate) enum ComponentsCommand {
     /// List components and what is installed.
-    List,
+    List {
+        /// Print JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
     /// Download and install the newest version; Ctrl-C stops, and the next install resumes.
     Install {
         /// The component.
@@ -331,7 +339,11 @@ pub(crate) enum ComponentName {
 #[derive(Debug, Subcommand)]
 pub(crate) enum FolderCommand {
     /// List shared folders.
-    List,
+    List {
+        /// Print JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
     /// Share a folder with accounts (all accounts when none are named).
     Add {
         /// The folder to share.
@@ -392,7 +404,11 @@ pub(crate) enum AuthCommand {
 #[derive(Debug, Subcommand)]
 pub(crate) enum ConfigCommand {
     /// Show every setting.
-    List,
+    List {
+        /// Print JSON instead of a list.
+        #[arg(long)]
+        json: bool,
+    },
     /// Show one setting.
     Get {
         /// The setting's name; `cm config list` shows them all.

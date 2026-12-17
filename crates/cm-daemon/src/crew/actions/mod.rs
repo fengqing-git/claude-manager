@@ -1,5 +1,6 @@
 //! What 駕駛員 and the person do with tasks: hand out, stop, move, merge, close.
 
+mod add;
 mod batch;
 mod claim;
 mod close;
@@ -11,6 +12,7 @@ mod list;
 mod sweep;
 mod tier;
 mod update;
+mod vanished;
 mod variants;
 
 use std::sync::Arc;
@@ -23,9 +25,9 @@ use cm_proto::{
 pub(super) use self::batch::Besides;
 pub(super) use self::claim::Claim;
 pub(super) use self::close::Ended;
-pub(super) use self::hand_out::NewTask;
+pub(super) use self::hand_out::{Draft, NewTask, rank_of};
 pub(super) use self::list::Query;
-pub(super) use self::sweep::Sweeps;
+pub(super) use self::sweep::{Sweeps, is_kept, is_merged};
 pub(super) use self::update::Change;
 use super::Crew;
 use super::board::state::{Event, Refused};
@@ -114,6 +116,7 @@ impl Crew {
         self.apply_with(id, Event::Stop(stop), |task| task.live.reported = None)
             .await?;
         self.tell_to_end(id);
+        self.board_withdraw(id).await;
         self.note_by(id, CrewEventKind::Stopped, &by, None).await;
         match by {
             By::Lead => {}
@@ -184,11 +187,31 @@ impl Crew {
                     "has a task they stopped or closed go on",
                 ));
             }
+            // A verification goes to another verifier, never to the author's own card.
+            let verified = task.review.as_ref().and_then(|review| {
+                let author = state.tasks.get(&review.of)?;
+                let verify = author.verification.as_ref()?;
+                (verify.review.as_deref() == Some(id)).then_some(author)
+            });
+            if let Some(author) = verified {
+                if !card.is_verifier {
+                    return Err(refused(&Refused(
+                        "a verification moves only to a card marked as a verifier",
+                    )));
+                }
+                if author.member.as_deref() == Some(card.id.as_str()) {
+                    return Err(refused(&Refused(
+                        "a verification moves to a verifier other than the author's own card",
+                    )));
+                }
+            }
             (card.clone(), task.state == CrewTaskState::Closed)
         };
+        let verified = self.verified_by(id);
         self.offered_tier(&card.worker, card.model.as_deref(), tier.as_deref())
             .await?;
         let name = card.name.clone();
+        let card_id = card.id.clone();
         self.not_closing(id)?;
         self.check_not_pending(id)?;
         self.apply_with(id, Event::Wait, |task| {
@@ -218,7 +241,13 @@ impl Crew {
         if was_closed {
             self.reopened(id);
         }
+        if let Some(author) = verified {
+            self.verifier_moved(&author, &card_id, &name).await;
+        }
         self.tell_to_end(id);
+        self.started_over(id);
+        // Another member's conversation knows nothing of what it was asked.
+        self.board_withdraw(id).await;
         self.note_by(id, CrewEventKind::Moved, &by, Some(name))
             .await;
         self.pass().await;

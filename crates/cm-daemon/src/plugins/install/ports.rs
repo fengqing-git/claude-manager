@@ -9,13 +9,15 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use cm_model::InstanceId;
-use cm_proto::{ApiError, PluginBlock, PluginKind, PluginLogLine, PublisherTier};
+use cm_proto::{ApiError, PluginBlock, PluginGrantEnd, PluginKind, PluginLogLine, PublisherTier};
 use tokio::sync::watch;
 
 use crate::app_store::{AppStore, PackageDocument, StorePackage};
 use crate::auth::signed::Signed;
+use crate::plugins::SignedFile;
 use crate::plugins::account::AccountText;
 use crate::plugins::process::plugin_host;
+use crate::plugins::windows::FloatingPage;
 
 /// The store as installing uses it.
 #[async_trait]
@@ -105,6 +107,8 @@ pub(crate) struct Launch {
     pub(crate) data: PathBuf,
     /// The ids of its pages.
     pub(crate) pages: Vec<String>,
+    /// Those of them that float, when it may have any.
+    pub(crate) floating: Vec<FloatingPage>,
     /// An account-level plugin's skills, commands and agents, checked.
     pub(crate) account_text: Option<Arc<AccountText>>,
 }
@@ -113,8 +117,11 @@ pub(crate) struct Launch {
 pub(crate) enum Program {
     /// A component compiled for this computer, which the plugin host runs.
     Wasm { component: PathBuf },
-    /// An official native plugin's own program.
-    Native { executable: PathBuf },
+    /// An official native plugin's own program, and what its signed document says of the file.
+    Native {
+        executable: PathBuf,
+        signed: SignedFile,
+    },
 }
 
 /// How a plugin's process is doing (`crate::plugins::PluginStatus`).
@@ -142,8 +149,11 @@ pub(crate) trait Runner: Send + Sync {
     /// Starts `launch` in place of whatever runs for its id, and answers once the plugin says
     /// it started. After an error it is still started again with backoff until stopped.
     async fn start(&self, launch: Launch) -> Result<(), String>;
-    /// Stops it, and it stays stopped.
-    async fn stop(&self, id: &str);
+    /// Stops it, and it stays stopped; the session it may have been granted ends for `why`.
+    async fn stop(&self, id: &str, why: PluginGrantEnd);
+    /// Nobody is signed in any more: whoever was let in to this computer is cut off at once,
+    /// whatever each plugin is busy with.
+    fn sign_out(&self);
     fn status(&self, id: &str) -> Option<RunStatus>;
     /// Hears every change of its status, while it is known.
     fn watch(&self, id: &str) -> Option<watch::Receiver<RunStatus>>;

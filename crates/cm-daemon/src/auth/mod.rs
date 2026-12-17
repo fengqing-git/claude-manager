@@ -45,7 +45,7 @@ use tokio::sync::watch;
 
 pub(crate) use config::read_key_file;
 pub use config::{ServerConfig, ServerConfigError};
-pub(crate) use errors::unreachable as errors_unreachable;
+pub(crate) use errors::{Failed, ServerError, unreachable as errors_unreachable};
 pub(crate) use files::{read as read_private, remove as remove_private, write as write_private};
 pub(crate) use follow::follow;
 pub(crate) use keys::SignatureError;
@@ -438,6 +438,15 @@ impl Auth {
         self.remote()
             .map_err(Refusal::local)?
             .authed_detailed(call)
+            .await
+            .map(|answer| answer.bytes)
+    }
+
+    /// As [`Self::authed_bytes`], with all the server said when it refused.
+    pub(crate) async fn authed_whole(&self, call: client::Call) -> Result<Vec<u8>, Failed> {
+        self.remote()
+            .map_err(Failed::Unsent)?
+            .authed_whole(call)
             .await
             .map(|answer| answer.bytes)
     }

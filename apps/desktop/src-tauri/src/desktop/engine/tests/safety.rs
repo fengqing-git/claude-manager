@@ -333,6 +333,38 @@ async fn hands_claude_desktop_linuxs_own_claude_links_without_coming_forward() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_linked_windows_daemon_cannot_bring_claude_desktop_forward_with_a_sign_in() {
+    let link = |code: &str| format!("claude://login/google-auth?code={code}");
+    let mut linux = Linux::new();
+    linux.engine.intent = Intent::new(true);
+    linux.open(1);
+    assert!(linux.engine.link(link("1"), false, Instant::now()));
+    assert_eq!(
+        linux.effects(),
+        [Effect::Guest(ToGuest::OpenUri { url: link("1") })]
+    );
+    linux.send(&window(2, Role::Toplevel, None, 0, 0)).unwrap();
+    assert!(linux.effects().contains(&Effect::Native(
+        2,
+        Native::Create {
+            width: 800,
+            height: 600,
+            focus: false,
+            awaited: false
+        }
+    )));
+    // The person finishes signing in there, in this program's own Google Chrome.
+    assert!(linux.engine.link(link("2"), true, Instant::now()));
+    assert_eq!(
+        linux.effects(),
+        [
+            Effect::Guest(ToGuest::OpenUri { url: link("2") }),
+            Effect::Raise
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn hands_linux_only_claude_links_while_it_runs_a_few_a_minute() {
     let link = |path: &str| format!("claude://login/google-auth?code={path}");
     let mut linux = Linux::new();

@@ -15,7 +15,7 @@ use crate::app::{App, Failure};
 use crate::cli::{ComponentName, ComponentsCommand};
 use crate::i18n::Texts;
 use crate::labels;
-use crate::output::Table;
+use crate::output::{Table, print_json};
 use crate::units::format_mebibytes;
 
 const TICK: Duration = Duration::from_millis(100);
@@ -24,7 +24,7 @@ const INTERRUPTED: i32 = 130;
 
 pub(crate) async fn run(app: &mut App, command: ComponentsCommand) -> Result<i32, Failure> {
     match command {
-        ComponentsCommand::List => list(app).await,
+        ComponentsCommand::List { json } => list(app, json).await,
         ComponentsCommand::Install { component } => install(app, component).await,
         ComponentsCommand::Remove { component } => {
             let removed = app
@@ -44,8 +44,12 @@ fn id(component: ComponentName) -> ComponentId {
     }
 }
 
-async fn list(app: &mut App) -> Result<i32, Failure> {
+async fn list(app: &mut App, json: bool) -> Result<i32, Failure> {
     let components = app.call::<method::ComponentsList>(()).await?;
+    if json {
+        print_json(&components)?;
+        return Ok(0);
+    }
     let texts = app.texts();
     let headers = [
         "component.name",

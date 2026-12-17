@@ -7,4 +7,4 @@ mod platform;
 #[path = "ipc/windows.rs"]
 mod platform;
 
-pub use platform::{Listener, Stream, connect, peer_process_id};
+pub use platform::{Cutter, Listener, Stream, address, connect, peer_process_id};

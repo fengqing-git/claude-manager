@@ -34,6 +34,7 @@ use super::frames::Frames;
 use super::gate::Intent;
 use super::surfaces::Surfaces;
 use super::violation::Violation;
+use crate::linked_window::trust;
 
 /// A size Linux leaves at 0 opens at this, in logical pixels.
 const DEFAULT_SIZE: (u32, u32) = (1200, 800);
@@ -191,7 +192,7 @@ impl Engine {
             frames: Frames::default(),
             stats: FrameStats::default(),
             keys_down: BTreeSet::new(),
-            intent: Intent::new(),
+            intent: Intent::new(trust::is_guarded()),
             output: None,
             dark: false,
             max_scale: 1,

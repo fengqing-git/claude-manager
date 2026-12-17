@@ -19,11 +19,17 @@ fn refuses_other_users_and_unreadable_ones_first() {
     let bundle = || Location::Bundle(Some(APP.to_owned()));
     let daemon = Path::new(DAEMON);
     assert_eq!(
-        judge(daemon, &facts(Some(false), bundle()), APP, true),
+        judge(
+            PROGRAM_NAME,
+            daemon,
+            &facts(Some(false), bundle()),
+            APP,
+            true
+        ),
         Err(Refusal::OtherUser)
     );
     assert_eq!(
-        judge(daemon, &facts(None, bundle()), APP, true),
+        judge(PROGRAM_NAME, daemon, &facts(None, bundle()), APP, true),
         Err(Refusal::Unreadable)
     );
 }
@@ -36,6 +42,7 @@ fn only_the_cm_daemon_program_counts() {
     ] {
         assert_eq!(
             judge(
+                PROGRAM_NAME,
                 Path::new(other),
                 &facts(Some(true), Location::Elsewhere),
                 APP,
@@ -48,9 +55,30 @@ fn only_the_cm_daemon_program_counts() {
 }
 
 #[test]
+fn the_apps_main_program_is_told_the_same_way() {
+    let app = Path::new(DAEMON).with_file_name(APP_PROGRAM);
+    let elsewhere = facts(Some(true), Location::Elsewhere);
+    assert_eq!(judge(APP_PROGRAM, &app, &elsewhere, APP, true), Ok(()));
+    assert_eq!(
+        judge(APP_PROGRAM, Path::new(DAEMON), &elsewhere, APP, true),
+        Err(Refusal::OtherProgram)
+    );
+    // This test program is neither.
+    assert!(!is_app_process(std::process::id(), Profile::Dev).unwrap());
+}
+
+#[test]
 fn a_bundle_must_be_this_apps() {
     let daemon = Path::new(DAEMON);
-    let judged = |location| judge(daemon, &facts(Some(true), location), APP, false);
+    let judged = |location| {
+        judge(
+            PROGRAM_NAME,
+            daemon,
+            &facts(Some(true), location),
+            APP,
+            false,
+        )
+    };
     #[cfg(not(windows))]
     {
         assert_eq!(judged(Location::Bundle(Some(APP.to_owned()))), Ok(()));
@@ -68,9 +96,9 @@ fn a_bundle_must_be_this_apps() {
 fn a_build_folder_counts_only_outside_the_installed_app() {
     let daemon = Path::new(DAEMON);
     let elsewhere = facts(Some(true), Location::Elsewhere);
-    assert_eq!(judge(daemon, &elsewhere, APP, true), Ok(()));
+    assert_eq!(judge(PROGRAM_NAME, daemon, &elsewhere, APP, true), Ok(()));
     assert_eq!(
-        judge(daemon, &elsewhere, APP, false),
+        judge(PROGRAM_NAME, daemon, &elsewhere, APP, false),
         Err(Refusal::OtherLocation)
     );
 }

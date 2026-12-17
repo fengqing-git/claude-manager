@@ -1,0 +1,142 @@
+/*
+ * A solid bar, the one thing in the app that may not be missed. It only stands there: apart from
+ * its clock nothing on it moves.
+ */
+.bar {
+  --button-fill: #ffffff;
+  --button-fill-hover: color-mix(in srgb, var(--color-warn-fill) 9%, #ffffff);
+  --button-fill-pressed: color-mix(in srgb, var(--color-warn-fill) 18%, #ffffff);
+  --button-edge: transparent;
+  --button-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+  /* The accent doesn't show on this ground. */
+  --color-focus: #ffffff;
+  container: session / inline-size;
+  display: flex;
+  align-items: center;
+  /* In the narrowest window the button is the last to lose its place. */
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  height: 40px;
+  padding-inline: 14px 6px;
+  border-radius: var(--radius-tile);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-warn-fill-text);
+  background: var(--color-warn-fill);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.32),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.1),
+    var(--shadow-capsule);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.icon svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+/* Beside the window's buttons, where they lie in the strip. */
+.bar[data-look="strip"] {
+  --control-small: 20px;
+  gap: 8px;
+  height: 100%;
+  padding-inline: max(12px, var(--window-buttons, 0px)) 4px;
+  border-radius: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  box-shadow: inset 0 -0.5px 0 rgb(0 0 0 / 0.2);
+}
+
+.bar[data-look="strip"] .icon svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+/* On one line; a little short of room, the plugin alone gives way. */
+.words {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Nor does a long name push out what is happening: the name is cut, the words after it stay. */
+.what {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+  max-width: 100%;
+  font-weight: var(--weight-medium);
+  white-space: pre;
+}
+
+.peer,
+.source {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.peer {
+  font-weight: var(--weight-bold);
+}
+
+.clock {
+  flex: none;
+  margin-inline-end: 4px;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar .end,
+.bar .end[data-pending] {
+  color: color-mix(in srgb, var(--color-warn-fill) 88%, black);
+}
+
+/*
+ * In a small window the plugin and the clock go, and who it is comes before what they do: an
+ * account's dialogs are often no wider than this.
+ */
+@container session (width < 440px) {
+  .source,
+  .clock {
+    display: none;
+  }
+
+  .what {
+    display: block;
+    text-overflow: ellipsis;
+  }
+}
+
+/* No room for a word beside the button: they are only heard. */
+@container session (width < 130px) {
+  .words {
+    opacity: 0;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .bar {
+    box-shadow: 0 0 0 1px var(--color-text);
+  }
+}
+
+/* High contrast takes the fills away. */
+@media (forced-colors: active) {
+  .bar {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .end {
+    border: 1px solid ButtonText;
+  }
+}

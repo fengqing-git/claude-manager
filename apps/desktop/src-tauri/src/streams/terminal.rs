@@ -28,6 +28,7 @@ use tokio::time::Instant;
 use self::batch::{BATCH_WINDOW, EventSource, gather};
 use super::flow::{Credit, Traffic};
 use super::{Departure, Leave, Registry, send_bytes, send_json};
+use crate::linked_window::trust;
 
 /// Sessions the window may have open at once.
 const MAX_SESSIONS: usize = 64;
@@ -143,7 +144,9 @@ async fn run(
     // host key) come back here.
     let (opened, accepts_images) = match target {
         Target::Account(params) => {
-            let AttachTerminal { session, host } = *params;
+            let AttachTerminal { mut session, host } = *params;
+            // What programs there copy is not the person's copy here.
+            session.clipboard &= !trust::is_guarded();
             let accepts_images =
                 session.tty.is_some() && matches!(&session.program, Program::Claude { .. });
             let opened = match host {
@@ -265,6 +268,8 @@ async fn pump(
                 ready = false;
                 (StreamEvent::Relaunching {}, false)
             }
+            // Never in a linked window, whatever was asked for: anyone's program sends it.
+            Some(HeldEvent::Clipboard(_)) if trust::is_guarded() => continue,
             // The window writes it through `clipboard_write`, which caps it like the daemon.
             Some(HeldEvent::Clipboard(text)) => (StreamEvent::Clipboard { text }, false),
             Some(HeldEvent::Detached(reason)) => (StreamEvent::Detached { reason }, true),

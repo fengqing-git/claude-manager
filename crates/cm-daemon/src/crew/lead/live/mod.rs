@@ -6,7 +6,9 @@
 //! ahead ([`planned`]) moves the goal to another lead. Its program ending because the account or
 //! the daemon stops, or for no reason it says, leaves it idle on the same lead. The person's
 //! messages still waiting in the conversation go along whenever it moves or stops (`pending`),
-//! and what the daemon put in counts as taken only once Claude Code took it ([`deliver`]).
+//! and what the daemon put in counts as taken only once Claude Code took it ([`deliver`]). A
+//! turn seen over, or a program seen ended, is acted on only once the events before are taken
+//! in (`catch_up`), which say what it answered.
 
 mod anew;
 mod deliver;
@@ -22,7 +24,7 @@ use cm_chat_proto::{ChatEvent, ChatEventBody, ConversationState, ItemBody, TurnE
 use cm_proto::chat::{ChatRef, OpenChat};
 use cm_proto::{CrewGoalDelay, CrewGoalDelayReason, CrewGoalState, TeamHandoverCause};
 use jiff::Timestamp;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::Instant;
 
@@ -97,6 +99,8 @@ struct Follow<'a> {
     planned: Option<planned::Planned>,
     /// When another lead card was last looked for, the lead's account being nearly full.
     looked_for_spare: Option<Instant>,
+    /// The conversation's events, from the first not taken in yet.
+    events: Option<broadcast::Receiver<RunnerEvent>>,
 }
 
 fn is_turn(state: ConversationState) -> bool {
@@ -141,7 +145,7 @@ pub(super) async fn follow(
     settled: &mut Vec<oneshot::Sender<()>>,
 ) -> Next {
     let mut status = started.live.runner.status();
-    let mut events = subscribe(&started).await;
+    let events = subscribe(&started).await;
     let sent = std::mem::take(&mut started.sent);
     let mut entered = entered::Entered::default();
     for sent in &sent {
@@ -172,6 +176,7 @@ pub(super) async fn follow(
         turns: turns::Turns::new(leads, &slot.goal),
         planned: None,
         looked_for_spare: None,
+        events,
     };
     let live = Arc::clone(&follow.started.live);
     let finished = live.runner.finished();
@@ -196,24 +201,7 @@ pub(super) async fn follow(
                 let now = status.borrow_and_update().clone();
                 follow.status_changed(&now).await
             }
-            received = recv(&mut events) => match received {
-                Ok(RunnerEvent::Events { events: batch, .. }) => {
-                    let mut next = None;
-                    follow.last_activity = Instant::now();
-                    for event in batch.iter() {
-                        next = follow.event(event).await;
-                        if next.is_some() {
-                            break;
-                        }
-                    }
-                    next
-                }
-                Ok(_) => None,
-                Err(RecvError::Lagged(_) | RecvError::Closed) => {
-                    events = subscribe(&follow.started).await;
-                    None
-                }
-            },
+            received = recv(&mut follow.events) => follow.take_in(received).await,
             () = &mut finished => return follow.ended_by_itself().await,
             _ = tick.tick() => follow.look_over().await,
             () = tokio::time::sleep_until(follow.look_at), if !follow.went_live => {
@@ -412,6 +400,9 @@ impl Follow<'_> {
             }
         }
         if was_on && !self.is_turn_on {
+            if let Some(next) = self.catch_up().await {
+                return Some(next);
+            }
             return self.turn_over().await;
         }
         None
@@ -440,6 +431,53 @@ impl Follow<'_> {
             ..LeadUpdate::default()
         })
         .await;
+    }
+
+    /// What came of the conversation's events: a batch is taken in, in order, until one moves
+    /// the goal; past events it lost, it is followed anew.
+    async fn take_in(&mut self, received: Result<RunnerEvent, RecvError>) -> Option<Next> {
+        match received {
+            Ok(RunnerEvent::Events { events, .. }) => {
+                self.last_activity = Instant::now();
+                for event in events.iter() {
+                    if let Some(next) = self.event(event).await {
+                        return Some(next);
+                    }
+                }
+                None
+            }
+            Ok(_) => None,
+            Err(RecvError::Lagged(_) | RecvError::Closed) => {
+                self.events = subscribe(&self.started).await;
+                None
+            }
+        }
+    }
+
+    /// Takes in the events the runner gave out until now. It tells where the conversation
+    /// stands before it gives out the events that led there (`chat::runner::apply`), so a turn
+    /// can be seen over while its end, and what that answered, is still on its way. It answers
+    /// nothing before it gave them out: once it answered, they are all here.
+    async fn catch_up(&mut self) -> Option<Next> {
+        let _ = self.started.live.runner.waiting().await;
+        self.take_in_given().await
+    }
+
+    /// Takes in the events already given out, waiting for none.
+    async fn take_in_given(&mut self) -> Option<Next> {
+        let given = self.events.as_ref().map_or(0, broadcast::Receiver::len);
+        for _ in 0..given {
+            let received = match self.events.as_mut()?.try_recv() {
+                Ok(event) => Ok(event),
+                Err(TryRecvError::Empty) => return None,
+                Err(TryRecvError::Lagged(lost)) => Err(RecvError::Lagged(lost)),
+                Err(TryRecvError::Closed) => Err(RecvError::Closed),
+            };
+            if let Some(next) = self.take_in(received).await {
+                return Some(next);
+            }
+        }
+        None
     }
 
     async fn event(&mut self, event: &ChatEvent) -> Option<Next> {

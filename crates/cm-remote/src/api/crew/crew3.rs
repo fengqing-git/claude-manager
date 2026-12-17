@@ -13,6 +13,7 @@ use super::overview::{CrewChange, CrewOverview};
 use super::project::CrewProject;
 use super::task::{CrewQuestion, CrewTask, CrewTaskDetail, CrewTaskPage};
 use super::task_act::{CrewMerge, CrewMerges, CrewSent};
+use super::task_notes::CrewStopCause;
 use super::waits::{CrewCondition, CrewWatch, CrewWatches};
 use super::words::CrewHandoverCause;
 use super::worker::{CrewQuota, CrewStanding, CrewWorker};
@@ -45,7 +46,16 @@ impl CrewAskKind {
 impl CrewInboxKind {
     pub fn for_crew2_phone(self) -> Self {
         match self {
-            Self::NewGoal => Self::Unknown,
+            Self::NewGoal | Self::Thread => Self::Unknown,
+            word => word,
+        }
+    }
+
+    /// A phone given `crew3` but not `crew4` knows no board thread: it reads one as a kind it
+    /// does not know.
+    pub fn for_crew3_phone(self) -> Self {
+        match self {
+            Self::Thread => Self::Unknown,
             word => word,
         }
     }
@@ -54,11 +64,15 @@ impl CrewInboxKind {
 /// Several files read as one, named together and cut as one path is.
 impl ForCrew2Phone for CrewCondition {
     fn for_crew2_phone(&mut self) {
-        if let Self::Files { paths } = self {
-            let joined = paths.join(", ");
-            *self = Self::File {
-                path: cm_chat_proto::limits::cut_bytes(&joined, CREW_PATH_BYTES).to_owned(),
-            };
+        match self {
+            Self::Files { paths } => {
+                let joined = paths.join(", ");
+                *self = Self::File {
+                    path: cm_chat_proto::limits::cut_bytes(&joined, CREW_PATH_BYTES).to_owned(),
+                };
+            }
+            Self::Answer { .. } => *self = Self::Unknown,
+            _ => {}
         }
     }
 }
@@ -114,6 +128,8 @@ impl ForCrew2Phone for CrewQuestion {
 impl ForCrew2Phone for CrewTask {
     fn for_crew2_phone(&mut self) {
         self.result = None;
+        self.board = None;
+        self.verification = None;
         if let Some(question) = &mut self.question {
             question.for_crew2_phone();
         }
@@ -122,6 +138,11 @@ impl ForCrew2Phone for CrewTask {
         }
         if let Some(condition) = self.wait.as_mut().and_then(|wait| wait.condition.as_mut()) {
             condition.for_crew2_phone();
+        }
+        if let Some(stop) = &mut self.stop {
+            stop.cause = stop
+                .cause
+                .filter(|cause| *cause != CrewStopCause::OpenFiles);
         }
     }
 }
@@ -178,6 +199,7 @@ impl ForCrew2Phone for CrewProject {
     fn for_crew2_phone(&mut self) {
         self.leads_open_goals = None;
         self.max_open_goals = None;
+        self.max_watches = None;
         self.read_folders.clear();
         if let Some(workflow) = &mut self.workflow {
             workflow.dashboard = None;
@@ -300,6 +322,8 @@ impl ForCrew2Phone for CrewChange {
             | Self::Inbox { .. }
             | Self::Watch { .. }
             | Self::Job { .. }
+            // Sent only to a phone given `crew4`.
+            | Self::Board { .. }
             | Self::Reload
             | Self::Unknown => {}
         }

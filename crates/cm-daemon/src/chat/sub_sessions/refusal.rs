@@ -2,8 +2,44 @@
 //! account goes by.
 
 use cm_chat_proto::SubSessionRefusal;
+use cm_proto::{ApiError, ErrorCode, MAX_CHAT_HOSTS};
 
 use super::model::{Caps, START_WINDOW};
+
+/// Why a start was refused, with the number of the cap that refused it where its card shows one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Refused {
+    pub(super) refusal: SubSessionRefusal,
+    /// With `chatLimit`: how many of the person's conversations are kept at most.
+    pub(super) limit: Option<u32>,
+}
+
+impl From<SubSessionRefusal> for Refused {
+    fn from(refusal: SubSessionRefusal) -> Self {
+        Self {
+            refusal,
+            limit: None,
+        }
+    }
+}
+
+impl Refused {
+    /// No host could be opened for it: the person's conversations are as many as are kept, or
+    /// for any other reason its folder, as before.
+    pub(super) fn of_opening(error: &ApiError) -> Self {
+        if error.code != ErrorCode::ChatLimitReached {
+            return SubSessionRefusal::Folder.into();
+        }
+        let limit = error
+            .param("limit")
+            .and_then(|limit| limit.parse().ok())
+            .or_else(|| u32::try_from(MAX_CHAT_HOSTS).ok());
+        Self {
+            refusal: SubSessionRefusal::ChatLimit,
+            limit,
+        }
+    }
+}
 
 /// The numbers a refusal's words need, as they stood when it was refused.
 #[derive(Debug, Clone, Copy, Default)]
@@ -44,6 +80,11 @@ fn plain(refusal: SubSessionRefusal) -> &'static str {
         SubSessionRefusal::Repo => {
             "The folder has no git repository with a commit, so it can't have a worktree."
         }
+        SubSessionRefusal::ChatLimit => {
+            "Claude Manager already keeps as many of the person's conversations as it may, ended \
+             ones whose tab is still open included. Ask the person to close a few tabs they no \
+             longer need, then try again."
+        }
         SubSessionRefusal::Closed | SubSessionRefusal::Unknown => {
             "The conversation is no longer open."
         }
@@ -78,8 +119,9 @@ fn open_words(place: &str, count: usize, max: usize, is_set: bool) -> String {
     }
 }
 
-/// The words for `refusal`, with the account's numbers where a cap refused it.
-pub(super) fn words(refusal: SubSessionRefusal, caps: Caps, counts: Counts) -> String {
+/// The words for `refused`, with the account's numbers where a cap refused it.
+pub(super) fn words(refused: impl Into<Refused>, caps: Caps, counts: Counts) -> String {
+    let Refused { refusal, limit } = refused.into();
     let is_set = counts.limit.is_some();
     match refusal {
         SubSessionRefusal::Limit => {
@@ -102,6 +144,14 @@ pub(super) fn words(refusal: SubSessionRefusal, caps: Caps, counts: Counts) -> S
                  before starting another, or ask the person.",
                 counts.load,
                 if counts.load == 1 { "is" } else { "are" }
+            ),
+            None => plain(refusal).to_owned(),
+        },
+        SubSessionRefusal::ChatLimit => match limit {
+            Some(limit) => format!(
+                "Claude Manager already keeps as many of the person's conversations as it may: at \
+                 most {limit}, ended ones whose tab is still open included. Ask the person to \
+                 close a few tabs they no longer need, then try again."
             ),
             None => plain(refusal).to_owned(),
         },
@@ -134,6 +184,55 @@ mod tests {
              once, as the person set it; wait for one to end, or the person can close some."
         );
         assert!(words(SubSessionRefusal::Rate, caps(Some(20)), set).contains("at most 20 may"));
+    }
+
+    #[test]
+    fn a_full_set_of_kept_conversations_is_told_with_its_number_and_what_makes_room() {
+        let full = cm_proto::ApiError::new(ErrorCode::ChatLimitReached, "at most 32 chats")
+            .with_param("limit", 32);
+        let refused = Refused::of_opening(&full);
+        assert_eq!(
+            refused,
+            Refused {
+                refusal: SubSessionRefusal::ChatLimit,
+                limit: Some(32)
+            }
+        );
+        let said = words(refused, caps(None), Counts::default());
+        assert_eq!(
+            said,
+            "Claude Manager already keeps as many of the person's conversations as it may: at \
+             most 32, ended ones whose tab is still open included. Ask the person to close a few \
+             tabs they no longer need, then try again."
+        );
+        // The plugin passes on at most 300 characters.
+        assert!(said.chars().count() <= 300, "{}", said.chars().count());
+        let unnumbered = cm_proto::ApiError::new(ErrorCode::ChatLimitReached, "full");
+        assert_eq!(
+            Refused::of_opening(&unnumbered).limit,
+            u32::try_from(MAX_CHAT_HOSTS).ok()
+        );
+        assert!(
+            words(SubSessionRefusal::ChatLimit, caps(None), Counts::default())
+                .contains("close a few tabs")
+        );
+    }
+
+    #[test]
+    fn any_other_failure_to_open_is_its_folder_as_before() {
+        for error in [
+            cm_proto::ApiError::new(ErrorCode::FolderNotShared, "not shared"),
+            cm_proto::ApiError::new(ErrorCode::Busy, "plugins keep as many as they may"),
+            cm_proto::ApiError::internal("could not keep a chat"),
+        ] {
+            assert_eq!(
+                Refused::of_opening(&error),
+                Refused {
+                    refusal: SubSessionRefusal::Folder,
+                    limit: None
+                }
+            );
+        }
     }
 
     #[test]

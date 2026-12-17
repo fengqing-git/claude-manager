@@ -82,10 +82,14 @@ pub struct Known {
 
 pub struct Scrubber {
     own_email: Option<String>,
-    homes: Vec<String>,
+    homes: Option<Regex>,
     hidden: Option<Regex>,
     line_chars: usize,
 }
+
+/// What separates folders, however text writes it: JSON and debug output double a backslash,
+/// and Apple's JSON puts one before a slash.
+const SEPARATOR: &str = r"(?:\\*/|\\+)";
 
 static PROXY_LINK: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
@@ -129,7 +133,9 @@ static IPV4: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b(?:\d{1,3}\.){3}\d{1
 static IPV6: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?i)\b(?:[0-9a-f]{1,4}:){2,7}(?::|[0-9a-f]{1,4})(?:[0-9a-f:]*)"));
 static OTHER_HOME: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(r"(?i)(?P<root>/Users/|/home/|[a-z]:\\Users\\|[a-z]:/Users/)(?P<name>[^/\\\s:]+)")
+    pattern(&format!(
+        r#"(?i)(?P<root>{SEPARATOR}(?:Users|home){SEPARATOR})(?P<name>[^/\\\s:"]+)"#
+    ))
 });
 /// A path segment that reads like a key rather than a name: long, with digits and letters.
 static TOKEN_SEGMENT: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[A-Za-z0-9_-]{20,}$"));
@@ -138,37 +144,46 @@ fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("the masking patterns are valid")
 }
 
+/// Matches any of these patterns in any case, the longest first.
+fn any_of(mut patterns: Vec<String>) -> Option<Regex> {
+    patterns.sort_by_key(|text| std::cmp::Reverse(text.len()));
+    patterns.dedup();
+    (!patterns.is_empty()).then(|| pattern(&format!("(?i){}", patterns.join("|"))))
+}
+
+/// A home folder however text writes it, also as Linux sees a Windows drive.
+fn home_pattern(home: &str) -> String {
+    let folders: Vec<String> = home
+        .split(['/', '\\'])
+        .map(|folder| match folder.strip_suffix(':').map(regex::escape) {
+            Some(drive) => format!("(?:{drive}:|/mnt/cm-host/{drive})"),
+            None => regex::escape(folder),
+        })
+        .collect();
+    folders.join(SEPARATOR)
+}
+
 impl Scrubber {
     pub fn new(known: &Known, line_chars: usize) -> Self {
-        let mut literals: Vec<String> = known
+        let hidden = known
             .hidden
             .iter()
-            .map(|value| value.trim().to_owned())
+            .map(|value| value.trim())
             .filter(|value| value.chars().count() >= MIN_LITERAL)
+            .map(regex::escape)
             .collect();
-        literals.sort_by_key(|value| std::cmp::Reverse(value.len()));
-        literals.dedup();
-        let hidden = (!literals.is_empty()).then(|| {
-            let alternatives: Vec<String> =
-                literals.iter().map(|value| regex::escape(value)).collect();
-            Regex::new(&format!("(?i){}", alternatives.join("|")))
-                .expect("escaped literals form a valid pattern")
-        });
-        let mut homes: Vec<String> = known
+        let homes = known
             .homes
             .iter()
-            .flat_map(|home| {
-                let home = home.trim_end_matches(['/', '\\']).to_owned();
-                [home.replace('\\', "/"), home]
-            })
-            .filter(|home| home.len() > 1)
+            .map(|home| home.trim_end_matches(['/', '\\']))
+            // A root alone would mask every path.
+            .filter(|home| home.contains(['/', '\\']))
+            .map(home_pattern)
             .collect();
-        homes.sort_by_key(|home| std::cmp::Reverse(home.len()));
-        homes.dedup();
         Self {
             own_email: known.own_email.as_ref().map(|email| email.to_lowercase()),
-            homes,
-            hidden,
+            homes: any_of(homes),
+            hidden: any_of(hidden),
             line_chars,
         }
     }
@@ -219,13 +234,10 @@ impl Scrubber {
         text = replace(text, &IPV6, counts, |captures, counts| {
             mask_address(&captures[0], counts)
         });
-        let mut text = text.into_owned();
-        for home in &self.homes {
-            if text.contains(home.as_str()) {
-                text = text.replace(home.as_str(), "~");
-            }
+        if let Some(homes) = &self.homes {
+            text = replace(text, homes, counts, |_, _| "~".to_owned());
         }
-        let text = replace(Cow::Owned(text), &OTHER_HOME, counts, |captures, counts| {
+        text = replace(text, &OTHER_HOME, counts, |captures, counts| {
             counts.add(Mask::UserPath);
             format!("{}<user>", &captures["root"])
         });

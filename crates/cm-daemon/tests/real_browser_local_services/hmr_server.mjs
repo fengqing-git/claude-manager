@@ -29,7 +29,7 @@ const server = await createServer({root: project, base, configFile: false, envFi
   optimizeDeps: {noDiscovery: true, include: []}});
 try {
   await server.listen();
-  console.log(JSON.stringify({stage: 'ready', nonce, port, node: process.versions.node, vite: '8.3.1'}));
+  console.log(JSON.stringify({stage: 'ready', nonce, port, node: process.versions.node, vite: '8.3.3'}));
   for await (const line of iterator) {
     if (line.length > 4096) throw Error('oversized HMR command');
     const command = JSON.parse(line);

@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
-import { TrafficLights } from '@/app/TrafficLights';
-import { detectHost, isWindows } from '@/lib/platform';
+import { PageTrafficLights } from '@/app/TrafficLights';
 import styles from './GateWindow.module.css';
 
 export interface GateWindowProps {
@@ -29,7 +28,7 @@ export function GateWindow({ children, initialFocus = 'title' }: GateWindowProps
   }, [initialFocus]);
   return (
     <div className={styles.window}>
-      {detectHost() === 'browser' && !isWindows() && <TrafficLights floating />}
+      <PageTrafficLights />
       <div className={styles.titlebar} data-tauri-drag-region />
       <main ref={stage} id="main" className={styles.stage}>
         {children}

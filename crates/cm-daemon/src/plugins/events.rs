@@ -1,5 +1,5 @@
-//! One subscription of a plugin: the daemon's events it asked for and may hear, by their
-//! public names, in the order they happened, until either side ends it.
+//! One subscription of a plugin: the daemon's events it asked for and may hear and those for it
+//! alone, by their public names, each kind in the order it happened, until either side ends it.
 
 use std::sync::Arc;
 
@@ -11,7 +11,8 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use super::calls::Context;
 use super::channel::{self, Channel, SharedIds};
 use super::checks;
-use super::gate::Wanted;
+use super::gate::{Subscribed, Wanted};
+use super::news::{Item, Lagged};
 use super::registry::EventTarget;
 
 /// The event as the plugin gets it, if this subscription is for it.
@@ -45,20 +46,46 @@ pub(crate) fn message(
     })
 }
 
+fn official_message(item: Item, subscription: u64) -> EventMessage {
+    EventMessage {
+        subscription,
+        name: item.name.to_owned(),
+        account: None,
+        json: item.json.as_ref().to_owned(),
+    }
+}
+
 /// Sends the plugin what it subscribed to until the subscription or the channel ends; a
 /// plugin that reads too slowly loses the subscription, and is told so.
 pub(crate) async fn forward(
     mut events: broadcast::Receiver<Event>,
-    wanted: Vec<Wanted>,
+    subscribed: Subscribed,
     subscription: u64,
     context: Arc<Context>,
     channel: Arc<Channel>,
     ids: SharedIds,
 ) {
+    let Subscribed {
+        events: wanted,
+        official,
+    } = subscribed;
+    let mut news = context
+        .official
+        .news
+        .follow(&context.services.plugin, official);
     loop {
-        let event = match events.recv().await {
-            Ok(event) => event,
-            Err(RecvError::Lagged(_)) => {
+        let message = tokio::select! {
+            event = events.recv() => match event {
+                Ok(event) => Ok(message(&event, &wanted, subscription, &context)),
+                Err(RecvError::Lagged(_)) => Err(Lagged),
+                Err(RecvError::Closed) => return,
+            },
+            item = news.next() => item.map(|item| Some(official_message(item, subscription))),
+        };
+        let message = match message {
+            Ok(Some(message)) => message,
+            Ok(None) => continue,
+            Err(Lagged) => {
                 channel::forget(&ids, subscription);
                 let ended = FromDaemon::Unsubscribe(Unsubscribe {
                     subscription,
@@ -67,10 +94,6 @@ pub(crate) async fn forward(
                 let _ = channel.send(ended).await;
                 return;
             }
-            Err(RecvError::Closed) => return,
-        };
-        let Some(message) = message(&event, &wanted, subscription, &context) else {
-            continue;
         };
         if channel.send(FromDaemon::Event(message)).await.is_err() {
             return;

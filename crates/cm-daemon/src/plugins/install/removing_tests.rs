@@ -1,5 +1,5 @@
 use cm_model::InstanceId;
-use cm_proto::{ErrorCode, PluginBlockAction, PluginState};
+use cm_proto::{ErrorCode, PluginBlockAction, PluginGrantEnd, PluginState};
 
 use crate::plugins::install::ports::RunState;
 use crate::plugins::install::service::guard;
@@ -54,6 +54,35 @@ async fn removing_keeps_the_data_seven_days_to_restore() {
         b"mine"
     );
     assert_eq!(harness.runner.last_start().unwrap().version, "1.3.0");
+}
+
+/// A session it was granted ends for the same reason (`plugins::grants`).
+#[tokio::test]
+async fn whatever_stops_a_plugin_says_why() {
+    let harness = installed().await;
+    let stops = || std::mem::take(&mut *guard(&harness.runner.stops));
+    harness.installer.set_enabled(ID, false).await.unwrap();
+    assert_eq!(stops(), [Some(PluginGrantEnd::PluginDisabled)]);
+    harness.installer.set_enabled(ID, true).await.unwrap();
+
+    harness.installer.sign_out().await;
+    assert_eq!(stops(), [None, Some(PluginGrantEnd::SignedOut)]);
+    harness.installer.sign_in().await;
+
+    harness.store.block(None, PluginBlockAction::Disable);
+    harness.installer.apply_blocklist().await;
+    assert_eq!(stops(), [Some(PluginGrantEnd::PluginBlocked)]);
+    harness.store.unblock();
+    harness.installer.apply_blocklist().await;
+
+    harness.store.publish(&Package::new("1.3.0", 1));
+    guard(&harness.runner.broken).insert("1.3.0".into());
+    let error = harness.installer.update(ID).await.expect_err("broken");
+    assert_eq!(error.code, ErrorCode::PluginStartFailed);
+    assert_eq!(stops(), [Some(PluginGrantEnd::PluginUpdated)]);
+
+    harness.installer.uninstall(ID).await.expect("removed");
+    assert_eq!(stops(), [Some(PluginGrantEnd::PluginRemoved)]);
 }
 
 #[tokio::test]

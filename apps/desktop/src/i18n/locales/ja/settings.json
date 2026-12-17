@@ -13,6 +13,7 @@
       "sharePages": "共有リンク",
       "components": "コンポーネント",
       "plugins": "プラグイン",
+      "grants": "操作の許可履歴",
       "backup": "バックアップ",
       "about": "情報と診断",
       "developer": "開発者"
@@ -559,7 +560,10 @@
           "terminalClose": "ターミナルを閉じる",
           "terminalKeys": "ターミナルでキー入力",
           "terminalSend": "ターミナルにテキストを送信",
-          "terminalInterrupt": "ターミナルで実行を中断"
+          "terminalInterrupt": "ターミナルで実行を中断",
+          "crewBoardPost": "目標の掲示板に投稿",
+          "crewBoardSettle": "掲示板のスレッドを決定・クローズ・再開・引き継ぎ",
+          "crewBoardWake": "メンバーを起こして掲示板の質問に答えさせる"
         }
       },
       "remove": {

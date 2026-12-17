@@ -28,7 +28,7 @@ mod state;
 mod switches;
 #[cfg(test)]
 pub(crate) mod testing;
-mod unpack;
+pub(super) mod unpack;
 mod updating;
 mod view;
 
@@ -43,7 +43,7 @@ pub(crate) use self::folder::{
     FolderOrigin, FolderPackage, FolderPlugin, developer_mode_off, folder_plugin_id,
 };
 pub(crate) use self::layout::{remove_tree, write_atomically};
-pub(crate) use self::manifest::Manifest;
+pub(crate) use self::manifest::{Manifest, pick};
 pub(crate) use self::names::folder_slug;
 pub(crate) use self::service::{Installer, Setup, Timing};
 use crate::daemon::Daemon;

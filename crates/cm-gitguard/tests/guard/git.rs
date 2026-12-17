@@ -80,9 +80,11 @@ fn git_commit_no_longer_runs_a_planted_hook() {
     let harness = Harness::new();
     let (script, marker) = marker_script(&harness, "hook");
     let plant = |repo: &Path| {
-        let hook = repo.join(".git/hooks/pre-commit");
-        std::fs::copy(&script, &hook).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Copied elsewhere and moved in whole: the guard may take it out at once.
+        let copy = harness.home.join("pre-commit");
+        std::fs::copy(&script, &copy).unwrap();
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::rename(&copy, repo.join(".git/hooks/pre-commit")).unwrap();
     };
 
     let control = harness.home.join("control");

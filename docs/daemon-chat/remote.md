@@ -155,6 +155,7 @@
 | 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊 |
 | `ChatStatus.cannotSend` | `inTerminal`、`queueFull`、`inUse`、`notRunning`（新） | `notRunning`：哪裡都沒在跑、只有紀錄；舊手機讀成 `unknown`，一樣不能送 |
 | `ChatNeed` 的 `terminal`（2026-11-23） | 可省略的 `isExpired: true` | 卡片等太久沒人回答、已轉到電腦的終端機；`reason` 照舊是 `question`／`plan`／`permission`。舊手機不認得這個欄位，讀成一般的「要到電腦的終端機回答」 |
+| `ChatNeed` 的 `terminal`（2026-12-11） | 可省略的 `prompt {title, options?[{number, text, isSelected?}]}` | `reason: menu` 時 CLI 自己的選單顯示什麼（`docs/daemon-chat/protocol.md`）。舊手機忽略這個欄位，照舊讀成要到電腦的終端機處理 |
 | 卡片狀態 `inTerminal`（2026-11-23） | 可省略的 `isExpired: true` | 這張卡是等太久自己轉過去的（不是有人按「交給終端機」）；之後的回答回 `busy{expired}`。舊手機讀成一般的 `inTerminal` |
 | `ChatStatus.cannotResume`（2026-11-22，只給手機） | `noRecord`、`folderGone`；`engineOff`、`enginePaused`（0.1.56 起不再送，值留給舊手機） | 只跟著 `cannotSend: notRunning` 出現：這段現在接不下去的原因；省略＝可以用 `chat.resume` 接下去（電腦的方法表要有它）。`inUse` 不另外說，`cannotSend` 已經是 `inUse`。不認得的值讀成 `unknown`。手機開著這段時原因一變，電腦就補送一則 `statusChanged`（不佔新的 `seq`，見〈手機接續已結束的對話〉的「打字前就知道」） |
 | `chat.resume` 的回答 | `mode`（實際用的模式）、`previousMode?`（上次的模式，和 `mode` 不同時才有）、`isJoined?`、`sent?`（`queued{position}`／`done`）、`unsent?`（錯誤，同上面的代碼） | `unsent` 時對話已經接起來、訊息沒進去，手機保留草稿；`unsent` 不認得的代碼讀成 `internal`。同一個 `key` 重送拿到的是第一次的這份（`sent.position` 也是當時的） |
@@ -610,14 +611,14 @@
 
 子對話的規則從 App 的 `subSession/` 搬進背景服務（`cm-daemon` 的 `chat/sub_sessions/`），桌面與手機看同一張卡、照同一套規則。
 
-- **卡片**：Claude 要開子對話（`mcp__cm__start_session`）時，對話裡有一張一般的卡 `CardAsk::SubSession {title, prompt, folder?, isWorktree?, session?, refusal?}`，id 是 `request-<bridge id>`。等待中時不改變對話的狀態（列表不算「需要你」，和以前一樣）。回答是 `chat.command` 的 `answer {kind: subSession, isStarted}`：開始要四個全開、略過要看＋回答（`needs.rs`），手機另要拿到 `subSessions`。`is_answerable_away()` 對子對話卡是真。
-- **背景服務做的事**：照原本的規則決定（使用者這一輪自己的訊息允許一次免卡片開始、每段對話 8 個／每個帳號 12 個／10 分鐘 8 次／深度 6，設了「同時進行的任務」時照它算、資料夾必須在上層的資料夾或共用給帳號的資料夾、要 worktree 時檢查 git），通過就在自己開的 host（記錄 `{"madeFor": "subSession"}`）以新的工作階段 id 開子對話：沿用上層的模式、模型、強度與引擎，第一則訊息是任務說明（含群組的共用筆記資料夾），並以 `conversations.link` 記下上下層。不通過時回絕並告訴 Claude 原因與數字。`list_sessions`、`send_to_session` 也由背景服務直接回答。
-- **卡片的結果**：背景服務回答外掛時把結果放進 `label`（`{"kind":"subSession","isStarted",session?,refusal?}`），外掛回 `answered` 後卡片變成已回答，`ask.session` 或 `ask.refusal` 一起出現；重建或重播時從同一個 `label` 讀回。開始＝有 `session`，回絕＝有 `refusal`，略過＝兩者都沒有。
+- **卡片**：Claude 要開子對話（`mcp__cm__start_session`）時，對話裡有一張一般的卡 `CardAsk::SubSession {title, prompt, folder?, isWorktree?, session?, refusal?, limit?}`，id 是 `request-<bridge id>`。等待中時不改變對話的狀態（列表不算「需要你」，和以前一樣）。回答是 `chat.command` 的 `answer {kind: subSession, isStarted}`：開始要四個全開、略過要看＋回答（`needs.rs`），手機另要拿到 `subSessions`。`is_answerable_away()` 對子對話卡是真。
+- **背景服務做的事**：照原本的規則決定（使用者這一輪自己的訊息允許一次免卡片開始、每段對話 8 個／每個帳號 12 個／10 分鐘 8 次／深度 6，設了「同時進行的任務」時照它算、資料夾必須在上層的資料夾或共用給帳號的資料夾、要 worktree 時檢查 git），通過就在自己開的 host（記錄 `{"madeFor": "subSession"}`）以新的工作階段 id 開子對話：沿用上層的模式、模型、強度與引擎，第一則訊息是任務說明（含群組的共用筆記資料夾），並以 `conversations.link` 記下上下層。不通過時回絕並告訴 Claude 原因與數字。開 host 時使用者保留的對話已滿（`chat_limit_reached`，已結束但分頁還開著的也算）回絕 `chatLimit`，`limit` 是最多保留幾個，告訴 Claude 請使用者關掉幾個不再需要的分頁；開 host 的其他失敗照舊回絕 `folder`。`list_sessions`、`send_to_session` 也由背景服務直接回答。
+- **卡片的結果**：背景服務回答外掛時把結果放進 `label`（`{"kind":"subSession","isStarted",session?,refusal?,limit?}`），外掛回 `answered` 後卡片變成已回答，`ask.session` 或 `ask.refusal`（`chatLimit` 時連同 `ask.limit`）一起出現；重建或重播時從同一個 `label` 讀回。開始＝有 `session`，回絕＝有 `refusal`，略過＝兩者都沒有。
 - **回報**：子對話每輪結束，最後一段回覆（長的只留開頭與結尾）以 `[Sub-session update]` 開頭交回上層；上層閒著、佇列是空的、沒有等待中的卡、電腦的輸入框沒有字、也沒有附圖或附檔（host 記錄的 `chat.draft`、`chat.hasAttachments`），也沒有倒回進行中，才在 0.7 秒後送出；同時等著的回報併成一則。等著的回報存在上層 host 的資料夾（`sub_sessions.json`），背景服務重新啟動後，上層在同一個 host 接續時送出。回報項目帶 `isReport: true`。
 - **桌面**：App 改畫背景服務的卡並以 `answer` 回答；看到卡片開始了、而背景服務還在自己的 host 跑那個工作階段時，在上層分頁底下開一個背景分頁接上它（`resume`）。背景服務不再把 `appRequest` 送給桌面。
 - **協作的對話**：駕駛員與成員的對話（背景服務自己跑的）照舊：子對話的請求不成為卡片、沒有人回答，和規則搬家前一樣。
 - **舊版 App 存著的待送回報**：0.1.57 以前 App 存在分頁記錄（`chat.outbox`）裡、還沒送出的子對話回報，更新後不送。它們留在更新前那個 host 的記錄裡（更新一定先結束所有對話，子對話也一起結束，上層分頁按［繼續］時由新的 host 接手記錄）。要送出得在背景服務啟動時做一次性的搬移：改寫 App 擁有的記錄，或另外記下「已搬過」，否則每次重新啟動都會再送同一則；而且只有更新那一刻剛好有回報在等才會發生。風險與工作量不划算，所以不做。
-- **舊手機／舊電腦**：沒拿到 `subSessions` 的檢視者收不到 `folder`、`isWorktree`、`session`、`refusal` 與 `isReport`（`redact_for`）。舊電腦沒有這張卡，手機照舊只在列表樹看到子對話。
+- **舊手機／舊電腦**：沒拿到 `subSessions` 的檢視者收不到 `folder`、`isWorktree`、`session`、`refusal`、`limit` 與 `isReport`（`redact_for`）。舊電腦沒有這張卡，手機照舊只在列表樹看到子對話。`refusal` 只是一個字（不帶欄位），不認得的讀成 `unknown`：0.1.59 起的電腦 App 照「無法開始」顯示、不寫原因，Rust 端（手機、讀回 `label` 的舊背景服務、外掛 SDK）讀成 `Unknown`；`limit` 是新的可省略欄位，舊的一方略過。Linux 裡的外掛只把 `message` 交給 Claude（最多 300 字），不讀 `label`。
 
 ### 協作（P4）
 
@@ -631,13 +632,37 @@
 - **只改得到的**：`crew.updateProject` 收 `keepMergedWorktrees`、`spareWorktrees`；成員卡收 `specTemplate`、`handbookSections`。`crew.setAgentChoice` 的模型與強度要在 `crew.memberChoices` 列出的裡面（讀不到清單時照格式檢查），程式、參數、並行數、Codex 資料夾照舊。
 - **動作的通道**：回答或略過提問、退回審查、核准、批次的傳話走「話」的順序；分岔、交件、移除 worktree、清理舊版、批次的收掉佔 git 名額；看改動、審查意見、worktree 清單、機器佔讀程式的名額。分岔與批次以 `key` 防重送（`again.rs`）。
 - **PR #8、#9 新增的（2026-12-09 併入）**：給宣告 `crew3` 的手機（〈第三期契約〉）。只有 `crew2` 的手機照第二期讀，由 `ForCrew2Phone::for_crew2_phone` 併：駕駛員開的新目標（提問與收件匣的 `new_goal`）與交接的 `nearly_full` 讀成 `unknown`；「任何一個檔案」的條件（`files`）讀成 `file`，路徑以「, 」接成一個（≤ `CREW_PATH_BYTES`）；駕駛員交給使用者的指令提問 `to` 是 `you`；`crew.approve` 只核准這一次。提問與收件匣的輕重緩急、期限與提醒、成員的白話說明（`summary`）、駕駛員的建議（`passedOn`）、背景作業的 pid、機器面板的對話名額與磁碟、成員的模型家族休息、額度預估、專案的唯讀資料夾、儀表板指令、駕駛員開目標的設定、目標的三種收掉結果都不給它。
+- **討論板第一期（`crew4`，2026-12-11，`docs/crew.md`〈討論板〉〈手機〉）**：手機在 `computer.get` 宣告 `crew4`；要 `crew4` 就等於也要 `crew3` 與 `crew2`，電腦只在同時給了 `crew3` 時給 `crew4`（`PhoneFeature::granted`；`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`crew4`、`chatTerminal`；`served.rs` 的 `FEATURES` 有 `Crew4`）。daemon 的 `Sight` 多 `crew4`，`View.crew4` 只在 `crew3` 也成立時才成立。沒有新方法、沒有新的請求欄位，只多兩種字值：
+  - 收件匣的 `CrewInboxKind::Thread`：討論板的一串在等使用者（`goal`、`id`＝串、`task`＝開串的成員、`title`＝目標的標題、`text`＝第一則貼文）。手機在收件匣列出這一項；看與回覆用下面第二期的方法。
+  - 條件的 `CrewCondition::Answer{thread, from?}`：成員用 `wait{answer}` 等討論板的回答（`thread` 裁到名稱的長度；`from` 是被問的任務，沒有是駕駛員）。
+  - 降級：沒拿到 `crew4` 的手機（只有 `crew3`，或只有 `crew2`）把這兩種讀成 `unknown`：`view/inbox.rs` 經 `CrewInboxKind::for_crew3_phone`，`view/notes.rs` 的條件直接給 `unknown`；`ForCrew2Phone::for_crew2_phone` 也把兩者併成 `unknown`。收件匣的件數照樣對得上，其他位元組不變（`crew3_tests.rs` 的 `only_a_phone_given_crew4_reads_the_board`）。
+  - 不送的：交接頁的 `threads` 與 `decisions`、專案的 `board` 與 `boardIgnored`（模式在 `crew.board` 的 `budget.mode`）；`crew.updateProject` 不收討論板的設定（只在電腦改）；聊天合約的 `CrewCall` 還沒有 `board` 工具。
+- **討論板第二期（`crew4`，2026-12-11）**：看與回覆討論板、收尾、叫醒，和任務的討論標記與驗證。型別在 `cm-remote` 的 `api/crew/board.rs`（欄位與字值同 `cm-proto` 的 `crew_board.rs`；手機寬鬆讀，不認得的字值是 `unknown`），檢查在 `checks4.rs`；電腦端在 `remote/api/crew/fourth.rs`（請求）、`remote/crew/view/board.rs`（手機的樣子）、`feed.rs`（事件）。`served.rs` 只在五個方法都做好時給 `Crew4`。
+  - 方法（都只收拿到 `crew4` 的工作階段，其他回 `unsupported{crew4}`；格式不合回 `invalid{field}`，在檢查 `crew4` 之前）：
+
+    | 方法 | 請求 → 回答 | 開關 | 計次 | 稽核 |
+    |---|---|---|---|---|
+    | `crew.board` | `CrewBoardQuery{goal, filter?: {kind?, member?}, after?}` → `CrewBoard{project, goal, threads, decisions, budget, next?}` | 看 | 一般 | — |
+    | `crew.thread` | `GetCrewThread{thread}` → `CrewThread`；給使用者的貼文記成已讀 | 看 | 一般 | — |
+    | `crew.boardPost` | `PostCrewBoard{key, goal, thread?, kind, to?, isToLead?, isToAll?, paths?, text}` → 那一串；同一個 `key` 重送回第一次那串，不會發兩次（`again.rs`） | 四個全開 | 送 | `crewBoardPost`（目標） |
+    | `crew.boardSettle` | `SettleCrewThread{thread, to: decided｜closed｜open｜lead, text?}` → 那一串 | 四個全開 | 送 | `crewBoardSettle`（串） |
+    | `crew.boardWake` | `WakeCrewThread{thread}` → 那一串 | 四個全開 | 送 | `crewBoardWake`（串） |
+
+  - 手機的檢查（電腦照 App 的路再檢查一次，`crew::handlers` 的同一組呼叫）：串的代號是 `h` 加 12 個小寫十六進位字；`kind` 只能是 `question`、`answer`、`warning`、`decision`（`claim`、`system` 回 `invalid{kind}`）；`answer` 要 `thread`；`isToAll` 只配 `warning`、`decision`；`to` 最多 4 個任務、不重複；`paths` 最多 20 個，相對於儲存庫（開頭 `/`、`~`、磁碟代號、`\`、`..` 段都回 `invalid{paths}`），每個 ≤ 512 位元組；`text` 非空白、≤ 2,000 字、沒有控制字元（換行與 tab 可以）；`to: decided` 要 `text`；`filter.member` 是卡的代號；`after` 是電腦的游標（一行、≤ 2 KiB）。文字送進電腦前照 `said` 清理（與 `crew.send` 同），像機密的照 App 回 `crew{secret}`。
+  - 手機的樣子：貼文是模型的話，地方照手機讀法、像機密的行換成「…」；卡名一行、≤ 256 位元組；`CrewPoster` 是任務時多 `title?`（那個任務的標題，一行、照任務標題的上限；收掉的任務也有，電腦還留著紀錄就給，讀不到就沒有；駕駛員、你、系統沒有）；路徑相對於儲存庫，在外面的只剩最後一段；系統貼文的 `fact.title` 一行。`crew.board` 一頁最多 50 串，每串只帶開串那則與最新一則（`CREW_THREAD_PREVIEW_POSTS`），每則 ≤ 1 KiB（`total` 說原長），`more` 是沒帶的則數；`decisions` 最多 20 則，同樣 ≤ 1 KiB。放不下 128 KiB 時從尾端少給串（`next` 改成最後一串的游標，與電腦同格式 `<毫秒>:<串>`），再不夠從最舊的決定拿掉。`crew.thread`、動作的回答、事件的串是整串，每則 ≤ 8 KiB；放不下 256 KiB 時保留開串那則、從其後最舊的拿掉，`more` 說幾則。
+  - 事件：協作串流的 `CrewChange::Board{board: CrewBoardChange{project, goal, threads, budget}}`（`kind: "board"`），只給在 `crew.watch` 且有 `crew4` 的工作階段。每串變了各送一則、`threads` 只有那一串（整串，同上）；只有預算變時 `threads` 是空的。依串（只有預算時依目標）保留最新的，每秒最多一次，同其他變化。
+  - 審查意見：`crew.reviewComments` 的每則多 `evidence?`（審查跑的指令與輸出，照工具輸出清理、≤ 2 KiB，`CrewText`）與 `isUnproven?`（未證實：`crew.sendBack` 會拒絕它，回 `crew{unproven}`），只給 `crew4`，手機據此不讓人勾選。
+  - 成員卡：陣容卡與 `crew.applyLineup`／`addMember`／`updateMember` 的卡多 `isVerifier?`（是不是驗證員；沒給是照卡原本的，新卡為否），只有 `crew4` 讀得到也寫得進：沒有 `crew4` 的工作階段寫了也不採用，套用編修過的陣容時照提案的。
+  - 任務：`CrewTask.board`（`{owed?, warnings?, asked?}`，都是 0 時沒有）與 `CrewTask.verification`（`{state, member?, memberName?, chosen?, skip?, review?, round?, roundLimit?, isSameFamily?}`；`roundLimit` 是交給駕駛員前的輪數 3，沒人驗證時沒有）只給 `crew4`；只有 `crew3` 或更舊的手機兩者都沒有（`ForCrew2Phone` 也拿掉）。
+  - 拒絕：`crew{reason, field?}`。討論板加的字值（只在討論板方法出現，所以只有 `crew4` 會遇到）：`no_owner`（問題的路徑沒有擁有者，點名任務或駕駛員）、`too_wide`、`too_many_questions`、`too_many_posts`、`no_question`（串裡沒有可叫醒來答的問題）、`not_yours`、`closed`。驗證的 `unproven`（標成未證實的意見不退回）來自 `crew.sendBack`，任何手機都可能遇到，沒有 `crew4` 的讀成 `unknown`。`verifying` 保留未用：合併還在等驗證員時，`crew.mergeTasks` 回 `refused` 的那筆 `CrewMerge`，`reason` 是電腦的英文原句（`mergeNotes.json` 的 `verifying`），手機照原句對應自己的說法，對不上就照原文顯示。狀態變了、討論板關著、任務收掉了都是 `not_now`，手機重讀那一串；`too_long` 是 `tooLarge{field, limit}`；串或任務不存在等其他原因是 `invalid{field}`（`thread`、`to`、`answer`、`kind`、`paths`、`after`）。
+  - 推播：一串開始等你（收件匣多一項 `thread`）時推一次，`CrewGoal` 的 need `thread`（碼 21，`push-format.md`；舊手機讀成 `Other`），標題是目標，fallback「有一串討論交給你決定」，不帶貼文；那個目標沒有串在等你時收回；跟著「需要我時」（`needsYou`）。依收件匣事件判斷（`push/crew.rs` 的 `inbox`），daemon 啟動前就在等的不推。
 
 ## 第三期契約（2026-12-09）
 
 手機看與操作對話的終端機（手機儲存庫 `docs/terminal.md`），和同事 PR #9 的協作補齊（`docs/crew-pr9-parity.md`）。全部是新增：`API_VERSION`、`CHAT_PROTOCOL` 都維持 1。型別在 `cm-remote` 的 `api/terminal/`（終端機）與 `api/crew/`（協作，欄位與字值標 `crew3`）；畫面的讀法在 `cm-chat-screen`，電腦與手機核心共用。
 
 **怎麼對上**
-- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminal`、`crew3`（`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`chatTerminal`）。要 `crew3` 就等於也要 `crew2`；電腦沒給 `crew2` 就不給 `crew3`。電腦只回「手機要了、電腦也做得到」的（`served.rs` 的 `FEATURES`）。
+- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminal`、`crew3`（`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`chatTerminal`；2026-12-11 在 `crew3` 後面加了 `crew4`，見〈協作（P4）〉）。要 `crew3` 就等於也要 `crew2`；電腦沒給 `crew2` 就不給 `crew3`。電腦只回「手機要了、電腦也做得到」的（`served.rs` 的 `FEATURES`）。
 - 新開關 `PhoneCapability::ChatTerminal`（`"chatTerminal"`）：只告訴拿到 `chatTerminal` 的工作階段。沒拿到的（舊手機、`computer.get` 之前），`computer.get` 的 `capabilities` 與 `capabilitiesChanged` 都拿掉這一項，收到的位元組和以前一樣（`Dispatcher::told`，`older_phone.rs` 有測）。聊天合約的 `Capability::terminal` 照舊永不給手機。
 - 開關疊在完整訪問上：終端機的每個方法都要「看、送、回答、完整訪問、終端機」五個全開（`capability::CHAT_TERMINAL`），所以合約這一層不會比完整訪問少要求；`Switches::grounded`、鑰匙圈與 `state.db` 的副本由 Q1 做。
 - `served.rs`：五個 `chatTerminal.*` 與四個新的協作方法先列在 `NOT_YET`（`computer.get` 不列、回 `unsupported{notYet}`），`FEATURES` 先不給 `chatTerminal`、`crew3`。測試釘住「給了功能就一定做好了它全部的方法，反之亦然」：Q1 拿掉終端機的方法時同時在 `FEATURES` 加 `ChatTerminal`，Q4 拿掉協作的四個時加 `Crew3`，註解行留著。
@@ -694,18 +719,18 @@
 
 **`crew3` 加在既有型別上的**（沒有 `crew3` 的手機一律沒有；名稱照 `cm-proto`）
 - 字值：`CrewAskKind::NewGoal`、`CrewInboxKind::NewGoal`（`goal`＝新目標、`title`＝它的標題、`text`＝開它的目標的標題、`id`＝提問）、`CrewHandoverCause::NearlyFull`（只在 `actualCause`；`cause` 照舊是最舊的字）、`CrewCondition::Files{paths ≤ 8}`；新的字：`CrewUrgency`、`CrewDueStage`、`CrewTaskResult`、`CrewFlowStep`、`CrewBranchState`、`CrewDashboardStatus`、`CrewMetricBetter`、`CrewDashboardProblemKind`、`CrewMetricFault`。
-- 欄位：駕駛員提問 `CrewAsk` 的 `urgency`（一般不送）、`due`、`reminded{stage, at}`；收件匣 `CrewInboxItem` 的 `urgency`、`due`、`summary`、`passedOn{advice?{approve, note?}, at}`；任務提問 `CrewQuestion` 的 `summary`、`passedOn`；任務的 `result`、`closed.landedAt`；目標 `counts` 的 `landed`、`unlanded`、`unmerged`；專案的 `leadsOpenGoals`、`maxOpenGoals`、`readFolders[CrewFolder]`、`workflow.dashboard`（指令原文）；成員的 `familyRests[{family, until?}]`、額度視窗的 `runsOutAt`；背景作業的 `pid`（紀錄檔永遠不送）；機器面板的 `chats{inUse, limit, waiting}`、`disks[{name, freeBytes, totalBytes?, hasProject, isNetwork, isLow}]` 與每台機器的 `disks`（不帶掛載路徑）。
-- 請求欄位（只讀給拿到 `crew3` 的工作階段，其他回 `unsupported{crew3}`）：`crew.approve` 的 `always`（只在 `approve: true` 時，否則 `invalid{always}`；四個全開，同方法）、`crew.updateProject` 的 `leadsOpenGoals`、`maxOpenGoals`（1～100，否則 `invalid{maxOpenGoals}`；`readFolders` 與 `dashboardCommand` 照舊 `invalid{body}`）、`crew.tasks` 的 `result`。
+- 欄位：駕駛員提問 `CrewAsk` 的 `urgency`（一般不送）、`due`、`reminded{stage, at}`；收件匣 `CrewInboxItem` 的 `urgency`、`due`、`summary`、`passedOn{advice?{approve, note?}, at}`；任務提問 `CrewQuestion` 的 `summary`、`passedOn`；任務的 `result`、`closed.landedAt`；目標 `counts` 的 `landed`、`unlanded`、`unmerged`；專案的 `leadsOpenGoals`、`maxOpenGoals`、`maxWatches`、`readFolders[CrewFolder]`、`workflow.dashboard`（指令原文）；成員的 `familyRests[{family, until?}]`、額度視窗的 `runsOutAt`；背景作業的 `pid`（紀錄檔永遠不送）；機器面板的 `chats{inUse, limit, waiting}`、`disks[{name, freeBytes, totalBytes?, hasProject, isNetwork, isLow}]` 與每台機器的 `disks`（不帶掛載路徑）。
+- 請求欄位（只讀給拿到 `crew3` 的工作階段，其他回 `unsupported{crew3}`）：`crew.approve` 的 `always`（只在 `approve: true` 時，否則 `invalid{always}`；四個全開，同方法）、`crew.updateProject` 的 `leadsOpenGoals`、`maxOpenGoals`（1～100，否則 `invalid{maxOpenGoals}`）、`maxWatches`（8～128，否則 `invalid{maxWatches}`；`readFolders` 與 `dashboardCommand` 照舊 `invalid{body}`）、`crew.tasks` 的 `result`。
 - 推播：`PushCrewNeed` 加 `newGoal`、`askDueSoon`、`askOverdue`、`card`、`report`、`lineup`（碼 15～20，接在既有的 14 個後面），舊手機讀成 `Other`。什麼時候送由 Q4 決定。
 
 **給 `crew2` 手機的併法**（從 daemon 搬進 cm-remote）
 - `ForCrew2Phone::for_crew2_phone`（`api/crew/crew3.rs`）：`crew3` 的欄位拿掉，`NewGoal`、`NearlyFull` 讀成 `unknown`，`Files` 以「, 」接成一個 `File`、裁到 `CREW_PATH_BYTES`。電腦一律先做 `crew3` 的樣子，沒有 `crew3` 的手機呼叫它，沒有 `crew2` 的再呼叫 `for_older_phone`。
 - daemon：`View` 多 `crew3`，`Sight{crew2, crew3}` 取代原本的 `crew2: bool`（`api/crew/mod.rs` 的 `sight_of`）；`View::shown` 兩層都做，第二期自己的方法（收件匣、今日、條件、背景作業、機器）用 `View::shown_to_crew2`。`view/words.rs` 的 `handover_as_is`、`ask_kind`、`inbox_kind` 與 `view/notes.rs` 的多檔條件改成照實做出。`crew3` 的新欄位 Q0 都先不填（`None`／空），Q4 填。
 - Q4（電腦端，`feat/phone-p3-crew`）做的，`served.rs` 的 `FEATURES` 給 `Crew3`、四個方法拿出 `NOT_YET`：
-  - 新欄位由 `remote/crew/view/` 照實填：提問與收件匣的 `urgency`（一般不送）、`due`、`reminded`；`summary` 與 `passedOn` 只在指令核准（收件匣的 `approval`、任務提問的 `kind: command`），兩者都是模型寫的，經 `Places::output` 把像機密的行換成「…」，`summary` ≤ 400 字、建議的附註 ≤ `CREW_ASK_BYTES`；任務的 `result`、`closed.landedAt`；目標 `counts` 的三個結果數；專案的 `leadsOpenGoals`、`maxOpenGoals`、`readFolders`（照 `CrewFolder`，最多 16 個）、`workflow.dashboard`（原文）；成員的 `familyRests`（不帶卡片 id，家族名照不可信文字、一行、≤ 100 字）、額度的 `runsOutAt`；背景作業的 `pid` 只在執行中（`log` 永遠不送）；機器面板的 `chats`、這台與每台機器的 `disks`（不帶 `path`，名稱照不可信文字、一行、≤ 100 字，每組 ≤ 16 顆）。
+  - 新欄位由 `remote/crew/view/` 照實填：提問與收件匣的 `urgency`（一般不送）、`due`、`reminded`；`summary` 與 `passedOn` 只在指令核准（收件匣的 `approval`、任務提問的 `kind: command`），兩者都是模型寫的，經 `Places::output` 把像機密的行換成「…」，`summary` ≤ 400 字、建議的附註 ≤ `CREW_ASK_BYTES`；任務的 `result`、`closed.landedAt`；目標 `counts` 的三個結果數；專案的 `leadsOpenGoals`、`maxOpenGoals`、`maxWatches`、`readFolders`（照 `CrewFolder`，最多 16 個）、`workflow.dashboard`（原文）；成員的 `familyRests`（不帶卡片 id，家族名照不可信文字、一行、≤ 100 字）、額度的 `runsOutAt`；背景作業的 `pid` 只在執行中（`log` 永遠不送）；機器面板的 `chats`、這台與每台機器的 `disks`（不帶 `path`，名稱照不可信文字、一行、≤ 100 字，每組 ≤ 16 顆）。
   - 新方法在 `remote/api/crew/third.rs`，手機的樣子在 `remote/crew/view/third.rs`。`crew.handover`：任務不帶 `notes`；作業同 `crew.jobs` 但不帶 `pid`；交接筆記照模型的字清理（像機密的行換成「…」）、≤ 4 KiB、最多 5 則；其他各列最多 50 筆。放不下 256 KiB 時先從最舊的任務拿掉，`more` 依目標的分組說各拿掉幾個；只剩其他列還放不下時從最長那列的尾端拿。`crew.flow` 照電腦的，沒有路徑與指令。`crew.dashboard`：指標的 key、名稱、單位照不可信文字、一行、照電腦的字數上限；問題的細節照程式的話清理；`refresh` 要看＋送訊息，走動作的路（`kind::logged`、稽核 `crewDashboard`），不等指令跑完。`crew.decisions`：電腦一頁 50 筆，放不下 128 KiB 時從尾端少給，`next` 改成最後一筆的時間游標（`crew::decision_cursor`，與電腦的同格式）。
   - `crew.approve` 的 `always`：照收（只在 `approve: true` 時、只給拿到 `crew3` 的工作階段，放不下全文照舊 `crew{needsPerson}`），電腦不驗證手機有沒有做確認與裝置驗證。稽核記成 `crewApproveAlways`（設定 › 手機 › 最近的操作：「核准成員的指令，本任務內同樣的指令都允許」，四種語言），與只核准一次的 `crewApprove` 分開。允許的範圍照電腦的（同一任務、去頭尾空白後一字不差、到任務收掉或背景服務重啟、每任務 32 條）。
-  - `crew.updateProject` 的 `leadsOpenGoals`、`maxOpenGoals` 照收（稽核照 `crewProject`）；`crew.tasks` 的 `result` 照傳。
+  - `crew.updateProject` 的 `leadsOpenGoals`、`maxOpenGoals`、`maxWatches` 照收（稽核照 `crewProject`）；`crew.tasks` 的 `result` 照傳。
   - 推播：目標的決定（`Subject::Decision`）依電腦自己的說法給需求碼：過期 `askOverdue`、快到 `askDueSoon`、卡片 `card`、提問 `question`、回報 `report`、新目標 `newGoal`、陣容 `lineup`；舊手機讀成 `Other`。
   - 聊天合約的 `CrewCall`（`cm-chat-proto/src/crew_call3.rs`）多 `decisions[{task, title?, result?, isAlways}]`（`result`：`approved`、`denied`、`passed_on`、`refused`；回答前沒有）、`isPassedOn`、`isAlways`、`goal`（`move` 的目標，只收目標代號的格式），工具多 `goals`、`watch`、`ask_user`、`machines`。沒有 `crew3` 的檢視者：新的聊天能力 `Capability::Crew3` 不在手機的 hello 裡，由電腦在工作階段拿到 `crew3` 時加進這支手機的檢視者能力（`session.rs` 的 `viewer_of`）；沒有它的檢視者，`redact_for` 在讀出 `CrewCall` 後呼叫 `CrewCall::for_older_viewer`：新欄位拿掉、新工具讀成 `unknown`，位元組和以前一樣（有測）。
   - 共用的 `cm-crew-news`（C2＝A）與風險提示的共用規則表見 `docs/crew.md`〈手機〉第三期。

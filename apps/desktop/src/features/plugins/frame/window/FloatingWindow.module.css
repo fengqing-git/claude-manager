@@ -1,0 +1,64 @@
+/*
+ * The strip and the plugin's page on one surface, which is all the background the page has: the
+ * main window's tint over the system's glass on a Mac, so the app's own light or dark look reads
+ * over either; an opaque card on Windows, whose system rounds the corners.
+ */
+.window {
+  /* The shell adds as much to the page's height (src-tauri plugin_ui/floating/place.rs). */
+  --floating-header: 36px;
+  --floating-bar: 32px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+}
+
+:global(:root[data-platform="mac"]) .window {
+  border-radius: 22px;
+}
+
+:global(:root[data-host="tauri"][data-platform="mac"]) .window {
+  background: var(--color-window);
+}
+
+.top {
+  display: grid;
+  grid-template-rows: var(--floating-header);
+}
+
+/* Someone else operates this computer: the app's bar comes first, edge to edge. */
+.top[data-operated] {
+  grid-template-rows: var(--floating-bar) var(--floating-header);
+}
+
+/* Its button stays clear of the round corner. */
+:global(:root[data-platform="mac"]) .top .session {
+  padding-inline: 16px 8px;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 8px 0 14px;
+}
+
+.name {
+  flex: 1;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.close {
+  margin-inline-start: auto;
+}
+
+.content {
+  display: grid;
+  min-height: 0;
+}

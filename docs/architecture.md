@@ -75,7 +75,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 
 ```
 ~/Library/Application Support/dev.zoe.claude-manager/
-  state.db                     使用者設定（帳號、代理、共用資料夾、偏好）；手機遙控的手機列 `remote_phones` 與操作紀錄 `remote_audit`
+  state.db                     使用者設定（帳號、代理、共用資料夾、偏好）；手機遙控的手機列 `remote_phones` 與操作紀錄 `remote_audit`；授權會話的紀錄 `plugin_grants`
   auth/device-id               這台電腦給帳號伺服器的 id
   auth/state.json              個人資料、離線起點、待送的帳號改名與刪除（以 Keychain 裡的金鑰封印）
   monitoring/state.json        團隊納管席位的 email、Linux 狀態與待送的狀態事件（同一把金鑰封印，登出時刪除）

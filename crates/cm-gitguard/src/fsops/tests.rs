@@ -90,3 +90,18 @@ fn change_times_include_moved_parent_folders() {
     let after = last_change(&root.join("z/b/config"), &root).unwrap();
     assert!(after > before);
 }
+
+#[test]
+fn a_path_naming_the_root_in_another_case_is_dated_up_to_the_root() {
+    let (_dir, temp) = temp_root();
+    let root = temp.join("Shared");
+    std::fs::create_dir_all(root.join("hooks")).unwrap();
+    std::fs::write(root.join("hooks/pre-commit"), b"#!/bin/sh\n").unwrap();
+    let other = temp.join("shared/hooks/pre-commit");
+    if std::fs::symlink_metadata(&other).is_err() {
+        eprintln!("skipped: this disk tells cases apart");
+        return;
+    }
+
+    assert!(last_change(&other, &root).unwrap() > UNIX_EPOCH);
+}

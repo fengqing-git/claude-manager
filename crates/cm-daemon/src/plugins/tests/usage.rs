@@ -10,8 +10,8 @@ use cm_plugin_channel::exports::{AttachKind, TOOLS_LIST};
 use cm_plugin_channel::testing::{Delivery, FakePlugin, hello, lifecycle_answers};
 use cm_plugin_channel::{ApiError, ErrorCode, LogLevel};
 use cm_proto::{
-    DevLogs, Event, MAX_PLUGIN_USAGE_EVENTS, PluginDenial, PluginMethodUsage, PluginResources,
-    Removed,
+    DevLogs, Event, MAX_PLUGIN_USAGE_EVENTS, PluginDenial, PluginGrantEnd, PluginMethodUsage,
+    PluginResources, Removed,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -66,7 +66,9 @@ async fn the_log_goes_on_across_restarts_and_starts_until_forgotten() {
     assert_eq!((logs.last, logs.skipped), (3, false));
 
     // Stopped, it is still there; started again with another version, it goes on.
-    run.plugins.stop(PLUGIN_ID).await;
+    run.plugins
+        .stop(PLUGIN_ID, PluginGrantEnd::PluginStopped)
+        .await;
     assert_eq!(
         run.plugins
             .dev_logs(PLUGIN_ID, Some(2))
@@ -92,7 +94,9 @@ async fn the_log_goes_on_across_restarts_and_starts_until_forgotten() {
     assert_eq!((followed.last, followed.skipped), (4, false));
 
     // Removed: nothing is kept, and a start after that begins anew.
-    run.plugins.stop(PLUGIN_ID).await;
+    run.plugins
+        .stop(PLUGIN_ID, PluginGrantEnd::PluginStopped)
+        .await;
     run.plugins.forget(PLUGIN_ID);
     assert!(run.plugins.dev_logs(PLUGIN_ID, None).is_none());
     assert!(run.plugins.usage(PLUGIN_ID).is_none());
@@ -297,7 +301,9 @@ async fn resources_come_from_two_readings_and_the_supervisor() {
     assert_eq!(*meter.read.lock().unwrap(), [1001, 1001, 1001, 1002]);
 
     // Stopped, nothing runs to be read; what it may use and its restarts stay.
-    run.plugins.stop(PLUGIN_ID).await;
+    run.plugins
+        .stop(PLUGIN_ID, PluginGrantEnd::PluginStopped)
+        .await;
     let stopped = resources(&run);
     assert_eq!(
         (

@@ -5,7 +5,9 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::{CrewAsk, CrewAskKind, CrewJob, CrewTask, CrewWatch, TeamHandoverCause};
+use crate::{
+    CrewAsk, CrewAskKind, CrewJob, CrewPost, CrewTask, CrewThread, CrewWatch, TeamHandoverCause,
+};
 
 /// Notes kept per goal.
 pub const MAX_CREW_HANDOVER_NOTES: usize = 5;
@@ -24,6 +26,10 @@ pub struct CrewHandover {
     pub tasks: Vec<CrewTask>,
     /// What its lead watches, timers too, the soonest due first.
     pub watches: Vec<CrewWatch>,
+    /// What its members wait for (`wait`), the soonest due first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewWatch>>"))]
+    pub waits: Vec<CrewWatch>,
     /// Background jobs of its lead and members that run now, newest first.
     pub jobs: Vec<CrewJob>,
     /// What waits for the person, newest first.
@@ -37,6 +43,14 @@ pub struct CrewHandover {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub planned: Option<CrewHandoverPlan>,
+    /// Threads of the board passed up to 駕駛員, newest first (`docs/crew-board.md`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewThread>>"))]
+    pub threads: Vec<CrewThread>,
+    /// The goal's pinned decisions, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewPost>>"))]
+    pub decisions: Vec<CrewPost>,
 }
 
 /// An ask settled today.

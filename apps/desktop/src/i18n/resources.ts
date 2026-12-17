@@ -16,6 +16,8 @@ import enDevTools from './locales/en/devTools.json';
 import enEngines from './locales/en/engines.json';
 import enFeedback from './locales/en/feedback.json';
 import enFolders from './locales/en/folders.json';
+import enGrants from './locales/en/grants.json';
+import enLinkedWindow from './locales/en/linkedWindow.json';
 import enMcp from './locales/en/mcp.json';
 import enOnboarding from './locales/en/onboarding.json';
 import enOverview from './locales/en/overview.json';
@@ -52,6 +54,8 @@ import jaDevTools from './locales/ja/devTools.json';
 import jaEngines from './locales/ja/engines.json';
 import jaFeedback from './locales/ja/feedback.json';
 import jaFolders from './locales/ja/folders.json';
+import jaGrants from './locales/ja/grants.json';
+import jaLinkedWindow from './locales/ja/linkedWindow.json';
 import jaMcp from './locales/ja/mcp.json';
 import jaOnboarding from './locales/ja/onboarding.json';
 import jaOverview from './locales/ja/overview.json';
@@ -88,6 +92,8 @@ import zhCNDevTools from './locales/zh-CN/devTools.json';
 import zhCNEngines from './locales/zh-CN/engines.json';
 import zhCNFeedback from './locales/zh-CN/feedback.json';
 import zhCNFolders from './locales/zh-CN/folders.json';
+import zhCNGrants from './locales/zh-CN/grants.json';
+import zhCNLinkedWindow from './locales/zh-CN/linkedWindow.json';
 import zhCNMcp from './locales/zh-CN/mcp.json';
 import zhCNOnboarding from './locales/zh-CN/onboarding.json';
 import zhCNOverview from './locales/zh-CN/overview.json';
@@ -124,6 +130,8 @@ import zhTWDevTools from './locales/zh-TW/devTools.json';
 import zhTWEngines from './locales/zh-TW/engines.json';
 import zhTWFeedback from './locales/zh-TW/feedback.json';
 import zhTWFolders from './locales/zh-TW/folders.json';
+import zhTWGrants from './locales/zh-TW/grants.json';
+import zhTWLinkedWindow from './locales/zh-TW/linkedWindow.json';
 import zhTWMcp from './locales/zh-TW/mcp.json';
 import zhTWOnboarding from './locales/zh-TW/onboarding.json';
 import zhTWOverview from './locales/zh-TW/overview.json';
@@ -153,6 +161,7 @@ const zhTW = {
   ...zhTWWorkspace,
   ...zhTWProxies,
   ...zhTWFolders,
+  ...zhTWLinkedWindow,
   ...zhTWMcp,
   ...zhTWSshServers,
   ...zhTWSettings,
@@ -178,6 +187,7 @@ const zhTW = {
   ...zhTWStore,
   ...zhTWPlugins,
   ...zhTWPluginNotices,
+  ...zhTWGrants,
   ...zhTWStoreCommunity,
   ...zhTWDeveloper,
   ...zhTWDevTools,
@@ -192,6 +202,7 @@ const zhCN: typeof zhTW = {
   ...zhCNWorkspace,
   ...zhCNProxies,
   ...zhCNFolders,
+  ...zhCNLinkedWindow,
   ...zhCNMcp,
   ...zhCNSshServers,
   ...zhCNSettings,
@@ -217,6 +228,7 @@ const zhCN: typeof zhTW = {
   ...zhCNStore,
   ...zhCNPlugins,
   ...zhCNPluginNotices,
+  ...zhCNGrants,
   ...zhCNStoreCommunity,
   ...zhCNDeveloper,
   ...zhCNDevTools,
@@ -231,6 +243,7 @@ const ja: typeof zhTW = {
   ...jaWorkspace,
   ...jaProxies,
   ...jaFolders,
+  ...jaLinkedWindow,
   ...jaMcp,
   ...jaSshServers,
   ...jaSettings,
@@ -256,6 +269,7 @@ const ja: typeof zhTW = {
   ...jaStore,
   ...jaPlugins,
   ...jaPluginNotices,
+  ...jaGrants,
   ...jaStoreCommunity,
   ...jaDeveloper,
   ...jaDevTools,
@@ -270,6 +284,7 @@ const en: typeof zhTW = {
   ...enWorkspace,
   ...enProxies,
   ...enFolders,
+  ...enLinkedWindow,
   ...enMcp,
   ...enSshServers,
   ...enSettings,
@@ -295,6 +310,7 @@ const en: typeof zhTW = {
   ...enStore,
   ...enPlugins,
   ...enPluginNotices,
+  ...enGrants,
   ...enStoreCommunity,
   ...enDeveloper,
   ...enDevTools,

@@ -1,0 +1,55 @@
+{
+  "about": "The names of plugin windows, and what is read from them: the shell gives them (src-tauri/src/plugin_ui/plugin_windows.rs) and the page finds out by its own which plugin and page it shows (feed.ts). The tests of both run this list.",
+  "windows": {
+    "plugin-weather:forecast": { "slug": "weather", "page": "forecast", "isFloating": false },
+    "plugin-weather:forecast:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60": {
+      "slug": "weather",
+      "page": "forecast",
+      "isFloating": true
+    },
+    "plugin-weather:storm:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60": {
+      "slug": "weather",
+      "page": "storm",
+      "isFloating": true
+    },
+    "plugin-weather:floating": { "slug": "weather", "page": "floating", "isFloating": false },
+    "plugin-weather:floating-1": { "slug": "weather", "page": "floating-1", "isFloating": false },
+    "plugin-quota-radar:main": { "slug": "quota-radar", "page": "main", "isFloating": false },
+    "plugin-dev--weather:main": { "slug": "dev--weather", "page": "main", "isFloating": false },
+    "plugin-dev--quota-radar:settings-page": {
+      "slug": "dev--quota-radar",
+      "page": "settings-page",
+      "isFloating": false
+    },
+    "plugin-dev--weather:storm:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60": {
+      "slug": "dev--weather",
+      "page": "storm",
+      "isFloating": true
+    }
+  },
+  "others": [
+    "main",
+    "desktop-1",
+    "desktop-weather:storm",
+    "plugin-weather",
+    "plugin-weather:",
+    "plugin-:storm",
+    "plugin-Weather:storm",
+    "plugin-weather:Storm",
+    "plugin-weather:9lives",
+    "plugin-weather:storm:other",
+    "plugin-weather:storm:floating",
+    "plugin-weather:storm:floating-",
+    "plugin-weather:storm:floating-7",
+    "plugin-weather:storm:floating-C2D7A1B04F6E4F0D8A3B5E9C7D1F2A60",
+    "plugin-weather:storm:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a600",
+    "plugin-weather:storm:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60",
+    "plugin-weather::floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60",
+    "plugin-dev---weather:main",
+    "plugin-dev--dev--weather:main",
+    "plugin-weather--dev:main",
+    "plugin-dev--:main",
+    "plugin-Dev--weather:main",
+    "plugin-dev--weather"
+  ]
+}

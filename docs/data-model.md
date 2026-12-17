@@ -39,7 +39,7 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 
 ## 資料表
 
-開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。`0069_remote_terminal.sql` 加上 `remote_phones.can_terminal`（「終端機」開關的副本，鑰匙圈為準，既有的列為 0）、`remote_phones.features`（手機最後一次 `computer.get` 宣告的功能字，以空格分隔，只收英數字，最多 256 位元組，既有的列為空字串）與 `remote_audit.amount`（終端機按了幾個鍵、送出文字的字數級距，其他為 `NULL`；不記內容）。時間戳記一律為 Unix 毫秒。
+開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。`0069_remote_terminal.sql` 加上 `remote_phones.can_terminal`（「終端機」開關的副本，鑰匙圈為準，既有的列為 0）、`remote_phones.features`（手機最後一次 `computer.get` 宣告的功能字，以空格分隔，只收英數字，最多 256 位元組，既有的列為空字串）與 `remote_audit.amount`（終端機按了幾個鍵、送出文字的字數級距，其他為 `NULL`；不記內容）。`0072_plugin_grants.sql` 加上 `plugin_grants` 與 `plugin_grant_refusals`（授權會話的紀錄，見下方）。時間戳記一律為 Unix 毫秒。
 
 ### `meta`
 
@@ -333,24 +333,55 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 | 加在哪裡 | 內容 |
 |---|---|
-| `crew_projects.settings` | 只有使用者能寫的 JSON：交件與狀態指令、成員可自己跑的指令、worktree 設定、機器狀態指令（64 KiB 內） |
+| `crew_projects.settings` | 只有使用者能寫的 JSON：交件與狀態指令、成員可自己跑的指令、worktree 設定、機器狀態指令、駕駛員開目標與消息匯總間隔（64 KiB 內） |
 | `crew_members.template` | 成員卡的任務說明範本與固定附上的手冊段（16 KiB 內） |
 | `crew_tasks` | `scope`（路徑前綴的 JSON 陣列）、`variant`、`forked_from`、`review`、`standing`（`done`…`failed`）、`hand_in`（JSON） |
 | `crew_task_texts.card` | 最新的結構化回報（256 KiB 內） |
 | `crew_asks` | 等使用者看、但不擋事的東西：`question`、`report`、`command` 的紀錄與回答 |
 | `crew_watches` | 駕駛員的條件（`task_id` NULL）與成員的等待：條件、附註、期限、狀態 |
 | `crew_task_digests` | 任務留給接手對話的摘要（64 KiB 內） |
-| `crew_task_paths` | 每個任務改過的檔案（搜尋與範圍警告用） |
+| `crew_task_paths` | 每個任務改過的檔案（搜尋與範圍警告用；`0073` 起依種類存，見〈協作討論板〉） |
 
 新表都跟著專案、目標或任務一起刪（`ON DELETE CASCADE`）。
 
 #### 駕駛員開的目標（`0068_crew_new_goal_asks.sql`）
 
-接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
+接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。之後（2026-12-11）再多一項 `maxWatches`（每個目標的駕駛員同時等幾個條件，8–128，預設 32，同樣只在改過時寫，讀到範圍外的值收回範圍內），不用遷移；`crew_watches.condition` 的 JSON 多 `repeat{everyMinutes, times, last?, readTo?}` 與 `thenSend{task, text}`，沒有就省略，舊的照讀。
+
+之後（2026-12-11）`crew_projects.settings` 再多 `newsMinutes`（消息匯總間隔，`docs/crew.md`〈規則〉7），一樣只在不是預設的 5 時才寫，不用 migration。
 
 #### 駕駛員卡的預設名（`0070_crew_pilot_names.sql`）
 
 接在 `0069` 之後（2026-12-10），只改資料。「監工」改叫「駕駛員」後，卡片名字是建立時寫進 `crew_members.name` 的，舊卡仍叫舊名。`is_lead = 1` 而名字**完全等於**舊預設的卡改成同語言的新預設：`監工`→`駕駛員`、`监工`→`驾驶员`、`監督`→`パイロット`、`Lead`→`Pilot`；舊團隊轉換時重名加上的號碼（一個半形空格加數字，例如 `監工 2`）照留，改成 `駕駛員 2`，其他寫法（`監工2x`、`監工 二`）不動；使用者改過的名字、不是駕駛員的卡（例如叫 `Lead` 的一般卡）、同專案已有新名字（不分大小寫）的，都不動。`pending` 的陣容提案（`crew_lineups.body`）裡，指向被改名那張卡的提案卡跟著改；提案的新駕駛員卡若叫舊預設、專案又沒有同名卡，也照同樣規則改。已決定的陣容、消息、訊息、任務歷程與交接紀錄是當時說的話，不改。再跑一次不會再變。
+
+#### 協作討論板（`0073_crew_board.sql`）
+
+第 73 版，接在 `0072_plugin_grants.sql` 之後（2026-12-11 寫成；分支上原本是 `0071`，2026-12-17 合併時改排到 `0072` 之後），`docs/crew.md`〈討論板〉。分支還沒發布，所以第一期的修正是就地改這個檔，沒有另開遷移；測試版留下的資料庫怎麼升級見〈遷移與備份〉。新表都跟著目標一起刪（`ON DELETE CASCADE`，所以刪專案與「移除所有資料」也一樣）。貼文只記在這些表，不寫任務歷程。
+
+| 表 | 內容 |
+|---|---|
+| `crew_threads` | 一串：`goal_id`、`kind`（開串那則的種類）、`state`（`open`、`answered`、`with_lead`、`decided`、`closed`）、`passed_up`（交給駕駛員的原因）、`is_for_you`、`can_wake`（可以叫醒來回答的任務）、`member_posts`（開串或重開後成員的貼文數，超過 4 交給駕駛員）、建立與更新時間。部分索引 `crew_threads_waiting`（`goal_id, updated_at`，只含 `with_lead` 或 `is_for_you` 的）給交接頁、待辦清單與收件匣找等人的串 |
+| `crew_posts` | 一則貼文，寫了不改：`seq`（順序）、`id`、`thread_id`、`goal_id`、`kind`、`author`（`task`、`lead`、`you`、`system`）與 `author_task`、`author_member`、`author_name`（發文時的卡名）、`is_to_all`、`paths`（相對於儲存庫的 JSON 陣列）、`text`（16 KiB 內）、`fact`（系統貼文的 `CrewPostFact` JSON）、`due_left`（成員問任務的問題：收件人的 30 分鐘還剩幾毫秒，只在收件人做事、daemon 在跑、沒有全部暫停時減少）；`due_at` 沒有用。部分索引 `crew_posts_timed`（`seq`，只含 `due_left` 不是空的問題）給每 15 秒的計時。每個目標留最新 2,000 則，但釘選中的決定與還開著（或交給駕駛員）的串裡的問題不刪；沒剩貼文的串一起刪 |
+| `crew_post_deliveries` | 每則貼文的每個收件人一列：`recipient`（任務 id、`:lead` 或 `:you`）、`recipient_name`（送出時的卡名）、`stage`（`pending`、`delivered`、`read`、`later`、`withdrawn`）與時間。daemon 啟動時從還在路上的（`pending`、`delivered`、`later`）重建每個任務的討論板摘要 |
+| `crew_board_once` | 系統提醒在目標裡說過的事（`key`，例如 `overlap:<任務>:<任務>`、`merged:<任務>:<時間>:<讀者>`）：每件只說一次；和那則貼文在同一個交易裡寫，貼文沒存成就不算說過 |
+| `crew_board_hours` | 每個目標這個整點討論板引起的回合（`hour` 是整點的毫秒，`turns`）與煞車是否已告訴駕駛員（`is_told`）；過了這個整點就當成 0 |
+
+- `crew_task_paths` 改成依種類存（建新表、照搬、刪舊表再改名）：多 `kind`（`declared`、`claimed`、`changed`），主鍵 `(task_id, kind, path)`；既有的列照搬成 `changed`。每種最多 2,000 條、每條 4096 位元組內，寫入只換或加同一種，不再整組覆寫。目前寫入的是 `changed`（任務改過的檔案）與 `claimed`（討論板的認領，只加不刪）；派工範圍照舊在 `crew_tasks.scope`，沒有寫成 `declared`。
+- `crew_projects.settings` 多兩項，只在使用者改過時才寫：`board`（`lead_only` 或 `off`；沒寫是 `on`）、`boardIgnored`（專案加的不算改動的檔案，最多 32 個）。
+- `crew_watches` 不加欄位：成員的 `wait{answer}` 存在既有的 `condition` 欄的 JSON 裡（其中的 `condition` 是 `{"kind": "answer", "thread", "from"?}`，`from` 是被問的任務），另存 `leftMs`（剩下的毫秒：只在 daemon 在跑、沒有全部暫停時減少，每次檢查最多算 5 分鐘，大約每用掉 10 秒寫回一次，期限欄跟著順延）。
+
+#### 討論板第二期（`0074_crew_verify.sql`）
+
+第 74 版，接在 `0073` 之後（2026-12-11 寫成；分支上原本是 `0072`，合併時一起改號），`docs/crew.md`〈驗證員〉〈沒有 MCP 的成員（`CM-POST`）〉。只加欄位：
+
+| 加在哪裡 | 內容 |
+|---|---|
+| `crew_posts.from_text` | 0／1（預設 0）：沒有 MCP 的成員以 `CM-POST` 行寫的貼文，App 標「從文字讀出」 |
+| `crew_tasks.verification` | daemon 寫的 JSON（4 KiB 內）：驗證員卡與當時的卡名、怎麼選的（`named`／`default`）、狀態（`pending`…`skipped`）與不驗的原因、驗證任務、輪數、是否同模型家族、給驗證員的作者提交、退回或通過的時間。之前建的任務是 `NULL`，不驗；讀不懂的 JSON 當成還要驗卻沒有驗證員（預設拒絕：擋住合併，做完時改成不驗並告訴駕駛員） |
+
+- 卡的驗證員旗標不加欄位：存在 `crew_members.template` 的 JSON（`isVerifier`，只在是驗證員時寫）。
+- 專案的預設驗證員也不加欄位：存在 `crew_projects.settings` 的 JSON（`defaultVerifier`，卡的 id，只在設了時寫）。
+- 任務的子代理與沒進展的計數只在記憶體，不存。
 
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
@@ -373,6 +404,26 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 - `0023` 重建 `host_agents`（SQLite 不能改 `CHECK`）：先把 `team_agents` 另存，再重建兩張表、放回原本的列與順序，避免刪除舊表時連帶刪掉主帳號的清單。`0025` 用同樣的做法讓 `kind` 接受 `antigravity`，保留每個 agent 的強度與同時執行數。
 - 檢查發現的問題（找不到程式、不是可執行檔、`--version` 失敗、沒登入）只在 daemon 記憶體，不存。
 - 設定備份與帳號封存不帶這張表；`system.reset` 會清空。
+
+### `plugin_grants` 與 `plugin_grant_refusals`（`0072_plugin_grants.sql`）
+
+授權會話的紀錄（`docs/plugins.md`〈授權會話〉）：誰經由哪個官方插件用過這台電腦上的 Claude Manager、什麼時候。不記做了什麼。
+
+| 欄位 | 說明 |
+|---|---|
+| `seq` | 主鍵，每次授權加一 |
+| `id` | 授權的 UUID，唯一 |
+| `plugin_id`、`slug`、`name` | 插件在商店的 id、代號，和申請時畫面上的名稱（插件移除後仍讀得懂） |
+| `peer_label` | 插件說對方是誰，清理過的一行 |
+| `requested_at`、`allowed_at`、`started_at`、`ended_at` | 申請、允許、對方第一次接上、結束；還沒發生的是 `NULL` |
+| `reason` | 結束的原因，〈授權會話〉表裡的字；和 `ended_at` 同時有或沒有（`CHECK`） |
+| `connections` | 一共接過幾條連線 |
+
+`plugin_grant_refusals` 一列是一次授權裡被拒絕的一個方法：`grant_seq`（跟著那次授權刪除）、`method`（方法表裡沒有的名稱記成它那一組，例如 `plugin.*`）與次數 `count`。
+
+- 同一次授權一直更新同一列。每次寫入時刪掉 90 天以前申請的，以及最新 1000 筆以外的。
+- daemon 啟動時，上次沒寫完的列補成 `daemonStopped`，結束時間是這次啟動的時間。
+- 設定備份與帳號封存不帶這兩張表；`system.reset` 留著它們，和手機的操作紀錄一樣。
 
 ### `conversation_project_order` 與 `conversation_links`（`0040_conversation_index.sql`）
 
@@ -598,6 +649,8 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 
 - 開啟資料庫時，若有尚未套用的遷移且資料庫不是全新的，先用 `VACUUM INTO` 備份成 `state.db.pre-v<N>`（N 為升級後的版本）；這樣連 WAL 裡尚未寫回的內容也會備份到。
 - 遷移在單一交易中進行，失敗會整個復原。
+- 協作討論板早期的測試版把討論板的遷移當成第 71、72 版執行過（現在排在 `0073`、`0074`），所以它留下的資料庫有討論板的表，卻沒有 `0071`、`0072` 的改動。開啟時認得這種資料庫（第 71 或 72 版、沒有 `plugin_grants` 與 `0071` 加的欄位、`0073` 建的表與欄位都在，`0074` 加的欄位只在第 72 版有），在同一個交易裡先補上 `0071`、`0072` 與早期缺的兩個部分索引，再照常往下升級（第 71 版接著跑 `0074`）；備份與失敗復原同上。條件對不上的資料庫照一般遷移處理；討論板缺表或缺欄位的也是，因為認了就會跳過 `0073`、`0074`，缺的以後補不回來（`crates/cm-store/src/crew_board_test_builds.rs`）。
+- 協作指令核准的測試版把核准規則的遷移當成第 71 版執行過（現在排在 `0075`，檔案相同），所以它留下的第 71 版資料庫有 `0075` 建的表，卻沒有 `0071`–`0074` 的改動。開啟時認得這種資料庫（第 71 版、`0071`–`0074` 建的表與欄位一樣都沒有、`0075` 建的表與索引都在且和它建的一字不差），在同一個交易裡依序補上 `0071`–`0074`、跳過 `0075`，再照常往下升級；備份與失敗復原同上，條件對不上的照一般遷移處理（`crates/cm-store/src/approval_rules_test_build.rs`）。
 - 資料庫版本比程式新時拒絕開啟，不嘗試降級。
 
 ## 終端機指令

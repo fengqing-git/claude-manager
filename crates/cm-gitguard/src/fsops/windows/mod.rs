@@ -6,6 +6,7 @@ mod tests;
 mod write;
 
 use super::{Contents, Kind, Meta};
+use crate::paths;
 use handles::{Parent, meta, missing, open};
 pub(crate) use links::link_path;
 use std::ffi::{OsStr, OsString};
@@ -88,7 +89,8 @@ pub(crate) fn last_change(path: &Path, root: &Path) -> io::Result<SystemTime> {
     let mut latest = UNIX_EPOCH;
     let mut current = Some(path);
     while let Some(here) = current {
-        if here == root || !here.starts_with(root) {
+        // As `paths::is_inside` compares: a path may name the root in another case.
+        if paths::below(here, root).is_none_or(|parts| parts.is_empty()) {
             break;
         }
         if let Some(meta) = inspect(here)? {

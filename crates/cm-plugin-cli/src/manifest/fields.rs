@@ -4,14 +4,16 @@
 
 use std::collections::HashSet;
 use std::hash::Hash;
+use std::ops::RangeInclusive;
 
 use serde_json::{Map, Value};
 
 use super::names::{self, extension};
 use super::{
-    API, Account, Build, CATEGORIES, Code, Detail, Domain, Kind, LANGUAGES, Language, Localized,
-    MAX_ACCOUNT_FILES, MAX_CATEGORIES, MAX_DOMAINS, MAX_NAME_CHARS, MAX_PLACEMENTS, MAX_PROBLEMS,
-    MAX_SCREENSHOTS, MAX_SUMMARY_CHARS, MAX_TITLE_CHARS, MAX_WHY_CHARS, MIN_CATEGORIES, Manifest,
+    API, Account, Build, CATEGORIES, CORNERS, Code, Detail, Domain, FLOATING_HEIGHTS,
+    FLOATING_WIDTHS, Floating, Kind, LANGUAGES, Language, Localized, MAX_ACCOUNT_FILES,
+    MAX_CATEGORIES, MAX_DOMAINS, MAX_NAME_CHARS, MAX_PLACEMENTS, MAX_PROBLEMS, MAX_SCREENSHOTS,
+    MAX_SUMMARY_CHARS, MAX_TITLE_CHARS, MAX_WHY_CHARS, MIN_CATEGORIES, Manifest, OFFICIAL_SCOPES,
     PLACEMENTS, Permission, Placement, Problem, SCHEMA, SCOPES,
 };
 use crate::text;
@@ -188,6 +190,24 @@ impl Walk {
                 &format!("/permissions/{index}/scope"),
             );
         }
+        if let (Some(permissions), Some(false)) = (&permissions, native) {
+            for (index, permission) in permissions.iter().enumerate() {
+                if OFFICIAL_SCOPES.contains(&permission.scope) {
+                    self.report(
+                        Code::ScopeNotAllowed,
+                        &format!("/permissions/{index}/scope"),
+                    );
+                }
+            }
+        }
+        if let (Some(permissions), Some(true), Some(min_app)) = (&permissions, native, min_app)
+            && min_app < super::OFFICIAL_SCOPES_MIN_APP
+            && permissions
+                .iter()
+                .any(|permission| OFFICIAL_SCOPES.contains(&permission.scope))
+        {
+            self.report(Code::MinAppTooLow, "/minApp");
+        }
         api?;
         Some(Manifest {
             name: name?,
@@ -313,6 +333,18 @@ impl Walk {
             Some(item) => Some(*item),
             None => self.refuse(code, path),
         }
+    }
+
+    fn whole(&mut self, value: &Value, path: &str, range: &RangeInclusive<u64>) -> Option<u64> {
+        let number = value.as_u64().filter(|number| range.contains(number));
+        if number.is_none() {
+            let detail = Detail::Range {
+                min: *range.start(),
+                max: *range.end(),
+            };
+            self.push(Problem::new(Code::WrongType, path).with(detail));
+        }
+        number
     }
 
     fn version(&mut self, value: &Value, path: &str) -> Option<super::Version> {
@@ -513,7 +545,15 @@ impl Walk {
         self.required(map, path, "placements", |walk, value, path| {
             let mut seen = HashSet::new();
             walk.list(value, path, 1, MAX_PLACEMENTS, |walk, value, path| {
-                let map = walk.object(value, path, &["id", "where", "entry", "title"])?;
+                // Only a window of the page's own floats: no other place has the field. A place
+                // that does not exist is a problem of its own, and this is not another.
+                let is_elsewhere = value
+                    .get("where")
+                    .and_then(Value::as_str)
+                    .is_some_and(|place| place != "window" && PLACEMENTS.contains(&place));
+                let fields = ["id", "where", "entry", "title", "floating"];
+                let count = fields.len() - usize::from(is_elsewhere);
+                let map = walk.object(value, path, &fields[..count])?;
                 let id = walk.required(map, path, "id", |walk, value, path| {
                     let id = walk.named(value, path, names::is_id, Code::InvalidId)?;
                     walk.first(&mut seen, id.clone(), path).then_some(id)
@@ -529,13 +569,43 @@ impl Walk {
                         walk.text(value, path, MAX_TITLE_CHARS)
                     })
                 });
+                let floating = if is_elsewhere {
+                    Some(None)
+                } else {
+                    walk.optional(map, path, "floating", |walk, value, path| {
+                        walk.floating(value, path).map(Some)
+                    })
+                };
                 Some(Placement {
                     id: id?,
                     place: place?,
                     entry: entry?,
                     title: title?,
+                    floating: floating?,
                 })
             })
+        })
+    }
+
+    fn floating(&mut self, value: &Value, path: &str) -> Option<Floating> {
+        let map = self.object(value, path, &["width", "height", "corner"])?;
+        let width = self.required(map, path, "width", |walk, value, path| {
+            walk.whole(value, path, &FLOATING_WIDTHS)
+        });
+        let height = self.required(map, path, "height", |walk, value, path| {
+            walk.whole(value, path, &FLOATING_HEIGHTS)
+        });
+        let corner = match map.get("corner") {
+            Some(value) => {
+                let path = format!("{path}/corner");
+                self.choice(value, &path, &CORNERS, Code::UnknownPlacement)
+            }
+            None => Some("auto"),
+        };
+        Some(Floating {
+            width: width?,
+            height: height?,
+            corner: corner?,
         })
     }
 

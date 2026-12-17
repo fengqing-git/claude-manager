@@ -15,6 +15,7 @@ use cm_platform::ProcessIdentity;
 use cm_plugin_channel::Hello;
 use cm_plugin_channel::exports::AttachKind;
 use cm_plugin_channel::host::ColorScheme;
+use cm_plugin_channel::official::BackendToken;
 use cm_plugin_channel::testing::{Answers, FakePlugin, hello, lifecycle_answers};
 use cm_proto::{ErrorCode, Event};
 use serde_json::{Value, json};
@@ -25,8 +26,8 @@ use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use super::samples;
 use crate::plugins::grant::{Grant, Tier};
 use crate::plugins::host::{Caller, Host};
-use crate::plugins::process::{Launch, Launched, Process};
-use crate::plugins::{PluginSpec, Plugins, Program};
+use crate::plugins::process::{Launch, LaunchError, Launched, Process};
+use crate::plugins::{PluginSpec, Plugins, Program, SignedFile};
 
 pub(super) const PLUGIN_ID: &str = "0193e4f2-7c1e-7b0e-9a56-2d4c1f7b9e10";
 pub(super) const SLUG: &str = "weather-helper";
@@ -61,6 +62,8 @@ pub(super) struct FakeHost {
     pub(super) ended: Mutex<Vec<String>>,
     /// For each call, whether the run it came from has ended (`Caller::ended`).
     pub(super) runs: Mutex<Vec<CancellationToken>>,
+    /// The plugins that asked for a token, by slug.
+    pub(super) tokens: Mutex<Vec<String>>,
 }
 
 impl FakeHost {
@@ -83,6 +86,7 @@ impl FakeHost {
             language: Mutex::new("zh-TW".to_owned()),
             ended: Mutex::default(),
             runs: Mutex::default(),
+            tokens: Mutex::default(),
         })
     }
 
@@ -159,12 +163,32 @@ impl Host for FakeHost {
             ColorScheme::Light
         }
     }
+
+    async fn backend_token(&self, slug: &str) -> Result<BackendToken, cm_plugin_channel::ApiError> {
+        self.tokens.lock().unwrap().push(slug.to_owned());
+        Ok(BackendToken {
+            token: "cmpt_pretend".to_owned(),
+            expires_at: "2026-12-15T15:20:00Z".to_owned(),
+            server: "https://server.example".to_owned(),
+            device: "this-computer".to_owned(),
+        })
+    }
+}
+
+/// A program of its own in `folder`, as a plugin of the store's.
+pub(super) fn program(folder: &Path) -> Program {
+    Program::Native {
+        executable: folder.join("helper"),
+        signed: SignedFile::of(b"program"),
+    }
 }
 
 /// What the next launch starts.
 pub(super) enum Script {
     /// No program could be started.
     Missing,
+    /// The program is not the one the store signed.
+    Altered,
     /// A program that never says hello.
     Silent,
     /// A plugin that says `hello` and answers invokes with `answers`.
@@ -208,7 +232,7 @@ impl FakeLauncher {
 
 #[async_trait]
 impl Launch for FakeLauncher {
-    async fn launch(&self, _spec: &PluginSpec) -> io::Result<Launched> {
+    async fn launch(&self, _spec: &PluginSpec) -> Result<Launched, LaunchError> {
         let attempt = self.launches.fetch_add(1, Ordering::SeqCst) + 1;
         let script = self.scripts.lock().unwrap().pop_front();
         let script = script.unwrap_or_else(|| Script::Plugin {
@@ -219,7 +243,10 @@ impl Launch for FakeLauncher {
         let (plugin_reads, to_plugin) = tokio::io::duplex(1 << 20);
         let exit = CancellationToken::new();
         match script {
-            Script::Missing => return Err(io::Error::new(io::ErrorKind::NotFound, "missing")),
+            Script::Missing => {
+                return Err(io::Error::new(io::ErrorKind::NotFound, "missing").into());
+            }
+            Script::Altered => return Err(LaunchError::Altered),
             Script::Silent => {
                 let held = exit.clone();
                 tokio::spawn(async move {
@@ -365,6 +392,7 @@ pub(super) fn spec(grant: Grant, folder: &Path) -> PluginSpec {
         grant,
         data: folder.join("data"),
         pages: vec!["panel".to_owned()],
+        floating: Vec::new(),
         account_text: None,
     }
 }

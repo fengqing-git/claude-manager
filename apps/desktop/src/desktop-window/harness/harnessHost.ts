@@ -1,5 +1,6 @@
+import { SAMPLE_PEER, sampleGrantPlugin } from '@/ipc/mock/grantSamples';
 import type { DesktopHost } from '../host';
-import type { Attached, InputMessage, PickerLanguage, Platform, WindowCommand } from '../protocol';
+import type { Attached, InputMessage, PageLanguage, Platform, WindowCommand } from '../protocol';
 import { FakePickerHost } from './fakePicker';
 import { cropPixels, encodeFrame, type RectPixels } from './frameEncoder';
 import { bufferSide, fill, paintPopup, paintWindow, screenScale } from './syntheticScreen';
@@ -10,6 +11,8 @@ const POPUP_RECT = { x: 160, y: 96, width: 280, height: 200 };
 const CARET = { x: 620, y: 432, width: 2, height: 20 };
 /** F8 in Linux: the harness's Claude asks for a folder, as a click on "Open folder" would. */
 const PICKER_KEY = 66;
+/** The strip's height with the app's bar, as the shell makes it. */
+const BAR_HEIGHT = { macos: 28, windows: 32 } as const;
 
 type Logged = { at: number; what: string };
 
@@ -33,6 +36,7 @@ export class HarnessHost implements DesktopHost {
   private isPopupOpen = false;
   private hasSentCaret = false;
   private pickerRequest = 0;
+  private topInset: number;
   readonly picker: FakePickerHost;
 
   constructor(
@@ -44,9 +48,11 @@ export class HarnessHost implements DesktopHost {
       cornerRadius: number;
       /** Like Linux today: the caret's rectangle only once a composition began. */
       isCaretLate: boolean;
-      language?: PickerLanguage;
+      language?: PageLanguage;
+      isFullscreen?: boolean;
     },
   ) {
+    this.topInset = options.topInset;
     this.picker = new FakePickerHost(platform, {
       closed: (request) => this.send({ type: 'picker_closed', request }),
       note: (what) => this.note(what),
@@ -73,6 +79,46 @@ export class HarnessHost implements DesktopHost {
     this.send({ type: 'picker_closed', request: this.pickerRequest });
   }
 
+  /** In a linked window the strip says whose computer it is. */
+  showLinked(label: string): void {
+    const { platform } = this;
+    this.setInset(BAR_HEIGHT[platform]);
+    this.send({ type: 'linked', label, language: this.options.language ?? 'zh-TW', platform });
+  }
+
+  /** Someone else operates this computer: the strip holds the app's bar. */
+  startSession(connected: boolean): void {
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+    this.setInset(BAR_HEIGHT[this.platform]);
+    this.sendSession({
+      id: 'grant-1',
+      ...sampleGrantPlugin(this.options.language ?? 'zh-TW'),
+      ...SAMPLE_PEER,
+      connected,
+      requestedAt: ago(783),
+      startedAt: ago(754),
+    });
+  }
+
+  endSession(grant: string): Promise<void> {
+    this.note(`desktop_end_grant ${grant}`);
+    this.sendSession(null);
+    this.setInset(this.options.topInset);
+    return Promise.resolve();
+  }
+
+  private sendSession(grant: unknown): void {
+    const { platform } = this;
+    this.send({ type: 'session', grant, language: this.options.language ?? 'zh-TW', platform });
+  }
+
+  private setInset(topInset: number): void {
+    this.topInset = topInset;
+    const hasButtons = this.platform === 'macos' && !this.options.isFullscreen && topInset > 0;
+    this.send({ type: 'inset', topInset, hasButtons });
+    this.resize();
+  }
+
   attach(onMessage: (message: unknown) => void): Promise<Attached> {
     this.send = onMessage;
     setTimeout(() => this.boot(), 0);
@@ -80,7 +126,7 @@ export class HarnessHost implements DesktopHost {
       platform: this.platform,
       window: TOPLEVEL,
       app: 'claude',
-      topInset: this.options.topInset,
+      topInset: this.topInset,
     });
   }
 
@@ -168,7 +214,7 @@ export class HarnessHost implements DesktopHost {
 
   private resize(): void {
     const width = Math.max(1, window.innerWidth);
-    const height = Math.max(1, window.innerHeight - this.options.topInset);
+    const height = Math.max(1, window.innerHeight - this.topInset);
     if (width === this.size.width && height === this.size.height) return;
     this.size = { width, height };
     this.send({

@@ -124,6 +124,7 @@ pub fn card(
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
         held_by: None,
+        is_verifier: false,
     }
 }
 

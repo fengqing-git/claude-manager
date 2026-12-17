@@ -335,6 +335,23 @@
       },
       "timesOut": "The pairing request times out"
     },
+    "grants": {
+      "title": "Allowed sessions",
+      "scenarios": {
+        "none": "None, and nothing recorded",
+        "asking": "Waiting for your answer",
+        "waiting": "Allowed, not connected yet",
+        "active": "In progress",
+        "away": "In progress, connection lost",
+        "log": "None now, only the history"
+      },
+      "steps": {
+        "ask": "A plugin asks",
+        "connect": "The other side connects",
+        "disconnect": "The other side loses its connection"
+      },
+      "ends": "Ends because"
+    },
     "chatRebuilding": "Simulate the chats being rebuilt",
     "chatRebuildStopped": "Simulate the chats stopping after too many rebuilds"
   }

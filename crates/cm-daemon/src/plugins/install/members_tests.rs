@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cm_proto::{PluginBlockAction, PluginState};
-use tokio::sync::watch;
+use cm_proto::{PluginBlockAction, PluginGrantEnd, PluginState};
+use tokio::sync::{Notify, watch};
 
 use super::{Member, SignedIn, Turn};
 use crate::plugins::install::ports::RunState;
@@ -72,6 +72,28 @@ async fn signing_out_stops_every_plugin_and_signing_in_starts_it_again() {
     assert_eq!(starts(&harness), before + 1);
     harness.installer.sign_in().await;
     assert_eq!(starts(&harness), before + 1, "started once");
+}
+
+/// Whoever was let in to this computer does not stay for as long as the change takes.
+#[tokio::test]
+async fn signing_out_ends_sessions_before_a_change_under_way_is_done() {
+    let harness = installed().await;
+    harness.installer.set_enabled(ID, false).await.unwrap();
+    let before = starts(&harness);
+    guard(&harness.runner.stops).clear();
+    let hold = Arc::new(Notify::new());
+    *guard(&harness.runner.hold) = Some(Arc::clone(&hold));
+    let installer = Arc::clone(&harness.installer);
+    let change = tokio::spawn(async move { installer.set_enabled(ID, true).await });
+    eventually(|| starts(&harness) > before).await;
+
+    harness.installer.sign_out().await;
+    assert_eq!(*guard(&harness.runner.stops), [None]);
+    hold.notify_one();
+    change.await.unwrap().expect("turned on");
+    eventually(|| guard(&harness.runner.stops).len() == 2).await;
+    let last = guard(&harness.runner.stops)[1];
+    assert_eq!(last, Some(PluginGrantEnd::SignedOut));
 }
 
 #[tokio::test]

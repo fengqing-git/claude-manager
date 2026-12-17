@@ -8,7 +8,8 @@ use cm_model::{Language, LanguagePreference};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::link::LinkEvent;
-use crate::tray::TrayModel;
+use crate::operated::Operated;
+use crate::tray::{OperatorRow, TrayModel};
 use crate::{dock, menu, system_notice, tray};
 
 pub(crate) struct NativeState {
@@ -33,6 +34,19 @@ impl NativeState {
             }),
             has_tray: !is_self_test,
             can_notify: system_notice::is_available(is_self_test),
+        }
+    }
+
+    /// For a linked window, which follows no daemon: in `language`, with neither a menu bar
+    /// extra nor notifications.
+    pub(crate) fn quiet(language: Language) -> Self {
+        Self {
+            inner: Mutex::new(Inner {
+                language,
+                tray: TrayModel::new(),
+            }),
+            has_tray: false,
+            can_notify: false,
         }
     }
 
@@ -119,6 +133,33 @@ pub(crate) fn set_unseen<R: Runtime>(app: &AppHandle<R>, count: u32) {
     let is_changed = {
         let mut inner = state.lock();
         std::mem::replace(&mut inner.tray.unseen, count) != count
+    };
+    if is_changed {
+        refresh(app, Update::Tray);
+    }
+}
+
+/// Has the menu bar extra say who else operates this computer, for as long as someone does.
+pub(crate) fn follow_operator<R: Runtime>(app: &AppHandle<R>) {
+    let Some(mut operator) = app.try_state::<Operated>().map(|operated| operated.watch()) else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while operator.changed().await.is_ok() {
+            let row = operator.borrow_and_update().as_deref().map(OperatorRow::of);
+            set_operator(&app, row);
+        }
+    });
+}
+
+fn set_operator<R: Runtime>(app: &AppHandle<R>, operator: Option<OperatorRow>) {
+    let Some(state) = app.try_state::<NativeState>() else {
+        return;
+    };
+    let is_changed = {
+        let mut inner = state.lock();
+        std::mem::replace(&mut inner.tray.operator, operator.clone()) != operator
     };
     if is_changed {
         refresh(app, Update::Tray);

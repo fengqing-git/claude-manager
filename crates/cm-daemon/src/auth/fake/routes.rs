@@ -9,7 +9,8 @@ use super::session::{self, Caller};
 use super::state::State;
 use super::{
     Shared, accounts, deliveries, developers, feedback, mailbox_proxies, monitoring, options,
-    page_uploads, pages, passkeys, plugins, profile, releases, turnstile, web_sign_in,
+    page_uploads, pages, passkeys, plugin_tokens, plugins, profile, releases, turnstile,
+    web_sign_in,
 };
 use crate::auth::signed::{ManifestPayload, Signed, VERSION};
 use crate::auth::wire::{
@@ -288,6 +289,10 @@ pub(super) fn handle(shared: &Shared, call: &Call) -> Result<Reply, Failure> {
             caller(state, call)?;
             Reply::json(&serde_json::json!({ "open": state.store_open }))
         }
+        (&Method::POST, ["v1", "store", "plugins", _, "token"]) => {
+            caller(state, call)?;
+            plugin_tokens::issue(state)
+        }
 
         (_, segments) if is_route(segments) => {
             Err(Failure::invalid("method not allowed").with_status(StatusCode::METHOD_NOT_ALLOWED))
@@ -348,5 +353,6 @@ fn is_route(segments: &[&str]) -> bool {
             | ["v1", "developer", "me" | "applications"]
             | ["v1", "developer", "applications", "me"]
             | ["v1", "store", "status"]
+            | ["v1", "store", "plugins", _, "token"]
     )
 }

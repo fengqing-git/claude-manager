@@ -23,7 +23,10 @@ mod components;
 mod conversation_index;
 mod conversations;
 mod crew;
+mod crew_agents;
 mod crew_asks;
+mod crew_board;
+mod crew_branches;
 mod crew_dashboard;
 mod crew_diff;
 mod crew_disks;
@@ -34,6 +37,7 @@ mod crew_jobs;
 mod crew_lineup;
 mod crew_overview;
 mod crew_report;
+mod crew_rules;
 mod crew_tasks;
 mod crew_waits;
 mod delivery;
@@ -58,7 +62,9 @@ mod params;
 mod plugin;
 pub mod plugin_api;
 mod plugin_dev;
+mod plugin_grant;
 mod plugin_notice;
+mod plugin_windows;
 mod port_forward;
 mod proxy;
 mod remote;
@@ -162,12 +168,16 @@ pub use crew::{
     CrewGoalState, CrewGoalTarget, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting,
     CrewHandbook, CrewLanding, CrewLandingProblem, CrewLandingState, CrewMember, CrewMemberTarget,
     CrewProblem, CrewProject, CrewProjectTarget, CrewRecordSize, CrewWaitingMessage, CrewWorker,
-    CrewWorkerSignIn, CrewWorkerState, DEFAULT_CREW_OPEN_GOALS, GiveCrewFolder, HoldCrewMember,
-    MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_HANDBOOK_BYTES, MAX_CREW_MEMBERS,
-    MAX_CREW_NAME_CHARS, MAX_CREW_NOTE_CHARS, MAX_CREW_OPEN_GOALS, MAX_CREW_PROJECTS,
-    MAX_CREW_SEATS, MAX_CREW_WAITING_CHARS, MoveCrewMember, NewCrewMember, NewCrewProject,
-    OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
-    UpdateCrewMember, UpdateCrewProject, is_crew_member_id, is_crew_project_id,
+    CrewWorkerSignIn, CrewWorkerState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS,
+    GiveCrewFolder, HoldCrewMember, MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_HANDBOOK_BYTES,
+    MAX_CREW_MEMBERS, MAX_CREW_NAME_CHARS, MAX_CREW_NEWS_MINUTES, MAX_CREW_NOTE_CHARS,
+    MAX_CREW_OPEN_GOALS, MAX_CREW_PROJECTS, MAX_CREW_SEATS, MAX_CREW_WAITING_CHARS, MoveCrewMember,
+    NewCrewMember, NewCrewProject, OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage,
+    StartCrewGoal, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, is_crew_member_id,
+    is_crew_project_id,
+};
+pub use crew_agents::{
+    CrewAgent, CrewAgentState, CrewAgents, MAX_CREW_AGENT_ITEMS, MAX_CREW_AGENT_TITLE_CHARS,
 };
 pub use crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAsk, CrewAskKind, CrewAskTarget, CrewDecision,
@@ -177,6 +187,17 @@ pub use crew_asks::{
     MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPTION_CHARS, MAX_CREW_READ_FOLDERS,
     MIN_CREW_ASK_DUE_MINUTES, MIN_CREW_ASK_OPTIONS,
 };
+pub use crew_board::{
+    CREW_BOARD_TURNS_PER_HOUR, CrewBoard, CrewBoardBudget, CrewBoardChange, CrewBoardFact,
+    CrewBoardFilter, CrewBoardMode, CrewBoardQuery, CrewPassUp, CrewPost, CrewPostFact,
+    CrewPostKind, CrewPostStage, CrewPostTo, CrewPoster, CrewPosterKind, CrewSettleTo,
+    CrewTaskBoard, CrewThread, CrewThreadState, CrewThreadTarget, CrewVerification,
+    CrewVerifyChoice, CrewVerifySkip, CrewVerifyState, DEFAULT_CREW_BOARD_IGNORED,
+    MAX_CREW_BOARD_IGNORED, MAX_CREW_BOARD_PAGE, MAX_CREW_BOARD_POSTS, MAX_CREW_OPEN_QUESTIONS,
+    MAX_CREW_POST_CHARS, MAX_CREW_POST_NAMED, MAX_CREW_POST_PATHS, MAX_CREW_POST_RECIPIENTS,
+    MAX_CREW_POSTS_PER_HOUR, MAX_CREW_THREAD_MEMBER_POSTS, PostCrewBoard, SettleCrewThread,
+};
+pub use crew_branches::{CrewBranches, CrewBranchesQuery, MAX_CREW_BRANCHES};
 pub use crew_dashboard::{
     CREW_METRIC_DAYS, CrewDashboard, CrewDashboardProblem, CrewDashboardProblemKind,
     CrewDashboardQuery, CrewDashboardStatus, CrewMetric, CrewMetricBetter, CrewMetricDay,
@@ -190,10 +211,10 @@ pub use crew_diff::{
 pub use crew_disks::{CrewDisk, MAX_CREW_DISKS};
 pub use crew_flow::{CrewBranchHealth, CrewBranchState, CrewFlow, CrewFlowStage, CrewFlowStep};
 pub use crew_handin::{
-    ChangeCrewHandIn, CrewHandIn, CrewHandInCommands, CrewHandInState, CrewHandInStep,
-    CrewWorktreeEntry, CrewWorktreeState, CrewWorktrees, MAX_CREW_COMMAND_CHARS,
-    MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_WORKTREES,
-    RemoveCrewWorktree,
+    ChangeCrewHandIn, CrewClearedWorktrees, CrewHandIn, CrewHandInCommands, CrewHandInState,
+    CrewHandInStep, CrewKeptWorktree, CrewWorktreeEntry, CrewWorktreeState, CrewWorktreeStays,
+    CrewWorktrees, MAX_CREW_COMMAND_CHARS, MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_HAND_IN_RETURNS,
+    MAX_CREW_SPARE_WORKTREES, MAX_CREW_WORKTREES, RemoveCrewWorktree,
 };
 pub use crew_handover::{
     CrewHandover, CrewHandoverAnswer, CrewHandoverMerge, CrewHandoverNote, CrewHandoverPlan,
@@ -218,26 +239,32 @@ pub use crew_overview::{
 };
 pub use crew_report::{
     CrewReportCard, CrewReview, CrewReviewComment, CrewStanding, CrewVerdict,
-    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE,
+    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE, MAX_CREW_EVIDENCE_CHARS,
     MAX_CREW_REPORT_LINE_CHARS, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_REVIEW_ROUNDS,
     SendBackCrewReview,
+};
+pub use crew_rules::{
+    ApproveCrewCommands, CrewApprovalTarget, CrewApprovedScript, CrewCommandScript,
+    CrewCommandScriptQuery, CrewRule, CrewRuleDecision, CrewRuleHit, CrewRuleHitsQuery,
+    CrewRuleKind, CrewRuleState, CrewScript, CrewScriptChange, DecideCrewRule, MAX_CREW_APPROVALS,
+    MAX_CREW_RULE_CHARS, MAX_CREW_RULE_HITS, MAX_CREW_RULES, MAX_CREW_SCRIPT_BYTES,
 };
 pub use crew_tasks::CrewTaskResult;
 pub use crew_tasks::{
     AnswerCrewTask, CloseCrewTask, CrewActivity, CrewActivityKind, CrewAdvice, CrewChanges,
     CrewClosed, CrewClosedHow, CrewDelivery, CrewEvent, CrewEventKind, CrewMerge, CrewMergeResult,
     CrewNext, CrewOldWorktree, CrewOldWorktrees, CrewOutcome, CrewPassedOn, CrewQuestion,
-    CrewQuestionKind, CrewQuestionTo, CrewSent, CrewShortage, CrewSpeaker, CrewStop, CrewStopCause,
-    CrewStopReason, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskState, CrewTaskTarget,
-    CrewTasksQuery, CrewWait, CrewWaitReason, CrewWiderFolder, CrewWorkspace,
+    CrewQuestionKind, CrewQuestionReminder, CrewQuestionTo, CrewSent, CrewShortage, CrewSpeaker,
+    CrewStop, CrewStopCause, CrewStopReason, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskState,
+    CrewTaskTarget, CrewTasksQuery, CrewWait, CrewWaitReason, CrewWiderFolder, CrewWorkspace,
     MAX_CREW_MESSAGE_BYTES, MAX_CREW_REPORT_CHARS, MAX_CREW_SPEC_BYTES, MAX_CREW_START,
     MAX_CREW_TASK_PAGE, MAX_CREW_TITLE_CHARS, MergeCrewTasks, MoveCrewTask, SendCrewTask,
     is_crew_task_id,
 };
 pub use crew_waits::{
-    CrewCondition, CrewWatch, CrewWatchState, CrewWatchTarget, DEFAULT_CREW_WATCH_HOURS,
-    MAX_CREW_WATCH_FILES, MAX_CREW_WATCH_HOURS, MAX_CREW_WATCH_NOTE_CHARS,
-    MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES,
+    CrewCondition, CrewWatch, CrewWatchState, CrewWatchTarget, DEFAULT_CREW_WATCH_EVERY_MINUTES,
+    DEFAULT_CREW_WATCH_HOURS, DEFAULT_CREW_WATCHES, MAX_CREW_WATCH_FILES, MAX_CREW_WATCH_HOURS,
+    MAX_CREW_WATCH_NOTE_CHARS, MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES, MIN_CREW_WATCHES,
 };
 pub use delivery::{DeliveryState, DeliveryUpdate};
 pub use desktop_app::{
@@ -307,9 +334,19 @@ pub use plugin_dev::{
     MAX_DEV_LOG_LINES, MAX_PLUGIN_USAGE_EVENTS, PluginDenial, PluginEventSeen, PluginMethodUsage,
     PluginResources, PluginRestart, PluginUsage, RemoveDevPlugin, SetDevAutoReload, SetDevMode,
 };
+pub use plugin_grant::{
+    AnswerPluginGrant, MAX_GRANT_PEER_DETAIL_CHARS, MAX_GRANT_PEER_LABEL_CHARS,
+    MAX_PLUGIN_GRANT_LOG, PLUGIN_GRANT_LOG, PluginGrant, PluginGrantEnd, PluginGrantLogQuery,
+    PluginGrantRecord, PluginGrantRefusal, PluginGrantState, PluginGrantTarget, PluginGrants,
+    PluginGrantsChanged,
+};
 pub use plugin_notice::{
     MAX_PLUGIN_NAME_CHARS, MAX_PLUGIN_NOTICE_BODY_CHARS, MAX_PLUGIN_NOTICE_TITLE_CHARS,
     PluginNotice,
+};
+pub use plugin_windows::{
+    ClosedFloatingWindow, FloatingCorner, FloatingWindow, FloatingWindowEnd, LinkedWindow,
+    LinkedWindowTarget, PluginWindows,
 };
 pub use port_forward::{
     NewPortForward, PortForward, PortForwardState, PortForwardTarget, PortInterface,

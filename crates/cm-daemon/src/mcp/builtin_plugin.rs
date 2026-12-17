@@ -313,7 +313,7 @@ impl builtin_rpc::Tools for Session {
         Value::Array(lock(&self.offered).iter().map(Tool::definition).collect())
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: builtin_rpc::Progress) -> Value {
         let plugins = &self.tools.plugins;
         if plugins.offer(&self.id, self.instance).is_none() {
             return self.sorry(

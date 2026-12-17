@@ -1,0 +1,62 @@
+/*
+ * A linked window's own strip, above everything a page can show: pages start below it, and
+ * dialogs, menus and notifications pass under it. Always tinted and never see-through, so it
+ * stands out from the window it names on any appearance or wallpaper.
+ */
+.strip {
+  position: relative;
+  z-index: var(--z-window);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: var(--window-top);
+  padding-inline: 96px 10px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-accent) 30%, transparent);
+  /* The window's preview buttons, centered in the strip. */
+  --lights-top: 13px;
+}
+
+/* Windows has its buttons at the other end. */
+:global(:root[data-platform="windows"]) .strip {
+  padding-inline: 14px 150px;
+}
+
+/* The words belong to the title bar: a press on them drags the window. */
+.icon,
+.text > * {
+  pointer-events: none;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Whose computer it is stays whole for as long as it can, and leaves the plugin's name room. */
+.by {
+  flex: 0 1000 auto;
+  overflow: hidden;
+  min-width: 12em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.end {
+  --button-fill: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  --button-fill-hover: var(--color-surface);
+  --button-fill-pressed: color-mix(in srgb, var(--color-surface) 50%, transparent);
+  --button-edge: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+@media (prefers-contrast: more) {
+  .strip {
+    box-shadow: inset 0 -2px 0 var(--color-accent);
+  }
+}

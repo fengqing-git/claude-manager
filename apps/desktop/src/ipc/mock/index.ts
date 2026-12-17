@@ -33,11 +33,13 @@ import { MockEngines } from './engines';
 import { feedbackHandlers } from './feedback';
 import { createInitialState, ids } from './fixtures';
 import { folderHandlers } from './folderHandlers';
+import { grantsFromUrl, MockGrants } from './grants';
 import { createMockHost, type MockHost } from './host';
 import { hostUsageHandlers } from './hostUsage';
 import { instanceHandlers } from './instanceHandlers';
 import { instructionHandlers } from './instructions';
 import { Lifecycle } from './lifecycle';
+import { linkedWindowFromUrl } from './linkedWindow';
 import { tailLogs } from './logs';
 import { mcpHandlers } from './mcp';
 import { MockPhoneChats, phoneChatFromUrl } from './phoneChats';
@@ -244,6 +246,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const store = new MockStore(runtime, plugins, community, storeFlags);
   const system = systemHandlers(runtime, lifecycle, () => chatHosts.removeAccount(null));
   const voice = new MockVoice(runtime);
+  const grants = new MockGrants(runtime, grantsFromUrl());
   const handlers = {
     ...chatHosts.handlers(),
     ...archives.handlers(),
@@ -287,6 +290,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...chatHelloHandlers(),
     ...tabChats.handlers(),
     ...plugins.handlers(),
+    ...grants.handlers(),
     ...developer.handlers(),
     ...developerAccount.handlers(),
     ...community.handlers(),
@@ -356,6 +360,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     moveToApplications: () => location.move(),
     launchBlocked: () => location.launchBlocked(),
     launchBlockedService: () => location.launchBlockedService(),
+    linkedWindow: linkedWindowFromUrl,
   });
   const desktopApp = new MockDesktopApp(
     runtime,
@@ -381,6 +386,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     tabChats,
     engines,
     phoneTerminals,
+    grants,
   );
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));

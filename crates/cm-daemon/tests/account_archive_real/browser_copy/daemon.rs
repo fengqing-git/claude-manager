@@ -54,7 +54,7 @@ impl Running {
                     ssh: None,
                 },
                 endpoints: Endpoints::unchecked(),
-                open_app: Arc::new(|_| Ok(())),
+                open_app: Arc::new(|_, _| Ok(())),
                 guest_browser: cm_daemon::GuestBrowserChoice::Never,
             },
             lock,

@@ -117,12 +117,20 @@ export const queryKeys = {
     ['crewMemberImage', project, member, version] as const,
   crewOldWorktrees: (project: string) => ['crewOldWorktrees', project] as const,
   crewHandbook: (project: string) => ['crewHandbook', project] as const,
+  /** The local branches a goal of the folder may start from; read again as it is opened. */
+  crewBranches: (project: string, folder: string | null) =>
+    ['crewBranches', project, folder] as const,
   crewLineups: (project: string) => ['crewLineups', project] as const,
   /** What waits for the person; `crew.inbox` keeps it current. */
   crewInbox: (project: string) => ['crewInbox', project] as const,
   crewDigest: (project: string, day: string) => ['crewDigest', project, day] as const,
   /** A goal's flow into the work branch; read again when its counts or the inbox change. */
   crewFlow: (project: string, goal: string) => ['crewFlow', project, goal] as const,
+  /** A goal's board, by filter, in pages; `crew.board` keeps the threads current. */
+  crewBoard: (goal: string, kind: string, member: string) =>
+    ['crewBoard', goal, kind, member] as const,
+  /** One thread of a board; `crew.board` keeps it current. */
+  crewThread: (thread: string) => ['crewThread', thread] as const,
   crewDecisions: (project: string, goal: string | null, text: string) =>
     ['crewDecisions', project, goal, text] as const,
   /** Watches and members' waits; `crew.watch` keeps them current. */
@@ -139,6 +147,14 @@ export const queryKeys = {
   crewWorktrees: (project: string) => ['crewWorktrees', project] as const,
   /** A task's changes; `path` is '' for the list of files. */
   crewTaskDiff: (task: string, path: string) => ['crewTaskDiff', task, path] as const,
+  /** The script an open question's command runs, as read when it was asked: it never changes. */
+  crewCommandScript: (task: string, question: string) =>
+    ['crewCommandScript', task, question] as const,
+  /**
+   * What a goal's rules let through, read again as it is shown; `seen`, the newest the goal's
+   * rules tell of, reads it again when a rule lets one more through.
+   */
+  crewRuleHits: (goal: string, seen = '') => ['crewRuleHits', goal, seen] as const,
   crewPause: ['crewPause'] as const,
   agentOptions: (kind: string, program: string, codexHome = '') =>
     ['agentOptions', kind, program, codexHome] as const,

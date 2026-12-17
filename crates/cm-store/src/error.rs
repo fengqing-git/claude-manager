@@ -9,6 +9,14 @@ pub enum StoreError {
     Sqlite(#[from] rusqlite::Error),
     #[error("could not upgrade the database")]
     Migration(#[from] rusqlite_migration::Error),
+    #[error("could not upgrade the database a test build of {of} left at schema {version}")]
+    TestBuild {
+        /// What the build was a test of, such as the crew board.
+        of: &'static str,
+        version: usize,
+        #[source]
+        source: rusqlite_migration::Error,
+    },
     #[error("the database uses schema {found}, newer than the supported {supported}")]
     TooNew { found: usize, supported: usize },
     #[error("could not back up the database to {path}")]

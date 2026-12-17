@@ -9,6 +9,7 @@ use cm_proto::{PreferencesPatch, ResourcesPatch, TerminalPatch};
 use crate::app::{App, Failure};
 use crate::cli::ConfigCommand;
 use crate::i18n::Texts;
+use crate::output::print_json;
 use crate::units::{format_mebibytes, parse_gibibytes, parse_mebibytes};
 
 const KEYS: &[&str] = &[
@@ -31,8 +32,12 @@ const KEYS: &[&str] = &[
 
 pub(crate) async fn run(app: &mut App, command: ConfigCommand) -> Result<i32, Failure> {
     match command {
-        ConfigCommand::List => {
+        ConfigCommand::List { json } => {
             let preferences = app.call::<method::PrefsGet>(()).await?;
+            if json {
+                print_json(&preferences)?;
+                return Ok(0);
+            }
             for key in KEYS {
                 println!(
                     "{key} = {}",

@@ -2,7 +2,8 @@
 //! against it.
 //!
 //! The binary never starts a daemon of its own here (`CM_DAEMON_BIN` points nowhere). Project
-//! folders live in Cargo's target folder because shared folders must be under `/Users`.
+//! folders live in the system's temporary folder rather than the checkout: a Claude Manager that
+//! runs meanwhile and shares the checkout guards what is in it too.
 #![cfg(unix)]
 #![allow(dead_code, clippy::unwrap_used)]
 
@@ -75,7 +76,7 @@ impl TestDaemon {
             },
             endpoints,
             // Nothing in a test opens an app on the Mac.
-            open_app: Arc::new(|_| Ok(())),
+            open_app: Arc::new(|_, _| Ok(())),
             guest_browser: cm_daemon::GuestBrowserChoice::Always,
         };
         let shutdown = CancellationToken::new();
@@ -196,7 +197,7 @@ pub fn cm_binary() -> PathBuf {
 pub fn project_dir() -> TempDir {
     tempfile::Builder::new()
         .prefix("project")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .tempdir()
         .unwrap()
 }
 

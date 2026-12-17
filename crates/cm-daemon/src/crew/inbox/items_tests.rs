@@ -40,6 +40,7 @@ fn member() -> CrewMember {
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
         held_by: None,
+        is_verifier: false,
     }
 }
 
@@ -85,6 +86,11 @@ fn state(goals: &[&str], tasks: Vec<Task>, ask_before_landing: bool) -> State {
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: 12,
+                board: cm_proto::CrewBoardMode::On,
+                board_ignored: Vec::new(),
+                default_verifier: None,
+                news_minutes: 5,
+                max_watches: 32,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },
@@ -120,6 +126,8 @@ fn asking(id: &str, to: CrewQuestionTo, command: Option<&str>) -> Task {
         kind: None,
         summary: None,
         passed_on: None,
+        reminded: None,
+        script: None,
     });
     task
 }
@@ -136,6 +144,7 @@ fn trouble(state: &mut State, problem: CrewProblem) {
     let worker = Worker {
         kind: Kind::Unavailable {
             problem,
+            since: jiff::Timestamp::now(),
             check_at: Instant::now(),
             wait: std::time::Duration::from_secs(60),
             is_seen_ended: false,

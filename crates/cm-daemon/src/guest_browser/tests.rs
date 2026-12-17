@@ -42,7 +42,7 @@ async fn clients_hear_of_a_change_once() {
     let logins = Logins::new(
         events.clone(),
         cm_model::Profile::Dev,
-        std::sync::Arc::new(|_| Ok(())),
+        std::sync::Arc::new(|_, _| Ok(())),
     );
     let browser = GuestBrowser::new(events, logins, GuestBrowserChoice::Server, false);
     assert!(!browser.is_active());

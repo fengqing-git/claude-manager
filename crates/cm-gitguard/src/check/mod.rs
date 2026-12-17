@@ -3,9 +3,12 @@
 //! otherwise anything new or changed that git would act on dangerously is taken out.
 
 pub(crate) mod approve;
+mod bases;
 mod config;
 mod hooks;
 mod links;
+pub(crate) mod outside;
+mod reach;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::fmt::Display;
@@ -28,9 +31,21 @@ use crate::rules::Context;
 use crate::store::Store;
 
 pub(crate) use self::links::Found;
+use self::outside::Route;
+pub(crate) use self::outside::check_outside;
 
 /// How deep `include.path` may nest, as in git.
 const MAX_INCLUDE_DEPTH: usize = 10;
+
+/// What a guarded path outside git folders belongs to: what is checked again when it
+/// changes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Owner {
+    /// A git folder, or a pointer leading out of its folder.
+    Repo(PathBuf),
+    /// The user's global configuration.
+    Global,
+}
 
 /// Everything a check reads and changes, for one folder.
 pub(crate) struct Env<'a> {
@@ -44,8 +59,21 @@ pub(crate) struct Env<'a> {
     pub(crate) quarantine: &'a mut Quarantine,
     pub(crate) store: &'a Store,
     pub(crate) reports: &'a mut Vec<Report>,
-    /// Guarded paths outside git folders, and the git folders they belong to.
-    pub(crate) extras: &'a mut BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// Guarded paths outside git folders, and what they belong to.
+    pub(crate) extras: &'a mut BTreeMap<PathBuf, BTreeSet<Owner>>,
+    /// Paths in each git folder's configuration that start outside shared folders, and where
+    /// they led: leading elsewhere means checking the git folder again.
+    pub(crate) routes: &'a mut BTreeMap<PathBuf, Vec<Route>>,
+    /// What pointers leading out of every guarded folder send git back to.
+    pub(crate) outside: &'a mut outside::Registry,
+    /// Every place each git folder's hooks may run from, as seen while the folder is
+    /// guarded (see the `bases` module).
+    pub(crate) hook_bases: &'a mut BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// Every guarded folder.
+    pub(crate) shared: &'a [PathBuf],
+    /// Relative `core.hooksPath` values in the user's global configuration, each with the
+    /// file naming it: every repository's hooks may run from there.
+    pub(crate) global_hooks: &'a [(Vec<u8>, PathBuf)],
     pub(crate) pass: &'a mut Pass,
     pub(crate) is_changed: bool,
 }
@@ -55,7 +83,7 @@ pub(crate) struct Env<'a> {
 pub(crate) struct Pass {
     /// Files and folders already checked, so each is checked once.
     pub(crate) checked: HashSet<PathBuf>,
-    /// Paths whose baselines were set; the rest are gone after a whole walk.
+    /// Paths whose baselines were set or still hold; the rest are gone after a whole walk.
     pub(crate) touched: HashSet<PathBuf>,
 }
 
@@ -103,9 +131,26 @@ impl Env<'_> {
         }
     }
 
-    pub(crate) fn add_extra(&mut self, path: &Path, owner: &Path) {
+    /// What is at `path` still matches its baseline, which a whole walk then keeps.
+    pub(crate) fn keep(&mut self, path: &Path) {
+        self.pass.touched.insert(path.to_owned());
+    }
+
+    pub(crate) fn add_extra(&mut self, path: &Path, owner: &Owner) {
         let owners = self.extras.entry(path.to_owned()).or_default();
-        owners.insert(owner.to_owned());
+        owners.insert(owner.clone());
+    }
+
+    /// Where `path` leads once links outside shared folders are followed, as git follows
+    /// them. Unless it starts in a shared folder, the way there is kept in `routes`.
+    fn follow(&self, path: &Path, routes: &mut Vec<Route>) -> PathBuf {
+        let route = Route::outside(path.to_owned(), self.shared);
+        let leads_to = route.leads_to.clone();
+        let is_shared = self.shared.iter().any(|root| paths::is_inside(path, root));
+        if !is_shared && !routes.contains(&route) {
+            routes.push(route);
+        }
+        leads_to
     }
 
     pub(crate) fn failed(&mut self, repo: &Path, path: &Path, detail: &dyn Display) {
@@ -198,13 +243,14 @@ pub(crate) fn check_dotgit(env: &mut Env<'_>, path: &Path) {
     }
 }
 
-/// Checks a git folder: its configuration and what that pulls in, its hooks, and the file
-/// that points a linked worktree at the common folder.
+/// Checks a git folder: its configuration and what that pulls in, its hooks (wherever git
+/// may run them from), and the file that points a linked worktree at the common folder.
 pub(crate) fn check_gitdir(env: &mut Env<'_>, gitdir: &Path) {
     if !paths::is_inside(gitdir, env.folder) || !env.pass.checked.insert(gitdir.to_owned()) {
         return;
     }
     let layout = repo::layout(gitdir);
+    let owner = Owner::Repo(gitdir.to_owned());
     let context = Context {
         gitdir: Some(gitdir),
         folder: env.folder,
@@ -212,48 +258,78 @@ pub(crate) fn check_gitdir(env: &mut Env<'_>, gitdir: &Path) {
     };
     let mut approved: Vec<Approved> = Vec::new();
     let mut files = Vec::new();
+    // Every configuration file git reads for this folder.
+    let mut read = Vec::new();
+    let mut routes = Vec::new();
     if layout.is_linked {
-        if let Some(common) = links::check_commondir(env, gitdir, &layout.repo)
-            && let Some(Baseline::Config {
+        if let Some(common) = links::check_commondir(env, gitdir, &layout.repo) {
+            let common_config = common.join("config");
+            if let Some(Baseline::Config {
                 approved: common_approved,
                 ..
-            }) = env.baseline(&common.join("config"))
-        {
-            // The common configuration's hooks folder applies here, relative to this tree.
-            approved.extend(common_approved.iter().cloned());
+            }) = env.baseline(&common_config)
+            {
+                // The common configuration's hooks folder applies here, relative to this tree.
+                approved.extend(common_approved.iter().cloned());
+            }
+            read.push(common_config);
         }
     } else {
         files.push(gitdir.join("config"));
-        hooks::check(env, &gitdir.join("hooks"), &layout.repo, gitdir);
+        hooks::check(env, &gitdir.join("hooks"), &layout.repo, &owner);
     }
     files.push(gitdir.join("config.worktree"));
-    let mut queue: VecDeque<(PathBuf, usize)> = files.into_iter().map(|file| (file, 0)).collect();
-    while let Some((file, depth)) = queue.pop_front() {
-        let found = config::check(env, &file, &layout.repo, &context);
+    // Each file as git names it (a relative include starts there, links or not), where it
+    // is, and how deeply it is included.
+    let mut queue: VecDeque<(PathBuf, PathBuf, usize)> = files
+        .into_iter()
+        .map(|file| (file.clone(), file, 0))
+        .collect();
+    while let Some((named, file, depth)) = queue.pop_front() {
+        let found = config::check(env, &file, &layout.repo, &context, &owner);
         if depth < MAX_INCLUDE_DEPTH {
-            for target in include_targets(&found, &file, env.home) {
-                if paths::is_inside(&target, env.folder) {
-                    env.add_extra(&target, gitdir);
-                    queue.push_back((target, depth + 1));
+            for target in include_targets(&found, &named, env.home) {
+                let leads_to = env.follow(&target, &mut routes);
+                if paths::is_inside(&leads_to, env.folder) {
+                    env.add_extra(&leads_to, &owner);
+                    queue.push_back((target, leads_to, depth + 1));
                 }
             }
         }
         approved.extend(found);
+        read.push(file);
     }
-    for value in hooks_paths(&approved) {
-        let Some(dir) = expand_path(&value, &layout.hook_base, env.home) else {
-            continue;
-        };
-        let dir = paths::normalize(&dir);
-        if paths::is_inside(&dir, env.folder) {
-            env.add_extra(&dir, gitdir);
-            hooks::check(env, &dir, &layout.repo, gitdir);
+    let starts = bases::of(env, gitdir, &layout, &read);
+    let home = env.home;
+    let values: Vec<Vec<u8>> = hooks_paths(&approved)
+        .into_iter()
+        .chain(env.global_hooks.iter().map(|(value, _)| value.clone()))
+        .collect();
+    for value in values {
+        let dirs: Vec<PathBuf> = starts
+            .iter()
+            .filter_map(|base| expand_path(&value, base, home))
+            .map(|dir| paths::normalize(&dir))
+            .chain(bases::from_git_folder(gitdir, &value, home))
+            .collect();
+        for dir in dirs {
+            let dir = env.follow(&dir, &mut routes);
+            if paths::is_inside(&dir, env.folder) {
+                env.add_extra(&dir, &owner);
+                hooks::check(env, &dir, &layout.repo, &owner);
+            }
         }
+    }
+    if routes.is_empty() {
+        env.routes.remove(gitdir);
+    } else {
+        env.routes.insert(gitdir.to_owned(), routes);
     }
 }
 
-/// Configuration and hooks that the user's global git configuration keeps inside this
-/// folder: they apply to every repository, so they are guarded too.
+/// The user's global configuration files, what they include, and the hooks folders they
+/// name, where they are in this folder: they apply to every repository, so they are guarded
+/// too.
 pub(crate) fn check_global(env: &mut Env<'_>, global: &crate::global::GlobalPaths) {
     let context = Context {
         gitdir: None,
@@ -262,14 +338,14 @@ pub(crate) fn check_global(env: &mut Env<'_>, global: &crate::global::GlobalPath
     };
     for (file, source) in &global.config_files {
         if paths::is_inside(file, env.folder) {
-            env.add_extra(file, source);
-            config::check(env, file, source, &context);
+            env.add_extra(file, &Owner::Global);
+            config::check(env, file, source, &context, &Owner::Global);
         }
     }
     for (dir, source) in &global.hooks_dirs {
         if paths::is_inside(dir, env.folder) {
-            env.add_extra(dir, source);
-            hooks::check(env, dir, source, source);
+            env.add_extra(dir, &Owner::Global);
+            hooks::check(env, dir, source, &Owner::Global);
         }
     }
 }

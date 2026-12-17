@@ -5,14 +5,20 @@
 //! A task that waits has `Live::hold` set, and the scheduler holds it while it is; a transition
 //! out of `waiting` clears it.
 
+mod answer;
 mod check;
 mod condition;
 mod hold;
+mod met;
 pub(in crate::crew) mod paths;
 mod prepare;
 #[cfg(all(test, unix))]
 mod races;
-mod roots;
+mod repeat;
+#[cfg(all(test, unix))]
+mod repeat_tests;
+pub(in crate::crew) mod roots;
+mod send;
 #[cfg(all(test, unix))]
 mod tests;
 mod tools;
@@ -26,6 +32,7 @@ use serde::Deserialize;
 use self::check::ReadTo;
 use self::condition::Fields;
 pub(in crate::crew) use self::condition::words as condition_words;
+use self::send::ThenSendArgs;
 use super::Crew;
 use super::directory::project_not_found;
 
@@ -45,16 +52,44 @@ pub(super) enum Canceller<'a> {
     Plugin(&'a str),
 }
 
+impl<'a> Canceller<'a> {
+    /// `by`; `who` is the plugin's name as [`crate::plugins::said::who`] gives it.
+    pub(super) fn of(by: &super::actions::By, who: Option<&'a str>) -> Self {
+        match (by, who) {
+            (_, Some(who)) => Self::Plugin(who),
+            (super::actions::By::Lead, None) => Self::Pilot,
+            (_, None) => Self::Person,
+        }
+    }
+
+    /// What the ended watch says of it.
+    pub(super) fn why(self) -> String {
+        match self {
+            Self::Pilot => CANCELLED_BY_LEAD.to_owned(),
+            Self::Person => CANCELLED_BY_PERSON.to_owned(),
+            Self::Plugin(who) => format!("{who} cancelled it"),
+        }
+    }
+}
+
 /// What the waits keep while the daemon lives.
 #[derive(Default)]
 pub(super) struct Waits {
     /// How far each watched log was read, by watch.
     read: Mutex<HashMap<String, ReadTo>>,
+    /// Answers' waits: when each was last looked at, and the milliseconds it had left then.
+    answer_left: Mutex<HashMap<String, (jiff::Timestamp, i64)>>,
 }
 
 impl Waits {
     fn read(&self) -> MutexGuard<'_, HashMap<String, ReadTo>> {
         self.read.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn answer_left(&self) -> MutexGuard<'_, HashMap<String, (jiff::Timestamp, i64)>> {
+        self.answer_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -65,9 +100,11 @@ pub(super) struct WatchArgs {
     /// `add` (the default), `list` or `cancel`.
     #[serde(default)]
     pub(super) op: Option<String>,
-    /// With `cancel`.
+    /// With `cancel`: one, or several in `ids`.
     #[serde(default)]
     pub(super) id: Option<String>,
+    #[serde(default)]
+    pub(super) ids: Vec<String>,
     #[serde(default)]
     pub(super) label: Option<String>,
     /// RFC 3339.
@@ -91,6 +128,14 @@ pub(super) struct WatchArgs {
     /// Until it is given up on.
     #[serde(default)]
     pub(super) hours: Option<u32>,
+    /// A file, files or a log: it goes on after it holds, told at most every `every_minutes`.
+    #[serde(default)]
+    pub(super) repeat: bool,
+    #[serde(default)]
+    pub(super) every_minutes: Option<u32>,
+    /// Sent to a task of the goal, as the lead's words, each time it holds.
+    #[serde(default)]
+    pub(super) then_send: Option<ThenSendArgs>,
 }
 
 /// A member's `wait`. Exactly one condition.
@@ -119,6 +164,10 @@ pub(super) struct WaitArgs {
     /// What it will do then.
     #[serde(default)]
     pub(super) note: Option<String>,
+    /// The answer to one of its own board questions: the question's post or thread id
+    /// (`docs/crew-board.md`〈等回覆〉). Alone, or with `hours` and `note`.
+    #[serde(default)]
+    pub(in crate::crew) answer: Option<String>,
 }
 
 impl Crew {
@@ -148,18 +197,12 @@ impl Crew {
     ) -> Result<CrewWatch, ApiError> {
         let record = self.watch_record(watch).await?;
         let who = by.plugin().map(crate::plugins::said::who);
-        let why = match &who {
-            Some(who) => format!("{who} cancelled it"),
-            None => CANCELLED_BY_PERSON.to_owned(),
-        };
+        let canceller = Canceller::of(by, who.as_deref());
+        let why = canceller.why();
         let ended = self
             .end_watch(&record.id, CrewWatchState::Cancelled, Some(&why))
             .await
             .ok_or_else(ended_already)?;
-        let canceller = match &who {
-            Some(who) => Canceller::Plugin(who),
-            None => Canceller::Person,
-        };
         self.tell_cancelled(&ended, &why, canceller).await;
         Ok(ended)
     }

@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 
 use super::avatar;
 use super::client::{Answer, Call, Http, decode};
-use super::errors::{self, ServerError};
+use super::errors::{self, Failed, ServerError};
 use super::exchange::{Exchange, access_deadline};
 use super::sealed::{self, Outbox, SavedState};
 use super::session::{SessionStore, StoredSession};
@@ -247,13 +247,20 @@ impl Remote {
     /// As [`Self::authed_answer`], keeping the server's own error code and parameters for
     /// callers that act on codes clients never see.
     pub(super) async fn authed_detailed(&self, call: Call) -> Result<Answer, super::Refusal> {
-        let token = self.access(None).await.map_err(super::Refusal::local)?;
+        self.authed_whole(call)
+            .await
+            .map_err(|failed| match failed {
+                Failed::Unsent(error) => super::Refusal::local(error),
+                Failed::Server(error) => super::Refusal::from_server(&error),
+            })
+    }
+
+    /// As [`Self::authed_answer`], with all the server said when it refused.
+    pub(super) async fn authed_whole(&self, call: Call) -> Result<Answer, Failed> {
+        let token = self.access(None).await.map_err(Failed::Unsent)?;
         let mut result = self.http.send(&call, Some(&token)).await;
         if result.as_ref().is_err_and(|error| error.is("unauthorized")) {
-            let fresh = self
-                .access(Some(&token))
-                .await
-                .map_err(super::Refusal::local)?;
+            let fresh = self.access(Some(&token)).await.map_err(Failed::Unsent)?;
             result = self.http.send(&call, Some(&fresh)).await;
         }
         self.observe(&result);
@@ -262,7 +269,7 @@ impl Remote {
         {
             self.end_session(error).await;
         }
-        result.map_err(|error| super::Refusal::from_server(&error))
+        result.map_err(Failed::Server)
     }
 
     /// A download on behalf of whoever is signed in, its body still to be read.

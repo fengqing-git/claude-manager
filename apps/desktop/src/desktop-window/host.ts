@@ -24,6 +24,8 @@ export interface DesktopHost extends InputHost {
   title(): Promise<string | null>;
   /** The folder picker's calls, while the shell has one open in this window. */
   readonly picker: PickerHost;
+  /** 「斷開」: ends the session someone else operates this computer in. */
+  endSession(grant: string): Promise<void>;
 }
 
 export function createTauriHost(): DesktopHost {
@@ -64,6 +66,7 @@ export function createTauriHost(): DesktopHost {
         .title()
         .catch(() => null),
     picker: createTauriPicker(),
+    endSession: (grant) => invoke('desktop_end_grant', { grant }),
   };
 }
 

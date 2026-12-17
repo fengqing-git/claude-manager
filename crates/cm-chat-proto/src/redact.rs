@@ -129,6 +129,7 @@ impl ItemBody {
                     is_worktree,
                     session,
                     refusal,
+                    limit,
                     ..
                 } = &mut card.ask
                 {
@@ -136,6 +137,7 @@ impl ItemBody {
                     *is_worktree = false;
                     *session = None;
                     *refusal = None;
+                    *limit = None;
                 }
             }
             _ => {}

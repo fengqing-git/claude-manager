@@ -3,7 +3,7 @@
 //! or a second launch. Showing and hiding run on the main thread, where the Dock icon follows
 //! them (`dock`).
 
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Manager, Runtime, UserAttentionType, WebviewWindow, WindowEvent};
 
 use crate::{dock, lifecycle};
 
@@ -21,6 +21,7 @@ pub(crate) fn show<R: Runtime>(app: &AppHandle<R>) {
             return;
         };
         dock::before_show(app);
+        lifecycle::shown(app);
         if let Err(error) = window.show() {
             tracing::warn!(%error, "could not show the window");
         }
@@ -42,6 +43,7 @@ pub(crate) fn reveal_now<R: Runtime>(app: &AppHandle<R>) {
             return;
         };
         dock::before_show(app);
+        lifecycle::shown(app);
         let shown = window
             .unminimize()
             .and_then(|()| window.show())
@@ -49,7 +51,23 @@ pub(crate) fn reveal_now<R: Runtime>(app: &AppHandle<R>) {
         if let Err(error) = shown {
             tracing::warn!(%error, "could not show the window");
         }
+        // Windows keeps an app a background program opened from taking the focus: the window is
+        // seen all the same, and its taskbar button flashes.
+        #[cfg(windows)]
+        if !crate::focus::has_focus(&window.as_ref().window()) {
+            crate::on_top::windows::raise(&window);
+            ask_for_attention(app);
+        }
     });
+}
+
+/// One bounce of the Dock icon, or a flash of the taskbar button.
+pub(crate) fn ask_for_attention<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = main_window(app)
+        && let Err(error) = window.request_user_attention(Some(UserAttentionType::Informational))
+    {
+        tracing::debug!(%error, "could not ask for attention");
+    }
 }
 
 /// Runs `task` on the main thread: at once there, else next in its queue.

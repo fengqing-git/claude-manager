@@ -53,6 +53,14 @@ pub fn spawn_std_child(command: &mut std::process::Command) -> io::Result<std::p
     spawn_std_with(command, Inventory::new())
 }
 
+/// [`spawn_std_child`] for another program of the app's own, which ends by itself when its
+/// standard input does. What it opens in turn, such as a browser, outlives it; only Windows has
+/// to be told so.
+pub fn spawn_own_program(command: &mut std::process::Command) -> io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    spawn_std_child(command.process_group(0))
+}
+
 /// Runs `command` to completion through [`spawn_std_child`], collecting its output like
 /// `Command::output`. Blocking.
 pub fn std_child_output(command: &mut std::process::Command) -> io::Result<std::process::Output> {

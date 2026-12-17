@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use cm_chat::translate::SubSessionOutcome;
 use cm_chat::wire::{BridgeCommand, Decision};
-use cm_chat_proto::SubSessionRefusal;
 use serde_json::{Map, Value};
 
 use super::model::{Report, TurnOutcome};
+use super::refusal::Refused;
 use super::{SubSessions, delivery, family};
 use crate::chat::service::Live;
 
@@ -21,7 +21,7 @@ pub(super) enum Came {
     },
     Skipped,
     Refused {
-        refusal: SubSessionRefusal,
+        refused: Refused,
         words: String,
     },
 }
@@ -35,6 +35,7 @@ pub(super) async fn answer_card(live: &Live, bridge: &str, came: Came) {
                 is_started: true,
                 session: Some(session),
                 refusal: None,
+                limit: None,
             },
             answers,
             None,
@@ -45,16 +46,18 @@ pub(super) async fn answer_card(live: &Live, bridge: &str, came: Came) {
                 is_started: false,
                 session: None,
                 refusal: None,
+                limit: None,
             },
             Map::new(),
             None,
         ),
-        Came::Refused { refusal, words } => (
+        Came::Refused { refused, words } => (
             Decision::Deny,
             SubSessionOutcome {
                 is_started: false,
                 session: None,
-                refusal: Some(refusal),
+                refusal: Some(refused.refusal),
+                limit: refused.limit,
             },
             Map::new(),
             Some(words),

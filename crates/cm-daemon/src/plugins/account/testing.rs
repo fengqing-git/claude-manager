@@ -11,6 +11,7 @@ use async_trait::async_trait;
 use cm_model::InstanceId;
 use cm_plugin_channel::exports::AttachKind;
 use cm_plugin_channel::host::ColorScheme;
+use cm_plugin_channel::official::BackendToken;
 use cm_plugin_channel::testing::{Answers, FakePlugin, hello, lifecycle_answers};
 use cm_plugin_channel::{ExportError, ExportErrorCode};
 use cm_proto::Event;
@@ -22,7 +23,7 @@ use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use super::AccountText;
 use crate::plugins::grant::{Grant, Tier};
 use crate::plugins::host::{Caller, Host};
-use crate::plugins::process::{Launch, Launched, Process};
+use crate::plugins::process::{Launch, LaunchError, Launched, Process};
 use crate::plugins::{PluginSpec, Plugins, Program};
 
 pub(crate) const ID: &str = "0193e4f2-7c1e-7b0e-9a56-2d4c1f7b9e10";
@@ -130,6 +131,7 @@ impl Pretend {
             grant,
             data: self.folder.path().join("data"),
             pages: Vec::new(),
+            floating: Vec::new(),
             account_text: text.map(Arc::new),
         };
         self.plugins.start(spec).await.expect("the plugin starts");
@@ -162,7 +164,7 @@ struct PretendLauncher {
 
 #[async_trait]
 impl Launch for PretendLauncher {
-    async fn launch(&self, spec: &PluginSpec) -> io::Result<Launched> {
+    async fn launch(&self, spec: &PluginSpec) -> Result<Launched, LaunchError> {
         let answers = self
             .answers
             .lock()
@@ -307,5 +309,12 @@ impl Host for NoDaemon {
 
     async fn theme(&self) -> ColorScheme {
         ColorScheme::Light
+    }
+
+    async fn backend_token(
+        &self,
+        _slug: &str,
+    ) -> Result<BackendToken, cm_plugin_channel::ApiError> {
+        Err(cm_plugin_channel::ApiError::internal("no daemon here"))
     }
 }

@@ -630,6 +630,55 @@ async fn after_a_restart_its_plugins_wait_for_the_store_to_say_who_is_signed_in(
     drop(source);
 }
 
+/// The release `id` runs as, changed on disk: its manifest and the document the app keeps
+/// beside it, which nobody signed.
+fn change_kept(harness: &Harness, id: &str, change: fn(&Path, &mut Value, &mut Value)) {
+    let release = harness.plugins().join(id).join("1.2.0+1");
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(release.join(name)).unwrap()).unwrap()
+    };
+    let (mut manifest, mut kept) = (read("cm-plugin.json"), read(".cm-package.json"));
+    change(&release, &mut manifest, &mut kept["document"]);
+    std::fs::write(release.join("cm-plugin.json"), manifest.to_string()).unwrap();
+    std::fs::write(release.join(".cm-package.json"), kept.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn one_changed_on_disk_to_be_an_official_one_does_not_start_again() {
+    let changes: [fn(&Path, &mut Value, &mut Value); 3] = [
+        |_, _, document| document["developer"]["tier"] = json!("official"),
+        |_, _, document| document["permissions"] = json!(["backend.token"]),
+        // All it takes to be an official plugin with a program of its own.
+        |release, manifest, document| {
+            let path = "bin/aarch64-apple-darwin/weather_helper";
+            std::fs::create_dir_all(release.join(path).parent().unwrap()).unwrap();
+            std::fs::write(release.join(path), b"#!another").unwrap();
+            manifest["native"] = json!(true);
+            document["native"] = json!(true);
+            document["targets"] = json!(["aarch64-apple-darwin"]);
+            document["developer"]["tier"] = json!("official");
+            document["permissions"] = json!(["sessions.host"]);
+            let program = json!({"path": path, "size": 9, "sha256": hex(b"#!another")});
+            document["files"].as_array_mut().unwrap().push(program);
+        },
+    ];
+    for (at, change) in changes.into_iter().enumerate() {
+        let bench = Bench::new().await;
+        let id = bench.loaded_by_hand().await;
+        change_kept(&bench.harness, &id, change);
+        let harness = bench.harness.restart().await;
+        let (developers, verifier) = (&bench.developers, &bench.verifier);
+        let dev = dev_mode(&harness, developers, verifier, &bench.packer, FAST);
+        dev.check().await;
+        assert!(dev.status().enabled, "{at}");
+        assert_eq!(harness.runner.state(&id), None, "{at}: it did not start");
+        assert!(harness.runner.last_start().is_none(), "{at}");
+        let lines = harness.installer.logs(&id, None).unwrap();
+        let says_why = lines.iter().any(|line| line.message.contains("damaged"));
+        assert!(says_why, "{at}: {lines:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_store_plugin_with_the_same_slug_is_left_alone() {
     let bench = Bench::new().await;

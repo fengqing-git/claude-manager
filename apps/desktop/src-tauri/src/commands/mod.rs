@@ -23,14 +23,20 @@ mod tests {
     const MAIN: &str = include_str!("../../capabilities/main.json");
     const DESKTOP: &str = include_str!("../../capabilities/desktop.json");
     const PLUGIN_WINDOW: &str = include_str!("../../capabilities/plugin-window.json");
-    /// What a plugin window's page may call: its frame's address, its feed, and its own plugin.
-    const PLUGIN_WINDOW_COMMANDS: [&str; 3] = [
+    /// What a plugin window's page may call: its frame's address, its feed, its own plugin, and
+    /// a floating window's showing, moving and closing, and 「斷開」 on the app's bar.
+    const PLUGIN_WINDOW_COMMANDS: [&str; 7] = [
         "plugin_frame_url",
         "plugin_window_feed",
         "plugin_window_call",
+        "plugin_window_ready",
+        "plugin_window_drag",
+        "plugin_window_close",
+        "plugin_window_end_grant",
     ];
-    /// What a desktop window's page may call: its own toplevel's frames and input.
-    const DESKTOP_COMMANDS: [&str; 12] = [
+    /// What a desktop window's page may call: its own toplevel's frames and input, and 「斷開」
+    /// on the app's bar.
+    const DESKTOP_COMMANDS: [&str; 13] = [
         "desktop_window_attach",
         "desktop_frame_done",
         "desktop_frame_fallback",
@@ -43,6 +49,7 @@ mod tests {
         "desktop_picker_make_folder",
         "desktop_picker_browse",
         "desktop_picker_answer",
+        "desktop_end_grant",
     ];
     const MANIFEST: &str = include_str!("../../build.rs");
     const SHELL: &str = include_str!("../shell.rs");
@@ -329,6 +336,10 @@ mod tests {
     fn plugin_window_open() {}
     #[tauri::command]
     fn plugin_window_call() {}
+    #[tauri::command]
+    fn plugin_window_end_grant() {}
+    #[tauri::command]
+    fn desktop_end_grant() {}
 
     #[tauri::command]
     fn voice_toggle() {}
@@ -412,7 +423,9 @@ mod tests {
                 desktop_input,
                 plugin_frame_url,
                 plugin_window_open,
-                plugin_window_call
+                plugin_window_call,
+                plugin_window_end_grant,
+                desktop_end_grant
             ])
             .build(tauri::generate_context!(test = true))
             .unwrap();
@@ -438,15 +451,18 @@ mod tests {
             assert!(invoke(&other, command).is_err(), "{command}");
             assert!(invoke(&plugin, command).is_err(), "{command}");
         }
-        assert!(invoke(&desktop, "desktop_input").is_ok());
-        assert!(invoke(&main, "desktop_input").is_err());
-        assert!(invoke(&other, "desktop_input").is_err());
-        assert!(invoke(&plugin, "desktop_input").is_err());
+        for command in ["desktop_input", "desktop_end_grant"] {
+            assert!(invoke(&desktop, command).is_ok(), "{command}");
+            assert!(invoke(&main, command).is_err(), "{command}");
+            assert!(invoke(&other, command).is_err(), "{command}");
+            assert!(invoke(&plugin, command).is_err(), "{command}");
+        }
         // A plugin window's page frames its page and reaches its plugin; it opens no window.
         for (command, from_main, from_plugin) in [
             ("plugin_frame_url", true, true),
             ("plugin_window_open", true, false),
             ("plugin_window_call", false, true),
+            ("plugin_window_end_grant", false, true),
         ] {
             assert_eq!(invoke(&main, command).is_ok(), from_main, "{command}");
             assert_eq!(invoke(&plugin, command).is_ok(), from_plugin, "{command}");

@@ -598,5 +598,9 @@
   "voice_resource_not_granted": {
     "title": "這把金鑰沒有開通這個語音辨識資源",
     "hint": "請在火山引擎控制台為這把 API Key 開通「{resource}」，或在「設定 › 語音輸入」改選已開通的資源 ID。"
+  },
+  "chat_limit_reached": {
+    "title": "保留的對話已達上限",
+    "hint": "最多同時保留 {limit} 個對話，已經結束但分頁還開著的也算在內。請關閉幾個不再需要的分頁，再試一次。"
   }
 }

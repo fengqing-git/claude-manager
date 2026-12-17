@@ -21,6 +21,7 @@ mod page_bundle;
 mod page_uploads;
 mod pages;
 mod passkeys;
+mod plugin_tokens;
 mod plugins;
 mod profile;
 mod random;
@@ -392,7 +393,8 @@ impl FakeAccountServer {
         developers::approve(&mut state, user, name);
     }
 
-    /// Opens the store to everyone signed in, or closes it again (`GET /v1/store/status`).
+    /// Opens the store to everyone signed in, or closes it again (`GET /v1/store/status`,
+    /// `POST /v1/store/plugins/{slug}/token`).
     pub fn set_store_open(&self, open: bool) {
         self.lock().store_open = open;
     }

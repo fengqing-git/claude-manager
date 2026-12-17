@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use cm_model::InstanceId;
-use cm_proto::{CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
+use cm_proto::{CrewBranches, CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
 use cm_store::TaskShare;
 use futures::future::BoxFuture;
 
@@ -209,6 +209,23 @@ impl Repos for LinuxRepos {
         Box::pin(self.changed(goal, task))
     }
 
+    fn behind(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>> {
+        Box::pin(self.behind_task(goal, task))
+    }
+
+    fn mark(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>> {
+        Box::pin(self.mark_of(goal, task))
+    }
+
+    fn pin(
+        &self,
+        goal: GoalGit,
+        task: TaskGit,
+        commit: String,
+    ) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(self.pin_to(goal, task, commit))
+    }
+
     fn standing(&self, goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
         Box::pin(self.standing_of(goal))
     }
@@ -259,5 +276,13 @@ impl Repos for LinuxRepos {
         task: TaskGit,
     ) -> BoxFuture<'_, Result<bool, String>> {
         Box::pin(self.unlanded_of(from, to, task))
+    }
+
+    fn branches(
+        &self,
+        folder: String,
+        folders: Vec<String>,
+    ) -> BoxFuture<'_, Result<Option<CrewBranches>, String>> {
+        Box::pin(self.branches_of(folder, folders))
     }
 }

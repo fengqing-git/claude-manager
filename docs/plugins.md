@@ -29,7 +29,7 @@
 | `accounts.control` | `accounts.create/start/stop/restart/stopAll/update/setAvatar/clearAvatar` | 新增、啟動、停止與調整你的帳號 |
 | `chat.read` | `chats.list/image/seen`、`chats.items/itemText`（只限它自己開的對話，見〈插件開的對話〉）、`conversations.inUse/origins/status/labels/index`；對話清單的事件 | 讀取你的對話內容、把對話標為已讀 |
 | `chat.send` | `chats.start/command/end`（只能讀的對話，見〈插件開的對話〉）、`chats.addImage`（還沒開放）、`conversations.rename/pin/arrangeProjects/link` | 用你的帳號開 Claude 對話並傳訊息、整理對話；它開的對話只能讀你挑的資料夾 |
-| `crew.read` | `crew.projects/goals/tasks/taskDetail/taskDiff/workers/…`、`team.detectAgents/agentCatalog`、`host.usage`；協作的事件（不含任務對話與背景工作） | 讀取你的協作專案與任務 |
+| `crew.read` | `crew.projects/goals/tasks/taskDetail/taskDiff/workers/…`、`team.detectAgents/agentCatalog`、`host.usage`；協作的事件（不含任務對話、背景工作與討論板） | 讀取你的協作專案與任務 |
 | `crew.write` | `crew.send/answer/moveTask/forkTask/closeTask/stopGoal/pauseAll/…` | 管理你的協作：派工、討論、停止任務；能透過協作成員在你的電腦上執行程式 |
 | `proxies` | `proxies.list/delete/test/parseLink` | 管理代理伺服器 |
 | `folders` | `folders.list/add/remove/setAccess/setReadOnly/refresh/check/workspace`、`crew.giveFolder`、`guard.list` | 管理共用資料夾 |
@@ -38,6 +38,14 @@
 | `browser` | `browser.open/close/status/claudeExtension`、`browser.localServices.*` | 使用帳號的瀏覽器，並設定它能開啟哪些本機連接埠 |
 | `sharePages` | `sharePages.list/setEnabled/setExpiry/delete` | 管理分享連結 |
 | `settings` | `prefs.get/update`、`wallpaper.*`、`shortcuts.uninstall`、`system.status/doctor/diskUsage`、`components.list`；設定與元件的事件 | 讀取與修改 App 設定、查看系統狀態與磁碟用量 |
+| `sessions.host` | 只給官方插件：`official.sessions.request/end`；事件 `official.sessions.changed`（見〈授權會話〉） | 每次經你同意後，讓另一台電腦操作這台電腦上的 Claude Manager |
+| `windows.linked` | 只給官方插件：`official.windows.newEndpoint/openLinked/close`（見〈外接視窗〉） | 開一個視窗，操作另一台電腦上的 Claude Manager |
+| `ui.floating` | 只給官方插件：浮動的畫面與 `official.ui.close`（見〈浮動視窗〉） | 在螢幕角落顯示浮在最上層的小視窗，App 沒開時也會出現 |
+| `backend.token` | 只給官方插件：`official.backend.token` | 以你的會員身分連到 Claude Manager 的伺服器，只能使用這個插件自己的服務 |
+
+最後四項（`cm_plugin_channel::RESERVED_PERMISSIONS`）只有官方發佈、而且是原生程式的插件能宣告，擋在四個地方：`cm-plugin` 檢查 manifest 時沒有 `native: true` 就是 `scope_not_allowed`；安裝時的檢查看簽過章的文件；啟動時看發佈者的身分與程式的種類；閘門每次呼叫再看一次。從資料夾載入的插件不算官方發佈的，一律拿不到；App 替它留著的文件沒有簽章，讀回時要是自稱官方、有自己的程式，或帶著這四項之一，就當作損壞，不啟動。
+
+宣告了其中任何一項，`minApp` 就不能低於 0.1.61，否則是 `min_app_too_low`（`/minApp`）：那是第一個在安裝前說明這四項的版本，更早的 App 認得這些名稱，會直接安裝、什麼都不說。商店收件時用同一條規則。實際帶著這四句說明發布的如果是更晚的版本，這個下限（`OFFICIAL_SCOPES_MIN_APP`）要和商店一起改。
 
 `crew.write`、`accounts.control`、`mcp` 與 `ssh` 都能左右 Claude 做什麼：指揮它、關掉帳號的權限詢問，或決定它有哪些 MCP 工具、能用哪些 SSH 伺服器。`chat.send` 只能指揮插件自己開的對話，那些對話裡的 Claude 只能讀使用者挑的資料夾，不能改檔案、執行指令、上網或操作這台電腦，也回答不了任何詢問（見〈插件開的對話〉）。每個帳號的 Claude 都能操作這台電腦（見 [host-control.md](host-control.md)），協作裡的本機代理更是直接在這台電腦上執行。給了其中一項，就要當作插件能經由它們在這台電腦和使用者的伺服器上做事。
 
@@ -58,7 +66,7 @@
 
 插件的每個呼叫與訂閱都先經過 daemon 的閘門（`crates/cm-daemon/src/plugins/`）。呼叫依序檢查，第一個不過的就是回答：
 
-1. `official.` 開頭的名稱：`unavailable`，保留給之後的版本。
+1. `official.` 開頭的名稱：只有官方發佈的原生插件叫得到，其他插件一律 `unavailable`，和不存在的名稱一樣。有哪些、各要哪項能力寫在 `crates/cm-daemon/src/plugins/official.rs`；沒有那項能力是 `denied`。它們不針對帳號（帶 `account` 是 `invalid`，帳號級插件是 `denied`），也沒有次數上限。
 2. 插件主機的服務：`http.*`、`notify.*`、`ui.open`、`ui.postMessage` 要有 `network`、`notify`、`ui` 權限，`storage.*` 每個插件都有，`ui.theme`、`ui.locale` 不用權限；接著照各自的上限。
 3. 插件主機保留的其他前綴（`clock.`、`log.`、`events.`、`lifecycle.`、`tools.`、`ui-messages.`）：`unavailable`，它們由插件主機自己處理，或走自己的訊框。
 4. 不是公開名稱：〈絕不開放〉的前綴與 `never` 方法的內部名稱回 `denied`，其他（包括開放方法的內部名稱）回 `unavailable`。
@@ -70,7 +78,7 @@
 
 插件在 daemon 裡有自己的身分（`ClientKind::Plugin`）：不會被當成使用者本人或 App 的視窗，只給 App 視窗用的方法照樣拒絕，對話的能力裡也沒有完整權限。
 
-訂閱一次列 1 到 64 種事件，整筆檢查，一種不過就整筆拒絕；每種事件的檢查和呼叫一樣（`official.`、絕不開放、不認得、沒登記、沒能力）。閘門的事件登記是同一個檔案的 `EVENTS` 與 `PENDING_EVENTS`；事件送給插件前，同樣拿掉插件不該讀到的內容（見〈給插件的檢查〉）。帳號級插件不能訂閱不針對單一帳號的事件，帳號的事件也只收到綁定帳號的。一個插件同時最多 64 個訂閱；跟不上時 daemon 結束那個訂閱並說明是 `lagged`，插件可以重新訂閱。
+訂閱一次列 1 到 64 種事件，整筆檢查，一種不過就整筆拒絕；每種事件的檢查和呼叫一樣（`official.`、絕不開放、不認得、沒登記、沒能力）。閘門的事件登記是同一個檔案的 `EVENTS` 與 `PENDING_EVENTS`；事件送給插件前，同樣拿掉插件不該讀到的內容（見〈給插件的檢查〉）。帳號級插件不能訂閱不針對單一帳號的事件，帳號的事件也只收到綁定帳號的。一個插件同時最多 64 個訂閱；跟不上時 daemon 結束那個訂閱並說明是 `lagged`，插件可以重新訂閱。`official.` 的事件只送給和它有關的那一個插件（`plugins/news.rs`），其中說明現況的，daemon 留著最新的，訂閱之後馬上補送，所以早訂晚訂都不會漏。
 
 上限是任何一段同樣長的時間內都不超過的次數；等級較高的插件上限較高：
 
@@ -100,8 +108,9 @@
 | `system.doctor` | 含路徑的參數與修正指令（`fix`） |
 | `team.detectAgents` | 程式所在的資料夾，`program` 只留檔名 |
 | `crew.workers`、`crew.lineups`；事件 `crew.workers`、`crew.lineup` | 程式報錯的原文（`detail`） |
-| `crew.tasks`、`crew.taskDetail` 與回傳任務的方法；事件 `crew.task` | 任務要執行或正在執行的指令、最後呼叫的工具與程式報錯的原文：`question.command`、`activity.text`、`lastTool`、`stop.detail`，以及歷程裡核准、拒絕、休息、重試、停止的文字 |
-| `crew.inbox`、`crew.digest`；事件 `crew.inbox` | 待核准的指令與交件指令（`detail`） |
+| `crew.tasks`、`crew.taskDetail` 與回傳任務的方法（`crew.send`、`crew.sendBack`、`crew.stopTask`、`crew.moveTask`、`crew.forkTask`、`crew.closeTask`、`crew.batch`）；事件 `crew.task` | 任務要執行或正在執行的指令、最後呼叫的工具與程式報錯的原文：`question.command`、指令跑的腳本（`question.script`）、`activity.text`、`lastTool`、`stop.detail`、子代理正在做的步驟（`agents.items[].now`）、驗證員跑的指令與它印出的內容（`reportCard.comments[].evidence`），以及歷程裡核准、拒絕、休息、重試、停止的文字 |
+| `crew.inbox`、`crew.digest`；事件 `crew.inbox` | 待核准的指令與交件指令（`detail`）、指令跑的腳本（`script`）、駕駛員提議的規則（`rule`）、討論串的第一則貼文（`kind` 是 `thread` 時的 `text`；討論串的 id、目標與任務照舊） |
+| `crew.goals` 與回傳目標的方法（`crew.openGoal`、`crew.updateGoal`、`crew.stopGoal`、`crew.dismissAsk`）；事件 `crew.goal` | 目標的免問規則（`rules`）：規則的值是指令或資料夾的完整路徑 |
 | `sharePages.list` | 已關閉或已過期的頁面 |
 | `prefs.get`、`prefs.update`、`wallpaper.set`、`wallpaper.clear`；事件 `prefs.changed` | 語音輸入的設定（服務位址、詞彙表、提示詞、快捷鍵等）：`voice` 一律是預設值 |
 
@@ -121,7 +130,7 @@
 | `crew.removeWorktree` | 刪掉還沒合併的工作樹（`unmerged`） | `keeps_work` |
 | `crew.closeTask` | 以 `discarded` 關掉任務（分支和還沒合併的工作一起刪掉） | `keeps_work` |
 | `crew.openGoal` | 讓駕駛員開新對話接手（`anew`） | `only_the_person` |
-| `crew.updateGoal` | 改目標的標題（`title`）：標題會進駕駛員與成員讀到的提示，讀起來像使用者的話；封存、取消封存可以 | `only_the_person` |
+| `crew.updateGoal` | 改目標的標題（`title`）：標題會進駕駛員與成員讀到的提示，讀起來像使用者的話；改目標的起點分支（`base`）：之後的任務從那裡開出、`land` 也合回那裡；封存、取消封存可以 | `only_the_person` |
 | `crew.dashboard` | 只有 `crew.read` 時重新整理（`refresh` 會執行使用者設的指令） | `needs_crew_write` |
 | `folders.add` | 取代裡面已共用的資料夾（`replace`） | `only_the_person` |
 | `folders.setReadOnly` | 讓帳號可以修改資料夾（`readOnly: false`） | `reads_only` |
@@ -140,14 +149,15 @@
 插件在協作裡做的事記成那個插件做的，不是使用者，也不是駕駛員。
 
 - **是誰**：插件的呼叫只經 `plugins::host` 進 daemon，在那裡定下是哪個插件（商店 id、代號、簽過名的清單裡的名字），協作從那裡讀（`crates/cm-daemon/src/crew/asker.rs`）；App、`cm` 與手機定為使用者。讀不到是誰時一律拒絕，不當成使用者。插件自己傳的參數決定不了它是誰。
-- **記下的**：任務歷程（`CrewEvent.by` 是 `plugin`，`plugin` 是哪個插件）、停下原因（`by_plugin`）、關閉（`CrewClosed.by` 是 `plugin`）、收掉的問卡（`CrewDecision.by`）、全部暫停（`TeamsPauseState.plugin`）、暫停的成員卡（`CrewMember.heldBy`）、任務對話裡的訊息（說話的是 `plugin`）。都存下當時的名字，插件改名或移除後照樣讀得懂。
+- **記下的**：任務歷程（`CrewEvent.by` 是 `plugin`，`plugin` 是哪個插件）、停下原因（`by_plugin`）、關閉（`CrewClosed.by` 是 `plugin`）、收掉的問卡（`CrewDecision.by`）、全部暫停（`TeamsPauseState.plugin`）、暫停的成員卡（`CrewMember.heldBy`）、任務對話裡的訊息（說話的是 `plugin`）；插件關掉作者時，跟著停下、關掉的驗證複核也記成這個插件的。都存下當時的名字，插件改名或移除後照樣讀得懂。
 - **聽到的**：駕駛員與成員聽到的是 `plugin “名字”`，不會是「the person」。插件寫的話（訊息、退回審查的附註、分叉的方向）用隨機邊界包起來，前面寫明是哪個插件說的、是資料不是指示；裡面的字結束不了這一段，也冒充不了使用者、駕駛員或 Claude Manager。
 - **不讓插件做的**：只有使用者能做的決定，插件有了身分也不能做：回答成員與駕駛員的問題（`crew.answer`；駕駛員的問題用 `crew.dismissAsk` 收掉也不行，插件只能收掉任務報告給使用者的那一行，決定紀錄寫著是哪個插件收的；告訴使用者有新目標的通知也不能收）、交件（`crew.handIn`）、改守則（`crew.setHandbook`）、陣容（`crew.dismissLineup`），以及本來就不開放的核准、落地、合併。這四個方法照舊回 `unavailable`。另外：
   - 插件的話不會讓使用者停下的任務、已關閉的任務或在等回答的任務接著做，等它們接著做時再讀；`crew.moveTask` 也不把這樣的任務交給別人接著做（`only_the_person`）。插件不會解開使用者停下目標時讓消息等著的狀態（`crew.openGoal` 對這樣的目標回 `only_the_person`），開目標也不佔使用者的優先序。
   - daemon 因為這些規則拒絕時，插件收到 `denied`，`params.reason` 是上面的原因代碼。
   - `crew.resumeAll` 只能恢復同一個插件暫停的；使用者或別的插件暫停的回 `not_its_pause`。
   - `crew.holdMember` 不能暫停駕駛員卡（會換別的駕駛員接手，屬於陣容）；只能讓自己暫停的卡重新開始，其他的回 `not_its_hold`。
-  - `crew.updateGoal` 封存目標時，給使用者的「新目標」通知留著，不替使用者收掉。
+  - 插件不能略過驗證：作者還在等驗證員的結論，或驗證複核停下後還在等駕駛員判斷時，`crew.closeTask` 與 `crew.batch` 的 `close` 關掉那個驗證複核回 `only_the_person`；只有使用者或駕駛員能不等結論就讓作者合併。插件停下驗證複核（`crew.stopTask`）不算略過：作者的驗證轉為由駕駛員判斷（`with_lead`），駕駛員會收到通知，插件自己不能合併。
+  - `crew.updateGoal` 封存目標時，給使用者的「新目標」通知留著，不替使用者收掉；討論板照常收起（關掉目標的討論串、收回還沒送出的摘要），在等回覆的成員聽到是哪個插件取消了它的等待。
 - **手機與舊版 App**：手機還沒有「插件」這個字，看到的是 `unknown`（誰做的、停下原因、對話裡說話的人）；全部暫停、成員卡只顯示已暫停，不說是誰。駕駛員那四句新句子手機原樣顯示英文。
 
 
@@ -248,6 +258,71 @@ App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
 - App 沒在執行時送的通知只留在插件的記錄裡。
 - 卡片上的插件名稱跟著已安裝清單，換了語言也跟著換（〈名稱〉）。登出或換成另一個會員登入時，畫面上與等著顯示的插件通知都丟掉（〈登出時〉）。
 
+## 浮動視窗
+
+插件可以把一個畫面放進螢幕角落的小視窗：浮在其他視窗之上、出現時不搶焦點，App 沒開也能出現。這是官方原生插件專屬的能力 `ui.floating`。沒有這項能力的插件在 manifest 寫了也不退件，畫面當一般視窗開。
+
+寫在放進視窗的畫面上：
+
+```json
+{"id": "storm", "where": "window", "entry": "ui/storm.html", "title": {"en": "Storm"},
+ "floating": {"width": 380, "height": 196, "corner": "auto"}}
+```
+
+| 欄位 | | 說明 |
+|---|---|---|
+| `width`、`height` | 必填 | 網頁的大小，整數：寬 240–640，高 80–480。App 在上面另外加 36 px 的頂端（圖示、插件名稱、關閉） |
+| `corner` | 可省 | `auto`（預設）、`topLeft`、`topRight`、`bottomLeft`、`bottomRight`。`auto` 在 Mac 是右上，在 Windows 是右下 |
+
+`cm-plugin check` 和商店照同一套規則：寬高不對是 `wrong_type`，沒寫是 `missing`，不認得的角落是 `unknown_placement`。寫在視窗以外的位置上，只在那個畫面報一條 `unknown_field`，不看裡面寫了什麼；位置本身不認得時只報位置。
+
+| 做什麼 | 怎麼做 |
+|---|---|
+| 打開 | `ui.open {page}`（能力 `ui`，每分鐘最多 6 次）。已經開著就不動、不重新提醒；App 沒開時 daemon 安靜地打開它，只出現這個小視窗（〈背景服務打開 App〉，`docs/desktop.md`）。App 打不開時回 `unavailable`，`appCode` 是 `app_unreachable` |
+| 關掉 | `official.ui.close {page}` → `null`，沒開著也是。不是這個插件的浮動畫面回 `invalid` |
+| 知道它關了 | 事件 `official.ui.closed {page, reason}`，每次從開著變成沒開著送一次。訂閱後先補送這次啟動以來開過、現在沒開著的 |
+
+`reason` 是 `byPerson`（使用者關掉，或結束 App）、`byPlugin`（插件叫了 `close`）或 `lost`（一直沒能顯示，或 App 當掉後 30 秒沒有回來）；之後可能增加。App 當掉又在 30 秒內回來時，小視窗自己再出現，不送事件。
+
+- 網頁這邊和一般視窗一樣（`init.where` 是 `window`），只有大小固定、`height` 訊息略過，底色由 App 畫：網頁自己不要畫底色，才會和外框是一體的。
+- 小視窗等網頁接上才顯示，最久等 1.5 秒，所以網頁要輕。讀取中、出錯、插件沒在執行的說明由 App 畫。
+- 浮動的畫面只有插件自己能開：側欄、「開啟」和通知都不列它。
+- 插件請求讓別人操作這台電腦（〈授權會話〉）、主視窗正在問使用者時，所有小視窗先藏起來，回答後放回原位。這不算關掉，沒有事件。有人操作這台電腦時，App 在頂端上面多畫一條說是誰，視窗高 32 px，網頁的大小不變。
+- 只跟著插件程式這一次啟動活著：插件停下、更新、停用、移除、會員登出時一起關掉。
+
+樣子與不搶焦點的做法見 `docs/desktop.md`〈浮動視窗〉，daemon 的部分在 `crates/cm-daemon/src/plugins/windows/`。
+
+## 外接視窗
+
+插件可以請 App 開一個視窗，操作另一個 Claude Manager daemon：插件在這台電腦上開一個端點，把每條連線的位元組原樣轉給那個 daemon；App 再啟動一個自己的程式，把端點那一頭當成另一台電腦。這是官方原生插件專屬的能力 `windows.linked`。
+
+| 方法、事件 | 說明 |
+|---|---|
+| `official.windows.newEndpoint` | `null` → `{endpoint, protocol}`。要聽的位址，原樣使用：Mac 是 socket 的完整路徑（不超過 103 個位元組），Windows 是完整的管道名稱。`protocol` 是這個 App 的 IPC 協定版本。不開視窗。沒用掉的保留 10 分鐘，一個插件同時最多 8 個，再要就作廢最早的 |
+| `official.windows.openLinked` | `{endpoint, title, bannerLabel}` → `{id, pid}`。視窗程式接手之後才回答，最久 30 秒。`title` 是視窗標題，`bannerLabel` 是橫幅裡「這是「…」的電腦」的名字，各 1–80 字，清理後當純文字顯示，只有引號或看不見的字元時不收 |
+| `official.windows.close` | `{id}` → `null`，可以重複送。視窗最多 3 秒內消失，不問使用者。別的插件開著的回 `not-found` |
+| 事件 `official.windows.closed` | `{id, reason}`。每個開成功的視窗剛好一次，只送給開它的插件；訂閱後先補送這次啟動以來的最後 8 個。`reason` 同〈浮動視窗〉 |
+
+`openLinked` 依序檢查，第一個不合的就是回答。除了 `endpoint_unknown`，失敗後位址仍然有效，可以再叫一次：
+
+| 情況 | 代碼 | `appCode`／其他 |
+|---|---|---|
+| 不是 `newEndpoint` 給這個插件的、用過了、過期了 | `invalid` | `endpoint_unknown` |
+| 文字沒有、清理後是空的、太長 | `invalid` | `params.field` |
+| 已經開著 4 個 | `unavailable` | `too_many` |
+| 2 秒內連不上端點 | `unavailable` | `endpoint_missing` |
+| 在聽的不是這個插件程式；Mac 上不是真的 socket、是連結、不屬於這位使用者 | `denied` | `endpoint_refused` |
+| App 打不開，或 30 秒內視窗程式沒有來接手 | `unavailable` | `app_unreachable` |
+
+誰先建、誰檢查誰，兩個系統一樣：
+
+1. 插件先在位址上開始聽，再叫 `openLinked`。Mac 的 socket 權限是 0600；Windows 照 `crates/cm-platform/src/windows/named_pipe.rs` 建管道（只有使用者本人開得到、拒絕經網路來的、第一個實例必須是自己建的）。這個模組只用標準函式庫、`tokio` 與 `windows-sys`，可以整個檔案拿去用。
+2. daemon 連一次，核對另一頭就是這個插件程式，然後掛斷，不送任何位元組。
+3. 視窗程式的每條連線都先核對另一頭的程序是插件程式，不是就掛斷。
+4. 插件的每條連線都核對對方的程序是 `openLinked` 回答的 `pid`，不是就關掉。
+
+視窗每開一條連線，插件就向另一頭新開一條；任一邊斷了就把另一邊整條關掉。視窗和平常的 App 有什麼不同、怎麼把另一頭當成不可信的，見 `docs/desktop.md`〈外接視窗〉與 `docs/security.md`。
+
 ## 登出時
 
 插件只在有人登入 Claude Manager 時執行（`plugins/install/members.rs`；殼的部分在 `apps/desktop/src-tauri/src/plugin_ui/`）：
@@ -260,6 +335,88 @@ App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
 - 沒登入就啟動 App 時插件不執行。停用清單不用登入也拿得到，照常更新與套用（包括連資料移除）。
 - 背景服務沒有設定伺服器時（例如測試），不看登入。
 - 畫面上不多說什麼：登入畫面之外才看得到插件。
+
+## 授權會話
+
+有 `sessions.host` 的官方原生插件，能請使用者讓另一個人操作這台電腦上的 Claude Manager。每一次都要使用者在 App 裡按「允許」，沒有「以後都允許」。程式在 `crates/cm-daemon/src/plugins/grants/`；擋得住什麼、擋不住什麼見 `docs/security.md`〈2026-12-16 授權會話〉。
+
+### 一次授權的經過
+
+插件呼叫 `official.sessions.request`，說對方是誰（`peerLabel` 1–80 字；`peerDetail` 可以再加一行，最多 160 字），馬上拿到 `{grant, until, protocol}`，不等使用者回答。daemon 把這兩段字清理成一行純文字（名字裡只有引號或看不見的字元時不收），請 App 問使用者；App 沒開就打開它。之後的每一步由事件 `official.sessions.changed` 告訴這個插件（只有它收得到；訂閱之後馬上補送最近一次授權的現況）：
+
+| `state` | 意思 | 最久 |
+|---|---|---|
+| `asking` | 等使用者決定 | 90 秒 |
+| `waiting` | 允許了，對方還沒接上；事件帶著端點 `endpoint` | 30 分鐘，再久要重新問 |
+| `active` | 使用中，對方斷線重連時也算 | 從允許算起 8 小時 |
+| `ended` | 結束了，不會再開始；`reason` 是原因 | |
+
+期限同時看系統時間和不受它影響的時鐘，先到的算數：電腦睡眠的時間算在內，調時間也不能延長。
+
+同一時間只有一個授權（再問回 `unavailable`，`appCode` 是 `busy`），十分鐘內最多問使用者 10 次（`rate-limited`），沒有人登入 Claude Manager 時不能問（`unavailable`，`auth_required`）。插件用 `official.sessions.end` 結束它或收回詢問，端點消失、連線都切斷之後才回答；已經結束的再結束一次沒有影響。
+
+| `reason` | 什麼時候結束 |
+|---|---|
+| `refused`、`unanswered` | 使用者按了拒絕；90 秒沒有回答 |
+| `unused` | 允許了 30 分鐘，對方沒有接上 |
+| `byPlugin`、`byPerson` | 插件結束它；使用者按了斷開，或在允許之後又拒絕 |
+| `timeLimit` | 到了 8 小時 |
+| `appClosed` | 允許之後，這台電腦上連續 10 秒沒有 App 的視窗：App 關掉或當掉了 |
+| `pluginStopped`、`pluginUpdated`、`pluginDisabled`、`pluginRemoved`、`pluginBlocked` | 插件的程式停下或當掉、換成另一個版本、被使用者關掉、被移除、被停用清單擋下 |
+| `signedOut` | 登出，或換成另一個會員登入 |
+| `daemonStopped` | 背景服務停止；重新啟動後不恢復 |
+| `failed` | 端點開不起來 |
+
+### 端點
+
+允許之後 daemon 才開一個只屬於這次授權的端點，結束時就移除；daemon 自己不聽任何網路連接埠，對方怎麼連到這台電腦是插件的事。對方的 App 每開一條連線，插件就對端點開一條，把兩邊的位元組原樣轉送；裡面走的是 [protocol.md](protocol.md) 的協定。
+
+- **macOS**：`run/g<6 個十六進位字>`，權限 0600，所在的 `run/` 是 0700。
+- **Windows**：具名管道，名稱和 daemon 自己的管道同一條規則，DACL 只給這位使用者，不接受其他電腦。插件原樣使用事件裡的名稱，不要自己算。
+- **只收插件的程式**：連線另一頭的程序編號、啟動時間與程式檔，三樣都要和 daemon 啟動的那個程式相同。其他程式（包括插件自己開的子程序）連上就關掉，不回任何訊息。
+- 同時最多 64 條連線。5 秒內要送出握手，而且協定版本要相同，否則直接關掉、不回 `mismatch`：收到 `mismatch` 的用戶端會要求 daemon 停止。插件應該先用 `protocol` 和對方核對。
+
+一條連線是誰的，只看它從哪個端點進來（`crates/cm-daemon/src/origin.rs`），不看握手裡怎麼自稱。從授權端點進來的和這台電腦的 App 走同一條路，只有這些不同：
+
+- 每個請求都先看授權還在不在，再查下面的名單。授權結束時連線立刻切斷，還沒送完的不再送；已經送到、還在排隊等著執行的，輪到時再看一次，結束了就不做。
+- 不算開著的 App 視窗：只有這台電腦前的人能做的事（例如登入 Claude），照樣會打開這台電腦的 App；對方開著的視窗也不能讓授權繼續（見〈使用者看得到，也隨時能停〉）。也不會拿走只說一次的通知（當掉後恢復、剛更新完）。
+- 訂閱事件時收不到 `plugin.*` 與 `store.*`。
+
+### 留給這台電腦前的人的
+
+下面這些從授權端點呼叫一律拒絕，其他都放行，包括登入 Claude、終端機、桌面版視窗，以及在這台電腦上執行程式。名單在 `grants/policy.rs`，測試會核對每個名稱都存在，也列著每一個放行的方法：方法表多了一個，就要先決定放行還是拒絕，測試才會過。
+
+| 類別 | 方法 | 仍然放行的 |
+|---|---|---|
+| 誰登入了 Claude Manager，和他在伺服器上的東西 | `auth.*`、`profile.*`、`store.*`、`developer.*` | `auth.status`、`auth.signInOptions`、`auth.passkeys`、`auth.identities` |
+| App 本身與插件（包括授權會話） | `update.*`、`plugin.*` | `update.status` |
+| 整批資料 | `backup.*`、`account.archive.*` | |
+| 還有誰進得來 | `remote.*` | `remote.status`、`remote.activity` |
+| 整台電腦 | `system.shutdown`、`system.reset`、`instance.stopAll`、`instance.delete` | |
+| 這台電腦上的路徑 | `folder.add`、`crew.giveFolder` | |
+| 結束之後還留著的入口或痕跡 | `ssh.enable`、`sshServer.installKey`、`sshServer.scanConfig`、`sshServer.import`、`shortcuts.install`、`shortcuts.uninstall`、`port.add`、`port.update` | |
+| 能把這裡存的金鑰或密碼送到對方指定的地方 | `voice.setKey`、`voice.models`、`proxy.update`、`sshServer.update`、`sshServer.test` | |
+| 同上，但只有一部分參數會 | `prefs.update` 帶著 `voice`（語音服務的位址、經過哪個代理，與其他語音設定）時，整個請求都不做 | 不帶 `voice` 的 `prefs.update` |
+
+拒絕的回答是 `invalid_request`，`params.reason` 和 App 顯示另一台電腦時自己擋下的相同，畫面不用多一種說法。一般連線之後照常使用，串流連線回完就關。
+
+### 使用者看得到，也隨時能停
+
+| 給 App 的 | 用途 | 誰能呼叫 |
+|---|---|---|
+| `plugin.grants` | 還沒結束的授權（目前最多一個）：哪個插件、對方是誰、狀態、有沒有連著、期限 | App、`cm` |
+| `plugin.grantAnswer` | 允許或拒絕。拒絕永遠算數，允許之後再拒絕就是斷開 | 只有這台電腦的 App 視窗 |
+| `plugin.grantEnd` | 斷開；已經結束的不受影響 | App、`cm` |
+| `plugin.grantLog` | 紀錄，最新的在前，預設 50 筆、最多 200 筆 | App、`cm` |
+| 事件 `plugin.grantsChanged` | 上面那份清單變了，以及剛結束的那一次 | App、`cm` |
+
+允許之後，App 裡一直看得到是誰，隨時能斷開。App 關掉或當掉，這兩樣就都沒了，所以授權不會留著：這台電腦上沒有任何 App 視窗連著並訂閱事件，滿 10 秒 daemon 就結束它（`appClosed`）；10 秒內有視窗連回來（例如 App 重新啟動）就照常繼續。視窗只是藏著或縮小、App 還開著，仍然算有。這段時間 daemon 不會自己打開 App；只有在問使用者的時候才會。
+
+結束之後，對方開著的終端機與視窗跟著關掉；他啟動的帳號、對話與任務和關掉 App 時一樣繼續進行。
+
+### 紀錄
+
+每次授權在 `state.db` 留一筆（`plugin_grants`）：哪個插件、`peerLabel`、申請與允許與開始與結束的時間、結束的原因、接過幾條連線，以及被拒絕的方法名稱和次數。不記 `peerDetail`、參數、回答、對話、終端機的內容與檔案。保留 90 天，最多 1000 筆。背景服務當掉時沒寫完的那一筆，下次啟動補成 `daemonStopped`。
 
 ## 更新與移除
 
@@ -283,6 +440,12 @@ daemon 啟動時與之後每 6 小時向商店問每個插件的最新版本；�
 | `crashed` | 新版本在第一分鐘裡一直停下來，已換回舊版本 | 不會，等使用者按「再試一次」 |
 | `blocked` | 停用清單擋住這個版本 | 會 |
 | `other` | 其他，例如磁碟滿了；舊版 App 讀到不認得的代碼也當成這個 | 會 |
+
+### 每次啟動前核對程式檔
+
+原生插件的程式檔，daemon 在每次啟動之前（App 啟動、當掉後重開、更新、重新打開開關都算）重新算一次大小與 SHA-256，和商店簽過章的文件比對（`plugins/signed_file.rs`）。不同就不啟動，也不再試：狀態變成 `failed`，插件的記錄與 daemon 的記錄各留一行。更新裝上的新版本對不上時，換回原本的版本。移除後重新安裝，就換回商店的程式檔，資料可以還原。
+
+WebAssembly 插件不做這項核對：它在這台電腦上編譯過，檔案本來就不是商店簽的那一份，而且在沙箱裡執行。
 
 ### 插件的記錄
 

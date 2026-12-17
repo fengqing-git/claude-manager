@@ -12,6 +12,7 @@ use crate::protocol::SERVICE;
 use crate::service_policy::{SERVICE_CONFIG_BYTES, is_service_command};
 
 mod browser_dependency;
+mod recovery;
 
 pub(super) fn verify_browser_dependency(release: &InstalledRelease) -> io::Result<()> {
     if !super::firewall::browser::requires_bfe(&release.manifest) {
@@ -175,7 +176,7 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
             scm.0,
             name.as_ptr(),
             name.as_ptr(),
-            SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG | SERVICE_START,
+            SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG | SERVICE_START | SERVICE_CHANGE_CONFIG,
             SERVICE_WIN32_OWN_PROCESS,
             SERVICE_AUTO_START,
             SERVICE_ERROR_NORMAL,
@@ -201,10 +202,7 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
             OpenServiceW(
                 scm.0,
                 name.as_ptr(),
-                SERVICE_QUERY_CONFIG
-                    | SERVICE_QUERY_STATUS
-                    | SERVICE_START
-                    | if browser { SERVICE_CHANGE_CONFIG } else { 0 },
+                SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_CHANGE_CONFIG,
             )
         };
         if existing.is_null() {
@@ -221,6 +219,11 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
     };
     if browser {
         browser_dependency::ensure(&service)?;
+    }
+    // Without it a failed service stays stopped until Windows restarts: worth a line in
+    // runtime-install.log, not a failed installation.
+    if let Err(error) = recovery::ensure(&service) {
+        eprintln!("the runtime service will not restart itself after a failure: {error}");
     }
     // SAFETY: this verified service takes no caller-controlled parameters.
     if unsafe { StartServiceW(service.0, 0, null()) } == 0 {
@@ -299,6 +302,22 @@ pub(super) fn remove_service() -> io::Result<()> {
     // SAFETY: output record has its required size and the service handle grants query access.
     if unsafe { QueryServiceStatus(service.0, &mut record) } == 0 {
         return Err(io::Error::last_os_error());
+    }
+    // A start the SCM began, at boot or to bring a failed service back, takes no stop until it
+    // is over: wait for it as long as `install` would.
+    let started = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    while record.dwCurrentState == SERVICE_START_PENDING {
+        if std::time::Instant::now() >= started {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "service did not finish starting",
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        // SAFETY: same owned service handle and sized output.
+        if unsafe { QueryServiceStatus(service.0, &mut record) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
     }
     if record.dwCurrentState != SERVICE_STOPPED {
         // SAFETY: only our fixed service receives the stop request.

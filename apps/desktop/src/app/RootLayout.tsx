@@ -2,6 +2,8 @@ import { Outlet, useRouter } from '@tanstack/react-router';
 import { LucideProvider } from 'lucide-react';
 import { I18nProvider, RouterProvider } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { LinkedStrip } from '@/features/linkedWindow/LinkedStrip';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { ariaLocale, currentLanguage } from '@/i18n';
 import { isWindows } from '@/lib/platform';
 import { LiveRegion } from '@/ui/LiveRegion';
@@ -22,6 +24,8 @@ export function RootLayout() {
   useRevealWindow();
   useContextMenuGuard();
   useBackspaceGuard();
+  const linked = useLinkedWindow();
+  const controls = isWindows() && <WindowControls />;
   return (
     <RouterProvider
       navigate={(path) => router.history.push(path)}
@@ -30,10 +34,11 @@ export function RootLayout() {
       <I18nProvider locale={ariaLocale(currentLanguage())}>
         <LucideProvider strokeWidth={1.75} size={16}>
           <DialogsProvider>
+            {linked && <LinkedStrip linked={linked}>{controls}</LinkedStrip>}
             <Outlet />
             <ToastRegion />
             <LiveRegion />
-            {isWindows() && <WindowControls />}
+            {!linked && controls}
           </DialogsProvider>
         </LucideProvider>
       </I18nProvider>

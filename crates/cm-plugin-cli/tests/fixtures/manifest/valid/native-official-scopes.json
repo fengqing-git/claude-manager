@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "Native Sample",
+  "slug": "native-sample",
+  "version": "1.0.0",
+  "kind": "app",
+  "language": "rust",
+  "api": "1",
+  "summary": {
+    "zh-TW": "原生插件的範例",
+    "zh-CN": "原生插件的范例",
+    "en": "A sample native plugin",
+    "ja": "ネイティブプラグインのサンプル"
+  },
+  "icon": "assets/icon.png",
+  "categories": [
+    "productivity"
+  ],
+  "build": {
+    "rust": {
+      "package": "native-sample"
+    }
+  },
+  "minApp": "0.1.70",
+  "native": true,
+  "permissions": [
+    {
+      "scope": "sessions.host"
+    },
+    {
+      "scope": "windows.linked"
+    },
+    {
+      "scope": "ui.floating"
+    },
+    {
+      "scope": "backend.token"
+    }
+  ]
+}

@@ -12,8 +12,13 @@ pub const MAX_CREW_WATCH_HOURS: u32 = 7 * 24;
 pub const MAX_CREW_WATCH_NOTE_CHARS: usize = 200;
 /// Longest string a log is searched for, in characters.
 pub const MAX_CREW_WATCH_TEXT_CHARS: usize = 200;
-/// Most watches of one goal's lead pending at once; each member's task has one wait of its own.
-pub const MAX_CREW_WATCHES: usize = 32;
+/// Watches of one goal's lead pending at once unless the project sets another number, from
+/// [`MIN_CREW_WATCHES`] to [`MAX_CREW_WATCHES`]; each member's task has one wait of its own.
+pub const DEFAULT_CREW_WATCHES: u32 = 32;
+pub const MIN_CREW_WATCHES: u32 = 8;
+pub const MAX_CREW_WATCHES: u32 = 128;
+/// Least minutes between two tellings of a watch that repeats, unless it asks for more.
+pub const DEFAULT_CREW_WATCH_EVERY_MINUTES: u32 = 5;
 /// Most files one condition waits for.
 pub const MAX_CREW_WATCH_FILES: usize = 8;
 
@@ -33,6 +38,14 @@ pub enum CrewCondition {
     Process { pid: u32 },
     /// A host job ends.
     Job { job: String },
+    /// `wait{answer}`: the answer to the task's own question on the board.
+    Answer {
+        thread: String,
+        /// The task asked; absent: 駕駛員.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        from: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

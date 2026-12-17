@@ -5,6 +5,7 @@ use cm_model::{InstanceId, LanguagePreference};
 use cm_proto::{Event, InstanceState, InstanceView};
 
 use super::remote::Remote;
+use super::session::OperatorRow;
 use super::terminals::PhoneTerminals;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +71,8 @@ pub(crate) struct TrayModel {
     pub(crate) unseen: u32,
     /// Phones with a conversation's terminal open; listed again after each snapshot.
     pub(crate) phone_terminals: PhoneTerminals,
+    /// Who else operates this computer, while someone does.
+    pub(crate) operator: Option<OperatorRow>,
 }
 
 impl TrayModel {
@@ -83,6 +86,7 @@ impl TrayModel {
             snapshots: 0,
             unseen: 0,
             phone_terminals: PhoneTerminals::new(),
+            operator: None,
         }
     }
 

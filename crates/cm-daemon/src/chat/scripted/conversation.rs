@@ -94,6 +94,13 @@ impl ScriptedConversation {
         self.0.lines(raws);
     }
 
+    /// The next lines are told as D's runner tells them (`chat/runner/apply.rs`): where the
+    /// conversation stands at once, their events only as the runner is next asked something or
+    /// takes more in.
+    pub fn status_first(&self) {
+        self.0.is_status_first.store(true, Ordering::SeqCst);
+    }
+
     /// The account stops, and `claude` with it.
     pub fn account_stopping(&self) {
         self.0.host.tap.change(|tap| tap.is_account_stopping = true);

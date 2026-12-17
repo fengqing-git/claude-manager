@@ -1,9 +1,11 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { noticePlacement } from '@/features/pluginNotices/pluginPages';
 import { previewPlugins } from '@/ipc/mock/pluginFrames';
 import type { InstalledPlugin, PluginPlacement } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { mainPlacement, useOpenPlugin } from './openPlugin';
+import { canOpenPlugin, mainPlacement, useOpenPlugin } from './openPlugin';
+import { placedPages } from './usePlugins';
 
 const weather = previewPlugins()[0] as InstalledPlugin;
 const only = (...placements: PluginPlacement[]): InstalledPlugin => ({ ...weather, placements });
@@ -34,6 +36,17 @@ describe('the page “Open” shows', () => {
     );
     expect(mainPlacement(only(page('today', 'toolbar')))?.id).toBe('today');
     expect(mainPlacement(only())).toBeNull();
+  });
+
+  it('is never one that floats, which only the plugin opens', () => {
+    const storm: PluginPlacement = { ...page('storm', 'window'), floating: true };
+    expect(mainPlacement(only(storm))).toBeNull();
+    expect(canOpenPlugin(only(storm))).toBe(false);
+    expect(mainPlacement(only(storm, page('prefs', 'settings')))?.id).toBe('prefs');
+    expect(placedPages([only(storm, page('board', 'window'))], 'window')).toEqual([
+      expect.objectContaining({ placement: page('board', 'window') }),
+    ]);
+    expect(noticePlacement(only(storm), 'storm')).toBeNull();
   });
 });
 

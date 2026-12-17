@@ -21,8 +21,8 @@ use tokio::time::Instant;
 use tokio_util::codec::Framed;
 
 use crate::options::ConnectOptions;
-use crate::recovery;
 use crate::replacement::{Replacement, may_replace, replacement, take_other_login_turn};
+use crate::{linked, recovery};
 
 pub(crate) type Connection = Framed<IpcStream, FrameCodec>;
 
@@ -51,7 +51,10 @@ pub(crate) async fn open(options: &ConnectOptions) -> Result<(Connection, Welcom
         };
         match hello {
             ServerHello::Welcome(welcome) => {
-                if !is_expected_service(&welcome, cm_platform::is_remote_daemon()) {
+                // Where a plugin leads a linked window is its own affair, in development too.
+                let is_other_computers =
+                    cm_platform::is_remote_daemon() && !cm_platform::is_linked_window();
+                if !is_expected_service(&welcome, is_other_computers) {
                     tracing::warn!(
                         profile = ?welcome.profile,
                         "the socket of a background service on another computer led to a \
@@ -108,7 +111,20 @@ fn is_expected_service(welcome: &Welcome, is_remote: bool) -> bool {
     !is_remote || welcome.profile == Profile::Prod
 }
 
+/// A connection to a daemon that is there already, once it welcomed `client`.
+pub(crate) async fn greet(stream: IpcStream, client: ClientKind) -> Result<Connection, ApiError> {
+    let mut connection = Framed::new(stream, FrameCodec::new());
+    match handshake(&mut connection, client).await? {
+        Some(ServerHello::Welcome(_)) => Ok(connection),
+        Some(ServerHello::Mismatch(mismatch)) => Err(incompatible(&mismatch)),
+        None => Err(silent()),
+    }
+}
+
 pub(crate) async fn connect_or_launch(options: &ConnectOptions) -> Result<IpcStream, ApiError> {
+    if cm_platform::is_linked_window() {
+        return linked::connect(&options.socket).await;
+    }
     let deadline = Instant::now() + options.start_timeout;
     let mut last_launch: Option<Instant> = None;
     loop {
@@ -136,14 +152,16 @@ pub(crate) async fn connect_or_launch(options: &ConnectOptions) -> Result<IpcStr
 }
 
 pub(crate) fn is_absent(error: &io::Error) -> bool {
-    #[cfg(windows)]
-    if error.raw_os_error() == Some(231) {
-        return true;
-    }
-    matches!(
-        error.kind(),
-        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::WouldBlock
-    )
+    is_busy(error)
+        || matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::WouldBlock
+        )
+}
+
+/// Windows: every instance of the pipe is taken for the moment (`ERROR_PIPE_BUSY`).
+pub(crate) fn is_busy(error: &io::Error) -> bool {
+    cfg!(windows) && error.raw_os_error() == Some(231)
 }
 
 /// The daemon outlives this process, so it gets only what it needs from our environment:
@@ -289,7 +307,7 @@ fn incompatible(mismatch: &Mismatch) -> ApiError {
     .with_param("daemonVersion", &mismatch.daemon_version)
 }
 
-fn unreachable(error: &io::Error) -> ApiError {
+pub(crate) fn unreachable(error: &io::Error) -> ApiError {
     ApiError::new(
         ErrorCode::Disconnected,
         format!("could not reach the background service: {error}"),

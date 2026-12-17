@@ -356,8 +356,8 @@ async fn subscribe(
         ));
         return reply(channel, CallResult::new(id, Err(full))).await;
     }
-    let wanted = match context.gate.check_subscribe(&subscribe.events) {
-        Ok(wanted) => wanted,
+    let subscribed = match context.gate.check_subscribe(&subscribe.events) {
+        Ok(subscribed) => subscribed,
         Err((error, name)) => {
             lock(ids).used.remove(&id);
             if let Some(name) = name {
@@ -371,7 +371,7 @@ async fn subscribe(
     reply(channel, CallResult::new(id, Ok(Value::Null))).await?;
     let forwarding = tokio::spawn(events::forward(
         receiver,
-        wanted,
+        subscribed,
         id,
         Arc::clone(context),
         Arc::clone(channel),

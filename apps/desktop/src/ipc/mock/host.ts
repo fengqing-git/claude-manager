@@ -4,6 +4,7 @@ import type {
   DroppedFile,
   GateService,
   HostBridge,
+  LinkedWindowInfo,
   QuitRequest,
   UpdateInstallStage,
   UpdateOutcome,
@@ -106,6 +107,8 @@ export interface MockHostOptions {
   launchBlocked?(): AppLocation | null;
   /** The background service the shell finds while the launch is blocked. */
   launchBlockedService?(): Promise<GateService>;
+  /** What the window is when it shows another computer. */
+  linkedWindow?(): LinkedWindowInfo | null;
 }
 
 export function createMockHost({
@@ -116,6 +119,7 @@ export function createMockHost({
   moveToApplications,
   launchBlocked,
   launchBlockedService,
+  linkedWindow,
 }: MockHostOptions): MockHost {
   let nextFolder = 0;
   let restartService = () => wait(RESTART_MILLISECONDS);
@@ -291,6 +295,10 @@ export function createMockHost({
     },
     onFileDrop: (listener) => fileDrop.onFileDrop(listener),
     windowFrame: createMockWindowFrame(),
+    linkedWindow: async () => linkedWindow?.() ?? null,
+    async endLinkedWindow() {
+      console.warn('The linked window would close now (mock).');
+    },
     simulateQuitRequest: requestQuit,
     simulateFileDrop: (files) => fileDrop.simulateFileDrop(files),
     simulateInstallStage: reportStage,

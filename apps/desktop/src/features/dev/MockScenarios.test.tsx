@@ -40,6 +40,24 @@ it('has a Worktree group on the developer page, each row making its own call', a
   unmount();
 });
 
+it('plays every state of a session a plugin holds for someone else, each step and each end', async () => {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const { scenarios } = connection;
+  const state = vi.spyOn(scenarios, 'grants');
+  const step = vi.spyOn(scenarios, 'grantStep');
+  const ends = vi.spyOn(scenarios, 'grantEnds');
+  const { user, unmount } = renderWithProviders(<MockScenarios />, { connection });
+
+  const group = await screen.findByRole('region', { name: '授權會話' });
+  for (const button of within(group).getAllByRole('button', { name: '執行' })) {
+    await user.click(button);
+  }
+  expect(state.mock.calls.flat()).toEqual(['none', 'asking', 'waiting', 'active', 'away', 'log']);
+  expect(step.mock.calls.flat()).toEqual(['ask', 'connect', 'disconnect']);
+  expect(ends.mock.calls.flat()).toEqual(['byPlugin']);
+  unmount();
+});
+
 it('lists the words a mock chat plays, and runs what its conversation does next', async () => {
   const connection = createMockConnection({ live: false, latency: 0 });
   const failRelaunch = vi.spyOn(connection.scenarios, 'failNextRelaunch');

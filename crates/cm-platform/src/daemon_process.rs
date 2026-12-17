@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use cm_model::Profile;
 use thiserror::Error;
 
+use crate::app_launch::APP_PROGRAM;
 use crate::overrides::is_installed_app;
 use crate::paths::Paths;
 use crate::private_file::open_without_links;
@@ -130,6 +131,7 @@ impl DaemonProcess {
         };
         let facts = platform::facts(&identity)?;
         let verdict = judge(
+            PROGRAM_NAME,
             &identity.executable,
             &facts,
             profile.app_id(),
@@ -212,7 +214,26 @@ impl DaemonProcess {
     }
 }
 
+/// Whether the live process `pid` is the app's own main program for `profile`, run by this
+/// user: told the way the background service's is ([`DaemonProcess`]). Blocking.
+pub fn is_app_process(pid: u32, profile: Profile) -> io::Result<bool> {
+    let Some(identity) = ProcessIdentity::of(pid)? else {
+        return Ok(false);
+    };
+    let facts = platform::facts(&identity)?;
+    let verdict = judge(
+        APP_PROGRAM,
+        &identity.executable,
+        &facts,
+        profile.app_id(),
+        !is_installed_app(),
+    );
+    Ok(verdict.is_ok())
+}
+
+/// Whether a process that runs `executable` is the app's program named `program`.
 pub(crate) fn judge(
+    program: &str,
     executable: &Path,
     facts: &Facts,
     app_id: &str,
@@ -223,17 +244,17 @@ pub(crate) fn judge(
         Some(false) => return Err(Refusal::OtherUser),
         Some(true) => {}
     }
-    let is_daemon = executable
+    let is_named = executable
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| {
             if cfg!(windows) {
-                name.eq_ignore_ascii_case(PROGRAM_NAME)
+                name.eq_ignore_ascii_case(program)
             } else {
-                name == PROGRAM_NAME
+                name == program
             }
         });
-    if !is_daemon {
+    if !is_named {
         return Err(Refusal::OtherProgram);
     }
     match &facts.location {

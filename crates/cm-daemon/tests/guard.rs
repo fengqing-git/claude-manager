@@ -1,7 +1,6 @@
 //! The git guard inside the daemon: it follows the shared folders and the account that may
 //! change each one, announces what it takes out, and answers `guard.list` and
-//! `guard.restore`. Simulated accounts, a temporary home folder, and project folders under
-//! Cargo's target folder.
+//! `guard.restore`. Simulated accounts, and a temporary home folder and project folder.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -17,7 +16,7 @@ use cm_proto::{
     StartInstance, StopInstance,
 };
 use common::{
-    TestDaemon, canonical, eventually, fast_timing, next_event, project_dir, ready_instance, share,
+    TestDaemon, canonical, eventually, fast_timing, next_event, ready_instance, share,
     test_shortcuts,
 };
 use tempfile::TempDir;
@@ -57,6 +56,19 @@ fn is_guarding_a_writer(daemon: &TestDaemon) -> bool {
     })
 }
 
+/// The guard's record of a folder, if it has one.
+fn record_of(daemon: &TestDaemon, folder: &Path) -> Option<serde_json::Value> {
+    let folders = daemon.paths.data_dir().join("guard/folders");
+    std::fs::read_dir(folders)
+        .ok()?
+        .filter_map(Result::ok)
+        .find_map(|entry| {
+            let text = std::fs::read_to_string(entry.path()).ok()?;
+            let record: serde_json::Value = serde_json::from_str(&text).ok()?;
+            (record["path"].as_str() == folder.to_str()).then_some(record)
+        })
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_writer_cannot_plant_git_configuration() {
     let daemon = start_daemon().await;
@@ -64,7 +76,9 @@ async fn a_running_writer_cannot_plant_git_configuration() {
     let mut events = client.subscribe(None).await.unwrap();
     let account = ready_instance(&client, "Work").await;
     let id = account.instance.id;
-    let project = project_dir();
+    // Not in the checkout: a Claude Manager that runs meanwhile and shares the checkout guards it
+    // too, and would take out first what is planted here.
+    let project = TempDir::new().unwrap();
     git_folder(&project.path().join(".git"));
     share(&client, project.path(), id).await;
 
@@ -153,5 +167,65 @@ async fn a_running_writer_cannot_plant_git_configuration() {
         "[core]\n\tpager = less\n"
     );
     assert_eq!(client.call::<method::GuardList>(()).await.unwrap().len(), 1);
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_shared_while_its_account_runs_keeps_its_git_file() {
+    let daemon = start_daemon().await;
+    let client = daemon.client().await;
+    let mut events = client.subscribe(None).await.unwrap();
+    let account = ready_instance(&client, "Work").await;
+    let id = account.instance.id;
+    client
+        .call::<method::InstanceStart>(StartInstance {
+            instance: id.to_string(),
+            wait: true,
+        })
+        .await
+        .unwrap();
+    // As `git worktree add` or `git init --separate-git-dir` leave it, shared right after: the
+    // git folder is elsewhere. Not in the checkout, for the same reason as above.
+    let gitdir = TempDir::new().unwrap();
+    git_folder(gitdir.path());
+    let project = TempDir::new().unwrap();
+    let pointer = format!("gitdir: {}\n", gitdir.path().display());
+    std::fs::write(project.path().join(".git"), &pointer).unwrap();
+    share(&client, project.path(), id).await;
+
+    let repo = canonical(project.path());
+    let git_file = repo.join(".git");
+    eventually(|| async {
+        record_of(&daemon, &repo).is_some_and(|record| {
+            record["epoch"].is_object()
+                && record["files"][git_file.to_str().unwrap()]["kind"] == "link"
+        })
+    })
+    .await;
+    assert_eq!(std::fs::read_to_string(&git_file).unwrap(), pointer);
+    assert!(
+        client
+            .call::<method::GuardList>(())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Once the account has the folder, a pointer out of it is still taken out.
+    std::fs::create_dir_all(repo.join("sub")).unwrap();
+    std::fs::write(repo.join("sub/.git"), &pointer).unwrap();
+    let event = next_event(&mut events, |event| {
+        matches!(event, Event::Notice(notice) if notice.code == NoticeCode::GitLinkQuarantined)
+    })
+    .await;
+    let Event::Notice(notice) = event else {
+        unreachable!()
+    };
+    assert_eq!(notice.instance, Some(id));
+    assert!(!repo.join("sub/.git").exists());
+    assert_eq!(std::fs::read_to_string(&git_file).unwrap(), pointer);
+    let items = client.call::<method::GuardList>(()).await.unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].kind, GuardItemKind::Link);
     daemon.stop().await;
 }

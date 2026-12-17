@@ -13,6 +13,7 @@ mod tests;
 mod version;
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 pub use problem::{Code, Detail, MAX_PROBLEMS, Problem};
 pub use version::{InvalidVersion, Version};
@@ -26,8 +27,9 @@ pub const MAX_BYTES: usize = 64 * 1024;
 /// Every localized text may have these languages; `summary` has all four.
 pub const LANGUAGES: [&str; 4] = ["zh-TW", "zh-CN", "en", "ja"];
 /// What a plugin may ask for. `network` comes with `network.domains`, `storage` with every
-/// plugin and `ui` with `ui.placements`, so listing those three is optional.
-pub const SCOPES: [&str; 17] = [
+/// plugin and `ui` with `ui.placements`, so listing those three is optional. The last four are
+/// the [`OFFICIAL_SCOPES`].
+pub const SCOPES: [&str; 21] = [
     "accounts.read",
     "accounts.control",
     "chat.read",
@@ -45,8 +47,30 @@ pub const SCOPES: [&str; 17] = [
     "network",
     "storage",
     "ui",
+    "sessions.host",
+    "windows.linked",
+    "ui.floating",
+    "backend.token",
 ];
+/// Only for native plugins of the store's own developers.
+pub const OFFICIAL_SCOPES: [&str; 4] = [
+    "sessions.host",
+    "windows.linked",
+    "ui.floating",
+    "backend.token",
+];
+/// The first app that says what the [`OFFICIAL_SCOPES`] do before it installs a plugin with one:
+/// those before it know the names and leave that out.
+pub const OFFICIAL_SCOPES_MIN_APP: Version = Version {
+    major: 0,
+    minor: 1,
+    patch: 61,
+};
 pub const PLACEMENTS: [&str; 5] = ["sidebar", "settings", "crewPanel", "toolbar", "window"];
+/// Where on the screen a floating window may go; `auto` is where the system shows its own.
+pub const CORNERS: [&str; 5] = ["auto", "topLeft", "topRight", "bottomLeft", "bottomRight"];
+pub const FLOATING_WIDTHS: RangeInclusive<u64> = 240..=640;
+pub const FLOATING_HEIGHTS: RangeInclusive<u64> = 80..=480;
 pub const CATEGORIES: [&str; 8] = [
     "productivity",
     "chat",
@@ -143,6 +167,18 @@ pub struct Placement {
     /// An HTML file under `ui/`.
     pub entry: String,
     pub title: Localized,
+    /// Only on a `window`.
+    pub floating: Option<Floating>,
+}
+
+/// A page in a small window above all others. The size is the page's alone: Claude Manager adds
+/// its own strip above it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Floating {
+    pub width: u64,
+    pub height: u64,
+    /// One of [`CORNERS`].
+    pub corner: &'static str,
 }
 
 /// What an account plugin gives its account's Claude: `skills/<name>/SKILL.md`, `commands/*.md`

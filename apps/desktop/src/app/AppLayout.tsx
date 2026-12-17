@@ -9,14 +9,13 @@ import { usePluginOpenRequests } from '@/features/plugins/frame/useOpenRequests'
 import { useOrphanTabs } from '@/features/terminal/useOrphanTabs';
 import { VoiceWindow } from '@/features/voice/VoiceWindow';
 import { WallpaperLayer } from '@/features/wallpaper/WallpaperLayer';
-import { detectHost, isWindows } from '@/lib/platform';
 import styles from './AppLayout.module.css';
 import { Banners } from './Banners';
 import { Sidebar } from './Sidebar';
 import { SidebarResizer } from './SidebarResizer';
 import { SIDEBAR_ID, SidebarToggle } from './SidebarToggle';
 import type { SidebarSize } from './sidebarSize';
-import { TrafficLights } from './TrafficLights';
+import { PageTrafficLights } from './TrafficLights';
 import { SIDEBAR_WIDTHS, setUiPreferences, useUiPreferences } from './uiPreferences';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useNoticeToasts } from './useNoticeToasts';
@@ -55,7 +54,7 @@ export function AppLayout() {
       style={{ '--sidebar-width': `${size.width}px` } as CSSProperties}
     >
       <WallpaperLayer />
-      {detectHost() === 'browser' && !isWindows() && <TrafficLights floating />}
+      <PageTrafficLights />
       <Sidebar isHidden={size.collapsed} isResizing={isResizing} />
       {/* Hidden, the sidebar has no edge to drag; one drag may still hide it and bring it back. */}
       {(!size.collapsed || isResizing) && (

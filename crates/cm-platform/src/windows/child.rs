@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
+use windows_sys::Win32::System::Threading::{
+    CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
+};
 
 /// The OS command interpreter, without consulting PATH, COMSPEC or the current folder.
 #[allow(unsafe_code)]
@@ -42,6 +44,14 @@ pub fn spawn_std_child(command: &mut Command) -> io::Result<Child> {
         return Err(error);
     }
     Ok(child)
+}
+
+/// Starts another program of the app's own, which ends by itself when its standard input does.
+/// It is in no job: what it opens in turn, such as a browser, would end with that.
+#[allow(clippy::disallowed_methods)] // Only its standard streams are inherited, under the guard.
+pub fn spawn_own_program(command: &mut Command) -> io::Result<Child> {
+    let _guard = crate::windows::inheritance::guard()?;
+    command.creation_flags(CREATE_NEW_PROCESS_GROUP).spawn()
 }
 
 #[allow(clippy::disallowed_methods)] // Suspended creation plus a kill-on-close job and kill_on_drop.

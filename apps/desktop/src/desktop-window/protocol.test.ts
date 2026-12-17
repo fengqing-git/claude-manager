@@ -180,11 +180,47 @@ describe('parseControlMessage', () => {
     expect(parseControlMessage({ type: 'inset', topInset: 0 })).toEqual({
       type: 'inset',
       topInset: 0,
+      hasButtons: false,
     });
-    expect(parseControlMessage({ type: 'inset', topInset: 28 })).toEqual({
+    expect(parseControlMessage({ type: 'inset', topInset: 28, hasButtons: true })).toEqual({
       type: 'inset',
       topInset: 28,
+      hasButtons: true,
     });
+  });
+
+  it('takes who operates this computer, with no more of it than the bar shows', () => {
+    const around = { type: 'session', language: 'en', platform: 'windows' } as const;
+    const shown = {
+      id: 'g1',
+      name: 'Side by Side',
+      peerLabel: 'Mia Chen',
+      connected: true,
+      requestedAt: '2026-12-20T06:00:00Z',
+      allowedAt: undefined,
+      startedAt: '2026-12-20T06:01:00Z',
+    };
+    const told = { ...shown, slug: 'side-by-side', peerDetail: 'x', until: 'later' };
+    expect(parseControlMessage({ ...around, grant: told })).toEqual({ ...around, grant: shown });
+    expect(parseControlMessage({ ...around, grant: null })).toEqual({ ...around, grant: null });
+    expect(parseControlMessage({ ...around, grant: { ...shown, id: 1 } })).toBeNull();
+    expect(parseControlMessage({ ...around, grant: { ...shown, requestedAt: 'x' } })).toBeNull();
+    expect(parseControlMessage({ ...around, grant: null, language: 'fr' })).toBeNull();
+  });
+
+  it('takes whose computer a linked window shows, a line of bounded length', () => {
+    const around = { type: 'linked', language: 'ja', platform: 'macos' } as const;
+    expect(parseControlMessage({ ...around, label: 'Ada', plugin: 'x' })).toEqual({
+      ...around,
+      label: 'Ada',
+    });
+    const long = parseControlMessage({ ...around, label: `A\nda ${'z'.repeat(500)}` });
+    expect(long).toEqual({ ...around, label: `A da ${'z'.repeat(75)}` });
+    // The bar stands whatever the name.
+    expect(parseControlMessage({ ...around, label: '' })).toEqual({ ...around, label: '' });
+    expect(parseControlMessage({ ...around, label: 7 })).toBeNull();
+    expect(parseControlMessage({ ...around, label: 'Ada', language: 'fr' })).toBeNull();
+    expect(parseControlMessage({ ...around, label: 'Ada', platform: 'linux' })).toBeNull();
   });
 
   it('takes a toplevel without a parent field', () => {

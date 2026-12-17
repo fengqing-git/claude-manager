@@ -44,6 +44,7 @@ pub enum Code {
     MissingFile,
     NativeNotAllowed,
     ScopeNotAllowed,
+    MinAppTooLow,
     InvalidSvg,
 }
 
@@ -84,6 +85,7 @@ impl Code {
             Self::MissingFile => "missing_file",
             Self::NativeNotAllowed => "native_not_allowed",
             Self::ScopeNotAllowed => "scope_not_allowed",
+            Self::MinAppTooLow => "min_app_too_low",
             Self::InvalidSvg => "invalid_svg",
         }
     }
@@ -108,6 +110,8 @@ pub enum Detail {
     },
     /// How long a text or list is, and how long it may be.
     Count { found: usize, max: usize },
+    /// The whole numbers a field takes.
+    Range { min: u64, max: u64 },
     /// Why an SVG icon is refused.
     Svg(crate::svg::SvgError),
     /// The file a description is, when it is not UTF-8 or too large.

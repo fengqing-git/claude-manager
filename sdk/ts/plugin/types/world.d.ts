@@ -1944,41 +1944,6 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   export interface ChatNeedQuestions {
     count: number,
   }
-  export interface ChatNeedTerminal {
-    reason: AttentionReason,
-    /**
-     * It was a card nobody answered while the plugin's hook could wait: it moved to the
-     * CLI's own dialog in the terminal. Older viewers leave it out and read the reason.
-     */
-    isExpired?: boolean,
-  }
-  /**
-   * What a conversation waits on the person for, structured: each viewer words it itself.
-   */
-  export type ChatNeed =
-    | {
-      tag: 'approval',
-      val: ChatNeedApproval,
-    }
-    | {
-      tag: 'questions',
-      val: ChatNeedQuestions,
-    }
-    | ChatNeedPlanReview
-    | {
-      /**
-       * The CLI waits in the terminal for something the chat was not given: answer it there.
-       */
-      tag: 'terminal',
-      val: ChatNeedTerminal,
-    }
-    | ChatNeedUnknown;
-  export interface ChatNeedPlanReview {
-    tag: 'plan-review',
-  }
-  export interface ChatNeedUnknown {
-    tag: 'unknown',
-  }
   /**
    * One conversation: an account and Claude Code's session id in it, in lower case.
    */
@@ -2630,6 +2595,21 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   /**
    * # Variants
    * 
+   * ## `"running"`
+   * 
+   * ## `"done"`
+   * 
+   * ## `"failed"`
+   * 
+   * Ended with an error, or cancelled.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewAgentState = "running" | "done" | "failed" | "unknown";
+  /**
+   * # Variants
+   * 
    * ## `"question"`
    * 
    * The lead's `ask_user`.
@@ -2673,6 +2653,24 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * A stopped task goes on.
    */
   export type CrewBatchAction = "send" | "close" | "move" | "stop" | "first" | "continue";
+  /**
+   * The project's 討論板 setting.
+   * # Variants
+   * 
+   * ## `"on"`
+   * 
+   * Members post to each other.
+   * ## `"lead-only"`
+   * 
+   * Members' posts reach 駕駛員 only, as `ask` and `report` did before.
+   * ## `"off"`
+   * 
+   * Members have no `board` tool.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewBoardMode = "on" | "lead-only" | "off" | "unknown";
   /**
    * # Variants
    * 
@@ -2740,6 +2738,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     text?: string,
     how?: CrewClosedHow,
     member?: string,
+  }
+  export interface CrewConditionAnswer {
+    thread: string,
+    /**
+     * The task asked; absent: 駕駛員.
+     */
+    from?: string,
   }
   export interface CrewConditionFile {
     path: string,
@@ -3011,7 +3016,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * The condition was met, or its deadline passed.
    * ## `"sent-back"`
    * 
-   * A review's comments went back to it.
+   * A review's comments, or why its hand-in was rejected, went back to it.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
@@ -3192,8 +3197,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"mark-rejected"`
    * 
    * ## `"dont-wait"`
+   * 
+   * ## `"check"`
+   * 
+   * Runs the status command now; at most once in 10 seconds (`too_soon`).
    */
-  export type CrewHandInStep = "withdraw" | "mark-merged" | "mark-rejected" | "dont-wait";
+  export type CrewHandInStep = "withdraw" | "mark-merged" | "mark-rejected" | "dont-wait" | "check";
   /**
    * `crew.handIn`: what the person does about a task's hand-in.
    */
@@ -3257,11 +3266,20 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal
    * whose lead opened it).
+   * ## `"thread"`
+   * 
+   * A thread of the board waits for the person (`docs/crew-board.md`): `goal`, `id` (the
+   * thread), `task` (who opened it, absent: 駕駛員 or Claude Manager), `title` (the goal's),
+   * `text` (its opening post).
+   * ## `"rule"`
+   * 
+   * 駕駛員 proposes a rule for its goal, which only the person makes active: `goal`, `id` (the
+   * rule), `rule`.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewInboxKind = "question" | "approval" | "ask" | "report" | "merge" | "hand-in" | "lineup" | "folder" | "sign-in" | "authorize" | "org-settings" | "lead-menu" | "chat-card" | "new-goal" | "unknown";
+  export type CrewInboxKind = "question" | "approval" | "ask" | "report" | "merge" | "hand-in" | "lineup" | "folder" | "sign-in" | "authorize" | "org-settings" | "lead-menu" | "chat-card" | "new-goal" | "thread" | "rule" | "unknown";
   /**
    * # Variants
    * 
@@ -3538,6 +3556,93 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * A test that fails because of it.
      */
     test?: string,
+    /**
+     * A verifier's evidence: the command it ran and what that printed, at most
+     * 2000 characters.
+     */
+    evidence?: string,
+    /**
+     * 未證實: a verifier found no evidence for it, so it does not go back to the author.
+     * `unproven` reads as it too: the member tools' word.
+     */
+    isUnproven?: boolean,
+  }
+  /**
+   * What a rule lets through without a question.
+   * # Variants
+   * 
+   * ## `"exact"`
+   * 
+   * This very command, blanks around it aside.
+   * ## `"prefix"`
+   * 
+   * A command that starts with these words and has no shell syntax (`;|&$()<>`, a backquote,
+   * a new line).
+   * ## `"read"`
+   * 
+   * Reading the files of this folder with a program that only reads, or copying them into
+   * the task's own folder.
+   * ## `"tool"`
+   * 
+   * Running this program, by its path.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewRuleKind = "exact" | "prefix" | "read" | "tool" | "unknown";
+  /**
+   * # Variants
+   * 
+   * ## `"proposed"`
+   * 
+   * 駕駛員 proposed it; it waits for the person.
+   * ## `"active"`
+   * 
+   * ## `"declined"`
+   * 
+   * ## `"revoked"`
+   * 
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewRuleState = "proposed" | "active" | "declined" | "revoked" | "unknown";
+  /**
+   * How a script a member asks to run compares with the version approved last in its goal.
+   * # Variants
+   * 
+   * ## `"new"`
+   * 
+   * Never approved in this goal.
+   * ## `"same"`
+   * 
+   * As it was when it was approved last.
+   * ## `"changed"`
+   * 
+   * Changed since it was approved last.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewScriptChange = "new" | "same" | "changed" | "unknown";
+  /**
+   * The project's script a command runs (`bash`, `sh` or `python3` with a file, or `./file`), as
+   * Claude Manager read it when the member asked.
+   */
+  export interface CrewScript {
+    /**
+     * As the command names it, from the task's folder.
+     */
+    path: string,
+    /**
+     * Its SHA-256 then, in hex.
+     */
+    sha256: string,
+    /**
+     * Its size then; a script past 32 MiB has no fingerprint, so this stays far below 2^53.
+     */
+    bytes: bigint,
+    change: CrewScriptChange,
   }
   /**
    * What a wait for memory is short of.
@@ -3620,11 +3725,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"signed-out"`
    * 
+   * ## `"open-files"`
+   * 
+   * Its account's Linux has as many files open in shared folders at once as it may.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewStopCause = "open-elsewhere" | "org-settings" | "chats-full" | "context-full" | "disk-full" | "network" | "signed-out" | "unknown";
+  export type CrewStopCause = "open-elsewhere" | "org-settings" | "chats-full" | "context-full" | "disk-full" | "network" | "signed-out" | "open-files" | "unknown";
   /**
    * # Variants
    * 
@@ -3658,6 +3766,23 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * One that came after the version of the API the plugin was built for.
    */
   export type CrewStopReason = "quiet" | "exited" | "error" | "refused" | "cannot-start" | "by-lead" | "by-you" | "update" | "by-plugin" | "unknown";
+  /**
+   * A task's mark on its row: the board in one glance.
+   */
+  export interface CrewTaskBoard {
+    /**
+     * Questions asked of it, not answered yet.
+     */
+    owed?: number,
+    /**
+     * Warnings for it, not read yet.
+     */
+    warnings?: number,
+    /**
+     * Its own questions not answered yet.
+     */
+    asked?: number,
+  }
   export interface CrewTaskDiff {
     task: string,
     /**
@@ -3824,6 +3949,105 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Its comments went back to the author and the fix is awaited.
      */
     isSentBack?: boolean,
+  }
+  /**
+   * How its verifier was chosen.
+   * # Variants
+   * 
+   * ## `"named"`
+   * 
+   * 駕駛員 named it in `start`.
+   * ## `"default"`
+   * 
+   * The project's default verifier.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewVerifyChoice = "named" | "default" | "unknown";
+  /**
+   * Why nobody verifies a task.
+   * # Variants
+   * 
+   * ## `"declined"`
+   * 
+   * 駕駛員 said `verify: false`.
+   * ## `"review"`
+   * 
+   * It is a review itself.
+   * ## `"no-branch"`
+   * 
+   * It has no branch of its own to verify (`workspace: goal`).
+   * ## `"no-verifier"`
+   * 
+   * 駕駛員 named none and the project has no default verifier.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewVerifySkip = "declined" | "review" | "no-branch" | "no-verifier" | "unknown";
+  /**
+   * How far a task's verification is (`docs/crew-board.md`〈驗證員〉). A word a reader does not
+   * know reads as the task not being verified.
+   * # Variants
+   * 
+   * ## `"pending"`
+   * 
+   * It is to be verified once it reports done.
+   * ## `"waiting"`
+   * 
+   * It reported done; its verifier card has no free seat yet. Nobody else takes it.
+   * ## `"verifying"`
+   * 
+   * Its verifier reviews it: `review` is that task.
+   * ## `"passed"`
+   * 
+   * Its verifier said `ready`.
+   * ## `"sent-back"`
+   * 
+   * Its verifier said `fix_then_merge`: the comments went back to its author, `round` of 3.
+   * ## `"with-lead"`
+   * 
+   * Three rounds went by: 駕駛員 judges it.
+   * ## `"skipped"`
+   * 
+   * Nobody verifies it: `skip` says why.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CrewVerifyState = "pending" | "waiting" | "verifying" | "passed" | "sent-back" | "with-lead" | "skipped" | "unknown";
+  /**
+   * Who verifies a task's work, and how far that is.
+   */
+  export interface CrewVerification {
+    state: CrewVerifyState,
+    /**
+     * The verifier card, while it is there.
+     */
+    member?: string,
+    /**
+     * That card's name when it was chosen.
+     */
+    memberName?: string,
+    chosen?: CrewVerifyChoice,
+    /**
+     * `skipped`: why.
+     */
+    skip?: CrewVerifySkip,
+    /**
+     * The verification review under way, or the last one.
+     */
+    review?: string,
+    /**
+     * The round it is in or last had, 1 to 3; 0 before any.
+     */
+    round?: number,
+    /**
+     * Its verifier works with the same model family as its author: a different one catches
+     * more.
+     */
+    isSameFamily?: boolean,
   }
   /**
    * # Variants
@@ -4361,11 +4585,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"voice-resource-not-granted"`
    * 
+   * ## `"chat-limit-reached"`
+   * 
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "not-enough-disk" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "unknown";
+  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "not-enough-disk" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "unknown";
   /**
    * An error as sent over the wire.
    * 
@@ -6488,7 +6714,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     force: boolean,
   }
   /**
-   * Why a sub-session did not start.
+   * Why a sub-session did not start. A word each, never with fields: a side that does not know
+   * one reads it as `Unknown`.
    * # Variants
    * 
    * ## `"invalid"`
@@ -6518,9 +6745,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"closed"`
    * 
    * The conversation is no longer open.
+   * ## `"chat-limit"`
+   * 
+   * As many of the person's conversations are kept as can be, ended ones whose tab is still
+   * open included; the card's `limit` says how many. Closing a tab makes room.
    * ## `"unknown"`
    */
-  export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "unknown";
+  export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chat-limit" | "unknown";
   export interface CardAskSubSession {
     title: string,
     prompt: string,
@@ -6541,6 +6772,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Why it did not start though asked, or though Start was pressed.
      */
     refusal?: SubSessionRefusal,
+    /**
+     * With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+     */
+    limit?: number,
   }
   export type CardAsk =
     | {
@@ -7050,6 +7285,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * `##` sections of the handbook that go with its tasks.
      */
     handbookSections?: Array<string>,
+    /**
+     * It verifies other members' work (`docs/crew-board.md`〈驗證員〉).
+     */
+    isVerifier?: boolean,
   }
   /**
    * A member card as the person or a lineup writes it.
@@ -7082,6 +7321,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Absent: what the card had.
      */
     handbookSections?: Array<string>,
+    /**
+     * Absent: what the card had (a new card: no).
+     */
+    isVerifier?: boolean,
   }
   export interface CrewLineupCard {
     member: NewCrewMember,
@@ -7132,6 +7375,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * One that came after the version of the API the plugin was built for.
    */
   export type TeamWorkerKind = "account" | "codex" | "claude-code" | "gemini" | "antigravity" | "custom" | "cli" | "unknown";
+  export interface TerminalOption {
+    number: number,
+    text: string,
+    /**
+     * The CLI's cursor is on it: Enter would pick it.
+     */
+    isSelected?: boolean,
+  }
   export interface TerminalPatch {
     fontSize?: number,
     theme?: string,
@@ -7141,6 +7392,56 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     fontSize: number,
     theme: string,
     screenReader: boolean,
+  }
+  /**
+   * A menu of the CLI's own as the terminal shows it.
+   */
+  export interface TerminalPrompt {
+    /**
+     * Its first line; empty when none was read.
+     */
+    title: string,
+    options?: Array<TerminalOption>,
+  }
+  export interface ChatNeedTerminal {
+    reason: AttentionReason,
+    /**
+     * It was a card nobody answered while the plugin's hook could wait: it moved to the
+     * CLI's own dialog in the terminal. Older viewers leave it out and read the reason.
+     */
+    isExpired?: boolean,
+    /**
+     * What the menu that holds the keys (reason `menu`) shows, once read off the screen.
+     * Older viewers leave it out.
+     */
+    prompt?: TerminalPrompt,
+  }
+  /**
+   * What a conversation waits on the person for, structured: each viewer words it itself.
+   */
+  export type ChatNeed =
+    | {
+      tag: 'approval',
+      val: ChatNeedApproval,
+    }
+    | {
+      tag: 'questions',
+      val: ChatNeedQuestions,
+    }
+    | ChatNeedPlanReview
+    | {
+      /**
+       * The CLI waits in the terminal for something the chat was not given: answer it there.
+       */
+      tag: 'terminal',
+      val: ChatNeedTerminal,
+    }
+    | ChatNeedUnknown;
+  export interface ChatNeedPlanReview {
+    tag: 'plan-review',
+  }
+  export interface ChatNeedUnknown {
+    tag: 'unknown',
   }
   /**
    * Columns and rows of a terminal.
@@ -7209,6 +7510,52 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     text?: string,
     since: Timestamp,
+  }
+  export interface CrewAgent {
+    /**
+     * The tool call's id.
+     */
+    id: string,
+    /**
+     * Its description, or its type; at most 120 characters.
+     */
+    title: string,
+    /**
+     * Its type (`Explore`, `general-purpose`, …), when given.
+     */
+    kind?: string,
+    /**
+     * The model it was given, when not inherited.
+     */
+    model?: string,
+    state: CrewAgentState,
+    started: Timestamp,
+    ended?: Timestamp,
+    /**
+     * Tool calls it has made.
+     */
+    steps: number,
+    /**
+     * What it is doing now: its latest step's short title; running ones only.
+     */
+    now?: string,
+    isBackground?: boolean,
+  }
+  /**
+   * The subagents the task's program started in its current run: counts, and the newest ones.
+   */
+  export interface CrewAgents {
+    running: number,
+    done: number,
+    /**
+     * Ended with an error, or cancelled.
+     */
+    failed: number,
+    /**
+     * At most 12: every running one, then the newest ended ones. Oldest
+     * first.
+     */
+    items: Array<CrewAgent>,
   }
   /**
    * The work branch as the status command of the project's merge queue last said
@@ -7288,6 +7635,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
        */
       tag: 'job',
       val: CrewConditionJob,
+    }
+    | {
+      /**
+       * `wait{answer}`: the answer to the task's own question on the board.
+       */
+      tag: 'answer',
+      val: CrewConditionAnswer,
     }
     | CrewConditionUnknown;
   /**
@@ -7557,6 +7911,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     isReleased?: boolean,
     at: Timestamp,
     checkedAt?: Timestamp,
+    /**
+     * How many rejections of the task went back to its member by themselves; carried from one
+     * hand-in to the next.
+     */
+    returned?: number,
   }
   /**
    * What 駕駛員 should know each time it takes a goal of the project up.
@@ -7603,54 +7962,6 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     advice?: CrewAdvice,
     at: Timestamp,
-  }
-  /**
-   * One thing that waits for the person, as data; the app words it.
-   */
-  export interface CrewInboxItem {
-    /**
-     * Stable while it waits.
-     */
-    key: string,
-    kind: CrewInboxKind,
-    goal?: string,
-    task?: string,
-    /**
-     * The task's or the goal's title.
-     */
-    title?: string,
-    worker?: TeamMemberName,
-    text?: string,
-    detail?: string,
-    options?: Array<string>,
-    recommended?: string,
-    /**
-     * `ask`: how soon, and by when, the lead needs the answer.
-     */
-    urgency?: CrewUrgency,
-    due?: Timestamp,
-    /**
-     * An approval's plain words on what the command does.
-     */
-    summary?: string,
-    /**
-     * An approval put to 駕駛員 first: passed on with its advice, or not decided in time.
-     */
-    passedOn?: CrewPassedOn,
-    /**
-     * The question, ask or lineup to act on.
-     */
-    id?: string,
-    folder?: CrewWiderFolder,
-    at: Timestamp,
-  }
-  /**
-   * `crew.inbox` and the event of the same name: everything of a project that waits for the
-   * person, by urgency, then oldest first.
-   */
-  export interface CrewInbox {
-    project: string,
-    items: Array<CrewInboxItem>,
   }
   /**
    * One project, whole: the `crew.project` event and what every change of it answers.
@@ -7715,8 +8026,41 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * 1–100. The person's only; always sent.
      */
     maxOpenGoals?: number,
+    /**
+     * 討論板 (`docs/crew-board.md`): on unless the person changed it; always sent.
+     */
+    board?: CrewBoardMode,
+    /**
+     * Files beyond `DEFAULT_CREW_BOARD_IGNORED` that never count as a task's change on
+     * the board (lock and generated files), relative to the repository. The person's only.
+     */
+    boardIgnored?: Array<string>,
+    /**
+     * The verifier card a task is verified by when 駕駛員 names none (`docs/crew-board.md`
+     * 〈驗證員〉): a card's id. The person's only.
+     */
+    defaultVerifier?: string,
+    /**
+     * How many minutes apart its pilots hear news that can wait: members' questions at most
+     * every `min(2, this)`, reports and the rest every this many; 0 tells each as it comes, as
+     * before (`docs/crew.md`〈規則〉 7). 0–60. The person's only; always
+     * sent.
+     */
+    newsMinutes?: number,
+    /**
+     * Watches each goal's lead keeps pending at once, 8 to
+     * 128; members' waits do not count. The person's only; always sent.
+     */
+    maxWatches?: number,
     createdAt: Timestamp,
     updatedAt: Timestamp,
+  }
+  /**
+   * A reminder of a question only the person answers, after it waited `minutes`.
+   */
+  export interface CrewQuestionReminder {
+    minutes: number,
+    at: Timestamp,
   }
   export interface CrewQuestion {
     id: string,
@@ -7741,6 +8085,15 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * `kind` `command` put to 駕駛員 that waits for the person too.
      */
     passedOn?: CrewPassedOn,
+    /**
+     * `kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while
+     * it went unanswered.
+     */
+    reminded?: CrewQuestionReminder,
+    /**
+     * `kind` `command` that runs a script of the project: the script as it was read when asked.
+     */
+    script?: CrewScript,
   }
   /**
    * The latest structured report of a task (`crew.taskDetail`).
@@ -7773,6 +8126,92 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     at: Timestamp,
   }
   /**
+   * A rule of a goal's: what it lets members run without asking.
+   */
+  export interface CrewRule {
+    id: string,
+    goal: string,
+    kind: CrewRuleKind,
+    /**
+     * The command, its start, the folder or the program.
+     */
+    value: string,
+    /**
+     * Why 駕駛員 proposes it, in its words.
+     */
+    reason?: string,
+    state: CrewRuleState,
+    proposedAt: Timestamp,
+    /**
+     * When the person confirmed, declined or revoked it.
+     */
+    decidedAt?: Timestamp,
+    /**
+     * How many commands it approved.
+     */
+    hits?: number,
+    /**
+     * When it last approved one.
+     */
+    hitAt?: Timestamp,
+  }
+  /**
+   * One thing that waits for the person, as data; the app words it.
+   */
+  export interface CrewInboxItem {
+    /**
+     * Stable while it waits.
+     */
+    key: string,
+    kind: CrewInboxKind,
+    goal?: string,
+    task?: string,
+    /**
+     * The task's or the goal's title.
+     */
+    title?: string,
+    worker?: TeamMemberName,
+    text?: string,
+    detail?: string,
+    options?: Array<string>,
+    recommended?: string,
+    /**
+     * `ask`: how soon, and by when, the lead needs the answer.
+     */
+    urgency?: CrewUrgency,
+    due?: Timestamp,
+    /**
+     * An approval's plain words on what the command does.
+     */
+    summary?: string,
+    /**
+     * An approval put to 駕駛員 first: passed on with its advice, or not decided in time.
+     */
+    passedOn?: CrewPassedOn,
+    /**
+     * An approval's script, as it was read when asked.
+     */
+    script?: CrewScript,
+    /**
+     * The rule proposed.
+     */
+    rule?: CrewRule,
+    /**
+     * The question, ask or lineup to act on.
+     */
+    id?: string,
+    folder?: CrewWiderFolder,
+    at: Timestamp,
+  }
+  /**
+   * `crew.inbox` and the event of the same name: everything of a project that waits for the
+   * person, by urgency, then oldest first.
+   */
+  export interface CrewInbox {
+    project: string,
+    items: Array<CrewInboxItem>,
+  }
+  /**
    * The last tool a task's member called.
    */
   export interface CrewToolCall {
@@ -7793,6 +8232,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * `resting` and `quota`: when its worker is back, when known; `condition`: the deadline.
      */
     until?: Timestamp,
+    /**
+     * `resting`: what keeps its worker from working, when that is no usage limit.
+     */
+    problem?: CrewProblem,
     /**
      * `memory`: what is short.
      */
@@ -7986,6 +8429,23 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Its program's sandbox lets it write less than it should (no commits).
      */
     isRestricted?: boolean,
+    /**
+     * The board in one glance: questions it owes, warnings it has not read, its own questions.
+     */
+    board?: CrewTaskBoard,
+    /**
+     * Who verifies its work and how far that is (`docs/crew-board.md`〈驗證員〉).
+     */
+    verification?: CrewVerification,
+    /**
+     * The subagents its program started in its current run; none when it started none.
+     */
+    agents?: CrewAgents,
+    /**
+     * Since when Claude Code's terminal holds its conversation (a menu of its own, or what only
+     * the person answers there): messages to it wait until that frees up.
+     */
+    heldSince?: Timestamp,
   }
   export interface CrewBatchOutcome {
     /**
@@ -8763,11 +9223,20 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Its branch (`cm/goal/<id>`), once a task started.
      */
     branch?: string,
+    /**
+     * The local branch its branch starts from and lands in: the one chosen (`base`) until its
+     * branch is made, then the one it was made from.
+     */
+    workBranch?: string,
     landing?: CrewLanding,
     /**
      * What it asks the person, without blocking its lead.
      */
     asks?: Array<CrewAsk>,
+    /**
+     * Its rules that are proposed or active, oldest first.
+     */
+    rules?: Array<CrewRule>,
     /**
      * A question card has waited in its lead's chat since.
      */
@@ -9224,6 +9693,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Archiving ends its conversation after the turn under way; its tasks go on.
      */
     isArchived?: boolean,
+    /**
+     * The local branch its branch starts from; empty: the folder's branch again. Refused once
+     * its branch is made; only the person changes it.
+     */
+    base?: string,
   }
   export interface UpdatePortForward {
     id: string,

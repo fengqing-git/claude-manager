@@ -8,11 +8,12 @@ use std::process::Stdio;
 
 use async_trait::async_trait;
 use cm_platform::ProcessIdentity;
+use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::{Child, Command};
 
 use super::grant::Tier;
-use super::{PluginSpec, Program};
+use super::{PluginSpec, Program, SignedFile};
 
 const PLUGIN_HOST: &str = if cfg!(windows) {
     "cm-plugin-host.exe"
@@ -50,16 +51,25 @@ pub(crate) trait Process: Send {
     async fn wait(&mut self) -> String;
     async fn kill(&mut self);
 
-    /// The process as the system knows it, for reading what it costs; pretend programs have
-    /// none.
+    /// The process as the system knows it, for reading what it costs and telling its connections
+    /// from others' (`grants`); pretend programs may have none.
     fn identity(&self) -> Option<ProcessIdentity> {
         None
     }
 }
 
+#[derive(Debug, Error)]
+pub(crate) enum LaunchError {
+    /// Something changed it since it was installed, so trying again is of no use.
+    #[error("it is not the file the store signed")]
+    Altered,
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
 #[async_trait]
 pub(crate) trait Launch: Send + Sync {
-    async fn launch(&self, spec: &PluginSpec) -> io::Result<Launched>;
+    async fn launch(&self, spec: &PluginSpec) -> Result<Launched, LaunchError>;
 }
 
 /// Most mebibytes of memory the plugin host lets a plugin of `tier` use; `None` for no limit.
@@ -125,7 +135,7 @@ pub(crate) fn command(spec: &PluginSpec, host: &Path) -> io::Result<Command> {
             command.current_dir(folder_of(component)?);
             command
         }
-        Program::Native { executable } => {
+        Program::Native { executable, .. } => {
             let mut command = Command::new(executable);
             command.current_dir(folder_of(executable)?);
             command
@@ -148,12 +158,28 @@ pub(crate) fn command(spec: &PluginSpec, host: &Path) -> io::Result<Command> {
 /// Programs started for real.
 pub(crate) struct Programs;
 
+/// Fails unless the program is still the one that was installed.
+async fn check(executable: &Path, signed: &SignedFile) -> Result<(), LaunchError> {
+    let (executable, signed) = (executable.to_owned(), signed.clone());
+    let is_signed = tokio::task::spawn_blocking(move || signed.is_at(&executable))
+        .await
+        .map_err(io::Error::other)??;
+    if is_signed {
+        Ok(())
+    } else {
+        Err(LaunchError::Altered)
+    }
+}
+
 #[async_trait]
 impl Launch for Programs {
-    async fn launch(&self, spec: &PluginSpec) -> io::Result<Launched> {
-        let host = match spec.program {
+    async fn launch(&self, spec: &PluginSpec) -> Result<Launched, LaunchError> {
+        let host = match &spec.program {
             Program::Wasm { .. } => plugin_host()?,
-            Program::Native { .. } => PathBuf::new(),
+            Program::Native { executable, signed } => {
+                check(executable, signed).await?;
+                PathBuf::new()
+            }
         };
         let mut child = cm_platform::spawn_child(&mut command(spec, &host)?)?;
         // Readings check it, so they are never of a later program given the same pid.
@@ -223,7 +249,15 @@ mod tests {
             grant: Grant::new(AttachKind::App, tier, &[], &[], Vec::new()).unwrap(),
             data: PathBuf::from("/data"),
             pages: Vec::new(),
+            floating: Vec::new(),
             account_text: None,
+        }
+    }
+
+    fn native(executable: impl Into<PathBuf>, bytes: &[u8]) -> Program {
+        Program::Native {
+            executable: executable.into(),
+            signed: SignedFile::of(bytes),
         }
     }
 
@@ -296,21 +330,16 @@ mod tests {
                 busy_ms: Some(30_000)
             }
         );
-        let executable = PathBuf::from("/plugins/b/helper");
         assert_eq!(
-            limits(&spec(Program::Native { executable }, Tier::Official)),
+            limits(&spec(native("/plugins/b/helper", b""), Tier::Official)),
             Limits::default()
         );
     }
 
     #[test]
     fn native_plugins_run_alone_with_little_of_the_environment() {
-        let executable = PathBuf::from("/plugins/b/bin/aarch64-apple-darwin/helper");
-        let native = command(
-            &spec(Program::Native { executable }, Tier::Official),
-            Path::new("/unused"),
-        )
-        .unwrap();
+        let program = native("/plugins/b/bin/aarch64-apple-darwin/helper", b"");
+        let native = command(&spec(program, Tier::Official), Path::new("/unused")).unwrap();
         assert_eq!(arguments(&native), Vec::<String>::new());
         assert_eq!(
             native.as_std().get_current_dir(),
@@ -326,5 +355,29 @@ mod tests {
             kept.iter()
                 .all(|name| KEPT_ENVIRONMENT.contains(&name.as_str()))
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_native_program_starts_only_as_the_store_signed_it() {
+        use std::os::unix::fs::PermissionsExt;
+
+        const SIGNED: &[u8] = b"#!/bin/sh\nexit 7\n";
+        let folder = tempfile::tempdir().unwrap();
+        let executable = folder.path().join("helper");
+        std::fs::write(&executable, SIGNED).unwrap();
+        std::fs::set_permissions(&executable, PermissionsExt::from_mode(0o700)).unwrap();
+        let spec = spec(native(&executable, SIGNED), Tier::Official);
+        let mut started = Programs.launch(&spec).await.unwrap();
+        let ended = started.process.wait().await;
+        assert!(ended.contains('7'), "{ended}");
+
+        // Replaced since, by one that would run just as well.
+        std::fs::write(&executable, b"#!/bin/sh\nexit 8\n").unwrap();
+        let altered = Programs.launch(&spec).await.err();
+        assert!(matches!(altered, Some(LaunchError::Altered)), "{altered:?}");
+        std::fs::remove_file(&executable).unwrap();
+        let missing = Programs.launch(&spec).await.err();
+        assert!(matches!(missing, Some(LaunchError::Io(_))), "{missing:?}");
     }
 }

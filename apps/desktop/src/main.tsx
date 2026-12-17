@@ -20,27 +20,28 @@ const connection = connect();
 const container = root;
 markUnseenPage(document.documentElement);
 
-// Opened outside the Applications folder, the shell started nothing; the window only offers to
-// move the app.
-void connection.host
-  .launchBlocked()
-  .catch(() => null)
-  .then((blocked) => {
-    createRoot(container).render(
-      <StrictMode>
-        {blocked ? (
-          <I18nextProvider i18n={i18n}>
-            <LaunchBlockedScreen host={connection.host} location={blocked} />
-          </I18nextProvider>
-        ) : (
-          <App connection={connection} />
-        )}
-      </StrictMode>,
-    );
-    // Started with CM_SELF_TEST (outside the installed app), the app measures itself and quits.
-    if (!blocked && '__CM_SELF_TEST__' in window) {
-      void import('./features/dev/selfTest').then(({ runRequestedSelfTest }) =>
-        runRequestedSelfTest(connection),
-      );
-    }
-  });
+async function start(): Promise<void> {
+  // Opened outside the Applications folder, the shell started nothing; the window only offers to
+  // move the app.
+  const blocked = await connection.host.launchBlocked().catch(() => null);
+  // Not knowing whether the window shows another computer, it shows nothing.
+  const linked = blocked ? null : await connection.host.linkedWindow();
+  createRoot(container).render(
+    <StrictMode>
+      {blocked ? (
+        <I18nextProvider i18n={i18n}>
+          <LaunchBlockedScreen host={connection.host} location={blocked} />
+        </I18nextProvider>
+      ) : (
+        <App connection={connection} linked={linked} />
+      )}
+    </StrictMode>,
+  );
+  // Started with CM_SELF_TEST (outside the installed app), the app measures itself and quits.
+  if (!blocked && '__CM_SELF_TEST__' in window) {
+    const { runRequestedSelfTest } = await import('./features/dev/selfTest');
+    await runRequestedSelfTest(connection);
+  }
+}
+
+void start();

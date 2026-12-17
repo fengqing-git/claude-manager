@@ -46,6 +46,7 @@ mod meters;
 mod monitoring;
 mod open_files;
 mod options;
+mod origin;
 mod plugins;
 mod port_forward;
 mod program;
@@ -117,6 +118,11 @@ use crate::store_handle::StoreHandle;
 
 /// How long connections get to finish once accounts have stopped.
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
+
+/// The stack of the runtime's threads in unoptimized builds, as `RUST_MIN_STACK` in
+/// `.cargo/config.toml` gives tests.
+#[cfg(debug_assertions)]
+const DEBUG_THREAD_STACK: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum DaemonError {
@@ -197,6 +203,7 @@ pub async fn serve(
             .map_err(DaemonError::Prepare)?;
         hardware_network::reconcile(&mut store, &account_directories)?;
         conversations::upgrade(&mut store)?;
+        plugins::grants::close_records(&mut store)?;
         Ok::<_, DaemonError>(store)
     })
     .await?;
@@ -547,10 +554,13 @@ pub fn run(foreground: bool) -> ExitCode {
         Ok(options) => options,
         Err(error) => return fail(&error),
     };
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
+    let mut builder = tokio::runtime::Builder::new_multi_thread();
+    builder.enable_all();
+    // Unoptimized, `dispatch::run` keeps a stack slot for each of its branches: a request alone
+    // takes about 1.6 MiB of the 2 MiB a thread has by default.
+    #[cfg(debug_assertions)]
+    builder.thread_stack_size(DEBUG_THREAD_STACK);
+    let runtime = match builder.build() {
         Ok(runtime) => runtime,
         Err(error) => return fail(&DaemonError::Runtime(error)),
     };

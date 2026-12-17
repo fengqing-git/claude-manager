@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use cm_plugin_channel::LogLevel;
 use cm_plugin_channel::exports::AttachKind;
-use cm_proto::{PluginKind, PluginLogLevel, PluginLogLine, PublisherTier};
+use cm_proto::{PluginGrantEnd, PluginKind, PluginLogLevel, PluginLogLine, PublisherTier};
 use tokio::sync::watch;
 
 use super::ports::{Launch, Program, RunState, RunStatus, Runner};
@@ -22,8 +22,12 @@ impl Runner for Processes {
         self.0.start(spec).await.map_err(|error| error.to_string())
     }
 
-    async fn stop(&self, id: &str) {
-        self.0.stop(id).await;
+    async fn stop(&self, id: &str, why: PluginGrantEnd) {
+        self.0.stop(id, why).await;
+    }
+
+    fn sign_out(&self) {
+        self.0.grants().sign_out();
     }
 
     fn status(&self, id: &str) -> Option<RunStatus> {
@@ -75,7 +79,7 @@ fn spec(launch: Launch) -> Result<PluginSpec, String> {
     .map_err(|error| error.to_string())?;
     let program = match launch.program {
         Program::Wasm { component } => plugins::Program::Wasm { component },
-        Program::Native { executable } => plugins::Program::Native { executable },
+        Program::Native { executable, signed } => plugins::Program::Native { executable, signed },
     };
     Ok(PluginSpec {
         id: launch.id,
@@ -87,6 +91,7 @@ fn spec(launch: Launch) -> Result<PluginSpec, String> {
         grant,
         data: launch.data,
         pages: launch.pages,
+        floating: launch.floating,
         account_text: launch.account_text,
     })
 }
@@ -151,6 +156,7 @@ mod tests {
             accounts,
             data: PathBuf::from("plugins/a/data"),
             pages: vec!["main".to_owned()],
+            floating: Vec::new(),
             account_text: None,
         }
     }

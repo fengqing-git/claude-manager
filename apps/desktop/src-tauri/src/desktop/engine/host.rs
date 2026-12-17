@@ -45,8 +45,7 @@ impl Engine {
         let focused = self.focused == Some(toplevel);
         self.page(toplevel, PageMessage::Focus { focused });
         if let Some(configured) = configured {
-            let top_inset = configured.top_inset;
-            self.page(toplevel, PageMessage::Inset { top_inset });
+            self.page(toplevel, configured.strip());
         }
         let shape = self.cursor;
         self.page(toplevel, PageMessage::Cursor { shape });
@@ -135,6 +134,9 @@ impl Engine {
                     state.last_input = Some(now);
                 }
             }
+            if event.copies(&self.keys_down) {
+                self.intent.copied(now);
+            }
             self.track(toplevel, &event);
             self.guest(event.into_guest());
         }
@@ -191,12 +193,11 @@ impl Engine {
         if top.configured == Some(state) {
             return;
         }
-        let was_inset = top.configured.map(|configured| configured.top_inset);
+        let previous = top.configured.map(NativeState::strip);
         top.record_configure(state, now);
-        // Entering or leaving full screen: the page draws the strip, or not, from now on.
-        if was_inset != Some(state.top_inset) {
-            let top_inset = state.top_inset;
-            self.page(toplevel, PageMessage::Inset { top_inset });
+        // Full screen, or someone else operating this computer, changes what the page draws.
+        if previous.as_ref() != Some(&state.strip()) {
+            self.page(toplevel, state.strip());
         }
         self.guest(configure(toplevel, state));
     }

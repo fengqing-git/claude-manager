@@ -5,6 +5,7 @@
 /apps/desktop/src-tauri/gen
 .DS_Store
 *.log
+__pycache__/
 spikes/**/target
 /apps/desktop/src-tauri/target
 /apps/target

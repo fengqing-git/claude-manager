@@ -158,11 +158,44 @@ impl Pending {
     }
 }
 
+/// Paths outside git folders that matter (included files and custom hooks folders), and the
+/// folders above them in the shared folder: a link in place of one sends git elsewhere.
+#[derive(Debug, Default)]
+pub(crate) struct Extras {
+    paths: HashSet<PathBuf>,
+    above: HashSet<PathBuf>,
+}
+
+impl Extras {
+    pub(crate) fn new(root: &Path, paths: HashSet<PathBuf>) -> Self {
+        let mut above = HashSet::new();
+        for path in &paths {
+            let mut current = path.parent();
+            while let Some(dir) =
+                current.filter(|dir| below(dir, root).is_some_and(|parts| !parts.is_empty()))
+            {
+                if !above.insert(dir.to_owned()) {
+                    break;
+                }
+                current = dir.parent();
+            }
+        }
+        Self { paths, above }
+    }
+
+    fn contains(&self, path: &Path) -> bool {
+        self.paths.contains(path)
+            || path
+                .parent()
+                .is_some_and(|parent| self.paths.contains(parent))
+            || self.above.contains(path)
+    }
+}
+
 /// Where one folder's events land.
 pub(crate) struct Inbox {
     root: PathBuf,
-    /// Paths outside git folders that matter: included files and custom hooks folders.
-    extras: RwLock<HashSet<PathBuf>>,
+    extras: RwLock<Extras>,
     pending: Mutex<Pending>,
     wake: Arc<Wake>,
     /// The most entries waiting at once.
@@ -196,6 +229,7 @@ impl Inbox {
     }
 
     pub(crate) fn set_extras(&self, extras: HashSet<PathBuf>) {
+        let extras = Extras::new(&self.root, extras);
         *self.extras.write().unwrap_or_else(PoisonError::into_inner) = extras;
     }
 
@@ -250,7 +284,7 @@ fn is_metadata(parts: &[&OsStr]) -> bool {
     }
 }
 
-fn classify(root: &Path, event: &RawEvent<'_>, extras: &HashSet<PathBuf>) -> Option<Work> {
+fn classify(root: &Path, event: &RawEvent<'_>, extras: &Extras) -> Option<Work> {
     use fsevents::{
         ITEM_CLONED, ITEM_IS_DIR, ITEM_RENAMED, KERNEL_DROPPED, MUST_SCAN_SUBDIRS, ROOT_CHANGED,
         USER_DROPPED,
@@ -283,11 +317,10 @@ fn classify(root: &Path, event: &RawEvent<'_>, extras: &HashSet<PathBuf>) -> Opt
             Some(first) if is_one_of(first, &["modules", "worktrees"]) => is_metadata(rest),
             Some(_) => false,
         };
-        return is_relevant.then(|| Work::Path(path.to_owned()));
+        // A hooks folder may lie in a git folder too: for a push git receives.
+        return (is_relevant || extras.contains(path)).then(|| Work::Path(path.to_owned()));
     }
-    let is_extra =
-        extras.contains(path) || path.parent().is_some_and(|parent| extras.contains(parent));
-    (is_metadata(&parts) || is_extra).then(|| Work::Path(path.to_owned()))
+    (is_metadata(&parts) || extras.contains(path)).then(|| Work::Path(path.to_owned()))
 }
 
 /// FSEvents for one folder, landing in its inbox.
@@ -320,7 +353,13 @@ mod tests {
 
     fn work(path: &str, flags: u32) -> Option<Work> {
         let root = Path::new("/Users/me/Dev");
-        let extras = HashSet::from([PathBuf::from("/Users/me/Dev/app/.githooks")]);
+        let extras = Extras::new(
+            root,
+            HashSet::from([
+                PathBuf::from("/Users/me/Dev/app/tools/hooks"),
+                PathBuf::from("/Users/me/Dev/app/.git/.githooks"),
+            ]),
+        );
         let event = RawEvent {
             path: path.as_bytes(),
             flags,
@@ -342,14 +381,22 @@ mod tests {
         assert!(is_path("/Users/me/Dev/app/.git/worktrees/wt/commondir"));
         assert!(is_path("/Users/me/Dev/bare.git/hooks/post-update"));
         assert!(is_path("/Users/me/Dev/bare.git/HEAD"));
-        assert!(is_path("/Users/me/Dev/app/.githooks/pre-push"));
+        assert!(is_path("/Users/me/Dev/app/tools/hooks/pre-push"));
+        assert!(is_path("/Users/me/Dev/app/tools/hooks"));
+        assert!(is_path("/Users/me/Dev/app/.git/.githooks/pre-receive"));
+        // Folders above one: a link in place of either sends git elsewhere.
+        assert!(is_path("/Users/me/Dev/app/tools"));
+        assert!(is_path("/Users/me/Dev/app"));
         assert!(is_path("/Users/me/Dev/node_modules/x/config"));
         for ignored in [
             "/Users/me/Dev/app/.git/objects/ab/cdef",
             "/Users/me/Dev/app/.git/index.lock",
+            "/Users/me/Dev/app/.git/.githooks2/pre-receive",
             "/Users/me/Dev/app/.git/refs/heads/config",
             "/Users/me/Dev/app/.git/modules/lib/objects/ab/cd",
             "/Users/me/Dev/node_modules/x/index.js",
+            "/Users/me/Dev/app/tools/hooks/sub/x",
+            "/Users/me/Dev/app/tools2",
             "/Users/me/Dev",
             "/Users/me/Other/.git/config",
         ] {

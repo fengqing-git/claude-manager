@@ -4,7 +4,7 @@
 use cm_chat_proto::desktop::{ChatDesktopCommand, DesktopWorktreeBase};
 use cm_chat_proto::{
     Capability, CardAsk, ChatCommand, ChatImage, ChatRef, ModelChoice, PermissionModeId,
-    ViewerKind, ViewerRef, WorktreeChange,
+    TerminalPrompt, ViewerKind, ViewerRef, WorktreeChange,
 };
 
 use super::effects::TimerId;
@@ -95,6 +95,8 @@ pub enum Observation {
     /// The CLI drew why it turned fast mode down ("Fast mode requires …"), in its words.
     FastRefused(String),
     Ultracode(UltracodeOutcome),
+    /// The menu of the CLI's own the terminal ends with, or none.
+    Menu(Option<TerminalPrompt>),
 }
 
 /// A dialog of the CLI's, from the line under the rule above it to its footer.

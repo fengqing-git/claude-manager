@@ -7,7 +7,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::{ApiError, ErrorCode, PluginLogLevel, PluginPhase, PluginUpdateFailure};
+use cm_proto::{
+    ApiError, ErrorCode, PluginGrantEnd, PluginLogLevel, PluginPhase, PluginUpdateFailure,
+};
 use tokio::time::Instant;
 
 use super::adding::blocked;
@@ -325,7 +327,7 @@ impl Installer {
     /// The new release did not start: the old one runs again and the new one goes.
     async fn give_up(&self, record: &Record, new: Release, reason: &str, note_failure: bool) {
         let id = record.id.as_str();
-        self.runner.stop(id).await;
+        self.runner.stop(id, PluginGrantEnd::PluginUpdated).await;
         if let Some(old) = self.loaded(id)
             && let Err(again) = self.run(record, &old).await
         {
@@ -431,7 +433,7 @@ impl Installer {
         else {
             return;
         };
-        self.runner.stop(id).await;
+        self.runner.stop(id, PluginGrantEnd::PluginUpdated).await;
         record.current = old;
         match self.load(&record, old).await {
             Ok(loaded) => {

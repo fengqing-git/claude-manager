@@ -399,6 +399,7 @@ async fn a_plugin_archives_a_goal_but_never_names_it_or_sees_its_notice_for_the_
         goal: fixture.goal.clone(),
         title: title.map(str::to_owned),
         is_archived,
+        base: None,
     };
     let refused = as_plugin(
         tidy(),
@@ -406,6 +407,14 @@ async fn a_plugin_archives_a_goal_but_never_names_it_or_sees_its_notice_for_the_
     )
     .await
     .unwrap_err();
+    assert_eq!(reason(&refused), Some("only_the_person"));
+    let moved = UpdateCrewGoal {
+        base: Some("release".into()),
+        ..update(None, None)
+    };
+    let refused = as_plugin(tidy(), person::update_goal(&fixture.crew, moved))
+        .await
+        .unwrap_err();
     assert_eq!(reason(&refused), Some("only_the_person"));
     let archived = as_plugin(
         tidy(),

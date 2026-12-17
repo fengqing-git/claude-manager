@@ -335,6 +335,23 @@
       },
       "timesOut": "要求配對逾時"
     },
+    "grants": {
+      "title": "授權會話",
+      "scenarios": {
+        "none": "沒有，也沒有紀錄",
+        "asking": "正在等你回答",
+        "waiting": "已允許，等對方連上",
+        "active": "進行中",
+        "away": "進行中，對方暫時斷線",
+        "log": "現在沒有，只有紀錄"
+      },
+      "steps": {
+        "ask": "插件提出申請",
+        "connect": "對方連上",
+        "disconnect": "對方斷線"
+      },
+      "ends": "結束，原因是"
+    },
     "chatRebuilding": "模擬對話正在重建",
     "chatRebuildStopped": "模擬對話重建太多次而停止"
   }

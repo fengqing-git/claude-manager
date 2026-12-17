@@ -17,6 +17,7 @@ use crate::commands::{
 };
 use crate::desktop::{self, DesktopSessions};
 use crate::link::DaemonLink;
+use crate::linked_window::{self, Asked};
 use crate::native::NativeState;
 use crate::paths::ShellPaths;
 use crate::streams::chat::ChatWatches;
@@ -27,13 +28,18 @@ use crate::system_menu;
 #[cfg(target_os = "macos")]
 use crate::system_notice;
 use crate::{
-    browser_chrome, dock, editor, lifecycle, logging, menu, native, navigation, plugin_ui,
-    selftest, update, voice, window,
+    browser_chrome, dock, editor, lifecycle, logging, menu, native, navigation, operated,
+    plugin_ui, selftest, update, voice, window,
 };
 
 const CONNECTION_EVENT: &str = "cm://connection";
 
 pub(crate) fn run() -> ExitCode {
+    // Before anything reaches for a background service, which a linked window never starts.
+    let asked = linked_window::asked(std::env::args_os());
+    if asked != Asked::Nothing {
+        cm_platform::enter_linked_window();
+    }
     // Before WebView2 and the log create the data folder: started elevated, it would belong to
     // the Administrators group, and the daemon accepts only the person's own.
     #[cfg(windows)]
@@ -46,6 +52,14 @@ pub(crate) fn run() -> ExitCode {
         desktop::helper::Start::OpenMain => return desktop::helper::open_main(),
         desktop::helper::Start::Main => {}
     }
+    match asked {
+        Asked::Nothing => {}
+        Asked::Window(id) => return linked_window::run(context, &id),
+        Asked::Malformed => {
+            eprintln!("Claude Manager opens linked windows by itself, each by its id");
+            return ExitCode::from(2);
+        }
+    }
     // The login item is a LaunchAgent named after the identifier, so the development and
     // release builds never share one.
     let login_item_name = context.config().identifier.clone();
@@ -56,11 +70,18 @@ pub(crate) fn run() -> ExitCode {
     // The login item starts the app out of the Dock until the first show settles whether it
     // stays in the background (`lifecycle`, `dock`).
     let is_login_launch = self_test.is_none() && lifecycle::is_login_launch(std::env::args_os());
+    // The background service opened the app for a small window alone.
+    let is_background_launch =
+        self_test.is_none() && lifecycle::is_background_launch(std::env::args_os());
     // Desktop windows take their size from Linux, and their labels come back each run; the
-    // voice capsule is placed under the pointer each time.
+    // voice capsule is placed under the pointer each time, and a floating window in its corner.
     let mut window_state = tauri_plugin_window_state::Builder::new()
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-        .with_filter(|label| !desktop::is_desktop_window(label) && !voice::is_capsule(label));
+        .with_filter(|label| {
+            !desktop::is_desktop_window(label)
+                && !voice::is_capsule(label)
+                && !plugin_ui::is_floating(label)
+        });
     if let Some(file) = &paths.window_state {
         window_state = window_state.with_filename(file.to_string_lossy());
     }
@@ -75,6 +96,10 @@ pub(crate) fn run() -> ExitCode {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             #[cfg(windows)]
             if desktop::open_relaunched(app, &args) {
+                return;
+            }
+            // What a small window needs is here already.
+            if lifecycle::is_background_launch(&args) {
                 return;
             }
             // The login item finding the app running leaves it where it is in the background.
@@ -98,6 +123,12 @@ pub(crate) fn run() -> ExitCode {
     let builder = builder
         .activate_ignoring_other_apps(false)
         .manage(dock::DockIcon::new(self_test.is_none(), is_login_launch));
+    #[cfg(target_os = "macos")]
+    let builder = if is_background_launch {
+        builder.plugin(crate::on_top::quiet::out_of_the_way())
+    } else {
+        builder
+    };
     let autostart = tauri_plugin_autostart::Builder::new().app_name(login_item_name);
     #[cfg(target_os = "macos")]
     let autostart = autostart
@@ -108,6 +139,9 @@ pub(crate) fn run() -> ExitCode {
     let builder = builder
         .manage(desktop::shared_frames::SharedFrames::from_env())
         .channel_interceptor(desktop::shared_frames::intercept);
+    // Logs WebView2's failed processes, which wry and Tauri leave unheard.
+    #[cfg(windows)]
+    let builder = builder.plugin(crate::webview_failure::plugin());
     let built = builder
         .plugin(logging::plugin(paths.log_dir.clone(), logging::MAIN_FILE))
         .plugin(navigation::guard())
@@ -121,11 +155,12 @@ pub(crate) fn run() -> ExitCode {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(autostart.build())
         .manage(gate)
-        .manage(lifecycle::Lifecycle::new(
-            self_test.is_some(),
-            is_login_launch,
-        ))
+        .manage(
+            lifecycle::Lifecycle::new(self_test.is_some(), is_login_launch)
+                .opened_in_background(is_background_launch),
+        )
         .manage(NativeState::new(self_test.is_some()))
+        .manage(operated::Operated::default())
         .manage(Terminals::new())
         .manage(LogTails::new())
         .manage(ChatWatches::new())
@@ -133,6 +168,7 @@ pub(crate) fn run() -> ExitCode {
         .manage(DesktopSessions::new())
         .manage(desktop::PendingPages::default())
         .manage(desktop::DesktopIcons::default())
+        .manage(linked_window::parent::LinkedWindows::default())
         .invoke_handler(tauri::generate_handler![
             daemon::rpc,
             daemon::events_subscribe,
@@ -203,10 +239,17 @@ pub(crate) fn run() -> ExitCode {
             desktop::picker::commands::desktop_picker_make_folder,
             desktop::picker::commands::desktop_picker_browse,
             desktop::picker::commands::desktop_picker_answer,
+            desktop::commands::desktop_end_grant,
+            linked_window::commands::linked_window_info,
+            linked_window::commands::linked_window_end,
             plugin_ui::commands::plugin_frame_url,
             plugin_ui::commands::plugin_window_open,
             plugin_ui::commands::plugin_window_feed,
             plugin_ui::commands::plugin_window_call,
+            plugin_ui::commands::plugin_window_ready,
+            plugin_ui::commands::plugin_window_drag,
+            plugin_ui::commands::plugin_window_close,
+            plugin_ui::commands::plugin_window_end_grant,
             voice::commands::voice_toggle,
             voice::commands::voice_cancel,
             voice::commands::voice_state,
@@ -255,6 +298,8 @@ pub(crate) fn run() -> ExitCode {
                     return;
                 }
                 if matches!(event, tauri::RunEvent::Exit) {
+                    plugin_ui::floating::farewell(app);
+                    linked_window::parent::end_all(app);
                     voice::shut_down();
                     desktop::shut_down(app);
                 }
@@ -290,6 +335,10 @@ fn setup(app: &mut App<Wry>, is_remote: bool) -> Result<(), Box<dyn std::error::
     desktop::icon_store::follow(&handle, &link);
     desktop::guest::follow(&handle, &link);
     plugin_ui::follow(&handle, &link);
+    // Who else operates this computer, for what the app shows outside the main window.
+    operated::follow(&handle, &link);
+    native::follow_operator(&handle);
+    plugin_ui::follow_operator(&handle);
     // An account's Google Chrome, when the daemon wants it seen; another computer's daemon wants
     // it seen there, by that computer's app.
     if !is_remote {
@@ -358,7 +407,7 @@ fn setup(app: &mut App<Wry>, is_remote: bool) -> Result<(), Box<dyn std::error::
 /// read the Keychain. A development build pointed at the installed app's service must never stop
 /// it, and an app that `only_connects` (a refused launch, or one whose daemon runs on another
 /// computer) never starts or replaces one at all.
-fn link_options(
+pub(crate) fn link_options(
     defaults: ConnectOptions,
     only_connects: bool,
     is_development_on_installed_service: bool,
@@ -381,7 +430,7 @@ fn link_options(
 }
 
 /// Tells the app's windows whenever the connection to the daemon changes.
-fn forward_connection_state(app: &AppHandle, link: &DaemonLink) {
+pub(crate) fn forward_connection_state(app: &AppHandle, link: &DaemonLink) {
     let mut states = link.watch_state();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

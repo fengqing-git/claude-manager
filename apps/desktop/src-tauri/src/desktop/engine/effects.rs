@@ -1,6 +1,7 @@
 //! What the engine asks of the session: messages for Linux, the native windows and the pages.
 
 use cm_desktop_wire::{CursorShape, ListingError, Role, ToGuest, WindowAction, WindowId};
+use cm_proto::PluginGrant;
 use serde::Serialize;
 
 /// Logical pixels, width by height.
@@ -118,10 +119,27 @@ pub(in crate::desktop) enum PageMessage {
     Focus {
         focused: bool,
     },
-    /// The strip above Linux's window, in logical pixels: none in full screen.
+    /// The strip above Linux's window, in logical pixels.
     Inset {
         #[serde(rename = "topInset")]
         top_inset: u32,
+        /// The window's own buttons lie in it, at its left end.
+        #[serde(rename = "hasButtons")]
+        has_buttons: bool,
+    },
+    /// Someone else operates this computer: the page draws the app's bar in the strip. Without
+    /// `grant`, it is over.
+    Session {
+        grant: Option<Box<PluginGrant>>,
+        language: &'static str,
+        platform: &'static str,
+    },
+    /// In a linked window, the bar that stands there for good: Linux runs on the computer of
+    /// `label`, which fits between quotation marks.
+    Linked {
+        label: String,
+        language: &'static str,
+        platform: &'static str,
     },
     /// Claude Desktop wants folders: the page shows the picker for `request`.
     Picker {
@@ -160,4 +178,16 @@ pub(in crate::desktop) struct NativeState {
     pub(in crate::desktop) fullscreen: bool,
     /// The strip above Linux's window now; not part of what Linux is told.
     pub(in crate::desktop) top_inset: u32,
+    /// The window's own buttons lie in the strip (macOS, but for full screen).
+    pub(in crate::desktop) has_buttons: bool,
+}
+
+impl NativeState {
+    /// The strip as the page hears of it.
+    pub(in crate::desktop) fn strip(self) -> PageMessage {
+        PageMessage::Inset {
+            top_inset: self.top_inset,
+            has_buttons: self.has_buttons,
+        }
+    }
 }

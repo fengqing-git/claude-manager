@@ -230,6 +230,7 @@ function askedOf(ask: CardAsk, given: CardInput | undefined) {
           worktree: ask.isWorktree === true,
           ...(ask.session === undefined ? {} : { session: ask.session }),
           ...(ask.refusal === undefined ? {} : { refusal: ask.refusal }),
+          ...(ask.limit === undefined ? {} : { limit: ask.limit }),
         },
         suggestions: [],
       };

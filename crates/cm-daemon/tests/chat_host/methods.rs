@@ -212,7 +212,19 @@ async fn hosts_are_counted_and_belong_to_their_account() {
         hosts.push(held.create().await);
     }
     let refused = held.create_with(json!({"v": 1})).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::Busy);
+    assert_eq!(refused.code, ErrorCode::ChatLimitReached);
+    assert_eq!(
+        refused.param("limit"),
+        Some(MAX_CHAT_HOSTS.to_string().as_str())
+    );
+    assert_eq!(held.hosts().await.len(), MAX_CHAT_HOSTS);
+    // Closing a tab ends its host, which makes room for a new one.
+    let closed = hosts.pop().unwrap();
+    held.client
+        .call::<method::ChatHostEnd>(ChatHostTarget { host: closed.id })
+        .await
+        .unwrap();
+    hosts.push(held.create().await);
     assert_eq!(held.hosts().await.len(), MAX_CHAT_HOSTS);
 
     let other = crate::common::ready_instance(&held.client, "Home")

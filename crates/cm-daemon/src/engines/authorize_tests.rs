@@ -134,7 +134,7 @@ impl Bench {
     fn new(prepared: Result<Prepared, ApiError>, signed_in: Option<&str>) -> Self {
         let bus = EventBus::new();
         let events = bus.subscribe();
-        let logins = Logins::new(bus.clone(), Profile::Dev, Arc::new(|_| Ok(())));
+        let logins = Logins::new(bus.clone(), Profile::Dev, Arc::new(|_, _| Ok(())));
         let (sender, sessions) = mpsc::unbounded_channel();
         let port = Arc::new(Port {
             prepared,

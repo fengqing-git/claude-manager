@@ -274,6 +274,14 @@ impl Shared {
         if self.is_remote && forward::event_kept_from_remote(event) {
             return;
         }
+        // What the shell alone follows stays out of the pages.
+        if !matches!(event, Event::PluginWindowsChanged(_)) {
+            self.deliver(event);
+        }
+        self.notify(LinkEvent::Daemon(event));
+    }
+
+    fn deliver(self: &Arc<Self>, event: &Event) {
         match serde_json::to_string(event) {
             Ok(json) => {
                 let reprime = lock(&self.feed).deliver(event, &json.into());
@@ -283,7 +291,6 @@ impl Shared {
             }
             Err(error) => tracing::error!(%error, "could not encode an event for the windows"),
         }
-        self.notify(LinkEvent::Daemon(event));
     }
 
     fn notify(&self, event: LinkEvent<'_>) {

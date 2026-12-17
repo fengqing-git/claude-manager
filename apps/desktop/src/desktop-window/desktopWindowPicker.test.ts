@@ -50,6 +50,7 @@ async function setup() {
       browse: async () => null,
       answer: vi.fn(async () => {}),
     },
+    endSession: async () => {},
   };
   // The sheet stands in as one text field, the way the picker's own fields take keys.
   const sheet = document.createElement('input');

@@ -512,6 +512,8 @@ interface types {
     session: option<string>,
     /// Why it did not start though asked, or though Start was pressed.
     refusal: option<sub-session-refusal>,
+    /// With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+    limit: option<u32>,
   }
 
   variant card-state {
@@ -792,6 +794,9 @@ interface types {
     /// It was a card nobody answered while the plugin's hook could wait: it moved to the
     /// CLI's own dialog in the terminal. Older viewers leave it out and read the reason.
     is-expired: option<bool>,
+    /// What the menu that holds the keys (reason `menu`) shows, once read off the screen.
+    /// Older viewers leave it out.
+    prompt: option<terminal-prompt>,
   }
 
   /// One conversation: an account and Claude Code's session id in it, in lower case.
@@ -1274,6 +1279,45 @@ interface types {
     note: option<string>,
   }
 
+  record crew-agent {
+    /// The tool call's id.
+    id: string,
+    /// Its description, or its type; at most 120 characters.
+    title: string,
+    /// Its type (`Explore`, `general-purpose`, …), when given.
+    kind: option<string>,
+    /// The model it was given, when not inherited.
+    model: option<string>,
+    state: crew-agent-state,
+    started: timestamp,
+    ended: option<timestamp>,
+    /// Tool calls it has made.
+    steps: u32,
+    /// What it is doing now: its latest step's short title; running ones only.
+    now: option<string>,
+    is-background: option<bool>,
+  }
+
+  enum crew-agent-state {
+    running,
+    done,
+    /// Ended with an error, or cancelled.
+    failed,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  /// The subagents the task's program started in its current run: counts, and the newest ones.
+  record crew-agents {
+    running: u32,
+    done: u32,
+    /// Ended with an error, or cancelled.
+    failed: u32,
+    /// At most 12: every running one, then the newest ended ones. Oldest
+    /// first.
+    items: list<crew-agent>,
+  }
+
   /// One open item of a goal for the person.
   record crew-ask {
     id: string,
@@ -1345,6 +1389,18 @@ interface types {
     reason: option<string>,
   }
 
+  /// The project's 討論板 setting.
+  enum crew-board-mode {
+    /// Members post to each other.
+    on,
+    /// Members' posts reach 駕駛員 only, as `ask` and `report` did before.
+    lead-only,
+    /// Members have no `board` tool.
+    off,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
   /// The work branch as the status command of the project's merge queue last said
   /// (`"branch": "green" | "red"`).
   record crew-branch-health {
@@ -1413,8 +1469,16 @@ interface types {
     process(crew-condition-process),
     /// A host job ends.
     job(crew-condition-job),
+    /// `wait{answer}`: the answer to the task's own question on the board.
+    answer(crew-condition-answer),
     /// One that came after the version of the API the plugin was built for.
     unknown,
+  }
+
+  record crew-condition-answer {
+    thread: string,
+    /// The task asked; absent: 駕駛員.
+    %from: option<string>,
   }
 
   record crew-condition-file {
@@ -1728,7 +1792,7 @@ interface types {
     waits,
     /// The condition was met, or its deadline passed.
     woke,
-    /// A review's comments went back to it.
+    /// A review's comments, or why its hand-in was rejected, went back to it.
     sent-back,
     /// One that came after the version of the API the plugin was built for.
     unknown,
@@ -1811,9 +1875,14 @@ interface types {
     lead-changes: option<list<team-lead-change>>,
     /// Its branch (`cm/goal/<id>`), once a task started.
     branch: option<string>,
+    /// The local branch its branch starts from and lands in: the one chosen (`base`) until its
+    /// branch is made, then the one it was made from.
+    work-branch: option<string>,
     landing: option<crew-landing>,
     /// What it asks the person, without blocking its lead.
     asks: option<list<crew-ask>>,
+    /// Its rules that are proposed or active, oldest first.
+    rules: option<list<crew-rule>>,
     /// A question card has waited in its lead's chat since.
     card-since: option<timestamp>,
     /// Its conversation's record, once that is large enough to say so.
@@ -1934,6 +2003,9 @@ interface types {
     is-released: option<bool>,
     at: timestamp,
     checked-at: option<timestamp>,
+    /// How many rejections of the task went back to its member by themselves; carried from one
+    /// hand-in to the next.
+    returned: option<u32>,
   }
 
   /// The commands the person set for handing work in. They run on this computer as the person,
@@ -1962,6 +2034,8 @@ interface types {
     mark-merged,
     mark-rejected,
     dont-wait,
+    /// Runs the status command now; at most once in 10 seconds (`too_soon`).
+    check,
   }
 
   /// What 駕駛員 should know each time it takes a goal of the project up.
@@ -2002,6 +2076,10 @@ interface types {
     summary: option<string>,
     /// An approval put to 駕駛員 first: passed on with its advice, or not decided in time.
     passed-on: option<crew-passed-on>,
+    /// An approval's script, as it was read when asked.
+    script: option<crew-script>,
+    /// The rule proposed.
+    rule: option<crew-rule>,
     /// The question, ask or lineup to act on.
     id: option<string>,
     folder: option<crew-wider-folder>,
@@ -2040,6 +2118,13 @@ interface types {
     /// Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal
     /// whose lead opened it).
     new-goal,
+    /// A thread of the board waits for the person (`docs/crew-board.md`): `goal`, `id` (the
+    /// thread), `task` (who opened it, absent: 駕駛員 or Claude Manager), `title` (the goal's),
+    /// `text` (its opening post).
+    thread,
+    /// 駕駛員 proposes a rule for its goal, which only the person makes active: `goal`, `id` (the
+    /// rule), `rule`.
+    rule,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -2151,6 +2236,8 @@ interface types {
     spec-template: option<list<string>>,
     /// `##` sections of the handbook that go with its tasks.
     handbook-sections: option<list<string>>,
+    /// It verifies other members' work (`docs/crew-board.md`〈驗證員〉).
+    is-verifier: option<bool>,
   }
 
   record crew-member-target {
@@ -2297,6 +2384,22 @@ interface types {
     /// Its leads open none while this many of its goals are open (not archived),
     /// 1–100. The person's only; always sent.
     max-open-goals: option<u32>,
+    /// 討論板 (`docs/crew-board.md`): on unless the person changed it; always sent.
+    board: option<crew-board-mode>,
+    /// Files beyond `DEFAULT_CREW_BOARD_IGNORED` that never count as a task's change on
+    /// the board (lock and generated files), relative to the repository. The person's only.
+    board-ignored: option<list<string>>,
+    /// The verifier card a task is verified by when 駕駛員 names none (`docs/crew-board.md`
+    /// 〈驗證員〉): a card's id. The person's only.
+    default-verifier: option<string>,
+    /// How many minutes apart its pilots hear news that can wait: members' questions at most
+    /// every `min(2, this)`, reports and the rest every this many; 0 tells each as it comes, as
+    /// before (`docs/crew.md`〈規則〉 7). 0–60. The person's only; always
+    /// sent.
+    news-minutes: option<u32>,
+    /// Watches each goal's lead keeps pending at once, 8 to
+    /// 128; members' waits do not count. The person's only; always sent.
+    max-watches: option<u32>,
     created-at: timestamp,
     updated-at: timestamp,
   }
@@ -2320,6 +2423,11 @@ interface types {
     summary: option<string>,
     /// `kind` `command` put to 駕駛員 that waits for the person too.
     passed-on: option<crew-passed-on>,
+    /// `kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while
+    /// it went unanswered.
+    reminded: option<crew-question-reminder>,
+    /// `kind` `command` that runs a script of the project: the script as it was read when asked.
+    script: option<crew-script>,
   }
 
   enum crew-question-kind {
@@ -2333,6 +2441,12 @@ interface types {
     command,
     /// One that came after the version of the API the plugin was built for.
     unknown,
+  }
+
+  /// A reminder of a question only the person answers, after it waited `minutes`.
+  record crew-question-reminder {
+    minutes: u32,
+    at: timestamp,
   }
 
   enum crew-question-to {
@@ -2388,6 +2502,81 @@ interface types {
     text: string,
     /// A test that fails because of it.
     test: option<string>,
+    /// A verifier's evidence: the command it ran and what that printed, at most
+    /// 2000 characters.
+    evidence: option<string>,
+    /// 未證實: a verifier found no evidence for it, so it does not go back to the author.
+    /// `unproven` reads as it too: the member tools' word.
+    is-unproven: option<bool>,
+  }
+
+  /// A rule of a goal's: what it lets members run without asking.
+  record crew-rule {
+    id: string,
+    goal: string,
+    kind: crew-rule-kind,
+    /// The command, its start, the folder or the program.
+    value: string,
+    /// Why 駕駛員 proposes it, in its words.
+    reason: option<string>,
+    state: crew-rule-state,
+    proposed-at: timestamp,
+    /// When the person confirmed, declined or revoked it.
+    decided-at: option<timestamp>,
+    /// How many commands it approved.
+    hits: option<u32>,
+    /// When it last approved one.
+    hit-at: option<timestamp>,
+  }
+
+  /// What a rule lets through without a question.
+  enum crew-rule-kind {
+    /// This very command, blanks around it aside.
+    exact,
+    /// A command that starts with these words and has no shell syntax (`;|&$()<>`, a backquote,
+    /// a new line).
+    prefix,
+    /// Reading the files of this folder with a program that only reads, or copying them into
+    /// the task's own folder.
+    read,
+    /// Running this program, by its path.
+    tool,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  enum crew-rule-state {
+    /// 駕駛員 proposed it; it waits for the person.
+    proposed,
+    active,
+    declined,
+    revoked,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  /// The project's script a command runs (`bash`, `sh` or `python3` with a file, or `./file`), as
+  /// Claude Manager read it when the member asked.
+  record crew-script {
+    /// As the command names it, from the task's folder.
+    path: string,
+    /// Its SHA-256 then, in hex.
+    sha256: string,
+    /// Its size then; a script past 32 MiB has no fingerprint, so this stays far below 2^53.
+    bytes: u64,
+    change: crew-script-change,
+  }
+
+  /// How a script a member asks to run compares with the version approved last in its goal.
+  enum crew-script-change {
+    /// Never approved in this goal.
+    new,
+    /// As it was when it was approved last.
+    same,
+    /// Changed since it was approved last.
+    changed,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
   }
 
   /// The receipt: what exactly happened to the message.
@@ -2458,6 +2647,8 @@ interface types {
     disk-full,
     network,
     signed-out,
+    /// Its account's Linux has as many files open in shared folders at once as it may.
+    open-files,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -2573,6 +2764,25 @@ interface types {
     build-queue: option<u32>,
     /// Its program's sandbox lets it write less than it should (no commits).
     is-restricted: option<bool>,
+    /// The board in one glance: questions it owes, warnings it has not read, its own questions.
+    board: option<crew-task-board>,
+    /// Who verifies its work and how far that is (`docs/crew-board.md`〈驗證員〉).
+    verification: option<crew-verification>,
+    /// The subagents its program started in its current run; none when it started none.
+    agents: option<crew-agents>,
+    /// Since when Claude Code's terminal holds its conversation (a menu of its own, or what only
+    /// the person answers there): messages to it wait until that frees up.
+    held-since: option<timestamp>,
+  }
+
+  /// A task's mark on its row: the board in one glance.
+  record crew-task-board {
+    /// Questions asked of it, not answered yet.
+    owed: option<u32>,
+    /// Warnings for it, not read yet.
+    warnings: option<u32>,
+    /// Its own questions not answered yet.
+    asked: option<u32>,
   }
 
   /// One task, whole (`crew.taskDetail`).
@@ -2707,6 +2917,70 @@ interface types {
     unknown,
   }
 
+  /// Who verifies a task's work, and how far that is.
+  record crew-verification {
+    state: crew-verify-state,
+    /// The verifier card, while it is there.
+    member: option<string>,
+    /// That card's name when it was chosen.
+    member-name: option<string>,
+    chosen: option<crew-verify-choice>,
+    /// `skipped`: why.
+    skip: option<crew-verify-skip>,
+    /// The verification review under way, or the last one.
+    review: option<string>,
+    /// The round it is in or last had, 1 to 3; 0 before any.
+    round: option<u32>,
+    /// Its verifier works with the same model family as its author: a different one catches
+    /// more.
+    is-same-family: option<bool>,
+  }
+
+  /// How its verifier was chosen.
+  enum crew-verify-choice {
+    /// 駕駛員 named it in `start`.
+    named,
+    /// The project's default verifier.
+    default,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  /// Why nobody verifies a task.
+  enum crew-verify-skip {
+    /// 駕駛員 said `verify: false`.
+    declined,
+    /// It is a review itself.
+    review,
+    /// It has no branch of its own to verify (`workspace: goal`).
+    no-branch,
+    /// 駕駛員 named none and the project has no default verifier.
+    no-verifier,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  /// How far a task's verification is (`docs/crew-board.md`〈驗證員〉). A word a reader does not
+  /// know reads as the task not being verified.
+  enum crew-verify-state {
+    /// It is to be verified once it reports done.
+    pending,
+    /// It reported done; its verifier card has no free seat yet. Nobody else takes it.
+    waiting,
+    /// Its verifier reviews it: `review` is that task.
+    verifying,
+    /// Its verifier said `ready`.
+    passed,
+    /// Its verifier said `fix_then_merge`: the comments went back to its author, `round` of 3.
+    sent-back,
+    /// Three rounds went by: 駕駛員 judges it.
+    with-lead,
+    /// Nobody verifies it: `skip` says why.
+    skipped,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
   record crew-wait {
     reason: crew-wait-reason,
     /// `dependency`: the tasks it waits for that are not merged or closed.
@@ -2715,6 +2989,8 @@ interface types {
     capacity: option<string>,
     /// `resting` and `quota`: when its worker is back, when known; `condition`: the deadline.
     until: option<timestamp>,
+    /// `resting`: what keeps its worker from working, when that is no usage limit.
+    problem: option<crew-problem>,
     /// `memory`: what is short.
     short: option<crew-shortage>,
     /// `folder`: what the person would have to give its worker.
@@ -3185,6 +3461,7 @@ interface types {
     voice-too-long,
     voice-models-unsupported,
     voice-resource-not-granted,
+    chat-limit-reached,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -3795,6 +4072,8 @@ interface types {
     spec-template: option<list<string>>,
     /// Absent: what the card had.
     handbook-sections: option<list<string>>,
+    /// Absent: what the card had (a new card: no).
+    is-verifier: option<bool>,
   }
 
   record new-port-forward {
@@ -4872,7 +5151,8 @@ interface types {
     force: bool,
   }
 
-  /// Why a sub-session did not start.
+  /// Why a sub-session did not start. A word each, never with fields: a side that does not know
+  /// one reads it as `Unknown`.
   enum sub-session-refusal {
     /// The request was out of bounds.
     invalid,
@@ -4892,6 +5172,9 @@ interface types {
     repo,
     /// The conversation is no longer open.
     closed,
+    /// As many of the person's conversations are kept as can be, ended ones whose tab is still
+    /// open included; the card's `limit` says how many. Closing a tab makes room.
+    chat-limit,
     unknown,
   }
 
@@ -5217,6 +5500,13 @@ interface types {
     waiting: u32,
   }
 
+  record terminal-option {
+    number: u8,
+    text: string,
+    /// The CLI's cursor is on it: Enter would pick it.
+    is-selected: option<bool>,
+  }
+
   record terminal-patch {
     font-size: option<u32>,
     theme: option<string>,
@@ -5227,6 +5517,13 @@ interface types {
     font-size: u32,
     theme: string,
     screen-reader: bool,
+  }
+
+  /// A menu of the CLI's own as the terminal shows it.
+  record terminal-prompt {
+    /// Its first line; empty when none was read.
+    title: string,
+    options: option<list<terminal-option>>,
   }
 
   /// Columns and rows of a terminal.
@@ -5389,6 +5686,9 @@ interface types {
     title: option<string>,
     /// Archiving ends its conversation after the turn under way; its tasks go on.
     is-archived: option<bool>,
+    /// The local branch its branch starts from; empty: the folder's branch again. Refused once
+    /// its branch is made; only the person changes it.
+    base: option<string>,
   }
 
   record update-port-forward {

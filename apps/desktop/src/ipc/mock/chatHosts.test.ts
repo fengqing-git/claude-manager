@@ -115,7 +115,7 @@ describe('the mock’s chat hosts', () => {
     for (let level = 0; level < 40; level += 1) deep = { next: deep };
     expect(await codeOf(create(deep))).toBe('invalid_request');
     for (let count = 0; count < 32; count += 1) await create();
-    expect(await codeOf(create())).toBe('busy');
+    expect(await codeOf(create())).toBe('chat_limit_reached');
   });
 
   it('keep pictures by their header, and refuse anything else', async () => {

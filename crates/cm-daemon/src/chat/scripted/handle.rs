@@ -50,6 +50,7 @@ impl Runner for Scripted {
         if self.closed.is_cancelled() {
             return Err(RunnerGone);
         }
+        self.give_held();
         let mut engine = lock(&self.engine);
         let (opened, effects) = engine.conversation.open(Timestamp::now(), &request);
         let events = self.events.subscribe();
@@ -80,6 +81,7 @@ impl Runner for Scripted {
         if self.closed.is_cancelled() {
             return Err(RunnerGone);
         }
+        self.give_held();
         // Closing a menu changes what the engine types and sends: the engine carries it out.
         if command.command.action == DesktopAction::CloseMenu {
             return Ok(self
@@ -105,6 +107,7 @@ impl Runner for Scripted {
     }
 
     async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
+        self.give_held();
         self.lines_at_read();
         Ok(lock(&self.engine).conversation.items_before(&query))
     }
@@ -158,6 +161,7 @@ impl Runner for Scripted {
     }
 
     async fn seen(&self) -> Result<(), RunnerGone> {
+        self.give_held();
         let mut engine = lock(&self.engine);
         let effects = engine.conversation.seen(Timestamp::now());
         self.take(&mut engine, effects, true);
@@ -165,6 +169,7 @@ impl Runner for Scripted {
     }
 
     async fn waiting(&self) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {
+        self.give_held();
         Ok(lock(&self.engine).conversation.untaken())
     }
 

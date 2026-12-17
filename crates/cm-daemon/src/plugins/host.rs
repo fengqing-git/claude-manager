@@ -6,14 +6,17 @@ use std::sync::{Arc, Weak};
 use async_trait::async_trait;
 use cm_model::{Appearance, InstanceId};
 use cm_plugin_channel::host::ColorScheme;
+use cm_plugin_channel::official::BackendToken;
 use cm_proto::{ClientKind, ErrorCode, Event, PluginActor, Request, ResponseBody};
 use serde_json::Value;
 use tokio::sync::broadcast;
 
+use super::{backend_token, errors};
 use crate::chat::handlers::ChatConnection;
 use crate::connection::ConnectionId;
 use crate::crew::asker::{Asker, asking};
 use crate::daemon::Daemon;
+use crate::remote::handlers as remote;
 
 /// A plugin as the daemon's methods see it: a client of its own kind, never the person or the
 /// app's windows; what it does in the crew is recorded as its own, by `plugin`.
@@ -66,6 +69,9 @@ pub(crate) trait Host: Send + Sync + 'static {
     /// Light or dark, as the person set the app, or as the system shows apps when the app
     /// follows it.
     async fn theme(&self) -> ColorScheme;
+
+    /// A new token of the account server's for the plugin called `slug` in the store.
+    async fn backend_token(&self, slug: &str) -> Result<BackendToken, cm_plugin_channel::ApiError>;
 }
 
 /// The running daemon.
@@ -115,8 +121,11 @@ impl Host for DaemonHost {
             crate::dispatch::dispatch(
                 &daemon,
                 request,
-                ClientKind::Plugin,
-                caller.connection,
+                remote::Caller {
+                    client: ClientKind::Plugin,
+                    connection: caller.connection,
+                    is_local: true,
+                },
                 cm_proto::VERSION,
                 &caller.chat,
             ),
@@ -164,6 +173,11 @@ impl Host for DaemonHost {
         if let Some(daemon) = self.daemon.upgrade() {
             daemon.chat.stop_plugin(id).await;
         }
+    }
+
+    async fn backend_token(&self, slug: &str) -> Result<BackendToken, cm_plugin_channel::ApiError> {
+        let daemon = self.daemon().map_err(errors::from_daemon)?;
+        backend_token::issue(&daemon.auth, slug).await
     }
 
     fn language(&self) -> String {

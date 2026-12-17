@@ -3,7 +3,8 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use super::{Env, Taken, links, saved_name};
+use super::links::{self, Above};
+use super::{Env, Owner, Taken, saved_name};
 use crate::baseline::{Baseline, Hook};
 use crate::bytes::{Bytes, sha256};
 use crate::fsops::{self, Contents, Kind, TEMP_PREFIX};
@@ -19,15 +20,24 @@ fn is_hook_name(name: &OsStr) -> bool {
     !bytes.ends_with(b".sample") && !bytes.starts_with(TEMP_PREFIX.as_bytes())
 }
 
-pub(super) fn check(env: &mut Env<'_>, dir: &Path, repo: &Path, owner: &Path) {
+pub(super) fn check(env: &mut Env<'_>, dir: &Path, repo: &Path, owner: &Owner) {
     if !env.pass.checked.insert(dir.to_owned()) {
         return;
     }
     let meta = match fsops::inspect(dir) {
         Ok(meta) => meta,
         Err(error) => {
-            if env.is_suspect(dir) {
-                env.failed(repo, dir, &error);
+            match links::check_above(env, dir, repo) {
+                Above::Through(path) => {
+                    env.add_extra(&path, owner);
+                    check(env, &path, repo, owner);
+                }
+                Above::Handled => {}
+                Above::Unknown => {
+                    if env.is_suspect(dir) {
+                        env.failed(repo, dir, &error);
+                    }
+                }
             }
             return;
         }

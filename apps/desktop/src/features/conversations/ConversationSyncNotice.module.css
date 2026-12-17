@@ -4,7 +4,7 @@
   z-index: var(--z-modal);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: calc(24px + var(--top-bar)) 24px 24px;
   background: var(--color-scrim);
 }
 

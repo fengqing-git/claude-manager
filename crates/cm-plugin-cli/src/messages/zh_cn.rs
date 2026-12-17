@@ -1,6 +1,6 @@
 //! Simplified Chinese.
 
-use super::{Args, Ui};
+use super::{Args, Ui, open_scopes};
 use crate::report::Finding;
 
 pub(super) fn ui(key: Ui) -> &'static str {
@@ -129,12 +129,20 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
         "not_json" => "cm-plugin.json 不是有效的 JSON：整个文件必须是一个 UTF-8 的 JSON 对象，不能有注释，也不能有多余的末尾逗号。".to_owned(),
         "duplicate_key" => "cm-plugin.json 的同一个对象里有重复的字段。请只保留一个。".to_owned(),
         "wrong_type" if at.is_empty() => "cm-plugin.json 必须是一个 JSON 对象。".to_owned(),
+        "wrong_type" if a.has("min") => format!(
+            "`{at}` 必须是 {} 到 {} 之间的整数。",
+            a.get("min"),
+            a.get("max")
+        ),
         "wrong_type" => format!("`{at}` 的类型不对。该用字符串、数字、true/false、数组还是对象，请看 docs/plugins.md 里这个字段的说明。"),
         "missing" if at.starts_with("summary/") => format!(
             "summary 四种语言都要写：缺少 `{}`。",
             a.field()
         ),
         "missing" => format!("缺少必填字段 `{at}`。"),
+        "unknown_field" if a.floats_elsewhere() => format!(
+            "`{at}` 不是放在窗口里的页面（\"where\": \"window\"），不能有 floating。"
+        ),
         "unknown_field" => format!(
             "{} 里有无法识别的字段：{}。请删除，或检查是否拼错了。",
             if at.is_empty() { "cm-plugin.json".to_owned() } else { format!("`{at}`") },
@@ -187,9 +195,13 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
         "wrong_file_type" => format!("`{at}` 必须是 {}。", file_types(&a)),
         "unknown_scope" => format!(
             "`{at}` 不是有效的能力。可以用的有：{}。",
-            crate::manifest::SCOPES.join(", ")
+            open_scopes()
         ),
         "invalid_host" => format!("`{at}` 不是商店接受的域名：请写成 api.example.com 这样的小写域名，不要加协议（https://）、端口、路径或通配符，也不能用 IP 地址。"),
+        "unknown_placement" if at.ends_with("/corner") => format!(
+            "`{at}` 不是浮动窗口能放的位置。可以用的有：{}。",
+            crate::manifest::CORNERS.join(", ")
+        ),
         "unknown_placement" => format!(
             "`{at}` 不是页面能放的位置。可以用的有：{}。",
             crate::manifest::PLACEMENTS.join(", ")
@@ -209,7 +221,14 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
             a.file()
         ),
         "native_not_allowed" => "只有商店官方的开发者才能发布原生插件。".to_owned(),
-        "scope_not_allowed" => format!("`{at}` 这项能力只有商店官方的开发者才能申请。"),
+        "scope_not_allowed" => format!(
+            "`{at}` 这项能力只给商店官方开发者的原生插件（清单里写了 \"native\": true）。"
+        ),
+        "min_app_too_low" => format!(
+            "声明了 {} 其中任何一项，`{at}` 就不能低于 {}：更早的 App 会直接安装，不说明这些能力做什么。",
+            crate::manifest::OFFICIAL_SCOPES.join("、"),
+            crate::manifest::OFFICIAL_SCOPES_MIN_APP
+        ),
         "invalid_svg" => svg(&a),
 
         "no_manifest" if a.has("found") => format!(

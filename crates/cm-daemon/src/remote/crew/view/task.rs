@@ -75,6 +75,12 @@ impl View {
             last_output_at: _,
             build_queue: _,
             is_restricted: _,
+            board,
+            verification,
+            // Not on phones yet.
+            agents: _,
+            // Its question says so.
+            held_since: _,
         } = task;
         phone::CrewTask {
             id: id.clone(),
@@ -189,6 +195,8 @@ impl View {
             since: *since,
             notes: self.notes(task, places),
             result: result.map(words::task_result),
+            board: self.task_board(board.as_ref()),
+            verification: self.verification(verification.as_ref()),
         }
     }
 

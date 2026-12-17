@@ -15,7 +15,7 @@ use tokio::time::Instant;
 use super::answers::{Came, answer_card};
 use super::checks::{ASK_WAIT, census_of, check, may_ask};
 use super::model::{StartRequest, caps, parse_start, task_message};
-use super::refusal::words;
+use super::refusal::{Refused, words};
 use super::{SubSessions, family};
 use crate::chat::OwnedStart;
 use crate::chat::runner::config::{LaunchChoice, LaunchStart, WorktreeBase, WorktreeLaunch};
@@ -124,9 +124,12 @@ pub(super) async fn start(
         notes.as_deref(),
     )
     .await;
-    let Some((child, session)) = opened else {
-        refuse(&service, live, bridge, SubSessionRefusal::Folder).await;
-        return;
+    let (child, session) = match opened {
+        Ok(opened) => opened,
+        Err(refused) => {
+            refuse(&service, live, bridge, refused).await;
+            return;
+        }
     };
     if let (Some(group), Some(_)) = (&group, &notes) {
         rules
@@ -170,15 +173,16 @@ pub(super) async fn refuse(
     service: &ChatService,
     live: &Live,
     bridge: &str,
-    refusal: SubSessionRefusal,
+    refused: impl Into<Refused>,
 ) {
+    let refused = refused.into();
     let census = census_of(service, live).await;
-    let said = words(refusal, caps(census.limit), census.counts());
+    let said = words(refused, caps(census.limit), census.counts());
     answer_card(
         live,
         bridge,
         Came::Refused {
-            refusal,
+            refused,
             words: said,
         },
     )
@@ -207,7 +211,7 @@ pub(super) async fn notes_of(live: &Live, group: &str) -> Option<String> {
 }
 
 /// Opens the sub-session in a host of the daemon's own, its brief queued as its first message:
-/// the sub-session and the session it starts under.
+/// the sub-session and the session it starts under, or why no host could be opened.
 async fn open(
     service: &Arc<ChatService>,
     live: &Live,
@@ -215,7 +219,7 @@ async fn open(
     folder: &str,
     parent_title: &str,
     notes: Option<&str>,
-) -> Option<(Arc<Live>, String)> {
+) -> Result<(Arc<Live>, String), Refused> {
     let parent = live.runner.status().borrow().clone();
     let instance = live.host.instance;
     let base = live
@@ -263,7 +267,7 @@ async fn open(
         Ok(child) => child,
         Err(error) => {
             tracing::warn!(host = %live.host.id, code = ?error.code, "a sub-session could not start");
-            return None;
+            return Err(Refused::of_opening(&error));
         }
     };
     tracing::info!(host = %child.host.id, parent = %live.host.id, "started a sub-session");
@@ -279,7 +283,7 @@ async fn open(
     {
         tracing::warn!(host = %child.host.id, code = ?error.code, "a sub-session's brief was not taken");
     }
-    Some((child, session))
+    Ok((child, session))
 }
 
 #[cfg(test)]

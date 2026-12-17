@@ -37,4 +37,8 @@ session?: string,
 /**
  * Why it did not start though asked, or though Start was pressed.
  */
-refusal?: SubSessionRefusal, } | { "kind": "unknown" };
+refusal?: SubSessionRefusal, 
+/**
+ * With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+ */
+limit?: number, } | { "kind": "unknown" };

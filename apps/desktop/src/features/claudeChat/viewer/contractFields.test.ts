@@ -162,11 +162,17 @@ describe('a sub-session’s start card', () => {
       ask: { ...ask, refusal: 'quota' as never },
       state: answered(false),
     });
+    log.add('request-5', {
+      kind: 'card',
+      ask: { ...ask, refusal: 'chatLimit', limit: 32 },
+      state: answered(true),
+    });
     expect(shown(log).items).toMatchObject([
       { state: 'allowed', input: { session } },
       { state: 'denied', input: { refusal: 'limit' } },
       { state: 'denied', input: { title: 'Docs' } },
       { state: 'denied', input: { refusal: 'unknown' } },
+      { state: 'denied', input: { refusal: 'chatLimit', limit: 32 } },
     ]);
     expect(shown(log).items[2]).not.toHaveProperty('input.refusal');
   });

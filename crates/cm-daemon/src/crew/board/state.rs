@@ -9,7 +9,7 @@ use super::Task;
 pub(in crate::crew) enum Event {
     /// The scheduler starts it, or lets it go on.
     Start,
-    Ask(CrewQuestion),
+    Ask(Box<CrewQuestion>),
     Report(CrewOutcome),
     Stop(CrewStop),
     /// It waits for its next start: a message for it, a limit, a pause, another member.
@@ -37,7 +37,7 @@ impl Task {
                 self.started_at.get_or_insert(now);
                 self.live.wait = None;
             }
-            Event::Ask(question) => self.question = Some(question),
+            Event::Ask(question) => self.question = Some(*question),
             Event::Report(outcome) => {
                 self.outcome = Some(outcome);
                 self.settled_at = Some(now);
@@ -68,6 +68,8 @@ impl Task {
         }
         if matches!(next, State::Waiting | State::Working) {
             self.take_up_later();
+        } else {
+            self.shelve_board();
         }
         if next != self.state {
             self.state = next;
@@ -133,7 +135,7 @@ mod tests {
             ("start", Event::Start),
             (
                 "ask",
-                Event::Ask(CrewQuestion {
+                Event::Ask(Box::new(CrewQuestion {
                     id: "q1".into(),
                     text: "?".into(),
                     options: Vec::new(),
@@ -143,7 +145,9 @@ mod tests {
                     kind: None,
                     summary: None,
                     passed_on: None,
-                }),
+                    reminded: None,
+                    script: None,
+                })),
             ),
             ("report", Event::Report(CrewOutcome::Succeeded)),
             (
@@ -274,7 +278,7 @@ mod tests {
 
         let now = Timestamp::now();
         let ask = |id: &str| {
-            Event::Ask(CrewQuestion {
+            Event::Ask(Box::new(CrewQuestion {
                 id: id.into(),
                 text: "?".into(),
                 options: Vec::new(),
@@ -284,7 +288,9 @@ mod tests {
                 kind: Some(CrewQuestionKind::Command),
                 summary: None,
                 passed_on: None,
-            })
+                reminded: None,
+                script: None,
+            }))
         };
         let mut task = task("taaaaa");
         task.apply(Event::Start, now).unwrap();
@@ -299,6 +305,7 @@ mod tests {
             text: "later".into(),
             has_images: false,
             stage: Stage::Later,
+            board: None,
         });
         assert!(!task.has_unread(), "it may be merged");
         assert!(task.blocks_settling(), "a report waits for the answer");

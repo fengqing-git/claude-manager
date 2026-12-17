@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { languageTag } from '@/i18n';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { Language, LanguagePreference, QuitBehavior } from '@/ipc/types';
@@ -23,12 +24,14 @@ export function GeneralSettings() {
   const { t } = useTranslation();
   const host = useHost();
   const { preferences, change } = usePreferenceChoices();
+  // A linked window speaks this computer's language, and only this computer opens its app.
+  const isLinked = useLinkedWindow() !== null;
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
   const dockDescriptionId = useId();
 
   useEffect(() => {
-    void host.getLaunchAtLogin().then(setLaunchAtLogin);
-  }, [host]);
+    if (!isLinked) void host.getLaunchAtLogin().then(setLaunchAtLogin);
+  }, [host, isLinked]);
 
   if (!preferences) return null;
   const windows = isWindows();
@@ -44,36 +47,40 @@ export function GeneralSettings() {
   return (
     <div className={styles.stack}>
       <SettingsGroup>
-        <SettingsRow label={t('settings.general.language')}>
-          <Select<LanguagePreference>
-            aria-label={t('settings.general.language')}
-            value={preferences.language}
-            onChange={(language) => change({ language })}
-            width="auto"
-          >
-            <SelectItem id="system">{t('settings.general.languageSystem')}</SelectItem>
-            {LANGUAGE_CHOICES.map(([language, key]) => {
-              const name = t(key);
-              return (
-                <SelectItem key={language} id={language} textValue={name}>
-                  {/* Named in its own language, so screen readers read it in that voice. */}
-                  <span lang={languageTag(language)}>{name}</span>
-                </SelectItem>
-              );
-            })}
-          </Select>
-        </SettingsRow>
-        <SettingsRow label={t('settings.general.launchAtLogin')}>
-          <Switch
-            aria-label={t('settings.general.launchAtLogin')}
-            isSelected={launchAtLogin ?? false}
-            isDisabled={launchAtLogin === null}
-            onChange={(enabled) => {
-              setLaunchAtLogin(enabled);
-              void host.setLaunchAtLogin(enabled);
-            }}
-          />
-        </SettingsRow>
+        {!isLinked && (
+          <>
+            <SettingsRow label={t('settings.general.language')}>
+              <Select<LanguagePreference>
+                aria-label={t('settings.general.language')}
+                value={preferences.language}
+                onChange={(language) => change({ language })}
+                width="auto"
+              >
+                <SelectItem id="system">{t('settings.general.languageSystem')}</SelectItem>
+                {LANGUAGE_CHOICES.map(([language, key]) => {
+                  const name = t(key);
+                  return (
+                    <SelectItem key={language} id={language} textValue={name}>
+                      {/* Named in its own language, so screen readers read it in that voice. */}
+                      <span lang={languageTag(language)}>{name}</span>
+                    </SelectItem>
+                  );
+                })}
+              </Select>
+            </SettingsRow>
+            <SettingsRow label={t('settings.general.launchAtLogin')}>
+              <Switch
+                aria-label={t('settings.general.launchAtLogin')}
+                isSelected={launchAtLogin ?? false}
+                isDisabled={launchAtLogin === null}
+                onChange={(enabled) => {
+                  setLaunchAtLogin(enabled);
+                  void host.setLaunchAtLogin(enabled);
+                }}
+              />
+            </SettingsRow>
+          </>
+        )}
         <SettingsRow label={trayLabel}>
           <Switch
             aria-label={trayLabel}

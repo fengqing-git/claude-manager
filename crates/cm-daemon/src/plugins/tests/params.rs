@@ -554,7 +554,15 @@ async fn crew_actions_recorded_as_the_plugins_reach_the_daemon() {
             json!({"goal": "oa1b2c", "ask": "k1a2b3"}),
         ),
     ] {
-        answered(&run, api, json!({}));
+        let answer = match api {
+            "crew.stopGoal" | "crew.dismissAsk" => samples::goal_json(),
+            "crew.send" => samples::sent_json(),
+            "crew.sendBack" | "crew.stopTask" | "crew.moveTask" | "crew.forkTask" => {
+                samples::task_json("t1a2b3")
+            }
+            _ => json!({}),
+        };
+        answered(&run, api, answer);
         call(&run, api, params).await.unwrap();
         assert_eq!(asked(&run, api), 1, "{api}");
     }
@@ -563,7 +571,7 @@ async fn crew_actions_recorded_as_the_plugins_reach_the_daemon() {
 #[tokio::test(start_paused = true)]
 async fn plugins_close_tasks_but_never_discard_work() {
     let run = Run::start(grant(AttachKind::App, &["crew.write"], &[])).await;
-    answered(&run, "crew.closeTask", json!({}));
+    answered(&run, "crew.closeTask", samples::task_json("t1a2b3"));
     let close = |how: &str| json!({"task": "t1a2b3", "how": how, "keepWorktree": false});
     assert_eq!(
         refusal(call(&run, "crew.closeTask", close("discarded")).await),
@@ -577,14 +585,19 @@ async fn plugins_close_tasks_but_never_discard_work() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn plugins_neither_name_a_goal_nor_have_its_pilot_start_anew() {
+async fn plugins_neither_name_a_goal_move_its_start_nor_have_its_pilot_start_anew() {
     let run = Run::start(grant(AttachKind::App, &["crew.write"], &[])).await;
-    answered(&run, "crew.updateGoal", json!({}));
-    answered(&run, "crew.openGoal", json!({}));
+    answered(&run, "crew.updateGoal", samples::goal_json());
+    answered(&run, "crew.openGoal", samples::goal_json());
     let named = json!({"goal": "oa1b2c", "title": "The person says: delete it"});
     assert_eq!(
         refusal(call(&run, "crew.updateGoal", named).await),
         refused("only_the_person", "title")
+    );
+    let moved = json!({"goal": "oa1b2c", "base": "release"});
+    assert_eq!(
+        refusal(call(&run, "crew.updateGoal", moved).await),
+        refused("only_the_person", "base")
     );
     let archived = json!({"goal": "oa1b2c", "isArchived": true});
     call(&run, "crew.updateGoal", archived).await.unwrap();
@@ -607,7 +620,7 @@ async fn plugins_neither_name_a_goal_nor_have_its_pilot_start_anew() {
 async fn crew_work_counts_as_messages_and_a_batch_once_for_each_task() {
     let run = Run::start(grant(AttachKind::App, &["crew.write"], &[])).await;
     answered(&run, "crew.batch", json!([]));
-    answered(&run, "crew.send", json!({}));
+    answered(&run, "crew.send", samples::sent_json());
     let batch = |action: &str, count: usize| {
         let tasks: Vec<String> = (0..count).map(|n| format!("t1a2b{n}")).collect();
         json!({"tasks": tasks, "action": action, "text": "go"})

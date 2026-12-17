@@ -140,6 +140,22 @@ impl CrewForLead for Crew {
             .unwrap_or_default()
     }
 
+    fn board_mode(&self, project: &str) -> cm_proto::CrewBoardMode {
+        self.state()
+            .project(project)
+            .map_or(cm_proto::CrewBoardMode::Off, |project| project.view.board)
+    }
+
+    fn has_verifiers(&self, project: &str) -> bool {
+        self.state().project(project).is_some_and(|project| {
+            project
+                .view
+                .members
+                .iter()
+                .any(|member| member.is_verifier && !member.is_lead)
+        })
+    }
+
     fn brief(&self, goal: &str) -> String {
         self.brief_of(goal)
     }
@@ -156,8 +172,8 @@ impl CrewForLead for Crew {
         self.news_for(goal)
     }
 
-    fn urgent_news(&self, goal: &str) -> Option<LeadNews> {
-        self.urgent_news_for(goal)
+    fn news_now(&self, goal: &str, is_turn_on: bool) -> Option<LeadNews> {
+        Crew::news_now(self, goal, is_turn_on)
     }
 
     fn turn_state(&self, goal: &str, is_on: bool, card_since: Option<Timestamp>) {
@@ -332,6 +348,7 @@ mod tests {
             is_released: false,
             at: Timestamp::UNIX_EPOCH,
             checked_at: None,
+            returned: 0,
         });
         task
     }

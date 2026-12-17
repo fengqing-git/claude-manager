@@ -9,7 +9,6 @@ use serde_json::Value;
 
 use crate::chat::handlers::{self as chat, ChatConnection};
 use crate::chat_host::handlers as chat_host;
-use crate::connection::ConnectionId;
 use crate::crew::asker::{Asker, asking};
 use crate::crew::handlers as crew;
 use crate::daemon::Daemon;
@@ -24,13 +23,12 @@ use crate::{
     account_archive, app_store, backup, feedback, shortcuts, ssh_access, team, voice, wallpaper,
 };
 
-/// Answers `request` from a client whose hello said it is `client`, at `client_version`,
-/// on the connection `connection` whose part in the chat is `chat`.
+/// Answers `request` from `caller`, whose hello said it is at `client_version` and whose part
+/// in the chat is `chat`.
 pub(crate) async fn dispatch(
     daemon: &Arc<Daemon>,
     request: Request,
-    client: ClientKind,
-    connection: ConnectionId,
+    caller: remote::Caller,
     client_version: &str,
     chat: &ChatConnection,
 ) -> Response {
@@ -38,9 +36,8 @@ pub(crate) async fn dispatch(
         Err(error) => Err(error),
         Ok(()) => match Call::decode(&request.method, request.params) {
             Ok(call) => {
-                let caller = remote::Caller { client, connection };
                 let work = run(daemon, call, caller, client_version, chat);
-                match client {
+                match caller.client {
                     ClientKind::Cli | ClientKind::Gui => asking(Asker::Person, work).await,
                     // Its host said which plugin it is (`plugins::host`); none said is refused.
                     ClientKind::Plugin => work.await,
@@ -156,6 +153,12 @@ async fn run(
         Call::PluginIcon(params) => {
             reply::<method::PluginIcon>(installs::icon(daemon, params).await)
         }
+        Call::PluginWindowsGet(()) => {
+            reply::<method::PluginWindowsGet>(Ok(daemon.plugins.windows().list()))
+        }
+        Call::PluginWindowClosed(closed) => reply::<method::PluginWindowClosed>(
+            crate::plugins::windows::floating_gone(&daemon.plugins, client, &closed),
+        ),
         Call::PluginUiFileGet(params) => {
             reply::<method::PluginUiFileGet>(installs::ui_file(daemon, params).await)
         }
@@ -172,6 +175,12 @@ async fn run(
         | Call::PluginDevRemove(_)
         | Call::PluginDevLogs(_)
         | Call::PluginDevUsage(_)) => crate::plugins::dev::handlers::run(daemon, call).await,
+        call @ (Call::PluginGrantsGet(())
+        | Call::PluginGrantAnswer(_)
+        | Call::PluginGrantEndNow(_)
+        | Call::PluginGrantLogGet(_)) => {
+            crate::plugins::grants::handlers::run(daemon, caller, call).await
+        }
         call @ (Call::PluginDevTool(_)
         | Call::DeveloperApplicationGet(_)
         | Call::DeveloperApply(_)
@@ -571,6 +580,9 @@ async fn run(
         Call::CrewUpdateGoal(params) => {
             reply::<method::CrewUpdateGoal>(crew::update_goal(daemon, params).await)
         }
+        Call::CrewBranchesGet(params) => {
+            reply::<method::CrewBranchesGet>(crew::branches(daemon, params).await)
+        }
         Call::CrewStopGoal(params) => {
             reply::<method::CrewStopGoal>(crew::stop_goal(daemon, params).await)
         }
@@ -628,6 +640,21 @@ async fn run(
             reply::<method::CrewDigestGet>(crew::digest(daemon, params).await)
         }
         Call::CrewFlowGet(params) => reply::<method::CrewFlowGet>(crew::flow(daemon, params).await),
+        Call::CrewBoardGet(params) => {
+            reply::<method::CrewBoardGet>(crew::board(daemon, params).await)
+        }
+        Call::CrewThreadGet(params) => {
+            reply::<method::CrewThreadGet>(crew::thread(daemon, params).await)
+        }
+        Call::CrewBoardPost(params) => {
+            reply::<method::CrewBoardPost>(crew::board_post(daemon, params).await)
+        }
+        Call::CrewBoardSettle(params) => {
+            reply::<method::CrewBoardSettle>(crew::board_settle(daemon, params).await)
+        }
+        Call::CrewBoardWake(params) => {
+            reply::<method::CrewBoardWake>(crew::board_wake(daemon, params).await)
+        }
         Call::CrewBatchRun(params) => {
             reply::<method::CrewBatchRun>(crew::batch(daemon, params).await)
         }
@@ -646,6 +673,9 @@ async fn run(
         Call::CrewRemoveWorktree(params) => {
             reply::<method::CrewRemoveWorktree>(crew::remove_worktree(daemon, params).await)
         }
+        Call::CrewClearClosedWorktrees(params) => reply::<method::CrewClearClosedWorktrees>(
+            crew::clear_closed_worktrees(daemon, params).await,
+        ),
         Call::CrewWatches(params) => {
             reply::<method::CrewWatches>(crew::watches(daemon, params).await)
         }
@@ -676,6 +706,18 @@ async fn run(
         }
         Call::CrewApproveCommand(params) => {
             reply::<method::CrewApproveCommand>(crew::approve(daemon, params).await)
+        }
+        Call::CrewApproveCommands(params) => {
+            reply::<method::CrewApproveCommands>(crew::approve_many(daemon, params).await)
+        }
+        Call::CrewCommandScriptGet(params) => {
+            reply::<method::CrewCommandScriptGet>(crew::command_script(daemon, params).await)
+        }
+        Call::CrewDecideRule(params) => {
+            reply::<method::CrewDecideRule>(crew::decide_rule(daemon, params).await)
+        }
+        Call::CrewRuleHitsGet(params) => {
+            reply::<method::CrewRuleHitsGet>(crew::rule_hits(daemon, params).await)
         }
         Call::CrewSendBack(params) => {
             reply::<method::CrewSendBack>(crew::send_back(daemon, params).await)

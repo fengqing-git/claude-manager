@@ -10,6 +10,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Once, OnceLock};
 
 /// A `CM_*` variable read on the Mac.
@@ -146,9 +147,25 @@ pub fn env_override(setting: EnvOverride) -> Option<OsString> {
 /// is set to anything but empty, `0`, `off`, `false` or `no`, as for a development build that
 /// reaches another computer's Claude Manager through a tunnel. Clients then never start,
 /// replace, restart or stop a daemon: none of theirs runs there, and the one they reach runs
-/// that computer's accounts. Never for the installed app.
+/// that computer's accounts. The installed app ignores the variable; a linked window
+/// ([`enter_linked_window`]) is always such a client.
 pub fn is_remote_daemon() -> bool {
-    is_switched_on(env_override(EnvOverride::RemoteDaemon).as_deref())
+    is_linked_window() || is_switched_on(env_override(EnvOverride::RemoteDaemon).as_deref())
+}
+
+static IS_LINKED_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// Makes this program, for as long as it runs, a window onto a daemon that one of this
+/// computer's plugins leads to (`docs/desktop.md`): from then on [`is_remote_daemon`] holds, in
+/// the installed app too. Call it before anything reaches for a daemon; there is no way back.
+pub fn enter_linked_window() {
+    IS_LINKED_WINDOW.store(true, Ordering::SeqCst);
+}
+
+/// Whether this program is a linked window: the daemon it talks to may be anyone's program, so
+/// nothing it says may do anything on this computer that the person did not ask for.
+pub fn is_linked_window() -> bool {
+    IS_LINKED_WINDOW.load(Ordering::SeqCst)
 }
 
 fn is_switched_on(value: Option<&OsStr>) -> bool {
@@ -214,7 +231,7 @@ fn ignored(is_installed: bool, lookup: impl Fn(&str) -> Option<OsString>) -> Vec
 
 /// The program file as the kernel knows it, so a symbolic link (such as `claude1`) counts as
 /// the program it points at.
-fn program_path() -> Option<std::path::PathBuf> {
+pub(crate) fn program_path() -> Option<std::path::PathBuf> {
     if let Ok(Some(path)) = crate::process::executable_path_of(std::process::id()) {
         return Some(path);
     }

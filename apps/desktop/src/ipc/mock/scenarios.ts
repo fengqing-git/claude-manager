@@ -1,6 +1,6 @@
 import type { DroppedFile } from '../client';
 import { apiError, DaemonError } from '../errors';
-import type { BrowserStatus, ConversationSyncProblem, ErrorCode } from '../types';
+import type { BrowserStatus, ConversationSyncProblem, ErrorCode, PluginGrantEnd } from '../types';
 import type { MockArchives } from './accountArchives';
 import type { MockAuth, MockAuthScenario } from './auth/mockAuth';
 import type { MockChatHosts } from './chatHosts';
@@ -18,6 +18,7 @@ import { blockCopy, type MockSeatArchive, restrictCopies } from './copyRestricti
 import type { MockDeliveries } from './deliveries';
 import type { MockAuthorizationEnd, MockEngineCase, MockEngines } from './engines';
 import { HOME, type MockInstance } from './fixtures';
+import type { MockGrantScenario, MockGrantStep, MockGrants } from './grants';
 import type { MockHost } from './host';
 import type { Lifecycle } from './lifecycle';
 import type { MockPhoneTerminal, MockPhoneTerminals } from './phoneTerminals';
@@ -269,6 +270,12 @@ export interface MockScenarios {
   phoneAtTerminal(scenario: MockPhoneTerminal): void;
   /** The phone at the terminals presses a key at each. */
   phoneTypes(): void;
+  /** A plugin's session on this computer for someone else, in one of the named states. */
+  grants(scenario: MockGrantScenario): void;
+  /** What happens to it next: its plugin asks, the other side connects or loses its connection. */
+  grantStep(step: MockGrantStep): void;
+  /** It ends, as the daemon would tell it. */
+  grantEnds(reason: PluginGrantEnd): void;
   /** How the account's two sign-ins stand (docs/engines.md). */
   engines(slot: number, which: MockEngineCase): void;
   /** How authorizations go from now on. */
@@ -304,6 +311,7 @@ export function createScenarios(
   tabChats: MockTabChats,
   engines: MockEngines,
   phoneTerminals: MockPhoneTerminals,
+  grants: MockGrants,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -784,6 +792,15 @@ export function createScenarios(
     },
     phoneTypes() {
       phoneTerminals.types();
+    },
+    grants(scenario) {
+      grants.scenario(scenario);
+    },
+    grantStep(step) {
+      grants.step(step);
+    },
+    grantEnds(reason) {
+      grants.end(reason);
     },
     engines(slot, which) {
       engines.play(slot, which);

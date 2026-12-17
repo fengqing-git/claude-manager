@@ -64,7 +64,7 @@ fn page(url: &str) -> ToGuest {
 async fn chrome_takes_pages_before_it_has_a_window() {
     let mut chrome = engine(DesktopApp::Chrome);
     // Before Linux is greeted they wait, and follow the greeting.
-    assert!(chrome.link("https://example.com/a".into(), Instant::now()));
+    assert!(chrome.link("https://example.com/a".into(), false, Instant::now()));
     assert!(chrome.take_effects().is_empty());
     chrome.hello(screen(2, None), false);
     let effects = chrome.take_effects();
@@ -73,7 +73,7 @@ async fn chrome_takes_pages_before_it_has_a_window() {
     assert_eq!(effects.len(), 2);
     // Greeted, with no window yet and the same link again: both go.
     for _ in 0..2 {
-        assert!(chrome.link("http://localhost:5173/".into(), Instant::now()));
+        assert!(chrome.link("http://localhost:5173/".into(), false, Instant::now()));
         assert_eq!(sent(&mut chrome), [page("http://localhost:5173/")]);
     }
 }
@@ -89,11 +89,14 @@ async fn chrome_takes_web_pages_only_and_only_a_few_at_once() {
         "https://",
         "https://a b",
     ] {
-        assert!(!chrome.link(refused.into(), Instant::now()), "{refused}");
+        assert!(
+            !chrome.link(refused.into(), false, Instant::now()),
+            "{refused}"
+        );
     }
     assert!(chrome.take_effects().is_empty());
     let taken = (0..100)
-        .filter(|n| chrome.link(format!("https://example.com/{n}"), Instant::now()))
+        .filter(|n| chrome.link(format!("https://example.com/{n}"), false, Instant::now()))
         .count();
     assert!((8..=32).contains(&taken), "{taken}");
 }
@@ -166,8 +169,55 @@ async fn pages_asked_for_in_linux_never_raise_or_focus_the_session() {
     assert_eq!(created(&effects, 2), Some((false, false)));
     assert!(!effects.contains(&Effect::Raise));
     // The person's own page raises.
-    assert!(chrome.link("https://example.com/d".into(), Instant::now()));
+    assert!(chrome.link("https://example.com/d".into(), false, Instant::now()));
     assert!(chrome.take_effects().contains(&Effect::Raise));
+}
+
+/// A session in a linked window, whose daemon may be anybody's program.
+fn guarded(app: DesktopApp) -> Engine {
+    let mut engine = engine(app);
+    engine.intent = Intent::new(true);
+    engine
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_linked_windows_daemon_cannot_bring_the_session_forward_with_links() {
+    let mut chrome = guarded(DesktopApp::Chrome);
+    greet(&mut chrome);
+    assert!(receive(&mut chrome, &toplevel(1)));
+    chrome.take_effects();
+    // The person is in another program. However many links the daemon calls theirs, each only
+    // goes to Linux, and a window that opens right after stays behind.
+    for id in 2..6 {
+        let url = format!("https://example.com/{id}");
+        assert!(chrome.link(url.clone(), false, Instant::now()));
+        assert!(receive(&mut chrome, &toplevel(id)));
+        let effects = chrome.take_effects();
+        assert!(effects.contains(&Effect::Guest(page(&url))));
+        assert!(!effects.contains(&Effect::Raise));
+        assert_eq!(created(&effects, id), Some((false, false)));
+        tokio::time::advance(std::time::Duration::from_secs(4)).await;
+    }
+    // Nor does one make the next window the one the person waits for.
+    for id in 1..6 {
+        assert!(receive(&mut chrome, &ToHost::Closed { id }));
+    }
+    assert!(chrome.link("https://example.com/6".into(), false, Instant::now()));
+    assert!(receive(&mut chrome, &toplevel(6)));
+    assert_eq!(created(&chrome.take_effects(), 6), Some((false, false)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_clicked_in_a_linked_window_brings_its_chrome_up() {
+    let mut chrome = guarded(DesktopApp::Chrome);
+    greet(&mut chrome);
+    assert!(receive(&mut chrome, &toplevel(1)));
+    chrome.take_effects();
+    // Clicked in Claude Desktop, whose window has the focus: another session of this program.
+    assert!(chrome.link("https://example.com/a".into(), true, Instant::now()));
+    assert!(chrome.take_effects().contains(&Effect::Raise));
+    assert!(receive(&mut chrome, &toplevel(2)));
+    assert_eq!(created(&chrome.take_effects(), 2), Some((true, false)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -175,7 +225,7 @@ async fn claude_desktop_is_never_sent_a_page() {
     let mut claude = engine(DesktopApp::Claude);
     greet(&mut claude);
     claude.take_effects();
-    assert!(!claude.link("https://example.com/".into(), Instant::now()));
+    assert!(!claude.link("https://example.com/".into(), false, Instant::now()));
     assert!(sent(&mut claude).is_empty());
 }
 

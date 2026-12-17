@@ -1,0 +1,12 @@
+{
+  "linkedWindow": {
+    "whose": "這是「{label}」的電腦",
+    "computer": "「{label}」的電腦",
+    "by": "由「{plugin}」連接",
+    "end": "中斷連線",
+    "confirm": {
+      "title": "中斷和「{label}」的電腦的連線？",
+      "body": "這個視窗會關閉。那台電腦上正在執行的帳號會繼續執行。"
+    }
+  }
+}

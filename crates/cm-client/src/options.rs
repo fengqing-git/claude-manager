@@ -34,8 +34,12 @@ impl ConnectOptions {
     /// The socket for the current profile (`CM_PROFILE`, `CM_HOME`), starting the daemon from
     /// `$CM_DAEMON_BIN` or, by default, the `cm-daemon` next to the current program. With
     /// `CM_REMOTE_DAEMON` the socket leads to a daemon on another computer, which is only ever
-    /// connected to. The installed app ignores all four (see `cm_platform::env_override`).
+    /// connected to. The installed app ignores all four (see `cm_platform::env_override`). In
+    /// a linked window, the endpoint it took over ([`crate::take_linked_window`]).
     pub fn from_env(client: ClientKind) -> Result<Self, ApiError> {
+        if cm_platform::is_linked_window() {
+            return Ok(Self::existing(client, crate::linked::socket()?));
+        }
         let paths = Paths::from_env().map_err(|error| ApiError::internal(error.to_string()))?;
         paths
             .check_socket_path()

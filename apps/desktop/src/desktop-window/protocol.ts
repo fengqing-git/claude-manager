@@ -2,6 +2,7 @@
 // "殼 ↔ 視窗頁面" section of docs/claude-desktop.md. Everything in it comes from Linux and is
 // checked here before the page acts on it.
 
+import type { ShownSession } from '@/features/grants/SessionBar';
 import type { DesktopApp } from '@/ipc/types';
 
 export type Platform = 'macos' | 'windows';
@@ -44,7 +45,8 @@ export interface TextInputMessage {
   height: number;
 }
 
-export type PickerLanguage = 'zh-TW' | 'zh-CN' | 'ja' | 'en';
+/** What the app's own parts of the page are written in. */
+export type PageLanguage = 'zh-TW' | 'zh-CN' | 'ja' | 'en';
 
 /** Claude Desktop asks the person to choose folders; the page shows its folder picker. */
 export interface PickerMessage {
@@ -54,9 +56,34 @@ export interface PickerMessage {
   title: string;
   acceptLabel: string | null;
   multiple: boolean;
-  language: PickerLanguage;
+  language: PageLanguage;
   platform: Platform;
 }
+
+/**
+ * Someone else operates this computer through a plugin: the app's bar stands in the strip above
+ * Linux's window until `grant` is null. The daemon says who, not Linux.
+ */
+export interface SessionMessage {
+  type: 'session';
+  grant: ShownSession | null;
+  language: PageLanguage;
+  platform: Platform;
+}
+
+/**
+ * In a linked window: Linux runs on somebody else's computer, whose name the app's bar says in
+ * that strip for as long as the window is there. The shell says whose, not Linux.
+ */
+export interface LinkedMessage {
+  type: 'linked';
+  label: string;
+  language: PageLanguage;
+  platform: Platform;
+}
+
+/** What the app's bar says. */
+export type BarMessage = SessionMessage | LinkedMessage;
 
 export type ControlMessage =
   | SurfaceMessage
@@ -64,8 +91,12 @@ export type ControlMessage =
   | { type: 'cursor'; shape: CursorShape }
   | TextInputMessage
   | { type: 'focus'; focused: boolean }
-  /** A macOS window entered or left full screen, where it has no title strip. */
-  | { type: 'inset'; topInset: number }
+  /**
+   * The strip above the toplevel came, went or changed: full screen on macOS, or the app's bar.
+   * `hasButtons`: the traffic lights lie in it.
+   */
+  | { type: 'inset'; topInset: number; hasButtons: boolean }
+  | BarMessage
   | PickerMessage
   /** Linux withdrew the chooser, or the shell answered it. */
   | { type: 'picker_closed'; request: number };
@@ -124,9 +155,11 @@ export const LIMITS = {
   /** As `cm-desktop-wire` allows a chooser's title and accept label, in characters. */
   pickerTitle: 1024,
   pickerLabel: 128,
+  /** As the shell cuts the name of whoever's computer it is. */
+  linkedLabel: 80,
 } as const;
 
-const PICKER_LANGUAGES: ReadonlySet<string> = new Set(['zh-TW', 'zh-CN', 'ja', 'en']);
+const PAGE_LANGUAGES: ReadonlySet<string> = new Set(['zh-TW', 'zh-CN', 'ja', 'en']);
 
 const CURSOR_SHAPES = [
   'default',
@@ -187,6 +220,9 @@ function isInt32(value: unknown): value is number {
 
 const isId = (value: unknown): value is number => isUint(value, 0xffff_ffff);
 const isSide = (value: unknown): value is number => isUint(value, LIMITS.bufferSide);
+const isLanguage = (value: unknown): value is PageLanguage =>
+  typeof value === 'string' && PAGE_LANGUAGES.has(value);
+const isPlatform = (value: unknown): value is Platform => value === 'macos' || value === 'windows';
 
 function isScale(value: unknown): value is number {
   return Number.isFinite(value) && (value as number) >= 1 && (value as number) <= LIMITS.scale;
@@ -219,8 +255,15 @@ export function parseControlMessage(value: unknown): ControlMessage | null {
       return typeof value.focused === 'boolean' ? { type: 'focus', focused: value.focused } : null;
     case 'inset':
       return isUint(value.topInset, LIMITS.topInset)
-        ? { type: 'inset', topInset: value.topInset }
+        ? { type: 'inset', topInset: value.topInset, hasButtons: value.hasButtons === true }
         : null;
+    case 'session':
+      return parseSession(value);
+    case 'linked': {
+      const { label, language, platform } = value;
+      if (typeof label !== 'string' || !isLanguage(language) || !isPlatform(platform)) return null;
+      return { type: 'linked', label: shownText(label, LIMITS.linkedLabel), language, platform };
+    }
     case 'picker':
       return parsePicker(value);
     case 'picker_closed':
@@ -236,25 +279,53 @@ function parsePicker(value: Fields): PickerMessage | null {
   if (typeof title !== 'string' || (acceptLabel !== null && typeof acceptLabel !== 'string')) {
     return null;
   }
-  if (typeof language !== 'string' || !PICKER_LANGUAGES.has(language)) return null;
-  if (platform !== 'macos' && platform !== 'windows') return null;
+  if (!isLanguage(language) || !isPlatform(platform)) return null;
   return {
     type: 'picker',
     request,
     title: shownText(title, LIMITS.pickerTitle),
     acceptLabel: acceptLabel === null ? null : shownText(acceptLabel, LIMITS.pickerLabel) || null,
     multiple,
-    language: language as PickerLanguage,
+    language,
     platform,
   };
 }
+
+function parseSession(value: Fields): SessionMessage | null {
+  const { grant, language, platform } = value;
+  if (!isLanguage(language) || !isPlatform(platform)) return null;
+  if (grant === null) return { type: 'session', grant, language, platform };
+  if (!isRecord(grant)) return null;
+  const { id, name, peerLabel, connected, requestedAt, allowedAt, startedAt } = grant;
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof peerLabel !== 'string') {
+    return null;
+  }
+  if (typeof connected !== 'boolean' || !isTime(requestedAt)) return null;
+  return {
+    type: 'session',
+    grant: {
+      id,
+      name,
+      peerLabel,
+      connected,
+      requestedAt,
+      allowedAt: isTime(allowedAt) ? allowedAt : undefined,
+      startedAt: isTime(startedAt) ? startedAt : undefined,
+    },
+    language,
+    platform,
+  };
+}
+
+const isTime = (value: unknown): value is string =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value));
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what it removes
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]+/g;
 
 /**
- * Claude's words for a single line: control characters become spaces and the text stops at
- * `max` characters. A picker is never refused for its wording, or Linux would wait forever.
+ * Somebody's words for a single line: control characters become spaces and the text stops at
+ * `max` characters. Nothing is refused for its wording, or Linux would wait forever for a picker.
  */
 function shownText(text: string, max: number): string {
   const line = text
@@ -337,7 +408,7 @@ function checkHeader(value: unknown, payloadLength: number): FrameHeader {
 export function parseAttached(value: unknown): Attached | null {
   if (!isRecord(value)) return null;
   const { platform, window, topInset = 0, app = 'claude' } = value;
-  if ((platform !== 'macos' && platform !== 'windows') || !isId(window)) return null;
+  if (!isPlatform(platform) || !isId(window)) return null;
   if (!isUint(topInset, LIMITS.topInset) || (app !== 'claude' && app !== 'chrome')) return null;
   return { platform, app, window, topInset };
 }

@@ -20,13 +20,24 @@ use tokio_util::codec::Framed;
 use crate::daemon::Daemon;
 use crate::dispatch::decode_error;
 use crate::errors::Chain;
+use crate::origin::Origin;
+use crate::plugins::grants::Passage;
 
 pub(crate) async fn serve(
     daemon: Arc<Daemon>,
     mut framed: Framed<IpcStream, FrameCodec>,
     request: Request,
     client: ClientKind,
+    origin: &Origin,
 ) {
+    match origin.passage(&request) {
+        Passage::Open => {}
+        Passage::Refused(error) => {
+            let _ = send(&mut framed, &Response::new(request.id, Err(error))).await;
+            return;
+        }
+        Passage::Over => return,
+    }
     if let Err(error) = crate::chat::handlers::check_shape(&request.method, &request.params) {
         let _ = send(&mut framed, &Response::new(request.id, Err(error))).await;
         return;
@@ -57,6 +68,9 @@ pub(crate) async fn serve(
                 params,
             )
             .await;
+        }
+        Ok(StreamCall::PluginLinkedWindow(target)) => {
+            crate::plugins::windows::stream::serve(daemon, framed, request.id, target).await;
         }
         Err(error) => {
             let response = Response::new(request.id, Err(decode_error(error)));

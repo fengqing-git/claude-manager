@@ -37,6 +37,8 @@ export interface PluginFrameProps {
   /** Where it shows, when not where the manifest placed it (a page opened in a window). */
   where?: PluginPlace;
   density?: 'page' | 'compact';
+  /** The page has connected and is on screen. */
+  onShown?: () => void;
   className?: string;
 }
 
@@ -49,6 +51,7 @@ export function PluginFrame({
   placement,
   where = placement.place,
   density = 'page',
+  onShown,
   className,
 }: PluginFrameProps) {
   const { t } = useTranslation();
@@ -182,6 +185,9 @@ export function PluginFrame({
     </Button>
   );
   const isShown = liveUrl !== null && phase === 'shown';
+  useEffect(() => {
+    if (isShown) onShown?.();
+  }, [isShown, onShown]);
   const limits = SIZED_PLACES.has(where) ? HEIGHTS[where] : undefined;
   // Settings and the toolbar keep the page's height from the start, so nothing jumps as it comes.
   const isSized =

@@ -15,14 +15,16 @@
 //! 4. To stop it, the daemon invokes `lifecycle.stop` and then closes the channel.
 //!
 //! The daemon checks every call and subscription against what the plugin was granted. Public
-//! names and event names that start with [`OFFICIAL_PREFIX`], the [`RESERVED_PERMISSIONS`] and
-//! the [`EXTENSION_TAGS`] are kept for later versions.
+//! names and event names that start with [`OFFICIAL_PREFIX`], and the [`RESERVED_PERMISSIONS`]
+//! they need, are only for native plugins of Claude Manager's own developer ([`official`]). The
+//! [`EXTENSION_TAGS`] are kept for later versions.
 
 mod error;
 pub mod exports;
 mod frame;
 pub mod host;
 mod message;
+pub mod official;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
@@ -33,11 +35,11 @@ pub use message::{
     LogLevel, LogLine, MessageError, PROTOCOL, PluginKind, Reply, Subscribe, Unsubscribe, Welcome,
 };
 
-/// Public names and event names that start with this are kept for later versions; calls and
-/// subscriptions of them fail with `unavailable`.
+/// Public names and event names that start with this are only for native plugins of Claude
+/// Manager's own developer ([`official`]); anyone else's fail with `unavailable`.
 pub const OFFICIAL_PREFIX: &str = "official.";
 
-/// Permission names kept for later versions: known, but nothing answers to them yet.
+/// Permissions only native plugins of Claude Manager's own developer may have.
 pub const RESERVED_PERMISSIONS: &[&str] = &[
     "sessions.host",
     "windows.linked",

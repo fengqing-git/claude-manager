@@ -2,7 +2,7 @@
 //! accounts (`plugin.setAccounts`), and letting go of accounts that are deleted.
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, PluginKind, PluginLogLevel};
+use cm_proto::{ApiError, PluginGrantEnd, PluginKind, PluginLogLevel};
 
 use super::adding::blocked;
 use super::ports::RunState;
@@ -25,7 +25,7 @@ impl Installer {
             return Ok(());
         }
         if !enabled {
-            self.runner.stop(id).await;
+            self.runner.stop(id, PluginGrantEnd::PluginDisabled).await;
             self.change(|state| set(state.record_mut(id), |record| record.enabled = false))
                 .await?;
             self.note(id, PluginLogLevel::Info, "turned off");
@@ -47,7 +47,7 @@ impl Installer {
         };
         record.enabled = true;
         if let Err(reason) = self.run(&record, &loaded).await {
-            self.runner.stop(id).await;
+            self.runner.stop(id, PluginGrantEnd::PluginStopped).await;
             self.note(
                 id,
                 PluginLogLevel::Error,

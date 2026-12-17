@@ -9,11 +9,14 @@ import { Pointer, type PointerPhase } from './pointer';
 import { type Attached, type InputMessage, parseControlMessage } from './protocol';
 import type { Layer, Renderer, RendererKind } from './renderer';
 import { createRenderer } from './renderers';
+import { type MountSession, SessionSlot } from './session/sessionSlot';
 import { Surfaces } from './surfaces';
 import { TextInput } from './textInput';
 
 /** Messages that arrive before the shell answers the attach wait, at most this many. */
 const EARLY_LIMIT = 512;
+/** What the traffic lights take of a macOS title bar's left end, in logical pixels. */
+const BUTTONS_WIDTH = 78;
 
 export interface DesktopWindowOptions {
   host: DesktopHost;
@@ -21,9 +24,16 @@ export interface DesktopWindowOptions {
   field: HTMLTextAreaElement;
   /** The window's title strip: a drag region over the top inset. */
   titleBar?: HTMLElement;
+  /**
+   * Over the strip and the canvas: the app's bar, while someone else operates this computer or,
+   * in a linked window, for good.
+   */
+  session?: HTMLElement;
   prefer?: RendererKind;
   /** Loads the folder picker; by default its own chunk, on the first picker. */
   loadPicker?: () => Promise<MountPicker>;
+  /** Loads the bar; by default its own chunk, once it has something to say. */
+  loadSession?: () => Promise<MountSession>;
 }
 
 /** Attaches to the shell and runs the window until the page goes away. */
@@ -53,10 +63,13 @@ export class DesktopWindow {
   private readonly canvas: HTMLCanvasElement;
   private readonly field: HTMLTextAreaElement;
   private readonly titleBar: HTMLElement | undefined;
-  /** The title strip's height in logical pixels; it changes with full screen. */
+  /** The strip's height in logical pixels; it changes with full screen and with the bar. */
   private inset: number;
+  /** Whether the traffic lights lie in it. */
+  private hasButtons: boolean;
   /** Claude's folder chooser, drawn over the window; while it is open Linux gets no input. */
   private readonly picker: PickerSlot;
+  private readonly session: SessionSlot | null;
   private readonly warned = new Set<string>();
 
   constructor(
@@ -64,12 +77,13 @@ export class DesktopWindow {
     options: DesktopWindowOptions,
     readonly renderer: Renderer,
   ) {
-    const { host, canvas, field, titleBar, loadPicker } = options;
+    const { host, canvas, field, titleBar, loadPicker, session, loadSession } = options;
     this.canvas = canvas;
     this.field = field;
     this.titleBar = titleBar;
-    this.inset = attached.topInset;
     const { platform } = attached;
+    this.inset = attached.topInset;
+    this.hasButtons = platform === 'macos' && this.inset > 0;
     const surfaces = new Surfaces(attached.window);
     this.surfaces = surfaces;
     const outbox = new Outbox(host);
@@ -85,6 +99,13 @@ export class DesktopWindow {
       onGone: () => this.focusInput(),
       load: loadPicker,
     });
+    this.session = session
+      ? new SessionSlot({
+          strip: session,
+          end: (grant) => host.endSession(grant),
+          load: loadSession,
+        })
+      : null;
 
     this.text = new TextInput(field, sink, (id) => {
       const surface = surfaces.get(id);
@@ -185,10 +206,15 @@ export class DesktopWindow {
         break;
       case 'inset':
         this.inset = control.topInset;
+        this.hasButtons = control.hasButtons;
         this.pointer.setTopInset(control.topInset);
         this.showTitleBar();
         this.text.place();
         this.painter.request();
+        break;
+      case 'session':
+      case 'linked':
+        this.session?.show(control);
         break;
       case 'picker':
         this.picker.open(control);
@@ -206,7 +232,9 @@ export class DesktopWindow {
 
   private showTitleBar(): void {
     // The picker hangs below the strip, which stays the window's drag region.
-    document.documentElement.style.setProperty('--desktop-top-inset', `${this.inset}px`);
+    const { style } = document.documentElement;
+    style.setProperty('--desktop-top-inset', `${this.inset}px`);
+    style.setProperty('--window-buttons', this.hasButtons ? `${BUTTONS_WIDTH}px` : '0px');
     if (!this.titleBar) return;
     this.titleBar.style.height = `${this.inset}px`;
     this.titleBar.hidden = this.inset === 0;

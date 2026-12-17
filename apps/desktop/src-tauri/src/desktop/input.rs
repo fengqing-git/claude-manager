@@ -1,6 +1,8 @@
 //! What a window's page sends: its input events, checked before any reaches Linux, and the
 //! commands of its keyboard shortcuts.
 
+use std::collections::BTreeSet;
+
 use cm_desktop_wire::{MAX_BUFFER_SIDE, MAX_TEXT_BYTES, ToGuest, WindowId};
 use cm_proto::ApiError;
 use serde::Deserialize;
@@ -19,6 +21,8 @@ const KEYS: std::ops::RangeInclusive<u32> = 1..=0x2ff;
 pub(super) const KEY_LEFT_CTRL: u32 = 29;
 pub(super) const KEY_RIGHT_CTRL: u32 = 97;
 const KEY_V: u32 = 47;
+/// With Ctrl (⌘ on a Mac), these copy or cut: C, X, and Insert.
+const COPY_KEYS: [u32; 3] = [46, 45, 110];
 /// Ctrl, Shift, Alt, Meta on either side, Caps Lock and Fn: held for a shortcut, or for the
 /// system's own (⌘Tab), not something done in the window.
 const MODIFIERS: [u32; 10] = [29, 97, 42, 54, 56, 100, 125, 126, 58, 464];
@@ -128,6 +132,12 @@ impl PageInput {
             Self::Commit { .. } => true,
             _ => false,
         }
+    }
+
+    /// The keys that copy or cut, with `down` the keys already held.
+    pub(super) fn copies(&self, down: &BTreeSet<u32>) -> bool {
+        matches!(self, Self::Key { code, pressed: true } if COPY_KEYS.contains(code))
+            && (down.contains(&KEY_LEFT_CTRL) || down.contains(&KEY_RIGHT_CTRL))
     }
 
     fn check(&self) -> Result<(), &'static str> {
@@ -311,6 +321,25 @@ mod tests {
         .unwrap();
         let deliberate: Vec<bool> = events.iter().map(PageInput::is_deliberate).collect();
         assert_eq!(deliberate, [false, true, false, true, true, false, false]);
+    }
+
+    #[test]
+    fn only_ctrl_with_c_x_or_insert_copies() {
+        let key = |code, pressed| PageInput::Key { code, pressed };
+        let ctrl = BTreeSet::from([KEY_LEFT_CTRL]);
+        let right = BTreeSet::from([KEY_RIGHT_CTRL]);
+        for code in COPY_KEYS {
+            assert!(key(code, true).copies(&ctrl) && key(code, true).copies(&right));
+            assert!(!key(code, false).copies(&ctrl), "a release");
+            assert!(!key(code, true).copies(&BTreeSet::new()), "no Ctrl");
+        }
+        assert!(!key(KEY_V, true).copies(&ctrl));
+        let click = PageInput::PointerButton {
+            id: 1,
+            button: 0x110,
+            pressed: true,
+        };
+        assert!(!click.copies(&ctrl));
     }
 
     #[test]

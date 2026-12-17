@@ -44,8 +44,8 @@ pub struct CrewAskRecord {
     pub plugin: Option<String>,
 }
 
-const COLUMNS: &str = "id, goal_id, task_id, kind, body, state, answer, answered_by, created_at, \
-    answered_at, plugin";
+pub(crate) const COLUMNS: &str = "id, goal_id, task_id, kind, body, state, answer, answered_by, \
+    created_at, answered_at, plugin";
 
 impl Store {
     /// Adds an ask, and lets go of the goal's oldest settled ones.
@@ -192,7 +192,7 @@ impl Store {
     }
 }
 
-fn ask_from_row(row: &Row<'_>) -> rusqlite::Result<CrewAskRecord> {
+pub(crate) fn ask_from_row(row: &Row<'_>) -> rusqlite::Result<CrewAskRecord> {
     Ok(CrewAskRecord {
         id: row.get("id")?,
         goal: row.get("goal_id")?,

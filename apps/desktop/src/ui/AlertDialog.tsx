@@ -18,6 +18,10 @@ export interface AlertDialogProps {
   actions: (close: () => void) => ReactNode;
   /** Esc closes the dialog; turn off while work runs that its own buttons wait for. */
   isDismissable?: boolean;
+  /** Ids of what screen readers say after the title, where the message doesn't follow by itself. */
+  describedBy?: string;
+  /** In a low window the message scrolls by itself: the title and the buttons stay in view. */
+  hasFixedActions?: boolean;
   children?: ReactNode;
   className?: string;
 }
@@ -31,6 +35,8 @@ export function AlertDialog({
   tone = 'neutral',
   actions,
   isDismissable = true,
+  describedBy,
+  hasFixedActions = false,
   children,
   className,
 }: AlertDialogProps) {
@@ -42,8 +48,12 @@ export function AlertDialog({
       isKeyboardDismissDisabled={!isDismissable}
       className={styles.overlay}
     >
-      <Modal className={classNames(styles.modal, className)} data-tone={tone}>
-        <Dialog role="alertdialog" className={styles.dialog}>
+      <Modal
+        className={classNames(styles.modal, className)}
+        data-tone={tone}
+        data-fixed-actions={hasFixedActions || undefined}
+      >
+        <Dialog role="alertdialog" aria-describedby={describedBy} className={styles.dialog}>
           {({ close }) => (
             <>
               {icon && <div className={styles.icon}>{icon}</div>}

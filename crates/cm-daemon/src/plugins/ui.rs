@@ -2,6 +2,7 @@
 //! open or sends it JSON text, and what a page sends its plugin goes to the plugin's `ui-messages`
 //! export.
 
+use cm_model::Language;
 use cm_plugin_channel::ApiError;
 use cm_plugin_channel::exports::{MessageArgs, UI_MESSAGES_ON_MESSAGE};
 use cm_proto::{
@@ -9,7 +10,10 @@ use cm_proto::{
 };
 
 use super::calls::Context;
+use super::install::pick;
+use super::windows::Run;
 use super::{InvokeError, Plugins};
+use crate::app_store::plugin_name;
 
 fn check_page(pages: &[String], page: &str) -> Result<(), ApiError> {
     if pages.iter().any(|declared| declared == page) {
@@ -30,9 +34,21 @@ fn check_json(json: &str) -> Result<(), ApiError> {
         .map_err(|_| ApiError::invalid("a message is JSON text"))
 }
 
-/// `ui.open`: the app shows the page as if the person opened it.
-pub(crate) fn open(context: &Context, page: String) -> Result<(), ApiError> {
-    check_page(&context.services.pages, &page)?;
+/// `ui.open`: the app shows the page as if the person opened it, or a floating one above
+/// everything else.
+pub(crate) async fn open(context: &Context, page: String) -> Result<(), ApiError> {
+    let services = &context.services;
+    check_page(&services.pages, &page)?;
+    if let Some(floating) = services.floating.iter().find(|known| known.id == page) {
+        let language = context.language();
+        let title = pick(&floating.titles, language).unwrap_or(&page).to_owned();
+        let name = plugin_name(&services.names, &services.name, language);
+        return context
+            .official
+            .windows
+            .open_floating(&context.run(name), floating, title)
+            .await;
+    }
     context.host.publish(Event::PluginUiOpen(PluginUiPage {
         plugin: context.services.plugin.clone(),
         page,
@@ -52,6 +68,24 @@ pub(crate) fn post(context: &Context, page: String, json: String) -> Result<(), 
             json,
         })));
     Ok(())
+}
+
+impl Context {
+    /// The language the app shows.
+    pub(crate) fn language(&self) -> Language {
+        self.host.language().parse().unwrap_or(Language::En)
+    }
+
+    /// This run of the plugin, as the app's windows know it by `name`.
+    pub(crate) fn run<'a>(&'a self, name: &'a str) -> Run<'a> {
+        Run {
+            plugin: &self.services.plugin,
+            slug: &self.services.slug,
+            name,
+            process: self.process.as_ref(),
+            ended: &self.caller.ended,
+        }
+    }
 }
 
 fn unavailable(reason: &str, message: impl Into<String>) -> cm_proto::ApiError {

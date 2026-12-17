@@ -1,0 +1,7 @@
+.all {
+  justify-self: start;
+}
+
+.empty {
+  padding-block: 28px 26px;
+}

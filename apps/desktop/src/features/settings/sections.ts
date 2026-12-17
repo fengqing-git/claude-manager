@@ -11,6 +11,7 @@ export const SETTINGS_SECTIONS = [
   'sharePages',
   'components',
   'plugins',
+  'grants',
   'backup',
   'developer',
   'about',

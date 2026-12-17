@@ -1,8 +1,6 @@
-//! An in-process daemon with the simulated runtime and a temporary data folder.
-//!
-//! Shared folders must lie under `/Users` or `/Volumes`, so project folders for sessions are
-//! created in Cargo's target folder (`CARGO_TARGET_TMPDIR`), which normally lives in the
-//! checkout under the home folder.
+//! An in-process daemon with the simulated runtime and a temporary data folder. Project folders
+//! for sessions are made in Cargo's target folder (`CARGO_TARGET_TMPDIR`), normally inside the
+//! checkout.
 #![allow(dead_code, clippy::unwrap_used)]
 
 use std::future::Future;
@@ -16,7 +14,7 @@ use cm_daemon::{
     acquire_lock, serve,
 };
 use cm_model::{InstanceId, Profile, ProxyId};
-use cm_platform::{MemoryStore, Paths};
+use cm_platform::{AppLaunch, MemoryStore, Paths};
 use cm_proto::method;
 use cm_proto::{
     AddFolder, ClientKind, Event, InstanceState, InstanceView, NewInstance, NewProxy,
@@ -222,21 +220,32 @@ pub fn chain(error: &(dyn std::error::Error + 'static)) -> String {
     text
 }
 
-/// Records the bundle ids the daemon asks to open, so tests never open an app on the Mac.
+/// Records the apps the daemon asks to open, so tests never open one on the Mac.
 #[derive(Clone, Default)]
-pub struct AppRequests(Arc<Mutex<Vec<String>>>);
+pub struct AppRequests(Arc<Mutex<Vec<(String, AppLaunch)>>>);
 
 impl AppRequests {
     pub fn opener(&self) -> AppOpener {
         let requests = Arc::clone(&self.0);
-        Arc::new(move |bundle_id: &str| {
-            requests.lock().unwrap().push(bundle_id.to_owned());
+        Arc::new(move |bundle_id: &str, launch: AppLaunch| {
+            requests
+                .lock()
+                .unwrap()
+                .push((bundle_id.to_owned(), launch));
             Ok(())
         })
     }
 
+    /// The bundle ids, in order.
     pub fn requested(&self) -> Vec<String> {
-        self.0.lock().unwrap().clone()
+        let requests = self.0.lock().unwrap();
+        requests.iter().map(|(id, _)| id.clone()).collect()
+    }
+
+    /// How each was to come up.
+    pub fn launches(&self) -> Vec<AppLaunch> {
+        let requests = self.0.lock().unwrap();
+        requests.iter().map(|(_, launch)| *launch).collect()
     }
 }
 

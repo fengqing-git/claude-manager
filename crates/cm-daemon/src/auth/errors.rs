@@ -87,6 +87,14 @@ impl ServerError {
     }
 }
 
+/// Why a request on behalf of whoever is signed in failed.
+#[derive(Debug)]
+pub(crate) enum Failed {
+    /// It never went out: nobody is signed in, or the sign-in could not be renewed.
+    Unsent(ApiError),
+    Server(ServerError),
+}
+
 /// What a client sees for a failed server request.
 pub(crate) fn api(error: &ServerError) -> ApiError {
     match error {

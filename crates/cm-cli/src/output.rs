@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use anstyle::{AnsiColor, Style};
 use cm_proto::catalog::{ErrorText, describe};
 use cm_proto::{ApiError, ErrorCode};
+use serde::Serialize;
 use unicode_width::UnicodeWidthStr;
 
+use crate::app::Failure;
 use crate::i18n::Texts;
 
 pub(crate) const BOLD: Style = Style::new().bold();
@@ -61,6 +63,14 @@ pub(crate) fn print_problem(texts: Texts, message: &str) {
 
 pub(crate) fn print_hint(message: &str) {
     anstream::eprintln!("{DIM}{message}{DIM:#}");
+}
+
+/// Prints what the daemon answered as it is, for scripts: the same whatever the language.
+pub(crate) fn print_json(value: &impl Serialize) -> Result<(), Failure> {
+    let text = serde_json::to_string_pretty(value)
+        .map_err(|error| Failure::Api(ApiError::internal(error.to_string())))?;
+    println!("{text}");
+    Ok(())
 }
 
 /// The English message and code, for bug reports; shown only with CM_DEBUG set.

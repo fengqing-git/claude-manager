@@ -302,6 +302,7 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
             is_worktree,
             session,
             refusal,
+            limit,
         } => {
             // A phone never gets the folder; one given `fullItems` gets what was asked.
             let is_full = sight == Sight::Full;
@@ -313,6 +314,7 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
                     is_worktree,
                     session,
                     refusal,
+                    limit,
                 },
                 is_full,
             )

@@ -53,6 +53,7 @@ pub fn sub_session_ask(input: Option<&Value>) -> CardAsk {
             .unwrap_or(false),
         session: None,
         refusal: None,
+        limit: None,
     }
 }
 
@@ -65,6 +66,9 @@ pub struct SubSessionOutcome {
     pub session: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refusal: Option<SubSessionRefusal>,
+    /// The cap's number, for a refusal that has one on the card (`chatLimit`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
 }
 
 impl SubSessionOutcome {
@@ -88,11 +92,15 @@ impl SubSessionOutcome {
     /// Writes what came of it into the card's ask.
     pub fn apply(&self, ask: &mut CardAsk) {
         if let CardAsk::SubSession {
-            session, refusal, ..
+            session,
+            refusal,
+            limit,
+            ..
         } = ask
         {
             session.clone_from(&self.session);
             *refusal = self.refusal;
+            *limit = self.limit;
         }
     }
 }
@@ -129,6 +137,7 @@ mod tests {
                 is_worktree: true,
                 session: None,
                 refusal: None,
+                limit: None,
             }
         );
     }
@@ -139,12 +148,54 @@ mod tests {
             is_started: false,
             session: None,
             refusal: Some(SubSessionRefusal::Limit),
+            limit: None,
         };
         let label = outcome.label().expect("a label");
         assert_eq!(SubSessionOutcome::of_label(&label), Some(outcome));
         assert_eq!(
             serde_json::from_str::<CardAnswer>(&label).ok(),
             Some(CardAnswer::SubSession { is_started: false })
+        );
+    }
+
+    #[test]
+    fn a_refusal_for_the_kept_conversations_carries_their_number_to_the_card() {
+        let outcome = SubSessionOutcome {
+            is_started: false,
+            session: None,
+            refusal: Some(SubSessionRefusal::ChatLimit),
+            limit: Some(32),
+        };
+        let label = outcome.label().expect("a label");
+        assert_eq!(
+            label,
+            r#"{"kind":"subSession","isStarted":false,"refusal":"chatLimit","limit":32}"#
+        );
+        let mut ask = sub_session_ask(Some(&json!({"title": "Fix CI", "prompt": "Go"})));
+        SubSessionOutcome::of_label(&label)
+            .expect("an outcome")
+            .apply(&mut ask);
+        assert!(
+            matches!(
+                ask,
+                CardAsk::SubSession {
+                    refusal: Some(SubSessionRefusal::ChatLimit),
+                    limit: Some(32),
+                    ..
+                }
+            ),
+            "{ask:?}"
+        );
+        // An older daemon's label reads as before: no number.
+        let older = r#"{"kind":"subSession","isStarted":false,"refusal":"folder"}"#;
+        assert_eq!(
+            SubSessionOutcome::of_label(older),
+            Some(SubSessionOutcome {
+                is_started: false,
+                session: None,
+                refusal: Some(SubSessionRefusal::Folder),
+                limit: None,
+            })
         );
     }
 }

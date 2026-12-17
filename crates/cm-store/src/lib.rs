@@ -3,6 +3,7 @@
 //! The API is synchronous; the daemon owns one [`Store`] behind a mutex and calls it from
 //! blocking tasks. Runtime state never lands here.
 
+mod approval_rules_test_build;
 mod browser;
 mod browser_key_cleanup;
 mod browser_local_services;
@@ -13,7 +14,12 @@ mod convert;
 mod copy_checks;
 mod crew;
 mod crew_answers;
+mod crew_approvals;
 mod crew_asks;
+mod crew_board;
+mod crew_board_reads;
+mod crew_board_rows;
+mod crew_board_test_builds;
 mod crew_goals;
 mod crew_messages;
 mod crew_ops;
@@ -32,6 +38,7 @@ mod mcp;
 #[cfg(test)]
 mod old_teams_tests;
 mod open;
+mod plugin_grants;
 mod port_forwards;
 mod preferences;
 mod proxies;
@@ -55,6 +62,7 @@ mod teams_lineups;
 mod teams_matrix;
 mod teams_outcomes;
 mod teams_work;
+mod test_builds;
 mod vm_mcp;
 mod workspaces;
 
@@ -68,12 +76,20 @@ pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
 pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
 pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
+pub use crew_approvals::{
+    CrewRuleRecord, CrewScriptRecord, CrewTaskAllowedRecord, KEPT_CREW_GOAL_ALLOWED,
+    KEPT_CREW_SCRIPTS, KEPT_CREW_SETTLED_RULES, KEPT_CREW_TASK_ALLOWED,
+};
 pub use crew_asks::{CrewAskRecord, CrewDecisionFilter, KEPT_CREW_ASKS};
+pub use crew_board::{
+    CrewBoardHour, CrewDeliveryRecord, CrewMemberPosts, CrewPostRecord, CrewSaidBefore,
+    CrewThreadChange, CrewThreadRecord, KEPT_CREW_POSTS,
+};
 pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 pub use crew_messages::{
     CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,
 };
-pub use crew_ops::MAX_CREW_TASK_PATHS;
+pub use crew_ops::{CrewPathKind, MAX_CREW_TASK_PATHS};
 pub use crew_results::{CrewClosedTally, CrewFlowRecord, CrewResult};
 pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
@@ -88,6 +104,7 @@ pub use managed::{
 };
 pub use mcp::{McpDisabled, McpEnabled, McpServerRecord};
 pub use open::backup_path;
+pub use plugin_grants::{MAX_PLUGIN_GRANTS, PLUGIN_GRANT_DAYS, PluginGrantRow};
 pub use port_forwards::PortForwardRecord;
 pub use remote::{MAX_REMOTE_AUDIT, REMOTE_AUDIT_DAYS, RemoteAuditRecord, RemotePhoneRecord};
 pub use remote_quota_alerts::QuotaAlertRecord;

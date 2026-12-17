@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use cm_proto::PluginGrantEnd;
 use tokio::sync::watch;
 
 use super::ports::RunState;
@@ -101,6 +102,8 @@ impl Installer {
         if !self.signed_in.swap(false, Ordering::SeqCst) {
             return;
         }
+        // At once: a plugin that is being changed stops only once that is done.
+        self.runner.sign_out();
         // Plugins loaded from folders wait for developer mode, which goes off with the person
         // (`plugins/dev`), to let them run again: whoever signs in next does not start them.
         self.set_folders_allowed(false);
@@ -108,7 +111,10 @@ impl Installer {
         let mut busy = Vec::new();
         for record in records {
             match self.try_lock(&record.slug) {
-                Some(_lock) => self.runner.stop(&record.id).await,
+                Some(_lock) => {
+                    let why = PluginGrantEnd::SignedOut;
+                    self.runner.stop(&record.id, why).await;
+                }
                 None => busy.push(record),
             }
         }
@@ -118,7 +124,8 @@ impl Installer {
                 for record in busy {
                     let _lock = installer.lock(&record.slug).await;
                     if !installer.may_run() {
-                        installer.runner.stop(&record.id).await;
+                        let why = PluginGrantEnd::SignedOut;
+                        installer.runner.stop(&record.id, why).await;
                     }
                 }
                 installer.changed();

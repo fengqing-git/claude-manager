@@ -97,12 +97,13 @@ export function SessionRecord({ tabId, item }: { tabId: string; item: RequestIte
   const title = ask?.title ?? '';
   const state = item.state === 'allowed' ? 'started' : ask?.refusal ? 'refused' : 'skipped';
   const reason = ask?.refusal === 'unknown' ? null : ask?.refusal;
+  const why = reason ? t(`subSession.record.reason.${reason}`, { limit: ask?.limit }) : null;
   return (
     <div className={styles.record} data-state={state}>
       <CornerDownRight {...ICON_SM} />
       <p className={styles.recordText}>
         {named(t(`subSession.record.${state}`, { title: SLOT }), title)}
-        {reason && <span> · {t(`subSession.record.reason.${reason}`)}</span>}
+        {why && <span> · {why}</span>}
       </p>
       {state === 'started' && ask?.session && (
         <StartedEnd tabId={tabId} session={ask.session} title={title} />

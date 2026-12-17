@@ -48,12 +48,7 @@ pub(crate) struct WritableFolder {
 /// Linux VM can write to. Folders read-only for everyone are left out. A folder is listed
 /// whether or not it is usable right now (missing or replaced folders reach no VM until they
 /// are shared again), so the list errs on the side of including too much.
-pub(crate) async fn writable_folders(daemon: &Daemon) -> Result<Vec<WritableFolder>, ApiError> {
-    let records = daemon.store.call(|store| store.list_folders()).await?;
-    Ok(writable(&records))
-}
-
-fn writable(records: &[FolderRecord]) -> Vec<WritableFolder> {
+pub(crate) fn writable(records: &[FolderRecord]) -> Vec<WritableFolder> {
     records
         .iter()
         .filter_map(|record| {
@@ -83,14 +78,11 @@ pub(crate) async fn sync(daemon: &Daemon) {
 
 /// Works out every account's target from the settings as they are now and hands it over;
 /// returns what to wait for. One at a time, so the last target handed over always comes from
-/// the newest settings.
+/// the newest settings. The git guard has the same settings first, so Linux never writes a
+/// folder the guard does not watch.
 async fn hand_out(daemon: &Daemon) -> Vec<(InstanceId, InstanceHandle, u64)> {
     let _updating = daemon.sharing_updates.lock().await;
-    let loaded = daemon
-        .store
-        .call(|store| Ok((store.list_instances()?, store.list_folders()?)))
-        .await;
-    let (instances, records) = match loaded {
+    let (instances, records) = match crate::guard::read_for_sharing(daemon).await {
         Ok(loaded) => loaded,
         Err(error) => {
             daemon.mcp.browser_sharing_changed(&[]).await;

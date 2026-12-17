@@ -23,14 +23,16 @@ use crate::connection::ConnectionId;
 use crate::daemon::Daemon;
 use crate::remote::AuditEntry;
 
-/// Who asks: the kind its hello claimed, and its connection.
+/// Who asks: the kind its hello claimed, its connection, and where that came in.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Caller {
     pub(crate) client: ClientKind,
     pub(crate) connection: ConnectionId,
+    /// Whether it is on this computer, not let in through a granted session (`crate::origin`).
+    pub(crate) is_local: bool,
 }
 
-fn app_only(client: ClientKind, method: &str) -> Result<(), ApiError> {
+pub(crate) fn app_only(client: ClientKind, method: &str) -> Result<(), ApiError> {
     if client == ClientKind::Gui {
         return Ok(());
     }

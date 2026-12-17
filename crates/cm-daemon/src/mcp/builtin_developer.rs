@@ -219,7 +219,7 @@ impl Tools for Session {
         json!(tools)
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: builtin_rpc::Progress) -> Value {
         let (access, open) = self.member();
         let Some(group) = catalog::group_of(&name) else {
             return result(Err(Failure::new(

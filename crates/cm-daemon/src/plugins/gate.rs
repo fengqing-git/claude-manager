@@ -4,15 +4,16 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_model::InstanceId;
-use cm_plugin_channel::{ApiError, Call, OFFICIAL_PREFIX, host};
+use cm_plugin_channel::{ApiError, Call, OFFICIAL_PREFIX, PluginKind, host};
 use cm_proto::plugin_api::{self, EventExposure, Exposed, Exposure, RateGroup, Scope};
 use serde_json::Value;
 use tokio::time::Instant;
 
 use super::checks::Check;
 use super::errors;
-use super::grant::{Grant, Service};
+use super::grant::{Grant, Service, Tier};
 use super::host::Host;
+use super::official;
 use super::rate::{Bucket, Limiter};
 use super::registry::{self, EventTarget, NEVER_PREFIXES, Target};
 
@@ -31,6 +32,8 @@ pub(crate) enum Cleared {
     },
     /// A service of the host, by its name in [`host`].
     Service { name: &'static str, params: Value },
+    /// A call only native official plugins have, by its name in [`official::CALLS`].
+    Official { name: &'static str, params: Value },
 }
 
 /// One event a subscription asked for.
@@ -40,8 +43,19 @@ pub(crate) struct Wanted {
     pub(crate) target: EventTarget,
 }
 
+/// What one subscription asked for, each once.
+#[derive(Debug, Default)]
+pub(crate) struct Subscribed {
+    /// The daemon's events.
+    pub(crate) events: Vec<Wanted>,
+    /// Those for this plugin alone, by their names in [`official::EVENTS`].
+    pub(crate) official: Vec<&'static str>,
+}
+
 pub(crate) struct Gate {
     grant: Arc<Grant>,
+    /// What the plugin runs as.
+    kind: PluginKind,
     host: Arc<dyn Host>,
     limiter: Mutex<Limiter>,
 }
@@ -98,10 +112,11 @@ fn not_here(name: &str) -> ApiError {
 }
 
 impl Gate {
-    pub(crate) fn new(grant: Arc<Grant>, host: Arc<dyn Host>) -> Self {
+    pub(crate) fn new(grant: Arc<Grant>, kind: PluginKind, host: Arc<dyn Host>) -> Self {
         let limiter = Mutex::new(Limiter::new(grant.tier()));
         Self {
             grant,
+            kind,
             host,
             limiter,
         }
@@ -144,7 +159,14 @@ impl Gate {
     pub(crate) async fn check_call(&self, call: &Call) -> Result<Cleared, ApiError> {
         let api = call.api.as_str();
         if api.starts_with(OFFICIAL_PREFIX) {
-            return Err(not_here(api));
+            let name = self.check_official(api, official::CALLS)?;
+            if call.account.is_some() {
+                return Err(ApiError::invalid(format!("{api} is not about an account")));
+            }
+            return Ok(Cleared::Official {
+                name,
+                params: call.params.clone(),
+            });
         }
         if let Some(service) = host_service(api) {
             if call.account.is_some() {
@@ -199,6 +221,29 @@ impl Gate {
             params,
             check,
         })
+    }
+
+    /// The name `rows` has for `asked`, if this plugin may use it. Official plugins have no
+    /// limits, so nothing is counted.
+    fn check_official(
+        &self,
+        asked: &str,
+        rows: &'static [official::Row],
+    ) -> Result<&'static str, ApiError> {
+        let is_for_it = self.kind == PluginKind::Native && self.grant.tier() == Tier::Official;
+        let row = rows.iter().find(|(name, _)| *name == asked);
+        let Some((name, permission)) = row.filter(|_| is_for_it) else {
+            return Err(not_here(asked));
+        };
+        if !self.grant.reserved().any(|held| held == *permission) {
+            return Err(not_granted(permission));
+        }
+        if self.grant.is_account_level() {
+            return Err(ApiError::denied(format!(
+                "{name} is only for plugins of the whole app"
+            )));
+        }
+        Ok(name)
     }
 
     /// Finds the account the call is about and checks that the plugin may act for it; the
@@ -309,29 +354,34 @@ impl Gate {
     pub(crate) fn check_subscribe<'a>(
         &self,
         names: &'a [String],
-    ) -> Result<Vec<Wanted>, (ApiError, Option<&'a str>)> {
+    ) -> Result<Subscribed, (ApiError, Option<&'a str>)> {
         if names.is_empty() || names.len() > MAX_EVENT_NAMES {
             let error = ApiError::invalid(format!(
                 "a subscription names 1 to {MAX_EVENT_NAMES} events"
             ));
             return Err((error, None));
         }
-        let mut wanted: Vec<Wanted> = Vec::new();
+        let mut subscribed = Subscribed::default();
         for name in names {
-            let one = self
-                .check_event(name)
-                .map_err(|error| (error, Some(name.as_str())))?;
-            if !wanted.contains(&one) {
-                wanted.push(one);
+            let refused = |error| (error, Some(name.as_str()));
+            if name.starts_with(OFFICIAL_PREFIX) {
+                let one = self
+                    .check_official(name, official::EVENTS)
+                    .map_err(refused)?;
+                if !subscribed.official.contains(&one) {
+                    subscribed.official.push(one);
+                }
+            } else {
+                let one = self.check_event(name).map_err(refused)?;
+                if !subscribed.events.contains(&one) {
+                    subscribed.events.push(one);
+                }
             }
         }
-        Ok(wanted)
+        Ok(subscribed)
     }
 
     fn check_event(&self, name: &str) -> Result<Wanted, ApiError> {
-        if name.starts_with(OFFICIAL_PREFIX) {
-            return Err(not_here(name));
-        }
         let Some(entry) = plugin_api::event_by_api(name) else {
             let never = NEVER_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
                 || plugin_api::exposed_events()

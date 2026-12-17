@@ -12,6 +12,8 @@ import type {
   PluginActor,
 } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
+import { answerWait } from '../board/boardModel';
+import { answerWords } from '../board/boardWords';
 import { isForPerson } from './approval';
 import { handInWords, takeInProblem } from './handIn';
 import { pluginName } from './plugins';
@@ -22,6 +24,8 @@ import { heldWords, problemWords, restWords, type StateWords, shortWords } from 
 /** What the line takes from the rest of the project. */
 export interface WordContext {
   titleOf: (task: string) => string | undefined;
+  /** Who does a task of the project, by its card's name. */
+  memberNameOf?: (task: string) => string | undefined;
   memberOf: (member: string | undefined) => CrewMember | undefined;
   /** The task's worker, by its card's engine. */
   workerOf: (task: Pick<CrewTask, 'worker' | 'member'>) => CrewWorker | null | undefined;
@@ -117,8 +121,12 @@ export function waitWords(
     }
     case 'chats':
       return t('crewRail.wait.chats');
-    case 'condition':
-      return conditionWords(wait.condition, context.clock, t);
+    case 'condition': {
+      const answer = answerWait(wait);
+      return answer
+        ? answerWords(answer, context.memberNameOf, t)
+        : conditionWords(wait.condition, context.clock, t);
+    }
     case 'hand_in': {
       const first = firstTitle(wait.tasks ?? [], context);
       return first === undefined

@@ -11,6 +11,7 @@ import type {
   FileDropEvent,
   GateService,
   HostBridge,
+  LinkedWindowInfo,
   MenuRequest,
   PluginNoticeTarget,
   QuitRequest,
@@ -168,5 +169,7 @@ export function createTauriHost(): HostBridge {
     onMenuAction: (listener) => on<MenuRequest>(MENU_EVENT, listener),
     onFileDrop,
     windowFrame: createWindowFrame(),
+    linkedWindow: () => command<LinkedWindowInfo | null>('linked_window_info'),
+    endLinkedWindow: () => command('linked_window_end'),
   };
 }

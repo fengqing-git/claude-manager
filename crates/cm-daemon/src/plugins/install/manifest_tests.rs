@@ -61,10 +61,14 @@ fn reads_what_the_app_shows() {
     let manifest = read(&manifest_value(), &document_listing(FILES, |_| {})).expect("read");
     assert_eq!(manifest.name, "Weather Helper");
     assert_eq!(manifest.page_ids(), ["main"]);
-    let pages = manifest.placements_in(Language::Ja);
+    let pages = manifest.placements_in(Language::Ja, true);
     assert_eq!(pages[0].place, PluginPlace::Sidebar);
     assert_eq!(pages[0].title, "天気");
-    assert_eq!(manifest.placements_in(Language::ZhCn)[0].title, "Weather");
+    assert_eq!(
+        manifest.placements_in(Language::ZhCn, true)[0].title,
+        "Weather"
+    );
+    assert!(!pages[0].floating && manifest.floating_pages().is_empty());
     let whys = manifest.whys();
     assert_eq!(whys.scopes["chat.send"]["zh-TW"], "貼出預報");
     assert!(!whys.scopes.contains_key("accounts.read"));

@@ -17,6 +17,10 @@ const COMMANDS = [
   'plugin_window_open',
   'plugin_window_feed',
   'plugin_window_call',
+  'plugin_window_ready',
+  'plugin_window_drag',
+  'plugin_window_close',
+  'plugin_window_end_grant',
 ];
 
 it('never writes markup from text, nor reaches the shell beyond the plugin commands', () => {

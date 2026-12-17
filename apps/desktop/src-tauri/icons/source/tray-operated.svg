@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52" height="36" viewBox="0 0 52 36">
+  <title>Claude Manager menu bar icon while someone else operates this computer</title>
+  <rect y="1" width="52" height="34" rx="11" fill="#C84400"/>
+  <g fill="none" stroke="#FFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 9.25H18.25A3 3 0 0 0 15.25 12.25V20.75A3 3 0 0 0 18.25 23.75H33.75A3 3 0 0 0 36.75 20.75V18.5"/>
+    <path d="M21 28.25H31M26 23.75V28.25"/>
+    <path d="M29 17L36.75 9.25M31 9.25H36.75V15"/>
+  </g>
+</svg>

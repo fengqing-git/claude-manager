@@ -15,15 +15,21 @@ use crate::daemon::Daemon;
 use crate::engines::standing::problem_of;
 
 impl Follow<'_> {
+    /// What the next lead takes the goal on with. A switch planned ahead that anything else
+    /// comes before still passes on what it has (`planned`).
     pub(super) fn handover(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Handover {
-        Handover {
+        let mut handover = Handover {
             from: Some(self.started.lead.left()),
             cause: Some(cause),
             is_interrupted,
             unanswered: self.unanswered.clone(),
             note: None,
             to: None,
+        };
+        if let Some(planned) = &self.planned {
+            planned.pass_on(&mut handover, &self.started.lead.name);
         }
+        handover
     }
 
     /// The run ends and the next lead takes the goal.
@@ -34,9 +40,17 @@ impl Follow<'_> {
 
     /// The run ends and `handover` takes the goal on.
     pub(super) async fn hand_over_as(&self, handover: Handover) -> Next {
+        self.keep_note(&handover).await;
         self.carry_waiting().await;
         self.end().await;
         Next::Switch(handover)
+    }
+
+    /// What the lead wrote for the next one, kept with the goal's notes.
+    async fn keep_note(&self, handover: &Handover) {
+        if let Some(note) = &handover.note {
+            self.leads.keep_note(&self.slot.goal, note.clone()).await;
+        }
     }
 
     /// Its Claude Code could not get going by itself (`chat::runner::lead_start`): the run
@@ -146,6 +160,12 @@ impl Follow<'_> {
     /// goal on, and a program that never got going (its account could not run it); else it
     /// waits idle on this lead.
     pub(super) async fn ended_by_itself(&mut self) -> Next {
+        // What it gave out before it ended first: the person's words a turn answered there stay
+        // behind. The runner gives out each step's events before it tells of a later step
+        // (`chat::runner::apply`), so those of every step before its end are all here.
+        if let Some(next) = self.take_in_given().await {
+            return next;
+        }
         let was_on = self.is_turn_on;
         let account = self.started.lead.account;
         let Some(daemon) = self.daemon() else {
@@ -187,7 +207,9 @@ impl Follow<'_> {
             self.leads
                 .core
                 .observed(account, engine, None, Some(problem));
-            return Next::Switch(self.handover(TeamHandoverCause::SignInEnded, was_on));
+            let handover = self.handover(TeamHandoverCause::SignInEnded, was_on);
+            self.keep_note(&handover).await;
+            return Next::Switch(handover);
         }
         if !self.went_live {
             // No conversation of the account gets going without them, nor does a task of its.

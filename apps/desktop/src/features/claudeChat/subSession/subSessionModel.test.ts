@@ -16,6 +16,7 @@ describe('what a start card asks', () => {
       worktree: false,
       session: null,
       refusal: null,
+      limit: null,
     });
     expect(
       startAskOf({
@@ -27,6 +28,10 @@ describe('what a start card asks', () => {
       }),
     ).toMatchObject({ folder: '/work/docs', worktree: true, session: SESSION, refusal: null });
     expect(startAskOf({ title: 'A', prompt: 'B', refusal: 'limit' })?.refusal).toBe('limit');
+    expect(startAskOf({ title: 'A', prompt: 'B', refusal: 'chatLimit', limit: 32 })).toMatchObject({
+      refusal: 'chatLimit',
+      limit: 32,
+    });
   });
 
   it('takes nothing it cannot use', () => {
@@ -34,6 +39,13 @@ describe('what a start card asks', () => {
     expect(startAskOf({ title: 7, prompt: 'B' })).toBeNull();
     expect(startAskOf({ title: 'A', prompt: 'B', session: '../etc' })?.session).toBeNull();
     expect(startAskOf({ title: 'A', prompt: 'B', refusal: 'newer' })?.refusal).toBe('unknown');
+    // Its words need the number.
+    for (const limit of [undefined, 0, -1, 1.5, '32']) {
+      expect(startAskOf({ title: 'A', prompt: 'B', refusal: 'chatLimit', limit })).toMatchObject({
+        refusal: 'unknown',
+        limit: null,
+      });
+    }
   });
 });
 

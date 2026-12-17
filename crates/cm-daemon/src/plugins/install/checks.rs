@@ -172,8 +172,8 @@ fn check_targets(document: &PackageDocument) -> Result<(), ApiError> {
     }
 }
 
-/// Every permission must be one this app knows; those kept for later versions only for
-/// official native plugins. Hosts must be plain DNS names.
+/// Every permission must be one this app knows, and some of them only native official plugins
+/// may have. Hosts must be plain DNS names.
 fn check_permissions(document: &PackageDocument) -> Result<(), ApiError> {
     let may_have_reserved = document.native && document.developer.tier == PublisherTier::Official;
     for (at, permission) in document.permissions.iter().enumerate() {

@@ -65,7 +65,7 @@ impl Crew {
         // Told to end, it says what it still did, and nothing of where the task stands: that is
         // decided. What another member's conversation read, and its id, are not the task's.
         let is_heard = match said {
-            Output::Items(_) => true,
+            Output::Items(_) | Output::Agents(_) => true,
             Output::Session(_) | Output::Delivered { .. } => !is_replaced,
             _ => !is_ending,
         };
@@ -120,8 +120,10 @@ impl Crew {
                 {
                     self.keep(id).await;
                 }
+                self.heard_agents(id, &items);
                 self.record_items(id, items);
             }
+            Output::Agents(agents) => self.said_agents(id, agents),
             Output::Activity { kind, text } => {
                 self.edit_run(id, run, |run| run.is_in_turn = true);
                 self.answered_there(id).await;
@@ -157,10 +159,15 @@ impl Crew {
                 }
                 self.asked_itself(id, &text, options, to, is_open).await;
             }
-            Output::Needs { kind, text } => {
+            Output::Needs {
+                kind,
+                text,
+                options,
+            } => {
                 self.edit_run(id, run, |run| run.is_in_turn = false);
-                self.needs_person(id, kind, &text).await;
+                self.needs_person(id, kind, &text, options).await;
             }
+            Output::Held(hold) => self.held(id, hold).await,
             Output::TurnEnded { text } => self.turn_ended(id, run, text).await,
             Output::Quota(readings) => {
                 if let Some(sign_in) = self.task_sign_in(id) {
@@ -285,7 +292,7 @@ impl Crew {
     }
 
     /// It goes on after a question it held open: the person answered it in the conversation.
-    async fn answered_there(self: &Arc<Self>, id: &str) {
+    pub(super) async fn answered_there(self: &Arc<Self>, id: &str) {
         let is_answered = self.edit(id, |task| {
             let is_open = std::mem::take(&mut task.live.is_held_open);
             is_open

@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -13,7 +13,23 @@ pub fn spawn_detached(
     args: &[&OsStr],
     keep_env: impl Fn(&OsStr) -> bool,
 ) -> io::Result<u32> {
-    spawn_outliving(program, args, keep_env, DETACHED_PROCESS)
+    spawn_outliving(program, args, kept(keep_env), None, DETACHED_PROCESS)
+}
+
+/// Starts `program` in its own folder with `environment` alone and no console, as if the person
+/// had opened it, outliving the caller.
+pub(crate) fn spawn_with_environment(
+    program: &Path,
+    args: &[&OsStr],
+    environment: impl IntoIterator<Item = (OsString, OsString)>,
+) -> io::Result<u32> {
+    spawn_outliving(
+        program,
+        args,
+        environment,
+        program.parent(),
+        DETACHED_PROCESS,
+    )
 }
 
 /// Starts a console program that needs a console of its own, one that never shows, outliving
@@ -24,22 +40,31 @@ pub fn spawn_hidden_console(
     args: &[&OsStr],
     keep_env: impl Fn(&OsStr) -> bool,
 ) -> io::Result<u32> {
-    spawn_outliving(program, args, keep_env, CREATE_NO_WINDOW)
+    spawn_outliving(program, args, kept(keep_env), None, CREATE_NO_WINDOW)
+}
+
+/// The variables of this program that `keep_env` accepts.
+fn kept(keep_env: impl Fn(&OsStr) -> bool) -> impl Iterator<Item = (OsString, OsString)> {
+    std::env::vars_os().filter(move |(key, _)| keep_env(key))
 }
 
 #[allow(clippy::disallowed_methods)] // These programs deliberately outlive their launching GUI/CLI.
 fn spawn_outliving(
     program: &Path,
     args: &[&OsStr],
-    keep_env: impl Fn(&OsStr) -> bool,
+    environment: impl IntoIterator<Item = (OsString, OsString)>,
+    folder: Option<&Path>,
     console: u32,
 ) -> io::Result<u32> {
     let _guard = crate::windows::inheritance::guard()?;
     let mut command = Command::new(program);
+    if let Some(folder) = folder {
+        command.current_dir(folder);
+    }
     command
         .args(args)
         .env_clear()
-        .envs(std::env::vars_os().filter(|(key, _)| keep_env(key)))
+        .envs(environment)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

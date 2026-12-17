@@ -75,6 +75,10 @@ pub enum CardAsk {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         refusal: Option<SubSessionRefusal>,
+        /// With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        limit: Option<u32>,
     },
     #[serde(other)]
     Unknown,
@@ -294,7 +298,8 @@ pub enum CardAnswer {
     Unknown,
 }
 
-/// Why a sub-session did not start.
+/// Why a sub-session did not start. A word each, never with fields: a side that does not know
+/// one reads it as `Unknown`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -317,6 +322,9 @@ pub enum SubSessionRefusal {
     Repo,
     /// The conversation is no longer open.
     Closed,
+    /// As many of the person's conversations are kept as can be, ended ones whose tab is still
+    /// open included; the card's `limit` says how many. Closing a tab makes room.
+    ChatLimit,
     #[serde(other)]
     Unknown,
 }

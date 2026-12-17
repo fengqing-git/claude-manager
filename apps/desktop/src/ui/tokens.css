@@ -5,8 +5,17 @@
  * Motion presets and their keyframes live in motion.css.
  */
 
-/* Registered so it can ease as the sidebar slides; everything measured from it follows. */
+/*
+ * Registered so they can ease as the sidebar slides or a bar comes to the top; everything
+ * measured from them follows.
+ */
 @property --leading-reserve {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --caption-width {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -94,10 +103,14 @@
   --sidebar-padding: 10px;
   --sidebar-item-inset: 9px;
   --titlebar-height: 52px;
+  /* What a linked window's own strip takes at the window's top, above every page. */
+  --window-top: 0px;
   /* Room the page leaves at the window's top right for Windows' caption buttons (3 × 46px). */
   --caption-width: 0px;
   /* Room it leaves at the top left while the sidebar is hidden (set by the main window). */
   --leading-reserve: 0px;
+  /* Room it leaves along the top for a bar that stays above everything, dialogs included. */
+  --top-bar: 0px;
   /* Page headers share the window buttons' line: centered 28px from the window's top. */
   --page-header-height: 40px;
   --page-gutter: 20px;
@@ -155,6 +168,9 @@
   --z-popover: 100;
   --z-modal: 200;
   --z-toast: 300;
+  --z-top-bar: 400;
+  /* A linked window's strip, which nothing of a page may cover. */
+  --z-window: 1000;
 
   /* Backdrop behind the window when the page runs outside the app shell */
   --color-backdrop: light-dark(#e6eaee, #15181d);
@@ -260,6 +276,9 @@
   --color-ok-dot: light-dark(#34c759, #30d158);
   --color-warn: light-dark(#a64b00, #ffb340);
   --color-warn-dot: light-dark(#ff9500, #ff9f0a);
+  /* A solid bar in the warning color; white words on it meet AA. */
+  --color-warn-fill: #c84400;
+  --color-warn-fill-text: #ffffff;
   --color-off-dot: light-dark(#b0b0b5, #6c6c72);
   --color-danger: light-dark(#c4281c, #ff918a);
   --color-danger-dot: light-dark(#ff3b30, #ff453a);
@@ -416,6 +435,17 @@
 
 :root[data-platform="windows"] {
   --caption-width: 138px;
+}
+
+/* The strip of a linked window holds the window's buttons, so its pages keep no room for them. */
+:root[data-linked] {
+  --window-top: 40px;
+  --caption-width: 0px;
+}
+
+/* Someone else operates this computer: the bar that says so stands on the window buttons' line. */
+:root[data-top-bar] {
+  --top-bar: 48px;
 }
 
 /*

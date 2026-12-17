@@ -4,7 +4,8 @@
 //! for a short handover note, and the goal moves once that is written or past a set time
 //! (`Timing::note`), each only while nothing is under way: no turn, none of the person's words on
 //! their way in, nothing merged or closed, the goal not landing nor handing in. What the person
-//! said while the lead wrote its note goes along. With no other lead card the person is told
+//! said while the lead wrote its note goes along, and so does the note, also when the goal moves
+//! before for anything else, such as a usage limit. With no other lead card the person is told
 //! instead, once for each reset of the window. The plan is kept in memory only: after a restart
 //! it is made again, and the note asked for again.
 
@@ -18,7 +19,7 @@ use cm_proto::{
 use jiff::Timestamp;
 use tokio::time::Instant;
 
-use super::super::pending::Anew;
+use super::super::pending::{Anew, Handover};
 use super::super::pick::Lead;
 use super::super::sending::{NEWS_KEY, Sending, Sent, key};
 use super::super::{lock, notes, prompt};
@@ -113,6 +114,27 @@ impl Planned {
             is_asked: !matches!(self.step, Step::Unasked),
             until: self.due_at,
             to: self.to().map(|to| to.name.clone()),
+        }
+    }
+
+    /// What goes along when the goal moves, as planned or not: the person's words the ask put
+    /// off, before those left unanswered since, and the note `by` wrote, once written.
+    pub(super) fn pass_on(&self, handover: &mut Handover, by: &str) {
+        let mut said = self.heard.clone();
+        for words in std::mem::take(&mut handover.unanswered) {
+            if !said.contains(&words) {
+                said.push(words);
+            }
+        }
+        handover.unanswered = said;
+        handover.is_interrupted |= !self.heard.is_empty();
+        if let Step::Written(Some(text)) = &self.step {
+            handover.note = Some(CrewHandoverNote {
+                text: text.clone(),
+                by: by.to_owned(),
+                at: Timestamp::now(),
+                cause: self.why.cause(),
+            });
         }
     }
 }
@@ -301,6 +323,15 @@ impl Follow<'_> {
             if self.leads.core.is_merging(&slot.goal) || !self.still_has_spare().await {
                 return None;
             }
+            // What the runner gave out until now first (`catch_up`): the person's words a turn
+            // answered stay behind, and a turn begun meanwhile goes on. Boxed, as a turn's end
+            // taken in there may come back here (`turn_over`).
+            if let Some(next) = Box::pin(self.catch_up()).await {
+                return Some(next);
+            }
+            if !self.is_quiet(false).await {
+                return None;
+            }
             let planned = self.planned.take()?;
             return Some(self.switch_ahead(planned).await);
         }
@@ -430,34 +461,16 @@ impl Follow<'_> {
     async fn switch_ahead(&mut self, planned: Planned) -> Next {
         self.show_plan();
         let cause = planned.why.cause();
-        let note = match planned.step {
-            Step::Written(Some(text)) => Some(CrewHandoverNote {
-                text,
-                by: self.started.lead.name.clone(),
-                at: Timestamp::now(),
-                cause,
-            }),
-            _ => None,
-        };
-        let mut said = planned.heard;
-        for words in &self.unanswered {
-            if !said.contains(words) {
-                said.push(words.clone());
-            }
-        }
+        let mut handover = self.handover(cause, false);
+        planned.pass_on(&mut handover, &self.started.lead.name);
+        handover.is_interrupted = !handover.unanswered.is_empty();
         tracing::info!(
             goal = self.slot.goal,
             ?cause,
-            has_note = note.is_some(),
-            persons = said.len(),
+            has_note = handover.note.is_some(),
+            persons = handover.unanswered.len(),
             "a goal's lead hands over as planned"
         );
-        if let Some(note) = &note {
-            self.leads.keep_note(&self.slot.goal, note.clone()).await;
-        }
-        let mut handover = self.handover(cause, !said.is_empty());
-        handover.unanswered = said;
-        handover.note = note;
         match planned.why {
             Why::Large => {
                 self.leads

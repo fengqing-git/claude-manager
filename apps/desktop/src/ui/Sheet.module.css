@@ -1,11 +1,12 @@
 .overlay {
+  --_top: max(48px, 7vh, var(--top-bar) + 12px);
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: max(48px, 7vh) 24px 24px;
+  padding: var(--_top) 24px 24px;
   background: var(--color-scrim);
 }
 
@@ -28,7 +29,7 @@
   --group-well: var(--color-sheet-well);
   --group-shadow: none;
   width: min(100%, var(--_width));
-  max-height: calc(100vh - max(48px, 7vh) - 24px);
+  max-height: calc(100vh - var(--_top) - 24px);
   display: flex;
   border-radius: var(--radius-sheet);
   color: var(--color-text);

@@ -1,0 +1,244 @@
+.record {
+  --_lead: 58px;
+  position: relative;
+  min-width: 0;
+}
+
+/* Hairlines start where the text does, past the avatar. */
+.record + .record::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--_lead);
+  z-index: 1;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.disclosure {
+  display: grid;
+  min-width: 0;
+}
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 9px 12px 9px 14px;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+/* The whole row answers the pointer, up to its edges; what can be done stands above it. */
+.trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.head:has(.trigger[data-hovered]) {
+  background: var(--color-row-hover);
+}
+
+.head:has(.trigger[data-pressed]) {
+  background: var(--color-row-pressed);
+}
+
+.head:has(.trigger[data-focus-visible]) {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.peer {
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+/* Nobody came in: what did happen stands out from it. */
+.disclosure[data-never-started] .avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.disclosure[data-never-started] .peer {
+  color: var(--color-text-secondary);
+}
+
+.facts {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--color-text-tertiary);
+}
+
+/* A line breaks between two of them, and inside one only when it has no room of its own. */
+.fact {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.time {
+  flex: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+  transition: transform var(--duration-expand) var(--ease);
+}
+
+.disclosure[data-expanded] .chevron {
+  transform: rotate(90deg);
+}
+
+.action {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding-inline-end: 14px;
+}
+
+/* Opens to its content's height and folds back, as ui/Disclosure does. */
+.panel {
+  min-width: 0;
+  height: var(--disclosure-panel-height);
+  overflow: clip;
+  transition: height calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out);
+}
+
+@starting-style {
+  .panel {
+    height: 0;
+  }
+}
+
+.disclosure:not([data-expanded]) .panel {
+  transition-duration: calc(var(--duration-short) * var(--motion-scale));
+  transition-timing-function: var(--ease-in);
+}
+
+.details {
+  display: grid;
+  gap: 14px;
+  padding: 4px 38px 16px var(--_lead);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.disclosure[data-expanded] .details {
+  animation: var(--motion-drop-in);
+}
+
+/* Its steps hang on a line under the avatar. */
+.steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.step::before,
+.step + .step::after {
+  content: "";
+  position: absolute;
+  left: calc(30px - var(--_lead));
+}
+
+.step::before {
+  top: calc((var(--leading-secondary) - 6px) / 2);
+  margin-left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-off-dot);
+}
+
+.step + .step::after {
+  bottom: calc(100% - (var(--leading-secondary) - 6px) / 2 + 2px);
+  width: 1px;
+  height: calc(var(--leading-secondary) + 8px - 10px);
+  margin-left: -0.5px;
+  background: var(--color-border);
+}
+
+.blocked {
+  display: grid;
+  gap: 4px;
+}
+
+.blockedTitle {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.calls {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.method {
+  font: var(--weight-regular) 12px / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.call .time {
+  margin-inline-start: auto;
+}

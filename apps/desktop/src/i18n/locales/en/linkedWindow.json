@@ -1,0 +1,12 @@
+{
+  "linkedWindow": {
+    "whose": "This is the computer of “{label}”",
+    "computer": "Computer of “{label}”",
+    "by": "Connected by “{plugin}”",
+    "end": "Disconnect",
+    "confirm": {
+      "title": "Disconnect from the computer of “{label}”?",
+      "body": "This window closes. Accounts running on that computer keep going."
+    }
+  }
+}

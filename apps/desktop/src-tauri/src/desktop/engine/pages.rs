@@ -7,7 +7,9 @@
 //!
 //! What the person asked for may bring the session forward; what only a program in Linux asked
 //! for never does, nor does it take back what the person asked for: Chrome the person opened
-//! still comes forward when Linux's page reached it first.
+//! still comes forward when Linux's page reached it first. Which of the two a link is, the
+//! daemon says: a linked window's is believed only while the person is in that program
+//! (`Intent::trusts_link`).
 
 use std::time::Duration;
 
@@ -29,8 +31,18 @@ pub(super) fn links() -> Bucket {
 }
 
 impl Engine {
-    /// A link from the daemon that the person asked for; false when it was dropped.
-    pub(in crate::desktop) fn link(&mut self, url: String, now: Instant) -> bool {
+    /// A link the daemon says the person asked for; false when it was dropped. `is_in_front`:
+    /// one of this program's windows has the focus, whichever session's it is, so a link clicked
+    /// in Claude Desktop brings up Google Chrome.
+    pub(in crate::desktop) fn link(
+        &mut self,
+        url: String,
+        is_in_front: bool,
+        now: Instant,
+    ) -> bool {
+        if !self.intent.trusts_link(is_in_front) {
+            return self.guest_link(url, now);
+        }
         match self.app {
             DesktopApp::Claude => self.open_uri(url, now),
             DesktopApp::Chrome => self.open_page(url, false, now),
