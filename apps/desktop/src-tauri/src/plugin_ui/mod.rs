@@ -13,20 +13,24 @@ mod address;
 pub(crate) mod commands;
 mod content;
 mod feed;
+pub(crate) mod floating;
 #[cfg(windows)]
 mod frames;
 mod plugin_windows;
 mod serve;
 mod tickets;
+mod wanted;
 
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Runtime, Url, Webview, Wry};
 
 use self::address::{Form, PluginAddress};
-pub(crate) use self::feed::follow;
+use self::floating::FloatingWindows;
 use self::plugin_windows::PluginWindows;
+pub(crate) use self::plugin_windows::{is_floating, theme};
 use self::tickets::FrameTickets;
+use crate::link::DaemonLink;
 use crate::window;
 
 pub(crate) const SCHEME: &str = "cmplugin";
@@ -38,6 +42,7 @@ pub(crate) fn plugin() -> TauriPlugin<Wry> {
         .setup(|app, _| {
             app.manage(FrameTickets::default());
             app.manage(PluginWindows::default());
+            app.manage(FloatingWindows::default());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol(SCHEME, serve::handle)
@@ -56,6 +61,18 @@ pub(crate) fn plugin() -> TauriPlugin<Wry> {
             let _ = webview;
         })
         .build()
+}
+
+/// Follows the daemon for the plugins' windows here. Add before the link starts.
+pub(crate) fn follow(app: &AppHandle<Wry>, link: &DaemonLink) {
+    feed::follow(app, link);
+    wanted::follow(app, link);
+}
+
+/// Follows who else operates this computer, for the bar every plugin window has then.
+pub(crate) fn follow_operator(app: &AppHandle<Wry>) {
+    feed::follow_operator(app);
+    floating::follow_operated(app);
 }
 
 /// Whether the window `label` may show `slug`'s pages.

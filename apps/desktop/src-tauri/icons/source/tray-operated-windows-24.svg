@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>Claude Manager while someone else operates this computer, 24 px</title>
+  <rect width="24" height="24" rx="6" fill="#C84400"/>
+  <g fill="none" stroke="#FFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 6.25H7.25A2 2 0 0 0 5.25 8.25V13.25A2 2 0 0 0 7.25 15.25H16.75A2 2 0 0 0 18.75 13.25V12"/>
+    <path d="M8.5 18.75H15.5M12 15.25V18.75"/>
+    <path d="M13.5 10.5L18.75 5.25M14.5 5.25H18.75V9.5"/>
+  </g>
+</svg>

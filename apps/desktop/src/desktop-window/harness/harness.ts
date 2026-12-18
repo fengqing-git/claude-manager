@@ -1,5 +1,9 @@
-import { type DesktopWindow, startDesktopWindow } from '../desktopWindow';
-import type { PickerLanguage, Platform } from '../protocol';
+import {
+  type DesktopWindow,
+  type DesktopWindowOptions,
+  startDesktopWindow,
+} from '../desktopWindow';
+import type { PageLanguage, Platform } from '../protocol';
 import type { RendererKind } from '../renderer';
 import { type CheckResult, runPixelCheck } from './check';
 import { HarnessHost } from './harnessHost';
@@ -16,7 +20,10 @@ import { measure, type PerfCase } from './perf';
 //   &quiet                    no log panel
 //   &picker[=multiple]        Claude asks for a folder (or several) once the window is up;
 //                             F8 in the window, or the buttons at the top, ask again
-//   &lang=zh-TW|zh-CN|ja|en   the picker's language (default zh-TW)
+//   &session[=away]           someone else operates this computer (and lost the connection)
+//   &linked[=name]            in a linked window: the computer of Ada, or of that name
+//   &fullscreen               as in full screen: no strip but for the app's bar
+//   &lang=zh-TW|zh-CN|ja|en   the language of the picker and the bar (default zh-TW)
 
 export interface HarnessReport {
   renderer: RendererKind;
@@ -33,10 +40,9 @@ declare global {
 }
 
 export async function startHarness(
-  canvas: HTMLCanvasElement,
-  field: HTMLTextAreaElement,
-  titleBar?: HTMLElement,
+  elements: Pick<DesktopWindowOptions, 'canvas' | 'field' | 'titleBar' | 'session'>,
 ): Promise<void> {
+  const { canvas, titleBar } = elements;
   const params = new URLSearchParams(window.location.search);
   const platform: Platform =
     params.get('platform') === 'windows' ||
@@ -52,7 +58,8 @@ export async function startHarness(
     topInset: number('inset'),
     cornerRadius: number('corners'),
     isCaretLate: params.get('caret') === 'late',
-    language: isPickerLanguage(language) ? language : undefined,
+    language: isPageLanguage(language) ? language : undefined,
+    isFullscreen: params.has('fullscreen'),
   });
   window.__desktopHarness = { host };
   const panel = params.has('quiet') ? null : createPanel();
@@ -60,13 +67,12 @@ export async function startHarness(
 
   const prefer = params.get('renderer');
   const desktop = await startDesktopWindow({
+    ...elements,
     host,
-    canvas,
-    field,
-    titleBar,
     prefer: prefer === 'webgl' || prefer === '2d' ? prefer : undefined,
   });
   window.__desktopHarness.desktop = desktop;
+  if (params.has('linked')) host.showLinked(params.get('linked') || 'Ada');
   const report: HarnessReport = {
     renderer: desktop.renderer.kind,
     devicePixelRatio: window.devicePixelRatio,
@@ -83,10 +89,12 @@ export async function startHarness(
     addPickerButtons(host, titleBar);
     if (params.has('picker'))
       setTimeout(() => host.openPicker(params.get('picker') === 'multiple'), 400);
+    if (params.has('session'))
+      setTimeout(() => host.startSession(params.get('session') !== 'away'), 400);
   }
 }
 
-function isPickerLanguage(value: string | null): value is PickerLanguage {
+function isPageLanguage(value: string | null): value is PageLanguage {
   return value === 'zh-TW' || value === 'zh-CN' || value === 'ja' || value === 'en';
 }
 

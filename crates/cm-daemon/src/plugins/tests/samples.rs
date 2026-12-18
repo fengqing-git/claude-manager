@@ -106,13 +106,27 @@ pub(super) fn task_json(id: &str) -> Value {
         "question": {
             "id": "q1", "text": "May I read the key?", "to": "you", "at": AT,
             "kind": "command", "command": "cat ~/.ssh/id-SECRET", "summary": "Reads one file.",
+            "script": script(),
         },
         "stop": {"reason": "exited", "detail": said()},
         "summary": "Half done", "dependsOn": [], "uses": [], "workspace": "own",
         "branch": "cm/x-t1a2b3", "input": {"isLive": true, "canContinue": true},
         "lastTool": {"text": "Bash: curl -H 'Authorization: SECRET'", "at": AT},
+        "agents": {
+            "running": 1, "done": 0, "failed": 0,
+            "items": [{
+                "id": "toolu_1", "title": "Check the login form", "kind": "Explore",
+                "state": "running", "started": AT, "steps": 3,
+                "now": "Bash curl -H 'Authorization: SECRET'",
+            }],
+        },
         "createdAt": AT, "since": AT,
     })
+}
+
+/// `crew.send`'s receipt, with its task.
+pub(super) fn sent_json() -> Value {
+    json!({"id": "s1", "when": "next_step", "state": "queued", "task": task_json("t1a2b3")})
 }
 
 pub(super) fn detail_json() -> Value {
@@ -126,6 +140,15 @@ pub(super) fn detail_json() -> Value {
             {"at": AT, "what": "retried", "text": said()},
             {"at": AT, "what": "stopped", "text": said()},
         ],
+        "reportCard": {
+            "standing": "done", "conclusion": "The form loses what was typed.",
+            "verdict": "fix_then_merge", "at": AT,
+            "comments": [{
+                "file": "src/login.ts", "line": 12, "text": "The form clears on error.",
+                "test": "login keeps the name",
+                "evidence": format!("npm test -- --token SECRET\n{}", said()),
+            }],
+        },
     })
 }
 
@@ -137,18 +160,52 @@ pub(super) fn worker_json() -> Value {
     })
 }
 
+/// A script a command runs, named as the command names it.
+fn script() -> Value {
+    json!({"path": "scripts/SECRET.sh", "sha256": "a".repeat(64), "bytes": 12, "change": "new"})
+}
+
+/// A rule 駕駛員 proposed: its value is a command, or a folder's whole path.
+fn rule() -> Value {
+    json!({
+        "id": "r1a2b3", "goal": "o1a2b3", "kind": "read", "value": "/Users/me-SECRET/data",
+        "reason": "To read the data.", "state": "proposed", "proposedAt": AT,
+    })
+}
+
 fn inbox_items() -> Value {
     json!([
         {
             "key": "approval:q1", "kind": "approval", "task": "t1a2b3", "id": "q1",
-            "text": "Needs the key", "detail": "cat ~/.ssh/id-SECRET", "at": AT,
+            "text": "Needs the key", "detail": "cat ~/.ssh/id-SECRET", "script": script(),
+            "at": AT,
         },
         {
             "key": "hand_in:t1a2b3", "kind": "hand_in", "task": "t1a2b3",
             "detail": "gh pr merge --admin SECRET", "at": AT,
         },
         {"key": "question:q2", "kind": "question", "text": "Which colour?", "at": AT},
+        {
+            "key": "rule:r1a2b3", "kind": "rule", "goal": "o1a2b3", "id": "r1a2b3",
+            "text": "To read the data.", "detail": "read:/Users/me-SECRET/data", "rule": rule(),
+            "at": AT,
+        },
+        {
+            "key": "thread:h1a2b3", "kind": "thread", "goal": "o1a2b3", "id": "h1a2b3",
+            "task": "t1a2b3", "title": "Ship the login page",
+            "text": "Which token does `curl -H 'Authorization: SECRET'` need?", "at": AT,
+        },
     ])
+}
+
+pub(super) fn goal_json() -> Value {
+    json!({
+        "id": "o1a2b3", "project": "g1a2b3", "title": "Ship the login page", "folder": "/repo",
+        "state": "idle", "branch": "cm/goal/o1a2b3", "workBranch": "release",
+        "rules": [rule()],
+        "counts": {"needsYou": 0, "working": 0, "waiting": 0, "forLead": 0, "closed": 0},
+        "createdAt": AT, "updatedAt": AT,
+    })
 }
 
 pub(super) fn inbox_json() -> Value {

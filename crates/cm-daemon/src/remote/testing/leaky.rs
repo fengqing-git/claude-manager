@@ -199,6 +199,7 @@ pub(crate) fn items() -> Vec<ChatItem> {
                     is_worktree: false,
                     session: None,
                     refusal: None,
+                    limit: None,
                 },
                 state: CardState::Pending,
             })),

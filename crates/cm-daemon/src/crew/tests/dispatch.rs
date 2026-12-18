@@ -426,3 +426,66 @@ async fn templates_and_handbook_sections_go_with_the_task() {
     assert!(spec.contains("Short lines."), "{spec}");
     assert!(!spec.contains("Not asked."), "{spec}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn sections_that_do_not_fit_are_named_to_the_pilot_and_to_the_member() {
+    let fixture = fixture().await;
+    let long = "Keep it so.\n".repeat(500);
+    fixture
+        .crew
+        .set_handbook(
+            &fixture.project,
+            &format!("## Testing\n{long}\n## Style\n{long}\n## Release\nTag it.\n"),
+            TeamActor::User,
+        )
+        .await
+        .unwrap();
+    fixture
+        .crew
+        .add_member(AddCrewMember {
+            project: fixture.project.clone(),
+            member: card("Docs", TeamMemberRef::Agent("a0001".into()), 1),
+        })
+        .await
+        .unwrap();
+    let answer = fixture
+        .lead(
+            "start",
+            json!({"tasks": [{
+                "title": "T", "spec": "Fix it.", "member": "Docs",
+                "sections": ["Testing", "Style", "Release"],
+            }]}),
+        )
+        .await
+        .unwrap();
+    let said = warnings(&answer["tasks"][0]);
+    assert!(
+        said.contains(
+            "the handbook sections did not all fit in the 8 KiB that go with a task: “Style” was \
+             cut short and “Release” was left out ("
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "did not). Name fewer sections, here or on the member's card, or write what Docs \
+             needs of them into the spec"
+        ),
+        "{said}"
+    );
+    let spec = spec_of(&fixture, &ids(&answer)[0]).await;
+    let handbook = &spec[spec.find("From the project's handbook:").unwrap()..];
+    assert!(
+        handbook.len() <= cm_proto::MAX_CREW_SECTION_BYTES,
+        "{}",
+        handbook.len()
+    );
+    assert!(
+        handbook.ends_with(
+            "…(the rest did not fit: “Style” was cut short and “Release” was left out; ask the \
+             pilot for what you need of it)"
+        ),
+        "{handbook}"
+    );
+    assert!(!handbook.contains("Tag it."), "{handbook}");
+}

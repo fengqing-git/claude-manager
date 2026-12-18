@@ -9,6 +9,7 @@ mod client;
 mod desktop;
 mod establish;
 mod held;
+mod linked;
 mod options;
 mod recovery;
 mod replacement;
@@ -27,6 +28,7 @@ pub use cm_platform::{
 };
 pub use desktop::{DesktopEvent, DesktopTunnel, open_desktop_app};
 pub use held::{HeldEvent, HeldSession, attach_chat_host, start_held};
+pub use linked::{HeldLinkedWindow, take_linked_window};
 pub use options::{ConnectOptions, Replace};
 pub use recovery::{find_daemon, restart_daemon};
 pub use stream::{

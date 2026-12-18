@@ -311,11 +311,14 @@ async fn crew_tasks_leave_out_the_commands_they_run_or_ask_for() {
         assert_eq!(task["question"]["summary"], "Reads one file.");
         assert_eq!(task["activity"]["kind"], "command");
         assert_eq!(task["stop"]["reason"], "exited");
+        assert_eq!(task["agents"]["items"][0]["title"], "Check the login form");
         for gone in [
             &task["question"]["command"],
+            &task["question"]["script"],
             &task["activity"]["text"],
             &task["stop"]["detail"],
             &task["lastTool"],
+            &task["agents"]["items"][0]["now"],
         ] {
             assert_eq!(gone, &Value::Null, "{task}");
         }
@@ -346,6 +349,9 @@ async fn a_tasks_history_keeps_what_was_said_without_commands() {
     );
     assert_eq!(history[0]["text"], "Use the new form.");
     assert!(history[1..].iter().all(|event| event["text"].is_null()));
+    let comment = &detail["reportCard"]["comments"][0];
+    assert_eq!(comment["text"], "The form clears on error.");
+    assert_eq!(comment["evidence"], Value::Null);
 }
 
 #[tokio::test(start_paused = true)]
@@ -371,9 +377,45 @@ async fn the_inbox_and_digest_leave_out_commands_waiting_for_the_person() {
             .iter()
             .map(|item| item["kind"].as_str().unwrap())
             .collect();
-        assert_eq!(kinds, ["approval", "hand_in", "question"]);
+        assert_eq!(kinds, ["approval", "hand_in", "question", "rule", "thread"]);
         assert_eq!(items[0]["text"], "Needs the key");
         assert_eq!(items[2]["text"], "Which colour?");
+        assert_eq!(items[3]["text"], "To read the data.");
+        // The board is not open to plugins: that a thread waits, not what it says.
+        let thread = &items[4];
+        assert_eq!(thread["text"], Value::Null);
+        assert_eq!(
+            [&thread["id"], &thread["goal"], &thread["task"]],
+            [&json!("h1a2b3"), &json!("o1a2b3"), &json!("t1a2b3")]
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn goals_leave_out_their_rules() {
+    let run = Run::start(grant(AttachKind::App, &["crew.read", "crew.write"], &[])).await;
+    answered(&run, "crew.goals", json!([samples::goal_json()]));
+    let goals = run
+        .plugin
+        .call("crew.goals", json!({ "project": "g1a2b3" }))
+        .await
+        .unwrap();
+    let mut heard = vec![goals[0].clone()];
+    for (api, params) in [
+        ("crew.stopGoal", json!({ "goal": "o1a2b3" })),
+        (
+            "crew.dismissAsk",
+            json!({ "goal": "o1a2b3", "ask": "k1a2b3" }),
+        ),
+    ] {
+        answered(&run, api, samples::goal_json());
+        heard.push(run.plugin.call(api, params).await.unwrap());
+    }
+    for goal in &heard {
+        assert!(!has_secret(goal), "{goal}");
+        assert_eq!(goal["title"], "Ship the login page");
+        assert_eq!(goal["workBranch"], "release");
+        assert_eq!(goal["rules"], Value::Null);
     }
 }
 
@@ -443,6 +485,7 @@ async fn events_leave_out_what_plugins_may_not_read_and_the_app_hears_it_all() {
         "crew.task",
         "crew.inbox",
         "crew.lineup",
+        "crew.goal",
     ];
     let mut subscription = run.plugin.subscribe(&names).await.unwrap();
     let events = [
@@ -455,6 +498,7 @@ async fn events_leave_out_what_plugins_may_not_read_and_the_app_hears_it_all() {
         Event::CrewTask(Box::new(read(samples::task_json("t1a2b3")))),
         Event::CrewInbox(Box::new(read(samples::inbox_json()))),
         Event::CrewLineup(Box::new(read(samples::lineup_json()))),
+        Event::CrewGoal(Box::new(read(samples::goal_json()))),
     ];
     for event in &events {
         run.host.emit(event.clone());

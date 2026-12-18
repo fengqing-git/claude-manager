@@ -2,16 +2,24 @@
 //! From the moment one starts until the closing check after the last one stops, changes
 //! count as the accounts' (the folder's epoch); the epoch is written to disk at once, so a
 //! guard that stops in between checks the folder before trusting anything again.
+//!
+//! An epoch reaches back a second, for file times that round down. A folder new to the guard
+//! is the exception: when it comes with writers, nothing could have changed it before, so its
+//! epoch starts at that moment and what is in it already is the user's (a worktree's `.git`
+//! file written just before the folder was shared stays); the caller gives it to Linux only a
+//! second later (`Guard::sharing_ready_at`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use jiff::{SignedDuration, Timestamp};
 
+use super::released::overlaps;
 use super::saving::{self, Notice};
-use super::{CLOSING_DELAY, Core, Folder, ScanRequest, Shared};
+use super::{CLOSING_DELAY, Core, Folder, SLACK, ScanRequest, Shared};
 use crate::item::Report;
 use crate::store::{Epoch, FolderRecord};
 use crate::watch::{Inbox, Watcher};
@@ -28,6 +36,10 @@ pub(crate) fn apply(shared: &Shared, desired: Vec<Desired>, is_first: bool) {
     let mut scans = Vec::new();
     {
         let mut guard = shared.core();
+        // Stopped: what is left of its state was saved, and nothing would handle new folders.
+        if shared.stop.load(Ordering::Relaxed) {
+            return;
+        }
         let core = &mut *guard;
         let wanted: BTreeMap<PathBuf, Vec<String>> = desired
             .into_iter()
@@ -36,6 +48,9 @@ pub(crate) fn apply(shared: &Shared, desired: Vec<Desired>, is_first: bool) {
         if is_first {
             for record in core.store.folder_records() {
                 if !wanted.contains_key(&record.path) {
+                    if record.epoch.is_some() {
+                        core.released.add(record.path.clone());
+                    }
                     core.store.remove_folder(&record.path);
                 }
             }
@@ -44,21 +59,28 @@ pub(crate) fn apply(shared: &Shared, desired: Vec<Desired>, is_first: bool) {
         for (path, folder) in &mut core.folders {
             if !wanted.contains_key(path) && !folder.is_leaving {
                 folder.is_leaving = true;
-                set_writers(folder, Vec::new(), &mut scans);
+                set_writers(folder, Vec::new(), &mut scans, false);
             }
             if folder.is_leaving && folder.record.epoch.is_none() && folder.closing_at.is_none() {
                 gone.push(path.clone());
             }
         }
         for path in gone {
-            core.folders.remove(&path);
+            if core
+                .folders
+                .remove(&path)
+                .is_some_and(|folder| folder.was_writable)
+            {
+                core.released.add(path.clone());
+            }
+            core.outside.retain(|(owner, _), _| *owner != path);
             core.store.remove_folder(&path);
         }
         for (path, writers) in wanted {
             match core.folders.get_mut(&path) {
                 Some(folder) => {
                     folder.is_leaving = false;
-                    set_writers(folder, writers, &mut scans);
+                    set_writers(folder, writers, &mut scans, false);
                     save_if_dirty(&core.store, folder, Attempt::Now);
                 }
                 None => add(core, path, writers, shared, &mut scans, &mut reports),
@@ -80,6 +102,7 @@ fn add(
     scans: &mut Vec<ScanRequest>,
     reports: &mut Vec<Report>,
 ) {
+    let is_new = is_new(core, &path);
     let record = core
         .store
         .load_folder(&path)
@@ -109,16 +132,20 @@ fn add(
     let mut folder = Folder {
         record,
         writers: Vec::new(),
+        was_writable: had_epoch,
+        ready_at: None,
         inbox,
         watcher,
         extras: BTreeMap::new(),
+        hook_bases: BTreeMap::new(),
+        routes: BTreeMap::new(),
         closing_at: None,
         is_leaving: false,
         is_dirty: false,
         save_failure: None,
     };
     let is_writing = !writers.is_empty();
-    set_writers(&mut folder, writers, scans);
+    set_writers(&mut folder, writers, scans, is_new);
     if !is_writing {
         // The first look at the folder; with an epoch left over it closes that epoch.
         scans.push(ScanRequest {
@@ -132,11 +159,31 @@ fn add(
     core.folders.insert(path, folder);
 }
 
-fn set_writers(folder: &mut Folder, writers: Vec<String>, scans: &mut Vec<ScanRequest>) {
+/// Whether no account could have changed the folder before it came to the guard: there is
+/// no record of it from an earlier run, and nothing in it, around it, or inside it was
+/// writable earlier in this one.
+fn is_new(core: &Core, path: &Path) -> bool {
+    !core.store.may_have_folder(path)
+        && !core.released.touches(path)
+        && !core
+            .folders
+            .values()
+            .any(|folder| folder.was_writable && overlaps(&folder.record.path, path))
+}
+
+/// `is_new`: no account could change the folder before; its first epoch then starts now
+/// rather than a second earlier, and Linux gets the folder only once `ready_at` has passed.
+fn set_writers(
+    folder: &mut Folder,
+    writers: Vec<String>,
+    scans: &mut Vec<ScanRequest>,
+    is_new: bool,
+) {
     let was_writing = !folder.writers.is_empty();
     let is_writing = !writers.is_empty();
     if is_writing {
         folder.closing_at = None;
+        folder.was_writable = true;
         match &mut folder.record.epoch {
             Some(epoch) => {
                 for writer in &writers {
@@ -147,10 +194,16 @@ fn set_writers(folder: &mut Folder, writers: Vec<String>, scans: &mut Vec<ScanRe
                 }
             }
             None => {
-                // A second of slack for file times that round down.
-                let since = Timestamp::now()
-                    .checked_sub(SignedDuration::from_secs(1))
-                    .unwrap_or_else(|_| Timestamp::now());
+                let now = Timestamp::now();
+                let since = if is_new {
+                    folder.ready_at = Some(Instant::now() + SLACK);
+                    now
+                } else {
+                    SignedDuration::try_from(SLACK)
+                        .ok()
+                        .and_then(|slack| now.checked_sub(slack).ok())
+                        .unwrap_or(now)
+                };
                 folder.record.epoch = Some(Epoch {
                     since,
                     accounts: writers.clone(),
@@ -278,9 +331,18 @@ pub(crate) fn finish_closing(core: &mut Core, path: &Path) {
     folder.is_dirty = true;
     if folder.is_leaving {
         core.folders.remove(path);
+        core.outside.retain(|(owner, _), _| owner != path);
         core.store.remove_folder(path);
+        core.released.add(path.to_owned());
     } else {
         save_if_dirty(&core.store, folder, Attempt::Now);
+    }
+    if core
+        .folders
+        .values()
+        .all(|folder| folder.record.epoch.is_none())
+    {
+        core.remembered_hooks.forget();
     }
 }
 
@@ -297,9 +359,13 @@ mod tests {
                 ..FolderRecord::default()
             },
             writers: Vec::new(),
+            was_writable: false,
+            ready_at: None,
             inbox: Arc::new(Inbox::new(path, Arc::new(Wake::default()))),
             watcher: None,
             extras: BTreeMap::new(),
+            hook_bases: BTreeMap::new(),
+            routes: BTreeMap::new(),
             closing_at: None,
             is_leaving: false,
             is_dirty: true,

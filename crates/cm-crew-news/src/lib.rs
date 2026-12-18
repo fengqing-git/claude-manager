@@ -5,13 +5,19 @@
 //! crate, which has each kind as the daemon says it. A piece that reads otherwise is left as it
 //! came.
 
+mod board;
 mod entry;
 mod js;
 mod named;
+mod posts;
 mod readers;
 mod said;
+mod verify;
 
-pub use said::{Rest, Said, Standing, StopReason, Variant, Verdict, Window};
+pub use said::{
+    Files, Kept, PassUp, Rest, Role, RuleDecision, Said, Standing, StopReason, Variant, Verdict,
+    VerifyStep, Window,
+};
 
 use std::sync::LazyLock;
 
@@ -75,6 +81,10 @@ pub enum Label {
     Seen,
     /// The pilot's own note to itself.
     Note,
+    /// The task a watch gave the pilot's words to: its title.
+    SentTo,
+    /// Why a watch could not give the pilot's words to their task.
+    NotSent,
     /// A silent member's last step.
     Step,
     Files,
@@ -84,6 +94,22 @@ pub enum Label {
     /// A member's summary of the command it asks to run.
     Summary,
     Disks,
+    /// Paths a board post names.
+    Paths,
+    /// A member's board post.
+    Post,
+    /// The script a command runs, never approved in its goal: its path.
+    ScriptNew,
+    /// The same as when it was approved in its goal.
+    ScriptSame,
+    /// Changed since it was approved in its goal.
+    ScriptChanged,
+    /// A new script's first lines.
+    ScriptLines,
+    /// What changed in a script since it was approved.
+    Changes,
+    /// A rule of the pilot's, as its tool writes it.
+    Rule,
 }
 
 const ABOUT: &str = "News of this goal's tasks.";
@@ -96,6 +122,21 @@ static DATA_OPEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"^<data ([\da-f]+)
 struct Data<'a> {
     end: String,
     lines: Vec<&'a str>,
+}
+
+/// One of Claude Manager's own board posts (`system`) as what it says, read as a piece of news
+/// is: what is not known here stays as it came.
+pub fn read_post(text: &str) -> Entry {
+    let normal = text.replace("\r\n", "\n").replace('\r', "\n");
+    let pieces: Vec<Piece> = normal
+        .split('\n')
+        .filter(|line| !js::trim(line).is_empty())
+        .map(|line| Piece {
+            is_data: false,
+            text: line.to_owned(),
+        })
+        .collect();
+    entry::entry(&pieces)
 }
 
 /// A `[Crew update]` message as its pieces of news; none for any other text.

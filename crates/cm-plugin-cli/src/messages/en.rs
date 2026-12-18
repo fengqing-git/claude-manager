@@ -1,6 +1,6 @@
 //! English.
 
-use super::{Args, Ui};
+use super::{Args, Ui, open_scopes};
 use crate::report::Finding;
 
 pub(super) fn ui(key: Ui) -> &'static str {
@@ -121,12 +121,20 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
         "not_json" => "cm-plugin.json is not valid JSON: one UTF-8 object, no comments or trailing commas.".to_owned(),
         "duplicate_key" => "cm-plugin.json has the same key twice in one object. Keep one.".to_owned(),
         "wrong_type" if at.is_empty() => "cm-plugin.json must be one JSON object.".to_owned(),
+        "wrong_type" if a.has("min") => format!(
+            "`{at}` must be a whole number from {} to {}.",
+            a.get("min"),
+            a.get("max")
+        ),
         "wrong_type" => format!("`{at}` has the wrong type (text, number, true/false, list or object). See the field in docs/plugins.md."),
         "missing" if at.starts_with("summary/") => format!(
             "summary needs all four languages: `{}` is missing.",
             a.field()
         ),
         "missing" => format!("`{at}` is required."),
+        "unknown_field" if a.floats_elsewhere() => format!(
+            "`{at}` is not placed in a window (\"where\": \"window\"), and only such a page can have floating."
+        ),
         "unknown_field" => format!(
             "{} has fields the manifest does not have: {}. Remove them or check the spelling.",
             if at.is_empty() { "The manifest".to_owned() } else { format!("`{at}`") },
@@ -176,9 +184,13 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
         "wrong_file_type" => format!("`{at}` must be {}.", file_types(&a)),
         "unknown_scope" => format!(
             "`{at}` is not a capability. Use one of: {}.",
-            crate::manifest::SCOPES.join(", ")
+            open_scopes()
         ),
         "invalid_host" => format!("`{at}` is not a domain the store takes: a lowercase name such as api.example.com, without scheme, port, path, wildcard or IP address."),
+        "unknown_placement" if at.ends_with("/corner") => format!(
+            "`{at}` is not a place for a floating window. Use one of: {}.",
+            crate::manifest::CORNERS.join(", ")
+        ),
         "unknown_placement" => format!(
             "`{at}` is not a place for a page. Use one of: {}.",
             crate::manifest::PLACEMENTS.join(", ")
@@ -198,7 +210,14 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
             a.file()
         ),
         "native_not_allowed" => "Only the store's own developers may publish native plugins.".to_owned(),
-        "scope_not_allowed" => format!("`{at}` is a capability only the store's own developers may ask for."),
+        "scope_not_allowed" => format!(
+            "`{at}` is a capability only for native plugins (`\"native\": true`) of the store's own developers."
+        ),
+        "min_app_too_low" => format!(
+            "`{at}` must be {} or later for a plugin with any of {}: earlier apps would install it without saying what those do.",
+            crate::manifest::OFFICIAL_SCOPES_MIN_APP,
+            crate::manifest::OFFICIAL_SCOPES.join(", ")
+        ),
         "invalid_svg" => svg(&a),
 
         // The plugin's folder and the files the manifest names.

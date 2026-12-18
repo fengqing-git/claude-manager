@@ -5,12 +5,14 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup, ApproveCrewCommand, ChangeCrewHandIn,
-    CloseCrewTask, CrewAskTarget, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewGoal,
-    CrewGoalTarget, CrewHandbook, CrewLineup, CrewLineupTarget, CrewMerge, CrewProject, CrewSent,
-    CrewSpeaker, CrewTask, CrewTaskTarget, CrewWatch, CrewWatchTarget, CrewWorktrees, ForkCrewTask,
-    GiveCrewFolder, HoldCrewMember, MergeCrewTasks, MoveCrewTask, OpenCrewGoal, RemoveCrewWorktree,
-    SendBackCrewReview, SendCrewTask, SetCrewHandbook, TeamActor, TeamsPauseState, UpdateCrewGoal,
+    AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup, ApproveCrewCommand,
+    ApproveCrewCommands, ChangeCrewHandIn, CloseCrewTask, CrewAskTarget, CrewBatch,
+    CrewBatchAction, CrewBatchOutcome, CrewClearedWorktrees, CrewGoal, CrewGoalTarget,
+    CrewHandbook, CrewLineup, CrewLineupTarget, CrewMerge, CrewProject, CrewProjectTarget,
+    CrewSent, CrewSpeaker, CrewTask, CrewTaskTarget, CrewWatch, CrewWatchTarget, CrewWorktrees,
+    ForkCrewTask, GiveCrewFolder, HoldCrewMember, MergeCrewTasks, MoveCrewTask, OpenCrewGoal,
+    RemoveCrewWorktree, SendBackCrewReview, SendCrewTask, SetCrewHandbook, TeamActor,
+    TeamsPauseState, UpdateCrewGoal,
 };
 use cm_store::FolderRecord;
 
@@ -213,6 +215,17 @@ pub(crate) async fn remove_worktree(
     finish(crew, async move { removing.remove_worktree(params).await }).await
 }
 
+pub(crate) async fn clear_closed_worktrees(
+    crew: &Arc<Crew>,
+    params: CrewProjectTarget,
+) -> Result<CrewClearedWorktrees, ApiError> {
+    let clearing = Arc::clone(crew);
+    finish(crew, async move {
+        clearing.clear_closed_worktrees(&params.project).await
+    })
+    .await
+}
+
 pub(crate) async fn answer_ask(
     crew: &Arc<Crew>,
     params: AnswerCrewAsk,
@@ -231,6 +244,19 @@ pub(crate) async fn approve(
     let task = crew.approve(params, CrewSpeaker::You).await?;
     crew.person_started(&task.id);
     Ok(task)
+}
+
+/// Several commands decided the same way; each that took goes on.
+pub(crate) async fn approve_many(
+    crew: &Arc<Crew>,
+    params: ApproveCrewCommands,
+) -> Result<Vec<CrewBatchOutcome>, ApiError> {
+    let approving = Arc::clone(crew);
+    let outcomes = finish(crew, async move { approving.approve_many(params).await }).await?;
+    for outcome in outcomes.iter().filter(|outcome| outcome.error.is_none()) {
+        crew.person_started(&outcome.id);
+    }
+    Ok(outcomes)
 }
 
 pub(crate) async fn send_back(
@@ -286,7 +312,12 @@ pub(crate) async fn update_goal(
     if params.title.is_some() {
         return Err(super::asker::only_the_persons("names a goal"));
     }
-    crew.archive_goal_for_plugin(params).await
+    if params.base.is_some() {
+        return Err(super::asker::only_the_persons(
+            "chooses the branch a goal starts from",
+        ));
+    }
+    crew.archive_goal_for_plugin(params, &by).await
 }
 
 pub(crate) async fn pause_all(crew: &Arc<Crew>) -> Result<TeamsPauseState, ApiError> {

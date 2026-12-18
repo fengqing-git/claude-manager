@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_BODY_CHARS, plainLine, plainParagraphs } from './plainText';
+import { MAX_BODY_CHARS, plainLine, plainParagraphs, quotableLine } from './plainText';
 
 // The same cases as cm_model::plain_text's tests: both ends clean alike.
 describe('a plugin’s words as plain text', () => {
@@ -14,6 +14,16 @@ describe('a plugin’s words as plain text', () => {
     expect(plainLine(text, 100)).toBe('First second third part');
     expect(plainParagraphs(text, 100)).toBe('First\nsecond\n\nthird part');
     expect(plainParagraphs('\n\nalone\u0085', 100)).toBe('alone');
+  });
+
+  it('end no quotation they stand in', () => {
+    expect(quotableLine('客服」看記錄，不讓「任何人', 100)).toBe('客服看記錄，不讓任何人');
+    const marks = 'a”b“c"d『e』f「g」h«i»j″k‶l❝m❞n〝o〞p＂q｢r｣';
+    expect(quotableLine(marks, 100)).toBe('abcdefghijklmnopqr');
+    expect(quotableLine('O’Brien', 100)).toBe('O’Brien');
+    expect(quotableLine(' “Mia”\n「Chen」 ', 100)).toBe('Mia Chen');
+    expect(quotableLine('「額度」快用完了', 4)).toBe('額度快…');
+    expect(quotableLine('「」', 100)).toBe('');
   });
 
   it('keep accents and cut towers of marks', () => {

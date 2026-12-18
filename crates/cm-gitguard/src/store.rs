@@ -58,6 +58,14 @@ impl Store {
         self.dir.join("folders").join(format!("{key}.json"))
     }
 
+    /// Whether a record of the folder may be on disk, readable or not.
+    pub(crate) fn may_have_folder(&self, folder: &Path) -> bool {
+        match std::fs::symlink_metadata(self.folder_file(folder)) {
+            Ok(_) => true,
+            Err(error) => error.kind() != io::ErrorKind::NotFound,
+        }
+    }
+
     pub(crate) fn load_folder(&self, folder: &Path) -> Option<FolderRecord> {
         let bytes = std::fs::read(self.folder_file(folder)).ok()?;
         match serde_json::from_slice::<FolderRecord>(&bytes) {

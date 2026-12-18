@@ -688,6 +688,7 @@ fn sub_session_card() -> WaitingCard {
                 is_worktree: false,
                 session: None,
                 refusal: None,
+                limit: None,
             },
             state: CardState::Pending,
         },

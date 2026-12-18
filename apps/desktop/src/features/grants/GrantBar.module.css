@@ -1,0 +1,21 @@
+/*
+ * On the window buttons' line, over the page beside the sidebar (`--_page-start`); with the
+ * sidebar hidden, after the window's buttons and the sidebar's toggle.
+ */
+.place {
+  --_buttons: 120px;
+  position: fixed;
+  top: var(--window-inset);
+  right: calc(var(--window-inset) + var(--caption-width));
+  left: max(var(--_page-start, 0px), var(--_buttons));
+  z-index: var(--z-top-bar);
+  animation: var(--motion-drop-in);
+}
+
+:global(:root[data-platform="windows"]) .place {
+  --_buttons: 44px;
+}
+
+.place[data-leaving] {
+  animation: var(--motion-fade-out);
+}

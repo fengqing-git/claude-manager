@@ -8,7 +8,8 @@ use cm_model::Profile;
 #[cfg(feature = "fake")]
 use cm_platform::MemoryStore;
 use cm_platform::{
-    EnvOverride, KeychainStore, OpenAppError, Paths, PathsError, SecretStore, env_override,
+    AppLaunch, EnvOverride, KeychainStore, OpenAppError, Paths, PathsError, SecretStore,
+    env_override,
 };
 use cm_vm::Hypervisor;
 
@@ -68,8 +69,8 @@ impl Endpoints {
     }
 }
 
-/// Opens an app by its bundle id.
-pub type AppOpener = Arc<dyn Fn(&str) -> Result<(), OpenAppError> + Send + Sync>;
+/// Opens the app with this bundle id, to the front or out of the way.
+pub type AppOpener = Arc<dyn Fn(&str, AppLaunch) -> Result<(), OpenAppError> + Send + Sync>;
 
 /// Durations and costs that tests shrink.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -10,6 +10,7 @@ mod diff_page;
 mod errors;
 mod feed;
 mod fit;
+mod fourth;
 mod images;
 mod kind;
 mod look;
@@ -104,6 +105,7 @@ pub(super) fn sight_of(given: &Given) -> Sight {
     Sight {
         crew2: given.has_feature(PhoneFeature::Crew2),
         crew3: given.has_feature(PhoneFeature::Crew3),
+        crew4: given.has_feature(PhoneFeature::Crew4),
     }
 }
 
@@ -212,7 +214,9 @@ impl Session {
             .map(|keyed| ((phone, method, keyed.key.clone()), keyed.of));
         let is_speech = kind::is_speech(&request);
         let git = kind::is_git(&request).then(|| Arc::clone(&self.crew.git));
-        let work = async move {
+        // Boxed as it is made: the actions' future is large, and the job and the kept answer
+        // below would each hold another copy of it on this thread's stack.
+        let work = Box::pin(async move {
             let _under_way = match &git {
                 Some(git) => git.acquire().await.ok(),
                 None => None,
@@ -234,7 +238,7 @@ impl Session {
             audited(&keep, phone, action, None, subject, done)
                 .await
                 .map_err(|error| refused_as(sight, error))
-        };
+        });
         let shared = Arc::clone(&self.shared);
         let job = Box::pin(async move {
             let done = match key {

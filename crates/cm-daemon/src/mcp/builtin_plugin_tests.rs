@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
+use cm_proto::PluginGrantEnd;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -264,7 +265,10 @@ async fn turning_the_plugin_off_refuses_calls_at_once() {
     pretend.start("1.0.0", &[alice], forecast(), None).await;
     let mut conversation = connect(&pretend, alice).await;
     assert_eq!(conversation.list().await.len(), 2);
-    pretend.plugins.stop(ID).await;
+    pretend
+        .plugins
+        .stop(ID, PluginGrantEnd::PluginStopped)
+        .await;
     let result = conversation.call("forecast", json!({})).await;
     assert_eq!(result["isError"], true);
     assert!(text(&result, 0).contains("turned off, removed, or detached"));

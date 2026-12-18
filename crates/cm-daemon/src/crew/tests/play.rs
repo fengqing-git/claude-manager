@@ -1,12 +1,15 @@
 //! Engines, git and leads the test plays.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, CrewActivityKind, CrewChanges, TeamChangedFile, TeamMemberRef};
+use cm_proto::{
+    ApiError, CrewActivityKind, CrewBranches, CrewChanges, TeamChangedFile, TeamMemberRef,
+};
 use futures::future::BoxFuture;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
@@ -176,9 +179,21 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) committed: Mutex<Vec<String>>,
     /// The files every task is said to have changed.
     pub(in crate::crew) changed: Mutex<Vec<TeamChangedFile>>,
+    /// The files some tasks are said to have changed, instead of `changed`.
+    pub(in crate::crew) changed_by: Mutex<HashMap<String, Vec<TeamChangedFile>>>,
+    /// The files every goal's branch is said to have changed that its tasks have not taken in.
+    pub(in crate::crew) behind: Mutex<Vec<String>>,
+    /// Where tasks' worktrees are said to stand, by task; the same mark for any other.
+    pub(in crate::crew) marks: Mutex<HashMap<String, String>>,
     pub(in crate::crew) trees: super::trees::Script,
     /// The tasks whose branches hold work of their goal's that has not landed.
     pub(in crate::crew) unlanded: Mutex<Vec<String>>,
+    /// Each task placed, with the commit its branch was to be made at, if any.
+    pub(in crate::crew) placed: Mutex<Vec<(String, Option<String>)>>,
+    /// Each worktree put at a commit.
+    pub(in crate::crew) pinned: Mutex<Vec<(String, String)>>,
+    /// The repository's branches besides `main`, which it is on.
+    pub(in crate::crew) branches: Mutex<Vec<String>>,
 }
 
 impl Places {
@@ -213,6 +228,10 @@ impl Repos for Places {
                 return Err(problem);
             }
             let root = self.folder.lock().unwrap().clone();
+            self.placed
+                .lock()
+                .unwrap()
+                .push((task.id.clone(), task.from.clone()));
             let is_own = task.workspace == cm_proto::CrewWorkspace::Own;
             let branch = format!("cm/{}", task.id);
             Ok(Placed {
@@ -220,7 +239,7 @@ impl Repos for Places {
                     repository: Some(goal.folder.clone()),
                     branch: Some(format!("cm/goal/{}", goal.id)),
                     base: Some("a".repeat(40)),
-                    work_branch: Some("main".into()),
+                    work_branch: goal.placed.work_branch.clone().or(Some("main".into())),
                     worktree: None,
                 },
                 repository: PathBuf::from(&goal.folder),
@@ -304,10 +323,39 @@ impl Repos for Places {
     fn files(
         &self,
         _goal: GoalGit,
-        _task: TaskGit,
+        task: TaskGit,
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>> {
-        let changed = self.changed.lock().unwrap().clone();
+        let changed = match self.changed_by.lock().unwrap().get(&task.id) {
+            Some(changed) => changed.clone(),
+            None => self.changed.lock().unwrap().clone(),
+        };
         Box::pin(async move { Ok(changed) })
+    }
+
+    fn behind(&self, _goal: GoalGit, _task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>> {
+        let behind = self.behind.lock().unwrap().clone();
+        Box::pin(async move { Ok(behind) })
+    }
+
+    fn pin(
+        &self,
+        _goal: GoalGit,
+        task: TaskGit,
+        commit: String,
+    ) -> BoxFuture<'_, Result<(), String>> {
+        self.pinned.lock().unwrap().push((task.id, commit));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn mark(&self, _goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>> {
+        let mark = self.marks.lock().unwrap().get(&task.id).cloned();
+        // A mark starting `!` says git could not read the worktree.
+        Box::pin(async move {
+            match mark {
+                Some(mark) if mark.starts_with('!') => Err(mark),
+                mark => Ok(Some(mark.unwrap_or_default())),
+            }
+        })
     }
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
@@ -358,6 +406,21 @@ impl Repos for Places {
     ) -> BoxFuture<'_, Result<bool, String>> {
         let holds = self.unlanded.lock().unwrap().contains(&task.id);
         Box::pin(async move { Ok(holds) })
+    }
+
+    fn branches(
+        &self,
+        _folder: String,
+        _folders: Vec<String>,
+    ) -> BoxFuture<'_, Result<Option<CrewBranches>, String>> {
+        let mut branches = vec!["main".to_owned()];
+        branches.extend(self.branches.lock().unwrap().iter().cloned());
+        Box::pin(async move {
+            Ok(Some(CrewBranches {
+                current: Some("main".into()),
+                branches,
+            }))
+        })
     }
 }
 

@@ -42,6 +42,36 @@ body {
 }
 
 /*
+ * The app's bar fills the strip, over everything Linux draws and over the folder picker: someone
+ * else operates this computer. Its colour (`--color-warn-fill`) is there before its words.
+ */
+#session {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  height: var(--desktop-top-inset, 0px);
+  overflow: hidden;
+  background: #c84400;
+}
+
+#session[hidden] {
+  display: none;
+}
+
+/* In a linked window it says whose computer it is, in the colours of `LinkedBar`. */
+#session[data-bar="linked"] {
+  background: color-mix(in srgb, #007aff 16%, #ffffff);
+}
+
+@media (prefers-color-scheme: dark) {
+  #session[data-bar="linked"] {
+    background: color-mix(in srgb, #0a84ff 16%, #1e1e20);
+  }
+}
+
+/*
  * The input method's field: on Linux's caret, invisible, and squeezed to almost no width so
  * the candidate window stays at the caret however much is being composed.
  */

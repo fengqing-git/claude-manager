@@ -24,12 +24,21 @@ it('reads a window’s own page from the label the shell gave it', () => {
   expect(pageOfLabel('plugin-sample-weather:board')).toEqual({
     slug: 'sample-weather',
     page: 'board',
+    isFloating: false,
+  });
+  const floating = 'plugin-sample-weather:board:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60';
+  expect(pageOfLabel(floating)).toEqual({
+    slug: 'sample-weather',
+    page: 'board',
+    isFloating: true,
   });
   for (const label of [
     'main',
     'plugin-weather',
     'plugin-Weather:board',
     'plugin-weather:Board',
+    'plugin-weather:board:other',
+    'plugin-weather:board:floating',
     'desktop-1',
   ]) {
     expect(pageOfLabel(label), label).toBeNull();

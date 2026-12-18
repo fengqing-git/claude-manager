@@ -104,7 +104,7 @@ impl OwnedDaemon {
                     geolocation,
                     ..Endpoints::unchecked()
                 },
-                open_app: Arc::new(|_| Ok(())),
+                open_app: Arc::new(|_, _| Ok(())),
                 guest_browser: cm_daemon::GuestBrowserChoice::Always,
             },
             lock,

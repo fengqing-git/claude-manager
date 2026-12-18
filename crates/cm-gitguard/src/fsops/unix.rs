@@ -3,6 +3,7 @@
 //! renaming a finished copy over them.
 
 use super::{Contents, Kind, Meta, TEMP_PREFIX};
+use crate::paths;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read};
@@ -192,7 +193,8 @@ pub(crate) fn last_change(path: &Path, root: &Path) -> io::Result<SystemTime> {
     let mut latest = UNIX_EPOCH;
     let mut current = Some(path);
     while let Some(here) = current {
-        if here == root || !here.starts_with(root) {
+        // As `paths::is_inside` compares: a path may name the root in another case.
+        if paths::below(here, root).is_none_or(|parts| parts.is_empty()) {
             break;
         }
         match lstat(here) {

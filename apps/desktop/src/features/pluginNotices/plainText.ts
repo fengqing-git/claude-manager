@@ -46,6 +46,18 @@ export function plainLine(text: string, max: number): string {
   );
 }
 
+/** Quotation marks, and what looks like them. */
+const QUOTES =
+  /["\u00ab\u00bb\u201c-\u201f\u2033\u2036\u275d\u275e\u300c-\u300f\u301d-\u301f\uff02\uff62\uff63]/gu;
+
+/**
+ * One line to stand between quotation marks, as a name within a sentence: without any of its
+ * own, which would seem to end them and let the rest pass for words of the app.
+ */
+export function quotableLine(text: string, max: number): string {
+  return plainLine(text.replace(QUOTES, ''), max);
+}
+
 /** Lines kept as they are, at most one empty line in a row, none at the start or the end. */
 export function plainParagraphs(text: string, max: number): string {
   const lines: string[] = [];

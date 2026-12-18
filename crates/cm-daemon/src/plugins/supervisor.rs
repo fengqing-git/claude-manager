@@ -4,10 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use cm_platform::ProcessIdentity;
+use cm_plugin_channel::LogLevel;
 use cm_plugin_channel::exports::{
     AttachKind, LIFECYCLE_START, LIFECYCLE_STOP, StartArgs, StartConfig,
 };
-use cm_plugin_channel::{LogLevel, PluginKind};
 use jiff::Timestamp;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
@@ -17,10 +18,10 @@ use super::channel::{self, Channel, Expected};
 use super::gate::Gate;
 use super::host::{Caller, Host};
 use super::http::Network;
-use super::process::{Launch, Process};
+use super::process::{Launch, LaunchError, Process};
 use super::services::Services;
 use super::storage::Storage;
-use super::{Entry, PluginState, Program, StartError};
+use super::{Entry, PluginState, StartError};
 
 pub(crate) const START_TIMEOUT: Duration = Duration::from_secs(60);
 pub(crate) const STOP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -46,6 +47,8 @@ enum Ended {
     Failed {
         reason: String,
         ran_for: Duration,
+        /// Starting it again would fail the same way.
+        is_final: bool,
     },
 }
 
@@ -61,11 +64,16 @@ pub(super) async fn supervise(
         entry.set_state(PluginState::Starting, failures);
         let ended = run(&entry, &host, launcher.as_ref(), &mut first).await;
         *entry.lock_channel() = None;
+        entry.official.windows.run_ended(&entry.spec.id);
         // No conversation it opened goes on without it (`chat::plugin_chats`).
         host.end_conversations(&entry.spec.id).await;
-        let (reason, ran_for) = match ended {
+        let (reason, ran_for, is_final) = match ended {
             Ended::Stopped => break,
-            Ended::Failed { reason, ran_for } => (reason, ran_for),
+            Ended::Failed {
+                reason,
+                ran_for,
+                is_final,
+            } => (reason, ran_for, is_final),
         };
         entry
             .log
@@ -81,7 +89,7 @@ pub(super) async fn supervise(
                 let _ = first.send(Err(StartError::Failed(reason.to_owned())));
             }
         };
-        if failures >= MAX_FAILURES {
+        if is_final || failures >= MAX_FAILURES {
             entry.set_state(
                 PluginState::Failed {
                     reason: reason.clone(),
@@ -112,11 +120,11 @@ pub(super) async fn supervise(
     entry.set_state(PluginState::Stopped, failures);
 }
 
-fn context(entry: &Entry, host: &Arc<dyn Host>) -> Arc<Context> {
+fn context(entry: &Entry, host: &Arc<dyn Host>, process: Option<ProcessIdentity>) -> Arc<Context> {
     let spec = &entry.spec;
     let grant = Arc::new(spec.grant.clone());
     Arc::new(Context {
-        gate: Gate::new(Arc::clone(&grant), Arc::clone(host)),
+        gate: Gate::new(Arc::clone(&grant), spec.program.kind(), Arc::clone(host)),
         host: Arc::clone(host),
         caller: Caller::new(cm_proto::PluginActor {
             id: spec.id.clone(),
@@ -131,10 +139,14 @@ fn context(entry: &Entry, host: &Arc<dyn Host>) -> Arc<Context> {
             name: spec.name.clone(),
             names: spec.names.clone(),
             pages: spec.pages.clone(),
+            floating: spec.floating.clone(),
             network: Network::new(grant.domains().to_vec()),
             storage: Storage::new(spec.data.clone(), grant.tier()),
         },
         shared: Arc::clone(&entry.shared),
+        official: Arc::clone(&entry.official),
+        process,
+        stop: entry.stop.clone(),
     })
 }
 
@@ -168,6 +180,7 @@ async fn run(
     let failed = |reason: String| Ended::Failed {
         reason,
         ran_for: Duration::ZERO,
+        is_final: false,
     };
     let launched = tokio::select! {
         launched = launcher.launch(&entry.spec) => launched,
@@ -175,7 +188,20 @@ async fn run(
     };
     let mut launched = match launched {
         Ok(launched) => launched,
-        Err(error) => return failed(format!("the program could not start: {error}")),
+        Err(error) => {
+            let is_final = matches!(error, LaunchError::Altered);
+            if is_final {
+                tracing::warn!(
+                    plugin = %entry.spec.slug,
+                    "a plugin's program is not the file the store signed, so it does not start"
+                );
+            }
+            return Ended::Failed {
+                reason: format!("the program could not start: {error}"),
+                ran_for: Duration::ZERO,
+                is_final,
+            };
+        }
     };
     if let Some(errors) = launched.errors.take() {
         let log = Arc::clone(&entry.log);
@@ -185,12 +211,9 @@ async fn run(
     let expected = Expected {
         slug: entry.spec.slug.clone(),
         version: entry.spec.version.clone(),
-        kind: match entry.spec.program {
-            Program::Wasm { .. } => PluginKind::Wasm,
-            Program::Native { .. } => PluginKind::Native,
-        },
+        kind: entry.spec.program.kind(),
     };
-    let context = context(entry, host);
+    let context = context(entry, host, process.identity());
     // Whatever this run's calls still start once it ends is ended at once (`chat::handlers`).
     let _ended = context.caller.ended.clone().drop_guard();
     let opened = tokio::select! {
@@ -246,6 +269,7 @@ async fn run(
     Ended::Failed {
         reason,
         ran_for: since.elapsed(),
+        is_final: false,
     }
 }
 

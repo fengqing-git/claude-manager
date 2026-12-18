@@ -11,7 +11,7 @@ use tauri::{ActivationPolicy, AppHandle, Manager, Runtime, WebviewWindow};
 
 use super::policy::{self, Scene};
 use crate::link::LinkEvent;
-use crate::{native, tray, voice, window};
+use crate::{native, plugin_ui, tray, voice, window};
 
 pub(crate) struct DockIcon {
     /// A self-test stays out of the Dock throughout, so nothing here touches it.
@@ -118,14 +118,14 @@ pub(crate) fn starts_in_background<R: Runtime>(app: &AppHandle<R>, is_login_laun
     })
 }
 
-/// Keeps a login launch in the background, as if the person had closed the window.
+/// Keeps a launch in the background, as if the person had closed the window.
 pub(crate) fn stay_in_background<R: Runtime>(app: &AppHandle<R>) {
     let Some(state) = app.try_state::<DockIcon>() else {
         return;
     };
     state.is_window_closed.store(true, Ordering::SeqCst);
     state.is_login_start.store(false, Ordering::SeqCst);
-    tracing::info!("started at login in the background");
+    tracing::info!("started in the background");
     refresh(app);
 }
 
@@ -153,8 +153,12 @@ fn sync<R: Runtime>(app: &AppHandle<R>) {
     let scene = Scene {
         hides_in_background: state.hides_in_background.load(Ordering::SeqCst),
         is_main_window_open,
+        // A plugin's small window comes and goes without the icon.
         has_other_windows: app.webview_windows().into_iter().any(|(label, other)| {
-            label != window::MAIN && !voice::is_capsule(&label) && is_open(&other)
+            label != window::MAIN
+                && !voice::is_capsule(&label)
+                && !plugin_ui::is_floating(&label)
+                && is_open(&other)
         }),
         has_menu_bar_extra: tray::is_shown(app),
     };

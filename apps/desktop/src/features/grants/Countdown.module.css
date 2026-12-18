@@ -1,0 +1,36 @@
+.countdown {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  transition: color var(--duration-short) var(--ease);
+}
+
+/* The ring empties clockwise from the top, one small step a second. */
+.ring {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transform: rotate(-90deg);
+}
+
+.ring circle:first-child {
+  opacity: 0.22;
+}
+
+.ring circle:last-child {
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(var(--_left) - 1);
+}
+
+.countdown[data-soon] {
+  color: var(--color-warn);
+}

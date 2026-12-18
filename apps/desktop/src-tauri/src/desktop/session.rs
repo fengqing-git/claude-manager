@@ -3,10 +3,12 @@
 //! running, as quitting a Mac app's last window does; it ends with Claude Desktop, on `quit`
 //! (from a window or from Claude Manager), or when the app quits.
 
+mod bar;
 mod copies;
 mod effects;
 mod ending;
 mod icon;
+mod operator;
 mod picker;
 mod transfers;
 mod windows;
@@ -25,7 +27,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 pub(super) use self::picker::{ListingReply, PickerContext};
-use super::engine::{Engine, Size};
+use super::engine::Engine;
 use super::frame_stats::PageTiming;
 use super::host_clipboard::Pasted;
 use super::input::{PageInput, WindowCommand};
@@ -126,9 +128,11 @@ enum End {
 struct Shown {
     window: WebviewWindow,
     generation: u64,
-    /// Linux's size limits while the window is maximized, full screen or minimized, applied
-    /// once it is back: on Windows, setting them takes a window out of those states.
-    held_limits: Option<(Option<Size>, Option<Size>)>,
+    /// Linux's size limits.
+    limits: native::Limits,
+    /// They changed while the window was maximized, full screen or minimized, and apply once it
+    /// is back: on Windows, setting them takes a window out of those states.
+    are_limits_held: bool,
 }
 
 struct Session {
@@ -155,6 +159,8 @@ struct Session {
     /// Numbers of sent files, for the whole session.
     transfers: Arc<AtomicU32>,
     finished: mpsc::UnboundedSender<transfers::Finished>,
+    /// What the app's bar above every window says.
+    bar: bar::Bar,
 }
 
 pub(super) async fn run(started: Started) {
@@ -173,6 +179,8 @@ pub(super) async fn run(started: Started) {
     // Opened by the person (`desktop_open`) just now.
     engine.opened(Instant::now());
     let copies = copies::Copies::start(app.clone(), link.clone());
+    let mut operators = operator::Operators::of(&app);
+    let bar = bar::Bar::of(&app, operators.now());
     let mut session = Session {
         app,
         link,
@@ -195,9 +203,16 @@ pub(super) async fn run(started: Started) {
         listings: picker::Listings::default(),
         transfers: Arc::new(AtomicU32::new(1)),
         finished,
+        bar,
     };
     let end = session
-        .pump(&mut reader, &mut commands, &mut native_events, &mut uploads)
+        .pump(
+            &mut reader,
+            &mut commands,
+            &mut native_events,
+            &mut uploads,
+            &mut operators,
+        )
         .await;
     session.finish(end, &mut reader).await;
 }
@@ -209,6 +224,7 @@ impl Session {
         commands: &mut mpsc::Receiver<Command>,
         native_events: &mut mpsc::UnboundedReceiver<NativeEvent>,
         uploads: &mut mpsc::UnboundedReceiver<transfers::Finished>,
+        operators: &mut operator::Operators,
     ) -> End {
         loop {
             let output_due = self.output_due;
@@ -226,6 +242,10 @@ impl Session {
                 }
                 Some(finished) = uploads.recv() => {
                     self.upload_finished(finished);
+                    None
+                }
+                operator = operators.next() => {
+                    self.operator_changed(operator);
                     None
                 }
                 () = sleep_until(output_due), if output_due.is_some() => {
@@ -267,7 +287,8 @@ impl Session {
                     .hello(screen, native::system_theme() == Theme::Dark);
             }
             Arrival::OpenUri(url) => {
-                self.engine.link(url, Instant::now());
+                let is_in_front = self.app_is_in_front();
+                self.engine.link(url, is_in_front, Instant::now());
             }
             Arrival::GuestUri(url) => {
                 self.engine.guest_link(url, Instant::now());
@@ -324,6 +345,7 @@ impl Session {
                 if is_attached {
                     self.channels.insert(toplevel, channel);
                     self.engine.attach(toplevel, now);
+                    self.show_bar(toplevel);
                 }
                 let _ = reply.send(is_attached);
             }

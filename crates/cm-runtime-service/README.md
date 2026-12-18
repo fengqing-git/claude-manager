@@ -63,9 +63,15 @@ Run `cm-runtime-service.exe --install` elevated after copying the complete
 verified release. Installation registers the `ClaudeManagerRuntime` Application
 event log source, accepts only the exact fixed LocalSystem service
 configuration and waits up to 180 seconds for it to become running. Repeating
-installation only reuses that same configuration. `--verify` is read-only and
-requires no elevation. Run `--uninstall` elevated before removing the install;
-it stops guests, removes this provider's WFP filters and the service. It does not
+installation only reuses that same configuration. Before starting it,
+installation has the Service Control Manager start the service again when it
+crashes or stops with an error code: after 5 seconds, 30 seconds, then every 5
+minutes, starting over after a day without a failure (`service_policy.rs`). A
+stop someone asks for stays a stop. If Windows refuses that setting, installation
+prints why and goes on. `--verify` is read-only and requires no elevation. Run
+`--uninstall` elevated before removing the install; it waits up to 180 seconds
+for a start in progress (at boot, or after a failure) to finish, then stops
+guests, removes this provider's WFP filters and the service. It does not
 remove account data. Updates run it too, so it keeps the Linux helper accounts
 and the event log source; the uninstaller then runs `--remove-linux-helpers`,
 which refuses while the service exists (a stopped one marked for deletion counts

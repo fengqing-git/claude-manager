@@ -3,12 +3,14 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { applyThreads } from '@/ipc/crewEvents';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { CrewInbox } from '@/ipc/types';
+import type { CrewInbox, CrewThread } from '@/ipc/types';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
+import { useBoardRefusal } from '../../board/useBoardRefusal';
 import { clearSaid } from '../../chat/outbox';
 import { putGoal, putTask } from '../../crewMutations';
 import { draftKeyOf } from '../../model/inbox';
@@ -19,6 +21,7 @@ import { forgetReply, setSending } from './useReplies';
 const SAID = {
   approved: 'crewRail.tray.said.approved',
   always: 'crewRail.tray.said.approvedAlways',
+  alwaysScript: 'crewRail.tray.said.approvedAlwaysScript',
   denied: 'crewRail.tray.said.denied',
 } as const;
 
@@ -34,11 +37,20 @@ export function useAnswers(project: string, card: string) {
   const client = useDaemon();
   const queryClient = useQueryClient();
   const refuse = useRefusal();
+  const refuseOnBoard = useBoardRefusal();
   const [running, setRunning] = useState<string | null>(null);
   const busy = useRef(false);
 
-  /** `call` may say how it went instead of `said`; with neither, nothing is said. */
-  async function run(action: string, said: string, call: () => Promise<unknown>): Promise<void> {
+  /**
+   * `call` may say how it went instead of `said`; with neither, nothing is said. A refusal is
+   * said by `refused`, the board's own for what is done on the board.
+   */
+  async function run(
+    action: string,
+    said: string,
+    call: () => Promise<unknown>,
+    refused: (error: unknown) => void = refuse,
+  ): Promise<void> {
     if (busy.current) return;
     busy.current = true;
     setRunning(action);
@@ -53,7 +65,7 @@ export function useAnswers(project: string, card: string) {
     } catch (error) {
       if (toApiError(error).params?.reason === 'not_a_command') {
         showToast({ title: t('crewRail.tray.notCommand'), tone: 'warn' });
-      } else refuse(error);
+      } else refused(error);
       // Dealt with elsewhere in the meantime: read what still waits.
       void queryClient.invalidateQueries({ queryKey: queryKeys.crewInbox(project) });
     } finally {
@@ -61,6 +73,12 @@ export function useAnswers(project: string, card: string) {
       setSending(card, false);
       setRunning(null);
     }
+  }
+
+  /** A thread as answered: in its own cache and on the board's pages. */
+  function putThread(thread: CrewThread): void {
+    queryClient.setQueryData(queryKeys.crewThread(thread.id), thread);
+    applyThreads(queryClient, thread.goal, [thread]);
   }
 
   /** A goal archived from its card, back among the others: after the card is gone too. */
@@ -82,18 +100,24 @@ export function useAnswers(project: string, card: string) {
       }),
     /**
      * A member's command waiting for approval; `always` approves the same command whenever the
-     * task asks it again, and goes only with a yes.
+     * task asks it again (one that runs a script, in its goal while the script stays the same),
+     * and goes only with a yes.
      */
     decide: (
       task: string,
       question: string,
       approve: boolean,
-      { note, always = false }: { note?: string | undefined; always?: boolean } = {},
+      {
+        note,
+        always = false,
+        isScript = false,
+      }: { note?: string | undefined; always?: boolean; isScript?: boolean } = {},
     ) => {
       const stands = approve && always;
+      const standing = isScript ? 'alwaysScript' : 'always';
       return run(
         approve ? 'approve' : 'deny',
-        t(SAID[approve ? (stands ? 'always' : 'approved') : 'denied']),
+        t(SAID[approve ? (stands ? standing : 'approved') : 'denied']),
         async () => {
           const params = {
             task,
@@ -106,6 +130,11 @@ export function useAnswers(project: string, card: string) {
         },
       );
     },
+    /** A rule 駕駛員 proposed for its goal: in force from now on, or not taken. */
+    decideRule: (goal: string, rule: string, decision: 'confirm' | 'decline') =>
+      run(decision, t(`crew.rules.said.${decision}`), async () => {
+        putGoal(queryClient, await client.call('crew.decideRule', { goal, rule, decision }));
+      }),
     /** One of 駕駛員's questions, or a reply to what it told the person. */
     answerAsk: (goal: string, ask: string, answer: string, action = answer) =>
       run(action, t('crewRail.tray.said.answered'), async () => {
@@ -154,6 +183,39 @@ export function useAnswers(project: string, card: string) {
         }
         return t('crew.merge.accepted', { title: merge.task.title });
       }),
+    /** A thread of the board passed to the person: their reply goes to whoever asked. */
+    replyThread: (goal: string, thread: string, text: string) =>
+      run(
+        'text',
+        t('crew.board.said.posted'),
+        async () => {
+          const params = { goal, thread, kind: 'answer' as const, text };
+          putThread(await client.call('crew.boardPost', params));
+        },
+        refuseOnBoard,
+      ),
+    /** 「我來決定」: the words are the goal's decision, pinned. */
+    decideThread: (thread: string, text: string) =>
+      run(
+        'decide',
+        t('crew.board.said.decided'),
+        async () => {
+          const params = { thread, to: 'decided' as const, text };
+          putThread(await client.call('crew.boardSettle', params));
+        },
+        refuseOnBoard,
+      ),
+    /** 「交給駕駛員」. */
+    passThread: (thread: string) =>
+      run(
+        'lead',
+        t('crew.board.said.passedUp'),
+        async () => {
+          const params = { thread, to: 'lead' as const };
+          putThread(await client.call('crew.boardSettle', params));
+        },
+        refuseOnBoard,
+      ),
     /** The goal's work into the person's branch, which they agreed to be asked about. */
     land: (goal: string) =>
       run('land', t('crewRail.tray.said.landing'), async () => {

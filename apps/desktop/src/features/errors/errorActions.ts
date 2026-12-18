@@ -227,6 +227,8 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   voice_models_unsupported: [],
   // Enabled in the Volcengine console, or another resource ID chosen in the settings.
   voice_resource_not_granted: [],
+  // Closing tabs makes room; the tab that could not start offers to close itself.
+  chat_limit_reached: [],
 };
 
 export function actionsFor(code: ErrorCode): readonly ErrorActionId[] {

@@ -3,7 +3,6 @@
 //! runs and that its signed document lists, read without following links and checked against
 //! the document again on every read.
 
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Component, Path};
 
@@ -16,6 +15,7 @@ use super::names::is_package_path;
 use super::prepare::blocking;
 use super::service::{Installer, not_installed};
 use super::unpack::hex;
+use crate::plugins::signed_file::{is_link, open_plain};
 
 /// The web resources a plugin's pages are made of, by extension.
 const PAGE_TYPES: &[(&str, &str)] = &[
@@ -147,43 +147,6 @@ pub(crate) fn read_listed(
         return Err(io::Error::other("the file differs from its signed hash"));
     }
     Ok(bytes)
-}
-
-/// Opens a regular file that is not a link.
-fn open_plain(path: &Path) -> io::Result<File> {
-    let mut options = File::options();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        /// `FILE_FLAG_OPEN_REPARSE_POINT`: the link itself, not where it leads.
-        const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-        options.custom_flags(OPEN_REPARSE_POINT);
-    }
-    let file = options.open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() || is_link(&metadata) {
-        return Err(io::Error::other("not a regular file"));
-    }
-    Ok(file)
-}
-
-fn is_link(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        /// `FILE_ATTRIBUTE_REPARSE_POINT`.
-        const REPARSE_POINT: u32 = 0x400;
-        if metadata.file_attributes() & REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    metadata.file_type().is_symlink()
 }
 
 #[cfg(test)]

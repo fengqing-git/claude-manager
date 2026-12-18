@@ -355,9 +355,10 @@ impl ChatHosts {
                 >= MAX_CHAT_HOSTS
         {
             return Err(ApiError::new(
-                ErrorCode::Busy,
+                ErrorCode::ChatLimitReached,
                 format!("at most {MAX_CHAT_HOSTS} chats can be kept"),
-            ));
+            )
+            .with_param("limit", MAX_CHAT_HOSTS));
         }
         Ok(())
     }

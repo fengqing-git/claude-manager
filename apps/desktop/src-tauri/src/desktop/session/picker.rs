@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use cm_desktop_wire::WindowId;
 use cm_model::InstanceId;
 use cm_proto::ApiError;
-use tauri::Manager;
 use tokio::sync::oneshot;
 
 use super::Session;
@@ -36,23 +35,12 @@ impl Session {
         let Some(channel) = self.channels.get(&toplevel) else {
             return;
         };
-        let language = self
-            .app
-            .try_state::<crate::native::NativeState>()
-            .map(|state| state.language());
-        #[cfg(target_os = "macos")]
-        let language = language.or_else(|| {
-            self.app
-                .try_state::<super::super::PageLanguage>()
-                .map(|page| page.0)
-        });
-        let language = language.unwrap_or(cm_model::Language::En);
         let message = PageMessage::Picker {
             request: chooser.request,
             title: chooser.title,
             accept_label: chooser.accept_label,
             multiple: chooser.multiple,
-            language: language.as_str(),
+            language: self.page_language().as_str(),
             platform: super::super::commands::PLATFORM,
         };
         send_json(channel, &message);

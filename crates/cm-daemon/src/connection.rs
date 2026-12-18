@@ -7,20 +7,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use cm_platform::ipc::Stream as IpcStream;
 use cm_proto::method::{self, Method};
 use cm_proto::{
-    ApiError, ClientKind, Event, Frame, FrameCodec, Notice, NoticeCode, Request, Response,
+    ApiError, ClientKind, Event, Frame, FrameCodec, Hello, Notice, NoticeCode, Request, Response,
     ResponseBody, SubscribeParams,
 };
 use futures::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{Semaphore, broadcast, mpsc};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast, mpsc};
 use tokio::task::AbortHandle;
 use tokio_util::codec::Framed;
 
 use crate::daemon::Daemon;
 use crate::dispatch::dispatch;
 use crate::errors::Chain;
+use crate::origin::{Origin, stays_here};
+use crate::plugins::grants::Passage;
+use crate::remote::handlers::Caller;
 use crate::{resolve, views};
 
 /// Frames waiting to be written; a client that stops reading eventually stalls its senders.
@@ -52,12 +55,18 @@ pub(crate) async fn serve(
     daemon: Arc<Daemon>,
     framed: Framed<IpcStream, FrameCodec>,
     first: Request,
-    client: ClientKind,
-    client_version: String,
+    hello: Hello,
+    origin: &Origin,
 ) {
-    let client_version: Arc<str> = client_version.into();
+    let client = hello.client;
+    let client_version: Arc<str> = hello.version.into();
     let chat = Arc::new(crate::chat::handlers::ChatConnection::new(client));
-    let connection = ConnectionId::next();
+    let is_local = origin.is_local();
+    let caller = Caller {
+        client,
+        connection: ConnectionId::next(),
+        is_local,
+    };
     let mut gui_client = None;
     let (mut sink, mut frames) = framed.split();
     let (outbox, mut queue) = mpsc::channel::<Frame>(OUTBOX_DEPTH);
@@ -102,15 +111,24 @@ pub(crate) async fn serve(
                 }
             }
         };
+        match origin.passage(&request) {
+            Passage::Open => {}
+            Passage::Refused(error) => {
+                send(&outbox, &Response::new(request.id, Err(error))).await;
+                continue;
+            }
+            Passage::Over => break,
+        }
         if request.method == method::EventsSubscribe::NAME {
             if let Some(previous) = subscription.take() {
                 previous.abort();
             }
-            // Counted before the reply, so a sign-in right after it does not open the app.
-            if client == ClientKind::Gui && gui_client.is_none() {
+            // Counted before the reply, so a sign-in right after it does not open the app. A
+            // window on another computer shows nothing to whoever sits at this one.
+            if client == ClientKind::Gui && is_local && gui_client.is_none() {
                 gui_client = Some(daemon.logins.gui_client());
             }
-            subscription = subscribe(&daemon, request, outbox.clone()).await;
+            subscription = subscribe(&daemon, request, outbox.clone(), is_local).await;
             if subscription.is_none() {
                 gui_client = None;
             }
@@ -121,7 +139,7 @@ pub(crate) async fn serve(
             send(&outbox, &Response::new(request.id, Err(error))).await;
             continue;
         }
-        let Ok(permit) = Arc::clone(&in_flight).acquire_owned().await else {
+        let Some(permit) = room(&in_flight, origin).await else {
             break;
         };
         let daemon = Arc::clone(&daemon);
@@ -130,8 +148,7 @@ pub(crate) async fn serve(
         let chat = Arc::clone(&chat);
         tokio::spawn(async move {
             let is_shutdown = request.method == method::SystemShutdown::NAME;
-            let response =
-                dispatch(&daemon, request, client, connection, &client_version, &chat).await;
+            let response = dispatch(&daemon, request, caller, &client_version, &chat).await;
             let is_accepted = matches!(response.body, ResponseBody::Result(_));
             send(&outbox, &response).await;
             if is_shutdown && is_accepted {
@@ -145,18 +162,44 @@ pub(crate) async fn serve(
         subscription.abort();
     }
     drop(outbox);
+    if !is_local {
+        // Gone or cut off, it reads no more of what its last requests still answer.
+        writer.abort();
+    }
     let _ = writer.await;
 }
 
-/// Sends a snapshot (and a one-time crash notice), answers the request, then forwards events
-/// until the connection ends.
-async fn subscribe(daemon: &Arc<Daemon>, request: Request, outbox: Outbox) -> Option<AbortHandle> {
+/// Waits until the connection may carry out one more request; `None` when the client is not to
+/// be served any more. The requests before it can take long, and a granted session may have
+/// ended meanwhile.
+pub(crate) async fn room(
+    in_flight: &Arc<Semaphore>,
+    origin: &Origin,
+) -> Option<OwnedSemaphorePermit> {
+    let permit = Arc::clone(in_flight).acquire_owned().await.ok()?;
+    origin.goes_on().then_some(permit)
+}
+
+/// Sends a snapshot (and, to this computer's own clients, a one-time crash notice), answers the
+/// request, then forwards events until the connection ends.
+async fn subscribe(
+    daemon: &Arc<Daemon>,
+    request: Request,
+    outbox: Outbox,
+    is_local: bool,
+) -> Option<AbortHandle> {
     let id = request.id;
     let receiver = daemon.events.subscribe();
-    match start_subscription(daemon, request, &outbox).await {
+    match start_subscription(daemon, request, &outbox, is_local).await {
         Ok(filter) => {
             send(&outbox, &Response::new(id, Ok(Value::Null))).await;
-            let task = tokio::spawn(forward(Arc::clone(daemon), receiver, filter, outbox));
+            let task = tokio::spawn(forward(
+                Arc::clone(daemon),
+                receiver,
+                filter,
+                outbox,
+                is_local,
+            ));
             Some(task.abort_handle())
         }
         Err(error) => {
@@ -170,6 +213,7 @@ async fn start_subscription(
     daemon: &Daemon,
     request: Request,
     outbox: &Outbox,
+    is_local: bool,
 ) -> Result<Option<cm_model::InstanceId>, ApiError> {
     let params: SubscribeParams = serde_json::from_value(request.params)
         .map_err(|error| ApiError::invalid_request(format!("invalid parameters: {error}")))?;
@@ -179,6 +223,10 @@ async fn start_subscription(
     };
     let snapshot = views::snapshot(daemon, filter).await?;
     send(outbox, &Event::Snapshot(Box::new(snapshot))).await;
+    if !is_local {
+        // What is said once is said to the person here.
+        return Ok(filter);
+    }
     if daemon.take_crash_notice() {
         send(
             outbox,
@@ -201,6 +249,7 @@ async fn forward(
     mut events: broadcast::Receiver<Event>,
     filter: Option<cm_model::InstanceId>,
     outbox: Outbox,
+    is_local: bool,
 ) {
     loop {
         let event = match events.recv().await {
@@ -221,7 +270,7 @@ async fn forward(
             (filter, event.instance()),
             (Some(wanted), Some(about)) if wanted != about
         );
-        if is_other_account {
+        if is_other_account || (!is_local && stays_here(&event)) {
             continue;
         }
         if !send(&outbox, &event).await {

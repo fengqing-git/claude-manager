@@ -3,6 +3,7 @@
     "valid/app-rust-full.json",
     "valid/account-typescript.json",
     "valid/native-sample.json",
+    "valid/native-official-scopes.json",
     "valid/names-every-language.json",
     "valid/names-one-language.json"
   ],
@@ -175,6 +176,28 @@
         {
           "code": "not_json",
           "path": ""
+        }
+      ]
+    },
+    "invalid/official-scope-not-native.json": {
+      "schema": true,
+      "problems": [
+        {
+          "code": "scope_not_allowed",
+          "path": "/permissions/0/scope"
+        },
+        {
+          "code": "scope_not_allowed",
+          "path": "/permissions/2/scope"
+        }
+      ]
+    },
+    "invalid/official-scope-old-app.json": {
+      "schema": false,
+      "problems": [
+        {
+          "code": "min_app_too_low",
+          "path": "/minApp"
         }
       ]
     },

@@ -26,6 +26,7 @@ export const REFUSALS: readonly Refusal[] = [
   'depth',
   'repo',
   'closed',
+  'chatLimit',
 ];
 
 /** What a start card asks, and what became of it once answered. */
@@ -40,6 +41,16 @@ export interface StartAsk {
   session: string | null;
   /** Why it did not start; `unknown` for a reason this app has no words for. */
   refusal: Refusal | 'unknown' | null;
+  /** With `chatLimit`: how many of the person's conversations are kept at most. */
+  limit: number | null;
+}
+
+function refusalOf(refusal: unknown, limit: number | null): StartAsk['refusal'] {
+  if (refusal === undefined || refusal === null) return null;
+  const known = REFUSALS.find((each) => each === refusal);
+  // Its words need the number.
+  if (known === 'chatLimit' && limit === null) return 'unknown';
+  return known ?? 'unknown';
 }
 
 /** A start card's input as the projection gives it (`viewer/toCard.ts`); null for another. */
@@ -47,16 +58,18 @@ export function startAskOf(input: unknown): StartAsk | null {
   if (!isRecord(input)) return null;
   const { title, prompt, folder, session, refusal } = input;
   if (typeof title !== 'string' || typeof prompt !== 'string') return null;
+  const limit =
+    typeof input.limit === 'number' && Number.isSafeInteger(input.limit) && input.limit > 0
+      ? input.limit
+      : null;
   return {
     title,
     prompt,
     folder: typeof folder === 'string' && folder !== '' ? folder : null,
     worktree: input.worktree === true,
     session: isSessionId(session) ? session : null,
-    refusal:
-      refusal === undefined || refusal === null
-        ? null
-        : (REFUSALS.find((known) => known === refusal) ?? 'unknown'),
+    refusal: refusalOf(refusal, limit),
+    limit,
   };
 }
 

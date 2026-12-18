@@ -30,12 +30,17 @@ impl View {
             at,
             tasks,
             watches,
+            // A phone shows a member's wait on its task's row.
+            waits: _,
             jobs,
             asks,
             answered,
             merged,
             notes,
             planned,
+            // The board is not on the phone yet (`docs/crew-board.md`, 第二期).
+            threads: _,
+            decisions: _,
         } = page;
         let places = match self.crew.goal_view(goal) {
             Ok(found) => self.places_of_goal(&found.project, &found.folder),

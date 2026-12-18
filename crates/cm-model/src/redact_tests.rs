@@ -140,6 +140,136 @@ fn home_folders_and_other_users_are_hidden() {
     );
 }
 
+fn with_homes(homes: &[&str]) -> Scrubber {
+    let homes = homes.iter().map(|home| (*home).to_owned()).collect();
+    Scrubber::new(
+        &Known {
+            homes,
+            ..Known::default()
+        },
+        LOG_LINE_CHARS,
+    )
+}
+
+#[test]
+fn a_windows_home_is_hidden_however_it_is_written() {
+    let scrubber = with_homes(&[r"C:\Users\Jane Doe\"]);
+    for (input, expected) in [
+        (r"open C:\Users\Jane Doe\AppData\x", r"open ~\AppData\x"),
+        // JSON and debug output double each backslash, and double them again when nested.
+        (
+            r#""dir": "C:\\Users\\Jane Doe\\.local\\bin""#,
+            r#""dir": "~\\.local\\bin""#,
+        ),
+        (r#""C:\\\\Users\\\\Jane Doe\\\\x""#, r#""~\\\\x""#),
+        ("C:/Users/Jane Doe/x", "~/x"),
+        (r"c:\USERS\jane doe\x", r"~\x"),
+        (r"\\?\C:\Users\Jane Doe\x", r"\\?\~\x"),
+        (r#""\\\\?\\C:\\Users\\Jane Doe\\x""#, r#""\\\\?\\~\\x""#),
+        // As Linux sees it.
+        ("cd /mnt/cm-host/c/Users/Jane Doe/project", "cd ~/project"),
+    ] {
+        let mut counts = Counts::default();
+        assert_eq!(scrubber.line(input, &mut counts), expected, "{input}");
+        assert_eq!(counts.total(), 0, "{input}");
+    }
+}
+
+#[test]
+fn other_users_are_hidden_however_their_folders_are_written() {
+    for (input, expected) in [
+        (
+            r#"{"dir": "C:\\Users\\someone"}"#,
+            r#"{"dir": "C:\\Users\\<user>"}"#,
+        ),
+        (
+            r#""C:\\\\Users\\\\someone\\\\x""#,
+            r#""C:\\\\Users\\\\<user>\\\\x""#,
+        ),
+        (r"d:\users\someone\x", r"d:\users\<user>\x"),
+        ("C:/Users/someone/x", "C:/Users/<user>/x"),
+        (r"\\?\C:\Users\someone\x", r"\\?\C:\Users\<user>\x"),
+        (
+            r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\Users\someone\vm",
+            r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\Users\<user>\vm",
+        ),
+        (
+            "/mnt/cm-host/d/Users/someone/x",
+            "/mnt/cm-host/d/Users/<user>/x",
+        ),
+        (
+            r"\\wsl.localhost\Ubuntu\home\someone\x",
+            r"\\wsl.localhost\Ubuntu\home\<user>\x",
+        ),
+        // Apple's crash reports write `\/` for a slash.
+        (
+            r#""path" : "\/Users\/someone\/Library""#,
+            r#""path" : "\/Users\/<user>\/Library""#,
+        ),
+    ] {
+        let (output, counts) = clean(&format!("{input}\n"));
+        assert_eq!(output, format!("{expected}\n"), "{input}");
+        assert_eq!(counts.0[&Mask::UserPath], 1, "{input}");
+    }
+}
+
+#[test]
+fn a_windows_system_check_names_nobody() {
+    let doctor = r#"[
+  {
+    "id": "data_dir",
+    "status": "error",
+    "outcome": "insecure",
+    "params": {
+      "mode": "ACL",
+      "path": "C:\\Users\\Jane Doe\\AppData\\Local\\Claude Manager"
+    },
+    "fix": null
+  },
+  {
+    "id": "shortcuts",
+    "status": "ok",
+    "outcome": "ok",
+    "params": {
+      "dir": "C:\\Users\\Jane Doe\\.local\\bin"
+    },
+    "fix": null
+  },
+  {
+    "id": "shortcuts_path",
+    "status": "warning",
+    "outcome": "not_on_path",
+    "params": {
+      "dir": "C:\\Users\\Jane Doe\\.local\\bin"
+    },
+    "fix": "cm shortcuts install --add-to-path"
+  }
+]
+"#;
+    let mut counts = Counts::default();
+    let output = text(&with_homes(&[r"C:\Users\Jane Doe"]), doctor, &mut counts);
+    assert!(
+        !output.contains("Jane") && !output.contains("Doe"),
+        "{output}"
+    );
+    let checks: serde_json::Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(
+        checks[0]["params"]["path"],
+        r"~\AppData\Local\Claude Manager"
+    );
+    assert_eq!(checks[1]["params"]["dir"], r"~\.local\bin");
+    assert_eq!(checks[2]["fix"], "cm shortcuts install --add-to-path");
+}
+
+#[test]
+fn a_root_for_a_home_masks_nothing() {
+    let line = r"C:\Windows\x /tmp/x";
+    assert_eq!(
+        with_homes(&["/", r"C:\"]).line(line, &mut Counts::default()),
+        line
+    );
+}
+
 #[test]
 fn gift_card_keys_and_private_keys_go() {
     let (output, counts) = clean(concat!(

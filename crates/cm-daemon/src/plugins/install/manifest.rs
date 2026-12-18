@@ -5,15 +5,17 @@
 //! of the package.
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 use std::path::Path;
 
 use cm_model::Language;
-use cm_proto::{ApiError, PluginKind, PluginPlace, PluginPlacement};
+use cm_proto::{ApiError, FloatingCorner, PluginKind, PluginPlace, PluginPlacement};
 use serde::Deserialize;
 
 use super::checks::{WASM_TARGET, invalid};
 use super::names::is_package_path;
 use crate::app_store::{PackageDocument, Whys, plugin_name};
+use crate::plugins::windows::FloatingPage;
 
 pub(crate) const MANIFEST: &str = "cm-plugin.json";
 /// A WebAssembly plugin's component in its package.
@@ -78,6 +80,28 @@ pub(crate) struct Placement {
     pub(crate) place: PluginPlace,
     pub(crate) entry: String,
     pub(crate) title: Texts,
+    /// Shown in a small window above all others instead of an ordinary one.
+    #[serde(default)]
+    pub(crate) floating: Option<Floating>,
+}
+
+/// The size of the page alone, and where its window goes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct Floating {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    #[serde(default)]
+    pub(crate) corner: FloatingCorner,
+}
+
+impl Floating {
+    /// What the store lets a manifest say.
+    const WIDTHS: RangeInclusive<u32> = 240..=640;
+    const HEIGHTS: RangeInclusive<u32> = 80..=480;
+
+    fn fits(&self) -> bool {
+        Self::WIDTHS.contains(&self.width) && Self::HEIGHTS.contains(&self.height)
+    }
 }
 
 /// The files an account-level plugin gives its accounts' Claude, as the manifest names them;
@@ -146,6 +170,13 @@ impl Manifest {
                 return Err(invalid("manifest", "a page is not under ui/"));
             }
             named.push(placement.entry.clone());
+            let is_odd = placement
+                .floating
+                .as_ref()
+                .is_some_and(|floating| placement.place != PluginPlace::Window || !floating.fits());
+            if is_odd {
+                return Err(invalid("manifest", "a page can't float that way"));
+            }
         }
         named.extend(self.account_files());
         if document.native {
@@ -190,8 +221,28 @@ impl Manifest {
             .collect()
     }
 
-    /// Its pages, titled in `language`.
-    pub(crate) fn placements_in(&self, language: Language) -> Vec<PluginPlacement> {
+    pub(crate) fn floating_pages(&self) -> Vec<FloatingPage> {
+        self.placements()
+            .iter()
+            .filter_map(|placement| {
+                let floating = placement.floating.as_ref()?;
+                Some(FloatingPage {
+                    id: placement.id.clone(),
+                    titles: placement.title.clone(),
+                    width: floating.width,
+                    height: floating.height,
+                    corner: floating.corner,
+                })
+            })
+            .collect()
+    }
+
+    /// Its pages, titled in `language`; none floats unless the plugin `may_float`.
+    pub(crate) fn placements_in(
+        &self,
+        language: Language,
+        may_float: bool,
+    ) -> Vec<PluginPlacement> {
         self.placements()
             .iter()
             .map(|placement| PluginPlacement {
@@ -201,6 +252,7 @@ impl Manifest {
                 title: pick(&placement.title, language)
                     .unwrap_or(&placement.id)
                     .to_owned(),
+                floating: may_float && placement.floating.is_some(),
             })
             .collect()
     }

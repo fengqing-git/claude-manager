@@ -15,12 +15,15 @@ use tauri::{
 };
 
 use super::address::is_slug;
+use crate::linked_window::is_window_id;
 use crate::{browser_chrome, window};
 
-/// Labels are this, the slug, `:` and the page; the capability `plugin-window` grants windows
-/// named so.
+/// Labels are this, the slug, `:` and the page; after them, for a floating window, [`FLOATING`]
+/// and its id, so that one opened again never meets what is left of the one before. The
+/// capability `plugin-window` grants windows named so.
 pub(crate) const LABEL_PREFIX: &str = "plugin-";
-const PAGE: &str = "plugin.html";
+const FLOATING: &str = ":floating-";
+pub(super) const PAGE: &str = "plugin.html";
 /// A window's size when it first opens, and the least it can be made.
 const SIZE: (f64, f64) = (900.0, 640.0);
 const MIN_SIZE: (f64, f64) = (360.0, 280.0);
@@ -37,21 +40,26 @@ pub(crate) struct WindowPage {
     pub(crate) page: String,
     /// The window's title, in the app's language: other people's words, shown as text.
     pub(crate) title: String,
-    /// Asked for by an official native plugin; this version has no floating windows, so the
-    /// page opens in an ordinary one.
-    #[serde(default)]
-    pub(crate) floating: bool,
+    /// The id of the small window above all others it shows in (`floating`), which the daemon
+    /// asks for and no page does.
+    #[serde(skip)]
+    pub(crate) floating: Option<String>,
 }
 
 impl WindowPage {
     pub(crate) fn label(&self) -> String {
-        format!("{LABEL_PREFIX}{}:{}", self.slug, self.page)
+        let page = format!("{LABEL_PREFIX}{}:{}", self.slug, self.page);
+        match &self.floating {
+            Some(id) => format!("{page}{FLOATING}{id}"),
+            None => page,
+        }
     }
 
-    fn check(&self) -> Result<(), ApiError> {
+    pub(super) fn check(&self) -> Result<(), ApiError> {
         let is_valid = is_plugin_id(&self.plugin)
             && is_slug(&self.slug)
             && is_page_id(&self.page)
+            && self.floating.as_deref().is_none_or(is_window_id)
             && !self.title.trim().is_empty();
         if is_valid {
             Ok(())
@@ -71,8 +79,24 @@ impl WindowPage {
 
 /// The slug and page a plugin window's label names.
 pub(crate) fn parse_label(label: &str) -> Option<(&str, &str)> {
+    let (slug, page, _) = label_parts(label)?;
+    Some((slug, page))
+}
+
+/// Whether the window `label` is a plugin's floating one.
+pub(crate) fn is_floating(label: &str) -> bool {
+    label_parts(label).is_some_and(|(_, _, id)| id.is_some())
+}
+
+/// The slug and page, and a floating window's id.
+fn label_parts(label: &str) -> Option<(&str, &str, Option<&str>)> {
     let (slug, page) = label.strip_prefix(LABEL_PREFIX)?.split_once(':')?;
-    (is_slug(slug) && is_page_id(page)).then_some((slug, page))
+    let (page, id) = match page.split_once(FLOATING) {
+        Some((page, id)) => (page, Some(id)),
+        None => (page, None),
+    };
+    let is_valid = is_slug(slug) && is_page_id(page) && id.is_none_or(is_window_id);
+    is_valid.then_some((slug, page, id))
 }
 
 /// Whether the window `label` may show `slug`'s pages: the main window any plugin's, a plugin
@@ -167,6 +191,11 @@ impl PluginWindows {
             return;
         }
         for label in self.labels() {
+            // On macOS a window's theme is the whole app's, and the floating ones are glass that
+            // follows the system's (`floating`).
+            if cfg!(target_os = "macos") && is_floating(&label) {
+                continue;
+            }
             if let Some(window) = app.get_webview_window(&label) {
                 let _ = window.set_theme(theme(Some(appearance)));
             }
@@ -205,9 +234,13 @@ impl PluginWindows {
         }
     }
 
-    /// Closes every plugin window: nothing of a plugin stays on screen once its person left.
+    /// Closes every plugin window: nothing of a plugin stays on screen once its person left. The
+    /// floating ones go as the daemon stops their plugins (`floating`).
     pub(crate) fn close_all<R: Runtime>(&self, app: &AppHandle<R>) {
         for label in self.labels() {
+            if is_floating(&label) {
+                continue;
+            }
             if let Some(window) = app.get_webview_window(&label) {
                 let _ = window.destroy();
             }
@@ -243,8 +276,16 @@ impl PluginWindows {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Light or dark, as the app shows itself: the main window follows the system for `system`.
+    #[cfg(not(target_os = "macos"))]
+    pub(super) fn shown_theme<R: Runtime>(&self, app: &AppHandle<R>) -> Theme {
+        theme(self.appearance())
+            .or_else(|| window::main_window(app).and_then(|main| main.theme().ok()))
+            .unwrap_or(Theme::Light)
+    }
+
     /// Keeps `page`'s window, and its feed when it is open already.
-    fn insert(&self, page: WindowPage) {
+    pub(super) fn insert(&self, page: WindowPage) {
         let label = page.label();
         let mut open = self.lock();
         match open.get_mut(&label) {
@@ -255,7 +296,7 @@ impl PluginWindows {
         }
     }
 
-    fn forget(&self, label: &str) {
+    pub(super) fn forget(&self, label: &str) {
         self.lock().remove(label);
     }
 
@@ -303,7 +344,7 @@ fn title_in(plugins: &InstalledPlugins, page: &WindowPage) -> Option<String> {
 }
 
 /// A window's own theme for the app's appearance; none follows the system's.
-fn theme(appearance: Option<Appearance>) -> Option<Theme> {
+pub(crate) fn theme(appearance: Option<Appearance>) -> Option<Theme> {
     match appearance? {
         Appearance::Light => Some(Theme::Light),
         Appearance::Dark => Some(Theme::Dark),
@@ -324,9 +365,6 @@ pub(crate) fn open(app: &AppHandle<Wry>, page: WindowPage) -> Result<(), ApiErro
         let _ = existing.show();
         let _ = existing.set_focus();
         return Ok(());
-    }
-    if page.floating {
-        tracing::debug!(window = %label, "floating plugin windows come later; opening an ordinary one");
     }
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(PAGE.into()))
         .title(page.title())
@@ -358,6 +396,10 @@ mod tests {
     use super::*;
 
     const ID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const FLOATING_LABEL: &str =
+        "plugin-weather:forecast:floating-c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60";
+    /// What the window's own page reads from its label too, whose tests run this list as well.
+    const LABELS: &str = include_str!("../../../src/features/plugins/frame/window/labels.json");
 
     fn page() -> WindowPage {
         WindowPage {
@@ -365,29 +407,46 @@ mod tests {
             slug: "weather".to_owned(),
             page: "forecast".to_owned(),
             title: "Forecast".to_owned(),
-            floating: false,
+            floating: None,
         }
     }
 
     #[test]
-    fn labels_name_the_plugin_and_the_page() {
-        assert_eq!(page().label(), "plugin-weather:forecast");
-        assert_eq!(
-            parse_label("plugin-weather:forecast"),
-            Some(("weather", "forecast"))
-        );
-        for label in [
-            "plugin-weather",
-            "plugin-weather:",
-            "plugin-:forecast",
-            "plugin-Weather:forecast",
-            "plugin-weather:Forecast",
-            "plugin-weather:forecast:x",
-            "plugin-weather:9lives",
-            "desktop-weather:forecast",
-            "main",
-        ] {
+    fn labels_name_the_plugin_and_the_page_as_the_windows_own_page_reads_them() {
+        #[derive(Debug, PartialEq, Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Read {
+            slug: String,
+            page: String,
+            is_floating: bool,
+        }
+        #[derive(Deserialize)]
+        struct Labels {
+            windows: HashMap<String, Read>,
+            others: Vec<String>,
+        }
+        let labels: Labels = serde_json::from_str(LABELS).unwrap();
+        for (label, expected) in &labels.windows {
+            let (slug, page) = parse_label(label).unwrap_or_else(|| panic!("{label}"));
+            let read = Read {
+                slug: slug.to_owned(),
+                page: page.to_owned(),
+                is_floating: is_floating(label),
+            };
+            assert_eq!(read, *expected, "{label}");
+        }
+        for label in &labels.others {
             assert_eq!(parse_label(label), None, "{label}");
+            assert!(!is_floating(label), "{label}");
+        }
+
+        let floating = WindowPage {
+            floating: Some("c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60".into()),
+            ..page()
+        };
+        assert_eq!(floating.label(), FLOATING_LABEL);
+        for given in [page().label(), floating.label()] {
+            assert!(labels.windows.contains_key(&given), "{given}");
         }
     }
 
@@ -396,6 +455,7 @@ mod tests {
         assert!(may_show("main", "weather"));
         assert!(may_show("main", "notes"));
         assert!(may_show("plugin-weather:forecast", "weather"));
+        assert!(may_show(FLOATING_LABEL, "weather"));
         assert!(!may_show("plugin-weather:forecast", "notes"));
         assert!(!may_show("desktop-1", "weather"));
         assert!(!may_show("settings", "weather"));
@@ -427,6 +487,10 @@ mod tests {
             },
             WindowPage {
                 title: "  ".into(),
+                ..page()
+            },
+            WindowPage {
+                floating: Some("7 or so".into()),
                 ..page()
             },
         ] {
@@ -555,16 +619,18 @@ mod tests {
             "slug": "weather",
             "page": "forecast",
             "title": "Forecast",
-            "floating": true,
         }))
         .unwrap();
-        assert!(page.floating);
-        assert!(
-            serde_json::from_value::<WindowPage>(serde_json::json!({
-                "plugin": ID, "slug": "weather", "page": "forecast", "title": "x", "label": "main",
-            }))
-            .is_err(),
-            "no field picks the label"
-        );
+        assert_eq!(page.floating, None);
+        for field in ["label", "floating"] {
+            let mut picky = serde_json::json!({
+                "plugin": ID, "slug": "weather", "page": "forecast", "title": "x",
+            });
+            picky[field] = "c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60".into();
+            assert!(
+                serde_json::from_value::<WindowPage>(picky).is_err(),
+                "no field picks the label"
+            );
+        }
     }
 }

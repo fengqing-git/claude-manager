@@ -71,6 +71,8 @@
     "allow-desktop-dismiss",
     "allow-desktop-close",
     "allow-desktop-statuses",
+    "allow-linked-window-info",
+    "allow-linked-window-end",
     "allow-plugin-frame-url",
     "allow-plugin-window-open",
     "allow-voice-toggle",

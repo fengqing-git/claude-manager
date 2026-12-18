@@ -234,6 +234,13 @@ macro_rules! events {
             }
         }
 
+        /// `event`'s name on the daemon's socket, such as `instance.changed`.
+        pub fn event_name(event: &Event) -> &'static str {
+            match event {
+                $(Event::$variant $(($payload))? => $name,)+
+            }
+        }
+
         /// Every event, in the order of [`Event`].
         pub fn exposed_events() -> &'static [ExposedEvent] {
             const EVENTS: &[ExposedEvent] = &[$(ExposedEvent {
@@ -287,6 +294,7 @@ events! {
     CrewWatch(_) "crew.watch": plugin(CrewRead, "crew.watch");
     CrewJob(_) "crew.job": never;
     CrewInbox(_) "crew.inbox": plugin(CrewRead, "crew.inbox");
+    CrewBoard(_) "crew.board": never;
     SshServersChanged(_) "sshServer.changed": plugin(Ssh, "sshServers.changed");
     DeliveryChanged(_) "delivery.changed": plugin(AccountsRead, "delivery.changed");
     AccountArchiveProgress(_) "account.archive.progress": never;
@@ -304,7 +312,9 @@ events! {
     PluginProgress(_) "plugin.progress": never;
     PluginUiMessage(_) "plugin.uiMessage": never;
     PluginUiOpen(_) "plugin.uiOpen": never;
+    PluginWindowsChanged(_) "plugin.windowsChanged": never;
     PluginNotified(_) "plugin.notified": never;
+    PluginGrantsChanged(_) "plugin.grantsChanged": never;
     PluginDevChanged(_) "plugin.devChanged": never;
     VoicePartial(_) "voice.partial": never;
     VoicePolishing(_) "voice.polishing": never;

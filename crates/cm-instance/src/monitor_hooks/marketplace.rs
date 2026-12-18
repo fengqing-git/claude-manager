@@ -42,7 +42,7 @@ macro_rules! plugin_files {
 }
 
 /// The plugin as the app ships it, every file a session runs: a test holds this to the folder.
-pub(crate) const PLUGIN_FILES: [(&str, &str); 24] = plugin_files![
+pub(crate) const PLUGIN_FILES: [(&str, &str); 25] = plugin_files![
     ".claude-plugin/plugin.json",
     "hooks/announcements.ts",
     "hooks/approvals.ts",
@@ -66,6 +66,7 @@ pub(crate) const PLUGIN_FILES: [(&str, &str); 24] = plugin_files![
     "hooks/sessions.ts",
     "hooks/suggest.ts",
     "hooks/tasks.ts",
+    "hooks/tools.ts",
     "hooks/worktree.ts",
 ];
 

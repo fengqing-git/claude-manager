@@ -5,7 +5,7 @@ mod common;
 use cm_chat_proto::{
     Card, CardAnswer, CardAsk, CardState, OptionKind, OptionScope, Overruled, PermissionDecision,
     PermissionModeId, PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption,
-    ViewerKind, ViewerRef,
+    SubSessionRefusal, ViewerKind, ViewerRef,
 };
 use common::{AT, at, pins};
 use serde_json::{Value, json};
@@ -102,8 +102,22 @@ fn pins_each_ask() {
             is_worktree: false,
             session: None,
             refusal: None,
+            limit: None,
         },
         json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green" }),
+    );
+    pins(
+        &CardAsk::SubSession {
+            title: "Fix CI".to_owned(),
+            prompt: "Make CI green".to_owned(),
+            folder: None,
+            is_worktree: false,
+            session: None,
+            refusal: Some(SubSessionRefusal::ChatLimit),
+            limit: Some(32),
+        },
+        json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green",
+            "refusal": "chatLimit", "limit": 32 }),
     );
 }
 
@@ -308,6 +322,7 @@ fn leaves_to_the_desktop_a_card_beyond_the_phone_limits() {
         is_worktree: false,
         session: None,
         refusal: None,
+        limit: None,
     };
     assert!(
         sub.is_answerable_away(),
@@ -335,5 +350,62 @@ fn an_expired_card_reads_as_handed_to_the_terminal_on_either_side() {
     assert_eq!(
         serde_json::from_value::<CardState>(json!({ "state": "inTerminal" })).unwrap(),
         CardState::InTerminal { is_expired: false }
+    );
+}
+
+/// A side from before `chatLimit` reads it as a refusal it has no words for, and passes over
+/// `limit`: the card still reads, as refused.
+#[test]
+fn a_refusal_for_the_kept_conversations_reads_as_unknown_on_an_older_side() {
+    #[derive(Debug, PartialEq, serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    enum Before {
+        Invalid,
+        Folder,
+        Limit,
+        Account,
+        Busy,
+        Rate,
+        Depth,
+        Repo,
+        Closed,
+        #[serde(other)]
+        Unknown,
+    }
+    #[derive(Debug, PartialEq, serde::Deserialize)]
+    #[serde(
+        tag = "kind",
+        rename_all = "camelCase",
+        rename_all_fields = "camelCase"
+    )]
+    enum BeforeAsk {
+        SubSession {
+            title: String,
+            #[serde(default)]
+            refusal: Option<Before>,
+        },
+        #[serde(other)]
+        Unknown,
+    }
+    let refused = serde_json::to_value(CardAsk::SubSession {
+        title: "Fix CI".to_owned(),
+        prompt: String::new(),
+        folder: None,
+        is_worktree: false,
+        session: None,
+        refusal: Some(SubSessionRefusal::ChatLimit),
+        limit: Some(32),
+    })
+    .unwrap();
+    assert_eq!(
+        serde_json::from_value::<BeforeAsk>(refused).unwrap(),
+        BeforeAsk::SubSession {
+            title: "Fix CI".to_owned(),
+            refusal: Some(Before::Unknown),
+        }
+    );
+    assert_eq!(
+        serde_json::from_value::<SubSessionRefusal>(json!("aNewerOne")).unwrap(),
+        SubSessionRefusal::Unknown
     );
 }

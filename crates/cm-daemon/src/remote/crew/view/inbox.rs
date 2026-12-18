@@ -91,6 +91,8 @@ impl View {
             due,
             summary,
             passed_on,
+            script: _,
+            rule: _,
         } = item;
         let places = self.places_of_item(project, task.as_deref());
         let most = match kind {
@@ -102,9 +104,15 @@ impl View {
             local::CrewInboxKind::Approval | local::CrewInboxKind::HandIn
         );
         let is_approval = *kind == local::CrewInboxKind::Approval;
+        let kind = words::inbox_kind(*kind);
         phone::CrewInboxItem {
             key: name_of(key),
-            kind: words::inbox_kind(*kind),
+            // A phone without `crew4` reads a board thread as a kind it does not know.
+            kind: if self.crew4 {
+                kind
+            } else {
+                kind.for_crew3_phone()
+            },
             goal: goal.clone(),
             task: task.clone(),
             title: title
@@ -177,6 +185,7 @@ impl View {
             waiting: entries(waiting),
             boss: boss
                 .iter()
+                .filter(|item| shows_on_phones(item))
                 .map(|item| self.inbox_item(project, item))
                 .collect(),
             quota: quotas
@@ -191,6 +200,11 @@ impl View {
             next: None,
         }
     }
+}
+
+/// A rule 駕駛員 proposes is confirmed at the computer only: phones are not shown it.
+pub(crate) fn shows_on_phones(item: &local::CrewInboxItem) -> bool {
+    item.kind != local::CrewInboxKind::Rule
 }
 
 /// Normal is left out.

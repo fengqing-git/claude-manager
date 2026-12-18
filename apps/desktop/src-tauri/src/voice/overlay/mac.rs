@@ -1,10 +1,5 @@
-//! macOS: where the focus is, and ordering the capsule in front without activating the app.
-//! tao's `show` calls `makeKeyAndOrderFront:`, which orders an inactive app's window behind the
-//! active app's, and its `set_position` converts physical pixels by the scale of the screen the
-//! window is on now, not the one it goes to; the frame is set here in points instead.
-//!
-//! Coordinates are Quartz's: points from the main display's top left, y downwards, as the
-//! Accessibility API, the window list and `CGEvent` give them.
+//! macOS: where the focus is. Coordinates are Quartz's: points from the main display's top
+//! left, y downwards, as the Accessibility API and the window list give them.
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
@@ -12,14 +7,12 @@ use std::ptr::NonNull;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior, NSWorkspace};
+use objc2_app_kit::NSWorkspace;
 use objc2_application_services::{AXError, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFString, CFType, CGPoint, CGSize};
-use objc2_core_graphics::CGEvent;
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString};
-use tauri::WebviewWindow;
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
 
-use super::place::{Point, Rect};
+use crate::on_top::geometry::{Point, Rect};
 
 /// An app that does not answer would hold each Accessibility call for six seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.25;
@@ -54,52 +47,6 @@ pub(super) fn focus_point() -> Option<Point> {
         // window server still knows the app's frontmost window.
         Err(()) => front_window_frame(pid).map(|frame| frame.centre()),
     }
-}
-
-/// Where the pointer is. Any thread.
-pub(super) fn pointer() -> Option<Point> {
-    let event = CGEvent::new(None)?;
-    let location = CGEvent::location(Some(&event));
-    Some(Point {
-        x: location.x,
-        y: location.y,
-    })
-}
-
-/// On the main thread: the window at `frame`, ordered in front of every app's windows without
-/// activating this one.
-pub(super) fn show_at(window: &WebviewWindow, frame: Rect) {
-    let Ok(pointer) = window.ns_window() else {
-        return;
-    };
-    // SAFETY: tao's NSWindow for this window, alive while `window` is; on the main thread.
-    let ns_window: &NSWindow = unsafe { &*pointer.cast::<NSWindow>() };
-    // Cocoa counts up from the bottom of the main display, the one at Quartz's origin.
-    let main_height = main_display_height(window).unwrap_or(frame.y + frame.height);
-    let cocoa = NSRect::new(
-        NSPoint::new(frame.x, main_height - frame.y - frame.height),
-        NSSize::new(frame.width, frame.height),
-    );
-    ns_window.setFrame_display(cocoa, false);
-    ns_window.setLevel(NSStatusWindowLevel);
-    // Over full-screen apps and on every Space, outside ⌘` cycling.
-    ns_window.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::Stationary
-            | NSWindowCollectionBehavior::IgnoresCycle,
-    );
-    ns_window.setHidesOnDeactivate(false);
-    ns_window.orderFrontRegardless();
-}
-
-/// The height in points of the display at Quartz's origin.
-fn main_display_height(window: &WebviewWindow) -> Option<f64> {
-    let monitors = window.available_monitors().ok()?;
-    monitors
-        .iter()
-        .find(|monitor| monitor.position().x == 0 && monitor.position().y == 0)
-        .map(|monitor| f64::from(monitor.size().height) / monitor.scale_factor())
 }
 
 /// `Ok(None)`: the app answered that no window has its focus.

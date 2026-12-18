@@ -371,7 +371,7 @@ fn absolute_path(path: &str) -> Result<PathBuf, ApiError> {
     }
 }
 
-fn web_url(text: &str) -> Result<Url, ApiError> {
+pub(crate) fn web_url(text: &str) -> Result<Url, ApiError> {
     if text.len() > MAX_URL_BYTES {
         return Err(ApiError::invalid_request("the link is too long"));
     }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { languageTag, resolveLanguage } from '@/i18n';
 import { usePreferences } from '@/ipc/queries';
 import { detectHost, isWindows } from '@/lib/platform';
@@ -11,6 +12,8 @@ export function useAppearance(): void {
   const { data: preferences, isError: hasNoPreferences } = usePreferences();
   const { reduceTransparency } = useUiPreferences();
   const { i18n } = useTranslation();
+  // Its look and language are known before the other computer answers.
+  const linked = useLinkedWindow();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -18,6 +21,11 @@ export function useAppearance(): void {
     // Windows draws no title bar: the page has caption buttons and its own scrollbars there.
     root.dataset.platform = isWindows() ? 'windows' : 'mac';
   }, []);
+
+  const isLinked = linked !== null;
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-linked', isLinked);
+  }, [isLinked]);
 
   // The system can switch to classic scrollbars at any time (a mouse plugged in), so look again
   // whenever the window comes back or changes size.
@@ -35,7 +43,7 @@ export function useAppearance(): void {
     };
   }, []);
 
-  const appearance = preferences?.appearance ?? 'system';
+  const appearance = preferences?.appearance ?? linked?.appearance ?? 'system';
   useEffect(() => {
     const root = document.documentElement;
     if (appearance === 'system') delete root.dataset.theme;
@@ -49,7 +57,8 @@ export function useAppearance(): void {
   }, [reduceTransparency]);
 
   // Without the background service (the startup error screen), the system's language.
-  const languagePreference = preferences?.language ?? (hasNoPreferences ? 'system' : undefined);
+  const languagePreference =
+    preferences?.language ?? linked?.language ?? (hasNoPreferences ? 'system' : undefined);
   useEffect(() => {
     if (!languagePreference) return;
     const language = resolveLanguage(languagePreference, navigator.languages);

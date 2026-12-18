@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Env, Taken, saved_name};
+use super::outside::{self, Route};
+use super::{Env, Taken, bases, saved_name};
 use crate::baseline::Baseline;
 use crate::bytes::{Bytes, sha256};
 use crate::fsops::{self, Contents, Kind, Meta};
@@ -40,30 +41,34 @@ pub(super) fn check_dotgit(env: &mut Env<'_>, path: &Path) -> Found {
     };
     match contents {
         Contents::Other(meta) if meta.kind == Kind::Directory => {
+            outside::forget(env, path);
             env.set(path, Baseline::Absent);
             Found::GitDir(path.to_owned())
         }
         Contents::File { bytes, meta } => {
-            let target = repo::gitfile_target(path, &bytes);
+            let named = repo::gitfile_named(path, &bytes);
             pointer(
                 env,
                 path,
                 &repo,
                 pointer_baseline(false, bytes, meta),
-                target,
+                named,
+                true,
             )
         }
         Contents::Link { target, meta } => {
-            let resolved = repo::link_target(path, &target);
+            let named = repo::link_named(path, &target).unwrap_or_default();
             pointer(
                 env,
                 path,
                 &repo,
                 pointer_baseline(true, target, meta),
-                Some(resolved),
+                Some(named),
+                true,
             )
         }
         Contents::Missing | Contents::TooLarge(_) | Contents::Other(_) => {
+            outside::forget(env, path);
             env.set(path, Baseline::Absent);
             Found::Nothing
         }
@@ -76,13 +81,14 @@ pub(super) fn check_commondir(env: &mut Env<'_>, gitdir: &Path, repo: &Path) -> 
     let path = gitdir.join("commondir");
     let found = match fsops::read(&path, MAX_POINTER) {
         Ok(Contents::File { bytes, meta }) => {
-            let target = repo::commondir_target(gitdir, &bytes);
+            let named = repo::commondir_named(gitdir, &bytes);
             pointer(
                 env,
                 &path,
                 repo,
                 pointer_baseline(false, bytes, meta),
-                target,
+                named,
+                false,
             )
         }
         Ok(Contents::Link { target, meta }) => {
@@ -116,24 +122,41 @@ fn pointer_baseline(is_symlink: bool, target: Vec<u8>, meta: Meta) -> Baseline {
 
 /// A pointer may stay when it is the user's own, or when it leads somewhere inside the
 /// shared folder: whatever is there gets the same checks. One leading out is moved away.
+/// The user's own `.git` file or link leading out stays if the configuration git reads
+/// through it can be read; where it sends git back into shared folders is guarded.
 fn pointer(
     env: &mut Env<'_>,
     path: &Path,
     repo: &Path,
     current: Baseline,
-    target: Option<PathBuf>,
+    named: Option<PathBuf>,
+    is_dotgit: bool,
 ) -> Found {
     let is_own = env.baseline(path) == Some(&current) || !env.is_suspect(path);
-    match &target {
-        Some(target) if !is_own && !paths::is_inside(target, env.folder) => {
-            move_away(env, path, repo, target);
+    let route = named.map(Route::followed);
+    let target = route.as_ref().map(|route| route.leads_to.clone());
+    match target {
+        Some(target) if !paths::is_inside(&target, env.folder) => {
+            if is_own {
+                env.set(path, current);
+                if is_dotgit && let Some(route) = &route {
+                    outside::follow(env, path, repo, route);
+                }
+            } else {
+                move_away(env, path, repo, &target, true);
+            }
             Found::Nothing
         }
-        // Inside, or not something git would follow at all. Only what is inside is
-        // checked: the guard never acts outside the shared folder.
-        _ => {
+        // Inside, or not something git would follow at all.
+        target => {
             env.set(path, current);
-            found(target.filter(|target| paths::is_inside(target, env.folder)))
+            if is_dotgit {
+                outside::forget(env, path);
+                if let Some(gitdir) = &target {
+                    bases::pointed_at(env, gitdir, path);
+                }
+            }
+            found(target)
         }
     }
 }
@@ -154,13 +177,57 @@ pub(super) fn check_symlinked(
         env.set(path, current);
         return paths::is_inside(&resolved, env.folder).then_some(resolved);
     }
-    move_away(env, path, repo, &resolved);
+    move_away(env, path, repo, &resolved, true);
     None
 }
 
-/// Moves a pointer or link away and puts back what the user had there.
-fn move_away(env: &mut Env<'_>, path: &Path, repo: &Path, leads_to: &Path) {
-    let previous = env.baseline(path).cloned();
+/// What stands above a path the guard could not look at.
+pub(super) enum Above {
+    /// Nothing the guard deals with: the path itself could not be looked at.
+    Unknown,
+    /// The user's own link, leading inside the shared folder: where git finds the path.
+    Through(PathBuf),
+    /// A link, dealt with as one in the path's place would be.
+    Handled,
+}
+
+/// Looks for a link in the shared folder where a folder above `path` belongs: git follows
+/// it. As with a link in the place of a configuration file or hooks folder, the user's own
+/// stays and is followed when it leads inside the shared folder; a new or changed one is
+/// moved away and the user's own put back.
+pub(super) fn check_above(env: &mut Env<'_>, path: &Path, repo: &Path) -> Above {
+    let Some(parts) = paths::below(path, env.folder) else {
+        return Above::Unknown;
+    };
+    let mut current = env.folder.to_owned();
+    for (index, part) in parts.iter().enumerate().take(parts.len().saturating_sub(1)) {
+        current.push(part);
+        let meta = match fsops::inspect(&current) {
+            Ok(Some(meta)) if meta.kind == Kind::Directory => continue,
+            Ok(Some(meta)) if meta.kind == Kind::Symlink => meta,
+            _ => return Above::Unknown,
+        };
+        let Ok(Contents::Link { target, .. }) = fsops::read(&current, 0) else {
+            return Above::Unknown;
+        };
+        let rest: PathBuf = parts[index + 1..].iter().collect();
+        return match check_symlinked(env, &current, repo, &target, meta) {
+            Some(resolved) => Above::Through(resolved.join(rest)),
+            None => Above::Handled,
+        };
+    }
+    Above::Unknown
+}
+
+/// Takes a pointer out without putting anything back: the guard cannot read the
+/// configuration git would read through it.
+pub(super) fn take_out(env: &mut Env<'_>, path: &Path, repo: &Path, leads_to: &Path) {
+    move_away(env, path, repo, leads_to, false);
+}
+
+/// Moves a pointer or link away and, if `restore` is set, puts back what the user had there.
+fn move_away(env: &mut Env<'_>, path: &Path, repo: &Path, leads_to: &Path, restore: bool) {
+    let previous = env.baseline(path).cloned().filter(|_| restore);
     let (is_symlink, mode, bytes, target) = match fsops::take(path, MAX_POINTER) {
         Ok(Contents::File { bytes, meta }) => (false, meta.mode, Some(bytes), None),
         Ok(Contents::Link { target, meta }) => (true, meta.mode, None, Some(Bytes(target))),

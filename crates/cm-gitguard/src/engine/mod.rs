@@ -2,6 +2,7 @@
 //! other walks folders (when an account starts or stops, and when events were lost).
 
 mod folders;
+mod released;
 mod saving;
 mod work;
 
@@ -12,20 +13,31 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::blobs::Blobs;
-use crate::global::GlobalPaths;
+use crate::check::Owner;
+use crate::check::outside::{Registry, Route};
+use crate::global::{GlobalPaths, RememberedHooks};
 use crate::item::Report;
 use crate::quarantine::Quarantine;
 use crate::store::{FolderRecord, Store};
 use crate::watch::{Inbox, Wake, Watcher};
 
 pub(crate) use self::folders::{Desired, apply};
+pub(crate) use self::released::Released;
 pub(crate) use self::work::with_env;
 
 /// How long after the last account stops its changes still count as the account's: a VM's
 /// last writes can land just after it is reported stopped.
 const CLOSING_DELAY: Duration = Duration::from_secs(3);
+/// How far a file's change time may fall behind the moment of the change, for times that
+/// round down. An epoch reaches back this far; a folder new to the guard, whose epoch does
+/// not, is given to Linux only this long after its epoch starts.
+pub(crate) const SLACK: Duration = Duration::from_secs(1);
 /// How often changed baselines are written out (less often while writing them fails).
 const SAVE_INTERVAL: Duration = Duration::from_secs(1);
+/// How often configuration and links outside shared folders (read through pointers leading
+/// out of folders, the global configuration, links on paths that configuration names) are
+/// looked at again, while an account can change some folder: no folder's events cover them.
+pub(crate) const OUTSIDE_POLL: Duration = Duration::from_secs(1);
 /// Walks waiting for one folder before they merge into one of the whole folder.
 const MAX_QUEUED_SCANS: usize = 256;
 /// The least time between the end of one walk and the start of the same walk again, when
@@ -41,16 +53,29 @@ pub(crate) struct Core {
     pub(crate) home: PathBuf,
     pub(crate) folders: BTreeMap<PathBuf, Folder>,
     pub(crate) global: GlobalPaths,
+    pub(crate) remembered_hooks: RememberedHooks,
     pub(crate) global_files: Vec<PathBuf>,
+    pub(crate) released: Released,
+    pub(crate) outside: Registry,
 }
 
 pub(crate) struct Folder {
     pub(crate) record: FolderRecord,
     /// Accounts able to change the folder that are running now.
     pub(crate) writers: Vec<String>,
+    /// Some account could change the folder at some point while the guard ran.
+    pub(crate) was_writable: bool,
+    /// Linux must not be given the folder before then: it is new to the guard, which takes
+    /// what was in it until its epoch started as the user's.
+    pub(crate) ready_at: Option<Instant>,
     pub(crate) inbox: Arc<Inbox>,
     pub(crate) watcher: Option<Watcher>,
-    pub(crate) extras: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    pub(crate) extras: BTreeMap<PathBuf, BTreeSet<Owner>>,
+    /// Where each git folder's hooks may run from, as seen while the folder is guarded.
+    pub(crate) hook_bases: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// Where paths in each git folder's configuration led through links outside shared
+    /// folders.
+    pub(crate) routes: BTreeMap<PathBuf, Vec<Route>>,
     /// When the closing check is due, after the last account stopped.
     pub(crate) closing_at: Option<Instant>,
     /// No longer guarded once its closing check is done.
@@ -217,10 +242,15 @@ impl Shared {
 pub(crate) fn run_events(shared: &Shared) {
     let mut seen = 0;
     let mut last_save = Instant::now();
+    let mut last_poll = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
         shared.busy.fetch_add(1, Ordering::SeqCst);
         work::handle_events(shared);
         folders::start_due_closings(shared);
+        if last_poll.elapsed() >= OUTSIDE_POLL {
+            work::poll_outside(shared);
+            last_poll = Instant::now();
+        }
         if last_save.elapsed() >= SAVE_INTERVAL {
             folders::save_due(&mut shared.core());
             last_save = Instant::now();

@@ -4,4 +4,9 @@ export type UpdateCrewGoal = { goal: string, title?: string,
 /**
  * Archiving ends its conversation after the turn under way; its tasks go on.
  */
-isArchived?: boolean, };
+isArchived?: boolean, 
+/**
+ * The local branch its branch starts from; empty: the folder's branch again. Refused once
+ * its branch is made; only the person changes it.
+ */
+base?: string, };

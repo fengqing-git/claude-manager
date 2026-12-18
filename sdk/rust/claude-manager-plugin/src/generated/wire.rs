@@ -332,6 +332,7 @@ impl FromWire for t::ChatNeedTerminal {
         Ok(Self {
             reason: w::field(object, "reason", w::de::<t::AttentionReason>)?,
             is_expired: w::field(object, "isExpired", w::opt(w::de::<bool>))?,
+            prompt: w::field(object, "prompt", w::opt(w::de::<t::TerminalPrompt>))?,
         })
     }
 }
@@ -612,6 +613,47 @@ impl FromWire for t::CrewAdvice {
     }
 }
 
+impl FromWire for t::CrewAgent {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-agent")?;
+        Ok(Self {
+            id: w::field(object, "id", w::de::<String>)?,
+            title: w::field(object, "title", w::de::<String>)?,
+            kind: w::field(object, "kind", w::opt(w::de::<String>))?,
+            model: w::field(object, "model", w::opt(w::de::<String>))?,
+            state: w::field(object, "state", w::de::<t::CrewAgentState>)?,
+            started: w::field(object, "started", w::de::<String>)?,
+            ended: w::field(object, "ended", w::opt(w::de::<String>))?,
+            steps: w::field(object, "steps", w::de::<u32>)?,
+            now: w::field(object, "now", w::opt(w::de::<String>))?,
+            is_background: w::field(object, "isBackground", w::opt(w::de::<bool>))?,
+        })
+    }
+}
+
+impl FromWire for t::CrewAgentState {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-agent-state")? {
+            "running" => Self::Running,
+            "done" => Self::Done,
+            "failed" => Self::Failed,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewAgents {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-agents")?;
+        Ok(Self {
+            running: w::field(object, "running", w::de::<u32>)?,
+            done: w::field(object, "done", w::de::<u32>)?,
+            failed: w::field(object, "failed", w::de::<u32>)?,
+            items: w::field(object, "items", w::list(w::de::<t::CrewAgent>))?,
+        })
+    }
+}
+
 impl FromWire for t::CrewAsk {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "crew-ask")?;
@@ -637,6 +679,17 @@ impl FromWire for t::CrewAskKind {
             "question" => Self::Question,
             "report" => Self::Report,
             "new_goal" => Self::NewGoal,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewBoardMode {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-board-mode")? {
+            "on" => Self::On,
+            "lead_only" => Self::LeadOnly,
+            "off" => Self::Off,
             _ => Self::Unknown,
         })
     }
@@ -700,7 +753,18 @@ impl FromWire for t::CrewCondition {
             "log" => Self::Log((w::de::<t::CrewConditionLog>)(payload)?),
             "process" => Self::Process((w::de::<t::CrewConditionProcess>)(payload)?),
             "job" => Self::Job((w::de::<t::CrewConditionJob>)(payload)?),
+            "answer" => Self::Answer((w::de::<t::CrewConditionAnswer>)(payload)?),
             _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewConditionAnswer {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-condition-answer")?;
+        Ok(Self {
+            thread: w::field(object, "thread", w::de::<String>)?,
+            from: w::field(object, "from", w::opt(w::de::<String>))?,
         })
     }
 }
@@ -828,8 +892,10 @@ impl FromWire for t::CrewGoal {
             menu_since: w::field(object, "menuSince", w::opt(w::de::<String>))?,
             lead_changes: w::field(object, "leadChanges", w::opt(w::list(w::de::<t::TeamLeadChange>)))?,
             branch: w::field(object, "branch", w::opt(w::de::<String>))?,
+            work_branch: w::field(object, "workBranch", w::opt(w::de::<String>))?,
             landing: w::field(object, "landing", w::opt(w::de::<t::CrewLanding>))?,
             asks: w::field(object, "asks", w::opt(w::list(w::de::<t::CrewAsk>)))?,
+            rules: w::field(object, "rules", w::opt(w::list(w::de::<t::CrewRule>)))?,
             card_since: w::field(object, "cardSince", w::opt(w::de::<String>))?,
             record: w::field(object, "record", w::opt(w::de::<t::CrewRecordSize>))?,
             counts: w::field(object, "counts", w::de::<t::CrewCounts>)?,
@@ -940,6 +1006,7 @@ impl FromWire for t::CrewHandIn {
             is_released: w::field(object, "isReleased", w::opt(w::de::<bool>))?,
             at: w::field(object, "at", w::de::<String>)?,
             checked_at: w::field(object, "checkedAt", w::opt(w::de::<String>))?,
+            returned: w::field(object, "returned", w::opt(w::de::<u32>))?,
         })
     }
 }
@@ -1009,6 +1076,8 @@ impl FromWire for t::CrewInboxItem {
             due: w::field(object, "due", w::opt(w::de::<String>))?,
             summary: w::field(object, "summary", w::opt(w::de::<String>))?,
             passed_on: w::field(object, "passedOn", w::opt(w::de::<t::CrewPassedOn>))?,
+            script: w::field(object, "script", w::opt(w::de::<t::CrewScript>))?,
+            rule: w::field(object, "rule", w::opt(w::de::<t::CrewRule>))?,
             id: w::field(object, "id", w::opt(w::de::<String>))?,
             folder: w::field(object, "folder", w::opt(w::de::<t::CrewWiderFolder>))?,
             at: w::field(object, "at", w::de::<String>)?,
@@ -1033,6 +1102,8 @@ impl FromWire for t::CrewInboxKind {
             "lead_menu" => Self::LeadMenu,
             "chat_card" => Self::ChatCard,
             "new_goal" => Self::NewGoal,
+            "thread" => Self::Thread,
+            "rule" => Self::Rule,
             _ => Self::Unknown,
         })
     }
@@ -1130,6 +1201,7 @@ impl FromWire for t::CrewMember {
             held_by: w::field(object, "heldBy", w::opt(w::de::<t::PluginActor>))?,
             spec_template: w::field(object, "specTemplate", w::opt(w::list(w::de::<String>)))?,
             handbook_sections: w::field(object, "handbookSections", w::opt(w::list(w::de::<String>)))?,
+            is_verifier: w::field(object, "isVerifier", w::opt(w::de::<bool>))?,
         })
     }
 }
@@ -1201,6 +1273,11 @@ impl FromWire for t::CrewProject {
             dashboard_command: w::field(object, "dashboardCommand", w::opt(w::de::<String>))?,
             leads_open_goals: w::field(object, "leadsOpenGoals", w::opt(w::de::<bool>))?,
             max_open_goals: w::field(object, "maxOpenGoals", w::opt(w::de::<u32>))?,
+            board: w::field(object, "board", w::opt(w::de::<t::CrewBoardMode>))?,
+            board_ignored: w::field(object, "boardIgnored", w::opt(w::list(w::de::<String>)))?,
+            default_verifier: w::field(object, "defaultVerifier", w::opt(w::de::<String>))?,
+            news_minutes: w::field(object, "newsMinutes", w::opt(w::de::<u32>))?,
+            max_watches: w::field(object, "maxWatches", w::opt(w::de::<u32>))?,
             created_at: w::field(object, "createdAt", w::de::<String>)?,
             updated_at: w::field(object, "updatedAt", w::de::<String>)?,
         })
@@ -1220,6 +1297,8 @@ impl FromWire for t::CrewQuestion {
             kind: w::field(object, "kind", w::opt(w::de::<t::CrewQuestionKind>))?,
             summary: w::field(object, "summary", w::opt(w::de::<String>))?,
             passed_on: w::field(object, "passedOn", w::opt(w::de::<t::CrewPassedOn>))?,
+            reminded: w::field(object, "reminded", w::opt(w::de::<t::CrewQuestionReminder>))?,
+            script: w::field(object, "script", w::opt(w::de::<t::CrewScript>))?,
         })
     }
 }
@@ -1232,6 +1311,16 @@ impl FromWire for t::CrewQuestionKind {
             "terminal" => Self::Terminal,
             "command" => Self::Command,
             _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewQuestionReminder {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-question-reminder")?;
+        Ok(Self {
+            minutes: w::field(object, "minutes", w::de::<u32>)?,
+            at: w::field(object, "at", w::de::<String>)?,
         })
     }
 }
@@ -1264,6 +1353,71 @@ impl FromWire for t::CrewReview {
             round: w::field(object, "round", w::de::<u32>)?,
             verdict: w::field(object, "verdict", w::opt(w::de::<t::CrewVerdict>))?,
             is_sent_back: w::field(object, "isSentBack", w::opt(w::de::<bool>))?,
+        })
+    }
+}
+
+impl FromWire for t::CrewRule {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-rule")?;
+        Ok(Self {
+            id: w::field(object, "id", w::de::<String>)?,
+            goal: w::field(object, "goal", w::de::<String>)?,
+            kind: w::field(object, "kind", w::de::<t::CrewRuleKind>)?,
+            value: w::field(object, "value", w::de::<String>)?,
+            reason: w::field(object, "reason", w::opt(w::de::<String>))?,
+            state: w::field(object, "state", w::de::<t::CrewRuleState>)?,
+            proposed_at: w::field(object, "proposedAt", w::de::<String>)?,
+            decided_at: w::field(object, "decidedAt", w::opt(w::de::<String>))?,
+            hits: w::field(object, "hits", w::opt(w::de::<u32>))?,
+            hit_at: w::field(object, "hitAt", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::CrewRuleKind {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-rule-kind")? {
+            "exact" => Self::Exact,
+            "prefix" => Self::Prefix,
+            "read" => Self::Read,
+            "tool" => Self::Tool,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewRuleState {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-rule-state")? {
+            "proposed" => Self::Proposed,
+            "active" => Self::Active,
+            "declined" => Self::Declined,
+            "revoked" => Self::Revoked,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewScript {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-script")?;
+        Ok(Self {
+            path: w::field(object, "path", w::de::<String>)?,
+            sha256: w::field(object, "sha256", w::de::<String>)?,
+            bytes: w::field(object, "bytes", w::de::<u64>)?,
+            change: w::field(object, "change", w::de::<t::CrewScriptChange>)?,
+        })
+    }
+}
+
+impl FromWire for t::CrewScriptChange {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-script-change")? {
+            "new" => Self::New,
+            "same" => Self::Same,
+            "changed" => Self::Changed,
+            _ => Self::Unknown,
         })
     }
 }
@@ -1315,6 +1469,7 @@ impl FromWire for t::CrewStopCause {
             "disk_full" => Self::DiskFull,
             "network" => Self::Network,
             "signed_out" => Self::SignedOut,
+            "open_files" => Self::OpenFiles,
             _ => Self::Unknown,
         })
     }
@@ -1391,6 +1546,21 @@ impl FromWire for t::CrewTask {
             last_output_at: w::field(object, "lastOutputAt", w::opt(w::de::<String>))?,
             build_queue: w::field(object, "buildQueue", w::opt(w::de::<u32>))?,
             is_restricted: w::field(object, "isRestricted", w::opt(w::de::<bool>))?,
+            board: w::field(object, "board", w::opt(w::de::<t::CrewTaskBoard>))?,
+            verification: w::field(object, "verification", w::opt(w::de::<t::CrewVerification>))?,
+            agents: w::field(object, "agents", w::opt(w::de::<t::CrewAgents>))?,
+            held_since: w::field(object, "heldSince", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::CrewTaskBoard {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-task-board")?;
+        Ok(Self {
+            owed: w::field(object, "owed", w::opt(w::de::<u32>))?,
+            warnings: w::field(object, "warnings", w::opt(w::de::<u32>))?,
+            asked: w::field(object, "asked", w::opt(w::de::<u32>))?,
         })
     }
 }
@@ -1462,6 +1632,59 @@ impl FromWire for t::CrewVerdict {
     }
 }
 
+impl FromWire for t::CrewVerification {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-verification")?;
+        Ok(Self {
+            state: w::field(object, "state", w::de::<t::CrewVerifyState>)?,
+            member: w::field(object, "member", w::opt(w::de::<String>))?,
+            member_name: w::field(object, "memberName", w::opt(w::de::<String>))?,
+            chosen: w::field(object, "chosen", w::opt(w::de::<t::CrewVerifyChoice>))?,
+            skip: w::field(object, "skip", w::opt(w::de::<t::CrewVerifySkip>))?,
+            review: w::field(object, "review", w::opt(w::de::<String>))?,
+            round: w::field(object, "round", w::opt(w::de::<u32>))?,
+            is_same_family: w::field(object, "isSameFamily", w::opt(w::de::<bool>))?,
+        })
+    }
+}
+
+impl FromWire for t::CrewVerifyChoice {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-verify-choice")? {
+            "named" => Self::Named,
+            "default" => Self::Default,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewVerifySkip {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-verify-skip")? {
+            "declined" => Self::Declined,
+            "review" => Self::Review,
+            "no_branch" => Self::NoBranch,
+            "no_verifier" => Self::NoVerifier,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CrewVerifyState {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "crew-verify-state")? {
+            "pending" => Self::Pending,
+            "waiting" => Self::Waiting,
+            "verifying" => Self::Verifying,
+            "passed" => Self::Passed,
+            "sent_back" => Self::SentBack,
+            "with_lead" => Self::WithLead,
+            "skipped" => Self::Skipped,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 impl FromWire for t::CrewWait {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "crew-wait")?;
@@ -1470,6 +1693,7 @@ impl FromWire for t::CrewWait {
             tasks: w::field(object, "tasks", w::opt(w::list(w::de::<String>)))?,
             capacity: w::field(object, "capacity", w::opt(w::de::<String>))?,
             until: w::field(object, "until", w::opt(w::de::<String>))?,
+            problem: w::field(object, "problem", w::opt(w::de::<t::CrewProblem>))?,
             short: w::field(object, "short", w::opt(w::de::<t::CrewShortage>))?,
             wider: w::field(object, "wider", w::opt(w::de::<t::CrewWiderFolder>))?,
             position: w::field(object, "position", w::opt(w::de::<u32>))?,
@@ -1855,6 +2079,7 @@ impl FromWire for t::FailureCode {
             "voice_too_long" => Self::VoiceTooLong,
             "voice_models_unsupported" => Self::VoiceModelsUnsupported,
             "voice_resource_not_granted" => Self::VoiceResourceNotGranted,
+            "chat_limit_reached" => Self::ChatLimitReached,
             _ => Self::Unknown,
         })
     }
@@ -2089,6 +2314,7 @@ impl FromWire for t::NewCrewMember {
             engine: w::field(object, "engine", w::opt(w::de::<t::ClaudeEngine>))?,
             spec_template: w::field(object, "specTemplate", w::opt(w::list(w::de::<String>)))?,
             handbook_sections: w::field(object, "handbookSections", w::opt(w::list(w::de::<String>)))?,
+            is_verifier: w::field(object, "isVerifier", w::opt(w::de::<bool>))?,
         })
     }
 }
@@ -2793,6 +3019,17 @@ impl FromWire for t::TeamsPauseState {
     }
 }
 
+impl FromWire for t::TerminalOption {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "terminal-option")?;
+        Ok(Self {
+            number: w::field(object, "number", w::de::<u8>)?,
+            text: w::field(object, "text", w::de::<String>)?,
+            is_selected: w::field(object, "isSelected", w::opt(w::de::<bool>))?,
+        })
+    }
+}
+
 impl FromWire for t::TerminalPreferences {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "terminal-preferences")?;
@@ -2800,6 +3037,16 @@ impl FromWire for t::TerminalPreferences {
             font_size: w::field(object, "fontSize", w::de::<u32>)?,
             theme: w::field(object, "theme", w::de::<String>)?,
             screen_reader: w::field(object, "screenReader", w::de::<bool>)?,
+        })
+    }
+}
+
+impl FromWire for t::TerminalPrompt {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "terminal-prompt")?;
+        Ok(Self {
+            title: w::field(object, "title", w::de::<String>)?,
+            options: w::field(object, "options", w::opt(w::list(w::de::<t::TerminalOption>)))?,
         })
     }
 }

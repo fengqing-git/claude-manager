@@ -163,6 +163,7 @@ fn a_phone_gets_no_command_output_task_summary_or_sub_session_prompt() {
             is_worktree: false,
             session: None,
             refusal: None,
+            limit: None,
         }),
     );
     sub.redact_for(phone());
@@ -178,6 +179,7 @@ fn a_phone_gets_no_command_output_task_summary_or_sub_session_prompt() {
             is_worktree: false,
             session: None,
             refusal: None,
+            limit: None,
         }
     );
 }
@@ -344,6 +346,7 @@ fn a_phone_given_full_items_keeps_all_but_a_messages_ref() {
             is_worktree: false,
             session: None,
             refusal: None,
+            limit: None,
         }),
         card(permission()),
     ] {
@@ -494,6 +497,7 @@ fn only_a_viewer_given_sub_sessions_hears_what_a_start_came_to_and_which_message
             is_worktree: true,
             session: Some("0b0e4d7c-5c55-4e07-9a43-8d2c0f1e2b3a".to_owned()),
             refusal: None,
+            limit: None,
         })
     };
     let report = || ItemBody::User {
@@ -519,6 +523,7 @@ fn only_a_viewer_given_sub_sessions_hears_what_a_start_came_to_and_which_message
                     is_worktree: false,
                     session: None,
                     refusal: None,
+                    limit: None,
                 }
             ),
             ItemBody::User { is_report, .. } => assert!(!is_report),

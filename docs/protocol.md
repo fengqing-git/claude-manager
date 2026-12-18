@@ -7,6 +7,7 @@
 - Unix socket：`<資料根目錄>/run/cm.sock`，權限 0600，所在的 `run/` 資料夾為 0700。
   - 路徑必須短於 104 bytes（macOS 的 `sun_path` 限制），太長時 daemon 與用戶端都會直接報錯。
 - daemon 接受連線後先檢查對方的 uid（`peer_cred`）。不是同一位使用者就立刻關閉連線，不回任何訊息。
+- 官方插件的授權會話有自己的端點，只在授權期間存在（`docs/plugins.md`〈授權會話〉）。走的是同一套協定，差別在握手版本不同時直接關閉，以及有些方法留給這台電腦前的人。
 - 每條連線只做一件事：
   - **請求連線**：送多個請求、收回應，訂閱後也會收到事件。
   - **串流連線**：只送一個串流方法（`terminal.attach`、`chatHost.attach`、`chat.watch`、`logs.tail`、`ssh.connect`、`desktop.open`、`sshServer.terminal` 或 `team.taskTools`），成功後整條連線變成串流。
@@ -47,7 +48,7 @@ daemon 回覆其中一種：
 {"mismatch":{"protocol":2,"daemonVersion":"0.2.0","busy":false}}
 ```
 
-- `protocol` 必須完全相同才會收到 `welcome`。
+- `protocol` 必須完全相同才會收到 `welcome`。從授權會話的端點進來而版本不同的，不回 `mismatch`，直接關閉。
 - `language` 是使用者選的介面語言（`zh-TW`、`zh-CN`、`ja` 或 `en`）；偏好設為「跟隨系統」時依系統的第一個語系決定：`zh-Hans`／`zh-CN`／`zh-SG` 為 `zh-CN`，`zh-Hant`／`zh-TW`／`zh-HK` 與沒有標明的 `zh` 為 `zh-TW`，`ja` 為 `ja`，其餘為 `en`。加入 `zh-CN`、`ja` 之前（0.1.25 以前）的用戶端讀不懂這兩個值，選了這兩種語言時會把交握當成版本不相容。
 - `outdated`：daemon 啟動後，它的程式檔已被換掉（App 更新了），它還在執行舊程式。macOS 不再信任這樣的程序（例如鑰匙圈會直接拒絕、不會詢問），所以應該換成新的 daemon。判斷方式是比對程式檔的裝置、inode、大小與修改時間；只改了屬性（ctime）不算。`busy`：有帳號在執行或有工作階段。兩者都是後來加的，舊 daemon 沒有時視為 `false`。
 - 收到 `mismatch` 後，用戶端唯一能送的是 `system.shutdown`（形狀同樣固定）。是否替換由用戶端的 `Replace` 決定（`cm-client` 的 `ConnectOptions.replace`），`welcome.outdated` 為 `true` 時也一樣：
@@ -131,11 +132,12 @@ daemon 回覆其中一種：
 | `chat.tasks` | `ChatRunningTasks`：`{chat, tasks}`，一段 daemon 執行中的對話現在在跑的子代理與背景任務，整份（`DesktopRunningTask`，最舊的在前）。有任務開始或結束時立刻送，只有最新的一步或模型變了時每段每 2 秒最多一則（`RUNNING_TASKS_EVERY`）；一個都沒跑過的對話不送，跑過的在全部結束、`/clear` 接班或對話不再執行時補送一則空的。見下方「daemon 執行的對話」的「側邊欄的任務」。屬於對話的帳號 |
 | `desktop.wanted` | `{instance, app, fromGuest?}`：有網頁等著開在帳號的 Google Chrome（`app` 為 `chrome`，只在團隊瀏覽器開著時），App 開啟或帶出它。`fromGuest: true`（沒有時省略）表示只有 Linux 裡的程式要開、不是使用者：App 不自己開，改跳通知讓使用者按「開啟 Chrome」（`docs/browser.md`〈團隊瀏覽器〉的焦點）；快照的 `desktopWanted` 也帶這個欄位 |
 | `browser.guest` | `{isActive}`：帳號的瀏覽器換了。`true` 是帳號 Linux 裡的 Google Chrome（團隊瀏覽器，`docs/browser.md`），`false` 是這台電腦的帳號瀏覽器。結果有變才送：伺服器上的開關改了（daemon 每 5 分鐘讀一次），或登入、登出、換人登入；之後連上的用戶端看快照的 `guestBrowser`。不屬於任何帳號 |
+| `plugin.windowsChanged` | `PluginWindows`：插件想開著的視窗變了，帶整份清單，只有 App 的殼用，見下方「插件開的視窗」。不屬於任何帳號 |
 | `voice.partial` | `VoicePartial`：`{session, text, isFinal}`，語音輸入到目前為止辨識出的完整文字（不是增量）；最後一包的結果 `isFinal: true`。見 [voice-input.md](voice-input.md)。不屬於任何帳號 |
 | `voice.polishing` | `VoicePolishing`：`{session, text}`，潤色到目前的全文，每秒最多約 10 則；只有 `voice.finish` 送，`voice.polish` 不送。不屬於任何帳號 |
 | `daemon.stopping` | 無 |
 
-`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
+`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
 
 - 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
@@ -344,6 +346,20 @@ daemon 回覆其中一種：
 | `ssh.connect` | `{instance}` | `{}` | 串流方法：連到帳號 Linux 裡 SSH 伺服器的位元組串流，見下方 |
 | `desktop.open` | `{instance, app?}` | `{}` | 串流方法：帳號 Linux 裡的 Claude Desktop（或團隊瀏覽器的 Google Chrome），需要時先開機與安裝，之後是它視窗的位元組，見下方 |
 | `sshServer.terminal` | `{server, tty}` | `{}` | 串流方法：在登記的 SSH 伺服器開登入 shell（PTY），見下方 |
+
+### CLI 的 `--json`
+
+下面的指令加上 `--json` 時，把方法的回應原樣印成 JSON，給腳本讀：欄位名稱、時間與空值的寫法就是協定的，不隨介面語言改變；沒有項目時印出 `[]`。
+
+| 指令 | 印出的回應 |
+|---|---|
+| `cm list --json` | `instance.list` |
+| `cm folder list --json` | `folder.list`。`instances`（能存取的帳號）與 `readOnly`（其中只能讀取的）是帳號 id，對照 `cm list --json` 的 `instance.id`；`path` 是解析過符號連結的完整路徑，Windows 上開頭是 `\\?\` |
+| `cm proxy list --json` | `proxy.list`。只說有沒有帳密（`hasCredentials`），不含帳密本身 |
+| `cm components list --json` | `components.list`，見「元件」 |
+| `cm config list --json` | `prefs.get`：所有偏好（`docs/data-model.md`〈`preferences`〉），比不加 `--json` 時多。名稱是協定的，不是 `cm config get`／`set` 用的，例如 `idle-stop-minutes` 是 `idleStopMinutes`、`hide-dock-icon` 是 `hideIconInBackground`、`default.memory` 是 `defaultResources.memoryMib`（以 MiB 計） |
+
+`cm mcp list`、`cm guard list`、`cm plugins list`、`cm port list` 與 `cm ssh list` 也有 `--json`。
 
 ### 共用資料夾不重疊
 
@@ -933,7 +949,7 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 | `git_config_reverted` | `id`、`folder`、`repo`、`path`、`keys`、`account` | 拿掉了會執行程式的設定；`keys` 以 `, ` 分隔，最多列 8 個 |
 | `git_hook_quarantined` | `id`、`folder`、`repo`、`path`（hook 資料夾）、`hooks`、`account` | hook 被移到隔離區 |
 | `git_link_quarantined` | `id`、`folder`、`repo`、`path`、`target`、`account` | 指向共用資料夾以外的 `.git` 檔或連結被移走 |
-| `git_guard_failed` | `folder`、`repo`、`path`、`detail`、`account` | 無法撤銷；檢查之前不要在那裡執行 git。沒有 `id`，不能放回 |
+| `git_guard_failed` | `folder`、`repo`、`path`、`detail`、`account` | 無法撤銷，或讀不到 `.git` 檔讓 git 讀的外部設定（`path` 是那個檔案；`.git` 檔另以 `git_link_quarantined` 通知，見 `docs/git-guard.md`〈外部 git 資料夾的設定〉）；檢查之前不要在那裡執行 git。沒有 `id`，不能放回 |
 | `git_guard_throttled` | `folder`、`count`、`account` | 同一個資料夾的通知太多，又有 `count` 則沒有逐一通知；`guard.list` 都有 |
 
 - 前三種的 App 提示應附「放回」按鈕，呼叫 `guard.restore {id}`。
@@ -1009,11 +1025,11 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 #### 協作（crew，`docs/crew.md`）
 
-型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`，2026-12-07 的 `crew_flow.rs`）。
+型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`，2026-12-07 的 `crew_flow.rs`，2026-12-11 討論板的 `crew_board.rs`）。
 
 | 方法 | 說明 |
 |---|---|
-| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（駕駛員可以開新目標，預設 true）、`maxOpenGoals`（駕駛員開到幾個未封存的目標為止，1–100，預設 12） |
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（駕駛員可以開新目標，預設 true）、`maxOpenGoals`（駕駛員開到幾個未封存的目標為止，1–100，預設 12）、`board`（討論板 `on`｜`lead_only`｜`off`，預設 `on`，`CrewProject.board` 一律送）、`boardIgnored`（鎖定檔以外不算改動的檔案，相對於儲存庫，最多 32 個、每個 200 字，絕對路徑與 `..` 回 `relative`；`[]` 是只有內建的）、`newsMinutes`（駕駛員多久聽一次不急的消息，0–60 分鐘，預設 5，0 是隨到隨送；手機的專案看不到也改不了）。手機改不了 `board`、`boardIgnored` |
 | `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給駕駛員 `move` |
 | `crew.handbook`、`setHandbook` | 專案手冊 |
 | `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），駕駛員用這個帳號時一起重試 |
@@ -1041,11 +1057,28 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.decisions` | `{project, goal?, text?, after?, limit?}` → `{decisions, next?}`：使用者回答或略過的駕駛員問題與給你的話，新的在前（`docs/crew.md`〈問使用者〉） |
 | `crew.approve` | `{task, question, approve, note?}`：回成員要跑指令的請求（`docs/crew.md`〈指令核准〉） |
 | `crew.sendBack` | `{task, comments?, note?}`：審查任務的意見退回給作者；`comments` 是意見的位置（沒給是全部），回作者的任務 |
+| `crew.board` | `{goal, filter?: {kind?, member?}, after?}` → `CrewBoard{project, goal, threads, decisions, budget, next?}`：目標的討論板，最近有動靜的串在前，一頁最多 50 串（`after` 是上一頁的 `next`）。`filter.kind` 是開串的種類，`filter.member` 是那張卡的任務寫過或收過的串；不認得的欄位拒收。`decisions` 是釘選的決定（新的在前，不受篩選影響）；`budget` 是 `CrewBoardBudget{turns, limit, mode, brakedUntil?}`：這一小時討論板引起的回合、上限 20、專案設定、煞車到幾點（`docs/crew.md`〈討論板〉） |
+| `crew.thread` | `{thread}` → `CrewThread`：一串，貼文舊的在前；那串裡給使用者的貼文記成已讀 |
+| `crew.boardPost` | `PostCrewBoard{goal, thread?, kind, to?, isToLead?, isToAll?, paths?, text}` → 那一串：使用者發文。`kind` 是 `question`、`answer`、`warning` 或 `decision`；問題點名一個任務（`to`）或 `isToLead`，沒點名時依 `paths` 找擁有者；答一定給 `thread`；`isToAll` 只配警示與決定；串裡沒點名的決定送給這串的人。不認得的欄位拒收（沒有派工、核准、合併的欄位）；專案的討論板關著時拒絕 |
+| `crew.boardSettle` | `SettleCrewThread{thread, to: decided｜closed｜open｜lead, text?}` → 那一串：`text` 先檢查（長度、像機密）才動任何東西；`decided` 要 `text`（「我來決定」，送給這串的人，取代這串原本釘選的決定）；收起的串要先重開；`closed`、`open` 的 `text` 只是附在板上的一行；`lead` 交給駕駛員（`passedUp: by_you`，叫醒駕駛員），已決定或收起的要先重開 |
+| `crew.boardWake` | `{thread}` → 那一串：串的 `canWake` 那個任務（做完或停下，不在合併或收掉中）帶著問題接著做（「叫醒它回答」） |
 
 - 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`notice`（`new_goal` 只能略過）、`too_many_goals`、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
 - 指令核准在手機上只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，任務歷史的這兩種事件記成「已回答」、不帶文字；指令只在電腦上看得到（`docs/daemon-chat/remote.md`〈協作〉）。
 - 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
-- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）。
+- 討論板的型別（`crew_board.rs`，2026-12-11）：
+  - `CrewThread{id, project, goal, kind, state, passedUp?, isForYou?, canWake?, posts, at, updatedAt}`：`kind` 是開串那則的種類；`passedUp` 只在 `with_lead`；`isForYou` 是在等使用者（駕駛員問使用者，或串交給了駕駛員而駕駛員現在不能跑）；`canWake` 是可以叫醒來回答的任務。
+  - `CrewPost{id, thread, kind, by, to?, isToAll?, paths?, text, fact?, at}`：一則寫了就不改；`by` 與 `to[].who` 是 `CrewPoster{kind: task｜lead｜you｜system, task?, member?, name?}`（`name` 是發文或送出時的卡名），`to[].stage` 是那位的送達階段；`paths` 相對於儲存庫；`fact` 只在 `system`：`CrewPostFact{kind, task?, title?}`。
+  - 字值：`CrewPostKind`（`question`、`answer`、`warning`、`claim`、`decision`、`system`）、`CrewThreadState`（`open`、`answered`、`with_lead`、`decided`、`closed`）、`CrewPassUp`（`named`、`cannot_answer`、`unanswered`、`too_long`、`withdrawn`、`lead_only`、`by_you`）、`CrewPostStage`（`pending`、`delivered`、`read`、`later`、`withdrawn`）、`CrewBoardFact`（`merged`、`goal_merged`、`landed`、`overlap`、`handoff`、`review`）、`CrewBoardMode`（`on`、`lead_only`、`off`）、`CrewSettleTo`（`decided`、`closed`、`open`、`lead`）。
+  - 既有型別多的：`CrewTask.board?`（`CrewTaskBoard{owed?, warnings?, asked?}`：別人問它還沒答的、送給它還沒讀的警示與系統提醒、它自己問了還沒人答的；都是 0 時沒有），`CrewTask.unread` 不再算討論板摘要；`CrewCondition` 多 `answer{thread, from?}`（`wait{answer}`；`from` 是被問的任務，沒有是駕駛員）；`CrewInboxKind` 多 `thread`（`goal`、`id` 是串、`task?` 是開串的成員、`title` 是目標的標題、`text` 是第一則）；`CrewProject` 多 `board`（一律送）與 `boardIgnored?`；`CrewHandover` 多 `threads?`（交給駕駛員或在等使用者的串，新的在前，最多 50）與 `decisions?`（釘選的決定，新的在前）。
+- 討論板第二期的型別（2026-12-11，`docs/crew.md`〈驗證員〉〈沒有 MCP 的成員（`CM-POST`）〉）：
+  - 成員卡多 `isVerifier`（`addMember`／`updateMember` 沒帶就照原本的，新卡是否；駕駛員卡帶 `true` 回 `invalid`，`reason` 是 `lead`）。專案多 `defaultVerifier`（卡的 id；`updateProject` 給空字串是不指定，不是專案的卡回 `unknown`、不是驗證員回 `not_verifier`，`field` 是 `defaultVerifier`）。
+  - `CrewTask.verification?`：`CrewVerification{state, member?, memberName?, chosen?, skip?, review?, round?, isSameFamily?}`；`state`：`pending`、`waiting`、`verifying`、`passed`、`sent_back`、`with_lead`、`skipped`；`chosen`：`named`、`default`；`skip`：`declined`、`review`、`no_branch`、`no_verifier`。舊的任務沒有這個欄位。
+  - 審查意見 `CrewReviewComment` 多 `evidence?`（跑過的指令與輸出，≤ 2,000 字）與 `isUnproven?`（成員的工具寫 `unproven`）。`crew.sendBack` 指定 `isUnproven` 的意見回 `invalid`，`reason` 是 `unproven`；沒指定時略過它們。
+  - `crew.mergeTasks` 與交件從任務回報做完到驗證員給結論（`waiting`、`verifying`、`sent_back`，以及回報做完、驗證任務還沒開的 `pending` 與有新工作的 `passed`）時，那一個的結果是 `refused`，原因「its verifier has not given its verdict yet: …」（App 的 `mergeNotes.json` 認作 `verifying`）。
+  - `CrewPost.isFromText?`：`CM-POST` 讀出的貼文。
+- 任務的子代理（2026-12-11，`crew_agents.rs`）：`CrewTask.agents?` 是 `CrewAgents{running, done, failed, items}`，成員的程式這一次執行開的子代理（Claude Code 的 Task 工具之類），是成員自己的幫手，不是協作的成員；`failed` 是出錯或取消的。`items` 最多 12 個（`MAX_CREW_AGENT_ITEMS`）：所有在跑的，再來是最新結束的，舊的在前；每個是 `CrewAgent{id, title, kind?, model?, state: running｜done｜failed, started, ended?, steps, now?, isBackground?}`：`id` 是那次工具呼叫的代號，`title` 是說明或種類（≤ 120 字），`kind` 是種類（`Explore`、`general-purpose`…），`model` 只在不是沿用時有，`steps` 是它呼叫工具的次數，`now` 是在跑的那個最新一步的短標題。沒開過時沒有這個欄位。手機不送。
+- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）、`crew.board`（`CrewBoardChange{project, goal, threads, budget}`：一個目標變了的串，每串整個，加這一小時的預算；只有預算變了時 `threads` 是空的）。
 - MCP：成員的執行連 `builtin:task/<任務>/<token>`；本機 agent 經 `team.taskTools`。駕駛員連 `builtin:crew/lead/<目標>/<token>`，伺服器名 `crew`，帳號與 token 都要相符（不看 session：`/clear` 會換），執行結束就失效。兩種 token 都不寫進 log。
 
 ### 本機 SSH 連線
@@ -1159,7 +1192,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 - `record`：App 自己的資料，必須是 JSON 物件，最多 256 KiB（`MAX_CHAT_RECORD_BYTES`）、巢狀最多 32 層（`MAX_CHAT_RECORD_DEPTH`）；daemon 不解讀，每次變動就寫進磁碟，跨 daemon 重啟保留。App 以鍵 `v` 標版本。`Debug` 不印內容，也不進 log、回報與備份。
 - `revision`：每次 `record` 改變就換一個值。`chatHost.update` 帶上 App 最後看到的 `revision`，不符時回 `conflict`（參數 `revision` 是現在的值；多個觀看者時用）。已結束的 host 仍可 `update`、存取圖片與 `end`，只有接上（`chatHost.attach`、帶 `host` 的 `terminal.attach`）會被拒絕。
 - 圖片：每張最多 8 MiB（解碼後，`MAX_CHAT_IMAGE_BYTES`），每個 host 最多 32 張、合計 64 MiB，所有 host 合計 256 MiB；只收 PNG、JPEG、GIF、WebP（看檔頭）。不是圖片或超過上限時回 `invalid_request`。
-- 最多 32 個 host（`MAX_CHAT_HOSTS`）。不認得或帳號已刪的 host 回 `not_found`。
+- 使用者的 host 最多 32 個（`MAX_CHAT_HOSTS`），已結束、分頁還開著的也算；滿了回 `chat_limit_reached`（`limit`），`chatHost.end`（App 關掉分頁時）就空出位子。協作成員與插件的 host 另算。不認得或帳號已刪的 host 回 `not_found`。
 - 終端機尺寸：保管中的 `terminal` 最多 400 欄 × 200 列，`tty` 與 `resize` 超過時改成上限（`resize` 事件告知實際尺寸），讓一個 host 的 vt100 底稿最多約 17 MiB（每格 32 bytes × 400 欄 ×（200 列＋1000 列捲動區＋200 列替代畫面））。
 - 閒置：`claude` 正在工作（`turn_start` 到 `turn_end`）、有等待回答的權限詢問、提問或計畫（到橋接送出它的 `answered`、`permission_cancel` 或 `permission_settled` 為止）、Claude Code 在終端機等著，或一輪結束時留下的背景工作還在跑時，host 一律不算閒置；橋接的某一行讀不懂時也算在工作，直到下一個 `turn_end`。其餘情況沒有觀看者超過 `idleStopMinutes` 時，daemon 結束兩個程式（`endedBy: idle`），帳號之後照常閒置停止。有觀看者時從不因此結束。
   - 時間：閒置從「一輪結束」與「最後一位觀看者離開」中較晚的那一刻起算。帳號自己的閒置倒數（真正的 Linux 在 `cm-instance`，模擬執行環境在帳號的 actor）要等最後一個工作階段結束才開始，所以沒人看的對話一輪結束後，約 `idleStopMinutes` 時程式結束，約 2 × `idleStopMinutes` 時帳號才停止。要縮成一段，得讓帳號的倒數知道保管中的對話從何時起閒置，改的是帳號的計時器，不在 `chat_host` 裡，第 1 階段不改。Mac 睡眠的時間兩段都不算。
@@ -1168,7 +1201,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 
 ### 手機遙控
 
-會員自己的手機經中繼伺服器看與操作這台電腦上的對話（設計見 `docs/daemon-chat/remote.md`）。這裡的 `remote.*` 只給 App 的「設定 › 手機」與選單列；手機走端對端加密的通道，叫不到任何 IPC 方法。型別在 `cm-proto` 的 `remote` 模組。會改變東西的方法（`setEnabled`、`pairBegin`、`pairCancel`、`pairAnswer`、`phoneSet`、`phoneRemove`、`noticeDismiss`、`phoneSignOut`）只收握手時 `client` 為 `gui` 的連線（避免誤用，不是安全邊界），其他回 `invalid_request`（`method`），並在稽核記 `localRefused`。真正的把關是下方〈系統驗證〉：產生 QR 碼、打開手機遙控、打開手機任何一個開關之前，daemon 自己請作業系統確認使用者本人；允許配對不再驗證，但只收要求那個 QR 碼的同一條連線。手機能叫的遠端方法（86 個）、每個要的開關、手機讀到的代碼與推播種類見 `docs/daemon-chat/remote.md`〈遠端方法〉〈能力把關〉〈手機讀到的代碼一覽〉，實作的規則見〈遠端方法與通知的實作〉。模擬背景服務與 daemon 由同一份 `apps/desktop/src/ipc/mock/remoteContract.json` 測試，`remote.changed` 的順序要一致。
+會員自己的手機經中繼伺服器看與操作這台電腦上的對話（設計見 `docs/daemon-chat/remote.md`）。這裡的 `remote.*` 只給 App 的「設定 › 手機」與選單列；手機走端對端加密的通道，叫不到任何 IPC 方法。型別在 `cm-proto` 的 `remote` 模組。會改變東西的方法（`setEnabled`、`pairBegin`、`pairCancel`、`pairAnswer`、`phoneSet`、`phoneRemove`、`noticeDismiss`、`phoneSignOut`）只收握手時 `client` 為 `gui` 的連線（避免誤用，不是安全邊界），其他回 `invalid_request`（`method`），並在稽核記 `localRefused`。真正的把關是下方〈系統驗證〉：產生 QR 碼、打開手機遙控、打開手機任何一個開關之前，daemon 自己請作業系統確認使用者本人；允許配對不再驗證，但只收要求那個 QR 碼的同一條連線。手機能叫的遠端方法（討論板的五個 `crew.board`、`crew.thread`、`crew.boardPost`、`crew.boardSettle`、`crew.boardWake` 見 `remote.md`〈協作（P4）〉的 `crew4`）、每個要的開關、手機讀到的代碼與推播種類見 `docs/daemon-chat/remote.md`〈遠端方法〉〈能力把關〉〈手機讀到的代碼一覽〉，實作的規則見〈遠端方法與通知的實作〉。模擬背景服務與 daemon 由同一份 `apps/desktop/src/ipc/mock/remoteContract.json` 測試，`remote.changed` 的順序要一致。
 
 ```json
 {
@@ -1219,7 +1252,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 - `remote.phoneSet {phone, name?, canSend?, canAnswer?, canUseFullAccess?, canStartStop?}`：`name` 只改這台電腦顯示的名稱，手機不會知道；1–64 位元組（`MAX_PHONE_NAME_BYTES`），不可有控制字元、Unicode 格式字元，前後不可有空白，否則回 `invalid_name`（`reason`：`empty`、`too_long`、`invalid_characters`，不帶名稱）。不認得的手機回 `not_found`。四個開關裡任何一個從關打開，先經〈系統驗證〉一次（說明列出這次要打開的，例如「讓「Mika 的 Pixel」送訊息並回答權限詢問」），沒有通過就整個請求都不改（同時帶的名稱、其他開關也不改）；原本已開著、關掉、改名都不驗證。開關一層疊一層（見上方 `phones` 的說明）：關掉「送訊息」也關掉「回答」、「完整訪問」與「啟動與停止帳號」，關掉「回答」也關掉「完整訪問」，各記一筆稽核；打開「回答」或「完整訪問」時下面那層要開著（可以在同一個請求裡一起打開），否則回 `invalid_request`（`needs`），不跳驗證、什麼都不改。開關先寫進鑰匙圈，再寫資料庫的副本；鑰匙圈寫不進去回 `keychain_failed`／`keychain_denied`，什麼都不改。每個開關的變化各記一筆稽核（`sendGranted`／`sendRevoked`、`answerGranted`／`answerRevoked`、`fullAccessGranted`／`fullAccessRevoked`、`startStopGranted`／`startStopRevoked`），連著的手機立刻收到新的能力。回答的 `PairedPhone` 只有在這次打開而且沒有可用的系統驗證時帶 `isUnverified: true`，`remote.status` 裡永遠沒有。之後送 `remote.changed`。
 - `remote.phoneRemove`：先斷掉它的連線，再刪金鑰與資料列；成功就一定從這台電腦移除。`signOut` 省略時為 `true`（「手機遺失」預設勾選：從這台電腦移除的手機，預設也不該留在會員帳號裡）。`isSignedOut` 是伺服器確實讓它登出了：沒要求或伺服器失敗時是 `false`，失敗時另外留下 `signOutFailed` 提醒。不認得的手機回 `not_found`。之後送 `remote.changed`。
 - `remote.noticeDismiss`、`remote.phoneSignOut`：`device` 必須是 `notices` 裡的，否則回 `not_found`（不會登出會員的其他電腦或任意裝置）。`phoneSignOut` 對配對在這裡的手機先照 `phoneRemove` 移除，再請伺服器 `DELETE /v1/devices/{device}`；伺服器說它已不存在（404）也算登出。`isSignedOut: true` 時提醒消失；`false` 時提醒留著，可以再叫一次。
-- `remote.activity`：`limit` 1–50（`MAX_REMOTE_ACTIVITY`，預設 50），超出回 `invalid_request`；不認得的手機回 `not_found`。每筆 `{at, action, instance?, conversation?, outcome}`，只有種類與 id，不含任何內容。`action`：`paired`、`sessionStarted`、`sessionEnded`、`send`、`stop`、`answer`（權限、問題或計畫）、`setMode`、`fullAccess`（切到或以 `auto`、`bypass` 開始或接續）、`setModel`、`startChat`、`resumeChat`（手機接續一段已結束的對話，2026-11-22）、`startAccount`、`stopAccount`（手機停止帳號；顯示的數字變了而沒有停時是 `refused`）；協作的 `crew*`（見 `remote.md`〈協作〉）；帳號列表的 `renameChat`、`pinChat`、`arrangeProjects`、`deleteChat`（2026-12-04，見 `remote.md`〈對話列表〉）；終端機的 `terminalOpen`、`terminalClose`、`terminalKeys`（每分鐘最多一筆）、`terminalSend`、`terminalInterrupt`（2026-12-09，第三期）；`conversation` 是 Claude Code 的工作階段 id；`outcome`：`succeeded`、`refused`（開關沒開、太頻繁或請求不合格）、`failed`。
+- `remote.activity`：`limit` 1–50（`MAX_REMOTE_ACTIVITY`，預設 50），超出回 `invalid_request`；不認得的手機回 `not_found`。每筆 `{at, action, instance?, conversation?, outcome}`，只有種類與 id，不含任何內容。`action`：`paired`、`sessionStarted`、`sessionEnded`、`send`、`stop`、`answer`（權限、問題或計畫）、`setMode`、`fullAccess`（切到或以 `auto`、`bypass` 開始或接續）、`setModel`、`startChat`、`resumeChat`（手機接續一段已結束的對話，2026-11-22）、`startAccount`、`stopAccount`（手機停止帳號；顯示的數字變了而沒有停時是 `refused`）；協作的 `crew*`（見 `remote.md`〈協作〉）；帳號列表的 `renameChat`、`pinChat`、`arrangeProjects`、`deleteChat`（2026-12-04，見 `remote.md`〈對話列表〉）；終端機的 `terminalOpen`、`terminalClose`、`terminalKeys`（每分鐘最多一筆）、`terminalSend`、`terminalInterrupt`（2026-12-09，第三期）；討論板的 `crewBoardPost`、`crewBoardSettle`、`crewBoardWake`（2026-12-11，`crew4`）；`conversation` 是 Claude Code 的工作階段 id；`outcome`：`succeeded`、`refused`（開關沒開、太頻繁或請求不合格）、`failed`。
 - **帳號總覽**（2026-11-22）：手機的「電腦」分頁讀的帳號額度、狀態、進行中的對話、席位、代理伺服器與沙箱資源，以及「停止帳號」與額度用完／恢復的通知，只走手機的加密通道（`accounts.overview`、`accounts.watch`、`account.detail`、`account.stop`），沒有對應的 IPC 方法；資料從哪裡來、怎麼節流、停止怎麼保證只停手機看到的，見 `docs/daemon-chat/remote.md`〈帳號總覽〉。App 這邊只多了 `canStartStop` 開關與 `stopAccount` 紀錄。`account.stop` 可帶 `key`，同一支手機對同一個帳號一小時內重送回第一次的回答、不會停兩次；`account.detail` 的資源裡不知道的 `cpus`、`memoryLimit`、`diskSize` 省略（之前是 0）。手機的 `chat.resume` 同樣以 `key` 回第一次的完整回答。
 - 手機名稱常含人名：`PhoneName` 的 `Debug` 不印內容。log 不記手機名稱與 QR 內容（`docs/daemon-chat/remote.md`〈記錄〉）。
 
@@ -1239,6 +1272,36 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 - **沒有可用的系統驗證**（macOS 沒有設定登入密碼；Windows 沒有可用的 Windows Hello：沒有設定、沒有裝置、被原則停用，或系統沒有給桌面程式用的介面，文件寫 Windows 11 起才有，Windows 10 待實機確認）：不當作已驗證。daemon 照舊以 App 內的操作為準，在回答標 `isUnverified: true`（配對是 `paired` 的 `isUnverified`），稽核記 `presenceUnavailable`，畫面寫「這次沒有經過系統驗證」。其他無法判斷的錯誤一律當作沒有通過，不會走這條路。
 - **稽核**：`presenceVerified`、`presenceUnavailable`（產生 QR 碼與打開手機遙控時不帶手機 id，接著是 `qrShown`／`turnedOn`；打開開關時帶手機 id，接著是各開關的 `…Granted`）、`presenceCancelled`、`presenceFailed`、`presenceTimedOut`、`presenceThrottled`。都不出現在 `remote.activity`。
 - **模擬執行環境**（`CM_RUNTIME=fake`，安裝好的 App 忽略）不跳對話框、直接當作驗證通過，開發版與測試因此不會跳出系統視窗。實機試對話框用 `cm-daemon presence-check --purpose add-phone|turn-on|send|answer|full-access|start-stop|all`（只跳一次對話框、不碰任何帳號與配對，見 `docs/checklists/phone-remote.md`）。
+
+### 插件開的視窗
+
+官方原生插件能請 App 開兩種視窗（`docs/plugins.md`〈浮動視窗〉、〈外接視窗〉）。該開著哪些由 daemon 記著，App 的殼照著開關，不轉給網頁。
+
+```ts
+type PluginWindows = {
+  linked: { id: string }[];      // 等著開、還沒有程式接手的外接視窗；id 是 32 個十六進位字
+  floating: FloatingWindow[];    // 現在該開著的浮動視窗
+};
+type FloatingWindow = {
+  id: string;                    // 32 個十六進位字，每次打開都是新的：關掉再開是另一個視窗
+  plugin: string; slug: string;
+  name: string; title: string;   // App 的語言
+  page: string;                  // manifest 裡畫面的 id
+  width: number; height: number; // 網頁的大小（邏輯像素），不含 App 的頂端
+  corner: 'auto' | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
+};
+```
+
+| 方法、事件 | 參數 → 結果 | 說明 |
+|---|---|---|
+| `plugin.windows` | 無 → `PluginWindows` | 現在的清單。殼每收到一次 `snapshot` 就問一次 |
+| `plugin.windowClosed` | `{id, reason}` → 無 | 一個浮動視窗沒了。`reason` 是 `byPerson`（使用者關掉，或結束 App）或 `lost`（App 開不起來）。已經不在清單裡的 `id` 略過，即使同一個畫面又開了。只收本機 App（`gui`）的 |
+| 串流 `plugin.linkedWindow` | `{id}` → `LinkedWindow` | 見「串流連線」 |
+| 事件 `plugin.windowsChanged` | `PluginWindows` | 清單變了，整份 |
+
+- 照整份清單做：缺的開出來，多的浮動視窗關掉。外接視窗有程式接手後就不在清單裡，不必關。
+- 沒有本機 App 的視窗訂閱著事件時，daemon 等 1 秒就安靜地打開 App（`docs/desktop.md`〈背景服務打開 App〉）。30 秒內沒有 App 來處理，就從清單拿掉並告訴插件。
+- 插件一律不能呼叫（`never`）；App 連著另一台電腦的 daemon 時，殼不轉送也不照做。
 
 ### daemon 執行的對話
 
@@ -1495,6 +1558,15 @@ DATA / STDERR 框架                                  即時輸出
 - 登入的回程：串流開著時，daemon 經帳號瀏覽器的私有 DevTools 通道看它的分頁（`Target.setDiscoverTargets`、`Target.setAutoAttach` flatten、每個分頁 `Page.enable`；瀏覽器沒開時每 2 秒找一次，串流結束就斷開，不留連線）。只有 https 的 `claude.ai`、`claude.com`（含 `www.`）頁面的最上層 frame 要求前往的 `claude://` 連結（`Page.frameRequestedNavigation`；`window.open` 是 `Page.windowOpen`）才送出 `desktopOpenUri`，只送這個帳號的串流，每分鐘最多 5 個、同一個連結 10 秒內只送一次；log 只記連結 `claude://` 之後的主機名稱。2026-11-25 以 0.1.43 核心實測（`crates/cm-daemon/src/browser/devtools_acceptance_claude_links.rs`）：`location.href`（有無使用者手勢）與連結點擊都出現 `Page.frameRequestedNavigation`（`scriptInitiated`／`anchorClick`，`frameId` 等於分頁的 target id），`window.open` 出現 `Page.windowOpen`；之後核心結束那個分頁的 DevTools 工作階段，分頁還在、網址不變，所以 daemon 隔 2 秒重新 attach；這台 Mac 裝了 Claude.app，但四種情況都沒有啟動它。連結真的交給串流（通過上面的限制）之後，那個分頁就用不到了，Chromium 只會在那裡一直問要不要開啟 Claude：瀏覽器還有別的分頁時以 `Target.closeTarget` 關掉它；它是唯一的分頁時（關掉會讓瀏覽器結束）不關，等重新 attach 後 `Page.navigate` 到 `about:blank`。其他分頁一概不碰，除了監看與這兩個動作，不對瀏覽器做別的事。同一天以 0.1.43 核心實測：`Target.closeTarget` 回 `success: true`、出現 `Target.targetDestroyed`；唯一的分頁重新 attach 後導向 `about:blank` 成功，瀏覽器仍在執行。
 - Mac 上以 `--buttons hidden` 啟動（紅綠燈代替 Linux 版自己的視窗按鈕），Windows 上以 `--buttons default`。
 
+### `plugin.linkedWindow`
+
+參數 `{"id": "5f0c8a52…"}`（32 個十六進位字）。外接視窗的程式用它接手一個視窗，之後這條連線開著就代表視窗開著。
+
+- 結果是 `LinkedWindow`：`{endpoint, serverPid, plugin, name, icon, title, bannerLabel, appearance, language}`。`endpoint` 是 `cm_platform::ipc::connect` 收的路徑，`serverPid` 是唯一可以在那裡回應的程序（插件程式），`appearance` 與 `language` 是這台電腦的設定。
+- 只給 App 自己的主程式（核對方法和 App 核對 daemon 程式的一樣），而且每個 `id` 只給第一個來拿的。id 不認得、已經被拿走、或來的不是 App：一律 `not_found`。
+- 用戶端 → daemon 只有 `{"close":{}}`：使用者關掉了視窗。沒有說就斷線，當成視窗不見了。
+- daemon 要關掉視窗時直接斷線。
+
 ### `sshServer.terminal`
 
 App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{server, tty: {cols, rows}}`。連線取自該伺服器的連線池（沒有就開新的），主機金鑰必須已信任。
@@ -1540,6 +1612,7 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `virtualization_unavailable` | 只有 Windows：`reason`（`feature_off`、`restart_pending`、`not_running`、`unknown`、`runtime_verification_failed`、`runtime_failed`，見 `docs/windows/BUILD.md`） |
   | `vm_start_failed` | `account`、`detail`；Windows 上公司政策擋下 Linux 的輔助帳號時另有 `reason`（`windows_helper_account`、`windows_helper_logon`、`windows_helper_conflict`，見 `docs/security.md`〈2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號〉） |
   | `phone_limit_reached` | `limit`（每台電腦最多幾支手機） |
+  | `chat_limit_reached` | `limit`（使用者的對話同時最多保留幾個） |
   | `keychain_failed`、`keychain_denied`（`remote.*`） | `reason: phone_pairings`：手機的配對，不是代理密碼 |
   | `invalid_name`（`remote.phoneSet`） | `reason`：`empty`、`too_long`、`invalid_characters` |
   | `rate_limited` | `retryAfter`（秒） |
@@ -1573,7 +1646,7 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
 
   終端機指令錯誤的路徑在家目錄裡時寫成 `~/…`；共用資料夾錯誤的路徑是標準路徑。
 
-代碼：`invalid_request`、`not_found`、`busy`、`internal`、`cancelled`、`disconnected`、`incompatible_version`、`invalid_name`、`name_taken`、`invalid_host`、`invalid_port`、`invalid_resources`、`invalid_timezone`、`invalid_locale`、`invalid_claude_version`、`claude_version_too_old`、`confirmation_mismatch`、`proxy_unreachable`、`proxy_auth_failed`、`proxy_rejected`、`proxy_timeout`、`proxy_in_use`、`proxy_not_set`、`proxy_link_invalid`、`proxy_core_failed`、`virtualization_unavailable`、`vm_start_failed`、`vm_crashed`、`guest_unreachable`、`not_enough_disk`、`instance_not_running`、`claude_not_installed`、`claude_version_unavailable`、`claude_version_switch_failed`、`component_missing`、`download_failed`、`checksum_mismatch`、`folder_not_shared`、`folder_missing`、`folder_changed`、`folder_forbidden`、`folder_replaces_linux`、`folder_access_denied`、`not_a_directory`、`too_many_folders`、`folder_inside_shared`、`folder_contains_shared`、`workspace_overlaps_shared`、`shortcut_conflict`、`shortcut_dir_not_on_path`、`shortcut_dir_not_writable`、`shell_config_not_writable`、`keychain_denied`、`keychain_failed`、`login_expired`、`login_callback_failed`、`gui_unavailable`、`backup_wrong_password`、`backup_corrupt`、`backup_unsupported_version`、`backup_password_too_short`、`backup_file_exists`、`exit_ip_unavailable`、`folder_unresponsive`、`guard_file_changed`、`guard_not_restorable`、`instructions_changed`、`instructions_unsupported`、`instructions_too_large`、`auth_required`、`server_unreachable`、`proxy_managed`、`email_taken`、`email_not_registered`、`email_code_invalid`、`email_code_expired`、`rate_limited`、`turnstile_failed`、`user_banned`、`avatar_invalid`、`update_required`、`update_invalid`、`update_failed`、`update_location_read_only`、`app_move_failed`、`ssh_access_disabled`、`ssh_config_not_writable`、`ssh_alias_conflict`、`ssh_client_missing`、`ssh_host_key_unknown`、`ssh_host_key_changed`、`ssh_auth_failed`、`ssh_connect_failed`、`ssh_key_invalid`、`ssh_key_passphrase_required`、`ssh_key_install_failed`、`ssh_server_in_use`、`ssh_server_name_invalid`、`conversation_in_use`、`conflict`、`phone_limit_reached`、`desktop_install_failed`、`desktop_unsupported`、`desktop_keyring_failed`、`unavailable`、`store_closed`、`muted`、`store_suspended`、`plugin_unavailable`、`plugin_maintenance`、`plugin_not_installed`、`plugin_package_invalid`、`plugin_blocked`、`plugin_needs_newer_app`、`plugin_unsupported`、`plugin_start_failed`、`not_developer`、`developer_mode_off`、`presence_unavailable`、`folder_not_trusted`、`voice_not_configured`、`voice_auth_failed`、`voice_quota_exceeded`、`voice_unreachable`、`voice_timeout`、`voice_no_speech`、`voice_service_failed`、`voice_too_long`、`voice_models_unsupported`、`voice_resource_not_granted`。
+代碼：`invalid_request`、`not_found`、`busy`、`internal`、`cancelled`、`disconnected`、`incompatible_version`、`invalid_name`、`name_taken`、`invalid_host`、`invalid_port`、`invalid_resources`、`invalid_timezone`、`invalid_locale`、`invalid_claude_version`、`claude_version_too_old`、`confirmation_mismatch`、`proxy_unreachable`、`proxy_auth_failed`、`proxy_rejected`、`proxy_timeout`、`proxy_in_use`、`proxy_not_set`、`proxy_link_invalid`、`proxy_core_failed`、`virtualization_unavailable`、`vm_start_failed`、`vm_crashed`、`guest_unreachable`、`not_enough_disk`、`instance_not_running`、`claude_not_installed`、`claude_version_unavailable`、`claude_version_switch_failed`、`component_missing`、`download_failed`、`checksum_mismatch`、`folder_not_shared`、`folder_missing`、`folder_changed`、`folder_forbidden`、`folder_replaces_linux`、`folder_access_denied`、`not_a_directory`、`too_many_folders`、`folder_inside_shared`、`folder_contains_shared`、`workspace_overlaps_shared`、`shortcut_conflict`、`shortcut_dir_not_on_path`、`shortcut_dir_not_writable`、`shell_config_not_writable`、`keychain_denied`、`keychain_failed`、`login_expired`、`login_callback_failed`、`gui_unavailable`、`backup_wrong_password`、`backup_corrupt`、`backup_unsupported_version`、`backup_password_too_short`、`backup_file_exists`、`exit_ip_unavailable`、`folder_unresponsive`、`guard_file_changed`、`guard_not_restorable`、`instructions_changed`、`instructions_unsupported`、`instructions_too_large`、`auth_required`、`server_unreachable`、`proxy_managed`、`email_taken`、`email_not_registered`、`email_code_invalid`、`email_code_expired`、`rate_limited`、`turnstile_failed`、`user_banned`、`avatar_invalid`、`update_required`、`update_invalid`、`update_failed`、`update_location_read_only`、`app_move_failed`、`ssh_access_disabled`、`ssh_config_not_writable`、`ssh_alias_conflict`、`ssh_client_missing`、`ssh_host_key_unknown`、`ssh_host_key_changed`、`ssh_auth_failed`、`ssh_connect_failed`、`ssh_key_invalid`、`ssh_key_passphrase_required`、`ssh_key_install_failed`、`ssh_server_in_use`、`ssh_server_name_invalid`、`conversation_in_use`、`conflict`、`phone_limit_reached`、`desktop_install_failed`、`desktop_unsupported`、`desktop_keyring_failed`、`unavailable`、`store_closed`、`muted`、`store_suspended`、`plugin_unavailable`、`plugin_maintenance`、`plugin_not_installed`、`plugin_package_invalid`、`plugin_blocked`、`plugin_needs_newer_app`、`plugin_unsupported`、`plugin_start_failed`、`not_developer`、`developer_mode_off`、`presence_unavailable`、`folder_not_trusted`、`voice_not_configured`、`voice_auth_failed`、`voice_quota_exceeded`、`voice_unreachable`、`voice_timeout`、`voice_no_speech`、`voice_service_failed`、`voice_too_long`、`voice_models_unsupported`、`voice_resource_not_granted`、`chat_limit_reached`。
 
 ## 型別慣例
 

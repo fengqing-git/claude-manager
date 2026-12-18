@@ -1,7 +1,7 @@
 import lines from '@newsLines';
 import { describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
-import { type NewsSaid, namedCount, newsLines } from './newsLines';
+import { type NewsLabel, type NewsSaid, namedCount, newsLines, postLines } from './newsLines';
 import { newsSentences } from './newsWords';
 
 const told = (...entries: string[]) => `${lines.head}\n${entries.join('\n\n')}\n`;
@@ -16,6 +16,45 @@ describe('news the daemon typed in', () => {
     const [only] = read?.entries ?? [];
     expect(only?.said).toEqual(entry.said);
     expect(only?.parts).toEqual(entry.parts);
+  });
+
+  it.each(lines.posts)('read Claude Manager’s board posts as it writes them: $name', (post) => {
+    const read = postLines(post.text);
+    expect(read.said).toEqual(post.said);
+    expect(read.parts).toEqual(post.parts);
+    expect(read.original).not.toMatch(/ \(t0000/);
+  });
+
+  it('read the tails of long lists in board posts', () => {
+    const landed = postLines(
+      'Goal “x” landed on main, changing `a.rs` and 3 more, which you change too. Merge main into your branch before you report.',
+    );
+    expect(landed.said).toEqual({
+      kind: 'postLanded',
+      goal: 'x',
+      into: 'main',
+      files: ['a.rs'],
+      moreFiles: 3,
+    });
+    const merged = newsLines(
+      told(
+        "Board: Merging “x” (t00001) changed files that open tasks change too: “a” (t00002) (`a.rs`); and 4 more. Each was told to take the goal's branch in.",
+      ),
+    );
+    expect(merged?.entries[0]?.said).toEqual({ kind: 'boardMerged', title: 'x', count: 5 });
+    const back = postLines(
+      '“x” (t00001) went back to its author with 9 comments of review t00002 (審查), round 1 of 3:\n1. a.rs: long…\n… and 8 more',
+    );
+    expect(back.said).toMatchObject({ kind: 'reviewSentBack', comments: 9 });
+    expect(back.parts.at(-1)).toEqual({ label: null, text: '… and 8 more' });
+  });
+
+  it('keep a board post they do not know as it came', () => {
+    expect(postLines('Something new on the board.')).toEqual({
+      said: null,
+      parts: [],
+      original: 'Something new on the board.',
+    });
   });
 
   it('read back news from before the pilot was renamed', () => {
@@ -95,6 +134,8 @@ describe('news in the person’s language', () => {
     ['question', ['前端對「登入頁」有個問題']],
     ['approval', ['前端為「登入頁」請求執行指令']],
     ['approval_summary', ['前端為「登入頁」請求執行指令']],
+    ['approval_script_changed', ['前端為「登入頁」請求執行指令']],
+    ['approval_same', ['後端為「註冊頁」請求執行同一條指令']],
     ['done', ['後端回報「註冊頁」完成了', '第 1 版，共 2 版']],
     ['done_review', ['前端回報「部署」完成，但還沒驗證', '審查結論：修了再放行，2 則意見']],
     ['done_failed', ['前端回報「部署」做不到']],
@@ -113,6 +154,8 @@ describe('news in the person’s language', () => {
       'unavailable',
       ['Work（前端、後端）目前無法工作，已通知你', '它在這裡的 2 個任務會等著，之後自動接續'],
     ],
+    ['member_back', ['Work（前端、後端）又可以工作了', '它在這裡的 2 個任務會自動接續']],
+    ['member_back_family', ['Work 的 Claude/GPT 模型（前端）又可以工作了']],
     [
       'resting_family',
       [
@@ -132,6 +175,12 @@ describe('news in the person’s language', () => {
     ['moved_in', ['目標「舊目標」的駕駛員把 2 個任務移到這個目標，現在歸這裡負責']],
     ['job_exited', ['背景工作結束了，結束碼 1']],
     ['hand_in_merged', ['專案佇列已合併「登入頁」，提交 abc1234']],
+    ['hand_in_returned', ['專案佇列退回了「登入頁」的交件，已自動交回前端（第 1 次，最多 3 次）']],
+    [
+      'hand_in_kept_rounds',
+      ['專案佇列又退回了「登入頁」的交件；已自動交回前端 3 次，這次不再交回'],
+    ],
+    ['hand_in_kept_gone', ['專案佇列退回了「登入頁」的交件；前端已不在專案裡，沒有交回']],
     ['silent', ['前端在「登入頁」已經 20 分鐘沒有動靜']],
     [
       'quota_held',
@@ -156,11 +205,19 @@ describe('news in the person’s language', () => {
       ],
     ],
     ['chats_busy', ['協作用的對話都在使用中，3 個任務排隊等候']],
+    ['watch_met_sent', ['駕駛員在等的事發生了']],
+    ['watch_again', ['駕駛員持續在等的事發生了（目前第 3 次），會繼續等']],
+    ['watch_ended', ['駕駛員持續在等的事到了時限，不再等了，期間發生 1 次']],
     ['paused', ['你暫停了所有工作']],
     ['paused_by_plugin', ['插件「Tidy」暫停了所有工作']],
     ['resumed_by_plugin', ['插件「Tidy」恢復了所有工作']],
     ['watch_cancelled_by_plugin', ['插件「Tidy」取消了駕駛員在等的事']],
     ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
+    ['merges_rest', ['駕駛員的合併在背景做完了：其餘 2 個任務中有 1 個已合併']],
+    ['merges_lost', ['駕駛員的合併做完了，但結果沒送到駕駛員：2 個任務中有 1 個已合併']],
+    ['rule_confirmed', ['你確認了駕駛員提議的免問規則，這個目標的成員跑它涵蓋的指令不用再問']],
+    ['rule_declined', ['你沒有採用駕駛員提議的免問規則']],
+    ['rule_revoked', ['你撤銷了一條免問規則，它涵蓋的指令會重新問你']],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
   });
@@ -184,10 +241,69 @@ describe('news in the person’s language', () => {
     ]);
   });
 
+  it.each([
+    ['board_question_cannot', ['前端在討論板上問駕駛員', '原本問的是文件，但它現在沒辦法回答']],
+    [
+      'board_post_left',
+      [
+        '介面設計在討論板上發了一則只給駕駛員的貼文',
+        '還有 3 位相關路徑的負責人沒收到：一則貼文最多送給六位',
+      ],
+    ],
+    ['board_question_person', ['你在討論板上問駕駛員', '原本問的是文件，但它現在沒辦法回答']],
+    ['verify_sent_back', ['審查把「登入頁表單樣式」連同意見退回給前端（第 2 輪，最多 3 輪）']],
+    ['verify_waiting', ['「登入頁表單樣式」在等審查驗證，它目前沒有空位']],
+    ['verify_passed', ['審查驗證「登入頁表單樣式」通過']],
+    ['verify_to_lead', ['審查對「登入頁表單樣式」的驗證需要駕駛員判斷']],
+    ['no_progress', ['後端在「第三方登入」連續 3 輪沒有改檔、提交或回報']],
+    ['board_post_system', ['系統在討論板上發了一則只給駕駛員的貼文']],
+    ['board_question_from_text', ['前端在討論板上問駕駛員', '從文字讀出']],
+    ['board_post_from_text', ['後端在討論板上發了一則只給駕駛員的貼文', '從文字讀出']],
+    [
+      'board_braked',
+      ['這一小時討論板已引起 20 次回合，到了上限：[2026-12-10T15:00:00Z] 前成員的貼文只送給駕駛員'],
+    ],
+    [
+      'board_line_overlap',
+      [
+        '「登入頁表單樣式」和「登入狀態與權杖更新」都改到 apps/desktop/src/features/auth/、src/auth/session.ts，分工由駕駛員決定',
+      ],
+    ],
+  ])('board: %s', (name, sentences) => {
+    expect(newsSentences(said(name), t, clock)).toEqual(sentences);
+  });
+
+  it('word Claude Manager’s board posts', () => {
+    const post = (name: string) => lines.posts.find((each) => each.name === name)?.said as NewsSaid;
+    expect(newsSentences(post('post_landed'), t, clock)).toEqual([
+      '目標「桌面版捲動卡頓」已合入 main，改到這個任務也在改的 apps/desktop/src/ui/Button.tsx、apps/desktop/src/ui/List.tsx；交件前要先把 main 合進來',
+    ]);
+    expect(newsSentences(post('review_no_verdict'), t, clock)).toEqual([
+      '「登入頁表單樣式」的審查結論（審查）：沒有結論（第 2 輪，最多 3 輪）',
+    ]);
+  });
+
+  // A watch sends the pilot's words as it holds; the person reads where they went.
+  it('names each kind of words that came with the news in every language', () => {
+    const labels = new Set(
+      [...lines.entries, ...lines.posts].flatMap((entry) =>
+        entry.parts.flatMap((part) => (part.label ? [part.label as NewsLabel] : [])),
+      ),
+    );
+    expect(labels).toContain('sentTo');
+    expect(labels).toContain('notSent');
+    for (const language of ['en', 'zh-TW', 'zh-CN', 'ja']) {
+      const each = i18n.getFixedT(language);
+      for (const label of labels) {
+        expect(each(`crew.news.label.${label}`), `${language} ${label}`).not.toMatch(/crew\.news/);
+      }
+    }
+  });
+
   it('has a sentence for every kind the daemon says', () => {
     for (const language of ['en', 'zh-TW', 'zh-CN', 'ja']) {
       const each = i18n.getFixedT(language);
-      for (const entry of lines.entries) {
+      for (const entry of [...lines.entries, ...lines.posts]) {
         for (const sentence of newsSentences(entry.said as NewsSaid, each, clock)) {
           expect(sentence, `${language} ${entry.name}`).not.toMatch(/crew\.news|\{|^$/);
         }

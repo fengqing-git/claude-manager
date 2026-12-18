@@ -62,6 +62,10 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
                 _ => BusyReason::Unknown,
             },
         },
+        // Phones have no reason for it yet; they read it as before it had a code of its own.
+        ErrorCode::ChatLimitReached => ApiError::Busy {
+            reason: BusyReason::Unknown,
+        },
         ErrorCode::InstanceNotRunning => ApiError::AccountStopped {
             account: account_of(error),
         },
@@ -157,6 +161,20 @@ mod tests {
             to_phone(&cm_proto::ApiError::not_found("card", "?")),
             ApiError::NotFound {
                 what: Missing::Card
+            }
+        );
+    }
+
+    /// Phones have no reason for the limit of the person's conversations: it reads as it did
+    /// before it had a code of its own.
+    #[test]
+    fn a_full_set_of_conversations_is_busy_on_a_phone() {
+        let full = cm_proto::ApiError::new(ErrorCode::ChatLimitReached, "at most 32 chats")
+            .with_param("limit", 32);
+        assert_eq!(
+            to_phone(&full),
+            ApiError::Busy {
+                reason: BusyReason::Unknown
             }
         );
     }

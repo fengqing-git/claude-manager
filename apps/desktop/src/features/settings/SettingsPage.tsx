@@ -10,6 +10,7 @@ import {
   Package,
   Palette,
   Puzzle,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   SquareTerminal,
@@ -17,6 +18,9 @@ import {
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { GrantSettings } from '@/features/grants/GrantSettings';
+import { useHasGrants } from '@/features/grants/useGrants';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { UserAvatar } from '@/features/membership/UserAvatar';
 import { PhoneRemoteSettings } from '@/features/phoneRemote/PhoneRemoteSettings';
 import { DeveloperSettings } from '@/features/plugins/developer/DeveloperSettings';
@@ -54,6 +58,7 @@ const ICONS: Record<Exclude<SettingsSection, 'account'>, { icon: ReactNode; hue:
   sharePages: { icon: <Link2 />, hue: 'pink' },
   components: { icon: <Package />, hue: 'orange' },
   plugins: { icon: <Puzzle />, hue: 'purple' },
+  grants: { icon: <ShieldCheck />, hue: 'green' },
   backup: { icon: <Archive />, hue: 'teal' },
   developer: { icon: <Hammer />, hue: 'blue' },
   about: { icon: <Info />, hue: 'graphite' },
@@ -71,6 +76,7 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
   sharePages: SharePagesSettings,
   components: ComponentsSettings,
   plugins: PluginSettings,
+  grants: GrantSettings,
   backup: BackupSettings,
   developer: DeveloperSettings,
   about: AboutSettings,
@@ -109,13 +115,19 @@ export function SettingsPage() {
   const Leaving = leaving && leaving !== section ? CONTENT[leaving] : null;
   // Plugins have a section only while one of them brings settings, or while it is open.
   const hasPluginSettings = useSettingsPluginPages().length > 0;
+  // Nor is there a record before a plugin ever asked to let someone operate this computer.
+  const hasGrants = useHasGrants();
   // Developers have theirs, and so has whoever still has developer mode on; while the store is
   // open, everyone else applies there to become one.
   const isStoreOpen = useStoreStatus().open;
   const hasDeveloper = offersDevMode(useDevStatus().data) || isStoreOpen;
+  // Voice input types on the computer it runs on, never from a linked window.
+  const hasVoice = useLinkedWindow() === null;
   const sections = SETTINGS_SECTIONS.filter(
     (id) =>
+      (id !== 'voice' || hasVoice) &&
       (id !== 'plugins' || hasPluginSettings || section === 'plugins') &&
+      (id !== 'grants' || hasGrants || section === 'grants') &&
       (id !== 'developer' || hasDeveloper || section === 'developer'),
   );
 
@@ -144,7 +156,8 @@ export function SettingsPage() {
     heading.current?.focus({ preventScroll: true });
   }, [section]);
 
-  // The selection glides to the current section; it is simply there the first time.
+  // The selection glides to the current section; it is simply there the first time. It is
+  // measured after every render: another section may appear above it, or go.
   useLayoutEffect(() => {
     const marker = selection.current;
     const link = nav.current?.querySelector<HTMLElement>(`[data-section="${section}"]`);
@@ -155,7 +168,7 @@ export function SettingsPage() {
       marker.getBoundingClientRect();
       marker.setAttribute('data-ready', '');
     }
-  }, [section]);
+  });
 
   return (
     <PageLayout header={<PageHeader title={t('settings.title')} />} className={styles.page}>

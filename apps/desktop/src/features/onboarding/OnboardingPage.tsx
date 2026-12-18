@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import { TrafficLights } from '@/app/TrafficLights';
+import { PageTrafficLights } from '@/app/TrafficLights';
 import { canAnimate, motionDuration } from '@/lib/motion/tokens';
-import { detectHost, isWindows } from '@/lib/platform';
 import styles from './OnboardingPage.module.css';
 import { Stepper } from './Stepper';
 import { ONBOARDING_STEPS, type OnboardingStep } from './stepIds';
@@ -45,7 +44,7 @@ export function OnboardingPage() {
 
   return (
     <div className={styles.window}>
-      {detectHost() === 'browser' && !isWindows() && <TrafficLights floating />}
+      <PageTrafficLights />
       <header className={styles.top} data-tauri-drag-region>
         <Stepper className={styles.progress} step={flow.step} steps={flow.steps} />
         <Link className={styles.later} onPress={flow.later}>

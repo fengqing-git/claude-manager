@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, ErrorCode, PluginKind, PluginLogLevel, PluginPhase};
+use cm_proto::{ApiError, ErrorCode, PluginGrantEnd, PluginKind, PluginLogLevel, PluginPhase};
 use jiff::Timestamp;
 
 use super::checks;
@@ -161,7 +161,8 @@ impl Installer {
                 self.run(&record, &loaded).await.map_err(Some)
             };
             if let Err(reason) = started {
-                self.runner.stop(&record.id).await;
+                let why = PluginGrantEnd::PluginStopped;
+                self.runner.stop(&record.id, why).await;
                 self.throw_away(&record.id, release, had_data).await;
                 return Err(match reason {
                     None => cancelled(),
@@ -184,7 +185,7 @@ impl Installer {
             })
             .await;
         if let Err(error) = saved {
-            self.runner.stop(&id).await;
+            self.runner.stop(&id, PluginGrantEnd::PluginStopped).await;
             self.throw_away(&id, release, had_data).await;
             return Err(error);
         }

@@ -3,6 +3,7 @@
 mod account_policy;
 #[cfg_attr(windows, path = "windows/app.rs")]
 mod app;
+mod app_launch;
 mod appearance;
 #[cfg(windows)]
 #[path = "windows/atomic_file.rs"]
@@ -22,6 +23,8 @@ mod cpu;
 mod daemon_process;
 #[cfg_attr(windows, path = "windows/disk_usage.rs")]
 mod disk_usage;
+#[cfg(any(windows, test))]
+mod environment_block;
 mod file_clone;
 mod file_id;
 #[cfg_attr(windows, path = "windows/folder.rs")]
@@ -85,6 +88,7 @@ pub use account_policy::{
 #[cfg(windows)]
 pub use app::installed_app_dir;
 pub use app::{OpenAppError, open_app};
+pub use app_launch::{AppLaunch, IN_BACKGROUND_FLAG};
 pub use appearance::system_prefers_dark;
 #[cfg(windows)]
 pub use atomic_file::WindowsAtomicFile;
@@ -92,9 +96,14 @@ pub use bounded::CommandError;
 pub use browser_key::BrowserEncryptionKey;
 #[cfg(windows)]
 pub use child::{command_prompt, spawn_std_child_with_handles, terminate_child_job};
-pub use child::{spawn_child, spawn_child_allowing_breakaway, spawn_std_child, std_child_output};
+pub use child::{
+    spawn_child, spawn_child_allowing_breakaway, spawn_own_program, spawn_std_child,
+    std_child_output,
+};
 pub use cpu::{CpuTimes, cpu_times};
-pub use daemon_process::{DaemonProcess, Refusal, StopError, Stopped, recorded_daemon_pid};
+pub use daemon_process::{
+    DaemonProcess, Refusal, StopError, Stopped, is_app_process, recorded_daemon_pid,
+};
 pub use disk_usage::{Count, DiskMeter, private_size};
 pub use file_clone::clone_file_into;
 pub use file_id::{file_identity, file_link_count};
@@ -122,7 +131,8 @@ pub use machine::{whpx_irqchip_features, whpx_memory_features};
 pub use open_files::{OpenFileCount, OpenFileHolder, open_file_count, open_file_holders};
 pub use os_version::os_version;
 pub use overrides::{
-    EnvOverride, env_override, is_installed_app, is_remote_daemon, warn_about_ignored_overrides,
+    EnvOverride, enter_linked_window, env_override, is_installed_app, is_linked_window,
+    is_remote_daemon, warn_about_ignored_overrides,
 };
 #[cfg(windows)]
 pub use paths::create_private_dir_new;

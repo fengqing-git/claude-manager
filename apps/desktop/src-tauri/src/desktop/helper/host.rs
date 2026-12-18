@@ -18,8 +18,9 @@ use crate::desktop::status::AppKey;
 use crate::desktop::{self, DesktopIcons, DesktopSessions, icon_store};
 use crate::link::DaemonLink;
 use crate::menu::Label;
+use crate::operated::Operated;
 use crate::paths::ShellPaths;
-use crate::{logging, navigation};
+use crate::{logging, navigation, operated};
 
 pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitCode {
     let HostLaunch { key, language } = launch;
@@ -62,6 +63,7 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
         .manage(DesktopSessions::hosted(host.statuses()))
         .manage(DesktopIcons::default())
         .manage(desktop::PageLanguage(language))
+        .manage(Operated::default())
         .manage(Arc::clone(&host))
         // Every command `capabilities/desktop.json` grants a desktop window.
         .invoke_handler(tauri::generate_handler![
@@ -77,6 +79,7 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
             desktop::picker::commands::desktop_picker_make_folder,
             desktop::picker::commands::desktop_picker_browse,
             desktop::picker::commands::desktop_picker_answer,
+            desktop::commands::desktop_end_grant,
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
@@ -132,6 +135,7 @@ fn setup(
     );
     app.manage(link.clone());
     icon_store::follow(&handle, &link);
+    operated::follow(&handle, &link);
     link.start();
     icon_store::show_cached(&handle, key);
     handle.set_activation_policy(ActivationPolicy::Regular)?;

@@ -12,7 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime};
 
 use crate::link::DaemonLink;
-use crate::{dock, window};
+use crate::{dock, leaving, window};
 
 pub(crate) const QUIT_EVENT: &str = "cm://quit";
 /// A page that hasn't painted by then is shown anyway: a visible error beats an invisible app.
@@ -28,8 +28,16 @@ pub(crate) struct Lifecycle {
     /// The person asked for the window while a background login launch had not settled.
     is_reveal_pending: AtomicBool,
     is_login_launch: bool,
+    /// The background service opened the app only for a small window of its own: the main
+    /// window stays away (`leaving`).
+    is_background_launch: bool,
+    /// The main window has shown.
+    has_shown: AtomicBool,
     /// A development self-test uses the window without ever showing it.
     stays_hidden: bool,
+    /// Asks for attention when it first shows behind whatever is in front: a linked window the
+    /// person may be waiting for.
+    asks_for_attention: bool,
 }
 
 impl Lifecycle {
@@ -39,7 +47,24 @@ impl Lifecycle {
             has_settled: AtomicBool::new(false),
             is_reveal_pending: AtomicBool::new(false),
             is_login_launch,
+            is_background_launch: false,
+            has_shown: AtomicBool::new(false),
             stays_hidden,
+            asks_for_attention: false,
+        }
+    }
+
+    pub(crate) fn opened_in_background(self, is_background_launch: bool) -> Self {
+        Self {
+            is_background_launch,
+            ..self
+        }
+    }
+
+    pub(crate) fn linked() -> Self {
+        Self {
+            asks_for_attention: true,
+            ..Self::new(false, false)
         }
     }
 
@@ -54,6 +79,26 @@ pub(crate) fn is_login_launch<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>
         && args
             .into_iter()
             .any(|arg| arg.as_ref() == OsStr::new(LOGIN_ITEM_FLAG))
+}
+
+/// Whether `args` say that the background service opened this run out of the way
+/// (`cm_platform::AppLaunch::InBackground`).
+pub(crate) fn is_background_launch<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) -> bool {
+    args.into_iter()
+        .any(|arg| arg.as_ref() == OsStr::new(cm_platform::IN_BACKGROUND_FLAG))
+}
+
+/// The main window shows: from now on this is an app the person uses.
+pub(crate) fn shown<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(lifecycle) = app.try_state::<Lifecycle>() {
+        lifecycle.has_shown.store(true, Ordering::SeqCst);
+    }
+    #[cfg(target_os = "macos")]
+    crate::on_top::quiet::let_go();
+}
+
+pub(crate) fn has_shown<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.state::<Lifecycle>().has_shown.load(Ordering::SeqCst)
 }
 
 /// Payload of the `cm://quit` event.
@@ -91,7 +136,7 @@ pub(crate) fn reveal_without_first_paint<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// The window's first show, once: in front if the person already asked for it, else shown
-/// without focus, unless a login launch stays in the background.
+/// without focus, unless the launch stays in the background.
 fn settle<R: Runtime>(app: &AppHandle<R>) {
     let lifecycle = app.state::<Lifecycle>();
     if lifecycle.has_settled.swap(true, Ordering::SeqCst) {
@@ -99,22 +144,40 @@ fn settle<R: Runtime>(app: &AppHandle<R>) {
     }
     if lifecycle.is_reveal_pending.swap(false, Ordering::SeqCst) {
         window::reveal_now(app);
+    } else if lifecycle.is_background_launch {
+        dock::stay_in_background(app);
+        leaving::once_done(app);
     } else if dock::starts_in_background(app, lifecycle.is_login_launch) {
         dock::stay_in_background(app);
     } else {
         window::show(app);
+        if lifecycle.asks_for_attention {
+            window::ask_for_attention(app);
+        }
     }
 }
 
-/// Whether a reveal waits for the first paint: only while a login launch that will stay in the
+/// Brings the window to the front, once its page has painted.
+pub(crate) fn reveal_when_painted<R: Runtime>(app: &AppHandle<R>) {
+    let lifecycle = app.state::<Lifecycle>();
+    lifecycle.is_reveal_pending.store(true, Ordering::SeqCst);
+    // Settled already: the request is ours unless the settling took it meanwhile.
+    if lifecycle.has_settled.load(Ordering::SeqCst)
+        && lifecycle.is_reveal_pending.swap(false, Ordering::SeqCst)
+    {
+        window::reveal_now(app);
+    }
+}
+
+/// Whether a reveal waits for the first paint: only while a launch that will stay in the
 /// background has not settled, so the window never comes up empty. The settling reveals it.
 pub(crate) fn holds_reveal<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Some(lifecycle) = app.try_state::<Lifecycle>() else {
         return false;
     };
-    if lifecycle.has_settled.load(Ordering::SeqCst)
-        || !dock::starts_in_background(app, lifecycle.is_login_launch)
-    {
+    let stays_in_background = lifecycle.is_background_launch
+        || dock::starts_in_background(app, lifecycle.is_login_launch);
+    if lifecycle.has_settled.load(Ordering::SeqCst) || !stays_in_background {
         return false;
     }
     lifecycle.is_reveal_pending.store(true, Ordering::SeqCst);
@@ -190,6 +253,14 @@ pub(crate) fn keep_daemon_on_quit() {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_background_service_opens_the_app_out_of_the_way_by_its_flag_alone() {
+        assert!(is_background_launch(["claude-manager", "--in-background"]));
+        for args in [&["claude-manager"][..], &["claude-manager", "--in-back"]] {
+            assert!(!is_background_launch(args), "{args:?}");
+        }
+    }
 
     #[test]
     fn only_the_login_item_flag_marks_a_login_launch_and_only_on_a_mac() {

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::Env;
+use super::{Env, Owner};
 use crate::baseline::{Baseline, Hook};
 use crate::bytes::{Bytes, sha256};
 use crate::config::edit::Approved;
@@ -13,14 +13,16 @@ use crate::repo;
 use crate::rules::Context;
 
 /// The git folder whose rules apply to a configuration file: the folder holding it, or the
-/// repository that includes it.
+/// repository that includes it. None for the global configuration, as when it is checked.
 fn gitdir_for(env: &Env<'_>, path: &Path) -> Option<PathBuf> {
     match path.parent() {
         Some(parent) if repo::is_gitdir(parent) => Some(parent.to_owned()),
-        _ => env
-            .extras
-            .get(path)
-            .and_then(|owners| owners.iter().next().cloned()),
+        _ => env.extras.get(path).and_then(|owners| {
+            owners.iter().find_map(|owner| match owner {
+                Owner::Repo(owner) => Some(owner.clone()),
+                Owner::Global => None,
+            })
+        }),
     }
 }
 

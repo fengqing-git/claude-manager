@@ -89,6 +89,16 @@ pub(crate) trait CrewForLead: Send + Sync {
     /// Folders of the project: one it no longer has is given to nobody.
     fn folders(&self, project: &str) -> Vec<String>;
     fn handbook(&self, project: &str) -> String;
+    /// The project's 討論板 (`docs/crew-board.md`): the pilot hears of the board only where it
+    /// is not off.
+    fn board_mode(&self, _project: &str) -> cm_proto::CrewBoardMode {
+        cm_proto::CrewBoardMode::On
+    }
+    /// Whether the project has verifier cards (`docs/crew-board.md`〈驗證員〉): the pilot hears
+    /// how verification goes only then.
+    fn has_verifiers(&self, _project: &str) -> bool {
+        false
+    }
     /// Members, capacities and what is under way, worded for the instructions.
     fn brief(&self, goal: &str) -> String;
     /// The language the person reads Claude Manager in (`crew::language`).
@@ -99,8 +109,9 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn take_conversion_note(&self, goal: &str) -> Option<String>;
     /// News waiting for the goal, oldest first, as one text; the same until `told`.
     fn news(&self, goal: &str) -> Option<LeadNews>;
-    /// The part of `news` that reaches a lead during its turn.
-    fn urgent_news(&self, goal: &str) -> Option<LeadNews> {
+    /// The part of `news` that goes in now, in the middle of a turn (`is_turn_on`) or between
+    /// turns: what can wait comes at the project's pace (`crew::news`).
+    fn news_now(&self, goal: &str, _is_turn_on: bool) -> Option<LeadNews> {
         self.news(goal)
     }
     /// The goal's lead is in a turn or not, with a card waiting in it since `card_since`.

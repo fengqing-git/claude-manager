@@ -435,6 +435,7 @@ fn other_cards() {
             is_worktree: false,
             session: None,
             refusal: None,
+            limit: None,
         },
         CardAsk::Unknown,
     ] {

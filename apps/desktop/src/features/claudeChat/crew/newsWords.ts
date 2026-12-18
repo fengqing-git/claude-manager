@@ -2,7 +2,7 @@
 // shorter ones that go with it.
 import type { TFunction } from 'i18next';
 import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';
-import type { NewsRest, NewsSaid } from './newsLines';
+import type { NewsFiles, NewsRest, NewsRole, NewsSaid } from './newsLines';
 
 const VERDICTS: ReadonlySet<string> = new Set(['ready', 'fix_then_merge']);
 
@@ -16,11 +16,11 @@ export function newsSentences(
   /** Names stand apart from Chinese and Japanese words; quoted words' own quotes step down. */
   const named = (values: Record<string, unknown>) => {
     const put: Record<string, unknown> = { ...values };
-    for (const key of ['member', 'who', 'window', 'time', 'resets']) {
+    for (const key of ['member', 'who', 'verifier', 'window', 'time', 'resets', 'branch', 'into']) {
       const value = put[key];
       if (typeof value === 'string') put[key] = spacedName(value);
     }
-    for (const key of ['title', 'plugin']) {
+    for (const key of ['title', 'goal', 'one', 'other', 'plugin']) {
       const value = put[key];
       if (typeof value === 'string') put[key] = nestQuotes(value, wrapper);
     }
@@ -41,6 +41,20 @@ export function newsSentences(
         : rest.worker,
       rest.members,
     );
+  /** Files a board post names, and how many more. */
+  const filesOf = (said: NewsFiles) =>
+    said.moreFiles
+      ? t('crew.news.board.moreFiles', { files: listed(said.files), count: said.moreFiles })
+      : listed(said.files);
+  const verdictOf = (verdict: string | undefined) => {
+    if (verdict === undefined) return t('crew.news.board.noVerdict');
+    return VERDICTS.has(verdict)
+      ? t(`crewTask.review.verdict.${verdict as 'ready' | 'fix_then_merge'}`)
+      : verdict;
+  };
+  /** A writer on the board: a member by its card, or the person, the pilot or the system. */
+  const writer = (said: { member: string; role?: NewsRole }) =>
+    said.role ? t(`crew.news.board.role.${said.role}`) : said.member;
   const othersWork = (rest: NewsRest) =>
     rest.others && rest.others.length > 0
       ? [t('crew.news.othersWork', { cards: listed(rest.others) })]
@@ -49,6 +63,7 @@ export function newsSentences(
     switch (said.kind) {
       case 'question':
       case 'approval':
+      case 'approvalSame':
         return [t(`crew.news.${said.kind}`, named({ member: said.member, title: said.title }))];
       case 'done': {
         const verdict = said.verdict;
@@ -112,6 +127,11 @@ export function newsSentences(
           ...othersWork(said),
           ...tasksWait(said.count),
         ];
+      case 'memberBack':
+        return [
+          t('crew.news.memberBack', named({ who: rester(said) })),
+          ...(said.count > 0 ? [t('crew.news.tasksGoOn', { count: said.count })] : []),
+        ];
       case 'lineupApplied':
         return [t('crew.news.lineupApplied', { cards: listed(said.cards.split(', ')) })];
       case 'movedIn':
@@ -129,6 +149,20 @@ export function newsSentences(
       case 'handInWaits':
       case 'review':
         return [t(`crew.news.${said.kind}`, named({ title: said.title }))];
+      case 'handInReturned':
+        return [
+          t(
+            'crew.news.handInReturned',
+            named({ title: said.title, member: said.member, round: said.round, of: said.of }),
+          ),
+        ];
+      case 'handInKept':
+        return [
+          t(
+            `crew.news.handInKept.${said.why}`,
+            named({ title: said.title, member: said.member, times: said.times ?? 0 }),
+          ),
+        ];
       case 'silent':
         return [
           t(
@@ -177,6 +211,135 @@ export function newsSentences(
         return [t('crew.news.outsideScope', named({ member: said.member, title: said.title }))];
       case 'chatsBusy':
         return [t('crew.news.chatsBusy', { count: said.count })];
+      case 'boardQuestion': {
+        const meant = said.meantFor ?? t('crew.news.board.owner');
+        return [
+          t('crew.news.board.question', named({ member: writer(said) })),
+          ...(said.why === 'named'
+            ? []
+            : [t(`crew.news.board.why.${said.why}`, named({ member: meant }))]),
+          ...(said.fromText ? [t('crew.news.board.fromText')] : []),
+        ];
+      }
+      case 'boardPost':
+        return [
+          t('crew.news.board.post', named({ member: writer(said) })),
+          ...(said.left ? [t('crew.news.board.left', { count: said.left })] : []),
+          ...(said.fromText ? [t('crew.news.board.fromText')] : []),
+        ];
+      case 'verify': {
+        const values = named({
+          verifier: said.verifier,
+          title: said.title,
+          ...(said.member ? { member: said.member } : {}),
+          round: said.round ?? 0,
+        });
+        const step = {
+          started: 'started',
+          waiting: 'waiting',
+          passed: 'passed',
+          sent_back: 'sentBack',
+          to_lead: 'toLead',
+        } as const;
+        return [t(`crew.news.verify.${step[said.step]}`, values)];
+      }
+      case 'noProgress':
+        return [
+          t(
+            'crew.news.noProgress',
+            named({ member: said.member, title: said.title, turns: said.turns }),
+          ),
+        ];
+      case 'boardAnswered':
+        return [t('crew.news.board.answered', named({ member: writer(said) }))];
+      case 'boardSettled':
+        return [t('crew.news.board.settled', { names: listed(said.names), count: said.count })];
+      case 'boardBraked':
+        return [t('crew.news.board.braked', named({ turns: said.turns, time: clock(said.until) }))];
+      case 'boardLine':
+        return [t('crew.news.board.line')];
+      case 'boardMerged':
+        return [t('crew.news.board.merged', named({ title: said.title, count: said.count }))];
+      case 'boardLanded':
+        return [
+          t(
+            'crew.news.board.landed',
+            named({ goal: said.goal, into: said.into, count: said.count }),
+          ),
+        ];
+      case 'boardOverlap':
+      case 'postOverlap':
+        return [
+          t(
+            `crew.news.board.${said.kind === 'boardOverlap' ? 'overlap' : 'postOverlap'}`,
+            named({ one: said.one, other: said.other, files: filesOf(said) }),
+          ),
+        ];
+      case 'postMerged':
+        return [
+          t(
+            'crew.news.board.postMerged',
+            named({ title: said.title, branch: said.branch, files: filesOf(said) }),
+          ),
+        ];
+      case 'postGoalMerged':
+      case 'postHandoff':
+        return [t(`crew.news.board.${said.kind}`, named({ title: said.title }))];
+      case 'postLanded':
+        return [
+          t(
+            'crew.news.board.postLanded',
+            named({ goal: said.goal, into: said.into, files: filesOf(said) }),
+          ),
+        ];
+      case 'reviewVerdict':
+        return [
+          t(
+            'crew.news.board.reviewVerdict',
+            named({
+              who: said.reviewer,
+              title: said.title,
+              verdict: verdictOf(said.verdict),
+              round: said.round,
+            }),
+          ),
+        ];
+      case 'reviewSentBack':
+        return [
+          t(
+            'crew.news.board.reviewSentBack',
+            named({
+              who: said.reviewer,
+              title: said.title,
+              count: said.comments,
+              round: said.round,
+            }),
+          ),
+        ];
+      case 'reviewNote':
+      case 'reviewFixed':
+        return [
+          t(
+            `crew.news.board.${said.kind}`,
+            named({ who: said.reviewer, title: said.title, round: said.round }),
+          ),
+        ];
+      case 'reviewRoundsOver':
+        return [
+          t('crew.news.board.reviewRoundsOver', named({ who: said.reviewer, title: said.title })),
+        ];
+      case 'merges':
+        return [
+          t(said.isRest ? 'crew.news.mergesRest' : 'crew.news.mergesLost', {
+            merged: said.merged,
+            count: said.count,
+          }),
+        ];
+      case 'ruleDecided':
+        return [t(`crew.news.ruleDecided.${said.decision}`)];
+      case 'watchAgain':
+      case 'watchEnded':
+        return [t(`crew.news.${said.kind}`, { count: said.count })];
       default:
         return [t(`crew.news.${said.kind}`)];
     }

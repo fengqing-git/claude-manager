@@ -39,18 +39,17 @@ pub(crate) async fn open<M: Streaming, E: Incoming>(
     options: &ConnectOptions,
     params: M::Params,
 ) -> Result<Opened<M, E>, ApiError> {
-    let (accepted, welcome, connection) = open_connection::<M>(options, params).await?;
-    let (control, events) = start(connection);
+    let (connection, welcome) = establish::open(options).await?;
+    let (accepted, control, events) = open_on::<M, E>(connection, params).await?;
     Ok((accepted, welcome, control, events))
 }
 
-/// Connects, sends the stream method, and returns its answer and the connection, which
-/// carries the stream from then on.
-async fn open_connection<M: Streaming>(
-    options: &ConnectOptions,
+/// Sends the stream method on a connection that shook hands, which carries the stream from
+/// then on.
+pub(crate) async fn open_on<M: Streaming, E: Incoming>(
+    mut connection: Connection,
     params: M::Params,
-) -> Result<(M::Output, Welcome, Connection), ApiError> {
-    let (mut connection, welcome) = establish::open(options).await?;
+) -> Result<(M::Output, SessionControl, mpsc::Receiver<E>), ApiError> {
     let params = serde_json::to_value(params)
         .map_err(|error| ApiError::invalid_request(error.to_string()))?;
     let request = Request {
@@ -71,7 +70,8 @@ async fn open_connection<M: Streaming>(
     };
     let accepted: M::Output = serde_json::from_value(accepted)
         .map_err(|error| ApiError::internal(format!("unexpected answer: {error}")))?;
-    Ok((accepted, welcome, connection))
+    let (control, events) = start(connection);
+    Ok((accepted, control, events))
 }
 
 fn start<E: Incoming>(connection: Connection) -> (SessionControl, mpsc::Receiver<E>) {

@@ -3,14 +3,17 @@
 
 use std::sync::Arc;
 
+use cm_platform::ProcessIdentity;
 use cm_plugin_channel::{ApiError, Call};
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
 
 use super::checks::{self, Shared};
 use super::errors;
 use super::gate::{Cleared, Gate};
 use super::host::{Caller, Host};
 use super::log::Log;
+use super::official::{self, Official};
 use super::services::Services;
 use super::usage::Usage;
 
@@ -25,6 +28,11 @@ pub(crate) struct Context {
     pub(crate) services: Services,
     /// What every plugin of the daemon shares.
     pub(crate) shared: Arc<Shared>,
+    pub(crate) official: Arc<Official>,
+    /// The plugin's program, when the system could tell.
+    pub(crate) process: Option<ProcessIdentity>,
+    /// Cancelled as soon as the plugin is to stop.
+    pub(crate) stop: CancellationToken,
 }
 
 pub(crate) async fn answer(context: &Context, call: &Call) -> Result<Value, ApiError> {
@@ -47,5 +55,6 @@ pub(crate) async fn answer(context: &Context, call: &Call) -> Result<Value, ApiE
             .await
             .inspect_err(refused),
         Cleared::Service { name, params } => context.services.answer(context, name, params).await,
+        Cleared::Official { name, params } => official::answer(context, name, params).await,
     }
 }

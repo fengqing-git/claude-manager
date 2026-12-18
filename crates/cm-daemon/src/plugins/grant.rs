@@ -129,7 +129,8 @@ impl Grant {
         self.services.contains(&service)
     }
 
-    /// Permissions kept for later versions that this grant names.
+    /// What this grant names of the permissions only native official plugins may have
+    /// ([`RESERVED_PERMISSIONS`]).
     pub(crate) fn reserved(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.reserved.iter().copied()
     }

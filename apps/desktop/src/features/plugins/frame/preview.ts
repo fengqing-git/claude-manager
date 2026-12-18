@@ -1,5 +1,8 @@
+import { resolveLanguage } from '@/i18n';
+import { SAMPLE_PEER, sampleGrantPlugin } from '@/ipc/mock/grantSamples';
 import { previewPlugins } from '@/ipc/mock/pluginFrames';
-import type { FeedMessage, PluginWindowSource } from './window/feed';
+import type { PluginGrant } from '@/ipc/types';
+import type { FeedMessage, FloatingControls, PluginWindowSource } from './window/feed';
 
 // The browser preview's plugin pages (development only): sample pages served from blob: URLs in
 // the same sandbox the app uses. They speak the page side of the bridge; the hostile
@@ -139,14 +142,43 @@ export function previewFrameUrl(slug: string, entry: string): string {
   return URL.createObjectURL(new Blob([page], { type: 'text/html' }));
 }
 
-/** The browser preview of a plugin window: `plugin.html?slug=…&page=…`. */
+const FLOATING: FloatingControls = {
+  ready() {},
+  drag() {},
+  close: () => console.warn('The floating window would close now (mock).'),
+};
+
+/** A session under way, with `grants=active`, or `grants=away` without its other side. */
+function previewGrant(params: URLSearchParams): PluginGrant | null {
+  const scenario = params.get('grants');
+  if (scenario !== 'active' && scenario !== 'away') return null;
+  const at = (ago: number) => new Date(Date.now() - ago).toISOString();
+  return {
+    id: 'grant-1',
+    ...sampleGrantPlugin(resolveLanguage('system', navigator.languages)),
+    ...SAMPLE_PEER,
+    state: 'active',
+    connected: scenario === 'active',
+    requestedAt: at(783_000),
+    allowedAt: at(775_000),
+    startedAt: at(754_000),
+    until: at(-8 * 3_600_000 + 775_000),
+  };
+}
+
+/**
+ * The browser preview of a plugin window: `plugin.html?slug=…&page=…`, with `&floating` as a
+ * small window above all others, and with `&grants=active` while someone operates this computer.
+ */
 export function previewWindowSource(params: URLSearchParams): PluginWindowSource {
   const slug = params.get('slug') ?? '';
   const pageId = params.get('page') ?? '';
+  const isFloating = params.has('floating');
   const plugin = previewPlugins().find((entry) => entry.slug === slug) ?? null;
   let heard: ((message: FeedMessage) => void) | null = null;
   return {
-    page: slug && pageId ? { slug, page: pageId } : null,
+    page: slug && pageId ? { slug, page: pageId, isFloating } : null,
+    floating: isFloating ? FLOATING : null,
     start(listener: (message: FeedMessage) => void) {
       heard = listener;
       const timer = setTimeout(
@@ -156,6 +188,7 @@ export function previewWindowSource(params: URLSearchParams): PluginWindowSource
             plugin,
             preferences: { appearance: 'system', language: 'system' },
             connected: true,
+            grant: previewGrant(params),
           }),
         50,
       );
@@ -175,6 +208,7 @@ export function previewWindowSource(params: URLSearchParams): PluginWindowSource
         150,
       );
     },
+    endGrant: async () => heard?.({ kind: 'grant', grant: null }),
     frameUrl: async (frameSlug, entry) => previewFrameUrl(frameSlug, entry),
   };
 }

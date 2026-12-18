@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use cm_proto::PluginGrantEnd;
 use pretty_assertions::assert_eq;
 
 use super::AccountText;
@@ -44,7 +45,10 @@ async fn follows_new_attachments_updates_and_removal() {
     assert!(pretend.plugins.offer(ID, alice).is_none());
     assert_eq!(pretend.plugins.offer(ID, bob).unwrap().version, "1.1.0");
     changes.mark_unchanged();
-    pretend.plugins.stop(ID).await;
+    pretend
+        .plugins
+        .stop(ID, PluginGrantEnd::PluginStopped)
+        .await;
     assert!(changes.has_changed().unwrap());
     assert!(pretend.plugins.offers(bob).is_empty());
 }

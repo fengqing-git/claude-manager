@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use cm_proto::{
     AddCrewMember, ApiError, CrewCapacity, CrewHandbook, CrewMember, CrewMemberTarget, CrewProject,
-    CrewTaskState, DEFAULT_CREW_OPEN_GOALS, Event, HoldCrewMember, MAX_CREW_PROJECTS,
-    MoveCrewMember, NewCrewMember, NewCrewProject, Removed, TeamMemberRef, UpdateCrewMember,
-    UpdateCrewProject,
+    CrewTaskState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS, DEFAULT_CREW_WATCHES, Event,
+    HoldCrewMember, MAX_CREW_PROJECTS, MoveCrewMember, NewCrewMember, NewCrewProject, Removed,
+    TeamMemberRef, UpdateCrewMember, UpdateCrewProject,
 };
 use jiff::Timestamp;
 
@@ -62,6 +62,7 @@ impl Crew {
                 engine: None,
                 spec_template: None,
                 handbook_sections: None,
+                is_verifier: None,
             };
             let member = ids::short(b'm', |id| taken.contains(id))?;
             members.push(validate::member(new, member, None, &[])?);
@@ -85,6 +86,11 @@ impl Crew {
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: DEFAULT_CREW_OPEN_GOALS,
+                board: cm_proto::CrewBoardMode::On,
+                board_ignored: Vec::new(),
+                default_verifier: None,
+                news_minutes: DEFAULT_CREW_NEWS_MINUTES,
+                max_watches: DEFAULT_CREW_WATCHES,
                 created_at: now,
                 updated_at: now,
             },
@@ -107,6 +113,7 @@ impl Crew {
     ) -> Result<CrewProject, ApiError> {
         let changes = settings::Changes::of(&params)?;
         let sets_dashboard = changes.sets_dashboard();
+        let paces_news = params.news_minutes.is_some();
         let folders = match params.folders {
             Some(folders) => Some(self.checked_folders(folders).await?),
             None => None,
@@ -141,13 +148,15 @@ impl Crew {
             if let Some(ask) = params.ask_before_landing {
                 project.view.ask_before_landing = ask;
             }
-            changes.apply(&mut project.view);
-            Ok(())
+            changes.apply(&mut project.view)
         })
         .await
         .inspect(|changed| {
             if sets_dashboard {
                 self.dashboard_changed(&changed.id);
+            }
+            if paces_news {
+                self.news_paced(&changed.id);
             }
         })
     }
@@ -407,6 +416,16 @@ impl Crew {
         let _writing = self.writing.lock().await;
         let mut changed = self.project(project)?;
         edit(&mut changed)?;
+        // A default verifier is a verifier card of the project, or none.
+        let view = &mut changed.view;
+        let is_verifier = |id: &String| {
+            view.members
+                .iter()
+                .any(|member| member.id == *id && member.is_verifier && !member.is_lead)
+        };
+        if !view.default_verifier.as_ref().is_none_or(is_verifier) {
+            view.default_verifier = None;
+        }
         // Leads first; the order among them, and among the others, stays.
         changed.view.members.sort_by_key(|member| !member.is_lead);
         changed.view.updated_at = Timestamp::now();

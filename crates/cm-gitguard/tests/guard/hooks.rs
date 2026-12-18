@@ -22,8 +22,11 @@ fn new_hooks_are_moved_away_and_can_be_put_back() {
     harness.writers(&["claude1"]);
 
     let hook = harness.path("app/.git/hooks/pre-commit");
-    harness.write("app/.git/hooks/pre-commit", "#!/bin/sh\necho planted\n");
-    make_executable(&hook);
+    // Written elsewhere and moved in whole: the guard may take it out at once.
+    let script = harness.home.join("pre-commit");
+    std::fs::write(&script, "#!/bin/sh\necho planted\n").unwrap();
+    make_executable(&script);
+    std::fs::rename(&script, &hook).unwrap();
     harness.write("app/.git/hooks/post-merge.sample", "#!/bin/sh\n");
     harness.settle();
 

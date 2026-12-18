@@ -8,7 +8,13 @@
   background: var(--color-content);
 }
 
-/* The app's word about the connection stays above the page, never under it. */
+/* The app's word about the connection, or of who operates this computer, stays above the page. */
+.session {
+  flex: none;
+  margin: 8px 12px;
+  animation: var(--motion-drop-in);
+}
+
 .banner {
   flex: none;
   margin: 8px 12px 0;

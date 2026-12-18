@@ -9,6 +9,7 @@
 
 pub(crate) mod account;
 mod address;
+mod backend_token;
 mod calls;
 mod channel;
 mod checks;
@@ -17,19 +18,24 @@ mod errors;
 mod events;
 mod gate;
 pub(crate) mod grant;
+pub(crate) mod grants;
 mod host;
 mod http;
 pub(crate) mod install;
 mod log;
+mod news;
+mod official;
 mod process;
 mod rate;
 mod registry;
 pub(crate) mod said;
 mod services;
+mod signed_file;
 mod storage;
 mod supervisor;
 pub(crate) mod ui;
 mod usage;
+pub(crate) mod windows;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -41,7 +47,8 @@ use cm_platform::ProcessIdentity;
 use cm_plugin_channel::exports::{
     LIFECYCLE_START, LIFECYCLE_STOP, TOOLS_CALL, UI_MESSAGES_ON_MESSAGE,
 };
-use cm_plugin_channel::{ExportError, LogLevel};
+use cm_plugin_channel::{ExportError, LogLevel, PluginKind};
+use cm_proto::PluginGrantEnd;
 use jiff::Timestamp;
 use serde_json::Value;
 use thiserror::Error;
@@ -52,11 +59,15 @@ use tokio_util::sync::CancellationToken;
 use self::channel::Channel;
 use self::checks::Shared;
 pub(crate) use self::grant::{Grant, Tier};
+use self::grants::Grants;
 use self::host::{DaemonHost, Host};
 use self::log::Log;
 pub(crate) use self::log::LogEntry;
+use self::official::Official;
 use self::process::{Launch, Programs};
+pub(crate) use self::signed_file::SignedFile;
 use self::usage::{Kept, Meter, SystemMeter, Usage};
+use self::windows::{DaemonAround, FloatingPage, Windows};
 use crate::daemon::Daemon;
 
 /// What runs, from what was installed.
@@ -77,6 +88,8 @@ pub(crate) struct PluginSpec {
     pub(crate) data: PathBuf,
     /// The pages its manifest declares (`ui.placements[].id`).
     pub(crate) pages: Vec<String>,
+    /// Those of them that float, when it may have any.
+    pub(crate) floating: Vec<FloatingPage>,
     /// An account-level plugin's skills, commands and agents ([`account::load`]), which the
     /// accounts it is attached to get with its tools.
     pub(crate) account_text: Option<Arc<account::AccountText>>,
@@ -86,8 +99,21 @@ pub(crate) struct PluginSpec {
 pub(crate) enum Program {
     /// A precompiled component, which `cm-plugin-host` runs.
     Wasm { component: PathBuf },
-    /// A program of its own, which runs without the plugin host.
-    Native { executable: PathBuf },
+    /// A program of its own, which runs without the plugin host: the file the store signed, or
+    /// it does not start.
+    Native {
+        executable: PathBuf,
+        signed: SignedFile,
+    },
+}
+
+impl Program {
+    fn kind(&self) -> PluginKind {
+        match self {
+            Self::Wasm { .. } => PluginKind::Wasm,
+            Self::Native { .. } => PluginKind::Native,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,7 +127,8 @@ pub(crate) enum PluginState {
         reason: String,
         retry_at: Timestamp,
     },
-    /// Failed too often in a row; it stays stopped until started again.
+    /// Failed too often in a row, or its program is not the file the store signed; it stays
+    /// stopped until started again.
     Failed {
         reason: String,
     },
@@ -123,7 +150,7 @@ pub(crate) struct PluginStatus {
 pub(crate) enum StartError {
     #[error("this plugin may not run as a program of its own")]
     NativeNotAllowed,
-    #[error("{0} is kept for a later version")]
+    #[error("{0} is only for official plugins with a program of their own")]
     Reserved(String),
     /// The first start failed; it is tried again after a pause.
     #[error("the plugin did not start: {0}")]
@@ -170,6 +197,7 @@ pub(crate) struct Entry {
     task: Mutex<Option<JoinHandle<()>>>,
     /// What every plugin of the daemon shares.
     shared: Arc<Shared>,
+    official: Arc<Official>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -234,6 +262,8 @@ pub(crate) struct Plugins {
     /// The log and usage of each plugin started since the daemon started, until forgotten.
     kept: Mutex<HashMap<String, Kept>>,
     shared: Arc<Shared>,
+    /// What stands behind the calls and events of official plugins.
+    official: Arc<Official>,
     /// Moves whenever a plugin is started or stopped, so its spec may have changed.
     changes: watch::Sender<u64>,
 }
@@ -253,6 +283,7 @@ impl Default for Plugins {
             entries: Mutex::new(HashMap::new()),
             kept: Mutex::new(HashMap::new()),
             shared: Arc::default(),
+            official: Arc::default(),
             changes: watch::Sender::new(0),
         }
     }
@@ -262,18 +293,26 @@ impl Plugins {
     /// Gives plugins their way to the daemon, once it is whole.
     pub(crate) fn attach(&self, daemon: &Arc<Daemon>) {
         let _ = self.host.set(Arc::new(DaemonHost::new(daemon)));
+        self.official.grants.attach(daemon);
+        let around = Arc::new(DaemonAround::new(daemon));
+        self.official.windows.attach(around);
+    }
+
+    /// The sessions official plugins may ask the person for.
+    pub(crate) fn grants(&self) -> &Arc<Grants> {
+        &self.official.grants
+    }
+
+    /// The windows the app shows for plugins.
+    pub(crate) fn windows(&self) -> &Arc<Windows> {
+        &self.official.windows
     }
 
     #[cfg(test)]
     fn with(host: Arc<dyn Host>, launcher: Arc<dyn Launch>) -> Self {
         let plugins = Self {
-            host: OnceLock::new(),
             launcher,
-            meter: Arc::new(SystemMeter),
-            entries: Mutex::new(HashMap::new()),
-            kept: Mutex::new(HashMap::new()),
-            shared: Arc::default(),
-            changes: watch::Sender::new(0),
+            ..Self::default()
         };
         let _ = plugins.host.set(host);
         plugins
@@ -292,14 +331,22 @@ impl Plugins {
             return Err(StartError::NativeNotAllowed);
         }
         let native_official =
-            matches!(spec.program, Program::Native { .. }) && spec.grant.tier() == Tier::Official;
+            spec.program.kind() == PluginKind::Native && spec.grant.tier() == Tier::Official;
         if let Some(reserved) = spec.grant.reserved().next()
             && !native_official
         {
             return Err(StartError::Reserved(reserved.to_owned()));
         }
         let host = self.host.get().cloned().ok_or(StartError::NotReady)?;
-        self.stop(&spec.id).await;
+        let is_another = self.entry(&spec.id).is_some_and(|before| {
+            (&before.spec.version, &before.spec.program) != (&spec.version, &spec.program)
+        });
+        let why = if is_another {
+            PluginGrantEnd::PluginUpdated
+        } else {
+            PluginGrantEnd::PluginStopped
+        };
+        self.stop(&spec.id, why).await;
         let kept = self.keep(&spec.id);
         kept.usage.set_limits(process::limits(&spec));
         let (status, _) = watch::channel(PluginStatus {
@@ -320,6 +367,7 @@ impl Plugins {
             stop: CancellationToken::new(),
             task: Mutex::new(None),
             shared: Arc::clone(&self.shared),
+            official: Arc::clone(&self.official),
         });
         let (first, started) = oneshot::channel();
         let task = tokio::spawn(supervisor::supervise(
@@ -339,17 +387,22 @@ impl Plugins {
         started.await.unwrap_or(Err(StartError::Stopped))
     }
 
-    /// Stops the plugin and keeps it stopped.
-    pub(crate) async fn stop(&self, id: &str) {
+    /// Stops the plugin and keeps it stopped. The session it may have been granted ends first,
+    /// for `why`.
+    pub(crate) async fn stop(&self, id: &str, why: PluginGrantEnd) {
         let entry = lock(&self.entries).remove(id);
         if let Some(entry) = entry {
             self.changed();
+            // Told to stop before its session ends, it opens no other in between.
+            entry.stop.cancel();
+            self.official.grants.plugin_stops(id, why);
             entry.stop().await;
         }
     }
 
     /// Stops every plugin, as the daemon stops.
     pub(crate) async fn stop_all(&self) {
+        self.official.grants.close().await;
         let entries: Vec<Arc<Entry>> = lock(&self.entries)
             .drain()
             .map(|(_, entry)| entry)

@@ -13,9 +13,11 @@ use super::ending::stalled;
 use super::{End, Session, Shown};
 use crate::desktop::engine::{Effect, Native, PageMessage};
 use crate::desktop::files::Shares;
+use crate::desktop::gate::{Arriving, Entrance, can_bring_forward};
 use crate::desktop::native::{self, Made};
 use crate::desktop::open_path::{self, Opening};
 use crate::desktop::status::{DesktopStatus, Phase};
+use crate::linked_window::trust;
 use crate::streams::{send_bytes, send_json};
 
 impl Session {
@@ -99,21 +101,27 @@ impl Session {
         };
         match native {
             Native::Create { .. } => {}
+            // Nobody here asked for it: a linked window leaves this computer's Dock alone.
+            Native::Attention if trust::is_guarded() => {}
+            Native::Act(action) if can_bring_forward(action) && !self.may_come_forward() => {}
             Native::Attention => native::ask_for_attention(&window),
             // Maximized, full screen or minimized, the window keeps the size it has.
             Native::Resize { width, height } => {
                 if native::is_normal(&window) {
-                    native::resize(&window, width, height);
+                    native::resize(&window, width, height, self.has_bar());
                 }
                 self.read_state(toplevel);
             }
-            Native::Title(title) => native::set_title(&window, &title),
+            Native::Title(title) => {
+                native::set_title(&window, &trust::mark_title(&self.app, &title));
+            }
             Native::Limits { min, max } => {
-                if native::is_normal(&window) {
-                    native::set_limits(&window, min, max);
-                } else if let Some(shown) = self.windows.get_mut(&toplevel) {
-                    shown.held_limits = Some((min, max));
+                if let Some(shown) = self.windows.get_mut(&toplevel) {
+                    shown.limits = (min, max);
+                    // Linux may have dropped the limits it had, which has to be set too.
+                    shown.are_limits_held = true;
                 }
+                self.apply_limits(toplevel);
             }
             // A drag runs the main thread's own loop until it ends; its events tell the rest.
             Native::Act(action @ (WindowAction::Move | WindowAction::Resize { .. })) => {
@@ -143,11 +151,13 @@ impl Session {
         };
         let generation = self.next_generation;
         self.next_generation += 1;
-        // A first install takes minutes: if the person is still in this app, the window they
-        // asked for comes forward; from another app it only asks for attention. A window only
-        // Linux asked for never comes forward this way.
-        let focus = focus || (awaited && self.app_is_in_front());
-        if focus {
+        let arriving = Arriving {
+            focus,
+            awaited,
+            is_guarded: trust::is_guarded(),
+        };
+        let entrance = arriving.entrance(|| self.app_is_in_front());
+        if entrance == Entrance::Forward {
             self.want_focus();
         }
         let near = self
@@ -162,7 +172,8 @@ impl Session {
             (toplevel, generation),
             size,
             near,
-            focus,
+            entrance,
+            self.has_bar(),
             self.events.clone(),
             self.before_showing(),
         );
@@ -176,7 +187,8 @@ impl Session {
                     Shown {
                         window,
                         generation,
-                        held_limits: None,
+                        limits: (None, None),
+                        are_limits_held: false,
                     },
                 );
                 // A focus it took as it was made, which no event told: Linux hears it before

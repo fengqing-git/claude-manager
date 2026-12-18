@@ -8,12 +8,14 @@ use cm_plugin_channel::exports::{
 };
 use cm_plugin_channel::testing::{Answers, hello};
 use cm_plugin_channel::{ExportError, ExportErrorCode, Invoke};
-use cm_proto::{ErrorCode as DaemonCode, PluginUiCall};
+use cm_proto::{ErrorCode as DaemonCode, PluginGrantEnd, PluginUiCall};
 use serde_json::{Value, json};
 
-use super::fakes::{FakeHost, FakeLauncher, PLUGIN_ID, Run, SLUG, Script, alice, grant, spec};
+use super::fakes::{
+    FakeHost, FakeLauncher, PLUGIN_ID, Run, SLUG, Script, alice, grant, program, spec,
+};
 use crate::plugins::grant::{Grant, Tier};
-use crate::plugins::{InvokeError, PluginState, Plugins, Program, StartError, ui};
+use crate::plugins::{InvokeError, PluginState, Plugins, StartError, ui};
 
 type Seen = Arc<Mutex<Vec<Invoke>>>;
 
@@ -79,7 +81,7 @@ async fn a_plugin_starts_with_what_it_was_granted() {
         }
     );
 
-    plugins.stop(PLUGIN_ID).await;
+    plugins.stop(PLUGIN_ID, PluginGrantEnd::PluginStopped).await;
     assert_eq!(seen.lock().unwrap().last().unwrap().export, LIFECYCLE_STOP);
     assert!(program.exit.is_cancelled());
     assert!(plugins.status(PLUGIN_ID).is_none());
@@ -144,6 +146,23 @@ async fn ten_failures_in_a_row_leave_it_failed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_program_the_store_did_not_sign_is_not_tried_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let (plugins, _host, launcher, _started) = plugins();
+    launcher.then(Script::Altered);
+    let error = plugins
+        .start(spec(grant(AttachKind::App, &[], &[]), folder.path()))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("signed"), "{error}");
+    let state = plugins.status(PLUGIN_ID).unwrap().state;
+    assert!(matches!(state, PluginState::Failed { .. }), "{state:?}");
+    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+    assert_eq!(launcher.launches(), 1);
+    assert_eq!(plugins.log(PLUGIN_ID, 10).len(), 1, "one line says why");
+}
+
+#[tokio::test(start_paused = true)]
 async fn running_ten_minutes_forgets_the_failures_before() {
     let mut run = Run::start(grant(AttachKind::App, &[], &[])).await;
     run.exit.cancel();
@@ -179,7 +198,7 @@ async fn a_hello_that_does_not_match_or_never_comes_fails() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("9.9.9"), "{error}");
-    plugins.stop(PLUGIN_ID).await;
+    plugins.stop(PLUGIN_ID, PluginGrantEnd::PluginStopped).await;
 
     launcher.then(Script::Silent);
     let began = tokio::time::Instant::now();
@@ -196,9 +215,7 @@ async fn native_programs_and_reserved_permissions_need_the_top_tier() {
     let folder = tempfile::tempdir().unwrap();
     let (plugins, _host, _launcher, _started) = plugins();
     let mut native = spec(grant(AttachKind::App, &[], &[]), folder.path());
-    native.program = Program::Native {
-        executable: folder.path().join("helper"),
-    };
+    native.program = program(folder.path());
     assert_eq!(
         plugins.start(native).await,
         Err(StartError::NativeNotAllowed)
@@ -339,6 +356,6 @@ async fn the_conversations_a_plugin_opened_end_when_it_stops() {
         "nothing ends while it runs"
     );
 
-    plugins.stop(PLUGIN_ID).await;
+    plugins.stop(PLUGIN_ID, PluginGrantEnd::PluginStopped).await;
     assert_eq!(*host.ended.lock().unwrap(), [PLUGIN_ID.to_owned()]);
 }

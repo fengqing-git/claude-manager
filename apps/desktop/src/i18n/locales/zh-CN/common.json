@@ -335,6 +335,23 @@
       },
       "timesOut": "配对请求超时"
     },
+    "grants": {
+      "title": "授权会话",
+      "scenarios": {
+        "none": "没有，也没有记录",
+        "asking": "正在等你回答",
+        "waiting": "已允许，等对方连上",
+        "active": "进行中",
+        "away": "进行中，对方暂时断线",
+        "log": "现在没有，只有记录"
+      },
+      "steps": {
+        "ask": "插件提出申请",
+        "connect": "对方连上",
+        "disconnect": "对方断线"
+      },
+      "ends": "结束，原因是"
+    },
     "chatRebuilding": "模拟对话正在重建",
     "chatRebuildStopped": "模拟对话重建太多次而停止"
   }

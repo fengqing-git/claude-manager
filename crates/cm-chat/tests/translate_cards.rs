@@ -218,6 +218,7 @@ fn makes_question_plan_and_sub_session_cards() {
             is_worktree: true,
             session: None,
             refusal: None,
+            limit: None,
         }
     );
     assert!(card.ask.is_answerable_away());

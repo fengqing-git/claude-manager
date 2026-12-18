@@ -116,6 +116,24 @@ describe.each([false, true])('phone remote errors on Windows=%s', (windows) => {
   });
 });
 
+describe.each([false, true])('the limit of kept conversations on Windows=%s', (windows) => {
+  it('says how many are kept and that closing tabs makes room', () => {
+    platform.windows = windows;
+    const error = {
+      code: 'chat_limit_reached' as const,
+      message: 'at most 32 chats can be kept',
+      params: { limit: '32' },
+    };
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: '保留的对话已达上限',
+      hint: '最多同时保留 32 个对话，已经结束但标签页还开着的也算在内。请关闭几个不再需要的标签页，然后重试。',
+    });
+    expect(describeError(error, 'en').hint).toBe(
+      'Up to 32 conversations are kept at once, including ended ones whose tabs are still open. Close a few tabs you no longer need, then try again.',
+    );
+  });
+});
+
 describe('Linux helper account errors', () => {
   const blocked = (reason: string) => ({
     code: 'vm_start_failed' as const,

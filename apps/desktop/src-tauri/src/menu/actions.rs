@@ -61,6 +61,8 @@ pub(crate) enum MenuCommand {
     OpenPhoneTerminals,
     /// Its row of the tasks that need the person, while the Dock icon is hidden: 「協作」.
     OpenTeam,
+    /// Its 「斷開」 while someone else operates this computer: over at once, without asking.
+    EndSession,
     OpenApp,
     StopAll,
     CloseWindow,
@@ -83,6 +85,7 @@ impl MenuCommand {
             Self::OpenPhoneNotice => "phoneNotice".to_owned(),
             Self::OpenPhoneTerminals => "phoneTerminals".to_owned(),
             Self::OpenTeam => OPEN_TEAM.to_owned(),
+            Self::EndSession => "endSession".to_owned(),
             Self::OpenApp => "openApp".to_owned(),
             Self::StopAll => "stopAll".to_owned(),
             Self::CloseWindow => "closeWindow".to_owned(),
@@ -100,6 +103,7 @@ impl MenuCommand {
             "phoneNotice" => Self::OpenPhoneNotice,
             "phoneTerminals" => Self::OpenPhoneTerminals,
             OPEN_TEAM => Self::OpenTeam,
+            "endSession" => Self::EndSession,
             "openApp" => Self::OpenApp,
             "stopAll" => Self::StopAll,
             "closeWindow" => Self::CloseWindow,
@@ -141,6 +145,7 @@ mod tests {
                 MenuCommand::OpenPhoneNotice,
                 MenuCommand::OpenPhoneTerminals,
                 MenuCommand::OpenTeam,
+                MenuCommand::EndSession,
                 MenuCommand::OpenApp,
                 MenuCommand::StopAll,
                 MenuCommand::CloseWindow,

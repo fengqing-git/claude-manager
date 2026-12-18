@@ -1,0 +1,14 @@
+/* The words on either side of the name never shrink: only the name is cut. */
+.whose {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  white-space: pre;
+}
+
+.label {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+}

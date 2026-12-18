@@ -5,6 +5,9 @@ import { useDeliveryToasts } from '@/features/accounts/delivery/useDeliveryToast
 import { MailboxRenewalReminder } from '@/features/accounts/mailboxRenewal/MailboxRenewalReminder';
 import { AuthGate } from '@/features/auth/AuthGate';
 import { useAuthGate } from '@/features/auth/useAuthGate';
+import { GrantBar } from '@/features/grants/GrantBar';
+import { GrantDialog } from '@/features/grants/GrantDialog';
+import { useGrantToasts } from '@/features/grants/useGrantToasts';
 import { PluginNotices } from '@/features/pluginNotices/PluginNotices';
 import { useKeepPluginNames } from '@/features/plugins/pluginNames';
 import { RequiredUpdateScreen } from '@/features/updates/RequiredUpdateScreen';
@@ -45,10 +48,12 @@ function MainWindowContent() {
  * The main window: a required update comes first, then signing in, before every page, the
  * first-run flow included. Quitting works either way, and so does waiting for turns to end
  * before updating. Word that the accounts' browser changed comes either way too: signing in or
- * out may change it.
+ * out may change it. So do the question whether someone else may operate this computer and the
+ * bar that says they do.
  */
 export function MainWindowLayout() {
   useGuestBrowserToasts();
+  useGrantToasts();
   const gate = useAuthGate();
   const { data: update } = useUpdateStatus();
   return (
@@ -60,6 +65,8 @@ export function MainWindowLayout() {
       ) : (
         <AuthGate gate={gate} />
       )}
+      <GrantBar />
+      <GrantDialog />
       <QuitDialog />
       <UpdateWaiter />
     </>

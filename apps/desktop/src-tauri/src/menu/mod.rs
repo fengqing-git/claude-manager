@@ -27,21 +27,38 @@ pub(crate) use self::actions::{MenuCommand, MenuRequest};
 use self::keys::{Keys, page_keys};
 pub(crate) use self::labels::Label;
 use crate::link::DaemonLink;
-use crate::{lifecycle, window};
+use crate::{lifecycle, operated, window};
 
 pub(crate) const MENU_EVENT: &str = "cm://menu";
 
 /// Puts the menu bar in place, in `language`; again whenever the language changes.
 pub(crate) fn install<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<()> {
     #[cfg(not(windows))]
-    app.set_menu(build(app, language)?)?;
+    app.set_menu(build(app, language, false)?)?;
+    #[cfg(windows)]
+    let _ = (app, language);
+    Ok(())
+}
+
+/// [`install`] for a linked window, without what is this computer's alone: sharing a folder of
+/// it, and stopping every account.
+pub(crate) fn install_for_linked_window<R: Runtime>(
+    app: &AppHandle<R>,
+    language: Language,
+) -> tauri::Result<()> {
+    #[cfg(not(windows))]
+    app.set_menu(build(app, language, true)?)?;
     #[cfg(windows)]
     let _ = (app, language);
     Ok(())
 }
 
 #[cfg(not(windows))]
-fn build<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<Menu<R>> {
+fn build<R: Runtime>(
+    app: &AppHandle<R>,
+    language: Language,
+    is_linked_window: bool,
+) -> tauri::Result<Menu<R>> {
     let text = |label: Label| label.text(language);
     let item = |command: MenuCommand, label: Label, keys: Keys| {
         MenuItemBuilder::with_id(command.id(), text(label))
@@ -57,7 +74,7 @@ fn build<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<Me
         .version(Some(app.package_info().version.to_string()))
         .icon(app.default_window_icon().cloned())
         .build();
-    let app_menu = SubmenuBuilder::new(app, &app.package_info().name)
+    let mut app_menu = SubmenuBuilder::new(app, &app.package_info().name)
         .about_with_text(text(Label::About), Some(about))
         .separator()
         .item(&action(WindowAction::Settings, Label::Settings)?)
@@ -68,21 +85,27 @@ fn build<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<Me
         .hide_others_with_text(text(Label::HideOthers))
         .show_all_with_text(text(Label::ShowAll))
         .separator()
-        .item(&item(MenuCommand::Quit, Label::Quit, keys::QUIT)?)
-        .item(&item(
+        .item(&item(MenuCommand::Quit, Label::Quit, keys::QUIT)?);
+    if !is_linked_window {
+        app_menu = app_menu.item(&item(
             MenuCommand::QuitAndStopAll,
             Label::QuitAndStopAll,
             keys::QUIT_AND_STOP_ALL,
-        )?)
-        .build()?;
+        )?);
+    }
+    let app_menu = app_menu.build()?;
 
-    let file = SubmenuBuilder::new(app, text(Label::File))
+    let mut file = SubmenuBuilder::new(app, text(Label::File))
         .item(&action(WindowAction::NewAccount, Label::NewAccount)?)
         .item(&action(WindowAction::ClaudeTab, Label::NewClaudeTab)?)
         .item(&action(WindowAction::ShellTab, Label::NewShellTab)?)
-        .separator()
-        .item(&action(WindowAction::ShareFolder, Label::ShareFolder)?)
-        .separator()
+        .separator();
+    if !is_linked_window {
+        file = file
+            .item(&action(WindowAction::ShareFolder, Label::ShareFolder)?)
+            .separator();
+    }
+    let file = file
         .item(&action(WindowAction::CloseTab, Label::CloseTab)?)
         .item(&item(
             MenuCommand::CloseWindow,
@@ -158,6 +181,7 @@ pub(crate) fn handle(app: &AppHandle<Wry>, id: &str) {
             forward(app, actions::OPEN_PHONE_SETTINGS, None);
         }
         MenuCommand::OpenTeam => forward(app, actions::OPEN_TEAM, None),
+        MenuCommand::EndSession => operated::end_current(app),
         MenuCommand::OpenApp => window::reveal(app),
         MenuCommand::StopAll => stop_all(app),
         MenuCommand::CloseWindow => window::hide(app),

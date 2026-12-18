@@ -11,6 +11,7 @@ use cm_proto::{
 };
 use tokio::sync::watch;
 
+use super::loaded::may_float;
 use super::ports::{RunState, RunStatus};
 use super::service::{Installer, not_installed};
 use super::state::Record;
@@ -77,7 +78,9 @@ impl Installer {
             Some(loaded) => (
                 loaded.manifest.name_in(language),
                 app_store::abilities(&loaded.document, &loaded.manifest.whys(), language),
-                loaded.manifest.placements_in(language),
+                loaded
+                    .manifest
+                    .placements_in(language, may_float(&loaded.document)),
             ),
             None => (
                 record.name_in(language),

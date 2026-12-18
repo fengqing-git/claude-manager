@@ -53,10 +53,16 @@ use crate::crew::{
 use crate::crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget, CrewDecisionPage, CrewDecisionsQuery,
 };
+use crate::crew_board::{
+    CrewBoard, CrewBoardQuery, CrewThread, CrewThreadTarget, PostCrewBoard, SettleCrewThread,
+};
+use crate::crew_branches::{CrewBranches, CrewBranchesQuery};
 use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
-use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
+use crate::crew_handin::{
+    ChangeCrewHandIn, CrewClearedWorktrees, CrewWorktrees, RemoveCrewWorktree,
+};
 use crate::crew_handover::CrewHandover;
 use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
@@ -64,6 +70,10 @@ use crate::crew_overview::{
     CrewBatch, CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewInbox, ForkCrewTask,
 };
 use crate::crew_report::SendBackCrewReview;
+use crate::crew_rules::{
+    ApproveCrewCommands, CrewCommandScript, CrewCommandScriptQuery, CrewRuleHit, CrewRuleHitsQuery,
+    DecideCrewRule,
+};
 use crate::crew_tasks::{
     AnswerCrewTask, CloseCrewTask, CrewMerge, CrewOldWorktrees, CrewSent, CrewTask, CrewTaskDetail,
     CrewTaskPage, CrewTaskTarget, CrewTasksQuery, MergeCrewTasks, MoveCrewTask, SendCrewTask,
@@ -107,6 +117,12 @@ use crate::plugin_api::{Access, Exposed, Exposure, Scope};
 use crate::plugin_dev::{
     DevBuildRequest, DevBuildResult, DevInstall, DevLogs, DevLogsQuery, DevStatus, PluginUsage,
     RemoveDevPlugin, SetDevAutoReload, SetDevMode,
+};
+use crate::plugin_grant::{
+    AnswerPluginGrant, PluginGrantLogQuery, PluginGrantRecord, PluginGrantTarget, PluginGrants,
+};
+use crate::plugin_windows::{
+    ClosedFloatingWindow, LinkedWindow, LinkedWindowTarget, PluginWindows,
 };
 use crate::port_forward::{
     NewPortForward, PortForward, PortForwardTarget, PortInterface, UpdatePortForward,
@@ -422,12 +438,29 @@ methods! {
     "plugin.logs" => PluginLogs(PluginLogsQuery) -> Vec<PluginLogLine>, never;
     /// An installed plugin's icon, from its package.
     "plugin.icon" => PluginIcon(PluginTarget) -> PluginImage, never;
+    /// The windows plugins want open (`docs/plugins.md`), for the app's shell to open and close;
+    /// `plugin.windowsChanged` tells every change.
+    "plugin.windows" => PluginWindowsGet(()) -> PluginWindows, never;
+    /// A plugin's floating window is gone: the person closed it, or the app could not open it.
+    /// Only the app's own program on this computer.
+    "plugin.windowClosed" => PluginWindowClosed(ClosedFloatingWindow) -> (), never;
     /// A file of the pages of the version of a plugin that runs, for the app's shell to serve:
     /// only under `ui/` and listed in its signed document, else `not_found`.
     "plugin.uiFile" => PluginUiFileGet(PluginUiFileQuery) -> PluginUiFile, never;
     /// JSON text one of a plugin's pages sends the plugin; its answers come as
     /// `plugin.uiMessage` events.
     "plugin.uiCall" => PluginUiCallSend(PluginUiCall) -> (), never;
+    /// The sessions official plugins asked for and that have not ended (`docs/plugins.md`
+    /// 〈授權會話〉): someone else using Claude Manager on this computer.
+    /// `plugin.grantsChanged` tells every change.
+    "plugin.grants" => PluginGrantsGet(()) -> PluginGrants, never;
+    /// The person's decision about a session. Only the app's own windows on this computer;
+    /// `not_found` when it has ended. Refusing one that was allowed ends it.
+    "plugin.grantAnswer" => PluginGrantAnswer(AnswerPluginGrant) -> (), never;
+    /// Ends a session at once, its connections with it; nothing changes when it has ended.
+    "plugin.grantEnd" => PluginGrantEndNow(PluginGrantTarget) -> (), never;
+    /// This computer's records of the sessions of the last 90 days, newest first.
+    "plugin.grantLog" => PluginGrantLogGet(PluginGrantLogQuery) -> Vec<PluginGrantRecord>, never;
     /// Developer mode on this computer: whether the person may use it, whether it is on, the
     /// build under way and the plugins loaded from folders; `plugin.devChanged` tells every
     /// change.
@@ -901,6 +934,9 @@ methods! {
     /// the turn under way; its tasks go on.
     "crew.updateGoal" => CrewUpdateGoal(UpdateCrewGoal) -> CrewGoal,
         plugin(CrewWrite, Write, "crew.updateGoal");
+    /// The local branches of a project folder's repository, for where a goal starts; read from
+    /// git's own files, so no account starts for it.
+    "crew.branches" => CrewBranchesGet(CrewBranchesQuery) -> CrewBranches, never;
     /// Interrupts 駕駛員's turn and stops every task of the goal that works or waits.
     "crew.stopGoal" => CrewStopGoal(CrewGoalTarget) -> CrewGoal,
         plugin(CrewWrite, Write, "crew.stopGoal");
@@ -950,6 +986,15 @@ methods! {
         plugin(CrewRead, Read, "crew.digest");
     /// How a goal's work flows into the work branch, at a glance.
     "crew.flow" => CrewFlowGet(CrewGoalTarget) -> CrewFlow, plugin(CrewRead, Read, "crew.flow");
+    /// A page of a goal's board (`docs/crew-board.md`); `crew.board` keeps it current.
+    "crew.board" => CrewBoardGet(CrewBoardQuery) -> CrewBoard, never;
+    "crew.thread" => CrewThreadGet(CrewThreadTarget) -> CrewThread, never;
+    /// The person posts on a goal's board.
+    "crew.boardPost" => CrewBoardPost(PostCrewBoard) -> CrewThread, never;
+    /// The person decides, closes, reopens or passes up a thread.
+    "crew.boardSettle" => CrewBoardSettle(SettleCrewThread) -> CrewThread, never;
+    /// The task asked in a thread is done or stopped: it goes on to answer.
+    "crew.boardWake" => CrewBoardWake(CrewThreadTarget) -> CrewThread, never;
     /// One action on several tasks; each answers for itself.
     "crew.batch" => CrewBatchRun(CrewBatch) -> Vec<CrewBatchOutcome>,
         plugin(CrewWrite, Write, "crew.batch");
@@ -969,6 +1014,10 @@ methods! {
     /// needs `unmerged`, and its branch stays. Answers with the project's worktrees.
     "crew.removeWorktree" => CrewRemoveWorktree(RemoveCrewWorktree) -> CrewWorktrees,
         plugin(CrewWrite, Write, "crew.removeWorktree");
+    /// Removes the worktrees of the project's closed tasks whose work is all committed and
+    /// merged; every one kept on purpose, or in any doubt, stays and says why.
+    "crew.clearClosedWorktrees" => CrewClearClosedWorktrees(CrewProjectTarget)
+        -> CrewClearedWorktrees, never;
     /// The project's watches and members' waits, pending ones and the latest ended; `crew.watch`
     /// keeps them current.
     "crew.watches" => CrewWatches(CrewProjectTarget) -> Vec<CrewWatch>,
@@ -1000,6 +1049,16 @@ methods! {
         plugin(CrewRead, Read, "crew.decisions");
     /// The person decides on a member's request to run a command.
     "crew.approve" => CrewApproveCommand(ApproveCrewCommand) -> CrewTask, never;
+    /// The person decides several commands the same way at once; each answers for itself.
+    "crew.approveMany" => CrewApproveCommands(ApproveCrewCommands) -> Vec<CrewBatchOutcome>, never;
+    /// The script an open question's command runs, as it was read when asked, and how it
+    /// differs from the version approved last in its goal.
+    "crew.commandScript" => CrewCommandScriptGet(CrewCommandScriptQuery) -> CrewCommandScript,
+        never;
+    /// Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one.
+    "crew.decideRule" => CrewDecideRule(DecideCrewRule) -> CrewGoal, never;
+    /// The commands a goal's rules approved without asking, newest first.
+    "crew.ruleHits" => CrewRuleHitsGet(CrewRuleHitsQuery) -> Vec<CrewRuleHit>, never;
     /// A review's comments go to the author of the task under review, which is returned.
     "crew.sendBack" => CrewSendBack(SendBackCrewReview) -> CrewTask,
         plugin(CrewWrite, Write, "crew.sendBack");
@@ -1156,6 +1215,10 @@ methods! {
     /// One window place watching one conversation: its snapshot or the events it missed, then
     /// everything new (`chat::ChatWatchEvent`). `gui` clients only.
     "chat.watch" => ChatWatch(WatchChat) -> ChatWatching, never;
+    /// Takes a linked window over, the first time it is asked for and for the app's own program
+    /// alone. From then on the connection is the window: the daemon ends it to close the window,
+    /// and a client that ends it without `close` lost the window rather than closed it.
+    "plugin.linkedWindow" => PluginLinkedWindow(LinkedWindowTarget) -> LinkedWindow, never;
 }
 
 /// Whether `method` must be the only request on its connection.

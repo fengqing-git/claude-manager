@@ -1,6 +1,7 @@
 use pretty_assertions::assert_eq;
 
 use super::*;
+use crate::remote::push::crew_alerts::Alert;
 use crate::remote::testing::crew as sample;
 
 const TASK: &str = "t1a2b3";
@@ -109,6 +110,41 @@ fn a_command_passed_on_to_the_person_after_the_daemon_started_is_news() {
     let now = Instant::now();
     assert_eq!(policy.task(&task, now), None);
     assert_eq!(policy.due(now + NOW), [self::task()]);
+}
+
+/// What Claude Code's terminal holds goes out again with each reminder of it, once
+/// each, and not again after a restart.
+#[test]
+fn each_reminder_of_a_question_the_terminal_holds_is_told_once() {
+    let reminded = |minutes: u32, at: &str| {
+        let mut task = asks("q1");
+        if let Some(asked) = &mut task.question {
+            asked.reminded = Some(cm_proto::CrewQuestionReminder {
+                minutes,
+                at: at.parse().unwrap(),
+            });
+        }
+        task
+    };
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    assert_eq!(policy.due(now + NOW), [task()]);
+    let ten = reminded(10, "2026-11-01T00:10:00Z");
+    policy.task(&ten, now + NOW);
+    assert_eq!(policy.due(now + NOW * 2), [task()]);
+    policy.task(&ten, now + NOW * 2);
+    assert_eq!(policy.due(now + NOW * 20), [], "told already");
+    policy.task(&reminded(60, "2026-11-01T01:00:00Z"), now + NOW * 20);
+    assert_eq!(policy.due(now + NOW * 21), [task()]);
+
+    let mut again = CrewPolicy {
+        started: "2026-11-01T02:00:00Z".parse().unwrap(),
+        ..CrewPolicy::default()
+    };
+    let old = reminded(60, "2026-11-01T01:00:00Z");
+    again.seed(std::slice::from_ref(&old), &[]);
+    again.task(&old, now);
+    assert_eq!(again.due(now + NOW * 2), []);
 }
 
 fn waiting(reason: &str) -> CrewGoal {
@@ -390,4 +426,37 @@ fn an_alert_is_told_after_five_seconds_and_never_settled() {
     assert_eq!(policy.due(now + NOW), std::slice::from_ref(&alert));
     assert_ne!(alert.id(), Subject::Alert(Alert::Crashed).id());
     assert_eq!(policy.missed(&[], &[], now + NOW), []);
+}
+
+#[test]
+fn a_thread_handed_to_the_person_is_told_once_and_taken_down_once_none_waits() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let item = |key: &str, at: &str| -> cm_proto::CrewInboxItem {
+        serde_json::from_value(serde_json::json!({
+            "key": key, "kind": "thread", "goal": GOAL, "id": "h1", "text": "Which port?", "at": at,
+        }))
+        .expect("an item")
+    };
+    let inbox = |items| cm_proto::CrewInbox {
+        project: "g1a2b3".into(),
+        items,
+    };
+    let fresh = inbox(vec![item("thread:h1", "2026-12-01T00:00:00Z")]);
+    assert!(policy.inbox(&fresh, now).is_empty());
+    let later = now + NEEDS_YOU_AFTER;
+    assert_eq!(policy.due(later), [Subject::Thread(GOAL.into())]);
+    assert!(policy.still_holds(&Subject::Thread(GOAL.into())));
+    // The same thread again is no news.
+    assert!(policy.inbox(&fresh, later).is_empty());
+    assert!(policy.due(later + NEEDS_YOU_AFTER).is_empty());
+    // None waits any more: what went out is taken down.
+    assert_eq!(
+        policy.inbox(&inbox(Vec::new()), later),
+        [Subject::Thread(GOAL.into())]
+    );
+    assert!(!policy.still_holds(&Subject::Thread(GOAL.into())));
+    // One that waited before the daemon started is no news either.
+    let old = inbox(vec![item("thread:h2", "2026-10-01T00:00:00Z")]);
+    assert!(policy.inbox(&old, later).is_empty());
+    assert!(policy.due(later + NEEDS_YOU_AFTER * 2).is_empty());
 }

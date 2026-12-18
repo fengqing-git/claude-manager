@@ -7,6 +7,7 @@ import { isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { useNeedsYouCount } from '@/features/crew/attention/useNeedsYouCount';
 import { pluginName } from '@/features/crew/model/plugins';
 import { useWhen } from '@/features/crew/useWhen';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import {
   PluginSidebarItems,
   useSidebarPluginPages,
@@ -113,6 +114,7 @@ export function Sidebar({ isHidden, isResizing = false }: SidebarProps) {
   const pluginsHeading = useId();
   const pluginPages = useSidebarPluginPages();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isLinked = useLinkedWindow() !== null;
   const { data: instances } = useInstances();
   const reports = useProxyReports();
   const { data: folders } = useFolders();
@@ -141,9 +143,10 @@ export function Sidebar({ isHidden, isResizing = false }: SidebarProps) {
       <div className={styles.panel}>
         <SidebarSelection>
           <div className={styles.titlebar} data-tauri-drag-region>
-            {isWindows() && (
-              // No window buttons here on Windows (they sit at the top right): the app's mark and
-              // name, on the rows' lines, so the corner never stands empty.
+            {(isWindows() || isLinked) && (
+              // No window buttons here on Windows (they sit at the top right) and in a linked
+              // window (its strip has them): the app's mark and name, on the rows' lines, so the
+              // corner never stands empty.
               <span className={styles.appTitle} aria-hidden="true">
                 <AppMark className={styles.appIcon} />
                 <span className={styles.appName}>{t('app.name')}</span>

@@ -19,6 +19,10 @@ macro_rules! forward {
             Call::UpdateFileGet(_) | Call::UpdateWithoutPatch(_) => Err(ApiError::invalid_request(
                 "the app installs updates itself",
             )),
+            // The shell opens and closes plugins' windows itself (`plugin_ui::wanted`).
+            Call::PluginWindowsGet(_) | Call::PluginWindowClosed(_) => Err(
+                ApiError::invalid_request("the app follows plugins' windows itself"),
+            ),
             // The shell serves plugin pages to their frames itself (`plugin_ui`).
             Call::PluginUiFileGet(_) => Err(ApiError::invalid_request(
                 "the app serves plugin pages itself",
@@ -210,6 +214,7 @@ pub(super) async fn call(
             CrewOpenGoal,
             CrewSendGoal,
             CrewUpdateGoal,
+            CrewBranchesGet,
             CrewStopGoal,
             CrewLandGoal,
             CrewTasks,
@@ -233,12 +238,18 @@ pub(super) async fn call(
             CrewInboxGet,
             CrewDigestGet,
             CrewFlowGet,
+            CrewBoardGet,
+            CrewThreadGet,
+            CrewBoardPost,
+            CrewBoardSettle,
+            CrewBoardWake,
             CrewBatchRun,
             CrewForkTask,
             CrewTaskDiffGet,
             CrewChangeHandIn,
             CrewWorktreesGet,
             CrewRemoveWorktree,
+            CrewClearClosedWorktrees,
             CrewWatches,
             CrewCancelWatch,
             CrewJobs,
@@ -250,6 +261,10 @@ pub(super) async fn call(
             CrewDismissAsk,
             CrewDecisionsGet,
             CrewApproveCommand,
+            CrewApproveCommands,
+            CrewCommandScriptGet,
+            CrewDecideRule,
+            CrewRuleHitsGet,
             CrewSendBack,
             PortList,
             PortInterfaces,
@@ -319,6 +334,10 @@ pub(super) async fn call(
             PluginLogs,
             PluginIcon,
             PluginUiCallSend,
+            PluginGrantsGet,
+            PluginGrantAnswer,
+            PluginGrantEndNow,
+            PluginGrantLogGet,
             PluginDevStatus,
             PluginDevSetEnabled,
             PluginDevBuild,
@@ -399,8 +418,14 @@ fn kept_from_remote(call: &Call) -> bool {
             | Call::PluginSetFolders(_)
             | Call::PluginLogs(_)
             | Call::PluginIcon(_)
+            | Call::PluginWindowsGet(_)
+            | Call::PluginWindowClosed(_)
             | Call::PluginUiFileGet(_)
             | Call::PluginUiCallSend(_)
+            | Call::PluginGrantsGet(_)
+            | Call::PluginGrantAnswer(_)
+            | Call::PluginGrantEndNow(_)
+            | Call::PluginGrantLogGet(_)
             | Call::PluginDevStatus(_)
             | Call::PluginDevSetEnabled(_)
             | Call::PluginDevBuild(_)
@@ -435,7 +460,9 @@ pub(super) fn event_kept_from_remote(event: &Event) -> bool {
             | Event::PluginProgress(_)
             | Event::PluginUiMessage(_)
             | Event::PluginUiOpen(_)
+            | Event::PluginWindowsChanged(_)
             | Event::PluginNotified(_)
+            | Event::PluginGrantsChanged(_)
             | Event::PluginDevChanged(_)
     )
 }
@@ -663,6 +690,13 @@ mod tests {
                 "plugin.uiCall",
                 serde_json::json!({"plugin": plugin["plugin"], "page": "main", "json": "{}"}),
             ),
+            ("plugin.grants", Value::Null),
+            (
+                "plugin.grantAnswer",
+                serde_json::json!({"grant": "0b9c2f5e", "allow": true}),
+            ),
+            ("plugin.grantEnd", serde_json::json!({"grant": "0b9c2f5e"})),
+            ("plugin.grantLog", serde_json::json!({"limit": 20})),
             ("plugin.devStatus", Value::Null),
             ("plugin.devSetEnabled", serde_json::json!({"enabled": true})),
             (
@@ -679,6 +713,11 @@ mod tests {
             (
                 "plugin.devRemove",
                 serde_json::json!({"plugin": plugin["plugin"], "deleteData": false}),
+            ),
+            ("plugin.windows", Value::Null),
+            (
+                "plugin.windowClosed",
+                serde_json::json!({"id": "c2d7a1b04f6e4f0d8a3b5e9c7d1f2a60", "reason": "byPerson"}),
             ),
             ("plugin.devLogs", plugin.clone()),
             ("plugin.devUsage", plugin.clone()),
@@ -764,6 +803,10 @@ mod tests {
                 serde_json::json!({"plugin": plugin, "page": "main"}),
             ),
             (
+                "plugin.windowsChanged",
+                serde_json::json!({"linked": [], "floating": []}),
+            ),
+            (
                 "plugin.notified",
                 serde_json::json!({
                     "plugin": plugin,
@@ -774,6 +817,7 @@ mod tests {
                     "at": "2026-12-12T08:00:00Z",
                 }),
             ),
+            ("plugin.grantsChanged", serde_json::json!({"grants": []})),
             (
                 "plugin.devChanged",
                 serde_json::json!({

@@ -357,6 +357,13 @@ async fn follows_linux_resizing_its_window_but_not_it_catching_up() {
     );
 }
 
+fn strip(top_inset: u32, has_buttons: bool) -> PageMessage {
+    PageMessage::Inset {
+        top_inset,
+        has_buttons,
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
     let mut linux = Linux::new();
@@ -365,15 +372,12 @@ async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
     linux
         .engine
         .native_state(1, state(1000, 700), Instant::now());
-    assert!(
-        linux
-            .effects()
-            .contains(&Effect::Page(1, PageMessage::Inset { top_inset: 28 }))
-    );
+    assert!(linux.effects().contains(&Effect::Page(1, strip(28, true))));
     let fullscreen = NativeState {
         height: 728,
         fullscreen: true,
         top_inset: 0,
+        has_buttons: false,
         ..state(1000, 700)
     };
     linux.engine.native_state(1, fullscreen, Instant::now());
@@ -381,7 +385,7 @@ async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
     assert_eq!(
         effects,
         [
-            Effect::Page(1, PageMessage::Inset { top_inset: 0 }),
+            Effect::Page(1, strip(0, false)),
             Effect::Guest(ToGuest::Configure {
                 id: 1,
                 width: 1000,
@@ -393,23 +397,60 @@ async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
         ]
     );
     assert_eq!(
-        serde_json::to_value(PageMessage::Inset { top_inset: 0 }).unwrap(),
-        json!({"type": "inset", "topInset": 0})
+        serde_json::to_value(strip(0, false)).unwrap(),
+        json!({"type": "inset", "topInset": 0, "hasButtons": false})
     );
     // A page that loads again learns the strip as it is now.
     linux.engine.detach(1);
-    assert!(
-        linux
-            .attach(1)
-            .contains(&Effect::Page(1, PageMessage::Inset { top_inset: 0 }))
-    );
+    assert!(linux.attach(1).contains(&Effect::Page(1, strip(0, false))));
     linux
         .engine
         .native_state(1, state(1000, 700), Instant::now());
-    assert!(
-        linux
-            .effects()
-            .contains(&Effect::Page(1, PageMessage::Inset { top_inset: 28 }))
+    assert!(linux.effects().contains(&Effect::Page(1, strip(28, true))));
+}
+
+/// Someone else operates this computer: the bar takes its height from Linux's part, and in full
+/// screen the page hears that no buttons lie beside it.
+#[tokio::test(start_paused = true)]
+async fn the_strip_stays_for_the_bar_in_full_screen_without_the_windows_buttons() {
+    let mut linux = Linux::new();
+    linux.open(1);
+    linux.attach(1);
+    linux
+        .engine
+        .native_state(1, state(1000, 700), Instant::now());
+    linux.effects();
+    let fullscreen = NativeState {
+        fullscreen: true,
+        has_buttons: false,
+        ..state(1000, 700)
+    };
+    linux.engine.native_state(1, fullscreen, Instant::now());
+    assert!(linux.effects().contains(&Effect::Page(1, strip(28, false))));
+    linux.engine.native_state(1, fullscreen, Instant::now());
+    assert!(linux.effects().is_empty());
+}
+
+#[test]
+fn the_page_hears_who_operates_this_computer() {
+    let grant = crate::operated::tests::grant("a", cm_proto::PluginGrantState::Active);
+    let message = PageMessage::Session {
+        grant: Some(Box::new(grant)),
+        language: "zh-TW",
+        platform: "macos",
+    };
+    let value = serde_json::to_value(message).unwrap();
+    assert_eq!(value["type"], "session");
+    assert_eq!(value["grant"]["peerLabel"], "Mia Chen");
+    assert_eq!(value["grant"]["startedAt"], "2026-12-20T06:00:21Z");
+    let over = PageMessage::Session {
+        grant: None,
+        language: "en",
+        platform: "windows",
+    };
+    assert_eq!(
+        serde_json::to_value(over).unwrap(),
+        json!({"type": "session", "grant": null, "language": "en", "platform": "windows"})
     );
 }
 

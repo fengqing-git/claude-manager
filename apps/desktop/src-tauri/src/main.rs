@@ -15,13 +15,17 @@ mod error;
 mod focus;
 #[cfg(any(windows, test))]
 mod foreground;
+mod leaving;
 mod lifecycle;
 mod link;
+mod linked_window;
 mod logging;
 mod menu;
 mod native;
 mod navigation;
 mod nofollow;
+mod on_top;
+mod operated;
 mod paths;
 mod plugin_ui;
 mod selftest;
@@ -35,6 +39,8 @@ mod test_fixtures;
 mod tray;
 mod update;
 mod voice;
+#[cfg(any(windows, test))]
+mod webview_failure;
 mod window;
 
 use std::process::ExitCode;

@@ -4,8 +4,8 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 184 個。
-- 事件：開放 32 種，不開放 29 種。
+- 方法：開放 133 個，不開放 202 個。
+- 事件：開放 32 種，不開放 32 種。
 
 ## 開放的方法
 
@@ -253,8 +253,14 @@
 | `plugin.setFolders` | The shared folders a plugin's conversations may read, whole; its running conversations in a folder no longer picked stop. |
 | `plugin.logs` | The newest lines of a plugin's log, oldest first. |
 | `plugin.icon` | An installed plugin's icon, from its package. |
+| `plugin.windows` | The windows plugins want open (`docs/plugins.md`), for the app's shell to open and close; `plugin.windowsChanged` tells every change. |
+| `plugin.windowClosed` | A plugin's floating window is gone: the person closed it, or the app could not open it. |
 | `plugin.uiFile` | A file of the pages of the version of a plugin that runs, for the app's shell to serve: only under `ui/` and listed in its signed document, else `not_found`. |
 | `plugin.uiCall` | JSON text one of a plugin's pages sends the plugin; its answers come as `plugin.uiMessage` events. |
+| `plugin.grants` | The sessions official plugins asked for and that have not ended (`docs/plugins.md` 〈授權會話〉): someone else using Claude Manager on this computer. |
+| `plugin.grantAnswer` | The person's decision about a session. |
+| `plugin.grantEnd` | Ends a session at once, its connections with it; nothing changes when it has ended. |
+| `plugin.grantLog` | This computer's records of the sessions of the last 90 days, newest first. |
 | `plugin.devStatus` | Developer mode on this computer: whether the person may use it, whether it is on, the build under way and the plugins loaded from folders; `plugin.devChanged` tells every change. |
 | `plugin.devSetEnabled` | Turns developer mode on once the system verified the person (`presence_unavailable` when this computer has nothing to verify with), or off, which stops the plugins loaded from folders and keeps their data. |
 | `plugin.devBuild` | Checks, builds and packs the plugin in a folder with the bundled cm-plugin, answering once it is done with what installing it does, or what went wrong; `busy` while another build runs. |
@@ -327,16 +333,27 @@
 | `crew.endRest` | Tries a worker at a usage limit again now. |
 | `crew.startGoal` | Starts a goal from its first message, in `folder` or else the project's first folder. |
 | `crew.sendGoal` | A message for the goal's lead; if no lead has the goal, one takes it up now to read it. |
+| `crew.branches` | The local branches of a project folder's repository, for where a goal starts; read from git's own files, so no account starts for it. |
 | `crew.landGoal` | The person lands it; never pushes, never touches uncommitted work. |
 | `crew.cleanOldWorktrees` | The person agrees to have them cleaned up, and has those that stayed tried again. |
 | `crew.transcript` | An agent's task; `crew.taskEvents` follows it. |
 | `crew.mergeTasks` | Merges tasks into their goals' branches one by one, at most 50; each answers for itself: merged, nothing to merge, conflict (the goal's branch unchanged), refused or handed in. |
+| `crew.board` | A page of a goal's board (`docs/crew-board.md`); `crew.board` keeps it current. |
+| `crew.thread` |  |
+| `crew.boardPost` | The person posts on a goal's board. |
+| `crew.boardSettle` | The person decides, closes, reopens or passes up a thread. |
+| `crew.boardWake` | The task asked in a thread is done or stopped: it goes on to answer. |
+| `crew.clearClosedWorktrees` | Removes the worktrees of the project's closed tasks whose work is all committed and merged; every one kept on purpose, or in any doubt, stays and says why. |
 | `crew.jobs` | Background jobs of its leads and members; `crew.job` keeps them current. |
 | `crew.stopJob` | Stops a background job of the project's leads or members; `crew.job` tells the change. |
 | `crew.machines` | This computer's build slots and what the project's status command says of other machines. |
 | `crew.handover` | What a new lead conversation of the goal starts from, with its leads' notes. |
 | `crew.answerAsk` | Answers what waits for the person on the goal; its lead hears the answer. |
 | `crew.approve` | The person decides on a member's request to run a command. |
+| `crew.approveMany` | The person decides several commands the same way at once; each answers for itself. |
+| `crew.commandScript` | The script an open question's command runs, as it was read when asked, and how it differs from the version approved last in its goal. |
+| `crew.decideRule` | Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one. |
+| `crew.ruleHits` | The commands a goal's rules approved without asking, newest first. |
 | `crew.applyLineup` | Applies a pending lineup, as `members` edits it or as proposed; a card named like one of the project's replaces it, others are added, none is removed. |
 | `chatHost.list` | The chat tabs whose programs the daemon holds, with each role's state; the app asks first after it starts and after every reconnect. |
 | `chatHost.create` | Opens a host for a new chat tab; its sessions follow as `terminal.attach` with `host`. |
@@ -380,6 +397,7 @@
 | `sshServer.terminal` | A login shell on a registered SSH server, for the app's terminal. |
 | `team.taskTools` | The MCP tools a task's agent on this computer reaches its lead with, as bytes; only with the run's token, while the run lasts. |
 | `chat.watch` | One window place watching one conversation: its snapshot or the events it missed, then everything new (`chat::ChatWatchEvent`). |
+| `plugin.linkedWindow` | Takes a linked window over, the first time it is asked for and for the app's own program alone. |
 
 ## 開放的事件
 
@@ -431,6 +449,7 @@
 - `team.agents`
 - `crew.taskEvents`
 - `crew.job`
+- `crew.board`
 - `account.archive.progress`
 - `feedback.progress`
 - `feedback.claudeSent`
@@ -444,7 +463,9 @@
 - `plugin.progress`
 - `plugin.uiMessage`
 - `plugin.uiOpen`
+- `plugin.windowsChanged`
 - `plugin.notified`
+- `plugin.grantsChanged`
 - `plugin.devChanged`
 - `voice.partial`
 - `voice.polishing`

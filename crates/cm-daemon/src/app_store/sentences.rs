@@ -34,7 +34,7 @@ impl Sentence {
 }
 
 /// In the order the app shows them, whatever order a plugin lists its scopes in.
-pub(crate) const SENTENCES: [Sentence; 14] = [
+pub(crate) const SENTENCES: [Sentence; 18] = [
     Sentence {
         scope: "accounts.read",
         group: Group::Sees,
@@ -58,6 +58,38 @@ pub(crate) const SENTENCES: [Sentence; 14] = [
         zh_cn: "读取你的协作项目与任务",
         en: "Read your collaboration projects and tasks",
         ja: "コラボレーションのプロジェクトとタスクを読み取る",
+    },
+    Sentence {
+        scope: "sessions.host",
+        group: Group::Does,
+        zh_tw: "每次經你同意後，讓另一台電腦操作這台電腦上的 Claude Manager",
+        zh_cn: "每次经你同意后，让另一台电脑操作这台电脑上的 Claude Manager",
+        en: "Let another computer control Claude Manager on this one, only after you agree each time",
+        ja: "あなたが毎回許可したうえで、別のコンピュータからこのコンピュータの Claude Manager を操作できるようにする",
+    },
+    Sentence {
+        scope: "windows.linked",
+        group: Group::Does,
+        zh_tw: "開一個視窗，操作另一台電腦上的 Claude Manager",
+        zh_cn: "打开一个窗口，操作另一台电脑上的 Claude Manager",
+        en: "Open a window that controls Claude Manager on another computer",
+        ja: "別のコンピュータの Claude Manager を操作するウィンドウを開く",
+    },
+    Sentence {
+        scope: "ui.floating",
+        group: Group::Does,
+        zh_tw: "在螢幕角落顯示浮在最上層的小視窗，App 沒開時也會出現",
+        zh_cn: "在屏幕角落显示浮在最上层的小窗口，App 没开时也会出现",
+        en: "Show a small window above all others in a corner of your screen, even when the app is closed",
+        ja: "画面の隅に、ほかのウィンドウより手前に小さなウィンドウを表示する。アプリを開いていないときも表示される",
+    },
+    Sentence {
+        scope: "backend.token",
+        group: Group::Does,
+        zh_tw: "以你的會員身分連到 Claude Manager 的伺服器，只能使用這個插件自己的服務",
+        zh_cn: "以你的会员身份连到 Claude Manager 的服务器，只能使用这个插件自己的服务",
+        en: "Connect to Claude Manager’s server as you, only for this plugin’s own service",
+        ja: "あなたの会員アカウントで Claude Manager のサーバーに接続する。使えるのはこのプラグイン専用のサービスだけ",
     },
     Sentence {
         scope: "accounts.control",
@@ -202,7 +234,7 @@ mod tests {
     #[test]
     fn says_what_the_documentation_says() {
         let documented = documented();
-        assert!(documented.len() >= 13, "{documented:?}");
+        assert!(documented.len() >= 17, "{documented:?}");
         for (scope, text) in &documented {
             let sentence = sentence(scope).unwrap_or_else(|| panic!("no sentence for {scope}"));
             assert_eq!(sentence.text(Language::ZhTw), text, "{scope}");
@@ -240,9 +272,16 @@ mod tests {
             "network",
             "storage",
             "ui",
+            "sessions.host",
+            "windows.linked",
+            "ui.floating",
+            "backend.token",
         ];
         for scope in manifest {
             assert!(is_known(scope), "{scope}");
+        }
+        for scope in cm_plugin_channel::RESERVED_PERMISSIONS {
+            assert!(manifest.contains(scope), "{scope}");
         }
         assert!(!is_known("clipboard"));
         for language in Language::ALL.iter().copied() {

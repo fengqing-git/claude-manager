@@ -7,6 +7,7 @@ use rusqlite_migration::{M, Migrations};
 
 use crate::Store;
 use crate::error::{BackupError, StoreError};
+use crate::test_builds::TestBuild;
 
 const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0001_init.sql")),
@@ -84,6 +85,10 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0069_remote_terminal.sql")),
     M::up(include_str!("../migrations/0070_crew_pilot_names.sql")),
     M::up(include_str!("../migrations/0071_crew_plugins.sql")),
+    M::up(include_str!("../migrations/0072_plugin_grants.sql")),
+    M::up(include_str!("../migrations/0073_crew_board.sql")),
+    M::up(include_str!("../migrations/0074_crew_verify.sql")),
+    M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -204,6 +209,22 @@ mod pilot_names_migration_tests;
 #[path = "crew_plugins_migration_tests.rs"]
 mod crew_plugins_migration_tests;
 
+#[cfg(test)]
+#[path = "crew_board_migration_tests.rs"]
+mod crew_board_migration_tests;
+
+#[cfg(test)]
+#[path = "approval_rules_migration_tests.rs"]
+mod approval_rules_migration_tests;
+
+#[cfg(test)]
+#[path = "crew_board_test_builds_tests.rs"]
+mod crew_board_test_builds_tests;
+
+#[cfg(test)]
+#[path = "approval_rules_test_build_tests.rs"]
+mod approval_rules_test_build_tests;
+
 impl Store {
     /// Opens (creating if needed) and upgrades the database at `path`. An existing database is
     /// copied to [`backup_path`] before any pending migration runs.
@@ -266,6 +287,10 @@ fn migrate(
             crate::hardware::migrate,
         );
     }
+    let test_build = TestBuild::recognize(conn, steps.len())?;
+    if let Some(build) = test_build {
+        build.fill_in(&mut steps);
+    }
     let target = steps.len();
     let migrations = Migrations::new(steps);
     let current = usize::from(&migrations.current_version(conn)?);
@@ -284,7 +309,23 @@ fn migrate(
     {
         backup(conn, &backup_path(path, target))?;
     }
-    migrations.to_latest(conn)?;
+    if let Some(build) = test_build {
+        tracing::warn!(
+            version = build.version(),
+            "filling in what a test build of {} left out",
+            build.of()
+        );
+    }
+    migrations
+        .to_latest(conn)
+        .map_err(|source| match test_build {
+            Some(build) => StoreError::TestBuild {
+                of: build.of(),
+                version: build.version(),
+                source,
+            },
+            None => StoreError::Migration(source),
+        })?;
     tracing::info!(from = current, to = target, "upgraded the database");
     Ok(())
 }
@@ -387,6 +428,10 @@ mod tests {
         M::up(include_str!("../migrations/0069_remote_terminal.sql")),
         M::up(include_str!("../migrations/0070_crew_pilot_names.sql")),
         M::up(include_str!("../migrations/0071_crew_plugins.sql")),
+        M::up(include_str!("../migrations/0072_plugin_grants.sql")),
+        M::up(include_str!("../migrations/0073_crew_board.sql")),
+        M::up(include_str!("../migrations/0074_crew_verify.sql")),
+        M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

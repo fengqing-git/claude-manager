@@ -23,6 +23,7 @@ use super::sessions::DesktopSessions;
 use super::status::{AppKey, DesktopStatus};
 use crate::commands::daemon::{check_main, check_started};
 use crate::link::DaemonLink;
+use crate::operated;
 
 /// What a page learns when it attaches. `top_inset`: the strip above Linux's window that the
 /// page draws as a drag region (macOS's traffic lights sit in it), in logical pixels. `app`:
@@ -315,4 +316,17 @@ pub(crate) async fn desktop_window_command(
             command,
         })
         .await
+}
+
+/// 「斷開」 on the app's bar above Linux's window: the session `grant`, in which someone else
+/// operates this computer, is over.
+#[tauri::command]
+pub(crate) async fn desktop_end_grant(
+    webview: Webview,
+    link: State<'_, DaemonLink>,
+    sessions: State<'_, DesktopSessions>,
+    grant: String,
+) -> Result<(), ApiError> {
+    sessions.route(webview.label())?;
+    operated::end(&link, grant).await
 }

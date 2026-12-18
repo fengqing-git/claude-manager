@@ -199,3 +199,42 @@ async fn knows_the_session_an_apps_claude_was_started_to_take_up() {
         "the plugin's word goes first"
     );
 }
+
+async fn new_host(hosts: &ChatHosts) -> Result<ChatHost, ApiError> {
+    hosts
+        .create(
+            InstanceId::generate(),
+            "/Users/someone/app".into(),
+            ChatRecord(json!({"v": 1})),
+            "0.1.41".into(),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn ended_hosts_hold_their_place_until_they_are_removed() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let data = dir.path().join("data");
+    let kept: Vec<Saved> = (0..MAX_CHAT_HOSTS).map(|_| saved(1)).collect();
+    for host in &kept {
+        store::save(&data.join("chats"), host).unwrap();
+    }
+    let (_preferences, receiver) = watch::channel(Preferences::default());
+    let hosts = ChatHosts::new(
+        &data,
+        &dir.path().join("run"),
+        EventBus::new(),
+        receiver,
+        Duration::from_secs(60),
+    );
+    let refused = new_host(&hosts).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::ChatLimitReached);
+    assert_eq!(
+        refused.param("limit"),
+        Some(MAX_CHAT_HOSTS.to_string().as_str())
+    );
+    // What closing its tab does.
+    let closed = hosts.get(&kept[0].id, |_| true).await.unwrap();
+    hosts.remove(&closed).await;
+    new_host(&hosts).await.unwrap();
+}

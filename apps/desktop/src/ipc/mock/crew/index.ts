@@ -1,11 +1,14 @@
 // 協作's methods as the daemon answers them (docs/crew.md), on sample data.
 import type { MockRuntime } from '../runtime';
+import { approvalHandlers } from './approvals';
+import { boardFromUrl, boardHandlers, showBoard } from './board';
 import { dashboardHandlers } from './dashboard';
 import { directoryHandlers } from './directory';
 import { opsHandlers } from './opsHandlers';
 import { crewIds, goalIds } from './samples';
 import { showcase } from './showcase';
 import { CrewState, type Handlers, refused } from './state';
+import { showVerify, verifyFromUrl } from './verifySamples';
 import { workHandlers } from './work';
 
 /** `?crewOps`: the preview with tasks and settings in every state of 協作. */
@@ -16,10 +19,20 @@ function opsFromUrl(): boolean {
 
 export class MockCrew extends CrewState {
   private isShowcase = false;
+  private isBoardShown = false;
 
   constructor(runtime: MockRuntime) {
     super(runtime);
     if (opsFromUrl()) this.showOps();
+    if (boardFromUrl()) this.showBoard();
+    if (verifyFromUrl()) showVerify(this);
+  }
+
+  /** For tests and the preview (`?crewBoard`): the sample board, once. */
+  showBoard(): void {
+    if (this.isBoardShown) return;
+    this.isBoardShown = true;
+    showBoard(this);
   }
 
   /** For tests and the preview: add what `showcase.ts` holds, once. */
@@ -34,7 +47,9 @@ export class MockCrew extends CrewState {
       ...directoryHandlers(this),
       ...workHandlers(this),
       ...opsHandlers(this),
+      ...approvalHandlers(this),
       ...dashboardHandlers(this),
+      ...boardHandlers(this),
     };
     const guarded = Object.entries(handlers).map(([method, handler]) => [
       method,

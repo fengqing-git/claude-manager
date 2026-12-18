@@ -11,9 +11,10 @@ use tauri::{AppHandle, Manager, State, Webview};
 use super::address::{Form, PluginAddress, is_entry};
 use super::plugin_windows::{self, PluginWindows, WindowPage};
 use super::tickets::FrameTickets;
-use super::{feed, may_show};
+use super::{feed, floating, may_show};
 use crate::commands::daemon::check_main;
 use crate::link::{DaemonLink, refuse_if_remote};
+use crate::operated;
 
 /// The address a frame of this window loads `slug`'s page `entry` from, with the one-time
 /// ticket that lets that load through.
@@ -65,6 +66,38 @@ pub(crate) fn plugin_window_feed(
     Ok(())
 }
 
+/// The page of a floating window has painted: the window shows.
+#[tauri::command]
+pub(crate) fn plugin_window_ready(app: AppHandle, webview: Webview) {
+    floating::show(&app, webview.label());
+}
+
+/// The person pressed the strip of a floating window: it follows the pointer until they let go.
+#[tauri::command]
+pub(crate) fn plugin_window_drag(
+    webview: Webview,
+    windows: State<'_, PluginWindows>,
+) -> Result<(), ApiError> {
+    check_floating(&webview, &windows)?;
+    webview.window().start_dragging().map_err(|error| {
+        tracing::debug!(%error, "could not move a floating window");
+        ApiError::internal("could not move the window")
+    })
+}
+
+/// The person closed a floating window with the button in its strip.
+#[tauri::command]
+pub(crate) fn plugin_window_close(
+    webview: Webview,
+    windows: State<'_, PluginWindows>,
+) -> Result<(), ApiError> {
+    check_floating(&webview, &windows)?;
+    webview.window().destroy().map_err(|error| {
+        tracing::warn!(%error, "could not close a floating window");
+        ApiError::internal("could not close the window")
+    })
+}
+
 /// Sends JSON text from the window's page to its plugin.
 #[tauri::command]
 pub(crate) async fn plugin_window_call(
@@ -88,6 +121,28 @@ pub(crate) async fn plugin_window_call(
         json,
     };
     link.call_typed::<method::PluginUiCallSend>(call).await
+}
+
+/// 「斷開」 on the app's bar above the plugin's page: ends the session `grant`, whichever
+/// plugin holds it.
+#[tauri::command]
+pub(crate) async fn plugin_window_end_grant(
+    webview: Webview,
+    windows: State<'_, PluginWindows>,
+    link: State<'_, DaemonLink>,
+    grant: String,
+) -> Result<(), ApiError> {
+    if windows.page(webview.label()).is_none() {
+        return Err(not_a_plugin_window());
+    }
+    operated::end(&link, grant).await
+}
+
+fn check_floating(webview: &Webview, windows: &PluginWindows) -> Result<(), ApiError> {
+    match windows.page(webview.label()) {
+        Some(page) if page.floating.is_some() => Ok(()),
+        _ => Err(not_a_plugin_window()),
+    }
 }
 
 fn not_a_plugin_window() -> ApiError {

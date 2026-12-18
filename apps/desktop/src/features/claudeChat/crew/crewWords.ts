@@ -3,6 +3,7 @@
 import type { TFunction } from 'i18next';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import type { ToolChild } from '../chatModel';
+import { boardCallOf } from './boardCall';
 import {
   answerWent,
   type CrewTool,
@@ -12,7 +13,9 @@ import {
   lineupSize,
   memberOfCall,
   mergedTasks,
+  type RuleCall,
   refusalIn,
+  ruleOfCall,
   startedTasks,
   tasksOfCall,
 } from './crewTools';
@@ -72,13 +75,61 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
     case 'ask_user':
     case 'machines':
       return t(`crew.call.${mood}.${tool}`);
+    case 'board':
+      return boardTitle(item, isLive, t);
     case 'unknown':
       return t(`crew.call.${mood}.unknown`);
   }
 }
 
-/** 駕駛員's answer: words, its say on a command or on several at once, or a command passed on. */
+/** 駕駛員 on the board: 「看了討論板」, 「在討論板回覆了」, 「在討論板決定了」. */
+export function boardTitle(item: ToolChild, isLive: boolean, t: TFunction): string {
+  const call = boardCallOf(item);
+  const mood = isLive ? 'live' : 'done';
+  if (call.op === 'settle') {
+    const state = call.state ?? 'closed';
+    return t(`crew.board.call.${mood}.${state}`);
+  }
+  if (call.op !== 'post' || call.kind === null) return t(`crew.board.call.${mood}.read`);
+  // The same words within half an hour: the daemon posted nothing.
+  if (call.isRepeated && !isLive) return t('crew.board.call.repeated');
+  if (call.kind === 'warning' && !isLive) {
+    if (call.isToAll) return t('crew.board.call.warnedAll');
+    const count = call.reached.length || call.to.length;
+    if (count > 0) return t('crew.board.call.warnedCount', { count });
+  }
+  if (call.kind === 'question' && !isLive) {
+    const [name] = call.reached.length > 0 ? call.reached : call.to;
+    if (name) return t('crew.board.call.askedName', { name: spacedName(name) });
+    if (call.isToLead)
+      return t('crew.board.call.askedName', { name: spacedName(t('crew.lead.name')) });
+  }
+  return t(`crew.board.call.${mood}.${call.kind}`);
+}
+
+/** Longest value of a rule a title names; the card shows it whole. */
+const RULE_IN_TITLE = 60;
+
+/** 「提議了免問規則：指令開頭 cargo test」, or that it listed them. */
+function ruleTitle(call: RuleCall, isLive: boolean, t: TFunction): string {
+  if (call.kind === 'list') return t(isLive ? 'crew.call.listingRules' : 'crew.call.listedRules');
+  if (isLive) return t('crew.call.proposingRule');
+  if (!call.rule) return t('crew.call.proposedRuleBare');
+  const { kind, value } = call.rule;
+  const shown = [...value];
+  return t('crew.call.proposedRule', {
+    kind: t(`crew.rules.kinds.${kind}`),
+    value: shown.length > RULE_IN_TITLE ? `${shown.slice(0, RULE_IN_TITLE).join('')}…` : value,
+  });
+}
+
+/**
+ * 駕駛員's answer: words, its say on a command or on several at once, a command passed on, or a
+ * rule it proposed for its goal.
+ */
 function answerTitle(item: ToolChild, isLive: boolean, task: string, t: TFunction): string {
+  const rule = ruleOfCall(item);
+  if (rule) return ruleTitle(rule, isLive, t);
   const decided = decisionsOf(item);
   if (decided) {
     if (isLive) return t('crew.call.decidingMany', { count: decided.length });
@@ -111,6 +162,9 @@ function answerTitle(item: ToolChild, isLive: boolean, task: string, t: TFunctio
 
 /** What did not happen, as a noun for 「沒有成功：…」. */
 function refused(item: ToolChild, tool: CrewTool | 'unknown', t: TFunction): string {
+  const rule = tool === 'answer' ? ruleOfCall(item) : null;
+  if (rule) return t(rule.kind === 'list' ? 'crew.call.what.rules' : 'crew.call.what.rule');
   if (tool === 'answer' && decisionsOf(item)) return t('crew.call.what.decide');
+  if (tool === 'board') return t('crew.board.call.what');
   return t(`crew.call.what.${tool}`);
 }

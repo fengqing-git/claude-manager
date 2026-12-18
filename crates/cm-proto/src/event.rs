@@ -16,7 +16,9 @@ use crate::feedback::{ClaudeFeedbackSummary, FeedbackProgress};
 use crate::login::{LoginFinished, LoginRequest};
 use crate::plugin::{InstalledPlugins, PluginProgress, PluginUiMessage, PluginUiPage};
 use crate::plugin_dev::DevStatus;
+use crate::plugin_grant::PluginGrantsChanged;
 use crate::plugin_notice::PluginNotice;
+use crate::plugin_windows::PluginWindows;
 use crate::proxy::ProxyHealthChanged;
 use crate::remote::{PairingView, RemoteStatus};
 use crate::status::{BootPhase, InstanceStatus, SessionInfo};
@@ -132,6 +134,9 @@ pub enum Event {
     /// What waits for the person in a project changed; the whole list.
     #[serde(rename = "crew.inbox")]
     CrewInbox(Box<crate::crew_overview::CrewInbox>),
+    /// Threads of a goal's board changed (`docs/crew-board.md`); each whole, with the budget.
+    #[serde(rename = "crew.board")]
+    CrewBoard(Box<crate::crew_board::CrewBoardChange>),
     /// A registered SSH server was added, changed or removed; carries the whole list.
     #[serde(rename = "sshServer.changed")]
     SshServersChanged(Vec<crate::SshServer>),
@@ -189,9 +194,16 @@ pub enum Event {
     /// A plugin asks to show one of its pages.
     #[serde(rename = "plugin.uiOpen")]
     PluginUiOpen(PluginUiPage),
+    /// The windows plugins want open changed; all of them, for the app's shell alone.
+    #[serde(rename = "plugin.windowsChanged")]
+    PluginWindowsChanged(Box<PluginWindows>),
     /// A plugin sent a notification (`notify.send`), past its permission and rate limit.
     #[serde(rename = "plugin.notified")]
     PluginNotified(Box<PluginNotice>),
+    /// A session an official plugin asked for changed: asked for, allowed, connected, lost its
+    /// connection, or ended. Those that have not ended, whole.
+    #[serde(rename = "plugin.grantsChanged")]
+    PluginGrantsChanged(Box<PluginGrantsChanged>),
     /// Anything about developer mode changed: switched on or off, who may use it, a build
     /// moved along (at most four times a second), or a plugin loaded from a folder changed.
     /// The status, whole.
@@ -257,6 +269,7 @@ impl Event {
             | Self::CrewWatch(_)
             | Self::CrewJob(_)
             | Self::CrewInbox(_)
+            | Self::CrewBoard(_)
             | Self::SshServersChanged(_)
             | Self::DeliveryChanged(_)
             | Self::FeedbackProgress(_)
@@ -273,7 +286,9 @@ impl Event {
             | Self::PluginProgress(_)
             | Self::PluginUiMessage(_)
             | Self::PluginUiOpen(_)
+            | Self::PluginWindowsChanged(_)
             | Self::PluginNotified(_)
+            | Self::PluginGrantsChanged(_)
             | Self::PluginDevChanged(_)
             | Self::DaemonStopping => None,
         }
@@ -396,6 +411,11 @@ pub enum NoticeCode {
     /// before the limit: `params.goal`, `title` (the goal's), `name` (the lead card's), `window`,
     /// `percent` and `resetsAt` (when known). Sent once per goal, account and reset of the window.
     CrewLeadNearlyFull,
+    /// A crew task's conversation has long waited on what only the person answers (its
+    /// terminal, a permission, a plan): `params.minutes` (`10` or `60`), `project`, `goal`,
+    /// `task`, `title` (the task's), `member`, `question` (its id), `kind` and, for a menu of
+    /// Claude Code's own, `menu` (its title). Sent once per question and stage.
+    CrewTerminalWaits,
 }
 
 #[cfg(test)]

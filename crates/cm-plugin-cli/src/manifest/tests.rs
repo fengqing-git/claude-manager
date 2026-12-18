@@ -407,6 +407,94 @@ fn lists_and_choices() {
 }
 
 #[test]
+fn official_scopes_are_only_for_native_plugins() {
+    assert!(SCOPES.ends_with(&OFFICIAL_SCOPES));
+    let listed = json!([
+        {"scope": "notify"},
+        {"scope": "sessions.host"},
+        {"scope": "windows.linked"},
+        {"scope": "ui.floating"},
+        {"scope": "backend.token"}
+    ]);
+    let refused = pairs(&[
+        ("scope_not_allowed", "/permissions/1/scope"),
+        ("scope_not_allowed", "/permissions/2/scope"),
+        ("scope_not_allowed", "/permissions/3/scope"),
+        ("scope_not_allowed", "/permissions/4/scope"),
+    ]);
+    assert_eq!(
+        problems_of(&with(&[("/permissions", listed.clone())])),
+        refused
+    );
+    assert_eq!(
+        problems_of(&with(&[
+            ("/permissions", listed.clone()),
+            ("/native", json!(false))
+        ])),
+        refused
+    );
+    let native = with(&[("/permissions", listed.clone()), ("/native", json!(true))]);
+    let manifest = parse(&serde_json::to_vec(&native).expect("json")).expect("valid");
+    assert_eq!(manifest.permissions.len(), 5);
+    // Whether the plugin is native is not known here, so only that is wrong.
+    assert_eq!(
+        problems_of(&with(&[
+            ("/permissions", listed),
+            ("/native", json!("yes"))
+        ])),
+        pairs(&[("wrong_type", "/native")])
+    );
+    // A name that is only close to one of them is as unknown as any other.
+    let misspelled = json!([{"scope": "backend.token"}, {"scope": "session.host"}]);
+    assert_eq!(
+        problems_of(&with(&[
+            ("/permissions", misspelled),
+            ("/native", json!(true))
+        ])),
+        pairs(&[("unknown_scope", "/permissions/1/scope")])
+    );
+}
+
+#[test]
+fn official_scopes_need_an_app_that_explains_them() {
+    let native = |scopes: &Value, min_app: &str| {
+        let manifest = with(&[
+            ("/permissions", scopes.clone()),
+            ("/native", json!(true)),
+            ("/minApp", json!(min_app)),
+        ]);
+        let bytes = serde_json::to_vec(&manifest).expect("json");
+        parse(&bytes).map_or_else(|problems| codes(&problems), |_| Vec::new())
+    };
+    let too_low = pairs(&[("min_app_too_low", "/minApp")]);
+    for scope in OFFICIAL_SCOPES {
+        let one = json!([{"scope": "notify"}, {"scope": scope}]);
+        assert_eq!(native(&one, "0.1.60"), too_low, "{scope}");
+        assert_eq!(native(&one, "0.1.61"), pairs(&[]), "{scope}");
+        assert_eq!(native(&one, "0.2.0"), pairs(&[]), "{scope}");
+    }
+    // Once, however many there are.
+    let two = json!([{"scope": "ui.floating"}, {"scope": "windows.linked"}]);
+    assert_eq!(native(&two, "0.0.999"), too_low);
+    // Without them any app will do, and what else is wrong is said alone.
+    assert_eq!(native(&json!([{"scope": "notify"}]), "0.1.0"), pairs(&[]));
+    assert_eq!(
+        native(&two, "0.1"),
+        pairs(&[("invalid_version", "/minApp")])
+    );
+    assert_eq!(
+        problems_of(&with(&[
+            ("/permissions", two),
+            ("/minApp", json!("0.1.60"))
+        ])),
+        pairs(&[
+            ("scope_not_allowed", "/permissions/0/scope"),
+            ("scope_not_allowed", "/permissions/1/scope")
+        ])
+    );
+}
+
+#[test]
 fn network_and_pages() {
     assert_eq!(
         problems_of(&with(&[(
@@ -449,6 +537,101 @@ fn network_and_pages() {
             ("too_long", "/ui/placements/2/title/en"),
         ])
     );
+}
+
+/// The `ui` of a plugin with one page, in `place`, that floats as `floating` says.
+fn floating_page(place: &str, floating: Value) -> Value {
+    json!({"placements": [{
+        "id": "storm", "where": place, "entry": "ui/storm.html", "title": {"en": "Storm"},
+        "floating": floating,
+    }]})
+}
+
+#[test]
+fn floating_windows() {
+    for (floating, width, height, corner) in [
+        (json!({"width": 380, "height": 196}), 380, 196, "auto"),
+        (
+            json!({"width": 240, "height": 80, "corner": "topLeft"}),
+            240,
+            80,
+            "topLeft",
+        ),
+        (
+            json!({"width": 640, "height": 480, "corner": "bottomRight"}),
+            640,
+            480,
+            "bottomRight",
+        ),
+    ] {
+        let json = with(&[("/ui", floating_page("window", floating))]);
+        let manifest = parse(&serde_json::to_vec(&json).expect("json")).expect("a manifest");
+        assert_eq!(
+            manifest.placements[0].floating,
+            Some(Floating {
+                width,
+                height,
+                corner
+            })
+        );
+    }
+}
+
+#[test]
+fn only_a_window_floats() {
+    let good = json!({"width": 380, "height": 196});
+    // Elsewhere nobody looks at what the field holds.
+    for floating in [good.clone(), json!(7)] {
+        for place in PLACEMENTS.iter().filter(|place| **place != "window") {
+            assert_eq!(
+                problems_of(&with(&[("/ui", floating_page(place, floating.clone()))])),
+                pairs(&[("unknown_field", "/ui/placements/0")]),
+                "{place}"
+            );
+        }
+    }
+    // A place that does not exist is all that is wrong then.
+    assert_eq!(
+        problems_of(&with(&[("/ui", floating_page("statusBar", good))])),
+        pairs(&[("unknown_placement", "/ui/placements/0/where")])
+    );
+}
+
+#[test]
+fn a_floating_window_has_a_size_and_a_corner() {
+    let size: &[(&str, &str)] = &[("wrong_type", "/width"), ("wrong_type", "/height")];
+    let cases: [(Value, &[(&str, &str)]); 8] = [
+        (json!({"width": 239, "height": 481}), size),
+        (json!({"width": 641, "height": 79}), size),
+        (json!({"width": "380", "height": 196.5}), size),
+        (json!({"width": -380, "height": 65732}), size),
+        (
+            json!({"width": 380, "height": 196, "corner": 1}),
+            &[("wrong_type", "/corner")],
+        ),
+        (
+            json!({"corner": "center", "top": 0}),
+            &[
+                ("unknown_field", ""),
+                ("missing", "/width"),
+                ("missing", "/height"),
+                ("unknown_placement", "/corner"),
+            ],
+        ),
+        (json!(true), &[("wrong_type", "")]),
+        (json!(null), &[("wrong_type", "")]),
+    ];
+    for (floating, problems) in cases {
+        let expected: Vec<(String, String)> = problems
+            .iter()
+            .map(|(code, at)| {
+                let path = format!("/ui/placements/0/floating{at}");
+                ((*code).to_owned(), path)
+            })
+            .collect();
+        let found = problems_of(&with(&[("/ui", floating_page("window", floating.clone()))]));
+        assert_eq!(found, expected, "{floating}");
+    }
 }
 
 #[test]

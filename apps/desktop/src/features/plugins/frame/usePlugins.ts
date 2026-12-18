@@ -10,14 +10,17 @@ export interface PlacedPage {
   placement: PluginPlacement;
 }
 
-/** Every page placed at `place`, in the order the plugins and their manifests list them. */
+/**
+ * Every page placed at `place`, in the order the plugins and their manifests list them. Not the
+ * floating ones, which only the plugin opens.
+ */
 export function placedPages(
   plugins: readonly InstalledPlugin[] | undefined,
   place: PluginPlace,
 ): PlacedPage[] {
   return (plugins ?? []).flatMap((plugin) =>
     plugin.placements
-      .filter((placement) => placement.place === place)
+      .filter((placement) => placement.place === place && !placement.floating)
       .map((placement) => ({ plugin, placement })),
   );
 }

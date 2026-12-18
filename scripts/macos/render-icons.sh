@@ -47,5 +47,16 @@ for size in 16 20 24 32 40 48; do
   cp "$ico/$size.png" "$icons/tray-windows/$size.png"
 done
 
-# The menu bar draws the template 18 pt tall: 36 px on Retina displays, pixel for pixel.
+# While someone else operates this computer: up to 24 px each size has a drawing of its own.
+mkdir -p "$icons/tray-operated-windows"
+for size in 16 20 24 32; do
+  render "tray-operated-windows-$size" "$size" "$icons/tray-operated-windows/$size.png"
+done
+for size in 40 48; do
+  render tray-operated-windows-32 "$size" "$icons/tray-operated-windows/$size.png"
+done
+
+# The menu bar draws the template 18 pt tall: 36 px on Retina displays, pixel for pixel. The
+# drawing while someone else operates this computer keeps its colours and is wider.
 render tray-icon 36 "$icons/tray.png"
+rsvg-convert -w 52 -h 36 "$source_dir/tray-operated.svg" -o "$icons/tray-operated.png"

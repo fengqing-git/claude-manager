@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 mod agents;
+mod base;
 mod board;
 mod capacity;
 mod claims;
@@ -13,12 +14,15 @@ mod engines;
 mod flows;
 mod forecast;
 mod handover;
+mod held;
 mod holds;
 mod kept;
 mod lead;
 mod memory;
+mod merges;
 pub(in crate::crew) mod play;
 mod plugins;
+mod reads;
 mod rests;
 mod runs;
 mod sweep;
@@ -207,6 +211,7 @@ pub(crate) async fn fixture() -> Fixture {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();
@@ -375,6 +380,7 @@ pub(super) fn card(name: &str, worker: TeamMemberRef, seats: u32) -> NewCrewMemb
         note: None,
         spec_template: None,
         handbook_sections: None,
+        is_verifier: None,
     }
 }
 

@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use super::{Env, Taken, links, saved_name};
+use super::links::{self, Above};
+use super::{Env, Owner, Taken, saved_name};
 use crate::baseline::Baseline;
 use crate::bytes::sha256;
 use crate::config::edit::{self, Approved};
@@ -13,18 +14,19 @@ use crate::quarantine::{ItemKind, Left, Saved};
 use crate::rules::Context;
 
 /// Larger files are treated as unreadable; real configuration files are far smaller.
-const MAX_CONFIG: u64 = 1024 * 1024;
+pub(super) const MAX_CONFIG: u64 = 1024 * 1024;
 
 /// What `details` holds when a whole file was replaced.
 pub(super) const WHOLE_FILE: &str = "*";
 
 /// Checks one configuration file and returns the dangerous entries it now holds, all of them
-/// approved.
+/// approved. Where the user's own link sends git instead is guarded for `owner` too.
 pub(super) fn check(
     env: &mut Env<'_>,
     path: &Path,
     repo: &Path,
     context: &Context<'_>,
+    owner: &Owner,
 ) -> Vec<Approved> {
     if !env.pass.checked.insert(path.to_owned()) {
         return approved(env, path);
@@ -32,8 +34,17 @@ pub(super) fn check(
     let contents = match fsops::read(path, MAX_CONFIG) {
         Ok(contents) => contents,
         Err(error) => {
-            if env.is_suspect(path) {
-                env.failed(repo, path, &error);
+            match links::check_above(env, path, repo) {
+                Above::Through(resolved) => {
+                    env.add_extra(&resolved, owner);
+                    return check(env, &resolved, repo, context, owner);
+                }
+                Above::Handled => {}
+                Above::Unknown => {
+                    if env.is_suspect(path) {
+                        env.failed(repo, path, &error);
+                    }
+                }
             }
             return approved(env, path);
         }
@@ -46,10 +57,8 @@ pub(super) fn check(
         Contents::Link { target, meta } => {
             match links::check_symlinked(env, path, repo, &target, meta) {
                 Some(resolved) => {
-                    if let Some(owner) = context.gitdir {
-                        env.add_extra(&resolved, owner);
-                    }
-                    check(env, &resolved, repo, context)
+                    env.add_extra(&resolved, owner);
+                    check(env, &resolved, repo, context, owner)
                 }
                 None => Vec::new(),
             }
@@ -89,12 +98,16 @@ fn check_file(
     mode: u32,
 ) -> Vec<Approved> {
     let digest = sha256(bytes);
-    match env.baseline(path) {
+    let unchanged = match env.baseline(path) {
         Some(Baseline::Config {
             sha256, approved, ..
-        }) if *sha256 == digest => return approved.clone(),
-        Some(Baseline::BrokenConfig { sha256, .. }) if *sha256 == digest => return Vec::new(),
-        _ => {}
+        }) if *sha256 == digest => Some(approved.clone()),
+        Some(Baseline::BrokenConfig { sha256, .. }) if *sha256 == digest => Some(Vec::new()),
+        _ => None,
+    };
+    if let Some(approved) = unchanged {
+        env.keep(path);
+        return approved;
     }
     let parsed = parse(bytes);
     if !env.is_suspect(path) {

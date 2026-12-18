@@ -129,6 +129,7 @@ fn state(width: u32, height: u32) -> NativeState {
         maximized: false,
         fullscreen: false,
         top_inset: 28,
+        has_buttons: true,
     }
 }
 

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { ClaudeReportsGroup } from '@/features/feedback/ClaudeReportsGroup';
 import { useDiagnosticsSummary } from '@/features/feedback/useDiagnosticsSummary';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { UpdateSettingsRow } from '@/features/updates/UpdateSettingsRow';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
@@ -26,6 +27,7 @@ export function AboutSettings() {
   const dialogs = useDialogs();
   const host = useHost();
   const { data: system } = useSystemStatus();
+  const isLinked = useLinkedWindow() !== null;
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const diagnostics = useDiagnosticsSummary();
@@ -47,7 +49,8 @@ export function AboutSettings() {
         <SettingsRow label={t('settings.about.app')}>
           <span className={common.value}>{host.appVersion}</span>
         </SettingsRow>
-        <UpdateSettingsRow />
+        {/* A linked window is this computer's app; its own window has its updates and licenses. */}
+        {!isLinked && <UpdateSettingsRow />}
         {system && (
           <>
             <SettingsRow label={t('settings.about.daemon')}>
@@ -68,11 +71,13 @@ export function AboutSettings() {
             </SettingsRow>
           </>
         )}
-        <SettingsRow label={t('settings.about.licenses')}>
-          <Button size="small" icon={<Scale />} onPress={showLicenses}>
-            {t('settings.about.showLicenses')}
-          </Button>
-        </SettingsRow>
+        {!isLinked && (
+          <SettingsRow label={t('settings.about.licenses')}>
+            <Button size="small" icon={<Scale />} onPress={showLicenses}>
+              {t('settings.about.showLicenses')}
+            </Button>
+          </SettingsRow>
+        )}
       </SettingsGroup>
 
       <DiskUsageGroup />
@@ -95,13 +100,16 @@ export function AboutSettings() {
             }}
           />
         </SettingsRow>
-        <SettingsRow label={t('settings.about.daemon')}>
-          <RestartDaemonButton
-            label={(willAsk) =>
-              t(willAsk ? 'settings.about.restartDaemonAsk' : 'settings.about.restartDaemon')
-            }
-          />
-        </SettingsRow>
+        {/* The other computer's service is restarted there. */}
+        {!isLinked && (
+          <SettingsRow label={t('settings.about.daemon')}>
+            <RestartDaemonButton
+              label={(willAsk) =>
+                t(willAsk ? 'settings.about.restartDaemonAsk' : 'settings.about.restartDaemon')
+              }
+            />
+          </SettingsRow>
+        )}
         <DoctorChecks />
         <SettingsRow
           label={t('settings.about.feedback')}

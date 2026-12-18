@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use cm_model::Language;
 use cm_model::plain_text::{plain_line, plain_paragraphs};
 use cm_plugin_channel::host::{
     self, FetchParams, KeyParams, NotifyParams, PageParams, PathParams, PostMessageParams,
@@ -19,6 +18,7 @@ use super::calls::Context;
 use super::http::Network;
 use super::storage::Storage;
 use super::ui;
+use super::windows::FloatingPage;
 use crate::app_store::plugin_name;
 
 /// One running plugin's services.
@@ -32,16 +32,18 @@ pub(crate) struct Services {
     pub(crate) names: BTreeMap<String, String>,
     /// The pages its manifest declares.
     pub(crate) pages: Vec<String>,
+    /// Those of them that float.
+    pub(crate) floating: Vec<FloatingPage>,
     pub(crate) network: Network,
     pub(crate) storage: Storage,
 }
 
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, ApiError> {
+pub(super) fn parse<T: DeserializeOwned>(params: Value) -> Result<T, ApiError> {
     serde_json::from_value(params)
         .map_err(|error| ApiError::invalid(format!("the parameters do not fit: {error}")))
 }
 
-fn json(value: impl Serialize) -> Result<Value, ApiError> {
+pub(super) fn json(value: impl Serialize) -> Result<Value, ApiError> {
     serde_json::to_value(value).map_err(|_| ApiError::internal("the answer could not be written"))
 }
 
@@ -103,7 +105,7 @@ impl Services {
             }
             host::UI_OPEN => {
                 let PageParams { page } = parse(params)?;
-                ui::open(context, page).map(|()| Value::Null)
+                ui::open(context, page).await.map(|()| Value::Null)
             }
             host::UI_POST_MESSAGE => {
                 let PostMessageParams { page, json } = parse(params)?;
@@ -142,7 +144,7 @@ fn notify(context: &Context, title: &str, body: &str) -> Result<(), ApiError> {
         .log
         .write(LogLevel::Info, &format!("notification: {title}"));
     let services = &context.services;
-    let language = context.host.language().parse().unwrap_or(Language::En);
+    let language = context.language();
     context
         .host
         .publish(Event::PluginNotified(Box::new(PluginNotice {

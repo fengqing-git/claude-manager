@@ -76,7 +76,7 @@
   | `CM_SERVER_URL` | 改連另一台帳號伺服器（例如本機的） | 改變信任 |
   | `CM_SERVER_KEYS` | 帳號伺服器簽章用的額外公鑰檔 | 改變信任 |
   | `CM_STORE_KEYS` | 插件商店簽署套件用的額外公鑰檔（`docs/app-store.md`） | 改變信任 |
-  | `CM_REMOTE_DAEMON` | 資料夾裡的 socket 通往另一台電腦上的 daemon：用戶端只連線，不自動啟動 | 改變信任 |
+  | `CM_REMOTE_DAEMON` | 資料夾裡的 socket 通往另一台電腦上的 daemon：用戶端只連線，不自動啟動。外接視窗的程式不用它，改用程序內一次性的開關 `cm_platform::enter_linked_window()`（`docs/desktop.md`〈外接視窗〉） | 改變信任 |
   | `CM_FAKE_CHATS` | 模擬執行環境的 daemon 播放對話腳本的資料夾。只在以 `fake` 功能建置的版本 | 改變信任 |
   | `CM_FAKE_PRESENCE` | `confirm`：dev profile 把開啟開發者模式時的系統驗證當成已通過，讓需要它的測試不必有人在電腦前。只在以 `fake` 功能建置的版本；給使用者的版本絕不設定 | 改變信任 |
 

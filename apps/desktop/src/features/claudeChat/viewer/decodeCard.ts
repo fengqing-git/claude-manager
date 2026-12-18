@@ -82,6 +82,7 @@ function readAsk(value: unknown): CardAsk | null {
           'refusal',
           typeof value.refusal === 'string' ? word(value.refusal, REFUSALS) : undefined,
         ),
+        ...optional('limit', count(value.limit)),
       };
     default:
       return { kind: 'unknown' };

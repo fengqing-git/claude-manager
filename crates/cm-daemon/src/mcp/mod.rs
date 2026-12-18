@@ -9,6 +9,7 @@ pub(crate) mod builtin_developer;
 mod builtin_feedback;
 mod builtin_pages;
 mod builtin_plugin;
+pub(crate) mod builtin_progress;
 pub(crate) mod builtin_rpc;
 mod catalog;
 pub(crate) mod command;

@@ -234,6 +234,11 @@ pub struct PluginPlacement {
     pub entry: String,
     /// In the app's language.
     pub title: String,
+    /// It shows in a small window above all others, which only the plugin opens
+    /// ([`crate::FloatingWindow`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub floating: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

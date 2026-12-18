@@ -43,7 +43,8 @@ const CLOSED: ReadonlySet<Availability> = new Set(['missing', 'disabled', 'block
 
 /**
  * The page a click on one of `plugin`'s notifications opens: the one "Open" shows, or else the
- * page the notification names; none while the plugin is gone, off, or stopped by Claude Manager.
+ * page the notification names; none while the plugin is gone, off, or stopped by Claude Manager,
+ * nor a floating window's, which only the plugin opens.
  */
 export function noticePlacement(
   plugin: InstalledPlugin | undefined,
@@ -51,7 +52,9 @@ export function noticePlacement(
 ): PluginPlacement | null {
   if (!plugin || CLOSED.has(availabilityOf(plugin))) return null;
   return (
-    mainPlacement(plugin) ?? plugin.placements.find((placement) => placement.id === page) ?? null
+    mainPlacement(plugin) ??
+    plugin.placements.find((placement) => placement.id === page && !placement.floating) ??
+    null
   );
 }
 

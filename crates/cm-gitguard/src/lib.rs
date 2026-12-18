@@ -36,13 +36,16 @@ use std::time::{Duration, Instant};
 pub use item::{Item, ItemKind, ItemState, Report, RestoreError};
 
 use crate::blobs::Blobs;
-use crate::engine::{Core, Desired, Shared};
-use crate::global::GlobalPaths;
+use crate::check::outside::Registry;
+use crate::engine::{Core, Desired, Released, Shared};
+use crate::global::{GlobalPaths, RememberedHooks};
 use crate::quarantine::Quarantine;
 use crate::store::Store;
 
 /// How long `settle` wants nothing to happen before calling the guard settled.
 const QUIET: Duration = Duration::from_millis(300);
+/// The longest [`Guard::sharing_ready_at`] can be away.
+pub const SHARING_DELAY: Duration = engine::SLACK;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GuardError {
@@ -95,6 +98,9 @@ impl Guard {
             home: options.home,
             folders: BTreeMap::new(),
             global: GlobalPaths::default(),
+            remembered_hooks: RememberedHooks::default(),
+            released: Released::default(),
+            outside: Registry::default(),
         };
         let shared = Arc::new(Shared::new(core, Box::new(report)));
         let mut threads = Vec::new();
@@ -136,6 +142,27 @@ impl Guard {
             })
             .collect();
         engine::apply(&self.shared, desired, is_first);
+    }
+
+    /// When Linux may be given the folders guarded so far, if not yet. A folder that gains
+    /// writers when it is new to the guard (no account could change it before) takes what is
+    /// in it up to that moment as the user's, so the caller must tell the guard before Linux
+    /// can write the folder, and let Linux have it only from this time on: a write in the
+    /// second before could still carry a time from before the guard took the folder.
+    pub fn sharing_ready_at(&self) -> Option<Instant> {
+        let now = Instant::now();
+        let core = self.shared.core();
+        core.folders
+            .values()
+            .filter_map(|folder| folder.ready_at)
+            .filter(|at| *at > now)
+            .max()
+    }
+
+    /// From now until the guard stops, no folder counts as new: for when Linux may have been
+    /// given a folder before the guard heard of it.
+    pub fn take_no_folder_as_new(&self) {
+        self.shared.core().released.cover_all();
     }
 
     /// Everything taken out, newest first.

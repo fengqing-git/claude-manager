@@ -63,6 +63,12 @@ pub struct CrewProject {
     /// [`MAX_CREW_OPEN_GOALS`](crate::api::limits::MAX_CREW_OPEN_GOALS).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_open_goals: Option<u32>,
+    /// `crew3`: watches each goal's 駕駛員 keeps pending at once,
+    /// [`MIN_CREW_LEAD_WATCHES`](crate::api::limits::MIN_CREW_LEAD_WATCHES) to
+    /// [`MAX_CREW_LEAD_WATCHES`](crate::api::limits::MAX_CREW_LEAD_WATCHES); members' waits do
+    /// not count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_watches: Option<u32>,
     /// `crew3`: folders its members may read without asking and never change, at most
     /// [`MAX_CREW_READ_FOLDERS`](crate::api::limits::MAX_CREW_READ_FOLDERS); set only at the
     /// computer, as each is a path.
@@ -201,6 +207,9 @@ pub struct CrewMemberDraft {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<EngineId>,
+    /// `crew4`: whether it verifies others' work; absent, what the card has (a new card: no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_verifier: Option<bool>,
 }
 
 /// A member card as a phone writes it, read strictly. Build it from a [`CrewMemberDraft`] with
@@ -243,6 +252,10 @@ pub struct NewCrewMember {
     /// `crew.inbox`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handbook_sections: Option<Vec<String>>,
+    /// `crew4`: whether it verifies others' work; absent, what the card had (a new card: no).
+    /// The computer leaves it aside from a session without `crew4`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_verifier: Option<bool>,
 }
 
 impl From<CrewMemberDraft> for NewCrewMember {
@@ -260,6 +273,7 @@ impl From<CrewMemberDraft> for NewCrewMember {
             engine: draft.engine.filter(|engine| *engine != EngineId::Unknown),
             spec_template: None,
             handbook_sections: None,
+            is_verifier: draft.is_verifier,
         }
     }
 }
@@ -321,6 +335,9 @@ pub struct UpdateCrewProject {
     /// `crew3`: as [`CrewProject::max_open_goals`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_open_goals: Option<u32>,
+    /// `crew3`: as [`CrewProject::max_watches`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_watches: Option<u32>,
 }
 
 /// `crew.deleteProject`: its goals, tasks and lineups go; folders and branches stay. The phone

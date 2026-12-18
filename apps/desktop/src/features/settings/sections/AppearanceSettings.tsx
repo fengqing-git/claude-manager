@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { setUiPreferences, useUiPreferences } from '@/app/uiPreferences';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { FONT_SIZE, type TerminalThemeId, terminalTheme } from '@/features/terminal/theme';
 import { useTerminalConfig } from '@/features/terminal/useTerminalConfig';
 import type { Appearance } from '@/ipc/types';
@@ -21,6 +22,8 @@ export function AppearanceSettings() {
   const appTheme = useResolvedTheme();
   const { reduceTransparency } = useUiPreferences();
   const { preferences, change } = usePreferenceChoices();
+  // A linked window looks the way this computer's app does.
+  const isLinked = useLinkedWindow() !== null;
   const isVoiceOverRunning = useVoiceOver();
   const terminal = useTerminalConfig();
   if (!preferences) return null;
@@ -34,18 +37,20 @@ export function AppearanceSettings() {
   return (
     <div className={styles.stack}>
       <SettingsGroup>
-        <SettingsRow label={t('settings.appearance.theme')}>
-          <SegmentedControl<Appearance>
-            aria-label={t('settings.appearance.theme')}
-            value={preferences.appearance}
-            onChange={(appearance) => change({ appearance })}
-            segments={[
-              { id: 'system', label: t('settings.appearance.themeSystem') },
-              { id: 'light', label: t('settings.appearance.themeLight') },
-              { id: 'dark', label: t('settings.appearance.themeDark') },
-            ]}
-          />
-        </SettingsRow>
+        {!isLinked && (
+          <SettingsRow label={t('settings.appearance.theme')}>
+            <SegmentedControl<Appearance>
+              aria-label={t('settings.appearance.theme')}
+              value={preferences.appearance}
+              onChange={(appearance) => change({ appearance })}
+              segments={[
+                { id: 'system', label: t('settings.appearance.themeSystem') },
+                { id: 'light', label: t('settings.appearance.themeLight') },
+                { id: 'dark', label: t('settings.appearance.themeDark') },
+              ]}
+            />
+          </SettingsRow>
+        )}
         <SettingsRow label={t('settings.appearance.reduceTransparency')}>
           <Switch
             aria-label={t('settings.appearance.reduceTransparency')}

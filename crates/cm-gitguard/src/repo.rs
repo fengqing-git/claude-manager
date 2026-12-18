@@ -39,7 +39,8 @@ pub(crate) struct Layout {
     pub(crate) repo: PathBuf,
     /// A linked worktree's git folder, whose configuration and hooks are the common ones.
     pub(crate) is_linked: bool,
-    /// Where hooks run, which relative `core.hooksPath` values start from.
+    /// Where hooks run with the working tree this layout shows, or the git folder when it
+    /// shows none. Git may run them from other places too (see `check::bases`).
     pub(crate) hook_base: PathBuf,
 }
 
@@ -76,43 +77,55 @@ fn pointer_text(bytes: &[u8]) -> Option<&OsStr> {
         .flatten()
 }
 
-/// Where a `.git` file sends git, or `None` when git would not read it as a pointer.
-pub(crate) fn gitfile_target(file: &Path, contents: &[u8]) -> Option<PathBuf> {
+/// The path a `.git` file names, from the folder it is in, with links not yet followed;
+/// `None` when git would not read it as a pointer.
+pub(crate) fn gitfile_named(file: &Path, contents: &[u8]) -> Option<PathBuf> {
     let text = pointer_text(contents.strip_prefix(b"gitdir: ")?)?;
-    Some(resolve(file.parent()?, &from_guest(Path::new(text))))
+    Some(file.parent()?.join(from_guest(Path::new(text))))
 }
 
-/// Where a `commondir` file sends git.
-pub(crate) fn commondir_target(gitdir: &Path, contents: &[u8]) -> Option<PathBuf> {
+/// The path a `commondir` file names, from its git folder, with links not yet followed.
+pub(crate) fn commondir_named(gitdir: &Path, contents: &[u8]) -> Option<PathBuf> {
     let text = pointer_text(contents)?;
-    Some(resolve(gitdir, &from_guest(Path::new(text))))
+    Some(gitdir.join(from_guest(Path::new(text))))
 }
 
 /// Where a symbolic link at `link` with this target leads.
 pub(crate) fn link_target(link: &Path, target: &[u8]) -> PathBuf {
-    let base = link.parent().unwrap_or(Path::new("/"));
-    match fsops::link_path(target) {
-        Ok(target) => resolve(base, &target),
-        Err(_) => PathBuf::new(),
-    }
+    link_named(link, target).map_or_else(PathBuf::new, |named| resolve(&named))
 }
 
-/// `path` from `base`, following links where it exists, so a link inside a shared folder
+/// The path a symbolic link at `link` names, from the folder it is in.
+pub(crate) fn link_named(link: &Path, target: &[u8]) -> Option<PathBuf> {
+    let base = link.parent().unwrap_or(Path::new("/"));
+    fsops::link_path(target)
+        .ok()
+        .map(|target| base.join(target))
+}
+
+/// Where `path` leads, following links where it exists, so a link inside a shared folder
 /// that leads out of it is seen for what it is.
-fn resolve(base: &Path, path: &Path) -> PathBuf {
-    let joined = base.join(path);
+pub(crate) fn resolve(path: &Path) -> PathBuf {
     #[cfg(windows)]
-    if !matches!(joined.components().next(), Some(std::path::Component::Prefix(prefix))
+    if !matches!(path.components().next(), Some(std::path::Component::Prefix(prefix))
         if matches!(prefix.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
     {
-        return paths::normalize(&joined);
+        return paths::normalize(path);
     }
-    std::fs::canonicalize(&joined).unwrap_or_else(|_| paths::normalize(&joined))
+    std::fs::canonicalize(path).unwrap_or_else(|_| paths::normalize(path))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn gitfile_target(file: &Path, contents: &[u8]) -> Option<PathBuf> {
+        gitfile_named(file, contents).map(|named| resolve(&named))
+    }
+
+    fn commondir_target(gitdir: &Path, contents: &[u8]) -> Option<PathBuf> {
+        commondir_named(gitdir, contents).map(|named| resolve(&named))
+    }
 
     #[test]
     fn reads_pointer_files_like_git() {

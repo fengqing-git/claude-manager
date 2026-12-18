@@ -5,6 +5,8 @@
 .frame {
   position: relative;
   display: grid;
+  /* As high as its place, also below the 150px a frame takes by itself. */
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
   min-height: 0;
   overflow: hidden;

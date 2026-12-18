@@ -58,6 +58,10 @@ pub(super) struct Scripted {
     pub(super) is_taken_over: std::sync::atomic::AtomicBool,
     /// Lines the bridge writes just as the next page of items is read, as a test says.
     pub(super) at_next_read: Mutex<Vec<Value>>,
+    /// The next lines are told as D's runner tells them, as a test says.
+    pub(super) is_status_first: std::sync::atomic::AtomicBool,
+    /// Events not given out yet: where the conversation stands was told first.
+    held: Mutex<Option<Vec<RunnerEvent>>>,
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -152,6 +156,8 @@ impl Scripted {
             sheds: AtomicUsize::new(0),
             is_taken_over: std::sync::atomic::AtomicBool::new(false),
             at_next_read: Mutex::default(),
+            is_status_first: std::sync::atomic::AtomicBool::new(false),
+            held: Mutex::default(),
         });
         scripted.take(&mut lock(&scripted.engine), effects, true);
         scripted.watch_host();
@@ -186,8 +192,16 @@ impl Scripted {
         }
     }
 
-    /// Lines the bridge wrote, in order; where the conversation stands is told after the last.
+    /// Lines the bridge wrote, in order; where the conversation stands is told after the last,
+    /// or before their events when a test says so (`status_first`).
     pub(super) fn lines(&self, raws: impl IntoIterator<Item = Value>) {
+        self.give_held();
+        if self
+            .is_status_first
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            *lock(&self.held) = Some(Vec::new());
+        }
         for raw in raws {
             self.line(&raw, false);
         }
@@ -246,7 +260,26 @@ impl Scripted {
     }
 
     pub(super) fn input(&self, input: Input) -> Option<CommandOutcome> {
+        self.give_held();
         self.handle(input, true)
+    }
+
+    /// The events held back go out, as D's runner gives them out before it answers anything
+    /// or takes more in.
+    pub(super) fn give_held(&self) {
+        let mut held = lock(&self.held);
+        for event in held.take().into_iter().flatten() {
+            let _ = self.events.send(event);
+        }
+    }
+
+    fn give(&self, event: RunnerEvent) {
+        match lock(&self.held).as_mut() {
+            Some(held) => held.push(event),
+            None => {
+                let _ = self.events.send(event);
+            }
+        }
     }
 
     /// Plays what a test said comes in as the next page of items is read.
@@ -274,7 +307,7 @@ impl Scripted {
             && let Some(stand_in) = engine.stand_in.take()
         {
             self.host.rename_chat(chat.clone());
-            let _ = self.events.send(RunnerEvent::Named {
+            self.give(RunnerEvent::Named {
                 stand_in,
                 chat: chat.clone(),
             });
@@ -286,7 +319,7 @@ impl Scripted {
         }
         if !effects.events.is_empty() {
             let events = effects.events.into();
-            let _ = self.events.send(RunnerEvent::Events { chat, events });
+            self.give(RunnerEvent::Events { chat, events });
         }
         for request in effects.requests {
             match request {
@@ -316,7 +349,7 @@ impl Scripted {
             engine.chain.push(previous.chat().clone());
             let next = engine.conversation.chat().clone();
             self.host.rename_chat(next.clone());
-            let _ = self.events.send(RunnerEvent::Succeeded {
+            self.give(RunnerEvent::Succeeded {
                 previous: Arc::new(EndedChat::new(previous)),
                 next,
             });

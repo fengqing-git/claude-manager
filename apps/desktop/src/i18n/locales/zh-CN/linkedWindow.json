@@ -1,0 +1,12 @@
+{
+  "linkedWindow": {
+    "whose": "这是“{label}”的电脑",
+    "computer": "“{label}”的电脑",
+    "by": "由“{plugin}”连接",
+    "end": "断开",
+    "confirm": {
+      "title": "断开和“{label}”的电脑的连接？",
+      "body": "这个窗口会关闭。那台电脑上正在运行的账号会继续运行。"
+    }
+  }
+}

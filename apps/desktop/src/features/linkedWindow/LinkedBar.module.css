@@ -1,0 +1,48 @@
+/* Tinted as the linked window's own strip (`LinkedStrip`), and never see-through. */
+.bar {
+  container: linked-bar / inline-size;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  /* Beside the window's buttons, where they lie in the strip. */
+  padding-inline: max(12px, var(--window-buttons, 0px)) 12px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+/* The words belong to the title bar: a press on them drags the window. */
+.bar > * {
+  pointer-events: none;
+}
+
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: color-mix(in srgb, var(--color-accent) 72%, var(--color-text));
+}
+
+/* In the narrowest window the name needs the room. */
+@container linked-bar (width < 180px) {
+  .icon {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .bar {
+    box-shadow: inset 0 -2px 0 var(--color-accent);
+  }
+}
+
+/* High contrast takes the tint away. */
+@media (forced-colors: active) {
+  .bar {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}

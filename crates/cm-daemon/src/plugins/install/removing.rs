@@ -2,7 +2,7 @@
 //! seven days to restore them and then deleted too, with what the sandbox kept of them. And
 //! what the store's blocklist does: stopping a plugin, or removing it with its data at once.
 
-use cm_proto::{ApiError, PLUGIN_RESTORE_DAYS, PluginBlockAction, PluginLogLevel};
+use cm_proto::{ApiError, PLUGIN_RESTORE_DAYS, PluginBlockAction, PluginGrantEnd, PluginLogLevel};
 use jiff::SignedDuration;
 use tokio::sync::OwnedMutexGuard;
 
@@ -32,7 +32,7 @@ impl Installer {
         let record = self
             .read(|state| state.record(id).cloned())
             .ok_or_else(|| not_installed(id))?;
-        self.runner.stop(id).await;
+        self.runner.stop(id, PluginGrantEnd::PluginRemoved).await;
         let removed_at = self.now();
         let restorable_until = removed_at
             .checked_add(SignedDuration::from_hours(
@@ -252,7 +252,7 @@ impl Installer {
         let block = self.block_of(&record, &version);
         match (block, &record.purged) {
             (Some(block), None) if block.action == PluginBlockAction::Uninstall => {
-                self.runner.stop(id).await;
+                self.runner.stop(id, PluginGrantEnd::PluginBlocked).await;
                 self.delete_everything(id, &record.slug).await;
                 let reason = block.reason.clone();
                 let _ = self
@@ -284,7 +284,7 @@ impl Installer {
                     .status(id)
                     .is_some_and(|status| status.state != RunState::Stopped);
                 if runs {
-                    self.runner.stop(id).await;
+                    self.runner.stop(id, PluginGrantEnd::PluginBlocked).await;
                     self.note(
                         id,
                         PluginLogLevel::Warn,

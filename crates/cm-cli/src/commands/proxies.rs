@@ -7,12 +7,12 @@ use super::proxy_link::read_link;
 use crate::app::{App, Failure};
 use crate::cli::ProxyCommand;
 use crate::i18n::Texts;
-use crate::output::{GOOD, Table};
+use crate::output::{GOOD, Table, print_json};
 use crate::terminal::read_secret;
 
 pub(crate) async fn run(app: &mut App, command: ProxyCommand) -> Result<i32, Failure> {
     match command {
-        ProxyCommand::List => list(app).await,
+        ProxyCommand::List { json } => list(app, json).await,
         ProxyCommand::Add {
             name,
             address,
@@ -38,8 +38,12 @@ pub(crate) async fn run(app: &mut App, command: ProxyCommand) -> Result<i32, Fai
     }
 }
 
-async fn list(app: &mut App) -> Result<i32, Failure> {
+async fn list(app: &mut App, json: bool) -> Result<i32, Failure> {
     let proxies = app.call::<method::ProxyList>(()).await?;
+    if json {
+        print_json(&proxies)?;
+        return Ok(0);
+    }
     let instances = app.call::<method::InstanceList>(()).await?;
     let texts = app.texts();
     if proxies.is_empty() {

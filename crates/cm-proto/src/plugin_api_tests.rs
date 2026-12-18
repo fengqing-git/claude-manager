@@ -194,10 +194,15 @@ const NOT_YET_METHODS: &[&str] = &[
     "crew.handover",
     "crew.endRest",
     "crew.cleanOldWorktrees",
+    "crew.board",
+    "crew.thread",
+    "crew.boardPost",
+    "crew.boardSettle",
+    "crew.boardWake",
     "team.removeAgent",
 ];
 
-const NOT_YET_EVENTS: &[&str] = &["crew.taskEvents", "crew.job"];
+const NOT_YET_EVENTS: &[&str] = &["crew.taskEvents", "crew.job", "crew.board"];
 
 /// Names the plugin host keeps for itself, and those of managing plugins.
 const HOST_PREFIXES: &[&str] = &[
@@ -467,6 +472,21 @@ fn every_event_is_named_as_on_the_wire() {
             "{}",
             entry.event
         );
+    }
+}
+
+#[test]
+fn an_events_name_is_the_one_it_is_sent_under() {
+    let removed = Removed {
+        id: InstanceId::generate(),
+    };
+    for event in [
+        Event::InstanceRemoved(removed),
+        Event::SharePagesChanged,
+        Event::RemotePairing(Box::new(PairingView::Expired)),
+    ] {
+        let sent = serde_json::to_value(&event).unwrap();
+        assert_eq!(sent["event"], event_name(&event));
     }
 }
 

@@ -2,7 +2,10 @@
 //! an account of the project, through the old implementation's checked commands
 //! (`team::git`, `team::integration::commands`); no project hook runs on this computer.
 
+mod behind;
+mod branches;
 mod clean;
+mod clear;
 mod diff;
 mod fork;
 mod gone;
@@ -11,8 +14,10 @@ mod head;
 mod hunks;
 mod land;
 mod leftovers;
+mod mark;
 mod merge;
 mod moving;
+mod pin;
 mod place;
 mod plain;
 mod remove;
@@ -24,15 +29,19 @@ mod sweep;
 #[cfg(test)]
 mod tests;
 mod trees;
+mod vanished;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_model::InstanceId;
-use cm_proto::{CrewChanges, CrewTaskState, CrewWorkspace, TeamChangedFile, TeamMemberRef};
+use cm_proto::{
+    CrewBranches, CrewChanges, CrewTaskState, CrewWorkspace, TeamChangedFile, TeamMemberRef,
+};
 use futures::future::BoxFuture;
 
+pub(super) use self::clear::Stays;
 pub(super) use self::plain::is_plain;
 pub(super) use self::scan::{Managed, branch_on_disk, managed};
 pub(super) use self::trees::{Compare, Confirmed, Diffed, Ready, Removal, Trees};
@@ -81,6 +90,8 @@ pub(super) struct TaskGit {
     pub(super) from: Option<String>,
     /// Closed or handed in: its work may be on the goal's or the work branch already.
     pub(super) is_finished: bool,
+    /// It reviews another's work: what it changes is counted from where it starts.
+    pub(super) is_review: bool,
 }
 
 impl TaskGit {
@@ -96,6 +107,7 @@ impl TaskGit {
             worktree: task.worktree.clone(),
             from,
             is_finished: task.state == CrewTaskState::Closed || super::handin::is_pending(task),
+            is_review: task.review.is_some(),
         }
     }
 }
@@ -234,6 +246,20 @@ pub(super) trait Repos: Trees + Send + Sync {
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>>;
     /// `None` without a branch or a work branch.
     fn standing(&self, goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>>;
+    /// The files the goal's branch changed since it and the task's branch last met: what the
+    /// task has not taken in. None without a branch of its own.
+    fn behind(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>>;
+    /// A mark of where the task's worktree stands, its commit and what is not committed: another
+    /// one means it changed. `None` without a worktree; no Linux is started for it.
+    fn mark(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>>;
+    /// Puts the task's worktree at `commit`, what it holds of its own dropped: a verifier's,
+    /// as a round starts. Nothing while it has none.
+    fn pin(
+        &self,
+        goal: GoalGit,
+        task: TaskGit,
+        commit: String,
+    ) -> BoxFuture<'_, Result<(), String>>;
     fn land(&self, goal: GoalGit) -> BoxFuture<'_, Result<Landed, String>>;
     /// Who commits in `worktree` as `worker`, when git there does not know: for its program.
     fn identity(
@@ -260,6 +286,13 @@ pub(super) trait Repos: Trees + Send + Sync {
         to: GoalGit,
         task: TaskGit,
     ) -> BoxFuture<'_, Result<bool, String>>;
+    /// The local branches of the repository `folder` (one of the project's `folders`) is in,
+    /// from git's own files here; `None` when they cannot be read that way.
+    fn branches(
+        &self,
+        folder: String,
+        folders: Vec<String>,
+    ) -> BoxFuture<'_, Result<Option<CrewBranches>, String>>;
 }
 
 /// What comes with a merge, as it is said, for the tests of each end that says or reads it.

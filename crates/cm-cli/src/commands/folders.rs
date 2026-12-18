@@ -10,12 +10,12 @@ use super::sharing;
 use crate::app::{App, Failure};
 use crate::cli::FolderCommand;
 use crate::labels;
-use crate::output::{Table, home_relative, shown_path};
+use crate::output::{Table, home_relative, print_json, shown_path};
 use crate::terminal::ScratchLines;
 
 pub(crate) async fn run(app: &mut App, command: FolderCommand) -> Result<i32, Failure> {
     match command {
-        FolderCommand::List => list(app).await,
+        FolderCommand::List { json } => list(app, json).await,
         FolderCommand::Add {
             path,
             accounts,
@@ -28,8 +28,12 @@ pub(crate) async fn run(app: &mut App, command: FolderCommand) -> Result<i32, Fa
     }
 }
 
-async fn list(app: &mut App) -> Result<i32, Failure> {
+async fn list(app: &mut App, json: bool) -> Result<i32, Failure> {
     let folders = app.call::<method::FolderList>(()).await?;
+    if json {
+        print_json(&folders)?;
+        return Ok(0);
+    }
     let instances = app.call::<method::InstanceList>(()).await?;
     let texts = app.texts();
     if folders.is_empty() {

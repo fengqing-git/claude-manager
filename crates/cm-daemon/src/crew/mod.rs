@@ -7,6 +7,7 @@
 //! lead step runs 駕駛員's (`lead_port`), git runs in an account's Linux (`git`).
 
 mod actions;
+mod allow;
 mod answers;
 pub(crate) mod asker;
 mod asks;
@@ -19,6 +20,7 @@ mod directory;
 pub(crate) mod engine;
 mod folder;
 mod git;
+mod goal_base;
 mod goals;
 mod grants;
 mod handin;
@@ -36,6 +38,7 @@ mod lineup;
 mod machines;
 mod messages;
 mod news;
+mod notices;
 mod pause;
 mod persist;
 pub(crate) mod person;
@@ -49,6 +52,7 @@ mod scope;
 mod stops;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod threads;
 mod tools;
 mod transcript;
 mod waits;
@@ -81,7 +85,8 @@ use crate::store_handle::StoreHandle;
 use crate::team::{Linux, Team};
 
 pub(crate) use self::asks::cursor_after as decision_cursor;
-pub(crate) use self::asks::notice::{ASK_CALL, without_command};
+pub(crate) use self::asks::kept_back::without_command;
+pub(crate) use self::asks::notice::ASK_CALL;
 pub(crate) use self::grants::LeadAdmission;
 pub(crate) use self::tools::member::for_person as report_for_person;
 pub(crate) use self::tools::{
@@ -189,6 +194,8 @@ struct State {
     next_run: u64,
     /// What holds new starts besides the workers' own state.
     capacity: workers::Capacity,
+    /// What the goals' boards keep at hand (`threads`).
+    board: threads::Held,
 }
 
 impl State {
@@ -268,6 +275,8 @@ pub(crate) struct Crew {
     digests: digest::Digests,
     inboxes: inbox::Inboxes,
     scopes: scope::Scopes,
+    /// Turns in a row each task went on without getting anywhere.
+    stalls: notices::Stalls,
     /// Goals whose 駕駛員 finished a turn that read the person's words.
     answered: tokio::sync::broadcast::Sender<String>,
 }
@@ -335,6 +344,7 @@ impl Crew {
             digests: digest::Digests::default(),
             inboxes: inbox::Inboxes::default(),
             scopes: scope::Scopes::default(),
+            stalls: notices::Stalls::default(),
             answered: tokio::sync::broadcast::channel(64).0,
         })
     }
@@ -472,8 +482,13 @@ impl Crew {
         self.load_asks().await?;
         self.recall_waits().await?;
         self.recall_held_reports().await?;
+        self.recall_allowed().await?;
+        self.recall_rules().await?;
         self.recall_hand_in_asks().await?;
+        self.load_board().await?;
         self.resume_after_restart().await;
+        // What its verifiers were to be given when it stopped (`review::verify`).
+        self.start_verifying();
         // Their leads were told when it happened.
         self.knows_stuck(None);
         Ok(())
@@ -533,6 +548,7 @@ impl Crew {
         self.start_spares(shutdown.child_token());
         self.start_disk_watch(shutdown.child_token());
         self.start_dashboards(shutdown.child_token());
+        self.start_board(shutdown.child_token());
         self.kick();
     }
 
@@ -593,6 +609,7 @@ impl Crew {
             state.closed.clear();
             state.paused = None;
             state.paused_by = None;
+            state.board = threads::Held::default();
         }
         self.transcripts.forget_all();
         self.jobs_erased().await;

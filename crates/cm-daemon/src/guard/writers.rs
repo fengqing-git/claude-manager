@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use cm_gitguard::GuardedFolder;
-use cm_model::InstanceId;
+use cm_model::{Instance, InstanceId};
 use cm_proto::ApiError;
+use cm_store::FolderRecord;
 
 use crate::daemon::Daemon;
 use crate::sharing;
@@ -21,13 +22,24 @@ pub(crate) struct Writers {
 /// Every folder some account may change, with the commands of those accounts that are running
 /// (starting, running, or stopping: their Linux may still write).
 pub(crate) async fn guarded_folders(daemon: &Daemon) -> Result<Writers, ApiError> {
-    let writable = sharing::writable_folders(daemon).await?;
-    let instances = daemon.store.call(|store| store.list_instances()).await?;
+    let (instances, records) = daemon
+        .store
+        .call(|store| Ok((store.list_instances()?, store.list_folders()?)))
+        .await?;
+    Ok(writers_in(daemon, &instances, &records))
+}
+
+/// The same, from accounts and shared folders as they were read.
+pub(crate) fn writers_in(
+    daemon: &Daemon,
+    instances: &[Instance],
+    records: &[FolderRecord],
+) -> Writers {
     let commands: BTreeMap<InstanceId, String> = instances
         .iter()
         .map(|instance| (instance.id, instance.slot.command()))
         .collect();
-    let folders = writable
+    let folders = sharing::writable(records)
         .into_iter()
         .map(|folder| {
             let writers = folder
@@ -51,5 +63,5 @@ pub(crate) async fn guarded_folders(daemon: &Daemon) -> Result<Writers, ApiError
         .into_iter()
         .map(|(id, command)| (command, id))
         .collect();
-    Ok(Writers { folders, accounts })
+    Writers { folders, accounts }
 }

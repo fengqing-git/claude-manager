@@ -204,6 +204,9 @@ pub fn manifest_finding(problem: &Problem, lines: &BTreeMap<String, usize>) -> F
         Some(Detail::Count { found, max }) => finding
             .arg("found", found.to_string())
             .arg("max", max.to_string()),
+        Some(Detail::Range { min, max }) => finding
+            .arg("min", min.to_string())
+            .arg("max", max.to_string()),
         Some(Detail::Character {
             character,
             line,

@@ -5,6 +5,7 @@ use cm_proto::{ErrorCode, Event, PluginPhase, PluginState};
 use serde_json::json;
 use tokio::sync::Notify;
 
+use crate::plugins::SignedFile;
 use crate::plugins::install::ports::{Program, RunState};
 use crate::plugins::install::service::guard;
 use crate::plugins::install::testing::{Harness, ID, Package, SLUG, eventually, tier};
@@ -283,7 +284,8 @@ async fn runs_programs_only_from_official_publishers() {
     assert_eq!(
         harness.runner.last_start().unwrap().program,
         Program::Native {
-            executable: program.clone()
+            executable: program.clone(),
+            signed: SignedFile::of(b"#!program"),
         }
     );
     #[cfg(unix)]

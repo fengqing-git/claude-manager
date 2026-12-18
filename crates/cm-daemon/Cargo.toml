@@ -5,13 +5,23 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+default-run = "cm-daemon"
 
 [lints]
 workspace = true
 
 [features]
 # Simulated runtime that runs sessions as host processes. Development and tests only.
-fake = ["dep:anyhow", "dep:portable-pty", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "cm-platform/fake"]
+fake = ["dep:anyhow", "dep:portable-pty", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "cm-platform/fake", "cm-plugin-channel/testing"]
+
+# The plugin of tests/granted_sessions.rs.
+[[bin]]
+name = "cm-test-plugin"
+path = "tests/programs/plugin.rs"
+required-features = ["fake"]
+test = false
+bench = false
+doc = false
 
 [dependencies]
 aes.workspace = true

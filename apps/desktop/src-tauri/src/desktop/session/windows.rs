@@ -6,6 +6,7 @@ use tokio::time::Instant;
 
 use super::{OUTPUT_CHECK_DELAY, Session};
 use crate::desktop::native::{self, NativeEvent, NativeEventKind};
+use crate::linked_window::trust;
 
 impl Session {
     pub(super) fn open_again(&mut self) {
@@ -22,6 +23,9 @@ impl Session {
 
     /// Brings the windows there are to the front, the one last used on top.
     pub(super) fn raise_all(&mut self) {
+        if !self.may_come_forward() {
+            return;
+        }
         let last = self.last_focused.filter(|id| self.windows.contains_key(id));
         for (id, shown) in &self.windows {
             if Some(*id) != last {
@@ -48,6 +52,13 @@ impl Session {
         is_own
     }
 
+    /// Whether the session's windows may come forward at all. In a linked window the other end
+    /// decides when things happen, so nothing there takes the keyboard from another program: they
+    /// come forward only from one of this program's windows.
+    pub(super) fn may_come_forward(&self) -> bool {
+        !trust::is_guarded() || self.app_is_in_front()
+    }
+
     /// A window is about to come forward with the focus: a desktop helper first has to become
     /// the active app.
     pub(super) fn want_focus(&self) {
@@ -66,6 +77,9 @@ impl Session {
 
     /// The window last in front, or the oldest one.
     pub(super) fn raise_main(&self) {
+        if !self.may_come_forward() {
+            return;
+        }
         let main = self
             .last_focused
             .filter(|id| self.windows.contains_key(id))
@@ -139,14 +153,18 @@ impl Session {
     }
 
     pub(super) fn read_state(&mut self, toplevel: WindowId) {
-        if let Some(shown) = self.windows.get_mut(&toplevel)
-            && shown.held_limits.is_some()
-            && native::is_normal(&shown.window)
-            && let Some((min, max)) = shown.held_limits.take()
+        if self
+            .windows
+            .get(&toplevel)
+            .is_some_and(|shown| shown.are_limits_held)
         {
-            native::set_limits(&shown.window, min, max);
+            self.apply_limits(toplevel);
         }
-        if let Some(mut state) = self.window(toplevel).and_then(native::read_state) {
+        let has_bar = self.has_bar();
+        let state = self
+            .window(toplevel)
+            .and_then(|window| native::read_state(window, has_bar));
+        if let Some(mut state) = state {
             // The focus events are right on every system; the window's own flag is not on
             // Windows once WebView2 holds the keyboard.
             state.activated = self.engine.focused() == Some(toplevel);

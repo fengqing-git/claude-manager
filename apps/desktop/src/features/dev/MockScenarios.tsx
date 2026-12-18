@@ -13,6 +13,7 @@ import { CopyButton } from '@/ui/CopyButton';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { ChatScenarios } from './ChatScenarios';
 import { EngineScenarios } from './EngineScenarios';
+import { GrantScenarios } from './GrantScenarios';
 import { PhoneRemoteScenarios } from './PhoneRemoteScenarios';
 
 /** Development only: pushes the mock background service into hard-to-reach states. */
@@ -186,6 +187,7 @@ export function MockScenarios() {
       </SettingsGroup>
       <EngineScenarios scenarios={scenarios} />
       <PhoneRemoteScenarios scenarios={scenarios} />
+      <GrantScenarios scenarios={scenarios} />
       <SettingsGroup title={t('dev.updates')}>
         {updates.map((item) => (
           <SettingsRow key={item.label} label={item.label}>

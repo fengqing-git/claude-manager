@@ -74,15 +74,68 @@ const USUAL: [(&str, &[&str]); 5] = [
 ];
 
 const HEADER: &str = "From the project's handbook:";
-const CUT: &str = "\n…(the rest did not fit)";
 
-/// The `##` sections of `handbook` that `wanted` names, at most `most` bytes of them, and the
-/// names it has no section for.
-pub(in crate::crew) fn sections(
-    handbook: &str,
-    wanted: &[String],
-    most: usize,
-) -> (Option<String>, Vec<String>) {
+/// What of the handbook goes with a task.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(in crate::crew) struct Sections {
+    /// The sections named, under a header; none when the handbook has none of them.
+    pub(in crate::crew) text: Option<String>,
+    /// The names the handbook has no section for.
+    pub(in crate::crew) missing: Vec<String>,
+    /// What did not fit, when not all of them did.
+    pub(in crate::crew) cut: Option<Cut>,
+}
+
+/// The sections that did not go whole, and the bytes of them that did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::crew) struct Cut {
+    /// The section the text ends in, part of it gone.
+    pub(in crate::crew) short: Option<String>,
+    /// The sections after it, gone whole.
+    pub(in crate::crew) left_out: Vec<String>,
+    /// Bytes of the sections' text that went.
+    pub(in crate::crew) kept: usize,
+    /// Bytes that did not.
+    pub(in crate::crew) dropped: usize,
+}
+
+impl Cut {
+    /// Which sections, in a few words: “A” was cut short and “B”, “C” were left out.
+    pub(in crate::crew) fn sections_said(&self) -> String {
+        let mut said = Vec::new();
+        if let Some(short) = &self.short {
+            said.push(format!("“{short}” was cut short"));
+        }
+        if !self.left_out.is_empty() {
+            let names: Vec<String> = self
+                .left_out
+                .iter()
+                .map(|name| format!("“{name}”"))
+                .collect();
+            let verb = if names.len() == 1 { "was" } else { "were" };
+            said.push(format!("{} {verb} left out", names.join(", ")));
+        }
+        said.join(" and ")
+    }
+
+    /// What the member reads where the text stops: which sections, unless naming them would
+    /// take more than half of `most`.
+    fn note(&self, most: usize) -> String {
+        let named = format!(
+            "\n…(the rest did not fit: {}; ask the pilot for what you need of it)",
+            self.sections_said()
+        );
+        if named.len() <= most / 2 {
+            named
+        } else {
+            "\n…(the rest did not fit; ask the pilot for what you need of it)".to_owned()
+        }
+    }
+}
+
+/// The `##` sections of `handbook` that `wanted` names, at most `most` bytes of them, the
+/// names it has no section for, and what did not fit.
+pub(in crate::crew) fn sections(handbook: &str, wanted: &[String], most: usize) -> Sections {
     let found = split(handbook);
     let mut taken: Vec<usize> = Vec::new();
     let mut missing = Vec::new();
@@ -107,27 +160,95 @@ pub(in crate::crew) fn sections(
         }
     }
     if taken.is_empty() {
-        return (None, missing);
+        return Sections {
+            text: None,
+            missing,
+            cut: None,
+        };
     }
     let mut text = HEADER.to_owned();
+    let mut parts = Vec::new();
     for index in taken {
         let (title, body) = &found[index];
+        let start = text.len();
         text.push_str("\n\n## ");
         text.push_str(title);
+        let mut least = text.len();
         if !body.is_empty() {
             text.push('\n');
             text.push_str(body);
+            least += 2;
         }
+        parts.push(Part {
+            title,
+            start,
+            least,
+        });
     }
-    if text.len() > most {
-        let mut end = most.saturating_sub(CUT.len());
+    let cut = (text.len() > most).then(|| cut_to(&mut text, &parts, most));
+    Sections {
+        text: Some(text),
+        missing,
+        cut,
+    }
+}
+
+/// Where a section stands in the text: where it starts, and the least of it worth keeping, its
+/// heading and a byte of its body.
+struct Part<'a> {
+    title: &'a str,
+    start: usize,
+    least: usize,
+}
+
+/// Cuts `text` and adds the note on what did not fit, the two within `most` bytes: a section
+/// goes whole, in part past its heading, or not at all.
+fn cut_to(text: &mut String, parts: &[Part], most: usize) -> Cut {
+    let total = text.len();
+    let mut end = most;
+    loop {
         while !text.is_char_boundary(end) {
             end -= 1;
         }
-        text.truncate(end);
-        text.push_str(CUT);
+        // A section that would keep none of its body goes not at all.
+        if let Some(part) = parts
+            .iter()
+            .find(|part| part.start < end && end < part.least)
+        {
+            end = part.start;
+        }
+        let cut = cut_at(parts, end, total);
+        let note = cut.note(most);
+        if end + note.len() <= most || end == 0 {
+            text.truncate(end);
+            text.push_str(&note);
+            return cut;
+        }
+        end = most.saturating_sub(note.len());
     }
-    (Some(text), missing)
+}
+
+/// What cutting the text at `end` leaves out of `parts`.
+fn cut_at(parts: &[Part], end: usize, total: usize) -> Cut {
+    let mut short = None;
+    let mut left_out = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let next = parts.get(index + 1).map_or(total, |next| next.start);
+        if next <= end {
+            continue;
+        }
+        if part.start < end {
+            short = Some(part.title.to_owned());
+        } else {
+            left_out.push(part.title.to_owned());
+        }
+    }
+    Cut {
+        short,
+        left_out,
+        kept: end,
+        dropped: total - end,
+    }
 }
 
 /// The level-two sections: title and body. A heading of level one or two ends one; what stands
@@ -236,25 +357,112 @@ mod tests {
 
     #[test]
     fn the_named_sections_go_with_the_task() {
-        let (text, missing) = sections(HANDBOOK, &names(&["style", "## testing", "Release"]), 8192);
+        let found = sections(HANDBOOK, &names(&["style", "## testing", "Release"]), 8192);
         assert_eq!(
-            text.as_deref(),
+            found.text.as_deref(),
             Some(
                 "From the project's handbook:\n\n## Style\n```\n## not a heading\n```\nShort lines.\n\n\
                  ## Testing\nRun `just test`.\n\n### Slow ones\nAt night."
             )
         );
-        assert_eq!(missing, ["Release"]);
-        assert_eq!(sections(HANDBOOK, &[], 8192), (None, Vec::new()));
+        assert_eq!(found.missing, ["Release"]);
+        assert_eq!(found.cut, None);
+        assert_eq!(sections(HANDBOOK, &[], 8192), Sections::default());
     }
 
     #[test]
     fn long_sections_are_cut_at_a_character() {
         let handbook = format!("## Big\n{}", "中".repeat(100));
-        let (text, _) = sections(&handbook, &names(&["Big"]), 100);
-        let text = text.unwrap();
-        assert!(text.len() <= 100, "{}", text.len());
-        assert!(text.ends_with("…(the rest did not fit)"), "{text}");
+        let found = sections(&handbook, &names(&["Big"]), 200);
+        let text = found.text.unwrap();
+        assert!(text.len() <= 200, "{}", text.len());
+        assert!(
+            text.ends_with(
+                "…(the rest did not fit: “Big” was cut short; ask the pilot for what you need of it)"
+            ),
+            "{text}"
+        );
+        let cut = found.cut.unwrap();
+        assert_eq!(cut.short.as_deref(), Some("Big"));
+        assert!(cut.left_out.is_empty());
+        assert_eq!(
+            cut.kept + cut.dropped,
+            "From the project's handbook:\n\n## Big\n".len() + 300
+        );
+        assert!(text.starts_with("From the project's handbook:\n\n## Big\n中"));
+    }
+
+    #[test]
+    fn what_did_not_fit_is_named_with_its_bytes() {
+        let handbook = format!(
+            "## One\n{}\n## Two\n{}\n## Three\nShort.\n## Four\nShort too.",
+            "a".repeat(300),
+            "b".repeat(300)
+        );
+        let wanted = names(&["One", "Two", "Three", "Four"]);
+        let whole = sections(&handbook, &wanted, 8192).text.unwrap();
+        let found = sections(&handbook, &wanted, 500);
+        let text = found.text.unwrap();
+        assert!(text.len() <= 500, "{}", text.len());
+        let cut = found.cut.unwrap();
+        assert_eq!(cut.short.as_deref(), Some("Two"));
+        assert_eq!(cut.left_out, ["Three", "Four"]);
+        assert_eq!(cut.kept + cut.dropped, whole.len());
+        assert_eq!(&text[..cut.kept], &whole[..cut.kept]);
+        assert!(
+            text.ends_with(
+                "…(the rest did not fit: “Two” was cut short and “Three”, “Four” were left out; \
+                 ask the pilot for what you need of it)"
+            ),
+            "{text}"
+        );
+        assert_eq!(
+            cut.sections_said(),
+            "“Two” was cut short and “Three”, “Four” were left out"
+        );
+    }
+
+    #[test]
+    fn a_section_that_would_keep_only_its_heading_is_left_out_whole() {
+        let handbook = format!("## One\n{}\n## Two\n{}", "a".repeat(100), "b".repeat(200));
+        let wanted = names(&["One", "Two"]);
+        let one = "From the project's handbook:\n\n## One\n".len() + 100;
+        let note =
+            "\n…(the rest did not fit: “Two” was left out; ask the pilot for what you need of it)";
+        // Room for "One", the note and a few bytes of "Two"'s heading, or its whole heading line
+        // (the note on a section cut short is a byte longer).
+        for more in [4, "\n\n## Two\n".len() + 1] {
+            let found = sections(&handbook, &wanted, one + note.len() + more);
+            let text = found.text.unwrap();
+            assert_eq!(text, format!("{}{note}", &text[..one]));
+            let cut = found.cut.unwrap();
+            assert_eq!((cut.short, cut.left_out), (None, vec!["Two".to_owned()]));
+            assert_eq!(cut.kept, one);
+        }
+    }
+
+    #[test]
+    fn a_note_that_would_crowd_out_the_sections_names_none() {
+        let long = "Long ".repeat(20);
+        let handbook = format!(
+            "## One
+{}
+## {long}
+More.",
+            "a".repeat(300)
+        );
+        let wanted = names(&["One", long.trim()]);
+        let found = sections(&handbook, &wanted, 200);
+        let text = found.text.unwrap();
+        assert!(text.len() <= 200, "{}", text.len());
+        assert!(
+            text.ends_with("…(the rest did not fit; ask the pilot for what you need of it)"),
+            "{text}"
+        );
+        // The pilot still hears them all.
+        let cut = found.cut.unwrap();
+        assert_eq!(cut.short.as_deref(), Some("One"));
+        assert_eq!(cut.left_out, [long.trim()]);
     }
 
     #[test]

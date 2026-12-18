@@ -184,6 +184,13 @@ pub(in crate::crew) fn member(
             "only an account can be a pilot",
         ));
     }
+    if new.is_lead && new.is_verifier == Some(true) {
+        return Err(invalid(
+            "isVerifier",
+            "lead",
+            "a pilot does not verify: mark a card that does tasks",
+        ));
+    }
     if new.engine.is_some() && matches!(new.worker, TeamMemberRef::Agent(_)) {
         return Err(invalid(
             "engine",
@@ -234,6 +241,11 @@ pub(in crate::crew) fn member(
             .and_then(|before| before.held_by.clone()),
         spec_template,
         handbook_sections,
+        // A card that becomes a pilot verifies no more.
+        is_verifier: !new.is_lead
+            && new
+                .is_verifier
+                .unwrap_or_else(|| before.is_some_and(|before| before.is_verifier)),
     })
 }
 
@@ -401,6 +413,7 @@ mod tests {
             note: None,
             spec_template: None,
             handbook_sections: None,
+            is_verifier: None,
         }
     }
 

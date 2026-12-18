@@ -1,4 +1,4 @@
-use cm_proto::chat::{CardAsk, ChatRef, ToolCategory, ToolState, TurnEndReason};
+use cm_proto::chat::{CardAsk, ToolCategory, ToolState, TurnEndReason};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -333,6 +333,7 @@ mod service {
     use async_trait::async_trait;
     use cm_model::{InstanceId, Preferences};
     use cm_proto::ClientKind;
+    use cm_proto::chat::ChatRef;
     use tokio::sync::watch;
 
     use pretty_assertions::assert_eq;

@@ -71,7 +71,7 @@ pub async fn run(
             installed["child"]["nonce"] == guests[index].nonce
                 && installed["child"]["port"] == port
                 && installed["child"]["node"] == "22.23.4"
-                && installed["child"]["vite"] == "8.3.1"
+                && installed["child"]["vite"] == "8.3.3"
                 && installed["archive_sha256"] == seed.hmr_archive.sha256,
             "offline HMR child identity differs",
         )?;
@@ -154,7 +154,7 @@ pub async fn run(
         permit(owned, index, BrowserLocalServiceTarget::Guest, port, false).await?;
     }
     drop(reservation);
-    report["hmr"] = json!({"passed":true,"vite":"8.3.1","node":"22.23.4","same_guest_port":port,
+    report["hmr"] = json!({"passed":true,"vite":"8.3.3","node":"22.23.4","same_guest_port":port,
         "archive_sha256":seed.hmr_archive.sha256,"before":before,"updated":updated,
         "other_guest_unchanged":other,"full_page_reload":false,"host_service_unchanged":true});
     save(&seed.root.join("receipt.json"), report)

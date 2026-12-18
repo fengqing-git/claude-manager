@@ -5,8 +5,9 @@ import '@/i18n/types';
 import { I18nProvider } from 'react-aria-components';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
-import { ariaLocale, i18n, languageTag } from '@/i18n';
+import { ariaLocale, i18n } from '@/i18n';
 import { hasClassicScrollbars } from '@/lib/scrollbars';
+import { dressPage } from '../dressPage';
 import type { PickerMessage } from '../protocol';
 import { FolderPicker } from './FolderPicker';
 import type { MountPicker } from './pickerSlot';
@@ -50,12 +51,9 @@ export const mountPicker: MountPicker = ({ host, onDone, onGone }) => {
 
   return {
     show(message) {
-      void i18n.changeLanguage(message.language);
-      const root = document.documentElement;
-      root.lang = languageTag(message.language);
-      root.dataset.platform = message.platform === 'windows' ? 'windows' : 'mac';
+      dressPage(message.language, message.platform);
       // Thin rounded scrollbars where the system draws classic ones, as in the app.
-      root.dataset.scrollbars = hasClassicScrollbars() ? 'classic' : 'overlay';
+      document.documentElement.dataset.scrollbars = hasClassicScrollbars() ? 'classic' : 'overlay';
       shown = { message, isOpen: true };
       render();
     },

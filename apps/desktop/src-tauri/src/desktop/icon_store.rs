@@ -28,6 +28,7 @@ use super::status::AppKey;
 use cm_proto::Event;
 
 use crate::link::{DaemonLink, LinkEvent};
+use crate::linked_window::trust;
 
 /// The Dock draws icons up to 256 points; at twice that the badge stays sharp on Retina.
 #[cfg(target_os = "macos")]
@@ -161,8 +162,12 @@ pub(crate) fn show_cached(_app: &AppHandle, key: AppKey) {
     }
 }
 
-/// Draws the app's icon again from the account's current name, colour and picture.
+/// Draws the app's icon again from the account's current name, colour and picture. Not in a
+/// linked window: the icons kept on this computer are its own accounts'.
 pub(crate) fn refresh(app: &AppHandle, key: AppKey) {
+    if trust::is_guarded() {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let base = match cached_base(key).await {
@@ -175,6 +180,9 @@ pub(crate) fn refresh(app: &AppHandle, key: AppKey) {
 
 /// Linux sent the app's icon (untrusted): checked, kept for the next launch, shown.
 pub(crate) fn received(app: &AppHandle, key: AppKey, png: Vec<u8>) {
+    if trust::is_guarded() {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let checked = tokio::task::spawn_blocking(move || {

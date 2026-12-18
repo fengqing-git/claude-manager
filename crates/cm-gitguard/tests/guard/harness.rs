@@ -4,9 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cm_gitguard::{Guard, GuardOptions, GuardedFolder, Item, Report};
+use jiff::Timestamp;
 use tempfile::TempDir;
 
 pub const GIT: &str = "/usr/bin/git";
@@ -19,6 +20,11 @@ pub struct Harness {
     pub data: PathBuf,
     pub guard: Option<Guard>,
     pub reports: Arc<Mutex<Vec<Report>>>,
+    /// The global configuration files the guard reads, from `start`.
+    pub global_config: Vec<PathBuf>,
+    /// When set, git reads its global configuration from this `XDG_CONFIG_HOME` and the
+    /// home folder, rather than from the home folder's `.gitconfig` alone.
+    pub xdg_config: Option<PathBuf>,
 }
 
 fn temp() -> (TempDir, PathBuf) {
@@ -35,10 +41,12 @@ impl Harness {
         let mut harness = Self {
             _dirs: vec![shared, home_dir, data_dir],
             root,
+            global_config: vec![home.join(".gitconfig")],
             home,
             data,
             guard: None,
             reports: Arc::default(),
+            xdg_config: None,
         };
         harness.start();
         harness
@@ -50,7 +58,7 @@ impl Harness {
         let options = GuardOptions {
             data_dir: self.data.join("guard"),
             home: self.home.clone(),
-            global_config: vec![self.home.join(".gitconfig")],
+            global_config: self.global_config.clone(),
         };
         let guard = Guard::start(options, move |report| {
             reports.lock().expect("reports").push(report);
@@ -63,17 +71,43 @@ impl Harness {
         self.guard.as_ref().expect("a running guard")
     }
 
-    /// Guards the shared folder with these accounts running, and waits for the checks.
+    /// Guards the shared folder with these accounts running, and waits until their Linux may
+    /// have it and the guard has checked it.
     pub fn writers(&self, writers: &[&str]) {
-        self.guard().set_folders(vec![GuardedFolder {
-            path: self.root.clone(),
-            writers: writers.iter().map(|writer| (*writer).to_owned()).collect(),
-        }]);
+        self.guard().set_folders(vec![guarded(&self.root, writers)]);
+        self.wait_until_shareable();
         self.settle();
     }
 
     pub fn settle(&self) {
         assert!(self.guard().settle(SETTLE), "the guard did not settle");
+    }
+
+    /// Waits as the background service does before Linux is given the folders.
+    pub fn wait_until_shareable(&self) {
+        if let Some(at) = self.guard().sharing_ready_at() {
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    /// When the epoch of a guarded folder started, from its record on disk.
+    pub fn epoch_start(&self, folder: &Path) -> Timestamp {
+        let records = std::fs::read_dir(self.data.join("guard/folders")).expect("records");
+        for entry in records {
+            let path = entry.expect("a record").path();
+            if path.extension().is_none_or(|extension| extension != "json") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let record: serde_json::Value = serde_json::from_str(&text).expect("a record");
+            if record["path"].as_str() == folder.to_str() {
+                let since = record["epoch"]["since"].as_str().expect("an epoch");
+                return since.parse().expect("a time");
+            }
+        }
+        panic!("no record of {}", folder.display());
     }
 
     pub fn path(&self, relative: &str) -> PathBuf {
@@ -107,12 +141,15 @@ impl Harness {
             .env("HOME", &self.home)
             .env("PATH", "/usr/bin:/bin")
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", self.home.join(".gitconfig"))
             .env("GIT_AUTHOR_NAME", "Test")
             .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
             .env("GIT_COMMITTER_NAME", "Test")
             .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
             .env("GIT_TERMINAL_PROMPT", "0");
+        match &self.xdg_config {
+            Some(xdg) => command.env("XDG_CONFIG_HOME", xdg),
+            None => command.env("GIT_CONFIG_GLOBAL", self.home.join(".gitconfig")),
+        };
         cm_platform::std_child_output(&mut command).expect("git runs")
     }
 
@@ -150,4 +187,12 @@ impl Harness {
 
 pub fn is_git_available() -> bool {
     Path::new(GIT).exists()
+}
+
+/// `path` guarded, with these accounts running.
+pub fn guarded(path: &Path, writers: &[&str]) -> GuardedFolder {
+    GuardedFolder {
+        path: path.to_owned(),
+        writers: writers.iter().map(|writer| (*writer).to_owned()).collect(),
+    }
 }

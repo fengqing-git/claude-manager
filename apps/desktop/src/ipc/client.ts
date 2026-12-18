@@ -1,6 +1,7 @@
 import type { MethodName, ParamsOf, ResultOf } from './methods';
 import type {
   ApiError,
+  Appearance,
   AttachChatHost,
   AttachParams,
   ChatAppRequest,
@@ -10,7 +11,9 @@ import type {
   ChatOpened,
   ChatRef,
   DaemonEvent,
+  LanguagePreference,
   OpenSshTerminal,
+  PluginImage,
   StreamEvent,
   TailLogs,
   WatchChatParams,
@@ -280,6 +283,19 @@ export type FileDropEvent =
   | { phase: 'leave' }
   | { phase: 'drop'; files: readonly DroppedFile[]; position?: DropPosition };
 
+/** What this window is when it shows another computer (`docs/desktop.md`, 外接視窗). */
+export interface LinkedWindowInfo {
+  /** The plugin that opened it, in the app's language. */
+  plugin: string;
+  icon: PluginImage | null;
+  title: string;
+  /** Whose computer it shows. */
+  bannerLabel: string;
+  /** This computer's own settings, which the window follows instead of the other one's. */
+  appearance: Appearance;
+  language: LanguagePreference;
+}
+
 /** Both halves of the IPC seam. */
 export interface Connection {
   client: DaemonClient;
@@ -443,4 +459,8 @@ export interface HostBridge {
   /** Files dragged over the window from this computer, and dropped on it. */
   onFileDrop(listener: (event: FileDropEvent) => void): Unsubscribe;
   readonly windowFrame: WindowFrameHost;
+  /** What this window is when it shows another computer; null in Claude Manager itself. */
+  linkedWindow(): Promise<LinkedWindowInfo | null>;
+  /** The person is done with a linked window: it closes, and its connection with it. */
+  endLinkedWindow(): Promise<void>;
 }

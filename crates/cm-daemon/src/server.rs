@@ -22,6 +22,7 @@ use tokio_util::task::TaskTracker;
 use crate::daemon::Daemon;
 use crate::errors::Chain;
 use crate::handlers::system;
+use crate::origin::Origin;
 use crate::{connection, streams};
 
 /// Pause after a failed accept, such as when out of file descriptors.
@@ -40,7 +41,7 @@ pub(crate) async fn accept(daemon: Arc<Daemon>, listener: IpcListener, connectio
         };
         match accepted {
             Ok(stream) => {
-                connections.spawn(handle(Arc::clone(&daemon), stream));
+                connections.spawn(handle(Arc::clone(&daemon), stream, Origin::Local));
             }
             Err(error) => {
                 tracing::warn!(error = %Chain(&error), "could not accept a connection");
@@ -50,7 +51,8 @@ pub(crate) async fn accept(daemon: Arc<Daemon>, listener: IpcListener, connectio
     }
 }
 
-async fn handle(daemon: Arc<Daemon>, stream: IpcStream) {
+/// Serves one connection, which came in at `origin`, until either side ends it.
+pub(crate) async fn handle(daemon: Arc<Daemon>, stream: IpcStream, origin: Origin) {
     let mut framed = Framed::new(stream, FrameCodec::new());
     let hello =
         match tokio::time::timeout(HANDSHAKE_TIMEOUT, receive::<ClientHello>(&mut framed)).await {
@@ -61,7 +63,15 @@ async fn handle(daemon: Arc<Daemon>, stream: IpcStream) {
             }
         };
     if hello.protocol != PROTOCOL_VERSION {
-        mismatch(&daemon, framed, &hello).await;
+        // Stopping this daemon, all that is left to such a client, is for this computer alone.
+        if origin.is_local() {
+            mismatch(&daemon, framed, &hello).await;
+        } else {
+            tracing::info!(
+                client_protocol = hello.protocol,
+                "a granted session speaks another protocol version"
+            );
+        }
         return;
     }
     let outdated = daemon.is_outdated();
@@ -81,6 +91,7 @@ async fn handle(daemon: Arc<Daemon>, stream: IpcStream) {
     if !transmit(&mut framed, &welcome).await {
         return;
     }
+    origin.greeted();
     let first = tokio::select! {
         () = daemon.closing.cancelled() => return,
         request = receive::<Request>(&mut framed) => request,
@@ -89,9 +100,9 @@ async fn handle(daemon: Arc<Daemon>, stream: IpcStream) {
         return;
     };
     if method::is_stream_method(&first.method) {
-        streams::serve(daemon, framed, first, hello.client).await;
+        streams::serve(daemon, framed, first, hello.client, &origin).await;
     } else {
-        connection::serve(daemon, framed, first, hello.client, hello.version).await;
+        connection::serve(daemon, framed, first, hello, &origin).await;
     }
 }
 

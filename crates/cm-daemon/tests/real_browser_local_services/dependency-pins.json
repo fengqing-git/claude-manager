@@ -3,12 +3,12 @@
   "platform": "linux-arm64-gnu",
   "nodeVersion": "22.23.4",
   "nodeArchive": "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-arm64.tar.xz",
-  "workspaceLockSha256": "79551bf6d1df9924143e7c6c1275bfda0c7990e3724995c85aabeb69e86bc5b7",
+  "workspaceLockSha256": "7474d3edb5587a1fe0407a561f4b00f799a24d0fffad6ac0ba651f5150c75d4b",
   "packages": [
     {
       "name": "vite",
-      "version": "8.3.1",
-      "integrity": "sha512-/bvH9E9tmCXRGp2uXY3WbOldqpTwFkbha/8ANaEQ6VkxhH60KyqLwgZq6lG2y+4uT55x9+9eUHMpQ7uGnOCKjA=="
+      "version": "8.3.3",
+      "integrity": "sha512-cTAldKPImjg6c+gk48U19POPn3GCBzZwpdsN8ZMEEcbpes+6/wvfqUd0C2y3qYY4wsj8PwgFwrZ/1jBPVttMSg=="
     },
     {
       "name": "lightningcss",
@@ -72,8 +72,8 @@
     },
     {
       "name": "source-map-js",
-      "version": "1.2.1",
-      "integrity": "sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA=="
+      "version": "1.2.2",
+      "integrity": "sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw=="
     },
     {
       "name": "fdir",

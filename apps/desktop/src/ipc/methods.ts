@@ -15,9 +15,11 @@ import type {
   AnswerCrewAsk,
   AnswerCrewTask,
   AnswerPairing,
+  AnswerPluginGrant,
   ApplyAsDeveloper,
   ApplyCrewLineup,
   ApproveCrewCommand,
+  ApproveCrewCommands,
   ArchiveOperationTarget,
   ArrangeProjects,
   AskChat,
@@ -65,6 +67,7 @@ import type {
   ClaudeInstructions,
   ClaudeLaunchOption,
   CloseCrewTask,
+  ClosedFloatingWindow,
   ComponentInfo,
   ComponentTarget,
   ConversationDeleted,
@@ -80,6 +83,13 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewBoard,
+  CrewBoardQuery,
+  CrewBranches,
+  CrewBranchesQuery,
+  CrewClearedWorktrees,
+  CrewCommandScript,
+  CrewCommandScriptQuery,
   CrewDashboard,
   CrewDashboardQuery,
   CrewDecisionPage,
@@ -103,6 +113,8 @@ import type {
   CrewOldWorktrees,
   CrewProject,
   CrewProjectTarget,
+  CrewRuleHit,
+  CrewRuleHitsQuery,
   CrewSent,
   CrewTask,
   CrewTaskDetail,
@@ -111,10 +123,13 @@ import type {
   CrewTaskPage,
   CrewTasksQuery,
   CrewTaskTarget,
+  CrewThread,
+  CrewThreadTarget,
   CrewWatch,
   CrewWatchTarget,
   CrewWorker,
   CrewWorktrees,
+  DecideCrewRule,
   DeleteConversation,
   DeleteInstance,
   DetectedHostAgent,
@@ -204,6 +219,10 @@ import type {
   PhoneNoticeTarget,
   PhoneTerminalTarget,
   PinConversation,
+  PluginGrantLogQuery,
+  PluginGrantRecord,
+  PluginGrants,
+  PluginGrantTarget,
   PluginImage,
   PluginLogLine,
   PluginLogsQuery,
@@ -214,10 +233,12 @@ import type {
   PluginUiFile,
   PluginUiFileQuery,
   PluginUsage,
+  PluginWindows,
   PolishVoice,
   PortForward,
   PortForwardTarget,
   PortInterface,
+  PostCrewBoard,
   Preferences,
   PreferencesPatch,
   PrepareFeedback,
@@ -268,6 +289,7 @@ import type {
   SetSharePageExpiry,
   SetSshServerAccess,
   SetStoreRating,
+  SettleCrewThread,
   SetVoiceKey,
   SetWallpaper,
   SharePage,
@@ -461,10 +483,22 @@ export interface Methods {
   /** The newest lines of a plugin's log, oldest first. */
   'plugin.logs': { params: PluginLogsQuery; result: PluginLogLine[] };
   'plugin.icon': { params: PluginTarget; result: PluginImage };
+  /** The windows plugins want open, for the shell alone, which opens and closes them. */
+  'plugin.windows': { params: null; result: PluginWindows };
+  /** A plugin's floating window is gone, and why; only the shell says so. */
+  'plugin.windowClosed': { params: ClosedFloatingWindow; result: null };
   /** A file of the running version's pages, for the shell; only under `ui/` and signed. */
   'plugin.uiFile': { params: PluginUiFileQuery; result: PluginUiFile };
   /** JSON text a plugin's page sends the plugin; answers come as `plugin.uiMessage` events. */
   'plugin.uiCall': { params: PluginUiCall; result: null };
+  /** Sessions an official plugin asked for that have not ended; `plugin.grantsChanged` follows. */
+  'plugin.grants': { params: null; result: PluginGrants };
+  /** The person's decision; `not_found` once it has ended. Refusing one that goes on ends it. */
+  'plugin.grantAnswer': { params: AnswerPluginGrant; result: null };
+  /** Ends it at once; nothing changes when it has ended. */
+  'plugin.grantEnd': { params: PluginGrantTarget; result: null };
+  /** This computer's records of the last 90 days, newest first. */
+  'plugin.grantLog': { params: PluginGrantLogQuery; result: PluginGrantRecord[] };
   /** Developer mode on this computer; `plugin.devChanged` tells every change. */
   'plugin.devStatus': { params: null; result: DevStatus };
   /** On only after the system verified the person; off stops the plugins loaded from folders. */
@@ -724,7 +758,10 @@ export interface Methods {
   'crew.openGoal': { params: OpenCrewGoal; result: CrewGoal };
   /** A message for its lead, whether its conversation runs or not; answers at once. */
   'crew.sendGoal': { params: SendCrewGoal; result: CrewGoal };
+  /** `base` changes only until its branch is made from it (`already_made`). */
   'crew.updateGoal': { params: UpdateCrewGoal; result: CrewGoal };
+  /** The local branches a goal may start from, read from git's files; none of `cm/`. */
+  'crew.branches': { params: CrewBranchesQuery; result: CrewBranches };
   /** Interrupts 駕駛員's turn and stops every task of the goal that works or waits. */
   'crew.stopGoal': { params: CrewGoalTarget; result: CrewGoal };
   /** The person lands it; never pushes, never touches uncommitted work. */
@@ -753,6 +790,15 @@ export interface Methods {
   'crew.digest': { params: CrewDigestQuery; result: CrewDigest };
   /** How a goal's work flows into the work branch, at a glance. */
   'crew.flow': { params: CrewGoalTarget; result: CrewFlow };
+  /** A page of a goal's board (docs/crew-board.md); `crew.board` keeps it current. */
+  'crew.board': { params: CrewBoardQuery; result: CrewBoard };
+  'crew.thread': { params: CrewThreadTarget; result: CrewThread };
+  /** The person posts on a goal's board. */
+  'crew.boardPost': { params: PostCrewBoard; result: CrewThread };
+  /** The person decides, closes, reopens or passes up a thread. */
+  'crew.boardSettle': { params: SettleCrewThread; result: CrewThread };
+  /** The task asked in a thread is done or stopped: it goes on to answer. */
+  'crew.boardWake': { params: CrewThreadTarget; result: CrewThread };
   /** One action on several tasks; each answers for itself. */
   'crew.batch': { params: CrewBatch; result: CrewBatchOutcome[] };
   /** A new task from this one's branch and spec, trying another way. */
@@ -764,6 +810,8 @@ export interface Methods {
   /** Every crew worktree of a project, with its size. */
   'crew.worktrees': { params: CrewProjectTarget; result: CrewWorktrees };
   'crew.removeWorktree': { params: RemoveCrewWorktree; result: CrewWorktrees };
+  /** Removes closed tasks' worktrees whose work is committed and merged; the rest say why. */
+  'crew.clearClosedWorktrees': { params: CrewProjectTarget; result: CrewClearedWorktrees };
   /** Pending watches and waits, and the latest ended; `crew.watch` keeps them current. */
   'crew.watches': { params: CrewProjectTarget; result: CrewWatch[] };
   'crew.cancelWatch': { params: CrewWatchTarget; result: CrewWatch };
@@ -782,6 +830,17 @@ export interface Methods {
   'crew.decisions': { params: CrewDecisionsQuery; result: CrewDecisionPage };
   /** The person decides on a member's request to run a command. */
   'crew.approve': { params: ApproveCrewCommand; result: CrewTask };
+  /** Several commands decided the same way at once; each answers for itself, by its task. */
+  'crew.approveMany': { params: ApproveCrewCommands; result: CrewBatchOutcome[] };
+  /**
+   * The script an open question's command runs, as it was read when asked, and how it differs
+   * from the version approved last in its goal; `not_found` once answered or without a script.
+   */
+  'crew.commandScript': { params: CrewCommandScriptQuery; result: CrewCommandScript };
+  /** Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one in force. */
+  'crew.decideRule': { params: DecideCrewRule; result: CrewGoal };
+  /** The commands a goal's rules let through without asking, newest first. */
+  'crew.ruleHits': { params: CrewRuleHitsQuery; result: CrewRuleHit[] };
   /** A review's comments go to the author of the task under review, which is returned. */
   'crew.sendBack': { params: SendBackCrewReview; result: CrewTask };
   /** Pending ones and those decided in the last 7 days, newest first. */
@@ -959,8 +1018,14 @@ export const PROTOCOL_METHODS = [
   'plugin.setFolders',
   'plugin.logs',
   'plugin.icon',
+  'plugin.windows',
+  'plugin.windowClosed',
   'plugin.uiFile',
   'plugin.uiCall',
+  'plugin.grants',
+  'plugin.grantAnswer',
+  'plugin.grantEnd',
+  'plugin.grantLog',
   'plugin.devStatus',
   'plugin.devSetEnabled',
   'plugin.devBuild',
@@ -1118,6 +1183,7 @@ export const PROTOCOL_METHODS = [
   'crew.openGoal',
   'crew.sendGoal',
   'crew.updateGoal',
+  'crew.branches',
   'crew.stopGoal',
   'crew.landGoal',
   'crew.tasks',
@@ -1135,12 +1201,18 @@ export const PROTOCOL_METHODS = [
   'crew.inbox',
   'crew.digest',
   'crew.flow',
+  'crew.board',
+  'crew.thread',
+  'crew.boardPost',
+  'crew.boardSettle',
+  'crew.boardWake',
   'crew.batch',
   'crew.forkTask',
   'crew.taskDiff',
   'crew.handIn',
   'crew.worktrees',
   'crew.removeWorktree',
+  'crew.clearClosedWorktrees',
   'crew.watches',
   'crew.cancelWatch',
   'crew.jobs',
@@ -1152,6 +1224,10 @@ export const PROTOCOL_METHODS = [
   'crew.dismissAsk',
   'crew.decisions',
   'crew.approve',
+  'crew.approveMany',
+  'crew.commandScript',
+  'crew.decideRule',
+  'crew.ruleHits',
   'crew.sendBack',
   'crew.lineups',
   'crew.applyLineup',

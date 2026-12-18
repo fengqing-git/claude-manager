@@ -8,6 +8,7 @@ mod zh_tw;
 use std::fmt::Write as _;
 
 use crate::lang::Lang;
+use crate::manifest::{OFFICIAL_SCOPES, SCOPES};
 use crate::report::{Finding, Outcome, Report, Severity};
 
 /// The words of the report around the findings.
@@ -88,6 +89,16 @@ pub fn size(bytes: &str) -> String {
     }
 }
 
+/// The capabilities any plugin may ask for, as a list for people.
+fn open_scopes() -> String {
+    let open: Vec<&str> = SCOPES
+        .iter()
+        .filter(|scope| !OFFICIAL_SCOPES.contains(scope))
+        .copied()
+        .collect();
+    open.join(", ")
+}
+
 /// The arguments of a finding, for the messages of each language.
 pub(crate) struct Args<'a>(pub &'a Finding);
 
@@ -117,6 +128,12 @@ impl<'a> Args<'a> {
     /// The pointer without its leading slash, as people read it: `permissions/0/scope`.
     pub fn at(&self) -> &'a str {
         self.pointer().trim_start_matches('/')
+    }
+
+    /// Whether all that is wrong is `floating` on a page with a place other than a window.
+    pub fn floats_elsewhere(&self) -> bool {
+        let page = self.at().strip_prefix("ui/placements/");
+        self.get("names") == "floating" && page.is_some_and(|page| !page.contains('/'))
     }
 
     pub fn size(&self, name: &str) -> String {
@@ -331,6 +348,7 @@ mod tests {
         "missing_file",
         "native_not_allowed",
         "scope_not_allowed",
+        "min_app_too_low",
         "invalid_svg",
         "no_manifest",
         "unreadable_file",
@@ -445,6 +463,20 @@ mod tests {
         );
         assert_eq!(args.code_list("one", "、", " 或 "), "`console`");
         assert_eq!(args.code_list("none", ", ", " or "), "");
+    }
+
+    #[test]
+    fn only_a_page_floats_in_the_wrong_place() {
+        let floats_elsewhere = |pointer: &str, names: &str| {
+            let finding = Finding::error("unknown_field")
+                .path(pointer)
+                .arg("names", names);
+            Args(&finding).floats_elsewhere()
+        };
+        assert!(floats_elsewhere("/ui/placements/0", "floating"));
+        assert!(!floats_elsewhere("/ui/placements/0", "floating, size"));
+        assert!(!floats_elsewhere("/ui/placements/0/floating", "floating"));
+        assert!(!floats_elsewhere("", "floating"));
     }
 
     #[test]

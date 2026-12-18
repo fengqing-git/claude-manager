@@ -16,6 +16,8 @@ import { GoalDashboard } from '../dashboard';
 import { DecisionsSheet } from '../decisions/DecisionsSheet';
 import { HandoverSheet } from '../handover/HandoverSheet';
 import { LineupPin } from '../lineupCard';
+import { RulesSheet } from '../rules/RulesSheet';
+import { rulesOf } from '../rules/ruleModel';
 import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
@@ -24,6 +26,7 @@ import styles from './Conversation.module.css';
 import { showPane, useOwnTerminal, usePaneView } from './chatPane';
 import { FlowCard } from './flow/FlowCard';
 import { requestLeadFocus } from './focusLead';
+import { GoalBranch } from './GoalBase';
 import { GoalWaitPanel } from './GoalWaitPanel';
 import { groupOf } from './goalGroups';
 import { goalWaitWords } from './goalWords';
@@ -95,6 +98,7 @@ export function GoalConversation({
   const [isAskingAnew, setAskingAnew] = useState(false);
   const [isShowingDecisions, setShowingDecisions] = useState(false);
   const [isShowingHandover, setShowingHandover] = useState(false);
+  const [isShowingRules, setShowingRules] = useState(false);
   const showTerminal = useOwnTerminal(chatKey);
   const focusBox = () => requestLeadFocus(goal.id);
   const { pane, showsTerminal, hasTerminal, hasSwitched } = usePaneView(chatKey, focusBox);
@@ -136,6 +140,7 @@ export function GoalConversation({
             labelClassName={styles.paneName}
           />
         )}
+        <GoalBranch goal={goal} className={styles.branch} />
         <button
           type="button"
           className={styles.folder}
@@ -173,6 +178,10 @@ export function GoalConversation({
                 setShowingHandover(true);
                 return;
               }
+              if (action === 'rules') {
+                setShowingRules(true);
+                return;
+              }
               update.mutate(
                 { goal: goal.id, isArchived: true },
                 // An archived goal leaves the column: the page moves on to the next one.
@@ -194,6 +203,9 @@ export function GoalConversation({
             )}
             <MenuItem id="decisions">{t('crewPanels.decisions.menu')}</MenuItem>
             <MenuItem id="handover">{t('crewPanels.handover.menu')}</MenuItem>
+            <MenuItem id="rules">
+              {t('crew.rules.menu', { count: rulesOf(goal).active.length })}
+            </MenuItem>
             <MenuItem id="archive">{t('crew.goals.archive')}</MenuItem>
           </Menu>
         </MenuTrigger>
@@ -216,6 +228,12 @@ export function GoalConversation({
         goal={goal}
         isOpen={isShowingHandover}
         onOpenChange={setShowingHandover}
+      />
+      <RulesSheet
+        project={project.id}
+        goal={goal}
+        isOpen={isShowingRules}
+        onOpenChange={setShowingRules}
       />
       <LinkAccountProvider value={goal.chat?.instance ?? null}>
         {/* Both views stay laid out, one over the other: switching only uncovers. */}

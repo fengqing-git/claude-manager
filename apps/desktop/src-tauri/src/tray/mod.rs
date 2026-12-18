@@ -1,13 +1,15 @@
 //! The menu bar extra: every account with its state, the tasks that need the person while the
 //! Dock icon is hidden, phone remote control, Open, Stop All, and Quit. Shown while the "menu
-//! bar" preference is on; it lives on even when the window is hidden.
+//! bar" preference is on; it lives on even when the window is hidden. While someone else
+//! operates this computer it is there in any case, and says so first (`session`).
 
 mod model;
 mod remote;
+mod session;
 mod terminals;
 mod unseen;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use cm_model::Language;
 use tauri::image::Image;
@@ -18,6 +20,7 @@ use tauri::{AppHandle, Runtime};
 pub(crate) use self::model::TrayModel;
 use self::model::{Account, AccountState};
 use self::remote::RemoteSummary;
+pub(crate) use self::session::OperatorRow;
 use crate::dock;
 use crate::menu::{Label, MenuCommand};
 
@@ -36,9 +39,64 @@ const WINDOWS_ICONS: [(u32, &[u8]); 6] = [
     (40, include_bytes!("../../icons/tray-windows/40.png")),
     (48, include_bytes!("../../icons/tray-windows/48.png")),
 ];
+/// While someone else operates this computer: in its own colours, also in the menu bar, as high
+/// as the template and wider.
+#[cfg(any(not(windows), test))]
+const OPERATED_ICON: &[u8] = include_bytes!("../../icons/tray-operated.png");
+#[cfg(any(windows, test))]
+const OPERATED_WINDOWS_ICONS: [(u32, &[u8]); 6] = [
+    (
+        16,
+        include_bytes!("../../icons/tray-operated-windows/16.png"),
+    ),
+    (
+        20,
+        include_bytes!("../../icons/tray-operated-windows/20.png"),
+    ),
+    (
+        24,
+        include_bytes!("../../icons/tray-operated-windows/24.png"),
+    ),
+    (
+        32,
+        include_bytes!("../../icons/tray-operated-windows/32.png"),
+    ),
+    (
+        40,
+        include_bytes!("../../icons/tray-operated-windows/40.png"),
+    ),
+    (
+        48,
+        include_bytes!("../../icons/tray-operated-windows/48.png"),
+    ),
+];
 
-/// Whether the icon on screen carries the dot, so it is replaced only when that changes.
-static HAS_DOT: AtomicBool = AtomicBool::new(false);
+/// What the icon looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Look {
+    Plain,
+    /// Something waits for the person: a phone asking to pair, a new one signed in, or tasks
+    /// while the Dock icon is hidden.
+    Dot,
+    /// Someone else operates this computer, which nothing else outweighs.
+    Operated,
+}
+
+impl Look {
+    /// macOS draws the template in the menu bar's own colour.
+    fn is_template(self) -> bool {
+        self != Self::Operated
+    }
+}
+
+/// The look on screen, so the icon is replaced only when that changes.
+static LOOK: Mutex<Look> = Mutex::new(Look::Plain);
+
+/// Puts `look` in its place; whether that changed.
+fn look_changed(look: Look) -> bool {
+    let mut shown = LOOK.lock().unwrap_or_else(PoisonError::into_inner);
+    std::mem::replace(&mut *shown, look) != look
+}
 
 /// Whether the extra is in the menu bar, as a way back to a closed window.
 #[cfg(target_os = "macos")]
@@ -52,7 +110,8 @@ pub(crate) fn sync<R: Runtime>(
     model: &TrayModel,
     language: Language,
 ) -> tauri::Result<()> {
-    if model.is_wanted != Some(true) {
+    let operator = operator_row(model);
+    if model.is_wanted != Some(true) && operator.is_none() {
         app.remove_tray_by_id(TRAY_ID);
         return Ok(());
     }
@@ -64,26 +123,29 @@ pub(crate) fn sync<R: Runtime>(
     }
     let unseen = unseen::shown(model.unseen, dock::is_hidden(app));
     let menu = build_menu(app, model, unseen, language)?;
-    let has_dot = unseen.is_some()
+    let waits = unseen.is_some()
         || remote_rows(model)
             .is_some_and(|summary| summary.asking.is_some() || summary.has_new_phone);
+    let look = match (operator, waits) {
+        (Some(_), _) => Look::Operated,
+        (None, true) => Look::Dot,
+        (None, false) => Look::Plain,
+    };
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         tray.set_menu(Some(menu))?;
-        if HAS_DOT.swap(has_dot, Ordering::Relaxed) != has_dot {
-            tray.set_icon(Some(icon(app, has_dot)?))?;
-            tray.set_icon_as_template(true)?;
+        if look_changed(look) {
+            tray.set_icon_with_as_template(Some(icon(app, look)?), look.is_template())?;
         }
         return tray.set_tooltip(Some(tooltip(model, language)));
     }
-    HAS_DOT.store(has_dot, Ordering::Relaxed);
-    create(app, menu, icon(app, has_dot)?, &tooltip(model, language)).map(|_tray| ())
+    look_changed(look);
+    create(app, menu, look, &tooltip(model, language)).map(|_tray| ())
 }
 
-/// The platform's drawing; a phone asking to pair, a new one signed in, or tasks that need the
-/// person while the Dock icon is hidden add a dot.
-fn icon<R: Runtime>(app: &AppHandle<R>, has_dot: bool) -> tauri::Result<Image<'static>> {
-    let icon = Image::from_bytes(drawing(app))?;
-    Ok(if has_dot {
+/// The platform's drawing for `look`.
+fn icon<R: Runtime>(app: &AppHandle<R>, look: Look) -> tauri::Result<Image<'static>> {
+    let icon = Image::from_bytes(drawing(app, look))?;
+    Ok(if look == Look::Dot {
         remote::with_dot(&icon)
     } else {
         icon
@@ -93,12 +155,12 @@ fn icon<R: Runtime>(app: &AppHandle<R>, has_dot: bool) -> tauri::Result<Image<'s
 fn create<R: Runtime>(
     app: &AppHandle<R>,
     menu: Menu<R>,
-    icon: Image<'static>,
+    look: Look,
     tooltip: &str,
 ) -> tauri::Result<TrayIcon<R>> {
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon)
-        .icon_as_template(true)
+        .icon(icon(app, look)?)
+        .icon_as_template(look.is_template())
         .tooltip(tooltip)
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -106,30 +168,47 @@ fn create<R: Runtime>(
 }
 
 #[cfg(not(windows))]
-fn drawing<R: Runtime>(_app: &AppHandle<R>) -> &'static [u8] {
-    TEMPLATE_ICON
+fn drawing<R: Runtime>(_app: &AppHandle<R>, look: Look) -> &'static [u8] {
+    if look == Look::Operated {
+        OPERATED_ICON
+    } else {
+        TEMPLATE_ICON
+    }
 }
 
 /// The notification area is on the primary display's taskbar, so its scaling decides the size.
 #[cfg(windows)]
-fn drawing<R: Runtime>(app: &AppHandle<R>) -> &'static [u8] {
+fn drawing<R: Runtime>(app: &AppHandle<R>, look: Look) -> &'static [u8] {
     let scale = app
         .primary_monitor()
         .ok()
         .flatten()
         .map_or(1.0, |monitor| monitor.scale_factor());
-    windows_icon(scale)
+    windows_icon(look, scale)
 }
 
 /// The smallest drawing that fills the notification area's icon at `scale`, else the largest.
 #[cfg(any(windows, test))]
-fn windows_icon(scale: f64) -> &'static [u8] {
+fn windows_icon(look: Look, scale: f64) -> &'static [u8] {
     let wanted = (16.0 * scale).round();
-    let [.., (_, largest)] = WINDOWS_ICONS;
-    WINDOWS_ICONS
+    let drawings = if look == Look::Operated {
+        &OPERATED_WINDOWS_ICONS
+    } else {
+        &WINDOWS_ICONS
+    };
+    let [.., (_, largest)] = drawings;
+    drawings
         .iter()
         .find(|(size, _)| f64::from(*size) >= wanted)
-        .map_or(largest, |&(_, bytes)| bytes)
+        .map_or(*largest, |&(_, bytes)| bytes)
+}
+
+/// Who operates this computer, as far as the background service is there to say it.
+fn operator_row(model: &TrayModel) -> Option<&OperatorRow> {
+    model
+        .is_connected
+        .then_some(model.operator.as_ref())
+        .flatten()
 }
 
 /// Phone remote control's rows show while it is on and the background service is there.
@@ -182,6 +261,19 @@ fn build_menu<R: Runtime>(
 ) -> tauri::Result<Menu<R>> {
     let text = |label: Label| label.text(language);
     let mut menu = MenuBuilder::new(app);
+    if let Some(operator) = operator_row(model) {
+        let who = session::menu_text(&operator.text(language));
+        menu = menu
+            .item(&MenuItemBuilder::new(who).enabled(false).build(app)?)
+            .item(
+                &MenuItemBuilder::with_id(
+                    MenuCommand::EndSession.id(),
+                    session::end_text(language),
+                )
+                .build(app)?,
+            )
+            .item(&PredefinedMenuItem::separator(app)?);
+    }
     if !model.is_connected {
         menu = menu.item(
             &MenuItemBuilder::new(text(Label::Connecting))
@@ -245,6 +337,9 @@ fn account_item<R: Runtime>(
 }
 
 fn tooltip(model: &TrayModel, language: Language) -> String {
+    if let Some(operator) = operator_row(model) {
+        return format!("Claude Manager · {}", operator.tooltip(language));
+    }
     let running = model
         .accounts
         .iter()
@@ -297,20 +392,55 @@ mod tests {
     }
 
     #[test]
-    fn menu_bar_template_is_drawn_for_retina_pixels() {
+    fn menu_bar_drawings_are_for_retina_pixels() {
         assert_eq!(pixels(TEMPLATE_ICON), (36, 36));
+        assert_eq!(pixels(OPERATED_ICON), (52, 36), "as high as the template");
     }
 
     #[test]
     fn each_windows_drawing_has_its_listed_size() {
-        for (size, bytes) in WINDOWS_ICONS {
+        for (size, bytes) in WINDOWS_ICONS.into_iter().chain(OPERATED_WINDOWS_ICONS) {
             assert_eq!(pixels(bytes), (size, size));
         }
     }
 
+    /// Orange on every ground: macOS would paint a template in the menu bar's own colour.
+    #[test]
+    fn the_drawing_while_someone_operates_this_computer_keeps_its_colour() {
+        assert!(!Look::Operated.is_template() && Look::Dot.is_template());
+        let drawings = OPERATED_WINDOWS_ICONS.map(|(_, bytes)| bytes);
+        for bytes in drawings.into_iter().chain([OPERATED_ICON]) {
+            let image = Image::from_bytes(bytes).unwrap();
+            let pixels = image.rgba().as_chunks::<4>().0;
+            let orange = pixels
+                .iter()
+                .filter(|pixel| **pixel == [0xc8, 0x44, 0, 0xff]);
+            assert!(orange.count() * 2 > pixels.len());
+        }
+        assert_ne!(
+            windows_icon(Look::Operated, 1.0),
+            windows_icon(Look::Plain, 1.0)
+        );
+    }
+
+    #[test]
+    fn who_operates_this_computer_comes_before_everything_else() {
+        let grant = crate::operated::tests::grant("a", cm_proto::PluginGrantState::Active);
+        let mut model = TrayModel::new();
+        model.operator = Some(OperatorRow::of(&grant));
+        assert_eq!(operator_row(&model), None, "not while nobody can tell");
+        assert_eq!(tooltip(&model, Language::ZhTw), "Claude Manager");
+        model.is_connected = true;
+        assert!(operator_row(&model).is_some());
+        assert_eq!(
+            tooltip(&model, Language::ZhTw),
+            "Claude Manager · 正在被「Mia Chen」操作"
+        );
+    }
+
     #[test]
     fn windows_takes_the_drawing_for_the_display_scaling() {
-        let picked = |scale| pixels(windows_icon(scale)).0;
+        let picked = |scale| pixels(windows_icon(Look::Plain, scale)).0;
         assert_eq!(picked(1.0), 16);
         assert_eq!(picked(1.25), 20);
         assert_eq!(picked(1.5), 24);

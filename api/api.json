@@ -601,7 +601,8 @@
         {"name":"folder","wire":"folder","type":{"option":"string"},"optional":true,"docs":"The folder Claude named for it, as Linux names it; none for where this conversation\nworks now."},
         {"name":"is-worktree","wire":"isWorktree","type":{"option":"bool"},"optional":true,"docs":"It starts in a new git worktree of that folder."},
         {"name":"session","wire":"session","type":{"option":"string"},"optional":true,"docs":"The session it started in, once started."},
-        {"name":"refusal","wire":"refusal","type":{"option":{"ref":"sub-session-refusal"}},"optional":true,"docs":"Why it did not start though asked, or though Start was pressed."}
+        {"name":"refusal","wire":"refusal","type":{"option":{"ref":"sub-session-refusal"}},"optional":true,"docs":"Why it did not start though asked, or though Start was pressed."},
+        {"name":"limit","wire":"limit","type":{"option":"u32"},"optional":true,"docs":"With `refusal` `chatLimit`: how many of the person's conversations are kept at most."}
       ]
     },
     "card-state": {
@@ -857,7 +858,8 @@
     "chat-need-terminal": {
       "record": [
         {"name":"reason","wire":"reason","type":{"ref":"attention-reason"}},
-        {"name":"is-expired","wire":"isExpired","type":{"option":"bool"},"optional":true,"docs":"It was a card nobody answered while the plugin's hook could wait: it moved to the\nCLI's own dialog in the terminal. Older viewers leave it out and read the reason."}
+        {"name":"is-expired","wire":"isExpired","type":{"option":"bool"},"optional":true,"docs":"It was a card nobody answered while the plugin's hook could wait: it moved to the\nCLI's own dialog in the terminal. Older viewers leave it out and read the reason."},
+        {"name":"prompt","wire":"prompt","type":{"option":{"ref":"terminal-prompt"}},"optional":true,"docs":"What the menu that holds the keys (reason `menu`) shows, once read off the screen.\nOlder viewers leave it out."}
       ]
     },
     "chat-ref": {
@@ -1278,6 +1280,37 @@
       ],
       "docs": "What 駕駛員 advises the person on a command it passed on."
     },
+    "crew-agent": {
+      "record": [
+        {"name":"id","wire":"id","type":"string","docs":"The tool call's id."},
+        {"name":"title","wire":"title","type":"string","docs":"Its description, or its type; at most 120 characters."},
+        {"name":"kind","wire":"kind","type":{"option":"string"},"optional":true,"docs":"Its type (`Explore`, `general-purpose`, …), when given."},
+        {"name":"model","wire":"model","type":{"option":"string"},"optional":true,"docs":"The model it was given, when not inherited."},
+        {"name":"state","wire":"state","type":{"ref":"crew-agent-state"}},
+        {"name":"started","wire":"started","type":{"ref":"timestamp"}},
+        {"name":"ended","wire":"ended","type":{"option":{"ref":"timestamp"}},"optional":true},
+        {"name":"steps","wire":"steps","type":"u32","docs":"Tool calls it has made."},
+        {"name":"now","wire":"now","type":{"option":"string"},"optional":true,"docs":"What it is doing now: its latest step's short title; running ones only."},
+        {"name":"is-background","wire":"isBackground","type":{"option":"bool"},"optional":true}
+      ]
+    },
+    "crew-agent-state": {
+      "enum": [
+        {"name":"running","wire":"running"},
+        {"name":"done","wire":"done"},
+        {"name":"failed","wire":"failed","docs":"Ended with an error, or cancelled."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ]
+    },
+    "crew-agents": {
+      "record": [
+        {"name":"running","wire":"running","type":"u32"},
+        {"name":"done","wire":"done","type":"u32"},
+        {"name":"failed","wire":"failed","type":"u32","docs":"Ended with an error, or cancelled."},
+        {"name":"items","wire":"items","type":{"list":{"ref":"crew-agent"}},"docs":"At most 12: every running one, then the newest ended ones. Oldest\nfirst."}
+      ],
+      "docs": "The subagents the task's program started in its current run: counts, and the newest ones."
+    },
     "crew-ask": {
       "record": [
         {"name":"id","wire":"id","type":"string"},
@@ -1337,6 +1370,15 @@
         {"name":"reason","wire":"reason","type":{"option":"string"},"optional":true,"docs":"With `error`: the refusal reason a client words it by (`handed_in`, `not_now`, …), as\n`params.reason` of the same call on one task."}
       ]
     },
+    "crew-board-mode": {
+      "enum": [
+        {"name":"on","wire":"on","docs":"Members post to each other."},
+        {"name":"lead-only","wire":"lead_only","docs":"Members' posts reach 駕駛員 only, as `ask` and `report` did before."},
+        {"name":"off","wire":"off","docs":"Members have no `board` tool."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "The project's 討論板 setting."
+    },
     "crew-branch-health": {
       "record": [
         {"name":"state","wire":"state","type":{"ref":"crew-branch-state"}},
@@ -1393,9 +1435,16 @@
         {"name":"log","wire":"log","type":{"ref":"crew-condition-log"},"docs":"The file contains the string."},
         {"name":"process","wire":"process","type":{"ref":"crew-condition-process"},"docs":"A process on this computer ends."},
         {"name":"job","wire":"job","type":{"ref":"crew-condition-job"},"docs":"A host job ends."},
+        {"name":"answer","wire":"answer","type":{"ref":"crew-condition-answer"},"docs":"`wait{answer}`: the answer to the task's own question on the board."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
       "tag": "kind"
+    },
+    "crew-condition-answer": {
+      "record": [
+        {"name":"thread","wire":"thread","type":"string"},
+        {"name":"from","wire":"from","type":{"option":"string"},"optional":true,"docs":"The task asked; absent: 駕駛員."}
+      ]
     },
     "crew-condition-file": {
       "record": [
@@ -1666,7 +1715,7 @@
         {"name":"denied","wire":"denied"},
         {"name":"waits","wire":"waits","docs":"It waits for a condition."},
         {"name":"woke","wire":"woke","docs":"The condition was met, or its deadline passed."},
-        {"name":"sent-back","wire":"sent_back","docs":"A review's comments went back to it."},
+        {"name":"sent-back","wire":"sent_back","docs":"A review's comments, or why its hand-in was rejected, went back to it."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -1727,8 +1776,10 @@
         {"name":"menu-since","wire":"menuSince","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"A menu of Claude Code's own has held the terminal since."},
         {"name":"lead-changes","wire":"leadChanges","type":{"option":{"list":{"ref":"team-lead-change"}}},"optional":true},
         {"name":"branch","wire":"branch","type":{"option":"string"},"optional":true,"docs":"Its branch (`cm/goal/<id>`), once a task started."},
+        {"name":"work-branch","wire":"workBranch","type":{"option":"string"},"optional":true,"docs":"The local branch its branch starts from and lands in: the one chosen (`base`) until its\nbranch is made, then the one it was made from."},
         {"name":"landing","wire":"landing","type":{"option":{"ref":"crew-landing"}},"optional":true},
         {"name":"asks","wire":"asks","type":{"option":{"list":{"ref":"crew-ask"}}},"optional":true,"docs":"What it asks the person, without blocking its lead."},
+        {"name":"rules","wire":"rules","type":{"option":{"list":{"ref":"crew-rule"}}},"optional":true,"docs":"Its rules that are proposed or active, oldest first."},
         {"name":"card-since","wire":"cardSince","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"A question card has waited in its lead's chat since."},
         {"name":"record","wire":"record","type":{"option":{"ref":"crew-record-size"}},"optional":true,"docs":"Its conversation's record, once that is large enough to say so."},
         {"name":"counts","wire":"counts","type":{"ref":"crew-counts"}},
@@ -1820,7 +1871,8 @@
         {"name":"by-hand","wire":"byHand","type":{"option":"bool"},"optional":true,"docs":"No status command: the person or the lead marks it merged or rejected."},
         {"name":"is-released","wire":"isReleased","type":{"option":"bool"},"optional":true,"docs":"Tasks that depend on it no longer wait for it (「不用等」)."},
         {"name":"at","wire":"at","type":{"ref":"timestamp"}},
-        {"name":"checked-at","wire":"checkedAt","type":{"option":{"ref":"timestamp"}},"optional":true}
+        {"name":"checked-at","wire":"checkedAt","type":{"option":{"ref":"timestamp"}},"optional":true},
+        {"name":"returned","wire":"returned","type":{"option":"u32"},"optional":true,"docs":"How many rejections of the task went back to its member by themselves; carried from one\nhand-in to the next."}
       ],
       "docs": "A task's latest hand-in."
     },
@@ -1847,7 +1899,8 @@
         {"name":"withdraw","wire":"withdraw"},
         {"name":"mark-merged","wire":"mark_merged"},
         {"name":"mark-rejected","wire":"mark_rejected"},
-        {"name":"dont-wait","wire":"dont_wait"}
+        {"name":"dont-wait","wire":"dont_wait"},
+        {"name":"check","wire":"check","docs":"Runs the status command now; at most once in 10 seconds (`too_soon`)."}
       ]
     },
     "crew-handbook": {
@@ -1883,6 +1936,8 @@
         {"name":"due","wire":"due","type":{"option":{"ref":"timestamp"}},"optional":true},
         {"name":"summary","wire":"summary","type":{"option":"string"},"optional":true,"docs":"An approval's plain words on what the command does."},
         {"name":"passed-on","wire":"passedOn","type":{"option":{"ref":"crew-passed-on"}},"optional":true,"docs":"An approval put to 駕駛員 first: passed on with its advice, or not decided in time."},
+        {"name":"script","wire":"script","type":{"option":{"ref":"crew-script"}},"optional":true,"docs":"An approval's script, as it was read when asked."},
+        {"name":"rule","wire":"rule","type":{"option":{"ref":"crew-rule"}},"optional":true,"docs":"The rule proposed."},
         {"name":"id","wire":"id","type":{"option":"string"},"optional":true,"docs":"The question, ask or lineup to act on."},
         {"name":"folder","wire":"folder","type":{"option":{"ref":"crew-wider-folder"}},"optional":true},
         {"name":"at","wire":"at","type":{"ref":"timestamp"}}
@@ -1905,6 +1960,8 @@
         {"name":"lead-menu","wire":"lead_menu","docs":"A menu of Claude Code's own holds the lead's terminal: `goal`."},
         {"name":"chat-card","wire":"chat_card","docs":"A question card waits in the lead's chat: `goal`."},
         {"name":"new-goal","wire":"new_goal","docs":"Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal\nwhose lead opened it)."},
+        {"name":"thread","wire":"thread","docs":"A thread of the board waits for the person (`docs/crew-board.md`): `goal`, `id` (the\nthread), `task` (who opened it, absent: 駕駛員 or Claude Manager), `title` (the goal's),\n`text` (its opening post)."},
+        {"name":"rule","wire":"rule","docs":"駕駛員 proposes a rule for its goal, which only the person makes active: `goal`, `id` (the\nrule), `rule`."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -1991,7 +2048,8 @@
         {"name":"is-held","wire":"isHeld","type":{"option":"bool"},"optional":true,"docs":"Held: it starts nothing. The person holds it, unless `heldBy` names a plugin."},
         {"name":"held-by","wire":"heldBy","type":{"option":{"ref":"plugin-actor"}},"optional":true,"docs":"With `isHeld`: the plugin that holds it; absent: the person does."},
         {"name":"spec-template","wire":"specTemplate","type":{"option":{"list":"string"}},"optional":true,"docs":"The parts a task's spec for it should have, as `##` titles; empty: the usual ones."},
-        {"name":"handbook-sections","wire":"handbookSections","type":{"option":{"list":"string"}},"optional":true,"docs":"`##` sections of the handbook that go with its tasks."}
+        {"name":"handbook-sections","wire":"handbookSections","type":{"option":{"list":"string"}},"optional":true,"docs":"`##` sections of the handbook that go with its tasks."},
+        {"name":"is-verifier","wire":"isVerifier","type":{"option":"bool"},"optional":true,"docs":"It verifies other members' work (`docs/crew-board.md`〈驗證員〉)."}
       ],
       "docs": "One member card: a duty and who does it."
     },
@@ -2108,6 +2166,11 @@
         {"name":"dashboard-command","wire":"dashboardCommand","type":{"option":"string"},"optional":true,"docs":"Prints the project's numbers for its dashboard, as JSON; runs on this computer."},
         {"name":"leads-open-goals","wire":"leadsOpenGoals","type":{"option":"bool"},"optional":true,"docs":"駕駛員可以開新目標: its leads may open goals. The person's only; always sent."},
         {"name":"max-open-goals","wire":"maxOpenGoals","type":{"option":"u32"},"optional":true,"docs":"Its leads open none while this many of its goals are open (not archived),\n1–100. The person's only; always sent."},
+        {"name":"board","wire":"board","type":{"option":{"ref":"crew-board-mode"}},"optional":true,"docs":"討論板 (`docs/crew-board.md`): on unless the person changed it; always sent."},
+        {"name":"board-ignored","wire":"boardIgnored","type":{"option":{"list":"string"}},"optional":true,"docs":"Files beyond `DEFAULT_CREW_BOARD_IGNORED` that never count as a task's change on\nthe board (lock and generated files), relative to the repository. The person's only."},
+        {"name":"default-verifier","wire":"defaultVerifier","type":{"option":"string"},"optional":true,"docs":"The verifier card a task is verified by when 駕駛員 names none (`docs/crew-board.md`\n〈驗證員〉): a card's id. The person's only."},
+        {"name":"news-minutes","wire":"newsMinutes","type":{"option":"u32"},"optional":true,"docs":"How many minutes apart its pilots hear news that can wait: members' questions at most\nevery `min(2, this)`, reports and the rest every this many; 0 tells each as it comes, as\nbefore (`docs/crew.md`〈規則〉 7). 0–60. The person's only; always\nsent."},
+        {"name":"max-watches","wire":"maxWatches","type":{"option":"u32"},"optional":true,"docs":"Watches each goal's lead keeps pending at once, 8 to\n128; members' waits do not count. The person's only; always sent."},
         {"name":"created-at","wire":"createdAt","type":{"ref":"timestamp"}},
         {"name":"updated-at","wire":"updatedAt","type":{"ref":"timestamp"}}
       ],
@@ -2128,7 +2191,9 @@
         {"name":"command","wire":"command","type":{"option":"string"},"optional":true,"docs":"`kind` `command`: the command asked for, verbatim."},
         {"name":"kind","wire":"kind","type":{"option":{"ref":"crew-question-kind"}},"optional":true,"docs":"Claude Manager's own question, to be worded by the app; absent: the member's words."},
         {"name":"summary","wire":"summary","type":{"option":"string"},"optional":true,"docs":"`kind` `command`: the member's plain words on it, in the person's language: what it\nreads, what it writes and how risky it is."},
-        {"name":"passed-on","wire":"passedOn","type":{"option":{"ref":"crew-passed-on"}},"optional":true,"docs":"`kind` `command` put to 駕駛員 that waits for the person too."}
+        {"name":"passed-on","wire":"passedOn","type":{"option":{"ref":"crew-passed-on"}},"optional":true,"docs":"`kind` `command` put to 駕駛員 that waits for the person too."},
+        {"name":"reminded","wire":"reminded","type":{"option":{"ref":"crew-question-reminder"}},"optional":true,"docs":"`kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while\nit went unanswered."},
+        {"name":"script","wire":"script","type":{"option":{"ref":"crew-script"}},"optional":true,"docs":"`kind` `command` that runs a script of the project: the script as it was read when asked."}
       ]
     },
     "crew-question-kind": {
@@ -2139,6 +2204,13 @@
         {"name":"command","wire":"command","docs":"It asks to run a command that is not on the project's list."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
+    },
+    "crew-question-reminder": {
+      "record": [
+        {"name":"minutes","wire":"minutes","type":"u32"},
+        {"name":"at","wire":"at","type":{"ref":"timestamp"}}
+      ],
+      "docs": "A reminder of a question only the person answers, after it waited `minutes`."
     },
     "crew-question-to": {
       "enum": [
@@ -2183,8 +2255,62 @@
         {"name":"file","wire":"file","type":"string","docs":"Relative to the repository."},
         {"name":"line","wire":"line","type":{"option":"u32"},"optional":true},
         {"name":"text","wire":"text","type":"string"},
-        {"name":"test","wire":"test","type":{"option":"string"},"optional":true,"docs":"A test that fails because of it."}
+        {"name":"test","wire":"test","type":{"option":"string"},"optional":true,"docs":"A test that fails because of it."},
+        {"name":"evidence","wire":"evidence","type":{"option":"string"},"optional":true,"docs":"A verifier's evidence: the command it ran and what that printed, at most\n2000 characters."},
+        {"name":"is-unproven","wire":"isUnproven","type":{"option":"bool"},"optional":true,"docs":"未證實: a verifier found no evidence for it, so it does not go back to the author.\n`unproven` reads as it too: the member tools' word."}
       ]
+    },
+    "crew-rule": {
+      "record": [
+        {"name":"id","wire":"id","type":"string"},
+        {"name":"goal","wire":"goal","type":"string"},
+        {"name":"kind","wire":"kind","type":{"ref":"crew-rule-kind"}},
+        {"name":"value","wire":"value","type":"string","docs":"The command, its start, the folder or the program."},
+        {"name":"reason","wire":"reason","type":{"option":"string"},"optional":true,"docs":"Why 駕駛員 proposes it, in its words."},
+        {"name":"state","wire":"state","type":{"ref":"crew-rule-state"}},
+        {"name":"proposed-at","wire":"proposedAt","type":{"ref":"timestamp"}},
+        {"name":"decided-at","wire":"decidedAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"When the person confirmed, declined or revoked it."},
+        {"name":"hits","wire":"hits","type":{"option":"u32"},"optional":true,"docs":"How many commands it approved."},
+        {"name":"hit-at","wire":"hitAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"When it last approved one."}
+      ],
+      "docs": "A rule of a goal's: what it lets members run without asking."
+    },
+    "crew-rule-kind": {
+      "enum": [
+        {"name":"exact","wire":"exact","docs":"This very command, blanks around it aside."},
+        {"name":"prefix","wire":"prefix","docs":"A command that starts with these words and has no shell syntax (`;|&$()<>`, a backquote,\na new line)."},
+        {"name":"read","wire":"read","docs":"Reading the files of this folder with a program that only reads, or copying them into\nthe task's own folder."},
+        {"name":"tool","wire":"tool","docs":"Running this program, by its path."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "What a rule lets through without a question."
+    },
+    "crew-rule-state": {
+      "enum": [
+        {"name":"proposed","wire":"proposed","docs":"駕駛員 proposed it; it waits for the person."},
+        {"name":"active","wire":"active"},
+        {"name":"declined","wire":"declined"},
+        {"name":"revoked","wire":"revoked"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ]
+    },
+    "crew-script": {
+      "record": [
+        {"name":"path","wire":"path","type":"string","docs":"As the command names it, from the task's folder."},
+        {"name":"sha256","wire":"sha256","type":"string","docs":"Its SHA-256 then, in hex."},
+        {"name":"bytes","wire":"bytes","type":"u64","docs":"Its size then; a script past 32 MiB has no fingerprint, so this stays far below 2^53."},
+        {"name":"change","wire":"change","type":{"ref":"crew-script-change"}}
+      ],
+      "docs": "The project's script a command runs (`bash`, `sh` or `python3` with a file, or `./file`), as\nClaude Manager read it when the member asked."
+    },
+    "crew-script-change": {
+      "enum": [
+        {"name":"new","wire":"new","docs":"Never approved in this goal."},
+        {"name":"same","wire":"same","docs":"As it was when it was approved last."},
+        {"name":"changed","wire":"changed","docs":"Changed since it was approved last."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "How a script a member asks to run compares with the version approved last in its goal."
     },
     "crew-sent": {
       "record": [
@@ -2242,6 +2368,7 @@
         {"name":"disk-full","wire":"disk_full"},
         {"name":"network","wire":"network"},
         {"name":"signed-out","wire":"signed_out"},
+        {"name":"open-files","wire":"open_files","docs":"Its account's Linux has as many files open in shared folders at once as it may."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -2310,9 +2437,21 @@
         {"name":"last-tool","wire":"lastTool","type":{"option":{"ref":"crew-tool-call"}},"optional":true,"docs":"With `working`: the last tool it called."},
         {"name":"last-output-at","wire":"lastOutputAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"With `working`: when it last put anything out."},
         {"name":"build-queue","wire":"buildQueue","type":{"option":"u32"},"optional":true,"docs":"Its place in the queue for a build slot; 1 is next."},
-        {"name":"is-restricted","wire":"isRestricted","type":{"option":"bool"},"optional":true,"docs":"Its program's sandbox lets it write less than it should (no commits)."}
+        {"name":"is-restricted","wire":"isRestricted","type":{"option":"bool"},"optional":true,"docs":"Its program's sandbox lets it write less than it should (no commits)."},
+        {"name":"board","wire":"board","type":{"option":{"ref":"crew-task-board"}},"optional":true,"docs":"The board in one glance: questions it owes, warnings it has not read, its own questions."},
+        {"name":"verification","wire":"verification","type":{"option":{"ref":"crew-verification"}},"optional":true,"docs":"Who verifies its work and how far that is (`docs/crew-board.md`〈驗證員〉)."},
+        {"name":"agents","wire":"agents","type":{"option":{"ref":"crew-agents"}},"optional":true,"docs":"The subagents its program started in its current run; none when it started none."},
+        {"name":"held-since","wire":"heldSince","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"Since when Claude Code's terminal holds its conversation (a menu of its own, or what only\nthe person answers there): messages to it wait until that frees up."}
       ],
       "docs": "One task as lists show it (the `crew.task` event)."
+    },
+    "crew-task-board": {
+      "record": [
+        {"name":"owed","wire":"owed","type":{"option":"u32"},"optional":true,"docs":"Questions asked of it, not answered yet."},
+        {"name":"warnings","wire":"warnings","type":{"option":"u32"},"optional":true,"docs":"Warnings for it, not read yet."},
+        {"name":"asked","wire":"asked","type":{"option":"u32"},"optional":true,"docs":"Its own questions not answered yet."}
+      ],
+      "docs": "A task's mark on its row: the board in one glance."
     },
     "crew-task-detail": {
       "record": [
@@ -2424,12 +2563,57 @@
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
+    "crew-verification": {
+      "record": [
+        {"name":"state","wire":"state","type":{"ref":"crew-verify-state"}},
+        {"name":"member","wire":"member","type":{"option":"string"},"optional":true,"docs":"The verifier card, while it is there."},
+        {"name":"member-name","wire":"memberName","type":{"option":"string"},"optional":true,"docs":"That card's name when it was chosen."},
+        {"name":"chosen","wire":"chosen","type":{"option":{"ref":"crew-verify-choice"}},"optional":true},
+        {"name":"skip","wire":"skip","type":{"option":{"ref":"crew-verify-skip"}},"optional":true,"docs":"`skipped`: why."},
+        {"name":"review","wire":"review","type":{"option":"string"},"optional":true,"docs":"The verification review under way, or the last one."},
+        {"name":"round","wire":"round","type":{"option":"u32"},"optional":true,"docs":"The round it is in or last had, 1 to 3; 0 before any."},
+        {"name":"is-same-family","wire":"isSameFamily","type":{"option":"bool"},"optional":true,"docs":"Its verifier works with the same model family as its author: a different one catches\nmore."}
+      ],
+      "docs": "Who verifies a task's work, and how far that is."
+    },
+    "crew-verify-choice": {
+      "enum": [
+        {"name":"named","wire":"named","docs":"駕駛員 named it in `start`."},
+        {"name":"default","wire":"default","docs":"The project's default verifier."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "How its verifier was chosen."
+    },
+    "crew-verify-skip": {
+      "enum": [
+        {"name":"declined","wire":"declined","docs":"駕駛員 said `verify: false`."},
+        {"name":"review","wire":"review","docs":"It is a review itself."},
+        {"name":"no-branch","wire":"no_branch","docs":"It has no branch of its own to verify (`workspace: goal`)."},
+        {"name":"no-verifier","wire":"no_verifier","docs":"駕駛員 named none and the project has no default verifier."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "Why nobody verifies a task."
+    },
+    "crew-verify-state": {
+      "enum": [
+        {"name":"pending","wire":"pending","docs":"It is to be verified once it reports done."},
+        {"name":"waiting","wire":"waiting","docs":"It reported done; its verifier card has no free seat yet. Nobody else takes it."},
+        {"name":"verifying","wire":"verifying","docs":"Its verifier reviews it: `review` is that task."},
+        {"name":"passed","wire":"passed","docs":"Its verifier said `ready`."},
+        {"name":"sent-back","wire":"sent_back","docs":"Its verifier said `fix_then_merge`: the comments went back to its author, `round` of 3."},
+        {"name":"with-lead","wire":"with_lead","docs":"Three rounds went by: 駕駛員 judges it."},
+        {"name":"skipped","wire":"skipped","docs":"Nobody verifies it: `skip` says why."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "How far a task's verification is (`docs/crew-board.md`〈驗證員〉). A word a reader does not\nknow reads as the task not being verified."
+    },
     "crew-wait": {
       "record": [
         {"name":"reason","wire":"reason","type":{"ref":"crew-wait-reason"}},
         {"name":"tasks","wire":"tasks","type":{"option":{"list":"string"}},"optional":true,"docs":"`dependency`: the tasks it waits for that are not merged or closed."},
         {"name":"capacity","wire":"capacity","type":{"option":"string"},"optional":true,"docs":"`capacity`: its name."},
         {"name":"until","wire":"until","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"`resting` and `quota`: when its worker is back, when known; `condition`: the deadline."},
+        {"name":"problem","wire":"problem","type":{"option":{"ref":"crew-problem"}},"optional":true,"docs":"`resting`: what keeps its worker from working, when that is no usage limit."},
         {"name":"short","wire":"short","type":{"option":{"ref":"crew-shortage"}},"optional":true,"docs":"`memory`: what is short."},
         {"name":"wider","wire":"wider","type":{"option":{"ref":"crew-wider-folder"}},"optional":true,"docs":"`folder`: what the person would have to give its worker."},
         {"name":"position","wire":"position","type":{"option":"u32"},"optional":true,"docs":"`seat` and `capacity`: its place in the queue, 1 first, and the queue's length."},
@@ -2834,6 +3018,7 @@
         {"name":"voice-too-long","wire":"voice_too_long"},
         {"name":"voice-models-unsupported","wire":"voice_models_unsupported"},
         {"name":"voice-resource-not-granted","wire":"voice_resource_not_granted"},
+        {"name":"chat-limit-reached","wire":"chat_limit_reached"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
       "docs": "Why a request failed. Codes are part of the protocol and are never renamed;\nuser-facing text for each lives in the error catalogs."
@@ -3328,7 +3513,8 @@
         {"name":"note","wire":"note","type":{"option":"string"},"optional":true},
         {"name":"engine","wire":"engine","type":{"option":{"ref":"claude-engine"}},"optional":true,"docs":"An account's only."},
         {"name":"spec-template","wire":"specTemplate","type":{"option":{"list":"string"}},"optional":true,"docs":"Absent: what the card had (a new card: the usual ones); empty: the usual ones."},
-        {"name":"handbook-sections","wire":"handbookSections","type":{"option":{"list":"string"}},"optional":true,"docs":"Absent: what the card had."}
+        {"name":"handbook-sections","wire":"handbookSections","type":{"option":{"list":"string"}},"optional":true,"docs":"Absent: what the card had."},
+        {"name":"is-verifier","wire":"isVerifier","type":{"option":"bool"},"optional":true,"docs":"Absent: what the card had (a new card: no)."}
       ],
       "docs": "A member card as the person or a lineup writes it."
     },
@@ -4341,9 +4527,10 @@
         {"name":"depth","wire":"depth","docs":"Nested too deep."},
         {"name":"repo","wire":"repo","docs":"A worktree was asked for where there is no git repository with a commit."},
         {"name":"closed","wire":"closed","docs":"The conversation is no longer open."},
+        {"name":"chat-limit","wire":"chatLimit","docs":"As many of the person's conversations are kept as can be, ended ones whose tab is still\nopen included; the card's `limit` says how many. Closing a tab makes room."},
         {"name":"unknown","wire":"unknown"}
       ],
-      "docs": "Why a sub-session did not start."
+      "docs": "Why a sub-session did not start. A word each, never with fields: a side that does not know\none reads it as `Unknown`."
     },
     "system-identity": {
       "record": [
@@ -4620,6 +4807,13 @@
       ],
       "docs": "Whether all 協作 work is paused (`crew.pauseState`, the `crew.pauseState` event)."
     },
+    "terminal-option": {
+      "record": [
+        {"name":"number","wire":"number","type":"u8"},
+        {"name":"text","wire":"text","type":"string"},
+        {"name":"is-selected","wire":"isSelected","type":{"option":"bool"},"optional":true,"docs":"The CLI's cursor is on it: Enter would pick it."}
+      ]
+    },
     "terminal-patch": {
       "record": [
         {"name":"font-size","wire":"fontSize","type":{"option":"u32"}},
@@ -4633,6 +4827,13 @@
         {"name":"theme","wire":"theme","type":"string"},
         {"name":"screen-reader","wire":"screenReader","type":"bool"}
       ]
+    },
+    "terminal-prompt": {
+      "record": [
+        {"name":"title","wire":"title","type":"string","docs":"Its first line; empty when none was read."},
+        {"name":"options","wire":"options","type":{"option":{"list":{"ref":"terminal-option"}}},"optional":true}
+      ],
+      "docs": "A menu of the CLI's own as the terminal shows it."
     },
     "terminal-size": {
       "record": [
@@ -4783,7 +4984,8 @@
       "record": [
         {"name":"goal","wire":"goal","type":"string"},
         {"name":"title","wire":"title","type":{"option":"string"},"optional":true},
-        {"name":"is-archived","wire":"isArchived","type":{"option":"bool"},"optional":true,"docs":"Archiving ends its conversation after the turn under way; its tasks go on."}
+        {"name":"is-archived","wire":"isArchived","type":{"option":"bool"},"optional":true,"docs":"Archiving ends its conversation after the turn under way; its tasks go on."},
+        {"name":"base","wire":"base","type":{"option":"string"},"optional":true,"docs":"The local branch its branch starts from; empty: the folder's branch again. Refused once\nits branch is made; only the person changes it."}
       ]
     },
     "update-port-forward": {

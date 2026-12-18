@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, ErrorCode, PluginKind, PluginLogLevel, PublisherTier};
+use cm_plugin_channel::RESERVED_PERMISSIONS;
+use cm_proto::{ApiError, ErrorCode, PluginGrantEnd, PluginKind, PluginLogLevel, PublisherTier};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -73,9 +74,16 @@ pub(super) fn folder_envelope(document: &PackageDocument) -> serde_json::Result<
     })
 }
 
+/// Nobody signed it, so another program could have changed it: one that says of its plugin what
+/// the app writes of none that came from a folder (`dev/document.rs`) is damaged.
 pub(super) fn read_folder_envelope(bytes: &[u8]) -> Option<PackageDocument> {
     let envelope: FolderEnvelope = serde_json::from_slice(bytes).ok()?;
-    (envelope.source == SOURCE).then_some(envelope.document)
+    let document = envelope.document;
+    let is_reserved = |scope: &String| RESERVED_PERMISSIONS.contains(&scope.as_str());
+    let claims_more = document.native
+        || document.developer.tier == PublisherTier::Official
+        || document.permissions.iter().any(is_reserved);
+    (envelope.source == SOURCE && !claims_more).then_some(document)
 }
 
 /// The id of the plugin `slug` loaded from a folder: the same for every folder with that slug,
@@ -144,7 +152,8 @@ impl Installer {
             };
             self.cancel(&slug);
             let _lock = self.lock(&slug).await;
-            self.runner.stop(&id).await;
+            let why = PluginGrantEnd::PluginDisabled;
+            self.runner.stop(&id, why).await;
         }
         self.changed();
     }
@@ -400,7 +409,7 @@ impl Installer {
             self.run(&record, &loaded).await.map_err(Some)
         };
         if let Err(reason) = started {
-            self.runner.stop(&id).await;
+            self.runner.stop(&id, PluginGrantEnd::PluginStopped).await;
             self.throw_away(&id, release, had_data).await;
             return Err(match reason {
                 None => cancelled(),
@@ -418,7 +427,7 @@ impl Installer {
             .change(|state| state.plugins.push(record.clone()))
             .await;
         if let Err(error) = saved {
-            self.runner.stop(&id).await;
+            self.runner.stop(&id, PluginGrantEnd::PluginStopped).await;
             self.throw_away(&id, release, had_data).await;
             return Err(error);
         }
@@ -445,7 +454,7 @@ impl Installer {
         if self.read(|state| state.record(id).is_none()) {
             return Err(not_installed(id));
         }
-        self.runner.stop(id).await;
+        self.runner.stop(id, PluginGrantEnd::PluginRemoved).await;
         self.change(|state| state.plugins.retain(|kept| kept.id != id))
             .await?;
         if delete_data {

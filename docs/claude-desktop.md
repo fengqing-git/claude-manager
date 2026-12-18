@@ -162,7 +162,9 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
     - `{ type: 'surface', id, role: 'toplevel' | 'popup', parent, x, y, width, height }`：toplevel 自己（x、y 為 0）或它的 popup（相對 toplevel 左上角），邏輯像素。
     - `{ type: 'closed', id }`、`{ type: 'cursor', shape }`（CSS 游標名稱）。
     - `{ type: 'text_input', id, active, x, y, width, height }`：輸入法游標位置，相對該 surface。
-    - `{ type: 'focus', focused }`、`{ type: 'inset', topInset }`（條高改變時，見下方「上方的條」）。
+    - `{ type: 'focus', focused }`、`{ type: 'inset', topInset, hasButtons }`（條改變時，見下方「上方的條」；`hasButtons`：紅綠燈在條裡）。
+    - `{ type: 'session', grant, language, platform }`：別人正在操作這台電腦，`grant` 是背景服務的 `PluginGrant`，結束時是 null（見下方「有人操作這台電腦」）。
+    - `{ type: 'linked', label, language, platform }`：這是外接視窗，`label` 是誰的電腦（見下方「外接視窗裡」）。
   - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`（`scale` 在 Mac 是整數，在 Windows 是精確倍率，例如 1.25，見〈縮放倍率〉）；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
 - **Windows 的大畫面走 WebView2 共享記憶體**（`desktop/shared_frames/`、頁面的 `sharedFrames.ts`；Mac 不變）。原因：Windows 上 Tauri Channel 的大訊息（≥ 1 KiB）要走「`eval` → 頁面 `fetch http://ipc.localhost` → UI 執行緒的 `WebResourceRequested` → `SHCreateMemStream`」，真機量到 2.4 MB 的畫面要 50–80 ms（約 45 MB/s），而且佔著主執行緒。新路徑：
   - 頁面 attach 時若有 `window.chrome.webview` 與 Tauri 的 `__TAURI_INTERNALS__.runCallback`，就帶 `sharedBuffers: true`（`desktop_window_attach` 的選用參數）；殼在主執行緒確認這個 WebView2 Runtime 有 `ICoreWebView2Environment12` 與 `ICoreWebView2_17`（太舊就不接管，照舊走原路），之後才接管這個 channel。
@@ -176,9 +178,11 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
   `{ type: 'pointer_motion', id, x, y }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end }`、`{ type: 'commit', text }`。
 - `invoke('desktop_paste')`：殼讀這台電腦剪貼簿的文字，先送 `clipboard_set` 再送 Ctrl+V 的按下與放開。頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵。
 - `invoke('desktop_window_command', { command })`，`command` 為 `close`（⌘W）、`minimize`（⌘M）、`quit`（⌘Q：關掉這個工作階段的所有視窗）。
-- 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
+- 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。有人操作這台電腦時，以及在外接視窗裡，條一直在（見下兩項）。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
+- 有人操作這台電腦（[plugins.md](plugins.md)〈授權會話〉，`session/operator.rs`）：每個桌面版視窗最上面的條變成 App 的橫幅，寫明是誰、經由哪個插件、多久，右邊是「斷開」（`invoke('desktop_end_grant', { grant })`，殼直接叫 `plugin.grantEnd`；背景服務不在時殼馬上回失敗，頁面每 1.5 秒再送一次，直到送到或 `grant` 變成 null）。Mac 用紅綠燈那一條（28 px，全螢幕時也留著），Windows 這段時間多一條 32 px 的；原生視窗大小不變，Linux 的畫面少掉那一條，大小限制跟著加減。橫幅是頁面裡蓋在 canvas 上的另一個元素（`#session`），Linux 畫的任何東西都在它下面，蓋不住也關不掉；資料夾選擇器開著時也按得到。它和主視窗的橫幅是同一個元件（`features/grants/SessionBar.tsx`），第一次需要時才載入 React 與樣式，條的顏色先出現。Mac 上這些視窗在各自的小程式裡，小程式自己問背景服務。
+- 外接視窗裡（[desktop.md](desktop.md)〈外接視窗〉，`session/bar.rs`）：視窗裡是別人電腦的 Claude Desktop 或 Chrome，所以同一個位置的條從視窗出現到關掉都在，寫明是誰的電腦。大小、位置與「蓋不住、關不掉」和上一項相同，底色不同，沒有按鈕（中斷連線在管理視窗的橫幅上）；元件是 `features/linkedWindow/LinkedBar.tsx`。殼在頁面接上時最先送它，比 Linux 的任何畫面都早。
 - 拖動與調整大小：Linux 送 `request` 的 `move`／`resize` 時，殼呼叫 `start_dragging`／`start_resize_dragging`；除了上方的條，頁面不判斷可拖動的區域。
-- 殼對 Linux 的限制（Linux 不可信）：視窗 id 只增不減，用過的不再出現；每個工作階段最多 8 個 toplevel、開新視窗有速率上限；畫面不得大於它的 surface（× 倍率，向上取整），送出未畫完與暫存的畫面合計有上限；標題、限制、大小、游標、輸入法位置等只取最新的一筆並限速；最大化、全螢幕、縮小與還原只在使用者剛在該視窗操作後才照做；新視窗與 `activate` 只在使用者正在使用這個工作階段（它的視窗有焦點，或剛按了桌面版、剛輸入）時才取得焦點，否則只請求注意；例外是工作階段的第一個視窗：第一次安裝要好幾分鐘，這時使用者若仍在本 App（它的任一視窗有焦點），第一個視窗直接到前面；視窗最大化、全螢幕或縮小時，Linux 要的大小不套用、大小限制先記著，回到一般狀態時才套用（Windows 上設定限制會重設大小，讓視窗離開最大化）；Windows 開窗時若外框的隱形邊框讓視窗超出工作區，就縮掉那幾像素並重新置中；Linux 不讀輸入時工作階段結束；同一個視窗第二次要求關閉（間隔 2 秒以上）而 Linux 沒關時，殼自己關掉它。
+- 殼對 Linux 的限制（Linux 不可信）：視窗 id 只增不減，用過的不再出現；每個工作階段最多 8 個 toplevel、開新視窗有速率上限；畫面不得大於它的 surface（× 倍率，向上取整），送出未畫完與暫存的畫面合計有上限；標題、限制、大小、游標、輸入法位置等只取最新的一筆並限速；最大化、全螢幕、縮小與還原只在使用者剛在該視窗操作後才照做；新視窗與 `activate` 只在使用者正在使用這個工作階段（它的視窗有焦點，或剛按了桌面版、剛輸入）時才取得焦點，否則只請求注意；例外是工作階段的第一個視窗：第一次安裝要好幾分鐘，這時使用者若仍在本 App（它的任一視窗有焦點），第一個視窗直接到前面；外接視窗裡，以上每一種（最大化、全螢幕、縮小與還原也是）都另外要求使用者此刻就在這個程式的視窗裡，否則不照做、也不到前面，只有使用者等著的那一個請求注意（`gate.rs`）；視窗最大化、全螢幕或縮小時，Linux 要的大小不套用、大小限制先記著，回到一般狀態時才套用（Windows 上設定限制會重設大小，讓視窗離開最大化）；Windows 開窗時若外框的隱形邊框讓視窗超出工作區，就縮掉那幾像素並重新置中；Linux 不讀輸入時工作階段結束；同一個視窗第二次要求關閉（間隔 2 秒以上）而 Linux 沒關時，殼自己關掉它。
 
 ### 貼上與拖放（圖片、檔案）
 
@@ -196,7 +200,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - Linux 版 Claude 以系統瀏覽器開登入頁 → 經 `open-url` 由帳號瀏覽器開啟 → 登入後網頁以 `claude://` 交回。
 - daemon 在該帳號有桌面版工作階段時，經帳號瀏覽器的私有 DevTools 通道看 claude.ai 頁面要求前往的 `claude://` 連結，以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。
 - 只接受 `claude://`（`cm_desktop_wire::is_claude_link`），只送同一個帳號，沒有桌面版工作階段時丟掉；網址不寫進 log。
-- 殼只在 Claude Desktop 已在執行（已有視窗）時轉送，每分鐘最多幾則（連續 3 則，之後每 20 秒 1 則），其餘丟掉；轉送後把該工作階段最後在前面的視窗帶到前面，這也算使用者剛使用過這個工作階段（之後 Linux 開的視窗可取得焦點）。
+- 殼只在 Claude Desktop 已在執行（已有視窗）時轉送，每分鐘最多幾則（連續 3 則，之後每 20 秒 1 則），其餘丟掉；轉送後把該工作階段最後在前面的視窗帶到前面，這也算使用者剛使用過這個工作階段（之後 Linux 開的視窗可取得焦點）。外接視窗的 daemon 能把任何連結說成是使用者的，所以在那裡，使用者此刻不在這個程式的視窗裡時只轉送，其餘兩件都不做。
 
 ### 內建功能（擁有者 2026-11-25 決定，盤點見 side notes `claude-desktop-feature-matrix.md`）
 

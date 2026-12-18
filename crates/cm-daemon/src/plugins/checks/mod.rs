@@ -45,8 +45,15 @@ pub(crate) enum Check {
     CrewWorkers,
     CrewTasks,
     CrewTaskDetail,
+    /// A task in the answer, without what it runs.
+    CrewTask,
+    /// A message's receipt, its task without what it runs.
+    CrewSent,
     CrewInbox,
     CrewDigest,
+    CrewGoals,
+    /// A goal in the answer, without its rules.
+    CrewGoal,
     CrewLineups,
     CreateAccount,
     UpdateAccount,
@@ -96,7 +103,11 @@ pub(crate) async fn answer(
         Check::CrewWorkers => crew::workers(&call, params).await,
         Check::CrewTasks => crew::tasks(&call, params).await,
         Check::CrewTaskDetail => crew::task_detail(&call, params).await,
+        Check::CrewTask => crew::task(&call, params).await,
+        Check::CrewSent => crew::sent(&call, params).await,
         Check::CrewInbox => crew::inbox(&call, params).await,
+        Check::CrewGoals => crew::goals(&call, params).await,
+        Check::CrewGoal => crew::goal(&call, params).await,
         Check::CrewDigest => crew::digest(&call, params).await,
         Check::CrewLineups => crew::lineups(&call, params).await,
         Check::CreateAccount => accounts::create(&call, params).await,
@@ -145,6 +156,7 @@ pub(crate) fn event(event: &Event) -> Cow<'_, Event> {
             workers.iter_mut().for_each(crew::cut_worker);
         })),
         Event::CrewTask(task) => Event::CrewTask(edited(task, |task| crew::cut_task(task))),
+        Event::CrewGoal(goal) => Event::CrewGoal(edited(goal, |goal| crew::cut_goal(goal))),
         Event::CrewInbox(inbox) => Event::CrewInbox(edited(inbox, |inbox| crew::cut_inbox(inbox))),
         Event::CrewLineup(lineup) => {
             Event::CrewLineup(edited(lineup, |lineup| crew::cut_lineup(lineup)))

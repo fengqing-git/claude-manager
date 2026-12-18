@@ -337,6 +337,53 @@ async fn a_request_out_of_bounds_is_refused_and_the_card_says_why() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_with_every_conversation_kept_is_refused_for_that_and_the_card_says_how_many() {
+    let served = Served::start().await;
+    let (host, chat, mut tab) = parent(&served).await;
+    while served.run.hosts().await.len() < cm_proto::MAX_CHAT_HOSTS {
+        served.run.host().await;
+    }
+    served
+        .run
+        .say(&host, &[start_request("s-9", fix_ci(false))]);
+    card_ask(&mut tab, "request-s-9", "pending").await;
+    let app = std::sync::Arc::clone(&served.app);
+    let command = json!({"chat": chat, "key": "a9", "action": answer("request-s-9", true)});
+    let pressed = tokio::spawn(async move {
+        app.call::<cm_proto::method::ChatCommandSend>(serde_json::from_value(command).unwrap())
+            .await
+    });
+    let asked = sent(&served, &host, "notes_folder", 1).await;
+    let notes = format!(
+        "/home/claude1/.local/share/claude-manager/session-notes/{}",
+        chat.session
+    );
+    served.run.say(
+        &host,
+        &[json!({"type": "notes_folder", "requestId": asked[0]["requestId"], "path": notes})],
+    );
+    assert_eq!(pressed.await.unwrap().unwrap(), ChatCommandResult::Done);
+    let reply = answered(&served, &host, "s-9").await;
+    assert_eq!(reply["decision"], "deny");
+    assert_eq!(reply["answers"]["outcome"], "refused");
+    let said = reply["message"].as_str().unwrap();
+    assert!(
+        said.contains(&format!(
+            "at most {}, ended ones whose tab is still open included",
+            cm_proto::MAX_CHAT_HOSTS
+        )),
+        "{said}"
+    );
+    assert!(!said.contains("folder"), "not its folder: {said}");
+    assert_eq!(served.run.hosts().await.len(), cm_proto::MAX_CHAT_HOSTS);
+    took(&served, &host, &reply);
+    let ask = card_ask(&mut tab, "request-s-9", "answered").await;
+    assert_eq!(ask["refusal"], "chatLimit");
+    assert_eq!(ask["limit"], cm_proto::MAX_CHAT_HOSTS);
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn claude_lists_its_sub_sessions_and_a_message_goes_to_one_from_the_parent() {
     let served = Served::start().await;
     let (host, chat, mut tab) = parent(&served).await;

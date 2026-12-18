@@ -4,7 +4,7 @@
   z-index: var(--z-modal);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: calc(24px + var(--window-top) + var(--top-bar)) 24px 24px;
   background: var(--color-scrim);
 }
 
@@ -23,7 +23,7 @@
   --button-edge: transparent;
   --button-shadow: none;
   width: min(100%, 440px);
-  max-height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px - var(--window-top) - var(--top-bar));
   overflow: auto;
   border-radius: var(--radius-sheet);
   color: var(--color-text);
@@ -98,4 +98,31 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 10px;
+}
+
+.modal[data-fixed-actions] {
+  display: flex;
+  overflow: hidden;
+}
+
+.modal[data-fixed-actions] .dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.modal[data-fixed-actions] :is(.icon, .title, .actions) {
+  flex: none;
+}
+
+.modal[data-fixed-actions] .message {
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-height: 560px) {
+  .modal[data-fixed-actions] .icon {
+    display: none;
+  }
 }

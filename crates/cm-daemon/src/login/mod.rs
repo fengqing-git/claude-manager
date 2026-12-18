@@ -19,13 +19,14 @@ mod urls;
 pub(crate) use urls::{has_listener_redirect, is_authorization, is_manual_sign_in};
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use cm_model::{InstanceId, LoginRequestId, Profile, SessionId};
+use cm_platform::AppLaunch;
 use cm_proto::{Event, LoginFinished, LoginOutcome, LoginRequest};
 use jiff::Timestamp;
+use tokio::sync::watch;
 use url::Url;
 
 use crate::errors::Chain;
@@ -44,7 +45,7 @@ pub(crate) struct Logins {
     /// The app to bring up when no window of it listens.
     app_id: &'static str,
     open_app: AppOpener,
-    gui_clients: AtomicUsize,
+    gui_clients: watch::Sender<usize>,
     state: Mutex<State>,
     myself: Weak<Logins>,
 }
@@ -76,7 +77,7 @@ impl Logins {
             events,
             app_id: profile.app_id(),
             open_app,
-            gui_clients: AtomicUsize::new(0),
+            gui_clients: watch::Sender::new(0),
             state: Mutex::new(State::default()),
             myself: myself.clone(),
         })
@@ -172,8 +173,33 @@ impl Logins {
     /// Opens the app when no window of it listens to events, so it can show what one of them
     /// would have.
     pub(crate) fn bring_up_app_unless_watched(&self) {
-        if self.gui_clients.load(Ordering::Acquire) == 0 {
+        if *self.gui_clients.borrow() == 0 {
             self.bring_up_app();
+        }
+    }
+
+    /// How many windows of the app listen to events.
+    pub(crate) fn listening(&self) -> watch::Receiver<usize> {
+        self.gui_clients.subscribe()
+    }
+
+    /// Opens the app for a small window alone: its main window stays away, and so does the
+    /// focus. Whether the app could be opened.
+    pub(crate) async fn open_app_in_background(&self) -> bool {
+        let app_id = self.app_id;
+        let open_app = Arc::clone(&self.open_app);
+        let opened =
+            tokio::task::spawn_blocking(move || open_app(app_id, AppLaunch::InBackground)).await;
+        match opened {
+            Ok(Ok(())) => {
+                tracing::info!("opened the app out of the way, as no window of it listened");
+                true
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(error = %Chain(&error), "could not open the app out of the way");
+                false
+            }
+            Err(_) => false,
         }
     }
 
@@ -278,7 +304,7 @@ impl Logins {
 
     /// Counts a window of the app that listens to events until the guard drops.
     pub(crate) fn gui_client(self: &Arc<Self>) -> GuiClient {
-        self.gui_clients.fetch_add(1, Ordering::AcqRel);
+        self.gui_clients.send_modify(|count| *count += 1);
         GuiClient {
             logins: Arc::clone(self),
         }
@@ -314,7 +340,7 @@ impl Logins {
     fn bring_up_app(&self) {
         let app_id = self.app_id;
         let open_app = Arc::clone(&self.open_app);
-        tokio::task::spawn_blocking(move || match open_app(app_id) {
+        tokio::task::spawn_blocking(move || match open_app(app_id, AppLaunch::InFront) {
             Ok(()) => tracing::info!("opened the app, as no window of it listened"),
             Err(error) => {
                 tracing::info!(error = %Chain(&error), "could not open the app");
@@ -335,7 +361,7 @@ pub(crate) struct GuiClient {
 
 impl Drop for GuiClient {
     fn drop(&mut self) {
-        self.logins.gui_clients.fetch_sub(1, Ordering::AcqRel);
+        self.logins.gui_clients.send_modify(|count| *count -= 1);
     }
 }
 
@@ -346,7 +372,7 @@ mod tests {
     fn logins() -> (Arc<Logins>, tokio::sync::broadcast::Receiver<Event>) {
         let events = EventBus::new();
         let receiver = events.subscribe();
-        let logins = Logins::new(events, Profile::Dev, Arc::new(|_| Ok(())));
+        let logins = Logins::new(events, Profile::Dev, Arc::new(|_, _| Ok(())));
         (logins, receiver)
     }
 

@@ -73,7 +73,7 @@ dependencies = [
  "age-core",
  "base64 0.21.7",
  "bech32",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "cookie-factory",
  "hmac 0.12.1",
  "i18n-embed",
@@ -97,7 +97,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2bf6a89c984ca9d850913ece2da39e1d200563b0a94b002b253beee4c5acf99"
 dependencies = [
  "base64 0.21.7",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "cookie-factory",
  "hkdf 0.12.4",
  "io_tee",
@@ -290,7 +290,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
 dependencies = [
  "base64ct",
- "blake2 0.11.0",
+ "blake2",
  "cpufeatures 0.3.1",
  "password-hash",
 ]
@@ -623,15 +623,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "blake2"
-version = "0.10.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
-dependencies = [
- "digest 0.10.7",
 ]
 
 [[package]]
@@ -1006,6 +997,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "chacha20poly1305"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+dependencies = [
+ "aead 0.6.1",
+ "chacha20 0.10.2",
+ "cipher 0.5.2",
+ "poly1305 0.9.1",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1102,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "cm-api-gen"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "anyhow",
  "clap",
@@ -1119,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "cm-chat-proto",
@@ -1134,7 +1137,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat-proto"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "jiff",
  "pretty_assertions",
@@ -1148,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat-screen"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "regex",
@@ -1160,7 +1163,7 @@ dependencies = [
 
 [[package]]
 name = "cm-cli"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1196,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "cm-client"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1214,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "cm-conversations"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "cm-chat",
  "cm-chat-proto",
@@ -1231,7 +1234,7 @@ dependencies = [
 
 [[package]]
 name = "cm-crew-news"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "pretty_assertions",
  "proptest",
@@ -1241,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "cm-daemon"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1319,7 +1322,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -1371,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop-display"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "calloop",
  "cm-desktop-wire",
@@ -1390,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop-wire"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "lz4_flex",
  "proptest",
@@ -1401,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "cm-gitguard"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "cm-model",
  "cm-platform",
@@ -1420,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "cm-guest"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1441,7 +1444,7 @@ dependencies = [
 
 [[package]]
 name = "cm-guest-bridge"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "bytes",
  "cm-conversations",
@@ -1459,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "cm-hostctl"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -1489,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "cm-instance"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1528,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "cm-model"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "idna",
  "jiff",
@@ -1545,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "cm-netstack"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1568,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "cm-patch"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "icu_normalizer",
  "libc",
@@ -1584,7 +1587,7 @@ dependencies = [
 
 [[package]]
 name = "cm-platform"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "block2",
  "cm-model",
@@ -1613,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "cm-plugin-channel"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1628,7 +1631,7 @@ dependencies = [
 
 [[package]]
 name = "cm-plugin-cli"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "clap",
  "pretty_assertions",
@@ -1645,7 +1648,7 @@ dependencies = [
 
 [[package]]
 name = "cm-plugin-host"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "clap",
  "cm-plugin-channel",
@@ -1668,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "cm-proto"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "bytes",
  "cm-chat-proto",
@@ -1687,7 +1690,7 @@ dependencies = [
 
 [[package]]
 name = "cm-proxy-link"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "cm-model",
@@ -1700,10 +1703,10 @@ dependencies = [
 
 [[package]]
 name = "cm-remote"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
- "chacha20poly1305",
+ "chacha20poly1305 0.10.1",
  "cm-chat-proto",
  "curve25519-dalek 4.1.3",
  "getrandom 0.4.3",
@@ -1719,7 +1722,7 @@ dependencies = [
 
 [[package]]
 name = "cm-runtime-service"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "base64 0.23.1",
  "cm-model",
@@ -1739,7 +1742,7 @@ dependencies = [
 
 [[package]]
 name = "cm-ssh"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1766,7 +1769,7 @@ dependencies = [
 
 [[package]]
 name = "cm-store"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "cm-model",
  "getrandom 0.4.3",
@@ -1783,7 +1786,7 @@ dependencies = [
 
 [[package]]
 name = "cm-virtiofs"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "cm-conversations",
  "libc",
@@ -1797,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "cm-vm"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1834,7 +1837,7 @@ dependencies = [
 
 [[package]]
 name = "cm-vmhelper"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "cm-conversations",
  "cm-model",
@@ -1942,9 +1945,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "time",
  "version_check",
@@ -2322,9 +2325,9 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto-bigint"
-version = "0.7.5"
+version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a52aa3fcda4e6302a9f48734f234d35d4721b96f8fe07d073f07ce9df4f0271"
+checksum = "d811ea23fdfbcce2e2d5132344d471abdb8f901ac496a0893a3df92e70525e52"
 dependencies = [
  "cpubits",
  "ctutils",
@@ -2408,9 +2411,9 @@ dependencies = [
 
 [[package]]
 name = "ctutils"
-version = "0.4.3"
+version = "0.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03bb0e1cc970d482d121d9a1744999169b69a07470b3d644a7894e53fcaf4574"
+checksum = "38d28fb6aa7dd680b3ffd1a3e64e115c177bdba63c0ae7f9cd48129ff05c4fa0"
 dependencies = [
  "cmov",
  "subtle",
@@ -2433,9 +2436,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -2788,9 +2791,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der",
  "digest 0.11.3",
@@ -2817,7 +2820,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "ed25519",
  "rand_core 0.10.1",
  "serde",
@@ -2835,9 +2838,9 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "elliptic-curve"
-version = "0.14.1"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d65aa39b3a5c1c9c1b745c9a019234bb7a21b77abcb4f4d266d706e2d577d65"
+checksum = "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
 dependencies = [
  "base16ct",
  "crypto-bigint",
@@ -3238,9 +3241,9 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -5657,9 +5660,9 @@ dependencies = [
 
 [[package]]
 name = "p521"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ad64cc32c2dc466317c12ee5853e61f159f9eab1fe7efade0395dc2e7b43449"
+checksum = "8e6634cd83c1e13e476d1ffefb06c9c070ec60c3f556cd6f5191fe495759dc08"
 dependencies = [
  "base16ct",
  "ecdsa",
@@ -5671,9 +5674,9 @@ dependencies = [
 
 [[package]]
 name = "pageant"
-version = "0.2.4"
+version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0786409b5aaa884655c9b4065681db0835db0cc185a6fb19fb17a5d38656866"
+checksum = "e0bc922d9aa8cfcf598de27b3c6122cb2eeda9d6fe71527a22ebcb7f633540ff"
 dependencies = [
  "base16ct",
  "byteorder",
@@ -6746,7 +6749,7 @@ dependencies = [
  "cipher 0.5.2",
  "crypto-bigint",
  "ctr",
- "curve25519-dalek 5.0.0",
+ "curve25519-dalek 5.1.0",
  "data-encoding",
  "delegate",
  "der",
@@ -6911,9 +6914,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.45"
+version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d41d731c7d2f962d1ccc364cec258de3c0e93b38c2fb3ba97ac74513048d634"
+checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
@@ -6974,9 +6977,9 @@ checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 
 [[package]]
 name = "rustls-webpki"
-version = "0.103.15"
+version = "0.103.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2"
+checksum = "4443b1b6d39d7c663139942cc4558262562d2c84123bb6282ef177009ca8b281"
 dependencies = [
  "aws-lc-rs",
  "ring",
@@ -7265,9 +7268,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -7594,14 +7597,14 @@ dependencies = [
 
 [[package]]
 name = "snow"
-version = "0.10.0"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "599b506ccc4aff8cf7844bc42cf783009a434c1e26c964432560fb6d6ad02d82"
+checksum = "dd7f01aca7063954ab1efe91709da064b8f069ca38324e163472b29c6a2ea445"
 dependencies = [
- "blake2 0.10.6",
- "chacha20poly1305",
- "curve25519-dalek 4.1.3",
- "getrandom 0.3.4",
+ "blake2",
+ "chacha20poly1305 0.11.0",
+ "curve25519-dalek 5.1.0",
+ "getrandom 0.4.3",
  "rustc_version",
  "subtle",
 ]
@@ -9006,9 +9009,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -9723,9 +9726,9 @@ dependencies = [
 
 [[package]]
 name = "webpki-root-certs"
-version = "1.0.9"
+version = "1.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b96554aa2acc8ccdb7e1c9a58a7a68dd5d13bccc69cd124cb09406db612a1c9b"
+checksum = "58ec80e73fd8baf57bf0d9615554c75348bda990d6d5bbeab964dd068319fecb"
 dependencies = [
  "rustls-pki-types",
 ]
@@ -10643,18 +10646,18 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zstd"
-version = "0.14.0"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf06bd8162af0734b344780deb55b42a2429ae430870d13fcc12f238e880fe6e"
+checksum = "db3ae9bf90af6e40197bef767eeefc46ad6397420fe873830bd85e5fbbfb3c70"
 dependencies = [
  "zstd-safe",
 ]
 
 [[package]]
 name = "zstd-safe"
-version = "8.0.0"
+version = "8.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae42c0555055784c70058d19ba8e275528e8a99a706684868ace5da4e716a4ab"
+checksum = "ded520f16b29e1a9b771c722221b2b0a0398c2316d9bb3c42b458a5414d7434b"
 dependencies = [
  "zstd-sys",
 ]

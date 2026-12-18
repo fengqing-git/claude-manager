@@ -19,6 +19,7 @@ const DENIED: &[&str] = &[
 const UNAVAILABLE: &[&str] = &[
     "unavailable",
     "busy",
+    "chat_limit_reached",
     "cancelled",
     "disconnected",
     "incompatible_version",
@@ -143,6 +144,7 @@ mod tests {
             (DaemonCode::InstanceNotRunning, ErrorCode::Unavailable),
             (DaemonCode::KeychainDenied, ErrorCode::Denied),
             (DaemonCode::FolderNotTrusted, ErrorCode::Denied),
+            (DaemonCode::ChatLimitReached, ErrorCode::Unavailable),
             (DaemonCode::Internal, ErrorCode::Internal),
             (DaemonCode::InvalidRequest, ErrorCode::Invalid),
         ];

@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use cm_plugin_channel::official::windows::FLOATING_PERMISSION;
 use cm_proto::{ApiError, PluginKind};
 
 use super::checks::{self, Here, account_text};
@@ -16,6 +17,7 @@ use super::service::{Installer, start_failed};
 use super::state::Record;
 use crate::app_store::PackageDocument;
 use crate::auth::signed::Signed;
+use crate::plugins::SignedFile;
 use crate::plugins::account::AccountText;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,8 +57,15 @@ impl Installer {
         let program = if loaded.document.native {
             let path = runnable(&loaded.manifest, self.here.target)
                 .ok_or_else(|| start_failed("no program for this computer"))?;
+            let listed = loaded.document.files.iter().find(|file| file.path == path);
+            let listed =
+                listed.ok_or_else(|| start_failed("its signed document lists no such program"))?;
             Program::Native {
-                executable: folder.join(path),
+                executable: folder.join(&path),
+                signed: SignedFile {
+                    size: listed.size,
+                    sha256: listed.sha256.clone(),
+                },
             }
         } else {
             Program::Wasm {
@@ -81,6 +90,11 @@ impl Installer {
             accounts,
             data: self.layout.data(&record.id),
             pages: loaded.manifest.page_ids(),
+            floating: if may_float(&loaded.document) {
+                loaded.manifest.floating_pages()
+            } else {
+                Vec::new()
+            },
             account_text: loaded.account_text.clone(),
         })
     }
@@ -102,6 +116,15 @@ impl Installer {
         self.follow_status(&record.id);
         started
     }
+}
+
+/// Whether the plugin may show its pages above all other windows. Without the permission, a
+/// page that would float is an ordinary one.
+pub(crate) fn may_float(document: &PackageDocument) -> bool {
+    document
+        .permissions
+        .iter()
+        .any(|listed| listed == FLOATING_PERMISSION)
 }
 
 /// The document's permissions and those it implies: `storage` always, `network` with hosts,

@@ -1,19 +1,14 @@
-//! Windows: where the focus is, and showing the capsule on top without activating it. tao makes
-//! a window that may not take the focus `WS_EX_NOACTIVATE`, but Tauri's `show` still activates
-//! it. Coordinates are physical pixels of the virtual screen (the app is per-monitor aware).
+//! Windows: where the focus is, in physical pixels of the virtual screen (the app is
+//! per-monitor aware).
 #![allow(unsafe_code)]
 
-use tauri::WebviewWindow;
-use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetCursorPos, GetForegroundWindow, HWND_TOPMOST, IsIconic, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetWindowPos, ShowWindow,
-};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, IsIconic};
 
-use super::place::{Point, Rect};
+use crate::on_top::geometry::{Point, Rect};
 
 /// The desktop's own windows: clicking the wallpaper makes them the foreground, and they span
 /// every monitor, so they say nothing of which one has the focus.
@@ -51,50 +46,6 @@ pub(super) fn focus_point() -> Option<Point> {
         height: f64::from(bounds.bottom - bounds.top),
     };
     Some(monitor.centre())
-}
-
-/// Where the pointer is. Any thread.
-pub(super) fn pointer() -> Option<Point> {
-    let mut point = POINT { x: 0, y: 0 };
-    // SAFETY: a valid out pointer.
-    if unsafe { GetCursorPos(&mut point) } == 0 {
-        return None;
-    }
-    Some(Point {
-        x: f64::from(point.x),
-        y: f64::from(point.y),
-    })
-}
-
-/// On the main thread: the window at `frame`, topmost, shown without activating it. Moving it
-/// onto a monitor of another scale makes tao resize it for that scale, so the frame is set
-/// again once it is there, and once more after showing in case the move waited for that.
-pub(super) fn show_at(window: &WebviewWindow, frame: Rect) {
-    let Ok(handle) = window.hwnd() else {
-        return;
-    };
-    let hwnd = handle.0;
-    let place = || {
-        // SAFETY: this window's handle, alive while `window` is; nothing here activates it.
-        unsafe {
-            SetWindowPos(
-                hwnd,
-                HWND_TOPMOST,
-                frame.x as i32,
-                frame.y as i32,
-                frame.width as i32,
-                frame.height as i32,
-                SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-            );
-        }
-    };
-    place();
-    place();
-    // SAFETY: as above.
-    unsafe {
-        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    }
-    place();
 }
 
 fn is_desktop(window: HWND) -> bool {

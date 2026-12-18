@@ -69,6 +69,19 @@ The relaxation applies only when the drive letter maps to a volume device rather
 
 A fix4 attempt can leave the service registered. Remove it from an elevated PowerShell before installing fix5, so the update path does not depend on the fix4 uninstaller: `sc.exe stop ClaudeManagerRuntime` and `sc.exe delete ClaudeManagerRuntime`. Neither command touches account data.
 
+## 執行服務失敗後自動重新啟動
+
+`cm-runtime-service.exe --install` 在啟動服務之前替 `ClaudeManagerRuntime` 設好失敗後的動作（`SERVICE_CONFIG_FAILURE_ACTIONS`）：第一次失敗 5 秒後重新啟動，第二次 30 秒後，之後每次 5 分鐘後；一天沒有失敗就從第一次算起（`crates/cm-runtime-service/src/service_policy.rs`）。全新安裝、完整更新與增量更新都經 `install-runtime.ps1` 執行 `--install`，所以都會設上；以前裝的版本在更新到這一版時補上。
+
+- 同時打開「非當機的失敗也算」（`SERVICE_CONFIG_FAILURE_ACTIONS_FLAG`）。服務自己遇到錯誤時是回報 `SERVICE_STOPPED` 加錯誤碼 1066（服務碼 1）後結束，不是當掉；沒有這個旗標，這種停止不會重新啟動。
+- 有人要求的停止（`sc.exe stop`、`--uninstall`、關機）回報的錯誤碼是 0，不會被重新啟動。
+- QEMU 都在服務的 Job 裡（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），服務一結束就跟著結束，所以第一次不必等久。之後拉長，是因為每次啟動都要重算整個簽署版本的 SHA-256，一直起不來的服務不該不停地讀磁碟。
+- Windows 拒絕這個設定時，`--install` 只在 `runtime-install.log` 寫一行，安裝照常完成。
+- `--uninstall`（更新、修復與移除都會用）遇到服務正在啟動（開機時，或失敗後重新啟動）時，先等它啟動完再停，最多 180 秒。以前這時 Windows 不收停止的要求（錯誤 1061），更新就失敗。
+- 查看：`sc.exe qfailure ClaudeManagerRuntime`、`sc.exe qfailureflag ClaudeManagerRuntime`。
+
+App 連不上服務（`\\.\pipe\claude-manager-runtime-v1` 不存在，os error 2）時不會自己去啟動服務：服務用的是 Windows 預設的安全描述元，登入的使用者只能查詢、不能啟動，而 daemon 不以系統管理員身分執行。要讓它能啟動，就得放寬一個以 LocalSystem 執行的服務的權限；上面的設定已經涵蓋當掉和出錯停止，剩下的只有系統管理員刻意停掉的情形，App 不該蓋過這個決定。
+
 ## Terminal commands on Windows
 
 Until `cm-windows-20261017-fix5`, the Windows terminal-command functions were stubs and the daemon looked for `cm` instead of `cm.exe`, so onboarding failed with "the cm program next to the background service is missing". From `cm-windows-20261017-fix6`, each command (`cm.exe` or `claude-manager.exe`, plus `claudeN.exe` per account) is a byte-for-byte copy of the installed `cm.exe` in `%USERPROFILE%\.local\bin`, written through a temporary file so it inherits the folder's ACL. A file is Claude Manager's when it is identical to the installed program, or `Stale` when it contains `cm_platform::COMMAND_MARKER`, which every `cm.exe` embeds; anything else, every reparse point, and the installed program itself are never replaced or removed. A stale copy that is running is renamed aside before its replacement is moved in, and leftovers are removed the next time the folder is prepared. The daemon refreshes the copies at startup, so they follow app updates.

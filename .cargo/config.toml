@@ -3,3 +3,9 @@
 # are the same bytes: `account_archive::cipher_tests` checks the cipher against OpenSSL's.
 [target.aarch64-apple-darwin]
 rustflags = ["--cfg", "chacha20_force_neon"]
+
+# Unoptimized, the daemon's `dispatch::run` keeps a stack slot for each of its branches: a request
+# alone takes about 1.6 MiB of the 2 MiB a thread has by default, and a crew request overflows it.
+# Tests serve requests on threads of their own; the daemon's runtime gets as much in such builds.
+[env]
+RUST_MIN_STACK = "8388608"

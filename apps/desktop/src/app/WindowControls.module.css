@@ -1,6 +1,7 @@
 /*
- * Windows 11's caption buttons: 46×32 each, flush with the window's top right edge, above
- * everything but notifications, so a dialog never hides them.
+ * Windows 11's caption buttons: 46×32 each, or as tall as the strip of a linked window, flush
+ * with the window's top right edge, above everything but notifications, so a dialog never
+ * hides them.
  */
 .controls {
   position: fixed;
@@ -15,7 +16,7 @@
   align-items: center;
   justify-content: center;
   width: 46px;
-  height: 32px;
+  height: max(32px, var(--window-top));
   padding: 0;
   border: 0;
   border-radius: 0;

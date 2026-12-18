@@ -58,6 +58,16 @@ pub(super) async fn places(
     suggested: Option<String>,
     linux_home: String,
 ) -> Result<Places, ApiError> {
+    // The account's folders are another computer's then: only Linux's own can be chosen here.
+    if link.is_remote() {
+        return Ok(Places {
+            account: account_name(link, instance).await,
+            start: None,
+            computer: Vec::new(),
+            shared: Vec::new(),
+            linux_home,
+        });
+    }
     // Without the daemon (the development socket) this computer's places still work.
     let folders = link
         .call_typed::<FolderList>(())
@@ -77,17 +87,7 @@ pub(super) async fn places(
         })
         .collect();
     shared.sort_by_key(|place| place.name.to_lowercase());
-    let account = link
-        .call_typed::<InstanceList>(())
-        .await
-        .ok()
-        .and_then(|views| {
-            views
-                .into_iter()
-                .find(|view| view.instance.id == instance)
-                .map(|view| view.instance.name.to_string())
-        })
-        .unwrap_or_default();
+    let account = account_name(link, instance).await;
     let shares = Shares::of(link, instance).await;
     let known = known_folders(app);
     let (computer, start) = tokio::task::spawn_blocking(move || {
@@ -103,6 +103,19 @@ pub(super) async fn places(
         shared,
         linux_home,
     })
+}
+
+async fn account_name(link: &DaemonLink, instance: InstanceId) -> String {
+    link.call_typed::<InstanceList>(())
+        .await
+        .ok()
+        .and_then(|views| {
+            views
+                .into_iter()
+                .find(|view| view.instance.id == instance)
+                .map(|view| view.instance.name.to_string())
+        })
+        .unwrap_or_default()
 }
 
 /// Claude Desktop's suggestion, if it is a folder of this computer the account shares.

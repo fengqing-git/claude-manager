@@ -2,7 +2,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: calc(100vh - var(--window-top));
+  padding-top: var(--top-bar);
   background: var(--color-window);
   -webkit-backdrop-filter: var(--blur-window);
   backdrop-filter: var(--blur-window);

@@ -4,8 +4,9 @@ import { encodeFrame } from './harness/frameEncoder';
 import type { DesktopHost } from './host';
 import type { InputMessage } from './protocol';
 import type { Layer, Renderer } from './renderer';
+import type { MountedSession } from './session/sessionSlot';
 
-function setup(topInset = 0) {
+function setup(topInset = 0, show?: MountedSession['show']) {
   const canvas = document.createElement('canvas');
   const field = document.createElement('textarea');
   canvas.tabIndex = -1;
@@ -39,16 +40,27 @@ function setup(topInset = 0) {
       browse: vi.fn(async () => null),
       answer: vi.fn(async () => {}),
     },
+    endSession: vi.fn(async () => {}),
   };
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const titleBar = document.createElement('div');
   titleBar.hidden = true;
-  document.body.append(titleBar);
-  const started = startDesktopWindow({ host, canvas, field, titleBar });
+  const session = document.createElement('div');
+  session.hidden = true;
+  document.body.append(titleBar, session);
+  const started = startDesktopWindow({
+    host,
+    canvas,
+    field,
+    titleBar,
+    session,
+    loadSession: async () => () => ({ show: show ?? (() => {}) }),
+  });
   return {
     canvas,
     field,
     titleBar,
+    session,
     host,
     calls,
     started,
@@ -90,6 +102,19 @@ describe('startDesktopWindow', () => {
       paintSerial: null,
     });
     expect(desktop.surfaces.get(1)?.geometry).toMatchObject({ width: 4, height: 4 });
+  });
+
+  it('says whose computer a linked window shows before it draws any of it', async () => {
+    const show = vi.fn();
+    const { session, send, answer, started } = setup(0, show);
+    const linked = { type: 'linked', label: 'Ada', language: 'en', platform: 'macos' };
+    send(linked);
+    answer();
+    await started;
+    expect(session.hidden).toBe(false);
+    expect(session.dataset.bar).toBe('linked');
+    await flush();
+    expect(show.mock.calls).toEqual([[linked]]);
   });
 
   it('pastes from the Edit menu through the shell, once', async () => {
@@ -275,6 +300,17 @@ describe('the title strip', () => {
       [0, 28],
       [28, undefined],
     ]);
+  });
+
+  it('leaves room for the traffic lights only where they are', async () => {
+    const room = () => document.documentElement.style.getPropertyValue('--window-buttons');
+    const { desktop } = windowWithPixels(28);
+    expect(room()).toBe('78px');
+    // Full screen with the app's bar: a strip without them.
+    desktop.handle({ type: 'inset', topInset: 28, hasButtons: false });
+    expect(room()).toBe('0px');
+    desktop.handle({ type: 'inset', topInset: 28, hasButtons: true });
+    expect(room()).toBe('78px');
   });
 
   it('ignores an inset it cannot trust', async () => {

@@ -1,8 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "plugin-window",
-  "description": "A plugin's page in a window of its own: the app's page there frames it, asks for the frame's one-time address, hears its own plugin's messages, colours and language, and sends the page's messages to its own plugin. Which plugin and page is the shell's, kept from when the main window opened it. The page gets no event, window or daemon permission; the plugin's page itself, in its frame, gets nothing.",
+  "description": "A plugin's page in a window of its own: the app's page there frames it, asks for the frame's one-time address, hears its own plugin's messages, colours and language and who else operates this computer, sends the page's messages to its own plugin, and ends that session from the app's bar above the page; a floating window's also says when it has painted, moves by its strip and closes. Which plugin and page is the shell's, kept from when the main window opened it. The page gets no event, window or daemon permission; the plugin's page itself, in its frame, gets nothing.",
   "local": true,
   "windows": ["plugin-*"],
-  "permissions": ["allow-plugin-frame-url", "allow-plugin-window-feed", "allow-plugin-window-call"]
+  "permissions": [
+    "allow-plugin-frame-url",
+    "allow-plugin-window-feed",
+    "allow-plugin-window-call",
+    "allow-plugin-window-ready",
+    "allow-plugin-window-drag",
+    "allow-plugin-window-close",
+    "allow-plugin-window-end-grant"
+  ]
 }

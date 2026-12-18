@@ -6,24 +6,38 @@
   --_duration: calc(var(--duration-panel) * var(--motion-scale));
   position: relative;
   display: flex;
-  height: 100vh;
+  height: calc(100vh - var(--window-top));
   background: var(--color-sidebar);
   -webkit-backdrop-filter: var(--blur-sidebar);
   backdrop-filter: var(--blur-sidebar);
-  /* The page's top-left room eases in and out with the sidebar (a registered length). */
-  transition: --leading-reserve var(--_duration) var(--ease);
+  /*
+   * The page's top-left room eases in and out with the sidebar, and both sides' with a bar along
+   * the top (registered lengths).
+   */
+  transition:
+    --leading-reserve var(--_duration) var(--ease),
+    --caption-width var(--_duration) var(--ease);
 }
 
 /*
  * Hidden: the page's header line starts after the window buttons (x = 20 to 80) and the
- * toggle beside them, as in Notes; on Windows, after the toggle alone.
+ * toggle beside them, as in Notes; after the toggle alone where the buttons lie elsewhere, on
+ * Windows and in a linked window.
  */
 .window[data-sidebar-hidden] {
   --leading-reserve: 112px;
 }
 
-:global(:root[data-platform="windows"]) .window[data-sidebar-hidden] {
+:global(:root[data-platform="windows"]) .window[data-sidebar-hidden],
+:global(:root[data-linked]) .window[data-sidebar-hidden] {
   --leading-reserve: 36px;
+}
+
+/* Under a bar along the top, the page starts below the window buttons' line and is clear of them. */
+:global(:root[data-top-bar]) .window,
+:global(:root[data-top-bar]) .window[data-sidebar-hidden] {
+  --leading-reserve: 0px;
+  --caption-width: 0px;
 }
 
 .column {
@@ -31,16 +45,19 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: var(--window-inset);
+  padding: calc(var(--window-inset) + var(--top-bar)) var(--window-inset) var(--window-inset);
   background: var(--color-content);
   /* Where the two materials meet: a hairline, as on macOS. */
   box-shadow: inset 0.5px 0 0 var(--color-content-edge);
+  transition: padding-top var(--_duration) var(--ease);
 }
 
 /* At the window's own edge there is nothing to meet; the line goes once the sidebar has. */
 .window[data-sidebar-hidden] .column {
   box-shadow: inset 0.5px 0 0 transparent;
-  transition: box-shadow 0s linear var(--_duration);
+  transition:
+    padding-top var(--_duration) var(--ease),
+    box-shadow 0s linear var(--_duration);
 }
 
 .main {
@@ -52,8 +69,9 @@
 }
 
 /*
- * The toggle that shows the sidebar again, on the window buttons' line right after them, or
- * at the window's top left on Windows. It fades in once the sidebar has mostly slid away.
+ * The toggle that shows the sidebar again, on the window buttons' line right after them, or at
+ * the page's top left where they lie elsewhere. It fades in once the sidebar has mostly slid
+ * away.
  */
 .showToggle {
   position: absolute;
@@ -77,6 +95,7 @@
     visibility 0s;
 }
 
-:global(:root[data-platform="windows"]) .showToggle {
+:global(:root[data-platform="windows"]) .showToggle,
+:global(:root[data-linked]) .showToggle {
   left: 12px;
 }

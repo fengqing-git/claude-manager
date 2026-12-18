@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use cm_proto::{
-    ApiError, ErrorCode, PluginBlock, PluginBlockAction, PluginLogLevel, PluginLogLine,
+    ApiError, ErrorCode, PluginBlock, PluginBlockAction, PluginGrantEnd, PluginLogLevel,
+    PluginLogLine,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -292,6 +293,8 @@ pub(crate) struct FakeRunner {
     pub(crate) crashing: Mutex<HashSet<String>>,
     /// Starts wait for this when set, to test what happens meanwhile.
     pub(crate) hold: Mutex<Option<Arc<Notify>>>,
+    /// Why plugins were stopped, in order; `None` for everyone's sessions ending at once.
+    pub(crate) stops: Mutex<Vec<Option<PluginGrantEnd>>>,
 }
 
 impl FakeRunner {
@@ -332,10 +335,15 @@ impl Runner for FakeRunner {
         Ok(())
     }
 
-    async fn stop(&self, id: &str) {
+    async fn stop(&self, id: &str, why: PluginGrantEnd) {
+        guard(&self.stops).push(Some(why));
         if guard(&self.statuses).contains_key(id) {
             self.set(id, RunState::Stopped, 0);
         }
+    }
+
+    fn sign_out(&self) {
+        guard(&self.stops).push(None);
     }
 
     fn status(&self, id: &str) -> Option<RunStatus> {

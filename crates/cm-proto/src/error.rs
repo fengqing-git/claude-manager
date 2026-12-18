@@ -304,6 +304,9 @@ error_codes! {
     /// The speech recognition key is valid but the resource (`resource`) is not enabled for it
     /// (not granted or not activated in the console).
     VoiceResourceNotGranted = "voice_resource_not_granted",
+    /// As many of the person's conversations are kept as can be (`limit`), ended ones whose
+    /// tab is still open included: closing a tab ends its conversation and makes room.
+    ChatLimitReached = "chat_limit_reached",
 }
 
 impl fmt::Display for ErrorCode {

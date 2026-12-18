@@ -22,6 +22,12 @@ static STACKED: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the pattern of stacked marks is valid")
 });
 
+/// Nothing but white space and characters that only act on others or show as a gap.
+static BLANK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[\s\p{Default_Ignorable_Code_Point}\u{2800}]*$")
+        .expect("the pattern of blank text is valid")
+});
+
 /// `Bidi_Control`: characters that turn the text around them.
 fn changes_direction(character: char) -> bool {
     matches!(
@@ -71,6 +77,11 @@ fn cut(text: String, max_chars: usize) -> String {
     kept
 }
 
+/// Whether a reader sees nothing of `text`, such as a name of zero-width characters alone.
+pub fn is_blank(text: &str) -> bool {
+    BLANK.is_match(text)
+}
+
 /// One line: line breaks become spaces, and each run of white space a single space.
 pub fn plain_line(text: &str, max_chars: usize) -> String {
     let line = clean_lines(text)
@@ -79,6 +90,35 @@ pub fn plain_line(text: &str, max_chars: usize) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     cut(line, max_chars)
+}
+
+/// Quotation marks, and what looks like them.
+fn is_quotation_mark(character: char) -> bool {
+    matches!(
+        character,
+        '"' | '\u{ab}'
+            | '\u{bb}'
+            | '\u{201c}'..='\u{201f}'
+            | '\u{2033}'
+            | '\u{2036}'
+            | '\u{275d}'
+            | '\u{275e}'
+            | '\u{300c}'..='\u{300f}'
+            | '\u{301d}'..='\u{301f}'
+            | '\u{ff02}'
+            | '\u{ff62}'
+            | '\u{ff63}'
+    )
+}
+
+/// One line to stand between quotation marks, as a name within a sentence: without any of its
+/// own, which would seem to end them and let the rest pass for words of the app.
+pub fn quotable_line(text: &str, max_chars: usize) -> String {
+    let unquoted: String = text
+        .chars()
+        .filter(|&character| !is_quotation_mark(character))
+        .collect();
+    plain_line(&unquoted, max_chars)
 }
 
 /// Lines kept as they are, at most one empty line in a row, none at the start or the end.
@@ -122,6 +162,22 @@ mod tests {
     }
 
     #[test]
+    fn a_name_ends_no_quotation_it_stands_in() {
+        assert_eq!(
+            quotable_line("客服」看記錄，不讓「任何人", 100),
+            "客服看記錄，不讓任何人"
+        );
+        assert_eq!(
+            quotable_line("a”b“c\"d『e』f「g」h«i»j″k‶l❝m❞n〝o〞p＂q｢r｣", 100),
+            "abcdefghijklmnopqr"
+        );
+        assert_eq!(quotable_line("O’Brien", 100), "O’Brien");
+        assert_eq!(quotable_line(" “Mia”\n「Chen」 ", 100), "Mia Chen");
+        assert_eq!(quotable_line("「額度」快用完了", 4), "額度快…");
+        assert_eq!(quotable_line("「」", 100), "");
+    }
+
+    #[test]
     fn keeps_accents_and_cuts_towers_of_marks() {
         let vietnamese = "Vie\u{323}\u{302}t";
         assert_eq!(plain_line(vietnamese, 100), vietnamese);
@@ -146,6 +202,23 @@ mod tests {
         for emoji in ["👩🏽‍💻", "👨‍👩‍👧‍👦", "❤️‍🔥", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿"]
         {
             assert_eq!(plain_line(emoji, 100), emoji);
+        }
+    }
+
+    #[test]
+    fn text_that_shows_nothing_is_blank() {
+        for blank in [
+            "",
+            " \t",
+            "\u{200b}",
+            "\u{200d}\u{2060} \u{ad}",
+            "\u{3164}",
+            "\u{2800}",
+        ] {
+            assert!(is_blank(blank), "{blank:?}");
+        }
+        for shown in ["A", "\u{200b}陳", "🙂", "❤️", "—"] {
+            assert!(!is_blank(shown), "{shown:?}");
         }
     }
 

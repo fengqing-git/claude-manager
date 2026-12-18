@@ -12,10 +12,12 @@ const OPEN_ORDER: readonly PluginPlace[] = [
   'toolbar',
 ];
 
-/** The page "Open" shows of `plugin`, or null when it has none. */
+/** The page "Open" shows of `plugin`, or null when it has none the person can open. */
 export function mainPlacement(plugin: InstalledPlugin): PluginPlacement | null {
   for (const place of OPEN_ORDER) {
-    const found = plugin.placements.find((placement) => placement.place === place);
+    const found = plugin.placements.find(
+      (placement) => placement.place === place && !placement.floating,
+    );
     if (found) return found;
   }
   return null;
@@ -39,7 +41,8 @@ export function useShowPluginPage(): ShowPluginPage {
     (plugin: InstalledPlugin, placement: PluginPlacement) => {
       switch (placement.place) {
         case 'window':
-          void openPluginWindow(plugin, placement).catch(() => {});
+          // Its floating windows only the plugin opens.
+          if (!placement.floating) void openPluginWindow(plugin, placement).catch(() => {});
           break;
         case 'settings':
           void navigate({ to: '/settings/$section', params: { section: 'plugins' } });

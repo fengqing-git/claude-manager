@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import iconSource from '../installed/PluginIcon.tsx?raw';
+import iconSource from '../installed/PluginTile.tsx?raw';
 import { OtherText } from './OtherText';
 import textStyles from './OtherText.module.css?raw';
 import noticeStyles from './PluginNotice.module.css?raw';

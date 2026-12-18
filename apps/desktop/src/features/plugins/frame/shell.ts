@@ -14,8 +14,6 @@ export interface PluginWindowPage {
   page: string;
   /** The window's title, in the app's language. */
   title: string;
-  /** Asked for by an official native plugin; this version opens an ordinary window. */
-  floating?: boolean;
 }
 
 async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {

@@ -1,7 +1,8 @@
 //! The git guard in the background service (see docs/git-guard.md). It starts with the
 //! daemon, follows which shared folders an account may change and whether that account
 //! runs, turns what the guard does into notices, and answers `guard.list` and
-//! `guard.restore`.
+//! `guard.restore`. A change of shared folders reaches the guard before the accounts' Linux
+//! ([`read_for_sharing`]).
 
 mod notices;
 mod writers;
@@ -9,22 +10,32 @@ mod writers;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_gitguard::{Guard, GuardOptions, GuardedFolder, Item, ItemKind, ItemState, RestoreError};
+use cm_gitguard::{
+    Guard, GuardOptions, GuardedFolder, Item, ItemKind, ItemState, RestoreError, SHARING_DELAY,
+};
+use cm_model::Instance;
 use cm_platform::Paths;
 use cm_proto::{ApiError, ErrorCode, Event, GuardItem, GuardItemKind, GuardItemState, GuardTarget};
+use cm_store::FolderRecord;
 use tokio::sync::broadcast::error::RecvError;
 
 use self::notices::Notices;
+use self::writers::Writers;
 use crate::daemon::Daemon;
 use crate::errors::{Chain, internal};
 use crate::events::EventBus;
 
 /// How often held-back notices are announced and the folder list is checked anyway.
 const TICK: Duration = Duration::from_secs(10);
+/// How many times `read_for_sharing` reads and waits at most.
+const SHARING_ROUNDS: usize = 3;
 
 pub(crate) struct GitGuard {
     guard: Guard,
     notices: Arc<Notices>,
+    /// The folder list the guard has. Held from reading a list until the guard has it, so
+    /// lists reach the guard in the order they were read.
+    folders: tokio::sync::Mutex<Option<Vec<GuardedFolder>>>,
 }
 
 /// Starts the guard over the data folder. Without it, shared repositories are unguarded;
@@ -46,7 +57,11 @@ pub(crate) async fn start(
     })
     .await;
     match started {
-        Ok(Ok(guard)) => Some(Arc::new(GitGuard { guard, notices })),
+        Ok(Ok(guard)) => Some(Arc::new(GitGuard {
+            guard,
+            notices,
+            folders: tokio::sync::Mutex::new(None),
+        })),
         Ok(Err(error)) => {
             tracing::error!(error = %Chain(&error), "the git guard could not start; shared repositories are not guarded");
             None
@@ -66,24 +81,71 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     let daemon = Arc::clone(daemon);
     let mut events = daemon.events.subscribe();
     tokio::spawn(async move {
-        let mut last = None;
         let mut tick = tokio::time::interval(TICK);
         loop {
             tokio::select! {
                 () = daemon.shutdown.cancelled() => break,
                 _ = tick.tick() => {
                     guard.notices.flush();
-                    sync(&daemon, &guard, &mut last).await;
+                    sync(&daemon, &guard).await;
                 }
                 event = events.recv() => match event {
                     Ok(event) if !is_relevant(&event) => {}
                     Err(RecvError::Closed) => break,
                     // A relevant change, or events were missed.
-                    Ok(_) | Err(RecvError::Lagged(_)) => sync(&daemon, &guard, &mut last).await,
+                    Ok(_) | Err(RecvError::Lagged(_)) => sync(&daemon, &guard).await,
                 },
             }
         }
     });
+}
+
+/// The accounts and shared folders as they are now, to hand to the accounts' Linux. The guard
+/// gets them first, each folder with the running accounts that may change it, and this
+/// returns only once Linux may have them: a folder new to the guard counts what is in it until
+/// then as the user's, so Linux gets it a second later (`Guard::sharing_ready_at`). After
+/// waiting they are read again, as they may have changed meanwhile.
+pub(crate) async fn read_for_sharing(
+    daemon: &Daemon,
+) -> Result<(Vec<Instance>, Vec<FolderRecord>), ApiError> {
+    let read = || {
+        daemon
+            .store
+            .call(|store| Ok((store.list_instances()?, store.list_folders()?)))
+    };
+    let Some(guard) = daemon.guard.clone() else {
+        return read().await;
+    };
+    let mut round = 1;
+    loop {
+        let mut last = guard.folders.lock().await;
+        let (instances, records) = read().await?;
+        let found = writers::writers_in(daemon, &instances, &records);
+        let is_current = hand_over(&guard, &mut last, found).await;
+        drop(last);
+        let worker = Arc::clone(&guard);
+        let ready_at = tokio::task::spawn_blocking(move || {
+            if !is_current {
+                // Linux may get a folder the guard has not heard of; none may count as new.
+                worker.guard.take_no_folder_as_new();
+            }
+            worker.guard.sharing_ready_at()
+        })
+        .await;
+        match ready_at {
+            Ok(Some(at)) => tokio::time::sleep_until(at.into()).await,
+            Ok(None) => return Ok((instances, records)),
+            Err(error) => {
+                tracing::warn!(error = %Chain(&error), "could not ask the git guard when shared folders may be handed over");
+                tokio::time::sleep(SHARING_DELAY).await;
+            }
+        }
+        // Waited for what was read: the guard has it, so Linux may too.
+        if round == SHARING_ROUNDS {
+            return Ok((instances, records));
+        }
+        round += 1;
+    }
 }
 
 /// Stops the guard once the accounts are down. A folder an account could change until then
@@ -108,24 +170,42 @@ fn is_relevant(event: &Event) -> bool {
     )
 }
 
-async fn sync(daemon: &Daemon, guard: &Arc<GitGuard>, last: &mut Option<Vec<GuardedFolder>>) {
-    let found = match writers::guarded_folders(daemon).await {
-        Ok(found) => found,
+/// Reads who may change which shared folder and hands it to the guard when it changed.
+async fn sync(daemon: &Daemon, guard: &Arc<GitGuard>) {
+    let mut last = guard.folders.lock().await;
+    match writers::guarded_folders(daemon).await {
+        Ok(found) => {
+            hand_over(guard, &mut last, found).await;
+        }
         Err(error) => {
             tracing::warn!(code = %error.code, "could not tell the git guard which folders to guard");
-            return;
         }
-    };
+    }
+}
+
+/// Hands the guard a list read while `last` was held, unless it already has it; `false` when
+/// it may not have it.
+async fn hand_over(
+    guard: &Arc<GitGuard>,
+    last: &mut Option<Vec<GuardedFolder>>,
+    found: Writers,
+) -> bool {
     guard.notices.set_accounts(found.accounts);
     if last.as_ref() == Some(&found.folders) {
-        return;
+        return true;
     }
-    *last = Some(found.folders.clone());
-    let guard = Arc::clone(guard);
-    let folders = found.folders;
-    if let Err(error) = tokio::task::spawn_blocking(move || guard.guard.set_folders(folders)).await
-    {
-        tracing::warn!(error = %Chain(&error), "the git guard could not take the folder list");
+    let worker = Arc::clone(guard);
+    let folders = found.folders.clone();
+    match tokio::task::spawn_blocking(move || worker.guard.set_folders(folders)).await {
+        Ok(()) => {
+            *last = Some(found.folders);
+            true
+        }
+        Err(error) => {
+            tracing::warn!(error = %Chain(&error), "the git guard could not take the folder list");
+            *last = None;
+            false
+        }
     }
 }
 

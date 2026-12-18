@@ -48,7 +48,9 @@ export function chatHostHandlers(
         });
       }
       if (table.hosts.size >= MAX_CHAT_HOSTS) {
-        return runtime.fail('busy', 'as many chats are held as can be');
+        return runtime.fail('chat_limit_reached', 'as many chats are held as can be', {
+          limit: String(MAX_CHAT_HOSTS),
+        });
       }
       const host = newHost(entry.instance.id, cwd, checked(record), table.appVersion());
       table.hosts.set(host.id, host);

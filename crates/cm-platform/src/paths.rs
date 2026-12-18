@@ -175,6 +175,13 @@ impl Paths {
         self.run_dir().join("cm.sock")
     }
 
+    /// Where one granted session listens: `g` and the first six hexadecimal digits of its id. As
+    /// long as the socket's own name, so it fits in a socket address wherever that does.
+    pub fn grant_socket(&self, grant: uuid::Uuid) -> PathBuf {
+        let digits: String = grant.simple().to_string().chars().take(6).collect();
+        self.run_dir().join(format!("g{digits}"))
+    }
+
     /// Present while the daemon is inside a keychain call (see [`crate::KeychainWait`]).
     pub fn keychain_wait_file(&self) -> PathBuf {
         self.run_dir().join("keychain-wait")
@@ -183,6 +190,14 @@ impl Paths {
     /// Records of child processes, used to clean up after a crash.
     pub fn pids_dir(&self) -> PathBuf {
         self.run_dir().join("pids")
+    }
+
+    /// Where a plugin listens for one linked window: `w` and the first six hexadecimal digits
+    /// of `window`. As long as the socket's own name, so it fits in a socket address wherever
+    /// that does.
+    pub fn linked_window_socket(&self, window: uuid::Uuid) -> PathBuf {
+        let digits: String = window.simple().to_string().chars().take(6).collect();
+        self.run_dir().join(format!("w{digits}"))
     }
 
     /// Fails when the socket path does not fit in a Unix socket address.
@@ -311,6 +326,17 @@ mod tests {
         assert_eq!(paths.log_dir(), Path::new("/tmp/cm/logs"));
         assert_eq!(paths.cache_dir(), Path::new("/tmp/cm/cache"));
         assert_eq!(paths.state_db(), Path::new("/tmp/cm/state.db"));
+    }
+
+    #[test]
+    fn a_granted_session_listens_beside_the_daemon_under_no_longer_a_name() {
+        let paths = Paths::with_root(Profile::Prod, PathBuf::from("/tmp/cm"));
+        let grant = uuid::Uuid::from_u128(0x0b9c_2f5e_3c53_4f0e_9a3c_7d1f_0c6a_2b11);
+        assert_eq!(paths.grant_socket(grant), paths.run_dir().join("g0b9c2f"));
+        assert_eq!(
+            paths.grant_socket(grant).as_os_str().len(),
+            paths.socket().as_os_str().len()
+        );
     }
 
     #[test]

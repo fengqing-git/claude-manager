@@ -16,4 +16,9 @@ entry: string,
 /**
  * In the app's language.
  */
-title: string, };
+title: string, 
+/**
+ * It shows in a small window above all others, which only the plugin opens
+ * ([`crate::FloatingWindow`]).
+ */
+floating?: boolean, };

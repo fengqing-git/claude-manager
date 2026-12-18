@@ -33,7 +33,11 @@ pub(super) struct Shares(Vec<PathBuf>);
 
 impl Shares {
     /// Without the daemon (or with the development socket), nothing is shared: files are sent.
+    /// Nor is anything of this computer's with a daemon on another one, whose folders are there.
     pub(super) async fn of(link: &DaemonLink, instance: InstanceId) -> Self {
+        if link.is_remote() {
+            return Self::default();
+        }
         let folders = match link.call_typed::<FolderList>(()).await {
             Ok(folders) => folders,
             Err(error) => {

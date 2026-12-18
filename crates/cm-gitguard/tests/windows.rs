@@ -4,7 +4,7 @@
 use cm_gitguard::{Guard, GuardOptions, GuardedFolder, Report};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -63,6 +63,10 @@ impl Fixture {
                 path: self.root.clone(),
                 writers: writers.iter().map(|name| (*name).to_owned()).collect(),
             }]);
+        // As the background service waits before Linux gets a folder new to the guard.
+        if let Some(at) = self.guard.as_ref().unwrap().sharing_ready_at() {
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+        }
         self.settle();
     }
     fn settle(&self) {
