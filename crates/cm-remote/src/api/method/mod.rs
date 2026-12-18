@@ -32,7 +32,9 @@ use super::chat::{
 };
 use super::codec::{self, DecodeError, EncodeError, PhoneRequest};
 use super::command::PhoneCommand;
-use super::computer::{Account, ComputerInfo, GetComputer, StartAccount, WatchComputer};
+use super::computer::{
+    Account, ComputerInfo, GetComputer, PhoneFeature, StartAccount, WatchComputer,
+};
 use super::conversation::{
     ChatResumed, ChatWatch, Done, FolderList, Forget, ListFolders, ResumeConversation,
     StartConversation, Visible,
@@ -77,8 +79,8 @@ use super::notification::NotificationPrefs;
 use super::options::{AccountOptions, AccountOptionsQuery};
 use super::rate::RateClass;
 use super::terminal::{
-    CloseChatTerminal, OpenChatTerminal, PressTerminalKeys, ResyncChatTerminal, SendToTerminal,
-    TerminalOpened,
+    CloseChatTerminal, OpenChatTerminal, PressTerminalKeys, ReleaseChatTerminal,
+    ResyncChatTerminal, SendToTerminal, SizeChatTerminal, TerminalOpened,
 };
 use super::upload::{BeginImage, CancelImage, FinishImage, ImagePart, ImageUpload, PartReceived};
 use crate::channel::Body;
@@ -393,6 +395,25 @@ methods! {
     /// Wake the task a thread waits on to answer it; `crew4`.
     WakeCrewThread = "crew.boardWake": WakeCrewThread => CrewThread, needs COMMAND_CREW,
         counts SPEAK;
+    /// The terminal takes the phone's size; `chatTerminalFit`.
+    SizeChatTerminal = "chatTerminal.size": SizeChatTerminal => Done, needs CHAT_TERMINAL,
+        counts REQUEST;
+    /// The phone gives the terminal's size back; `chatTerminalFit`.
+    ReleaseChatTerminal = "chatTerminal.release": ReleaseChatTerminal => Done,
+        needs CHAT_TERMINAL, counts REQUEST;
+}
+
+impl Method {
+    /// The feature of `computer.get` a phone needs for the computer to list this method to it
+    /// and serve it; none for every method a phone of any version may call.
+    pub fn feature(self) -> Option<PhoneFeature> {
+        match self {
+            Self::SizeChatTerminal | Self::ReleaseChatTerminal => {
+                Some(PhoneFeature::ChatTerminalFit)
+            }
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

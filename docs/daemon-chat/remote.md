@@ -12,6 +12,7 @@
 | `remote/{pairing.rs, store.rs, limits.rs, audit.rs}` | 登入碼、offer、等待允許的請求、確認碼；祕密與資料庫的讀寫與作廢；頻率上限；操作紀錄 |
 | `remote/api/`（`session.rs`、`deferred.rs`、`events.rs`、`work.rs`、`gate.rs`、`command.rs`、`reads.rs`、`shown/`、`text.rs`、`chats.rs`、`machine.rs`、`options.rs`、`notes.rs`、`errors.rs`、`kept.rs`、`resumable.rs`、`watch_feed.rs`） | 遠端方法：`cm_remote` 的 `Dispatcher` 讀請求、做第一層把關後呼叫 `Session`；要等的工作交給工作任務，答案回到 session 再送出；第二層把關（`gate.rs`，指令在 `command.rs`）、讀取（`reads.rs`）與手機看得到什麼的第二道把關（`shown/`）、`@` 去活化、錯誤轉換、稽核；帶 `key` 的請求重送回第一次的回答（`kept.rs`）；手機開著的對話接不接得下去變了就補說（`resumable.rs`、`watch_feed.rs`） |
 | `remote/push/{policy.rs, pace.rs, allow.rs, words.rs, collapse.rs, send.rs}`、`actor/push.rs` | 何時推、節流、「允許」的條件、fallback 文字、collapse tag、`POST /v1/push`；推播金鑰輪替在 `actor/push_keys.rs` |
+| `remote/live/{mod.rs, inputs.rs, stretch.rs, build.rs, cards.rs, pace.rs, send.rs}`、`actor/live.rs` | iPhone 的即時動態（〈通知〉的「鎖定畫面的即時動態」）：什麼在工作、一段工作的計數、每支手機的摘要、它收到的卡片通知、何時送、`POST /v1/live`；封法在 `cm_remote::live`（`push-format.md`〈即時動態〉） |
 | `remote/{awake.rs, handlers.rs}` | 何時不讓電腦睡著；給 App 的 `remote.*` |
 | `remote/accounts/`（`daemon.rs`、`summary.rs`、`quota.rs`、`alerts.rs`、`stop.rs`、`fake.rs`）、`remote/api/accounts.rs`、`actor/quota.rs`、`push/quota_words.rs` | 帳號總覽：每個帳號的額度、狀態、工作、席位、代理；停止帳號；額度用完與恢復的判斷、記錄與推播（〈帳號總覽〉） |
 | `remote/crew/`（`mod.rs` 的 `Crews`、`daemon.rs`、`choices.rs`、`view/`）、`remote/api/crew/`（`read.rs`、`act.rs`、`feed.rs`、`fit.rs`、`errors.rs`）、`push/crew*.rs`、`actor/crew.rs` | 協作：手機讀到的樣子（逐欄重做）、方法、兩種串流、裁到放得下、拒絕的原因；協作的通知（〈協作〉）。動作走 `crew/person.rs`，和 App 同一段 |
@@ -198,7 +199,12 @@
 - **collapse id**：每段對話一個，`base64url(HMAC-SHA256(collapseSalt, computerId‖conversation))` 的前 22 字：伺服器、Apple、Google 看不到對話 id，推播金鑰輪替後也不變；新的取代舊的，收回用同一個。帳號層級的（開機失敗）以帳號 id 算。
 - **送出**：`POST /v1/push`（`Auth::authed_detailed`）。`push_not_registered` → `push_state = unregistered`，等手機下次連上送 `push.setPrefs`（每次連上都送）才恢復；`push_unavailable`／`push_failed` 不重試，只計數。記下每個 collapse id 推給了哪些手機，收回只送它們。自己的上限低於伺服器：同一段對話每支手機 30 秒內最多一則（期間的變化併成最後一則）、每支手機每天 300 則、整台電腦每分鐘 50 則。
 - **金鑰輪替**：連線建立後，`offered` 還在就照原樣再送；否則 `current` 超過 30 天就 `offer()`。先把含 `offered` 的 `PushKeys` 寫進祕密儲存，成功才送出；收到 `PushKeyAccepted` 時在複本上 `confirm`，寫入成功才換掉使用中的：否則重啟後會用舊金鑰封，而手機開過新金鑰的推播就丟掉了舊的。
-- **鎖定畫面的即時動態**：iOS 以推播更新的即時動態由系統直接畫，App 解不了密。第一版 daemon 什麼都不送（app-model 也不含）；選項見待決定 1。
+- **鎖定畫面的即時動態**（2026-12-10，端對端加密）：電腦替每支配對的 iPhone（有「看」）各封一份這台電腦的摘要（`cm_remote::live`，金鑰從那支手機的推播金鑰以 HKDF 推導，位元組見 `push-format.md`〈即時動態〉），以 `POST /v1/live` 一次交給伺服器；伺服器只存、只轉，組成 `liveactivity` 推播，內容只在手機上解開。
+  - **什麼算在工作**（`remote/live/inputs.rs`）：清單裡不是無頭、不是子對話的對話，回覆中或需要你（`policy::needs`）；人在電腦前看著的不算，除非它需要你（`AtDesk`，同「完成」通知）。協作目標：沒封存，`Starting`、駕駛員正在一輪中（`Running` 只表示駕駛員的程式開著，最後一輪後最多 30 分鐘才收掉，不算工作）、有任務在工作或需要你（`counts.needsYou`、`need_of`、`menuSince`）。需要你滿 5 秒才是 `you`。只有放進摘要的前 3 項才讀對話的現況（回合開始時間、最後一行、等著的卡片與模式）與目標的工作中任務。
+  - **每支手機的摘要**（`build.rs`）：照手機的語言與「顯示細節」；細節（標題、帳號、指令、成員、最後做完的標題）只給要細節的手機。需要你的那一項只說、只給「這支手機收到的那則卡片或協作通知」說過、給過的（`cards.rs` 的 `LiveCards`，推播送出時記、收回或送不出時清）；允許另外要指令完整（200 位元組內）、手機顯示細節、卡片現在的模式下這支手機可以允許。回答帶那則通知的 `SeenDigest`，和從通知回答一樣被檢查。
+  - **何時送**（`pace.rs`）：內容變了最快在上次送出 15 秒後送，期間的變化併成一份；開始工作、需要你滿 5 秒（再等 1 秒讓同一刻的卡片通知先記下）、手機的語言或細節偏好變了、推播金鑰換了、新配對的手機都立刻送；工作期間每 10 分鐘重封重送；最後一項消失後 20 秒內照舊（佇列的下一則、駕駛員的下一輪常在這之間開始），之後送一次 `p: done`、`active: false` 就停。要睡了在既有的 1 秒內盡力送 `p: asleep`；關手機遙控在斷線前盡力送 `p: off`；登出不送（伺服器自己清）。手機被移除送 `state: null`，之後不再送它。看什麼在工作最多每秒一次。
+  - **伺服器的回答**：404（舊伺服器）6 小時內不送；503 照 `retryAfter`（沒給時 1 小時）；429 照 `retryAfter`；409 `computer_id_taken` 10 分鐘內不送；其他只計數。日誌只記結果碼、手機數與位元組數，不記格、名稱、文字。
+  - 不加遷移、不改 `remote_phones`、不改 `push.setPrefs`：即時動態的開關只在手機與伺服器之間，電腦對每支 iPhone 都送，伺服器丟掉沒開的。測試：`remote/live/`（暫停時鐘）、`tests/remote_chats/live_activity.rs`（含外洩測試）、`tests/remote_crew/live_activity.rs`。
 
 ## 設定 › 手機與選單列
 
@@ -274,7 +280,7 @@
 3. **QR 內容**：伺服器要 QR 帶伺服器網址、登入碼、電腦的裝置 id、公鑰與一次性祕密，`PairingOffer::encode` 只有後兩者而且長度固定。cm-remote 要加 `PairingInvite`（新前綴的欄位格式，手機核心用同一份解析）與確認碼函式。
 4. **推播**：`PhoneHello` 沒有語言，daemon 靠 `push.setPrefs`；伺服器的 `collapseId` 只收 `[A-Za-z0-9._-]`，cm-remote 的 `Text::Token` 允許所有可列印 ASCII，應收窄成同一組；`Text::Free` 的標題與內文沒擋控制字元，daemon 先清，cm-remote 也該擋。
 5. **睡眠中、沒開手機遙控**：app-model 有 `asleep`、`remoteOff`，presence 只有在不在線；第一版靠電腦斷線前在加密通道說的最後一句，當時沒連著的手機只看得到離線。要讓它們也知道，伺服器可加一個裝置自設、斷線後保留的狀態位元組（選配）。
-6. **即時動態**：伺服器只有 `alert`／`dismiss`；待決定 1 選 B 時要加 `liveactivity` 推送與另一個 token。
+6. **即時動態**（2026-12-10 已解決）：伺服器加了 `POST /v1/live` 與 `liveactivity` 推送，內容端對端加密，不必選 B 的「沒有內容」（〈通知〉的「鎖定畫面的即時動態」）。
 7. **大附圖**：`protocol.md` 的 `AddChatImage` 一次帶 base64 的 8 MiB 圖，超過 cm-remote 一則 8 MiB 的上限，也違反分頁；改成〈遠端方法〉的分段上傳。
 8. **手機說不出終端機在等什麼**（2026-11-22）：`ChatNeed::Terminal` 只有 `reason`，手機說得出「要到電腦的終端機核准」，說不出是哪個工具、哪個指令；引擎其實知道進行中的那個呼叫。要讓手機說得出，`cm-chat-proto` 的 `Terminal` 可加可省略的 `tool`、`subject`（同 `Approval`，照手機的遮蔽規則截短）。另外 Claude Code 在外掛 `hello` 之前停在自己的對話框時，引擎目前沒有任何需要可報；要報就得讓引擎在等 `hello` 時也讀畫面底部的對話框（現在只在切換時讀），並給 `Terminal {reason: dialog}`。兩項都要動共用協定或引擎，這次沒做。
 9. **帳號總覽串流的起點**（2026-11-22 已修）：原本 `accounts.watch` 的串流在背景讀第一份總覽當比較基準、而且在背景才開始聽變化，手機隨後的 `accounts.overview` 若比基準早讀到，中間那次變化要等那個帳號再變才送到。現在 `accounts.watch` 回答前就開始聽，串流第一次被叫醒時不比對、整份送出（電腦與每個帳號各一則），之後才只送不同的。代價是每次 `accounts.watch` 之後第一次有變化時多一批事件（重複的無害）。單元測試 `remote/api/accounts.rs` 的 `the_first_reading_after_watching_goes_out_whole`。
@@ -688,7 +694,7 @@
 |---|---|
 | `screen` | `{generation, cols, rows, part, parts, data}`：一份快照（`Screen::snapshot_within(192 KiB)`）切成 `parts` 段，`part` 從 1 起，每段原始 ≤ 24 KiB、`data` 是 base64。手機收到第 1 段就以這個大小開新畫面，收齊才顯示。畫面本身就大於 192 KiB 時會更大，最多 256 段 |
 | `output` | `{generation, at, data}`：快照之後的原始輸出，`at` 是這一代輸出裡的位元組位置；對不上就 `resync` |
-| `resize` | `{generation, cols, rows}`：電腦的窗格改了大小，依序夾在輸出之間。手機永遠不改大小 |
+| `resize` | `{generation, cols, rows}`：終端機改了大小（電腦的窗格，或拿到 `chatTerminalFit` 的手機，見〈終端機跟著手機〉），依序夾在輸出之間。手機永遠照它畫 |
 | `relaunching` | 電腦正在換 `claude`，之後是新代別的 `screen` |
 | `desktop` | `{isWatching}`：電腦有沒有人開著這個終端機窗格 |
 | `ended` | `{reason}`：`exited`、`accountStopped`、`hostGone`、`switchOff`、`timeUp`、`computerAsleep`、`closedOnComputer`（2026-12-09 加：電腦上的人在窗格上方中斷了這支手機，`remote.phoneTerminalEnd`；手機可以再打開）（不認得的讀成 `unknown`）。之後這個訂閱不再有事件，雙方都不再跟 |
@@ -758,9 +764,56 @@
 - **測試**：`terminal/*_tests.rs`、`switches_terminal_tests.rs`；整條路在 `tests/remote_chats/terminal.rs`（`cm_daemon::testing::phone_terminals_last` 把 30 分鐘縮短）。
 - 擦掉的格子只留背景色：對照過 xterm 6 的 `InputHandler._eraseAttrData`（只留目前的背景色，前景與屬性都清掉），和 `cm-chat-screen` 一致。
 
+## 終端機跟著手機（2026-12-11）
+
+手機用終端機時，PTY 改成手機的大小，Claude Code 照手機的寬度重畫（真實 CLI 2.1.345 收到 SIGWINCH 會清畫面、整頁照新寬度重畫，所以 vt100 不重排也沒關係）；最後一個用的算數。電腦的窗格同時開著時顯示一條橫幅，按一下或在窗格裡打字就把大小拿回來。手機那一端的做法在手機儲存庫；這裡全部是新增，舊手機與舊電腦什麼都不變。
+
+**怎麼對上**
+- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminalFit`（`PhoneFeature::ChatTerminalFit`，`ALL` 裡接在 `chatTerminal` 後面）；只和 `chatTerminal` 一起給（`PhoneFeature::granted`）。電腦在 `served.rs` 的 `FEATURES` 給它。
+- 新方法只列給拿到這項功能的工作階段（`Method::feature`，`Dispatcher::complete_description`）：沒拿到的手機，`computer.get` 的 `methods` 和以前一個位元組都不差（`cm-remote/tests/api_terminal_fit.rs` 釘住）。新方法排在 `Method::ALL` 最後。
+- 沒拿到的手機送 `size`、新方法或滾輪鍵，一律 `unsupported{chatTerminalFit}`（`CHAT_TERMINAL_FIT`）；它收到的開啟回答與串流事件和以前一樣，不會有 `owner`。
+
+**方法**（權限同 `chatTerminal.open`：五個全開）
+
+| 方法 | 請求 → 回答 | 計次 |
+|---|---|---|
+| `chatTerminal.open` | 多一個可省略的 `size: {cols, rows}`（`TerminalSize`）。有的話這支手機拿到大小：PTY 先改成這個大小、等 CLI 重畫安靜下來（輸出停 60 ms，最多 300 ms，`TERMINAL_FIT_SETTLE`；畫面被讀著時最多再等 3 秒），才回答與送第一份 `screen`，手機不會先看到寬的畫面。回答的 `cols`、`rows` 是那時的大小 | 一般 |
+| `chatTerminal.size` | `SizeChatTerminal{terminal, cols, rows}` → `{}`：這支手機拿到大小 | 一般 |
+| `chatTerminal.release` | `{terminal}` → `{}`：這支手機不要大小了；已經關掉的也回 `{}`。關閉、串流結束、斷線都等於放掉。整條路的測試會用 | 一般 |
+
+- 大小限制：寬 30～400、高 8～200（`MIN_FIT_COLS` 等）；超出時 `open` 回 `invalid{size}`，`size` 回 `invalid{cols}`／`invalid{rows}`。
+- 套用：同一個終端機最多每 200 ms 改一次大小（`TERMINAL_FIT_INTERVAL`），連續幾個只套最後一個。
+
+**滾輪**：`TerminalKey` 多 `wheelUp`、`wheelDown`，只收拿到 `chatTerminalFit` 的手機。電腦照自己那份畫面的滑鼠模式（`cm_chat_screen::wheel`，`Screen::mouse_reports`）送：SGR（1006）是 `ESC [ < 64 ; x ; y M`（下是 65），x、y 是畫面正中（`ceil(cols/2)`、`ceil(rows/2)`）；1000／1002／1003 沒有 1006 時是 X10 的三個位元組（1005 時大於 95 的值寫成 UTF-8）；沒開滑鼠回報（含只有 `?9`）時丟掉。滾輪一格算一個 `RateClass::TerminalWheel`（每支手機每分鐘 1200），不算「鍵」；整個請求都是滾輪時也不算「一般」（dispatcher 讀出請求後把先記的那一次還回去；這一分鐘的「一般」已經用完時，讀之前那一關照樣擋）。和按鍵共用 `n` 的順序與重送規則；只有滾輪的請求不記成按鍵、不更新 `typedAt`。
+
+**串流**：新事件 `owner {owner}`，`self`、`desktop`、`otherPhone`、`none`（`TerminalOwner`，不認得的讀成 `unknown`），只送給拿到 `chatTerminalFit` 的手機：每份新的 `screen` 之後（第一份、`resync`、換代別），以及大小換人時。大小本身照舊由 `resize` 帶。
+
+**誰的大小**（每個 host 一份，`chat_host/fit.rs` 的狀態、`sizes.rs` 接到 host，套用在 `keeper.rs` 的 `forward` 與 `tap/pace.rs` 的 `SizePace`）
+- 記著窗格「想要的大小」（它最後一次 `resize`）和實際套用的大小。窗格沒說過時，第一支手機拿走前的大小就算窗格的。
+- 手機拿大小（帶 `size` 開啟、`chatTerminal.size`）：大小給這支手機，最後一個算數，兩支手機之間也是。
+- 窗格拿回來：窗格新接上（開分頁、開窗格、App 重開後接回）、窗格送 `takeSize`（橫幅的按鈕；或在窗格裡打字、貼上、輸入法送字、貼圖之前，App 先送它）。拿回時窗格想要的大小立刻套用，排在它之後送來的輸入之前（`forward` 在這個大小套上之前不讀輸入）。換 `claude`（`relaunched`）與落後（`lagged`）之後 30 秒內接回來的，是同一個窗格回來，不拿回。
+- 手機拿著時窗格的 `resize` 只更新「想要的大小」。
+- 拿著的手機放掉、關閉或斷線：窗格接著時回到窗格想要的大小、給窗格；沒有窗格時回到預設 120×40、沒有人拿。拿著大小的窗格離開時沒有人拿（`none`），開著的手機收到後自己再拿。
+- 電腦正在讀畫面（`tap` 的 hold）時，大小照舊最多等 3 秒再套；手機的要求不會因此失敗。
+- 換 `claude`：誰拿著不變，新的 `claude` 以拿著的手機的大小啟動（`chat/runner/lifecycle.rs` 的 `open_terminal`）。
+- 只有背景服務自己執行的對話（`tap` 有人跟）才有這套；App 舊引擎的分頁照舊直接套窗格的大小。
+
+**電腦的 App**
+- `ChatHost.terminalFit: ChatHostFit{phone, cols, rows}`：手機拿著大小時才有，`cols`、`rows` 是 PTY 現在的大小（每次改都重送 `chatHost.changed`）。
+- 串流指令 `{"takeSize": {}}`（`StreamCommand::TakeSize`，`cm_client` 的 `SessionControl::take_size`）：只對背景服務的聊天終端機有用，其他串流不理它。
+- 窗格（聊天的終端機窗格與協作的 `HostTerminal`）：手機拿著時上方一條橫幅（手機圖示、「手機正在使用這個終端機，寬度跟著手機」、靠右的「改回電腦寬度」），xterm 固定成 PTY 的大小、置中在窗格底色上，不再跟著窗格調；窗格大小變了只把想要的大小告訴背景服務。按鈕先送窗格想要的大小再送 `takeSize`；打字是送 `takeSize` 再送字。滑鼠回報、焦點回報與 xterm 自動回的查詢不算打字（Claude Code 開了 `?1003` 任意移動回報，滑鼠移過去就有輸入）。
+
+**`cm-chat-screen`**：`wheel` 模組（`MouseReports`、`Wheel`、`wheel_bytes`）與 `Screen::mouse_reports`。
+- 窄畫面（`tests/narrow.rs`）：沒有真實 CLI 在 30～50 欄的錄音，所以把 25 個轉錄的真實 CLI 畫面照 Ink 的排法在 30、40、46 欄重排（線畫滿寬、其他列照字詞折行、折下去的列縮排到文字開頭，`⎿`、`❯`、選項號碼之後），每個解析器的結論要和 80 欄時 App 的測試一樣。這是模型，不是錄音。
+- 為此改的讀法：`/model` 的說明縮排 5～7 格（不是對話框自己有記號的列）也算接續；只有別名的選項列，名稱與說明從下一列讀；版本被折到下一列（`Sonnet` ／`5.5 · …`）時接回名稱；名稱後面以 `·` 結尾也讀得到。`/fast` 被拒的句子折到下一列（縮排不少於句子開頭）時接起來。確認對話框（最多 16 列）在 30 欄時剛好放得下；手機橫放或鍵盤打開、畫面只剩十幾列時，`/model` 等高的對話框可能超出畫面，讀不到就照舊逾時退回，不會讀錯（沒有測到）。
+
+**假的 Claude Code**（`src/fake_chats/claude.pl`）：開始時與每次 SIGWINCH 在 `claude-N.size` 加一行 `<cols> <rows>`；SIGWINCH 時照真實 CLI 先 `ESC[2J ESC[H`，第一行寫 `size 44x30`，再照新寬度重畫輸入框（線最寬 40）或 `/model` 對話框。
+
+**測試**：`cm-remote/tests/api_terminal_fit.rs`（功能、方法表、位元組、計次）；`chat_host/fit_tests.rs`、`sizes_tests.rs`、`tap/pace.rs`（狀態與節奏）；`remote/api/terminal/input.rs`（滾輪的位元組）；整條路在 `tests/remote_chats/terminal_fit.rs`（帶大小開啟與第一份畫面、窗格改大小只記著、打字與按鈕與新接上拿回、放掉與關閉、`none`、換 `claude`、三種滑鼠模式、計次、大小限制、沒宣告的手機）。兩支手機「最後一個算數」在 `sizes_tests.rs` 以 host 的層級測（整條路的測試台一次只配對一支手機）。
+
 ## 已決定（2026-11-21）
 
-1. 鎖定畫面：**A**。第一版不做即時動態，電腦不送即時動態的推送。改用一般通知：內容在手機上解密後顯示，通知上直接有「允許／拒絕」，按「允許」前要先解鎖（產品負責人定案）。
+1. 鎖定畫面：**A**。第一版不做即時動態，電腦不送即時動態的推送。改用一般通知：內容在手機上解密後顯示，通知上直接有「允許／拒絕」，按「允許」前要先解鎖（產品負責人定案）。2026-12-10 改做端對端加密的即時動態（〈通知〉的「鎖定畫面的即時動態」）：內容由電腦封、只在手機解開，伺服器讀不到；一般通知照舊。
 2. 每支手機的權限：**A**。按「允許」後能看、能送訊息、能回答核准與提問；「可以使用完整訪問權限」預設關，在「設定 › 手機」個別打開（產品負責人定案）。
 3. 人在電腦前：**B**，2026-11-23 改定：「需要你」一律推（人在電腦前也推）；只有「完成」「失敗」在桌面 App 正顯示那段對話、且 2 分鐘內有鍵盤滑鼠操作時不推。
 4. 不讓電腦睡著：**B**。一輪進行中（停在卡上最多 30 分鐘），加上有手機連著且 5 分鐘內送過東西時。

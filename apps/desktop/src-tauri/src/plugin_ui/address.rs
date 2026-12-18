@@ -50,17 +50,35 @@ impl PluginAddress {
 
     /// The file a URL asks for, ignoring its query; `None` unless it is exactly one.
     pub(crate) fn parse(url: &Url, form: Form) -> Option<Self> {
-        if !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+        match form {
+            Form::Scheme => Self::read(url, SCHEME, None),
+            Form::Localhost => Self::read(url, "http", Some(WINDOWS_HOST)),
+        }
+    }
+
+    /// The file a request to the scheme's handler asks for, which on Windows wry 0.57 hands over
+    /// with WebView2's `http://cmplugin.localhost/` turned back into `cmplugin://localhost/`, so
+    /// check this again when upgrading wry.
+    pub(crate) fn parse_request(url: &Url, form: Form) -> Option<Self> {
+        match form {
+            Form::Scheme => Self::parse(url, form),
+            Form::Localhost => Self::read(url, SCHEME, Some("localhost")),
+        }
+    }
+
+    fn read(url: &Url, scheme: &str, host: Option<&str>) -> Option<Self> {
+        if url.scheme() != scheme
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.port().is_some()
+        {
             return None;
         }
-        let (slug, path) = match form {
-            Form::Scheme if url.scheme() == SCHEME => {
-                (url.host_str()?, url.path().strip_prefix('/')?)
-            }
-            Form::Localhost if url.scheme() == "http" && url.host_str() == Some(WINDOWS_HOST) => {
-                url.path().strip_prefix('/')?.split_once('/')?
-            }
-            _ => return None,
+        let path = url.path().strip_prefix('/')?;
+        let (slug, path) = match host {
+            None => (url.host_str()?, path),
+            Some(host) if url.host_str() == Some(host) => path.split_once('/')?,
+            Some(_) => return None,
         };
         Self::new(slug, path)
     }
@@ -209,6 +227,64 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn the_handler_reads_what_wry_hands_it() {
+        assert_eq!(
+            PluginAddress::parse_request(
+                &url("cmplugin://localhost/weather/ui/index.html?cm-frame=0123"),
+                Form::Localhost
+            ),
+            Some(address("weather", "ui/index.html"))
+        );
+        assert_eq!(
+            PluginAddress::parse_request(
+                &url("cmplugin://localhost/dev--weather/ui/js/app.js"),
+                Form::Localhost
+            ),
+            Some(address("dev--weather", "ui/js/app.js"))
+        );
+        assert_eq!(
+            PluginAddress::parse_request(&url("cmplugin://weather/ui/index.html"), Form::Scheme),
+            Some(address("weather", "ui/index.html"))
+        );
+        for text in [
+            "cmplugin://localhost/weather/cm-plugin.json",
+            "cmplugin://localhost/weather/plugin.wasm",
+            "cmplugin://localhost/weather/ui/../cm-plugin.json",
+            "cmplugin://localhost/weather/ui/%2e%2e/cm-plugin.json",
+            "cmplugin://localhost/weather/ui/..%2fcm-plugin.json",
+            "cmplugin://localhost/weather/ui/..%5ccm-plugin.json",
+            "cmplugin://localhost/weather/ui/caf%C3%A9.html",
+            "cmplugin://localhost/weather/ui/",
+            "cmplugin://localhost/weather",
+            "cmplugin://localhost/",
+            "cmplugin://localhost/Weather/ui/index.html",
+            "cmplugin://localhost:8080/weather/ui/index.html",
+            "cmplugin://user@localhost/weather/ui/index.html",
+            "cmplugin://evil.localhost/weather/ui/index.html",
+            "cmplugin://localhost.evil.example/weather/ui/index.html",
+            "cmplugin://weather/ui/index.html",
+            "http://cmplugin.localhost/weather/ui/index.html",
+            "http://localhost/weather/ui/index.html",
+        ] {
+            assert_eq!(
+                PluginAddress::parse_request(&url(text), Form::Localhost),
+                None,
+                "{text}"
+            );
+        }
+        for text in [
+            "cmplugin://localhost/weather/ui/index.html",
+            "http://cmplugin.localhost/weather/ui/index.html",
+        ] {
+            assert_eq!(
+                PluginAddress::parse_request(&url(text), Form::Scheme),
+                None,
+                "{text}"
+            );
+        }
     }
 
     #[test]

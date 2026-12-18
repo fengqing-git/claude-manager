@@ -499,6 +499,8 @@ fn every_answer_goes_through_the_codec_and_back() {
             subscription: 6,
             sequence: 9,
         }),
+        ApiResponse::SizeChatTerminal(Done {}),
+        ApiResponse::ReleaseChatTerminal(Done {}),
     ];
     for response in responses
         .into_iter()
@@ -514,7 +516,7 @@ fn every_answer_goes_through_the_codec_and_back() {
             response
         );
     }
-    assert_eq!(Method::ALL.len(), 137);
+    assert_eq!(Method::ALL.len(), 139);
 }
 
 #[test]
