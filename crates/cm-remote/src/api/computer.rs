@@ -42,6 +42,11 @@ pub enum PhoneFeature {
     /// A conversation's terminal (`chatTerminal.*`), and the switch for it in
     /// [`ComputerInfo::capabilities`]: a phone without it is never told of that switch.
     ChatTerminal,
+    /// The terminal follows the phone's width while the phone uses it (`chatTerminal.open`'s
+    /// `size`, `chatTerminal.size` and `chatTerminal.release`, the wheel's keys and the `owner`
+    /// event). Given only along with `chatTerminal`. A phone without it reads the terminal at
+    /// the size the computer's pane gives it, as before.
+    ChatTerminalFit,
     /// One a newer phone or computer added.
     #[serde(other)]
     Unknown,
@@ -54,11 +59,13 @@ impl PhoneFeature {
         PhoneFeature::Crew3,
         PhoneFeature::Crew4,
         PhoneFeature::ChatTerminal,
+        PhoneFeature::ChatTerminalFit,
     ];
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
     /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`. Asking for `crew3` asks for
-    /// `crew2` too, and `crew4` for both; each is given only along with those it includes.
+    /// `crew2` too, and `crew4` for both; each is given only along with those it includes;
+    /// `chatTerminalFit` only along with `chatTerminal`.
     pub fn granted(asked: &[PhoneFeature], served: &[PhoneFeature]) -> Vec<PhoneFeature> {
         let is_asked = |feature: PhoneFeature| {
             let crew4 = asked.contains(&PhoneFeature::Crew4);
@@ -74,6 +81,7 @@ impl PhoneFeature {
             .collect();
         let has_crew2 = given.contains(&PhoneFeature::Crew2);
         let has_crew3 = has_crew2 && given.contains(&PhoneFeature::Crew3);
+        let has_terminal = given.contains(&PhoneFeature::ChatTerminal);
         given
             .into_iter()
             .filter(|feature| match feature {
@@ -81,6 +89,7 @@ impl PhoneFeature {
                 PhoneFeature::Crew4 => has_crew3,
                 _ => true,
             })
+            .filter(|feature| *feature != PhoneFeature::ChatTerminalFit || has_terminal)
             .collect()
     }
 }

@@ -58,10 +58,17 @@ where
     if method != Method::GET {
         return content::refusal(StatusCode::METHOD_NOT_ALLOWED);
     }
-    let Some(address) = Url::parse(uri)
-        .ok()
-        .and_then(|url| PluginAddress::parse(&url, form))
+    let url = Url::parse(uri).ok();
+    let Some(address) = url
+        .as_ref()
+        .and_then(|url| PluginAddress::parse_request(url, form))
     else {
+        tracing::warn!(
+            window,
+            scheme = url.as_ref().map(Url::scheme),
+            host = url.as_ref().and_then(Url::host_str),
+            "a window asked for an address that names no plugin file"
+        );
         return content::refusal(StatusCode::NOT_FOUND);
     };
     if !may_show(window, &address.slug) {
@@ -95,6 +102,7 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+    use crate::plugin_ui::SCHEME;
 
     fn file(bytes: &[u8]) -> Result<PluginUiFile, ApiError> {
         Ok(PluginUiFile {
@@ -110,14 +118,52 @@ mod tests {
         uri: &str,
         answer: Result<PluginUiFile, ApiError>,
     ) -> (Response<Vec<u8>>, Option<PluginUiFileQuery>) {
+        ask_on(Form::Scheme, window, uri, answer)
+    }
+
+    fn ask_on(
+        form: Form,
+        window: &str,
+        uri: &str,
+        answer: Result<PluginUiFile, ApiError>,
+    ) -> (Response<Vec<u8>>, Option<PluginUiFileQuery>) {
         let asked = RefCell::new(None);
         let fetch = |query: PluginUiFileQuery| {
             *asked.borrow_mut() = Some(query);
             async { answer }
         };
         let response =
-            tauri::async_runtime::block_on(respond(window, &Method::GET, uri, Form::Scheme, fetch));
+            tauri::async_runtime::block_on(respond(window, &Method::GET, uri, form, fetch));
         (response, asked.into_inner())
+    }
+
+    mod wry_0_57 {
+        pub(super) fn is_work_around_uri(uri: &str, http_or_https: &str, protocol: &str) -> bool {
+            uri.strip_prefix(http_or_https)
+                .and_then(|rest| rest.strip_prefix("://"))
+                .and_then(|rest| rest.strip_prefix(protocol))
+                .and_then(|rest| rest.strip_prefix("."))
+                .is_some()
+        }
+
+        pub(super) fn revert_uri_work_around(
+            uri: &str,
+            http_or_https: &str,
+            protocol: &str,
+        ) -> String {
+            uri.replace(
+                &work_around_uri_prefix(http_or_https, protocol),
+                &original_uri_prefix(protocol),
+            )
+        }
+
+        fn original_uri_prefix(protocol: &str) -> String {
+            format!("{protocol}://")
+        }
+
+        fn work_around_uri_prefix(http_or_https: &str, protocol: &str) -> String {
+            format!("{http_or_https}://{protocol}.")
+        }
     }
 
     fn header<'a>(response: &'a Response<Vec<u8>>, name: &str) -> &'a str {
@@ -224,5 +270,98 @@ mod tests {
             assert!(response.body().is_empty());
             assert_eq!(header(response, "cache-control"), "no-store");
         }
+    }
+
+    #[test]
+    fn on_windows_serves_the_address_wry_hands_over() {
+        let (response, asked) = ask_on(
+            Form::Localhost,
+            "main",
+            "cmplugin://localhost/weather/ui/index.html",
+            file(b"<p>"),
+        );
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.body(), b"<p>");
+        assert!(
+            header(&response, "content-security-policy")
+                .contains("script-src http://cmplugin.localhost/weather/;")
+        );
+        let asked = asked.unwrap();
+        assert_eq!(
+            (asked.slug.as_str(), asked.path.as_str()),
+            ("weather", "ui/index.html")
+        );
+    }
+
+    #[test]
+    fn on_windows_never_asks_for_what_is_not_a_page_file() {
+        for uri in [
+            "cmplugin://localhost/weather/cm-plugin.json",
+            "cmplugin://localhost/weather/ui/../cm-plugin.json",
+            "cmplugin://localhost/weather/ui/%2e%2e/cm-plugin.json",
+            "cmplugin://localhost/weather/ui/..%2fcm-plugin.json",
+            "cmplugin://localhost/weather/ui/",
+            "cmplugin://localhost:8080/weather/ui/index.html",
+            "cmplugin://evil.localhost/weather/ui/index.html",
+            "cmplugin://weather/ui/index.html",
+            "http://cmplugin.localhost/weather/ui/index.html",
+        ] {
+            let (response, asked) = ask_on(Form::Localhost, "main", uri, file(b"x"));
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+            assert!(asked.is_none(), "{uri} reached the daemon");
+            assert!(response.body().is_empty());
+        }
+    }
+
+    #[test]
+    fn on_windows_a_window_gets_only_the_plugins_it_may_show() {
+        for uri in [
+            "cmplugin://localhost/weather/ui/index.html",
+            "cmplugin://localhost/notes/ui/../../weather/ui/index.html",
+        ] {
+            let (response, asked) = ask_on(Form::Localhost, "plugin-notes:main", uri, file(b"x"));
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+            assert!(asked.is_none(), "{uri} reached the daemon");
+        }
+        let (response, _) = ask_on(
+            Form::Localhost,
+            "plugin-notes:main",
+            "cmplugin://localhost/notes/ui/index.html",
+            file(b"x"),
+        );
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn serves_what_webview2_asks_for_once_wry_rewrites_it() {
+        let token = "0123456789abcdef0123456789abcdef";
+        for (path, ticket) in [
+            ("ui/index.html", Some(token)),
+            ("ui/cm-plugin-ui.js", None),
+            ("ui/assets/main.js", None),
+            ("ui/pages/settings.html", Some(token)),
+        ] {
+            let seen = PluginAddress::new("weather", path)
+                .unwrap()
+                .url(Form::Localhost, ticket);
+            assert!(
+                wry_0_57::is_work_around_uri(&seen, "http", SCHEME),
+                "{seen}"
+            );
+            let handed = wry_0_57::revert_uri_work_around(&seen, "http", SCHEME);
+            assert!(handed.starts_with("cmplugin://localhost/weather/"));
+            let (response, asked) = ask_on(Form::Localhost, "main", &handed, file(b"x"));
+            assert_eq!(response.status(), StatusCode::OK, "{handed}");
+            let asked = asked.unwrap();
+            assert_eq!(
+                (asked.slug.as_str(), asked.path.as_str()),
+                ("weather", path)
+            );
+        }
+        let seen = PluginAddress::new("weather", "ui/index.html")
+            .unwrap()
+            .url(Form::Scheme, Some(token));
+        let (response, _) = ask_on(Form::Scheme, "main", &seen, file(b"x"));
+        assert_eq!(response.status(), StatusCode::OK, "{seen}");
     }
 }

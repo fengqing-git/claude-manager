@@ -202,8 +202,8 @@ const NEEDS: [PushCrewNeed; 21] = [
 ];
 
 impl PushCrewNeed {
-    /// 1 and up, in the order of [`NEEDS`].
-    fn code(self) -> u8 {
+    /// Its code in a notification (push-format.md, 0xA4), 1 and up.
+    pub fn code(self) -> u8 {
         match self {
             Self::Other(code) => code,
             known => NEEDS
