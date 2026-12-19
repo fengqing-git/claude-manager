@@ -34,8 +34,7 @@ it('applies one shared environment patch and turns off proxy following after suc
   }
   const { user, unmount } = renderWithProviders(<Editor />, { connection });
   const timezone = await screen.findByRole('combobox', { name: '時區' });
-  expect(screen.getByText(/時區與語言同步套用到沙箱和帳號瀏覽器/)).toBeVisible();
-  expect(screen.getByText(/開啟中的帳號瀏覽器會在套用後關閉/)).toBeVisible();
+  expect(screen.getByText('時區與語言套用到沙箱，包含裡面的 Google Chrome。')).toBeVisible();
   await user.clear(timezone);
   await user.type(timezone, 'Chicago');
   await user.click(await screen.findByRole('option', { name: 'America/Chicago' }));

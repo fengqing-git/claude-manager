@@ -192,7 +192,7 @@ impl RealRuntime {
         };
         let mut spec = mapping::spec(instance, &self.services.protected_paths);
         // Linux then writes the wiring at every start and installs Google Chrome when missing.
-        spec.guest_browser = self.services.guest_browser.is_active();
+        spec.guest_browser = crate::guest_browser::IS_SUPPORTED;
         let runtime = InstanceRuntime::new(spec, deps);
         let closing = CancellationToken::new();
         let report: Arc<ReportFn> = Arc::new(report);

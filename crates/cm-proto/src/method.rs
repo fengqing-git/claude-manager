@@ -535,7 +535,7 @@ methods! {
     "instance.create" => InstanceCreate(NewInstance) -> InstanceView,
         plugin(AccountsControl, Write, "accounts.create");
     /// Changes the fields given; resources and hardware wait for the next start (`pendingRestart`).
-    /// A new proxy, time zone or locale applies at once and closes the account's browser.
+    /// A new proxy, time zone or locale applies at once.
     "instance.update" => InstanceUpdate(UpdateInstance) -> InstanceView,
         plugin(AccountsControl, Write, "accounts.update");
     /// Stops the account and deletes it with its files; `confirm` must be its command, else
@@ -554,16 +554,16 @@ methods! {
     /// Starts the account; with `wait`, answers once it runs or failed to start.
     "instance.start" => InstanceStart(StartInstance) -> InstanceStatus,
         plugin(AccountsControl, Write, "accounts.start");
-    /// Stops the account and answers once it has stopped; a start under way is called off. Its
-    /// browser closes first; `force` skips the graceful shutdown.
+    /// Stops the account and answers once it has stopped; a start under way is called off.
+    /// `force` skips the graceful shutdown.
     "instance.stop" => InstanceStop(StopInstance) -> InstanceStatus,
         plugin(AccountsControl, Write, "accounts.stop");
-    /// Closes the account's browser, stops the account gracefully and starts it again; with `wait`,
-    /// answers once it runs or failed to start.
+    /// Stops the account gracefully and starts it again; with `wait`, answers once it runs or
+    /// failed to start.
     "instance.restart" => InstanceRestart(StartInstance) -> InstanceStatus,
         plugin(AccountsControl, Write, "accounts.restart");
-    /// Closes every account browser and stops every account at once, answering once all stopped;
-    /// `force` skips the graceful shutdown.
+    /// Stops every account at once, answering once all stopped; `force` skips the graceful
+    /// shutdown.
     "instance.stopAll" => InstanceStopAll(StopAll) -> (),
         plugin(AccountsControl, Write, "accounts.stopAll");
     /// The terminal sessions attached to the account, with each one's kind, folder and origin.
@@ -603,31 +603,28 @@ methods! {
     /// Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a
     /// conversation that runs with it is the person's to end. Claude Desktop is not touched.
     "engine.signOut" => EngineSignOut(SignOutEngine) -> ClaudeEngines, never;
-    /// Opens the account's browser on this computer through its proxy, at `url` if given; state
-    /// `blocked` if it can't, such as without a usable proxy. With the team browser on, `url` opens
-    /// in the Google Chrome of the account's Linux instead.
+    /// Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open
+    /// yet, the page waits for it. Always answers `stopped`: no browser of the account runs on
+    /// this computer.
     "browser.open" => BrowserOpen(OpenBrowser) -> BrowserStatus,
         plugin(Browser, Write, "browser.open");
-    /// Closes the account's browser; nothing changes when it is not open.
+    /// Changes nothing and answers `stopped`: no browser of the account runs on this computer.
     "browser.close" => BrowserClose(InstanceTarget) -> BrowserStatus,
         plugin(Browser, Write, "browser.close");
-    /// Whether the account's browser on this computer is open; `stopped` while the team browser is
-    /// on.
+    /// Always `stopped`: no browser of the account runs on this computer.
     "browser.status" => BrowserStatusGet(InstanceTarget) -> BrowserStatus,
         plugin(Browser, Read, "browser.status");
-    /// Reads the account browser's profile on disk; never opens the browser.
+    /// Always `isInstalled: false`: no browser of the account runs on this computer.
     "browser.claudeExtension" => BrowserClaudeExtension(InstanceTarget) -> ClaudeExtensionStatus,
         plugin(Browser, Read, "browser.claudeExtension");
-    /// The ports of the account's Linux and of this computer that its browser may open, with their
-    /// URLs; `invalid_request` while the team browser is on.
+    /// Refused with `invalid_request`: the account's browser is Google Chrome in its Linux, which
+    /// has no local services.
     "browser.localServices.list" => BrowserLocalServicesList(BrowserLocalServicesQuery) -> Vec<BrowserLocalService>,
         plugin(Browser, Read, "browser.localServices.list");
-    /// Lets the account's browser open one port of its Linux or of this computer, or stops it.
-    /// Refused with `invalid_request` while the team browser is on.
+    /// Refused with `invalid_request`, as `browser.localServices.list` is.
     "browser.localServices.set" => BrowserLocalServiceSet(SetBrowserLocalService) -> BrowserLocalService,
         plugin(Browser, Write, "browser.localServices.set");
-    /// Forgets the account's rule for one port; its browser can't open that port any more. Refused
-    /// with `invalid_request` while the team browser is on.
+    /// Refused with `invalid_request`, as `browser.localServices.list` is.
     "browser.localServices.remove" => BrowserLocalServiceRemove(RemoveBrowserLocalService) -> (),
         plugin(Browser, Write, "browser.localServices.remove");
     /// Every proxy but those the company manages, by name, without secrets.
@@ -636,7 +633,7 @@ methods! {
     /// outbound JSON; giving both is refused.
     "proxy.create" => ProxyCreate(NewProxy) -> Proxy, never;
     /// Changes the fields given; a new `link` replaces the whole proxy. Accounts using it switch at
-    /// once and their browsers close. `proxy_managed` for one the company manages.
+    /// once. `proxy_managed` for one the company manages.
     "proxy.update" => ProxyUpdate(UpdateProxy) -> Proxy, never;
     /// Deletes the proxy; refused with `proxy_in_use` while an account or SSH server uses it.
     "proxy.delete" => ProxyDelete(ProxyTarget) -> (), plugin(Proxies, Write, "proxies.delete");
@@ -708,8 +705,8 @@ methods! {
     /// Refused with `busy` while any account is up. Restoring the same file again changes
     /// nothing more.
     "backup.restore" => BackupRestore(OpenBackup) -> RestoreReport, never;
-    /// Writes an encrypted copy of a stopped account, browser data too unless `withoutBrowser`;
-    /// `busy` while it runs or its browser is open. Never replaces a file without `overwrite`.
+    /// Writes an encrypted copy of a stopped account; `busy` while it runs. `withoutBrowser`
+    /// changes nothing. Never replaces a file without `overwrite`.
     "account.archive.create" => AccountArchiveCreate(CreateAccountArchive) -> AccountArchiveCreated,
         never;
     /// Decrypts and checks a whole account copy without unpacking it, and says what it holds.

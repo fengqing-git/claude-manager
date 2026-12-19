@@ -74,14 +74,15 @@ pub(super) fn collect(
         (platform, architecture),
         ("macos", "aarch64") | ("windows", "x86_64")
     ) {
-        let identity = store.browser_identity(id)?;
+        let mut seed = zeroize::Zeroizing::new([0_u8; 32]);
+        getrandom::fill(seed.as_mut()).map_err(std::io::Error::other)?;
         let mut key = zeroize::Zeroizing::new([0_u8; 32]);
         getrandom::fill(key.as_mut()).map_err(std::io::Error::other)?;
         Some(super::browser_metadata::ArchivedBrowser {
-            seed: identity.seed,
-            algorithm_version: identity.algorithm_version,
-            encryption_version: cm_store::BROWSER_ENCRYPTION_VERSION,
-            key: cm_platform::BrowserEncryptionKey::from_bytes(*key),
+            seed,
+            algorithm_version: super::browser_metadata::FINGERPRINT_VERSION,
+            encryption_version: super::browser_metadata::ENCRYPTION_VERSION,
+            key,
             profile_present: false,
             profile_format_version: super::browser_metadata::PROFILE_FORMAT_VERSION,
             chromium_major: super::browser_metadata::CHROMIUM_MAJOR,

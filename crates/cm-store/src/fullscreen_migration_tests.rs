@@ -35,7 +35,6 @@ fn every_existing_account_gets_the_fullscreen_interface_once() {
             ],
         )
         .unwrap();
-        crate::browser::insert(&conn, *id).unwrap();
     }
     drop(conn);
 

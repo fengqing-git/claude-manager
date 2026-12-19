@@ -35,11 +35,11 @@ XHTTP 的 `downloadSettings` 只能是另一條 XHTTP 連線，`network`（或 `
 ## Xray-core 在哪裡跑、為什麼
 
 ```
-Linux／帳號瀏覽器／SSH 路線／檢查 ─ 帳號閘道（cm-netstack）─ SOCKS5 ─ 127.0.0.1:<隨機埠> Xray-core ─ 節點
+Linux／SSH 路線／檢查 ─ 帳號閘道（cm-netstack）─ SOCKS5 ─ 127.0.0.1:<隨機埠> Xray-core ─ 節點
 ```
 
-- **在主機，不在 Linux 裡**：VM 唯一的出口仍是帳號閘道；Linux 看不到節點的位址與機密。帳號瀏覽器、SSH 路線、代理檢查與出口 IP 查詢用同一個閘道，一份實作。
-- **每個代理一個 Xray-core**：以（代理 id、設定的雜湊）為單位，所有用到它的帳號、瀏覽器、SSH 路線與檢查共用，用到才啟動、最後一個使用者放開約 30 秒後停止。代理改了設定就是另一個 Xray-core；舊的等用它的人換過去才停。試連草稿（`proxy.testDraft`）用自己的短命 Xray-core。
+- **在主機，不在 Linux 裡**：VM 唯一的出口仍是帳號閘道；Linux 看不到節點的位址與機密。SSH 路線、代理檢查與出口 IP 查詢用同一個閘道，一份實作。
+- **每個代理一個 Xray-core**：以（代理 id、設定的雜湊）為單位，所有用到它的帳號、SSH 路線與檢查共用，用到才啟動、最後一個使用者放開約 30 秒後停止。代理改了設定就是另一個 Xray-core；舊的等用它的人換過去才停。試連草稿（`proxy.testDraft`）用自己的短命 Xray-core。
 - **啟動方式**：程式在 daemon 旁邊（`xray`／`xray.exe`；開發版可用 `CM_PROXY_CORE` 指定）。macOS 用 `spawn_child`、Windows 用 job object，登記在 `ChildRegistry`，daemon 結束時一併結束；環境變數清空；設定只經 stdin 給（`xray run -c stdin:`，讀到 EOF 才開始，所以寫完要關掉 stdin），不出現在命令列或檔案。
 - **設定只有一條路**：一個只聽 127.0.0.1 的 SOCKS 入站（`auth: password`，每次啟動隨機的 24 bytes 帳密，`udp: false`）加使用者的節點；沒有路由規則，所有連線都走它。沒有 freedom 或 direct outbound，沒有 `api`、`stats`、`policy`、`dns`，不需要 geoip／geosite 檔，log 全關（`access`、`error` 為 `none`，`loglevel` 為 `none`）。
 - **就緒**：寫完設定後約 20–40 ms 入站開始接受連線；5 秒內沒有完成 SOCKS5 握手就回 `proxy_core_failed`（找不到程式也是）。設定錯誤時程式以 23 結束、埠被占用時以 255 結束，各留一行原因。Xray-core 異常結束時，只要還有人用就以 1、2、5、10、30 秒的間隔重啟。
@@ -48,7 +48,7 @@ Linux／帳號瀏覽器／SSH 路線／檢查 ─ 帳號閘道（cm-netstack）�
 ## 保證
 
 - **閘道仍是唯一出口**：Xray-core 只接受閘道的連線，只經使用者的節點出去。
-- **名稱不在主機上解析**：Linux 與帳號瀏覽器的名稱照舊交給節點（SOCKS5 ATYP 3 進 Xray-core，它原樣送給節點）。主機只解析節點自己的主機名稱。WireGuard 必須自己把名稱變成 IP：Xray-core 用 outbound 的 `remoteDNS`（預設 1.1.1.1 等）經隧道查詢，不經主機的解析器。
+- **名稱不在主機上解析**：Linux 的名稱照舊交給節點（SOCKS5 ATYP 3 進 Xray-core，它原樣送給節點）。主機只解析節點自己的主機名稱。WireGuard 必須自己把名稱變成 IP：Xray-core 用 outbound 的 `remoteDNS`（預設 1.1.1.1 等）經隧道查詢，不經主機的解析器。
 - **Xray-core 不在就沒有網路**：沒有任何旁路；Xray-core 停了或重啟中，閘道的新連線一律失敗，健康度顯示 Down。
 - **公司管理的隱藏代理不外洩**：位址與機密不進介面、日誌、資料庫、備份與報告；Xray-core 的輸出可能含伺服器、UUID、SNI、金鑰，只分類與計數，從不原樣寫進日誌。即使 log 全關，它啟動時仍會在 stdout 印版本與已棄用功能的警告。
 

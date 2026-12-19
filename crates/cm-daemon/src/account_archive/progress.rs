@@ -251,7 +251,7 @@ mod tests {
         let progress = Progress::new(
             &bus,
             Some(operation("export-2")),
-            vec![ArchiveStage::Preparing, ArchiveStage::Browser],
+            vec![ArchiveStage::Preparing, ArchiveStage::Scanning],
         );
         progress.plan(&[ArchiveStage::LinuxCopy, ArchiveStage::Writing]);
         let last = reports(&mut events).pop().unwrap();

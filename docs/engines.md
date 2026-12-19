@@ -50,7 +50,7 @@
 
 ## 授權
 
-團隊瀏覽器開著時，以下的「帳號瀏覽器」是帳號 Linux 裡的 Google Chrome（`docs/browser.md`）：授權頁保留 Claude Code 的 `localhost` 回呼，按同意後通常自己完成，不必貼驗證碼。因為可能沒有驗證碼就結束，每次授權結束（含取消、逾時）都要實際核對，沒核對過不算已授權。終端機與桌面版的登入同樣開在 Chrome。
+「帳號瀏覽器」是帳號 Linux 裡的 Google Chrome（`docs/browser.md`）：授權頁保留 Claude Code 的 `localhost` 回呼，按同意後通常自己完成，不必貼驗證碼。因為可能沒有驗證碼就結束，每次授權結束（含取消、逾時）都要實際核對，沒核對過不算已授權。終端機與桌面版的登入同樣開在 Chrome。
 
 `engine.authorize {instance, engine, isSso?}`：需要時啟動 Linux，在看不見的終端機執行 `claude auth login --claudeai [--sso] --email=<email>`（email 是獨立的一個參數，不經 shell）。Claude Code 要開的頁面照登入的做法交給帳號瀏覽器（`docs/desktop.md`〈登入〉）；`engine.submitCode` 把頁面的驗證碼交給 Claude Code，`engine.openPage` 再開一次，`engine.cancel` 放棄，15 分鐘逾時。驗證碼送出後到有結果前不再收第二個。`engine.authorization` 事件與快照的 `authorizations`：`starting` → `waiting`（`isCodeRefused`：驗證碼不完整，再貼一次；`isAutomatic`：頁面自己交回 Claude Code，不用驗證碼）→ `checking` → `done`／`wrong_account`／`failed`／`cancelled`／`expired`。`engine: cli` 是登入 Claude Code 自己的，用同一套。
 
@@ -71,7 +71,7 @@
 沿用現在的視覺風格；文字少，說明放進 ⓘ。「CLI」是終端機圖示、「桌面版」是視窗圖示，各處相同（`engineGlyphs.ts`）。判斷都在 `engineModel.ts`（沒有 React、沒有文字）。
 
 - **帳號設定 › 一般 ›「對話引擎」**（`EngineSettingsGroup`）：自動／CLI／桌面版，自動時寫出現在用哪一個；兩列各是 email、狀態與該做的一件事（授權、登入 CLI、開桌面版登入）。授權與登入在那一列裡展開進行。能用的那一列在 ⋯ 裡：CLI 可再登入一次或登出，桌面版可取消授權（帳號執行中才能做）。
-- **授權的步驟**（`EngineSteps`）：打開授權頁 → 在瀏覽器按同意（貼回驗證碼、再開一次）→ 完成。瀏覽器打不開時寫出原因。結果（`EngineOutcome`）：同意的是另一個帳號（寫出兩個 email，再授權一次或在桌面版換帳號）、逾時、失敗。授權進行中不跳原本「把驗證碼貼回終端機」的提示（`useLoginLinkToasts`）。
+- **授權的步驟**（`EngineSteps`）：打開授權頁 → 在瀏覽器按同意（貼回驗證碼、再開一次）→ 完成。結果（`EngineOutcome`）：同意的是另一個帳號（寫出兩個 email，再授權一次或在桌面版換帳號）、逾時、失敗。授權進行中不跳原本「把驗證碼貼回終端機」的提示（`useLoginLinkToasts`）。
 - **對話裡**（`EnginePanel`，`TabContent`）：開始被 `engine_*` 擋下時，在對話的位置說是哪個帳號、給授權或登入，另一個引擎在旁邊；兩邊都沒登入時給兩張卡（桌面版登入、CLI 登入）。好了就自己開始，不用再按。原因從分頁的 `error` 或 host 終端機角色的 `failed.error` 讀（`features/terminal/hostRefusal.ts`）；清單上那段對話的點是「等你」。只有狀態真的從不能變成能，或授權完成，才自動開始，不會重試個不停。
 - **輸入框下方**（`claudeChat/engine/EnginePicker`）：模型旁的小控制項，只在兩個登入可選、或用的不是自動會選的那一個時出現。選了另一個：還沒說過話直接換；說過話先問（這一輪結束後重新啟動、接續同一段）；要授權的先授權再換。選回帳號預設的那個就是跟隨帳號（`setEngine` 不帶引擎）。
 - **帶著走**：分岔、倒回、移到別的資料夾、在 worktree 開始、子對話，新分頁的 `engine` 是原本那段的選擇（`engineOption`），由 `chat.start` 帶去。

@@ -94,10 +94,6 @@ const MIGRATIONS: &[M<'static>] = &[
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
 
 #[cfg(test)]
-#[path = "browser/migration_tests.rs"]
-mod browser_migration_tests;
-
-#[cfg(test)]
 #[path = "ssh_access_migration_tests.rs"]
 mod ssh_access_migration_tests;
 
@@ -273,12 +269,6 @@ fn migrate(
     steps: &[M<'static>],
 ) -> Result<(), StoreError> {
     let mut steps = steps.to_vec();
-    if steps.len() >= 10 {
-        steps[9] = M::up_with_hook(
-            include_str!("../migrations/0010_browser_identities.sql"),
-            crate::browser::migrate,
-        );
-    }
     // Accounts created before profiles existed get one without touching their MAC address,
     // so an upgrade never breaks an account's network configuration.
     if steps.len() >= 15 {
@@ -599,15 +589,6 @@ mod tests {
 
         let store = Store::open(&path).unwrap();
         assert!(backup_path(&path, MIGRATIONS.len()).exists());
-        for instance in store.list_instances().unwrap() {
-            assert_eq!(
-                store
-                    .browser_identity(instance.id)
-                    .unwrap()
-                    .algorithm_version,
-                1
-            );
-        }
         // The account each folder was shared with first kept writing; the others only read.
         let read_only: Vec<(String, Vec<String>)> = store
             .list_folders()

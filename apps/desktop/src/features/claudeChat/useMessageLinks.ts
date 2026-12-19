@@ -1,7 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -20,7 +18,6 @@ export function useMessageLinks(tabId: string) {
   const { t } = useTranslation();
   const client = useDaemon();
   const host = useHost();
-  const cache = useQueryClient();
   // Read when used: it changes with every refresh of the accounts, and the links of every row drawn
   // must stay the same functions.
   const errorToast = useErrorToast();
@@ -40,19 +37,11 @@ export function useMessageLinks(tabId: string) {
         openElsewhere(url);
         return;
       }
-      openAccountBrowser(client, cache, instance, url)
-        .then((status) => {
-          // Told the same way as the account's own Open Browser.
-          if (!browserIsUnavailable(status)) return;
-          showToast({
-            title: t(status.state === 'blocked' ? 'browser.blockedTitle' : 'browser.states.failed'),
-            description: browserHint(status, t),
-            tone: status.state === 'blocked' ? 'warn' : 'error',
-          });
-        })
-        .catch((error: unknown) => showError.current(error, { instanceId: instance }));
+      openAccountBrowser(client, instance, url).catch((error: unknown) =>
+        showError.current(error, { instanceId: instance }),
+      );
     },
-    [client, cache, openElsewhere, instance, t],
+    [client, openElsewhere, instance],
   );
 
   const openPath = useCallback(

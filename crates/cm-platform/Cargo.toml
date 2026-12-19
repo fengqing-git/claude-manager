@@ -22,7 +22,6 @@ serde.workspace = true
 serde_json.workspace = true
 sys-locale.workspace = true
 thiserror.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "net", "io-util", "sync", "rt", "time"] }
 tracing.workspace = true
 uuid.workspace = true
@@ -46,6 +45,7 @@ windows = { workspace = true, features = ["Foundation", "Security_Credentials_UI
 windows-sys = { workspace = true, features = ["Wdk_Storage_FileSystem", "Wdk_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Isolation", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading", "Win32_System_Pipes", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Diagnostics_ProcessSnapshotting", "Win32_System_ProcessStatus","Win32_System_Environment", "Win32_System_Memory", "Win32_System_Power", "Win32_System_DataExchange", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
+tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "time", "test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]

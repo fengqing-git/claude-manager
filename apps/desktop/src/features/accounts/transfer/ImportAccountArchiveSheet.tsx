@@ -16,7 +16,6 @@ import { SecureField } from '@/ui/SecureField';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
-import { useGuestBrowser } from '../browser/guestBrowser';
 import { isCopyRestrictedError } from '../copyRestriction';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
@@ -25,8 +24,6 @@ import { useArchiveProgress } from './useArchiveProgress';
 
 const INSPECT_STAGES: ArchiveStage[] = ['reading'];
 const IMPORT_STAGES: ArchiveStage[] = ['extracting', 'finishing'];
-/** The browser's step comes in between when the file has a browser profile. */
-const MOST_IMPORT_STAGES = 3;
 
 /**
  * Brings an account in from another computer: pick the file, unlock it to see what it holds,
@@ -39,7 +36,6 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
   const format = useFormat();
   const host = useHost();
   const cache = useQueryClient();
-  const isGuest = useGuestBrowser();
   const projectLinksExcluded = isWindows()
     ? 'accountTransfer.windows.projectLinksExcluded'
     : 'accountTransfer.projectLinksExcluded';
@@ -157,17 +153,7 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
           submit();
         }}
       >
-        {!refused && (
-          <p className={styles.note}>
-            {t(
-              isGuest
-                ? 'accountTransfer.guest.importBrowserNote'
-                : isWindows()
-                  ? 'accountTransfer.windows.importBrowserNote'
-                  : 'accountTransfer.importBrowserNote',
-            )}
-          </p>
-        )}
+        {!refused && <p className={styles.note}>{t('accountTransfer.importBrowserNote')}</p>}
         <SettingsGroup>
           <SettingsRow
             label={
@@ -185,12 +171,7 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
           </SettingsRow>
         </SettingsGroup>
         {running?.view && path && (
-          <ArchiveProgress
-            kind="import"
-            file={baseName(path)}
-            progress={running.view}
-            room={running === importing ? MOST_IMPORT_STAGES : INSPECT_STAGES.length}
-          />
+          <ArchiveProgress kind="import" file={baseName(path)} progress={running.view} />
         )}
         {path && !summary && !running && !refused && (
           <SecureField
@@ -209,9 +190,7 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
             title={summary.name}
             footer={t(
               summary.schema >= 3
-                ? isWindows()
-                  ? 'accountTransfer.windows.independentCopy'
-                  : 'accountTransfer.independentCopy'
+                ? 'accountTransfer.independentCopy'
                 : 'accountTransfer.noOverwrite',
             )}
           >
@@ -242,22 +221,6 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
                   summary.conversationScope === 'excluded'
                     ? 'accountTransfer.historyExcluded'
                     : 'accountTransfer.historyLegacy',
-                )}
-              </span>
-            </SettingsRow>
-            {/* This computer's browser goes with the copy whichever browser the accounts use. */}
-            <SettingsRow
-              label={t(isGuest ? 'accountTransfer.guest.browser' : 'accountTransfer.browser')}
-            >
-              <span className={styles.value}>
-                {t(
-                  summary.schema < 3
-                    ? 'accountTransfer.browserExcluded'
-                    : !summary.includesBrowser
-                      ? 'accountTransfer.browserLeftOut'
-                      : isWindows()
-                        ? 'accountTransfer.windows.browserIncluded'
-                        : 'accountTransfer.browserIncluded',
                 )}
               </span>
             </SettingsRow>

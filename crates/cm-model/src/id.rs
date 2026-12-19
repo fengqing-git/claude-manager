@@ -56,10 +56,6 @@ uuid_id!(
     InstanceId
 );
 uuid_id!(
-    /// Identifies one independently owned browser key, never an account.
-    BrowserKeyId
-);
-uuid_id!(
     /// Identifies a proxy server.
     ProxyId
 );

@@ -41,16 +41,12 @@ pub enum StoreError {
     SshServerInUse { servers: Vec<String> },
     #[error("at most 64 TCP forwarding rules are supported")]
     PortForwardLimit,
-    #[error("at most 64 local browser services are supported")]
-    BrowserLocalServiceLimit,
     #[error("an account keeps at most 2000 conversation titles and pins")]
     ConversationLabelLimit,
     #[error("no slot numbers are left")]
     SlotsExhausted,
     #[error("the stored value {0} is invalid")]
     Corrupt(&'static str),
-    #[error("could not generate a browser identity")]
-    Random,
     #[error("could not encode preferences")]
     Encode(#[source] serde_json::Error),
 }

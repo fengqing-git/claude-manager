@@ -15,9 +15,8 @@ use windows_sys::Win32::System::Diagnostics::ProcessSnapshotting::{
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-    JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, TerminateJobObject,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetProcessIdOfThread, GetThreadTimes, INFINITE, OpenProcess, OpenThread,
@@ -43,12 +42,6 @@ pub(crate) fn attach_with(process: HANDLE, pid: u32, allow_breakaway: bool) -> i
         0
     };
     attach_limited(process, pid, extra)
-}
-
-/// [`attach`], for a program whose crashes must end silently: Windows Error Reporting would hand
-/// its memory to a system service that uses the computer's own network.
-pub(crate) fn attach_silent_crashes(process: HANDLE, pid: u32) -> io::Result<()> {
-    attach_limited(process, pid, JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION)
 }
 
 fn attach_limited(process: HANDLE, pid: u32, extra: u32) -> io::Result<()> {
@@ -213,13 +206,6 @@ fn resume(process: HANDLE, pid: u32) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     thread_policy::resumed(previous)
-}
-
-/// Runs `inspect` with the job of the process started as `pid`, while that job is recorded.
-pub(crate) fn with_job<T>(pid: u32, inspect: impl FnOnce(HANDLE) -> T) -> Option<T> {
-    let jobs = jobs().lock().unwrap_or_else(PoisonError::into_inner);
-    // The handle stays owned by the map, which the lock keeps from changing during `inspect`.
-    jobs.get(&pid).map(|job| inspect(job.as_raw_handle()))
 }
 
 pub(crate) fn terminate(pid: u32) {

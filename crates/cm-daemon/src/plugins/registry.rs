@@ -46,6 +46,7 @@ const METHODS: &[(&str, Target)] = &[
     ("browser.claudeExtension", Account("instance")),
     ("browser.localServices.list", Account("instance")),
     ("browser.localServices.remove", Account("instance")),
+    ("browser.localServices.set", Account("instance")),
     ("conversations.inUse", App),
     ("conversations.origins", App),
     ("conversations.status", App),
@@ -145,11 +146,6 @@ const CHECKED_METHODS: &[(&str, Target, Check)] = &[
     ("accounts.update", Account("id"), Check::UpdateAccount),
     ("accounts.stop", Account("instance"), Check::StopAccount),
     ("accounts.stopAll", App, Check::StopAllAccounts),
-    (
-        "browser.localServices.set",
-        Account("instance"),
-        Check::SetLocalService,
-    ),
     (
         "conversations.rename",
         Account("instance"),

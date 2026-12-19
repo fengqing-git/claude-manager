@@ -47,9 +47,6 @@ fn helper_path() -> std::path::PathBuf {
 }
 const PASSWORD: &str = "owned archive acceptance password";
 
-#[path = "account_archive_real/browser_copy.rs"]
-mod browser_copy;
-
 const FIXTURE: &str = r#"
 import json,os,pathlib,sys
 nonce,sid=sys.argv[1:]
@@ -413,7 +410,6 @@ impl OwnedDaemon {
                 },
                 endpoints: Endpoints::unchecked(),
                 open_app: Arc::new(|_, _| Ok(())),
-                guest_browser: cm_daemon::GuestBrowserChoice::Always,
             },
             lock,
             LogFeed::new(),

@@ -11,8 +11,8 @@ use super::super::linux::LinuxCapacity;
 use crate::mcp::limits::{MAX_CONNECTIONS, MAX_CONVERSATION_CONNECTIONS};
 
 /// The places one more session may take: the most one conversation may hold, so a session
-/// started while they are free gets every one of its servers. A session uses about seven
-/// (host, chrome-devtools, cm-feedback, cm-pages, ssh, task, and one of the user's),
+/// started while they are free gets every one of its servers. A session uses about six
+/// (host, cm-feedback, cm-pages, ssh, task, and one of the user's),
 /// but each server the user adds takes one more; the cap is the number the daemon enforces.
 pub(crate) const SESSION_ROOM: usize = MAX_CONVERSATION_CONNECTIONS;
 

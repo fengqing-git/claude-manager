@@ -3,7 +3,6 @@ export const ACCOUNT_SETTINGS_SECTIONS = [
   'general',
   'personalization',
   'connection',
-  'localServices',
   'linux',
   'hardware',
   'ports',

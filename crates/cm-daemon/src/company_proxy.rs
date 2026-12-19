@@ -72,11 +72,6 @@ async fn copy(
         crate::proxy_upstream::load(&daemon.store, &daemon.secrets, visible).await?;
     let hidden = HiddenProxy::from_upstream(upstream)?;
     let has_credentials = hidden.credentials.is_some();
-    // Its browser's fixed location must not outlive the old route.
-    daemon
-        .browsers
-        .close(instance, crate::browser::CloseCause::ProxyChanged)
-        .await?;
     let id = ProxyId::generate();
     hidden_proxy::save(&daemon.secrets, id, hidden).await?;
     let row = hidden_proxy::row(id, has_credentials, Timestamp::now());
@@ -135,10 +130,6 @@ pub(crate) async fn apply(
     if is_applied {
         return Ok(true);
     }
-    daemon
-        .browsers
-        .close(instance, crate::browser::CloseCause::ProxyChanged)
-        .await?;
     let number = revision.revision;
     match hidden {
         Some(id) => replace(daemon, instance, id, proxy, revision).await?,

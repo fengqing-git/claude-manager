@@ -33,7 +33,7 @@ async function show(end: (grant: string) => Promise<void>) {
   await act(async () => bar.show(ACTIVE));
   return {
     strip,
-    region: screen.getByRole('region', { name: '正在操作這台電腦的人' }),
+    region: screen.getByRole('region', { name: '為你提供遠端服務的人' }),
     over: () => act(async () => bar.show({ ...ACTIVE, grant: null })),
     pass: (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds)),
     user: userEvent.setup(),
@@ -43,7 +43,7 @@ async function show(end: (grant: string) => Promise<void>) {
 it('says in the strip who operates this computer, moves the window and ends the session', async () => {
   const end = vi.fn<(grant: string) => Promise<void>>().mockResolvedValue();
   const { strip, region, over, pass, user } = await show(end);
-  expect(region).toHaveTextContent('「Mia Chen」正在操作這台電腦並肩工作（官方）');
+  expect(region).toHaveTextContent('正在接受「Mia Chen」的遠端服務並肩工作（官方）');
   expect(region).toHaveAttribute('data-look', 'strip');
   expect(region).toHaveAttribute('data-tauri-drag-region');
   expect(document.documentElement).toHaveAttribute('data-platform', 'windows');

@@ -1,10 +1,9 @@
 //! What every platform's secret store offers.
 
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
+use cm_model::{ProxyCredentials, ProxyId, VoicePart};
 use zeroize::Zeroizing;
 
 use super::SecretError;
-use crate::BrowserEncryptionKey;
 
 /// The item holding the phone remote's pairings.
 pub(super) const PAIRINGS_ACCOUNT: &str = "remote:pairings";
@@ -133,33 +132,5 @@ pub trait SecretStore: Send + Sync {
     /// Succeeds when nothing is stored.
     fn delete_voice_key(&self, _part: VoicePart) -> Result<(), SecretError> {
         Err(super::unsupported())
-    }
-    /// Looks up an opaque key reference, independent of the account UUID.
-    fn browser_key(&self, _id: BrowserKeyId) -> Result<Option<BrowserEncryptionKey>, SecretError> {
-        Err(SecretError::BrowserKeysUnsupported)
-    }
-    /// Creates a key without replacing a pre-existing item.
-    fn insert_browser_key(
-        &self,
-        _id: BrowserKeyId,
-        _key: &BrowserEncryptionKey,
-    ) -> Result<(), SecretError> {
-        Err(SecretError::BrowserKeysUnsupported)
-    }
-    fn delete_browser_key(&self, _id: BrowserKeyId) -> Result<(), SecretError> {
-        Err(SecretError::BrowserKeysUnsupported)
-    }
-    /// Deletes a key only while `owned` accepts its value. A missing key counts as deleted;
-    /// `false` means a different key is stored and it was kept.
-    fn delete_browser_key_if(
-        &self,
-        id: BrowserKeyId,
-        owned: &dyn Fn(&BrowserEncryptionKey) -> bool,
-    ) -> Result<bool, SecretError> {
-        match self.browser_key(id)? {
-            Some(key) if !owned(&key) => Ok(false),
-            Some(_) => self.delete_browser_key(id).map(|()| true),
-            None => Ok(true),
-        }
     }
 }

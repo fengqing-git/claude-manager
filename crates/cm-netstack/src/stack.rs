@@ -81,11 +81,6 @@ impl NetStack {
         })
     }
 
-    /// A private native-process channel sharing this account's proxy, DNS and limits.
-    pub fn native(&self) -> crate::NativeNetwork {
-        crate::native::NativeNetwork::new(Arc::clone(&self.shared))
-    }
-
     /// Switches proxies: every existing flow is reset, cached DNS answers are
     /// dropped and health starts over.
     pub fn set_proxy(&self, proxy: ProxyConfig) {

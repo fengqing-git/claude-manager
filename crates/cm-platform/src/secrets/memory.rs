@@ -1,16 +1,14 @@
 //! In-memory secrets for tests and development, the same on every platform.
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
+use cm_model::{ProxyCredentials, ProxyId, VoicePart};
 use secrecy::{ExposeSecret, SecretSlice};
 use zeroize::Zeroizing;
 
 use super::store::{check_pairings_size, check_voice_key_size};
 use super::{SecretError, SecretStore};
-use crate::BrowserEncryptionKey;
 
 #[derive(Debug, Default)]
 pub struct MemoryStore {
@@ -23,7 +21,6 @@ pub struct MemoryStore {
     session: Mutex<Option<SecretSlice<u8>>>,
     pairings: Mutex<Option<SecretSlice<u8>>>,
     voice: Mutex<HashMap<String, SecretSlice<u8>>>,
-    browser: Mutex<HashMap<BrowserKeyId, BrowserEncryptionKey>>,
 }
 
 /// The maps stay consistent even if a holder panicked; there is nothing to repair.
@@ -48,42 +45,6 @@ impl MemoryStore {
 }
 
 impl SecretStore for MemoryStore {
-    fn browser_key(&self, id: BrowserKeyId) -> Result<Option<BrowserEncryptionKey>, SecretError> {
-        Ok(lock(&self.browser).get(&id).cloned())
-    }
-
-    fn insert_browser_key(
-        &self,
-        id: BrowserKeyId,
-        key: &BrowserEncryptionKey,
-    ) -> Result<(), SecretError> {
-        match lock(&self.browser).entry(id) {
-            Entry::Vacant(entry) => {
-                entry.insert(key.clone());
-                Ok(())
-            }
-            Entry::Occupied(_) => Err(SecretError::BrowserKeyExists),
-        }
-    }
-
-    fn delete_browser_key(&self, id: BrowserKeyId) -> Result<(), SecretError> {
-        lock(&self.browser).remove(&id);
-        Ok(())
-    }
-
-    fn delete_browser_key_if(
-        &self,
-        id: BrowserKeyId,
-        owned: &dyn Fn(&BrowserEncryptionKey) -> bool,
-    ) -> Result<bool, SecretError> {
-        let mut keys = lock(&self.browser);
-        if keys.get(&id).is_some_and(|key| !owned(key)) {
-            return Ok(false);
-        }
-        keys.remove(&id);
-        Ok(true)
-    }
-
     fn proxy_credentials(&self, proxy: ProxyId) -> Result<Option<ProxyCredentials>, SecretError> {
         Ok(lock(&self.entries).get(&proxy).cloned())
     }

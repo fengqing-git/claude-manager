@@ -2,12 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Copy, ExternalLink } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
-import { useGuestBrowser } from '@/features/accounts/browser/guestBrowser';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { type StartupStep, StartupSteps, stepStatus } from '@/features/workspace/StartupPanel';
 import { useHost } from '@/ipc/DaemonProvider';
-import { useBrowserStatus } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { ClaudeEngine, EngineAuthorizationState, InstanceId, LoginRequest } from '@/ipc/types';
 import { Button } from '@/ui/Button';
@@ -123,8 +120,6 @@ export function EngineSteps({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const { data: browser = null } = useBrowserStatus(instance);
-  const isGuest = useGuestBrowser();
   const host = useHost();
   const showError = useErrorToast();
   const { data: logins = [] } = useQuery<LoginRequest[]>({
@@ -134,10 +129,10 @@ export function EngineSteps({
   });
   const state = signIn.authorization?.state ?? null;
   // While Claude Code waits, the daemon says whether this page signs in by itself.
-  const isAutomatic = state?.kind === 'waiting' ? state.isAutomatic === true : isGuest;
+  const isAutomatic = state?.kind === 'waiting' ? state.isAutomatic === true : true;
   // Without Chrome in Linux the link works in any browser.
   const link =
-    isGuest && state?.kind === 'waiting' && !isAutomatic
+    state?.kind === 'waiting' && !isAutomatic
       ? logins.find((each) => each.requestId === state.request)?.url
       : undefined;
   const current = authorizationStep(state?.kind ?? null);
@@ -155,11 +150,6 @@ export function EngineSteps({
     </div>
   ) : (
     <div className={styles.agree}>
-      {browserIsUnavailable(browser) && (
-        <p className={styles.blocked} role="status">
-          {t('engine.auth.browserBlocked', { hint: browserHint(browser, t) })}
-        </p>
-      )}
       <CodeForm signIn={signIn} isRefused={isRefused} />
     </div>
   );

@@ -200,7 +200,7 @@
 
 - `POST /v1/monitoring/events` 的回應多了 `proxies`：`[{email, revision, proxy: {host, port, username|null, password|null} | null, proxyLink: string | null}]`，`present` 裡、郵箱啟用中且綁定這位使用者、版本比這位使用者回報過的新的席位各一筆，依 email 排序，`proxy` 與 `proxyLink` 恰好一個有值。伺服器只對 `X-CM-App-Version` 0.1.32 以上的 App 帶這個欄位（沒有就是 `[]`）；同一位使用者的多台電腦都回報這個席位時，回報前每台都可能拿到，各自套用無妨。
 - 回應的位元組讀完就清除；`proxies` 跟計數分開讀，壞掉的 `proxies`（或其中一筆）不影響事件送達。最多 200 筆，`email` 去頭尾空白、轉小寫、最多 320 bytes，`revision` 1 到 2⁶³−1；不合格的那筆略過。`proxyLink` 由 `cm-proxy-link` 解析，規則同使用者貼上的連結（`docs/proxies.md`）。
-- 每個 Linux 登入那個席位的帳號（`state.json` 記的席位，Linux 關著的也算）都套用：寫進帳號的隱藏代理（沒有就建立一個，取代它用著的代理），關閉帳號瀏覽器，走一般的代理變更，執行中的帳號立刻切換。全部成功後 `POST /v1/monitoring/proxy-applied {email, revision}`（`{}`；伺服器重複收到也無妨）。
+- 每個 Linux 登入那個席位的帳號（`state.json` 記的席位，Linux 關著的也算）都套用：寫進帳號的隱藏代理（沒有就建立一個，取代它用著的代理），走一般的代理變更，執行中的帳號立刻切換。全部成功後 `POST /v1/monitoring/proxy-applied {email, revision}`（`{}`；伺服器重複收到也無妨）。
 - 已套用的版本與席位（席位存 SHA-256，不存 email）和代理在同一個交易寫進 `company_proxies`：daemon 重新啟動後，或回報沒送到而伺服器再給一次同一個版本時，只再回報、不再套用。同一個席位一次只套用一個版本。
 - 讀不懂或不能用的代理從不套用也不回報；每個版本只記一次警告，只寫帳號 id、版本與問題種類（例如 `unsupported_scheme`），不寫內容。套用失敗時不回報，下一次心跳伺服器再給，重試。回報只在收到那一筆之後送，不另外排隊重送：回 404（郵箱停用或不屬於這位使用者）時只記一行就放下，連不上時等伺服器下一次再給。
 - log、錯誤與介面都不出現代理的位址、帳密、UUID、SNI 等（錯誤以中性名稱 `managed-…` 稱呼它，`docs/proxies.md`〈保證〉）。
@@ -237,8 +237,8 @@
   - 副本記著的 `claudeEmail` 只能用來提早拒絕：受限而且清單已知時，密碼解開 manifest 後立刻以 `account_copy_restricted` 拒絕，不再讀、不解開任何檔案；檢視也一樣，所以匯入的視窗在輸入密碼這一步就能說明原因。它從不放行或解除任何東西（manifest 使用者解得開，也能改寫）。
   - 其他從檔案匯入的副本一律照常匯入，並在同一個交易記下「監看中」（`copy_checks` 的 `watching`，`docs/data-model.md`），帳號存在多久就記多久，從不清掉；`email` 先是副本記著的（沒有就空著），之後每次讀到登入就換成讀到的。
 - **監看與擋下**：
-  - 監看中的帳號每次讀到登入，或每次新的清單到達（用上次讀到的 email），只要那個 email 受限就擋下：先在記憶體標記（所有啟動路徑共用的 `Auth::permit` 立刻回 `account_copy_restricted`），再存成 `blocked`，然後和登出時一樣送 `access_ended` 通知（`reason` 是 `account_copy_restricted`）、關掉它的瀏覽器、停止帳號。不刪除任何東西。
-  - 例如副本登入的是個人帳號、匯入時不受限，但帳號瀏覽器還留著席位的 claude.ai 登入：之後在 Linux 裡 `claude /login` 登入席位，下一次讀到登入就擋下。
+  - 監看中的帳號每次讀到登入，或每次新的清單到達（用上次讀到的 email），只要那個 email 受限就擋下：先在記憶體標記（所有啟動路徑共用的 `Auth::permit` 立刻回 `account_copy_restricted`），再存成 `blocked`，然後和登出時一樣送 `access_ended` 通知（`reason` 是 `account_copy_restricted`）、停止帳號。不刪除任何東西。
+  - 例如副本登入的是個人帳號、匯入時不受限，但帳號 Linux 裡的 Google Chrome 還留著席位的 claude.ai 登入：之後在 Linux 裡 `claude /login` 登入席位，下一次讀到登入就擋下。
   - 已擋下的帳號不能啟動，重新啟動 daemon 後也一樣。Linux 再說什麼都不會解除；只有清單已知、而且擋下它的 email 不再受限（例如使用者被加入白名單）時，才回到監看中，之後照樣再被擋下。清單不明時什麼都不解除。
   - 公司的雲端交付（`crates/cm-daemon/src/delivery/`）以 `ImportOrigin::Delivery` 匯入，不檢查、不記錄。
   - **桌面版的登入**：2026-12-02 起，Claude Code 沒有自己的登入、桌面版記錄過帳號時，那個帳號就是 `signedInAs`，匯出的事先檢查與匯入後的監看照它判斷；匯出的 worker 仍只讀磁碟上 `~/.claude.json` 的帳號（Claude Code 抄進去的也算）。副本照樣帶著桌面版鑰匙圈的密碼，不論登入的是誰、從檔案或公司交付匯入都帶（擁有者 2026-11-26 決定，`account_archive/README.md`〈Claude Desktop sign-in〉）。桌面版只看得到 Code 分頁記錄過的帳號：終端機登入別的帳號、或只用過聊天分頁時，桌面版裡席位的登入仍能隨副本帶走。這是接受的限制。

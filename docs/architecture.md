@@ -6,7 +6,7 @@ Claude Manager 讓一台 Mac 同時使用多個 Claude Code 帳號。每個帳�
 - 一個指定的代理：VM 的所有流量只能經由它出去。SOCKS5 由閘道直連；其他協定（HTTP(S)、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard）經 daemon 在這台電腦上啟動的 Xray-core（見 `docs/proxies.md`）。
 - 使用者授權的共用資料夾：在 VM 內的路徑與 Mac 上相同。
 - 一個 `claudeN` 指令：可以從任何 Mac 終端機使用。
-- 一個原生 Chromium 瀏覽器：使用獨立資料目錄與固定指紋，由同帳號的網路閘道連線；開啟時不需啟動 Linux VM。公司替使用者打開團隊瀏覽器時，改用帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock／工作列）。平台驗證狀態與團隊瀏覽器見 `docs/browser.md`。
+- 一個瀏覽器：帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock／工作列），見 `docs/browser.md`。
 
 ## 程序模型
 
@@ -21,13 +21,12 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 
 | 程序 | 角色 |
 |---|---|
-| `cm-daemon` | 唯一的狀態擁有者：設定資料庫、帳號狀態、VM、網路閘道、原生瀏覽器，以及 Claude Manager 的登入與帳號登記（唯一和帳號伺服器說話的程序，見 `docs/membership.md`）、團隊納管帳號的狀態回報（`docs/monitoring.md`）。由 GUI 或 CLI 依需要自動啟動，以檔案鎖保證只有一個。 |
+| `cm-daemon` | 唯一的狀態擁有者：設定資料庫、帳號狀態、VM、網路閘道，以及 Claude Manager 的登入與帳號登記（唯一和帳號伺服器說話的程序，見 `docs/membership.md`）、團隊納管帳號的狀態回報（`docs/monitoring.md`）。由 GUI 或 CLI 依需要自動啟動，以檔案鎖保證只有一個。 |
 | `cm`／`claudeN` | 命令列客戶端。`claudeN` 是指向 `cm` 的 symlink，依 argv[0] 判斷要用哪個帳號。 |
 | App（Tauri） | 圖形客戶端。關閉視窗不影響 daemon 或執行中的 VM。 |
 | `cm-vmhelper` | 每台 VM 一個：在沙箱裡啟動 QEMU、提供共用資料夾（virtio-fs）。控制通道一斷就停 QEMU 並結束（fail-closed）。Windows 改由 `cm-runtime-service` 啟動 QEMU。 |
 | `cm-plugin-host` | 每個執行中的 WebAssembly 插件一個：在作業系統的沙箱裡用 Wasmtime 執行插件，經標準輸入輸出與 daemon 講插件通道（`docs/plugin-host.md`）。 |
 | `cm-plugin` | 開發者的命令列工具：照商店收件的方式檢查、建置、打包插件（`docs/plugins.md`）。隨 App 安裝在 daemon 旁邊；開發者模式從資料夾載入插件時，daemon 在獨立的行程裡呼叫它。 |
-| `cm-browser-launcher`／Chromium | 啟動已驗證的帳號核心；daemon 分別管理主程序與 helper，保留 Chromium 原有沙盒並禁止直接網路連線。控制、網路與 helper 啟動使用三條獨立 IPC。 |
 
 ### 停止時的行為
 
@@ -86,7 +85,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
   downloads/                   可續傳的下載暫存
   instances/<uuid>/vm/         磁碟、seed、UEFI 變數、log
   instances/<uuid>/keys/       SSH 金鑰
-  instances/<uuid>/browser/    原生瀏覽器 Cookie、網站儲存、快取與歷史
+  instances/<uuid>/browser/    到 v0.1.62 為止的版本留下的主機瀏覽器資料，不再使用
   conversations/               跨帳號共用的 Claude Code 對話
   chats/<host>/record.json     背景服務保管的對話分頁：App 的資料（分頁、草稿、卡片上的選擇、子對話待送的回報；0.1.56 以前的 v1 另有等待中的訊息，讀得回、不再寫；最多 256 KiB），每次變動就整份換掉，跨背景服務重新啟動保留
   chats/<host>/conversation.json  背景服務跑的對話（0.1.56 起每個對話分頁都是，`docs/daemon-chat/stage2.md`）：id 鏈、啟動時的選擇、等待中訊息的全文、有沒有沒看過的結尾、標題與怎麼結束的；佇列或狀態一變就整份換掉，跨背景服務重新啟動保留，［繼續］依它接著跑
@@ -139,8 +138,8 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 
 1. VM 內的 `BROWSER`／`xdg-open` 輸出一段帶 token 的 OSC 7701 序列。
 2. 主機端在轉送給任何終端之前，先攔截並移除這段序列。
-3. daemon 把連結的 `redirect_uri` 從 `localhost` 回呼換成 Claude 的驗證碼頁，交給同帳號的 `browser.open`。啟動受阻時保留要求並顯示原因，不改開系統瀏覽器。團隊瀏覽器開著時不換 `redirect_uri`，開在 Linux 裡的 Google Chrome，登入自己完成，不用第 4 步（`docs/browser.md`）。
-4. 使用者在帳號的原生瀏覽器登入，再把頁面顯示的驗證碼貼回 Claude 分頁；daemon 不讀取驗證碼。
+3. daemon 不換 `redirect_uri`，把連結交給同帳號的 `browser.open`，開在 Linux 裡的 Google Chrome；使用者在那裡按同意，登入自己完成（`docs/browser.md`）。
+4. Chrome 還沒裝好時，daemon 把連結的 `redirect_uri` 從 `localhost` 回呼換成 Claude 的驗證碼頁；使用者用任何瀏覽器開啟、登入，再把頁面顯示的驗證碼貼回 Claude 分頁；daemon 不讀取驗證碼。
 
 ### 主機的 MCP 伺服器
 

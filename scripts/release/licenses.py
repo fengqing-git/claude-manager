@@ -443,9 +443,9 @@ def render(root, sections):
         "packages carry word for word is printed once, under \"Shared texts\" at the end.\n",
         "The first section is QEMU, which runs each account's Linux as cm-sandbox, with every library",
         "linked into it; each release's Claude-Manager-<version>-qemu-source.tar.xz holds their source.\n",
-        "The other software the app includes (the browser core, Xray-core, Node.js, the Linux",
-        "packages) ships with its own license files; THIRD-PARTY-NOTICES.md in the source repository",
-        "lists it: https://github.com/zoefix/claude-manager/blob/main/THIRD-PARTY-NOTICES.md\n",
+        "The other software the app includes (Xray-core, the Linux packages) ships with its own",
+        "license files; THIRD-PARTY-NOTICES.md in the source repository lists it:",
+        "https://github.com/zoefix/claude-manager/blob/main/THIRD-PARTY-NOTICES.md\n",
         heading("Claude Manager"),
     ]
     for name, text in own:

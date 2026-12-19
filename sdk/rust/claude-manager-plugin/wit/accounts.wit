@@ -39,7 +39,7 @@ interface accounts {
   create: async func(params: new-account) -> result<account-view, api-error>;
 
   /// Changes the fields given; resources and hardware wait for the next start (`pendingRestart`).
-  /// A new proxy, time zone or locale applies at once and closes the account's browser.
+  /// A new proxy, time zone or locale applies at once.
   ///
   /// Needs `accounts.control`.
   update: async func(params: update-account) -> result<account-view, api-error>;
@@ -65,20 +65,20 @@ interface accounts {
   /// Needs `accounts.control`.
   start: async func(params: start-account) -> result<account-status, api-error>;
 
-  /// Stops the account and answers once it has stopped; a start under way is called off. Its
-  /// browser closes first; `force` skips the graceful shutdown.
+  /// Stops the account and answers once it has stopped; a start under way is called off.
+  /// `force` skips the graceful shutdown.
   ///
   /// Needs `accounts.control`.
   stop: async func(params: stop-account) -> result<account-status, api-error>;
 
-  /// Closes the account's browser, stops the account gracefully and starts it again; with `wait`,
-  /// answers once it runs or failed to start.
+  /// Stops the account gracefully and starts it again; with `wait`, answers once it runs or
+  /// failed to start.
   ///
   /// Needs `accounts.control`.
   restart: async func(params: start-account) -> result<account-status, api-error>;
 
-  /// Closes every account browser and stops every account at once, answering once all stopped;
-  /// `force` skips the graceful shutdown.
+  /// Stops every account at once, answering once all stopped; `force` skips the graceful
+  /// shutdown.
   ///
   /// Needs `accounts.control`.
   stop-all: async func(params: stop-all-type) -> result<_, api-error>;

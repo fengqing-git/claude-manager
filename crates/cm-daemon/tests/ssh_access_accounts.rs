@@ -195,7 +195,6 @@ async fn restart(dir: TempDir, hypervisor: &Arc<FakeHypervisor>, program: &Path)
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
-        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     })
     .await
 }

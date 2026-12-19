@@ -41,7 +41,6 @@ async fn start(dir: TempDir) -> TestDaemon {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
-        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     })
     .await
 }

@@ -95,13 +95,7 @@ const HELPER_REASONS = {
   windows_helper_conflict: 'conflict',
 } as const;
 
-const IN_USE_ITEMS = [
-  'linux_disk',
-  'account_files',
-  'browser_profile',
-  'archive_file',
-  'workspace',
-] as const;
+const IN_USE_ITEMS = ['linux_disk', 'account_files', 'archive_file', 'workspace'] as const;
 
 /** Where an account copy is saved or prepared, explained with the sizes the daemon measured. */
 function archiveText(error: ApiError, language: Language): ErrorText | null {
@@ -216,12 +210,6 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
   if (archive) return archive;
   const folder = folderText(error, language);
   if (folder) return folder;
-  if (error.code === 'account_archive_unsupported' && raw === 'browser_copy_unsupported') {
-    return {
-      title: t('accountTransfer.copyUnsupportedTitle'),
-      hint: t('accountTransfer.copyUnsupportedHint'),
-    };
-  }
   // Not a layout or version mismatch, which is what the catalog's text is about.
   if (error.code === 'account_archive_unsupported' && raw === 'linux_disk_damaged') {
     return {
@@ -236,18 +224,6 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
     return {
       title: t('errorReason.phonePairings.title'),
       hint: catalogEntry('keychain_failed', language)?.hint ?? '',
-    };
-  }
-  if (error.code === 'keychain_denied' && raw === 'browser_copy_key') {
-    return {
-      title: t('accountTransfer.copyKeyTitle'),
-      hint: t(isWindows() ? 'accountTransfer.windows.copyKeyHint' : 'accountTransfer.copyKeyHint'),
-    };
-  }
-  if (error.code === 'backup_corrupt' && raw === 'browser_copy_invalid') {
-    return {
-      title: t('accountTransfer.copyInvalidTitle'),
-      hint: t('accountTransfer.copyInvalidHint'),
     };
   }
   if (error.code === 'invalid_request' && raw === 'terminal_image_limit') {

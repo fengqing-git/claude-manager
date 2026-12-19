@@ -10,7 +10,7 @@ import { SetupDownload } from './SetupDownload';
 import { StartupPanel, type StartupStep, stepStatus } from './StartupPanel';
 import { useStepDownload } from './useStepDownload';
 
-/** Google Chrome, with the team browser, installs in the background after these. */
+/** Google Chrome installs in the background after these. */
 const SETUP_STEPS: readonly SetupStep[] = ['system', 'packages', 'claudeCode'];
 
 /** The step setup is on; a failed attempt starts over from the first one when it retries. */

@@ -4,8 +4,7 @@
 # Apple's notarization requires (docs/release.md 〈Developer ID 與公證〉). The identity is the
 # team's "Developer ID Application" certificate in the keychain; CM_SIGN_IDENTITY names another
 # one (its SHA-1 or exact name, for example an Apple Development certificate for a local test
-# build) or "-" for ad hoc, which has no hardened runtime. The browser core must already be signed
-# by the same certificate (scripts/browser/package_macos.py resign).
+# build) or "-" for ad hoc, which has no hardened runtime.
 # Usage: sign-app.sh <path to Claude Manager.app>
 set -euo pipefail
 
@@ -32,21 +31,6 @@ if [[ -z $identity ]]; then
   identity="${identity:--}"
 fi
 programs="$app/Contents/MacOS"
-core="$app/Contents/Resources/browser/Chromium.app"
-devtools="$app/Contents/Resources/mcp/chrome-devtools"
-
-python3 -I "$root/scripts/mcp/stage.py" verify "$devtools"
-
-# The core was signed when it was staged; it must be this identity's, and hardened like the rest.
-python3 - "$root" "$core" "$identity" <<'PY'
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts/browser"))
-from package_macos import signer_certificate, verify_signer
-
-verify_signer(Path(sys.argv[2]), signer_certificate(sys.argv[3]))
-PY
 
 sign() {
   local attempt
@@ -70,17 +54,11 @@ entitled qemu "$programs/cm-sandbox"
 sign "$programs/cm-vmhelper"
 sign "$programs/xray"
 python3 -I "$root/scripts/xray/build.py" verify "$programs/xray" darwin-arm64
-sign "$programs/cm-browser-launcher"
-codesign --verify --deep --strict "$core"
 sign "$programs/cm-hostctl"
 # cm-plugin builds plugins in developer mode with the developer's own toolchains: no entitlements.
 sign "$programs/cm-plugin"
 # The plugin host turns plugins into machine code: the JIT, and nothing else (docs/plugin-host.md).
 entitled plugin-host "$programs/cm-plugin-host"
-# Node's own signature asks for more than the JIT it needs (debugging and loading foreign
-# libraries among it); it gets only macos/node.entitlements.
-entitled node "$devtools/node"
-python3 -I "$root/scripts/mcp/stage.py" refresh-signed-node "$devtools"
 sign "$programs/cm-daemon"
 sign "$programs/cm"
 # The 桌面版 helper apps (desktop-helper.sh): bundles of their own, so each is sealed on its own

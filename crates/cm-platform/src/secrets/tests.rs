@@ -1,11 +1,10 @@
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
+use cm_model::{ProxyCredentials, ProxyId, VoicePart};
 use secrecy::ExposeSecret;
 use zeroize::Zeroizing;
 
 use super::{
     KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore, VOICE_KEY_LIMIT,
 };
-use crate::BrowserEncryptionKey;
 
 fn credentials() -> ProxyCredentials {
     ProxyCredentials {
@@ -228,78 +227,6 @@ fn memory_store_round_trips() {
     exercise(&MemoryStore::new());
 }
 
-fn exercise_browser_keys(store: &dyn SecretStore) {
-    let first = BrowserKeyId::generate();
-    let second = BrowserKeyId::generate();
-    struct Cleanup<'a>(&'a dyn SecretStore, [BrowserKeyId; 2]);
-    impl Drop for Cleanup<'_> {
-        fn drop(&mut self) {
-            for key in self.1 {
-                let _ = self.0.delete_browser_key(key);
-            }
-        }
-    }
-    let _cleanup = Cleanup(store, [first, second]);
-    let key = BrowserEncryptionKey::from_bytes([81; 32]);
-    let another = BrowserEncryptionKey::from_bytes([29; 32]);
-    assert!(store.browser_key(first).unwrap().is_none());
-    store.insert_browser_key(first, &key).unwrap();
-    store.insert_browser_key(second, &another).unwrap();
-    assert!(matches!(
-        store.insert_browser_key(first, &another),
-        Err(SecretError::BrowserKeyExists)
-    ));
-    assert_eq!(
-        store.browser_key(first).unwrap().unwrap().as_bytes(),
-        key.as_bytes()
-    );
-    store.delete_browser_key(first).unwrap();
-    store.delete_browser_key(first).unwrap();
-    assert!(store.browser_key(first).unwrap().is_none());
-    assert_eq!(
-        store.browser_key(second).unwrap().unwrap().as_bytes(),
-        another.as_bytes()
-    );
-    store.delete_browser_key(second).unwrap();
-    store.insert_browser_key(second, &another).unwrap();
-    assert!(
-        !store
-            .delete_browser_key_if(second, &|stored| stored.as_bytes() == key.as_bytes())
-            .unwrap(),
-        "a key this caller does not own must survive"
-    );
-    assert_eq!(
-        store.browser_key(second).unwrap().unwrap().as_bytes(),
-        another.as_bytes()
-    );
-    assert!(
-        store
-            .delete_browser_key_if(second, &|stored| stored.as_bytes() == another.as_bytes())
-            .unwrap()
-    );
-    assert!(store.browser_key(second).unwrap().is_none());
-    assert!(
-        store.delete_browser_key_if(second, &|_| false).unwrap(),
-        "a missing key has nothing to protect"
-    );
-}
-
-#[test]
-fn browser_keys_are_isolated_and_never_overwrite_existing_material() {
-    exercise_browser_keys(&MemoryStore::new());
-}
-
-/// Run the signed test program with an unlocked test Mac; uses a fresh Keychain namespace.
-#[test]
-#[ignore = "creates and removes only new synthetic keys in the real login keychain"]
-fn isolated_browser_keychain_copy_keys() {
-    let namespace = format!(
-        "dev.zoe.claude-manager.copy-test.{}",
-        BrowserKeyId::generate()
-    );
-    exercise_browser_keys(&KeychainStore::new(namespace));
-}
-
 /// Uses the real login keychain and may show a prompt. Run with
 /// `cargo test -p cm-platform -- --ignored keychain` on a Mac with an unlocked keychain.
 #[test]
@@ -307,5 +234,4 @@ fn isolated_browser_keychain_copy_keys() {
 fn keychain_store_round_trips() {
     let store = KeychainStore::new("dev.zoe.claude-manager.test");
     exercise(&store);
-    exercise_browser_keys(&store);
 }

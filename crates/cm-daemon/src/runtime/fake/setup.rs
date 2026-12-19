@@ -1,7 +1,7 @@
 //! Claude Code's first-time setup, simulated: the steps a real account reports (packages
 //! from the app's own copies, so without a download), with the installer's download progress
-//! once a second, then done for good. Google Chrome, where it is the account's browser, comes
-//! once setup is done, as after a later boot: here at once.
+//! once a second, then done for good. Google Chrome, the account's browser, comes once setup
+//! is done, as after a later boot: here at once.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,8 +23,6 @@ const PROGRESS_INTERVAL: Duration = Duration::from_secs(1);
 pub(super) struct Simulation {
     pub(super) runtime: Arc<FakeRuntime>,
     pub(super) id: InstanceId,
-    /// Linux gets Google Chrome, the account's browser.
-    pub(super) installs_chrome: bool,
     pub(super) report: Arc<ReportFn>,
     pub(super) setup: watch::Sender<Option<SetupState>>,
     /// Before the first step.
@@ -84,7 +82,7 @@ async fn simulate(simulation: &Simulation) {
         tokio::time::sleep(PROGRESS_INTERVAL.min(simulation.step - elapsed)).await;
     }
     // A Chrome that cannot be installed holds nothing back.
-    if simulation.installs_chrome && !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
+    if !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
         lock(&simulation.runtime.desktops).insert((simulation.id, DesktopApp::Chrome));
     }
     lock(&simulation.runtime.provisioned).insert(simulation.id);
@@ -118,7 +116,6 @@ mod tests {
         let simulation = Simulation {
             runtime,
             id: InstanceId::generate(),
-            installs_chrome: false,
             report: Arc::new(report),
             setup: watch::Sender::new(Some(SetupState::Pending)),
             pause: Duration::from_millis(100),

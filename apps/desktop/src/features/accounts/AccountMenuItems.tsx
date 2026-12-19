@@ -1,14 +1,4 @@
-import {
-  Copy,
-  Globe,
-  PanelTopClose,
-  Play,
-  RotateCw,
-  Settings2,
-  Sparkle,
-  Square,
-  Trash,
-} from 'lucide-react';
+import { Copy, Globe, Play, RotateCw, Settings2, Sparkle, Square, Trash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
 import type { InstanceView } from '@/ipc/types';
@@ -66,19 +56,8 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
         isDisabled={state.kind === 'deleting' || actions.browser.busy}
         onAction={actions.browser.open}
       >
-        {t(actions.browser.isGuest ? 'browser.guest.open' : 'browser.open')}
+        {t('browser.guest.open')}
       </MenuItem>
-      {/* An account's Chrome is closed from its own windows. */}
-      {!actions.browser.isGuest && (
-        <MenuItem
-          id="closeBrowser"
-          icon={<PanelTopClose />}
-          isDisabled={actions.browser.status?.state !== 'running' || actions.browser.busy}
-          onAction={actions.browser.close}
-        >
-          {t('browser.close')}
-        </MenuItem>
-      )}
       <MenuItem
         id="openDesktop"
         icon={<DesktopAppIcon />}

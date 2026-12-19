@@ -29,9 +29,6 @@ pub(crate) struct ActorContext {
     /// Starting or deleting an account reads this; a restore holds it for writing while it
     /// rewrites accounts, and those requests are refused meanwhile.
     pub(crate) lifecycle: RwLock<()>,
-    /// Told each account whose Linux stopped without being asked to (idle, shut down from
-    /// inside, or failed), so its browser closes as it does for an asked-for stop.
-    pub(crate) stopped_on_its_own: mpsc::UnboundedSender<InstanceId>,
     /// What waits for each account's Google Chrome, dropped when its Linux stops.
     pub(crate) desktop: crate::streams::desktop::DesktopSessions,
 }
@@ -80,19 +77,6 @@ impl InstanceHandle {
     /// Which engine the account's conversations take when they choose none.
     pub(crate) fn engine_setting(&self) -> cm_model::ClaudeEngineSetting {
         self.engine_setting.get()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn unstarted_browser_fixture() -> Self {
-        let (commands, _) = mpsc::unbounded_channel();
-        let (_, status) = watch::channel(InstanceStatus::stopped(Timestamp::UNIX_EPOCH));
-        Self {
-            commands,
-            status,
-            account: None,
-            running_stop: RunningStop::default(),
-            engine_setting: Default::default(),
-        }
     }
 
     pub(crate) fn status(&self) -> InstanceStatus {
@@ -467,7 +451,6 @@ mod tests {
             idle_unit: timing.idle_unit,
             stop_timeout: timing.stop_timeout,
             lifecycle: RwLock::default(),
-            stopped_on_its_own: mpsc::unbounded_channel().0,
             desktop: Default::default(),
         });
         let handle = registry.spawn(instance());
@@ -483,41 +466,5 @@ mod tests {
         let status = handle.start(false).await.unwrap();
         assert!(matches!(status.state, InstanceState::Starting { .. }));
         registry.shutdown_all(timing.stop_timeout).await;
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_simulated_account_that_idles_out_is_reported_as_stopped_on_its_own() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let timing = Timing::default();
-        let children = ChildRegistry::new(dir.path().to_owned());
-        let (_preferences, receiver) = watch::channel(Preferences {
-            idle_stop_minutes: 1,
-            ..Preferences::default()
-        });
-        let (stopped_on_its_own, mut stopped) = mpsc::unbounded_channel();
-        let registry = InstanceRegistry::new(ActorContext {
-            events: EventBus::new(),
-            auth: crate::auth::Auth::unchecked(),
-            runtime: Ok(Arc::new(Runtime::simulated(timing.fake_step, children))),
-            preferences: receiver,
-            idle_unit: timing.idle_unit,
-            stop_timeout: timing.stop_timeout,
-            lifecycle: RwLock::default(),
-            stopped_on_its_own,
-            desktop: Default::default(),
-        });
-        let instance = instance();
-        let id = instance.id;
-        let handle = registry.spawn(instance);
-
-        handle.start(true).await.unwrap();
-        let reported = tokio::time::timeout(Duration::from_secs(3600), stopped.recv())
-            .await
-            .ok()
-            .flatten();
-        assert_eq!(reported, Some(id));
-        assert_eq!(handle.status().state, InstanceState::Stopped);
-        registry.shutdown_all(timing.stop_timeout).await;
-        assert!(stopped.try_recv().is_err());
     }
 }

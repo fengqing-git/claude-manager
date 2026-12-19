@@ -32,14 +32,13 @@ pub struct DesktopWanted {
     pub from_guest: bool,
 }
 
-/// Which browser the accounts use, as the `browser.guest` event tells.
+/// Which browser the accounts use, as the `browser.guest` event of versions up to 0.1.62 tells.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct GuestBrowserState {
-    /// Google Chrome in each account's Linux, shown as a desktop app of its own: the team
-    /// browser the server turned on for whoever is signed in. Otherwise this computer's
-    /// account browser.
+    /// Google Chrome in each account's Linux, shown as a desktop app of its own; otherwise the
+    /// account browser on this computer those versions had.
     pub is_active: bool,
 }
 

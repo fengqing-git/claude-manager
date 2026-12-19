@@ -47,7 +47,6 @@ fn accounts_from_before_the_version_choice_follow_the_latest() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let mut store = Store::open(&path).unwrap();

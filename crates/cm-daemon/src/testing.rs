@@ -104,13 +104,6 @@ pub async fn share_for_task(
     Some(shared.map(|_| ()))
 }
 
-/// Hands a sign-in's `claude://` link to the open `desktop.open` stream of `instance`, as the
-/// watch of the account's browser does, on the daemon whose data folder is `data`; whether that
-/// stream took it. `None` without such a daemon.
-pub fn hand_desktop_link(data: &Path, instance: InstanceId, link: &str) -> Option<bool> {
-    Some(daemon(data)?.desktop.hand_link(instance, link.to_owned()))
-}
-
 /// What `instance`'s last `desktop.open` would have put in its Linux and started, on the
 /// daemon whose data folder is `data`: `{argv, plugin, chat}`, the launcher's command line,
 /// Claude Manager's plugin files by path (`null` without one) and the Chat tab's entries.
@@ -193,15 +186,6 @@ fn terminal_link(data: &Path, instance: InstanceId, url: &str, has_chrome: bool)
 pub fn browse_from_linux(data: &Path, instance: InstanceId, link: &str) -> Option<()> {
     daemon(data)?.guest_browser.from_guest(instance, link);
     Some(())
-}
-
-/// Asks for `instance`'s DevTools tools to get its browser, as the built-in server does.
-pub async fn browser_for_tools(
-    data: &Path,
-    instance: InstanceId,
-) -> Option<Result<cm_proto::BrowserStatus, cm_proto::ApiError>> {
-    let daemon = daemon(data)?;
-    Some(crate::handlers::browser::ensure_for_tools(&daemon, instance).await)
 }
 
 /// Claude Desktop's session in an account's Linux; ends when dropped.

@@ -2,11 +2,10 @@ use crate::windows::jobs;
 use std::ffi::OsString;
 use std::io;
 use std::os::windows::ffi::OsStringExt;
-use std::os::windows::io::{AsRawHandle, BorrowedHandle};
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
-use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::System::Threading::{
     CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
@@ -100,41 +99,7 @@ pub fn spawn_child_allowing_breakaway(
     Ok(child)
 }
 
-/// [`spawn_std_child`] for a visible program that also inherits exactly `inherited`, which are
-/// only inheritable while the spawn lock is held. Its crashes end it without error reporting.
-#[allow(clippy::disallowed_methods, unsafe_code)] // Suspended creation assigns the job first.
-pub fn spawn_std_child_with_handles(
-    command: &mut Command,
-    inherited: &[BorrowedHandle<'_>],
-) -> io::Result<Child> {
-    let _guard = crate::windows::inheritance::guard()?;
-    let set_inheritable = |value: u32| -> io::Result<()> {
-        for handle in inherited {
-            // SAFETY: each handle is borrowed live for this call.
-            if unsafe { SetHandleInformation(handle.as_raw_handle(), HANDLE_FLAG_INHERIT, value) }
-                == 0
-            {
-                return Err(io::Error::last_os_error());
-            }
-        }
-        Ok(())
-    };
-    set_inheritable(HANDLE_FLAG_INHERIT)?;
-    command.creation_flags(CREATE_SUSPENDED);
-    let spawned = command.spawn();
-    let sealed = set_inheritable(0);
-    let mut child = spawned?;
-    let attached =
-        sealed.and_then(|()| jobs::attach_silent_crashes(child.as_raw_handle(), child.id()));
-    if let Err(error) = attached {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error);
-    }
-    Ok(child)
-}
-
-/// Ends the process started by [`spawn_std_child_with_handles`] and everything it started.
+/// Ends the process started by [`spawn_child`] or [`spawn_std_child`] and everything it started.
 pub fn terminate_child_job(pid: u32) {
     jobs::terminate(pid);
 }

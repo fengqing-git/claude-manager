@@ -56,7 +56,6 @@ fn databases_from_before_ssh_servers_start_without_any() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let mut store = Store::open(&path).unwrap();

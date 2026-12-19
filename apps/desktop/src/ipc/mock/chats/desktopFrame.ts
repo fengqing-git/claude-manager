@@ -71,7 +71,7 @@ const COMMANDS: DesktopSlashCommand[] = [
 
 const MCP_SERVERS: DesktopMcpServer[] = [
   { name: 'github', status: 'connected', source: 'user', tools: 38, error: '' },
-  { name: 'cm-chrome-devtools', status: 'connected', source: 'cm', tools: 26, error: '' },
+  { name: 'cm-feedback', status: 'connected', source: 'cm', tools: 1, error: '' },
 ];
 
 function modesOf(settings: TabSettings, switches: MockChatSwitchState): DesktopModes {

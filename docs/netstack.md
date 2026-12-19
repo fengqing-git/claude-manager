@@ -1,12 +1,12 @@
 # 網路閘道（cm-netstack）
 
-每個帳號有一個 `NetStack`。VM 的網卡把 Ethernet frame 交給它，它就是 guest 唯一的對外出口，而且只會連到該帳號指定的代理：SOCKS5 代理直接連，其他協定經這台電腦上該代理的 Xray-core（見 [proxies.md](proxies.md)）。唯一的例外是使用者逐帳號開啟的〈區網存取〉：開啟後，Linux 與帳號瀏覽器送往私有位址的連線改由這台電腦直接發出，其他一切照舊經過代理。
+每個帳號有一個 `NetStack`。VM 的網卡把 Ethernet frame 交給它，它就是 guest 唯一的對外出口，而且只會連到該帳號指定的代理：SOCKS5 代理直接連，其他協定經這台電腦上該代理的 Xray-core（見 [proxies.md](proxies.md)）。唯一的例外是使用者逐帳號開啟的〈區網存取〉：開啟後，Linux 送往私有位址的連線改由這台電腦直接發出，其他一切照舊經過代理。
 
 主機與區網存取 VM 服務使用另外的[服務連接埠規則](service-ports.md)，由主機經 SSH 管理通道轉接至 guest localhost。這不是路由或橋接，不改變以下 guest 對外連線限制。
 
 ## 保證
 
-- **唯一出口**：對外只有 SOCKS5 client 連到設定的代理。代理不是 SOCKS5 時，它連的是 127.0.0.1 上該代理的 Xray-core（每次啟動隨機帳密），Xray-core 只經使用者的節點出去、沒有旁路，停了就沒有出口。唯一在 Mac 上解析的名稱是代理（或節點）本身的主機名稱。帳號開啟區網存取時，另有 `LanConnector` 從這台電腦連到 guest 或帳號瀏覽器指定的私有位址（見〈區網存取〉）；關閉時（預設）這條路完全不用。
+- **唯一出口**：對外只有 SOCKS5 client 連到設定的代理。代理不是 SOCKS5 時，它連的是 127.0.0.1 上該代理的 Xray-core（每次啟動隨機帳密），Xray-core 只經使用者的節點出去、沒有旁路，停了就沒有出口。唯一在 Mac 上解析的名稱是代理（或節點）本身的主機名稱。帳號開啟區網存取時，另有 `LanConnector` 從這台電腦連到 guest 指定的私有位址（見〈區網存取〉）；關閉時（預設）這條路完全不用。
 - **沒有代理就沒有出口**：沒有設定代理（`NetConfig::without_proxy()`、`clear_proxy()`）時閘道根本沒有 SOCKS5 client，新連線立刻失敗、DNS 回 SERVFAIL，什麼都不連。沒有「佔位」代理。區網存取不靠代理，開啟時不受代理有無與健康度影響，但也只到私有位址。
 - **DNS 不在 Mac 上解析**：guest 的查詢由閘道接手，經代理用 TCP 問上游 resolver。經 Xray-core 時名稱原樣交給節點；WireGuard 的名稱由 Xray-core 經隧道裡的 DNS 解析。
 - **先連上再回應**：代理的 CONNECT 成功之前，guest 收不到 SYN-ACK；失敗時立刻收到 RST 或 ICMP，不會空等。
@@ -152,7 +152,7 @@ ICMP 一律從閘道 IP 送出，內容是 guest 原本 SYN 的 IP 標頭加 8 b
 
 ### 區網存取
 
-使用者在帳號設定的「連線 → 區網」逐帳號開啟（`instance.update` 的 `lanAccess`，預設關閉；`NetStack::set_lan_access`）。同一個開關同時管 Linux 與帳號瀏覽器（見下方〈帳號瀏覽器〉）。開啟後，guest 用原本的區網 IP 直接連線，閘道把允許的目的地交給這台電腦連，對方看到的是這台電腦的 IP。上網、DNS 照舊只經過代理。
+使用者在帳號設定的「連線 → 區網」逐帳號開啟（`instance.update` 的 `lanAccess`，預設關閉；`NetStack::set_lan_access`）。開啟後，guest 用原本的區網 IP 直接連線，閘道把允許的目的地交給這台電腦連，對方看到的是這台電腦的 IP。上網、DNS 照舊只經過代理。
 
 **哪些位址**：10.0.0.0/8、100.64.0.0/10（Tailscale 等）、172.16.0.0/12、192.168.0.0/16，包含這台電腦自己在這些網段的 IP（使用者決定），所以也連得到這台電腦上監聽區網介面的服務，包括其他帳號開在區網 IP 的服務連接埠。永遠不含：網卡自己的網段（10.98.0.0/24）、loopback、link-local（含雲端 metadata）、群播、廣播、保留位址、IPv6，以及 port 0。TCP 53 與任何 UDP 53 仍由閘道自己的 DNS 回答，查詢不會經區網送出。
 
@@ -177,20 +177,6 @@ ICMP 一律從閘道 IP 送出，內容是 guest 原本 SYN 的 IP 標頭加 8 b
 **開關**：每次切換都有新的 generation。關閉時，該帳號所有區網 TCP 連線立刻對 guest 送 RST、UDP socket 關閉、還在等的 ping 不再回覆；新的 SYN 回 ICMP 3/13。換代理（`set_proxy`）只重設經代理的連線，區網連線不受影響。
 
 **計數**：區網的位元組另計在 `lan_bytes_up`／`lan_bytes_down`，不算進 `traffic()`（那是經代理與外界交換的流量）；另有 `lan_tcp_total`、`lan_udp_total`、`lan_pings`、`lan_udp_dropped`。
-
-**帳號瀏覽器**：瀏覽器經 broker 使用同一個 `NetStack` 的 `NativeNetwork`（`src/native/`），跟著同一個開關，Linux 有沒有在執行都一樣。
-
-| 目的地 | 開啟時 | 關閉時 |
-|---|---|---|
-| 私有位址（同上，連接埠不是 0） | `LanConnector::tcp` 由這台電腦直接連，10 秒逾時，不經代理、沒有代理也行 | `NativeError::LanOff`，完全不撥號 |
-| loopback、link-local、群播、廣播、保留位址、port 0 | `Rejected` | `Rejected` |
-| 公網 | 照舊經代理 | 照舊經代理 |
-
-- 瀏覽器不在 VM 的網卡上，所以 10.98.0.0/24 對它只是一般的私有位址，不另外排除。
-- 名稱照舊經代理的 DNS 解析。答案有私有位址時：開啟就照常交回；關閉時回 `LanOff`。答案只要含 loopback、link-local 或保留位址，不論開關一律 `Rejected`；超過 16 個位址也是 `Rejected`。
-- 和 guest 共用新連線的速度上限、256 條區網 TCP 與帳號的 1024 條連線；位元組記在 `lan_bytes_up`／`lan_bytes_down`，`lan_tcp_total` 也加一，不算進 `traffic()`。
-- 開關改變（generation 改變）時，瀏覽器的區網連線立刻中斷，連線中途的也會取消；換代理不影響它們。
-- 這台電腦連不上時的結果（`NativeError::Lan`）：拒絕連線、主機或網路無法到達、逾時各自保留原因，交給 broker 換成瀏覽器看得懂的錯誤（見 `docs/browser.md`〈區網〉）。
 
 **實測**（2026-11-14，Apple M5 Pro，release，MTU 1500，`cm-instance` 的 `e2e lan`，對這台電腦自己的區網 IP 各傳 2 GiB）：下載約 3.4–3.5 Gbps、上傳約 3.8–3.9 Gbps，閘道所在程序 CPU 約 125%；同一個 build 經本機測試代理是 3.2／3.1 Gbps。瓶頸是閘道逐個 frame 的處理，不是緩衝：緩衝改成 256 KiB 時下載不變、上傳少約 15%。要接近 10 Gbps 需要加大 VM 與閘道之間的 MTU 或多核心的資料路徑，尚未實作。
 
@@ -313,8 +299,7 @@ cargo test -p cm-netstack --all-features    # 只跑這個 crate
   - 閒置連線撐過 120 秒逾時、guest 消失後連線被回收、經 datagram socket 與 stream 的完整 TCP、shutdown 後代理端沒有任何殘留連線。
   - 沒有代理（`tests/gateway/no_proxy.rs`）：新連線立刻 ICMP 3/0、DNS 回 SERVFAIL、`probe()` 失敗，假代理一次連線都沒收到；`clear_proxy()` 重設既有連線、清空快取、之後什麼都不連，`set_proxy()` 後恢復。
   - 2000 個隨機損壞的 frame 之後，閘道照常運作。
-  - 區網存取（`tests/gateway/lan.rs`，以 `set_lan_connector` 換成假的區網：區網位址對到本機的 echo server，並記錄每次撥號）：關閉時私有位址回 ICMP 3/13、完全沒撥號；開啟後 TCP、UDP、ping 由這台電腦送出，代理一次都沒收到，位元組另計、`traffic()` 為 0；3 MiB 大量傳輸內容不變；公網照舊走代理；loopback、link-local、網卡網段、保留位址與 port 0 從不撥號；拒絕與無法到達回 RST／ICMP 3/1；關閉時只重設區網連線、換代理時區網連線不受影響；區網的 DNS（TCP 與 UDP）仍由閘道回答；一次湧入 700 個新連線時約 500 個之後被 `LanRateLimit` 擋下；帳號瀏覽器的部分另見下一項。
-  - 帳號瀏覽器的區網存取（`tests/gateway/lan_browser.rs`，同樣用假的區網）：關閉時私有位址回 `LanOff` 且完全沒撥號，開啟後由這台電腦直連、代理一次都沒收到、位元組另計；開關開著時 loopback、link-local、保留位址、群播、廣播與 port 0 仍是 `Rejected`；公網照舊走代理；換代理不影響瀏覽器的區網連線，關閉開關則立刻中斷它們；拒絕與無法到達保留原因；名稱解析到私有位址時跟著開關，答案混有 loopback 時一律拒絕；沒有代理時區網位址照樣可連，公網不行。
+  - 區網存取（`tests/gateway/lan.rs`，以 `set_lan_connector` 換成假的區網：區網位址對到本機的 echo server，並記錄每次撥號）：關閉時私有位址回 ICMP 3/13、完全沒撥號；開啟後 TCP、UDP、ping 由這台電腦送出，代理一次都沒收到，位元組另計、`traffic()` 為 0；3 MiB 大量傳輸內容不變；公網照舊走代理；loopback、link-local、網卡網段、保留位址與 port 0 從不撥號；拒絕與無法到達回 RST／ICMP 3/1；關閉時只重設區網連線、換代理時區網連線不受影響；區網的 DNS（TCP 與 UDP）仍由閘道回答；一次湧入 700 個新連線時約 500 個之後被 `LanRateLimit` 擋下。
   - 真正的 socket（`src/lan/connector.rs`）：這台電腦的 TCP、UDP 撥號，以及不需權限的 ping（ping 127.0.0.1）。
 - 測試都在本機進行，不連外網。需要計時的部分會在只剩計時器的時候才暫停 tokio 時間，因為暫停時間下真實 I/O 可能被提前觸發的計時器搶先。
 

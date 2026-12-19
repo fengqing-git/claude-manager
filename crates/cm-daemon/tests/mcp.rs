@@ -34,7 +34,6 @@ async fn start_daemon() -> TestDaemon {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
-        guest_browser: cm_daemon::GuestBrowserChoice::Never,
     })
     .await
 }
@@ -206,14 +205,6 @@ async fn a_reset_removes_added_servers_and_every_choice() {
         })
         .await
         .unwrap();
-    client
-        .call::<method::McpSetEnabled>(SetMcpEnabled {
-            server: "builtin:chrome-devtools".into(),
-            instance: "Work".into(),
-            enabled: true,
-        })
-        .await
-        .unwrap();
     // Claude's own reporting is on until turned off.
     let feedback = client
         .call::<method::McpSetEnabled>(SetMcpEnabled {
@@ -236,22 +227,10 @@ async fn a_reset_removes_added_servers_and_every_choice() {
         .iter()
         .map(|server| server.id.as_str())
         .collect();
-    assert_eq!(
-        ids,
-        [
-            "user:chrome",
-            "builtin:chrome-devtools",
-            "builtin:feedback",
-            "builtin:pages"
-        ]
-    );
+    assert_eq!(ids, ["user:chrome", "builtin:feedback", "builtin:pages"]);
     assert!(listed.servers[0].disabled_for.is_empty());
-    let account = create_instance(&client, "Fresh", None).await.instance.id;
+    create_instance(&client, "Fresh", None).await;
     let listed = client.call::<method::McpList>(()).await.unwrap();
-    assert_eq!(
-        server(&listed, "builtin:chrome-devtools").disabled_for,
-        [account]
-    );
     assert!(server(&listed, "builtin:feedback").disabled_for.is_empty());
     assert!(server(&listed, "builtin:pages").disabled_for.is_empty());
     daemon.stop().await;

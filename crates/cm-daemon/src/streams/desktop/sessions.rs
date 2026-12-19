@@ -11,7 +11,7 @@ use cm_proto::DesktopApp;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use super::sign_in::LinkGate;
+use super::link_gate::LinkGate;
 
 /// Links waiting for one stream, and pages waiting for one account's Google Chrome.
 const LINK_QUEUE: usize = 8;
@@ -154,20 +154,10 @@ impl DesktopSessions {
         }
     }
 
-    /// Hands a sign-in's `claude://` link to the open Claude Desktop stream of `instance` alone:
-    /// a few a minute, no repeats. False when it has none, is behind, or does not let it
-    /// through.
-    pub(crate) fn hand_link(&self, instance: InstanceId, link: String) -> bool {
-        self.hand(instance, link, false)
-    }
-
-    /// [`Self::hand_link`] for a link a program in Linux asked for: Claude Desktop gets it
-    /// without the keyboard focus.
+    /// Hands a `claude://` link a program in Linux asked for to the open Claude Desktop stream
+    /// of `instance` alone, which gets it without the keyboard focus: a few a minute, no
+    /// repeats. False when it has none, is behind, or does not let it through.
     pub(crate) fn hand_link_from_guest(&self, instance: InstanceId, link: String) -> bool {
-        self.hand(instance, link, true)
-    }
-
-    fn hand(&self, instance: InstanceId, link: String, from_guest: bool) -> bool {
         let mut state = self.state();
         let Some(sink) = state.open.get_mut(&(instance, DesktopApp::Claude)) else {
             return false;
@@ -178,7 +168,7 @@ impl DesktopSessions {
         sink.sender
             .try_send(Link {
                 url: link,
-                from_guest,
+                from_guest: true,
             })
             .is_ok()
     }
@@ -239,11 +229,6 @@ impl DesktopSessions {
     /// The account stopped or is gone: what waited for its Google Chrome is not shown any more.
     pub(crate) fn forget(&self, instance: InstanceId) {
         self.state().chrome.remove(&instance);
-    }
-
-    /// The accounts' browser is no longer Google Chrome: nothing waits for it any more.
-    pub(crate) fn forget_all_pages(&self) {
-        self.state().chrome.clear();
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -418,8 +403,6 @@ mod tests {
             Shown::Wanted { is_persons: false },
             "an old want is not the person's any more"
         );
-        sessions.forget_all_pages();
-        assert!(sessions.wanted().is_empty());
     }
 
     #[test]
@@ -444,7 +427,9 @@ mod tests {
         let instance = InstanceId::generate();
         let (_chrome, mut chrome) = sessions.claim(instance, DesktopApp::Chrome).unwrap();
         sessions.running(instance, DesktopApp::Chrome);
-        assert!(!sessions.hand_link(instance, "claude://login/callback?code=one".into()));
+        assert!(
+            !sessions.hand_link_from_guest(instance, "claude://login/callback?code=one".into())
+        );
         assert!(taken(&mut chrome).is_empty());
     }
 }

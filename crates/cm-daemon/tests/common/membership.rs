@@ -23,7 +23,7 @@ pub const EMAIL: &str = "zoe@example.com";
 pub fn quick() -> Intervals {
     Intervals {
         refresh: Duration::from_secs(3),
-        // Only the tests of reading it alone read the profile between syncs.
+        // Longer than `refresh`: the profile is read with each sync only.
         profile: Duration::from_secs(3600),
         retry: Duration::from_millis(200),
         tick: Duration::from_millis(50),
@@ -87,16 +87,14 @@ pub async fn daemon_with_wrapped_secrets(
 }
 
 /// A daemon that keeps its sign-in in `secrets` and knows the server as `config` says (another
-/// address of it, say). Its accounts keep this computer's browser: the phone's "sign in at the
-/// computer" follows the sign-ins waiting there, while Chrome in Linux takes them over at once.
+/// address of it, say).
 pub async fn daemon_with_config(
     dir: TempDir,
     secrets: Arc<cm_platform::MemoryStore>,
     config: ServerConfig,
     timing: Timing,
 ) -> TestDaemon {
-    let choice = cm_daemon::GuestBrowserChoice::Never;
-    daemon_choosing(dir, secrets, |s| s, config, quick(), timing, choice).await
+    daemon_for(dir, secrets, |secrets| secrets, config, quick(), timing).await
 }
 
 async fn daemon_for(
@@ -106,42 +104,6 @@ async fn daemon_for(
     config: ServerConfig,
     intervals: Intervals,
     timing: Timing,
-) -> TestDaemon {
-    let choice = cm_daemon::GuestBrowserChoice::Always;
-    daemon_choosing(dir, secrets, wrap, config, intervals, timing, choice).await
-}
-
-/// A daemon whose accounts' browser follows the signed-in person's team browser switch, as the
-/// shipped one, reading the profile alone every `profile`.
-pub async fn following_team_browser(
-    dir: TempDir,
-    secrets: Arc<cm_platform::MemoryStore>,
-    server: &FakeAccountServer,
-    profile: Duration,
-) -> TestDaemon {
-    let intervals = Intervals { profile, ..quick() };
-    let choice = cm_daemon::GuestBrowserChoice::Server;
-    let timing = super::fast_timing();
-    daemon_choosing(
-        dir,
-        secrets,
-        |s| s,
-        server.config(),
-        intervals,
-        timing,
-        choice,
-    )
-    .await
-}
-
-async fn daemon_choosing(
-    dir: TempDir,
-    secrets: Arc<cm_platform::MemoryStore>,
-    wrap: impl FnOnce(Arc<dyn SecretStore>) -> Arc<dyn SecretStore>,
-    config: ServerConfig,
-    intervals: Intervals,
-    timing: Timing,
-    guest_browser: cm_daemon::GuestBrowserChoice,
 ) -> TestDaemon {
     let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
     let home = shortcuts.home.clone();
@@ -155,7 +117,6 @@ async fn daemon_choosing(
         shortcuts,
         endpoints,
         open_app,
-        guest_browser,
     })
     .await
 }

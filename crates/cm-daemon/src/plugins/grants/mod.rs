@@ -33,6 +33,7 @@ use cm_proto::{
 };
 use jiff::Timestamp;
 use serde_json::Value;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
@@ -72,6 +73,8 @@ pub(crate) struct Grants {
     next: AtomicU64,
     /// One for each session, until its record is complete.
     keepers: TaskTracker,
+    /// Moves whenever a session opens or ends.
+    changes: watch::Sender<u64>,
 }
 
 fn stopping() -> ApiError {
@@ -86,12 +89,31 @@ impl Grants {
             state: Mutex::default(),
             next: AtomicU64::new(1),
             keepers: TaskTracker::new(),
+            changes: watch::Sender::new(0),
         }
     }
 
     /// Gives sessions their way to the daemon, once it is whole.
     pub(super) fn attach(&self, daemon: &Arc<Daemon>) {
         let _ = self.ports.set(Arc::new(DaemonPorts::new(daemon)));
+    }
+
+    /// Whether the plugin `plugin` has a session open: asked for, allowed or in use.
+    pub(crate) fn hosts(&self, plugin: &str) -> bool {
+        self.at(Now::read())
+            .open
+            .as_ref()
+            .is_some_and(|open| open.plugin.id == plugin)
+    }
+
+    /// Moves whenever a session opens or ends.
+    pub(crate) fn changes(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    fn moved(&self) {
+        self.changes
+            .send_modify(|count| *count = count.wrapping_add(1));
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -144,6 +166,7 @@ impl Grants {
             protocol: cm_proto::PROTOCOL_VERSION,
         };
         state.open = Some(open);
+        self.moved();
         self.announce(&state);
         ports.show_app();
         let keep = keeper::keep(
@@ -262,6 +285,7 @@ impl Grants {
         let Some(open) = state.open.take() else {
             return;
         };
+        self.moved();
         let plugin = open.plugin.id.clone();
         let grant = open.id.to_string();
         state.leaving = open.tasks();

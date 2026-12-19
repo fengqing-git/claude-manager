@@ -11,8 +11,8 @@ pub struct CreateAccountArchive {
     pub password: BackupPassword,
     #[serde(default)]
     pub overwrite: bool,
-    /// Leaves the browser profile (sign-ins, cookies, site data) out of the copy; the copy
-    /// keeps the browser fingerprint and starts with an empty profile.
+    /// Changes nothing: copies hold no browser profile. Versions up to 0.1.62 left it out of the
+    /// copy with this.
     #[serde(default)]
     pub without_browser: bool,
     /// Names this export in `account.archive.progress` and `account.archive.cancel`.
@@ -88,7 +88,7 @@ pub enum ArchiveStage {
     LinuxCopy,
     /// The worker compares every copied Linux file with its original.
     LinuxCheck,
-    /// Copying the browser profile and moving it to the copy's own key.
+    /// Copying the browser profile; only versions up to 0.1.62 report it.
     Browser,
     /// Listing what the file will hold.
     Scanning,
@@ -123,7 +123,8 @@ pub struct AccountArchiveProgress {
 }
 
 /// Virtual environments and account-owned state. Schemas 2 and 3 exclude Claude Code
-/// resume history. Schema 3 also preserves the managed browser profile and identity.
+/// resume history. Schema 3 copies of versions up to 0.1.62 may also hold a browser profile,
+/// which an import leaves out.
 /// Legacy schema 1 may include history inside guest disks. External shared-folder
 /// contents are excluded; copied credentials may still require server revalidation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,7 +145,8 @@ pub struct AccountArchiveSummary {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub stored_bytes: u64,
     pub includes_linux: bool,
-    /// The browser profile travels with the copy; a copy made without it starts empty.
+    /// The copy holds a browser profile, as versions up to 0.1.62 made them; an import leaves it
+    /// out.
     #[serde(default)]
     pub includes_browser: bool,
     /// `excluded` for schemas 2 and 3; legacy schema 1 uses `guest-disk-only`.
@@ -159,7 +161,8 @@ pub struct AccountArchiveSummary {
 pub struct AccountArchiveCreated {
     pub path: String,
     pub summary: AccountArchiveSummary,
-    /// Browser sign-ins the copy could not carry; empty when nothing was left out.
+    /// Always empty: copies hold no browser profile. Versions up to 0.1.62 named the browser
+    /// sign-ins their copy could not carry.
     #[serde(default)]
     pub left_out: BrowserLeftOut,
 }

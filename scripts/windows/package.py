@@ -43,13 +43,9 @@ GUEST_PACKAGES = "linux/packages"
 GUEST_PACKAGES_LOCK = ROOT / "scripts/windows/debian-guest-lock.json"
 LINUX_FIRMWARE = "linux/qemu/share/edk2-x86_64-code.fd"
 QEMU_LICENSE = "linux/qemu/COPYING"
-ROLES = {"service", "client", "library", "linux_qemu", "linux_firmware", "browser", "data"}
-BROWSER_PROGRAM = "browser/chrome.exe"
-BROWSER_MANIFEST = "browser/cm-browser-manifest.json"
-# What a production core declares with 1. The daemon runs a core without one of them, with that
-# feature off, so an old core has to be stopped here.
-BROWSER_FEATURES = ("network_ipc", "devtools_ipc", "local_services_gate", "profile_crypto", "profile_rekey",
-                    "lan_access")
+ROLES = {"service", "client", "library", "linux_qemu", "linux_firmware", "data"}
+# Only in inventories of releases up to 0.1.62, which update patches are still made from.
+RETIRED_ROLES = {"browser"}
 XRAY = "xray.exe"
 XRAY_LICENSES = "xray-core/licenses"
 XRAY_LICENSE_FILES = ("LICENSE", "SOURCE.txt", "THIRD-PARTY-NOTICES.txt")
@@ -438,7 +434,7 @@ def inventory(stage, hash_files=True):
     return members
 
 
-def validate_manifest(manifest):
+def validate_manifest(manifest, roles=ROLES):
     if (manifest["version"] != 1 or manifest["platform"] != "windows-x86_64"
             or manifest["data_directory"] != "dev.zoe.claude-manager"
             or not 1 <= len(manifest["files"]) <= 200000
@@ -456,11 +452,8 @@ def validate_manifest(manifest):
             raise ValueError("invalid release member")
     if set(manifest) != {"version", "platform", "build_id", "data_directory", "files", "linux"}:
         raise ValueError("unexpected release manifest keys")
-    if any(m["role"] not in ROLES or "publisher" in m for m in members):
+    if any(m["role"] not in roles or "publisher" in m for m in members):
         raise ValueError("unexpected runtime asset role")
-    if (any(m["role"] == "browser" for m in members)
-            and not {BROWSER_PROGRAM, BROWSER_MANIFEST} <= {m["path"] for m in members if m["role"] == "browser"}):
-        raise ValueError("the browser core misses its program or file list")
     if sum(m["role"] == "service" for m in members) != 1:
         raise ValueError("release requires exactly one service")
     if STOCK_QEMU.lower() in {m["path"].lower() for m in members}:
@@ -504,7 +497,6 @@ def role(relative, path):
     if relative in {"cm.exe", "cm-daemon.exe", "claude-manager.exe"}: return "client"
     if relative == LINUX_QEMU: return "linux_qemu"
     if relative == LINUX_FIRMWARE: return "linux_firmware"
-    if relative.startswith("browser/"): return "browser"
     if relative.startswith("linux/qemu/") and path.suffix.lower() in {".exe", ".dll"}: return "library"
     # The daemon starts Xray-core; the service never does. "client" would let it open the service's
     # pipe as the app and "library" would open it to QEMU's AppContainer, so it stays plain data:
@@ -543,7 +535,7 @@ def payload_include(stage, all_paths):
 
 
 # The folders a release owns whole (crates/cm-runtime-service/src/payload_prune.rs): the uninstaller
-# removes them with whatever else is in them.
+# removes them with whatever else is in them. Only releases up to 0.1.62 filled browser and mcp.
 RELEASE_FOLDERS = ("browser", "linux", "mcp", "xray-core")
 
 
@@ -572,36 +564,6 @@ def removal_include(all_paths):
     return "\n".join(removal) + "\n"
 
 
-def checked_browser_core(core):
-    core = core.resolve()
-    manifest = core / "cm-browser-manifest.json"
-    if not (core / "chrome.exe").is_file() or not manifest.is_file() or manifest.stat().st_size > 4 * 1024**2:
-        raise ValueError(f"{core} is not a packaged browser core")
-    metadata = json.loads(manifest.read_bytes())
-    if (metadata.get("version") != 1 or metadata.get("platform") != "windows-x64"
-            or metadata.get("gate_build") is not False
-            or type(metadata.get("fingerprint_algorithm")) is not int
-            or metadata["fingerprint_algorithm"] != 2):
-        raise ValueError(f"{core} is not a production Windows browser core with fingerprint v2")
-    missing = [name for name in BROWSER_FEATURES if type(metadata.get(name)) is not int or metadata[name] != 1]
-    if missing:
-        raise ValueError(f"{core} holds an old browser core without {', '.join(missing)}; use one that "
-                         "scripts/browser/windows-build/core_package.py packaged from the current sources")
-    return core
-
-
-def stage_browser(stage, core):
-    """The stage holds exactly this build's browser core, or none."""
-    core = checked_browser_core(core) if core is not None else None
-    target = stage / "browser"
-    if target.exists():
-        shutil.rmtree(target)
-    if core is None:
-        return
-    # An APFS clone: each file keeps one link, which the inventory requires.
-    subprocess.run(["cp", "-cR", str(core), str(target)], check=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", type=Path)
@@ -609,7 +571,6 @@ def main():
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--build-id", default="cm-windows-20261016")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--browser", type=Path, help="A core packaged by windows-build/core_package.py")
     parser.add_argument("--helper-test-build", action="store_true",
                         help="Test PCs only: accept a cm-runtime-service built with the helper-test feature")
     args = parser.parse_args()
@@ -618,7 +579,6 @@ def main():
     stage, release = args.stage.resolve(), args.release.resolve()
     if args.key.resolve().is_relative_to(stage):
         raise ValueError("private signing key must remain outside the runtime payload")
-    stage_browser(stage, args.browser)
     stage_firmware(stage)
     stage_qemu(stage, qemu_build())
     stage_xray(stage, xray_build())
@@ -626,9 +586,6 @@ def main():
     stage_desktop_display(stage, built[LINUX_DESKTOP])
     stage_guest_bridge(stage, built[LINUX_BRIDGE])
     stage_previous_bridges(stage, built[LINUX_BRIDGE])
-    subprocess.run([sys.executable, "-I", str(ROOT / "scripts/mcp/stage.py"), "stage",
-                    "--platform", "windows-x64", "--output", str(stage / "mcp/chrome-devtools")],
-                   check=True)
     inventory(stage, hash_files=False)
     if args.output.resolve().is_relative_to(stage):
         raise ValueError("installer output must be outside the runtime stage")

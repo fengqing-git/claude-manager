@@ -47,12 +47,7 @@ export function ArchiveProgress({ kind, file, progress, room = 0 }: Props) {
   const format = useFormat();
   const { stage, stages, done, total, remaining } = progress;
   const current = Math.max(0, stages.indexOf(stage));
-  const label = (step: ArchiveStage) =>
-    t(
-      kind === 'import' && step === 'browser'
-        ? 'accountTransfer.progress.importBrowser'
-        : `accountTransfer.progress.stage.${step}`,
-    );
+  const label = (step: ArchiveStage) => t(`accountTransfer.progress.stage.${step}`);
   const stageLabel = label(stage);
   useEffect(() => announce(stageLabel), [stageLabel]);
   const measured = total > 0;

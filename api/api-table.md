@@ -22,8 +22,8 @@
 | `instance.avatar` | `accounts.read` | `accounts.avatar` | read | The account's picture, `null` when it has none. |
 | `instance.start` | `accounts.control` | `accounts.start` | write | Starts the account; with `wait`, answers once it runs or failed to start. |
 | `instance.stop` | `accounts.control` | `accounts.stop` | write | Stops the account and answers once it has stopped; a start under way is called off. |
-| `instance.restart` | `accounts.control` | `accounts.restart` | write | Closes the account's browser, stops the account gracefully and starts it again; with `wait`, answers once it runs or failed to start. |
-| `instance.stopAll` | `accounts.control` | `accounts.stopAll` | write | Closes every account browser and stops every account at once, answering once all stopped; `force` skips the graceful shutdown. |
+| `instance.restart` | `accounts.control` | `accounts.restart` | write | Stops the account gracefully and starts it again; with `wait`, answers once it runs or failed to start. |
+| `instance.stopAll` | `accounts.control` | `accounts.stopAll` | write | Stops every account at once, answering once all stopped; `force` skips the graceful shutdown. |
 | `instance.sessions` | `accounts.read` | `accounts.sessions` | read | The terminal sessions attached to the account, with each one's kind, folder and origin. |
 | `instance.usage` | `accounts.read` | `accounts.usage` | read | What the account's Linux costs this computer now: CPU, memory, disk; the app asks every few seconds while the account is on screen. |
 | `instance.quota` | `accounts.read` | `accounts.quota` | read | The account's 5-hour and weekly usage as Claude Code last reported it while the account worked; each window not read since it reset is `null`. |
@@ -35,13 +35,13 @@
 
 | 方法 | 能力 | 公開名稱 | 讀寫 | 說明 |
 |---|---|---|---|---|
-| `browser.open` | `browser` | `browser.open` | write | Opens the account's browser on this computer through its proxy, at `url` if given; state `blocked` if it can't, such as without a usable proxy. |
-| `browser.close` | `browser` | `browser.close` | write | Closes the account's browser; nothing changes when it is not open. |
-| `browser.status` | `browser` | `browser.status` | read | Whether the account's browser on this computer is open; `stopped` while the team browser is on. |
-| `browser.claudeExtension` | `browser` | `browser.claudeExtension` | read | Reads the account browser's profile on disk; never opens the browser. |
-| `browser.localServices.list` | `browser` | `browser.localServices.list` | read | The ports of the account's Linux and of this computer that its browser may open, with their URLs; `invalid_request` while the team browser is on. |
-| `browser.localServices.set` | `browser` | `browser.localServices.set` | write | Lets the account's browser open one port of its Linux or of this computer, or stops it. |
-| `browser.localServices.remove` | `browser` | `browser.localServices.remove` | write | Forgets the account's rule for one port; its browser can't open that port any more. |
+| `browser.open` | `browser` | `browser.open` | write | Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open yet, the page waits for it. |
+| `browser.close` | `browser` | `browser.close` | write | Changes nothing and answers `stopped`: no browser of the account runs on this computer. |
+| `browser.status` | `browser` | `browser.status` | read | Always `stopped`: no browser of the account runs on this computer. |
+| `browser.claudeExtension` | `browser` | `browser.claudeExtension` | read | Always `isInstalled: false`: no browser of the account runs on this computer. |
+| `browser.localServices.list` | `browser` | `browser.localServices.list` | read | Refused with `invalid_request`: the account's browser is Google Chrome in its Linux, which has no local services. |
+| `browser.localServices.set` | `browser` | `browser.localServices.set` | write | Refused with `invalid_request`, as `browser.localServices.list` is. |
+| `browser.localServices.remove` | `browser` | `browser.localServices.remove` | write | Refused with `invalid_request`, as `browser.localServices.list` is. |
 
 ### chats
 
@@ -299,7 +299,7 @@
 | `backup.create` | Writes an encrypted backup of the settings; never replaces a file without `overwrite`. |
 | `backup.inspect` | Says what a backup holds, changing nothing; `backup_wrong_password` for a wrong password. |
 | `backup.restore` | Refused with `busy` while any account is up. |
-| `account.archive.create` | Writes an encrypted copy of a stopped account, browser data too unless `withoutBrowser`; `busy` while it runs or its browser is open. |
+| `account.archive.create` | Writes an encrypted copy of a stopped account; `busy` while it runs. |
 | `account.archive.inspect` | Decrypts and checks a whole account copy without unpacking it, and says what it holds. |
 | `account.archive.import` | Adds the copied account, stopped, renamed if its name is taken; `account_archive_conflict` when this computer has it already. |
 | `account.archive.cancel` | Stops the named export, inspection or import; it then fails with `cancelled`. |
@@ -417,8 +417,8 @@
 | `folder.removed` | `folders` | `folders.removed` |  |
 | `prefs.changed` | `settings` | `prefs.changed` | Boxed like the other large payloads; the JSON is the preferences themselves. |
 | `component.changed` | `settings` | `components.changed` | Installed, removed, or progress while installing (at most four a second). |
-| `browser.status` | `browser` | `browser.status` |  |
-| `browser.guest` | `browser` | `browser.guest` | The accounts' browser changed: Google Chrome in their Linux (the team browser) or this computer's account browser. |
+| `browser.status` | `browser` | `browser.status` | Kept for versions up to 0.1.62; no longer sent, as no browser of an account runs on this computer. |
+| `browser.guest` | `browser` | `browser.guest` | Kept for versions up to 0.1.62; no longer sent: the accounts' browser is always Google Chrome in their Linux. |
 | `conversations.labels` | `chat.read` | `conversations.labels` | An account's conversation titles or pins changed; carries the account's whole list. |
 | `conversations.indexChanged` | `chat.read` | `conversations.indexChanged` | An account's conversation list changed: a conversation came, went or was retitled, a project was arranged or a sub-session linked; clients read `conversations.index` again. |
 | `crew.project` | `crew.read` | `crew.project` | A project of the crew was made or changed; whole (`docs/crew.md`). |

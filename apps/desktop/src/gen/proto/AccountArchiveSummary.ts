@@ -5,13 +5,15 @@ import type { Slot } from "./Slot";
 
 /**
  * Virtual environments and account-owned state. Schemas 2 and 3 exclude Claude Code
- * resume history. Schema 3 also preserves the managed browser profile and identity.
+ * resume history. Schema 3 copies of versions up to 0.1.62 may also hold a browser profile,
+ * which an import leaves out.
  * Legacy schema 1 may include history inside guest disks. External shared-folder
  * contents are excluded; copied credentials may still require server revalidation.
  */
 export type AccountArchiveSummary = { schema: number, platform: string, architecture: string, createdAt: string, appVersion: string, accountId: InstanceId, name: InstanceName, slot: Slot, fileCount: number, logicalBytes: number, storedBytes: number, includesLinux: boolean, 
 /**
- * The browser profile travels with the copy; a copy made without it starts empty.
+ * The copy holds a browser profile, as versions up to 0.1.62 made them; an import leaves it
+ * out.
  */
 includesBrowser: boolean, 
 /**

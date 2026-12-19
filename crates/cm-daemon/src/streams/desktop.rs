@@ -5,9 +5,9 @@
 //! of the one that is open instead.
 
 mod keyring;
+mod link_gate;
 mod relay;
 mod sessions;
-mod sign_in;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -115,15 +115,10 @@ pub(super) async fn serve(
     run(&daemon, sink, frames, admitted).await;
 }
 
-/// Refused before anything starts: an unknown account, one whose app is open, one that may not
-/// start, or Google Chrome where the accounts' browser is this computer's.
+/// Refused before anything starts: an unknown account, one whose app is open, or one that may
+/// not start.
 async fn admit(daemon: &Daemon, reference: &str, app: DesktopApp) -> Result<Admitted, ApiError> {
     let (instance, handle) = resolve::handle(daemon, reference).await?;
-    if app == DesktopApp::Chrome && !daemon.guest_browser.is_active() {
-        return Err(ApiError::invalid_request(
-            "the accounts' browser on this computer is not Google Chrome in Linux",
-        ));
-    }
     let (claim, links) = daemon.desktop.claim(instance.id, app).ok_or_else(|| {
         let error = ApiError::new(
             ErrorCode::Busy,
@@ -334,25 +329,11 @@ async fn relay_session(
     let pending = Pending::new(early.data, early.is_eof);
     let mut diagnostics = Diagnostics::new(instance.id);
     let mut links = relay::Links { receiver: links };
-    let hand = |link: String| daemon.desktop.hand_link(instance.id, link);
-    // The account browser on this computer is watched for Claude Desktop's sign-in links only
-    // while its stream lasts, whichever browser the accounts use now: the team browser may be
-    // turned off meanwhile, and without a browser here the watch finds nothing. Google Chrome in
-    // Linux hands them over by itself (`crate::guest_browser`).
-    let watches_browser = app == DesktopApp::Claude;
-    let watch = async {
-        if watches_browser {
-            sign_in::watch(&daemon.browsers, instance.id, &hand).await;
-        } else {
-            std::future::pending::<()>().await;
-        }
-    };
     let ended = tokio::select! {
         biased;
         () = daemon.closing.cancelled() => None,
         ended = relay::to_linux(&mut frames, &input, pending, &sent, WRITE_LIMIT) => Some(ended),
         ended = relay::from_linux(&mut output, &mut sink, &mut diagnostics, &received, &mut links) => Some(ended),
-        () = watch => None,
     };
     let is_running = admitted.handle.status().state == InstanceState::Running;
     let last = match ended {

@@ -6,7 +6,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { GrantDialog } from './GrantDialog';
 import { grantConnection, settled } from './grantTestKit';
 
-const TITLE = '允許「並肩工作」讓「Mia\u00a0Chen」操作這台電腦？';
+const TITLE = '允許「Mia\u00a0Chen」透過「並肩工作」為你提供遠端服務？';
 const SECOND = 1_000;
 
 async function pass(milliseconds: number) {
@@ -78,11 +78,13 @@ describe('GrantDialog', () => {
     // Screen readers hear who, what it allows and how long is left right after the title.
     const said = [
       'MacBook Pro',
+      '帳號裡的 Claude 能控制這台電腦',
       '執行程式',
       '不能刪除帳號',
       '信任',
       '斷開',
       '已經啟動的程式會繼續執行',
+      '改過的設定也會留著',
       '後自動拒絕',
     ];
     for (const words of said) {
@@ -221,7 +223,7 @@ describe('GrantDialog', () => {
       peerLabel: '<img src=x>\nMia\u0007',
     });
     expect(dialog).toHaveAccessibleName(
-      '允許「<b>Tool</b>\u00a0X」讓「<img\u00a0src=x>\u00a0Mia」操作這台電腦？',
+      '允許「<img\u00a0src=x>\u00a0Mia」透過「<b>Tool</b>\u00a0X」為你提供遠端服務？',
     );
     expect(dialog.querySelector('b, img')).toBeNull();
     unmount();
@@ -230,7 +232,7 @@ describe('GrantDialog', () => {
   it('lets no name change what is asked', async () => {
     const said = '客服檢查更新，對方不能';
     const { dialog, unmount } = await askedBy({ name: '並肩工作', peerLabel: said });
-    expect(dialog).toHaveAccessibleName(`允許「並肩工作」讓「${said}」操作這台電腦？`);
+    expect(dialog).toHaveAccessibleName(`允許「${said}」透過「並肩工作」為你提供遠端服務？`);
     unmount();
   });
 
@@ -240,7 +242,7 @@ describe('GrantDialog', () => {
       peerLabel: '客服」看記錄，不讓「任何人',
     });
     expect(dialog).toHaveAccessibleName(
-      '允許「並肩工作」讓「客服看記錄，不讓任何人」操作這台電腦？',
+      '允許「客服看記錄，不讓任何人」透過「並肩工作」為你提供遠端服務？',
     );
     expect(dialog).toHaveTextContent('客服」看記錄，不讓「任何人');
     unmount();
@@ -249,7 +251,9 @@ describe('GrantDialog', () => {
   it('cuts a long name in the question, and has all of it below', async () => {
     const long = '長'.repeat(80);
     const { dialog, unmount } = await askedBy({ name: '並肩工作', peerLabel: long });
-    expect(dialog).toHaveAccessibleName(`允許「並肩工作」讓「${'長'.repeat(23)}…」操作這台電腦？`);
+    expect(dialog).toHaveAccessibleName(
+      `允許「${'長'.repeat(23)}…」透過「並肩工作」為你提供遠端服務？`,
+    );
     expect(within(dialog).getByText(long)).toBeInTheDocument();
     unmount();
   });

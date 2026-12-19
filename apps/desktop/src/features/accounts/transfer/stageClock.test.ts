@@ -48,7 +48,7 @@ describe('the time left in a stage', () => {
 
   it('says nothing for a stage without a size or a pace', () => {
     const clock = new StageClock();
-    expect(run(clock, 'browser', 0, GB, 10)).toBeNull();
+    expect(run(clock, 'finishing', 0, GB, 10)).toBeNull();
     const stalled = new StageClock();
     expect(run(stalled, 'writing', 10 * GB, 0, 10)).toBeNull();
   });

@@ -32,7 +32,6 @@ fn existing_tasks_get_numbers_by_age_per_main_account() {
             ],
         )
         .unwrap();
-        crate::browser::insert(&conn, id).unwrap();
     }
     conn.execute(
         "INSERT INTO team_settings (instance_id, enabled) VALUES (?1, 1)",

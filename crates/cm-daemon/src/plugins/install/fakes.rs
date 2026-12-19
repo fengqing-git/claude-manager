@@ -295,6 +295,9 @@ pub(crate) struct FakeRunner {
     pub(crate) hold: Mutex<Option<Arc<Notify>>>,
     /// Why plugins were stopped, in order; `None` for everyone's sessions ending at once.
     pub(crate) stops: Mutex<Vec<Option<PluginGrantEnd>>>,
+    /// The plugins that host a session now, which ends when they stop.
+    pub(crate) sessions: Mutex<HashSet<String>>,
+    pub(crate) session_changes: watch::Sender<u64>,
 }
 
 impl FakeRunner {
@@ -304,6 +307,20 @@ impl FakeRunner {
             .entry(id.to_owned())
             .or_insert_with(|| watch::Sender::new(status.clone()))
             .send_replace(status);
+    }
+
+    /// `id` opens a session, or its session ends.
+    pub(crate) fn set_session(&self, id: &str, is_open: bool) {
+        let mut sessions = guard(&self.sessions);
+        let changed = if is_open {
+            sessions.insert(id.to_owned())
+        } else {
+            sessions.remove(id)
+        };
+        drop(sessions);
+        if changed {
+            self.session_changes.send_modify(|count| *count += 1);
+        }
     }
 
     pub(crate) fn last_start(&self) -> Option<Launch> {
@@ -319,6 +336,8 @@ impl FakeRunner {
 impl Runner for FakeRunner {
     async fn start(&self, launch: Launch) -> Result<(), String> {
         let (id, version) = (launch.id.clone(), launch.version.clone());
+        // What ran before stops first.
+        self.set_session(&id, false);
         guard(&self.starts).push(launch);
         let hold = guard(&self.hold).clone();
         if let Some(hold) = hold {
@@ -337,6 +356,7 @@ impl Runner for FakeRunner {
 
     async fn stop(&self, id: &str, why: PluginGrantEnd) {
         guard(&self.stops).push(Some(why));
+        self.set_session(id, false);
         if guard(&self.statuses).contains_key(id) {
             self.set(id, RunState::Stopped, 0);
         }
@@ -344,6 +364,10 @@ impl Runner for FakeRunner {
 
     fn sign_out(&self) {
         guard(&self.stops).push(None);
+        let ended = !std::mem::take(&mut *guard(&self.sessions)).is_empty();
+        if ended {
+            self.session_changes.send_modify(|count| *count += 1);
+        }
     }
 
     fn status(&self, id: &str) -> Option<RunStatus> {
@@ -354,6 +378,14 @@ impl Runner for FakeRunner {
 
     fn watch(&self, id: &str) -> Option<watch::Receiver<RunStatus>> {
         guard(&self.statuses).get(id).map(watch::Sender::subscribe)
+    }
+
+    fn hosts_session(&self, id: &str) -> bool {
+        guard(&self.sessions).contains(id)
+    }
+
+    fn session_changes(&self) -> watch::Receiver<u64> {
+        self.session_changes.subscribe()
     }
 
     fn log(&self, _id: &str, lines: usize) -> Vec<PluginLogLine> {

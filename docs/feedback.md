@@ -14,16 +14,15 @@
 | 報告路徑 | 來源 | 保留 |
 |---|---|---|
 | `diagnostics.txt` | App 的「診斷資訊」（版本與狀態，不含系統檢查） | 全部 |
-| `system.json` | 版本、系統、執行環境、登入狀態（不含 email）、每個帳號的狀態（Claude 登入的帳號只記有沒有）；`browserCore`：帳號瀏覽器核心當下重新檢查的結果（`ok`，或失敗的規則與核心資料夾內的相對路徑）；Windows 另有 `windowsSetup`：安裝程式最後一次更新的 `update-status.txt`（結果、停下的階段、是否已換檔案，路徑只留檔名） | 全部 |
+| `system.json` | 版本、系統、執行環境、登入狀態（不含 email）、每個帳號的狀態（Claude 登入的帳號只記有沒有）；Windows 另有 `windowsSetup`：安裝程式最後一次更新的 `update-status.txt`（結果、停下的階段、是否已換檔案，路徑只留檔名） | 全部 |
 | `system-files.json` | macOS：整台 Mac 開啟的檔案（`docs/delegation.md`〈這台 Mac 開啟的檔案〉）：門檻（70／85／80 %）、現在是否暫停 agent、收集當下的讀數與前 5 名、daemon 啟動以來最滿的一次（到 70 % 才記前 5 名）、最近 3 小時每分鐘的讀數（時間、已開、上限）。程式只有名稱、pid 與數量，沒有路徑；Windows 沒有這個檔案 | 全部 |
 | `doctor.json` | 系統檢查 `system.doctor` 的結果 | 全部 |
 | `logs/daemon/daemon.<日期>.log` | 背景服務記錄，最近 3 天 | 每個最後 8 MB |
 | `logs/app/gui*.log` | App 記錄（目前的與最近一份輪替的） | 每個最後 4 MB |
 | `accounts/claudeN/linux/console(.1).log` | macOS：Linux 主控台（開機與核心訊息） | 每個最後 2 MB |
 | `accounts/claudeN/linux/helper(.1).log` | macOS：VM helper 記錄 | 每個最後 2 MB |
-| `accounts/claudeN/browser/stderr.log` | 帳號瀏覽器的錯誤輸出（只有診斷版核心會留） | 最後 2 MB |
 | `crash/reports/*` | 系統寫的、本 App 程式的當機報告：macOS `~/Library/Logs/DiagnosticReports`（含 `Retired`）的 `.ips`／`.crash`；Windows `%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive`、`ReportQueue` 的 `Report.wer`（UTF-16）。檔名要是本 App 的程式，內容要提到本 App 的安裝或資料位置，避免撿到別的 App（例如使用者自己的 Chromium） | 最多 10 份，每份前 2 MB |
-| `crash/dumps/*` | 原始傾印：帳號瀏覽器的 Crashpad（`browser/Crashpad/{completed,pending}/*.dmp`）；Windows 開了本機傾印時 `%LOCALAPPDATA%\CrashDumps` 裡本 App 程式的 `.dmp`（不含 `chrome.exe`） | 最多 3 份，每份 ≤ 16 MB（太大就不收，截斷的傾印讀不了） |
+| `crash/dumps/*` | 原始傾印：Windows 開了本機傾印時 `%LOCALAPPDATA%\CrashDumps` 裡本 App 程式的 `.dmp` | 最多 3 份，每份 ≤ 16 MB（太大就不收，截斷的傾印讀不了） |
 | `images/NN.png` | 使用者的截圖：只收 PNG／JPEG（WebView 讀得懂的其他格式由 App 先轉成 PNG），在限制內解碼、套用方向、長邊超過 3840 縮小，重新編碼成不含任何中繼資料（位置、相機、編輯紀錄）的 PNG | 每張原檔 ≤ 12 MB |
 
 - 只收 7 天內有更動的檔案；不跟隨符號連結（macOS 以 `O_NOFOLLOW` 開檔），不是一般檔案就略過。

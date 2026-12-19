@@ -3,8 +3,6 @@
 //! for is checked against what this computer offers that account in that folder.
 
 mod builtin;
-#[cfg(all(test, unix))]
-mod builtin_browser_tests;
 pub(crate) mod builtin_developer;
 mod builtin_feedback;
 mod builtin_pages;
@@ -20,7 +18,6 @@ mod crew_tests;
 mod desktop;
 #[cfg(test)]
 mod desktop_tests;
-mod devtools;
 mod discovery;
 mod expand;
 #[cfg(test)]
@@ -50,7 +47,6 @@ mod ssh_sshd_tests;
 mod ssh_tests;
 #[cfg(test)]
 mod ssh_windows_tests;
-mod stderr_tail;
 #[cfg(test)]
 mod tests;
 mod vm;
@@ -64,7 +60,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use cm_instance::MCP_BRIDGE;
-use cm_model::{Folder, InstanceId};
+use cm_model::InstanceId;
 use cm_platform::SecretStore;
 use cm_proto::{ApiError, HostControlStatus, McpRoute, McpServer, McpServers, NewMcpServer};
 use cm_store::{FolderRecord, McpServerRecord};
@@ -90,8 +86,6 @@ pub(crate) use self::protocol::ListenFor;
 use crate::children::ChildRegistry;
 use crate::errors::{Chain, api};
 use crate::store_handle::StoreHandle;
-#[cfg(test)]
-pub(crate) use devtools::fixture::FixtureMcp;
 
 /// Forwarded servers one account may have listening at once.
 pub(crate) const MAX_FORWARDED: usize = 64;
@@ -99,18 +93,11 @@ const WRITE_CONFIG_LIMIT: Duration = Duration::from_secs(10);
 const MAX_CONFIG_PATH: usize = 4096;
 /// How long one decision waits for the configuration files; the read itself carries on.
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(8);
-/// How long a browser connection waits for a settings change that holds the lock.
-const MUTATION_LIMIT: Duration = Duration::from_secs(10);
 
 /// What an accepted connection goes to on this computer.
 #[derive(Debug)]
 pub(crate) enum Target {
     Run(Launch),
-    Browser {
-        launch: Launch,
-        epoch: u64,
-        roots: Vec<Folder>,
-    },
     Connect {
         host: String,
         port: u16,
@@ -162,7 +149,7 @@ impl Target {
     /// [`limits::MAX_PROGRAMS`] places.
     pub(crate) fn starts_program(&self) -> bool {
         match self {
-            Self::Run(_) | Self::Browser { .. } => true,
+            Self::Run(_) => true,
             Self::Connect { .. }
             | Self::CrewTask { .. }
             | Self::CrewLead { .. }
@@ -194,7 +181,6 @@ pub(crate) struct McpHost {
     host_control: Arc<HostControl>,
     /// The commands accounts run on this computer through `host`.
     host_jobs: Arc<HostJobs>,
-    devtools: Arc<devtools::Service>,
     crew: OnceLock<Arc<crate::crew::Crew>>,
     ssh: OnceLock<Arc<crate::ssh_servers::SshServers>>,
     feedback: OnceLock<Arc<crate::feedback::ClaudeReports>>,
@@ -239,8 +225,7 @@ impl McpHost {
         );
         Arc::new(Self {
             environment: LoginEnvironment::new(home.clone()),
-            host_jobs: HostJobs::new(Some(instances.clone()), host_control.build_slots()),
-            devtools: devtools::Service::new(instances),
+            host_jobs: HostJobs::new(Some(instances), host_control.build_slots()),
             host_control,
             home,
             store,
@@ -274,7 +259,6 @@ impl McpHost {
     ) -> Arc<Self> {
         Arc::new(Self {
             environment: LoginEnvironment::fixed(environment),
-            devtools: devtools::Service::new(home.join("instances")),
             host_control: HostControl::new(None, None, store.clone(), children.clone()),
             host_jobs: HostJobs::new(
                 Some(home.join("instances")),
@@ -341,10 +325,6 @@ impl McpHost {
 
     pub(crate) async fn host_status(&self) -> HostControlStatus {
         self.host_control.status().await
-    }
-
-    pub(crate) fn bind_daemon(&self, daemon: std::sync::Weak<crate::daemon::Daemon>) {
-        self.devtools.bind(daemon);
     }
 
     pub(crate) fn bind_guest_browser(&self, browser: Arc<crate::guest_browser::GuestBrowser>) {
@@ -588,15 +568,6 @@ impl McpHost {
             }
             found.push(entry);
         }
-        // The built-in browser tools drive this computer's account browser, so they are not
-        // offered while every account's browser is in its Linux. Choices made before are kept.
-        if !self
-            .guest_browser
-            .get()
-            .is_some_and(|browser| browser.is_active())
-        {
-            found.push(self.devtools.discovered());
-        }
         if self.feedback.get().is_some() {
             found.push(builtin_feedback::discovered());
         }
@@ -672,26 +643,12 @@ impl McpHost {
             return Err(ApiError::not_found("MCP server", server));
         }
         let id = server.to_owned();
-        if server == devtools::ID {
-            if !enabled {
-                self.devtools.stop(instance);
-            }
-            self.store
-                .call(move |store| store.set_mcp_opted_in(&id, instance, enabled))
-                .await?;
-        } else {
-            self.store
-                .call(move |store| store.set_mcp_enabled(&id, instance, enabled))
-                .await?;
-        }
+        self.store
+            .call(move |store| store.set_mcp_enabled(&id, instance, enabled))
+            .await?;
         self.changed();
         tracing::info!(%instance, server, enabled, "changed an MCP server for an account");
         self.view(server).await
-    }
-
-    pub(crate) async fn browser_sharing_changed(&self, records: &[FolderRecord]) {
-        let _mutation = self.mutation().await;
-        self.devtools.revoke_sharing(records);
     }
 
     async fn view(&self, server: &str) -> Result<McpServer, ApiError> {
@@ -722,7 +679,6 @@ impl McpHost {
         if matches!(
             name.as_str(),
             builtin::NAME
-                | devtools::NAME
                 | builtin_feedback::NAME
                 | builtin_pages::NAME
                 | crate::crew::LEAD_SERVER_NAME
@@ -890,35 +846,6 @@ impl McpHost {
         if !valid_guest_cwd(cwd) {
             return Err("the working folder is not valid".into());
         }
-        if server == devtools::ID {
-            let found = loaded
-                .catalog
-                .get(server)
-                .ok_or("the built-in browser server is unavailable")?;
-            if !loaded.catalog.is_enabled(server, instance) || found.plan.is_none() {
-                return Err(refusal(&loaded.catalog, instance, server));
-            }
-            let service = Arc::clone(&self.devtools);
-            let environment = Arc::clone(&loaded.environment);
-            let folders: Vec<_> = loaded
-                .folders
-                .iter()
-                .filter(|record| record.instances.contains(&instance))
-                .map(|record| record.folder.clone())
-                .collect();
-            let (launch, roots) = tokio::task::spawn_blocking(move || {
-                service.launch(instance, &folders, &environment)
-            })
-            .await
-            .map_err(|_| "the built-in browser components could not be checked")?
-            .map_err(|_| "the built-in Chrome DevTools components are missing or invalid")?;
-            let epoch = self.browser_epoch(instance, &roots).await?;
-            return Ok(Target::Browser {
-                launch,
-                epoch,
-                roots,
-            });
-        }
         if let Some(found) = loaded.catalog.get(server)
             && found.id == builtin::ID
         {
@@ -998,37 +925,6 @@ impl McpHost {
         })
         .await
         .map_err(|_| "Claude Manager could not check the request".to_owned())?
-    }
-
-    /// Turning the browser server off and unsharing a folder both change the database and the
-    /// epoch under `mutation`. Checking both under it, after the slow preparation, means a
-    /// revocation that began meanwhile is never missed, without holding the lock throughout.
-    async fn browser_epoch(&self, instance: InstanceId, roots: &[Folder]) -> Result<u64, String> {
-        let _mutation = tokio::time::timeout(MUTATION_LIMIT, self.mutation())
-            .await
-            .map_err(|_| {
-                "Claude Manager is busy changing its MCP settings; try again".to_owned()
-            })?;
-        let (enabled, folders) = self
-            .store
-            .call(|store| Ok((store.mcp_enabled()?, store.list_folders()?)))
-            .await
-            .map_err(|_| "Claude Manager could not read its MCP settings".to_owned())?;
-        if !enabled
-            .iter()
-            .any(|entry| entry.instance == instance && entry.server == devtools::ID)
-        {
-            return Err("this MCP server is turned off for this account".into());
-        }
-        let still_shared = roots.iter().all(|root| {
-            folders
-                .iter()
-                .any(|record| record.instances.contains(&instance) && record.folder == *root)
-        });
-        if !still_shared {
-            return Err("the account's shared folders changed; try again".into());
-        }
-        Ok(self.devtools.epoch(instance))
     }
 
     /// Writes a complete snapshot, serialized per account. The settings are read before taking

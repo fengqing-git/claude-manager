@@ -38,20 +38,6 @@ pub(crate) fn allowed_file_ace(
         || (!private && (mask & !0xa012_00a9 == 0 || guests.iter().any(|guest| guest == sid)))
 }
 
-/// Chromium's capability SID for `lpacChromeNetworkSandbox`, which it grants write access to
-/// the profile's network and cache folders.
-#[cfg(any(windows, test))]
-const BROWSER_NETWORK_SANDBOX_SID: &str = "S-1-15-3-1024-1528657515-1944437972-2795272136-1227674495-293963776-353393192-4060142787-1908764039";
-
-/// That capability may change content, never ownership, permissions or everything at once.
-#[cfg(any(windows, test))]
-pub(crate) fn allowed_browser_profile_ace(sid: &str, mask: u32) -> bool {
-    const WRITE_DAC: u32 = 0x0004_0000;
-    const WRITE_OWNER: u32 = 0x0008_0000;
-    const GENERIC_ALL: u32 = 0x1000_0000;
-    sid == BROWSER_NETWORK_SANDBOX_SID && mask & (WRITE_DAC | WRITE_OWNER | GENERIC_ALL) == 0
-}
-
 pub fn account_guest_name(user_sid: &str, account: Uuid, kind: AccountGuestKind) -> String {
     let domain = match kind {
         AccountGuestKind::Linux => "linux",
@@ -111,23 +97,6 @@ pub(crate) fn guest_path(root: &str, path: &str) -> Option<(Uuid, AccountGuestKi
 mod tests {
     use super::*;
 
-    #[test]
-    fn browser_profiles_accept_only_chromiums_network_sandbox() {
-        for mask in [0x0013_01bf, 0xe001_0000] {
-            assert!(allowed_browser_profile_ace(
-                BROWSER_NETWORK_SANDBOX_SID,
-                mask
-            ));
-        }
-        for mask in [0x0004_0000, 0x0008_0000, 0x1000_0000] {
-            assert!(!allowed_browser_profile_ace(
-                BROWSER_NETWORK_SANDBOX_SID,
-                mask
-            ));
-        }
-        assert!(!allowed_browser_profile_ace("S-1-15-3-1024-1", 0x0013_01bf));
-        assert!(!allowed_browser_profile_ace("S-1-1-0", 0x0013_01bf));
-    }
     #[test]
     fn linux_principals_are_stable_and_scoped_to_user_and_account() {
         let account = Uuid::from_u128(1);

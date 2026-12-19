@@ -115,7 +115,6 @@ fn proxies_from_before_hiding_stay_visible() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let store = Store::open(&path).unwrap();

@@ -103,8 +103,8 @@ pub(crate) fn definitions() -> Value {
         "Sends a bug report or a feature suggestion about Claude Manager to the Claude Manager team. \
 Claude Manager is the app on the user's computer that runs this Linux for their Claude account: \
 the app and its windows, this account's Linux, shared folders, the proxy and network this Linux uses, \
-signing in to Claude Manager, its updates, and its built-in tools (the account browser cm-chrome-devtools, \
-ssh, team for handing tasks to other accounts, host, and this tool).\n\n\
+signing in to Claude Manager, its updates, and its built-in tools (ssh, team for handing tasks to \
+other accounts, host, and this tool).\n\n\
 Use it ONLY for Claude Manager itself: never for bugs in the user's own project or code, in other \
 software or websites, or in Claude Code, unless Claude Manager clearly causes them.\n\n\
 Use it when the user asks you to report a Claude Manager problem or suggest a feature for it, or when \
@@ -138,7 +138,7 @@ many things to report, put related ones in one report. After sending, tell the u
                     "type": "string",
                     "minLength": 1,
                     "maxLength": MAX_SUMMARY,
-                    "description": "One specific line, in the user's language, such as \"The account browser tool fails with ECONNRESET after the proxy changes\"."
+                    "description": "One specific line, in the user's language, such as \"The ssh tool fails with ECONNRESET after the proxy changes\"."
                 },
                 "details": {
                     "type": "string",

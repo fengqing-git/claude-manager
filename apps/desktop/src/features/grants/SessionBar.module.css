@@ -67,7 +67,7 @@
   white-space: nowrap;
 }
 
-/* Nor does a long name push out what is happening: the name is cut, the words after it stay. */
+/* Nor does a long name push out what is happening: the name is cut, the words around it stay. */
 .what {
   display: flex;
   flex: none;
@@ -101,8 +101,8 @@
 }
 
 /*
- * In a small window the plugin and the clock go, and who it is comes before what they do: an
- * account's dialogs are often no wider than this.
+ * In a small window the plugin and the clock go, and the sentence is cut at its end: an account's
+ * dialogs are often no wider than this.
  */
 @container session (width < 440px) {
   .source,

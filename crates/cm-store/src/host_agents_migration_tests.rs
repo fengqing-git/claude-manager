@@ -24,7 +24,6 @@ fn tasks_from_before_agents_keep_their_helper_and_get_its_name() {
             ],
         )
         .unwrap();
-        crate::browser::insert(&conn, id).unwrap();
     }
     conn.execute(
         "INSERT INTO team_jobs (id, leader_id, helper_id, title, state, branch, worktree, base, \
@@ -77,7 +76,6 @@ fn agents_from_before_efforts_keep_their_place_on_every_list() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, leader).unwrap();
     conn.execute_batch(&format!(
         "INSERT INTO host_agents (id, name, kind, program, args, model, concurrency, version, \
          created_at) VALUES ('a0001', 'Codex', 'codex', '/bin/codex', '[]', 'gpt-5', 4, 'v1', 1), \
@@ -128,7 +126,6 @@ fn antigravity_joins_the_kinds_and_earlier_agents_keep_everything() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, leader).unwrap();
     assert!(
         conn.execute(
             "INSERT INTO host_agents (id, name, kind, program, concurrency, created_at) \
@@ -197,7 +194,6 @@ fn catalog_clis_join_the_kinds_and_earlier_agents_keep_everything() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, leader).unwrap();
     assert!(
         conn.execute(
             "INSERT INTO host_agents (id, name, kind, program, concurrency, created_at) \

@@ -14,12 +14,6 @@
 # Prototypes and their write-ups
 /spikes/
 /docs/spikes/
-/scripts/browser/macos-appproxy-research/
-/scripts/browser/macos-network/
-/scripts/browser/windows-network/
-
-# Records of acceptance runs on real machines
-/scripts/browser/**/evidence/
 
 # Build leftovers
 __pycache__/

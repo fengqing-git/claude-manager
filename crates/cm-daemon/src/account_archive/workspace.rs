@@ -67,20 +67,6 @@ impl Drop for PrivateRoot {
     }
 }
 
-/// Chromium cannot open a path over 260 characters, so a browser conversion must sit no deeper
-/// than the account's own `<data>\\instances\\<id>\\browser`, whose files it could already open.
-pub(super) fn conversion_folder(data: &Path) -> Result<tempfile::TempDir> {
-    let root = data.join(CONVERSIONS);
-    files::make_directory(&root)?;
-    let folder = tempfile::Builder::new()
-        .prefix("")
-        .rand_bytes(4)
-        .tempdir_in(&root)?;
-    cm_platform::create_private_dir(folder.path())?;
-    cm_platform::check_private_directory(folder.path())?;
-    Ok(folder)
-}
-
 /// Nothing here outlives a crash: an import moves its copy back before its journal exists.
 pub(super) fn discard_conversions(data: &Path) {
     let root = data.join(CONVERSIONS);
@@ -177,21 +163,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_conversion_sits_no_deeper_than_the_account_profile() {
-        let data = tempfile::tempdir().unwrap();
-        let id = uuid::Uuid::nil().to_string();
-        let account = data.path().join("instances").join(&id).join("browser");
-        let folder = conversion_folder(data.path()).unwrap();
-        let copy = folder.path().join(&id).join("browser");
-        assert!(copy.as_os_str().len() <= account.as_os_str().len());
-        cm_platform::check_private_directory(folder.path()).unwrap();
-    }
-
-    #[test]
     fn interrupted_conversions_are_discarded() {
         let data = tempfile::tempdir().unwrap();
         discard_conversions(data.path());
-        let folder = conversion_folder(data.path()).unwrap().keep();
+        let folder = data.path().join(CONVERSIONS).join("left");
+        std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("left-behind"), b"copy").unwrap();
         discard_conversions(data.path());
         assert!(!data.path().join(CONVERSIONS).exists());

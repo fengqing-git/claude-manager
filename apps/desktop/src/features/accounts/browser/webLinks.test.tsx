@@ -4,7 +4,6 @@ import { WebSources } from '@/features/claudeChat/tools/WebSources';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import { useInstances } from '@/ipc/queries';
-import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceId } from '@/ipc/types';
 import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -32,43 +31,39 @@ function Links({ account }: { account: InstanceId | null }) {
   );
 }
 
-/** Links of an account on a Mac or Windows, with the team browser on or off. */
-async function setUp(
-  platform: 'mac' | 'windows',
-  account: InstanceId | null = ids.work,
-  guestBrowser = true,
-) {
+/** Links of an account on a Mac or Windows. */
+function setUp(platform: 'mac' | 'windows', account: InstanceId | null = ids.work) {
   pretendPlatform(platform);
-  const connection = createMockConnection({ live: false, latency: 0, guestBrowser });
+  const connection = createMockConnection({ live: false, latency: 0 });
   const call = vi.spyOn(connection.client, 'call');
   const external = vi.spyOn(connection.host, 'openExternal');
   const view = renderWithProviders(<Links account={account} />, { connection });
-  await waitFor(() =>
-    expect(view.queryClient.getQueryData(queryKeys.guestBrowser)).not.toBeUndefined(),
-  );
   const opened = () =>
     call.mock.calls.filter(([method]) => method === 'browser.open').map(([, params]) => params);
   return { ...view, external, opened };
 }
 
 describe('links of an account’s terminal and conversation', () => {
-  it('opens an account’s web pages in its own Chrome with the team browser', async () => {
-    const { user, external, opened, unmount } = await setUp('mac');
-    await user.click(await screen.findByRole('button', { name: 'named' }));
-    // The surrounding account stands in where none is named.
-    await user.click(screen.getByRole('link', { name: /Docs/ }));
-    await waitFor(() =>
-      expect(opened()).toEqual([
-        { instance: ids.work, url: PAGE },
-        { instance: ids.work, url: PAGE },
-      ]),
-    );
-    expect(external).not.toHaveBeenCalled();
-    unmount();
-  });
+  it.each(['mac', 'windows'] as const)(
+    'opens an account’s web pages in its own Chrome (%s)',
+    async (platform) => {
+      const { user, external, opened, unmount } = setUp(platform);
+      await user.click(await screen.findByRole('button', { name: 'named' }));
+      // The surrounding account stands in where none is named.
+      await user.click(screen.getByRole('link', { name: /Docs/ }));
+      await waitFor(() =>
+        expect(opened()).toEqual([
+          { instance: ids.work, url: PAGE },
+          { instance: ids.work, url: PAGE },
+        ]),
+      );
+      expect(external).not.toHaveBeenCalled();
+      unmount();
+    },
+  );
 
   it('says why a page could not be opened in Chrome, never opening it here instead', async () => {
-    const { user, connection, external, unmount } = await setUp('mac');
+    const { user, connection, external, unmount } = setUp('mac');
     const open = await screen.findByRole('button', { name: 'named' });
     vi.spyOn(connection.client, 'call').mockRejectedValue(
       new DaemonError(apiError('instance_not_running', 'stopped')),
@@ -80,7 +75,7 @@ describe('links of an account’s terminal and conversation', () => {
   });
 
   it('leaves a Chrome another Claude Manager shows to the question about taking it over', async () => {
-    const { user, connection, external, unmount } = await setUp('mac');
+    const { user, connection, external, unmount } = setUp('mac');
     const open = await screen.findByRole('button', { name: 'named' });
     const call = vi
       .spyOn(connection.client, 'call')
@@ -100,39 +95,19 @@ describe('links of an account’s terminal and conversation', () => {
   });
 
   it('leaves what is no web page to this computer', async () => {
-    const { user, external, opened, unmount } = await setUp('mac');
+    const { user, external, opened, unmount } = setUp('mac');
     await user.click(await screen.findByRole('button', { name: 'mail' }));
     expect(external).toHaveBeenCalledWith('mailto:someone@example.com');
     expect(opened()).toEqual([]);
     unmount();
   });
 
-  it.each([
-    ['an account without the team browser', 'mac', ids.work, false],
-    ['an account on Windows', 'windows', ids.work, true],
-    ['no account', 'mac', null, true],
-  ] as const)('opens on this computer for %s, as before', async (_, platform, account, guest) => {
-    const { user, external, opened, unmount } = await setUp(platform, account, guest);
+  it('opens on this computer what belongs to no account', async () => {
+    const { user, external, opened, unmount } = setUp('mac', null);
     await user.click(await screen.findByRole('button', { name: 'named' }));
     await user.click(screen.getByRole('link', { name: /Docs/ }));
     expect(external.mock.calls).toEqual([[PAGE], [PAGE]]);
     expect(opened()).toEqual([]);
-    unmount();
-  });
-
-  it('goes where the team browser says at the click, not where it was when drawn', async () => {
-    const { user, connection, queryClient, external, opened, unmount } = await setUp(
-      'mac',
-      ids.work,
-      false,
-    );
-    await user.click(await screen.findByRole('button', { name: 'named' }));
-    expect(external.mock.calls).toEqual([[PAGE]]);
-    connection.scenarios.guestBrowser(true);
-    await waitFor(() => expect(queryClient.getQueryData(queryKeys.guestBrowser)).toBe(true));
-    await user.click(screen.getByRole('button', { name: 'named' }));
-    await waitFor(() => expect(opened()).toEqual([{ instance: ids.work, url: PAGE }]));
-    expect(external).toHaveBeenCalledTimes(1);
     unmount();
   });
 });

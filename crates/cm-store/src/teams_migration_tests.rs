@@ -26,7 +26,6 @@ fn insert_account(conn: &Connection, slot: i64, name: &str, task_limit: Option<u
         ],
     )
     .unwrap();
-    crate::browser::insert(conn, id).unwrap();
     id
 }
 

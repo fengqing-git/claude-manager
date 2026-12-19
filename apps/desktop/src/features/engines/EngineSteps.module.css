@@ -23,13 +23,6 @@
   flex: 1;
 }
 
-.blocked {
-  color: var(--color-warn);
-  font-size: var(--text-secondary);
-  line-height: var(--leading-secondary);
-  text-wrap: pretty;
-}
-
 /* In line with the steps' labels. */
 .actions {
   display: flex;

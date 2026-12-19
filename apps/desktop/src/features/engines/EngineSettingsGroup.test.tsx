@@ -151,15 +151,6 @@ describe('authorizing from the settings', () => {
     expect(row.queryByRole('textbox')).toBeNull();
   });
 
-  it('says why the browser can’t open', async () => {
-    const { user } = open('desktopOnly', ({ scenarios }) =>
-      scenarios.authorizationEnds('browserBlocked'),
-    );
-    const row = await rowOf('desktop');
-    await user.click(row.getByRole('button', { name: '授權' }));
-    expect(await row.findByText(/^瀏覽器打不開。此帳號的代理尚未就緒/)).toBeVisible();
-  });
-
   it('is taken back only while the account runs, which Claude Code does in Linux', async () => {
     const { user, connection } = open('both');
     const row = await rowOf('desktop');

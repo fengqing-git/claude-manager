@@ -13,7 +13,6 @@ use zeroize::Zeroizing;
 
 use cm_proto::ArchiveStage;
 
-use super::browser_snapshot::{self, Snapshot};
 use super::error::{ArchiveError, Context, Result, Role, require, unchanged};
 use super::files;
 use super::format::{BLOCK, Entry, MAGIC, MAX_MANIFEST, MAX_STORED, Manifest};
@@ -41,7 +40,7 @@ pub(super) fn write(
     work_factor: u8,
     token: &CancellationToken,
 ) -> Result<()> {
-    write_with_browser(
+    write_with_progress(
         root,
         target,
         manifest,
@@ -49,7 +48,6 @@ pub(super) fn write(
         overwrite,
         work_factor,
         token,
-        None,
         &Progress::silent(),
     )
 }
@@ -77,7 +75,7 @@ fn ensure_room(parent: &Path, needed: u64) -> Result<()> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn write_with_browser(
+pub(super) fn write_with_progress(
     root: &Path,
     target: &Path,
     manifest: &Manifest,
@@ -85,7 +83,6 @@ pub(super) fn write_with_browser(
     overwrite: bool,
     work_factor: u8,
     token: &CancellationToken,
-    browser: Option<&Snapshot>,
     progress: &Progress,
 ) -> Result<()> {
     let parent = target
@@ -100,17 +97,6 @@ pub(super) fn write_with_browser(
         "archive output is inside the account directory",
     )?;
     manifest.validate()?;
-    require(
-        manifest
-            .browser
-            .as_ref()
-            .is_some_and(|metadata| metadata.profile_present)
-            == browser.is_some(),
-        "browser snapshot is required for a populated profile",
-    )?;
-    if let Some(browser) = browser {
-        browser.verify_source(token).role(Role::BrowserProfile)?;
-    }
     for entry in &manifest.entries {
         if manifest.schema >= 2 && entry.path == "vm/disk.img" {
             require(
@@ -140,7 +126,7 @@ pub(super) fn write_with_browser(
     progress.stage(ArchiveStage::Writing, stored);
     pipeline::write_behind(temporary.as_file_mut(), |chunks| {
         let mut writer = encryptor.wrap_output(chunks)?;
-        encode(root, manifest, &json, &mut writer, token, browser, progress)?;
+        encode(root, manifest, &json, &mut writer, token, progress)?;
         writer.finish()?;
         Ok(())
     })?;
@@ -159,9 +145,6 @@ pub(super) fn write_with_browser(
         let checked = scope.spawn(|| -> Result<()> {
             for original in &originals {
                 files::verify_disk(original, token, progress)?;
-            }
-            if let Some(browser) = browser {
-                browser.verify_source(token).role(Role::BrowserProfile)?;
             }
             Ok(())
         });
@@ -242,8 +225,6 @@ fn publish_may_succeed_later(error: &std::io::Error) -> bool {
 fn role_of(entry: &Entry) -> Role {
     if entry.path == "vm/disk.img" {
         Role::LinuxDisk
-    } else if entry.path.starts_with("browser/") {
-        Role::BrowserProfile
     } else {
         Role::AccountFiles
     }
@@ -255,7 +236,6 @@ fn encode(
     json: &[u8],
     writer: &mut impl Write,
     token: &CancellationToken,
-    browser: Option<&Snapshot>,
     progress: &Progress,
 ) -> Result<()> {
     writer.write_all(MAGIC)?;
@@ -269,7 +249,7 @@ fn encode(
     pipeline::read_ahead(
         |feeder| {
             for entry in &entries {
-                if !read_entry(root, entry, browser, token, feeder).role(role_of(entry))? {
+                if !read_entry(root, entry, token, feeder).role(role_of(entry))? {
                     break;
                 }
             }
@@ -290,7 +270,6 @@ fn encode(
 fn read_entry(
     root: &Path,
     entry: &Entry,
-    browser: Option<&Snapshot>,
     token: &CancellationToken,
     feeder: &mut pipeline::Feeder,
 ) -> Result<bool> {
@@ -303,13 +282,7 @@ fn read_entry(
         .override_path
         .clone()
         .unwrap_or_else(|| root.join(&entry.path));
-    let mut file = if entry.path.starts_with("browser/") {
-        browser
-            .ok_or(ArchiveError::Invalid("missing browser snapshot"))?
-            .open(&entry.path)?
-    } else {
-        files::open(&path)?
-    };
+    let mut file = files::open(&path)?;
     let identity = files::identity(&file)?;
     let modified = file.metadata()?.modified()?;
     unchanged(
@@ -457,29 +430,22 @@ fn decode(
     let mut directories: Vec<_> = manifest
         .entries
         .iter()
-        .filter(|entry| entry.directory)
+        .filter(|entry| {
+            entry.directory && entry.path != "browser" && !entry.path.starts_with("browser/")
+        })
         .collect();
     directories.sort_by_key(|entry| entry.path.len());
     for entry in &directories {
         if let Some(root) = destination {
-            if entry.path == "browser" || entry.path.starts_with("browser/") {
-                browser_snapshot::make_directory(root, &entry.path).role(Role::Workspace)?;
-            } else {
-                files::make_directory(&root.join(&entry.path)).role(Role::Workspace)?;
-            }
+            files::make_directory(&root.join(&entry.path)).role(Role::Workspace)?;
         }
     }
     let mut bytes = Zeroizing::new(vec![0; BLOCK]);
     for entry in manifest.entries.iter().filter(|entry| !entry.directory) {
         files::cancelled(token)?;
         let mut output = destination
-            .map(|root| {
-                if entry.path.starts_with("browser/") {
-                    browser_snapshot::fresh(root, &entry.path, entry.executable)
-                } else {
-                    files::fresh(&root.join(&entry.path), entry.executable)
-                }
-            })
+            .filter(|_| !entry.path.starts_with("browser/"))
+            .map(|root| files::fresh(&root.join(&entry.path), entry.executable))
             .transpose()
             .role(Role::Workspace)?;
         if let Some(file) = &output {

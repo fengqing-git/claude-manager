@@ -17,7 +17,11 @@ export type Snapshot = { system: SystemStatus, instances: Array<InstanceView>, p
 /**
  * Sign-in pages waiting to be shown, oldest first.
  */
-logins: Array<LoginRequest>, browsers: Array<BrowserStatus>, 
+logins: Array<LoginRequest>, 
+/**
+ * Always empty: no browser of an account runs on this computer.
+ */
+browsers: Array<BrowserStatus>, 
 /**
  * Authorizations under way, and those that just ended (`engine.authorization`).
  */
@@ -27,7 +31,7 @@ authorizations: Array<EngineAuthorization>,
  */
 desktopWanted: Array<DesktopWanted>, 
 /**
- * Whether the accounts' browser is Google Chrome in their Linux, the team browser
- * (`browser.guest`); otherwise this computer's account browser.
+ * Whether the accounts' browser is Google Chrome in their Linux: always; daemons that leave
+ * it out mean `false`.
  */
 guestBrowser: boolean, };

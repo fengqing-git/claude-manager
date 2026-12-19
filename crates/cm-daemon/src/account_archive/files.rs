@@ -453,8 +453,6 @@ pub(super) fn sync_directory(path: &Path) -> Result<()> {
 
 #[path = "files_scan.rs"]
 mod scan;
-#[cfg(windows)]
-pub(super) use scan::scan_checked_file;
 pub(super) use scan::{Budget, scan_open_file};
 
 #[path = "file_platform.rs"]

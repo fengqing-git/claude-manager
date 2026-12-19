@@ -2,6 +2,7 @@ import { Info } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePluginOpener } from '@/features/plugins/frame/openPlugin';
+import { EndsSessionDialog } from '@/features/plugins/installed';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { apiError, toApiError } from '@/ipc/errors';
@@ -113,6 +114,7 @@ export function LocalPluginPage({
           <AbilityList abilities={installed.abilities} variant="page" />
         </Block>
       </div>
+      <EndsSessionDialog {...actions.updateDialog} />
     </PageLayout>
   );
 }

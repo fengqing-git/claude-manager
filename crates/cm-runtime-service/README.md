@@ -51,8 +51,9 @@ same before verifying, so an installation an earlier release left owned by that
 account can be updated.
 
 After the new control files are swapped in, `--prune-install <path>` removes
-everything in the release-owned folders (`browser`, `linux`, `mcp`, `xray-core`)
-that the installed signed inventory doesn't list, comparing names without case.
+everything in the release-owned folders (`browser`, `linux`, `mcp`, `xray-core`;
+only releases up to 0.1.62 filled `browser` and `mcp`) that the installed signed
+inventory doesn't list, comparing names without case.
 The root and `installer\` are left alone. Links are removed as links, never
 followed; a listed name that is a link stops the sweep. A file in use is retried
 for two seconds, then scheduled for deletion at the next restart (exit code 2).
@@ -71,7 +72,8 @@ stop someone asks for stays a stop. If Windows refuses that setting, installatio
 prints why and goes on. `--verify` is read-only and requires no elevation. Run
 `--uninstall` elevated before removing the install; it waits up to 180 seconds
 for a start in progress (at boot, or after a failure) to finish, then stops
-guests, removes this provider's WFP filters and the service. It does not
+guests, removes this provider's WFP filters, the persistent ones releases up to
+0.1.62 installed for their browser, and the service. It does not
 remove account data. Updates run it too, so it keeps the Linux helper accounts
 and the event log source; the uninstaller then runs `--remove-linux-helpers`,
 which refuses while the service exists (a stopped one marked for deletion counts
@@ -86,7 +88,8 @@ a service that carries its marker (`docs/windows/BUILD.md` has the test steps).
 
 `manifest::Release` is the exact schema. Paths are ASCII relative paths; no
 streams, traversal, device names, duplicate case-folded names, links, or unknown
-fields are accepted.
+fields are accepted. The `browser` role is still accepted: only inventories of
+releases up to 0.1.62 list it, and an update verifies the installed one.
 
 ## Runtime boundaries
 

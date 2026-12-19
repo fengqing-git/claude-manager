@@ -38,8 +38,6 @@ pub(crate) struct Daemon {
     pub(crate) engine_places: Arc<crate::engines::Places>,
     /// Signing Claude Code in to an engine's account (`crate::engines::authorize`).
     pub(crate) authorizations: Arc<crate::engines::Authorizations>,
-    pub(crate) browsers: crate::browser::Browsers,
-    pub(crate) local_services: Arc<crate::browser::local_services::LocalServices>,
     pub(crate) endpoints: Endpoints,
     /// The Claude Manager sign-in.
     pub(crate) auth: Arc<crate::auth::Auth>,
@@ -110,7 +108,7 @@ pub(crate) struct Daemon {
     pub(crate) recovered_from_crash: bool,
     /// scrypt work factor for new backups.
     pub(crate) backup_work_factor: u8,
-    /// Keeps browser preparation on one consistent proxy record and credential pair.
+    /// Keeps account copies on one consistent proxy record and credential pair.
     pub(crate) proxy_updates: tokio::sync::RwLock<()>,
     /// The proxy engine processes behind proxies the gateway cannot dial itself.
     pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
@@ -372,11 +370,6 @@ impl Daemon {
             chat_archive,
             desk_input,
             ssh_servers,
-            browsers: crate::browser::Browsers::new(parts.paths.clone(), parts.events.clone()),
-            local_services: crate::browser::local_services::LocalServices::new(
-                parts.store.clone(),
-                parts.shutdown.child_token(),
-            ),
             ssh: crate::ssh_access::LocalSsh::new(
                 parts.paths.profile(),
                 parts.shortcuts.home(),
@@ -428,7 +421,6 @@ impl Daemon {
             shutdown: parts.shutdown,
             closing,
         });
-        daemon.mcp.bind_daemon(Arc::downgrade(&daemon));
         daemon.chat_archive.bind(Arc::downgrade(&daemon));
         daemon
             .chat
@@ -451,7 +443,6 @@ impl Daemon {
         #[cfg(all(feature = "fake", unix))]
         crate::testing::register(&daemon);
         daemon.ssh_servers.bind_daemon(Arc::downgrade(&daemon));
-        daemon.browsers.bind_daemon(Arc::downgrade(&daemon));
         chat_engines.bind(Arc::downgrade(&daemon));
         machine.bind(&daemon);
         remote_crews.bind(&daemon);
@@ -515,10 +506,9 @@ impl Daemon {
 
     /// Whether stopping the daemon would interrupt running accounts or sessions.
     pub(crate) fn is_busy(&self) -> bool {
-        self.browsers.is_busy()
-            || self.instances.all().iter().any(|handle| {
-                let status = handle.status();
-                status.state.is_active() || status.sessions > 0
-            })
+        self.instances.all().iter().any(|handle| {
+            let status = handle.status();
+            status.state.is_active() || status.sessions > 0
+        })
     }
 }

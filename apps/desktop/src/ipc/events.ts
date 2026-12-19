@@ -1,5 +1,4 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { hydrateBrowsers, saveBrowserStatus } from './browser';
 import { applyCrewEvent, invalidateCrew } from './crewEvents';
 import { forgetProxyReport } from './proxyChecks';
 import { queryKeys } from './queryKeys';
@@ -138,12 +137,10 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.setQueryData(queryKeys.components, data.components);
       client.setQueryData(queryKeys.logins, data.logins);
       client.setQueryData(queryKeys.authorizations, data.authorizations ?? []);
-      client.setQueryData(queryKeys.guestBrowser, data.guestBrowser ?? false);
       client.setQueryData(
         queryKeys.chromeOffers,
         (data.desktopWanted ?? []).reduce<InstanceId[]>(applyChromeWant, []),
       );
-      hydrateBrowsers(client, data.instances, data.browsers ?? []);
       client.setQueryData<ProgressMap>(queryKeys.progress, {});
       // A delivery still under way reports again; one that ended while disconnected must not linger.
       client.setQueryData<DeliveryMap>(queryKeys.deliveries, {});
@@ -173,19 +170,12 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.removeQueries({ queryKey: queryKeys.sessions(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.traffic(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.usage(event.data.id) });
-      client.removeQueries({ queryKey: queryKeys.browser(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.instanceAvatarRoot(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.conversationIndex(event.data.id) });
       client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, (offers) =>
         offers?.filter((instance) => instance !== event.data.id),
       );
       return;
-    case 'browser.status': {
-      const instances = client.getQueryData<InstanceView[]>(queryKeys.instances);
-      if (instances && !instances.some((view) => view.instance.id === event.data.instance)) return;
-      saveBrowserStatus(client, event.data);
-      return;
-    }
     case 'instance.status': {
       const { instance, status } = event.data;
       client.setQueryData<InstanceView[]>(queryKeys.instances, (list) =>
@@ -289,12 +279,6 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.setQueryData<EngineAuthorization[]>(queryKeys.authorizations, (list) =>
         upsertBy(list, event.data, (authorization) => authorization.id),
       );
-      return;
-    case 'browser.guest':
-      // The word of it comes from useGuestBrowserToasts.
-      client.setQueryData(queryKeys.guestBrowser, event.data.isActive);
-      // Turned off, nothing waits for Chrome any more.
-      if (!event.data.isActive) client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, []);
       return;
     case 'desktop.wanted':
       // The offer itself is useChromeOffers'; the shell opens what the person asked for.

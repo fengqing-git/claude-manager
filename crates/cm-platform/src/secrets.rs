@@ -1,14 +1,14 @@
 //! Secrets in the login keychain. Blocking: the Keychain may wait for the user to answer a
 //! prompt.
 
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
+use cm_model::{ProxyCredentials, ProxyId, VoicePart};
 use secrecy::{ExposeSecret, SecretString};
 use security_framework::passwords;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::{BrowserEncryptionKey, KeychainWait};
+use crate::KeychainWait;
 
 mod memory;
 #[cfg(test)]
@@ -36,12 +36,6 @@ pub enum SecretError {
     Failed(#[source] security_framework::base::Error),
     #[error("a stored secret could not be read")]
     Malformed(#[source] serde_json::Error),
-    #[error("a stored account browser key is invalid")]
-    InvalidBrowserKey,
-    #[error("an account browser key already exists")]
-    BrowserKeyExists,
-    #[error("this secret store does not support account browser keys")]
-    BrowserKeysUnsupported,
     #[error("the secret is larger than the {limit} bytes this item can hold")]
     TooLarge { limit: usize },
     #[error("a stored secret is incomplete or damaged")]
@@ -52,7 +46,7 @@ pub enum SecretError {
 /// account = `proxy:<uuid>`, value = JSON `{username, password}`; the Xray node of a proxy
 /// that is not SOCKS5 under `proxy-core:<uuid>`; hidden proxies' addresses and
 /// credentials under `hidden-proxy:<uuid>`; MCP servers' secrets under
-/// `mcp:<id>`; SSH servers' passwords and private keys under `ssh:<id>`; browser keys under `browser-key:<key-id>`; the Claude Manager sign-in
+/// `mcp:<id>`; SSH servers' passwords and private keys under `ssh:<id>`; the Claude Manager sign-in
 /// under `auth:session`; the phone remote's pairings under `remote:pairings`; voice input's API
 /// keys under `voice:asr` and `voice:llm`.
 #[derive(Debug, Clone)]
@@ -148,49 +142,6 @@ fn keychain_error(error: security_framework::base::Error) -> SecretError {
 }
 
 impl SecretStore for KeychainStore {
-    fn browser_key(&self, id: BrowserKeyId) -> Result<Option<BrowserEncryptionKey>, SecretError> {
-        let bytes = match self.get(&format!("browser-key:{id}")) {
-            Ok(bytes) => Zeroizing::new(bytes),
-            Err(error) if error.code() == ITEM_NOT_FOUND => return Ok(None),
-            Err(error) => return Err(keychain_error(error)),
-        };
-        let key = bytes
-            .as_slice()
-            .try_into()
-            .map_err(|_| SecretError::InvalidBrowserKey)?;
-        Ok(Some(BrowserEncryptionKey::from_bytes(key)))
-    }
-
-    fn insert_browser_key(
-        &self,
-        id: BrowserKeyId,
-        key: &BrowserEncryptionKey,
-    ) -> Result<(), SecretError> {
-        use security_framework::os::macos::keychain::SecKeychain;
-        self.noted(|| {
-            SecKeychain::default()?.add_generic_password(
-                &self.service,
-                &format!("browser-key:{id}"),
-                key.as_bytes(),
-            )
-        })
-        .map_err(|error| {
-            if error.code() == -25299 {
-                SecretError::BrowserKeyExists
-            } else {
-                keychain_error(error)
-            }
-        })
-    }
-
-    fn delete_browser_key(&self, id: BrowserKeyId) -> Result<(), SecretError> {
-        match self.delete(&format!("browser-key:{id}")) {
-            Ok(()) => Ok(()),
-            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
-            Err(error) => Err(keychain_error(error)),
-        }
-    }
-
     fn proxy_credentials(&self, proxy: ProxyId) -> Result<Option<ProxyCredentials>, SecretError> {
         let bytes = match self.get(&account(proxy)) {
             Ok(bytes) => Zeroizing::new(bytes),

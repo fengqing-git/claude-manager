@@ -1,19 +1,15 @@
 mod avatar;
 #[cfg(test)]
 mod avatar_tests;
-mod browser_commit;
 #[cfg(test)]
 mod browser_commit_tests;
-mod browser_export;
 mod browser_import;
 #[cfg(test)]
 mod browser_import_network_tests;
 #[cfg(test)]
 mod browser_import_tests;
 mod browser_metadata;
-#[cfg(test)]
-mod browser_real_core_tests;
-mod browser_snapshot;
+mod browser_paths;
 #[cfg(test)]
 mod cipher_tests;
 mod codec;
@@ -142,13 +138,10 @@ fn naming_destination(error: ApiError, folder: Option<&str>) -> ApiError {
 }
 
 /// The stages an export goes through after preparing.
-fn export_stages(linux: bool, browser: bool) -> Vec<ArchiveStage> {
+fn export_stages(linux: bool) -> Vec<ArchiveStage> {
     let mut stages = Vec::new();
     if linux {
         stages.extend([ArchiveStage::LinuxCopy, ArchiveStage::LinuxCheck]);
-    }
-    if browser {
-        stages.push(ArchiveStage::Browser);
     }
     stages.extend([
         ArchiveStage::Scanning,
@@ -188,10 +181,9 @@ async fn create_stopped(
     token: CancellationToken,
     progress: Progress,
 ) -> Result<AccountArchiveCreated, ApiError> {
-    let _browsers = daemon.browsers.pause().await;
     let _proxy_settings = daemon.proxy_updates.read().await;
     let _barrier = daemon.instances.pause_lifecycle().await;
-    ensure_stopped(&daemon, params.instance_id).await?;
+    ensure_stopped(&daemon, params.instance_id)?;
     let update = daemon.instance_update_lock(params.instance_id);
     let _update = update.lock().await;
     let id = params.instance_id;
@@ -211,18 +203,11 @@ async fn create_stopped(
         .await
         .map_err(api)?
     };
-    // This computer's browser profile goes with the copy whichever browser the accounts use
-    // now (the team browser may be turned off again); Chrome's is on the Linux disk.
-    let without_browser = params.without_browser && manifest.browser.is_some();
-    if without_browser {
-        tracing::info!("an account is exported without its browser profile, as asked");
-    }
     let cost = daemon.backup_work_factor;
     let preparation_root = root.clone();
     let preparation_path = path.clone();
     let preparation_token = token.clone();
     let staging = daemon.paths.data_dir().join("account-archive-export");
-    let includes_browser = manifest.browser.is_some() && !without_browser;
     let (workspace, disk_path) = tokio::task::spawn_blocking(move || {
         files::cancelled(&preparation_token)?;
         let parent = preparation_root
@@ -235,7 +220,7 @@ async fn create_stopped(
             &std::fs::canonicalize(parent).role(Role::AccountFiles)?,
         )?;
         let disk = files::disk_path(&preparation_root, &preparation_token)?;
-        let workspace = if disk.is_some() || includes_browser {
+        let workspace = if disk.is_some() {
             #[cfg(windows)]
             let workspace = workspace::create(&preparation_path, &staging).role(Role::Workspace)?;
             #[cfg(not(windows))]
@@ -256,7 +241,7 @@ async fn create_stopped(
     .await
     .map_err(api)?
     .map_err(ApiError::from)?;
-    progress.plan(&export_stages(disk_path.is_some(), includes_browser));
+    progress.plan(&export_stages(disk_path.is_some()));
     let copies = daemon.auth.copies();
     let gate = |email: Option<&str>| email.is_none_or(|email| !copies.is_restricted(email));
     let (disk, claude_email) = if let Some(disk_path) = disk_path {
@@ -314,19 +299,6 @@ async fn create_stopped(
     };
     // What the worker read, so an import elsewhere can refuse a seat its user may not copy.
     manifest.claude_email = claude_email;
-    let (browser, left_out) = if includes_browser {
-        progress.stage(ArchiveStage::Browser, 0);
-        browser_export::prepare(
-            &daemon,
-            &mut manifest,
-            &root,
-            workspace.as_ref().map(|workspace| workspace.path()),
-            &token,
-        )
-        .await?
-    } else {
-        (None, BrowserLeftOut::default())
-    };
     let summary = tokio::task::spawn_blocking(move || {
         let _workspace = workspace;
         files::cancelled(&token)?;
@@ -341,14 +313,7 @@ async fn create_stopped(
             files::scan_size(&root, disk.as_ref()),
         );
         manifest.entries = files::scan_with_disk(&root, disk.as_ref(), &token, &progress)?;
-        if let Some(browser) = &browser {
-            manifest
-                .entries
-                .extend(browser.scan(&token).role(Role::BrowserProfile)?);
-            manifest.entries.sort_by(|a, b| a.path.cmp(&b.path));
-        }
-        browser_export::verify_absence(&root, &manifest, without_browser)?;
-        codec::write_with_browser(
+        codec::write_with_progress(
             &root,
             &path,
             &manifest,
@@ -356,7 +321,6 @@ async fn create_stopped(
             params.overwrite,
             cost,
             &token,
-            browser.as_ref(),
             &progress,
         )?;
         Ok::<_, ArchiveError>(manifest.summary())
@@ -374,7 +338,7 @@ async fn create_stopped(
     Ok(AccountArchiveCreated {
         path: params.path,
         summary,
-        left_out,
+        left_out: BrowserLeftOut::default(),
     })
 }
 
@@ -495,7 +459,6 @@ async fn import_with(
     tokio::spawn(async move {
         let _admission = admission;
         let _registration = registration;
-        let _browsers = daemon.browsers.pause().await;
         let _proxy_settings = daemon.proxy_updates.read().await;
         let _barrier = daemon.instances.pause_lifecycle().await;
         let staging = daemon.paths.data_dir().join("account-archive-staging");
@@ -525,36 +488,7 @@ async fn import_with(
         .await
         .map_err(api)?
         .map_err(ApiError::from)?;
-        if let Some(browser) = &manifest.browser {
-            let seed = browser.seed.clone();
-            if daemon
-                .store
-                .call(move |store| store.browser_seed_is_in_use(&seed))
-                .await?
-            {
-                return Err(ArchiveError::Conflict.into());
-            }
-        }
-        #[cfg(windows)]
-        let conversions = {
-            let data = daemon.paths.data_dir().to_owned();
-            tokio::task::spawn_blocking(move || workspace::conversion_folder(&data))
-                .await
-                .map_err(api)?
-                .map_err(ApiError::from)?
-        };
-        #[cfg(windows)]
-        let conversion_parent = conversions.path();
-        #[cfg(not(windows))]
-        let conversion_parent = stage.path();
-        if manifest
-            .browser
-            .as_ref()
-            .is_some_and(|browser| browser.profile_present)
-        {
-            progress.stage(ArchiveStage::Browser, 0);
-        }
-        browser_import::prepare(&mut manifest, stage.path(), conversion_parent, &token).await?;
+        browser_import::prepare(&mut manifest, stage.path(), &token).await?;
         progress.stage(ArchiveStage::Finishing, 0);
         let mut manifest = {
             let account = stage.path().join("account");
@@ -595,7 +529,7 @@ async fn import_with(
             .hardware
             .validate()
             .map_err(|_| ArchiveError::Invalid("invalid hardware profile"))?;
-        ensure_stopped(&daemon, manifest.instance.id).await?;
+        ensure_stopped(&daemon, manifest.instance.id)?;
         // Every copy from a file is watched for as long as the account exists, whatever it
         // names (it was refused above if it names a restricted seat).
         let watch = restricted.is_some().then(|| manifest.claude_email.clone());
@@ -752,7 +686,7 @@ fn check_path(value: &str, role: Role) -> Result<PathBuf, ApiError> {
     }
 }
 
-async fn ensure_stopped(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(), ApiError> {
+fn ensure_stopped(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(), ApiError> {
     let busy = daemon.instances.get(id).is_some_and(|handle| {
         let status = handle.status();
         status.sessions > 0
@@ -761,10 +695,10 @@ async fn ensure_stopped(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(),
                 InstanceState::Stopped | InstanceState::Failed { .. }
             )
     });
-    if busy || daemon.browsers.is_active(id).await {
+    if busy {
         return Err(ApiError::new(
             ErrorCode::Busy,
-            "stop this account and close its browser before copying it",
+            "stop this account before copying it",
         ));
     }
     Ok(())

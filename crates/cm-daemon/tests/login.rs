@@ -1,6 +1,6 @@
-//! Signing in on another device: sign-in links from Claude Code become requests whose link
-//! carries Claude Code's manual redirect, and requests end with their session or when a
-//! client dismisses them.
+//! Signing in on another device: while Linux has no Google Chrome, sign-in links from Claude
+//! Code become requests whose link carries Claude Code's manual redirect, and requests end with
+//! their session or when a client dismisses them.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -15,9 +15,17 @@ use common::next_event;
 use common::real::RealDaemon;
 use url::Url;
 
+/// A daemon whose accounts' Linux cannot install Google Chrome, which would take their
+/// sign-ins over at once.
+async fn without_chrome() -> RealDaemon {
+    let daemon = RealDaemon::start().await;
+    daemon.hypervisor.os.lock().unwrap().chrome_failures = u32::MAX;
+    daemon
+}
+
 #[tokio::test]
 async fn sign_in_links_become_requests_with_the_manual_redirect() {
-    let daemon = RealDaemon::start().await;
+    let daemon = without_chrome().await;
     let (client, id, project) = running(&daemon).await;
     let mut events = client.subscribe(None).await.unwrap();
     let session = ask_to_sign_in(&daemon, project.path(), SIGN_IN).await;
@@ -47,7 +55,7 @@ async fn sign_in_links_become_requests_with_the_manual_redirect() {
 
 #[tokio::test]
 async fn the_app_is_opened_only_while_no_app_window_listens() {
-    let daemon = RealDaemon::start().await;
+    let daemon = without_chrome().await;
     let (client, _, project) = running(&daemon).await;
     let mut events = client.subscribe(None).await.unwrap();
     let session = ask_to_sign_in(&daemon, project.path(), SIGN_IN).await;
@@ -77,7 +85,7 @@ async fn the_app_is_opened_only_while_no_app_window_listens() {
 
 #[tokio::test]
 async fn other_pages_and_ended_sessions_leave_nothing_pending() {
-    let daemon = RealDaemon::start().await;
+    let daemon = without_chrome().await;
     let (client, _, project) = running(&daemon).await;
     let mut events = client.subscribe(None).await.unwrap();
     let session = ask_to_sign_in(&daemon, project.path(), "https://evil.example/oauth").await;

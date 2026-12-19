@@ -59,8 +59,6 @@ unsafe extern "system" fn main(count: u32, values: *mut *mut u16) {
                 "service is not installed",
             ));
         }
-        super::service_control::verify_browser_dependency(&release)?;
-        super::firewall::browser::prepare_startup(&release)?;
         drop(progress);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()

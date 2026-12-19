@@ -115,7 +115,6 @@ impl Store {
             updated_at: record.created_at,
         };
         insert(&tx, &instance)?;
-        crate::browser::insert(&tx, instance.id)?;
         tx.commit()?;
         Ok(instance)
     }

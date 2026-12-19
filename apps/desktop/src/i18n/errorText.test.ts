@@ -185,32 +185,6 @@ describe('Linux helper account errors', () => {
   });
 });
 
-describe('account browser copy errors', () => {
-  it('explains unsupported data and key access without exposing raw profile details', () => {
-    platform.windows = false;
-    const unsupported = describeError(
-      {
-        code: 'account_archive_unsupported',
-        message: 'private details',
-        params: { reason: 'browser_copy_unsupported' },
-      },
-      'zh-TW',
-    );
-    expect(unsupported.title).toBe('這個瀏覽器資料目前無法完整複製');
-    expect(unsupported.hint).toContain('沒有略過任何資料');
-    const denied = describeError(
-      {
-        code: 'keychain_denied',
-        message: 'private details',
-        params: { reason: 'browser_copy_key' },
-      },
-      'en',
-    );
-    expect(denied.title).toBe('The browser encryption key could not be read');
-    expect(denied.hint).not.toContain('private details');
-  });
-});
-
 describe.each([false, true])('a damaged sandbox disk on Windows=%s', (windows) => {
   const damaged = {
     code: 'account_archive_unsupported' as const,

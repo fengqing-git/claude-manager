@@ -1,18 +1,18 @@
 //! Clearing what earlier releases left in the folders a release owns whole.
 //!
 //! The setup program writes only the new release's files, so a file an older release shipped and
-//! this one doesn't stays behind, and so does anything else written there. The browser's and the
-//! built-in DevTools' checks refuse a folder holding more than their lists, so once the new
-//! signed inventory is in place, everything else in these folders goes. Names compare without
-//! case, as Windows does. A link is removed as a link and never followed.
+//! this one doesn't stays behind, and so does anything else written there. Once the new signed
+//! inventory is in place, everything else in these folders goes. Names compare without case, as
+//! Windows does. A link is removed as a link and never followed.
 
 use std::collections::BTreeSet;
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Component, Path};
 
-/// The folders below the installation that hold release files only. The installation's root
-/// and `installer\` also keep the setup program's own records, so they stay as they are.
+/// The folders below the installation that hold release files only; `browser` and `mcp` hold
+/// what releases up to 0.1.62 left. The installation's root and `installer\` also keep the setup
+/// program's own records, so they stay as they are.
 pub(crate) const RELEASE_FOLDERS: &[&str] = &["browser", "linux", "mcp", "xray-core"];
 
 /// What stays: the inventory's files and the folders on their way, in lowercase with `/`

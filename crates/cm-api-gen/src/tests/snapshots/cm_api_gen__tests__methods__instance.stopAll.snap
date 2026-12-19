@@ -9,7 +9,7 @@ expression: text
     {
       "name": "accounts",
       "functions": [
-        {"api":"accounts.stopAll","wit":"stop-all","method":"instance.stopAll","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"stop-all"},"result":null,"docs":"Closes every account browser and stops every account at once, answering once all stopped;\n`force` skips the graceful shutdown."}
+        {"api":"accounts.stopAll","wit":"stop-all","method":"instance.stopAll","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"stop-all"},"result":null,"docs":"Stops every account at once, answering once all stopped; `force` skips the graceful\nshutdown."}
       ]
     }
   ],
@@ -51,8 +51,8 @@ interface accounts {
     stop-all as stop-all-type,
   };
 
-  /// Closes every account browser and stops every account at once, answering once all stopped;
-  /// `force` skips the graceful shutdown.
+  /// Stops every account at once, answering once all stopped; `force` skips the graceful
+  /// shutdown.
   ///
   /// Needs `accounts.control`.
   stop-all: async func(params: stop-all-type) -> result<_, api-error>;

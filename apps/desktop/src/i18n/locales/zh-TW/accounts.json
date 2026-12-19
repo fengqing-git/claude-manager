@@ -55,7 +55,6 @@
       "folders": "共用資料夾",
       "transfer": "帳號搬移",
       "ports": "服務連接埠",
-      "localServices": "本機網站",
       "hardware": "硬體"
     },
     "sectionsLabel": "設定類別",
@@ -77,15 +76,10 @@
     "followProxyCurrent": "目前：{timezone} · {locale}",
     "lan": {
       "title": "區網",
-      "switch": "允許沙箱與帳號瀏覽器連到區網",
-      "description": "開啟後，沙箱和帳號瀏覽器可以用區網 IP 直接連到區網裡的裝置和這台電腦，連線由這台電腦發出（沙箱可用 TCP、UDP、ping）。上網仍只經過這個帳號的代理伺服器。",
-      "caution": "沙箱裡的程式都能連到你區網上的任何裝置，帳號瀏覽器也能開啟區網網址，請只對信任的帳號開啟。",
-      "inbound": "要讓區網裝置連進沙箱，請到<ports>{section}</ports>設定",
-      "guest": {
-        "switch": "允許沙箱連到區網",
-        "description": "開啟後，沙箱（包含裡面的 Google Chrome）可以用區網 IP 直接連到區網裡的裝置和這台電腦，連線由這台電腦發出（可用 TCP、UDP、ping）。上網仍只經過這個帳號的代理伺服器。",
-        "caution": "沙箱裡的程式都能連到你區網上的任何裝置，請只對信任的帳號開啟。"
-      }
+      "switch": "允許沙箱連到區網",
+      "description": "開啟後，沙箱（包含裡面的 Google Chrome）可以用區網 IP 直接連到區網裡的裝置和這台電腦，連線由這台電腦發出（可用 TCP、UDP、ping）。上網仍只經過這個帳號的代理伺服器。",
+      "caution": "沙箱裡的程式都能連到你區網上的任何裝置，請只對信任的帳號開啟。",
+      "inbound": "要讓區網裝置連進沙箱，請到<ports>{section}</ports>設定"
     },
     "launchOptions": {
       "title": "Claude 啟動參數",
@@ -120,20 +114,6 @@
         "title": "要開啟「{name}」嗎？",
         "body": "開啟後，Claude 能不先問你就做更多事。請只在你信任交給它的工作時開啟。",
         "confirm": "開啟"
-      },
-      "extension": {
-        "title": "Claude 擴充功能",
-        "installed": "已安裝",
-        "notInstalled": "尚未安裝",
-        "install": "在這個帳號的瀏覽器安裝擴充功能",
-        "steps": "安裝步驟",
-        "stepAdd": "在開啟的頁面按「加到 Chrome」",
-        "stepSignIn": "用這個帳號所用的同一個 Claude 帳號登入擴充功能",
-        "signIn": "請用這個帳號所用的同一個 Claude 帳號登入擴充功能。",
-        "openStore": "再次開啟商店頁面",
-        "returnHint": "裝好後回到這裡，狀態會自動更新。",
-        "nowInstalled": "Claude 擴充功能已安裝",
-        "nowMissing": "Claude 擴充功能尚未安裝"
       }
     },
     "diskGrowOnly": "只能加大，不能縮小",
@@ -150,9 +130,7 @@
     "environment": "時區與語言",
     "folderMode": "「{folder}」的權限",
     "environmentEditor": {
-      "scope": "時區與語言同步套用到沙箱和帳號瀏覽器。網站定位使用代理出口的概略位置；無法確認時不提供定位。",
-      "scopeGuest": "時區與語言套用到沙箱，包含裡面的 Google Chrome。",
-      "browserRestart": "開啟中的帳號瀏覽器會在套用後關閉，重開後使用新設定。",
+      "scope": "時區與語言套用到沙箱，包含裡面的 Google Chrome。",
       "applied": "已套用",
       "stopsFollowing": "套用後不再跟隨代理伺服器"
     },
@@ -286,7 +264,7 @@
     "exportTitle": "匯出帳號副本",
     "exportSheetTitle": "匯出「{name}」",
     "exportHint": "保留來源帳號，不含 /resume 對話歷史",
-    "stopFirst": "先停止帳號，並關閉工作階段與帳號瀏覽器",
+    "stopFirst": "先停止帳號並關閉工作階段",
     "export": "匯出帳號…",
     "importTitle": "匯入帳號環境",
     "importHint": "會匯入成另一個帳號",
@@ -301,23 +279,14 @@
     "passwordTooLong": "密碼太長了，請縮短一些。",
     "passwordMismatch": "兩次輸入的密碼不一樣。",
     "includes": "包含",
-    "includesList": "沙箱與其中的資料、帳號瀏覽器的登入資料、Cookie、分頁與指紋、代理伺服器設定",
+    "includesList": "沙箱與其中的資料（包含 Google Chrome 的登入資料與 Cookie）、代理伺服器設定",
     "excludes": "不包含",
-    "excludesList": "/resume 對話歷史、舊專案關聯與外部共用資料夾、本機網站存取授權",
-    "browserNote": "瀏覽器登入資料會隨副本保留；部分網站可能要求重新驗證登入。",
-    "sourcePreserved": "這是副本，來源帳號、沙箱與瀏覽器不會被移除；匯出後仍可繼續使用。",
-    "importBrowserNote": "新版 Mac 帳號副本包含瀏覽器資料與原指紋；舊版檔案不包含瀏覽器資料，確認後會顯示實際範圍。",
-    "browser": "帳號瀏覽器",
-    "browserIncluded": "保留登入資料、Cookie、分頁與原指紋",
-    "browserExcluded": "未包含；會建立新的瀏覽器環境",
-    "copyUnsupportedTitle": "這個瀏覽器資料目前無法完整複製",
-    "copyUnsupportedHint": "瀏覽器資料裡有目前還不支援的格式，這次匯出已中止，沒有略過任何資料；來源帳號仍保留。請把 App 更新到最新版後再試。",
+    "excludesList": "/resume 對話歷史、舊專案關聯與外部共用資料夾",
+    "browserNote": "Google Chrome 的資料在沙箱裡，會隨副本保留；部分網站可能要求重新驗證登入。",
+    "sourcePreserved": "這是副本，來源帳號與沙箱不會被移除；匯出後仍可繼續使用。",
+    "importBrowserNote": "Google Chrome 的資料在沙箱裡，會隨副本帶過去。",
     "diskDamagedTitle": "這個帳號的沙箱磁碟有錯誤",
     "diskDamagedHint": "磁碟修復之前無法匯出。請先啟動帳號並等它啟動完成，沙箱會在啟動時檢查並修復磁碟；接著停止帳號，再匯出一次。如果還是無法匯出，請到「設定 › 關於與診斷」的「回饋問題或建議」回報這個問題。",
-    "copyKeyTitle": "無法讀取瀏覽器加密金鑰",
-    "copyKeyHint": "請確認 Mac 鑰匙圈已解鎖。若出現系統存取提示，完成確認後再試一次；來源資料不會被移除。",
-    "copyInvalidTitle": "無法驗證這個瀏覽器資料",
-    "copyInvalidHint": "資料未通過完整性檢查，這次不會建立帳號副本；來源帳號不受影響。",
     "compatibility": "可匯入 Apple Silicon Mac，對方的 App 版本與這台相差 10 版以內即可；來源帳號仍可繼續使用。",
     "chooseFile": "選擇 .cmaccount 檔案",
     "chooseFileButton": "選擇檔案…",
@@ -334,22 +303,11 @@
     "noOverwrite": "已有這個帳號時不會匯入，也不會覆寫",
     "independentCopy": "會建立獨立的新帳號；原帳號不受影響。",
     "projectLinksExcluded": "保留沙箱裡的軟體與設定，不帶入舊專案關聯與開著的 Claude 對話。",
-    "loginNote": "部分服務可能需要重新登入",
     "windows": {
-      "includesList": "沙箱裡的軟體與設定、瀏覽器登入與 Cookie、網站儲存資料、原指紋、代理伺服器設定",
-      "excludesList": "/resume 對話歷史、舊專案關聯、開著的 Claude 對話、共用資料夾內容、本機網站存取授權",
-      "browserNote": "副本會使用新的帳號識別與獨立的瀏覽器金鑰，由 Windows 認證管理員（DPAPI）保護；部分網站仍可能要求重新驗證登入。",
-      "importBrowserNote": "新版 Windows 帳號副本包含瀏覽器資料與原指紋；舊版檔案不包含瀏覽器資料，確認後會顯示實際範圍。",
-      "browserIncluded": "保留登入、Cookie、網站儲存資料與原指紋",
-      "independentCopy": "會建立獨立的新帳號與新金鑰；原帳號不受影響。",
+      "excludesList": "/resume 對話歷史、舊專案關聯、開著的 Claude 對話、共用資料夾內容",
       "projectLinksExcluded": "保留沙箱裡的軟體與設定；不帶入舊專案關聯、開著的 Claude 對話與共用資料夾內容。",
-      "copyKeyHint": "請確認目前的 Windows 帳號可存取加密金鑰，並完成系統存取提示後再試一次；來源資料不會被移除。",
       "compatibility": "只能匯入 Windows x64 電腦，對方的 App 版本與這台相差 10 版以內即可。"
     },
-    "siteSeparator": "、",
-    "leftOutSites": "以下網站的登入綁定這台電腦，沒有放進副本，在新電腦上要重新登入：{sites}",
-    "leftOutSitesMore": "以下網站的登入綁定這台電腦，沒有放進副本，在新電腦上要重新登入：{sites}，另有 {count} 個網站",
-    "leftOutGeneric": "部分網站的登入綁定這台電腦，沒有放進副本，在新電腦上要重新登入這些網站。",
     "progress": {
       "stage": {
         "preparing": "準備",
@@ -363,7 +321,6 @@
         "extracting": "解開副本",
         "finishing": "加入帳號"
       },
-      "importBrowser": "設定瀏覽器資料",
       "bytes": "{done}／{total}",
       "exportSteps": "匯出步驟",
       "importSteps": "匯入步驟"
@@ -373,9 +330,6 @@
     "cancelling": "正在取消…",
     "exportCancelled": "已取消匯出",
     "importCancelled": "已取消匯入",
-    "withoutBrowser": "不含瀏覽器資料匯出",
-    "withoutBrowserHint": "瀏覽器的登入、Cookie 與網站資料不會放進副本，匯入後要重新登入網站；指紋與其他資料照常保留。",
-    "browserLeftOut": "未包含瀏覽器資料；會以原指紋建立新的瀏覽器環境",
     "errors": {
       "destinationDeniedTitle": "無法存到「{path}」",
       "destinationDeniedHint": "請選擇其他資料夾再匯出一次，或到「系統設定 › 隱私權與安全性 › 檔案與資料夾」允許 Claude Manager 寫入這裡。",
@@ -390,20 +344,12 @@
       "inUse": {
         "linux_disk": "沙箱磁碟正被其他程式使用",
         "account_files": "帳號的檔案正被其他程式使用",
-        "browser_profile": "瀏覽器資料正被其他程式使用",
         "archive_file": "副本檔正被其他程式使用",
         "workspace": "暫存檔案正被其他程式使用"
       },
       "windows": {
         "destinationDeniedHint": "請選擇其他資料夾再匯出一次。如果「Windows 安全性」的勒索軟體防護或 OneDrive 擋下了寫入，請在那裡允許 Claude Manager，或存到不同步的資料夾。"
       }
-    },
-    "guest": {
-      "includesList": "沙箱與其中的資料（包含 Google Chrome 的登入資料與 Cookie）、內建瀏覽器的登入資料、Cookie、分頁與指紋、代理伺服器設定",
-      "browserNote": "Google Chrome 的資料在沙箱裡，會隨副本保留；內建瀏覽器的登入資料也照常一起保留。部分網站可能要求重新驗證登入。",
-      "stopFirst": "先停止帳號並關閉工作階段",
-      "importBrowserNote": "Google Chrome 的資料在沙箱裡，會隨副本帶過去；副本裡的內建瀏覽器資料也照常匯入。",
-      "browser": "內建瀏覽器"
     }
   },
   "ports": {

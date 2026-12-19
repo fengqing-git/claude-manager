@@ -111,7 +111,6 @@
       "submit": "送信",
       "codeRefused": "コードが違います。ページからもう一度コピーしてください。",
       "codeEmpty": "先にコードを貼り付けてください。",
-      "browserBlocked": "ブラウザを開けません。{hint}",
       "done": "承認しました",
       "doneCli": "サインインしました",
       "wrong": "別のアカウントで同意しました",
@@ -165,7 +164,6 @@
       },
       "end": "承認の結果",
       "ends": {
-        "browserBlocked": "ブラウザを開けない",
         "codeRefused": "最初のコードが違う",
         "done": "成功",
         "expired": "時間切れ",

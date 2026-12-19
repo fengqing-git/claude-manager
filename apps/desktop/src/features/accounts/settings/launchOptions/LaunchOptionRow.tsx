@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ClaudeLaunchOption } from '@/ipc/types';
 import { classNames } from '@/ui/classNames';
@@ -13,21 +13,13 @@ export interface LaunchOptionRowProps {
   /** While a change is on its way: the switch keeps focus and shows it, but won't move. */
   isReadOnly: boolean;
   onChange: (isOn: boolean) => void;
-  /** What the option needs to work, under its row. */
-  children?: ReactNode;
 }
 
 /**
  * One option of the catalog: its name and what it adds, what it does and what to know about
  * it, and its switch.
  */
-export function LaunchOptionRow({
-  option,
-  isOn,
-  isReadOnly,
-  onChange,
-  children,
-}: LaunchOptionRowProps) {
+export function LaunchOptionRow({ option, isOn, isReadOnly, onChange }: LaunchOptionRowProps) {
   const { t } = useTranslation();
   const labelId = useId();
   const experimentalId = useId();
@@ -88,7 +80,6 @@ export function LaunchOptionRow({
             className={styles.switch}
           />
         </div>
-        {children}
       </div>
     </SettingsRow>
   );

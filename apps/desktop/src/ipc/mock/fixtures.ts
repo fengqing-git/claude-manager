@@ -201,8 +201,6 @@ export interface MockState {
   wallpaper: MockWallpaper | null;
   /** What the git guard took out of shared repositories, newest first. */
   guard: GuardItem[];
-  /** Accounts whose browser has the Claude extension installed. */
-  claudeExtensions: Set<string>;
   startedAt: string;
 }
 
@@ -622,8 +620,6 @@ export function createInitialState(now = Date.now()): MockState {
         restorable: false,
       },
     ],
-    // Work's browser has the extension, the others' not yet.
-    claudeExtensions: new Set([ids.work]),
     startedAt: iso(-3 * 60 * MINUTE, now),
   };
 }

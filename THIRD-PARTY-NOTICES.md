@@ -41,40 +41,21 @@ by the license of the project they change.
 
 | Folder | Changes | Applies to |
 |---|---|---|
-| `scripts/browser/` | Patch recipes and added source files for the browser core | Chromium (BSD-3-Clause) |
 | `scripts/macos/qemu-patches/` | macOS QEMU patches | QEMU (GPL-2.0) |
 | `scripts/windows/qemu-patches/` | Windows QEMU patches | QEMU (GPL-2.0) |
 | `scripts/firmware/ovmf/patches/` | x86_64 OVMF firmware patch | edk2 (BSD-2-Clause-Patent) |
-
-The source files that `scripts/browser/` adds to Chromium carry their own
-`SPDX-License-Identifier: Apache-2.0` line.
 
 ## Downloaded inside accounts' Linux (not redistributed)
 
 ### Google Chrome
 
-- **What**: the official `google-chrome-stable`, installed only for the accounts of people whose
-  organization turned on the team browser for them: inside each such account's Linux, from Google's
-  apt repository (`https://dl.google.com/linux/chrome/deb/`), and updated from there. It is then
-  that account's browser.
+- **What**: the official `google-chrome-stable`, installed inside each account's Linux from
+  Google's apt repository (`https://dl.google.com/linux/chrome/deb/`), and updated from there. It
+  is the account's browser.
 - **License**: proprietary, under Google's terms for Google Chrome. Claude Manager does not ship,
   mirror or modify it. Google Chrome is a trademark of Google LLC.
 
 ## Included in the released apps
-
-### Chromium (browser core)
-
-- **What**: each account's browser is a Chromium build, version 158.0.8127.108 (revision
-  `5ff9b21a37fbc784561076fb23670ae4694bb605`), with the changes in `scripts/browser/`.
-  Pinned in `scripts/browser/source-lock.json`; the WebRTC source comes from Chromium's official
-  release archive, pinned in `scripts/browser/archive-lock.json`.
-- **License**: Chromium's BSD-3-Clause license. Chromium includes many third-party components
-  under their own licenses, some of them copyleft (for example FFmpeg, under the LGPL-2.1).
-  Chromium lists them all on its credits page, which its build generates from the source tree.
-- **Source**: <https://chromium.googlesource.com/chromium/src> at the revision above, or the
-  official archive
-  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108.tar.xz>,
-  plus `scripts/browser/`. How to build it: `scripts/browser/build/README.md`.
 
 ### QEMU (each account's Linux virtual machine)
 
@@ -138,18 +119,6 @@ Both platforms build QEMU 11.1.0 (commit `84f07211cc5b4fc6a371559bf8a5de4fb068e6
   `Resources/xray-core/licenses/` (macOS) and `xray-core\licenses\` (Windows).
 - **Source**: <https://github.com/XTLS/Xray-core/releases/tag/v26.11.9>.
 
-### Node.js and Chrome DevTools MCP
-
-- **What**: the built-in Chrome DevTools MCP server, made of Node.js 22.23.4 and the npm package
-  `chrome-devtools-mcp` 1.12.0, both unmodified (`scripts/mcp/chrome-devtools-lock.json`).
-- **License**: Node.js is under the MIT license, with the licenses of the code it bundles in its
-  `LICENSE` file. `chrome-devtools-mcp` is under the Apache-2.0 license and ships its own
-  `THIRD_PARTY_NOTICES`.
-- **In the app**: `Resources/mcp/chrome-devtools/` (macOS) and `mcp\chrome-devtools\` (Windows),
-  with both license files.
-- **Source**: <https://nodejs.org/dist/v22.23.4/> and
-  <https://www.npmjs.com/package/chrome-devtools-mcp/v/1.12.0>.
-
 ### Debian packages
 
 - **What**: unmodified Debian 13 (trixie) packages that the app installs into each account's
@@ -210,13 +179,14 @@ in `Cargo.lock` and `apps/desktop/pnpm-lock.yaml`.
 
 ## Written offer for source code
 
-Some software the app ships unmodified is under the GNU GPL or LGPL, and its source does not come
-with the app or the release:
+Some software the app ships, or earlier releases shipped, unmodified is under the GNU GPL or LGPL,
+and its source does not come with the app or the release:
 
 - the Debian packages in each account's Linux: those in the Debian cloud images the releases
   publish (`linux-image-<version>`) and those the app installs
   ([Debian packages](#debian-packages), [Debian cloud images](#debian-cloud-images));
-- the LGPL parts of the browser core, such as FFmpeg (`third_party/ffmpeg` in Chromium's source).
+- the LGPL parts of the Chromium-based browser core that releases up to v0.1.62 included, such as
+  FFmpeg (`third_party/ffmpeg` in Chromium's source).
 
 For at least three years after a release was last offered for download, the Claude Manager
 maintainers will give anyone who asks the complete corresponding source code of these components
@@ -231,10 +201,13 @@ The same sources are available upstream:
   packages the app installs. Every version of every package's source is kept at
   <https://snapshot.debian.org/> (`https://snapshot.debian.org/binary/<package>/` leads from a
   package to its source) and can be browsed at <https://sources.debian.org/>.
-- **Browser core**: Chromium 158.0.8127.108, the official release archive
+- **Browser core** (releases up to v0.1.62): the Chromium release that
+  `scripts/browser/source-lock.json` pins at the release's tag, with the changes in
+  `scripts/browser/` there. For v0.1.62: Chromium 158.0.8127.108, the official release archive
   <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108.tar.xz>
   (or <https://chromium.googlesource.com/chromium/src> at revision
-  `5ff9b21a37fbc784561076fb23670ae4694bb605`), with the changes in `scripts/browser/`.
+  `5ff9b21a37fbc784561076fb23670ae4694bb605`), with
+  <https://github.com/zoefix/claude-manager/tree/v0.1.62/scripts/browser>.
 
 ## Trademarks and logos
 

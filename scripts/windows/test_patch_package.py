@@ -116,14 +116,28 @@ class PatchModeScript(unittest.TestCase):
                             test_root="C:\\scratch")
 
 
+class FoldersASwapEmptied(unittest.TestCase):
+    def test_only_empty_folders_of_the_release_go(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            tree = Path(temporary)
+            for folder in ["browser/locales", "browser/angledata", "mcp/package/src", "linux/qemu", "installer/old"]:
+                (tree / folder).mkdir(parents=True)
+            for left in ["linux/qemu/cm-sandbox.exe", "mcp/package/left.js"]:
+                (tree / left).write_bytes(b"left")
+            PATCH.prune(tree)
+            self.assertEqual(sorted(path.relative_to(tree).as_posix() for path in tree.rglob("*")),
+                             ["installer", "installer/old", "linux", "linux/qemu", "linux/qemu/cm-sandbox.exe",
+                              "mcp", "mcp/package", "mcp/package/left.js"])
+
+
 class UninstallClearsPatchLeftovers(unittest.TestCase):
     def test_files_outside_the_release_folders_lose_their_staged_and_old_copies(self):
         removal = PACKAGE.removal_include(["cm.exe", "xray.exe", "installer/install-runtime.ps1",
-                                           "browser/chrome.exe", "runtime-release.json"]).splitlines()
+                                           "linux/qemu/cm-sandbox.exe", "runtime-release.json"]).splitlines()
         for name in ["cm.exe", "xray.exe", "installer\\install-runtime.ps1", "runtime-release.json"]:
             self.assertIn(f'Delete "$INSTDIR\\{name}.cm-patch-*"', removal)
             self.assertIn(f'Delete "$INSTDIR\\{name}.cm-old-*"', removal)
-        self.assertFalse(any("chrome.exe.cm-" in line for line in removal))
+        self.assertFalse(any("cm-sandbox.exe.cm-" in line for line in removal))
         self.assertEqual(len(removal), len(set(removal)))
 
 
@@ -135,8 +149,8 @@ class PatchPackageRoundTrip(unittest.TestCase):
     FILES = {"claude-manager.exe": "client", "cm.exe": "client", "cm-daemon.exe": "client",
              "cm-runtime-service.exe": "service", "cm-hostctl.exe": "data", "cm-plugin.exe": "data",
              "xray.exe": "data",
-             "installer/install-runtime.ps1": "data", "browser/chrome.exe": "browser",
-             "browser/cm-browser-manifest.json": "browser", "linux/qemu/cm-sandbox.exe": "linux_qemu",
+             "installer/install-runtime.ps1": "data", "linux/assets.json": "data",
+             "linux/cm-guest-bridge": "data", "linux/qemu/cm-sandbox.exe": "linux_qemu",
              "linux/qemu/share/edk2-x86_64-code.fd": "linux_firmware"}
 
     def setUp(self):
@@ -160,7 +174,7 @@ class PatchPackageRoundTrip(unittest.TestCase):
         manifest = {"version": 1, "platform": "windows-x86_64", "build_id": f"cm-windows-{version}",
                     "data_directory": "dev.zoe.claude-manager", "files": members,
                     "linux": {"qemu": PACKAGE.LINUX_QEMU, "firmware_code": PACKAGE.LINUX_FIRMWARE}}
-        PACKAGE.validate_manifest(manifest)
+        PACKAGE.validate_manifest(manifest, PACKAGE.ROLES | PACKAGE.RETIRED_ROLES)
         inventory = stage / "runtime-release.json"
         inventory.write_bytes((json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode())
         subprocess.run([PATCH.OPENSSL, "pkeyutl", "-sign", "-rawin", "-inkey", str(self.key), "-in", str(inventory),
@@ -222,6 +236,16 @@ class PatchPackageRoundTrip(unittest.TestCase):
         PATCH.unpack(setup, self.root / "other-key", "0.0.2", self.public)
         with self.assertRaises(SystemExit):
             PATCH.verify(self.root / "other-key", "0.0.2", other)
+
+    def test_the_browser_core_of_an_older_release_is_still_read_and_a_new_one_is_refused(self):
+        self.FILES = {**self.FILES, "browser/chrome.exe": "browser"}
+        tree = self.root / "older"
+        PATCH.unpack(self.full_setup("0.1.62"), tree, "0.1.62", self.public)
+        self.assertTrue((tree / "browser/chrome.exe").is_file())
+        with self.assertRaisesRegex(ValueError, "role"):
+            PATCH.unpack(self.full_setup("0.1.63"), self.root / "newer", "0.1.63", self.public)
+        with self.assertRaisesRegex(ValueError, "role"):
+            PACKAGE.validate_manifest(json.loads((tree / "runtime-release.json").read_bytes()))
 
     def test_a_folder_that_is_not_empty_is_left_alone(self):
         setup = self.full_setup("0.0.2")

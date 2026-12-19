@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_EXTENSION_URL } from '../browser';
 import { ids } from './fixtures';
 import { createMockConnection } from './index';
 
-const quiet = (browserTestMode = false) =>
-  createMockConnection({ live: false, latency: 0, browserTestMode });
+const quiet = () => createMockConnection({ live: false, latency: 0 });
 
 describe('Claude launch options in the mock', () => {
   it('offers the daemon’s catalog, in its order', async () => {
@@ -106,60 +104,6 @@ describe('Claude launch options in the mock', () => {
           view.instance.id === ids.work ? ['chrome'] : [],
         );
       }
-    } finally {
-      connection.dispose();
-    }
-  });
-});
-
-describe('the Claude extension in the mock', () => {
-  it('is installed in Work’s browser and not yet in the others', async () => {
-    const connection = quiet();
-    try {
-      expect(
-        await connection.client.call('browser.claudeExtension', { instance: 'claude1' }),
-      ).toEqual({ instance: ids.work, isInstalled: true });
-      expect(
-        await connection.client.call('browser.claudeExtension', { instance: ids.research }),
-      ).toEqual({ instance: ids.research, isInstalled: false });
-    } finally {
-      connection.dispose();
-    }
-  });
-
-  it('gets installed once its store page shows in the account’s browser', async () => {
-    const connection = quiet(true);
-    const installed = async (instance: string) =>
-      (await connection.client.call('browser.claudeExtension', { instance })).isInstalled;
-    try {
-      await connection.client.call('browser.open', {
-        instance: ids.research,
-        url: 'https://example.com/',
-      });
-      expect(await installed(ids.research)).toBe(false);
-      await connection.client.call('browser.open', {
-        instance: ids.research,
-        url: CLAUDE_EXTENSION_URL,
-      });
-      expect(await installed(ids.research)).toBe(true);
-      expect(await installed(ids.personal)).toBe(false);
-    } finally {
-      connection.dispose();
-    }
-  });
-
-  it('stays missing when the page goes to Google Chrome in Linux', async () => {
-    const connection = createMockConnection({ live: false, latency: 0, guestBrowser: true });
-    try {
-      const status = await connection.client.call('browser.open', {
-        instance: ids.research,
-        url: CLAUDE_EXTENSION_URL,
-      });
-      expect(status.state).toBe('stopped');
-      expect(
-        (await connection.client.call('browser.claudeExtension', { instance: ids.research }))
-          .isInstalled,
-      ).toBe(false);
     } finally {
       connection.dispose();
     }

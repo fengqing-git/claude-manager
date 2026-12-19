@@ -1,8 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { DaemonClient } from '@/ipc/client';
-import { createMockConnection } from '@/ipc/mock';
-import type { BrowserStatus, InstanceState, InstanceStatus, InstanceView } from '@/ipc/types';
+import type { InstanceState, InstanceStatus, InstanceView } from '@/ipc/types';
 import { pretendPlatform, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { TransferSection } from './TransferSection';
@@ -56,50 +54,6 @@ describe('account environment transfer', () => {
     await expectBlocked(view.status);
   });
 
-  it.each<BrowserStatus['state']>(['starting', 'running', 'stopping', 'failed'])(
-    'blocks a %s browser while Linux is stopped',
-    async (state) => {
-      const view = stoppedAccount();
-      const connection = createMockConnection({ live: false, latency: 0 });
-      const original = connection.client.call.bind(connection.client);
-      const subscribe = connection.client.subscribe.bind(connection.client);
-      const browser: BrowserStatus = {
-        instance: view.instance.id,
-        state,
-        unavailable: null,
-        error: null,
-        fingerprintVersion: 1,
-      };
-      connection.client.subscribe = (listener) =>
-        subscribe((event) => {
-          if (event.event === 'snapshot') {
-            event.data.browsers = event.data.browsers.filter(
-              (item) => item.instance !== browser.instance,
-            );
-            event.data.browsers.push(browser);
-          }
-          listener(event);
-        });
-      let queried = false;
-      connection.client.call = ((method: string, params: unknown) => {
-        if (method === 'browser.status') {
-          queried = true;
-          return Promise.resolve(browser);
-        }
-        return original(method as never, params as never);
-      }) as DaemonClient['call'];
-      const { user, unmount } = renderWithProviders(<TransferSection view={view} />, {
-        connection,
-      });
-      await waitFor(() => expect(queried).toBe(true));
-      const button = screen.getByRole('button', { name: '匯出帳號…' });
-      expect(button).toBeDisabled();
-      await user.click(button);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      unmount();
-    },
-  );
-
   it('opens the Windows scope from the section on Windows', async () => {
     pretendPlatform('windows');
     const { user, unmount } = renderWithProviders(<TransferSection view={stoppedAccount()} />);
@@ -109,7 +63,7 @@ describe('account environment transfer', () => {
     await user.click(button);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('開著的 Claude 對話、共用資料夾內容');
-    expect(dialog).toHaveTextContent('Windows 認證管理員（DPAPI）');
+    expect(dialog).toHaveTextContent('只能匯入 Windows x64 電腦');
     expect(dialog).not.toHaveTextContent(/Mac|鑰匙圈/);
     unmount();
   });
@@ -138,7 +92,7 @@ describe('exporting a company-managed seat', () => {
     const button = await screen.findByRole('button', { name: '匯出帳號…' });
     expect(button).toBeDisabled();
     expect(screen.getByText(REASON)).toBeVisible();
-    expect(screen.queryByText('先停止帳號，並關閉工作階段與帳號瀏覽器')).toBeNull();
+    expect(screen.queryByText('先停止帳號並關閉工作階段')).toBeNull();
     expect(screen.queryByText('保留來源帳號，不含 /resume 對話歷史')).toBeNull();
     await user.click(button);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -155,7 +109,7 @@ describe('exporting a company-managed seat', () => {
     view.status.copyRestricted = true;
     const { unmount } = renderWithProviders(<TransferSection view={view} />);
     expect(await screen.findByText(REASON)).toBeVisible();
-    expect(screen.queryByText('先停止帳號，並關閉工作階段與帳號瀏覽器')).toBeNull();
+    expect(screen.queryByText('先停止帳號並關閉工作階段')).toBeNull();
     unmount();
   });
 
@@ -179,7 +133,7 @@ async function expectBlocked(status: InstanceStatus) {
   );
   const button = await screen.findByRole('button', { name: '匯出帳號…' });
   expect(button).toBeDisabled();
-  expect(screen.getByText('先停止帳號，並關閉工作階段與帳號瀏覽器')).toBeVisible();
+  expect(screen.getByText('先停止帳號並關閉工作階段')).toBeVisible();
   await user.click(button);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   unmount();

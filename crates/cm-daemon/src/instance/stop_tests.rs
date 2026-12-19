@@ -8,7 +8,7 @@ use std::time::Duration;
 use cm_instance::DesktopButtons;
 use cm_model::Preferences;
 use cm_proto::InstanceState;
-use tokio::sync::{RwLock, mpsc, watch};
+use tokio::sync::{RwLock, watch};
 use tokio::time::Instant;
 
 use super::tests::instance;
@@ -35,7 +35,6 @@ fn registry(dir: &std::path::Path) -> InstanceRegistry {
         idle_unit: timing.idle_unit,
         stop_timeout: STOP_TIMEOUT,
         lifecycle: RwLock::default(),
-        stopped_on_its_own: mpsc::unbounded_channel().0,
         desktop: Default::default(),
     })
 }

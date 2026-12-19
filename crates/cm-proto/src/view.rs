@@ -205,6 +205,7 @@ pub struct Snapshot {
     /// Sign-in pages waiting to be shown, oldest first.
     #[serde(default)]
     pub logins: Vec<LoginRequest>,
+    /// Always empty: no browser of an account runs on this computer.
     #[serde(default)]
     pub browsers: Vec<crate::BrowserStatus>,
     /// Authorizations under way, and those that just ended (`engine.authorization`).
@@ -213,8 +214,8 @@ pub struct Snapshot {
     /// Desktop apps wanted on screen that nothing has opened yet (`desktop.wanted`).
     #[serde(default)]
     pub desktop_wanted: Vec<crate::DesktopWanted>,
-    /// Whether the accounts' browser is Google Chrome in their Linux, the team browser
-    /// (`browser.guest`); otherwise this computer's account browser.
+    /// Whether the accounts' browser is Google Chrome in their Linux: always; daemons that leave
+    /// it out mean `false`.
     #[serde(default)]
     pub guest_browser: bool,
 }

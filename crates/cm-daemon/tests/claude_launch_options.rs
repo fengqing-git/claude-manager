@@ -1,7 +1,6 @@
 //! Claude Code launch options as a setting, against an in-process daemon with the simulated
-//! runtime: the catalog, the patch rules, keeping them across restarts and backups, and
-//! reading whether the Claude extension is in an account's browser. The CLI's tests follow
-//! the options into the arguments of a session.
+//! runtime: the catalog, the patch rules, and keeping them across restarts and backups. The
+//! CLI's tests follow the options into the arguments of a session.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -167,40 +166,5 @@ async fn backups_carry_them_and_leave_the_key_out_when_there_are_none() {
     );
     backup::restore(&client, &fresh).await.unwrap();
     assert_eq!(stored(&client, id).await, ["fullscreen"]);
-    daemon.stop().await;
-}
-
-#[tokio::test]
-async fn the_claude_extension_is_read_from_the_account_browser_profile() {
-    let daemon = TestDaemon::start_with_host_browser().await;
-    let client = daemon.client().await;
-    let id = ready_instance(&client, "Work").await.instance.id;
-    let ask = |instance: String| {
-        let client = &client;
-        async move {
-            client
-                .call::<method::BrowserClaudeExtension>(InstanceTarget { instance })
-                .await
-        }
-    };
-    let status = ask("Work".into()).await.unwrap();
-    assert_eq!(status.instance, id);
-    assert!(!status.is_installed);
-
-    let version = daemon
-        .paths
-        .instance_dir(id)
-        .join("browser/Default/Extensions/fcoeoabgfenejglbffodgkkbkcdhcgfn/1.0.66_0");
-    std::fs::create_dir_all(&version).unwrap();
-    std::fs::write(version.join("manifest.json"), b"{}").unwrap();
-    assert!(ask(id.to_string()).await.unwrap().is_installed);
-    std::fs::remove_dir_all(version.parent().unwrap()).unwrap();
-    assert!(
-        !ask("claude1".into()).await.unwrap().is_installed,
-        "uninstalled"
-    );
-
-    let missing = ask("Nobody".into()).await.unwrap_err();
-    assert_eq!(missing.code, ErrorCode::NotFound);
     daemon.stop().await;
 }

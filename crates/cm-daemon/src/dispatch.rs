@@ -284,15 +284,9 @@ async fn run(
         Call::BrowserClaudeExtension(params) => {
             reply::<method::BrowserClaudeExtension>(browser::claude_extension(daemon, params).await)
         }
-        Call::BrowserLocalServicesList(params) => reply::<method::BrowserLocalServicesList>(
-            crate::browser::local_services::handlers::list(daemon, params).await,
-        ),
-        Call::BrowserLocalServiceSet(params) => reply::<method::BrowserLocalServiceSet>(
-            crate::browser::local_services::handlers::set(daemon, params).await,
-        ),
-        Call::BrowserLocalServiceRemove(params) => reply::<method::BrowserLocalServiceRemove>(
-            crate::browser::local_services::handlers::remove(daemon, params).await,
-        ),
+        Call::BrowserLocalServicesList(_)
+        | Call::BrowserLocalServiceSet(_)
+        | Call::BrowserLocalServiceRemove(_) => Err(browser::no_local_services()),
         Call::ProxyList(()) => reply::<method::ProxyList>(proxies::list(daemon).await),
         Call::ProxyCreate(params) => {
             reply::<method::ProxyCreate>(proxies::create(daemon, params).await)

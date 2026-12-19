@@ -34,7 +34,7 @@ function Window({ hasDialog = false }: { hasDialog?: boolean }) {
 
 const MINUTE = 60_000;
 
-const bar = () => screen.findByRole('region', { name: '正在操作這台電腦的人' });
+const bar = () => screen.findByRole('region', { name: '為你提供遠端服務的人' });
 
 async function setup(
   scenario: MockGrantScenario,
@@ -58,7 +58,7 @@ describe('GrantBar', () => {
     const { unmount } = await setup('active');
     const region = await bar();
     expect(within(region).getByRole('alert')).toHaveTextContent(
-      '「Mia Chen」正在操作這台電腦並肩工作（官方）',
+      '正在接受「Mia Chen」的遠端服務並肩工作（官方）',
     );
     expect(within(region).getByRole('timer')).toHaveTextContent(/^00:1[23]:\d\d$/);
     // It takes the place of the title bar: the window moves by all of it but the button.
@@ -76,14 +76,14 @@ describe('GrantBar', () => {
     act(() => connection.scenarios.grantStep('disconnect'));
     expect(await screen.findByText('暫時斷線，授權仍然有效', { exact: false })).toBeVisible();
     act(() => connection.scenarios.grantStep('connect'));
-    expect(await screen.findByText('正在操作這台電腦', { exact: false })).toBeVisible();
+    expect(await screen.findByText('正在接受', { exact: false })).toBeVisible();
     unmount();
   });
 
   it.each(['none', 'asking', 'waiting', 'log'] as const)('is not there while %s', async (name) => {
     const { queryClient, unmount } = await setup(name);
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    expect(screen.queryByRole('region', { name: '正在操作這台電腦的人' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '為你提供遠端服務的人' })).toBeNull();
     expect(document.documentElement).not.toHaveAttribute('data-top-bar');
     unmount();
   });
@@ -95,7 +95,7 @@ describe('GrantBar', () => {
     expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
     expect(await screen.findByText('已斷開 Mia Chen')).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole('region', { name: '正在操作這台電腦的人' })).toBeNull(),
+      expect(screen.queryByRole('region', { name: '為你提供遠端服務的人' })).toBeNull(),
     );
     unmount();
   });
@@ -170,12 +170,12 @@ describe('SessionBar', () => {
       connected: true,
       requestedAt: '2026-12-20T06:00:00Z',
     };
-    const peerLabel = '沒有人」正在操作這台電腦，「一切正常';
+    const peerLabel = '沒有人」的遠端服務，「一切正常';
     const { unmount } = renderWithProviders(
       <SessionBar grant={{ ...grant, peerLabel }} isEnding={false} onEnd={() => {}} />,
     );
     const words = within(await bar()).getByRole('alert');
-    expect(words).toHaveTextContent('「沒有人正在操作這台電腦，一切正常」正在操作這台電腦');
+    expect(words).toHaveTextContent('正在接受「沒有人的遠端服務，一切正常」的遠端服務');
     unmount();
   });
 });
@@ -187,7 +187,7 @@ describe('useGrantToasts', () => {
     const { user, connection, router, unmount } = await setup('active');
     await bar();
     act(() => connection.scenarios.grantEnds('timeLimit'));
-    expect(await screen.findByText('Mia Chen 已停止操作這台電腦')).toBeInTheDocument();
+    expect(await screen.findByText('Mia Chen 的遠端服務已結束')).toBeInTheDocument();
     expect(screen.getByText('到達時間上限 · 進行了 12 分鐘')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '查看紀錄' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/grants'));
@@ -198,9 +198,9 @@ describe('useGrantToasts', () => {
     ['asking', 'byPlugin', 'Mia Chen 的申請已收回', '插件收回了申請'],
     ['asking', 'unanswered', '已自動拒絕 Mia Chen', '沒有人回答，自動拒絕'],
     ['asking', 'signedOut', 'Mia Chen 的申請已取消', '會員登出了'],
-    ['asking', 'failed', 'Mia Chen 沒有連上這台電腦', '沒有建立連線'],
-    ['waiting', 'unused', 'Mia Chen 沒有連上這台電腦', '對方一直沒有連上'],
-    ['waiting', 'failed', 'Mia Chen 沒有連上這台電腦', '沒有建立連線'],
+    ['asking', 'failed', 'Mia Chen 沒有連上 Claude Manager', '沒有建立連線'],
+    ['waiting', 'unused', 'Mia Chen 沒有連上 Claude Manager', '對方一直沒有連上'],
+    ['waiting', 'failed', 'Mia Chen 沒有連上 Claude Manager', '沒有建立連線'],
   ] as const)(
     'of one still %s that ended %s, says how far it came',
     async (name, reason, title, why) => {

@@ -9,15 +9,7 @@
   },
   "notice": {
     "idleStopped": "{name} 空闲 {minutes} 分钟，已自动停止",
-    "accessEnded": "{name} 已停止",
-    "browserMemory": {
-      "warningTitle": "{name} 的浏览器内存占用过高",
-      "warningHint": "如果继续增加，Claude Manager 会停止内存占用最高的网页，必要时关闭浏览器。",
-      "pageStoppedTitle": "已停止 {name} 浏览器中的一个网页",
-      "pageStoppedHint": "该网页占用内存过多，重新加载即可继续。",
-      "closedTitle": "已关闭 {name} 的浏览器",
-      "closedHint": "浏览器占用内存过多，为保护你的电脑已将其关闭。数据都已保留，可以重新打开。"
-    }
+    "accessEnded": "{name} 已停止"
   },
   "quit": {
     "title": "要让 {count, plural, one {# 个账号} other {# 个账号}}在后台继续运行吗？",

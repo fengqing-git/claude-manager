@@ -184,10 +184,8 @@ async fn scenario(protocol: Protocol) {
         .await
         .expect("the resolver answers through the node");
     assert_eq!(*health.borrow_and_update(), ProxyHealth::Healthy);
-    let first = endpoint.config.clone();
-    follow(&net, endpoint);
 
-    // The engine dies: the gateway fails closed and goes down, then follows the new launch.
+    // The engine dies: the gateway fails closed and goes down.
     let pid = lab.pids()[0];
     kill(pid);
     assert!(until(Duration::from_secs(5), async || !lab.pids().contains(&pid)).await);
@@ -198,18 +196,6 @@ async fn scenario(protocol: Protocol) {
         );
     }
     assert_eq!(*health.borrow_and_update(), ProxyHealth::Down);
-    let recovered = until(Duration::from_secs(15), async || net.probe().await.is_ok()).await;
-    assert!(
-        recovered,
-        "{protocol:?}: the gateway follows the restarted core"
-    );
-    assert_eq!(*health.borrow_and_update(), ProxyHealth::Healthy);
-    assert!(
-        cm_netstack::Socks5::new(first)
-            .connect(PROBE_TARGET)
-            .await
-            .is_err()
-    );
 
     // A draft gets a core of its own, gone with its lease.
     let draft = lab.endpoint(Owner::Draft(1)).await.unwrap();
@@ -239,6 +225,7 @@ async fn scenario(protocol: Protocol) {
     }
 
     // Nobody uses the core any more: it stops after the idle time.
+    drop(endpoint);
     drop(held);
     drop(net);
     assert!(until(Duration::from_secs(5), async || lab.pids().is_empty()).await);

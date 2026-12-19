@@ -28,13 +28,13 @@ describe('reports Claude sends by itself', () => {
       .getByText('Claude 已送出回報')
       .closest('[role="alertdialog"]') as HTMLElement;
     expect(
-      within(toast).getByText('Work · 換了代理伺服器之後，帳號瀏覽器工具一直回報 ECONNRESET'),
+      within(toast).getByText('Work · 換了代理伺服器之後，帳號的 Chrome 一直回報 ECONNRESET'),
     ).toBeVisible();
     await user.click(within(toast).getByRole('button', { name: '查看內容' }));
 
     const sheet = await screen.findByRole('dialog', { name: 'Claude 送出的回報' });
     expect(
-      await within(sheet).findByText('換了代理伺服器之後，帳號瀏覽器工具一直回報 ECONNRESET'),
+      await within(sheet).findByText('換了代理伺服器之後，帳號的 Chrome 一直回報 ECONNRESET'),
     ).toBeVisible();
     expect(within(sheet).getByText(/Work 的 Claude 在 .+ 直接送出了這份回報/)).toBeVisible();
     expect(within(sheet).getByText('Bug 回饋')).toBeVisible();
@@ -70,7 +70,7 @@ describe('reports Claude sends by itself', () => {
     );
     const views = within(group).getAllByRole('button', { name: /^查看「/ });
     expect(views.map((button) => button.getAttribute('aria-label'))).toEqual([
-      '查看「換了代理伺服器之後，帳號瀏覽器工具一直回報 ECONNRESET」',
+      '查看「換了代理伺服器之後，帳號的 Chrome 一直回報 ECONNRESET」',
       '查看「讓帳號瀏覽器的分頁可以在帳號之間移動」',
     ]);
     await user.click(views[1] as HTMLElement);

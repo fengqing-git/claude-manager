@@ -29,7 +29,7 @@ declare module 'claude-manager:plugin/accounts@1.0.0' {
   export function create(params: NewAccount): Promise<AccountView>;
   /**
    * Changes the fields given; resources and hardware wait for the next start (`pendingRestart`).
-   * A new proxy, time zone or locale applies at once and closes the account's browser.
+   * A new proxy, time zone or locale applies at once.
    * 
    * Needs `accounts.control`.
    *
@@ -70,8 +70,8 @@ declare module 'claude-manager:plugin/accounts@1.0.0' {
    */
   export function start(params: StartAccount): Promise<AccountStatus>;
   /**
-   * Stops the account and answers once it has stopped; a start under way is called off. Its
-   * browser closes first; `force` skips the graceful shutdown.
+   * Stops the account and answers once it has stopped; a start under way is called off.
+   * `force` skips the graceful shutdown.
    * 
    * Needs `accounts.control`.
    *
@@ -79,8 +79,8 @@ declare module 'claude-manager:plugin/accounts@1.0.0' {
    */
   export function stop(params: StopAccount): Promise<AccountStatus>;
   /**
-   * Closes the account's browser, stops the account gracefully and starts it again; with `wait`,
-   * answers once it runs or failed to start.
+   * Stops the account gracefully and starts it again; with `wait`, answers once it runs or
+   * failed to start.
    * 
    * Needs `accounts.control`.
    *
@@ -88,8 +88,8 @@ declare module 'claude-manager:plugin/accounts@1.0.0' {
    */
   export function restart(params: StartAccount): Promise<AccountStatus>;
   /**
-   * Closes every account browser and stops every account at once, answering once all stopped;
-   * `force` skips the graceful shutdown.
+   * Stops every account at once, answering once all stopped; `force` skips the graceful
+   * shutdown.
    * 
    * Needs `accounts.control`.
    *
@@ -169,9 +169,9 @@ declare module 'claude-manager:plugin/accounts@1.0.0' {
 
 declare module 'claude-manager:plugin/browser@1.0.0' {
   /**
-   * Opens the account's browser on this computer through its proxy, at `url` if given; state
-   * `blocked` if it can't, such as without a usable proxy. With the team browser on, `url` opens
-   * in the Google Chrome of the account's Linux instead.
+   * Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open
+   * yet, the page waits for it. Always answers `stopped`: no browser of the account runs on
+   * this computer.
    * 
    * Needs `browser`.
    *
@@ -179,7 +179,7 @@ declare module 'claude-manager:plugin/browser@1.0.0' {
    */
   export function open(params: OpenBrowser): Promise<BrowserStatus>;
   /**
-   * Closes the account's browser; nothing changes when it is not open.
+   * Changes nothing and answers `stopped`: no browser of the account runs on this computer.
    * 
    * Needs `browser`.
    *
@@ -187,8 +187,7 @@ declare module 'claude-manager:plugin/browser@1.0.0' {
    */
   export function close(params: AccountTarget): Promise<BrowserStatus>;
   /**
-   * Whether the account's browser on this computer is open; `stopped` while the team browser is
-   * on.
+   * Always `stopped`: no browser of the account runs on this computer.
    * 
    * Needs `browser`.
    *
@@ -196,7 +195,7 @@ declare module 'claude-manager:plugin/browser@1.0.0' {
    */
   export function status(params: AccountTarget): Promise<BrowserStatus>;
   /**
-   * Reads the account browser's profile on disk; never opens the browser.
+   * Always `isInstalled: false`: no browser of the account runs on this computer.
    * 
    * Needs `browser`.
    *
@@ -204,8 +203,8 @@ declare module 'claude-manager:plugin/browser@1.0.0' {
    */
   export function claudeExtension(params: AccountTarget): Promise<ClaudeExtensionStatus>;
   /**
-   * The ports of the account's Linux and of this computer that its browser may open, with their
-   * URLs; `invalid_request` while the team browser is on.
+   * Refused with `invalid_request`: the account's browser is Google Chrome in its Linux, which
+   * has no local services.
    * 
    * Needs `browser`.
    *
@@ -213,8 +212,7 @@ declare module 'claude-manager:plugin/browser@1.0.0' {
    */
   export function localServicesList(params: BrowserLocalServicesQuery): Promise<Array<BrowserLocalService>>;
   /**
-   * Lets the account's browser open one port of its Linux or of this computer, or stops it.
-   * Refused with `invalid_request` while the team browser is on.
+   * Refused with `invalid_request`, as `browser.localServices.list` is.
    * 
    * Needs `browser`.
    *
@@ -222,8 +220,7 @@ declare module 'claude-manager:plugin/browser@1.0.0' {
    */
   export function localServicesSet(params: SetBrowserLocalService): Promise<BrowserLocalService>;
   /**
-   * Forgets the account's rule for one port; its browser can't open that port any more. Refused
-   * with `invalid_request` while the team browser is on.
+   * Refused with `invalid_request`, as `browser.localServices.list` is.
    * 
    * Needs `browser`.
    *
@@ -2178,8 +2175,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     secondEmail?: string,
   }
   /**
-   * Whether the Claude extension is installed in an account's own browser
-   * (`browser.claudeExtension`), read from that browser's profile on disk.
+   * Whether the Claude extension is installed in an account's own browser on this computer
+   * (`browser.claudeExtension`): never, as no browser of an account runs there.
    */
   export interface ClaudeExtensionStatus {
     account: AccountId,
@@ -4904,13 +4901,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type GuardItemState = "quarantined" | "restored" | "expired" | "unknown";
   /**
-   * Which browser the accounts use, as the `browser.guest` event tells.
+   * Which browser the accounts use, as the `browser.guest` event of versions up to 0.1.62 tells.
    */
   export interface GuestBrowserState {
     /**
-     * Google Chrome in each account's Linux, shown as a desktop app of its own: the team
-     * browser the server turned on for whoever is signed in. Otherwise this computer's
-     * account browser.
+     * Google Chrome in each account's Linux, shown as a desktop app of its own; otherwise the
+     * account browser on this computer those versions had.
      */
     isActive: boolean,
   }

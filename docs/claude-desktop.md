@@ -61,12 +61,12 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 - 啟動參數：`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret`。
 - 鑰匙圈：每個帳號一組隨機密碼，存在這台電腦的鑰匙圈；開啟時由 stdin 的第一行交給 `gnome-keyring-daemon --unlock`，不經 argv 或環境變數。
 - 帳號副本（擁有者 2026-11-26 決定）：鑰匙圈檔案本來就在 Linux 磁碟裡跟著副本走，但打不開它的密碼只在來源電腦；所以匯出時密碼一起放進以使用者密碼加密的副本（帳號紀錄裡的 `desktopKeyring`），匯入時存進新電腦的鑰匙圈、放在新帳號 id 底下，桌面版在另一台電腦開起來仍是登入的。不論登入的是誰都帶（公司席位的限制只看終端機的登入，見 `docs/monitoring.md`〈帳號副本〉）。0.1.45 以前的副本、或匯入到不認得這個欄位的 App，桌面版照舊要求重新登入（顯示程式把打不開的鑰匙圈移到一旁）。格式、匯入日誌與復原見 `crates/cm-daemon/src/account_archive/README.md`〈Claude Desktop sign-in〉。
-- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。團隊瀏覽器開著時，帳號瀏覽器是同一個 Linux 裡的 Google Chrome（見下方〈Google Chrome〉）。
+- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。帳號瀏覽器是同一個 Linux 裡的 Google Chrome（見下方〈Google Chrome〉）。
 - 安裝與更新（`desktop/flight.rs`、`desktop/updates.rs`）：
   - 開啟時：Claude Desktop 已裝好、我們的檔案（顯示程式、啟動腳本、portal 檔）也是目前這一版時立刻開，不檢查更新。沒裝，或我們的檔案不是這一版，才照舊安裝或放上檔案並顯示進度（`DesktopInstallProgress`），因為少了它們開不起來。同一個帳號同一時間只跑一次，後來的開啟等它並看到同一份進度。
   - 每天一次的更新只在背景跑：每次開機後（Linux 已設定好），或第一次設定完成後，`checked=` 戳記超過一天（`/var/lib/cm/desktop/state`）而且套件都在時才做；另外，這個帳號最後一個桌面版工作階段結束時（關掉視窗、工作階段結束）也會再看一次。腳本一律先下載（`apt-get --download-only`，桌面版開著也下載），再試著拿 `/var/lib/cm/desktop/lock` 的獨占鎖：拿得到而且沒有 `claude-desktop` 行程在跑，才安裝並寫戳記（保留戳記裡我們檔案的 hash）；否則印出 `cm-desktop-pending`、不寫戳記，下載好的留在 apt 的快取，等最後一個工作階段結束時再跑一次（直接從快取安裝；那時又有人開了就再等下一次）。下載途中工作階段剛好結束時，同一次更新會馬上再跑一次。`cm-desktop-session` 在整個工作階段拿著這把鎖的共用鎖，更新正在安裝時最多等 120 秒才開。所以帳號是因為開桌面版而啟動、視窗一直開著的使用者，也會在關掉視窗時拿到更新。daemon 的記錄分得出「看過並安裝了（有新版的話）」與「開著，下載好了、關掉後安裝」。
   - 更新失敗（下載停滯、逾時、apt 錯誤）只試一次，記在 daemon 的記憶體裡，一天內開機、開啟或關掉視窗都不再試，也不寫戳記；因為桌面版開著而留到之後安裝不算失敗，Linux 中途停止也不算。
-  - 和 Google Chrome 的背景更新共用同一套（`docs/browser.md`〈團隊瀏覽器〉）：兩者輪流用 apt（`apt_turn`），一次一個，後到的排隊等（第一次設定也要先完成）；同一個 App 的更新已經在跑或在排隊時不再開第二個。需要安裝東西的開啟會中止背景更新、不等它：放上自己 App 的檔案時中止這個 App 的更新（兩者共用 scope），需要 apt 時中止所有背景更新；開啟進行中不會開始新的更新，被中止的不算失敗，下次開機再試。兩個 App 放共用檔案（顯示程式、portal 檔）時都用目標旁 `mktemp` 取的暫存名，不會互相搶。
+  - 和 Google Chrome 的背景更新共用同一套（`docs/browser.md`）：兩者輪流用 apt（`apt_turn`），一次一個，後到的排隊等（第一次設定也要先完成）；同一個 App 的更新已經在跑或在排隊時不再開第二個。需要安裝東西的開啟會中止背景更新、不等它：放上自己 App 的檔案時中止這個 App 的更新（兩者共用 scope），需要 apt 時中止所有背景更新；開啟進行中不會開始新的更新，被中止的不算失敗，下次開機再試。兩個 App 放共用檔案（顯示程式、portal 檔）時都用目標旁 `mktemp` 取的暫存名，不會互相搶。
   - 0.1.56 以前：開啟時會先同步跑當天的更新（最長 30 分鐘，下載低於 32 KiB/s 三分鐘就算停滯），失敗不寫戳記，所以網路慢的帳號每次開啟都卡幾分鐘再失敗。
 - 安裝與更新的重試（`desktop/install.rs`、`desktop/scope.rs`）：每次嘗試以 root 在 systemd 的 transient scope `cm-desktop-apt.scope` 裡執行（`systemd-run --scope`；沒有 systemd 時照舊直接執行）。下載停滯或逾時而結束一次嘗試時，結束 SSH 工作階段只殺得到 `sudo`（它無法轉送 SIGKILL），腳本與 apt 會被 PID 1 收養、繼續下載並握著 dpkg 的鎖；所以每次嘗試之前與被結束之後，都以另一個 root 指令 `systemctl kill --signal=KILL` 整個 scope（連 apt 另開 session 的 dpkg 也在裡面），等它消失、systemd 也放掉這個 unit 名稱（合計最多 30 秒；還在就把這次算成可重試，不啟動新的）。
 - 等 dpkg 的鎖（`packages/scripts.rs` 的 `settle`，Debian 套件步驟共用）：等 apt-daily 之後，再等 `/var/lib/dpkg/lock-frontend` 與 `lock` 被放開（`fcntl` 鎖，以 Python 的 `lockf` 試，最多 600 秒），才執行 `dpkg --configure -a`；等不到，或 `dpkg --configure -a` 失敗時鎖正被別人握著，以 124 結束。桌面版把 124 當成可重試（在 preparing 階段也是），Debian 套件步驟照舊當成失敗。
@@ -108,17 +108,17 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - `invoke('desktop_dismiss', { instance, app? })`：使用者按「取消」（或 Esc）時呼叫，只有主視窗能呼叫。殼（和 Mac 的小程式）丟掉這個拒絕的狀態，重新載入的主視窗不再問；Chrome 也丟掉等著它的網頁。
 - `invoke('desktop_take_over', { instance, app? })`：使用者確定後呼叫，只有主視窗能呼叫。殼先在帳號的 Linux 裡把那個 App 結束，和在它自己的選單按結束一樣：Chrome 的主程序收到 SIGINT，Claude Desktop 開的程序收到 SIGTERM；不結束的才照顯示程式的做法加重。那邊的 App 看到工作階段結束，視窗照常關掉，不報錯。確定時那邊可能已經關了，所以先試開一次，被拒才結束那邊；之後每秒試著開一次，直到 daemon 放行；10 秒後還被拒就再請一次，90 秒內沒放行以 `busy`（`reason: not_closed`）reject。顯示程式會等 App 自己重開的寬限（Claude Desktop 20 秒、Chrome 8 秒），所以接手 Claude Desktop 約 20 多秒，Chrome 約 10 秒（對 Windows 上官方 0.1.59 的 daemon 實測：25 秒、9 秒，那邊的工作階段以結束碼 0 結束）。Mac 有小程式時，接手後由小程式開，並等它聽到 daemon 放行或拒絕，最多 15 秒。
 - **只用既有的請求**：`folder.list`（沒有可用的就用 `folder.workspace`，它會建好並共用帳號自己的資料夾；失敗時錯誤多帶 `step: shared_folder`，主視窗說是資料夾的問題）找一個和帳號共用的資料夾，再以 `terminal.attach` 在那裡執行 `/bin/sh -c <quit-app.sh> quit-app <app>`（沒有終端機，`origin` 為 `Claude Manager`）。官方 0.1.59 的 daemon 不用改；接手期間帳號短暫多一個沒有終端機的工作階段。腳本只找這個 Linux 使用者的顯示程式：以 `/usr/local/libexec/cm/cm-desktop-display session` 執行、`--dir` 是這個 App 的資料夾（`cm-chrome.*`／`cm-desktop.*`；找 Claude Desktop 時略過帶 `--app chrome` 的），再加上它們底下的程序。
-- **網頁**：帳號的瀏覽器是 Linux 裡的 Chrome、或 daemon 在另一台電腦時，主視窗的 `browser.open`、`engine.openPage` 與 Claude Desktop 裡點的連結都先在這裡開 Chrome（`desktop/pages.rs`），再把網頁交給 daemon。Mac 的小程式裡的 Claude Desktop 不在此列：小程式不知道帳號的瀏覽器在哪裡，裡面點的連結照舊交給 daemon。Chrome 開在別的 App 時，網頁先留著（每個帳號只留最新一個），等使用者回答：確定後 2 分鐘內接手成功就打開；取消，或之後不帶網頁開 Chrome（Chrome 按鈕、釘選的圖示），就丟掉它。
+- **網頁**：主視窗的 `browser.open`、`engine.openPage` 與 Claude Desktop 裡點的連結都先在這裡開 Chrome（`desktop/pages.rs`），再把網頁交給 daemon。Mac 的小程式裡的 Claude Desktop 不在此列：裡面點的連結照舊交給 daemon。Chrome 開在別的 App 時，網頁先留著（每個帳號只留最新一個），等使用者回答：確定後 2 分鐘內接手成功就打開；取消，或之後不帶網頁開 Chrome（Chrome 按鈕、釘選的圖示），就丟掉它。
 
-## Google Chrome（團隊瀏覽器）
+## Google Chrome
 
-公司替使用者打開團隊瀏覽器時，帳號的瀏覽器是帳號 Linux 裡的 Google Chrome（行為總覽見 `docs/browser.md`〈團隊瀏覽器〉）。它用和 Claude Desktop 同一套串流與顯示程式，但在 Dock／工作列上是自己的 App。開關關著時 daemon 不開它（`desktop.open` 回 `invalid_request`）。
+帳號的瀏覽器是帳號 Linux 裡的 Google Chrome（行為總覽見 `docs/browser.md`）。它用和 Claude Desktop 同一套串流與顯示程式，但在 Dock／工作列上是自己的 App。
 
 - **Mac 的小程式**：App 一律內附 `Contents/Helpers/Chrome.app`（識別碼 `<主識別碼>.chrome`，名稱 Chrome），和 `Claude.app` 是同一個程式，由 bundle 判斷開哪個 App；各有自己的 socket 與鎖（`run/chrome-…`）。圖示是 Linux 裡 Chrome 套件的圖示加帳號徽章。小程式、工作階段與狀態都以（帳號、App）區分；`desktop_open`／`desktop_close` 多收 `app`，`DesktopStatus` 的 Chrome 項目帶 `app: 'chrome'`。開發版同樣由 `just desktop-helper-dev` 建立。
 - **Windows**：和 Claude Desktop 一樣在 Claude Manager 自己的程序裡，每個帳號的 Chrome 是工作列上自己的群組：`PKEY_AppUserModel_ID` = `<識別碼>.chrome.<帳號 id>`、名稱「Chrome · 帳號名稱」、`RelaunchCommand`（`claude-manager.exe --chrome <帳號 id>`）、圖示檔 `desktop-icons/<帳號>-chrome.ico`（帳號徽章照樣依兩個隱藏頭像的開關）。釘選的圖示開啟那個帳號的 Chrome，上一個工作階段還在結束時最多等 10 秒；`--chrome` 是自己的旗標，不認得它的舊版只顯示主視窗，不會誤開 Claude Desktop。其餘同上方〈Dock 與工作列〉的 Windows 做法。
-- **誰開它**：總覽的瀏覽器按鈕，或 daemon 的 `desktop.wanted`（含快照的 `desktopWanted`）。已在執行的小程式只把視窗帶到前面（`raise`），不另開空白視窗。帶 `fromGuest` 的 `desktop.wanted`（只有 Linux 裡的程式要開）不自己開，App 每個帳號跳一則通知，按「開啟 Chrome」才開（`docs/browser.md`〈團隊瀏覽器〉的焦點）。為 daemon 帶到前面的工作階段若在 15 秒內就結束（`RAISED_LATELY`，可能本來就在結束），再向 daemon 問一次是否還要開；Mac 的小程式也一樣。
+- **誰開它**：總覽的瀏覽器按鈕，或 daemon 的 `desktop.wanted`（含快照的 `desktopWanted`）。已在執行的小程式只把視窗帶到前面（`raise`），不另開空白視窗。帶 `fromGuest` 的 `desktop.wanted`（只有 Linux 裡的程式要開）不自己開，App 每個帳號跳一則通知，按「開啟 Chrome」才開（`docs/browser.md` 的焦點）。為 daemon 帶到前面的工作階段若在 15 秒內就結束（`RAISED_LATELY`，可能本來就在結束），再向 daemon 問一次是否還要開；Mac 的小程式也一樣。
 - **焦點**：只有使用者的開啟讓第一個視窗取得焦點，即使 Linux 的網頁先送到了 Chrome；Linux 要開的網頁與連結只送進去並請求注意（Windows 以 `SW_SHOWNOACTIVATE` 顯示），從不帶出、聚焦或啟用 App。
-- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret --no-first-run --no-default-browser-check`（預設 profile）。和 Claude Desktop 一樣由 stdin 第一行拿到鑰匙圈密碼、解鎖同一個鑰匙圈（Cookie 與密碼的金鑰在裡面，見 `docs/browser.md`〈團隊瀏覽器〉）；工作階段開著時拿著 `/var/lib/cm/browser/lock` 的共用鎖，Chrome 不會在使用中被更新。沒有外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }`（只收 http／https）交給它，單一實例開成分頁。
+- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret --no-first-run --no-default-browser-check`（預設 profile）。和 Claude Desktop 一樣由 stdin 第一行拿到鑰匙圈密碼、解鎖同一個鑰匙圈（Cookie 與密碼的金鑰在裡面，見 `docs/browser.md`）；工作階段開著時拿著 `/var/lib/cm/browser/lock` 的共用鎖，Chrome 不會在使用中被更新。沒有外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }`（只收 http／https）交給它，單一實例開成分頁。
 - **鍵盤（Mac）**：Chrome 視窗裡 ⌘W 關分頁、⌘[／⌘] 上一頁與下一頁、⌘Q 結束這個帳號的 Chrome；其餘 ⌘ 照舊送成 Ctrl。
 - **視窗**：Chrome 的 toplevel 上限比 Claude Desktop 的 8 個寬，一般的瀏覽器視窗不會讓工作階段結束。
 
@@ -129,7 +129,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - 執行 `/usr/local/libexec/cm/cm-desktop-session --buttons hidden|default [--plugin-dir <資料夾>] [--shell-prefix /usr/local/libexec/cm/claude-shell]`，Google Chrome 是 `/usr/local/libexec/cm/cm-chrome-session --buttons hidden|default`、不帶其他參數（`DesktopSession::argv`，`SessionCommand::Exec`，cwd `/`，算活動；Mac 用 `hidden`，Windows 用 `default`）。`--plugin-dir` 是下方〈內建功能〉的外掛資料夾（絕對路徑），只在寫好時給；`--shell-prefix` 只在這次開機 build guard 就緒時給。啟動腳本把參數原樣交給顯示程式。
 - stdin 第一行：鑰匙圈密碼（64 個十六進位字元）加 `\n`；之後是 `ToGuest` 訊息。Chrome 的 `cm-chrome-session` 也一樣：同一個帳號、同一個密碼、同一個鑰匙圈（每個工作階段在自己的 D-Bus 上跑自己的 keyring daemon，兩者共用鑰匙圈檔案，搜尋或寫入前重讀）。stdout 全部是 `ToHost` 訊息（第一則是 `hello`，接著是 Claude Desktop 的圖示 `app_icon`，有的話；傳輸格式版本 3）。stderr 是顯示程式自己的診斷，daemon 只記到 log（截斷、不含內容）。
 - `cm-desktop-session`（`crates/cm-instance/src/desktop/cm-desktop-session`）讀完密碼後以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/desktop/lock` 的共用鎖，工作階段結束才放開，所以桌面版開著時不會被更新（上方〈Linux 端〉）；接著建立 0700 的工作資料夾與 fifo，把密碼寫進 fifo，再 `exec dbus-run-session -- cm-desktop-display session --dir <資料夾> --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 --buttons … [--plugin-dir …] [--shell-prefix …]`：D-Bus 與它啟動的服務（portal、dconf、由 D-Bus 啟動的 gnome-keyring）繼承的 stdin／stdout／stderr 都換成 `/dev/null`（它們曾把文字印進 stdout，混進顯示協定），顯示程式從 fd 4、5、3 拿到真正的 stdin、stdout（顯示協定）與 stderr。
-- `cm-chrome-session`（`crates/cm-instance/src/desktop/cm-chrome-session`）做同樣的事，執行 `cm-desktop-display session --app chrome --dir <資料夾> … --buttons …`；在那之前以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/browser/lock` 的共用鎖，工作階段結束才放開，所以 Chrome 開著時不會被更新（`docs/browser.md`〈團隊瀏覽器〉）。
+- `cm-chrome-session`（`crates/cm-instance/src/desktop/cm-chrome-session`）做同樣的事，執行 `cm-desktop-display session --app chrome --dir <資料夾> … --buttons …`；在那之前以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/browser/lock` 的共用鎖，工作階段結束才放開，所以 Chrome 開著時不會被更新（`docs/browser.md`）。
 - `cm-desktop-display` 的命令列：
   - `session --dir <資料夾> --buttons hidden|default`：先開 `<資料夾>/unlock`，以它當 stdin 執行 `gnome-keyring-daemon --unlock --components=secrets`；在 `<資料夾>` 建 Wayland socket 與開連結的 socket `open.sock`；在工作階段的 D-Bus 上取得 `org.freedesktop.FileManager1`（見下方〈由這台電腦打開檔案〉）；啟動並看管 Claude Desktop；stdin EOF 時先 SIGTERM、5 秒後 SIGKILL 整個行程群組，刪掉資料夾後結束。
   - `open-url <網址>`：把網址交給同一工作階段的 `open.sock`（由環境變數 `CM_DESKTOP_SOCKET` 指出）。`/usr/local/bin/xdg-open` 與 `BROWSER` 的 `open-url` 在沒有終端機而有 `CM_DESKTOP_SOCKET` 時改用它。
@@ -163,7 +163,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
     - `{ type: 'closed', id }`、`{ type: 'cursor', shape }`（CSS 游標名稱）。
     - `{ type: 'text_input', id, active, x, y, width, height }`：輸入法游標位置，相對該 surface。
     - `{ type: 'focus', focused }`、`{ type: 'inset', topInset, hasButtons }`（條改變時，見下方「上方的條」；`hasButtons`：紅綠燈在條裡）。
-    - `{ type: 'session', grant, language, platform }`：別人正在操作這台電腦，`grant` 是背景服務的 `PluginGrant`，結束時是 null（見下方「有人操作這台電腦」）。
+    - `{ type: 'session', grant, language, platform }`：別人正在操作這裡的 Claude Manager，`grant` 是背景服務的 `PluginGrant`，結束時是 null（見下方「有人操作這裡的 Claude Manager」）。
     - `{ type: 'linked', label, language, platform }`：這是外接視窗，`label` 是誰的電腦（見下方「外接視窗裡」）。
   - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`（`scale` 在 Mac 是整數，在 Windows 是精確倍率，例如 1.25，見〈縮放倍率〉）；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
 - **Windows 的大畫面走 WebView2 共享記憶體**（`desktop/shared_frames/`、頁面的 `sharedFrames.ts`；Mac 不變）。原因：Windows 上 Tauri Channel 的大訊息（≥ 1 KiB）要走「`eval` → 頁面 `fetch http://ipc.localhost` → UI 執行緒的 `WebResourceRequested` → `SHCreateMemStream`」，真機量到 2.4 MB 的畫面要 50–80 ms（約 45 MB/s），而且佔著主執行緒。新路徑：
@@ -178,8 +178,8 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
   `{ type: 'pointer_motion', id, x, y }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end }`、`{ type: 'commit', text }`。
 - `invoke('desktop_paste')`：殼讀這台電腦剪貼簿的文字，先送 `clipboard_set` 再送 Ctrl+V 的按下與放開。頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵。
 - `invoke('desktop_window_command', { command })`，`command` 為 `close`（⌘W）、`minimize`（⌘M）、`quit`（⌘Q：關掉這個工作階段的所有視窗）。
-- 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。有人操作這台電腦時，以及在外接視窗裡，條一直在（見下兩項）。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
-- 有人操作這台電腦（[plugins.md](plugins.md)〈授權會話〉，`session/operator.rs`）：每個桌面版視窗最上面的條變成 App 的橫幅，寫明是誰、經由哪個插件、多久，右邊是「斷開」（`invoke('desktop_end_grant', { grant })`，殼直接叫 `plugin.grantEnd`；背景服務不在時殼馬上回失敗，頁面每 1.5 秒再送一次，直到送到或 `grant` 變成 null）。Mac 用紅綠燈那一條（28 px，全螢幕時也留著），Windows 這段時間多一條 32 px 的；原生視窗大小不變，Linux 的畫面少掉那一條，大小限制跟著加減。橫幅是頁面裡蓋在 canvas 上的另一個元素（`#session`），Linux 畫的任何東西都在它下面，蓋不住也關不掉；資料夾選擇器開著時也按得到。它和主視窗的橫幅是同一個元件（`features/grants/SessionBar.tsx`），第一次需要時才載入 React 與樣式，條的顏色先出現。Mac 上這些視窗在各自的小程式裡，小程式自己問背景服務。
+- 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。有人操作這裡的 Claude Manager 時，以及在外接視窗裡，條一直在（見下兩項）。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
+- 有人操作這裡的 Claude Manager（[plugins.md](plugins.md)〈授權會話〉，`session/operator.rs`）：每個桌面版視窗最上面的條變成 App 的橫幅，寫明是誰、經由哪個插件、多久，右邊是「斷開」（`invoke('desktop_end_grant', { grant })`，殼直接叫 `plugin.grantEnd`；背景服務不在時殼馬上回失敗，頁面每 1.5 秒再送一次，直到送到或 `grant` 變成 null）。Mac 用紅綠燈那一條（28 px，全螢幕時也留著），Windows 這段時間多一條 32 px 的；原生視窗大小不變，Linux 的畫面少掉那一條，大小限制跟著加減。橫幅是頁面裡蓋在 canvas 上的另一個元素（`#session`），Linux 畫的任何東西都在它下面，蓋不住也關不掉；資料夾選擇器開著時也按得到。它和主視窗的橫幅是同一個元件（`features/grants/SessionBar.tsx`），第一次需要時才載入 React 與樣式，條的顏色先出現。Mac 上這些視窗在各自的小程式裡，小程式自己問背景服務。
 - 外接視窗裡（[desktop.md](desktop.md)〈外接視窗〉，`session/bar.rs`）：視窗裡是別人電腦的 Claude Desktop 或 Chrome，所以同一個位置的條從視窗出現到關掉都在，寫明是誰的電腦。大小、位置與「蓋不住、關不掉」和上一項相同，底色不同，沒有按鈕（中斷連線在管理視窗的橫幅上）；元件是 `features/linkedWindow/LinkedBar.tsx`。殼在頁面接上時最先送它，比 Linux 的任何畫面都早。
 - 拖動與調整大小：Linux 送 `request` 的 `move`／`resize` 時，殼呼叫 `start_dragging`／`start_resize_dragging`；除了上方的條，頁面不判斷可拖動的區域。
 - 殼對 Linux 的限制（Linux 不可信）：視窗 id 只增不減，用過的不再出現；每個工作階段最多 8 個 toplevel、開新視窗有速率上限；畫面不得大於它的 surface（× 倍率，向上取整），送出未畫完與暫存的畫面合計有上限；標題、限制、大小、游標、輸入法位置等只取最新的一筆並限速；最大化、全螢幕、縮小與還原只在使用者剛在該視窗操作後才照做；新視窗與 `activate` 只在使用者正在使用這個工作階段（它的視窗有焦點，或剛按了桌面版、剛輸入）時才取得焦點，否則只請求注意；例外是工作階段的第一個視窗：第一次安裝要好幾分鐘，這時使用者若仍在本 App（它的任一視窗有焦點），第一個視窗直接到前面；外接視窗裡，以上每一種（最大化、全螢幕、縮小與還原也是）都另外要求使用者此刻就在這個程式的視窗裡，否則不照做、也不到前面，只有使用者等著的那一個請求注意（`gate.rs`）；視窗最大化、全螢幕或縮小時，Linux 要的大小不套用、大小限制先記著，回到一般狀態時才套用（Windows 上設定限制會重設大小，讓視窗離開最大化）；Windows 開窗時若外框的隱形邊框讓視窗超出工作區，就縮掉那幾像素並重新置中；Linux 不讀輸入時工作階段結束；同一個視窗第二次要求關閉（間隔 2 秒以上）而 Linux 沒關時，殼自己關掉它。
@@ -195,10 +195,10 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 
 ### Google／公司帳號登入的回程
 
-團隊瀏覽器開著時：登入頁開在帳號 Linux 的 Google Chrome，網頁交回的 `claude://` 連結由 `open-url` 經 hub 送到 daemon，再以帶 `fromGuest` 的 `desktopOpenUri` 交給該帳號執行中的 Claude Desktop 串流；Linux 裡其他程式送的 `claude://` 也走這條路。殼照樣轉給 Claude Desktop，但不帶到前面、不搶焦點，另用一組同樣大小的額度（不會用掉下面使用者登入的額度）。以下經 DevTools 通道監看的做法用於這台電腦的帳號瀏覽器：Claude Desktop 的串流不論開關都監看，開關中途關掉時登入照樣回得來；這台電腦沒開帳號瀏覽器時什麼都找不到。
+登入頁開在帳號 Linux 的 Google Chrome，網頁交回的 `claude://` 連結由 `open-url` 經 hub 送到 daemon，再以帶 `fromGuest` 的 `desktopOpenUri` 交給該帳號執行中的 Claude Desktop 串流；Linux 裡其他程式送的 `claude://` 也走這條路。殼照樣轉給 Claude Desktop，但不帶到前面、不搶焦點，另用一組同樣大小的額度（不會用掉下面使用者登入的額度）。
 
 - Linux 版 Claude 以系統瀏覽器開登入頁 → 經 `open-url` 由帳號瀏覽器開啟 → 登入後網頁以 `claude://` 交回。
-- daemon 在該帳號有桌面版工作階段時，經帳號瀏覽器的私有 DevTools 通道看 claude.ai 頁面要求前往的 `claude://` 連結，以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。
+- daemon 在該帳號有桌面版工作階段時，把 `claude://` 連結以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。
 - 只接受 `claude://`（`cm_desktop_wire::is_claude_link`），只送同一個帳號，沒有桌面版工作階段時丟掉；網址不寫進 log。
 - 殼只在 Claude Desktop 已在執行（已有視窗）時轉送，每分鐘最多幾則（連續 3 則，之後每 20 秒 1 則），其餘丟掉；轉送後把該工作階段最後在前面的視窗帶到前面，這也算使用者剛使用過這個工作階段（之後 Linux 開的視窗可取得焦點）。外接視窗的 daemon 能把任何連結說成是使用者的，所以在那裡，使用者此刻不在這個程式的視窗裡時只轉送，其餘兩件都不做。
 
@@ -214,7 +214,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - `hooks/account.py` 與它的 `SessionStart` hook（`/usr/bin/python3 -IS "${CLAUDE_PLUGIN_ROOT}/hooks/account.py"`，5 秒）：把桌面版登入的 email 記在 `~/.local/state/claude-manager/desktop-account.json`，讓只登入桌面版的席位也認得出來（`docs/monitoring.md`〈桌面版〉）。桌面版開著時，daemon 的 watcher（`desktop/account.rs`）發現它變了就再讀一次登入。
 - `hooks/hooks.json`：
   - build guard：這次開機 guard 就緒（`has_build_guard`）時，放 `cm_instance::build_guard_settings()` 的三個 hook（`PreToolUse` Bash、`SessionStart`、`UserPromptSubmit`），指令與 CLI 的 `--settings` 相同。hook 每次執行時才讀 `/etc/cm/builds.json`，所以在帳號設定 › 沙箱（或聊天輸入框下方）切換任務引擎，桌面版不必重開：下一個指令照新的選擇，下一則訊息告訴 Claude 改了（`docs/host-builds.md`〈介面〉）。
-  - 預先核准：一個 `PreToolUse`，matcher 是錨定的 regex `^(?:<前綴>|…)__.+$`，指令以 `printf` 印出 `permissionDecision: "allow"`。前綴就是 CLI 的 `--allowedTools`（`mcp/mod.rs` 的 `allowed_rules`，同一份程式算）：持久登記的 `host`、開著時的 `cm-chrome-devtools`、`cm-feedback`／`cm-pages`（使用者沒關掉，也就是「直接送出」）維持 `mcp__<伺服器>`；外掛提供的 `ssh` 換成 `mcp__plugin_cm-desktop_<伺服器>`。比 CLI 保守一點：名稱若也被 Linux 自己的設定（任何 scope）或某個資料夾的伺服器用到，不預先核准（不同資料夾裡可能是別的伺服器）。
+  - 預先核准：一個 `PreToolUse`，matcher 是錨定的 regex `^(?:<前綴>|…)__.+$`，指令以 `printf` 印出 `permissionDecision: "allow"`。前綴就是 CLI 的 `--allowedTools`（`mcp/mod.rs` 的 `allowed_rules`，同一份程式算）：持久登記的 `host`、`cm-feedback`／`cm-pages`（使用者沒關掉，也就是「直接送出」）維持 `mcp__<伺服器>`；外掛提供的 `ssh` 換成 `mcp__plugin_cm-desktop_<伺服器>`。比 CLI 保守一點：名稱若也被 Linux 自己的設定（任何 scope）或某個資料夾的伺服器用到，不預先核准（不同資料夾裡可能是別的伺服器）。
 - 啟動腳本參數見上方〈daemon → Linux：工作階段〉；顯示程式啟動 claude-desktop 時設 `CLAUDE_CODE_PLUGIN_DIRS`、`CLAUDE_CODE_SHELL_PREFIX`。
 
 **聊天分頁的 MCP**（`~/.config/Claude/claude_desktop_config.json` 的 `mcpServers`）
@@ -312,4 +312,4 @@ desktop frame stats window=1 secs=30 frames=1843 busy=29.8s fps=61.4 kib=212 mpx
 
 ## 尚未做
 
-系統通知、伺服器端轉址（302）交回的 `claude://`（目前只接頁面要求的導覽）、Windows 帳號瀏覽器核心的登入回程實測、Cowork（帳號的 Linux 沒有巢狀虛擬化）。接手開在別的 App 裡的桌面版要等顯示程式的寬限；daemon 若加一個結束指定串流的請求，就能讓那邊的工作階段立刻道別（舊 daemon 仍走上面的做法）。
+系統通知、Cowork（帳號的 Linux 沒有巢狀虛擬化）。接手開在別的 App 裡的桌面版要等顯示程式的寬限；daemon 若加一個結束指定串流的請求，就能讓那邊的工作階段立刻道別（舊 daemon 仍走上面的做法）。

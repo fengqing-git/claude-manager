@@ -13,8 +13,6 @@ pub(super) enum Role {
     AccountFiles,
     /// The account's Linux disk.
     LinuxDisk,
-    /// The account's browser profile, or its private copy.
-    BrowserProfile,
     /// The private folder an export or import works in, and the copies made inside it.
     Workspace,
     /// An account copy being read.
@@ -27,7 +25,6 @@ impl Role {
             Self::Destination => "writing the archive file",
             Self::AccountFiles => "reading the account's files",
             Self::LinuxDisk => "reading the Linux disk",
-            Self::BrowserProfile => "copying the browser profile",
             Self::Workspace => "using the private archive workspace",
             Self::Archive => "reading the archive file",
         }
@@ -39,17 +36,13 @@ impl Role {
             Self::Destination | Self::Archive => "archive_file",
             Self::AccountFiles => "account_files",
             Self::LinuxDisk => "linux_disk",
-            Self::BrowserProfile => "browser_profile",
             Self::Workspace => "workspace",
         }
     }
 
     /// Files of the account itself, which a stopped account keeps still.
     fn is_source(self) -> bool {
-        matches!(
-            self,
-            Self::AccountFiles | Self::LinuxDisk | Self::BrowserProfile
-        )
+        matches!(self, Self::AccountFiles | Self::LinuxDisk)
     }
 }
 

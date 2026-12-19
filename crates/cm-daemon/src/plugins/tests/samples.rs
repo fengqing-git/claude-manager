@@ -314,14 +314,6 @@ pub(super) fn index_json(id: InstanceId) -> Value {
     })
 }
 
-pub(super) fn forwards_json(id: InstanceId) -> Value {
-    json!([{
-        "id": "r1", "instanceId": id, "accountName": "Work", "accountCommand": "claude1",
-        "bindAddress": "127.0.0.1", "hostPort": 3001, "guestPort": 3000, "enabled": true,
-        "state": "listening", "error": null,
-    }])
-}
-
 /// Pages that end at `expires_at`, `null` for never.
 pub(super) fn pages_ending(expires_at: Value) -> Value {
     let mut pages = share_pages_json();

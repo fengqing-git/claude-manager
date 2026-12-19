@@ -504,61 +504,6 @@ impl Opening {
                     jobs.close().await;
                 }
             }
-            Target::Browser {
-                launch,
-                epoch,
-                roots,
-            } => {
-                let Some(_connected) =
-                    self.host
-                        .devtools
-                        .connected(self.instance, epoch, self.cancel.clone())
-                else {
-                    return self.refuse("browser MCP access was revoked");
-                };
-                let (mut process, stdin, stdout) = match HostProcess::start_keeping_stderr_tail(
-                    &launch,
-                    self.host.children(),
-                ) {
-                    Ok(started) => started,
-                    Err(error) => {
-                        tracing::warn!(instance = %self.instance, server = %shown(server), error = %Chain(&error), "could not start the managed browser MCP server");
-                        return self.refuse("the built-in Chrome DevTools server could not start");
-                    }
-                };
-                let Some(pipe) = self.attach(*conn, nonce).await else {
-                    process.stop().await;
-                    return;
-                };
-                let result = super::devtools::serve(
-                    super::devtools::Access::new(
-                        Arc::clone(&self.host.devtools),
-                        self.instance,
-                        roots,
-                    ),
-                    pipe,
-                    stdout,
-                    stdin,
-                    &self.cancel,
-                )
-                .await;
-                if let Err(error) = &result {
-                    let diagnosis = process.diagnosis().await;
-                    tracing::warn!(
-                        instance = %self.instance,
-                        server = %shown(server),
-                        error = %Chain(error),
-                        node = %diagnosis.status_text(),
-                        stderr = %diagnosis.stderr_text(),
-                        "the managed browser MCP connection failed"
-                    );
-                }
-                if self.cancel.is_cancelled() || result.is_err() {
-                    process.stop().await;
-                } else {
-                    process.finish().await;
-                }
-            }
             Target::CrewTask { crew, task, token } => {
                 self.note_caller(JobOwner::Member { task: task.clone() })
                     .await;

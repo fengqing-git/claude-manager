@@ -128,27 +128,6 @@ export function useNoticeToasts(): void {
         );
         return;
       }
-      case 'browser_memory_warning':
-        showToast({
-          title: t('notice.browserMemory.warningTitle', { name }),
-          description: t('notice.browserMemory.warningHint'),
-          tone: 'warn',
-        });
-        return;
-      case 'browser_memory_page_stopped':
-        showToast({
-          title: t('notice.browserMemory.pageStoppedTitle', { name }),
-          description: t('notice.browserMemory.pageStoppedHint'),
-          tone: 'warn',
-        });
-        return;
-      case 'browser_memory_closed':
-        showToast({
-          title: t('notice.browserMemory.closedTitle', { name }),
-          description: t('notice.browserMemory.closedHint'),
-          tone: 'error',
-        });
-        return;
       default:
         return;
     }

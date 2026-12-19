@@ -33,7 +33,6 @@ fn insert_account(conn: &Connection, slot: i64, name: &str) -> InstanceId {
         ],
     )
     .unwrap();
-    crate::browser::insert(conn, id).unwrap();
     id
 }
 

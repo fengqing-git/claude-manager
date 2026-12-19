@@ -32,10 +32,8 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
         )
         .with_param("expected", RESET_CONFIRMATION));
     }
-    let _paused = daemon.browsers.pause().await;
     let _proxy_settings = daemon.proxy_updates.write().await;
     let instances = daemon.store.call(|store| store.list_instances()).await?;
-    daemon.browsers.close_all().await?;
     let stopped = stop_all(daemon, &instances).await?;
     let paused = futures::future::join_all(
         instances
@@ -82,9 +80,6 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
     };
     wallpaper::remove_file(daemon).await;
     drop(wallpaper_update);
-    #[cfg(target_os = "macos")]
-    daemon.browsers.retry_encryption_cleanup();
-    daemon.local_services.forget_many(&erased.instances).await?;
 
     for (_, handle) in &stopped {
         handle.finish_delete(true);

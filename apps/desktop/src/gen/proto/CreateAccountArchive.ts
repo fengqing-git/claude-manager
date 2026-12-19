@@ -5,8 +5,8 @@ import type { InstanceId } from "./InstanceId";
 
 export type CreateAccountArchive = { instanceId: InstanceId, path: string, password: BackupPassword, overwrite: boolean, 
 /**
- * Leaves the browser profile (sign-ins, cookies, site data) out of the copy; the copy
- * keeps the browser fingerprint and starts with an empty profile.
+ * Changes nothing: copies hold no browser profile. Versions up to 0.1.62 left it out of the
+ * copy with this.
  */
 withoutBrowser: boolean, 
 /**

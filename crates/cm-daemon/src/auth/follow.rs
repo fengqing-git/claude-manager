@@ -100,13 +100,10 @@ async fn run(daemon: Arc<Daemon>) {
 async fn enforce(daemon: &Arc<Daemon>, remote: &Remote, stopping: &mut HashSet<InstanceId>) {
     let mut running = Vec::new();
     for (id, handle) in daemon.instances.all_with_ids() {
-        let browser_active = daemon.browsers.is_active(id).await;
-        if !browser_active
-            && !matches!(
-                handle.status().state,
-                InstanceState::Starting { .. } | InstanceState::Running
-            )
-        {
+        if !matches!(
+            handle.status().state,
+            InstanceState::Starting { .. } | InstanceState::Running
+        ) {
             continue;
         }
         running.push(id);
@@ -114,8 +111,8 @@ async fn enforce(daemon: &Arc<Daemon>, remote: &Remote, stopping: &mut HashSet<I
             stopping.remove(&id);
             continue;
         };
-        // Asked once; again only for a browser left open after the account stopped.
-        if stopping.contains(&id) && !(browser_active && !handle.status().state.is_active()) {
+        // Asked once.
+        if stopping.contains(&id) {
             continue;
         }
         if stopping.insert(id) {
@@ -134,10 +131,6 @@ async fn enforce(daemon: &Arc<Daemon>, remote: &Remote, stopping: &mut HashSet<I
             {
                 return;
             }
-            let _ = daemon
-                .browsers
-                .close(id, crate::browser::CloseCause::AccessEnded)
-                .await;
             let _ = handle.stop_because(false, NoticeCode::AccessEnded).await;
         });
     }

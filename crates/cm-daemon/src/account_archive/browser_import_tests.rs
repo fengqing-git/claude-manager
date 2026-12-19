@@ -5,12 +5,14 @@
 
 use std::fs;
 
-use cm_platform::BrowserEncryptionKey;
 use cm_proto::ErrorCode;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
-use super::browser_metadata::{ArchivedBrowser, CHROMIUM_MAJOR, PROFILE_FORMAT_VERSION};
+use super::browser_metadata::{
+    ArchivedBrowser, CHROMIUM_MAJOR, ENCRYPTION_VERSION, FINGERPRINT_VERSION,
+    PROFILE_FORMAT_VERSION,
+};
 use super::format::{Entry, Manifest};
 use super::{browser_import, codec, files, tests};
 
@@ -22,9 +24,9 @@ fn portable() -> (tempfile::TempDir, Manifest) {
         .retain(|entry| !entry.path.starts_with("vm/"));
     manifest.browser = Some(ArchivedBrowser {
         seed: Zeroizing::new([37; 32]),
-        algorithm_version: cm_store::BROWSER_FINGERPRINT_VERSION,
-        encryption_version: cm_store::BROWSER_ENCRYPTION_VERSION,
-        key: BrowserEncryptionKey::from_bytes([83; 32]),
+        algorithm_version: FINGERPRINT_VERSION,
+        encryption_version: ENCRYPTION_VERSION,
+        key: Zeroizing::new([83; 32]),
         profile_present: false,
         profile_format_version: PROFILE_FORMAT_VERSION,
         chromium_major: CHROMIUM_MAJOR,
@@ -44,7 +46,6 @@ fn portable() -> (tempfile::TempDir, Manifest) {
 
 fn without_copy_identity(manifest: &Manifest) -> serde_json::Value {
     let mut value = serde_json::to_value(manifest).unwrap();
-    value["browser"].as_object_mut().unwrap().remove("key");
     value["instance"].as_object_mut().unwrap().remove("id");
     for rule in value["port_forwards"].as_array_mut().unwrap() {
         rule.as_object_mut().unwrap().remove("id");
@@ -54,31 +55,7 @@ fn without_copy_identity(manifest: &Manifest) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn copies_keep_the_original_algorithm_and_seed() {
-    for version in [1, 2] {
-        let (_source, mut manifest) = portable();
-        manifest.browser.as_mut().unwrap().algorithm_version = version;
-        let original_id = manifest.instance.id;
-        let stage = tempfile::tempdir().unwrap();
-        browser_import::prepare(
-            &mut manifest,
-            stage.path(),
-            stage.path(),
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
-        manifest.validate().unwrap();
-        let browser = manifest.browser.as_ref().unwrap();
-        assert_eq!(browser.algorithm_version, version);
-        assert_eq!(browser.seed.as_slice(), &[37; 32]);
-        assert_ne!(manifest.instance.id, original_id);
-        assert_ne!(browser.key.as_bytes(), &[83; 32]);
-    }
-}
-
-#[tokio::test]
-async fn repeated_copies_have_independent_ids_and_keys_without_rewriting_the_archive() {
+async fn repeated_copies_have_independent_ids_without_rewriting_the_archive() {
     let (source, archive) = portable();
     let archive_root = tempfile::tempdir().unwrap();
     let path = archive_root.path().join("portable.cmaccount");
@@ -102,28 +79,12 @@ async fn repeated_copies_have_independent_ids_and_keys_without_rewriting_the_arc
         codec::read(&path, &tests::password(), None, &CancellationToken::new()).unwrap();
     let mut second =
         codec::read(&path, &tests::password(), None, &CancellationToken::new()).unwrap();
-    browser_import::prepare(
-        &mut first,
-        first_stage.path(),
-        first_stage.path(),
-        &CancellationToken::new(),
-    )
-    .await
-    .unwrap();
-    browser_import::prepare(
-        &mut second,
-        second_stage.path(),
-        second_stage.path(),
-        &CancellationToken::new(),
-    )
-    .await
-    .unwrap();
-    let first_key = first.browser.as_ref().unwrap().key.as_bytes();
-    let second_key = second.browser.as_ref().unwrap().key.as_bytes();
-    let original_key = archive.browser.as_ref().unwrap().key.as_bytes();
-    assert_ne!(first_key, original_key);
-    assert_ne!(second_key, original_key);
-    assert_ne!(first_key, second_key);
+    browser_import::prepare(&mut first, first_stage.path(), &CancellationToken::new())
+        .await
+        .unwrap();
+    browser_import::prepare(&mut second, second_stage.path(), &CancellationToken::new())
+        .await
+        .unwrap();
     assert_ne!(first.instance.id, archive.instance.id);
     assert_ne!(second.instance.id, archive.instance.id);
     assert_ne!(first.instance.id, second.instance.id);
@@ -163,14 +124,9 @@ async fn valid_legacy_manifests_keep_their_original_shape_and_do_not_touch_the_s
         let before = serde_json::to_vec(&manifest).unwrap();
         let stage = tempfile::tempdir().unwrap();
         fs::write(stage.path().join("sentinel"), b"legacy").unwrap();
-        browser_import::prepare(
-            &mut manifest,
-            stage.path(),
-            stage.path(),
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
+        browser_import::prepare(&mut manifest, stage.path(), &CancellationToken::new())
+            .await
+            .unwrap();
         assert_eq!(serde_json::to_vec(&manifest).unwrap(), before);
         assert_eq!(fs::read(stage.path().join("sentinel")).unwrap(), b"legacy");
         assert_eq!(fs::read_dir(stage.path()).unwrap().count(), 1);
@@ -178,7 +134,7 @@ async fn valid_legacy_manifests_keep_their_original_shape_and_do_not_touch_the_s
 }
 
 #[tokio::test]
-async fn cancellation_keeps_the_key_and_both_empty_and_populated_stage_layouts() {
+async fn cancellation_keeps_the_manifest_and_both_empty_and_populated_stage_layouts() {
     for present in [false, true] {
         let (_source, mut manifest) = portable();
         manifest.browser.as_mut().unwrap().profile_present = present;
@@ -199,7 +155,7 @@ async fn cancellation_keeps_the_key_and_both_empty_and_populated_stage_layouts()
         let before = Zeroizing::new(serde_json::to_vec(&manifest).unwrap());
         let token = CancellationToken::new();
         token.cancel();
-        let error = browser_import::prepare(&mut manifest, stage.path(), stage.path(), &token)
+        let error = browser_import::prepare(&mut manifest, stage.path(), &token)
             .await
             .unwrap_err();
         assert_eq!(error.code, ErrorCode::Cancelled);
@@ -208,12 +164,11 @@ async fn cancellation_keeps_the_key_and_both_empty_and_populated_stage_layouts()
             fs::read(stage.path().join("account/sentinel")).unwrap(),
             b"do not move"
         );
-        assert!(!stage.path().join(manifest.instance.id.to_string()).exists());
     }
 }
 
 #[tokio::test]
-async fn incompatible_platform_is_rejected_before_key_rotation_or_relocation() {
+async fn incompatible_platform_is_rejected_before_anything_changes() {
     let (_source, mut manifest) = portable();
     manifest.platform = if cfg!(windows) { "macos" } else { "windows" }.into();
     manifest.architecture = if cfg!(windows) { "aarch64" } else { "x86_64" }.into();
@@ -221,21 +176,15 @@ async fn incompatible_platform_is_rejected_before_key_rotation_or_relocation() {
     files::make_directory(&stage.path().join("account")).unwrap();
     fs::write(stage.path().join("account/sentinel"), b"original").unwrap();
     let before = Zeroizing::new(serde_json::to_vec(&manifest).unwrap());
-    let error = browser_import::prepare(
-        &mut manifest,
-        stage.path(),
-        stage.path(),
-        &CancellationToken::new(),
-    )
-    .await
-    .unwrap_err();
+    let error = browser_import::prepare(&mut manifest, stage.path(), &CancellationToken::new())
+        .await
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::AccountArchiveUnsupported);
     assert_eq!(serde_json::to_vec(&manifest).unwrap(), *before);
     assert_eq!(
         fs::read(stage.path().join("account/sentinel")).unwrap(),
         b"original"
     );
-    assert!(!stage.path().join(manifest.instance.id.to_string()).exists());
 }
 
 #[tokio::test]
@@ -245,14 +194,9 @@ async fn invalid_browser_format_cannot_mutate_manifest_or_files() {
     let stage = tempfile::tempdir().unwrap();
     let before = Zeroizing::new(serde_json::to_vec(&manifest).unwrap());
     assert!(
-        browser_import::prepare(
-            &mut manifest,
-            stage.path(),
-            stage.path(),
-            &CancellationToken::new()
-        )
-        .await
-        .is_err()
+        browser_import::prepare(&mut manifest, stage.path(), &CancellationToken::new())
+            .await
+            .is_err()
     );
     assert_eq!(serde_json::to_vec(&manifest).unwrap(), *before);
     assert_eq!(fs::read_dir(stage.path()).unwrap().count(), 0);

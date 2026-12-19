@@ -55,7 +55,6 @@
       "folders": "共享文件夹",
       "transfer": "账号迁移",
       "ports": "服务端口",
-      "localServices": "本地网站",
       "hardware": "硬件"
     },
     "sectionsLabel": "设置类别",
@@ -77,15 +76,10 @@
     "followProxyCurrent": "当前：{timezone} · {locale}",
     "lan": {
       "title": "局域网",
-      "switch": "允许沙箱和账号浏览器访问局域网",
-      "description": "开启后，沙箱和账号浏览器可以通过局域网 IP 直接连接局域网中的设备和这台电脑，连接由这台电脑发起（沙箱可使用 TCP、UDP、ping）。上网仍只通过此账号的代理服务器。",
-      "caution": "沙箱中的程序都能访问你局域网中的任何设备，账号浏览器也能打开局域网地址，请只为信任的账号开启。",
-      "inbound": "如需让局域网设备连入沙箱，请前往<ports>{section}</ports>设置",
-      "guest": {
-        "switch": "允许沙箱连接局域网",
-        "description": "开启后，沙箱（包括里面的 Google Chrome）可以用局域网 IP 直接连接局域网里的设备和这台电脑，连接由这台电脑发出（可用 TCP、UDP、ping）。上网仍只经过这个账号的代理服务器。",
-        "caution": "沙箱里的程序都能连接你局域网中的任何设备，请只对信任的账号开启。"
-      }
+      "switch": "允许沙箱连接局域网",
+      "description": "开启后，沙箱（包括里面的 Google Chrome）可以用局域网 IP 直接连接局域网里的设备和这台电脑，连接由这台电脑发出（可用 TCP、UDP、ping）。上网仍只经过这个账号的代理服务器。",
+      "caution": "沙箱里的程序都能连接你局域网中的任何设备，请只对信任的账号开启。",
+      "inbound": "如需让局域网设备连入沙箱，请前往<ports>{section}</ports>设置"
     },
     "launchOptions": {
       "title": "Claude 启动参数",
@@ -120,20 +114,6 @@
         "title": "要开启“{name}”吗？",
         "body": "开启后，Claude 能不先问你就做更多事。请只在你信任交给它的工作时开启。",
         "confirm": "开启"
-      },
-      "extension": {
-        "title": "Claude 扩展程序",
-        "installed": "已安装",
-        "notInstalled": "尚未安装",
-        "install": "在这个账号的浏览器安装扩展程序",
-        "steps": "安装步骤",
-        "stepAdd": "在打开的页面点击“添加至 Chrome”",
-        "stepSignIn": "用这个账号所用的同一个 Claude 账号登录扩展程序",
-        "signIn": "请用这个账号所用的同一个 Claude 账号登录扩展程序。",
-        "openStore": "再次打开商店页面",
-        "returnHint": "装好后回到这里，状态会自动更新。",
-        "nowInstalled": "Claude 扩展程序已安装",
-        "nowMissing": "Claude 扩展程序尚未安装"
       }
     },
     "diskGrowOnly": "只能扩容，不能缩小",
@@ -146,9 +126,7 @@
     "environment": "时区和语言",
     "folderMode": "“{folder}”的权限",
     "environmentEditor": {
-      "scope": "时区和语言会同时应用到沙箱和账号浏览器。网站定位使用代理出口的大致位置；无法确认出口时不提供定位。",
-      "scopeGuest": "时区与语言应用到沙箱，包括里面的 Google Chrome。",
-      "browserRestart": "应用后会关闭已打开的账号浏览器，重新打开即可使用新设置。",
+      "scope": "时区与语言应用到沙箱，包括里面的 Google Chrome。",
       "applied": "已应用",
       "stopsFollowing": "应用后不再跟随代理服务器"
     },
@@ -286,7 +264,7 @@
     "exportTitle": "导出账号副本",
     "exportSheetTitle": "导出“{name}”",
     "exportHint": "保留原账号，不含 /resume 对话历史",
-    "stopFirst": "请先停止账号，并关闭会话和账号浏览器",
+    "stopFirst": "先停止账号并关闭会话",
     "export": "导出账号…",
     "importTitle": "导入账号环境",
     "importHint": "会导入为一个新账号",
@@ -301,23 +279,14 @@
     "passwordTooLong": "密码太长了，请缩短一些。",
     "passwordMismatch": "两次输入的密码不一致。",
     "includes": "包含",
-    "includesList": "沙箱及其中的数据、账号浏览器的登录信息、Cookie、标签页和指纹、代理服务器设置",
+    "includesList": "沙箱及其中的数据（包括 Google Chrome 的登录数据与 Cookie）、代理服务器设置",
     "excludes": "不包含",
-    "excludesList": "/resume 对话历史、旧项目关联和外部共享文件夹、本地网站访问授权",
-    "browserNote": "浏览器登录数据会保留在副本中；部分网站可能会要求重新验证登录。",
-    "sourcePreserved": "这会创建一个副本，原账号、沙箱和浏览器都不会被移除，导出后仍可继续使用。",
-    "importBrowserNote": "新版 Mac 账号副本包含浏览器数据和原指纹；旧版文件不包含浏览器数据，确认后会显示实际包含的内容。",
-    "browser": "账号浏览器",
-    "browserIncluded": "保留登录数据、Cookie、标签页和原指纹",
-    "browserExcluded": "未包含；将创建新的浏览器环境",
-    "copyUnsupportedTitle": "此浏览器数据暂时无法完整复制",
-    "copyUnsupportedHint": "浏览器数据里有暂不支持的格式，这次导出已中止，没有跳过任何数据；原账号仍会保留。请把 App 更新到最新版后再试。",
+    "excludesList": "/resume 对话历史、旧项目关联和外部共享文件夹",
+    "browserNote": "Google Chrome 的数据在沙箱里，会随副本保留；部分网站可能会要求重新验证登录。",
+    "sourcePreserved": "这会创建一个副本，原账号和沙箱都不会被移除，导出后仍可继续使用。",
+    "importBrowserNote": "Google Chrome 的数据在沙箱里，会随副本带过去。",
     "diskDamagedTitle": "这个账号的沙箱磁盘有错误",
     "diskDamagedHint": "磁盘修复前无法导出。请先启动账号并等待启动完成，沙箱会在启动时检查并修复磁盘；然后停止账号，再导出一次。如果仍然无法导出，请在“设置 › 关于与诊断”中通过“反馈问题或建议”反馈这个问题。",
-    "copyKeyTitle": "无法读取浏览器加密密钥",
-    "copyKeyHint": "请确认 Mac 钥匙串已解锁，并在出现系统访问提示时完成确认，然后重试；原数据不会被移除。",
-    "copyInvalidTitle": "无法验证此浏览器数据",
-    "copyInvalidHint": "数据未通过完整性检查，因此不会创建账号副本；原账号不受影响。",
     "compatibility": "可导入 Apple 芯片 Mac，对方的应用版本与这台相差 10 个版本以内即可；原账号仍可继续使用。",
     "chooseFile": "选择 .cmaccount 文件",
     "chooseFileButton": "选择文件…",
@@ -334,22 +303,11 @@
     "noOverwrite": "如果已存在此账号，则不会导入，也不会覆盖",
     "independentCopy": "将创建一个独立的新账号；原账号不受影响。",
     "projectLinksExcluded": "保留沙箱里的软件和设置，不带入旧项目关联和打开的 Claude 对话。",
-    "loginNote": "部分服务可能需要重新登录",
     "windows": {
-      "includesList": "沙箱里的软件和设置、浏览器登录信息和 Cookie、网站存储数据、原指纹、代理服务器设置",
-      "excludesList": "/resume 对话历史、旧项目关联、打开的 Claude 对话、共享文件夹内容、本地网站访问授权",
-      "browserNote": "副本会使用新的账号标识和独立的浏览器密钥，由 Windows 凭据管理器（DPAPI）保护；部分网站仍可能要求重新验证登录。",
-      "importBrowserNote": "新版 Windows 账号副本包含浏览器数据和原指纹；旧版文件不包含浏览器数据，确认后会显示实际包含的内容。",
-      "browserIncluded": "保留登录信息、Cookie、网站存储数据和原指纹",
-      "independentCopy": "将创建一个使用新密钥的独立账号；原账号不受影响。",
+      "excludesList": "/resume 对话历史、旧项目关联、打开的 Claude 对话、共享文件夹内容",
       "projectLinksExcluded": "保留沙箱里的软件和设置；不带入旧项目关联、打开的 Claude 对话和共享文件夹内容。",
-      "copyKeyHint": "请确认当前 Windows 账户可以访问加密密钥，并完成系统访问提示，然后重试；原数据不会被移除。",
       "compatibility": "只能导入 Windows x64 电脑，对方的应用版本与这台相差 10 个版本以内即可。"
     },
-    "siteSeparator": "、",
-    "leftOutSites": "以下网站的登录绑定在这台电脑上，没有放进副本，在新电脑上需要重新登录：{sites}",
-    "leftOutSitesMore": "以下网站的登录绑定在这台电脑上，没有放进副本，在新电脑上需要重新登录：{sites}，另有 {count} 个网站",
-    "leftOutGeneric": "部分网站的登录绑定在这台电脑上，没有放进副本，在新电脑上需要重新登录这些网站。",
     "progress": {
       "stage": {
         "preparing": "准备",
@@ -363,7 +321,6 @@
         "extracting": "解开副本",
         "finishing": "添加账号"
       },
-      "importBrowser": "设置浏览器数据",
       "bytes": "{done} / {total}",
       "exportSteps": "导出步骤",
       "importSteps": "导入步骤"
@@ -373,9 +330,6 @@
     "cancelling": "正在取消…",
     "exportCancelled": "已取消导出",
     "importCancelled": "已取消导入",
-    "withoutBrowser": "不含浏览器数据导出",
-    "withoutBrowserHint": "浏览器的登录、Cookie 和网站数据不会放进副本，导入后需要重新登录网站；指纹和其他数据照常保留。",
-    "browserLeftOut": "未包含浏览器数据；将以原指纹创建新的浏览器环境",
     "errors": {
       "destinationDeniedTitle": "无法保存到“{path}”",
       "destinationDeniedHint": "请选择其他文件夹重新导出，或前往“系统设置”›“隐私与安全性”›“文件与文件夹”允许 Claude Manager 写入这里。",
@@ -390,20 +344,12 @@
       "inUse": {
         "linux_disk": "沙箱磁盘正被其他程序使用",
         "account_files": "账号的文件正被其他程序使用",
-        "browser_profile": "浏览器数据正被其他程序使用",
         "archive_file": "副本文件正被其他程序使用",
         "workspace": "临时文件正被其他程序使用"
       },
       "windows": {
         "destinationDeniedHint": "请选择其他文件夹重新导出。如果“Windows 安全中心”的勒索软件防护或 OneDrive 阻止了写入，请在那里允许 Claude Manager，或存到不同步的文件夹。"
       }
-    },
-    "guest": {
-      "includesList": "沙箱及其中的数据（包括 Google Chrome 的登录数据与 Cookie）、内置浏览器的登录信息、Cookie、标签页和指纹、代理服务器设置",
-      "browserNote": "Google Chrome 的数据在沙箱里，会随副本保留；内置浏览器的登录数据也照常一起保留。部分网站可能会要求重新验证登录。",
-      "stopFirst": "先停止账号并关闭会话",
-      "importBrowserNote": "Google Chrome 的数据在沙箱里，会随副本带过去；副本里的内置浏览器数据也照常导入。",
-      "browser": "内置浏览器"
     }
   },
   "ports": {

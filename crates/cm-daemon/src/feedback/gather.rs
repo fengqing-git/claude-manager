@@ -26,10 +26,6 @@ pub(super) async fn gather(
         .await
         .unwrap_or_default();
     let mut system = system::describe(daemon, &instances, &os);
-    // No core ships or runs where the accounts' browser is inside their Linux.
-    if !crate::browser::is_off(daemon) {
-        system["browserCore"] = crate::browser::core_summary().await;
-    }
     if let Some(setup) = system::windows_setup().await {
         system["windowsSetup"] = setup;
     }

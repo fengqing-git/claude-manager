@@ -3,9 +3,6 @@
     "title": "MCP 服务器",
     "count": "{count, plural, one {# 个} other {# 个}}",
     "add": "添加服务器",
-    "chromeDevtools": {
-      "name": "Chrome DevTools"
-    },
     "claudeFeedback": {
       "name": "Claude Manager 反馈"
     },
@@ -23,7 +20,6 @@
       "builtIn": "Claude Manager 内置"
     },
     "route": {
-      "accountBrowser": "账号的托管浏览器",
       "thisComputer": "在 Mac 上运行",
       "forwarded": "经由 Mac 转发",
       "direct": "账号直接连接",
@@ -46,7 +42,6 @@
     "projectHint": "仅提供给在此文件夹中工作的会话",
     "directHint": "请求头的值会提供给开启它的账号",
     "security": {
-      "chromeDevtools": "开启的账号可以查看、调试并操作自己的 Claude Manager 浏览器，包括页面内容和登录状态。暂不支持文件上传、source map 或由主机直接下载网页资源。",
       "thisComputer": "开启的账号能以你的权限在 Mac 上运行它",
       "forwarded": "开启的账号能通过它操作 Mac 上的软件",
       "direct": "它的配置和密钥会提供给开启它的账号",

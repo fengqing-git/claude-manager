@@ -12,15 +12,13 @@ use windows_sys::Win32::Security::*;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath};
 
-use crate::account_policy::{allowed_browser_profile_ace, allowed_file_ace as allowed};
+use crate::account_policy::allowed_file_ace as allowed;
 
 /// Who else may hold access to a file.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Policy {
     Private,
     Owned,
-    /// `Owned`, plus the access Chromium itself grants its network sandbox in a profile.
-    BrowserProfile,
 }
 
 pub(crate) fn check(file: &File, policy: Policy) -> io::Result<()> {
@@ -116,10 +114,7 @@ pub(crate) fn check(file: &File, policy: Policy) -> io::Result<()> {
             // SAFETY: this ACE type has ACCESS_ALLOWED_ACE layout, with an inline SID.
             let allow = unsafe { &*entry.cast::<ACCESS_ALLOWED_ACE>() };
             let sid = sid_string((&raw const allow.SidStart).cast_mut().cast())?;
-            if !allowed(&sid, allow.Mask, &me, &guests, private)
-                && !(policy == Policy::BrowserProfile
-                    && allowed_browser_profile_ace(&sid, allow.Mask))
-            {
+            if !allowed(&sid, allow.Mask, &me, &guests, private) {
                 return Err(denied());
             }
         } else if header.AceType != 1 {
@@ -255,109 +250,7 @@ mod tests {
         assert!(check(&file, Policy::Private).is_err());
         set_acl(&file, &format!("D:P(A;;GA;;;{me})(A;;GW;;;WD)"), true);
         assert!(check(&file, Policy::Owned).is_err());
-        assert!(check(&file, Policy::BrowserProfile).is_err());
-        let sandbox = "S-1-15-3-1024-1528657515-1944437972-2795272136-1227674495-293963776-353393192-4060142787-1908764039";
-        set_acl(
-            &file,
-            &format!("D:P(A;;GA;;;{me})(A;;0x1301bf;;;{sandbox})"),
-            true,
-        );
-        assert!(check(&file, Policy::BrowserProfile).is_ok());
-        assert!(check(&file, Policy::Owned).is_err());
-        set_acl(
-            &file,
-            &format!("D:P(A;;GA;;;{me})(A;;GA;;;{sandbox})"),
-            true,
-        );
-        assert!(check(&file, Policy::BrowserProfile).is_err());
         set_acl(&file, &format!("D:P(A;;GA;;;{me})"), true);
-    }
-
-    #[test]
-    fn files_below_a_private_folder_can_inherit_what_the_folder_grants_later() {
-        use std::os::windows::fs::OpenOptionsExt;
-        // As every program starts, so files made here are the person's even when elevated.
-        crate::own_new_files().expect("default owner");
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let root = directory.path().join("root");
-        crate::create_private_dir(&root).expect("private root");
-        let inner = root.join("inner");
-        crate::create_private_dir(&inner).expect("private folder");
-        let path = inner.join("file");
-        std::fs::write(&path, b"test").expect("test file");
-        let open = |path: &std::path::Path| {
-            std::fs::OpenOptions::new()
-                .access_mode(0x0002_0000 | 0x0004_0000 | 0x80)
-                .custom_flags(0x0020_0000 | 0x0200_0000)
-                .open(path)
-                .expect("ACL handle")
-        };
-        let me = current_sid().expect("SID");
-        set_acl(&open(&path), &format!("D:P(A;;GA;;;{me})"), true);
-        assert!(check(&open(&path), Policy::Private).is_ok());
-
-        crate::inherit_private_access(&root).expect("inherit");
-        assert!(
-            check(&open(&root), Policy::Private).is_ok(),
-            "the top stays private"
-        );
-        assert!(
-            check(&open(&path), Policy::Private).is_err(),
-            "no list of its own"
-        );
-        assert!(check(&open(&path), Policy::Owned).is_ok());
-
-        let sandbox = "S-1-15-3-1024-1528657515-1944437972-2795272136-1227674495-293963776-353393192-4060142787-1908764039";
-        let grant = wide(std::ffi::OsStr::new(&format!(
-            "D:(A;OICI;GA;;;{me})(A;OICI;0x1301bf;;;{sandbox})"
-        )))
-        .expect("SDDL");
-        let mut descriptor = null_mut();
-        // SAFETY: the terminated descriptor text and output remain live for the call.
-        assert_ne!(
-            unsafe {
-                windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                    grant.as_ptr(),
-                    1,
-                    &mut descriptor,
-                    null_mut(),
-                )
-            },
-            0
-        );
-        let mut present = 0;
-        let mut defaulted = 0;
-        let mut acl = null_mut();
-        // SAFETY: descriptor is live and all outputs are writable.
-        assert_ne!(
-            unsafe {
-                GetSecurityDescriptorDacl(descriptor, &mut present, &mut acl, &mut defaulted)
-            },
-            0
-        );
-        let name = wide(inner.as_os_str()).expect("path");
-        // SAFETY: name and acl are live; this is how Chromium grants its sandbox a folder.
-        assert_eq!(
-            unsafe {
-                windows_sys::Win32::Security::Authorization::SetNamedSecurityInfoW(
-                    name.as_ptr(),
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION,
-                    null_mut(),
-                    null_mut(),
-                    acl,
-                    null_mut(),
-                )
-            },
-            0
-        );
-        // SAFETY: descriptor is a LocalAlloc allocation returned above.
-        unsafe { LocalFree(descriptor) };
-        assert!(
-            check(&open(&path), Policy::Owned).is_err(),
-            "the folder's new grant reached the file"
-        );
-        assert!(check(&open(&path), Policy::BrowserProfile).is_ok());
     }
 
     #[test]

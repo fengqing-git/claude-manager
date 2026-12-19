@@ -85,7 +85,6 @@ async fn hand_out(daemon: &Daemon) -> Vec<(InstanceId, InstanceHandle, u64)> {
     let (instances, records) = match crate::guard::read_for_sharing(daemon).await {
         Ok(loaded) => loaded,
         Err(error) => {
-            daemon.mcp.browser_sharing_changed(&[]).await;
             tracing::warn!(code = %error.code, "could not read the shared folders");
             return Vec::new();
         }
@@ -95,12 +94,10 @@ async fn hand_out(daemon: &Daemon) -> Vec<(InstanceId, InstanceHandle, u64)> {
     let usable = match usable {
         Ok(usable) => usable,
         Err(error) => {
-            daemon.mcp.browser_sharing_changed(&[]).await;
             tracing::warn!(error = %crate::errors::Chain(&error), "could not check the shared folders");
             return Vec::new();
         }
     };
-    daemon.mcp.browser_sharing_changed(&usable).await;
     let conversation_sync = daemon.preferences.borrow().conversation_sync;
     let mut waits = Vec::new();
     for instance in &instances {

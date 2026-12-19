@@ -195,7 +195,6 @@ export function systemHandlers(
         ['starting', 'running', 'stopping'].includes(entry.status.state.kind),
       );
       if (active.length > 0 && !force) runtime.fail('busy', 'accounts are running');
-      for (const entry of state.instances) runtime.stopBrowser(entry.instance.id);
       runtime.emit({ event: 'daemon.stopping' });
       await Promise.all(active.map((entry) => lifecycle.stop(entry, true)));
       // The app starts a new background service right away, as cm-client does.

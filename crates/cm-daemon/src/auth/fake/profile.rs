@@ -27,7 +27,6 @@ pub(super) fn me(state: &State, user_id: &str) -> Me {
             UserStatus::Active
         },
         server_time: state.now(),
-        team_browser: user.team_browser,
     }
 }
 

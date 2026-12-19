@@ -786,8 +786,9 @@ Section "Claude Manager" Main
     ${EndIf}
   ${EndIf}
   ${If} $ExistingInstallDir != ""
-    ; The daemon's proxies and browsers end with it, and QEMU with the service; give Windows a
-    ; moment, then nothing from the folder may run while its files are replaced.
+    ; The daemon's proxies (and an earlier release's browsers) end with it, and QEMU with the
+    ; service; give Windows a moment, then nothing from the folder may run while its files are
+    ; replaced.
     !insertmacro WaitForFolder "$ExistingInstallDir" "" 60
     ${If} $0 != 0
       StrCpy $FailDetail $1
@@ -814,9 +815,9 @@ Section "Claude Manager" Main
   ; account's; every installed path must be owned by Administrators.
   !insertmacro SealInstall
   ; Only the new release's files were written; what earlier releases (or anything else) left in
-  ; the folders a release owns goes now that the new inventory is in place, since the browser's
-  ; and DevTools' checks refuse a folder holding more than their lists. Interrupted, the next run
-  ; finishes it. A file in use goes at the next restart; a failure leaves the rest to that check.
+  ; the folders a release owns goes now that the new inventory is in place, the browser core and
+  ; DevTools MCP of releases up to 0.1.62 among it. Interrupted, the next run finishes it. A file
+  ; in use goes at the next restart; a failure leaves the rest in place.
   nsExec::ExecToLog '"$PLUGINSDIR\cm-setup-helper.exe" --prune-install "$INSTDIR"'
   Pop $0
   ${If} $0 == 2

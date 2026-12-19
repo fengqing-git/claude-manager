@@ -1,6 +1,6 @@
 #![allow(unsafe_code)]
 
-pub(super) mod browser;
+mod browser;
 mod linux;
 mod owned;
 

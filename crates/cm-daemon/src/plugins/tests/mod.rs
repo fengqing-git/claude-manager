@@ -3,7 +3,7 @@
 mod answers;
 mod calls;
 mod events;
-mod fakes;
+pub(in crate::plugins) mod fakes;
 mod lifecycle;
 mod official;
 mod params;

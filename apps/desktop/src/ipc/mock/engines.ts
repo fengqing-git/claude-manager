@@ -39,7 +39,6 @@ export const MOCK_AUTHORIZATION_ENDS = [
   'wrongAccount',
   'failed',
   'expired',
-  'browserBlocked',
 ] as const;
 export type MockAuthorizationEnd = (typeof MOCK_AUTHORIZATION_ENDS)[number];
 
@@ -137,8 +136,10 @@ export class MockEngines {
       'engine.authorize': ({ instance, engine, isSso }) => this.authorize(instance, engine, isSso),
       'engine.submitCode': ({ id, code }) => this.submit(id, code),
       'engine.openPage': ({ id }) => {
+        // As `browser.open` with the page: it goes to the account's Google Chrome.
         const { instance } = this.find(id);
-        return this.openBrowser(instance);
+        this.runtime.showChrome(instance);
+        return this.runtime.browserStatus(instance);
       },
       'engine.cancel': ({ id }) => {
         const found = this.runtime.state.authorizations.find((each) => each.id === id);
@@ -253,11 +254,8 @@ export class MockEngines {
       request: request.requestId,
       ...(page === PAGE ? {} : { isAutomatic: true }),
     });
-    this.openBrowser(authorization.instance);
     if (this.next === 'expired') this.later(2500, () => this.end(authorization, 'expired'));
-    else if (this.runtime.isGuestBrowserActive()) {
-      this.later(2500, () => this.finishByItself(authorization));
-    }
+    else if (page !== PAGE) this.later(2500, () => this.finishByItself(authorization));
   }
 
   /** The page signs in inside the account's Linux: the person agrees there, with no code. */
@@ -323,16 +321,6 @@ export class MockEngines {
         this.move(authorization, { kind: 'done', email });
       }
     }
-  }
-
-  private openBrowser(instance: string) {
-    const isBlocked = this.next === 'browserBlocked';
-    return this.runtime.setBrowser({
-      ...this.runtime.browserStatus(instance),
-      state: isBlocked ? 'blocked' : 'running',
-      unavailable: isBlocked ? 'proxyUnavailable' : null,
-      error: null,
-    });
   }
 
   private find(id: string): EngineAuthorization {

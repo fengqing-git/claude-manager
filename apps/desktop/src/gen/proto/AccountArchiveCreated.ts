@@ -4,6 +4,7 @@ import type { BrowserLeftOut } from "./BrowserLeftOut";
 
 export type AccountArchiveCreated = { path: string, summary: AccountArchiveSummary, 
 /**
- * Browser sign-ins the copy could not carry; empty when nothing was left out.
+ * Always empty: copies hold no browser profile. Versions up to 0.1.62 named the browser
+ * sign-ins their copy could not carry.
  */
 leftOut: BrowserLeftOut, };

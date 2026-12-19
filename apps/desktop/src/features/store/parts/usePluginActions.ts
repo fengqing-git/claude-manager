@@ -5,7 +5,7 @@ import {
 } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { pluginKeys } from '@/features/plugins/installed';
+import { pluginKeys, useUpdateGate } from '@/features/plugins/installed';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { useDaemon } from '@/ipc/DaemonProvider';
@@ -28,7 +28,8 @@ export interface ActionTarget {
 
 /**
  * What the store's buttons do, shared by the list and a plugin's page: 「取得」 opens the
- * install panel, 「更新」 updates in place, and the ring stops an install under way.
+ * install panel, 「更新」 updates in place, asking first when that ends a session the plugin
+ * hosts (`updateDialog`, for `EndsSessionDialog`), and the ring stops an install under way.
  */
 export function usePluginActions() {
   const { t } = useTranslation();
@@ -37,6 +38,7 @@ export function usePluginActions() {
   const installed = useInstalledPlugins();
   const progress = useProgressStore((state) => state.bySlug);
   const underWay = useWorkUnderWay();
+  const gate = useUpdateGate();
   const [panel, setPanel] = useState<Pick<ActionTarget, 'slug' | 'name' | 'icon'> | null>(null);
   const afterPanel = useRef<(() => void) | null>(null);
   const cancel = useMutation({
@@ -79,11 +81,14 @@ export function usePluginActions() {
     },
     update: (target: ActionTarget) => {
       const plugin = installed.find(target.slug, target.id);
-      if (plugin)
+      if (!plugin) return;
+      gate.update(plugin, () => {
         updateOf(plugin, target.name)
           .mutate()
           .catch(() => undefined);
+      });
     },
+    updateDialog: gate.dialog,
     stop: (target: ActionTarget) => cancel.mutate(target.slug),
     panel,
     closePanel: () => {

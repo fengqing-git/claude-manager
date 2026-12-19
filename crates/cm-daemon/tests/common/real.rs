@@ -299,7 +299,6 @@ impl RealDaemon {
                 shortcuts,
                 endpoints,
                 open_app,
-                guest_browser: cm_daemon::GuestBrowserChoice::Never,
             }
         })
         .await;
@@ -342,7 +341,6 @@ impl RealDaemon {
                     ..Endpoints::unchecked()
                 },
                 open_app,
-                guest_browser: cm_daemon::GuestBrowserChoice::Never,
             }
         })
         .await;
@@ -411,7 +409,6 @@ impl RealDaemon {
                     shortcuts,
                     endpoints,
                     open_app,
-                    guest_browser: cm_daemon::GuestBrowserChoice::Never,
                 }
             })
             .await;

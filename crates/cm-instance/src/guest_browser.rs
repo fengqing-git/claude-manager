@@ -20,26 +20,6 @@ use crate::error::{InstanceError, Result, chain};
 use crate::machine::Machine;
 use crate::runtime::Inner;
 
-/// Keeps `enabled` for later boots and applies it to a Linux that is ready. Turned on there,
-/// Chrome then comes in the background as after a boot (`spawn`).
-pub(crate) async fn set(inner: &Arc<Inner>, enabled: bool) -> Result<()> {
-    let machine = {
-        let _turn = inner.wiring_lock.lock().await;
-        inner.settings.lock().guest_browser = enabled;
-        let Ok(machine) = inner.ready_machine() else {
-            return Ok(());
-        };
-        let client = machine.connected_client().await?;
-        wiring::write(&client, enabled).await?;
-        machine.is_browser_wired.store(enabled, Ordering::Release);
-        machine
-    };
-    if enabled {
-        spawn(inner, &machine);
-    }
-    Ok(())
-}
-
 /// Writes the wiring when the setting is on and this boot has not yet. Without the setting,
 /// wiring that came with the disk is removed.
 pub(crate) async fn wire(inner: &Inner, machine: &Machine, client: &GuestClient) {

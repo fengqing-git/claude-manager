@@ -944,8 +944,8 @@ interface types {
     second-email: option<string>,
   }
 
-  /// Whether the Claude extension is installed in an account's own browser
-  /// (`browser.claudeExtension`), read from that browser's profile on disk.
+  /// Whether the Claude extension is installed in an account's own browser on this computer
+  /// (`browser.claudeExtension`): never, as no browser of an account runs there.
   record claude-extension-status {
     account: account-id,
     is-installed: bool,
@@ -3647,11 +3647,10 @@ interface types {
     unknown,
   }
 
-  /// Which browser the accounts use, as the `browser.guest` event tells.
+  /// Which browser the accounts use, as the `browser.guest` event of versions up to 0.1.62 tells.
   record guest-browser-state {
-    /// Google Chrome in each account's Linux, shown as a desktop app of its own: the team
-    /// browser the server turned on for whoever is signed in. Otherwise this computer's
-    /// account browser.
+    /// Google Chrome in each account's Linux, shown as a desktop app of its own; otherwise the
+    /// account browser on this computer those versions had.
     is-active: bool,
   }
 

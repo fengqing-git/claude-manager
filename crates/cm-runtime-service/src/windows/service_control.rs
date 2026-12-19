@@ -11,26 +11,7 @@ use crate::manifest::Role;
 use crate::protocol::SERVICE;
 use crate::service_policy::{SERVICE_CONFIG_BYTES, is_service_command};
 
-mod browser_dependency;
 mod recovery;
-
-pub(super) fn verify_browser_dependency(release: &InstalledRelease) -> io::Result<()> {
-    if !super::firewall::browser::requires_bfe(&release.manifest) {
-        return Ok(());
-    }
-    let scm = manager(SC_MANAGER_CONNECT)?;
-    let name = files::wide(std::ffi::OsStr::new(SERVICE))?;
-    // SAFETY: this only reads the fixed service's startup dependencies.
-    let handle = unsafe { OpenServiceW(scm.0, name.as_ptr(), SERVICE_QUERY_CONFIG) };
-    if handle.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let service = ServiceHandle(handle);
-    if !browser_dependency::configured(&ServiceConfig::query(&service)?)? {
-        return Err(denied());
-    }
-    Ok(())
-}
 
 struct ServiceHandle(SC_HANDLE);
 impl Drop for ServiceHandle {
@@ -126,10 +107,7 @@ pub(super) fn verify_server(pid: u32, release: &InstalledRelease) -> io::Result<
     }
     let executable = release.member_path(Role::Service).ok_or_else(denied)?;
     let config = ServiceConfig::query(&service)?;
-    if !config.runs(&executable)?
-        || (super::firewall::browser::requires_bfe(&release.manifest)
-            && !browser_dependency::configured(&config)?)
-    {
+    if !config.runs(&executable)? {
         return Err(denied());
     }
     Ok(())
@@ -164,12 +142,6 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
         "\"{}\" --service",
         executable.display()
     )))?;
-    let browser = super::firewall::browser::requires_bfe(&release.manifest);
-    let dependencies = if browser {
-        super::firewall::browser::bfe_dependencies(&[])?
-    } else {
-        Vec::new()
-    };
     // SAFETY: the executable came from this immutable signed release; null account means LocalSystem.
     let handle = unsafe {
         CreateServiceW(
@@ -183,11 +155,7 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
             command.as_ptr(),
             null(),
             null_mut(),
-            if browser {
-                dependencies.as_ptr()
-            } else {
-                null()
-            },
+            null(),
             null(),
             null(),
         )
@@ -217,9 +185,6 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
     } else {
         ServiceHandle(handle)
     };
-    if browser {
-        browser_dependency::ensure(&service)?;
-    }
     // Without it a failed service stays stopped until Windows restarts: worth a line in
     // runtime-install.log, not a failed installation.
     if let Err(error) = recovery::ensure(&service) {

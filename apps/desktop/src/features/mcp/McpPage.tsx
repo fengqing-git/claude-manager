@@ -1,7 +1,6 @@
 import { Plug, Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useGuestBrowser } from '@/features/accounts/browser/guestBrowser';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { toApiError } from '@/ipc/errors';
 import { useInstances, useMcpServers } from '@/ipc/queries';
@@ -20,7 +19,7 @@ import { HostControlGroup } from './HostControlGroup';
 import styles from './McpPage.module.css';
 import { McpServerRow } from './McpServerRow';
 import { McpServerSheet } from './McpServerSheet';
-import { groupServers, isChromeDevtools, isHostControl, sortServers, vmSource } from './mcpServer';
+import { groupServers, isHostControl, sortServers, vmSource } from './mcpServer';
 import { RemoveMcpServerDialog } from './RemoveMcpServerDialog';
 
 /** Host and account MCP settings, with access kept within each server's source. */
@@ -29,7 +28,6 @@ export function McpPage() {
   const windows = isWindows();
   const { data, error, refetch } = useMcpServers(true);
   const { data: instances } = useInstances();
-  const isGuest = useGuestBrowser();
   // Sheets and the dialog stay mounted while they close; a new add sheet starts empty.
   const [adding, setAdding] = useState({ isOpen: false, key: 0 });
   const [opened, setOpened] = useState<{ id: string; isOpen: boolean } | null>(null);
@@ -40,10 +38,7 @@ export function McpPage() {
   const everything = sortServers(data?.servers ?? []);
   // Claude Manager's own server has its own group, with its permissions and a stop button.
   const hostServer = everything.find(isHostControl);
-  const servers = everything.filter(
-    // The built-in DevTools server drives the account browser, which the team browser replaces.
-    (server) => !isHostControl(server) && !(isGuest && isChromeDevtools(server)),
-  );
+  const servers = everything.filter((server) => !isHostControl(server));
   const groups = groupServers(servers, accounts);
   const hostMotion = useListMotion(data ? groups.host : undefined, (server) => server.id);
   const openedServer = opened && everything.find((server) => server.id === opened.id);

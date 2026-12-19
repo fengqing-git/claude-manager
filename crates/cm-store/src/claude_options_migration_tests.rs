@@ -44,7 +44,6 @@ fn accounts_from_before_launch_options_start_with_none() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let mut store = Store::open(&path).unwrap();

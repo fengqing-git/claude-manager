@@ -74,6 +74,8 @@ pub enum Event {
     /// An authorization started, waits for its code, or ended (`docs/engines.md`).
     #[serde(rename = "engine.authorization")]
     EngineAuthorization(Box<crate::engine::EngineAuthorization>),
+    /// Kept for versions up to 0.1.62; no longer sent, as no browser of an account runs on this
+    /// computer.
     #[serde(rename = "browser.status")]
     BrowserStatus(crate::BrowserStatus),
     /// A desktop app of an account is wanted on screen, such as its Google Chrome for a page
@@ -81,8 +83,8 @@ pub enum Event {
     /// a client that starts later learns of them too.
     #[serde(rename = "desktop.wanted")]
     DesktopWanted(DesktopWanted),
-    /// The accounts' browser changed: Google Chrome in their Linux (the team browser) or this
-    /// computer's account browser.
+    /// Kept for versions up to 0.1.62; no longer sent: the accounts' browser is always Google
+    /// Chrome in their Linux.
     #[serde(rename = "browser.guest")]
     GuestBrowser(GuestBrowserState),
     #[serde(rename = "notice")]
@@ -387,8 +389,9 @@ pub enum NoticeCode {
     /// `account_copy_restricted`: the account is a copy of a company seat this user may not
     /// run). Sessions that end because of it end with this code.
     AccessEnded,
-    /// The account's browser is using most of its memory limit; if it keeps growing, its
-    /// largest page is stopped, or the browser is closed.
+    /// The account's browser on this computer is using most of its memory limit; if it keeps
+    /// growing, its largest page is stopped, or the browser is closed. Versions up to 0.1.62
+    /// only, as are the next two.
     BrowserMemoryWarning,
     /// The account's browser went over its memory limit, so its largest page was stopped.
     BrowserMemoryPageStopped,

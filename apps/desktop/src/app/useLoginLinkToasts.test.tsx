@@ -33,19 +33,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('account browser sign-in requests', () => {
+describe('sign-in requests', () => {
   it('leaves an engine’s sign-in to its own panel', async () => {
-    const { connection, unmount } = await renderListener();
+    const { connection, queryClient, unmount } = await renderListener();
     try {
       connection.scenarios.engines(2, 'desktopOnly');
       await connection.client.call('engine.authorize', {
         instance: ids.personal,
         engine: 'desktop',
       });
-      await waitFor(async () =>
-        expect(
-          (await connection.client.call('browser.status', { instance: ids.personal })).state,
-        ).toBe('running'),
+      await waitFor(() =>
+        expect(queryClient.getQueryData<LoginRequest[]>(queryKeys.logins)).toHaveLength(1),
       );
       expect(toastQueue.visibleToasts).toHaveLength(0);
     } finally {
@@ -53,64 +51,9 @@ describe('account browser sign-in requests', () => {
     }
   });
 
-  it('explains the native block and explicitly retries the same account’s URL', async () => {
-    pretendPlatform('windows');
-    const { connection, user, unmount } = await renderListener();
-    const call = vi.spyOn(connection.client, 'call');
-    const external = vi.spyOn(connection.host, 'openExternal');
-    const copy = vi.spyOn(connection.host, 'copyText');
-    try {
-      connection.scenarios.signInLink(1);
-      const toast = await findToast('Work 的登入瀏覽器尚無法開啟');
-      expect(toast.getByText(/部分瀏覽器檔案遺失/)).toBeVisible();
-      expect(toast.getByText(/把頁面顯示的驗證碼貼回原本那個 Claude 對話的終端機/)).toBeVisible();
-      await user.click(toast.getByRole('button', { name: '重試開啟瀏覽器' }));
-      await waitFor(() =>
-        expect(call.mock.calls.filter(([method]) => method === 'browser.open')).toHaveLength(2),
-      );
-      const requests = call.mock.calls.filter(([method]) => method === 'browser.open');
-      expect(requests[0]?.[1]).toMatchObject({
-        instance: ids.work,
-        url: expect.stringMatching(/^https:\/\/claude\.ai\/oauth\/authorize\?/),
-      });
-      expect(requests[1]?.[1]).toEqual(requests[0]?.[1]);
-      expect(external).not.toHaveBeenCalled();
-      expect(copy).not.toHaveBeenCalled();
-      expect(call.mock.calls.some(([method]) => method === 'instance.start')).toBe(false);
-    } finally {
-      unmount();
-    }
-  });
-
-  it('uses browser status events and English while the daemon alone opens the request', async () => {
-    const connection = createMockConnection({ live: false, latency: 0, browserTestMode: true });
-    const call = vi.spyOn(connection.client, 'call');
-    const { unmount, queryClient } = await renderListener({ connection, language: 'en' });
-    try {
-      connection.scenarios.signInLink(1);
-      const toast = await findToast('Sign in using Work’s browser');
-      expect(
-        toast.getByText(
-          'After signing in, paste the code shown on the page into the terminal of the original Claude conversation.',
-        ),
-      ).toBeVisible();
-      await waitFor(() =>
-        expect(queryClient.getQueryData(queryKeys.browser(ids.work))).toMatchObject({
-          state: 'running',
-        }),
-      );
-      await waitFor(() => expect(queryClient.getQueryData(queryKeys.logins)).toEqual([]));
-      expect(toast.queryByRole('button', { name: 'Retry opening browser' })).toBeNull();
-      expect(toast.getByText(/paste the code shown on the page/)).toBeVisible();
-      expect(call.mock.calls.filter(([method]) => method === 'browser.open')).toHaveLength(1);
-    } finally {
-      unmount();
-    }
-  });
-
-  it('tells to sign in in the account’s Chrome with the team browser, with nothing to paste', async () => {
+  it('tells to sign in in the account’s Chrome, with nothing to paste', async () => {
     pretendPlatform('mac');
-    const connection = createMockConnection({ live: false, latency: 0, guestBrowser: true });
+    const connection = createMockConnection({ live: false, latency: 0 });
     const call = vi.spyOn(connection.client, 'call');
     const external = vi.spyOn(connection.host, 'openExternal');
     const { user, unmount, queryClient } = await renderListener({ connection });
@@ -125,23 +68,44 @@ describe('account browser sign-in requests', () => {
       await waitFor(() =>
         expect(call.mock.calls.filter(([method]) => method === 'browser.open')).toHaveLength(2),
       );
+      const requests = call.mock.calls.filter(([method]) => method === 'browser.open');
+      expect(requests[1]?.[1]).toEqual(requests[0]?.[1]);
       expect(external).not.toHaveBeenCalled();
     } finally {
       unmount();
     }
   });
 
-  it('words a request still waiting anew when the team browser turns on', async () => {
-    const { connection, unmount } = await renderListener();
+  it('speaks the window’s language', async () => {
+    pretendPlatform('mac');
+    const { connection, unmount } = await renderListener({ language: 'en' });
     try {
       connection.scenarios.signInLink(1);
-      const blocked = 'Work 的登入瀏覽器尚無法開啟';
-      await findToast(blocked);
-      connection.scenarios.guestBrowser(true);
-      // Chrome in Linux takes the page; this link shows a code, which still works anywhere.
+      const toast = await findToast('Sign in using Work’s Chrome');
+      expect(
+        toast.getByText('Once you sign in, the original Claude Code carries on by itself.'),
+      ).toBeVisible();
+      expect(toast.getByRole('button', { name: 'Open again in Chrome' })).toBeVisible();
+    } finally {
+      unmount();
+    }
+  });
+
+  it('offers the link to copy when the page shows a code to paste', async () => {
+    pretendPlatform('windows');
+    const { connection, user, unmount } = await renderListener();
+    const external = vi.spyOn(connection.host, 'openExternal');
+    const copy = vi.spyOn(connection.host, 'copyText');
+    try {
+      connection.scenarios.signInLink(1);
       const toast = await findToast('請在 Work 的 Chrome 登入');
-      expect(toast.getByRole('button', { name: '拷貝登入連結' })).toBeVisible();
-      await waitFor(() => expect(screen.queryByText(blocked)).toBeNull());
+      expect(toast.getByText(/可以用任何瀏覽器開啟這個連結/)).toBeVisible();
+      await user.click(toast.getByRole('button', { name: '拷貝登入連結' }));
+      expect(copy).toHaveBeenCalledWith(
+        expect.stringMatching(/^https:\/\/claude\.ai\/oauth\/authorize\?/),
+      );
+      expect(await screen.findByText('已拷貝登入連結')).toBeVisible();
+      expect(external).not.toHaveBeenCalled();
     } finally {
       unmount();
     }
@@ -154,14 +118,15 @@ describe('account browser sign-in requests', () => {
     connection.scenarios.signInLink(1);
     const { unmount } = await renderListener({ connection });
     try {
-      await findToast('Work 的登入瀏覽器尚無法開啟');
+      await findToast('請在 Work 的 Chrome 登入');
       expect(call.mock.calls.filter(([method]) => method === 'browser.open')).toHaveLength(1);
     } finally {
       unmount();
     }
   });
 
-  it('does not retry a request whose account is not in the snapshot', async () => {
+  it('does not open again a request whose account is not in the snapshot', async () => {
+    pretendPlatform('mac');
     const connection = createMockConnection({ live: false, latency: 0 });
     const subscribe = connection.client.subscribe.bind(connection.client);
     let receive: ((event: DaemonEvent) => void) | undefined;
@@ -178,8 +143,8 @@ describe('account browser sign-in requests', () => {
         createdAt: new Date().toISOString(),
       };
       receive?.({ event: 'login.requested', data: request });
-      const toast = await findToast('請在帳號瀏覽器登入');
-      expect(toast.queryByRole('button', { name: '重試開啟瀏覽器' })).toBeNull();
+      const toast = await findToast('請在 Chrome 登入');
+      expect(toast.queryByRole('button', { name: '在 Chrome 重新開啟' })).toBeNull();
     } finally {
       unmount();
     }

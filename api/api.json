@@ -8,14 +8,14 @@
         {"api":"accounts.list","wit":"list","method":"instance.list","scope":"accounts.read","access":"read","rate":"read","params":null,"result":{"list":{"ref":"account-view"}},"docs":"Every account, in the person's order."},
         {"api":"accounts.get","wit":"get","method":"instance.get","scope":"accounts.read","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"account-view"},"docs":"One account, named by its id, slot number, command (such as `claude2`) or name."},
         {"api":"accounts.create","wit":"create","method":"instance.create","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"new-account"},"result":{"ref":"account-view"},"docs":"Adds an account, stopped; `auth_required` when nobody is signed in, creating nothing. Made\neven while the server can't be reached; the next sync registers it there."},
-        {"api":"accounts.update","wit":"update","method":"instance.update","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"update-account"},"result":{"ref":"account-view"},"docs":"Changes the fields given; resources and hardware wait for the next start (`pendingRestart`).\nA new proxy, time zone or locale applies at once and closes the account's browser."},
+        {"api":"accounts.update","wit":"update","method":"instance.update","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"update-account"},"result":{"ref":"account-view"},"docs":"Changes the fields given; resources and hardware wait for the next start (`pendingRestart`).\nA new proxy, time zone or locale applies at once."},
         {"api":"accounts.setAvatar","wit":"set-avatar","method":"instance.setAvatar","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"set-account-avatar"},"result":{"ref":"account-view"},"docs":"Keeps a square of the picture as the account's avatar, re-encoded as a 512-pixel PNG\nwithout metadata; `avatar_invalid` for what it can't read, changing nothing."},
         {"api":"accounts.clearAvatar","wit":"clear-avatar","method":"instance.clearAvatar","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"account-target"},"result":{"ref":"account-view"},"docs":"Goes back to the account's initial on its color."},
         {"api":"accounts.avatar","wit":"avatar","method":"instance.avatar","scope":"accounts.read","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"option":{"ref":"account-avatar"}},"docs":"The account's picture, `null` when it has none."},
         {"api":"accounts.start","wit":"start","method":"instance.start","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"start-account"},"result":{"ref":"account-status"},"docs":"Starts the account; with `wait`, answers once it runs or failed to start."},
-        {"api":"accounts.stop","wit":"stop","method":"instance.stop","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"stop-account"},"result":{"ref":"account-status"},"docs":"Stops the account and answers once it has stopped; a start under way is called off. Its\nbrowser closes first; `force` skips the graceful shutdown."},
-        {"api":"accounts.restart","wit":"restart","method":"instance.restart","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"start-account"},"result":{"ref":"account-status"},"docs":"Closes the account's browser, stops the account gracefully and starts it again; with `wait`,\nanswers once it runs or failed to start."},
-        {"api":"accounts.stopAll","wit":"stop-all","method":"instance.stopAll","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"stop-all"},"result":null,"docs":"Closes every account browser and stops every account at once, answering once all stopped;\n`force` skips the graceful shutdown."},
+        {"api":"accounts.stop","wit":"stop","method":"instance.stop","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"stop-account"},"result":{"ref":"account-status"},"docs":"Stops the account and answers once it has stopped; a start under way is called off.\n`force` skips the graceful shutdown."},
+        {"api":"accounts.restart","wit":"restart","method":"instance.restart","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"start-account"},"result":{"ref":"account-status"},"docs":"Stops the account gracefully and starts it again; with `wait`, answers once it runs or\nfailed to start."},
+        {"api":"accounts.stopAll","wit":"stop-all","method":"instance.stopAll","scope":"accounts.control","access":"write","rate":"accounts.control","params":{"ref":"stop-all"},"result":null,"docs":"Stops every account at once, answering once all stopped; `force` skips the graceful\nshutdown."},
         {"api":"accounts.sessions","wit":"sessions","method":"instance.sessions","scope":"accounts.read","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"list":{"ref":"session-info"}},"docs":"The terminal sessions attached to the account, with each one's kind, folder and origin."},
         {"api":"accounts.usage","wit":"usage","method":"instance.usage","scope":"accounts.read","access":"read","rate":"read","params":{"ref":"usage-query"},"result":{"ref":"account-usage"},"docs":"What the account's Linux costs this computer now: CPU, memory, disk; the app asks every\nfew seconds while the account is on screen. Never starts Linux."},
         {"api":"accounts.quota","wit":"quota","method":"instance.quota","scope":"accounts.read","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"account-quota"},"docs":"The account's 5-hour and weekly usage as Claude Code last reported it while the account\nworked; each window not read since it reset is `null`. Never starts the account."},
@@ -27,13 +27,13 @@
     {
       "name": "browser",
       "functions": [
-        {"api":"browser.open","wit":"open","method":"browser.open","scope":"browser","access":"write","rate":"write","params":{"ref":"open-browser"},"result":{"ref":"browser-status"},"docs":"Opens the account's browser on this computer through its proxy, at `url` if given; state\n`blocked` if it can't, such as without a usable proxy. With the team browser on, `url` opens\nin the Google Chrome of the account's Linux instead."},
-        {"api":"browser.close","wit":"close","method":"browser.close","scope":"browser","access":"write","rate":"write","params":{"ref":"account-target"},"result":{"ref":"browser-status"},"docs":"Closes the account's browser; nothing changes when it is not open."},
-        {"api":"browser.status","wit":"status","method":"browser.status","scope":"browser","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"browser-status"},"docs":"Whether the account's browser on this computer is open; `stopped` while the team browser is\non."},
-        {"api":"browser.claudeExtension","wit":"claude-extension","method":"browser.claudeExtension","scope":"browser","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"claude-extension-status"},"docs":"Reads the account browser's profile on disk; never opens the browser."},
-        {"api":"browser.localServices.list","wit":"local-services-list","method":"browser.localServices.list","scope":"browser","access":"read","rate":"read","params":{"ref":"browser-local-services-query"},"result":{"list":{"ref":"browser-local-service"}},"docs":"The ports of the account's Linux and of this computer that its browser may open, with their\nURLs; `invalid_request` while the team browser is on."},
-        {"api":"browser.localServices.set","wit":"local-services-set","method":"browser.localServices.set","scope":"browser","access":"write","rate":"write","params":{"ref":"set-browser-local-service"},"result":{"ref":"browser-local-service"},"docs":"Lets the account's browser open one port of its Linux or of this computer, or stops it.\nRefused with `invalid_request` while the team browser is on."},
-        {"api":"browser.localServices.remove","wit":"local-services-remove","method":"browser.localServices.remove","scope":"browser","access":"write","rate":"write","params":{"ref":"remove-browser-local-service"},"result":null,"docs":"Forgets the account's rule for one port; its browser can't open that port any more. Refused\nwith `invalid_request` while the team browser is on."}
+        {"api":"browser.open","wit":"open","method":"browser.open","scope":"browser","access":"write","rate":"write","params":{"ref":"open-browser"},"result":{"ref":"browser-status"},"docs":"Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open\nyet, the page waits for it. Always answers `stopped`: no browser of the account runs on\nthis computer."},
+        {"api":"browser.close","wit":"close","method":"browser.close","scope":"browser","access":"write","rate":"write","params":{"ref":"account-target"},"result":{"ref":"browser-status"},"docs":"Changes nothing and answers `stopped`: no browser of the account runs on this computer."},
+        {"api":"browser.status","wit":"status","method":"browser.status","scope":"browser","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"browser-status"},"docs":"Always `stopped`: no browser of the account runs on this computer."},
+        {"api":"browser.claudeExtension","wit":"claude-extension","method":"browser.claudeExtension","scope":"browser","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"claude-extension-status"},"docs":"Always `isInstalled: false`: no browser of the account runs on this computer."},
+        {"api":"browser.localServices.list","wit":"local-services-list","method":"browser.localServices.list","scope":"browser","access":"read","rate":"read","params":{"ref":"browser-local-services-query"},"result":{"list":{"ref":"browser-local-service"}},"docs":"Refused with `invalid_request`: the account's browser is Google Chrome in its Linux, which\nhas no local services."},
+        {"api":"browser.localServices.set","wit":"local-services-set","method":"browser.localServices.set","scope":"browser","access":"write","rate":"write","params":{"ref":"set-browser-local-service"},"result":{"ref":"browser-local-service"},"docs":"Refused with `invalid_request`, as `browser.localServices.list` is."},
+        {"api":"browser.localServices.remove","wit":"local-services-remove","method":"browser.localServices.remove","scope":"browser","access":"write","rate":"write","params":{"ref":"remove-browser-local-service"},"result":null,"docs":"Refused with `invalid_request`, as `browser.localServices.list` is."}
       ]
     },
     {
@@ -998,7 +998,7 @@
         {"name":"account","wire":"instance","type":{"ref":"account-id"}},
         {"name":"is-installed","wire":"isInstalled","type":"bool"}
       ],
-      "docs": "Whether the Claude extension is installed in an account's own browser\n(`browser.claudeExtension`), read from that browser's profile on disk."
+      "docs": "Whether the Claude extension is installed in an account's own browser on this computer\n(`browser.claudeExtension`): never, as no browser of an account runs there."
     },
     "claude-instructions": {
       "record": [
@@ -3169,9 +3169,9 @@
     },
     "guest-browser-state": {
       "record": [
-        {"name":"is-active","wire":"isActive","type":"bool","docs":"Google Chrome in each account's Linux, shown as a desktop app of its own: the team\nbrowser the server turned on for whoever is signed in. Otherwise this computer's\naccount browser."}
+        {"name":"is-active","wire":"isActive","type":"bool","docs":"Google Chrome in each account's Linux, shown as a desktop app of its own; otherwise the\naccount browser on this computer those versions had."}
       ],
-      "docs": "Which browser the accounts use, as the `browser.guest` event tells."
+      "docs": "Which browser the accounts use, as the `browser.guest` event of versions up to 0.1.62 tells."
     },
     "hardware-arch": {
       "enum": [
@@ -5212,8 +5212,8 @@
     {"api":"folders.removed","event":"folder.removed","scope":"folders","payload":{"ref":"removed-folder-id"}},
     {"api":"prefs.changed","event":"prefs.changed","scope":"settings","payload":{"ref":"preferences"},"docs":"Boxed like the other large payloads; the JSON is the preferences themselves."},
     {"api":"components.changed","event":"component.changed","scope":"settings","payload":{"ref":"component-info"},"docs":"Installed, removed, or progress while installing (at most four a second)."},
-    {"api":"browser.status","event":"browser.status","scope":"browser","payload":{"ref":"browser-status"}},
-    {"api":"browser.guest","event":"browser.guest","scope":"browser","payload":{"ref":"guest-browser-state"},"docs":"The accounts' browser changed: Google Chrome in their Linux (the team browser) or this\ncomputer's account browser."},
+    {"api":"browser.status","event":"browser.status","scope":"browser","payload":{"ref":"browser-status"},"docs":"Kept for versions up to 0.1.62; no longer sent, as no browser of an account runs on this\ncomputer."},
+    {"api":"browser.guest","event":"browser.guest","scope":"browser","payload":{"ref":"guest-browser-state"},"docs":"Kept for versions up to 0.1.62; no longer sent: the accounts' browser is always Google\nChrome in their Linux."},
     {"api":"conversations.labels","event":"conversations.labels","scope":"chat.read","payload":{"ref":"conversation-labels"},"docs":"An account's conversation titles or pins changed; carries the account's whole list."},
     {"api":"conversations.indexChanged","event":"conversations.indexChanged","scope":"chat.read","payload":{"ref":"conversation-index-changed"},"docs":"An account's conversation list changed: a conversation came, went or was retitled, a\nproject was arranged or a sub-session linked; clients read `conversations.index` again."},
     {"api":"crew.project","event":"crew.project","scope":"crew.read","payload":{"ref":"crew-project"},"docs":"A project of the crew was made or changed; whole (`docs/crew.md`)."},

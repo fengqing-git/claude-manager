@@ -8,7 +8,6 @@ mod app_store;
 pub mod auth;
 mod avatar;
 mod backup;
-mod browser;
 mod chat;
 mod chat_host;
 mod children;
@@ -97,9 +96,7 @@ use tokio_util::task::TaskTracker;
 
 pub use auth::{Intervals, Membership, MonitoringIntervals, ServerConfig, SigningKeys};
 pub use logging::{LogFeed, LoggingError, LoggingGuard};
-pub use options::{
-    AppOpener, Endpoints, GuestBrowserChoice, Options, RuntimeChoice, ShortcutOptions, Timing,
-};
+pub use options::{AppOpener, Endpoints, Options, RuntimeChoice, ShortcutOptions, Timing};
 pub use releases::{ReleaseConfig, ReleaseConfigError};
 #[cfg(all(feature = "fake", unix))]
 pub use runtime::SCRIPTED_CLAUDE;
@@ -177,7 +174,6 @@ pub async fn serve(
         shortcuts: shortcut_options,
         endpoints,
         open_app,
-        guest_browser: guest_browser_choice,
     } = options;
     tracing::info!(
         profile = %paths.profile(),
@@ -278,14 +274,7 @@ pub async fn serve(
     ));
     let engine_places = Arc::<engines::Places>::default();
     let unverified = engines::Unverified::new(store.clone(), unverified);
-    // Google Chrome in Linux is the accounts' browser for whoever has the team browser; the
-    // accounts start with the switch as it was last heard.
-    let guest_browser = guest_browser::GuestBrowser::new(
-        events.clone(),
-        Arc::clone(&logins),
-        guest_browser_choice,
-        *auth.team_browser().borrow(),
-    );
+    let guest_browser = guest_browser::GuestBrowser::new(events.clone(), Arc::clone(&logins));
     mcp.bind_guest_browser(Arc::clone(&guest_browser));
     let services = Services {
         paths: paths.clone(),
@@ -310,7 +299,6 @@ pub async fn serve(
     if runtime_kind == RuntimeKind::Real {
         mcp.warm_up();
     }
-    let (stopped_on_its_own, linux_stops) = tokio::sync::mpsc::unbounded_channel();
     let registry = InstanceRegistry::new(ActorContext {
         events: events.clone(),
         auth: Arc::clone(&auth),
@@ -319,7 +307,6 @@ pub async fn serve(
         idle_unit: timing.idle_unit,
         stop_timeout: timing.stop_timeout,
         lifecycle: tokio::sync::RwLock::default(),
-        stopped_on_its_own,
         desktop: guest_browser.desktop().clone(),
     });
     let mut seen = engines::seen::load(&store).await;
@@ -362,8 +349,6 @@ pub async fn serve(
         let daemon = Arc::clone(&daemon);
         let _ = tokio::task::spawn_blocking(move || daemon.feedback.clear_leftovers()).await;
     }
-    #[cfg(target_os = "macos")]
-    daemon.browsers.retry_encryption_cleanup();
     crew::take_over(&daemon).await;
     daemon.team.load_quota().await;
     remote::accounts::follow(&daemon);
@@ -379,14 +364,12 @@ pub async fn serve(
     shortcuts::repair_at_startup(&daemon).await;
     ssh_access::repair_at_startup(&daemon).await;
     ssh_access::follow(&daemon);
-    browser::follow(&daemon);
-    browser::close_after_linux_stops(&daemon, linux_stops);
+    guest_browser::follow_logins(&daemon);
     sharing::sync(&daemon).await;
     sharing::follow(&daemon, timing.folder_recheck);
     port_forward::follow(&daemon);
     guard::follow(&daemon);
     auth::follow(&daemon);
-    guest_browser::follow(&daemon);
     engines::seen::follow(&daemon);
     monitoring::follow(&daemon);
     update::follow(&daemon);
@@ -439,9 +422,6 @@ async fn stop(
         leads.stop_all().await;
     }
     daemon.crew.shutdown().await;
-    if let Err(error) = daemon.browsers.shutdown().await {
-        tracing::error!(code = %error.code, "could not close account browsers");
-    }
     daemon.ports.shutdown().await;
     daemon.team.shutdown();
     daemon.ssh_servers.shutdown();

@@ -171,8 +171,7 @@ async fn save(daemon: &Daemon) -> bool {
     saved.is_ok()
 }
 
-/// Stops a blocked copy that runs, and closes its browser, as signing out does; its
-/// sessions and the App are told why.
+/// Stops a blocked copy that runs, as signing out does; its sessions and the App are told why.
 async fn stop_blocked(daemon: &Daemon, id: InstanceId) {
     let lock = daemon.instance_update_lock(id);
     let _guard = lock.lock().await;
@@ -180,8 +179,7 @@ async fn stop_blocked(daemon: &Daemon, id: InstanceId) {
         return;
     };
     let is_running = handle.with_status(|status| status.state.is_active());
-    let is_browsing = daemon.browsers.is_active(id).await;
-    if !daemon.auth.copies().is_blocked(id) || !(is_running || is_browsing) {
+    if !daemon.auth.copies().is_blocked(id) || !is_running {
         return;
     }
     tracing::warn!(instance = %id, "stopping an imported copy that holds a company-managed Claude seat this user may not copy");
@@ -191,13 +189,6 @@ async fn stop_blocked(daemon: &Daemon, id: InstanceId) {
         ErrorCode::AccountCopyRestricted.as_str().to_owned(),
     );
     daemon.events.publish(Event::Notice(notice));
-    if let Err(error) = daemon
-        .browsers
-        .close(id, crate::browser::CloseCause::AccessEnded)
-        .await
-    {
-        tracing::warn!(instance = %id, code = %error.code, "could not close a blocked copy's browser");
-    }
     if let Err(error) = handle.stop_because(false, NoticeCode::AccessEnded).await {
         tracing::warn!(instance = %id, code = %error.code, "could not stop a blocked copy");
     }

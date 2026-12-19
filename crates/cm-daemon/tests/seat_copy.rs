@@ -316,7 +316,6 @@ async fn an_old_copy_holding_a_listed_seat_stops_at_its_first_boot_until_allowed
 async fn a_copy_naming_a_listed_seat_is_refused_but_a_delivered_one_is_not() {
     let _archives = ARCHIVES.lock().await;
     let files = tempfile::tempdir().unwrap();
-    // Each from an account of its own: a computer takes a browser fingerprint once.
     let path = old_copy(files.path(), "Portable").await;
     stamp(&path, " Seat@Example.com");
     let older = old_copy(files.path(), "Older").await;

@@ -94,7 +94,7 @@ daemon 回覆其中一種：
 
 | 事件 | `data` |
 |---|---|
-| `snapshot` | `{system, instances[], proxies[], folders[], preferences, components[], logins[], browsers[], desktopWanted[], guestBrowser}`（見「元件」、「登入」與 `docs/browser.md`；`desktopWanted` 是還在等 App 開啟的 `{instance, app}`，事件在 App 啟動途中會漏掉，所以快照也帶；`guestBrowser` 同 `browser.guest` 的 `isActive`，舊版 daemon 沒有時當成 `false`） |
+| `snapshot` | `{system, instances[], proxies[], folders[], preferences, components[], logins[], browsers[], desktopWanted[], guestBrowser}`（見「元件」、「登入」與 `docs/browser.md`；`browsers` 一律是空表；`desktopWanted` 是還在等 App 開啟的 `{instance, app}`，事件在 App 啟動途中會漏掉，所以快照也帶；`guestBrowser` 同 `browser.guest` 的 `isActive`，macOS 與 Windows 上恆為 `true`，舊版 daemon 沒有時當成 `false`） |
 | `instance.changed` | `InstanceView`：`{instance, status, proxyHidden?, managed?}`（建立或修改設定後；後兩個欄位見下方「隱藏的代理伺服器」） |
 | `instance.removed` | `{id}` |
 | `instance.status` | `{instance, status}`（狀態、開機階段、工作階段數變化） |
@@ -111,7 +111,7 @@ daemon 回覆其中一種：
 | `component.changed` | `ComponentInfo`：安裝、移除，或安裝中的進度（每秒最多 4 則） |
 | `login.requested` | `LoginRequest`：Claude Code 要開啟登入頁面 |
 | `login.finished` | `{requestId, instance, outcome}`：這個登入要求已結束 |
-| `browser.status` | `BrowserStatus`：帳號瀏覽器狀態、無法啟動的原因與指紋演算法版本 |
+| `browser.status` | `BrowserStatus`：留在協定裡，不再送出（這台電腦不執行帳號的瀏覽器） |
 | `notice` | `{code, instance?, params}`，`code` 見下方 |
 | `auth.changed` | `AuthStatus`：登入或登出、連不連得上伺服器、個人資料或公告變了，見 `docs/membership.md` |
 | `update.changed` | `UpdateStatus`：檢查中、有新版本、下載進度（每秒最多 4 則）、已就緒、失敗，或最低版本變了，見 `docs/release.md` |
@@ -130,14 +130,14 @@ daemon 回覆其中一種：
 | `remote.pairing` | `PairingView`：加入手機的進度變了，之後緊接著帶同一份配對的 `remote.changed`，見下方「手機遙控」。不屬於任何帳號 |
 | `chat.listChanged` | `ChatListChanged`：`{entry}`，一段 daemon 執行中的對話在列表上的整筆資料（`chat.list` 的 `live`）變了：變成需要你時立刻送，其他每段每秒最多一則，見下方「daemon 執行的對話」。`recent` 照舊看 `conversations.indexChanged`。屬於對話的帳號 |
 | `chat.tasks` | `ChatRunningTasks`：`{chat, tasks}`，一段 daemon 執行中的對話現在在跑的子代理與背景任務，整份（`DesktopRunningTask`，最舊的在前）。有任務開始或結束時立刻送，只有最新的一步或模型變了時每段每 2 秒最多一則（`RUNNING_TASKS_EVERY`）；一個都沒跑過的對話不送，跑過的在全部結束、`/clear` 接班或對話不再執行時補送一則空的。見下方「daemon 執行的對話」的「側邊欄的任務」。屬於對話的帳號 |
-| `desktop.wanted` | `{instance, app, fromGuest?}`：有網頁等著開在帳號的 Google Chrome（`app` 為 `chrome`，只在團隊瀏覽器開著時），App 開啟或帶出它。`fromGuest: true`（沒有時省略）表示只有 Linux 裡的程式要開、不是使用者：App 不自己開，改跳通知讓使用者按「開啟 Chrome」（`docs/browser.md`〈團隊瀏覽器〉的焦點）；快照的 `desktopWanted` 也帶這個欄位 |
-| `browser.guest` | `{isActive}`：帳號的瀏覽器換了。`true` 是帳號 Linux 裡的 Google Chrome（團隊瀏覽器，`docs/browser.md`），`false` 是這台電腦的帳號瀏覽器。結果有變才送：伺服器上的開關改了（daemon 每 5 分鐘讀一次），或登入、登出、換人登入；之後連上的用戶端看快照的 `guestBrowser`。不屬於任何帳號 |
+| `desktop.wanted` | `{instance, app, fromGuest?}`：有網頁等著開在帳號的 Google Chrome（`app` 為 `chrome`），App 開啟或帶出它。`fromGuest: true`（沒有時省略）表示只有 Linux 裡的程式要開、不是使用者：App 不自己開，改跳通知讓使用者按「開啟 Chrome」（焦點見 `docs/browser.md`）；快照的 `desktopWanted` 也帶這個欄位 |
+| `browser.guest` | `{isActive}`：留在協定裡，不再送出：帳號的瀏覽器一律是帳號 Linux 裡的 Google Chrome（`docs/browser.md`），不會換；快照的 `guestBrowser` 在 macOS 與 Windows 上恆為 `true`。不屬於任何帳號 |
 | `plugin.windowsChanged` | `PluginWindows`：插件想開著的視窗變了，帶整份清單，只有 App 的殼用，見下方「插件開的視窗」。不屬於任何帳號 |
 | `voice.partial` | `VoicePartial`：`{session, text, isFinal}`，語音輸入到目前為止辨識出的完整文字（不是增量）；最後一包的結果 `isFinal: true`。見 [voice-input.md](voice-input.md)。不屬於任何帳號 |
 | `voice.polishing` | `VoicePolishing`：`{session, text}`，潤色到目前的全文，每秒最多約 10 則；只有 `voice.finish` 送，`voice.polish` 不送。不屬於任何帳號 |
 | `daemon.stopping` | 無 |
 
-`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
+`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及 `browser_memory_warning`、`browser_memory_page_stopped`、`browser_memory_closed`（留在協定裡，不再送出），和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
 
 - 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
@@ -192,10 +192,10 @@ daemon 回覆其中一種：
 | `instance.quota` | `{instance}` | `InstanceQuota` | 帳號的 5 小時與每週額度：`{fiveHour, weekly, readAt}`，每個視窗是 `{percent, resetsAt}`（`percent` 0–100，已到上限算 100）。讀數來自帳號裡的 Claude Code 工作時自己回報的額度（對話分頁、協作成員、被監控的席位都算），每個視窗取目前最滿的一筆；`weekly` 是所有模型共用的那個，只限某個模型的不算。從沒讀到、或讀到之後已經重置的視窗是 `null`（三項都可能是 `null`），不是錯誤；為了讀額度不會啟動帳號，也不會呼叫 Claude |
 | `instructions.get` | `{instance}` | `ClaudeInstructions` | 帳號 Linux 裡的 `~/.claude/CLAUDE.md`：`{path, content, revision, maxBytes}`；沒有檔案時 `content` 為空字串、`revision` 為 `null`。Linux 沒在執行時回 `instance_not_running`，不會啟動它 |
 | `instructions.set` | `{instance, content, revision}` | `ClaudeInstructions` | 以客體使用者身分寫回，見下方「CLAUDE.md」 |
-| `browser.open` | `{instance: UUID, url?}` | `BrowserStatus` | 預設 Claude 首頁；不啟動 Linux；安全檢查未過時回傳 `blocked`，詳見 `docs/browser.md` |
-| `browser.close` | `{instance}` | `BrowserStatus` | 關閉程序，保留瀏覽資料 |
-| `browser.status` | `{instance}` | `BrowserStatus` | 與 `browser.status` 事件及 `snapshot.browsers` 同一份狀態 |
-| `browser.claudeExtension` | `{instance}` | `{instance, isInstalled}` | 帳號瀏覽器的 profile 裡是否裝了 Claude 擴充功能；只讀磁碟，不開瀏覽器，見 `docs/browser.md`〈Claude 擴充功能〉 |
+| `browser.open` | `{instance: UUID, url?}` | `BrowserStatus` | 開在帳號 Linux 裡的 Google Chrome，一律回 `stopped`：Chrome 還沒開時網址先排隊，送 `desktop.wanted`；`url` 只收不含帳密的 http(s)，其他回 `invalid_request`。詳見 `docs/browser.md` |
+| `browser.close` | `{instance}` | `BrowserStatus` | 這台電腦不執行帳號的瀏覽器：什麼都不做，一律回 `stopped` |
+| `browser.status` | `{instance}` | `BrowserStatus` | 一律回 `stopped` |
+| `browser.claudeExtension` | `{instance}` | `{instance, isInstalled}` | 一律 `isInstalled: false` |
 | `claude.launchOptions` | 無 | `ClaudeLaunchOption[]` | daemon 認得的 Claude 啟動參數，見下方「Claude 啟動參數」 |
 | `proxy.list` | 無 | `Proxy[]` | 不含隱藏的代理伺服器（`snapshot.proxies` 與 `proxy.changed` 也一樣）。`Proxy` 有 `protocol`（`socks5` 等）與不含機密的簡述 `detail`，見 [proxies.md](proxies.md) |
 | `proxy.parseLink` | `{link}` | `ProxyLinkPreview` | 只解析、不儲存：`{protocol, host, port, detail, name?, hasCredentials}`。看不懂或 Xray-core 做不到的連結回 `proxy_link_invalid` |
@@ -235,7 +235,7 @@ daemon 回覆其中一種：
 | `components.remove` | `{id}` | `ComponentInfo` | 安裝中，或有帳號正在等待、複製映像時回 `busy` |
 | `engine.authorize` | `{instance, engine, isSso?}` | `EngineAuthorization` | 把 Claude Code 登入到引擎的帳號（`docs/engines.md`〈授權〉）；只有 App 的視窗，需要時啟動 Linux，進度在 `engine.authorization` |
 | `engine.submitCode` | `{id, code}` | `EngineAuthorization` | 頁面的驗證碼，交給 Claude Code |
-| `engine.openPage` | `{id}` | `BrowserStatus` | 在帳號瀏覽器再開一次授權頁 |
+| `engine.openPage` | `{id}` | `BrowserStatus` | 在帳號的 Google Chrome 再開一次授權頁 |
 | `engine.cancel` | `{id}` | `null` | 放棄；已結束的不變 |
 | `engine.refresh` | `{instance}` | `ClaudeEngines` | 現在重新讀兩個登入；沒在執行回 `instance_not_running` |
 | `engine.signOut` | `{instance, engine}` | `ClaudeEngines` | `claude auth logout`；不動桌面版 |
@@ -344,7 +344,7 @@ daemon 回覆其中一種：
 | `chat.watch` | `WatchChat` `{chat, epoch?, after?, viewer}` | `ChatWatching` `{viewer}` | 串流方法：一個視窗位置成為一段對話的檢視者，先快照或漏掉的事件，再即時，見下方 |
 | `logs.tail` | `{lines, follow}` | `{}` | 串流方法，見下方 |
 | `ssh.connect` | `{instance}` | `{}` | 串流方法：連到帳號 Linux 裡 SSH 伺服器的位元組串流，見下方 |
-| `desktop.open` | `{instance, app?}` | `{}` | 串流方法：帳號 Linux 裡的 Claude Desktop（或團隊瀏覽器的 Google Chrome），需要時先開機與安裝，之後是它視窗的位元組，見下方 |
+| `desktop.open` | `{instance, app?}` | `{}` | 串流方法：帳號 Linux 裡的 Claude Desktop（或帳號的 Google Chrome），需要時先開機與安裝，之後是它視窗的位元組，見下方 |
 | `sshServer.terminal` | `{server, tty}` | `{}` | 串流方法：在登記的 SSH 伺服器開登入 shell（PTY），見下方 |
 
 ### CLI 的 `--json`
@@ -635,7 +635,7 @@ daemon 回覆其中一種：
 
 - 一次只跑一個帳號副本作業（匯出、檢查、匯入或公司交付的匯入），其他的回 `busy`。
 - 用戶端斷線不會中止作業；`operation` 是用戶端取的名字（1–64 個英數字、`-` 或 `_`），用來對應 `account.archive.progress`，也是 `account.archive.cancel` 的對象。沒有 `operation` 時不送進度，也不能取消。
-- `withoutBrowser: true` 時副本不含瀏覽器資料（登入、Cookie、網站資料），保留指紋；只在使用者明確選擇時送出，見下方的 `browser_core_damaged`。
+- `withoutBrowser` 留在協定裡，daemon 不理會：帳號 Google Chrome 的資料在 Linux 磁碟裡，跟著副本走。
 - 取消：匯出在任何階段都會停下並刪掉暫存檔，原本的帳號不受影響；檢查立刻停止；匯入在開始加入帳號之前可以停止，之後會做完。
 
 `account.archive.progress` 的 `stage`，依序：
@@ -644,14 +644,13 @@ daemon 回覆其中一種：
 |---|---|---|
 | 匯出 | `preparing` | 0 |
 | | `linuxCopy`、`linuxCheck`（帳號有 Linux 磁碟時） | 隔離的整理用 Linux 回報的資料量；回報前為 0 |
-| | `browser`（帳號有瀏覽器資料、且沒有 `withoutBrowser` 時） | 0 |
 | | `scanning` | 帳號檔案的邏輯大小（含磁碟裡的空洞） |
 | | `writing` | 要加密寫入的資料量 |
 | | `verifying` | 原本的 Linux 磁碟資料量 |
 | 檢查 | `reading` | 副本檔的大小 |
-| 匯入 | `extracting`、`browser`（副本有瀏覽器資料時）、`finishing` | 副本檔的大小；後兩個為 0 |
+| 匯入 | `extracting`、`finishing` | 副本檔的大小；`finishing` 為 0 |
 
-`stages` 是這個作業會經過的所有階段，執行中可能變長（例如知道帳號有 Linux 磁碟後）。`done` 不超過 `total`；`total` 為 0 時進度未知。
+`stages` 是這個作業會經過的所有階段，執行中可能變長（例如知道帳號有 Linux 磁碟後）。`done` 不超過 `total`；`total` 為 0 時進度未知。`browser` 留在協定裡（到 v0.1.62 為止的版本處理瀏覽器資料時用），現在不會出現。
 
 匯出與匯入的錯誤（訊息不含路徑；`path` 參數是使用者選的位置）：
 
@@ -663,10 +662,10 @@ daemon 回覆其中一種：
 | `not_found` | `reason: archive_file`、`path`、`reference`（檔名） | 要檢查或匯入的副本檔不見了 |
 | `file_name_invalid` | 無 | 檔名或路徑太長，或含有磁碟不接受的字元 |
 | `file_too_large` | 無 | 磁碟格式（例如 FAT32）放不下這麼大的單一檔案 |
-| `file_in_use` | `item`（`linux_disk`、`account_files`、`browser_profile`、`archive_file`、`workspace`） | 其他程式（防毒掃描、備份工具、剛停止的 Linux）占用檔案；Windows 上先重試幾秒 |
+| `file_in_use` | `item`（`linux_disk`、`account_files`、`archive_file`、`workspace`） | 其他程式（防毒掃描、備份工具、剛停止的 Linux）占用檔案；Windows 上先重試幾秒 |
 | `account_archive_source_changed` | 無 | 帳號的檔案在複製期間被改動、縮短或消失 |
 | `account_archive_unsupported` | 可能有 `reason: linux_disk_damaged` | 有 `reason` 時：帳號 Linux 的檔案系統自己記錄了錯誤，或 e2fsck 在其中找到錯誤；沒有時：磁碟格式不支援、重播 journal 的空間不足或無法重播，或無法建立不含對話的副本。Linux 被強制關機、沒來得及卸載檔案系統不算，會自動處理 |
-| `browser_core_damaged` | `reason: browser_core` | 這個安裝的瀏覽器檔案不完整或沒通過檢查，無法轉換瀏覽器資料；重新安裝，或選擇不含瀏覽器資料匯出 |
+| `browser_core_damaged` | `reason: browser_core` | 留在協定裡（到 v0.1.62 為止的版本無法轉換瀏覽器資料時回），現在不會出現 |
 | `cancelled` | 無 | 用 `account.archive.cancel` 停止，或 daemon 正在結束 |
 | `internal` | 無 | 其他無法歸類的失敗；訊息只寫出在做什麼與作業系統的錯誤代碼，完整原因寫進 daemon 的記錄 |
 
@@ -699,7 +698,7 @@ daemon 回覆其中一種：
 - 帳號沒有代理伺服器時，啟動在任何事之前（包括下載基底映像）就以 `proxy_not_set`（`account`）失敗：不啟動 helper。沒有任何「佔位」代理：帳號的網路閘道在載入代理伺服器之前沒有任何出口。
 - 代理伺服器連不上或拒絕帳密時，啟動直接失敗（`proxy_unreachable`、`proxy_timeout`、`proxy_auth_failed`），不會開機。代理伺服器有回應、只是拒絕了試連的目的地，或 8 秒內沒有回答，仍照常啟動。
 
-- `running` 之後，Linux 裡第一次安裝 Claude Code 的進度放在 `InstanceStatus.setup`：`{"kind":"pending"}`、`{"kind":"running","step":"system"|"packages"|"claudeCode"}`、`{"kind":"done"}`、`{"kind":"failed","error":{…}}`。沒有 `browser` 步驟：團隊瀏覽器的 Google Chrome 在 `done` 之後才在背景安裝（`docs/instance.md`〈首次佈建〉）。失敗時另外送一次 `notice`（`setup_failed`）；代理伺服器恢復或開啟 `claude` 工作階段時會自動重試。只有 Linux 在執行時才有這個欄位。
+- `running` 之後，Linux 裡第一次安裝 Claude Code 的進度放在 `InstanceStatus.setup`：`{"kind":"pending"}`、`{"kind":"running","step":"system"|"packages"|"claudeCode"}`、`{"kind":"done"}`、`{"kind":"failed","error":{…}}`。沒有 `browser` 步驟：帳號的 Google Chrome 在 `done` 之後才在背景安裝（`docs/instance.md`〈首次佈建〉）。失敗時另外送一次 `notice`（`setup_failed`）；代理伺服器恢復或開啟 `claude` 工作階段時會自動重試。只有 Linux 在執行時才有這個欄位。
   - `claudeCode` 步驟在安裝程式執行後多一個 `progress`：`{"attempt":2,"bytes":44040192,"bytesPerSecond":1258291,"retryInSeconds":7}`。`packages` 步驟只在 App 內附的套件無法使用、改從 Debian 下載時才有 `progress`（`attempt` 固定 1）。知道下載的完整大小時另有 `done`／`total`（bytes，上限 `u32::MAX`）：Claude Code 是安裝程式要下載的檔案（依版本的 manifest）與它目前的大小，`packages` 是 `apt-get install` 要下載的總量與 apt 回報的進度；`apt-get update` 期間沒有。`attempt` 是第幾次嘗試；`bytes` 是這次嘗試 Linux 收到的位元組（上限 `u32::MAX`）；`bytesPerSecond` 是最近幾秒的平均。下載停滯或安裝程式失敗、等待重試時，`bytesPerSecond` 為 0，`retryInSeconds` 是距離下一次嘗試的秒數，每秒更新一次（介面可顯示「下載停滯，N 秒後重試」）；沒在等待時沒有這個欄位。
   - 換步驟立刻送出；只有進度改變時，同一個帳號每秒最多一則 `instance.status`。
   - 模擬執行環境也一樣：第一次啟動後依 `pending`、`system`、`packages`、`claudeCode`（附模擬的下載進度）、`done` 送出，每步約 25 個模擬開機步驟（開發時約 2.5 秒）；`claude` 工作階段等到 `done` 才開始，等待時同樣收到 `{"progress":{"phase":"firstTimeSetup"}}`；shell 不等。安裝完成後的啟動直接是 `done`。
@@ -746,7 +745,7 @@ daemon 回覆其中一種：
 
 #### 代理伺服器變更
 
-帳號的 Linux 經帳號的網路閘道連外，代理伺服器的變更由閘道直接套用（原生瀏覽器的處理見 `docs/browser.md`）：
+帳號的 Linux 經帳號的網路閘道連外，代理伺服器的變更由閘道直接套用：
 
 - `proxy.update` 改了主機、連接埠、帳密或連結，或 `instance.update` 換了 `proxyId`：執行中的帳號立刻改用新設定。經舊代理的連線全部中斷（guest 收到 RST），DNS 快取清空，健康度從 `unknown` 重新開始，不需要重新啟動。停止中的帳號在下次啟動時讀取。
 - 改名等不影響連線的變更不會中斷連線。
@@ -764,7 +763,7 @@ daemon 回覆其中一種：
 
 #### 區網存取
 
-`Instance.lanAccess`（預設 `false`）開啟時，帳號的 Linux 與帳號瀏覽器可以從這台電腦直接連到私有位址（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`100.64.0.0/10`）：Linux 可用 TCP、UDP 與 ping，瀏覽器是一般網頁連線，對方看到的是這台電腦的區網 IP；連到網際網路仍只經過帳號的代理伺服器。閘道的處理方式見 `docs/netstack.md`，瀏覽器的部分見 `docs/browser.md`〈區網〉。
+`Instance.lanAccess`（預設 `false`）開啟時，帳號的 Linux（含帳號的 Google Chrome）可以從這台電腦直接連到私有位址（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`100.64.0.0/10`）：可用 TCP、UDP 與 ping，對方看到的是這台電腦的區網 IP；連到網際網路仍只經過帳號的代理伺服器。閘道的處理方式見 `docs/netstack.md`。
 
 - `instance.update` 的 `patch.lanAccess`：寫進資料庫後立刻套用到帳號的網路閘道，Linux 不必重新啟動，`pendingRestart` 不變；Linux 沒在執行時同樣立刻生效，下次啟動沿用。關閉時，這個帳號經區網的連線全部中斷。值沒有改變時什麼都不做。
 - 新帳號一律關閉：`instance.create` 沒有這個欄位。
@@ -773,7 +772,6 @@ daemon 回覆其中一種：
 - 閘道的開關改變時，daemon 的 log 記一行 info，只有帳號 id 與開或關。
 - CLI：`cm edit <帳號> --lan-access on`，關閉時改為 `off`；`cm create` 沒有這個參數。
 - 區網直接交換的位元組不算進 `instance.traffic`（那是經代理的流量）。
-- 帳號瀏覽器同樣立刻生效，不必重開：開啟後新的連線就能到區網；關閉時瀏覽器的區網連線一起中斷，之後連區網位址會看到說明頁。
 
 #### Claude 啟動參數
 
@@ -783,7 +781,7 @@ daemon 回覆其中一種：
 
 | `id` | 加上 | 視為已自行決定 | `-p` | 說明 |
 |---|---|---|---|---|
-| `chrome` | `--chrome` | `--chrome`、`--no-chrome` | 加 | 讓 Claude 經帳號瀏覽器裡的 Claude 擴充功能操作網頁 |
+| `chrome` | `--chrome` | `--chrome`、`--no-chrome` | 加 | 讓 Claude 經瀏覽器裡的 Claude 擴充功能操作網頁 |
 | `skip-permissions` | `--dangerously-skip-permissions`，並在 `--settings` 加 `skipDangerousModePermissionPrompt: true` | `--dangerously-skip-permissions`、`--allow-dangerously-skip-permissions`、`--permission-mode` | 加 | 在帳號的 Linux 裡執行指令、改檔都不再詢問；App 開啟時已先確認，所以不再顯示 CLI 自己的警告畫面 |
 | `code-mode` | 環境變數 `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`（實驗性） | 無 | 不加 | [Code Mode](https://code.claude.com/docs/en/code-mode)：Claude 寫 JavaScript 把多個工具呼叫串在一步裡執行，長指令跑著時也能回話。見下方「Code Mode」 |
 | `fullscreen` | 環境變數 `CLAUDE_CODE_NO_FLICKER=1`；只給終端機裡的 `claudeN`／`cm claude`（`isForApp: false`） | 無 | 不加 | [全螢幕介面](https://code.claude.com/docs/en/fullscreen)：Claude Code 畫在終端機的備用畫面上。新帳號預設開啟。見下方「全螢幕介面」 |
@@ -902,7 +900,7 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 
 ### 登入（同帳號瀏覽器）
 
-**團隊瀏覽器開著時**（帳號瀏覽器是 Linux 裡的 Google Chrome，見 `docs/browser.md`）：下面第 2 步不換 `redirect_uri`，Claude Code 在 Linux 裡的 `localhost` 回呼直接完成登入；`browser.open` 一律開在 Chrome，不啟動主機瀏覽器，`browser.status` 回報 `stopped`。Linux 裡沒有終端機的程式要開網頁時，`cm-mcp open-url` 經 hub 送一行 `{"browse": url}`（Linux 不可信：只接受 http(s) 與 `claude://`，有速率限制，查詢字串不進記錄）。其餘步驟與下面相同。
+帳號的瀏覽器是 Linux 裡的 Google Chrome（見 `docs/browser.md`）：`browser.open` 一律開在 Chrome，`browser.status` 回報 `stopped`。Linux 裡已經有 Chrome 時，下面第 2 步不換 `redirect_uri`，Claude Code 在 Linux 裡的 `localhost` 回呼直接完成登入；還沒有 Chrome（未裝好或裝不起來）時才換，改給手動驗證碼。Linux 裡沒有終端機的程式要開網頁時，`cm-mcp open-url` 經 hub 送一行 `{"browse": url}`（Linux 不可信：只接受 http(s) 與 `claude://`，有速率限制，查詢字串不進記錄）。
 
 1. Linux 裡的 Claude Code 要開啟瀏覽器時，終端輸出中的 OSC 7701 序列在送到任何終端之前就被攔截並移除（見 `docs/vm.md`）。
 2. 查詢字串裡的 `redirect_uri` 指向 Claude Code 在 Linux 裡的監聽（`http://localhost:<port>/…` 或 `http://127.0.0.1:<port>/…`，沒有帳密）時，把它的值換成 Claude Code 手動登入用的 `https://platform.claude.com/oauth/code/callback`（以 `application/x-www-form-urlencoded` 編碼）。其他參數連同編碼與順序原封不動，換完就是 Claude Code 自己印出的手動登入網址；沒有這種 `redirect_uri` 時網址不變。
@@ -913,8 +911,8 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 {"event":"login.requested","data":{"requestId":"0192…","instance":"0192…","url":"https://claude.com/cai/oauth/authorize?…&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&…","createdAt":"2026-10-14T10:00:00Z"}}
 ```
 
-5. daemon 將 `url` 交給同帳號的 `browser.open`，不啟動另一個 VM、不自動複製網址或改開系統瀏覽器。瀏覽器未就緒時保留要求並顯示原因，介面可重試同帳號網址；成功登入後，頁面顯示的代碼仍貼回 Claude Code 的終端機。各平台的實機驗證狀態見 `docs/browser.md`。daemon 不經手代碼，也不知道登入何時完成：產生新的要求後，每 2 秒讀一次登入的帳號，讀到或 10 分鐘後停止；`claude` 工作階段結束時也會再讀一次 `signedInAs`。
-6. 要求在以下情況結束並送出 `login.finished`：同帳號瀏覽器成功開啟或 `login.dismiss`（`dismissed`）、發出要求的工作階段結束或超過 15 分鐘（`expired`）。`dismissed` 只表示頁面已開啟或要求已放棄，不能當成登入成功。每個帳號最多保留最新的 4 個要求（全部最多 16 個），擠掉的以 `expired` 結束。已結束的要求再 `login.dismiss` 一次不算錯誤；不認得的要求回 `not_found`。
+5. daemon 將 `url` 交給同帳號的 `browser.open`，開在帳號的 Chrome（Chrome 還沒開時先排隊，送 `desktop.wanted`），不啟動另一個 VM、不自動複製網址或改開系統瀏覽器。換成手動驗證碼的網址登入後，頁面顯示的代碼仍貼回 Claude Code 的終端機。daemon 不經手代碼，也不知道登入何時完成：產生新的要求後，每 2 秒讀一次登入的帳號，讀到或 10 分鐘後停止；`claude` 工作階段結束時也會再讀一次 `signedInAs`。
+6. 要求在以下情況結束並送出 `login.finished`：交給帳號的 Chrome（手動驗證碼的除外，它留著，可拷貝到任何瀏覽器開啟）或 `login.dismiss`（`dismissed`）、發出要求的工作階段結束或超過 15 分鐘（`expired`）。`dismissed` 只表示頁面已交給 Chrome 或要求已放棄，不能當成登入成功。每個帳號最多保留最新的 4 個要求（全部最多 16 個），擠掉的以 `expired` 結束。已結束的要求再 `login.dismiss` 一次不算錯誤；不認得的要求回 `not_found`。
 7. log 只記網址的主機與路徑，從不記查詢字串、state 或登入的 email。
 
 ### Git 防護
@@ -1526,14 +1524,13 @@ DATA / STDERR 框架                                  即時輸出
 
 ### `desktop.open`
 
-帳號 Linux 裡 Anthropic 官方的 Linux 版 Claude Desktop，或 `app: "chrome"` 時的 Google Chrome（設計與兩端的格式見 `docs/claude-desktop.md`）。以下的指令與安裝說明以 Claude Desktop 為準；Chrome 執行 `/usr/local/libexec/cm/cm-chrome-session`，同樣先在 stdin 第一行收到帳號的鑰匙圈密碼（同一把，下方「鑰匙圈密碼」），缺少時先安裝，開啟時從不找新版（每天的更新在背景，`docs/browser.md`〈團隊瀏覽器〉）；`desktopInstalling` 同樣回報下載進度，`desktopOpenUri` 帶的是要開的 http(s) 網頁，殼轉成 `ToGuest` 的 `open_page`。`desktopOpenUri` 的 `fromGuest: true`（沒有時省略）表示是 Linux 裡的程式要開的，不是使用者：殼不得因此帶出 App 或讓視窗取得焦點。Claude Desktop 的串流也會收到帶 `fromGuest` 的 `claude://`（Linux 裡的程式或 Chrome 交回的登入，見 `docs/claude-desktop.md`〈Google／公司帳號登入的回程〉），殼照樣轉給 Claude Desktop，但不帶到前面，另用一組額度。daemon 開機、需要時安裝，再開一條 exec channel 執行 `/usr/local/libexec/cm/cm-desktop-session`，之後把顯示程式的位元組（`cm-desktop-wire`）原樣轉送，不解析。
+帳號 Linux 裡 Anthropic 官方的 Linux 版 Claude Desktop，或 `app: "chrome"` 時的 Google Chrome（設計與兩端的格式見 `docs/claude-desktop.md`）。以下的指令與安裝說明以 Claude Desktop 為準；Chrome 執行 `/usr/local/libexec/cm/cm-chrome-session`，同樣先在 stdin 第一行收到帳號的鑰匙圈密碼（同一把，下方「鑰匙圈密碼」），缺少時先安裝，開啟時從不找新版（每天的更新在背景，`docs/browser.md`）；`desktopInstalling` 同樣回報下載進度，`desktopOpenUri` 帶的是要開的 http(s) 網頁，殼轉成 `ToGuest` 的 `open_page`。`desktopOpenUri` 的 `fromGuest: true`（沒有時省略）表示是 Linux 裡的程式要開的，不是使用者：殼不得因此帶出 App 或讓視窗取得焦點。Claude Desktop 的串流也會收到帶 `fromGuest` 的 `claude://`（Linux 裡的程式或 Chrome 交回的登入，見 `docs/claude-desktop.md`〈Google／公司帳號登入的回程〉），殼照樣轉給 Claude Desktop，但不帶到前面，另用一組額度。daemon 開機、需要時安裝，再開一條 exec channel 執行 `/usr/local/libexec/cm/cm-desktop-session`，之後把顯示程式的位元組（`cm-desktop-wire`）原樣轉送，不解析。
 
-- 參數 `{instance, app?}`，不接受其他欄位。`app` 是 `claude`（沒給時；開 Claude Desktop 的要求不寫這個鍵，舊版 daemon 照樣收）或 `chrome`（帳號 Linux 裡的 Google Chrome，團隊瀏覽器開著時帳號的瀏覽器；macOS 與 Windows）。依序檢查，失敗時以一般錯誤回應並關閉連線：
+- 參數 `{instance, app?}`，不接受其他欄位。`app` 是 `claude`（沒給時；開 Claude Desktop 的要求不寫這個鍵，舊版 daemon 照樣收）或 `chrome`（帳號 Linux 裡的 Google Chrome，帳號的瀏覽器；macOS 與 Windows）。依序檢查，失敗時以一般錯誤回應並關閉連線：
 
   | 錯誤碼 | 情況 |
   |---|---|
   | `not_found`（`reference`） | 沒有這個帳號 |
-  | `invalid_request` | `app` 是 `chrome`，但團隊瀏覽器沒開（帳號的瀏覽器是這台電腦的） |
   | `busy`（`account`） | 這個帳號的 Claude Desktop 已經開著或正在開啟：每個帳號同時只有一條。App 改把已開的視窗帶到前面 |
   | `auth_required`、`update_required` 等 | 帳號沒在執行、而這台電腦目前不能啟動帳號（同 `instance.start`） |
 
@@ -1543,8 +1540,7 @@ DATA / STDERR 框架                                  即時輸出
   {"progress":{"phase":"startingLinux"}}              帳號仍在開機（每換一個階段一則）
   {"desktopInstalling":{"received":5242880,"total":190000000}}   正在安裝或更新 Claude Desktop；total 在 apt 算出下載大小後才有
   {"ready":{}}                                        Claude Desktop 已啟動，之後是 DATA 框架
-  {"desktopOpenUri":{"url":"claude://…"}}              帳號瀏覽器裡的 Google／公司帳號登入交回 Claude Desktop 的連結（見下方「登入的回程」）；殼轉成 ToGuest 的 open_uri
-  {"desktopOpenUri":{"url":"claude://…","fromGuest":true}}   同上，但是 Linux 裡的程式交來的（團隊瀏覽器的 Chrome 交回的登入也是）；不帶到前面
+  {"desktopOpenUri":{"url":"claude://…","fromGuest":true}}   Linux 裡的程式交回 Claude Desktop 的連結（帳號的 Chrome 交回的 Google／公司帳號登入也是）；殼轉成 ToGuest 的 open_uri，不帶到前面；每分鐘最多 5 個，同一個連結 10 秒內只送一次
   DATA 框架                                            顯示程式的 stdout（ToHost 訊息），每個框架最多 32 KiB
   {"exit":{"code":0}}                                 Claude Desktop 的工作階段自己結束了
   {"error":{…}}                                       失敗，之後關閉連線
@@ -1558,7 +1554,6 @@ DATA / STDERR 框架                                  即時輸出
 - 鑰匙圈密碼：Claude Desktop 與 Google Chrome 共用（鑰匙圈裡有 Claude Desktop 的登入，也有 Chrome 的 Cookie 與密碼的金鑰）。每個帳號 32 個隨機 bytes（64 個十六進位字元），第一次開啟其中一個時產生，存在這台電腦的鑰匙圈（`desktop:<帳號 id>`）；只以 stdin 的第一行交給 Linux，不經 argv、環境變數或 log。存著的值不是 64 個十六進位字元時回 `desktop_keyring_failed`，不會換新的（換了就打不開 Linux 裡保存的登入與 Chrome 加密的資料）。刪除帳號與 `system.reset` 會刪掉它。帳號副本帶著它，匯入時存在新帳號 id 底下（`crates/cm-daemon/src/account_archive/README.md`〈Claude Desktop sign-in〉）。
 - **算使用中**：開機、安裝與工作階段期間帳號不會閒置停止。
 - 背壓：Linux 的輸出照用戶端的速度送。用戶端的框架一律持續讀取，所以 Linux 不收輸入時 `close` 也立刻生效；還沒交給 Linux 的輸入排在有上限的佇列裡（見上一條）。顯示程式的 stderr 只以 debug 等級記進 log（每行最多 200 字元、每個工作階段最多 200 行），stdout 從不記錄。log 只記帳號 id 與兩個方向的位元組數。
-- 登入的回程：串流開著時，daemon 經帳號瀏覽器的私有 DevTools 通道看它的分頁（`Target.setDiscoverTargets`、`Target.setAutoAttach` flatten、每個分頁 `Page.enable`；瀏覽器沒開時每 2 秒找一次，串流結束就斷開，不留連線）。只有 https 的 `claude.ai`、`claude.com`（含 `www.`）頁面的最上層 frame 要求前往的 `claude://` 連結（`Page.frameRequestedNavigation`；`window.open` 是 `Page.windowOpen`）才送出 `desktopOpenUri`，只送這個帳號的串流，每分鐘最多 5 個、同一個連結 10 秒內只送一次；log 只記連結 `claude://` 之後的主機名稱。2026-11-25 以 0.1.43 核心實測（`crates/cm-daemon/src/browser/devtools_acceptance_claude_links.rs`）：`location.href`（有無使用者手勢）與連結點擊都出現 `Page.frameRequestedNavigation`（`scriptInitiated`／`anchorClick`，`frameId` 等於分頁的 target id），`window.open` 出現 `Page.windowOpen`；之後核心結束那個分頁的 DevTools 工作階段，分頁還在、網址不變，所以 daemon 隔 2 秒重新 attach；這台 Mac 裝了 Claude.app，但四種情況都沒有啟動它。連結真的交給串流（通過上面的限制）之後，那個分頁就用不到了，Chromium 只會在那裡一直問要不要開啟 Claude：瀏覽器還有別的分頁時以 `Target.closeTarget` 關掉它；它是唯一的分頁時（關掉會讓瀏覽器結束）不關，等重新 attach 後 `Page.navigate` 到 `about:blank`。其他分頁一概不碰，除了監看與這兩個動作，不對瀏覽器做別的事。同一天以 0.1.43 核心實測：`Target.closeTarget` 回 `success: true`、出現 `Target.targetDestroyed`；唯一的分頁重新 attach 後導向 `about:blank` 成功，瀏覽器仍在執行。
 - Mac 上以 `--buttons hidden` 啟動（紅綠燈代替 Linux 版自己的視窗按鈕），Windows 上以 `--buttons default`。
 
 ### `plugin.linkedWindow`

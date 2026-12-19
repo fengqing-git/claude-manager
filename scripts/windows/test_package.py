@@ -13,63 +13,6 @@ PACKAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PACKAGE)
 
 
-# The flags of the core Windows 0.1.35–0.1.38 shipped (manifest 56c96769…).
-PRODUCTION_CORE = {"version": 1, "platform": "windows-x64", "fingerprint_algorithm": 2, "spawn_broker": 0,
-                   "network_ipc": 1, "devtools_ipc": 1, "profile_crypto": 1, "profile_rekey": 1,
-                   "gate_build": False, "local_services_gate": 1, "lan_access": 1}
-
-
-def core_without(*names):
-    return {name: value for name, value in PRODUCTION_CORE.items() if name not in names}
-
-
-class BrowserPackageContract(unittest.TestCase):
-    def core(self, root, metadata):
-        core = root / "core"
-        core.mkdir(exist_ok=True)
-        (core / "chrome.exe").write_bytes(b"fixture")
-        (core / "cm-browser-manifest.json").write_text(json.dumps(metadata))
-        return core
-
-    def test_old_core_is_rejected_before_the_existing_stage_is_changed(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            stage = root / "stage"
-            (stage / "browser").mkdir(parents=True)
-            preserved = stage / "browser/preserved"
-            preserved.write_text("previous candidate")
-            refused = [{"version": 1, "platform": "windows-x64", "gate_build": False, "devtools_ipc": 1,
-                        "fingerprint_algorithm": 2},
-                       {**PRODUCTION_CORE, "gate_build": True}, {**PRODUCTION_CORE, "platform": "macos-arm64"},
-                       {**PRODUCTION_CORE, "fingerprint_algorithm": 1},
-                       {**PRODUCTION_CORE, "fingerprint_algorithm": True}]
-            for name in PACKAGE.BROWSER_FEATURES:
-                refused += [core_without(name), {**PRODUCTION_CORE, name: 0}, {**PRODUCTION_CORE, name: True}]
-            for metadata in refused:
-                core = self.core(root, metadata)
-                with self.assertRaises(ValueError):
-                    PACKAGE.stage_browser(stage, core)
-                self.assertEqual(preserved.read_text(), "previous candidate")
-
-    def test_the_refusal_names_the_folder_and_what_the_core_lacks(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            # The core of 2026-11-16 (manifest 9dc6ed40…) has every flag but lan_access.
-            core = self.core(Path(temporary), core_without("lan_access"))
-            with self.assertRaises(ValueError) as refused:
-                PACKAGE.checked_browser_core(core)
-            self.assertIn(str(core.resolve()), str(refused.exception))
-            self.assertIn("without lan_access;", str(refused.exception))
-            core = self.core(Path(temporary), core_without("local_services_gate", "lan_access"))
-            with self.assertRaises(ValueError) as refused:
-                PACKAGE.checked_browser_core(core)
-            self.assertIn("without local_services_gate, lan_access;", str(refused.exception))
-
-    def test_only_the_new_production_contract_is_accepted(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            core = self.core(Path(temporary), PRODUCTION_CORE)
-            self.assertEqual(PACKAGE.checked_browser_core(core), core.resolve())
-
-
 class FirmwarePackageContract(unittest.TestCase):
     def fixture(self, root, code=b"patched firmware", notices=b"notices"):
         build, stage = root / "build", root / "stage"
@@ -583,8 +526,8 @@ class GuestPackagesContract(unittest.TestCase):
 
 
 class InstallerPayloadContract(unittest.TestCase):
-    FILES = ["browser/chrome.exe", "claude-manager.exe", "cm-daemon.exe", "cm-hostctl.exe", "cm-plugin.exe",
-             "cm-runtime-service.exe", "cm.exe", "installer/install-runtime.ps1", "xray.exe"]
+    FILES = ["claude-manager.exe", "cm-daemon.exe", "cm-hostctl.exe", "cm-plugin.exe", "cm-runtime-service.exe",
+             "cm.exe", "installer/install-runtime.ps1", "xray.exe"]
     ROLES = {"claude-manager.exe": "client", "cm.exe": "client", "cm-daemon.exe": "client",
              "cm-runtime-service.exe": "service"}
 

@@ -189,29 +189,6 @@ async fn an_account_without_a_guest_browser_hears_nothing_of_it() {
 }
 
 #[tokio::test]
-async fn the_wiring_follows_the_setting_while_linux_runs() {
-    let fixture = Fixture::new().created().await;
-    // Kept while Linux is off, and applied by the boot.
-    fixture.runtime.set_guest_browser(false).await.unwrap();
-    fixture.runtime.ensure_ready().await.unwrap();
-    fixture.wait_for(is_done).await;
-    assert!(!fixture.hypervisor.os.lock().unwrap().is_browser_wired);
-
-    // The wiring at once, and Chrome in the background.
-    fixture.runtime.set_guest_browser(true).await.unwrap();
-    assert!(fixture.hypervisor.os.lock().unwrap().is_browser_wired);
-    wait_for_chrome(&fixture).await;
-    fixture.runtime.set_guest_browser(false).await.unwrap();
-    assert!(!fixture.hypervisor.os.lock().unwrap().is_browser_wired);
-
-    fixture.runtime.set_guest_browser(true).await.unwrap();
-    fixture.runtime.stop(StopMode::Graceful).await.unwrap();
-    fixture.runtime.ensure_ready().await.unwrap();
-    assert!(fixture.hypervisor.os.lock().unwrap().is_browser_wired);
-    assert_eq!(installs(&fixture), 1);
-}
-
-#[tokio::test]
 async fn opening_chrome_never_waits_for_a_newer_one_which_a_later_boot_looks_for() {
     let directory = tempfile::tempdir().unwrap();
     let shipped = assets(&directory, b"\x7fELF the display program");
@@ -259,41 +236,5 @@ async fn opening_chrome_never_waits_for_a_newer_one_which_a_later_boot_looks_for
         matches!(&event, InstanceEvent::Warning(text) if text.contains("update Google Chrome"))
     });
     assert!(!warned);
-    fixture.runtime.stop(StopMode::Force).await.unwrap();
-}
-
-/// Chrome's update downloads while Chrome is open and installs once its last session ends.
-#[tokio::test]
-async fn chromes_update_held_back_by_an_open_window_installs_once_the_window_closes() {
-    let directory = tempfile::tempdir().unwrap();
-    let shipped = assets(&directory, b"\x7fELF the display program");
-    let fixture = with_chrome().ready().await;
-    fixture.wait_for(is_done).await;
-    wait_until(|| runs(&fixture, "status") == 2).await;
-    fixture
-        .runtime
-        .install_desktop(&shipped, DesktopApp::Chrome, &mut |_| {})
-        .await
-        .unwrap();
-    let session = fixture
-        .runtime
-        .open_desktop_session(cm_instance::DesktopSession::new(
-            DesktopApp::Chrome,
-            cm_instance::DesktopButtons::Hidden,
-        ))
-        .await
-        .unwrap();
-    wait_until(|| fixture.hypervisor.os.lock().unwrap().chromes_running == 1).await;
-    fixture.hypervisor.os.lock().unwrap().is_chrome_update_due = true;
-    // Turned on again while Linux runs, Chrome is looked after as after a boot.
-    fixture.runtime.set_guest_browser(true).await.unwrap();
-    wait_until(|| runs(&fixture, "update") == 1).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(fixture.hypervisor.os.lock().unwrap().is_chrome_update_due);
-
-    session.input().eof().await.unwrap();
-    collect(session).await;
-    wait_until(|| runs(&fixture, "update") == 2).await;
-    wait_until(|| !fixture.hypervisor.os.lock().unwrap().is_chrome_update_due).await;
     fixture.runtime.stop(StopMode::Force).await.unwrap();
 }

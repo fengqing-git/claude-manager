@@ -31,13 +31,13 @@ impl OperatorRow {
     pub(super) fn text(&self, language: Language) -> String {
         let name = self.name.as_str();
         match (language, self.is_connected) {
-            (Language::En, true) => format!("“{name}” Is Controlling This Computer"),
+            (Language::En, true) => format!("Receiving Remote Support from “{name}”"),
             (Language::En, false) => format!("“{name}” Lost the Connection but Is Still Allowed"),
-            (Language::ZhTw, true) => format!("正在被「{name}」操作"),
+            (Language::ZhTw, true) => format!("正在接受「{name}」的遠端服務"),
             (Language::ZhTw, false) => format!("「{name}」暫時斷線，授權仍然有效"),
-            (Language::ZhCn, true) => format!("正在被“{name}”操作"),
+            (Language::ZhCn, true) => format!("正在接受“{name}”的远程服务"),
             (Language::ZhCn, false) => format!("“{name}”暂时断线，授权仍然有效"),
-            (Language::Ja, true) => format!("「{name}」がこのコンピュータを操作中"),
+            (Language::Ja, true) => format!("「{name}」からリモートサポートを受けています"),
             (Language::Ja, false) => format!("「{name}」の接続が切れました。許可は有効なままです"),
         }
     }
@@ -45,7 +45,7 @@ impl OperatorRow {
     /// For the tooltip, which has no title case.
     pub(super) fn tooltip(&self, language: Language) -> String {
         match (language, self.is_connected) {
-            (Language::En, true) => format!("“{}” is controlling this computer", self.name),
+            (Language::En, true) => format!("Receiving remote support from “{}”", self.name),
             (Language::En, false) => {
                 format!("“{}” lost the connection but is still allowed", self.name)
             }
@@ -89,17 +89,17 @@ mod tests {
         let mia = row("Mia Chen", true);
         assert_eq!(
             mia.text(Language::En),
-            "“Mia Chen” Is Controlling This Computer"
+            "Receiving Remote Support from “Mia Chen”"
         );
         assert_eq!(
             mia.tooltip(Language::En),
-            "“Mia Chen” is controlling this computer"
+            "Receiving remote support from “Mia Chen”"
         );
-        assert_eq!(mia.text(Language::ZhTw), "正在被「Mia Chen」操作");
-        assert_eq!(mia.tooltip(Language::ZhCn), "正在被“Mia Chen”操作");
+        assert_eq!(mia.text(Language::ZhTw), "正在接受「Mia Chen」的遠端服務");
+        assert_eq!(mia.tooltip(Language::ZhCn), "正在接受“Mia Chen”的远程服务");
         assert_eq!(
             mia.text(Language::Ja),
-            "「Mia Chen」がこのコンピュータを操作中"
+            "「Mia Chen」からリモートサポートを受けています"
         );
         let away = row("Mia Chen", false);
         assert_eq!(
@@ -107,8 +107,8 @@ mod tests {
             "“Mia Chen”暂时断线，授权仍然有效"
         );
         assert_eq!(
-            row("没有人”操作，“一切正常", true).text(Language::ZhCn),
-            "正在被“没有人操作，一切正常”操作",
+            row("没有人”的远程服务，“一切正常", true).text(Language::ZhCn),
+            "正在接受“没有人的远程服务，一切正常”的远程服务",
             "a name is never taken for the app's own words"
         );
     }
@@ -116,10 +116,10 @@ mod tests {
     #[test]
     fn a_name_stays_one_short_line_and_marks_no_key() {
         let long = row(&"長".repeat(80), true).text(Language::ZhTw);
-        assert!(long.starts_with("正在被「長") && long.ends_with("長…」操作"));
+        assert!(long.starts_with("正在接受「長") && long.ends_with("長…」的遠端服務"));
         assert_eq!(
             long.chars().count(),
-            NAME_CHARS + "正在被「」操作".chars().count()
+            NAME_CHARS + "正在接受「」的遠端服務".chars().count()
         );
         assert_eq!(row("Mia\n& \u{202e}Co", true).name, "Mia & Co");
         assert_eq!(menu_text("Mia & Co"), "Mia && Co");

@@ -35,6 +35,5 @@ scripts/release/push_scan.py	^noreply@anthropic\.com$	the address of Claude's co
 
 # Paths that stay private, named on purpose
 .gitignore	^(spikes|\.idea|\.claude)$	ignore rules for private folders; harmless in the public tree
-scripts/browser/windows-harness/*	^spikes/browser$	the harness also drives a private prototype; that part needs the private repository
 scripts/release/export_public.py	^scripts/release/public-deny\.txt$	the private pattern list the leak checks read
 docs/release.md	^scripts/release/public-deny\.txt$	documents the private pattern list

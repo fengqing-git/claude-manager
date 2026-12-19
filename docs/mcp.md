@@ -30,25 +30,11 @@
 | project scope | `projects` 列出的資料夾，以及共用資料夾與其 git 根目錄裡的 `.mcp.json` | `project:<資料夾>:<名稱>` | cwd 在該資料夾裡（含本身）的工作階段 |
 | 手動加入 | Claude Manager 的資料庫與鑰匙圈 | `manual:<名稱>` | 所有工作階段 |
 | 內建 | daemon 旁邊的 `cm-hostctl`（存在時才有） | `builtin:hostctl`（名稱 `host`） | **每個帳號都有**（2026-11-19 起），不能逐帳號開關；控制這台電腦，見 `docs/host-control.md` |
-| 內建帳號瀏覽器 | App 隨附的固定版 Node 與 Chrome DevTools MCP | `builtin:chrome-devtools`（名稱 `cm-chrome-devtools`，介面顯示 Chrome DevTools） | **預設關閉**，逐帳號啟用；僅控制該帳號的 CM 瀏覽器，沿用其代理與 profile |
 | 內建回報 | daemon 自己回答 | `builtin:feedback`（名稱 `cm-feedback`，介面顯示「Claude Manager 回報」） | **預設開啟**，可逐帳號關閉（`mcp_disabled`）；讓 Claude 直接送出 Claude Manager 的回報，見下方〈內建的 `cm-feedback`〉 |
 | 內建分享頁 | daemon 自己回答 | `builtin:pages`（名稱 `cm-pages`） | **預設開啟**，可逐帳號關閉（`mcp_disabled`）；讓 Claude 把靜態網頁發布成公開連結並管理，見下方〈內建的 `cm-pages`〉 |
 | 帳號級插件 | daemon 轉給插件回答 | `builtin:plugin/<插件 id>`（名稱 `plugin-<slug>`） | 只給插件綁定的帳號，插件啟用時才有；不在 `mcp.list`，不寫進 Linux 的持久設定，不自動放行，`mcp.add` 不接受 `plugin-` 開頭的名稱；見 `docs/account-plugins.md` |
 
 內建 `host` 的權限檢查與控制需要 daemon 和目前登入同一個畫面工作階段；WindowServer 重新啟動後留下的舊 daemon 由 `host.status` 的 `isGuiSessionLost` 告知，App 提供「重新啟動背景服務」，沒有帳號在執行時連線當下就自動重新啟動（見 `docs/host-control.md`〈權限與系統限制〉）。
-
-團隊瀏覽器開著時（帳號瀏覽器是 Linux 裡的 Google Chrome，`docs/browser.md`），不提供內建帳號瀏覽器 MCP；以下相關內容適用於沒有團隊瀏覽器的人，macOS 與 Windows 都一樣。
-
-內建帳號瀏覽器的條目固定可見；缺少執行元件時顯示問題並拒絕啟動，不要求使用者自行安裝 Node 或 npm 套件，也不改用一般 Chrome。
-清單的 `problem: null` 是設定與元件存在檢查，不代表實際 MCP 工作階段已完成握手；執行時另會核對完整 inventory、簽章、帳號權限與目錄身分。驗收必須保留實際初始化及工具呼叫結果。
-初始化和列出工具不開瀏覽器，第一次工具操作才重用既有帳號瀏覽器，或傳入空白頁啟動；原 profile 仍可能依既有設定恢復舊分頁，不改寫個人啟動偏好。連線結束只移除該次控制連線，瀏覽器持續執行。和核心之間的連線中斷時只讓當次工具呼叫失敗，MCP 伺服器保持連線，下一次工具呼叫重新連上帳號瀏覽器；daemon 以 warn 記錄原因（核心的 detach 理由，或 daemon 這端落後的訊息數與位元組）。bridge 本身失敗時，warn 另記 Node 的結束狀態與遮罩過的 stderr 結尾（最多 2 KiB）。Claude 連上一個頁面時會清掉該頁已存的 console 紀錄：daemon 在轉送 `Runtime.enable` 前先送 `Runtime.discardConsoleEntries`、`Log.enable` 前先送 `Log.clear`（只針對這條連線附加的該頁 session），等到回覆再送出，失敗或 5 秒沒回覆時照樣送出並記 warn。否則頁面會一次重播最多 1,000 則訊息，超過核心 DevTools 佇列的 128 則上限而被核心中斷；官方伺服器本來就不保留重播的訊息，代價是之後打開的 DevTools 看不到更早的紀錄。頁面載入時就一次印出上百則訊息時，當次工具呼叫仍可能失敗，下一次會重新連上；根本解法是下次重建核心時放寬 `kDevToolsOutputPackets`（見[帳號瀏覽器](browser.md)〈下次重建核心〉）。
-停用 MCP、撤銷某個已授權共用資料夾或其身分改變時，結束受影響帳號的既有控制連線並拒絕舊連線憑證；不授予 `host` 的整機操作權限。包含 Claude Manager 自己資料夾的共用資料夾（例如家目錄）不給這個 MCP 讀取：Node 的權限無法排除其中的子資料夾。
-私有 CDP 使用原有控制 IPC，沒有 TCP 或 WebSocket 偵錯連接埠。螢幕錄影（`screencast_start`／`screencast_stop`）不提供：Chromium 內建錄影把每一格畫面無上限地排給軟體編碼器，編碼程序也不在帳號瀏覽器允許啟動的 helper 之內，放行會讓記憶體暴漲或整個瀏覽器被關閉。daemon 的代理把這兩個工具從 `tools/list` 移除，呼叫時回傳 `isError` 並建議改用 `take_screenshot`；MCP 伺服器送出的 `Page.startScreenRecording` 也直接回 CDP 錯誤，不會轉給瀏覽器。檔案上傳及需要 Node 直接連外的功能目前不提供；完整套件版本、檔案與網路限制及驗證方式見 [內建 Chrome DevTools MCP](../scripts/mcp/README.md)。
-Windows 已用真正核心、官方 MCP 與全新 profile 完成 DOM、快照、PNG、雙連線及跨帳號分頁控制拒絕驗證；EOF／取消只結束自己的 Node，瀏覽器再由原有關閉流程正常結束。證據在 `target/mcp-native-fixtures/native-acceptance-8555fd5cf212473c82e1d659ddb38e2c/summary.json`，原始 74 份檔案的 SHA 與四張實際 PNG 均已核對。
-Mac 已完成 production core 的七組原生測試共 174 項，以及最終簽章 App 內真實 core／launcher／Node 的同 profile、跨 profile 兩項 MCP 功能驗證；四張 PNG 的各自 nonce、EOF、正常關閉與測後簽章／MCP inventory 均通過。證據在 `target/mcp-native-fixtures/macos-final-app-31e9757c271d43759285293555108e9c.noindex/summary.json` 與 `visual-review.json`；這份證據取得時尚未替換原 Mac App，不代表隨後安裝後的 daemon／VM 流程已通過。2026-11-02 本機替換後，Zyi 的真實 MCP 初始化出現 EOF；已定位 Node 對兩個同字首授權目錄的裸目錄檢查誤擋，修正與新的本機驗收另行記錄，不回寫這份歷史測試結果。
-Windows 測試機已經本次另外授權，更新到含內建 MCP 的 0.1.14 私有測試包；完整備份、正式服務驗證、App 前後六條 current-AppID WFP 規則，以及真 demo Linux VM 經正式 daemon 操作瀏覽器、停用拒絕與使用中撤權均通過。完整 ETW 涵蓋 browser 17 個與 Node 1 個程序生命週期，記錄遺失為 0、DNS 正向控制成立，本次未觀察到兩者直接傳送網路資料、DNS 或 mDNS；這不是線上封包擷取，也沒有新增 Node WFP 規則。demo 原本的 MCP 關閉值、VM running 狀態均已復原，沒有殘留本次 share 或 browser；證據在 `target/mcp-native-fixtures/native-acceptance-8555fd5cf212473c82e1d659ddb38e2c/installed-product-preparation-53ccb17fa48c496f8ae5a9a539066b65/execution-0105abac3b064ec59f9a15e2cf4d68ae/`。已發布版本尚未包含這項內建功能。
-
-2026-11-02 的同字首目錄修正已重新打包並替換本機 Mac App，沿用原簽章與帳號資料，內建 Node 為官方 22.23.4；兩個既有帳號與八張設定資料表於安裝後核對一致。Zyi 的已安裝產品路徑已直接實測：真 Linux VM → daemon → bundled Node → 帳號瀏覽器的 initialize、32 個工具清單與 list_pages 均成功，cm-mcp／shell EOF 皆為 0、stderr 為 0；未呼叫模型、未導航或修改原分頁，頁面標題與網址未保存。證據：`target/browser-engine/devtools-macos-roots-fix-20261102.noindex/real-account-mcp-verification.json`，完整安裝證據與舊 App／資料位於本機私有備份 `/Applications/Claude Manager Update-20261102-e12b6c5a25.noindex`。同包另有兩個全新 profile 的 DOM／四張 PNG／跨 profile 拒絕／正常關閉驗證，見 `target/mcp-native-fixtures/macos-final-app-b3439577717b4af2a454b66f3d8b361e.noindex/final-verification.json`；本次沒有新增 Mac OS 網路隔離驗收，也未把新版 Node／目錄驗證套用到 Windows。
 
 - 同一個工作階段裡同名時：local > project（越接近 cwd 越優先）> user > 手動。被關閉或有問題的伺服器讓給下一個。
 - 共用資料夾在 Linux 裡路徑與主機相同（Windows 是 `/mnt/cm-host/<磁碟>/…`，雙向對應在 `cm_instance::{guest_path, host_path}`），所以 cwd 可以直接和這些資料夾比對。
@@ -70,7 +56,7 @@ Windows 測試機已經本次另外授權，更新到含內建 MCP 的 0.1.14 �
 - `mcp.add {name, transport}`：新增主機共用來源；名稱 `[A-Za-z0-9_-]{1,64}`，和任何主機來源同名時回 `invalid_request`，VM 的同名項目不阻止新增。env 與 header 的值存在鑰匙圈（`mcp:<uuid>`，Windows 認證管理員每筆上限 2560 bytes，所以拆成多筆），資料庫只存名稱；所有值合計上限 64 KiB。
 - `mcp.remove {server}`：可移除手動加入或 VM 來源，主機自動發現的只能關閉。VM user／local 移除原條目；VM project 只在來源帳號隱藏並停用，保留共用 `.mcp.json`。新增、移除與重設的資料庫／鑰匙圈變更會依序處理；鑰匙圈寫入失敗時回復資料庫並清除可能已寫入的值。
 - VM 來源離線時只顯示快取，開關與移除回 `instance_not_running`，不會自動啟動 VM；其他帳號試圖開關它時回 `invalid_request`。提交前檢查發現設定已被終端改動時拒絕覆寫，更新清單並回 `busy`；最後檢查與替換之間的競態限制見下方。
-- 資料庫：`mcp_servers`、`mcp_disabled`、`mcp_enabled`、`vm_mcp_catalog`（見 `docs/data-model.md`）。Chrome DevTools 以 `mcp_enabled` 逐帳號啟用，缺少紀錄時關閉（`mcp_enabled` 只給它用；內建 `host` 不存選擇，舊版留下的列由 `0047_host_control_for_everyone.sql` 刪除）；內建 `cm-feedback`、`cm-pages` 和一般來源一樣以 `mcp_disabled` 逐帳號關閉；刪除帳號時它的選擇與 VM 清單快取一併刪除。`system.reset` 清除選擇與手動項目（含鑰匙圈的值），內建條目仍可見：Chrome DevTools 恢復關閉、`cm-feedback`、`cm-pages` 恢復開啟，`host` 照舊每個帳號都有。
+- 資料庫：`mcp_servers`、`mcp_disabled`、`mcp_enabled`、`vm_mcp_catalog`（見 `docs/data-model.md`）。`mcp_enabled` 現在沒有伺服器使用（內建 `host` 不存選擇，舊版留下的列由 `0047_host_control_for_everyone.sql` 刪除）；內建 `cm-feedback`、`cm-pages` 和一般來源一樣以 `mcp_disabled` 逐帳號關閉；刪除帳號時它的選擇與 VM 清單快取一併刪除。`system.reset` 清除選擇與手動項目（含鑰匙圈的值），內建條目仍可見：`cm-feedback`、`cm-pages` 恢復開啟，`host` 照舊每個帳號都有。
 - CLI：`cm mcp list [--json]`、`cm mcp enable|disable <伺服器> --account <帳號>`、`cm mcp add <名稱> [--env NAME[=值]]… -- <指令> [參數…]`、`cm mcp add <名稱> --url <網址> [--sse] [--header "Name: 值"]…`、`cm mcp remove <伺服器>`。只寫名稱時會以不顯示的方式詢問值，避免留在 shell 歷史裡。
 
 ## Linux 裡的 `cm-mcp`
@@ -127,7 +113,7 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
    - 突發 128 條是為了同時開始的對話（例如 20 段 × 6 個伺服器）都連得上：被拒的伺服器在那段對話裡就是連線失敗。之後每秒 4 條，限制反覆開關造成的程式啟動；全部用完後約 30 秒恢復。
    - 協作排程在開始任務前看帳號開著幾條：再開一段工作階段（以 16 條計）就會超過 128 條時，任務等到有連線關閉（`docs/delegation.md`〈帳號暫不接單〉）。
    - `caller` 是 Linux 說的，可以造假：對話上限只是讓出錯的對話佔不滿帳號，不是安全邊界。保護這台電腦的是帳號上限、速度與下面的整台電腦上限。
-   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`，以及內建瀏覽器的 Node）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`、`plugin-<slug>`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
+   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`、`plugin-<slug>`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
 2. 重新讀設定，伺服器 id 必須存在、沒有問題、對這個帳號開著。
 3. 有 `cwd`（stdio）：必須是乾淨的絕對 Linux 路徑（沒有 `.`、`..`、空的段落、控制字元）。user／手動伺服器可以從 VM 的家目錄等位置使用；local／project 伺服器另須對應回主機路徑、位於該帳號的共用資料夾，且符合該專案範圍。route 必須是 `thisComputer`。
 4. 沒有 `cwd`（forwarded port）：伺服器必須適用於這個帳號的某個共用資料夾，route 是 `forwarded`。連線目標只來自主機的設定，Linux 選不了。
@@ -135,11 +121,9 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 
 一次卡住的讀取不能拖住整個帳號的 MCP：
 
-- 第 2 步的檢查與準備（讀設定、鑰匙圈、內建瀏覽器元件）最多 15 秒，逾時就以 `reject` 拒絕並放回連線名額；Linux 會在 30 秒後放棄沒人認領的連線。
+- 第 2 步的檢查與準備（讀設定、鑰匙圈）最多 15 秒，逾時就以 `reject` 拒絕並放回連線名額；Linux 會在 30 秒後放棄沒人認領的連線。
 - 手動伺服器的鑰匙圈值同時讀取，每次最多等 8 秒；逾時的只有那一個伺服器不可用（「its values cannot be read from the keychain」），其他伺服器照常。讀取本身仍在背景進行，期間同一個伺服器的後續請求等待同一次讀取，不另開執行緒；讀完後下一次請求重新讀。
 - 主機設定檔（`~/.claude.json`、`.mcp.json`）一次只讀一份，每次決定最多等 8 秒，逾時回 `busy`；等待不占用 blocking 執行緒。
-- 內建瀏覽器伺服器的準備不再全程持有 MCP 設定鎖；準備完後才在鎖內（最多等 10 秒）重新確認仍為該帳號開啟、共用資料夾仍在，並取得撤權 epoch。關閉該伺服器時在同一把鎖內先改 epoch 再寫資料庫；取消分享先寫資料庫，再在鎖內依已記錄的授權改 epoch。準備時先記錄授權、最後才在鎖內讀資料庫，所以準備期間開始的兩種撤權都不會被漏掉。
-- 內建瀏覽器元件的完整驗證（manifest 逐檔 SHA-256、App 與 Node 的 `codesign --verify --deep --strict`）通過後，在 macOS 記住 5 分鐘：期間只要元件資料夾、App 的 `Contents/MacOS`、`_CodeSignature` 與 `Info.plist` 裡任何項目的 inode、大小、修改時間或變更時間（使用者無法改回）不同，就重新完整驗證；驗證途中有變動的結果不記住。Windows 照舊每次讀取安裝清單驗證。
 - 寫入 Linux 的持久登記先讀設定再拿帳號的登記鎖；比已寫入那次更早開始的讀取直接放棄，避免舊內容最後寫入。VM 原生設定的更新與開關不會再排在鑰匙圈讀取後面。
 
 ### 在主機上啟動伺服器
@@ -188,7 +172,7 @@ Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實�
 
 流程、次數與 App 的檢視見 `docs/feedback.md`〈Claude 自己送出的回報〉，安全取捨見 `docs/security.md`〈2026-11-17 Claude 自己送出回報〉。
 
-- id 是 `builtin:feedback`，Claude Code 裡的名稱是 `cm-feedback`（工具 `mcp__cm-feedback__submit_feedback`）。和 `host`、Chrome DevTools 一樣列在 `mcp.list`（`source: builtIn`），但**預設開啟**：開關存在 `mcp_disabled`，`mcp.setEnabled` 照常使用；`mcp.add` 不接受 `cm-feedback` 這個名稱。
+- id 是 `builtin:feedback`，Claude Code 裡的名稱是 `cm-feedback`（工具 `mcp__cm-feedback__submit_feedback`）。和 `host` 一樣列在 `mcp.list`（`source: builtIn`），但**預設開啟**：開關存在 `mcp_disabled`，`mcp.setEnabled` 照常使用；`mcp.add` 不接受 `cm-feedback` 這個名稱。
 - 它是目錄裡的一個條目（`mcp/builtin_feedback.rs`），所以和其他使用者範圍的伺服器一樣進入每個工作階段的 `--mcp-config`（`{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:feedback"]}`）與 Linux 的持久設定；開著時 `--allowedTools` 加上 `mcp__cm-feedback`，Claude Code 不另外詢問（使用者決定直接送出）。一般 shell 裡的 `claude` 會照 Claude Code 的規則詢問。
 - hub 的 `open` 要求 `builtin:feedback` 時，呼叫者是 hub 所屬的帳號，cwd 必須是合格的 Linux 絕對路徑，帳號沒有關閉它；通過後不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（`mcp/builtin_rpc.rs`，每列 256 KiB、同時 2 個呼叫）。每次工具呼叫再檢查一次開關與登入。
 - 讀截圖用 `Launcher::spawn` 在帳號的 Linux 裡執行（和 `ssh` 工具搬移非共用資料夾的檔案相同的 exec 工作階段）。

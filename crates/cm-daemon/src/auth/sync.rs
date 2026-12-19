@@ -42,8 +42,7 @@ impl Remote {
         reached
     }
 
-    /// The profile alone, between syncs: switches staff turn in the console, such as the team
-    /// browser, reach the app within minutes.
+    /// The profile alone, between syncs: changes made on the server reach the app within minutes.
     pub(super) async fn refresh_profile(&self) {
         if !self.is_signed_in() {
             return;

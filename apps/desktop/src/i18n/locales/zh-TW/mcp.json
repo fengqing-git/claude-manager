@@ -3,9 +3,6 @@
     "title": "MCP 伺服器",
     "count": "{count, plural, other {# 個}}",
     "add": "新增伺服器",
-    "chromeDevtools": {
-      "name": "Chrome DevTools"
-    },
     "claudeFeedback": {
       "name": "Claude Manager 回報"
     },
@@ -23,7 +20,6 @@
       "builtIn": "Claude Manager 內建"
     },
     "route": {
-      "accountBrowser": "帳號的受管瀏覽器",
       "thisComputer": "在 Mac 上執行",
       "forwarded": "經 Mac 轉接",
       "direct": "帳號自行連線",
@@ -46,7 +42,6 @@
     "projectHint": "只提供給在這個資料夾裡工作的工作階段",
     "directHint": "標頭的值會交給開啟它的帳號",
     "security": {
-      "chromeDevtools": "開啟的帳號可查看、除錯並操作自己的 Claude Manager 瀏覽器，包含頁面內容與登入狀態。目前不提供檔案上傳、source map 或主機直接下載網頁資源。",
       "thisComputer": "開啟的帳號能以你的權限在 Mac 上執行它",
       "forwarded": "開啟的帳號能透過它操作 Mac 上的軟體",
       "direct": "它的設定與金鑰會交給開啟的帳號",

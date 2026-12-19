@@ -35,7 +35,7 @@
 | `folders` | `folders.list/add/remove/setAccess/setReadOnly/refresh/check/workspace`、`crew.giveFolder`、`guard.list` | 管理共用資料夾 |
 | `mcp` | `mcp.remove`；只能移除在 Claude Manager 新增的伺服器 | 移除 MCP 伺服器 |
 | `ssh` | `sshServers.list/add/remove/setAccess/activity/closeForward`、`ports.*`、`ssh.list/disable/test` | 管理 SSH 伺服器與連接埠 |
-| `browser` | `browser.open/close/status/claudeExtension`、`browser.localServices.*` | 使用帳號的瀏覽器，並設定它能開啟哪些本機連接埠 |
+| `browser` | `browser.open/close/status/claudeExtension`、`browser.localServices.*`；帳號的瀏覽器是帳號 Linux 裡的 Google Chrome：`browser.open` 在那裡開網頁，`open`、`close`、`status` 回的狀態一律是 `stopped`，`claudeExtension` 一律 `isInstalled: false`，`localServices.*` 一律回 `invalid`（`appCode` 是 `invalid_request`） | 使用帳號的瀏覽器 |
 | `sharePages` | `sharePages.list/setEnabled/setExpiry/delete` | 管理分享連結 |
 | `settings` | `prefs.get/update`、`wallpaper.*`、`shortcuts.uninstall`、`system.status/doctor/diskUsage`、`components.list`；設定與元件的事件 | 讀取與修改 App 設定、查看系統狀態與磁碟用量 |
 | `sessions.host` | 只給官方插件：`official.sessions.request/end`；事件 `official.sessions.changed`（見〈授權會話〉） | 每次經你同意後，讓另一台電腦操作這台電腦上的 Claude Manager |
@@ -121,7 +121,6 @@
 | `accounts.create` | 帳號已有 10 個時再加；關掉對話同步（`syncHostSessions: false`）；固定 Claude 版本（`claudeVersion` 不是 `latest`） | `too_many_accounts`、`only_the_person` |
 | `accounts.update` | 改區域網路存取、對話同步、編譯位置、Claude 版本、引擎、模擬的硬體與已停用的 `shareSessions`（`lanAccess`、`syncHostSessions`、`buildPlace`、`claudeVersion`、`engine`、`hardware`）；啟動選項（`claudeOptions`）裡加上或拿掉跳過詢問的選項，或這版不認得的選項 | `only_the_person` |
 | `accounts.stop`、`accounts.stopAll` | 強制關機（`force`） | `no_force` |
-| `browser.localServices.set` | 1024 以下的連接埠；目標是這台電腦時，Claude Manager 自己可能在聽的：49152 以上的動態連接埠與已轉發的連接埠 | `system_port`、`claude_managers_port` |
 | `conversations.rename`、`pin`、`link`、`arrangeProjects` | 指名帳號清單裡沒有的對話或專案資料夾 | `unknown` |
 | `prefs.update` | 改對話同步、從 Linux 複製、導覽已完成與已停用的 `shareWithMac`（`conversationSync`、`conversationSyncIntroduced`、`copyFromLinux`、`onboardingDone`）；改語音輸入的設定（`voice`）：裡面的服務位址決定已存的金鑰與使用者說的話送到哪裡 | `only_the_person` |
 | `sharePages.setEnabled` | 重新打開連結 | `turns_off_only` |
@@ -287,7 +286,7 @@ App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
 - 網頁這邊和一般視窗一樣（`init.where` 是 `window`），只有大小固定、`height` 訊息略過，底色由 App 畫：網頁自己不要畫底色，才會和外框是一體的。
 - 小視窗等網頁接上才顯示，最久等 1.5 秒，所以網頁要輕。讀取中、出錯、插件沒在執行的說明由 App 畫。
 - 浮動的畫面只有插件自己能開：側欄、「開啟」和通知都不列它。
-- 插件請求讓別人操作這台電腦（〈授權會話〉）、主視窗正在問使用者時，所有小視窗先藏起來，回答後放回原位。這不算關掉，沒有事件。有人操作這台電腦時，App 在頂端上面多畫一條說是誰，視窗高 32 px，網頁的大小不變。
+- 插件請求讓別人操作這台電腦上的 Claude Manager（〈授權會話〉）、主視窗正在問使用者時，所有小視窗先藏起來，回答後放回原位。這不算關掉，沒有事件。有人經由插件操作這裡的 Claude Manager 時，App 在頂端上面多畫一條說是誰，視窗高 32 px，網頁的大小不變。
 - 只跟著插件程式這一次啟動活著：插件停下、更新、停用、移除、會員登出時一起關掉。
 
 樣子與不搶焦點的做法見 `docs/desktop.md`〈浮動視窗〉，daemon 的部分在 `crates/cm-daemon/src/plugins/windows/`。
@@ -412,7 +411,7 @@ App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
 
 允許之後，App 裡一直看得到是誰，隨時能斷開。App 關掉或當掉，這兩樣就都沒了，所以授權不會留著：這台電腦上沒有任何 App 視窗連著並訂閱事件，滿 10 秒 daemon 就結束它（`appClosed`）；10 秒內有視窗連回來（例如 App 重新啟動）就照常繼續。視窗只是藏著或縮小、App 還開著，仍然算有。這段時間 daemon 不會自己打開 App；只有在問使用者的時候才會。
 
-結束之後，對方開著的終端機與視窗跟著關掉；他啟動的帳號、對話與任務和關掉 App 時一樣繼續進行。
+結束之後，對方開著的終端機與視窗跟著關掉；他啟動的帳號、對話與任務和關掉 App 時一樣繼續進行，他改過的設定也都還在。
 
 ### 紀錄
 

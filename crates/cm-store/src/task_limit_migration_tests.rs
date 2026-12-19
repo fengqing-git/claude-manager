@@ -32,7 +32,6 @@ fn accounts_from_before_the_task_limit_are_automatic() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let mut store = Store::open(&path).unwrap();
@@ -124,7 +123,6 @@ fn limits_set_before_the_wider_range_stay() {
             ],
         )
         .unwrap();
-        crate::browser::insert(&conn, id).unwrap();
     }
     assert!(
         conn.execute(
