@@ -71,11 +71,6 @@ pub(crate) fn deny_key(app_id: &[u8], layer: Layer) -> [u8; 16] {
     scoped_key(b"ClaudeManager.Linux.Network.v1\0", app_id, layer)
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn browser_deny_key(app_id: &[u8], layer: Layer) -> [u8; 16] {
-    scoped_key(b"ClaudeManager.Browser.Network.v1\0", app_id, layer)
-}
-
 fn scoped_key(scope: &[u8], app_id: &[u8], layer: Layer) -> [u8; 16] {
     let mut hash = Sha256::new();
     hash.update(scope);

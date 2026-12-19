@@ -83,7 +83,11 @@
         "blocked": "Claude Manager 停用了这个版本。",
         "other": "出了点意外，详情写在日志里。"
       },
-      "tryAgain": "再试一次"
+      "tryAgain": "再试一次",
+      "endsSession": {
+        "title": "现在更新“{name}”？",
+        "message": "更新会结束正在进行的远程服务。"
+      }
     },
     "maintenance": {
       "title": "维护中",

@@ -14,12 +14,11 @@ use cm_model::InstanceId;
 use cm_platform::SecretStore;
 use cm_proto::{
     BrowserState, DesktopApp, DesktopWanted, ErrorCode, Event, InstanceTarget, LoginOutcome,
-    OpenBrowser, SetMcpEnabled, SetupState, StartInstance, StopInstance, method,
+    OpenBrowser, SetupState, StartInstance, StopInstance, method,
 };
 use common::{TestDaemon, WAIT, eventually, next_event, ready_instance};
 use sha2::{Digest, Sha256};
 
-const DEVTOOLS: &str = "builtin:chrome-devtools";
 const SIGN_IN: &str = "https://claude.ai/oauth/authorize?code=true&state=STATE\
     &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback";
 
@@ -283,22 +282,6 @@ async fn an_accounts_pages_open_in_google_chrome_inside_its_linux() {
         .await
         .unwrap();
     assert!(!extension.is_installed);
-    let refused = cm_daemon::testing::browser_for_tools(data, id)
-        .await
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(refused.code, ErrorCode::InvalidRequest);
-    let refused = client
-        .call::<method::McpSetEnabled>(SetMcpEnabled {
-            server: DEVTOOLS.into(),
-            instance: "Work".into(),
-            enabled: true,
-        })
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, ErrorCode::NotFound);
-    let servers = client.call::<method::McpList>(()).await.unwrap().servers;
-    assert!(servers.iter().all(|server| server.id != DEVTOOLS));
 
     browser.control().close().await.unwrap();
     claude.control().close().await.unwrap();
@@ -468,44 +451,6 @@ async fn next_page(tunnel: &mut DesktopTunnel) -> DesktopEvent {
     })
     .await
     .unwrap()
-}
-
-#[tokio::test]
-async fn where_the_host_browser_is_kept_links_are_handled_as_before() {
-    let daemon = TestDaemon::start_with_host_browser().await;
-    let client = daemon.client().await;
-    let id = account(&client, "Home").await;
-    let data = daemon.paths.data_dir();
-    let mut claude = desktop(&daemon, id, DesktopApp::Claude).await;
-    for link in ["https://example.com/", "claude://login/callback?code=guest"] {
-        cm_daemon::testing::browse_from_linux(data, id, link).unwrap();
-    }
-    assert_eq!(
-        cm_daemon::testing::open_from_terminal(data, id, "https://example.com/"),
-        Some(false)
-    );
-    assert!(links_until(&mut claude, "marker").await.is_empty());
-    assert!(wanted(&client).await.is_empty());
-
-    let mut events = client.subscribe(None).await.unwrap();
-    assert_eq!(
-        cm_daemon::testing::open_from_terminal(data, id, SIGN_IN),
-        Some(true)
-    );
-    let Event::LoginRequested(request) = next_event(&mut events, |event| {
-        matches!(event, Event::LoginRequested(_))
-    })
-    .await
-    else {
-        unreachable!()
-    };
-    assert!(
-        request.url.contains("platform.claude.com"),
-        "{}",
-        request.url
-    );
-    assert!(wanted(&client).await.is_empty());
-    claude.control().close().await.unwrap();
 }
 
 #[tokio::test]

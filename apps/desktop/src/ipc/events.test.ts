@@ -11,7 +11,6 @@ import type {
   LoginRequest,
   ProxyServer,
   SessionInfo,
-  Snapshot,
   SshServer,
 } from './types';
 
@@ -106,21 +105,6 @@ describe('applyEvent', () => {
     expect(client.getQueryData(queryKeys.preferences)).toEqual(snapshot.preferences);
   });
 
-  it('keeps which browser the accounts use, from the snapshot and each change', () => {
-    const client = new QueryClient();
-    expect(client.getQueryData(queryKeys.guestBrowser)).toBeUndefined();
-    applyEvent(client, { event: 'snapshot', data: { ...sampleSnapshot(), guestBrowser: true } });
-    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(true);
-    applyEvent(client, { event: 'browser.guest', data: { isActive: false } });
-    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(false);
-    applyEvent(client, { event: 'browser.guest', data: { isActive: true } });
-    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(true);
-    // A daemon that leaves it out has it off.
-    const { guestBrowser: _left, ...older } = sampleSnapshot();
-    applyEvent(client, { event: 'snapshot', data: older as Snapshot });
-    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(false);
-  });
-
   it('offers to open Chrome only for what programs in Linux asked for', () => {
     const client = new QueryClient();
     const offers = () => client.getQueryData(queryKeys.chromeOffers);
@@ -128,7 +112,6 @@ describe('applyEvent', () => {
       event: 'snapshot',
       data: {
         ...sampleSnapshot(),
-        guestBrowser: true,
         desktopWanted: [
           { instance: ids.work, app: 'chrome', fromGuest: true },
           { instance: ids.personal, app: 'chrome' },
@@ -145,9 +128,6 @@ describe('applyEvent', () => {
     applyEvent(client, { event: 'desktop.wanted', data: { instance: ids.work, app: 'chrome' } });
     expect(offers()).toEqual([ids.research]);
     applyEvent(client, { event: 'instance.removed', data: { id: ids.research } });
-    expect(offers()).toEqual([]);
-    applyEvent(client, { event: 'desktop.wanted', data: linux });
-    applyEvent(client, { event: 'browser.guest', data: { isActive: false } });
     expect(offers()).toEqual([]);
     expect(applyChromeWant(undefined, { instance: ids.work, app: 'claude' })).toEqual([]);
   });

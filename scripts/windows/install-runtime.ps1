@@ -23,7 +23,6 @@ function Write-Diagnostic([string]$Message) {
 $process = [Diagnostics.Process]::new()
 try {
     Write-Diagnostic ('Runtime installation started: ' + [DateTimeOffset]::Now.ToString('o'))
-    Grant-BrowserSandboxRead $root
     Grant-PluginHostSandboxRead $root
     $started = [DateTime]::Now.AddSeconds(-1)
     $process.StartInfo.FileName = $executable

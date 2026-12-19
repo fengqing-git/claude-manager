@@ -55,7 +55,6 @@
       "folders": "Shared folders",
       "transfer": "Transfer",
       "ports": "Service ports",
-      "localServices": "Local websites",
       "hardware": "Hardware"
     },
     "sectionsLabel": "Settings sections",
@@ -77,15 +76,10 @@
     "followProxyCurrent": "Now {timezone} · {locale}",
     "lan": {
       "title": "Local network",
-      "switch": "Allow the sandbox and the account browser to reach the local network",
-      "description": "When on, the sandbox and the account browser can connect directly to devices on your local network and to this computer by their LAN IP. Connections are made from this computer (the sandbox can use TCP, UDP and ping). Internet traffic still goes only through this account’s proxy.",
-      "caution": "Any program in the sandbox can then reach every device on your local network, and the account browser can open local network addresses. Turn this on only for accounts you trust.",
-      "inbound": "To let devices on your network connect to the sandbox, use <ports>{section}</ports>",
-      "guest": {
-        "switch": "Allow the sandbox to reach the local network",
-        "description": "When on, the sandbox, Google Chrome inside it included, can connect directly to devices on your local network and to this computer by their LAN IP. Connections are made from this computer (TCP, UDP and ping). Internet traffic still goes only through this account’s proxy.",
-        "caution": "Any program in the sandbox can then reach every device on your local network. Turn this on only for accounts you trust."
-      }
+      "switch": "Allow the sandbox to reach the local network",
+      "description": "When on, the sandbox, Google Chrome inside it included, can connect directly to devices on your local network and to this computer by their LAN IP. Connections are made from this computer (TCP, UDP and ping). Internet traffic still goes only through this account’s proxy.",
+      "caution": "Any program in the sandbox can then reach every device on your local network. Turn this on only for accounts you trust.",
+      "inbound": "To let devices on your network connect to the sandbox, use <ports>{section}</ports>"
     },
     "launchOptions": {
       "title": "Claude launch options",
@@ -120,20 +114,6 @@
         "title": "Turn on “{name}”?",
         "body": "Claude will be able to do more without asking you first. Only turn this on if you trust the work you give it.",
         "confirm": "Turn on"
-      },
-      "extension": {
-        "title": "Claude extension",
-        "installed": "Installed",
-        "notInstalled": "Not installed",
-        "install": "Install the extension in this account’s browser",
-        "steps": "Installation steps",
-        "stepAdd": "On the page that opens, click “Add to Chrome”",
-        "stepSignIn": "Sign in to the extension with the same Claude account this account uses",
-        "signIn": "Sign in to the extension with the same Claude account this account uses.",
-        "openStore": "Open the store page again",
-        "returnHint": "Come back here once it’s installed; this updates on its own.",
-        "nowInstalled": "Claude extension installed",
-        "nowMissing": "Claude extension not installed"
       }
     },
     "diskGrowOnly": "Can only grow",
@@ -150,9 +130,7 @@
     "environment": "Time zone and language",
     "folderMode": "Access to “{folder}”",
     "environmentEditor": {
-      "scope": "The time zone and language apply to the sandbox and the account browser. Website location uses the approximate proxy exit location and is unavailable when the exit cannot be verified.",
-      "scopeGuest": "The time zone and language apply to the sandbox, Google Chrome inside it included.",
-      "browserRestart": "Applying closes an open account browser. Reopen it to use the new settings.",
+      "scope": "The time zone and language apply to the sandbox, Google Chrome inside it included.",
       "applied": "Applied",
       "stopsFollowing": "Applying stops matching the proxy"
     },
@@ -286,7 +264,7 @@
     "exportTitle": "Export an account copy",
     "exportSheetTitle": "Export “{name}”",
     "exportHint": "Keeps the original account; excludes /resume history",
-    "stopFirst": "Stop the account and close its sessions and browser first",
+    "stopFirst": "Stop the account and close its sessions first",
     "export": "Export account…",
     "importTitle": "Import account environment",
     "importHint": "Comes in as a separate account",
@@ -301,23 +279,14 @@
     "passwordTooLong": "This password is too long. Use a shorter one.",
     "passwordMismatch": "The passwords don’t match.",
     "includes": "Includes",
-    "includesList": "Sandbox and its data; browser sign-ins, cookies, tabs and identity; proxy settings",
+    "includesList": "Sandbox and its data, Google Chrome’s sign-ins and cookies included; proxy settings",
     "excludes": "Leaves out",
-    "excludesList": "/resume history, old project links and external shared folders, local website access grants",
-    "browserNote": "Browser sign-in data is kept in the copy. Some websites may require sign-in verification.",
-    "sourcePreserved": "This creates a copy. The original account, sandbox and browser remain available after export.",
-    "importBrowserNote": "New Mac account copies include browser data and identity. Older archives do not; the preview shows what is included.",
-    "browser": "Account browser",
-    "browserIncluded": "Keeps sign-in data, cookies, tabs and the original identity",
-    "browserExcluded": "Not included; a new browser environment will be created",
-    "copyUnsupportedTitle": "This browser profile cannot be copied completely yet",
-    "copyUnsupportedHint": "The browser data contains a format this version can’t copy yet, so the export stopped without leaving anything out. The original account is kept. Update the app and try again.",
+    "excludesList": "/resume history, old project links and external shared folders",
+    "browserNote": "Google Chrome’s data is inside the sandbox and is kept in the copy. Some websites may require sign-in verification.",
+    "sourcePreserved": "This creates a copy. The original account and sandbox remain available after export.",
+    "importBrowserNote": "Google Chrome’s data is inside the sandbox and travels with the copy.",
     "diskDamagedTitle": "This account’s sandbox disk has errors",
     "diskDamagedHint": "It can’t be exported until the disk is repaired. Start the account and wait until it’s running: the sandbox checks and repairs its disk as it starts. Then stop the account and export again. If the export still fails, send a report from Settings › About and diagnostics › Report a problem or suggestion.",
-    "copyKeyTitle": "The browser encryption key could not be read",
-    "copyKeyHint": "Unlock the Mac keychain and answer any system access prompt, then try again. The original data is kept.",
-    "copyInvalidTitle": "This browser profile could not be verified",
-    "copyInvalidHint": "The integrity check failed, so no account copy will be created. The original account is unaffected.",
     "compatibility": "Import into an Apple silicon Mac whose app version is within 10 releases of this one. The original account stays available.",
     "chooseFile": "Choose a .cmaccount file",
     "chooseFileButton": "Choose file…",
@@ -334,22 +303,11 @@
     "noOverwrite": "If this account already exists, nothing is imported or overwritten",
     "independentCopy": "Creates a separate, independent account. The original account is unchanged.",
     "projectLinksExcluded": "Keeps the sandbox’s software and settings without old project links or open Claude conversations.",
-    "loginNote": "Some services may ask you to sign in again",
     "windows": {
-      "includesList": "Sandbox software and settings, browser sign-ins and cookies, website storage, the original fingerprint, proxy settings",
-      "excludesList": "/resume history, old project links, open Claude conversations, shared folder contents, local website access grants",
-      "browserNote": "The copy gets a new account identity and its own browser key, protected by Windows Credential Manager (DPAPI). Some websites may still ask you to verify your sign-in.",
-      "importBrowserNote": "New Windows account copies include browser data and the original fingerprint. Older archives do not; the preview shows what is included.",
-      "browserIncluded": "Keeps sign-ins, cookies, website storage and the original fingerprint",
-      "independentCopy": "Creates a separate, independent account with a new key. The original account is unchanged.",
+      "excludesList": "/resume history, old project links, open Claude conversations, shared folder contents",
       "projectLinksExcluded": "Keeps the sandbox’s software and settings. Old project links, open Claude conversations and shared folder contents stay behind.",
-      "copyKeyHint": "Confirm that your Windows account can access the encryption key and complete any system access prompt, then try again. The original data is kept.",
       "compatibility": "Imports only into Windows x64 computers whose app version is within 10 releases of this one."
     },
-    "siteSeparator": ", ",
-    "leftOutSites": "Sign-ins tied to this computer weren’t copied. Sign in again on the new computer to: {sites}",
-    "leftOutSitesMore": "Sign-ins tied to this computer weren’t copied. Sign in again on the new computer to: {sites}, and {count} more",
-    "leftOutGeneric": "Some sign-ins are tied to this computer and weren’t copied. Sign in to those sites again on the new computer.",
     "progress": {
       "stage": {
         "preparing": "Preparing",
@@ -363,7 +321,6 @@
         "extracting": "Unpacking the copy",
         "finishing": "Adding the account"
       },
-      "importBrowser": "Setting up browser data",
       "bytes": "{done} of {total}",
       "exportSteps": "Export steps",
       "importSteps": "Import steps"
@@ -373,9 +330,6 @@
     "cancelling": "Cancelling…",
     "exportCancelled": "Export cancelled",
     "importCancelled": "Import cancelled",
-    "withoutBrowser": "Export without browser data",
-    "withoutBrowserHint": "Browser sign-ins, cookies and site data stay out of the copy, so websites need a new sign-in after import. The identity and everything else are kept.",
-    "browserLeftOut": "Not included; a new browser environment with the original identity will be created",
     "errors": {
       "destinationDeniedTitle": "Can’t save to “{path}”",
       "destinationDeniedHint": "Choose another folder and export again, or allow Claude Manager to write there in System Settings › Privacy & Security › Files and Folders.",
@@ -390,20 +344,12 @@
       "inUse": {
         "linux_disk": "Another program is using the sandbox disk",
         "account_files": "Another program is using the account’s files",
-        "browser_profile": "Another program is using the browser data",
         "archive_file": "Another program is using the copy’s file",
         "workspace": "Another program is using the working files"
       },
       "windows": {
         "destinationDeniedHint": "Choose another folder and export again. If ransomware protection in Windows Security or OneDrive blocked the write, allow Claude Manager there, or save to a folder that isn’t synced."
       }
-    },
-    "guest": {
-      "includesList": "Sandbox and its data, Google Chrome’s sign-ins and cookies included; built-in browser sign-ins, cookies, tabs and identity; proxy settings",
-      "browserNote": "Google Chrome’s data is inside the sandbox and is kept in the copy, and so is the built-in browser’s sign-in data, as usual. Some websites may require sign-in verification.",
-      "stopFirst": "Stop the account and close its sessions first",
-      "importBrowserNote": "Google Chrome’s data is inside the sandbox and travels with the copy. The built-in browser’s data in the copy is imported as usual.",
-      "browser": "Built-in browser"
     }
   },
   "ports": {

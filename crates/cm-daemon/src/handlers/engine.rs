@@ -153,15 +153,8 @@ impl AccountPort {
 impl SignInPort for AccountPort {
     async fn prepare(&self, engine: ClaudeEngine) -> Result<Prepared, ApiError> {
         let account = self.account(true).await?;
-        // Google Chrome in Linux reaches Claude Code's own listener there.
-        let may_finish_without_code = self
-            .daemon
-            .upgrade()
-            .is_some_and(|daemon| daemon.guest_browser.is_active());
         // Says whether the sign-in page may return to Claude Code by itself.
-        if may_finish_without_code {
-            account.check_browser().await;
-        }
+        account.check_browser().await;
         let (place, engines) = account.engine_place(engine).await?;
         let state = engines.of(engine);
         match (engine, state.state) {
@@ -185,7 +178,8 @@ impl SignInPort for AccountPort {
                     place,
                     email: state.email.clone(),
                     is_done: standing == ClaudeEngineStanding::Ready && is_desktops,
-                    may_finish_without_code,
+                    // Google Chrome in Linux reaches Claude Code's own listener there.
+                    may_finish_without_code: true,
                 })
             }
             // Whoever signs in: only a sign-in that ended says whose it was.
@@ -196,7 +190,7 @@ impl SignInPort for AccountPort {
                     .clone()
                     .filter(|_| standing == ClaudeEngineStanding::Ended),
                 is_done: false,
-                may_finish_without_code,
+                may_finish_without_code: true,
             }),
         }
     }

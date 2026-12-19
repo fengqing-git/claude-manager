@@ -23,7 +23,6 @@ fn accounts_from_before_lan_access_start_without_it() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let mut store = Store::open(&path).unwrap();

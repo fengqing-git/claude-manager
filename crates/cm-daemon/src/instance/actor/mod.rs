@@ -367,13 +367,6 @@ impl Actor {
         self.set_state(InstanceState::Stopped);
     }
 
-    /// Linux stopped without being asked to, so its browser closes too. An asked-for stop
-    /// is not reported: its handler closes the browser before asking the actor.
-    fn report_stopped_on_its_own(&self) {
-        // Nobody listens once the daemon is shutting down.
-        let _ = self.context.stopped_on_its_own.send(self.instance.id);
-    }
-
     fn end_sessions(&mut self, reason: NoticeCode) {
         for id in self.sessions.end_all(reason) {
             self.context
@@ -487,7 +480,6 @@ impl Actor {
         tracing::info!(instance = %self.instance.id, "stopping an idle account");
         self.stop(&CancellationToken::new(), NoticeCode::IdleStopped)
             .await;
-        self.report_stopped_on_its_own();
         self.context.events.publish(Event::Notice(Notice::new(
             NoticeCode::IdleStopped,
             Some(self.instance.id),

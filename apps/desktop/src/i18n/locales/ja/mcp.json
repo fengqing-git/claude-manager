@@ -3,9 +3,6 @@
     "title": "MCP サーバ",
     "count": "{count, plural, one {# 個のサーバ} other {# 個のサーバ}}",
     "add": "サーバを追加",
-    "chromeDevtools": {
-      "name": "Chrome DevTools"
-    },
     "claudeFeedback": {
       "name": "Claude Manager フィードバック"
     },
@@ -23,7 +20,6 @@
       "builtIn": "Claude Manager に内蔵"
     },
     "route": {
-      "accountBrowser": "アカウントの管理対象ブラウザ",
       "thisComputer": "Mac で実行",
       "forwarded": "Mac を経由",
       "direct": "アカウントが直接接続",
@@ -46,7 +42,6 @@
     "projectHint": "このフォルダで作業しているセッションにのみ提供されます",
     "directHint": "ヘッダの値は、これをオンにしたアカウントに渡されます",
     "security": {
-      "chromeDevtools": "オンにしたアカウントは、自身の Claude Manager ブラウザを、ページの内容やサインイン中のセッションも含めて調査、デバッグ、操作できます。ファイルのアップロード、ソースマップ、ホストからのリソースの直接ダウンロードは利用できません。",
       "thisComputer": "オンにしたアカウントは、現在のユーザの権限で Mac 上でこれを実行できます",
       "forwarded": "オンにしたアカウントは、これを使って Mac 上のソフトウェアを操作できます",
       "direct": "設定とキーは、これをオンにしたアカウントに渡されます",

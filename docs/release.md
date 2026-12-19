@@ -103,7 +103,7 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 - **路徑**：補丁模式另外要求清單的每個路徑都符合簽章清單的 Windows 規則（`package.py` 的 `safe_relative`：只有 ASCII、沒有 `<>"|?*`、不以點或空白結尾、不是 `CON`、`NUL`、`COM1` 這類裝置名稱、最多 64 層），不接受連結；已安裝的資料夾或檔案是連結（含 junction）或類型與清單不符就停下。所有暫存與移開的檔案都在原本檔案旁邊。
 - **殼**（`update/windows.rs`、`update/windows_patch.rs`）：提權啟動補丁安裝程式後**先不結束 App**，介面顯示「正在準備新版本的檔案…」，每 250 毫秒讀一次 `update-status.txt`：看到這次的 `stage=staged` 才照常交接、停止背景服務並結束；看到 `stage=patch` 就呼叫 `update.withoutPatch`、顯示完整版的下載進度，下載好再提權啟動完整安裝程式（Windows 會再問一次系統管理員權限）；其他失敗直接顯示原因，什麼都沒變；安裝程式沒留紀錄就結束也是失敗；10 分鐘還沒結果就照常交接（安裝程式自己做完，結果在重新開啟後顯示）。殼自己處理過的紀錄記為已顯示，下次開啟時不再出現。
 - **一個版本只試一次補丁**：啟動補丁安裝程式後，殼在 `<資料>\app-update\patch-tried` 記下版本；同一版再更新時（上次沒有完成，不論原因）直接改用完整版，所以 App 重新開啟、背景服務重新啟動也不會一直重試同一個補丁。
-- **發行與驗證**：`python3 -I scripts/windows/patch_package.py unpack <setup.exe> <空資料夾> --version <版本>` 以 7-Zip 解開正式安裝程式，只留下簽章清單的檔案（控制檔的 `.cm-new` 改回原名），先以 Windows 發行公鑰驗證 `runtime-release.sig`，再逐檔核對大小與 SHA-256，不能多也不能少。`make-patch.sh windows-x64 …` 與 `release.sh` 用它解開兩版、`cm-patch create`／`check`，再把舊版的複本以 `cm-patch stage`／`swap` 就地更新並和新版 `diff -r`，最後 `patch_package.py build` 建出安裝程式，並以 7-Zip 確認它帶的 `.cmpatch`、`cm-patch.exe` 與 helper 正是建置時給的位元組。`build --test-root <資料夾>` 建出只更新那個資料夾的測試版（只有補丁步驟，不讀寫登錄、服務、捷徑或 App；檔名必須含 `test`，`release.sh` 從不使用）。
+- **發行與驗證**：`python3 -I scripts/windows/patch_package.py unpack <setup.exe> <空資料夾> --version <版本>` 以 7-Zip 解開正式安裝程式，只留下簽章清單的檔案（控制檔的 `.cm-new` 改回原名），先以 Windows 發行公鑰驗證 `runtime-release.sig`，再逐檔核對大小與 SHA-256，不能多也不能少；0.1.62 以前的清單還可以有已經退役的 `browser` 角色，之後的版本有就拒絕。`make-patch.sh windows-x64 …` 與 `release.sh` 用它解開兩版、`cm-patch create`／`check`，再把舊版的複本以 `cm-patch stage`／`swap` 就地更新，以 `patch_package.py prune` 照安裝程式的 `--prune-install` 清掉搬空的資料夾，和新版 `diff -r`，最後 `patch_package.py build` 建出安裝程式，並以 7-Zip 確認它帶的 `.cmpatch`、`cm-patch.exe` 與 helper 正是建置時給的位元組。`build --test-root <資料夾>` 建出只更新那個資料夾的測試版（只有補丁步驟，不讀寫登錄、服務、捷徑或 App；檔名必須含 `test`，`release.sh` 從不使用）。
 - 2026-11-30 實測 0.1.53→0.1.54（本機的 0.1.53、0.1.54 正式安裝程式）：`make-patch.sh` 約 60 秒，`.cmpatch` 11,436,032 位元組（1357 項：10 個以補丁、1289 個不變、沒有移除），安裝程式 12,904,504 位元組。測試機（Windows 11、NVMe）上把 0.1.53 解到暫存資料夾：`cm-patch stage` 2.8–3.4 秒、`swap` 0.2 秒，1299 個檔案以 .NET 的 SHA-256 逐一核對都等於 0.1.54；測試版安裝程式（`/UPDATE`）7.1–8.1 秒完成、紀錄 `result=ok`，結果同樣全部相符；先改一個不變的檔案時以 3 結束、紀錄 `stage=patch`、`changed=0`、沒有留下暫存檔；換檔時有程式占用 `cm-daemon.exe` 時以 3 結束、紀錄 `stage=swap`、`changed=0`，1299 個檔案全部回到 0.1.53。沒有實測：真正的提權提示，以補丁更新真正的安裝（服務、登錄、解除安裝程式、重新開啟），殼等 `staged` 與退回完整版的整段流程。
 
 ## Developer ID 與公證
@@ -112,20 +112,16 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 
 ### 簽章（`scripts/macos/sign-app.sh`）
 
-- **身分**：鑰匙圈裡 team `6ZFGXDJSXR` 唯一有效的「Developer ID Application」憑證（依 `security find-identity -v -p codesigning` 的名稱結尾 `(6ZFGXDJSXR)` 找；續發後同時有兩張時要以 `CM_SIGN_IDENTITY=<SHA-1>` 指定）。`CM_SIGN_IDENTITY` 也可以是別的身分或 `-`（ad hoc，沒有強化執行環境，只給不含瀏覽器核心的測試）。都沒有時是 ad hoc。
-- **由內而外**：QEMU、VM helper、xray、瀏覽器啟動器、`cm-hostctl`、`cm-plugin`、`cm-plugin-host`、DevTools MCP 的 node、`cm-daemon`、`cm`、兩個桌面版小程式，最後是 App。每個都帶 `--options runtime`（強化執行環境）與 `--timestamp`（Apple 的安全時間戳記），這是公證的條件。Apple 的時間戳記伺服器偶爾不回應（`A timestamp was expected but was not found`，2026-12-09 重簽核心的 880 個檔案時出現了好幾次），所以每個程式最多簽三次（間隔 2、4 秒），`package_macos.py` 也一樣。
-- **瀏覽器核心**（`Contents/Resources/browser`）在放進 App 之前就簽好（`scripts/browser/package_macos.py`，同樣是強化執行環境與時間戳記），`sign-app.sh` 只確認它是同一張憑證簽的；背景服務啟動核心前也比對核心與自己的憑證（`cm_platform::code_signature`）。換憑證（改用 Developer ID、每次續發）時，用 `package_macos.py --resign <現有核心> --destination <新資料夾> --identity <新身分>` 複製一份新簽的核心，不必重建 Chromium：先確認現有核心的簽章與清單（每個檔案的大小與 SHA-256）相符，在複本裡由內而外重簽、重寫清單（只有簽章改變，清單的其他欄位不變）、簽 `Chromium.app`，再確認每個程式都是新憑證簽的；在旁邊留下 `<資料夾>-receipt.json`（`resigned_from` 是原本清單的 SHA-256）。
+- **身分**：鑰匙圈裡 team `6ZFGXDJSXR` 唯一有效的「Developer ID Application」憑證（依 `security find-identity -v -p codesigning` 的名稱結尾 `(6ZFGXDJSXR)` 找；續發後同時有兩張時要以 `CM_SIGN_IDENTITY=<SHA-1>` 指定）。`CM_SIGN_IDENTITY` 也可以是別的身分或 `-`（ad hoc，沒有強化執行環境，只給本機測試）。都沒有時是 ad hoc。
+- **由內而外**：QEMU、VM helper、xray、`cm-hostctl`、`cm-plugin`、`cm-plugin-host`、`cm-daemon`、`cm`、兩個桌面版小程式，最後是 App。每個都帶 `--options runtime`（強化執行環境）與 `--timestamp`（Apple 的安全時間戳記），這是公證的條件。Apple 的時間戳記伺服器偶爾不回應（`A timestamp was expected but was not found`），所以每個程式最多簽三次（間隔 2、4 秒）。
 - **Entitlements**：只給需要的，每個程式的檔案在 `macos/`：
 
 | 程式 | Entitlements | 原因 |
 |---|---|---|
 | `Contents/MacOS/cm-sandbox`（QEMU） | `com.apple.security.hypervisor`（`qemu.entitlements`） | `-accel hvf` 用 Hypervisor.framework；只用 HVF、不用 TCG，所以不需要 JIT |
-| `Contents/Resources/mcp/chrome-devtools/node` | `com.apple.security.cs.allow-jit`（`node.entitlements`） | V8 的 JIT。Node 官方簽章要的另外幾項（`get-task-allow`、`disable-library-validation`、`allow-dyld-environment-variables` 等）不給：`get-task-allow` 會讓公證被退，後兩項會讓別的程式把程式碼注入一個帶我們 Team ID 的程式，而鑰匙圈以 Team ID 認人 |
 | `Contents/MacOS/cm-plugin-host` | `com.apple.security.cs.allow-jit`（`plugin-host.entitlements`） | 把插件的 WebAssembly 編成機器碼（Wasmtime 的 Cranelift）。程式碼放在 `MAP_JIT` 記憶體，不需要 `allow-unsigned-executable-memory`；它在 Seatbelt 沙箱裡執行插件（`docs/plugin-host.md`）。daemon 與 App 本體沒有這一項 |
-| `Chromium.app` 主程式 | `com.apple.security.device.audio-input`、`com.apple.security.device.camera`（`chromium.entitlements`） | 帳號瀏覽器的麥克風與相機（`docs/browser.md`〈媒體〉）。強化執行環境下沒有這兩項，macOS 連詢問都不會；定位、照片等 Chrome 會要的不給（不取用 Mac 的位置） |
-| `Chromium Helper (Renderer)`、`(GPU)`，以及 `(Aperitif Renderer)`、`(Aperitif GPU)` | `com.apple.security.cs.allow-jit`（`chromium-jit.entitlements`） | V8 與 GPU 的 JIT，和 Chromium 上游的簽章設定（`chrome/installer/mac/signing/parts.py`）相同 |
 | `Contents/MacOS/claude-manager`（主程式） | `com.apple.security.device.audio-input`（`app.entitlements`） | 語音輸入的錄音（`docs/voice-input.md`）。強化執行環境下沒有它，macOS 連麥克風的詢問都不會出現；詢問的說明文字是 `apps/desktop/src-tauri/Info.plist` 的 `NSMicrophoneUsageDescription`（Tauri 打包時併進 App 的 Info.plist）。桌面版小程式是同一個程式的複本，但不錄音，所以不給 |
-| 其他（`cm-daemon`、`cm`、`cm-vmhelper`、`cm-hostctl`、`cm-plugin`（開發者模式編譯插件，啟動的是開發者自己的工具鏈）、`cm-browser-launcher`、xray、桌面版小程式、核心的其他程式與 dylib） | 無 | WebView 的 JIT 在 WebKit 自己的程序裡；沒有程式載入別的開發者的 dylib、送 Apple Events 或用 DYLD 環境變數 |
+| 其他（`cm-daemon`、`cm`、`cm-vmhelper`、`cm-hostctl`、`cm-plugin`（開發者模式編譯插件，啟動的是開發者自己的工具鏈）、xray、桌面版小程式） | 無 | WebView 的 JIT 在 WebKit 自己的程序裡；沒有程式載入別的開發者的 dylib、送 Apple Events 或用 DYLD 環境變數 |
 
 - **檢查**：`scripts/macos/check-signing.py <App> [--hardened] [--team 6ZFGXDJSXR]` 讀每個 Mach-O 的簽章：entitlements 正好是上表那份、沒有 `get-task-allow`；`--hardened` 另外要求強化執行環境、安全時間戳記，而且全部是同一個 Team ID。`sign-app.sh` 最後跑一次（具名身分時帶 `--hardened`），`release.sh` 對 zip 裡的 App 再跑一次。這些是 Apple 公證會退件的項目，沒有憑證也能先在這裡發現。
 
@@ -158,7 +154,7 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 ./release.sh 0.1.59 --without-notarization --notes notes.json --commit <公開 commit> --dry-run
 ```
 
-- **簽章一項不少**：team `6ZFGXDJSXR` 的 Developer ID、強化執行環境、時間戳記、`check-signing.py --hardened --team`、designated requirement 與瀏覽器核心的簽章者檢查都照舊；缺憑證照樣在建置前停下。
+- **簽章一項不少**：team `6ZFGXDJSXR` 的 Developer ID、強化執行環境、時間戳記、`check-signing.py --hardened --team` 與 designated requirement 都照舊；缺憑證照樣在建置前停下。
 - **不等 Apple、不 staple**：檢查完之後（這次建置的或沿用的檔案都一樣），把發行用的 zip 本身以 `xcrun notarytool submit`（不帶 `--wait`）送出，印出送件編號，記在版本資料夾的 `Claude-Manager-<版本>-macos-arm64-notarization.json`（只留在本機，不上傳）。已經有這份紀錄、Gatekeeper 已經認得公證，或是演練時都不送。notarytool 沒有認證或上傳失敗時只警告、照樣發布，之後可以自己送同一個 zip。
 - **Gatekeeper**：`spctl --assess -vvv --type exec` 必須認得這是 team `6ZFGXDJSXR` 的 Developer ID 軟體：`accepted`／`source=Notarized Developer ID`（Apple 已經答覆）或 `rejected`／`source=Unnotarized Developer ID`（還沒）；其他結果照樣停下。
 - **使用者看到的**：從網路下載、第一次開啟時，macOS 說無法確認開發者（或無法檢查是否含有惡意軟體），不讓開。到「系統設定 › 隱私權與安全性」，在下方找到 Claude Manager、按「強制打開」，再開一次；和 0.1.58 以前自簽版的步驟相同。App 內更新不受影響：已安裝的 App 只以自己的 designated requirement（Developer ID 加 team）檢查新版，和公證無關（`cargo test -p cm-desktop update::macos`），換上的新版也沒有隔離標記，Gatekeeper 不再檢查。
@@ -171,9 +167,7 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 憑證與公證認證都要專案負責人在 Apple 開發者帳號建立。在那之前，可以用同一個 team 的「Apple Development」憑證走完整條本機路徑：
 
 ```sh
-python3 -I scripts/browser/package_macos.py --resign <現有核心> --destination <新資料夾> \
-  --identity "<Apple Development 憑證的 SHA-1>"        # 核心換成這張憑證簽的；放到 apps/desktop/src-tauri/binaries/browser
-CM_SIGN_IDENTITY="<同一個 SHA-1>" ./release.sh <版本> --platform macos --dry-run
+CM_SIGN_IDENTITY="<Apple Development 憑證的 SHA-1>" ./release.sh <版本> --platform macos --dry-run
 ```
 
 演練會建置、以強化執行環境簽章、跑 `check-signing.py --hardened --team 6ZFGXDJSXR`，並在三個地方列出「a real run stops here」：`CM_SIGN_IDENTITY` 不是 Developer ID、notarytool 沒有認證（不公證）、App 不符合 Developer ID 的要求（改以「Apple 發給這個 team 的憑證」檢查）。Apple 是否接受公證，只有用真的 Developer ID 送出才知道。
@@ -231,7 +225,7 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 ### 前置條件
 
 - macOS：`just`、`pnpm`、`cargo`、`cargo-zigbuild`（Linux 端的 bridge）、`go`（Xray-core；`scripts/xray/build.py` 會換成鎖檔指定的 Go 1.27.3，第一次要下載，原始碼與 Go 模組也是）與 Xcode 命令列工具（QEMU）。第一次建置要連線抓 QEMU 與 glib 的原始碼，約需數分鐘，之後用 `target/qemu/` 的快取（`scripts/macos/build-qemu.sh`）。`just bundle` 會以 `scripts/linux-packages/packages.py stage` 放入 Linux 首次佈建用的 Debian 套件（`Contents/Resources/linux-packages`，約 18.9 MiB；`target/linux-packages/arm64` 沒有時從 deb.debian.org 下載，逐檔比對鎖定的 SHA-256，見 `docs/instance.md`〈內附的 Debian 套件〉）。
-- Windows：`cargo-xwin`、`makensis`、`7zz`（7-Zip，做補丁時解開舊版與新版的安裝程式）、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。`CM_WINDOWS_BROWSER_STAGE` 指定正式核心資料夾，預設為 `target/windows-browser-core/browser`。核心的 manifest 要把 `network_ipc`、`devtools_ipc`、`local_services_gate`、`profile_crypto`、`profile_rekey`、`lan_access` 都標為 `1`（`scripts/windows/package.py` 的 `BROWSER_FEATURES`；`devtools_ipc` 讓內建 Chrome DevTools MCP 有可用的帳號瀏覽器）。daemon 照樣執行缺項的舊核心，只是關掉那項功能（例如缺 `lan_access` 時，沒開區網的帳號看到的是 Chromium 原本的錯誤頁，不是區網說明頁，見 `docs/browser.md`），所以要在打包時擋下：缺少核心、缺任何一項或是診斷版時，`release.sh` 在改版本號之前就停下，訊息寫出資料夾與缺的項目。
+- Windows：`cargo-xwin`、`makensis`、`7zz`（7-Zip，做補丁時解開舊版與新版的安裝程式）、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。
 - `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進兩個桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉、〈Google Chrome〉），簽章時先簽它們再簽 App。
 - macOS 簽章與公證：鑰匙圈裡 team `6ZFGXDJSXR` 的「Developer ID Application」憑證（含私鑰；只能有一張，有兩張時以 `CM_SIGN_IDENTITY=<SHA-1>` 指定），以及 notarytool 的設定檔（`CM_NOTARY_PROFILE`，預設 `claude-manager-notary`），見〈Developer ID 與公證〉。缺憑證時建置前就停下；缺公證設定檔時真正執行在建置前停下，演練照樣建置、不公證。
 - 發布：`gh`（作用中的帳號在〈金鑰與身分〉的允許清單裡：`zoefix` 或 `fengqing-git`）與 `curl`。
@@ -247,7 +241,6 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 | `CM_BUILD_RELEASE_KEYS` | `config.rs` 的 `RELEASE_KEYS` | App 信任的發行公鑰清單；有設時也編進 App（daemon 在編譯時讀它） |
 | `CM_RELEASE_ARTIFACTS` | `target/release-artifacts` | 各版本檔案的上層資料夾 |
 | `CM_WINDOWS_STAGE`、`CM_WINDOWS_RUNTIME_KEY`、`CM_WINDOWS_TARGET_DIR` | `target/windows-runtime-stage`、Windows 執行環境金鑰、`target/windows-readiness` | Windows 打包 |
-| `CM_WINDOWS_BROWSER_STAGE` | `target/windows-browser-core/browser` | 經核對、功能標記齊全的 Windows 正式瀏覽器核心（見上方 Windows 項目） |
 | `CM_RELEASE_OPENSSL` | `/opt/homebrew/opt/openssl@3/bin/openssl` | |
 | `CM_SIGN_IDENTITY` | 鑰匙圈裡 team `6ZFGXDJSXR` 唯一的 Developer ID Application 憑證 | `sign-app.sh` 簽章用的身分（SHA-1 或完整名稱，`-` 為 ad hoc）。真正的發行只接受這個 team 的 Developer ID；演練可以指定同一個 team 的 Apple Development 憑證（見〈Developer ID 與公證〉的〈沒有 Developer ID 憑證時的驗證〉） |
 | `CM_NOTARY_PROFILE` | `claude-manager-notary` | `xcrun notarytool` 存在鑰匙圈的設定檔名稱 |
@@ -261,7 +254,7 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 | `CM_PUBLIC_DENY` | git common dir 的 `info/public-deny.txt` | `export-public.sh` 與 pre-push 檢查讀的 deny 清單（絕對路徑，見〈私有路徑與 deny 清單〉） |
 | `CM_EXPORT_TEST_REMOTE`、`CM_EXPORT_TEST_GH_LOGIN` | — | 只給 `export-public.sh` 的測試：本機 bare repository 與假設的 `gh` 登入（見〈橋接提交與匯出〉） |
 
-正式網址、伺服器公鑰、商店公鑰與檢查更新的儲存庫只取自 `justfile` 的 `bundle-production`（`scripts/release/production.sh`；儲存庫必須是 `zoefix/claude-manager`。`scripts/browser/windows-build/build_windows_test.sh` 也用它，但測試版不設儲存庫、不檢查更新），預設的發行公鑰只取自 `crates/cm-daemon/src/releases/mod.rs`；兩處格式變了，或商店公鑰不是剛好一把、和它的 keyId 對不上，腳本會拒絕執行。
+正式網址、伺服器公鑰、商店公鑰與檢查更新的儲存庫只取自 `justfile` 的 `bundle-production`（`scripts/release/production.sh`；儲存庫必須是 `zoefix/claude-manager`。`scripts/windows/build_windows_test.sh` 也用它，但測試版不設儲存庫、不檢查更新），預設的發行公鑰只取自 `crates/cm-daemon/src/releases/mod.rs`；兩處格式變了，或商店公鑰不是剛好一把、和它的 keyId 對不上，腳本會拒絕執行。
 
 ## 兩人發版
 
@@ -286,7 +279,7 @@ scripts/release/kit.sh check [--platform macos|windows|all]                     
 | `release/` | `~/.local/share/claude-manager-release/` 的完整複本：`updates/release-private.pem`（發行金鑰）、`windows/release-private.pem`（Windows 執行環境金鑰）、`notary/AuthKey_<KeyID>.p8` 與 `notary/notary.json`（公證用的 App Store Connect API 金鑰與它的 Key ID、Issuer ID） |
 | `kit.json` | team、身分的 SHA-1、憑證名稱與到期日、建立時間、公證金鑰的 Key ID 與 Issuer ID，以及每個檔案的大小與 SHA-256；不含任何密碼或金鑰內容（`scripts/release/kit_inventory.py`） |
 
-整個封裝是 `hdiutil` 的 AES-256 加密映像（權限 600）。macOS 的瀏覽器核心（`apps/desktop/src-tauri/binaries/browser`，已是同一張 Developer ID 簽的，可以直接複製）、Windows 的審核過執行環境與瀏覽器核心、`gh` 的登入、私有的 deny 清單都不在裡面（見下方）。
+整個封裝是 `hdiutil` 的 AES-256 加密映像（權限 600）。Windows 的審核過執行環境、`gh` 的登入、私有的 deny 清單都不在裡面（見下方）。
 
 ### 密碼
 
@@ -333,8 +326,8 @@ scripts/release/kit.sh check [--platform macos|windows|all]                     
 照〈前置條件〉：
 
 - Apple Silicon 的 Mac、Xcode（或 Command Line Tools 加 Developer ID 中繼憑證）、Homebrew 的 `openssl@3`。
-- macOS 版：`just`、`pnpm`、`cargo`（版本照 `rust-toolchain.toml`）、`cargo-zigbuild`、`zig`、`go`，以及 macOS 瀏覽器核心（`apps/desktop/src-tauri/binaries/browser`，數 GB，不在封裝裡，另外複製）。
-- Windows 版：`cargo-xwin`、`makensis`、`7zz`、`mingw-w64`（版本符合 `scripts/windows/qemu-build-lock.json`）、`rustup target add x86_64-unknown-linux-musl`、審核過的執行環境與正式瀏覽器核心（`docs/windows/BUILD.md`，同樣另外準備）。
+- macOS 版：`just`、`pnpm`、`cargo`（版本照 `rust-toolchain.toml`）、`cargo-zigbuild`、`zig`、`go`。
+- Windows 版：`cargo-xwin`、`makensis`、`7zz`、`mingw-w64`（版本符合 `scripts/windows/qemu-build-lock.json`）、`rustup target add x86_64-unknown-linux-musl`、審核過的執行環境（`docs/windows/BUILD.md`，不在封裝裡，另外準備）。
 - 發布：`gh` 與 `curl`（見下一節）。
 - 他也要推送程式碼時：`scripts/dev/install-hooks.sh` 與私有的 deny 清單（〈私有路徑與 deny 清單〉，用不經過倉庫的方式給）。
 
@@ -349,7 +342,7 @@ scripts/release/kit.sh check [--platform macos|windows|all]                     
 
 ### 撤銷與更換
 
-- **Developer ID 憑證外洩**：到 Apple Developer 網站（Certificates, Identifiers & Profiles）撤銷那張憑證，網站不提供時聯絡 Apple Developer Program 支援，並說明外洩的時間點。之後在 Xcode 建一張新的，以 `package_macos.py --resign` 重簽瀏覽器核心、重簽並公證新版本，再重做封裝。
+- **Developer ID 憑證外洩**：到 Apple Developer 網站（Certificates, Identifiers & Profiles）撤銷那張憑證，網站不提供時聯絡 Apple Developer Program 支援，並說明外洩的時間點。之後在 Xcode 建一張新的，重簽並公證新版本，再重做封裝。
   - App 的更新檢查只要求「Apple 的 Developer ID 憑證鏈、同一個 Team ID、同一個 bundle id」，所以用新憑證簽的版本，已安裝的 App 仍會接受（〈要求，而不是一張憑證〉）。
   - 已安裝的舊版能不能繼續開，要看 Apple 設定的撤銷日期：在那之後簽的會被 Gatekeeper 拒絕，之前簽、已公證的通常不受影響。
 - **公證用的 API 金鑰外洩**：在 App Store Connect 撤銷那把金鑰，建一把新的，每台 Mac 跑一次 `kit.sh notary`，再重做封裝。舊金鑰只能用來送公證，不能簽 App。
@@ -540,9 +533,9 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 
 沒有檢查、也無法在這裡檢查的：
 
-- Windows 的既有安裝與瀏覽器 M3 驗證見 [Windows 帳號瀏覽器](browser-windows.md)。每次新的發行套件仍須獨立驗證安裝、帳號保留與服務，不能以交叉編譯或舊版結果替代；最近一次完整實機驗收見該文件的「2026-11-04 Windows 對等驗收」。
+- 每次新的 Windows 發行套件仍須在實機上獨立驗證安裝、帳號保留與服務，不能以交叉編譯或舊版結果替代。
 - 安裝程式本身沒有 Authenticode 簽章。macOS App 0.1.59 起有 Developer ID 簽章與公證；0.1.58 以前是自簽憑證、沒有公證，新使用者第一次從網路下載安裝時要在「系統設定 › 隱私權與安全性」允許。
-- Apple 公證會不會接受、強化執行環境下的帳號瀏覽器（麥克風、相機、JIT）在每台 Mac 上是否都正常，只有用真的 Developer ID 憑證送出、裝上之後才能確定。
+- Apple 公證會不會接受，只有用真的 Developer ID 憑證送出、裝上之後才能確定。
 - `scripts/windows/installer.nsi` 的「解除安裝」資訊版本號由 `package.py` 從根目錄 `Cargo.toml` 的 workspace 版本帶入（`-DAPP_VERSION`）。
 
 ## App 這一端
@@ -603,8 +596,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | `python3 -I scripts/release/test_patches.py` | `patches.sh`：兩個平台的 `PATCH_SINCE`、刪除唯讀的暫存、只建置不發布時下載不到舊版就不做那個補丁、發布時停下 |
 | `cargo test -p cm-desktop link::` | 停止背景服務後不重新連線，`resume` 之後重新連上，且只有一個 supervisor |
 | `cargo test -p cm-desktop update::macos::signer_tests` | 已安裝的 App 以自己的 designated requirement 檢查新版：Developer ID App 的要求（codesign 印出的原文，含 `/* exists */` 註解）解析後能編譯、不釘死憑證；以臨時鑰匙圈裡臨時產生的自簽憑證，只認 team 的要求讓同一個 team 的另一張憑證（續發）通過、別的 team 被拒，釘死憑證的要求拒絕另一張。鑰匙圈用完刪除，不加進搜尋清單 |
-| `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（含 Aperitif 的 helper、核心外同名的程式不算；主程式有麥克風、桌面版小程式沒有）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
-| `python3 -I -m unittest discover -s scripts/browser -p 'test_package_macos.py'` | 另外包括 `--resign`：只接受正式版核心、新資料夾，清單不符就在複製前停下；複本由內而外以新身分簽章（Renderer、GPU 帶 JIT，`Chromium.app` 帶相機與麥克風）、清單列出重簽後的檔案、每個程式都驗證新憑證、原本的核心不變；具名身分帶 `--options runtime --timestamp`，ad hoc 兩者都沒有 |
+| `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（主程式有麥克風、桌面版小程式沒有）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_github_identity.py'` | 允許清單：以替身 `gh`，`zoefix` 與 `fengqing-git` 的寫入照常執行；其他帳號、名稱相近的帳號、沒有登入時在寫入之前停下；演練只印出指令、身分不符列為「a real run stops here」；清單只在 `lib.sh` 一處，沒有任何腳本比對寫死的帳號或執行 `gh auth switch／login／logout` |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_notary.py'` | `notary.py`：讀 `notarytool submit` 的結果與 `notarytool log` 的問題清單，不是預期格式時當成未知，控制字元去掉、太長的清單截斷；不等待送出的送件記下編號、檔名、大小與 SHA-256（不含本機路徑），沒有編號時不寫紀錄 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_mac_release.py'` | 以替身 `xcrun`（notarytool、stapler）、`spctl`、`security` 與建置工具跑 `macos.sh`：照舊的路徑等 Apple、staple、要求票證與 `Notarized Developer ID`，不另外送件；`--without-notarization` 接受這個 team 尚未或已經公證的 Developer ID，其他判定（沒有簽章、別的 team、Apple Development）停下、演練列為「a real run stops here」；zip 只送一次、不帶 `--wait`、不 staple、記下送件，已公證或演練時不送；沒有認證或上傳失敗只警告，但缺 Developer ID 憑證照樣停下；建置與沿用的檔案走同一段檢查；說明在最新版是 0.1.58 以前時加上重新安裝的提醒（每種語言、只加一次、沒有說明時三種語言都有），之後的版本照原樣 |

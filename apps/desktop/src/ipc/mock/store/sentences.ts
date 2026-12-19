@@ -68,10 +68,10 @@ export const DOES: Record<string, Sentence> = {
     ja: 'SSH サーバーとポートを管理する',
   },
   browser: {
-    'zh-TW': '使用帳號的瀏覽器，並設定它能開啟哪些本機連接埠',
-    'zh-CN': '使用账号的浏览器，并设置它能打开哪些本机端口',
-    en: 'Use your accounts’ browsers and choose which local ports they can open',
-    ja: 'アカウントのブラウザを使い、開けるローカルポートを設定する',
+    'zh-TW': '使用帳號的瀏覽器',
+    'zh-CN': '使用账号的浏览器',
+    en: 'Use your accounts’ browsers',
+    ja: 'アカウントのブラウザを使う',
   },
   sharePages: {
     'zh-TW': '管理分享連結',

@@ -48,7 +48,7 @@ impl fmt::Debug for RuntimeChoice {
 pub struct Endpoints {
     /// Where proxy checks look up the exit address.
     pub exit_ip: ExitIpService,
-    /// Shared city/time zone metadata for proxy checks and the browser.
+    /// Shared city/time zone metadata for proxy checks.
     pub geolocation: cm_instance::GeolocationService,
     /// The Claude Manager account server, which decides what may start.
     pub membership: Membership,
@@ -113,22 +113,6 @@ pub struct Options {
     /// Brings the app forward when Claude Code asks for a sign-in and no app window is
     /// listening. Tests record the request instead of opening anything.
     pub open_app: AppOpener,
-    /// Which browser the accounts use (`docs/browser.md`): the shipped program leaves it to the
-    /// signed-in person's team browser switch on the server; tests may fix it.
-    pub guest_browser: GuestBrowserChoice,
-}
-
-/// Who decides whether the accounts' browser is Google Chrome in their own Linux, where this
-/// computer can show it, instead of this computer's account browser.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum GuestBrowserChoice {
-    /// The team browser switch the server keeps for whoever is signed in (the shipped program).
-    #[default]
-    Server,
-    /// Google Chrome in Linux, whatever the server says (tests of it).
-    Always,
-    /// This computer's account browser, whatever the server says (tests of it).
-    Never,
 }
 
 /// Where the terminal commands and the SSH settings go, and which programs are asked about
@@ -192,7 +176,6 @@ impl Options {
                 ..Endpoints::default()
             },
             open_app: Arc::new(cm_platform::open_app),
-            guest_browser: GuestBrowserChoice::Server,
         })
     }
 }

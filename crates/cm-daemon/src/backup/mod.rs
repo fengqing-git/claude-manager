@@ -111,11 +111,9 @@ pub(crate) async fn restore(
     .await
     .map_err(api)?;
     let scans = scan_folders(daemon, &backup).await?;
-    let _browsers_paused = daemon.browsers.pause().await;
     let _proxy_settings = daemon.proxy_updates.write().await;
     let _paused = daemon.instances.pause_lifecycle().await;
     ensure_all_stopped(
-        daemon.browsers.is_busy(),
         daemon
             .instances
             .all()
@@ -129,12 +127,6 @@ pub(crate) async fn restore(
         .call(move |store| apply::apply(store, secrets.as_ref(), &backup, &scans, now))
         .await??;
     avatars::place(daemon, &mut applied.instances, pictures).await;
-    let restored_ids: Vec<_> = applied
-        .instances
-        .iter()
-        .map(|instance| instance.id)
-        .collect();
-    daemon.local_services.forget_many(&restored_ids).await?;
     // A restored account starts without SSH access.
     crate::ssh_access::accounts_changed(daemon).await;
     announce(daemon, &applied).await;
@@ -240,23 +232,21 @@ fn on_disk(path: &str) -> OnDisk {
     }
 }
 
-/// Live browsers, accounts, and sessions must stop before their settings can be restored.
+/// Live accounts and sessions must stop before their settings can be restored.
 fn ensure_all_stopped(
-    has_active_browser: bool,
     statuses: impl IntoIterator<Item = cm_proto::InstanceStatus>,
 ) -> Result<(), ApiError> {
-    let is_busy = has_active_browser
-        || statuses.into_iter().any(|status| {
-            status.sessions > 0
-                || !matches!(
-                    status.state,
-                    InstanceState::Stopped | InstanceState::Failed { .. }
-                )
-        });
+    let is_busy = statuses.into_iter().any(|status| {
+        status.sessions > 0
+            || !matches!(
+                status.state,
+                InstanceState::Stopped | InstanceState::Failed { .. }
+            )
+    });
     if is_busy {
         return Err(ApiError::new(
             ErrorCode::Busy,
-            "accounts or browsers are running; stop them before restoring a backup",
+            "accounts are running; stop them before restoring a backup",
         ));
     }
     Ok(())
@@ -336,21 +326,4 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(api)?
         .map_err(api)
-}
-
-#[cfg(test)]
-mod tests {
-    use cm_proto::{ErrorCode, InstanceStatus};
-    use jiff::Timestamp;
-
-    use super::ensure_all_stopped;
-
-    #[test]
-    fn a_live_browser_blocks_restore_even_when_linux_and_sessions_are_stopped() {
-        let stopped = InstanceStatus::stopped(Timestamp::UNIX_EPOCH);
-        assert!(ensure_all_stopped(false, [stopped.clone()]).is_ok());
-        let error = ensure_all_stopped(true, [stopped])
-            .expect_err("a browser-only account still owns active settings");
-        assert_eq!(error.code, ErrorCode::Busy);
-    }
 }

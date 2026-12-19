@@ -28,7 +28,6 @@ const EXPORT: Step[] = [
   { stage: 'preparing', total: 0, seconds: 2 },
   { stage: 'linuxCopy', total: 11.6 * GB, seconds: 30 },
   { stage: 'linuxCheck', total: 12.4 * GB, seconds: 24 },
-  { stage: 'browser', total: 0, seconds: 4 },
   { stage: 'scanning', total: 32 * GB, seconds: 4 },
   { stage: 'writing', total: 11.8 * GB, seconds: 20 },
   { stage: 'verifying', total: 11.9 * GB, seconds: 5 },
@@ -38,7 +37,6 @@ const INSPECT: Step[] = [{ stage: 'reading', total: 11.8 * GB, seconds: 9 }];
 
 const IMPORT: Step[] = [
   { stage: 'extracting', total: 11.8 * GB, seconds: 14 },
-  { stage: 'browser', total: 0, seconds: 3 },
   { stage: 'finishing', total: 0, seconds: 1 },
 ];
 
@@ -72,10 +70,7 @@ export class MockArchives {
       throw new DaemonError(copyRestricted('the account is signed in to a company seat'));
     };
     refusal();
-    const steps = params.withoutBrowser
-      ? EXPORT.filter((step) => step.stage !== 'browser')
-      : EXPORT;
-    await this.run(params.operation, steps);
+    await this.run(params.operation, EXPORT);
     // The worker reads the seat off the disk too; what it packed is thrown away.
     refusal();
     return {
@@ -122,7 +117,7 @@ export class MockArchives {
       logicalBytes: 32 * GB,
       storedBytes: 11.8 * GB,
       includesLinux: true,
-      includesBrowser: true,
+      includesBrowser: false,
       conversationScope: 'excluded',
       externalFolders: [],
     };

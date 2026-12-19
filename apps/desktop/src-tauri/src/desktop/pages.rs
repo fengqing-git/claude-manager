@@ -2,8 +2,7 @@
 //! (`browser.open`, `engine.openPage`, a link in Claude Desktop). The daemon shows a page in
 //! whichever app shows the account's Chrome, on another computer too, and another computer's
 //! daemon has its own computer's app open Chrome for it. So the account's Chrome opens here
-//! first, wherever the daemon runs on another computer or the accounts' browser is Chrome in
-//! Linux; a page then goes to it. Chrome open in another app is the person's to move here
+//! first; a page then goes to it. Chrome open in another app is the person's to move here
 //! (`elsewhere`): the page waits for their answer.
 
 use cm_model::{DesktopApp, InstanceId};
@@ -13,7 +12,6 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 use super::elsewhere::{self, PendingPages};
-use super::guest::GuestBrowser;
 use super::status::AppKey;
 use crate::link::DaemonLink;
 
@@ -34,15 +32,13 @@ pub(crate) async fn open(
     method: &'static str,
     params: Value,
 ) -> Result<Value, ApiError> {
-    let page = if opens_here(handle, link) {
-        page_of(link, method, &params).await
-    } else {
-        None
-    };
-    let Some(page) = page else {
+    // Only Claude Manager opens Chrome first: a desktop helper keeps no pages.
+    let Some(pages) = handle.try_state::<PendingPages>() else {
         return link.call(method, params).await;
     };
-    let pages = handle.state::<PendingPages>();
+    let Some(page) = page_of(link, method, &params).await else {
+        return link.call(method, params).await;
+    };
     if !page.has_address {
         // Chrome alone: a page that waited for it is not wanted any more.
         pages.forget(page.instance);
@@ -50,7 +46,8 @@ pub(crate) async fn open(
     let key = AppKey::new(page.instance, DesktopApp::Chrome);
     match elsewhere::open_where_admitted(handle, link, key).await {
         Ok(()) => {}
-        // The accounts' browser is not Chrome in Linux: the daemon shows the page as it does.
+        // A daemon from before whose accounts' browser is not Chrome in Linux: it shows the page
+        // as it does.
         Err(error) if error.code == ErrorCode::InvalidRequest => {
             return link.call(method, params).await;
         }
@@ -68,15 +65,6 @@ pub(crate) async fn open(
         let target = serde_json::json!({ "instance": page.instance });
         link.call(method::BrowserStatusGet::NAME, target).await
     }
-}
-
-/// Only Claude Manager knows where the accounts' browser is (a desktop helper does not), and
-/// only it opens Chrome first: for a daemon on another computer always, as one on this computer
-/// lets every app show Chrome.
-fn opens_here(handle: &AppHandle, link: &DaemonLink) -> bool {
-    handle
-        .try_state::<GuestBrowser>()
-        .is_some_and(|guest| link.is_remote() || guest.is_active() == Some(true))
 }
 
 struct Page {

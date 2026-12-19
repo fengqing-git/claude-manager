@@ -1,18 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CLAUDE_EXTENSION_URL } from '@/ipc/browser';
-import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { MOCK_LAUNCH_OPTIONS } from '@/ipc/mock/claudeOptions';
 import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeLaunchOption } from '@/ipc/types';
-import { ids, pretendPlatform, sampleInstance } from '@/test/fixtures';
+import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { GeneralSection } from '../GeneralSection';
 import { LaunchOptionsGroup } from './LaunchOptionsGroup';
 
-const STORE = 'https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn';
-const INSTALL = '在這個帳號的瀏覽器安裝擴充功能';
 const CODE_MODE_VARIABLE = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1';
 
 /** A catalog entry a newer daemon might send, which this version has no words for. */
@@ -34,7 +30,7 @@ function General({ id }: { id: string }) {
   return view ? <GeneralSection view={view} /> : null;
 }
 
-function quiet(options: { latency?: number; browserTestMode?: boolean } = {}) {
+function quiet(options: { latency?: number } = {}) {
   return createMockConnection({ live: false, latency: 0, ...options });
 }
 
@@ -72,25 +68,45 @@ describe('an account’s Claude launch options', () => {
     const connection = quiet();
     const call = vi.spyOn(connection.client, 'call');
     const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
-    const chrome = await screen.findByRole('switch', { name: 'Claude in Chrome' });
-    expect(chrome).not.toBeChecked();
+    const codeMode = await screen.findByRole('switch', { name: 'Code Mode' });
+    expect(codeMode).not.toBeChecked();
 
-    await press(chrome, user);
-    await waitFor(() => expect(chrome).toBeChecked());
-    expect(chrome).toHaveFocus();
+    await press(codeMode, user);
+    await waitFor(() => expect(codeMode).toBeChecked());
+    expect(codeMode).toHaveFocus();
     expect(call).toHaveBeenCalledWith('instance.update', {
       id: ids.research,
-      patch: { claudeOptions: ['chrome'] },
+      patch: { claudeOptions: ['code-mode'] },
     });
     const research = () => connection.client.call('instance.get', { instance: ids.research });
     await waitFor(async () =>
-      expect((await research()).instance.claudeOptions).toEqual(['chrome']),
+      expect((await research()).instance.claudeOptions).toEqual(['code-mode']),
     );
 
-    await press(chrome, user);
-    await waitFor(() => expect(chrome).not.toBeChecked());
+    await press(codeMode, user);
+    await waitFor(() => expect(codeMode).not.toBeChecked());
     expect(call).toHaveBeenLastCalledWith('instance.update', {
       id: ids.research,
+      patch: { claudeOptions: [] },
+    });
+    unmount();
+    connection.dispose();
+  });
+
+  it('offers Claude in Chrome only while it is on, so that it can be turned off', async () => {
+    const connection = quiet();
+    const call = vi.spyOn(connection.client, 'call');
+    const { user, unmount } = renderWithProviders(<General id={ids.work} />, { connection });
+    const chrome = await screen.findByRole('switch', { name: 'Claude in Chrome' });
+    expect(chrome).toBeChecked();
+
+    await press(chrome, user);
+    await waitFor(() =>
+      expect(screen.queryByRole('switch', { name: 'Claude in Chrome' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('switch', { name: 'Code Mode' })).toBeVisible();
+    expect(call).toHaveBeenCalledWith('instance.update', {
+      id: ids.work,
       patch: { claudeOptions: [] },
     });
     unmount();
@@ -104,8 +120,8 @@ describe('an account’s Claude launch options', () => {
     const { user, unmount } = renderWithProviders(
       <LaunchOptionsGroup view={view} onChange={onChange} />,
     );
-    await press(await screen.findByRole('switch', { name: 'Claude in Chrome' }), user);
-    expect(onChange).toHaveBeenCalledWith(['chrome', 'from-a-newer-version']);
+    await press(await screen.findByRole('switch', { name: 'Code Mode' }), user);
+    expect(onChange).toHaveBeenCalledWith(['code-mode', 'from-a-newer-version']);
     unmount();
   });
 
@@ -161,7 +177,7 @@ describe('an account’s Claude launch options', () => {
     }
     // Only experimental options carry the mark.
     expect(screen.getAllByText('實驗性')).toHaveLength(1);
-    for (const name of ['Claude in Chrome', '略過權限確認']) {
+    for (const name of ['略過權限確認', '全螢幕介面']) {
       expect(screen.getByRole('switch', { name })).not.toHaveAccessibleDescription(
         expect.stringContaining('實驗性'),
       );
@@ -295,116 +311,21 @@ describe('an account’s Claude launch options', () => {
     const connection = quiet({ latency: 300 });
     const call = vi.spyOn(connection.client, 'call');
     const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
-    const chrome = await screen.findByRole(
-      'switch',
-      { name: 'Claude in Chrome' },
-      { timeout: 3000 },
-    );
-    await press(chrome, user);
-    expect(chrome).toBeChecked();
+    const codeMode = await screen.findByRole('switch', { name: 'Code Mode' }, { timeout: 3000 });
+    await press(codeMode, user);
+    expect(codeMode).toBeChecked();
     await user.keyboard(' ');
-    expect(chrome).toBeChecked();
-    expect(chrome).toHaveFocus();
+    expect(codeMode).toBeChecked();
+    expect(codeMode).toHaveFocus();
     await waitFor(
       async () =>
         expect(
           (await connection.client.call('instance.get', { instance: ids.research })).instance
             .claudeOptions,
-        ).toEqual(['chrome']),
+        ).toEqual(['code-mode']),
       { timeout: 3000 },
     );
     expect(call.mock.calls.filter(([method]) => method === 'instance.update')).toHaveLength(1);
-    unmount();
-    connection.dispose();
-  });
-});
-
-describe('the Claude extension in the account’s browser', () => {
-  it('says it is installed, reminds which Claude account to use, and offers the store again', async () => {
-    const connection = quiet();
-    const { unmount } = renderWithProviders(<General id={ids.work} />, { connection });
-    expect(await screen.findByText('已安裝')).toBeVisible();
-    expect(screen.getByText(/請用這個帳號所用的同一個 Claude 帳號登入擴充功能/)).toBeVisible();
-    expect(screen.getByRole('link', { name: '再次開啟商店頁面' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: INSTALL })).not.toBeInTheDocument();
-    unmount();
-    connection.dispose();
-  });
-
-  it('opens the store page in this account’s browser and sees the install when it is back', async () => {
-    const connection = quiet({ browserTestMode: true });
-    const call = vi.spyOn(connection.client, 'call');
-    const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
-    expect(await screen.findByText('尚未安裝')).toBeVisible();
-    expect(screen.getByRole('list', { name: '安裝步驟' })).toHaveTextContent(
-      '在開啟的頁面按「加到 Chrome」',
-    );
-
-    await user.click(screen.getByRole('button', { name: INSTALL }));
-    expect(call).toHaveBeenCalledWith('browser.open', { instance: ids.research, url: STORE });
-    expect(STORE).toBe(CLAUDE_EXTENSION_URL);
-    // The mock's person installs it as soon as the page shows; the panel asks again afterwards.
-    expect(await screen.findByText('已安裝')).toBeVisible();
-    unmount();
-    connection.dispose();
-  });
-
-  it('reads it again when the window comes back to the front, and says so', async () => {
-    const connection = quiet({ browserTestMode: true });
-    const { unmount } = renderWithProviders(<General id={ids.research} />, { connection });
-    expect(await screen.findByRole('button', { name: INSTALL })).toBeVisible();
-    const live = screen
-      .getAllByRole('status')
-      .find((region) => region.getAttribute('aria-live') === 'polite');
-    expect(live).toBeEmptyDOMElement();
-
-    // Installed in the browser, out of the app's sight.
-    await connection.client.call('browser.open', { instance: ids.research, url: STORE });
-    expect(screen.getByRole('button', { name: INSTALL })).toBeVisible();
-    window.dispatchEvent(new Event('focus'));
-
-    expect(await screen.findByText('已安裝')).toBeVisible();
-    await waitFor(() => expect(live).toHaveTextContent('Claude 擴充功能已安裝'));
-    unmount();
-    connection.dispose();
-  });
-
-  it('offers the install when the profile can’t be read, without claiming either way', async () => {
-    const connection = quiet();
-    stub(connection, 'browser.claudeExtension', async () => {
-      throw new DaemonError(apiError('internal', 'the browser’s profile could not be read'));
-    });
-    const { unmount } = renderWithProviders(<General id={ids.work} />, { connection });
-    expect(await screen.findByRole('button', { name: INSTALL })).toBeVisible();
-    expect(screen.queryByText('已安裝')).not.toBeInTheDocument();
-    expect(screen.queryByText('尚未安裝')).not.toBeInTheDocument();
-    unmount();
-    connection.dispose();
-  });
-
-  it('explains why the account’s browser could not open', async () => {
-    pretendPlatform('windows');
-    const connection = quiet();
-    const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
-    await user.click(await screen.findByRole('button', { name: INSTALL }));
-    expect(
-      await screen.findByText(
-        '部分瀏覽器檔案遺失。如果是被防毒軟體隔離，請將檔案還原；否則請重新安裝 Claude Manager。',
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText('已安裝')).not.toBeInTheDocument();
-    unmount();
-    connection.dispose();
-  });
-
-  it('shows a failure to open the store page in place', async () => {
-    const connection = quiet();
-    stub(connection, 'browser.open', async () => {
-      throw new DaemonError(apiError('busy', 'the account is being deleted'));
-    });
-    const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
-    await user.click(await screen.findByRole('button', { name: INSTALL }));
-    expect(await screen.findByText('詳細資訊')).toBeInTheDocument();
     unmount();
     connection.dispose();
   });

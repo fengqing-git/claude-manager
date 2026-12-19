@@ -18,7 +18,6 @@ mod health;
 mod lan;
 mod limiter;
 mod link;
-mod native;
 mod packet;
 mod policy;
 mod prober;
@@ -39,7 +38,6 @@ pub use health::ProxyHealth;
 #[cfg(feature = "test-util")]
 pub use lan::LanConnector;
 pub use link::{Frame, FrameLink, FrameSink, FrameSource};
-pub use native::{NativeError, NativeNetwork, NativeStream};
 pub use socks5::{ConnectError, GuestReject, Rep, Socks5, Stage};
 pub use stack::{LinkHandle, NetStack};
 pub use stats::{N_REASONS, NetStats, Traffic};

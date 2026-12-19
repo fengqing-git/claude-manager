@@ -83,7 +83,11 @@
         "blocked": "Claude Manager がこのバージョンをオフにしました。",
         "other": "予期しない問題が起きました。詳しくはログにあります。"
       },
-      "tryAgain": "もう一度試す"
+      "tryAgain": "もう一度試す",
+      "endsSession": {
+        "title": "「{name}」を今すぐアップデートしますか？",
+        "message": "アップデートすると、進行中のリモートサポートが終了します。"
+      }
     },
     "maintenance": {
       "title": "メンテナンス中",

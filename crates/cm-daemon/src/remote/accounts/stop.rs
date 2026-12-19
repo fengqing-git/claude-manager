@@ -2,8 +2,8 @@
 //! phone showed. The conversations are counted first; the account's sessions are counted again
 //! by its actor in the same step as it begins to stop, so a conversation or terminal that opens
 //! meanwhile is either counted (and nothing stops) or refused because the account is stopping.
-//! The stop is the desktop's own: the account's browser closes first, its sessions are told
-//! the account is stopping, and its conversations end as they do for a stop at the computer.
+//! The stop is the desktop's own: its sessions are told the account is stopping, and its
+//! conversations end as they do for a stop at the computer.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,7 +12,6 @@ use cm_model::InstanceId;
 use cm_proto::{ApiError, InstanceState, NoticeCode};
 use cm_remote::api::{AccountWork, StopSeen};
 
-use crate::browser::CloseCause;
 use crate::daemon::Daemon;
 
 /// How long the answer waits for the account to show it is stopping.
@@ -47,10 +46,6 @@ pub(super) async fn stop(
     }
     let lock = daemon.instance_update_lock(account);
     let guard = lock.lock_owned().await;
-    daemon
-        .browsers
-        .close(account, CloseCause::AccountStopped)
-        .await?;
     let conversations = daemon.chat_hosts.work_of(account).conversations;
     if conversations != seen.conversations {
         return Ok(Stopped::Changed(work_now(

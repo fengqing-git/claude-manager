@@ -61,7 +61,6 @@ async fn launch(dir: TempDir) -> (TestDaemon, ScriptedRunners) {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
-        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     })
     .await;
     (daemon, runners)

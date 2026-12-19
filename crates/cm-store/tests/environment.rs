@@ -243,8 +243,6 @@ fn version_ten_database_with_android_data_upgrades_and_drops_it() {
     assert!(existing.share_sessions);
     assert!(existing.sync_host_sessions);
     assert!(!existing.lan_access);
-    assert_eq!(store.browser_identity(id).unwrap().algorithm_version, 1);
-    assert!(store.browser_local_services(id).unwrap().is_empty());
     let mut renamed = existing.clone();
     renamed.name = InstanceName::parse("Renamed").unwrap();
     store.update_instance(&renamed).unwrap();

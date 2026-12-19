@@ -2,6 +2,7 @@ import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePluginOpener } from '@/features/plugins/frame/openPlugin';
+import { EndsSessionDialog } from '@/features/plugins/installed';
 import { apiError } from '@/ipc/errors';
 import { PageLayout } from '@/ui/PageLayout';
 import { PluginCommunity, PluginRatings } from '../community';
@@ -204,6 +205,7 @@ function PluginPageContent({ slug }: { slug: string }) {
           }}
         />
       )}
+      <EndsSessionDialog {...actions.updateDialog} />
     </PageLayout>
   );
 }

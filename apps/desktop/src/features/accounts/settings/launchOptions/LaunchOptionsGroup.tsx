@@ -5,14 +5,16 @@ import { toApiError } from '@/ipc/errors';
 import { useClaudeLaunchOptions } from '@/ipc/queries';
 import type { ClaudeLaunchOption, InstanceView } from '@/ipc/types';
 import { SettingsGroup } from '@/ui/SettingsGroup';
-import { useGuestBrowser } from '../../browser/guestBrowser';
 import { usePendingInstancePatch } from '../usePendingInstancePatch';
-import { ChromeExtensionPanel } from './ChromeExtensionPanel';
 import { LaunchOptionRow } from './LaunchOptionRow';
 import { withOption } from './launchOptions';
 import { RiskyOptionDialog } from './RiskyOptionDialog';
 
-/** The option that needs the Claude extension in the account's browser. */
+/**
+ * Claude in Chrome needs the Claude extension in the account browser, which Google Chrome in the
+ * account's Linux replaced: it is not offered, only shown while still on so that it can be turned
+ * off.
+ */
 const CHROME = 'chrome';
 
 /**
@@ -34,10 +36,6 @@ export function LaunchOptionsGroup({
   const isSaving = pending.claudeOptions != null;
   const [asking, setAsking] = useState<ClaudeLaunchOption | null>(null);
   const [isAsking, setIsAsking] = useState(false);
-
-  // Claude in Chrome needs the extension in the account browser, which the team browser replaces:
-  // it is not offered then, only shown while still on so that it can be turned off.
-  const isGuest = useGuestBrowser();
 
   const turn = (option: ClaudeLaunchOption, isOn: boolean) =>
     onChange(withOption(enabled, option.id, isOn));
@@ -64,7 +62,7 @@ export function LaunchOptionsGroup({
       >
         {catalog.data.map((option) => {
           const isOn = enabled.includes(option.id);
-          if (isGuest && option.id === CHROME && !isOn) return null;
+          if (option.id === CHROME && !isOn) return null;
           return (
             <LaunchOptionRow
               key={option.id}
@@ -72,11 +70,7 @@ export function LaunchOptionsGroup({
               isOn={isOn}
               isReadOnly={isSaving}
               onChange={(next) => toggle(option, next)}
-            >
-              {option.id === CHROME && !isGuest && (
-                <ChromeExtensionPanel instance={view.instance.id} isOn={isOn} />
-              )}
-            </LaunchOptionRow>
+            />
           );
         })}
       </SettingsGroup>

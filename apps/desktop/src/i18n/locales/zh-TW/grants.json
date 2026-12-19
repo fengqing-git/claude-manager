@@ -1,10 +1,10 @@
 {
   "grants": {
     "ask": {
-      "title": "允許「{plugin}」讓「{peer}」操作這台電腦？",
-      "can": "對方可以像坐在這台電腦前一樣使用 Claude Manager：帳號、對話、終端機，以及 Claude 和 Chrome 的視窗，也能執行程式、讀寫檔案。",
+      "title": "允許「{peer}」透過「{plugin}」為你提供遠端服務？",
+      "can": "對方能像你一樣使用這裡的 Claude Manager：帳號、對話、終端機，以及 Claude 和 Chrome 的視窗。帳號裡的 Claude 能控制這台電腦，所以對方也能透過它在這台電腦上執行程式、讀寫你的檔案、查看螢幕、操作其他 App。",
       "cannot": "對方不能刪除帳號、安裝更新、登出會員、配對手機，也不能安裝或移除插件。",
-      "always": "只允許你信任的人。你隨時可以按「斷開」結束，但對方已經啟動的程式會繼續執行。每一次都會留下紀錄。",
+      "always": "只允許你信任的人。你隨時可以按「斷開」結束，但對方已經啟動的程式會繼續執行，改過的設定也會留著。每一次都會留下紀錄。",
       "timer": "{time} 後自動拒絕",
       "left": "再過 {seconds} 秒會自動拒絕",
       "deny": "拒絕",
@@ -12,8 +12,8 @@
       "failed": "沒有允許成功"
     },
     "bar": {
-      "label": "正在操作這台電腦的人",
-      "active": "「{peer}」正在操作這台電腦",
+      "label": "為你提供遠端服務的人",
+      "active": "正在接受「{peer}」的遠端服務",
       "away": "「{peer}」暫時斷線，授權仍然有效",
       "source": "{plugin}（官方）",
       "end": "斷開",
@@ -22,8 +22,8 @@
     "ended": {
       "byPerson": "已斷開 {peer}",
       "revoked": "已收回 {peer} 的授權",
-      "active": "{peer} 已停止操作這台電腦",
-      "waiting": "{peer} 沒有連上這台電腦",
+      "active": "{peer} 的遠端服務已結束",
+      "waiting": "{peer} 沒有連上 Claude Manager",
       "withdrawn": "{peer} 的申請已收回",
       "asking": "{peer} 的申請已取消",
       "unanswered": "已自動拒絕 {peer}",
@@ -54,7 +54,7 @@
       "loading": "正在讀取授權紀錄",
       "loadFailed": "無法讀取授權紀錄",
       "empty": "還沒有紀錄",
-      "emptyBody": "插件請你允許別人操作這台電腦時，每一次都會記在這裡。",
+      "emptyBody": "插件請你允許別人為你提供遠端服務時，每一次都會記在這裡。",
       "now": "現在",
       "past": "以前",
       "showAll": "{count, plural, other {顯示全部 # 筆}}",

@@ -2,7 +2,8 @@
 //! them quietly when auto-update is on (or noting them when it is off), switching over, and
 //! going back to the release before when the new one does not start or keeps failing in its
 //! first minute. Why the newest release could not be installed is kept until it is, or until a
-//! newer one comes out.
+//! newer one comes out. Switching over ends the session a plugin hosts, so an automatic update
+//! waits for it to end.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +20,7 @@ use super::loaded::Loaded;
 use super::ports::RunState;
 use super::prepare::{Source, blocking};
 use super::release::Release;
-use super::service::{Installer, Work, cancelled, io_failed, not_installed, start_failed};
+use super::service::{Installer, Work, cancelled, guard, io_failed, not_installed, start_failed};
 use super::state::{FailedUpdate, Record};
 
 /// How often a release on trial is looked at.
@@ -90,37 +91,92 @@ impl Installer {
         found
     }
 
-    /// Checks, then installs what it found unless auto-update is off. A release that would not
-    /// run before is left for the person to ask for; one that failed on the way is tried again.
+    /// Checks, then installs what it found unless auto-update is off.
     pub(crate) async fn update_all(&self) {
         let found = self.check_updates().await;
         if !self.read(|state| state.auto_update) {
             return;
         }
         for id in found {
-            let failed_before = self.read(|state| {
-                state.record(&id).is_some_and(|record| {
-                    record.failed_update.as_ref().is_some_and(|failed| {
-                        failed.waits_to_be_asked() && Some(failed.release) == record.update
-                    })
+            self.update_on_its_own(&id).await;
+        }
+    }
+
+    /// Installs the newer release of `id` the last check found, as auto-update does. A release
+    /// that would not run before is left for the person to ask for; one that failed on the way
+    /// is tried again. While a session the plugin hosts goes on, which updating would end, the
+    /// update waits for it to end.
+    async fn update_on_its_own(&self, id: &str) {
+        let failed_before = self.read(|state| {
+            state.record(id).is_some_and(|record| {
+                record.failed_update.as_ref().is_some_and(|failed| {
+                    failed.waits_to_be_asked() && Some(failed.release) == record.update
                 })
-            });
-            if failed_before {
-                continue;
-            }
-            if let Err(error) = self.update(&id).await {
-                tracing::info!(plugin = %id, %error, "an automatic update did not happen");
+            })
+        });
+        if failed_before {
+            return;
+        }
+        if self.runner.hosts_session(id) {
+            self.hold(id);
+            return;
+        }
+        guard(&self.held).remove(id);
+        if let Err(error) = self.update_to_newest(id, true).await {
+            tracing::info!(plugin = %id, %error, "an automatic update did not happen");
+        }
+    }
+
+    /// Leaves the update of `id` until the session it hosts has ended.
+    fn hold(&self, id: &str) {
+        if guard(&self.held).insert(id.to_owned()) {
+            self.note(
+                id,
+                PluginLogLevel::Info,
+                "the update waits for the session it hosts to end",
+            );
+        }
+    }
+
+    /// Installs the updates that waited for a session to end once it has, while auto-update
+    /// stays on, until the daemon stops.
+    pub(crate) async fn follow_sessions(self: Arc<Self>) {
+        let mut changes = self.runner.session_changes();
+        while changes.changed().await.is_ok() {
+            let held: Vec<String> = guard(&self.held).iter().cloned().collect();
+            for id in held {
+                if self.runner.hosts_session(&id) {
+                    continue;
+                }
+                let is_due = self.read(|state| {
+                    state.auto_update
+                        && state
+                            .record(&id)
+                            .is_some_and(|record| record.update.is_some())
+                });
+                if is_due {
+                    self.update_on_its_own(&id).await;
+                } else {
+                    guard(&self.held).remove(&id);
+                }
             }
         }
     }
 
     /// Installs the store's newest release of `id` and switches to it; answers once it runs.
-    /// Nothing newer is fine.
+    /// Nothing newer is fine. An update of it already under way, such as the one a check
+    /// starts, is waited for first.
     pub(crate) async fn update(&self, id: &str) -> Result<(), ApiError> {
+        self.update_to_newest(id, false).await
+    }
+
+    /// [`Self::update`]; `on_its_own`, as auto-update, it leaves a plugin that hosts a session
+    /// as it is until the session has ended.
+    async fn update_to_newest(&self, id: &str, on_its_own: bool) -> Result<(), ApiError> {
         let slug = self
             .read(|state| state.record(id).map(|record| record.slug.clone()))
             .ok_or_else(|| not_installed(id))?;
-        let work = self.begin(&slug)?;
+        let work = self.begin_after(&slug).await?;
         let _lock = self.lock(&slug).await;
         let record = self
             .read(|state| state.record(id).cloned())
@@ -142,6 +198,12 @@ impl Installer {
                 return Err(error);
             }
         };
+        // A session may have begun while it downloaded.
+        if on_its_own && self.runner.hosts_session(id) {
+            self.throw_away(id, loaded.release, true).await;
+            self.hold(id);
+            return Ok(());
+        }
         self.switch(record, loaded, &work).await
     }
 
@@ -539,3 +601,7 @@ fn failure_of(error: &ApiError) -> Option<PluginUpdateFailure> {
 #[cfg(test)]
 #[path = "updating_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "waiting_tests.rs"]
+mod waiting_tests;

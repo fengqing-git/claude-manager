@@ -111,7 +111,6 @@
       "submit": "送出",
       "codeRefused": "驗證碼不對，請從頁面再複製一次。",
       "codeEmpty": "先貼上驗證碼。",
-      "browserBlocked": "瀏覽器打不開。{hint}",
       "done": "授權好了",
       "doneCli": "登入好了",
       "wrong": "同意的是另一個帳號",
@@ -165,7 +164,6 @@
       },
       "end": "授權的結果",
       "ends": {
-        "browserBlocked": "瀏覽器打不開",
         "codeRefused": "驗證碼先錯一次",
         "done": "成功",
         "expired": "逾時",

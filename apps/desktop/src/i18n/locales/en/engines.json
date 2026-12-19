@@ -111,7 +111,6 @@
       "submit": "Submit",
       "codeRefused": "That code isn’t right. Copy it from the page again.",
       "codeEmpty": "Paste the code first.",
-      "browserBlocked": "The browser can’t open. {hint}",
       "done": "Authorized",
       "doneCli": "Signed in",
       "wrong": "Another account agreed",
@@ -165,7 +164,6 @@
       },
       "end": "How an authorization goes",
       "ends": {
-        "browserBlocked": "Browser can’t open",
         "codeRefused": "First code is wrong",
         "done": "Well",
         "expired": "Times out",

@@ -168,7 +168,6 @@ impl Actor {
                 }
             }
         }
-        self.report_stopped_on_its_own();
     }
 
     fn setup_changed(&mut self, setup: SetupState) {
@@ -248,9 +247,9 @@ mod tests {
         Color, Environment, Instance, InstanceId, InstanceName, Locale, Preferences, ProxyId,
         Resources, Slot, Timezone,
     };
-    use cm_proto::{ApiError, InstanceState, InstanceStatus, NoticeCode};
+    use cm_proto::{InstanceState, InstanceStatus};
     use jiff::Timestamp;
-    use tokio::sync::{mpsc, oneshot, watch};
+    use tokio::sync::{mpsc, watch};
 
     use super::super::{Actor, ActorParts};
     use crate::events::EventBus;
@@ -259,10 +258,8 @@ mod tests {
     use crate::runtime::{NoRuntime, RuntimeUpdate};
 
     struct Running {
-        id: InstanceId,
         commands: mpsc::UnboundedSender<Command>,
         status: watch::Receiver<InstanceStatus>,
-        stopped_on_its_own: mpsc::UnboundedReceiver<InstanceId>,
     }
 
     /// An actor whose account shows as running, with no runtime behind it.
@@ -293,8 +290,6 @@ mod tests {
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
         };
-        let id = instance.id;
-        let (stopped_on_its_own, stopped) = mpsc::unbounded_channel();
         let context = Arc::new(ActorContext {
             events: EventBus::new(),
             auth: crate::auth::Auth::unchecked(),
@@ -303,7 +298,6 @@ mod tests {
             idle_unit: Duration::from_secs(60),
             stop_timeout: Duration::from_secs(15),
             lifecycle: tokio::sync::RwLock::default(),
-            stopped_on_its_own,
             desktop: Default::default(),
         });
         let mut status = InstanceStatus::stopped(Timestamp::now());
@@ -322,53 +316,9 @@ mod tests {
         });
         tokio::spawn(actor.run());
         Running {
-            id,
             commands,
             status: status_receiver,
-            stopped_on_its_own: stopped,
         }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn linux_stopping_on_its_own_is_reported_so_its_browser_closes() {
-        for update in [
-            RuntimeUpdate::Stopped { is_idle: true },
-            RuntimeUpdate::Stopped { is_idle: false },
-            RuntimeUpdate::Failed(ApiError::internal("test crash")),
-        ] {
-            let mut actor = running();
-            actor.commands.send(Command::Runtime(update)).unwrap();
-            let reported =
-                tokio::time::timeout(Duration::from_secs(5), actor.stopped_on_its_own.recv())
-                    .await
-                    .ok()
-                    .flatten();
-            assert_eq!(reported, Some(actor.id));
-            assert!(!actor.status.borrow().state.is_active());
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn an_asked_for_stop_is_not_reported_even_when_linux_reports_it_late() {
-        let mut actor = running();
-        let (reply, answer) = oneshot::channel();
-        actor
-            .commands
-            .send(Command::Stop {
-                force: false,
-                reason: NoticeCode::InstanceStopping,
-                reply,
-            })
-            .unwrap();
-        assert_eq!(answer.await.unwrap().state, InstanceState::Stopped);
-        actor
-            .commands
-            .send(Command::Runtime(RuntimeUpdate::Stopped { is_idle: false }))
-            .unwrap();
-        let (reply, answer) = oneshot::channel();
-        actor.commands.send(Command::Sessions { reply }).unwrap();
-        answer.await.unwrap();
-        assert!(actor.stopped_on_its_own.try_recv().is_err());
     }
 
     /// Tells the actor who Linux is signed in as, and what its status says after.

@@ -9,15 +9,7 @@
   },
   "notice": {
     "idleStopped": "{name} was idle for {minutes} minutes and stopped",
-    "accessEnded": "{name} stopped",
-    "browserMemory": {
-      "warningTitle": "{name}’s browser is using a lot of memory",
-      "warningHint": "If it keeps growing, Claude Manager will stop the page using the most memory, or close the browser if needed.",
-      "pageStoppedTitle": "Stopped a page in {name}’s browser",
-      "pageStoppedHint": "It was using too much memory. Reload the page to continue.",
-      "closedTitle": "Closed {name}’s browser",
-      "closedHint": "It was using too much memory, so it was closed to protect your computer. Its data is kept, and you can open it again."
-    }
+    "accessEnded": "{name} stopped"
   },
   "quit": {
     "title": "Keep {count, plural, one {# account} other {# accounts}} running in the background?",

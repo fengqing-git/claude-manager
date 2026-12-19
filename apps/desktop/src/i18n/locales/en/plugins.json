@@ -83,7 +83,11 @@
         "blocked": "Claude Manager turned this version off.",
         "other": "Something unexpected went wrong. The log has the details."
       },
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "endsSession": {
+        "title": "Update {name} now?",
+        "message": "Updating will end the remote support in progress."
+      }
     },
     "maintenance": {
       "title": "Under maintenance",

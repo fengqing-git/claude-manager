@@ -11,7 +11,6 @@ const EVERY: ArchiveStage[] = [
   'preparing',
   'linuxCopy',
   'linuxCheck',
-  'browser',
   'scanning',
   'writing',
   'verifying',
@@ -36,7 +35,6 @@ const EXPORT: ArchiveProgressView[] = [
   },
   { stage: 'linuxCopy', stages: EVERY, done: 3 * GB, total: 18 * GB, remaining: null },
   { stage: 'linuxCheck', stages: EVERY, done: 1 * GB, total: 18 * GB, remaining: 120 },
-  { stage: 'browser', stages: EVERY, done: 0, total: 0, remaining: null },
   { stage: 'scanning', stages: EVERY, done: 5, total: 10, remaining: null },
   { stage: 'writing', stages: EVERY, done: 2 * GB, total: 9 * GB, remaining: 300 },
   { stage: 'verifying', stages: EVERY, done: 0, total: 0, remaining: null },
@@ -60,11 +58,11 @@ describe('archive progress', () => {
     for (const view of EXPORT) {
       rerender(
         <I18nextProvider i18n={i18n}>
-          <ArchiveProgress kind="export" file="Work.cmaccount" progress={view} room={7} />
+          <ArchiveProgress kind="export" file="Work.cmaccount" progress={view} room={6} />
         </I18nextProvider>,
       );
       const list = screen.getByRole('list', { name: '匯出步驟' });
-      expect(list.style.getPropertyValue('--room'), view.stage).toBe('7');
+      expect(list.style.getPropertyValue('--room'), view.stage).toBe('6');
       // One bar's room, always under the step that runs, whether or not its size is known.
       const slots = list.querySelectorAll('.measure');
       expect(slots, view.stage).toHaveLength(1);
@@ -75,7 +73,7 @@ describe('archive progress', () => {
 
   it('never lists more than the room it keeps, which holds every row and one bar', () => {
     // The daemon's longest export fits the room the sheet asks for.
-    expect(EVERY).toHaveLength(7);
+    expect(EVERY).toHaveLength(6);
     expect(rule('.steps')).toContain(
       'min-height: calc(var(--room, 0) * var(--step-height) + var(--measure-height));',
     );
@@ -93,7 +91,7 @@ describe('archive progress', () => {
           file="Work.cmaccount"
           progress={{
             stage: 'extracting',
-            stages: ['extracting', 'browser', 'finishing'],
+            stages: ['extracting', 'finishing'],
             done: 0,
             total: 0,
             remaining: null,
@@ -103,7 +101,7 @@ describe('archive progress', () => {
       </I18nextProvider>,
     );
     expect(screen.getByRole('list', { name: '匯入步驟' }).style.getPropertyValue('--room')).toBe(
-      '3',
+      '2',
     );
   });
 });

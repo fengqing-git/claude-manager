@@ -1,4 +1,4 @@
-import { isMac, isWindows } from '@/lib/platform';
+import { isMac } from '@/lib/platform';
 import type { ConnectionState } from '../client';
 import { apiError, DaemonError } from '../errors';
 import type {
@@ -19,8 +19,6 @@ export interface RuntimeOptions {
   live: boolean;
   /** Simulated round trip for calls, in milliseconds. */
   latency: number;
-  /** Enables simulated browser success for interface tests, never the native runtime. */
-  browserTestMode?: boolean;
   /**
    * The sample accounts' past conversations in `conversations.index`; by default only with
    * background activity, so a test starts from tabs alone unless it asks for them.
@@ -30,27 +28,16 @@ export interface RuntimeOptions {
   phoneChat?: MockPhoneChat;
   /** A conversation a plugin opened, run likewise (`pluginChats.ts`). */
   pluginChat?: MockPluginChat;
-  /** The signed-in person's team browser is on from the start (`?guestBrowser` in the preview). */
-  guestBrowser?: boolean;
-}
-
-/** Development only: `?guestBrowser` opens the browser preview with the team browser on. */
-export function guestBrowserFromUrl(): boolean {
-  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).has('guestBrowser');
 }
 
 /** Shared plumbing for the mock: state, events, timers, and lookups. */
 export class MockRuntime {
   readonly state: MockState;
   readonly options: RuntimeOptions;
-  readonly browsers = new Map<string, BrowserStatus>();
   private readonly listeners = new Set<(event: DaemonEvent) => void>();
   private readonly connectionListeners = new Set<(state: ConnectionState) => void>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private connection: ConnectionState = 'connecting';
-  /** The team browser switch staff keep on the server for whoever is signed in. */
-  private teamBrowser: boolean;
   /** Accounts whose Google Chrome the shell has open (`MockDesktopApp`). */
   private readonly chromeOpen = new Set<string>();
   /** Accounts whose Linux asked for a page while their Chrome was closed. */
@@ -59,7 +46,6 @@ export class MockRuntime {
   constructor(state: MockState, options: RuntimeOptions) {
     this.state = state;
     this.options = options;
-    this.teamBrowser = options.guestBrowser ?? false;
   }
 
   now(): number {
@@ -190,8 +176,9 @@ export class MockRuntime {
         app: 'chrome' as const,
         fromGuest: true,
       })),
-      browsers: this.sortedInstances().map((entry) => this.browserStatus(entry.instance.id)),
-      guestBrowser: this.isGuestBrowserActive(),
+      // Web pages open in each account's Google Chrome; this computer runs no browser of its own.
+      browsers: [],
+      guestBrowser: true,
     });
   }
 
@@ -238,42 +225,18 @@ export class MockRuntime {
   }
 
   /**
-   * Whether web pages open in the Google Chrome inside the account's Linux: while the team
-   * browser is on, everywhere but on Windows. `browserTestMode` keeps the browser of this
-   * computer, as the daemon's `GuestBrowserChoice::Never` does.
-   */
-  isGuestBrowserActive(): boolean {
-    return this.teamBrowser && !isWindows() && !this.options.browserTestMode;
-  }
-
-  /**
-   * Staff turn the team browser on or off. Clients hear when the accounts' browser changes, and
-   * turning to Google Chrome closes the browsers of this computer, as the daemon does.
-   */
-  setTeamBrowser(isOn: boolean): void {
-    const before = this.isGuestBrowserActive();
-    this.teamBrowser = isOn;
-    const isActive = this.isGuestBrowserActive();
-    if (isActive === before) return;
-    this.emit({ event: 'browser.guest', data: { isActive } });
-    if (!isActive) {
-      // Nothing waits for Chrome any more.
-      this.chromeOffers.clear();
-      return;
-    }
-    for (const [instance, status] of this.browsers) {
-      if (status.state !== 'stopped') this.stopBrowser(instance);
-    }
-  }
-
-  /**
    * A program in the account's Linux asks for a page. Chrome that is open shows it; otherwise it
    * waits, and the app is told without opening anything (`desktop.wanted` with `fromGuest`).
    */
   pageFromLinux(instance: string): void {
-    if (!this.isGuestBrowserActive() || this.chromeOpen.has(instance)) return;
+    if (this.chromeOpen.has(instance)) return;
     this.chromeOffers.add(instance);
     this.emit({ event: 'desktop.wanted', data: { instance, app: 'chrome', fromGuest: true } });
+  }
+
+  /** The background service went away, and the pages that waited for Chrome with it. */
+  forgetWaitingPages(): void {
+    this.chromeOffers.clear();
   }
 
   /** The person asked for the account's Chrome (`browser.open`): the shell opens it. */
@@ -297,41 +260,19 @@ export class MockRuntime {
    * Chrome reaches Claude Code's own listener, so the page returns there instead.
    */
   signInPage(manual: string): string {
-    if (!this.isGuestBrowserActive() || !isMac()) return manual;
+    if (!isMac()) return manual;
     return manual.replace(
       encodeURIComponent('https://platform.claude.com/oauth/code/callback'),
       encodeURIComponent('http://localhost:54545/callback'),
     );
   }
 
-  // ── Mutations that always emit ──
-
+  /** What the daemon says of an account's browser: `stopped`, as Google Chrome has no state here. */
   browserStatus(instance: string): BrowserStatus {
-    return structuredClone(
-      this.browsers.get(instance) ?? {
-        instance,
-        state: 'stopped',
-        unavailable: null,
-        error: null,
-        fingerprintVersion: 1,
-      },
-    );
+    return { instance, state: 'stopped', unavailable: null, error: null, fingerprintVersion: 1 };
   }
 
-  setBrowser(status: BrowserStatus): BrowserStatus {
-    this.browsers.set(status.instance, structuredClone(status));
-    this.emit({ event: 'browser.status', data: structuredClone(status) });
-    return structuredClone(status);
-  }
-
-  stopBrowser(instance: string): BrowserStatus {
-    return this.setBrowser({
-      ...this.browserStatus(instance),
-      state: 'stopped',
-      unavailable: null,
-      error: null,
-    });
-  }
+  // ── Mutations that always emit ──
 
   setStatus(entry: MockInstance, patch: Partial<InstanceStatus>): void {
     const stateChanged = patch.state !== undefined && patch.state.kind !== entry.status.state.kind;

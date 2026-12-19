@@ -71,17 +71,12 @@ async fn a_named_export_and_inspection_report_their_stages_and_bytes() {
         .await
         .unwrap();
     let reports = reports_until(&mut events, &export, ArchiveStage::Verifying).await;
-    let mut planned = vec![ArchiveStage::Preparing];
-    // This computer's browser profile goes with a copy also while the accounts use Chrome in
-    // their Linux (this daemon's choice), for when the team browser is turned off again.
-    if cfg!(target_os = "macos") {
-        planned.push(ArchiveStage::Browser);
-    }
-    planned.extend([
+    let planned = [
+        ArchiveStage::Preparing,
         ArchiveStage::Scanning,
         ArchiveStage::Writing,
         ArchiveStage::Verifying,
-    ]);
+    ];
     assert_eq!(reports.last().unwrap().stages, planned);
     let order: Vec<_> = reports.iter().map(|report| report.stage).collect();
     let mut deduplicated = order.clone();
@@ -302,9 +297,15 @@ async fn full_account_roundtrip_keeps_persistent_data_and_refuses_a_running_sour
     );
     let duplicate = target
         .call::<method::AccountArchiveImport>(open(&path))
-        .await
-        .unwrap_err();
-    assert_eq!(duplicate.code, ErrorCode::AccountArchiveConflict);
+        .await;
+    if summary.schema >= 3 {
+        assert_ne!(duplicate.unwrap().id, imported.id);
+    } else {
+        assert_eq!(
+            duplicate.unwrap_err().code,
+            ErrorCode::AccountArchiveConflict
+        );
+    }
     assert_eq!(
         client
             .call::<method::InstanceGet>(InstanceTarget {

@@ -53,6 +53,14 @@ impl Runner for Processes {
         Some(receiver)
     }
 
+    fn hosts_session(&self, id: &str) -> bool {
+        self.0.grants().hosts(id)
+    }
+
+    fn session_changes(&self) -> watch::Receiver<u64> {
+        self.0.grants().changes()
+    }
+
     fn log(&self, id: &str, lines: usize) -> Vec<PluginLogLine> {
         self.0.log(id, lines).into_iter().map(log_line).collect()
     }
@@ -123,6 +131,10 @@ fn log_line(entry: LogEntry) -> PluginLogLine {
         message: entry.message,
     }
 }
+
+#[cfg(test)]
+#[path = "running_tests.rs"]
+mod running_tests;
 
 #[cfg(test)]
 mod tests {

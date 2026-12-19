@@ -123,11 +123,11 @@ describe('a floating window', () => {
 
   it('says first who else operates this computer, and ends that at once', async () => {
     const view = await show();
-    const name = '正在操作這台電腦的人';
+    const name = '為你提供遠端服務的人';
     expect(screen.queryByRole('region', { name })).toBeNull();
     act(() => heard({ kind: 'grant', grant: SESSION }));
     const bar = screen.getByRole('region', { name });
-    expect(bar).toHaveTextContent('「Mia Chen」正在操作這台電腦');
+    expect(bar).toHaveTextContent('正在接受「Mia Chen」的遠端服務');
     // Over the strip, whose button stays there.
     const strip = screen.getByRole('banner');
     expect(bar.compareDocumentPosition(strip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

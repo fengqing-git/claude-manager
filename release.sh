@@ -11,7 +11,6 @@ openssl="${CM_RELEASE_OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
 release_key="${CM_RELEASE_KEY:-$HOME/.local/share/claude-manager-release/updates/release-private.pem}"
 windows_key="${CM_WINDOWS_RUNTIME_KEY:-$HOME/.local/share/claude-manager-release/windows/release-private.pem}"
 windows_stage="${CM_WINDOWS_STAGE:-$root/target/windows-runtime-stage}"
-windows_browser_stage="${CM_WINDOWS_BROWSER_STAGE:-$root/target/windows-browser-core/browser}"
 windows_target="${CM_WINDOWS_TARGET_DIR:-$root/target/windows-readiness}"
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
 artifacts="${CM_RELEASE_ARTIFACTS:-$root/target/release-artifacts}"
@@ -316,7 +315,7 @@ build_windows() {
     cp -cR "$windows_stage" "$assembly"
     python3 "$root/scripts/windows/package.py" "$assembly" --release "$release_dir" \
         --key "$windows_key" \
-        --build-id "cm-windows-$version" --browser "$windows_browser_stage" --output "$dist/$setup"
+        --build-id "cm-windows-$version" --output "$dist/$setup"
     check_xray "$assembly/xray.exe" windows-amd64 "$assembly/xray-core/licenses"
     # Each copy is the size of the stage; only this release's is kept to look into. Never the
     # reviewed stage itself, wherever CM_WINDOWS_STAGE points, a folder holding it or one in it.

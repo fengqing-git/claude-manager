@@ -434,7 +434,7 @@ mod tests {
         assert!(operator_row(&model).is_some());
         assert_eq!(
             tooltip(&model, Language::ZhTw),
-            "Claude Manager · 正在被「Mia Chen」操作"
+            "Claude Manager · 正在接受「Mia Chen」的遠端服務"
         );
     }
 

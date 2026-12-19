@@ -111,7 +111,6 @@
       "submit": "提交",
       "codeRefused": "验证码不对，请从页面再复制一次。",
       "codeEmpty": "先粘贴验证码。",
-      "browserBlocked": "浏览器打不开。{hint}",
       "done": "授权好了",
       "doneCli": "登录好了",
       "wrong": "同意的是另一个账号",
@@ -165,7 +164,6 @@
       },
       "end": "授权的结果",
       "ends": {
-        "browserBlocked": "浏览器打不开",
         "codeRefused": "验证码先错一次",
         "done": "成功",
         "expired": "超时",

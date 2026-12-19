@@ -1,10 +1,10 @@
 {
   "grants": {
     "ask": {
-      "title": "Allow “{plugin}” to let “{peer}” control this computer?",
-      "can": "They can use Claude Manager as if they were sitting at this computer: accounts, conversations, the terminal, and Claude and Chrome windows. They can also run programs, and read and change files.",
+      "title": "Allow “{peer}” to give you remote support through “{plugin}”?",
+      "can": "They can use Claude Manager here as you do: accounts, conversations, the terminal, and Claude and Chrome windows. Claude in your accounts can control this computer, so through it they can also run programs here, read and change your files, see your screen and use other apps.",
       "cannot": "They can’t delete accounts, install updates, sign you out, pair phones, or install or remove plugins.",
-      "always": "Only allow people you trust. You can end it at any time with Disconnect, but programs they started keep running. Every session is recorded.",
+      "always": "Only allow people you trust. You can end it at any time with Disconnect, but programs they started keep running and settings they changed stay changed. Every session is recorded.",
       "timer": "Denied automatically in {time}",
       "left": "Denied automatically in {seconds} seconds",
       "deny": "Deny",
@@ -12,8 +12,8 @@
       "failed": "Couldn’t allow it"
     },
     "bar": {
-      "label": "Who is controlling this computer",
-      "active": "“{peer}” is controlling this computer",
+      "label": "Who is giving you remote support",
+      "active": "Receiving remote support from “{peer}”",
       "away": "“{peer}” lost the connection but is still allowed",
       "source": "{plugin} (official)",
       "end": "Disconnect",
@@ -22,8 +22,8 @@
     "ended": {
       "byPerson": "Disconnected {peer}",
       "revoked": "Withdrew {peer}’s access",
-      "active": "{peer} no longer controls this computer",
-      "waiting": "{peer} never connected to this computer",
+      "active": "Remote support from {peer} has ended",
+      "waiting": "{peer} never connected to Claude Manager",
       "withdrawn": "{peer}’s request was withdrawn",
       "asking": "{peer}’s request was canceled",
       "unanswered": "Denied {peer} automatically",
@@ -54,7 +54,7 @@
       "loading": "Reading the access history",
       "loadFailed": "Couldn’t read the access history",
       "empty": "Nothing recorded yet",
-      "emptyBody": "Each time a plugin asks you to let someone control this computer, it’s recorded here.",
+      "emptyBody": "Each time a plugin asks you to let someone give you remote support, it’s recorded here.",
       "now": "Now",
       "past": "Earlier",
       "showAll": "{count, plural, one {Show the only one} other {Show all #}}",

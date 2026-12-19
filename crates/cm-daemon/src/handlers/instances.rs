@@ -118,12 +118,6 @@ pub(crate) async fn update(
             "wait until the account finishes starting or stopping before changing its environment",
         ));
     }
-    if updated.proxy_id != current.proxy_id || updated.environment != current.environment {
-        daemon
-            .browsers
-            .close(id, crate::browser::CloseCause::SettingsChanged)
-            .await?;
-    }
     apply_environment(daemon, &current, &updated).await?;
     let stored = save_update(&daemon.store, updated.clone()).await;
     let updated = match stored {
@@ -345,10 +339,6 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
         )
         .with_param("expected", expected));
     }
-    daemon
-        .browsers
-        .close(id, crate::browser::CloseCause::AccountDeleted)
-        .await?;
     let handle = daemon
         .instances
         .get(id)
@@ -356,7 +346,6 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
     handle.begin_delete().await?;
     match remove_account(daemon, &instance, params.delete_proxy).await {
         Ok(()) => {
-            daemon.local_services.forget(id).await?;
             daemon.team.forget_quota(id);
             daemon.chat_hosts.forget_account(id).await;
             daemon.ssh_servers.account_removed(id).await;
@@ -365,7 +354,6 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
             handle.finish_delete(true);
             daemon.instances.remove(id);
             daemon.authorizations.forget(id);
-            daemon.browsers.remove(id).await?;
             daemon.auth.remove_account(id).await;
             tracing::info!(instance = %id, "deleted an account");
             Ok(())
@@ -430,8 +418,6 @@ async fn remove_account(
             return Err(error);
         }
     };
-    #[cfg(any(target_os = "macos", windows))]
-    daemon.browsers.retry_encryption_cleanup();
     if moved {
         tokio::task::spawn_blocking(move || erase(&trashed));
     }
@@ -505,10 +491,6 @@ pub(crate) async fn stop(
     }
     let lock = daemon.instance_update_lock(instance.id);
     let _guard = lock.lock().await;
-    daemon
-        .browsers
-        .close(instance.id, crate::browser::CloseCause::AccountStopped)
-        .await?;
     // A page that waited would start the account again.
     daemon.desktop.forget(instance.id);
     handle.stop(params.force).await
@@ -521,17 +503,11 @@ pub(crate) async fn restart(
     let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
     let lock = daemon.instance_update_lock(instance.id);
     let _guard = lock.lock().await;
-    daemon
-        .browsers
-        .close(instance.id, crate::browser::CloseCause::AccountStopped)
-        .await?;
     handle.stop(false).await?;
     handle.start(params.wait).await
 }
 
 pub(crate) async fn stop_all(daemon: &Daemon, params: StopAll) -> Result<(), ApiError> {
-    let _paused = daemon.browsers.pause().await;
-    daemon.browsers.close_all().await?;
     for wanted in daemon.desktop.wanted() {
         daemon.desktop.forget(wanted.instance);
     }

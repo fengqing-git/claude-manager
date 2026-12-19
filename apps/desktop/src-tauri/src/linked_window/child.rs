@@ -166,7 +166,6 @@ fn setup(
     let handle = app.handle().clone();
     let defaults = ConnectOptions::from_env(ClientKind::Gui).map_err(|error| error.message)?;
     let link = DaemonLink::new(link_options(defaults, true, false), None, true);
-    desktop::guest::follow(&handle, &link);
     app.manage(link.clone());
 
     let language = handle.state::<NativeState>().language();

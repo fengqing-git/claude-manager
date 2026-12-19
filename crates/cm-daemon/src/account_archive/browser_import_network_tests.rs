@@ -5,11 +5,13 @@
 
 use std::fs;
 
-use cm_platform::BrowserEncryptionKey;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
-use super::browser_metadata::{ArchivedBrowser, CHROMIUM_MAJOR, PROFILE_FORMAT_VERSION};
+use super::browser_metadata::{
+    ArchivedBrowser, CHROMIUM_MAJOR, ENCRYPTION_VERSION, FINGERPRINT_VERSION,
+    PROFILE_FORMAT_VERSION,
+};
 use super::{browser_import, files, tests};
 
 #[tokio::test]
@@ -18,9 +20,9 @@ async fn independent_account_copies_keep_the_original_linux_network_identity() {
     manifest.schema = 3;
     manifest.browser = Some(ArchivedBrowser {
         seed: Zeroizing::new([37; 32]),
-        algorithm_version: cm_store::BROWSER_FINGERPRINT_VERSION,
-        encryption_version: cm_store::BROWSER_ENCRYPTION_VERSION,
-        key: BrowserEncryptionKey::from_bytes([83; 32]),
+        algorithm_version: FINGERPRINT_VERSION,
+        encryption_version: ENCRYPTION_VERSION,
+        key: Zeroizing::new([83; 32]),
         profile_present: false,
         profile_format_version: PROFILE_FORMAT_VERSION,
         chromium_major: CHROMIUM_MAJOR,
@@ -39,14 +41,9 @@ async fn independent_account_copies_keep_the_original_linux_network_identity() {
         files::make_directory(&account.join("vm")).unwrap();
         fs::write(account.join("instance.json"), &copied_record).unwrap();
         fs::write(account.join("vm/disk.img"), b"owned Linux fixture").unwrap();
-        browser_import::prepare(
-            &mut manifest,
-            stage.path(),
-            stage.path(),
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
+        browser_import::prepare(&mut manifest, stage.path(), &CancellationToken::new())
+            .await
+            .unwrap();
         assert_ne!(manifest.instance.id, original_id);
         assert_ne!(manifest.instance.id, previous_id);
         copied_record = fs::read(account.join("instance.json")).unwrap();

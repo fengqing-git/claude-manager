@@ -400,7 +400,7 @@ impl InstanceRuntime {
     /// account and app: callers meanwhile wait for it and see its progress, and a caller that
     /// gives up does not cut it short. Holds Linux up while it runs; `NotRunning` unless Linux
     /// is ready. This is also what repairs a Chrome that did not install. It never writes the
-    /// guest browser's wiring (`set_guest_browser` and every boot do).
+    /// guest browser's wiring (every boot does).
     ///
     /// Google Chrome's refusals are `InstanceError::Chrome`. Opening never waits for a newer
     /// app: that comes in the background after a boot, and only while the app is not open.
@@ -422,15 +422,6 @@ impl InstanceRuntime {
     /// Asks the running Linux whether it has Google Chrome.
     pub async fn check_chrome(&self) -> Result<bool> {
         crate::desktop::check_chrome(&self.inner).await
-    }
-
-    /// Makes Google Chrome in Linux the browser of everything there, or not
-    /// (`InstanceSpec::guest_browser`), from now on. While Linux is ready, its wiring (the
-    /// marker `/etc/cm/browser` and the default handlers) is written or removed at once; while
-    /// the setting is on, every later boot writes it again and installs Chrome when it is
-    /// missing. This call does not install Chrome (`install_desktop` does).
-    pub async fn set_guest_browser(&self, enabled: bool) -> Result<()> {
-        crate::guest_browser::set(&self.inner, enabled).await
     }
 
     /// Gets Claude Desktop's next start ready (`docs/claude-desktop.md`〈內建功能〉): writes

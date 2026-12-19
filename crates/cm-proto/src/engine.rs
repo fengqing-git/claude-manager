@@ -200,8 +200,8 @@ pub struct EngineAuthorization {
 pub enum EngineAuthorizationState {
     /// Linux starts, or Claude Code does.
     Starting,
-    /// The page was handed to the account's browser (`browser.status` says how that goes), and
-    /// Claude Code waits for the code it shows.
+    /// The page was handed to the account's browser, and Claude Code waits for the code it
+    /// shows.
     Waiting {
         /// The `login.requested` it is.
         request: LoginRequestId,

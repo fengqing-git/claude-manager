@@ -6,9 +6,6 @@ use serde::Deserialize;
 
 pub const PUBLIC_KEY: &[u8; 32] = include_bytes!("../../../scripts/windows/release-public-key.bin");
 pub const MAX_MANIFEST: usize = 4 * 1024 * 1024;
-/// The account browser's program and its file list, as the signed inventory names them.
-pub const BROWSER_PROGRAM: &str = "browser/chrome.exe";
-pub const BROWSER_MANIFEST: &str = "browser/cm-browser-manifest.json";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +36,7 @@ pub enum Role {
     Library,
     LinuxQemu,
     LinuxFirmware,
+    /// Only in inventories of releases up to 0.1.62, which an update still verifies.
     Browser,
     Data,
 }

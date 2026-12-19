@@ -3,9 +3,6 @@
     "title": "MCP servers",
     "count": "{count, plural, one {# server} other {# servers}}",
     "add": "Add server",
-    "chromeDevtools": {
-      "name": "Chrome DevTools"
-    },
     "claudeFeedback": {
       "name": "Claude Manager feedback"
     },
@@ -23,7 +20,6 @@
       "builtIn": "Built into Claude Manager"
     },
     "route": {
-      "accountBrowser": "Account’s managed browser",
       "thisComputer": "Runs on your Mac",
       "forwarded": "Through your Mac",
       "direct": "Account connects directly",
@@ -46,7 +42,6 @@
     "projectHint": "Offered only to sessions working in this folder",
     "directHint": "Header values are given to the accounts that have it on",
     "security": {
-      "chromeDevtools": "Accounts you turn on can inspect, debug and control their own Claude Manager browser, including page content and signed-in sessions. File uploads, source maps and direct host resource downloads are unavailable.",
       "thisComputer": "Accounts that have it on can run it on your Mac with your permissions",
       "forwarded": "Accounts that have it on can use it to drive software on your Mac",
       "direct": "Its settings and keys are given to the accounts that have it on",

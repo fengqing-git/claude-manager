@@ -23,8 +23,8 @@
 | `plugin_ui/` | 插件畫面：供應插件的檔案（`serve`、`content`）、插件檔案的位址（`address`）、框的一次性門票（`tickets`）、Windows 上框的導覽守衛（`frames`）、在每個框最先執行的防護腳本（`jail.js`）、插件自己的視窗（`plugin_windows`、`feed`、`commands`）與浮動視窗（`floating`），照背景服務的清單開關（`wanted`），見「插件畫面」 |
 | `menu/` | macOS 的選單列（`mod`）、項目的意義與 id（`actions`）、按鍵（`keys`）、各語言的文字（`labels`）；Windows 沒有選單列 |
 | `browser_chrome.rs` | 讓 webview 不像瀏覽器：Windows 關掉 WebView2 的瀏覽器按鍵，右鍵選單只留剪下／拷貝／貼上／全選 |
-| `tray/` | 選單列圖示（menu bar extra；Windows 是通知區域圖示）與它顯示的帳號模型（`model`）；有人操作這台電腦時的樣子與那兩列（`session`） |
-| `operated.rs` | 現在有沒有別人經由插件操作這台電腦（[plugins.md](plugins.md)〈授權會話〉）：連上背景服務時、以及每收到一份 `snapshot` 時問一次 `plugin.grants`（`snapshot` 裡沒有授權會話，而背景服務來不及送的事件會用它代替），其餘跟著 `plugin.grantsChanged`；還連著卻問不到時隔 0.5～8 秒再問，最多再問 5 次，仍問不到記一則警告。給選單列圖示、插件視窗與桌面版視窗用；桌面版小程式裡也跑一份 |
+| `tray/` | 選單列圖示（menu bar extra；Windows 是通知區域圖示）與它顯示的帳號模型（`model`）；有人經由插件操作這裡的 Claude Manager 時的樣子與那兩列（`session`） |
+| `operated.rs` | 現在有沒有別人經由插件操作這台電腦上的 Claude Manager（[plugins.md](plugins.md)〈授權會話〉）：連上背景服務時、以及每收到一份 `snapshot` 時問一次 `plugin.grants`（`snapshot` 裡沒有授權會話，而背景服務來不及送的事件會用它代替），其餘跟著 `plugin.grantsChanged`；還連著卻問不到時隔 0.5～8 秒再問，最多再問 5 次，仍問不到記一則警告。給選單列圖示、插件視窗與桌面版視窗用；桌面版小程式裡也跑一份 |
 | `native.rs` | 讓選單語言、選單列圖示與系統通知跟著背景服務的事件更新 |
 | `system_notice/` | 背景服務的幾種 `notice` 與插件的通知變成 macOS 的系統通知：哪些要通知（`mod`）、各語言的文字（`text`）、插件的通知（`plugin`）、User Notifications framework（`macos`），見「系統通知」 |
 | `linked_window/` | 外接視窗：參數（`args`）、主程式這一側啟動與結束它們（`parent`）、視窗自己的程式（`child`）、它的頁面能用的指令（`commands`）與另外的把關（`trust`、`text`），見〈外接視窗〉 |
@@ -157,7 +157,7 @@
 
 聊天訊息裡點到的檔案路徑經 `open_in_editor` 開啟。路徑來自 Linux（Claude 寫的），共用資料夾的內容也可能是 Linux 寫的，所以殼不相信介面傳來的任何資料夾資訊，也絕不交給檔案類型的預設程式。
 
-- **介面認得的連結**（`features/claudeChat/fileLinks.ts`）：http(s) 網址（`[文字](https://…)` 或直接寫出，句尾標點不算），點了用該帳號自己的瀏覽器開（`browser.open` 帶 `url`，背景服務只接受 http(s)、不帶帳密的網址；開不了時提示與帳號選單的「開啟瀏覽器」相同）。檔案路徑：程式碼標記裡的路徑（`README.md`、`src/auth.rs:42`、`src/`）、一般文字裡含資料夾與副檔名的路徑（`docs/setup.md`）、連結的目標（`[說明](docs/guide.md#L7)`）。相對路徑以分頁的資料夾為準，`.`／`..` 在介面先算好；`~/…` 是 Linux 的家目錄，這台電腦看不到，直接提示。`and/or`、`TCP/IP`、日期、`user.name`、`Node.js` 等不算檔案。
+- **介面認得的連結**（`features/claudeChat/fileLinks.ts`）：http(s) 網址（`[文字](https://…)` 或直接寫出，句尾標點不算），點了用該帳號自己的瀏覽器開（`browser.open` 帶 `url`，背景服務只接受 http(s)、不帶帳密的網址；開不了時提示與帳號選單的「開啟 Chrome」相同）。檔案路徑：程式碼標記裡的路徑（`README.md`、`src/auth.rs:42`、`src/`）、一般文字裡含資料夾與副檔名的路徑（`docs/setup.md`）、連結的目標（`[說明](docs/guide.md#L7)`）。相對路徑以分頁的資料夾為準，`.`／`..` 在介面先算好；`~/…` 是 Linux 的家目錄，這台電腦看不到，直接提示。`and/or`、`TCP/IP`、日期、`user.name`、`Node.js` 等不算檔案。
 - **介面的提示**：`folder_not_shared` 說明檔案只在帳號的 Linux 裡、可以把它所在的資料夾共用；`not_found` 說找不到檔案；其他照一般錯誤提示。
 
 - **檢查**：只有主視窗能呼叫。`instance` 必須是連字號形式的 UUID；`path` 最多 4096 位元組，經 `cm_model::host_path` 換成本機路徑（Mac 相同，Windows 是 `/mnt/cm-host/<磁碟>/…`），含 `.`、`..`、空段、控制字元時回 `invalid_request`；Windows 上不在 `/mnt/cm-host` 底下的正常路徑是 Linux 自己的檔案，回 `folder_not_shared`（和 Mac 一樣）；`line` 為 1～10,000,000。
@@ -248,9 +248,9 @@
 
 ## 登入
 
-Linux 裡的 Claude Code 要求登入時（`login.requested`），背景服務把登入網址交給同帳號的原生瀏覽器（`browser.open`，見 `docs/protocol.md`「登入（同帳號瀏覽器）」與 `docs/browser.md`）。殼不拷貝連結，也不開任何登入用的視窗。
+Linux 裡的 Claude Code 要求登入時（`login.requested`），背景服務把登入網址交給同帳號的 Chrome（`browser.open`，見 `docs/protocol.md`「登入（同帳號瀏覽器）」與 `docs/browser.md`）。殼不拷貝連結，也不開任何登入用的視窗。
 
-- 介面（`app/useLoginLinkToasts.ts`）依 `login.requested`、`browser.status` 與 snapshot 的 `logins` 顯示提示：請使用者在帳號的瀏覽器登入，再把頁面上的驗證碼貼回 Claude 分頁。瀏覽器還沒開好時提示附［重試開啟瀏覽器］，以同一個網址再呼叫一次 `browser.open`；畫面與文字見 `docs/ux/screens.md`「登入 Claude」。
+- 介面（`app/useLoginLinkToasts.ts`）依 `login.requested` 與 snapshot 的 `logins` 顯示提示：請使用者在帳號的 Chrome 登入，登入完成後 Claude Code 自己接著進行；提示附［在 Chrome 重新開啟］，以同一個網址再呼叫一次 `browser.open`。Chrome 還沒準備好時改用驗證碼，提示附［拷貝登入連結］；畫面與文字見 `docs/ux/screens.md`「登入 Claude」。
 - 記錄不包含連結。
 
 ## 視窗與生命週期
@@ -278,7 +278,7 @@ Linux 裡的 Claude Code 要求登入時（`login.requested`），背景服務�
 - **結束**：
   - ⌘Q（`結束 Claude Manager`）與選單列圖示的「結束」送出 `cm://quit {stopAll: false}`；⌥⌘Q（`全部停止並結束`）送出 `{stopAll: true}`。結束對話框依偏好決定：直接結束、詢問，或停止全部後結束。
   - 「繼續執行」：`app_quit {stopAll: false}`，只結束 App，帳號與背景服務留著，Claude 對話分頁也繼續（見下方「對話分頁怎麼撐過結束」）。
-  - 「全部停止並結束」：`app_quit {stopAll: true}`。背景服務先回應 `system.shutdown {force: true}`，再停止所有帳號（每個帳號 15 秒後強制停止，桌面版開著的 25 秒後，強制停止最多再 5 秒；在這之前還要先關掉帳號的瀏覽器）；期間對話框顯示剩下幾個帳號，背景服務關閉連線後 App 才結束，最多等 45 秒。失敗時對話框以錯誤通知說明，App 不會結束。
+  - 「全部停止並結束」：`app_quit {stopAll: true}`。背景服務先回應 `system.shutdown {force: true}`，再停止所有帳號（每個帳號 15 秒後強制停止，桌面版開著的 25 秒後，強制停止最多再 5 秒）；期間對話框顯示剩下幾個帳號，背景服務關閉連線後 App 才結束，最多等 45 秒。失敗時對話框以錯誤通知說明，App 不會結束。
   - 兩者之前，介面都先把每個對話分頁的紀錄（草稿、卡片上的選擇、子對話待送的回報）立刻寫給背景服務（`saveHeldChats`，最多等一下就照樣結束）。
   - 對話框的說明依分頁而定：有對話分頁時是「結束後仍可在終端機使用，對話也會繼續。」，還有其他分頁時加上「這個視窗的其他分頁會關閉。」；等著送出的訊息不另外說：佇列在 daemon，一輪結束就送，App 開不開都一樣（0.1.56 以前 App 自己的引擎的分頁另起一行「有 N 則訊息等著送出。」）。文字在 `src/i18n/locales/*/system.json` 的 `quit`。
   - 介面沒有回應（例如還沒載入完成）時，結束要求直接結束 App，帳號留著。
@@ -339,7 +339,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 - App 不在 Dock 時（「在背景執行時隱藏 Dock 圖示」），協作有任務需要你就在帳號下方多一列「協作：N 個任務等你」（按下開「協作」），圖示加上小點；數字就是介面給 Dock 的那個（`attention_badge`）。圖示在 Dock 時照舊由 Dock 的數字表示。
 - 開啟 Claude Manager、全部停止（有帳號在執行時才能按）、結束 Claude Manager。
 - 未連線時顯示「正在連線到背景服務⋯」。滑鼠停在圖示上顯示執行中的帳號數。
-- 別人正在操作這台電腦時（`tray/session.rs`，`operated.rs`）：圖示換成橘底白圖的那一張（不是 template，選單列不會把它染成單色），選單最上面是不能按的「正在被「Mia Chen」操作」與「斷開」，提示也寫同一句；對方暫時斷線時寫「「Mia Chen」暫時斷線，授權仍然有效」。「斷開」直接叫 `plugin.grantEnd`，不再確認；叫不到時把主視窗帶到前面。偏好關掉選單列圖示的人，這段時間也看得到它，結束後收起來：主視窗藏著時，這是唯一看得見、斷得開的地方。名字在引號裡，自帶的引號去掉（`cm_model::plain_text::quotable_line`），最多 40 字，裡面的 `&` 寫成 `&&`（選單把單一個 `&` 當按鍵標記）。
+- 別人正在操作這裡的 Claude Manager 時（`tray/session.rs`，`operated.rs`）：圖示換成橘底白圖的那一張（不是 template，選單列不會把它染成單色），選單最上面是不能按的「正在接受「Mia Chen」的遠端服務」與「斷開」，提示也寫同一句；對方暫時斷線時寫「「Mia Chen」暫時斷線，授權仍然有效」。「斷開」直接叫 `plugin.grantEnd`，不再確認；叫不到時把主視窗帶到前面。偏好關掉選單列圖示的人，這段時間也看得到它，結束後收起來：主視窗藏著時，這是唯一看得見、斷得開的地方。名字在引號裡，自帶的引號去掉（`cm_model::plain_text::quotable_line`），最多 40 字，裡面的 `&` 寫成 `&&`（選單把單一個 `&` 當按鍵標記）。
 
 ## 系統通知
 
@@ -395,8 +395,6 @@ open_files_low 的細節：
 - Claude 啟動參數（帳號設定的「一般」，`features/accounts/settings/launchOptions`）：
   - 目錄 `claude.launchOptions` 在背景服務執行期間不變，讀一次就快取（`staleTime: Infinity`）。每列的文字依 id 取 `accountSettings.launchOptions.items.<id>`：`label`、`description`，以及選用的 `note`（注意事項，以換行分成幾行，畫成說明下方的條列，也接到開關的 `aria-describedby`）。灰色等寬的內容與沒有文字的 id 的名稱相同，都是 `optionText.ts` 的 `additionsText`：先 `env` 的 `名稱=值`、再 `flags`，以空格隔開（`flags` 可以是空的）；`isExperimental` 的選項名稱旁加「實驗性」標籤（`accountSettings.launchOptions.experimental`）。所以新選項只要加目錄與翻譯。`isForApp: false` 的選項（「全螢幕介面」）不影響 App 自己開的分頁，說明寫在它的注意事項裡；App 的分頁在 `terminal.attach` 不帶繪製開關。
   - 開關以 `instance.update` 的 `claudeOptions` 整份取代：排序、去重，保留帳號已有但介面不認得的 id（較新版本開的）。送出期間以 `usePendingInstancePatch` 先顯示新值，開關改為唯讀（`isReadOnly`，焦點留在原處）直到完成，下一筆一定以上一筆的結果為基礎。`isRisky` 的選項開啟前先確認。
-  - 擴充功能狀態 `browser.claudeExtension` 只讀帳號瀏覽器的設定檔，沒有事件：顯示時讀取，視窗的 `focus`、`visibilitychange` 與按下安裝後再讀一次（React Query 的 `refetchOnWindowFocus` 只看 `visibilitychange`，在 Tauri 切換視窗不會觸發，所以自己監聽）。回應的 `instance` 不是這個帳號、或讀取失敗時當作不知道。
-  - 安裝按鈕以 `browser.open` 帶 `CLAUDE_EXTENSION_URL`（`ipc/browser.ts`）在帳號自己的瀏覽器開商店頁面；回傳 `blocked`／`failed` 時顯示與帳號選單相同的說明。
 - 對話列表（`features/sidebar`，畫面見 `docs/ux/screens.md`〈對話列表〉）：
   - `useConversationIndex` 讀 `conversations.index`，`conversations.indexChanged`、帳號啟動或停止、分頁拿到或放掉一段對話、與背景服務重新連上時重讀，視窗在前景時每 60 秒再讀一次（活動時間）。回應的 `instance` 不是這個帳號時不用。
   - `sidebarTree.ts` 把索引、這個帳號的分頁（`sessionOf`）、子對話連結（App 記下的優先於背景服務的 `parent`）、與置頂（`conversations.labels`）組成一棵樹；同一個工作階段只對到第一個分頁。分頁的順序跟著列表（`arrange`）。
@@ -478,7 +476,7 @@ open_files_low 的細節：
 ### 插件自己的視窗
 
 - 主視窗以 `plugin_window_open` 開啟或叫出視窗；視窗載入 App 的 `plugin.html`，插件畫面同樣在裡面的沙箱框。
-- 視窗的 capability 是 `capabilities/plugin-window.json`，這種視窗用到四個指令：`plugin_frame_url`、`plugin_window_feed`（自己插件的狀態與訊息、外觀與語言、與背景服務的連線，以及誰正在操作這台電腦）、`plugin_window_call`（`plugin.uiCall`，插件與畫面由殼依視窗補上）、`plugin_window_end_grant`（橫幅上的「斷開」）。沒有事件、視窗或背景服務的其他權限。
+- 視窗的 capability 是 `capabilities/plugin-window.json`，這種視窗用到四個指令：`plugin_frame_url`、`plugin_window_feed`（自己插件的狀態與訊息、外觀與語言、與背景服務的連線，以及誰正在操作這裡的 Claude Manager）、`plugin_window_call`（`plugin.uiCall`，插件與畫面由殼依視窗補上）、`plugin_window_end_grant`（橫幅上的「斷開」）。沒有事件、視窗或背景服務的其他權限。
 - 視窗標題只用插件與畫面的名稱，去掉控制字元與雙向文字控制字元，最多 120 字。
 
 ### 浮動視窗
@@ -502,8 +500,8 @@ open_files_low 的細節：
 - 網頁接上橋才顯示，最久等 1.5 秒；螢幕都睡著時，等有螢幕醒來再出現。第一次點擊就有效；點進去之後和一般視窗一樣能用 Tab、Enter 與螢幕閱讀器。
 - 大小不能調，位置不記住（不經過視窗狀態外掛）。同一個角落已經有小視窗時往裡排，隔 12，不重疊；排不下的都放在最裡面，後出現的疊在上面，之後一起放回或重新排時也一樣（`floating/place.rs`）。
 - 視窗沒了，殼以 `plugin.windowClosed` 告訴背景服務原因：使用者關掉，或結束 App（`byPerson`）；視窗開不起來（`lost`）。背景服務自己要關的不必說。
-- **讓開授權的確認框**：插件請求讓別人操作這台電腦、主視窗正在問使用者時，所有浮動視窗先藏起來，否則浮在最上層的它們可能蓋住問題或按鈕。回答了、拒絕了或時間到了，就不搶焦點地放回原來的位置，Dock 圖示不再跳；這段期間才準備好的也等到那時才出現（`floating/stage.rs`）。插件與背景服務不會另外知道。
-- **誰正在操作這台電腦**：有人操作時，和其他視窗一樣有 App 畫的那一條（名字、計時與「斷開」），放在頂端之上、從邊到邊。視窗為它加高 32 px，網頁的大小不變，結束後收回。加高與收回時，同一個角落的小視窗從角落往裡重新排一次，所以不會疊住；使用者拖過的留在原位，只移動離開角落的那一邊（`floating/layout.rs`）。
+- **讓開授權的確認框**：插件請求讓別人操作這台電腦上的 Claude Manager、主視窗正在問使用者時，所有浮動視窗先藏起來，否則浮在最上層的它們可能蓋住問題或按鈕。回答了、拒絕了或時間到了，就不搶焦點地放回原來的位置，Dock 圖示不再跳；這段期間才準備好的也等到那時才出現（`floating/stage.rs`）。插件與背景服務不會另外知道。
+- **誰正在操作這裡的 Claude Manager**：有人操作時，和其他視窗一樣有 App 畫的那一條（名字、計時與「斷開」），放在頂端之上、從邊到邊。視窗為它加高 32 px，網頁的大小不變，結束後收回。加高與收回時，同一個角落的小視窗從角落往裡重新排一次，所以不會疊住；使用者拖過的留在原位，只移動離開角落的那一邊（`floating/layout.rs`）。
 
 ### 給插件作者的限制
 
@@ -637,7 +635,7 @@ $CM daemon stop
 |---|---|
 | `tauri.conf.json` | 正式版：識別碼 `dev.zoe.claude-manager`、視窗、安全性、打包（版本取自 `package.json`） |
 | `tauri.dev.conf.json` | 開發版：識別碼 `dev.zoe.claude-manager.dev`，資料與正式版分開。開發版（debug build）可開網頁檢閱器，正式版沒有 `devtools` feature |
-| `tauri.bundle.conf.json` | 只在打包時合併：`externalBin` 加入 `cm`、`cm-daemon`、`cm-vmhelper`、`cm-sandbox`（QEMU，見 `docs/vm.md`）、`cm-hostctl`、`cm-plugin-host`（插件執行程式，見 `docs/plugin-host.md`）、`cm-plugin`（開發者模式檢查、編譯、打包插件，見 `docs/plugins.md`）、`xray`；`resources` 放 `qemu/`（韌體與授權）、`xray-core/`（授權與原始碼提供說明）與 `linux-bridge/` 等。`tauri.browser-macos.conf.json` 的兩份清單必須同步（合併時陣列整個取代）。放在基本設定外，乾淨的 checkout 也能直接 `cargo clippy` |
+| `tauri.bundle.conf.json` | 只在打包時合併：`externalBin` 加入 `cm`、`cm-daemon`、`cm-vmhelper`、`cm-sandbox`（QEMU，見 `docs/vm.md`）、`cm-hostctl`、`cm-plugin-host`（插件執行程式，見 `docs/plugin-host.md`）、`cm-plugin`（開發者模式檢查、編譯、打包插件，見 `docs/plugins.md`）、`xray`；`resources` 放 `qemu/`（韌體與授權）、`xray-core/`（授權與原始碼提供說明）與 `linux-bridge/` 等。放在基本設定外，乾淨的 checkout 也能直接 `cargo clippy` |
 
 ## 建置
 
@@ -649,7 +647,7 @@ $CM daemon stop
 | `just bundle` | release 建置所有程式 → `scripts/macos/stage-binaries.sh` 放到 `src-tauri/binaries` → `pnpm tauri build --no-sign --bundles app`（合併打包設定）→ `scripts/macos/sign-app.sh` 由內而外簽章。產物在 `target/release/bundle/macos/`，這個 `bundle` 是指向 `bundle.noindex` 的連結：Spotlight 不索引 `.noindex` 資料夾，搜尋 App 時才不會多出建置中的副本 |
 | `just install` | 先 `just bundle`，再以 `ditto` 複製成 `/Applications` 裡的隱藏暫存名稱，整份換上後刪除舊版和建置產物，並取消它們的登記（`scripts/macos/app-registry.sh forget`）。系統裡只留 `/Applications` 這一份：Launch Services 會記住看過的 App 副本（連垃圾桶裡的也會在垃圾桶變動時重新登記），可能開到舊的那份。`release.sh` 打包成 zip 後也刪掉建置產物 |
 
-- 簽章順序：`cm-sandbox`（QEMU；只有 `com.apple.security.hypervisor`）→ `cm-vmhelper`（沒有 entitlement）→ `xray`（沒有 entitlement；簽完再以 `scripts/xray/build.py verify` 確認是鎖檔那一份）→ `cm-browser-launcher` → 核對 Chromium 核心的簽章 → `cm-hostctl` → `cm-plugin`（沒有 entitlement）→ `cm-plugin-host`（只有 `com.apple.security.cs.allow-jit`）→ DevTools MCP 的 node → `cm-daemon` → `cm` → 桌面版小程式 `Claude.app`、`Chrome.app` → App。身分為 `${CM_SIGN_IDENTITY:--}`（預設 ad hoc）。
+- 簽章順序：`cm-sandbox`（QEMU；只有 `com.apple.security.hypervisor`）→ `cm-vmhelper`（沒有 entitlement）→ `xray`（沒有 entitlement；簽完再以 `scripts/xray/build.py verify` 確認是鎖檔那一份）→ `cm-hostctl` → `cm-plugin`（沒有 entitlement）→ `cm-plugin-host`（只有 `com.apple.security.cs.allow-jit`）→ `cm-daemon` → `cm` → 桌面版小程式 `Claude.app`、`Chrome.app` → App。身分為 `${CM_SIGN_IDENTITY:--}`（預設 ad hoc）。
 - 圖示（「帶著走」，和手機 App 同一個）：`src-tauri/icons/source/*.svg` 是原始檔，改了之後執行 `scripts/macos/render-icons.sh`（要 `rsvg-convert`、`iconutil`、`python3`），產生的檔案和原始檔一起提交。
   - `piece-1024.svg`：設計定稿，原樣取自手機 repo 的 `docs/design/icons/b-piece/icon-1024.svg`（1024 滿版），不要改。
   - `app-icon.svg`（Mac）：定稿縮進 macOS 格線的 824 圓角方塊（連續曲率圓角，四周留 100），加上和 Apple 自己的 `.icns` 相同的淡陰影與一圈很淡的內緣，白底在淺色背景上才有邊界。它也是 `icon.png`（關於視窗、開發時的 Dock）與前端「移到應用程式」畫面用的圖。`app-icon-windows.svg`：同一張圖放進四周只留 64 的圓角方塊，沒有陰影。兩者都內含定稿的圖形，定稿改了要一起換。
@@ -657,7 +655,7 @@ $CM daemon stop
   - 產物：`icon.icns`（16～512 與各自的 @2x，64 px 以下用上面的小圖）；`icon.ico`（16、20、24、30、32、36、40、48、60、64、72、80、96、128、256，全部是 PNG 壓縮，NSIS 安裝程式與 QEMU 的版本資訊也用它）；`icon.png`（512）。
   - 選單列：`tray-icon.svg` 畫在 36 格上，輸出 36 px 的 `tray.png`（template image）。`tray-icon` 把它設成 18 pt 高，Retina 螢幕上剛好一像素對一像素。
   - Windows 通知區域不認 template image（黑色圖示在深色工作列上會消失），改用彩色 App 圖示：`tray-windows/16～48.png` 就是 `icon.ico` 裡的那幾張，`tray::windows_icon` 依主螢幕的縮放比例挑剛好的尺寸（100 % 是 16 px）。
-  - 別人正在操作這台電腦時的圖示：`tray-operated.svg`（Mac，52 × 36 px，和 template 一樣高、比較寬）與 `tray-operated-windows-16`／`-20`／`-24`／`-32`（40、48 px 用 32 的那張），`#C84400` 底、白色的「螢幕與箭頭」，和橫幅、詢問對話框用同一個符號。產物是 `tray-operated.png` 與 `tray-operated-windows/`。
+  - 別人正在操作這裡的 Claude Manager 時的圖示：`tray-operated.svg`（Mac，52 × 36 px，和 template 一樣高、比較寬）與 `tray-operated-windows-16`／`-20`／`-24`／`-32`（40、48 px 用 32 的那張），`#C84400` 底、白色的「螢幕與箭頭」，和橫幅、詢問對話框用同一個符號。產物是 `tray-operated.png` 與 `tray-operated-windows/`。
 
 ## 已知限制與協定缺口
 

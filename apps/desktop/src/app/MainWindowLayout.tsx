@@ -1,6 +1,5 @@
 import { Outlet } from '@tanstack/react-router';
 import { useChromeOffers } from '@/features/accounts/browser/useChromeOffers';
-import { useGuestBrowserToasts } from '@/features/accounts/browser/useGuestBrowserToasts';
 import { useDeliveryToasts } from '@/features/accounts/delivery/useDeliveryToasts';
 import { MailboxRenewalReminder } from '@/features/accounts/mailboxRenewal/MailboxRenewalReminder';
 import { AuthGate } from '@/features/auth/AuthGate';
@@ -47,12 +46,10 @@ function MainWindowContent() {
 /**
  * The main window: a required update comes first, then signing in, before every page, the
  * first-run flow included. Quitting works either way, and so does waiting for turns to end
- * before updating. Word that the accounts' browser changed comes either way too: signing in or
- * out may change it. So do the question whether someone else may operate this computer and the
+ * before updating. So do the question whether someone else may operate this computer and the
  * bar that says they do.
  */
 export function MainWindowLayout() {
-  useGuestBrowserToasts();
   useGrantToasts();
   const gate = useAuthGate();
   const { data: update } = useUpdateStatus();

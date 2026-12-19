@@ -22,7 +22,6 @@ fn accounts_from_before_workspaces_start_without_one() {
         ],
     )
     .unwrap();
-    crate::browser::insert(&conn, id).unwrap();
     drop(conn);
 
     let mut store = Store::open(&path).unwrap();

@@ -58,14 +58,6 @@ impl Upstream {
 }
 
 impl RealAccount {
-    pub(crate) async fn browser_network(
-        &self,
-        instance: &Instance,
-    ) -> Result<std::sync::Arc<cm_instance::NetStack>, ApiError> {
-        self.load_proxy(instance).await?;
-        Ok(self.net())
-    }
-
     /// For a start: loads the account's proxy into the runtime, starting its engine when it
     /// needs one, and says how to judge failures through it. Fails with `proxy_not_set`
     /// before anything else when the account has none.

@@ -12,9 +12,6 @@ mod atomic_file;
 mod atomic_replace_policy;
 #[cfg_attr(windows, allow(dead_code))]
 mod bounded;
-mod browser_key;
-#[cfg(target_os = "macos")]
-pub mod browser_process;
 #[cfg_attr(windows, path = "windows/child.rs")]
 mod child;
 #[cfg(any(target_os = "macos", windows))]
@@ -93,9 +90,8 @@ pub use appearance::system_prefers_dark;
 #[cfg(windows)]
 pub use atomic_file::WindowsAtomicFile;
 pub use bounded::CommandError;
-pub use browser_key::BrowserEncryptionKey;
 #[cfg(windows)]
-pub use child::{command_prompt, spawn_std_child_with_handles, terminate_child_job};
+pub use child::{command_prompt, terminate_child_job};
 pub use child::{
     spawn_child, spawn_child_allowing_breakaway, spawn_own_program, spawn_std_child,
     std_child_output,
@@ -137,8 +133,6 @@ pub use overrides::{
 #[cfg(windows)]
 pub use paths::create_private_dir_new;
 pub use paths::{Paths, PathsError, create_private_dir, profile_from_env, without_verbatim_prefix};
-#[cfg(windows)]
-pub use private_file::{check_browser_profile_file, inherit_private_access};
 pub use private_file::{
     check_owned_directory, check_owned_file, check_private_directory, check_private_file,
     is_reparse, open_without_links, protect_private_file,
@@ -146,8 +140,6 @@ pub use private_file::{
 pub use process::{ProcessIdentity, Termination, child_processes, terminate};
 #[cfg(not(windows))]
 pub use process_memory::process_footprint;
-#[cfg(windows)]
-pub use process_memory::{JobProcess, job_processes};
 pub use process_memory::{available_memory_bytes, physical_memory_bytes};
 #[cfg(unix)]
 pub use process_tree::{ProcessMark, ProcessTree};
@@ -170,8 +162,6 @@ pub use windows::elevated::{ElevatedProcess, ElevatedStart, start_elevated};
 pub use windows::hypervisor_setup::{enable_hypervisor_platform, restart_windows};
 #[cfg(windows)]
 pub use windows::owner::own_new_files;
-#[cfg(windows)]
-pub use windows::private_pipe::private_pipe;
 
 /// Embedded in `cm` so that Windows, where the terminal commands are copies of the program,
 /// can tell earlier copies of Claude Manager's `cm` from anyone else's file.
@@ -183,5 +173,3 @@ pub use spawn::{reap_in_background, spawn_detached};
 pub use ssh_config::{SshConfigError, SshConfigFiles, SshHost, ssh_alias};
 #[cfg(target_os = "macos")]
 pub use volumes::{MountedVolume, mounted_volumes, volume_name, volume_space};
-#[cfg(target_os = "macos")]
-pub mod code_signature;

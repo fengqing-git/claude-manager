@@ -157,6 +157,11 @@ pub(crate) trait Runner: Send + Sync {
     fn status(&self, id: &str) -> Option<RunStatus>;
     /// Hears every change of its status, while it is known.
     fn watch(&self, id: &str) -> Option<watch::Receiver<RunStatus>>;
+    /// Whether a session it hosts is open: asked for, allowed or in use. Stopping or updating
+    /// it ends that session.
+    fn hosts_session(&self, id: &str) -> bool;
+    /// Moves whenever a session opens or ends.
+    fn session_changes(&self) -> watch::Receiver<u64>;
     /// Its newest log lines, oldest first.
     fn log(&self, id: &str, lines: usize) -> Vec<PluginLogLine>;
 }

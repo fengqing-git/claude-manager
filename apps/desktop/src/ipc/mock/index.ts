@@ -11,7 +11,6 @@ import { MockAuth } from './auth/mockAuth';
 import { createAuthState } from './auth/session';
 import { avatarHandlers } from './avatars';
 import { browserHandlers } from './browserHandlers';
-import { browserLocalServiceHandlers } from './browserLocalServices';
 import { MockChatHosts } from './chatHosts';
 import { chatHelloHandlers, missingWatch } from './chatService';
 import { MockChatSwitches } from './chatSwitches';
@@ -52,7 +51,7 @@ import { portHandlers } from './ports';
 import { reportProxyHealth } from './proxyChecks';
 import { proxyHandlers } from './proxyHandlers';
 import { MockRemote, phoneRemoteFromUrl } from './remote';
-import { guestBrowserFromUrl, MockRuntime, type RuntimeOptions } from './runtime';
+import { MockRuntime, type RuntimeOptions } from './runtime';
 import { createScenarios, type MockScenarios } from './scenarios';
 import { MockSharePages, sharePagesMode } from './sharePages';
 import { shortcutHandlers } from './shortcuts';
@@ -161,11 +160,9 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const runtime = new MockRuntime(createInitialState(), {
     live: options.live ?? true,
     latency: options.latency ?? 140,
-    browserTestMode: options.browserTestMode ?? false,
     sampleConversations: options.sampleConversations ?? options.live ?? true,
     phoneChat: options.phoneChat ?? phoneChatFromUrl(),
     pluginChat: options.pluginChat ?? pluginChatFromUrl(),
-    guestBrowser: options.guestBrowser ?? guestBrowserFromUrl(),
   });
   const traffic = new MockTraffic(runtime);
   const lifecycle = new Lifecycle(runtime, traffic);
@@ -252,8 +249,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...archives.handlers(),
     ...browserHandlers(runtime),
     ...engines.handlers(),
-    ...browserLocalServiceHandlers(runtime),
-    ...claudeOptionHandlers(runtime),
+    ...claudeOptionHandlers(),
     ...instanceHandlers(runtime, lifecycle, (instance) => chatHosts.removeAccount(instance)),
     ...usageHandlers(runtime),
     ...hostUsageHandlers(runtime),

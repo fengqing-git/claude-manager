@@ -5,13 +5,16 @@
 use std::num::NonZeroU16;
 
 use cm_model::{Host, Proxy, ProxyCredentials, ProxyId, ProxyName, ProxyProtocol};
-use cm_platform::{BrowserEncryptionKey, MemoryStore, SecretStore};
+use cm_platform::{MemoryStore, SecretStore};
 use cm_proto::{ApiError, ErrorCode};
 use jiff::Timestamp;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
-use super::browser_metadata::{ArchivedBrowser, CHROMIUM_MAJOR, PROFILE_FORMAT_VERSION};
+use super::browser_metadata::{
+    ArchivedBrowser, CHROMIUM_MAJOR, ENCRYPTION_VERSION, FINGERPRINT_VERSION,
+    PROFILE_FORMAT_VERSION,
+};
 use super::error::ArchiveError;
 use super::format::{ArchivedCore, ArchivedProxy, Manifest};
 use super::{commit, configuration, tests};
@@ -57,9 +60,9 @@ fn manifest(proxy: ArchivedProxy) -> (tempfile::TempDir, Manifest) {
         .retain(|entry| !entry.path.starts_with("vm/"));
     manifest.browser = Some(ArchivedBrowser {
         seed: Zeroizing::new([71; 32]),
-        algorithm_version: cm_store::BROWSER_FINGERPRINT_VERSION,
-        encryption_version: cm_store::BROWSER_ENCRYPTION_VERSION,
-        key: BrowserEncryptionKey::from_bytes([19; 32]),
+        algorithm_version: FINGERPRINT_VERSION,
+        encryption_version: ENCRYPTION_VERSION,
+        key: Zeroizing::new([19; 32]),
         profile_present: false,
         profile_format_version: PROFILE_FORMAT_VERSION,
         chromium_major: CHROMIUM_MAJOR,

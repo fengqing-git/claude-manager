@@ -9,8 +9,6 @@ use thiserror::Error;
 use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
 use zeroize::{Zeroize, Zeroizing};
 
-#[path = "browser_keys.rs"]
-mod browser_keys;
 #[path = "credentials.rs"]
 mod credentials;
 #[path = "../secrets/memory.rs"]
@@ -23,7 +21,7 @@ mod slots;
 mod store;
 
 use credentials::{
-    delete_generic_password, get_generic_password, is_not_found, set_generic_password, target,
+    delete_generic_password, get_generic_password, is_not_found, set_generic_password,
 };
 pub use memory::MemoryStore;
 use slots::{Credentials, Slots};
@@ -43,12 +41,6 @@ pub enum SecretError {
     Failed(#[source] io::Error),
     #[error("a stored secret could not be read")]
     Malformed(#[source] serde_json::Error),
-    #[error("a stored account browser key is invalid")]
-    InvalidBrowserKey,
-    #[error("an account browser key already exists")]
-    BrowserKeyExists,
-    #[error("this secret store does not support account browser keys")]
-    BrowserKeysUnsupported,
     #[error("the secret is larger than the {limit} bytes this item can hold")]
     TooLarge { limit: usize },
     #[error("a stored secret is incomplete or damaged")]
@@ -153,33 +145,6 @@ impl Credentials for Namespace<'_> {
 }
 
 impl SecretStore for KeychainStore {
-    fn browser_key(
-        &self,
-        id: cm_model::BrowserKeyId,
-    ) -> Result<Option<crate::BrowserEncryptionKey>, SecretError> {
-        browser_keys::read(&self.service, id)
-    }
-
-    fn insert_browser_key(
-        &self,
-        id: cm_model::BrowserKeyId,
-        key: &crate::BrowserEncryptionKey,
-    ) -> Result<(), SecretError> {
-        browser_keys::insert(&self.service, id, key)
-    }
-
-    fn delete_browser_key(&self, id: cm_model::BrowserKeyId) -> Result<(), SecretError> {
-        browser_keys::delete(&self.service, id)
-    }
-
-    fn delete_browser_key_if(
-        &self,
-        id: cm_model::BrowserKeyId,
-        owned: &dyn Fn(&crate::BrowserEncryptionKey) -> bool,
-    ) -> Result<bool, SecretError> {
-        browser_keys::delete_if(&self.service, id, owned)
-    }
-
     fn proxy_credentials(&self, proxy: ProxyId) -> Result<Option<ProxyCredentials>, SecretError> {
         let bytes = match get_generic_password(&self.service, &account(proxy)) {
             Ok(bytes) => Zeroizing::new(bytes),

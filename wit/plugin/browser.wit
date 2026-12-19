@@ -13,43 +13,40 @@ interface browser {
     set-browser-local-service,
   };
 
-  /// Opens the account's browser on this computer through its proxy, at `url` if given; state
-  /// `blocked` if it can't, such as without a usable proxy. With the team browser on, `url` opens
-  /// in the Google Chrome of the account's Linux instead.
+  /// Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open
+  /// yet, the page waits for it. Always answers `stopped`: no browser of the account runs on
+  /// this computer.
   ///
   /// Needs `browser`.
   open: async func(params: open-browser) -> result<browser-status, api-error>;
 
-  /// Closes the account's browser; nothing changes when it is not open.
+  /// Changes nothing and answers `stopped`: no browser of the account runs on this computer.
   ///
   /// Needs `browser`.
   close: async func(params: account-target) -> result<browser-status, api-error>;
 
-  /// Whether the account's browser on this computer is open; `stopped` while the team browser is
-  /// on.
+  /// Always `stopped`: no browser of the account runs on this computer.
   ///
   /// Needs `browser`.
   status: async func(params: account-target) -> result<browser-status, api-error>;
 
-  /// Reads the account browser's profile on disk; never opens the browser.
+  /// Always `isInstalled: false`: no browser of the account runs on this computer.
   ///
   /// Needs `browser`.
   claude-extension: async func(params: account-target) -> result<claude-extension-status, api-error>;
 
-  /// The ports of the account's Linux and of this computer that its browser may open, with their
-  /// URLs; `invalid_request` while the team browser is on.
+  /// Refused with `invalid_request`: the account's browser is Google Chrome in its Linux, which
+  /// has no local services.
   ///
   /// Needs `browser`.
   local-services-list: async func(params: browser-local-services-query) -> result<list<browser-local-service>, api-error>;
 
-  /// Lets the account's browser open one port of its Linux or of this computer, or stops it.
-  /// Refused with `invalid_request` while the team browser is on.
+  /// Refused with `invalid_request`, as `browser.localServices.list` is.
   ///
   /// Needs `browser`.
   local-services-set: async func(params: set-browser-local-service) -> result<browser-local-service, api-error>;
 
-  /// Forgets the account's rule for one port; its browser can't open that port any more. Refused
-  /// with `invalid_request` while the team browser is on.
+  /// Refused with `invalid_request`, as `browser.localServices.list` is.
   ///
   /// Needs `browser`.
   local-services-remove: async func(params: remove-browser-local-service) -> result<_, api-error>;

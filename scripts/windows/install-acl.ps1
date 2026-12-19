@@ -44,17 +44,6 @@ function Assert-InstallationRoot([string]$Path) {
     return $root
 }
 
-# Chromium's AppContainer sandboxes must read the program, and only Program Files grants that.
-function Grant-BrowserSandboxRead([string]$Root) {
-    $browser = Join-Path $Root 'browser'
-    if (-not (Test-Path -LiteralPath $browser)) { return }
-    Assert-Trusted $browser
-    $icacls = Join-Path ([Environment]::GetFolderPath('System')) 'icacls.exe'
-    & $icacls $browser /grant '*S-1-15-2-1:(OI)(CI)(RX)' '*S-1-15-2-2:(OI)(CI)(RX)' /T /C /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'The browser folder could not be opened to its sandboxes.' }
-    Assert-Trusted $browser
-}
-
 # The plugin host's AppContainers must read the program; nothing else of the installation is open
 # to them. A DLL put beside it would be closed to them, so the program could not start there.
 function Grant-PluginHostSandboxRead([string]$Root) {

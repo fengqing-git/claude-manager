@@ -7,11 +7,6 @@ export const queryKeys = {
   instanceAvatarRoot: (instance: InstanceId) => ['instanceAvatar', instance] as const,
   instanceAvatar: (instance: InstanceId, version: string) =>
     ['instanceAvatar', instance, version] as const,
-  browsers: ['browsers'] as const,
-  browser: (instance: InstanceId) => ['browsers', instance] as const,
-  browserLocalServices: (instance: InstanceId) => ['browserLocalServices', instance] as const,
-  /** Read from the browser's profile on disk when shown: installing it sends no event. */
-  claudeExtension: (instance: InstanceId) => ['claudeExtension', instance] as const,
   /** Read from Linux when shown: Claude Code may change the file itself, with no event. */
   claudeInstructions: (instance: InstanceId) => ['claudeInstructions', instance] as const,
   sshAccess: ['sshAccess'] as const,
@@ -60,11 +55,6 @@ export const queryKeys = {
   shortcuts: ['shortcuts'] as const,
   components: ['components'] as const,
   logins: ['logins'] as const,
-  /**
-   * Whether the accounts' browser is Google Chrome in their Linux (the team browser); only the
-   * snapshot and `browser.guest` say, and until then it is not.
-   */
-  guestBrowser: ['guestBrowser'] as const,
   /**
    * Accounts whose Linux asked for a web page while their Chrome is closed (`desktop.wanted` with
    * `fromGuest`): the window offers to open it. One the person put away leaves.

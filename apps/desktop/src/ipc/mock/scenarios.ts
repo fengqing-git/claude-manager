@@ -281,14 +281,8 @@ export interface MockScenarios {
   /** How authorizations go from now on. */
   authorizationEnds(end: MockAuthorizationEnd): void;
   /**
-   * Staff turn the signed-in person's team browser on or off in the admin console: the accounts'
-   * browser becomes Google Chrome in their Linux, or this computer's again (`browser.guest`).
-   * Windows and `browserTestMode` keep this computer's.
-   */
-  guestBrowser(isOn: boolean): void;
-  /**
-   * A program in the account's Linux asks for a web page while its Chrome is closed, with the
-   * team browser on: the app offers to open Chrome.
+   * A program in the account's Linux asks for a web page while its Chrome is closed: the app
+   * offers to open Chrome.
    */
   pageFromLinux(slot: number): void;
 }
@@ -324,7 +318,7 @@ export function createScenarios(
   const stopEverything = () => {
     // The chats it held end; their records stay for the app to put the tabs back.
     chatHosts.daemonRestarted();
-    runtime.browsers.clear();
+    runtime.forgetWaitingPages();
     for (const entry of runtime.state.instances) {
       entry.status = {
         ...entry.status,
@@ -643,11 +637,11 @@ export function createScenarios(
       };
       runtime.state.logins.push(request);
       runtime.emit({ event: 'login.requested', data: request });
+      // Handed to the account's Google Chrome, a page that returns to Claude Code by itself is
+      // delivered; one with a code to paste, or one that could not open, stays.
       void openBrowser(instance, page)
-        .then((status) => {
-          // Handed to the account's Google Chrome is delivered; the browser of this computer
-          // never reads `running` then.
-          if (!runtime.isGuestBrowserActive() && status.state !== 'running') return;
+        .then(() => {
+          if (page === SIGN_IN_LINK) return;
           runtime.state.logins = runtime.state.logins.filter(
             (pending) => pending.requestId !== request.requestId,
           );
@@ -656,13 +650,7 @@ export function createScenarios(
             data: { requestId: request.requestId, instance, outcome: 'dismissed' },
           });
         })
-        .catch(() => {
-          runtime.setBrowser({
-            ...runtime.browserStatus(instance),
-            state: 'failed',
-            error: apiError('internal', 'The sign-in browser could not open'),
-          });
-        });
+        .catch(() => undefined);
     },
     guardHook() {
       const { state } = runtime;
@@ -807,9 +795,6 @@ export function createScenarios(
     },
     authorizationEnds(end) {
       engines.authorizationEnds(end);
-    },
-    guestBrowser(isOn) {
-      runtime.setTeamBrowser(isOn);
     },
     pageFromLinux(slot) {
       const entry = bySlot(slot);

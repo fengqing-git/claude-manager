@@ -177,7 +177,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 
 - **daemon**（`crates/cm-daemon/src/mcp/`）：
   - 新的來源 `Scope::BuiltIn`，id `builtin:hostctl`，指向 daemon 旁邊的 `cm-hostctl`，不展開 `${…}`；名稱 `host` 保留，手動加入時不可重名。
-  - **每個帳號都有**（2026-11-19 起）：不存任何選擇，`mcp.list` 裡它的 `disabledFor` 一律是空的，`mcp.setEnabled` 對它回 `invalid_request`（「the host server is on for every account…」）。原本記錄逐帳號開啟的 `mcp_enabled`（migration 0012）現在只給 Chrome DevTools 用，migration 0047 刪掉 `host` 的舊列。其他來源維持「預設開啟、可關閉」。
+  - **每個帳號都有**（2026-11-19 起）：不存任何選擇，`mcp.list` 裡它的 `disabledFor` 一律是空的，`mcp.setEnabled` 對它回 `invalid_request`（「the host server is on for every account…」）。原本記錄逐帳號開啟的 `mcp_enabled`（migration 0012）裡 `host` 的舊列，由 migration 0047 刪掉。其他來源維持「預設開啟、可關閉」。
   - 啟動時傳入對應好的主機工作資料夾、這個帳號的 id 與名稱，以及脫離程序的記錄位置。
   - Windows：這個伺服器的 Job 允許 breakaway。
   - 每次工具呼叫由 `cm-hostctl` 在帳號的狀態資料夾（`instances/<id>/hostctl/calls.log`，超過 2 MiB 換檔、保留前一份）記一行：時間、帳號、工具、耗時、成功與否；不記指令內容、輸入文字與截圖。daemon 只看得到連線的開始與結束（log 也會記）。
@@ -194,6 +194,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 ## 安全
 
 - 每個帳號都完整控制這台電腦（2026-11-19 使用者決定，沒有逐帳號開關，也沒有總開關）。任何一個帳號被攻破的 Linux（或被網頁、檔案內容誘導的 Claude）都能以這台電腦使用者的身分做任何事：讀寫所有檔案、看到所有視窗、操作任何 App。使用者決定不設範圍限制。
+- 授權會話（`docs/plugins.md`〈授權會話〉）期間也一樣：經由插件操作這裡 Claude Manager 的人，能叫帳號的 Claude 用這些工具，授權不會停掉它（2026-12-18 使用者決定）。確認框照實寫出這一點，見 `docs/security.md`〈2026-12-16 授權會話〉。
 - 它在這台電腦上執行的指令走這台電腦自己的網路，不經帳號的代理伺服器：從這台電腦連出去的對外 IP 是這台電腦的，不是帳號的。
 - 不限制能力、但保留的防線：
   - 操作中有明顯的提示，「全部停止」隨時可用。

@@ -20,7 +20,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ENTITLEMENTS = ROOT / "macos"
 MAGIC = {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}
-CORE = "Contents/Resources/browser/Chromium.app"
 FORBIDDEN = "com.apple.security.get-task-allow"
 
 
@@ -30,16 +29,8 @@ def entitlements_file(relative):
         return "app"
     if relative == "Contents/MacOS/cm-sandbox":
         return "qemu"
-    if relative == "Contents/Resources/mcp/chrome-devtools/node":
-        return "node"
     if relative == "Contents/MacOS/cm-plugin-host":
         return "plugin-host"
-    if relative == CORE + "/Contents/MacOS/Chromium":
-        return "chromium"
-    if relative.startswith(CORE + "/"):
-        bundle = re.search(r"/([^/]+)\.app/Contents/MacOS/[^/]+$", relative)
-        if bundle and re.fullmatch(r"Chromium Helper \((?:.+ )?(?:Renderer|GPU)\)", bundle.group(1)):
-            return "chromium-jit"
     return None
 
 

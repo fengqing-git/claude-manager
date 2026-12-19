@@ -49,9 +49,9 @@ pub(crate) use self::service::{Installer, Setup, Timing};
 use crate::daemon::Daemon;
 
 /// Starts the installer once the daemon is up: repairs what an earlier run left, starts the
-/// plugins that are on if someone is signed in, then follows the blocklist, updates, removed
-/// plugins' data, who is signed in, the app's language and deleted accounts until the daemon
-/// stops.
+/// plugins that are on if someone is signed in, then follows the blocklist, updates, the
+/// sessions updates wait for, removed plugins' data, who is signed in, the app's language and
+/// deleted accounts until the daemon stops.
 pub(crate) fn follow(daemon: &Arc<Daemon>) {
     let preferences = daemon.preferences.subscribe();
     let languages = daemon.preferences.subscribe();
@@ -90,6 +90,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
         }
         tokio::spawn(Arc::clone(&installer).follow_blocklist());
         tokio::spawn(Arc::clone(&installer).follow_updates());
+        tokio::spawn(Arc::clone(&installer).follow_sessions());
         tokio::spawn(Arc::clone(&installer).follow_purges());
         tokio::spawn(Arc::clone(&installer).follow_language(languages));
         if let (Some(changes), Some(auth)) = (

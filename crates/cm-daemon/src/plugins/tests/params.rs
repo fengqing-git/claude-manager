@@ -213,37 +213,6 @@ async fn plugins_stop_accounts_the_graceful_way_only() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn browsers_open_neither_system_ports_nor_claude_managers_own() {
-    let run = Run::start(grant(AttachKind::App, &["browser"], &[])).await;
-    answered(&run, "ports.list", samples::forwards_json(alice()));
-    let set = |target: &str, port: u16| json!({ "instance": "alice", "target": target, "port": port, "enabled": true });
-    for (target, port) in [
-        ("host", 5173),
-        ("host", 49151),
-        ("guest", 8080),
-        ("guest", 60000),
-    ] {
-        call(&run, "browser.localServices.set", set(target, port))
-            .await
-            .unwrap();
-    }
-    for (target, port, reason) in [
-        ("host", 80, "system_port"),
-        ("guest", 22, "system_port"),
-        ("host", 3001, "claude_managers_port"),
-        ("host", 49152, "claude_managers_port"),
-        ("host", 65535, "claude_managers_port"),
-    ] {
-        assert_eq!(
-            refusal(call(&run, "browser.localServices.set", set(target, port)).await),
-            refused(reason, "port"),
-            "{target} {port}"
-        );
-    }
-    assert_eq!(asked(&run, "browser.localServices.set"), 4);
-}
-
-#[tokio::test(start_paused = true)]
 async fn conversations_are_labelled_only_when_the_account_has_them() {
     let run = Run::start(grant(AttachKind::App, &["chat.send"], &[])).await;
     answered(&run, "conversations.index", samples::index_json(alice()));

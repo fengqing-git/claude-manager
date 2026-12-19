@@ -11,12 +11,12 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
-    SE_FILE_OBJECT, SetNamedSecurityInfoW, SetSecurityInfo,
+    SE_FILE_OBJECT, SetSecurityInfo,
 };
 use windows_sys::Win32::Security::{
-    ACL, ACL_REVISION, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetTokenInformation,
-    InitializeAcl, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-    SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser, UNPROTECTED_DACL_SECURITY_INFORMATION,
+    DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetTokenInformation,
+    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, SECURITY_ATTRIBUTES,
+    TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
@@ -125,51 +125,6 @@ impl Drop for LocalAllocation {
         // SAFETY: this allocation was returned by a LocalAlloc-based Windows API.
         unsafe { LocalFree(self.0) };
     }
-}
-
-/// Makes everything below `root` take its access from its parent again, as files Chromium
-/// creates do. Its network sandbox reaches the profile only through inheritance: it grants
-/// itself access on a folder, and files with a protected list of their own stay closed to it.
-pub(crate) fn inherit_below(root: &Path) -> io::Result<()> {
-    let mut acl = ACL::default();
-    // SAFETY: acl is writable and exactly the size given; an ACL with no entries needs no more.
-    if unsafe { InitializeAcl(&mut acl, size_of::<ACL>() as u32, ACL_REVISION) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let mut pending = vec![root.to_owned()];
-    while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(&directory)? {
-            let path = entry?.path();
-            let metadata = std::fs::symlink_metadata(&path)?;
-            if crate::is_reparse(&metadata) {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "reparse point",
-                ));
-            }
-            let name = wide(path.as_os_str())?;
-            // SAFETY: name is a terminated path and acl a valid empty list; both outlive the call,
-            // which leaves the owner alone and replaces only the entries set on this object.
-            let status = unsafe {
-                SetNamedSecurityInfoW(
-                    name.as_ptr(),
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
-                    null_mut(),
-                    null_mut(),
-                    &acl,
-                    null(),
-                )
-            };
-            if status != 0 {
-                return Err(io::Error::from_raw_os_error(status as i32));
-            }
-            if metadata.is_dir() {
-                pending.push(path);
-            }
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn check_private_handle(file: &std::fs::File) -> io::Result<()> {

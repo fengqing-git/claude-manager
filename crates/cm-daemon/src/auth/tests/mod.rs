@@ -78,7 +78,6 @@ async fn open(
     let http = Http::new(config.clone(), device.id.clone(), Arc::new(|| "en")).unwrap();
     Remote::open(RemoteParts {
         minimum: Arc::new(watch::Sender::new(None)),
-        team_browser: Arc::new(watch::Sender::new(false)),
         interface_language: Arc::new(|| Language::En),
         http,
         device,

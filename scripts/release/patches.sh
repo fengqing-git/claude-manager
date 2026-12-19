@@ -157,8 +157,9 @@ make_macos_patch() {
 # $version (<new setup>). Both releases are unpacked to exactly their signed inventories
 # (scripts/windows/patch_package.py). The patch must make the new release from the old one both
 # ways cm-patch applies it: as a new folder, and in place on a copy of the old one with the
-# setup program's own steps (stage, then swap with the control files last). The setup program
-# is built around it and must carry it, cm-patch and the new runtime service unchanged.
+# setup program's own steps (stage, swap with the control files last, then clear the folders that
+# emptied). The setup program is built around it and must carry it, cm-patch and the new runtime
+# service unchanged.
 make_windows_patch() {
     local platform=$1 from=$2 old_setup=$3 new_setup=$4 patch=$5 work summary size last
     local common=(--platform "$platform" --from "$from" --to "$version")
@@ -180,6 +181,7 @@ make_windows_patch() {
             --last "$last" >/dev/null; then
         die "the patch from $from does not update an installation of $from in place"
     fi
+    python3 -I "$patch_package" prune "$work/installed" || die "could not clear the folders the patch from $from emptied"
     diff -r -q "$work/installed" "$work/new" >/dev/null ||
         die "the patch from $from updates an installation in place into something other than $version"
     remove_tree "$work/installed"

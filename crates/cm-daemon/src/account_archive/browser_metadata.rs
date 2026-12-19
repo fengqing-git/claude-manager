@@ -1,14 +1,15 @@
-use cm_platform::BrowserEncryptionKey;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use zeroize::Zeroizing;
 
 use super::error::{Result, require};
 
 pub(super) const PROFILE_FORMAT_VERSION: u32 = 1;
-/// The bundled core's major version, written into every export.
+/// The core major version written into every export.
 pub(super) const CHROMIUM_MAJOR: u32 = 158;
-/// The oldest core whose exported profiles the bundled core still opens.
+/// The oldest core whose exported profiles an archive may name.
 const OLDEST_CHROMIUM_MAJOR: u32 = 156;
+pub(super) const FINGERPRINT_VERSION: u32 = 2;
+pub(super) const ENCRYPTION_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -18,7 +19,7 @@ pub(super) struct ArchivedBrowser {
     pub algorithm_version: u32,
     pub encryption_version: u32,
     #[serde(with = "key")]
-    pub key: BrowserEncryptionKey,
+    pub key: Zeroizing<[u8; 32]>,
     pub profile_present: bool,
     pub profile_format_version: u32,
     pub chromium_major: u32,
@@ -27,8 +28,8 @@ pub(super) struct ArchivedBrowser {
 impl ArchivedBrowser {
     pub fn validate(&self) -> Result<()> {
         require(
-            cm_store::is_supported_browser_fingerprint_version(self.algorithm_version)
-                && self.encryption_version == cm_store::BROWSER_ENCRYPTION_VERSION
+            (1..=FINGERPRINT_VERSION).contains(&self.algorithm_version)
+                && self.encryption_version == ENCRYPTION_VERSION
                 && self.profile_format_version == PROFILE_FORMAT_VERSION
                 && (OLDEST_CHROMIUM_MAJOR..=CHROMIUM_MAJOR).contains(&self.chromium_major),
             "unsupported browser identity or profile format",
@@ -70,17 +71,16 @@ mod key {
     use super::*;
 
     pub fn serialize<S: Serializer>(
-        value: &BrowserEncryptionKey,
+        value: &Zeroizing<[u8; 32]>,
         serializer: S,
     ) -> std::result::Result<S::Ok, S::Error> {
-        value.as_bytes().serialize(serializer)
+        <[u8; 32]>::serialize(value, serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
-    ) -> std::result::Result<BrowserEncryptionKey, D::Error> {
-        let bytes = Zeroizing::new(<[u8; 32]>::deserialize(deserializer)?);
-        Ok(BrowserEncryptionKey::from_bytes(*bytes))
+    ) -> std::result::Result<Zeroizing<[u8; 32]>, D::Error> {
+        <[u8; 32]>::deserialize(deserializer).map(Zeroizing::new)
     }
 }
 
@@ -91,9 +91,9 @@ mod tests {
     pub(super) fn metadata(profile_present: bool) -> ArchivedBrowser {
         ArchivedBrowser {
             seed: Zeroizing::new([113; 32]),
-            algorithm_version: cm_store::BROWSER_FINGERPRINT_VERSION,
-            encryption_version: cm_store::BROWSER_ENCRYPTION_VERSION,
-            key: BrowserEncryptionKey::from_bytes([227; 32]),
+            algorithm_version: FINGERPRINT_VERSION,
+            encryption_version: ENCRYPTION_VERSION,
+            key: Zeroizing::new([227; 32]),
             profile_present,
             profile_format_version: PROFILE_FORMAT_VERSION,
             chromium_major: CHROMIUM_MAJOR,
@@ -106,7 +106,7 @@ mod tests {
         let encoded = Zeroizing::new(serde_json::to_vec(&original).unwrap());
         let decoded: ArchivedBrowser = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded.seed.as_slice(), original.seed.as_slice());
-        assert_eq!(decoded.key.as_bytes(), original.key.as_bytes());
+        assert_eq!(decoded.key.as_slice(), original.key.as_slice());
         assert!(decoded.validate().is_ok());
         let debug = format!("{decoded:?}");
         assert!(!debug.contains("113"));

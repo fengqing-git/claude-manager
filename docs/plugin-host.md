@@ -87,7 +87,7 @@ daemon 啟動的 `cm-plugin-host.exe` 只是啟動器：它打開檔案，把自
 - Job：只能有一個程序（不能啟動程式）、啟動器結束就結束、未處理的例外直接結束、有 `--memory-mib` 時限制記憶體（插件上限＋512 MiB）、限制剪貼簿、桌面與系統設定等 UI 操作。另以 `PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY` 禁止建立子程序。
 - 環境變數只留 `SystemRoot` 與 `LOCALAPPDATA`：Windows 10 少了 `LOCALAPPDATA` 就不讓 AppContainer 裡的程序啟動（錯誤 203），所以 daemon 啟動插件主機時也把它交過去。Windows 會把它改指到容器自己的資料夾，並加上同樣在容器裡的 `TEMP`、`TMP`。插件看不到這些環境變數。沙箱裡的那一份會先確認自己在 AppContainer 裡，否則不做事。
 - 以 `DETACHED_PROCESS` 啟動，沒有主控台。用 `CREATE_NO_WINDOW` 時 Windows 10 會為它啟動 `conhost.exe`，沙箱不准，程序一啟動就結束（0xC0000142）。
-- 安裝時 `cm-plugin-host.exe` 和 `cm-daemon.exe` 放在一起（daemon 在自己旁邊找它）；`install-acl.ps1` 只對這一個檔案開放「所有 App 套件」讀取與執行（`Grant-PluginHostSandboxRead`）。安裝資料夾裡另外開放給所有 App 套件的只有 Chromium 的 `browser\`（瀏覽器程式本身）。它會載入的 DLL 不能放在安裝資料夾（例如 `vcruntime140.dll`，它用 System32 裡的），否則沙箱裡的那一份讀不到、無法啟動。
+- 安裝時 `cm-plugin-host.exe` 和 `cm-daemon.exe` 放在一起（daemon 在自己旁邊找它）；`install-acl.ps1` 只對這一個檔案開放「所有 App 套件」讀取與執行（`Grant-PluginHostSandboxRead`）。它會載入的 DLL 不能放在安裝資料夾（例如 `vcruntime140.dll`，它用 System32 裡的），否則沙箱裡的那一份讀不到、無法啟動。
 
 ## 測試
 

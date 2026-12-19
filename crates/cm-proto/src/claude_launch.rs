@@ -37,8 +37,8 @@ pub struct ClaudeLaunchVariable {
     pub value: String,
 }
 
-/// Whether the Claude extension is installed in an account's own browser
-/// (`browser.claudeExtension`), read from that browser's profile on disk.
+/// Whether the Claude extension is installed in an account's own browser on this computer
+/// (`browser.claudeExtension`): never, as no browser of an account runs there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]

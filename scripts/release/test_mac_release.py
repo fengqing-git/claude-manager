@@ -15,7 +15,7 @@ PRELUDE = """
 set -euo pipefail
 root=$1 tmp=$2 dry_run=$3 notarize=$4
 prog=test version=0.1.59 target_dir=$tmp/target checking=0
-windows_stage=$tmp/none windows_browser_stage=$tmp/none windows_key=$tmp/none
+windows_stage=$tmp/none windows_key=$tmp/none
 source "$root/scripts/release/lib.sh"
 source "$root/scripts/release/macos.sh"
 source "$root/scripts/release/preflight.sh"

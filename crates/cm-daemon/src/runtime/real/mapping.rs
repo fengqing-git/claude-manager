@@ -37,7 +37,7 @@ pub(crate) fn spec(instance: &Instance, protected: &[std::path::PathBuf]) -> Ins
         lan_access: instance.lan_access,
         build_place: instance.build_place,
         claude_version: instance.claude_version,
-        // The runtime sets it from the team browser switch (`crate::guest_browser`).
+        // The runtime sets it (`crate::guest_browser::IS_SUPPORTED`).
         guest_browser: false,
         projects: Vec::new(),
         session_sharing: SessionSharing::Off,

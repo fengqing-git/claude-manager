@@ -9,15 +9,7 @@
   },
   "notice": {
     "idleStopped": "{name} 閒置 {minutes} 分鐘，已自動停止",
-    "accessEnded": "{name} 已停止",
-    "browserMemory": {
-      "warningTitle": "{name} 的瀏覽器正在使用大量記憶體",
-      "warningHint": "如果繼續增加，Claude Manager 會停止最耗記憶體的網頁，必要時關閉瀏覽器。",
-      "pageStoppedTitle": "已停止 {name} 瀏覽器中的一個網頁",
-      "pageStoppedHint": "這個網頁使用了過多記憶體，重新載入即可繼續。",
-      "closedTitle": "已關閉 {name} 的瀏覽器",
-      "closedHint": "瀏覽器使用了過多記憶體，為了保護電腦已將它關閉。資料都已保留，可以再次開啟。"
-    }
+    "accessEnded": "{name} 已停止"
   },
   "quit": {
     "title": "要讓 {count, plural, other {# 個帳號}}在背景繼續執行嗎？",

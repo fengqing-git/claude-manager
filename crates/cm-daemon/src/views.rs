@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use cm_model::{FolderId, Instance, InstanceId};
 use cm_proto::{
-    ApiError, BrowserStatus, DesktopApp, DesktopWanted, FolderTaskChange, FolderTaskShare,
-    FolderView, InstanceView, PROTOCOL_VERSION, Snapshot, SystemStatus, VERSION,
+    ApiError, DesktopApp, DesktopWanted, FolderTaskChange, FolderTaskShare, FolderView,
+    InstanceView, PROTOCOL_VERSION, Snapshot, SystemStatus, VERSION,
 };
 use cm_store::{FolderRecord, TaskChange, TaskShare};
 use jiff::Timestamp;
@@ -225,15 +225,6 @@ pub(crate) async fn snapshot(
     if let Some(id) = only {
         logins.retain(|request| request.instance == id);
     }
-    let mut browsers = Vec::with_capacity(instances.len());
-    for view in &instances {
-        // Where the accounts' browser is in their Linux, none runs on this computer.
-        browsers.push(if daemon.guest_browser.is_active() {
-            BrowserStatus::stopped(view.instance.id)
-        } else {
-            daemon.browsers.status(view.instance.id).await
-        });
-    }
     let desktop_wanted = daemon
         .desktop
         .wanted()
@@ -253,7 +244,7 @@ pub(crate) async fn snapshot(
         preferences: daemon.preferences.borrow().clone(),
         components: crate::handlers::components::current(daemon),
         logins,
-        browsers,
+        browsers: Vec::new(),
         authorizations: daemon
             .authorizations
             .views()
@@ -261,7 +252,7 @@ pub(crate) async fn snapshot(
             .filter(|authorization| only.is_none_or(|id| authorization.instance == id))
             .collect(),
         desktop_wanted,
-        guest_browser: daemon.guest_browser.is_active(),
+        guest_browser: true,
     })
 }
 

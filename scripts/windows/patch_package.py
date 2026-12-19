@@ -4,13 +4,15 @@ the setup program of a patch, which updates an installation of an older release 
 
   patch_package.py unpack <setup.exe> <new folder> --version V
   patch_package.py build --new <folder> --from A --to B --patch <.cmpatch> --tool <cm-patch.exe> --output <exe>
+  patch_package.py prune <folder>
   patch_package.py last
 
 `unpack` extracts with 7-Zip and keeps exactly the signed inventory's files, each checked by size and
 SHA-256 against the inventory, whose signature is checked first. `build` makes the patch's setup
 program from scripts/windows/installer.nsi in its patch mode, with the new release's runtime service as
-the setup helper, and checks that the program carries exactly the files it was given. `last` prints the
-control files a swap moves in after all others (cm-patch swap --last).
+the setup helper, and checks that the program carries exactly the files it was given. `prune` removes
+the folders a swap emptied, as the setup program does next. `last` prints the control files a swap moves
+in after all others (cm-patch swap --last).
 """
 import argparse
 import json
@@ -33,6 +35,8 @@ SIGNATURE = "runtime-release.sig"
 # What the setup program unpacks for itself, and the uninstaller it writes; neither is a release file.
 SETUP_ONLY = ("$PLUGINSDIR", "Uninstall.exe")
 CONTROL_SUFFIX = ".cm-new"
+# The last release whose files may have one of package.RETIRED_ROLES.
+RETIRED_ROLES_UNTIL = (0, 1, 62)
 # Inside a patch's setup program ($PLUGINSDIR), by the names installer.nsi gives them.
 CARRIED = {"patch": "update.cmpatch", "tool": "cm-patch.exe", "helper": "cm-setup-helper.exe"}
 SEVEN_ZIP = os.environ.get("CM_SEVEN_ZIP", "7zz")
@@ -65,6 +69,13 @@ def verify_signature(inventory, signature, public_key=PUBLIC_KEY):
         fail(f"{inventory} is not signed by the Windows release key")
 
 
+def roles(version):
+    """What the inventory of release `version` may call its files."""
+    if tuple(map(int, version.split("."))) <= RETIRED_ROLES_UNTIL:
+        return package.ROLES | package.RETIRED_ROLES
+    return package.ROLES
+
+
 def verify(tree, version, public_key=PUBLIC_KEY):
     """`tree` holds exactly the files of release `version`'s signed inventory, byte for byte; returns the
     inventory."""
@@ -74,7 +85,7 @@ def verify(tree, version, public_key=PUBLIC_KEY):
             fail(f"{tree} has no {path.name}")
     verify_signature(inventory, signature, public_key)
     manifest = json.loads(inventory.read_bytes())
-    package.validate_manifest(manifest)
+    package.validate_manifest(manifest, roles(version))
     if manifest["build_id"] != f"cm-windows-{version}":
         fail(f"{tree} holds build {manifest['build_id']!r}, not release {version}")
     expected = sorted((member["path"], member["size"], member["sha256"]) for member in manifest["files"])
@@ -123,6 +134,14 @@ def unpack(setup, folder, version, public_key=PUBLIC_KEY):
     normalize(folder)
     manifest = verify(folder, version, public_key)
     print(json.dumps({"folder": str(folder), "version": version, "files": len(manifest["files"]) + 2}))
+
+
+def prune(tree):
+    """What --prune-install does about the folders a swap emptied; a file left in one keeps it."""
+    for name in package.RELEASE_FOLDERS:
+        for folder, _, _ in os.walk(tree / name, topdown=False):
+            if not os.listdir(folder):
+                os.rmdir(folder)
 
 
 def control_last(manifest):
@@ -199,10 +218,14 @@ def main():
     building.add_argument("--tool", type=Path, required=True)
     building.add_argument("--output", type=Path, required=True)
     building.add_argument("--test-root", help="Test PCs only: patch this folder, nothing else")
+    pruning = commands.add_parser("prune")
+    pruning.add_argument("folder", type=Path)
     commands.add_parser("last")
     args = parser.parse_args()
     if args.command == "last":
         print(",".join(package.CONTROL_FILES))
+    elif args.command == "prune":
+        prune(args.folder)
     elif args.command == "unpack":
         unpack(args.setup, args.folder, args.version)
     else:

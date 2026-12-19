@@ -87,10 +87,6 @@ export function isHostControl(server: McpServer): boolean {
   return server.source === 'builtIn' && server.id === 'builtin:hostctl';
 }
 
-export function isChromeDevtools(server: McpServer): boolean {
-  return server.source === 'builtIn' && server.id === 'builtin:chrome-devtools';
-}
-
 /** `cm-feedback`: Claude reports Claude Manager's own problems to its team. On by default. */
 export function isClaudeFeedback(server: McpServer): boolean {
   return server.source === 'builtIn' && server.id === 'builtin:feedback';

@@ -202,7 +202,6 @@ fn user_for(state: &mut State, email: &str) -> String {
         email,
         avatar_id: None,
         banned: false,
-        team_browser: false,
         accounts: Vec::new(),
     });
     id

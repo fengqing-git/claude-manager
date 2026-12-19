@@ -12,8 +12,8 @@ use std::time::Duration;
 use cm_client::Client;
 use cm_daemon::Intervals;
 use cm_daemon::auth::fake::FakeAccountServer;
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId};
-use cm_platform::{BrowserEncryptionKey, MemoryStore, SecretError, SecretStore};
+use cm_model::{ProxyCredentials, ProxyId};
+use cm_platform::{MemoryStore, SecretError, SecretStore};
 use cm_proto::{AuthState, ErrorCode, UpdateProfile, method};
 use common::membership::{self, EMAIL};
 use common::{TestDaemon, eventually, fast_timing};
@@ -110,30 +110,6 @@ impl SecretStore for FullDisk {
 
     fn delete_mcp_secrets(&self, server: &str) -> Result<(), SecretError> {
         self.inner.delete_mcp_secrets(server)
-    }
-
-    fn browser_key(&self, id: BrowserKeyId) -> Result<Option<BrowserEncryptionKey>, SecretError> {
-        self.inner.browser_key(id)
-    }
-
-    fn insert_browser_key(
-        &self,
-        id: BrowserKeyId,
-        key: &BrowserEncryptionKey,
-    ) -> Result<(), SecretError> {
-        self.inner.insert_browser_key(id, key)
-    }
-
-    fn delete_browser_key(&self, id: BrowserKeyId) -> Result<(), SecretError> {
-        self.inner.delete_browser_key(id)
-    }
-
-    fn delete_browser_key_if(
-        &self,
-        id: BrowserKeyId,
-        owned: &dyn Fn(&BrowserEncryptionKey) -> bool,
-    ) -> Result<bool, SecretError> {
-        self.inner.delete_browser_key_if(id, owned)
     }
 }
 

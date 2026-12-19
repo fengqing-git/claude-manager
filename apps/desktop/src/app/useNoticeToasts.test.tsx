@@ -89,32 +89,6 @@ describe('an account left idle', () => {
     unmount();
   });
 
-  it.each([
-    [
-      'browser_memory_warning',
-      'Work 的瀏覽器正在使用大量記憶體',
-      '如果繼續增加，Claude Manager 會停止最耗記憶體的網頁，必要時關閉瀏覽器。',
-    ],
-    [
-      'browser_memory_page_stopped',
-      '已停止 Work 瀏覽器中的一個網頁',
-      '這個網頁使用了過多記憶體，重新載入即可繼續。',
-    ],
-    [
-      'browser_memory_closed',
-      '已關閉 Work 的瀏覽器',
-      '瀏覽器使用了過多記憶體，為了保護電腦已將它關閉。資料都已保留，可以再次開啟。',
-    ],
-  ] as const)('explains the browser memory notice %s', async (code, title, description) => {
-    const connection = createMockConnection({ live: false, latency: 0 });
-    const send = eventFeed(connection);
-    const { unmount } = await renderListener(connection);
-    act(() => send({ event: 'notice', data: { code, instance: ids.work } }));
-    const toast = await findToast(title);
-    expect(toast.getByText(description)).toBeInTheDocument();
-    unmount();
-  });
-
   it('ignores a notice about an account it doesn’t know', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const send = eventFeed(connection);

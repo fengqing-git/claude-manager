@@ -9,15 +9,7 @@
   },
   "notice": {
     "idleStopped": "{name} は {minutes} 分間アイドル状態だったため停止しました",
-    "accessEnded": "{name} が停止しました",
-    "browserMemory": {
-      "warningTitle": "{name} のブラウザが大量のメモリを使用しています",
-      "warningHint": "さらに増え続けると、Claude Manager はメモリを最も多く使用しているページを停止し、必要に応じてブラウザを閉じます。",
-      "pageStoppedTitle": "{name} のブラウザでページを停止しました",
-      "pageStoppedHint": "メモリを使いすぎていました。ページを再読み込みすると続行できます。",
-      "closedTitle": "{name} のブラウザを閉じました",
-      "closedHint": "メモリを使いすぎていたため、コンピュータを保護するために閉じました。データは保持されているので、もう一度開くことができます。"
-    }
+    "accessEnded": "{name} が停止しました"
   },
   "quit": {
     "title": "{count, plural, one {# 個のアカウント} other {# 個のアカウント}}をバックグラウンドで実行したままにしますか？",

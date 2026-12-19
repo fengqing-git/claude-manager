@@ -34,11 +34,11 @@ describe('the account’s connection settings', () => {
     connection.dispose();
   });
 
-  it('keeps Linux and the account browser off the LAN until asked, then lets them reach it at once', async () => {
+  it('keeps Linux off the LAN until asked, then lets it reach the LAN at once', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const call = vi.spyOn(connection.client, 'call');
     const { user, unmount } = renderWithProviders(<Section />, { connection });
-    const lan = await screen.findByRole('switch', { name: '允許沙箱與帳號瀏覽器連到區網' });
+    const lan = await screen.findByRole('switch', { name: '允許沙箱連到區網' });
     expect(lan).not.toBeChecked();
     expect(lan).toHaveAccessibleDescription(expect.stringContaining('請只對信任的帳號開啟'));
     lan.focus();

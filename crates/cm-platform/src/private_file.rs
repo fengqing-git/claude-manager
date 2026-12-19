@@ -129,24 +129,6 @@ pub fn check_owned_file(file: &File) -> io::Result<()> {
     }
 }
 
-/// Like [`check_owned_file`], also accepting the access Chromium grants its network sandbox
-/// inside a profile it has run in.
-#[cfg(windows)]
-pub fn check_browser_profile_file(file: &File) -> io::Result<()> {
-    if is_reparse(&file.metadata()?) {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    crate::windows::file_acl::check(file, crate::windows::file_acl::Policy::BrowserProfile)
-}
-
-/// Gives everything below a private folder the access of that folder instead of lists of its
-/// own, the way an app's own files have it.
-#[cfg(windows)]
-pub fn inherit_private_access(root: &Path) -> io::Result<()> {
-    check_private_directory(root)?;
-    crate::windows::security::inherit_below(root)
-}
-
 pub fn check_owned_directory(path: &Path) -> io::Result<()> {
     let mut options = OpenOptions::new();
     options.read(true);

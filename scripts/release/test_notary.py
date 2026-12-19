@@ -40,13 +40,13 @@ class NotaryTests(unittest.TestCase):
 
     def test_issues_name_each_program_and_message(self):
         log = {"status": "Invalid", "issues": [
-            {"severity": "error", "path": "upload.zip/Claude Manager.app/Contents/Resources/mcp/chrome-devtools/node",
+            {"severity": "error", "path": "upload.zip/Claude Manager.app/Contents/MacOS/cm-plugin-host",
              "message": "The executable requests the com.apple.security.get-task-allow entitlement.",
              "architecture": "arm64"},
             {"severity": "error", "path": "upload.zip/Claude Manager.app/Contents/MacOS/xray",
              "message": "The signature does not include a secure timestamp.\x1b[31m"}]}
         output = self.run_command("issues", log)
-        self.assertIn("error: upload.zip/Claude Manager.app/Contents/Resources/mcp/chrome-devtools/node [arm64]: "
+        self.assertIn("error: upload.zip/Claude Manager.app/Contents/MacOS/cm-plugin-host [arm64]: "
                       "The executable requests the com.apple.security.get-task-allow entitlement.", output)
         self.assertIn("Contents/MacOS/xray: The signature does not include a secure timestamp. [31m", output)
         self.assertNotIn("\x1b", output)

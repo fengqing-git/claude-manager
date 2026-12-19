@@ -123,15 +123,16 @@ error_codes! {
     /// this user may not export, import or run a copy of it (`docs/monitoring.md`, 「帳號副本」).
     AccountCopyRestricted = "account_copy_restricted",
     /// Another program holds a file Claude Manager needs (`item`: `linux_disk`,
-    /// `account_files`, `browser_profile`, `archive_file`, `workspace`), such as an antivirus
-    /// scan, a backup tool or a Linux that is still closing.
+    /// `account_files`, `archive_file`, `workspace`), such as an antivirus scan, a backup tool or
+    /// a Linux that is still closing.
     FileInUse = "file_in_use",
     /// The file name or its folder's path is too long, or uses characters the disk does not
     /// accept.
     FileNameInvalid = "file_name_invalid",
     /// The disk cannot hold a single file this large, such as a FAT32 drive and its 4 GB.
     FileTooLarge = "file_too_large",
-    /// The browser files of this installation are missing or failed their check.
+    /// Versions up to 0.1.62 sent it when their browser files were missing or failed their
+    /// check; no longer sent.
     BrowserCoreDamaged = "browser_core_damaged",
     /// Nobody is signed in to Claude Manager.
     AuthRequired = "auth_required",

@@ -2,16 +2,13 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use cm_model::{
-    BrowserKeyId, Instance, InstanceId, InstanceName, Proxy, ProxyCredentials, ProxyId, ProxyName,
-};
+use cm_model::{Instance, InstanceId, InstanceName, Proxy, ProxyCredentials, ProxyId, ProxyName};
 use cm_platform::SecretStore;
 use cm_proxy_link::CoreSpec;
 use cm_store::{RestoreRecords, Store};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::browser_commit;
 use super::desktop_keyring;
 use super::error::{ArchiveError, Result, require};
 use super::files::{self, Identity};
@@ -26,10 +23,12 @@ struct Journal {
     account: InstanceId,
     proxy: Option<ProxyId>,
     directory: Identity,
+    /// Schema 2 journals of older versions name the account browser key they stored; it is no
+    /// longer used, so recovery leaves it where it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     browser_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    browser_key_id: Option<BrowserKeyId>,
+    browser_key_id: Option<uuid::Uuid>,
     #[serde(default)]
     browser_key_created: bool,
     /// The proxy's address went to the secret store as a hidden proxy. Older journals stored
@@ -149,18 +148,6 @@ pub(super) fn apply_for(
     if store.instance(id)?.is_some() || fs::symlink_metadata(&target).is_ok() {
         return Err(ArchiveError::Conflict);
     }
-    if let Some(browser) = &manifest.browser
-        && store.browser_seed_is_in_use(&browser.seed)?
-    {
-        return Err(ArchiveError::Conflict);
-    }
-    let browser_key_id = manifest.browser.as_ref().map(|_| BrowserKeyId::generate());
-    if let Some(key_id) = browser_key_id {
-        require(
-            secrets.browser_key(key_id)?.is_none(),
-            "browser key already exists",
-        )?;
-    }
     if manifest.desktop_keyring.is_some() && secrets.desktop_keyring(&id.to_string())?.is_some() {
         return Err(ArchiveError::Conflict);
     }
@@ -202,15 +189,12 @@ pub(super) fn apply_for(
     let source = stage.path().join("account");
     let identity = files::directory_identity(&source)?;
     let mut journal = Journal {
-        schema: if manifest.browser.is_some() { 2 } else { 1 },
+        schema: 1,
         account: id,
         proxy: imported.as_ref().map(|proxy| proxy.row().id),
         directory: identity,
-        browser_key: manifest
-            .browser
-            .as_ref()
-            .map(|browser| browser_commit::digest(&browser.key)),
-        browser_key_id,
+        browser_key: None,
+        browser_key_id: None,
         browser_key_created: false,
         hidden_proxy: imported.as_ref().is_some_and(Imported::is_hidden),
         proxy_core: imported.as_ref().is_some_and(Imported::has_core),
@@ -257,26 +241,9 @@ pub(super) fn apply_for(
         Marks::Delivery(delivery) => staged.manage_account(id, delivery, Timestamp::now())?,
         Marks::Watch(email) => staged.watch_copy(id, email, Timestamp::now())?,
     }
-    if let Some(browser) = &manifest.browser {
-        browser.validate()?;
-        staged.restore_browser_identity(
-            id,
-            &cm_store::BrowserIdentity {
-                seed: browser.seed.clone(),
-                algorithm_version: browser.algorithm_version,
-                encryption_version: browser.encryption_version,
-                encryption_key_id: browser_key_id,
-            },
-        )?;
-    }
     let stage = stage.keep();
     write_journal(&stage, &journal)?;
     let outcome = (|| {
-        if let (Some(browser), Some(key_id)) = (&manifest.browser, browser_key_id) {
-            secrets.insert_browser_key(key_id, &browser.key)?;
-            journal.browser_key_created = true;
-            replace_journal(&stage, &journal)?;
-        }
         if let Some(password) = &manifest.desktop_keyring {
             secrets.set_desktop_keyring(&id.to_string(), password.as_bytes())?;
             journal.desktop_keyring_created = true;
@@ -294,13 +261,6 @@ pub(super) fn apply_for(
     if let Err(error) = outcome {
         if store.instance(id)?.is_some() {
             owned_directory(&target, &journal.directory)?;
-            if let (Some(key), Some(key_id)) = (&journal.browser_key, journal.browser_key_id) {
-                require(
-                    store.browser_identity(id)?.encryption_key_id == Some(key_id),
-                    "committed browser key reference changed",
-                )?;
-                browser_commit::verify(secrets, key_id, key)?;
-            }
             return Ok(Applied {
                 instance: manifest.instance,
                 proxy: visible_row(imported),
@@ -318,24 +278,8 @@ pub(super) fn apply_for(
             .proxy
             .map(|proxy| forget_proxy(secrets, proxy, &journal))
             .transpose();
-        let browser_secret = if journal.browser_key_created {
-            if let Some(key_id) = journal.browser_key_id {
-                require(
-                    !store.browser_key_is_in_use(key_id)?,
-                    "rollback browser key is in use",
-                )?;
-            }
-            journal
-                .browser_key
-                .as_ref()
-                .zip(journal.browser_key_id)
-                .map(|(key, key_id)| browser_commit::rollback(secrets, key_id, key))
-                .transpose()
-        } else {
-            Ok(None)
-        };
         let desktop_secret = forget_desktop_keyring(secrets, &journal);
-        if restored.is_ok() && secret.is_ok() && browser_secret.is_ok() && desktop_secret.is_ok() {
+        if restored.is_ok() && secret.is_ok() && desktop_secret.is_ok() {
             fs::remove_dir_all(&stage)?;
         }
         return Err(error);
@@ -538,9 +482,7 @@ pub(super) fn recover(store: &Store, secrets: &dyn SecretStore, data: &Path) -> 
                     && journal.browser_key.as_ref().is_some_and(|key| {
                         key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
                     })
-                    && journal
-                        .browser_key_id
-                        .is_some_and(|id| !id.as_uuid().is_nil())),
+                    && journal.browser_key_id.is_some_and(|id| !id.is_nil())),
             "unsupported import journal",
         )?;
         require(
@@ -553,17 +495,6 @@ pub(super) fn recover(store: &Store, secrets: &dyn SecretStore, data: &Path) -> 
         let target = data.join("instances").join(journal.account.to_string());
         if store.instance(journal.account)?.is_some() {
             owned_directory(&target, &journal.directory)?;
-            if let (Some(key), Some(key_id)) = (&journal.browser_key, journal.browser_key_id) {
-                require(
-                    journal.browser_key_created,
-                    "unconfirmed browser key in committed import",
-                )?;
-                require(
-                    store.browser_identity(journal.account)?.encryption_key_id == Some(key_id),
-                    "committed browser key reference changed",
-                )?;
-                browser_commit::verify(secrets, key_id, key)?;
-            }
         } else {
             if fs::symlink_metadata(&target).is_ok() {
                 owned_directory(&target, &journal.directory)?;
@@ -575,15 +506,6 @@ pub(super) fn recover(store: &Store, secrets: &dyn SecretStore, data: &Path) -> 
                     "rollback proxy already exists",
                 )?;
                 forget_proxy(secrets, proxy, &journal)?;
-            }
-            if journal.browser_key_created
-                && let (Some(key), Some(key_id)) = (&journal.browser_key, journal.browser_key_id)
-            {
-                require(
-                    !store.browser_key_is_in_use(key_id)?,
-                    "rollback browser key is in use",
-                )?;
-                browser_commit::rollback(secrets, key_id, key)?;
             }
             forget_desktop_keyring(secrets, &journal)?;
         }

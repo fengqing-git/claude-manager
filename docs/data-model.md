@@ -137,7 +137,7 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 | `hardware` | 這台 VM 對 Linux 呈現的機器身分，JSON（見 `docs/vm.md`「硬體指紋」）。新帳號另外保存 `presentation` 的 CPU／NIC／NVMe／GPU／USB 選型，優先使用較少重複的型號；舊資料缺少此選型時保留原控制器。`0015_hardware.sql` 補上欄位，遷移勾子為既有帳號產生 profile 並保留原本的 MAC |
 | `share_sessions` | 已停用（舊的帳號間對話池）；每次寫入仍明確給值，讓舊版讀得回來 |
 | `sync_host_sessions` | 這個帳號的對話同步開關（`docs/conversation-sync.md`）。新帳號預設開啟；升級時既有帳號一次性開啟 |
-| `lan_access` | Linux 與帳號瀏覽器能否從這台電腦直接連到區網的私有位址（`docs/protocol.md`「區網存取」），`0`／`1`。`0026_lan_access.sql` 補上欄位，既有帳號為 `0`；新帳號一律 `0`。還原與匯入的帳號在交易中一律寫入 `0`（`Store::stage_restore`），`system.reset` 把留下的帳號改回 `0`（`Store::erase`） |
+| `lan_access` | Linux 能否從這台電腦直接連到區網的私有位址（`docs/protocol.md`「區網存取」），`0`／`1`。`0026_lan_access.sql` 補上欄位，既有帳號為 `0`；新帳號一律 `0`。還原與匯入的帳號在交易中一律寫入 `0`（`Store::stage_restore`），`system.reset` 把留下的帳號改回 `0`（`Store::erase`） |
 | `claude_options` | 這個帳號替每個新的 `claude` 工作階段加上的 Claude Code 啟動參數，JSON 陣列存 id（如 `["chrome", "code-mode"]`；規則見 `docs/protocol.md`「Claude 啟動參數」）。`CHECK` 只收 JSON 陣列；讀寫一律整理成排序、不重複、格式正確的 id，最多 32 個，格式不對的項目丟掉。這一版不認得的 id（較新版本寫入的）照樣保留、不套用。`0032_claude_options.sql` 補上欄位，既有帳號為 `[]`；`0041_fullscreen_option.sql` 給每個帳號補上一次 `fullscreen`（已有就不再加）。新帳號一律是 `["fullscreen"]`（`cm_model::NEW_ACCOUNT_LAUNCH_OPTIONS`）。設定備份與帳號封存都帶著，還原與匯入照原值寫回 |
 | `build_place` | 編譯、測試與安裝套件在哪裡跑：`host`（這台電腦，預設）或 `linux`（`docs/host-builds.md`）。`0048_build_place.sql` 補上欄位，既有帳號為 `host`；新帳號一律 `host`。設定備份（`buildPlace`，`host` 時不寫這個鍵）與帳號封存都帶著，還原與匯入照原值寫回 |
 | `claude_version` | 帳號固定使用的 Claude Code 版本（`2.1.325` 這種 `x.y.z`，至少 `cm_model::ClaudeVersion::MINIMUM` 2.1.325，App 的對話需要它），並關掉 Claude Code 自己的更新；`NULL`（預設）跟著最新版、讓 Claude Code 自己更新（`docs/instance.md`〈Claude Code 的版本〉）。`CHECK` 只收 `NULL` 或長度 5–20、只有數字與點的文字；讀回時只檢查格式，不檢查最低版本：以後提高最低版本時，既有的固定版本照樣留著（最低版本只在 `instance.create`／`instance.update` 的新輸入檢查）。`0056_claude_version.sql` 補上欄位，既有帳號為 `NULL`；新帳號取 `instance.create` 的 `claudeVersion`。設定備份（`claudeVersion`，最新版時不寫這個鍵；格式不對的值還原成最新版）與帳號封存（帳號紀錄裡的 `claudeVersion`）都帶著，還原與匯入照原值寫回 |
@@ -147,23 +147,11 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 | `sort_order` | 顯示順序，新帳號排在最後 |
 | `created_at`、`updated_at` | |
 
-### `browser_identities`（`0010_browser_identities.sql`、`0014_browser_encryption.sql`、`0016_browser_fingerprint.sql`）
-
-| 欄位 | 說明 |
-|---|---|
-| `instance_id` | 帳號 UUID，主鍵；帳號刪除時一併移除 |
-| `seed` | 32 bytes 的系統隨機種子，有 UNIQUE 約束，不經一般 API 回傳；Mac schema 3 帳號副本會放入密碼加密的 manifest，匯入時保留 |
-| `algorithm_version` | 支援 1／2，新帳號使用 2，既有帳號保留 1；查詢缺失或無效資料只會回報錯誤，不自動更換身分 |
-| `encryption_version` | `0` 使用既有平台加密；`1` 使用帳號獨立的 32 bytes AES 金鑰。未知版本拒絕啟動 |
-| `encryption_key_id` | 版本 `0` 為空，版本 `1` 必須是唯一、非空的 `BrowserKeyId`；用來查找這台 Mac 鑰匙圈中的金鑰，不是帳號 UUID，也不放進帳號副本 |
-
-建立帳號及匯入 schema 1/2 帳號時，在交易內生成版本 2 的新瀏覽器身分；第 10 版遷移替早期帳號補建身分時仍固定使用版本 1，第 16 版遷移保留既有種子、版本及加密參照。Mac schema 3 每次匯入都產生新的 CM 帳號 UUID，只對剛插入的帳號保留來源種子及指紋版本，不能改寫既有帳號的身分；另產生新的 AES 金鑰與 `BrowserKeyId`。同一資料庫已存在相同種子時拒絕匯入，兩台 Mac 的獨立資料庫不受此限制。金鑰遺失或版本與識別碼不一致時拒絕啟動，不回退到共用金鑰。瀏覽器的執行狀態另存於記憶體，不寫回此表；整合狀態見 [帳號專屬瀏覽器](browser.md)。
-
-### `browser_key_cleanup`（`0014_browser_encryption.sql`）
-
-帳號刪除或重設時，`browser_identities` 的刪除 trigger 在同一交易把舊 `BrowserKeyId` 放入待清理表，不存金鑰內容。背景工作僅清理不再被帳號引用的金鑰；鑰匙圈確認刪除或不存在後才移除待辦，失敗時保留到之後重試。待清理的識別碼不得重新配給帳號，避免清理與匯入互相競爭。
-
 Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時沿用 CM UUID 產生虛擬網卡位址；schema 3 的副本則保留來源網路識別，避免新 CM UUID 與既有 Linux 網路設定不符。再次複製時沿用已保存的識別，原 seed、虛擬機識別檔與 Linux 磁碟不因此改寫；權限、帳號登錄及主機網路隔離仍以新的 CM UUID 區分。
+
+### 主機瀏覽器留下的資料表（`0010`、`0013`、`0014`、`0016`）
+
+到 v0.1.62 為止的版本給這台電腦上的帳號瀏覽器用的表：`browser_identities`（`0010_browser_identities.sql`、`0014_browser_encryption.sql`、`0016_browser_fingerprint.sql`）、`browser_local_services`（`0013_browser_local_services.sql`）與 `browser_key_cleanup`（`0014_browser_encryption.sql`）。欄位與限制看各遷移檔；daemon 不再讀寫，表與遷移都不刪（資料庫依位置升級，刪了舊的資料庫就開不起來）。刪除帳號時，前兩張表裡它的列照樣隨外鍵刪除；鑰匙圈裡舊的瀏覽器金鑰留著不管（見 `docs/browser.md`）。
 
 ### `folders` 與 `folder_access`
 
@@ -216,7 +204,7 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 | `mcp_servers.transport` | JSON：`{type: "stdio", command, args, env: [名稱]}` 或 `{type: "http" \| "sse", url, headers: [名稱]}`；只有名稱，值在 Keychain |
 | `mcp_servers.has_secrets` | 有沒有存在 Keychain 的值 |
 | `mcp_disabled` | （伺服器 id, 帳號）：這個伺服器對這個帳號關閉。伺服器 id 可能指向主機上已經不存在的設定，等它回來時仍然有效；帳號刪除時一併刪除，手動加入的伺服器移除時刪除它的所有列 |
-| `mcp_enabled` | （伺服器 id, 帳號）：預設關閉的內建伺服器對這個帳號開啟；現在只有 Chrome DevTools（`builtin:chrome-devtools`）。內建 `host`（`builtin:hostctl`）2026-11-19 起每個帳號都有，不存選擇，`0047_host_control_for_everyone.sql` 刪掉它的舊列。帳號刪除時一併刪除 |
+| `mcp_enabled` | （伺服器 id, 帳號）：預設關閉的內建伺服器對這個帳號開啟；現在沒有這種伺服器，到 v0.1.62 為止的版本內建的 Chrome DevTools（`builtin:chrome-devtools`）留下的列不再使用。內建 `host`（`builtin:hostctl`）2026-11-19 起每個帳號都有，不存選擇，`0047_host_control_for_everyone.sql` 刪掉它的舊列。帳號刪除時一併刪除 |
 
 - 主機上 Claude Code 的設定不存進資料庫，每次重新讀（`docs/mcp.md`）。
 - 設定備份不包含這三張表與它們的 Keychain 值；`system.reset` 會全部刪除。
@@ -518,14 +506,13 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
   - 每個帳號只有一個閒置計時器：真正的 VM 由 `cm-instance` 計時（第一次安裝 Claude Code 期間也不算閒置），偏好設定一改就套用；模擬執行環境由帳號的 actor 計時（同樣不計算第一次安裝期間）。
   - 閒置計時用單調時鐘，Mac 睡眠的時間不算。
   - 背景服務保管的對話分頁，工作階段跟著程式、不跟著 App 的連線：App 沒開時它們照樣讓帳號保持忙碌，直到依閒置規則結束（`docs/protocol.md`「保管中的對話分頁」）。所以沒人看的對話一輪結束後，約 2 × `idleStopMinutes` 帳號才停止。
-  - 開著的帳號瀏覽器不算忙碌；Linux 閒置停止時一併關閉它（見 `docs/browser.md`「登入與生命週期」）。
 - Mac 從睡眠中醒來時（整個 daemon 一個偵測器，每 5 秒比對牆上時鐘與單調時鐘），每個執行中的帳號都會重設 DNS、推送 Linux 時鐘、重新探測代理伺服器。
 - 資源（CPU、記憶體）在下一次開機時套用；磁碟加大時在下一次開機前擴大檔案，Linux 開機時自動擴大檔案系統。時區與語系一改就交給帳號的執行環境（`InstanceRuntime::set_environment`）：Linux 執行中立刻套用並留在它的磁碟上，停止時每次開機都會套用目前的設定；Linux 不認得的時區或語系會讓修改失敗，什麼都不存。
 - daemon 重新啟動後，所有帳號都是 `Stopped`。
 
 ### 帳號的 Linux 檔案
 
-`instances/<uuid>/` 由 daemon 在建立帳號時建立，`cm-instance` 在裡面放自己的項目：`instance.json`（建立完成的紀錄）、`.creating`（建立中）、`vm/`（磁碟、seed、EFI 變數、machine id、helper 與 console 的 log）、`keys/`（SSH 金鑰）。資料夾裡的其他東西（例如原生瀏覽器的 `browser/`、daemon 的頭像 `avatar.png`）一律不碰；中斷的建立只清掉自己的項目。
+`instances/<uuid>/` 由 daemon 在建立帳號時建立，`cm-instance` 在裡面放自己的項目：`instance.json`（建立完成的紀錄）、`.creating`（建立中）、`vm/`（磁碟、seed、EFI 變數、machine id、helper 與 console 的 log）、`keys/`（SSH 金鑰）。資料夾裡的其他東西（例如到 v0.1.62 為止的版本留下的主機瀏覽器資料 `browser/`、daemon 的頭像 `avatar.png`）一律不碰；中斷的建立只清掉自己的項目。
 
 ### 元件
 

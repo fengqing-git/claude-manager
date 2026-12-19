@@ -91,19 +91,6 @@ async fn session(
         if envelope.version != protocol::VERSION {
             return Err(invalid()).at("validate protocol version");
         }
-        if matches!(envelope.request, Request::PrepareBrowser) {
-            let event = match prepare_browser(&release).await {
-                Ok(()) => Event::BrowserIsolated,
-                Err(error) => {
-                    super::diagnostics::startup_failure(&error);
-                    Event::Rejected {
-                        code: "browser_isolation_failed".to_owned(),
-                    }
-                }
-            };
-            send(&mut pipe, &event).await.at("send browser result")?;
-            return Ok(None);
-        }
         let (id, domain) = match &envelope.request {
             Request::StartLinux(request) => {
                 request.validate().at("validate Linux start request")?;
@@ -151,12 +138,11 @@ async fn session(
         )
         .await
         .at(SEND_STARTED)?;
-        Ok(Some((guest, peer, account, lease, stdin, stdout, stderr)))
+        Ok((guest, peer, account, lease, stdin, stdout, stderr))
     }
     .await;
     let (guest, peer, account, lease, mut stdin, mut stdout, mut stderr) = match started {
-        Ok(Some(started)) => started,
-        Ok(None) => return Ok(()),
+        Ok(started) => started,
         Err(error) => {
             super::diagnostics::startup_failure(&error);
             if let Some(code) = rejection.code(&error) {
@@ -301,17 +287,6 @@ impl Drop for Account {
 }
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "runtime request rejected")
-}
-
-/// The program comes from the signed inventory, never from the request.
-async fn prepare_browser(release: &InstalledRelease) -> io::Result<()> {
-    let program = release.root.join(crate::manifest::BROWSER_PROGRAM);
-    if !release.has_role(&program, crate::manifest::Role::Browser) {
-        return Err(invalid());
-    }
-    tokio::task::spawn_blocking(move || super::firewall::browser::isolate(&program))
-        .await
-        .map_err(io::Error::other)?
 }
 
 struct ReaderTask(tokio::task::JoinHandle<()>);

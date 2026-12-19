@@ -79,21 +79,11 @@ function items(runtime: MockRuntime): FeedbackItem[] {
       date: isoDay(1),
     });
   }
-  const first = runtime.sortedInstances()[0];
-  if (first) {
-    list.push({
-      ...base(`accounts/claude${first.instance.slot}/browser/stderr.log`, 'browserLog', 44_032),
-      instance: first.instance.id,
-      date: isoDay(0),
-      redactions: 2,
-    });
-    list.push({
-      ...base(`crash/dumps/claude${first.instance.slot}-6f1c.dmp`, 'crashDump', 1_843_200),
-      instance: first.instance.id,
-      date: isoDay(1),
-      process: 'Chromium',
-    });
-  }
+  list.push({
+    ...base('crash/dumps/cm-daemon.exe.4120.dmp', 'crashDump', 1_843_200),
+    date: isoDay(1),
+    process: 'cm-daemon',
+  });
   list.push({
     ...base('crash/reports/cm-daemon-2026-11-15-221408.ips', 'crashReport', 61_440),
     date: isoDay(1),

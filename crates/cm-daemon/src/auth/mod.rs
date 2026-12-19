@@ -85,8 +85,8 @@ impl Default for Membership {
 pub struct Intervals {
     /// Between refreshes of the profile and the accounts (30 minutes).
     pub refresh: Duration,
-    /// Between readings of the profile alone, for switches staff turn in the console such as
-    /// the team browser (five minutes). None of its own when not shorter than `refresh`.
+    /// Between readings of the profile alone, so that changes made on the server reach the app
+    /// sooner (five minutes). None of its own when not shorter than `refresh`.
     pub profile: Duration,
     /// Between attempts while the server can't be reached.
     pub retry: Duration,
@@ -170,8 +170,6 @@ pub(crate) struct Auth {
     minimum: Arc<watch::Sender<Option<String>>>,
     /// Seats this user may not copy, and imported copies of them (`crate::seat_copies`).
     copies: crate::seat_copies::SeatCopies,
-    /// The signed-in person's team browser switch (`Me::team_browser`); off while nobody is.
-    team_browser: Arc<watch::Sender<bool>>,
 }
 
 impl Auth {
@@ -187,7 +185,6 @@ impl Auth {
                     remote: None,
                     minimum: Arc::new(watch::Sender::new(None)),
                     copies: crate::seat_copies::SeatCopies::default(),
-                    team_browser: Arc::new(watch::Sender::new(false)),
                 });
             }
         };
@@ -204,7 +201,6 @@ impl Auth {
         };
         let device = device::describe(device_id);
         let minimum = Arc::new(watch::Sender::new(None));
-        let team_browser = Arc::new(watch::Sender::new(false));
         let interface_language = interface_language(setup.preferences);
         let http = Http::new(
             config.clone(),
@@ -226,7 +222,6 @@ impl Auth {
             intervals: config.intervals(),
             clock: Arc::new(std::time::SystemTime::now),
             minimum: Arc::clone(&minimum),
-            team_browser: Arc::clone(&team_browser),
             interface_language,
         })
         .await;
@@ -235,7 +230,6 @@ impl Auth {
             remote: Some(remote),
             minimum,
             copies: crate::seat_copies::SeatCopies::default(),
-            team_browser,
         })
     }
 
@@ -246,19 +240,12 @@ impl Auth {
             remote: None,
             minimum: Arc::new(watch::Sender::new(None)),
             copies: crate::seat_copies::SeatCopies::default(),
-            team_browser: Arc::new(watch::Sender::new(false)),
         })
     }
 
     /// Seats this user may not copy, and imported copies of them.
     pub(crate) fn copies(&self) -> &crate::seat_copies::SeatCopies {
         &self.copies
-    }
-
-    /// Whether the company turned the team browser on for whoever is signed in: as last heard
-    /// from the server, kept across restarts, and off while nobody is signed in.
-    pub(crate) fn team_browser(&self) -> watch::Receiver<bool> {
-        self.team_browser.subscribe()
     }
 
     pub(crate) fn status(&self) -> AuthStatus {

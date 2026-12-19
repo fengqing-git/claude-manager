@@ -90,10 +90,6 @@ impl IntoApiError for StoreError {
                 "an account keeps at most 2000 conversation titles and pins",
             )
             .with_param("reason", "too_many_labels"),
-            Self::BrowserLocalServiceLimit => {
-                ApiError::invalid_request("at most 64 local browser services are supported")
-                    .with_param("reason", "too_many_rules")
-            }
             Self::ProxyInUse { users } => ApiError::new(
                 ErrorCode::ProxyInUse,
                 format!("the proxy is used by {} account(s)", users.len()),
@@ -186,13 +182,7 @@ impl IntoApiError for SecretError {
                 tracing::warn!(error = %Chain(&self), "keychain access denied");
                 ApiError::new(ErrorCode::KeychainDenied, self.to_string())
             }
-            Self::Failed(_)
-            | Self::Malformed(_)
-            | Self::InvalidBrowserKey
-            | Self::BrowserKeyExists
-            | Self::BrowserKeysUnsupported
-            | Self::TooLarge { .. }
-            | Self::Damaged => {
+            Self::Failed(_) | Self::Malformed(_) | Self::TooLarge { .. } | Self::Damaged => {
                 tracing::error!(error = %Chain(&self), "keychain failure");
                 ApiError::new(ErrorCode::KeychainFailed, self.to_string())
             }

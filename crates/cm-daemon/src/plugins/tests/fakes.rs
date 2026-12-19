@@ -48,7 +48,7 @@ pub(super) fn bob() -> InstanceId {
 
 /// A daemon with the accounts `alice` and `bob`, whose methods answer with their own name
 /// unless told otherwise; those whose answers the checks read answer as the daemon does.
-pub(super) struct FakeHost {
+pub(in crate::plugins) struct FakeHost {
     calls: Mutex<Vec<(String, Value)>>,
     answers: Mutex<HashMap<String, Result<Value, cm_proto::ApiError>>>,
     /// While set, methods wait for it before they answer.
@@ -67,7 +67,7 @@ pub(super) struct FakeHost {
 }
 
 impl FakeHost {
-    pub(super) fn new(capacity: usize) -> Arc<Self> {
+    pub(in crate::plugins) fn new(capacity: usize) -> Arc<Self> {
         let views = json!([samples::view_json(alice()), samples::view_json(bob())]);
         let answers = [
             ("accounts.list", views),
@@ -184,7 +184,7 @@ pub(super) fn program(folder: &Path) -> Program {
 }
 
 /// What the next launch starts.
-pub(super) enum Script {
+pub(in crate::plugins) enum Script {
     /// No program could be started.
     Missing,
     /// The program is not the one the store signed.
@@ -196,22 +196,23 @@ pub(super) enum Script {
 }
 
 /// A program that was started, as the test sees it.
-pub(super) struct Started {
-    pub(super) plugin: Arc<FakePlugin>,
+pub(in crate::plugins) struct Started {
+    pub(in crate::plugins) plugin: Arc<FakePlugin>,
     /// Ends the program, as if it ended by itself.
-    pub(super) exit: CancellationToken,
-    pub(super) attempt: usize,
+    pub(in crate::plugins) exit: CancellationToken,
+    pub(in crate::plugins) attempt: usize,
 }
 
-/// Starts pretend programs: each launch takes the next script, or plays a plugin that starts.
-pub(super) struct FakeLauncher {
+/// Starts pretend programs: each launch takes the next script, or plays the plugin it launches,
+/// which starts.
+pub(in crate::plugins) struct FakeLauncher {
     scripts: Mutex<VecDeque<Script>>,
     started: mpsc::UnboundedSender<Started>,
     launches: AtomicUsize,
 }
 
 impl FakeLauncher {
-    pub(super) fn new() -> (Arc<Self>, mpsc::UnboundedReceiver<Started>) {
+    pub(in crate::plugins) fn new() -> (Arc<Self>, mpsc::UnboundedReceiver<Started>) {
         let (started, receiver) = mpsc::unbounded_channel();
         let launcher = Arc::new(Self {
             scripts: Mutex::default(),
@@ -221,22 +222,27 @@ impl FakeLauncher {
         (launcher, receiver)
     }
 
-    pub(super) fn then(&self, script: Script) {
+    pub(in crate::plugins) fn then(&self, script: Script) {
         self.scripts.lock().unwrap().push_back(script);
     }
 
-    pub(super) fn launches(&self) -> usize {
+    pub(in crate::plugins) fn launches(&self) -> usize {
         self.launches.load(Ordering::SeqCst)
     }
 }
 
 #[async_trait]
 impl Launch for FakeLauncher {
-    async fn launch(&self, _spec: &PluginSpec) -> Result<Launched, LaunchError> {
+    async fn launch(&self, spec: &PluginSpec) -> Result<Launched, LaunchError> {
         let attempt = self.launches.fetch_add(1, Ordering::SeqCst) + 1;
         let script = self.scripts.lock().unwrap().pop_front();
         let script = script.unwrap_or_else(|| Script::Plugin {
-            hello: hello(SLUG),
+            hello: Hello {
+                plugin: spec.slug.clone(),
+                version: spec.version.clone(),
+                kind: spec.program.kind(),
+                ..hello(SLUG)
+            },
             answers: lifecycle_answers(),
         });
         let (from_plugin, plugin_writes) = tokio::io::duplex(1 << 20);

@@ -10,6 +10,7 @@ use cm_proto::{InstanceTarget, LoginTarget, SetInstanceAvatar, SetupState, Start
 use serde_json::{Value, json};
 
 use crate::common::WAIT;
+use crate::common::login::SIGN_IN;
 use crate::setup::{Computer, PhoneLink};
 
 async fn listed(phone: &mut PhoneLink) -> Value {
@@ -119,8 +120,10 @@ async fn an_account_waits_for_a_sign_in_only_while_its_claude_code_asks_for_one(
     phone.idle(std::time::Duration::from_millis(500)).await;
 
     let id = first["id"].as_str().unwrap().parse().unwrap();
+    // Google Chrome in Linux takes a sign-in over at once; without it, the link has a code to
+    // paste, and the sign-in waits.
     assert_eq!(
-        cm_daemon::testing::ask_to_sign_in(computer.data(), id),
+        cm_daemon::testing::open_from_terminal_without_chrome(computer.data(), id, SIGN_IN),
         Some(true)
     );
     let asked = phone

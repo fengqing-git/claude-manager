@@ -544,11 +544,7 @@ async fn vm_metadata_never_becomes_a_host_execution_or_network_target() {
             .unwrap()
             .catalog
             .servers
-            .iter()
-            .all(
-                |server| server.scope == crate::mcp::discovery::Scope::BuiltIn
-                    && server.id == crate::mcp::devtools::ID
-            )
+            .is_empty()
     );
 }
 

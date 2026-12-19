@@ -64,7 +64,7 @@ pub(crate) const SENTENCES: [Sentence; 18] = [
         group: Group::Does,
         zh_tw: "每次經你同意後，讓另一台電腦操作這台電腦上的 Claude Manager",
         zh_cn: "每次经你同意后，让另一台电脑操作这台电脑上的 Claude Manager",
-        en: "Let another computer control Claude Manager on this one, only after you agree each time",
+        en: "Let another computer use Claude Manager on this one, only after you agree each time",
         ja: "あなたが毎回許可したうえで、別のコンピュータからこのコンピュータの Claude Manager を操作できるようにする",
     },
     Sentence {
@@ -152,10 +152,10 @@ pub(crate) const SENTENCES: [Sentence; 18] = [
     Sentence {
         scope: "browser",
         group: Group::Does,
-        zh_tw: "使用帳號的瀏覽器，並設定它能開啟哪些本機連接埠",
-        zh_cn: "使用账号的浏览器，并设置它能打开哪些本机端口",
-        en: "Use your accounts’ browsers and choose which local ports they can open",
-        ja: "アカウントのブラウザを使い、開けるローカルポートを設定する",
+        zh_tw: "使用帳號的瀏覽器",
+        zh_cn: "使用账号的浏览器",
+        en: "Use your accounts’ browsers",
+        ja: "アカウントのブラウザを使う",
     },
     Sentence {
         scope: "sharePages",

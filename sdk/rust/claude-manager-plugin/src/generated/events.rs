@@ -56,11 +56,14 @@ pub const PREFS_CHANGED: &str = "prefs.changed";
 /// Needs `settings`.
 pub const COMPONENTS_CHANGED: &str = "components.changed";
 
+/// Kept for versions up to 0.1.62; no longer sent, as no browser of an account runs on this
+/// computer.
+///
 /// Needs `browser`.
 pub const BROWSER_STATUS: &str = "browser.status";
 
-/// The accounts' browser changed: Google Chrome in their Linux (the team browser) or this
-/// computer's account browser.
+/// Kept for versions up to 0.1.62; no longer sent: the accounts' browser is always Google
+/// Chrome in their Linux.
 ///
 /// Needs `browser`.
 pub const BROWSER_GUEST: &str = "browser.guest";

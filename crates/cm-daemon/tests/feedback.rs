@@ -1,9 +1,8 @@
 //! Bug reports end to end against the in-process stand-in for the account server: the daemon
 //! gathers logs, crash reports and the system check, masks what must not leave (the company's
 //! proxy too, set through a listed mailbox seat on cm-instance's fake hypervisor), sends only
-//! what was picked (raw crash dumps only with consent), resumes a broken upload where it
-//! stopped, and needs a sign-in to send. What arrives at the server is unzipped and searched
-//! for every planted secret.
+//! what was picked, resumes a broken upload where it stopped, and needs a sign-in to send. What
+//! arrives at the server is unzipped and searched for every planted secret.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -158,7 +157,7 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// Logs, an account's Linux console, a crash report and a raw dump, all with secrets in them.
+/// Logs, an account's Linux console and a crash report, all with secrets in them.
 fn plant(daemon: &TestDaemon, account: cm_model::InstanceId, home: &Path) {
     let logs = daemon.paths.log_dir();
     let today = jiff::Zoned::now().date();
@@ -172,10 +171,6 @@ fn plant(daemon: &TestDaemon, account: cm_model::InstanceId, home: &Path) {
     write(
         &instance.join("calls.log"),
         "rm -rf /home/claude/secret-project\n",
-    );
-    write(
-        &instance.join("browser/Crashpad/completed/0b1c.dmp"),
-        "MDMP raw page memory",
     );
     write(
         &home.join("Library/Logs/DiagnosticReports/cm-daemon-2026-11-16-101010.ips"),
@@ -257,7 +252,6 @@ async fn reports_carry_cleaned_diagnostics_and_resume_after_a_failure() {
         "logs/app/gui.log".to_owned(),
         "accounts/claude1/linux/console.log".to_owned(),
         "crash/reports/cm-daemon-2026-11-16-101010.ips".to_owned(),
-        "crash/dumps/claude1-0b1c.dmp".to_owned(),
     ] {
         assert!(
             listed.contains(&expected),
@@ -276,20 +270,6 @@ async fn reports_carry_cleaned_diagnostics_and_resume_after_a_failure() {
     assert!(log.redactions >= 9, "{log:?}");
     assert!(draft.limits.max_bundle_bytes > 0);
 
-    // Raw dumps need their own consent.
-    let everything = names(&draft);
-    let refused = client
-        .call::<method::FeedbackSubmit>(submission(&draft, everything.clone(), vec![]))
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, ErrorCode::InvalidRequest);
-    let without_dumps: Vec<String> = draft
-        .items
-        .iter()
-        .filter(|item| item.kind != FeedbackItemKind::CrashDump)
-        .map(|item| item.name.clone())
-        .collect();
-
     let image = client
         .call::<method::FeedbackAddImage>(AddFeedbackImage {
             draft: draft.id.clone(),
@@ -301,7 +281,7 @@ async fn reports_carry_cleaned_diagnostics_and_resume_after_a_failure() {
     assert!(image.thumbnail.starts_with("data:image/png;base64,"));
 
     // The second chunk fails; trying again continues instead of starting over.
-    let mut first = submission(&draft, without_dumps.clone(), vec![image.id.clone()]);
+    let mut first = submission(&draft, listed, vec![image.id.clone()]);
     first.instance = Some(account);
     server.fail_feedback_chunk_after(1);
     let failed = client
@@ -350,7 +330,6 @@ async fn reports_carry_cleaned_diagnostics_and_resume_after_a_failure() {
     let entry_names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
     assert!(entry_names.contains(&"manifest.json"));
     assert!(entry_names.contains(&"images/01.png"));
-    assert!(!entry_names.iter().any(|name| name.ends_with(".dmp")));
     for (name, bytes) in &entries {
         let text = String::from_utf8_lossy(bytes);
         for secret in SECRETS {
@@ -391,7 +370,7 @@ async fn reports_carry_cleaned_diagnostics_and_resume_after_a_failure() {
 }
 
 #[tokio::test]
-async fn dumps_go_only_with_consent_and_suggestions_may_carry_nothing() {
+async fn suggestions_may_carry_nothing() {
     let server = FakeAccountServer::start().await;
     server.create_user(EMAIL);
     let daemon = membership::daemon(&server, fast_timing()).await;
@@ -399,20 +378,6 @@ async fn dumps_go_only_with_consent_and_suggestions_may_carry_nothing() {
     membership::sign_in(&client, &server, EMAIL).await;
     let account = create_instance(&client, "Work", None).await.instance.id;
     plant(&daemon, account, &daemon.home());
-
-    let draft = prepare(&client).await;
-    let mut with_dump = submission(&draft, vec!["crash/dumps/claude1-0b1c.dmp".into()], vec![]);
-    with_dump.include_crash_dumps = true;
-    client
-        .call::<method::FeedbackSubmit>(with_dump)
-        .await
-        .unwrap();
-    let entries = unzip(&server.feedback()[0]);
-    let dump = entries
-        .iter()
-        .find(|(name, _)| name == "crash/dumps/claude1-0b1c.dmp")
-        .unwrap();
-    assert_eq!(dump.1, b"MDMP raw page memory");
 
     let draft = prepare(&client).await;
     let mut suggestion = submission(&draft, vec![], vec![]);
@@ -423,7 +388,7 @@ async fn dumps_go_only_with_consent_and_suggestions_may_carry_nothing() {
         .await
         .unwrap();
     let reports = server.feedback();
-    let sent = &reports[1];
+    let sent = &reports[0];
     assert_eq!(sent.kind, "suggestion");
     assert_eq!(sent.title, "Let me sort accounts by name");
     assert_eq!(sent.status, "new");

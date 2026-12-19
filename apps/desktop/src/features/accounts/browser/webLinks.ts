@@ -10,7 +10,6 @@ import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceId, InstanceView } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
 import { describeAccountError } from '../hiddenProxy';
-import { readGuestBrowser } from './guestBrowser';
 
 /** What `browser.open` takes; `mailto:` and the like stay this computer's. */
 const WEB_LINK = /^https?:\/\//i;
@@ -33,8 +32,8 @@ export function useAccountInSlot(slot: number | undefined): InstanceId | null {
 }
 
 /**
- * Opens a link clicked in an account's terminal or conversation: with the team browser a web page
- * opens in the account's own Google Chrome, anything else on this computer. `account` is the one
+ * Opens a link clicked in an account's terminal or conversation: a web page opens in the
+ * account's own Google Chrome, anything else on this computer. `account` is the one
  * the link belongs to, by default the surrounding `LinkAccountProvider`'s. The function never
  * changes, so rows and terminals holding it are not drawn or connected again.
  */
@@ -50,12 +49,11 @@ export function useOpenWebLink(): (url: string, account?: InstanceId | null) => 
 
   return useCallback(
     (url: string, account: InstanceId | null = surrounding.current) => {
-      // Read at the click: the team browser may have been turned on or off since the last draw.
-      if (!account || !readGuestBrowser(cache) || !WEB_LINK.test(url)) {
+      if (!account || !WEB_LINK.test(url)) {
         void host.openExternal(url);
         return;
       }
-      openAccountBrowser(client, cache, account, url).catch((error: unknown) => {
+      openAccountBrowser(client, account, url).catch((error: unknown) => {
         // The shell's status about it asks whether to take Chrome over instead.
         if (isOpenElsewhere(error)) return;
         const view = cache

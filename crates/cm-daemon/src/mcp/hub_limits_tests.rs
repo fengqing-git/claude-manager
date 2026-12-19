@@ -380,15 +380,7 @@ async fn only_programs_take_a_place_on_this_computer() {
         server: "user:echo".into(),
         is_host_control: false,
     };
-    assert!(Target::Run(launch.clone()).starts_program());
-    assert!(
-        Target::Browser {
-            launch,
-            epoch: 1,
-            roots: Vec::new(),
-        }
-        .starts_program()
-    );
+    assert!(Target::Run(launch).starts_program());
     assert!(
         !Target::Connect {
             host: "127.0.0.1".into(),

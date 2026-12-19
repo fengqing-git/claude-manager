@@ -14,7 +14,6 @@ mod files;
 mod frame_stats;
 mod frames;
 mod gate;
-pub(crate) mod guest;
 #[cfg(target_os = "macos")]
 pub(crate) mod helper;
 mod host_clipboard;
@@ -137,8 +136,7 @@ pub(crate) fn open_relaunched(app: &AppHandle, args: &[String]) -> bool {
         if let Err(error) = sessions.open_once_over(&app, &link, key).await {
             tracing::info!(app = %key.app, code = %error.code, "a pinned desktop app did not open");
             // Google Chrome has no line under its account: the main window says why it did not
-            // open (for one, when the accounts' browser is no longer Google Chrome). Open in
-            // another app, either app is the person's to move here there.
+            // open. Open in another app, either app is the person's to move here there.
             if !key.app.is_claude() || elsewhere::is_marked(&error) {
                 crate::window::reveal(&app);
             }

@@ -31,8 +31,6 @@ fn a_source_that_shrinks_while_a_copy_is_made_changed_rather_than_broke() {
     assert!(!error.message.contains("incomplete"));
     let disk = mapped(Role::LinuxDisk, io::ErrorKind::UnexpectedEof.into());
     assert_eq!(disk.code, ErrorCode::AccountArchiveSourceChanged);
-    let gone = mapped(Role::BrowserProfile, io::ErrorKind::NotFound.into());
-    assert_eq!(gone.code, ErrorCode::AccountArchiveSourceChanged);
     let checked = ApiError::from(ArchiveError::SourceChanged("source changed during export"));
     assert_eq!(checked.code, ErrorCode::AccountArchiveSourceChanged);
     assert!(checked.message.contains("source changed during export"));

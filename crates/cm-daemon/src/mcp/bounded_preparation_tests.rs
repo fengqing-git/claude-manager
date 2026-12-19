@@ -111,14 +111,7 @@ async fn a_stuck_keychain_read_fails_only_its_server_and_holds_no_lock() {
     ));
     say(&hub, json!({"ready": 1})).await;
 
-    // The built-in browser server no longer holds the settings lock while it waits.
     let cwd = text(&fixture.repo).to_owned();
-    let browser = {
-        let host = Arc::clone(&host);
-        let cwd = cwd.clone();
-        let lonely = fixture.lonely;
-        tokio::spawn(async move { host.target(lonely, devtools::ID, Some(&cwd)).await })
-    };
     tokio::time::sleep(Duration::from_millis(300)).await;
     tokio::time::timeout(
         Duration::from_secs(3),
@@ -161,66 +154,11 @@ async fn a_stuck_keychain_read_fails_only_its_server_and_holds_no_lock() {
     assert!(refused.contains("keychain"), "{refused}");
     // Every caller shared the one read that is still out.
     assert_eq!(secrets.waiting.load(Ordering::SeqCst), 1);
-    let _ = tokio::time::timeout(Duration::from_secs(14), browser).await;
 
     secrets.set_stuck(false);
     connections.cancel();
     drop(hub.writes);
     let _ = serving.await;
-}
-
-#[tokio::test]
-async fn the_browser_check_after_preparation_sees_revocations_and_waits_for_the_lock() {
-    let fixture = fixture().await;
-    let host = Arc::clone(&fixture.host);
-    let instance = fixture.sharing;
-    let roots: Vec<Folder> = fixture
-        .store
-        .call(|store| store.list_folders())
-        .await
-        .unwrap()
-        .into_iter()
-        .filter(|record| record.instances.contains(&instance))
-        .map(|record| record.folder)
-        .collect();
-    assert_eq!(roots.len(), 1);
-
-    let refused = host.browser_epoch(instance, &roots).await.unwrap_err();
-    assert!(refused.contains("turned off"), "{refused}");
-    host.set_enabled(devtools::ID, instance, true)
-        .await
-        .unwrap();
-    let epoch = host.browser_epoch(instance, &roots).await.unwrap();
-    assert_eq!(epoch, host.devtools.epoch(instance));
-
-    // A folder that is not shared with this account any more.
-    let mut gone = roots[0].clone();
-    gone.id = cm_model::FolderId::generate();
-    let refused = host
-        .browser_epoch(instance, std::slice::from_ref(&gone))
-        .await
-        .unwrap_err();
-    assert!(refused.contains("shared folders changed"), "{refused}");
-
-    // A settings change in progress is waited for, then its result is seen.
-    let held = host.mutation().await;
-    let checking = {
-        let host = Arc::clone(&host);
-        let roots = roots.clone();
-        tokio::spawn(async move { host.browser_epoch(instance, &roots).await })
-    };
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!checking.is_finished());
-    host.devtools.stop(instance);
-    fixture
-        .store
-        .call(move |store| store.set_mcp_opted_in(devtools::ID, instance, false))
-        .await
-        .unwrap();
-    drop(held);
-    let refused = checking.await.unwrap().unwrap_err();
-    assert!(refused.contains("turned off"), "{refused}");
-    assert_ne!(host.devtools.epoch(instance), epoch);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

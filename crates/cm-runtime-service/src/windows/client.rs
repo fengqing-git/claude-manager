@@ -55,20 +55,6 @@ impl Connection {
             .await
             .map_err(io::Error::other)?
     }
-    /// Asks the service to cut the installed browser's direct network access.
-    pub async fn prepare_browser(&mut self) -> io::Result<Event> {
-        protocol::write(
-            &mut self.pipe,
-            &Envelope {
-                version: VERSION,
-                request: Request::PrepareBrowser,
-            },
-        )
-        .await?;
-        tokio::time::timeout(Duration::from_secs(30), self.decoder.read(&mut self.pipe))
-            .await
-            .map_err(io::Error::other)?
-    }
 
     pub fn split(self) -> (Reader, Writer) {
         let (reader, writer) = tokio::io::split(self.pipe);

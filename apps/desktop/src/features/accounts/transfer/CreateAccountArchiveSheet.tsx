@@ -12,13 +12,11 @@ import { Button } from '@/ui/Button';
 import { SecureField } from '@/ui/SecureField';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
-import { useGuestBrowser } from '../browser/guestBrowser';
 import { isCopyRestrictedError, isExportRestricted } from '../copyRestriction';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
 import { archiveFileName } from './archiveFileName';
 import { CopyRestrictedNotice } from './CopyRestrictedNotice';
-import { leftOutText } from './leftOutText';
 import { useArchiveProgress } from './useArchiveProgress';
 
 const MIN_PASSWORD = 12;
@@ -29,7 +27,6 @@ const EVERY_EXPORT_STAGE: ArchiveStage[] = [
   'preparing',
   'linuxCopy',
   'linuxCheck',
-  'browser',
   'scanning',
   'writing',
   'verifying',
@@ -42,16 +39,6 @@ interface Props extends ModalProps {
 interface Destination {
   path: string;
   replaces: boolean;
-}
-
-/** The browser profile could not be copied, though the rest of the account could. */
-function browserCopyFailed(error: ApiError): boolean {
-  const reason = error.params?.reason;
-  return (
-    error.code === 'browser_core_damaged' ||
-    (error.code === 'account_archive_unsupported' && reason === 'browser_copy_unsupported') ||
-    (error.code === 'backup_corrupt' && reason === 'browser_copy_invalid')
-  );
 }
 
 /** The sandbox disk has errors that only starting the account can repair. */
@@ -70,9 +57,6 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const { t } = useTranslation();
   const host = useHost();
   const view = useInstanceById(instanceId);
-  // Chrome's data is on the sandbox's disk, which the copy holds; the built-in browser's
-  // profile goes along as usual.
-  const isGuest = useGuestBrowser();
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -81,18 +65,12 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
   const progress = useArchiveProgress(EXPORT_STAGES);
   const create = useDaemonMutation('account.archive.create', {
-    onSuccess: ({ path, leftOut }) => {
+    onSuccess: ({ path }) => {
       progress.end();
       setPassword('');
       setAgain('');
       props.onOpenChange(false);
-      const title = t('accountTransfer.saved', { file: baseName(path) });
-      const description = leftOutText(leftOut, t);
-      if (description) {
-        showToast({ title, description, tone: 'warn' }, { timeout: 30000 });
-      } else {
-        showToast({ title, tone: 'success' });
-      }
+      showToast({ title: t('accountTransfer.saved', { file: baseName(path) }), tone: 'success' });
     },
     onError: (failure) => {
       const cancelled = progress.end();
@@ -116,7 +94,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
     !running &&
     ((view !== undefined && isExportRestricted(view.status)) || isCopyRestrictedError(error));
   const damaged = !running && !restricted && isLinuxDiskDamaged(error);
-  const start = (chosen: Destination, withoutBrowser: boolean) => {
+  const start = (chosen: Destination) => {
     setError(null);
     setDestination(chosen);
     create.mutate({
@@ -124,7 +102,8 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
       path: chosen.path,
       password,
       overwrite: chosen.replaces,
-      withoutBrowser,
+      // Chrome's data is on the sandbox's disk; there is no other browser profile to leave out.
+      withoutBrowser: false,
       operation: progress.begin(),
     });
   };
@@ -138,7 +117,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
       const chosen = await host.chooseAccountArchiveDestination(
         archiveFileName(view?.instance.name ?? ''),
       );
-      if (chosen) start(chosen, false);
+      if (chosen) start(chosen);
     } catch (failure) {
       setError(toApiError(failure));
     } finally {
@@ -230,15 +209,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
           </div>
           <dl className={styles.facts}>
             <dt>{t('accountTransfer.includes')}</dt>
-            <dd>
-              {t(
-                isGuest
-                  ? 'accountTransfer.guest.includesList'
-                  : isWindows()
-                    ? 'accountTransfer.windows.includesList'
-                    : 'accountTransfer.includesList',
-              )}
-            </dd>
+            <dd>{t('accountTransfer.includesList')}</dd>
             <dt>{t('accountTransfer.excludes')}</dt>
             <dd>
               {t(
@@ -249,15 +220,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
             </dd>
           </dl>
           <p className={styles.note}>{t('accountTransfer.sourcePreserved')}</p>
-          <p className={styles.note}>
-            {t(
-              isGuest
-                ? 'accountTransfer.guest.browserNote'
-                : isWindows()
-                  ? 'accountTransfer.windows.browserNote'
-                  : 'accountTransfer.browserNote',
-            )}
-          </p>
+          <p className={styles.note}>{t('accountTransfer.browserNote')}</p>
           <p className={styles.note}>
             {t(
               isWindows()
@@ -265,25 +228,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
                 : 'accountTransfer.compatibility',
             )}
           </p>
-          {error && (
-            <ErrorNotice
-              error={error}
-              extraActions={
-                browserCopyFailed(error) && destination
-                  ? [
-                      {
-                        id: 'withoutBrowser',
-                        label: t('accountTransfer.withoutBrowser'),
-                        onPress: () => start(destination, true),
-                      },
-                    ]
-                  : undefined
-              }
-            />
-          )}
-          {error && browserCopyFailed(error) && destination && (
-            <p className={styles.note}>{t('accountTransfer.withoutBrowserHint')}</p>
-          )}
+          {error && <ErrorNotice error={error} />}
           <button type="submit" hidden />
         </form>
       )}

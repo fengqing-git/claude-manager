@@ -263,8 +263,6 @@ export function instanceHandlers(
     state.instances = state.instances.filter((other) => other !== entry);
     state.diskUsage.delete(entry.instance.id);
     state.avatars.delete(entry.instance.id);
-    runtime.browsers.delete(entry.instance.id);
-    state.claudeExtensions.delete(entry.instance.id);
     // Its own folder stays shared as an ordinary folder, and its files stay.
     state.workspaces.delete(entry.instance.id);
     for (const folder of state.folders) {

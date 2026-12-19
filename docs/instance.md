@@ -105,7 +105,7 @@ instances/<id>/
 2. 取 `ImageCache::current()`；沒有基底映像就回 `NoBaseImage`。
 3. 在 `spawn_blocking` 中：
    - 已有 `instance.json` → `AlreadyCreated`。
-   - 帳號資料夾可以已經存在，也可以有別的東西（daemon 建立帳號時就建好資料夾；原生瀏覽器的資料也放在裡面）。這裡只看自己的項目：`vm/`、`keys/`、`instance.json`、`.creating`。
+   - 帳號資料夾可以已經存在，也可以有別的東西（daemon 建立帳號時就建好資料夾；到 v0.1.62 為止的版本也把主機瀏覽器的資料放在裡面）。這裡只看自己的項目：`vm/`、`keys/`、`instance.json`、`.creating`。
    - 有 `.creating` 代表上次被中斷：只刪掉自己的項目重來。沒有 `.creating` 卻有自己的項目：回 `UnknownFiles`，**不碰任何檔案**。
    - 建立 0700 資料夾與 `.creating`，產生金鑰、clone 磁碟（APFS clonefile）、寫 seed。
 4. 本版新硬體設定（`presentation.chassisType` 有值）先以私有維護 VM 初始化新磁碟的 root／EFI UUID 與 GPT GUID，更新啟動設定，並確認檔案系統及分割區一致。維護 VM 沒有網路出口，只分享新磁碟目錄，停止並回收後才移除暫存檔；舊 VM、還原與副本不走這條路。
@@ -189,7 +189,7 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
 | 驗證 | 使用者 | `~/.local/bin/claude --version` 要成功並印出版本；固定了版本時必須是那個版本 |
 | 標記 | root | 寫 `/var/lib/cm/provisioned` |
 
-團隊瀏覽器的 Google Chrome 不是佈建的步驟：標記寫好、狀態變成 `Done` 之後，才和之後的開機一樣在背景安裝（`guest_browser::spawn`），Claude 工作階段不等它，失敗只記警告（`docs/browser.md`〈團隊瀏覽器〉）。
+帳號的 Google Chrome 不是佈建的步驟：標記寫好、狀態變成 `Done` 之後，才和之後的開機一樣在背景安裝（`guest_browser::spawn`），Claude 工作階段不等它，失敗只記警告（`docs/browser.md`）。
 
 - 安裝指令依 2026-10-14 的官方文件（code.claude.com/docs/en/setup）確認。原生安裝會把啟動檔放在 `~/.local/bin/claude`，並在背景經代理自動更新。
 - `Packages` 的離線安裝與從 Debian 下載各有 20 分鐘上限（光是等 apt-daily 與 dpkg 鎖就可能各 10 分鐘）；輸出每行（最多 2000 字元）都變成 `InstanceEvent::Log`，不寫進 tracing。

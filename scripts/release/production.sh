@@ -2,8 +2,8 @@
 # shellcheck disable=SC2034 # the sourcing scripts read these variables
 # The account server the production apps sign in to, the key their plugin store signs packages
 # with, and the repository they look for updates in, exactly as the justfile's bundle-production
-# recipe builds them. Sourced by release.sh and
-# scripts/browser/windows-build/build_windows_test.sh (whose test builds take no updates).
+# recipe builds them. Sourced by release.sh and scripts/windows/build_windows_test.sh (whose test
+# builds take no updates).
 
 # Sets production_url, production_keys, production_store_keys and production_repo from <justfile>;
 # returns 1 when the recipe no longer has exactly one such line, or its store key is wrong.

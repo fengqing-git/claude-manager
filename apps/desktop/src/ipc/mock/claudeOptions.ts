@@ -80,12 +80,8 @@ export function chosenOptions(
   return [...new Set(requested.filter((id) => id.length <= 48 && ID.test(id)))].sort();
 }
 
-export function claudeOptionHandlers(runtime: MockRuntime) {
+export function claudeOptionHandlers() {
   const launchOptions: Handler<'claude.launchOptions'> = () =>
     structuredClone([...MOCK_LAUNCH_OPTIONS]);
-  const extension: Handler<'browser.claudeExtension'> = ({ instance }) => {
-    const id = runtime.findInstance(instance).instance.id;
-    return { instance: id, isInstalled: runtime.state.claudeExtensions.has(id) };
-  };
-  return { 'claude.launchOptions': launchOptions, 'browser.claudeExtension': extension };
+  return { 'claude.launchOptions': launchOptions };
 }

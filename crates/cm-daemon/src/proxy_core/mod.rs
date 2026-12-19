@@ -3,13 +3,12 @@
 //! inbound on 127.0.0.1 with per-launch credentials that lives as long as its leases.
 //!
 //! One process (a core) runs per saved proxy and node, shared by everything that uses it
-//! (the accounts' gateways, browsers, SSH routes, checks) and stopped a while after the last
+//! (the accounts' gateways, SSH routes, checks) and stopped a while after the last
 //! lease goes. Drafts from the editor get a private core that stops with its lease. A core
 //! that crashes is started again, on a new port with new credentials; holders follow it
 //! through [`CoreWatch`].
 
 mod config;
-mod follow;
 mod launch;
 mod process;
 mod program;
@@ -26,8 +25,6 @@ use cm_model::ProxyId;
 use cm_proto::{ApiError, ErrorCode};
 use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
-
-pub(crate) use self::follow::follow;
 
 use self::config::Node;
 use self::launch::Launcher;

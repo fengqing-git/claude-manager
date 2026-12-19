@@ -4,9 +4,6 @@
 //! blocking tasks. Runtime state never lands here.
 
 mod approval_rules_test_build;
-mod browser;
-mod browser_key_cleanup;
-mod browser_local_services;
 mod company;
 mod conversation_index;
 mod conversation_labels;
@@ -66,11 +63,6 @@ mod test_builds;
 mod vm_mcp;
 mod workspaces;
 
-pub use browser::{
-    BROWSER_ENCRYPTION_VERSION, BROWSER_FINGERPRINT_VERSION, BrowserIdentity,
-    is_supported_browser_fingerprint_version,
-};
-pub use browser_local_services::{BrowserLocalServiceRecord, MAX_BROWSER_LOCAL_SERVICES};
 pub use company::CompanyRevision;
 pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};

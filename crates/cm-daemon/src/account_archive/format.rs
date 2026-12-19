@@ -9,7 +9,7 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 pub(super) use super::browser_metadata::ArchivedBrowser;
-use super::browser_snapshot::paths as browser_paths;
+use super::browser_paths;
 pub(super) use super::desktop_keyring::DesktopKeyring;
 use super::error::{ArchiveError, Result, require};
 
@@ -610,10 +610,7 @@ impl Manifest {
                 .entries
                 .iter()
                 .any(|entry| entry.path == "vm/disk.img" || entry.path == "vm/disk.raw"),
-            includes_browser: self
-                .browser
-                .as_ref()
-                .is_some_and(|browser| browser.profile_present),
+            includes_browser: false,
             conversation_scope: if self.schema >= 2 {
                 "excluded"
             } else {

@@ -62,7 +62,7 @@ pub(super) struct Account {
 }
 
 /// Account files: where under the account's folder, its kind, and its name in the report.
-const ACCOUNT_FILES: [(&str, FeedbackItemKind, &str); 5] = [
+const ACCOUNT_FILES: [(&str, FeedbackItemKind, &str); 4] = [
     (
         "vm/console.log",
         FeedbackItemKind::LinuxConsole,
@@ -83,11 +83,6 @@ const ACCOUNT_FILES: [(&str, FeedbackItemKind, &str); 5] = [
         FeedbackItemKind::LinuxHelper,
         "linux/helper.1.log",
     ),
-    (
-        "browser/cm-diagnostic-stderr.log",
-        FeedbackItemKind::BrowserLog,
-        "browser/stderr.log",
-    ),
 ];
 
 /// Every candidate, newest logs first. Blocking.
@@ -103,7 +98,7 @@ pub(super) fn sources(
         found.extend(account_logs(paths, account, now));
     }
     found.extend(crash::reports(home, now));
-    found.extend(crash::dumps(paths, home, accounts, now));
+    found.extend(crash::dumps(home, now));
     found
 }
 
@@ -266,10 +261,6 @@ mod tests {
         };
         let instance = paths.instance_dir(account.id);
         write(&instance.join("vm/console.log"), "boot");
-        write(
-            &instance.join("browser/cm-diagnostic-stderr.log"),
-            "chromium",
-        );
         // Audit logs of what Claude ran are content, never diagnostics.
         write(&instance.join("calls.log"), "rm -rf secrets");
         let home = root.path().join("home");
@@ -284,7 +275,6 @@ mod tests {
                 "logs/daemon/daemon.2026-11-13.log",
                 "logs/app/gui.log",
                 "accounts/claude3/linux/console.log",
-                "accounts/claude3/browser/stderr.log",
             ]
         );
         assert!(found.iter().all(|source| source.process.is_none()));

@@ -20,8 +20,6 @@ import { AccountMenuItems } from './AccountMenuItems';
 import { AccountProxyLine } from './AccountProxyLine';
 import styles from './AccountRow.module.css';
 import { commandOf, isActive, networkCutBy } from './accountStatus';
-import { AccountBrowserNotice, AccountBrowserStatus } from './browser/AccountBrowserStatus';
-import { browserHasNotice } from './browser/browserText';
 import { AccountDesktopSeatNotice } from './desktop/AccountDesktopSeatNotice';
 import { AccountDesktopNotice, AccountDesktopStatus } from './desktop/AccountDesktopStatus';
 import { AccountDesktopTip } from './desktop/AccountDesktopTip';
@@ -91,7 +89,6 @@ export function AccountRow({
           )}
           <CrewSeatsBadge account={instance.id} className={styles.seats} />
         </p>
-        <AccountBrowserStatus status={actions.browser.status} />
         <AccountDesktopStatus status={actions.desktop.status} />
       </div>
       <AccountProxyLine view={view} className={styles.proxy} />
@@ -103,9 +100,7 @@ export function AccountRow({
       </div>
       <div className={styles.actions}>
         <IconButton
-          label={t(actions.browser.isGuest ? 'browser.guest.openFor' : 'browser.openFor', {
-            name: instance.name,
-          })}
+          label={t('browser.guest.openFor', { name: instance.name })}
           icon={<Globe />}
           variant="secondary"
           isPending={actions.browser.busy}
@@ -152,12 +147,10 @@ export function AccountRow({
         networkCut ||
         signInEnded ||
         (pendingRestart && state.kind === 'running') ||
-        browserHasNotice(actions.browser.status) ||
         desktopHasNotice(actions.desktop.status, view) ||
         showsSeatNotice ||
         showsDesktopTip) && (
         <div className={styles.notices}>
-          <AccountBrowserNotice status={actions.browser.status} />
           <AccountDesktopNotice
             view={view}
             status={actions.desktop.status}

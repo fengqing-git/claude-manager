@@ -17,7 +17,6 @@ pub(crate) const ALLOW_RULE: &str = "mcp__host";
 pub(super) fn permission_rule(id: &str) -> Option<&'static str> {
     match id {
         ID => Some(ALLOW_RULE),
-        super::devtools::ID => Some(super::devtools::ALLOW_RULE),
         super::builtin_feedback::ID => Some(super::builtin_feedback::ALLOW_RULE),
         super::builtin_pages::ID => Some(super::builtin_pages::ALLOW_RULE),
         _ => None,
@@ -91,11 +90,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn enabling_browser_control_never_grants_the_host_tools() {
-        assert_eq!(
-            permission_rule(super::super::devtools::ID),
-            Some("mcp__cm-chrome-devtools")
-        );
+    fn each_built_in_server_allows_only_its_own_tools() {
         assert_eq!(permission_rule(ID), Some("mcp__host"));
         assert_eq!(
             permission_rule(super::super::builtin_feedback::ID),

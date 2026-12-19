@@ -18,7 +18,7 @@ function Listener() {
 }
 
 async function renderListener() {
-  const connection = createMockConnection({ live: false, latency: 0, guestBrowser: true });
+  const connection = createMockConnection({ live: false, latency: 0 });
   const view = renderWithProviders(<Listener />, { connection });
   await waitFor(() => expect(view.queryClient.getQueryData(queryKeys.instances)).toBeDefined());
   await waitFor(() => expect(view.queryClient.getQueryData(queryKeys.chromeOffers)).toEqual([]));
@@ -82,20 +82,13 @@ describe('pages programs in an account’s Linux ask for while its Chrome is clo
     unmount();
   });
 
-  it('go when a snapshot no longer has them, or the team browser is turned off', async () => {
+  it('go when a snapshot no longer has them', async () => {
     const { connection, unmount } = await renderListener();
     connection.scenarios.pageFromLinux(1);
     await findOffer(WORK);
-    // While the window is away the page stops waiting; the next snapshot says so.
-    connection.scenarios.dropConnection(5);
-    connection.scenarios.guestBrowser(false);
-    connection.scenarios.guestBrowser(true);
-    await waitFor(() => expect(screen.queryByText(WORK)).toBeNull());
-
-    connection.scenarios.pageFromLinux(2);
-    await findOffer(PERSONAL);
-    connection.scenarios.guestBrowser(false);
-    await waitFor(() => expect(screen.queryByText(PERSONAL)).toBeNull());
+    // The background service starts again without the page; the next snapshot says so.
+    connection.scenarios.crash();
+    await waitFor(() => expect(screen.queryByText(WORK)).toBeNull(), { timeout: 4000 });
     unmount();
   });
 

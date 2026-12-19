@@ -7,12 +7,9 @@ use std::io::Read;
 use std::path::Path;
 use std::time::SystemTime;
 
-use cm_platform::Paths;
 use cm_proto::FeedbackItemKind;
 
-use super::collect::{
-    Account, Encoding, Keep, Source, folders, is_recent, listed, regular_file, safe_name,
-};
+use super::collect::{Encoding, Keep, Source, folders, is_recent, listed, regular_file, safe_name};
 
 const MAX_REPORTS: usize = 10;
 const REPORT_BYTES: u64 = 2 * 1024 * 1024;
@@ -24,17 +21,15 @@ const SNIFF_BYTES: u64 = 256 * 1024;
 
 /// Programs of this app, longest first so `cm-daemon` wins over `cm`. QEMU runs as `cm-sandbox`;
 /// releases before 0.1.39 ran it under its own names, whose reports may still be there.
-const PROGRAMS: [&str; 11] = [
+const PROGRAMS: [&str; 9] = [
     "qemu-system-x86_64",
     "qemu-system-aarch64",
-    "cm-browser-launcher",
     "cm-runtime-service",
     "Claude Manager",
     "claude-manager",
     "cm-vmhelper",
     "cm-sandbox",
     "cm-daemon",
-    "Chromium",
     "xray",
 ];
 
@@ -102,48 +97,17 @@ fn windows_reports(home: &Path, now: SystemTime) -> Vec<Source> {
         .collect()
 }
 
-/// Raw dumps: Chromium's own (an account browser keeps them in its profile) and, on Windows,
-/// the dumps Windows writes for this app's programs when local dumps are turned on.
-pub(super) fn dumps(
-    paths: &Paths,
-    home: &Path,
-    accounts: &[Account],
-    now: SystemTime,
-) -> Vec<Source> {
-    let mut found: Vec<Source> = accounts
-        .iter()
-        .flat_map(|account| {
-            let crashpad = paths.instance_dir(account.id).join("browser/Crashpad");
-            ["completed", "pending"].into_iter().flat_map(move |queue| {
-                listed(&crashpad.join(queue))
-                    .into_iter()
-                    .map(move |entry| (account, entry))
-            })
-        })
-        .filter(|(_, (name, _, _))| name.ends_with(".dmp"))
-        .map(|(account, (name, path, modified))| Source {
-            name: format!(
-                "crash/dumps/claude{}-{}",
-                account.slot.get(),
-                safe_name(&name)
-            ),
-            kind: FeedbackItemKind::CrashDump,
-            path,
-            instance: Some(account.id),
-            process: Some("Chromium".to_owned()),
-            modified,
-            keep: Keep::Whole(DUMP_BYTES),
-            encoding: Encoding::Binary,
-        })
-        .collect();
+/// Raw dumps: on Windows, the dumps Windows writes for this app's programs when local dumps are
+/// turned on.
+pub(super) fn dumps(home: &Path, now: SystemTime) -> Vec<Source> {
+    let mut found: Vec<Source> = Vec::new();
     if cfg!(windows) {
         found.extend(
             listed(&home.join("AppData/Local/CrashDumps"))
                 .into_iter()
                 .filter(|(name, _, _)| name.ends_with(".dmp"))
-                // The person's own Chrome writes `chrome.exe.<pid>.dmp` here too.
                 .filter_map(|(name, path, modified)| {
-                    let process = program(&name).filter(|process| *process != "Chromium")?;
+                    let process = program(&name)?;
                     Some(Source {
                         name: format!("crash/dumps/{}", safe_name(&name)),
                         kind: FeedbackItemKind::CrashDump,
@@ -169,9 +133,6 @@ pub(super) fn dumps(
 /// The program a report or dump file is about, from the start of its name.
 fn program(name: &str) -> Option<&'static str> {
     let lower = name.to_ascii_lowercase();
-    if lower.starts_with("chrome.exe") {
-        return Some("Chromium");
-    }
     PROGRAMS.iter().copied().find(|program| {
         lower
             .strip_prefix(&program.to_ascii_lowercase())
@@ -225,10 +186,6 @@ mod tests {
             program("Claude Manager-2026-11-16.ips"),
             Some("Claude Manager")
         );
-        assert_eq!(
-            program("Chromium Helper (Renderer)-2026-11-16.ips"),
-            Some("Chromium")
-        );
         assert_eq!(program("cm-daemon.exe_8c1d2e"), Some("cm-daemon"));
         assert_eq!(
             program("cm-sandbox-2026-11-19-101500.ips"),
@@ -239,7 +196,6 @@ mod tests {
             program("qemu-system-aarch64-2026-11-16.ips"),
             Some("qemu-system-aarch64")
         );
-        assert_eq!(program("chrome.exe_3f2a"), Some("Chromium"));
         assert_eq!(program("Safari-2026-11-16.ips"), None);
         assert_eq!(program("cm-daemonic-2026.ips"), None);
     }
@@ -256,11 +212,6 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            dir.join("Retired/Chromium-2026-11-16-2.ips"),
-            r#"{"procPath":"/Users/x/Library/Application Support/dev.zoe.claude-manager/components/browser/Chromium.app"}"#,
-        )
-        .unwrap();
-        fs::write(
             dir.join("Chromium-2026-11-16-3.ips"),
             r#"{"procPath":"/Applications/Chromium.app/Contents/MacOS/Chromium"}"#,
         )
@@ -271,34 +222,6 @@ mod tests {
             .map(|source| source.name)
             .collect();
         names.sort();
-        assert_eq!(
-            names,
-            [
-                "crash/reports/Chromium-2026-11-16-2.ips",
-                "crash/reports/cm-daemon-2026-11-16-1.ips"
-            ]
-        );
-    }
-
-    #[test]
-    fn browser_dumps_are_found_and_large_ones_left_out() {
-        let root = tempfile::tempdir().unwrap();
-        let paths = Paths::with_root(cm_model::Profile::Dev, root.path().join("data"));
-        let account = Account {
-            id: cm_model::InstanceId::generate(),
-            slot: cm_model::Slot::new(1).unwrap(),
-        };
-        let completed = paths
-            .instance_dir(account.id)
-            .join("browser/Crashpad/completed");
-        fs::create_dir_all(&completed).unwrap();
-        fs::write(completed.join("a1.dmp"), b"MDMP").unwrap();
-        fs::write(completed.join("a1.meta"), b"meta").unwrap();
-        let big = File::create(completed.join("big.dmp")).unwrap();
-        big.set_len(DUMP_BYTES + 1).unwrap();
-        let found = dumps(&paths, root.path(), &[account], SystemTime::now());
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].name, "crash/dumps/claude1-a1.dmp");
-        assert_eq!(found[0].encoding, Encoding::Binary);
+        assert_eq!(names, ["crash/reports/cm-daemon-2026-11-16-1.ips"]);
     }
 }

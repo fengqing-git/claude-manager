@@ -75,7 +75,7 @@ export function useChromeOffers(): void {
             onAction: () => {
               const { client: daemon, showError: say } = latest.current;
               // As the account's browser button does: Chrome opens, and the page goes to it.
-              openAccountBrowser(daemon, cache, instance).catch((error: unknown) =>
+              openAccountBrowser(daemon, instance).catch((error: unknown) =>
                 say(error, { instanceId: instance }),
               );
             },

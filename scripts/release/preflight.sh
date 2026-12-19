@@ -3,7 +3,7 @@
 # What this Mac needs to build a release (docs/release.md 〈前置條件〉), sourced by release.sh
 # after lib.sh and macos.sh. A build checks it before anything changes and stops on whatever is
 # missing, all of it listed at once; `release.sh --check` only lists it. Callers set root, prog,
-# dry_run, windows_stage, windows_browser_stage and windows_key; checking=1 for --check.
+# dry_run, windows_stage and windows_key; checking=1 for --check.
 
 checking=0
 lacking=()
@@ -61,17 +61,6 @@ windows_prerequisites() {
     cargo xwin --version >/dev/null 2>&1 || lack "cargo-xwin"
     [[ -d $windows_stage && ! -L $windows_stage ]] ||
         lack "the reviewed Windows runtime stage at $windows_stage (docs/windows/BUILD.md; set CM_WINDOWS_STAGE)"
-    if ! python3 -I - "$root" "$windows_browser_stage" 2>/dev/null <<'PY'; then
-import runpy, sys
-from pathlib import Path
-packaging = runpy.run_path(str(Path(sys.argv[1]) / "scripts/windows/package.py"))
-try:
-    packaging["checked_browser_core"](Path(sys.argv[2]))
-except ValueError as error:
-    sys.exit(str(error))
-PY
-        lack "the current Windows browser core at $windows_browser_stage (docs/windows/BUILD.md; set CM_WINDOWS_BROWSER_STAGE)"
-    fi
     (py private-file "$windows_key" "the Windows runtime signing key" "$root") 2>/dev/null ||
         lack "the Windows runtime signing key at $windows_key, a private file (600)"
 }

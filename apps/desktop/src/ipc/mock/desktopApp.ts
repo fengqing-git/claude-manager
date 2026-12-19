@@ -1,4 +1,3 @@
-import { isWindows } from '@/lib/platform';
 import type { Unsubscribe } from '../client';
 import { type DesktopAppBridge, type DesktopStatus, isOpenElsewhere } from '../desktopApp';
 import { apiError, DaemonError, toApiError } from '../errors';
@@ -89,9 +88,6 @@ export class MockDesktopApp implements DesktopAppBridge {
       );
     }
     if (app === 'chrome') {
-      if (isWindows()) {
-        throw new DaemonError(apiError('invalid_request', 'Google Chrome is not available here'));
-      }
       this.chrome.add(id);
       this.runtime.chromeChanged(id, true);
       this.send({ instance: id, app, phase: 'running' });

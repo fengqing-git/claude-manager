@@ -80,8 +80,8 @@ fn encrypted_legacy_archives_accept_project_references_without_exposing_them() {
             value["browser"] = json!({
                 "seed": vec![17_u8; 32],
                 "key": vec![19_u8; 32],
-                "algorithm_version": cm_store::BROWSER_FINGERPRINT_VERSION,
-                "encryption_version": cm_store::BROWSER_ENCRYPTION_VERSION,
+                "algorithm_version": super::browser_metadata::FINGERPRINT_VERSION,
+                "encryption_version": super::browser_metadata::ENCRYPTION_VERSION,
                 "profile_present": false,
                 "profile_format_version": super::browser_metadata::PROFILE_FORMAT_VERSION,
                 "chromium_major": super::browser_metadata::CHROMIUM_MAJOR,

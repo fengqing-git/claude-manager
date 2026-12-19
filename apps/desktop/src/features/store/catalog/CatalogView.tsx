@@ -1,6 +1,7 @@
 import { RotateCw } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EndsSessionDialog } from '@/features/plugins/installed';
 import type { StoreCatalogSort } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
@@ -143,6 +144,7 @@ export function CatalogView({
           onOpenChange={(isOpen) => !isOpen && actions.closePanel()}
         />
       )}
+      <EndsSessionDialog {...actions.updateDialog} />
     </div>
   );
 }

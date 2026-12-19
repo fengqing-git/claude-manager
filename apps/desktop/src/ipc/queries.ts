@@ -7,7 +7,6 @@ import type { ProxyReport, ProxyReports } from './proxyChecks';
 import { queryKeys } from './queryKeys';
 import type { TrafficReading } from './traffic';
 import type {
-  BrowserStatus,
   DeliveryUpdate,
   HostAgentKind,
   InstanceId,
@@ -36,15 +35,6 @@ export function useInstanceById(id: InstanceId | null | undefined): InstanceView
   return useInstances().data?.find((view) => view.instance.id === id);
 }
 
-export function useBrowserStatus(instance: InstanceId) {
-  const client = useDaemon();
-  return useQuery<BrowserStatus | null>({
-    queryKey: queryKeys.browser(instance),
-    queryFn: () => client.call('browser.status', { instance }),
-    retry: false,
-  });
-}
-
 /** What an account can have added to every new `claude` session; the daemon's fixed catalog. */
 export function useClaudeLaunchOptions() {
   const client = useDaemon();
@@ -52,27 +42,6 @@ export function useClaudeLaunchOptions() {
     queryKey: queryKeys.claudeLaunchOptions,
     queryFn: () => client.call('claude.launchOptions', null),
     staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
-/**
- * Whether the account's browser has the Claude extension. Nothing announces an install, so it
- * is read whenever shown; a failed read stays unknown rather than retried.
- */
-export function useClaudeExtensionStatus(instance: InstanceId) {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.claudeExtension(instance),
-    queryFn: async () => {
-      const status = await client.call('browser.claudeExtension', { instance });
-      if (status.instance !== instance) {
-        throw new Error('Extension status belongs to another account');
-      }
-      return status;
-    },
-    staleTime: 0,
-    refetchOnMount: 'always',
-    retry: false,
   });
 }
 

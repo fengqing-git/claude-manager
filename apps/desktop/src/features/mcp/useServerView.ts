@@ -5,7 +5,6 @@ import { isWindows } from '@/lib/platform';
 import {
   describeTransport,
   hasProblem,
-  isChromeDevtools,
   isClaudeFeedback,
   isClaudePages,
   isEnabledFor,
@@ -41,18 +40,16 @@ export function useServerView(server: McpServer, accounts: readonly InstanceView
   const owner = vm ? candidates[0] : undefined;
   const ownerRunning = !vm || owner?.status.state.kind === 'running';
 
-  const route = isChromeDevtools(server)
-    ? t('mcp.route.accountBrowser')
-    : isClaudeFeedback(server)
-      ? t('mcp.route.claudeManager')
-      : isClaudePages(server)
-        ? t('mcp.route.claudeManagerPages')
-        : {
-            thisComputer: t(windows ? 'mcp.route.windows.thisComputer' : 'mcp.route.thisComputer'),
-            forwarded: t(windows ? 'mcp.route.windows.forwarded' : 'mcp.route.forwarded'),
-            direct: t('mcp.route.direct'),
-            inVm: t('mcp.route.inVm'),
-          }[server.route];
+  const route = isClaudeFeedback(server)
+    ? t('mcp.route.claudeManager')
+    : isClaudePages(server)
+      ? t('mcp.route.claudeManagerPages')
+      : {
+          thisComputer: t(windows ? 'mcp.route.windows.thisComputer' : 'mcp.route.thisComputer'),
+          forwarded: t(windows ? 'mcp.route.windows.forwarded' : 'mcp.route.forwarded'),
+          direct: t('mcp.route.direct'),
+          inVm: t('mcp.route.inVm'),
+        }[server.route];
 
   const source = vm
     ? t(`mcp.vm.source.${vm.scope}`, { name: owner?.instance.name ?? vm.instance })
@@ -76,28 +73,24 @@ export function useServerView(server: McpServer, accounts: readonly InstanceView
     : [source, where].filter(Boolean).join(' · ');
 
   // What turning it on hands an account, said once where the switches are.
-  const security = isChromeDevtools(server)
-    ? t('mcp.security.chromeDevtools')
-    : isClaudeFeedback(server)
-      ? t('mcp.security.claudeFeedback')
-      : isClaudePages(server)
-        ? t('mcp.security.claudePages')
-        : server.route === 'thisComputer'
-          ? t(windows ? 'mcp.security.windows.thisComputer' : 'mcp.security.thisComputer')
-          : server.route === 'forwarded'
-            ? t(windows ? 'mcp.security.windows.forwarded' : 'mcp.security.forwarded')
-            : server.route === 'direct'
-              ? t('mcp.security.direct')
-              : null;
+  const security = isClaudeFeedback(server)
+    ? t('mcp.security.claudeFeedback')
+    : isClaudePages(server)
+      ? t('mcp.security.claudePages')
+      : server.route === 'thisComputer'
+        ? t(windows ? 'mcp.security.windows.thisComputer' : 'mcp.security.thisComputer')
+        : server.route === 'forwarded'
+          ? t(windows ? 'mcp.security.windows.forwarded' : 'mcp.security.forwarded')
+          : server.route === 'direct'
+            ? t('mcp.security.direct')
+            : null;
 
   return {
-    name: isChromeDevtools(server)
-      ? t('mcp.chromeDevtools.name')
-      : isClaudeFeedback(server)
-        ? t('mcp.claudeFeedback.name')
-        : isClaudePages(server)
-          ? t('mcp.claudePages.name')
-          : server.name,
+    name: isClaudeFeedback(server)
+      ? t('mcp.claudeFeedback.name')
+      : isClaudePages(server)
+        ? t('mcp.claudePages.name')
+        : server.name,
     vm,
     project,
     transport,

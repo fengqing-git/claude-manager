@@ -23,7 +23,7 @@
 | 手機遙控 | Phone remote | `remote` |
 | 配對 | Pair | `pairing` |
 | 確認碼 | Confirmation code | `check`（配對時兩邊畫面都顯示的 6 位數） |
-| 授權會話（畫面上只寫「授權」「授權紀錄」） | Session；Access history | `grant`（插件經你同意讓別人操作這台電腦的一次） |
+| 授權會話（畫面上只寫「授權」「授權紀錄」） | Session；Access history | `grant`（插件經你同意讓別人操作這台電腦上 Claude Manager 的一次） |
 
 ## 寫作原則
 

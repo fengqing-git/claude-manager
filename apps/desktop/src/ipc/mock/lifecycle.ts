@@ -178,7 +178,6 @@ export class Lifecycle {
   async stop(entry: MockInstance, force: boolean): Promise<InstanceStatus> {
     const { runtime } = this;
     const id = entry.instance.id;
-    runtime.stopBrowser(id);
     this.setup.cancel(id);
     const boot = this.boots.get(id);
     if (boot) {

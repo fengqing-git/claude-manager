@@ -106,10 +106,6 @@ fn plant(daemon: &TestDaemon, accounts: &[cm_model::InstanceId]) {
     for account in accounts {
         let instance = daemon.paths.instance_dir(*account);
         write(&instance.join("vm/console.log"), &line);
-        write(
-            &instance.join("browser/Crashpad/completed/0b1c.dmp"),
-            "MDMP raw page memory",
-        );
     }
 }
 
@@ -249,10 +245,6 @@ async fn claude_reports_like_the_form_and_the_person_sees_what_went() {
             .iter()
             .any(|name| name.starts_with("accounts/claude2/")),
         "another account's files stay: {names:?}"
-    );
-    assert!(
-        !names.iter().any(|name| name.ends_with(".dmp")),
-        "{names:?}"
     );
     for (name, bytes) in &entries {
         let text = String::from_utf8_lossy(bytes);

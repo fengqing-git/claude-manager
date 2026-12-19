@@ -47,7 +47,7 @@ pub use hardware::{
     NicIdentity, NicModel, PresetSummary, SystemIdentity, TpmIdentity, UsbControllerModel,
     UsbDevice, legacy_mac, preset_summaries,
 };
-pub use id::{BrowserKeyId, FolderId, InstanceId, LoginRequestId, ProxyId, SessionId, SshServerId};
+pub use id::{FolderId, InstanceId, LoginRequestId, ProxyId, SessionId, SshServerId};
 pub use instance::{Color, Instance, InvalidSlot, MAX_TASK_LIMIT, Resources, Slot, is_task_limit};
 pub use instance_ref::{InstanceRef, command_slot};
 pub use launch_options::{

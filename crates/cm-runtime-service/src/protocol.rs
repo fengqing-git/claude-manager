@@ -36,8 +36,6 @@ pub enum Request {
     Inspect {
         lease: Uuid,
     },
-    /// Cut the installed account browser's direct network access and prove it.
-    PrepareBrowser,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -53,7 +51,6 @@ pub enum Event {
     Exited { code: u32 },
     Rejected { code: String },
     Running { pid: u32 },
-    BrowserIsolated,
 }
 
 pub async fn read<T: serde::de::DeserializeOwned>(

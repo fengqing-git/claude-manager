@@ -1,7 +1,7 @@
 //! The installer itself: the list of what is installed and the releases read from disk, one
 //! change at a time for each plugin, and what the app hears of every change.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -98,6 +98,8 @@ pub(crate) struct Installer {
     notes: Mutex<HashMap<String, VecDeque<PluginLogLine>>>,
     /// The tasks telling the app of each plugin's process, by id.
     followers: Mutex<HashMap<String, AbortHandle>>,
+    /// The plugins whose automatic update waits for the session they host to end, by id.
+    pub(super) held: Mutex<HashSet<String>>,
     /// Set once the start's repairs are done.
     ready: watch::Sender<bool>,
     /// Developer mode is on, for its person: plugins loaded from folders may run.
@@ -149,6 +151,7 @@ impl Installer {
             starting_folders: Mutex::new(HashMap::new()),
             notes: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashMap::new()),
+            held: Mutex::new(HashSet::new()),
             ready: watch::Sender::new(false),
             folders_allowed: AtomicBool::new(false),
         })
@@ -244,6 +247,22 @@ impl Installer {
             slug: slug.to_owned(),
             cancel,
         })
+    }
+
+    /// As [`Self::begin`], once the install or update of `slug` under way, if any, has ended;
+    /// cancelled with it.
+    pub(super) async fn begin_after(&self, slug: &str) -> Result<Work<'_>, ApiError> {
+        loop {
+            let under_way = match self.begin(slug) {
+                Ok(work) => return Ok(work),
+                Err(_) => guard(&self.work).get(slug).cloned(),
+            };
+            // What is under way holds the lock until it ends.
+            drop(self.lock(slug).await);
+            if under_way.is_some_and(|cancel| cancel.is_cancelled()) {
+                return Err(cancelled());
+            }
+        }
     }
 
     /// Stops the install or update of `slug` under way; without one nothing happens.

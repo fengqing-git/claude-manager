@@ -201,31 +201,6 @@ async fn a_crashed_core_starts_again_elsewhere_and_holders_follow_it() {
     let pids = fixture.pids();
     assert_eq!(pids.len(), 1);
     assert_ne!(pids[0], old);
-
-    // A gateway that follows its core works again on its own.
-    let second = fixture.lease(proxy(), 3).await.unwrap();
-    let before = second.config.clone();
-    let followed = Arc::new(NetStack::new(NetConfig::with_kind(
-        before.clone(),
-        second.kind(),
-    )));
-    follow(&followed, second);
-    followed.probe().await.expect("the second core answers");
-    let pid = *fixture.pids().iter().find(|pid| **pid != pids[0]).unwrap();
-    kill(pid);
-    let probed = async {
-        loop {
-            if !fixture.pids().contains(&pid) && followed.probe().await.is_ok() {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(10), probed)
-        .await
-        .expect("the follower moved the gateway to the new inbound");
-    assert!(!connects(&before).await);
-    drop(followed);
     drop(net);
 }
 

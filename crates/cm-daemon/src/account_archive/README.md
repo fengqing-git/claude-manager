@@ -2,8 +2,7 @@
 
 `account.archive.create`, `account.archive.inspect`, and `account.archive.import`
 copy one stopped account. The source account remains in place and can be used
-again after export. Its browser must also be closed. This is independent of the
-settings-only `.cmbackup` format.
+again after export. This is independent of the settings-only `.cmbackup` format.
 
 Supported pairs are macOS/aarch64 to macOS/aarch64 and Windows/x86_64 to
 Windows/x86_64. The App accepts archive schemas 1, 2, 3 and 4 made by an App of the same
@@ -26,8 +25,6 @@ import.
 - The time zone, locale and proxy location correction.
 - App state and other persistent data inside those virtual disks, excluding the
   Linux Claude Code conversation stores described below.
-- Schema 3 on supported Mac and Windows hosts includes the managed Chromium
-  profile and its original fingerprint seed.
 
 New archives keep `external_folders: []` for reader compatibility and omit all
 external host-folder references and contents. Older archives
@@ -40,9 +37,8 @@ account may see conversations already shared on the destination computer.
 Source host conversations, shared pools and per-account host synchronization
 caches are never included or modified.
 
-The host-control and built-in Chrome DevTools MCP grants belong to the destination
-computer. They are not included in the archive and must be enabled again for the
-imported account. Local website permissions also start empty. This does not turn
+The host-control MCP grant belongs to the destination computer. It is not included
+in the archive and must be enabled again for the imported account. This does not turn
 off every MCP server inside Linux or replace the destination computer's existing
 MCP configuration.
 
@@ -214,71 +210,22 @@ The owner chose (2026-11-26) to carry it whoever is signed in, imports from a fi
 deliveries alike: the seat-copy checks above read only Claude Code's sign-in, and nothing
 public tells who Claude Desktop is signed in as (`docs/monitoring.md`, 「帳號副本」).
 
-## Browser copies on macOS and Windows
+## Copies on macOS and Windows
 
-Schema 3 records the source account UUID and preserves the fingerprint algorithm
-and seed. Each import creates a new account UUID and new forwarding-rule IDs, so
-renaming or deleting one copy does not affect the other's membership record.
-The new account consumes its own plan slot; browser fingerprint input remains
-unchanged. The destination rejects a fingerprint seed already present in its
-own database; the intended transfer uses another computer's separate database.
-Legacy schema 1 and 2 imports retain their existing UUID behavior.
+Schema 3 records the source account UUID and an empty `browser` record
+(`profile_present: false`). Each import creates a new account UUID and new forwarding-rule
+IDs, so renaming or deleting one copy does not affect the other's membership record.
+The new account consumes its own plan slot. Legacy schema 1 and 2 imports retain their
+existing UUID behavior.
 The copied Linux record keeps its original network identity independently of
 the new CM UUID. Existing seed, NIC address and virtual machine identifier files
 are retained; a subsequent copy inherits that same network identity.
-The browser
-profile is copied into a private workspace before any transformation. Its source
-file identities, timestamps and content hashes are checked again before the
-encrypted archive is published. Mac files are opened relative to held directory descriptors; Windows paths
-are pinned by directory handles that deny deletion and replacement; symbolic links, hard links, special files and replaced paths are
-refused. Browser filenames may use Unicode, while import refuses filesystem
-aliases by creating every extracted directory and file exclusively.
 
-On Windows the conversion runs in `<data>\\bc\\<random>\\<id>\\browser`, a private folder no
-deeper than the account's own profile: Chromium cannot open a path over 260 characters, so
-anything the profile could hold still fits. These folders are discarded at the next daemon
-start, because an import moves its copy back before its journal exists. After the move back,
-the imported profile's files inherit the profile folder's access again, as Chromium's network
-sandbox needs.
-
-The browser core converts the private copy to a fresh per-account encryption key.
-The shared Chromium Safe Storage key is never exported or replaced. Only the copy
-key is included inside the password-encrypted manifest; import reencrypts its
-private staging copy with another fresh key and stores that key in the destination
-Mac's Keychain or Windows Credential Manager (DPAPI) under a new opaque key reference. Repeated imports do not share a
-key, key reference or account UUID. A missing key or inconsistent marker prevents browser
-startup. Import preserves the original fingerprint only for a newly inserted
-account, never by overwriting an existing account's identity. Browser keys and
-account rows participate in the import journal and rollback. A key is marked as
-owned only after its exclusive creation succeeds; recovery retains an unconfirmed
+Import journals of older Apps may name a browser key. Recovery retains an unconfirmed
 key rather than guessing ownership, and never deletes a reference used by another
 account. Rollback compares a key with the journal and deletes it as one store
 operation, under the per-user, per-key lock on Windows, so a key created in between
 survives.
-
-Known disposable browser caches and live process locks are omitted. Persistent
-website data, extension state and browser sessions remain in the copy. Host
-project references and Claude workspace tabs are excluded; local development services
-need new permissions. A copied fingerprint seed does not copy physical Mac
-hardware, and servers may still require authentication.
-Physical transfer to a second Mac or Windows computer is a separate runtime
-acceptance step; one-host fixtures do not prove it.
-
-Windows conversion reads the legacy key from the copied Local State using DPAPI;
-the source Local State and credentials are never changed. Unknown formats fail
-without using a browser elevation service. Sign-ins bound to the source device
-(device-bound sessions, passkey enclave state, bound Chrome sign-in tokens and
-app-bound cookies) cannot move, so the copy leaves them out and the export result
-names their sites (`AccountArchiveCreated.leftOut`); the daemon never logs those sites. The core
-runs only on an existing private copy, must finish with `encryption_ready`,
-`rekey_complete`, end of stream and exit code 0, and may not write one byte to its
-placeholder network channel. A cancelled or dropped conversion ends the core and its
-whole job; native refusals reach the log only as fixed diagnostic codes.
-The new `cm1` ciphertext uses AES-256-GCM authentication. Legacy Chromium `v10`
-records use CBC and cannot provide cryptographic integrity for every possible
-validly padded modification; the converter also validates the known record
-formats and cookie-domain hashes. Unsupported formats fail the operation rather
-than being silently omitted; device-bound sign-ins are left out openly.
 
 Retaining disk bytes does not guarantee that third-party servers
 will accept every existing login, or that hardware-bound keys remain usable.
@@ -327,7 +274,8 @@ to 5.6 s; the isolated worker's copy is not part of that measurement. `speed_tes
 it again on demand. Import
 validates every entry before creating files; inspect authenticates and hashes
 all payloads without extracting. Legacy internal archive names are portable ASCII;
-schema 3 additionally permits validated Unicode paths under `browser/`. Names are
+an older schema 3 copy may also list validated Unicode paths under `browser/`, which
+import checks but does not extract. Names are
 relative, case-insensitively unique and cannot be DOS device names. Symlinks,
 hardlinks, reparse points and special files are refused.
 
@@ -371,21 +319,18 @@ A client that names an operation gets `account.archive.progress` for it and can 
 `account.archive.cancel` (`docs/protocol.md`, 「帳號副本」). The worker prints
 `cm-progress <copy|check> <done> <total>` on its stderr for the Linux file system, at most once
 a second and a few hundred lines in all; the host reads only lines of that exact shape and
-shows the numbers, nothing more. A cancelled export stops the worker, ends the browser core,
+shows the numbers, nothing more. A cancelled export stops the worker
 and removes its workspace and the unfinished file; an import can be cancelled until it starts
 adding the account.
 
-Failures name what was being worked on (destination, account files, Linux disk, browser
-profile, workspace, archive file) and map common system refusals to their own codes: no space
+Failures name what was being worked on (destination, account files, Linux disk,
+workspace, archive file) and map common system refusals to their own codes: no space
 (with the needed and available bytes when the shortage is known before writing), access
 denied, a file another program holds, a name or path the disk refuses, a file too large for
 the disk's format, and account files that changed while they were copied. Paths stay out of
 messages. On Windows, opening an account file that another program holds is retried for a few
 seconds, and putting the finished file in place for up to two minutes while a virus scanner
-holds it. A missing or damaged browser core is `browser_core_damaged`: every browser profile
-goes through the core to get the copy's own key, so the export does not leave the profile out
-on its own; the person can choose `withoutBrowser`, which archives the account like one whose
-browser was never opened (`profile_present: false`) and keeps its fingerprint seed.
+holds it.
 
 ## Commit and recovery
 

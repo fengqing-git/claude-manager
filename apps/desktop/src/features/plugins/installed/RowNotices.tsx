@@ -13,9 +13,11 @@ import { useFormat, useNow } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 import { Spinner } from '@/ui/Spinner';
+import { EndsSessionDialog } from './EndsSessionDialog';
 import styles from './RowNotices.module.css';
 import { canTryAgain, failureOf } from './updateFailure';
 import type { usePluginUpdate } from './usePlugins';
+import { useUpdateGate } from './useUpdateGate';
 
 type Tone = 'info' | 'warn' | 'danger';
 
@@ -132,6 +134,8 @@ export function RowNotices({
   // Only an update its publisher wrote notes for offers 「更新內容」.
   const releaseNotes = useReleaseNotes(plugin.slug, offered?.version ?? null);
   const updateLabel = autoUpdate ? t('plugins.update.now') : t('plugins.update.install');
+  const gate = useUpdateGate();
+  const startUpdate = () => gate.update(plugin, update.start);
   const notices: ReactNode[] = [];
 
   if (plugin.blocked) {
@@ -208,7 +212,7 @@ export function RowNotices({
         key="update-failed"
         plugin={plugin}
         failed={failed}
-        onTryAgain={update.start}
+        onTryAgain={startUpdate}
         onShowLogs={onShowLogs}
       />,
     );
@@ -227,7 +231,7 @@ export function RowNotices({
         actions={
           <>
             {plugin.update && (
-              <Button size="small" onPress={update.start}>
+              <Button size="small" onPress={startUpdate}>
                 {t('plugins.update.tryAgain')}
               </Button>
             )}
@@ -260,7 +264,7 @@ export function RowNotices({
         tone="info"
         icon={<CircleArrowDown />}
         actions={
-          <Button size="small" onPress={update.start}>
+          <Button size="small" onPress={startUpdate}>
             {updateLabel}
           </Button>
         }
@@ -300,15 +304,15 @@ export function RowNotices({
       from={plugin.version}
       to={offered.version}
       notes={releaseNotes.notes}
-      onUpdate={update.isUpdating ? undefined : update.start}
+      onUpdate={update.isUpdating ? undefined : startUpdate}
       updateLabel={updateLabel}
     />
   );
-  if (notices.length === 0) return notesSheet || null;
   return (
     <>
-      <div className={styles.notices}>{notices}</div>
+      {notices.length > 0 && <div className={styles.notices}>{notices}</div>}
       {notesSheet}
+      <EndsSessionDialog {...gate.dialog} />
     </>
   );
 }

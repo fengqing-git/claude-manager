@@ -113,25 +113,6 @@ pub(crate) async fn update(daemon: &Daemon, params: UpdateProxy) -> Result<Proxy
     for instance in &locked {
         guards.push(daemon.instance_update_lock(*instance).lock_owned().await);
     }
-    // A VM start may read the updated proxy before its runtime update is delivered.
-    // Close browsers first so their fixed location cannot outlive the old route.
-    for instance in &locked {
-        let instance = *instance;
-        let still_uses_proxy = daemon
-            .store
-            .call(move |store| {
-                Ok(store
-                    .instance(instance)?
-                    .is_some_and(|instance| instance.proxy_id == Some(id)))
-            })
-            .await?;
-        if still_uses_proxy {
-            daemon
-                .browsers
-                .close(instance, crate::browser::CloseCause::ProxyChanged)
-                .await?;
-        }
-    }
     let replaced_core = match &replacement {
         Some(definition) => {
             definition.describe(&mut updated);
@@ -281,15 +262,6 @@ pub(crate) async fn apply_to_accounts(daemon: &Daemon, id: ProxyId, locked: &BTr
                 continue;
             }
         };
-        if !locked.contains(&instance.id)
-            && let Err(error) = daemon
-                .browsers
-                .close(instance.id, crate::browser::CloseCause::ProxyChanged)
-                .await
-        {
-            tracing::error!(instance = %instance.id, code = %error.code, "could not close a browser before switching proxies");
-            continue;
-        }
         if let Some(account) = daemon
             .instances
             .get(instance.id)
