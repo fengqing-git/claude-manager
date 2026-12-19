@@ -4,9 +4,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_proto::method;
 use cm_proto::{
-    ChatHostImageTarget, ChatHostRole, ChatHostTarget, ChatRecord, DeleteInstance, ErrorCode,
-    Event, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS, MAX_CHAT_RECORD_BYTES, PutChatHostImage,
-    UpdateChatHost,
+    ChatHostImageTarget, ChatHostRole, ChatHostState, ChatHostTarget, ChatRecord, DeleteInstance,
+    ErrorCode, Event, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS, MAX_CHAT_RECORD_BYTES,
+    PutChatHostImage, UpdateChatHost,
 };
 use serde_json::json;
 
@@ -226,6 +226,28 @@ async fn hosts_are_counted_and_belong_to_their_account() {
         .unwrap();
     hosts.push(held.create().await);
     assert_eq!(held.hosts().await.len(), MAX_CHAT_HOSTS);
+    // So does one whose programs ended, which stays for its tab to go on from.
+    let ended = hosts.pop().unwrap();
+    let program = held.program(&["sh", "-c", "read x"], Some((80, 24)));
+    let session = held
+        .start_role(&ended.id, ChatHostRole::Terminal, program)
+        .await;
+    session
+        .control()
+        .send_input(bytes::Bytes::from_static(b"\n"))
+        .await
+        .unwrap();
+    held.until(&ended.id, |host| {
+        matches!(host.state, ChatHostState::Ended { .. })
+    })
+    .await;
+    hosts.push(held.create().await);
+    let refused = held.create_with(json!({"v": 1})).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::ChatLimitReached);
+    let listed = held.hosts().await;
+    assert_eq!(listed.len(), MAX_CHAT_HOSTS + 1);
+    let kept = listed.iter().find(|host| host.id == ended.id).unwrap();
+    assert_eq!(kept.record, ended.record);
 
     let other = crate::common::ready_instance(&held.client, "Home")
         .await

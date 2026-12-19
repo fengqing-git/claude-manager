@@ -64,6 +64,18 @@ pub(in crate::crew) fn managed(repository: &Path) -> Vec<Managed> {
 /// The branch the worktree at `worktree` is on, as git's files say; none when it is on none or
 /// they cannot be read. Blocking.
 pub(in crate::crew) fn branch_on_disk(repository: &Path, worktree: &Path) -> Option<String> {
+    let admin = admin_on_disk(repository, worktree)?;
+    let head = plain::read(&admin.join("HEAD"))?;
+    let branch = std::str::from_utf8(&head)
+        .ok()?
+        .trim()
+        .strip_prefix("ref: refs/heads/")?;
+    is_branch_name(branch).then(|| branch.to_owned())
+}
+
+/// Git's own folder for the worktree at `worktree`, in `repository`'s `.git/worktrees`, as the
+/// worktree's `.git` names it; none when that is not a folder there. Blocking.
+pub(super) fn admin_on_disk(repository: &Path, worktree: &Path) -> Option<PathBuf> {
     let link = plain::read(&worktree.join(".git"))?;
     let link = std::str::from_utf8(&link)
         .ok()?
@@ -80,15 +92,7 @@ pub(in crate::crew) fn branch_on_disk(repository: &Path, worktree: &Path) -> Opt
         admin.push(level);
         is_folder &= std::fs::symlink_metadata(&admin).is_ok_and(|about| about.is_dir());
     }
-    if !is_folder {
-        return None;
-    }
-    let head = plain::read(&admin.join("HEAD"))?;
-    let branch = std::str::from_utf8(&head)
-        .ok()?
-        .trim()
-        .strip_prefix("ref: refs/heads/")?;
-    is_branch_name(branch).then(|| branch.to_owned())
+    is_folder.then_some(admin)
 }
 
 #[cfg(test)]

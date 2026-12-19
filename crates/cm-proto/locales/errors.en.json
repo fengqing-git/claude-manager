@@ -600,7 +600,7 @@
     "hint": "In the Volcengine console, enable “{resource}” for this API key, or choose a resource ID that is enabled in Settings › Voice Input."
   },
   "chat_limit_reached": {
-    "title": "Claude Manager keeps as many conversations as it can",
-    "hint": "Up to {limit} conversations are kept at once, including ended ones whose tabs are still open. Close a few tabs you no longer need, then try again."
+    "title": "Claude Manager runs as many conversations at once as it can",
+    "hint": "Up to {limit} conversations can run at once; ended ones don't count. Close the tabs of a few running conversations you no longer need, then try again."
   }
 }

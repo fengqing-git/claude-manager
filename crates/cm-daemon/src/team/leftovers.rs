@@ -51,8 +51,7 @@ impl Aside {
     /// The file in it that says it is being deleted, as `git_aside::CLEAR_AWAY` makes it.
     fn mark(&self) -> Option<PathBuf> {
         let name = self.path.file_name()?.to_str()?;
-        let (_, random) = name.rsplit_once('.')?;
-        Some(self.path.join(format!("{GONE_PREFIX}{random}")))
+        Some(self.path.join(mark_name(name)?))
     }
 
     /// The name it takes when not everything goes back.
@@ -73,7 +72,15 @@ fn worktree_of(name: &str) -> Option<&str> {
     worktree_in(name, ASIDE_PREFIX)
 }
 
-fn worktree_in<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
+/// The name of the file that says the folder named `aside` (`.cm-task-aside.<worktree>.<random>`)
+/// is being deleted: `.cm-task-gone.<random>`.
+pub(in crate::team) fn mark_name(aside: &str) -> Option<String> {
+    let (_, random) = aside.rsplit_once('.')?;
+    Some(format!("{GONE_PREFIX}{random}"))
+}
+
+/// The worktree folder of a folder named `<prefix><worktree>.<random>`.
+pub(in crate::team) fn worktree_in<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
     let (worktree, suffix) = name.strip_prefix(prefix)?.rsplit_once('.')?;
     let is_plain = |part: &str| {
         !part.is_empty()
@@ -259,8 +266,8 @@ impl Team {
             let gone = named(repository, GONE_PREFIX, None)
                 .await
                 .unwrap_or_default();
-            for place in gone.iter().take(MAX_ASIDES).filter_map(|path| guest(path)) {
-                git.clear_away(repository, &place).await;
+            for path in gone.iter().take(MAX_ASIDES) {
+                self.clear_away(git, repository, path).await;
             }
         }
         let mut listed = None;
@@ -276,7 +283,7 @@ impl Team {
                 // Its deleting is taken up again with the repository's other leftovers.
                 Holds::Deleting => {
                     if worktree.is_none() {
-                        git.clear_away(repository, &place).await;
+                        self.clear_away(git, repository, &aside.path).await;
                     }
                     continue;
                 }
@@ -288,7 +295,7 @@ impl Team {
             };
             if !listed.contains(&home) {
                 tracing::info!("deleting files set aside for a worktree git no longer lists");
-                git.clear_away(repository, &place).await;
+                self.clear_away(git, repository, &aside.path).await;
                 continue;
             }
             let kept = aside.kept();

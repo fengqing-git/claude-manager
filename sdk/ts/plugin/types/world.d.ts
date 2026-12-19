@@ -2135,45 +2135,6 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * One that came after the version of the API the plugin was built for.
    */
   export type ClaudeEngineStanding = "ready" | "needs-authorization" | "ended" | "signed-out" | "unknown";
-  export interface ClaudeEngineState {
-    state: ClaudeEngineStanding,
-    /**
-     * Whose sign-in it is; for `desktop`, whom Claude Desktop is signed in as. Absent when
-     * nobody is, or Claude Code works with a key or a token that names nobody.
-     */
-    email?: string,
-    /**
-     * `desktop`, `needs_authorization`: whom Claude Code is authorized for instead, as when
-     * Claude Desktop signed in to another account since.
-     */
-    authorizedAs?: string,
-  }
-  /**
-   * An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped.
-   */
-  export interface ClaudeEngines {
-    /**
-     * Claude Code's own.
-     */
-    cli: ClaudeEngineState,
-    /**
-     * Claude Desktop's, and whether Claude Code is authorized for it.
-     */
-    desktop: ClaudeEngineState,
-    /**
-     * What 自動 comes to; absent when nobody is signed in to either.
-     */
-    auto?: ClaudeEngine,
-    /**
-     * Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing
-     * to authorize.
-     */
-    isOneSignIn?: boolean,
-    /**
-     * Whom the second place holds a sign-in as, whether or not that counts for anything.
-     */
-    secondEmail?: string,
-  }
   /**
    * Whether the Claude extension is installed in an account's own browser on this computer
    * (`browser.claudeExtension`): never, as no browser of an account runs there.
@@ -2251,6 +2212,63 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * A Claude Code feature its makers call experimental, which may change or go away.
      */
     isExperimental: boolean,
+  }
+  /**
+   * An organization of Claude accounts, as Claude Code records the one it is signed in to.
+   */
+  export interface ClaudeOrganization {
+    /**
+     * `organizationUuid`.
+     */
+    id: string,
+    /**
+     * `organizationName`; absent when Claude Code recorded none.
+     */
+    name?: string,
+  }
+  export interface ClaudeEngineState {
+    state: ClaudeEngineStanding,
+    /**
+     * Whose sign-in it is; for `desktop`, whom Claude Desktop is signed in as. Absent when
+     * nobody is, or Claude Code works with a key or a token that names nobody.
+     */
+    email?: string,
+    /**
+     * `desktop`, `needs_authorization`: whom Claude Code is authorized for instead, as when
+     * Claude Desktop signed in to another account since.
+     */
+    authorizedAs?: string,
+    /**
+     * The organization of the account it is signed in as, as Claude Code recorded it; absent
+     * when it recorded none (`docs/cross-account.md`). Never shown to plugins.
+     */
+    organization?: ClaudeOrganization,
+  }
+  /**
+   * An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped.
+   */
+  export interface ClaudeEngines {
+    /**
+     * Claude Code's own.
+     */
+    cli: ClaudeEngineState,
+    /**
+     * Claude Desktop's, and whether Claude Code is authorized for it.
+     */
+    desktop: ClaudeEngineState,
+    /**
+     * What 自動 comes to; absent when nobody is signed in to either.
+     */
+    auto?: ClaudeEngine,
+    /**
+     * Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing
+     * to authorize.
+     */
+    isOneSignIn?: boolean,
+    /**
+     * Whom the second place holds a sign-in as, whether or not that counts for anything.
+     */
+    secondEmail?: string,
   }
   /**
    * A Claude Code release an account is held to (`docs/instance.md`〈Claude Code 的版本〉):
@@ -6743,8 +6761,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * The conversation is no longer open.
    * ## `"chat-limit"`
    * 
-   * As many of the person's conversations are kept as can be, ended ones whose tab is still
-   * open included; the card's `limit` says how many. Closing a tab makes room.
+   * As many of the person's conversations run at once as may, ended ones not counted; the
+   * card's `limit` says how many. Closing the tab of a running one makes room.
    * ## `"unknown"`
    */
   export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chat-limit" | "unknown";
@@ -6769,7 +6787,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     refusal?: SubSessionRefusal,
     /**
-     * With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+     * With `refusal` `chatLimit`: how many of the person's conversations may run at once.
      */
     limit?: number,
   }
@@ -8588,6 +8606,17 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     isMeasuring: boolean,
   }
   /**
+   * Between accounts of `organization`, the app copies a conversation to the account that goes
+   * on with it, as Claude Code offers, instead of leaving the choice to the person.
+   */
+  export interface CrossAccountConsent {
+    /**
+     * The organization's id as Claude Code records it (`organizationUuid`).
+     */
+    organization: string,
+    agreedAt: Timestamp,
+  }
+  /**
    * Why a shared folder is `missing` or `inaccessible`, and for how long.
    */
   export interface FolderIssue {
@@ -10282,6 +10311,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
      */
     voice: VoicePreferences,
+    /**
+     * The organizations between whose accounts a conversation goes on without the person
+     * choosing (`docs/cross-account.md`); only the app's own windows change it.
+     */
+    crossAccountConsents: Array<CrossAccountConsent>,
   }
   /**
    * `wallpaper.get`.

@@ -1,11 +1,13 @@
 //! What the leads ask of an account: whether it can take a conversation now, whether its
-//! conversations are in the one library, and the mode its Claude Code starts in.
+//! conversations are in the one library, whether Claude Code would ask it whose one is, and the
+//! mode its Claude Code starts in.
 
 use cm_model::InstanceId;
 use cm_proto::chat::PermissionModeId;
 use cm_proto::{ClaudeEngine, CrewProblem, InstanceState};
 use jiff::Timestamp;
 
+use crate::chat::session_owner::{self, Crossing, Taker};
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
 use crate::team::SubSessionGuard;
@@ -126,7 +128,7 @@ async fn is_synced(daemon: &Daemon, account: InstanceId) -> bool {
 
 /// Whether `to` can take up `session`, which `from` ran: from the one library, and only once
 /// its record is there (a `--resume` of a record it cannot read would start an empty
-/// conversation).
+/// conversation). Whose the conversation is comes after ([`crossing`]).
 pub(super) async fn can_take_up(
     daemon: &Daemon,
     session: &str,
@@ -143,6 +145,22 @@ pub(super) async fn can_take_up(
     is_from_synced
         && is_synced(daemon, to).await
         && crate::chat::has_record_here(daemon, to, session).await
+}
+
+/// How `lead` comes to `session`, which the goal's lead before ran: Claude Code asks whose it is
+/// when its record names another sign-in than the one `lead` runs as (`chat::session_owner`).
+pub(super) async fn crossing(
+    daemon: &Daemon,
+    session: &str,
+    goal: &LeadGoal,
+    lead: &super::pick::Lead,
+) -> Crossing {
+    let taker = Taker {
+        account: lead.account,
+        choice: lead.engine,
+        last: None,
+    };
+    session_owner::crossing(daemon, session, taker, goal.lead).await
 }
 
 /// How a lead's Claude Code starts: with full access (`--dangerously-skip-permissions`) on every

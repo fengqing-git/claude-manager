@@ -7,6 +7,7 @@
 pub(crate) mod agent_quota;
 pub(crate) mod agents;
 pub(crate) mod cause;
+mod clearing;
 pub(crate) mod converse;
 mod crew_port;
 pub(crate) mod folders;
@@ -91,6 +92,8 @@ pub(crate) struct Team {
     cpu: host_usage::CpuReading,
     /// Worktrees being made, one at a time per repository.
     worktrees: worktrees::Worktrees,
+    /// What clean-ups set aside, being deleted on this computer.
+    clearing: clearing::Clearing,
     is_closing: AtomicBool,
 }
 
@@ -127,6 +130,7 @@ impl Team {
             usage: quota::UsageChanges::default(),
             cpu: host_usage::CpuReading::default(),
             worktrees: worktrees::Worktrees::default(),
+            clearing: clearing::Clearing::default(),
             is_closing: AtomicBool::new(false),
         })
     }
@@ -141,9 +145,10 @@ impl Team {
         &self.worktrees
     }
 
-    /// The readings stop: the daemon is closing.
+    /// The readings stop, and so does deleting what clean-ups set aside: the daemon is closing.
     pub(crate) fn shutdown(&self) {
         self.is_closing.store(true, Ordering::Release);
+        self.clearing.stop();
     }
 
     fn is_closing(&self) -> bool {

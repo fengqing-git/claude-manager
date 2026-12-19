@@ -38,6 +38,16 @@ pub struct PlaceSignIn {
     pub email: Option<String>,
     /// The sign-in is stored and has ended.
     pub has_ended: bool,
+    /// The organization Claude Code recorded beside the address (`docs/cross-account.md`).
+    pub organization: Option<SignInOrganization>,
+}
+
+/// An organization of Claude accounts, as Claude Code records the one a place is signed in to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignInOrganization {
+    pub id: uuid::Uuid,
+    /// Absent when Claude Code recorded none, or one too long or with control characters.
+    pub name: Option<String>,
 }
 
 /// Both places and the account Claude Desktop is signed in with, as read from Linux.
@@ -170,13 +180,42 @@ struct ReadPlace {
     email: Option<String>,
     #[serde(default)]
     ended: bool,
+    #[serde(default)]
+    organization: Option<ReadOrganization>,
+}
+
+#[derive(Deserialize)]
+struct ReadOrganization {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// The longest organization name taken, in characters.
+const MAX_ORGANIZATION_NAME: usize = 200;
+
+impl ReadOrganization {
+    fn checked(self) -> Option<SignInOrganization> {
+        let id = uuid::Uuid::parse_str(&self.id).ok()?;
+        let name = self.name.map(|name| name.trim().to_owned()).filter(|name| {
+            !name.is_empty()
+                && name.chars().count() <= MAX_ORGANIZATION_NAME
+                && !name.chars().any(char::is_control)
+        });
+        Some(SignInOrganization { id, name })
+    }
 }
 
 impl ReadPlace {
     fn checked(self) -> PlaceSignIn {
+        let email = self.email.as_deref().and_then(email);
         PlaceSignIn {
             login: self.login,
-            email: self.email.as_deref().and_then(email),
+            organization: email
+                .is_some()
+                .then(|| self.organization.and_then(ReadOrganization::checked))
+                .flatten(),
+            email,
             has_ended: self.ended,
         }
     }

@@ -10,6 +10,7 @@
 //! (`docs/daemon-chat/remote.md`, 第二期契約). Data from the daemon reads leniently, as everywhere
 //! in the contract; commands are strict.
 
+mod account_dialog;
 mod action;
 mod card;
 mod outcome;
@@ -21,6 +22,7 @@ use crate::engine::ClaudeEngine;
 use crate::id::ChatRef;
 use crate::status::AttentionReason;
 
+pub use account_dialog::{AccountDialogReason, DesktopAccountDialog};
 pub use action::{
     AppRequestDecision, AppRequestKind, ChatAppRequest, ChatDesktopCommand, DesktopAction,
     DesktopRefresh,
@@ -109,6 +111,11 @@ pub struct ChatDesktop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub engine: Option<DesktopEngine>,
+    /// Claude Code asks in the terminal whether to go on with a conversation another account
+    /// started, and the app left it to the person (`docs/cross-account.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub account_dialog: Option<DesktopAccountDialog>,
 }
 
 /// Whose sign-in a conversation works with (`docs/engines.md`).

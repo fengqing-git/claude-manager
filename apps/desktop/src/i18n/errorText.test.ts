@@ -116,20 +116,20 @@ describe.each([false, true])('phone remote errors on Windows=%s', (windows) => {
   });
 });
 
-describe.each([false, true])('the limit of kept conversations on Windows=%s', (windows) => {
-  it('says how many are kept and that closing tabs makes room', () => {
+describe.each([false, true])('the limit of running conversations on Windows=%s', (windows) => {
+  it('says how many may run, that ended ones do not count, and what makes room', () => {
     platform.windows = windows;
     const error = {
       code: 'chat_limit_reached' as const,
-      message: 'at most 32 chats can be kept',
+      message: 'at most 32 chats can run at once',
       params: { limit: '32' },
     };
     expect(describeError(error, 'zh-CN')).toEqual({
-      title: '保留的对话已达上限',
-      hint: '最多同时保留 32 个对话，已经结束但标签页还开着的也算在内。请关闭几个不再需要的标签页，然后重试。',
+      title: '同时进行的对话已达上限',
+      hint: '最多同时进行 32 个对话，已经结束的不算在内。请关掉几个不再需要、还在进行的对话的标签页，然后重试。',
     });
     expect(describeError(error, 'en').hint).toBe(
-      'Up to 32 conversations are kept at once, including ended ones whose tabs are still open. Close a few tabs you no longer need, then try again.',
+      "Up to 32 conversations can run at once; ended ones don't count. Close the tabs of a few running conversations you no longer need, then try again.",
     );
   });
 });
@@ -182,6 +182,40 @@ describe('Linux helper account errors', () => {
     expect(describeError(blocked('windows_helper_logon'), 'en')).toEqual(
       describeError(plain, 'en'),
     );
+  });
+});
+
+describe('a stopped Windows runtime service', () => {
+  const stopped = {
+    code: 'vm_start_failed' as const,
+    message: 'the runtime service is not running: starting it failed: Access is denied.',
+    params: {
+      account: 'Work',
+      detail: 'private detail',
+      reason: 'windows_runtime_service_stopped',
+    },
+  };
+
+  it('says on Windows to try again later, then restart the PC, in every language', () => {
+    platform.windows = true;
+    expect(describeError(stopped, 'zh-CN')).toEqual({
+      title: 'Claude Manager 的运行环境服务没有在运行',
+      hint: '请过一会儿再试一次；还是不行，再重启这台电脑。重启后仍然不行，请重新安装 Claude Manager。',
+    });
+    expect(describeError(stopped, 'en').hint).toMatch(
+      /^Wait a moment and try again\..*restart this PC/,
+    );
+    for (const language of ['en', 'zh-TW', 'zh-CN', 'ja'] as const) {
+      const text = describeError(stopped, language);
+      expect(text.hint).toContain('Claude Manager');
+      expect(`${text.title} ${text.hint}`).not.toMatch(/private|Access is denied|errorReason/);
+    }
+  });
+
+  it('falls back to the general start failure on the Mac', () => {
+    platform.windows = false;
+    const { reason: _, ...params } = stopped.params;
+    expect(describeError(stopped, 'en')).toEqual(describeError({ ...stopped, params }, 'en'));
   });
 });
 

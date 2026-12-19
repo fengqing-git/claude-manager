@@ -41,7 +41,7 @@ export interface StartAsk {
   session: string | null;
   /** Why it did not start; `unknown` for a reason this app has no words for. */
   refusal: Refusal | 'unknown' | null;
-  /** With `chatLimit`: how many of the person's conversations are kept at most. */
+  /** With `chatLimit`: how many of the person's conversations may run at once. */
   limit: number | null;
 }
 

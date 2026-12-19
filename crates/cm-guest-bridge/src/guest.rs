@@ -74,7 +74,7 @@ pub async fn run() -> io::Result<()> {
 async fn mount(mut stream: crate::mux::Stream, uid: u32, gid: u32) -> io::Result<()> {
     tokio::fs::create_dir_all("/mnt/cm").await?;
     let options = format!(
-        "slave,allow_other,default_permissions,uid={uid},gid={gid},cache=no,dir_cache=no,attr_timeout=0,entry_timeout=0,negative_timeout=0,direct_io"
+        "slave,allow_other,default_permissions,uid={uid},gid={gid},cache=no,dir_cache=no,attr_timeout=0.1,entry_timeout=1,negative_timeout=0,direct_io"
     );
     let mut child = tokio::process::Command::new("/usr/bin/sshfs")
         .args(["-f", "-o", &options, "cm:/", "/mnt/cm"])

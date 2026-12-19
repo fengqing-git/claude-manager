@@ -11,7 +11,7 @@ use super::Runner;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct EngineState {
     /// What the last `claude` that ran was started with.
-    used: Option<ClaudeEngine>,
+    pub(super) used: Option<ClaudeEngine>,
     change: Option<Change>,
 }
 

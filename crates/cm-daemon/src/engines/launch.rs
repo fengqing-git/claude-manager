@@ -218,6 +218,7 @@ mod tests {
             state,
             email: None,
             authorized_as: None,
+            organization: None,
         };
         ClaudeEngines {
             cli: state(cli),

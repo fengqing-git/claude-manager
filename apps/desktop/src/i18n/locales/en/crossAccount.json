@@ -1,0 +1,46 @@
+{
+  "crossAccount": {
+    "settings": {
+      "lead": "When you continue a conversation between accounts of the same organization, Claude Code asks whether to copy it to the current account. With the switch on, the app chooses “Copy and continue” for you.",
+      "switch": "Choose “Copy and continue” for me",
+      "switchLabel": "{name}: choose “Copy and continue” for me",
+      "agreedOn": "Agreed on {date}",
+      "unnamed": "Unnamed organization",
+      "single": {
+        "title": "Organizations with one account",
+        "note": "This only matters once an organization has at least two accounts."
+      },
+      "empty": {
+        "title": "No organization info yet",
+        "description": "Once an account has used Claude Code, its organization shows up here."
+      },
+      "confirm": {
+        "title": "Let the app copy conversations for you?",
+        "body": "From now on, when you continue a conversation between accounts of {name}, the app chooses “Copy and continue” for you.",
+        "copies": "The whole conversation, including files Claude read, goes to the account that continues it. This organization’s admins may be able to see it.",
+        "turnOff": "You can turn this off here at any time.",
+        "agree": "Agree"
+      }
+    },
+    "notice": {
+      "title": "This conversation belongs to another account",
+      "notAgreed": "This conversation was started by {startedAs}, and {signedInAs} is signed in now. Both accounts are in the same organization, and you haven’t let the app copy for you.",
+      "otherOrganization": "This conversation was started by {startedAs}, and {signedInAs} is signed in now. The accounts are in different organizations, so the app won’t choose for you.",
+      "stopped": "While choosing for you, the app saw something it didn’t expect and stopped. Please choose in the terminal.",
+      "unknown": "Claude Code is asking in the terminal which account this conversation should go with.",
+      "unknownNamed": "This conversation was started by {startedAs}, and {signedInAs} is signed in now. Claude Code is asking in the terminal how to go on.",
+      "options": "In the terminal, “Copy to …” copies the whole conversation, including files Claude read, to the current account and goes on; “Change login” switches back to the original account; “Exit” quits.",
+      "someone": "another account",
+      "current": "this account",
+      "freshStart": "New chat with summary",
+      "summary": {
+        "header": "Let’s continue an earlier conversation. Here is a summary of it:",
+        "first": "First request:",
+        "recent": "Recent messages:",
+        "line": "{who}: {text}",
+        "you": "Me",
+        "claude": "Claude"
+      }
+    }
+  }
+}

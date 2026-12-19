@@ -120,6 +120,10 @@ impl Runner {
             Message::DesktopView { reply } => {
                 let mut view = self.conversation.chat_desktop();
                 view.engine = self.engine_view();
+                view.account_dialog = self
+                    .account_switch
+                    .as_ref()
+                    .and_then(|switch| switch.shown().cloned());
                 let _ = reply.send(view);
             }
             Message::HistoryBoundary { reply } => {

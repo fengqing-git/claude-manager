@@ -2,9 +2,10 @@
 
 use std::sync::{Arc, OnceLock};
 
-use cm_instance::{EngineStanding, SignIns};
+use cm_instance::{EnginePlace, EngineStanding, PlaceSignIn, SignIns};
 use cm_proto::{
-    ApiError, ClaudeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, ErrorCode,
+    ApiError, ClaudeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines,
+    ClaudeOrganization, ErrorCode,
 };
 
 /// Whose sign-in a session's program works with.
@@ -70,7 +71,24 @@ fn state(standing: &EngineStanding) -> ClaudeEngineState {
         state,
         email,
         authorized_as,
+        organization: None,
     }
+}
+
+/// The organization `place` recorded, when it is the one `standing` is signed in as.
+fn organization(
+    standing: &EngineStanding,
+    place: Option<&PlaceSignIn>,
+) -> Option<ClaudeOrganization> {
+    let (EngineStanding::Ready { email } | EngineStanding::Ended { email }) = standing else {
+        return None;
+    };
+    let place = place.filter(|place| place.email.is_some() && place.email == *email)?;
+    let found = place.organization.as_ref()?;
+    Some(ClaudeOrganization {
+        id: found.id,
+        name: found.name.clone(),
+    })
 }
 
 /// What clients see of the account's sign-ins, with what 自動 comes to: Claude Code's own unless
@@ -83,9 +101,19 @@ pub(crate) fn view(sign_ins: &SignIns) -> ClaudeEngines {
         (EngineStanding::SignedOut, _) => Some(ClaudeEngine::Desktop),
         _ => Some(ClaudeEngine::Cli),
     };
+    let desktop_place = match engines.desktop_place {
+        EnginePlace::Own => Some(&sign_ins.cli),
+        EnginePlace::Second => sign_ins.second.as_ref(),
+    };
     ClaudeEngines {
-        cli: state(&engines.cli),
-        desktop: state(&engines.desktop),
+        cli: ClaudeEngineState {
+            organization: organization(&engines.cli, Some(&sign_ins.cli)),
+            ..state(&engines.cli)
+        },
+        desktop: ClaudeEngineState {
+            organization: organization(&engines.desktop, desktop_place),
+            ..state(&engines.desktop)
+        },
         auto,
         is_one_sign_in: engines.is_one_sign_in,
         second_email: sign_ins
@@ -145,6 +173,7 @@ mod tests {
             login,
             email: Some(email.to_owned()),
             has_ended: false,
+            organization: None,
         }
     }
 
@@ -154,6 +183,32 @@ mod tests {
             second,
             desktop: desktop.map(str::to_owned),
         })
+    }
+
+    #[test]
+    fn each_sign_in_shows_the_organization_its_place_recorded() {
+        let acme = cm_instance::SignInOrganization {
+            id: uuid::Uuid::from_u128(1),
+            name: Some("Acme".to_owned()),
+        };
+        let with = |email| PlaceSignIn {
+            organization: Some(acme.clone()),
+            ..place(CliLogin::Stored, email)
+        };
+        let both = seen(
+            with("cli@example.com"),
+            Some(with("desk@example.com")),
+            Some("desk@example.com"),
+        );
+        let shown = Some(ClaudeOrganization {
+            id: acme.id,
+            name: acme.name.clone(),
+        });
+        assert_eq!(both.cli.organization, shown);
+        assert_eq!(both.desktop.organization, shown);
+        let unauthorized = seen(with("cli@example.com"), None, Some("desk@example.com"));
+        assert_eq!(unauthorized.cli.organization, shown);
+        assert_eq!(unauthorized.desktop.organization, None);
     }
 
     #[test]

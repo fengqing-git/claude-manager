@@ -16,6 +16,7 @@ import {
   type StoreSearch,
   type StoreSearchInput,
 } from '@/features/store/storeSearch';
+import { AppErrorPage, AppErrorWindow } from './AppErrorPage';
 import { AppLayout } from './AppLayout';
 import { MainWindowLayout } from './MainWindowLayout';
 import { RootLayout } from './RootLayout';
@@ -55,7 +56,9 @@ export function preloadPages(): void {
   for (const page of Object.values(pages)) void page.preload?.();
 }
 
-const rootRoute = createRootRoute({ component: RootLayout });
+// A page that fails to draw gives way to an error page in its place; what holds every page, to one
+// that takes the whole window.
+const rootRoute = createRootRoute({ component: RootLayout, errorComponent: AppErrorWindow });
 
 const mainRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -222,6 +225,7 @@ export function createAppRouter() {
     defaultPreload: false,
     notFoundMode: 'root',
     defaultNotFoundComponent: () => null,
+    defaultErrorComponent: AppErrorPage,
   });
 }
 

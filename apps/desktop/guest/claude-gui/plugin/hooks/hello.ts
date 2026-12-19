@@ -2,6 +2,7 @@
 // where the bridge listens; a session without it is not a chat tab's and is left alone.
 import type { EngineInterface, On, Tier } from 'claude-code';
 import { call, openLink } from './channel.ts';
+import { noteCli } from './expiry.ts';
 
 const PROTOCOL = 2;
 /** The version in plugin.json: tests/hello.test.ts fails when the two differ. */
@@ -77,6 +78,7 @@ export async function connect($: EngineInterface, surface: string | null): Promi
   const { socket, token } = await readRendezvous($, rendezvous);
   openLink(socket, token);
   const { version } = await $.session.version();
+  noteCli(version);
   const sessionModel = await $.session.model();
   await call($, 'POST', '/hello', {
     protocol: PROTOCOL,

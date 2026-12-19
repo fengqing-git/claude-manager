@@ -207,6 +207,17 @@ impl Tap {
         });
     }
 
+    /// Bridge `generation` ended and the runner read all it wrote: memory keeps none of it.
+    pub(crate) fn forget_lines(&self, generation: u64) {
+        let mut ring = self.ring();
+        if ring.generation == generation {
+            *ring = Ring {
+                generation,
+                ..Ring::default()
+            };
+        }
+    }
+
     /// The lines after `after` up to `until`, newline left out; `None` when memory no longer
     /// has all of them.
     pub(crate) fn lines_after(
@@ -262,6 +273,29 @@ mod tests {
         let next = 5 + RING_LINES as u64 + 10;
         assert_eq!(tap.lines_after(1, 4, next), None);
         assert_eq!(tap.lines_after(1, 20, next).unwrap().len(), RING_LINES - 6);
+    }
+
+    #[test]
+    fn lets_go_of_an_ended_bridges_lines_once_they_were_read() {
+        let tap = Tap::default();
+        tap.follow();
+        tap.role_reserved(ChatHostRole::Bridge, 1, 1);
+        tap.bridge_lines(1, 1, &Bytes::from_static(b"a\nb\n"), 3);
+        tap.forget_lines(2);
+        assert_eq!(
+            tap.lines_after(1, 0, 3).unwrap().len(),
+            2,
+            "another bridge's"
+        );
+        tap.forget_lines(1);
+        assert_eq!(tap.lines_after(1, 0, 3), None);
+        assert_eq!(tap.ring().bytes, 0);
+        // A line that still came is kept, and read from memory.
+        tap.bridge_lines(1, 3, &Bytes::from_static(b"c\n"), 4);
+        assert_eq!(
+            tap.lines_after(1, 2, 4),
+            Some(vec![(3, Bytes::from_static(b"c"))])
+        );
     }
 
     #[test]

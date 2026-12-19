@@ -17,6 +17,7 @@ fn place(email: &str) -> PlaceSignIn {
         login: CliLogin::Stored,
         email: Some(email.to_owned()),
         has_ended: false,
+        organization: None,
     }
 }
 

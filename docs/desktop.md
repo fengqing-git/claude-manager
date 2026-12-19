@@ -7,7 +7,7 @@
 | 模組 | 責任 |
 |---|---|
 | `shell.rs` | 組裝 App：外掛、狀態、指令、選單列，以及執行迴圈 |
-| `link/` | 與背景服務的唯一一條連線：監督與重連（`supervisor`）、退避（`backoff`）、轉送請求（`forward`）、各視窗的事件流（`feed`），以及使用者要求的重新啟動（`restart`） |
+| `link/` | 與背景服務的唯一一條連線：監督與重連（`supervisor`）、斷線時背景服務的程序怎麼了（`daemon_exit`）、退避（`backoff`）、轉送請求（`forward`）、各視窗的事件流（`feed`），以及使用者要求的重新啟動（`restart`） |
 | `streams/` | 各自一條連線的串流：終端機工作階段（`terminal`）、輸出的流量控制（`flow`）、記錄（`logs`）與 daemon 執行的對話的檢視者（`chat`），以 handle 管理，屬於開啟它的視窗 |
 | `update/` | 安裝背景服務已下載並驗證的 App 更新（`update_install`）：macOS 解壓、檢查並由分離的 helper（`swap.sh`）替換 App（`macos`），另有 App 在磁碟上的位置（`location`，被 App Translocation 搬去執行時查出原位置：`translocation`）與「移到應用程式資料夾」（`relocate`）；Windows 先以系統管理員身分啟動安裝程式的更新模式，再由不提權的 helper 等它完成並重新開啟 App（`windows`、`handover`），之後的 App 顯示一次結果（`outcome`），見 `docs/release.md` |
 | `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、背景服務沒有回應時的出路（`recovery`） |
@@ -590,6 +590,10 @@ open_files_low 的細節：
 - `gui.log`：與背景服務的記錄放在同一個資料夾（`~/Library/Logs/<識別碼>/`，有 `CM_HOME` 時為 `<CM_HOME>/logs`），最多 4 MiB，保留 3 份。
 - 等級來自 `CM_LOG`（`error`、`warn`、`info`、`debug`、`trace`），預設 `info`。
 - 內容：殼自己的訊息、`cm-client` 的訊息、介面未處理的例外，以及自我測試的結果。
+- 沒人要求卻斷了的連線，記在 `lost the connection to the background service; reconnecting` 同一行：`pid` 與 `daemon`，說背景服務的程序怎麼了，好分辨當掉、被結束和自己關掉連線。
+  - Windows：連上時就開一個只能查詢與等待的程序控制代碼（`PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE`），斷線後最多等 2 秒讀結束代碼，例如 `daemon=exited with 0xC00000FD (stack overflow)`。常見的當掉代碼附上說明：`0xC0000005` 存取違規、`0xC00000FD` 堆疊用盡、`0xC0000409` abort（Rust 的 `abort` 用 `__fastfail`）、`0x40010004` 被系統結束等；狀態碼以十六進位寫，一般的結束代碼以十進位寫（`101` 是 panic）。控制代碼握著時程序編號不會被別的程序拿去；它跟著每一次連線，重連、換了背景服務都先關掉舊的。
+  - Mac：App 自己啟動的背景服務是它的子程序（`posix_spawn`），cm-platform 的 `reap_in_background` 收它時把結束狀態留下（最近結束的 8 個），寫成 `exited with 1` 或 `exited with signal 9 (SIGKILL)`。別人（`cm`、已經結束的上一個 App）啟動的拿不到結束狀態，只看程序還在不在：`gone, exit status unknown`。
+  - 2 秒後還在跑是 `still running`（背景服務自己關了連線）；背景服務在另一台電腦上時是 `on another computer`。App 要停止背景服務時（結束 App、更新）不寫這一行。
 
 ## 自我測試
 

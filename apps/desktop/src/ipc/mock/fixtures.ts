@@ -550,6 +550,7 @@ export function createInitialState(now = Date.now()): MockState {
     phoneRemote: false,
     wallpaper: { version: null, dim: 30, blur: 20, fit: 'fill' },
     voice: defaultVoice(),
+    crossAccountConsents: [],
     shortcuts: {
       dir: `${HOME}/.local/bin`,
       nameForCm: 'cm',

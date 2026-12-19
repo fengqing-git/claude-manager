@@ -17,6 +17,9 @@ type Handler<M extends keyof Methods> = (
 ) => Methods[M]['result'] | Promise<Methods[M]['result']>;
 
 const THEME = /^[a-z0-9-]{1,40}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** `MAX_CROSS_ACCOUNT_CONSENTS` in cm-model. */
+const MAX_CONSENTS = 100;
 /** `BackupPassword::MIN_CHARS` in cm-model. */
 const MIN_BACKUP_PASSWORD = 12;
 
@@ -43,6 +46,7 @@ function defaultPreferences(): Preferences {
     shortcuts: null,
     phoneRemote: false,
     voice: defaultVoice(),
+    crossAccountConsents: [],
   };
 }
 
@@ -91,6 +95,8 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     phoneRemote: current.phoneRemote,
     // Replaced whole, tidied first as the daemon does.
     voice: patch.voice ? normalizeVoice(patch.voice) : current.voice,
+    // Only crossAccount.setConsent changes this.
+    crossAccountConsents: current.crossAccountConsents,
   };
   // As the daemon: the menu bar icon is the way back while the Dock icon is hidden.
   if (patch.menuBar === false) next.hideIconInBackground = false;
@@ -205,6 +211,33 @@ export function systemHandlers(
     'prefs.get': () => structuredClone(state.preferences),
     'prefs.update': (patch) => {
       state.preferences = applyPreferences(runtime, patch);
+      runtime.emit({ event: 'prefs.changed', data: structuredClone(state.preferences) });
+      return structuredClone(state.preferences);
+    },
+    // As the daemon: agreeing again keeps the first time, taking it back forgets it at once.
+    'crossAccount.setConsent': ({ organization, agreed }) => {
+      if (!UUID.test(organization)) {
+        runtime.fail('invalid_request', 'invalid organization id', { field: 'organization' });
+      }
+      const id = organization.toLowerCase();
+      const consents = state.preferences.crossAccountConsents;
+      const isKnown = consents.some((consent) => consent.organization === id);
+      if (agreed && !isKnown) {
+        if (consents.length >= MAX_CONSENTS) {
+          runtime.fail('invalid_request', 'too many cross-account consents', {
+            field: 'crossAccountConsents',
+          });
+        }
+        state.preferences = {
+          ...state.preferences,
+          crossAccountConsents: [...consents, { organization: id, agreedAt: runtime.timestamp() }],
+        };
+      } else if (!agreed) {
+        state.preferences = {
+          ...state.preferences,
+          crossAccountConsents: consents.filter((consent) => consent.organization !== id),
+        };
+      }
       runtime.emit({ event: 'prefs.changed', data: structuredClone(state.preferences) });
       return structuredClone(state.preferences);
     },

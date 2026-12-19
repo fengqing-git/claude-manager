@@ -19,7 +19,7 @@ mod dispatcher;
 mod server;
 pub use dispatcher::run;
 pub use s4u::Removed;
-pub use service_control::{install, remove_linux_helpers, uninstall, verify};
+pub use service_control::{install, remove_linux_helpers, start_service, uninstall, verify};
 
 mod event_source;
 mod registry;

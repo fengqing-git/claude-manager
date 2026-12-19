@@ -17,6 +17,7 @@ mod components;
 mod connection;
 mod conversations;
 mod crew;
+mod cross_account;
 mod daemon;
 mod delivery;
 mod developer;
@@ -359,6 +360,11 @@ pub async fn serve(
         daemon.team.read_agent_commands_only();
     }
     daemon.team.start_agent_quota();
+    if cross_account::ANSWERS {
+        let _ = daemon
+            .session_consent
+            .set(Arc::new(cross_account::Consents::new(&daemon)));
+    }
     // Last: what an earlier daemon left of conversations is cleared before tasks go on in them.
     crew::start(&daemon).await;
     shortcuts::repair_at_startup(&daemon).await;

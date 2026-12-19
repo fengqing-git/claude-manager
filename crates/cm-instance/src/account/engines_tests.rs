@@ -13,6 +13,7 @@ fn place(login: CliLogin, email: Option<&str>) -> PlaceSignIn {
         login,
         email: email.map(str::to_owned),
         has_ended: false,
+        organization: None,
     }
 }
 
@@ -291,4 +292,47 @@ fn a_link_or_a_folder_in_a_files_place_says_nothing() {
     )
     .unwrap();
     assert_eq!(home.read().second.unwrap().email, None);
+}
+
+const ACME: &str = "11111111-1111-4111-8111-111111111111";
+
+#[test]
+#[cfg(unix)]
+fn reads_the_organization_beside_the_address() {
+    let home = Home::new();
+    let mut signed_in = account(CLI);
+    signed_in["oauthAccount"]["organizationUuid"] = json!(ACME);
+    signed_in["oauthAccount"]["organizationName"] = json!("Acme");
+    home.json(".claude.json", &signed_in);
+    home.json(".claude/.credentials.json", &login("sk-ant-r", "sk-ant-a"));
+    let organization = home.read().cli.organization.unwrap();
+    assert_eq!(organization.id.to_string(), ACME);
+    assert_eq!(organization.name.as_deref(), Some("Acme"));
+    signed_in["oauthAccount"]["organizationName"] = json!("x".repeat(201));
+    home.json(".claude.json", &signed_in);
+    assert_eq!(home.read().cli.organization.unwrap().name, None);
+    signed_in["oauthAccount"]["organizationUuid"] = json!("not an id");
+    home.json(".claude.json", &signed_in);
+    assert_eq!(home.read().cli.organization, None);
+}
+
+#[test]
+fn takes_an_organization_only_with_an_address_and_a_real_id() {
+    let with = |email: &str, id: &str, name: &str| {
+        parse(
+            &json!({"cli": {
+                "login": "stored", "email": email, "ended": false,
+                "organization": {"id": id, "name": name},
+            }})
+            .to_string(),
+        )
+        .unwrap()
+        .cli
+        .organization
+    };
+    let found = with(CLI, ACME, " Acme ").unwrap();
+    assert_eq!(found.name.as_deref(), Some("Acme"));
+    assert_eq!(with("not an address", ACME, "Acme"), None);
+    assert_eq!(with(CLI, "1111", "Acme"), None);
+    assert_eq!(with(CLI, ACME, "two\nlines").unwrap().name, None);
 }

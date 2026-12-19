@@ -154,7 +154,7 @@
       "disk_full": "The disk is full. Free some space, then press Continue.",
       "network": "The network dropped. Press Continue once it is back.",
       "signed_out": "This account needs to sign in again. Sign in, then press Continue.",
-      "open_files": "This account’s Linux has as many files open in shared folders as it may. Clear closed tasks’ folders (Project settings › Work folders) or run fewer tasks at once, then press Continue."
+      "open_files": "This account’s Linux has as many files open in shared folders as it may. Run fewer tasks on this account at once, then press Continue."
     },
     "fork": {
       "action": "Try another way",

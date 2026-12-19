@@ -30,7 +30,13 @@ export class TabDesktop {
   /** The frame once its `claude` said hello; null before. */
   frame(tab: TabChat, chat: ChatRef = tab.chat): ChatDesktop | null {
     if (!tab.isReady) return null;
-    const frame = tabFrame(chat, this.cliOf(tab), tab.settings, this.switches.current);
+    const frame = tabFrame(
+      chat,
+      this.cliOf(tab),
+      tab.settings,
+      this.switches.current,
+      tab.earlier !== null,
+    );
     return { ...frame, engine: tab.engine };
   }
 

@@ -8,6 +8,7 @@ import { I18nextProvider } from 'react-i18next';
 import { i18n, isLanguage, languageFromLocale, languageTag } from '@/i18n';
 import { UNSEEN } from '@/lib/pageVisibility';
 import { detectHost } from '@/lib/platform';
+import { renderErrorOptions } from '@/lib/renderErrors';
 import { Capsule } from './Capsule';
 
 // Voice input's floating capsule (docs/voice-input.md, 〈膠囊視窗〉). The shell names the app's
@@ -30,7 +31,7 @@ const markHidden = () => page.toggleAttribute(UNSEEN, document.visibilityState =
 markHidden();
 document.addEventListener('visibilitychange', markHidden);
 
-createRoot(root).render(
+createRoot(root, renderErrorOptions({ toGuiLog: false })).render(
   <StrictMode>
     <I18nextProvider i18n={i18n}>
       <Capsule />

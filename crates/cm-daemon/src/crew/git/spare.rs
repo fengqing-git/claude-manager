@@ -9,7 +9,7 @@ use cm_proto::MAX_CREW_SPARE_WORKTREES;
 
 use super::gone::is_gone;
 use super::scan::{self, SPARE};
-use super::{GoalGit, LinuxRepos, Site, guest, worktree_path};
+use super::{GoalGit, LinuxRepos, Site, guest, spare_look, worktree_path};
 use crate::team::git::{CHECKOUT_WORKERS, Listed, NO_HOOKS, failed, plain};
 use crate::team::live::token;
 use crate::team::worktrees::WORKTREE_LIMIT;
@@ -173,15 +173,7 @@ impl LinuxRepos {
                 head,
                 is_prunable: false,
             }) if is_as_made(spare, head.as_deref()) => {
-                let status = [
-                    "--no-optional-locks",
-                    "status",
-                    "--porcelain",
-                    "--untracked-files=all",
-                    "--ignored",
-                ];
-                let ran = site.git().run(spare, &status).await?;
-                if ran.code == Some(0) && ran.stdout.trim().is_empty() {
+                if self.is_clean(site, spare).await? {
                     Spare::Ready
                 } else {
                     Spare::Used
@@ -189,6 +181,28 @@ impl LinuxRepos {
             }
             _ => Spare::Used,
         })
+    }
+
+    /// Whether git finds nothing in `spare`, nor in its index: asked again only once something
+    /// in it changed.
+    async fn is_clean(&self, site: &Site<'_>, spare: &Path) -> Result<bool, String> {
+        // Looked at here first, so that what changes while git looks shows the next time.
+        let holds = spare_look::holds(&site.repository, spare).await;
+        if let Some(is_clean) = self.spares_seen.was_clean(spare, holds) {
+            return Ok(is_clean);
+        }
+        let status = [
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--ignored",
+        ];
+        let ran = site.git().run(spare, &status).await?;
+        let is_clean = ran.code == Some(0) && ran.stdout.trim().is_empty();
+        let holds = holds.filter(|_| ran.code == Some(0));
+        self.spares_seen.found(spare, holds, is_clean);
+        Ok(is_clean)
     }
 
     /// Keeps `want` spares ready in the goal's repository, while an account of its project runs:
@@ -201,7 +215,10 @@ impl LinuxRepos {
         {
             let lock = self.lock(&lock_name(&site.repository));
             let _held = lock.lock().await;
-            for spare in spare_folders(&site.repository).await? {
+            let spares = spare_folders(&site.repository).await?;
+            let worktrees = worktree_path(&site.repository, "");
+            self.spares_seen.keep_only(&worktrees, &spares);
+            for spare in spares {
                 match self.spare(&site, &spare).await? {
                     Spare::Ready if ready < want => ready += 1,
                     Spare::Ready => self.remove_worktree(&site, &spare).await?,

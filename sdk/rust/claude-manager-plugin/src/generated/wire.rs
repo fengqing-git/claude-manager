@@ -397,6 +397,7 @@ impl FromWire for t::ClaudeEngineState {
             state: w::field(object, "state", w::de::<t::ClaudeEngineStanding>)?,
             email: w::field(object, "email", w::opt(w::de::<String>))?,
             authorized_as: w::field(object, "authorizedAs", w::opt(w::de::<String>))?,
+            organization: w::field(object, "organization", w::opt(w::de::<t::ClaudeOrganization>))?,
         })
     }
 }
@@ -410,6 +411,16 @@ impl FromWire for t::ClaudeEngines {
             auto: w::field(object, "auto", w::opt(w::de::<t::ClaudeEngine>))?,
             is_one_sign_in: w::field(object, "isOneSignIn", w::opt(w::de::<bool>))?,
             second_email: w::field(object, "secondEmail", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::ClaudeOrganization {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "claude-organization")?;
+        Ok(Self {
+            id: w::field(object, "id", w::de::<String>)?,
+            name: w::field(object, "name", w::opt(w::de::<String>))?,
         })
     }
 }
@@ -1839,6 +1850,16 @@ impl FromWire for t::CrewWorkspace {
     }
 }
 
+impl FromWire for t::CrossAccountConsent {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "cross-account-consent")?;
+        Ok(Self {
+            organization: w::field(object, "organization", w::de::<String>)?,
+            agreed_at: w::field(object, "agreedAt", w::de::<String>)?,
+        })
+    }
+}
+
 impl FromWire for t::DeliveryState {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         Ok(match w::text(json, "delivery-state")? {
@@ -2388,6 +2409,7 @@ impl FromWire for t::Preferences {
             wallpaper: w::field(object, "wallpaper", w::de::<t::WallpaperPreferences>)?,
             phone_remote: w::field(object, "phoneRemote", w::de::<bool>)?,
             voice: w::field(object, "voice", w::de::<t::VoicePreferences>)?,
+            cross_account_consents: w::field(object, "crossAccountConsents", w::list(w::de::<t::CrossAccountConsent>))?,
         })
     }
 }

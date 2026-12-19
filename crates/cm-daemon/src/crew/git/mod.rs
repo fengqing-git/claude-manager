@@ -23,6 +23,7 @@ mod plain;
 mod remove;
 mod scan;
 mod spare;
+mod spare_look;
 mod start;
 mod state;
 mod sweep;
@@ -309,6 +310,8 @@ pub(super) struct LinuxRepos {
     linux: Arc<dyn Linux>,
     team: Arc<Team>,
     goals: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// The spare worktrees git found clean, with what they held then.
+    spares_seen: spare_look::Seen,
 }
 
 /// One goal's repository and the account whose Linux runs git there now.
@@ -347,6 +350,7 @@ impl LinuxRepos {
             linux,
             team,
             goals: Mutex::default(),
+            spares_seen: spare_look::Seen::default(),
         }
     }
 

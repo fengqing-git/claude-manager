@@ -89,7 +89,7 @@ pub(crate) async fn announce(daemon: &Daemon) -> Result<Preferences, ApiError> {
     Ok(preferences)
 }
 
-fn publish(daemon: &Daemon, preferences: &Preferences) {
+pub(crate) fn publish(daemon: &Daemon, preferences: &Preferences) {
     daemon.preferences.send_replace(preferences.clone());
     daemon
         .events

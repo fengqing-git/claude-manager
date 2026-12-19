@@ -169,6 +169,8 @@ pub const COMMAND_MARKER: &[u8] = b"dev.zoe.claude-manager:terminal-command:v1";
 pub use signature::{CodeSignature, SignatureError, code_signature};
 #[cfg(windows)]
 pub use spawn::spawn_hidden_console;
+#[cfg(unix)]
+pub use spawn::{ChildExit, ReapedChild, reaped_child};
 pub use spawn::{reap_in_background, spawn_detached};
 pub use ssh_config::{SshConfigError, SshConfigFiles, SshHost, ssh_alias};
 #[cfg(target_os = "macos")]

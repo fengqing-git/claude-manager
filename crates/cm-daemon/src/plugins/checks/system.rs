@@ -58,10 +58,12 @@ pub(super) async fn disk_usage(call: &Call<'_>, params: Value) -> Result<Value, 
         .await
 }
 
-/// Where the person's voice goes and the words they taught it are theirs: plugins read the
-/// defaults in their place.
+/// Where the person's voice goes and the words they taught it are theirs, and so are the
+/// organizations they agreed for (`docs/cross-account.md`): plugins read the defaults in their
+/// place.
 pub(super) fn cut_prefs(preferences: &mut Preferences) {
     preferences.voice = VoicePreferences::default();
+    preferences.cross_account_consents.clear();
 }
 
 /// What answers with all preferences: `prefs.get` and setting or clearing the wallpaper.

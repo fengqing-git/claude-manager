@@ -17,6 +17,7 @@
 //! `Screen::snapshot_within` and then the output, feeds both to a `Screen` of its own and draws
 //! it from `Screen::rows` and `Screen::cursor`.
 
+pub mod account_dialog;
 pub mod code_mode_prompt;
 pub mod confirm_dialog;
 pub mod fast_mode;

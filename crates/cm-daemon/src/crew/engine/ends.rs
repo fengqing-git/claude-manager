@@ -34,9 +34,9 @@ pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str = "Claude Code could not loa
 /// What 駕駛員 and the person read first of a task stopped by `CrewStopCause::OpenFiles`, before
 /// what the program said.
 pub(in crate::crew) const OPEN_FILES_DETAIL: &str = "This account's Linux has as many files open \
-    in shared folders at once as Claude Manager lets it. Clean up the worktrees of closed tasks \
-    (Work folders, in the project's settings) or run fewer tasks at once, then send the task a \
-    message to go on.";
+    in shared folders at once as Claude Manager lets it. The tasks running on it at the same time \
+    hold them, not the worktrees of closed tasks: run fewer tasks on this account at once, then \
+    send the task a message to go on.";
 const OPEN_ELSEWHERE_DETAIL: &str = "the conversation is open in another Codex window or app (it \
                                      already has an active writer)";
 

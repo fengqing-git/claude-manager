@@ -573,8 +573,10 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
 - 開啟檔案的上限（`tree/fd_budget.rs`）：helper 建立 `SharedTree` 時，把自己的 `RLIMIT_NOFILE` 軟、硬上限都設成 Mac 整個檔案表（`kern.maxfiles`）的 1/16，介於 4096 到 32768 之間，且不超過 1/8 與 `kern.maxfilesperproc`；之後啟動的 QEMU 也繼承這個上限，無法再調高。常見的 122,880 是 7,680（其中 5,504 給 guest 開著的檔案），8 個帳號同時用滿仍留一半給 macOS。
   - 原因：macOS 讓每個行程最多開 `kern.maxfiles` 的一半。以前 helper 開到這個上限，guest 開著的檔案多少全由 guest 決定，兩個忙碌的帳號就能用完整台 Mac 的檔案表（`ENFILE`），macOS 會卡住，直到 watchdog 重新開機。
   - 0.1.42 用 1/32：122,880 的 Mac 只剩 4,096（guest 2,816），忙碌的帳號在共用資料夾建暫存檔時就拿到 `Too many open files`（使用者回報），所以改成 1/16。
-  - 分配：1/4（最多 8192）給 LRU fd 快取，256 留給行程其他用途，其餘給已開啟的 handle。檔案 handle 算 1 個 fd；目錄 handle 算列目錄的 fd，加上釘住節點的 fd（同一節點只算一次）。
-  - 用完時，OPEN、CREATE、OPENDIR 回 `EMFILE`；LOOKUP、GETATTR 等不需要 handle 的操作照常可用。協作的任務因此停下時，原因是 `open_files`，駕駛員與 App 都說要清掉已關閉任務的 worktree 或少同時跑幾個任務（`docs/crew.md`〈停下的原因〉）。
+  - 分配：1/4（最多 8192）給 LRU fd 快取，256 留給行程其他用途，其餘給已開啟的 handle。檔案 handle 算 1 個 fd；目錄 handle 算釘住節點的 fd（同一節點只算一次），加上 OPENDIR 開的列目錄 fd，但只算到第一次 READDIR 讀完：讀完就關掉，之後倒回開頭（offset 0）重列時才臨時再開、列完即關，FSYNCDIR 也一樣。所以列過的資料夾只佔 1 個。
+    - 原因：工具走過一棵樹時，往下走的每一層資料夾都還開著。2026-12-15 開發者的 Mac（`kern.maxfiles` 245,760，handle 那份 11,264）上一個帳號兩次用滿，當時開著的 4,506 與 5,632 個 handle 全是資料夾、每個佔 2 個 fd。2026-12-19 在一個帳號的 Linux 裡看到，每個在 worktree 裡跑的 Claude Code 都對整個 worktree 掛 inotify（本 repo 一個 worktree 869 個資料夾），開始時要走遍整個 worktree；是哪個程式同時開著那麼多資料夾還沒查實。改成列過只佔 1 個，同樣的上限能多開一倍。
+    - 倒回開頭時資料夾已被刪掉（`openat` 回 `ENOENT`）就只列 `.` 與 `..`。
+  - 用完時，OPEN、CREATE、OPENDIR 回 `EMFILE`；LOOKUP、GETATTR 等不需要 handle 的操作照常可用。協作的任務因此停下時，原因是 `open_files`，駕駛員與 App 都說在這個帳號少同時跑幾個任務（`docs/crew.md`〈停下的原因〉）；已關閉任務的 worktree 放著本身不佔 handle。
   - helper.log（`tree/fd_pressure.rs`）：開著的檔案用到 guest 那份的 80% 時記一則 warning（`used`、`limit`、`handles`）；被拒時記 warning，同一段忙碌期間第 1、2、4、8…次才記，但至少每 10 分鐘記一次；降到 50% 以下時記一則 info，附這段期間被拒的次數，下一段重新計算。helper 啟動時的那一則也寫出 `handle_fds` 與 `fd_cache`。
   - helper.log（`tree/refusals.rs`）：macOS 拒絕 helper 在共用資料夾裡的 LOOKUP、OPEN／OPENDIR、READ／READDIR（`EPERM`、`EACCES`）時，每個 share 的每種操作與錯誤第一次記一則 warning（`share` 是 key、`folder` 是共用資料夾本身的路徑、`operation`、`errno`），之後同一種最多每 10 分鐘記一則，附這段期間被拒的次數（`refused`）；不記資料夾裡的檔名或內容。guest 照樣收到同一個錯誤（`fuse/errno.rs`）。建立不算在內：隱藏的資料夾名稱由 tree 自己回 `EACCES`。
 - 同一個 (dev, ino) 在同一個 share 裡只有一個 nodeid，所以硬連結正常（pnpm 的 `node_modules`）。回報的 ino 是 Mac 的 ino，重開機後 git index 仍有效。
@@ -627,10 +629,30 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
 - 範圍：只有 `/mnt/cm-host/` 底下的儲存庫（含 Claude Code 與協作的 worktree，git 資料夾都在儲存庫裡）；Linux 自己磁碟上的照舊。協作在帳號的 Linux 裡跑的 git 也適用：它自己的 `-c` 只設 `core.hooksPath` 這類，不動這兩項。使用者自己的 `~/.gitconfig` 或儲存庫的 `.git/config` 設了這兩項時以它們為準（system 設定最先讀）。
 - 取捨：大小不變、在同一秒內又改過的檔案，git 可能看不出改過（git 對比 index 還新的檔案仍會比對內容）；這是 git 為跨系統共用資料夾提供的設定。
 - 驗證：`shared_git/tests.rs` 以真的 git 重現（index 在檔案有別的 inode 與 change time 時寫成，`--no-optional-locks` 的 status 每次都把 40 個檔案全部重讀），裝上之後共用資料夾裡的儲存庫重讀 0 個，Linux 自己磁碟上的仍是 40 個；共用儲存庫的 linked worktree 也讀到這兩項設定。真的 Windows 帳號與大型儲存庫尚未實測。
-- 沒處理的：每個檔案仍要一次 SFTP 往返（sshfs 不快取、SFTP 伺服器逐一處理請求），檔案很多的儲存庫第一則訊息仍會慢一些，但不必再讀內容。
-- 為什麼 sshfs 不開快取（`cm-guest-bridge` 的 `guest.rs`：`cache=no,dir_cache=no`、`attr_timeout`／`entry_timeout`／`negative_timeout` 都是 0、`direct_io`；從匯入起就這樣，當時的理由沒有留下，以下是現在不開的理由）：同一個資料夾兩邊都在寫，Windows 上的編輯器、Git for Windows、建置，和 Linux 裡的 Claude Code、協作的 git。SFTP 沒有「檔案改了」的通知，快取只能等時間到期（sshfs 預設 20 秒；Mac 的 virtio-fs 是 1 秒，而且內容依修改時間自動失效），期間一邊看到的是另一邊改之前的大小、時間、目錄內容甚至檔案內容：git 會漏看改動，或把舊內容提交進去；剛被另一邊刪掉或建立的鎖檔、worktree 也會看錯。所以寧可慢也不快取（使用者 2026-12-11 確認：不改掛載參數、不改 Windows 端的檔案服務、不把 git 搬到 Windows 上跑）。
-- 代價：每次查屬性、開檔、列目錄都是一次經管理通道的 SFTP 往返，Windows 端的伺服器一台 VM 一條連線、一次處理一個請求。檔案多的儲存庫 `git status` 慢；協作以前一次合併要在 Linux 跑 4–5 次 `git worktree list`，每次把所有 worktree 的登記讀一遍，留著兩百多個 worktree 時尤其慢。
-- 不改快取語義的提速（2026-12-11）：協作改在這台電腦讀 git 的 worktree 登記（`docs/crew.md`〈git〉），合併、開工、清理不再列出全部 worktree；資料夾已不在的登記在背景清理時讓 git 忘掉，已收掉任務的 worktree 可在專案設定一鍵清掉，清單短了，git 每次要讀的也少了。
+- 沒處理的：每個檔案仍要經管理通道向 Windows 查屬性（SFTP 伺服器逐一處理請求；sshfs 只快取名稱與屬性，見下一條），檔案很多的儲存庫第一則訊息仍會慢一些，但不必再讀內容。
+- sshfs 的快取（`cm-guest-bridge` 的 `guest.rs`）：名稱 1 秒（`entry_timeout=1`）、屬性 0.1 秒（`attr_timeout=0.1`）；檔案內容（`cache=no`、`direct_io`，每次讀都到 Windows）、目錄內容（`dir_cache=no`）與「不存在」（`negative_timeout=0`）一律不快取，權限照舊由 Linux 核心依屬性檢查（`default_permissions`）。bridge 每次開機從 seed 重裝，更新後帳號的 Linux 下次開機就用這組參數。
+  - 決定：使用者 2026-12-19 決定改成這樣，推翻 2026-12-11「不改掛載參數」那一條；那次的另外兩條照舊：不改 Windows 端的檔案服務、不把 git 搬到 Windows 上跑。
+  - 為什麼開這兩項：以前兩項也是 0（從匯入起就這樣）。Linux 核心每走一次路徑都對每一層資料夾重新 LOOKUP，`default_permissions` 又在每一層的權限檢查前再取一次屬性，sshfs 每次都按完整路徑送一個 SFTP LSTAT，所以第 d 層的檔案每 lstat 一次約要 2d+1 個請求。本 repo 的副本（9,701 個檔案，多在第 4–7 層）一次 `git status` 約 14.8 萬個請求，平均每個檔案 15 個，根目錄一次就被問了 1 萬多次；建 worktree 約 35 萬、刪 worktree 約 47 萬、合併約 26 萬。現在同一個名稱 1 秒內只查一次、屬性 0.1 秒內不重取，每個檔案約 1–2 個請求：`git status` 約 1.7 萬、建 worktree 約 9.5 萬、刪 worktree 約 3.7 萬、合併約 2.2 萬。這些請求數是在一台同樣是 Debian 13、sshfs 3.7.3、git 2.47.3 的 Linux 上，以同樣的參數接 OpenSSH 的 `sftp-server` 記下的；伺服器換成 Windows 只改變每個請求的代價，不改變請求數。
+  - 為什麼只開這兩項、而且這麼短：同一個資料夾兩邊都在寫（Windows 上的編輯器、Git for Windows、建置，和 Linux 裡的 Claude Code、協作的 git），SFTP 沒有「檔案改了」的通知，快取只能等時間到期，期間 Linux 看到的是 Windows 改之前的樣子。內容、目錄或「不存在」也快取的話，git 會把舊內容提交進去，或看不到另一邊剛建立的鎖檔、檔案與 worktree。名稱快取不會讓 Linux 讀到別的檔案：sshfs 每個操作都按路徑送到 Windows。屬性取 0.1 秒而不是 Mac 的 1 秒：兩者的請求數只在合併時差約一倍（合併裡兩次全樹檢查相隔超過 0.1 秒），其餘幾乎一樣。sshfs 自己的快取（`dir_cache=yes`）預設 20 秒、只因自己的寫入失效，不用。
+  - 即時性實測（2026-12-19，Windows 測試電腦；Windows 那邊用 PowerShell 改，Linux 在之後幾毫秒內看）：
+    - 改寫的檔案：讀到的內容立刻是新的；`stat` 的大小與修改時間 0.1 秒內可能還是舊的，0.15 秒後就是新的。
+    - 新建的檔案立刻查得到、列得出，Linux 剛查過它還不存在也一樣。
+    - 刪掉或改名的檔案：開啟立刻回不存在，新名字立刻查得到；舊名字的 `stat` 0.1 秒內可能還在。
+    - 建立一律當場向 Windows 核對：Windows 建了 `index.lock`，Linux 立刻以 `O_CREAT|O_EXCL` 建同名檔案回「已存在」，git 的鎖照樣有效；Windows 刪掉資料夾後，Linux 立刻 `mkdir` 同名資料夾成功。
+    - 檔案換成同名資料夾（少見）：0.1 秒內仍說是檔案，之後到名稱快取到期（1 秒）之間 `stat` 回 `EIO`，1 秒後才是資料夾。
+    - git：Linux 的 git 只比大小與整秒的修改時間（`core.checkStat=minimal`），所以只在 Linux 0.1 秒內剛看過、Windows 一改完就在 Linux 跑時才可能漏看。實測 Linux 剛跑完 `git status`、Windows 立刻改了檔案，Linux 馬上再跑 `git status` 看不出改動，隔 0.15 秒再跑就看得出；Windows 存檔 0.5 秒後在 Linux `git add -A`，改動有加進去。
+    - 兩邊同時跑 git（Git for Windows 與 Linux 的 git 在同一個儲存庫各自連續提交 40 秒）：鎖照樣互斥，Windows 有 3 次收到 `index.lock` 已存在；Linux 每次提交約 8 秒，期間 Windows 又提交了，git 看到 `HEAD` 已變就拒絕，沒有蓋掉任何提交。最後兩邊看到的 `git status` 與提交數一樣，`git fsck` 沒有錯誤。
+  - 耗時實測（同一天、同一台 Windows 10 測試電腦，0.1.63 的 daemon、Windows 端的檔案服務沒改；本 repo 的副本放在 `C:\Users\<使用者>\<資料夾>\repo`，worktree 照協作的位置放在 `.claude/worktrees/`；新參數 3 次、舊參數 2–3 次取中位數；括號裡是同時段 daemon 用掉的 CPU 時間）：
+    | | 舊參數（都是 0） | 新參數 |
+    |---|---:|---:|
+    | `git --no-optional-locks status` | 65.6 秒（77 秒） | 10.1 秒（12 秒） |
+    | 建 worktree（`checkout.workers=8`） | 253 秒（287 秒） | 61 秒（110 秒） |
+    | 新 worktree 裡 `git status` | 89 秒（103 秒） | 15.3 秒（17 秒） |
+    | `git worktree remove --force` | 377 秒（271 秒） | 36 秒（30 秒） |
+
+    同一個儲存庫在 Windows 上，Git for Windows 的 `git status` 約 0.07 秒；PowerShell 的 `Remove-Item -Recurse` 刪一份同樣 9,700 個檔案的副本約 2.1 秒。
+- 代價（剩下的）：每個請求仍是一次經管理通道的 SFTP 往返；Windows 端的伺服器一台 VM 一條連線、一次處理一個請求，每個請求又從磁碟機根目錄逐層重新開啟路徑（`cm-guest-bridge` 的 `sftp/roots.rs`、`sftp/platform/windows.rs`），上表每個請求約 0.4–1 毫秒，多半花在 daemon 的 CPU 上。刪 worktree 是一個接一個的請求，每個都要等完整往返。協作以前一次合併要在 Linux 跑 4–5 次 `git worktree list`，每次把所有 worktree 的登記讀一遍，留著兩百多個 worktree 時尤其慢（見下一條）。
+- 協作這邊的提速（2026-12-11）：協作改在這台電腦讀 git 的 worktree 登記（`docs/crew.md`〈git〉），合併、開工、清理不再列出全部 worktree；資料夾已不在的登記在背景清理時讓 git 忘掉，已收掉任務的 worktree 可在專案設定一鍵清掉，清單短了，git 每次要讀的也少了。
 - 建議的用法：檔案很多的大儲存庫（例如含大量素材的遊戲專案），只在帳號裡用的話放在帳號 Linux 自己的磁碟（例如家目錄），不經共用資料夾；建置與測試照建置的導向在這台電腦跑（`docs/host-builds.md`），不在 Linux 經 SFTP 讀每個原始檔；同一個儲存庫少同時跑幾個任務、少同時合併幾個；已收掉任務的 worktree 定期清掉。
 
 ## 首次佈建需要再確認的事項（給 `cm-instance`）

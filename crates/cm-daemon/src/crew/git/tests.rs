@@ -8,6 +8,7 @@ mod behind;
 mod clear;
 mod fork;
 mod mark;
+mod scans;
 mod starts;
 mod sweep;
 mod trees;

@@ -294,7 +294,7 @@ fn a_share_fd_budget_is_derived_from_the_process_limit() {
 }
 
 /// Every descriptor a handle holds counts once: a file its own fd (which also pins the node), a
-/// directory its listing fd plus the node fd it pins.
+/// directory the node fd it pins, plus its listing fd until it is first listed.
 #[test]
 fn handles_are_counted_by_the_descriptors_they_hold() {
     let fixture = fixture(SMALL);
@@ -322,17 +322,113 @@ fn handles_are_counted_by_the_descriptors_they_hold() {
     assert_eq!(used(), 2);
     let second = tree.open_directory(directory).expect("opendir");
     assert_eq!(used(), 3, "one more listing fd, the same pin");
+    let mut sink = CountingSink::default();
+    tree.read_directory(directory, first, 0, false, &mut sink)
+        .expect("readdir");
+    assert_eq!(used(), 2, "a listed directory closed its listing fd");
+    let mut sink = CountingSink::default();
+    tree.read_directory(directory, first, 0, false, &mut sink)
+        .expect("rewind");
+    assert_eq!(used(), 2, "a rewind's listing fd is closed when it is done");
     tree.release_directory(first).expect("releasedir");
     tree.release_directory(second).expect("releasedir");
     assert_eq!(used(), 0);
 
     let share_root = tree.open_directory(fixture.root).expect("opendir");
     assert_eq!(used(), 1, "a share's root is pinned with its own fd");
+    let mut sink = CountingSink::default();
+    tree.read_directory(fixture.root, share_root, 0, false, &mut sink)
+        .expect("readdir");
+    assert_eq!(used(), 0);
     let virtual_root = tree.open_directory(ROOT_NODE).expect("opendir");
-    assert_eq!(used(), 1);
+    assert_eq!(used(), 0);
     tree.release_directory(share_root).expect("releasedir");
     tree.release_directory(virtual_root).expect("releasedir");
     assert_eq!(used(), 0);
+}
+
+/// A tree walk holds each directory open while it lists what is below: once listed, a directory
+/// costs only the pin on its node, so twice as many fit the same budget.
+#[test]
+fn listed_directories_hold_only_their_pins() {
+    let limits = Limits {
+        handle_fds: 8,
+        ..SMALL
+    };
+    let fixture = fixture(limits);
+    let tree = &fixture.tree;
+    for index in 0..16 {
+        fs::create_dir(fixture.path.join(format!("d{index}"))).expect("mkdir");
+    }
+    let mut held = Vec::new();
+    for index in 0..16 {
+        let node = tree
+            .lookup(fixture.root, name(&format!("d{index}")))
+            .expect("lookup")
+            .node;
+        let fh = match tree.open_directory(node) {
+            Ok(fh) => fh,
+            Err(error) => {
+                assert_eq!(error, Errno::EMFILE);
+                break;
+            }
+        };
+        let mut sink = CountingSink::default();
+        tree.read_directory(node, fh, 0, false, &mut sink)
+            .expect("readdir");
+        assert_eq!(sink.0, 2);
+        held.push((node, fh));
+    }
+    // Room for two is needed to open one; listed, each holds one.
+    assert_eq!(held.len(), 7, "four when a listing fd stayed open");
+    tree.with_state(|state| {
+        assert_eq!(state.handle_fds(), 7);
+        assert_eq!(state.handles.fds(), 0, "no listing fd is left open");
+    });
+
+    let (node, fh) = held[0];
+    fs::write(fixture.path.join("d0").join("late"), b"").expect("write");
+    let mut sink = CountingSink::default();
+    tree.read_directory(node, fh, 0, false, &mut sink)
+        .expect("rewind at the cap");
+    assert_eq!(sink.0, 3, "a rewind lists the directory again");
+    let mut sink = CountingSink::default();
+    tree.read_directory(node, fh, 0, true, &mut sink)
+        .expect("readdirplus after the listing fd closed");
+    assert_eq!(sink.0, 3);
+    tree.sync_directory(node, fh).expect("fsyncdir");
+    tree.with_state(|state| assert_eq!(state.handle_fds(), 7));
+
+    for (_, fh) in held {
+        tree.release_directory(fh).expect("releasedir");
+    }
+    tree.with_state(|state| assert_eq!(state.handle_fds(), 0));
+}
+
+/// A directory removed while it is open lists as empty on a rewind, as it would through an fd
+/// held all along.
+#[test]
+fn a_removed_directory_rewinds_to_nothing() {
+    let fixture = fixture(SMALL);
+    let tree = &fixture.tree;
+    let gone = fixture.path.join("gone");
+    fs::create_dir(&gone).expect("mkdir");
+    fs::write(gone.join("file"), b"").expect("write");
+    let node = tree
+        .lookup(fixture.root, name("gone"))
+        .expect("lookup")
+        .node;
+    let fh = tree.open_directory(node).expect("opendir");
+    let mut sink = CountingSink::default();
+    tree.read_directory(node, fh, 0, false, &mut sink)
+        .expect("readdir");
+    assert_eq!(sink.0, 3);
+    fs::remove_dir_all(&gone).expect("remove");
+    let mut sink = CountingSink::default();
+    tree.read_directory(node, fh, 0, false, &mut sink)
+        .expect("rewind");
+    assert_eq!(sink.0, 2, "only `.` and `..`");
+    tree.release_directory(fh).expect("releasedir");
 }
 
 #[test]

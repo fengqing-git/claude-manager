@@ -140,6 +140,7 @@ pub(super) async fn call(
             FolderWorkspace,
             PrefsGet,
             PrefsUpdate,
+            CrossAccountSetConsent,
             WallpaperBeginUpload,
             WallpaperUploadChunk,
             WallpaperSet,

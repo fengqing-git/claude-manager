@@ -1,5 +1,7 @@
+import { resumeConversation } from '@/features/terminal/conversationActions';
 import { closeTab } from '@/features/terminal/tabActions';
-import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { lastUsed } from '@/features/terminal/tabRecency';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import type { SessionSummary } from './historyProtocol';
@@ -40,6 +42,20 @@ export function accountTabHolding(slot: number, sessionId: string): string | nul
   return null;
 }
 
+/** The account's chat tab that held a session and has ended, the one used last when several did. */
+export function endedTabHolding(slot: number, sessionId: string): string | null {
+  const { tabs, order } = useTerminalStore.getState();
+  const { chats } = useChatStore.getState();
+  let found: TerminalTab | null = null;
+  for (const id of order[slot] ?? []) {
+    const tab = tabs[id];
+    if (!tab?.chat || (tab.phase !== 'exited' && tab.phase !== 'failed')) continue;
+    if ((chats[id]?.sessionId ?? heldBefore(tab)) !== sessionId) continue;
+    if (!found || lastUsed(tab) > lastUsed(found)) found = tab;
+  }
+  return found?.id ?? null;
+}
+
 /** Shows a past session to read. Nothing starts: it costs no tokens and leaves the CLI alone. */
 export function previewSession(tabId: string, session: SessionSummary): void {
   if (tabHolding(tabId, session.id) === tabId) {
@@ -59,8 +75,9 @@ export function closePreview(tabId: string): void {
 }
 
 /**
- * Takes the session up again: in the tab that has it, else in a new one, which replaces this tab
- * when nothing has been said here yet. A fork starts a new session from its past instead.
+ * Takes the session up again: in the tab that has it, else where a tab of it ended (the one used
+ * last), as that tab's own row does in the sidebar, else in a new tab, which replaces this one when
+ * nothing has been said here yet. A fork starts a new session from its past instead.
  */
 export function continueSession(
   tabId: string,
@@ -74,6 +91,11 @@ export function continueSession(
   const holder = fork ? null : tabHolding(tabId, session.id);
   if (holder) {
     terminal.activateTab(tab.slot, holder);
+    return;
+  }
+  const ended = fork ? null : endedTabHolding(tab.slot, session.id);
+  if (ended) {
+    resumeConversation(ended, session.id);
     return;
   }
   const chat = useChatStore.getState().chats[tabId];

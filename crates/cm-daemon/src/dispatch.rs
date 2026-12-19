@@ -333,6 +333,9 @@ async fn run(
         Call::PrefsUpdate(params) => {
             reply::<method::PrefsUpdate>(preferences::update(daemon, params).await)
         }
+        Call::CrossAccountSetConsent(params) => reply::<method::CrossAccountSetConsent>(
+            crate::cross_account::set_consent(daemon, params, client).await,
+        ),
         Call::WallpaperBeginUpload(params) => {
             reply::<method::WallpaperBeginUpload>(wallpaper::begin_upload(daemon, params))
         }

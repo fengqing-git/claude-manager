@@ -69,8 +69,8 @@ mod upkeep;
 mod usage;
 
 pub use account::{
-    ClaudePlan, CliLogin, EnginePlace, EngineStanding, Engines, PlaceSignIn, SignIns,
-    SignedInAccount,
+    ClaudePlan, CliLogin, EnginePlace, EngineStanding, Engines, PlaceSignIn, SignInOrganization,
+    SignIns, SignedInAccount,
 };
 pub use account_copy::{preserve_copied_network_identity, recorded_network_mac};
 pub use activity::{ActivityCounts, ActivityGuard};

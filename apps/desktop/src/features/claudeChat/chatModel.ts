@@ -1,6 +1,7 @@
 // What the chat view reads of a tab's conversation (`ChatState`), made from what the daemon sends
 // (`viewer/toChatState.ts`), and the shapes of its items.
 import type { ClaudeEngine, TerminalPrompt } from '@/ipc/types';
+import type { AccountDialog } from './accountSwitch/accountDialog';
 import type { PendingImage } from './composerFiles';
 import type { McpServerState } from './mcp/mcpProtocol';
 import type { ModelChoice } from './modelCatalog';
@@ -321,6 +322,11 @@ export interface ChatState {
   /** Claude Code waits in the terminal for something this view was not given. */
   attention: Attention | null;
   /**
+   * Claude Code asks in the terminal whether to copy the conversation another account started to
+   * the account it is signed in as, and the app left the choice to the person.
+   */
+  accountDialog: AccountDialog | null;
+  /**
    * A menu of Claude Code's own that this view cannot show (`/mcp`'s, `/config`'s) holds the
    * terminal's keys: its box turned a message away while no card, question or confirmation
    * waited there. Closing it with Esc chooses nothing (`terminalMenu.ts`).
@@ -410,6 +416,7 @@ export const INITIAL_CHAT: ChatState = {
   sentImages: [],
   org: EMPTY_ORG_STATUS,
   attention: null,
+  accountDialog: null,
   terminalMenu: false,
   terminalPrompt: null,
   companyAnnouncements: null,

@@ -55,6 +55,7 @@ impl Runner {
             BridgeMessage::Hello(hello) => {
                 if let Some(session) = &hello.session {
                     self.reported(session);
+                    self.account_switch_session(&session.to_ascii_lowercase());
                 }
                 if !self.is_hello {
                     self.is_hello = true;
@@ -197,6 +198,9 @@ impl Runner {
     /// original's until it says otherwise, and neither the original nor the stand-in is ever a
     /// fork's own.
     fn said(&mut self) {
+        if let Some(switch) = &mut self.account_switch {
+            switch.settled();
+        }
         let Some(session) = self.session_now() else {
             return;
         };

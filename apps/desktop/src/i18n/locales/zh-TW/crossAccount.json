@@ -1,0 +1,46 @@
+{
+  "crossAccount": {
+    "settings": {
+      "lead": "在同一個組織的帳號之間接續對話時，Claude Code 會問要不要把對話複製到現在的帳號。開關打開後，App 會替你選擇「複製並繼續」。",
+      "switch": "替我選擇「複製並繼續」",
+      "switchLabel": "{name}：替我選擇「複製並繼續」",
+      "agreedOn": "已於 {date} 同意",
+      "unnamed": "未命名的組織",
+      "single": {
+        "title": "只有一個帳號的組織",
+        "note": "組織裡至少有兩個帳號時才用得到。"
+      },
+      "empty": {
+        "title": "還沒有組織資訊",
+        "description": "帳號用過 Claude Code 之後，這裡會列出它所在的組織。"
+      },
+      "confirm": {
+        "title": "讓 App 替你複製對話？",
+        "body": "從現在起，在「{name}」的帳號之間接續對話時，App 會替你選擇「複製並繼續」。",
+        "copies": "整段對話（包括 Claude 讀過的檔案）會複製到接著用的帳號，這個組織的管理員可能看得到。",
+        "turnOff": "隨時可以在這裡關掉。",
+        "agree": "同意"
+      }
+    },
+    "notice": {
+      "title": "這段對話屬於另一個帳號",
+      "notAgreed": "這段對話是 {startedAs} 開的，現在登入的是 {signedInAs}。兩個帳號在同一個組織，你還沒同意讓 App 替你複製。",
+      "otherOrganization": "這段對話是 {startedAs} 開的，現在登入的是 {signedInAs}。兩個帳號不在同一個組織，App 不會替你選。",
+      "stopped": "App 替你選的時候畫面和預期不一樣，已經停下，請在終端機裡自己選。",
+      "unknown": "Claude Code 在終端機裡問這段對話該歸哪個帳號。",
+      "unknownNamed": "這段對話是 {startedAs} 開的，現在登入的是 {signedInAs}。Claude Code 在終端機裡問接下來怎麼辦。",
+      "options": "終端機裡的選項：「Copy to …」會把整段對話（包括 Claude 讀過的檔案）複製到現在的帳號接著聊；「Change login」換回原本的帳號；「Exit」離開。",
+      "someone": "另一個帳號",
+      "current": "這個帳號",
+      "freshStart": "新開對話並附摘要",
+      "summary": {
+        "header": "接著之前的一段對話繼續。以下是那段對話的摘要：",
+        "first": "最初的請求：",
+        "recent": "最近的訊息：",
+        "line": "{who}：{text}",
+        "you": "我",
+        "claude": "Claude"
+      }
+    }
+  }
+}

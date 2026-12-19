@@ -24,6 +24,7 @@ use cm_proto::{ApiError, InstanceState, InstanceTarget};
 use super::owners::{Sharing, share_out, sharers};
 pub(crate) use super::record_lookup::RecordPlace;
 use super::record_lookup::here;
+use super::session_owner::{self, Taker};
 use crate::daemon::Daemon;
 
 const MAX_FOLDERS: usize = 10_000;
@@ -112,6 +113,15 @@ pub(crate) trait Archive: Send + Sync {
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<bool, ApiError>;
+    /// Those of `takers`, whose Linux runs, that run as the Claude sign-in `session`'s record
+    /// names (`session_owner`); none when it names nobody.
+    async fn signed_in_as_owner(
+        &self,
+        _session: &str,
+        _takers: &[Taker],
+    ) -> Vec<cm_model::InstanceId> {
+        Vec::new()
+    }
 }
 
 /// The daemon's accounts and their records.
@@ -440,5 +450,16 @@ impl Archive for DaemonArchive {
         Ok(open
             .iter()
             .any(|open| open.session.eq_ignore_ascii_case(session)))
+    }
+
+    async fn signed_in_as_owner(
+        &self,
+        session: &str,
+        takers: &[Taker],
+    ) -> Vec<cm_model::InstanceId> {
+        let Ok(daemon) = self.daemon() else {
+            return Vec::new();
+        };
+        session_owner::signed_in_as_owner(&daemon, session, takers).await
     }
 }

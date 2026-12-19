@@ -128,6 +128,16 @@ export function isLiveTab(tab: Pick<TerminalTab, 'phase'>): boolean {
   return tab.phase === 'connecting' || tab.phase === 'starting' || tab.phase === 'ready';
 }
 
+/**
+ * Whether `tab` rather than `other` gets the row of the conversation both hold: the one that
+ * runs, else the one with the smaller id. Never their order, which the list writes back to them.
+ */
+function holdsBefore(tab: TerminalTab, other: TerminalTab): boolean {
+  const isLive = isLiveTab(tab);
+  if (isLive !== isLiveTab(other)) return isLive;
+  return tab.id < other.id;
+}
+
 function wouldLoop(child: string, parent: string, parentOf: ReadonlyMap<string, string>): boolean {
   const seen = new Set<string>();
   for (let at: string | undefined = parent; at !== undefined; at = parentOf.get(at)) {
@@ -183,12 +193,12 @@ export function buildSidebarTree(input: TreeInputs): SidebarTree {
     bySession.set(indexed.session, node);
   }
 
-  // One conversation open in two tabs is the row of the one that runs; the other gets its own.
+  // One conversation open in two tabs is the row of one of them; the other gets its own.
   const holders = new Map<string, TerminalTab>();
   for (const { tab, session } of input.tabs) {
     if (tab.kind !== 'claude' || !session) continue;
     const known = holders.get(session);
-    if (!known || (!isLiveTab(known) && isLiveTab(tab))) holders.set(session, tab);
+    if (!known || holdsBefore(tab, known)) holders.set(session, tab);
   }
 
   for (const { tab, session } of input.tabs) {

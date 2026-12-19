@@ -23,7 +23,9 @@ shows the seat's renewal reminder; on any other machine all it does is look for 
 the session starts and once a minute.
 Once connected it adds four tools:
 `mcp__cm__update_plan`, and, in requests that offer that tool, a short system prompt section asking
-Claude to use it for multi-step work; and the three sub-session tools (below). Calls that fail in
+Claude to use it for multi-step work; and the three sub-session tools (below). On a Claude Code
+from 2.1.347 on it adds a fifth, `mcp__cm__wait_for_view`, which only its own hooks call (below,
+"When nobody answers in time"). Calls that fail in
 a row are tried again, four times at 250 ms and then slower, up to every 5 s, so a Linux that stalls
 under load or a bridge busy for a moment is waited out. Events whose call never reached a bridge
 (its socket gone or refusing) go again first; those of a call the bridge may have taken are not
@@ -362,19 +364,32 @@ so a card answered before a relaunch replays as answered rather than waiting aga
 
 ### When nobody answers in time
 
-Claude Code gives each hook a time (`next.budget`; 1200 s on 2.1.330, the calls to the bridge
-included) and skips one that runs past it: it then shows its own dialog in the terminal, and a
-card left up there would wait for an answer no hook takes. So the question, plan and permission
-hooks (`hooks/expiry.ts`) take their card back before that and hand the call to Claude Code's own
-dialog, as `next(e)`: they never answer or refuse anything for the person.
+Claude Code 2.1.330 gave each of these hooks 1200 s, the calls to the bridge included, and skipped
+one that ran past it: it then showed its own dialog in the terminal, and a card left up there would
+wait for an answer no hook takes. Later ones count only what their documentation lists
+(`HookBudget`): `classic.PreToolUse`, where the question and plan hooks run, keeps a 20-minute
+limit, but not while a `$.tool.call` the hook made is under way; `classic.PermissionRequest` has
+none. The question, plan and permission hooks (`hooks/expiry.ts`) never answer or refuse anything
+for the person: a card that goes back hands the call to Claude Code's own dialog, as `next(e)`.
 
-- Each poll of the bridge asks to be held only as long as the hook may still wait
-  (`GET /permission/<id>?wait=<ms>`, never past 20 s). The card goes back with 60 s of the budget
-  left (a quarter of a budget under 240 s), and in any case 1140 s after the hook began, the time
-  2.1.330 allowed whatever a budget says: a budget that counts only the hook's own time, which
-  waiting on the bridge does not use, never runs that low. Sixty seconds cover the last poll (20 s
-  at the bridge, 30 s for any call), a take-back that waits on a busy Linux, and Claude Code getting
-  the call back.
+- From `UNBOUNDED_FROM` (2.1.347, the oldest Claude Code tried below) on, which the plugin reads
+  once from `$.session.version()` as it connects, no card goes back for its time. A permission
+  request polls the bridge itself. A question or a plan polls through `mcp__cm__wait_for_view`, a
+  tool the plugin registers then (behind ToolSearch, its description saying it is Claude Manager's
+  own), so that Claude Code does not count the wait: each poll is a `$.tool.call` that carries a
+  pass made for it alone (16 random bytes, never shown to the model, used up by the call), and the
+  plugin's own `tool.call` hook answers it with that one poll, telling the view nothing. Any other
+  call, the model's included, is refused at once with nothing in it, and no poll is made. Should
+  the tool be missing (registration refused, the session's tools changed, a host refusing the
+  call), the wait goes on polling the bridge itself with the older limit, counted from then.
+- On an older Claude Code, and in a wait that fell back as above, each poll of the bridge asks to
+  be held only as long as the hook may still wait (`GET /permission/<id>?wait=<ms>`, never past
+  20 s). The card goes back with 60 s of the budget left (a quarter of a budget under 240 s), and
+  in any case 1140 s after the hook began, the time 2.1.330 allowed whatever a budget says: a budget
+  that counts only the hook's own time, which waiting on the bridge does not use, never runs that
+  low. Sixty seconds cover the last poll (20 s at the bridge, 30 s for any call), a take-back that
+  waits on a busy Linux, and Claude Code getting the call back. On any Claude Code a poll keeps the
+  same quarter of what `next.budget` has left.
 - Taking a card back is `POST /permission/<id>/cancel` with `{ "reason": "expired" }`: the bridge
   tells the app `permission_cancel` with `reason: "expired"`, and the app says the question moved
   to the computer's terminal. An answer the bridge took just before, which no poll read yet, comes
@@ -390,6 +405,14 @@ dialog, as `next(e)`: they never answer or refuse anything for the person.
   blames nobody. An answer to an expired request, or to one nobody waits for any more (which
   expires then), is never taken: the bridge says `answer_refused` with its `id` and
   `reason: "expired"`, and no `answered`.
+
+Tried on 2026-12-19 with the Linux arm64 builds of Claude Code 2.1.347 and 2.1.353 (each fresh from
+npm, in a throwaway home, against a scripted stand-in for the API), a test plugin holding each
+hook 26 minutes before it answered. On both, a permission request's hook polling over HTTP, and a
+question's hook polling through a tool its plugin registered (`$.tool.call`) or through an MCP
+server (`$.mcp.call`), went on with the answer, and the answer was used. A question's hook polling
+over HTTP itself, as this plugin does on an older Claude Code, was skipped at 1200 s (its `.catch`
+heard `timeout`), and Claude Code asked in the terminal.
 
 ### The options Claude Code suggests
 

@@ -6,6 +6,7 @@ import { I18nProvider } from 'react-aria-components';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { ariaLocale, i18n } from '@/i18n';
+import { renderErrorOptions } from '@/lib/renderErrors';
 import { hasClassicScrollbars } from '@/lib/scrollbars';
 import { dressPage } from '../dressPage';
 import type { PickerMessage } from '../protocol';
@@ -23,7 +24,7 @@ export const mountPicker: MountPicker = ({ host, onDone, onGone }) => {
   const container = document.createElement('div');
   container.className = 'desktop-picker';
   document.body.append(container);
-  const root = createRoot(container);
+  const root = createRoot(container, renderErrorOptions({ toGuiLog: false }));
   let shown: { message: PickerMessage; isOpen: boolean } | null = null;
 
   const render = () => {

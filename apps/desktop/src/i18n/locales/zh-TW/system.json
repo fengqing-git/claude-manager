@@ -100,6 +100,10 @@
         "hint": "你以公司帳號登入 Windows，所以 Claude Manager 會建立一個專屬於你的隱藏本機帳號來執行沙箱。這台電腦已經有同名的本機帳號，但不是 Claude Manager 建立的，所以不會使用它。請 IT 部門刪除名稱以 cmlinux- 開頭的本機帳號，Claude Manager 會自己重新建立需要的帳號。然後再啟動一次帳號。"
       }
     },
+    "windowsRuntimeService": {
+      "title": "Claude Manager 的執行環境服務沒有在執行",
+      "hint": "請過一會兒再試一次；還是不行，再重新開機。重新開機後仍然不行，請重新安裝 Claude Manager。"
+    },
     "proxyLink": {
       "savedTitle": "代理伺服器「{proxy}」無法使用",
       "forbidden": "裡面的「{setting}」設定不能用：它會影響這台電腦，或不經過代理節點連網。請刪掉它，再重新貼上。",

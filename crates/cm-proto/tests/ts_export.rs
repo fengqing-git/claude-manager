@@ -553,6 +553,7 @@ fn exports_typescript_bindings() {
     export::<cm_proto::PairingQr>(&config, write);
     export::<cm_proto::PairingQrText>(&config, write);
     export::<cm_proto::SetRemoteEnabled>(&config, write);
+    export::<cm_proto::SetCrossAccountConsent>(&config, write);
     export::<cm_proto::AnswerPairing>(&config, write);
     export::<cm_proto::UpdatePairedPhone>(&config, write);
     export::<cm_proto::RemovePairedPhone>(&config, write);

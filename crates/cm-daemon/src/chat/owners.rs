@@ -6,6 +6,10 @@
 //! host here ran it last, else the one whose origin log says it started it, else the first whose
 //! Linux runs, else the first (accounts in the order they were made).
 //!
+//! A phone that takes such a conversation up again prefers, among those, the accounts whose Linux
+//! runs as the Claude sign-in its record names (`session_owner`): Claude Code asks no one there
+//! whose it is.
+//!
 //! What runs a conversation the service does not: a tab on the app's own engine (the daemon
 //! knows its session once the plugin says `hello`), Claude Manager's background review of it,
 //! and, while such a tab has not said, any Claude Code its account's Linux has open.
@@ -53,6 +57,28 @@ impl Sharing {
                     .find(|account| self.up.contains(account))
             })
             .or_else(|| self.accounts.first().copied())
+    }
+
+    /// The account that takes the conversation up again: the one that runs it, else the one
+    /// [`owner`](Self::owner) picks among those `signed_in` as whom its record names, else the
+    /// one it picks among all.
+    pub(crate) fn taker(&self, known: Known, signed_in: &[InstanceId]) -> Option<InstanceId> {
+        if let Some(running) = known
+            .running
+            .filter(|account| self.accounts.contains(account))
+        {
+            return Some(running);
+        }
+        let preferred = Sharing {
+            accounts: self
+                .accounts
+                .iter()
+                .copied()
+                .filter(|account| signed_in.contains(account))
+                .collect(),
+            ..self.clone()
+        };
+        preferred.owner(known).or_else(|| self.owner(known))
     }
 }
 
@@ -237,6 +263,50 @@ mod tests {
             "the oldest"
         );
         assert_eq!(Sharing::default().owner(Known::default()), None);
+    }
+
+    #[test]
+    fn a_phone_prefers_an_account_signed_in_as_the_record_names() {
+        let sharing = Sharing {
+            accounts: vec![account(1), account(2), account(3)],
+            started_by: Some(account(1)),
+            up: vec![account(2), account(3)],
+        };
+        let ran = Known {
+            running: None,
+            last_ran: Some(account(1)),
+        };
+        assert_eq!(sharing.taker(ran, &[account(3)]), Some(account(3)));
+        assert_eq!(
+            sharing.taker(ran, &[account(2), account(3)]),
+            Some(account(2)),
+            "the first whose Linux runs"
+        );
+        let ran_up = Known {
+            running: None,
+            last_ran: Some(account(3)),
+        };
+        assert_eq!(
+            sharing.taker(ran_up, &[account(2), account(3)]),
+            Some(account(3)),
+            "the one that ran it last"
+        );
+        assert_eq!(
+            sharing.taker(ran, &[]),
+            sharing.owner(ran),
+            "none signed in so: as listed"
+        );
+        assert_eq!(
+            sharing.taker(ran, &[account(9)]),
+            Some(account(1)),
+            "only an account that sees it"
+        );
+        let running = Known {
+            running: Some(account(2)),
+            last_ran: None,
+        };
+        assert_eq!(sharing.taker(running, &[account(3)]), Some(account(2)));
+        assert_eq!(Sharing::default().taker(ran, &[account(1)]), None);
     }
 
     #[test]

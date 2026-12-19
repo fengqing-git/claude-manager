@@ -1,10 +1,12 @@
 //! Taking a task's worktree away, the quick way through a shared folder: its files set aside,
-//! looked at once more, git's own record removed, the files deleted by a process of its own.
+//! looked at once more, git's own record removed, the files deleted on this computer in the
+//! background (`team::clearing`).
 //! Whatever is not committed is committed first and its branch stays.
 
 use std::path::Path;
 
 use super::gone::is_gone;
+use super::leftovers::Leftovers;
 use super::place::task_place;
 use super::{
     Cleaned, GoalGit, Keeping, LinuxRepos, Site, TaskGit, guest, is_our_branch, is_ours, plain,
@@ -34,22 +36,25 @@ impl LinuxRepos {
         let site = self.site(&goal).await?;
         let lock = self.lock(&goal.id);
         let _held = lock.lock().await;
-        self.clean_task(&site, &task, keeping, None).await
+        self.clean_task(&site, &task, keeping, None, None).await
     }
 
     /// The caller holds the goal's lock. `merged_into`: the branch that has its work, checked
-    /// again before its own branch goes.
+    /// again before its own branch goes. `left`: what committing the worktree's leftovers found
+    /// in the merge that took its work in, if it did.
     pub(super) async fn clean_task(
         &self,
         site: &Site<'_>,
         task: &TaskGit,
         keeping: Keeping,
         merged_into: Option<&str>,
+        left: Option<Leftovers>,
     ) -> Result<Cleaned, String> {
         // Whoever places the task waits.
         let lock = self.lock(&task.id);
         let _held = lock.lock().await;
-        self.clean_held(site, task, keeping, merged_into).await
+        self.clean_found(site, task, keeping, merged_into, left)
+            .await
     }
 
     /// Like [`Self::clean_task`]; the caller holds the task's lock too.
@@ -60,6 +65,18 @@ impl LinuxRepos {
         keeping: Keeping,
         merged_into: Option<&str>,
     ) -> Result<Cleaned, String> {
+        self.clean_found(site, task, keeping, merged_into, None)
+            .await
+    }
+
+    async fn clean_found(
+        &self,
+        site: &Site<'_>,
+        task: &TaskGit,
+        keeping: Keeping,
+        merged_into: Option<&str>,
+        left: Option<Leftovers>,
+    ) -> Result<Cleaned, String> {
         let (worktree, branch) = task_place(&site.repository, task);
         let mut kept = None;
         match self.listed(site, &worktree).await? {
@@ -68,9 +85,22 @@ impl LinuxRepos {
                 return Ok(Cleaned::kept(LOCKED.into()));
             }
             Some(_) => {
-                let left = self
-                    .commit_leftovers(site, &worktree, task, &branch)
-                    .await?;
+                let left = match left {
+                    // Committed moments ago by the merge, the task stopped: its commits are in
+                    // the branch merged into. Its HEAD is asked again; whatever was written
+                    // since is seen once its files are set aside (`remove_worktree`).
+                    Some(left) => {
+                        self.on_its_branch(site, &worktree, &branch).await?;
+                        Leftovers {
+                            is_committed: false,
+                            ..left
+                        }
+                    }
+                    None => {
+                        self.commit_leftovers(site, &worktree, task, &branch)
+                            .await?
+                    }
+                };
                 let only_here = match left.shown() {
                     Some(shown) => Some(shown),
                     None => self.secrets_only_here(site, &worktree).await?,
@@ -198,7 +228,7 @@ impl LinuxRepos {
         if git.has_submodules(repository, &place).await? {
             git.remove_whole(repository, &place, &aside_place, &guest(repository)?)
                 .await?;
-            git.clear_away(repository, &aside_place).await;
+            self.team.clear_away(&git, repository, &aside.path).await;
             return Ok(());
         }
         let is_aside = git.set_aside(repository, &place, &aside_place).await;
@@ -229,7 +259,7 @@ impl LinuxRepos {
         match problem {
             None => {
                 if is_aside {
-                    git.clear_away(repository, &aside_place).await;
+                    self.team.clear_away(&git, repository, &aside.path).await;
                 }
                 Ok(())
             }

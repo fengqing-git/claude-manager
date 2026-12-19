@@ -25,7 +25,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 pub(crate) use self::engines::read as read_sign_ins;
-pub use self::engines::{EnginePlace, EngineStanding, Engines, PlaceSignIn, SignIns};
+pub use self::engines::{
+    EnginePlace, EngineStanding, Engines, PlaceSignIn, SignInOrganization, SignIns,
+};
 pub use self::identity::CliLogin;
 pub(crate) use self::identity::effective;
 use crate::error::Result;

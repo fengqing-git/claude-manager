@@ -4,7 +4,8 @@
 //! `resume.rs`), and its first message goes in as a new conversation's does.
 //!
 //! - Under the account it belongs to (`owners.rs`), whichever account the phone named, as long
-//!   as that account sees it here too.
+//!   as that account sees it here too; one whose Linux runs as the Claude sign-in its record
+//!   names comes first, so that Claude Code asks nobody whose it is (`session_owner`).
 //! - In the folder it ran in, which must still be one its account may start in (`chat.start`'s
 //!   check); a worktree that is gone gives way to its repository, as [繼續] goes back.
 //! - In the mode and with the model it last ran with; the phone's switches decide whether the
@@ -23,6 +24,7 @@ use super::owners::Sharing;
 use super::resume::Kept;
 use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
 use super::service::{ChatService, Found, Live};
+use super::session_owner::Taker;
 use super::start::FirstMessage;
 use super::viewers::Viewer;
 use crate::chat_host::Host;
@@ -155,7 +157,7 @@ impl ChatService {
             return Err(super::service::in_use());
         }
         let plan = self
-            .plan(&asked, ended.as_ref())
+            .plan_as(&asked, ended.as_ref(), true)
             .await
             .map_err(Block::refusal)?;
         let mode = mode_for(plan.last.mode);
@@ -239,6 +241,17 @@ impl ChatService {
         chat: &ChatRef,
         ended: Option<&Arc<Live>>,
     ) -> Result<Plan, Block> {
+        self.plan_as(chat, ended, false).await
+    }
+
+    /// As [`plan`](Self::plan); `by_sign_in` prefers the accounts whose Linux runs as the Claude
+    /// sign-in the record names, as Claude Code asks none of them whose it is.
+    async fn plan_as(
+        &self,
+        chat: &ChatRef,
+        ended: Option<&Arc<Live>>,
+        by_sign_in: bool,
+    ) -> Result<Plan, Block> {
         if let Some(live) = ended {
             let status = live.runner.status().borrow().clone();
             let kept = Kept::of(Arc::clone(&live.host)).await;
@@ -282,7 +295,9 @@ impl ChatService {
             .await
             .map_err(|_| Block::NoRecord)?;
         let anywhere = self.kept_anywhere(&chat.session).await;
-        let owner = self.owner(chat, &sharing, anywhere.as_ref()).await?;
+        let owner = self
+            .owner(chat, &sharing, anywhere.as_ref(), by_sign_in)
+            .await?;
         let kept = anywhere.filter(|kept| kept.host().instance == owner);
         let (cwd, place) = match &kept {
             Some(kept) => (kept.host().cwd.clone(), None),
@@ -310,12 +325,14 @@ impl ChatService {
     }
 
     /// The account `chat` belongs to, as the list says, when the account it was asked under
-    /// sees it too: in a record here, or in what a host of that account kept.
+    /// sees it too: in a record here, or in what a host of that account kept. `by_sign_in`
+    /// prefers those signed in as its record names ([`Sharing::taker`]).
     async fn owner(
         &self,
         chat: &ChatRef,
         sharing: &Sharing,
         kept: Option<&Kept>,
+        by_sign_in: bool,
     ) -> Result<cm_model::InstanceId, Block> {
         let kept_by = kept.map(|kept| chat_id(kept.host().instance));
         if !sharing.accounts.contains(&chat.instance) && kept_by != Some(chat.instance) {
@@ -325,7 +342,42 @@ impl ChatService {
             return Ok(model_id(chat.instance));
         }
         let known = self.known(&chat.session).await;
-        sharing.owner(known).map(model_id).ok_or(Block::NoRecord)
+        let signed_in = if by_sign_in && known.running.is_none() {
+            self.signed_in_as_owner(&chat.session, sharing).await
+        } else {
+            Vec::new()
+        };
+        sharing
+            .taker(known, &signed_in)
+            .map(model_id)
+            .ok_or(Block::NoRecord)
+    }
+
+    /// Those of `sharing`'s accounts whose Linux runs that run as the Claude sign-in `session`'s
+    /// record names, with the engine each would take it up with.
+    async fn signed_in_as_owner(
+        &self,
+        session: &str,
+        sharing: &Sharing,
+    ) -> Vec<cm_proto::chat::InstanceId> {
+        let mut takers = Vec::new();
+        for account in &sharing.accounts {
+            if !sharing.up.contains(account) {
+                continue;
+            }
+            let account = model_id(*account);
+            takers.push(Taker {
+                account,
+                choice: self.engine_of(account, session).await,
+                last: self.last_engine_of(account, session).await,
+            });
+        }
+        if takers.is_empty() {
+            return Vec::new();
+        }
+        let archive = &self.surroundings.archive;
+        let found = archive.signed_in_as_owner(session, &takers).await;
+        found.into_iter().map(chat_id).collect()
     }
 
     /// The folder to start in for `owner`, checked as `chat.start` checks one; a worktree that

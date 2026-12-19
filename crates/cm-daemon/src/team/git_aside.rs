@@ -66,10 +66,32 @@ impl Git<'_> {
         }
     }
 
-    /// Deletes `aside` in a process of its own that outlives this command. A folder set aside
-    /// that keeps its name meanwhile is marked as being deleted first, so its files never go
-    /// back; unmarked, it is left as it is.
-    pub(crate) async fn clear_away(&self, repository: &Path, aside: &str) {
+    /// Marks `aside` as being deleted, renamed or marked inside (see `CLEAR_AWAY`), for this
+    /// computer to delete: the name it has now; `None` when there is no such folder, or it
+    /// could not be marked and is left as it is.
+    pub(crate) async fn mark_gone(&self, repository: &Path, aside: &str) -> Option<String> {
+        let argv = ["sh", "-c", CLEAR_AWAY, "sh", aside, "mark"];
+        match self.exec(repository, &argv).await {
+            Ok(ran) if ran.code == Some(0) => {
+                let name = ran.stdout.lines().next().unwrap_or_default();
+                (!name.is_empty()).then(|| name.to_owned())
+            }
+            Ok(ran) => {
+                let problem = super::failed("marking files set aside as deleted", &ran);
+                tracing::warn!(%problem, "files set aside were left as they are");
+                None
+            }
+            Err(_) => {
+                tracing::warn!("a removed worktree's files were left to delete later");
+                None
+            }
+        }
+    }
+
+    /// Deletes `aside` in Linux, in a process of its own that outlives this command: for what
+    /// this computer cannot reach. A folder set aside that keeps its name meanwhile is marked
+    /// as being deleted first, so its files never go back; unmarked, it is left as it is.
+    pub(crate) async fn clear_in_linux(&self, repository: &Path, aside: &str) {
         let argv = ["sh", "-c", CLEAR_AWAY, "sh", aside];
         match self.exec(repository, &argv).await {
             Ok(ran) if ran.code == Some(0) => {}
@@ -164,12 +186,13 @@ exit 2"#;
 /// `$1` is the folder to delete. A folder set aside takes another name first, so that a
 /// worktree made again at its place is not given what is left of it; when renaming fails (a
 /// program on Windows holds a file in it), it is tried again, then marked inside
-/// (`.cm-task-gone.<random>`, see `PUT_BACK`) instead, and exits 1 when even that fails. The
-/// deleting goes on in a process of its own, `setsid` (Linux) keeping it alive once the
-/// command's session ends (checked on a real Linux); the mark goes last, and only once nothing
-/// else is left.
+/// (`.cm-task-gone.<random>`, see `PUT_BACK`) instead, and exits 1 when even that fails. With
+/// `$2` `mark`, that is all: it prints the folder's name then, for this computer to delete it
+/// (`team::clearing`). Otherwise the deleting goes on in a process of its own, `setsid` (Linux)
+/// keeping it alive once the command's session ends (checked on a real Linux); the mark goes
+/// last, and only once nothing else is left.
 const CLEAR_AWAY: &str = r#"# cm-aside clear
-aside=$1 name=${1##*/} mark=
+aside=$1 how=$2 name=${1##*/} mark=
 [ -d "$aside" ] && [ ! -L "$aside" ] || exit 0
 case "$name" in .cm-task-aside.*)
   gone=${aside%/*}/.cm-task-gone.${name#.cm-task-aside.}
@@ -189,6 +212,10 @@ case "$name" in .cm-task-aside.*)
     true >"$aside/$mark" || exit 1
   fi ;;
 esac
+if [ "$how" = mark ]; then
+  printf '%s\n' "${aside##*/}"
+  exit 0
+fi
 delete='aside=$1 mark=$2 name=${1##*/}
 cd -P -- "${aside%/*}" || exit 0
 n=0

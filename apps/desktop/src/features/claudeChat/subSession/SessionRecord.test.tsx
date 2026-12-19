@@ -106,7 +106,7 @@ describe('the line a start card leaves', () => {
     newer.unmount();
     const full = draw(parent, answered({ refusal: 'chatLimit', limit: 32 }, true));
     expect(await screen.findByText(/無法開始子對話/)).toHaveTextContent(
-      '保留的對話已達上限：最多 32 個，已經結束但分頁還開著的也算在內。關掉幾個不再需要的分頁，就能開新的。',
+      '同時進行的對話已達上限：最多 32 個，已經結束的不算在內。關掉幾個不再需要、還在進行的對話分頁，就能開新的。',
     );
     full.unmount();
     draw(parent, answered({}, false));

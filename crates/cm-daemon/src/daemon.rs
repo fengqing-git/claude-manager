@@ -52,6 +52,9 @@ pub(crate) struct Daemon {
     pub(crate) crew: Arc<crate::crew::Crew>,
     /// Its goals' conversations, once the daemon is up.
     pub(crate) crew_leads: std::sync::OnceLock<Arc<crate::crew::lead::Leads>>,
+    /// Whose conversations the person agreed may go on under another sign-in of their
+    /// organization (`chat::session_owner`); unset, nobody's.
+    pub(crate) session_consent: std::sync::OnceLock<Arc<dyn crate::chat::session_owner::Consent>>,
     /// Chat tabs whose programs the daemon keeps running for the app.
     pub(crate) chat_hosts: Arc<crate::chat_host::ChatHosts>,
     /// The member's phones, through the relay server.
@@ -362,6 +365,7 @@ impl Daemon {
             team,
             crew,
             crew_leads: std::sync::OnceLock::new(),
+            session_consent: std::sync::OnceLock::new(),
             chat_hosts,
             remote,
             remote_accounts,

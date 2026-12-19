@@ -1,6 +1,7 @@
 // What a conversation row's menu does beyond the tab itself: taking an ended conversation up
 // again, duplicating one into a new conversation, and forgetting what the app kept of one that
 // was deleted.
+import { restoreDraft, takeDraft } from '@/features/claudeChat/draft/draftStore';
 import { engineOption } from '@/features/claudeChat/engine/engineControl';
 import { useHistoryStore } from '@/features/claudeChat/history/historyStore';
 import { forgetSessionLinks } from '@/features/claudeChat/subSession/subSessionStore';
@@ -24,7 +25,10 @@ function rootSpan(id: string): { root: string; end: string } | null {
   return { root: root.id, end: descendantsOf(list, root.id).at(-1)?.id ?? root.id };
 }
 
-/** Starts an ended conversation again in a new tab where this one was, and closes this one. */
+/**
+ * Starts an ended conversation again in a new tab where this one was, and closes this one. What
+ * was left unsent in its box goes along, previews and all.
+ */
 export function resumeConversation(tabId: string, session: string): string | null {
   const store = useTerminalStore.getState();
   const tab = store.tabs[tabId];
@@ -38,6 +42,7 @@ export function resumeConversation(tabId: string, session: string): string | nul
     ...(tab.mode ? { mode: tab.mode } : {}),
     ...engineOption(tabId),
   });
+  restoreDraft(id, takeDraft(tabId));
   closeTab(tabId);
   requestTerminalFocus(id, origin);
   return id;

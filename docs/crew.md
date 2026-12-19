@@ -65,7 +65,7 @@
 | `org_settings` | 組織要求的遠端受管設定載入不了；App 說多半是網路、代理或登入的問題，給換人或處理好再繼續 |
 | `context_full` | 對話太長 |
 | `disk_full` | 磁碟滿了 |
-| `open_files` | git 或 agent 說 `Too many open files`／`EMFILE`：這個帳號的 Linux 在共用資料夾同時開著的檔案到了上限（Mac 上是 helper 給每個帳號的那份，見 `docs/vm.md`〈共用資料夾〉）。停下的詳情第一行寫給駕駛員：清掉已關閉任務的 worktree（專案設定的「工作樹」）或少同時跑幾個任務，再傳話讓它接著做；App 說同樣的話，按「繼續」接著做。第二期以前的手機看不到這個原因 |
+| `open_files` | git 或 agent 說 `Too many open files`／`EMFILE`：這個帳號的 Linux 在共用資料夾同時開著的檔案到了上限（Mac 上是 helper 給每個帳號的那份，見 `docs/vm.md`〈共用資料夾〉）。佔著它們的是這個帳號同時在跑的任務開著的資料夾，已關閉任務的 worktree 放著本身不佔（2026-12-19 查到；以前的說法先叫人清掉它們）。停下的詳情第一行寫給駕駛員：在這個帳號少同時跑幾個任務，再傳話讓它接著做；App 說同樣的話，按「繼續」接著做。第二期以前的手機看不到這個原因 |
 | `signed_out` | 登入失效 |
 | `network` | 連線問題，暫時性重試用完之後 |
 
@@ -105,6 +105,7 @@
 
 - **誰接**：上次跑它的駕駛員；沒跑過就是使用者指定的卡，再來照卡片順序。不能接的原因：卡被暫停、帳號不在、登入失效、休息中、起不來、資料夾給不了、名額滿。名額以專案＋卡片計，選到就佔住。接手前先把目標的資料夾分享給它（只限專案還有的資料夾，規則見〈資料夾〉）。都不能接就 `waiting`，說出原因、等誰、到什麼時候、（原因本身說不清時）一句說明。
 - **怎麼接**：新目標用程式先產生的 session id 開始並送出第一句話；之後一律 `--resume`。換帳號時，兩邊都開啟對話同步、而且記錄在這台電腦上，才接續同一段；否則從一段摘要開新對話（`contextLost`），舊的仍屬於這個目標。
+- **記錄屬於哪個登入**（`chat/session_owner.rs`）：Claude Code 在記錄裡寫下它用哪個 claude.ai 帳號與組織（`session-owner` 行），用別的登入接續時會問「這段對話屬於另一個帳號」，沒人在場就停在那裡。所以接續前比對記錄寫的與新駕駛員的 Claude Code 會用的登入（Linux 裡那個位置存的 `oauthAccount`；換帳號時 Linux 沒開就先開）：同一個登入、或記錄沒寫（API key、自訂閘道）就照常接續；不同就從摘要開新對話；同一個組織而使用者同意過的，照常接續，由同意那邊替使用者回答（`Consent`，還沒接上前一律算沒同意）。記錄或登入讀不出來時，換帳號的開新對話，同一個帳號的照常接續。說歷史不給別的登入看、或來自別的組織的行也算不同。記錄只讀不改。
 - **Code Mode**（帳號的啟動選項）：Claude Code 2.1.333 實測，在 Code Mode 開始的對話只能在開著時接續，沒開就拒絕並結束；沒用 Code Mode 開始的，開著也照常接續。所以記下這段對話是怎麼開始的（`<goal>.started`），換帳號或改了選項後接續時用對話自己的變數帶過去（`crew/lead/code_mode.rs`）。不知道的照帳號的選項，被拒絕或 Claude Code 問要不要開（沒人在場）就反過來再試一次；兩種都不行才算這個駕駛員不能接，原因是 Claude Code 自己的話，15 分鐘後再試，使用者打開目標就立刻再試。
 - **換人**：用量上限、登入失效、卡片被移除或暫停才換（後兩者等這一輪結束），另有下面的計畫換手。帳號停止、daemon 停止、程式自己結束都不換，目標閒著等原來的駕駛員。Claude Code 起不來、信任提示答不了：等到有人打開才再試。
 - **紀錄太大**（`chat/record_size.rs`、`crew/lead/record.rs`、`crew/lead/live/anew.rs`）：Claude Code 接續時要讀整份紀錄，長到幾 GB 就在時限內準備不好，重試也一樣（v0.1.57 的回報：3.6 GB）。
@@ -297,7 +298,7 @@
 
 - `Engine` 介面（`crew/engine/`）：`start`／`resume`，輸入 `Message`／`Interrupt`／`PauseSoon`／`Stop`，輸出對話 id、逐字稿項目、送達、活動、回合結束，以及為什麼結束。
 - 帳號成員：聊天引擎的一段對話（同駕駛員），在任務的 worktree；App 用 `chat.watch` 與終端機看，使用者隨時能打字。Code Mode 同駕駛員的規則，但怎麼開始的不存檔：照帳號的選項開始，被拒絕（或問要不要開）就起不來一次，下一次（10 秒後）反過來，之後都照那樣。
-- 帳號成員接續前也量紀錄（量法同駕駛員）：超過 1 GB 不啟動程式，直接在新對話接著做，第一則訊息帶已做的內容（和重開對話同一份摘要）。只在接續前量；本機 CLI agent 與 Codex 成員不量。
+- 帳號成員接續前也量紀錄（量法同駕駛員）：超過 1 GB 不啟動程式，直接在新對話接著做，第一則訊息帶已做的內容（和重開對話同一份摘要）。只在接續前量；本機 CLI agent 與 Codex 成員不量。記錄寫的登入不是這個帳號現在的登入時也一樣開新對話（判斷同駕駛員的〈記錄屬於哪個登入〉）。
 - 帳號成員連兩次「沒有準備好」：下一次開新對話（任務歷史記一行）；第三次仍不行照舊 `stopped`（`cannot_start`）。
 - Codex：`codex app-server`（`thread/start`、`turn/start`、`turn/steer`、`turn/interrupt`、`serviceTier`）；握手失敗退回 `codex exec --json`。
   - 每一輪（`turn/start`）都送 `approvalPolicy: "never"` 與 `sandboxPolicy: {type: "dangerFullAccess"}`，Codex 拒絕這兩個欄位時改回不送。讀回 `thread/start`／`thread/resume` 的回答與 `thread/settings/updated`：是 `workspaceWrite` 或 `readOnly` 就把任務標「受限」（`isRestricted`），並在給成員的訊息後附一次「不要 commit，修改留在 worktree，回報時說明」。

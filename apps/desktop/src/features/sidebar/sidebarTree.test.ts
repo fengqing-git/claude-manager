@@ -133,6 +133,30 @@ describe('the sidebar tree', () => {
     expect(keys(tree.projects[0]?.roots ?? [])).toEqual(['tab:b', id(1)]);
   });
 
+  it('keeps its order when that order is written back to two ended tabs of one conversation', () => {
+    const tabs = new Map(
+      ['b', 'other', 'a'].map((name) => [
+        name,
+        {
+          tab: tab(name, { phase: name === 'other' ? 'ready' : 'exited' }),
+          session: name === 'other' ? id(2) : id(1),
+        },
+      ]),
+    );
+    const inOrder = (names: readonly string[]) =>
+      build({
+        tabs: names.flatMap((name) => tabs.get(name) ?? []),
+        conversations: [conversation(1), conversation(2)],
+        projects: [project(APP, 1)],
+      });
+    const first = tabsInOrder(inOrder(['b', 'other', 'a']));
+    const again = inOrder(first);
+    expect(tabsInOrder(again)).toEqual(first);
+    const held = again.byKey.get(id(1));
+    expect(held?.kind === 'conversation' && held.tab?.id).toBe('a');
+    expect(tabsInOrder(inOrder(['a', 'other', 'b']))).toEqual(first);
+  });
+
   it('nests sub-sessions by the app’s links, its own winning over the daemon’s, at any depth', () => {
     const tree = build({
       conversations: [

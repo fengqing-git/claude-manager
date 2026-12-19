@@ -5,6 +5,7 @@ use std::path::Path;
 
 use cm_proto::CrewWorkspace;
 
+use super::leftovers::Leftovers;
 use super::place::task_place;
 use super::{Cleaned, GoalGit, GoalPlaced, Keeping, LinuxRepos, Merged, Site, TaskGit};
 use crate::team::integration::commands::Merged as Tree;
@@ -25,12 +26,16 @@ impl LinuxRepos {
         let placed = self.goal_branch(&site, &goal).await?;
         let worktree = self.goal_worktree(&site, &goal.id, &placed).await?;
         let (task_worktree, branch) = task_place(&site.repository, &task);
-        if self.is_listed(&site, &task_worktree).await? {
+        let left = if self.is_listed(&site, &task_worktree).await? {
             let lock = self.lock(&task.id);
             let _task_held = lock.lock().await;
-            self.commit_leftovers(&site, &task_worktree, &task, &branch)
+            let left = self
+                .commit_leftovers(&site, &task_worktree, &task, &branch)
                 .await?;
-        }
+            Some(left)
+        } else {
+            None
+        };
         let goal_branch = placed.branch.as_deref().unwrap_or_default();
         let files = self.sync(&site, &placed, &worktree).await?;
         if !files.is_empty() {
@@ -47,7 +52,7 @@ impl LinuxRepos {
             .await?
             .ok_or("the goal's branch is gone")?;
         if repo.is_ancestor(&tip, &head).await? {
-            let cleaned = self.clean_after(&site, &task, goal_branch).await;
+            let cleaned = self.clean_merged(&site, &task, goal_branch, left).await;
             return Ok(Merged::Nothing(cleaned));
         }
         if let Tree::Conflict(listed) = repo.merge_tree(&head, &tip).await? {
@@ -70,7 +75,7 @@ impl LinuxRepos {
         let cleaned = if goal.keeps_merged {
             Cleaned::kept(KEPT_MERGED.to_owned())
         } else {
-            self.clean_after(&site, &task, goal_branch).await
+            self.clean_merged(&site, &task, goal_branch, left).await
         };
         Ok(Merged::Done { commit, cleaned })
     }
@@ -100,7 +105,19 @@ impl LinuxRepos {
         task: &TaskGit,
         goal_branch: &str,
     ) -> Cleaned {
-        self.clean_task(site, task, Keeping::Nothing, Some(goal_branch))
+        self.clean_merged(site, task, goal_branch, None).await
+    }
+
+    /// Like [`Self::clean_after`]; `left`: what committing the worktree's leftovers found in
+    /// this merge, if it did.
+    async fn clean_merged(
+        &self,
+        site: &Site<'_>,
+        task: &TaskGit,
+        goal_branch: &str,
+        left: Option<Leftovers>,
+    ) -> Cleaned {
+        self.clean_task(site, task, Keeping::Nothing, Some(goal_branch), left)
             .await
             .unwrap_or_else(|problem| {
                 tracing::warn!(task = task.id, "could not clean up a merged task");

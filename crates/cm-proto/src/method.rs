@@ -79,6 +79,7 @@ use crate::crew_tasks::{
     CrewTaskPage, CrewTaskTarget, CrewTasksQuery, MergeCrewTasks, MoveCrewTask, SendCrewTask,
 };
 use crate::crew_waits::{CrewWatch, CrewWatchTarget};
+use crate::cross_account::SetCrossAccountConsent;
 use crate::desktop_app::{DesktopAppOpened, OpenDesktopApp};
 use crate::developer::{
     ApplyAsDeveloper, CreatedDeveloperKey, DevToolAnswer, DevToolCall, DeveloperApplicationState,
@@ -673,6 +674,12 @@ methods! {
     /// Changes only the fields given and answers with all preferences; `prefs.changed` follows.
     "prefs.update" => PrefsUpdate(PreferencesPatch) -> Preferences,
         plugin(Settings, Write, "prefs.update");
+    /// Agrees, or stops agreeing, that between accounts of one organization the app copies a
+    /// conversation another of them started to the one going on with it, instead of leaving
+    /// Claude Code's question to the person (`crossAccountConsents`, `docs/cross-account.md`).
+    /// Only the app's windows call it. Answers with all preferences; `prefs.changed` follows.
+    "crossAccount.setConsent" => CrossAccountSetConsent(SetCrossAccountConsent) -> Preferences,
+        never;
     /// Starts sending a picture for the wallpaper, too large for one frame; `avatar_invalid`
     /// when it is empty or larger than `MAX_WALLPAPER_INPUT_BYTES`.
     "wallpaper.beginUpload" => WallpaperBeginUpload(BeginWallpaperUpload) -> WallpaperUpload,

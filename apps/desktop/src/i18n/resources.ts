@@ -9,6 +9,7 @@ import enCrewLive from './locales/en/crewLive.json';
 import enCrewPanels from './locales/en/crewPanels.json';
 import enCrewRail from './locales/en/crewRail.json';
 import enCrewTask from './locales/en/crewTask.json';
+import enCrossAccount from './locales/en/crossAccount.json';
 import enDesktopApp from './locales/en/desktopApp.json';
 import enDesktopPicker from './locales/en/desktopPicker.json';
 import enDeveloper from './locales/en/developer.json';
@@ -47,6 +48,7 @@ import jaCrewLive from './locales/ja/crewLive.json';
 import jaCrewPanels from './locales/ja/crewPanels.json';
 import jaCrewRail from './locales/ja/crewRail.json';
 import jaCrewTask from './locales/ja/crewTask.json';
+import jaCrossAccount from './locales/ja/crossAccount.json';
 import jaDesktopApp from './locales/ja/desktopApp.json';
 import jaDesktopPicker from './locales/ja/desktopPicker.json';
 import jaDeveloper from './locales/ja/developer.json';
@@ -85,6 +87,7 @@ import zhCNCrewLive from './locales/zh-CN/crewLive.json';
 import zhCNCrewPanels from './locales/zh-CN/crewPanels.json';
 import zhCNCrewRail from './locales/zh-CN/crewRail.json';
 import zhCNCrewTask from './locales/zh-CN/crewTask.json';
+import zhCNCrossAccount from './locales/zh-CN/crossAccount.json';
 import zhCNDesktopApp from './locales/zh-CN/desktopApp.json';
 import zhCNDesktopPicker from './locales/zh-CN/desktopPicker.json';
 import zhCNDeveloper from './locales/zh-CN/developer.json';
@@ -123,6 +126,7 @@ import zhTWCrewLive from './locales/zh-TW/crewLive.json';
 import zhTWCrewPanels from './locales/zh-TW/crewPanels.json';
 import zhTWCrewRail from './locales/zh-TW/crewRail.json';
 import zhTWCrewTask from './locales/zh-TW/crewTask.json';
+import zhTWCrossAccount from './locales/zh-TW/crossAccount.json';
 import zhTWDesktopApp from './locales/zh-TW/desktopApp.json';
 import zhTWDesktopPicker from './locales/zh-TW/desktopPicker.json';
 import zhTWDeveloper from './locales/zh-TW/developer.json';
@@ -192,6 +196,7 @@ const zhTW = {
   ...zhTWDeveloper,
   ...zhTWDevTools,
   ...zhTWVoice,
+  ...zhTWCrossAccount,
 };
 
 const zhCN: typeof zhTW = {
@@ -233,6 +238,7 @@ const zhCN: typeof zhTW = {
   ...zhCNDeveloper,
   ...zhCNDevTools,
   ...zhCNVoice,
+  ...zhCNCrossAccount,
 };
 
 const ja: typeof zhTW = {
@@ -274,6 +280,7 @@ const ja: typeof zhTW = {
   ...jaDeveloper,
   ...jaDevTools,
   ...jaVoice,
+  ...jaCrossAccount,
 };
 
 const en: typeof zhTW = {
@@ -315,6 +322,7 @@ const en: typeof zhTW = {
   ...enDeveloper,
   ...enDevTools,
   ...enVoice,
+  ...enCrossAccount,
 };
 
 export const resources = {

@@ -39,7 +39,7 @@ words! {
         Network,
         SignedOut,
         /// `crew3`: its account's Linux has as many files open in shared folders at once as it
-        /// may; cleaning up closed tasks' worktrees or running fewer tasks at once helps.
+        /// may; running fewer tasks there at once helps.
         OpenFiles,
     }
 }

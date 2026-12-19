@@ -98,6 +98,17 @@
     "restore": "Restore Down",
     "close": "Close"
   },
+  "renderError": {
+    "pageTitle": "This page ran into a problem",
+    "pageBody": "This part couldn’t be shown. Try again, or reload the window.",
+    "windowTitle": "Claude Manager ran into a problem",
+    "windowBody": "The window couldn’t be shown. Try again, or reload it; if this keeps happening, copy the error details and include them when you report the problem.",
+    "reload": "Reload",
+    "reloadEndsTerminals": "Reloading ends the terminals open in this window and stops any commands running in them.",
+    "retry": "Try again",
+    "copy": "Copy error details",
+    "details": "Error details"
+  },
   "status": {
     "running": "Running",
     "starting": "Starting",
