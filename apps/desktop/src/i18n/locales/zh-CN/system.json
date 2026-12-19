@@ -100,6 +100,10 @@
         "hint": "你使用工作账号登录 Windows，所以 Claude Manager 会为你创建一个专用的隐藏本地账号来运行沙箱。这台电脑上已有同名的本地账号，但不是 Claude Manager 创建的，所以不会使用它。请 IT 部门删除名称以 cmlinux- 开头的本地账号，Claude Manager 会自动重新创建需要的账号。然后再启动一次账号。"
       }
     },
+    "windowsRuntimeService": {
+      "title": "Claude Manager 的运行环境服务没有在运行",
+      "hint": "请过一会儿再试一次；还是不行，再重启这台电脑。重启后仍然不行，请重新安装 Claude Manager。"
+    },
     "proxyLink": {
       "savedTitle": "代理服务器“{proxy}”无法使用",
       "forbidden": "其中的“{setting}”设置不能用：它会影响这台电脑，或不经过代理节点联网。请删掉它，再重新粘贴。",

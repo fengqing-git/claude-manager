@@ -24,6 +24,7 @@ import { copyRefusal } from './copyRestriction';
 import { crewOf } from './crew';
 import { MockAgents } from './crew/agents';
 import { leadChatsOf } from './crew/leadChats';
+import { addSampleOrganizations } from './crossAccount';
 import { MockDeliveries } from './deliveries';
 import { desktopAppModeFromUrl, MockDesktopApp } from './desktopApp';
 import { devModeFromUrl, MockDeveloper } from './developer';
@@ -161,9 +162,11 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     live: options.live ?? true,
     latency: options.latency ?? 140,
     sampleConversations: options.sampleConversations ?? options.live ?? true,
+    sampleOrganizations: options.sampleOrganizations ?? options.live ?? true,
     phoneChat: options.phoneChat ?? phoneChatFromUrl(),
     pluginChat: options.pluginChat ?? pluginChatFromUrl(),
   });
+  if (runtime.options.sampleOrganizations) addSampleOrganizations(runtime.state);
   const traffic = new MockTraffic(runtime);
   const lifecycle = new Lifecycle(runtime, traffic);
   const auth = new MockAuth(runtime, lifecycle, createAuthState());

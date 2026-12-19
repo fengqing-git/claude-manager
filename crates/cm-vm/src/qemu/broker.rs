@@ -92,9 +92,15 @@ impl Broker {
                 .filter(|profile| profile.presentation.is_some())
                 .map(|profile| profile.cpu.brand.chars().take(48).collect()),
         };
-        let mut connection = Connection::connect(&release)
-            .await
-            .map_err(VmError::io("connecting to privileged runtime service"))?;
+        let mut connection = super::runtime_connect::connect(
+            || Connection::connect(&release),
+            || async {
+                tokio::task::spawn_blocking(cm_runtime_service::windows::start_service)
+                    .await
+                    .map_err(io::Error::other)?
+            },
+        )
+        .await?;
         let (lease, pid) = match connection
             .start_linux(configuration)
             .await

@@ -116,6 +116,8 @@ impl Runner {
             }
             self.read_lines(role.next).await;
             if role.state.is_over() && !self.is_bridge_told {
+                // Every line it wrote was read: the host keeps none of them in memory past it.
+                self.host.tap.forget_lines(role.generation);
                 if self.break_off(Breakage::BridgeEnded) {
                     return;
                 }

@@ -1,0 +1,46 @@
+{
+  "crossAccount": {
+    "settings": {
+      "lead": "在同一个组织的账号之间接续对话时，Claude Code 会问要不要把对话复制到现在的账号。开关打开后，App 会替你选择“复制并继续”。",
+      "switch": "替我选择“复制并继续”",
+      "switchLabel": "{name}：替我选择“复制并继续”",
+      "agreedOn": "已于 {date} 同意",
+      "unnamed": "未命名的组织",
+      "single": {
+        "title": "只有一个账号的组织",
+        "note": "组织里至少有两个账号时才用得到。"
+      },
+      "empty": {
+        "title": "还没有组织信息",
+        "description": "账号用过 Claude Code 之后，这里会列出它所在的组织。"
+      },
+      "confirm": {
+        "title": "让 App 替你复制对话？",
+        "body": "从现在起，在“{name}”的账号之间接续对话时，App 会替你选择“复制并继续”。",
+        "copies": "整段对话（包括 Claude 读过的文件）会复制到接着用的账号，这个组织的管理员可能看得到。",
+        "turnOff": "随时可以在这里关掉。",
+        "agree": "同意"
+      }
+    },
+    "notice": {
+      "title": "这段对话属于另一个账号",
+      "notAgreed": "这段对话是 {startedAs} 开的，现在登录的是 {signedInAs}。两个账号在同一个组织，你还没同意让 App 替你复制。",
+      "otherOrganization": "这段对话是 {startedAs} 开的，现在登录的是 {signedInAs}。两个账号不在同一个组织，App 不会替你选。",
+      "stopped": "App 替你选的时候画面和预期不一样，已经停下，请在终端里自己选。",
+      "unknown": "Claude Code 在终端里问这段对话该归哪个账号。",
+      "unknownNamed": "这段对话是 {startedAs} 开的，现在登录的是 {signedInAs}。Claude Code 在终端里问接下来怎么办。",
+      "options": "终端里的选项：“Copy to …”会把整段对话（包括 Claude 读过的文件）复制到现在的账号接着聊；“Change login”换回原来的账号；“Exit”退出。",
+      "someone": "另一个账号",
+      "current": "这个账号",
+      "freshStart": "新开对话并附摘要",
+      "summary": {
+        "header": "接着之前的一段对话继续。以下是那段对话的摘要：",
+        "first": "最初的请求：",
+        "recent": "最近的消息：",
+        "line": "{who}：{text}",
+        "you": "我",
+        "claude": "Claude"
+      }
+    }
+  }
+}

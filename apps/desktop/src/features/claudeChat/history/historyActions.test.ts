@@ -3,6 +3,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { addItems, patchChat, showChat } from '../chatTestKit';
+import { readDraft, setDraftText, useDraftStore } from '../draft/draftStore';
 import { closePreview, continueSession, previewSession, tabHolding } from './historyActions';
 import type { SessionSummary } from './historyProtocol';
 import { forgetHistory, NO_HISTORY, useHistoryStore } from './historyStore';
@@ -45,6 +46,7 @@ afterEach(() => {
     useChatStore.getState().remove(id);
   }
   terminal().closeAll();
+  useDraftStore.setState({ drafts: {} });
   vi.useRealTimers();
 });
 
@@ -133,6 +135,58 @@ describe('continueSession', () => {
     expect(terminal().active[1]).toBe(holder);
     expect(Object.keys(terminal().tabs)).toHaveLength(2);
     expect(history(tab).preview).toBeNull();
+  });
+
+  it('takes the session up where a tab of it ended, its box and all, rather than opening a second', () => {
+    const before = terminal().openTab(1, 'claude', '/work', { chat: true });
+    const ended = terminal().openTab(1, 'claude', '/work', { chat: true, resume: ID });
+    terminal().updateTab(ended, { phase: 'exited' });
+    setDraftText(ended, 'Left unsent when it ended');
+    const tab = openChat();
+    previewSession(tab, SESSION);
+    continueSession(tab, SESSION);
+    const order = terminal().order[1] ?? [];
+    expect(order).toHaveLength(3);
+    expect(order[0]).toBe(before);
+    expect(order[2]).toBe(tab);
+    expect(terminal().tabs[ended]).toBeUndefined();
+    const taken = order[1] ?? '';
+    expect(terminal().tabs[taken]).toMatchObject({ resume: ID, chat: true, phase: 'connecting' });
+    expect(readDraft(taken).text).toBe('Left unsent when it ended');
+    expect(terminal().active[1]).toBe(taken);
+    expect(history(tab).preview).toBeNull();
+  });
+
+  it('takes it up in the ended tab used last when several held it', () => {
+    const first = terminal().openTab(1, 'claude', '/work', { chat: true, resume: ID });
+    const second = terminal().openTab(1, 'claude', '/work', { chat: true, resume: ID });
+    for (const id of [first, second]) terminal().updateTab(id, { phase: 'failed' });
+    const tab = openChat();
+    vi.advanceTimersByTime(1000);
+    terminal().activateTab(1, first);
+    vi.advanceTimersByTime(1000);
+    terminal().activateTab(1, tab);
+    continueSession(tab, SESSION);
+    expect(terminal().tabs[first]).toBeUndefined();
+    expect(terminal().tabs[second]).toBeDefined();
+    expect(Object.keys(terminal().tabs)).toHaveLength(3);
+  });
+
+  it('still opens a new tab when the tabs that ended held other sessions, or for a fork', () => {
+    const ended = terminal().openTab(1, 'claude', '/work', {
+      chat: true,
+      resume: 'dddddddd-2222-4333-8444-555555555555',
+    });
+    terminal().updateTab(ended, { phase: 'exited' });
+    const tab = openChat();
+    addItems(tab, { kind: 'user', id: 'user-1', text: 'hello', images: [] });
+    continueSession(tab, SESSION);
+    expect(Object.keys(terminal().tabs)).toHaveLength(3);
+    expect(terminal().tabs[ended]).toBeDefined();
+
+    terminal().updateTab(terminal().active[1] ?? '', { phase: 'exited' });
+    continueSession(tab, SESSION, { fork: true });
+    expect(Object.keys(terminal().tabs)).toHaveLength(4);
   });
 
   it('forks into a new tab even when another tab holds the session', () => {

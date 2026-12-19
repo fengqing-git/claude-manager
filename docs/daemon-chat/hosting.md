@@ -82,7 +82,7 @@
 
 ### 上限與清理
 
-- 最多 32 個 host（64 個工作階段，同殼的 `MAX_SESSIONS`，`shell/streams/terminal.rs:27`）。圖片每張 8 MiB（`cc/composerFiles.ts:1-2`）、每個 host 32 張且 64 MiB、全部 256 MiB。
+- 同時最多 32 個 `live` 的 host（64 個工作階段，同殼的 `MAX_SESSIONS`，`shell/streams/terminal.rs:27`）；已結束的 host 沒有程式、不佔工作階段，不算。圖片每張 8 MiB（`cc/composerFiles.ts:1-2`）、每個 host 32 張且 64 MiB、全部 256 MiB。
 - `chatHost.end` 刪掉紀錄與圖片；帳號刪除時刪掉它的 host；`system.reset` 與移除所有資料時刪掉 `chats/`；`ended` 的 host 14 天沒被接上就刪除。帳號停止時工作階段結束、host 留著；閒置見待決定 2。
 
 ### 安全

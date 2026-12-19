@@ -100,6 +100,10 @@
         "hint": "You sign in to Windows with a work account, so Claude Manager runs the sandbox under a hidden local account it creates just for you. A local account with that name already exists, but Claude Manager didn’t create it, so it won’t use it. Ask your IT department to delete the local accounts whose names start with cmlinux-; Claude Manager creates the ones it needs again by itself. Then start the account again."
       }
     },
+    "windowsRuntimeService": {
+      "title": "Claude Manager’s runtime service isn’t running",
+      "hint": "Wait a moment and try again. If that doesn’t work, restart this PC. If it still isn’t running after the restart, reinstall Claude Manager."
+    },
     "proxyLink": {
       "savedTitle": "The proxy server “{proxy}” can’t be used",
       "forbidden": "Its “{setting}” setting isn’t allowed: it could affect this computer, or connect without going through the proxy. Remove it, then paste the link again.",

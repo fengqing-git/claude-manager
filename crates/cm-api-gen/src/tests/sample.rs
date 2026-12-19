@@ -151,6 +151,10 @@ fn text(place: &str) -> &'static str {
         "proxy-location-override.exit-ip" => "203.0.113.7",
         "proxy-location-override.country-code" => "TW",
         "voice-proxy" => "direct",
+        "claude-organization.id"
+        | "cross-account-consent.organization"
+        | "set-cross-account-consent.organization"
+        | "desktop-account-dialog.organization" => "0192f0c1-2345-7abc-8def-0123456789ab",
         _ if place.ends_with("-id") || place.ends_with(".uuid") => {
             "0192f0c1-2345-7abc-8def-0123456789ab"
         }

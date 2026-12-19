@@ -235,6 +235,7 @@ impl Conversation {
             cards: Vec::new(),
             is_clearing: false,
             engine: None,
+            account_dialog: None,
         };
         let mut size = encoded_len(&view).unwrap_or(MAX_DESKTOP_BYTES);
         if size + TASKS_ROOM > MAX_DESKTOP_BYTES {

@@ -214,6 +214,7 @@ daemon 回覆其中一種：
 | `folder.workspace` | `{instance}` | `FolderView` | 帳號自己的「這臺電腦」資料夾：第一次呼叫時建立並只共用給這個帳號，之後一律回同一個；見下方「帳號自己的資料夾」 |
 | `prefs.get` | 無 | `Preferences` | |
 | `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`wallpaper.version` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`phoneRemote` 只由 `remote.setEnabled` 改）。0.1.56 起沒有 `chatEngine`（以前選對話分頁走哪一種引擎）：資料庫裡留著的那一列讀時略過、下一次存偏好時刪掉，見下方「daemon 執行的對話」 |
+| `crossAccount.setConsent` | `{organization, agreed}` | `Preferences` | 同意或收回：這個組織的帳號之間接續對話時，由 App 回答 Claude Code 的「This session belongs to another account」（偏好 `crossAccountConsents`，`docs/cross-account.md`；這一版 App 不回答，設定頁也不列出）。重複同意保留第一次的時間，收回立刻生效。只收 `gui`；從別台電腦放進來的連線拒絕 |
 | `wallpaper.beginUpload` | `{size}` | `{upload}` | 開始傳一張桌布的圖檔：`size` 是檔案的位元組數（1 到 50 MiB），見下方「桌布」 |
 | `wallpaper.uploadChunk` | `{upload, offset, data}` | `null` | 依序傳一段圖檔：`data` 是最多 4 MiB 的 base64，`offset` 是它在檔案裡的起點 |
 | `wallpaper.set` | `{upload}` | `Preferences` | App 的桌布：傳完的圖檔重新編碼成不含中繼資料的 JPEG；回傳的偏好帶著新的 `wallpaper.version`，見下方「桌布」 |
@@ -406,7 +407,7 @@ daemon 回覆其中一種：
 - 變更在回應之前就套用到執行中的帳號（裝置的分享與 Linux 裡的 bind 都改成唯讀或可寫，見 `docs/instance.md`）。
 - 舊版留下的巢狀資料夾，帳號只拿到最外層那個，唯讀與否依帳號在最外層資料夾的設定。
 - 多個帳號同時修改（使用者的決定，2026-11-08：只提示，不阻擋）：
-  - 每個帳號的寫入都直接落在 Mac 上的同一個資料夾。macOS 版經 virtio-fs，項目與屬性快取 1 秒，所以對方最多約 1 秒後看得到；Windows 版經 SFTP（sshfs 不快取），立即看得到。
+  - 每個帳號的寫入都直接落在 Mac 上的同一個資料夾。macOS 版經 virtio-fs，項目與屬性快取 1 秒，所以對方最多約 1 秒後看得到；Windows 版經 SFTP，sshfs 名稱快取 1 秒、屬性 0.1 秒，新建的檔案與檔案內容立即看得到，大小、修改時間與刪除最多約 0.1 秒後看得到（`docs/vm.md`〈Windows：共用資料夾裡的 git〉）。
   - 「不存在才建立」的檔案（`O_EXCL`，git 的 `index.lock` 等鎖檔就是這樣建立）在 Mac／Windows 上原子完成，兩個帳號同時執行 git 時，後者會收到鎖檔已存在的錯誤。
   - `flock`／`fcntl` 鎖只在各自的 Linux 裡有效；同一個檔案同時被修改時，後存的會蓋過先存的。介面在有兩個以上帳號可以修改時提示這一點，並建議各自用不同的 git 分支或 worktree。
 
@@ -1191,7 +1192,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 - `record`：App 自己的資料，必須是 JSON 物件，最多 256 KiB（`MAX_CHAT_RECORD_BYTES`）、巢狀最多 32 層（`MAX_CHAT_RECORD_DEPTH`）；daemon 不解讀，每次變動就寫進磁碟，跨 daemon 重啟保留。App 以鍵 `v` 標版本。`Debug` 不印內容，也不進 log、回報與備份。
 - `revision`：每次 `record` 改變就換一個值。`chatHost.update` 帶上 App 最後看到的 `revision`，不符時回 `conflict`（參數 `revision` 是現在的值；多個觀看者時用）。已結束的 host 仍可 `update`、存取圖片與 `end`，只有接上（`chatHost.attach`、帶 `host` 的 `terminal.attach`）會被拒絕。
 - 圖片：每張最多 8 MiB（解碼後，`MAX_CHAT_IMAGE_BYTES`），每個 host 最多 32 張、合計 64 MiB，所有 host 合計 256 MiB；只收 PNG、JPEG、GIF、WebP（看檔頭）。不是圖片或超過上限時回 `invalid_request`。
-- 使用者的 host 最多 32 個（`MAX_CHAT_HOSTS`），已結束、分頁還開著的也算；滿了回 `chat_limit_reached`（`limit`），`chatHost.end`（App 關掉分頁時）就空出位子。協作成員與插件的 host 另算。不認得或帳號已刪的 host 回 `not_found`。
+- 使用者的 host 同時最多 32 個 `live`（`MAX_CHAT_HOSTS`）；已結束的不算，分頁還開著也一樣，它的 `record` 與圖片照樣留著，分頁照樣能打開、［繼續］。滿了回 `chat_limit_reached`（`limit`）；有 host 結束（程式結束、閒置結束，或 App 關掉分頁時的 `chatHost.end`）就空出位子。協作成員與插件的 host 另算。不認得或帳號已刪的 host 回 `not_found`。
 - 終端機尺寸：保管中的 `terminal` 最多 400 欄 × 200 列，`tty` 與 `resize` 超過時改成上限（`resize` 事件告知實際尺寸），讓一個 host 的 vt100 底稿最多約 17 MiB（每格 32 bytes × 400 欄 ×（200 列＋1000 列捲動區＋200 列替代畫面））。
 - 閒置：`claude` 正在工作（`turn_start` 到 `turn_end`）、有等待回答的權限詢問、提問或計畫（到橋接送出它的 `answered`、`permission_cancel` 或 `permission_settled` 為止）、Claude Code 在終端機等著，或一輪結束時留下的背景工作還在跑時，host 一律不算閒置；橋接的某一行讀不懂時也算在工作，直到下一個 `turn_end`。其餘情況沒有觀看者超過 `idleStopMinutes` 時，daemon 結束兩個程式（`endedBy: idle`），帳號之後照常閒置停止。有觀看者時從不因此結束。
   - 時間：閒置從「一輪結束」與「最後一位觀看者離開」中較晚的那一刻起算。帳號自己的閒置倒數（真正的 Linux 在 `cm-instance`，模擬執行環境在帳號的 actor）要等最後一個工作階段結束才開始，所以沒人看的對話一輪結束後，約 `idleStopMinutes` 時程式結束，約 2 × `idleStopMinutes` 時帳號才停止。要縮成一段，得讓帳號的倒數知道保管中的對話從何時起閒置，改的是帳號的計時器，不在 `chat_host` 裡，第 1 階段不改。Mac 睡眠的時間兩段都不算。
@@ -1610,7 +1611,7 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `virtualization_unavailable` | 只有 Windows：`reason`（`feature_off`、`restart_pending`、`not_running`、`unknown`、`runtime_verification_failed`、`runtime_failed`，見 `docs/windows/BUILD.md`） |
   | `vm_start_failed` | `account`、`detail`；Windows 上公司政策擋下 Linux 的輔助帳號時另有 `reason`（`windows_helper_account`、`windows_helper_logon`、`windows_helper_conflict`，見 `docs/security.md`〈2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號〉） |
   | `phone_limit_reached` | `limit`（每台電腦最多幾支手機） |
-  | `chat_limit_reached` | `limit`（使用者的對話同時最多保留幾個） |
+  | `chat_limit_reached` | `limit`（使用者的對話同時最多進行幾個；已結束的不算） |
   | `keychain_failed`、`keychain_denied`（`remote.*`） | `reason: phone_pairings`：手機的配對，不是代理密碼 |
   | `invalid_name`（`remote.phoneSet`） | `reason`：`empty`、`too_long`、`invalid_characters` |
   | `rate_limited` | `retryAfter`（秒） |

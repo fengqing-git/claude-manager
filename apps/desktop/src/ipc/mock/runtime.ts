@@ -24,6 +24,11 @@ export interface RuntimeOptions {
    * background activity, so a test starts from tabs alone unless it asks for them.
    */
   sampleConversations?: boolean;
+  /**
+   * The sample accounts' sign-ins carry their organizations (`crossAccount.ts`); by default only
+   * with background activity, so a test's accounts say nothing of sign-ins unless it asks.
+   */
+  sampleOrganizations?: boolean;
   /** A conversation a phone started, run by the background service with no tab (`phoneChats.ts`). */
   phoneChat?: MockPhoneChat;
   /** A conversation a plugin opened, run likewise (`pluginChats.ts`). */

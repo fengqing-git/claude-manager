@@ -4,7 +4,7 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 202 個。
+- 方法：開放 133 個，不開放 203 個。
 - 事件：開放 32 種，不開放 32 種。
 
 ## 開放的方法
@@ -294,6 +294,7 @@
 | `proxy.create` | Saves a SOCKS5 proxy from its address, or any proxy from `link`, a share link or Xray outbound JSON; giving both is refused. |
 | `proxy.update` | Changes the fields given; a new `link` replaces the whole proxy. |
 | `proxy.testDraft` | Asks for the exit address through proxy settings that are not saved yet. |
+| `crossAccount.setConsent` | Agrees, or stops agreeing, that between accounts of one organization the app copies a conversation another of them started to the one going on with it, instead of leaving Claude Code's question to the person (`crossAccountConsents`, `docs/cross-account.md`). |
 | `shortcuts.status` | Asks the login shell what each command name runs. |
 | `shortcuts.install` | Never replaces anything that is not a Claude Manager link; reports `shortcut_conflict`. |
 | `backup.create` | Writes an encrypted backup of the settings; never replaces a file without `overwrite`. |

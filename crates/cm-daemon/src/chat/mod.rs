@@ -63,6 +63,7 @@ mod running_tasks;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod scripted;
 mod service;
+pub(crate) mod session_owner;
 mod start;
 pub(crate) mod stream;
 mod sub_sessions;

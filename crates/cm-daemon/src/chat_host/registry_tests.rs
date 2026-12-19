@@ -212,9 +212,10 @@ async fn new_host(hosts: &ChatHosts) -> Result<ChatHost, ApiError> {
 }
 
 #[tokio::test]
-async fn ended_hosts_hold_their_place_until_they_are_removed() {
+async fn only_live_hosts_hold_a_place_and_ended_ones_stay_for_their_tabs() {
     let dir = tempfile::TempDir::new().unwrap();
     let data = dir.path().join("data");
+    // As many ended ones as there is room for, kept by an earlier daemon.
     let kept: Vec<Saved> = (0..MAX_CHAT_HOSTS).map(|_| saved(1)).collect();
     for host in &kept {
         store::save(&data.join("chats"), host).unwrap();
@@ -227,14 +228,79 @@ async fn ended_hosts_hold_their_place_until_they_are_removed() {
         receiver,
         Duration::from_secs(60),
     );
+    let mut live = Vec::new();
+    for _ in 0..MAX_CHAT_HOSTS {
+        live.push(new_host(&hosts).await.expect("ended hosts hold no place"));
+    }
     let refused = new_host(&hosts).await.unwrap_err();
     assert_eq!(refused.code, ErrorCode::ChatLimitReached);
     assert_eq!(
         refused.param("limit"),
         Some(MAX_CHAT_HOSTS.to_string().as_str())
     );
-    // What closing its tab does.
-    let closed = hosts.get(&kept[0].id, |_| true).await.unwrap();
+    assert_eq!(
+        refused.message,
+        format!("at most {MAX_CHAT_HOSTS} chats can run at once")
+    );
+    // Every ended one is still there with its record, for its tab to open and go on from.
+    let listed = hosts.list(None, |_| true).await;
+    assert_eq!(listed.len(), 2 * MAX_CHAT_HOSTS);
+    for ended in &kept {
+        let host = listed.iter().find(|host| host.id == ended.id).unwrap();
+        assert!(matches!(host.state, cm_proto::ChatHostState::Ended { .. }));
+        assert_eq!(host.record, ended.record);
+    }
+    assert!(store::folder(&data.join("chats"), &kept[0].id).exists());
+
+    // One that ends makes room, and stays too.
+    let ending = hosts.get(&live[0].id, |_| true).await.unwrap();
+    ending.end_idle(Duration::ZERO);
+    assert!(!ending.lock().is_live());
+    new_host(&hosts).await.unwrap();
+    assert_eq!(
+        new_host(&hosts).await.unwrap_err().code,
+        ErrorCode::ChatLimitReached
+    );
+    assert_eq!(
+        hosts.list(None, |_| true).await.len(),
+        2 * MAX_CHAT_HOSTS + 1
+    );
+    // What closing a live one's tab does.
+    let closed = hosts.get(&live[1].id, |_| true).await.unwrap();
     hosts.remove(&closed).await;
     new_host(&hosts).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_crews_and_plugins_hosts_take_none_of_the_persons_places() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let (_preferences, receiver) = watch::channel(Preferences::default());
+    let hosts = ChatHosts::new(
+        &dir.path().join("data"),
+        &dir.path().join("run"),
+        EventBus::new(),
+        receiver,
+        Duration::from_secs(60),
+    );
+    for record in [
+        team_owned::member_record("gab123", "oab123", "tab123"),
+        ChatRecord(json!({"madeFor": "plugin"})),
+    ] {
+        hosts
+            .create(
+                InstanceId::generate(),
+                "/Users/someone/app".into(),
+                record,
+                "0.1.41".into(),
+            )
+            .await
+            .unwrap();
+    }
+    for _ in 0..MAX_CHAT_HOSTS {
+        new_host(&hosts).await.unwrap();
+    }
+    assert_eq!(
+        new_host(&hosts).await.unwrap_err().code,
+        ErrorCode::ChatLimitReached
+    );
 }

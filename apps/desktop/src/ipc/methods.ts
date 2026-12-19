@@ -273,6 +273,7 @@ import type {
   SetClaudeInstructions,
   SetCrewHandbook,
   SetCrewMemberImage,
+  SetCrossAccountConsent,
   SetDevAutoReload,
   SetDeveloperAvatar,
   SetDevMode,
@@ -655,6 +656,7 @@ export interface Methods {
   'folder.workspace': { params: InstanceTarget; result: FolderView };
   'prefs.get': { params: null; result: Preferences };
   'prefs.update': { params: PreferencesPatch; result: Preferences };
+  'crossAccount.setConsent': { params: SetCrossAccountConsent; result: Preferences };
   /** Starts sending a picture for the wallpaper; `avatar_invalid` when over 50 MiB. */
   'wallpaper.beginUpload': { params: BeginWallpaperUpload; result: WallpaperUpload };
   /** The next at most 4 MiB of an upload, in order. */
@@ -1114,6 +1116,7 @@ export const PROTOCOL_METHODS = [
   'folder.workspace',
   'prefs.get',
   'prefs.update',
+  'crossAccount.setConsent',
   'wallpaper.beginUpload',
   'wallpaper.uploadChunk',
   'wallpaper.set',

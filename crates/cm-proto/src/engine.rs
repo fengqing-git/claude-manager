@@ -59,6 +59,24 @@ pub struct ClaudeEngineState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub authorized_as: Option<String>,
+    /// The organization of the account it is signed in as, as Claude Code recorded it; absent
+    /// when it recorded none (`docs/cross-account.md`). Never shown to plugins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub organization: Option<ClaudeOrganization>,
+}
+
+/// An organization of Claude accounts, as Claude Code records the one it is signed in to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeOrganization {
+    /// `organizationUuid`.
+    pub id: uuid::Uuid,
+    /// `organizationName`; absent when Claude Code recorded none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -253,6 +271,7 @@ mod tests {
             state,
             email: email.map(str::to_owned),
             authorized_as: None,
+            organization: None,
         }
     }
 

@@ -28,6 +28,8 @@ const READY: Duration = Duration::from_secs(90);
 const MAX_TITLE_CHARS: usize = 200;
 const TOO_LARGE: &str = "its conversation grew too large to take up again; it goes on in a new \
                          one from what was done";
+const OTHER_SIGN_IN: &str = "its conversation is another Claude sign-in's than the one the account \
+                             runs as now; it goes on in a new one from what was done";
 
 pub(super) struct Launched {
     pub(super) chat: Arc<ChatService>,
@@ -78,6 +80,18 @@ pub(super) async fn launch(
         if bytes.is_some_and(|bytes| bytes >= record_size::LIMIT_BYTES) {
             return Err(End::Anew {
                 detail: TOO_LARGE.into(),
+            });
+        }
+        // Claude Code would ask whose it is, with nobody there to answer.
+        let crossing = heeding(
+            accounts.crossing(account, &session, spec.engine),
+            input,
+            &mut waiting,
+        )
+        .await?;
+        if crossing.is_anew() {
+            return Err(End::Anew {
+                detail: OTHER_SIGN_IN.into(),
             });
         }
     }

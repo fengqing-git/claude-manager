@@ -2,6 +2,7 @@
 // the app's own reducer keeps for it. The frame comes from the daemon whole each time; anything
 // in it of the wrong shape reads as what the reducer starts with.
 import type { DesktopTask } from '@/gen/proto';
+import { accountDialogOf } from '../accountSwitch/accountDialog';
 import {
   type ChatContext,
   type ChatState,
@@ -36,6 +37,7 @@ export type DesktopFields = Pick<
   | 'companyAnnouncements'
   | 'org'
   | 'attention'
+  | 'accountDialog'
   | 'baseRef'
   | 'streamChars'
   | 'engine'
@@ -234,6 +236,7 @@ export function toDesktopFields(desktop: unknown): DesktopFields {
       message: str(attention.message) ?? '',
       ...(attention.isExpired === true ? { isExpired: true as const } : {}),
     },
+    accountDialog: accountDialogOf(frame.accountDialog),
     baseRef: oneOf(frame.baseRef, ['fresh', 'head'] as const),
     streamChars: count(frame.streamChars) ?? 0,
     engine: engineOf(frame.engine),

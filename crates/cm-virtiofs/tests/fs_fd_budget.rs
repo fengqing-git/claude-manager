@@ -163,7 +163,7 @@ fn fd_bound_child() {
         fs.release(file, fh).expect("RELEASE");
     }
 
-    // Directories cost two descriptors each, and stop at the same budget.
+    // Directories not listed yet cost two descriptors each, and stop at the same budget.
     let mut directories = Vec::new();
     for directory in 0..DIRECTORIES {
         let node = fs

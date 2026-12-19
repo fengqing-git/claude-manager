@@ -8,6 +8,7 @@ import { I18nextProvider } from 'react-i18next';
 import { i18n } from '@/i18n';
 import { markUnseenPage } from '@/lib/pageVisibility';
 import { detectHost } from '@/lib/platform';
+import { renderErrorOptions } from '@/lib/renderErrors';
 import { FloatingWindow } from './FloatingWindow';
 import type { PluginWindowSource } from './feed';
 import { PluginWindow } from './PluginWindow';
@@ -32,7 +33,7 @@ async function windowSource(): Promise<PluginWindowSource | null> {
 
 void windowSource().then((source) => {
   if (!source) return;
-  createRoot(container).render(
+  createRoot(container, renderErrorOptions({ toGuiLog: false })).render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
         {source.floating ? (

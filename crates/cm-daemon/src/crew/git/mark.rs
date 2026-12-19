@@ -3,6 +3,7 @@
 //! counts turns that get nowhere by it). Only read where an account's Linux runs already;
 //! nothing is written to the repository.
 
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use crate::team::git::{NO_HOOKS, Unran, failed, plain};
 
 const LIMIT: Duration = Duration::from_secs(60);
 /// Most bytes of a list read; past it, the list as cut still marks it.
-const MAX_LIST_BYTES: usize = 1024 * 1024;
+const MAX_LIST_BYTES: usize = 2 * 1024 * 1024;
 /// Most changed files whose contents are read; past them, their names still mark it.
 const MAX_HASHED: usize = 200;
 /// Most bytes of their names on one command line.
@@ -33,18 +34,17 @@ impl LinuxRepos {
         let Some(head) = site.repo(&worktree).commit_of("HEAD").await? else {
             return Ok(None);
         };
-        let gone = names(&listed(&site, &worktree, &["ls-files", "-d", "-z"]).await?);
-        let mut changed = names(
-            &listed(
-                &site,
-                &worktree,
-                &["ls-files", "-m", "-o", "--exclude-standard", "-z"],
-            )
-            .await?,
-        );
-        changed.retain(|name| !gone.contains(name));
-        changed.sort();
-        changed.dedup();
+        // One look at the files for both lists.
+        let list = [
+            "ls-files",
+            "-t",
+            "-d",
+            "-m",
+            "-o",
+            "--exclude-standard",
+            "-z",
+        ];
+        let (gone, changed) = tagged(&listed(&site, &worktree, &list).await?);
         let (hashed, named) = cut(&changed);
         let mut hasher = DefaultHasher::new();
         head.hash(&mut hasher);
@@ -63,12 +63,23 @@ impl LinuxRepos {
     }
 }
 
-/// The names a `-z` list holds.
-fn names(list: &str) -> Vec<String> {
-    list.split('\0')
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
-        .collect()
+/// What a `ls-files -t -d -m -o -z` list holds: the files deleted, in git's order, and the
+/// others changed or new, each once, sorted. Git lists a deleted file as changed too.
+fn tagged(list: &str) -> (Vec<String>, Vec<String>) {
+    let mut gone = Vec::new();
+    let mut changed = Vec::new();
+    for entry in list.split('\0') {
+        match entry.split_once(' ') {
+            Some(("R", name)) if !name.is_empty() => gone.push(name.to_owned()),
+            Some(("C" | "?", name)) if !name.is_empty() => changed.push(name.to_owned()),
+            _ => {}
+        }
+    }
+    let deleted: HashSet<&str> = gone.iter().map(String::as_str).collect();
+    changed.retain(|name| !deleted.contains(name.as_str()));
+    changed.sort();
+    changed.dedup();
+    (gone, changed)
 }
 
 /// Those whose contents are read, and those only named.
@@ -100,4 +111,19 @@ async fn listed(site: &Site<'_>, cwd: &Path, command: &[&str]) -> Result<String,
         return Err(failed("git", &ran));
     }
     Ok(ran.stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_list_says_what_is_deleted_and_what_changed() {
+        let list =
+            "? new.txt\0? a b.txt\0R gone.txt\0C gone.txt\0C edited.txt\0C edited.txt\0R old\0";
+        let (gone, changed) = tagged(list);
+        assert_eq!(gone, ["gone.txt", "old"]);
+        assert_eq!(changed, ["a b.txt", "edited.txt", "new.txt"]);
+        assert_eq!(tagged(""), (Vec::new(), Vec::new()));
+    }
 }

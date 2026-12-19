@@ -3,6 +3,7 @@
 //! the windows, their event feeds, and the menu bar all share it.
 
 mod backoff;
+mod daemon_exit;
 mod feed;
 mod forward;
 mod restart;

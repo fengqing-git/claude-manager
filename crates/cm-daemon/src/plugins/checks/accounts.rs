@@ -1,6 +1,6 @@
-//! `accounts.*`: what the install scripts of an account's packages printed is not a plugin's to
-//! read, plugins add accounts only up to a limit, and some of an account's settings are the
-//! person's alone.
+//! `accounts.*`: what the install scripts of an account's packages printed and the organizations
+//! of its sign-ins are not a plugin's to read, plugins add accounts only up to a limit, and some
+//! of an account's settings are the person's alone.
 
 use cm_plugin_channel::ApiError;
 use cm_proto::method::{
@@ -17,6 +17,11 @@ pub(super) const MAX_ACCOUNTS: usize = 10;
 pub(super) fn cut_status(status: &mut InstanceStatus) {
     for package in &mut status.receiver_plugins {
         package.detail = None;
+    }
+    // Which organization each sign-in belongs to is the person's (`docs/cross-account.md`).
+    if let Some(engines) = &mut status.engines {
+        engines.cli.organization = None;
+        engines.desktop.organization = None;
     }
 }
 

@@ -56,6 +56,9 @@ export default defineConfig({
         plugin: fileURLToPath(new URL('./plugin.html', import.meta.url)),
         capsule: fileURLToPath(new URL('./capsule.html', import.meta.url)),
       },
+      // Functions and classes keep their names through minifying, so a release's component
+      // stacks say which components an error came from.
+      output: { keepNames: true },
     },
   },
   test: {

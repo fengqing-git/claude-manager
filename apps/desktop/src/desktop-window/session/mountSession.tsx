@@ -9,12 +9,13 @@ import { I18nextProvider } from 'react-i18next';
 import { WindowSessionBar } from '@/features/grants/WindowSessionBar';
 import { LinkedBar } from '@/features/linkedWindow/LinkedBar';
 import { ariaLocale, i18n } from '@/i18n';
+import { renderErrorOptions } from '@/lib/renderErrors';
 import { dressPage } from '../dressPage';
 import type { MountSession } from './sessionSlot';
 
 /** The bar's own chunk: React, the app's design tokens and the bar, once it has words. */
 export const mountSession: MountSession = (strip, end) => {
-  const root = createRoot(strip);
+  const root = createRoot(strip, renderErrorOptions({ toGuiLog: false }));
   return {
     show(message) {
       const { language, platform } = message;

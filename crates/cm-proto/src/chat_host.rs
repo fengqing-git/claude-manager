@@ -18,7 +18,8 @@ pub use self::stream::{
     ChatHostSlot,
 };
 
-/// Most hosts at once: two sessions each, as many as one window may have open.
+/// Most of the person's hosts live at once: two sessions each, as many as one window may have
+/// open. An ended host runs nothing and holds no place.
 pub const MAX_CHAT_HOSTS: usize = 32;
 /// Largest `record`, as JSON.
 pub const MAX_CHAT_RECORD_BYTES: usize = 256 * 1024;

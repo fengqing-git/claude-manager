@@ -192,6 +192,7 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 | `wallpaper.fit` | `fill` | `fill`（填滿視窗）、`fit`（完整顯示）、`center`（原尺寸置中） |
 
 | `voice` | 見 `docs/voice-input.md`〈設定〉 | 語音輸入的設定：`enabled`、`hotkey {kind, key, modifiers}`、`mode`、`asr {resourceId, endpoint}`（舊版存下的 `appId` 讀時忽略）、`llm {protocol, baseUrl, model, temperature, maxTokens, timeoutSecs}`、`styles`（1–30 個 `{id, name, prompt, isBuiltin}`，內建 `prompt`、`light`、`raw` 不能刪；內建風格沒改過時 `prompt` 為空字串，用 App 語言的內建文字）、`activeStyle`、`glossary`（最多 200 個、每個 1–64 字）、`outputLanguage`、`proxy`（`direct`／`system`／代理 id）、`restoreClipboard`、`sounds`、`showCapsule`、`muteWhileRecording`。`prefs.update` 的 `voice` 一次換掉整份，daemon 先補回內建風格、把空白或等於內建文字的內建提示詞存成空字串、整理詞彙表。金鑰不在這裡（見「機密」） |
+| `crossAccountConsents` | `[]` | 使用者同意由 App 代為回答「這段對話屬於另一個帳號」的組織，每個組織一筆 `{organization, agreedAt}`，最多 100 筆、同一組織不重複；只由 `crossAccount.setConsent` 改，插件讀到的是空的（`docs/cross-account.md`） |
 
 `wallpaper` 的四個欄位存在同一列（`key` 為 `wallpaper`），少了的欄位取預設值；整列描述這台電腦，不備份（見「設定備份」）。`voice` 也是一列，少了的欄位取預設值；整列有一項超出範圍時整列略過（回到預設）並記 log。
 

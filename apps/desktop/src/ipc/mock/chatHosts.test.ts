@@ -118,6 +118,20 @@ describe('the mock’s chat hosts', () => {
     expect(await codeOf(create())).toBe('chat_limit_reached');
   });
 
+  it('count only the live hosts: ended ones stay, records and all, and hold no place', async () => {
+    for (let count = 0; count < 32; count += 1) await create();
+    connection.chatHosts.hosts.daemonRestarted();
+    for (let count = 0; count < 32; count += 1) await create();
+    expect(await codeOf(create())).toBe('chat_limit_reached');
+    const hosts = await list();
+    expect(hosts).toHaveLength(64);
+    const ended = hosts.filter((host) => host.state.kind === 'ended');
+    expect(ended).toHaveLength(32);
+    expect(ended.every((host) => host.record.v === RECORD.v)).toBe(true);
+    connection.chatHosts.hosts.endAll('idle');
+    await create();
+  });
+
   it('keep pictures by their header, and refuse anything else', async () => {
     const host = await create();
     const png = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a));

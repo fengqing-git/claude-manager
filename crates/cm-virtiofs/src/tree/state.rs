@@ -201,6 +201,12 @@ impl State {
         }
     }
 
+    /// The handle has closed `fds` descriptors of its own (a directory's first listing).
+    pub(super) fn shed_handle_fds(&mut self, fh: u64, fds: usize) {
+        self.handles.shed_fds(fh, fds);
+        self.observe_handles();
+    }
+
     /// Closes the handle if it is of the kind expected.
     pub(super) fn release(&mut self, fh: u64, is_directory: bool) -> Result<(), Errno> {
         let handle = self.handles.get(fh).ok_or(Errno::ESTALE)?;

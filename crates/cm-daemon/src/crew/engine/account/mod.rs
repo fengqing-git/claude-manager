@@ -26,6 +26,7 @@ use tokio::sync::mpsc;
 pub(in crate::crew::engine) use self::code_mode::CodeModes;
 use self::run::Run;
 use super::{End, Input, Output, RunSpec};
+use crate::chat::session_owner::{self, Crossing, Taker};
 use crate::chat::{ChatService, record_size};
 use crate::daemon::Daemon;
 
@@ -57,6 +58,17 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
     fn record_bytes(&self, account: InstanceId, session: &str) -> BoxFuture<'static, Option<u64>> {
         let _ = (account, session);
         Box::pin(std::future::ready(None))
+    }
+    /// How its Claude Code with `engine` comes to `session`, which it ran: not when its record
+    /// names another Claude sign-in than the one it runs as now (`chat::session_owner`).
+    fn crossing(
+        &self,
+        account: InstanceId,
+        session: &str,
+        engine: Option<ClaudeEngine>,
+    ) -> BoxFuture<'static, Crossing> {
+        let _ = (account, session, engine);
+        Box::pin(std::future::ready(Crossing::Resume))
     }
     /// How long Claude Code may take to begin a turn with what it was given.
     fn turn_wait(&self) -> Duration {
@@ -146,6 +158,27 @@ impl Accounts for DaemonAccounts {
         let daemon = self.daemon.upgrade();
         let session = session.to_owned();
         Box::pin(async move { record_size::size(daemon?.as_ref(), account, &session).await })
+    }
+
+    fn crossing(
+        &self,
+        account: InstanceId,
+        session: &str,
+        engine: Option<ClaudeEngine>,
+    ) -> BoxFuture<'static, Crossing> {
+        let daemon = self.daemon.upgrade();
+        let session = session.to_owned();
+        Box::pin(async move {
+            let Some(daemon) = daemon else {
+                return Crossing::Resume;
+            };
+            let taker = Taker {
+                account,
+                choice: engine,
+                last: None,
+            };
+            session_owner::crossing(&daemon, &session, taker, Some(account)).await
+        })
     }
 
     fn has_code_mode(&self, account: InstanceId) -> BoxFuture<'static, bool> {

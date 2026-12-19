@@ -8,14 +8,16 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use cm_model::SessionId;
 use cm_proto::{
-    ApiError, ChatHostRole, ClientKind, InstanceState, Program, SessionKind, TerminalEnv,
-    TtyRequest, TtySize,
+    ApiError, ChatHostRole, ClaudeEngine, ClientKind, InstanceState, Program, SessionKind,
+    TerminalEnv, TtyRequest, TtySize,
 };
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 use super::config::OwnServer;
 use crate::chat_host::{HeldStart, Host, Owned};
+use crate::cross_account::Standing;
 use crate::daemon::Daemon;
 use crate::handlers::folders;
 use crate::instance::SessionOpen;
@@ -57,6 +59,24 @@ pub(crate) trait RoleOpener: Send + Sync {
     /// conversations' `claude` loads as it starts. None without an account behind it.
     fn account_text(&self, _host: &Host) -> Vec<Arc<AccountText>> {
         Vec::new()
+    }
+    /// What the app may do about Claude Code's question whether to go on with `session`, which
+    /// another account started (`docs/cross-account.md`), answered on the channel as finding out
+    /// takes a while. Without an account behind it, nothing is known.
+    fn account_standing(
+        &self,
+        _host: &Host,
+        _session: &str,
+        _engine: Option<ClaudeEngine>,
+    ) -> oneshot::Receiver<Standing> {
+        let (sender, answer) = oneshot::channel();
+        let _ = sender.send(Standing::Unknown);
+        answer
+    }
+    /// Whether the person agrees now that the app copies conversations between accounts of
+    /// `organization`.
+    fn has_agreed(&self, _organization: Uuid) -> bool {
+        false
     }
 }
 
@@ -127,6 +147,34 @@ impl RoleOpener for DaemonOpener {
         };
         tracing::info!(host = %host.id, ?role, "starting a chat's own session");
         crate::chat_host::start_owned(Arc::clone(host), role, start)
+    }
+
+    fn account_standing(
+        &self,
+        host: &Host,
+        session: &str,
+        engine: Option<ClaudeEngine>,
+    ) -> oneshot::Receiver<Standing> {
+        let (sender, answer) = oneshot::channel();
+        let daemon = self.daemon.clone();
+        let account = host.instance;
+        let session = session.to_owned();
+        tokio::spawn(async move {
+            let standing = match daemon.upgrade() {
+                Some(daemon) => {
+                    crate::cross_account::standing(&daemon, account, &session, engine).await
+                }
+                None => Standing::Unknown,
+            };
+            let _ = sender.send(standing);
+        });
+        answer
+    }
+
+    fn has_agreed(&self, organization: Uuid) -> bool {
+        self.daemon
+            .upgrade()
+            .is_some_and(|daemon| crate::cross_account::has_agreed(&daemon, organization))
     }
 
     fn sign_in_failed(&self, host: &Host) {

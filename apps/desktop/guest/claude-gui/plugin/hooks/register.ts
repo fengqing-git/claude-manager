@@ -19,6 +19,7 @@ import {
 } from './commands.ts';
 import { detailOf } from './details.ts';
 import { notePrintedEffort } from './effort.ts';
+import { isWaitTool, offerWaitTool, serveWait } from './expiry.ts';
 import { isOwnTurn, noteFolded, notePrompt, noteTurnEnd } from './held.ts';
 import { connect, watchSeat } from './hello.ts';
 import { readMcp, registerMcp, settleThenRead } from './mcp.ts';
@@ -140,6 +141,10 @@ export const register: Register = (on) => {
           });
           await offerSessionTools($).catch((error: unknown) => {
             $.ui.log(`cm: no sub-session tools: ${cutText(String(error), 200)}`, { to: 'debug' });
+          });
+          // Without it a question's or a plan's card goes back to the terminal in time, as before.
+          await offerWaitTool($).catch((error: unknown) => {
+            $.ui.log(`cm: no wait tool: ${cutText(String(error), 200)}`, { to: 'debug' });
           });
           void pump($);
           void receive($);
@@ -388,6 +393,8 @@ export const register: Register = (on) => {
       consent: _consent,
       ...input
     } = e as Record<string, unknown>;
+    // The hooks' own poll of the bridge, never a call of the session's: nothing is told or kept.
+    if (isWaitTool(tool)) return serveWait($, input, next.origin);
     if (tool === PLAN_TOOL && isPlanToolOffered()) {
       showPlan(Array.isArray(input.items) ? input.items : []);
       return { result: 'The task list is updated.' };

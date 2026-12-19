@@ -39,6 +39,6 @@ session?: string,
  */
 refusal?: SubSessionRefusal, 
 /**
- * With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+ * With `refusal` `chatLimit`: how many of the person's conversations may run at once.
  */
 limit?: number, } | { "kind": "unknown" };

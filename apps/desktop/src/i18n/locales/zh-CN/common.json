@@ -98,6 +98,17 @@
     "restore": "向下还原",
     "close": "关闭"
   },
+  "renderError": {
+    "pageTitle": "这一页出了问题",
+    "pageBody": "这部分没能显示出来。可以再试一次，或重新加载窗口。",
+    "windowTitle": "Claude Manager 出了问题",
+    "windowBody": "窗口没能显示出来。可以再试一次，或重新加载；如果反复出现，请复制错误信息，在反馈问题时附上。",
+    "reload": "重新加载",
+    "reloadEndsTerminals": "重新加载会结束这个窗口里打开的终端，正在运行的命令也会停止。",
+    "retry": "再试一次",
+    "copy": "复制错误信息",
+    "details": "错误详情"
+  },
   "status": {
     "running": "运行中",
     "starting": "正在启动",

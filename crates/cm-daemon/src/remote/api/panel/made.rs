@@ -55,6 +55,7 @@ pub(crate) fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight
         cards,
         is_clearing,
         engine,
+        account_dialog: _,
     } = desktop;
     let is_full = sight == Sight::Full;
     let from = tasks.len().saturating_sub(MAX_PANEL_TASKS);

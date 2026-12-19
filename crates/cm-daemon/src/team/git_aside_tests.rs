@@ -291,3 +291,36 @@ fn files_all_put_back_leave_nothing_kept() {
     assert!(aside.exists() && names(&aside).is_empty());
     assert!(!kept.exists());
 }
+
+/// For this computer to delete it (`team::clearing`).
+#[test]
+fn marked_only_it_is_named_as_it_is_now_and_nothing_is_deleted() {
+    let (_dir, repo, worktree) = worktree();
+    let folder = repo.join(".claude/worktrees");
+    let aside = folder.join(".cm-task-aside.cm-lucky-t0001.0a1b2c");
+    let (place, aside_text) = (worktree.to_str().unwrap(), aside.to_str().unwrap());
+    assert!(script(SET_ASIDE, &[place, aside_text]).status.success());
+    let marked = script(CLEAR_AWAY, &[aside_text, "mark"]);
+    assert_eq!(marked.status.code(), Some(0), "{marked:?}");
+    assert_eq!(text(&marked), ".cm-task-gone.cm-lucky-t0001.0a1b2c\n");
+    let gone = folder.join(".cm-task-gone.cm-lucky-t0001.0a1b2c");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(names(&gone), ["..dots", ".hidden", "link", "src"]);
+
+    // Its new name is taken: marked inside, under the name it has.
+    let other = folder.join(".cm-task-aside.cm-lucky-t0002.0d0e0f");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("a.txt"), "a\n").unwrap();
+    std::fs::create_dir(folder.join(".cm-task-gone.cm-lucky-t0002.0d0e0f")).unwrap();
+    let marked = script(CLEAR_AWAY, &[other.to_str().unwrap(), "mark"]);
+    assert_eq!(text(&marked), ".cm-task-aside.cm-lucky-t0002.0d0e0f\n");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(names(&other), [".cm-task-gone.0d0e0f", "a.txt"]);
+
+    let none = folder.join(".cm-task-aside.cm-lucky-t0003.0a0a0a");
+    let marked = script(CLEAR_AWAY, &[none.to_str().unwrap(), "mark"]);
+    assert_eq!(
+        (marked.status.code(), text(&marked).as_str()),
+        (Some(0), "")
+    );
+}

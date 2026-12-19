@@ -164,6 +164,10 @@ pub(crate) fn spawn(
         is_account_told: false,
         is_hello: false,
         last_words: None,
+        account_switch: super::account_switch::AccountSwitch::for_start(
+            &config.start,
+            crate::cross_account::ANSWERS,
+        ),
         lead_start: config
             .owned
             .as_ref()

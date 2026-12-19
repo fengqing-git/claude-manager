@@ -4,6 +4,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::cross_account::{CrossAccountConsent, MAX_CROSS_ACCOUNT_CONSENTS};
 use crate::id::InstanceId;
 use crate::instance::Resources;
 use crate::shortcut::ShortcutPreferences;
@@ -58,6 +59,9 @@ pub struct Preferences {
     pub phone_remote: bool,
     /// Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
     pub voice: VoicePreferences,
+    /// The organizations between whose accounts a conversation goes on without the person
+    /// choosing (`docs/cross-account.md`); only the app's own windows change it.
+    pub cross_account_consents: Vec<CrossAccountConsent>,
 }
 
 impl Default for Preferences {
@@ -83,6 +87,7 @@ impl Default for Preferences {
             wallpaper: WallpaperPreferences::default(),
             phone_remote: false,
             voice: VoicePreferences::default(),
+            cross_account_consents: Vec::new(),
         }
     }
 }
@@ -93,12 +98,29 @@ impl Preferences {
         self.desktop_icon_avatar && !self.desktop_icon_avatar_hidden.contains(&instance)
     }
 
+    /// Whether the person agreed for `organization` (`docs/cross-account.md`).
+    pub fn has_cross_account_consent(&self, organization: uuid::Uuid) -> bool {
+        self.cross_account_consents
+            .iter()
+            .any(|consent| consent.organization == organization)
+    }
+
     pub fn validate(&self) -> Result<(), ValidationError> {
         if self.idle_stop_minutes > MAX_IDLE_STOP_MINUTES {
             return Err(ValidationError::Preference("idleStopMinutes"));
         }
         if self.desktop_icon_avatar_hidden.len() > MAX_HIDDEN_ICON_AVATARS {
             return Err(ValidationError::Preference("desktopIconAvatarHidden"));
+        }
+        let organizations: BTreeSet<_> = self
+            .cross_account_consents
+            .iter()
+            .map(|consent| consent.organization)
+            .collect();
+        if self.cross_account_consents.len() > MAX_CROSS_ACCOUNT_CONSENTS
+            || organizations.len() != self.cross_account_consents.len()
+        {
+            return Err(ValidationError::Preference("crossAccountConsents"));
         }
         if !FONT_SIZES.contains(&self.terminal.font_size) {
             return Err(ValidationError::Preference("terminal.fontSize"));
@@ -421,5 +443,27 @@ mod tests {
         );
         assert_eq!(serde_json::to_string(&Language::ZhCn).unwrap(), "\"zh-CN\"");
         assert_eq!(serde_json::to_string(&Language::Ja).unwrap(), "\"ja\"");
+    }
+    #[test]
+    fn agrees_for_each_organization_at_most_once() {
+        let organization = uuid::Uuid::from_u128(0x1111_1111_1111_4111_8111_1111_1111_1111);
+        let consent = CrossAccountConsent {
+            organization,
+            agreed_at: "2026-12-19T08:00:00Z".parse().unwrap(),
+        };
+        let mut preferences: Preferences = serde_json::from_str(
+            r#"{"crossAccountConsents":[{"organization":"11111111-1111-4111-8111-111111111111","agreedAt":"2026-12-19T08:00:00Z"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(preferences.cross_account_consents, vec![consent.clone()]);
+        assert!(preferences.has_cross_account_consent(organization));
+        assert!(!preferences.has_cross_account_consent(uuid::Uuid::from_u128(2)));
+        assert!(preferences.validate().is_ok());
+        preferences.cross_account_consents.push(consent);
+        assert!(matches!(
+            preferences.validate(),
+            Err(ValidationError::Preference("crossAccountConsents"))
+        ));
+        assert!(Preferences::default().cross_account_consents.is_empty());
     }
 }

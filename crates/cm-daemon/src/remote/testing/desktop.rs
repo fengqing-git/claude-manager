@@ -143,5 +143,6 @@ pub(crate) fn desktop() -> ChatDesktop {
             engine: ClaudeEngine::Cli,
             is_switching: false,
         }),
+        account_dialog: None,
     }
 }

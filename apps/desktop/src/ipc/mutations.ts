@@ -240,7 +240,11 @@ export function useRemoveAgent(options: Options<'team.removeAgent'> = {}) {
 }
 
 /** Methods that answer with the new `Preferences`. */
-type PreferencesMethod = 'prefs.update' | 'wallpaper.set' | 'wallpaper.clear';
+type PreferencesMethod =
+  | 'prefs.update'
+  | 'crossAccount.setConsent'
+  | 'wallpaper.set'
+  | 'wallpaper.clear';
 
 /** Changes preferences; the answer replaces the cached ones at once. */
 export function usePreferencesMutation<M extends PreferencesMethod>(
@@ -259,6 +263,11 @@ export function usePreferencesMutation<M extends PreferencesMethod>(
 
 export function useUpdatePreferences(options: Options<'prefs.update'> = {}) {
   return usePreferencesMutation('prefs.update', options);
+}
+
+/** Agrees, or takes it back, that the app answers for an organization's accounts. */
+export function useSetCrossAccountConsent(options: Options<'crossAccount.setConsent'> = {}) {
+  return usePreferencesMutation('crossAccount.setConsent', options);
 }
 
 /** Methods that answer with the new `AuthStatus`. */

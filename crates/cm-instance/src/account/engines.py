@@ -1,4 +1,5 @@
 MAX_CLAUDE_JSON = 32 << 20
+MAX_ORGANIZATION_NAME = 200
 SECOND = ".claude-desktop"
 RECORD = (".local", "state", "claude-manager", "desktop-account.json")
 
@@ -20,10 +21,25 @@ def document_of(path, most):
     return found if isinstance(found, dict) else None
 
 
-def named(config):
+def account_of(config):
     account = (document_of(config, MAX_CLAUDE_JSON) or {}).get("oauthAccount")
-    email = account.get("emailAddress") if isinstance(account, dict) else None
+    return account if isinstance(account, dict) else {}
+
+
+def named(account):
+    email = account.get("emailAddress")
     return email if isinstance(email, str) and 0 < len(email) <= MAX_EMAIL else None
+
+
+def organization_of(account):
+    """The organization Claude Code recorded beside the address: its id, and its name if short."""
+    found = account.get("organizationUuid")
+    if not isinstance(found, str) or len(found) != 36:
+        return None
+    name = account.get("organizationName")
+    if isinstance(name, str) and 0 < len(name) <= MAX_ORGANIZATION_NAME:
+        return {"id": found, "name": name}
+    return {"id": found}
 
 
 def has_ended(credentials):
@@ -39,8 +55,13 @@ def has_ended(credentials):
 
 def place(login, config, credentials):
     found = {"login": login or "none", "ended": login == "stored" and has_ended(credentials)}
-    email = named(config)
-    return found if email is None else {**found, "email": email}
+    account = account_of(config)
+    email = named(account)
+    if email is None:
+        return found
+    organization = organization_of(account)
+    found["email"] = email
+    return found if organization is None else {**found, "organization": organization}
 
 
 def sign_ins(home, environment):

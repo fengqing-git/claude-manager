@@ -37,6 +37,8 @@ interface View {
   model?: () => string;
   /** Other files the plugin reads, by path. */
   files?: Record<string, string>;
+  /** The Claude Code version the session runs, when not 2.1.325. */
+  cli?: string;
 }
 
 function reply(status: number, body: unknown) {
@@ -59,20 +61,24 @@ export function bridge(on: On, view: View = {}) {
   let refusedEvents = 0;
   let isHeld = false;
   let cwd = view.cwd ?? '/';
+  let polls = 0;
+  const registered: string[] = [];
   on('fs.read', (_, e) => ({
     value:
       view.files?.[e.path] ?? view.rendezvous ?? JSON.stringify({ socket: SOCKET, token: 'test' }),
   }));
-  on('session.version', () => ({ value: { version: '2.1.325' } }));
+  on('session.version', () => ({ value: { version: view.cli ?? '2.1.325' } }));
   on('session.model', () => ({ value: view.model?.() ?? 'claude-opus-5-5' }));
   on('session.id', () => ({ value: 'session-1' }));
   on('session.cwd', () => ({ value: cwd }));
   on('settings.read', (_, e) => ({
     value: e.source === 'policy' ? (view.policy ?? {}) : (view.settings ?? {}),
   }));
-  on('tool.register', () =>
-    view.toolsRefused ? { deny: view.toolsRefused } : { value: { tool: 'mcp__cm__update_plan' } },
-  );
+  on('tool.register', (_, e) => {
+    if (view.toolsRefused) return { deny: view.toolsRefused };
+    registered.push(e.name);
+    return { value: { tool: `mcp__cm__${e.name}` } };
+  });
   // An ended bridge leaves no socket: the call fails before it reaches anything.
   on('fs.exists', (_, e) => ({ value: !(isGone && e.path === SOCKET) }));
   on('http.fetch', async (_, e, next) => {
@@ -104,6 +110,7 @@ export function bridge(on: On, view: View = {}) {
       return { value: reply(200, { id: `p${requests.length}`, decision: 'pending' }) };
     }
     if (/^\/permission\/p\d+$/.test(path)) {
+      polls += 1;
       const wait = /(?:^|&)wait=(\d+)/.exec(query);
       if (answer === undefined) await clock.sleep(Math.min(POLL_MS, Number(wait?.[1] ?? POLL_MS)));
       return { value: reply(200, answer ?? { decision: 'pending' }) };
@@ -129,6 +136,10 @@ export function bridge(on: On, view: View = {}) {
     calls: () => calls,
     /** How many prompts the plugin has put to the view. */
     asked: () => requests.length,
+    /** How many times the plugin asked the bridge whether a prompt was answered. */
+    polled: () => polls,
+    /** The tools the plugin registered, by the names it gave. */
+    registered: () => registered,
     /** What the plugin put to the view, request by request. */
     requested: () => requests,
     /** The requests the plugin took back, with why (`reason`), in order. */

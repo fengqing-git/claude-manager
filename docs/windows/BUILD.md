@@ -71,7 +71,11 @@ A fix4 attempt can leave the service registered. Remove it from an elevated Powe
 - `--uninstall`（更新、修復與移除都會用）遇到服務正在啟動（開機時，或失敗後重新啟動）時，先等它啟動完再停，最多 180 秒。以前這時 Windows 不收停止的要求（錯誤 1061），更新就失敗。
 - 查看：`sc.exe qfailure ClaudeManagerRuntime`、`sc.exe qfailureflag ClaudeManagerRuntime`。
 
-App 連不上服務（`\\.\pipe\claude-manager-runtime-v1` 不存在，os error 2）時不會自己去啟動服務：服務用的是 Windows 預設的安全描述元，登入的使用者只能查詢、不能啟動，而 daemon 不以系統管理員身分執行。要讓它能啟動，就得放寬一個以 LocalSystem 執行的服務的權限；上面的設定已經涵蓋當掉和出錯停止，剩下的只有系統管理員刻意停掉的情形，App 不該蓋過這個決定。
+daemon 連不上服務（`\\.\pipe\claude-manager-runtime-v1` 不存在，os error 2）時，試著啟動服務一次，啟動後再連（`crates/cm-vm/src/qemu/runtime_connect.rs`；服務那一側是 `cm_runtime_service::windows::start_service`）。啟動之後，或啟動被拒時，最多再等 15 秒管道出現：服務出錯停掉後，Windows 5 秒就會自己重新啟動它（`crates/cm-runtime-service/src/service_policy.rs`），剛啟動的服務也要先檢查自己的檔案才開管道。
+
+- 權限不放寬。服務用的是 Windows 預設的安全描述元：只有 LocalSystem 和系統管理員能啟動，登入的使用者只能查詢；daemon 平常不以系統管理員身分執行，所以這一步在開啟服務時就被拒（`ERROR_ACCESS_DENIED`），什麼都沒啟動。只有以系統管理員身分執行的 daemon 真的會把它啟動起來。
+- 啟動不了，或啟動後管道仍沒出現時，帳號的錯誤是 `vm_start_failed`，`reason` 為 `windows_runtime_service_stopped`（建立 Linux 時也一樣）。App 說「Claude Manager 的執行環境服務沒有在執行」，請過一會兒再試一次，還是不行再重新開機，重新開機後仍不行才重新安裝。服務是自動啟動（`SERVICE_AUTO_START`，`--install` 也只接受這種設定），所以重新開機就會跑起來。`detail` 與 daemon 的記錄寫著原因，例如 `the runtime service is not running: starting it failed: Access is denied. (os error 5)`。
+- 每次啟動帳號最多試一次。上面的設定已經涵蓋當掉和出錯停止；會走到這裡的，主要是有人刻意停掉，或失敗後正等著 Windows 重新啟動（最長 5 分鐘，這時帳號的「再次啟動」稍後就能成功）。
 
 ## Terminal commands on Windows
 

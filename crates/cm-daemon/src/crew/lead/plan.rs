@@ -6,7 +6,10 @@
 //!   lead before and this one sync their conversations (one library, `docs/conversation-sync.md`)
 //!   and its record is in that library on this computer; a turn the change cut short goes on
 //!   with `[Pilot handed over …] Continue where you left off.`
-//! - Without that, the new lead starts a new conversation from a brief (`contextLost`).
+//! - Without that, the new lead starts a new conversation from a brief (`contextLost`); so too
+//!   when its record names another Claude sign-in than the one the new lead runs as, which
+//!   Claude Code would ask about with nobody there to answer (`chat::session_owner`), unless the
+//!   person agreed for their organization.
 //! - So does a conversation the person has it leave, or whose record is too large for Claude
 //!   Code to take up again (`record`): the brief holds what that one summarized last.
 //! - Every such brief holds the goal's handover page (`crew::news`), and the note the lead
@@ -141,6 +144,11 @@ impl Leads {
             if bytes.is_some_and(record::is_too_large) {
                 tracing::info!(goal = goal.id, instance = %lead.account, ?bytes, "a goal's conversation is too large to take up again; it goes on in a new one");
                 anew = Some(Anew::TooLarge);
+            } else if account::crossing(daemon, &session, goal, lead)
+                .await
+                .is_anew()
+            {
+                tracing::info!(goal = goal.id, instance = %lead.account, "a goal's conversation is another Claude sign-in's, which Claude Code would ask about; it starts over from a brief");
             } else {
                 if handover.is_some_and(|handover| handover.is_interrupted) {
                     let line = match from {

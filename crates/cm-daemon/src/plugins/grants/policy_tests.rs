@@ -374,6 +374,7 @@ fn what_stays_with_the_person_is_refused_by_name() {
         "backup.create",
         "account.archive.create",
         "remote.setEnabled",
+        "crossAccount.setConsent",
         "proxy.update",
         "sshServer.test",
         "developer.createKey",

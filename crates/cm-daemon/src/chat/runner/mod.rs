@@ -4,6 +4,7 @@
 //! how the roles fare), the engine's timers, the screen's next reading and the worktree's next
 //! question. Nothing it does holds up the keepers of the host's programs.
 
+mod account_switch;
 mod apply;
 mod breakage;
 pub(crate) mod config;
@@ -77,6 +78,8 @@ pub(crate) struct Runner {
     pub(crate) last_words: Option<String>,
     /// The daemon's own `claude` getting going with nobody at its terminal.
     pub(crate) lead_start: Option<lead_start::LeadStart>,
+    /// Claude Code's question about a conversation another account started (`docs/cross-account.md`).
+    pub(crate) account_switch: Option<account_switch::AccountSwitch>,
     /// When a plugin's `claude` that has not got going is looked at next (`plugin_start`).
     pub(crate) plugin_look_at: Option<Instant>,
     /// What the bridge said once ready, which every `claude` of this conversation starts with.
@@ -171,6 +174,7 @@ impl Runner {
             let poll_at = self.screen.next_poll().map(Instant::from_std);
             let lead_due = self.lead_start_due();
             let plugin_due = self.plugin_start_due();
+            let switch_due = self.account_switch_due();
             tokio::select! {
                 message = messages.recv() => match message {
                     Some(message) => self.on_message(message).await,
@@ -192,6 +196,7 @@ impl Runner {
                 }
                 () = sleep_until(lead_due) => self.look_at_lead_start(),
                 () = sleep_until(plugin_due) => self.look_at_plugin_start().await,
+                () = sleep_until(switch_due) => self.look_at_account_switch(),
             }
             self.try_engine().await;
         }

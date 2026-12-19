@@ -98,6 +98,17 @@
     "restore": "向下還原",
     "close": "關閉"
   },
+  "renderError": {
+    "pageTitle": "這一頁出了問題",
+    "pageBody": "這部分沒能顯示出來。可以再試一次，或重新載入視窗。",
+    "windowTitle": "Claude Manager 出了問題",
+    "windowBody": "視窗沒能顯示出來。可以再試一次，或重新載入；如果一再發生，請複製錯誤訊息，在回饋問題時附上。",
+    "reload": "重新載入",
+    "reloadEndsTerminals": "重新載入會結束這個視窗裡開著的終端機，正在執行的指令也會停止。",
+    "retry": "再試一次",
+    "copy": "複製錯誤訊息",
+    "details": "錯誤詳情"
+  },
   "status": {
     "running": "執行中",
     "starting": "正在啟動",

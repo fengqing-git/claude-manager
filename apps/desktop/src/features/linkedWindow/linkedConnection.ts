@@ -38,6 +38,7 @@ export function linkedConnection(
   const answers: Answers = {
     'prefs.get': own,
     'prefs.update': own,
+    'crossAccount.setConsent': own,
     'system.snapshot': (snapshot) => ({ ...snapshot, preferences: own(snapshot.preferences) }),
     'update.status': withoutUpdate,
     'update.check': withoutUpdate,

@@ -6,6 +6,8 @@
 
 mod common;
 
+#[path = "chat_runner/account_switch.rs"]
+mod account_switch;
 #[path = "chat_runner/clear.rs"]
 mod clear;
 #[path = "chat_runner/desktop.rs"]

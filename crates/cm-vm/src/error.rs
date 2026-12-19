@@ -31,6 +31,16 @@ pub enum VmError {
         reason: Option<&'static str>,
     },
 
+    /// The Windows runtime service is not running, and starting it from here failed: most
+    /// often only administrators may start it, as only they may by default. It starts with
+    /// Windows, so restarting the computer brings it back.
+    #[error("the runtime service is not running: {stage}")]
+    RuntimeServiceStopped {
+        stage: &'static str,
+        #[source]
+        source: io::Error,
+    },
+
     #[error("{operation} failed: {message}")]
     OperationFailed {
         operation: &'static str,
@@ -69,7 +79,12 @@ impl VmError {
     pub fn reason(&self) -> Option<&'static str> {
         match self {
             Self::RuntimeRejected { reason, .. } => *reason,
+            Self::RuntimeServiceStopped { .. } => Some(WINDOWS_RUNTIME_SERVICE_STOPPED),
             _ => None,
         }
     }
 }
+
+/// The `reason` of [`VmError::RuntimeServiceStopped`], which the app explains as a service to
+/// try again shortly, then to bring back by restarting Windows or reinstalling.
+const WINDOWS_RUNTIME_SERVICE_STOPPED: &str = "windows_runtime_service_stopped";

@@ -95,6 +95,9 @@ const HELPER_REASONS = {
   windows_helper_conflict: 'conflict',
 } as const;
 
+/** The daemon's `reason` when the Windows runtime service isn't running and couldn't be started. */
+const RUNTIME_SERVICE_STOPPED = 'windows_runtime_service_stopped';
+
 const IN_USE_ITEMS = ['linux_disk', 'account_files', 'archive_file', 'workspace'] as const;
 
 /** Where an account copy is saved or prepared, explained with the sizes the daemon measured. */
@@ -277,6 +280,13 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
     return {
       title: t(`errorReason.windowsHelper.${helper}.title` as const),
       hint: t(`errorReason.windowsHelper.${helper}.hint` as const),
+    };
+  }
+  // Stopped, and the background service may not start it: it starts again with Windows.
+  if (error.code === 'vm_start_failed' && isWindows() && raw === RUNTIME_SERVICE_STOPPED) {
+    return {
+      title: t('errorReason.windowsRuntimeService.title'),
+      hint: t('errorReason.windowsRuntimeService.hint'),
     };
   }
   if (error.code !== 'virtualization_unavailable' || !isWindows()) return null;

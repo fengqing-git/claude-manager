@@ -8,6 +8,7 @@ import {
   useOpenWebLink,
 } from '@/features/accounts/browser/webLinks';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { AccountSwitchNotice } from './accountSwitch/AccountSwitchNotice';
 import { joinDraft, takeHandover, useHandoverSerial } from './branch/handover';
 import { BranchContext } from './branch/MessageActions';
 import { ChatTranscript } from './ChatTranscript';
@@ -170,6 +171,7 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
     <LinkAccountProvider value={account}>
       <section ref={root} className={styles.chat} aria-label={t('chat.region')}>
         <div className={styles.main} data-covered={isCovered || undefined}>
+          <AccountSwitchNotice tabId={tabId} />
           {body}
           <div className={styles.bottom}>
             <div className={styles.stack}>

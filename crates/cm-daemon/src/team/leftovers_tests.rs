@@ -85,17 +85,22 @@ async fn files_a_stopped_clean_up_left_aside_go_back_until_git_forgets_the_workt
     );
     assert!(!aside.path.exists());
 
-    // Git no longer lists the worktree: what was set aside for it goes.
+    // Git no longer lists the worktree: what was set aside for it goes, marked as being
+    // deleted in Linux, deleted on this computer.
     let aside = Aside::new(&worktree).unwrap();
-    std::fs::create_dir(&aside.path).unwrap();
+    std::fs::create_dir_all(aside.path.join("src")).unwrap();
+    std::fs::write(aside.path.join("src/left"), "x").unwrap();
     git(
         &repository,
         &["worktree", "remove", "--force", worktree.to_str().unwrap()],
     );
     fixture.team.put_asides_back(&git_here, &repository).await;
-    // A process of its own deletes it.
+    let name = aside.path.file_name().unwrap().to_str().unwrap();
+    let gone = aside
+        .path
+        .with_file_name(name.replacen(ASIDE_PREFIX, GONE_PREFIX, 1));
     for _ in 0..500 {
-        if !aside.path.exists() {
+        if !aside.path.exists() && !gone.exists() {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;

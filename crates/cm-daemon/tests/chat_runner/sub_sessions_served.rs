@@ -337,7 +337,7 @@ async fn a_request_out_of_bounds_is_refused_and_the_card_says_why() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_start_with_every_conversation_kept_is_refused_for_that_and_the_card_says_how_many() {
+async fn a_start_with_every_conversation_running_is_refused_for_that_and_the_card_says_how_many() {
     let served = Served::start().await;
     let (host, chat, mut tab) = parent(&served).await;
     while served.run.hosts().await.len() < cm_proto::MAX_CHAT_HOSTS {
@@ -369,7 +369,7 @@ async fn a_start_with_every_conversation_kept_is_refused_for_that_and_the_card_s
     let said = reply["message"].as_str().unwrap();
     assert!(
         said.contains(&format!(
-            "at most {}, ended ones whose tab is still open included",
+            "at most {}, ended ones not counted",
             cm_proto::MAX_CHAT_HOSTS
         )),
         "{said}"

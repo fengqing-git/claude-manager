@@ -1,7 +1,9 @@
 //! Keeps the link open: connect (cm-client starts the daemon when none answers, and replaces
 //! one of another version or one an update left running), subscribe, pass events on until the
-//! connection ends, then try again after a growing pause. While it cannot connect, it checks
-//! whether the daemon is waiting for the person to allow keychain access.
+//! connection ends, then try again after a growing pause. A connection that ends unasked is
+//! logged with what became of the daemon's process, so a crash reads apart from a stop. While it
+//! cannot connect, it checks whether the daemon is waiting for the person to allow keychain
+//! access.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,6 +13,7 @@ use cm_client::{Client, EventStream};
 use cm_proto::{ApiError, ErrorCode};
 
 use super::backoff::Backoff;
+use super::daemon_exit::{Fate, Watch};
 use super::{ConnectionState, Shared};
 
 /// How often a connection attempt still under way checks for a keychain wait.
@@ -38,11 +41,14 @@ async fn supervise(shared: &Arc<Shared>) {
                 backoff.reset();
                 failures = 0;
                 has_connected = true;
+                let pid = client.welcome().pid;
                 tracing::info!(
                     daemon_version = %client.welcome().daemon_version,
-                    pid = client.welcome().pid,
+                    pid,
                     "connected to the background service"
                 );
+                // One on another computer has a process id of that computer's.
+                let daemon = (!shared.is_remote).then(|| Watch::open(pid));
                 shared.connected(client);
                 while let Some(event) = events.next_event().await {
                     shared.dispatch(&event);
@@ -51,7 +57,15 @@ async fn supervise(shared: &Arc<Shared>) {
                 if shared.stays_down() {
                     break;
                 }
-                tracing::info!("lost the connection to the background service; reconnecting");
+                let fate = match daemon {
+                    Some(daemon) => daemon.fate().await,
+                    None => Fate::Remote,
+                };
+                tracing::info!(
+                    pid,
+                    daemon = %fate,
+                    "lost the connection to the background service; reconnecting"
+                );
             }
             Err(error) if error.code == ErrorCode::IncompatibleVersion => {
                 let daemon_version = error.param("daemonVersion").unwrap_or_default();

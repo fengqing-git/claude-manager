@@ -108,6 +108,7 @@ mod tests {
             state,
             email: None,
             authorized_as: None,
+            organization: None,
         };
         let mut status = InstanceStatus::stopped(Timestamp::UNIX_EPOCH);
         status.engines = Some(Box::new(ClaudeEngines {

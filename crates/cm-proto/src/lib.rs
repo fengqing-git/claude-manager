@@ -40,6 +40,7 @@ mod crew_report;
 mod crew_rules;
 mod crew_tasks;
 mod crew_waits;
+mod cross_account;
 mod delivery;
 mod desktop_app;
 pub mod dev_tools;
@@ -266,6 +267,7 @@ pub use crew_waits::{
     DEFAULT_CREW_WATCH_HOURS, DEFAULT_CREW_WATCHES, MAX_CREW_WATCH_FILES, MAX_CREW_WATCH_HOURS,
     MAX_CREW_WATCH_NOTE_CHARS, MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES, MIN_CREW_WATCHES,
 };
+pub use cross_account::SetCrossAccountConsent;
 pub use delivery::{DeliveryState, DeliveryUpdate};
 pub use desktop_app::{
     DesktopAppOpened, DesktopInstallProgress, DesktopWanted, GuestBrowserState, OpenDesktopApp,
@@ -283,9 +285,9 @@ pub use developer::{
 pub use disk::{AccountDiskUsage, DiskUsage};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{
-    AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, EngineAuthorization,
-    EngineAuthorizationState, EngineAuthorizationTarget, MAX_ENGINE_CODE_CHARS, SignOutEngine,
-    SubmitEngineCode, is_authorization_id,
+    AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, ClaudeOrganization,
+    EngineAuthorization, EngineAuthorizationState, EngineAuthorizationTarget,
+    MAX_ENGINE_CODE_CHARS, SignOutEngine, SubmitEngineCode, is_authorization_id,
 };
 pub use error::{ApiError, ErrorCode};
 pub use event::{Event, Notice, NoticeCode, Progress, Removed, SessionClosed, StatusChanged};

@@ -18,6 +18,7 @@ fn engines(desktop: ClaudeEngineStanding) -> ClaudeEngines {
         state,
         email: Some(email.to_owned()),
         authorized_as: None,
+        organization: None,
     };
     ClaudeEngines {
         cli: state(ClaudeEngineStanding::Ready, "cli@example.com"),
@@ -195,6 +196,7 @@ async fn a_task_goes_on_with_the_sign_in_it_ran_with_and_waits_for_it() {
             state: ClaudeEngineStanding::SignedOut,
             email: None,
             authorized_as: None,
+            organization: None,
         },
         auto: Some(ClaudeEngine::Desktop),
         ..engines(ClaudeEngineStanding::Ready)
@@ -236,6 +238,7 @@ async fn an_account_signed_in_to_claude_desktop_alone_is_shown_as_that() {
             state: ClaudeEngineStanding::SignedOut,
             email: None,
             authorized_as: None,
+            organization: None,
         },
         auto: Some(ClaudeEngine::Desktop),
         ..engines(ClaudeEngineStanding::Ready)

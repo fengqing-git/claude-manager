@@ -23,6 +23,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio-util = { workspace = true, features = ["codec"] }
 ts-rs = { workspace = true, optional = true, features = ["jiff-impl", "no-serde-warnings", "uuid-impl"] }
+uuid.workspace = true
 
 [dev-dependencies]
 futures.workspace = true

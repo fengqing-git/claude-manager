@@ -81,6 +81,15 @@ impl Handles {
         self.open.get(&fh)
     }
 
+    /// A handle that is gone already gave its descriptors back with it.
+    pub(super) fn shed_fds(&mut self, fh: u64, fds: usize) {
+        if let Some(handle) = self.open.get_mut(&fh) {
+            let shed = fds.min(handle.fds);
+            handle.fds -= shed;
+            self.fds -= shed;
+        }
+    }
+
     pub(super) fn remove(&mut self, fh: u64) -> Option<Handle> {
         let handle = self.open.remove(&fh)?;
         self.fds -= handle.fds;

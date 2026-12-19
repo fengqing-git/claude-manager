@@ -40,6 +40,12 @@ impl Git<'_> {
         if status.code != Some(0) {
             return Err(super::git::failed("git status", &status));
         }
+        // Only a file shown as modified alone waits for the comparison.
+        if !status.stdout.lines().any(is_modified_only) {
+            return Ok(Left {
+                lines: left(&status.stdout, None),
+            });
+        }
         let changed = args(&["diff", "--numstat", "--ignore-cr-at-eol", "HEAD", "--"]);
         let changed = self.run(worktree, &borrowed(&changed)).await?;
         // Without the comparison, every change counts.
@@ -52,6 +58,10 @@ impl Git<'_> {
 
 fn borrowed(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).collect()
+}
+
+fn is_modified_only(line: &str) -> bool {
+    matches!(line.get(..2).unwrap_or_default(), " M" | "M " | "MM")
 }
 
 /// The status lines worth reporting: a file shown only as modified (` M`, `M `, `MM`) counts
@@ -72,15 +82,10 @@ fn left(status: &str, numstat: Option<&str>) -> Vec<String> {
         .lines()
         .filter(|line| !line.trim().is_empty())
         .filter(|line| {
-            let (code, path) = (
-                line.get(..2).unwrap_or_default(),
-                line.get(3..).unwrap_or_default(),
-            );
-            let is_modified_only = matches!(code, " M" | "M " | "MM");
-            !is_modified_only
+            !is_modified_only(line)
                 || changed
                     .as_ref()
-                    .is_none_or(|changed| changed.contains(path))
+                    .is_none_or(|changed| changed.contains(line.get(3..).unwrap_or_default()))
         })
         .take(MAX_UNCOMMITTED)
         .map(|line| super::stream::clean(line, MAX_LINE_CHARS))

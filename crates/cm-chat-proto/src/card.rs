@@ -75,7 +75,7 @@ pub enum CardAsk {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         refusal: Option<SubSessionRefusal>,
-        /// With `refusal` `chatLimit`: how many of the person's conversations are kept at most.
+        /// With `refusal` `chatLimit`: how many of the person's conversations may run at once.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         limit: Option<u32>,
@@ -322,8 +322,8 @@ pub enum SubSessionRefusal {
     Repo,
     /// The conversation is no longer open.
     Closed,
-    /// As many of the person's conversations are kept as can be, ended ones whose tab is still
-    /// open included; the card's `limit` says how many. Closing a tab makes room.
+    /// As many of the person's conversations run at once as may, ended ones not counted; the
+    /// card's `limit` says how many. Closing the tab of a running one makes room.
     ChatLimit,
     #[serde(other)]
     Unknown,

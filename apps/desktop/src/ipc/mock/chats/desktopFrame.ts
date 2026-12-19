@@ -10,6 +10,7 @@ import type {
   DesktopSlashCommand,
 } from '@/gen/proto';
 import type { MockChatSwitchState } from '../chatSwitches';
+import { accountDialogFromUrl } from '../crossAccount';
 
 /** The styles Claude Code has built in, by the names `/config` gives them. */
 export const BUILT_IN_STYLES = ['default', 'Proactive', 'Concise', 'Explanatory', 'Learning'];
@@ -86,12 +87,13 @@ function modesOf(settings: TabSettings, switches: MockChatSwitchState): DesktopM
   };
 }
 
-/** A chat tab's whole frame. */
+/** A chat tab's whole frame; `isResumed`: it took a saved conversation up. */
 export function tabFrame(
   chat: ChatRef,
   cli: string,
   settings: TabSettings,
   switches: MockChatSwitchState,
+  isResumed = false,
 ): ChatDesktop {
   const usage: NonNullable<ChatDesktop['usage']> = switches.isBilledByUsage
     ? { contextTokens: 38_400, contextWindow: 200_000, contextPercent: 19, rateLimits: [] }
@@ -113,5 +115,12 @@ export function tabFrame(
     modes: modesOf(settings, switches),
     ultracode: { isOn: settings.isUltracode, isSwitching: false, unanswered: 0 },
     ...(settings.outcomes.length > 0 ? { outcomes: settings.outcomes } : {}),
+    ...(isResumed ? accountDialogOf() : {}),
   };
+}
+
+/** Only a conversation taken up again can be another account's. */
+function accountDialogOf(): Pick<ChatDesktop, 'accountDialog'> {
+  const accountDialog = accountDialogFromUrl();
+  return accountDialog ? { accountDialog } : {};
 }

@@ -12,6 +12,7 @@ import { LaunchBlockedScreen } from './features/launch/LaunchBlockedScreen';
 import { i18n } from './i18n';
 import { connect } from './ipc/connect';
 import { markUnseenPage } from './lib/pageVisibility';
+import { renderErrorOptions } from './lib/renderErrors';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html is missing #root');
@@ -26,7 +27,7 @@ async function start(): Promise<void> {
   const blocked = await connection.host.launchBlocked().catch(() => null);
   // Not knowing whether the window shows another computer, it shows nothing.
   const linked = blocked ? null : await connection.host.linkedWindow();
-  createRoot(container).render(
+  createRoot(container, renderErrorOptions({ toGuiLog: true })).render(
     <StrictMode>
       {blocked ? (
         <I18nextProvider i18n={i18n}>

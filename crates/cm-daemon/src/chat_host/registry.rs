@@ -17,7 +17,7 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::sync::{OnceCell, watch};
 use tokio_util::sync::CancellationToken;
 
-use super::host::{Host, Surroundings};
+use super::host::{Host, HostState, Surroundings};
 use super::signals::{HostSignal, Signals};
 use super::store::{self, Saved};
 use super::supervisor;
@@ -336,7 +336,8 @@ impl ChatHosts {
     }
 
     /// The person's chats, the crew's members and plugins' conversations are counted apart, so
-    /// that none fills up another's room.
+    /// that none fills up another's room. Of the person's, only the live ones count: an ended
+    /// host runs nothing, and keeps its record and pictures for its tab to go on from.
     fn check_room(&self, record: &ChatRecord) -> Result<(), ApiError> {
         let is_plugins = crate::chat::plugin_chats::is_plugins;
         if team_owned::is_members(record) {
@@ -344,19 +345,24 @@ impl ChatHosts {
                 return Err(team_owned::members_full());
             }
         } else if is_plugins(record) {
-            if self.count(is_plugins) >= crate::chat::plugin_chats::MAX_PLUGIN_HOSTS {
+            if self.count(|state| is_plugins(&state.record))
+                >= crate::chat::plugin_chats::MAX_PLUGIN_HOSTS
+            {
                 return Err(ApiError::new(
                     ErrorCode::Busy,
                     "plugins keep as many conversations as they may now",
                 ));
             }
         } else if !team_owned::is_teams(record)
-            && self.count(|record| !team_owned::is_teams(record) && !is_plugins(record))
-                >= MAX_CHAT_HOSTS
+            && self.count(|state| {
+                state.is_live()
+                    && !team_owned::is_teams(&state.record)
+                    && !is_plugins(&state.record)
+            }) >= MAX_CHAT_HOSTS
         {
             return Err(ApiError::new(
                 ErrorCode::ChatLimitReached,
-                format!("at most {MAX_CHAT_HOSTS} chats can be kept"),
+                format!("at most {MAX_CHAT_HOSTS} chats can run at once"),
             )
             .with_param("limit", MAX_CHAT_HOSTS));
         }
@@ -365,16 +371,14 @@ impl ChatHosts {
 
     /// How many more members' conversations could start.
     pub(crate) fn member_room(&self) -> usize {
-        team_owned::MAX_MEMBER_HOSTS.saturating_sub(self.count(team_owned::is_members))
+        team_owned::MAX_MEMBER_HOSTS
+            .saturating_sub(self.count(|state| team_owned::is_members(&state.record)))
     }
 
-    fn count(&self, counts: impl Fn(&ChatRecord) -> bool) -> usize {
+    fn count(&self, counts: impl Fn(&HostState) -> bool) -> usize {
         // As `team_hosts`: no host is locked while the map is.
         let hosts: Vec<Arc<Host>> = self.map().values().cloned().collect();
-        hosts
-            .iter()
-            .filter(|host| counts(&host.lock().record))
-            .count()
+        hosts.iter().filter(|host| counts(&host.lock())).count()
     }
 
     /// Removes a host for good: its programs end, its files go, and clients are told.

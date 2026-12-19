@@ -28,6 +28,8 @@ mod memory_return;
 #[cfg(windows)]
 mod process;
 mod qmp;
+#[cfg(any(windows, test))]
+mod runtime_connect;
 pub(crate) mod smbios;
 #[cfg(any(windows, test))]
 mod startup_rejection;

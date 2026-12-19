@@ -1,0 +1,73 @@
+/* Above the conversation, in the column's own gutters: it moves the messages down, never over them. */
+.top {
+  flex: none;
+  padding: 12px calc(16px + var(--cc-scrollbar)) 0 16px;
+}
+
+/* A sibling of the cards that ask: same edge, same surface. */
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--cc-column);
+  margin: 0 auto;
+  padding: 12px 14px 14px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-flow);
+  animation: var(--motion-row-in);
+}
+
+/* Something waits on the person: the terminal's own tint, as its badges have it. */
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-glyph);
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.title {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 14px;
+  font-weight: var(--weight-semibold);
+  line-height: 20px;
+}
+
+.why {
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.options {
+  margin: 2px 0 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}

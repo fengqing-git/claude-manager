@@ -2,7 +2,7 @@
 import type { MethodName } from '../methods';
 import type { ChatRecord } from '../types';
 import { checkRecord, imageType, MAX_CHAT_HOSTS } from './chatHostLimits';
-import { hostView, type MockHost, newHost } from './chatHostModel';
+import { hostState, hostView, type MockHost, newHost } from './chatHostModel';
 import { sharedFolderFor } from './folderHandlers';
 import type { MockRuntime } from './runtime';
 
@@ -47,8 +47,10 @@ export function chatHostHandlers(
           account: `claude${entry.instance.slot}`,
         });
       }
-      if (table.hosts.size >= MAX_CHAT_HOSTS) {
-        return runtime.fail('chat_limit_reached', 'as many chats are held as can be', {
+      // Ended hosts stay for their tabs to go on from, but hold no place.
+      const live = [...table.hosts.values()].filter((host) => hostState(host).kind === 'live');
+      if (live.length >= MAX_CHAT_HOSTS) {
+        return runtime.fail('chat_limit_reached', 'as many chats run as can at once', {
           limit: String(MAX_CHAT_HOSTS),
         });
       }

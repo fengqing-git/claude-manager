@@ -193,15 +193,52 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
     // SAFETY: this verified service takes no caller-controlled parameters.
     if unsafe { StartServiceW(service.0, 0, null()) } == 0 {
         let error = io::Error::last_os_error();
-        if error.raw_os_error() != Some(1056) {
+        if error.raw_os_error() != Some(ERROR_SERVICE_ALREADY_RUNNING) {
             return Err(error);
         }
     }
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    let pid = wait_until_running(&service, INSTALL_START_WAIT)?;
+    verify_server(pid, release)
+}
+
+/// How long installing waits for the service to start: it verifies the whole release first.
+const INSTALL_START_WAIT: std::time::Duration = std::time::Duration::from_secs(180);
+/// How long a start that the daemon asks for waits, while an account waits to start.
+const START_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Starts the installed service after it stopped, and waits until it runs. Windows restarts it
+/// by itself only after a failure, so one stopped on purpose leaves no pipe until the next
+/// boot. Only administrators and LocalSystem may start it: `install` keeps the default
+/// security descriptor, which gives other users query rights alone, so for them this fails
+/// with `PermissionDenied` before anything is tried.
+pub fn start_service() -> io::Result<()> {
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let name = files::wide(std::ffi::OsStr::new(SERVICE))?;
+    // SAFETY: local SCM and the fixed terminated service name are valid.
+    let handle =
+        unsafe { OpenServiceW(scm.0, name.as_ptr(), SERVICE_START | SERVICE_QUERY_STATUS) };
+    if handle.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let service = ServiceHandle(handle);
+    // SAFETY: the fixed service takes no caller-controlled parameters.
+    if unsafe { StartServiceW(service.0, 0, null()) } == 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_SERVICE_ALREADY_RUNNING) {
+            return Err(error);
+        }
+    }
+    wait_until_running(&service, START_WAIT)?;
+    Ok(())
+}
+
+/// The process id of `service` once it runs. It needs `SERVICE_QUERY_STATUS`.
+fn wait_until_running(service: &ServiceHandle, wait: std::time::Duration) -> io::Result<u32> {
+    let deadline = std::time::Instant::now() + wait;
     loop {
         let mut status = SERVICE_STATUS_PROCESS::default();
         let mut needed = 0;
-        // SAFETY: this verified service owns the sized output buffer.
+        // SAFETY: the service handle is live and status has the exact declared output size.
         if unsafe {
             QueryServiceStatusEx(
                 service.0,
@@ -215,7 +252,7 @@ pub fn install(release: &InstalledRelease) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         if status.dwCurrentState == SERVICE_RUNNING {
-            return verify_server(status.dwProcessId, release);
+            return Ok(status.dwProcessId);
         }
         if status.dwCurrentState == SERVICE_STOPPED {
             return Err(io::Error::other(format!(
@@ -335,6 +372,7 @@ pub fn remove_linux_helpers(release: &InstalledRelease) -> io::Result<super::Rem
     Ok(removed)
 }
 
+const ERROR_SERVICE_ALREADY_RUNNING: i32 = 1056;
 const ERROR_SERVICE_DOES_NOT_EXIST: i32 = 1060;
 const ERROR_SERVICE_MARKED_FOR_DELETE: i32 = 1072;
 

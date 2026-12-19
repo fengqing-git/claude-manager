@@ -49,6 +49,8 @@ const REFUSED_METHODS: &[&str] = &[
     "shortcuts.uninstall",
     "port.add",
     "port.update",
+    // What the person agreed to about their accounts' conversations.
+    "crossAccount.setConsent",
     // Secrets kept here that could be sent to an address of the other side's choosing.
     "voice.setKey",
     "voice.models",

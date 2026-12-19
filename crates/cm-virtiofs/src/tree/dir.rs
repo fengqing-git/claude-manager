@@ -1,5 +1,7 @@
-//! Listing directories. Each open directory reads through its own fd into a bounded snapshot, and
-//! the guest's offset is an index into that snapshot.
+//! Listing directories. Each open directory reads through an fd of its own into a bounded
+//! snapshot, and the guest's offset is an index into that snapshot. The fd is open only until the
+//! pass that reads it is done, so a directory held open after it was listed keeps no more than its
+//! node's pin: tools that walk a tree hold thousands open at once.
 
 use std::collections::HashSet;
 use std::os::fd::{AsFd, OwnedFd};
@@ -44,32 +46,43 @@ pub(crate) trait DirSink {
     fn push(&mut self, item: DirItem<'_>);
 }
 
+/// What a directory is listed from: fds the handle holds anyway, never a listing's own.
 enum Source {
     VirtualRoot,
+    /// `base` is the node's fd, the one its handles pin.
     Host {
-        dir: Dir,
+        base: Arc<OwnedFd>,
         dev: u64,
         ino: u64,
     },
     /// A conversation view's root: the account's own folder, joined with the library folders
-    /// the view shows.
+    /// the view shows. Both fds are shares' roots.
     Union {
-        own: Dir,
-        library: Dir,
+        own: Arc<OwnedFd>,
+        library: Arc<OwnedFd>,
         root: ViewRoot,
         dev: u64,
         ino: u64,
     },
 }
 
-impl Source {
+/// The fds one pass reads through.
+enum Listing {
+    Host(Dir),
+    Union { own: Dir, library: Dir },
+}
+
+impl Listing {
     fn fds(&self) -> usize {
         match self {
-            Self::VirtualRoot => 0,
-            Self::Host { .. } => 1,
+            Self::Host(_) => 1,
             Self::Union { .. } => 2,
         }
     }
+}
+
+fn listing_flags() -> OFlag {
+    OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK
 }
 
 struct SnapshotItem {
@@ -92,6 +105,9 @@ impl Drop for Snapshot {
 
 pub(crate) struct DirCursor {
     source: Source,
+    /// What OPENDIR opened, so that a directory that cannot be listed is refused there; closed
+    /// once the first pass has read it. Later passes open their own.
+    opened: Option<Listing>,
     snapshot: Option<Snapshot>,
 }
 
@@ -126,38 +142,51 @@ fn entry_kind(kind: Option<Type>) -> u32 {
 impl SharedTree {
     pub(crate) fn open_directory(&self, node: NodeId) -> FsResult<u64> {
         if node == ROOT_NODE {
-            return self.add_directory_handle(node, None, Source::VirtualRoot, None);
+            return self.add_directory_handle(node, None, Source::VirtualRoot, None, None);
         }
-        // A listing fd of its own, and perhaps the node's fd as its pin.
+        // A listing fd of its own until the first pass, and perhaps the node's fd as its pin.
         self.require_handle_room(2)?;
-        let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK;
         if let Some(root) = self.view_root(node) {
-            let base = root.share.root_fd.clone();
-            let stat = fstat(&base)?;
-            let own = self.open_at_with_room(&base, b".", flags, Mode::empty())?;
-            let library = &root.library.root_fd;
-            let library = self.open_at_with_room(library, b".", flags, Mode::empty())?;
+            let own = root.share.root_fd.clone();
+            let stat = fstat(&own)?;
             let dev = attr::device(&stat);
             let share = root.share.clone();
             let source = Source::Union {
-                own: Dir::from_fd(own)?,
-                library: Dir::from_fd(library)?,
+                own: own.clone(),
+                library: root.library.root_fd.clone(),
                 root,
                 dev,
                 ino: reported_ino(dev, stat.st_ino),
             };
-            return self.add_directory_handle(node, Some(share), source, Some(base));
+            let opened = self.open_listing(&source)?;
+            return self.add_directory_handle(node, Some(share), source, opened, Some(own));
         }
         let (share, base) = self.directory(node)?;
         let stat = fstat(&base)?;
-        let fd = self.open_at_with_room(&base, b".", flags, Mode::empty())?;
         let dev = attr::device(&stat);
         let source = Source::Host {
-            dir: Dir::from_fd(fd)?,
+            base: base.clone(),
             dev,
             ino: reported_ino(dev, stat.st_ino),
         };
-        self.add_directory_handle(node, Some(share), source, Some(base))
+        let opened = self.open_listing(&source)?;
+        self.add_directory_handle(node, Some(share), source, opened, Some(base))
+    }
+
+    /// Opens the fds `source` is read through; the virtual root has none.
+    fn open_listing(&self, source: &Source) -> FsResult<Option<Listing>> {
+        let open = |base: &Arc<OwnedFd>| {
+            let fd = self.open_at_with_room(base, b".", listing_flags(), Mode::empty())?;
+            Dir::from_fd(fd)
+        };
+        Ok(match source {
+            Source::VirtualRoot => None,
+            Source::Host { base, .. } => Some(Listing::Host(open(base)?)),
+            Source::Union { own, library, .. } => Some(Listing::Union {
+                own: open(own)?,
+                library: open(library)?,
+            }),
+        })
     }
 
     fn add_directory_handle(
@@ -165,11 +194,13 @@ impl SharedTree {
         node: NodeId,
         share: Option<Arc<ShareState>>,
         source: Source,
+        opened: Option<Listing>,
         pin: Option<Arc<OwnedFd>>,
     ) -> FsResult<u64> {
-        let fds = source.fds();
+        let fds = opened.as_ref().map_or(0, Listing::fds);
         let cursor = Arc::new(Mutex::new(DirCursor {
             source,
+            opened,
             snapshot: None,
         }));
         self.add_handle(node, share, HandleKind::Directory(cursor), fds, pin)
@@ -181,9 +212,14 @@ impl SharedTree {
 
     pub(crate) fn sync_directory(&self, node: NodeId, fh: u64) -> FsResult<()> {
         let (cursor, _) = self.directory_handle(node, fh)?;
-        match &cursor.lock().source {
-            Source::VirtualRoot => Ok(()),
-            Source::Host { dir, .. } | Source::Union { own: dir, .. } => fsync(dir.as_fd()),
+        let cursor = cursor.lock();
+        match (&cursor.opened, &cursor.source) {
+            (Some(Listing::Host(dir) | Listing::Union { own: dir, .. }), _) => fsync(dir.as_fd()),
+            (None, Source::VirtualRoot) => Ok(()),
+            (None, Source::Host { base, .. } | Source::Union { own: base, .. }) => {
+                let fd = self.open_at_with_room(base, b".", listing_flags(), Mode::empty())?;
+                fsync(fd.as_fd())
+            }
         }
     }
 
@@ -200,8 +236,14 @@ impl SharedTree {
         // Offset 0 is a rewind, and a rewind must show what changed since the last pass.
         if offset == 0 || cursor.snapshot.is_none() {
             cursor.snapshot = None;
-            let snapshot = self.take_snapshot(node, share.as_ref(), &mut cursor)?;
-            cursor.snapshot = Some(snapshot);
+            let opened = cursor.opened.take();
+            let held = opened.as_ref().map_or(0, Listing::fds);
+            let snapshot = self.take_snapshot(node, share.as_ref(), &cursor.source, opened);
+            if held > 0 {
+                // OPENDIR's listing is closed: the handle holds no more than its node's pin.
+                self.with_state(|state| state.shed_handle_fds(fh, held));
+            }
+            cursor.snapshot = Some(snapshot?);
         }
         let cursor = &*cursor;
         let Some(snapshot) = &cursor.snapshot else {
@@ -246,14 +288,24 @@ impl SharedTree {
         })
     }
 
+    /// Reads `source` through `opened`, or through fds opened for this pass alone, and closes them.
     fn take_snapshot(
         &self,
         node: NodeId,
         share: Option<&Arc<ShareState>>,
-        cursor: &mut DirCursor,
+        source: &Source,
+        opened: Option<Listing>,
     ) -> FsResult<Snapshot> {
-        let (items, bytes) = match &mut cursor.source {
-            Source::VirtualRoot => {
+        let listing = match opened {
+            Some(listing) => Some(listing),
+            None => match self.open_listing(source) {
+                // Removed since it was opened: nothing is left in it.
+                Err(Errno::ENOENT) => None,
+                result => result?,
+            },
+        };
+        let (items, bytes) = match (source, listing) {
+            (Source::VirtualRoot, _) => {
                 let shares: Vec<Arc<ShareState>> =
                     self.with_state(|state| state.shares.values().cloned().collect());
                 let mut items = dot_items(VIRTUAL_ROOT_INO);
@@ -268,33 +320,35 @@ impl SharedTree {
                 }
                 (items, bytes)
             }
-            Source::Host { dir, dev, ino } => {
-                let (mut items, bytes) = scan(dir, *dev, *ino, self.limits.snapshot_bytes)?;
+            (Source::Host { dev, ino, .. }, Some(Listing::Host(mut dir))) => {
+                let (mut items, bytes) = scan(&mut dir, *dev, *ino, self.limits.snapshot_bytes)?;
                 let dropped = match share {
                     Some(share) => {
                         let here = self.with_state(|state| state.hidden_here(share, node));
-                        drop_hidden(dir, *dev, &here, &mut items)
+                        drop_hidden(&dir, *dev, &here, &mut items)
                     }
                     None => 0,
                 };
                 (items, bytes - dropped)
             }
-            Source::Union {
-                own,
-                library,
-                root,
-                dev,
-                ino,
-            } => {
+            (
+                Source::Union { root, dev, ino, .. },
+                Some(Listing::Union {
+                    mut own,
+                    mut library,
+                }),
+            ) => {
                 let limit = self.limits.snapshot_bytes;
-                let (mut items, own_bytes) = scan(own, *dev, *ino, limit)?;
-                let (shown, library_bytes) = self.scan_library(library, root, limit - own_bytes)?;
+                let (mut items, own_bytes) = scan(&mut own, *dev, *ino, limit)?;
+                let (shown, library_bytes) =
+                    self.scan_library(&mut library, root, limit - own_bytes)?;
                 // The library wins a clash.
                 let names: HashSet<&[u8]> = shown.iter().map(|item| &*item.name).collect();
                 items.retain(|item| !names.contains(&*item.name));
                 items.extend(shown);
                 (items, own_bytes + library_bytes)
             }
+            (Source::Host { ino, .. } | Source::Union { ino, .. }, _) => (dot_items(*ino), 0),
         };
         let total = self.snapshot_bytes.fetch_add(bytes, Ordering::Relaxed) + bytes;
         if total > self.limits.total_snapshot_bytes {
@@ -373,8 +427,8 @@ impl SharedTree {
                 let share = share.ok_or(Errno::ENOENT)?;
                 self.register_share_root(&share).map(Some)
             }
-            (Source::Host { dir, .. }, Some(share)) => {
-                let stat = fstatat(dir.as_fd(), name.as_bytes(), AtFlags::AT_SYMLINK_NOFOLLOW)?;
+            (Source::Host { base, .. }, Some(share)) => {
+                let stat = fstatat(base.as_fd(), name.as_bytes(), AtFlags::AT_SYMLINK_NOFOLLOW)?;
                 self.register(share, parent, name.as_bytes(), &stat)
                     .map(Some)
             }

@@ -1,7 +1,8 @@
 // Questions, plans and permission requests the person answers in the chat view. What they allow
 // there still goes to the hooks beneath with the answer, and a deny or an ask from those stands, so
-// the view never answers past a security layer. What they refuse there is final. A card nobody
-// answers while its hook may wait moves to Claude Code's own dialog in the terminal (expiry.ts).
+// the view never answers past a security layer. What they refuse there is final. On a Claude Code
+// that limits how long the hook may wait, a card nobody answers in that time moves to Claude
+// Code's own dialog in the terminal (expiry.ts).
 import type { EngineInterface, On, PreToolUseResult } from 'claude-code';
 import { markAsked, markSeen, promptOf, whileInView } from './attention.ts';
 import { bounded, call, cutText, hasLink, push } from './channel.ts';
@@ -13,6 +14,7 @@ import {
   endWait,
   handOver,
   type PromptKind,
+  poll,
   pollFor,
   takeBack,
   type Wait,
@@ -44,9 +46,9 @@ function budgetOf(next: Waiting): Budget | undefined {
 }
 
 /**
- * Waits for the person's answer: one HTTP call may last 30 seconds at most, they far longer, but
- * never longer than the hook may. `skipped`: Claude Code went on without the hook; `expired`: the
- * card was taken back before that happened.
+ * Waits for the person's answer: one poll may last 30 seconds at most, they far longer, but never
+ * longer than the hook may. `skipped`: Claude Code went on without the hook; `expired`: the card
+ * was taken back before that happened.
  */
 async function waitForAnswer(
   $: EngineInterface,
@@ -62,9 +64,9 @@ async function waitForAnswer(
       await call($, 'POST', `/permission/${opened.id}/cancel`, {});
       return { decision: 'terminal' };
     }
-    const holdMs = pollFor(budgetOf(next), wait.startedAt, await $.clock.now());
+    const holdMs = pollFor(budgetOf(next), wait.startedAt, await $.clock.now(), wait.limitMs);
     if (holdMs === 0) return (await takeBack($, opened.id)) ?? { decision: 'expired' };
-    const answer: Answer = await call($, 'GET', `/permission/${opened.id}?wait=${holdMs}`);
+    const answer = await poll($, wait, opened.id, holdMs, next.signal);
     if (wait.isAbandoned) return { decision: 'skipped' };
     if (answer.decision !== 'pending') return answer;
   }

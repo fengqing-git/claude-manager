@@ -337,6 +337,11 @@ pub(crate) fn instance_error(error: InstanceError, account: &str) -> ApiError {
                 with_account(ErrorCode::GuestUnreachable).with_param("reason", reason)
             }
         },
+        // Creating Linux runs it once, so the causes the app explains for a start apply.
+        InstanceError::Vm(vm) => match vm.reason() {
+            Some(reason) => with_account(ErrorCode::VmStartFailed).with_param("reason", reason),
+            None => with_account(ErrorCode::VmStartFailed),
+        },
         _ => with_account(ErrorCode::VmStartFailed),
     }
 }
@@ -526,6 +531,26 @@ mod tests {
             instance_error(InstanceError::NotRunning, "Work").code,
             ErrorCode::InstanceNotRunning
         );
+    }
+
+    #[test]
+    fn creating_linux_keeps_the_cause_the_app_explains() {
+        let stopped = instance_error(
+            InstanceError::Vm(cm_vm::VmError::RuntimeServiceStopped {
+                stage: "starting it failed",
+                source: io::Error::from(io::ErrorKind::PermissionDenied),
+            }),
+            "Work",
+        );
+        assert_eq!(stopped.code, ErrorCode::VmStartFailed);
+        assert_eq!(
+            stopped.param("reason"),
+            Some("windows_runtime_service_stopped")
+        );
+        assert_eq!(stopped.param("account"), Some("Work"));
+        let closed = instance_error(InstanceError::Vm(cm_vm::VmError::ChannelClosed), "Work");
+        assert_eq!(closed.code, ErrorCode::VmStartFailed);
+        assert_eq!(closed.param("reason"), None);
     }
 
     #[test]

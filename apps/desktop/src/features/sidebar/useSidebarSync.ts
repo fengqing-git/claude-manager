@@ -90,14 +90,26 @@ export function useLinkSync(account: InstanceId, tree: SidebarTree): void {
   }, [client, account, links, tree]);
 }
 
-/** The keys that step through tabs (⌘1–9, ⇧⌘[ ⇧⌘]) follow the sidebar's order. */
+const NO_TABS: readonly string[] = [];
+
+/**
+ * The keys that step through tabs (⌘1–9, ⇧⌘[ ⇧⌘]) follow the sidebar's order. An order already
+ * written since the tabs last stood in the sidebar's order is not written again: a list that looks
+ * at the order it writes would go round those orders for good, two of them or more.
+ */
 export function useTabOrderSync(slot: number, tree: SidebarTree): void {
   const arrange = useTerminalStore((state) => state.arrange);
+  const stored = useTerminalStore((state) => (state.order[slot] ?? NO_TABS).join('\n'));
   const order = tabsInOrder(tree).join('\n');
   const last = useRef('');
+  // What was written since the tabs last stood in the sidebar's order.
+  const written = useRef<string[]>([]);
   useEffect(() => {
+    if (order === stored) written.current = [];
     if (order === last.current) return;
     last.current = order;
-    if (order) arrange(slot, order.split('\n'));
-  }, [arrange, slot, order]);
+    if (!order || written.current.includes(order)) return;
+    written.current = [...written.current, order];
+    arrange(slot, order.split('\n'));
+  }, [arrange, slot, order, stored]);
 }
