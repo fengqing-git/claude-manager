@@ -29,8 +29,8 @@ mod view_records;
 mod xattr_ops;
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Weak};
 
 use nix::errno::Errno;
 use parking_lot::Mutex;
@@ -127,6 +127,8 @@ impl Limits {
 
 /// See the module documentation. `replace` is in `share.rs`.
 pub struct SharedTree {
+    /// For what goes on after a call returned.
+    me: Weak<Self>,
     owner: Owner,
     limits: Limits,
     state: Mutex<State>,
@@ -161,11 +163,12 @@ impl SharedTree {
 
     #[cfg(test)]
     pub(crate) fn with_limits(owner: Owner, limits: Limits) -> Arc<Self> {
-        Self::build(owner, limits, HiddenFolders::default())
+        Self::build(owner, limits, HiddenFolders::new(Vec::new()))
     }
 
     fn build(owner: Owner, limits: Limits, hidden: HiddenFolders) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             owner,
             limits,
             state: Mutex::new(State::new(&limits)),
@@ -197,6 +200,8 @@ impl SharedTree {
 
 #[cfg(test)]
 mod budget_tests;
+#[cfg(test)]
+mod hidden_tests;
 #[cfg(test)]
 mod limit_tests;
 #[cfg(test)]

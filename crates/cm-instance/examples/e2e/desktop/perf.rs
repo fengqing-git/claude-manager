@@ -142,6 +142,7 @@ impl PerfScale {
             frames_in_flight: perf_in_flight(),
             scale_120: self.scale_120,
             work_area: None,
+            sound: false,
         }
     }
 }
@@ -630,12 +631,14 @@ pub(super) async fn tap(host: &mut Host, code: u32) -> anyhow::Result<Instant> {
     host.send(&ToGuest::Key {
         code,
         pressed: true,
+        time: None,
     })
     .await?;
     host.pump_for(Duration::from_millis(30)).await;
     host.send(&ToGuest::Key {
         code,
         pressed: false,
+        time: None,
     })
     .await?;
     Ok(at)

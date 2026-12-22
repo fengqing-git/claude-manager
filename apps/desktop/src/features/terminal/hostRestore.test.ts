@@ -5,6 +5,8 @@ import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost, type Stream, targetOf } from './heldTestKit';
 import { resetHostRecords } from './hostRecord';
 import { onHostRestored, resetHostRestore, restoreHeldTabs } from './hostRestore';
+import { chatLeftBy, releaseLeftHosts } from './leftHosts';
+import { closeTab } from './tabActions';
 import { disposeTerminal } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
 
@@ -42,6 +44,29 @@ async function restore(hosts: ChatHost[] | Error) {
   return fake;
 }
 
+/** A service that holds `hosts` and can go out of reach. */
+function service(hosts: ChatHost[]) {
+  const link = { isUp: true };
+  const { client } = fakeClient((method) => {
+    if (!link.isUp) throw new Error('disconnected');
+    return method === 'chatHost.list' ? hosts : null;
+  });
+  const connect = () => {
+    link.isUp = true;
+    client.call.mockClear();
+    return restoreHeldTabs({
+      client,
+      appVersion: '1.0.0',
+      instances: [view],
+      targetFor: (instance) => targetOf(client, instance),
+    });
+  };
+  return { client, link, connect };
+}
+
+type Calls = Pick<ReturnType<typeof fakeClient>, 'client'>;
+const ends = ({ client }: Calls) =>
+  client.call.mock.calls.filter(([method]) => method === 'chatHost.end');
 const attaches = () => streams.filter((stream) => stream.kind === 'attach');
 const state = () => useTerminalStore.getState();
 
@@ -147,6 +172,23 @@ describe('putting held chat tabs back', () => {
     expect(state().active[slot]).toBe(shell);
   });
 
+  it('does not bring back a tab closed while the service could not be told, and ends it', async () => {
+    const hosts = [host({ id: 'closed', order: 0 }), host({ id: 'open', order: 1 })];
+    const fake = service(hosts);
+    await fake.connect();
+    expect(state().order[slot]).toEqual(['closed', 'open']);
+    fake.link.isUp = false;
+    closeTab('closed');
+    await vi.waitFor(() => expect(ends(fake)).toHaveLength(1));
+    await fake.connect();
+    expect(state().order[slot]).toEqual(['open']);
+    expect(ends(fake)).toEqual([['chatHost.end', { host: 'host-closed' }]]);
+    // Ended, it is not asked for again.
+    hosts.shift();
+    await fake.connect();
+    expect(ends(fake)).toEqual([]);
+  });
+
   it('watches a tab again whose stream the connection took along, or says it ended', async () => {
     const { client } = fakeClient();
     const cut = state().openTab(slot, 'claude', '/Users/me/Developer/app', { chat: true });
@@ -168,6 +210,76 @@ describe('putting held chat tabs back', () => {
       held: { kind: 'ended', reason: 'instance_stopping' },
     });
     expect(state().order[slot]).toEqual([cut, gone]);
+  });
+
+  describe('a tab whose last start failed: a live host nothing ran in, beside the one it left', () => {
+    const chat = { instance: view.instance.id, session: '33333333-2222-4333-8444-555555555555' };
+    const left = (id: string) =>
+      host(
+        { id, order: 0 },
+        {
+          id: 'left',
+          state: { kind: 'ended', endedBy: 'daemon_restarted' },
+          terminal: null,
+          engine: 'daemon',
+          chat,
+        },
+      );
+    const fresh = (id: string) => host({ id, order: 0 }, { id: 'fresh', terminal: null });
+
+    it('goes on with what it left, which ends once, after that', async () => {
+      const first = await restore([left('tab'), fresh('tab')]);
+      expect(chatHostOf('tab')?.id).toBe('fresh');
+      expect(state().tabs.tab?.phase).toBe('exited');
+      expect(chatLeftBy('tab')).toEqual(chat);
+      // The connection coming back finds both once more.
+      const again = await restore([left('tab'), fresh('tab')]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect([...ends(first), ...ends(again)]).toEqual([]);
+      releaseLeftHosts('tab');
+      await vi.waitFor(() => expect(ends(first)).toEqual([['chatHost.end', { host: 'left' }]]));
+      expect(ends(again)).toEqual([]);
+    });
+
+    it('ends what it left when it closes', async () => {
+      const fake = await restore([left('tab'), fresh('tab')]);
+      state().closeTab('tab');
+      await vi.waitFor(() => expect(ends(fake)).toEqual([['chatHost.end', { host: 'left' }]]));
+    });
+
+    it('does not come back from either, closed while the service could not be told', async () => {
+      const fake = service([left('tab'), fresh('tab')]);
+      await fake.connect();
+      fake.link.isUp = false;
+      closeTab('tab');
+      await vi.waitFor(() => expect(ends(fake)).toHaveLength(2));
+      await fake.connect();
+      expect(state().tabs).toEqual({});
+      expect(ends(fake)).toEqual([
+        ['chatHost.end', { host: 'left' }],
+        ['chatHost.end', { host: 'fresh' }],
+      ]);
+    });
+
+    it('moves to the live one it never heard of, still in the window', async () => {
+      const id = state().openTab(slot, 'claude', '/Users/me/Developer/app', { chat: true });
+      holdChatHost(id, left(id), fakeClient().client);
+      state().updateTab(id, { phase: 'failed', error: { code: 'disconnected', message: 'lost' } });
+      const fake = await restore([left(id), fresh(id)]);
+      expect(chatHostOf(id)?.id).toBe('fresh');
+      expect(chatLeftBy(id)).toEqual(chat);
+      expect(state().tabs[id]).toMatchObject({ phase: 'exited', error: null });
+      expect(ends(fake)).toEqual([]);
+    });
+  });
+
+  it('ends no host a tab of the window holds, though it says that its tab was closed', async () => {
+    const id = state().openTab(slot, 'claude', '/Users/me/Developer/app', { chat: true });
+    const closing = host({ id: 'closed', isClosing: true });
+    holdChatHost(id, closing, fakeClient().client);
+    const { client } = await restore([closing]);
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
+    expect(chatHostOf(id)?.id).toBe(closing.id);
   });
 
   it('ends the host of a tab that was closed, and puts nothing back from an older service', async () => {

@@ -206,6 +206,27 @@ describe('a card’s editor', () => {
     view.unmount();
   });
 
+  it('goes back to the row it came from, also when who does it is picked again', async () => {
+    const view = open();
+    await view.user.click(await findCard('後端'));
+    const box = within(await editor('後端'));
+    const row = (name: string) => box.getByRole('button', { name: `由誰做：${name}` });
+    const chosen = () => box.findByRole('option', { name: /^Codex/, selected: true });
+    await view.user.click(row('Codex'));
+    await view.user.click(await chosen());
+    await waitFor(() => expect(row('Codex')).toHaveFocus());
+    await view.user.keyboard('{Enter}');
+    const option = await chosen();
+    await waitFor(() => expect(option).toHaveFocus());
+    await view.user.keyboard('{Enter}');
+    await waitFor(() => expect(row('Codex')).toHaveFocus());
+    expect(view.call.mock.calls.some(([method]) => method === 'crew.updateMember')).toBe(false);
+    await view.user.keyboard('{Enter}');
+    await view.user.click(await box.findByRole('option', { name: /^Research，/ }));
+    await waitFor(() => expect(row('Research')).toHaveFocus());
+    view.unmount();
+  });
+
   it('shows whose usage reading is stale among those who could do it, and when it was read', async () => {
     const view = open();
     await view.user.click(await findCard('後端'));

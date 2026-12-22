@@ -6,7 +6,9 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::{Component, PathBuf, Prefix};
 use std::ptr::null_mut;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
-use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE};
+use windows_sys::Win32::System::Registry::{
+    HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS, KEY_QUERY_VALUE,
+};
 use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 use windows_sys::Win32::UI::Shell::{FOLDERID_Profile, FOLDERID_ProgramData, SHGetKnownFolderPath};
 use windows_sys::core::GUID;
@@ -53,6 +55,12 @@ fn recorded_program_data() -> io::Result<PathBuf> {
         })?
         .text()?;
     with_system_drive(&recorded, &system_drive()?)
+}
+
+/// The SID of everyone with a profile on this computer: whoever has signed in, and Windows's own
+/// accounts. A profile that would not load is listed with `.bak` after the SID.
+pub(crate) fn profiles() -> io::Result<Vec<String>> {
+    Key::open(HKEY_LOCAL_MACHINE, PROFILE_LIST, KEY_ENUMERATE_SUB_KEYS)?.subkeys()
 }
 
 /// `recorded` with a leading `%SystemDrive%` replaced by `drive`. Any other variable, or a

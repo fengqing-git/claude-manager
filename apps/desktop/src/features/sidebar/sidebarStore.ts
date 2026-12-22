@@ -168,30 +168,27 @@ export function meetAccount(account: InstanceId, now: number): void {
   );
 }
 
-/** The person saw these conversations as they were at `at`. */
-export function markSeen(account: InstanceId, sessions: readonly string[], at: number): void {
-  set((state) => {
-    const seen = state.seen[account];
-    if (!seen) return state;
-    const changed = sessions.filter((session) => (seen.at[session] ?? 0) < at);
-    if (changed.length === 0) return state;
-    const marks = { ...seen.at };
-    for (const session of changed) marks[session] = at;
-    return { seen: { ...state.seen, [account]: { ...seen, at: marks } } };
-  });
+/** The marks looked at last, as many as are remembered. */
+function newest(marks: Record<string, number>): Record<string, number> {
+  const all = Object.entries(marks);
+  if (all.length <= MAX_REMEMBERED) return marks;
+  return Object.fromEntries(all.sort(([, a], [, b]) => b - a).slice(0, MAX_REMEMBERED));
 }
 
-/** Forgets what was seen of conversations that are gone. */
-export function keepSeen(account: InstanceId, sessions: ReadonlySet<string>): void {
+/**
+ * The person saw the conversation as it was at `at`, whichever account they were in: another that
+ * lists it, from a folder both share, has nothing new to show. Marks go by age alone, never for
+ * being missing from a list, which may only be short for now.
+ */
+export function markSeen(session: string, at: number): void {
   set((state) => {
-    const seen = state.seen[account];
-    if (!seen) return state;
-    const kept = Object.entries(seen.at).filter(([session]) => sessions.has(session));
-    if (kept.length === Object.keys(seen.at).length) return state;
-    const newest = kept.sort(([, a], [, b]) => b - a).slice(0, MAX_REMEMBERED);
-    return {
-      seen: { ...state.seen, [account]: { ...seen, at: Object.fromEntries(newest) } },
-    };
+    const behind = Object.entries(state.seen).filter(([, seen]) => (seen.at[session] ?? 0) < at);
+    if (behind.length === 0) return state;
+    const marked = behind.map(([account, seen]) => [
+      account,
+      { ...seen, at: newest({ ...seen.at, [session]: at }) },
+    ]);
+    return { seen: { ...state.seen, ...Object.fromEntries(marked) } };
   });
 }
 

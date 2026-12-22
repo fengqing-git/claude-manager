@@ -84,12 +84,40 @@ describe('sending', () => {
     expect(readDraft(tabId).text).toBe('one too many');
   });
 
+  it('shows the terminal for a command that opens a screen there, once it went in', async () => {
+    replies = [{ outcome: 'queued', position: 2 }];
+    setDraftText(tabId, '/config');
+    expect(await sendDraft(tabId)).toBe('queued');
+    expect(chat()?.pane).toBe('chat');
+    setDraftText(tabId, '/config');
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(chat()?.pane).toBe('terminal');
+  });
+
   it('keeps the box and says why when a dialog in the terminal would take the message', async () => {
     replies = [{ code: 'busy', message: 'dialog', params: { reason: 'inTerminal' } }];
     setDraftText(tabId, 'go on');
     expect(await sendDraft(tabId)).toBe('kept');
     expect(readDraft(tabId).text).toBe('go on');
     expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'submit_blocked' });
+  });
+
+  it.each([
+    ['busy', 'notReady', 'notReady'],
+    ['busy', 'switching', 'switching'],
+    ['invalid_request', 'ended', 'ended'],
+    ['busy', 'notRunning', 'ended'],
+    ['busy', 'unknown', ''],
+  ])('keeps the box and says why when the daemon answers %s, %s', async (code, reason, detail) => {
+    replies = [{ code, message: 'no', params: { reason } }];
+    setDraftText(tabId, 'go on');
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(readDraft(tabId).text).toBe('go on');
+    expect(chat()?.items.at(-1)).toMatchObject({
+      kind: 'notice',
+      code: 'submit_failed',
+      detail,
+    });
   });
 
   it('sends now by stopping the turn: the daemon sends its queue when it ends', async () => {
@@ -99,6 +127,26 @@ describe('sending', () => {
     sendNow(tabId);
     await settle();
     expect(actions()).toEqual([{ kind: 'stop' }, { kind: 'stop' }]);
+  });
+
+  it('says a stop did not go while Claude is still shown at work', async () => {
+    log.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
+    push();
+    replies = [{ code: 'internal', message: 'no answer' }];
+    stopTurn(tabId);
+    await settle();
+    expect(chat()?.items.at(-1)).toMatchObject({
+      kind: 'notice',
+      code: 'submit_failed',
+      detail: 'stop',
+    });
+  });
+
+  it('says nothing of a stop that did not go when there was nothing to stop', async () => {
+    replies = [{ code: 'invalid_request', message: 'over', params: { reason: 'ended' } }];
+    stopTurn(tabId);
+    await settle();
+    expect(chat()?.items).toEqual([]);
   });
 });
 
@@ -201,6 +249,50 @@ describe('a message that did not go in', () => {
   });
 });
 
+describe('a message stopped before Claude had it', () => {
+  const entry = (id: string, text: string, isFailed = false) => ({
+    id,
+    key: id,
+    text,
+    images: [],
+    isFailed,
+  });
+
+  it('goes back to the box, ahead of what was typed since, so the next does not take it along', async () => {
+    log.setQueue([entry('q2', 'then the tests')]);
+    log.setStatus({ state: 'replying' });
+    push();
+    stopTurn(tabId);
+    await settle();
+    setDraftText(tabId, 'and run it');
+    replies = [{ outcome: 'withdrawn', text: 'fix the login', images: [] }];
+    log.setQueue([entry('q1', 'fix the login', true), entry('q2', 'then the tests')]);
+    log.setStatus({ state: 'idle' });
+    push();
+    await vi.waitFor(() => expect(readDraft(tabId).text).toBe('fix the login\nand run it'));
+    expect(actions()).toEqual([
+      { kind: 'stop' },
+      { kind: 'unqueue', entry: 'q1', isBackToBox: true },
+    ]);
+    expect(chat()?.waiting.map(({ id }) => id)).toEqual(['q2']);
+  });
+
+  it('is none that comes back later, once Claude had the one that was stopped', async () => {
+    log.setStatus({ state: 'replying' });
+    push();
+    stopTurn(tabId);
+    await settle();
+    log.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
+    push();
+    log.setQueue([entry('q1', 'the next one', true)]);
+    log.setStatus({ state: 'idle' }, ['turnStartedAt']);
+    push();
+    await settle();
+    expect(actions()).toEqual([{ kind: 'stop' }]);
+    expect(chat()?.waiting).toHaveLength(1);
+  });
+});
+
 describe('cards', () => {
   const permission: CardAsk = {
     kind: 'permission',
@@ -292,7 +384,11 @@ describe('cards', () => {
     expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'answer_expired' });
     answerRequest(tabId, 'request-p2', 'allow');
     await settle();
-    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'submit_failed' });
+    expect(chat()?.items.at(-1)).toMatchObject({
+      kind: 'notice',
+      code: 'submit_failed',
+      detail: 'answer',
+    });
     // The card that moved shows so once the daemon says it did.
     log.change('request-p1', (body) =>
       body.kind === 'card' ? { ...body, state: { state: 'inTerminal', isExpired: true } } : body,

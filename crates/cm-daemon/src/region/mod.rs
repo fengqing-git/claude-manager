@@ -15,8 +15,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
+use cm_instance::ExitWatch;
 use cm_model::{InstanceId, ProxyId};
-use cm_proto::{ApiError, Event, ProxyCheck};
+use cm_proto::{ApiError, Event};
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use tokio::sync::{mpsc, watch};
@@ -26,7 +27,9 @@ use self::decide::Exit;
 use self::follow::Ask;
 use crate::daemon::Daemon;
 use crate::errors::api;
+use crate::handlers::proxies::AskedBy;
 use crate::options::RegionTiming;
+use crate::proxy_check::Checked;
 use crate::views::instance_view;
 
 pub(crate) use self::follow::follow;
@@ -48,10 +51,11 @@ pub(crate) struct Regions {
 }
 
 /// What is known of the way out through one proxy.
-#[derive(Default)]
 struct Way {
     /// Counts changes of the proxy's settings: what was found before one says nothing after it.
     version: u64,
+    /// Tells which of the exits through these settings counts.
+    exits: Arc<ExitWatch>,
     asking: Option<Asking>,
     found: Option<(Instant, Found)>,
 }
@@ -64,6 +68,17 @@ pub(crate) struct Found {
     proxy: ProxyId,
     version: u64,
     exit: Arc<Exit>,
+}
+
+impl Way {
+    fn new(version: u64, timing: &RegionTiming) -> Self {
+        Self {
+            version,
+            exits: Arc::new(ExitWatch::new(timing.claude_interval)),
+            asking: None,
+            found: None,
+        }
+    }
 }
 
 impl Regions {
@@ -92,19 +107,43 @@ impl Regions {
         self.ways().get(&proxy).map_or(0, |way| way.version)
     }
 
+    /// What tells which exit counts through the settings of `version`. Once those changed it is
+    /// one that nobody else has, so that nothing old settings say counts for the new ones.
+    pub(crate) fn exits(&self, proxy: ProxyId, version: u64) -> Arc<ExitWatch> {
+        let mut ways = self.ways();
+        let way = self.way(&mut ways, proxy);
+        if way.version == version {
+            Arc::clone(&way.exits)
+        } else {
+            Arc::new(self.unsaved_exits())
+        }
+    }
+
+    /// The same for settings that are not saved.
+    pub(crate) fn unsaved_exits(&self) -> ExitWatch {
+        ExitWatch::new(self.timing.claude_interval)
+    }
+
+    /// The proxy lets nothing through, so it may lead elsewhere once it works again.
+    fn doubt(&self, proxy: ProxyId) {
+        if let Some(way) = self.ways().get(&proxy) {
+            way.exits.doubt();
+        }
+    }
+
     /// A test that began at `version` of the proxy's settings found its exit: it counts for
     /// every account that has the proxy, like an answer the daemon asked for.
-    pub(crate) fn tested(&self, proxy: ProxyId, version: u64, check: &ProxyCheck) {
+    pub(crate) fn tested(&self, proxy: ProxyId, version: u64, found: &Checked) {
         {
             let mut ways = self.ways();
-            let way = ways.entry(proxy).or_default();
+            let way = self.way(&mut ways, proxy);
             if way.version != version {
                 return;
             }
             let found = Found {
                 proxy,
                 version,
-                exit: Arc::new(Exit::of(check)),
+                exit: Arc::new(Exit::of(found)),
             };
             way.found = Some((Instant::now(), found));
         }
@@ -117,11 +156,8 @@ impl Regions {
     pub(crate) fn way_changed<'a>(&self, proxies: impl IntoIterator<Item = &'a ProxyId>) {
         let mut ways = self.ways();
         for proxy in proxies {
-            let way = ways.entry(*proxy).or_default();
-            *way = Way {
-                version: way.version + 1,
-                ..Way::default()
-            };
+            let way = self.way(&mut ways, *proxy);
+            *way = Way::new(way.version + 1, &self.timing);
         }
         drop(ways);
         self.tell();
@@ -151,7 +187,7 @@ impl Regions {
     ) -> Result<Found, ApiError> {
         let asking = {
             let mut ways = self.ways();
-            let way = ways.entry(proxy).or_default();
+            let way = self.way(&mut ways, proxy);
             if let (Some(age), Some((at, found))) = (age, &way.found)
                 && at.elapsed() <= age
             {
@@ -186,8 +222,8 @@ impl Regions {
 
     async fn exit_of(&self, proxy: ProxyId) -> Result<Exit, ApiError> {
         let daemon = self.daemon().ok_or_else(stopping)?;
-        let check = crate::handlers::proxies::check(&daemon, proxy, false).await?;
-        Ok(Exit::of(&check))
+        let found = crate::handlers::proxies::check(&daemon, proxy, AskedBy::Accounts).await?;
+        Ok(Exit::of(&found))
     }
 
     /// Whoever asks next asks anew, unless what was `found` is fresh enough. Says nothing about
@@ -210,6 +246,11 @@ impl Regions {
 
     fn forget(&self, proxy: ProxyId) {
         self.ways().remove(&proxy);
+    }
+
+    fn way<'a>(&self, ways: &'a mut HashMap<ProxyId, Way>, proxy: ProxyId) -> &'a mut Way {
+        ways.entry(proxy)
+            .or_insert_with(|| Way::new(0, &self.timing))
     }
 
     fn ways(&self) -> MutexGuard<'_, HashMap<ProxyId, Way>> {
@@ -267,4 +308,24 @@ pub(crate) async fn restored(daemon: &Daemon, restored: impl Iterator<Item = Ins
 
 fn stopping() -> ApiError {
     ApiError::internal("the daemon is stopping")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_tells_the_exits_apart_is_new_with_the_settings() {
+        let regions = Regions::new(RegionTiming::default());
+        let proxy = ProxyId::generate();
+        let first = regions.exits(proxy, 0);
+        assert!(Arc::ptr_eq(&first, &regions.exits(proxy, 0)));
+
+        regions.way_changed([&proxy]);
+        let second = regions.exits(proxy, regions.version(proxy));
+        assert!(!Arc::ptr_eq(&first, &second));
+        // A check that began before the change keeps what it learns to itself.
+        let late = regions.exits(proxy, 0);
+        assert!(!Arc::ptr_eq(&late, &first) && !Arc::ptr_eq(&late, &second));
+    }
 }

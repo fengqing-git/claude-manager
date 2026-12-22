@@ -2,11 +2,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::chooser::{self, ListingError};
 use crate::scale::is_valid_scale;
+use crate::sound::check_sound;
 use crate::transfer::{self, ClipboardItem, FileRef};
 use crate::{
     MAX_APP_ICON_BYTES, MAX_BUFFER_SIDE, MAX_CLIPBOARD_BYTES, MAX_CLIPBOARD_IMAGE_BYTES,
-    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_POINTER_TRAIL, MAX_TEXT_BYTES,
-    MAX_TITLE_CHARS, MAX_URL_BYTES, WireError,
+    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_POINTER_TRAIL, MAX_SOUND_DELAY_MS,
+    MAX_TEXT_BYTES, MAX_TITLE_CHARS, MAX_URL_BYTES, WireError,
 };
 
 /// A window inside Linux: a toplevel or one of its popups (menus, tooltips, dropdowns).
@@ -136,6 +137,10 @@ pub enum ToHost {
         version: u32,
         /// The installed Claude Desktop, as its package reports it.
         app_version: Option<String>,
+        /// Linux can send its apps' sound and understands [`ToGuest::Sound`]. Missing from
+        /// display programs before it, which are never sent that message.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sound: bool,
     },
     /// A window appeared or its geometry changed, in logical pixels. A popup's position is
     /// relative to its parent's top-left corner; a toplevel's is always 0, 0.
@@ -186,6 +191,13 @@ pub enum ToHost {
     },
     Cursor {
         shape: CursorShape,
+    },
+    /// What the apps play, mixed, as the payload ([`crate::SOUND_RATE`]); silence is not sent.
+    /// `position` is the number of its first frame on Linux's sound clock, which runs on through
+    /// silence. Only sent to a computer whose hello takes `sound`, while [`ToGuest::Sound`] last
+    /// said it is wanted.
+    Sound {
+        position: u64,
     },
     /// Where a text field that takes composed text has its caret, in the window's logical
     /// pixels; `active: false` when no such field has focus.
@@ -279,6 +291,10 @@ pub enum ToGuest {
         /// this part.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         work_area: Option<WorkArea>,
+        /// This computer can play [`ToHost::Sound`]. Missing from apps before it, and where the
+        /// windows are shown on somebody else's computer.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sound: bool,
     },
     /// This computer switched between light and dark.
     Appearance {
@@ -294,6 +310,13 @@ pub enum ToGuest {
         scale_120: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         work_area: Option<WorkArea>,
+    },
+    /// Whether Linux's sound is played here now, and how long after Linux sends it it is heard,
+    /// which Linux tells its apps so that their pictures keep in step. None is wanted until the
+    /// first of these. Only sent to a display program whose hello says `sound`.
+    Sound {
+        wanted: bool,
+        delay_ms: u32,
     },
     /// The size and state of a toplevel's window on this computer, in logical pixels.
     Configure {
@@ -344,23 +367,33 @@ pub enum ToGuest {
         dy: f64,
         discrete: bool,
     },
-    /// `code` is a Linux key code (`KEY_A` 30 …) of the US layout Linux uses.
+    /// `code` is a Linux key code (`KEY_A` 30 …) of the US layout Linux uses. `time` is when
+    /// the person did it, on the clock of [`PointerPoint::time`]: Linux hands keys and composed
+    /// text on as far apart as that. Missing from apps before it and from keys the app presses
+    /// itself; a display program before it hands them on as they come.
     Key {
         code: u32,
         pressed: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<f64>,
     },
     KeyboardFocus {
         id: Option<WindowId>,
     },
-    /// Text the input method is composing; empty ends the composition. Byte offsets.
+    /// Text the input method is composing; empty ends the composition. Byte offsets. `time` as
+    /// in [`ToGuest::Key`].
     Preedit {
         text: String,
         cursor_begin: i32,
         cursor_end: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<f64>,
     },
-    /// Text the input method finished.
+    /// Text the input method finished. `time` as in [`ToGuest::Key`].
     Commit {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<f64>,
     },
     /// What the person pastes, sent just before the paste keystroke.
     ClipboardSet {
@@ -508,8 +541,9 @@ impl ToHost {
                 }
                 Ok(())
             }
+            Self::Sound { position } => check_sound(*position, payload_len),
             _ if payload_len != 0 => {
-                invalid("only frames, copied images and the app icon carry a payload")
+                invalid("only frames, sound, copied images and the app icon carry a payload")
             }
             Self::Window { width, height, .. } => {
                 if *width > MAX_BUFFER_SIDE || *height > MAX_BUFFER_SIDE {
@@ -584,8 +618,18 @@ impl ToGuest {
             | Self::Output {
                 scale, scale_120, ..
             } if !is_valid_scale(*scale, *scale_120) => invalid("scale out of range"),
-            Self::Preedit { text, .. } | Self::Commit { text } if text.len() > MAX_TEXT_BYTES => {
+            Self::Sound { delay_ms, .. } if *delay_ms > MAX_SOUND_DELAY_MS => {
+                invalid("sound delay out of range")
+            }
+            Self::Preedit { text, .. } | Self::Commit { text, .. }
+                if text.len() > MAX_TEXT_BYTES =>
+            {
                 invalid("composed text too long")
+            }
+            Self::Key { time, .. } | Self::Preedit { time, .. } | Self::Commit { time, .. }
+                if time.is_some_and(|time| !time.is_finite()) =>
+            {
+                invalid("time of a key not finite")
             }
             Self::ClipboardSet { text } if text.len() > MAX_CLIPBOARD_BYTES => {
                 invalid("clipboard text too long")

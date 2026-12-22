@@ -211,6 +211,7 @@ impl Runner {
             cwd: self.host.cwd.clone(),
             worktree: self.worktree.name(),
             parent: self.config.parent.clone(),
+            origin: self.taken.origin().map(str::to_owned),
             is_resumed: self.taken.is_resumed(),
             // A rebuilt or continued conversation's first events go out before its unseen end
             // is handed back: it never shows seen meanwhile, which would make it end anew.

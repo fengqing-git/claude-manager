@@ -44,8 +44,10 @@ const NODE_VERSION: u32 = 2;
 /// Holds only SOCKS5 servers that the network gateway dials itself.
 const SOCKS_VERSION: u32 = 1;
 /// Preferences that describe this Mac rather than the user's choices; never backed up. The
-/// wallpaper's picture stays on this computer, and so does how it is shown.
-pub(super) const MACHINE_PREFERENCES: &[&str] = &["shortcuts", "wallpaper"];
+/// wallpaper's picture stays on this computer, and so does how it is shown; the folder for new
+/// accounts' disks is on one of its disks.
+pub(super) const MACHINE_PREFERENCES: &[&str] =
+    &["shortcuts", "wallpaper", "newAccountDiskLocation"];
 /// Room for any real backup, so encoding never reallocates and leaves copies of passwords.
 const ENCODE_CAPACITY: usize = 256 * 1024;
 /// Characters of an unknown format name kept for messages.
@@ -367,6 +369,7 @@ impl Payload {
             .map_err(|error| BackupError::Corrupt(Damage::Preferences(error)))?;
         preferences.shortcuts = current.shortcuts.clone();
         preferences.wallpaper = current.wallpaper.clone();
+        preferences.new_account_disk_location = current.new_account_disk_location;
         preferences
             .validate()
             .map_err(BackupError::rule("a preference is out of range"))?;
@@ -484,6 +487,7 @@ mod tests {
         );
         assert!(json["preferences"].get("shortcuts").is_none());
         assert!(json["preferences"].get("wallpaper").is_none());
+        assert!(json["preferences"].get("newAccountDiskLocation").is_none());
         assert_eq!(json["preferences"]["idleStopMinutes"], 45);
         assert!(json["instances"][0]["hardware"]["presentation"].is_object());
 
@@ -512,6 +516,32 @@ mod tests {
             merged.wallpaper, current.wallpaper,
             "this computer's wallpaper stays"
         );
+        assert_eq!(
+            merged.new_account_disk_location, current.new_account_disk_location,
+            "new accounts' disks go on going to a disk of this computer"
+        );
+    }
+
+    #[test]
+    fn a_disk_folder_in_a_backup_is_left_out() {
+        let mut settings = settings();
+        settings.instances[0].disk_location = Some(cm_model::DiskLocationId::generate());
+        let payload = Payload::new(
+            settings,
+            BTreeMap::new(),
+            BTreeMap::new(),
+            Timestamp::UNIX_EPOCH,
+        )
+        .unwrap();
+        let mut json = json_of(&payload);
+        assert!(json["instances"][0].get("diskLocation").is_none());
+
+        json["preferences"]["newAccountDiskLocation"] = json!(cm_model::DiskLocationId::generate());
+        let merged = decode_value(&json)
+            .unwrap()
+            .preferences_over(&Preferences::default())
+            .unwrap();
+        assert_eq!(merged.new_account_disk_location, None);
     }
 
     #[test]

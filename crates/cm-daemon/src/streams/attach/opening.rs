@@ -59,7 +59,10 @@ pub(super) async fn bring_up(
                 }
             }
             InstanceState::Failed { error } => return Err(Interrupted::Failed(error)),
-            InstanceState::Stopped | InstanceState::Stopping | InstanceState::Deleting => {
+            InstanceState::Stopped
+            | InstanceState::Stopping
+            | InstanceState::Moving { .. }
+            | InstanceState::Deleting => {
                 return Err(Interrupted::Failed(ApiError::new(
                     ErrorCode::Cancelled,
                     "the account stopped before the session could open",

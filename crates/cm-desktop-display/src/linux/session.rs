@@ -32,7 +32,7 @@ use crate::linux::host::{self, FromHost};
 use crate::linux::output::Output;
 use crate::linux::seat::Seat;
 use crate::linux::state::{Ending, State};
-use crate::linux::{clients, file_manager, folders, keyring, open_url, paste, reaper};
+use crate::linux::{clients, file_manager, folders, keyring, open_url, paste, reaper, sound};
 use crate::scale::Scale;
 use crate::screen::Screen;
 use crate::stopping::{self, Ask, Stopping};
@@ -91,6 +91,7 @@ fn run_session(
     host.send(&ToHost::Hello {
         version: VERSION,
         app_version: app::app_version(kind),
+        sound: true,
     });
     if let Some(icon) = crate::app_icon::read(Path::new("/"), kind) {
         let message = ToHost::AppIcon {
@@ -102,14 +103,23 @@ fn run_session(
     let display: Display<State> = Display::new().map_err(std::io::Error::other)?;
     let socket_path = dir.join(SOCKET_NAME);
     let env = app::session_env(dir, &socket_path);
+    let sound_path = sound::socket_path(dir);
     let mut state = State::new(
         display,
         event_loop.handle(),
         host.clone(),
         Output::new(Scale::ONE, false, Screen::new(1440, 900, None)),
         Seat::new()?,
-        // The Code tab's settings go to the app alone, not to D-Bus-started helpers.
-        App::new(kind, env.iter().cloned().chain(code_tab).collect()),
+        // The Code tab's settings and the speaker go to the app alone, not to D-Bus-started
+        // helpers.
+        App::new(
+            kind,
+            env.iter()
+                .cloned()
+                .chain(code_tab)
+                .chain([app::sound_env(&sound_path)])
+                .collect(),
+        ),
         paste::transfers_for(dir),
     );
     let hello = Arc::new(std::sync::Mutex::new(None));
@@ -184,6 +194,9 @@ fn run_session(
     let limit = open_url::limit();
     open_url::serve(&dir.join("open.sock"), host.clone(), limit.clone())?;
     folders::serve(&event_loop.handle(), &mut state);
+    if let Err(error) = sound::start(&sound_path, host.clone(), Arc::clone(&state.heard)) {
+        eprintln!("cm-desktop-display: the apps have no sound: {error}");
+    }
     // Before the app starts: Electron decides once which way it shows files in a folder.
     let _file_manager = file_manager::serve(host.clone(), limit);
     app::update_activation_environment(&env);

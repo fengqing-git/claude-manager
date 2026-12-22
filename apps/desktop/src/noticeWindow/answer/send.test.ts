@@ -74,7 +74,7 @@ describe('an answer goes the way the app’s own pages send theirs', () => {
       session,
       { kind: 'startSession' },
       { kind: 'subSession', isStarted: true },
-      'started',
+      'starting',
     ],
     [
       'no new session',

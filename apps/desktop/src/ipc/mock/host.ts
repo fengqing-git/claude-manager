@@ -112,6 +112,8 @@ export interface MockHostOptions {
   launchBlockedService?(): Promise<GateService>;
   /** What the window is when it shows another computer. */
   linkedWindow?(): LinkedWindowInfo | null;
+  /** The folder a scene has the person pick; null for the usual ones in turn. */
+  pickedFolder?(): string | null;
 }
 
 export function createMockHost({
@@ -123,6 +125,7 @@ export function createMockHost({
   launchBlocked,
   launchBlockedService,
   linkedWindow,
+  pickedFolder,
 }: MockHostOptions): MockHost {
   let nextFolder = 0;
   let restartService = () => wait(RESTART_MILLISECONDS);
@@ -157,6 +160,8 @@ export function createMockHost({
     ready() {},
     async pickFolder() {
       await wait(250);
+      const staged = pickedFolder?.();
+      if (staged) return staged;
       const folder = PICKABLE_FOLDERS[nextFolder % PICKABLE_FOLDERS.length] ?? null;
       nextFolder += 1;
       return folder;

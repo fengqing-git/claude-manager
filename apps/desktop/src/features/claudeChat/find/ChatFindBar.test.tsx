@@ -6,6 +6,8 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { groupRows, TranscriptFrame } from '../ChatTranscript';
 import { type ChatItem, INITIAL_CHAT } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { createDaemonChat } from '../viewer/daemonState';
+import { chatRef } from '../viewer/fixtures/daemonLog';
 import { ChatFindBar } from './ChatFindBar';
 import { useFindStore } from './findStore';
 import { ACTIVE_MARK, MARK } from './useFindHighlights';
@@ -92,7 +94,16 @@ async function open(items: readonly ChatItem[] = FOLDED) {
   return { ...rendered, field };
 }
 
-beforeEach(() => useFindStore.setState({ finds: {} }));
+/** Whether the daemon holds more of the conversation than this window loaded. */
+function seedEarlier(earlier: string | null) {
+  const chat = createDaemonChat(chatRef());
+  useChatStore.setState({ viewers: { [TAB]: { ...chat, viewer: { ...chat.viewer, earlier } } } });
+}
+
+beforeEach(() => {
+  useFindStore.setState({ finds: {} });
+  useChatStore.setState({ viewers: {} });
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the count', () => {
@@ -148,6 +159,26 @@ describe('the count', () => {
     await user.keyboard('{Enter}');
     act(() => seed([...FOLDED, reply('a5', 'one more needle')]));
     expect(await screen.findByText('第 2 個，共 5 個')).toBeInTheDocument();
+  });
+});
+
+describe('a conversation whose earlier part is not loaded', () => {
+  const NOTE = '更早的內容還沒有載入，這裡沒有找';
+
+  it('says so beside the count and beside no matches, once something is looked for', async () => {
+    seedEarlier('cursor-1');
+    const { user, field } = await open();
+    expect(screen.queryByText(NOTE)).toBeNull();
+    await user.type(field, 'needle');
+    await screen.findByText('第 1 個，共 4 個');
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'haystack');
+    await screen.findByText('沒有符合的結果');
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+    // The rest has come in: everything was looked through.
+    act(() => seedEarlier(null));
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
 

@@ -136,6 +136,42 @@ test('an approved plan stays refused when the layer beneath denies it', async ($
   await view.close();
 });
 
+test('a plan sent back tells Claude what the person wants changed', async ($, on) => {
+  const view = bridge(on, { answer: { decision: 'deny', message: 'Split step 2 in two.' } });
+  let wasAsked = false;
+  on('classic.PreToolUse', () => {
+    wasAsked = true;
+    return {};
+  });
+  let didRun = false;
+  on('tool.call', () => {
+    didRun = true;
+    return { result: {} };
+  });
+
+  await view.open($);
+  const result = await $.tool.call({ tool: 'ExitPlanMode' });
+
+  expect(result.isError).toBe(true);
+  expect(result.text).toContain('Split step 2 in two.');
+  expect(wasAsked).toBe(false);
+  expect(didRun).toBe(false);
+  expect(await view.sent('permission_settled')).toEqual([]);
+  await view.close();
+});
+
+test('a plan sent back without a word says the person wants to keep planning', async ($, on) => {
+  const view = bridge(on, { answer: { decision: 'deny', message: '' } });
+  on('tool.call', () => ({ result: {} }));
+
+  await view.open($);
+  const result = await $.tool.call({ tool: 'ExitPlanMode' });
+
+  expect(result.isError).toBe(true);
+  expect(result.text).toContain('The person wants to keep planning.');
+  await view.close();
+});
+
 test('a permission allowed in the view is allowed when the layer beneath has no objection', async ($, on) => {
   const view = bridge(on, { answer: { decision: 'allow' } });
   let wasAsked = false;

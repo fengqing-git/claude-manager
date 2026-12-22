@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaudeEngineState, ClaudeEngines, InstanceStatus } from '@/ipc/types';
 import {
+  desktopSignInOf,
   enginesOf,
   hasChoice,
   hasTwoEmails,
+  type KnownEngines,
   needOf,
   resolveEngine,
   showsEngine,
@@ -55,6 +57,18 @@ describe('whose it is', () => {
     expect(hasTwoEmails({ ...BOTH, isOneSignIn: true })).toBe(false);
     expect(hasTwoEmails(engines(CLI, { state: 'ready', email: 'CLI@example.com' }))).toBe(false);
     expect(hasTwoEmails(engines(CLI, OUT))).toBe(false);
+  });
+});
+
+describe('a Claude Desktop that named nobody', () => {
+  it('is no signed-out one, until it names somebody', () => {
+    const known = (desktop: ClaudeEngineState): KnownEngines => ({
+      ...engines(OUT, desktop),
+      desktopSignIn: 'api',
+    });
+    expect(desktopSignInOf(engines(OUT, OUT))).toBeUndefined();
+    expect(desktopSignInOf(known(OUT))).toBe('api');
+    expect(desktopSignInOf(known(UNAUTHORIZED))).toBeUndefined();
   });
 });
 

@@ -12,6 +12,7 @@ import { Button } from '@/ui/Button';
 import { CopyButton } from '@/ui/CopyButton';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { ChatScenarios } from './ChatScenarios';
+import { DiskScenarios } from './DiskScenarios';
 import { EngineScenarios } from './EngineScenarios';
 import { GrantScenarios } from './GrantScenarios';
 import { PhoneRemoteScenarios } from './PhoneRemoteScenarios';
@@ -188,6 +189,7 @@ export function MockScenarios() {
       <EngineScenarios scenarios={scenarios} />
       <PhoneRemoteScenarios scenarios={scenarios} />
       <GrantScenarios scenarios={scenarios} />
+      <DiskScenarios scenarios={scenarios} />
       <SettingsGroup title={t('dev.updates')}>
         {updates.map((item) => (
           <SettingsRow key={item.label} label={item.label}>

@@ -8,8 +8,10 @@ import { forgetChat } from '../chatTabs';
 import { holdOwnSession } from '../ownSession';
 import { switchFast } from '../sessionModes';
 import { stopTask } from '../tasks/taskStop';
+import { clearFinishedTasks } from '../tasks/tasksActions';
 import { DESKTOP_CAPABILITIES, SKIP_QUESTIONS } from './chatContract';
 import { canSkipQuestions } from './daemonCommands';
+import { reconnectMcp } from './daemonControls';
 import { linkOf } from './daemonLink';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, HELLO, settle } from './daemonTestKit';
@@ -123,7 +125,24 @@ describe('the desktop’s own commands', () => {
     expect(await asked).toEqual({ status: 'failed', refusal: 'Fast mode needs credits.' });
   });
 
-  it('stop a task, and say why not when the CLI would not', async () => {
+  it('bring a task cleared from the panel back, for good, once it runs again', () => {
+    const tell = (state: string) => {
+      const task = { id: 'a1', kind: 'agent', title: 'Look around', state, isBackground: true };
+      fake.watch.push('desktop', { ...DESKTOP, chat: STAND_IN, tasks: [task] });
+    };
+    const isCleared = () => chat()?.tasks[0]?.isCleared;
+    tell('done');
+    clearFinishedTasks(tabId);
+    tell('done');
+    expect(isCleared()).toBe(true);
+    // Asked to go on, a subagent keeps its id.
+    tell('running');
+    expect(isCleared()).toBe(false);
+    tell('done');
+    expect(isCleared()).toBe(false);
+  });
+
+  it('stop a task by its id in the panel, and say why not when the CLI would not', async () => {
     fake.watch.push('desktop', {
       ...DESKTOP,
       chat: STAND_IN,
@@ -148,7 +167,7 @@ describe('the desktop’s own commands', () => {
     const asked = stopTask(tabId, 'b1');
     await settle();
     expect(fake.sent('chat.desktopCommand')[0]).toMatchObject({
-      action: { kind: 'stopTask', task: 'bash_7' },
+      action: { kind: 'stopTask', task: 'b1' },
     });
     fake.watch.push('desktop', {
       ...DESKTOP,
@@ -156,6 +175,30 @@ describe('the desktop’s own commands', () => {
       outcomes: [{ key: keyOf(0), action: 'stopTask', result: 'failed', reason: 'Not yours.' }],
     });
     expect(await asked).toEqual({ status: 'failed', reason: 'Not yours.' });
+  });
+
+  it('reconnect an MCP server, under way until the CLI answered, and fail when it ran nothing', async () => {
+    const isOver = vi.fn();
+    const asked = reconnectMcp(tabId, 'docs');
+    void asked.then(isOver, isOver);
+    await settle(12);
+    expect(fake.sent('chat.desktopCommand')).toHaveLength(1);
+    expect(isOver).not.toHaveBeenCalled();
+    fake.watch.push('desktop', {
+      ...DESKTOP,
+      chat: STAND_IN,
+      outcomes: [{ key: keyOf(0), action: 'reconnectMcp', result: 'done' }],
+    });
+    expect(await asked).toBeNull();
+    const again = reconnectMcp(tabId, 'docs');
+    const refused = expect(again).rejects.toThrow();
+    await settle(12);
+    fake.watch.push('desktop', {
+      ...DESKTOP,
+      chat: STAND_IN,
+      outcomes: [{ key: keyOf(1), action: 'reconnectMcp', result: 'failed' }],
+    });
+    await refused;
   });
 
   it('ask for skipping question cards, which the daemon then lets the tab do', async () => {

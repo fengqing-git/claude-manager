@@ -20,12 +20,14 @@ import type { ChatItem } from './chatModel';
 import { useChatStore } from './chatStore';
 import { EmptyChat } from './EmptyChat';
 import { useHistoryStore } from './history/historyStore';
+import { PastUnread } from './history/PastUnread';
 import {
   focusPreviewBar,
   HistoryLoading,
   PreviewBar,
   SessionPreviewView,
 } from './history/SessionPreview';
+import { useAwaitedPast } from './history/useAwaitedPast';
 import { savedImage } from './history/useSavedImages';
 import { isShown } from './kit/isShown';
 import { useRepairNotice } from './org/useRepairNotice';
@@ -68,7 +70,7 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   const composer = useRef<ComposerHandle>(null);
   const root = useRef<HTMLElement>(null);
 
-  const isLoadingHistory = useChatStore((state) => state.chats[tabId]?.isLoadingHistory === true);
+  const past = useAwaitedPast(tabId);
   const preview = useHistoryStore((state) => state.tabs[tabId]?.preview ?? null);
   const isPreviewing = preview !== null;
   // On the daemon's engine a conversation with a past holds it in the record, a page away.
@@ -153,8 +155,10 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
 
   const body = preview ? (
     <SessionPreviewView key={preview.requestId} tabId={tabId} preview={preview} />
-  ) : isEmpty && isLoadingHistory ? (
-    <HistoryLoading />
+  ) : past === 'loading' ? (
+    <HistoryLoading note={t('chat.history.past.loading')} />
+  ) : past ? (
+    <PastUnread tabId={tabId} problem={past} onShowTerminal={showTerminal} />
   ) : isEmpty && !hasEarlier ? (
     <EmptyChat tabId={tabId} />
   ) : (

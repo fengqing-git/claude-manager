@@ -29,6 +29,10 @@ export class TextInput {
   private pressed: { x: number; y: number } | null = null;
   private isComposing = false;
   private compositionText = '';
+  /** When the composition last changed, on the page's clock. */
+  private composedAt = 0;
+  /** The preedit sent last, for as long as its composition goes on. */
+  private sent: { text: string; from: number; to: number } | null = null;
 
   constructor(
     private readonly field: HTMLTextAreaElement,
@@ -89,19 +93,23 @@ export class TextInput {
   private readonly onCompositionStart = (): void => {
     this.isComposing = true;
     this.compositionText = '';
+    this.sent = null;
   };
 
   private readonly onCompositionUpdate = (event: CompositionEvent): void => {
     this.compositionText = event.data ?? '';
+    this.composedAt = event.timeStamp;
     this.sendPreedit(this.compositionText.length, this.compositionText.length);
   };
 
   private readonly onCompositionEnd = (event: CompositionEvent): void => {
     this.isComposing = false;
     const text = sendableText(event.data ?? '');
-    if (text) this.sink.input({ type: 'commit', text });
-    this.sink.input({ type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0 });
+    const time = event.timeStamp;
+    if (text) this.sink.input({ type: 'commit', text, time });
+    this.sink.input({ type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0, time });
     this.compositionText = '';
+    this.sent = null;
     // Emptied after the engine has finished with the composition.
     setTimeout(() => {
       if (!this.isComposing) this.field.value = '';
@@ -124,12 +132,15 @@ export class TextInput {
     }
     if (input.inputType === 'insertText' || input.inputType === 'insertReplacementText') {
       const text = sendableText(input.data ?? this.field.value);
-      if (text) this.sink.input({ type: 'commit', text });
+      if (text) this.sink.input({ type: 'commit', text, time: input.timeStamp });
     }
     this.field.value = '';
   };
 
-  /** Sends the composition with its caret or selection, `begin`..`end` in UTF-16 units. */
+  /**
+   * Sends the composition with its caret or selection, `begin`..`end` in UTF-16 units. The
+   * composition and then the field report every keystroke: they send it once if they agree.
+   */
   private sendPreedit(begin: number, end: number): void {
     const text = sendableText(this.compositionText);
     // Linux takes offsets on character boundaries only, never inside a surrogate pair.
@@ -140,11 +151,15 @@ export class TextInput {
     };
     const from = Math.min(clamp(begin), clamp(end));
     const to = Math.max(clamp(begin), clamp(end));
+    const { sent } = this;
+    if (sent?.text === text && sent.from === from && sent.to === to) return;
+    this.sent = { text, from, to };
     this.sink.input({
       type: 'preedit',
       text,
       cursor_begin: utf8Length(text.slice(0, from)),
       cursor_end: utf8Length(text.slice(0, to)),
+      time: this.composedAt,
     });
   }
 }

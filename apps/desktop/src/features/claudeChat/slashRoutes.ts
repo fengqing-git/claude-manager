@@ -25,3 +25,13 @@ export function slashRoute(text: string): SlashRoute | null {
   if (!name) return null;
   return IN_VIEW.get(name) ?? (TERMINAL_SCREENS.has(name) ? 'terminal' : 'pass');
 }
+
+/**
+ * The panel that answers what was typed; null when it is Claude Code's to carry out, as a command
+ * with words after it (`/effort high`) or attachments is: a panel would drop them.
+ */
+export function panelFor(typed: string, isWithAttachments: boolean): 'model' | 'usage' | null {
+  const route = isWithAttachments || /\s/.test(typed) ? null : slashRoute(typed);
+  if (route === 'model') return 'model';
+  return route === 'usage' || route === 'context' ? 'usage' : null;
+}

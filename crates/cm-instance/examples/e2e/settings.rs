@@ -98,6 +98,7 @@ pub async fn exit_ip_services(env: &mut Env) -> anyhow::Result<()> {
         trace_url: broken_trace,
         fallback_url: unreachable.clone(),
         second_fallback_url: unreachable,
+        ..ExitIpService::default()
     };
     let started = Instant::now();
     let failed = check_exit_ip_with(&proxy, &none).await;

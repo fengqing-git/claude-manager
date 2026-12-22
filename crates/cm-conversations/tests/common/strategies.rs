@@ -50,6 +50,7 @@ pub fn record() -> impl Strategy<Value = Value> {
         5 => prop::collection::vec(block(), 1..5).prop_map(Value::Array),
         2 => "[a-z ]{0,10}".prop_map(Value::String),
         1 => Just(json!("<task-notification><tool-use-id>t1</tool-use-id><status>failed</status><result>r</result>")),
+        1 => Just(json!("<command-name>/review</command-name>\n<command-args>all</command-args>")),
         1 => Just(json!(7)),
     ];
     let extra = prop_oneof![

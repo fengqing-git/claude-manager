@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
 import type { InstanceView } from '@/ipc/types';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
-import { isActive } from './accountStatus';
+import { isActive, isBusy, isHeld, isOutOfReach } from './accountStatus';
 import { DesktopAppIcon } from './desktop/desktopIcon';
 import { desktopIsDisabled } from './desktop/desktopText';
 import type { useAccountActions } from './useAccountActions';
@@ -20,7 +20,8 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
   const { t } = useTranslation();
   const { state } = view.status;
   const active = isActive(state);
-  const busy = state.kind === 'stopping' || state.kind === 'deleting';
+  const busy = isBusy(state);
+  const outOfReach = isOutOfReach(view.status);
   return (
     <>
       <MenuItem
@@ -53,7 +54,7 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
       <MenuItem
         id="openBrowser"
         icon={<Globe />}
-        isDisabled={state.kind === 'deleting' || actions.browser.busy}
+        isDisabled={outOfReach || actions.browser.busy}
         onAction={actions.browser.open}
       >
         {t('browser.guest.open')}
@@ -72,7 +73,7 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
         id="newClaudeTab"
         icon={<Sparkle />}
         shortcut={showShortcuts ? SHORTCUTS.claudeTab.display : undefined}
-        isDisabled={busy}
+        isDisabled={busy || outOfReach}
         onAction={actions.newClaudeTab}
       >
         {t('account.newClaudeTab')}
@@ -88,7 +89,7 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
         id="delete"
         icon={<Trash />}
         isDestructive
-        isDisabled={state.kind === 'deleting'}
+        isDisabled={isHeld(state)}
         onAction={actions.delete}
       >
         {t('account.delete')}

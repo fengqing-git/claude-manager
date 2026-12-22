@@ -130,6 +130,7 @@ mod tests {
     fn round_trips_a_message_split_at_every_byte() {
         let message = ToGuest::Commit {
             text: "你好".to_owned(),
+            time: Some(1016.0),
         };
         let bytes = encode(&message, b"").unwrap();
         let mut decoder = Decoder::new();

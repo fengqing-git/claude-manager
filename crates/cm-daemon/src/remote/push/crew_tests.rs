@@ -1,4 +1,4 @@
-use cm_proto::CrewGoalWaitWhy;
+use cm_proto::CrewGoalWaitWhy::{self, RecordNotFound, RecordsAccountStopped, RecordsNotMounted};
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -230,18 +230,114 @@ fn what_a_goal_waits_for_is_told_once_however_often_the_daemon_starts() {
     assert_eq!(again.take_told(), Some(Told::new()));
 }
 
+/// A goal whose lead's Claude Code is not ready for `why`.
+fn not_ready(why: CrewGoalWaitWhy) -> CrewGoal {
+    let mut goal = waiting("claude_not_ready");
+    goal.waiting.as_mut().unwrap().why = Some(why);
+    goal
+}
+
 #[test]
 fn a_goal_that_waits_for_its_conversations_goes_on_by_itself() {
     let (mut policy, now) = (policy(), Instant::now());
-    let waits_for = |why| {
-        let mut goal = waiting("claude_not_ready");
-        goal.waiting.as_mut().unwrap().why = Some(why);
-        goal
+    let later = now + Duration::from_secs(4 * 60);
+    policy.goal(&not_ready(RecordsNotMounted), now);
+    assert_eq!(policy.due(later), []);
+    assert_eq!(policy.goal(&idle(), later), [], "nothing went out");
+    assert_eq!(policy.due(now + RECORDS_AFTER * 2), []);
+    // Its project went meanwhile.
+    policy.goal(&not_ready(RecordsNotMounted), now);
+    policy.project_removed("g1a2b3");
+    assert_eq!(policy.due(now + RECORDS_AFTER), []);
+    // Its record is there and not found: the person chooses.
+    policy.goal(&not_ready(RecordsNotMounted), now);
+    policy.goal(&not_ready(RecordNotFound), now);
+    assert_eq!(policy.due(now + NOW), [goal()]);
+}
+
+#[test]
+fn a_goal_that_waits_five_minutes_for_its_conversations_is_told_of_once() {
+    for why in [RecordsNotMounted, RecordsAccountStopped] {
+        let (mut policy, now) = (policy(), Instant::now());
+        let long = now + RECORDS_AFTER;
+        policy.goal(&not_ready(why), now);
+        assert_eq!(policy.next_deadline(), Some(long));
+        assert_eq!(policy.due(long - NOW), [], "{why:?}");
+        assert!(!policy.still_holds(&goal()));
+        assert_eq!(policy.due(long), [goal()], "{why:?}");
+        policy.goal(&not_ready(why), long + NOW);
+        assert_eq!(policy.due(long + RECORDS_AFTER * 2), [], "told already");
+        assert_eq!(policy.goal(&idle(), long + NOW), [goal()], "taken down");
+        assert_eq!(policy.goal(&idle(), long + NOW), []);
+    }
+}
+
+#[test]
+fn another_reason_its_conversations_stay_away_begins_no_new_wait() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let minutes = |count: u64| now + Duration::from_secs(count * 60);
+    policy.goal(&not_ready(RecordsNotMounted), now);
+    policy.goal(&not_ready(RecordsAccountStopped), minutes(2));
+    policy.goal(&not_ready(RecordsNotMounted), minutes(4));
+    assert_eq!(policy.due(now + RECORDS_AFTER), [goal()]);
+    policy.goal(&not_ready(RecordsAccountStopped), minutes(6));
+    assert_eq!(policy.due(minutes(20)), [], "told already");
+}
+
+#[test]
+fn a_goal_that_needed_a_lead_begins_to_wait_for_its_conversations() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.goal(&waiting("signed_out"), now);
+    assert_eq!(policy.due(now + NOW), [goal()]);
+    let waits = not_ready(RecordsNotMounted);
+    assert_eq!(policy.goal(&waits, now + NOW), [goal()], "taken down");
+    assert_eq!(policy.due(now + RECORDS_AFTER), []);
+    assert_eq!(policy.due(now + NOW + RECORDS_AFTER), [goal()]);
+}
+
+#[test]
+fn what_else_a_goal_needs_stands_while_its_conversations_come() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let landing = sample::goal(GOAL).landing;
+    let blocked = |mut of: CrewGoal| {
+        of.landing = landing.clone();
+        of
     };
-    policy.goal(&waits_for(CrewGoalWaitWhy::RecordsNotMounted), now);
-    assert_eq!(policy.due(now + NOW * 2), []);
-    policy.goal(&waits_for(CrewGoalWaitWhy::RecordNotFound), now);
-    assert_eq!(policy.due(now + NOW * 2), [goal()], "the person chooses");
+    policy.goal(&blocked(idle()), now);
+    assert_eq!(policy.due(now + NOW), [goal()]);
+    for why in [RecordsNotMounted, RecordsAccountStopped] {
+        assert_eq!(policy.goal(&blocked(not_ready(why)), now + NOW), []);
+        assert_eq!(policy.goal(&blocked(idle()), now + NOW), []);
+    }
+    assert_eq!(policy.due(now + NOW * 4), [], "told already");
+}
+
+#[test]
+fn a_long_wait_for_conversations_is_told_once_however_often_the_daemon_starts() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let waits = not_ready(RecordsNotMounted);
+    policy.goal(&waits, now);
+    assert_eq!(policy.due(now + RECORDS_AFTER), [goal()]);
+    let told = policy.take_told().expect("to be kept");
+    assert_eq!(told, Told::from([(GOAL.into(), CrewGoalNeed::NoLead)]));
+
+    let mut again = started_again(&told);
+    again.goal(&waits, now);
+    assert_eq!(again.due(now + RECORDS_AFTER * 2), [], "told before");
+    assert_eq!(again.goal(&idle(), now), [goal()], "taken down");
+    assert_eq!(again.take_told(), Some(Told::new()));
+
+    // What was not told yet waits anew.
+    let mut again = started_again(&Told::new());
+    again.goal(&waits, now);
+    assert_eq!(again.due(now + NOW * 2), []);
+    assert_eq!(again.due(now + RECORDS_AFTER), [goal()]);
+
+    // It waited before the daemon started: no news.
+    let mut again = CrewPolicy::default();
+    again.seed(&[], std::slice::from_ref(&waits));
+    again.goal(&waits, now);
+    assert_eq!(again.due(now + RECORDS_AFTER * 2), []);
 }
 
 #[test]

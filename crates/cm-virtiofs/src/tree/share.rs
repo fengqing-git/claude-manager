@@ -93,8 +93,9 @@ impl SharedTree {
     ///
     /// Removal takes effect before this returns, touches no disk, and also revokes open handles.
     /// A host call already in progress on another thread is not waited for, because it could be
-    /// stuck on an unresponsive disk. Adding blocks while opening the new roots. On error nothing
-    /// new is added, but removals stay applied.
+    /// stuck on an unresponsive disk. Adding blocks while opening the new roots, and for no more
+    /// than a moment on a disk location that does not answer. On error nothing new is added, but
+    /// removals stay applied.
     pub fn replace(&self, shares: Vec<Share>) -> io::Result<()> {
         let (additions, epoch) = self.with_state(|state| remove_unlisted(state, shares));
         let additions = additions?;
@@ -103,8 +104,19 @@ impl SharedTree {
         for share in additions {
             opened.push(open_share(share)?);
         }
-        let known = self.with_state(|state| Arc::clone(&state.known));
-        let known = Arc::new(self.hidden.survey(&known));
+        let mut roots: Vec<PathBuf> = self.with_state(|state| {
+            let shares = state.shares.values();
+            shares
+                .flat_map(|share| [Some(share.path.as_path()), share.library_path()])
+                .flatten()
+                .map(Path::to_owned)
+                .collect()
+        });
+        for OpenedRoot { share, .. } in &opened {
+            roots.push(share.path.clone());
+            roots.extend(share.conversations.iter().map(|view| view.library.clone()));
+        }
+        self.survey_hidden(&roots);
 
         self.with_state(|state| {
             if state.epoch != epoch {
@@ -113,7 +125,6 @@ impl SharedTree {
                     "a newer replace took over while opening shared folders",
                 ));
             }
-            state.known = known;
             for opened in opened {
                 let share = add_share(state, opened, &self.hidden);
                 state.shares.insert(share.key.clone(), share);

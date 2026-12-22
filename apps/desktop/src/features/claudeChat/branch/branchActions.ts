@@ -1,6 +1,6 @@
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { type ChatItem, isBusy } from '../chatModel';
+import { type ChatItem, type ChatMode, isBusy } from '../chatModel';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import type { PendingFile } from '../composerFiles';
@@ -8,6 +8,7 @@ import { engineOption } from '../engine/engineControl';
 import { beginCopyRequest, type CopiedSession } from '../history/historyStore';
 import { logChatTab } from '../sessionLog';
 import { carrySubSession } from '../subSession/subSessionIds';
+import { modeAhead } from '../viewer/daemonControls';
 import { launchForSession } from '../worktree/worktreeLaunch';
 import { joinDraft, leaveHandover } from './handover';
 import { leftConversation, settleRewind } from './rewoundOriginal';
@@ -52,6 +53,14 @@ export function pointAfter(items: readonly ChatItem[], itemId: string): BranchPo
 }
 
 /**
+ * The mode the new tab starts in: the conversation's own. A fork is a conversation of its own, so
+ * full access, which is given to one tab at a time, stays behind: its folder's mode goes for it.
+ */
+function modeOption(mode: ChatMode | undefined, kind: 'rewind' | 'fork'): { mode?: ChatMode } {
+  return !mode || (kind === 'fork' && mode === 'bypass') ? {} : { mode };
+}
+
+/**
  * Starts a session from part of this one, from a copy of its file: the old session is only read.
  * Rewinding takes this tab's place, and the CLI here ends; forking opens beside it. Going back to a
  * prompt (`from` it) puts it in the new tab's box, with whatever was waiting in this one after it;
@@ -87,6 +96,9 @@ export async function branch(
       // A resumed copy goes back to its worktree by itself; an empty one starts in it.
       ...(copied.id ? { resume: copied.id } : launchForSession(tabId)),
       ...engineOption(tabId),
+      // One being switched to counts already: a switch out of full access takes a while. Until the
+      // conversation's own is known, the tab's goes.
+      ...modeOption(chat.isModeKnown ? modeAhead(tabId) : tab.mode, kind),
       // Rewound, a sub-session stays where it was, under the id its parent knows it by.
       ...(kind === 'rewind' && tab.parent ? { parent: tab.parent } : {}),
     });

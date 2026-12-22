@@ -102,11 +102,12 @@ async fn a_viewer_without_terminal_gets_no_ref_no_tool_input_and_no_thinking() {
         .call::<method::ChatItems>(query.clone())
         .await
         .unwrap();
-    let page_text = serde_json::to_string(&page).unwrap();
+    // The items: the cursor into the record names a message, as the record's own items do.
+    let page_text = serde_json::to_string(&page.items).unwrap();
     assert!(page_text.contains("toolu_1") && !page_text.contains(input));
     assert!(!page_text.contains(REF));
     let full = served.app.call::<method::ChatItems>(query).await.unwrap();
-    assert!(serde_json::to_string(&full).unwrap().contains(REF));
+    assert!(serde_json::to_string(&full.items).unwrap().contains(REF));
     let tool = page
         .items
         .iter()

@@ -19,17 +19,43 @@ pub(crate) struct Choice<'a> {
 /// it is never an option, and ends no string it is written into; another leaves the agent's own
 /// setting.
 pub(crate) fn value(value: Option<&str>) -> Option<&str> {
-    let is_value = |value: &&str| {
-        value.starts_with(|first: char| first.is_ascii_alphanumeric())
-            && !value
-                .chars()
-                .any(|character| character.is_control() || matches!(character, '"' | '\\'))
-    };
-    let found = value.filter(is_value);
+    let found = value.filter(|value| is_value(value));
     if found.is_none() && value.is_some() {
         tracing::warn!("a model, effort or tier that is none was left out");
     }
     found
+}
+
+/// Whether [`value`] passes it on.
+pub(crate) fn is_value(value: &str) -> bool {
+    value.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && !value
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '"' | '\\'))
+}
+
+/// Whether a run is given its task's model at all ([`arguments`]): a custom program gets its own
+/// arguments alone. Which ones a catalog CLI takes, its entry says.
+pub(crate) fn takes_model(kind: HostAgentKind) -> bool {
+    match kind {
+        HostAgentKind::Codex
+        | HostAgentKind::ClaudeCode
+        | HostAgentKind::Gemini
+        | HostAgentKind::Antigravity
+        | HostAgentKind::Cli => true,
+        HostAgentKind::Custom => false,
+    }
+}
+
+/// The same of its effort, for which Gemini CLI has no option either.
+pub(crate) fn takes_effort(kind: HostAgentKind) -> bool {
+    match kind {
+        HostAgentKind::Codex
+        | HostAgentKind::ClaudeCode
+        | HostAgentKind::Antigravity
+        | HostAgentKind::Cli => true,
+        HostAgentKind::Gemini | HostAgentKind::Custom => false,
+    }
 }
 
 /// What one run sends: the first one, or one that goes on from an earlier run.

@@ -124,7 +124,10 @@ impl Accounts for DaemonAccounts {
                 handle.with_status(|status| {
                     matches!(
                         status.state,
-                        InstanceState::Stopping | InstanceState::Stopped | InstanceState::Deleting
+                        InstanceState::Stopping
+                            | InstanceState::Stopped
+                            | InstanceState::Moving { .. }
+                            | InstanceState::Deleting
                     )
                 })
             })

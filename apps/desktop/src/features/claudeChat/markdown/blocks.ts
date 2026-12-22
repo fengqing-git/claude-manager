@@ -3,12 +3,22 @@
 // inside a numbered step), loose lists that keep counting across blank lines. Lenient where
 // models are sloppy: an item's lines need only be indented past its marker.
 
+/** The side a table's column keeps to; null for none said. */
+export type Align = 'left' | 'center' | 'right' | null;
+
 export type Block =
   | { kind: 'heading'; level: 1 | 2 | 3; text: string }
   | { kind: 'code'; language: string; text: string }
-  | { kind: 'list'; ordered: boolean; start: number; items: Block[][] }
+  | {
+      kind: 'list';
+      ordered: boolean;
+      start: number;
+      items: Block[][];
+      /** When any item is a task: whether each one is done, null for one that is no task. */
+      tasks?: (boolean | null)[];
+    }
   | { kind: 'quote'; blocks: Block[] }
-  | { kind: 'table'; head: string[]; rows: string[][] }
+  | { kind: 'table'; head: string[]; rows: string[][]; aligns?: Align[] }
   | { kind: 'rule' }
   | { kind: 'paragraph'; text: string };
 
@@ -24,6 +34,8 @@ const RULE = /^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^[ \t]{0,3}>/;
 const QUOTE_MARK = /^[ \t]{0,3}> ?/;
 const LIST_ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])(?:([ \t]+)(.*))?$/;
+/** A task's box at the start of an item; one with no words after it yet is still being written. */
+const TASK = /^\[([ xX])\](?:[ \t]+|$)/;
 /** Matched against a trimmed line, which keeps it linear on long runs of spaces. */
 const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/;
 const UNESCAPED_PIPE = /(?<!\\)\|/;
@@ -150,6 +162,14 @@ function cells(line: string): string[] {
   return inner.split(UNESCAPED_PIPE).map((cell) => cell.trim().replace(/\\\|/g, '|'));
 }
 
+/** Each column's side, from the colons of the rule under a table's head. */
+function alignsOf(rule: string): Align[] {
+  return cells(rule).map((cell): Align => {
+    if (cell.endsWith(':')) return cell.startsWith(':') ? 'center' : 'right';
+    return cell.startsWith(':') ? 'left' : null;
+  });
+}
+
 function nextFilled(lines: readonly string[], from: number): number {
   for (let index = from; index < lines.length; index += 1) {
     if (!isBlank(lines[index])) return index;
@@ -224,10 +244,14 @@ function readList(
   blocks: Block[],
 ): number {
   const items: Block[][] = [];
+  const tasks: (boolean | null)[] = [];
   let index = start;
   while (index < lines.length) {
     const marker = listMarker(lines[index] ?? '');
     if (!marker || marker.ordered !== first.ordered) break;
+    const task = TASK.exec(marker.content);
+    tasks.push(task ? task[1] !== ' ' : null);
+    if (task) marker.content = marker.content.slice(task[0].length);
     const body = [marker.content];
     index = readItem(lines, index + 1, marker, body);
     items.push(nested(body, depth));
@@ -235,7 +259,14 @@ function readList(
     const after = nextFilled(lines, index);
     if (after > index && listMarker(lines[after] ?? '')?.ordered === first.ordered) index = after;
   }
-  blocks.push({ kind: 'list', ordered: first.ordered, start: first.start, items });
+  const hasTasks = tasks.some((task) => task !== null);
+  blocks.push({
+    kind: 'list',
+    ordered: first.ordered,
+    start: first.start,
+    items,
+    ...(hasTasks && { tasks }),
+  });
   return index;
 }
 
@@ -270,13 +301,15 @@ function blocksOf(lines: readonly string[], depth: number): Block[] {
       index = readList(lines, index, marker, depth, blocks);
     } else if (isTableStart(line, lines[index + 1])) {
       const head = cells(line);
+      const aligns = alignsOf(lines[index + 1] ?? '');
+      const isAligned = aligns.some((align) => align !== null);
       const rows: string[][] = [];
       index += 2;
       while (index < lines.length && (lines[index] ?? '').includes('|')) {
         rows.push(cells(lines[index] ?? ''));
         index += 1;
       }
-      blocks.push({ kind: 'table', head, rows });
+      blocks.push({ kind: 'table', head, rows, ...(isAligned && { aligns }) });
     } else {
       const body = [line];
       index += 1;

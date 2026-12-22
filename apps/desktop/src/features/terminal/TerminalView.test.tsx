@@ -5,7 +5,7 @@ import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { startChatTab } from './chatTabStart';
 import { TerminalView } from './TerminalView';
-import { connectTerminal, mountTerminal } from './terminalRegistry';
+import { connectTerminal, mountTerminal, unmountTerminal } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
 
 vi.mock('./terminalRegistry', () => ({
@@ -43,6 +43,7 @@ afterEach(() => {
   vi.mocked(startChatTab).mockClear();
   vi.mocked(connectTerminal).mockClear();
   vi.mocked(mountTerminal).mockClear();
+  vi.mocked(unmountTerminal).mockClear();
 });
 
 describe('a new Claude tab', () => {
@@ -73,6 +74,19 @@ describe('a new Claude tab', () => {
     expect(useTerminalStore.getState().tabs[id]?.worktree?.name).toBe('bright-running-fox');
     expect(mountTerminal).toHaveBeenCalledTimes(1);
     expect(startChatTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays where it is while its conversation changes mode', async () => {
+    const { id } = open();
+    await waitFor(() => expect(startChatTab).toHaveBeenCalledTimes(1));
+    act(() => useTerminalStore.getState().updateTab(id, { phase: 'ready' }));
+    for (const mode of ['plan', 'acceptEdits', undefined] as const) {
+      act(() => useTerminalStore.getState().updateTab(id, { mode }));
+      expect(useTerminalStore.getState().tabs[id]?.mode).toBe(mode);
+    }
+    // Taken out and put back, it would lose the keyboard.
+    expect(unmountTerminal).not.toHaveBeenCalled();
+    expect(mountTerminal).toHaveBeenCalledTimes(1);
   });
 
   it('starts in its folder when no worktree was asked for', async () => {

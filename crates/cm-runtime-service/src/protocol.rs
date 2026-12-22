@@ -119,6 +119,7 @@ mod validation_tests {
             presentation: None,
             disk_identity: None,
             cpu_brand: None,
+            storage: None,
         }
     }
 
@@ -178,6 +179,35 @@ mod validation_tests {
                 .is_err()
         );
         assert!(read::<Envelope>(&mut &[0, 0, 0, 0][..]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_start_in_the_data_folder_is_what_services_always_got() {
+        let value = Envelope {
+            version: VERSION,
+            request: Request::StartLinux(Box::new(request())),
+        };
+        let mut encoded = Vec::new();
+        write(&mut encoded, &value).await.unwrap();
+        assert_eq!(
+            std::str::from_utf8(&encoded[4..]).unwrap(),
+            r#"{"version":1,"request":{"action":"start_linux","parameters":{"account":"00000000-0000-0000-0000-000000000001","release_id":"windows-test-1","cpus":4,"memory_mib":4096,"mac":"02:00:00:00:00:01","ethernet_port":40001,"management_port":40002,"smbios":[],"disk_serial":null,"presentation":null,"disk_identity":null,"cpu_brand":null}}}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn a_disk_location_travels_as_named_and_is_bounded() {
+        let mut request = request();
+        request.storage = Some(r"D:\資料\Claude Manager Linux".into());
+        request.validate().unwrap();
+        let mut encoded = Vec::new();
+        write(&mut encoded, &request).await.unwrap();
+        let decoded: crate::linux::Linux = read(&mut encoded.as_slice()).await.unwrap();
+        assert_eq!(decoded.storage, request.storage);
+        for storage in ["", "D:\\Data\nfolder", "D:\\Data\0", &"a".repeat(1025)] {
+            request.storage = Some(storage.into());
+            assert!(request.validate().is_err(), "{storage:?}");
+        }
     }
 
     #[tokio::test]

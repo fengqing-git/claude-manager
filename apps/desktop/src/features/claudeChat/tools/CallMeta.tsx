@@ -6,7 +6,7 @@ import { DiffChip } from '../DiffView';
 import { formatElapsed } from '../format';
 import { ICON_XS } from '../kit/icons';
 import type { DiffStats } from '../lineDiff';
-import { isRefused } from '../toolActivity';
+import { isFailed, isRefused } from '../toolActivity';
 import { useNow } from '../useNow';
 import styles from './CallMeta.module.css';
 import { RefusedMark } from './Refusal';
@@ -43,6 +43,7 @@ export function CallMeta({
   const { t } = useTranslation();
   const elapsed = useElapsed(item);
   const isRefusal = isRefused(item);
+  const hasFailed = isFailed(item);
   const isInterrupted = item.detail?.kind === 'bash' && item.detail.isInterrupted;
   const changed = shownStats(item, stats);
   // A crew call's own time says nothing: its tasks' rows keep time.
@@ -54,7 +55,7 @@ export function CallMeta({
     <>
       {changed && <DiffChip added={changed.added} removed={changed.removed} />}
       {isTimed && <span className={styles.elapsed}>{formatElapsed(elapsed)}</span>}
-      {item.state === 'done' && !isInterrupted && (
+      {item.state === 'done' && !isInterrupted && !hasFailed && (
         <span className={styles.done}>
           <Check {...ICON_XS} />
           <span className="visually-hidden">{t('chat.toolView.succeeded')}</span>
@@ -63,7 +64,7 @@ export function CallMeta({
       {item.state === 'done' && isInterrupted && (
         <span className={styles.word}>{t('chat.toolView.interrupted')}</span>
       )}
-      {item.state === 'error' && !isRefusal && (
+      {hasFailed && (
         <span className={styles.failed}>
           <X {...ICON_XS} />
           <span className="visually-hidden">{t('chat.toolFailed')}</span>

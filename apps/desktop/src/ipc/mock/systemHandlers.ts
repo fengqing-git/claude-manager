@@ -7,6 +7,7 @@ import {
   RESET_CONFIRMATION,
   type RestoreReport,
 } from '../types';
+import { disksOf } from './disks';
 import { doctorChecks } from './doctor';
 import type { Lifecycle } from './lifecycle';
 import { defaultNotices, noticeHandlers } from './noticeSettings';
@@ -49,6 +50,7 @@ function defaultPreferences(): Preferences {
     voice: defaultVoice(),
     notices: defaultNotices(),
     crossAccountConsents: [],
+    newAccountDiskLocation: null,
   };
 }
 
@@ -111,6 +113,8 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     },
     // Only crossAccount.setConsent changes this.
     crossAccountConsents: current.crossAccountConsents,
+    // A request of its own changes this.
+    newAccountDiskLocation: current.newAccountDiskLocation,
   };
   // As the daemon: the menu bar icon is the way back while the Dock icon is hidden.
   if (patch.menuBar === false) next.hideIconInBackground = false;
@@ -140,6 +144,7 @@ export function systemHandlers(
   removeChats: () => void = () => {},
 ) {
   const { state } = runtime;
+  const disks = disksOf(runtime);
 
   const summary = (): BackupSummary => ({
     createdAt: runtime.timestamp(),
@@ -196,11 +201,12 @@ export function systemHandlers(
       trash: 0,
       conversations: 186_000_000,
       other: 12_400_000,
-      accounts: runtime.sortedInstances().map(({ instance }) => ({
+      accounts: runtime.sortedInstances().map(({ instance, status }) => ({
         instance: instance.id,
-        ...(state.diskUsage.get(instance.id) ?? { linux: 0 }),
+        // What is on a disk that can't be reached isn't counted.
+        linux: status.diskMissing ? 0 : (state.diskUsage.get(instance.id)?.linux ?? 0),
       })),
-      isPartial: false,
+      isPartial: disks.hasMissing(),
     };
   };
 
@@ -214,8 +220,10 @@ export function systemHandlers(
       const active = state.instances.filter((entry) =>
         ['starting', 'running', 'stopping'].includes(entry.status.state.kind),
       );
-      if (active.length > 0 && !force) runtime.fail('busy', 'accounts are running');
+      const isBusy = active.length > 0 || disks.isMoving();
+      if (isBusy && !force) runtime.fail('busy', 'accounts are running');
       runtime.emit({ event: 'daemon.stopping' });
+      disks.interrupt();
       await Promise.all(active.map((entry) => lifecycle.stop(entry, true)));
       // The app starts a new background service right away, as cm-client does.
       runtime.schedule(50, () => runtime.setConnection('reconnecting'));
@@ -316,6 +324,7 @@ export function systemHandlers(
       if (state.instances.some((entry) => entry.status.state.kind === 'deleting')) {
         runtime.fail('busy', 'an account is being deleted');
       }
+      disks.refuseWhileMoving();
       await Promise.all(state.instances.map((entry) => lifecycle.stop(entry, true)));
       await runtime.sleep(800);
       // Item by item, as the daemon reports it. Downloads, the terminal commands and the
@@ -337,6 +346,7 @@ export function systemHandlers(
       state.wallpaper = null;
       state.preferences = { ...defaultPreferences(), shortcuts: state.preferences.shortcuts };
       runtime.emit({ event: 'prefs.changed', data: structuredClone(state.preferences) });
+      disks.reset();
       return null;
     },
   };

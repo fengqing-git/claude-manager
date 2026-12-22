@@ -125,7 +125,7 @@ function testedByHand() {
     refuse = reject;
   });
   connection.client.call = ((method, params) => {
-    if (method === 'proxy.test') return test;
+    if (method === 'proxy.recheck') return test;
     if (method === 'instance.create') created.push(params as NewInstance);
     return original(method, params);
   }) as typeof connection.client.call;

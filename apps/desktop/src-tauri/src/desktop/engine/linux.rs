@@ -7,6 +7,7 @@ use tokio::time::Instant;
 
 use super::effects::{Chooser, Listing, Size};
 use super::{DEFAULT_SIZE, Effect, Engine, Native, PageMessage, Toplevel};
+use crate::desktop::sound::Piece;
 use crate::desktop::surfaces::{Change, Geometry, MAX_OFFSET};
 use crate::desktop::violation::Violation;
 
@@ -22,13 +23,14 @@ impl Engine {
         now: Instant,
     ) -> Result<(), Violation> {
         if !self.has_hello {
-            let ToHost::Hello { version, .. } = message else {
+            let ToHost::Hello { version, sound, .. } = message else {
                 return Err(Violation::Rule("a message before hello"));
             };
             if version != VERSION {
                 return Err(Violation::Version(version));
             }
             self.has_hello = true;
+            self.linux_has_sound = sound;
             return Ok(());
         }
         match message {
@@ -93,6 +95,12 @@ impl Engine {
                 let target = self.pointer_window.or(self.focused);
                 if let Some(state) = target.and_then(|id| self.toplevels.get_mut(&id)) {
                     state.throttle.cursor(shape);
+                }
+            }
+            ToHost::Sound { position } => {
+                if self.has_sound() {
+                    self.effects
+                        .push(Effect::Sound(Piece::new(position, payload)));
                 }
             }
             ToHost::TextInput {

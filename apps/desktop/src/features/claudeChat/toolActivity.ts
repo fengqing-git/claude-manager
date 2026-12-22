@@ -12,6 +12,7 @@ import {
   toolTarget,
   toolVerb,
 } from './toolSummary';
+import { hasFailedOnHost } from './tools/hostCommand';
 
 const MAX_PHRASES = 3;
 const MAX_PARAM_CHARS = 2000;
@@ -43,9 +44,12 @@ export function isAllRefused(tools: readonly ToolChild[]): boolean {
   return tools.length > 0 && tools.every(isRefused);
 }
 
-/** A call that ended in an error or that the person refused; not one the worktree refused. */
-function isFailed(item: ToolChild): boolean {
-  return item.state === 'error' && !isRefused(item);
+/**
+ * A call that ended in an error or that the person refused, or whose command failed on the
+ * computer; not one the worktree refused.
+ */
+export function isFailed(item: ToolChild): boolean {
+  return (item.state === 'error' && !isRefused(item)) || hasFailedOnHost(item);
 }
 
 /** Calls that did nothing when they failed: no file was created, edited or read. */

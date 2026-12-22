@@ -1,0 +1,32 @@
+.lines {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* A path has nowhere good to break, so it breaks anywhere rather than push the button out. */
+.place {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-secondary);
+}
+
+.missing svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--color-warn);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}

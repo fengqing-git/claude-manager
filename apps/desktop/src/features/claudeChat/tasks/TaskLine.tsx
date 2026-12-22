@@ -38,6 +38,7 @@ export function TaskLine({ tabId, tools }: { tabId: string; tools: readonly Tool
   const duration = isSingle ? taskDuration(only, now) : null;
   const run = isSingle ? runOf(only) : null;
   const failed = tasks.filter((task) => task.state === 'failed').length;
+  const stopped = tasks.filter((task) => task.state === 'stopped').length;
   return (
     <button type="button" className={styles.line} onClick={() => showTasks(tabId, ids)}>
       {running.length > 0 && <DotsSpinner isSmall label={t('chat.tasks.working')} />}
@@ -46,9 +47,7 @@ export function TaskLine({ tabId, tools }: { tabId: string; tools: readonly Tool
       {run && <TaskRun run={run} className={styles.run} />}
       {duration !== null && <span className={styles.time}>{formatElapsed(duration)}</span>}
       {failed > 0 && <span className={styles.failed}>{t('chat.tasks.failed')}</span>}
-      {isSingle && only.state === 'stopped' && (
-        <span className={styles.time}>{t('chat.tasks.stopped')}</span>
-      )}
+      {stopped > 0 && <span className={styles.time}>{t('chat.tasks.stopped')}</span>}
       <span className="visually-hidden">{t('chat.tasks.lineOpen')}</span>
       <ChevronRight {...ICON_SM} />
     </button>

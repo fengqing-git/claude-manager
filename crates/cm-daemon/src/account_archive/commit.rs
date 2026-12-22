@@ -162,6 +162,8 @@ pub(super) fn apply_for(
     manifest.instance.slot = slot;
     // Like its service ports, an imported account reaches the LAN only once turned on here.
     manifest.instance.lan_access = false;
+    // Its disk is unpacked in the data folder.
+    manifest.instance.disk_location = None;
     // What the proxy confirmed where the copy was made counts for nothing here.
     manifest.instance.is_timezone_settled = manifest.instance.follow_proxy_region == Some(false);
     let next_slot = slot

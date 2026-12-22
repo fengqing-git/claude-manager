@@ -11,7 +11,7 @@ use cm_proto::method;
 use cm_proto::{
     CredentialsChange, DraftProxy, ErrorCode, FrontChange, NewProxy, ProxyTarget, UpdateProxy,
 };
-use common::real::{RealDaemon, TRACE_HOST};
+use common::real::{CLAUDE_HOST, RealDaemon, TRACE_HOST};
 
 const TRACE: &str = "fl=1\nip=203.0.113.7\nloc=JP\n";
 
@@ -41,7 +41,12 @@ async fn a_saved_proxy_reports_its_exit_address() {
         .unwrap();
     assert_eq!(check.exit_ip, "203.0.113.7");
     assert_eq!(check.country.as_deref(), Some("JP"));
-    assert!(socks.connects().iter().all(|connect| connect.is_domain));
+    assert!(
+        socks
+            .connects()
+            .iter()
+            .all(|connect| connect.is_domain || connect.host == CLAUDE_HOST)
+    );
 
     client
         .call::<method::ProxyUpdate>(UpdateProxy {

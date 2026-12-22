@@ -771,6 +771,7 @@ async fn a_node_that_cannot_be_removed_keeps_the_proxy_behind_it() {
     let behind = create(&client, "behind", &chain().to_string()).await;
     let node = stored_core(&daemon, behind.id);
     assert!(node.is_some());
+    let saved = client.call::<method::ProxyList>(()).await.unwrap();
     let alone = "socks5://other:word@203.0.113.11:1080";
 
     faults.nodes_stuck.store(true, Ordering::SeqCst);
@@ -779,8 +780,7 @@ async fn a_node_that_cannot_be_removed_keeps_the_proxy_behind_it() {
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::KeychainFailed);
-    let listed = client.call::<method::ProxyList>(()).await.unwrap();
-    assert_eq!(listed, std::slice::from_ref(&behind));
+    assert_eq!(client.call::<method::ProxyList>(()).await.unwrap(), saved);
     assert_eq!(stored_core(&daemon, behind.id), node);
     assert_eq!(stored_account(&daemon, behind.id), None);
 

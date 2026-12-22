@@ -146,8 +146,8 @@ async fn two_hops(protocol: Protocol, through: Through) {
     let seen = chain.exit.seen();
     assert_eq!(seen.strangers, 0, "only the front connects: {seen:?}");
     assert!(seen.only_logins_with(PASSWORD), "{seen:?}");
-    // The services by name, not looked up here; DNS as a TCP connection to the resolver; and
-    // no UDP ASSOCIATE.
+    // The services by name, not looked up here; Claude's site by its address; DNS as a TCP
+    // connection to the resolver; and no UDP ASSOCIATE.
     let connect = |target, port| Request {
         command: CONNECT,
         target,
@@ -157,12 +157,14 @@ async fn two_hops(protocol: Protocol, through: Through) {
         let host = format!("{name}.cm-test.invalid");
         connect(Target::Name(host), chain.services.http)
     };
+    let claude = Target::Address(SERVICES.parse().unwrap());
     let resolver = Target::Address((*PROBE_TARGET.ip()).into());
     assert_eq!(
         seen.requests.into_iter().collect::<BTreeSet<_>>(),
         BTreeSet::from([
             service("trace"),
             service("geo"),
+            connect(claude, chain.services.http),
             connect(resolver, PROBE_TARGET.port()),
         ]),
         "{protocol:?}"

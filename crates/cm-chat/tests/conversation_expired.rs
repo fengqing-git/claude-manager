@@ -138,6 +138,22 @@ fn an_answer_after_the_card_moved_is_refused_from_any_viewer_and_never_sent() {
     );
 }
 
+/// The dialog would take what is typed: the command would be gone, and nobody told.
+#[test]
+fn a_command_is_refused_while_the_card_waits_in_the_terminal() {
+    for kind in ["question", "plan", "permission"] {
+        let mut harness = Harness::started();
+        harness.lines(vec![request("4", kind), expired("4")]);
+        let refused = harness.send("k1", "/compact");
+        assert!(
+            matches!(refused, Err(CommandRefused::Busy(CannotSend::InTerminal))),
+            "{kind}: {refused:?}"
+        );
+        assert!(harness.sent("fill_prompt").is_empty(), "{kind}");
+        assert!(harness.typed().is_empty(), "{kind}");
+    }
+}
+
 /// The bridge withdraws only what it took no answer for: an answer given here just before the
 /// request expired never reached the hook, so the card moves all the same.
 #[test]

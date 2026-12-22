@@ -99,15 +99,14 @@ impl RealAccount {
         app: DesktopApp,
         buttons: DesktopButtons,
     ) -> Result<SessionIo, ApiError> {
+        let running = self.runtime.tcp_generation();
         let session = match app {
             DesktopApp::Claude => self.desktop_session(buttons).await,
             DesktopApp::Chrome => DesktopSession::new(app, buttons),
         };
-        let handle = self
-            .runtime
-            .open_desktop_session(session)
-            .await
-            .map_err(|error| app_error(error, &self.command, app))?;
+        let opened = self.runtime.open_desktop_session(session).await;
+        self.note_own_start(running).await?;
+        let handle = opened.map_err(|error| app_error(error, &self.command, app))?;
         let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
         let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
         let terminate = CancellationToken::new();

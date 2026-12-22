@@ -209,6 +209,7 @@
         {"name":"claude-version","wire":"claudeVersion","type":{"option":{"ref":"claude-version"}},"optional":true,"docs":"The Claude Code release this account is held to, with Claude Code's own updates off;\n`null` follows the latest release and lets Claude Code update itself."},
         {"name":"engine","wire":"engine","type":{"ref":"claude-engine-setting"},"docs":"Which sign-in conversations and 協作 work with when they choose none (docs/engines.md)."},
         {"name":"avatar","wire":"avatar","type":{"option":"string"},"docs":"Version of the account's picture (`avatar.png` in its folder): a short hash of the\nfile, so clients know when to fetch it again. `null` shows its initial on its color."},
+        {"name":"disk-location","wire":"diskLocation","type":{"option":{"ref":"disk-location-id"}},"optional":true,"docs":"Which folder holds the account's Linux disk (docs/data-model.md); `null` is Claude\nManager's data folder."},
         {"name":"sort-order","wire":"sortOrder","type":"u32"},
         {"name":"created-at","wire":"createdAt","type":{"ref":"timestamp"}},
         {"name":"updated-at","wire":"updatedAt","type":{"ref":"timestamp"}}
@@ -268,6 +269,7 @@
         {"name":"running","wire":"running"},
         {"name":"stopping","wire":"stopping"},
         {"name":"failed","wire":"failed","type":{"ref":"account-state-failed"},"docs":"The last start failed; the account can be started again."},
+        {"name":"moving","wire":"moving","type":{"ref":"account-state-moving"},"docs":"Its Linux disk is on its way to another place, or waits for its turn; the account can't\nstart meanwhile (`disk_move_in_progress`). It stays in this state while it starts once\nto check (`confirming`)."},
         {"name":"deleting","wire":"deleting"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
@@ -276,6 +278,13 @@
     "account-state-failed": {
       "record": [
         {"name":"error","wire":"error","type":{"ref":"failure"}}
+      ]
+    },
+    "account-state-moving": {
+      "record": [
+        {"name":"to","wire":"to","type":"string","docs":"The place it goes to."},
+        {"name":"stage","wire":"stage","type":{"ref":"disk-move-stage"}},
+        {"name":"stages","wire":"stages","type":{"list":{"ref":"disk-move-stage"}},"docs":"Every stage this move goes through, in order."}
       ]
     },
     "account-state-starting": {
@@ -301,6 +310,8 @@
         {"name":"renewal","wire":"renewal","type":{"option":{"ref":"mailbox-renewal"}},"optional":true,"docs":"The seat's mailbox expires soon or has expired, as the server last said (see\n`docs/monitoring.md`); only present then."},
         {"name":"copy-restricted","wire":"copyRestricted","type":{"option":"bool"},"optional":true,"docs":"Linux is, or was last seen, signed in to Claude with a company-managed seat this user\nmay not copy, so the account can't be exported (see `docs/monitoring.md`); only present\nwhile true."},
         {"name":"copy-blocked","wire":"copyBlocked","type":{"option":"bool"},"optional":true,"docs":"The account was imported from a copy of such a seat, so it can't start here\n(`account_copy_restricted`); only present while true."},
+        {"name":"disk-missing","wire":"diskMissing","type":{"option":{"ref":"disk-missing"}},"optional":true,"docs":"The place of the account's Linux disk can't be reached, so the account can't start\n(`disk_missing`). Gone by itself once the place is back."},
+        {"name":"old-disk","wire":"oldDisk","type":{"option":{"ref":"old-disk"}},"optional":true,"docs":"What the last move of its disk left where the disk was, until the account has started\nfrom where it is now."},
         {"name":"claude-code","wire":"claudeCode","type":{"option":{"ref":"claude-code-status"}},"optional":true,"docs":"Claude Code in Linux as this start left it; only while Linux runs, from the time it was\nchecked."},
         {"name":"engines","wire":"engines","type":{"option":{"ref":"claude-engines"}},"optional":true,"docs":"The account's two sign-ins as last read, Linux stopped or not; absent until first read."}
       ]
@@ -903,7 +914,9 @@
         {"name":"daemon","wire":"daemon"},
         {"name":"data-dir","wire":"data_dir"},
         {"name":"disk-space","wire":"disk_space"},
+        {"name":"disk-location","wire":"disk_location"},
         {"name":"filevault","wire":"filevault"},
+        {"name":"disk-location-encryption","wire":"disk_location_encryption"},
         {"name":"virtualization","wire":"virtualization"},
         {"name":"vm-helper","wire":"vm_helper"},
         {"name":"shortcuts","wire":"shortcuts"},
@@ -936,6 +949,7 @@
         {"name":"shadowed","wire":"shadowed"},
         {"name":"not-on-path","wire":"not_on_path"},
         {"name":"denied","wire":"denied"},
+        {"name":"leftover","wire":"leftover"},
         {"name":"failed","wire":"failed"},
         {"name":"no-answer","wire":"no_answer"}
       ],
@@ -997,7 +1011,8 @@
         {"name":"desktop","wire":"desktop","type":{"ref":"claude-engine-state"},"docs":"Claude Desktop's, and whether Claude Code is authorized for it."},
         {"name":"auto","wire":"auto","type":{"option":{"ref":"claude-engine"}},"optional":true,"docs":"What 自動 comes to; absent when nobody is signed in to either."},
         {"name":"is-one-sign-in","wire":"isOneSignIn","type":{"option":"bool"},"optional":true,"docs":"Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing\nto authorize."},
-        {"name":"second-email","wire":"secondEmail","type":{"option":"string"},"optional":true,"docs":"Whom the second place holds a sign-in as, whether or not that counts for anything."}
+        {"name":"second-email","wire":"secondEmail","type":{"option":"string"},"optional":true,"docs":"Whom the second place holds a sign-in as, whether or not that counts for anything."},
+        {"name":"desktop-sign-in","wire":"desktopSignIn","type":{"option":{"ref":"desktop-sign-in"}},"optional":true,"docs":"With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.\nAbsent when nobody is signed in to it."}
       ],
       "docs": "An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped."
     },
@@ -1863,6 +1878,7 @@
         {"name":"not-shared","wire":"not_shared","docs":"`folder_not_shared`: the folder is in no shared folder any more."},
         {"name":"records-not-mounted","wire":"records_not_mounted","docs":"`claude_not_ready`: the account's conversations are not in its Linux yet; the goal goes on\nby itself once they are."},
         {"name":"record-not-found","wire":"record_not_found","docs":"`claude_not_ready`: its Claude Code does not find the conversation's record, which is there."},
+        {"name":"records-account-stopped","wire":"records_account_stopped","docs":"`claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last\npart of the conversation. Opening the goal starts it; the goal goes on once that part is on\nthis computer."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -2395,6 +2411,7 @@
         {"name":"network","wire":"network"},
         {"name":"signed-out","wire":"signed_out"},
         {"name":"open-files","wire":"open_files","docs":"Its account's Linux has as many files open in shared folders at once as it may."},
+        {"name":"records-not-mounted","wire":"records_not_mounted","docs":"This computer's folder of conversations is not mounted in its account's Linux."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -2821,6 +2838,14 @@
       ],
       "docs": "Data of the `delivery.changed` event: how one delivered account copy is coming along."
     },
+    "desktop-sign-in": {
+      "enum": [
+        {"name":"api","wire":"api","docs":"With an API instead of a Claude account, when its Code tab was last used."},
+        {"name":"unsure","wire":"unsure","docs":"It was opened in this Linux and says nothing until its Code tab is used."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "How Claude Desktop is signed in where it named no account. Claude Code cannot be authorized for\neither."
+    },
     "desktop-worktree-base": {
       "enum": [
         {"name":"fresh","wire":"fresh"},
@@ -2847,6 +2872,27 @@
         {"name":"bus","wire":"bus","type":"string","docs":"`nvme`, `sata` or `sas`."}
       ]
     },
+    "disk-location-id": {"alias":"string","docs":"Identifies a folder outside the data folder that holds accounts' Linux disks."},
+    "disk-missing": {
+      "record": [
+        {"name":"path","wire":"path","type":"string","docs":"Where the place was; its disk may have another path now."},
+        {"name":"cause","wire":"cause","type":{"ref":"disk-missing-cause"}},
+        {"name":"since","wire":"since","type":{"ref":"timestamp"},"docs":"When the daemon first found it so."},
+        {"name":"os-error","wire":"osError","type":{"option":{"ref":"os-error"}},"optional":true,"docs":"What the system said, for 「詳細資訊」."}
+      ],
+      "docs": "Why a place, and so the disks in it, can't be reached. The daemon looks again every few\nseconds, and clears this by itself once the place is back."
+    },
+    "disk-missing-cause": {
+      "enum": [
+        {"name":"not-connected","wire":"notConnected","docs":"Its disk is not connected, or another disk is at its path."},
+        {"name":"folder-missing","wire":"folderMissing","docs":"Its disk is there, but the folder is not, or is no longer this place."},
+        {"name":"refused","wire":"refused","docs":"macOS refused Claude Manager's background service whatever the permissions say\n(`EPERM`), as for shared folders."},
+        {"name":"no-permission","wire":"noPermission","docs":"The folder's own permissions keep the user out."},
+        {"name":"unreadable","wire":"unreadable","docs":"Reading it failed in another way (`osError`)."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "In errors (`disk_missing`), `reason` has the same names in snake case."
+    },
     "disk-model": {
       "enum": [
         {"name":"virtio-transitional","wire":"virtioTransitional"},
@@ -2855,6 +2901,19 @@
         {"name":"nvme-red-hat","wire":"nvmeRedHat"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
+    },
+    "disk-move-stage": {
+      "enum": [
+        {"name":"waiting","wire":"waiting","docs":"Another account's move is under way; they go one at a time."},
+        {"name":"preparing","wire":"preparing","docs":"Looking at the account and at the place its disk goes to."},
+        {"name":"copying","wire":"copying"},
+        {"name":"verifying","wire":"verifying","docs":"Reading the copy back and comparing it with the original."},
+        {"name":"switching","wire":"switching","docs":"The copy becomes the account's disk."},
+        {"name":"confirming","wire":"confirming","docs":"Starting the account once to see that it works from there, then stopping it."},
+        {"name":"removing-old","wire":"removingOld","docs":"Deleting the original."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "What a move is doing, in order."
     },
     "disk-usage": {
       "record": [
@@ -2938,6 +2997,10 @@
         {"name":"guest-unreachable","wire":"guest_unreachable"},
         {"name":"timezone-not-set","wire":"timezone_not_set"},
         {"name":"not-enough-disk","wire":"not_enough_disk"},
+        {"name":"disk-missing","wire":"disk_missing"},
+        {"name":"disk-location-unusable","wire":"disk_location_unusable"},
+        {"name":"disk-move-failed","wire":"disk_move_failed"},
+        {"name":"disk-move-in-progress","wire":"disk_move_in_progress"},
         {"name":"account-not-running","wire":"instance_not_running"},
         {"name":"claude-not-installed","wire":"claude_not_installed"},
         {"name":"claude-version-unavailable","wire":"claude_version_unavailable"},
@@ -3058,6 +3121,7 @@
         {"name":"voice-models-unsupported","wire":"voice_models_unsupported"},
         {"name":"voice-resource-not-granted","wire":"voice_resource_not_granted"},
         {"name":"chat-limit-reached","wire":"chat_limit_reached"},
+        {"name":"conversations-not-mounted","wire":"conversations_not_mounted"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
       "docs": "Why a request failed. Codes are part of the protocol and are never renamed;\nuser-facing text for each lives in the error catalogs."
@@ -3625,6 +3689,14 @@
       ],
       "docs": "Changes to the notices' switches; absent fields stay as they are."
     },
+    "old-disk": {
+      "record": [
+        {"name":"path","wire":"path","type":"string","docs":"The place they are in."},
+        {"name":"bytes","wire":"bytes","type":"u64","docs":"What deleting them frees, as last measured."},
+        {"name":"can-go-back","wire":"canGoBack","type":"bool","docs":"The account has not started from where its disk is now, so going back to them loses\nnothing. `false` once it has: they only wait to be deleted then."}
+      ],
+      "docs": "The files a move left where the disk was. The daemon deletes them by itself once the account\nhas started from where its disk is now."
+    },
     "open-browser": {
       "record": [
         {"name":"account","wire":"instance","type":{"ref":"account-id"}},
@@ -3805,7 +3877,8 @@
         {"name":"phone-remote","wire":"phoneRemote","type":"bool","docs":"Phone remote control (`docs/daemon-chat/remote.md`); changed only by its own switch in\nthe app, and signing out leaves it as it is."},
         {"name":"voice","wire":"voice","type":{"ref":"voice-preferences"},"docs":"Voice input (`docs/voice-input.md`); its keys are in the keychain, not here."},
         {"name":"notices","wire":"notices","type":{"ref":"notice-preferences"}},
-        {"name":"cross-account-consents","wire":"crossAccountConsents","type":{"list":{"ref":"cross-account-consent"}},"docs":"The organizations between whose accounts a conversation goes on without the person\nchoosing (`docs/cross-account.md`); only the app's own windows change it."}
+        {"name":"cross-account-consents","wire":"crossAccountConsents","type":{"list":{"ref":"cross-account-consent"}},"docs":"The organizations between whose accounts a conversation goes on without the person\nchoosing (`docs/cross-account.md`); only the app's own windows change it."},
+        {"name":"new-account-disk-location","wire":"newAccountDiskLocation","type":{"option":{"ref":"disk-location-id"}},"docs":"Which folder new accounts' Linux disks go in (docs/data-model.md); `null` is Claude\nManager's data folder. Changed only by a request of its own, as `shortcuts` is."}
       ],
       "docs": "App-wide settings chosen by the user."
     },
@@ -3883,9 +3956,10 @@
         {"name":"exit-ip","wire":"exitIp","type":"string"},
         {"name":"country","wire":"country","type":{"option":"string"},"docs":"ISO 3166-1 alpha-2 code of the exit address, when the service reports one."},
         {"name":"latency-ms","wire":"latencyMs","type":"u32","docs":"How long the whole request through the proxy took."},
-        {"name":"location","wire":"location","type":{"option":{"ref":"proxy-location"}}}
+        {"name":"location","wire":"location","type":{"option":{"ref":"proxy-location"}}},
+        {"name":"is-split","wire":"isSplit","type":{"option":"bool"},"optional":true,"docs":"The proxy sends sites different ways: other sites see it in another country than Claude."}
       ],
-      "docs": "What a proxy check found: the address the world sees, asked through the proxy."
+      "docs": "What a proxy check found: the address Claude sees, asked through the proxy, or the one other\nsites see while Claude's own site does not say."
     },
     "proxy-health": {
       "enum": [

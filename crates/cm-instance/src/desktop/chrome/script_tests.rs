@@ -25,9 +25,8 @@ printf '\n' >> "$CM_TEST_LOG"
 case "$command" in
     systemctl) exit 3 ;;
     sleep) ;;
-    pgrep) [ -n "$CM_TEST_CHROME_RUNNING" ] || exit 1 ;;
     flock)
-        # An open session holds the lock shared, so it cannot be had exclusively.
+        # A session that holds the lock shared to its end keeps it from being had exclusively.
         case " $* " in
             *" -x "*) [ ! -e "$CM_TEST_ROOT/session-open" ] || exit 1 ;;
         esac
@@ -61,7 +60,9 @@ case "$command" in
             *" --print-uris "*) echo "'https://dl.google.com/x.deb' x.deb 130000000 SHA256:00" ;;
             *" --download-only "*)
                 [ -z "$CM_TEST_OPENS_DURING_DOWNLOAD" ] || : > "$CM_TEST_ROOT/session-open"
+                [ "$CM_TEST_APT_FAILS" != download ] || exit 100
                 ;;
+            *" update "*) [ "$CM_TEST_APT_FAILS" != update ] || exit 100 ;;
             *" APT::Status-Fd=1 "*)
                 if [ -f "$CM_TEST_ROOT/etc/default/google-chrome" ]; then
                     sed 's/^/defaults /' "$CM_TEST_ROOT/etc/default/google-chrome" >> "$CM_TEST_LOG"
@@ -72,6 +73,7 @@ case "$command" in
                 echo 'URIs: https://dl.google.com/linux/chrome-stable/deb/' > "$lists/google-chrome.sources"
                 echo 'KEY' > "$CM_TEST_ROOT/etc/apt/trusted.gpg.d/google-chrome.asc"
                 echo "pmstatus:google-chrome-stable:50:Installing google-chrome-stable"
+                [ "$CM_TEST_APT_FAILS" != install ] || exit 100
                 ;;
         esac
         ;;
@@ -89,14 +91,18 @@ fn keys(fingerprints: &[&str]) -> String {
         .join("\n")
 }
 
+/// What apt keeps of an update it downloaded.
+const DOWNLOAD: &str = "/var/cache/apt/archives/google-chrome-stable_159.0.0.1-1_arm64.deb";
+
 struct Scratch {
     directory: tempfile::TempDir,
     installed: String,
     arch: &'static str,
     gpg: String,
-    is_chrome_running: bool,
-    /// A session of Chrome opens while an update downloads.
+    /// A session of an earlier launcher opens while an update downloads.
     opens_during_download: bool,
+    /// What of an update apt fails at: `update`, `download` or `install`.
+    apt_fails: &'static str,
 }
 
 struct Run {
@@ -126,7 +132,6 @@ impl Scratch {
         for name in [
             "systemctl",
             "sleep",
-            "pgrep",
             "flock",
             "dpkg",
             "dpkg-query",
@@ -144,8 +149,8 @@ impl Scratch {
             installed: String::new(),
             arch: "arm64",
             gpg: keys(&[KEY_FINGERPRINT]),
-            is_chrome_running: false,
             opens_during_download: false,
+            apt_fails: "",
         }
     }
 
@@ -206,13 +211,10 @@ impl Scratch {
             .env("CM_TEST_ARCH", self.arch)
             .env("CM_TEST_GPG", &self.gpg)
             .env(
-                "CM_TEST_CHROME_RUNNING",
-                if self.is_chrome_running { "1" } else { "" },
-            )
-            .env(
                 "CM_TEST_OPENS_DURING_DOWNLOAD",
                 if self.opens_during_download { "1" } else { "" },
             )
+            .env("CM_TEST_APT_FAILS", self.apt_fails)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -582,9 +584,14 @@ fn updates_ask_googles_repository_alone_with_a_fresh_key() {
     scratch.installed = PACKAGES.join(" ");
     scratch.set_up_repository();
     scratch.write(STATE_PATH, "display=abc\nchecked=1\n");
+    let others = "/var/cache/apt/archives/ripgrep_14.1.1-1_arm64.deb";
+    scratch.write(DOWNLOAD, "");
+    scratch.write(others, "");
     let script = update(scratch.root().to_str().unwrap());
     let run = scratch.run(&script, b"");
     assert_eq!(run.code(), Some(0), "{:?}\n{}", run.output, run.log);
+    assert!(!scratch.path(DOWNLOAD).exists(), "it is installed");
+    assert!(scratch.path(others).exists());
     assert!(run.log.contains(&format!("<{KEY_URL}>")), "{}", run.log);
     let refresh = run
         .log
@@ -606,36 +613,54 @@ fn updates_ask_googles_repository_alone_with_a_fresh_key() {
     let found = stamp(&scratch);
     assert_eq!(found.display.as_deref(), Some("abc"));
     assert_ne!(found.checked, Some(1));
-    // Downloaded first; installed only once no session holds the lock, which stays for them.
+    // Downloaded first; the lock keeps Chrome from starting only while its files change.
     let position = |needle: &str| {
         run.log
             .find(needle)
             .unwrap_or_else(|| panic!("{needle}: {}", run.log))
     };
-    let download = position("<install> <--only-upgrade> <--download-only>");
-    let locked = run.log[download..]
-        .find("flock <-n> <-x> <9>")
-        .map(|at| at + download);
-    assert!(locked.is_some(), "{}", run.log);
-    assert!(locked < Some(position("<APT::Status-Fd=1> <install> <--only-upgrade>")));
+    let locked = position(&format!("flock <-x> <-w> <{START_WAIT_S}> <9>\n"));
+    assert!(position("<install> <--only-upgrade> <--download-only>") < locked);
+    assert!(locked < position("<APT::Status-Fd=1> <install> <--only-upgrade>"));
     assert_eq!(scratch.read(LOCK_PATH), "");
     assert_eq!(mode(&scratch.path(LOCK_PATH)), 0o644);
 }
 
+/// Chrome runs all the time in many accounts: only a start may hold an update up, and only for
+/// a moment.
 #[test]
-fn while_chrome_is_open_the_update_downloads_and_leaves_the_install_for_later() {
-    for is_session_open in [false, true] {
+fn an_update_installs_whether_or_not_chrome_is_open() {
+    let script = update("");
+    let start_holds: u32 = LAUNCHER
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("sleep ")?.split(' ').next())
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap();
+    assert!(start_holds < START_WAIT_S);
+    // Nothing in it looks for a Chrome that runs, and nothing ends one.
+    for word in ["pgrep", "pidof", "/proc", "kill", "/opt/google"] {
+        assert!(!script.contains(word), "{word}");
+    }
+}
+
+/// The launcher before held the lock for as long as its session was open, and the display
+/// program that came with it does not know a Chrome whose files were replaced. apt keeps what
+/// it downloaded, so the run after the session installs it at once.
+#[test]
+fn a_session_of_the_launcher_before_keeps_its_chrome_until_it_ends() {
+    for opens_during_download in [false, true] {
         let mut scratch = Scratch::new();
         scratch.installed = PACKAGES.join(" ");
         scratch.set_up_repository();
-        scratch.is_chrome_running = !is_session_open;
-        if is_session_open {
+        scratch.opens_during_download = opens_during_download;
+        if !opens_during_download {
             scratch.write("/session-open", "");
         }
         scratch.write(STATE_PATH, "checked=1\n");
+        scratch.write(DOWNLOAD, "");
         let script = update(scratch.root().to_str().unwrap());
         let run = scratch.run(&script, b"");
-        assert_eq!(run.code(), Some(0), "{}", run.log);
+        assert_eq!(run.code(), Some(0), "{:?}\n{}", run.output, run.log);
         assert!(run.log.contains("<--download-only>"), "{}", run.log);
         assert!(!run.log.contains("<APT::Status-Fd=1>"), "{}", run.log);
         assert!(run.lines().contains(&Line::Pending));
@@ -644,24 +669,47 @@ fn while_chrome_is_open_the_update_downloads_and_leaves_the_install_for_later() 
             "checked=1\n",
             "looked at again once it is closed"
         );
+        assert!(scratch.path(DOWNLOAD).exists(), "for the run after it");
+        scratch.assert_only_our_source_is_left();
     }
 }
 
-/// apt keeps what it downloaded, so the run after the session installs it at once.
+/// Without a network, with a full disk, or with a package dpkg refuses.
 #[test]
-fn a_session_that_opens_while_the_update_downloads_keeps_the_chrome_it_has() {
-    let mut scratch = Scratch::new();
-    scratch.installed = PACKAGES.join(" ");
-    scratch.set_up_repository();
-    scratch.opens_during_download = true;
-    scratch.write(STATE_PATH, "checked=1\n");
-    let script = update(scratch.root().to_str().unwrap());
-    let run = scratch.run(&script, b"");
-    assert_eq!(run.code(), Some(0), "{:?}\n{}", run.output, run.log);
-    assert!(run.log.contains("<--download-only>"), "{}", run.log);
-    assert!(!run.log.contains("<APT::Status-Fd=1>"), "{}", run.log);
-    assert_eq!(scratch.read(STATE_PATH), "checked=1\n");
-    scratch.assert_only_our_source_is_left();
+fn an_update_that_fails_says_so_and_counts_as_no_look() {
+    for (apt_fails, phase) in [
+        ("update", Phase::Network),
+        ("download", Phase::Network),
+        ("install", Phase::Unpacking),
+    ] {
+        let mut scratch = Scratch::new();
+        scratch.installed = PACKAGES.join(" ");
+        scratch.set_up_repository();
+        scratch.apt_fails = apt_fails;
+        scratch.write(STATE_PATH, "display=abc\nchecked=1\n");
+        scratch.write(DOWNLOAD, "");
+        let script = update(scratch.root().to_str().unwrap());
+        let run = scratch.run(&script, b"");
+        assert_ne!(run.code(), Some(0), "{apt_fails}: {}", run.log);
+        assert_eq!(
+            run.log.contains("<APT::Status-Fd=1>"),
+            apt_fails == "install",
+            "{}",
+            run.log
+        );
+        let last = run.lines().into_iter().rev().find_map(|line| match line {
+            Line::Phase(phase) => Some(phase),
+            _ => None,
+        });
+        assert_eq!(last, Some(phase), "{apt_fails}");
+        assert_eq!(scratch.read(STATE_PATH), "display=abc\nchecked=1\n");
+        assert!(scratch.path(DOWNLOAD).exists(), "for the next day");
+        // Nothing takes Chrome away to put a newer one in its place.
+        for word in ["<remove>", "<purge>", "<--reinstall>", "<--allow-"] {
+            assert!(!run.log.contains(word), "{word}: {}", run.log);
+        }
+        scratch.assert_only_our_source_is_left();
+    }
 }
 
 #[test]
@@ -688,9 +736,7 @@ fn the_launcher_hands_the_keyring_password_over_and_runs_chromes_session() {
         install("", Some(&hashes())).contains(LAUNCHER),
         "installed with the display program"
     );
-    // Held shared for the whole session, which an update waits out.
     assert!(LAUNCHER.contains(&format!("\nlock={LOCK_PATH}\n")));
-    assert!(LAUNCHER.contains("\n    exec 9<\"$lock\"\n    flock -s -w 120 9 || true\n"));
 
     // Run it, with the session bus replaced by one that reads the password as the display
     // program would.

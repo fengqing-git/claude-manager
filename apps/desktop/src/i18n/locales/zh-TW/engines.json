@@ -16,7 +16,7 @@
     "now": {
       "cli": "現在用 CLI",
       "desktop": "現在用桌面版",
-      "nobody": "還沒有登入"
+      "nobody": "還沒有能用的登入"
     },
     "inUse": "使用中",
     "state": {
@@ -25,10 +25,16 @@
       "sameAsCli": "與 CLI 同帳號",
       "needsAuthorization": "要授權一次",
       "ended": "登入已結束",
-      "signedOut": "未登入"
+      "signedOut": "未登入",
+      "api": "用 API 登入",
+      "unsure": "不確定是否登入"
     },
     "authorizedAs": "授權過 {email}",
     "noEmail": "已登入的帳號",
+    "known": {
+      "api": "對話用不了桌面版的 API 登入，要另外登入 Claude 帳號。",
+      "unsure": "在桌面版的 Code 分頁開始一段對話後，才看得到它有沒有登入。"
+    },
     "action": {
       "authorize": "授權",
       "authorizeNamed": "授權 {name} 的桌面版",
@@ -60,6 +66,8 @@
       "signInCli": "CLI 還沒登入",
       "signInDesktop": "桌面版還沒登入",
       "nobody": "這個帳號還沒登入 Claude",
+      "unusable": "這個帳號還沒有能用的登入",
+      "unusableDesktop": "桌面版還沒有能用的登入",
       "blocked": {
         "key": {
           "title": "這個 Linux 設了金鑰，桌面版引擎不能用",
@@ -174,9 +182,11 @@
         "changed": "桌面版換了帳號",
         "cliEnded": "CLI 登入已結束",
         "cliOnly": "只登入 CLI",
+        "desktopApi": "只有桌面版，用 API 登入",
         "desktopEnded": "桌面版的授權已失效",
         "desktopOnly": "只登入桌面版，還沒授權",
         "desktopReady": "只登入桌面版，已授權",
+        "desktopUnsure": "登入了 CLI，不確定桌面版有沒有登入",
         "nobody": "兩邊都沒登入",
         "offerBoth": "剛登入桌面版，CLI 是另一個帳號（會問）",
         "offerCliEnded": "剛登入桌面版，CLI 的登入已結束（會問）",

@@ -56,6 +56,13 @@ fn a_destination_that_refuses_the_file_says_why() {
 }
 
 #[test]
+fn a_copy_among_accounts_disks_needs_another_destination() {
+    let refused = ApiError::from(ArchiveError::AmongDisks);
+    assert_eq!(refused.code, ErrorCode::FolderAccessDenied);
+    assert_eq!(refused.params["reason"], "archive_destination");
+}
+
+#[test]
 fn an_archive_that_cannot_be_read_names_the_file() {
     let denied = mapped(Role::Archive, io::ErrorKind::PermissionDenied.into());
     assert_eq!(denied.code, ErrorCode::FolderAccessDenied);

@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use cm_proto::{CrewGoal, CrewInbox, CrewLineup, CrewTask, CrewWorker, TeamMemberRef};
+use cm_proto::{
+    CrewGoal, CrewGoalState, CrewGoalWaitWhy, CrewInbox, CrewLineup, CrewTask, CrewWorker,
+    TeamMemberRef,
+};
 use cm_remote::api::CrewGoalNeed;
 use jiff::Timestamp;
 use sha2::{Digest, Sha256};
@@ -69,6 +72,16 @@ pub(crate) enum News {
     Alert(Alert),
     /// Some were missed.
     Lagged,
+}
+
+/// Whether the goal waits for the whole of its conversation to be on this computer.
+pub(super) fn waits_for_records(goal: &CrewGoal) -> bool {
+    let why = goal.waiting.as_ref().and_then(|waiting| waiting.why);
+    goal.state == CrewGoalState::Waiting
+        && matches!(
+            why,
+            Some(CrewGoalWaitWhy::RecordsNotMounted | CrewGoalWaitWhy::RecordsAccountStopped)
+        )
 }
 
 /// Since when the task needs the person: a command 駕駛員 had first, since it became theirs too.

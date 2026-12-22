@@ -38,6 +38,8 @@ pub(crate) struct WorktreeFollow {
     current: Option<(SessionWorktree, bool)>,
     pending: Option<Pending>,
     has_announced: bool,
+    /// The worktree it started in when `claude` chose the name, until it is taken.
+    made: Option<SessionWorktree>,
     start: StartRow,
     facts: Vec<Fact>,
 }
@@ -51,6 +53,7 @@ impl WorktreeFollow {
             current: None,
             pending: None,
             has_announced: false,
+            made: None,
             start: StartRow::default(),
             facts: Vec::new(),
         }
@@ -92,6 +95,11 @@ impl WorktreeFollow {
             None if !self.has_announced => self.launch.clone(),
             None => None,
         }
+    }
+
+    /// The worktree `claude` made and named itself, once that is known; told once.
+    pub(crate) fn take_made(&mut self) -> Option<SessionWorktree> {
+        self.made.take()
     }
 
     /// The plugin reported the session's directory.
@@ -225,6 +233,9 @@ impl WorktreeFollow {
             return;
         }
         self.has_announced = true;
+        if launch.name.is_none() && is_worktree_name(&worktree.name) {
+            self.made = Some(worktree.clone());
+        }
         let (change, base) = if launch.is_existing {
             (WorktreeChange::Opened, None)
         } else {

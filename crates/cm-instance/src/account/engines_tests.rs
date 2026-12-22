@@ -29,6 +29,7 @@ fn decided(cli: PlaceSignIn, second: Option<PlaceSignIn>, desktop: Option<&str>)
         cli,
         second,
         desktop: desktop.map(str::to_owned),
+        ..SignIns::default()
     }
     .engines()
 }
@@ -155,6 +156,7 @@ fn only_what_the_script_prints_is_taken() {
     let copied =
         parse(r#"{"cli":{"login":"none","email":"desk@example.com","ended":false}}"#).unwrap();
     assert_eq!(copied.desktop.as_deref(), Some(DESK));
+    assert!(!copied.desktop_uses_api && !copied.has_desktop);
 }
 
 struct Home(tempfile::TempDir);
@@ -184,9 +186,12 @@ impl Home {
         make_executable(&path);
     }
 
+    /// Claude Desktop's installer left its stamp as `installed` in the home folder.
     fn read(&self) -> SignIns {
         let program = format!(
-            "{}{}import sys\nsys.stdout.write(json.dumps(sign_ins(sys.argv[1], {{}})))\n",
+            "{}{}import sys\nhome = sys.argv[1]\n\
+             found = sign_ins(home, {{}}, os.path.join(home, 'installed'))\n\
+             sys.stdout.write(json.dumps(found))\n",
             include_str!("identity.py"),
             include_str!("engines.py")
         );
@@ -253,6 +258,7 @@ fn reads_both_places_and_claude_desktops_record() {
             cli: place(CliLogin::Stored, Some(CLI)),
             second: Some(place(CliLogin::Stored, Some(DESK))),
             desktop: Some(DESK.to_owned()),
+            ..SignIns::default()
         }
     );
     home.json(".claude-desktop/.credentials.json", &login("", ""));
@@ -278,6 +284,34 @@ fn a_key_is_the_clis_and_a_copy_is_claude_desktops() {
     let copied = home.read();
     assert_eq!(copied.cli.login, CliLogin::None);
     assert_eq!(copied.desktop.as_deref(), Some(DESK));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_claude_desktop_that_names_nobody_works_with_an_api_or_cannot_be_told() {
+    let home = Home::new();
+    let known = || {
+        let read = home.read();
+        assert_eq!(read.engines().desktop, EngineStanding::SignedOut);
+        (read.desktop_uses_api, read.has_desktop)
+    };
+    assert_eq!(known(), (false, false), "never opened here");
+    home.write("installed", "checked=1\n");
+    assert_eq!(known(), (false, true));
+    let api = ".local/state/claude-manager/desktop-api.json";
+    home.write(api, "{");
+    assert_eq!(known(), (false, true), "half a record says nothing");
+    home.json(api, &json!({"v": 1, "at": 1}));
+    assert_eq!(known(), (true, true));
+    // An account it named, before or since, is what counts.
+    home.json(
+        ".local/state/claude-manager/desktop-account.json",
+        &json!({"v": 1, "email": DESK, "at": 1}),
+    );
+    home.claude(&json!({"loggedIn": false}));
+    let read = home.read();
+    assert_eq!(read.desktop.as_deref(), Some(DESK));
+    assert!(!read.desktop_uses_api && !read.has_desktop);
 }
 
 #[test]

@@ -68,6 +68,10 @@ uuid_id!(
     SshServerId
 );
 uuid_id!(
+    /// Identifies a folder outside the data folder that holds accounts' Linux disks.
+    DiskLocationId
+);
+uuid_id!(
     /// Identifies a terminal session. Never stored.
     SessionId
 );

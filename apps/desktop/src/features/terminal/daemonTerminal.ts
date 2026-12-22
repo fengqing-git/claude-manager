@@ -16,6 +16,16 @@ const RESIZE_SETTLE_MS = 150;
 
 const waits = new Map<string, () => void>();
 
+/** `host` ended before its `claude` ran, as when the account cannot start: so did the tab. */
+function endWithHost(tabId: string, host: string): void {
+  const { tabs, updateTab } = useTerminalStore.getState();
+  const phase = tabs[tabId]?.phase;
+  if (phase !== 'connecting' && phase !== 'starting') return;
+  // It may have gone on in another one by then.
+  if ((chatHostOf(tabId)?.id ?? host) !== host) return;
+  updateTab(tabId, { phase: 'exited', held: undefined });
+}
+
 /**
  * Watches the tab's terminal in `host` once the daemon has started it; at once when it has.
  * Resolves once watched, or once it will not be (the host ended, the tab closed, too long).
@@ -43,7 +53,7 @@ export function attachWhenStarted(
       if (id === tabId && changed.id === host && changed.terminal !== null) done(attach);
     });
     const stopEnd = watchChatHost(host, (changed) => {
-      if (changed === null || changed.state.kind === 'ended') done(() => {});
+      if (changed === null || changed.state.kind === 'ended') done(() => endWithHost(tabId, host));
     });
     const stopTab = useTerminalStore.subscribe((state) => {
       if (!state.tabs[tabId]) done(() => {});

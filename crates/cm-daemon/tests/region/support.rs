@@ -31,6 +31,7 @@ pub fn patient() -> RegionTiming {
         interval: NEVER,
         retries: [Duration::from_millis(50); 5],
         fresh: Duration::from_millis(50),
+        claude_interval: NEVER,
     }
 }
 

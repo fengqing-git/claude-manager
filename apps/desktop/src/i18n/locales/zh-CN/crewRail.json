@@ -149,7 +149,8 @@
         "disk_full": "磁盘空间满了",
         "network": "网络连不上",
         "signed_out": "账号已登出",
-        "open_files": "打开的文件太多"
+        "open_files": "打开的文件太多",
+        "records_not_mounted": "对话文件夹还没连上"
       }
     },
     "question": {

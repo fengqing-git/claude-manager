@@ -278,6 +278,9 @@ impl Runner {
     }
 
     fn take_worktree_facts(&mut self) {
+        if let Some(made) = self.worktree.take_made() {
+            self.config.opens_again(made);
+        }
         for fact in self.worktree.take_facts() {
             self.pending.push_back(Input::Fact(fact));
         }

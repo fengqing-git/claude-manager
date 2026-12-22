@@ -3,6 +3,7 @@
 //! The fake speaks raw JSON on a blocking socket (not the protocol types), so the two sides
 //! check each other.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, IoSlice, Read, Write};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream as StdStream;
@@ -13,10 +14,14 @@ use nix::sys::socket::{ControlMessage, MsgFlags, sendmsg};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use super::folder_looks::FolderLooks;
+use super::folder_looks::tests::FakeDisk;
 use super::machine::{self, Timeouts};
 use crate::error::VmError;
 use crate::hypervisor::{LaunchedVm, VmEvent};
-use crate::spec::{GuestOwner, MacAddress, NicSpec, ShareKey, ShareSet, SharedDir, VmSpec};
+use crate::spec::{
+    ConversationView, GuestOwner, MacAddress, NicSpec, ShareKey, ShareSet, SharedDir, VmSpec,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Quirk {
@@ -27,6 +32,7 @@ enum Quirk {
     MissingDescriptors,
     HugeFrame,
     QmpRunning,
+    RefuseShares,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -96,7 +102,12 @@ impl FakeHelper {
                 Some("set_shares") => {
                     let req = message["req"].clone();
                     let _ = self.seen.send(Seen::Shares(message["shares"].clone()));
-                    self.send(json!({"type": "shares_set", "req": req}), &[]);
+                    let reply = if self.quirk == Quirk::RefuseShares {
+                        json!({"type": "op_failed", "req": req, "message": "no"})
+                    } else {
+                        json!({"type": "shares_set", "req": req})
+                    };
+                    self.send(reply, &[]);
                 }
                 Some("force_stop") => {
                     let req = message["req"].clone();
@@ -226,6 +237,14 @@ fn fast() -> Timeouts {
 }
 
 async fn launch(quirk: Quirk) -> (Result<LaunchedVm, VmError>, mpsc::UnboundedReceiver<Seen>) {
+    launch_with(quirk, &spec(), FolderLooks::default()).await
+}
+
+async fn launch_with(
+    quirk: Quirk,
+    spec: &VmSpec,
+    looks: FolderLooks,
+) -> (Result<LaunchedVm, VmError>, mpsc::UnboundedReceiver<Seen>) {
     let (daemon, helper) = StdStream::pair().unwrap();
     let (seen, seen_receiver) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
@@ -239,8 +258,35 @@ async fn launch(quirk: Quirk) -> (Result<LaunchedVm, VmError>, mpsc::UnboundedRe
     });
     daemon.set_nonblocking(true).unwrap();
     let stream = tokio::net::UnixStream::from_std(daemon).unwrap();
-    let launched = machine::establish(stream, None, request(), &spec(), fast()).await;
+    let launched = machine::establish(stream, None, request(), spec, looks, fast()).await;
     (launched, seen_receiver)
+}
+
+/// A VM launched with `shares`, and what its helper and QEMU see after that.
+async fn launch_sharing(
+    quirk: Quirk,
+    shares: ShareSet,
+    looks: FolderLooks,
+) -> (LaunchedVm, mpsc::UnboundedReceiver<Seen>) {
+    let spec = VmSpec { shares, ..spec() };
+    let (launched, mut seen) = launch_with(quirk, &spec, looks).await;
+    let vm = launched.unwrap();
+    expect_qmp(&mut seen, "qmp_capabilities").await;
+    expect_qmp(&mut seen, "query-status").await;
+    (vm, seen)
+}
+
+/// Ordinary folders, by key and path.
+fn folders(folders: &[(&str, &str)]) -> ShareSet {
+    ShareSet(
+        folders
+            .iter()
+            .map(|(key, path)| {
+                let dir = SharedDir::folder(path.into(), false);
+                (ShareKey::new(*key).unwrap(), dir)
+            })
+            .collect(),
+    )
 }
 
 async fn expect_qmp(seen: &mut mpsc::UnboundedReceiver<Seen>, command: &str) {
@@ -362,4 +408,81 @@ async fn dropping_the_handles_closes_the_helper_input() {
     expect_qmp(&mut seen, "query-status").await;
     drop(vm);
     assert_eq!(seen.recv().await, Some(Seen::InputClosed));
+}
+
+#[tokio::test]
+async fn withdrawing_a_folder_waits_for_no_disk() {
+    let (disk, looks) = FakeDisk::new(&["/silent"], Duration::from_secs(5));
+    let exposed = folders(&[("p-1", "/withdrawn"), ("p-2", "/silent")]);
+    let (vm, mut seen) = launch_sharing(Quirk::None, exposed, looks).await;
+
+    let kept = folders(&[("p-2", "/silent")]);
+    vm.shares.apply(&kept).await.unwrap();
+    let sent = json!([{"key": "p-2", "path": "/silent", "read_only": false}]);
+    assert_eq!(seen.recv().await, Some(Seen::Shares(sent)));
+    assert!(disk.looked_at().is_empty());
+}
+
+#[tokio::test]
+async fn a_set_with_a_folder_that_does_not_answer_is_not_sent() {
+    let (_disk, looks) = FakeDisk::new(&["/silent"], Duration::from_millis(100));
+    let exposed = folders(&[("p-1", "/a")]);
+    let (vm, mut seen) = launch_sharing(Quirk::None, exposed.clone(), looks).await;
+
+    let wanted = folders(&[("p-1", "/a"), ("p-2", "/silent"), ("p-3", "/b")]);
+    let refused = vm.shares.apply(&wanted).await;
+    assert!(matches!(
+        refused,
+        Err(VmError::Io { source, .. }) if source.to_string().starts_with("/silent did not answer")
+    ));
+
+    vm.shares.apply(&exposed).await.unwrap();
+    let sent = json!([{"key": "p-1", "path": "/a", "read_only": false}]);
+    assert_eq!(seen.recv().await, Some(Seen::Shares(sent)));
+}
+
+#[tokio::test]
+async fn new_rules_for_a_conversation_view_need_no_look() {
+    let view = |rules: &cm_conversations::Rules| {
+        let dir = SharedDir {
+            host_path: "/own".into(),
+            read_only: false,
+            conversations: Some(ConversationView {
+                library: "/library".into(),
+                rules: rules.clone(),
+                origin_log: "/state/origins.jsonl".into(),
+                account: "a-1".into(),
+            }),
+        };
+        ShareSet(BTreeMap::from([(ShareKey::new("c").unwrap(), dir)]))
+    };
+    let (disk, looks) = FakeDisk::new(&["/own", "/library", "/state"], Duration::from_secs(5));
+    let exposed = view(&cm_conversations::Rules::default());
+    let (vm, mut seen) = launch_sharing(Quirk::None, exposed, looks).await;
+
+    let rules = cm_conversations::Rules::new(vec![cm_conversations::Folder::new("/x", "/x")]);
+    vm.shares.apply(&view(&rules)).await.unwrap();
+    let Some(Seen::Shares(sent)) = seen.recv().await else {
+        panic!("the helper did not get the new rules");
+    };
+    assert_eq!(sent[0]["conversations"]["rules"], json!(rules));
+    assert!(disk.looked_at().is_empty());
+}
+
+#[tokio::test]
+async fn after_a_refusal_only_what_the_helper_kept_is_certain() {
+    let (disk, looks) = FakeDisk::new(&[], Duration::from_secs(5));
+    let exposed = folders(&[("p-1", "/kept"), ("p-2", "/withdrawn")]);
+    let (vm, _seen) = launch_sharing(Quirk::RefuseShares, exposed, looks).await;
+
+    let refused = vm
+        .shares
+        .apply(&folders(&[("p-1", "/kept"), ("p-3", "/new")]))
+        .await;
+    assert!(matches!(refused, Err(VmError::OperationFailed { message, .. }) if message == "no"));
+    assert_eq!(disk.looked_at(), ["/new"]);
+
+    let all = folders(&[("p-1", "/kept"), ("p-2", "/withdrawn"), ("p-3", "/new")]);
+    assert!(vm.shares.apply(&all).await.is_err());
+    assert_eq!(disk.looked_at(), ["/new", "/withdrawn"]);
 }

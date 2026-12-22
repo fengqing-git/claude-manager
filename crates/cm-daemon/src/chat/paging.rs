@@ -2,16 +2,17 @@
 //! record, where the engine's `history_boundary` says it goes on: before the oldest message of
 //! the person's memory holds whose `user_ref` came (`hb.u-<uuid>`), or before everything when
 //! all of the record is older (`hn`, as a conversation taken up starts); not at all when memory
-//! holds the whole conversation. A record page is before one of the record's items
-//! (`hb.<item>`) or carries the record's own cursor (`h1.…`). Where memory began mid-turn, the
-//! record repeats the end of that turn once.
+//! holds the whole conversation. The cursor is given whether or not the record can be read
+//! now: a conversation with a past never looks like a new one, and its page says what keeps it
+//! away. A record page is before one of the record's items (`hb.<item>`) or carries the record's
+//! own cursor (`h1.…`). Where memory began mid-turn, the record repeats the end of that turn once.
 
 use cm_chat::conversation::HistoryBoundary;
-use cm_proto::ApiError;
 use cm_proto::chat::limits::MAX_PAGE_ITEMS;
 use cm_proto::chat::{
     ChatItem, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef, ItemBody, ViewerRequest,
 };
+use cm_proto::{ApiError, ErrorCode};
 
 use super::archive::from_history;
 use super::handlers::check;
@@ -56,6 +57,17 @@ impl Memory<'_> {
         match self {
             Self::Live(live) => live.runner.history_boundary().await.ok(),
             Self::Ended(ended) => Some(ended.history_boundary()),
+        }
+    }
+
+    /// The cursor into the record past what memory gives, when the conversation has a past there.
+    async fn record_cursor(&self) -> Option<String> {
+        match self.history_boundary().await? {
+            HistoryBoundary::None => None,
+            HistoryBoundary::Latest => Some(NEWEST.to_owned()),
+            HistoryBoundary::Before { reference, .. } => {
+                Some(format!("{BEFORE}{}", person(&reference)))
+            }
         }
     }
 }
@@ -105,8 +117,8 @@ impl ChatService {
         let cursor = query.cursor.clone();
         if cursor.starts_with('o') {
             return match self.find(&chat) {
-                Found::Live(live) => self.memory_page(&Memory::Live(&live), query).await,
-                Found::Ended { ended, .. } => self.memory_page(&Memory::Ended(&ended), query).await,
+                Found::Live(live) => memory_page(&Memory::Live(&live), query).await,
+                Found::Ended { ended, .. } => memory_page(&Memory::Ended(&ended), query).await,
                 Found::Closed => Err(ApiError::invalid_request("the cursor is no longer good")),
             };
         }
@@ -119,36 +131,36 @@ impl ChatService {
                 Found::Ended { ended, .. } => oldest_reference(&chat, &Memory::Ended(&ended)).await,
                 Found::Closed => None,
             };
-            if let Some(reference) = found {
-                return self.before(&chat, person(&reference), limit).await;
-            }
-            return self
-                .with_history(&chat, move |history| {
-                    history
-                        .page(None, Some(limit))
-                        .map_err(|error| from_history(&error))
-                })
-                .await;
+            return match found {
+                Some(reference) => self.before(&chat, person(&reference), limit).await,
+                None => self.recorded(&chat, None, limit).await,
+            };
         }
-        self.with_history(&chat, move |history| {
+        let own = self.recorded(&chat, Some(cursor.clone()), limit).await;
+        // Given before a fork had a record of its own, the cursor is good in the other's.
+        let origin = match &own {
+            Err(error) if error.code == ErrorCode::InvalidRequest => self.origin_of(&chat),
+            _ => None,
+        };
+        match origin {
+            Some(origin) => self.recorded(&origin, Some(cursor), limit).await.or(own),
+            None => own,
+        }
+    }
+
+    /// The page of the record of `chat` its own `cursor` leads to; without one, the newest.
+    async fn recorded(
+        &self,
+        chat: &ChatRef,
+        cursor: Option<String>,
+        limit: u32,
+    ) -> Result<ChatItemsPage, ApiError> {
+        self.with_history(chat, move |history| {
             history
-                .page(Some(cursor.as_str()), Some(limit))
+                .page(cursor.as_deref(), Some(limit))
                 .map_err(|error| from_history(&error))
         })
         .await
-    }
-
-    async fn memory_page(
-        &self,
-        memory: &Memory<'_>,
-        query: ChatItemsQuery,
-    ) -> Result<ChatItemsPage, ApiError> {
-        let chat = query.chat.clone();
-        let mut page = memory.items(query).await?;
-        if page.earlier.is_none() {
-            page.earlier = self.record_cursor(&chat, memory).await;
-        }
-        Ok(page)
     }
 
     /// A snapshot that holds all of memory leads into the record too.
@@ -156,22 +168,7 @@ impl ChatService {
         if let ChatOpened::Snapshot(snapshot) = opened
             && snapshot.earlier.is_none()
         {
-            let chat = snapshot.chat.clone();
-            snapshot.earlier = self.record_cursor(&chat, &Memory::Live(live)).await;
-        }
-    }
-
-    /// The cursor into the record past what memory gives, when there is a record.
-    async fn record_cursor(&self, chat: &ChatRef, memory: &Memory<'_>) -> Option<String> {
-        if !self.is_recorded(chat).await {
-            return None;
-        }
-        match memory.history_boundary().await? {
-            HistoryBoundary::None => None,
-            HistoryBoundary::Latest => Some(NEWEST.to_owned()),
-            HistoryBoundary::Before { reference, .. } => {
-                Some(format!("{BEFORE}{}", person(&reference)))
-            }
+            snapshot.earlier = Memory::Live(live).record_cursor().await;
         }
     }
 
@@ -223,6 +220,17 @@ impl ChatService {
         })
         .await
     }
+}
+
+async fn memory_page(
+    memory: &Memory<'_>,
+    query: ChatItemsQuery,
+) -> Result<ChatItemsPage, ApiError> {
+    let mut page = memory.items(query).await?;
+    if page.earlier.is_none() {
+        page.earlier = memory.record_cursor().await;
+    }
+    Ok(page)
 }
 
 /// The record's item for the person's message whose `uuid` is `reference`.

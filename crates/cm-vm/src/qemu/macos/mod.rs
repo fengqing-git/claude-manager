@@ -3,6 +3,7 @@
 
 mod channel;
 mod config;
+mod folder_looks;
 mod machine;
 mod migration;
 mod process;
@@ -21,6 +22,7 @@ use async_trait::async_trait;
 use sha2::{Digest, Sha256};
 
 use self::config::VmFiles;
+use self::folder_looks::FolderLooks;
 use self::machine::Timeouts;
 use crate::error::VmError;
 use crate::hypervisor::{Hypervisor, LaunchedVm};
@@ -136,13 +138,14 @@ impl Hypervisor for QemuHypervisor {
 
     async fn prepare(&self, spec: &VmSpec) -> Result<(), VmError> {
         let files = VmFiles::new(&spec.state_dir);
-        config::configure_request(spec, &files, &self.assets)?;
+        config::configure_request(spec, &files, &self.assets, &FolderLooks::default()).await?;
         process::check_version(&self.assets.helper).await
     }
 
     async fn launch(&self, spec: VmSpec) -> Result<LaunchedVm, VmError> {
         let files = VmFiles::new(&spec.state_dir);
-        let request = config::configure_request(&spec, &files, &self.assets)?;
+        let looks = FolderLooks::default();
+        let request = config::configure_request(&spec, &files, &self.assets, &looks).await?;
         let assets = self.assets.clone();
         let ready_files = files.clone();
         let ready_spec = spec.clone();
@@ -160,6 +163,7 @@ impl Hypervisor for QemuHypervisor {
             Some((child, helper)),
             request,
             &spec,
+            looks,
             Timeouts::default(),
         )
         .await

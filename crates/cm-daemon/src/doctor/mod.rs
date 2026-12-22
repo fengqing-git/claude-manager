@@ -1,9 +1,11 @@
-//! `system.doctor`: everything accounts depend on, checked at once. Each outside program and
-//! the keychain get a time limit, so a stuck one can't hold up the answer.
+//! `system.doctor`: everything accounts depend on, checked at once. Each outside program, the
+//! keychain and the other disks that accounts' disks are on get a time limit, so a stuck one can't
+//! hold up the answer.
 
 mod checks;
 #[cfg(unix)]
 mod helper;
+mod locations;
 mod terminal;
 
 use std::fs;
@@ -45,9 +47,14 @@ pub(crate) async fn run(daemon: &Daemon) -> Result<Vec<Check>, ApiError> {
         let home = home.clone();
         move || machine_checks(&paths, &home)
     });
-    let (machine, keychain, shortcuts) =
-        tokio::join!(machine, keychain(daemon), shortcuts::status(daemon));
+    let (machine, locations, keychain, shortcuts) = tokio::join!(
+        machine,
+        locations::run(daemon),
+        keychain(daemon),
+        shortcuts::status(daemon)
+    );
     let mut all = machine.map_err(api)?;
+    all.extend(locations);
     // Every proxy but a SOCKS5 server without a front node needs the proxy engine; a missing
     // one is said here until it has a check of its own.
     let engine = if daemon.proxy_cores.is_installed() {

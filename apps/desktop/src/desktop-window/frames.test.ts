@@ -59,6 +59,24 @@ describe('FrameReceiver', () => {
     expect(surfaces.get(1)?.buffer).toEqual({ width: 20, height: 10, scale: 2 });
   });
 
+  it('shows new pixels of a surface’s first row to whoever draws over it', () => {
+    const seen: [number, number, number[]][] = [];
+    const frames = new FrameReceiver({
+      surfaces: new Surfaces(1),
+      renderer: { resize: () => true, upload: () => {} },
+      acknowledge: () => {},
+      onPixels: () => {},
+      onFirstRow: (frame, rect, lent) => seen.push([frame.id, rect.x, Array.from(lent)]),
+    });
+    frames.receive(
+      encodeFrame({ id: 1, serial: 4, scale: 2, width: 20, height: 10 }, [
+        { x: 0, y: 1, width: 1, height: 1, pixels: pixels(1, 7) },
+        { x: 18, y: 0, width: 2, height: 1, pixels: pixels(2, 9) },
+      ]),
+    );
+    expect(seen).toEqual([[1, 18, Array(8).fill(9)]]);
+  });
+
   it('takes two frames in a row before the next paint, a resize between, and acknowledges each in order', () => {
     const { frames, surfaces, renderer, uploads, acknowledged, order } = receiver();
     frames.receive(

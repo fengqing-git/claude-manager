@@ -11,6 +11,7 @@ use cm_remote::{PushCrewNeed, PushTrigger};
 
 use super::crew::Subject;
 use super::crew_alerts::Alert;
+use super::crew_news::waits_for_records;
 use super::crew_words::Own;
 use crate::remote::crew::view::{View, account, need_of};
 
@@ -185,6 +186,8 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
             let need = match need_of(&goal) {
                 Some(need) => goal_need(need),
                 None if is_reply => PushCrewNeed::NoLead,
+                // Told as it took too long, though something else of the goal changed since.
+                None if waits_for_records(&goal) => PushCrewNeed::NoLead,
                 None => return None,
             };
             if is_reply && goal.is_archived {

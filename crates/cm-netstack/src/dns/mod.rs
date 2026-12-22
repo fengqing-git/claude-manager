@@ -4,6 +4,7 @@
 mod cache;
 mod hints;
 mod local;
+mod lookup;
 mod message;
 #[cfg(test)]
 pub(crate) mod testutil;
@@ -24,6 +25,7 @@ use tracing::debug;
 use self::cache::Cache;
 use self::hints::HostHints;
 use self::local::LocalAnswer;
+pub use self::lookup::{LookupError, look_up};
 use self::message::{Answer, CacheKey, Query, Rejected};
 pub(crate) use self::upstream::Upstreams;
 use crate::health::ProxyHealth;

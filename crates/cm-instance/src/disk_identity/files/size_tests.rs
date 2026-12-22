@@ -2,34 +2,35 @@ use super::*;
 
 struct Fixture {
     _scratch: tempfile::TempDir,
-    #[cfg(unix)]
     root: PathBuf,
     instances: PathBuf,
-    directory: PathBuf,
+    dir: InstanceDir,
     base: PathBuf,
     target: File,
 }
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_disk_in(|_| None)
+    }
+
+    fn with_disk_in(place: impl FnOnce(&Path) -> Option<crate::DiskLocation>) -> Self {
         let scratch = tempfile::tempdir().unwrap();
         let private = scratch.path().join("private");
         cm_platform::create_private_dir(&private).unwrap();
         let root = private.canonicalize().unwrap();
         let instances = root.join("instances");
-        let account = instances.join(Uuid::new_v4().to_string());
-        let directory = account.join("vm");
-        cm_platform::create_private_dir(&directory).unwrap();
-        std::fs::write(account.join(".creating"), b"").unwrap();
+        let dir = InstanceDir::new(&instances, Uuid::new_v4()).at(place(&root));
+        dir.create_private_dirs().unwrap();
+        std::fs::write(dir.creating_marker(), dir.creating_marker_text()).unwrap();
         let base = root.join("base.raw");
         disk::create_sparse_disk(&base, 4 << 20).unwrap();
-        let target = disk::create_sparse_disk(&directory.join("disk.img"), 4 << 20).unwrap();
+        let target = disk::create_sparse_disk(&dir.disk(), 4 << 20).unwrap();
         Self {
             _scratch: scratch,
-            #[cfg(unix)]
             root,
             instances,
-            directory,
+            dir,
             base,
             target,
         }
@@ -38,8 +39,7 @@ impl Fixture {
     fn inputs(&self) -> Inputs {
         Inputs {
             base_image: self.base.clone(),
-            instances: self.instances.clone(),
-            new_vm_directory: self.directory.clone(),
+            dir: self.dir.clone(),
             user: GuestUser::from_host("fixture", 1000, 1000, Path::new("/home/fixture")).unwrap(),
             bridge: None,
         }
@@ -67,12 +67,35 @@ async fn prepares_sparse_1tib_and_the_resource_maximum_without_allocating_them()
         assert_sparse(&fixture.target);
         let mut plan = prepare(fixture.inputs()).unwrap();
         assert_eq!(plan.target.size, size);
-        plan.target.verify(&fixture.directory).unwrap();
+        plan.target.verify(&fixture.dir).unwrap();
         plan.base.verify().unwrap();
         plan.worker.remove().await.unwrap();
         assert_eq!(std::fs::read_dir(&fixture.instances).unwrap().count(), 1);
         assert_sparse(&fixture.target);
     }
+}
+
+#[tokio::test]
+async fn a_disk_in_a_location_is_prepared_there_by_a_worker_in_the_data_folder() {
+    let fixture = Fixture::with_disk_in(|root| Some(crate::testing::disk_location(root)));
+    let mut plan = prepare(fixture.inputs()).unwrap();
+    let shared: Vec<_> = plan
+        .spec
+        .shares
+        .0
+        .values()
+        .map(|share| cm_platform::without_verbatim_prefix(&share.host_path))
+        .collect();
+    assert_eq!(shared, [fixture.dir.vm()]);
+    let worker = &plan.spec;
+    for own in [&worker.root_disk, &worker.seed_disk, &worker.state_dir] {
+        assert!(own.starts_with(&fixture.instances), "{}", own.display());
+    }
+    plan.target.verify(&fixture.dir).unwrap();
+    plan.worker.remove().await.unwrap();
+    assert_eq!(std::fs::read_dir(&fixture.instances).unwrap().count(), 1);
+    let location = fixture.root.join("Claude Manager Linux");
+    assert_eq!(std::fs::read_dir(location).unwrap().count(), 2);
 }
 
 #[test]

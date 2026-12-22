@@ -27,6 +27,7 @@ import { goalOrder, shownGoals, yourTasksByGoal } from './goalGroups';
 import { useGoalNews } from './goalNews';
 import { NewGoal } from './NewGoal';
 import { GoalsToggle, TasksToggle } from './SideToggles';
+import { useTrayNews } from './trayNews';
 import { useOpenTask } from './useOpenTask';
 import { useSides } from './useSides';
 import { WaitingBanner } from './WaitingBanner';
@@ -117,6 +118,13 @@ export function ChatTab({
   const elsewhere = tray.entries.filter(
     (entry) => (entry.kind === 'task' ? entry.task.id : entry.item.task) !== task?.id,
   ).length;
+  const trayNews = useTrayNews({
+    project: project.id,
+    entries: tray.entries,
+    isRead: tray.isRead && openTasks !== undefined,
+    isSideOut: states.panel === 'column' || open === 'panel',
+    openTask: isTaskInMiddle ? openTask : undefined,
+  });
   const board = useBoardSide({
     project,
     goal,
@@ -268,7 +276,12 @@ export function ChatTab({
         </div>
         <div className={styles.middle}>
           <GoalsToggle sides={sides} controls={goalsId} signal={news.signal} />
-          <TasksToggle sides={sides} controls={panelId} needsYou={tray.entries.length} />
+          <TasksToggle
+            sides={sides}
+            controls={panelId}
+            needsYou={tray.entries.length}
+            news={trayNews}
+          />
           <GoalStage
             stageKey={stageKey}
             order={stageKey === 'loading' ? null : goalOrder(stageKey, goals, isHandedIn)}

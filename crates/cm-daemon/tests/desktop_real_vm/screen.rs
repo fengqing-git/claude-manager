@@ -50,6 +50,7 @@ impl Screen {
             frames_in_flight: cm_desktop_wire::MAX_FRAMES_IN_FLIGHT,
             scale_120: None,
             work_area: None,
+            sound: false,
         })
     }
 
@@ -71,6 +72,7 @@ impl Screen {
                 ToHost::Hello {
                     version,
                     app_version,
+                    ..
                 } => self.hello = Some((version, app_version)),
                 ToHost::Window {
                     id,

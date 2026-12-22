@@ -313,3 +313,53 @@ fn what_was_left_out_is_said_on_the_oldest_page() {
     let last = history.page(full.earlier.as_deref(), Some(3)).unwrap();
     assert_eq!((kinds(&last.items), last.earlier), (vec!["notice"], None));
 }
+
+/// On this computer too: what is older than the newest part is read once it is asked for.
+#[test]
+fn pages_go_on_past_the_newest_part_of_a_long_transcript() {
+    let scratch = scratch();
+    let mut raw = lines(&messages(3));
+    let pad = format!("{{\"pad\":\"{}\"}}\n", "p".repeat(15 * 1024 * 1024));
+    for _ in 0..5 {
+        raw.extend_from_slice(pad.as_bytes());
+    }
+    let mut late = messages(5);
+    raw.extend(lines(&late.split_off(3)));
+    write(scratch.path(), &[], &raw);
+    let mut history = open(scratch.path());
+    let newest = history.page(None, None).unwrap();
+    assert_eq!(texts(&newest.items), ["m3", "m4"]);
+    let older = history.page(newest.earlier.as_deref(), None).unwrap();
+    assert_eq!(texts(&older.items), ["m0", "m1", "m2"]);
+    assert_eq!(older.earlier, None);
+    assert_eq!(kinds(&older.items), ["user", "user", "user"]);
+    // A reader that starts over finds what the older page showed.
+    let id = &older.items[0].id;
+    assert_eq!(open(scratch.path()).item_text(id, 0).unwrap().text, "m0");
+}
+
+/// Claude Code may name, as the last message before a summary, one it never wrote down.
+#[test]
+fn the_line_goes_on_before_a_summary_that_names_a_message_nobody_wrote() {
+    let scratch = scratch();
+    let mark = |uuid: &str, before: &str| {
+        json!({"type": "system", "subtype": "compact_boundary", "uuid": uuid,
+            "parentUuid": null, "logicalParentUuid": before})
+    };
+    write(
+        scratch.path(),
+        &[
+            user("a", None, json!("first")),
+            user("left", Some("a"), json!("taken back")),
+            user("b", Some("a"), json!("second")),
+            mark("s", "never-written"),
+            user("c", Some("s"), json!("third")),
+            mark("t", "c"),
+            user("d", Some("t"), json!("fourth")),
+        ],
+        b"",
+    );
+    let mut history = open(scratch.path());
+    let page = history.page(None, None).unwrap();
+    assert_eq!(texts(&page.items), ["first", "second", "third", "fourth"]);
+}

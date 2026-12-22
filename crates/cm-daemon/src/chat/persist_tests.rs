@@ -1,7 +1,10 @@
+use cm_chat::conversation::SessionWorktree;
+use cm_chat::wire::Ready;
 use cm_proto::chat::{ChatImage, ImageType, PermissionModeId};
 
 use super::*;
-use crate::chat::runner::config::SavedImage;
+use crate::chat::launch::claude_args;
+use crate::chat::runner::config::{SavedImage, WorktreeBase, WorktreeLaunch};
 
 const SESSION: &str = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 const NEXT: &str = "1f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
@@ -121,6 +124,96 @@ fn starts_as_it_first_did_until_something_was_said() {
             session: NEXT.into()
         }
     );
+}
+
+fn from_head() -> WorktreeLaunch {
+    WorktreeLaunch {
+        base: WorktreeBase::Head,
+        sets_base: true,
+        ..WorktreeLaunch::default()
+    }
+}
+
+/// A conversation that left its worktree's name to `claude`, which made one.
+fn in_a_made_worktree(start: LaunchStart) -> RunnerConfig {
+    let mut config = RunnerConfig::new(
+        start,
+        LaunchChoice {
+            worktree: Some(from_head()),
+            ..LaunchChoice::default()
+        },
+    );
+    config.opens_again(SessionWorktree {
+        path: "/Users/someone/app/.claude/worktrees/bold-cat".into(),
+        name: "bold-cat".into(),
+        branch: None,
+    });
+    config
+}
+
+#[test]
+fn opens_the_worktree_claude_made_until_something_was_said() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let config = in_a_made_worktree(LaunchStart::New {
+        session: SESSION.into(),
+    });
+    save(dir.path(), &SavedConversation::new(&config)).unwrap();
+    let mut kept = load(dir.path()).unwrap();
+    let mut again = kept.resume_config().unwrap();
+    assert_eq!(again.start, config.start);
+    assert_eq!(
+        again.launch.worktree,
+        Some(WorktreeLaunch {
+            name: Some("bold-cat".into()),
+            is_existing: true,
+            ..from_head()
+        }),
+        "from the base it was made from"
+    );
+    let ready = Ready {
+        plugin_dir: None,
+        plugin_dirs: Vec::new(),
+        rendezvous: "/r.json".into(),
+        cli: None,
+        marketplace: None,
+        claimed: false,
+    };
+    let args = claude_args(&ready, &again.start, &again.launch, None);
+    assert!(
+        args.ends_with(&["--worktree".to_owned(), "bold-cat".to_owned()]),
+        "{args:?}"
+    );
+    assert!(again.made_worktree.is_some());
+    assert_eq!(
+        SavedConversation::new(&again).made_worktree,
+        kept.made_worktree,
+        "the start after that knows it too"
+    );
+
+    again.forget_made_worktree();
+    assert_eq!(
+        again.launch.worktree,
+        Some(from_head()),
+        "removed since: another, as first chosen"
+    );
+    assert_eq!(again.made_worktree, None);
+
+    kept.resume = Some(SESSION.into());
+    let resumed = kept.resume_config().unwrap();
+    assert_eq!(
+        resumed.launch.worktree, None,
+        "it finds its worktree by itself"
+    );
+    assert_eq!(resumed.made_worktree, None);
+}
+
+#[test]
+fn a_fork_makes_a_worktree_of_its_own_each_time() {
+    let fork = in_a_made_worktree(LaunchStart::Fork {
+        session: SESSION.into(),
+    });
+    assert_eq!(fork.launch.worktree, Some(from_head()));
+    assert_eq!(fork.made_worktree, None);
 }
 
 #[test]

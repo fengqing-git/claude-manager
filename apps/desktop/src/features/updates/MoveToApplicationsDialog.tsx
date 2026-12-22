@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FolderInput } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenMoves } from '@/features/accounts/disk/useOpenMoves';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
@@ -21,6 +22,7 @@ export function MoveToApplicationsDialog({ isOpen, onOpenChange }: ModalProps) {
   const host = useHost();
   const queryClient = useQueryClient();
   const running = useRunningAccounts();
+  const moves = useOpenMoves();
   const [isMoving, setMoving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -64,6 +66,7 @@ export function MoveToApplicationsDialog({ isOpen, onOpenChange }: ModalProps) {
     >
       <p>{t('appLocation.confirmBody')}</p>
       {running > 0 && <p>{t('appUpdate.confirmRunning', { count: running })}</p>}
+      {moves > 0 && <p>{t('disks.move.callsOff', { count: moves })}</p>}
       {isMoving && <p role="status">{t('appLocation.moving')}</p>}
       {error && <ErrorNotice error={error} />}
     </AlertDialog>

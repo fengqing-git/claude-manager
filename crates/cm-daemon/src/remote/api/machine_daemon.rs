@@ -174,7 +174,8 @@ fn state_of(state: &InstanceState) -> AccountState {
     match state {
         InstanceState::Running => AccountState::Running,
         InstanceState::Stopping | InstanceState::Deleting => AccountState::Stopping,
-        InstanceState::Stopped => AccountState::Stopped,
+        // Starting it says that it moves.
+        InstanceState::Stopped | InstanceState::Moving { .. } => AccountState::Stopped,
         InstanceState::Starting { .. } => AccountState::Starting { percent: None },
         InstanceState::Failed { .. } => AccountState::Failed {
             code: "startFailed".to_owned(),

@@ -8,6 +8,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,7 @@ use cm_proto::{
     InstanceTarget, InstanceView, PrepareFeedback, StartInstance, StopInstance, SubmitFeedback,
     method,
 };
+use common::disks::{self, Disk};
 use common::membership::{self, EMAIL};
 use common::real::{RealDaemon, exit_ip_service};
 use common::{TestDaemon, create_instance, eventually, fast_timing};
@@ -226,6 +228,17 @@ fn submission(draft: &FeedbackDraft, items: Vec<String>, images: Vec<String>) ->
         images,
         include_crash_dumps: false,
     }
+}
+
+/// The text of everything the draft could send, by name.
+fn copies(draft: &FeedbackDraft) -> BTreeMap<String, String> {
+    names(draft)
+        .into_iter()
+        .map(|name| {
+            let copy = std::fs::read_to_string(Path::new(&draft.folder).join(&name)).unwrap();
+            (name, copy)
+        })
+        .collect()
 }
 
 fn cache_drafts(daemon: &TestDaemon) -> PathBuf {
@@ -436,5 +449,52 @@ async fn sending_needs_a_sign_in_and_discarding_forgets_the_draft() {
         .unwrap();
     assert!(!cache_drafts(&daemon).join(&draft.id).exists());
     assert!(server.feedback().is_empty());
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_report_has_the_logs_beside_a_disk_elsewhere_but_not_where_it_is() {
+    const CONSOLE: &str = "accounts/claude1/linux/console.log";
+    const HELPER: &str = "accounts/claude1/linux/helper.log";
+    let disk = Disk::new();
+    let (daemon, client, work) = disks::with_work_on(&disk).await;
+    let place = disk.folder().to_str().unwrap();
+    let chosen = disk.mounted.to_str().unwrap();
+    let line = format!("opening {place}/{work}/disk.img on {chosen}\n");
+    write(&disk.account(work).join("console.log"), &line);
+    write(&disk.account(work).join("helper.log"), &line);
+    let logs = daemon.daemon.paths.log_dir();
+    write(&logs.join("gui.log"), &line);
+    let nothing_tells_where = |copies: &BTreeMap<String, String>| {
+        for (name, copy) in copies {
+            assert!(!copy.contains(chosen), "{name}: {copy}");
+        }
+    };
+    let told_of_the_disk = |copies: &BTreeMap<String, String>| {
+        let system: serde_json::Value = serde_json::from_str(&copies["system.json"]).unwrap();
+        system["accounts"][0]["disk"].clone()
+    };
+
+    let connected = copies(&prepare(&client).await);
+    for name in [CONSOLE, HELPER, "logs/app/gui.log"] {
+        let copy = &connected[name];
+        let kept = format!("/Claude Manager Linux (dev)/{work}/disk.img on ");
+        assert!(copy.contains(&kept), "{name}: {copy}");
+    }
+    nothing_tells_where(&connected);
+    let told = told_of_the_disk(&connected);
+    assert_eq!(told["place"], "elsewhere");
+    assert_eq!(told["missing"], false);
+    assert!(told["fileSystem"].is_string(), "{told}");
+
+    disk.disconnect();
+    disks::start(&client).await.unwrap_err();
+    let away = copies(&prepare(&client).await);
+    assert!(!away.contains_key(CONSOLE) && !away.contains_key(HELPER));
+    assert!(away["doctor.json"].contains("Claude Manager Linux (dev)"));
+    nothing_tells_where(&away);
+    let told = told_of_the_disk(&away);
+    assert_eq!(told["place"], "elsewhere");
+    assert_eq!(told["missing"], true);
     daemon.stop().await;
 }

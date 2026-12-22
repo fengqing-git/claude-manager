@@ -37,6 +37,12 @@ pub(super) fn launched_worktree(
     found
 }
 
+/// Whether a worktree is still at `path`, as Linux names it, and not just what a removal left of
+/// its folder. Blocking.
+pub(super) fn is_worktree(path: &str) -> bool {
+    cm_model::host_path(path).is_some_and(|folder| folder.join(".git").symlink_metadata().is_ok())
+}
+
 /// `guestFolder`: a folder of this computer as Linux names it.
 pub(super) fn guest_folder(host_path: &str) -> Option<String> {
     if host_path.starts_with('/') {

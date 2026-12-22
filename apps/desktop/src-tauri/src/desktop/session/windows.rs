@@ -146,6 +146,7 @@ impl Session {
                     self.channels.remove(&toplevel);
                     self.sessions().remove_route(shown.window.label());
                     self.engine.abandon(toplevel);
+                    self.sound_detached(toplevel);
                     self.cancel_uploads(Some(toplevel));
                 }
             }

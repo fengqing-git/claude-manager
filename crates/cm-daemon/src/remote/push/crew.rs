@@ -16,7 +16,9 @@
 //! What a goal waits for is kept once it was told ([`Told`]): a goal that still waits for it after
 //! the daemon started again is no news, until it went on meanwhile.
 //!
-//! What needs the person must still do so five seconds later, as a conversation's does.
+//! What needs the person must still do so five seconds later, as a conversation's does. A goal
+//! that waits for its conversations goes on by itself, mostly within seconds: that needs the
+//! person once it took [`RECORDS_AFTER`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -28,8 +30,8 @@ use tokio::time::Instant;
 
 use super::crew_alerts::Alerts;
 use super::crew_decisions::Decisions;
-use super::crew_news::need_since;
 pub(crate) use super::crew_news::{News, Subject, Told, need_key};
+use super::crew_news::{need_since, waits_for_records};
 use super::policy::NEEDS_YOU_AFTER;
 use crate::remote::crew::view::need_of;
 
@@ -39,6 +41,8 @@ mod needs;
 
 /// After 駕駛員's turn ended, whether it was seen is looked at this much later.
 const SEEN_AFTER: Duration = Duration::from_secs(2);
+/// How long a goal waits for its conversations, without a break, before that is told.
+pub(crate) const RECORDS_AFTER: Duration = Duration::from_secs(5 * 60);
 /// Needs remembered as told.
 const MAX_TOLD: usize = 4000;
 
@@ -54,8 +58,11 @@ pub(crate) struct CrewPolicy {
     told: HashSet<String>,
     told_order: VecDeque<String>,
     tasks: HashMap<String, TaskNeed>,
-    /// What each goal waits for, and its project.
-    goals: HashMap<String, (CrewGoalNeed, String)>,
+    /// What each goal waits for, and its project; none while it only waits for its conversations
+    /// and that is not told yet.
+    goals: HashMap<String, (Option<CrewGoalNeed>, String)>,
+    /// Of each goal that waits for its conversations, when that is told; none once it was.
+    records: HashMap<String, Option<Instant>>,
     /// What each goal waits for that was told, and whether that is yet to be kept.
     told_goals: Told,
     is_told_new: bool,
@@ -80,6 +87,7 @@ impl Default for CrewPolicy {
             told_order: VecDeque::new(),
             tasks: HashMap::new(),
             goals: HashMap::new(),
+            records: HashMap::new(),
             told_goals: Told::new(),
             is_told_new: false,
             before: Told::new(),
@@ -119,13 +127,23 @@ impl CrewPolicy {
         self.told_goals.clone_from(&self.before);
         for goal in goals {
             self.decisions.goal(goal, self.started);
+            let is_old = goal.updated_at < self.started;
+            if waits_for_records(goal) {
+                // One of before is no news; any other begins to wait with its own event.
+                if is_old {
+                    self.records.insert(goal.id.clone(), None);
+                    let known = (Some(CrewGoalNeed::NoLead), goal.project.clone());
+                    self.goals.insert(goal.id.clone(), known);
+                }
+                continue;
+            }
             let Some(need) = need_of(goal) else {
                 continue;
             };
             let was_told = self.before.remove(&goal.id) == Some(need);
-            if was_told || goal.updated_at < self.started {
+            if was_told || is_old {
                 self.goals
-                    .insert(goal.id.clone(), (need, goal.project.clone()));
+                    .insert(goal.id.clone(), (Some(need), goal.project.clone()));
             }
         }
     }
@@ -241,6 +259,7 @@ impl CrewPolicy {
     /// The goal is archived, or is no more.
     fn goal_gone(&mut self, id: &str) -> Vec<Subject> {
         self.replied.remove(id);
+        self.records.remove(id);
         self.went_on(id);
         let mut settled = vec![Subject::Reply(id.to_owned())];
         if self.goals.remove(id).is_some() {
@@ -272,23 +291,26 @@ impl CrewPolicy {
     /// What the change of what a goal waits for settles.
     fn waits(&mut self, goal: &CrewGoal, now: Instant) -> Vec<Subject> {
         let subject = Subject::Goal(goal.id.clone());
-        match need_of(goal) {
+        let need = self.need(goal, now);
+        let before = if need.is_some() || self.records.contains_key(&goal.id) {
+            self.goals
+                .insert(goal.id.clone(), (need, goal.project.clone()))
+        } else {
+            self.goals.remove(&goal.id)
+        };
+        let before = before.and_then(|(before, _)| before);
+        match need {
             None => {
                 self.checks.remove(&subject);
-                let was_known = self.goals.remove(&goal.id).is_some();
                 // As the daemon starts it says nothing yet: only a lead that took it up went on.
-                if was_known || goal.state == CrewGoalState::Running {
+                if before.is_some() || goal.state == CrewGoalState::Running {
                     self.went_on(&goal.id);
                 }
-                was_known.then_some(subject).into_iter().collect()
+                before.map(|_| subject).into_iter().collect()
             }
             Some(need) => {
-                let before = self
-                    .goals
-                    .insert(goal.id.clone(), (need, goal.project.clone()));
                 let was_told = self.before.remove(&goal.id) == Some(need);
-                let is_new = before.is_none_or(|(before, _)| before != need);
-                if is_new && !was_told {
+                if before != Some(need) && !was_told {
                     self.checks.insert(subject, now + NEEDS_YOU_AFTER);
                 }
                 Vec::new()
@@ -296,8 +318,44 @@ impl CrewPolicy {
         }
     }
 
+    /// What the goal needs the person for now. A wait for its conversations is as one for a lead
+    /// once it was told, by an earlier daemon too; until then only what else it needs counts.
+    fn need(&mut self, goal: &CrewGoal, now: Instant) -> Option<CrewGoalNeed> {
+        if !waits_for_records(goal) {
+            self.records.remove(&goal.id);
+            return need_of(goal);
+        }
+        let was_told = self.before.get(&goal.id) == Some(&CrewGoalNeed::NoLead);
+        let told_at = self
+            .records
+            .entry(goal.id.clone())
+            .or_insert((!was_told).then_some(now + RECORDS_AFTER));
+        if told_at.is_none() {
+            return Some(CrewGoalNeed::NoLead);
+        }
+        need_of(&CrewGoal {
+            waiting: None,
+            ..goal.clone()
+        })
+    }
+
+    /// Goals that waited for their conversations until `now` need the person for it.
+    fn records_due(&mut self, now: Instant) {
+        for (id, told_at) in &mut self.records {
+            if told_at.is_none_or(|at| at > now) {
+                continue;
+            }
+            *told_at = None;
+            if let Some((need, _)) = self.goals.get_mut(id) {
+                *need = Some(CrewGoalNeed::NoLead);
+            }
+            self.checks.insert(Subject::Goal(id.clone()), now);
+        }
+    }
+
     /// What is to be told now, unless it no longer holds.
     pub(crate) fn due(&mut self, now: Instant) -> Vec<Subject> {
+        self.records_due(now);
         let due: Vec<Subject> = self
             .checks
             .iter()
@@ -315,7 +373,7 @@ impl CrewPolicy {
                         self.tell(&key)
                     }
                     Subject::Goal(id) => {
-                        let Some((need, _)) = self.goals.get(id) else {
+                        let Some((Some(need), _)) = self.goals.get(id) else {
                             return false;
                         };
                         self.is_told_new |=
@@ -336,7 +394,7 @@ impl CrewPolicy {
     pub(crate) fn still_holds(&self, subject: &Subject) -> bool {
         match subject {
             Subject::Task(id) => self.tasks.contains_key(id),
-            Subject::Goal(id) => self.goals.contains_key(id),
+            Subject::Goal(id) => self.goals.get(id).is_some_and(|(need, _)| need.is_some()),
             Subject::Decision(id) => self.decisions.has(id),
             Subject::Thread(id) => self.threads.contains_key(id),
             Subject::Reply(_) | Subject::Alert(_) => true,
@@ -348,7 +406,8 @@ impl CrewPolicy {
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
-        self.checks.values().min().copied()
+        let records = self.records.values().flatten();
+        self.checks.values().chain(records).min().copied()
     }
 }
 

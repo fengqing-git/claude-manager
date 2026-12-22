@@ -35,7 +35,7 @@ export function CliRows({
   return (
     <div className={styles.rows}>
       {hasModel && (
-        <Button className={styles.choiceLink} onPress={onShowModels}>
+        <Button className={styles.choiceLink} data-opens="model" onPress={onShowModels}>
           <span className={styles.rowLabel}>{t('crewLineup.editor.model')}</span>
           <span className={styles.rowValue}>
             {model === undefined ? t('crewLineup.editor.default') : modelName(choices, model)}

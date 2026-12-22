@@ -1,0 +1,213 @@
+{
+  "disks": {
+    "thisMac": "这台 Mac",
+    "defaultPlace": "默认位置",
+    "newAccountsPlace": "新账号的沙箱位置",
+    "free": "{path} · 剩 {free}",
+    "size": "{path} · {size}",
+    "space": "需要 {need} · “{drive}”剩 {free}",
+    "chooseFolder": "选择文件夹…",
+    "otherFolder": "选其他文件夹…",
+    "settings": {
+      "title": "存储",
+      "label": "新账号的沙箱位置",
+      "change": "更改…",
+      "useDefault": "改回默认",
+      "changed": "新账号的沙箱会放在 {path}",
+      "changedBack": "新账号的沙箱会放在默认位置"
+    },
+    "confirm": {
+      "title": "要把沙箱放在“{drive}”上吗？",
+      "external": "拔掉这个磁盘时，放在上面的账号无法启动。",
+      "unencrypted": "这个磁盘没有加密，拿到它的人能读取、也能修改沙箱里的内容。",
+      "otherUsers": "这台电脑还有其他用户，磁盘连接时他们可能读写里面的沙箱。放在内置磁盘更安全。",
+      "use": "使用这个位置"
+    },
+    "moveExisting": {
+      "title": "要把现有账号也搬过去吗？",
+      "body": "会一个一个搬：搬完启动一次确认，再删除原来的文件。",
+      "accounts": "要搬移的账号",
+      "all": "全选",
+      "stopFirst": "先停止",
+      "move": "{count, plural, =0 {搬移} other {搬移 # 个}}",
+      "later": "以后再说",
+      "started": "{count, plural, other {开始搬移 # 个账号}}"
+    },
+    "move": {
+      "title": "搬移“{name}”的沙箱",
+      "from": "目前在 {path}",
+      "fromDefault": "目前在默认位置",
+      "destination": "搬到哪里",
+      "other": "其他文件夹",
+      "same": "沙箱已经在这个位置了",
+      "freeShort": "剩 {free}",
+      "choice": "保留新位置的话，原来的 {size} 会在下次成功启动后删除。",
+      "waitsForStart": "“{name}”还没在新位置启动过",
+      "note": "搬完会启动一次确认，再删除原来的文件。",
+      "open": "搬移…",
+      "start": "搬移",
+      "steps": "搬移步骤",
+      "to": "搬到 {path}",
+      "toDefault": "搬到默认位置",
+      "waiting": "排队中，前面的账号搬完就开始",
+      "waitingShort": "排队中",
+      "preparing": "正在准备",
+      "stage": {
+        "copying": "复制沙箱",
+        "verifying": "核对副本",
+        "switching": "切换",
+        "confirming": "启动确认",
+        "removingOld": "删除旧文件"
+      },
+      "bytes": "{done} / {total}",
+      "cancel": "取消搬移",
+      "cancelling": "正在取消…",
+      "background": "在后台继续",
+      "done": "“{name}”已搬到 {path}",
+      "doneDefault": "“{name}”已搬到默认位置",
+      "freed": "“{drive}”空出 {size}",
+      "kept": "原来的文件还没能删除，先留在原位置。",
+      "cancelled": "已取消搬移，“{name}”还在原位置",
+      "notChecked": "还没能启动确认，原位置的 {size} 会在下次成功启动后删除。",
+      "startFailed": {
+        "title": "“{name}”在新位置没能启动",
+        "hint": "原来的文件还在，可以搬回去。"
+      },
+      "back": "搬回原位置",
+      "backDone": "“{name}”已搬回原位置",
+      "keep": "保留新位置",
+      "again": "再搬一次",
+      "unfinished": "上次搬移“{name}”没有完成",
+      "unfinishedHint": "账号还在原位置。",
+      "showProgress": "查看进度",
+      "failed": {
+        "title": "“{name}”没有搬过去",
+        "mismatch": "副本和原来的不一致，没有切换，账号还在原位置。",
+        "targetLost": "搬移时“{drive}”不见了，账号还在原位置。",
+        "targetFull": "搬移时“{drive}”写满了，账号还在原位置。请腾出空间，再搬一次。",
+        "copy": "复制时读写出错，账号还在原位置。请再搬一次；如果还是不行，就换一个位置。"
+      },
+      "callsOff": "{count, plural, =1 {正在进行的沙箱搬移} other {# 个沙箱搬移}}会取消，账号留在原位置，之后可以再搬。",
+      "whenQuitting": "沙箱搬移也会继续；选“全部停止并退出”就会取消，账号留在原位置。"
+    },
+    "account": {
+      "label": "沙箱位置",
+      "movingDefault": "正在搬到默认位置",
+      "moving": "正在搬到 {path}",
+      "startFirst": "在新位置启动过后才能再搬",
+      "exportLater": "搬完后才能导出"
+    },
+    "old": {
+      "left": "原位置还留着 {size}",
+      "waits": "下次成功启动后会自动删除",
+      "retries": "还没能删除。如果这个磁盘在别的电脑上用过，里面可能是那台电脑的文件，请不要自己去删。",
+      "delete": "现在删除",
+      "title": "要删除原位置的 {size} 吗？",
+      "body": "删除后就不能搬回原位置了。",
+      "unused": "账号已经在新位置启动过，不再用这些文件。删除前会先核对：如果搬移以后这个磁盘在别的电脑上用过，那台电脑的文件会留着。",
+      "deleted": "已删除原位置的文件，空出 {size}",
+      "failed": {
+        "title": "原位置的文件没能删除",
+        "hint": "账号不受影响，这些文件先留在原位置。如果这个磁盘在别的电脑上用过，里面可能是那台电脑的文件，就不会删除。"
+      }
+    },
+    "missing": {
+      "since": "自 {time} 起",
+      "recheck": "重新检查",
+      "locate": "重新指定位置…",
+      "openSettings": "打开系统设置",
+      "still": "还是打不开 {path}",
+      "found": "已找到“{name}”的沙箱",
+      "foundSeveral": "{count, plural, other {已找到 # 个账号的沙箱}}",
+      "notConnected": {
+        "status": "磁盘未连接",
+        "title": "磁盘“{drive}”未连接",
+        "hint": "连接后，账号会自动恢复。磁盘改名了的话，请重新指定位置。",
+        "windows": {
+          "title": "找不到 {path}",
+          "hint": "连接后，账号会自动恢复。盘符变了的话，请重新指定位置。"
+        }
+      },
+      "folderMissing": {
+        "status": "找不到沙箱文件夹",
+        "title": "找不到 {path}",
+        "hint": "放回原处后，账号会自动恢复。搬到别处了的话，请重新指定位置。"
+      },
+      "refused": {
+        "status": "macOS 拒绝访问",
+        "title": "macOS 拒绝了 Claude Manager 的后台服务",
+        "hint": "请在“隐私与安全性”›“文件与文件夹”中允许它访问“{drive}”。允许后，账号会自动恢复。"
+      },
+      "noPermission": {
+        "status": "没有文件夹权限",
+        "title": "没有权限打开 {path}",
+        "hint": "给你的用户账户这个文件夹的读写权限后，账号会自动恢复。"
+      },
+      "unreadable": {
+        "status": "磁盘读取出错",
+        "title": "读取 {path} 时出错",
+        "hint": "请重新连接这个磁盘，再点击“重新检查”。"
+      }
+    },
+    "refusal": {
+      "notEnoughSpace": "空间不够：需要 {need}，只剩 {free}。",
+      "fileSystem": "这个磁盘是 {fs} 格式，放不下沙箱。请选 {needed} 格式的磁盘。",
+      "fileSystemUnknown": "这个磁盘的格式放不下沙箱。请选 {needed} 格式的磁盘。",
+      "network": "不能放在网络位置。",
+      "shared": "这个文件夹在“{name}”的共享文件夹里，沙箱看得到它。",
+      "sharedUnnamed": "这个文件夹在账号的共享文件夹里，沙箱看得到它。",
+      "ownFolder": "这是 Claude Manager 自己的文件夹。",
+      "taken": "这个文件夹已被另一个 Claude Manager 使用。",
+      "unsafeParent": "其他用户可以改动这个文件夹。请直接选磁盘，例如 D:\\。",
+      "unsafeDrive": "其他用户可以改动整个“{drive}”，放不了沙箱。请换一个磁盘。",
+      "driveAlias": "“{drive}”指向另一个文件夹，不是磁盘。请选那个文件夹所在的磁盘。",
+      "unsupportedDrive": "不能放在光盘、内存盘或虚拟磁盘上。",
+      "removable": "不能放在 U 盘这类可移除磁盘上。",
+      "notWritable": "无法写入这个文件夹。",
+      "readOnly": "这个磁盘是只读的。",
+      "cloud": "这个文件夹会同步到云端，放不了沙箱。",
+      "efsEncrypted": "这个文件夹开了 Windows 的文件加密，沙箱打不开里面的文件。请选其他文件夹。",
+      "link": "{path} 是链接。请直接选它指向的文件夹。",
+      "unsupportedCharacters": "路径里有这台电脑读不了的字。请选路径只有英文或本机语言的文件夹。",
+      "missing": "找不到这个文件夹。",
+      "diskMissing": "这个磁盘没有连接。",
+      "locked": "这个磁盘被 BitLocker 锁着。请先解锁，再选一次。",
+      "notAFolder": "这不是文件夹。",
+      "pathTooLong": "这个文件夹的路径太长。请选离磁盘根目录近一点的文件夹。",
+      "notLocalPath": "请选这台电脑上的文件夹。",
+      "unusableName": "路径里有不能用的名字：{path}",
+      "refused": "macOS 不让 Claude Manager 使用这个磁盘。请在“隐私与安全性”›“文件与文件夹”中允许，再选一次。",
+      "noPermission": "没有权限打开这个文件夹。",
+      "unreadable": "读取这个文件夹时出错（错误 {code}）。",
+      "unreadablePlain": "读取这个文件夹时出错。",
+      "notHere": "这个文件夹里没有“{name}”的沙箱。",
+      "notHereUnnamed": "这个文件夹里没有原来的沙箱。"
+    },
+    "start": {
+      "locationRefused": {
+        "title": "沙箱所在的文件夹不再安全",
+        "hint": "这个文件夹被换过，或其他用户能改动它。资料都还在。请把它的权限改回只有你自己能用，或在账号设置 ›“账号迁移”中搬到别的位置。"
+      },
+      "serviceOutdated": {
+        "title": "Claude Manager 的运行环境服务是旧版本",
+        "hint": "旧版本打不开其他磁盘上的沙箱，资料都还在。请重新安装一次 Claude Manager，再启动。"
+      },
+      "diskCharacters": {
+        "title": "文件夹名里有这台电脑读不了的字",
+        "hint": "沙箱打不开，资料都还在。请在账号设置 ›“账号迁移”中搬到名称普通的文件夹；也可以在 Windows 的“区域”›“管理”›“更改系统区域设置”中改成那种文字的语言，再重启电脑。"
+      },
+      "installCharacters": {
+        "title": "Claude Manager 的安装文件夹名里有这台电脑读不了的字",
+        "hint": "账号的资料都还在。请把 Claude Manager 重新安装到名称普通的文件夹，再启动。"
+      }
+    },
+    "leftover": {
+      "name": "“{name}”",
+      "kept": "{names}的沙箱还留在“{drive}”上",
+      "keptHint": "下次接上这个磁盘时会自动删除。",
+      "removed": "{names}留在“{drive}”的沙箱已删除，空出 {size}"
+    },
+    "deleteLater": "磁盘“{drive}”没接上，上面那一份会在下次接上时删除。",
+    "deleteLaterClosed": "现在打不开“{drive}”上的沙箱，上面那一份会在能打开时删除。"
+  }
+}

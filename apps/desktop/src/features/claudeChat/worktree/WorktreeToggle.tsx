@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/ui/Spinner';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_SM } from '../kit/icons';
+import { useHeldFor } from '../kit/useHeldFor';
 import styles from '../PromptFooter.module.css';
 import { WorktreeOptions } from './WorktreeOptions';
 import { setWorktreeSwitch } from './worktreeActions';
@@ -24,18 +25,6 @@ const NOT_READY = {
 export function whyUnavailable(repo: RepoInfo | null, repoState: TabWorktrees['repoState']) {
   if (repo === null) return repoState === 'failed' ? 'chat.worktree.start.unavailable' : null;
   return repo.state === 'ready' ? null : NOT_READY[repo.state];
-}
-
-/** True once `isOn` has held for `delayMs`, so an answer that comes quickly never flashes a note. */
-function useHeldFor(isOn: boolean, delayMs: number): boolean {
-  const [isHeld, setIsHeld] = useState(false);
-  useEffect(() => {
-    setIsHeld(false);
-    if (!isOn) return;
-    const timer = window.setTimeout(() => setIsHeld(true), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [isOn, delayMs]);
-  return isOn && isHeld;
 }
 
 /**

@@ -1,24 +1,36 @@
-import { FolderOpen, GitBranch, Plus, Sparkle, SquareTerminal } from 'lucide-react';
+import { FolderOpen, GitBranch, Laptop, Plus, Sparkle, SquareTerminal } from 'lucide-react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
 import { isCopyBlocked } from '@/features/accounts/copyRestriction';
+import { useCantStart } from '@/features/accounts/useAccountStatus';
+import { projectKey } from '@/features/sidebar/projectPaths';
+import { NewTabLabel } from '@/features/workspace/NewTabLabel';
 import { useOpenTab } from '@/features/workspace/useOpenTab';
 import type { InstanceView } from '@/ipc/types';
 import { baseName, parentPath, tildePath } from '@/lib/paths';
 import { IconButton } from '@/ui/IconButton';
 import { Menu, MenuItem, MenuSection, MenuSeparator } from '@/ui/Menu';
 
-/** The ＋ button: Claude or shell tab, a worktree, another folder, or a recent one. */
+/**
+ * The ＋ button: a Claude or shell tab or a worktree in the current folder, which the first item
+ * names, then the same somewhere else: on "This computer", in another folder, or in a recent one.
+ */
 export function NewTabMenu({ view }: { view: InstanceView }) {
   const { t } = useTranslation();
   const tabs = useOpenTab(view);
-  const recent = tabs.recentFolders.slice(0, 5);
-  // A blocked copy can't start, so nothing opens in it; the workspace says why.
-  if (isCopyBlocked(view.status)) {
-    return (
-      <IconButton label={t('workspace.copyBlockedNote')} icon={<Plus />} size="small" isDisabled />
-    );
+  const cantStart = useCantStart(view);
+  const { current, defaultFolder } = tabs;
+  const project = current.kind === 'project' ? current.path : null;
+  // What does not open where the first item does says where it goes.
+  const elsewhere = project === null && defaultFolder ? defaultFolder : undefined;
+  const recent = tabs.recentFolders
+    .filter((path) => project === null || projectKey(path) !== projectKey(project))
+    .slice(0, 5);
+  // Nothing opens in an account that can't start; the workspace says more.
+  if (cantStart) {
+    const why = isCopyBlocked(view.status) ? t('workspace.copyBlockedNote') : cantStart;
+    return <IconButton label={why} icon={<Plus />} size="small" isDisabled />;
   }
   return (
     <MenuTrigger>
@@ -29,27 +41,47 @@ export function NewTabMenu({ view }: { view: InstanceView }) {
             id="claude"
             icon={<Sparkle />}
             shortcut={SHORTCUTS.claudeTab.display}
-            detail={t('tabs.thisComputer')}
+            textValue={t('tabs.newClaudeTab')}
             onAction={() => tabs.openDefault('claude')}
           >
-            {t('tabs.newClaudeTab')}
+            <NewTabLabel tabs={tabs} folder={project}>
+              {t('tabs.newClaudeTab')}
+            </NewTabLabel>
           </MenuItem>
-          <MenuItem id="claudeWorktree" icon={<GitBranch />} onAction={tabs.openWorktree}>
-            {t('tabs.newClaudeWorktreeTab')}
+          <MenuItem
+            id="claudeWorktree"
+            icon={<GitBranch />}
+            textValue={t('tabs.newClaudeWorktreeTab')}
+            onAction={tabs.openWorktree}
+          >
+            <NewTabLabel tabs={tabs} folder={elsewhere}>
+              {t('tabs.newClaudeWorktreeTab')}
+            </NewTabLabel>
           </MenuItem>
           <MenuItem
             id="shell"
             icon={<SquareTerminal />}
             shortcut={SHORTCUTS.shellTab.display}
-            // A shell, like a worktree, goes to the last project rather than "This computer".
-            detail={tabs.defaultFolder ? tildePath(tabs.defaultFolder) : undefined}
+            textValue={t('tabs.newShellTab')}
             onAction={() => tabs.openDefault('shell')}
           >
-            {t('tabs.newShellTab')}
+            <NewTabLabel tabs={tabs} folder={current.kind === 'none' ? elsewhere : undefined}>
+              {t('tabs.newShellTab')}
+            </NewTabLabel>
           </MenuItem>
         </MenuSection>
         <MenuSeparator />
         <MenuSection>
+          {project !== null && (
+            <MenuItem
+              id="thisComputer"
+              icon={<Laptop />}
+              aria-label={t('tabs.newClaudeTabOnThisComputer')}
+              onAction={tabs.openThisComputer}
+            >
+              {t('tabs.onThisComputer')}
+            </MenuItem>
+          )}
           <MenuItem
             id="choose"
             icon={<FolderOpen />}
@@ -57,8 +89,15 @@ export function NewTabMenu({ view }: { view: InstanceView }) {
           >
             {t('tabs.chooseFolder')}
           </MenuItem>
-          <MenuItem id="worktrees" icon={<GitBranch />} onAction={tabs.showWorktrees}>
-            {t('tabs.worktrees')}
+          <MenuItem
+            id="worktrees"
+            icon={<GitBranch />}
+            textValue={t('tabs.worktrees')}
+            onAction={tabs.showWorktrees}
+          >
+            <NewTabLabel tabs={tabs} folder={elsewhere}>
+              {t('tabs.worktrees')}
+            </NewTabLabel>
           </MenuItem>
         </MenuSection>
         {recent.length > 0 && (

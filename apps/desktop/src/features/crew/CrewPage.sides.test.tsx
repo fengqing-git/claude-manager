@@ -40,6 +40,45 @@ function setChatWidth(value: number) {
   });
 }
 
+/**
+ * Has 「等你決定」 told its size as a browser does: once it is laid out, neither hidden nor before
+ * `isDrawn`. Nothing has a size here otherwise, and nothing else is told one. Gives back what
+ * still waits for it.
+ */
+function layTrayOut(isDrawn: () => boolean = () => true): ReadonlySet<unknown> {
+  const waiting = new Set<unknown>();
+  const isLaidOut = (element: Element) => isDrawn() && element.closest('[hidden]') === null;
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const rects = isLaidOut(this) ? [this.getBoundingClientRect()] : [];
+    return rects as unknown as DOMRectList;
+  });
+  class Sizes {
+    private readonly tell: () => void;
+    private frame = 0;
+    constructor(callback: ResizeObserverCallback) {
+      this.tell = () => callback([], this as unknown as ResizeObserver);
+    }
+    observe(element: Element) {
+      if (!element.matches('section') || !element.querySelector('[data-card-entry]')) return;
+      const look = () => {
+        if (isLaidOut(element)) this.tell();
+        else this.frame = requestAnimationFrame(look);
+      };
+      this.frame = requestAnimationFrame(look);
+      waiting.add(this);
+    }
+    unobserve() {}
+    disconnect() {
+      cancelAnimationFrame(this.frame);
+      waiting.delete(this);
+    }
+  }
+  vi.stubGlobal('ResizeObserver', Sizes);
+  return waiting;
+}
+
 beforeEach(() => {
   localStorage.removeItem('cm:crew-place');
   setUiPreferences({
@@ -56,6 +95,7 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   setWidth(width);
 });
 
@@ -76,6 +116,7 @@ const isHidden = () => {
   const { crewGoalsCollapsed, crewPanelCollapsed } = getUiPreferences();
   return { goals: crewGoalsCollapsed, panel: crewPanelCollapsed };
 };
+const pass = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
 /** 「桌面版捲動卡頓」 asks for nothing, so no other goal of the sample does. */
 const quiet = (crew: MockCrew) =>
   crew.changeGoal(goalIds.scroll, { landing: { state: 'open', into: 'main', ahead: 3 } });
@@ -220,6 +261,100 @@ describe('the goals’ button while they are hidden', () => {
     await user.click(goal);
     await findLead('0.1.47 發布前檢查');
     expect(goal).not.toHaveAccessibleName(/還沒看/);
+  });
+});
+
+describe('the tasks’ button while they are hidden', () => {
+  beforeEach(() => setUiPreferences({ crewPanelCollapsed: true }));
+
+  /** The member at work on `task` has a question for the person. */
+  const ask = (crew: MockCrew, task: string, id: string) =>
+    act(() => {
+      const at = new Date().toISOString();
+      const question = { id, text: '要先做哪一個？', to: 'you', at } as const;
+      crew.changeTask(task, { state: 'asking', next: 'you', question });
+    });
+  const ring = (toggle: HTMLElement) => toggle.querySelector('.ring');
+
+  it('is marked as a member asks, once for each question, until the list is out', async () => {
+    const { user, crew } = open();
+    const lead = await findLead();
+    const box = await within(lead).findByRole('textbox', { name: /^跟駕駛員說話/ });
+    await user.click(box);
+    const toggle = await button('顯示任務列表，2 個等你');
+    expect(toggle).not.toHaveAttribute('data-news');
+    ask(crew, 't00004', 'q7');
+    await waitFor(() => expect(toggle).toHaveAccessibleName('顯示任務列表，3 個等你，有還沒看的'));
+    expect(toggle).toHaveAttribute('data-news');
+    const first = ring(toggle);
+    expect(first).not.toBeNull();
+    // It opens nothing and leaves the keyboard where it is.
+    expect(taskList()).toBeNull();
+    expect(box).toHaveFocus();
+
+    // The same question told again, then another.
+    ask(crew, 't00004', 'q7');
+    await pass(50);
+    expect(ring(toggle)).toBe(first);
+    ask(crew, 't00003', 'q8');
+    await waitFor(() => expect(toggle).toHaveAccessibleName('顯示任務列表，4 個等你，有還沒看的'));
+    expect(ring(toggle)).not.toBe(first);
+
+    await user.click(toggle);
+    expect(toggle).not.toHaveAttribute('data-news');
+    await user.click(toggle);
+    expect(toggle).toHaveAccessibleName('顯示任務列表，4 個等你');
+    expect(toggle).not.toHaveAttribute('data-news');
+    expect(ring(toggle)).toBeNull();
+  });
+
+  it('is not marked for what came while the list was out', async () => {
+    setUiPreferences({ crewPanelCollapsed: false });
+    const { user, crew } = open();
+    const rail = await findRail();
+    const waiting = () => rail.querySelectorAll('[data-card-entry]').length;
+    await waitFor(() => expect(waiting()).toBe(2));
+    const toggle = await button('隱藏任務列表');
+    ask(crew, 't00004', 'q7');
+    await waitFor(() => expect(waiting()).toBe(3));
+    expect(toggle).toHaveAccessibleName('隱藏任務列表');
+    expect(toggle).not.toHaveAttribute('data-news');
+    await user.click(toggle);
+    expect(toggle).toHaveAccessibleName('顯示任務列表，3 個等你');
+    expect(toggle).not.toHaveAttribute('data-news');
+  });
+
+  it('stays marked over other pages, quietly, until the task is opened in the middle', async () => {
+    const { crew, go } = open();
+    await findLead();
+    await button('顯示任務列表，2 個等你');
+    ask(crew, 't00004', 'q7');
+    expect(ring(await button('顯示任務列表，3 個等你，有還沒看的'))).not.toBeNull();
+    await go({ tab: 'lineup' });
+    await go({ tab: 'chat' });
+    const toggle = await button('顯示任務列表，3 個等你，有還沒看的');
+    expect(toggle).toHaveAttribute('data-news');
+    expect(ring(toggle)).toBeNull();
+    await go({ task: 't00004', at: 'middle' });
+    await waitFor(() => expect(toggle).toHaveAccessibleName('顯示任務列表，3 個等你'));
+    await go({ task: undefined });
+    expect(toggle).toHaveAccessibleName('顯示任務列表，3 個等你');
+  });
+
+  it('is marked the same way in a narrow window', async () => {
+    setWidth(640);
+    const { user, crew } = open();
+    await findLead();
+    const toggle = await button('任務，2 個等你');
+    ask(crew, 't00004', 'q7');
+    await waitFor(() => expect(toggle).toHaveAccessibleName('任務，3 個等你，有還沒看的'));
+    expect(toggle).toHaveAttribute('data-news');
+    expect(ring(toggle)).not.toBeNull();
+    await user.click(toggle);
+    expect(toggle).not.toHaveAttribute('data-news');
+    await user.keyboard('{Escape}');
+    expect(toggle).toHaveAccessibleName('任務，3 個等你');
+    expect(toggle).not.toHaveAttribute('data-news');
   });
 });
 
@@ -370,14 +505,60 @@ describe('what is opened while the right side is hidden', () => {
 describe('the list asked for from elsewhere', () => {
   beforeEach(() => setUiPreferences({ crewPanelCollapsed: true }));
 
+  const entryWithKeyboard = () => document.activeElement?.closest('[data-card-entry]') ?? null;
+
   it('is shown for good by what the flow card has no room for', async () => {
+    const waiting = layTrayOut();
     const { user } = open('/team', (crew) => crew.showOps());
     await findLead();
     expect(taskList()).toBeNull();
     await user.click(await button(/^還有 \d+ 件$/));
     expect(await findRail()).toBeVisible();
+    await waitFor(() => expect(entryWithKeyboard()).not.toBeNull());
+    await waitFor(() => expect(waiting.size).toBe(0));
     expect(isHidden().panel).toBe(false);
   });
+
+  it('takes the keyboard as it is drawn, however late that is', async () => {
+    let isDrawn = false;
+    const waiting = layTrayOut(() => isDrawn);
+    const { user } = open('/team', (crew) => crew.showOps());
+    await findLead();
+    await user.click(await button(/^還有 \d+ 件$/));
+    await findRail();
+    await pass(700);
+    expect(entryWithKeyboard()).toBeNull();
+    isDrawn = true;
+    await waitFor(() => expect(entryWithKeyboard()).not.toBeNull());
+    await waitFor(() => expect(waiting.size).toBe(0));
+  });
+
+  it.each(['a press elsewhere', 'a key', 'another page'])(
+    'leaves the keyboard alone after %s meanwhile',
+    async (what) => {
+      let isDrawn = false;
+      const waiting = layTrayOut(() => isDrawn);
+      const { user, go } = open('/team', (crew) => crew.showOps());
+      const lead = await findLead();
+      await user.click(await button(/^還有 \d+ 件$/));
+      await waitFor(() => expect(waiting.size).toBe(1));
+      if (what === 'a key') {
+        await user.tab();
+      } else if (what === 'another page') {
+        await go({ tab: 'lineup' });
+        await go({ tab: 'chat' });
+        await findRail();
+      } else {
+        await user.click(within(lead).getByRole('textbox', { name: /^跟駕駛員說話/ }));
+      }
+      const before = document.activeElement;
+      isDrawn = true;
+      await pass(50);
+      expect(document.activeElement).toBe(before);
+      expect(entryWithKeyboard()).toBeNull();
+      expect(waiting.size).toBe(0);
+    },
+  );
 
   it('is shown for good, on the board, by a notice about it', async () => {
     localStorage.removeItem('cm:crew-braked');

@@ -255,12 +255,79 @@ check(start + line(3, 2), start + opened, start + opened + line(3, 2))
 later = line(3, 2) + title('new') + line(4, 3)
 check(start, later, later + start + later)
 check(start + line(3, 2), start + line(4, 3), start + line(4, 3) + line(3, 2) + line(4, 3))
+# Also when the first line it lacks comes twice.
+twice = title('new') + line(3, 2) + title('new')
+check(start + twice, start + line(4, 3), start + line(4, 3) + twice + line(4, 3))
 # What precedes a compaction is not read again.
 check(start + compact(5, 2), line(6, 5) + line(7, 6), line(6, 5) + line(7, 6) + start + compact(5, 2) + line(6, 5) + line(7, 6))
 later = line(3, 2) + title('new') + compact(5, 3) + line(6, 5)
 check(start, later, later + start + title('new') + compact(5, 3) + line(6, 5))
 # Half a line, from a computer that lost power, is no difference and spoils no other line.
 check(line(3, 2) + b'{"type":"us', start + b'{"ty', start + b'{"ty\n' + line(3, 2))
+"#,
+    );
+}
+
+/// Claude Code ends every turn with lines that have no id and always say the same.
+#[test]
+fn a_record_is_joined_where_it_was_cut_whatever_ends_every_turn() {
+    migrate(
+        LINES,
+        r#"
+state = b''.join(json.dumps({'type': kind, 'sessionId': ID}).encode() + b'\n' for kind in ('mode', 'permission-mode'))
+def said(*numbers): return b''.join(line(number, number - 1 or None) for number in numbers)
+def turn(number): return said(number, number + 1) + state
+path, first, later = '-p/' + ID + '.jsonl', state + turn(1), turn(3) + turn(5)
+halves = [(first, later, later + said(1, 2) + later), (later, first, first + said(3, 4, 5, 6))]
+for on_disk, in_view, expected in halves:
+    check(on_disk, in_view, expected)
+    # Also while Claude Code has it open, when the view's is what was said last.
+    if on_disk == first:
+        os.unlink(marker); put(disk, path, on_disk); put(view, path, in_view)
+        sys.argv = ['cm-conversations-migrate', disk, view, marker, report, ID]
+        with contextlib.redirect_stdout(io.StringIO()): code = main()
+        assert code == 0 and get(view, path) == expected, get(view, path)
+        os.unlink(disk + '/' + path); os.unlink(view + '/' + path)
+other = first + line(13, 2) + line(14, 13) + state
+check(first + turn(3), other, other, 'diverged')
+"#,
+    );
+}
+
+/// Version 0.1.67 took some records cut in two for two versions, and would not look again.
+#[test]
+fn what_older_rules_took_for_two_versions_is_looked_at_once_more() {
+    migrate(
+        LINES,
+        r#"
+state = json.dumps({'type': 'mode', 'mode': 'normal'}).encode() + b'\n'
+first, later = line(1, None) + line(2, 1) + state, line(3, 2) + line(4, 3) + state
+one, other = first + line(8, 2), first + line(9, 2)
+put(disk, '-p/a.jsonl', first); put(view, '-p/a.jsonl', later)
+put(disk, '-p/b.jsonl', one); put(view, '-p/b.jsonl', other)
+put(disk, '-p/c.jsonl', first); put(view, '-p/c.jsonl', first)
+put(disk, '-p/d.jsonl', first); put(view, '-p/d.jsonl', later)
+put(disk, '-p/memory/MEMORY.md', b'old\n'); put(view, '-p/memory/MEMORY.md', b'other\n')
+rules, join = join, lambda *_: False
+code, counts = run()
+assert code == 0 and counts['diverged'] == 4 and counts['present'] == 1, counts
+found, seen = json.loads(open(marker).read()), os.stat(marker)
+del found['rules']
+write_private(marker, json.dumps(found).encode()); os.utime(marker, ns=(seen.st_atime_ns, seen.st_mtime_ns))
+# Deleted since, which it stays; so does a memory that was emptied.
+os.unlink(view + '/-p/d.jsonl')
+put(view, '-p/memory/MEMORY.md', b'')
+
+asked, different = [], ['-p/b.jsonl', '-p/memory/MEMORY.md']
+def join(*arguments): asked.append(arguments); return rules(*arguments)
+code, counts = run()
+assert code == 0 and len(asked) == 2 and counts['kept'] == different, counts
+assert counts['joined'] == 1 and counts['diverged'] == 2 and counts['present'] == 0, counts
+assert get(view, '-p/a.jsonl') == later + line(1, None) + line(2, 1) + later, get(view, '-p/a.jsonl')
+assert get(view, '-p/b.jsonl') == other and get(disk, '-p/b.jsonl') == one
+assert not os.path.exists(view + '/-p/d.jsonl') and get(view, '-p/memory/MEMORY.md') == b''
+code, counts = run()
+assert code == 0 and len(asked) == 2 and counts['kept'] == different, counts
 "#,
     );
 }

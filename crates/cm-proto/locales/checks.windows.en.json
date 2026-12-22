@@ -1,5 +1,6 @@
 {
   "data_dir.wrong_owner": "{path} belongs to another user. Make your Windows user account its owner again.",
+  "disk_location.denied": "No permission to read {path}, so the accounts there can't start. Give your user account read and write permission under the folder's Properties › Security.",
   "filevault.unknown": "Couldn't tell whether the disk that holds your accounts is encrypted. To protect account data, turn on BitLocker or device encryption.",
   "virtualization.ok": "This PC can run the sandboxes accounts use.",
   "virtualization.unavailable": "This PC can't run sandboxes, so accounts can't start. Turn on “Windows Hypervisor Platform” in Windows features and restart, and make sure virtualization (Intel VT-x or AMD-V/SVM) is enabled in the BIOS or UEFI settings.",

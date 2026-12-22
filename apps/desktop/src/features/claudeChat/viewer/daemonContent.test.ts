@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ItemBody } from '@/gen/proto';
+import { i18n } from '@/i18n';
 import { DaemonError } from '@/ipc/errors';
+import { showToast } from '@/ui/Toast';
 import { withAttachments } from '../attachmentNote';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
@@ -25,6 +27,10 @@ vi.mock('../kit/imageBlobs', () => ({
   imageUrl: (blob: Blob) => `blob:${blob.type}:${blob.size}`,
   releaseImage: vi.fn(),
   imageBlob: () => null,
+}));
+vi.mock('@/ui/Toast', async (original) => ({
+  ...(await original<typeof import('@/ui/Toast')>()),
+  showToast: vi.fn(),
 }));
 
 let tabId = '';
@@ -143,6 +149,55 @@ describe('pictures', () => {
       expect(chat()?.items[0]).toMatchObject({ images: ['blob:image/jpeg:4'] }),
     );
     expect(fake.sent('chat.image')).toEqual([{ chat: chatRef(), image: 'phone-img', offset: 0 }]);
+    // One of a kind the app does not take would never come.
+    const other = { id: 'heic-img', mediaType: 'unknown' as const, bytes: 4 };
+    log.add('user-2', { ...(userBody('and this') as object), images: [other] } as ItemBody);
+    fake.watch.push('events', log.batch());
+    expect(fake.sent('chat.image')).toHaveLength(1);
+  });
+
+  it('fetches it again when the same conversation opens in another tab', async () => {
+    fake.answer('chat.image', () => ({ mediaType: 'image/jpeg', data: btoa('jpeg') }));
+    log.add('user-1', {
+      ...(userBody('from the record') as object),
+      images: [{ id: 'record-img', mediaType: 'image/jpeg', bytes: 4 }],
+    } as ItemBody);
+    const isShown = () =>
+      vi.waitFor(() => expect(chat()?.items[0]).toMatchObject({ images: ['blob:image/jpeg:4'] }));
+    fake.watch.push('opened', log.opened());
+    await isShown();
+    forgetChat(tabId);
+    releaseChatHost(tabId);
+    useTerminalStore.getState().closeTab(tabId);
+    tabId = useTerminalStore.getState().openTab(6, 'claude', '/work', { chat: true });
+    await startDaemonTab(tabId, fake as never, freshHost('h2', INSTANCE), {});
+    fake.watch.push('opened', log.opened());
+    await isShown();
+    expect(fake.sent('chat.image')).toHaveLength(2);
+  });
+
+  it('fetches one that did not come again after a while', async () => {
+    let isUp = false;
+    fake.answer('chat.image', () => {
+      if (!isUp) throw new DaemonError({ code: 'instance_not_running', message: 'starting' });
+      return { mediaType: 'image/jpeg', data: btoa('jpeg') };
+    });
+    log.add('user-1', {
+      ...(userBody('from the record') as object),
+      images: [{ id: 'late-img', mediaType: 'image/jpeg', bytes: 4 }],
+    } as ItemBody);
+    vi.useFakeTimers();
+    try {
+      fake.watch.push('opened', log.opened());
+      await vi.advanceTimersByTimeAsync(100);
+      expect(fake.sent('chat.image')).toHaveLength(1);
+      isUp = true;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fake.sent('chat.image')).toHaveLength(2);
+      expect(chat()?.items[0]).toMatchObject({ images: ['blob:image/jpeg:4'] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('brings a queued message’s pictures back to the box when it is taken back', async () => {
@@ -167,6 +222,30 @@ describe('pictures', () => {
     await vi.waitFor(() => expect(readDraft(tabId).images).toHaveLength(1));
     expect(readDraft(tabId)).toMatchObject({ text: 'look' });
     expect(readDraft(tabId).images[0]?.file.size).toBe(6);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('says how many pictures of a queued message did not come back with its words', async () => {
+    const images = ['a-img', 'b-img'].map((id) => ({
+      id,
+      mediaType: 'image/png' as const,
+      bytes: 6,
+      thumbnail: 'AAAA',
+    }));
+    fake
+      .answer('chat.image', (params) => {
+        if ((params as { image: string }).image === 'b-img') throw new Error('gone');
+        return { mediaType: 'image/png', data: btoa('queued') };
+      })
+      .answer('chat.command', () => ({ outcome: 'withdrawn', text: 'look', images }));
+    log.queue = [{ id: 'q1', key: 'send-1', text: 'look', images, isFailed: false }];
+    fake.watch.push('opened', log.opened());
+    expect(takeBack(tabId, 'q1')).toBe(true);
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: i18n.t('chat.queue.imagesLost', { count: 1 }) }),
+    );
+    expect(readDraft(tabId)).toMatchObject({ text: 'look', images: [{ ext: 'png' }] });
   });
 });
 

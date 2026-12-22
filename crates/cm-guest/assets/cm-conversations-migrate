@@ -36,6 +36,9 @@ MAX_FILES = 200000
 MAX_OPEN_FOLDERS = 64
 # Files remembered as different from the view's.
 MAX_KEPT = 200
+# Of what tells a record cut in two from two versions of one. What was taken for two versions by
+# older rules is looked at once more.
+RULES = 2
 # The names in the report; Claude Manager reads 64 KiB of it.
 MAX_NAMES_BYTES = 24 * 1024
 # What the first pass spends on conversations nobody is using, when it gives up on one that takes
@@ -308,11 +311,17 @@ class Rest:
                 target.write(b'\n')
             for line in lines:
                 target.write(read_at(source, line.end - line.start, line.start) + b'\n')
+        before, added = len(self.lines), [line.digest for line in lines]
         self.read_on(last_line_end(self.descriptor, os.fstat(self.descriptor).st_size))
-        behind = self.places.get(lines[0].digest)
-        if not behind:
-            raise OSError('what was added cannot be read')
-        return behind - 1
+        # By all of them, as a line may say the same as another one of them.
+        found = [line.digest for line in self.lines[before:]]
+        for place in range(len(found) - len(added) + 1):
+            if found[place : place + len(added)] == added:
+                return before + place
+        # Unless somebody wrote in between.
+        if added[0] in found:
+            return before + found.index(added[0])
+        raise OSError('what was added cannot be read')
 
 
 def join(ours, theirs, is_in_use, is_live, open_target):
@@ -328,11 +337,13 @@ def join(ours, theirs, is_in_use, is_live, open_target):
     # A line the view has in other words was changed there, and stays as the view says it.
     if not missing or (len(missing) < len(lacking) and not is_in_use):
         return not lacking
-    # Where they belong: behind all that was there before the last of them.
+    # Where they belong: behind all that was there before the last of them. A line without an id
+    # does not tell: Claude Code ends every turn with the same few.
     place = 0
     for line in ours.lines:
-        names = (line.digest, line.id, *line.follows)
-        place = max(place, *(theirs.places.get(name, 0) for name in names))
+        if line.id:
+            names = (line.id, *line.follows)
+            place = max(place, *(theirs.places.get(name, 0) for name in names))
         if line is missing[-1]:
             break
     own = {line.id for line in missing if line.id}
@@ -547,7 +558,7 @@ class Marker:
     def __init__(self, path):
         self.path, self.next = path, path + '.new'
         self.since, self.known, self.counted, self.kept = None, None, None, []
-        self.is_brought, self.is_in_doubt = False, False
+        self.is_brought, self.is_in_doubt, self.again = False, False, frozenset()
         try:
             status = os.stat(path)
         except FileNotFoundError:
@@ -563,6 +574,8 @@ class Marker:
         self.kept = names_in(state.get('kept'))
         if 'known' in state:
             self.known = set(names_in(state['known']))
+            if state.get('rules') != RULES:
+                self.again, self.is_in_doubt = frozenset(self.kept), True
             return
         # It did not say which files were different.
         self.is_in_doubt = bool(state.get('diverged'))
@@ -582,15 +595,17 @@ class Marker:
 
     def sort_out(self, files, ids):
         """The files to settle, and those of which an older version's marker only says that they
-        did not change since."""
+        did not change since, or what older rules made of them."""
         if self.since is None or (self.known is None and not self.fits(files)):
             return list(files), []
-        if self.known is not None:
-            return [file for file in files if file.key not in self.known or file.belongs_to(ids)], []
         wanted, unsure = [], []
         for file in files:
-            is_wanted = file.time >= self.since or file.belongs_to(ids)
-            (wanted if is_wanted else unsure).append(file)
+            is_old = self.known is None
+            is_new = file.time >= self.since if is_old else file.key not in self.known
+            if is_new or file.belongs_to(ids):
+                wanted.append(file)
+            elif is_old or (file.name in self.again and file.is_record()):
+                unsure.append(file)
         return wanted, unsure
 
     def begin(self):
@@ -742,7 +757,7 @@ def after(disk, view, marker, ids, earlier):
     }
     behind = set(left)
     known = [file.key for file in files if file.name not in behind]
-    marker.finish({**summary, 'kept': kept[:MAX_KEPT], 'known': known})
+    marker.finish({**summary, 'kept': kept[:MAX_KEPT], 'known': known, 'rules': RULES})
     return {**summary, 'kept': shortened(kept), 'left': shortened(left)}
 
 

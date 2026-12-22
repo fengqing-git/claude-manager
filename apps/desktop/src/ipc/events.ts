@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { applyCrewEvent, invalidateCrew } from './crewEvents';
+import { type DiskMoveMap, forgetDiskMove, readDiskMove } from './diskMoves';
 import { forgetProxyReport } from './proxyChecks';
 import { queryKeys } from './queryKeys';
 import { readTraffic, type TrafficReading } from './traffic';
@@ -158,6 +159,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
         (data.desktopWanted ?? []).reduce<InstanceId[]>(applyChromeWant, []),
       );
       client.setQueryData<ProgressMap>(queryKeys.progress, {});
+      client.setQueryData<DiskMoveMap>(queryKeys.diskMoves, {});
       // A delivery still under way reports again; one that ended while disconnected must not linger.
       client.setQueryData<DeliveryMap>(queryKeys.deliveries, {});
       client.setQueriesData<TrafficReading | null>({ queryKey: queryKeys.trafficRoot }, null);
@@ -172,6 +174,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       void client.invalidateQueries({ queryKey: queryKeys.conversationLabelsRoot });
       void client.invalidateQueries({ queryKey: queryKeys.sharePages });
       void client.invalidateQueries({ queryKey: queryKeys.claudeModelsRoot });
+      void client.invalidateQueries({ queryKey: queryKeys.diskLocations });
       invalidateCrew(client);
       return;
     }
@@ -196,6 +199,9 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.setQueryData<EngineOffer[]>(queryKeys.engineOffers, (offers) =>
         offers?.filter((offer) => offer.instance !== event.data.id),
       );
+      client.setQueryData<DiskMoveMap>(queryKeys.diskMoves, (map) =>
+        forgetDiskMove(map, event.data.id),
+      );
       return;
     case 'instance.status': {
       const { instance, status } = event.data;
@@ -217,8 +223,30 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
           return rest;
         });
       }
+      if (status.state.kind !== 'moving') {
+        client.setQueryData<DiskMoveMap>(queryKeys.diskMoves, (map) =>
+          forgetDiskMove(map, instance),
+        );
+      }
       return;
     }
+    case 'instance.moveDisk.progress':
+      client.setQueryData<DiskMoveMap>(queryKeys.diskMoves, (map) =>
+        readDiskMove(map, event.data, performance.now()),
+      );
+      return;
+    case 'instance.moveDisk.ended':
+      // The outcome itself becomes a toast in useDiskMoveToasts, or shows in its sheet.
+      client.setQueryData<DiskMoveMap>(queryKeys.diskMoves, (map) =>
+        forgetDiskMove(map, event.data.instance),
+      );
+      void client.invalidateQueries({ queryKey: queryKeys.diskUsage });
+      return;
+    case 'diskLocation.changed':
+      // The whole list: an answer still on its way must not put an older one back.
+      void client.cancelQueries({ queryKey: queryKeys.diskLocations }, { revert: false });
+      client.setQueryData(queryKeys.diskLocations, event.data);
+      return;
     case 'instance.progress':
       client.setQueryData<ProgressMap>(queryKeys.progress, (map) => ({
         ...map,

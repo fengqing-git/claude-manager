@@ -57,7 +57,8 @@ async function follow(): Promise<void> {
         const { account, status } = event.payload;
         const before = known.get(account);
         const state = status.state;
-        if (before === undefined || before.state === state.tag) {
+        // While its disk is moved an account is as it was: what it does next is compared with that.
+        if (before === undefined || before.state === state.tag || state.tag === "moving") {
           break;
         }
         before.state = state.tag;

@@ -599,10 +599,7 @@ pub(super) fn answer(
                 ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
             }
         }
-        Script::BrowserUpdate if os.chromes_running > 0 => Reply {
-            delay: STEP_DELAY,
-            ..Reply::ok("cm-desktop-phase network\ncm-desktop-pending\n")
-        },
+        // Installs with Chrome open as well.
         Script::BrowserUpdate => {
             os.is_chrome_update_due = false;
             Reply {

@@ -407,7 +407,7 @@ interface VoiceAccess {
 - 頁面的語言與外觀由網址帶入：`capsule.html?lang=<zh-TW|zh-CN|ja|en>&theme=<light|dark>`，是 App 目前的介面語言與外觀；省略 `lang` 時依系統語言，省略 `theme` 時依視窗外觀。兩者改變時，殼以新網址重新載入膠囊。
 - 頁面依 `phase` 與 `text` 決定畫法：`failed` 而且 `text` 有值時是卡片（全文、「複製」、「關閉」），沒有全文時是小膠囊。小膠囊在 `done` 約 0.65 秒、`cancelled` 約 0.25 秒、沒有全文的 `failed` 約 2 秒後開始淡出，殼收起視窗前已經消失。
 - 外觀（`src/capsule/aura/`）：一個 WebGL 片段著色器畫整個視窗——玻璃本體、沿著邊緣流動的虹彩光（琥珀、玫瑰、紫、藍、青，依沿邊長度均勻分布）、本體外的柔和光暈、左邊的光球與錄音時的三條聲波，文字仍是 HTML，並裁在著色器畫的本體形狀內。各階段的顏色、亮度、位置都是彈簧，跟著音量（`level`）與階段平滑變化：錄音時光暈隨聲音膨脹、聲波擺動，大聲時有細小光點升起；辨識中是繞邊緣的一道光；潤色中是斜掃過玻璃的光帶與「潤色中」字上的流光；完成時收成薄荷綠、閃一下後淡出；失敗偏紅、4 秒後靜止；取消時褪成灰色。每一段從光球長出本體，換階段時本體變形、文字交叉淡入淡出。沒有 WebGL 時畫一般的厚玻璃膠囊。
-- 只在畫面上時才畫：殼在視窗出現與收起時執行 `window.__cmCapsuleShown = true|false; window.dispatchEvent(new CustomEvent("cm-capsule-shown", {detail: …}))`（頁面載入完成後再說一次）；藏起來時不跑任何畫面更新。錄音與處理中跟著螢幕更新率畫，到靜止（卡片）或淡出完就停；「減少動態」時不跑動畫迴圈，只在狀態改變時畫一張靜態的。
+- 只在畫面上時才畫：殼在視窗出現與收起時執行 `window.__cmCapsuleShown = true|false; window.dispatchEvent(new CustomEvent("cm-capsule-shown", {detail: …}))`（頁面載入完成後再說一次）；藏起來時不跑任何畫面更新，「潤色中」字上的流光也停住（`src/capsule/capsuleSight.ts`；Windows 上視窗藏起來時頁面自己不會變成 hidden，所以要聽殼說的）。錄音與處理中跟著螢幕更新率畫，到靜止（卡片）或淡出完就停；「減少動態」時不跑動畫迴圈，只在狀態改變時畫一張靜態的。
 - 只在目標是其他 App（`target: "app"`）且 `showCapsule` 開著時出現；目標是 App 自己的輸入框時由輸入框自己顯示狀態。
 - 啟用語音輸入時殼就先建好、隱藏著（macOS 建立 WebView 時會請系統把 App 叫到前面；在使用者按快捷鍵的當下才建會搶走目標 App 的焦點），關閉語音輸入時關掉。
 - **沒有任何 capability**：膠囊頁面不能呼叫任何指令，也不能 `listen`（Tauri 的 `listen` 本身就要 `core:event:allow-listen`）。

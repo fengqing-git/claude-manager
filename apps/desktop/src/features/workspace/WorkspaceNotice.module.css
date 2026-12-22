@@ -19,11 +19,20 @@
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-danger) 22%, transparent);
 }
 
+.notice[data-tone="warn"] {
+  background: var(--color-tint-warn);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-warn) 25%, transparent);
+}
+
 .icon {
   display: inline-flex;
   flex: none;
   margin-inline-end: -4px;
   color: var(--color-danger);
+}
+
+.notice[data-tone="warn"] .icon {
+  color: var(--color-warn);
 }
 
 .icon svg:global(.lucide) {

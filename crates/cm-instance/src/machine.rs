@@ -1,5 +1,6 @@
 //! The handles of one running VM, and the task that watches it.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -54,6 +55,7 @@ pub(crate) struct MachineParts {
     pub auth: GuestAuth,
     pub user: UserRecord,
     pub applied: ShareSet,
+    pub hidden: Vec<PathBuf>,
     /// What was said about the folders the launch left out.
     pub refusals: Vec<String>,
     pub tasks: CancellationToken,
@@ -77,6 +79,8 @@ pub(crate) struct Machine {
     run: watch::Receiver<VmRun>,
     /// What the helper currently exposes.
     applied: Mutex<ShareSet>,
+    /// The folders this boot hides inside the shared ones (`VmSpec::hidden`).
+    pub hidden: Vec<PathBuf>,
     /// What the last update of the shared folders did with the conversation view, and how moving
     /// conversations into it goes; only `conversation_move` changes it.
     pub view: watch::Sender<View>,
@@ -119,6 +123,7 @@ impl Machine {
             user: parts.user,
             run,
             applied: Mutex::new(parts.applied),
+            hidden: parts.hidden,
             view: watch::Sender::new(View::new()),
             missing: Mutex::default(),
             refusals: Mutex::new(parts.refusals),
@@ -153,6 +158,11 @@ impl Machine {
             .as_ref()
             .filter(|client| !client.is_closed())
             .cloned()
+    }
+
+    /// Whether the SSH connection has been up during this boot; it may have dropped since.
+    pub(crate) fn has_connected(&self) -> bool {
+        self.client.lock().is_some()
     }
 
     pub(crate) fn set_client(&self, client: GuestClient) {

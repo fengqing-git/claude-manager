@@ -49,7 +49,7 @@ pub(crate) use fit::{DEFAULT_SIZE, SizeOwner};
 pub(crate) use host::Host;
 pub(crate) use images::{Kind as ImageKind, StoredImage};
 pub(crate) use limits::clamp as clamp_size;
-pub(crate) use opening::{HeldStart, MOUNT_WAIT, Owned, start, start_owned};
+pub(crate) use opening::{HeldStart, MOUNT_WAIT, NOT_MOUNTED, Owned, start, start_owned};
 pub(crate) use phones::PhoneSeat;
 pub(crate) use registry::{ChatHosts, HostWork};
 pub(crate) use roles::BridgeFile;

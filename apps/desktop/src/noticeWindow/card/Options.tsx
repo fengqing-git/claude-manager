@@ -4,6 +4,7 @@ import type { DeskNoticeQuestion } from '@/ipc/types';
 import { plainLine, plainParagraphs } from '@/lib/plainText';
 import { MOST_TEXT } from '../words/say';
 import styles from './Options.module.css';
+import { isShort } from './short';
 
 /** The daemon has a longer one answered in the app. */
 const MOST_LABEL = 200;
@@ -50,7 +51,11 @@ export function Options({ question, picked, isDecided, isDisabled, onPick }: Opt
               </span>
               <span className={styles.words}>
                 <span className={styles.label}>{plainLine(option.label, MOST_LABEL)}</span>
-                {detail !== '' && <span className={styles.detail}>{detail}</span>}
+                {detail !== '' && (
+                  <span className={styles.detail} data-short={isShort(detail) || undefined}>
+                    {detail}
+                  </span>
+                )}
               </span>
               {option.isRecommended && (
                 <span className={styles.recommended}>{t('notices.recommended')}</span>

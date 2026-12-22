@@ -132,6 +132,7 @@ pub(super) async fn copy(
             operation: "starting the isolated export worker",
             timeout: START_LIMIT,
         })?;
+        vm.shares.admit_guest();
         let layout = vm.shares.guest_mounts();
         at(
             "mount-shares",

@@ -79,13 +79,16 @@ export interface SidebarKeys {
   isOverlay: boolean;
   onMenu(request: MenuRequest): void;
   onRowMenu(node: ConversationNode | ShellNode, point: MenuPoint): void;
+  /** Opens the row, as a click on it would. */
+  onPick(key: string): void;
   moveProject(key: string, by: number): void;
   close(): void;
 }
 
 /**
  * The list's own keys, before the tree's: ⌘F to the search, the menu key and Shift+F10 for a
- * row's menu, ⌥↑ ⌥↓ to move a project, and Escape to put a floating list away.
+ * row's menu, Return to open a conversation (the tree itself takes only Space once one is on
+ * screen), ⌥↑ ⌥↓ to move a project, and Escape to put a floating list away.
  */
 export function sidebarKeyHandler(keys: SidebarKeys) {
   return (event: KeyboardEvent<HTMLElement>) => {
@@ -113,6 +116,14 @@ export function sidebarKeyHandler(keys: SidebarKeys) {
       if (project) keys.onMenu({ kind: 'project', project, ...point });
       const node = keys.tree.byKey.get(key);
       if (node && !isTaskRow(node)) keys.onRowMenu(node, point);
+      return;
+    }
+    const hasModifier = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+    const isOnRow = event.target === row && key !== null && keys.tree.byKey.has(key);
+    if (event.key === 'Enter' && !hasModifier && isOnRow) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) keys.onPick(key);
       return;
     }
     const isMove = event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown');

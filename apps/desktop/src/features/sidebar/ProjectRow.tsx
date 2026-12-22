@@ -17,6 +17,8 @@ export interface ProjectRowProps {
   project: ProjectGroup;
   name: ProjectName;
   isThisComputer: boolean;
+  /** New conversations open here until another folder is chosen. */
+  isCurrentFolder: boolean;
   isOpen: boolean;
   isFirst: boolean;
   /** Its conversations, folded away or not. */
@@ -36,14 +38,16 @@ export interface ProjectRowProps {
 
 /**
  * A project folder and the conversations started in it. Its folder turns into the chevron that
- * folds it while the pointer or keyboard is on it; ＋ starts a new conversation there. Dragging
- * the row moves the project up or down the list.
+ * folds it while the pointer or keyboard is on it; ＋ starts a new conversation there. The one new
+ * conversations open in by themselves has its folder in the account's color. Dragging the row
+ * moves the project up or down the list.
  */
 export function ProjectRow({
   id,
   project,
   name,
   isThisComputer,
+  isCurrentFolder,
   isOpen,
   isFirst,
   count,
@@ -69,12 +73,14 @@ export function ProjectRow({
   ) : (
     <Folder className={own.folder} />
   );
-  const where = project.isLinuxOnly
+  const path = project.isLinuxOnly
     ? t('sidebar.project.linuxOnly', { path: project.path })
     : tildePath(project.path);
+  const where = isCurrentFolder ? `${path}\n${t('sidebar.project.currentHint')}` : path;
   const label = [
     title,
     name.hint && !isThisComputer ? name.hint : null,
+    isCurrentFolder ? t('sidebar.project.current') : null,
     t('sidebar.project.count', { count }),
     project.isLinuxOnly ? t('sidebar.project.linuxOnlyShort') : null,
   ]
@@ -90,6 +96,7 @@ export function ProjectRow({
       data-open={isOpen || undefined}
       data-first={isFirst || undefined}
       data-holds-current={holdsCurrent || undefined}
+      data-current-folder={isCurrentFolder || undefined}
       aria-label={label}
       style={{ '--hue': `var(--hue-${color})`, '--stagger': stagger } as CSSProperties}
       onPointerDown={onDragStart}

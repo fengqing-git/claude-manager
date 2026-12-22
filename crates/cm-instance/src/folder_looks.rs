@@ -205,6 +205,7 @@ fn copy(rejection: &Rejection) -> Rejection {
         }),
         Rejection::NoLinuxPath => Rejection::NoLinuxPath,
         Rejection::Protected => Rejection::Protected,
+        Rejection::NeedsRestart => Rejection::NeedsRestart,
         Rejection::CoversLinux(path) => Rejection::CoversLinux(path.clone()),
         Rejection::Changed => Rejection::Changed,
         Rejection::Replaced => Rejection::Replaced,

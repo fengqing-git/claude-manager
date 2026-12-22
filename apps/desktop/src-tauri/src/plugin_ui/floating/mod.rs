@@ -173,9 +173,19 @@ impl FloatingWindows {
         self.lock().is_empty()
     }
 
-    /// Where they are on screen, or come back to.
-    pub(crate) fn frames(&self) -> Vec<Rect> {
-        let open = self.lock();
+    /// Where they are on screen, or come back to. The person may have dragged one since: those
+    /// that are `made`, by label, are looked for again.
+    pub(crate) fn frames<W>(
+        &self,
+        made: &HashMap<String, W>,
+        frame_of: impl Fn(&W) -> Option<Rect>,
+    ) -> Vec<Rect> {
+        let mut open = self.lock();
+        for open in open.iter_mut() {
+            if let Some(frame) = made.get(&open.label).and_then(&frame_of) {
+                open.stage.found_at(frame);
+            }
+        }
         let spots = open.iter().filter_map(|open| open.stage.spot());
         spots.map(|spot| spot.frame).collect()
     }
@@ -600,6 +610,29 @@ mod tests {
         pile.arrange(&windows, ASKING);
         pile.arrange(&windows, OPERATED);
         assert_eq!(pile.0, appeared, "back with the bar");
+    }
+
+    #[test]
+    fn one_that_was_dragged_is_where_it_was_put_down() {
+        let windows = FloatingWindows::default();
+        windows.take(vec![window("storm", FIRST)]);
+        let storm = label("storm", FIRST);
+        let made = HashMap::from([(storm.clone(), storm.clone())]);
+        let screens = mac_screens();
+        assert!(windows.frames(&made, |_| None).is_empty(), "not on screen");
+        assert!(windows.painted(&storm));
+        windows.steps(made.clone(), |_| None, QUIET, &screens, screens.first());
+        let corner = windows.frames(&made, |_| None);
+        assert_eq!(corner.len(), 1);
+
+        let aside = Rect {
+            x: corner[0].x - 300.0,
+            ..corner[0]
+        };
+        assert_eq!(windows.frames(&made, |_| Some(aside)), [aside]);
+        // Nobody looks while it is dragged on: it is where it was last.
+        let nothing: HashMap<String, String> = HashMap::new();
+        assert_eq!(windows.frames(&nothing, |_| None), [aside]);
     }
 
     #[test]

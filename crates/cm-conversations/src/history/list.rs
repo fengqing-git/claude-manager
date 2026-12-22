@@ -20,7 +20,7 @@ use jiff::Timestamp;
 
 use super::error::HistoryError;
 use super::storage::Storage;
-use crate::transcript::{HEAD_SCAN, Transcript, TranscriptScan, one_line};
+use crate::transcript::{HEAD_SCAN, MAX_RECORD, Transcript, TranscriptScan, head_record, one_line};
 use crate::{Judge, MAX_TITLE, Rules, person_prompt, transcript_cwd};
 
 const PREFIX: &str = "l1";
@@ -271,12 +271,16 @@ fn title_of(transcript: &Transcript, storage: &Storage) -> String {
 fn first_prompt(storage: &Storage) -> Option<String> {
     use std::io::{BufRead, BufReader, Read};
     let file = storage.transcript().ok()?;
-    let reader = BufReader::new(file.take(HEAD_SCAN));
-    reader
-        .split(b'\n')
-        .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(&line).ok())
-        .find_map(|record| person_prompt(&record))
+    let mut lines = BufReader::new(file.take(HEAD_SCAN + MAX_RECORD)).split(b'\n');
+    let mut read = 0;
+    while read < HEAD_SCAN {
+        let line = lines.next()?.ok()?;
+        read += line.len() as u64 + 1;
+        if let Some(prompt) = person_prompt(&head_record(&line)) {
+            return Some(prompt);
+        }
+    }
+    None
 }
 
 /// The working directory the folder's newest transcripts name, for one that names none.

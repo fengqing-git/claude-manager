@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select, SelectItem } from '@/ui/Select';
 import styles from './MainPanel.module.css';
+import type { EditorPanel } from './MemberEditor';
 
 // No model and no effort is called so.
 const DEFAULT = ':default';
@@ -12,18 +13,21 @@ export function ChoiceRow({
   value,
   onChange,
   onOpenChange,
+  opens,
   children,
 }: {
   label: string;
   value: string | undefined;
   onChange: (value: string | undefined) => void;
   onOpenChange?: (isOpen: boolean) => void;
+  /** The panel one of its choices leads to. */
+  opens?: EditorPanel;
   /** What there is besides 「預設」. */
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-opens={opens}>
       <span className={styles.rowLabel} aria-hidden="true">
         {label}
       </span>

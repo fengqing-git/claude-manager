@@ -1,7 +1,7 @@
 // A tab whose conversation ended, started again: what the daemon kept of it is taken up from the
 // host it ran in, which ends after that.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
+import { chatHostOf, holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
 import { resetHostRecords } from '@/features/terminal/hostRecord';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { DaemonError } from '@/ipc/errors';
@@ -153,6 +153,24 @@ describe('a tab in which something was said', () => {
     expect(starts()).toEqual([expect.objectContaining({ host: 'h-1', resume: TAKEN_UP })]);
     await expect.poll(order).toEqual(['start', 'end h-old']);
   });
+});
+
+it('joins its conversation where it runs now, though no host can be made any more', async () => {
+  const { terminal } = ENDING;
+  const elsewhere = {
+    ...ENDING,
+    id: 'h-other',
+    terminal: { ...terminal, state: { kind: 'running' } },
+  };
+  hosts = [ENDED, elsewhere as ChatHost];
+  fake.answer('chatHost.create', () => {
+    throw new DaemonError({ code: 'chat_limit_reached', message: 'full' });
+  });
+  open({ resume: SESSION }, ENDED);
+  await restartTab(tab(), target(), PROGRAM);
+  expect(chatHostOf(tabId)?.id).toBe('h-other');
+  expect(tab().phase).not.toBe('failed');
+  await expect.poll(order).toEqual(['end h-old']);
 });
 
 it('keeps the host it ran in for the next try when the start is refused', async () => {

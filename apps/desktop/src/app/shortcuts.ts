@@ -60,6 +60,13 @@ export function tabShortcut(position: number): Shortcut {
   return shortcut(`⌘${position}`, `Ctrl+${position}`);
 }
 
+/** Held down, these act once: again would close or open one conversation after another. */
+const ONCE: ReadonlySet<Shortcut> = new Set([
+  SHORTCUTS.claudeTab,
+  SHORTCUTS.shellTab,
+  SHORTCUTS.closeTab,
+]);
+
 export function matchesShortcut(event: KeyEventLike, shortcut: Shortcut): boolean {
   const chord = platformChord(shortcut);
   return chord !== null && matchesChord(event, chord);
@@ -129,7 +136,7 @@ function handleKeyDown(event: KeyboardEvent): void {
     for (const binding of layers[index]?.bindings() ?? []) {
       if (matchesShortcut(event, binding.shortcut)) {
         event.preventDefault();
-        binding.run();
+        if (!event.repeat || !ONCE.has(binding.shortcut)) binding.run();
         return;
       }
     }

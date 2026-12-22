@@ -17,6 +17,7 @@ use crate::chat::{ChatChange, Glance};
 use crate::desk_notices::NoticeWindow;
 use crate::desk_notices::card::Owner;
 use crate::desk_notices::chats::{self, InTerminal, card_id, source_of};
+use crate::desk_notices::stack::Gone;
 use crate::remote::list::names::Renamed;
 use crate::remote::push::policy::{Happened, Policy, needs};
 
@@ -271,10 +272,10 @@ impl<S: Source> Follower<S> {
                 glance
                     .answered
                     .iter()
-                    .map(|card| card_id(&chat, card))
+                    .map(|(card, refusal)| (card_id(&chat, card), *refusal))
                     .collect(),
             ),
-            None => (Vec::new(), HashSet::new()),
+            None => (Vec::new(), HashMap::new()),
         };
         let ended = end.and_then(|(end, at)| {
             let state = glance.as_ref().map(|glance| glance.status.state);
@@ -303,12 +304,12 @@ impl<S: Source> Follower<S> {
         let owner = Owner::Chat(session.clone());
         if ended.is_some() || !cards.is_empty() || self.window.has(&owner) {
             self.window.change(|stack, at| {
-                let why = |id: &str| {
-                    if answered.contains(id) {
-                        DeskNoticeEnd::Answered
-                    } else {
-                        DeskNoticeEnd::Over
-                    }
+                let why = |id: &str| match answered.get(id) {
+                    Some(refusal) => Gone {
+                        why: DeskNoticeEnd::Answered,
+                        refusal: *refusal,
+                    },
+                    None => DeskNoticeEnd::Over.into(),
                 };
                 stack.set(&owner, cards, why, at.now);
                 if let Some(card) = ended {

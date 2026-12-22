@@ -92,6 +92,8 @@ pub(super) enum ArchiveError {
     Platform,
     #[error("the archive output file already exists")]
     Exists,
+    #[error("an archive cannot be saved in a folder that holds accounts' Linux disks")]
+    AmongDisks,
     #[error("the account already exists or an import is incomplete")]
     Conflict,
     #[error("account archive operation was cancelled")]
@@ -214,6 +216,7 @@ impl From<ArchiveError> for ApiError {
         if !matches!(
             error,
             ArchiveError::Exists
+                | ArchiveError::AmongDisks
                 | ArchiveError::Password
                 | ArchiveError::Cancelled
                 | ArchiveError::CopyRestricted
@@ -244,6 +247,10 @@ impl From<ArchiveError> for ApiError {
             }
             ArchiveError::SourceChanged(reason) => return changed(reason),
             ArchiveError::Exists => ErrorCode::BackupFileExists,
+            ArchiveError::AmongDisks => {
+                return ApiError::new(ErrorCode::FolderAccessDenied, message)
+                    .with_param("reason", "archive_destination");
+            }
             ArchiveError::Password => ErrorCode::BackupWrongPassword,
             ArchiveError::Platform => ErrorCode::AccountArchiveUnsupported,
             ArchiveError::Conflict => ErrorCode::AccountArchiveConflict,

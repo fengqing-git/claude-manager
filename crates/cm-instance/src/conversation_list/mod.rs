@@ -16,7 +16,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use cm_conversations::{Launch, MAX_CWD, MAX_TITLE, MAX_TITLE_SCAN, Titles, Transcript, one_line};
+use cm_conversations::{
+    Launch, MAX_CWD, MAX_TITLE, MAX_TITLE_SCAN, Titles, Transcript, command_title, one_line,
+    prompt_title,
+};
 use cm_guest::RunOpts;
 use serde::Deserialize;
 
@@ -134,6 +137,8 @@ struct Line {
     cwd: Option<String>,
     created_at: Option<String>,
     prompt: Option<String>,
+    /// With no `prompt`, the command Claude answered, as Claude Code wrote it down.
+    command: Option<String>,
     custom_title: Option<String>,
     ai_title: Option<String>,
     summary: Option<String>,
@@ -194,6 +199,7 @@ fn listed(line: Line) -> Option<ListedTranscript> {
             .map(|title| one_line(&title, MAX_TITLE))
             .filter(|title| !title.is_empty())
     };
+    let head = |text: String| text.chars().take(MAX_TITLE_SCAN).collect::<String>();
     let transcript = Transcript {
         cwd: line
             .cwd
@@ -201,10 +207,10 @@ fn listed(line: Line) -> Option<ListedTranscript> {
         created_at: line
             .created_at
             .filter(|at| !at.is_empty() && at.len() <= MAX_TIMESTAMP),
-        prompt: line.prompt.map(|prompt| {
-            let head: String = prompt.chars().take(MAX_TITLE_SCAN).collect();
-            cm_conversations::prompt_title(&head)
-        }),
+        prompt: match (line.prompt, line.command) {
+            (Some(prompt), _) => Some(prompt_title(&head(prompt))),
+            (None, command) => command.and_then(|command| command_title(&head(command))),
+        },
         titles: Titles {
             custom: title(line.custom_title),
             ai: title(line.ai_title),

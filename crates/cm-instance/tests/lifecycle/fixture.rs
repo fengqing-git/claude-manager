@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_instance::testing::{FakeHypervisor, fake_image};
+use cm_instance::testing::{FakeHypervisor, FakeVm, fake_image};
 use cm_instance::{
     DataPaths, Deps, HostAccount, InstanceEvent, InstanceRuntime, InstanceSpec, InstanceState,
     ProxyConfig, Resources, SessionCommand, SessionEvent, SessionHandle, SessionRequest,
@@ -76,6 +76,8 @@ impl Fixture {
             session_sharing: SessionSharing::Off,
             idle_minutes: 0,
             protected_paths: Vec::new(),
+            disk_roots: Vec::new(),
+            disk_location: None,
         };
         configure(&mut spec);
         let deps = Deps {
@@ -140,6 +142,20 @@ impl Fixture {
 
     pub fn state(&self) -> InstanceState {
         self.runtime.state().borrow().clone()
+    }
+
+    /// The first VM, after its Linux had the time to show its host key more than once.
+    pub async fn first_vm_after_some_tries(&self) -> Arc<FakeVm> {
+        let launched = async {
+            while self.hypervisor.launches() == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(WAIT, launched)
+            .await
+            .expect("a VM was launched in time");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        self.hypervisor.last_vm()
     }
 
     /// The Linux user's home, as the account record keeps it.

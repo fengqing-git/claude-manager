@@ -21,6 +21,7 @@ import { CompanyAnnouncement } from './org/CompanyAnnouncement';
 import { PlanCard } from './PlanCard';
 import { PluginChatNote } from './PluginChatNote';
 import { StatusLine } from './StatusLine';
+import { EarlierCut, EarlierRow } from './transcript/EarlierRow';
 import {
   arrivedBelow,
   contentTop,
@@ -31,9 +32,13 @@ import {
 } from './transcript/followGlide';
 import { HoldFollowingContext } from './transcript/holdFollowing';
 import { useKeptRows, useKeptSegments } from './transcript/keptRows';
+import { hasOpened, type Press, pressOf } from './transcript/openedByHand';
+import { onOwnSend } from './transcript/ownSend';
+import { firstShown, keepPlace, keptPlace } from './transcript/readingPlace';
 import { openingPromptId, type Row, rowIndexOf } from './transcript/rows';
 import { DrawnRow, type RowContext, TurnView } from './transcript/TurnView';
 import { useMessageLinks } from './useMessageLinks';
+import { type PastProblem, pastOf } from './viewer/chatViewer';
 import { showEarlier } from './viewer/daemonWatch';
 
 export {
@@ -46,7 +51,7 @@ export {
 
 const NO_ITEMS: readonly ChatItem[] = [];
 
-/** How close to the end still counts as following along. */
+/** Scrolled back down to this close, it follows again; further away, the way back shows. */
 const FOLLOW_SLOP_PX = 48;
 /** A scroll this soon after the wheel, a key or the pointer in the view is the person's. */
 const HAND_MS = 400;
@@ -76,8 +81,12 @@ export interface TranscriptFrameProps {
   /** More rows come before the first one held: once every held row is drawn, asks for them. */
   hasEarlier?: boolean;
   onEarlier?: () => void;
-  /** Said above the way to earlier rows when the last ask for them failed. */
-  earlierNote?: string;
+  /** They are on their way. */
+  isLoadingEarlier?: boolean;
+  /** What kept them away when they were last asked for. */
+  earlierProblem?: PastProblem | null;
+  /** There are more than can be held: they cannot be asked for, and are not the beginning. */
+  isCut?: boolean;
   /** A small panel inside a card: closer margins, and only as tall as what it holds. */
   isCompact?: boolean;
   /** What the log is called; the conversation's name by default. */
@@ -89,6 +98,11 @@ interface EarlierAnchor {
   first: string | undefined;
   item: string;
   top: number;
+}
+
+function isNearEnd(element: HTMLElement | null): boolean {
+  if (!element) return true;
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_SLOP_PX;
 }
 
 function itemElement(log: HTMLElement | null, item: string): Element | null {
@@ -114,7 +128,9 @@ export function TranscriptFrame({
   renderRow,
   hasEarlier = false,
   onEarlier,
-  earlierNote,
+  isLoadingEarlier = false,
+  earlierProblem = null,
+  isCut = false,
   isCompact = false,
   label,
 }: TranscriptFrameProps) {
@@ -122,12 +138,16 @@ export function TranscriptFrame({
   const host = useHost();
   const scroller = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
-  const isFollowing = useRef(true);
+  // Back on screen, it opens where the person was reading; null for its end.
+  const [place] = useState(() => keptPlace(tabId, rows));
+  const isFollowing = useRef(place === null);
   const isHeld = useRef(false);
   const heightBeforeEarlier = useRef<number | null>(null);
   const earlierAnchor = useRef<EarlierAnchor | null>(null);
   const [showsJump, setShowsJump] = useState(false);
-  const [rowLimit, setRowLimit] = useState(ROW_WINDOW);
+  const [rowLimit, setRowLimit] = useState(place?.rowLimit ?? ROW_WINDOW);
+  const latestLimit = useRef(rowLimit);
+  latestLimit.current = rowLimit;
 
   const find = useTranscriptFind(tabId, rows, scroller);
   const revealed = find?.revealed ?? null;
@@ -142,7 +162,8 @@ export function TranscriptFrame({
   const hiddenRows = Math.max(0, rows.length - rowLimit);
   const segments = useKeptSegments(rows, hiddenRows);
   const lastRow = rows[rows.length - 1];
-  const opening = useMemo(() => openingPromptId(rows, hasEarlier), [rows, hasEarlier]);
+  const isWhole = !hasEarlier && !isCut;
+  const opening = useMemo(() => openingPromptId(rows, !isWhole), [rows, isWhole]);
   const { openLink, openPath } = useMessageLinks(tabId);
   const copy = useCallback((text: string) => void host.copyText(text), [host]);
   const streamingId = isRunning ? (lastRow?.id ?? null) : null;
@@ -196,6 +217,9 @@ export function TranscriptFrame({
     [noteView],
   );
   const hand = useRef({ at: Number.NEGATIVE_INFINITY, isDown: false });
+  const press = useRef<Press | null>(null);
+  const latestRows = useRef(rows);
+  latestRows.current = rows;
   useEffect(() => {
     isShown.current = true;
     const element = scroller.current;
@@ -208,6 +232,10 @@ export function TranscriptFrame({
       };
       stopGlide(element.firstElementChild);
     };
+    const notePress = ({ target }: Event) => {
+      const isAtEnd = isFollowing.current && !isHeld.current;
+      press.current = isAtEnd ? pressOf(target, element.scrollHeight, latestRows.current) : null;
+    };
     const letGo = () => {
       if (hand.current.isDown) hand.current = { at: performance.now(), isDown: false };
     };
@@ -215,7 +243,10 @@ export function TranscriptFrame({
     const ends = ['pointerup', 'pointercancel'] as const;
     for (const name of events) element.addEventListener(name, takeOver, { passive: true });
     for (const name of ends) window.addEventListener(name, letGo);
+    // Before the button hears of it: how it stood is known only then.
+    element.addEventListener('click', notePress, true);
     return () => {
+      element.removeEventListener('click', notePress, true);
       for (const name of events) element.removeEventListener(name, takeOver);
       for (const name of ends) window.removeEventListener(name, letGo);
     };
@@ -223,8 +254,46 @@ export function TranscriptFrame({
   const holdFollowing = useCallback(() => {
     isFollowing.current = false;
   }, []);
+  const isByHand = useCallback(
+    () => hand.current.isDown || performance.now() - hand.current.at < HAND_MS,
+    [],
+  );
+  /**
+   * How far the person scrolled since the view was last looked at, up being negative. A view or
+   * content of another size moves the end away, or the engine keeps a row in place as the rest
+   * wraps anew: neither is theirs, nor is ending up higher because the content got shorter.
+   */
+  const scrolledByPerson = useCallback(
+    (element: HTMLElement) => {
+      const isLayout =
+        element.clientHeight !== viewHeight.current ||
+        element.clientWidth !== viewWidth.current ||
+        element.scrollHeight !== contentHeight.current;
+      if (isLayout && !isByHand()) return 0;
+      const end = element.scrollHeight - element.clientHeight;
+      return element.scrollTop - Math.min(lastTop.current, end);
+    },
+    [isByHand],
+  );
   /** Where the reader is now decides whether it follows: the latest `onScroll`. */
   const syncFollowing = useRef<() => void>(() => {});
+  /**
+   * On to the end as it moves away, unless the person just opened a row, which stays where it is,
+   * or a scroll up came first and was not told yet.
+   */
+  const followEnd = useCallback(() => {
+    const element = scroller.current;
+    if (!element || !isFollowing.current || isHeld.current) return;
+    const pressed = press.current;
+    press.current = null;
+    const isOpened =
+      pressed !== null &&
+      log.current !== null &&
+      hasOpened(pressed, log.current, element.scrollHeight, latestRows.current);
+    if (isOpened) isFollowing.current = false;
+    if (isOpened || scrolledByPerson(element) < -1) syncFollowing.current();
+    else scrollToEnd();
+  }, [scrolledByPerson, scrollToEnd]);
   const isFinding = find !== null;
   // Back at the end, only the latest rows stay drawn: earlier ones come again on request.
   const settleWindow = () => {
@@ -242,14 +311,14 @@ export function TranscriptFrame({
   useEffect(() => {
     if (isFinding) return;
     isHeld.current = false;
-    setShowsJump(!isFollowing.current);
+    setShowsJump(!isFollowing.current && !isNearEnd(scroller.current));
     if (isFollowing.current) setRowLimit((limit) => Math.min(limit, ROW_WINDOW));
   }, [isFinding]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new content is what moves the end.
   useLayoutEffect(() => {
-    if (isFollowing.current && !isHeld.current) scrollToEnd();
-  }, [rows, isRunning, scrollToEnd]);
+    followEnd();
+  }, [rows, isRunning, followEnd]);
 
   // Rows added above keep what the person was reading where it was; rows taken away above leave
   // a reader at the end there.
@@ -259,10 +328,29 @@ export function TranscriptFrame({
     if (element && heightBeforeEarlier.current !== null) {
       element.scrollTop += element.scrollHeight - heightBeforeEarlier.current;
       heightBeforeEarlier.current = null;
-    } else if (isFollowing.current && !isHeld.current) {
-      scrollToEnd();
+      noteView(element);
+    } else {
+      followEnd();
     }
   }, [rowLimit]);
+
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    const rows = log.current;
+    if (!element || !rows) return;
+    const item = place && itemElement(rows, place.item);
+    if (item) {
+      const { top, bottom } = item.getBoundingClientRect();
+      // A row left open is folded again by now, maybe to less than was read of it: its start shows.
+      const offset = place.offset > top - bottom ? place.offset : 0;
+      element.scrollTop += top - element.getBoundingClientRect().top - offset;
+      noteView(element);
+    }
+    return () => {
+      const shown = isFollowing.current ? null : firstShown(element, rows);
+      keepPlace(tabId, shown && { ...shown, rowLimit: latestLimit.current });
+    };
+  }, [tabId, place, noteView]);
 
   // Rows that came from asking for earlier ones keep what the person was reading where it was.
   useLayoutEffect(() => {
@@ -272,8 +360,9 @@ export function TranscriptFrame({
     const element = itemElement(log.current, anchor.item);
     if (element && scroller.current) {
       scroller.current.scrollTop += element.getBoundingClientRect().top - anchor.top;
+      noteView(scroller.current);
     }
-  }, [rows]);
+  }, [rows, noteView]);
 
   const showEarlier = () => {
     if (hiddenRows > 0) {
@@ -299,57 +388,70 @@ export function TranscriptFrame({
     const element = scroller.current;
     if (!element?.firstElementChild) return;
     const observer = new ResizeObserver(() => {
-      if (isFollowing.current && !isHeld.current) scrollToEnd();
-      else if (!isHeld.current) syncFollowing.current();
+      if (isFollowing.current || isHeld.current) followEnd();
+      else syncFollowing.current();
     });
     observer.observe(element);
     observer.observe(element.firstElementChild);
     return () => observer.disconnect();
-  }, [scrollToEnd]);
+  }, [followEnd]);
 
   const onScroll = () => {
     const element = scroller.current;
     if (!element) return;
-    // Only the person's own scroll up stops following. A view or content of another size moves the
-    // end away, or the engine keeps a row in place as the rest wraps anew: the observer goes on to
-    // the end.
-    if (isFollowing.current && !isHeld.current) {
-      const isUp = element.scrollTop < lastTop.current - 1;
-      const isLayout =
-        element.clientHeight !== viewHeight.current ||
-        element.clientWidth !== viewWidth.current ||
-        element.scrollHeight !== contentHeight.current;
-      const { at, isDown } = hand.current;
-      const isByHand = isDown || performance.now() - at < HAND_MS;
-      const isOwn = isUp && (isByHand || !isLayout);
-      noteView(element);
-      if (!isOwn) return;
-    }
-    const following =
-      element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_SLOP_PX;
+    const moved = scrolledByPerson(element);
+    const isNear = isNearEnd(element);
     const wasFollowing = isFollowing.current;
-    isFollowing.current = following;
-    setShowsJump(!following || (isHeld.current && isRunning));
-    if (following && !wasFollowing) settleWindow();
+    if (isHeld.current) {
+      isFollowing.current = isNear;
+    } else if (wasFollowing) {
+      // Only the person's own scroll up stops following, however short. A step of a pixel is not
+      // noted: a slow one adds up.
+      if (moved >= -1) {
+        if (moved >= 0) noteView(element);
+        return;
+      }
+      isFollowing.current = false;
+    } else {
+      // Near the end only a scroll back down follows again, or what the person just folded.
+      const isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
+      isFollowing.current = isNear && (moved > 0 || (isAtEnd && isByHand()));
+    }
+    noteView(element);
+    setShowsJump(!isNear || (isHeld.current && isRunning));
+    if (isFollowing.current && !wasFollowing) {
+      press.current = null;
+      settleWindow();
+    }
   };
   syncFollowing.current = onScroll;
+
+  const toLatest = useRef<() => void>(() => {});
+  toLatest.current = () => {
+    isFollowing.current = true;
+    isHeld.current = false;
+    press.current = null;
+    setShowsJump(false);
+    settleWindow();
+    scrollToEnd(true);
+  };
+  // Whoever sends from here means to see their words, and the answer to them.
+  useEffect(() => onOwnSend(tabId, () => toLatest.current()), [tabId]);
 
   return (
     <div className={styles.frame} data-compact={isCompact || undefined}>
       <div ref={scroller} className={styles.scroller} onScroll={onScroll}>
         <div className={styles.column}>
           {header}
-          {earlierNote && hiddenRows === 0 && hasEarlier && (
-            <div className={styles.earlierNote} role="status">
-              {earlierNote}
-            </div>
-          )}
           {(hiddenRows > 0 || (hasEarlier && onEarlier)) && (
-            <button type="button" className={styles.earlier} onClick={showEarlier}>
-              {t('chat.history.showEarlier')}
-            </button>
+            <EarlierRow
+              problem={hiddenRows > 0 ? null : earlierProblem}
+              isLoading={hiddenRows === 0 && isLoadingEarlier}
+              onShow={showEarlier}
+            />
           )}
-          {hiddenRows === 0 && !hasEarlier && (
+          {hiddenRows === 0 && isCut && <EarlierCut />}
+          {hiddenRows === 0 && isWhole && (
             <HoldFollowingContext.Provider value={holdFollowing}>
               {preface}
             </HoldFollowingContext.Provider>
@@ -380,17 +482,7 @@ export function TranscriptFrame({
         </div>
       </div>
       {showsJump && (
-        <button
-          type="button"
-          className={styles.jump}
-          onClick={() => {
-            isFollowing.current = true;
-            isHeld.current = false;
-            setShowsJump(false);
-            settleWindow();
-            scrollToEnd(true);
-          }}
-        >
+        <button type="button" className={styles.jump} onClick={() => toLatest.current()}>
           <ArrowDown {...ICON_SM} />
           {t('chat.jumpToLatest')}
         </button>
@@ -418,10 +510,9 @@ export function ChatTranscript({
   const hasEarlier = useChatStore(
     (state) => (state.viewers[tabId]?.viewer.earlier ?? null) !== null,
   );
-  const isEarlierFailed = useChatStore(
-    (state) => state.viewers[tabId]?.viewer.isEarlierFailed === true,
-  );
-  const { t } = useTranslation();
+  const isCut = useChatStore((state) => state.viewers[tabId]?.viewer.isCut === true);
+  const past = useChatStore((state) => pastOf(state.viewers[tabId]?.viewer));
+  const isLoadingPast = useChatStore((state) => state.chats[tabId]?.isLoadingHistory === true);
   const isStepShown =
     lastRow?.kind === 'crewCard'
       ? lastRow.tool.state === 'running'
@@ -437,7 +528,9 @@ export function ChatTranscript({
       onShowTerminal={onShowTerminal}
       hasEarlier={hasEarlier}
       onEarlier={hasEarlier ? () => showEarlier(tabId) : undefined}
-      earlierNote={isEarlierFailed ? t('chat.history.resumeFailed') : undefined}
+      isLoadingEarlier={past === 'loading' || isLoadingPast}
+      earlierProblem={past === 'loading' ? null : past}
+      isCut={isCut}
       preface={
         <>
           <PluginChatNote tabId={tabId} />

@@ -69,7 +69,7 @@
   },
   "proxy_unreachable": {
     "title": "无法连接代理服务器“{proxy}”",
-    "hint": "请确认代理服务器正在运行，且地址和端口都正确。"
+    "hint": "请确认代理服务器正在运行，且地址和端口都正确。如果它要先经过别的代理，测试一下就能看出是哪一段断了。"
   },
   "proxy_auth_failed": {
     "title": "代理服务器“{proxy}”拒绝了用户名或密码",
@@ -81,7 +81,7 @@
   },
   "proxy_timeout": {
     "title": "代理服务器“{proxy}”未及时响应",
-    "hint": "请检查网络连接和代理服务器，然后重试。"
+    "hint": "请检查网络连接和代理服务器，然后重试。如果它要先经过别的代理，测试一下就能看出是哪一段断了。"
   },
   "proxy_in_use": {
     "title": "代理服务器“{proxy}”仍在使用中",
@@ -146,6 +146,22 @@
   "not_enough_disk": {
     "title": "磁盘可用空间不足",
     "hint": "请清理 Mac 的磁盘空间，然后重试。"
+  },
+  "disk_missing": {
+    "title": "无法读取“{account}”的沙箱",
+    "hint": "它放在 {path}。请连接那个磁盘，并确认这个文件夹可以打开，然后重试。"
+  },
+  "disk_location_unusable": {
+    "title": "“{path}”放不了沙箱",
+    "hint": "请选择这台电脑的磁盘上的其他文件夹。"
+  },
+  "disk_move_failed": {
+    "title": "“{account}”没有搬过去",
+    "hint": "账号还在原位置，没有任何改变。请确认目标磁盘连接正常，然后重试。"
+  },
+  "disk_move_in_progress": {
+    "title": "“{account}”的沙箱正在搬移",
+    "hint": "请等搬移完成后再试。"
   },
   "instance_not_running": {
     "title": "“{account}”未在运行",
@@ -626,5 +642,9 @@
   "chat_limit_reached": {
     "title": "同时进行的对话已达上限",
     "hint": "最多同时进行 {limit} 个对话，已经结束的不算在内。请关掉几个不再需要、还在进行的对话的标签页，然后重试。"
+  },
+  "conversations_not_mounted": {
+    "title": "对话文件夹还没连上",
+    "hint": "这个账号的沙箱还没连上这台电脑的对话文件夹。现在启动，Claude 可能接到旧的一份，所以没有启动。请过一会儿再试一次。"
   }
 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use cm_guest::RunOpts;
 use cm_guest::mounts::{CONVERSATIONS_KEY, CONVERSATIONS_MIGRATION_REPORT, parse_mountinfo};
-use cm_vm::{GuestShareLayout, ShareKey};
+use cm_vm::{GuestShareLayout, ShareKey, ShareSet};
 use serde::Deserialize;
 
 use crate::error::{InstanceError, chain, excerpt};
@@ -220,9 +220,15 @@ fn failed(kind: MountProblemKind, detail: String) -> ConversationMount {
     ConversationMount::Failed(MountProblem { kind, detail })
 }
 
-fn layout(plan: &SharePlan) -> Option<ConversationLayout> {
+/// The view a plan of the shares has, if it has one.
+pub(crate) fn layout(plan: &SharePlan) -> Option<ConversationLayout> {
+    layout_in(&plan.set)
+}
+
+/// The view among `shares`, if there is one.
+pub(crate) fn layout_in(shares: &ShareSet) -> Option<ConversationLayout> {
     let key = ShareKey::new(CONVERSATIONS_KEY).ok()?;
-    let dir = plan.set.0.get(&key)?;
+    let dir = shares.0.get(&key)?;
     let view = dir.conversations.as_ref()?;
     Some(ConversationLayout {
         library: view.library.clone(),

@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import type { ConversationLabels } from '@/ipc/types';
-import { chooseTitle, type TitleSources } from './conversationLabel';
-import { pinRanks, sessionOf, withLabel } from './conversationLabels';
+import type { ConversationLabels, IndexedConversation } from '@/ipc/types';
+import { chooseTitle, type TitleFacts, type TitleSources, titleSources } from './conversationLabel';
+import { indexedFor, pinRanks, sessionOf, withLabel } from './conversationLabels';
 
 const none: TitleSources = { custom: null, cli: null, given: null, said: null, wasPasted: false };
+
+function indexed(patch: Partial<IndexedConversation> = {}): IndexedConversation {
+  return {
+    session: 's',
+    project: '/work',
+    cwd: '/work',
+    isTitleCustom: false,
+    isPasteOnly: false,
+    updatedAt: '2026-11-17T12:00:00.000Z',
+    isOpen: false,
+    isHeadless: false,
+    ...patch,
+  };
+}
 
 describe('a conversation’s title', () => {
   const cases: readonly [string, Partial<TitleSources>, string | null][] = [
@@ -33,6 +47,64 @@ describe('a conversation’s title', () => {
   ];
   it.each(cases)('%s', (_, sources, title) => {
     expect(chooseTitle({ ...none, ...sources }, '貼上的內容')).toBe(title);
+  });
+});
+
+describe('where a title is taken from', () => {
+  const unknown: TitleFacts = {
+    custom: null,
+    chat: undefined,
+    indexed: null,
+    tabTitle: null,
+    linkTitle: null,
+  };
+  const chat = { cli: null, said: '中間的一句', wasPasted: false };
+
+  it('has the list’s first message before the first its chat has read', () => {
+    const said = (prompt?: string) =>
+      titleSources({ ...unknown, chat, indexed: indexed({ prompt }) }).said;
+    expect(said('第一句')).toBe('第一句');
+    // Without words of the person's own there, the chat's serve as before.
+    for (const prompt of [undefined, '', '[Message from plugin “Weather”, not from']) {
+      expect(said(prompt)).toBe('中間的一句');
+    }
+    expect(titleSources({ ...unknown, chat }).said).toBe('中間的一句');
+  });
+
+  it('has the list’s titles where the tab and its chat have none', () => {
+    const listed = indexed({ title: '整理付款流程', isTitleCustom: true, givenTitle: '子任務' });
+    expect(titleSources({ ...unknown, indexed: { ...listed, isPasteOnly: true } })).toEqual({
+      custom: null,
+      cli: { title: '整理付款流程', isCustom: true },
+      given: '子任務',
+      said: null,
+      wasPasted: true,
+    });
+    const cli = { title: '聊天裡的', isCustom: false };
+    const facts = { ...unknown, chat: { ...chat, cli }, indexed: listed, tabTitle: '分頁的' };
+    expect(titleSources(facts)).toMatchObject({ cli, given: '分頁的' });
+    expect(titleSources({ ...unknown, linkTitle: '連結的' }).given).toBe('連結的');
+  });
+});
+
+describe('the list’s entry that names a tab’s conversation', () => {
+  const entries = new Map(['own', 'original'].map((id) => [id, indexed({ session: id })]));
+  const find = (session: string) => entries.get(session);
+
+  it('is the original’s for a copy nothing was said in, until it has one of its own', () => {
+    const copy = { resume: 'original', fork: true };
+    expect(indexedFor(copy, null, find)?.session).toBe('original');
+    // Its new id says nothing to the list before something is said in it.
+    expect(indexedFor(copy, 'new', find)?.session).toBe('original');
+    expect(indexedFor(copy, 'own', find)?.session).toBe('own');
+  });
+
+  it('is only its own for any other', () => {
+    expect(indexedFor({ resume: 'original' }, 'original', find)?.session).toBe('original');
+    // After a `/clear` it is another conversation than the one the tab took up.
+    expect(indexedFor({ resume: 'original' }, 'new', find)).toBeNull();
+    expect(indexedFor({}, null, find)).toBeNull();
+    expect(indexedFor(null, null, find)).toBeNull();
   });
 });
 

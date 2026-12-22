@@ -4,6 +4,12 @@ use crate::VmError;
 const WINDOWS_HELPER_ACCOUNT: &str = "windows_helper_account";
 const WINDOWS_HELPER_CONFLICT: &str = "windows_helper_conflict";
 const WINDOWS_HELPER_LOGON: &str = "windows_helper_logon";
+/// The folder an account's disk was moved to no longer keeps others out, or isn't that folder.
+const WINDOWS_DISK_LOCATION_REFUSED: &str = "windows_disk_location_refused";
+/// The path of the account's disk, or of the installed app, has characters that this computer's
+/// language for non-Unicode programs lacks.
+const WINDOWS_DISK_PATH_CHARACTERS: &str = "windows_disk_path_characters";
+const WINDOWS_INSTALL_PATH_CHARACTERS: &str = "windows_install_path_characters";
 
 pub(super) fn failure(code: &str) -> VmError {
     let (stage, reason) = match code {
@@ -14,6 +20,15 @@ pub(super) fn failure(code: &str) -> VmError {
         "linux_logon" => ("Linux isolated logon", None),
         "linux_token" => ("Linux security token verification", None),
         "linux_storage" => ("Linux storage preparation", None),
+        "linux_storage_location" => ("Linux disk location", Some(WINDOWS_DISK_LOCATION_REFUSED)),
+        "linux_storage_characters" => (
+            "Linux disk path characters",
+            Some(WINDOWS_DISK_PATH_CHARACTERS),
+        ),
+        "linux_install_characters" => (
+            "Linux firmware path characters",
+            Some(WINDOWS_INSTALL_PATH_CHARACTERS),
+        ),
         "linux_network_policy" => ("Linux network policy verification", None),
         "linux_assets" => ("Linux runtime asset verification", None),
         "linux_desktop" => ("Linux private desktop creation", None),
@@ -47,6 +62,21 @@ mod tests {
             ("linux_logon", "Linux isolated logon", None),
             ("linux_token", "Linux security token verification", None),
             ("linux_storage", "Linux storage preparation", None),
+            (
+                "linux_storage_location",
+                "Linux disk location",
+                Some(WINDOWS_DISK_LOCATION_REFUSED),
+            ),
+            (
+                "linux_storage_characters",
+                "Linux disk path characters",
+                Some(WINDOWS_DISK_PATH_CHARACTERS),
+            ),
+            (
+                "linux_install_characters",
+                "Linux firmware path characters",
+                Some(WINDOWS_INSTALL_PATH_CHARACTERS),
+            ),
             (
                 "linux_network_policy",
                 "Linux network policy verification",

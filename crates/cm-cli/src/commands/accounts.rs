@@ -400,6 +400,7 @@ mod tests {
                 engine: Default::default(),
                 claude_version: None,
                 avatar: None,
+                disk_location: None,
                 sort_order: 0,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,

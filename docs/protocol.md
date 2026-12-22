@@ -100,6 +100,8 @@ daemon 回覆其中一種：
 | `instance.status` | `{instance, status}`（狀態、開機階段、工作階段數變化） |
 | `instance.progress` | `{instance, phase, percent}`（階段內的進度，例如下載） |
 | `instance.traffic` | `TrafficSample`：`{instance, up, down, sent, received}`，帳號的網路流量，見下方「帳號的網路流量」 |
+| `instance.moveDisk.progress` | `DiskMoveProgress`：`{instance, stage, done, total}`，搬移走到哪裡，見「搬移帳號的磁碟」。`done`、`total` 是這個階段的位元組數，只算磁碟上實際寫過的，還不知道時 `total` 為 0。每個帳號每秒最多 4 則，換階段時立刻一則 |
+| `instance.moveDisk.ended` | `DiskMoveEnded`：`{instance, from, to, outcome}`，每次搬移結束時一則，在帳號的狀態改變之後送；`from`、`to` 是兩個位置的路徑，`outcome` 見「搬移帳號的磁碟」 |
 | `session.opened` | `SessionInfo` |
 | `session.closed` | `{instance, session}` |
 | `proxy.changed` | `Proxy` |
@@ -108,6 +110,7 @@ daemon 回覆其中一種：
 | `folder.changed` | `FolderView` |
 | `folder.removed` | `{id}` |
 | `prefs.changed` | `Preferences` |
+| `diskLocation.changed` | `DiskLocations`：帳號磁碟的位置加入了、換了路徑、不見或恢復了，或新帳號改放別處，帶每一個位置，見「帳號磁碟的位置」。不屬於任何帳號 |
 | `component.changed` | `ComponentInfo`：安裝、移除，或安裝中的進度（每秒最多 4 則） |
 | `claude.modelsChanged` | `ClaudeModels`：帳號的 Claude Code 提供的模型、思考強度或預設模型和上次讀到的不同了，帶整份清單，內容同 `claude.models`；兩個引擎用同一個登入時各送一則 |
 | `login.requested` | `LoginRequest`：Claude Code 要開啟登入頁面 |
@@ -140,7 +143,7 @@ daemon 回覆其中一種：
 | `voice.polishing` | `VoicePolishing`：`{session, text}`，潤色到目前的全文，每秒最多約 10 則；只有 `voice.finish` 送，`voice.polish` 不送。不屬於任何帳號 |
 | `daemon.stopping` | 無 |
 
-`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及 `browser_memory_warning`、`browser_memory_page_stopped`、`browser_memory_closed`（留在協定裡，不再送出），和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，通知小窗說一次，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
+`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及 `browser_memory_warning`、`browser_memory_page_stopped`、`browser_memory_closed`（留在協定裡，不再送出），和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，通知小窗說一次，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手），以及 `disk_leftover`（沒有 `instance`：刪除帳號或移除所有資料時，它們的 Linux 磁碟所在的位置不在，留在那裡的等位置接回來再自動刪除；`params.path`、`accounts`（帳號名稱，每行一個）；每個位置一則）與 `disk_leftover_removed`（接回來以後刪掉了；`params.path`、`accounts`、`bytes`（空出多少）），見 `docs/data-model.md`〈磁碟在別的位置時〉。
 
 - 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`engine.offer`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
@@ -165,7 +168,7 @@ daemon 回覆其中一種：
 | `system.shutdown` | `{force}` | `null` | 有帳號在執行且沒有 `force` 時回 `busy`；先回應，再開始停止 |
 | `system.doctor` | 無 | `Check[]` | 檢查帳號需要的一切，見「診斷」 |
 | `system.diskUsage` | 無 | `DiskUsage` | App 資料實際佔用的磁碟空間，依類別與帳號列出，見「磁碟用量」 |
-| `system.reset` | `{confirm}` | `null` | 移除所有帳號、代理伺服器、共用資料夾、偏好與桌布；`confirm` 必須是 `remove all data`，見「移除所有資料」 |
+| `system.reset` | `{confirm}` | `null` | 移除所有帳號（包括放在別的位置的 Linux 磁碟）、代理伺服器、共用資料夾、偏好與桌布；`confirm` 必須是 `remove all data`，見「移除所有資料」 |
 | `feedback.prepare` | `{summary}` | `FeedbackDraft` | 收集並清理這台電腦的記錄、當機報告與系統檢查，存成草稿（不送出），列出可以附上的檔案，見 [feedback.md](feedback.md) |
 | `feedback.addImage` | `{draft, data?, path?}` | `FeedbackImage` | 加入一張截圖（base64 的 PNG／JPEG，或拖進視窗的檔案路徑），重新編碼成不含中繼資料的 PNG |
 | `feedback.removeImage` | `{draft, image}` | `null` | |
@@ -182,7 +185,7 @@ daemon 回覆其中一種：
 | `instance.get` | `{instance}` | `InstanceView` | |
 | `instance.create` | `NewInstance` | `InstanceView` | 沒有人登入時回 `auth_required`，什麼都不建立；否則先在本機建立（離線也可以），之後的同步向帳號伺服器登記，沒有帳號數上限，見 `docs/membership.md`。時區沒給時跟著代理的出口（`followProxyRegion`），查到出口才啟動得了，見下方「時區與語言跟隨代理」；從不用這台電腦的時區（網頁會因此知道使用者在哪裡）。資源預設取自偏好。`shareSessions`（和其他開啟它的帳號共用 Claude Code 對話）沒給時是 `false`：它會打破帳號之間的隔離，一個帳號能讀取、修改其他帳號的對話。`claudeVersion`（`2.1.325` 這種 `x.y.z`）讓帳號固定使用這個 Claude Code 版本，沒給或 `latest` 跟著最新版；格式不對回 `invalid_claude_version`（參數 `version`），比 2.1.325 舊回 `claude_version_too_old`（`version`、`minimum`），什麼都不建立，見下方「Claude Code 的版本」。|
 | `instance.update` | `{id, patch}` | `InstanceView` | 執行中修改資源時，`status.pendingRestart` 變成 `true`。時區與語系、更換代理伺服器都立刻生效，不需要重新啟動：時區與語系在執行中的 Linux 裡立刻套用（之後開的工作階段看得到；Linux 不認得時回 `invalid_timezone`／`invalid_locale`，什麼都不改；其他原因套用不了時改在下次啟動套用，`pendingRestart` 變成 `true`），停止時在下次啟動套用。`followProxyRegion` 決定時區與語言跟不跟著代理的出口，見下方「時區與語言跟隨代理」。`lanAccess` 也立刻生效、不改 `pendingRestart`，見下方「區網存取」。`claudeOptions` 只影響之後新開的 `claude`，不改 `pendingRestart`，見下方「Claude 啟動參數」。`taskLimit` 立刻生效、不改 `pendingRestart`，見下方「同時進行的任務」。`buildPlace`（`host`／`linux`）寫入後立刻送進執行中的 Linux、不改 `pendingRestart`，見 `docs/host-builds.md`。`claudeVersion`（`{"kind":"latest"}` 或 `{"kind":"pin","value":"2.1.330"}`）在下次啟動時套用，執行中修改時 `pendingRestart` 變成 `true`，見下方「Claude Code 的版本」 |
-| `instance.delete` | `{id, confirm, deleteProxy}` | `null` | `confirm` 必須等於該帳號的指令（如 `claude2`）。`deleteProxy` 時一併刪除它的代理伺服器；還有別的帳號、SSH 伺服器或代理伺服器在用時留下 |
+| `instance.delete` | `{id, confirm, deleteProxy}` | `null` | `confirm` 必須等於該帳號的指令（如 `claude2`）。`deleteProxy` 時一併刪除它的代理伺服器；還有別的帳號、SSH 伺服器或代理伺服器在用時留下。Linux 磁碟在別的位置時一起刪除；那個位置不在時帳號照樣刪除，留在那裡的之後自動刪除（`notice` 的 `disk_leftover`） |
 | `instance.setAvatar` | `{instance, image, crop?}` | `InstanceView` | 帳號的頭像：`image` 是原始圖檔的 base64，`crop` 是要留下的正方形，見下方「帳號頭像」 |
 | `instance.clearAvatar` | `{instance}` | `InstanceView` | 回到帳號名稱的第一個字加顏色 |
 | `instance.avatar` | `{instance}` | `InstanceAvatar \| null` | `{version, dataUrl}`：512×512 PNG 的 `data:` URL；沒有頭像時 `null` |
@@ -193,6 +196,10 @@ daemon 回覆其中一種：
 | `instance.sessions` | `{instance}` | `SessionInfo[]` | |
 | `instance.usage` | `{instance, linux?}` | `InstanceUsage` | 帳號的 Linux 現在在這台電腦上用掉多少處理器、記憶體與磁碟，見下方「帳號的用量」。不會啟動 Linux；沒在執行時各項讀數為 `null`，不是錯誤 |
 | `instance.quota` | `{instance}` | `InstanceQuota` | 帳號的 5 小時與每週額度：`{fiveHour, weekly, readAt}`，每個視窗是 `{percent, resetsAt}`（`percent` 0–100，已到上限算 100）。讀數來自帳號裡的 Claude Code 工作時自己回報的額度（對話分頁、協作成員、被監控的席位都算），每個視窗取目前最滿的一筆；`weekly` 是所有模型共用的那個，只限某個模型的不算。從沒讀到、或讀到之後已經重置的視窗是 `null`（三項都可能是 `null`），不是錯誤；為了讀額度不會啟動帳號，也不會呼叫 Claude |
+| `instance.moveDisk` | `{instance, to}` | `null` | 把停著的帳號的 Linux 磁碟搬到另一個位置，檢查過、排進去就回應，見下方「搬移帳號的磁碟」。`to`：`{"kind":"default"}`（資料資料夾）、`{"kind":"location","id":…}`（已有的位置）或 `{"kind":"folder","path":…}`（使用者選的資料夾）。帳號在執行或有工作階段時回 `busy` |
+| `instance.moveDisk.cancel` | `{instance}` | `null` | 還沒改變任何東西時（`switching` 之前）取消搬移，之後以 `cancelled` 結束；更晚，或沒有在搬移時什麼都不做 |
+| `instance.moveDisk.back` | `{instance}` | `null` | 回到上次搬移以前的位置，並刪掉新的那份；不會失去任何東西時才可以（`oldDisk.canGoBack`） |
+| `instance.moveDisk.removeOld` | `{instance}` | `null` | 現在就刪掉上次搬移留在原位置的檔案（`oldDisk`），之後不能再搬回 |
 | `instructions.get` | `{instance}` | `ClaudeInstructions` | 帳號 Linux 裡的 `~/.claude/CLAUDE.md`：`{path, content, revision, maxBytes}`；沒有檔案時 `content` 為空字串、`revision` 為 `null`。Linux 沒在執行時回 `instance_not_running`，不會啟動它 |
 | `instructions.set` | `{instance, content, revision}` | `ClaudeInstructions` | 以客體使用者身分寫回，見下方「CLAUDE.md」 |
 | `browser.open` | `{instance: UUID, url?}` | `BrowserStatus` | 開在帳號 Linux 裡的 Google Chrome，一律回 `stopped`：Chrome 還沒開時網址先排隊，送 `desktop.wanted`；`url` 只收不含帳密的 http(s)，其他回 `invalid_request`。詳見 `docs/browser.md` |
@@ -207,7 +214,8 @@ daemon 回覆其中一種：
 | `proxy.create` | `{name, host, port, credentials?, front?}` 或 `{name, link, front?}` | `Proxy` | 帳密只存 Keychain。`front` 是先經過的代理伺服器的 id，不能用時回 `proxy_front_invalid`，什麼都不建立，見 [proxies.md](proxies.md)〈不能選的情況〉。有 `link`（分享連結或 Xray outbound JSON）時由它決定整個代理，host／port／credentials 留空；經 Xray-core 的（不是 SOCKS5，或 SOCKS5 經前置節點）節點設定存在 `proxy-core:<uuid>` |
 | `proxy.update` | `{id, patch, credentials, front?}` | `Proxy` | `credentials` 為 `"keep"`、`"clear"` 或 `{"set":{username,password}}`；`front` 為 `"keep"`（沒給時也是）、`"clear"`（改成直接連線）或 `{"set":"<id>"}`，不能用時回 `proxy_front_invalid`，什麼都不改；`patch.link` 換掉整個代理（協定、節點與機密）。使用它、或經過它的帳號立刻改用新設定，見下方「代理伺服器變更」 |
 | `proxy.delete` | `{id}` | `null` | 仍有帳號使用、SSH 伺服器使用或別的代理伺服器經過它時回 `proxy_in_use`（參數見下方的表），什麼都不改：帳號的代理伺服器只能更換，不能被拿掉 |
-| `proxy.test` | `{id}` | `ProxyCheck` | 經由已儲存的代理伺服器查詢出口 IP，見「代理伺服器檢查」；時區跟隨它的帳號也用這個結果 |
+| `proxy.test` | `{id}` | `ProxyCheck` | 使用者的測試：經由已儲存的代理伺服器查詢出口 IP，見「代理伺服器檢查」；時區跟隨它的帳號也用這個結果。插件叫的照 `proxy.recheck` 的規則問 `claude.ai` |
+| `proxy.recheck` | `{id}` | `ProxyCheck` | App 自己每幾分鐘的檢查，插件不能叫：同上，但只在該問的時候才問 `claude.ai`（`docs/security.md`〈什麼時候會問誰〉） |
 | `proxy.testDraft` | `{host, port, credentials?, front?}`、`{link, front?}` 或 `{saved, front?}` | `ProxyCheck` | 同上，但用還沒儲存的設定；什麼都不儲存（經 Xray-core 的用一個短命的）。`saved` 測已儲存的那一台、但前置用這裡的 `front`（沒給就是直接連線），給了 `saved` 時其他設定要留空，否則回 `invalid_request` |
 | `folder.list` | 無 | `FolderView[]` | `state`：`ok`、`missing`、`changed`、`inaccessible`；`issue?`：不是 `ok` 時 daemon 知道的更多（`docs/data-model.md`）：`cause?`（`refused`：macOS 拒絕背景服務（`EPERM`）；`noPermission`：資料夾本身的權限（`EACCES`）；`diskMissing`：資料夾所在的磁碟沒有連接）、`osError?`（`{code, message}`，例如 `EPERM`，給「詳細資訊」）、`unreachableSince?`（daemon 每幾秒看一次，持續發現它 `missing` 或 `inaccessible` 時，第一次發現的時間；恢復後消失）；`readOnly`：只能讀取的帳號，其他能存取的帳號都可以修改，見「可以修改共用資料夾的帳號」；`workspaceOf?`：這個資料夾是哪個帳號的「這臺電腦」資料夾（帳號 id），使用者自己共用的資料夾沒有這個欄位；`sharedForTasks?`：協作工單改過存取的帳號，每筆 `{instance, change: shared｜madeWritable, leader, job, label, at}`（`docs/delegation.md`〈自動共用資料夾〉），沒有時不出現 |
 | `folder.add` | `{path, instances[], replace?}` | `FolderView` | 已存在的資料夾會增加可存取的帳號，並接受目前的資料夾身分。共用資料夾不重疊，規則見下方「共用資料夾不重疊」 |
@@ -218,7 +226,7 @@ daemon 回覆其中一種：
 | `folder.check` | `{path, instance}` | `FolderCheck` | `{folder?, isShared, suggestion?}`；建議值為 git 根目錄或路徑本身 |
 | `folder.workspace` | `{instance}` | `FolderView` | 帳號自己的「這臺電腦」資料夾：第一次呼叫時建立並只共用給這個帳號，之後一律回同一個；見下方「帳號自己的資料夾」 |
 | `prefs.get` | 無 | `Preferences` | |
-| `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`wallpaper.version`、`notices.quietUntil` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`notices.quietUntil` 只由 `deskNotice.setQuiet` 改，`phoneRemote` 只由 `remote.setEnabled` 改）。0.1.56 起沒有 `chatEngine`（以前選對話分頁走哪一種引擎）：資料庫裡留著的那一列讀時略過、下一次存偏好時刪掉，見下方「daemon 執行的對話」 |
+| `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`newAccountDiskLocation`、`wallpaper.version`、`notices.quietUntil` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`notices.quietUntil` 只由 `deskNotice.setQuiet` 改，`phoneRemote` 只由 `remote.setEnabled` 改）。0.1.56 起沒有 `chatEngine`（以前選對話分頁走哪一種引擎）：資料庫裡留著的那一列讀時略過、下一次存偏好時刪掉，見下方「daemon 執行的對話」 |
 | `crossAccount.setConsent` | `{organization, agreed}` | `Preferences` | 同意或收回：這個組織的帳號之間接續對話時，由 App 回答 Claude Code 的「This session belongs to another account」（偏好 `crossAccountConsents`，`docs/cross-account.md`；這一版 App 不回答，設定頁也不列出）。重複同意保留第一次的時間，收回立刻生效。只收 `gui`；從別台電腦放進來的連線拒絕 |
 | `wallpaper.beginUpload` | `{size}` | `{upload}` | 開始傳一張桌布的圖檔：`size` 是檔案的位元組數（1 到 50 MiB），見下方「桌布」 |
 | `wallpaper.uploadChunk` | `{upload, offset, data}` | `null` | 依序傳一段圖檔：`data` 是最多 4 MiB 的 base64，`offset` 是它在檔案裡的起點 |
@@ -228,6 +236,11 @@ daemon 回覆其中一種：
 | `shortcuts.status` | 無 | `ShortcutStatus` | 詢問登入 shell 每個指令名稱會執行什麼，見「終端機指令」 |
 | `shortcuts.install` | `{dir?, addToPath}` | `ShortcutStatus` | 建立或修復連結；`addToPath` 只在使用者同意時才可為 `true` |
 | `shortcuts.uninstall` | 無 | `ShortcutStatus` | 只移除 Claude Manager 自己的連結與 PATH 區塊 |
+| `diskLocation.list` | 無 | `DiskLocations` | 帳號的 Linux 磁碟可以放的每個位置，附可用空間與放在那裡的帳號，見「帳號磁碟的位置」 |
+| `diskLocation.check` | `{path}` | `DiskFolderCheck` | 使用者選的資料夾能不能放帳號的磁碟，不改變任何東西；不能時回 `disk_location_unusable`。第一次看一個磁碟時，可能要等使用者回答 macOS 的詢問 |
+| `diskLocation.recheck` | 無 | `DiskLocations` | 現在就再看一次每個位置，不等幾秒後的那一次；恢復了的，那裡的帳號可以再啟動 |
+| `diskLocation.setDefault` | `{to}` | `DiskLocations` | 新帳號的磁碟改放 `to`：檢查同 `diskLocation.check`，並建好專用資料夾。既有帳號留在原處 |
+| `diskLocation.relocate` | `{location, path}` | `DiskLocations` | 磁碟換了代號或名稱時，指出 `location` 現在在哪個資料夾；那裡的帳號都能再啟動。那裡還有帳號在執行時回 `busy`（附 `account`）；不是原來的位置時回 `disk_location_unusable`（`not_here`） |
 | `backup.create` | `{path, password, overwrite?}` | `{path, summary}` | 把設定寫成加密的備份檔，見「設定備份」 |
 | `backup.inspect` | `{path, password}` | `BackupSummary` | 解密並檢查備份，回傳內容摘要，不做任何修改 |
 | `backup.restore` | `{path, password}` | `RestoreReport` | 有帳號在執行時回 `busy`；同一份備份還原兩次，第二次不會再改變任何東西 |
@@ -496,7 +509,7 @@ daemon 回覆其中一種：
 
 ### 診斷
 
-`system.doctor` 回傳 `Check[]`，依下表順序，每個檢查一筆：
+`system.doctor` 回傳 `Check[]`，依下表順序，每個檢查一筆；`disk_location` 與 `disk_location_encryption` 是每個位置各一筆（依路徑排列），沒有用過其他位置時就沒有：
 
 ```json
 {"id": "disk_space", "status": "warning", "outcome": "low", "params": {"free": "25"}, "fix": null}
@@ -507,7 +520,9 @@ daemon 回覆其中一種：
 | `daemon` | 背景服務在執行，協定版本相同 | `ok`；用戶端另外產生 `unreachable`、`version_differs` |
 | `data_dir` | 資料夾與 `run/` 為 0700、socket 為 0600，擁有者是使用者 | `ok`、`insecure`、`wrong_owner`、`unreadable` |
 | `disk_space` | 資料所在磁碟的可用空間：少於 30 GiB 警告、少於 10 GiB 錯誤 | `ok`、`low`、`critical`、`unknown` |
+| `disk_location` | 放帳號磁碟的其他位置（`docs/data-model.md`〈帳號磁碟的位置〉）在不在、讀不讀得到，以及所在磁碟的可用空間（標準同 `disk_space`）。沒有帳號的磁碟在那裡、新帳號也不放那裡時，有問題也只是提示。已刪除的帳號還有東西留在那裡時，另有一筆 `leftover`（提示） | `ok`、`low`、`critical`、`missing`（不在、沒有回應，或已經不是同一個位置）、`denied`、`leftover`、`unknown` |
 | `filevault` | 資料所在磁碟是否以 FileVault 加密（`diskutil info -plist`，只會警告） | `ok`、`off`、`unknown` |
+| `disk_location_encryption` | 只有 macOS：讀得到的其他位置，所在磁碟是否加密（只會警告） | `ok`、`off`、`unknown` |
 | `virtualization` | `kern.hv_support` | `ok`、`unavailable`、`unknown` |
 | `vm_helper` | QEMU（`cm-sandbox`，0.1.39 以前的 bundle 是 `qemu-system-aarch64`）與它需要的檔案都在 helper 旁邊、有簽章，且只有 `com.apple.security.hypervisor` 權限 | `ok`、`missing`、`unsigned`、`wrong_entitlements`、`unknown` |
 | `shortcuts` | 終端機指令已安裝、連結完整、沒有被其他東西蓋過 | `ok`、`not_installed`、`broken`、`conflict`、`shadowed`、`unknown` |
@@ -516,8 +531,9 @@ daemon 回覆其中一種：
 | `linux_image` | `components/linux/current` 指向的基底映像存在 | `ok`、`missing`（尚未下載，屬於提示） |
 
 - `status`：`ok`、`info`、`warning`、`error`。
+- 位置的檢查帶 `params.path`（專用資料夾）；`leftover` 另有 `accounts`（帳號名稱，每行一個）。
 - `fix`：可以直接執行的指令，例如 `cm shortcuts install --add-to-path`；已安裝且管理指令叫 `claude-manager` 時改用那個名稱；沒有時為 `null`。
-- 外部程式（`diskutil`、`codesign`）與鑰匙圈查詢都有時間上限與輸出上限，卡住的檢查會變成 `unknown` 或 `no_answer`。
+- 外部程式（`diskutil`、`codesign`）與鑰匙圈查詢都有時間上限與輸出上限，卡住的檢查會變成 `unknown` 或 `no_answer`。其他位置同時檢查，20 秒內沒有回應的磁碟當成不在。
 - 使用者看到的文字來自 `crates/cm-proto/locales/checks.{en,zh-TW,zh-CN,ja}.json`，鍵為 `<id>.<outcome>`，以 `params` 填入。測試會確認每個 `id` 與 `outcome` 的組合在每種語言都有文字，且參數名稱一致。
 
 ### 磁碟用量
@@ -530,10 +546,10 @@ daemon 回覆其中一種：
  "accounts":[{"instance":"0192…","linux":3400000000}],"isPartial":false}
 ```
 
-- 類別：`linuxImages`（`components/linux`）、`downloads`、`logs`、`trash`、`conversations`（帳號間共用的對話）、`other`（設定資料庫等其他所有東西）。
-- `accounts`：每個帳號一筆，依顯示順序。`linux` 是 `instances/<uuid>/` 裡的檔案（Linux 磁碟、seed、金鑰…）。
+- 類別：`linuxImages`（`components/linux`）、`downloads`、`logs`、`trash`（包括其他位置的 `.trash/`）、`conversations`（帳號間共用的對話）、`other`（設定資料庫等其他所有東西）。
+- `accounts`：每個帳號一筆，依顯示順序。`linux` 是 `instances/<uuid>/` 裡的檔案（Linux 磁碟、seed、金鑰…）；Linux 磁碟在別的位置時（`docs/data-model.md`〈帳號磁碟的位置〉），加上那裡這個帳號的檔案，搬移還沒收完時兩邊的都算。位置裡的其他東西不算，例如另一台電腦的帳號。
 - 帳號的 Linux 磁碟是基底映像的 APFS clone：帳號的檔案只計算沒有和其他檔案共用的區塊（`getattrlist` 的 `ATTR_CMNEXT_PRIVATESIZE`），基底映像這個 clone 的來源則計算全部區塊，所以各類別加起來約等於實際佔用的空間。不支援的磁碟格式改用配置的區塊數。
-- 不跟隨任何 symlink、不跨到其他卷宗，硬連結只算一次。在 blocking 執行緒上計算，最多 10 秒；做不完、或有資料夾讀不到時 `isPartial` 為 `true`，數字是下限。
+- 不跟隨任何 symlink、不跨到其他卷宗，硬連結只算一次。在 blocking 執行緒上計算，最多 10 秒；其他位置排在最後，慢的外接磁碟不會少算別的項目。做不完、有資料夾讀不到，或有帳號的檔案在一個不在的位置時，`isPartial` 為 `true`，數字是下限。
 - 位元組數是 JSON 數字（2^53 以下精確），TypeScript 型別為 `number`。
 
 ### 帳號的用量
@@ -574,13 +590,13 @@ daemon 回覆其中一種：
 
 `system.reset {confirm}` 把設定恢復成剛安裝的樣子。`confirm` 必須剛好是 `remove all data`（`RESET_CONFIRMATION`，與介面語言無關；用戶端先請使用者輸入自己語言的確認文字），否則回 `confirmation_mismatch`（`expected`），什麼都不改。
 
-1. 停止每個帳號，並標記為刪除中（工作階段收到 `instance_stopping`）。正在還原備份或刪除帳號時回 `busy`，什麼都不改。
-2. 把每個帳號的 `instances/<uuid>` 移到 `trash/`，在同一個資料庫交易中刪除帳號、所有共用資料夾、沒有其他帳號需要的代理伺服器（別人先經過的也算需要）、在 Claude Manager 加入的 MCP 伺服器與所有帳號的 MCP 開關，以及 `shortcuts` 以外的偏好（包括桌布的版本與顯示方式）。交易失敗時把檔案搬回原處，帳號恢復為「已停止」。
-3. 交易成功後：刪除桌布 `wallpaper.jpg`（持有桌布鎖；刪除失敗只記 log）；刪除每個帳號的 `claudeN` 連結；移除本機 SSH 連線的設定與金鑰（見「本機 SSH 連線」）；刪除代理伺服器在 Keychain 裡的帳密與 MCP 伺服器的值；結束進行中的語音輸入並刪除它的兩把金鑰（`voice:asr`、`voice:llm`）；清空帳號間共用的對話；在背景清除 `trash/`。
+1. 停止每個帳號，並標記為刪除中（工作階段收到 `instance_stopping`）。正在還原備份或刪除帳號時回 `busy`，什麼都不改。停下以後才讀每個帳號的磁碟在哪個位置，搬移可能剛換過。
+2. 把每個帳號在別的位置的 Linux 磁碟移進那個位置的 `.trash/`，再把 `instances/<uuid>` 移到 `trash/`，然後在同一個資料庫交易中刪除帳號、所有共用資料夾、沒有其他帳號需要的代理伺服器（別人先經過的也算需要）、在 Claude Manager 加入的 MCP 伺服器與所有帳號的 MCP 開關，以及 `shortcuts` 以外的偏好（包括桌布的版本與顯示方式）。交易失敗時把檔案搬回原處，帳號恢復為「已停止」。
+3. 交易成功後：刪除桌布 `wallpaper.jpg`（持有桌布鎖；刪除失敗只記 log）；刪除每個帳號的 `claudeN` 連結；移除本機 SSH 連線的設定與金鑰（見「本機 SSH 連線」）；刪除代理伺服器在 Keychain 裡的帳密與 MCP 伺服器的值；結束進行中的語音輸入並刪除它的兩把金鑰（`voice:asr`、`voice:llm`）；清空帳號間共用的對話；在背景清除 `trash/` 與剛移進各位置 `.trash/` 的檔案，位置的專用資料夾空了就一起刪掉。有位置不在時不會停下來：留在那裡的先記著，送出 `notice`（`disk_leftover`），等位置接回來再刪除（`docs/data-model.md`〈磁碟在別的位置時〉）。
 4. 依序送出 `instance.removed`、`proxy.removed`、`folder.removed`，最後是 `prefs.changed`（預設值，`onboardingDone` 為 `false`）。
 
 - 保留：下載的元件（`components/`、`downloads/`）、log、`next_slot`（slot 永不重用，之後新帳號從下一個號碼開始）、終端機指令的安裝紀錄（`cm` 與 PATH 區塊不動，`cm` 仍可使用）。
-- 除了 App 的資料夾、這些帳號自己的 `claudeN` 連結、Claude Manager 自己寫進 `~/.ssh` 的東西（`~/.ssh/config` 裡的那三行與 `~/.ssh/claude-manager.d/`，開啟過本機 SSH 連線才有）、以及 App 自己的 Keychain 項目之外，不碰任何東西：共用資料夾裡的檔案、Mac 的 `~/.claude`、shell 啟動檔都不會改變。
+- 除了 App 的資料夾、這些帳號在別的位置的 Linux 磁碟（與空了的專用資料夾）、這些帳號自己的 `claudeN` 連結、Claude Manager 自己寫進 `~/.ssh` 的東西（`~/.ssh/config` 裡的那三行與 `~/.ssh/claude-manager.d/`，開啟過本機 SSH 連線才有）、以及 App 自己的 Keychain 項目之外，不碰任何東西：共用資料夾裡的檔案、Mac 的 `~/.claude`、shell 啟動檔都不會改變。
 
 ### 設定備份
 
@@ -650,6 +666,7 @@ daemon 回覆其中一種：
 - 用戶端斷線不會中止作業；`operation` 是用戶端取的名字（1–64 個英數字、`-` 或 `_`），用來對應 `account.archive.progress`，也是 `account.archive.cancel` 的對象。沒有 `operation` 時不送進度，也不能取消。
 - `withoutBrowser` 留在協定裡，daemon 不理會：帳號 Google Chrome 的資料在 Linux 磁碟裡，跟著副本走。
 - 取消：匯出在任何階段都會停下並刪掉暫存檔，原本的帳號不受影響；檢查立刻停止；匯入在開始加入帳號之前可以停止，之後會做完。
+- Linux 磁碟在別的位置的帳號照樣完整匯出，副本不記它原本放在哪裡。匯入的帳號先放在資料資料夾；偏好 `newAccountDiskLocation` 設了位置時，匯入完成後接著把磁碟搬過去，沒搬成就留在資料資料夾，照樣能用。
 
 `account.archive.progress` 的 `stage`，依序：
 
@@ -670,7 +687,8 @@ daemon 回覆其中一種：
 | 錯誤碼 | 參數 | 情況 |
 |---|---|---|
 | `not_enough_disk` | `reason`（`archive_destination` 存放位置／`archive_workspace` 這台電腦的暫存空間），可能有 `needed`、`available`（bytes） | 開始寫入前就知道放不下時帶兩個數字；寫到一半才滿時沒有 |
-| `folder_access_denied` | `reason: archive_destination`、`path`（資料夾）；或 `reason: archive_file`、`path`（副本檔） | 存放位置或副本檔沒有權限（含 Mac 的檔案存取權限、Windows 的勒索軟體防護、OneDrive） |
+| `folder_access_denied` | `reason: archive_destination`、`path`（資料夾）；或 `reason: archive_file`、`path`（副本檔） | 存放位置或副本檔沒有權限（含 Mac 的檔案存取權限、Windows 的勒索軟體防護、OneDrive）；或存放位置在放帳號磁碟的專用資料夾裡（別台電腦的也算），那裡不收副本 |
+| `disk_missing` | `account`、`path`（位置的專用資料夾）、`reason`（`not_connected`、`folder_missing`、`refused`、`no_permission`、`unreadable`） | 匯出：帳號的 Linux 磁碟在別的位置，現在讀不到；或帳號啟動過，卻找不到它的磁碟（放在資料資料夾時，`path` 是帳號的 `vm/`，`reason` 是 `folder_missing`）。不會做出少了 Linux 的副本 |
 | `folder_missing` | `reason: archive_destination`、`path` | 存放的資料夾不見了，或磁碟已退出 |
 | `not_found` | `reason: archive_file`、`path`、`reference`（檔名） | 要檢查或匯入的副本檔不見了 |
 | `file_name_invalid` | 無 | 檔名或路徑太長，或含有磁碟不接受的字元 |
@@ -681,6 +699,55 @@ daemon 回覆其中一種：
 | `browser_core_damaged` | `reason: browser_core` | 留在協定裡（到 v0.1.62 為止的版本無法轉換瀏覽器資料時回），現在不會出現 |
 | `cancelled` | 無 | 用 `account.archive.cancel` 停止，或 daemon 正在結束 |
 | `internal` | 無 | 其他無法歸類的失敗；訊息只寫出在做什麼與作業系統的錯誤代碼，完整原因寫進 daemon 的記錄 |
+
+### 帳號磁碟的位置
+
+帳號的 Linux 磁碟（介面稱「沙箱」）在資料資料夾，或在使用者選的資料夾裡的專用資料夾，後者稱為「位置」（`docs/data-model.md`〈帳號磁碟的位置〉）。搬到另一個位置見「搬移帳號的磁碟」。`diskLocation.*` 不開放給插件。
+
+`DiskLocations` 是 `diskLocation.check` 以外每個方法的回應，也是 `diskLocation.changed` 的資料。`snapshot` 不含它，連上後用 `diskLocation.list` 讀：
+
+```json
+{"default":{"path":"/Users/me/Library/Application Support/…","availableBytes":440234147840,
+  "accounts":[{"instance":"0192…","bytes":25125558681,"neededBytes":26199300505}]},
+ "locations":[{"id":"0192…","path":"/Volumes/T7/Claude Manager Linux","accounts":[{"instance":"0192…"}],
+  "missing":{"path":"/Volumes/T7/Claude Manager Linux","cause":"notConnected","since":"2026-12-23T09:41:00Z"}}],
+ "newAccounts":"0192…"}
+```
+
+- `default` 是資料資料夾（沒有 `id`），`locations` 是其他位置，先加入的在前。`accounts` 依顯示順序：`bytes` 是磁碟在那裡佔的空間（算法同 `system.diskUsage`），`neededBytes` 是搬到另一個磁碟時那裡要有的可用空間（整份複本，加上讓它長大的餘地）。位置讀不到時沒有這兩個數字，也沒有 `availableBytes`。
+- `newAccounts` 是新帳號的磁碟要放的位置，即偏好 `newAccountDiskLocation`；沒有就是資料資料夾。帳號目前的位置是 `Instance.diskLocation`，沒有也是資料資料夾。
+- `DiskTarget`（`diskLocation.setDefault` 與 `instance.moveDisk` 的 `to`）：`{"kind":"default"}`（資料資料夾）、`{"kind":"location","id":"0192…"}`（已有的位置）或 `{"kind":"folder","path":"/Volumes/T7"}`（使用者選的資料夾；選到專用資料夾本身也一樣）。
+- `DiskFolderCheck`：`{path, availableBytes, fileSystem, isExternal, isEncrypted?, hasOtherUsers?, existing?}`。`path` 是專用資料夾，不論建立了沒有；`fileSystem` 是使用者認得的名稱，例如 `APFS`；`isExternal` 是拔得掉的磁碟；`isEncrypted` 在系統沒說時省略；`hasOtherUsers`（只在 `true` 時出現）表示這台電腦還有其他使用者；`existing` 是已經在那裡的位置。`isExternal`、`isEncrypted`、`hasOtherUsers` 只供介面提醒，不影響能不能用。
+- 位置讀不到時有 `missing`（`{path, cause, since, osError?}`），放在那裡的帳號 `InstanceStatus.diskMissing` 也是同一份（TypeScript 是 `diskMissing?: DiskMissing`），啟動回 `disk_missing`。daemon 每幾秒再看一次，恢復後兩處都自己消失。`osError` 是系統的錯誤 `{code, message}`，給「詳細資訊」。
+
+| `missing.cause` | `disk_missing` 的 `reason` | 情況 |
+|---|---|---|
+| `notConnected` | `not_connected` | 磁碟沒有連接，或那個路徑上是另一個磁碟 |
+| `folderMissing` | `folder_missing` | 磁碟在，專用資料夾不在，或已經不是這個位置 |
+| `refused` | `refused` | macOS 拒絕背景服務（`EPERM`） |
+| `noPermission` | `no_permission` | 專用資料夾本身的權限（`EACCES`） |
+| `unreadable` | `unreadable` | 其他讀取錯誤，包括磁碟沒有回應 |
+
+`disk_location_unusable` 的 `path` 是有問題的那一層，可能在使用者選的資料夾上面。`reason`：
+
+| `reason` | 情況 |
+|---|---|
+| `missing`、`not_a_folder` | 資料夾不在；選到的不是資料夾 |
+| `disk_missing`、`locked` | 磁碟沒有連接；Windows：BitLocker 還沒解鎖 |
+| `not_local_path`、`unusable_name`、`path_too_long` | 不是這台電腦上的完整路徑；路徑裡有不能用的名稱；路徑太長 |
+| `unsupported_characters` | Windows：路徑裡有這台電腦「非 Unicode 程式的語言」沒有的字 |
+| `link`、`drive_alias` | 路徑經過連結；Windows：磁碟機代號指向另一個資料夾（`SUBST`） |
+| `network`、`cloud` | 網路上的位置；會同步到雲端的資料夾 |
+| `file_system` | 磁碟格式不行（macOS 只收 APFS，Windows 收 NTFS 與 ReFS）；`file_system` 是它的格式，例如 `exFAT` |
+| `read_only`、`not_writable` | 唯讀的磁碟；資料夾裡不能建立東西 |
+| `removable`、`unsupported_drive` | Windows：隨身碟這類卸除式磁碟；光碟、記憶體磁碟與虛擬磁碟 |
+| `unsafe_parent`、`unsafe_drive` | Windows：其他使用者能改動資料夾或它的上層；能改動整個磁碟 |
+| `efs_encrypted` | Windows：資料夾開了檔案加密（EFS），Linux 打不開裡面的檔案 |
+| `own_folder`、`taken` | Claude Manager 自己的資料夾；那裡的專用資料夾不屬於這位使用者 |
+| `shared` | 在共用資料夾裡；`account` 是看得到它的帳號 |
+| `not_enough_space` | 可用空間不夠：`needed`、`available`（bytes） |
+| `refused`、`no_permission`、`unreadable` | 同上表；`code` 是系統的錯誤名稱，例如 `EIO` |
+| `not_here` | 不是要找的那個位置，或裡面少了帳號（`account`）的磁碟 |
 
 ### 帳號的執行環境
 
@@ -725,6 +792,7 @@ daemon 回覆其中一種：
 - `InstanceStatus.receiverPlugins`：席位提供者要求安裝在帳號 Linux 裡的外掛（`docs/receiver-plugins.md`），依安裝順序，每個是 `{name, state, detail?}`。`state`：`installing`、`installed`、`failed`、`removing`；`detail` 說明上次安裝或移除為什麼失敗（腳本的結束碼與最後的輸出）。沒有外掛時不出現（TypeScript 是 `receiverPlugins?: ReceiverPluginStatus[]`）。介面列在 `monitored` 的提示裡（`docs/monitoring.md`〈App 的提示〉）。
 - `InstanceStatus.copyRestricted`：帳號的 Linux 登入（或上次看到登入）公司管理、這位使用者不能複製的 Claude 帳號，`account.archive.create` 會以 `account_copy_restricted` 拒絕（`docs/monitoring.md`〈帳號副本〉）。`copyBlocked`：帳號是從檔案匯入的這種副本，不能在這裡啟動，啟動一律回 `account_copy_restricted`。都只在 `true` 時出現（TypeScript 是 `copyRestricted?: boolean`、`copyBlocked?: boolean`），由 daemon 的監控決定，變化時送 `instance.status`。
 - `InstanceStatus.renewal`：席位的郵箱快到期或已到期，公司要求續期（`docs/monitoring.md`〈到期提醒〉）：`{email, expiresAt, expired, daysLeft, intervalMinutes, title?, body?}`。`email` 是正規化的席位、`daysLeft` 由伺服器算、`intervalMinutes` 是關掉後隔多久再提醒；`title`／`body` 是公司對目前狀態的說法，`{email}`、`{date}`、`{days}` 由介面填入，沒有時介面用自己的。只在要提醒時出現（TypeScript 是 `renewal?: MailboxRenewal`），Linux 停止後仍保留，伺服器不再列出、監控停止或登出 Claude Manager 時消失。變化時送 `instance.status`。
+- `InstanceStatus.diskMissing`：帳號的 Linux 磁碟所在的位置現在讀不到，見上方「帳號磁碟的位置」。`InstanceStatus.oldDisk`：上次搬移留在原位置的檔案，見下方「搬移帳號的磁碟」。都只在有的時候出現，變化時送 `instance.status`。
 - Linux 自己停止或當掉時：閒置停止是 `stopped` 加上 `notice`（`idle_stopped`）；VM 內關機是 `stopped`；helper 結束或 VZ 錯誤是 `failed`（`vm_crashed`），可以再啟動。工作階段都會收到 `instance_stopping` 或 `idle_stopped` 後結束。
 - 錯誤參數：Linux 相關的錯誤帶 `account`（帳號的指令，例如 `claude2`）與 `detail`（給 log 與詳細資訊用的一行英文，最多 600 字元）；代理伺服器相關的帶 `proxy`（名稱）與 `reason`（代理伺服器的拒絕原因）；元件相關的帶 `component`。
 
@@ -741,6 +809,8 @@ daemon 回覆其中一種：
 | `component_missing` | 需要基底映像時剛好被移除 |
 | `download_failed`／`checksum_mismatch` | 自動安裝基底映像失敗 |
 | `not_enough_disk` | 建立或擴大磁碟時空間不足 |
+| `disk_missing` | 帳號的磁碟所在的位置讀不到（見「帳號磁碟的位置」）；不會開機，也不會另外建立磁碟 |
+| `disk_move_in_progress` | 帳號的磁碟正在搬移，或排著隊（見「搬移帳號的磁碟」） |
 | `invalid_timezone`／`invalid_locale` | Linux 不認得帳號的時區或語系（參數 `timezone`／`locale`） |
 | `proxy_location_unknown` | 代理伺服器（`proxy`）能用，卻查不出它的出口在哪裡，帳號的時區因此還沒確認；再試一次，或自己選時區 |
 | `folder_changed`／`folder_unresponsive`／`folder_missing`／`folder_access_denied`／`folder_forbidden`／`folder_replaces_linux` | Linux 拒絕一個共用資料夾（參數 `path`）：已搬走或被換掉、磁碟 5 秒沒回應、不存在、打不開、規則不允許、會蓋住 Linux 自己的資料夾（另有 `linux_path`） |
@@ -778,7 +848,7 @@ daemon 回覆其中一種：
 - `instance.update` 的 `patch.followProxyRegion`：`true` 開始跟隨並立刻查出口；`false` 是自己選，不再查。沒給而有新的 `timezone` 或 `locale`，也是自己選。跟隨、而 `isTimezoneSettled` 是 `false` 的帳號改成自己選時要一起給 `timezone`，否則回 `invalid_request`。App 用它說出舊帳號原本的選擇；daemon 已經先改過時區的帳號，說 `false` 會放回原本的時區。
 - `instance.start` 與 `terminal.attach` 的自動開機：`isTimezoneSettled` 是 `false` 時，在所有事之前先以 `checkingProxy` 查出口，最多 45 秒，`instance.stop` 可以取消。查不到就失敗：代理伺服器的問題照原來的錯誤碼，代理能用而出口不明是 `proxy_location_unknown`。是 `true` 時照常啟動，同時查一次。Linux 起來後沒有帳號的時區時會再給它幾次，還是不行就停下，回 `timezone_not_set`。
 - `timezone` 可以是舊名稱（`Asia/Calcutta`、`US/Pacific`）：照原樣存下，交給 Linux 時換成現在的名稱。不是地名、`Etc/…`、`UTC` 或 `GMT` 的回 `invalid_timezone`。
-- `proxy.test` 查到的出口，立刻用在跟隨這個代理的每個帳號，不論有沒有在執行；`proxy.testDraft` 不會。
+- `proxy.test` 與 `proxy.recheck` 查到的出口，立刻用在跟隨這個代理的每個帳號，不論有沒有在執行；`proxy.testDraft` 不會。
 - daemon 自己改了時區、語言或確認了時區，同樣送 `instance.changed`。
 
 #### 隱藏的代理伺服器
@@ -787,7 +857,7 @@ daemon 回覆其中一種：
 
 - `InstanceView.proxyHidden` 為 `true`：用戶端顯示「代理由公司管理，如需更換請聯絡管理員」，只顯示位置、延遲與狀態，不提供代理伺服器選擇。`instance.proxyId` 仍是一個 id，但它不在 `proxy.list` 裡；公司管理、還沒有代理的帳號 `proxyId` 為 null。`InstanceView.managed` 為 `true` 表示帳號是公司管理的（監控過），公司可以從遠端替換它的代理伺服器。兩個欄位只有 `true` 時才出現。
 - `instance.update` 把 `proxyId` 換成別的或設定出口位置修正、`proxy.update`／`proxy.delete` 這個 id、`instance.create`、SSH 伺服器或別的代理伺服器的 `front` 用這個 id，都回 `proxy_managed`，什麼都不改。`patch` 帶著原本的 `proxyId` 不算更換。
-- `proxy.test` 照常可用（健康度與出口位置），錯誤只以中性名稱 `managed-<32 位十六進位>` 稱呼它（參數 `proxy`），訊息與參數都不含它的位址、連接埠或使用者名稱；失敗的 log 也不記原因鏈。
+- `proxy.test` 與 `proxy.recheck` 照常可用（健康度與出口位置），錯誤只以中性名稱 `managed-<32 位十六進位>` 稱呼它（參數 `proxy`），訊息與參數都不含它的位址、連接埠或使用者名稱；失敗的 log 也不記原因鏈。
 - 刪除帳號時隱藏的代理伺服器一定一併刪除（不論 `deleteProxy`），不送 `proxy.removed`。
 
 #### 區網存取
@@ -861,6 +931,37 @@ daemon 回覆其中一種：
 - `terminal.attach` 的 `subSession: true`：App 替 Claude 自己開的子對話的 `claude` 工作階段加上，那個工作階段開著時計入這個帳號的數量（派工時由 daemon 檢查）。其他用戶端不帶。
 - 新帳號一律自動；設定備份（`taskLimit`，自動時不寫這個鍵）與帳號封存都帶著，還原、匯入照原值，超出範圍的值當成自動。
 - CLI：`cm edit <帳號> --task-limit auto|N`；`cm list --json` 的 `instance.taskLimit`。
+
+#### 搬移帳號的磁碟
+
+`instance.moveDisk` 把帳號的 Linux 磁碟搬到另一個位置（`docs/data-model.md`〈帳號磁碟的位置〉）。一次只搬一個帳號，其他的排隊。帳號在這段期間能做什麼見 `docs/instance.md`〈搬移帳號的磁碟〉。
+
+- 狀態：`{"kind":"moving","to":…,"stage":…,"stages":[…]}`，從排隊到 `instance.moveDisk.ended` 都是。`to` 是目的地的路徑，`stage` 是現在的階段，`stages` 是這次搬移會經過的階段，依序。
+
+  | `stage` | 在做什麼 | 可以取消 |
+  |---|---|---|
+  | `waiting` | 等別的帳號搬完 | 可以 |
+  | `preparing` | 檢查帳號與目的地 | 可以 |
+  | `copying` | 複製 | 可以 |
+  | `verifying` | 重讀複本，和原來的比對 | 可以 |
+  | `switching` | 複本成為帳號的磁碟 | 不行 |
+  | `confirming` | 從新的位置啟動一次，確認能用，再停下 | 不行 |
+  | `removingOld` | 刪除原來的 | 不行 |
+
+- 結果（`outcome`，以 `kind` 區分）：
+
+  | `kind` | 意思 |
+  |---|---|
+  | `moved` | 搬過去了，也能用。`freed` 是原來的磁碟空出多少位元組；原來的還刪不掉時為 0（見 `oldDisk`） |
+  | `notChecked` | 搬過去了，但和磁碟無關的原因（`error`，例如代理沒有回應）讓它沒辦法啟動一次來確認；原來的留到它下次啟動 |
+  | `startFailed` | 搬過去了，但從那裡啟動失敗（`error`）；原來的留著，`instance.moveDisk.back` 可以搬回 |
+  | `failed` | 還在原位置，`error` 是原因，例如 `disk_move_failed` |
+  | `cancelled` | 還在原位置：使用者取消了 |
+
+- `InstanceStatus.oldDisk`（有才出現；TypeScript 是 `oldDisk?: OldDisk`）：上次搬移留在原位置的檔案，`{path, bytes, canGoBack}`。`path` 是那個位置，`bytes` 是刪掉能空出多少（上次量到的）。`canGoBack` 為 `true`：帳號還沒從現在的位置啟動過，搬回去不會失去任何東西；啟動過就是 `false`，只等著刪除，由 daemon 自己刪。
+- 目的地空間不夠一律是 `disk_location_unusable`（`reason: not_enough_space`、`path`、`needed`、`available`，後兩個是位元組數）；複製到一半才滿的是 `disk_move_failed`（`reason: target_full`）。
+- 切換以前 daemon 就結束了的搬移，下次啟動時作罷：帳號還在原位置，並送一次 `notice`（`disk_move_unfinished`，帶 `instance`，`params.path` 是原本要去的位置）。
+
 ### 帳號頭像
 
 每個帳號可以有一張自己的頭像，只存在這台電腦。圖檔是帳號資料夾裡的 `avatar.png`，資料庫與 `Instance` 只帶它的版本 `avatar`（PNG 的 SHA-256 前 16 個十六進位字元；`null` 表示沒有頭像，介面顯示名稱的第一個字加帳號顏色）。
@@ -910,18 +1011,21 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 
 ### 代理伺服器檢查
 
-`proxy.test` 與 `proxy.testDraft` 經由代理伺服器查詢出口 IP：
+`proxy.test`、`proxy.recheck` 與 `proxy.testDraft` 經由代理伺服器查詢出口 IP：
 
 ```json
 {"exitIp":"203.0.113.7","country":"US","latencyMs":815,
  "location":{"country":"United States","countryCode":"US","region":"California","city":"Los Angeles",
-             "timezone":"America/Los_Angeles","source":"ipwho.is"}}
+             "timezone":"America/Los_Angeles","source":"ipwho.is"},
+ "isSplit":true}
 ```
 
+- `exitIp`、`country` 與 `location` 是 Claude 看到的出口；還沒看到時是一般網站看到的。`isSplit` 是 `true` 表示代理按網站分流，一般網站看到的在另一個國家；只有 `true` 時才出現。見 [proxies.md](proxies.md)〈以 Claude 看到的出口為準〉。
 - `location` 是出口位址所在的地方，經同一個代理問位置服務，只給它出口位址；`source` 是回答的服務。查不到時是 `null`，測試照樣算成功。見 [proxies.md](proxies.md)〈問誰、給它什麼〉。
-- 先以 SOCKS5 對查詢服務做一次 CONNECT（名稱交給代理解析），用來分辨代理本身的問題；不是 SOCKS5 的、經前置節點的與先經過別的代理伺服器的，經它的 Xray-core 做同樣的事，Xray-core 起不來回 `proxy_core_failed`，節點連不上（CONNECT 回了成功卻立刻關閉）回 `proxy_unreachable`（不是 `proxy_rejected`）；再以 HTTPS 查詢 `https://www.cloudflare.com/cdn-cgi/trace`，失敗時改問 `https://api.ipify.org`（沒有國家）。
+- 先以 SOCKS5 對查詢服務做一次 CONNECT（名稱交給代理解析），用來分辨代理本身的問題；不是 SOCKS5 的、經前置節點的與先經過別的代理伺服器的，經它的 Xray-core 做同樣的事，Xray-core 起不來回 `proxy_core_failed`，節點連不上（CONNECT 回了成功卻立刻關閉）回 `proxy_unreachable`（不是 `proxy_rejected`）；再以 HTTPS 查詢 `https://www.cloudflare.com/cdn-cgi/trace`，失敗時依序改問 `https://api.ipify.org`、`https://checkip.amazonaws.com`（都沒有國家）。
+- 同時問 `https://claude.ai/cdn-cgi/trace`：`proxy.test` 與 `proxy.testDraft` 一律問，`proxy.recheck` 該問的時候才問。名稱照帳號的方式經代理問 resolver，再連 IPv4 位址；它沒有回應不算失敗，最多多等 10 秒。
 - TLS 只信任程式內建的 Mozilla 根憑證，不使用 macOS 的驗證器（它可能自行連網，不經代理）。
-- 錯誤：連不上代理為 `proxy_unreachable`，逾時為 `proxy_timeout`，帳密被拒為 `proxy_auth_failed`，代理拒絕連線或查詢服務沒有正確回答為 `proxy_rejected`（`reason`）。代理本身可用（連得上第一個查詢服務），但三個查詢服務都沒有經由它回答出口 IP 時為 `exit_ip_unavailable`（`detail` 是每個服務的原因，給 log 用）：這不是代理的問題，帳號仍可使用它；只有時區跟隨它、又還沒確認的帳號不能啟動（`proxy_location_unknown`）。`proxy` 參數：`proxy.test` 是名稱，`proxy.testDraft` 是 `主機:連接埠`（用 `saved` 時是名稱）。
+- 錯誤：連不上代理為 `proxy_unreachable`，逾時為 `proxy_timeout`，帳密被拒為 `proxy_auth_failed`，代理拒絕連線或查詢服務沒有正確回答為 `proxy_rejected`（`reason`）。代理本身可用（連得上第一個查詢服務），但三個查詢服務與 `claude.ai` 都沒有經由它回答出口 IP 時為 `exit_ip_unavailable`（`detail` 是每個服務的原因，給 log 用）：這不是代理的問題，帳號仍可使用它；只有時區跟隨它、又還沒確認的帳號不能啟動（`proxy_location_unknown`）。`proxy` 參數：`proxy.test` 是名稱，`proxy.testDraft` 是 `主機:連接埠`（用 `saved` 時是名稱）。
 - 路線不只一台伺服器（經前置節點，或先經過別的代理伺服器）、又連不上或逾時時，最多多花 10 秒查是哪一段：`proxy_front_unreachable`、`proxy_exit_unreachable`、`proxy_auth_failed` 或 `proxy_exit_no_internet`，查不出來時照舊是原來的錯誤。做法與判斷見 [proxies.md](proxies.md)〈測試連線怎麼分段〉；公司管理的代理伺服器不查。
 - `proxy.testDraft` 的主機、連接埠、帳密規則與 `proxy.create` 相同，錯誤碼也相同。
 
@@ -1220,6 +1324,8 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
   - 角色狀態 `state.kind`：`starting` → `running` → `exited`（`status?`：同串流的 `exit`；跟著帳號結束時沒有）或 `failed`（`error`）。
   - 位置：`terminal` 是輸出的累計位元組數，`bridge` 是行號（從 1 起）。`first` 是重播最早能從哪裡開始（終端機更早的輸出只留在畫面快照裡），`next` 是下一筆輸出的位置。
   - `size`：終端機目前的尺寸，沒有視窗時保持最後的尺寸；`bridge` 是 `null`。`hasViewer`：有視窗接著。
+  - `waitsFor`（可省略，沒有在等時省略，舊版 daemon 沒有）：還在 `starting` 時，接續對話的 `claude` 在等什麼才開：`conversations_moving`（帳號的對話還在搬到這台電腦）、`conversations_not_mounted`（這台電腦的對話資料夾還沒掛在帳號的 Linux 裡）。
+  - 等不到時 `failed`，錯誤是 `conversations_not_mounted`：這台電腦上有這段對話，而那個 Linux 自己的一份可能是舊的，所以什麼都沒開；再開一次就再等一次（`docs/conversation-sync.md`）。
 - host 狀態：還有角色在啟動或執行時（以及剛建立、角色都還沒開時）是 `{"kind":"live"}`，否則 `{"kind":"ended","endedBy":…}`；`endedBy`：`exited`（程式自己結束或被關掉）、`instance_stopping`（帳號停止）、`idle`（依閒置規則結束）、`daemon_restarted`（daemon 重新啟動，程式沒有延續）、`claude_desktop`（對話改在帳號的 Claude Desktop 繼續，`conversations.continueInDesktop`）。
 - `record`：App 自己的資料，必須是 JSON 物件，最多 256 KiB（`MAX_CHAT_RECORD_BYTES`）、巢狀最多 32 層（`MAX_CHAT_RECORD_DEPTH`）；daemon 不解讀，每次變動就寫進磁碟，跨 daemon 重啟保留。App 以鍵 `v` 標版本。`Debug` 不印內容，也不進 log、回報與備份。
 - `revision`：每次 `record` 改變就換一個值。`chatHost.update` 帶上 App 最後看到的 `revision`，不符時回 `conflict`（參數 `revision` 是現在的值；多個觀看者時用）。已結束的 host 仍可 `update`、存取圖片與 `end`，只有接上（`chatHost.attach`、帶 `host` 的 `terminal.attach`）會被拒絕。
@@ -1632,6 +1738,8 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `folder_replaces_linux` | 只有 Mac：`path`、`linux_path`（會被蓋住的 Linux 資料夾，例如 `/usr`、`/`、`/mnt/cm`） |
   | `workspace_overlaps_shared` | `path`（帳號自己的資料夾）、`folder`（重疊的共用資料夾，多個時以 `, ` 分隔）、`account`（帳號指令） |
   | `folder_unresponsive` | `path`：存放共用資料夾的磁碟（例如失去回應的網路卷宗）5 秒內沒有回應 |
+  | `disk_missing` | `account`（帳號指令）、`path`（位置的專用資料夾）、`reason`（見「帳號磁碟的位置」）；系統有給錯誤時另有 `code` |
+  | `disk_location_unusable` | `path`、`reason`；有些原因另有 `account`（帳號指令）、`file_system`、`needed`、`available`、`code`（見「帳號磁碟的位置」） |
   | `exit_ip_unavailable` | `proxy`、`detail` |
   | `proxy_in_use` | `proxy`，和用到它的其中一種（名稱以 `, ` 分隔）：`accounts`（帳號指令）、`servers`（SSH 伺服器）、`proxies`（先經過它的代理伺服器） |
   | `proxy_front_unreachable` | `proxy`；`front`：連不上的前置的名稱，沒有時是和 `proxy` 一起貼上的前置節點 |
@@ -1650,7 +1758,9 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `instructions_unsupported` | `path`、`reason`（`link`、`special`、`text`、`folder`、`owner`） |
   | `instructions_too_large` | `path`、`limit`（例如 `256 KB`） |
   | `virtualization_unavailable` | 只有 Windows：`reason`（`feature_off`、`restart_pending`、`not_running`、`unknown`、`runtime_verification_failed`、`runtime_failed`，見 `docs/windows/BUILD.md`） |
-  | `vm_start_failed` | `account`、`detail`；Windows 上公司政策擋下 Linux 的輔助帳號時另有 `reason`（`windows_helper_account`、`windows_helper_logon`、`windows_helper_conflict`，見 `docs/security.md`〈2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號〉） |
+  | `vm_start_failed` | `account`、`detail`；Windows 上公司政策擋下 Linux 的輔助帳號時另有 `reason`（`windows_helper_account`、`windows_helper_logon`、`windows_helper_conflict`，見 `docs/security.md`〈2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號〉）。帳號的磁碟在別的位置時還可能是 `windows_disk_location_refused`（那個位置不再安全，或不是原來的資料夾）或 `windows_runtime_service_outdated`（執行環境服務是舊的，要重新安裝）。帳號檔案或安裝資料夾的路徑裡，有這台電腦「非 Unicode 程式的語言」沒有的字時是 `windows_disk_path_characters`、`windows_install_path_characters`。都見同一份文件的〈2026-12-22 Windows：Linux 磁碟放在別的磁碟上〉 |
+  | `disk_move_failed` | `account`、`path`（要去的位置）；帳號還在原位置。`reason`：`mismatch`（複本和原來的不同）、`target_lost`（要去的磁碟不見了）、`target_full`（要去的磁碟滿了）、`copy`（其他讀寫失敗，另有 `detail`） |
+  | `disk_move_in_progress` | `account` |
   | `phone_limit_reached` | `limit`（每台電腦最多幾支手機） |
   | `chat_limit_reached` | `limit`（使用者的對話同時最多進行幾個；已結束的不算） |
   | `keychain_failed`、`keychain_denied`（`remote.*`） | `reason: phone_pairings`：手機的配對，不是代理密碼 |
@@ -1686,13 +1796,13 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
 
   終端機指令錯誤的路徑在家目錄裡時寫成 `~/…`；共用資料夾錯誤的路徑是標準路徑。
 
-代碼：`invalid_request`、`not_found`、`busy`、`internal`、`cancelled`、`disconnected`、`incompatible_version`、`invalid_name`、`name_taken`、`invalid_host`、`invalid_port`、`invalid_resources`、`invalid_timezone`、`invalid_locale`、`invalid_claude_version`、`claude_version_too_old`、`confirmation_mismatch`、`proxy_unreachable`、`proxy_auth_failed`、`proxy_rejected`、`proxy_timeout`、`proxy_in_use`、`proxy_not_set`、`proxy_link_invalid`、`proxy_core_failed`、`proxy_front_unreachable`、`proxy_exit_unreachable`、`proxy_exit_no_internet`、`proxy_front_invalid`、`proxy_location_unknown`、`virtualization_unavailable`、`vm_start_failed`、`vm_crashed`、`guest_unreachable`、`timezone_not_set`、`not_enough_disk`、`instance_not_running`、`claude_not_installed`、`claude_version_unavailable`、`claude_version_switch_failed`、`component_missing`、`download_failed`、`checksum_mismatch`、`folder_not_shared`、`folder_missing`、`folder_changed`、`folder_forbidden`、`folder_replaces_linux`、`folder_access_denied`、`not_a_directory`、`too_many_folders`、`folder_inside_shared`、`folder_contains_shared`、`workspace_overlaps_shared`、`shortcut_conflict`、`shortcut_dir_not_on_path`、`shortcut_dir_not_writable`、`shell_config_not_writable`、`keychain_denied`、`keychain_failed`、`login_expired`、`login_callback_failed`、`gui_unavailable`、`backup_wrong_password`、`backup_corrupt`、`backup_unsupported_version`、`backup_password_too_short`、`backup_file_exists`、`exit_ip_unavailable`、`folder_unresponsive`、`guard_file_changed`、`guard_not_restorable`、`instructions_changed`、`instructions_unsupported`、`instructions_too_large`、`auth_required`、`server_unreachable`、`proxy_managed`、`email_taken`、`email_not_registered`、`email_code_invalid`、`email_code_expired`、`rate_limited`、`turnstile_failed`、`user_banned`、`avatar_invalid`、`update_required`、`update_invalid`、`update_failed`、`update_location_read_only`、`app_move_failed`、`ssh_access_disabled`、`ssh_config_not_writable`、`ssh_alias_conflict`、`ssh_client_missing`、`ssh_host_key_unknown`、`ssh_host_key_changed`、`ssh_auth_failed`、`ssh_connect_failed`、`ssh_key_invalid`、`ssh_key_passphrase_required`、`ssh_key_install_failed`、`ssh_server_in_use`、`ssh_server_name_invalid`、`conversation_in_use`、`conflict`、`phone_limit_reached`、`desktop_install_failed`、`desktop_unsupported`、`desktop_keyring_failed`、`unavailable`、`store_closed`、`muted`、`store_suspended`、`plugin_unavailable`、`plugin_maintenance`、`plugin_not_installed`、`plugin_package_invalid`、`plugin_blocked`、`plugin_needs_newer_app`、`plugin_unsupported`、`plugin_start_failed`、`not_developer`、`developer_mode_off`、`presence_unavailable`、`folder_not_trusted`、`voice_not_configured`、`voice_auth_failed`、`voice_quota_exceeded`、`voice_unreachable`、`voice_timeout`、`voice_no_speech`、`voice_service_failed`、`voice_too_long`、`voice_models_unsupported`、`voice_resource_not_granted`、`chat_limit_reached`。
+代碼：`invalid_request`、`not_found`、`busy`、`internal`、`cancelled`、`disconnected`、`incompatible_version`、`invalid_name`、`name_taken`、`invalid_host`、`invalid_port`、`invalid_resources`、`invalid_timezone`、`invalid_locale`、`invalid_claude_version`、`claude_version_too_old`、`confirmation_mismatch`、`proxy_unreachable`、`proxy_auth_failed`、`proxy_rejected`、`proxy_timeout`、`proxy_in_use`、`proxy_not_set`、`proxy_link_invalid`、`proxy_core_failed`、`proxy_front_unreachable`、`proxy_exit_unreachable`、`proxy_exit_no_internet`、`proxy_front_invalid`、`proxy_location_unknown`、`virtualization_unavailable`、`vm_start_failed`、`vm_crashed`、`guest_unreachable`、`timezone_not_set`、`not_enough_disk`、`disk_missing`、`disk_location_unusable`、`disk_move_failed`、`disk_move_in_progress`、`instance_not_running`、`claude_not_installed`、`claude_version_unavailable`、`claude_version_switch_failed`、`component_missing`、`download_failed`、`checksum_mismatch`、`folder_not_shared`、`folder_missing`、`folder_changed`、`folder_forbidden`、`folder_replaces_linux`、`folder_access_denied`、`not_a_directory`、`too_many_folders`、`folder_inside_shared`、`folder_contains_shared`、`workspace_overlaps_shared`、`shortcut_conflict`、`shortcut_dir_not_on_path`、`shortcut_dir_not_writable`、`shell_config_not_writable`、`keychain_denied`、`keychain_failed`、`login_expired`、`login_callback_failed`、`gui_unavailable`、`backup_wrong_password`、`backup_corrupt`、`backup_unsupported_version`、`backup_password_too_short`、`backup_file_exists`、`exit_ip_unavailable`、`folder_unresponsive`、`guard_file_changed`、`guard_not_restorable`、`instructions_changed`、`instructions_unsupported`、`instructions_too_large`、`auth_required`、`server_unreachable`、`proxy_managed`、`email_taken`、`email_not_registered`、`email_code_invalid`、`email_code_expired`、`rate_limited`、`turnstile_failed`、`user_banned`、`avatar_invalid`、`update_required`、`update_invalid`、`update_failed`、`update_location_read_only`、`app_move_failed`、`ssh_access_disabled`、`ssh_config_not_writable`、`ssh_alias_conflict`、`ssh_client_missing`、`ssh_host_key_unknown`、`ssh_host_key_changed`、`ssh_auth_failed`、`ssh_connect_failed`、`ssh_key_invalid`、`ssh_key_passphrase_required`、`ssh_key_install_failed`、`ssh_server_in_use`、`ssh_server_name_invalid`、`conversation_in_use`、`conflict`、`phone_limit_reached`、`desktop_install_failed`、`desktop_unsupported`、`desktop_keyring_failed`、`unavailable`、`store_closed`、`muted`、`store_suspended`、`plugin_unavailable`、`plugin_maintenance`、`plugin_not_installed`、`plugin_package_invalid`、`plugin_blocked`、`plugin_needs_newer_app`、`plugin_unsupported`、`plugin_start_failed`、`not_developer`、`developer_mode_off`、`presence_unavailable`、`folder_not_trusted`、`voice_not_configured`、`voice_auth_failed`、`voice_quota_exceeded`、`voice_unreachable`、`voice_timeout`、`voice_no_speech`、`voice_service_failed`、`voice_too_long`、`voice_models_unsupported`、`voice_resource_not_granted`、`chat_limit_reached`、`conversations_not_mounted`。
 
 ## 型別慣例
 
 - JSON 欄位一律 camelCase；方法名稱為 `名詞.動詞`；錯誤碼為 snake_case。
 - 時間戳記在線路上是 RFC 3339 字串（資料庫內則是 Unix 毫秒）。
-- 線路型別不使用 u64（ts-rs 會產生 `bigint`）；數量與大小用 u32。例外是可能超過 4 GiB 的位元組數（`DiskUsage`）、保管中工作階段的位置（`first`、`next`、`after`、`from`）與聊天的編號（`seq`、`order`、`next`、`after`）：u64 以 JSON 數字傳送，TypeScript 型別標成 `number`（2^53 以下精確）。
+- 線路型別不使用 u64（ts-rs 會產生 `bigint`）；數量與大小用 u32。例外是可能超過 4 GiB 的位元組數（`DiskUsage`、帳號磁碟的位置與搬移）、保管中工作階段的位置（`first`、`next`、`after`、`from`）與聊天的編號（`seq`、`order`、`next`、`after`）：u64 以 JSON 數字傳送，TypeScript 型別標成 `number`（2^53 以下精確）。
 - 帳號狀態是帶 `kind` 的物件：`{"kind":"starting","phase":"checkingProxy"}`、`{"kind":"failed","error":{…}}`。
 - 開啟 `cm-proto` 的 `ts` feature 後，可匯出 TypeScript 型別：
 

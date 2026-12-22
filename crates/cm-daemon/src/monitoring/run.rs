@@ -574,7 +574,10 @@ impl Monitor {
                 live.guest = None;
                 live.running_since = None;
             }
-            InstanceState::Starting { .. } | InstanceState::Stopping | InstanceState::Deleting => {}
+            InstanceState::Starting { .. }
+            | InstanceState::Stopping
+            | InstanceState::Moving { .. }
+            | InstanceState::Deleting => {}
         }
         let (next, reports) =
             linux_reports(previous, status, self.is_after_crash, &mut live.tracker);
@@ -1134,9 +1137,10 @@ fn linux_reports(
             }
             Linux::Down
         }
-        InstanceState::Starting { .. } | InstanceState::Stopping | InstanceState::Deleting => {
-            previous
-        }
+        InstanceState::Starting { .. }
+        | InstanceState::Stopping
+        | InstanceState::Moving { .. }
+        | InstanceState::Deleting => previous,
     };
     (next, reports)
 }

@@ -26,6 +26,14 @@ impl FolderRules {
         Self { protected }
     }
 
+    /// These rules, also protecting `folders`: canonical already, and not looked at, because
+    /// the disk they are on may be asleep or away.
+    #[must_use]
+    pub(crate) fn with_protected(mut self, folders: &[PathBuf]) -> Self {
+        self.protected.extend_from_slice(folders);
+        self
+    }
+
     /// The folders Linux must never see, also inside a shared folder.
     pub(crate) fn protected(&self) -> &[PathBuf] {
         &self.protected
@@ -144,5 +152,23 @@ mod tests {
             rules.check(&real.join("x")),
             Err(Rejection::Protected)
         ));
+    }
+
+    #[test]
+    fn added_folders_are_protected_without_being_resolved() {
+        let directory = tempfile::tempdir().unwrap();
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(directory.path(), &link).unwrap();
+        let added = [link, PathBuf::from("/Volumes/Away/Claude Manager Linux")];
+        let rules = rules().with_protected(&added);
+        assert!(rules.protected().ends_with(&added));
+        for path in [Path::new(DATA), &added[0], &added[1], &added[1].join("x")] {
+            assert!(
+                matches!(rules.check(path), Err(Rejection::Protected)),
+                "{}",
+                path.display()
+            );
+        }
+        assert!(rules.check(Path::new("/Volumes/Away")).is_ok());
     }
 }

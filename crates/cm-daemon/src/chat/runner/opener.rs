@@ -17,6 +17,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::config::OwnServer;
+use crate::chat::KeptRecord;
+use crate::chat::claims::gone_on_from;
 use crate::chat_host::{HeldStart, Host, Owned};
 use crate::cross_account::Standing;
 use crate::daemon::Daemon;
@@ -131,6 +133,8 @@ impl RoleOpener for DaemonOpener {
             Some(OwnServer::Member(id)) => (None, Some(id)),
             None => (None, None),
         };
+        let record = gone_on_from(&spec.program)
+            .map(|session| KeptRecord::of(&daemon, instance.id, session));
         let request = SessionRequest {
             program: spec.program,
             cwd,
@@ -160,6 +164,7 @@ impl RoleOpener for DaemonOpener {
             open,
             clipboard: spec.clipboard,
             sub_session,
+            record,
         };
         tracing::info!(host = %host.id, ?role, "starting a chat's own session");
         crate::chat_host::start_owned(Arc::clone(host), role, start)

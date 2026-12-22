@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   isUnseen,
-  keepSeen,
   markSeen,
   meetAccount,
   revealProject,
@@ -42,19 +41,35 @@ describe('what the sidebar remembers', () => {
     expect(isUnseen(seen(), 'a', 900_000)).toBe(false);
     expect(isUnseen(seen(), 'a', 1_001_000)).toBe(false);
     expect(isUnseen(seen(), 'a', 1_100_000)).toBe(true);
-    markSeen(ACCOUNT, ['a'], 1_200_000);
+    markSeen('a', 1_200_000);
     expect(isUnseen(seen(), 'a', 1_100_000)).toBe(false);
     // An earlier look never takes the place of a later one.
-    markSeen(ACCOUNT, ['a'], 1_000_000);
+    markSeen('a', 1_000_000);
     expect(seen()?.at.a).toBe(1_200_000);
     expect(isUnseen(undefined, 'a', 5)).toBe(false);
   });
 
-  it('forgets what was seen of conversations that are gone', () => {
+  it('counts what was seen in one account as seen in every account that lists it', () => {
+    meetAccount(ACCOUNT, 1_000_000);
+    meetAccount('personal', 1_000_000);
+    markSeen('shared', 2_000_000);
+    const { seen } = useSidebarStore.getState();
+    expect(isUnseen(seen[ACCOUNT], 'shared', 1_900_000)).toBe(false);
+    expect(isUnseen(seen.personal, 'shared', 1_900_000)).toBe(false);
+    expect(isUnseen(seen.personal, 'shared', 2_100_000)).toBe(true);
+  });
+
+  it('remembers the 4000 looked at last, and forgets no other', () => {
     meetAccount(ACCOUNT, 0);
-    markSeen(ACCOUNT, ['a', 'b'], 10);
-    keepSeen(ACCOUNT, new Set(['b']));
-    expect(useSidebarStore.getState().seen[ACCOUNT]?.at).toEqual({ b: 10 });
+    const at = Object.fromEntries(
+      Array.from({ length: 4000 }, (_, index) => [`s${index}`, index + 1]),
+    );
+    useSidebarStore.setState({ seen: { [ACCOUNT]: { since: 0, at } } });
+    markSeen('new', 9000);
+    const marks = useSidebarStore.getState().seen[ACCOUNT]?.at ?? {};
+    expect(Object.keys(marks)).toHaveLength(4000);
+    expect(marks).toMatchObject({ new: 9000, s1: 2 });
+    expect(marks).not.toHaveProperty('s0');
   });
 
   it('opens a project in full when asked to show it, and clears the search', () => {

@@ -166,8 +166,9 @@ pub struct Config {
     pub epoch: String,
     pub cwd: String,
     pub title: String,
-    /// The mode `claude` was started in.
-    pub mode: PermissionModeId,
+    /// The mode `claude` was started in; none when it was left to choose, as its settings or
+    /// the session it takes up say: not known then until its footer shows it.
+    pub mode: Option<PermissionModeId>,
     /// The model `--model` named, in its spelling; none for the CLI's own default.
     pub model: Option<String>,
     /// The effort `--effort` started it at.

@@ -47,6 +47,8 @@ mod desktop_app;
 pub mod dev_tools;
 mod developer;
 mod disk;
+mod disk_location;
+mod disk_move;
 mod doctor;
 mod engine;
 mod error;
@@ -144,10 +146,10 @@ pub use chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostDetachReason,
     ChatHostEndedBy, ChatHostFit, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget,
     ChatHostPhone, ChatHostQuery, ChatHostRecovery, ChatHostReplay, ChatHostRole,
-    ChatHostRoleState, ChatHostRoleStatus, ChatHostSlot, ChatHostState, ChatHostTarget, ChatRecord,
-    ChatRecoveryCause, ChatRecoveryState, MAX_CHAT_HOST_IMAGE_BYTES, MAX_CHAT_HOST_IMAGES,
-    MAX_CHAT_HOSTS, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES_BYTES, MAX_CHAT_RECORD_BYTES,
-    MAX_CHAT_RECORD_DEPTH, NewChatHost, PutChatHostImage, UpdateChatHost,
+    ChatHostRoleState, ChatHostRoleStatus, ChatHostSlot, ChatHostState, ChatHostTarget,
+    ChatHostWait, ChatRecord, ChatRecoveryCause, ChatRecoveryState, MAX_CHAT_HOST_IMAGE_BYTES,
+    MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES_BYTES,
+    MAX_CHAT_RECORD_BYTES, MAX_CHAT_RECORD_DEPTH, NewChatHost, PutChatHostImage, UpdateChatHost,
 };
 pub use chat_tasks::{ChatRunningTasks, RUNNING_TASKS_EVERY, RunningTasksQuery};
 pub use claude_launch::{ClaudeExtensionStatus, ClaudeLaunchOption, ClaudeLaunchVariable};
@@ -298,12 +300,19 @@ pub use developer::{
     UpdateDeveloperProfile,
 };
 pub use disk::{AccountDiskUsage, DiskUsage};
+pub use disk_location::{
+    CheckDiskFolder, DiskFolderCheck, DiskLocations, DiskMissing, DiskMissingCause,
+    DiskPlaceAccount, DiskPlaceView, DiskTarget, RelocateDisks, SetDefaultDiskLocation,
+};
+pub use disk_move::{
+    DiskMoveEnded, DiskMoveOutcome, DiskMoveProgress, DiskMoveStage, MoveDisk, OldDisk,
+};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{
     AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, ClaudeOrganization,
-    DeclineEngineOffer, EngineAuthorization, EngineAuthorizationState, EngineAuthorizationTarget,
-    EngineOffer, EngineOfferChanged, MAX_ENGINE_CODE_CHARS, SignOutEngine, SubmitEngineCode,
-    is_authorization_id,
+    DeclineEngineOffer, DesktopSignIn, EngineAuthorization, EngineAuthorizationState,
+    EngineAuthorizationTarget, EngineOffer, EngineOfferChanged, MAX_ENGINE_CODE_CHARS,
+    SignOutEngine, SubmitEngineCode, is_authorization_id,
 };
 pub use error::{ApiError, ErrorCode};
 pub use event::{Event, Notice, NoticeCode, Progress, Removed, SessionClosed, StatusChanged};

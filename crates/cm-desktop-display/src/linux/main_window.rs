@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use wayland_server::Client;
 use wayland_server::backend::ClientId;
 
+use crate::linux::reaper;
 use crate::linux::state::State;
 use crate::linux::window::WindowKey;
 use crate::window_size;
@@ -85,9 +86,6 @@ impl State {
         };
         client
             .get_credentials(&self.handle)
-            .is_ok_and(|credentials| {
-                std::fs::read_link(format!("/proc/{}/exe", credentials.pid))
-                    .is_ok_and(|exe| exe == *program)
-            })
+            .is_ok_and(|credentials| reaper::runs(credentials.pid, program))
     }
 }

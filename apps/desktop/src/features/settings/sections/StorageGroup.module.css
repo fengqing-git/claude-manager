@@ -1,0 +1,39 @@
+.group {
+  container: storage / inline-size;
+}
+
+/* A long path wraps wherever it must; the buttons keep their place. */
+.place {
+  overflow-wrap: anywhere;
+}
+
+/* 「· 剩 410 GB」 goes to the next line whole, with the last of the path. */
+.rest {
+  white-space: nowrap;
+}
+
+/* Its icon would set the line's height and baseline otherwise. */
+.missing {
+  vertical-align: top;
+}
+
+.loading {
+  width: 200px;
+  max-width: 100%;
+}
+
+/* No room for the path beside the buttons: they go under it. */
+@container storage (width < 420px) {
+  .row.row {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .row.row > * {
+    flex: 1 1 100%;
+  }
+
+  .row.row > :last-child {
+    justify-content: flex-start;
+  }
+}

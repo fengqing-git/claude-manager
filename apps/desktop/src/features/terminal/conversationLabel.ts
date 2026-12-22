@@ -1,11 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import { useSubSessionTitle } from '@/features/claudeChat/subSession/subSessionStore';
+import {
+  useSubSessionStore,
+  useSubSessionTitle,
+} from '@/features/claudeChat/subSession/subSessionStore';
 import { shortName } from '@/features/claudeChat/worktree/worktreeModel';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
+import { beginsAsPluginWords } from '@/features/plugins/pluginWords';
 import { isThisComputer } from '@/features/workspace/thisComputer';
 import { useFolders } from '@/ipc/queries';
-import { useSessionLabel, useTabSession } from './conversationLabels';
+import type { IndexedConversation } from '@/ipc/types';
+import { useIndexedFor, useSessionLabel, useTabSession } from './conversationLabels';
 import type { TerminalTab } from './terminalStore';
 
 export interface ConversationLabel {
@@ -57,6 +62,41 @@ export function chooseTitle(sources: TitleSources, pastedWords: string): string 
   );
 }
 
+/** What is known of a conversation that may name it. */
+export interface TitleFacts {
+  /** The title the person gave it in this app. */
+  custom: string | null | undefined;
+  /** What its tab's chat says, as far as it was read. */
+  chat: Pick<TitleSources, 'cli' | 'said' | 'wasPasted'> | undefined;
+  /** The list's entry for it (`indexedFor`). */
+  indexed: IndexedConversation | null;
+  /** The title its tab was started with as a sub-session. */
+  tabTitle: string | null | undefined;
+  /** The title kept with its link to the conversation it was started from. */
+  linkTitle: string | null | undefined;
+}
+
+/** The index's first line, even an empty one, unless it is only the start of a plugin's marks. */
+function ownWords(prompt: string | undefined): string | null {
+  return prompt === undefined || beginsAsPluginWords(prompt) ? null : prompt;
+}
+
+/** Where a title is taken from, the same for the list's rows and the header. */
+export function titleSources(facts: TitleFacts): TitleSources {
+  const { custom, chat, indexed, tabTitle, linkTitle } = facts;
+  const first = ownWords(indexed?.prompt);
+  return {
+    custom: custom || null,
+    cli:
+      chat?.cli ??
+      (indexed?.title ? { title: indexed.title, isCustom: indexed.isTitleCustom } : null),
+    given: tabTitle || indexed?.givenTitle || linkTitle || null,
+    // A chat's is the first in the pages it has read, which may be one from the middle.
+    said: first || chat?.said || first,
+    wasPasted: chat?.wasPasted === true || indexed?.isPasteOnly === true,
+  };
+}
+
 /** Stands in while there is no tab, so that hooks run the same either way. */
 const NO_TAB: TerminalTab = {
   id: '',
@@ -82,16 +122,21 @@ export function useConversationLabel(source: TerminalTab | null): ConversationLa
   const { data: folders } = useFolders();
   const session = useTabSession(tab);
   const label = useSessionLabel(tab.slot, tab.kind === 'claude' ? session : null);
-  const given = useSubSessionTitle(tab.id);
+  const indexed = useIndexedFor(tab, session);
+  const tabTitle = useSubSessionTitle(tab.id);
+  const linkTitle = useSubSessionStore((state) => session && state.links[session]?.title);
   const chat = useChatStore((state) => (tab.kind === 'claude' ? state.chats[tab.id] : undefined));
-  const cli = chat?.cliTitle && chat.cliTitle.session === session ? chat.cliTitle : null;
-  const sources: TitleSources = {
-    custom: label?.title ?? null,
-    cli,
-    given,
-    said: chat?.title ?? null,
-    wasPasted: chat?.isTitlePasted === true,
-  };
+  const sources = titleSources({
+    custom: label?.title,
+    chat: chat && {
+      cli: chat.cliTitle?.session === session ? chat.cliTitle : null,
+      said: chat.title,
+      wasPasted: chat.isTitlePasted,
+    },
+    indexed,
+    tabTitle,
+    linkTitle,
+  });
   const pasted = t('tabs.pastedContent');
   const title = chooseTitle(sources, pasted);
   const automatic = chooseTitle({ ...sources, custom: null }, pasted);

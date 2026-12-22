@@ -87,6 +87,8 @@
     "followProxyCurrent": "Now {timezone} · {locale}",
     "followProxyAwaited": "The time zone is set once the proxy connects, from where it comes out",
     "followProxyWhileOpen": "An open Chrome follows the time zone at once; the language changes when Chrome is reopened",
+    "proxySplit": "This proxy uses different exits for different sites: Claude comes out in {country}",
+    "proxySplitFollowed": "This proxy uses different exits for different sites: Claude comes out in {country}, and the time zone follows Claude",
     "timezoneFollowed": {
       "title": "{name} is now on {city} time",
       "description": "A Claude that’s already open changes once you reopen it."

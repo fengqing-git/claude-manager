@@ -1,6 +1,7 @@
 //! Which app a session runs, and everything that differs between them: Claude Desktop (the
 //! default), or Google Chrome, the account's browser.
 
+use std::path::Path;
 use std::time::Duration;
 
 use crate::presence::RESTART_GRACE;
@@ -130,6 +131,14 @@ impl AppKind {
     }
 }
 
+/// Whether `exe`, a process's `/proc/<pid>/exe`, is `program`. An update replaces the file
+/// under an app that is open, and Linux then says so after the name.
+pub(crate) fn is_executable_of(exe: &Path, program: &Path) -> bool {
+    let exe = exe.as_os_str().as_encoded_bytes();
+    let name = exe.strip_suffix(b" (deleted)").unwrap_or(exe);
+    name == program.as_os_str().as_encoded_bytes()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +210,24 @@ mod tests {
         }
         assert!(AppKind::Chrome.is_helper_command_line(rewritten));
         assert!(!AppKind::Claude.is_helper_command_line(rewritten));
+    }
+
+    #[test]
+    fn knows_the_app_also_after_an_update_replaced_its_files() {
+        let chrome = Path::new("/opt/google/chrome/chrome");
+        for exe in [
+            "/opt/google/chrome/chrome",
+            "/opt/google/chrome/chrome (deleted)",
+        ] {
+            assert!(is_executable_of(Path::new(exe), chrome), "{exe}");
+        }
+        for other in [
+            "/opt/google/chrome/chrome_crashpad_handler",
+            "/opt/google/chrome/chrome_crashpad_handler (deleted)",
+            "/usr/bin/chrome",
+            " (deleted)",
+        ] {
+            assert!(!is_executable_of(Path::new(other), chrome), "{other}");
+        }
     }
 }

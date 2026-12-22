@@ -11,6 +11,7 @@ import type { InstanceView } from '@/ipc/types';
 import type { ListMotionRowProps } from '@/lib/motion/useListMotion';
 import { Button } from '@/ui/Button';
 import { ContextMenu, useContextMenu } from '@/ui/ContextMenu';
+import { classNames } from '@/ui/classNames';
 import { IconButton } from '@/ui/IconButton';
 import { ListRow, ListRowLink } from '@/ui/List';
 import { Menu } from '@/ui/Menu';
@@ -19,7 +20,7 @@ import { AccountLogin } from './AccountLogin';
 import { AccountMenuItems } from './AccountMenuItems';
 import { AccountProxyLine } from './AccountProxyLine';
 import styles from './AccountRow.module.css';
-import { commandOf, isActive, networkCutBy } from './accountStatus';
+import { commandOf, isActive, isBusy, isOutOfReach, networkCutBy } from './accountStatus';
 import { AccountDesktopSeatNotice } from './desktop/AccountDesktopSeatNotice';
 import { AccountDesktopNotice, AccountDesktopStatus } from './desktop/AccountDesktopStatus';
 import { AccountDesktopTip } from './desktop/AccountDesktopTip';
@@ -30,6 +31,8 @@ import {
   desktopNeedsSeatSignIn,
   desktopShowsListTip,
 } from './desktop/desktopText';
+import { DiskMissingNotice } from './disk/DiskMissingNotice';
+import { MovingNotice } from './disk/MovingNotice';
 import { MonitoredBadge } from './MonitoredBadge';
 import { TrafficReadout } from './TrafficReadout';
 import { useAccountActions } from './useAccountActions';
@@ -53,8 +56,9 @@ export function AccountRow({
   const { state, pendingRestart } = view.status;
   const signInEnded = cliSignInEnded(view);
   const active = isActive(state);
-  const busy = state.kind === 'stopping' || state.kind === 'deleting';
+  const busy = isBusy(state);
   const networkCut = networkCutBy(view.status);
+  const detail = status.detail.join(' · ');
   const menuLabel = t('nav.accountRowMenu', { name: instance.name });
   const { desktopListTipDismissed, desktopSeatNoticeDismissed } = useUiPreferences();
   const showsDesktopTip = desktopShowsListTip(actions.desktop.status, desktopListTipDismissed);
@@ -84,10 +88,16 @@ export function AccountRow({
           <span className={styles.state} data-tone={status.tone}>
             {status.label}
           </span>
-          {status.detail.length > 0 && (
-            <span className={styles.detail}>{status.detail.join(' · ')}</span>
+          {/* How far a move is stands in its notice below. */}
+          {detail && state.kind !== 'moving' && (
+            <span className={classNames(styles.detail, status.diskMissing && styles.whole)}>
+              {detail}
+            </span>
           )}
-          <CrewSeatsBadge account={instance.id} className={styles.seats} />
+          <CrewSeatsBadge
+            account={instance.id}
+            className={classNames(styles.seats, status.diskMissing && styles.brief)}
+          />
         </p>
         <AccountDesktopStatus status={actions.desktop.status} />
       </div>
@@ -104,7 +114,7 @@ export function AccountRow({
           icon={<Globe />}
           variant="secondary"
           isPending={actions.browser.busy}
-          isDisabled={state.kind === 'deleting' || actions.browser.busy}
+          isDisabled={isOutOfReach(view.status) || actions.browser.busy}
           onPress={actions.browser.open}
         />
         <IconButton
@@ -144,6 +154,8 @@ export function AccountRow({
       </div>
 
       {(state.kind === 'failed' ||
+        state.kind === 'moving' ||
+        status.diskMissing ||
         networkCut ||
         signInEnded ||
         (pendingRestart && state.kind === 'running') ||
@@ -172,7 +184,10 @@ export function AccountRow({
               </Button>
             </div>
           )}
-          {state.kind === 'failed' && (
+          <MovingNotice view={view} progress={detail} className={styles.bar} />
+          <DiskMissingNotice view={view} shape="row" />
+          {/* What a missing disk made fail is told with the disk. */}
+          {state.kind === 'failed' && !status.diskMissing && (
             <ErrorNotice
               error={state.error}
               instanceId={instance.id}
@@ -195,7 +210,7 @@ export function AccountRow({
           )}
           {showsDesktopTip && <AccountDesktopTip />}
           {pendingRestart && state.kind === 'running' && (
-            <div className={styles.restart}>
+            <div className={styles.bar}>
               <span>{t('overview.restartToApply')}</span>
               <Button size="small" onPress={actions.restart}>
                 {t('common.restartNow')}

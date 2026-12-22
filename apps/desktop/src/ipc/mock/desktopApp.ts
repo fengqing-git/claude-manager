@@ -2,6 +2,7 @@ import type { Unsubscribe } from '../client';
 import { type DesktopAppBridge, type DesktopStatus, isOpenElsewhere } from '../desktopApp';
 import { apiError, DaemonError, toApiError } from '../errors';
 import type { ApiError, DesktopApp, InstanceId, InstanceStatus } from '../types';
+import { disksOf } from './disks';
 import { ids } from './fixtures';
 import type { MockRuntime } from './runtime';
 
@@ -87,6 +88,7 @@ export class MockDesktopApp implements DesktopAppBridge {
         apiError('busy', 'the account is busy', { account: entry.instance.name }),
       );
     }
+    disksOf(this.runtime).refuseUse(entry);
     if (app === 'chrome') {
       this.chrome.add(id);
       this.runtime.chromeChanged(id, true);
@@ -232,15 +234,15 @@ export class MockDesktopApp implements DesktopAppBridge {
   /** Stopping or deleting the account ends its Claude Desktop, as the shell's session would. */
   private followAccount(instance: InstanceId, status: InstanceStatus): void {
     const { kind: state } = status.state;
-    if (state === 'stopping' || state === 'stopped' || state === 'deleting') {
-      this.closeChrome(instance);
-    }
+    // `moving` comes after a rest or a failure: nothing of the account runs then either.
+    const isDown = ['stopping', 'stopped', 'moving', 'deleting'].includes(state);
+    if (isDown) this.closeChrome(instance);
     const current = this.current.get(instance);
     if (!current || current.phase === 'failed') return;
     const kind = status.state.kind;
     if (kind === 'starting' && current.phase === 'starting') {
       this.publish({ instance, phase: 'starting', bootPhase: status.state.phase });
-    } else if (kind === 'stopping' || kind === 'stopped' || kind === 'deleting') {
+    } else if (isDown) {
       this.closeWindows(instance);
     }
   }

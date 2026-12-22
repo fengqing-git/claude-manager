@@ -176,6 +176,9 @@ in `Cargo.lock` and `apps/desktop/pnpm-lock.yaml`.
   crates.io.
 - The Linux programs that run inside each account (`cm-guest-bridge`, `cm-desktop-display`) are
   linked statically with musl libc (MIT).
+- `cm-desktop-display` speaks PulseAudio's protocol, so that the apps in an account's Linux have
+  sound, with the `pulseaudio` crate (MIT), a native implementation of its own. No code of
+  PulseAudio itself (LGPL) is included or installed for it.
 
 ## Written offer for source code
 

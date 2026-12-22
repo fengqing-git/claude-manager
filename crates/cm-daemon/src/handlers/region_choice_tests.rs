@@ -30,6 +30,7 @@ fn account(timezone: &str) -> Instance {
         build_place: Default::default(),
         engine: Default::default(),
         claude_version: None,
+        disk_location: None,
         avatar: None,
         sort_order: 0,
         created_at: Timestamp::UNIX_EPOCH,

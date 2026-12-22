@@ -23,6 +23,14 @@ function placeOf(country: string | null): ProxyCheck['location'] {
   };
 }
 
+function foundAt(
+  { exitIp, country, isSplit }: MockProxy['behavior'],
+  latencyMs: number,
+): ProxyCheck {
+  const location = placeOf(country);
+  return { exitIp, country, location, latencyMs, ...(isSplit ? { isSplit } : {}) };
+}
+
 function jitter(latency: number): number {
   return Math.max(4, Math.round(latency + (Math.random() - 0.5) * latency * 0.2));
 }
@@ -55,12 +63,7 @@ export function checkProxy(
       proxy: proxy.name,
     });
   }
-  return {
-    exitIp: behavior.exitIp,
-    country: behavior.country,
-    location: placeOf(behavior.country),
-    latencyMs: jitter(behavior.latencyMs),
-  };
+  return foundAt(behavior, jitter(behavior.latencyMs));
 }
 
 /**
@@ -85,12 +88,7 @@ export function exitFor(runtime: MockRuntime, host: string): ProxyCheck {
     (entry) => entry.proxy.host === host.trim().toLowerCase(),
   );
   const behavior = known?.behavior ?? UNKNOWN_EXIT;
-  return {
-    exitIp: behavior.exitIp,
-    country: behavior.country,
-    location: placeOf(behavior.country),
-    latencyMs: known ? jitter(behavior.latencyMs) : behavior.latencyMs,
-  };
+  return foundAt(behavior, known ? jitter(behavior.latencyMs) : behavior.latencyMs);
 }
 
 /** How a running account's connections through its proxy go. */

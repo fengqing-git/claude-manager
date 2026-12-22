@@ -76,11 +76,15 @@ family() {
     set +f
 }
 
-# Google Chrome's main processes among $1: its program, without the --type= of its helpers.
+# Google Chrome's main processes among $1: its program, without the --type= of its helpers. An
+# update replaces the file under a Chrome that is open, and Linux then says so after the name.
 chrome_mains() {
     set -f
     for pid in $1; do
-        [ "$(readlink "$proc/$pid/exe" 2>/dev/null)" = "$chrome" ] || continue
+        case $(readlink "$proc/$pid/exe" 2>/dev/null) in
+        "$chrome" | "$chrome (deleted)") ;;
+        *) continue ;;
+        esac
         args=$(tr '\0' ' ' 2>/dev/null <"$proc/$pid/cmdline") || continue
         case $args in *--type=*) ;; *) printf '%s ' "$pid" ;; esac
     done

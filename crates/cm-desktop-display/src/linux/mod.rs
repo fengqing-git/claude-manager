@@ -34,6 +34,7 @@ mod seat;
 mod session;
 mod shell;
 mod shm;
+mod sound;
 mod state;
 mod stream;
 mod subsurface;

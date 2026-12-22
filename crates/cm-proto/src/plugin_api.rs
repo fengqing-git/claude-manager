@@ -259,6 +259,8 @@ events! {
     InstanceStatus(_) "instance.status": plugin(AccountsRead, "accounts.status");
     InstanceProgress(_) "instance.progress": plugin(AccountsRead, "accounts.progress");
     InstanceTraffic(_) "instance.traffic": plugin(AccountsRead, "accounts.traffic");
+    DiskMoveProgress(_) "instance.moveDisk.progress": never;
+    DiskMoveEnded(_) "instance.moveDisk.ended": never;
     SessionOpened(_) "session.opened": plugin(AccountsRead, "accounts.sessionOpened");
     SessionClosed(_) "session.closed": plugin(AccountsRead, "accounts.sessionClosed");
     ProxyChanged(_) "proxy.changed": plugin(Proxies, "proxies.changed");
@@ -267,6 +269,7 @@ events! {
     FolderChanged(_) "folder.changed": plugin(Folders, "folders.changed");
     FolderRemoved(_) "folder.removed": plugin(Folders, "folders.removed");
     PrefsChanged(_) "prefs.changed": plugin(Settings, "prefs.changed");
+    DiskLocationsChanged(_) "diskLocation.changed": never;
     ComponentChanged(_) "component.changed": plugin(Settings, "components.changed");
     LoginRequested(_) "login.requested": never;
     LoginFinished(_) "login.finished": never;

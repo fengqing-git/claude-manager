@@ -100,6 +100,14 @@
   padding: 10px 0 4px 40px;
 }
 
+.note {
+  padding: 2px 0 2px 40px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-wrap: pretty;
+}
+
 @media (prefers-contrast: more) {
   .tile,
   .inUse {

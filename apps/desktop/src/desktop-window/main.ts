@@ -1,4 +1,5 @@
 import './desktop.css';
+import './sound/soundButton.css';
 import { detectHost } from '@/lib/platform';
 import { startDesktopWindow } from './desktopWindow';
 import { createTauriHost, type DesktopHost } from './host';
@@ -9,6 +10,8 @@ const canvas = document.getElementById('screen');
 const field = document.getElementById('field');
 const titleBar = document.getElementById('title-bar') ?? undefined;
 const session = document.getElementById('session') ?? undefined;
+const muteButton = document.getElementById('mute');
+const mute = muteButton instanceof HTMLButtonElement ? muteButton : undefined;
 if (!(canvas instanceof HTMLCanvasElement) || !(field instanceof HTMLTextAreaElement)) {
   throw new Error('desktop.html is missing its canvas or text field');
 }
@@ -33,7 +36,7 @@ function nameAfterWindow(host: DesktopHost, elements: HTMLElement[]): void {
 function run(host: DesktopHost): void {
   if (!(canvas instanceof HTMLCanvasElement) || !(field instanceof HTMLTextAreaElement)) return;
   nameAfterWindow(host, [canvas, field]);
-  startDesktopWindow({ host, canvas, field, titleBar, session }).catch((error: unknown) => {
+  startDesktopWindow({ host, canvas, field, titleBar, session, mute }).catch((error: unknown) => {
     console.error('desktop window: could not attach to the shell', error);
   });
 }
@@ -42,6 +45,6 @@ if (detectHost() === 'tauri') {
   run(createTauriHost());
 } else if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('harness')) {
   void import('./harness/harness').then(({ startHarness }) =>
-    startHarness({ canvas, field, titleBar, session }),
+    startHarness({ canvas, field, titleBar, session, mute }),
   );
 }

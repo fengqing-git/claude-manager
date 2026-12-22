@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 use cm_proto::ArchiveStage;
 
 use super::error::{ArchiveError, Context, Result, Role, require, unchanged};
-use super::files;
+use super::files::{self, Source};
 use super::format::{BLOCK, Entry, MAGIC, MAX_MANIFEST, MAX_STORED, Manifest};
 use super::pipeline::{self, Block};
 use super::progress::Progress;
@@ -41,7 +41,7 @@ pub(super) fn write(
     token: &CancellationToken,
 ) -> Result<()> {
     write_with_progress(
-        root,
+        &root.into(),
         target,
         manifest,
         password,
@@ -76,7 +76,7 @@ fn ensure_room(parent: &Path, needed: u64) -> Result<()> {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn write_with_progress(
-    root: &Path,
+    source: &Source,
     target: &Path,
     manifest: &Manifest,
     password: &BackupPassword,
@@ -93,12 +93,12 @@ pub(super) fn write_with_progress(
         .ok_or(ArchiveError::Invalid("missing output filename"))?;
     let canonical_target = fs::canonicalize(parent).role(Role::Destination)?.join(name);
     require(
-        !canonical_target.starts_with(fs::canonicalize(root).role(Role::AccountFiles)?),
+        !canonical_target.starts_with(fs::canonicalize(source.root()).role(Role::AccountFiles)?),
         "archive output is inside the account directory",
     )?;
     manifest.validate()?;
     for entry in &manifest.entries {
-        if manifest.schema >= 2 && entry.path == "vm/disk.img" {
+        if manifest.schema >= 2 && entry.path == files::DISK {
             require(
                 entry.source.as_ref().is_some_and(|source| {
                     source.override_path.is_some() && source.original_disk.is_some()
@@ -126,7 +126,7 @@ pub(super) fn write_with_progress(
     progress.stage(ArchiveStage::Writing, stored);
     pipeline::write_behind(temporary.as_file_mut(), |chunks| {
         let mut writer = encryptor.wrap_output(chunks)?;
-        encode(root, manifest, &json, &mut writer, token, progress)?;
+        encode(source, manifest, &json, &mut writer, token, progress)?;
         writer.finish()?;
         Ok(())
     })?;
@@ -223,7 +223,7 @@ fn publish_may_succeed_later(error: &std::io::Error) -> bool {
 }
 
 fn role_of(entry: &Entry) -> Role {
-    if entry.path == "vm/disk.img" {
+    if entry.path == files::DISK {
         Role::LinuxDisk
     } else {
         Role::AccountFiles
@@ -231,7 +231,7 @@ fn role_of(entry: &Entry) -> Role {
 }
 
 fn encode(
-    root: &Path,
+    source: &Source,
     manifest: &Manifest,
     json: &[u8],
     writer: &mut impl Write,
@@ -249,7 +249,7 @@ fn encode(
     pipeline::read_ahead(
         |feeder| {
             for entry in &entries {
-                if !read_entry(root, entry, token, feeder).role(role_of(entry))? {
+                if !read_entry(source, entry, token, feeder).role(role_of(entry))? {
                     break;
                 }
             }
@@ -268,25 +268,25 @@ fn encode(
 
 /// Reads and hashes one file's extents for the writer; `false` once the writer stopped.
 fn read_entry(
-    root: &Path,
+    source: &Source,
     entry: &Entry,
     token: &CancellationToken,
     feeder: &mut pipeline::Feeder,
 ) -> Result<bool> {
     files::cancelled(token)?;
-    let source = entry
+    let scanned = entry
         .source
         .as_ref()
         .ok_or(ArchiveError::Invalid("missing source snapshot"))?;
-    let path = source
+    let path = scanned
         .override_path
         .clone()
-        .unwrap_or_else(|| root.join(&entry.path));
+        .unwrap_or_else(|| source.file(&entry.path));
     let mut file = files::open(&path)?;
     let identity = files::identity(&file)?;
     let modified = file.metadata()?.modified()?;
     unchanged(
-        source.identity == identity && source.modified == modified,
+        scanned.identity == identity && scanned.modified == modified,
         "source changed since scan",
     )?;
     unchanged(file.metadata()?.len() == entry.size, "source size changed")?;

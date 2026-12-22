@@ -1,10 +1,11 @@
 //! Everything the compositor knows, shared by the protocol handlers.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use calloop::LoopHandle;
 use calloop::timer::{TimeoutAction, Timer};
+use calloop::{LoopHandle, RegistrationToken};
 use cm_desktop_wire::ToHost;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_callback::WlCallback;
@@ -27,6 +28,7 @@ use crate::linux::text_input::TextInputs;
 use crate::linux::window::Windows;
 use crate::presence::Presence;
 use crate::scale::Told;
+use crate::sound::serve::Listener;
 use crate::transfers::Transfers;
 
 /// Frame callbacks of surfaces nobody is looking at fire at about this rate.
@@ -58,7 +60,10 @@ pub(crate) struct State {
     /// How many frames of a window may wait for this computer at once, as its hello allows.
     pub frames_in_flight: usize,
     pub input: InputQueue,
-    is_input_armed: bool,
+    /// When `input` is handed out next, and the timer for it.
+    input_timer: Option<(Instant, RegistrationToken)>,
+    /// What this computer says of hearing the apps, for the sound server.
+    pub heard: Arc<Listener>,
     idle_callbacks: Vec<WlCallback>,
     is_tick_armed: bool,
     serial: u32,
@@ -110,7 +115,8 @@ impl State {
             repaints: Repaints::default(),
             frames_in_flight: 1,
             input: InputQueue::default(),
-            is_input_armed: false,
+            input_timer: None,
+            heard: Arc::default(),
             idle_callbacks: Vec::new(),
             is_tick_armed: false,
             serial: 0,
@@ -148,22 +154,24 @@ impl State {
         while let Some(message) = self.input.pop(Instant::now()) {
             self.obey(message, Vec::new());
         }
-        let Some(due) = self.input.next_due().filter(|_| !self.is_input_armed) else {
+        let Some(due) = self.input.next_due() else {
             return;
         };
-        let armed =
+        // What came just now may be due before what the timer waits for.
+        if let Some((armed, timer)) = self.input_timer {
+            if armed <= due {
+                return;
+            }
+            self.loop_handle.remove(timer);
+        }
+        let timer =
             self.loop_handle
                 .insert_source(Timer::from_deadline(due), |_, _, state: &mut State| {
+                    state.input_timer = None;
                     state.hand_out_input();
-                    match state.input.next_due() {
-                        Some(due) => TimeoutAction::ToInstant(due),
-                        None => {
-                            state.is_input_armed = false;
-                            TimeoutAction::Drop
-                        }
-                    }
+                    TimeoutAction::Drop
                 });
-        self.is_input_armed = armed.is_ok();
+        self.input_timer = timer.ok().map(|timer| (due, timer));
     }
 
     pub fn fire_callbacks(callbacks: Vec<WlCallback>) {

@@ -18,6 +18,7 @@ use crate::environment;
 use crate::error::{InstanceError, Result, chain, excerpt};
 use crate::folder_checks;
 use crate::machine::Machine;
+use crate::own_conversations;
 use crate::provision::MARKER_CHECK;
 use crate::runtime::Inner;
 use crate::shares::{self, SharePlan};
@@ -110,7 +111,8 @@ pub(crate) async fn run(
 ///    is killed: a folder the user stopped sharing must not stay reachable.
 /// 2. Check every folder (each with a time limit, `view_limit` for those of the
 ///    conversations unless they are mounted), withdraw those that fail (gone,
-///    replaced, now refused) the same way, then add the new ones.
+///    replaced, now refused) the same way, then add the new ones; before that, copy
+///    the conversations the library's project folders are about to cover.
 /// 3. Linux binds what the helper exposes and unmounts the rest.
 ///
 /// What the last update already said about a folder it left out is not said again.
@@ -121,6 +123,7 @@ pub(crate) async fn apply_shares(
 ) -> Result<()> {
     let _shares = inner.shares_lock.lock().await;
     let mut inputs = inner.share_inputs();
+    inputs.hidden = Some(machine.hidden.clone());
     inputs.guest_home = Some(machine.user.home.clone());
     let had_host_sessions = machine
         .applied_shares()
@@ -148,6 +151,8 @@ pub(crate) async fn apply_shares(
     withdraw(inner, machine, &plan.set.0.keys().cloned().collect())
         .await
         .map_err(stopped)?;
+    // Before the view leads to the library's project folders instead of the account's own.
+    own_conversations::before_switch(inner, machine, &plan).await;
     let added = add(machine, &plan.set).await;
 
     let applied = plan.within(&machine.applied_shares());

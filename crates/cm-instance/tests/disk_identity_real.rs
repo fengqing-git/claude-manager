@@ -12,12 +12,14 @@ mod network;
 
 use std::path::PathBuf;
 
+use cm_instance::InstanceDir;
 use cm_model::{HardwareArch, HardwareProfile};
 use cm_vm::disk;
 use cm_vm::image::{ImageCache, ImageSource};
 use fixture::Machine;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 fn filesystems(actual: &Value) -> Value {
     fn collect(devices: &[Value], output: &mut Vec<Value>) {
@@ -56,15 +58,13 @@ async fn prepare(machine: &Machine) -> Value {
     .unwrap();
     std::fs::write(machine.directory.path().join(".creating"), b"").unwrap();
     let seed_before = Sha256::digest(std::fs::read(&machine.spec.seed_disk).unwrap());
-    let report = cm_instance::initialize_disk_identity(
-        &machine.hypervisor,
-        &image.disk,
-        &home,
-        &machine.spec.state_dir,
-        &machine.user,
-    )
-    .await
-    .unwrap();
+    // An account's folder is named by its id, which the fixture's is not.
+    let dir = InstanceDir::new(&home, Uuid::parse_str(&machine.spec.id).unwrap());
+    std::fs::rename(machine.directory.path(), dir.root()).unwrap();
+    let (hypervisor, user) = (&machine.hypervisor, &machine.user);
+    let report = cm_instance::initialize_disk_identity(hypervisor, &image.disk, &dir, user).await;
+    std::fs::rename(dir.root(), machine.directory.path()).unwrap();
+    let report = report.unwrap();
     assert_eq!(
         seed_before,
         Sha256::digest(std::fs::read(&machine.spec.seed_disk).unwrap())

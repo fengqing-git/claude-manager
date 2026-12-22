@@ -44,10 +44,10 @@ describe('canStopTask', () => {
 });
 
 describe('stopTask', () => {
-  it('asks the daemon to stop the task by the CLI’s own id', async () => {
+  it('asks the daemon to stop the task by its id in the panel, not the CLI’s own', async () => {
     mocks.stopTask.mockResolvedValue({ status: 'done' });
     expect(await stopTask(TAB, 'b')).toEqual({ status: 'done' });
-    expect(mocks.stopTask).toHaveBeenCalledWith(TAB, 'bash_7');
+    expect(mocks.stopTask).toHaveBeenCalledWith(TAB, 'b');
   });
 
   it('asks once while a stop of the same task is under way', async () => {

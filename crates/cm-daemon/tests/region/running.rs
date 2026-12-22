@@ -17,8 +17,8 @@ use crate::support::{
 };
 use crate::switch::{Line, Switch};
 
-/// The proxy's port becomes that of `socks`.
-async fn move_proxy(client: &Client, id: ProxyId, port: u16) {
+/// The proxy's port becomes `port`.
+pub async fn move_proxy(client: &Client, id: ProxyId, port: u16) {
     client
         .call::<method::ProxyUpdate>(UpdateProxy {
             id,

@@ -10,6 +10,7 @@ import { type Attached, type InputMessage, parseControlMessage } from './protoco
 import type { Layer, Renderer, RendererKind } from './renderer';
 import { createRenderer } from './renderers';
 import { type MountSession, SessionSlot } from './session/sessionSlot';
+import { WindowSound } from './sound/windowSound';
 import { Surfaces } from './surfaces';
 import { TextInput } from './textInput';
 
@@ -29,6 +30,8 @@ export interface DesktopWindowOptions {
    * in a linked window, for good.
    */
   session?: HTMLElement;
+  /** Mutes Linux's sound; without it sound is played all the same. */
+  mute?: HTMLButtonElement;
   prefer?: RendererKind;
   /** Loads the folder picker; by default its own chunk, on the first picker. */
   loadPicker?: () => Promise<MountPicker>;
@@ -70,6 +73,7 @@ export class DesktopWindow {
   /** Claude's folder chooser, drawn over the window; while it is open Linux gets no input. */
   private readonly picker: PickerSlot;
   private readonly session: SessionSlot | null;
+  private readonly sound: WindowSound;
   private readonly warned = new Set<string>();
 
   constructor(
@@ -77,7 +81,7 @@ export class DesktopWindow {
     options: DesktopWindowOptions,
     readonly renderer: Renderer,
   ) {
-    const { host, canvas, field, titleBar, loadPicker, session, loadSession } = options;
+    const { host, canvas, field, titleBar, loadPicker, session, loadSession, mute } = options;
     this.canvas = canvas;
     this.field = field;
     this.titleBar = titleBar;
@@ -106,6 +110,13 @@ export class DesktopWindow {
           load: loadSession,
         })
       : null;
+    this.sound = new WindowSound({
+      host: host.sound,
+      platform,
+      app: attached.app,
+      button: mute,
+      warn: (reason, detail) => this.warn(reason, detail),
+    });
 
     this.text = new TextInput(field, sink, (id) => {
       const surface = surfaces.get(id);
@@ -157,6 +168,9 @@ export class DesktopWindow {
           .catch((error: unknown) => this.warn('the shell refused an acknowledgement', error));
       },
       onPixels: () => this.painter.request(),
+      onFirstRow: (frame, rect, pixels) => {
+        if (frame.id === attached.window) this.sound.see(frame, rect, pixels);
+      },
       clock,
     });
     this.showTitleBar();
@@ -216,6 +230,9 @@ export class DesktopWindow {
       case 'linked':
         this.session?.show(control);
         break;
+      case 'sound':
+        this.sound.show(control);
+        break;
       case 'picker':
         this.picker.open(control);
         break;
@@ -235,6 +252,7 @@ export class DesktopWindow {
     const { style } = document.documentElement;
     style.setProperty('--desktop-top-inset', `${this.inset}px`);
     style.setProperty('--window-buttons', this.hasButtons ? `${BUTTONS_WIDTH}px` : '0px');
+    this.sound.setTopInset(this.inset);
     if (!this.titleBar) return;
     this.titleBar.style.height = `${this.inset}px`;
     this.titleBar.hidden = this.inset === 0;

@@ -13,8 +13,8 @@ use std::sync::Arc;
 use cm_proto::chat::desktop::DesktopWorktreeBase;
 use cm_proto::chat::limits::{MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS};
 use cm_proto::chat::{
-    ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, SendWhen, StartChat,
-    ViewerRequest,
+    ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, PermissionModeId, SendWhen,
+    StartChat, ViewerRequest,
 };
 use cm_proto::{ApiError, ErrorCode, PluginActor, TtySize};
 use tokio::time::Instant;
@@ -69,6 +69,20 @@ impl ChatService {
             Some(plugin) => format!("plugin {} {}", plugin.id, start.key),
             None => start.key.clone(),
         };
+        let is_fork = start.resume.as_ref().is_some_and(|resume| resume.is_fork);
+        let resumed = start
+            .resume
+            .as_ref()
+            .filter(|resume| !resume.is_fork)
+            .map(|resume| ChatRef {
+                instance,
+                session: resume.session.to_ascii_lowercase(),
+            });
+        let takes_over = start.resume.as_ref().is_some_and(|resume| resume.take_over);
+        let ahead = match &resumed {
+            Some(chat) if !takes_over => self.ahead(chat, self.open_in_desktop(chat)).await,
+            _ => None,
+        };
         let mut starts = self.starts.lock().await;
         if let Some(started) = remembered(&mut starts, &start).get(&key, Instant::now()) {
             return Ok(started);
@@ -104,15 +118,6 @@ impl ChatService {
                 ));
             }
         }
-        let is_fork = start.resume.as_ref().is_some_and(|resume| resume.is_fork);
-        let resumed = start
-            .resume
-            .as_ref()
-            .filter(|resume| !resume.is_fork)
-            .map(|resume| ChatRef {
-                instance,
-                session: resume.session.to_ascii_lowercase(),
-            });
         let mut left = None;
         if let Some(chat) = &resumed {
             self.refuse_what_goes_to_desktop(&chat.session)?;
@@ -128,8 +133,8 @@ impl ChatService {
                 Found::Live(live) => Some(live),
                 Found::Ended { .. } | Found::Closed => None,
             };
-            let takes_over = start.resume.as_ref().is_some_and(|resume| resume.take_over);
-            if !takes_over && let Some(found) = self.open_in_desktop(chat).await {
+            if !takes_over && let Some(found) = self.still(ahead, self.open_in_desktop(chat)).await
+            {
                 tracing::info!(instance = %found.account, unsure = found.is_unsure, "a start was kept from a conversation Claude Desktop has open");
                 return Err(super::claims::open_in_desktop(found));
             }
@@ -330,7 +335,9 @@ fn worktree_launch(start: &StartChat) -> Option<WorktreeLaunch> {
     })
 }
 
-/// [繼續]: the conversation as it was kept, in what this start chose where it chose.
+/// [繼續]: the conversation as it was kept, in what this start chose where it chose. Full access
+/// this start did not choose comes back as the default, as when its runner starts again
+/// (`supervisor.rs`); a 駕駛員's and a member's stays.
 fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
     let RunnerConfig {
         launch,
@@ -339,7 +346,11 @@ fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
         is_sub_session,
         ..
     } = asked;
-    kept.launch.mode = launch.mode.or(kept.launch.mode);
+    let kept_mode = match kept.launch.mode {
+        Some(PermissionModeId::Bypass) if kept.owned.is_none() => Some(PermissionModeId::Default),
+        mode => mode,
+    };
+    kept.launch.mode = launch.mode.or(kept_mode);
     kept.launch.model = launch.model.or(kept.launch.model);
     kept.launch.effort = launch.effort.or(kept.launch.effort);
     kept.launch.engine = launch.engine.or(kept.launch.engine);
@@ -348,4 +359,54 @@ fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
     kept.parent = parent.or(kept.parent);
     kept.is_sub_session |= is_sub_session;
     kept
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::super::runner::config::{OwnServer, OwnedLaunch};
+    use super::*;
+
+    fn resumed(mode: Option<PermissionModeId>) -> RunnerConfig {
+        RunnerConfig::new(
+            LaunchStart::Resume {
+                session: "33333333-2222-4333-8444-555555555555".into(),
+            },
+            LaunchChoice {
+                mode,
+                ..LaunchChoice::default()
+            },
+        )
+    }
+
+    /// Such as one a phone started with full access, taken up from the computer.
+    #[test]
+    fn full_access_comes_back_only_when_this_start_chose_it() {
+        let taken = |kept, asked| taken_up(resumed(kept), resumed(asked)).launch.mode;
+        let bypass = Some(PermissionModeId::Bypass);
+        let plan = Some(PermissionModeId::Plan);
+        assert_eq!(taken(bypass, None), Some(PermissionModeId::Default));
+        assert_eq!(taken(bypass, plan), plan);
+        assert_eq!(taken(bypass, bypass), bypass);
+        assert_eq!(taken(plan, None), plan);
+        assert_eq!(taken(None, None), None);
+    }
+
+    #[test]
+    fn a_member_keeps_its_full_access() {
+        let mut kept = resumed(Some(PermissionModeId::Bypass));
+        kept.owned = Some(OwnedLaunch {
+            server: OwnServer::Member("builtin:task/t1/k0123456789ab".into()),
+            instructions: "Do it.".into(),
+            env: Vec::new(),
+            person: Default::default(),
+            ready_within: Duration::from_secs(90),
+            fallback_mode: None,
+        });
+        assert_eq!(
+            taken_up(kept, resumed(None)).launch.mode,
+            Some(PermissionModeId::Bypass)
+        );
+    }
 }

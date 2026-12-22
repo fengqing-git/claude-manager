@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { isActive } from '@/features/accounts/accountStatus';
+import { useOpenMoves } from '@/features/accounts/disk/useOpenMoves';
 import { saveHeldChats } from '@/features/terminal/chatHosting';
 import type { UpdateInstallStage } from '@/ipc/client';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -76,6 +77,7 @@ export function useAppUpdate() {
   const host = useHost();
   const { data: status } = useUpdateStatus();
   const running = useRunningAccounts();
+  const moves = useOpenMoves();
   const [installError, setInstallError] = useState<ApiError | null>(null);
   const [isInstalling, setInstalling] = useState(false);
   const [installStage, setInstallStage] = useState<UpdateInstallStage | null>(null);
@@ -112,6 +114,8 @@ export function useAppUpdate() {
     percent: downloadPercent(status),
     /** Accounts that stop when the update is installed. */
     running,
+    /** Moves of sandboxes that are called off with it. */
+    moves,
     error:
       installError ??
       (download.error ? toApiError(download.error) : null) ??

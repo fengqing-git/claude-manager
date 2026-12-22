@@ -18,6 +18,8 @@ pub(crate) enum Purpose {
     Delivery,
     /// A press of Shift+Tab has this long to change the footer.
     ModePress,
+    /// The footer has this long to show a mode nobody named.
+    FirstMode,
     ModelAnswer,
     EffortAnswer,
     /// An approved plan has this long to have its mode set.

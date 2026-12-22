@@ -2,8 +2,8 @@
 //! this computer, however much they trust who they let in. Everything else it does as the app
 //! here would. Every request passes here, with its parameters, before anything carries it out.
 
-use cm_proto::ApiError;
-use cm_proto::method::{METHODS, Method, PrefsUpdate, STREAM_METHODS};
+use cm_proto::method::{InstanceMoveDisk, METHODS, Method, PrefsUpdate, STREAM_METHODS};
+use cm_proto::{ApiError, DiskTarget};
 use serde_json::Value;
 
 /// Every method of these groups, but those named beside them.
@@ -43,6 +43,9 @@ const REFUSED_METHODS: &[&str] = &[
     "browser.openFile",
     "folder.add",
     "crew.giveFolder",
+    "diskLocation.check",
+    "diskLocation.relocate",
+    "diskLocation.setDefault",
     // Ways in, or traces on this computer, that outlast the session.
     "ssh.enable",
     "sshServer.installKey",
@@ -82,6 +85,16 @@ const REFUSED_PARTS: &[Part] = &[
         method: PrefsUpdate::NAME,
         name: "notices",
         is_in: |params| has::<PrefsUpdate>(params, |patch| patch.notices.is_some()),
+    },
+    // A folder of this computer: accounts' disks go only to places the person chose before.
+    Part {
+        method: InstanceMoveDisk::NAME,
+        name: "to",
+        is_in: |params| {
+            has::<InstanceMoveDisk>(params, |wanted| {
+                matches!(wanted.to, DiskTarget::Folder { .. })
+            })
+        },
     },
 ];
 

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { ArchiveStage } from '@/ipc/types';
 import { ArchiveProgress } from './ArchiveProgress';
-import css from './ArchiveProgress.module.css?raw';
+import css from './StepProgress.module.css?raw';
 import type { ArchiveProgressView } from './useArchiveProgress';
 
 const EVERY: ArchiveStage[] = [

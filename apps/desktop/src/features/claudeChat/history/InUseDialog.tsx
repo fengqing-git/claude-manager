@@ -16,7 +16,7 @@ import styles from './InUseDialog.module.css';
 export type OpenPlace = OpenConversation & { isUnsure?: true };
 
 /** The places, by name, in the order the daemon gave them, each once. */
-function usePlaceNames(): (places: readonly OpenPlace[]) => string {
+export function usePlaceNames(): (places: readonly OpenPlace[]) => string {
   const { t } = useTranslation();
   const format = useFormat();
   const { data: instances } = useInstances();

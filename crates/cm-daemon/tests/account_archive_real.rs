@@ -15,8 +15,8 @@ use std::time::Duration;
 use cm_client::{Client, ConnectOptions, SessionEvent};
 use cm_daemon::{Endpoints, LogFeed, Options, RuntimeChoice, ShortcutOptions, Timing};
 use cm_instance::{
-    DataPaths, Deps, HostAccount, InstanceRuntime, InstanceSpec, SessionCommand, SessionRequest,
-    SessionSharing, StopMode,
+    DataPaths, Deps, DiskLocation, HostAccount, InstanceDir, InstanceRuntime, InstanceSpec,
+    SessionCommand, SessionRequest, SessionSharing, StopMode,
 };
 use cm_model::{
     BackupPassword, Environment, Host, Instance, InstanceId, InstanceName, Locale, Profile, Proxy,
@@ -27,7 +27,7 @@ use cm_proto::{
     AddFolder, ApiError, AttachParams, ClientKind, CreateAccountArchive, ExitStatus, InstanceState,
     InstanceTarget, OpenAccountArchive, Program, StartInstance, StopInstance, method,
 };
-use cm_store::{NewInstanceRecord, Region, RegionFollow, Store};
+use cm_store::{DiskLocationRecord, NewInstanceRecord, Region, RegionFollow, Store};
 use cm_vm::image::{BaseImage, ImageCache, ImageSource};
 use cm_vm::qemu::QemuHypervisor;
 use jiff::Timestamp;
@@ -213,7 +213,12 @@ fn clone_image(paths: &Paths, image: &BaseImage, expected_hash: &str) -> Result<
     Ok(())
 }
 
-fn source_account(paths: &Paths, socks: &cm_instance::testing::MockSocks) -> Result<Instance> {
+/// `place` is the folder for its Linux disk, `None` the data folder.
+fn source_account(
+    paths: &Paths,
+    socks: &cm_instance::testing::MockSocks,
+    place: Option<&DiskLocation>,
+) -> Result<Instance> {
     let now = Timestamp::now();
     let proxy = Proxy {
         id: ProxyId::generate(),
@@ -239,6 +244,15 @@ fn source_account(paths: &Paths, socks: &cm_instance::testing::MockSocks) -> Res
     store
         .save_preferences(&preferences)
         .map_err(|_| failed("source_prefs_failed"))?;
+    if let Some(place) = place {
+        store
+            .add_disk_location(&DiskLocationRecord {
+                id: place.id.into(),
+                path: place.root.to_string_lossy().into_owned(),
+                created_at: now,
+            })
+            .map_err(|_| failed("source_disk_location_failed"))?;
+    }
     let account = store
         .create_instance(NewInstanceRecord {
             id: InstanceId::generate(),
@@ -260,6 +274,7 @@ fn source_account(paths: &Paths, socks: &cm_instance::testing::MockSocks) -> Res
             share_sessions: true,
             sync_host_sessions: true,
             claude_version: None,
+            disk_location: place.map(|place| place.id.into()),
             created_at: now,
         })
         .map_err(|_| failed("source_account_create_failed"))?;
@@ -277,14 +292,16 @@ fn fixture_runtime(
     paths: &Paths,
     instance: &Instance,
     socks: &cm_instance::testing::MockSocks,
+    place: Option<&DiskLocation>,
 ) -> Result<InstanceRuntime> {
-    fixture_runtime_with_helper(paths, instance, socks, &helper_path())
+    fixture_runtime_with_helper(paths, instance, socks, place, &helper_path())
 }
 
 fn fixture_runtime_with_helper(
     paths: &Paths,
     instance: &Instance,
     socks: &cm_instance::testing::MockSocks,
+    place: Option<&DiskLocation>,
     helper: &Path,
 ) -> Result<InstanceRuntime> {
     let images = ImageCache::new(
@@ -313,6 +330,8 @@ fn fixture_runtime_with_helper(
             session_sharing: SessionSharing::Off,
             idle_minutes: 0,
             protected_paths: Vec::new(),
+            disk_roots: place.iter().map(|place| place.root.clone()).collect(),
+            disk_location: place.cloned(),
         },
         Deps {
             hypervisor: Arc::new(
@@ -507,7 +526,12 @@ async fn verify_guest(
     }
 }
 
-async fn acceptance(artifacts: &Path, root: &Path, report: &mut Value) -> Result<()> {
+async fn acceptance(
+    artifacts: &Path,
+    root: &Path,
+    place: Option<&DiskLocation>,
+    report: &mut Value,
+) -> Result<()> {
     let socks = cm_instance::testing::MockSocks::start().await;
     let source = Paths::with_root(Profile::Dev, root.join("s"));
     let target = Paths::with_root(Profile::Dev, root.join("t"));
@@ -517,14 +541,19 @@ async fn acceptance(artifacts: &Path, root: &Path, report: &mut Value) -> Result
     clone_image(&source, &image, &image_hash)?;
     clone_image(&target, &image, &image_hash)?;
     report["baseClonesVerified"] = true.into();
-    let instance = source_account(&source, &socks)?;
+    let instance = source_account(&source, &socks, place)?;
     report["ownedAccountId"] = instance.id.to_string().into();
     let nonce = Uuid::new_v4().simple().to_string();
     let args = vec![nonce.clone(), Uuid::new_v4().to_string()];
     phase(artifacts, report, "source_fixture")?;
     report["sourceFixture"] =
-        create_fixture(&fixture_runtime(&source, &instance, &socks)?, &args).await?;
-    let disk = source.instance_dir(instance.id).join("vm/disk.img");
+        create_fixture(&fixture_runtime(&source, &instance, &socks, place)?, &args).await?;
+    let disk = InstanceDir::new(&source.instances_dir(), instance.id.as_uuid())
+        .at(place.cloned())
+        .disk();
+    if place.is_some() && source.instance_dir(instance.id).join("vm").exists() {
+        return Err(failed("source_disk_in_data_folder"));
+    }
     phase(artifacts, report, "source_hash")?;
     let original = whole_hash(&disk)?;
     report["sourceWholeSha256Before"] = original.clone().into();
@@ -609,7 +638,7 @@ async fn acceptance(artifacts: &Path, root: &Path, report: &mut Value) -> Result
     if let Err(code) = source_result {
         let diagnostic = artifacts.join("direct-diagnostic");
         private(&diagnostic)?;
-        let runtime = fixture_runtime(&source, &instance, &socks)?;
+        let runtime = fixture_runtime(&source, &instance, &socks, place)?;
         match runtime
             .export_disk_without_sessions(
                 diagnostic.clone(),
@@ -788,6 +817,18 @@ async fn acceptance(artifacts: &Path, root: &Path, report: &mut Value) -> Result
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "boots owned VMs and runs full encrypted daemon archive API"]
 async fn real_daemon_archive_excludes_resume_and_preserves_environment() {
+    accept(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "boots owned VMs and runs full encrypted daemon archive API"]
+async fn real_daemon_archive_takes_the_disk_from_another_folder() {
+    accept(true).await;
+}
+
+/// Copies an account whose disk is in the data folder or in a folder of its own, and boots the
+/// import.
+async fn accept(is_disk_elsewhere: bool) {
     let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/account-export-no-resume-20261020/daemon-real");
     private(&parent).unwrap();
@@ -805,8 +846,13 @@ async fn real_daemon_archive_excludes_resume_and_preserves_environment() {
         .keep()
         .canonicalize()
         .unwrap();
-    let mut report = json!({"schema":1,"complete":false,"shortRoot":root,"artifacts":artifacts,"existingAccountsTouched":false,"nativeClaudeResumeUiCovered":false,"networkEgressAllowed":false,"runtime":"QemuHypervisor"});
-    if let Err(code) = acceptance(&artifacts, &root, &mut report).await {
+    let mut report = json!({"schema":1,"complete":false,"shortRoot":root,"artifacts":artifacts,"existingAccountsTouched":false,"nativeClaudeResumeUiCovered":false,"networkEgressAllowed":false,"runtime":"QemuHypervisor","diskElsewhere":is_disk_elsewhere});
+    let place = is_disk_elsewhere.then(|| {
+        let parent = root.join("d");
+        private(&parent).unwrap();
+        cm_instance::testing::disk_location(&parent)
+    });
+    if let Err(code) = acceptance(&artifacts, &root, place.as_ref(), &mut report).await {
         report["failedPhase"] = report["phase"].clone();
         report["errorCode"] = code.clone().into();
         phase(&artifacts, &mut report, "failed").unwrap();
@@ -875,7 +921,7 @@ async fn retry_owned_source(artifacts: &Path, report: &mut Value) -> Result<()> 
     let original = whole_hash(&disk)?;
     report["sourceWholeSha256Before"] = original.clone().into();
     let socks = cm_instance::testing::MockSocks::start().await;
-    let runtime = fixture_runtime(&paths, &instance, &socks)?;
+    let runtime = fixture_runtime(&paths, &instance, &socks, None)?;
     let workspace = artifacts.join("direct-export");
     private(&workspace)?;
     phase(artifacts, report, "retry_direct_export")?;

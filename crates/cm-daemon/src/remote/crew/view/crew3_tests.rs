@@ -257,6 +257,41 @@ async fn a_stop_for_files_open_names_its_cause_to_a_phone_with_crew3_alone() {
     );
 }
 
+/// Phones have no word for it yet: they read the stop and its words.
+#[tokio::test]
+async fn a_stop_for_conversations_not_mounted_names_a_cause_a_phone_does_not_know() {
+    let (_fixture, view) = viewing().await;
+    let mut task = sample::task_json("t1a2b3", "stopped", "you");
+    task["stop"] = json!({
+        "reason": "cannot_start", "detail": "not mounted yet", "cause": "records_not_mounted",
+    });
+    let stop = view.task(&local(task)).stop.expect("a stop");
+    assert_eq!(
+        (stop.cause, stop.detail.as_deref()),
+        (Some(phone::CrewStopCause::Unknown), Some("not mounted yet"))
+    );
+}
+
+/// They mostly come within seconds, unless their account stopped.
+#[tokio::test]
+async fn a_goal_needs_the_person_once_its_conversations_stay_away() {
+    let (_fixture, view) = viewing().await;
+    let waits = |why: &str, minutes: i64| {
+        let mut goal = sample::goal_json("o1a2b3");
+        goal["waiting"] = json!({"reason": "claude_not_ready", "why": why});
+        goal["landing"] = Value::Null;
+        goal["updatedAt"] =
+            json!(jiff::Timestamp::now() - jiff::SignedDuration::from_mins(minutes));
+        let shown = view.goal(&local(goal));
+        (shown.need, shown.waiting.and_then(|waiting| waiting.why))
+    };
+    let unknown = Some(phone::CrewGoalWaitWhy::Unknown);
+    let no_lead = Some(phone::CrewGoalNeed::NoLead);
+    assert_eq!(waits("records_not_mounted", 4), (None, unknown));
+    assert_eq!(waits("records_not_mounted", 5), (no_lead, unknown));
+    assert_eq!(waits("records_account_stopped", 0), (no_lead, unknown));
+}
+
 #[tokio::test]
 async fn a_handover_page_holds_a_pilots_notes_without_secrets() {
     let (_fixture, view) = viewing().await;

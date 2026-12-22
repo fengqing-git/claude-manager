@@ -27,6 +27,16 @@ interface Boot {
 
 type SessionEndListener = (session: SessionInfo, reason: 'instanceStopping') => void;
 
+/** What stopping leaves of an account's status. */
+const AT_REST: Partial<InstanceStatus> = {
+  state: { kind: 'stopped' },
+  sessions: 0,
+  pendingRestart: false,
+  proxyHealth: undefined,
+  setup: undefined,
+  claudeCode: undefined,
+};
+
 /** Simulates starting and stopping accounts, one boot at a time per account. */
 export class Lifecycle {
   private readonly boots = new Map<string, Boot>();
@@ -41,7 +51,7 @@ export class Lifecycle {
     this.setup = new MockSetup(runtime, traffic);
   }
 
-  /** Why an account can't start right now; set by the mock's auth and copy rules. */
+  /** Why an account can't start right now; set by the mock's auth, copy and disk rules. */
   startGuard: ((entry: MockInstance) => ApiError | null) | null = null;
 
   /** Makes the next boot of an account fail while checking its proxy. */
@@ -66,7 +76,10 @@ export class Lifecycle {
   /** Starts an account, or joins the boot already in progress. Resolves when it settles. */
   start(entry: MockInstance, resumeFrom?: BootPhase): Promise<InstanceStatus> {
     const kind = entry.status.state.kind;
-    if (kind === 'running') return Promise.resolve(structuredClone(entry.status));
+    // A sandbox on its way to another disk stays off until it is there.
+    if (kind === 'running' || kind === 'moving') {
+      return Promise.resolve(structuredClone(entry.status));
+    }
     const existing = this.boots.get(entry.instance.id);
     if (existing) return new Promise((resolve) => existing.waiters.push(resolve));
     const boot: Boot = { cancelled: false, waiters: [] };
@@ -175,18 +188,32 @@ export class Lifecycle {
     for (const resolve of boot.waiters) resolve(structuredClone(entry.status));
   }
 
-  async stop(entry: MockInstance, force: boolean): Promise<InstanceStatus> {
-    const { runtime } = this;
+  /** Calls off whatever the account was starting with. */
+  private abandonBoot(entry: MockInstance): void {
     const id = entry.instance.id;
     this.setup.cancel(id);
     const boot = this.boots.get(id);
-    if (boot) {
-      boot.cancelled = true;
-      this.boots.delete(id);
-      for (const resolve of boot.waiters) resolve(structuredClone(entry.status));
-    }
+    if (!boot) return;
+    boot.cancelled = true;
+    this.boots.delete(id);
+    for (const resolve of boot.waiters) resolve(structuredClone(entry.status));
+  }
+
+  /** Stops an account at once, whatever it was doing: only the scenarios do. */
+  rest(entry: MockInstance): void {
+    this.abandonBoot(entry);
+    this.endSessions(entry.instance.id);
+    this.runtime.setStatus(entry, AT_REST);
+  }
+
+  async stop(entry: MockInstance, force: boolean): Promise<InstanceStatus> {
+    const { runtime } = this;
+    const id = entry.instance.id;
+    this.abandonBoot(entry);
     const kind = entry.status.state.kind;
-    if (kind === 'stopped' || kind === 'deleting') return structuredClone(entry.status);
+    if (kind === 'stopped' || kind === 'moving' || kind === 'deleting') {
+      return structuredClone(entry.status);
+    }
     if (kind === 'failed') {
       runtime.setStatus(entry, { state: { kind: 'stopped' } });
       return structuredClone(entry.status);
@@ -194,14 +221,7 @@ export class Lifecycle {
     runtime.setStatus(entry, { state: { kind: 'stopping' } });
     this.endSessions(id);
     await runtime.sleep(force ? 250 : 1200);
-    runtime.setStatus(entry, {
-      state: { kind: 'stopped' },
-      sessions: 0,
-      pendingRestart: false,
-      proxyHealth: undefined,
-      setup: undefined,
-      claudeCode: undefined,
-    });
+    runtime.setStatus(entry, AT_REST);
     return structuredClone(entry.status);
   }
 

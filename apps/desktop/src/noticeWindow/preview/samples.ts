@@ -83,6 +83,10 @@ export function samplesOf(texts: SampleTexts): Record<string, DeskNotice> {
       },
       { at: minutesAgo(3), reminder: { kind: 'due', stage: 'soon', due: inMinutes(20) } },
     ),
+    make('longAsk', lead, texts.when, {
+      kind: 'question',
+      questions: [{ text: texts.longAsk, options: [], isMulti: false }],
+    }),
     make(
       'command',
       side,
@@ -130,6 +134,27 @@ export function samplesOf(texts: SampleTexts): Record<string, DeskNotice> {
       briefs.session,
       { kind: 'subSession', title: texts.exports, text: texts.restore },
       { canAllow: true },
+    ),
+    make(
+      'worktree',
+      work,
+      briefs.session,
+      { kind: 'subSession', title: texts.exports, text: texts.restore, isWorktree: true },
+      { canAllow: true },
+    ),
+    make(
+      'byHand',
+      lead,
+      briefs.byHand,
+      { kind: 'waits', what: 'hand_in' },
+      { answer: undefined, openFor: 'appOnly' },
+    ),
+    make(
+      'notHere',
+      lead,
+      briefs.notHere,
+      { kind: 'waits', what: 'hand_in', text: texts.notHere },
+      { answer: undefined, openFor: 'appOnly' },
     ),
     make(
       'merge',

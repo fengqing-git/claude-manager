@@ -30,6 +30,12 @@ async function ask(answers: Parameters<typeof grantConnection>[0] = {}) {
     dialog,
     button,
     answers: () => sent('plugin.grantAnswer'),
+    /** The buttons that look as if they took no press yet. */
+    faint: () =>
+      within(dialog)
+        .getAllByRole('button')
+        .filter((each) => each.hasAttribute('data-settling'))
+        .map((each) => each.textContent),
     /** Moves on to where so many seconds are left to answer. */
     leave: (seconds: number) => pass(until - Date.now() - seconds * SECOND),
   };
@@ -41,6 +47,12 @@ const gone = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeN
 function setPageShown(isShown: boolean) {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(isShown ? 'visible' : 'hidden');
 }
+
+/** How a window comes back to the person. */
+const RETURNS = [
+  { return: 'to the front', comeBack: () => window.dispatchEvent(new Event('focus')) },
+  { return: 'on screen on Windows', comeBack: () => pretendWindowShown(true) },
+];
 
 /** The dialog for a request with these words, which are not the sample's. */
 async function askedBy(names: Pick<PluginGrant, 'name' | 'peerLabel'>) {
@@ -117,10 +129,7 @@ describe('GrantDialog', () => {
     unmount();
   });
 
-  it.each([
-    { return: 'to the front', comeBack: () => window.dispatchEvent(new Event('focus')) },
-    { return: 'on screen on Windows', comeBack: () => pretendWindowShown(true) },
-  ])('takes no answer as its window comes back $return', async ({ comeBack }) => {
+  it.each(RETURNS)('takes no answer as its window comes back $return', async ({ comeBack }) => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
     const { user, button, answers, unmount } = await ask();
     clock.mockReturnValue(9_000);
@@ -135,6 +144,46 @@ describe('GrantDialog', () => {
     await gone();
     unmount();
   });
+
+  it('looks as if it took no answer for as long as it takes none', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    const { user, button, answers, faint, unmount } = await ask();
+    expect(faint()).toEqual(['拒絕', '允許']);
+    // Only to the eye: the focus stays where it is, and a screen reader hears a plain button.
+    expect(button('拒絕')).toHaveFocus();
+    expect(button('拒絕')).not.toHaveAttribute('aria-disabled');
+    await user.click(button('拒絕'));
+    await user.click(button('允許'));
+    expect(answers()).toEqual([]);
+
+    clock.mockReturnValue(1_500);
+    await pass(500);
+    expect(faint()).toEqual([]);
+    await user.click(button('允許'));
+    expect(answers()).toEqual([{ grant: 'grant-1', allow: true }]);
+    await gone();
+    unmount();
+  });
+
+  it.each(RETURNS)(
+    'looks so in the back too, and for half a second each time its window comes back $return',
+    async ({ comeBack }) => {
+      const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      const { faint, unmount } = await ask();
+      await pass(600);
+      expect(faint()).toEqual(['拒絕', '允許']);
+
+      focus.mockReturnValue(true);
+      for (const time of ['once', 'again']) {
+        act(comeBack);
+        expect(faint(), time).toEqual(['拒絕', '允許']);
+        await pass(600);
+        expect(faint(), time).toEqual([]);
+      }
+      unmount();
+    },
+  );
 
   it('takes a press for when it began, however late the button is let go', async () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);

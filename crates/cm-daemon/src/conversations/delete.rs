@@ -123,13 +123,11 @@ pub(crate) async fn delete(
              computer was removed, and deleting it again tries again",
         ));
     }
+    let folder = daemon.paths.instance_dir(id);
     let places = HostPlaces {
         layout,
-        archive: daemon
-            .paths
-            .instance_dir(id)
-            .join("host-project-sessions")
-            .join("archive"),
+        archive: folder.join("host-project-sessions").join("archive"),
+        merged: folder.join("conversations-merged"),
     };
     let on_host = {
         let session = session.clone();

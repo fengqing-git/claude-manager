@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
+import { missingDisk } from '@/features/accounts/accountStatus';
 import { isCopyBlocked, isCopyRestrictedError } from '@/features/accounts/copyRestriction';
 import { ChatPaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
@@ -13,11 +14,12 @@ import { PhoneTerminalChip } from '@/features/phoneRemote/PhoneTerminalChip';
 import { ConversationSidebar } from '@/features/sidebar/ConversationSidebar';
 import { StartAccountDialog } from '@/features/sidebar/SidebarDialogs';
 import { type MenuRequest, SidebarMenu } from '@/features/sidebar/SidebarMenu';
-import { useSidebarStore } from '@/features/sidebar/sidebarStore';
-import { descendants, type SidebarNode } from '@/features/sidebar/sidebarTree';
+import { setQuery, useSidebarStore } from '@/features/sidebar/sidebarStore';
+import { descendants, hasRow, type SidebarNode } from '@/features/sidebar/sidebarTree';
 import { useProjectOrder } from '@/features/sidebar/useProjectOrder';
 import { type SidebarData, useSidebarData } from '@/features/sidebar/useSidebarData';
 import { useSidebarOpen } from '@/features/sidebar/useSidebarOpen';
+import { useLinkSync, useSeenTracking, useTabOrderSync } from '@/features/sidebar/useSidebarSync';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { WorkspaceEmpty } from '@/features/workspace/WorkspaceEmpty';
 import { usePreferences } from '@/ipc/queries';
@@ -35,6 +37,7 @@ import { TabContent } from './TabContent';
 import styles from './TerminalArea.module.css';
 import { useTerminalStore } from './terminalStore';
 import { useConversationPanel } from './useConversationPanel';
+import { useScreenChange } from './useScreenChange';
 
 const NO_TABS: string[] = [];
 
@@ -50,7 +53,7 @@ interface TerminalAreaProps {
  */
 export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   const { t } = useTranslation();
-  const { slot } = view.instance;
+  const { id: account, slot } = view.instance;
   const card = useRef<HTMLElement>(null);
   const panelId = useId();
   const headingId = useId();
@@ -61,11 +64,17 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   const appTheme = useResolvedTheme();
   const panel = useConversationPanel(card);
   const sidebar = useSidebarData(view);
-  const projectOrder = useProjectOrder(view.instance.id, sidebar.tree, (project) =>
+  const projectOrder = useProjectOrder(account, sidebar.tree, (project) =>
     sidebar.isThisComputer(project.path)
       ? t('tabs.thisComputer')
       : (sidebar.names.get(project.path)?.name ?? project.path),
   );
+  // As the list shows it: folders where the person put them.
+  const tree = { ...sidebar.tree, projects: projectOrder.arranged(sidebar.tree.projects) };
+  // Kept up while the list is put away too.
+  useSeenTracking(account, sidebar.index, sidebar.tree, sidebar.current);
+  useLinkSync(account, sidebar.tree);
+  useTabOrderSync(slot, tree);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -84,11 +93,18 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   // Asked to show a project from elsewhere (the start screen's 「查看全部」): the list comes out,
   // over a narrow card too.
   const reveal = useSidebarStore((state) => state.reveal);
-  const isRevealHere = reveal?.account === view.instance.id;
+  const isRevealHere = reveal?.account === account;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request
   useEffect(() => {
     if (isRevealHere && !panel.isShown) panel.toggle();
   }, [reveal]);
+
+  useScreenChange(slot, ({ isNew, isAfterClose }) => {
+    // A floating list has done its part once a conversation came up; one closed in it has not.
+    if (isNew || !isAfterClose) panel.dismiss();
+    // Left out by a search, one just opened would seem not to have opened: the search ends.
+    if (isNew && sidebar.current && !hasRow(sidebar.shown, sidebar.current)) setQuery(account, '');
+  });
 
   const opener = useSidebarOpen(view);
   // Waiting for a sign-in, it has neither a conversation nor a terminal to show.
@@ -160,8 +176,10 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
             <BootChecklist view={view} />
           ) : (
             <div className={styles.emptyStack}>
-              {/* The workspace's own notice already says why a blocked copy can't start. */}
+              {/* The workspace's own notice already says why a blocked copy, or an account whose
+                  disk is missing, can't start. */}
               {state.kind === 'failed' &&
+                !missingDisk(view.status) &&
                 !(isCopyBlocked(view.status) && isCopyRestrictedError(state.error)) && (
                   <ErrorNotice
                     error={state.error}
@@ -179,9 +197,10 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
       {findBar}
       <SidebarMenu
         view={view}
-        tree={sidebar.tree}
+        tree={tree}
         request={menu}
         name={menuName(menu, sidebar, t('tabs.list'))}
+        titles={sidebar.titles}
         active={activeTab?.id ?? null}
         opener={opener}
         isArranged={sidebar.index?.isArranged === true}

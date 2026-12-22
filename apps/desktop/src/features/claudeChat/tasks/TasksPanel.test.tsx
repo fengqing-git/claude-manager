@@ -4,9 +4,14 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { INITIAL_CHAT } from '../chatModel';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { createDaemonChat } from '../viewer/daemonState';
+import { daemonChatOf, putDaemonChat } from '../viewer/daemonStore';
+import { chatRef, iso } from '../viewer/fixtures/daemonLog';
+import { DESKTOP } from '../viewer/fixtures/desktopFrame';
 import { TaskLine } from './TaskLine';
 import { TasksPanel } from './TasksPanel';
 import type { BackgroundTask } from './taskModel';
+import { clearFinishedTasks } from './tasksActions';
 import { useTasksPanelStore } from './tasksPanelStore';
 
 vi.mock('../chatRoute', async (original) => ({
@@ -52,6 +57,18 @@ function seed(tasks: readonly BackgroundTask[]) {
   useChatStore.setState({ chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', tasks } } });
 }
 
+/** The tasks as the daemon tells them, again with every frame. */
+function tell(tasks: readonly BackgroundTask[]) {
+  const told = tasks.map(({ isCleared: _here, startedAt, endedAt, ...task }) => ({
+    ...task,
+    ...(startedAt === null ? {} : { startedAt: iso(startedAt) }),
+    ...(endedAt === null ? {} : { endedAt: iso(endedAt) }),
+  }));
+  const state = daemonChatOf(TAB) ?? createDaemonChat(chatRef());
+  const desktop = { ...DESKTOP, tasks: told } as never;
+  putDaemonChat(TAB, { ...state, viewer: { ...state.viewer, desktop } });
+}
+
 function openPanel(over = {}) {
   useTasksPanelStore.setState({
     tabs: {
@@ -70,7 +87,7 @@ function openPanel(over = {}) {
 beforeEach(() => {
   vi.mocked(send).mockClear();
   useTasksPanelStore.setState({ tabs: {} });
-  useChatStore.setState({ chats: {} });
+  useChatStore.setState({ chats: {}, viewers: {} });
 });
 
 describe('TasksPanel', () => {
@@ -141,11 +158,15 @@ describe('TasksPanel', () => {
     expect(row).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('clears what has finished and leaves what runs', async () => {
-    seed([task('a'), task('b', { state: 'running', endedAt: null })]);
+  it('clears what has finished for good, and leaves what runs', async () => {
+    const tasks = [task('a'), task('b', { state: 'running', endedAt: null })];
+    tell(tasks);
     openPanel();
     const { user } = renderWithProviders(<TasksPanel tabId={TAB} onClosed={() => {}} />);
     await user.click(await screen.findByRole('button', { name: '清除已完成' }));
+    expect(screen.queryByText('任務 a')).not.toBeInTheDocument();
+    expect(screen.getByText('任務 b')).toBeInTheDocument();
+    act(() => tell(tasks));
     expect(screen.queryByText('任務 a')).not.toBeInTheDocument();
     expect(screen.getByText('任務 b')).toBeInTheDocument();
   });
@@ -303,7 +324,9 @@ describe('TaskLine', () => {
   });
 
   it('reads as one line that opens the panel at that task, even after it was cleared', async () => {
-    seed([task('a', { isCleared: true })]);
+    tell([task('a')]);
+    clearFinishedTasks(TAB);
+    expect(useChatStore.getState().chats[TAB]?.tasks[0]?.isCleared).toBe(true);
     const { user } = renderWithProviders(<TaskLine tabId={TAB} tools={[tool('a')]} />);
     const line = await screen.findByRole('button', { name: /子代理：任務 a/ });
     expect(line).toHaveTextContent('12s');

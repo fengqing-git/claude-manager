@@ -31,7 +31,7 @@ it.each([
   let tests = 0;
   let answer = () => {};
   connection.client.call = ((method, params) => {
-    if (method !== 'proxy.test') return original(method, params);
+    if (method !== 'proxy.recheck') return original(method, params);
     tests += 1;
     return new Promise((resolve) => {
       answer = () => resolve(FOUND);

@@ -113,6 +113,24 @@ describe('a question', () => {
     ]);
   });
 
+  it('can be answered whole though its content shows only later', async () => {
+    const asked = question('q', single, multi);
+    const { shell } = await open([{ ...asked, body: { kind: 'hidden' }, answer: undefined }]);
+    act(() => shell.give([asked]));
+    await settle();
+    expect(onCards().getByText('1/2')).toBeInTheDocument();
+    await press(/Postgres/);
+    await pass(5000);
+    expect(shell.calls).toEqual([]);
+    tap(box(/PDF/));
+    await settle();
+    await press('確定');
+    await pass(3000);
+    expect(answersIn(shell)).toEqual([
+      { kind: 'question', answers: [{ labels: ['Postgres'] }, { labels: ['PDF'] }] },
+    ]);
+  });
+
   it('says that words typed beside an option stay behind', async () => {
     await open([question('q', single)]);
     type('自己寫答案', 'MySQL');

@@ -258,7 +258,7 @@ function useKeyboardBack(
   keyboard: (isWanted: boolean) => void,
 ): void {
   const kind = open?.entry.phase.kind;
-  const isOut = kind === 'counting' || kind === 'sending' || kind === 'sent';
+  const isOut = ['counting', 'sending', 'starting', 'sent'].includes(kind ?? '');
   // biome-ignore lint/correctness/useExhaustiveDependencies: a card that left may have had it.
   useEffect(() => {
     if (!hasKeyboard) return;

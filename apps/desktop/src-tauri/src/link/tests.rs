@@ -252,6 +252,19 @@ fn requests_kept_from_another_computer() -> Vec<(&'static str, Value)> {
             "folder.add",
             json!({"path": "/Users/someone/Projects", "instances": [account]}),
         ),
+        ("diskLocation.check", json!({"path": "/Volumes/Disk"})),
+        (
+            "diskLocation.relocate",
+            json!({"location": account, "path": "/Volumes/Disk"}),
+        ),
+        (
+            "diskLocation.setDefault",
+            json!({"to": {"kind": "folder", "path": "/Volumes/Disk"}}),
+        ),
+        (
+            "instance.moveDisk",
+            json!({"instance": account, "to": {"kind": "folder", "path": "/Volumes/Disk"}}),
+        ),
         (
             "browser.openFile",
             json!({"instance": account, "path": "/Users/someone/Projects/index.html"}),

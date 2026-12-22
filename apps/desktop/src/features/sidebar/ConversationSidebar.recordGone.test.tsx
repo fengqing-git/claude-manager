@@ -57,6 +57,16 @@ describe('the row of a conversation without a record', () => {
     unmount();
   });
 
+  it('shows the one whose folder is not connected yet, too', async () => {
+    const { id, unmount } = await pressRow({
+      kind: 'failed',
+      error: apiError('conversations_not_mounted', 'not mounted'),
+    });
+    expect(useTerminalStore.getState().active[1]).toBe(id);
+    expect(useTerminalStore.getState().tabs[id]?.phase).toBe('exited');
+    unmount();
+  });
+
   it('takes one that ended otherwise up again, as before', async () => {
     const { id, unmount } = await pressRow({ kind: 'exited', status: { code: 1 } });
     await waitFor(() => expect(useTerminalStore.getState().tabs[id]).toBeUndefined());

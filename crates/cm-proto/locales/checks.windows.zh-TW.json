@@ -1,5 +1,6 @@
 {
   "data_dir.wrong_owner": "{path} 屬於其他使用者。請把擁有者改回你的 Windows 使用者帳戶。",
+  "disk_location.denied": "沒有權限讀取 {path}，放在那裡的帳號無法啟動。請在它的「內容」›「安全性」給你的使用者帳戶讀取和寫入權限。",
   "filevault.unknown": "無法確認存放帳號的磁碟是否已加密。若要保護帳號資料，請開啟 BitLocker 或裝置加密。",
   "virtualization.ok": "這台電腦可以執行帳號使用的沙箱。",
   "virtualization.unavailable": "這台電腦無法執行沙箱，帳號無法啟動。請在 Windows 功能中開啟「Windows Hypervisor 平台」並重新開機，同時確認 BIOS 或 UEFI 設定已啟用虛擬化技術（Intel VT-x 或 AMD-V/SVM）。",

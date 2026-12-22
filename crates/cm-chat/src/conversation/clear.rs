@@ -72,7 +72,7 @@ impl Conversation {
             delivery: std::mem::take(&mut self.delivery),
             controls: std::mem::replace(
                 &mut self.controls,
-                Controls::new(self.launched_mode, Vec::new()),
+                Controls::new(Some(self.launched_mode), Vec::new()),
             ),
             turn,
             phase: self.phase,

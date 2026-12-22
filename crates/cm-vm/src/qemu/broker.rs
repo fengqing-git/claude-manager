@@ -59,9 +59,12 @@ impl Broker {
                 "QEMU paths do not match the signed runtime release".into(),
             ));
         }
+        let account = uuid::Uuid::parse_str(&spec.id)
+            .map_err(|_| VmError::InvalidSpec("invalid account UUID".into()))?;
+        let storage = super::disk_location::of(account, &spec.state_dir)?;
+        let names_location = storage.is_some();
         let configuration = Linux {
-            account: uuid::Uuid::parse_str(&spec.id)
-                .map_err(|_| VmError::InvalidSpec("invalid account UUID".into()))?,
+            account,
             release_id: release.manifest.build_id.clone(),
             cpus: u16::try_from(spec.cpus)
                 .map_err(|_| VmError::InvalidSpec("invalid CPU count".into()))?,
@@ -91,6 +94,7 @@ impl Broker {
                 .as_ref()
                 .filter(|profile| profile.presentation.is_some())
                 .map(|profile| profile.cpu.brand.chars().take(48).collect()),
+            storage,
         };
         let mut connection = super::runtime_connect::connect(
             || Connection::connect(&release),
@@ -104,7 +108,7 @@ impl Broker {
         let (lease, pid) = match connection
             .start_linux(configuration)
             .await
-            .map_err(VmError::io("starting isolated QEMU"))?
+            .map_err(|error| super::disk_location::unanswered(error, names_location))?
         {
             Event::Started { lease, pid } => (lease, pid),
             Event::Rejected { code } => return Err(super::startup_rejection::failure(&code)),

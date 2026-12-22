@@ -68,6 +68,13 @@ impl PutAway {
         self.is_changed |= self.ids.remove(id).is_some();
     }
 
+    /// All that `is_over` says are.
+    pub(super) fn forget_all(&mut self, is_over: impl Fn(&str) -> bool) {
+        let before = self.ids.len();
+        self.ids.retain(|id, _| !is_over(id));
+        self.is_changed |= self.ids.len() != before;
+    }
+
     pub(super) fn holds(&self, id: &str, reminder: Option<DeskNoticeReminder>) -> bool {
         self.ids
             .get(id)
@@ -126,6 +133,19 @@ mod tests {
         assert!(!next.holds("b", None));
         next.restore("not json");
         assert!(next.holds("a", waited(10)));
+    }
+
+    #[test]
+    fn what_is_over_goes_at_once_and_is_kept_so() {
+        let mut kept = PutAway::default();
+        kept.add("a", None, at(1));
+        kept.add("b", None, at(1));
+        kept.take_changed();
+        kept.forget_all(|id| id == "c");
+        assert_eq!(kept.take_changed(), None, "there was none of it");
+        kept.forget_all(|id| id == "a");
+        assert!(!kept.holds("a", None) && kept.holds("b", None));
+        assert!(kept.take_changed().is_some());
     }
 
     #[test]

@@ -16,13 +16,18 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use cm_conversations::history::ListSource;
 use cm_proto::chat::{ChatRef, InstanceId};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
+use tokio::time::Instant;
 
 use super::service::ChatService;
+
+/// How long it holds that nobody has a conversation open: the person may open it any time.
+const HOLDS_FOR: Duration = Duration::from_secs(3);
 
 /// The accounts that see a conversation in a shared folder, oldest first, and what tells them
 /// apart.
@@ -153,6 +158,15 @@ pub(super) struct InDesktop {
     pub(super) is_unsure: bool,
 }
 
+/// Where a conversation was found open before the lock of `starts` was taken. Every account's
+/// starts wait for that lock, and a Linux may take seconds to say.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Ahead<T> {
+    found: Option<T>,
+    at: Instant,
+    handovers: u64,
+}
+
 /// Which Claude Code of an account's Linux is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Whose {
@@ -202,13 +216,8 @@ impl ChatService {
     /// app's engine has not said yet which session it runs (both asked of that account's Linux).
     /// One that cannot be told counts as in use.
     pub(crate) async fn held_elsewhere(&self, chat: &ChatRef) -> Option<HeldElsewhere> {
-        let session = &chat.session;
-        let going = || self.desktops_taking_up(session).first().copied();
-        let running = self.running_account(session);
-        if let Some(account) = running.or_else(|| going().map(chat_id)) {
-            return Some(HeldElsewhere {
-                account: Some(account),
-            });
+        if let Some(held) = self.held_as_known(&chat.session) {
+            return Some(held);
         }
         let mut asked = self.surroundings.hosts.unnamed_app_tabs();
         asked.extend(self.surroundings.archive.with_claude_desktop());
@@ -221,6 +230,55 @@ impl ChatService {
                 Said::Nothing(_) => None,
             },
         })
+    }
+
+    /// The part of [`held_elsewhere`](Self::held_elsewhere) that no Linux is asked for.
+    pub(super) fn held_as_known(&self, session: &str) -> Option<HeldElsewhere> {
+        let going = || self.desktops_taking_up(session).first().copied();
+        let account = self
+            .running_account(session)
+            .or_else(|| going().map(chat_id))?;
+        Some(HeldElsewhere {
+            account: Some(account),
+        })
+    }
+
+    /// Asks where `chat` is open before the lock of `starts` is waited for. A conversation that
+    /// runs here is not asked about: what would take it up is refused for that.
+    pub(super) async fn ahead<T>(
+        &self,
+        chat: &ChatRef,
+        ask: impl Future<Output = Option<T>>,
+    ) -> Option<Ahead<T>> {
+        if self.running_account(&chat.session).is_some() {
+            return None;
+        }
+        let handovers = self.to_desktop.handovers();
+        let found = ask.await;
+        Some(Ahead {
+            found,
+            at: Instant::now(),
+            handovers,
+        })
+    }
+
+    /// Under the lock of `starts`: what was found `ahead` of it. Only one that may have been
+    /// opened since is asked about again.
+    pub(super) async fn still<T>(
+        &self,
+        ahead: Option<Ahead<T>>,
+        ask: impl Future<Output = Option<T>>,
+    ) -> Option<T> {
+        match ahead {
+            Some(ahead)
+                if ahead.found.is_some()
+                    || (ahead.handovers == self.to_desktop.handovers()
+                        && ahead.at.elapsed() < HOLDS_FOR) =>
+            {
+                ahead.found
+            }
+            _ => ask.await,
+        }
     }
 
     /// The Claude Desktop that has `chat` open, of the accounts that see it, or that may have it

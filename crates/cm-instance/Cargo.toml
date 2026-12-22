@@ -33,7 +33,7 @@ cm-model.workspace = true
 cm-netstack.workspace = true
 cm-vm.workspace = true
 fatfs = { workspace = true, optional = true }
-nix = { workspace = true, features = ["fs", "user"] }
+nix = { workspace = true, features = ["dir", "fs", "user"] }
 parking_lot.workspace = true
 reqwest.workspace = true
 russh = { workspace = true, optional = true, features = ["aws-lc-rs"] }

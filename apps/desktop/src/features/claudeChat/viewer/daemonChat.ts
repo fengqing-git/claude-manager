@@ -30,7 +30,15 @@ export {
   switchUltracode,
 } from './daemonControls';
 export { forgetDaemonChat } from './daemonLeave';
-export { discard, sendDraft, sendMessage, sendNow, takeBack, takeBackAll } from './daemonQueue';
+export {
+  discard,
+  sendDraft,
+  sendMessage,
+  sendNow,
+  stopTurn,
+  takeBack,
+  takeBackAll,
+} from './daemonQueue';
 export { startDaemonTab, watchDaemonHost } from './daemonStart';
 export { isDaemonTab } from './daemonTabs';
 export { showEarlier, watchChat } from './daemonWatch';

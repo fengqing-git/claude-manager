@@ -2,7 +2,7 @@ import { ArrowUpRight, PencilLine, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatRelativeTime } from '@/lib/format';
 import { quotableLine } from '@/lib/plainText';
-import { type Card, isOver } from '../model/desk';
+import { type Card, isWaiting } from '../model/desk';
 import { hasWords } from '../model/entry';
 import type { DeskActs } from '../useDesk';
 import { briefOf, MOST_PLACE, nameOf, placeOf, spokenNameOf, toneOf } from '../words/who';
@@ -35,7 +35,7 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
   const when = formatRelativeTime(notice.at, speech.now, speech.locale, t, 'narrow');
   const isDraft = !isOpen && hasWords(entry);
   const isDone = entry.phase.kind === 'sent';
-  const isWaiting = notice.group === 'needsYou' && !isOver(card);
+  const isPutOff = isWaiting(card);
   const leads = place
     ? t('notices.openPlace', { place: quotableLine(place, MOST_PLACE) })
     : t('notices.openApp');
@@ -88,12 +88,12 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
         <button
           type="button"
           className={styles.away}
-          data-cross={isWaiting ? undefined : ''}
-          aria-label={isWaiting ? undefined : t('notices.dismiss')}
+          data-cross={isPutOff ? undefined : ''}
+          aria-label={isPutOff ? undefined : t('notices.dismiss')}
           disabled={entry.phase.kind === 'sending'}
           onClick={() => acts.putAway(id)}
         >
-          {isWaiting ? t('notices.later') : <X size={12} strokeWidth={2.6} aria-hidden="true" />}
+          {isPutOff ? t('notices.later') : <X size={12} strokeWidth={2.6} aria-hidden="true" />}
         </button>
       )}
     </header>

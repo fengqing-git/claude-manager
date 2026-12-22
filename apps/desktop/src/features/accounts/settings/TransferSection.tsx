@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { missingDisk } from '../accountStatus';
 import { isExportRestricted, useCopyRestrictionText } from '../copyRestriction';
+import { SandboxPlaceRows } from '../disk/SandboxPlaceRows';
 import { CreateAccountArchiveSheet } from '../transfer/CreateAccountArchiveSheet';
 import { ImportAccountArchiveSheet } from '../transfer/ImportAccountArchiveSheet';
 import styles from './sections.module.css';
@@ -18,18 +20,23 @@ export function TransferSection({ view }: { view: InstanceView }) {
   const restriction = useCopyRestrictionText();
   // The company's rule outranks the account's state: stopping it would not help.
   const restricted = isExportRestricted(view.status);
-  const ready = !restricted && IDLE.includes(view.status.state.kind) && view.status.sessions === 0;
+  const { state, sessions } = view.status;
+  const missing = missingDisk(view.status);
+  const idle = IDLE.includes(state.kind) && sessions === 0;
+  const ready = idle && !restricted && !missing;
+  const note = () => {
+    if (restricted) return restriction.passage;
+    if (missing) return t(`disks.missing.${missing.cause}.status`);
+    if (state.kind === 'moving') return t('disks.account.exportLater');
+    return t(ready ? 'accountTransfer.exportHint' : 'accountTransfer.stopFirst');
+  };
   return (
     <div className={styles.section}>
       <SettingsGroup>
-        <SettingsRow
-          label={t('accountTransfer.exportTitle')}
-          description={
-            restricted
-              ? restriction.passage
-              : t(ready ? 'accountTransfer.exportHint' : 'accountTransfer.stopFirst')
-          }
-        >
+        <SandboxPlaceRows view={view} />
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow label={t('accountTransfer.exportTitle')} description={note()}>
           <Button
             size="small"
             icon={<Archive />}

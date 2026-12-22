@@ -194,7 +194,7 @@ fn ends_the_conversation_only_when_going_back_fails_too() {
 #[test]
 fn leaves_full_access_the_same_way() {
     let mut config = support::config();
-    config.mode = PermissionModeId::Bypass;
+    config.mode = Some(PermissionModeId::Bypass);
     let mut harness = Harness::with(config);
     harness.lines(vec![support::ready(), support::hello()]);
     harness

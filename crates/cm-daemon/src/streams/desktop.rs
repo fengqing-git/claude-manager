@@ -236,7 +236,10 @@ async fn bring_up(
                 }
             }
             InstanceState::Failed { error } => return Err(error),
-            InstanceState::Stopped | InstanceState::Stopping | InstanceState::Deleting => {
+            InstanceState::Stopped
+            | InstanceState::Stopping
+            | InstanceState::Moving { .. }
+            | InstanceState::Deleting => {
                 return Err(ApiError::new(
                     ErrorCode::Cancelled,
                     format!("the account stopped before {} could open", name(app)),

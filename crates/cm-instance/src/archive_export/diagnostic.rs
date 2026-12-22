@@ -34,6 +34,9 @@ fn fields(error: &InstanceError) -> (&'static str, Option<&'static str>, Option<
         InstanceError::CopyRestricted => ("copy_restricted", None, None),
         InstanceError::NotEnoughHostDisk { .. } => ("not_enough_host_disk", None, None),
         InstanceError::NotCreated => ("not_created", None, None),
+        InstanceError::DiskLocationMissing { source, .. } => {
+            ("disk_location_missing", None, source.raw_os_error())
+        }
         InstanceError::NoBaseImage => ("no_base_image", None, None),
         InstanceError::GuestCommand { action, .. } => ("guest_command", Some(action), None),
         InstanceError::Timeout { operation, .. } => ("timeout", Some(operation), None),
@@ -70,5 +73,10 @@ mod tests {
             fields(&InstanceError::Record("private-config".into())),
             ("record", None, None)
         );
+        let error = InstanceError::DiskLocationMissing {
+            root: "/private-disk".into(),
+            source: std::io::Error::from_raw_os_error(2),
+        };
+        assert_eq!(fields(&error), ("disk_location_missing", None, Some(2)));
     }
 }

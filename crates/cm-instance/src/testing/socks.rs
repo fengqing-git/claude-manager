@@ -31,12 +31,17 @@ pub enum SocksReply {
     Echo,
     /// Accepts, reads one HTTP request and answers `200 OK` with this body.
     Http(String),
+    /// Accepts, reads one HTTP request and answers with this, from the status line on.
+    Raw(String),
+    /// Accepts and answers every DNS question, as a resolver does over TCP, with this address.
+    Dns(Ipv4Addr),
 }
 
 #[derive(Default)]
 struct Shared {
     replies: HashMap<(String, u16), SocksReply>,
     connects: Vec<SocksConnect>,
+    requests: Vec<(String, String)>,
     auth_failures: usize,
 }
 
@@ -114,6 +119,11 @@ impl MockSocks {
 
     pub fn connects(&self) -> Vec<SocksConnect> {
         self.shared.lock().unwrap().connects.clone()
+    }
+
+    /// Every HTTP request so far as it arrived, each with the host it was sent to.
+    pub fn requests(&self) -> Vec<(String, String)> {
+        self.shared.lock().unwrap().requests.clone()
     }
 
     pub fn auth_failures(&self) -> usize {
@@ -199,7 +209,7 @@ async fn serve(
         });
         shared
             .replies
-            .get(&(host, port))
+            .get(&(host.clone(), port))
             .cloned()
             .unwrap_or(SocksReply::Refuse(0x05))
     };
@@ -211,20 +221,52 @@ async fn serve(
             tokio::io::copy(&mut reader, &mut writer).await.map(drop)
         }
         SocksReply::Http(body) => {
-            stream.write_all(&reply_code(0)).await?;
-            let mut request = Vec::new();
-            let mut byte = [0u8; 1];
-            while !request.ends_with(b"\r\n\r\n") && request.len() < 16 * 1024 {
-                stream.read_exact(&mut byte).await?;
-                request.push(byte[0]);
-            }
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
-            stream.write_all(response.as_bytes()).await?;
-            stream.shutdown().await
+            answer_http(stream, host, &response, &shared).await
         }
+        SocksReply::Raw(response) => answer_http(stream, host, &response, &shared).await,
+        SocksReply::Dns(address) => answer_dns(stream, address).await,
+    }
+}
+
+async fn answer_http(
+    mut stream: TcpStream,
+    host: String,
+    response: &str,
+    shared: &Mutex<Shared>,
+) -> std::io::Result<()> {
+    stream.write_all(&reply_code(0)).await?;
+    let mut request = Vec::new();
+    let mut byte = [0u8; 1];
+    while !request.ends_with(b"\r\n\r\n") && request.len() < 16 * 1024 {
+        stream.read_exact(&mut byte).await?;
+        request.push(byte[0]);
+    }
+    let request = String::from_utf8_lossy(&request).into_owned();
+    shared.lock().unwrap().requests.push((host, request));
+    stream.write_all(response.as_bytes()).await?;
+    stream.shutdown().await
+}
+
+/// RFC 1035, section 4.2.2: each message comes after its length.
+async fn answer_dns(mut stream: TcpStream, address: Ipv4Addr) -> std::io::Result<()> {
+    stream.write_all(&reply_code(0)).await?;
+    loop {
+        let mut length = [0u8; 2];
+        stream.read_exact(&mut length).await?;
+        let mut message = vec![0u8; usize::from(u16::from_be_bytes(length))];
+        stream.read_exact(&mut message).await?;
+        // An answer to a recursive query: no error, one question, one answer.
+        message[2..8].copy_from_slice(&[0x81, 0x80, 0, 1, 0, 1]);
+        // Its name is the question's, then type A, class IN, a minute to live and four bytes.
+        message.extend([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);
+        message.extend(address.octets());
+        let length = u16::try_from(message.len()).unwrap_or(u16::MAX);
+        stream.write_all(&length.to_be_bytes()).await?;
+        stream.write_all(&message).await?;
     }
 }
 

@@ -43,6 +43,8 @@ fn assert_worker_removed(fixture: &Fixture) {
     let worker = fixture.hypervisor.last_vm();
     assert!(worker.is_stopped());
     assert_eq!(worker.force_stops.load(Ordering::SeqCst), 1);
+    // It finds the workspace among its shared folders.
+    assert_eq!(*worker.admitted_after.lock().unwrap(), Some(0));
     let left: Vec<String> = std::fs::read_dir(fixture.root.join("instances"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -85,4 +87,16 @@ async fn an_allowed_sign_in_goes_on_to_the_copy() {
         "{result:?}"
     );
     assert_worker_removed(&fixture);
+}
+
+#[tokio::test]
+async fn a_worker_with_a_foreign_host_key_never_gets_the_workspace() {
+    let (fixture, workspace) = signed_in(None).await;
+    fixture.hypervisor.behavior.lock().unwrap().foreign_host_key = true;
+    tokio::select! {
+        (result, _) = export(&fixture, workspace, true) => panic!("{result:?}"),
+        worker = fixture.first_vm_after_some_tries() => {
+            assert_eq!(*worker.admitted_after.lock().unwrap(), None);
+        }
+    }
 }

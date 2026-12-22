@@ -37,6 +37,7 @@ fn hello(scale: u32, scale_120: Option<u32>) -> ToGuest {
         frames_in_flight: 2,
         scale_120,
         work_area: None,
+        sound: false,
     }
 }
 

@@ -33,6 +33,7 @@ pub(crate) mod known_controls;
 mod known_recall;
 mod last_line;
 pub(crate) mod launch;
+mod linux_record;
 mod list;
 mod monitor;
 mod opening;
@@ -91,7 +92,7 @@ pub(crate) use phone_branch::{BranchWay, Branched, BranchedDraft, PhoneBranch};
 pub(crate) use queue::ChatPush as ViewerPush;
 pub use record_lookup::Records;
 pub(crate) use record_lookup::{
-    Sight, are_moving, has_record_here, records_in, records_of, says_gone, sight,
+    KeptRecord, Sight, has_record_here, records_in, records_of, says_gone, sight,
 };
 pub(crate) use runners::WorktreeLaunch;
 pub(crate) use service::{ChatChange, ChatService, Live, Surroundings, Watch};

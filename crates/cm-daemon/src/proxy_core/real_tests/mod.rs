@@ -13,7 +13,7 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::Path;
 use std::time::Duration;
 
-use cm_instance::{ExitIpService, GeolocationService, ProxyHealth};
+use cm_instance::{ExitIpService, ExitWatch, GeolocationService, ProxyHealth};
 use cm_netstack::{DnsConfig, NetConfig, NetStack};
 use url::Url;
 
@@ -104,6 +104,7 @@ impl Lab {
             .unwrap()
         };
         let exit = ExitIpService {
+            claude_url: Url::parse(&format!("http://{SERVICES}:{}/", services.http)).unwrap(),
             trace_url: base("trace", "cdn-cgi/trace"),
             fallback_url: base("trace", "ip"),
             second_fallback_url: base("trace", "checkip"),
@@ -147,8 +148,12 @@ impl Lab {
     }
 
     async fn check(&self, endpoint: &Endpoint) -> Result<cm_proto::ProxyCheck, ApiError> {
-        let question = crate::proxy_check::Question::test("node");
-        crate::proxy_check::check_through(endpoint, &self.exit, &self.geolocation, question).await
+        let exits = ExitWatch::new(Duration::MAX);
+        let question = crate::proxy_check::Question::test("node", &exits);
+        let (exit, geolocation) = (&self.exit, &self.geolocation);
+        crate::proxy_check::check_through(endpoint, exit, geolocation, question)
+            .await
+            .map(|found| found.check)
     }
 }
 

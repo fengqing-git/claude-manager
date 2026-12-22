@@ -13,8 +13,8 @@ use super::super::member;
 use super::super::testing::{Watched, ids, last_left, only};
 use super::*;
 use crate::desk_notices::samples::{
-    GOAL, PROJECT, TASK, asked, chat, counts, glance, goal, instance, item, post, project, read,
-    task, thread,
+    GOAL, PROJECT, TASK, asked, chat, counts, glance, goal, instance, item, post, project, task,
+    thread, worker,
 };
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -28,6 +28,8 @@ struct Crew {
     /// The goal's further tasks.
     others: Mutex<Vec<CrewTask>>,
     items: Mutex<Vec<CrewInboxItem>>,
+    /// Workers that cannot work, or only try again.
+    down: Mutex<HashSet<TeamMemberRef>>,
     thread: Mutex<Option<CrewThread>>,
     is_watching: Mutex<bool>,
     lead: Mutex<Glance>,
@@ -60,6 +62,10 @@ impl Source for Crew {
         tasks.push(self.task.lock().unwrap().clone());
         tasks.retain(|task| task.next == CrewNext::You);
         tasks
+    }
+
+    fn workers_down(&self) -> HashSet<TeamMemberRef> {
+        self.down.lock().unwrap().clone()
     }
 
     async fn inbox(&self, project: &str) -> Option<CrewInbox> {
@@ -102,6 +108,7 @@ impl Kit {
             task: Mutex::new(task(json!({"state": "asking"}))),
             others: Mutex::new(Vec::new()),
             items: Mutex::new(items),
+            down: Mutex::new(HashSet::new()),
             thread: Mutex::new(None),
             is_watching: Mutex::new(false),
             lead: Mutex::new(lead),
@@ -369,14 +376,15 @@ fn three(state: &str, more: &Value) -> Vec<CrewTask> {
         .into()
 }
 
-/// Its own card comes only if it could work while the daemon ran.
+/// It is the member's own card, which comes by itself only if it could work while the daemon ran.
 #[tokio::test(start_paused = true)]
 async fn a_member_that_cannot_work_is_one_card_however_many_tasks_wait_for_it() {
     let resting = json!({"wait": {"reason": "resting", "problem": "version_not_allowed"}});
     let kit = Kit::start(counts(3, 0, 0), Vec::new());
     kit.others_are(three("waiting", &resting));
     let list = kit.after(FIVE + SECOND).await;
-    assert_eq!(ids(&list), ["crew:task:t2"]);
+    let its_own = crew::worker_id(&TeamMemberRef::Account(instance()));
+    assert_eq!(ids(&list), [its_own.as_str()]);
 
     let mut all = three("waiting", &resting);
     all.push(task(json!({
@@ -525,17 +533,6 @@ async fn landing_with_the_person_s_yes_brings_no_card_after() {
     assert_eq!(last_left(&list), Some(DeskNoticeEnd::Answered));
 }
 
-fn worker(state: &str, problem: Option<&str>) -> CrewWorker {
-    let mut all = json!({
-        "worker": {"account": instance()}, "name": "Work", "kind": "account", "state": state,
-        "running": [], "isLive": true,
-    });
-    if let Some(problem) = problem {
-        all["problem"] = json!(problem);
-    }
-    read(all)
-}
-
 #[tokio::test(start_paused = true)]
 async fn only_a_member_that_comes_to_be_unable_to_work_is_news() {
     let kit = Kit::start(counts(0, 1, 0), Vec::new());
@@ -557,6 +554,87 @@ async fn only_a_member_that_comes_to_be_unable_to_work_is_news() {
     let list = kit.now().await;
     assert!(list.notices.is_empty());
     assert_eq!(last_left(&list), Some(DeskNoticeEnd::Over));
+}
+
+/// Now and then its tasks try again: that alone does not say that it can work.
+#[tokio::test(start_paused = true)]
+async fn a_member_whose_tasks_only_try_again_keeps_its_card() {
+    let mut kit = Kit::start(counts(0, 1, 0), Vec::new());
+    let down = || worker("unavailable", Some("version_not_allowed"));
+    kit.tell(Event::CrewWorkers(vec![worker("ready", None)]));
+    kit.tell(Event::CrewWorkers(vec![down()]));
+    let list = kit.after(FIVE + SECOND).await;
+    kit.watched
+        .window
+        .dismiss(std::slice::from_ref(&only(&list).id));
+    kit.watched.told();
+
+    let its_own = TeamMemberRef::Account(instance());
+    kit.source.down.lock().unwrap().insert(its_own);
+    for _ in 0..3 {
+        kit.tell(Event::CrewWorkers(vec![worker("working", None)]));
+        kit.after(SECOND * 30).await;
+        kit.tell(Event::CrewWorkers(vec![down()]));
+        kit.after(SECOND * 60).await;
+    }
+    assert_eq!(kit.watched.told(), [], "it was put away");
+
+    // It works after all, and nobody has to say so.
+    kit.tell(Event::CrewWorkers(vec![worker("working", None)]));
+    kit.after(SECOND * 150).await;
+    kit.tell(Event::CrewWorkers(vec![down()]));
+    let list = kit.after(FIVE + SECOND).await;
+    assert_eq!(list.notices.len(), 1, "it is another time");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_member_that_is_let_go_takes_its_card_along() {
+    let kit = Kit::start(counts(0, 1, 0), Vec::new());
+    kit.tell(Event::CrewWorkers(vec![worker("ready", None)]));
+    let down = worker("unavailable", Some("cannot_start"));
+    kit.tell(Event::CrewWorkers(vec![down]));
+    assert_eq!(kit.after(FIVE + SECOND).await.notices.len(), 1);
+    *kit.source.is_there.lock().unwrap() = false;
+    kit.tell(Event::CrewProjectRemoved(Removed {
+        id: PROJECT.to_owned(),
+    }));
+    let list = kit.now().await;
+    assert!(list.notices.is_empty());
+    assert_eq!(last_left(&list), Some(DeskNoticeEnd::Over));
+}
+
+/// What was put away is kept for the next daemon. The one thing ended while none ran, and the
+/// other waits still.
+#[tokio::test(start_paused = true)]
+async fn what_ended_while_no_daemon_ran_is_news_when_it_comes_again() {
+    let merge = || item("merge", "merge:o1a2b3", json!({}));
+    let kit = Kit::start(counts(1, 0, 0), vec![merge()]);
+    kit.watched.window.change(|stack, at| {
+        for id in ["crew:merge:o1a2b3", "crew:menu:o1a2b3"] {
+            stack.put_away.add(id, None, at.wall);
+        }
+    });
+    let list = kit.after(KNOWN_AFTER + SECOND).await;
+    assert!(list.notices.is_empty(), "it was put away");
+
+    let menu = item("lead_menu", "menu:o1a2b3", json!({}));
+    kit.waits(vec![merge(), menu]);
+    let list = kit.after(FIVE + SECOND).await;
+    assert_eq!(ids(&list), ["crew:menu:o1a2b3"]);
+}
+
+/// Its first card may be slow to come: a menu is read off a terminal.
+#[tokio::test(start_paused = true)]
+async fn what_was_put_away_and_is_found_late_after_a_start_stays_so() {
+    let kit = Kit::start(counts(1, 0, 0), Vec::new());
+    kit.watched.window.change(|stack, at| {
+        stack.put_away.add("crew:menu:o1a2b3", None, at.wall);
+    });
+    kit.after(KNOWN_AFTER - SECOND * 30).await;
+    let menu = item("lead_menu", "menu:o1a2b3", json!({}));
+    kit.waits(vec![menu]);
+    let list = kit.after(KNOWN_AFTER).await;
+    assert!(list.notices.is_empty());
 }
 
 #[tokio::test(start_paused = true)]

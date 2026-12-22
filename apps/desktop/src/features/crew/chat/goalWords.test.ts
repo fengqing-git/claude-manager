@@ -15,6 +15,7 @@ const WHYS: Record<CrewGoalWaitWhy, CrewGoalWaitReason> = {
   not_shared: 'folder_not_shared',
   records_not_mounted: 'claude_not_ready',
   record_not_found: 'claude_not_ready',
+  records_account_stopped: 'claude_not_ready',
 };
 
 function waiting(why?: CrewGoalWaitWhy): CrewGoalWaiting {

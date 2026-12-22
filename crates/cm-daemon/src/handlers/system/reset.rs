@@ -1,21 +1,22 @@
 //! `system.reset`: removes everything the user set up, as on a fresh install, but keeps the
 //! downloaded components (Linux base images) and the record of the terminal commands, so `cm`
 //! keeps working. It touches nothing outside the app's data folder but the accounts' own
-//! `claudeN` links, their SSH access (the block in the user's SSH settings and the folder it
-//! includes) and the app's own Keychain items (proxy passwords, the values of MCP servers
-//! added in Claude Manager, SSH servers' passwords and keys, and the passwords of Claude
-//! Desktop's keyrings in the accounts' Linux, voice input's keys). The copies of reports the
-//! accounts' Claude sent go too, and so does the wallpaper.
-
-use std::path::PathBuf;
+//! `claudeN` links, their Linux disks in folders on other disks, with those folders if nothing is
+//! left in them (disks that are away go when they are back: `crate::account_files`), their
+//! SSH access (the block in the user's SSH settings and the folder it includes) and the app's own
+//! Keychain items (proxy passwords, the values of MCP servers added in Claude Manager, SSH
+//! servers' passwords and keys, and the passwords of Claude Desktop's keyrings in the accounts'
+//! Linux, voice input's keys). The copies of reports the accounts' Claude sent go too, and so
+//! does the wallpaper.
 
 use cm_model::Instance;
 use cm_proto::{ApiError, ErrorCode, Event, RESET_CONFIRMATION, Removed, ResetParams};
 use jiff::Timestamp;
 
+use crate::account_files::SetAside;
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api};
-use crate::handlers::instances::{erase, move_aside};
+use crate::handlers::instances::erase;
 use crate::handlers::proxies::forget_credentials;
 use crate::instance::InstanceHandle;
 use crate::{conversations, sharing, shortcuts, ssh_access, wallpaper};
@@ -33,18 +34,28 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
         .with_param("expected", RESET_CONFIRMATION));
     }
     let _proxy_settings = daemon.proxy_updates.write().await;
-    let instances = daemon.store.call(|store| store.list_instances()).await?;
-    let stopped = stop_all(daemon, &instances).await?;
+    let known = daemon.store.call(|store| store.list_instances()).await?;
+    let stopped = stop_all(daemon, &known).await?;
     let paused = futures::future::join_all(
-        instances
+        known
             .iter()
             .map(|instance| conversations::pause_host_reads(daemon, instance.id)),
     )
     .await;
-    let moved = match move_files_aside(daemon, &instances).await {
-        Ok(moved) => moved,
+    let taken = async {
+        // Again: a disk may have moved until its account was stopped.
+        let (mut instances, hidden) = daemon
+            .store
+            .call(|store| Ok((store.list_instances()?, store.hidden_proxies()?)))
+            .await?;
+        instances.retain(|instance| known.iter().any(|before| before.id == instance.id));
+        let aside = SetAside::take(daemon, &instances).await?;
+        Ok::<_, ApiError>((instances, hidden, aside))
+    };
+    let (instances, hidden, aside) = match taken.await {
+        Ok(taken) => taken,
         Err(error) => {
-            give_back(&stopped, Vec::new()).await;
+            give_back(&stopped);
             return Err(error);
         }
     };
@@ -53,15 +64,13 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
         .iter()
         .map(|instance| instance.id)
         .collect::<Vec<_>>();
-    let hidden = daemon.store.call(|store| store.hidden_proxies()).await?;
     // The wallpaper's version goes with the other preferences, and its file right after.
     let wallpaper_update = daemon.wallpaper_updates.lock().await;
     let erased = {
         let _mcp_mutation = daemon.mcp.mutation().await;
         let _ssh_mutation = daemon.ssh_servers.mutation().await;
-        let result = daemon
-            .store
-            .call(move |store| store.erase(&ids, KEPT_PREFERENCES))
+        let result = aside
+            .delete_rows(daemon, move |store| store.erase(&ids, KEPT_PREFERENCES))
             .await;
         if let Ok(erased) = &result {
             for id in &erased.mcp_servers {
@@ -74,10 +83,12 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
     let erased = match erased {
         Ok(erased) => erased,
         Err(error) => {
-            give_back(&stopped, moved).await;
+            aside.put_back().await;
+            give_back(&stopped);
             return Err(error);
         }
     };
+    daemon.disk_locations.forget(&erased.disk_locations);
     wallpaper::remove_file(daemon).await;
     drop(wallpaper_update);
 
@@ -111,9 +122,7 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
     daemon.crew.erased().await;
     // Held chats were the accounts' too.
     daemon.chat_hosts.forget_all().await;
-    for (_, trashed) in moved {
-        tokio::task::spawn_blocking(move || erase(&trashed));
-    }
+    aside.erase(daemon, &erased.disk_locations);
     for id in &erased.proxies {
         forget_credentials(daemon, *id).await;
         if hidden.contains(id) {
@@ -174,50 +183,16 @@ async fn stop_all(
     match failure {
         None => Ok(stopped),
         Some(error) => {
-            give_back(&stopped, Vec::new()).await;
+            give_back(&stopped);
             Err(error)
         }
     }
 }
 
-/// Moves each account's files into the trash, to be erased once the database is changed.
-async fn move_files_aside(
-    daemon: &Daemon,
-    instances: &[Instance],
-) -> Result<Vec<(PathBuf, PathBuf)>, ApiError> {
-    let stamp = Timestamp::now().as_millisecond();
-    let mut moved = Vec::new();
-    for instance in instances {
-        let folder = daemon.paths.instance_dir(instance.id);
-        let trashed = daemon
-            .paths
-            .trash_dir()
-            .join(format!("{}-{stamp}", instance.id));
-        match move_aside(folder.clone(), trashed.clone()).await {
-            Ok(true) => moved.push((folder, trashed)),
-            Ok(false) => {}
-            Err(error) => {
-                put_back(moved).await;
-                return Err(error);
-            }
-        }
-    }
-    Ok(moved)
-}
-
-/// Undoes a reset that failed: the files go back and the accounts are usable again.
-async fn give_back(stopped: &[(Instance, InstanceHandle)], moved: Vec<(PathBuf, PathBuf)>) {
-    put_back(moved).await;
+/// Undoes a reset that failed: the accounts are usable again.
+fn give_back(stopped: &[(Instance, InstanceHandle)]) {
     for (_, handle) in stopped {
         handle.finish_delete(false);
-    }
-}
-
-async fn put_back(moved: Vec<(PathBuf, PathBuf)>) {
-    for (folder, trashed) in moved {
-        if let Err(error) = move_aside(trashed, folder.clone()).await {
-            tracing::error!(path = %folder.display(), code = %error.code, "could not put an account's files back");
-        }
     }
 }
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDialogs } from '@/app/dialogs';
 import { createMockConnection } from '@/ipc/mock';
 import { nextVersion } from '@/ipc/mock/updates';
+import { idleAccount, movingAccount, sampleDiskLocations, stubDisks } from '@/test/disks';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { readChatsInProgress } from './chatsInProgress';
 import { UpdateBanner } from './UpdateBanner';
@@ -225,6 +226,23 @@ describe('the wait, as the banner and settings show it', () => {
     expect(status).toHaveTextContent('還在等 1 段對話');
     await user.click(within(sheet).getByRole('button', { name: '取消等待' }));
     expect(within(sheet).queryByText(`這一輪結束後更新到 ${NEXT}`)).toBeNull();
+    unmount();
+  });
+});
+
+describe('installing while a sandbox is being moved', () => {
+  it('asks even with no account running, and says that the move is called off', async () => {
+    const moving = movingAccount(idleAccount('work'), 'copying');
+    const { connection } = stubDisks({
+      locations: sampleDiskLocations([moving]),
+      accounts: [moving],
+    });
+    await connection.client.call('update.status', null);
+    connection.scenarios.appUpdate('ready');
+    const { confirm, unmount } = await confirmFromSheet(connection);
+    expect(confirm).toHaveTextContent('正在進行的沙箱搬移會取消，帳號留在原位置，之後可以再搬。');
+    expect(confirm).not.toHaveTextContent('執行中的帳號');
+    expect(buttonsOf(confirm)).toEqual(['取消', '安裝並重新開啟']);
     unmount();
   });
 });

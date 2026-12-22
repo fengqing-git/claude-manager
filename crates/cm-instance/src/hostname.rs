@@ -24,7 +24,7 @@ pub(crate) async fn ensure(
     machine: &Machine,
     client: &GuestClient,
 ) -> Result<bool> {
-    let path = inner.dir.record();
+    let path = inner.dir().record();
     let load_path = path.clone();
     let record = tokio::task::spawn_blocking(move || InstanceRecord::load(&load_path))
         .await

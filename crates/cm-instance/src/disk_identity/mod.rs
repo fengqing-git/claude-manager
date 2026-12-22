@@ -12,6 +12,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::{InstanceError, Result};
+use crate::instance_dir::InstanceDir;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -38,22 +39,20 @@ struct PartitionProof {
 
 /// Initializes a freshly cloned disk before its account record is committed.
 ///
-/// `new_vm_directory/disk.img` must belong to a private account with a `.creating`
-/// marker and no `instance.json`. Existing VMs and restored disks are refused.
-/// A private maintenance VM uses the base image's Linux filesystem tools; it has
-/// no network gateway, and is stopped before its temporary files are removed.
+/// `dir.disk()` must belong to a private account with a `.creating` marker and no
+/// `instance.json`. Existing VMs and restored disks are refused. A private maintenance VM uses
+/// the base image's Linux filesystem tools; it has no network gateway, and is stopped before
+/// its temporary files, which are always beside the account's folder, are removed.
 pub async fn initialize_disk_identity(
     hypervisor: &dyn Hypervisor,
     base_image: &Path,
-    instances: &Path,
-    new_vm_directory: &Path,
+    dir: &InstanceDir,
     user: &GuestUser,
 ) -> Result<Value> {
     let bridge = hypervisor.guest_bridge_seed()?;
     let inputs = files::Inputs {
         base_image: base_image.to_owned(),
-        instances: instances.to_owned(),
-        new_vm_directory: new_vm_directory.to_owned(),
+        dir: dir.clone(),
         user: user.clone(),
         bridge,
     };
@@ -67,9 +66,9 @@ pub async fn initialize_disk_identity(
     plan.worker.remove().await?;
     let output = initialized?;
     validate_proof(&output)?;
-    let directory = new_vm_directory.to_owned();
+    let dir = dir.clone();
     tokio::task::spawn_blocking(move || {
-        plan.target.verify(&directory)?;
+        plan.target.verify(&dir)?;
         plan.base.verify()
     })
     .await
@@ -233,41 +232,37 @@ mod tests {
 
     #[tokio::test]
     async fn startup_failures_remove_only_the_private_worker() {
-        for fail_prepare in [true, false] {
+        for (fail_prepare, is_elsewhere) in
+            [(true, false), (false, false), (true, true), (false, true)]
+        {
             let scratch = tempfile::tempdir().unwrap();
             let private = scratch.path().join("private");
             cm_platform::create_private_dir(&private).unwrap();
             let root = private.canonicalize().unwrap();
             let instances = root.join("instances");
-            let account = instances.join(Uuid::new_v4().to_string());
-            let directory = account.join("vm");
-            std::fs::create_dir_all(&directory).unwrap();
-            std::fs::write(account.join(".creating"), b"").unwrap();
+            let location = is_elsewhere.then(|| crate::testing::disk_location(&root));
+            let dir = InstanceDir::new(&instances, Uuid::new_v4()).at(location);
+            dir.create_private_dirs().unwrap();
+            std::fs::write(dir.creating_marker(), dir.creating_marker_text()).unwrap();
             let base = root.join("base.raw");
             disk::create_sparse_disk(&base, 4 << 20).unwrap();
-            let target = directory.join("disk.img");
-            disk::create_instance_disk(&base, &target, 4 << 20).unwrap();
+            disk::create_instance_disk(&base, &dir.disk(), 4 << 20).unwrap();
             let user =
                 GuestUser::from_host("fixture", 1000, 1000, Path::new("/home/fixture")).unwrap();
-            let result = initialize_disk_identity(
-                &FailingHypervisor { fail_prepare },
-                &base,
-                &instances,
-                &directory,
-                &user,
-            )
-            .await;
+            let result =
+                initialize_disk_identity(&FailingHypervisor { fail_prepare }, &base, &dir, &user)
+                    .await;
             assert!(matches!(result, Err(InstanceError::Vm(_))));
             let remaining: Vec<_> = std::fs::read_dir(&instances)
                 .unwrap()
                 .map(|entry| entry.unwrap().path())
                 .collect();
-            assert_eq!(remaining.as_slice(), std::slice::from_ref(&account));
-            assert!(account.join(".creating").is_file());
-            assert!(!account.join("instance.json").exists());
+            assert_eq!(remaining, [dir.root()]);
+            assert!(dir.creating_marker().is_file());
+            assert!(!dir.record().exists());
             assert_eq!(
                 std::fs::read(&base).unwrap(),
-                std::fs::read(&target).unwrap()
+                std::fs::read(dir.disk()).unwrap()
             );
         }
     }

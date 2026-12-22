@@ -1,6 +1,6 @@
 use super::{
     codec::{self, Attrs, Read},
-    hidden::Visibility,
+    hidden::{Visibility, locations},
     platform::{self, Directory},
     roots::{self, Snapshot},
 };
@@ -83,7 +83,8 @@ pub(super) fn entries(
     Ok(entries)
 }
 fn entry(directory: &Directory, name: &str, visibility: Option<&Visibility>) -> Option<Attrs> {
-    if visibility.is_some_and(|visibility| visibility.hides_name(name)) {
+    if locations::is_name(name) || visibility.is_some_and(|visibility| visibility.hides_name(name))
+    {
         return None;
     }
     let name = OsStr::new(name);

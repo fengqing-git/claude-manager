@@ -11,6 +11,7 @@ use std::io::{BufRead, BufReader, Read};
 
 use serde::{Deserialize, Serialize};
 
+mod begun;
 mod code;
 #[cfg(target_os = "macos")]
 mod follow;
@@ -18,6 +19,7 @@ pub mod history;
 mod launch;
 #[cfg(target_os = "macos")]
 mod mounts;
+mod opening;
 mod place;
 mod project;
 mod prompt;
@@ -28,6 +30,7 @@ mod title;
 mod transcript;
 
 pub use launch::Launch;
+pub use opening::command_title;
 pub use place::Place;
 pub use project::{Project, RECHECK};
 pub use prompt::person_prompt;

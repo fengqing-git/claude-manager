@@ -25,6 +25,9 @@ mod crew_results;
 mod crew_sessions;
 mod crew_tasks;
 mod crew_watches;
+mod disk_leftovers;
+mod disk_locations;
+mod disk_moves;
 mod engines;
 mod error;
 mod folders;
@@ -90,6 +93,9 @@ pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
 };
 pub use crew_watches::CrewWatchRecord;
+pub use disk_leftovers::DiskLeftoverRecord;
+pub use disk_locations::DiskLocationRecord;
+pub use disk_moves::{DiskMoveRecord, DiskMoveStep};
 pub use engines::EngineOfferRecord;
 pub use error::StoreError;
 pub use folders::{FolderRecord, FolderTaskShare, TaskChange, TaskShare};

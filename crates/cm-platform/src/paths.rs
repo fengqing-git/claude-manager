@@ -264,13 +264,20 @@ pub fn create_private_dir_if_missing(path: &Path) -> Result<(), PathsError> {
         .map_err(failed)
 }
 
-/// Creates one new private Windows directory without changing an existing path.
-#[cfg(windows)]
+/// Creates one new folder for the current user only. Its parent must exist, and nothing may be
+/// at `path` yet.
 pub fn create_private_dir_new(path: &Path) -> Result<(), PathsError> {
-    crate::windows::security::private_directory_new(path).map_err(|source| PathsError::Create {
+    new_private_dir(path).map_err(|source| PathsError::Create {
         path: path.to_owned(),
         source,
     })
+}
+
+pub(crate) fn new_private_dir(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    return crate::windows::security::private_directory_new(path);
+    #[cfg(unix)]
+    DirBuilder::new().mode(0o700).create(path)
 }
 
 /// `path` without the `\\?\` that Windows puts before canonical paths and reports for programs
@@ -363,6 +370,24 @@ mod tests {
             paths.check_socket_path(),
             Err(PathsError::SocketPathTooLong { .. })
         ));
+    }
+
+    #[test]
+    fn a_new_private_folder_never_makes_parents_or_reuses_what_is_there() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let kind = |path: &Path| match create_private_dir_new(path) {
+            Err(PathsError::Create { source, .. }) => Some(source.kind()),
+            _ => None,
+        };
+        let folder = dir.path().join("location");
+        assert_eq!(kind(&folder), None);
+        assert_eq!(fs::metadata(&folder).unwrap().mode() & 0o777, 0o700);
+        assert_eq!(kind(&folder), Some(std::io::ErrorKind::AlreadyExists));
+        assert_eq!(
+            kind(&dir.path().join("unplugged/location")),
+            Some(std::io::ErrorKind::NotFound)
+        );
+        assert!(!dir.path().join("unplugged").exists());
     }
 
     #[test]

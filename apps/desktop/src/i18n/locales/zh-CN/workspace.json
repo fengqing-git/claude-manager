@@ -23,6 +23,7 @@
     "copyBlockedNote": "这个账号无法在这里启动，所以不能打开对话",
     "sharedFolder": "已将“{folder}”共享给 {name}。",
     "startsOnThisComputer": "对话将在这台电脑上开始，无需选择文件夹",
+    "startsInFolder": "对话将在“{folder}”中开始",
     "geo": {
       "estimate": "IP 估算位置",
       "manual": "手动修正位置",
@@ -54,6 +55,8 @@
     "thisComputerShort": "无需选择文件夹，适合排查问题等小任务",
     "newTab": "新建对话或 Shell",
     "newClaudeTab": "新建 Claude 对话",
+    "newClaudeTabOnThisComputer": "在这台电脑上新建 Claude 对话",
+    "onThisComputer": "在这台电脑上",
     "newShellTab": "新建 Shell",
     "chooseFolder": "选择文件夹…",
     "recentFolders": "最近使用的文件夹",
@@ -114,6 +117,7 @@
       "closeOthers": "关闭其他标签页",
       "delete": "删除对话…",
       "needsRunning": "启动账号后才能使用",
+      "needsStart": "对话开好后才能使用",
       "pathCopied": "已复制文件夹路径",
       "sessionCopied": "已复制会话 ID"
     },
@@ -157,6 +161,10 @@
     "noMatches": "无匹配结果",
     "failedTitle": "无法打开",
     "connecting": "正在连接…",
+    "waitsFor": {
+      "moving": "正在等这个账号的对话搬到这台电脑，搬完就打开…",
+      "notMounted": "正在等这台电脑的对话文件夹连上…"
+    },
     "held": {
       "attaching": "正在重新连接…",
       "takenOver": "已由另一个窗口接手",
@@ -167,7 +175,8 @@
       "serviceRestarted": "已中断：后台服务已重启",
       "otherVersion": "已中断：App 换了版本",
       "claudeDesktop": "已转到桌面版继续",
-      "relaunching": "切换中，Claude Code 正在重新启动…"
+      "relaunching": "切换中，Claude Code 正在重新启动…",
+      "queued": "还有 {count, plural, other {# 条}}排队的消息，继续后会发送"
     },
     "copiedFromLinux": "已拷贝到剪贴板",
     "windows": {
@@ -332,7 +341,10 @@
       "recordApproved": "计划 · 已批准",
       "recordKept": "计划 · 继续规划",
       "recordMode": "之后使用“{mode}”",
-      "modeFailed": "计划已批准，但未能切换到“{mode}”。请用输入框下方的模式菜单切换。"
+      "modeFailed": "计划已批准，但未能切换到“{mode}”。请用输入框下方的模式菜单切换。",
+      "keepWithNote": "继续规划并说明",
+      "noteLabel": "告诉 Claude 要改什么",
+      "notePlaceholder": "可选，例如：把第 2 步拆小一点"
     },
     "image": {
       "add": "添加图片",
@@ -366,7 +378,8 @@
       "failed": "文件未发送，请重试。",
       "diskFull": "沙箱磁盘空间不足，附件未发送。",
       "tooLong": "加上文件路径后消息过长。请缩短文字，或移除一个文件。",
-      "unreadable": "无法读取“{name}”，请改为拖放进来。"
+      "unreadable": "无法读取“{name}”，请改为拖放进来。",
+      "notKept": "输入框里的附件没有保留，请重新添加。"
     },
     "build": {
       "label": "编译和测试在哪里运行",
@@ -409,7 +422,11 @@
       "switching": "正在切换到{mode}…",
       "stillSwitching": "还在切换模式，请稍候再试。",
       "asking": "Claude 正在等你回答，回答之后再切换模式。",
-      "switchFailed": "无法以“{mode}”启动 Claude Code，对话已回到原来的模式继续。"
+      "switchFailed": "无法以“{mode}”启动 Claude Code，对话已回到原来的模式继续。",
+      "bypassBodyTasks": "Claude 可以不经确认就修改文件、运行任何命令，包括此账号可写入的共享文件夹。开启时，此标签页中的 Claude Code 会重启并继续当前对话。只影响此标签页，切换回其他模式时会再次重启。{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。",
+      "leaveTitle": "要离开完全访问权限吗？",
+      "leaveBody": "Claude 会重启，{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。对话会以“{mode}”继续。",
+      "leaveConfirm": "停止任务并切换"
     },
     "model": {
       "label": "模型",
@@ -562,6 +579,18 @@
       "resumeFailed": "无法读取此对话之前的内容，但 Claude 仍然记得。",
       "resumePartial": "此对话较长，上方只显示最近的部分。",
       "loading": "正在读取对话",
+      "past": {
+        "loading": "正在读之前的内容",
+        "waiting": "正在等这个账号的沙箱",
+        "waitingDetail": "之前的内容在沙箱里，连上后会直接显示在这里。",
+        "unread": "之前的对话暂时读不出来",
+        "unreadDetail": "正在自动重试，读到后会直接显示在这里。也可以先在终端里看。",
+        "nothing": "没有读到之前的对话",
+        "nothingDetail": "这里显示不出以前的内容，可以在终端里看。",
+        "cut": "更早的内容太多，这里不再显示，可以到终端看。",
+        "retry": "再试",
+        "terminal": "到终端看"
+      },
       "origin": {
         "computer": "Mac",
         "otherAccount": "其他账号",
@@ -800,7 +829,9 @@
       "queued": "已排队，共 {count} 条",
       "taken": "已撤回到输入框",
       "discarded": "已删除等待中的消息",
-      "sent": "排队中的消息已发送"
+      "sent": "排队中的消息已发送",
+      "titleAsking": "{count, plural, other {# 条等待中}} · 回答上面的问题后发送",
+      "imagesLost": "有 {count, plural, other {# 张图片}}没能取回，请重新添加。"
     },
     "rewind": {
       "menu": "回退",
@@ -864,7 +895,8 @@
     },
     "find": {
       "label": "在对话中查找",
-      "tooMany": "超过 {count} 个"
+      "tooMany": "超过 {count} 个",
+      "earlierNotLoaded": "更早的内容还没有载入，这里没有找"
     },
     "message": {
       "edit": "编辑后重新发送",
@@ -927,7 +959,10 @@
       "reconnecting": "正在重新连接…",
       "reconnectAfterTurn": "等本轮结束后重新连接…",
       "reconnectAll": "全部重新连接",
-      "manage": "管理 MCP 服务器"
+      "manage": "管理 MCP 服务器",
+      "reconnectFailed": "“{server}”没有重新连接上",
+      "reconnectAllFailed": "MCP 服务器没有重新连接上",
+      "reconnectFailedLead": "请再试一次，或在终端中运行 /mcp 查看原因。"
     },
     "engine": {
       "waitingInChat": "Claude 在聊天里等你回答",
@@ -992,6 +1027,10 @@
       "waitingMoves": "排队的 {count, plural, other {# 条消息}}会放进新对话的输入框，不会自动发送。",
       "waitingStays": "还有 {count, plural, other {# 条消息}}在排队，会留在这个标签页里。"
     },
+    "recordAway": {
+      "title": "对话文件夹还没连上",
+      "body": "这个账号的沙箱还没连上这台电脑的对话文件夹。现在打开，Claude 可能接到旧的一份，所以先不启动。通常过一会儿就会自己连上；一直这样，就重新启动这个账号。"
+    },
     "menu": {
       "close": "关闭终端里的菜单",
       "resending": "已关闭终端里的菜单，消息正在重新发送。",
@@ -999,7 +1038,20 @@
       "gone": "菜单已经关闭了，请重新发送消息。",
       "failed": "没能关闭菜单。请打开终端，在那里按 Esc。"
     },
-    "inTerminal": "Claude Code 正在终端里问一个这里看不到的问题。"
+    "inTerminal": "Claude Code 正在终端里问一个这里看不到的问题。",
+    "markdown": {
+      "taskDone": "已完成",
+      "taskOpen": "未完成"
+    },
+    "notSent": {
+      "stop": "没有停下，请再按一次。",
+      "answer": "你的回答没有送出，请再按一次。",
+      "disconnected": "消息未发送：与后台服务的连接已断开。文字还在，请稍等片刻，再重新发送。",
+      "notReady": "消息未发送：对话还没有准备好。文字还在，请稍等片刻，再重新发送。",
+      "switching": "消息未发送：对话正在切换设置。文字还在，请等切换完成，再重新发送。",
+      "ended": "消息未发送：这段对话已经结束。文字还在，请重新打开对话，再重新发送。",
+      "accountStopped": "消息未发送：这个账号没有在运行。文字还在，请先启动账号，再重新发送。"
+    }
   },
   "meters": {
     "label": "性能",

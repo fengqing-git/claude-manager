@@ -1,6 +1,8 @@
 use cm_chat_proto::EngineId;
 use cm_model::{Color, Environment, Instance, InstanceId, InstanceName, Resources, Slot};
-use cm_proto::{ApiError, ErrorCode, InstanceStatus, MailboxRenewal};
+use cm_proto::{
+    ApiError, DiskMissing, DiskMissingCause, DiskMoveStage, InstanceStatus, MailboxRenewal,
+};
 use cm_remote::api::QuotaState;
 use jiff::Timestamp;
 
@@ -40,6 +42,7 @@ fn view(state: InstanceState) -> InstanceView {
             engine: Default::default(),
             claude_version: None,
             avatar: None,
+            disk_location: None,
             sort_order: 0,
             created_at: at(0),
             updated_at: at(0),
@@ -152,6 +155,43 @@ fn a_failed_start_and_a_refused_one_say_their_code_and_no_detail() {
         !json.contains("/Users") && !json.contains("https://"),
         "{json}"
     );
+}
+
+/// Phones have an error for neither, so the sentence is what tells people; where the disk is
+/// stays here.
+#[test]
+fn an_account_whose_disk_moves_or_is_away_says_that_it_may_not_start() {
+    const PLACE: &str = "/Volumes/T7/Claude Manager Linux";
+    let moving = view(InstanceState::Moving {
+        to: PLACE.to_owned(),
+        stage: DiskMoveStage::Copying,
+        stages: vec![DiskMoveStage::Copying],
+    });
+    let mut away = view(InstanceState::Stopped);
+    away.status.disk_missing = Some(DiskMissing {
+        path: PLACE.to_owned(),
+        cause: DiskMissingCause::NotConnected,
+        since: at(0),
+        os_error: None,
+    });
+    for (account, code, words) in [
+        (&moving, "disk_move_in_progress", "「Work」的沙箱正在搬移"),
+        (&away, "disk_missing", "無法讀取「Work」的沙箱"),
+    ] {
+        let mut facts = facts(account, &[]);
+        let summary = summary_of(&facts);
+        assert_eq!(summary.run.state, AccountState::Stopped);
+        let json = serde_json::to_string(&summary).unwrap();
+        assert!(!json.contains("T7"), "{json}");
+        let blocked = summary.start_blocked.unwrap();
+        assert_eq!(blocked.code, code);
+        assert_eq!(blocked.message.as_deref(), Some(words));
+        facts.start_blocked = Some(ApiError::new(ErrorCode::UpdateRequired, ""));
+        let blocked = summary_of(&facts).start_blocked.unwrap();
+        assert_eq!(blocked.code, "update_required", "that is asked for first");
+    }
+    let stopped = view(InstanceState::Stopped);
+    assert!(summary_of(&facts(&stopped, &[])).start_blocked.is_none());
 }
 
 #[test]

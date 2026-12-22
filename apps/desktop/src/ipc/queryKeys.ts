@@ -67,6 +67,10 @@ export const queryKeys = {
    */
   engineOffers: ['engineOffers'] as const,
   diskUsage: ['diskUsage'] as const,
+  /** Where accounts' sandboxes are and may go; `diskLocation.changed` carries the whole list. */
+  diskLocations: ['diskLocations'] as const,
+  /** How each sandbox being moved goes, by account; gone once its state is no longer `moving`. */
+  diskMoves: ['diskMoves'] as const,
   guard: ['guard'] as const,
   /** Read afresh on every visit: Claude Code's settings change outside the app, with no event. */
   mcp: ['mcp'] as const,

@@ -70,7 +70,7 @@ impl Leads {
     /// Opened, a goal that waits for its conversation's record has it tried again.
     fn try_record_again(&self, goal: &str) {
         if let Some(slot) = self.slot(goal) {
-            slot.forget_record();
+            slot.ask_for_record();
         }
     }
 

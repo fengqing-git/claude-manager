@@ -249,7 +249,8 @@ async fn pastes_with_the_held_ctrl_and_lets_go_of_keys_with_the_focus() {
         [
             ToGuest::Key {
                 code: 29,
-                pressed: false
+                pressed: false,
+                time: None
             },
             ToGuest::KeyboardFocus { id: None }
         ]

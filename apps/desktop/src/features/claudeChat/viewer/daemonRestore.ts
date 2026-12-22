@@ -7,6 +7,7 @@ import { isEndedBy, noteHostEnded } from '../hosting/hostEnded';
 import { putBackDraft, putBackInBox, waitingFromRecord } from '../hosting/putBack';
 import type { HostSeam } from '../hostSeam';
 import { logChatTab } from '../sessionLog';
+import { noteAttachmentsNotKept } from './attachmentsNotKept';
 import { restoreView } from './daemonFollow';
 import { readDaemonRecord } from './daemonRecord';
 import { noteDaemonTab } from './daemonTabs';
@@ -25,6 +26,7 @@ export function restoreDaemonRecord(tabId: string, host: ChatHost, seam: HostSea
   const isHere = useChatStore.getState().chats[tabId] !== undefined;
   const { record, waiting } = readDaemonRecord(seam.recordOf(tabId));
   const endedBy = endOf(host, seam);
+  if (!isHere && record.hasAttachments) noteAttachmentsNotKept(tabId);
   if (endedBy !== null) {
     if (isEndedBy(endedBy)) noteHostEnded(tabId, endedBy);
     logChatTab(tabId, "a chat tab's conversation ended while the app was away", { endedBy });

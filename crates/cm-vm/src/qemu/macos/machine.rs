@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 
 use super::channel::{Closed, ControlChannel, Reply};
 use super::config::{SHARE_ROOT, SHARE_TAG};
+use super::folder_looks::FolderLooks;
 use super::process;
 use super::processes::VmProcesses;
 use super::share_config;
@@ -57,6 +58,7 @@ pub(crate) async fn establish(
     helper: Option<(Child, PathBuf)>,
     request: ConfigureRequest,
     spec: &VmSpec,
+    looks: FolderLooks,
     timeouts: Timeouts,
 ) -> Result<LaunchedVm, VmError> {
     let lock_path = request.lock_path.clone();
@@ -142,7 +144,12 @@ pub(crate) async fn establish(
         control,
         nic_fds: vec![ethernet],
         guest,
-        shares: Arc::new(HelperShares { channel, timeouts }),
+        shares: Arc::new(HelperShares {
+            channel,
+            timeouts,
+            looks,
+            exposed: tokio::sync::Mutex::new(spec.shares.clone()),
+        }),
         events: events_receiver,
     })
 }
@@ -274,6 +281,10 @@ async fn reap(child: &mut Option<Child>, timeouts: Timeouts) {
 struct HelperShares {
     channel: Arc<ControlChannel>,
     timeouts: Timeouts,
+    looks: FolderLooks,
+    /// What the helper is certain to expose. Locked for a whole update, because the next one
+    /// starts from what it leaves.
+    exposed: tokio::sync::Mutex<ShareSet>,
 }
 
 #[async_trait]
@@ -287,15 +298,25 @@ impl FileShareProvider for HelperShares {
     }
 
     async fn apply(&self, shares: &ShareSet) -> Result<(), VmError> {
-        let shares = share_config::share_configs(shares)?;
+        let mut exposed = self.exposed.lock().await;
+        let configs = share_config::share_configs(shares, &exposed, &self.looks).await?;
+        // The helper withdraws first and may then fail, or never answer. Until it says that it is
+        // done, only what stays exposed either way is certain.
+        share_config::retain_kept(&mut exposed, shares);
         match self
             .channel
             .call("set_shares", self.timeouts.operation, |req| {
-                DaemonMessage::SetShares { req, shares }
+                DaemonMessage::SetShares {
+                    req,
+                    shares: configs,
+                }
             })
             .await?
         {
-            Reply::Done => Ok(()),
+            Reply::Done => {
+                exposed.clone_from(shares);
+                Ok(())
+            }
             Reply::Failed(message) => Err(VmError::OperationFailed {
                 operation: "set_shares",
                 message,

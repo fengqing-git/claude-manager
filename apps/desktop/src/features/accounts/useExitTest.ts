@@ -26,7 +26,7 @@ export function useExitTest(proxyId: ProxyId | null, isWanted: boolean): boolean
     const finish = () => setTested((done) => new Set(done).add(target));
     const limit = window.setTimeout(finish, EXIT_TEST_LIMIT_MS);
     // Not asked for by the person: why it failed shows where proxies are tested.
-    checkProxy(client, queries, target)
+    checkProxy(client, queries, target, 'proxy.recheck')
       .catch(() => null)
       .finally(finish);
     return () => window.clearTimeout(limit);

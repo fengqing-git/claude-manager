@@ -3,8 +3,10 @@ conversation list while Claude Code uses them (no conversation view mounted): ev
 directly in a folder of the projects folder. Standard input names the transcripts the app
 already read, one `<id> <mtime ms> <size>` a line; one that did not change is only named. The
 others are read: a bounded head for where and when they started and their first message a
-person wrote, a bounded tail for Claude Code's own titles, and both for whether it only ever ran
-headless, by the rules of the chat view's history.py. One JSON line each, then
+person wrote or, with none, the command of theirs Claude answered first (its reply may be in the
+tail), a bounded tail for Claude Code's own titles, and both for whether it only ever ran
+headless, by the rules of the chat view's history.py. The record that goes past the head, such as
+a message with pictures, is read whole up to a bound. One JSON line each, then
 {"done": true, "partial": ...}; one that cannot be read is marked "unread", and the next listing
 tries it again. It only reads, and follows no link.
 """
@@ -26,6 +28,7 @@ BUDGET_S = 8
 MAX_READ_OUTPUT = 6 * 1024 * 1024
 HEAD_SCAN = 1024 * 1024
 TAIL_SCAN = 4 * 1024 * 1024
+MAX_RECORD = 16 * 1024 * 1024
 MAX_PROMPT = 16 * 1024
 MAX_CWD = 4096
 MAX_TIMESTAMP = 64
@@ -43,8 +46,13 @@ HIDDEN_TEXT = re.compile(
     r"|Caveat: The messages below were generated)"
 )
 STOPPED_TEXT = re.compile(r"\s*\[Request interrupted by user(?: for tool use)?\]\s*")
+# What Claude Code writes down for a slash command, and for shell input.
+COMMAND_TEXT = re.compile(r"\s*<(?:command-name|command-message|command-args|bash-input)>")
+SYNTHETIC_MODEL = "<synthetic>"
 IMAGE_MARK = re.compile(r"\s*\[Image #\d+\]")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# What JSON is made of, besides plain values.
+JSON_MARK = re.compile(rb'["\\{}\[\],]')
 
 
 def config_home():
@@ -60,14 +68,40 @@ def parse_record(line):
     return record if isinstance(record, dict) else None
 
 
+def begun_record(line):
+    """What the start of a record too long to be read whole says: its fields and items that are
+    there whole. None when it says nothing."""
+    closing, end, is_text, escaped = [], 0, False, -1
+    for found in JSON_MARK.finditer(line):
+        at, mark = found.start(), found.group()
+        if at == escaped:
+            continue
+        if is_text:
+            if mark == b"\\":
+                escaped = at + 1
+            is_text = mark != b'"'
+        elif mark == b'"':
+            is_text = True
+        elif mark == b",":
+            end = at
+        elif mark in b"{[":
+            closing.append(b"}" if mark == b"{" else b"]")
+            end = at + 1
+        elif mark in b"}]":
+            del closing[-1:]
+            end = at + 1
+    return parse_record(line[:end] + b"".join(reversed(closing)))
+
+
 def text(value):
     """`value` with any lone surrogate (JSON can name one) replaced: the app drops a row it
     cannot read as UTF-8."""
     return value.encode("utf-8", "replace").decode("utf-8")
 
 
-def person_prompt(record):
-    """What a person wrote in this record, or None; images alone are an empty text."""
+def sent(record):
+    """(text, images) of a user record that Claude Code does not mark as its own and that brings
+    no tool result, or None."""
     if record.get("type") != "user" or any(record.get(flag) for flag in HIDDEN_FLAGS):
         return None
     origin = record.get("origin")
@@ -89,32 +123,79 @@ def person_prompt(record):
                 texts.append(block["text"])
     else:
         return None
-    text = "\n".join(texts)
+    return "\n".join(texts), images
+
+
+def person_prompt(record):
+    """What a person wrote in this record, or None; images alone are an empty text."""
+    text, images = sent(record) or ("", 0)
     if HIDDEN_TEXT.match(text) or STOPPED_TEXT.fullmatch(text):
         return None
     text = IMAGE_MARK.sub("", text).strip()
     return text if text or images else None
 
 
+def given_command(record):
+    """What Claude Code wrote down for a command a person gave in this record, or None."""
+    text, _ = sent(record) or ("", 0)
+    return text if COMMAND_TEXT.match(text) else None
+
+
+def is_reply(record):
+    """Whether Claude itself said something or used a tool here: not a subagent, and not an error
+    or the placeholder Claude Code writes in its name."""
+    if record.get("type") != "assistant" or record.get("isSidechain") or record.get("isApiErrorMessage"):
+        return False
+    message = record.get("message")
+    if not isinstance(message, dict) or message.get("model") == SYNTHETIC_MODEL:
+        return False
+    content = message.get("content")
+    for block in content if isinstance(content, list) else []:
+        kind = block.get("type") if isinstance(block, dict) else None
+        if kind == "text" and isinstance(block.get("text"), str) and block["text"].strip():
+            return True
+        if kind == "tool_use" and isinstance(block.get("name"), str):
+            return True
+    return False
+
+
+def has_reply(data, seen):
+    """Whether Claude answered in `data`, a run of records, after the one its byte `seen` is in."""
+    start = data.rfind(b"\n", 0, max(0, seen)) + 1
+    lines = (line for line in data[start:].split(b"\n") if b'"assistant"' in line)
+    return any(is_reply(parse_record(line) or {}) for line in lines)
+
+
+def cwd_of(record):
+    value = record.get("cwd")
+    return value if isinstance(value, str) and 0 < len(value) <= MAX_CWD else None
+
+
+def first_cwd(data):
+    """The working directory of the first record in `data`, a run of records, that names one."""
+    lines = (line for line in data.split(b"\n") if b'"cwd"' in line)
+    return next(filter(None, (cwd_of(parse_record(line) or {}) for line in lines)), None)
+
+
 def read_head(file, entrypoints):
-    """Where and when it started and its first message, noting into `entrypoints` how each
+    """Where and when it started, its first message, and the command Claude answered first or,
+    while it answered none, the last one, with whether it did. Notes into `entrypoints` how each
     record read ran."""
-    cwd = created = prompt = None
+    cwd = created = prompt = command = None
+    is_answered = False
     used = 0
     while used < HEAD_SCAN:
-        line = file.readline(HEAD_SCAN - used)
+        line = file.readline(MAX_RECORD)
         if not line:
             break
         used += len(line)
-        record = parse_record(line)
-        if record is None:
-            continue
+        is_too_long = len(line) == MAX_RECORD and not line.endswith(b"\n")
+        record = (begun_record(line[:HEAD_SCAN]) if is_too_long else parse_record(line)) or {}
         value = record.get("entrypoint")
         if isinstance(value, str):
             entrypoints.add(value[:MAX_ENTRYPOINT])
-        value = record.get("cwd")
-        if cwd is None and isinstance(value, str) and 0 < len(value) <= MAX_CWD:
-            cwd = value
+        if cwd is None:
+            cwd = cwd_of(record)
         value = record.get("timestamp")
         if created is None and isinstance(value, str) and 0 < len(value) <= MAX_TIMESTAMP:
             created = value
@@ -122,9 +203,19 @@ def read_head(file, entrypoints):
             prompt = person_prompt(record)
             if prompt is not None:
                 prompt = prompt[:MAX_PROMPT]
+            elif not is_answered:
+                given = given_command(record)
+                if given is not None:
+                    command = given[:MAX_PROMPT]
+                elif command is not None:
+                    is_answered = is_reply(record)
+                # Whatever it is, it counts as a message: leaving the conversation out would
+                # lose it.
+                if is_too_long and not is_answered:
+                    prompt = ""
         if cwd is not None and created is not None and prompt is not None:
             break
-    return cwd, created, prompt
+    return cwd, created, prompt, command, is_answered
 
 
 def is_headless(entrypoints):
@@ -157,15 +248,25 @@ def summarize(path):
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("not a transcript")
         entrypoints = set()
-        cwd, created, prompt = read_head(file, entrypoints)
-        file.seek(max(0, info.st_size - TAIL_SCAN))
+        cwd, created, prompt, command, is_answered = read_head(file, entrypoints)
+        head_end = file.tell()
+        tail_start = max(0, info.st_size - TAIL_SCAN)
+        file.seek(tail_start)
         data = file.read(TAIL_SCAN)
+    # The reply may come after the head, as to a command with large pictures.
+    if command and not is_answered:
+        is_answered = has_reply(data, head_end - tail_start)
+    if prompt is not None or not is_answered:
+        command = None
+    if cwd is None and head_end >= HEAD_SCAN:
+        cwd = first_cwd(data)
     # One taken up at a terminal later says so near its end.
     entrypoints.update(value.decode("ascii") for value in ENTRYPOINT.findall(data))
     found = {
         "cwd": cwd,
         "createdAt": created,
         "prompt": prompt,
+        "command": command,
         "customTitle": last_title(data, "custom-title", "customTitle"),
         "aiTitle": last_title(data, "ai-title", "aiTitle"),
         "summary": last_title(data, "summary", "summary"),

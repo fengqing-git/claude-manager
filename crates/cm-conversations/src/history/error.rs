@@ -1,5 +1,7 @@
 use std::io;
 
+use super::far::FarError;
+
 /// Why a transcript could not be read as asked. The words name no path and no content, so
 /// they can go to a viewer or a log as they are.
 #[derive(Debug, thiserror::Error)]
@@ -13,6 +15,9 @@ pub enum HistoryError {
     Open(#[source] io::Error),
     #[error("the transcript could not be read")]
     Read(#[source] io::Error),
+    /// It is only in an account's Linux.
+    #[error("the transcript could not be read in Linux: {0}")]
+    Far(FarError),
     /// Its folder is not the one it was when first opened.
     #[error("the conversation's folder was replaced")]
     Replaced,

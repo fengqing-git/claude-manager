@@ -14,6 +14,8 @@ export interface InstallConfirmDialogProps {
   onOpenChange: (isOpen: boolean) => void;
   /** Running accounts, which stop when the app is replaced. */
   running: number;
+  /** Moves of sandboxes, which the update calls off. */
+  moves?: number;
   /** Conversations in the middle of a turn or of a question, which the update interrupts. */
   chats?: readonly ChatInProgress[];
   /** The server requires the version: waiting has a limit, then it installs by itself. */
@@ -43,6 +45,7 @@ function PlainConfirm({
   isOpen,
   onOpenChange,
   running,
+  moves = 0,
   isInstalling,
   update,
   onInstall,
@@ -65,7 +68,8 @@ function PlainConfirm({
         </>
       )}
     >
-      <p>{t('appUpdate.confirmRunning', { count: running })}</p>
+      {(running > 0 || moves === 0) && <p>{t('appUpdate.confirmRunning', { count: running })}</p>}
+      {moves > 0 && <p>{t('disks.move.callsOff', { count: moves })}</p>}
       {update && <InstallProgress update={update} />}
     </AlertDialog>
   );
@@ -75,6 +79,7 @@ function ChatsConfirm({
   isOpen,
   onOpenChange,
   running,
+  moves = 0,
   chats = [],
   listed,
   isRequired = false,
@@ -134,6 +139,7 @@ function ChatsConfirm({
         <p>{t('appUpdate.confirmRequiredLimit', { minutes: REQUIRED_WAIT_LIMIT_MS / 60_000 })}</p>
       )}
       {running > 0 && <p>{t('appUpdate.confirmAccounts', { count: running })}</p>}
+      {moves > 0 && <p>{t('disks.move.callsOff', { count: moves })}</p>}
       {update && <InstallProgress update={update} />}
     </AlertDialog>
   );

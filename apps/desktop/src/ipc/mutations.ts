@@ -33,6 +33,18 @@ export function useDaemonMutation<M extends MethodName>(method: M, options: Opti
 }
 
 /**
+ * Answers and events come by ways of their own: an event may already have brought what became of
+ * the account after this answer.
+ */
+function isOutdated(list: readonly InstanceView[] | undefined, { instance }: InstanceView) {
+  const shown = list?.find((view) => view.instance.id === instance.id)?.instance;
+  if (!shown) return false;
+  const later = Date.parse(shown.updatedAt) - Date.parse(instance.updatedAt);
+  // A time zone that turns out to be right already is confirmed without a change.
+  return later > 0 || (later === 0 && shown.isTimezoneSettled && !instance.isTimezoneSettled);
+}
+
+/**
  * Mutations that return an entity write it into the cache right away, so a view can
  * navigate to it before the matching event arrives.
  */
@@ -43,8 +55,9 @@ export function useInstanceMutation<
   return useDaemonMutation(method, {
     ...options,
     onSuccess(result, ...rest) {
+      const view = result as InstanceView;
       queryClient.setQueryData<InstanceView[]>(queryKeys.instances, (list) =>
-        upsertInstance(list, result as InstanceView),
+        isOutdated(list, view) ? list : upsertInstance(list, view),
       );
       return options.onSuccess?.(result, ...rest);
     },
@@ -82,6 +95,20 @@ export function useFolderMutation<
       queryClient.setQueryData<FolderView[]>(queryKeys.folders, (list) =>
         upsertBy(list, result as FolderView, (folder) => folder.id),
       );
+      return options.onSuccess?.(result, ...rest);
+    },
+  });
+}
+
+/** What changes or looks again at the places sandboxes are in, each answering the whole list. */
+export function useDiskLocationMutation<
+  M extends 'diskLocation.recheck' | 'diskLocation.setDefault' | 'diskLocation.relocate',
+>(method: M, options: Options<M> = {}) {
+  const queryClient = useQueryClient();
+  return useDaemonMutation(method, {
+    ...options,
+    onSuccess(result, ...rest) {
+      queryClient.setQueryData(queryKeys.diskLocations, result);
       return options.onSuccess?.(result, ...rest);
     },
   });

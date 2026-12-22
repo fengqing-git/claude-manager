@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useErrorToast } from '@/features/errors/useErrorToast';
@@ -52,6 +53,7 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
   const pending = usePendingInstancePatch()(id);
   const following = pending.followProxyRegion ?? followsProxy(view.instance);
   const isAwaited = awaitsTimezone(view.instance);
+  const followId = useId();
 
   const setFollowing = (follow: boolean) => {
     if (follow) update.apply({ followProxyRegion: true });
@@ -95,6 +97,12 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
           latency: format.latency(exit.latencyMs),
         });
   } else healthText = t(`proxyHealth.${state}`);
+  const split =
+    exit?.isSplit && exit.country
+      ? t(following ? 'accountSettings.proxySplitFollowed' : 'accountSettings.proxySplit', {
+          country: format.country(exit.country),
+        })
+      : null;
 
   return (
     <div className={styles.section}>
@@ -159,6 +167,7 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
       <SettingsGroup>
         <SettingsRow
           label={t('accountForm.followProxy')}
+          descriptionId={followId}
           description={
             <>
               <span className={styles.descriptionPart}>
@@ -169,6 +178,8 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
                       locale: localeLabel(environment.locale, format.locale),
                     })}
               </span>
+              {/* Keeps the sentences apart when read out as one description. */}{' '}
+              {split && <span className={styles.descriptionPart}>{split}</span>}{' '}
               {following && isActive(view.status.state) && (
                 <span className={styles.descriptionPart}>
                   {t('accountSettings.followProxyWhileOpen')}
@@ -179,6 +190,7 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
         >
           <Switch
             aria-label={t('accountForm.followProxy')}
+            aria-describedby={followId}
             isSelected={following}
             onChange={setFollowing}
           />

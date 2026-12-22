@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 pub const WAIT: Duration = Duration::from_secs(10);
 
 pub mod backup;
+pub mod disks;
 pub mod images;
 pub mod login;
 pub mod membership;

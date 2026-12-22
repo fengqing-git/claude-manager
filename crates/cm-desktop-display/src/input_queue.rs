@@ -1,7 +1,10 @@
-//! What the person does, on its way to the app and in order. A window's page hands over the
-//! points the pointer passed once a frame, several together, and Chromium on Linux goes by when
-//! a pointer event arrives, whatever time it carries. So each point is held until it is as far
-//! behind the one before as it really was, and what the person did after it waits its turn.
+//! What the person does, on its way to the app and in order. Chromium on Linux goes by when an
+//! event arrives, whatever time it carries, and what comes here has been gathered on the way: a
+//! window's page hands over the points the pointer passed once a frame, several together, and
+//! keys come together whenever the page or a call to the shell took a moment. So each point is
+//! held until it is as far behind the one before as it really was, and each key and composed
+//! text as far behind the last one typed. What the person did after them waits its turn; only
+//! typing and the pointer's way pass each other, as they do on any computer.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -19,16 +22,26 @@ const EASE: f64 = 4.0;
 /// an ordinary mouse. Points held that much longer still are not behind.
 const DRIFT: f64 = 8.0;
 /// Points that are behind go by faster, at most this much, until they are held no longer than
-/// their batch needs.
+/// their batch needs; and so do keys, until they are held for no more than [`KEY_EASE`].
 const CATCH_UP: f64 = 0.75;
+/// A frame: what a key may stay behind for as long as the person types on.
+const KEY_EASE: Duration = Duration::from_millis(16);
+/// No key is held longer than this, however long its page hung.
+const MAX_KEY_HOLD: Duration = Duration::from_millis(120);
+/// Of a longer distance between two keys, in milliseconds, no more than this is kept for one
+/// that is behind: typing catches up in its pauses.
+const PAUSE: f64 = 100.0;
 
 #[derive(Debug, Default)]
 pub(crate) struct InputQueue {
+    /// In the order they are due.
     waiting: VecDeque<(Instant, ToGuest)>,
     /// The newest point taken in, and when it is due.
     last: Option<(PointerPoint, Instant)>,
     /// Points are held too long, as after a page that hung, and are catching up.
     is_behind: bool,
+    /// When the person did the newest key or composed text taken in, and when it is due.
+    typed: Option<(f64, Instant)>,
 }
 
 impl InputQueue {
@@ -62,7 +75,21 @@ impl InputQueue {
             trail: mut points,
         } = message
         else {
-            self.waiting.push_back((now, message));
+            let turn = self.turn(&message).map_or(now, |turn| turn.max(now));
+            let due = match &message {
+                ToGuest::Key { time, .. }
+                | ToGuest::Preedit { time, .. }
+                | ToGuest::Commit { time, .. } => {
+                    time.map_or(turn, |time| self.pace_typing(time, turn, now))
+                }
+                // Another window's page has a clock of its own.
+                ToGuest::KeyboardFocus { .. } => {
+                    self.typed = None;
+                    turn
+                }
+                _ => turn,
+            };
+            self.wait(due, message);
             return;
         };
         points.push(PointerPoint { x, y, time });
@@ -74,8 +101,22 @@ impl InputQueue {
                 time: None,
                 trail: Vec::new(),
             };
-            self.waiting.push_back((due, motion));
+            let turn = self.turn(&motion).map_or(due, |turn| turn.max(due));
+            self.wait(turn, motion);
         }
+    }
+
+    /// When the last of what `message` has to stay behind is due.
+    fn turn(&self, message: &ToGuest) -> Option<Instant> {
+        let mut before = self.waiting.iter().rev();
+        before
+            .find(|(_, earlier)| !may_pass(message, earlier))
+            .map(|(due, _)| *due)
+    }
+
+    fn wait(&mut self, due: Instant, message: ToGuest) {
+        let place = self.waiting.partition_point(|(other, _)| *other <= due);
+        self.waiting.insert(place, (due, message));
     }
 
     /// The next message whose time has come.
@@ -89,6 +130,26 @@ impl InputQueue {
     /// When the next message is due.
     pub fn next_due(&self) -> Option<Instant> {
         self.waiting.front().map(|(due, _)| *due)
+    }
+
+    /// When what the person typed at `time` is due, not before `turn`: as far behind what they
+    /// typed before as it really was, or at once when it is late already.
+    fn pace_typing(&mut self, time: f64, turn: Instant, now: Instant) -> Instant {
+        let Some((last, before)) = self.typed.filter(|(last, _)| time >= *last) else {
+            self.typed = Some((time, turn));
+            return turn;
+        };
+        let gap = time - last;
+        let held = (before + milliseconds(gap)).saturating_duration_since(now);
+        let pace = if held > KEY_EASE { CATCH_UP } else { 1.0 };
+        // Never all of what is left, so that no two keys come out as one.
+        let left = (now + MAX_KEY_HOLD).saturating_duration_since(before);
+        let due = turn.max(before + milliseconds(gap.min(PAUSE) * pace).min(left / 2));
+        // One keystroke may come as several messages: the next is as far behind the first.
+        if gap > 0.0 {
+            self.typed = Some((time, due));
+        }
+        due
     }
 
     /// When points that came together are due.
@@ -142,6 +203,20 @@ impl InputQueue {
         self.last = Some((*newest, due));
         dues
     }
+}
+
+/// Whether `message` may come out before `earlier`, which came in before it: typing need not
+/// wait for the way of the pointer, nor the pointer for typing. A press, a scroll or another
+/// window needs both as they were.
+fn may_pass(message: &ToGuest, earlier: &ToGuest) -> bool {
+    let is_way = |message: &ToGuest| matches!(message, ToGuest::PointerMotion { .. });
+    let is_typing = |message: &ToGuest| {
+        matches!(
+            message,
+            ToGuest::Key { .. } | ToGuest::Preedit { .. } | ToGuest::Commit { .. }
+        )
+    };
+    (is_typing(message) && is_way(earlier)) || (is_way(message) && is_typing(earlier))
 }
 
 /// Of a time either side of what a page's clock can say, no more than what counts.

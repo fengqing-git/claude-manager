@@ -205,6 +205,7 @@ pub async fn app_restart(env: &mut Env, host: &mut Host, id: WindowId) -> anyhow
             host.send(&ToGuest::Key {
                 code: KEY_ENTER,
                 pressed,
+                time: None,
             })
             .await?;
         }
@@ -364,6 +365,7 @@ pub async fn close_popups(host: &mut Host) -> anyhow::Result<()> {
             host.send(&ToGuest::Key {
                 code: KEY_ESC,
                 pressed,
+                time: None,
             })
             .await?;
         }

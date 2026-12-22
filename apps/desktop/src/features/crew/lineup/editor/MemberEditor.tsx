@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, Popover } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import type { CrewMember, CrewProject } from '@/ipc/types';
@@ -39,12 +39,23 @@ export function MemberEditor({
 }) {
   const { t } = useTranslation();
   const [panel, setPanel] = useState<EditorPanel>(firstPanel);
-  // A step back goes the other way than a step in.
-  const [isBack, setBack] = useState(false);
+  /** The panel just left for the first one: a step back goes the other way than a step in. */
+  const [cameFrom, setCameFrom] = useState<EditorPanel | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const show = (next: EditorPanel) => {
-    setBack(next === 'main');
+    setCameFrom(next === 'main' ? panel : null);
     setPanel(next);
   };
+  // The keyboard goes back to the row that led there, once the press that chose is through:
+  // a mouse takes the focus along with it.
+  useEffect(() => {
+    if (cameFrom === null) return;
+    const frame = requestAnimationFrame(() => {
+      const row = `[data-opens="${cameFrom}"]`;
+      box.current?.querySelector<HTMLElement>(`button${row}, ${row} button`)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [cameFrom]);
   // React Aria places a popover again on its own resize, which the most it may be high hides:
   // when the content grows it is told to, so it moves to make room before it scrolls.
   const measure = useCallback((element: HTMLDivElement | null) => {
@@ -79,13 +90,18 @@ export function MemberEditor({
         aria-label={t('crewLineup.editor.label', { name: member.name })}
       >
         <div ref={measure}>
-          <div key={panel} className={styles.panel} data-back={isBack || undefined}>
+          <div
+            key={panel}
+            ref={box}
+            className={styles.panel}
+            data-back={cameFrom !== null || undefined}
+          >
             {panel === 'main' ? (
               <MainPanel
                 project={project}
                 member={member}
                 edits={edits}
-                selectsName={selectsName}
+                selectsName={selectsName && cameFrom === null}
                 onShow={show}
                 onRemove={onRemove}
                 onClose={onClose}

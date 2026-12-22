@@ -33,8 +33,8 @@ async fn a_sign_in_that_waits_for_the_person_is_named_to_a_phone() {
     let instance: InstanceId = serde_json::from_value(account.clone()).unwrap();
     let found = SignIns {
         cli: place("cli.person@example.com"),
-        second: None,
         desktop: Some("desk.person@example.com".into()),
+        ..SignIns::default()
     };
     sign_ins(computer.data(), instance, found).unwrap();
     let patch = UpdateInstance {

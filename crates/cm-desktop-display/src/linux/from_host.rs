@@ -26,6 +26,7 @@ impl State {
     pub(crate) fn obey(&mut self, message: ToGuest, payload: Vec<u8>) {
         match message {
             ToGuest::Hello { .. } => {}
+            ToGuest::Sound { wanted, delay_ms } => self.heard.tell(wanted, delay_ms),
             ToGuest::Appearance { dark } => {
                 crate::linux::app::set_color_scheme_soon(dark);
                 self.appearance_switched();
@@ -104,7 +105,7 @@ impl State {
                     self.scroll(key, dx, dy, discrete);
                 }
             }
-            ToGuest::Key { code, pressed } => self.key(code, pressed),
+            ToGuest::Key { code, pressed, .. } => self.key(code, pressed),
             ToGuest::KeyboardFocus { id } => {
                 let key = id.and_then(|id| self.window_from_wire(id));
                 self.keyboard_focus(key);
@@ -113,8 +114,9 @@ impl State {
                 text,
                 cursor_begin,
                 cursor_end,
+                ..
             } => self.preedit(&text, cursor_begin, cursor_end),
-            ToGuest::Commit { text } => self.commit_text(&text),
+            ToGuest::Commit { text, .. } => self.commit_text(&text),
             ToGuest::ClipboardSet { text } => self.set_host_selection(Offer::text(&text)),
             ToGuest::Activate => self.activate_app(),
             ToGuest::OpenUri { url } => self.app.open_uri(&url),

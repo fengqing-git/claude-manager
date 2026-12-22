@@ -105,7 +105,7 @@ ICMP 一律從閘道 IP 送出，內容是 guest 原本 SYN 的 IP 標頭加 8 b
 - 代理主機名稱用 Mac 的解析器解析，結果快取 60 秒；這是唯一在 Mac 上做的名稱解析。經 Xray-core 的代理位址是 127.0.0.1，節點的主機名稱由 Xray-core 解析。
 - **代理有多個位址時交錯嘗試**（做法同 RFC 8305）：一個位址 250 ms 還沒連上就同時試下一個，失敗就立刻試下一個；先連上的用，其餘放棄，全部失敗才回錯誤。完成過 SOCKS5 握手的位址會記住，下次先試它，等 1 秒沒連上才試別的，所以平常一條連線只有一條到代理；它握手失敗就不再優先，只是連得上不算數。
 - 連到代理的 socket：TCP_NODELAY；keep-alive 閒置 60 秒、間隔 15 秒、4 次。
-- `connect` 只接受 IPv4 目的地（guest 的資料路徑）。`connect_domain` 用 ATYP 3 把名稱交給代理解析，給 Mac 端的出口 IP 查詢使用。
+- `connect` 只接受 IPv4 目的地（guest 的資料路徑與 `look_up`）。`connect_domain` 用 ATYP 3 把名稱交給代理解析，給 Mac 端的出口 IP 查詢使用。
 - 密碼存在 `Zeroizing<String>`，`Debug` 不會印出密碼；送出用的認證封包也會在用完後清除。
 
 ### DNS
@@ -130,6 +130,7 @@ ICMP 一律從閘道 IP 送出，內容是 guest 原本 SYN 的 IP 標頭加 8 b
   - 否定答案（NXDOMAIN 或沒有資料）的 TTL = min(SOA TTL, SOA minimum)，限制在 5–300 秒；沒有 SOA 時用 60 秒。
   - SERVFAIL 和其他錯誤不快取；命中時 TTL 扣掉已經過的時間。
   - 換代理或換 resolver 時清空。
+- **從 Mac 查一個名稱**（`look_up`）：得到帳號會得到的位址。經代理用 TCP 問同樣的兩個 resolver（第一個失敗或 2.5 秒沒有回答就同時問第二個，共 10 秒），只問 IPv4，不快取，也不需要 `NetStack`；名稱不在 Mac 上解析。給問 `claude.ai` 看到的出口用（[instance.md](instance.md)〈出口 IP〉）。
 - **UDP 大小**：回覆超過 guest 的 EDNS 大小（沒有 EDNS 時為 512）時，只回問題並設 TC=1。另外也不超過一個 frame 能裝的大小（MTU − 28），因為閘道不做 IP 分段。
 - **主機名稱標示**：記住每個 IP 最近一次被解析時的名稱（LRU 4096 筆），讓介面能顯示連線的目的地名稱。
 - **統計**：查詢數、快取命中、SERVFAIL 數、上游延遲 p50／p95（最近 512 筆）。
@@ -272,6 +273,8 @@ let flows = stack.flows();        // Vec<FlowInfo>
 let rtt = stack.probe().await?;   // Duration，結果也會更新健康度
 link.detach().await;
 stack.shutdown().await;
+
+let addresses = cm_netstack::look_up(&proxy, "example.com").await?;  // Vec<Ipv4Addr>：經代理查，不需要 NetStack
 ```
 
 預設位址：
@@ -302,6 +305,7 @@ cargo test -p cm-netstack --all-features    # 只跑這個 crate
   - CONNECT 成功前沒有 SYN-ACK；各種 REP 對應正確的 RST／ICMP 並附上原始標頭；CONNECT 回覆 15 秒逾時回 ICMP 3/1。
   - 封鎖的目的地回 ICMP 3/13，代理完全沒收到請求；非 DNS 的 UDP 回 ICMP 3/3 且有速率限制；IPv6 丟棄並計數；只回答閘道的 ARP，不回應探測。
   - DNS 快取（RD=0 的答案不會給 RD=1 的查詢、帶 client subnet 的查詢不進快取）、合併、失敗切換（被拒與逾時）、全部逾時回 SERVFAIL、截斷後改用 TCP、代理 Down 時快取照常回答、連線池重試與第二條連線、閒置關閉。
+  - 從 Mac 查名稱（`tests/gateway/lookup.rs`）：經代理問第一個 resolver、它失敗時第二個頂上、分得出是代理還是名稱的問題。
   - 慢代理與會斷線的 resolver（`tests/gateway/dns_upstream.rs`）：第一個答案 7 秒才到、CONNECT 4 秒才成功、一頁 8 個新名稱同時查、停頓後與問滿 64 個之後不會問到已斷的連線、斷線時只重開一條、連線無聲壞掉時及時換新。
   - 一條卡住的 CONNECT 不影響另外 50 條；連續 3 次代理故障進入 Down，既有連線持續傳輸，探測後恢復；`set_proxy` 重設所有連線；guest 不讀時上游也停止讀取。
   - 閒置連線撐過 120 秒逾時、guest 消失後連線被回收、經 datagram socket 與 stream 的完整 TCP、shutdown 後代理端沒有任何殘留連線。

@@ -84,6 +84,15 @@ const MAC_ONLY: Readonly<Record<string, string>> = {
     'Offered only for update_location_read_only and app_move_failed, which the macOS shell alone reports.',
   'errorReason.desktopHelperLeft.hint':
     'Only the Mac’s per-account 桌面版 helper app can go away without closing; Windows has none.',
+  'disks.thisMac': 'A path on Windows always names its drive.',
+  ...Object.fromEntries(
+    [
+      'disks.missing.openSettings',
+      'disks.missing.refused.status',
+      'disks.missing.refused.title',
+      'disks.refusal.refused',
+    ].map((key) => [key, 'Only macOS asks before a program may use a disk.']),
+  ),
   'crewLineup.quota.qoder':
     'QuotaLines shows it on macOS alone: Windows opens browser cookies with DPAPI and never asks.',
   'feedback.attachments.items.systemFiles':

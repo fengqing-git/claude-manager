@@ -7,7 +7,7 @@ import type { InstancePatch } from '@/ipc/types';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
-import { TIMEZONE_NOTICE_EVERY_MS, useProxyRegionNotices } from './useProxyRegionNotices';
+import { NOTICE_EVERY_MS, useProxyRegionNotices } from './useProxyRegionNotices';
 
 afterEach(() => {
   toastQueue.clear();
@@ -53,6 +53,7 @@ async function change(
 }
 
 const timezoneNotice = () => screen.queryByRole('alertdialog', { name: /時區改成/ });
+const languageNotice = () => screen.queryByRole('alertdialog', { name: /語言改成/ });
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 /** Personal has a conversation open and keeps its language: only its time zone moves. */
@@ -64,7 +65,12 @@ const toTaipei = (connection: MockConnection) =>
     'Asia/Taipei zh_TW.UTF-8',
   );
 const toSingapore = (connection: MockConnection) =>
-  change(connection, ids.personal, { proxyId: ids.singapore }, 'Asia/Singapore en_SG.UTF-8');
+  change(
+    connection,
+    ids.personal,
+    { followProxyRegion: true, proxyId: ids.singapore },
+    'Asia/Singapore en_SG.UTF-8',
+  );
 
 describe('an account the background service moves to where its proxy comes out', () => {
   it('says a Claude that is open keeps the old time zone', async () => {
@@ -84,7 +90,7 @@ describe('an account the background service moves to where its proxy comes out',
     await settle();
     expect(timezoneNotice()).not.toBeInTheDocument();
 
-    const later = Date.now() + TIMEZONE_NOTICE_EVERY_MS;
+    const later = Date.now() + NOTICE_EVERY_MS;
     vi.spyOn(Date, 'now').mockReturnValue(later);
     await toTaipei(connection);
     await waitFor(() => expect(timezoneNotice()).toBeInTheDocument());
@@ -111,6 +117,40 @@ describe('an account the background service moves to where its proxy comes out',
     expect(timezoneNotice()).not.toBeInTheDocument();
     unmount();
   });
+
+  it('says only the last of two languages that came while it looked for Chrome', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const bridge = desktopAppFor(connection.host);
+    await bridge.open(ids.personal, 'chrome');
+    const statuses = await bridge.statuses();
+    let answer = () => {};
+    const answered = new Promise<typeof statuses>((resolve) => {
+      answer = () => resolve(statuses);
+    });
+    vi.spyOn(bridge, 'statuses').mockReturnValue(answered);
+    const { unmount } = await watching(connection);
+    await toSingapore(connection);
+    await toTaipei(connection);
+    await act(async () => answer());
+    await waitFor(() => expect(languageNotice()).toBeInTheDocument());
+    expect(languageNotice()).toHaveAccessibleName('Personal 的語言改成了中文（台灣）');
+    unmount();
+  });
+
+  it('says each language once in ten minutes while its proxy goes back and forth', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    await desktopAppFor(connection.host).open(ids.personal, 'chrome');
+    const { unmount } = await watching(connection);
+    for (const move of [toSingapore, toTaipei]) {
+      await move(connection);
+      await waitFor(() => expect(languageNotice()).toBeInTheDocument());
+      act(() => toastQueue.clear());
+    }
+    await toSingapore(connection);
+    await settle();
+    expect(languageNotice()).not.toBeInTheDocument();
+    unmount();
+  }, 20_000);
 
   it('says nothing about the language while Chrome is closed: it reads it as it opens', async () => {
     const { connection, unmount } = await watching();

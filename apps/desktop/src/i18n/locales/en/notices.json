@@ -119,6 +119,10 @@
         "new_goal": "Opened a new goal",
         "rule": "Suggests an auto-approve rule",
         "other": "Waits for you"
+      },
+      "queue": {
+        "byHand": "In the merge queue: mark how it goes",
+        "notHere": "Merged in the queue, not taken in here yet"
       }
     },
     "say": {
@@ -128,6 +132,11 @@
         "with": "{advice}: {note}"
       },
       "handIn": "Runs on this computer as you:",
+      "worktree": "It works in a new worktree",
+      "queue": {
+        "byHand": "This queue can’t be checked from here. Once it is merged or turned down, mark that on the task",
+        "notHere": "Often a pull is missing. It keeps trying by itself"
+      },
       "then": {
         "default": "It still asks before changing files or running commands",
         "acceptEdits": "It then changes files without asking",
@@ -156,6 +165,7 @@
       "answered": "Answered",
       "allowed": "Allowed",
       "denied": "Denied",
+      "starting": "Starting…",
       "started": "Started",
       "skipped": "Skipped",
       "kept": "Still planning",
@@ -180,6 +190,20 @@
         "branch_changed": "Can’t merge: the folder is on another branch",
         "conflict": "Can’t merge: there are conflicts",
         "git": "Can’t merge: git failed"
+      },
+      "start": {
+        "invalid": "Not started: the request was out of bounds",
+        "folder": "Not started: that folder isn’t shared with this account",
+        "limit": "Not started: this conversation has the most sub-sessions it can have open",
+        "account": "Not started: this account has the most sub-sessions it can have open",
+        "busy": "Not started: this account is at the limit you set for tasks at once",
+        "rate": "Not started: Claude asked for too many sub-sessions in the last few minutes",
+        "depth": "Not started: sub-sessions can’t be nested any deeper",
+        "repo": "Not started: the folder has no git repository with a commit",
+        "closed": "Not started: the conversation was closed",
+        "chatLimit": "Not started: as many conversations run at once as can",
+        "unknown": "Not started: look at it in the app",
+        "unsure": "Not sure whether it started: look at it in the app"
       },
       "paused": {
         "merge": "All work is paused; resume it first",

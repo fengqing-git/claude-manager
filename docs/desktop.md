@@ -234,7 +234,8 @@
   - **分岔的代用名**（`daemonLink.ts`）：分岔的 `chat.start` 立刻回 daemon 產生的代用名；分頁在 link 上記著它（`standIn`），收到 `followed` 才換成自己的 session。代用名絕不存成之後要續接的 session（`ownSession.ts`）；在改名途中送出、被回 `invalid_request`（`reason: otherChat`）的指令，以同一個 key 對新的 session 重送一次。
   - **daemon 重新啟動之後**：host 的 `engine` 與 `chat` 存在它的 `record.json`，重新啟動後照樣讀回，所以分頁照原路放回（新方式的分頁讀 v2 紀錄、顯示已中斷與［繼續］）；［繼續］開新的 host（0.1.56 以前依開關重新決定），daemon 會從舊 host 的 `conversation.json` 接回佇列。
   - **還沒開起來的 `claude`**（`terminal/claudeComing.ts`）：帳號自己的對話還在搬進來時，要接續的 `claude` 等搬完才開；檢視還沒掛上時最多等 20 秒（`docs/conversation-sync.md`〈搬完了沒有〉）。這段時間分頁一直蓋著、寫「正在連線…」，不露出空白的終端機。
-  - **找不到紀錄的對話**（`claudeChat/recovery/`、`terminal/leftHosts.ts`）：沒說過話的分頁沒有紀錄可接。［繼續］時 `chat.start` 帶它上次那個 host 裡的 session，daemon 照那裡的 `conversation.json` 以最初的資料夾、模式、模型與佇列重開，不問使用者；所以 `claude` 已結束的 host 留到對話接上、或分頁關掉才刪（只剩 bridge 還沒結束的也算）。說過話的，只有 Claude Code 自己說找不到這一段時才算（daemon 把 host 的終端機標成 `failed`，見 `docs/protocol.md`［繼續］）：分頁寫「找不到這段對話的紀錄」，給［再試一次］與［開新對話］，從不自己開新的。［開新對話］用同一個資料夾與設定，草稿與排隊的話放進新分頁的輸入框、不送出；排隊的話有圖片、或這個視窗沒有全文時，舊分頁帶著它們留下。
+  - **找不到紀錄的對話**（`claudeChat/recovery/`、`terminal/leftHosts.ts`）：沒說過話的分頁沒有紀錄可接。［繼續］時 `chat.start` 帶它上次那個 host 裡的 session，daemon 照那裡的 `conversation.json` 以最初的資料夾、模式、模型與佇列重開（Claude Code 自己建的 worktree 還在就開同一個），不問使用者；所以 `claude` 已結束的 host 留到對話接上、或分頁關掉才刪（只剩 bridge 還沒結束的也算）。刪之前再看一次它是不是又有分頁接著：背景服務可能自己在那裡重建了對話，分頁接回同一個。建不了新 host（例如同時進行的對話滿了）時舊的仍是這個分頁的，等下一次再試；一次清掉全部分頁是要離開 App，舊的留給下次開啟。說過話的，只有 Claude Code 自己說找不到這一段時才算（daemon 把 host 的終端機標成 `failed`，見 `docs/protocol.md`［繼續］）：分頁寫「找不到這段對話的紀錄」，給［再試一次］與［開新對話］，從不自己開新的。［開新對話］用同一個資料夾與設定，草稿與排隊的話放進新分頁的輸入框、不送出；排隊的話有圖片、或這個視窗沒有全文時，舊分頁帶著它們留下。
+  - **對話資料夾還沒接上**（`recovery/RecordAway.tsx`、`terminal/startWait.ts`）：這台電腦有這段對話，帳號的 Linux 卻等不到對話資料夾時，daemon 不開 `claude`（`conversations_not_mounted`，見 `docs/conversation-sync.md`）。分頁說明原因，給［再試一次］與［關閉分頁］，不提議開新對話。等的時候照 host 的 `waitsFor`：過了約 10 秒，「正在連線…」換成在等對話搬過來，或在等對話資料夾接上。
   - **worktree**（2026-11-30）：`chat.start` 的 `worktreeStart {name?, base?, setsBase?, isExisting?}` 說得出沒有名稱（CLI 自己取）、自選起點與已有的 worktree（`daemonStart.ts` 的 `worktreeStartOf`）。以前合約只有名稱，這兩種開法走第 1 階段。
 
 ### 實測
@@ -354,7 +355,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 
 **在哪裡、什麼時候出現**：
 
-- 主視窗現在所在的螢幕，工作區的右下角（讓開 Dock 與工作列），邊距 16。主視窗關著或縮小時用它最後在的螢幕，那個螢幕拔掉了用主螢幕；主視窗換螢幕，它也跟著換。插件的浮動視窗在右下角時，小窗讓到它上面或左邊。
+- 主視窗現在所在的螢幕，工作區的右下角（讓開 Dock 與工作列），邊距 16。主視窗關著或縮小時用它最後在的螢幕，那個螢幕拔掉了用主螢幕；主視窗換螢幕，它也跟著換。插件的浮動視窗在右下角時，小窗讓到它上面或左邊；使用者把它拖到別處，放開後一秒左右小窗就照新的位置讓開或回到角落（正按著滑鼠時不跟，免得一路跳）。
 - 視窗的大小固定：寬 404，高是工作區高度的 60 % 再加 44（陰影與邊距），右下角貼齊。卡片收合、展開、進出都在頁面裡動，視窗不改大小，所以整疊的底邊與右邊不會動、也不會閃；換螢幕或工作區變了才移動。
 - 出現、更新、換位置都不啟動 App、不拿鍵盤。這時收起來：主視窗正在問要不要讓別人操作這台電腦（小窗在所有視窗之上，會蓋住那個問題）；螢幕鎖著、睡著，或前面是別人的使用者工作階段；Windows 上有別人的全螢幕程式、投影片或遊戲（`SHQueryUserNotificationState`，自己的全螢幕視窗不算）；與背景服務斷線超過 15 秒。這些時候新的通知照樣留著，回來時再出現。
 - 鏡像到投影機、在會議裡分享螢幕時照樣出現（Windows 上正在放全螢幕投影片時除外），看得到螢幕的人也看得到卡片的內容：先開「勿擾」，或在「設定 › 通知」關掉「在通知裡顯示內容」（見 `docs/security.md`〈已接受的殘留風險〉）。
@@ -390,7 +391,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 - 介面使用的每個方法都在協定裡（協定版本必須完全相同才連得上，所以不需要逐一檢查方法）。
 - 代理伺服器（`src/ipc/proxyChecks.ts`）：
   - 帳號啟動中與執行中時，狀態以背景服務回報的實際連線狀況為準（`InstanceStatus.proxyHealth`、`proxy.health` 事件）；代理伺服器頁取使用它的帳號中最差的一個。
-  - 出口 IP、國家與延遲只來自使用者按下的［測試］／［測試連線］（`proxy.test`；尚未儲存的設定用 `proxy.testDraft`）。打開任何畫面都不會自動測試。同時按兩次只送一次。
+  - 出口 IP、國家與延遲來自使用者按下的［測試］／［測試連線］（`proxy.test`；尚未儲存的設定用 `proxy.testDraft`），以及 App 自己的檢查（`proxy.recheck`）：工作區裡帳號執行中每 5 分鐘一次（`useAutoProxyCheck`）、新增帳號選了還沒測過、或還不知道時區的代理伺服器時一次（`useExitTest`）。分成兩個方法，是因為只有使用者自己測試時才一律問 `claude.ai`；App 自己的檢查還沒回來時，使用者按的測試仍另外送。同時按兩次只送一次。
   - 介面記住每台代理伺服器最近一次的測試，直到 App 結束；新增代理伺服器前測試過的結果，儲存後也算這台的測試。位址或帳號密碼改變（`proxy.changed` 的 `updatedAt` 不同）或被刪除時，舊的結果作廢。
   - 代理伺服器本身的失敗（`proxy_unreachable`、`proxy_timeout`、`proxy_rejected`、`proxy_auth_failed`）是測試結果，畫面顯示「無法連線」或「帳號密碼錯誤」；其他失敗（例如連線中斷）以錯誤通知顯示。
   - 時區與語言跟隨代理伺服器的帳號（`Instance.followProxyRegion`）由背景服務改，視窗不改：畫面只顯示、設定，並在改了以後提醒（`useProxyRegionNotices`）。時區還沒被目前的代理確認過（`isTimezoneSettled` 為 `false`）時，任何畫面都不顯示暫存的值。
@@ -420,11 +421,19 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 - 對話列表（`features/sidebar`，畫面見 `docs/ux/screens.md`〈對話列表〉）：
   - `useConversationIndex` 讀 `conversations.index`，`conversations.indexChanged`、帳號啟動或停止、分頁拿到或放掉一段對話、與背景服務重新連上時重讀，視窗在前景時每 60 秒再讀一次（活動時間）。回應的 `instance` 不是這個帳號時不用。
   - `sidebarTree.ts` 把索引、這個帳號的分頁（`sessionOf`）、子對話連結（App 記下的優先於背景服務的 `parent`）、與置頂（`conversations.labels`）組成一棵樹；同一個工作階段只對到第一個分頁。分頁的順序跟著列表（`arrange`）。
+  - 目前的資料夾（`workspace/currentFolder.ts`）：`notesAfter` 從分頁狀態的變化算出每個帳號最近上畫面的分頁在哪個資料夾，列表點了專案以 `noteFolder` 蓋過；`currentFolderOf` 再依共用資料夾判斷它是專案、「這臺電腦」還是還沒有；分頁在 worktree 裡時算它的儲存庫，規則同 `cm-conversations` 的 `split_worktree`。只在記憶體裡。新增分頁的入口都經過 `useOpenTab` 的 `openDefault`，不要自己挑資料夾。
   - App 記下的子對話連結（`subSessionStore` 的 `links`）在列表看到該對話時以 `conversations.link` 交給背景服務，每次啟動每個連結最多送一次。
-  - 專案順序先改畫面再存（`conversations.arrangeProjects`），被拒絕時還原並以錯誤通知說明；拖曳用指標事件，不用 HTML 拖放（Windows 上殼的檔案拖放會攔下）。
-  - 存在 `localStorage`（`cm:sidebar`）：每個帳號收合的專案與對話、打開的已完成任務列、看過每段對話的時間（只留索引裡還有的，最多 4,000 筆）、是否顯示背景對話。讀回時只取格式正確的項目。
+  - 子對話連結、分頁的順序與看過的時間由 `TerminalArea` 更新（`useSidebarSync.ts`），列表收起來時也照樣。
+  - 專案順序先改畫面再存（`conversations.arrangeProjects`），被拒絕時只退回那一次並以錯誤通知說明；只有分頁才有的資料夾不在索引裡，放下的位置記在視窗裡，到 App 結束為止；拖曳用指標事件，不用 HTML 拖放（Windows 上殼的檔案拖放會攔下）。
+  - 存在 `localStorage`（`cm:sidebar`）：每個帳號收合的專案與對話、打開的已完成任務列、看過每段對話的時間（看過就記在每個帳號上，只留最近看的 4,000 筆；索引暫時沒列出的也留著）、是否顯示背景對話。讀回時只取格式正確的項目。
   - 背景對話：索引的 `isHeadless` 為真、又沒有分頁開著的對話，在建樹前濾掉（`visibleConversations`），除非帳號開了「顯示背景對話」（`ListFilterMenu`）；新對話畫面的「最近的對話」以 guest `history.py` 的 `headless` 欄位照同一個設定篩選。
-  - 接續沒在執行的對話：先問 `conversations.inUse`（4 秒內沒答案就照常接續），帳號沒在執行時先確認再開分頁（開分頁就會啟動帳號）。
+  - 接續沒在執行的對話：先問 `conversations.inUse`（4 秒內沒答案就照常接續；這段時間人換到別的對話時，開在背景），帳號沒在執行時先確認再開分頁（開分頁就會啟動帳號）。
+  - 分頁關掉時還沒送出的草稿以工作階段 id 留著（`claudeChat/draft/keptDrafts.ts`），再開那段對話的分頁時放回輸入框；用 ↑ 翻出來、沒改過的舊訊息不算草稿，留的是翻之前寫的；從背景服務放回的分頁用它自己記錄裡的草稿。
+  - 關掉的分頁，背景服務要是沒收到（斷線），`chatHosts.ts` 記著它的 host，連回來讀到清單時結束它，不放回。
+  - 一次開啟或關閉很多段（`projectBulk/`）：
+    - 專案選單的「開啟全部對話」「關閉全部對話」算整個專案，收合的、「顯示更多」後面的、搜尋沒列出的都在內；Shell 與列在「置頂」的不算。哪些會開、哪些會關、什麼時候先問都在 `bulkRules.ts`。
+    - 開啟：要問的（超過 5 段、沙箱沒在執行、桌面版開著、有幾段正開在別處）合成一個詢問框。`openRun.ts` 同時最多起兩段，都開在看不見的地方，正在看的那段不動；每段之前先看記憶體（`room.ts`，和協作排任務同一套算法），不夠、到了同時進行的上限、帳號停了就停下，沒開成的最後合成一則通知。起分頁的 `BackgroundSessions` 只在這個帳號的頁面上，離開時先停在原地，回來再接著開。
+    - 關閉：`unfinished.ts` 找出還有事沒做完的（正在回覆、等人回答、背景任務、排隊的訊息，還有沒說過話的新對話裡的草稿：它關掉就沒有地方留），有才問一次，可以只關閒置的。「關閉其他分頁」共用這個詢問框，留下那段的子對話跟著留下；Shell 有沒有在跑東西，只能看畫面最後一行是不是提示字元，看不出來就當作有。
 - 登入：`login.requested`／`login.finished` 與 snapshot 的 `logins` 由介面處理（`app/useLoginLinkToasts.ts`），見「登入」。
 - 型別：`just gen` 以 `cm-proto` 的 `ts` feature 產生 `src/gen/proto/*.ts` 與 `index.ts`；`src/ipc/types.ts` 由它們組成，另外把有預設值的請求欄位標為可省略。`just gen-check` 在產生的型別過時時失敗。
 
@@ -432,14 +441,15 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 
 `src/noticeWindow/`，有自己的 `notice.html` 與入口 `main.tsx`，不載入主視窗那一包。視窗本身、它與頁面之間的指令和消息見「通知小窗」；看起來怎樣、怎麼操作見 `docs/ux/screens.md`〈通知小窗〉。
 
-- **狀態**：`model/desk.ts` 是純函式的 reducer，每則通知一張卡片，連同它寫了什麼、選了什麼、走到哪一步（`model/entry.ts`）；`useDesk.ts` 接上殼的消息、計時與送出。殼每次給的是整份清單，頁面自己對出誰來了、誰走了；有人正在回答的那張在通知離開後還留著，寫的字不會丟，送出去卻做不成的那張也留著說原因（卡片的 `why` 記著通知為什麼走了，`isOver` 是「上面已經沒有事可做」）。同一個編號換了題目時，新的一題另有一張卡片（`model/asks.ts`），舊的答案不會送給它；已經走了的通知不再叫 `deskNotice.dismiss`。清單帶 `isSignedOut`（沒有人登入）時什麼都不留，寫了一半的字與正在倒數的回答也一樣；勿擾時的空清單沒有它，寫了字的照舊留著。
+- **狀態**：`model/desk.ts` 是純函式的 reducer，每則通知一張卡片，連同它寫了什麼、選了什麼、走到哪一步（`model/entry.ts`）；`useDesk.ts` 接上殼的消息、計時與送出。殼每次給的是整份清單，頁面自己對出誰來了、誰走了；有人正在回答的那張在通知離開後還留著，寫的字不會丟，送出去卻做不成的那張也留著說原因（卡片的 `why` 記著通知為什麼走了，`isOver` 是「上面已經沒有事可做」）。開子對話的［開始］送出後走到 `starting`：通知離開時才知道結果，`answered` 沒帶 `refusal` 是開始了，帶了就說原因；背景服務換了一次執行（`epoch` 變了）而不知道結果時，寫「不確定有沒有開始」。提問先以「內容隱藏」出現、之後打開內容時題數會變，每一題各有自己的答案欄（`model/entry.ts` 的 `fitted`），題目多少就補多少。同一個編號換了題目時，新的一題另有一張卡片（`model/asks.ts`），舊的答案不會送給它；已經走了的通知不再叫 `deskNotice.dismiss`。清單帶 `isSignedOut`（沒有人登入）時什麼都不留，寫了一半的字與正在倒數的回答也一樣；勿擾時的空清單沒有它，寫了字的照舊留著。
 - **擺放**：`model/pile.ts` 只做計算：哪幾張看得到、哪一張展開、各在哪裡、多高。畫面與回報給殼的矩形（`boxesOf`）是同一份結果。位置用 `transform` 移動（`stack/motion.ts`），變大先回報、變小等動完再回報。展開那張的高度由它的幾個部分相加，不看它此刻多高，因為它可能還在變大的路上。
 - **哪些按鈕**：`model/presses.ts`。［允許］［開始執行］［開始］［合併］［交件］要同時成立才有：背景服務給了 `canAllow` 與 `answer`、沒有 `openFor`、沒有人正在操作這台電腦、內容整段都看得到（`card/Well.tsx` 量的）、裡面沒有看不見的字元。少一樣，那個位置就是［打開］。
 - **不會誤按**：`card/useGuard.ts` 在事件往下傳的階段就擋住，管用的是「按下去」與「放開」兩個時刻都過了 0.6 秒；換位置、換高度、換內容、換按鈕都重新算。殼的 `too_soon` 是第二道。
 - **焦點框**：只在 `:root[data-keyboard]`（殼說鍵盤在這裡）底下畫；焦點移到收成一行的卡片上時要不要展開，也看它。不能只看 `:focus-visible`：頁面沒有放焦點，視窗第一次出現時系統也會自己放在第一個按鈕上。測試會讀這一頁所有的樣式表，漏寫這個條件就不過。
 - **送出**：`answer/send.ts` 把回答變成 `answer` 指的那個方法，和主視窗頁面用的一樣。對話的指令帶 `key`，［再試一次］用同一個，所以不會送兩次。［交件］被退回時背景服務只給一句英文原因（`mergeNotes.json`），小窗只認「全部工作暫停」那一句，其他的都請使用者到 App 裡看。
 - **文字**：不可信的字都經過 `src/lib/plainText.ts`，再以純文字畫出來；指令用 `commandText.ts` 把看不見的字元寫出來。頁面沒有任何地方把文字當 HTML 或 Markdown。
-- **在瀏覽器裡看**：開發伺服器的 `notice.html?show=ask,command,done`（`preview/`，正式版不打包）；`many=9` 多放幾則，`operated`、`offline`、`failing=busy` 看各種狀態，`lang`、`theme` 換語言與外觀。測試用 `testing/fakeShell.ts` 代替殼。
+- **換行**：`text-wrap: pretty` 只給一兩行的短句（`card/short.ts`）。WebKit 為了不留孤字會把整段收窄，長的題目右邊會空出約兩成。
+- **在瀏覽器裡看**：開發伺服器的 `notice.html?show=ask,command,done`（`preview/`，正式版不打包）；`many=9` 多放幾則，`operated`、`offline`、`failing=busy` 看各種狀態，`starting=3000`（毫秒，多久後才知道子對話開始了）、`refusal=limit`（沒開成）、`reveal=1500`（先隱藏內容、之後打開）看過程，`lang`、`theme` 換語言與外觀。測試用 `testing/fakeShell.ts` 代替殼。
 - **畫不出來時**：`stack/PileBoundary.tsx` 接住畫面的錯誤，回報空的矩形，殼就把視窗收起來，角落不會留下一塊看不見、卻擋住點擊的地方；清單有變動時再畫一次。`NoticeApp` 最外面還有一層，連保管卡片的部分（`useDesk`）自己出錯時也照樣收起來；這時要等頁面重新載入（清單空了一陣子、殼關掉視窗之後的下一則通知）才會再有卡片。
 
 ## 桌布

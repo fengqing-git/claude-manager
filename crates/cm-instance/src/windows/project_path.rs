@@ -19,6 +19,9 @@ pub enum Rejection {
     NoLinuxPath,
     #[error("this is one of Claude Manager's own folders, which Linux must never see")]
     Protected,
+    /// Only for a running Linux: the folder inside was not known when it started.
+    #[error("Claude Manager's own folder inside it can be hidden only once Linux restarts")]
+    NeedsRestart,
     #[error("inside Linux the folder would cover Linux's own {0}")]
     CoversLinux(String),
     #[error("the folder is no longer at this exact path (moved, renamed or replaced by a link)")]

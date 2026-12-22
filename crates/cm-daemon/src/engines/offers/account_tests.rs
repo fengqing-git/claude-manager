@@ -25,6 +25,7 @@ fn status(cli: Option<&str>, second: Option<&str>, desktop: Option<&str>) -> Ins
         cli: cli.map(place).unwrap_or_default(),
         second: second.map(place),
         desktop: desktop.map(str::to_owned),
+        ..SignIns::default()
     })));
     status
 }

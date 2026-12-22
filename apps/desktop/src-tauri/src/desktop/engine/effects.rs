@@ -4,6 +4,8 @@ use cm_desktop_wire::{CursorShape, ListingError, Role, ToGuest, WindowAction, Wi
 use cm_proto::PluginGrant;
 use serde::Serialize;
 
+use crate::desktop::sound::Piece;
+
 /// Logical pixels, width by height.
 pub(in crate::desktop) type Size = (u32, u32);
 
@@ -17,6 +19,8 @@ pub(in crate::desktop) enum Effect {
     Page(WindowId, PageMessage),
     /// A frame of a surface (the second id) as its toplevel's page receives it.
     Frame(WindowId, WindowId, Vec<u8>),
+    /// What the app plays, for the one page that is to be heard.
+    Sound(Piece),
     /// Text Linux copied right after the person's input, for the clipboard if they allow it.
     Clipboard(String),
     /// A PNG Linux copied, likewise.
@@ -138,6 +142,13 @@ pub(in crate::desktop) enum PageMessage {
     /// `label`, which fits between quotation marks.
     Linked {
         label: String,
+        language: &'static str,
+        platform: &'static str,
+    },
+    /// The app in Linux makes sound now, or is muted: what the page's mute button shows.
+    Sound {
+        audible: bool,
+        muted: bool,
         language: &'static str,
         platform: &'static str,
     },

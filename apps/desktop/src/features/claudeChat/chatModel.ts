@@ -276,6 +276,8 @@ export interface ChatState {
   streamChars: number;
   nextId: number;
   mode: ChatMode;
+  /** Whether the CLI's mode is known yet; until then `mode` stands in, never to show or to keep. */
+  isModeKnown: boolean;
   /** The session's model and effort as the CLI last said: at launch, on a switch, at each request. */
   model: string | null;
   effort: string | null;
@@ -392,6 +394,7 @@ export const INITIAL_CHAT: ChatState = {
   streamChars: 0,
   nextId: 1,
   mode: 'default',
+  isModeKnown: true,
   model: null,
   effort: null,
   switchingMode: null,

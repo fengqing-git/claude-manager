@@ -1,12 +1,12 @@
 //! What the notices' tests stand on: a conversation and a project of 協作 as they are read.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use cm_chat_proto::{
     CardAsk, ChatControls, ChatRef, ChatStatus, ConversationState, PermissionModeId,
 };
 use cm_model::InstanceId;
-use cm_proto::{CrewGoal, CrewInboxItem, CrewProject, CrewTask, CrewThread};
+use cm_proto::{CrewGoal, CrewInboxItem, CrewProject, CrewTask, CrewThread, CrewWorker};
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -59,7 +59,7 @@ pub(super) fn glance(session: &str, state: ConversationState) -> Glance {
             ..ChatControls::default()
         },
         cards: Vec::new(),
-        answered: HashSet::new(),
+        answered: HashMap::new(),
         last_lines: None,
         failure: None,
     }
@@ -136,6 +136,18 @@ pub(super) fn task(change: Value) -> CrewTask {
         "input": {"isLive": true, "canContinue": true}, "createdAt": AT, "since": AT,
     });
     read(merged(base, change))
+}
+
+/// The members' account as a worker of 協作, in `state`.
+pub(super) fn worker(state: &str, problem: Option<&str>) -> CrewWorker {
+    let mut all = json!({
+        "worker": {"account": ACCOUNT}, "name": "Work", "kind": "account", "state": state,
+        "running": [], "isLive": true,
+    });
+    if let Some(problem) = problem {
+        all["problem"] = json!(problem);
+    }
+    read(all)
 }
 
 /// What of the project waits for the person.

@@ -1,12 +1,109 @@
 //! `system.json`: versions, this computer's system, and how each account is doing. Everything
 //! here is masked again with the logs, so the sign-in a Linux account uses never leaves.
 
-use cm_model::Instance;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use cm_instance::{DiskLocation, InstanceDir};
+use cm_model::{DiskLocationId, Instance};
 use cm_proto::AuthState;
+use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::collect;
+use crate::account_files;
 use crate::daemon::Daemon;
 use crate::views;
+
+/// What is said of the disk an account's Linux is on. Where it is stays out: a person named that.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Disk {
+    place: DiskPlace,
+    /// It can't be reached, such as while it is not connected, or the account's files are gone.
+    missing: bool,
+    /// It can be unplugged; `None` when that can't be told.
+    external: Option<bool>,
+    file_system: Option<String>,
+    /// The account's folder there, with the logs beside its disk, while that can be read.
+    #[serde(skip)]
+    pub(super) folder: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum DiskPlace {
+    DataFolder,
+    Elsewhere,
+}
+
+/// The disks of `instances`, in the same order.
+pub(super) async fn disks(daemon: &Daemon, instances: &[Instance]) -> Vec<Disk> {
+    // Each place once, however many accounts are there.
+    let places: HashMap<Option<DiskLocationId>, Option<DiskLocation>> = instances
+        .iter()
+        .map(|instance| (instance.disk_location, daemon.disk_locations.of(instance)))
+        .collect();
+    let looks = places
+        .into_iter()
+        .map(|(id, place)| async move { (id, look(daemon, place).await) });
+    let found: HashMap<Option<DiskLocationId>, Disk> =
+        futures::future::join_all(looks).await.into_iter().collect();
+    let accounts = instances.iter().map(|instance| {
+        let disk = found[&instance.disk_location].clone();
+        account_disk(daemon.disk_locations.dir(instance), disk)
+    });
+    futures::future::join_all(accounts).await
+}
+
+/// `None` is the data folder.
+async fn look(daemon: &Daemon, place: Option<DiskLocation>) -> Disk {
+    let (place, folder, missing) = match place {
+        Some(place) => {
+            let missing = account_files::check_place(&place).await.is_err();
+            (DiskPlace::Elsewhere, place.root, missing)
+        }
+        None => {
+            let data = daemon.paths.data_dir().to_owned();
+            (DiskPlace::DataFolder, data, false)
+        }
+    };
+    let facts = if missing {
+        None
+    } else {
+        account_files::within_limit(move || cm_platform::disk_facts(&folder))
+            .await
+            .and_then(Result::ok)
+    };
+    Disk {
+        place,
+        missing,
+        external: facts.as_ref().map(|facts| facts.is_external),
+        file_system: facts.map(|facts| facts.file_system),
+        folder: None,
+    }
+}
+
+/// The disk of the account at `dir`, in the place that `disk` tells of.
+async fn account_disk(dir: InstanceDir, disk: Disk) -> Disk {
+    let vm = dir.vm();
+    if disk.missing || dir.location().is_none() {
+        let folder = (!disk.missing).then_some(vm);
+        return Disk { folder, ..disk };
+    }
+    // Another disk may still hang here, which must not hold up the report.
+    let folder = account_files::within_limit(move || {
+        collect::read_ahead(&vm);
+        vm
+    })
+    .await;
+    let missing = folder.is_none() || account_files::check_account(&dir).await.is_err();
+    Disk {
+        missing,
+        folder,
+        ..disk
+    }
+}
 
 /// The language the person uses the app in, such as `zh-TW`.
 pub(super) fn language(daemon: &Daemon) -> String {
@@ -18,12 +115,14 @@ pub(super) fn language(daemon: &Daemon) -> String {
         .unwrap_or_default()
 }
 
-pub(super) fn describe(daemon: &Daemon, instances: &[Instance], os: &str) -> Value {
+/// `disks` are those of `instances`.
+pub(super) fn describe(daemon: &Daemon, instances: &[Instance], disks: &[Disk], os: &str) -> Value {
     let status = views::system_status(daemon);
     let auth = daemon.auth.status();
     let accounts: Vec<Value> = instances
         .iter()
-        .map(|instance| {
+        .zip(disks)
+        .map(|(instance, disk)| {
             let mut state = daemon
                 .instances
                 .get(instance.id)
@@ -39,6 +138,7 @@ pub(super) fn describe(daemon: &Daemon, instances: &[Instance], os: &str) -> Val
                 "id": instance.id,
                 "slot": instance.slot.get(),
                 "hasProxy": instance.proxy_id.is_some(),
+                "disk": disk,
                 "status": state,
             })
         })
@@ -125,6 +225,69 @@ fn setup_status(text: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn on_an_external_disk() -> Disk {
+        Disk {
+            place: DiskPlace::Elsewhere,
+            missing: false,
+            external: Some(true),
+            file_system: Some("APFS".into()),
+            folder: None,
+        }
+    }
+
+    #[test]
+    fn a_disk_says_what_it_is_on_and_not_where() {
+        let there = Disk {
+            folder: Some("/Volumes/Jane/Claude Manager Linux/account".into()),
+            ..on_an_external_disk()
+        };
+        assert_eq!(
+            json!(there),
+            json!({"place": "elsewhere", "missing": false, "external": true,
+                "fileSystem": "APFS"})
+        );
+        let unknown = Disk {
+            place: DiskPlace::DataFolder,
+            external: None,
+            file_system: None,
+            ..there
+        };
+        assert_eq!(
+            json!(unknown),
+            json!({"place": "dataFolder", "missing": false, "external": null,
+                "fileSystem": null})
+        );
+    }
+
+    #[tokio::test]
+    async fn an_account_whose_files_are_gone_still_has_its_logs() {
+        let root = tempfile::tempdir().unwrap();
+        let mounted = root.path().canonicalize().unwrap();
+        let location = cm_instance::testing::disk_location(&mounted);
+        let id = uuid::Uuid::new_v4();
+        let dir = InstanceDir::new(&mounted.join("instances"), id).at(Some(location));
+        let vm = dir.vm();
+        std::fs::create_dir(&vm).unwrap();
+
+        let new = account_disk(dir.clone(), on_an_external_disk()).await;
+        assert!(!new.missing, "Linux was not made yet");
+        assert_eq!(new.folder.as_deref(), Some(vm.as_path()));
+
+        std::fs::create_dir_all(dir.root()).unwrap();
+        std::fs::write(dir.record(), "{}").unwrap();
+        let gone = account_disk(dir.clone(), on_an_external_disk()).await;
+        assert!(gone.missing);
+        assert_eq!(gone.folder.as_deref(), Some(vm.as_path()));
+
+        let away = Disk {
+            missing: true,
+            ..on_an_external_disk()
+        };
+        let away = account_disk(dir, away).await;
+        assert!(away.missing);
+        assert_eq!(away.folder, None);
+    }
 
     #[test]
     fn the_setup_record_keeps_its_fields_and_no_folders() {

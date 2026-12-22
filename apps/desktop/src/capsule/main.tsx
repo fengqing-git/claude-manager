@@ -6,10 +6,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { i18n, isLanguage, languageFromLocale, languageTag } from '@/i18n';
-import { UNSEEN } from '@/lib/pageVisibility';
 import { detectHost } from '@/lib/platform';
 import { renderErrorOptions } from '@/lib/renderErrors';
 import { Capsule } from './Capsule';
+import { markUnseenCapsule } from './capsuleSight';
 
 // Voice input's floating capsule (docs/voice-input.md, 〈膠囊視窗〉). The shell names the app's
 // language and appearance in the address: capsule.html?lang=zh-TW&theme=dark.
@@ -26,10 +26,7 @@ page.lang = languageTag(language);
 const theme = params.get('theme');
 if (theme === 'light' || theme === 'dark') page.dataset.theme = theme;
 
-// The window never takes the focus, so only hiding it stops the endless motion.
-const markHidden = () => page.toggleAttribute(UNSEEN, document.visibilityState === 'hidden');
-markHidden();
-document.addEventListener('visibilitychange', markHidden);
+markUnseenCapsule(page);
 
 createRoot(root, renderErrorOptions({ toGuiLog: false })).render(
   <StrictMode>

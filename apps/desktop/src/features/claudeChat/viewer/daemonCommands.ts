@@ -21,6 +21,7 @@ import { RETRY, SKIP_QUESTIONS } from './chatContract';
 import { actionKey, linkOf, onCurrentChat } from './daemonLink';
 import { addLocalNotice } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
+import type { NotSent } from './notSent';
 import { questionAnswersOf } from './questionAnswers';
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
@@ -113,17 +114,17 @@ function requestOf(tabId: string, itemId: string): RequestItem | null {
 }
 
 /**
- * An answer that did not go: the card waits again, and the conversation says why. One to a card
+ * An answer that did not go: the card waits again, and the conversation says so. One to a card
  * that waited too long went nowhere: the card moved to the terminal, which asks it now.
  */
 function answerFailed(tabId: string, itemId: string, isExpired: boolean): void {
+  const about: NotSent = 'answer';
   changeDaemonChat(tabId, (state) => {
     const { [itemId]: _gone, ...answering } = state.answering;
-    return addLocalNotice(
-      { ...state, answering },
-      isExpired ? 'answer_expired' : 'submit_failed',
-      '',
-    );
+    const waiting = { ...state, answering };
+    return isExpired
+      ? addLocalNotice(waiting, 'answer_expired', '')
+      : addLocalNotice(waiting, 'submit_failed', about);
   });
 }
 
@@ -141,8 +142,15 @@ async function answer(tabId: string, itemId: string, given: CardAnswer): Promise
   }
 }
 
+/** A stop that did not go is said, as long as the conversation still shows Claude at work. */
 export function stop(tabId: string): void {
-  void command(tabId, 'stop', { kind: 'stop' });
+  const about: NotSent = 'stop';
+  void tryCommand(tabId, 'stop', { kind: 'stop' }).then((outcome) => {
+    if ('result' in outcome) return;
+    const store = useChatStore.getState();
+    const chat = store.chats[tabId];
+    if (chat?.isRunning || chat?.awaitingTurn) store.notify(tabId, 'submit_failed', about);
+  });
 }
 
 /** Whether the daemon sends a message that did not go in again. */

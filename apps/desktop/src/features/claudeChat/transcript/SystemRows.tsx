@@ -7,6 +7,8 @@ import { useOpenOnFind } from '../find/findReveal';
 import { ICON_SM } from '../kit/icons';
 import { PLAN_FOLLOW_MODES } from '../plan/planFollowUp';
 import { useCloseMenu, useMenuOffer } from '../useCloseMenu';
+import { NOT_KEPT } from '../viewer/attachmentsNotKept';
+import { notSentKey } from '../viewer/notSent';
 import { ResumedMark } from './ResumedMark';
 
 const MODE_NAMES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
@@ -74,6 +76,13 @@ export function NoticeRow({
   if (item.code === 'host_ended') return <ResumedMark item={item} />;
   if (item.code === 'model_reread') return plain(t('chat.model.reread', { name: item.detail }));
   if (item.code === 'effort_reread') return plain(t('chat.effort.reread', { name: item.detail }));
+  if (item.code === 'file_failed' && item.detail === NOT_KEPT) {
+    return (
+      <SystemRow itemId={item.id} isError>
+        {t('chat.file.notKept')}
+      </SystemRow>
+    );
+  }
   if (item.code === 'mode_switch_failed') {
     const mode = MODE_NAMES.find((entry) => entry === item.detail);
     return (
@@ -109,6 +118,7 @@ export function NoticeRow({
             : item.code === 'message_too_long'
               ? t('chat.file.tooLong')
               : t('chat.submitFailed');
+  const notSent = item.code === 'submit_failed' ? notSentKey(item.detail) : null;
   // Why the terminal's box turned the message away, and what to do there; the words stay in
   // the composer for sending again.
   const text =
@@ -116,9 +126,11 @@ export function NoticeRow({
       ? t(blockedWords(item.detail, menu))
       : item.code === 'answer_expired'
         ? t('chat.answerExpired')
-        : item.detail
-          ? `${title}：${item.detail}`
-          : title;
+        : notSent
+          ? t(notSent)
+          : item.detail
+            ? `${title}：${item.detail}`
+            : title;
   return (
     <div className={styles.error} role="alert" data-item-id={item.id}>
       <CircleAlert {...ICON_SM} />

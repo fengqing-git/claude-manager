@@ -15,6 +15,7 @@ use jiff::Timestamp;
 
 use super::preferences::apply_resources;
 use super::region_choice::{RegionChoice, chosen_timezone};
+use crate::account_files::SetAside;
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api, claude_version, claude_version_choice, internal, proxy_managed};
 use crate::views::{self, instance_view};
@@ -61,6 +62,8 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
                 Ok(hardware) => hardware,
                 Err(error) => return Ok(Err(error)),
             };
+            // As saved, in the same step: the folder this daemon last heard of may be gone.
+            let disk_location = store.load_preferences()?.new_account_disk_location;
             let record = NewInstanceRecord {
                 id,
                 name,
@@ -72,6 +75,7 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
                 share_sessions: params.share_sessions,
                 sync_host_sessions: params.sync_host_sessions,
                 claude_version,
+                disk_location,
                 created_at: Timestamp::now(),
             };
             let created = store.create_instance(record).and_then(|created| {
@@ -153,6 +157,9 @@ pub(crate) async fn update(
             "wait until the account finishes starting or stopping before changing its environment",
         ));
     }
+    if updated.resources.disk_gib != current.resources.disk_gib {
+        ensure_disk_stays(daemon, &current)?;
+    }
     choice.check(&region, &current)?;
     let region = choice.applied(&region, &current, &mut updated);
     apply_environment(daemon, &current, &updated).await?;
@@ -209,6 +216,14 @@ pub(crate) async fn update(
         .events
         .publish(Event::InstanceChanged(Box::new(view.clone())));
     Ok(view)
+}
+
+/// The size of a disk that is being copied to another place must not change.
+fn ensure_disk_stays(daemon: &Daemon, instance: &Instance) -> Result<(), ApiError> {
+    if let cm_proto::InstanceState::Moving { .. } = daemon.instances.status(instance.id).state {
+        return Err(crate::disk_move::in_progress(instance.name.as_str()));
+    }
+    Ok(())
 }
 
 async fn save_update(
@@ -407,7 +422,7 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
     }
 }
 
-/// Moves the account's files to the trash, deletes its rows (folder access goes with them),
+/// Moves the account's files out of the way, deletes its rows (folder access goes with them),
 /// optionally deletes its now unused proxy, and tells everyone. The files are only erased
 /// once the rows are gone, so a failure leaves the account intact.
 async fn remove_account(
@@ -416,16 +431,6 @@ async fn remove_account(
     delete_proxy: bool,
 ) -> Result<(), ApiError> {
     let id = instance.id;
-    let folder = daemon.paths.instance_dir(id);
-    let trashed = daemon
-        .paths
-        .trash_dir()
-        .join(format!("{id}-{}", Timestamp::now().as_millisecond()));
-    let moved = {
-        let _reads = conversations::pause_host_reads(daemon, id).await;
-        move_aside(folder.clone(), trashed.clone()).await?
-    };
-
     let (records, workspace) = daemon
         .store
         .call(move |store| Ok((store.list_folders()?, store.workspace(id)?)))
@@ -445,24 +450,25 @@ async fn remove_account(
             .then_some(proxy),
         None => None,
     };
+    let aside = {
+        let _reads = conversations::pause_host_reads(daemon, id).await;
+        SetAside::take(daemon, std::slice::from_ref(instance)).await?
+    };
     daemon.crew.account_goes(id, instance.name.as_str()).await;
     // A hidden proxy always goes with its account.
-    let deleted = daemon
-        .store
-        .call(move |store| store.delete_instance(id, delete_proxy || hidden_proxy.is_some()))
+    let deleted = aside
+        .delete_rows(daemon, move |store| {
+            store.delete_instance(id, delete_proxy || hidden_proxy.is_some())
+        })
         .await;
     let deleted_proxy = match deleted {
         Ok(deleted_proxy) => deleted_proxy,
         Err(error) => {
-            if moved {
-                let _ = move_aside(trashed, folder).await;
-            }
+            aside.put_back().await;
             return Err(error);
         }
     };
-    if moved {
-        tokio::task::spawn_blocking(move || erase(&trashed));
-    }
+    aside.erase(daemon, &[]);
     shortcuts::account_removed(daemon, instance.slot).await;
     ssh_access::accounts_changed(daemon).await;
 

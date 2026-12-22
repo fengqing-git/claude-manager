@@ -65,6 +65,8 @@ impl OwnedDaemon {
             .ok_or("another daemon owns the private fixture")?;
         let shutdown = CancellationToken::new();
         let exit_ip = ExitIpService {
+            claude_url: Url::parse("http://198.51.100.200/trace")
+                .map_err(|_| "invalid fixed trace URL")?,
             trace_url: Url::parse("http://trace.cm-image.invalid/trace")
                 .map_err(|_| "invalid fixed trace URL")?,
             fallback_url: Url::parse("http://trace.cm-image.invalid/fallback")
@@ -177,6 +179,7 @@ fn account(paths: &Paths, socks: &MockSocks, nonce: &str) -> Result<InstanceId> 
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            disk_location: None,
             created_at: now,
         })
         .map_err(|_| "private account cannot be created")?;

@@ -24,6 +24,8 @@ use crate::errors::Chain;
 pub(crate) struct SharingTarget {
     pub(crate) folders: Vec<TargetFolder>,
     pub(crate) sharing: SessionSharing,
+    /// The folders that hold accounts' disks, kept out of `folders` and hidden inside them.
+    pub(crate) disk_roots: Vec<PathBuf>,
 }
 
 /// One shared folder as an account sees it.
@@ -190,6 +192,13 @@ async fn work(
 }
 
 async fn apply(account: &RealAccount, current: Option<&SharingTarget>, target: &SharingTarget) {
+    // First, so that no folder reaches Linux with a disk in it that Linux may see.
+    if current.map(|current| &current.disk_roots) != Some(&target.disk_roots) {
+        let roots = target.disk_roots.clone();
+        if let Err(error) = account.runtime.set_disk_roots(roots).await {
+            tracing::warn!(instance = %account.id, error = %Chain(&error), "shared folders are not fully applied");
+        }
+    }
     if current.map(|current| &current.folders) != Some(&target.folders) {
         let mut projects: Vec<Project> = target
             .folders

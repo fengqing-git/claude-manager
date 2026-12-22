@@ -1,8 +1,12 @@
-//! How far the conversations on Linux's own disk are on their way into the mounted view.
+//! How far the conversations that are not in the mounted view yet are on their way into it:
+//! those on Linux's own disk, and those in the account's own project folders that the library's
+//! take the place of.
 //!
-//! Linux moves them beside the mounted view and holds a lock meanwhile (`cm_guest::mounts`).
+//! Linux moves its own beside the mounted view and holds a lock meanwhile (`cm_guest::mounts`).
 //! From each mount on, one follower waits for that lock and then reads what the move reports, so
-//! whoever wants to know asks Linux nothing.
+//! whoever wants to know asks Linux nothing. It brings the others over next
+//! (`own_conversations`), and does so again whenever a shared folder came back while the view
+//! stayed mounted.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,12 +14,14 @@ use std::time::Duration;
 use bytes::Bytes;
 use cm_guest::mounts::{CONVERSATIONS_MIGRATION_REPORT, CONVERSATIONS_MOVE_LOCK};
 use cm_guest::{ExitStatus, RunOpts};
+use tokio::time::Instant;
 
 use crate::conversation_status::{
     ConversationMount, ConversationMove, MAX_REPORT_BYTES, MoveSummary,
 };
 use crate::error::{InstanceError, chain};
 use crate::machine::Machine;
+use crate::own_conversations;
 use crate::runtime::Inner;
 use crate::state::InstanceEvent;
 
@@ -36,8 +42,10 @@ pub(crate) struct View {
     pub mount: ConversationMount,
     /// `None` unless the view is mounted.
     pub progress: Option<ConversationMove>,
-    /// How often it was mounted, so that the follower of an earlier mount settles nothing.
+    /// How often it was mounted.
     pub mounts: u64,
+    /// How often a move into it began, so that the follower of an earlier one settles nothing.
+    moves: u64,
 }
 
 impl View {
@@ -46,6 +54,7 @@ impl View {
             mount: ConversationMount::Pending,
             progress: None,
             mounts: 0,
+            moves: 0,
         }
     }
 
@@ -58,22 +67,46 @@ impl View {
         if is_mounted != was_mounted {
             self.mounts += u64::from(is_mounted);
             self.progress = is_mounted.then_some(ConversationMove::Moving);
+            self.moves += u64::from(is_mounted);
         }
         is_mounted != was_mounted
     }
 
-    /// Whether the move that began with the `mount`-th mount goes on.
-    fn is_moving(&self, mount: u64) -> bool {
-        self.mounts == mount && self.progress == Some(ConversationMove::Moving)
+    /// Begins another move while the view stays mounted; `None` when it is not.
+    fn begin(&mut self) -> Option<u64> {
+        self.progress.as_mut().map(|progress| {
+            *progress = ConversationMove::Moving;
+            self.moves += 1;
+            self.moves
+        })
     }
 
-    /// Ends the move that began with the `mount`-th mount; whether it still went on.
-    fn settle(&mut self, mount: u64, outcome: ConversationMove) -> bool {
-        let is_moving = self.is_moving(mount);
+    /// Whether the `number`-th move goes on.
+    fn is_moving(&self, number: u64) -> bool {
+        self.moves == number && self.progress == Some(ConversationMove::Moving)
+    }
+
+    /// Ends the `number`-th move; whether it still went on.
+    fn settle(&mut self, number: u64, outcome: ConversationMove) -> bool {
+        let is_moving = self.is_moving(number);
         if is_moving {
             self.progress = Some(outcome);
         }
         is_moving
+    }
+}
+
+/// Conversations are about to come into the view: says so if it is mounted, until they have. A
+/// view that is not mounted yet says so by itself once it is.
+pub(crate) fn begin(inner: &Arc<Inner>, machine: &Arc<Machine>) {
+    let mut number = None;
+    machine.view.send_if_modified(|view| {
+        number = view.begin();
+        number.is_some()
+    });
+    if let Some(number) = number {
+        follow(inner, machine, number, false);
+        inner.emit(InstanceEvent::ConversationsChanged);
     }
 }
 
@@ -85,57 +118,65 @@ pub(crate) fn record(inner: &Arc<Inner>, machine: &Arc<Machine>, mount: Conversa
         _ => None,
     };
     let mut has_switched = false;
-    let mut new_mount = None;
+    let mut new_move = None;
     let is_new = machine.view.send_if_modified(|view| {
         if view.mount == mount {
             return false;
         }
         has_switched = view.update(mount);
         if has_switched && view.progress.is_some() {
-            new_mount = Some(view.mounts);
+            new_move = Some(view.moves);
         }
         true
     });
     if let Some(detail) = problem.filter(|_| is_new) {
         tracing::warn!(instance = %inner.spec.id, %detail, "the conversation view is not mounted");
     }
-    if let Some(mount) = new_mount {
-        follow(inner, machine, mount);
+    if let Some(number) = new_move {
+        follow(inner, machine, number, true);
     }
     if has_switched {
         inner.emit(InstanceEvent::ConversationsChanged);
     }
 }
 
-/// Waits for the end of the move that began with the `mount`-th mount.
-fn follow(inner: &Arc<Inner>, machine: &Arc<Machine>, mount: u64) {
+/// Sees the `number`-th move to its end: Linux's own, then the rest. `is_first`: it began with
+/// the mount.
+fn follow(inner: &Arc<Inner>, machine: &Arc<Machine>, number: u64, is_first: bool) {
     let inner = Arc::clone(inner);
     let machine = Arc::clone(machine);
     tokio::spawn(async move {
         let mut view = machine.view.subscribe();
-        // The view went away; mounted anew, it is followed anew.
+        // The view went away, or another move began; each is followed anew.
         let is_over = async {
-            let _ = view.wait_for(|view| !view.is_moving(mount)).await;
+            let _ = view.wait_for(|view| !view.is_moving(number)).await;
         };
-        let summary = tokio::select! {
+        let work = async {
+            // The update of the shared folders it began with has ended.
+            drop(inner.shares_lock.lock().await);
+            let switched = Instant::now();
+            let summary = report(&machine).await;
+            if is_first {
+                log(&inner, summary.as_ref());
+            }
+            let of_linux = summary.map_or(ConversationMove::Unknown, |summary| summary.outcome());
+            match own_conversations::after_switch(&inner, &machine, switched).await {
+                ConversationMove::Done => of_linux,
+                outcome => outcome,
+            }
+        };
+        let outcome = tokio::select! {
             () = machine.tasks.cancelled() => return,
             () = is_over => return,
-            summary = report(&machine) => summary,
+            outcome = work => outcome,
         };
-        settle(&inner, &machine, mount, summary.as_ref());
+        let is_settled = machine
+            .view
+            .send_if_modified(|view| view.settle(number, outcome));
+        if is_settled {
+            inner.emit(InstanceEvent::ConversationsChanged);
+        }
     });
-}
-
-fn settle(inner: &Inner, machine: &Machine, mount: u64, summary: Option<&MoveSummary>) {
-    let outcome = summary.map_or(ConversationMove::Unknown, MoveSummary::outcome);
-    let is_settled = machine
-        .view
-        .send_if_modified(|view| view.settle(mount, outcome));
-    if !is_settled {
-        return;
-    }
-    log(inner, summary);
-    inner.emit(InstanceEvent::ConversationsChanged);
 }
 
 /// What Linux reports once the move has ended; `None` when it does not say.
@@ -283,6 +324,23 @@ mod tests {
         assert!(view.is_moving(2));
         assert!(view.settle(2, ConversationMove::Done));
         assert_eq!(view.progress, Some(ConversationMove::Done));
+    }
+
+    #[test]
+    fn another_move_begins_while_the_view_stays_mounted() {
+        let mut view = View::new();
+        assert_eq!(view.begin(), None, "not mounted");
+        view.update(mounted("/library"));
+        assert!(view.settle(1, ConversationMove::Done));
+        assert_eq!(view.begin(), Some(2));
+        assert!(!view.settle(1, ConversationMove::Done));
+        // The shared folders it began with are applied meanwhile.
+        assert!(!view.update(mounted("/elsewhere")));
+        assert!(view.is_moving(2));
+        assert_eq!((view.begin(), view.mounts), (Some(3), 1));
+        assert!(!view.is_moving(2));
+        assert!(view.settle(3, ConversationMove::Unfinished));
+        assert_eq!(view.progress, Some(ConversationMove::Unfinished));
     }
 
     #[test]

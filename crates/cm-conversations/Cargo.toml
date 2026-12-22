@@ -13,6 +13,7 @@ cm-chat-proto.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(unix)'.dependencies]
@@ -24,7 +25,6 @@ winapi-util.workspace = true
 [dev-dependencies]
 pretty_assertions.workspace = true
 proptest.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

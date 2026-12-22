@@ -343,6 +343,25 @@ describe('a conversation nobody is signed in for', () => {
     expect(onUse).toHaveBeenCalledWith('cli');
   });
 
+  it('says why Claude Desktop’s API is no sign-in for it', async () => {
+    const { connection } = open('desktopApi', signedOut('cli'));
+    expect(await screen.findByRole('heading', { name: '這個帳號還沒有能用的登入' })).toBeVisible();
+    const why = '對話用不了桌面版的 API 登入，要另外登入 Claude 帳號。';
+    expect(screen.getByText(why)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'CLI 登入' })).toBeVisible();
+    act(() => connection.scenarios.engines(2, 'nobody'));
+    expect(await screen.findByRole('heading', { name: '這個帳號還沒登入 Claude' })).toBeVisible();
+    expect(screen.queryByText(why)).toBeNull();
+  });
+
+  it('opens Claude Desktop where somebody may be signed in to it already', async () => {
+    open('desktopUnsure', signedOut('desktop'), 'desktop');
+    expect(await screen.findByRole('heading', { name: '桌面版還沒有能用的登入' })).toBeVisible();
+    expect(screen.getByText(/^在桌面版的 Code 分頁開始一段對話後/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '開啟桌面版' })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^改用 CLI（.+）繼續$/ })).toBeVisible();
+  });
+
   it('leads on with Claude Desktop’s account where that works already', async () => {
     const { user, onUse } = open('desktopReady', signedOut('cli'), 'cli');
     const goOn = await screen.findByRole('button', { name: /^改用桌面版（.+）繼續$/ });

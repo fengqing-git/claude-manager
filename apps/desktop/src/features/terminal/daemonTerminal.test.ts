@@ -36,7 +36,10 @@ const terminal = {
   hasViewer: false,
 };
 
+const ENDED = { kind: 'ended', endedBy: 'exited' } as const;
+
 let tabId = '';
+const phase = () => useTerminalStore.getState().tabs[tabId]?.phase;
 
 afterEach(() => {
   forgetDaemonTerminal(tabId);
@@ -57,13 +60,28 @@ describe('the terminal pane of a tab on the daemon’s engine', () => {
     expect(reattachTerminal).toHaveBeenCalledExactlyOnceWith(tabId, TARGET, 'h1');
   });
 
-  it('gives up without watching once the host ended', async () => {
+  const ended = { event: 'chatHost.changed', data: host({ state: ENDED }) };
+
+  it.each([
+    ['ended', ended],
+    ['is gone', { event: 'chatHost.removed', data: { id: 'h1' } }],
+  ])('gives up without watching once the host %s, and the tab ends', async (_how, event) => {
     tabId = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
     holdChatHost(tabId, host(), CLIENT);
     const attached = attachWhenStarted(tabId, TARGET, 'h1');
-    const ended = host({ state: { kind: 'ended', endedBy: 'exited' } });
-    applyChatHostEvent({ event: 'chatHost.changed', data: ended } as never);
+    applyChatHostEvent(event as never);
     await attached;
     expect(reattachTerminal).not.toHaveBeenCalled();
+    expect(phase()).toBe('exited');
+  });
+
+  it('leaves a tab be that goes on in another host by then', async () => {
+    tabId = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
+    holdChatHost(tabId, host(), CLIENT);
+    const attached = attachWhenStarted(tabId, TARGET, 'h1');
+    holdChatHost(tabId, host({ id: 'h2' }), CLIENT);
+    applyChatHostEvent(ended as never);
+    await attached;
+    expect(phase()).toBe('connecting');
   });
 });

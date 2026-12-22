@@ -89,6 +89,10 @@ use crate::developer::{
     SetDeveloperAvatar, UpdateDeveloperProfile,
 };
 use crate::disk::DiskUsage;
+use crate::disk_location::{
+    CheckDiskFolder, DiskFolderCheck, DiskLocations, RelocateDisks, SetDefaultDiskLocation,
+};
+use crate::disk_move::MoveDisk;
 use crate::doctor::Check;
 use crate::engine::{
     AuthorizeEngine, ClaudeEngines, DeclineEngineOffer, EngineAuthorization,
@@ -581,6 +585,19 @@ methods! {
     /// worked; each window not read since it reset is `null`. Never starts the account.
     "instance.quota" => InstanceQuotaGet(InstanceTarget) -> InstanceQuota,
         plugin(AccountsRead, Read, "accounts.quota");
+    /// Moves a stopped account's Linux disk to another place and answers once that is checked and
+    /// the move waits its turn; `busy` while the account is up or has sessions. Its state is
+    /// `moving` until `instance.moveDisk.ended`.
+    "instance.moveDisk" => InstanceMoveDisk(MoveDisk) -> (), never;
+    /// Calls the account's move off while nothing has changed yet (`DiskMoveStage`); it then ends
+    /// with `cancelled`. Nothing happens later, or when no move is under way.
+    "instance.moveDisk.cancel" => InstanceMoveDiskCancel(InstanceTarget) -> (), never;
+    /// Goes back to where the disk was before its last move while that loses nothing
+    /// (`InstanceStatus.oldDisk`, `canGoBack`), and deletes the copy.
+    "instance.moveDisk.back" => InstanceMoveDiskBack(InstanceTarget) -> (), never;
+    /// Deletes the files the last move left where the disk was (`InstanceStatus.oldDisk`) now;
+    /// the account can't go back then.
+    "instance.moveDisk.removeOld" => InstanceMoveDiskRemoveOld(InstanceTarget) -> (), never;
     /// `~/.claude/CLAUDE.md` inside the account's Linux; `instance_not_running` unless it
     /// runs. Never starts it.
     "instructions.get" => InstructionsGet(InstanceTarget) -> ClaudeInstructions,
@@ -652,6 +669,9 @@ methods! {
     "proxy.delete" => ProxyDelete(ProxyTarget) -> (), plugin(Proxies, Write, "proxies.delete");
     /// Asks for the exit address through a saved proxy.
     "proxy.test" => ProxyTest(ProxyTarget) -> ProxyCheck, plugin(Proxies, Write, "proxies.test");
+    /// The app's own look every few minutes: as `proxy.test`, but Claude's site is asked only when
+    /// it is time to.
+    "proxy.recheck" => ProxyRecheck(ProxyTarget) -> ProxyCheck, never;
     /// Asks for the exit address through proxy settings that are not saved yet.
     "proxy.testDraft" => ProxyTestDraft(DraftProxy) -> ProxyCheck, never;
     /// Reads a share link or Xray outbound JSON without saving it.
@@ -717,6 +737,21 @@ methods! {
     /// Removes only Claude Manager's own links and `PATH` block.
     "shortcuts.uninstall" => ShortcutsUninstall(()) -> ShortcutStatus,
         plugin(Settings, Write, "shortcuts.uninstall");
+    /// Every place accounts' Linux disks are or may go, with its free space and its accounts.
+    "diskLocation.list" => DiskLocationList(()) -> DiskLocations, never;
+    /// Whether accounts' Linux disks could go in a folder; changes nothing.
+    /// `disk_location_unusable` says why not. The first look at a disk may wait for the person to
+    /// answer macOS's question about it.
+    "diskLocation.check" => DiskLocationCheck(CheckDiskFolder) -> DiskFolderCheck, never;
+    /// Looks at every place now rather than within seconds; accounts whose place is back can
+    /// start again.
+    "diskLocation.recheck" => DiskLocationRecheck(()) -> DiskLocations, never;
+    /// Has new accounts' disks go elsewhere, checked as `diskLocation.check` does and made ready;
+    /// existing accounts stay where they are.
+    "diskLocation.setDefault" => DiskLocationSetDefault(SetDefaultDiskLocation) -> DiskLocations, never;
+    /// Finds a place whose disk has another drive letter or name now; every account there can
+    /// start again. `disk_location_unusable` (`not_here`) unless the folder holds that place.
+    "diskLocation.relocate" => DiskLocationRelocate(RelocateDisks) -> DiskLocations, never;
     /// Writes an encrypted backup of the settings; never replaces a file without `overwrite`.
     "backup.create" => BackupCreate(CreateBackup) -> BackupCreated, never;
     /// Says what a backup holds, changing nothing; `backup_wrong_password` for a wrong password.

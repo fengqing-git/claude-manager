@@ -2,14 +2,15 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { goThrough } from '@/features/proxies/proxyTestKit';
 import { createMockConnection } from '@/ipc/mock';
+import { type ProxyReport, rememberReport } from '@/ipc/proxyChecks';
 import { useInstanceById } from '@/ipc/queries';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { AccountSettingsSheet } from '../AccountSettingsSheet';
 import { ConnectionSection } from './ConnectionSection';
 
-function Section() {
-  const view = useInstanceById(ids.research);
+function Section({ id = ids.research }: { id?: string }) {
+  const view = useInstanceById(id);
   return view ? <ConnectionSection view={view} /> : null;
 }
 
@@ -74,11 +75,7 @@ describe('the account’s connection settings', () => {
   it('turns following on and off with the background service, which keeps it', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const call = vi.spyOn(connection.client, 'call');
-    function Personal() {
-      const view = useInstanceById(ids.personal);
-      return view ? <ConnectionSection view={view} /> : null;
-    }
-    const { user, unmount } = renderWithProviders(<Personal />, { connection });
+    const { user, unmount } = renderWithProviders(<Section id={ids.personal} />, { connection });
     const follow = await screen.findByRole('switch', { name: '時區與語言跟隨代理伺服器' });
     expect(follow).not.toBeChecked();
     expect(screen.getByText('目前：Asia/Tokyo · 中文（台灣）')).toBeVisible();
@@ -174,6 +171,55 @@ describe('the account’s connection settings', () => {
     expect(ports).toHaveAttribute('aria-selected', 'true');
     expect(ports).toHaveFocus();
     expect(await screen.findByRole('tabpanel', { name: '服務連接埠' })).toBeInTheDocument();
+    unmount();
+  });
+});
+
+describe('a proxy that sends sites different ways', () => {
+  const SPLIT: ProxyReport = {
+    state: 'healthy',
+    exitIp: '198.51.100.138',
+    country: 'US',
+    isSplit: true,
+    latencyMs: 100,
+    checkedAt: '2026-10-15T00:00:00Z',
+    error: null,
+  };
+
+  /** The settings of an account whose proxy was found as `report` says. */
+  async function settingsWith(report: ProxyReport, id: string, proxyId: string) {
+    const { queryClient, unmount } = renderWithProviders(<Section id={id} />);
+    const follow = await screen.findByRole('switch', { name: '時區與語言跟隨代理伺服器' });
+    act(() => rememberReport(queryClient, proxyId, report));
+    await screen.findByText(/^已連線 · 198\.51\.100\.138/);
+    return { follow, unmount };
+  }
+
+  it.each([
+    ['following it', ids.research, ids.taipei, '出去，時區以 Claude 的為準'],
+    ['with a time zone of its own', ids.personal, ids.osaka, '出去'],
+  ])('shows an account %s where Claude comes out', async (_, id, proxyId, end) => {
+    const { follow, unmount } = await settingsWith(SPLIT, id, proxyId);
+    const sentence = `這個代理伺服器依網站分流：Claude 從美國${end}`;
+    expect(screen.getByText(sentence)).toBeVisible();
+    expect(follow).toHaveAccessibleDescription(expect.stringContaining(` ${sentence}`));
+    unmount();
+  });
+
+  it.each([
+    ['sends every site the same way', { ...SPLIT, isSplit: false }],
+    ['has Claude come out in a country nobody knows', { ...SPLIT, country: null }],
+  ])('has nothing to say when it %s', async (_, report) => {
+    const { unmount } = await settingsWith(report, ids.research, ids.taipei);
+    expect(screen.queryByText(/分流/)).not.toBeInTheDocument();
+    unmount();
+  });
+
+  it('shows once a test has found it', async () => {
+    const { user, unmount } = renderWithProviders(<Section id={ids.clientA} />);
+    await user.click(await screen.findByRole('button', { name: '測試連線' }));
+    const found = /^這個代理伺服器依網站分流：Claude 從新加坡出去/;
+    expect(await screen.findByText(found, undefined, { timeout: 3000 })).toBeVisible();
     unmount();
   });
 });

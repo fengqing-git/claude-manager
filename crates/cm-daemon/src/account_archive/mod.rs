@@ -20,8 +20,11 @@ mod copy_tests;
 mod desktop_keyring;
 #[cfg(test)]
 mod desktop_keyring_tests;
+#[cfg(test)]
+mod disk_location_tests;
 mod error;
 mod files;
+mod folders;
 mod format;
 #[cfg(test)]
 mod front_node_tests;
@@ -57,6 +60,8 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 use tokio_util::sync::CancellationToken;
 
 use self::error::{ArchiveError, Context, Role};
+use self::files::Source;
+use self::folders::{AccountFolders, OwnFolders};
 use self::progress::Progress;
 
 use crate::daemon::Daemon;
@@ -189,15 +194,19 @@ async fn create_stopped(
 ) -> Result<AccountArchiveCreated, ApiError> {
     let _proxy_settings = daemon.proxy_updates.read().await;
     let _barrier = daemon.instances.pause_lifecycle().await;
-    ensure_stopped(&daemon, params.instance_id)?;
+    ensure_stopped(&daemon, params.instance_id).await?;
     let update = daemon.instance_update_lock(params.instance_id);
     let _update = update.lock().await;
     let id = params.instance_id;
+    let folders = AccountFolders::find(&daemon, id)
+        .await?
+        .ok_or_else(|| ApiError::not_found("account", id))?;
+    let source = Source::of(&folders.dir);
+    let own_folders = OwnFolders::of(&daemon);
     let secrets = Arc::clone(&daemon.secrets);
     let mut manifest = configuration::export(&daemon.store, secrets, id).await?;
-    let root = daemon.paths.instance_dir(id);
     let mut manifest = {
-        let root = root.clone();
+        let root = source.root().to_owned();
         tokio::task::spawn_blocking(move || {
             avatar::pack(&mut manifest, &root);
             manifest
@@ -206,22 +215,16 @@ async fn create_stopped(
         .map_err(api)?
     };
     let cost = daemon.backup_work_factor;
-    let preparation_root = root.clone();
+    let preparation_source = source.clone();
+    let preparation_folders = own_folders.clone();
     let preparation_path = path.clone();
     let preparation_token = token.clone();
     let staging = daemon.paths.data_dir().join("account-archive-export");
     let (workspace, disk_path) = tokio::task::spawn_blocking(move || {
         files::cancelled(&preparation_token)?;
-        let parent = preparation_root
-            .parent()
-            .ok_or(ArchiveError::Invalid("missing accounts directory"))?;
-        files::directory(parent).role(Role::AccountFiles)?;
-        files::directory(&preparation_root).role(Role::AccountFiles)?;
-        require_output_path(
-            &preparation_path,
-            &std::fs::canonicalize(parent).role(Role::AccountFiles)?,
-        )?;
-        let disk = files::disk_path(&preparation_root, &preparation_token)?;
+        preparation_folders.refuse(&preparation_path)?;
+        files::directory(preparation_source.root()).role(Role::AccountFiles)?;
+        let disk = files::disk_path(&preparation_source, &preparation_token)?;
         let workspace = if disk.is_some() {
             #[cfg(windows)]
             let workspace = workspace::create(&preparation_path, &staging).role(Role::Workspace)?;
@@ -243,6 +246,9 @@ async fn create_stopped(
     .await
     .map_err(api)?
     .map_err(ApiError::from)?;
+    if disk_path.is_none() {
+        folders.check_never_started().await?;
+    }
     progress.plan(&export_stages(disk_path.is_some()));
     let copies = daemon.auth.copies();
     let gate = |email: Option<&str>| email.is_none_or(|email| !copies.is_restricted(email));
@@ -282,6 +288,10 @@ async fn create_stopped(
             token.cancel();
         }
         let original = baseline.await.map_err(api)?;
+        if exported.is_err() || original.is_err() {
+            // A disk that goes away meanwhile fails in many ways, none of which says so.
+            folders.check().await?;
+        }
         let exported = exported?;
         let original = original.map_err(ApiError::from)?;
         if exported.path != workspace.path().join("output/disk.img") {
@@ -301,22 +311,17 @@ async fn create_stopped(
     };
     // What the worker read, so an import elsewhere can refuse a seat its user may not copy.
     manifest.claude_email = claude_email;
-    let summary = tokio::task::spawn_blocking(move || {
+    let written = tokio::task::spawn_blocking(move || {
         let _workspace = workspace;
         files::cancelled(&token)?;
-        let accounts = root
-            .parent()
-            .ok_or(ArchiveError::Invalid("missing accounts directory"))?;
-        files::directory(accounts).role(Role::AccountFiles)?;
-        let accounts = std::fs::canonicalize(accounts).role(Role::AccountFiles)?;
-        require_output_path(&path, &accounts)?;
+        own_folders.refuse(&path)?;
         progress.stage(
             ArchiveStage::Scanning,
-            files::scan_size(&root, disk.as_ref()),
+            files::scan_size(&source, disk.as_ref()),
         );
-        manifest.entries = files::scan_with_disk(&root, disk.as_ref(), &token, &progress)?;
+        manifest.entries = files::scan_with_disk(&source, disk.as_ref(), &token, &progress)?;
         codec::write_with_progress(
-            &root,
+            &source,
             &path,
             &manifest,
             &params.password,
@@ -328,8 +333,11 @@ async fn create_stopped(
         Ok::<_, ArchiveError>(manifest.summary())
     })
     .await
-    .map_err(api)?
-    .map_err(|error| {
+    .map_err(api)?;
+    if written.is_err() {
+        folders.check().await?;
+    }
+    let summary = written.map_err(|error| {
         let error = ApiError::from(error);
         if error.code == ErrorCode::BackupFileExists {
             error.with_param("path", &params.path)
@@ -458,7 +466,9 @@ async fn import_with(
         operation,
         vec![ArchiveStage::Extracting, ArchiveStage::Finishing],
     );
-    tokio::spawn(async move {
+    let importing = Arc::clone(&daemon);
+    let imported = tokio::spawn(async move {
+        let daemon = importing;
         let _admission = admission;
         let _registration = registration;
         let _proxy_settings = daemon.proxy_updates.read().await;
@@ -504,7 +514,7 @@ async fn import_with(
         let network_mac = if manifest
             .entries
             .iter()
-            .any(|entry| entry.path == "vm/disk.img")
+            .any(|entry| entry.path == files::DISK)
         {
             let directory = stage.path().join("account");
             let id = manifest.instance.id;
@@ -531,7 +541,7 @@ async fn import_with(
             .hardware
             .validate()
             .map_err(|_| ArchiveError::Invalid("invalid hardware profile"))?;
-        ensure_stopped(&daemon, manifest.instance.id)?;
+        ensure_stopped(&daemon, manifest.instance.id).await?;
         // Every copy from a file is watched for as long as the account exists, whatever it
         // names (it was refused above if it names a restricted seat).
         let watch = restricted.is_some().then(|| manifest.claude_email.clone());
@@ -570,7 +580,7 @@ async fn import_with(
         daemon.events.publish(Event::InstanceChanged(Box::new(
             crate::views::instance_view(&daemon, instance.clone()).await,
         )));
-        Ok(AccountArchiveImported {
+        Ok::<_, ApiError>(AccountArchiveImported {
             id: instance.id,
             name: instance.name,
             slot: instance.slot,
@@ -578,7 +588,13 @@ async fn import_with(
         })
     })
     .await
-    .map_err(api)?
+    .map_err(api)??;
+    // Only now, when nothing above is held: a move waits for all of it.
+    let place = daemon.preferences.borrow().new_account_disk_location;
+    if place.is_some() {
+        crate::disk_move::begin(&daemon, imported.id, place).await;
+    }
+    Ok(imported)
 }
 
 fn hydrate_legacy_hardware(
@@ -607,13 +623,6 @@ fn hydrate_legacy_hardware(
     }
     manifest.legacy_hardware_missing = false;
     Ok(())
-}
-
-fn require_output_path(path: &Path, accounts: &Path) -> self::error::Result<()> {
-    self::error::require(
-        !path.starts_with(accounts),
-        "archive output must be outside all account directories",
-    )
 }
 
 /// Names the archive file in a failure that is about it, as its text needs.
@@ -689,22 +698,20 @@ fn check_path(value: &str, role: Role) -> Result<PathBuf, ApiError> {
     }
 }
 
-fn ensure_stopped(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(), ApiError> {
-    let busy = daemon.instances.get(id).is_some_and(|handle| {
-        let status = handle.status();
-        status.sessions > 0
-            || !matches!(
-                status.state,
-                InstanceState::Stopped | InstanceState::Failed { .. }
-            )
-    });
-    if busy {
-        return Err(ApiError::new(
+async fn ensure_stopped(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(), ApiError> {
+    let status = daemon.instances.status(id);
+    match status.state {
+        InstanceState::Stopped | InstanceState::Failed { .. } if status.sessions == 0 => Ok(()),
+        // Nothing runs that could be stopped.
+        InstanceState::Moving { .. } => {
+            let account = crate::resolve::instance(daemon, &id.to_string()).await?;
+            Err(crate::disk_move::in_progress(account.name.as_str()))
+        }
+        _ => Err(ApiError::new(
             ErrorCode::Busy,
             "stop this account before copying it",
-        ));
+        )),
     }
-    Ok(())
 }
 
 /// `account.archive.cancel`.

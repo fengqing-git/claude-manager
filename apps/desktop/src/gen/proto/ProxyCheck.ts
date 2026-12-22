@@ -2,7 +2,8 @@
 import type { ProxyLocation } from "./ProxyLocation";
 
 /**
- * What a proxy check found: the address the world sees, asked through the proxy.
+ * What a proxy check found: the address Claude sees, asked through the proxy, or the one other
+ * sites see while Claude's own site does not say.
  */
 export type ProxyCheck = { exitIp: string, 
 /**
@@ -12,4 +13,8 @@ country: string | null,
 /**
  * How long the whole request through the proxy took.
  */
-latencyMs: number, location: ProxyLocation | null, };
+latencyMs: number, location: ProxyLocation | null, 
+/**
+ * The proxy sends sites different ways: other sites see it in another country than Claude.
+ */
+isSplit?: boolean, };

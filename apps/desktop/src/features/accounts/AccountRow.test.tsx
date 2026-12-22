@@ -1,8 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
+import type { InstanceView } from '@/ipc/types';
+import { idleAccount } from '@/test/disks';
+import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { AccountRow } from './AccountRow';
+import { T7, unplugged } from './disk/missingDiskTestKit';
 
 async function work(isEnded: boolean) {
   const connection = createMockConnection({ live: false, latency: 0 });
@@ -111,6 +115,67 @@ describe('an account signed in as two people', () => {
     const { unmount } = await row('same');
     expect(await screen.findByText('hello@example.net')).toBeVisible();
     expect(screen.queryByText(/^桌面版：/)).toBeNull();
+    unmount();
+  });
+});
+
+describe('an account whose disk is missing', () => {
+  it('says so once, in place of its state, and can neither start nor open anything', async () => {
+    const view = unplugged();
+    const params = { reason: 'not_connected', path: T7 };
+    const failed = {
+      ...view,
+      status: {
+        ...view.status,
+        state: { kind: 'failed', error: { code: 'disk_missing', message: 'missing', params } },
+      },
+    } satisfies InstanceView;
+    const { unmount } = renderWithProviders(<AccountRow view={failed} />);
+    expect(
+      await screen.findByRole('link', { name: 'Research，claude4，磁碟未連接' }),
+    ).toBeVisible();
+    expect(screen.getByText(/^自 .+ 起$/)).toBeVisible();
+    expect(screen.getAllByText('磁碟「T7」未連接')).toHaveLength(1);
+    for (const name of ['啟動', '開啟 Research 的 Chrome', '開啟 Research 的桌面版']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    unmount();
+  });
+});
+
+describe('an account whose sandbox is being moved', () => {
+  it('says so, and leaves nothing to press that needs the sandbox', async () => {
+    const work = sampleInstance('work');
+    const view = {
+      ...work,
+      status: {
+        ...work.status,
+        state: { kind: 'moving', to: T7, stage: 'waiting', stages: ['waiting', 'copying'] },
+      },
+    } satisfies InstanceView;
+    const { user, unmount } = renderWithProviders(<AccountRow view={view} />);
+    expect(await screen.findByRole('link', { name: 'Work，claude1，正在搬移' })).toBeVisible();
+    expect(screen.getByText('排隊中')).toBeVisible();
+    for (const name of ['啟動', '開啟 Work 的 Chrome', '開啟 Work 的桌面版']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    await user.click(screen.getByRole('button', { name: 'Work 的動作' }));
+    for (const name of [/^啟動/, /^重新啟動/, /^停止/, /刪除/]) {
+      expect(await screen.findByRole('menuitem', { name })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    }
+    unmount();
+  });
+
+  it('leads from the row to how far it is', async () => {
+    const view = idleAccount('work');
+    view.status.state = { kind: 'moving', to: T7, stage: 'copying', stages: ['copying'] };
+    const { user, unmount } = renderWithProviders(<AccountRow view={view} />);
+    expect(await screen.findByText(`正在搬到 ${T7}`)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '檢視進度' }));
+    expect(await screen.findByRole('dialog', { name: '搬移「Work」的沙箱' })).toBeVisible();
     unmount();
   });
 });

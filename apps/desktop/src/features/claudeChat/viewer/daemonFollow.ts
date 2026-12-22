@@ -10,13 +10,14 @@ import { holdOwnSession } from '../ownSession';
 import { rememberSessionEffort } from '../prefs/sessionEffort';
 import type { RewindPoint } from '../rewind/rewindActions';
 import { askSessionTitle } from '../sessionTitle';
+import { isFinished } from '../tasks/taskModel';
 import { isRecord } from '../wireValues';
 import { noteLaunchTookMessage } from '../worktree/worktreeLaunch';
 import { followHello, followSession } from '../worktree/worktreeSession';
 import { linkOf } from './daemonLink';
 import { withView } from './daemonState';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
-import { activateView, setViewRewind, showViewPane } from './viewState';
+import { activateView, revealViewTasks, setViewRewind, showViewPane } from './viewState';
 
 export type AddedItem = { kind: 'user'; text: string } | { kind: 'turnEnd' };
 
@@ -107,4 +108,10 @@ export function followDesktop(tabId: string, was: ChatDesktop | null, now: ChatD
   const cwd = isRecord(now) && typeof now.sessionCwd === 'string' ? now.sessionCwd : null;
   const wasCwd = isRecord(was) && typeof was.sessionCwd === 'string' ? was.sessionCwd : null;
   if (cwd !== null && cwd !== wasCwd) followSession(tabId, { kind: 'cwd', cwd });
+  // Asked to go on, a subagent runs under the id it had: one cleared from the panel is back in it.
+  const back = (useChatStore.getState().chats[tabId]?.tasks ?? [])
+    .filter((task) => task.isCleared && !isFinished(task))
+    .map((task) => task.id);
+  if (back.length === 0) return;
+  changeDaemonChat(tabId, (state) => withView(state, (view) => revealViewTasks(view, back)));
 }

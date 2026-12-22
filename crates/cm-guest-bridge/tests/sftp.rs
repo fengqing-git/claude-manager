@@ -47,6 +47,51 @@ async fn real_files_are_live_and_handles_are_revoked_on_policy_change() {
         b"changed by host"
     );
 }
+/// Linux mounts the shares while it boots, before anybody knows whose disk it runs from.
+#[tokio::test]
+async fn closed_roots_show_and_change_nothing_until_they_are_opened() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().canonicalize().unwrap();
+    std::fs::write(path.join("file"), b"shared").unwrap();
+    let share = |key: &str| SharedDirectory {
+        key: key.into(),
+        path: path.clone(),
+        read_only: false,
+        conversations: None,
+    };
+    let roots = Arc::new(SharedRoots::closed(Vec::new()));
+    roots.replace(vec![share("p")]).unwrap();
+    let mut client = Client::new(roots.clone()).await;
+    assert_eq!(client.on_path(17, "/").await, 0, "the mount itself works");
+    for _ in 0..2 {
+        assert_eq!(client.list("/").await, Ok(Vec::new()));
+        assert_eq!(client.list("/p").await, Err(2));
+        assert_eq!(client.on_path(17, "/p").await, 2);
+        assert_eq!(client.on_path(17, "/p/file").await, 2);
+        assert_eq!(client.try_open("/p/file", 1).await, 2);
+        assert_eq!(client.try_open("/p/new", 2 | 8).await, 2);
+        assert_eq!(client.mkdir("/p/folder").await, 2);
+        assert_eq!(client.rename("/p/file", "/p/gone").await, 2);
+        assert_eq!(client.on_path(13, "/p/file").await, 2);
+        // A change of the shares opens nothing.
+        roots.replace(vec![share("p"), share("q")]).unwrap();
+    }
+    assert_eq!(std::fs::read(path.join("file")).unwrap(), b"shared");
+    assert_eq!(std::fs::read_dir(&path).unwrap().count(), 1);
+
+    let early = client.call(11, fields(&[b"/"])).await;
+    assert_eq!(early[0], 102);
+    roots.open();
+    assert_eq!(client.list("/").await.unwrap(), ["p", "q"]);
+    let handle = client.open("/p/file", 1).await;
+    assert_eq!(&client.read(&handle).await[9..], b"shared");
+    let early = client.call(12, fields(&[&early[9..]])).await;
+    assert_eq!(status(&early), 3, "a listing from before is out of date");
+    roots.open();
+    assert_eq!(&client.read(&handle).await[9..], b"shared");
+    roots.replace(vec![share("p")]).unwrap();
+    assert_eq!(client.list("/").await.unwrap(), ["p"], "open for good");
+}
 #[tokio::test]
 async fn atomic_replacement_and_path_traversal_use_only_the_selected_root() {
     let (_temp, path, roots) = setup();

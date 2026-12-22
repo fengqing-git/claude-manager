@@ -150,6 +150,7 @@ export function proxyHandlers(runtime: MockRuntime) {
       behavior: {
         exitIp: exit.exitIp,
         country: exit.country ?? 'JP',
+        isSplit: exit.isSplit,
         latencyMs: exit.latencyMs,
         reachable: !isUnreachableHost(server.host),
       },
@@ -294,6 +295,7 @@ export function proxyHandlers(runtime: MockRuntime) {
     'proxy.update': update,
     'proxy.delete': remove,
     'proxy.test': test,
+    'proxy.recheck': test,
     'proxy.testDraft': testDraft,
     'proxy.parseLink': parseLink,
   };

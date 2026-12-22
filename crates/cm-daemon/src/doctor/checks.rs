@@ -65,10 +65,18 @@ pub(super) fn data_dir(paths: &[PrivatePath], me: u32, home: &Path) -> Check {
 }
 
 pub(super) fn disk_space(available: io::Result<u64>) -> Check {
-    let check = |status, outcome| Check::new(CheckId::DiskSpace, status, outcome);
-    let Ok(available) = available else {
-        return check(CheckStatus::Warning, CheckOutcome::Unknown);
-    };
+    match available {
+        Ok(available) => free_space(CheckId::DiskSpace, available),
+        Err(_) => Check::new(
+            CheckId::DiskSpace,
+            CheckStatus::Warning,
+            CheckOutcome::Unknown,
+        ),
+    }
+}
+
+/// How much room is left on a disk that accounts' disks are on.
+pub(super) fn free_space(id: CheckId, available: u64) -> Check {
     let (status, outcome) = if available < CRITICAL_FREE {
         (CheckStatus::Error, CheckOutcome::Critical)
     } else if available < LOW_FREE {
@@ -76,17 +84,22 @@ pub(super) fn disk_space(available: io::Result<u64>) -> Check {
     } else {
         (CheckStatus::Ok, CheckOutcome::Ok)
     };
-    check(status, outcome).with_param("free", available / GIB)
+    Check::new(id, status, outcome).with_param("free", available / GIB)
 }
 
-/// Whether FileVault protects the data volume; only ever a warning.
+/// Whether FileVault protects the data volume.
 pub(super) fn filevault(enabled: Option<bool>) -> Check {
+    encryption(CheckId::Filevault, enabled)
+}
+
+/// Whether a disk that accounts' disks are on is encrypted; only ever a warning.
+pub(super) fn encryption(id: CheckId, enabled: Option<bool>) -> Check {
     let (status, outcome) = match enabled {
         Some(true) => (CheckStatus::Ok, CheckOutcome::Ok),
         Some(false) => (CheckStatus::Warning, CheckOutcome::Off),
         None => (CheckStatus::Info, CheckOutcome::Unknown),
     };
-    Check::new(CheckId::Filevault, status, outcome)
+    Check::new(id, status, outcome)
 }
 
 pub(super) fn virtualization(hypervisor: &HypervisorStatus) -> Check {

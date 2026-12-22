@@ -139,6 +139,7 @@ impl ChatService {
     ) -> Result<TakenUp, ApiError> {
         let asked = lowered(&request.chat);
         let session = asked.session.clone();
+        let ahead = self.ahead(&asked, self.held_elsewhere(&asked)).await;
         let starts = self.starts.lock().await;
         self.refuse_what_goes_to_desktop(&session)?;
         let ended = match self.find(&self.resolve(&asked)) {
@@ -153,7 +154,11 @@ impl ChatService {
             Found::Ended { .. } | Found::Closed => None,
         };
         if self.surroundings.hosts.app_runs_claude(&session)
-            || self.held_elsewhere(&asked).await.is_some()
+            || self.held_as_known(&session).is_some()
+            || self
+                .still(ahead, self.held_elsewhere(&asked))
+                .await
+                .is_some()
         {
             return Err(super::service::in_use());
         }

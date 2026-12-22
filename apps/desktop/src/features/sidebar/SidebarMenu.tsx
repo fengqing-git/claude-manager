@@ -2,10 +2,12 @@ import {
   ArrowDown,
   ArrowDownUp,
   ArrowUp,
+  CircleStop,
   Copy,
   CopyPlus,
   FolderOpen,
   Hash,
+  ListVideo,
   ListX,
   MessageSquarePlus,
   PencilLine,
@@ -26,10 +28,7 @@ import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { hostPath } from '@/features/claudeChat/fileLinks';
 import { endedSession } from '@/features/claudeChat/ownSession';
-import {
-  requestCloseOtherTabs,
-  requestCloseTab,
-} from '@/features/claudeChat/worktree/worktreeClose';
+import { requestCloseTab, requestCloseTabs } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { useContinueInDesktop } from '@/features/continueInDesktop/useContinueInDesktop';
 import { useLabelChanges } from '@/features/terminal/conversationLabels';
@@ -43,7 +42,12 @@ import { isWindows } from '@/lib/platform';
 import { ContextMenu } from '@/ui/ContextMenu';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
 import { showToast } from '@/ui/Toast';
+import { BulkDialogs } from './projectBulk/BulkDialogs';
+import { BulkStrip } from './projectBulk/BulkStrip';
+import { useBulkMenu } from './projectBulk/useBulkMenu';
+import { type ProjectBulk, useProjectBulk } from './projectBulk/useProjectBulk';
 import type { MenuPoint } from './RowParts';
+import type { RowTitle } from './rowTitles';
 import {
   type ConversationAction,
   conversationGroups,
@@ -75,6 +79,8 @@ export interface SidebarMenuProps {
   request: MenuRequest | null;
   /** The menu's name: the row's title. */
   name: string;
+  /** Every row's title, by its key. */
+  titles: ReadonlyMap<string, RowTitle>;
   active: string | null;
   opener: SidebarOpen;
   isArranged: boolean;
@@ -106,6 +112,9 @@ const ROW_ICONS: Record<ConversationAction, ReactNode> = {
 const PROJECT_ICONS: Record<ProjectAction, ReactNode> = {
   newConversation: <MessageSquarePlus />,
   newShell: <SquareTerminal />,
+  openAll: <ListVideo />,
+  stopOpening: <CircleStop />,
+  closeAll: <ListX />,
   reveal: <FolderOpen />,
   copyPath: <Copy />,
   moveUp: <ArrowUp />,
@@ -113,16 +122,35 @@ const PROJECT_ICONS: Record<ProjectAction, ReactNode> = {
   resetOrder: <ArrowDownUp />,
 };
 
-/** A sidebar row's menu, at the pointer or under the row. */
-export function SidebarMenu({ request, onClose, name, ...props }: SidebarMenuProps) {
+/**
+ * A sidebar row's menu, at the pointer or under the row, and what opening or closing many at once
+ * asks and shows on the way.
+ */
+export function SidebarMenu({ request, onClose, name, titles, ...props }: SidebarMenuProps) {
+  const { t } = useTranslation();
+  const bulk = useProjectBulk(props.view, props.tree, titles);
   return (
-    <ContextMenu state={{ position: request, close: onClose }} aria-label={name}>
-      {request?.kind === 'row' ? (
-        <RowItems {...props} name={name} node={request.node} isPlugins={request.isPlugins} />
-      ) : request?.kind === 'project' ? (
-        <ProjectItems {...props} project={request.project} />
-      ) : null}
-    </ContextMenu>
+    <>
+      <ContextMenu state={{ position: request, close: onClose }} aria-label={name}>
+        {request?.kind === 'row' ? (
+          <RowItems
+            {...props}
+            name={name}
+            node={request.node}
+            isPlugins={request.isPlugins}
+            bulk={bulk}
+          />
+        ) : request?.kind === 'project' ? (
+          <ProjectItems {...props} project={request.project} bulk={bulk} />
+        ) : null}
+      </ContextMenu>
+      <BulkStrip run={bulk.run} onStop={bulk.stop} />
+      <BulkDialogs
+        view={props.view}
+        bulk={bulk}
+        titleOf={(key) => titles.get(key)?.title ?? t('sidebar.newConversation')}
+      />
+    </>
   );
 }
 
@@ -136,14 +164,16 @@ function RowItems({
   tree,
   node,
   isPlugins,
+  bulk,
   active,
   opener,
   name,
   onRename,
   onDelete,
-}: Omit<SidebarMenuProps, 'request' | 'onClose'> & {
+}: Omit<SidebarMenuProps, 'request' | 'onClose' | 'titles'> & {
   node: ConversationNode | ShellNode;
   isPlugins: boolean;
+  bulk: ProjectBulk;
 }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -181,7 +211,8 @@ function RowItems({
     isPinned: tree.pinned.some((pinned) => pinned.key === node.key),
     tab: tab === null ? null : tab.phase === 'exited' || tab.phase === 'failed' ? 'ended' : 'live',
     hasOpenSubSessions: openUnder.length > 0,
-    tabCount,
+    // Its sub-sessions stay with it.
+    tabCount: tabCount - openUnder.length,
     isAccountRunning: view.status.state.kind === 'running',
     isLinuxOnly: node.kind === 'conversation' && node.isLinuxOnly,
     desktop: canGoAtAll ? (cantGo === undefined ? 'ready' : 'blocked') : 'none',
@@ -215,10 +246,10 @@ function RowItems({
     close: () => tab && requestCloseTab(tab.id),
     closeWithSubSessions: () => {
       // The deepest first: none of them is moved up a level only to be closed.
-      for (const sub of [...openUnder].reverse()) requestCloseTab(sub.id);
-      if (tab) requestCloseTab(tab.id);
+      const under = openUnder.map((sub) => sub.id).reverse();
+      requestCloseTabs(tab ? [...under, tab.id] : under);
     },
-    closeOthers: () => tab && requestCloseOtherTabs(tab.slot, tab.id),
+    closeOthers: () => tab && bulk.closeOthers(tab.id),
     delete: () => onDelete(node.key),
   };
   const words: Record<ConversationAction, string> = {
@@ -239,6 +270,8 @@ function RowItems({
   };
   /** Why an action is greyed out, where its name does not say so. */
   const reasons: Partial<Record<ConversationAction, string>> = {
+    rename: t('tabs.menu.needsStart'),
+    pin: t('tabs.menu.needsStart'),
     continueInDesktop: cantGo,
     delete: t('tabs.menu.needsRunning'),
   };
@@ -270,28 +303,38 @@ function ProjectItems({
   view,
   tree,
   project,
+  bulk,
   isArranged,
   isSearching,
   onMoveProject,
   onResetOrder,
-}: Omit<SidebarMenuProps, 'request' | 'onClose' | 'name'> & { project: ProjectGroup }) {
+}: Omit<SidebarMenuProps, 'request' | 'onClose' | 'name' | 'titles'> & {
+  project: ProjectGroup;
+  bulk: ProjectBulk;
+}) {
   const { t } = useTranslation();
   const host = useHost();
   const failed = useFailed();
   const sides = useBothSides(view);
   const { slot } = view.instance;
   const position = tree.projects.findIndex((other) => other.key === project.key);
+  const all = useBulkMenu(project, bulk);
   const groups = projectGroups({
+    ...all.facts,
     isLinuxOnly: project.isLinuxOnly,
     position,
     total: tree.projects.length,
     isArranged,
     isSearching,
   });
+  const { openAll, stopOpening, closeAll } = all.items;
   const run: Record<ProjectAction, () => void> = {
     newConversation: () =>
       sides.beforeTab(() => openTerminalTab(slot, 'claude', project.path, { chat: true })),
     newShell: () => sides.beforeTab(() => openTerminalTab(slot, 'shell', project.path)),
+    openAll: openAll.run,
+    stopOpening: stopOpening.run,
+    closeAll: closeAll.run,
     reveal: () => void host.revealInFinder(project.path).catch(failed),
     copyPath: () =>
       void host
@@ -304,6 +347,9 @@ function ProjectItems({
   const words: Record<ProjectAction, string> = {
     newConversation: t('sidebar.project.new'),
     newShell: t('sidebar.project.newShell'),
+    openAll: openAll.name,
+    stopOpening: stopOpening.name,
+    closeAll: closeAll.name,
     reveal: t(isWindows() ? 'common.windows.showInFinder' : 'common.showInFinder'),
     copyPath: t('tabs.menu.copyPath'),
     moveUp: t('sidebar.project.moveUp'),
@@ -317,19 +363,25 @@ function ProjectItems({
   return groups.map((group, index) => (
     <Fragment key={group[0]?.action}>
       {index > 0 && <MenuSeparator />}
-      {group.map(({ action, isDisabled }) => (
-        <MenuItem
-          key={action}
-          id={action}
-          icon={PROJECT_ICONS[action]}
-          isDisabled={isDisabled}
-          textValue={words[action]}
-          shortcut={keys[action]}
-          onAction={run[action]}
-        >
-          {words[action]}
-        </MenuItem>
-      ))}
+      {group.map(({ action, isDisabled }) => {
+        const about = action in all.items ? all.items[action as keyof typeof all.items] : null;
+        return (
+          <MenuItem
+            key={action}
+            id={action}
+            icon={PROJECT_ICONS[action]}
+            isDisabled={isDisabled}
+            textValue={words[action]}
+            aria-label={isDisabled ? undefined : about?.label}
+            shortcut={keys[action]}
+            trailing={isDisabled ? undefined : about?.figure}
+            detail={isDisabled ? about?.reason : undefined}
+            onAction={run[action]}
+          >
+            {words[action]}
+          </MenuItem>
+        );
+      })}
     </Fragment>
   ));
 }

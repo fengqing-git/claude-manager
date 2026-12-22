@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use cm_chat_proto::{AttentionReason, ChatNeed};
+use cm_chat_proto::{AttentionReason, ChatNeed, SubSessionRefusal};
 use cm_proto::{DeskNoticeBody, DeskNoticeGroup, DeskNotices};
 use tokio::sync::broadcast;
 
@@ -149,7 +149,7 @@ fn asking(session: &str, cards: &[&str]) -> Glance {
 /// `card` was answered, and Claude goes on.
 fn answered(session: &str, card: &str) -> Glance {
     let mut glance = replying(session);
-    glance.answered.insert(card.to_owned());
+    glance.answered.insert(card.to_owned(), None);
     glance
 }
 
@@ -194,6 +194,35 @@ async fn answered_within_five_seconds_it_never_shows() {
     assert_eq!(kit.watched.told(), []);
 }
 
+/// A yes to a sub-session is answered once that started or was refused: whoever said it hears
+/// which.
+#[tokio::test(start_paused = true)]
+async fn a_sub_session_that_did_not_start_goes_with_the_reason() {
+    let kit = Kit::start(vec![asking("s", &["c1", "c2"])]);
+    kit.after(FIVE + SECOND).await;
+    let mut both = replying("s");
+    both.answered = HashMap::from([
+        ("c1".to_owned(), Some(SubSessionRefusal::Limit)),
+        ("c2".to_owned(), None),
+    ]);
+    kit.is(both);
+    let list = kit.now().await;
+    assert!(list.notices.is_empty());
+    let left: Vec<_> = list
+        .left
+        .iter()
+        .map(|left| (left.id.as_str(), left.why, left.refusal))
+        .collect();
+    let why = DeskNoticeEnd::Answered;
+    assert_eq!(
+        left,
+        [
+            ("card:s:c1", why, Some(SubSessionRefusal::Limit)),
+            ("card:s:c2", why, None),
+        ]
+    );
+}
+
 /// The list tells of one card's answer only when the conversation's state changes with it.
 #[tokio::test(start_paused = true)]
 async fn one_card_of_two_goes_as_soon_as_it_is_answered() {
@@ -203,7 +232,7 @@ async fn one_card_of_two_goes_as_soon_as_it_is_answered() {
         ["card:s:c1", "card:s:c2"]
     );
     let mut left = asking("s", &["c2"]);
-    left.answered.insert("c1".to_owned());
+    left.answered.insert("c1".to_owned(), None);
     kit.source.put(left);
     kit.cards.send(chat("s")).unwrap();
     let list = kit.now().await;

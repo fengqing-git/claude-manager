@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use cm_vmhelper::protocol::{ConfigureRequest, PROTOCOL_VERSION};
 
 use super::MacAssets;
+use super::folder_looks::FolderLooks;
 use super::share_config::share_configs;
 use crate::error::VmError;
 use crate::sparse;
-use crate::spec::VmSpec;
+use crate::spec::{ShareSet, VmSpec};
 
 pub(crate) const SHARE_TAG: &str = "cm";
 pub(crate) const SHARE_ROOT: &str = "/mnt/cm";
@@ -121,10 +122,11 @@ fn rotate_if_large(path: &Path) -> Result<(), VmError> {
     Ok(())
 }
 
-pub(crate) fn configure_request(
+pub(crate) async fn configure_request(
     spec: &VmSpec,
     files: &VmFiles,
     assets: &MacAssets,
+    looks: &FolderLooks,
 ) -> Result<ConfigureRequest, VmError> {
     let id_is_valid = !spec.id.is_empty()
         && spec.id.len() <= MAX_ID_LEN
@@ -166,7 +168,7 @@ pub(crate) fn configure_request(
         lock_path: absolute_utf8(&files.lock)?,
         owner_uid: spec.guest_owner.uid,
         owner_gid: spec.guest_owner.gid,
-        shares: share_configs(&spec.shares)?,
+        shares: share_configs(&spec.shares, &ShareSet::default(), looks).await?,
         smbios: match &spec.hardware {
             Some(profile) => crate::qemu::smbios::values(profile)?,
             None => Vec::new(),
@@ -205,8 +207,11 @@ pub(super) fn absolute_utf8(path: &Path) -> Result<String, VmError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use std::time::Duration;
+
+    use super::super::folder_looks::tests::FakeDisk;
     use super::*;
-    use crate::spec::{GuestOwner, MacAddress, NicSpec, ShareSet};
+    use crate::spec::{GuestOwner, MacAddress, NicSpec, ShareKey, SharedDir};
 
     fn assets() -> MacAssets {
         MacAssets {
@@ -238,45 +243,63 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_request_carries_absolute_paths_and_the_owner() {
+    async fn request(spec: &VmSpec) -> Result<ConfigureRequest, VmError> {
+        let files = VmFiles::new(&spec.state_dir);
+        configure_request(spec, &files, &assets(), &FolderLooks::default()).await
+    }
+
+    #[tokio::test]
+    async fn the_request_carries_absolute_paths_and_the_owner() {
         let directory = tempfile::tempdir().unwrap();
         let spec = spec(directory.path(), ShareSet::default());
-        let files = VmFiles::new(&spec.state_dir);
-        let request = configure_request(&spec, &files, &assets()).unwrap();
+        let request = request(&spec).await.unwrap();
         assert_eq!(request.protocol, PROTOCOL_VERSION);
         assert_eq!(request.owner_uid, 501);
         assert_eq!(request.owner_gid, 20);
         assert!(request.uefi_vars.ends_with("uefi-vars.fd"));
     }
 
-    #[test]
-    fn the_request_carries_the_hidden_folders() {
+    #[tokio::test]
+    async fn the_request_carries_the_hidden_folders() {
         let directory = tempfile::tempdir().unwrap();
         let mut spec = spec(directory.path(), ShareSet::default());
-        let files = VmFiles::new(&spec.state_dir);
         spec.hidden = vec!["/Users/a/Library/Application Support/app".into()];
-        let request = configure_request(&spec, &files, &assets()).unwrap();
-        assert_eq!(request.hidden, ["/Users/a/Library/Application Support/app"]);
+        let hidden = request(&spec).await.unwrap().hidden;
+        assert_eq!(hidden, ["/Users/a/Library/Application Support/app"]);
         spec.hidden = vec!["relative".into()];
-        assert!(configure_request(&spec, &files, &assets()).is_err());
+        assert!(request(&spec).await.is_err());
     }
 
-    #[test]
-    fn the_request_carries_at_most_twenty_disk_serial_characters() {
+    #[tokio::test]
+    async fn a_shared_folder_that_does_not_answer_fails_the_request() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut spec = spec(directory.path(), ShareSet::default());
+        let folder = SharedDir::folder("/silent".into(), false);
+        spec.shares.0.insert(ShareKey::new("p-1").unwrap(), folder);
+        let files = VmFiles::new(&spec.state_dir);
+        let (_disk, looks) = FakeDisk::new(&["/silent"], Duration::from_millis(50));
+        let refused = configure_request(&spec, &files, &assets(), &looks).await;
+        assert!(matches!(
+            refused,
+            Err(VmError::Io { source, .. }) if source.kind() == io::ErrorKind::TimedOut
+        ));
+    }
+
+    #[tokio::test]
+    async fn the_request_carries_at_most_twenty_disk_serial_characters() {
         let directory = tempfile::tempdir().unwrap();
         let mut spec = spec(directory.path(), ShareSet::default());
         let mut hardware = cm_model::HardwareProfile::default();
         hardware.disks[0].serial = "0123456789ABCDEFGHIJKLMNOP".into();
         spec.hardware = Some(hardware);
 
-        let request = configure_request(&spec, &VmFiles::new(&spec.state_dir), &assets()).unwrap();
+        let request = request(&spec).await.unwrap();
 
         assert_eq!(request.disk_serial.as_deref(), Some("0123456789ABCDEFGHIJ"));
     }
 
-    #[test]
-    fn a_new_profile_carries_its_persistent_presentation_and_nvme_identity() {
+    #[tokio::test]
+    async fn a_new_profile_carries_its_persistent_presentation_and_nvme_identity() {
         let directory = tempfile::tempdir().unwrap();
         let mut spec = spec(directory.path(), ShareSet::default());
         let mut hardware = cm_model::HardwareProfile::generate_new(
@@ -291,7 +314,7 @@ mod tests {
         hardware.disks[0].firmware = "F".repeat(8);
         spec.hardware = Some(hardware.clone());
 
-        let request = configure_request(&spec, &VmFiles::new(&spec.state_dir), &assets()).unwrap();
+        let request = request(&spec).await.unwrap();
 
         assert_eq!(request.presentation, hardware.presentation);
         assert_eq!(request.disk_serial.as_deref(), Some("0123456789ABCDEFGHIJ"));
@@ -302,19 +325,18 @@ mod tests {
         assert_eq!(identity.wwn, hardware.disks[0].wwn);
     }
 
-    #[test]
-    fn rejects_a_bad_id_mtu_and_nic_count() {
+    #[tokio::test]
+    async fn rejects_a_bad_id_mtu_and_nic_count() {
         let directory = tempfile::tempdir().unwrap();
-        let files = VmFiles::new(directory.path());
         let mut bad = spec(directory.path(), ShareSet::default());
         bad.id = "a/b".into();
-        assert!(configure_request(&bad, &files, &assets()).is_err());
+        assert!(request(&bad).await.is_err());
         let mut bad = spec(directory.path(), ShareSet::default());
         bad.nics[0].mtu = 9000;
-        assert!(configure_request(&bad, &files, &assets()).is_err());
+        assert!(request(&bad).await.is_err());
         let mut bad = spec(directory.path(), ShareSet::default());
         bad.nics.clear();
-        assert!(configure_request(&bad, &files, &assets()).is_err());
+        assert!(request(&bad).await.is_err());
     }
 
     #[test]

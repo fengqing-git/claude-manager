@@ -51,6 +51,7 @@ async function setup() {
       answer: vi.fn(async () => {}),
     },
     endSession: async () => {},
+    sound: { attach: async () => {}, report: async () => {}, mute: async () => {} },
   };
   // The sheet stands in as one text field, the way the picker's own fields take keys.
   const sheet = document.createElement('input');
@@ -177,7 +178,9 @@ describe('a window with the folder picker open', () => {
     // Keys go to Linux at once, while the sheet still fades.
     key('keydown', 'KeyC');
     await flush();
-    expect(events(calls)).toEqual([{ type: 'key', code: 46, pressed: true }]);
+    expect(events(calls)).toEqual([
+      { type: 'key', code: 46, pressed: true, time: expect.any(Number) },
+    ]);
     expect(document.activeElement).not.toBe(canvas);
     sheetGone();
     expect(document.activeElement).toBe(canvas);

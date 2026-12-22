@@ -2,6 +2,7 @@
 
 use super::super::super::Picture;
 use super::*;
+use crate::chat_host::{NOT_MOUNTED, fixture};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
 
@@ -366,6 +367,20 @@ async fn a_conversation_code_mode_keeps_from_resuming_starts_the_other_way_from_
     let (run, conversation) = opening(&member, fresh("Do it")).await;
     assert_eq!(code_mode(&conversation).as_deref(), Some("0"));
     drop(run);
+}
+
+/// Its Claude Code would go on from an old copy: the task says what it waits for.
+#[tokio::test]
+async fn a_conversation_that_is_not_started_before_it_is_mounted_says_so() {
+    let member = Member::new();
+    let (run, conversation) = opening(&member, resume(None)).await;
+    let live = member.world.chat.lives().remove(0);
+    let code = cm_proto::ErrorCode::ConversationsNotMounted;
+    fixture::fail_terminal(&live.host, ApiError::new(code, NOT_MOUNTED));
+    conversation.ended();
+    let (end, _) = run.ended().await;
+    let detail = NOT_MOUNTED.into();
+    assert_eq!(end, End::CannotStart { detail });
 }
 
 /// Else a list would show it once the daemon starts again.

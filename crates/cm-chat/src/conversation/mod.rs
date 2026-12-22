@@ -191,7 +191,9 @@ impl Conversation {
             is_cleared: false,
             alias: None,
             request_prefix: request_prefix(&config.request_prefix),
-            launched_mode: config.mode,
+            launched_mode: config
+                .mode
+                .unwrap_or(cm_chat_proto::PermissionModeId::Default),
             launched_model: config.model,
             launched_effort: config.effort,
             has_past: config.is_resumed,

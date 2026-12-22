@@ -14,6 +14,7 @@ import type { CardSetting } from './inbox/cardSetting';
 import { InboxCard } from './inbox/InboxCard';
 import styles from './NeedsYouTray.module.css';
 import { RailTaskRow } from './RailTaskRow';
+import { useTrayRequest } from './revealTray';
 
 /**
  * 「等你決定」: everything of the project that waits for the person, pinned above the groups so
@@ -35,6 +36,7 @@ export function NeedsYouTray({
   const edges = useScrollEdges('y');
   const name = t('crewRail.groups.you');
   const tray = useRef<HTMLElement>(null);
+  useTrayRequest(tray, entries.length > 0);
   const picked = entries.map((entry) => ({ entry, task: pickableOf(entry) }));
   const rows = picked.flatMap(({ task }) => (task ? [task.id] : []));
   const approvals = picked.flatMap(({ entry, task }) =>

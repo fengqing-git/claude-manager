@@ -82,6 +82,20 @@ error_codes! {
     /// instead of going on with an earlier one.
     TimezoneNotSet = "timezone_not_set",
     NotEnoughDisk = "not_enough_disk",
+    /// The place of the account's Linux disk (`path`) can't be reached (`reason`: a
+    /// `DiskMissingCause` in snake case, such as `not_connected`), so `account` can't start.
+    DiskMissing = "disk_missing",
+    /// Accounts' Linux disks can't go in a folder (`path`; `reason`, and what goes with some of
+    /// them, are in `docs/protocol.md`).
+    DiskLocationUnusable = "disk_location_unusable",
+    /// Moving the Linux disk of `account` to `path` stopped, and it is still where it was
+    /// (`reason`: `mismatch` when the copy differs from the original, `target_lost` when the disk
+    /// it goes to went away, `target_full` when that filled up, `copy` when reading or writing
+    /// failed otherwise, with `detail`).
+    DiskMoveFailed = "disk_move_failed",
+    /// The Linux disk of `account` is on its way to another place, or waits for its turn; what
+    /// needs the disk to stay waits until that is done.
+    DiskMoveInProgress = "disk_move_in_progress",
     InstanceNotRunning = "instance_not_running",
     ClaudeNotInstalled = "claude_not_installed",
     /// The account is held to a Claude Code version (`version`) that has not been released, so
@@ -325,6 +339,9 @@ error_codes! {
     /// As many of the person's conversations run at once as may (`limit`); ended ones do not
     /// count. Closing the tab of a running one ends it and makes room.
     ChatLimitReached = "chat_limit_reached",
+    /// This computer's folder of conversations is not mounted in the account's Linux, whose own
+    /// copy of the conversation to go on with may be an old one: nothing was started.
+    ConversationsNotMounted = "conversations_not_mounted",
 }
 
 impl fmt::Display for ErrorCode {

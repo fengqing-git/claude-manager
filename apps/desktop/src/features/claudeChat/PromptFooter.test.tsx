@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pretendPlatform } from '@/test/fixtures';
 import { pressChord } from '@/test/keys';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { showChat } from './chatTestKit';
+import { patchChat, showChat } from './chatTestKit';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
 
 vi.mock('./chatActions', () => ({
@@ -69,5 +69,25 @@ describe('the keys of the footer’s menus', () => {
     await screen.findByRole('button', { name: /Opus 5\.5/ });
     press(chord);
     expect(await screen.findByRole('menu')).toHaveAttribute('aria-label', menu);
+  });
+});
+
+describe('the permission mode', () => {
+  it('is not shown until the CLI’s own is known, and its menu does not open by itself then', async () => {
+    pretendPlatform('mac');
+    showChat(TAB, { isModeKnown: false });
+    renderWithProviders(<Footer />);
+    await screen.findByRole('button', { name: /Opus 5\.5/ });
+    expect(screen.queryByRole('button', { name: /手動核准/ })).toBeNull();
+    press('⇧⌘M');
+    act(() => patchChat(TAB, { mode: 'auto', isModeKnown: true }));
+    expect(await screen.findByRole('button', { name: '自動' })).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('shows the one it is switching to even then', async () => {
+    showChat(TAB, { isModeKnown: false, switchingMode: 'plan' });
+    renderWithProviders(<Footer />);
+    expect(await screen.findByRole('button', { name: /規劃模式/ })).toBeDisabled();
   });
 });

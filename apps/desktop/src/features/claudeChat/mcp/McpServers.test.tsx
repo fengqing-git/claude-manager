@@ -1,12 +1,17 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { showToast } from '@/ui/Toast';
 import { reconnectMcp, showChatPane } from '../chatActions';
 import { patchChat, showChat } from '../chatTestKit';
 import { McpServers } from './McpServers';
 import type { McpServerState } from './mcpProtocol';
 
 vi.mock('../chatActions', () => ({ reconnectMcp: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('@/ui/Toast', async (original) => ({
+  ...(await original<typeof import('@/ui/Toast')>()),
+  showToast: vi.fn(),
+}));
 
 const TAB = 'tab';
 const REFUSED =
@@ -104,7 +109,7 @@ describe('the MCP servers in the usage panel', () => {
     );
   });
 
-  it('reconnects with the CLI’s own command, busy until the daemon has sent it', async () => {
+  it('reconnects with the CLI’s own command, busy until that is over', async () => {
     let sent: (value: null) => void = () => {};
     vi.mocked(reconnectMcp).mockReturnValue(
       new Promise<null>((resolve) => {
@@ -120,6 +125,20 @@ describe('the MCP servers in the usage panel', () => {
     expect(within(failed).getByRole('button', { name: '正在重新連線…' })).toBeDisabled();
 
     await act(async () => sent(null));
+    expect(within(failed).getByRole('button', { name: '重新連線' })).toBeEnabled();
+  });
+
+  it('says which server did not reconnect, and lets it be tried again', async () => {
+    vi.mocked(reconnectMcp).mockRejectedValue(new Error('failed'));
+    say(TROUBLE);
+    const { user } = draw();
+    const failed = (await screen.findAllByRole('listitem'))[0] as HTMLElement;
+    await user.click(within(failed).getByRole('button', { name: '重新連線' }));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '「docs-search」沒有重新連上', tone: 'warn' }),
+      ),
+    );
     expect(within(failed).getByRole('button', { name: '重新連線' })).toBeEnabled();
   });
 

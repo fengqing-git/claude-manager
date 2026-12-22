@@ -10,6 +10,7 @@ import type { Speech } from '../words/words';
 import styles from './CardBody.module.css';
 import { Ending } from './Ending';
 import { Options } from './Options';
+import { isShort } from './short';
 import { contentOf, Well } from './Well';
 
 export interface CardBodyProps {
@@ -34,16 +35,17 @@ export function CardBody({ card, isConnected, acts, speech, onWhole }: CardBodyP
   return (
     <>
       <div className={styles.said}>
-        {title !== '' && <h2 className={styles.title}>{title}</h2>}
+        {title !== '' && <Title text={title} />}
         {reminder && <Reminder>{reminder}</Reminder>}
-        {lines.map((line) =>
+        {lines.map((line, index) =>
           isEnding ? (
             <Ending key={line} text={line} />
           ) : (
             <p
               key={line}
               className={styles.text}
-              data-strong={body.kind === 'subSession' || undefined}
+              data-short={isShort(line) || undefined}
+              data-strong={(body.kind === 'subSession' && index === 0) || undefined}
             >
               {line}
             </p>
@@ -54,6 +56,14 @@ export function CardBody({ card, isConnected, acts, speech, onWhole }: CardBodyP
         <Well content={content} isCut={isCut(notice)} isRoomy={notice.canAllow} onWhole={onWhole} />
       )}
     </>
+  );
+}
+
+function Title({ text }: { text: string }) {
+  return (
+    <h2 className={styles.title} data-short={isShort(text) || undefined}>
+      {text}
+    </h2>
   );
 }
 
@@ -79,7 +89,7 @@ function Asked({ card, isConnected, acts, speech }: Omit<CardBodyProps, 'onWhole
   return (
     <div key={entry.page} className={styles.asked}>
       <div className={styles.titleRow}>
-        <h2 className={styles.title}>{plainParagraphs(question.text, MOST_TEXT)}</h2>
+        <Title text={plainParagraphs(question.text, MOST_TEXT)} />
         {questions.length > 1 && <Steps card={card} isStill={isDecided} acts={acts} />}
       </div>
       {reminder && <Reminder>{reminder}</Reminder>}

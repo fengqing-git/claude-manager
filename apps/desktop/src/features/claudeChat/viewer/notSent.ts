@@ -1,0 +1,38 @@
+// What a `submit_failed` notice of this window's own is about, as its `detail`: what of the
+// person's did not go, or why. Any other detail is the engine's own words.
+import type { ApiError } from '@/gen/proto';
+
+const WORDS = {
+  stop: 'chat.notSent.stop',
+  answer: 'chat.notSent.answer',
+  disconnected: 'chat.notSent.disconnected',
+  notReady: 'chat.notSent.notReady',
+  switching: 'chat.notSent.switching',
+  ended: 'chat.notSent.ended',
+  accountStopped: 'chat.notSent.accountStopped',
+} as const;
+
+export type NotSent = keyof typeof WORDS;
+
+const KNOWN = Object.keys(WORDS) as NotSent[];
+
+/** The words for a detail named here; null for the engine's own. */
+export function notSentKey(detail: string): (typeof WORDS)[NotSent] | null {
+  const known = KNOWN.find((each) => each === detail);
+  return known ? WORDS[known] : null;
+}
+
+/** What the daemon refuses a message with (`refusals.rs`), by its `reason`. */
+const REASONS: Partial<Record<string, NotSent>> = {
+  notReady: 'notReady',
+  switching: 'switching',
+  ended: 'ended',
+  notRunning: 'ended',
+};
+
+/** Why a message did not go, where the person can do something about it; else empty. */
+export function whyNotSent({ code, params }: ApiError): NotSent | '' {
+  if (code === 'disconnected') return 'disconnected';
+  if (code === 'instance_not_running') return 'accountStopped';
+  return REASONS[params?.reason ?? ''] ?? '';
+}

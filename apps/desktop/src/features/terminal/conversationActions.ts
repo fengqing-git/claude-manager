@@ -2,6 +2,7 @@
 // again, duplicating one into a new conversation, and forgetting what the app kept of one that
 // was deleted.
 import { restoreDraft, takeDraft } from '@/features/claudeChat/draft/draftStore';
+import { forgetKeptDraft } from '@/features/claudeChat/draft/keptDrafts';
 import { engineOption } from '@/features/claudeChat/engine/engineControl';
 import { useHistoryStore } from '@/features/claudeChat/history/historyStore';
 import { forgetSessionLinks } from '@/features/claudeChat/subSession/subSessionStore';
@@ -30,21 +31,24 @@ function rootSpan(id: string): { root: string; end: string } | null {
 /**
  * Starts an ended conversation again in a new tab where this one was, and closes this one. What
  * was left unsent in its box goes along, previews and all. `takesOver`: the person chose to,
- * though it is open elsewhere.
+ * though it is open elsewhere. `isBackground`: one of many opened at once, it changes neither the
+ * conversation on screen nor where the keyboard is.
  */
 export function resumeConversation(
   tabId: string,
   session: string,
-  { takesOver = false }: { takesOver?: boolean } = {},
+  { takesOver = false, isBackground = false }: { takesOver?: boolean; isBackground?: boolean } = {},
 ): string | null {
   const store = useTerminalStore.getState();
   const tab = store.tabs[tabId];
   if (!tab) return null;
   const origin = document.activeElement;
+  const isOnScreen = store.active[tab.slot] === tabId;
   const id = store.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     resume: session,
     ...(takesOver ? { takesOver } : {}),
+    ...(isBackground && !isOnScreen ? { isBackground } : {}),
     after: tabId,
     ...(tab.parent ? { parent: tab.parent } : {}),
     ...(tab.mode ? { mode: tab.mode } : {}),
@@ -53,7 +57,7 @@ export function resumeConversation(
   restoreDraft(id, takeDraft(tabId));
   handOnChatHost(tabId, id);
   closeTab(tabId);
-  requestTerminalFocus(id, origin);
+  if (!isBackground) requestTerminalFocus(id, origin);
   return id;
 }
 
@@ -84,8 +88,9 @@ export function duplicateConversation(
   return id;
 }
 
-/** Forgets what the app kept of a deleted session: sub-session links and history rows. */
+/** Forgets what the app kept of a deleted session: its draft, sub-session links and history rows. */
 export function forgetDeletedSession(session: string): void {
+  forgetKeptDraft(session);
   forgetSessionLinks(session);
   const { tabs, update } = useHistoryStore.getState();
   for (const [tabId, history] of Object.entries(tabs)) {

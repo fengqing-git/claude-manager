@@ -6,7 +6,11 @@
   width: 238px;
 }
 
+/* Twelve rows show; the rest scroll. SlashMenu.tsx counts on both heights. */
 .list {
+  max-height: 296px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   border-radius: var(--radius-field);
   background: var(--cc-bg-elevated);

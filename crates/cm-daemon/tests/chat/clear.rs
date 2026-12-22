@@ -98,13 +98,14 @@ async fn the_conversation_clear_ended_is_kept_while_watched_then_let_go() {
     assert_eq!(snapshot(items.last().unwrap()).chat, next_chat);
     drop(old);
 
-    // Nobody watched it for a while: it is read from its record now, and it has none.
+    // Nobody watched it for a while: it is read from its record now, which only the account's
+    // Linux could have, and that does not run.
     tokio::time::sleep(KEPT + TICK * 4).await;
     crate::support::eventually(|| async {
         let watched = chats
             .watch_after(&started.chat, "main", ViewerPlace::Preview, None)
             .await;
-        matches!(watched, Err(error) if error.code == ErrorCode::NotFound)
+        matches!(watched, Err(error) if error.code == ErrorCode::InstanceNotRunning)
     })
     .await;
     chats.stop().await;

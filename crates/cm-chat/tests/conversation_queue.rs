@@ -149,11 +149,9 @@ fn never_holds_a_slash_command() {
         Some(ChatCommandResult::Done)
     );
     assert!(harness.viewer().queue.is_empty());
-    assert!(
-        harness
-            .typed()
-            .contains(&"\u{1b}[200~/compact\u{1b}[201~".to_owned())
-    );
+    assert_eq!(entered(&harness), ["/compact"]);
+    filled(&mut harness, None);
+    assert_eq!(harness.typed(), ["\r"]);
 }
 
 #[test]

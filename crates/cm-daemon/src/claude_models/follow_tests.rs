@@ -43,6 +43,11 @@ fn claude_code_is_asked_only_while_it_can_answer() {
     for state in [
         InstanceState::Stopped,
         InstanceState::Stopping,
+        InstanceState::Moving {
+            to: "/Volumes/T7/Claude Manager Linux".into(),
+            stage: cm_proto::DiskMoveStage::Confirming,
+            stages: Vec::new(),
+        },
         InstanceState::Deleting,
     ] {
         assert_eq!(Sight::of(&status(state, Some("2.1.354"))), None);
@@ -63,6 +68,7 @@ fn the_second_place_is_read_only_while_conversations_can_work_there() {
             auto: None,
             is_one_sign_in,
             second_email: None,
+            desktop_sign_in: None,
         };
         let status = InstanceStatus {
             engines: Some(Box::new(engines)),

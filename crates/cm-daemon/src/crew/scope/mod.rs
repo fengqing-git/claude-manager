@@ -23,7 +23,7 @@ const MAX_TOLD: usize = 200;
 
 #[derive(Default)]
 pub(super) struct Scopes {
-    /// What `start` is to tell of a task it made, until it does.
+    /// What the lead's call is to tell of a task it made or moved, until it does.
     notes: Mutex<HashMap<String, Vec<String>>>,
 }
 
@@ -120,7 +120,7 @@ impl Crew {
         self.tell(&task.goal, news, true).await;
     }
 
-    /// Keeps what `start` is to tell the lead about a task it made.
+    /// Keeps what the lead's call is to tell it about a task it made or moved.
     pub(in crate::crew) fn note_warnings(&self, id: &str, warnings: Vec<String>) {
         if warnings.is_empty() {
             return;
@@ -133,10 +133,15 @@ impl Crew {
         notes.entry(id.to_owned()).or_default().extend(warnings);
     }
 
+    /// What was kept so, told once.
+    pub(super) fn noted(&self, id: &str) -> Vec<String> {
+        self.scopes.notes().remove(id).unwrap_or_default()
+    }
+
     /// What `start` tells the lead about a task it just made (a spec missing parts, variants,
     /// overlaps).
     pub(super) fn start_warnings(&self, id: &str) -> Vec<String> {
-        let mut warnings = self.scopes.notes().remove(id).unwrap_or_default();
+        let mut warnings = self.noted(id);
         let state = self.state();
         let Some(task) = state.tasks.get(id) else {
             return warnings;

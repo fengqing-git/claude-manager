@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use cm_chat::conversation::SessionWorktree;
 use cm_proto::TtySize;
 use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,14 @@ impl LaunchStart {
 
     pub(crate) fn is_resumed(&self) -> bool {
         !matches!(self, Self::New { .. })
+    }
+
+    /// The saved conversation a fork is made from.
+    pub(crate) fn origin(&self) -> Option<&str> {
+        match self {
+            Self::Fork { session } => Some(session),
+            _ => None,
+        }
     }
 }
 
@@ -125,6 +134,8 @@ pub(crate) struct Rebuild {
 pub(crate) struct RunnerConfig {
     pub(crate) start: LaunchStart,
     pub(crate) launch: LaunchChoice,
+    /// The Linux path of the worktree `launch` opens, when `claude` made and named that itself.
+    pub(crate) made_worktree: Option<String>,
     pub(crate) title: String,
     /// The terminal's size to start `claude` at; else the host's last, else 120×40.
     pub(crate) size: Option<TtySize>,
@@ -210,6 +221,7 @@ impl RunnerConfig {
         Self {
             start,
             launch,
+            made_worktree: None,
             title: String::new(),
             size: None,
             parent: None,
@@ -220,6 +232,27 @@ impl RunnerConfig {
             recovery: RecoveryPolicy::default(),
             rebuild: None,
             owned: None,
+        }
+    }
+
+    /// `claude` made `worktree` and named it itself: started again as new, the conversation opens
+    /// that one. The base stays, or the CLI may reset a worktree without work to its own.
+    pub(crate) fn opens_again(&mut self, worktree: SessionWorktree) {
+        if matches!(self.start, LaunchStart::New { .. })
+            && let Some(launch) = &mut self.launch.worktree
+        {
+            launch.name = Some(worktree.name);
+            launch.is_existing = true;
+            self.made_worktree = Some(worktree.path);
+        }
+    }
+
+    /// The worktree `claude` made was removed: it makes another, as first chosen.
+    pub(crate) fn forget_made_worktree(&mut self) {
+        self.made_worktree = None;
+        if let Some(launch) = &mut self.launch.worktree {
+            launch.name = None;
+            launch.is_existing = false;
         }
     }
 }

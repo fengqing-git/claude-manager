@@ -18,6 +18,7 @@ use crate::crew::directory::validate::{self, invalid};
 use crate::crew::git::TaskGit;
 use crate::crew::news::text::boundary;
 use crate::crew::persist::refused;
+use crate::crew::workers::Given;
 
 impl Crew {
     pub(in crate::crew) async fn fork_task(
@@ -36,7 +37,7 @@ impl Crew {
         validate::no_secret("direction", &direction)?;
         let original = self.forkable(&params.task).await?;
         self.within_rate(&original.goal)?;
-        let mut fork = self.fork_of(&original, params.member.as_deref())?;
+        let (mut fork, left_out) = self.fork_of(&original, params.member.as_deref())?;
         fork.verification = self.verifier_of_fork(&fork, original.verification.as_ref());
         // Where its branch starts, once it is made.
         fork.base = self.work_taken_up(&original).await?;
@@ -45,10 +46,12 @@ impl Crew {
             .fork_spec(&original, &direction, fork.base.as_deref(), &by)
             .await?;
         let id = fork.id.clone();
+        // Only the lead's own call tells of them.
+        let warnings = if by == By::Lead { left_out } else { Vec::new() };
         let draft = Draft {
             task: fork,
             spec,
-            warnings: Vec::new(),
+            warnings,
         };
         self.add(vec![draft], &by).await?;
         self.note_by(&original.id, CrewEventKind::Forked, &by, Some(id.clone()))
@@ -86,8 +89,13 @@ impl Crew {
         Ok(task)
     }
 
-    /// A new waiting task like the original, for `member` or the original's own.
-    fn fork_of(&self, original: &Task, member: Option<&str>) -> Result<Task, ApiError> {
+    /// A new waiting task like the original, for `member` or the original's own, and what that
+    /// one's card names and it goes without ([`Given`]).
+    fn fork_of(
+        &self,
+        original: &Task,
+        member: Option<&str>,
+    ) -> Result<(Task, Vec<String>), ApiError> {
         let state = self.state();
         let project = state
             .project(&original.project)
@@ -109,21 +117,25 @@ impl Crew {
         }
         // What was set for the original holds only for the member it was set for.
         let is_same = original.member.as_deref() == Some(card.id.as_str());
-        let ((model, effort), tier) = if is_same {
-            let kept = (original.model.clone(), original.effort.clone());
+        let (given, tier) = if is_same {
+            let kept = Given {
+                model: original.model.clone(),
+                effort: original.effort.clone(),
+                left_out: Vec::new(),
+            };
             (kept, original.tier.clone())
         } else {
-            (state.choice_of(card), card.tier.clone())
+            (state.choice_for(card, None, None)?, card.tier.clone())
         };
         let now = Timestamp::now();
-        Ok(Task {
+        let fork = Task {
             seq: 0,
             member: Some(card.id.clone()),
             member_name: card.name.clone(),
             worker: card.worker.clone(),
             worker_name: card.worker_name.clone(),
-            model,
-            effort,
+            model: given.model,
+            effort: given.effort,
             tier,
             state: CrewTaskState::Waiting,
             rank: rank_of(&state, false),
@@ -153,7 +165,8 @@ impl Crew {
             verification: None,
             live: Live::default(),
             ..original.clone()
-        })
+        };
+        Ok((fork, given.left_out))
     }
 
     /// What the original committed that the goal's branch lacks, which the fork's branch starts

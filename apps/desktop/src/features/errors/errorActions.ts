@@ -88,6 +88,13 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   // Linux was too busy to take it, mostly: the next start gives it again.
   timezone_not_set: ['startAgain', 'showLogs'],
   not_enough_disk: ['openStorageSettings'],
+  // The account's own notice looks again, or finds the place anew.
+  disk_missing: [],
+  // Fixed where it was chosen, by choosing another folder.
+  disk_location_unusable: [],
+  // The sheet or the toast that tells of it offers to move again.
+  disk_move_failed: [],
+  disk_move_in_progress: [],
   instance_not_running: ['startAgain'],
   claude_not_installed: ['restartAccount'],
   // The account's settings pick another version; it applies at the next start.
@@ -243,6 +250,8 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   voice_resource_not_granted: [],
   // Closing tabs makes room; the tab that could not start offers to close itself.
   chat_limit_reached: [],
+  // It mostly connects by itself a moment later.
+  conversations_not_mounted: ['retry'],
 };
 
 export function actionsFor(code: ErrorCode): readonly ErrorActionId[] {

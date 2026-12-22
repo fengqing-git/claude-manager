@@ -64,6 +64,8 @@ function putItem(viewer: ChatViewer, raw: unknown, seq: number, at: number | nul
     ...viewer,
     entries: trimmed.entries,
     earlier: trimmed.isDropped ? null : viewer.earlier,
+    isCut: viewer.isCut || trimmed.isDropped,
+    pastProblem: trimmed.isDropped ? null : viewer.pastProblem,
     said:
       !was && item.body.kind === 'user' ? hearMessage(viewer.said, item.body.text) : viewer.said,
     hasUnseenEnd: viewer.hasUnseenEnd || (!was && item.body.kind === 'turnEnd'),

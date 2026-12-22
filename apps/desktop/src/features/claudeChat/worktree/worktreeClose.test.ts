@@ -10,8 +10,8 @@ import {
   CLOSE_ASK_DELAY_MS,
   type CloseOutcome,
   onCloseOutcome,
-  requestCloseOtherTabs,
   requestCloseTab,
+  requestCloseTabs,
   useCloseAsk,
 } from './worktreeClose';
 import type { SessionWorktree } from './worktreeModel';
@@ -502,14 +502,14 @@ describe('a session that ends while its tab is being closed', () => {
   });
 });
 
-describe('closing the other tabs', () => {
-  it('closes them, keeps the one named, and queues the ones that must ask in the tabs’ order', async () => {
+describe('closing several tabs', () => {
+  it('closes them, and queues the ones that must ask in the order given', async () => {
     const plain = await openReadyChat();
     const first = await openInWorktree('one');
     const kept = await openReadyChat();
     const clean = await openInWorktree('clean');
     const second = await openInWorktree('two');
-    requestCloseOtherTabs(1, kept.tabId);
+    requestCloseTabs([plain, first, clean, second].map(({ tabId }) => tabId));
     await settled();
     expect(tabIds()).not.toContain(plain.tabId);
     // Each tab's own bridge looks at once; however the answers come, the questions keep order.
@@ -527,6 +527,23 @@ describe('closing the other tabs', () => {
     expect(result.current).toBeNull();
     await settled();
     expect(tabIds()).toEqual([kept.tabId, second.tabId]);
+  });
+
+  it('moves the screen once, never to one that is about to close too', async () => {
+    const kept = await openReadyChat();
+    const clean = await openInWorktree('clean');
+    const shown = await openReadyChat();
+    const screens: (string | null | undefined)[] = [];
+    const stop = useTerminalStore.subscribe((state, previous) => {
+      if (state.active[1] !== previous.active[1]) screens.push(state.active[1]);
+    });
+    requestCloseTabs([shown.tabId, clean.tabId]);
+    expect(tabIds()).toEqual([kept.tabId, clean.tabId]);
+    await clean.bridge.answer('worktree_status', status(sessionWorktree('clean')));
+    await settled();
+    stop();
+    expect(tabIds()).toEqual([kept.tabId]);
+    expect(screens).toEqual([kept.tabId]);
   });
 
   it('asks each account in its own window area', async () => {

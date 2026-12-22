@@ -1,20 +1,36 @@
-//! Per-instance root disks: a copy-on-write clone of the base image, grown in place.
+//! Per-instance root disks: a copy-on-write clone of the base image, grown in place, and copied
+//! to another place with a check that the copy holds the same.
 //!
 //! All functions block; call them from `spawn_blocking`.
+
+mod contents;
+mod files;
+mod hold;
+#[cfg(target_os = "macos")]
+mod macos;
+mod positional;
+mod ranges;
+mod reader;
+#[cfg(test)]
+mod samples;
+mod target;
+mod transfer;
+#[cfg(windows)]
+mod windows;
 
 use std::fs::{File, OpenOptions};
 use std::io;
 #[cfg(unix)]
-use std::os::unix::fs::{FileExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
-use nix::errno::Errno;
-#[cfg(unix)]
-use nix::unistd::{Whence, lseek};
-
-use crate::sparse::{self, SparseWriter};
 use crate::sys;
+
+pub use contents::Contents;
+pub use files::{clone_file, create_copy, open_uncached};
+pub use hold::{DiskHold, hold_disk};
+pub use reader::Step;
+pub use transfer::{copy_contents, read_contents};
 
 pub const DEFAULT_DISK_SIZE: u64 = 32 << 30;
 const SECTOR_SIZE: u64 = 512;
@@ -219,73 +235,27 @@ pub(crate) fn is_clone_unsupported(error: &io::Error) -> bool {
     false
 }
 
-/// Copies only the data regions of `source`, preserving holes.
-#[cfg(unix)]
+/// Copies only the data of `source`, preserving holes.
 pub(crate) fn sparse_copy(source: &Path, destination: &Path) -> io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-
     let input = File::open(source)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
     // A copy of a seed holds a private key, so it is private from the first byte.
-    let output = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(destination)?;
-    let length = input.metadata()?.len();
-    // Size first so unwritten ranges stay holes (see `SparseWriter`).
-    output.set_len(length)?;
-    let mut buffer = vec![0u8; sparse::BLOCK_SIZE];
-    let mut offset = 0u64;
-    while offset < length {
-        let data_start = match lseek(&input, offset as i64, Whence::SeekData) {
-            Ok(position) => position as u64,
-            Err(Errno::ENXIO) => break,
-            Err(Errno::EINVAL) => return copy_skipping_zeros(input, output, length),
-            Err(errno) => return Err(errno.into()),
-        };
-        let data_end = (lseek(&input, data_start as i64, Whence::SeekHole)? as u64).min(length);
-        let mut position = data_start;
-        while position < data_end {
-            let wanted = buffer.len().min((data_end - position) as usize);
-            let count = input.read_at(&mut buffer[..wanted], position)?;
-            if count == 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            output.write_all_at(&buffer[..count], position)?;
-            position += count as u64;
-        }
-        offset = data_end;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    output.sync_all()
-}
-
-#[cfg(windows)]
-pub(crate) fn sparse_copy(source: &Path, destination: &Path) -> io::Result<()> {
-    let input = File::open(source)?;
-    let length = input.metadata()?.len();
-    copy_skipping_zeros(input, File::create_new(destination)?, length)
-}
-
-/// Fallback when the file system cannot report holes.
-fn copy_skipping_zeros(mut input: File, output: File, length: u64) -> io::Result<()> {
-    let mut writer = SparseWriter::new(output, length)?;
-    let mut buffer = vec![0u8; sparse::BLOCK_SIZE];
-    loop {
-        let count = sparse::read_block(&mut input, &mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        writer.write_block(&buffer[..count])?;
-    }
-    writer.finish().map(drop)
+    let output = options.open(destination)?;
+    transfer::copy_unchecked(&input, &output)
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::fs::{FileExt, MetadataExt};
 
     use super::*;
+    use crate::sparse::{self, SparseWriter};
 
     #[test]
     fn fresh_sparse_disk_is_private_zeroed_and_not_fully_allocated() {

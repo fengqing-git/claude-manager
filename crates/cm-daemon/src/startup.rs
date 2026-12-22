@@ -1,7 +1,7 @@
 //! Housekeeping before the daemon serves anything. Blocking.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cm_platform::Paths;
@@ -57,13 +57,16 @@ fn clear_run_dir(paths: &Paths) -> io::Result<()> {
     Ok(())
 }
 
-/// Erases everything in the trash.
-pub(crate) fn purge_trash(trash: &Path) {
+/// Erases everything in the trash but `kept`.
+pub(crate) fn purge_trash(trash: &Path, kept: &[PathBuf]) {
     let Ok(entries) = std::fs::read_dir(trash) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
+        if kept.contains(&path) {
+            continue;
+        }
         if path.is_dir() {
             erase(&path);
         } else if let Err(error) = std::fs::remove_file(&path) {

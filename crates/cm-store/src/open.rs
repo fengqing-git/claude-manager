@@ -93,6 +93,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0077_engine_offers.sql")),
     M::up(include_str!("../migrations/0078_proxy_fronts.sql")),
     M::up(include_str!("../migrations/0079_proxy_region.sql")),
+    M::up(include_str!("../migrations/0080_disk_locations.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -236,6 +237,10 @@ mod approval_rules_test_build_tests;
 #[cfg(test)]
 #[path = "engine_offers_migration_tests.rs"]
 mod engine_offers_migration_tests;
+
+#[cfg(test)]
+#[path = "disk_locations_migration_tests.rs"]
+mod disk_locations_migration_tests;
 
 impl Store {
     /// Opens (creating if needed) and upgrades the database at `path`. An existing database is
@@ -442,6 +447,7 @@ mod tests {
         M::up(include_str!("../migrations/0077_engine_offers.sql")),
         M::up(include_str!("../migrations/0078_proxy_fronts.sql")),
         M::up(include_str!("../migrations/0079_proxy_region.sql")),
+        M::up(include_str!("../migrations/0080_disk_locations.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

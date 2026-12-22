@@ -6,7 +6,7 @@ import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionS
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import type { ConversationIndex, InstanceId } from '@/ipc/types';
-import { keepSeen, markSeen, meetAccount } from './sidebarStore';
+import { markSeen, meetAccount } from './sidebarStore';
 import { type SidebarTree, tabsInOrder } from './sidebarTree';
 
 function hasFocus(): boolean {
@@ -15,7 +15,7 @@ function hasFocus(): boolean {
 
 /**
  * The conversation on screen counts as seen while the window has the focus, and as it was when
- * the person moved on from it. Conversations that are gone are forgotten.
+ * the person moved on from it.
  */
 export function useSeenTracking(
   account: InstanceId,
@@ -36,15 +36,11 @@ export function useSeenTracking(
     if (index) meetAccount(account, Date.now());
   }, [account, index]);
 
-  useEffect(() => {
-    if (!index) return;
-    keepSeen(account, new Set(index.conversations.map((conversation) => conversation.session)));
-  }, [account, index]);
-
+  // biome-ignore lint/correctness/useExhaustiveDependencies: an account just met is marked too
   useEffect(() => {
     if (!session) return;
     const look = () => {
-      if (hasFocus()) markSeen(account, [session], Math.max(Date.now(), updatedAt));
+      if (hasFocus()) markSeen(session, Math.max(Date.now(), updatedAt));
     };
     look();
     window.addEventListener('focus', look);
@@ -53,7 +49,7 @@ export function useSeenTracking(
       window.removeEventListener('focus', look);
       document.removeEventListener('visibilitychange', look);
       // Leaving it: what it held until now was in front of the person.
-      if (hasFocus()) markSeen(account, [session], Date.now());
+      if (hasFocus()) markSeen(session, Date.now());
     };
   }, [account, session, updatedAt]);
 }

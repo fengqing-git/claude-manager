@@ -3,8 +3,11 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
+import { resetTrayNews } from './chat/trayNews';
 
+/** The app as it starts, with the sample project. */
 export function crewMock(): { connection: MockConnection; crew: MockCrew } {
+  resetTrayNews();
   const connection = createMockConnection({ live: false, latency: 0 });
   const crew = latestMockCrew();
   if (!crew) throw new Error('the mock made no crew');

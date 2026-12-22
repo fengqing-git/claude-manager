@@ -4,6 +4,7 @@ import styles from './Markdown.module.css';
 import { type Block, parseBlocks } from './markdown/blocks';
 import { CodeBlock } from './markdown/CodeBlock';
 import { InlineContent, type LinkHandlers } from './markdown/InlineContent';
+import { TaskMark } from './markdown/TaskMark';
 
 // A small reader for what models write: headings, lists, quotes, tables, fenced code, and inline
 // code, bold, italic and links. Text from Linux stays text: nothing is parsed as HTML. Only
@@ -37,12 +38,16 @@ function BlockView({ block, context }: { block: Block; context: Context }) {
     case 'code':
       return <CodeBlock language={block.language} text={block.text} onCopy={context.onCopy} />;
     case 'list': {
-      const items = block.items.map((item, position) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: items only grow at the end.
-        <li key={position}>
-          <Blocks blocks={item} context={context} />
-        </li>
-      ));
+      const items = block.items.map((item, position) => {
+        const isDone = block.tasks?.[position] ?? null;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: items only grow at the end.
+          <li key={position} className={isDone === null ? undefined : styles.task}>
+            {isDone !== null && <TaskMark isDone={isDone} />}
+            <Blocks blocks={item} context={context} />
+          </li>
+        );
+      });
       return block.ordered ? (
         <ol className={styles.list} start={block.start === 1 ? undefined : block.start}>
           {items}
@@ -65,8 +70,8 @@ function BlockView({ block, context }: { block: Block; context: Context }) {
               <tr>
                 {block.head.map((cell, position) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: columns have no identity.
-                  <th key={position}>
-                    <InlineContent text={cell} links={links} />
+                  <th key={position} data-align={block.aligns?.[position] ?? undefined}>
+                    <InlineContent text={cell} links={links} isCell />
                   </th>
                 ))}
               </tr>
@@ -77,8 +82,8 @@ function BlockView({ block, context }: { block: Block; context: Context }) {
                 <tr key={rowIndex}>
                   {row.map((cell, position) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: columns have no identity.
-                    <td key={position}>
-                      <InlineContent text={cell} links={links} />
+                    <td key={position} data-align={block.aligns?.[position] ?? undefined}>
+                      <InlineContent text={cell} links={links} isCell />
                     </td>
                   ))}
                 </tr>

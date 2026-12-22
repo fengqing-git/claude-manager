@@ -325,6 +325,52 @@ describe('an answer that does not get there', () => {
   });
 });
 
+describe('a sub-session', () => {
+  const session = noticeOf(
+    's',
+    { kind: 'subSession', title: 'Export', text: 'Write it', isWorktree: true },
+    { canAllow: true },
+  );
+
+  it('is said to have started only once it has', async () => {
+    const { shell } = await open([session]);
+    expect(onCards().getByText('會在新的 worktree 裡進行')).toBeInTheDocument();
+    await press('開始');
+    expect(answersIn(shell)).toEqual([{ kind: 'subSession', isStarted: true }]);
+    await pass(20_000);
+    expect(onCards().getByText('正在開始…')).toBeInTheDocument();
+    for (const name of ['開始', '略過', '稍後']) expect(hasButton(name)).toBe(false);
+    act(() => shell.give([], [{ id: 's', why: 'answered' }]));
+    expect(onCards().getByText('已開始')).toBeInTheDocument();
+    await pass(2000);
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('says why it did not start, until that was read', async () => {
+    const { shell } = await open([session]);
+    await press('開始');
+    act(() => shell.give([], [{ id: 's', why: 'answered', refusal: 'limit' }]));
+    await pass(60_000);
+    expect(onCards().getByText('沒能開始：這段對話開著的子對話已達上限')).toBeInTheDocument();
+    for (const name of ['開始', '再試一次', '稍後']) expect(hasButton(name)).toBe(false);
+    await press('打開');
+    expect(shell.opened).toEqual([{ kind: 'chat', chat }]);
+    await settle();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(shell.callsOf('deskNotice.dismiss')).toEqual([]);
+  });
+
+  it('can be put away while it starts', async () => {
+    const { shell } = await open([session]);
+    await press('開始');
+    await settle();
+    await press('關閉');
+    await settle();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(shell.callsOf('deskNotice.dismiss')).toEqual([{ ids: ['s'] }]);
+  });
+});
+
 describe('「稍後」', () => {
   it('says once ever where the card waits now', async () => {
     const { shell } = await open([approval('a'), approval('b')]);

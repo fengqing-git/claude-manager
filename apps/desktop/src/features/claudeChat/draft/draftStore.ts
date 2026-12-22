@@ -135,6 +135,11 @@ export function restoreWaiting(tabId: string, waiting: readonly QueuedPrompt[]):
   restoreDraft(tabId, { text, images, files: [] }, '\n\n');
 }
 
+/** Whether nothing was typed, attached or taken out between the two. */
+export function isSameDraft(one: ComposerDraft, other: ComposerDraft): boolean {
+  return one.text === other.text && one.images === other.images && one.files === other.files;
+}
+
 /** The box's contents as a hand-over to another tab carries them: no previews. */
 export function asDraft(draft: ComposerDraft): Draft {
   return { text: draft.text, images: draft.images.map((image) => image.file), files: draft.files };

@@ -67,7 +67,7 @@ pub(crate) const READY: Duration = Duration::from_secs(90);
 /// this computer, before the goal waits for them instead, saying so.
 pub(crate) const RECORDS: Duration = Duration::from_secs(30);
 /// As [`RECORDS`], while this computer's conversations are not mounted in its Linux. Shorter than
-/// its Claude Code waits for that (`chat_host::opening`), which then goes on with what is there.
+/// the start of its Claude Code waits for that in a Linux that just opened (`chat_host::opening`).
 pub(crate) const MOUNT: Duration = Duration::from_secs(10);
 /// How often runs and idle goals' news are looked over.
 const TICK: Duration = Duration::from_secs(30);

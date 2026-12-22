@@ -17,6 +17,7 @@ pub(crate) enum AccountState {
     Running,
     Stopping,
     Failed,
+    Moving,
     Deleting,
 }
 
@@ -28,6 +29,7 @@ impl AccountState {
             InstanceState::Running => Self::Running,
             InstanceState::Stopping => Self::Stopping,
             InstanceState::Failed { .. } => Self::Failed,
+            InstanceState::Moving { .. } => Self::Moving,
             InstanceState::Deleting => Self::Deleting,
         }
     }

@@ -14,5 +14,6 @@ pub(crate) mod mcp;
 pub(crate) mod preferences;
 pub(crate) mod proxies;
 mod region_choice;
+pub(crate) mod storage;
 pub(crate) mod system;
 pub(crate) mod update;

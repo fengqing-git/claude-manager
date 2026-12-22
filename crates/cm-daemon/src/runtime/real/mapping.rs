@@ -16,6 +16,7 @@ use std::time::Duration;
 use cm_instance::{InstallProgress, LocalSshKeysError, Rejection};
 use cm_proto::SetupProgress;
 
+use crate::disk_locations::Away;
 use crate::errors::Chain;
 use crate::region::todays_name;
 
@@ -45,6 +46,9 @@ pub(crate) fn spec(instance: &Instance, protected: &[std::path::PathBuf]) -> Ins
         session_sharing: SessionSharing::Off,
         idle_minutes: 0,
         protected_paths: protected.to_vec(),
+        // The runtime sets both (`crate::disk_locations`).
+        disk_roots: Vec::new(),
+        disk_location: None,
     }
 }
 
@@ -292,6 +296,9 @@ pub(crate) fn instance_error(error: InstanceError, account: &str) -> ApiError {
     };
     match &error {
         InstanceError::StartFailed(found) => failure(found, account),
+        InstanceError::DiskLocationMissing { root, source } => {
+            Away::told_by(source).error(account, root)
+        }
         InstanceError::StoppedWhileStarting | InstanceError::ShutDown => {
             ApiError::new(ErrorCode::Cancelled, text)
         }
@@ -388,6 +395,7 @@ fn rejection_code(reason: &Rejection) -> ErrorCode {
         | Rejection::Relative
         | Rejection::NoLinuxPath
         | Rejection::Protected
+        | Rejection::NeedsRestart
         | Rejection::Overlaps(_) => ErrorCode::FolderForbidden,
     }
 }
@@ -578,6 +586,29 @@ mod tests {
     }
 
     #[test]
+    fn a_disk_that_is_away_names_its_folder_and_why() {
+        let root = "/Volumes/Disk/Claude Manager Linux";
+        for (kind, reason) in [
+            (io::ErrorKind::NotFound, "not_connected"),
+            (io::ErrorKind::InvalidData, "folder_missing"),
+            (io::ErrorKind::PermissionDenied, "no_permission"),
+            (io::ErrorKind::TimedOut, "unreadable"),
+        ] {
+            let away = instance_error(
+                InstanceError::DiskLocationMissing {
+                    root: root.into(),
+                    source: kind.into(),
+                },
+                "claude1",
+            );
+            assert_eq!(away.code, ErrorCode::DiskMissing);
+            assert_eq!(away.param("account"), Some("claude1"));
+            assert_eq!(away.param("path"), Some(root));
+            assert_eq!(away.param("reason"), Some(reason));
+        }
+    }
+
+    #[test]
     fn claude_md_problems_name_the_file_and_the_limit() {
         let path = "/home/george/.claude/CLAUDE.md";
         let changed = instance_error(
@@ -731,6 +762,7 @@ mod tests {
             engine: Default::default(),
             claude_version: None,
             avatar: None,
+            disk_location: None,
             sort_order: 0,
             created_at: jiff::Timestamp::UNIX_EPOCH,
             updated_at: jiff::Timestamp::UNIX_EPOCH,

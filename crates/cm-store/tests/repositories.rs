@@ -36,6 +36,7 @@ fn new_instance(name: &str, proxy_id: Option<ProxyId>) -> NewInstanceRecord {
         share_sessions: true,
         sync_host_sessions: false,
         claude_version: None,
+        disk_location: None,
         created_at: now(),
     }
 }

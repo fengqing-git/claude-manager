@@ -1,6 +1,8 @@
 //! What this computer knows to be secret and masks wherever it shows up: the hidden proxies'
-//! addresses, credentials and node settings, and the home folder. The signed-in person's own
-//! email stays, so support can answer them.
+//! addresses, credentials and node settings, the home folder, and the folders and disks a person
+//! chose for accounts' Linux. The signed-in person's own email stays, so support can answer them.
+
+use std::path::Path;
 
 use cm_model::redact::Known;
 use secrecy::ExposeSecret;
@@ -14,6 +16,7 @@ use crate::hidden_proxy::{self, HiddenProxy};
 const MIN_NODE_VALUE: usize = 6;
 /// Who a node is used as: masked whatever it looks like.
 const ACCOUNT_FIELDS: &[&str] = &["user", "pass", "password", "auth"];
+const SEPARATORS: [char; 2] = ['/', '\\'];
 
 pub(super) async fn gather(daemon: &Daemon) -> Known {
     let own_email = daemon.auth.status().user.map(|user| user.email);
@@ -24,11 +27,62 @@ pub(super) async fn gather(daemon: &Daemon) -> Known {
     if let Ok(home) = cm_platform::user_home_dir() {
         homes.push(home.display().to_string());
     }
+    let chosen = chosen_folders(&disk_places(daemon).await, &homes);
+    homes.extend(chosen);
     Known {
         own_email,
         homes,
         hidden: hidden_values(daemon).await,
     }
+}
+
+/// The folders outside the data folder that accounts' disks are in, or were when an account whose
+/// disk is still there was deleted.
+async fn disk_places(daemon: &Daemon) -> Vec<String> {
+    let mut places: Vec<String> = daemon
+        .disk_locations
+        .roots()
+        .iter()
+        .map(|root| root.display().to_string())
+        .collect();
+    match daemon.store.call(|store| store.disk_leftovers()).await {
+        Ok(leftovers) => places.extend(leftovers.into_iter().map(|leftover| leftover.path)),
+        Err(error) => {
+            tracing::warn!(code = %error.code, "could not list what deleted accounts left for a report");
+        }
+    }
+    places
+}
+
+/// What a person chose for `places`, to be masked as a home folder is: the folder each was made
+/// in, and the disk that is on. The last name of a place is the app's own and stays, and so does
+/// what is below a home folder.
+fn chosen_folders(places: &[String], homes: &[String]) -> Vec<String> {
+    places
+        .iter()
+        .flat_map(|place| [parent(place), mac_volume(place)])
+        .flatten()
+        .filter(|folder| !is_on_every_computer(folder))
+        .filter(|folder| !homes.iter().any(|home| Path::new(folder).starts_with(home)))
+        // JSON writes a quote in a name with a backslash.
+        .flat_map(|folder| [folder.to_owned(), folder.replace('"', "\\\"")])
+        .collect()
+}
+
+/// Such as `/Volumes` or `D:\`.
+fn is_on_every_computer(folder: &str) -> bool {
+    let names = folder.split(SEPARATORS).filter(|name| !name.is_empty());
+    names.count() < 2
+}
+
+fn parent(place: &str) -> Option<&str> {
+    place.rfind(SEPARATORS).map(|end| &place[..end])
+}
+
+/// `/Volumes/<name>`, for a place on such a disk.
+fn mac_volume(place: &str) -> Option<&str> {
+    let name = place.strip_prefix("/Volumes/")?.split('/').next()?;
+    Some(&place[.."/Volumes/".len() + name.len()])
 }
 
 async fn hidden_values(daemon: &Daemon) -> Vec<String> {
@@ -91,9 +145,77 @@ fn strings(value: &Value, into: &mut Vec<String>) {
 
 #[cfg(test)]
 mod tests {
+    use cm_model::redact::{Counts, Scrubber};
     use serde_json::json;
 
     use super::*;
+
+    /// `line` in a report from a computer with `places` for disks, whose home is `/Users/me`.
+    fn cleaned(places: &[&str], line: &str) -> String {
+        let places: Vec<String> = places.iter().map(|place| (*place).to_owned()).collect();
+        let mut homes = vec!["/Users/me".to_owned()];
+        let chosen = chosen_folders(&places, &homes);
+        homes.extend(chosen);
+        let known = Known {
+            homes,
+            ..Known::default()
+        };
+        Scrubber::new(&known, 2000).line(line, &mut Counts::default())
+    }
+
+    #[test]
+    fn the_folder_and_the_disk_a_person_chose_are_masked() {
+        let places = [
+            "/Volumes/Jane's Disk/Claude Manager Linux",
+            "/Volumes/Work/Jane/Linux/Claude Manager Linux",
+            r"D:\Jane\Claude Manager Linux",
+            r"E:\Claude Manager Linux",
+            "/Users/me/Documents/Claude Manager Linux",
+        ];
+        for (line, expected) in [
+            (
+                "opening /Volumes/Jane's Disk/Claude Manager Linux/one/disk.img: gone",
+                "opening ~/Claude Manager Linux/one/disk.img: gone",
+            ),
+            (
+                "at /Volumes/Work/Jane/Linux/Claude Manager Linux, on /Volumes/Work",
+                "at ~/Claude Manager Linux, on ~",
+            ),
+            (
+                r"at D:\Jane\Claude Manager Linux\one",
+                r"at ~\Claude Manager Linux\one",
+            ),
+            (
+                r#"{"path": "D:\\Jane\\Claude Manager Linux"}"#,
+                r#"{"path": "~\\Claude Manager Linux"}"#,
+            ),
+            // Nothing in it is a person's choice, or nothing more than in any other path.
+            (
+                r"at E:\Claude Manager Linux\one",
+                r"at E:\Claude Manager Linux\one",
+            ),
+            (
+                "at /Users/me/Documents/Claude Manager Linux",
+                "at ~/Documents/Claude Manager Linux",
+            ),
+            (
+                r"/Volumes/Other/x, /Volumes, D:\x and E:\x",
+                r"/Volumes/Other/x, /Volumes, D:\x and E:\x",
+            ),
+        ] {
+            assert_eq!(cleaned(&places, line), expected);
+        }
+    }
+
+    #[test]
+    fn a_disk_with_a_quote_in_its_name_is_masked_in_json_too() {
+        let place = r#"/Volumes/The "Big" One/Claude Manager Linux"#;
+        let line = json!({ "path": place }).to_string();
+        assert_eq!(
+            cleaned(&[place], &line),
+            r#"{"path":"~/Claude Manager Linux"}"#
+        );
+    }
 
     #[test]
     fn node_settings_give_their_specific_strings() {

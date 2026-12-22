@@ -26,10 +26,10 @@ export function stopTask(tabId: string, taskId: string): Promise<StopResult> {
   const running = stopping.get(key);
   if (running) return running;
   const task = useChatStore.getState().chats[tabId]?.tasks.find((each) => each.id === taskId);
-  if (!task?.cliId || !canStopTask(task)) {
+  if (!task || !canStopTask(task)) {
     return Promise.resolve({ status: 'failed', reason: '' });
   }
-  const asked = daemon.stopTask(tabId, task.cliId).finally(() => stopping.delete(key));
+  const asked = daemon.stopTask(tabId, task.id).finally(() => stopping.delete(key));
   stopping.set(key, asked);
   return asked;
 }

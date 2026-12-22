@@ -116,6 +116,7 @@
     "stopped": "Stopped",
     "failed": "Couldn’t start",
     "deleting": "Deleting",
+    "moving": "Moving",
     "sessions": "{count, plural, one {# session} other {# sessions}}",
     "uptime": "up {duration}",
     "settingUp": "Installing Claude Code",
@@ -365,6 +366,36 @@
         "disconnect": "The other side loses its connection"
       },
       "ends": "Ends because"
+    },
+    "disks": {
+      "title": "Where sandboxes are",
+      "scene": "Situation",
+      "scenes": {
+        "external": "Two accounts on an external disk, new ones go there",
+        "moving": "One is moving, two wait",
+        "moving-late": "Almost moved, starting once to check",
+        "queue": "Work waits behind another account",
+        "missing": "The external disk isn’t connected",
+        "folder-missing": "The disk is there, the sandbox folder is gone",
+        "refused": "The system refuses the sandbox folder",
+        "no-permission": "No permission for the sandbox folder",
+        "unreadable": "The sandbox folder can’t be read",
+        "start-failed": "The next move ends with an account that won’t start",
+        "not-checked": "The next move can’t be checked",
+        "mismatch": "The next move’s copy differs",
+        "target-lost": "The disk goes away during the next move",
+        "target-full": "The disk fills up during the next move",
+        "copy-error": "The next move fails to read or write",
+        "old-left": "Research can still go back",
+        "old-waits": "Research’s old files aren’t deleted yet",
+        "leftover": "Deleted accounts left sandboxes on a missing disk, then they go",
+        "unfinished": "The last move was interrupted",
+        "unencrypted": "The next disk picked isn’t encrypted",
+        "other-users": "Other people can read the next disk picked",
+        "long": "A very long disk name and path",
+        "many": "Twelve accounts"
+      },
+      "refusal": "The folder picked can’t be used because"
     },
     "chatRebuilding": "Simulate the chats being rebuilt",
     "chatRebuildStopped": "Simulate the chats stopping after too many rebuilds"

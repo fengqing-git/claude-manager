@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::report::{Finding, Report, Severity};
-use crate::{Options, png};
+use crate::{Lang, Options, png, toolchain};
 
 const MANIFEST: &str = r#"{
   "schema": 1,
@@ -83,6 +83,38 @@ fn compiled_files_the_package_would_carry_are_named() {
     );
     for path in ["src/helper.wasm", "ui/engine.wasm"] {
         assert!(report.left_out.iter().any(|left| left == path), "{path}");
+    }
+}
+
+#[test]
+fn a_toolchain_file_is_refused_with_why_and_what_to_do() {
+    let refused = |report: Report| -> Vec<Finding> {
+        report
+            .findings
+            .into_iter()
+            .filter(|finding| finding.code == "rust_toolchain_file")
+            .collect()
+    };
+    assert_eq!(refused(check(&[])), Vec::new());
+    for name in ["rust-toolchain.toml", "rust-toolchain"] {
+        let found = refused(check(&[(name, b"nightly\n")]));
+        assert_eq!(
+            found,
+            [Finding::error("rust_toolchain_file")
+                .file(name)
+                .arg("rust", toolchain::RUST)]
+        );
+        for (lang, store, remove) in [
+            (Lang::En, "the store refuses", "Remove it"),
+            (Lang::ZhTw, "商店會退回", "請刪除它"),
+            (Lang::ZhCn, "商店会退回", "请删除它"),
+        ] {
+            let message = found[0].message(lang);
+            let instead = format!("rustup override set {}", toolchain::RUST);
+            for part in [name, store, remove, &instead] {
+                assert!(message.contains(part), "{part}: {message}");
+            }
+        }
     }
 }
 

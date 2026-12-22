@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use cm_proto::{ChatHostEndedBy, CrewProblem, TeamHandoverCause};
+use cm_proto::{ApiError, ChatHostEndedBy, CrewProblem, ErrorCode, TeamHandoverCause};
 use jiff::Timestamp;
 use tokio::time::Instant;
 
@@ -24,7 +24,7 @@ use crate::engines::standing::problem_of;
 /// either.
 const ANSWER: Duration = Duration::from_secs(2);
 
-// A goal leaves its start before its Claude Code goes on with what its Linux has.
+// In a Linux that just opened a goal leaves its start before that gives the mount up.
 const _: () = assert!(
     SLOW_START.as_secs() + MOUNT.as_secs() + LOOK_AGAIN.as_secs() + ANSWER.as_secs()
         < MOUNT_WAIT.as_secs()
@@ -224,6 +224,7 @@ impl Follow<'_> {
             let now = status.borrow();
             (now.last_words.clone(), now.is_cleared)
         };
+        let failure = self.started.live.host.terminal_failure();
         self.follow_clear(is_cleared).await;
         if !self.went_live
             && !self.is_stopping(&daemon)
@@ -257,7 +258,11 @@ impl Follow<'_> {
             self.keep_note(&handover).await;
             return Next::Switch(handover);
         }
-        if !self.went_live && self.is_its_own_trouble(last_words.as_deref()).await {
+        if !self.went_live
+            && self
+                .is_its_own_trouble(last_words.as_deref(), failure.as_ref())
+                .await
+        {
             return Next::Again(self.started.handover.take());
         }
         if !self.went_live {
@@ -279,11 +284,14 @@ impl Follow<'_> {
     }
 
     /// Whether the conversation itself kept its Claude Code from going on, not the lead's account,
-    /// which the project's other goals go on with: its record is gone (`missing` decides what
-    /// comes), or too large.
-    async fn is_its_own_trouble(&self, words: Option<&str>) -> bool {
+    /// which the project's other goals go on with: its record is gone or not in place yet
+    /// (`missing` decides what comes), or too large.
+    async fn is_its_own_trouble(&self, words: Option<&str>, failure: Option<&ApiError>) -> bool {
         if !self.started.is_resumed {
             return false;
+        }
+        if failure.is_some_and(|failure| failure.code == ErrorCode::ConversationsNotMounted) {
+            return true;
         }
         let (goal, session) = (&self.slot.goal, &self.chat.session);
         if words.is_some_and(|words| says_gone(words, session)) {

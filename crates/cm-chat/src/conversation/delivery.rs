@@ -7,14 +7,14 @@
 
 use std::collections::VecDeque;
 
-use cm_chat_proto::{ChatImage, Timestamp, notice};
+use cm_chat_proto::{ChatImage, ItemBody, Timestamp, notice};
 
 use super::menu::Holder;
 use super::queue::{self, Batch};
 use super::timers::Purpose;
 use super::turn::millis_between;
-use super::typing::{as_prompt, has_mention, pasted, sanitize};
-use super::{Conversation, Request};
+use super::typing::{as_prompt, has_mention, is_command, pasted, sanitize};
+use super::{Conversation, PersonMessages, Request};
 use crate::wire::{BridgeCommand, FillMode, FillRefusal};
 
 const ATTACH_WAIT_MS: u64 = 4000;
@@ -42,8 +42,19 @@ pub(super) struct Outgoing {
 }
 
 impl Outgoing {
+    /// With pictures ahead of it the CLI reads it as words.
     fn is_command(&self) -> bool {
-        self.text.starts_with('/')
+        self.images.is_empty() && is_command(&self.text)
+    }
+}
+
+impl From<queue::Entry> for Outgoing {
+    fn from(entry: queue::Entry) -> Self {
+        Self {
+            text: entry.text.clone(),
+            images: entry.images.clone(),
+            entries: vec![entry],
+        }
     }
 }
 
@@ -86,12 +97,21 @@ struct Leftover {
 #[derive(Debug, Default)]
 pub(super) struct Delivery {
     current: Option<(Outgoing, Stage)>,
-    /// Slash commands sent while another message was going in.
-    commands: VecDeque<Outgoing>,
+    /// Where the log stood at the Enter of a command with something of the person's behind it,
+    /// until the CLI told of it.
+    awaited_command: Option<u64>,
+    /// The last Enter was a command's.
+    has_entered_command: bool,
     /// Images typed in whose message the CLI has not reported yet.
     pub(super) sent_images: VecDeque<ChatImage>,
     leftover: Option<Leftover>,
+    /// The queue's entry that goes again by itself, once the CLI has seen the Enter before it.
+    going_again: Option<String>,
     entered_at: Option<Timestamp>,
+    /// Stopped between its Enter and its turn, which the CLI cannot stop before it starts.
+    is_stop_wanted: bool,
+    /// The fill of a message stopped before the plugin's answer, and its words.
+    stopped_fill: Option<(String, String)>,
 }
 
 impl Delivery {
@@ -151,7 +171,6 @@ impl Delivery {
         self.current
             .as_ref()
             .map_or(0, |(current, _)| outgoing(current))
-            + self.commands.iter().map(outgoing).sum::<usize>()
             + super::queue::images_bytes(&self.sent_images)
     }
 }
@@ -162,9 +181,7 @@ impl Conversation {
         self.delivery
             .current
             .iter()
-            .map(|(outgoing, _)| outgoing)
-            .chain(&self.delivery.commands)
-            .flat_map(|outgoing| &outgoing.images)
+            .flat_map(|(outgoing, _)| &outgoing.images)
             .map(|image| image.id.as_str())
     }
 
@@ -301,17 +318,12 @@ impl Conversation {
     }
 
     /// The words into the box: replacing it when they go alone, after the images when not. A
-    /// trailing space keeps the CLI's own `@` menu from taking the Enter.
+    /// trailing space keeps the CLI's own menus from taking the Enter. A command goes in the same
+    /// way: typed past the plugin it is lost in a dialog, or sent as the end of a draft.
     fn enter_words(&mut self) {
         let Some(outgoing) = self.outgoing() else {
             return;
         };
-        if outgoing.is_command() && outgoing.images.is_empty() {
-            let typed = pasted(&outgoing.text);
-            self.request(Request::Type(typed));
-            self.entering();
-            return;
-        }
         if outgoing.text.is_empty() {
             self.entering();
             return;
@@ -355,7 +367,10 @@ impl Conversation {
                 return;
             }
             Some((_, Stage::Filling(id))) if id == request_id => {}
-            _ => return,
+            _ => {
+                self.clear_stopped_fill(request_id, is_filled);
+                return;
+            }
         }
         self.timers.cancel(Purpose::Delivery);
         match refusal.filter(|_| !is_filled) {
@@ -386,21 +401,27 @@ impl Conversation {
     }
 
     /// What the box holds may be the message before this one, whose Enter comes another way: a
-    /// message for the next step goes again in a moment, and nobody hears of it.
+    /// message for the next step, a command or what follows one goes again in a moment, and
+    /// nobody hears of it.
     fn enter_is_on_its_way(&mut self) -> bool {
         let is_recent = self
             .delivery
             .entered_at
             .is_some_and(|at| millis_between(at, self.now) < ENTER_SEEN_MS);
-        let is_next_step = self
-            .delivery
-            .going()
-            .first()
-            .is_some_and(|entry| entry.is_next_step);
-        if !is_recent || !is_next_step || !self.turn.is_running {
+        let goes_again = self.delivery.going().first().is_some_and(|entry| {
+            entry.is_command()
+                || self.delivery.has_entered_command
+                || (entry.is_next_step && self.turn.is_running)
+        });
+        if !is_recent || !goes_again {
             return false;
         }
         if let Some(outgoing) = self.take_outgoing() {
+            if !outgoing.is_command() {
+                self.turn.is_awaiting = false;
+                self.turn.is_queued_handover = false;
+            }
+            self.delivery.going_again = outgoing.entries.first().map(|entry| entry.id.clone());
             self.queue.hold_head(outgoing.entries);
             self.start_timer(Purpose::NextStep, ENTER_SEEN_RETRY_MS);
         }
@@ -412,6 +433,10 @@ impl Conversation {
         let Some(outgoing) = self.outgoing() else {
             return;
         };
+        if outgoing.is_command() && self.terminal_need().is_some() {
+            self.turned_away_by_dialog();
+            return;
+        }
         let words = sanitize(&outgoing.text);
         let tail = if has_mention(&outgoing.text) { " " } else { "" };
         let typed = if outgoing.images.is_empty() {
@@ -473,31 +498,117 @@ impl Conversation {
         // or begins a turn with it once this one ends.
         let is_next_step = outgoing.entries.iter().any(|entry| entry.is_next_step);
         let is_during_turn = is_next_step && self.turn.is_running;
-        if !is_during_turn && (!outgoing.images.is_empty() || !outgoing.is_command()) {
+        let is_command = outgoing.is_command();
+        if !is_during_turn && !is_command {
             self.note_handover();
         }
         self.entered();
+        self.delivery.has_entered_command = is_command;
         self.delivery.entered_at = Some(self.now);
         self.request(Request::Type(ENTER.to_owned()));
-        if self.is_followed(&outgoing.entries) {
+        if !is_command && self.is_followed(&outgoing.entries) {
             self.note_handed(outgoing.entries, outgoing.text);
+        }
+        if is_command && !self.turn.is_running && self.queue.has_persons_entry() {
+            // It may start a turn, or another conversation: what waits is not to go in before.
+            self.delivery.awaited_command = Some(self.log.next());
+            self.start_timer(Purpose::NextStep, ENTER_SEEN_MS);
         }
         self.pump();
     }
 
-    /// The box would not take it: the queue gets it back first, failed, and stops there.
-    fn fail_delivery(&mut self, code: &str, detail: &str) {
-        let left = self.delivery.left_in_box();
-        let Some(outgoing) = self.take_outgoing() else {
+    /// What waits behind a command goes once the CLI told of it, or after the turn it started.
+    fn follow_command(&mut self) {
+        let Some(place) = self.delivery.awaited_command else {
             return;
         };
+        let is_told = self
+            .items
+            .iter()
+            .rev()
+            .take_while(|entry| entry.item.order >= place)
+            .any(|entry| matches!(entry.item.body, ItemBody::Command { .. }));
+        if is_told || self.turn.is_running {
+            self.delivery.awaited_command = None;
+            self.pump();
+        }
+    }
+
+    /// Takes back what is going in, its pictures out of the box too.
+    fn take_back(&mut self) -> Option<Outgoing> {
+        let left = self.delivery.left_in_box();
+        let outgoing = self.take_outgoing()?;
         if let Some(Leftover { path }) = left {
             self.clear_box(" ");
             if let Some(path) = path {
                 self.clear_box(&path);
             }
         }
-        self.put_back_failed(outgoing.entries, code, detail);
+        Some(outgoing)
+    }
+
+    /// The box would not take it: the queue gets it back first, failed, and stops there.
+    fn fail_delivery(&mut self, code: &str, detail: &str) {
+        if let Some(outgoing) = self.take_back() {
+            self.put_back_failed(outgoing.entries, code, detail);
+        }
+    }
+
+    /// A stop with no turn under way. What is going in comes back first in the queue, not sent;
+    /// what was entered has its turn stopped as that starts. A crew's conversations have rules of
+    /// their own ([`super::reach`]).
+    pub(super) fn stop_before_turn(&mut self) {
+        if self.person != PersonMessages::AfterTurn {
+            return;
+        }
+        let Some((going, stage)) = &self.delivery.current else {
+            self.delivery.is_stop_wanted = self.turn.is_awaiting;
+            return;
+        };
+        let words = sanitize(&going.text);
+        if going.is_command() {
+            // What is awaited is the message entered before it.
+            self.delivery.is_stop_wanted = self.turn.is_awaiting;
+        } else {
+            self.turn.is_awaiting = false;
+            self.turn.is_queued_handover = false;
+        }
+        match stage.clone() {
+            Stage::Filling(request_id) => self.delivery.stopped_fill = Some((request_id, words)),
+            Stage::Entering => {
+                let sent = &mut self.delivery.sent_images;
+                let kept = sent.len().saturating_sub(going.images.len());
+                sent.truncate(kept);
+                if !words.is_empty() {
+                    self.clear_box(&words);
+                }
+            }
+            _ => {}
+        }
+        if let Some(outgoing) = self.take_back() {
+            self.queue.hold_head(outgoing.entries);
+        }
+    }
+
+    /// The words of a message stopped meanwhile are in the box after all: out again.
+    fn clear_stopped_fill(&mut self, request_id: &str, is_filled: bool) {
+        let stopped = self
+            .delivery
+            .stopped_fill
+            .take_if(|fill| fill.0 == request_id);
+        if let Some((_, words)) = stopped.filter(|_| is_filled) {
+            self.clear_box(&words);
+        }
+    }
+
+    /// The turn of what was stopped before it began has started, or none will.
+    fn stop_as_it_starts(&mut self) {
+        if self.turn.is_awaiting || !std::mem::take(&mut self.delivery.is_stop_wanted) {
+            return;
+        }
+        if self.turn.is_running {
+            self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
+        }
     }
 
     pub(super) fn put_back_failed(&mut self, entries: Vec<queue::Entry>, code: &str, detail: &str) {
@@ -527,15 +638,6 @@ impl Conversation {
         if let Some((outgoing, _)) = self.delivery.current.take() {
             self.queue.put_back(outgoing.entries, false);
         }
-        self.delivery.commands.clear();
-    }
-
-    pub(super) fn queue_command(&mut self, outgoing: Outgoing) {
-        if self.delivery.is_going() {
-            self.delivery.commands.push_back(outgoing);
-        } else {
-            self.start_delivery(outgoing);
-        }
     }
 
     pub(super) fn note_handover(&mut self) {
@@ -544,6 +646,7 @@ impl Conversation {
     }
 
     pub(super) fn handover_timed_out(&mut self) {
+        self.delivery.is_stop_wanted = false;
         if self.turn.is_awaiting {
             self.turn.is_awaiting = false;
             self.turn.is_queued_handover = false;
@@ -553,9 +656,11 @@ impl Conversation {
 
     /// A hand-over is over once its turn starts or cannot.
     pub(super) fn follow_handover(&mut self) {
+        self.stop_as_it_starts();
         if !self.turn.is_awaiting {
             self.timers.cancel(Purpose::Handover);
         }
+        self.follow_command();
     }
 
     /// Hands over what goes next, once nothing else is going in and the CLI is free.
@@ -563,28 +668,45 @@ impl Conversation {
         if !self.is_active() || self.delivery.is_going() || self.reach.is_looking() {
             return;
         }
-        if let Some(command) = self.delivery.commands.pop_front() {
-            self.start_delivery(command);
-            return;
-        }
-        let is_during_turn = self.takes_next_step();
-        let is_waiting = self.queue.is_head_failed() || self.queue.is_head_held();
-        if (self.is_busy() && !is_during_turn) || is_waiting {
+        let is_during_turn = self.is_for_next_step();
+        if (self.is_busy() && !is_during_turn) || self.is_head_waiting() {
             return;
         }
         let Some(batch) = self.queue.take_batch() else {
             return;
         };
-        // Busy while it goes in, so nothing is sent past it; its row says that it waited.
-        if !is_during_turn {
+        let outgoing = Outgoing::from(batch);
+        // Busy while it goes in, so nothing is sent past it; its row says that it waited. A
+        // command may start no turn.
+        if !is_during_turn && !outgoing.is_command() {
             self.turn.is_awaiting = true;
             self.turn.is_queued_handover = true;
         }
-        self.start_delivery(Outgoing::from(batch));
+        self.start_delivery(outgoing);
+    }
+
+    /// What goes next waits for the person, for the command before it or, a command itself, for
+    /// what the terminal asks.
+    fn is_head_waiting(&self) -> bool {
+        self.queue.is_head_failed()
+            || self.queue.is_head_held()
+            || self.delivery.awaited_command.is_some()
+            || (self.is_head_command() && self.terminal_need().is_some())
+    }
+
+    fn is_head_command(&self) -> bool {
+        let head = self.queue.entries().first();
+        head.is_some_and(queue::Entry::is_command)
+    }
+
+    /// What goes next may go with nothing that hands it over: into the turn that runs, or a
+    /// command, once the terminal asks nothing.
+    pub(super) fn takes_next_step(&self) -> bool {
+        self.is_for_next_step() || self.is_head_command()
     }
 
     /// A turn runs, nothing but the turn holds the box, and what goes next is for its next step.
-    pub(super) fn takes_next_step(&self) -> bool {
+    fn is_for_next_step(&self) -> bool {
         self.turn.is_running
             && !self.turn.is_awaiting
             && self.queue.is_head_next_step()
@@ -593,9 +715,17 @@ impl Conversation {
             && !self.reach.is_stopping()
     }
 
-    /// The box would not take a message for the next step a while ago: it goes again.
+    /// The box would not take a message for the next step, or one right behind an Enter, a while
+    /// ago: it goes again. Any other waits for the person.
     pub(super) fn retry_next_step(&mut self) {
-        if self.queue.is_head_failed() && self.queue.is_head_next_step() {
+        if self.delivery.awaited_command.take().is_some() {
+            self.pump();
+        }
+        let going_again = self.delivery.going_again.take();
+        let goes_again = self.queue.entries().first().is_some_and(|head| {
+            head.is_failed && (head.is_next_step || going_again.as_ref() == Some(&head.id))
+        });
+        if goes_again {
             self.queue.retry_head();
             self.pump();
         }

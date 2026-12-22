@@ -21,6 +21,7 @@ fn service() -> GeolocationService {
     )
     .unwrap()
     .with_exit_ip_service(crate::ExitIpService {
+        claude_url: Url::parse("http://claude.cm-test.invalid/cdn-cgi/trace").unwrap(),
         trace_url: Url::parse("http://trace.cm-test.invalid/cdn-cgi/trace").unwrap(),
         fallback_url: Url::parse("http://ip.cm-test.invalid/").unwrap(),
         second_fallback_url: Url::parse("http://checkip.cm-test.invalid/").unwrap(),
@@ -73,6 +74,10 @@ async fn authenticated_requests_resolve_only_at_the_account_proxy() {
             ]
             .contains(&connect.host.as_str())
     }));
+    for (host, request) in socks.requests() {
+        let headers: Vec<_> = request.trim_end().lines().skip(1).collect();
+        assert_eq!(headers, ["accept: */*", &format!("host: {host}")]);
+    }
 }
 
 #[tokio::test]
@@ -212,7 +217,12 @@ async fn advance_clock(duration: Duration) {
 async fn minute_exit_checks_do_not_repeat_the_daily_geoip_lookup() {
     let socks = MockSocks::start().await;
     trace(&socks, "203.0.113.7");
-    socks.reply("geo.cm-test.invalid", 80, SocksReply::Http(EXIT.into()));
+    // Only an answer that names the time zone is kept for a day.
+    socks.reply(
+        "geo.cm-test.invalid",
+        80,
+        SocksReply::Http(metadata::METADATA.into()),
+    );
     let service = service();
     for _ in 0..4 {
         assert_eq!(

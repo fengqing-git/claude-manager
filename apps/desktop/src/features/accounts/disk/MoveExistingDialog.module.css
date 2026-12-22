@@ -1,0 +1,138 @@
+.body {
+  display: grid;
+  gap: 8px;
+}
+
+/* In line with the boxes of the rows below it. */
+.all {
+  justify-self: start;
+  padding-inline: 14px;
+  font-size: var(--text-secondary);
+  color: var(--color-text-secondary);
+}
+
+.accounts {
+  display: grid;
+  min-width: 0;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface));
+  overflow: hidden;
+}
+
+/* What doesn't fit beside the name goes under it. */
+.account {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
+.account + .account::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 39px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.check {
+  flex: 1 1 120px;
+}
+
+/* The whole row answers, not the name alone. */
+.check:not([data-disabled])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.check > :last-child {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Above what makes the whole row answer, so the full name shows when it is pointed at. */
+.name {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin-inline-start: auto;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.note {
+  text-align: end;
+  color: var(--color-text-secondary);
+}
+
+.size {
+  flex: none;
+  min-width: 56px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.footer {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* What the chosen accounts need and what the disk has, kept in sight above the buttons. */
+.space {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--leading-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+
+.space svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+}
+
+.space[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

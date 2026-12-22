@@ -1,5 +1,7 @@
 use cm_model::Instance;
-use cm_proto::{ApiError, BootPhase, InstanceStatus, SessionInfo};
+use cm_proto::{
+    ApiError, BootPhase, DiskMoveStage, InstanceState, InstanceStatus, OldDisk, SessionInfo,
+};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -34,6 +36,21 @@ pub(crate) enum Command {
     },
     FinishDelete {
         deleted: bool,
+    },
+    /// Its Linux disk goes to another place; refused unless the account is stopped.
+    BeginMove {
+        moving: Moving,
+        reply: Reply<()>,
+    },
+    MoveOn(Moving),
+    /// Starts Linux once and stops it again, during a move.
+    TryDisk {
+        reply: Reply<()>,
+    },
+    /// The move is over; `error` is why the account does not start since.
+    FinishMove {
+        error: Option<ApiError>,
+        reply: oneshot::Sender<()>,
     },
     OpenSession {
         open: Box<SessionOpen>,
@@ -82,4 +99,27 @@ pub(crate) enum Command {
         is_restricted: bool,
         is_blocked: bool,
     },
+    /// Why the account's Linux disk can't be reached, for the status clients see.
+    SetDiskMissing(Option<Box<cm_proto::DiskMissing>>),
+    /// What the last move of the account's disk left where the disk was, for the status clients
+    /// see.
+    SetOldDisk(Option<Box<OldDisk>>),
+}
+
+/// How far the move of an account's disk is, as its status shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Moving {
+    pub(crate) to: String,
+    pub(crate) stage: DiskMoveStage,
+    pub(crate) stages: Vec<DiskMoveStage>,
+}
+
+impl From<Moving> for InstanceState {
+    fn from(moving: Moving) -> Self {
+        Self::Moving {
+            to: moving.to,
+            stage: moving.stage,
+            stages: moving.stages,
+        }
+    }
 }

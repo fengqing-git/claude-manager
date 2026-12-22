@@ -8,6 +8,7 @@ mod registry;
 mod running_stop;
 mod sessions;
 
+pub(crate) use command::Moving;
 pub(crate) use registry::{
     ActorContext, InstanceHandle, InstanceRegistry, OpenedSession, SessionOpen,
 };

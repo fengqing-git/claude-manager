@@ -103,6 +103,13 @@ export function DoctorChecks() {
             {t('errorAction.openStorageSettings')}
           </Button>
         );
+      case 'disk_location.missing':
+      case 'disk_location.denied':
+        return (
+          <Button size="small" onPress={() => run(client.call('diskLocation.recheck', null))}>
+            {t('disks.missing.recheck')}
+          </Button>
+        );
       default:
         return null;
     }
@@ -123,7 +130,8 @@ export function DoctorChecks() {
 
   const checkRow = (check: Check) => (
     <SettingsRow
-      key={check.id}
+      // The same check runs for every place sandboxes are in.
+      key={[check.id, check.params?.path].join(' ')}
       className={styles.check}
       label={
         <span className={styles.result} data-status={check.status}>

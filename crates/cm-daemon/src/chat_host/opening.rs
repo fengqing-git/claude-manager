@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cm_proto::{
-    ApiError, BootPhase, ChatHostRole, ErrorCode, InstanceState, NoticeCode, SessionKind,
-    SetupState, TtySize,
+    ApiError, BootPhase, ChatHostRole, ChatHostWait, ErrorCode, InstanceState, NoticeCode,
+    SessionKind, SetupState, TtySize,
 };
+use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +23,7 @@ use super::screen::TerminalSize;
 use super::terminal_log::TerminalLog;
 use super::watch::Watching;
 use crate::chat::claims::reads_a_record;
-use crate::chat::{Records, records_of};
+use crate::chat::{KeptRecord, Records, records_of};
 use crate::instance::{InstanceHandle, OpenedSession, SessionOpen};
 use crate::runtime::SessionInput;
 use crate::team::SubSessionGuard;
@@ -30,9 +31,14 @@ use crate::team::SubSessionGuard;
 /// How often it is looked whether an account's conversations are in place: the end of their move
 /// changes nothing in the status its handle shows.
 const RECORDS_LOOK: Duration = Duration::from_millis(200);
-/// How long a conversation that goes on waits for this computer's to be mounted in its account's
-/// Linux, which tries again by itself. After that it goes on with what that Linux has.
+/// How long after its account's Linux opened a conversation that goes on waits for this
+/// computer's to be mounted there, which that Linux tries again by itself.
 pub(crate) const MOUNT_WAIT: Duration = Duration::from_secs(20);
+/// And how much longer one that this computer holds, so that each start the person asks for has a
+/// chance of its own: that Linux tries again every few seconds.
+const LAST_CHANCE: Duration = Duration::from_secs(6);
+/// Why nothing was started then.
+pub(crate) const NOT_MOUNTED: &str = "this computer's folder of conversations is not mounted in the account's Linux yet, whose own copy of this conversation may be an old one";
 
 /// A checked `terminal.attach` for a host's role.
 pub(crate) struct HeldStart {
@@ -40,6 +46,8 @@ pub(crate) struct HeldStart {
     pub(crate) open: SessionOpen,
     pub(crate) clipboard: bool,
     pub(crate) sub_session: Option<SubSessionGuard>,
+    /// The record it goes on from, when its command line names one.
+    pub(crate) record: Option<KeptRecord>,
 }
 
 /// A role the daemon opened for itself: its input, in order with any viewer's, and its end.
@@ -187,6 +195,7 @@ async fn open(opening: Opening) {
         handle,
         open,
         sub_session,
+        record,
         ..
     } = start;
     let report = |phase| host.progress(role, generation, phase);
@@ -208,7 +217,10 @@ async fn open(opening: Opening) {
         }
         boot(&handle, &report).await?;
         if reads_a_record(&open.request.program) {
-            records_in_place(&handle, &host, role, generation).await?;
+            let told = |wait| host.waits_for(role, generation, wait);
+            let is_there = records_in_place(&handle, record.as_ref(), &told).await;
+            told(None);
+            is_there?;
         }
         let mut opened = handle.open_session(open).await.map_err(Failure::Failed)?;
         if let Some(ready) = opened.io.ready.take() {
@@ -280,7 +292,10 @@ async fn boot(handle: &InstanceHandle, report: &impl Fn(BootPhase)) -> Result<()
                 }
             }
             InstanceState::Failed { error } => return Err(Failure::Failed(error)),
-            InstanceState::Stopped | InstanceState::Stopping | InstanceState::Deleting => {
+            InstanceState::Stopped
+            | InstanceState::Stopping
+            | InstanceState::Moving { .. }
+            | InstanceState::Deleting => {
                 return Err(Failure::AccountStopped);
             }
         }
@@ -290,54 +305,87 @@ async fn boot(handle: &InstanceHandle, report: &impl Fn(BootPhase)) -> Result<()
     }
 }
 
-/// Waits until the account's conversations are in place. Before that its Claude Code may go on
-/// from a part of one, and the rest would never come back into it: from its beginning, while the
-/// account's own are still moved to this computer, or from an old copy on its Linux's disk, while
-/// this computer's are not mounted there. The move always ends; who cannot wait that long ends
-/// the host.
+/// Waits until the account's conversations are in place, saying what for. Before that its Claude
+/// Code may go on from a part of one, and the rest would never come back into it: from its
+/// beginning, while the account's own are still moved to this computer, or from an old copy on its
+/// Linux's disk, while this computer's are not mounted there. The move always ends; who cannot
+/// wait that long ends the host. For the mount it waits so long, and then goes on with what that
+/// Linux has, unless this computer holds the conversation: nothing is started for that one.
 async fn records_in_place(
     handle: &InstanceHandle,
-    host: &Host,
-    role: ChatHostRole,
-    generation: u64,
+    record: Option<&KeptRecord>,
+    told: &impl Fn(Option<ChatHostWait>),
 ) -> Result<(), Failure> {
-    let is_up = || handle.with_status(|status| status.state == InstanceState::Running);
+    let since = || {
+        handle
+            .with_status(|status| (status.state == InstanceState::Running).then_some(status.since))
+    };
     let records = || {
-        let account = handle.account().filter(|_| is_up());
+        let account = handle.account().filter(|_| since().is_some());
         account.map(records_of).unwrap_or_default()
     };
     let first = records();
-    if !matches!(first, Records::Moving | Records::Apart) {
+    if waits_for(first).is_none() {
         return Ok(());
     }
-    tracing::info!(host = %host.id, records = ?first, "a conversation goes on once its account's are in place");
-    host.tap.awaits_records(role, generation, true);
-    in_place(records).await;
-    host.tap.awaits_records(role, generation, false);
-    if is_up() {
-        Ok(())
-    } else {
-        Err(Failure::AccountStopped)
+    tracing::info!(session = record.map(KeptRecord::session), records = ?first, "a conversation goes on once its account's are in place");
+    let left = since().map_or(Duration::ZERO, |since| mount_wait(since, Timestamp::now()));
+    let mut is_there = in_place(&records, Instant::now() + left, told).await;
+    if !is_there {
+        let is_held = match record {
+            Some(record) => record.is_here().await,
+            None => false,
+        };
+        // Else only that Linux may have it: its Claude Code looks for it as ever.
+        is_there = !is_held || in_place(&records, Instant::now() + LAST_CHANCE, told).await;
+    }
+    if since().is_none() {
+        return Err(Failure::AccountStopped);
+    }
+    if is_there {
+        return Ok(());
+    }
+    tracing::warn!(
+        session = record.map(KeptRecord::session),
+        "a conversation is not gone on with: this computer's are not mounted in its account's Linux"
+    );
+    Err(Failure::Failed(ApiError::new(
+        ErrorCode::ConversationsNotMounted,
+        NOT_MOUNTED,
+    )))
+}
+
+/// What is left of [`MOUNT_WAIT`] in a Linux that opened at `since`.
+fn mount_wait(since: Timestamp, now: Timestamp) -> Duration {
+    // Before it opened, as the clock was set back: as if it opened just now.
+    let open_for = Duration::try_from(now.duration_since(since)).unwrap_or_default();
+    MOUNT_WAIT.saturating_sub(open_for)
+}
+
+/// What a conversation whose account's are as `records` waits for before it goes on.
+fn waits_for(records: Records) -> Option<ChatHostWait> {
+    match records {
+        Records::Moving => Some(ChatHostWait::ConversationsMoving),
+        Records::Apart => Some(ChatHostWait::ConversationsNotMounted),
+        Records::Joined | Records::Joining | Records::Own | Records::Unsaid => None,
     }
 }
 
-/// Waits while `records` are still moved and, for [`MOUNT_WAIT`] at most, not mounted.
-async fn in_place(records: impl Fn() -> Records) {
-    let mut apart: Option<Instant> = None;
-    loop {
-        let is_waited_for = match records() {
-            Records::Moving => {
-                apart = None;
-                true
-            }
-            Records::Apart => apart.get_or_insert_with(Instant::now).elapsed() < MOUNT_WAIT,
-            Records::Joined | Records::Joining | Records::Own | Records::Unsaid => false,
-        };
-        if !is_waited_for {
-            return;
+/// Waits while `records` are still moved and, until `bound`, not mounted: whether they are in
+/// place then.
+async fn in_place(
+    records: &impl Fn() -> Records,
+    bound: Instant,
+    told: &impl Fn(Option<ChatHostWait>),
+) -> bool {
+    while let Some(wait) = waits_for(records()) {
+        if wait == ChatHostWait::ConversationsNotMounted && Instant::now() >= bound {
+            return false;
         }
+        told(Some(wait));
         tokio::time::sleep(RECORDS_LOOK).await;
     }
+    true
 }
 
 /// Waits for a session that opens in the background, reporting Claude Code's first-time setup.
@@ -377,37 +425,97 @@ fn gone() -> ApiError {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    use jiff::SignedDuration;
+
     use super::Records::{Apart, Joined, Joining, Moving, Own, Unsaid};
     use super::*;
 
-    /// How long one waits whose account's conversations are as `steps` say, each from that
-    /// second on.
-    async fn waited(steps: &[(u64, Records)]) -> Duration {
+    const MOVED: ChatHostWait = ChatHostWait::ConversationsMoving;
+    const MOUNTED: ChatHostWait = ChatHostWait::ConversationsNotMounted;
+
+    /// How long one waits, `left` at most for the mount, whose account's conversations are as
+    /// `steps` say, each from that second on; whether they are in place then, and what it said it
+    /// waits for.
+    async fn waited(
+        left: Duration,
+        steps: &[(u64, Records)],
+    ) -> (Duration, bool, Vec<ChatHostWait>) {
         let began = Instant::now();
-        in_place(|| {
+        let records = || {
             let second = began.elapsed().as_secs();
             let begun = steps.iter().take_while(|(from, _)| *from <= second);
             begun.last().map_or(Unsaid, |(_, records)| *records)
-        })
-        .await;
-        began.elapsed()
+        };
+        let said = Mutex::new(Vec::new());
+        let told = |wait: Option<ChatHostWait>| said.lock().unwrap().extend(wait);
+        let is_there = in_place(&records, began + left, &told).await;
+        let mut said = said.into_inner().unwrap();
+        said.dedup();
+        (began.elapsed(), is_there, said)
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_conversation_waits_for_the_whole_move_and_only_so_long_for_the_mount() {
         let seconds = Duration::from_secs;
         for records in [Joined, Joining, Own, Unsaid] {
-            assert_eq!(waited(&[(0, records)]).await, Duration::ZERO, "{records:?}");
+            let at_once = (Duration::ZERO, true, Vec::new());
+            assert_eq!(
+                waited(MOUNT_WAIT, &[(0, records)]).await,
+                at_once,
+                "{records:?}"
+            );
         }
-        assert_eq!(waited(&[(0, Moving), (3600, Joined)]).await, seconds(3600));
-        assert_eq!(waited(&[(0, Apart), (7, Joined)]).await, seconds(7));
-        assert_eq!(waited(&[(0, Apart)]).await, MOUNT_WAIT);
+        assert_eq!(
+            waited(MOUNT_WAIT, &[(0, Moving), (3600, Joined)]).await,
+            (seconds(3600), true, vec![MOVED])
+        );
+        assert_eq!(
+            waited(MOUNT_WAIT, &[(0, Apart), (7, Joined)]).await,
+            (seconds(7), true, vec![MOUNTED])
+        );
+        assert_eq!(
+            waited(MOUNT_WAIT, &[(0, Apart)]).await,
+            (MOUNT_WAIT, false, vec![MOUNTED])
+        );
         // Mounted, what is still moved is waited for as ever.
         let mounted = [(0, Apart), (19, Moving), (90, Joined)];
-        assert_eq!(waited(&mounted).await, seconds(90));
+        assert_eq!(
+            waited(MOUNT_WAIT, &mounted).await,
+            (seconds(90), true, vec![MOUNTED, MOVED])
+        );
+        // Lost again long after that Linux opened: no wait of its own.
         let lost = [(0, Moving), (60, Apart)];
-        assert_eq!(waited(&lost).await, seconds(60) + MOUNT_WAIT);
+        assert_eq!(
+            waited(MOUNT_WAIT, &lost).await,
+            (seconds(60), false, vec![MOVED])
+        );
         let stopped = [(0, Apart), (2, Unsaid)];
-        assert_eq!(waited(&stopped).await, seconds(2));
+        assert_eq!(
+            waited(MOUNT_WAIT, &stopped).await,
+            (seconds(2), true, vec![MOUNTED])
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn where_the_mount_never_comes_only_the_first_waits_the_whole_time() {
+        let opened = Timestamp::UNIX_EPOCH;
+        let after = |seconds| mount_wait(opened, opened + SignedDuration::from_secs(seconds));
+        assert_eq!(after(0), MOUNT_WAIT);
+        assert_eq!(after(13), Duration::from_secs(7));
+        for long in [20, 21, 86_400] {
+            assert_eq!(after(long), Duration::ZERO, "{long}");
+        }
+        assert_eq!(after(-5), MOUNT_WAIT, "a clock set back");
+        assert_eq!(
+            waited(after(3600), &[(0, Apart)]).await,
+            (Duration::ZERO, false, Vec::new())
+        );
+        // What is still moved keeps every one waiting.
+        assert_eq!(
+            waited(after(3600), &[(0, Moving), (30, Joined)]).await,
+            (Duration::from_secs(30), true, vec![MOVED])
+        );
     }
 }

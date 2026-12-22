@@ -32,6 +32,10 @@ pub(crate) struct SavedConversation {
     pub(crate) chats: Vec<String>,
     pub(crate) start: LaunchStart,
     pub(crate) launch: LaunchChoice,
+    /// The Linux path of the worktree `launch` opens, when `claude` made and named that itself:
+    /// it is opened only while it is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) made_worktree: Option<String>,
     /// The mode and the model it last ran with, as far as its log said: what a phone that takes
     /// it up again starts it in. Not what [繼續] starts it with, which is `launch`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,6 +71,7 @@ impl SavedConversation {
             chats,
             start: config.start.clone(),
             launch: config.launch.clone(),
+            made_worktree: config.made_worktree.clone(),
             last: None,
             resume: match &config.start {
                 LaunchStart::Resume { session } => Some(session.clone()),
@@ -98,7 +103,8 @@ impl SavedConversation {
 
     /// How [繼續] goes on after a restart: the session the conversation writes, resumed (it
     /// finds its worktree by itself), or, when nothing was said in it yet, started as it first
-    /// was; in the mode, model and effort it started with, the queue handed back to the engine.
+    /// was, in the worktree `claude` made then; in the mode, model and effort it started with,
+    /// the queue handed back to the engine.
     pub(crate) fn resume_config(&self) -> Option<RunnerConfig> {
         let chain = match self.chats.split_last() {
             Some((_, chain)) => chain,
@@ -111,9 +117,9 @@ impl SavedConversation {
             },
             None => self.start.clone(),
         };
-        let worktree = match start {
-            LaunchStart::Resume { .. } => None,
-            _ => self.launch.worktree.clone(),
+        let (worktree, made_worktree) = match start {
+            LaunchStart::Resume { .. } => (None, None),
+            _ => (self.launch.worktree.clone(), self.made_worktree.clone()),
         };
         let mut config = RunnerConfig::new(
             start,
@@ -122,6 +128,7 @@ impl SavedConversation {
                 ..self.launch.clone()
             },
         );
+        config.made_worktree = made_worktree;
         config.title = self.title.clone();
         config.parent = self.parent.clone();
         config.is_sub_session = self.is_sub_session;

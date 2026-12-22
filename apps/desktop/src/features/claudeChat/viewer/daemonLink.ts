@@ -32,6 +32,8 @@ export interface DaemonLink {
   retries: number;
   /** What undoes the wait for the connection to come back, while one is set up. */
   stopWaiting: (() => void) | null;
+  /** What stops asking again for a past that did not come, while that goes on (`pastRetry.ts`). */
+  stopPast: (() => void) | null;
 }
 
 const links = new Map<string, DaemonLink>();
@@ -42,7 +44,10 @@ export function linkOf(tabId: string): DaemonLink | null {
 }
 
 export function putLink(
-  link: Omit<DaemonLink, 'watch' | 'viewer' | 'isOver' | 'retries' | 'stopWaiting' | 'standIn'> & {
+  link: Omit<
+    DaemonLink,
+    'watch' | 'viewer' | 'isOver' | 'retries' | 'stopWaiting' | 'stopPast' | 'standIn'
+  > & {
     standIn?: ChatRef | null;
   },
 ): DaemonLink {
@@ -55,6 +60,7 @@ export function putLink(
     isOver: false,
     retries: 0,
     stopWaiting: null,
+    stopPast: null,
   };
   links.set(link.tabId, made);
   return made;
@@ -67,6 +73,7 @@ export function dropLink(tabId: string): void {
   links.delete(tabId);
   link.isOver = true;
   link.stopWaiting?.();
+  link.stopPast?.();
   link.watch?.close();
   link.watch = null;
 }

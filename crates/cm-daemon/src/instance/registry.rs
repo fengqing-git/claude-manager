@@ -10,7 +10,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::activity::ActivityGuard;
 use super::actor::{Actor, ActorParts};
-use super::command::{Command, Reply};
+use super::command::{Command, Moving, Reply};
 use super::running_stop::RunningStop;
 use crate::events::EventBus;
 use crate::runtime::{Account, NoRuntime, ReportFn, Runtime, SessionIo, SessionRequest};
@@ -177,6 +177,31 @@ impl InstanceHandle {
         let _ = self.send(Command::FinishDelete { deleted });
     }
 
+    /// Marks a stopped account as being moved ([`crate::disk_move`]): nothing else starts,
+    /// moves or deletes it until [`Self::finish_move`].
+    pub(crate) async fn begin_move(&self, moving: Moving) -> Result<(), ApiError> {
+        self.ask(|reply| Command::BeginMove { moving, reply }).await
+    }
+
+    pub(crate) fn move_on(&self, moving: Moving) {
+        let _ = self.send(Command::MoveOn(moving));
+    }
+
+    /// Starts Linux once and stops it again while the account shows that it moves. Never wait
+    /// while holding the account's update lock: a start may take it.
+    pub(crate) async fn try_disk(&self) -> Result<(), ApiError> {
+        self.ask(|reply| Command::TryDisk { reply }).await
+    }
+
+    /// Makes the account usable again and waits until it shows; `error` is why it does not
+    /// start since.
+    pub(crate) async fn finish_move(&self, error: Option<ApiError>) {
+        let (reply, done) = oneshot::channel();
+        if self.send(Command::FinishMove { error, reply }).is_ok() {
+            let _ = done.await;
+        }
+    }
+
     pub(crate) async fn open_session(&self, open: SessionOpen) -> Result<OpenedSession, ApiError> {
         self.ask(|reply| Command::OpenSession {
             open: Box::new(open),
@@ -221,9 +246,20 @@ impl InstanceHandle {
         });
     }
 
+    /// Shows clients why the account's Linux disk can't be reached, or that it is back
+    /// (`crate::disk_locations`).
+    pub(crate) fn set_disk_missing(&self, missing: Option<cm_proto::DiskMissing>) {
+        let _ = self.send(Command::SetDiskMissing(missing.map(Box::new)));
+    }
+
     /// Shows clients the receiver plugins in the account's Linux; only while it runs.
     pub(crate) fn set_receiver_plugins(&self, plugins: Vec<cm_proto::ReceiverPluginStatus>) {
         let _ = self.send(Command::SetReceiverPlugins(plugins));
+    }
+
+    /// Shows clients what the last move of the account's disk left where the disk was.
+    pub(crate) fn set_old_disk(&self, old: Option<cm_proto::OldDisk>) {
+        let _ = self.send(Command::SetOldDisk(old.map(Box::new)));
     }
 
     pub(crate) fn config_changed(&self, instance: Instance, needs_restart: bool) {
@@ -367,6 +403,11 @@ impl InstanceRegistry {
         self.context.lifecycle.write().await
     }
 
+    /// Waits until nothing holds [`Self::pause_lifecycle`].
+    pub(crate) async fn until_unpaused(&self) {
+        drop(self.context.lifecycle.read().await);
+    }
+
     pub(crate) fn status(&self, id: InstanceId) -> InstanceStatus {
         self.get(id).map_or_else(
             || InstanceStatus::stopped(Timestamp::now()),
@@ -447,6 +488,7 @@ mod tests {
             engine: Default::default(),
             claude_version: None,
             avatar: None,
+            disk_location: None,
             sort_order: 0,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,

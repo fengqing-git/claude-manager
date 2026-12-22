@@ -36,6 +36,7 @@ fn instance() -> Instance {
         engine: Default::default(),
         claude_version: None,
         avatar: None,
+        disk_location: None,
         sort_order: 0,
         created_at: Timestamp::now(),
         updated_at: Timestamp::now(),
@@ -201,7 +202,7 @@ fn new_archives_encode_only_the_replacement_disk_and_keep_original_disk_unchange
     manifest.instance.share_sessions = true;
     manifest.instance.sync_host_sessions = true;
     manifest.entries = files::scan_with_disk(
-        source.path(),
+        &source.path().into(),
         Some(&disk),
         &CancellationToken::new(),
         &super::progress::Progress::silent(),
@@ -256,7 +257,7 @@ fn new_archive_refuses_unverified_disk_and_never_publishes_changed_original_or_r
         manifest.schema = 2;
         if changed != "unverified" {
             manifest.entries = files::scan_with_disk(
-                source.path(),
+                &source.path().into(),
                 Some(&disk),
                 &CancellationToken::new(),
                 &super::progress::Progress::silent(),

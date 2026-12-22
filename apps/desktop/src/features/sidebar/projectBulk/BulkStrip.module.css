@@ -1,0 +1,68 @@
+/* At the card's foot, under the list and the conversation alike: it covers neither. */
+.strip {
+  position: relative;
+  display: flex;
+  grid-row: 4;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 10px 7px 18px;
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-surface-muted-glass);
+  animation: rise var(--duration-panel) var(--ease);
+}
+
+/* How far it got, drawn along the strip's upper edge. */
+.track {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: var(--color-accent);
+  transition: width var(--duration-panel) var(--ease);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.label {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--motion-scale)));
+  }
+}

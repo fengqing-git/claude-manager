@@ -81,7 +81,8 @@ describe('conversation settings', () => {
     const { user, unmount } = renderWithProviders(<ConversationsSettings />, { connection });
     const accounts = await screen.findByRole('region', { name: '帳號' });
     expect(await within(accounts).findByText('無法同步 · 暫時只用自己的對話')).toBeVisible();
-    const reason = '這個帳號的沙箱沒能接上共用的對話，重新啟動這個帳號時會再試一次。';
+    const reason =
+      '這個帳號的沙箱還沒接上共用的對話，會自動繼續嘗試。一直接不上，就重新啟動這個帳號。';
     expect(within(accounts).getByText(reason)).toBeVisible();
     const personal = within(accounts).getByRole('switch', { name: '同步 Personal 的對話' });
     expect(personal).toBeChecked();
@@ -141,9 +142,7 @@ describe('conversation settings', () => {
     const accounts = await screen.findByRole('region', { name: '帳號' });
     expect(within(accounts).getByText(/帳號也刪不掉這台電腦上的對話紀錄/)).toBeVisible();
     expect(
-      await within(accounts).findByText(
-        '這台電腦上的對話資料夾目前無法使用，重新啟動這個帳號時會再試一次。',
-      ),
+      await within(accounts).findByText('這台電腦上的對話資料夾目前無法使用，恢復後會自動接上。'),
     ).toBeVisible();
     expect(document.body.textContent).not.toContain('Mac');
     unmount();

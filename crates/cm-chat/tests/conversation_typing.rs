@@ -185,6 +185,142 @@ fn types_the_message_when_the_plugin_does_not_answer_about_the_box() {
     assert_eq!(saves(&harness), 2);
 }
 
+#[test]
+fn takes_words_that_open_with_a_path_for_words_and_not_for_a_command() {
+    let mut harness = Harness::started();
+    harness.line(turn_start("t1"));
+    assert_eq!(
+        harness.send("k1", "/w/notes.md have a look").ok(),
+        Some(ChatCommandResult::Queued { position: 1 })
+    );
+    assert!(harness.typed().is_empty());
+    harness.line(turn_end("t1", "answer"));
+    let fills = harness.sent("fill_prompt");
+    assert_eq!(fills.len(), 1);
+    // The space keeps the CLI's own menu of commands closed, which would take the Enter.
+    assert_eq!(fills[0]["text"], " /w/notes.md have a look ");
+    filled(&mut harness, None);
+    assert_eq!(harness.typed(), ["\r"]);
+}
+
+#[test]
+fn keeps_a_command_whose_picture_could_not_be_attached() {
+    let mut harness = Harness::started();
+    harness
+        .command_from(
+            ViewerKind::Desktop,
+            "k1",
+            json!({ "kind": "send", "text": "/review this", "images": ["p"] }),
+            vec![image("p")],
+        )
+        .ok();
+    harness.line(json!({ "type": "image_failed", "id": "p", "reason": "disk" }));
+    assert_eq!(queue_texts(&harness), [("/review this".to_owned(), true)]);
+    assert_eq!(harness.viewer().queue[0].images.len(), 1);
+    assert_eq!(enters(&harness), 0);
+}
+
+#[test]
+fn never_joins_a_command_to_the_persons_own_words_in_the_box() {
+    for is_working in [false, true] {
+        let mut harness = Harness::started();
+        if is_working {
+            harness.line(turn_start("t1"));
+        }
+        harness.send("k1", "/compact").ok();
+        filled(&mut harness, Some("draft"));
+        assert!(harness.typed().is_empty(), "{is_working}");
+        assert_matches(
+            harness.items().last().expect("a notice"),
+            json!({ "body": { "code": "submit_blocked", "params": { "detail": "draft" } } }),
+        );
+        assert_eq!(queue_texts(&harness), [("/compact".to_owned(), true)]);
+    }
+}
+
+#[test]
+fn a_command_right_behind_an_enter_the_cli_has_not_seen_goes_again_by_itself() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    filled(&mut harness, None);
+    harness.send("k2", "/compact").ok();
+    // The box still holds "one".
+    filled(&mut harness, Some("draft"));
+    assert!(harness.items().is_empty());
+    harness.advance(300);
+    assert_eq!(queue_texts(&harness), [queued("/compact")]);
+    harness.lines(vec![turn_start("t1"), turn_end("t1", "answer")]);
+    assert_eq!(entered(&harness), ["one", "/compact", "/compact"]);
+}
+
+#[test]
+fn a_command_turned_away_goes_again_only_when_the_person_sends_it() {
+    let mut harness = Harness::started();
+    harness.line(turn_start("t1"));
+    harness.next_step("d1", "report").ok();
+    filled(&mut harness, Some("draft"));
+    harness.send("k1", "/compact").ok();
+    filled(&mut harness, Some("draft"));
+    // The report's next try is due.
+    harness.advance(5000);
+    assert_eq!(
+        queue_texts(&harness),
+        [("/compact".to_owned(), true), ("report".to_owned(), true)]
+    );
+}
+
+#[test]
+fn pastes_a_command_the_plugin_does_not_answer_for_but_not_into_a_dialog() {
+    let mut harness = Harness::started();
+    harness.send("k1", "/compact").ok();
+    harness.advance(5000);
+    harness.advance(100);
+    assert_eq!(harness.typed(), ["\u{1b}[200~/compact\u{1b}[201~", "\r"]);
+    let mut asked = Harness::started();
+    asked.send("k1", "/compact").ok();
+    asked.line(event(
+        json!({ "kind": "attention", "reason": "permission", "message": "", "skipped": false }),
+    ));
+    asked.advance(5000);
+    asked.advance(100);
+    assert!(asked.typed().is_empty());
+    assert_eq!(queue_texts(&asked), [("/compact".to_owned(), true)]);
+}
+
+#[test]
+fn keeps_a_command_the_box_would_not_take() {
+    let mut harness = failed_picture();
+    let entry = harness.viewer().queue[0].id.clone();
+    harness
+        .command("k2", json!({ "kind": "unqueue", "entry": entry }))
+        .ok();
+    harness.send("k3", "/compact").ok();
+    // The path, then words of the person's own.
+    filled(&mut harness, Some("draft"));
+    filled(&mut harness, Some("draft"));
+    assert_eq!(queue_texts(&harness), [("/compact".to_owned(), true)]);
+    assert_eq!(enters(&harness), 0);
+}
+
+#[test]
+fn a_command_sent_again_starts_no_hand_over_of_its_own() {
+    let mut harness = failed_picture();
+    let entry = harness.viewer().queue[0].id.clone();
+    harness
+        .command("k2", json!({ "kind": "unqueue", "entry": entry }))
+        .ok();
+    harness.send("k3", "/compact").ok();
+    filled(&mut harness, Some("draft"));
+    filled(&mut harness, Some("draft"));
+    retry(&mut harness, "r1");
+    // The box is emptied first.
+    filled(&mut harness, None);
+    filled(&mut harness, None);
+    assert_eq!(enters(&harness), 1);
+    assert!(harness.viewer().queue.is_empty());
+    assert_eq!(state(&harness), ConversationState::Idle);
+}
+
 fn retry(harness: &mut Harness, key: &str) {
     assert_eq!(
         harness.command(key, json!({ "kind": "retry" })).ok(),

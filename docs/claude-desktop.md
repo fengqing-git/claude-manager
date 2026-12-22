@@ -23,7 +23,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 | 安裝與更新 | `crates/cm-instance/src/desktop` | 官方套件庫（驗 key 指紋）、apt 經帳號代理；放上顯示程式與啟動腳本；每天一次的更新在背景 |
 | 串流 | `crates/cm-daemon/src/streams/desktop.rs` | `desktop.open`：開機、需要時安裝、開 exec channel、原樣轉送位元組、保持活動 |
 | 視窗 | `apps/desktop/src-tauri/src/desktop` | 解析訊息、建立與關閉視窗、標題與大小、轉送輸入、剪貼簿、開連結 |
-| 視窗頁面 | `apps/desktop/src/desktop-window` | 畫面（WebGL）、指標、鍵盤、輸入法、游標形狀；選資料夾時的選擇器（`picker/`） |
+| 視窗頁面 | `apps/desktop/src/desktop-window` | 畫面（WebGL）、指標、鍵盤、輸入法、游標形狀；選資料夾時的選擇器（`picker/`）；播放聲音與靜音按鈕（`sound/`） |
 | 入口 | `features/accounts` | 總覽每列的「桌面版」按鈕與選單項目；按啟動時的選擇（`startChoice`，見下方〈啟動時選擇與建議二選一〉） |
 | Dock 與工作列 | `desktop/icon`、`desktop/icon_store.rs`、`desktop/helper`（macOS）、`desktop/native/taskbar.rs`（Windows） | 每個帳號自己的 Claude 圖示（見下方〈Dock 與工作列〉） |
 
@@ -57,6 +57,51 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 - 畫面編不成訊息時（壓縮後超過 `MAX_PAYLOAD_LEN`），寫出的執行緒把矩形交回主執行緒（只記一行到 stderr，payload 的空間放掉），放回這個視窗待送的變動，之後這個視窗每張畫面最多帶失敗那張一半的像素，矩形在列之間切開，剩下的下一張再送，還太大就再減半；視窗大小改變時取消這個上限，失敗回報到達時視窗已經是別的大小就不設上限（新大小的畫面本來就整張送）。frame callback 照閒置的節奏回。
 - 寫出或讀入的執行緒 panic 時送 `Broken` 結束工作階段（和收到壞訊息相同，結束碼 1，這台電腦看到串流結束），不會留下等不到 `frame_done` 的視窗；幫手執行緒結束時把自己標成不能用，之後的畫面不再等它，stderr 壞掉也不會讓它結束。
 
+## 聲音
+
+帳號的 Google Chrome 與 Claude Desktop 在這台電腦上放得出聲音。顯示程式自己就是它們的聲音服務，Linux 裡不多裝套件；已經建好的帳號也不必下載任何東西，下次開啟時顯示程式照例換成新的一支就有（見〈傳輸〉的協商）。沒有麥克風與攝影機。
+
+為什麼不裝現成的服務（2026-12-23 在 Debian 13 量的）：
+
+| 做法 | 要多裝 | 多用 | 還要自己寫 |
+|---|---|---|---|
+| 顯示程式自己當服務（採用） | 沒有 | 沒有新的程序，只多一個平常睡著的執行緒 | 協定的服務端、混音、時鐘 |
+| PipeWire 1.4.2＋虛擬喇叭 | 15 個套件，下載約 3.7 MB | 3 個程序，約 14 MB 記憶體 | 把聲音從虛擬喇叭取出來的程式 |
+| PulseAudio＋虛擬喇叭 | 36 個套件，下載約 28 MB | 1 個程序 | 同上 |
+
+帳號 Linux 的核心沒有聲音驅動，所以裝了現成的服務也只有虛擬喇叭。
+
+### Linux 端：聲音服務
+
+`cm-desktop-display` 的 `src/sound/`（純邏輯，Mac 上也跑它的測試）與 `src/linux/sound.rs`。
+
+- 說 PulseAudio 的原生協定，編解碼用 `pulseaudio` 套件（MIT）。socket 是工作階段私有資料夾（0700）裡的 `pulse.sock`（0600，再核對對方是同一個使用者），只以環境變數 `PULSE_SERVER` 告訴這個工作階段開的 App，不給 D-Bus 啟動的輔助程式。
+- Chrome 與 Electron 執行時自己載入 `libpulse.so.0`。它隨本來就裝的 `xdg-desktop-portal-gtk` 進來（`xdg-desktop-portal` → `gstreamer1.0-plugins-good` → `libpulse0`），所以裝了其中一個 App 的帳號都有。
+- 自己一個執行緒。它出錯或 panic 只是沒有聲音：Chrome 當成聲音裝置不見了，畫面、輸入與工作階段照常。
+- 只有一個喇叭，名稱和一般 Linux 電腦內建的一樣（`Built-in Audio Analog Stereo`），不提 Claude Manager，也不冒充哪一家的硬體。網頁沒有麥克風權限時本來就看不到裝置名稱，只看到一個輸出裝置。
+- 收 48 kHz 的 32 位元浮點與 16 位元整數、任何聲道配置（Chromium 先把網頁的聲音換成 48 kHz 才送來）；其他格式回「不支援」。所有程式與網頁的聲音混成一路雙聲道，環繞聲照各聲道的位置分到左右。
+- 照單調時鐘、每 20 ms 一次、以真實的速度取用排著的聲音。沒有人聽、靜音、視窗都關掉時也一樣，所以網頁裡的影片照常往前走。沒有東西在放時執行緒睡著，不會定時醒來。
+- App 供不上而斷掉一次（電腦很忙時），那一路之後就能多排 40 ms，最多排到 300 ms；多出來的延遲 Chrome 一樣會讓影像等。自己暫停、清空或說放完了的不算。
+- 告訴 App 的延遲 ＝ 還排著的聲音 ＋ 這台電腦說的延遲（`ToGuest::Sound` 的 `delay_ms`，沒說以前當 60 ms）− 畫面自己約需的 50 ms；Chrome 照它讓影像等聲音，嘴形才對得上。
+- 上限：同時 64 個連線、64 路聲音；一則命令 64 KiB、一塊聲音 256 KiB；每一路最多排 1 MiB；一個連線最多欠 256 KiB 沒讀的回覆。命令裡每個值自稱的長度先核對過，才交給套件解析（套件會先照那個長度配置記憶體）。不接受共用記憶體。超過上限或看不懂時只斷那一個連線。
+
+### 傳輸
+
+- 協商：兩邊的 `hello` 各有 `sound`，沒有這個欄位的（舊的殼、舊的顯示程式）當成 false，`VERSION` 不變。顯示程式的 `hello` 有 `sound`，殼才會送 `ToGuest::Sound { wanted, delay_ms }`；顯示程式收到 `wanted: true` 以前不送聲音。所以新舊混用時只是沒有聲音。
+- `ToHost::Sound { position }` 帶 48 kHz、雙聲道、16 位元（小端序、左右交錯）的 PCM，一則 20 ms（3840 位元組，每秒約 192 KB），不壓縮。`position` 是第一個取樣在 Linux 聲音時鐘上的編號；時鐘在安靜時照走，安靜不送，收的一方由編號就知道中間隔了多久。
+- 聲音不排在畫面後面：寫出的執行緒在寫每一則訊息之前先寫等著的聲音；一時寫不出去，只留最新的 200 ms，舊的丟掉（`latest.rs`），不會越積越慢。
+
+### 殼與頁面
+
+- 殼（`desktop/sound/`、`desktop/session/sound.rs`）：聲音走頁面自己的一條 Channel，不和畫面同一條。一個工作階段的聲音只交給一個視窗的頁面放（Chrome 所有視窗、分頁的聲音已經混成一路，兩個視窗都放會有回音）；正在出聲時不換視窗，免得斷掉；安靜之後的下一段聲音交給最近在前景的視窗，放的那個視窗關掉或重新載入時也立刻換過去。超出頁面上次回報 0.5 秒的聲音直接丟掉，不排隊。沒有頁面能放或被靜音時告訴 Linux 不必送。
+- 頁面（`desktop-window/sound/`）：主執行緒只把收到的聲音轉給 AudioWorklet，解碼畫面與播放互不等待。播放端先留約 100 ms 的餘裕（電腦很忙時送來的間隔常差到幾十毫秒；還不夠就自動加，最多 200 ms，穩定後再縮回去），影片會照著等（見上面的延遲）；晚到的一段只晚一次，太晚的丟掉；兩邊時鐘的快慢差以最多 0.5% 的速度差補回來，沒有差時每個取樣原樣放出；開頭、結尾與中斷處有 3 ms 的淡入淡出，不會有爆音。安靜 3 秒就放開這台電腦的喇叭，1 分鐘後全部收掉。
+- 視窗被別的視窗蓋住或縮到最小時，正在放的聲音照常放，也能開始放新的。WebKit 會讓看不見又安靜很久的網頁睡著，所以殼對這些視窗關掉這一項（`native.rs` 的 `background_throttling`）。
+- 靜音：頁面上的按鈕（`soundButton.ts`）對這個帳號的這個 App 的所有視窗有效，並且記住（`<資料夾>/desktop-muted/` 裡每個被靜音的 App 一個空檔案，檔名只有帳號的 id；帳號刪除時一起刪掉）。沒聲音時是淡淡的輪廓，正在出聲時聲波會動，靜音時畫一條斜線；按下立即生效，不等殼回答，殼拒絕時才改回來。
+  - macOS：在 Linux 視窗上方那一條的右端。Chrome 的視窗一直有；Claude Desktop 的視窗要這次出過聲音或被靜音才出現。全螢幕沒有那一條，也就沒有按鈕。
+  - Windows：視窗上方沒有自己的一條，所以只在出聲時（停下後再留 2.5 秒）與靜音時，畫在 Linux 那三個視窗按鈕的左邊；全螢幕時不畫，不蓋住影片。顏色照底下那幾個像素的深淺選深色或淺色。
+- 外接視窗（別人電腦上的帳號）沒有聲音：`hello` 說 `sound: false`，頁面也沒有按鈕。
+- 聲音只在記憶體裡經過，不存檔、不錄音，日誌裡也沒有它的內容。
+
 ## Linux 端
 
 - 套件：`claude-desktop`、`libglib2.0-bin`（滿足它的 trash 相依而不拉進 KDE）、`gnome-keyring`、`dbus-user-session`、`xdg-desktop-portal-gtk`、`fonts-noto-cjk`，全部 `--no-install-recommends`（不裝 Cowork 用的 QEMU）。
@@ -68,7 +113,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
   - 開啟時：Claude Desktop 已裝好、我們的檔案（顯示程式、啟動腳本、portal 檔）也是目前這一版時立刻開，不檢查更新。沒裝，或我們的檔案不是這一版，才照舊安裝或放上檔案並顯示進度（`DesktopInstallProgress`），因為少了它們開不起來。同一個帳號同一時間只跑一次，後來的開啟等它並看到同一份進度。
   - 每天一次的更新只在背景跑：每次開機後（Linux 已設定好），或第一次設定完成後，`checked=` 戳記超過一天（`/var/lib/cm/desktop/state`）而且套件都在時才做；另外，這個帳號最後一個桌面版工作階段結束時（關掉視窗、工作階段結束）也會再看一次。腳本一律先下載（`apt-get --download-only`，桌面版開著也下載），再試著拿 `/var/lib/cm/desktop/lock` 的獨占鎖：拿得到而且沒有 `claude-desktop` 行程在跑，才安裝並寫戳記（保留戳記裡我們檔案的 hash）；否則印出 `cm-desktop-pending`、不寫戳記，下載好的留在 apt 的快取，等最後一個工作階段結束時再跑一次（直接從快取安裝；那時又有人開了就再等下一次）。下載途中工作階段剛好結束時，同一次更新會馬上再跑一次。`cm-desktop-session` 在整個工作階段拿著這把鎖的共用鎖，更新正在安裝時最多等 120 秒才開。所以帳號是因為開桌面版而啟動、視窗一直開著的使用者，也會在關掉視窗時拿到更新。daemon 的記錄分得出「看過並安裝了（有新版的話）」與「開著，下載好了、關掉後安裝」。
   - 更新失敗（下載停滯、逾時、apt 錯誤）只試一次，記在 daemon 的記憶體裡，一天內開機、開啟或關掉視窗都不再試，也不寫戳記；因為桌面版開著而留到之後安裝不算失敗，Linux 中途停止也不算。
-  - 和 Google Chrome 的背景更新共用同一套（`docs/browser.md`）：兩者輪流用 apt（`apt_turn`），一次一個，後到的排隊等（第一次設定也要先完成）；同一個 App 的更新已經在跑或在排隊時不再開第二個。需要安裝東西的開啟會中止背景更新、不等它：放上自己 App 的檔案時中止這個 App 的更新（兩者共用 scope），需要 apt 時中止所有背景更新；開啟進行中不會開始新的更新，被中止的不算失敗，下次開機再試。兩個 App 放共用檔案（顯示程式、portal 檔）時都用目標旁 `mktemp` 取的暫存名，不會互相搶。
+  - 和 Google Chrome 的背景更新共用同一套（`docs/browser.md`〈更新〉）；只有一點不同：Chrome 開著時也照裝，Claude Desktop 只下載、關掉後才裝（開著時換掉檔案只對 Chrome 實測過）。兩者輪流用 apt（`apt_turn`），一次一個，後到的排隊等（第一次設定也要先完成）；同一個 App 的更新已經在跑或在排隊時不再開第二個。需要安裝東西的開啟會中止背景更新、不等它：放上自己 App 的檔案時中止這個 App 的更新（兩者共用 scope），需要 apt 時中止所有背景更新；開啟進行中不會開始新的更新，被中止的不算失敗，下次開機再試。兩個 App 放共用檔案（顯示程式、portal 檔）時都用目標旁 `mktemp` 取的暫存名，不會互相搶。
   - 0.1.56 以前：開啟時會先同步跑當天的更新（最長 30 分鐘，下載低於 32 KiB/s 三分鐘就算停滯），失敗不寫戳記，所以網路慢的帳號每次開啟都卡幾分鐘再失敗。
 - 安裝與更新的重試（`desktop/install.rs`、`desktop/scope.rs`）：每次嘗試以 root 在 systemd 的 transient scope `cm-desktop-apt.scope` 裡執行（`systemd-run --scope`；沒有 systemd 時照舊直接執行）。下載停滯或逾時而結束一次嘗試時，結束 SSH 工作階段只殺得到 `sudo`（它無法轉送 SIGKILL），腳本與 apt 會被 PID 1 收養、繼續下載並握著 dpkg 的鎖；所以每次嘗試之前與被結束之後，都以另一個 root 指令 `systemctl kill --signal=KILL` 整個 scope（連 apt 另開 session 的 dpkg 也在裡面），等它消失、systemd 也放掉這個 unit 名稱（合計最多 30 秒；還在就把這次算成可重試，不啟動新的）。
 - 等 dpkg 的鎖（`packages/scripts.rs` 的 `settle`，Debian 套件步驟共用）：等 apt-daily 之後，再等 `/var/lib/dpkg/lock-frontend` 與 `lock` 被放開（`fcntl` 鎖，以 Python 的 `lockf` 試，最多 600 秒），才執行 `dpkg --configure -a`；等不到，或 `dpkg --configure -a` 失敗時鎖正被別人握著，以 124 結束。桌面版把 124 當成可重試（在 preparing 階段也是），Debian 套件步驟照舊當成失敗。
@@ -120,8 +165,8 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - **Windows**：和 Claude Desktop 一樣在 Claude Manager 自己的程序裡，每個帳號的 Chrome 是工作列上自己的群組：`PKEY_AppUserModel_ID` = `<識別碼>.chrome.<帳號 id>`、名稱「Chrome · 帳號名稱」、`RelaunchCommand`（`claude-manager.exe --chrome <帳號 id>`）、圖示檔 `desktop-icons/<帳號>-chrome.ico`（帳號徽章照樣依兩個隱藏頭像的開關）。釘選的圖示開啟那個帳號的 Chrome，上一個工作階段還在結束時最多等 10 秒；`--chrome` 是自己的旗標，不認得它的舊版只顯示主視窗，不會誤開 Claude Desktop。其餘同上方〈Dock 與工作列〉的 Windows 做法。
 - **誰開它**：總覽的瀏覽器按鈕，或 daemon 的 `desktop.wanted`（含快照的 `desktopWanted`）。已在執行的小程式只把視窗帶到前面（`raise`），不另開空白視窗。帶 `fromGuest` 的 `desktop.wanted`（只有 Linux 裡的程式要開）不自己開，App 每個帳號跳一則通知，按「開啟 Chrome」才開（`docs/browser.md` 的焦點）。為 daemon 帶到前面的工作階段若在 15 秒內就結束（`RAISED_LATELY`，可能本來就在結束），再向 daemon 問一次是否還要開；Mac 的小程式也一樣。
 - **焦點**：只有使用者的開啟讓第一個視窗取得焦點，即使 Linux 的網頁先送到了 Chrome；Linux 要開的網頁與連結只送進去並請求注意（Windows 以 `SW_SHOWNOACTIVATE` 顯示），從不帶出、聚焦或啟用 App。
-- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --enable-unsafe-swiftshader --password-store=gnome-libsecret --no-first-run --no-default-browser-check`（預設 profile）。`--enable-unsafe-swiftshader` 讓網頁有 3D 畫面（WebGL），見 `docs/browser.md`；只給 Chrome，Claude Desktop 不帶。和 Claude Desktop 一樣由 stdin 第一行拿到鑰匙圈密碼、解鎖同一個鑰匙圈（Cookie 與密碼的金鑰在裡面，見 `docs/browser.md`）；工作階段開著時拿著 `/var/lib/cm/browser/lock` 的共用鎖，Chrome 不會在使用中被更新。沒有外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }` 交給它，單一實例開成分頁：只收 http／https，以及共用資料夾裡檔案的 `file://`（不帶主機名與 `..`；顯示程式解開連結、確定仍在共用資料夾裡才開）。
-- **鍵盤（Mac）**：Chrome 視窗裡 ⌘W 關分頁、⌘[／⌘] 上一頁與下一頁、⌘Q 結束這個帳號的 Chrome；⌥←／⌥→ 移一個詞，加 ⇧ 是選取（送成 Ctrl＋方向鍵，因為 Linux 的 Chrome 把 Alt＋方向鍵當成上一頁與下一頁）；其餘 ⌘ 照舊送成 Ctrl、⌥ 送成 Alt。
+- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --enable-unsafe-swiftshader --password-store=gnome-libsecret --no-first-run --no-default-browser-check`（預設 profile）。`--enable-unsafe-swiftshader` 讓網頁有 3D 畫面（WebGL），見 `docs/browser.md`；只給 Chrome，Claude Desktop 不帶。和 Claude Desktop 一樣由 stdin 第一行拿到鑰匙圈密碼、解鎖同一個鑰匙圈（Cookie 與密碼的金鑰在裡面，見 `docs/browser.md`）；啟動時拿 `/var/lib/cm/browser/lock` 的共用鎖 60 秒，不會讀到裝了一半的檔案，之後開著也照樣更新（`docs/browser.md`〈更新〉）。沒有外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }` 交給它，單一實例開成分頁：只收 http／https，以及共用資料夾裡檔案的 `file://`（不帶主機名與 `..`；顯示程式解開連結、確定仍在共用資料夾裡才開）。
+- **鍵盤（Mac）**：Chrome 視窗裡 ⌘W 關分頁、⌘[／⌘] 上一頁與下一頁、⌘Q 結束這個帳號的 Chrome；⌥←／⌥→ 移一個詞，加 ⇧ 是選取（送成 Ctrl＋方向鍵，因為 Linux 的 Chrome 把 Alt＋方向鍵當成上一頁與下一頁）；其餘 ⌘ 照舊送成 Ctrl、⌥ 送成 Alt。⌘ 組合鍵的字母按到使用者真的放開為止（〈介面約定〉的「按鍵的時間」）。
 - **視窗**：Chrome 的 toplevel 上限比 Claude Desktop 的 8 個寬，一般的瀏覽器視窗不會讓工作階段結束。
 
 ## 介面約定
@@ -131,7 +176,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - 執行 `/usr/local/libexec/cm/cm-desktop-session --buttons hidden|default [--plugin-dir <資料夾>] [--shell-prefix /usr/local/libexec/cm/claude-shell]`，Google Chrome 是 `/usr/local/libexec/cm/cm-chrome-session --buttons hidden|default`、不帶其他參數（`DesktopSession::argv`，`SessionCommand::Exec`，cwd `/`，算活動；Mac 用 `hidden`，Windows 用 `default`）。`--plugin-dir` 是下方〈內建功能〉的外掛資料夾（絕對路徑），只在寫好時給；`--shell-prefix` 只在這次開機 build guard 就緒時給。啟動腳本把參數原樣交給顯示程式。
 - stdin 第一行：鑰匙圈密碼（64 個十六進位字元）加 `\n`；之後是 `ToGuest` 訊息。Chrome 的 `cm-chrome-session` 也一樣：同一個帳號、同一個密碼、同一個鑰匙圈（每個工作階段在自己的 D-Bus 上跑自己的 keyring daemon，兩者共用鑰匙圈檔案，搜尋或寫入前重讀）。stdout 全部是 `ToHost` 訊息（第一則是 `hello`，接著是 Claude Desktop 的圖示 `app_icon`，有的話；傳輸格式版本 3）。stderr 是顯示程式自己的診斷，daemon 只記到 log（截斷、不含內容）。
 - `cm-desktop-session`（`crates/cm-instance/src/desktop/cm-desktop-session`）讀完密碼後以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/desktop/lock` 的共用鎖，工作階段結束才放開，所以桌面版開著時不會被更新（上方〈Linux 端〉）；接著建立 0700 的工作資料夾與 fifo，把密碼寫進 fifo，再 `exec dbus-run-session -- cm-desktop-display session --dir <資料夾> --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 --buttons … [--plugin-dir …] [--shell-prefix …]`：D-Bus 與它啟動的服務（portal、dconf、由 D-Bus 啟動的 gnome-keyring）繼承的 stdin／stdout／stderr 都換成 `/dev/null`（它們曾把文字印進 stdout，混進顯示協定），顯示程式從 fd 4、5、3 拿到真正的 stdin、stdout（顯示協定）與 stderr。
-- `cm-chrome-session`（`crates/cm-instance/src/desktop/cm-chrome-session`）做同樣的事，執行 `cm-desktop-display session --app chrome --dir <資料夾> … --buttons …`；在那之前以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/browser/lock` 的共用鎖，工作階段結束才放開，所以 Chrome 開著時不會被更新（`docs/browser.md`）。
+- `cm-chrome-session`（`crates/cm-instance/src/desktop/cm-chrome-session`）做同樣的事，執行 `cm-desktop-display session --app chrome --dir <資料夾> … --buttons …`；在那之前以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/browser/lock` 的共用鎖，由背景的 `sleep 60` 拿著、60 秒後放開：Chrome 啟動時檔案不會被換掉，之後開著也照樣更新（`docs/browser.md`〈更新〉）。
 - `cm-desktop-display` 的命令列：
   - `session --dir <資料夾> --buttons hidden|default`：先開 `<資料夾>/unlock`，以它當 stdin 執行 `gnome-keyring-daemon --unlock --components=secrets`；在 `<資料夾>` 建 Wayland socket 與開連結的 socket `open.sock`；在工作階段的 D-Bus 上取得 `org.freedesktop.FileManager1`（見下方〈由這台電腦打開檔案〉）；啟動並看管 Claude Desktop；stdin EOF 時先 SIGTERM、5 秒後 SIGKILL 整個行程群組，刪掉資料夾後結束。
   - `open-url <網址>`：把網址交給同一工作階段的 `open.sock`（由環境變數 `CM_DESKTOP_SOCKET` 指出）。`/usr/local/bin/xdg-open` 與 `BROWSER` 的 `open-url` 在沒有終端機而有 `CM_DESKTOP_SOCKET` 時改用它。
@@ -167,6 +212,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
     - `{ type: 'focus', focused }`、`{ type: 'inset', topInset, hasButtons }`（條改變時，見下方「上方的條」；`hasButtons`：紅綠燈在條裡）。
     - `{ type: 'session', grant, language, platform }`：別人正在操作這裡的 Claude Manager，`grant` 是背景服務的 `PluginGrant`，結束時是 null（見下方「有人操作這裡的 Claude Manager」）。
     - `{ type: 'linked', label, language, platform }`：這是外接視窗，`label` 是誰的電腦（見下方「外接視窗裡」）。
+    - `{ type: 'sound', audible, muted, language, platform }`：兩邊都懂聲音時，attach 後與每次改變時送；`audible` 是最近 0.6 秒內有聲音（靜音時一律 false）。頁面收到它才畫靜音按鈕。
   - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`（`scale` 在 Mac 是整數，在 Windows 是精確倍率，例如 1.25，見〈縮放倍率〉）；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
 - **Windows 的大畫面走 WebView2 共享記憶體**（`desktop/shared_frames/`、頁面的 `sharedFrames.ts`；Mac 不變）。原因：Windows 上 Tauri Channel 的大訊息（≥ 1 KiB）要走「`eval` → 頁面 `fetch http://ipc.localhost` → UI 執行緒的 `WebResourceRequested` → `SHCreateMemStream`」，真機量到 2.4 MB 的畫面要 50–80 ms（約 45 MB/s），而且佔著主執行緒。新路徑：
   - 頁面 attach 時若有 `window.chrome.webview` 與 Tauri 的 `__TAURI_INTERNALS__.runCallback`，就帶 `sharedBuffers: true`（`desktop_window_attach` 的選用參數）；殼在主執行緒確認這個 WebView2 Runtime 有 `ICoreWebView2Environment12` 與 `ICoreWebView2_17`（太舊就不接管，照舊走原路），之後才接管這個 channel。
@@ -177,9 +223,16 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
   - **開關**：`CM_DESKTOP_SHARED_FRAMES=0`（也認 `off`、`false`、`no`）關掉共享記憶體，不必重編，同一版本就能開／關對比；`gui.log` 在 attach 時記 `path=shared` 或 `path=channel`（含原因），頁面關閉時記這個頁面共享了幾張、補發了幾次。**只有測試版或除錯版**有 `CM_DESKTOP_SHARED_FRAMES_FAULT=1`（除錯版內建；發行版需 `--features cm-desktop/shared-frames-fault` 才有，`release.sh` 不給）：每次 post 都失敗並且不熔斷，用來驗證補發時畫面不停。
   - **對 Tauri 內部的依賴（升級 Tauri 時要回歸）**：`Builder::channel_interceptor` 的語意（回傳 true 即消費、序號由 Channel 給、小於 1024 B 的 Raw 另走內嵌 script）；頁面 `__TAURI_INTERNALS__.runCallback(id, { message, index })`（補發用它和 `invoke`）與 `Channel` 的排序（`sharedFrames.test.ts` 以真的 `Channel` 與 `@tauri-apps/api/mocks` 的內部實作驗證，內部一變就會失敗；頁面啟動時也檢查它存在，沒有就不選用）。升級後再看真機：大畫面 `page−work`、fps、10 分鐘內 `claude-manager.exe` 與 WebView2 渲染程序的私有記憶體不漲、`CM_DESKTOP_SHARED_FRAMES_FAULT=1` 時畫面不停。
 - 頁面送輸入：`invoke('desktop_input', { events })`，`events` 是下列物件的陣列（座標都是該 surface 的邏輯像素）：
-  `{ type: 'pointer_motion', id, x, y, time, trail? }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end }`、`{ type: 'commit', text }`。
-- 滑鼠經過的點：WebView 每個畫面只給一次 `pointermove`，中間真的經過的點在它的 `getCoalescedEvents()` 裡（Mac 從 macOS 15.2 起才有，之前每個畫面只有一點）。頁面把它們連同各自的時間放進同一則 `pointer_motion`：`time` 是 `x`、`y` 那一點在頁面時鐘上的毫秒，`trail` 是在它之前經過的點（`{ x, y, time }`，舊的在前，一則最多 64 個）。新的點不再蓋掉還沒送的舊點；滑鼠每秒超過 125 點時照時間均勻抽稀（`trail.ts`），不移動、也不補任何一點。Linux 的 Chrome 不看事件帶的時間，只看什麼時候收到，所以顯示程式照點與點之間的時間差一個一個交給 App（`input_queue.rs`）：一個點最多留 34 毫秒，按鍵、點按與捲動等它前面的點先走，滑鼠停著時立刻送出。新舊版本相遇時照樣能動：舊的顯示程式只看 `x`、`y`；舊的殼不帶 `time`，顯示程式收到就送出。
-- `invoke('desktop_paste', { plain })`：頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵；多按著 ⇧ 時 `plain` 為 true。殼先看最新的一份是誰的（`engine/newest_copy.rs`）：使用者在這個 Linux 裡複製時記下這台電腦剪貼簿的編號（Mac 的 `changeCount`、Windows 的 `GetClipboardSequenceNumber`），複製的內容寫進去後再記一次；貼上時編號沒變，就只送 Ctrl+V 的按下與放開（`plain` 時是 Ctrl+Shift+V，App 只貼文字），由 App 貼它自己的那一份。編號變了、讀不到編號、已經把這台電腦的內容貼進去過、最近的複製不是使用者做的，或 App 的視窗都關過，就照〈貼上與拖放〉送這台電腦的內容。
+  `{ type: 'pointer_motion', id, x, y, time, trail? }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed, time? }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end, time? }`、`{ type: 'commit', text, time? }`。
+- 滑鼠經過的點：WebView 每個畫面只給一次 `pointermove`，中間真的經過的點在它的 `getCoalescedEvents()` 裡（Mac 從 macOS 15.2 起才有，之前每個畫面只有一點）。頁面把它們連同各自的時間放進同一則 `pointer_motion`：`time` 是 `x`、`y` 那一點在頁面時鐘上的毫秒，`trail` 是在它之前經過的點（`{ x, y, time }`，舊的在前，一則最多 64 個）。新的點不再蓋掉還沒送的舊點；滑鼠每秒超過 125 點時照時間均勻抽稀（`trail.ts`），不移動、也不補任何一點。Linux 的 Chrome 不看事件帶的時間，只看什麼時候收到，所以顯示程式照點與點之間的時間差一個一個交給 App（`input_queue.rs`）：一個點最多留 34 毫秒，點按與捲動等它前面的點先走，滑鼠停著時立刻送出。按鍵和滑鼠經過的點互不等待。新舊版本相遇時照樣能動：舊的顯示程式只看 `x`、`y`；舊的殼不帶 `time`，顯示程式收到就送出。
+- 按鍵的時間：`key`、`preedit`、`commit` 的 `time` 是那個動作在頁面時鐘上的毫秒（事件的 `timeStamp`）；頁面與殼自己打的（貼上的 Ctrl+V、上一頁與下一頁、失去焦點時放開的鍵）沒有。前一次呼叫還沒回來、或頁面忙著時發生的按鍵會一起到 Linux，而 Chrome 只看什麼時候收到，所以顯示程式照它們真正的時間差交給 App（`input_queue.rs`）：
+  - 準時到的立刻送出；一起到的一個一個送，間隔和使用者按的一樣。不補、不丟、不換順序，也不加任何隨機的東西。
+  - 晚到的不能提前知道，所以它後面的跟著晚一點：落後超過 16 毫秒（一個畫面）時，間隔最多縮短四分之一，超過 0.1 秒的停頓只留 0.1 秒，所以打字稍停就追上。一個鍵最多留 120 毫秒。
+  - 輸入法的每一步都送，只有同一次按鍵的重複回報合成一則。按住不放的重複由 Linux 的 Chrome 自己產生（500 毫秒後開始），和一般 Linux 電腦一樣。
+  - 新舊版本相遇時照樣能打字：沒有 `time` 的到了就送，舊的顯示程式不看這一欄。
+- Mac 的 ⌘ 組合鍵：按下時送按下，使用者放開時才送放開。macOS 不把 ⌘ 按著時的 keyup 交給視窗，由 tao 轉交；頁面在真的收到過一次之前不指望它，改在放開 ⌘、按下別的鍵或過了 400 毫秒時放開（Linux 按住 500 毫秒就開始重複）。
+- `invoke('desktop_paste', { plain })`：頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵；多按著 ⇧ 時 `plain` 為 true。只按著 Ctrl 時它一直按著，殼只送 V；按著別的修飾鍵時，頁面先放開、貼上後再按回去。殼先看最新的一份是誰的（`engine/newest_copy.rs`）：使用者在這個 Linux 裡複製時記下這台電腦剪貼簿的編號（Mac 的 `changeCount`、Windows 的 `GetClipboardSequenceNumber`），複製的內容寫進去後再記一次；貼上時編號沒變，就只送 Ctrl+V 的按下與放開（`plain` 時是 Ctrl+Shift+V，App 只貼文字），由 App 貼它自己的那一份。編號變了、讀不到編號、已經把這台電腦的內容貼進去過、最近的複製不是使用者做的，或 App 的視窗都關過，就照〈貼上與拖放〉送這台電腦的內容。
+- 聲音（見〈聲音〉）：`invoke('desktop_sound_attach', { channel })` 之後，這個頁面要放的聲音經那條 Channel 以 ArrayBuffer `[u64 LE position][PCM]` 送來；`invoke('desktop_sound_report', { position, delayMs })` 回報收到哪裡（不含的結尾）與從收到到聽見要多久（0–2000 的整數），停頓後的第一段立刻回報，之後最多每 200 ms 一次；`invoke('desktop_sound_mute', { muted })` 是靜音按鈕。
 - `invoke('desktop_window_command', { command })`，`command` 為 `close`（⌘W）、`minimize`（⌘M）、`quit`（⌘Q：關掉這個工作階段的所有視窗）。
 - 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。有人操作這裡的 Claude Manager 時，以及在外接視窗裡，條一直在（見下兩項）。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
 - 有人操作這裡的 Claude Manager（[plugins.md](plugins.md)〈授權會話〉，`session/operator.rs`）：每個桌面版視窗最上面的條變成 App 的橫幅，寫明是誰、經由哪個插件、多久，右邊是「斷開」（`invoke('desktop_end_grant', { grant })`，殼直接叫 `plugin.grantEnd`；背景服務不在時殼馬上回失敗，頁面每 1.5 秒再送一次，直到送到或 `grant` 變成 null）。Mac 用紅綠燈那一條（28 px，全螢幕時也留著），Windows 這段時間多一條 32 px 的；原生視窗大小不變，Linux 的畫面少掉那一條，大小限制跟著加減。橫幅是頁面裡蓋在 canvas 上的另一個元素（`#session`），Linux 畫的任何東西都在它下面，蓋不住也關不掉；資料夾選擇器開著時也按得到。它和主視窗的橫幅是同一個元件（`features/grants/SessionBar.tsx`），第一次需要時才載入 React 與樣式，條的顏色先出現。Mac 上這些視窗在各自的小程式裡，小程式自己問背景服務。
@@ -216,7 +269,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - 位置：`~/.cache/cm-desktop/plugin-<內容雜湊前 16 個十六進位字元>/`，資料夾 0700、檔案 0600；內容一變就是另一個資料夾（先寫在 `.scratch-*` 再 rename），其他 `plugin-*` 與殘留的 `.scratch-*` 刪掉。`~/.cache`、`cm-desktop` 是連結或不屬於使用者時不寫（`plugin_problem`）。桌面版的帳號紀錄（下面的 `hooks/account.py`）一定有，所以每個帳號都有這個外掛。
 - `.claude-plugin/plugin.json`：`name: cm-desktop`、`engines: {"claude-code": ">=2.1.323"}`（文件：`engines` 從 2.1.323 起才認得；2.1.280–2.1.322 會忽略它照樣載入，外掛只用這些版本都有的功能；更舊的不讀 `CLAUDE_CODE_PLUGIN_DIRS`）。
 - `.mcp.json`：`ssh`（有授權的 SSH 伺服器，`offers_ssh`）：`{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:ssh"]}`，工具在 Code 分頁叫 `mcp__plugin_cm-desktop_ssh__…`。狀態改變要等下次開啟桌面版才更新；hub 每次 `open` 都重新檢查，所以不會因此越權。桌面版沒有協作的工具（2026-12-02 起：派工只由駕駛員做，`docs/crew.md`）。
-- `hooks/account.py` 與它的 `SessionStart` hook（`/usr/bin/python3 -IS "${CLAUDE_PLUGIN_ROOT}/hooks/account.py"`，5 秒）：把桌面版登入的 email 記在 `~/.local/state/claude-manager/desktop-account.json`，讓只登入桌面版的席位也認得出來（`docs/monitoring.md`〈桌面版〉）。桌面版開著時，daemon 的 watcher（`desktop/account.rs`）發現它變了就再讀一次登入。
+- `hooks/account.py` 與它的 `SessionStart` hook（`/usr/bin/python3 -IS "${CLAUDE_PLUGIN_ROOT}/hooks/account.py"`，5 秒）：把桌面版登入的 email 記在 `~/.local/state/claude-manager/desktop-account.json`，讓只登入桌面版的席位也認得出來（`docs/monitoring.md`〈桌面版〉）。以 API 登入的桌面版沒有 email，只在同一個資料夾的 `desktop-api.json` 記下時間，帳號裡才不會寫成沒登入（`docs/engines.md`〈狀態與協定〉）。桌面版開著時，daemon 的 watcher（`desktop/account.rs`）發現其中一個變了就再讀一次登入。
 - `hooks/hooks.json`：
   - build guard：這次開機 guard 就緒（`has_build_guard`）時，放 `cm_instance::build_guard_settings()` 的三個 hook（`PreToolUse` Bash、`SessionStart`、`UserPromptSubmit`），指令與 CLI 的 `--settings` 相同。hook 每次執行時才讀 `/etc/cm/builds.json`，所以在帳號設定 › 沙箱（或聊天輸入框下方）切換任務引擎，桌面版不必重開：下一個指令照新的選擇，下一則訊息告訴 Claude 改了（`docs/host-builds.md`〈介面〉）。
   - 預先核准：一個 `PreToolUse`，matcher 是錨定的 regex `^(?:<前綴>|…)__.+$`，指令以 `printf` 印出 `permissionDecision: "allow"`。前綴就是 CLI 的 `--allowedTools`（`mcp/mod.rs` 的 `allowed_rules`，同一份程式算）：持久登記的 `host`、`cm-feedback`／`cm-pages`（使用者沒關掉，也就是「直接送出」）維持 `mcp__<伺服器>`；外掛提供的 `ssh` 換成 `mcp__plugin_cm-desktop_<伺服器>`。比 CLI 保守一點：名稱若也被 Linux 自己的設定（任何 scope）或某個資料夾的伺服器用到，不預先核准（不同資料夾裡可能是別的伺服器）。
@@ -345,4 +398,4 @@ desktop frame stats window=1 secs=30 frames=1843 busy=29.8s fps=61.4 kib=212 mpx
 
 ## 尚未做
 
-系統通知、Cowork（帳號的 Linux 沒有巢狀虛擬化）。接手開在別的 App 裡的桌面版要等顯示程式的寬限；daemon 若加一個結束指定串流的請求，就能讓那邊的工作階段立刻道別（舊 daemon 仍走上面的做法）。
+系統通知、麥克風與攝影機、Cowork（帳號的 Linux 沒有巢狀虛擬化）。接手開在別的 App 裡的桌面版要等顯示程式的寬限；daemon 若加一個結束指定串流的請求，就能讓那邊的工作階段立刻道別（舊 daemon 仍走上面的做法）。

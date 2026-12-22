@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use super::diagnostic::at;
 use crate::error::{InstanceError, Result};
+use crate::instance_dir::InstanceDir;
 use crate::runtime::Inner;
-use crate::store::{InstanceDir, InstanceRecord};
+use crate::store::InstanceRecord;
 
 pub(super) struct Source {
     file: File,
@@ -84,15 +85,17 @@ pub(super) fn prepare(inner: &Inner, workspace: PathBuf) -> Result<Plan> {
             "export workspace must be a private canonical directory",
         ));
     }
-    let record = at("load-record", InstanceRecord::load(&inner.dir.record()))?
+    let account = inner.dir();
+    let record = at("load-record", InstanceRecord::load(&account.record()))?
         .ok_or(InstanceError::NotCreated)?;
-    let file = at("open-source", open(&inner.dir.disk()))?;
+    at("check-disk-location", account.check_location())?;
+    let file = at("open-source", open(&account.disk()))?;
     let source = (|| -> io::Result<Source> {
         Ok(Source {
             identity: cm_platform::file_identity(&file)?,
             modified: file.metadata()?.modified()?,
             size: file.metadata()?.len(),
-            path: inner.dir.disk(),
+            path: account.disk(),
             file,
         })
     })()

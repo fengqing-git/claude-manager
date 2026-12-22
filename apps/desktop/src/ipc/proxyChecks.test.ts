@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sampleInstance } from '@/test/fixtures';
 import type { DaemonClient } from './client';
 import { DaemonError } from './errors';
@@ -87,11 +87,31 @@ describe('proxy tests', () => {
     expect(reports(queries).p1?.state).toBe('healthy');
   });
 
+  it('asks the app’s own way when nobody asked, and remembers that a proxy splits', async () => {
+    const queries = new QueryClient();
+    const call = vi.fn().mockResolvedValue({ ...FOUND, isSplit: true });
+    await checkProxy({ call } as unknown as DaemonClient, queries, 'p1', 'proxy.recheck');
+    expect(call.mock.calls).toEqual([['proxy.recheck', { id: 'p1' }]]);
+    const work = sampleInstance('work');
+    expect(proxyStatusOf(work, reports(queries).p1).exit?.isSplit).toBe(true);
+  });
+
   it('shares a test that is already under way', async () => {
     const queries = new QueryClient();
     const { client, calls } = fakeClient([() => Promise.resolve(FOUND)]);
     await Promise.all([checkProxy(client, queries, 'p1'), checkProxy(client, queries, 'p1')]);
     expect(calls()).toBe(1);
+  });
+
+  it('does not give a person who tests a proxy what the app is finding out by itself', async () => {
+    const queries = new QueryClient();
+    const call = vi.fn().mockResolvedValue(FOUND);
+    const client = { call } as unknown as DaemonClient;
+    await Promise.all([
+      checkProxy(client, queries, 'p1', 'proxy.recheck'),
+      checkProxy(client, queries, 'p1'),
+    ]);
+    expect(call.mock.calls.map(([method]) => method)).toEqual(['proxy.recheck', 'proxy.test']);
   });
 
   it('keeps nothing for a proxy that changed while it was tested', async () => {

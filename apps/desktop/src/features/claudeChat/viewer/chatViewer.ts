@@ -9,6 +9,7 @@ import type {
   ChatRef,
   ChatStatus,
   ChatWatchEvent,
+  ErrorCode,
 } from '@/gen/proto';
 import { isRecord } from '../wireValues';
 import {
@@ -24,13 +25,33 @@ import {
 } from './decode';
 import { readItem } from './decodeItem';
 import { applyBody } from './viewerEvents';
-import { entriesOf, firstTitle, joinOlder, NO_TITLE, titleOf, trimEntries } from './viewerItems';
-import type { ChatViewer, ViewerAction, ViewerInput, ViewerStep } from './viewerTypes';
+import {
+  entriesOf,
+  firstTitle,
+  isTalk,
+  joinOlder,
+  NO_TITLE,
+  titleOf,
+  trimEntries,
+  type ViewerEntry,
+} from './viewerItems';
+import type { ChatViewer, PastProblem, ViewerAction, ViewerInput, ViewerStep } from './viewerTypes';
 
-export type { ChatViewer, ViewerAction, ViewerEnd, ViewerInput, ViewerStep } from './viewerTypes';
+export type {
+  ChatViewer,
+  PastProblem,
+  ViewerAction,
+  ViewerEnd,
+  ViewerInput,
+  ViewerStep,
+} from './viewerTypes';
 
 const IDLE: ChatStatus = { state: 'idle', isLive: true, turnTokens: 0 };
 const NO_CONTROLS: ChatControls = { modes: [], models: [], efforts: [] };
+/** What a page fails with while the account's sandbox, where its record is, does not answer. */
+const SANDBOX_AWAY: readonly ErrorCode[] = ['instance_not_running', 'guest_unreachable'];
+/** A fork has no record in its first seconds: only a second miss in a row is worth a word. */
+const TOLD_MISSES = 2;
 
 /** A viewer of `chat` before anything came: open it afresh. */
 export function createViewer(chat: ChatRef): ChatViewer {
@@ -45,8 +66,11 @@ export function createViewer(chat: ChatRef): ChatViewer {
     queue: [],
     entries: [],
     earlier: null,
+    isCut: false,
     loadingEarlier: null,
     isEarlierFailed: false,
+    pastProblem: null,
+    pastMisses: 0,
     isReopening: false,
     end: null,
     following: null,
@@ -73,6 +97,10 @@ function reopen(viewer: ChatViewer, isAfresh: boolean): ViewerStep {
   if (viewer.isReopening) return step(viewer);
   const at = isAfresh ? { epoch: null, after: null } : reopenAfter(viewer);
   return step({ ...viewer, isReopening: true }, { kind: 'reopen', ...at });
+}
+
+function hasSaid(entries: readonly ViewerEntry[]): boolean {
+  return entries.some((entry) => entry.item.body.kind === 'user');
 }
 
 function skip(viewer: ChatViewer): ViewerStep {
@@ -135,6 +163,9 @@ function applySnapshot(viewer: ChatViewer, raw: Record<string, unknown>): Viewer
       place: item.order,
     })),
   );
+  const earlier = entries.isDropped ? null : (str(raw.earlier) ?? null);
+  // Asked for again below, a past that was away stays so until the answer comes.
+  const isStillAway = isSame && earlier !== null && !hasSaid(entries.entries);
   const said = isSame && viewer.said.title !== null ? viewer.said : titleOf(items);
   const isNewTurn =
     status.turnStartedAt !== undefined && status.turnStartedAt !== viewer.status.turnStartedAt;
@@ -149,9 +180,12 @@ function applySnapshot(viewer: ChatViewer, raw: Record<string, unknown>): Viewer
     controls,
     queue: readQueue(raw.queue) ?? [],
     entries: entries.entries,
-    earlier: entries.isDropped ? null : (str(raw.earlier) ?? null),
+    earlier,
+    isCut: entries.isDropped,
     loadingEarlier: null,
     isEarlierFailed: false,
+    pastProblem: isStillAway ? viewer.pastProblem : null,
+    pastMisses: isStillAway ? viewer.pastMisses : 0,
     isReopening: false,
     end: null,
     following: null,
@@ -168,8 +202,7 @@ function applySnapshot(viewer: ChatViewer, raw: Record<string, unknown>): Viewer
  * latest page of it comes at once, as the app's own engine shows the past when it takes one up.
  */
 function withPast(viewer: ChatViewer): ViewerStep {
-  const hasSaid = viewer.entries.some((entry) => entry.item.body.kind === 'user');
-  return hasSaid ? step(viewer) : requestEarlier(viewer);
+  return hasSaid(viewer.entries) ? step(viewer) : requestEarlier(viewer);
 }
 
 function applyOpened(viewer: ChatViewer, opened: unknown): ViewerStep {
@@ -191,17 +224,61 @@ function applyBatch(viewer: ChatViewer, batch: unknown): ViewerStep {
 }
 
 function applyEarlier(viewer: ChatViewer, cursor: string, page: unknown): ViewerStep {
-  if (cursor !== viewer.loadingEarlier || !isRecord(page)) return step(viewer);
+  if (cursor !== viewer.loadingEarlier) return step(viewer);
+  if (!isRecord(page)) return missEarlier(viewer);
   const items = list(page.items, readItem) ?? [];
   const joined = joinOlder(viewer.entries, items, Math.max(0, viewer.next - 1));
-  return step({
+  const isCut = viewer.isCut || joined.isCut;
+  const further = isCut ? null : (str(page.earlier) ?? null);
+  const came: ChatViewer = {
     ...viewer,
     entries: joined.entries,
-    earlier: joined.isCut ? null : (str(page.earlier) ?? null),
+    earlier: further,
+    isCut,
     loadingEarlier: null,
     isEarlierFailed: false,
+    pastProblem: null,
+    pastMisses: 0,
     said: { ...viewer.said, title: firstTitle(items) ?? viewer.said.title },
+  };
+  const isAway = viewer.pastProblem !== null || !viewer.entries.some(({ item }) => isTalk(item));
+  if (!isAway || items.some(isTalk)) return step(came);
+  // Nothing of the past was in it: what lies further back is asked for at once. Where nothing
+  // does, the cursor stays, to ask again with.
+  const { pastProblem, pastMisses } = viewer;
+  if (further !== null && further !== cursor) {
+    return requestEarlier({ ...came, pastProblem, pastMisses });
+  }
+  return step({ ...came, earlier: cursor, pastProblem: 'nothing', pastMisses: pastMisses + 1 });
+}
+
+/** The page asked for did not come; the cursor stays, to ask again with. */
+function missEarlier(viewer: ChatViewer, code?: ErrorCode): ViewerStep {
+  const problem = code !== undefined && SANDBOX_AWAY.includes(code) ? 'waiting' : 'unread';
+  // Above what the person already sees they ask again themselves.
+  const isAway =
+    viewer.earlier !== null && (viewer.pastProblem !== null || !hasSaid(viewer.entries));
+  return step({
+    ...viewer,
+    loadingEarlier: null,
+    isEarlierFailed: true,
+    pastProblem: isAway ? problem : null,
+    pastMisses: isAway ? viewer.pastMisses + 1 : 0,
   });
+}
+
+/**
+ * How what came before the items held stands for the person: on its way, or what keeps it away.
+ * Null when it is there to ask for, or there is none.
+ */
+export function pastOf(viewer: ChatViewer | undefined): 'loading' | PastProblem | null {
+  if (!viewer) return null;
+  const { pastProblem, pastMisses, isEarlierFailed, loadingEarlier } = viewer;
+  if (pastProblem === 'unread' && pastMisses < TOLD_MISSES) return 'loading';
+  if (pastProblem !== null) return pastProblem;
+  // Above messages already held only the person asks, and hears at once how it went.
+  if (isEarlierFailed) return 'unread';
+  return loadingEarlier !== null ? 'loading' : null;
 }
 
 export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): ViewerStep {
@@ -224,7 +301,7 @@ export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): Viewer
       return applyEarlier(viewer, input.cursor, input.page);
     case 'earlierFailed':
       return input.cursor === viewer.loadingEarlier
-        ? step({ ...viewer, loadingEarlier: null, isEarlierFailed: true })
+        ? missEarlier(viewer, input.code)
         : step(viewer);
     case 'reopenFailed':
       return viewer.isReopening ? step({ ...viewer, isReopening: false }) : step(viewer);
@@ -239,10 +316,7 @@ export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): Viewer
 export function requestEarlier(viewer: ChatViewer): ViewerStep {
   if (viewer.earlier === null || viewer.loadingEarlier !== null) return step(viewer);
   const cursor = viewer.earlier;
-  return step(
-    { ...viewer, loadingEarlier: cursor, isEarlierFailed: false },
-    { kind: 'loadEarlier', cursor },
-  );
+  return step({ ...viewer, loadingEarlier: cursor }, { kind: 'loadEarlier', cursor });
 }
 
 /** A frame of the desktop's `chat.watch` stream as the viewer's input; null for the others. */

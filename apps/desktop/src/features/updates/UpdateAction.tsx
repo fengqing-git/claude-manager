@@ -16,7 +16,7 @@ export interface UpdateActionProps {
 
 /**
  * The one button the update needs right now: 「更新」 downloads it, 「安裝並重新開啟」 installs it,
- * after asking when accounts are running or conversations are in progress.
+ * after asking when accounts are running, sandboxes move or conversations are in progress.
  */
 export function UpdateAction({ update, size, onWaitStarted }: UpdateActionProps) {
   const { t } = useTranslation();
@@ -31,7 +31,7 @@ export function UpdateAction({ update, size, onWaitStarted }: UpdateActionProps)
     const install = () => {
       // Asking again replaces what the last wait came to; a wait still going goes on meanwhile.
       if (wait.kind === 'stopped' || wait.kind === 'failed') setUpdateWait(IDLE);
-      if (update.running > 0 || chats.length > 0) {
+      if (update.running > 0 || update.moves > 0 || chats.length > 0) {
         setConfirming(true);
       } else {
         setUpdateWait(IDLE);
@@ -61,6 +61,7 @@ export function UpdateAction({ update, size, onWaitStarted }: UpdateActionProps)
             isOpen
             onOpenChange={setConfirming}
             running={update.running}
+            moves={update.moves}
             chats={chats}
             isRequired={update.status?.required === true}
             isInstalling={update.isInstalling || isWaitInstalling}

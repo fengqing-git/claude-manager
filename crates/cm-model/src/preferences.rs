@@ -5,7 +5,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use crate::cross_account::{CrossAccountConsent, MAX_CROSS_ACCOUNT_CONSENTS};
-use crate::id::InstanceId;
+use crate::id::{DiskLocationId, InstanceId};
 use crate::instance::Resources;
 use crate::shortcut::ShortcutPreferences;
 use crate::validation::{ParseEnumError, ValidationError};
@@ -63,6 +63,9 @@ pub struct Preferences {
     /// The organizations between whose accounts a conversation goes on without the person
     /// choosing (`docs/cross-account.md`); only the app's own windows change it.
     pub cross_account_consents: Vec<CrossAccountConsent>,
+    /// Which folder new accounts' Linux disks go in (docs/data-model.md); `null` is Claude
+    /// Manager's data folder. Changed only by a request of its own, as `shortcuts` is.
+    pub new_account_disk_location: Option<DiskLocationId>,
 }
 
 impl Default for Preferences {
@@ -90,6 +93,7 @@ impl Default for Preferences {
             voice: VoicePreferences::default(),
             notices: NoticePreferences::default(),
             cross_account_consents: Vec::new(),
+            new_account_disk_location: None,
         }
     }
 }
@@ -321,6 +325,7 @@ mod tests {
         assert!(!preferences.phone_remote);
         assert!(!preferences.hide_icon_in_background);
         assert!(preferences.desktop_icon_avatar);
+        assert_eq!(preferences.new_account_disk_location, None);
     }
 
     #[test]

@@ -290,7 +290,7 @@ mod tests {
             epoch: "e".to_owned(),
             cwd: "/w".to_owned(),
             title: String::new(),
-            mode: PermissionModeId::Default,
+            mode: Some(PermissionModeId::Default),
             model: None,
             effort: None,
             is_resumed: true,

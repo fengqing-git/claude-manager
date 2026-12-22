@@ -38,6 +38,7 @@ fn greet(engine: &mut Engine) {
         &ToHost::Hello {
             version: VERSION,
             app_version: None,
+            sound: false,
         }
     ));
 }

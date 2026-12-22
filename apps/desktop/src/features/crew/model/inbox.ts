@@ -33,6 +33,16 @@ export function draftKeyOf(item: Pick<CrewInboxItem, 'key' | 'kind' | 'id'>): st
   return `${item.kind === 'report' ? 'ask' : item.kind}:${item.id}`;
 }
 
+/**
+ * What waits, however it is told: a task that asks is first its own row, then a card of the inbox,
+ * and one thing all along. The task's next question, or its next wait, is another.
+ */
+export function needOf(entry: TrayEntry): string {
+  const { task } = entry;
+  if (!task || (entry.kind === 'item' && !ABOUT_TASK.has(entry.item.kind))) return entry.key;
+  return `${task.id}:${task.question?.id ?? task.since}`;
+}
+
 /** It still waits as the item says, as far as the tasks read tell. */
 function isCurrent(item: CrewInboxItem, task: CrewTask | undefined, isRead: boolean): boolean {
   if (!item.task || !isRead) return true;

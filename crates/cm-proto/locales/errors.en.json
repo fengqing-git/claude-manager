@@ -69,7 +69,7 @@
   },
   "proxy_unreachable": {
     "title": "Can't reach the proxy server “{proxy}”",
-    "hint": "Make sure the proxy is running and its address and port are correct."
+    "hint": "Make sure the proxy is running and its address and port are correct. If it goes through another proxy first, testing it shows which part is broken."
   },
   "proxy_auth_failed": {
     "title": "The proxy server “{proxy}” rejected the user name or password",
@@ -81,7 +81,7 @@
   },
   "proxy_timeout": {
     "title": "The proxy server “{proxy}” didn't answer in time",
-    "hint": "Check your network connection and the proxy, then try again."
+    "hint": "Check your network connection and the proxy, then try again. If it goes through another proxy first, testing it shows which part is broken."
   },
   "proxy_in_use": {
     "title": "The proxy server “{proxy}” is still in use",
@@ -146,6 +146,22 @@
   "not_enough_disk": {
     "title": "There isn't enough free disk space",
     "hint": "Free up space on your Mac, then try again."
+  },
+  "disk_missing": {
+    "title": "Can't reach the sandbox of “{account}”",
+    "hint": "It's in {path}. Connect that disk and make sure the folder opens, then try again."
+  },
+  "disk_location_unusable": {
+    "title": "Sandboxes can't go in “{path}”",
+    "hint": "Choose another folder on a disk of this computer."
+  },
+  "disk_move_failed": {
+    "title": "“{account}” couldn't be moved",
+    "hint": "The account is still where it was, and nothing changed. Make sure the destination disk is connected, then try again."
+  },
+  "disk_move_in_progress": {
+    "title": "The sandbox of “{account}” is being moved",
+    "hint": "Try again when the move is done."
   },
   "instance_not_running": {
     "title": "“{account}” isn't running",
@@ -626,5 +642,9 @@
   "chat_limit_reached": {
     "title": "Claude Manager runs as many conversations at once as it can",
     "hint": "Up to {limit} conversations can run at once; ended ones don't count. Close the tabs of a few running conversations you no longer need, then try again."
+  },
+  "conversations_not_mounted": {
+    "title": "The conversations folder isn't connected yet",
+    "hint": "This account's sandbox hasn't connected to the conversations folder on this computer. Claude could go on from an old copy, so it wasn't started. Try again in a moment."
   }
 }

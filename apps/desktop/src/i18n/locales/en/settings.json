@@ -715,11 +715,11 @@
         "failed": "Not syncing · uses only its own conversations for now"
       },
       "problem": {
-        "folderUnavailable": "The conversation folder on this Mac can’t be used right now. It’s tried again when this account restarts.",
-        "notMounted": "This account’s sandbox couldn’t connect to the shared conversations. It’s tried again when this account restarts.",
+        "folderUnavailable": "The conversation folder on this Mac can’t be used right now. It connects by itself once it can.",
+        "notMounted": "This account’s sandbox hasn’t connected to the shared conversations yet. It keeps trying by itself; if it never connects, restart this account.",
         "migrationIncomplete": "Some conversations already in this account’s sandbox haven’t moved into the shared ones yet. It’s tried again at the next start.",
         "windows": {
-          "folderUnavailable": "The conversation folder on this PC can’t be used right now. It’s tried again when this account restarts."
+          "folderUnavailable": "The conversation folder on this PC can’t be used right now. It connects by itself once it can."
         }
       },
       "scope": "An account only sees conversations in the shared folders it can use; conversations elsewhere stay where they are. Accounts can’t delete the conversation records on this Mac.",
@@ -830,7 +830,7 @@
       "restarted": "The background service restarted.",
       "removeAllDescription": "Deletes every account and setting; can’t be undone",
       "removeAllTitle": "Remove all data?",
-      "removeAllBody": "Every account’s sandbox is deleted with the data in it, along with the conversations the accounts shared, and proxy passwords are removed from the keychain. Downloaded components, the terminal commands, and the conversations of Claude Code on the Mac itself stay. This can’t be undone.",
+      "removeAllBody": "Every account’s sandbox, including those stored in other locations, is deleted with the data in it, along with the conversations the accounts shared, and proxy passwords are removed from the keychain. Downloaded components, the terminal commands, and the conversations of Claude Code on the Mac itself stay. This can’t be undone.",
       "removeAllPhrase": "remove all data",
       "removeAllLabel": "Type “{phrase}” to confirm",
       "removeAllConfirm": "Remove all data",
@@ -848,7 +848,7 @@
         "other": "Other"
       },
       "windows": {
-        "removeAllBody": "Every account’s sandbox is deleted with the data in it, along with the conversations the accounts shared, and proxy passwords are removed from Windows Credential Manager. Downloaded components, the terminal commands, and the conversations of Claude Code on this PC itself stay. This can’t be undone."
+        "removeAllBody": "Every account’s sandbox, including those stored in other locations, is deleted with the data in it, along with the conversations the accounts shared, and proxy passwords are removed from Windows Credential Manager. Downloaded components, the terminal commands, and the conversations of Claude Code on this PC itself stay. This can’t be undone."
       },
       "diskMeasuring": "Measuring…",
       "diagnostics": "Diagnostics",

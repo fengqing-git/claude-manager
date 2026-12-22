@@ -15,12 +15,13 @@ use uuid::Uuid;
 
 use crate::boot_limit::{self, BootLimit};
 use crate::error::{InstanceError, Result, chain};
+use crate::instance_dir::InstanceDir;
 use crate::machine::{self, Machine, MachineParts, VmRun};
 use crate::runtime::{Inner, VM_LINK};
 use crate::shares::{self, SharePlan};
 use crate::spec::{Resources, StopMode};
 use crate::state::{BootPhase, Failure, FailureKind, InstanceState, Provisioning};
-use crate::store::{InstanceDir, InstanceRecord, UserRecord};
+use crate::store::{InstanceRecord, UserRecord};
 use crate::{cloud_init, connect, late_folders, prepare, provision, upkeep};
 
 const MTU: u16 = NicSpec::DEFAULT_MTU;
@@ -29,7 +30,7 @@ const MTU: u16 = NicSpec::DEFAULT_MTU;
 const INPUTS_LIMIT: Duration = Duration::from_secs(30);
 
 pub(crate) async fn is_created(inner: &Inner) -> Result<bool> {
-    tokio::fs::try_exists(inner.dir.record())
+    tokio::fs::try_exists(inner.dir().record())
         .await
         .map_err(InstanceError::io("looking for the account record"))
 }
@@ -197,7 +198,7 @@ struct LaunchInputs {
 
 /// File reads (and growing the disk) happen before the boot clock starts.
 async fn launch_inputs(inner: &Arc<Inner>) -> Result<LaunchInputs> {
-    let dir = inner.dir.clone();
+    let dir = inner.dir();
     let mut share_inputs = inner.share_inputs();
     let (resources, hardware) = {
         let settings = inner.settings.lock();
@@ -205,6 +206,7 @@ async fn launch_inputs(inner: &Arc<Inner>) -> Result<LaunchInputs> {
     };
     let files = dir.clone();
     let (record, auth, store_free) = tokio::task::spawn_blocking(move || {
+        files.check_location()?;
         let record = InstanceRecord::load(&files.record())?.ok_or(InstanceError::NotCreated)?;
         let auth = cm_guest::keys::load_guest_auth(&files.keys(), &record.guest_user.name)?;
         grow_disk(&files.disk(), resources.disk_bytes)?;
@@ -229,7 +231,8 @@ async fn launch_inputs(inner: &Arc<Inner>) -> Result<LaunchInputs> {
         &record.guest_user,
         &hardware,
     );
-    spec.hidden = inner.rules.protected().to_vec();
+    // As the folders above were checked, whatever the list became meanwhile.
+    spec.hidden = share_inputs.rules.protected().to_vec();
     Ok(LaunchInputs {
         record,
         auth,
@@ -295,6 +298,7 @@ async fn boot_vm(
         auth,
         user: record.guest_user.clone(),
         applied: plan.set,
+        hidden: spec.hidden.clone(),
         refusals,
         tasks: inner.shutdown.child_token(),
         shutdown: inner.shutdown.clone(),
@@ -333,6 +337,8 @@ async fn boot_vm(
         is_first_boot,
         "SSH is ready"
     );
+    // It has this account's host key. Before anybody finds the connection and mounts them.
+    machine.shares.admit_guest();
     machine.set_client(client.clone());
 
     if is_first_boot {
@@ -388,7 +394,7 @@ async fn until_ended<T>(
 }
 
 async fn save_record(inner: &Inner, record: InstanceRecord) -> Result<()> {
-    let path = inner.dir.record();
+    let path = inner.dir().record();
     tokio::task::spawn_blocking(move || record.save(&path))
         .await
         .map_err(InstanceError::join("saving the account record"))?

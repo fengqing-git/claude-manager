@@ -60,7 +60,8 @@ fn turn() -> Vec<Value> {
     ]
 }
 
-/// The words of what the phone received that must have stayed on the computer.
+/// The words of what the phone received that must have stayed on the computer. The cursor into the
+/// record names a message, as the record's own items do.
 fn leaks(received: &Value) -> Vec<String> {
     let text = received.to_string();
     let mut found: Vec<String> = text
@@ -68,7 +69,8 @@ fn leaks(received: &Value) -> Vec<String> {
         .filter(|word| word.ends_with("SECRET"))
         .map(str::to_owned)
         .collect();
-    if text.contains(REF) {
+    let cursor = format!(r#""earlier":"hb.u-{REF}""#);
+    if text.replace(&cursor, "").contains(REF) {
         found.push(REF.to_owned());
     }
     found

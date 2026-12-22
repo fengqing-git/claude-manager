@@ -14,6 +14,7 @@ use self::words::{
     PASSING, REFUSED, SIGNED_OUT,
 };
 use super::End;
+use crate::chat_host::NOT_MOUNTED;
 use crate::team::stream;
 use crate::team::{cause, recovery};
 
@@ -305,7 +306,9 @@ pub(in crate::crew) fn cause_of(reason: CrewStopReason, detail: &str) -> Option<
         Reason::Quiet | Reason::ByLead | Reason::ByYou | Reason::ByPlugin | Reason::Update => None,
         Reason::Refused => has(CONTEXT_FULL).then_some(CrewStopCause::ContextFull),
         Reason::Exited | Reason::Error | Reason::CannotStart => {
-            if has(OPEN_ELSEWHERE) {
+            if detail.contains(NOT_MOUNTED) {
+                Some(CrewStopCause::RecordsNotMounted)
+            } else if has(OPEN_ELSEWHERE) {
                 Some(CrewStopCause::OpenElsewhere)
             } else if says_org_settings(&lowered) {
                 Some(CrewStopCause::OrgSettings)

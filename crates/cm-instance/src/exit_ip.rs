@@ -1,27 +1,37 @@
-//! The public address a proxy exits from, asked from the Mac through that
-//! proxy with `socks5h` (names resolved by the proxy).
+//! The public address a proxy exits from, asked from the Mac through that proxy.
 //!
-//! Three independent services are asked in turn: Cloudflare's trace (address and
-//! country), then ipify and Amazon's checkip (address only). A proxy failure is
-//! told apart from all of them failing ([`ExitIpError::ServiceUnavailable`]).
+//! Claude's own site tells where Claude sees the proxy exit ([`check_claude_exit_with`]);
+//! `ExitWatch` says when it may be asked. What other sites see comes from three independent
+//! services, asked in turn by name (`socks5h`): Cloudflare's trace (address and country), then
+//! ipify and Amazon's checkip (address only). A proxy failure is told apart from all of them
+//! failing ([`ExitIpError::ServiceUnavailable`]).
+//!
+//! No request says who asks: there is no User-Agent, no cookie and nothing of the account, and
+//! nothing is kept from one check to the next.
 //!
 //! TLS trusts only Mozilla's roots compiled into the program: the macOS
 //! verifier may fetch certificate status on its own, outside the proxy.
 
 use std::fmt;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
-use cm_netstack::{ConnectError, ProxyConfig, Socks5};
-use url::Url;
+use cm_netstack::{ConnectError, LookupError, ProxyConfig, Socks5};
+use tokio::time::timeout;
+use url::{Host, Url};
 
-/// Outbound requests identify the project only, never the user.
-const USER_AGENT: &str = "claude-manager-dev";
+const CLAUDE_URL: &str = "https://claude.ai/cdn-cgi/trace";
 const TRACE_URL: &str = "https://www.cloudflare.com/cdn-cgi/trace";
 const FALLBACK_URL: &str = "https://api.ipify.org";
 const SECOND_FALLBACK_URL: &str = "https://checkip.amazonaws.com";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long Claude's site may take in all, from the lookup of its name on.
+const CLAUDE_TIMEOUT: Duration = Duration::from_secs(10);
+/// The proxy looks the names up.
+const BY_NAME: &str = "socks5h";
+/// The proxy gets addresses.
+const BY_ADDRESS: &str = "socks5";
 const MAX_BODY: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +46,8 @@ pub struct ExitIp {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitIpSource {
+    /// Claude's own site.
+    Claude,
     CloudflareTrace,
     Ipify,
     AmazonCheckIp,
@@ -44,6 +56,7 @@ pub enum ExitIpSource {
 impl fmt::Display for ExitIpSource {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
+            Self::Claude => "Claude's site",
             Self::CloudflareTrace => "Cloudflare trace",
             Self::Ipify => "ipify",
             Self::AmazonCheckIp => "Amazon checkip",
@@ -51,10 +64,13 @@ impl fmt::Display for ExitIpSource {
     }
 }
 
-/// Where the address is looked up, asked in this order. Tests point these at local services.
+/// Where the address is looked up. Tests point these at local services.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExitIpService {
-    /// Answers `key=value` lines with `ip=` and `loc=`.
+    /// The same page as `trace_url` on Claude's own site.
+    pub claude_url: Url,
+    /// Answers `key=value` lines with `ip=` and `loc=`. The first of the three that tell what
+    /// other sites see.
     pub trace_url: Url,
     /// Answers the bare address.
     pub fallback_url: Url,
@@ -65,6 +81,7 @@ pub struct ExitIpService {
 impl Default for ExitIpService {
     fn default() -> Self {
         Self {
+            claude_url: Url::parse(CLAUDE_URL).expect("constant URL is valid"),
             trace_url: Url::parse(TRACE_URL).expect("constant URL is valid"),
             fallback_url: Url::parse(FALLBACK_URL).expect("constant URL is valid"),
             second_fallback_url: Url::parse(SECOND_FALLBACK_URL).expect("constant URL is valid"),
@@ -105,6 +122,11 @@ pub enum ExitIpError {
     /// The proxy itself refused or failed: unreachable, credentials, rules, timeouts.
     #[error("the proxy could not connect to the address service")]
     Proxy(#[source] ConnectError),
+    /// Only of Claude's site: its name is looked up as an account does.
+    #[error("the name of the address service could not be looked up")]
+    Lookup(#[source] LookupError),
+    #[error("the address service did not answer in time")]
+    Timeout,
     /// The proxy works (it connected to the first service), but no service gave an
     /// address through it: the services are down, blocked or answered nonsense.
     #[error("no address service answered through the proxy")]
@@ -162,6 +184,35 @@ pub async fn check_exit_ip_with(
     Err(ExitIpError::ServiceUnavailable(ServiceFailures(failures)))
 }
 
+/// Where Claude sees `proxy` exit, which its own site tells. The way there is an account's: the
+/// account's resolvers are asked for the name through the proxy, which then gets an address. A
+/// proxy that sends sites different ways may treat a name differently.
+pub async fn check_claude_exit_with(
+    proxy: &ProxyConfig,
+    service: &ExitIpService,
+) -> Result<ExitIp, ExitIpError> {
+    let url = &service.claude_url;
+    let asking = async {
+        let mut client = client_builder(proxy, BY_ADDRESS)?;
+        if let Some(Host::Domain(name)) = url.host() {
+            let found = cm_netstack::look_up(proxy, name)
+                .await
+                .map_err(ExitIpError::Lookup)?;
+            // The port is the URL's.
+            let addresses: Vec<_> = found
+                .into_iter()
+                .map(|ip| SocketAddr::from((ip, 0)))
+                .collect();
+            client = client.resolve_to_addrs(name, &addresses);
+        }
+        let client = client.build().map_err(ExitIpError::Client)?;
+        ask(&client, ExitIpSource::Claude, url).await
+    };
+    timeout(CLAUDE_TIMEOUT, asking)
+        .await
+        .unwrap_or(Err(ExitIpError::Timeout))
+}
+
 async fn ask(
     client: &reqwest::Client,
     source: ExitIpSource,
@@ -169,7 +220,9 @@ async fn ask(
 ) -> Result<ExitIp, ExitIpError> {
     let (body, latency) = fetch(client, url.clone()).await?;
     let (ip, country) = match source {
-        ExitIpSource::CloudflareTrace => parse_trace(&body).ok_or(ExitIpError::NoAddress)?,
+        ExitIpSource::Claude | ExitIpSource::CloudflareTrace => {
+            parse_trace(&body).ok_or(ExitIpError::NoAddress)?
+        }
         ExitIpSource::Ipify | ExitIpSource::AmazonCheckIp => (
             body.trim().parse().map_err(ExitIpError::InvalidAddress)?,
             None,
@@ -194,19 +247,27 @@ async fn preflight(proxy: &ProxyConfig, url: &Url) -> Result<(), ExitIpError> {
         .map_err(ExitIpError::Proxy)
 }
 
-/// A client that can only reach the network through `proxy`, trusting only
-/// the bundled roots.
+/// A client that can only reach the network through `proxy`, which looks the names up, trusting
+/// only the bundled roots.
 pub(crate) fn client(proxy: &ProxyConfig) -> Result<reqwest::Client, ExitIpError> {
-    let proxy = reqwest::Proxy::all(proxy_url(proxy)?).map_err(ExitIpError::Client)?;
-    reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+    client_builder(proxy, BY_NAME)?
+        .build()
+        .map_err(ExitIpError::Client)
+}
+
+/// HTTP/1.1 only, so that what the tests see of a request is all that a site gets.
+fn client_builder(
+    proxy: &ProxyConfig,
+    scheme: &str,
+) -> Result<reqwest::ClientBuilder, ExitIpError> {
+    let proxy = reqwest::Proxy::all(proxy_url(proxy, scheme)?).map_err(ExitIpError::Client)?;
+    Ok(reqwest::Client::builder()
         .proxy(proxy)
+        .http1_only()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
-        .tls_certs_only(bundled_roots()?)
-        .build()
-        .map_err(ExitIpError::Client)
+        .tls_certs_only(bundled_roots()?))
 }
 
 fn bundled_roots() -> Result<Vec<reqwest::Certificate>, ExitIpError> {
@@ -218,8 +279,8 @@ fn bundled_roots() -> Result<Vec<reqwest::Certificate>, ExitIpError> {
 
 /// reqwest takes SOCKS credentials only inside the proxy URL, so the password
 /// is copied into it (and into reqwest) for the duration of one check.
-fn proxy_url(proxy: &ProxyConfig) -> Result<Url, ExitIpError> {
-    let mut url = Url::parse("socks5h://proxy.invalid").expect("constant URL is valid");
+fn proxy_url(proxy: &ProxyConfig, scheme: &str) -> Result<Url, ExitIpError> {
+    let mut url = Url::parse(&format!("{scheme}://proxy.invalid")).expect("constant URL is valid");
     let host = match proxy.host.parse::<Ipv6Addr>() {
         Ok(ip) => format!("[{ip}]"),
         Err(_) => proxy.host.clone(),
@@ -253,7 +314,8 @@ async fn fetch(client: &reqwest::Client, url: Url) -> Result<(String, Duration),
     Ok((text, started.elapsed()))
 }
 
-/// `key=value` lines; `ip` is required, `loc` must look like a country code.
+/// `key=value` lines; `ip` is required, `loc` must look like a country code. Cloudflare says `XX`
+/// when it knows none.
 pub(crate) fn parse_trace(body: &str) -> Option<(IpAddr, Option<String>)> {
     let mut ip = None;
     let mut country = None;
@@ -262,7 +324,10 @@ pub(crate) fn parse_trace(body: &str) -> Option<(IpAddr, Option<String>)> {
             Some(("ip", value)) => ip = value.trim().parse().ok(),
             Some(("loc", value)) => {
                 let value = value.trim();
-                if value.len() == 2 && value.bytes().all(|byte| byte.is_ascii_uppercase()) {
+                if value.len() == 2
+                    && value.bytes().all(|byte| byte.is_ascii_uppercase())
+                    && value != "XX"
+                {
                     country = Some(value.to_owned());
                 }
             }
@@ -288,6 +353,10 @@ mod tests {
         assert_eq!(
             parse_trace("ip=2001:db8::1\nloc=xx\n"),
             Some(("2001:db8::1".parse().unwrap(), None))
+        );
+        assert_eq!(
+            parse_trace("ip=203.0.113.7\nloc=XX\n"),
+            Some(("203.0.113.7".parse().unwrap(), None))
         );
         assert_eq!(parse_trace("loc=JP\nip=not-an-ip\n"), None);
     }
@@ -322,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn proxy_url_resolves_names_at_the_proxy_and_escapes_credentials() {
+    fn proxy_url_escapes_credentials() {
         let proxy = ProxyConfig {
             host: "proxy.example".into(),
             port: 1080,
@@ -331,7 +400,7 @@ mod tests {
                 password: Zeroizing::new("p:ss/w".into()),
             }),
         };
-        let url = proxy_url(&proxy).unwrap();
+        let url = proxy_url(&proxy, BY_NAME).unwrap();
         assert_eq!(url.scheme(), "socks5h");
         assert_eq!(url.host_str(), Some("proxy.example"));
         assert_eq!(url.port(), Some(1080));
@@ -341,6 +410,8 @@ mod tests {
             port: 9050,
             auth: None,
         };
-        assert_eq!(proxy_url(&ipv6).unwrap().host_str(), Some("[::1]"));
+        let url = proxy_url(&ipv6, BY_ADDRESS).unwrap();
+        assert_eq!(url.scheme(), "socks5");
+        assert_eq!(url.host_str(), Some("[::1]"));
     }
 }

@@ -1105,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "cm-api-gen"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "anyhow",
  "clap",
@@ -1122,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "cm-chat-proto",
@@ -1137,7 +1137,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat-proto"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "jiff",
  "pretty_assertions",
@@ -1151,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat-screen"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "regex",
@@ -1163,7 +1163,7 @@ dependencies = [
 
 [[package]]
 name = "cm-cli"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1199,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "cm-client"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1217,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "cm-conversations"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "cm-chat",
  "cm-chat-proto",
@@ -1234,7 +1234,7 @@ dependencies = [
 
 [[package]]
 name = "cm-crew-news"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "pretty_assertions",
  "proptest",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "cm-daemon"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1322,7 +1322,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -1374,13 +1374,14 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop-display"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "calloop",
  "cm-desktop-wire",
  "futures",
  "lz4_flex",
  "memmap2",
+ "pulseaudio",
  "rustix",
  "tempfile",
  "thiserror 2.0.21",
@@ -1393,7 +1394,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop-wire"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "lz4_flex",
  "proptest",
@@ -1404,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "cm-gitguard"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "cm-model",
  "cm-platform",
@@ -1423,7 +1424,7 @@ dependencies = [
 
 [[package]]
 name = "cm-guest"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1444,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "cm-guest-bridge"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "bytes",
  "cm-conversations",
@@ -1462,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "cm-hostctl"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -1492,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "cm-instance"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1531,7 +1532,7 @@ dependencies = [
 
 [[package]]
 name = "cm-model"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "idna",
  "jiff",
@@ -1548,7 +1549,7 @@ dependencies = [
 
 [[package]]
 name = "cm-netstack"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1571,7 +1572,7 @@ dependencies = [
 
 [[package]]
 name = "cm-patch"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "icu_normalizer",
  "libc",
@@ -1587,7 +1588,7 @@ dependencies = [
 
 [[package]]
 name = "cm-platform"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "block2",
  "cm-model",
@@ -1616,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "cm-plugin-channel"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1631,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "cm-plugin-cli"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "clap",
  "pretty_assertions",
@@ -1648,7 +1649,7 @@ dependencies = [
 
 [[package]]
 name = "cm-plugin-host"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "clap",
  "cm-plugin-channel",
@@ -1671,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "cm-proto"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "bytes",
  "cm-chat-proto",
@@ -1691,7 +1692,7 @@ dependencies = [
 
 [[package]]
 name = "cm-proxy-link"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "cm-model",
@@ -1704,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "cm-remote"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305 0.10.1",
@@ -1723,7 +1724,7 @@ dependencies = [
 
 [[package]]
 name = "cm-runtime-service"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.23.1",
  "cm-model",
@@ -1743,7 +1744,7 @@ dependencies = [
 
 [[package]]
 name = "cm-ssh"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1770,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "cm-store"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "cm-model",
  "getrandom 0.4.3",
@@ -1782,11 +1783,12 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
 name = "cm-virtiofs"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "cm-conversations",
  "libc",
@@ -1800,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "cm-vm"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1837,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "cm-vmhelper"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "cm-conversations",
  "cm-model",
@@ -2915,6 +2917,17 @@ name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
+
+[[package]]
+name = "enum-primitive-derive"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba7795da175654fe16979af73f81f26a8ea27638d8d9823d317016888a63dc4c"
+dependencies = [
+ "num-traits",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "enum_dispatch"
@@ -6301,6 +6314,22 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "pulseaudio"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ba79a4c6904c987cc31fa50e9b750539404511c2dbd9ce95e5e58444177a21e"
+dependencies = [
+ "bitflags 2.13.2",
+ "byteorder",
+ "enum-primitive-derive",
+ "futures",
+ "log",
+ "mio",
+ "num-traits",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

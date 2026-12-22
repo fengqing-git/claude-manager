@@ -156,7 +156,9 @@ export function registerApprovals(on: On) {
     const asked = await askView($, 'plan', e, request, next);
     if (asked.answer.decision === 'skipped') return {};
     if (asked.answer.decision === 'allow') return settleApproved(asked.id, await next(e), input);
-    if (asked.answer.decision === 'deny') return { deny: 'The person wants to keep planning.' };
+    if (asked.answer.decision === 'deny') {
+      return { deny: asked.answer.message || 'The person wants to keep planning.' };
+    }
     return next(e);
   }).catch(($, e, next) => catchSkipped('plan', reportLate, $, e, next));
 

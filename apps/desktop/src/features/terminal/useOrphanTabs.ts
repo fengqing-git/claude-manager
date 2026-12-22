@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { keepFolderNotes } from '@/features/workspace/currentFolder';
 import { useInstances } from '@/ipc/queries';
 import { closeAccountTabs } from './tabActions';
 import { useTerminalStore } from './terminalStore';
@@ -18,5 +19,6 @@ export function useOrphanTabs(): void {
     for (const [slot, ids] of Object.entries(order)) {
       if (ids.length > 0 && !slots.has(Number(slot))) closeAccountTabs(Number(slot));
     }
+    keepFolderNotes(slots);
   }, [instances]);
 }

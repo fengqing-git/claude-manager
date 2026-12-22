@@ -40,7 +40,7 @@ const OUTCOMES: Record<Reply['kind'], Outcome> = {
   say: 'sent',
   startPlan: 'started',
   keepPlanning: 'kept',
-  startSession: 'started',
+  startSession: 'starting',
   skipSession: 'skipped',
   gotIt: 'seen',
   merge: 'merging',

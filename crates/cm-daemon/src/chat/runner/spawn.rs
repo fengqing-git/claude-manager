@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use cm_chat::conversation::{Config, Conversation};
 use cm_proto::ApiError;
-use cm_proto::chat::{ChatRef, PermissionModeId, Timestamp};
+use cm_proto::chat::{ChatRef, Timestamp};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -89,7 +89,7 @@ pub(crate) fn spawn(
             epoch: random_hex(8),
             cwd: host.cwd.clone(),
             title: config.title.clone(),
-            mode: config.launch.mode.unwrap_or(PermissionModeId::Default),
+            mode: config.launch.mode,
             model: config.launch.model.clone(),
             effort: config.launch.effort.clone(),
             is_resumed: config.start.is_resumed(),
@@ -128,6 +128,7 @@ pub(crate) fn spawn(
         cwd: host.cwd.clone(),
         worktree: None,
         parent: config.parent.clone(),
+        origin: config.start.origin().map(str::to_owned),
         is_resumed: config.start.is_resumed(),
         is_unseen: config.is_unseen,
         ended: None,

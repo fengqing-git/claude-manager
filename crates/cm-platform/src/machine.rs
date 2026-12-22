@@ -157,20 +157,30 @@ pub fn filevault_status(
     mount_point: &Path,
     timeout: Duration,
 ) -> Result<Option<bool>, CommandError> {
-    if !mount_point.is_absolute() {
+    Ok(diskutil_info(mount_point, timeout)?.and_then(|plist| parse_filevault(&plist)))
+}
+
+/// What `diskutil info -plist` prints about a volume, given its mount point or its device; `None`
+/// as for [`filevault_status`]. Blocking.
+pub(crate) fn diskutil_info(
+    volume: &Path,
+    timeout: Duration,
+) -> Result<Option<Vec<u8>>, CommandError> {
+    if !volume.is_absolute() {
         return Ok(None);
     }
     let mut command = Command::new(DISKUTIL);
-    command.args(["info", "-plist"]).arg(mount_point);
+    command.args(["info", "-plist"]).arg(volume);
     let output = run_bounded(command, timeout, MAX_DISKUTIL_OUTPUT)?;
-    if !output.status.success() {
-        return Ok(None);
-    }
-    Ok(parse_filevault(&output.stdout))
+    Ok(output.status.success().then_some(output.stdout))
 }
 
-/// The `FileVault` entry of the top-level dictionary in `diskutil info -plist` output.
 fn parse_filevault(plist: &[u8]) -> Option<bool> {
+    diskutil_flag(plist, "FileVault")
+}
+
+/// The yes or no called `name` in the top-level dictionary of `diskutil info -plist` output.
+pub(crate) fn diskutil_flag(plist: &[u8], name: &str) -> Option<bool> {
     let mut rest = std::str::from_utf8(plist).ok()?;
     // Containers open at this point; 1 means directly inside the top-level dictionary.
     let mut depth = 0usize;
@@ -185,7 +195,7 @@ fn parse_filevault(plist: &[u8]) -> Option<bool> {
             "key" if depth == 1 => {
                 let (key, after) = rest.split_once("</key>")?;
                 rest = after;
-                if key == "FileVault" {
+                if key == name {
                     let value = rest.trim_start();
                     return if value.starts_with("<true/>") {
                         Some(true)

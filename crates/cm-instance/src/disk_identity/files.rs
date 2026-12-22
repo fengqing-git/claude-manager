@@ -1,5 +1,5 @@
 use std::fs::{File, OpenOptions};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -9,12 +9,15 @@ use uuid::Uuid;
 
 use crate::archive_export::cleanup::Worker;
 use crate::error::{InstanceError, Result};
-use crate::store::InstanceDir;
+use crate::instance_dir::InstanceDir;
+
+/// More than the creation marker says.
+const MARKER_LIMIT: u64 = 64;
 
 pub(super) struct Inputs {
     pub base_image: PathBuf,
-    pub instances: PathBuf,
-    pub new_vm_directory: PathBuf,
+    /// The account whose new disk this is.
+    pub dir: InstanceDir,
     pub user: GuestUser,
     pub bridge: Option<GuestBridge>,
 }
@@ -26,10 +29,9 @@ pub(super) struct Target {
 }
 
 impl Target {
-    pub(super) fn verify(&self, directory: &Path) -> Result<()> {
-        canonical_directory(directory)?;
-        check_new_account(directory)?;
-        let current = open(&directory.join("disk.img"), true)?;
+    pub(super) fn verify(&self, dir: &InstanceDir) -> Result<()> {
+        check_new_account(dir)?;
+        let current = open(&dir.disk(), true)?;
         let unchanged = (|| -> io::Result<bool> {
             Ok(cm_platform::file_identity(&self.file)? == self.identity
                 && cm_platform::file_identity(&current)? == self.identity
@@ -83,13 +85,14 @@ impl Base {
 }
 
 pub(super) fn prepare(inputs: Inputs) -> Result<Plan> {
-    let instances = canonical_directory(&inputs.instances)?;
-    let target_directory = canonical_directory(&inputs.new_vm_directory)?;
-    check_new_account(&target_directory)?;
-    if target_directory.parent().and_then(Path::parent) != Some(instances.as_path()) {
-        return Err(super::failed("the new disk is outside the instance store"));
-    }
-    let file = open(&target_directory.join("disk.img"), true)?;
+    let instances = inputs
+        .dir
+        .root()
+        .parent()
+        .ok_or_else(|| super::failed("invalid new account directory"))?;
+    let instances = canonical_directory(instances)?;
+    let target_directory = check_new_account(&inputs.dir)?;
+    let file = open(&inputs.dir.disk(), true)?;
     let size = file
         .metadata()
         .map_err(InstanceError::io("checking the new disk size"))?
@@ -208,29 +211,26 @@ fn canonical_directory(path: &Path) -> Result<PathBuf> {
     Ok(canonical)
 }
 
-fn check_new_account(directory: &Path) -> Result<()> {
-    if directory.file_name().is_none_or(|name| name != "vm") {
-        return Err(super::failed("invalid new VM directory"));
-    }
-    let account = directory
-        .parent()
-        .ok_or_else(|| super::failed("invalid new account directory"))?;
-    canonical_directory(account)?;
-    match std::fs::symlink_metadata(account.join("instance.json")) {
+/// The canonical folder of the new disk. It is the account's own in the data folder or in the
+/// disk's location, as `InstanceDir` builds it, and no link leads elsewhere on the way.
+fn check_new_account(dir: &InstanceDir) -> Result<PathBuf> {
+    dir.check_location()?;
+    let directory = canonical_directory(&dir.vm())?;
+    canonical_directory(dir.root())?;
+    match std::fs::symlink_metadata(dir.record()) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(InstanceError::io("checking the new account record")(error)),
         Ok(_) => return Err(super::failed("existing disks cannot be reinitialized")),
     }
-    let marker = open(&account.join(".creating"), false)?;
-    if marker
-        .metadata()
-        .map_err(InstanceError::io("checking the creation marker"))?
-        .len()
-        != 0
-    {
+    let mut marker = Vec::new();
+    open(&dir.creating_marker(), false)?
+        .take(MARKER_LIMIT)
+        .read_to_end(&mut marker)
+        .map_err(InstanceError::io("checking the creation marker"))?;
+    if marker != dir.creating_marker_text().as_bytes() {
         return Err(super::failed("invalid creation marker"));
     }
-    Ok(())
+    Ok(directory)
 }
 
 fn open(path: &Path, writable: bool) -> Result<File> {
@@ -266,91 +266,153 @@ mod size_tests;
 mod tests {
     use super::*;
 
-    fn private_account() -> (tempfile::TempDir, PathBuf) {
+    const ID: Uuid = Uuid::from_u128(42);
+
+    /// An unfinished account, with its disk's folder in the data folder or in a location.
+    fn new_account(is_elsewhere: bool) -> (tempfile::TempDir, InstanceDir) {
         let scratch = tempfile::tempdir().unwrap();
-        let root = scratch.path().join("account");
-        cm_platform::create_private_dir(&root).unwrap();
-        (scratch, root.canonicalize().unwrap())
+        let private = scratch.path().join("private");
+        cm_platform::create_private_dir(&private).unwrap();
+        let root = private.canonicalize().unwrap();
+        let location = is_elsewhere.then(|| crate::testing::disk_location(&root));
+        let dir = InstanceDir::new(&root.join("instances"), ID).at(location);
+        dir.create_private_dirs().unwrap();
+        std::fs::write(dir.creating_marker(), dir.creating_marker_text()).unwrap();
+        (scratch, dir)
+    }
+
+    fn prepare_from(dir: &InstanceDir, base_image: &Path) -> Result<Plan> {
+        prepare(Inputs {
+            base_image: base_image.to_owned(),
+            dir: dir.clone(),
+            user: GuestUser::from_host("fixture", 1000, 1000, Path::new("/home/fixture")).unwrap(),
+            bridge: None,
+        })
+    }
+
+    fn assert_no_worker(dir: &InstanceDir) {
+        let instances = dir.root().parent().unwrap();
+        assert_eq!(std::fs::read_dir(instances).unwrap().count(), 1);
     }
 
     #[test]
     fn refuses_committed_accounts_and_linked_creation_markers() {
-        let (_scratch, root) = private_account();
-        let directory = root.join("vm");
-        cm_platform::create_private_dir(&directory).unwrap();
-        assert!(check_new_account(&directory).is_err());
-        std::fs::write(root.join(".creating"), b"").unwrap();
-        assert!(check_new_account(&directory).is_ok());
-        std::fs::write(root.join("instance.json"), b"{}").unwrap();
-        assert!(check_new_account(&directory).is_err());
-        std::fs::remove_file(root.join("instance.json")).unwrap();
-        std::fs::rename(root.join(".creating"), root.join("marker")).unwrap();
-        std::fs::hard_link(root.join("marker"), root.join(".creating")).unwrap();
-        assert!(check_new_account(&directory).is_err());
+        let (_scratch, dir) = new_account(false);
+        let (marker, kept) = (dir.creating_marker(), dir.root().join("marker"));
+        assert!(check_new_account(&dir).is_ok());
+        std::fs::write(dir.record(), b"{}").unwrap();
+        assert!(check_new_account(&dir).is_err());
+        std::fs::remove_file(dir.record()).unwrap();
+        std::fs::write(&marker, b"another place").unwrap();
+        assert!(check_new_account(&dir).is_err());
+        std::fs::write(&marker, b"").unwrap();
+        std::fs::rename(&marker, &kept).unwrap();
+        assert!(check_new_account(&dir).is_err());
+        std::fs::hard_link(&kept, &marker).unwrap();
+        assert!(check_new_account(&dir).is_err());
         #[cfg(unix)]
         {
-            std::fs::remove_file(root.join(".creating")).unwrap();
-            std::os::unix::fs::symlink("marker", root.join(".creating")).unwrap();
-            assert!(check_new_account(&directory).is_err());
+            std::fs::remove_file(&marker).unwrap();
+            std::os::unix::fs::symlink("marker", &marker).unwrap();
+            assert!(check_new_account(&dir).is_err());
         }
     }
 
     #[test]
     fn refuses_disk_replacement_resize_and_links() {
-        let (_scratch, root) = private_account();
-        std::fs::write(root.join(".creating"), b"").unwrap();
-        let directory = root.join("vm");
-        cm_platform::create_private_dir(&directory).unwrap();
-        let path = directory.join("disk.img");
-        let file = disk::create_sparse_disk(&path, 4 << 20).unwrap();
-        let target = Target {
-            identity: cm_platform::file_identity(&file).unwrap(),
-            size: 4 << 20,
-            file,
-        };
-        assert!(target.verify(&directory).is_ok());
-        target.file.set_len(8 << 20).unwrap();
-        assert!(target.verify(&directory).is_err());
-        target.file.set_len(4 << 20).unwrap();
-        std::fs::rename(&path, directory.join("original")).unwrap();
-        disk::create_sparse_disk(&path, 4 << 20).unwrap();
-        assert!(target.verify(&directory).is_err());
-        std::fs::remove_file(&path).unwrap();
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink("original", &path).unwrap();
-            assert!(target.verify(&directory).is_err());
+        for is_elsewhere in [false, true] {
+            let (_scratch, dir) = new_account(is_elsewhere);
+            let (path, original) = (dir.disk(), dir.vm().join("original"));
+            let file = disk::create_sparse_disk(&path, 4 << 20).unwrap();
+            let target = Target {
+                identity: cm_platform::file_identity(&file).unwrap(),
+                size: 4 << 20,
+                file,
+            };
+            assert!(target.verify(&dir).is_ok());
+            target.file.set_len(8 << 20).unwrap();
+            assert!(target.verify(&dir).is_err());
+            target.file.set_len(4 << 20).unwrap();
+            std::fs::rename(&path, &original).unwrap();
+            disk::create_sparse_disk(&path, 4 << 20).unwrap();
+            assert!(target.verify(&dir).is_err());
             std::fs::remove_file(&path).unwrap();
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink("original", &path).unwrap();
+                assert!(target.verify(&dir).is_err());
+                std::fs::remove_file(&path).unwrap();
+            }
+            std::fs::hard_link(&original, &path).unwrap();
+            assert!(target.verify(&dir).is_err());
         }
-        std::fs::hard_link(directory.join("original"), &path).unwrap();
-        assert!(target.verify(&directory).is_err());
     }
 
     #[test]
-    fn refuses_a_foreign_store_or_a_base_aliased_to_the_target() {
-        let (_scratch, root) = private_account();
-        let instances = root.join("instances");
-        let account = instances.join(Uuid::new_v4().to_string());
-        let directory = account.join("vm");
-        cm_platform::create_private_dir(&directory).unwrap();
-        std::fs::write(account.join(".creating"), b"").unwrap();
-        let disk = directory.join("disk.img");
-        disk::create_sparse_disk(&disk, 4 << 20).unwrap();
-        let other = root.join("other-instances");
-        cm_platform::create_private_dir(&other).unwrap();
-        for store in [&other, &instances] {
-            let result = prepare(Inputs {
-                base_image: disk.clone(),
-                instances: store.clone(),
-                new_vm_directory: directory.clone(),
-                user: GuestUser::from_host("fixture", 1000, 1000, Path::new("/home/fixture"))
-                    .unwrap(),
-                bridge: None,
-            });
+    fn refuses_a_base_aliased_to_the_target() {
+        for is_elsewhere in [false, true] {
+            let (_scratch, dir) = new_account(is_elsewhere);
+            disk::create_sparse_disk(&dir.disk(), 4 << 20).unwrap();
+            let result = prepare_from(&dir, &dir.disk());
             assert!(matches!(result, Err(InstanceError::GuestCommand { .. })));
-            assert_eq!(std::fs::metadata(&disk).unwrap().len(), 4 << 20);
-            assert_eq!(std::fs::read_dir(&instances).unwrap().count(), 1);
-            assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
+            assert_eq!(std::fs::metadata(dir.disk()).unwrap().len(), 4 << 20);
+            assert_no_worker(&dir);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_folders_reached_through_a_link() {
+        use std::os::unix::fs::symlink;
+
+        use crate::DiskLocation;
+
+        for is_elsewhere in [false, true] {
+            let (scratch, dir) = new_account(is_elsewhere);
+            let base = scratch.path().join("base.raw");
+            disk::create_sparse_disk(&base, 4 << 20).unwrap();
+            disk::create_sparse_disk(&dir.disk(), 4 << 20).unwrap();
+            // To the folder that holds both the instance store and the location.
+            let link = scratch.path().join("link");
+            symlink(dir.root().ancestors().nth(2).unwrap(), &link).unwrap();
+            let store = InstanceDir::new(&link.join("instances"), ID).at(dir.location().cloned());
+            assert!(matches!(
+                prepare_from(&store, &base),
+                Err(InstanceError::GuestCommand { .. })
+            ));
+            // A location is not found through a link at all.
+            if let Some(location) = dir.location().cloned() {
+                let root = link.join(location.root.file_name().unwrap());
+                let linked = dir.clone().at(Some(DiskLocation { root, ..location }));
+                assert!(matches!(
+                    prepare_from(&linked, &base),
+                    Err(InstanceError::DiskLocationMissing { .. })
+                ));
+            }
+
+            let elsewhere = scratch.path().join("elsewhere");
+            std::fs::rename(dir.vm(), &elsewhere).unwrap();
+            symlink(&elsewhere, dir.vm()).unwrap();
+            assert!(prepare_from(&dir, &base).is_err());
+            assert_no_worker(&dir);
+        }
+    }
+
+    #[test]
+    fn a_new_disk_in_a_location_is_refused_while_the_location_is_away() {
+        let (scratch, dir) = new_account(true);
+        let base = scratch.path().join("base.raw");
+        disk::create_sparse_disk(&base, 4 << 20).unwrap();
+        disk::create_sparse_disk(&dir.disk(), 4 << 20).unwrap();
+        let found = check_new_account(&dir).unwrap();
+        assert_eq!(cm_platform::without_verbatim_prefix(&found), dir.vm());
+        let root = &dir.location().unwrap().root;
+        std::fs::rename(root, scratch.path().join("away")).unwrap();
+        assert!(matches!(
+            prepare_from(&dir, &base),
+            Err(InstanceError::DiskLocationMissing { .. })
+        ));
+        assert_no_worker(&dir);
+        assert!(!root.exists());
     }
 }

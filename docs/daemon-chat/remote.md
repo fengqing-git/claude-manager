@@ -147,14 +147,14 @@
 | 出現在 | 值 | 意思 |
 |---|---|---|
 | 錯誤 `notAllowed{capability}` | `view`、`send`、`answer`、`fullAccess`、`startStop` | 少了哪個開關（〈能力把關〉）；`startStop` 是新的，只出現在 `account.start`、`account.stop` |
-| 錯誤 `busy{reason}` | `requests`、`queueFull`、`inTerminal`、`inUse`、`uploads`、`subscriptions`、`expired`（2026-11-23 新） | `inUse`：這段由 App 舊引擎的分頁（0.1.56 以前）或別處開著，不論手機以哪個帳號問；`chat.resume` 遇到另一個 `claude` 在跑它也是這個。`expired`：回答的卡片等太久、已轉到電腦的終端機（〈等太久轉到終端機〉），回答沒有送出；舊手機讀成 `unknown` |
+| 錯誤 `busy{reason}` | `requests`、`queueFull`、`inTerminal`、`inUse`、`uploads`、`subscriptions`、`expired`（2026-11-23 新） | `inUse`：這段由 App 舊引擎的分頁（0.1.56 以前）或別處開著，不論手機以哪個帳號問；`chat.resume` 遇到另一個 `claude` 在跑它也是這個。`expired`：回答的卡片等太久、已轉到電腦的終端機（〈等太久轉到終端機〉），回答沒有送出；舊手機讀成 `unknown`。帳號的沙箱正在搬到別的磁碟時，`account.start` 等方法回 `unknown`：搬完再試，手機沒有專屬的名稱，說明在 `startBlocked` |
 | 錯誤 `crew{reason, field?, line?}`（2026-12-03 新） | `not_now`、`answered`、`working`、`paused`、`nothing_to_land`、`name`、`last_lead`、`secret`、`worker_gone`、`decided`、`crew_unreadable` 等 | 協作不做這件事的原因，同 App 的 `crew.*` 錯誤的 `reason`；沒有句子。舊手機讀不懂時保留類別，`reason` 不認得讀成 `unknown` |
 | 錯誤 `engineBlocked{block}`（2026-12-03 新） | `block`：`account`、`engine`（`cli`、`desktop`）、`state`、`reason?`（`key`、`link`、`taken`）、遮蔽過的 `identity?` | `chat.start`、`chat.resume`、`chat.command` 與協作的動作要用的那個登入等人在電腦上處理；手機不能授權。舊手機保留類別 |
 | `ChatStatus.engineBlock`（2026-12-03，只給手機，可省略） | 同上 | 這段對話停在等人在電腦上授權或登入 |
 | 錯誤 `unsupported{what}` | `crew`（`chat.resume` 一段協作的對話）；`engineOff`、`enginePaused`（0.1.56 起電腦不再送，值留給舊手機）；`unsupported`、`slashCommand`、`desktopOnly`、`notOffered`；`accounts`（電腦沒有帳號總覽，只在不照方法表呼叫時） | 0.1.56 以前 `chat.start` 被新版對話引擎擋下時，`what` 與帳號的 `chatStartBlocked` 同一個字 |
 | 錯誤 `notFound{what}` | `account`、`conversation`、`item`、`card`、`image`、`folder`、`upload`、`text`；`project`、`member`、`worker`、`goal`、`task`、`lineup`（協作，2026-12-03） | `account.avatar`、`account.detail`、`account.stop` 的帳號不存在回 `account`；`chat.resume` 讀不到紀錄回 `conversation`，原本的資料夾不見或不再可用回 `folder`（不帶路徑） |
 | 錯誤 `invalid{field}` | 例如 `seen`、`version`（`account.avatar`）、`kinds`（同一種通知列兩次） | 請求本身不合 |
-| 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊 |
+| 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊；帳號的沙箱所在的磁碟沒有接上時也回 `accountStopped`，要有人到電腦前處理，說明在 `startBlocked` |
 | `ChatStatus.cannotSend` | `inTerminal`、`queueFull`、`inUse`、`notRunning`（新） | `notRunning`：哪裡都沒在跑、只有紀錄；舊手機讀成 `unknown`，一樣不能送 |
 | `ChatNeed` 的 `terminal`（2026-11-23） | 可省略的 `isExpired: true` | 卡片等太久沒人回答、已轉到電腦的終端機；`reason` 照舊是 `question`／`plan`／`permission`。舊手機不認得這個欄位，讀成一般的「要到電腦的終端機回答」 |
 | `ChatNeed` 的 `terminal`（2026-12-11） | 可省略的 `prompt {title, options?[{number, text, isSelected?}]}` | `reason: menu` 時 CLI 自己的選單顯示什麼（`docs/daemon-chat/protocol.md`）。舊手機忽略這個欄位，照舊讀成要到電腦的終端機處理 |
@@ -162,7 +162,7 @@
 | `ChatStatus.cannotResume`（2026-11-22，只給手機） | `noRecord`、`folderGone`；`engineOff`、`enginePaused`（0.1.56 起不再送，值留給舊手機） | 只跟著 `cannotSend: notRunning` 出現：這段現在接不下去的原因；省略＝可以用 `chat.resume` 接下去（電腦的方法表要有它）。`inUse` 不另外說，`cannotSend` 已經是 `inUse`。不認得的值讀成 `unknown`。手機開著這段時原因一變，電腦就補送一則 `statusChanged`（不佔新的 `seq`，見〈手機接續已結束的對話〉的「打字前就知道」） |
 | `chat.resume` 的回答 | `mode`（實際用的模式）、`previousMode?`（上次的模式，和 `mode` 不同時才有）、`isJoined?`、`sent?`（`queued{position}`／`done`）、`unsent?`（錯誤，同上面的代碼） | `unsent` 時對話已經接起來、訊息沒進去，手機保留草稿；`unsent` 不認得的代碼讀成 `internal`。同一個 `key` 重送拿到的是第一次的這份（`sent.position` 也是當時的） |
 | `Account.chatStartBlocked`、`AccountSummary.chatStartBlocked` | `engineOff`、`enginePaused` | 同一個值；可以開新對話時省略。0.1.56 起沒有開關與暫停，一律省略，欄位留給舊手機 |
-| `AccountSummary.startBlocked`、`AccountRun.error` | `{code, message?}` | daemon 的錯誤代碼（例如 `seat_limit_reached`）與手機語言的一句；`run.state` 為 `failed` 時 `code` 也是 daemon 的代碼。`computer.get` 的 `Account.state` 失敗時一律是 `startFailed` |
+| `AccountSummary.startBlocked`、`AccountRun.error` | `{code, message?}` | daemon 的錯誤代碼（例如 `seat_limit_reached`）與手機語言的一句；沙箱正在搬移（`disk_move_in_progress`）、所在的磁碟沒有接上（`disk_missing`）時也由 `startBlocked` 說明，不帶路徑；`run.state` 為 `failed` 時 `code` 也是 daemon 的代碼。`computer.get` 的 `Account.state` 失敗時一律是 `startFailed` |
 | `account.stop` 的回答 | `stopping{account}`、`changed{work}` | `changed`：數字和手機顯示的不同，什麼都沒停。帶 `key` 重送時是第一次的回答，不會停第二次；`key` 格式不對回 `invalid{field: key}`，舊電腦不認得 `key`，回 `invalid{field: body}`（什麼都沒做） |
 | `AccountResources`（`account.detail`） | `cpus?`、`memoryLimit?`、`diskSize?`（2026-11-22 起可省略） | 電腦不知道時省略；舊電腦不知道時寫 0，手機把 0 也當成不知道 |
 | `AccountsEvent` | `changed{account}`、`removed{account}`、`computer{computer}` | `accounts.watch` 的串流，每則都是整份 |
@@ -178,7 +178,7 @@
 
 協定沒有變，這兩條是檢視者本來就該照做、手機要對齊電腦版的地方（`stage2.md`〈列表與歷史〉）：
 
-- **快照沒有人說的話、又有 `earlier`，就立刻讀那一頁。** 在電腦或手機接續、分岔或重建的對話，執行者的記憶體從那一刻開始，過去全在 `earlier`（紀錄的最新一頁）。只等人捲到最上面的話，時間軸是空的時候就永遠不會讀（iOS 的時間軸沒有項目時不放「更早的訊息」那一列）。讀的時候顯示讀取中，不要顯示空的對話。
+- **快照沒有人說的話、又有 `earlier`，就立刻讀那一頁。** 在電腦或手機接續、分岔或重建的對話，執行者的記憶體從那一刻開始，過去全在 `earlier`（紀錄的最新一頁）。只等人捲到最上面的話，時間軸是空的時候就永遠不會讀（iOS 的時間軸沒有項目時不放「更早的訊息」那一列）。讀的時候顯示讀取中，不要顯示空的對話。紀錄只在帳號的 Linux 裡時（2026-12-23，0.1.68），讀取可能回 `accountStopped{account}`（帳號沒開）或 `busy`（Linux 暫時沒有回應，或它的對話還在搬到電腦）：說清楚在等什麼，稍後再要，不要當成沒有過去。
 - **讀回的較早一頁一律排在已有的全部之前。** 紀錄的 `order` 是檔案位置，比記憶體的大得多；照 `order` 排會把過去排到新訊息後面。手機核心已經這樣排（`places`），換寫法時保留。
 
 電腦送給手機的項目不再有 Claude Code 自己補的回覆（`<synthetic>` 模型的「No response requested.」與 API 錯誤），手機不必辨識；已經快取起來的舊頁面重新讀過才會消失。
@@ -225,7 +225,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 
 | 類別（`group`） | 什麼事 | 何時出現 | 何時收回 |
 |---|---|---|---|
-| `needsYou` | 對話等著核准、回答、看計畫、開子對話，或停在終端機裡；協作的收件匣（駕駛員的提問、成員轉給使用者的問題與指令、陣容、合併前的同意……）、駕駛員與成員停在終端機裡；收件匣沒有、但輪到使用者的任務（例如交給合併佇列以後，沒有指令能查狀態，或佇列合了這裡接不進來），只能打開 | 滿 5 秒仍然需要 | 在 App、手機、小窗任何一處處理了，或不再需要 |
+| `needsYou` | 對話等著核准、回答、看計畫、開子對話，或停在終端機裡；協作的收件匣（駕駛員的提問、成員轉給使用者的問題與指令、陣容、合併前的同意……）、駕駛員與成員停在終端機裡；收件匣沒有、但輪到使用者的任務，只能打開：交給合併佇列以後沒有指令能查狀態（「已交給合併佇列，結果要你來標記」），或佇列合了這裡接不進來（「佇列已合併，這台電腦還接不上」，附原因），或成員的帳號不能用專案的資料夾 | 滿 5 秒仍然需要 | 在 App、手機、小窗任何一處處理了，或不再需要 |
 | `finished` | 對話的一輪做完、駕駛員回覆了、目標做完，而且沒有人看過 | 2 秒後還沒有人看過，目標那時也真的沒有事在做 | 被看過，或又開始做事；小窗顯示 8 秒後收走 |
 | `failed` | 一輪出錯、帳號要重新登入、協作成員不能工作 | 一輪出錯是 2 秒後還沒有人看過，其他是滿 5 秒仍然如此 | 被看過，或已經好了 |
 | `computer` | 帳號的額度用完與恢復、協作的額度快用完、這台電腦開著的檔案太多 | 立刻，只說一次 | 小窗顯示 8 秒後收走；沒有小窗在顯示時 10 分鐘後作廢 |
@@ -233,12 +233,13 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 
 - **判斷和手機共用。** 對話需要什麼、做完或出錯，用 `push/policy.rs` 的 `Policy` 與 `needs`；5 秒是同一個 `NEEDS_YOU_AFTER`；寫檔案的工具是同一份 `writes_files`；額度的字是同一份 `quota_words`。小窗有自己的一份狀態，手機的推播照舊由 `actor/` 送，兩邊互不影響。
 - **協作自己的對話不另外出卡片。** 駕駛員與成員的對話不在對話清單裡，它們要的東西從協作的收件匣來，一件事只有一張卡。
-- **成員不能工作時，等它的任務合成一張卡片**：只出等最久的那個任務的，不管有幾個在等。daemon 啟動時它本來就不能工作的話，成員自己的那張不會出現，靠的就是這張。
+- **成員不能工作是一張卡片**（`follow/workers.rs`，編號 `worker:<成員>`）：不管有幾個任務、幾個專案在等它，都是成員自己的那一張，按了開「陣容」。daemon 執行中才變成不能工作的會自己出現；啟動時本來就不能工作的，要有任務在等它（或收件匣有它的項目）才出現。
+- **自動重試不算好了**：不能工作的成員隔一陣子會再試一次，試的時候 `crew.workers` 已經不說它不能用。多數問題檢查看不出來（登出、版本不允許、起不來、組織設定），所以只是在重試的最多再算 2 分鐘不能用（`Crew::workers_down`）：同一個問題又出現時不是新的一張，「稍後」也還算數。它的任務有一輪做完、或 2 分鐘沒有再出問題，卡片就收走；檢查看得出來的（找不到程式、沒有授權）一通過就收走。成員從所有專案移除、帳號或 agent 刪掉時也收走。
 - **看得到就不彈。** 視窗在前面而且正顯示那段對話、那個目標時沒有卡片；離開之後還需要的，再等 5 秒才出現。做完、額度這類只說一次的，看得到就算看過了。協作裡沒有選目標的頁面（「陣容」「新目標」）只看得到不屬於任何目標的事，各個目標的照樣出卡片。
 - **剛問完就處理掉的不出現**：5 秒內在任何地方回答、取消，都沒有卡片。
 - **討論板的一串又問了一題，就是另一張卡片**：編號帶著那一則問題，之前那張收回（`over`）。打到一半的字、正在倒數的答案、「稍後」都只屬於原來那一題。
-- **離開的原因**：`left` 列出最近一分鐘離開的卡片與原因（`answered` 有人回答了、`seen` 在別處看過、`over` 不再需要、`putAway` 收起來、關掉那一類，或是免打擾、登出），讓正在卡片上打字的人知道發生了什麼。協作的項目分不清是回答還是作廢時算 `over`。
-- **「稍後」記得住**：收起來的事存在資料庫（`crew_meta` 的 `notices_put_away`，最多 500 件、30 天），daemon 更新或重新啟動後不會再彈；事情結束就忘掉。駕駛員的提問到了該提醒的時刻、成員在終端機裡等更久了，`reminder` 會變，收起來的那張再出現一次。
+- **離開的原因**：`left` 列出最近一分鐘離開的卡片與原因（`answered` 有人回答了；開子對話的帶 `refusal` 時是沒有開成，寫著原因、`seen` 在別處看過、`over` 不再需要、`putAway` 收起來、關掉那一類，或是免打擾、登出），讓正在卡片上打字的人知道發生了什麼。協作的項目分不清是回答還是作廢時算 `over`。
+- **「稍後」記得住**：收起來的事存在資料庫（`crew_meta` 的 `notices_put_away`，最多 500 件、30 天），daemon 更新或重新啟動後不會再彈；事情結束就忘掉。daemon 沒在跑時結束的，啟動 5 分鐘後忘掉（到那時還沒有人說它在等的協作與成員的卡片），下次再有同一件事就照常提醒；5 分鐘是留給要到終端機或帳號的 Linux 裡讀的。駕駛員的提問到了該提醒的時刻、成員在終端機裡等更久了，`reminder` 會變，收起來的那張再出現一次。
 - **免打擾**時清單是空的：只說一次的事不留到之後，還需要使用者的在結束後出現。時鐘以牆上的為準，電腦睡著時也算。總開關或某一類關掉時也一樣，只是沒有結束的時間。
 - **沒有人登入 Claude Manager 時照免打擾處理**：登出、登入被撤銷或停用、停在登入畫面時清單是空的，登入後還在等的自己出現。協作的事和誰登入無關，一直留在資料庫裡，所以在清單這裡擋。沒有伺服器的版本不必登入，不受影響。和免打擾不同的是，寫到一半的那張也要收走，免得問題的內容留給之後坐到電腦前的人看：清單帶 `isSignedOut`，介面收到就清掉所有卡片。登出和登入時即使清單本來就是空的，也送新的一份。
 - **很多件同時來**：最多給 60 張，其他的在 `more` 裡數；需要使用者的排前面，各自由舊到新。一次畫幾張、其餘怎麼收由介面決定，`brief`（誰、什麼事，照 App 的語言寫好也裁好）與 `at` 就是收成一行時用的。
@@ -397,7 +398,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 
 | 情況 | 需要 |
 |---|---|
-| 任何動作 | 共用協定 `check_in_mode` 的開關（送訊息、回答都要「看」；對話當下是 `auto`、`bypass`、不認得或還不知道的模式時，送訊息要「回答＋完整訪問」，拒絕、繼續規劃以外的回答要完整訪問；`acceptEdits` 時送訊息要「回答」；帶選項的允許與 `allowSession` 要「回答＋完整訪問」） |
+| 任何動作 | 共用協定 `check_in_mode` 的開關（送訊息、回答都要「看」；對話當下是 `auto`、`bypass`、不認得或還不知道的模式時，送訊息要「回答＋完整訪問」，拒絕、繼續規劃以外的回答要完整訪問；`acceptEdits` 時送訊息要「回答」；帶選項的允許與 `allowSession` 要「回答＋完整訪問」）。只因為模式還不知道（電腦開的對話沒指定模式，`claude` 還在啟動）而不夠的回 `busy`，手機稍後再試，不說缺完整訪問 |
 | 開新對話的模式 | 共用協定 `check_start_mode`，以實際要用的模式；`Unknown` 一律拒絕。沒指定時是帳號預設（`account.options` 的 `mode`）；這支手機用不了那個預設（例如預設是 `auto` 而手機沒有完整訪問權限），或預設不明而手機沒有完整訪問權限時，改以 `default` 開（2026-11-22 起，原本是拒絕）；預設不明時有完整訪問的手機以最危險的計。檢查過的模式明確帶給聊天服務（帳號預設是 `bypass` 時除外），開始前帳號預設改了也照檢查過的開。手機自己指定的模式照指定的檢查，不夠就拒絕 |
 | 回答卡片 | 卡片仍在等待、可在手機回答（`is_answerable_away`）、答案種類與選項屬於這張卡、問題的標籤是列出的；計畫的 `then` 必須是卡片列出的 |
 | 這支手機收過這張卡的通知 | 卡片內容雜湊（`card_digest`：卡片 id＋完整 `CardAsk`）與通知時相同，且卡片不是通知之後才出現的；不符回 `invalid{field: "seen"}`。手機打開對話查看不會清掉這筆紀錄（只有通知收回時才清），所以從通知回答前先看一眼的手機也照這筆比對 |
@@ -487,7 +488,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 
 不為了讀額度啟動 `claude`，也不讀 CLI 的檔案。所以：帳號在這台電腦上以聊天分頁跑過至少一輪（或被監控、或做過工單）之後才有讀數，之後留在資料庫，重新啟動也在；一個視窗的重置時間過了（沒說重置時間的，讀到 30 分鐘後）就不算，那個視窗回到「還沒讀到」；一個都沒有時整個帳號是 `unknown`。只用終端機、沒被監控的帳號，以及不是以 claude.ai 訂閱登入的帳號（外掛介面沒有 `rateLimits`），維持未知。給手機的視窗只有 `five_hour`、`seven_day` 與 `seven_day_<模型>`（`team/quota` 已有的名稱）；用量加購之類的不給。彙整（`remote/accounts/quota.rs`）和排程同一套門檻：任一視窗用完是 `limited`（`until` 取最晚恢復的，兩個都用完時是每週的），5 小時 ≥ 90% 或每週 ≥ 95% 是 `nearlyFull`（兩個都快用完時以每週為準），其他有讀數是 `available`。
 
-**其他欄位（`remote/accounts/summary.rs`，拿不到就省略）。** 執行狀態與進入時間、啟動中的步驟（含 Linux 裡第一次安裝 Claude Code）、最後的錯誤（代碼，加上錯誤目錄在手機語言的標題；標題只填帳號與代理伺服器的名稱，錯誤自己的參數一個都不用，填不完就只給代碼）、`needsComputer`（執行中、安裝完成，而且帳號裡的 Claude Code 要求登入、還在等人在電腦上完成時（有待處理的 `login.requested`）是 `signIn`；只是讀不到登入身分不算，用 API 金鑰之類的方式登入就沒有信箱可讀，照一般執行中顯示（2026-11-25 起；之前讀不到信箱就說要在電腦上登入）；第一次安裝失敗是 `setup`）。`work`：這台電腦保管的對話裡 Claude 正在跑的段數、其中在一輪中的、其中等你處理的，以及帳號的工作階段數（終端機與對話自己的都算）。登入身分在電腦上就遮成第一個字加網域（`w•••@example.com`，`cm_remote::api::mask_email`）。席位：被監控、代理由公司管理或有到期提醒時才有，提醒只給到期日、是否已到期、剩幾天，不給它的信箱。代理伺服器：名稱與連線狀況（只在 Linux 執行中才知道），公司管理的只說「公司管理」；不給位址與出口 IP。`startBlocked`：這台電腦不能啟動它的原因（`Auth::permit` 的代碼與標題，例如沒有人登入、需要更新、公司席位不能執行的副本）。`avatar` 與 `chatStartBlocked`：和 `computer.get` 的帳號同一個值（〈帳號的頭像與能不能開對話〉），手機在總覽與開新對話處照同一個欄位說話、不必另外對照帳號清單；`startBlocked` 是帳號的 Linux 能不能啟動，`chatStartBlocked` 是能不能替手機開新對話，兩者無關。電腦：名稱、Claude Manager 版本、平台、是否因手機遙控保持喚醒。`account.detail` 另外量一次沙箱資源（`instance.usage`：處理器以千分之一核計、記憶體、磁碟），只在手機叫它時量，沒有人看就不量；量不到的數字省略，`cpus`、`memoryLimit`、`diskSize` 是 0（不知道）時也省略（2026-11-22 起，`remote/accounts/resources.rs`；之前寫 0）。
+**其他欄位（`remote/accounts/summary.rs`，拿不到就省略）。** 執行狀態與進入時間、啟動中的步驟（含 Linux 裡第一次安裝 Claude Code）、最後的錯誤（代碼，加上錯誤目錄在手機語言的標題；標題只填帳號與代理伺服器的名稱，錯誤自己的參數一個都不用，填不完就只給代碼）、`needsComputer`（執行中、安裝完成，而且帳號裡的 Claude Code 要求登入、還在等人在電腦上完成時（有待處理的 `login.requested`）是 `signIn`；只是讀不到登入身分不算，用 API 金鑰之類的方式登入就沒有信箱可讀，照一般執行中顯示（2026-11-25 起；之前讀不到信箱就說要在電腦上登入）；第一次安裝失敗是 `setup`）。`work`：這台電腦保管的對話裡 Claude 正在跑的段數、其中在一輪中的、其中等你處理的，以及帳號的工作階段數（終端機與對話自己的都算）。登入身分在電腦上就遮成第一個字加網域（`w•••@example.com`，`cm_remote::api::mask_email`）。席位：被監控、代理由公司管理或有到期提醒時才有，提醒只給到期日、是否已到期、剩幾天，不給它的信箱。代理伺服器：名稱與連線狀況（只在 Linux 執行中才知道），公司管理的只說「公司管理」；不給位址與出口 IP。`startBlocked`：這台電腦不能啟動它的原因（`Auth::permit` 的代碼與標題，例如沒有人登入、需要更新、公司席位不能執行的副本；都沒有時，看它的沙箱是不是正在搬移、所在的磁碟有沒有接上）。`avatar` 與 `chatStartBlocked`：和 `computer.get` 的帳號同一個值（〈帳號的頭像與能不能開對話〉），手機在總覽與開新對話處照同一個欄位說話、不必另外對照帳號清單；`startBlocked` 是帳號的 Linux 能不能啟動，`chatStartBlocked` 是能不能替手機開新對話，兩者無關。電腦：名稱、Claude Manager 版本、平台、是否因手機遙控保持喚醒。`account.detail` 另外量一次沙箱資源（`instance.usage`：處理器以千分之一核計、記憶體、磁碟），只在手機叫它時量，沒有人看就不量；量不到的數字省略，`cpus`、`memoryLimit`、`diskSize` 是 0（不知道）時也省略（2026-11-22 起，`remote/accounts/resources.rs`；之前寫 0）。
 
 **串流與節流。** `DaemonAccounts`（`daemon.rs`）聽 daemon 的事件（帳號狀態、帳號改變或刪除、代理伺服器與它的連線狀況、會員狀態、保管的對話、額度讀數（`Team::accounts_usage`）、手機遙控的保持喚醒、Claude Code 要求登入與要求結束）與保管的對話送的「工作變了」（0.1.56 以前還有新版對話引擎的開關，`EngineSwitch::changes`），只負責叫醒看著的 session。每個 `accounts.watch` 的 session 有自己的串流（`remote/api/accounts.rs`）：被叫醒後等 1 秒，把這段時間的變化合在一起讀一次總覽，只送跟上次送的不同的帳號（整個帳號），帳號不見了送 `removed`，電腦變了送 `computer`；所以同一個帳號每秒最多一則。沒有人 `accounts.watch` 就什麼都不讀、不送；`accounts.unwatch`、收回「看」、session 結束都停。重置時間到了沒有任何事件，所以 `DaemonAccounts` 在下一個視窗重置後 1 秒自己醒來重看一次。手機要先 `accounts.watch` 再 `accounts.overview`，中間的變化才不會漏（重複的無害）。串流在 `accounts.watch` 回答前就開始聽變化，第一次被叫醒時整份送出（不和任何基準比），之後才只送跟上次送的不同的，所以手機讀總覽前後的變化都會到（〈不合的地方〉9）。
 
@@ -537,7 +538,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 | 種類 | 何時 | 偏好 |
 |---|---|---|
 | `CrewTask` | 任務輪到使用者（成員問你、要登入才能做、要給資料夾），5 秒後仍是如此；同一個需要一次（同 App 的 `needsYou.ts`：同一個任務的另一個問題是另一個需要），daemon 啟動前就在等的不算。要核准指令的只說到電腦上看，不帶指令也不帶提問內容（手機回答一律回 `crew{needsPerson}`） | 需要你 |
-| `CrewGoal` | 目標自己等使用者：合併前問我、終端機停在選單上、要授權一次、要給資料夾、沒有駕駛員能接、合不進去要使用者清（在 App 忽略了就不算，已推的收回）；每一種一次：推過的（目標與種類）存在 `crew_meta`，daemon 重新啟動後還在等同一件事就不再推，直到有駕駛員接手或不再需要 | 需要你 |
+| `CrewGoal` | 目標自己等使用者：合併前問我、終端機停在選單上、要授權一次、要給資料夾、沒有駕駛員能接、合不進去要使用者清（在 App 忽略了就不算，已推的收回）。只是在等對話資料夾的，多半幾秒就好，連續等了 5 分鐘才推（`RECORDS_AFTER`；兩種原因之間換來換去不重算，daemon 重新啟動後沒推過的重新算）。每一種一次：推過的（目標與種類）存在 `crew_meta`，daemon 重新啟動後還在等同一件事就不再推，直到有駕駛員接手或不再需要 | 需要你 |
 | `CrewWorker` | 某個專案的成員整體從能用變成不能用 | 需要你 |
 | `CrewReply` | 駕駛員一輪結束，而且那一輪讀了使用者的話、沒有手機在看它、電腦前沒有人在看它 | 完成 |
 | `CrewGoal`（2026-12-05） | 目標另有要使用者決定的新事：駕駛員的問題過了期限、快到期限（每題每段一次），駕駛員對話裡有卡片、駕駛員的 `ask_user`、回報裡給使用者的話、別的目標的駕駛員開了它（2026-12-07）、等確認的陣容（依這個順序說是哪一種），5 秒後仍在才推；daemon 啟動前就在的不算 | 需要你 |

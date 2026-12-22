@@ -1,5 +1,6 @@
 // Which words of a message are files or web pages someone can open. A path is only a guess at
 // what the model meant: whether it exists, and where, is the shell's to check.
+import { isInWorktree } from './worktree/worktreeModel';
 
 export interface FileTarget {
   /** As written: absolute, `~/…`, or relative to the session's folder. */
@@ -147,8 +148,18 @@ export function hostPath(guest: string, tabCwd: string): string {
 }
 
 /**
+ * The folder a session's relative paths start from: the worktree it is in (as Linux names it),
+ * else the tab's own. A tab whose folder already lies in that worktree keeps its own.
+ */
+export function sessionFolder(tabCwd: string, worktree: string | null): string {
+  if (worktree === null) return tabCwd;
+  const folder = guestFolder(tabCwd);
+  return folder !== null && isInWorktree(folder, { path: worktree }) ? tabCwd : worktree;
+}
+
+/**
  * `target` as an absolute Linux path, with `.` and `..` worked out against the session's
- * folder (`cwd`, as this computer names it). Null for a path in the Linux user's home
+ * folder (`cwd`, as this computer or Linux names it). Null for a path in the Linux user's home
  * (`~/…`), which this computer cannot see, and for one that climbs above `/`.
  */
 export function guestPath(target: string, cwd: string): string | null {

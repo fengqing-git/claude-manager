@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import type { ChatHost } from '@/ipc/types';
+import type { ChatHost, UpdateChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { endChatHost, handOnChatHost } from './hostEnd';
@@ -76,6 +76,32 @@ describe('closing a tab whose conversation goes on in another', () => {
     releaseLeftHosts(next);
     await vi.advanceTimersByTimeAsync(0);
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-1' });
+  });
+
+  it('leaves it to the other for good once that one goes on in it, no longer as a closed tab’s', async () => {
+    const { terminal } = liveHost({ id: 'tab-1' });
+    const exited = { ...terminal, state: { kind: 'exited' } } as ChatHost['terminal'];
+    let kept = liveHost({ id: 'tab-1' }, { engine: 'daemon', terminal: exited });
+    const { client } = fakeClient((method, params) => {
+      if (method === 'chatHost.list') return [kept];
+      if (method !== 'chatHost.update') return null;
+      const { record, revision } = params as UpdateChatHost;
+      if (revision !== kept.revision) throw { code: 'conflict', message: 'changed' };
+      kept = { ...kept, record, revision: revision + 1 };
+      return kept;
+    });
+    holdChatHost('tab-1', kept, client);
+    handOnChatHost('tab-1', next);
+    endChatHost('tab-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kept.record.tab).toMatchObject({ id: 'tab-1', isClosing: true });
+    // The background service rebuilt the conversation there by itself, and the other joined it.
+    holdChatHost(next, kept, client);
+    releaseLeftHosts(next);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
+    expect(kept.record.tab).toMatchObject({ id: next });
+    expect(kept.record.tab).not.toHaveProperty('isClosing');
   });
 
   it('ends one whose programs still run with the tab', async () => {

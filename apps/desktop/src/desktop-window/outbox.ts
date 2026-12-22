@@ -15,9 +15,9 @@ type Item =
 
 /**
  * Sends input to the shell in order, one command at a time. What arrives within one task goes
- * as one `desktop_input`; while a call is out, pointer motion gathers into one trail, preedit
- * keeps only its latest state and scrolling adds up, so a slow shell gets fewer, not later,
- * events.
+ * as one `desktop_input`; while a call is out, pointer motion gathers into one trail and
+ * scrolling adds up, so a slow shell gets fewer, not later, events. Keys and the steps of a
+ * composition all go, each with its own time.
  */
 export class Outbox {
   private readonly queue: Item[] = [];
@@ -117,7 +117,8 @@ function merge(last: InputMessage, next: InputMessage): boolean {
     last.dy += next.dy;
     return true;
   }
-  if (last.type === 'preedit' && next.type === 'preedit') {
+  // One keystroke in the input method may report twice: the text, then its caret.
+  if (last.type === 'preedit' && next.type === 'preedit' && last.time === next.time) {
     last.text = next.text;
     last.cursor_begin = next.cursor_begin;
     last.cursor_end = next.cursor_end;

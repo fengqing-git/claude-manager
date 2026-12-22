@@ -1,0 +1,27 @@
+.warnings {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Status color for the icon only, as every warning before a risky choice. */
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-align: start;
+  text-wrap: pretty;
+  color: var(--color-text-secondary);
+}
+
+.warning svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+  color: var(--color-warn);
+}

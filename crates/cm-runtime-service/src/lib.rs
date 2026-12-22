@@ -18,6 +18,9 @@ mod frame;
 mod install_path_tests;
 
 #[cfg(any(windows, test))]
+mod drive_path;
+
+#[cfg(any(windows, test))]
 mod install_acl_policy;
 
 #[cfg(any(windows, test))]
@@ -67,6 +70,9 @@ mod linux_network_policy;
 
 #[cfg(any(windows, test))]
 mod linux_acl_policy;
+
+#[cfg(any(windows, test))]
+mod linux_location_policy;
 
 #[cfg(any(windows, test))]
 mod verified_member;

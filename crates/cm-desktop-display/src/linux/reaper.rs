@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, WaitOptions};
 
-use crate::app_spec::AppKind;
+use crate::app_spec::{AppKind, is_executable_of};
 
 /// Orphans of the app reparent to this process instead of init.
 pub(crate) fn adopt_orphans() {
@@ -68,12 +68,17 @@ pub(crate) fn main_processes(program: &Path, kind: AppKind) -> Vec<(i32, u64)> {
         .descendants()
         .into_iter()
         .filter(|pid| {
-            std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe == program)
+            runs(*pid, program)
                 && std::fs::read(format!("/proc/{pid}/cmdline"))
                     .is_ok_and(|cmdline| !kind.is_helper_command_line(&cmdline))
         })
         .filter_map(|pid| Some((pid, processes.all.get(&pid)?.started)))
         .collect()
+}
+
+/// Whether the process `pid` runs `program`, also when an update replaced the file since.
+pub(crate) fn runs(pid: i32, program: &Path) -> bool {
+    std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| is_executable_of(&exe, program))
 }
 
 fn own_pid() -> i32 {

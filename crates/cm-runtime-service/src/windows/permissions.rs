@@ -10,6 +10,9 @@ use windows_sys::Win32::Foundation::{INVALID_HANDLE_VALUE, LocalFree};
 use windows_sys::Win32::Security::Authorization::*;
 use windows_sys::Win32::Security::*;
 use windows_sys::Win32::Storage::FileSystem::*;
+use windows_sys::Win32::System::SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE};
+
+use crate::linux_location_policy::{Access, Entry};
 
 pub(super) struct Descriptor(pub(super) PSECURITY_DESCRIPTOR);
 impl Descriptor {
@@ -51,6 +54,12 @@ pub(super) fn writable_handle(path: &Path, directory: bool) -> io::Result<File> 
         directory,
         FILE_GENERIC_READ | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
     )
+}
+
+/// Opens the root of a drive only to judge it. Nobody can rename a root, and what is asked for
+/// here can't be blocked by a program that has it open.
+pub(super) fn drive_handle(root: &Path) -> io::Result<File> {
+    acl_handle(root, true, READ_CONTROL | FILE_READ_ATTRIBUTES)
 }
 
 fn acl_handle(path: &Path, directory: bool, access: u32) -> io::Result<File> {
@@ -101,7 +110,12 @@ pub(super) fn grant(
     inherit: bool,
     owner: Option<&str>,
 ) -> io::Result<()> {
-    update_grant(file, sid, access, inherit, owner, None)
+    update_grant(file, sid, access, GRANT_ACCESS, inherit, owner, None)
+}
+
+/// Gives `sid` exactly `access` to the file or folder itself, in place of any it had.
+pub(super) fn replace_grant(file: &File, sid: PSID, access: u32, owner: &str) -> io::Result<()> {
+    update_grant(file, sid, access, SET_ACCESS, false, Some(owner), None)
 }
 
 pub(super) fn migrate_linux_guest(
@@ -111,13 +125,22 @@ pub(super) fn migrate_linux_guest(
     access: u32,
     owner: &str,
 ) -> io::Result<()> {
-    update_grant(file, sid, access, false, Some(owner), Some(legacy))
+    update_grant(
+        file,
+        sid,
+        access,
+        GRANT_ACCESS,
+        false,
+        Some(owner),
+        Some(legacy),
+    )
 }
 
 fn update_grant(
     file: &File,
     sid: PSID,
     access: u32,
+    mode: ACCESS_MODE,
     inherit: bool,
     owner: Option<&str>,
     legacy: Option<PSID>,
@@ -158,7 +181,7 @@ fn update_grant(
         .map_or(existing, |(acl, _)| acl.as_ptr().cast_mut().cast());
     let entry = EXPLICIT_ACCESS_W {
         grfAccessPermissions: access,
-        grfAccessMode: GRANT_ACCESS,
+        grfAccessMode: mode,
         grfInheritance: if inherit {
             SUB_CONTAINERS_AND_OBJECTS_INHERIT
         } else {
@@ -336,4 +359,77 @@ pub(super) fn owner(file: &File) -> io::Result<String> {
     }
     let _descriptor = Descriptor(descriptor);
     super::identity::sid_text(owner)
+}
+
+/// The owner and DACL of an open file or folder, for `linux_location_policy` to judge.
+pub(super) fn read_access(file: &File) -> io::Result<Access> {
+    let mut owner = null_mut();
+    let mut acl = null_mut();
+    let mut descriptor = null_mut();
+    // SAFETY: the file is held for READ_CONTROL and every output is writable.
+    let status = unsafe {
+        GetSecurityInfo(
+            file.as_raw_handle(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            &mut acl,
+            null_mut(),
+            &mut descriptor,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::from_raw_os_error(status as i32));
+    }
+    let descriptor = Descriptor(descriptor);
+    let mut control = 0;
+    let mut revision = 0;
+    // SAFETY: the descriptor is live and both outputs are writable.
+    if unsafe { GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let entries = if acl.is_null() {
+        None
+    } else {
+        // SAFETY: GetSecurityInfo returned this complete ACL, which lives as long as descriptor.
+        let count = unsafe { (*acl).AceCount };
+        Some(
+            (0..count)
+                .map(|index| read_entry(acl, index))
+                .collect::<io::Result<_>>()?,
+        )
+    };
+    Ok(Access {
+        owner: super::identity::sid_text(owner)?,
+        is_protected: control & SE_DACL_PROTECTED != 0,
+        entries,
+    })
+}
+
+fn read_entry(acl: *const ACL, index: u16) -> io::Result<Entry> {
+    let mut pointer = null_mut();
+    // SAFETY: the caller's ACL is live and the index is below its entry count.
+    if unsafe { GetAce(acl, u32::from(index), &mut pointer) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: GetAce returned a valid entry, and every entry starts with its header.
+    let header = unsafe { &*pointer.cast::<ACE_HEADER>() };
+    match u32::from(header.AceType) {
+        ACCESS_ALLOWED_ACE_TYPE
+            if usize::from(header.AceSize) >= size_of::<ACCESS_ALLOWED_ACE>() =>
+        {
+            // SAFETY: the entry's kind and size were just checked.
+            let allowed = unsafe { &*pointer.cast::<ACCESS_ALLOWED_ACE>() };
+            Ok(Entry::Allow {
+                sid: super::identity::sid_text(
+                    std::ptr::addr_of!(allowed.SidStart).cast_mut().cast(),
+                )?,
+                mask: allowed.Mask,
+                is_inherit_only: u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0,
+            })
+        }
+        ACCESS_DENIED_ACE_TYPE => Ok(Entry::Deny),
+        _ => Ok(Entry::Other),
+    }
 }

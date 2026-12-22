@@ -217,42 +217,6 @@
   background: var(--cc-bg-hover);
 }
 
-.earlier {
-  align-self: center;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: var(--radius-item);
-  background: transparent;
-  color: var(--cc-text-muted);
-  font: inherit;
-  font-size: 12px;
-  line-height: 16px;
-  cursor: default;
-  transition:
-    background-color var(--duration-micro) var(--ease-out),
-    color var(--duration-micro) var(--ease-out);
-}
-
-.earlier:hover {
-  background: var(--cc-bg-hover);
-  color: var(--cc-text-secondary);
-}
-
-.earlier:focus-visible {
-  outline: none;
-  box-shadow: var(--cc-focus-shadow);
-}
-
-.earlierNote {
-  align-self: center;
-  max-width: 36em;
-  color: var(--cc-text-muted);
-  font-size: 13px;
-  line-height: 20px;
-  text-align: center;
-  text-wrap: balance;
-}
-
 /* Everything said in reply to one prompt. Its rows fade in one by one, the turn itself only once. */
 .turn {
   display: flex;

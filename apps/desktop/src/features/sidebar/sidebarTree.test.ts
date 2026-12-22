@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
 import type { IndexedConversation, IndexedProject } from '@/ipc/types';
-import { filterTree, firstPage, moreKey, nextPage, pageOf } from './sidebarFilter';
+import { filterTree, firstFound, firstPage, moreKey, nextPage, pageOf } from './sidebarFilter';
 import {
   buildSidebarTree,
   descendants,
+  hasRow,
   type SidebarNode,
   type SidebarTree,
   type TreeInputs,
@@ -190,6 +191,37 @@ describe('the sidebar tree', () => {
     expect(keys(tree.byKey.get(id(1))?.children ?? [])).toEqual(['tab:child']);
   });
 
+  it('keeps a sub-session under the conversation it came from once that one’s tab is closed', () => {
+    const nested = {
+      conversations: [
+        conversation(1),
+        conversation(2, { parent: id(1) }),
+        conversation(3, { parent: id(2) }),
+      ],
+      projects: [project(APP, 1)],
+    };
+    // The middle one closed: what was under its tab moved up under the first.
+    const tree = build({
+      ...nested,
+      tabs: [
+        { tab: tab('first'), session: id(1) },
+        { tab: tab('last', { parent: 'first' }), session: id(3) },
+      ],
+    });
+    expect(tree.parentOf.get(id(3))).toBe(id(2));
+    expect(tree.parentOf.get(id(2))).toBe(id(1));
+    // A tab under another conversation than the one its session came from stays where it is.
+    const moved = build({
+      ...nested,
+      conversations: [...nested.conversations, conversation(4)],
+      tabs: [
+        { tab: tab('other'), session: id(4) },
+        { tab: tab('last', { parent: 'other' }), session: id(3) },
+      ],
+    });
+    expect(moved.parentOf.get(id(3))).toBe(id(4));
+  });
+
   it('never makes a loop of links', () => {
     const tree = build({
       conversations: [conversation(1), conversation(2)],
@@ -276,6 +308,24 @@ describe('narrowing the tree', () => {
       (group) => group.path === SITE,
     );
     expect(found.projects.map((group) => group.path)).toEqual([SITE]);
+    expect(hasRow(found, id(4))).toBe(true);
+    expect(hasRow(found, id(1))).toBe(false);
+  });
+
+  it('names the first row that was found, not one kept for what is under it', () => {
+    const first = (
+      matches: (node: SidebarNode) => boolean,
+      projectMatches: (group: { path: string }) => boolean = () => false,
+    ) => firstFound(filterTree(tree, matches, projectMatches), matches, projectMatches);
+    expect(first((node) => prompt(node).includes('tests'))).toBe(id(2));
+    expect(first((node) => prompt(node).includes('dark'))).toBe(id(3));
+    expect(
+      first(
+        () => false,
+        (group) => group.path === SITE,
+      ),
+    ).toBe(id(4));
+    expect(first(() => false)).toBeNull();
   });
 
   it('shows the first page, and later rows that have to stay in sight', () => {
@@ -287,12 +337,13 @@ describe('narrowing the tree', () => {
 });
 
 describe('pages of rows', () => {
-  it('start larger while searching, and grow until everything shows', () => {
+  it('start larger while searching, and grow until none is left out', () => {
     expect(firstPage(false)).toBe(8);
     expect(firstPage(true)).toBe(25);
-    expect(nextPage(8, 50, false)).toBe(28);
-    expect(nextPage(48, 48, false)).toBe(8);
-    expect(nextPage(60, 40, true)).toBe(25);
+    expect(nextPage(8, 42, false)).toBe(28);
+    // Nothing left out, though the page is shorter than the list: the rest stay in sight anyway.
+    expect(nextPage(28, 0, false)).toBe(8);
+    expect(nextPage(45, 0, true)).toBe(25);
   });
 
   it('keep what a search opened apart from the list without one', () => {

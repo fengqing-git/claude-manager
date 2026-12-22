@@ -2,6 +2,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { AccountSettingsSheet } from '@/features/accounts/AccountSettingsSheet';
 import { DeleteAccountDialog } from '@/features/accounts/DeleteAccountDialog';
 import { OpenElsewhereDialog } from '@/features/accounts/desktop/OpenElsewhereDialog';
+import { MoveDiskSheet } from '@/features/accounts/disk/MoveDiskSheet';
 import { NewAccountSheet } from '@/features/accounts/NewAccountSheet';
 import { BothSidesDialog } from '@/features/accounts/startChoice/BothSidesDialog';
 import { StartChoiceSheet } from '@/features/accounts/startChoice/StartChoiceSheet';
@@ -84,6 +85,8 @@ function DialogHost({
       );
     case 'deleteAccount':
       return <DeleteAccountDialog {...props} instanceId={request.instanceId} />;
+    case 'moveDisk':
+      return <MoveDiskSheet {...props} instanceId={request.instanceId} />;
     case 'shareFolder':
       return (
         <ShareFolderSheet

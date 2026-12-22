@@ -2,6 +2,10 @@ MAX_CLAUDE_JSON = 32 << 20
 MAX_ORGANIZATION_NAME = 200
 SECOND = ".claude-desktop"
 RECORD = (".local", "state", "claude-manager", "desktop-account.json")
+# Left where Claude Desktop works with an API instead of an account (`desktop/account_hook.py`).
+API_RECORD = (".local", "state", "claude-manager", "desktop-api.json")
+# Its installer's stamp (`desktop/mod.rs`): without it nobody ever opened Claude Desktop here.
+INSTALLED = "/var/lib/cm/desktop/state"
 
 
 def document_of(path, most):
@@ -64,9 +68,10 @@ def place(login, config, credentials):
     return found if organization is None else {**found, "organization": organization}
 
 
-def sign_ins(home, environment):
+def sign_ins(home, environment, installed=INSTALLED):
     """What Claude Code signs in with in its own place and in the one kept for Claude Desktop's
-    account, and the account Claude Desktop recorded: addresses, and yes or no."""
+    account, and the account Claude Desktop recorded, or what else is known of it: addresses, and
+    yes or no."""
     own = environment.get("CLAUDE_CONFIG_DIR", "")
     if not own.startswith("/"):
         own = None
@@ -86,6 +91,10 @@ def sign_ins(home, environment):
         )
         login = "stored" if has_login else None
         found["second"] = place(login, os.path.join(second, ".claude.json"), stored)
-    return found if desktop is None else {**found, "desktop": desktop}
+    if desktop is not None:
+        return {**found, "desktop": desktop}
+    found["desktopUsesApi"] = document_of(os.path.join(home, *API_RECORD), MAX_RECORD) is not None
+    found["hasDesktop"] = os.path.lexists(installed)
+    return found
 
 

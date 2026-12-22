@@ -247,6 +247,9 @@ async fn start_subscription(
         )
         .await;
     }
+    for notice in daemon.disk_moves.take_notices() {
+        send(outbox, &Event::Notice(notice)).await;
+    }
     Ok(filter)
 }
 

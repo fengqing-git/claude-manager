@@ -125,6 +125,7 @@ async fn run(
         is_restricted,
     } = opening;
     let placing = account.services.engine_places.begin(session);
+    let running = account.runtime.tcp_generation();
     let result = tokio::select! {
         result = async {
             let mut request = request;
@@ -182,12 +183,13 @@ async fn run(
                 .map_err(|error| mapping::instance_error(error, &command))
         } => result,
         () = terminate.cancelled() => {
-            let _ = opened.send(Err(ApiError::new(ErrorCode::Cancelled, "the session ended before it opened")));
-            return;
+            Err(ApiError::new(ErrorCode::Cancelled, "the session ended before it opened"))
         }
     };
+    // Linux may have started although nothing opened in it.
+    let noted = account.note_own_start(running).await;
     drop(hold);
-    let handle = match result {
+    let handle = match result.and_then(|handle| noted.map(|()| handle)) {
         Ok(handle) => handle,
         Err(error) => {
             let _ = opened.send(Err(error));

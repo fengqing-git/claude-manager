@@ -175,6 +175,7 @@ export function toChatState(
   const isRunning = turnStartedAt !== null;
   const { fields } = desktop;
   const { need } = status;
+  const mode = modeOf(controls.mode);
   const menu = status.isLive && need?.kind === 'terminal' && need.reason === 'menu' ? need : null;
   return {
     ...fields,
@@ -194,7 +195,8 @@ export function toChatState(
     turnStartedAt,
     turnTokens: status.turnTokens,
     nextId: nextIdOf(viewer.entries.map((entry) => entry.item)),
-    mode: modeOf(controls.mode) ?? 'default',
+    mode: mode ?? 'default',
+    isModeKnown: mode !== null,
     model: controls.model ?? null,
     effort: controls.effort ?? null,
     switchingMode: modeOf(controls.switching?.mode),

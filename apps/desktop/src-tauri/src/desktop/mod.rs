@@ -29,6 +29,7 @@ mod scale;
 mod session;
 mod sessions;
 pub(crate) mod shared_frames;
+pub(crate) mod sound;
 mod status;
 mod surfaces;
 mod transport;

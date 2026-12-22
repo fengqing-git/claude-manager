@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -263,7 +264,7 @@ async fn pool_reuses_spreads_and_forgets() {
         max_connections: 3,
         ..PoolOptions::default()
     });
-    let route = || async { Ok(key_route(&server)) };
+    let route = |_| async { Ok(key_route(&server)) };
     let first = pool.get("s", route).await.unwrap();
     let again = pool.get("s", route).await.unwrap();
     assert_eq!(pool.connections("s"), 1, "an idle connection is reused");
@@ -293,7 +294,7 @@ async fn pool_reuses_spreads_and_forgets() {
 async fn pool_replaces_a_dead_connection() {
     let server = FakeServer::start().await.unwrap();
     let pool = Pool::new(PoolOptions::default());
-    let route = || async { Ok(key_route(&server)) };
+    let route = |_| async { Ok(key_route(&server)) };
     let first = pool.get("s", route).await.unwrap();
     first.disconnect().await;
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -310,6 +311,139 @@ async fn pool_replaces_a_dead_connection() {
         Exit::Code(0)
     );
     assert_eq!(pool.connections("s"), 1);
+}
+
+/// Two servers standing for the old and the new way to one: the key is forgotten once the old way
+/// was read, before anything is connected.
+struct Change {
+    pool: Pool,
+    old: Route,
+    new: Route,
+    /// What each time the way was asked for heard.
+    asked: Mutex<Vec<bool>>,
+}
+
+impl Change {
+    fn new(old: Route, new: Route) -> Self {
+        Self {
+            pool: Pool::new(PoolOptions::default()),
+            old,
+            new,
+            asked: Mutex::default(),
+        }
+    }
+
+    async fn route(&self, is_again: bool) -> Result<Route, Error> {
+        let mut asked = self.asked.lock().unwrap();
+        asked.push(is_again);
+        if asked.len() == 1 {
+            self.pool.forget("s");
+            return Ok(self.old.clone());
+        }
+        Ok(self.new.clone())
+    }
+}
+
+/// How many of `count` tunnels opened over `connections` went through `server`.
+async fn tunnels_through(server: &FakeServer, connections: &[Connection]) -> usize {
+    for connection in connections {
+        connection
+            .direct_tcpip("127.0.0.1", server.echo_port)
+            .await
+            .unwrap();
+    }
+    server.state.tunnels.load(Ordering::SeqCst)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pool_connects_again_when_its_key_is_forgotten_meanwhile() {
+    let (old, new) = (
+        FakeServer::start().await.unwrap(),
+        FakeServer::start().await.unwrap(),
+    );
+    let change = Change::new(key_route(&old), key_route(&new));
+    // The second one waits for the first to open a connection.
+    let (first, second) = tokio::join!(
+        change.pool.get("s", |is_again| change.route(is_again)),
+        change.pool.get("s", |is_again| change.route(is_again)),
+    );
+    let connections = [first.unwrap(), second.unwrap()];
+    assert_eq!(tunnels_through(&new, &connections).await, 2);
+    assert_eq!(change.pool.connections("s"), 1, "one, shared");
+    assert_eq!(new.state.connections.load(Ordering::SeqCst), 1);
+
+    let change = Change::new(key_route(&old), key_route(&new));
+    let many = change
+        .pool
+        .get_many("s", 2, |is_again| change.route(is_again))
+        .await
+        .unwrap();
+    assert_eq!(many.len(), 2);
+    assert_eq!(tunnels_through(&new, &many).await, 4);
+    assert_eq!(change.pool.connections("s"), 2);
+    assert_eq!(*change.asked.lock().unwrap(), [false, true]);
+    assert_eq!(old.state.tunnels.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failure_on_the_way_a_key_was_forgotten_for_is_not_the_answer() {
+    let server = FakeServer::start().await.unwrap();
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut gone = key_route(&server);
+    gone.hops[0].port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let change = Change::new(gone.clone(), key_route(&server));
+    let connection = change
+        .pool
+        .get("s", |is_again| change.route(is_again))
+        .await
+        .unwrap();
+    assert!(!connection.is_closed());
+    // Nothing changed meanwhile: it is.
+    let error = change
+        .pool
+        .get("other", |_| async { Ok(gone.clone()) })
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Connect { .. }), "{error:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_waits_while_a_key_is_forgotten_hears_of_it() {
+    let server = &FakeServer::start().await.unwrap();
+    let pool = &Pool::new(PoolOptions::default());
+    let first = pool.get("s", |is_again| async move {
+        if is_again {
+            return Err(Error::Closed);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        pool.forget("s");
+        Ok(key_route(server))
+    });
+    let heard = &Mutex::new(Vec::new());
+    let waiting = pool.get("s", |is_again| async move {
+        heard.lock().unwrap().push(is_again);
+        Ok(key_route(server))
+    });
+    let (first, waiting) = tokio::join!(first, waiting);
+    assert!(matches!(first.unwrap_err(), Error::Closed));
+    assert!(!waiting.unwrap().is_closed());
+    assert_eq!(*heard.lock().unwrap(), [true]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_forgotten_every_time_ends_with_an_error() {
+    let server = FakeServer::start().await.unwrap();
+    let pool = Pool::new(PoolOptions::default());
+    let route = |_| async {
+        pool.forget("s");
+        Ok(key_route(&server))
+    };
+    let error = pool.get("s", route).await.unwrap_err();
+    assert!(matches!(error, Error::Closed), "{error:?}");
+    let error = pool.get_many("s", 2, route).await.unwrap_err();
+    assert!(matches!(error, Error::Closed), "{error:?}");
+    assert_eq!(pool.connections("s"), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

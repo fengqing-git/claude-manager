@@ -9,11 +9,12 @@ import { useChatCurtain } from '@/features/claudeChat/useChatCurtain';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import { apiError } from '@/ipc/errors';
-import type { ChatHostRoleState } from '@/ipc/types';
+import type { ChatHost, ChatHostRoleState, ChatHostWait } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
+import { useStartWaits } from './startWait';
 import { TabContent } from './TabContent';
 import { closeTab } from './tabActions';
 import { followDrawing, WAKING } from './terminalCover';
@@ -81,6 +82,11 @@ function LiveTab({ id }: { id: string }) {
   return tab ? <TabContent tab={tab} view={sampleInstance('work')} /> : null;
 }
 
+/** As if the tab's host had said since then that its `claude` waits for this. */
+function hearWait(id: string, kind: ChatHostWait, since: number) {
+  act(() => useStartWaits.setState({ tabs: { [id]: { kind, since } } }));
+}
+
 afterEach(() => {
   useTerminalStore.getState().closeAll();
   resetChatHosts();
@@ -130,6 +136,25 @@ describe('a tab in its folder', () => {
     content({ phase: 'ready', chat: 'starting' });
     expect(await screen.findByText('正在連線…')).toBeInTheDocument();
     expect(useChatCurtain).toHaveBeenLastCalledWith('starting', undefined);
+  });
+});
+
+describe('a tab whose claude waits for its conversations', () => {
+  const MOVING = '正在等這個帳號的對話搬到這台電腦，搬完就開啟…';
+
+  it.each<[string, Parameters<typeof content>[0], string]>([
+    ['while it connects', { phase: 'connecting' }, '正在連線…'],
+    ['rather than its worktree', { worktree: launch(), phase: 'connecting' }, '正在建立 worktree…'],
+    ['behind the curtain', { phase: 'ready', chat: 'waiting' }, '正在連線…'],
+  ])('says so %s, once that takes long', async (_name, options, before) => {
+    const { id } = content(options);
+    expect(await screen.findByText(before)).toBeInTheDocument();
+    hearWait(id, 'conversations_moving', Date.now());
+    expect(screen.getByText(before)).toBeInTheDocument();
+    hearWait(id, 'conversations_moving', Date.now() - 60_000);
+    const said = await screen.findByText(MOVING);
+    expect(said.parentElement).toHaveAttribute('role', 'status');
+    expect(screen.queryByText(before)).toBeNull();
   });
 });
 
@@ -371,6 +396,54 @@ describe('a tab whose conversation has no record any more', () => {
   });
 });
 
+describe('a tab whose conversations folder is not connected yet', () => {
+  const SESSION = '33333333-2222-4333-8444-555555555555';
+  const AWAY = apiError('conversations_not_mounted', 'not mounted');
+
+  /** The tab ended, its host's terminal refused so. */
+  function refuse(id: string, change: Partial<ChatHost> = {}) {
+    const state: ChatHostRoleState = { kind: 'failed', error: AWAY };
+    const terminal = { state, first: 0, next: 0, size: null, hasViewer: false };
+    const host = liveHost({ id }, { engine: 'daemon', terminal, ...change });
+    holdChatHost(id, host, fakeClient().client);
+    useTerminalStore.getState().updateTab(id, { phase: 'exited' });
+  }
+
+  it.each<[string, (id: string) => void]>([
+    ['its host says so', (id) => refuse(id)],
+    [
+      'it was rebuilt in vain',
+      (id) => {
+        const at = '2026-12-05T10:00:00Z';
+        refuse(id, { recovery: { state: 'stopped', cause: 'claudeEnded', attempt: 3, at } });
+      },
+    ],
+    [
+      'its start was refused',
+      (id) => useTerminalStore.getState().updateTab(id, { phase: 'failed', error: AWAY }),
+    ],
+  ])('says why it was not started when %s, and tries again when asked', async (_name, end) => {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true, resume: SESSION });
+    end(id);
+    const { user } = renderWithProviders(<LiveTab id={id} />);
+    expect(await screen.findByRole('status')).toHaveTextContent('對話資料夾還沒接上');
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(restartTab).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '再試一次' }));
+    await waitFor(() =>
+      expect(restartTab).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id, resume: SESSION }),
+        expect.anything(),
+        { kind: 'claude', cwd: FOLDER },
+        false,
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: '關閉' }));
+    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+  });
+});
+
 describe('a tab of a copy the company keeps stopped here', () => {
   it('says why it could not open and offers only to close it', async () => {
     const store = useTerminalStore.getState();
@@ -478,6 +551,14 @@ describe('a tab the background service holds', () => {
     held('connecting', { kind: 'attaching' });
     expect(await screen.findByText('正在接回…')).toBeInTheDocument();
     expect(screen.queryByText('正在連線…')).toBeNull();
+  });
+
+  it('says what its claude waits for instead, once that takes long', async () => {
+    const { id } = held('connecting', { kind: 'attaching' });
+    expect(await screen.findByText('正在接回…')).toBeInTheDocument();
+    hearWait(id, 'conversations_not_mounted', Date.now() - 60_000);
+    expect(await screen.findByText('正在等這台電腦的對話資料夾接上…')).toBeInTheDocument();
+    expect(screen.queryByText('正在接回…')).toBeNull();
   });
 
   it('says why it was interrupted while the app was away, and continues its conversation', async () => {

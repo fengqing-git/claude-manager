@@ -91,13 +91,17 @@ function ask(tabId: string, walk: Walk, put: Put): void {
   });
 }
 
+/** Ends the walk: what the box held before it is back, ahead of what it holds now. */
+function putBack(tabId: string, walk: Walk): void {
+  write(tabId, null);
+  // Images and files added meanwhile stay, after the ones kept.
+  if (walk.kept !== null) restoreDraft(tabId, walk.kept);
+}
+
 /** Puts back what the box held before the walk, in place of the prompt it shows. */
 function end(tabId: string, walk: Walk): void {
-  write(tabId, null);
-  if (walk.kept === null) return;
-  setDraftText(tabId, '');
-  // Images and files added meanwhile stay, after the ones kept.
-  restoreDraft(tabId, walk.kept);
+  if (walk.kept !== null) setDraftText(tabId, '');
+  putBack(tabId, walk);
 }
 
 /** ↑: the next older prompt; false when there is none, and the key is the field's. */
@@ -159,14 +163,24 @@ export function settleWalk(tabId: string, outcome: SendOutcome): void {
   const walk = walkOf(tabId);
   if (!walk) return;
   if (walk.kept !== null && outcome !== 'sent' && outcome !== 'queued') return;
-  write(tabId, null);
-  if (walk.kept !== null) restoreDraft(tabId, walk.kept);
+  putBack(tabId, walk);
 }
 
 /** Something else is about to fill the box: the walk ends, and what it held before is back. */
 export function leaveWalk(tabId: string): void {
   const walk = walkOf(tabId);
   if (walk) end(tabId, walk);
+}
+
+/**
+ * The tab is about to close: its box holds what the person wrote and never sent, before the walk
+ * and in a prompt they changed since. One shown as it was goes: it was sent long ago.
+ */
+export function closeWalk(tabId: string): void {
+  const walk = walkOf(tabId);
+  if (!walk) return;
+  if (readDraft(tabId).text === walk.shown) end(tabId, walk);
+  else putBack(tabId, walk);
 }
 
 /** The tab closed: what the walk kept aside goes, its previews released. */

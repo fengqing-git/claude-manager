@@ -33,6 +33,7 @@ use super::Crew;
 use super::board::state::{Event, Refused};
 use super::directory::member_not_found;
 use super::persist::refused;
+use super::workers::Given;
 
 /// Who does it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,7 +160,7 @@ impl Crew {
         by: By,
     ) -> Result<CrewTask, ApiError> {
         let id = params.task.as_str();
-        let (card, (model, effort), was_closed) = {
+        let (card, given, was_closed) = {
             let state = self.state();
             let task = state
                 .tasks
@@ -205,9 +206,14 @@ impl Crew {
                     )));
                 }
             }
-            let choice = state.choice_of(card);
-            (card.clone(), choice, task.state == CrewTaskState::Closed)
+            let given = state.choice_for(card, None, None)?;
+            (card.clone(), given, task.state == CrewTaskState::Closed)
         };
+        let Given {
+            model,
+            effort,
+            left_out,
+        } = given;
         let verified = self.verified_by(id);
         self.offered_tier(&card.worker, model.as_deref(), tier.as_deref())
             .await?;
@@ -239,6 +245,10 @@ impl Crew {
             task.live.not_ready = 0;
         })
         .await?;
+        // Only the lead's own call tells of them.
+        if by == By::Lead {
+            self.note_warnings(id, left_out);
+        }
         if was_closed {
             self.reopened(id);
         }

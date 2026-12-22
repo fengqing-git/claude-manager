@@ -1,0 +1,158 @@
+/*
+ * The button that mutes Linux's sound (`soundButton.ts`), over the window's upper edge: a quiet
+ * outline while nothing sounds, waves that breathe while something does, a stroke through it
+ * while it is muted. Its ink stands out from the pixels under it (`data-ink`); until those are
+ * known it follows the system, as the app in Linux does.
+ */
+#mute {
+  --ink: 29 29 31;
+  position: fixed;
+  top: calc((var(--desktop-top-inset, 28px) - 22px) / 2);
+  /* Over the app's bar, which leaves it the room. */
+  z-index: 1001;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  appearance: none;
+  color: rgb(var(--ink) / 0.64);
+  background: transparent;
+  cursor: default;
+  transition:
+    color 100ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 100ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * In the title row Linux draws, below the app's bar when that is there and under the folder
+ * picker. It comes and goes with the sound, so it fades out as well.
+ */
+#mute[data-platform="windows"] {
+  top: calc(var(--desktop-top-inset, 0px) + 8px);
+  z-index: 1;
+  height: 24px;
+  transition:
+    color 100ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 100ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 180ms cubic-bezier(0.2, 0, 0, 1),
+    display 180ms allow-discrete;
+}
+
+@media (prefers-color-scheme: dark) {
+  #mute {
+    --ink: 242 242 244;
+  }
+}
+
+#mute[data-ink="dark"] {
+  --ink: 29 29 31;
+}
+
+#mute[data-ink="light"] {
+  --ink: 242 242 244;
+}
+
+/* On the bar's own colour. */
+#session:not([hidden]) ~ #mute[data-platform="macos"] {
+  --ink: 255 255 255;
+}
+
+#mute[data-sound="on"],
+#mute[data-sound="off"] {
+  color: rgb(var(--ink) / 0.86);
+}
+
+#mute:hover {
+  color: rgb(var(--ink));
+  background: rgb(var(--ink) / 0.1);
+}
+
+#mute:active {
+  background: rgb(var(--ink) / 0.18);
+  transition-duration: 60ms;
+}
+
+#mute[hidden] {
+  display: none;
+  opacity: 0;
+}
+
+@starting-style {
+  #mute:not([hidden]) {
+    opacity: 0;
+  }
+}
+
+#mute svg {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+#mute .wave {
+  opacity: 0.36;
+}
+
+#mute .off,
+#mute[data-sound="off"] .speaker,
+#mute[data-sound="off"] .wave {
+  opacity: 0;
+}
+
+#mute[data-sound="off"] .off {
+  opacity: 1;
+}
+
+#mute[data-sound="on"] .wave {
+  opacity: 1;
+  animation: sound-wave 1.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation-play-state: var(--endless-play);
+}
+
+/* The outer wave follows the inner one. */
+#mute[data-sound="on"] .far {
+  animation-delay: 0.3s;
+}
+
+@keyframes sound-wave {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* The bar's words and its button end before this one. */
+body:has(#mute[data-platform="macos"]:not([hidden])) #session {
+  padding-right: 38px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mute[data-platform],
+  #mute svg {
+    transition-duration: 100ms;
+  }
+
+  #mute[data-sound="on"] .wave {
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  #mute,
+  #mute[data-sound="on"],
+  #mute[data-sound="off"] {
+    color: rgb(var(--ink));
+  }
+}

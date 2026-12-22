@@ -4,7 +4,7 @@
 //!
 //! Each message is `[u32 LE header length][u32 LE payload length][JSON header][payload]`.
 //! Frames carry their pixels as payload (one compressed block per changed rectangle); so do
-//! clipboard offers, copied images and chunks of sent files.
+//! sound, clipboard offers, copied images and chunks of sent files.
 //! Everything Linux sends is untrusted: [`ToHost::validate`] checks a message against the
 //! limits below before the app acts on it.
 
@@ -13,6 +13,7 @@ mod codec;
 mod message;
 mod pixels;
 mod scale;
+mod sound;
 mod transfer;
 
 pub use chooser::{ListingError, MAX_CHOSEN_FOLDERS, MAX_LABEL_CHARS, MAX_LISTING_ENTRIES};
@@ -23,6 +24,7 @@ pub use message::{
 };
 pub use pixels::{PixelError, pack_rect, unpack_rect};
 pub use scale::{SCALE_DENOMINATOR, whole_scale};
+pub use sound::{MAX_SOUND_BYTES, MAX_SOUND_DELAY_MS, SOUND_FRAME_BYTES, SOUND_RATE};
 pub use transfer::{
     CLIPBOARD_MIMES, ClipboardItem, FileRef, MAX_CLIPBOARD_IMAGE_BYTES, MAX_CLIPBOARD_OFFER_BYTES,
     MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FILE_NAME_BYTES, MAX_PATH_BYTES, MAX_TRANSFER_FILES,

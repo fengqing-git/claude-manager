@@ -14,6 +14,8 @@ use crate::route::{ConnectOptions, Route};
 /// Longest wait for a liveness check on a connection that has been quiet for a while.
 const PING_TIMEOUT: Duration = Duration::from_secs(5);
 const SWEEP_EVERY: Duration = Duration::from_secs(30);
+/// How often one call connects, should its key be forgotten each time while it does.
+const MAX_STARTS: usize = 3;
 
 #[derive(Debug, Clone)]
 pub struct PoolOptions {
@@ -82,26 +84,38 @@ impl Pool {
         pool
     }
 
-    /// The least-loaded live connection for `key`, or a new one (the route is only built then).
+    /// The least-loaded live connection for `key`, or a new one: the route is only built then,
+    /// and again when `key` is forgotten while the connection is being made. `route` is told
+    /// whether `key` was forgotten since this call began.
     pub async fn get<F, Fut>(&self, key: &str, route: F) -> Result<Connection, Error>
     where
-        F: FnOnce() -> Fut,
+        F: Fn(bool) -> Fut,
         Fut: Future<Output = Result<Route, Error>>,
     {
         self.start_sweeper();
-        let state = self.state(key);
-        if let Some(connection) = self.pick(&state).await {
-            return Ok(connection);
+        for start in 0..MAX_STARTS {
+            let state = self.state(key);
+            if let Some(connection) = self.pick(&state).await {
+                return Ok(connection);
+            }
+            let _opening = state.opening.lock().await;
+            if !self.is_current(key, &state) {
+                continue;
+            }
+            // Someone else may have opened one while we waited.
+            if let Some(connection) = self.pick(&state).await {
+                return Ok(connection);
+            }
+            let route = route(start > 0).await?;
+            match Connection::open(&route, &self.shared.options.connect).await {
+                Ok((connection, _)) if self.keep(key, &state, &connection) => {
+                    return Ok(connection);
+                }
+                Err(error) if self.is_current(key, &state) => return Err(error),
+                _ => tracing::debug!("connecting again: the settings changed meanwhile"),
+            }
         }
-        let _opening = state.opening.lock().await;
-        // Someone else may have opened one while we waited.
-        if let Some(connection) = self.pick(&state).await {
-            return Ok(connection);
-        }
-        let route = route().await?;
-        let (connection, _) = Connection::open(&route, &self.shared.options.connect).await?;
-        lock(&state.connections).push(connection.clone());
-        Ok(connection)
+        Err(Error::Closed)
     }
 
     /// Up to `count` distinct connections for a parallel transfer; missing ones open
@@ -113,39 +127,50 @@ impl Pool {
         route: F,
     ) -> Result<Vec<Connection>, Error>
     where
-        F: FnOnce() -> Fut,
+        F: Fn(bool) -> Fut,
         Fut: Future<Output = Result<Route, Error>>,
     {
         self.start_sweeper();
         let count = count.clamp(1, self.shared.options.max_connections.max(1));
-        let state = self.state(key);
-        let _opening = state.opening.lock().await;
-        let mut chosen = self.live(&state).await;
-        chosen.sort_by_key(Connection::open_channels);
-        chosen.truncate(count);
-        if chosen.len() == count {
-            return Ok(chosen);
-        }
-        let route = route().await?;
-        let options = &self.shared.options.connect;
-        let opens = (chosen.len()..count).map(|_| Connection::open(&route, options));
-        let mut first_error = None;
-        for result in futures::future::join_all(opens).await {
-            match result {
-                Ok((connection, _)) => {
-                    lock(&state.connections).push(connection.clone());
-                    chosen.push(connection);
-                }
-                Err(error) => {
-                    tracing::debug!(%error, "extra pooled connection failed");
-                    first_error.get_or_insert(error);
+        for start in 0..MAX_STARTS {
+            let state = self.state(key);
+            let _opening = state.opening.lock().await;
+            if !self.is_current(key, &state) {
+                continue;
+            }
+            let mut chosen = self.live(&state).await;
+            chosen.sort_by_key(Connection::open_channels);
+            chosen.truncate(count);
+            if chosen.len() == count {
+                return Ok(chosen);
+            }
+            let route = route(start > 0).await?;
+            let options = &self.shared.options.connect;
+            let opens = (chosen.len()..count).map(|_| Connection::open(&route, options));
+            let mut first_error = None;
+            for result in futures::future::join_all(opens).await {
+                match result {
+                    Ok((connection, _)) => {
+                        if self.keep(key, &state, &connection) {
+                            chosen.push(connection);
+                        }
+                    }
+                    Err(error) => {
+                        tracing::debug!(%error, "extra pooled connection failed");
+                        first_error.get_or_insert(error);
+                    }
                 }
             }
+            if !self.is_current(key, &state) {
+                tracing::debug!("connecting again: the settings changed meanwhile");
+                continue;
+            }
+            return match first_error {
+                Some(error) if chosen.is_empty() => Err(error),
+                _ => Ok(chosen),
+            };
         }
-        match first_error {
-            Some(error) if chosen.is_empty() => Err(error),
-            _ => Ok(chosen),
-        }
+        Err(Error::Closed)
     }
 
     /// Closes every connection for `key` (settings changed or the server was removed).
@@ -169,6 +194,27 @@ impl Pool {
 
     fn state(&self, key: &str) -> Arc<KeyState> {
         Arc::clone(lock(&self.shared.keys).entry(key.to_owned()).or_default())
+    }
+
+    /// Whether `key` was not forgotten since `state` was taken for it.
+    fn is_current(&self, key: &str, state: &Arc<KeyState>) -> bool {
+        is_kept(&lock(&self.shared.keys), key, state)
+    }
+
+    /// Adds a new connection to `state`. One whose key was forgotten while it was being made
+    /// goes the old way: it is closed instead, and the answer is no.
+    fn keep(&self, key: &str, state: &Arc<KeyState>, connection: &Connection) -> bool {
+        // Held over both steps: `forget` either came before or finds the connection.
+        let keys = lock(&self.shared.keys);
+        let is_current = is_kept(&keys, key, state);
+        if is_current {
+            lock(&state.connections).push(connection.clone());
+        }
+        drop(keys);
+        if !is_current {
+            close_all(vec![connection.clone()]);
+        }
+        is_current
     }
 
     /// The least-loaded connection with a free channel, checking a quiet one is still alive.
@@ -274,6 +320,11 @@ async fn is_alive(connection: &Connection) -> bool {
         connection.touch();
     }
     is_alive
+}
+
+fn is_kept(keys: &HashMap<String, Arc<KeyState>>, key: &str, state: &Arc<KeyState>) -> bool {
+    keys.get(key)
+        .is_some_and(|current| Arc::ptr_eq(current, state))
 }
 
 fn remove(state: &KeyState, connection: &Connection) {

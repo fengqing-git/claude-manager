@@ -91,3 +91,13 @@ describe('a subagent working in its own worktree', () => {
     expect(line.querySelector('.branch')).toBeNull();
   });
 });
+
+describe('one line for several tasks', () => {
+  it('says that one of them was stopped, as it does of one that failed', async () => {
+    seed([task('a'), task('b', { state: 'stopped' })]);
+    renderWithProviders(<TaskLine tabId={TAB} tools={[tool('a'), tool('b')]} />);
+    const line = await screen.findByRole('button', { name: /2 個背景任務/ });
+    expect(within(line).getByText('已停止')).toBeInTheDocument();
+    expect(within(line).queryByText('失敗')).toBeNull();
+  });
+});

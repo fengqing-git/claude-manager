@@ -2009,7 +2009,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"disk-space"`
    * 
+   * ## `"disk-location"`
+   * 
    * ## `"filevault"`
+   * 
+   * ## `"disk-location-encryption"`
    * 
    * ## `"virtualization"`
    * 
@@ -2027,7 +2031,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CheckId = "daemon" | "data-dir" | "disk-space" | "filevault" | "virtualization" | "vm-helper" | "shortcuts" | "shortcuts-path" | "keychain" | "linux-image" | "unknown";
+  export type CheckId = "daemon" | "data-dir" | "disk-space" | "disk-location" | "filevault" | "disk-location-encryption" | "virtualization" | "vm-helper" | "shortcuts" | "shortcuts-path" | "keychain" | "linux-image" | "unknown";
   /**
    * Which result a check came to; selects the text together with the check's id.
    * # Variants
@@ -2072,11 +2076,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"denied"`
    * 
+   * ## `"leftover"`
+   * 
    * ## `"failed"`
    * 
    * ## `"no-answer"`
    */
-  export type CheckOutcome = "ok" | "unreachable" | "version-differs" | "insecure" | "wrong-owner" | "unreadable" | "low" | "critical" | "unknown" | "off" | "unavailable" | "missing" | "unsigned" | "wrong-entitlements" | "not-installed" | "broken" | "conflict" | "shadowed" | "not-on-path" | "denied" | "failed" | "no-answer";
+  export type CheckOutcome = "ok" | "unreachable" | "version-differs" | "insecure" | "wrong-owner" | "unreadable" | "low" | "critical" | "unknown" | "off" | "unavailable" | "missing" | "unsigned" | "wrong-entitlements" | "not-installed" | "broken" | "conflict" | "shadowed" | "not-on-path" | "denied" | "leftover" | "failed" | "no-answer";
   /**
    * # Variants
    * 
@@ -2261,32 +2267,6 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * when it recorded none (`docs/cross-account.md`). Never shown to plugins.
      */
     organization?: ClaudeOrganization,
-  }
-  /**
-   * An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped.
-   */
-  export interface ClaudeEngines {
-    /**
-     * Claude Code's own.
-     */
-    cli: ClaudeEngineState,
-    /**
-     * Claude Desktop's, and whether Claude Code is authorized for it.
-     */
-    desktop: ClaudeEngineState,
-    /**
-     * What 自動 comes to; absent when nobody is signed in to either.
-     */
-    auto?: ClaudeEngine,
-    /**
-     * Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing
-     * to authorize.
-     */
-    isOneSignIn?: boolean,
-    /**
-     * Whom the second place holds a sign-in as, whether or not that counts for anything.
-     */
-    secondEmail?: string,
   }
   /**
    * A Claude Code release an account is held to (`docs/instance.md`〈Claude Code 的版本〉):
@@ -3187,11 +3167,16 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"record-not-found"`
    * 
    * `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
+   * ## `"records-account-stopped"`
+   * 
+   * `claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last
+   * part of the conversation. Opening the goal starts it; the goal goes on once that part is on
+   * this computer.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewGoalWaitWhy = "trust-prompt" | "code-mode" | "timed-out" | "gone" | "wider-folder" | "not-the-projects" | "not-shared" | "records-not-mounted" | "record-not-found" | "unknown";
+  export type CrewGoalWaitWhy = "trust-prompt" | "code-mode" | "timed-out" | "gone" | "wider-folder" | "not-the-projects" | "not-shared" | "records-not-mounted" | "record-not-found" | "records-account-stopped" | "unknown";
   /**
    * The commands the person set for handing work in. They run on this computer as the person,
    * with the task given only in environment variables.
@@ -3768,11 +3753,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"open-files"`
    * 
    * Its account's Linux has as many files open in shared folders at once as it may.
+   * ## `"records-not-mounted"`
+   * 
+   * This computer's folder of conversations is not mounted in its account's Linux.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewStopCause = "open-elsewhere" | "org-settings" | "chats-full" | "context-full" | "disk-full" | "network" | "signed-out" | "open-files" | "unknown";
+  export type CrewStopCause = "open-elsewhere" | "org-settings" | "chats-full" | "context-full" | "disk-full" | "network" | "signed-out" | "open-files" | "records-not-mounted" | "unknown";
   /**
    * # Variants
    * 
@@ -4223,6 +4211,53 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type DeliveryState = "downloading" | "importing" | "imported" | "failed" | "unknown";
   /**
+   * How Claude Desktop is signed in where it named no account. Claude Code cannot be authorized for
+   * either.
+   * # Variants
+   * 
+   * ## `"api"`
+   * 
+   * With an API instead of a Claude account, when its Code tab was last used.
+   * ## `"unsure"`
+   * 
+   * It was opened in this Linux and says nothing until its Code tab is used.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type DesktopSignIn = "api" | "unsure" | "unknown";
+  /**
+   * An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped.
+   */
+  export interface ClaudeEngines {
+    /**
+     * Claude Code's own.
+     */
+    cli: ClaudeEngineState,
+    /**
+     * Claude Desktop's, and whether Claude Code is authorized for it.
+     */
+    desktop: ClaudeEngineState,
+    /**
+     * What 自動 comes to; absent when nobody is signed in to either.
+     */
+    auto?: ClaudeEngine,
+    /**
+     * Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing
+     * to authorize.
+     */
+    isOneSignIn?: boolean,
+    /**
+     * Whom the second place holds a sign-in as, whether or not that counts for anything.
+     */
+    secondEmail?: string,
+    /**
+     * With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.
+     * Absent when nobody is signed in to it.
+     */
+    desktopSignIn?: DesktopSignIn,
+  }
+  /**
    * # Variants
    * 
    * ## `"fresh"`
@@ -4247,6 +4282,35 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     bus: string,
   }
   /**
+   * Identifies a folder outside the data folder that holds accounts' Linux disks.
+   */
+  export type DiskLocationId = string;
+  /**
+   * In errors (`disk_missing`), `reason` has the same names in snake case.
+   * # Variants
+   * 
+   * ## `"not-connected"`
+   * 
+   * Its disk is not connected, or another disk is at its path.
+   * ## `"folder-missing"`
+   * 
+   * Its disk is there, but the folder is not, or is no longer this place.
+   * ## `"refused"`
+   * 
+   * macOS refused Claude Manager's background service whatever the permissions say
+   * (`EPERM`), as for shared folders.
+   * ## `"no-permission"`
+   * 
+   * The folder's own permissions keep the user out.
+   * ## `"unreadable"`
+   * 
+   * Reading it failed in another way (`osError`).
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type DiskMissingCause = "not-connected" | "folder-missing" | "refused" | "no-permission" | "unreadable" | "unknown";
+  /**
    * # Variants
    * 
    * ## `"virtio-transitional"`
@@ -4262,6 +4326,46 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * One that came after the version of the API the plugin was built for.
    */
   export type DiskModel = "virtio-transitional" | "virtio-modern" | "nvme-intel" | "nvme-red-hat" | "unknown";
+  /**
+   * What a move is doing, in order.
+   * # Variants
+   * 
+   * ## `"waiting"`
+   * 
+   * Another account's move is under way; they go one at a time.
+   * ## `"preparing"`
+   * 
+   * Looking at the account and at the place its disk goes to.
+   * ## `"copying"`
+   * 
+   * ## `"verifying"`
+   * 
+   * Reading the copy back and comparing it with the original.
+   * ## `"switching"`
+   * 
+   * The copy becomes the account's disk.
+   * ## `"confirming"`
+   * 
+   * Starting the account once to see that it works from there, then stopping it.
+   * ## `"removing-old"`
+   * 
+   * Deleting the original.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type DiskMoveStage = "waiting" | "preparing" | "copying" | "verifying" | "switching" | "confirming" | "removing-old" | "unknown";
+  export interface AccountStateMoving {
+    /**
+     * The place it goes to.
+     */
+    to: string,
+    stage: DiskMoveStage,
+    /**
+     * Every stage this move goes through, in order.
+     */
+    stages: Array<DiskMoveStage>,
+  }
   /**
    * Bytes actually allocated, by category. A copy-on-write clone (an account's Linux disk is
    * one of its base image) counts only the blocks it does not share, so the categories add up
@@ -4398,6 +4502,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"timezone-not-set"`
    * 
    * ## `"not-enough-disk"`
+   * 
+   * ## `"disk-missing"`
+   * 
+   * ## `"disk-location-unusable"`
+   * 
+   * ## `"disk-move-failed"`
+   * 
+   * ## `"disk-move-in-progress"`
    * 
    * ## `"account-not-running"`
    * 
@@ -4639,11 +4751,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"chat-limit-reached"`
    * 
+   * ## `"conversations-not-mounted"`
+   * 
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "unknown";
+  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "disk-missing" | "disk-location-unusable" | "disk-move-failed" | "disk-move-in-progress" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "conversations-not-mounted" | "unknown";
   /**
    * An error as sent over the wire.
    * 
@@ -4672,6 +4786,15 @@ declare module 'claude-manager:plugin/types@1.0.0' {
        */
       tag: 'failed',
       val: AccountStateFailed,
+    }
+    | {
+      /**
+       * Its Linux disk is on its way to another place, or waits for its turn; the account can't
+       * start meanwhile (`disk_move_in_progress`). It stays in this state while it starts once
+       * to check (`confirming`).
+       */
+      tag: 'moving',
+      val: AccountStateMoving,
     }
     | AccountStateDeleting
     | AccountStateUnknown;
@@ -5367,6 +5490,25 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     showsContent?: boolean,
     sound?: boolean,
   }
+  /**
+   * The files a move left where the disk was. The daemon deletes them by itself once the account
+   * has started from where its disk is now.
+   */
+  export interface OldDisk {
+    /**
+     * The place they are in.
+     */
+    path: string,
+    /**
+     * What deleting them frees, as last measured.
+     */
+    bytes: bigint,
+    /**
+     * The account has not started from where its disk is now, so going back to them loses
+     * nothing. `false` once it has: they only wait to be deleted then.
+     */
+    canGoBack: boolean,
+  }
   export interface OpenBrowser {
     account: AccountId,
     url?: string,
@@ -5733,7 +5875,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     source: string,
   }
   /**
-   * What a proxy check found: the address the world sees, asked through the proxy.
+   * What a proxy check found: the address Claude sees, asked through the proxy, or the one other
+   * sites see while Claude's own site does not say.
    */
   export interface ProxyCheck {
     exitIp: string,
@@ -5746,6 +5889,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     latencyMs: number,
     location?: ProxyLocation,
+    /**
+     * The proxy sends sites different ways: other sites see it in another country than Claude.
+     */
+    isSplit?: boolean,
   }
   /**
    * A user correction applies only to the explicitly named public exit address.
@@ -8709,6 +8856,25 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     agreedAt: Timestamp,
   }
   /**
+   * Why a place, and so the disks in it, can't be reached. The daemon looks again every few
+   * seconds, and clears this by itself once the place is back.
+   */
+  export interface DiskMissing {
+    /**
+     * Where the place was; its disk may have another path now.
+     */
+    path: string,
+    cause: DiskMissingCause,
+    /**
+     * When the daemon first found it so.
+     */
+    since: Timestamp,
+    /**
+     * What the system said, for 「詳細資訊」.
+     */
+    osError?: OsError,
+  }
+  /**
    * Why a shared folder is `missing` or `inaccessible`, and for how long.
    */
   export interface FolderIssue {
@@ -9069,6 +9235,16 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * (`account_copy_restricted`); only present while true.
      */
     copyBlocked?: boolean,
+    /**
+     * The place of the account's Linux disk can't be reached, so the account can't start
+     * (`disk_missing`). Gone by itself once the place is back.
+     */
+    diskMissing?: DiskMissing,
+    /**
+     * What the last move of its disk left where the disk was, until the account has started
+     * from where it is now.
+     */
+    oldDisk?: OldDisk,
     /**
      * Claude Code in Linux as this start left it; only while Linux runs, from the time it was
      * checked.
@@ -9994,6 +10170,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * file, so clients know when to fetch it again. `null` shows its initial on its color.
      */
     avatar?: string,
+    /**
+     * Which folder holds the account's Linux disk (docs/data-model.md); `null` is Claude
+     * Manager's data folder.
+     */
+    diskLocation?: DiskLocationId,
     sortOrder: number,
     createdAt: Timestamp,
     updatedAt: Timestamp,
@@ -10456,6 +10637,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * choosing (`docs/cross-account.md`); only the app's own windows change it.
      */
     crossAccountConsents: Array<CrossAccountConsent>,
+    /**
+     * Which folder new accounts' Linux disks go in (docs/data-model.md); `null` is Claude
+     * Manager's data folder. Changed only by a request of its own, as `shortcuts` is.
+     */
+    newAccountDiskLocation?: DiskLocationId,
   }
   /**
    * `wallpaper.get`.

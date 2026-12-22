@@ -643,7 +643,17 @@ impl Lead<'_> {
             .crew
             .move_task_by(&params, moving.tier, By::Lead)
             .await?;
-        Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
+        Ok(json!({"task": self.noted_row(&task), "next": answers::WAIT}))
+    }
+
+    /// The row of a task just made or moved, with what was kept to tell of it.
+    pub(super) fn noted_row(&self, task: &CrewTask) -> Value {
+        let mut row = answers::row(task);
+        let noted = self.crew.noted(&task.id);
+        if !noted.is_empty() {
+            row["warnings"] = json!(noted);
+        }
+        row
     }
 
     async fn close(&self, close: Close) -> Result<Value, ApiError> {

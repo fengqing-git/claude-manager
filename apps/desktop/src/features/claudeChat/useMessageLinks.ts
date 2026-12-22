@@ -8,7 +8,8 @@ import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { useInstanceBySlot } from '@/ipc/queries';
 import { showToast } from '@/ui/Toast';
-import { type FileTarget, guestPath } from './fileLinks';
+import { useChatStore } from './chatStore';
+import { type FileTarget, guestPath, sessionFolder } from './fileLinks';
 
 /**
  * What a tab's messages do with a link: a web page opens in the account's own browser, a file
@@ -27,7 +28,8 @@ export function useMessageLinks(tabId: string) {
   const view = useInstanceBySlot(tab?.slot ?? -1);
   const instance = view?.instance.id;
   const name = view?.instance.name ?? '';
-  const cwd = tab?.cwd;
+  const worktree = useChatStore((state) => state.chats[tabId]?.worktree?.path ?? null);
+  const cwd = tab && sessionFolder(tab.cwd, worktree);
   // A conversation that is no tab (協作) opens as the account around it says.
   const openElsewhere = useOpenWebLink();
 

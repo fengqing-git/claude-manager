@@ -1,8 +1,13 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { useCardDraftStore } from './cardDraft/cardDraftStore';
 import { answerQuestion, answerRequest, answerWithOption } from './chatActions';
 import type { ChatItem } from './chatModel';
+import { useChatStore } from './chatStore';
+import { patchChat, showChat } from './chatTestKit';
+import { addDraftFiles, addDraftImages, setDraftText, useDraftStore } from './draft/draftStore';
+import { registerMessageBox } from './kit/messageBox';
 import { fullInput, RequestCard, SettledRequest } from './PermissionCard';
 import { approvePlan, defaultPlanFollowMode } from './plan/planFollowUp';
 
@@ -48,6 +53,7 @@ beforeEach(() => {
   vi.mocked(answerQuestion).mockClear();
   vi.mocked(answerWithOption).mockClear();
   vi.mocked(approvePlan).mockClear();
+  useCardDraftStore.setState({ drafts: {} });
 });
 
 describe('permission card', () => {
@@ -185,6 +191,38 @@ describe('permission card', () => {
     expect(answerRequest).not.toHaveBeenCalled();
   });
 
+  it('leaves the shortcut to a field of the card after it', async () => {
+    const asked = { question: 'Which one?', options: [{ label: 'A' }] };
+    const other = request({ id: 'q', request: 'question', input: { questions: [asked] } });
+    const { user } = renderWithProviders(
+      [request(), request({ id: 'request-2' }), other].map((item, index) => (
+        <RequestCard
+          key={item.id}
+          tabId="tab"
+          item={item}
+          position={index + 1}
+          total={3}
+          onLink={vi.fn()}
+        />
+      )),
+    );
+    await user.click(await screen.findByRole('radio', { name: '其他' }));
+    const answer = screen.getByRole('textbox', { name: /Which one/ });
+    await user.type(answer, 'C');
+    fireEvent.keyDown(answer, { key: 'Enter', metaKey: true });
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith('tab', 'q', { 'Which one?': 'C' });
+    await user.click(screen.getAllByRole('button', { name: '拒絕並說明' })[1] as HTMLElement);
+    const reason = screen.getByRole('textbox', { name: '告訴 Claude 為什麼拒絕' });
+    await user.type(reason, 'not this one');
+    fireEvent.keyDown(reason, { key: 'Enter', metaKey: true });
+    expect(answerRequest).toHaveBeenCalledExactlyOnceWith(
+      'tab',
+      'request-2',
+      'deny',
+      'not this one',
+    );
+  });
+
   it('ignores the shortcut when it repeats, behind a dialog, and off screen', async () => {
     card(request());
     await screen.findByRole('heading', { name: /cargo test/ });
@@ -298,6 +336,22 @@ describe('question card', () => {
     });
   });
 
+  it('leaves only the field on Esc, what was written kept and the question still open', async () => {
+    const { user } = card(question);
+    const [other] = await screen.findAllByRole('radio', { name: '其他' });
+    await user.click(other as HTMLElement);
+    const field = screen.getByRole('textbox');
+    await user.type(field, 'my own');
+    // One that only ends a Chinese candidate is not for the field.
+    expect(fireEvent.keyDown(field, { key: 'Escape', isComposing: true })).toBe(true);
+    expect(field).toHaveFocus();
+    // Marked handled, so the view does not take it as its own and stop the turn.
+    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
+    expect(other).toHaveFocus();
+    expect(screen.getByRole('textbox')).toHaveValue('my own');
+    expect(answerRequest).not.toHaveBeenCalled();
+  });
+
   it('can be skipped', async () => {
     const { user } = card(question);
     await user.click(await screen.findByRole('button', { name: '略過' }));
@@ -341,6 +395,31 @@ describe('plan approval', () => {
     expect(approvePlan).toHaveBeenCalledExactlyOnceWith('tab', 'request-1', 'acceptEdits');
   });
 
+  it('goes on planning with what the person wants changed', async () => {
+    const { user } = card(plan);
+    await user.click(await screen.findByRole('button', { name: '繼續規劃並說明' }));
+    const field = screen.getByRole('textbox', { name: '告訴 Claude 要改什麼' });
+    await waitFor(() => expect(field).toHaveFocus());
+    pressAllowKeys();
+    expect(approvePlan).not.toHaveBeenCalled();
+    await user.type(field, 'split step 2  {Enter}');
+    expect(answerRequest).toHaveBeenCalledExactlyOnceWith(
+      'tab',
+      'request-1',
+      'deny',
+      'split step 2',
+    );
+  });
+
+  it('goes back from that field on Esc, with nothing answered', async () => {
+    const { user } = card(plan);
+    await user.click(await screen.findByRole('button', { name: '繼續規劃並說明' }));
+    expect(fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })).toBe(false);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('button', { name: '開始執行' })).toBeInTheDocument();
+    expect(answerRequest).not.toHaveBeenCalled();
+  });
+
   it('starts from the mode the tab had before planning', async () => {
     vi.mocked(defaultPlanFollowMode).mockReturnValueOnce('auto');
     card(plan);
@@ -378,6 +457,213 @@ describe('plan approval', () => {
     pressAllowKeys();
     expect(approvePlan).toHaveBeenCalledWith('tab', 'request-1', 'acceptEdits');
     expect(answerRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('a card left half done', () => {
+  const questions = request({
+    request: 'question',
+    input: {
+      questions: [
+        { question: 'Which one?', options: [{ label: 'A' }, { label: 'B' }] },
+        { question: 'Which more?', multiSelect: true, options: [{ label: 'C' }] },
+      ],
+    },
+  });
+  const plan = request({ request: 'plan', input: { plan: '1. first step' } });
+
+  beforeEach(() => showChat('tab'));
+  afterEach(() => act(() => useChatStore.setState({ chats: {}, viewers: {} })));
+
+  it('keeps a question’s answers through a look at another tab', async () => {
+    const first = card(questions);
+    await first.user.click(await screen.findByRole('radio', { name: 'B' }));
+    await first.user.click(screen.getByRole('checkbox', { name: '其他' }));
+    await first.user.type(screen.getByRole('textbox'), 'my own');
+    first.unmount();
+
+    const { user } = card(questions);
+    expect(await screen.findByRole('radio', { name: 'B' })).toBeChecked();
+    expect(screen.getByRole('textbox')).toHaveValue('my own');
+    await user.click(screen.getByRole('button', { name: '送出' }));
+    expect(answerQuestion).toHaveBeenCalledWith('tab', 'request-1', {
+      'Which one?': 'B',
+      'Which more?': 'my own',
+    });
+  });
+
+  it('keeps the reason being written, and does not take the caret back to it', async () => {
+    const first = card(request());
+    await first.user.click(await screen.findByRole('button', { name: '拒絕並說明' }));
+    await first.user.type(screen.getByRole('textbox'), 'not this file');
+    first.unmount();
+
+    const { user } = card(request());
+    const field = await screen.findByRole('textbox');
+    expect(field).toHaveValue('not this file');
+    expect(field).not.toHaveFocus();
+    await user.type(field, '{Enter}');
+    expect(answerRequest).toHaveBeenCalledWith('tab', 'request-1', 'deny', 'not this file');
+  });
+
+  it('keeps the mode picked for after a plan', async () => {
+    const first = card(plan);
+    await first.user.click(await screen.findByRole('button', { name: /自動接受編輯/ }));
+    await first.user.click(await screen.findByRole('menuitemradio', { name: /^手動核准/ }));
+    first.unmount();
+    card(plan);
+    expect(await screen.findByRole('button', { name: /手動核准/ })).toBeInTheDocument();
+  });
+
+  it('is another card’s no more than it is another tab’s', async () => {
+    const first = card(questions);
+    await first.user.click(await screen.findByRole('radio', { name: 'B' }));
+    first.unmount();
+    card({ ...questions, id: 'request-2' });
+    expect(await screen.findByRole('radio', { name: 'B' })).not.toBeChecked();
+  });
+
+  it('goes once the card no longer waits, or its tab closes', async () => {
+    const kept = () => useCardDraftStore.getState().drafts;
+    const pick = async () => {
+      act(() => patchChat('tab', { items: [questions] }));
+      const { user, unmount } = card(questions);
+      await user.click(await screen.findByRole('radio', { name: 'B' }));
+      unmount();
+      expect(kept().tab).toHaveProperty('request-1');
+    };
+    await pick();
+    act(() => patchChat('tab', { isRunning: true }));
+    expect(kept().tab).toHaveProperty('request-1');
+    act(() => patchChat('tab', { items: [{ ...questions, state: 'allowed' }] }));
+    expect(kept()).toEqual({});
+
+    await pick();
+    act(() => useChatStore.getState().remove('tab'));
+    expect(kept()).toEqual({});
+  });
+});
+
+describe('⌘↩ while the message box holds something', () => {
+  const cards: [string, RequestItem, string][] = [
+    ['permission', request(), '允許'],
+    ['plan', request({ request: 'plan', input: { plan: '1. first step' } }), '開始執行'],
+    [
+      'question',
+      request({
+        request: 'question',
+        input: { questions: [{ question: 'Which one?', options: [{ label: 'A' }] }] },
+      }),
+      '送出',
+    ],
+  ];
+  let box: HTMLTextAreaElement;
+  let forgetBox: () => void;
+  const emptyBox = () => act(() => useDraftStore.setState({ drafts: {} }));
+
+  beforeEach(() => {
+    // The tab's own message box, as the Composer registers it, with the caret in it.
+    box = document.createElement('textarea');
+    document.body.append(box);
+    forgetBox = registerMessageBox('tab', box);
+    box.focus();
+  });
+  afterEach(() => {
+    emptyBox();
+    forgetBox();
+    box.remove();
+  });
+
+  /** Presses the keys there; whether the box itself got them, untouched. */
+  function pressIn(target: Element): boolean {
+    const onKeyDown = vi.fn();
+    target.addEventListener('keydown', onKeyDown, { once: true });
+    const pressed = fireEvent.keyDown(target, { key: 'Enter', metaKey: true });
+    target.removeEventListener('keydown', onKeyDown);
+    return pressed && onKeyDown.mock.calls.length === 1;
+  }
+
+  const expectNoAnswer = () => {
+    expect(answerRequest).not.toHaveBeenCalled();
+    expect(answerQuestion).not.toHaveBeenCalled();
+    expect(approvePlan).not.toHaveBeenCalled();
+  };
+
+  it.each(cards)('goes to the box, not to the %s card', async (_kind, item, name) => {
+    setDraftText('tab', 'leave this alone');
+    card(item);
+    await screen.findByRole('button', { name });
+    expect(pressIn(box)).toBe(true);
+    expectNoAnswer();
+  });
+
+  it('goes to the box for a photo or a file alone', async () => {
+    addDraftImages('tab', [{ id: 'a', ext: 'png', preview: 'blob:a', file: new Blob(['a']) }]);
+    card(request());
+    await screen.findByRole('button', { name: '允許' });
+    expect(pressIn(box)).toBe(true);
+    emptyBox();
+    act(() => void addDraftFiles('tab', [{ id: 'f', name: 'f.pdf', file: new Blob(['f']) }]));
+    expect(pressIn(box)).toBe(true);
+    expectNoAnswer();
+  });
+
+  it('answers the card from a box with nothing to send, and from anywhere else', async () => {
+    setDraftText('tab', '  \n');
+    card(request());
+    await screen.findByRole('button', { name: '允許' });
+    for (const target of [box, document.body]) {
+      expect(pressIn(target)).toBe(false);
+      expect(answerRequest).toHaveBeenCalledExactlyOnceWith('tab', 'request-1', 'allow');
+      vi.mocked(answerRequest).mockClear();
+    }
+  });
+
+  it.each(cards)('leaves the %s card alone wherever the caret is', async (_kind, item, name) => {
+    setDraftText('tab', 'leave this alone');
+    card(item);
+    const button = await screen.findByRole('button', { name });
+    expect(pressIn(document.body)).toBe(true);
+    // The card's button takes the focus when nothing else has it: the keys are no press of it.
+    button.focus();
+    fireEvent.keyDown(button, { key: 'Enter', metaKey: true });
+    fireEvent.keyUp(button, { key: 'Enter', metaKey: true });
+    fireEvent.keyUp(button, { key: 'Meta' });
+    expectNoAnswer();
+  });
+
+  it('still answers from a field of the card’s own', async () => {
+    setDraftText('tab', 'leave this alone');
+    const { user } = card(cards[2]?.[1] ?? request());
+    await user.click(await screen.findByRole('radio', { name: '其他' }));
+    const field = screen.getByRole('textbox', { name: /Which one/ });
+    await user.type(field, 'C');
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: true });
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith('tab', 'request-1', {
+      'Which one?': 'C',
+    });
+  });
+
+  it('is another tab’s own', async () => {
+    setDraftText('other', 'leave this alone');
+    card(request());
+    await screen.findByRole('button', { name: '允許' });
+    expect(pressIn(document.body)).toBe(false);
+    expect(answerRequest).toHaveBeenCalledExactlyOnceWith('tab', 'request-1', 'allow');
+  });
+
+  it.each(cards)('is off the %s card until the box is empty', async (_kind, item, name) => {
+    card(item);
+    const button = await screen.findByRole('button', { name });
+    expect(button).toHaveTextContent(/⌘|Ctrl/);
+    act(() => setDraftText('tab', 'leave this alone'));
+    expect(button).not.toHaveTextContent(/⌘|Ctrl/);
+    act(() => setDraftText('tab', ''));
+    expect(button).toHaveTextContent(/⌘|Ctrl/);
+    act(() => void addDraftFiles('tab', [{ id: 'f', name: 'f.pdf', file: new Blob(['f']) }]));
+    expect(button).not.toHaveTextContent(/⌘|Ctrl/);
+    emptyBox();
+    expect(button).toHaveTextContent(/⌘|Ctrl/);
   });
 });
 

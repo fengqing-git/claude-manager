@@ -2,8 +2,8 @@
 // index, and the person's own titles. Pure: the hook around it reads the stores. The daemon names
 // a phone's list by the same rules (`crates/cm-remote/src/api/list/rules/title.rs`).
 import type { SessionLink } from '@/features/claudeChat/subSession/subSessionStore';
-import { beginsAsPluginWords } from '@/features/plugins/pluginWords';
-import { chooseTitle } from '@/features/terminal/conversationLabel';
+import { chooseTitle, titleSources } from '@/features/terminal/conversationLabel';
+import { indexedFor } from '@/features/terminal/conversationLabels';
 import type { ConversationLabel, IndexedConversation } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { isTaskRow, type SidebarTree } from './sidebarTree';
@@ -51,11 +51,6 @@ export interface RowTitleInputs {
   words: RowTitleWords;
 }
 
-/** The index's first line, even an empty one, unless it is only the start of a plugin's marks. */
-function ownWords(prompt: string | undefined): string | null {
-  return prompt === undefined || beginsAsPluginWords(prompt) ? null : prompt;
-}
-
 export function rowTitles(tree: SidebarTree, inputs: RowTitleInputs): Map<string, RowTitle> {
   const { factsByTab, indexedBySession, labels, givenTitles, links, isHere, words } = inputs;
   const result = new Map<string, RowTitle>();
@@ -72,23 +67,16 @@ export function rowTitles(tree: SidebarTree, inputs: RowTitleInputs): Map<string
       result.set(node.key, { title, isNamed: false, isCustom: false, automatic: title, place });
       continue;
     }
-    const chat = node.tab ? factsByTab.get(node.tab.id) : undefined;
     // A second tab of a conversation is still that conversation.
     const indexed =
-      node.indexed ?? (node.session ? (indexedBySession.get(node.session) ?? null) : null);
-    const sources = {
-      custom: (node.session && labels.get(node.session)?.title) || null,
-      cli:
-        chat?.cli ??
-        (indexed?.title ? { title: indexed.title, isCustom: indexed.isTitleCustom } : null),
-      given:
-        (node.tab && givenTitles[node.tab.id]) ||
-        indexed?.givenTitle ||
-        (node.session && links[node.session]?.title) ||
-        null,
-      said: chat?.said ?? ownWords(indexed?.prompt),
-      wasPasted: chat?.wasPasted === true || indexed?.isPasteOnly === true,
-    };
+      node.indexed ?? indexedFor(node.tab, node.session, (id) => indexedBySession.get(id));
+    const sources = titleSources({
+      custom: node.session && labels.get(node.session)?.title,
+      chat: node.tab ? factsByTab.get(node.tab.id) : undefined,
+      indexed,
+      tabTitle: node.tab && givenTitles[node.tab.id],
+      linkTitle: node.session && links[node.session]?.title,
+    });
     const named = chooseTitle(sources, words.pasted);
     const automatic = chooseTitle({ ...sources, custom: null }, words.pasted);
     const fallback = indexed ? place : words.newConversation;

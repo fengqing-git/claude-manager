@@ -1,4 +1,4 @@
-use cm_conversations::{Launch, PromptTitle, Titles, Transcript};
+use cm_conversations::{Launch, PromptTitle, Titles, Transcript, TranscriptScan};
 
 use super::*;
 
@@ -186,6 +186,58 @@ fn the_saved_list_is_served_until_linux_answers() {
     fs::write(&path, b"{not json").unwrap();
     assert_eq!(load(&path), None);
     assert_eq!(load(&folder.path().join("missing.json")), None);
+}
+
+#[test]
+fn a_saved_list_that_left_out_a_conversation_of_commands_gets_it_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let older = GuestState::default();
+    older.start();
+    older.answered(
+        listing(vec![read(FIRST, "-a", 2000, Some("/a"))], false),
+        Timestamp::from_second(9).unwrap(),
+        folder,
+    );
+    assert!(older.keep(folder).unwrap());
+    assert_eq!(saved_sessions(folder), [FIRST]);
+
+    // Nothing is known after a start, so Linux reads the unchanged transcript again.
+    let state = GuestState::default();
+    assert!(state.answer(folder, true).is_some());
+    assert!(known_sessions(&state).is_empty());
+    let records = [
+        serde_json::json!({"type": "user", "cwd": "/a", "message": {
+            "content": "<command-name>/code-review</command-name>"}}),
+        serde_json::json!({"type": "assistant", "message": {
+            "content": [{"type": "text", "text": "Two things."}]}}),
+    ]
+    .map(|record| format!("{record}\n"))
+    .concat();
+    let len = records.len() as u64;
+    let scan = TranscriptScan::read(&mut std::io::Cursor::new(records), len).unwrap();
+    state.answered(
+        listing(
+            vec![
+                read(FIRST, "-a", 2000, Some("/a")),
+                ListedTranscript::Read {
+                    file: file(SECOND, "-a", 1000),
+                    transcript: scan.transcript,
+                },
+            ],
+            false,
+        ),
+        Timestamp::from_second(19).unwrap(),
+        folder,
+    );
+    let (answer, _) = state.answer(folder, true).unwrap();
+    assert_eq!(sessions(&answer), [FIRST, SECOND]);
+    assert_eq!(
+        answer.conversations[1].prompt.as_deref(),
+        Some("/code-review")
+    );
+    assert!(state.keep(folder).unwrap());
+    assert_eq!(saved_sessions(folder), [FIRST, SECOND]);
 }
 
 #[test]

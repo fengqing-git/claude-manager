@@ -59,6 +59,32 @@
   color: var(--color-text-secondary);
 }
 
+/* An account's name and the disk it is on. However long they are, they never widen the list. */
+.account {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+  contain: inline-size;
+}
+
+/* Gives way before the name does, but never all of it. */
+.place {
+  flex: 0 1000000 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.missing {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: end;
+  color: var(--color-warn);
+}
+
 /* Where a size will appear: a faint pill that breathes, never a row of empty bars. */
 .placeholder {
   display: block;

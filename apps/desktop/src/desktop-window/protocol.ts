@@ -85,6 +85,16 @@ export interface LinkedMessage {
 /** What the app's bar says. */
 export type BarMessage = SessionMessage | LinkedMessage;
 
+/** Whether the app in Linux sounds here now, and whether the person muted it. */
+export interface SoundMessage {
+  type: 'sound';
+  /** Sound came within the last moments; never while it is muted. */
+  audible: boolean;
+  muted: boolean;
+  language: PageLanguage;
+  platform: Platform;
+}
+
 export type ControlMessage =
   | SurfaceMessage
   | { type: 'closed'; id: number }
@@ -97,6 +107,7 @@ export type ControlMessage =
    */
   | { type: 'inset'; topInset: number; hasButtons: boolean }
   | BarMessage
+  | SoundMessage
   | PickerMessage
   /** Linux withdrew the chooser, or the shell answered it. */
   | { type: 'picker_closed'; request: number };
@@ -150,9 +161,10 @@ export type InputMessage =
   | { type: 'pointer_leave'; id: number }
   | { type: 'pointer_button'; id: number; button: number; pressed: boolean }
   | { type: 'scroll'; id: number; dx: number; dy: number; discrete: boolean }
-  | { type: 'key'; code: number; pressed: boolean }
-  | { type: 'preedit'; text: string; cursor_begin: number; cursor_end: number }
-  | { type: 'commit'; text: string };
+  /** `time`, as a point's: missing for what this page types or lets go of by itself. */
+  | { type: 'key'; code: number; pressed: boolean; time?: number }
+  | { type: 'preedit'; text: string; cursor_begin: number; cursor_end: number; time?: number }
+  | { type: 'commit'; text: string; time?: number };
 
 /** As `cm-desktop-wire` allows. */
 export const LIMITS = {
@@ -279,6 +291,12 @@ export function parseControlMessage(value: unknown): ControlMessage | null {
       const { label, language, platform } = value;
       if (typeof label !== 'string' || !isLanguage(language) || !isPlatform(platform)) return null;
       return { type: 'linked', label: shownText(label, LIMITS.linkedLabel), language, platform };
+    }
+    case 'sound': {
+      const { audible, muted, language, platform } = value;
+      if (typeof audible !== 'boolean' || typeof muted !== 'boolean') return null;
+      if (!isLanguage(language) || !isPlatform(platform)) return null;
+      return { type: 'sound', audible: audible && !muted, muted, language, platform };
     }
     case 'picker':
       return parsePicker(value);

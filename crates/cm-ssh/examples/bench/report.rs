@@ -50,7 +50,7 @@ impl Report {
         }
         let pool = Pool::new(PoolOptions::default());
         let connection = pool
-            .get("bench", || async { Ok(bench.route.clone()) })
+            .get("bench", |_| async { Ok(bench.route.clone()) })
             .await
             .unwrap();
         self.ciphers

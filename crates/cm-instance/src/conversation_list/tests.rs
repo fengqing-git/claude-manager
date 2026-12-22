@@ -158,6 +158,76 @@ fn lists_newest_first_and_reads_only_what_changed() {
     ));
 }
 
+#[test]
+fn a_command_claude_answered_names_a_conversation_nobody_wrote_in() {
+    const FOURTH: &str = "9c405f6e-7d81-4293-b4a5-c6d7e8f90a1b";
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path();
+    let command = |name: &str, typed: &str| {
+        user(
+            "/w",
+            &format!(
+                "<command-message>{name}</command-message>\n<command-name>/{name}</command-name>\n\
+                 <command-args>{typed}</command-args>"
+            ),
+        )
+    };
+    let output = user("/w", "<local-command-stdout>Done</local-command-stdout>");
+    let reply =
+        json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Done."}]}});
+    let mut error = reply.clone();
+    error["isApiErrorMessage"] = true.into();
+    // What came with the command fills the head.
+    let picture = json!({"type": "attachment", "data": "x".repeat(1024 * 1024)});
+    for (session, mtime_seconds, records) in [
+        (
+            FIRST,
+            4_000,
+            vec![
+                command("model", ""),
+                output.clone(),
+                command("review", "the login"),
+                reply.clone(),
+            ],
+        ),
+        (
+            SECOND,
+            3_000,
+            vec![command("tidy", ""), picture, reply.clone()],
+        ),
+        (THIRD, 2_000, vec![command("login", ""), output, error]),
+        (
+            FOURTH,
+            1_000,
+            vec![command("review", ""), reply, user("/w", "Fix the first")],
+        ),
+    ] {
+        let path = home.join(format!(".claude/projects/-w/{session}.jsonl"));
+        write(&path, &records, mtime_seconds);
+    }
+    let listing = helper(home, &[], None);
+    let titles: Vec<Option<&str>> = listing
+        .transcripts
+        .iter()
+        .map(|listed| match listed {
+            ListedTranscript::Read { transcript, .. } => {
+                assert_eq!(transcript.is_conversation(), transcript.prompt.is_some());
+                transcript.prompt.as_ref()?.title.as_deref()
+            }
+            other => panic!("not read: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            Some("/review the login"),
+            Some("/tidy"),
+            None,
+            Some("Fix the first")
+        ]
+    );
+}
+
 /// Writes `lines` as they are, for records `serde_json` would not make.
 fn write_raw(path: &Path, lines: &[String], mtime_seconds: i64) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -243,6 +313,54 @@ fn a_line_nested_too_deep_is_skipped_and_the_listing_goes_on() {
             .and_then(|prompt| prompt.title.as_deref()),
         Some("Odd ? one")
     );
+}
+
+#[test]
+fn a_conversation_that_begins_with_large_pictures_is_listed() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path();
+    let picture = |length: usize| {
+        let data = "A".repeat(length);
+        format!(r#"{{"type":"image","source":{{"type":"base64","data":"{data}"}}}}"#)
+    };
+    // As Claude Code writes a message down: where comes after what it holds.
+    let message = |content: &str| {
+        let message = format!(r#"{{"role":"user","content":[{content}]}}"#);
+        format!("{{\"type\":\"user\",\"message\":{message},\"cwd\":\"/w\"}}\n")
+    };
+    let words = r#"{"type":"text","text":"[Image #1] Why is this red?"}"#;
+    let command = user("/w", "<command-name>/model</command-name>");
+    let model = format!("{command}\n");
+    let reply = json!({"type": "assistant", "cwd": "/w",
+        "message": {"content": [{"type": "text", "text": "I see."}]}});
+    let reply = format!("{reply}\n");
+    let (large, too_large) = (picture(1536 * 1024), picture(17 * 1024 * 1024));
+    for (session, mtime_seconds, before, content) in [
+        (FIRST, 3_000, &model[..], format!("{words},{large}")),
+        (SECOND, 2_000, "", format!("{words},{too_large}")),
+        (THIRD, 1_000, &model[..], too_large.clone()),
+    ] {
+        write_raw(
+            &home.join(format!(".claude/projects/-w/{session}.jsonl")),
+            &[before.to_owned(), message(&content), reply.clone()],
+            mtime_seconds,
+        );
+    }
+    let listing = helper(home, &[], None);
+    let titles: Vec<Option<&str>> = listing
+        .transcripts
+        .iter()
+        .map(|listed| match listed {
+            ListedTranscript::Read { transcript, .. } => {
+                assert!(transcript.is_conversation());
+                assert_eq!(transcript.cwd.as_deref(), Some("/w"));
+                transcript.prompt.as_ref()?.title.as_deref()
+            }
+            other => panic!("not read: {other:?}"),
+        })
+        .collect();
+    let words = Some("Why is this red?");
+    assert_eq!(titles, [words, words, None]);
 }
 
 /// A record of a conversation that ran by `entrypoint`.
@@ -346,13 +464,14 @@ fn what_linux_says_is_checked() {
         json!({"session": THIRD.to_uppercase()}),
         json!({"session": SECOND, "project": "-a", "mtime": 1, "size": 1, "prompt": "Job",
             "headless": true}),
+        json!({"session": FIRST, "project": "-a", "mtime": 1, "size": 1, "command": "no command"}),
     ]
     .iter()
     .map(|line| format!("{line}\n"))
     .collect::<String>();
     let cut = parse(stdout.as_bytes());
     assert!(cut.is_partial, "an answer without its last line was cut");
-    assert_eq!(cut.transcripts.len(), 4);
+    assert_eq!(cut.transcripts.len(), 5);
     let ListedTranscript::Read { transcript, .. } = &cut.transcripts[0] else {
         panic!("not read");
     };
@@ -375,6 +494,10 @@ fn what_linux_says_is_checked() {
         panic!("not read");
     };
     assert!(transcript.is_headless());
+    let ListedTranscript::Read { transcript, .. } = &cut.transcripts[4] else {
+        panic!("not read");
+    };
+    assert!(!transcript.is_conversation());
     let whole = format!("{stdout}{}\n", json!({"done": true, "partial": false}));
     assert!(!parse(whole.as_bytes()).is_partial);
 }

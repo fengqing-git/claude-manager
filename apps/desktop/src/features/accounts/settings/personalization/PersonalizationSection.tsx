@@ -1,7 +1,7 @@
 import { FileWarning, SquareTerminal } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { checkingProxyText } from '@/features/accounts/accountStatus';
+import { checkingProxyText, isBusy } from '@/features/accounts/accountStatus';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { currentLanguage } from '@/i18n';
@@ -157,7 +157,7 @@ function LinuxNotRunning({
 }) {
   const { t } = useTranslation();
   const { state } = view.status;
-  if (state.kind === 'starting' || state.kind === 'stopping' || state.kind === 'deleting') {
+  if (state.kind === 'starting' || isBusy(state)) {
     const isStarting = state.kind === 'starting';
     return (
       <div className={styles.placeholder}>
@@ -167,7 +167,9 @@ function LinuxNotRunning({
           title={t(
             isStarting
               ? 'accountSettings.personalization.starting'
-              : 'accountSettings.personalization.stopping',
+              : state.kind === 'moving'
+                ? 'status.moving'
+                : 'accountSettings.personalization.stopping',
           )}
           description={
             isStarting

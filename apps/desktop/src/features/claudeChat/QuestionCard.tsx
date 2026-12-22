@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode, useId, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { readCardDraft, useCardDraft } from './cardDraft/cardDraftStore';
 import { answerQuestion, answerRequest } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { ChatButton } from './kit/ChatButton';
@@ -17,7 +18,7 @@ interface Question {
   options: { label: string; description?: string }[];
 }
 
-interface Picked {
+export interface Picked {
   labels: readonly string[];
   isOther: boolean;
   other: string;
@@ -78,11 +79,18 @@ export function QuestionCard({
   const canSkip = useCanSkip(tabId);
   const skipNote = useId();
   const questions = questionsOf(item.input);
-  const [picks, setPicks] = useState<readonly Picked[]>(() => questions.map(() => NOTHING));
+  const [picks = [], setPicks] = useCardDraft(tabId, item.id, 'picks');
   const submitButton = useRef<HTMLButtonElement>(null);
+  const otherOptions = useRef<(HTMLInputElement | null)[]>([]);
 
   const update = (index: number, change: (picked: Picked) => Picked) => {
-    setPicks((list) => list.map((picked, at) => (at === index ? change(picked) : picked)));
+    const current = readCardDraft(tabId, item.id).picks ?? [];
+    setPicks(
+      questions.map((_, at) => {
+        const picked = current[at] ?? NOTHING;
+        return at === index ? change(picked) : picked;
+      }),
+    );
   };
   const answers = questions.map((question, index) => answerOf(question, picks[index] ?? NOTHING));
   const isComplete = answers.every((answer) => answer.length > 0);
@@ -150,6 +158,9 @@ export function QuestionCard({
                 })}
                 <label className={styles.option} data-checked={picked.isOther || undefined}>
                   <input
+                    ref={(element) => {
+                      otherOptions.current[index] = element;
+                    }}
                     type={type}
                     name={group}
                     checked={picked.isOther}
@@ -180,6 +191,10 @@ export function QuestionCard({
                       if (event.key === 'Enter' && !event.shiftKey) {
                         event.preventDefault();
                         submit();
+                      } else if (event.key === 'Escape') {
+                        // Leaves the field only: unhandled, Esc would stop the turn.
+                        event.preventDefault();
+                        otherOptions.current[index]?.focus({ preventScroll: true });
                       }
                     }}
                   />

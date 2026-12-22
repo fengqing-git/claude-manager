@@ -10,6 +10,7 @@ mod ending;
 mod icon;
 mod operator;
 mod picker;
+mod sound;
 mod transfers;
 mod windows;
 
@@ -34,6 +35,7 @@ use super::input::{PageInput, WindowCommand};
 use super::native::{self, NativeEvent};
 use super::outbox::Outbox;
 use super::sessions::DesktopSessions;
+use super::sound::{Sound, mute};
 use super::status::{AppKey, DesktopStatus, Phase};
 use super::transport::{Arrival, Reader, Writer};
 use crate::link::DaemonLink;
@@ -89,6 +91,19 @@ pub(super) enum Command {
         toplevel: WindowId,
         command: WindowCommand,
     },
+    /// The toplevel's page can play the app's sound, from `channel`.
+    SoundAttach {
+        toplevel: WindowId,
+        channel: Channel<InvokeResponseBody>,
+    },
+    /// The page took in the sound before `position`, heard `delay_ms` after it came there.
+    SoundReport {
+        toplevel: WindowId,
+        position: u64,
+        delay_ms: u32,
+    },
+    /// The mute button.
+    SoundMute { muted: bool },
     /// The toplevel's page is loading again.
     PageGone { toplevel: WindowId },
     /// What the page's open picker `request` is about; `None` when it is not open there.
@@ -169,6 +184,8 @@ struct Session {
     finished: mpsc::UnboundedSender<transfers::Finished>,
     /// What the app's bar above every window says.
     bar: bar::Bar,
+    /// Which page plays the app's sound, on a channel of its own.
+    sound: Sound<Channel<InvokeResponseBody>>,
 }
 
 pub(super) async fn run(started: Started) {
@@ -213,6 +230,7 @@ pub(super) async fn run(started: Started) {
         transfers: Arc::new(AtomicU32::new(1)),
         finished,
         bar,
+        sound: Sound::new(mute::is_muted(key)),
     };
     let end = session
         .pump(
@@ -240,6 +258,7 @@ impl Session {
         loop {
             let output_due = self.output_due;
             let caret_due = self.caret.due_at();
+            let quiet_at = self.sound.quiet_at();
             let wake_at = self.engine.wake_at(Instant::now());
             let end = tokio::select! {
                 arrival = reader.next() => self.arrive(arrival),
@@ -272,6 +291,10 @@ impl Session {
                     if let Some(window) = self.caret.take_due().and_then(|id| self.window(id)) {
                         super::caret::refresh(&self.app, window);
                     }
+                    None
+                }
+                () = sleep_until(quiet_at), if quiet_at.is_some() => {
+                    self.sound_is_over();
                     None
                 }
                 () = sleep_until(wake_at), if wake_at.is_some() => {
@@ -361,6 +384,7 @@ impl Session {
                     self.channels.insert(toplevel, channel);
                     self.engine.attach(toplevel, now);
                     self.show_bar(toplevel);
+                    self.show_sound(toplevel);
                 }
                 let _ = reply.send(is_attached);
             }
@@ -404,8 +428,16 @@ impl Session {
                 command: WindowCommand::Quit,
                 ..
             } => return Some(End::Quit),
+            Command::SoundAttach { toplevel, channel } => self.sound_attached(toplevel, channel),
+            Command::SoundReport {
+                toplevel,
+                position,
+                delay_ms,
+            } => self.sound_reported(toplevel, position, delay_ms),
+            Command::SoundMute { muted } => self.sound_muted(muted),
             Command::PageGone { toplevel } => {
                 self.channels.remove(&toplevel);
+                self.sound_detached(toplevel);
                 self.engine.detach(toplevel);
             }
             Command::PickerContext {

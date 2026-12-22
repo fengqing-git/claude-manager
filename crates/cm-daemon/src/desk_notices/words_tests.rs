@@ -71,6 +71,7 @@ fn every_body() -> Vec<DeskNoticeBody> {
             title: "Docs".to_owned(),
             text: "Write them".to_owned(),
             is_cut: false,
+            is_worktree: true,
         },
         DeskNoticeBody::Terminal { menu: None },
         DeskNoticeBody::Report {
@@ -116,8 +117,13 @@ fn every_body() -> Vec<DeskNoticeBody> {
         },
         DeskNoticeBody::Hidden,
     ];
+    all.push(DeskNoticeBody::Waits {
+        what: CrewInboxKind::HandIn,
+        text: Some("It is not in main yet.".to_owned()),
+    });
     all.extend(
         [
+            CrewInboxKind::HandIn,
             CrewInboxKind::Lineup,
             CrewInboxKind::Folder,
             CrewInboxKind::LeadMenu,
@@ -192,6 +198,19 @@ fn a_command_is_only_named_as_one() {
     }
     assert_eq!(said(approval(Some("Write")))[1], "想改文件");
     assert_eq!(said(approval(Some("WebFetch")))[3], "wants to use WebFetch");
+}
+
+#[test]
+fn a_task_its_queue_has_says_what_to_do_about_it() {
+    let hand_in = |text: Option<&str>| {
+        said(DeskNoticeBody::Waits {
+            what: CrewInboxKind::HandIn,
+            text: text.map(str::to_owned),
+        })
+    };
+    assert_eq!(hand_in(None)[1], "已交给合并队列，结果要你来标记");
+    let merged = hand_in(Some("fatal: not something to commit"));
+    assert_eq!(merged[1], "队列已合并，这台电脑还接不上");
 }
 
 #[test]

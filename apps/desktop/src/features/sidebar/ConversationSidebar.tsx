@@ -17,13 +17,16 @@ import { focusPanelToggle } from '@/features/terminal/PanelToggle';
 import { openTerminalTab } from '@/features/terminal/tabActions';
 import { guidesOf } from '@/features/terminal/treeGuides';
 import type { ConversationPanel as PanelState } from '@/features/terminal/useConversationPanel';
-import { useInstances } from '@/ipc/queries';
+import { noteFolder, noteTabOnScreen, useCurrentFolder } from '@/features/workspace/currentFolder';
+import { thisComputerOf } from '@/features/workspace/thisComputer';
+import { useFolders, useInstances } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
 import { isMac, isWindows } from '@/lib/platform';
 import { useNow } from '@/lib/useFormat';
 import { EdgeResizer } from '@/ui/EdgeResizer';
 import { IconButton } from '@/ui/IconButton';
 import styles from './ConversationSidebar.module.css';
+import { currentProjectKey, useOpenedInSight } from './currentProject';
 import { ListFilterMenu } from './ListFilterMenu';
 import { ProjectRow } from './ProjectRow';
 import type { MenuPoint } from './RowParts';
@@ -39,6 +42,7 @@ import { setQuery, setShowHeadless, showMore, useSidebarStore } from './sidebarS
 import {
   type ConversationNode,
   descendants,
+  isLiveTab,
   isTaskRow,
   type ProjectGroup,
   projectRowKey,
@@ -46,16 +50,18 @@ import {
   type SidebarNode,
 } from './sidebarTree';
 import { useBackgroundRuns } from './useBackgroundRuns';
+import { useCurrentInSight } from './useCurrentInSight';
 import { useProjectDrag } from './useProjectDrag';
 import type { ProjectOrder } from './useProjectOrder';
 import type { SidebarData } from './useSidebarData';
 import { useSidebarExpansion } from './useSidebarExpansion';
 import { sidebarKeyHandler, useOverlayFocus, useReveal } from './useSidebarKeys';
 import type { SidebarOpen } from './useSidebarOpen';
-import { useLinkSync, useSeenTracking, useTabOrderSync } from './useSidebarSync';
 
 const MORE_PREFIX = 'more:';
 const NO_MORE: Readonly<Record<string, number>> = {};
+/** The tree tells of a press on the row on screen too; its selection state's own switch. */
+const PRESSED_AGAIN = { allowDuplicateSelectionEvents: true };
 
 export interface ConversationSidebarProps {
   id: string;
@@ -72,13 +78,22 @@ export interface ConversationSidebarProps {
   onPicked(): void;
 }
 
-/** A row stays in sight past the first page while it runs, is on screen or has news. */
-function keepsInSight(node: SidebarNode, current: string | null): boolean {
+/**
+ * A row stays in sight past the first page while it is on screen or runs: in a tab, in the
+ * background for a phone or a plugin (`runs`, by session), or somewhere else.
+ */
+function keepsInSight(
+  node: SidebarNode,
+  current: string | null,
+  runs: ReadonlyMap<string, unknown>,
+): boolean {
   if (node.key === current) return true;
   if (isTaskRow(node)) return false;
-  const phase = node.tab?.phase;
-  if (phase === 'connecting' || phase === 'starting' || phase === 'ready') return true;
-  return node.children.some((child) => keepsInSight(child, current));
+  if (node.tab && isLiveTab(node.tab)) return true;
+  if (node.kind === 'conversation') {
+    if (node.indexed?.isOpen || (node.session && runs.has(node.session))) return true;
+  }
+  return node.children.some((child) => keepsInSight(child, current, runs));
 }
 
 /**
@@ -114,10 +129,10 @@ export function ConversationSidebar({
   const { tree, shown, query, titles, names, current, index } = data;
   const isSearching = query.trim() !== '';
   const expansion = useSidebarExpansion(account, tree, current, query);
-
-  useSeenTracking(account, index, tree, current);
-  useLinkSync(account, tree);
-  useTabOrderSync(slot, tree);
+  const currentFolder = useCurrentFolder(view);
+  const { data: folders } = useFolders();
+  const thisComputer = thisComputerOf(folders, account)?.path ?? null;
+  const currentProject = currentProjectKey(currentFolder, tree, current, thisComputer);
 
   const projects = useMemo(
     () => projectOrder.arranged(shown.projects),
@@ -149,23 +164,40 @@ export function ConversationSidebar({
     if (name.startsWith(MORE_PREFIX)) {
       const project = name.slice(MORE_PREFIX.length);
       const key = moreKey(project, isSearching);
-      const shownNow = more[key] ?? firstPage(isSearching);
-      const total = projects.find((candidate) => candidate.key === project)?.roots.length ?? 0;
-      showMore(account, key, nextPage(shownNow, total, isSearching));
+      const limit = more[key] ?? firstPage(isSearching);
+      const roots = projects.find((candidate) => candidate.key === project)?.roots ?? [];
+      const { hidden } = pageOf(roots, limit, (node) => keepsInSight(node, current, runs));
+      showMore(account, key, nextPage(limit, hidden, isSearching));
       return;
     }
     if (name.startsWith('project:')) {
-      const project = name.slice('project:'.length);
-      if (!drag.justDragged(project)) expansion.toggleProject(project);
+      const project = projects.find((candidate) => projectRowKey(candidate.key) === name);
+      if (!project || drag.justDragged(project.key)) return;
+      noteFolder(slot, project.path);
+      expansion.toggleProject(project.key);
       return;
     }
     const node = tree.byKey.get(name);
     if (!node) return;
+    // One that comes on screen makes its folder the current one by itself.
+    const holder = isTaskRow(node) ? node.holder : node;
+    if (holder.key === current) noteTabOnScreen(slot);
     opener.open(node);
     onPicked();
   };
 
+  /** A project folded or unfolded by its arrow or the ← → keys is chosen as by a click. */
+  const onExpandedChange = (keys: Set<Key>) => {
+    const toggled = projects.find(
+      ({ key }) => keys.has(projectRowKey(key)) !== expansion.isProjectOpen(key),
+    );
+    if (toggled) noteFolder(slot, toggled.path);
+    expansion.onExpandedChange(keys);
+  };
+
   useOverlayFocus(list, isOverlay);
+  useOpenedInSight({ slot, tree, current, expansion });
+  useCurrentInSight(list, slot, data);
   useReveal(list, account);
 
   const close = () => {
@@ -185,6 +217,7 @@ export function ConversationSidebar({
     isOverlay,
     onMenu,
     onRowMenu: openRowMenu,
+    onPick: pick,
     moveProject,
     close,
   });
@@ -231,7 +264,7 @@ export function ConversationSidebar({
     // Many matches are paged too, so a short query never lays out every row at once.
     const base = firstPage(isSearching);
     const limit = more[moreKey(project.key, isSearching)] ?? base;
-    const page = pageOf(project.roots, limit, (node) => keepsInSight(node, current));
+    const page = pageOf(project.roots, limit, (node) => keepsInSight(node, current, runs));
     const name = names.get(project.path) ?? { name: project.path, hint: null };
     const allNodes = project.roots.flatMap((node) => [node, ...descendants(node)]);
     const foldedTabs = allNodes.flatMap((node) =>
@@ -246,6 +279,7 @@ export function ConversationSidebar({
         project={project}
         name={name}
         isThisComputer={data.isThisComputer(project.path)}
+        isCurrentFolder={project.key === currentProject}
         isOpen={isOpen}
         isFirst={position === 0}
         count={project.roots.length}
@@ -319,9 +353,11 @@ export function ConversationSidebar({
           ref={search}
           value={query}
           onChange={(value) => setQuery(account, value)}
-          onLeave={() =>
-            list.current?.querySelector<HTMLElement>('[role="row"][data-key]')?.focus()
-          }
+          onLeave={() => {
+            // Onto what was found, not the folder it is in, which the next Return would fold.
+            const found = data.found ? sidebarRow(list.current, data.found) : null;
+            (found ?? list.current?.querySelector<HTMLElement>('[role="row"][data-key]'))?.focus();
+          }}
         />
         <ListFilterMenu
           account={account}
@@ -347,6 +383,7 @@ export function ConversationSidebar({
           <Tree
             ref={list}
             {...{ [CONVERSATION_LIST_ATTRIBUTE]: '' }}
+            {...PRESSED_AGAIN}
             aria-label={t('tabs.list')}
             className={styles.list}
             selectionMode="single"
@@ -358,11 +395,11 @@ export function ConversationSidebar({
             onSelectionChange={(keys) => {
               if (keys === 'all') return;
               const [key] = keys;
-              if (key !== undefined && key !== current) pick(key);
+              if (key !== undefined) pick(key);
             }}
             onAction={pick}
             expandedKeys={expansion.expandedKeys}
-            onExpandedChange={expansion.onExpandedChange}
+            onExpandedChange={onExpandedChange}
           >
             {hasPinned && (
               <TreeSection id="pinned" className={styles.section} data-section="pinned">

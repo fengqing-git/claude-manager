@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopApp } from '@/ipc/types';
 import { Keyboard, type KeyLike } from './keyboard';
 import { linuxKeyCode } from './keymap';
@@ -17,6 +17,7 @@ interface Keys {
   composing?: boolean;
   capsLock?: boolean;
   numLock?: boolean;
+  time?: number;
 }
 
 function key(code: string, keys: Keys = {}): KeyLike & { prevented: boolean } {
@@ -30,6 +31,7 @@ function key(code: string, keys: Keys = {}): KeyLike & { prevented: boolean } {
     ctrlKey: keys.ctrl ?? false,
     altKey: keys.alt ?? false,
     shiftKey: keys.shift ?? false,
+    timeStamp: keys.time ?? 0,
     getModifierState: (name: string) =>
       name === 'CapsLock'
         ? (keys.capsLock ?? false)
@@ -65,8 +67,19 @@ function keyboard(platform: Platform, textActive = false, app: DesktopApp = 'cla
           ? `${entry.pressed ? '+' : '-'}${entry.code}`
           : entry.type,
     );
-  return { board, sent, keys, state };
+  /** The keys, each with its time. */
+  const timed = () =>
+    sent.flatMap((entry) =>
+      typeof entry !== 'string' && entry.type === 'key'
+        ? [`${entry.pressed ? '+' : '-'}${entry.code}@${entry.time ?? '?'}`]
+        : [],
+    );
+  return { board, sent, keys, timed, state };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('Keyboard', () => {
   it('sends a key press and release with the Linux code, and never the repeats', () => {
@@ -124,15 +137,6 @@ describe('Keyboard', () => {
     expect(keys()).toEqual(['+29', '-29']);
   });
 
-  it('taps keys pressed with ⌘, whose keyup macOS never sends, and taps its repeats', () => {
-    const { board, keys } = keyboard('macos');
-    board.keydown(key('MetaLeft', { meta: true }));
-    board.keydown(key('KeyZ', { meta: true }));
-    board.keydown(key('KeyZ', { meta: true, repeat: true }));
-    board.keyup(key('MetaLeft'));
-    expect(keys()).toEqual(['+29', '+44', '-44', '+44', '-44', '-29']);
-  });
-
   it('lets go of a held key when ⌘ goes down, as its keyup would be lost', () => {
     const { board, keys } = keyboard('macos');
     board.keydown(key('KeyA'));
@@ -157,7 +161,36 @@ describe('Keyboard', () => {
     board.keydown(key('KeyV', { ctrl: true }));
     board.keyup(key('KeyV', { ctrl: true }));
     board.keyup(key('ControlLeft'));
-    expect(keys()).toEqual(['+29', '-29', 'paste', '+29', '-29']);
+    expect(keys()).toEqual(['+29', 'paste', '-29']);
+  });
+
+  it('leaves the person’s Ctrl or ⌘ down around a paste when it is the only modifier', () => {
+    for (const [code, linux] of [
+      ['MetaLeft', 29],
+      ['MetaRight', 97],
+    ] as const) {
+      const { board, keys } = keyboard('macos');
+      board.keydown(key(code, { meta: true }));
+      board.keydown(key('KeyV', { meta: true }));
+      board.keyup(key('KeyV', { meta: true }));
+      board.keyup(key(code));
+      expect(keys()).toEqual([`+${linux}`, 'paste', `-${linux}`]);
+    }
+  });
+
+  it('presses only modifiers again after a paste, never a key still down', () => {
+    const { board, keys } = keyboard('windows');
+    board.keydown(key('ControlLeft', { ctrl: true }));
+    board.keydown(key('KeyX', { ctrl: true }));
+    board.keydown(key('KeyV', { ctrl: true }));
+    board.keydown(key('ShiftLeft', { ctrl: true, shift: true }));
+    board.keydown(key('KeyV', { ctrl: true, shift: true }));
+    board.keyup(key('KeyX', { ctrl: true, shift: true }));
+    expect(keys()).toEqual([
+      ...['+29', '+45', 'paste', '+42'],
+      ...['-29', '-42', 'plain paste', '+29', '+42'],
+      '-45',
+    ]);
   });
 
   it('closes, minimizes and quits with ⌘W, ⌘M and ⌘Q without sending the letter', () => {
@@ -172,6 +205,7 @@ describe('Keyboard', () => {
     board.keydown(key('ShiftLeft', { shift: true }));
     board.keydown(key('MetaLeft', { meta: true, shift: true }));
     board.keydown(key('KeyW', { meta: true, shift: true }));
+    board.keyup(key('KeyW', { meta: true, shift: true }));
     expect(keys()).toEqual(['+42', '+29', '+17', '-17']);
   });
 
@@ -269,6 +303,233 @@ describe('Keyboard', () => {
     board.keydown(fn);
     expect(keys()).toEqual([]);
     expect(fn.prevented).toBe(true);
+  });
+});
+
+describe('Keyboard and when each key happened', () => {
+  it('sends a key with the time of its event', () => {
+    const { board, timed } = keyboard('windows');
+    board.keydown(key('ShiftLeft', { shift: true, time: 100 }));
+    board.keydown(key('KeyA', { shift: true, time: 150.5 }));
+    board.keyup(key('KeyA', { shift: true, time: 230 }));
+    board.keyup(key('ShiftLeft', { time: 260 }));
+    expect(timed()).toEqual(['+42@100', '+30@150.5', '-30@230', '-42@260']);
+  });
+
+  it('gives a modifier that a key’s event pressed or let go of the time of that event', () => {
+    const kept = keyboard('macos', true);
+    kept.board.keydown(key('Enter', { shift: true, time: 10 }));
+    kept.board.keyup(key('Enter', { time: 90 }));
+    expect(kept.timed()).toEqual(['+42@10', '+28@10', '-28@90', '-42@90']);
+
+    const option = keyboard('macos', false, 'chrome');
+    option.board.keydown(key('AltLeft', { alt: true, time: 10 }));
+    option.board.keydown(key('ArrowLeft', { alt: true, time: 50 }));
+    option.board.keyup(key('ArrowLeft', { alt: true, time: 130 }));
+    option.board.keydown(key('ArrowUp', { alt: true, time: 200 }));
+    option.board.keyup(key('AltLeft', { time: 240 }));
+    expect(option.timed()).toEqual([
+      ...['+29@50', '+105@50', '-105@130', '-29@130'],
+      ...['+56@200', '+103@200', '-56@240'],
+    ]);
+  });
+
+  it('has no time for what it types or lets go of by itself', () => {
+    const paste = keyboard('macos');
+    paste.board.keydown(key('ShiftLeft', { shift: true, time: 1 }));
+    paste.board.keydown(key('MetaLeft', { shift: true, meta: true, time: 2 }));
+    paste.board.keydown(key('KeyV', { shift: true, meta: true, time: 3 }));
+    expect(paste.timed()).toEqual(['+42@1', '+29@2', '-42@?', '-29@?', '+42@?', '+29@?']);
+
+    const back = keyboard('macos', false, 'chrome');
+    back.board.keydown(key('MetaLeft', { meta: true, time: 1 }));
+    back.board.keydown(key('BracketLeft', { meta: true, time: 2 }));
+    expect(back.timed()).toEqual([
+      '+29@1',
+      ...['-29@?', '+56@?', '+105@?', '-105@?', '-56@?', '+29@?'],
+    ]);
+
+    const other = keyboard('windows');
+    other.board.keydown(key('KeyA', { capsLock: true, time: 5 }));
+    other.board.releaseAll();
+    expect(other.timed()).toEqual(['+58@?', '-58@?', '+30@5', '-30@?']);
+  });
+});
+
+describe('Keyboard with ⌘ held on a Mac', () => {
+  /** A Mac whose app is told when a key is let go while ⌘ is down, as one already was. */
+  function told(app: DesktopApp = 'claude') {
+    const mac = keyboard('macos', false, app);
+    mac.board.keyup(key('KeyA', { meta: true }));
+    expect(mac.keys()).toEqual([]);
+    return mac;
+  }
+
+  it('holds a key until its own keyup', () => {
+    vi.useFakeTimers();
+    const { board, timed } = keyboard('macos');
+    board.keydown(key('MetaLeft', { meta: true, time: 1000 }));
+    board.keydown(key('KeyC', { meta: true, time: 1060 }));
+    board.keyup(key('KeyC', { meta: true, time: 1145 }));
+    board.keyup(key('MetaLeft', { time: 1190 }));
+    vi.runAllTimers();
+    expect(timed()).toEqual(['+29@1000', '+46@1060', '-46@1145', '-29@1190']);
+  });
+
+  it('lets go of a key without a keyup before ⌘, with ⌘’s', () => {
+    vi.useFakeTimers();
+    const { board, timed } = keyboard('macos');
+    board.keydown(key('MetaLeft', { meta: true, time: 1000 }));
+    board.keydown(key('KeyC', { meta: true, time: 1060 }));
+    board.keyup(key('MetaLeft', { time: 1190 }));
+    // Its own comes after ⌘’s: too late for Linux to hear.
+    board.keyup(key('KeyC', { time: 1200 }));
+    vi.runAllTimers();
+    expect(timed()).toEqual(['+29@1000', '+46@1060', '-46@1190', '-29@1190']);
+  });
+
+  it('lets go of a key without a keyup before whatever the next key does', () => {
+    vi.useFakeTimers();
+    const next: [string, Keys, string[]][] = [
+      ['KeyC', {}, ['+46']],
+      ['KeyV', {}, ['paste']],
+      ['ShiftLeft', { shift: true }, ['+42']],
+      ['KeyM', {}, ['minimize']],
+      ['BracketLeft', {}, ['-29', '+56', '+105', '-105', '-56', '+29']],
+      ['KeyH', {}, []],
+    ];
+    for (const [code, flags, expected] of next) {
+      const { board, keys, timed } = keyboard('macos', false, 'chrome');
+      board.keydown(key('MetaLeft', { meta: true }));
+      board.keydown(key('KeyC', { meta: true, time: 60 }));
+      board.keydown(key(code, { ...flags, meta: true, time: 200 }));
+      expect(keys(), code).toEqual(['+29', '+46', '-46', ...expected]);
+      expect(timed()[2], code).toBe('-46@200');
+    }
+  });
+
+  it('lets go of a key without a keyup before Linux repeats it, and taps the Mac’s repeats', () => {
+    vi.useFakeTimers();
+    const { board, keys } = keyboard('macos');
+    const repeat = () => board.keydown(key('KeyZ', { meta: true, repeat: true }));
+    board.keydown(key('MetaLeft', { meta: true }));
+    board.keydown(key('KeyZ', { meta: true }));
+    vi.advanceTimersByTime(399);
+    repeat();
+    expect(keys()).toEqual(['+29', '+44']);
+    vi.advanceTimersByTime(1);
+    expect(keys()).toEqual(['+29', '+44', '-44']);
+    repeat();
+    repeat();
+    board.keyup(key('MetaLeft'));
+    vi.runAllTimers();
+    expect(keys()).toEqual(['+29', '+44', '-44', '+44', '-44', '+44', '-44', '-29']);
+  });
+
+  it('waits for every keyup once one came, however long, and leaves repeats to Linux', () => {
+    vi.useFakeTimers();
+    const { board, keys } = told();
+    board.keydown(key('MetaLeft', { meta: true }));
+    board.keydown(key('KeyZ', { meta: true }));
+    vi.advanceTimersByTime(5000);
+    board.keydown(key('KeyZ', { meta: true, repeat: true }));
+    board.keydown(key('KeyX', { meta: true }));
+    expect(keys()).toEqual(['+29', '+44', '+45']);
+    board.keyup(key('KeyZ', { meta: true }));
+    board.keyup(key('MetaLeft'));
+    board.keyup(key('KeyX'));
+    expect(keys()).toEqual(['+29', '+44', '+45', '-44', '-29', '-45']);
+  });
+
+  it('stops counting down for a key when the keyup of another shows they come', () => {
+    vi.useFakeTimers();
+    const { board, keys } = keyboard('macos');
+    board.keydown(key('MetaLeft', { meta: true }));
+    board.keydown(key('KeyZ', { meta: true }));
+    board.keyup(key('KeyA', { meta: true }));
+    vi.advanceTimersByTime(1000);
+    expect(keys()).toEqual(['+29', '+44']);
+    board.keyup(key('KeyZ', { meta: true }));
+    expect(keys()).toEqual(['+29', '+44', '-44']);
+  });
+
+  it('keeps a key that was down before ⌘ until its keyup once one came', () => {
+    const { board, keys } = told();
+    board.keydown(key('KeyS'));
+    board.keydown(key('MetaLeft', { meta: true }));
+    board.keyup(key('KeyS', { meta: true }));
+    expect(keys()).toEqual(['+31', '+29', '-31']);
+  });
+
+  it('lets go of everything with the window’s focus, and of nothing later', () => {
+    vi.useFakeTimers();
+    for (const { board, keys } of [keyboard('macos'), told()]) {
+      board.keydown(key('MetaLeft', { meta: true }));
+      board.keydown(key('KeyN', { meta: true }));
+      board.releaseAll();
+      expect(keys().slice(0, 2)).toEqual(['+29', '+49']);
+      expect(keys().slice(2).sort()).toEqual(['-29', '-49']);
+      board.keyup(key('KeyN', { meta: true }));
+      board.keyup(key('MetaLeft'));
+      vi.runAllTimers();
+      expect(keys()).toHaveLength(4);
+    }
+  });
+
+  it('never presses a key again after a paste or a step back while it is down', () => {
+    const { board, keys } = told('chrome');
+    board.keydown(key('MetaLeft', { meta: true }));
+    board.keydown(key('KeyX', { meta: true }));
+    board.keydown(key('KeyV', { meta: true }));
+    board.keydown(key('BracketLeft', { meta: true }));
+    board.keyup(key('KeyX', { meta: true }));
+    expect(keys()).toEqual([
+      ...['+29', '+45', 'paste'],
+      ...['-29', '+56', '+105', '-105', '-56', '+29'],
+      '-45',
+    ]);
+  });
+
+  it('leaves nothing down in Linux, and presses nothing twice, whatever the person does', () => {
+    vi.useFakeTimers();
+    const flags = { MetaLeft: 'meta', ControlLeft: 'ctrl', AltLeft: 'alt', ShiftLeft: 'shift' };
+    const codes = [...Object.keys(flags), 'KeyC', 'KeyV', 'KeyT', 'ArrowLeft', 'BracketLeft'];
+    let seed = 7;
+    const pick = (count: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % count;
+    };
+    for (let round = 0; round < 400; round++) {
+      const { board, sent } = keyboard('macos', false, 'chrome');
+      const isTold = round % 2 === 0;
+      const down = new Set<string>();
+      const event = (code: string) => {
+        const held = Object.entries(flags).map(([name, flag]) => [flag, down.has(name)]);
+        return key(code, Object.fromEntries(held));
+      };
+      const toggle = (code: string) => {
+        if (!down.delete(code)) {
+          down.add(code);
+          board.keydown(event(code));
+        } else if (isTold || !down.has('MetaLeft') || code in flags) {
+          board.keyup(event(code));
+        }
+      };
+      for (let step = 0; step < 30; step++) {
+        toggle(codes[pick(codes.length)] ?? 'KeyC');
+        vi.advanceTimersByTime(pick(200));
+      }
+      for (const code of [...down]) toggle(code);
+      vi.runAllTimers();
+      const linux = new Set<number>();
+      for (const entry of sent) {
+        if (typeof entry === 'string' || entry.type !== 'key') continue;
+        expect(linux.has(entry.code), `round ${round}`).toBe(!entry.pressed);
+        if (entry.pressed) linux.add(entry.code);
+        else linux.delete(entry.code);
+      }
+      expect([...linux], `round ${round}`).toEqual([]);
+    }
   });
 });
 
@@ -404,7 +665,7 @@ describe('Keyboard with an input method that takes modifiers (issue #2)', () => 
     expect(hide.prevented).toBe(false);
   });
 
-  it('presses ⌘ as Ctrl before a key that has it, and taps the key as with ⌘ held', () => {
+  it('presses ⌘ as Ctrl before a key that has it, and holds the key as with ⌘ held', () => {
     const { board, keys } = keyboard('macos', true);
     board.keydown(key('KeyA'));
     board.keydown(key('KeyZ', { meta: true }));
@@ -504,8 +765,10 @@ describe('Keyboard in a Chrome window', () => {
     const { board, keys } = chrome();
     command(board);
     board.keydown(key('KeyW', { meta: true }));
+    board.keyup(key('KeyW', { meta: true }));
     board.keydown(key('ShiftLeft', { meta: true, shift: true }));
     board.keydown(key('KeyW', { meta: true, shift: true }));
+    board.keyup(key('KeyW', { meta: true, shift: true }));
     expect(keys()).toEqual(['+29', '+17', '-17', '+42', '+17', '-17']);
   });
 
@@ -615,6 +878,7 @@ describe('Keyboard in a Chrome window', () => {
     const { board, keys } = keyboard('macos');
     command(board);
     board.keydown(key('BracketLeft', { meta: true }));
+    board.keyup(key('BracketLeft', { meta: true }));
     expect(keys()).toEqual(['+29', '+26', '-26']);
   });
 });
@@ -685,7 +949,7 @@ describe('Keyboard in a Chrome window on Windows', () => {
     board.keyup(key('AltLeft'));
     board.keydown(key('ControlLeft', { ctrl: true }));
     board.keydown(key('KeyV', { ctrl: true }));
-    expect(keys()).toEqual(['+56', 'close', '-56', '+29', '-29', 'paste', '+29']);
+    expect(keys()).toEqual(['+56', 'close', '-56', '+29', 'paste']);
   });
 
   it('leaves a dialog of the page its keys, Ctrl+W and Alt+arrows among them', () => {

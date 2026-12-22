@@ -7,7 +7,7 @@ import type { ChatImage, ChatItem, ImageType } from '@/gen/proto';
 import { toApiError } from '@/ipc/errors';
 import { imageExtension, type NamedFile, type PendingImage } from '../composerFiles';
 import { imageUrl } from '../kit/imageBlobs';
-import { linkOf } from './daemonLink';
+import { type DaemonLink, linkOf } from './daemonLink';
 import { type DaemonChatState, keepText, withView } from './daemonState';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
 import { noteSentImage } from './viewState';
@@ -208,21 +208,40 @@ export async function pendingImageOf(
 
 /** Pictures of messages from elsewhere that came without a thumbnail: their originals show. */
 function fillImages(tabId: string, state: DaemonChatState): void {
+  const link = linkOf(tabId);
+  if (!link) return;
+  const asked = requested.get(link) ?? new Set<string>();
+  requested.set(link, asked);
   for (const { item } of state.viewer.entries) {
     if (item.body.kind !== 'user') continue;
     for (const image of item.body.images) {
-      if (image.thumbnail || state.view.sentImages[image.id] || requested.has(image.id)) continue;
-      fetchOriginal(tabId, image);
+      if (image.thumbnail || state.view.sentImages[image.id] || asked.has(image.id)) continue;
+      // One the app does not take (its kind, its size) never comes.
+      if (image.mediaType === 'unknown') continue;
+      asked.add(image.id);
+      fetchOriginal(link, image, asked);
     }
   }
 }
 
-const requested = new Set<string>();
+/** The originals each tab asked for: a conversation opened again has a link, and asks, of its own. */
+const requested = new WeakMap<DaemonLink, Set<string>>();
+/** Waits before an original that did not come is asked for again (an account still starting). */
+const IMAGE_RETRY_MS: readonly number[] = [2_000, 10_000, 60_000];
 
-function fetchOriginal(tabId: string, image: ChatImage): void {
-  requested.add(image.id);
+function fetchOriginal(link: DaemonLink, image: ChatImage, asked: Set<string>, tries = 0): void {
+  const { tabId } = link;
+  if (linkOf(tabId) !== link) return;
   void fetchImage(tabId, image.id).then((file) => {
-    if (!file) return;
+    // The tab let go meanwhile: nothing would release a preview made now.
+    if (linkOf(tabId) !== link) return;
+    if (!file) {
+      const wait = IMAGE_RETRY_MS[tries];
+      // From here on the next event may ask anew.
+      if (wait === undefined) asked.delete(image.id);
+      else setTimeout(() => fetchOriginal(link, image, asked, tries + 1), wait);
+      return;
+    }
     const ext = imageExtension(file.type) ?? 'png';
     const shown = { preview: imageUrl(file), file, ext };
     changeDaemonChat(tabId, (now) => withView(now, (view) => noteSentImage(view, image.id, shown)));

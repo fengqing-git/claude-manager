@@ -4,8 +4,6 @@
 //! and those whose uuid or call id is not the first of its kind or not plain, are named by
 //! where their record starts. `order` is that place too, so items sort as the file has them.
 
-use std::fs::File;
-
 use cm_chat_proto::limits::{
     self, MAX_ASSISTANT_BYTES, MAX_ASSISTANT_ITEM_BYTES, MAX_THINKING_BYTES,
     MAX_THINKING_ITEM_BYTES, MAX_USER_ITEM_BYTES,
@@ -17,6 +15,7 @@ use serde_json::Value;
 use super::error::HistoryError;
 use super::image::{MAX_IMAGE_INDEX, chat_image};
 use super::index::Index;
+use super::lines::Bytes;
 use super::record::{self, AGENT_TOOLS, Draft, MAX_NAME_CHARS, Notification, drafts, notification};
 use super::strings::{clean, is_plain_name};
 use super::tool::{self, Joined};
@@ -43,7 +42,7 @@ pub(crate) struct Built {
 /// Reads records of one transcript for their items.
 pub(crate) struct Reader<'a> {
     pub(crate) index: &'a Index,
-    pub(crate) file: &'a mut File,
+    pub(crate) file: &'a mut dyn Bytes,
     /// For records before any that said when it was written.
     pub(crate) fallback_at: Timestamp,
     /// Bytes of records read so far.

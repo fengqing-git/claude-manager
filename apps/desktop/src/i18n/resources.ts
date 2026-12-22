@@ -15,6 +15,7 @@ import enDesktopApp from './locales/en/desktopApp.json';
 import enDesktopPicker from './locales/en/desktopPicker.json';
 import enDeveloper from './locales/en/developer.json';
 import enDevTools from './locales/en/devTools.json';
+import enDisks from './locales/en/disks.json';
 import enEngines from './locales/en/engines.json';
 import enFeedback from './locales/en/feedback.json';
 import enFolders from './locales/en/folders.json';
@@ -55,6 +56,7 @@ import jaDesktopApp from './locales/ja/desktopApp.json';
 import jaDesktopPicker from './locales/ja/desktopPicker.json';
 import jaDeveloper from './locales/ja/developer.json';
 import jaDevTools from './locales/ja/devTools.json';
+import jaDisks from './locales/ja/disks.json';
 import jaEngines from './locales/ja/engines.json';
 import jaFeedback from './locales/ja/feedback.json';
 import jaFolders from './locales/ja/folders.json';
@@ -95,6 +97,7 @@ import zhCNDesktopApp from './locales/zh-CN/desktopApp.json';
 import zhCNDesktopPicker from './locales/zh-CN/desktopPicker.json';
 import zhCNDeveloper from './locales/zh-CN/developer.json';
 import zhCNDevTools from './locales/zh-CN/devTools.json';
+import zhCNDisks from './locales/zh-CN/disks.json';
 import zhCNEngines from './locales/zh-CN/engines.json';
 import zhCNFeedback from './locales/zh-CN/feedback.json';
 import zhCNFolders from './locales/zh-CN/folders.json';
@@ -135,6 +138,7 @@ import zhTWDesktopApp from './locales/zh-TW/desktopApp.json';
 import zhTWDesktopPicker from './locales/zh-TW/desktopPicker.json';
 import zhTWDeveloper from './locales/zh-TW/developer.json';
 import zhTWDevTools from './locales/zh-TW/devTools.json';
+import zhTWDisks from './locales/zh-TW/disks.json';
 import zhTWEngines from './locales/zh-TW/engines.json';
 import zhTWFeedback from './locales/zh-TW/feedback.json';
 import zhTWFolders from './locales/zh-TW/folders.json';
@@ -200,6 +204,7 @@ const zhTW = {
   ...zhTWStoreCommunity,
   ...zhTWDeveloper,
   ...zhTWDevTools,
+  ...zhTWDisks,
   ...zhTWVoice,
   ...zhTWCrossAccount,
 };
@@ -243,6 +248,7 @@ const zhCN: typeof zhTW = {
   ...zhCNStoreCommunity,
   ...zhCNDeveloper,
   ...zhCNDevTools,
+  ...zhCNDisks,
   ...zhCNVoice,
   ...zhCNCrossAccount,
 };
@@ -286,6 +292,7 @@ const ja: typeof zhTW = {
   ...jaStoreCommunity,
   ...jaDeveloper,
   ...jaDevTools,
+  ...jaDisks,
   ...jaVoice,
   ...jaCrossAccount,
 };
@@ -329,6 +336,7 @@ const en: typeof zhTW = {
   ...enStoreCommunity,
   ...enDeveloper,
   ...enDevTools,
+  ...enDisks,
   ...enVoice,
   ...enCrossAccount,
 };

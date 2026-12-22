@@ -82,7 +82,11 @@ names! {
         Daemon = "daemon",
         DataDir = "data_dir",
         DiskSpace = "disk_space",
+        /// One for each place accounts' disks are in outside the data folder (`params.path`).
+        DiskLocation = "disk_location",
         Filevault = "filevault",
+        /// One for each such place, on the Mac only (`params.path`).
+        DiskLocationEncryption = "disk_location_encryption",
         Virtualization = "virtualization",
         VmHelper = "vm_helper",
         Shortcuts = "shortcuts",
@@ -127,6 +131,8 @@ names! {
         Shadowed = "shadowed",
         NotOnPath = "not_on_path",
         Denied = "denied",
+        /// Files of deleted accounts wait there for the place to come back (`params.accounts`).
+        Leftover = "leftover",
         Failed = "failed",
         NoAnswer = "no_answer",
     }
@@ -140,7 +146,16 @@ impl CheckId {
             Self::Daemon => &[O::Ok, O::Unreachable, O::VersionDiffers],
             Self::DataDir => &[O::Ok, O::Insecure, O::WrongOwner, O::Unreadable],
             Self::DiskSpace => &[O::Ok, O::Low, O::Critical, O::Unknown],
-            Self::Filevault => &[O::Ok, O::Off, O::Unknown],
+            Self::DiskLocation => &[
+                O::Ok,
+                O::Low,
+                O::Critical,
+                O::Missing,
+                O::Denied,
+                O::Leftover,
+                O::Unknown,
+            ],
+            Self::Filevault | Self::DiskLocationEncryption => &[O::Ok, O::Off, O::Unknown],
             Self::Virtualization => &[O::Ok, O::Unavailable, O::Unknown],
             Self::VmHelper => &[
                 O::Ok,

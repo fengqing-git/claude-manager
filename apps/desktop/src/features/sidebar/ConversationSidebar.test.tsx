@@ -10,6 +10,7 @@ import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { useSidebarStore } from './sidebarStore';
+import { forgetGivenOrders } from './useProjectOrder';
 
 vi.mock('@/features/terminal/TabContent', () => ({
   TabContent: () => <div data-testid="content" />,
@@ -51,6 +52,7 @@ afterEach(() => {
   useChatStore.setState({ chats: {} });
   useTerminalStore.getState().closeAll();
   toastQueue.clear();
+  forgetGivenOrders();
 });
 
 describe('the conversation sidebar', () => {
@@ -230,6 +232,26 @@ describe('the conversation sidebar', () => {
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await waitFor(() => expect(projects().slice(0, 2)).toEqual([before[1], before[0]]));
     expect(await screen.findByText(/已將「app」移到第 2 個/)).toBeInTheDocument();
+    unmount();
+  });
+
+  it('goes by where a folder was put for the tab keys and the menu, one only a tab knows of too', async () => {
+    const store = useTerminalStore.getState();
+    const shell = store.openTab(1, 'shell', '/Users/me/Developer/fresh');
+    const speed = store.openTab(1, 'claude', APP, { chat: true, resume: SPEED });
+    const { user, unmount } = render();
+    const tree = await list();
+    await within(tree).findByRole('row', { name: /^app，Developer，/ });
+    const fresh = () => within(tree).getByRole('row', { name: /^fresh，/ });
+    const order = () => useTerminalStore.getState().order[1];
+    expect(order()).toEqual([shell, speed]);
+    fresh().focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await waitFor(() => expect(order()).toEqual([speed, shell]));
+    fresh().focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    const up = await screen.findByRole('menuitem', { name: /^上移/ });
+    expect(up).not.toHaveAttribute('aria-disabled', 'true');
     unmount();
   });
 

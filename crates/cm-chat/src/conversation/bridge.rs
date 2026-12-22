@@ -132,6 +132,8 @@ impl Conversation {
             return;
         }
         self.phase = Phase::Waiting;
+        // Written under its id already, though nothing kept said so.
+        self.has_past |= ready.claimed;
         let desktop = self.desktop_mut();
         desktop.cli = ready.cli.clone();
         desktop.org.marketplace = ready.marketplace;
@@ -165,6 +167,7 @@ impl Conversation {
             self.controls.picked_model = self.launched_model.clone();
         }
         self.has_hello = true;
+        self.await_first_mode();
         let desktop = self.desktop_mut();
         desktop.cli = Some(hello.cli);
         desktop.org.plugin_version = hello.plugin;

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONVERSATION_LIST_ATTRIBUTE, isBrowsingConversations } from './listFocus';
+import {
+  CONVERSATION_FIELD_ATTRIBUTE,
+  CONVERSATION_LIST_ATTRIBUTE,
+  isBrowsingConversations,
+} from './listFocus';
 
 function list(): { row: HTMLElement; outside: HTMLElement } {
   document.body.innerHTML = `
@@ -33,6 +37,18 @@ describe('moving through the conversation list', () => {
     const { outside } = list();
     outside.setAttribute('data-focus-visible', 'true');
     outside.focus();
+    expect(isBrowsingConversations()).toBe(false);
+  });
+});
+
+describe('typing in one of the list’s own fields', () => {
+  it('counts for as long as the field has the keyboard, wherever it lies', () => {
+    const { outside } = list();
+    outside.setAttribute(CONVERSATION_FIELD_ATTRIBUTE, '');
+    expect(isBrowsingConversations()).toBe(false);
+    outside.focus();
+    expect(isBrowsingConversations()).toBe(true);
+    outside.blur();
     expect(isBrowsingConversations()).toBe(false);
   });
 });

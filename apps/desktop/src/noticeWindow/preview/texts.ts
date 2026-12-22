@@ -14,6 +14,8 @@ type Brief =
   | 'signIn'
   | 'quota'
   | 'files'
+  | 'byHand'
+  | 'notHere'
   | 'hidden';
 
 export interface SampleTexts {
@@ -30,6 +32,10 @@ export interface SampleTexts {
   pdf: string;
   keepButton: string;
   when: string;
+  /** As long as a member's question may get. */
+  longAsk: string;
+  /** What git said of a merge that cannot be taken in here. */
+  notHere: string;
   restore: string;
   done: string;
   plan: string;
@@ -59,6 +65,9 @@ const zhCN: SampleTexts = {
   pdf: '排版要多花一天',
   keepButton: '要不要保留旧的导出按钮？',
   when: '什么时候上线？',
+  longAsk:
+    '这次改动比原来想的大，先跟你说清楚再问。\n登录表单现在分成两步：先问邮箱，再收六位验证码。旧的密码登录还在，放在“其他方式”里。数据库多了一张表，用来记验证码什么时候过期，迁移大约要三分钟，这段时间不能登录。我在测试环境跑过两遍，新用户和老用户都能进去，只有一种情况没试：同一个邮箱在两台电脑上同时要验证码。\n另外，发信用的是现在的服务商，每天最多一万封，超过以后的验证码要等到第二天才会寄出去。按上个月的量，平时用不到三成，做活动的那几天可能会超过。\n要不要今晚就上线，还是等到周末人少的时候再切换？',
+  notHere: 'commit 4f1c2ab is not in main yet',
   restore: '把测试数据库恢复到昨天的备份，再重跑导入',
   done: '首页现在 0.8 秒打开，原来是 2.4 秒。\n图片改成了按需载入，字体只留用得到的两种。\n要不要把同样的做法用到列表页？',
   plan: '1. 把登录表单拆成两步，先问邮箱\n2. 加上六位验证码，十分钟内有效\n3. 旧的密码登录留在“其他方式”里',
@@ -78,6 +87,8 @@ const zhCN: SampleTexts = {
     signIn: '需要重新登录',
     quota: '5 小时额度已用完，20:30 恢复',
     files: '能打开的文件快用完了',
+    byHand: '已交给合并队列，结果要你来标记',
+    notHere: '队列已合并，这台电脑还接不上',
     hidden: '需要你',
   },
 };
@@ -100,6 +111,9 @@ const zhTW: SampleTexts = {
   pdf: '排版要多花一天',
   keepButton: '要不要保留舊的匯出按鈕？',
   when: '什麼時候上線？',
+  longAsk:
+    '這次改動比原來想的大，先跟你說清楚再問。\n登入表單現在分成兩步：先問信箱，再收六位驗證碼。舊的密碼登入還在，放在「其他方式」裡。資料庫多了一張表，用來記驗證碼什麼時候過期，遷移大約要三分鐘，這段時間不能登入。我在測試環境跑過兩遍，新使用者和舊使用者都能進去，只有一種情況沒試：同一個信箱在兩台電腦上同時要驗證碼。\n另外，寄信用的是現在的服務商，每天最多一萬封，超過以後的驗證碼要等到隔天才會寄出去。照上個月的量，平時用不到三成，辦活動的那幾天可能會超過。\n要不要今晚就上線，還是等到週末人少的時候再切換？',
+  notHere: 'commit 4f1c2ab is not in main yet',
   restore: '把測試資料庫還原到昨天的備份，再重跑匯入',
   done: '首頁現在 0.8 秒打開，原來是 2.4 秒。\n圖片改成了按需載入，字型只留用得到的兩種。\n要不要把同樣的做法用到列表頁？',
   plan: '1. 把登入表單拆成兩步，先問信箱\n2. 加上六位驗證碼，十分鐘內有效\n3. 舊的密碼登入留在「其他方式」裡',
@@ -119,6 +133,8 @@ const zhTW: SampleTexts = {
     signIn: '需要重新登入',
     quota: '5 小時額度已用完，20:30 恢復',
     files: '能開的檔案快用完了',
+    byHand: '已交給合併佇列，結果要你來標記',
+    notHere: '佇列已合併，這台電腦還接不上',
     hidden: '需要你',
   },
 };
@@ -145,6 +161,9 @@ const ja: SampleTexts = {
   pdf: 'レイアウトにもう 1 日かかります',
   keepButton: '以前の書き出しボタンは残しますか？',
   when: 'いつ公開しますか？',
+  longAsk:
+    '今回の変更は当初の想定より大きいため、先に説明してからお聞きします。\nログインは 2 段階になりました。まずメールアドレスを尋ね、届いた 6 桁のコードを入力します。以前のパスワードは「ほかの方法」に残しています。コードの有効期限を記録する表を 1 つ追加したので、移行に約 3 分かかり、その間はログインできません。テスト環境で 2 回試し、新規の方も既存の方も入れました。同じアドレスで 2 台から同時にコードを求める場合だけは試していません。\nまた、メールの送信は 1 日 1 万通までです。超えた分は翌日に届きます。先月の量なら普段は 3 割に届きませんが、キャンペーン中は超えるかもしれません。\n今夜公開しますか、それとも人の少ない週末まで待ちますか？',
+  notHere: 'commit 4f1c2ab is not in main yet',
   restore: 'テスト用データベースを昨日のバックアップに戻し、インポートをやり直します',
   done: 'トップページは 0.8 秒で開くようになりました（以前は 2.4 秒）。\n画像は必要なときに読み込み、フォントは使う 2 種類だけにしました。\n一覧ページにも同じ方法を使いますか？',
   plan: '1. ログインを 2 段階に分け、先にメールを尋ねる\n2. 6 桁の認証コードを追加（有効期限 10 分）\n3. 以前のパスワードは「ほかの方法」に残す',
@@ -164,6 +183,8 @@ const ja: SampleTexts = {
     signIn: '再サインインが必要です',
     quota: '5 時間の利用枠を使い切りました',
     files: '開けるファイル数が残りわずかです',
+    byHand: 'マージキューに提出済み、結果の記録待ちです',
+    notHere: 'キューではマージ済み、ここには取り込めません',
     hidden: 'あなたを待っています',
   },
 };
@@ -190,6 +211,9 @@ const en: SampleTexts = {
   pdf: 'The layout takes another day',
   keepButton: 'Keep the old export button?',
   when: 'When should it go live?',
+  longAsk:
+    'This grew larger than we first thought, so here is what changed before I ask.\nSigning in now takes two steps: first the email address, then a six-digit code. The old password is still there, under “Other ways”. The database has one more table, for when each code runs out; moving to it takes about three minutes, and nobody can sign in meanwhile. I ran it twice on the test server, and both new and existing people got in. One case is untested: the same address asking for a code on two computers at once.\nMail goes out through the service we use today, ten thousand a day at most, and codes past that arrive the next day. Last month we used less than a third of it, but a campaign could go over.\nShould it go live tonight, or wait for the weekend, when fewer people are around?',
+  notHere: 'commit 4f1c2ab is not in main yet',
   restore: 'Restores the test database to yesterday’s backup, then runs the import again',
   done: 'The home page opens in 0.8 seconds, down from 2.4.\nPictures load when they are needed, and only two fonts are left.\nDo the same for the list page?',
   plan: '1. Split sign-in in two steps, email first\n2. Add a six-digit code, good for ten minutes\n3. Keep the old password under “Other ways”',
@@ -209,6 +233,8 @@ const en: SampleTexts = {
     signIn: 'needs to sign in again',
     quota: '5-hour limit reached',
     files: 'is almost out of open files',
+    byHand: 'is in the merge queue: mark how it goes',
+    notHere: 'was merged in the queue, but not taken in here yet',
     hidden: 'needs you',
   },
 };

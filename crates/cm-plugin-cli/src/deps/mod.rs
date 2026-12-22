@@ -1,7 +1,7 @@
 //! Where a plugin's dependencies come from: crates.io and registry.npmjs.org only, by the
 //! lockfile, or a path inside the plugin's folder. With `--sdk`, the SDK's own packages may also
 //! come from a path into the SDK (see `sdk`). Settings the build never reads are said to be
-//! ignored, so that nobody relies on them.
+//! ignored, so that nobody relies on them, or refused where the store refuses them.
 
 pub mod cargo;
 pub mod npm;
@@ -15,6 +15,9 @@ use crate::folder::{self, Listing};
 use crate::manifest::{Language, Manifest};
 use crate::report::{Finding, Severity};
 use crate::sdk::Sdk;
+
+/// The files rustup reads a toolchain from; the second is the older name.
+const TOOLCHAIN_FILES: [&str; 2] = ["rust-toolchain.toml", "rust-toolchain"];
 
 /// A dependency on one of the SDK's packages by a path into the SDK.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +51,7 @@ pub struct Input<'a> {
 
 pub fn check(input: &Input<'_>) -> Deps {
     let mut deps = Deps::default();
-    ignored_settings(input.listing, &mut deps.findings);
+    unread_settings(input.listing, &mut deps.findings);
     match input.manifest.language {
         Language::Rust => cargo::check(input, &mut deps),
         Language::TypeScript => npm::check(input, &mut deps),
@@ -56,8 +59,10 @@ pub fn check(input: &Input<'_>) -> Deps {
     deps
 }
 
-/// Settings of other tools that a plugin's folder may hold and that are never read.
-fn ignored_settings(listing: &Listing, findings: &mut Vec<Finding>) {
+/// Settings of other tools that a plugin's folder may hold and that are never read. Hidden ones
+/// are no part of a source, so they are only said to be ignored; a toolchain file is, and the
+/// store refuses a plugin that has one in any of its folders.
+fn unread_settings(listing: &Listing, findings: &mut Vec<Finding>) {
     for hidden in &listing.hidden {
         let name = hidden.rsplit('/').next().unwrap_or(hidden);
         let code = match name {
@@ -69,9 +74,9 @@ fn ignored_settings(listing: &Listing, findings: &mut Vec<Finding>) {
     }
     for file in &listing.files {
         let name = file.path.rsplit('/').next().unwrap_or(&file.path);
-        if matches!(name, "rust-toolchain.toml" | "rust-toolchain") {
+        if TOOLCHAIN_FILES.contains(&name) {
             findings.push(
-                Finding::new("rust_toolchain_ignored", Severity::Ignored)
+                Finding::error("rust_toolchain_file")
                     .file(file.path.clone())
                     .arg("rust", crate::toolchain::RUST),
             );

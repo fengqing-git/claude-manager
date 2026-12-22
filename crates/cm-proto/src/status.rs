@@ -4,6 +4,8 @@ use cm_model::{InstanceId, SessionId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::disk_location::DiskMissing;
+use crate::disk_move::{DiskMoveStage, OldDisk};
 use crate::error::ApiError;
 use crate::handshake::ClientKind;
 use crate::proxy::ProxyHealth;
@@ -21,6 +23,16 @@ pub enum InstanceState {
     /// The last start failed; the account can be started again.
     Failed {
         error: ApiError,
+    },
+    /// Its Linux disk is on its way to another place, or waits for its turn; the account can't
+    /// start meanwhile (`disk_move_in_progress`). It stays in this state while it starts once
+    /// to check (`confirming`).
+    Moving {
+        /// The place it goes to.
+        to: String,
+        stage: DiskMoveStage,
+        /// Every stage this move goes through, in order.
+        stages: Vec<DiskMoveStage>,
     },
     Deleting,
 }
@@ -115,6 +127,16 @@ pub struct InstanceStatus {
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub copy_blocked: bool,
+    /// The place of the account's Linux disk can't be reached, so the account can't start
+    /// (`disk_missing`). Gone by itself once the place is back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub disk_missing: Option<DiskMissing>,
+    /// What the last move of its disk left where the disk was, until the account has started
+    /// from where it is now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub old_disk: Option<OldDisk>,
     /// Claude Code in Linux as this start left it; only while Linux runs, from the time it was
     /// checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -189,6 +211,8 @@ impl InstanceStatus {
             renewal: None,
             copy_restricted: false,
             copy_blocked: false,
+            disk_missing: None,
+            old_disk: None,
             claude_code: None,
             engines: None,
         }
@@ -311,7 +335,9 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::disk_location::DiskMissingCause;
     use crate::error::ErrorCode;
+    use crate::view::OsError;
 
     #[test]
     fn monitored_appears_only_while_true() {
@@ -400,6 +426,63 @@ mod tests {
         );
         let back: InstanceStatus = serde_json::from_value(quiet).unwrap();
         assert!(!back.copy_restricted && !back.copy_blocked);
+    }
+
+    #[test]
+    fn a_missing_or_left_over_disk_appears_only_when_there_is_one() {
+        let mut status = InstanceStatus::stopped(Timestamp::UNIX_EPOCH);
+        let quiet = serde_json::to_value(&status).unwrap();
+        assert!(quiet.get("diskMissing").is_none() && quiet.get("oldDisk").is_none());
+        status.disk_missing = Some(DiskMissing {
+            path: "/Volumes/T7/Claude Manager Linux".into(),
+            cause: DiskMissingCause::Refused,
+            since: "2026-12-23T09:41:00Z".parse().unwrap(),
+            os_error: Some(OsError {
+                code: "EPERM".into(),
+                message: "Operation not permitted (os error 1)".into(),
+            }),
+        });
+        status.old_disk = Some(OldDisk {
+            path: "/data".into(),
+            bytes: 25_125_558_681,
+            can_go_back: true,
+        });
+        let shown = serde_json::to_value(&status).unwrap();
+        assert_eq!(
+            shown["diskMissing"],
+            json!({"path": "/Volumes/T7/Claude Manager Linux", "cause": "refused",
+                "since": "2026-12-23T09:41:00Z",
+                "osError": {"code": "EPERM", "message": "Operation not permitted (os error 1)"}})
+        );
+        assert_eq!(
+            shown["oldDisk"],
+            json!({"path": "/data", "bytes": 25_125_558_681_u64, "canGoBack": true})
+        );
+        assert_eq!(
+            serde_json::from_value::<InstanceStatus>(shown).unwrap(),
+            status
+        );
+        let back: InstanceStatus = serde_json::from_value(quiet).unwrap();
+        assert!(back.disk_missing.is_none() && back.old_disk.is_none());
+    }
+
+    #[test]
+    fn a_moving_account_says_where_to_and_how_far() {
+        let moving = InstanceState::Moving {
+            to: r"D:\Claude Manager Linux".into(),
+            stage: DiskMoveStage::Copying,
+            stages: vec![DiskMoveStage::Copying, DiskMoveStage::RemovingOld],
+        };
+        let value = serde_json::to_value(&moving).unwrap();
+        assert_eq!(
+            value,
+            json!({"kind": "moving", "to": r"D:\Claude Manager Linux", "stage": "copying",
+                "stages": ["copying", "removingOld"]})
+        );
+        assert_eq!(
+            serde_json::from_value::<InstanceState>(value).unwrap(),
+            moving
+        );
     }
 
     #[test]

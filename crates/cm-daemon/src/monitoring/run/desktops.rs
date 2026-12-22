@@ -160,7 +160,10 @@ impl Monitor {
                     self.report(id, report);
                 }
             }
-            InstanceState::Starting { .. } | InstanceState::Stopping | InstanceState::Deleting => {}
+            InstanceState::Starting { .. }
+            | InstanceState::Stopping
+            | InstanceState::Moving { .. }
+            | InstanceState::Deleting => {}
         }
     }
 

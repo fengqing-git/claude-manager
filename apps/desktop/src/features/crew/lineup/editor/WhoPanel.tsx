@@ -115,7 +115,7 @@ export function WhoPanel({
   // Only an account leads, so a lead has no agents to choose from.
   const agents = member.isLead ? [] : (workers ?? []).filter((worker) => !isAccount(worker.worker));
   const current = workerKey(member.worker);
-  const pick = (key: string | undefined) => {
+  const pick = (key: string) => {
     const found = workers?.find((worker) => workerKey(worker.worker) === key);
     if (!found) return;
     if (key !== current) {
@@ -146,10 +146,11 @@ export function WhoPanel({
         className={styles.list}
         autoFocus
         selectionMode="single"
-        disallowEmptySelection
+        escapeKeyBehavior="none"
         selectedKeys={[current]}
+        // Nothing left is the chosen one picked again, which stays.
         onSelectionChange={(keys) => {
-          if (keys !== 'all') pick([...keys].map(String)[0]);
+          if (keys !== 'all') pick([...keys].map(String)[0] ?? current);
         }}
       >
         <ListBoxSection>

@@ -1,7 +1,7 @@
 //! What the conversation says: its events, its turns' ends, and its program ending by itself.
 
 use cm_proto::chat::{ChatControls, ChatEndReason, ChatEventBody, ChatRef, ItemBody, notice};
-use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionTo};
+use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionTo, ErrorCode};
 use jiff::Timestamp;
 use tokio::time::Instant;
 
@@ -316,13 +316,22 @@ impl Run<'_> {
             };
         }
         if self.went_live {
-            End::Exited {
+            return End::Exited {
                 detail: "Claude Code ended".into(),
-            }
-        } else {
-            End::CannotStart {
-                detail: "Claude Code did not start".into(),
-            }
+            };
+        }
+        // Nothing was started, so its terminal has no words of it.
+        let kept_back = self
+            .launched
+            .live
+            .host
+            .terminal_failure()
+            .filter(|error| error.code == ErrorCode::ConversationsNotMounted);
+        End::CannotStart {
+            detail: match kept_back {
+                Some(error) => error.message,
+                None => "Claude Code did not start".into(),
+            },
         }
     }
 

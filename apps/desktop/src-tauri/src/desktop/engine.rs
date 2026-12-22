@@ -34,6 +34,7 @@ use super::bucket::Bucket;
 use super::frame_stats::FrameStats;
 use super::frames::Frames;
 use super::gate::Intent;
+use super::sound::Wish;
 use super::surfaces::Surfaces;
 use super::violation::Violation;
 use crate::linked_window::trust;
@@ -118,6 +119,11 @@ pub(super) struct Engine {
     app: DesktopApp,
     decoder: Decoder,
     has_hello: bool,
+    /// Linux's sound is played here; not in a linked window, where it would leave the computer
+    /// of the account.
+    takes_sound: bool,
+    /// Linux's hello said that it sends sound.
+    linux_has_sound: bool,
     surfaces: Surfaces,
     toplevels: BTreeMap<WindowId, Toplevel>,
     new_surfaces: Bucket,
@@ -186,6 +192,8 @@ impl Engine {
             app,
             decoder: Decoder::new(),
             has_hello: false,
+            takes_sound: !trust::is_guarded(),
+            linux_has_sound: false,
             surfaces,
             toplevels: BTreeMap::new(),
             new_surfaces,
@@ -251,8 +259,22 @@ impl Engine {
             frames_in_flight: MAX_FRAMES_IN_FLIGHT,
             scale_120: screen.scale_120,
             work_area: Some(screen.work_area),
+            sound: self.takes_sound,
         });
         self.send_waiting_pages();
+    }
+
+    /// Whether both sides know sound, and it may be heard here.
+    pub(super) fn has_sound(&self) -> bool {
+        self.takes_sound && self.linux_has_sound
+    }
+
+    /// Tells Linux whether its sound is played here now, and how late it is heard. One from
+    /// before sound would not know the message.
+    pub(super) fn sound(&mut self, Wish { wanted, delay_ms }: Wish) {
+        if self.has_sound() {
+            self.guest(ToGuest::Sound { wanted, delay_ms });
+        }
     }
 
     /// This computer switched between light and dark; every window reports it, Linux hears
@@ -289,7 +311,11 @@ impl Engine {
     pub(super) fn receive_bytes(&mut self, bytes: &[u8], now: Instant) -> Result<(), Violation> {
         self.decoder.push(bytes);
         while let Some((message, payload)) = self.decoder.next::<ToHost>()? {
-            message.validate(payload.len())?;
+            match message.validate(payload.len()) {
+                // Broken sound is only no sound.
+                Err(_) if matches!(message, ToHost::Sound { .. }) => continue,
+                checked => checked?,
+            }
             self.receive(message, &payload, now)?;
         }
         self.tick(now);
@@ -389,6 +415,7 @@ impl Engine {
             self.guest(ToGuest::Key {
                 code,
                 pressed: false,
+                time: None,
             });
         }
         self.focused = None;

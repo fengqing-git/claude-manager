@@ -56,6 +56,16 @@ const NEVER_METHODS: &[&str] = &[
     "account.archive.inspect",
     "account.archive.import",
     "account.archive.cancel",
+    // Where accounts' Linux disks are, by paths on this computer.
+    "diskLocation.list",
+    "diskLocation.check",
+    "diskLocation.recheck",
+    "diskLocation.setDefault",
+    "diskLocation.relocate",
+    "instance.moveDisk",
+    "instance.moveDisk.cancel",
+    "instance.moveDisk.back",
+    "instance.moveDisk.removeOld",
     "feedback.prepare",
     "feedback.addImage",
     "feedback.removeImage",
@@ -121,6 +131,8 @@ const NEVER_PREFIXES: &[&str] = &[
     "update.",
     "backup.",
     "account.archive.",
+    "diskLocation.",
+    "instance.moveDisk",
     "feedback.",
     "remote.",
     "deskNotice.",
@@ -135,6 +147,9 @@ const NEVER_EVENTS: &[&str] = &[
     "engine.offer",
     "auth.changed",
     "remote.pairing",
+    "instance.moveDisk.progress",
+    "instance.moveDisk.ended",
+    "diskLocation.changed",
     "deskNotice.changed",
     "voice.partial",
     "voice.polishing",
@@ -180,6 +195,7 @@ const APP_ONLY_METHODS: &[&str] = &[
     "chat.ask",
     "chat.runningTasks",
     "chat.promptHistory",
+    "proxy.recheck",
 ];
 
 const APP_ONLY_EVENTS: &[&str] = &["chat.tasks"];

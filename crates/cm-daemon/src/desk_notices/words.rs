@@ -203,6 +203,10 @@ fn what(notice: &DeskNotice, language: Language) -> String {
             "wants to hand in, once you agree",
         ])
         .to_owned(),
+        DeskNoticeBody::Waits {
+            what: CrewInboxKind::HandIn,
+            text,
+        } => say(in_queue(text.is_some())).to_owned(),
         DeskNoticeBody::Waits { what, text } => {
             let is_shown = matches!(what, CrewInboxKind::Thread | CrewInboxKind::Rule);
             with(waits(*what), text.as_deref().filter(|_| is_shown))
@@ -345,6 +349,26 @@ fn reminded(reminder: DeskNoticeReminder, question: Option<&str>, language: Lang
             Language::Ja => format!("ターミナルで {minutes} 分待っています"),
             Language::En => format!("has waited {minutes} minutes in the terminal"),
         },
+    }
+}
+
+/// Of a task the project's merge queue has, once a person has to look. `is_merged`: the queue
+/// merged it, and it cannot be taken in here.
+fn in_queue(is_merged: bool) -> Words {
+    if is_merged {
+        [
+            "佇列已合併，這台電腦還接不上",
+            "队列已合并，这台电脑还接不上",
+            "キューではマージ済み、ここには取り込めません",
+            "was merged in the queue, but not taken in here yet",
+        ]
+    } else {
+        [
+            "已交給合併佇列，結果要你來標記",
+            "已交给合并队列，结果要你来标记",
+            "マージキューに提出済み、結果の記録待ちです",
+            "is in the merge queue: mark how it goes",
+        ]
     }
 }
 

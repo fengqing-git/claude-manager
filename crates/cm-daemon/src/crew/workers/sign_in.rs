@@ -174,6 +174,14 @@ impl State {
     }
 }
 
+/// A check sees it: once one passes, it is over.
+pub(in crate::crew) fn is_checked(problem: CrewProblem) -> bool {
+    matches!(
+        problem,
+        CrewProblem::ProgramMissing | CrewProblem::NeedsAuthorization
+    )
+}
+
 /// Only a person changes it.
 pub(in crate::crew) fn is_persons(problem: CrewProblem) -> bool {
     matches!(

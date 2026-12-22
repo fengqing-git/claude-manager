@@ -62,6 +62,7 @@ export function MainPanel({
         <Button
           className={styles.look}
           aria-label={t('crewLineup.editor.look')}
+          data-opens="look"
           onPress={() => onShow('look')}
         >
           <MemberAvatar project={project.id} member={member} size={44} />
@@ -84,6 +85,7 @@ export function MainPanel({
         <Button
           className={styles.whoRow}
           aria-label={t('crewLineup.editor.whoIs', { name: member.workerName })}
+          data-opens="who"
           onPress={() => onShow('who')}
         >
           <WorkerFace worker={reference} name={member.workerName} size={26} />
@@ -127,7 +129,7 @@ export function MainPanel({
       {/* A lead takes no tasks of its own. */}
       {!member.isLead && (
         <div className={styles.rows}>
-          <Button className={styles.linkRow} onPress={() => onShow('spec')}>
+          <Button className={styles.linkRow} data-opens="spec" onPress={() => onShow('spec')}>
             <span className={styles.rowLabel}>{t('crewPanels.spec.row')}</span>
             <span className={styles.rowValue}>{specSummary(t, member)}</span>
             <ChevronRight className={styles.chevron} aria-hidden="true" />

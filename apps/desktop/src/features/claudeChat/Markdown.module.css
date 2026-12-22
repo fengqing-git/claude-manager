@@ -56,13 +56,50 @@ ol.list {
 }
 
 /* A step that holds more than a line: its command, a nested list, a second paragraph. */
-.list > li > * + * {
+.list > li > :not(.taskMark) + * {
   margin-top: 6px;
 }
 
 /* Steps that hold blocks of their own need air between them to read as separate. */
-.list:has(> li > * + *) {
+.list:has(> li > :not(.taskMark) + *) {
   gap: 10px;
+}
+
+/* A task's box stands where the bullet would, or right after the number. */
+.list > .task {
+  position: relative;
+}
+
+ul.list > .task {
+  list-style: none;
+}
+
+ol.list > .task {
+  padding-left: 22px;
+}
+
+.taskMark {
+  position: absolute;
+  top: 3px;
+  left: -18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--cc-text-faint);
+  border-radius: 4px;
+}
+
+.taskMark[data-done] {
+  border-color: transparent;
+  background: var(--cc-text-muted);
+  color: var(--cc-bg-app);
+}
+
+ol.list > .task > .taskMark {
+  left: 2px;
 }
 
 ul.list ul.list {
@@ -178,4 +215,12 @@ ul.list ul.list {
 .table th {
   background: var(--cc-bg-inset);
   font-weight: 600;
+}
+
+.table [data-align="center"] {
+  text-align: center;
+}
+
+.table [data-align="right"] {
+  text-align: right;
 }

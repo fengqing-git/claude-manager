@@ -297,13 +297,18 @@ export function connectTerminal(
   entry.flow = flow;
 }
 
-/** Ends the current session (if any) and starts a fresh one in a cleared terminal. */
+/**
+ * Ends the current session (if any) and starts a fresh one in a cleared terminal. A tab put back
+ * that has shown none yet (it said why it ended instead) gets one here, out of sight; one closed
+ * meanwhile stays closed.
+ */
 export function reconnectTerminal(
   tabId: string,
   target: SessionTarget,
   program: TerminalProgram,
 ): void {
-  const entry = entries.get(tabId);
+  const isOpen = useTerminalStore.getState().tabs[tabId] !== undefined;
+  const entry = entries.get(tabId) ?? (isOpen ? create(tabId, OFFSTAGE_CONFIG) : null);
   if (!entry) return;
   const origin = document.activeElement;
   entry.cancelImagePaste();

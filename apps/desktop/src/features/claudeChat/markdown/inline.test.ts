@@ -139,10 +139,58 @@ describe('addresses in running text', () => {
     ]);
   });
 
+  it('ends an address at the Chinese or Japanese written right after it', () => {
+    expect(parseInline('打开http://localhost:3000/login就能看到')).toEqual([
+      text('打开'),
+      { kind: 'url', url: 'http://localhost:3000/login' },
+      text('就能看到'),
+    ]);
+    expect(parseInline('http://localhost:3000を開く')).toEqual([
+      { kind: 'url', url: 'http://localhost:3000' },
+      text('を開く'),
+    ]);
+    const encoded = 'https://x.example/wiki/%E4%B8%AD%E6%96%87?q=a#b';
+    expect(parseInline(`${encoded} 这里`)).toEqual([{ kind: 'url', url: encoded }, text(' 这里')]);
+    expect(parseInline('http://localhost:3000/就能看到')).toEqual([
+      { kind: 'url', url: 'http://localhost:3000/' },
+      text('就能看到'),
+    ]);
+  });
+
+  it('keeps the Chinese that names a page or is asked for in an address', () => {
+    for (const url of ['https://x.example/wiki/中文', 'https://x.example/s?q=中文&page=2']) {
+      expect(parseInline(`见 ${url}，第二节`)).toEqual([
+        text('见 '),
+        { kind: 'url', url },
+        text('，第二节'),
+      ]);
+    }
+  });
+
   it('keeps every backslash of a Windows path', () => {
     expect(parseInline('C:\\Users\\me\\.claude\\settings.json and \\\\server\\share')).toEqual([
       text('C:\\Users\\me\\.claude\\settings.json and \\\\server\\share'),
     ]);
+  });
+});
+
+describe('line breaks in a table’s cell', () => {
+  it('starts a new line at each way of writing one, but not inside code', () => {
+    const line: Inline = { kind: 'break' };
+    expect(parseInline('a<br>b<br/>c<BR />d `<br>`', true)).toEqual([
+      text('a'),
+      line,
+      text('b'),
+      line,
+      text('c'),
+      line,
+      text('d '),
+      code('<br>'),
+    ]);
+  });
+
+  it('stays text everywhere else', () => {
+    expect(parseInline('a<br>b')).toEqual([text('a<br>b')]);
   });
 });
 

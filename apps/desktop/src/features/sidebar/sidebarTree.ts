@@ -147,6 +147,22 @@ function wouldLoop(child: string, parent: string, parentOf: ReadonlyMap<string, 
   return false;
 }
 
+/** Whether the conversation came, at any remove, from the one whose row is `key`. */
+function isFrom(
+  conversation: ConversationNode,
+  key: string | undefined,
+  cameFrom: (session: string) => ConversationNode | undefined,
+): boolean {
+  const seen = new Set<string>();
+  let at: ConversationNode | undefined = conversation;
+  while (at?.session && !seen.has(at.session)) {
+    seen.add(at.session);
+    at = cameFrom(at.session);
+    if (at?.key === key && key !== undefined) return true;
+  }
+  return false;
+}
+
 /**
  * Sub-sessions in the order they were started, then the work under way, oldest first, then the
  * row that counts the rest.
@@ -220,14 +236,18 @@ export function buildSidebarTree(input: TreeInputs): SidebarTree {
     if (isHolder && session && node.kind === 'conversation') bySession.set(session, node);
   }
 
+  /** The conversation a session came from, where it is listed. */
+  const cameFrom = (session: string): ConversationNode | undefined =>
+    bySession.get(input.links.get(session) ?? bySession.get(session)?.indexed?.parent ?? '');
   const parentOf = new Map<string, string>();
   for (const node of byKey.values()) {
     if (isTaskRow(node)) continue;
     const fromTab = node.tab?.parent ? tabNode.get(node.tab.parent) : undefined;
-    const session = node.kind === 'conversation' ? node.session : null;
-    const indexedParent = node.kind === 'conversation' ? node.indexed?.parent : undefined;
-    const linked = session ? (input.links.get(session) ?? indexedParent) : undefined;
-    const parent = fromTab ?? (linked ? bySession.get(linked)?.key : undefined);
+    const source =
+      node.kind === 'conversation' && node.session ? cameFrom(node.session) : undefined;
+    // A tab moves up a level as the one it is under closes, whose own row is still there.
+    const isMovedUp = source !== undefined && isFrom(source, fromTab, cameFrom);
+    const parent = isMovedUp ? source.key : (fromTab ?? source?.key);
     if (parent && !wouldLoop(node.key, parent, parentOf)) parentOf.set(node.key, parent);
   }
 
@@ -350,6 +370,13 @@ function addChatTasks(
 /** Every node under `node`, at any depth, depth first. */
 export function descendants(node: SidebarNode): SidebarNode[] {
   return node.children.flatMap((child) => [child, ...descendants(child)]);
+}
+
+/** Whether the tree, narrowed by a search or not, has the row. */
+export function hasRow(tree: SidebarTree, key: string): boolean {
+  return [...tree.pinned, ...tree.projects.flatMap((project) => project.roots)].some((root) =>
+    [root, ...descendants(root)].some((node) => node.key === key),
+  );
 }
 
 /** The open tabs in the order the sidebar shows them, for the keys that step through tabs. */

@@ -1,18 +1,23 @@
 //! What a conversation list needs from one Claude Code transcript, read the way the guest's
-//! `history.py` reads it: where and when it started and its first person-written message from
-//! the head, Claude Code's own titles from the tail, and how it ran from both. Claude Code only
-//! appends to a transcript, so a scan can be brought up to date by reading what was added since.
+//! `history.py` reads it: where and when it started and what it opened with from the head,
+//! Claude Code's own titles from the tail, and how it ran from both. The record that goes past
+//! the head is read whole, up to [`MAX_RECORD`]: a first message with pictures often does. Claude
+//! Code only appends to a transcript, so a scan can be brought up to date by reading what was
+//! added since.
 
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 
 use serde_json::Value;
 
+use crate::begun::begun;
 use crate::launch::Launch;
-use crate::prompt::person_prompt;
-use crate::title::{MAX_TITLE, PromptTitle, is_control, prompt_title};
+use crate::opening::Opening;
+use crate::title::{MAX_TITLE, PromptTitle, is_control};
 
-/// Bytes from the start looked at for the first message.
+/// Bytes from the start whose records are looked at for the first message.
 pub const HEAD_SCAN: u64 = 1024 * 1024;
+/// Of a record this long or longer, only its start is looked at.
+pub(crate) const MAX_RECORD: u64 = 16 * 1024 * 1024;
 /// Bytes from the end looked at for titles. They are written mid-file too, so it is generous.
 pub const TAIL_SCAN: u64 = 4 * 1024 * 1024;
 /// Longest working directory taken from a transcript, in bytes.
@@ -66,11 +71,12 @@ impl Titles {
 /// One transcript as a list shows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Transcript {
-    /// The working directory of the first record that names one.
+    /// The working directory of the first record read that names one.
     pub cwd: Option<String>,
     /// The `timestamp` of the first record that has one, as written.
     pub created_at: Option<String>,
-    /// The title its first person-written message makes; `None` until there is one.
+    /// The title its first person-written message makes or, while there is none, the first
+    /// command Claude answered; `None` until there is either.
     pub prompt: Option<PromptTitle>,
     pub titles: Titles,
     /// By the records read: the head's up to the first message and the tail's.
@@ -78,7 +84,8 @@ pub struct Transcript {
 }
 
 impl Transcript {
-    /// Whether it is a conversation at all: someone wrote in it, or gave it a name.
+    /// Whether it is a conversation at all: someone wrote in it, gave a command Claude
+    /// answered, or gave it a name.
     pub fn is_conversation(&self) -> bool {
         self.prompt.is_some() || self.titles.custom.is_some()
     }
@@ -88,18 +95,10 @@ impl Transcript {
         self.launch == Launch::Headless
     }
 
-    fn is_head_known(&self) -> bool {
-        self.cwd.is_some() && self.created_at.is_some() && self.prompt.is_some()
-    }
-
-    /// Takes what this record says that is not known yet, and how it ran.
+    /// Takes what this record says of where and when it started and how it ran.
     fn learn(&mut self, record: &Value) {
-        if self.cwd.is_none()
-            && let Some(cwd) = record.get("cwd").and_then(Value::as_str)
-            && !cwd.is_empty()
-            && cwd.len() <= MAX_CWD
-        {
-            self.cwd = Some(cwd.to_owned());
+        if self.cwd.is_none() {
+            self.cwd = cwd_of(record);
         }
         if self.created_at.is_none()
             && let Some(at) = record.get("timestamp").and_then(Value::as_str)
@@ -107,11 +106,6 @@ impl Transcript {
             && at.len() <= MAX_TIMESTAMP
         {
             self.created_at = Some(at.to_owned());
-        }
-        if self.prompt.is_none()
-            && let Some(text) = person_prompt(record)
-        {
-            self.prompt = Some(prompt_title(&text));
         }
         if let Some(entrypoint) = record.get("entrypoint").and_then(Value::as_str) {
             self.launch.see(entrypoint);
@@ -123,6 +117,7 @@ impl Transcript {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TranscriptScan {
     pub transcript: Transcript,
+    opening: Opening,
     /// The file's length when it was last read.
     len: u64,
     /// Where the head's next record starts.
@@ -140,6 +135,7 @@ impl TranscriptScan {
     pub fn read<F: Read + Seek>(file: &mut F, len: u64) -> io::Result<Self> {
         let mut scan = Self {
             transcript: Transcript::default(),
+            opening: Opening::default(),
             len,
             head_end: 0,
             is_head_done: false,
@@ -178,38 +174,48 @@ impl TranscriptScan {
         self.read_tail(file, len)
     }
 
+    /// Whether the rest of the head has nothing more to say. A command's title still makes
+    /// way for a first message.
+    fn is_head_known(&self) -> bool {
+        self.transcript.cwd.is_some()
+            && self.transcript.created_at.is_some()
+            && self.opening.is_message()
+    }
+
     fn read_head<F: Read + Seek>(&mut self, file: &mut F, len: u64) -> io::Result<()> {
-        let stop = len.min(HEAD_SCAN);
-        if self.is_head_done || stop <= self.head_end {
-            self.is_head_done |= self.head_end >= HEAD_SCAN;
+        if self.is_head_done || len <= self.head_end {
             return Ok(());
         }
         file.seek(SeekFrom::Start(self.head_end))?;
-        let mut reader = BufReader::with_capacity(64 * 1024, file.take(stop - self.head_end));
+        let mut reader = BufReader::with_capacity(64 * 1024, file.take(len - self.head_end));
         let mut line = Vec::new();
-        loop {
+        while !self.is_head_done {
             line.clear();
-            let read = reader.read_until(b'\n', &mut line)?;
+            let mut next = reader.by_ref().take(MAX_RECORD);
+            let read = next.read_until(b'\n', &mut line)? as u64;
             if read == 0 {
                 break;
             }
             let is_whole = line.last() == Some(&b'\n');
-            let record = serde_json::from_slice::<Value>(&line).ok();
+            let is_too_long = !is_whole && read == MAX_RECORD;
+            let record = head_record(&line);
             // A record still being written is read again once it is whole; one that is whole
             // without its line break is taken as it is.
-            if !is_whole && record.as_ref().is_none_or(|record| !record.is_object()) {
+            if !is_whole && !is_too_long && !record.is_object() {
                 break;
             }
-            if let Some(record) = &record {
-                self.transcript.learn(record);
+            self.transcript.learn(&record);
+            let title = if is_too_long {
+                self.opening.see_start(&record)
+            } else {
+                self.opening.see(&record)
+            };
+            if title.is_some() {
+                self.transcript.prompt = title;
             }
-            self.head_end += read as u64;
-            if self.transcript.is_head_known() {
-                self.is_head_done = true;
-                break;
-            }
+            self.head_end += read;
+            self.is_head_done = self.head_end >= HEAD_SCAN || self.is_head_known();
         }
-        self.is_head_done |= self.head_end >= HEAD_SCAN || (stop == HEAD_SCAN && len > stop);
         Ok(())
     }
 
@@ -232,6 +238,17 @@ impl TranscriptScan {
         let text = String::from_utf8_lossy(&data[start..]);
         self.transcript.titles.update(Titles::read(&text));
         self.transcript.launch.read(&text);
+        if self.is_head_done && self.transcript.cwd.is_none() {
+            self.transcript.cwd = first_cwd(&text);
+        }
+        // The head may stop short of the reply to a command, as after one with large pictures.
+        let seen = self.head_end.saturating_sub(self.tail_end);
+        let seen = usize::try_from(seen).unwrap_or(usize::MAX);
+        if let Some(rest) = data.get(start.max(seen)..)
+            && let Some(title) = self.opening.see_replies(rest)
+        {
+            self.transcript.prompt = Some(title);
+        }
         // The last record may still be written: the next look starts with it.
         if let Some(last) = data.iter().rposition(|byte| *byte == b'\n') {
             self.tail_end += last as u64 + 1;
@@ -239,6 +256,30 @@ impl TranscriptScan {
         }
         Ok(())
     }
+}
+
+/// The record in a line of the head, `Null` for a damaged one; of one too long to be read
+/// whole, what its start says.
+pub(crate) fn head_record(line: &[u8]) -> Value {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    if line.len() as u64 >= MAX_RECORD {
+        begun(line)
+    } else {
+        serde_json::from_slice(line).unwrap_or_default()
+    }
+}
+
+fn cwd_of(record: &Value) -> Option<String> {
+    let cwd = record.get("cwd").and_then(Value::as_str)?;
+    (!cwd.is_empty() && cwd.len() <= MAX_CWD).then(|| cwd.to_owned())
+}
+
+/// The working directory of the first record in `text`, a run of records, that names one.
+fn first_cwd(text: &str) -> Option<String> {
+    text.lines()
+        .filter(|line| line.contains("\"cwd\""))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find_map(|record| cwd_of(&record))
 }
 
 /// The latest `kind` record's `field` in `text`, by history.py's `last_title`: the record is

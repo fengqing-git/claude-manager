@@ -22,6 +22,7 @@ import {
 import { chosenOptions } from './claudeOptions';
 import { newClaudeVersion, nextClaudeVersion } from './claudeVersion';
 import { copyRefusal } from './copyRestriction';
+import { disksOf } from './disks';
 import { type MockInstance, mockHardware } from './fixtures';
 import type { Lifecycle } from './lifecycle';
 import { lookAgain } from './region';
@@ -127,6 +128,8 @@ export function instanceHandlers(
   lifecycle: Lifecycle,
   removeChats: (instance: string) => void = () => {},
 ) {
+  const disks = disksOf(runtime);
+
   const list: Handler<'instance.list'> = () =>
     runtime.sortedInstances().map((entry) => runtime.view(entry));
 
@@ -140,6 +143,7 @@ export function instanceHandlers(
     checkEnvironment(runtime, params.timezone, params.locale);
     const resources = applyResources(runtime, state.preferences.defaultResources, params.resources);
     const claudeVersion = newClaudeVersion(runtime, params.claudeVersion);
+    const place = disks.placeForNew(name);
     const slot = state.nextSlot;
     state.nextSlot += 1;
     const now = runtime.timestamp();
@@ -171,6 +175,7 @@ export function instanceHandlers(
         claudeOptions: ['fullscreen'],
         ...(claudeVersion ? { claudeVersion } : {}),
         avatar: null,
+        ...place,
         sortOrder: Math.max(0, ...state.instances.map((other) => other.instance.sortOrder)) + 1,
         createdAt: now,
         updatedAt: now,
@@ -189,6 +194,7 @@ export function instanceHandlers(
     state.instances.push(entry);
     state.diskUsage.set(entry.instance.id, { linux: 1_400_000_000 });
     runtime.emit({ event: 'instance.changed', data: runtime.view(entry) });
+    disks.created();
     return runtime.view(entry);
   };
 
@@ -285,12 +291,14 @@ export function instanceHandlers(
     if (confirm !== expected) {
       runtime.fail('confirmation_mismatch', 'the confirmation does not match', { expected });
     }
+    disks.refuseWhileMoving(entry);
     await lifecycle.stop(entry, true);
     runtime.setStatus(entry, { state: { kind: 'deleting' } });
     await runtime.sleep(700);
     const { state } = runtime;
     removeChats(entry.instance.id);
     state.instances = state.instances.filter((other) => other !== entry);
+    disks.deleted(entry);
     state.diskUsage.delete(entry.instance.id);
     state.avatars.delete(entry.instance.id);
     // Its own folder stays shared as an ordinary folder, and its files stay.
@@ -322,15 +330,18 @@ export function instanceHandlers(
     return null;
   };
 
-  /** An imported copy of a company seat stays stopped, whoever asks. */
-  const refuseCopy = (entry: MockInstance) => {
-    const refusal = copyRefusal(entry);
+  /**
+   * Whoever asks, an imported copy of a company seat stays stopped, and so does an account whose
+   * sandbox moves or can't be reached.
+   */
+  const refuseStart = (entry: MockInstance) => {
+    const refusal = copyRefusal(entry) ?? disks.startRefusal(entry);
     if (refusal) throw new DaemonError(refusal);
   };
 
   const start: Handler<'instance.start'> = async ({ instance, wait }) => {
     const entry = runtime.findInstance(instance);
-    refuseCopy(entry);
+    refuseStart(entry);
     const settled = lifecycle.start(entry);
     if (wait) return settled;
     await runtime.sleep(0);
@@ -342,7 +353,7 @@ export function instanceHandlers(
 
   const restart: Handler<'instance.restart'> = async ({ instance, wait }) => {
     const entry = runtime.findInstance(instance);
-    refuseCopy(entry);
+    refuseStart(entry);
     const settled = lifecycle.restart(entry);
     if (wait) return settled;
     await runtime.sleep(50);

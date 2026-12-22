@@ -87,6 +87,8 @@
     "followProxyCurrent": "目前：{timezone} · {locale}",
     "followProxyAwaited": "時區等代理連上後再定，用它出口所在地的",
     "followProxyWhileOpen": "Chrome 開著時，時區馬上跟著變；語言要重新打開 Chrome 才會變",
+    "proxySplit": "這個代理伺服器依網站分流：Claude 從{country}出去",
+    "proxySplitFollowed": "這個代理伺服器依網站分流：Claude 從{country}出去，時區以 Claude 的為準",
     "timezoneFollowed": {
       "title": "{name} 的時區改成{city}了",
       "description": "已經開著的 Claude 要重開才會用新的。"

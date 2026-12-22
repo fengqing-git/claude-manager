@@ -3,6 +3,7 @@ import type { BuildPlace } from "./BuildPlace";
 import type { ClaudeEngineSetting } from "./ClaudeEngineSetting";
 import type { ClaudeVersion } from "./ClaudeVersion";
 import type { Color } from "./Color";
+import type { DiskLocationId } from "./DiskLocationId";
 import type { Environment } from "./Environment";
 import type { HardwareProfile } from "./HardwareProfile";
 import type { InstanceId } from "./InstanceId";
@@ -64,4 +65,9 @@ engine: ClaudeEngineSetting,
  * Version of the account's picture (`avatar.png` in its folder): a short hash of the
  * file, so clients know when to fetch it again. `None` shows its initial on its color.
  */
-avatar: string | null, sortOrder: number, createdAt: string, updatedAt: string, };
+avatar: string | null, 
+/**
+ * Which folder holds the account's Linux disk (docs/data-model.md); `None` is Claude
+ * Manager's data folder.
+ */
+diskLocation?: DiskLocationId, sortOrder: number, createdAt: string, updatedAt: string, };

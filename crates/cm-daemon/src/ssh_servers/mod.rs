@@ -12,6 +12,8 @@ mod keychain;
 mod limits;
 mod platforms;
 mod probe;
+#[cfg(test)]
+mod route_tests;
 mod routes;
 mod terminal;
 mod tools;
@@ -25,7 +27,7 @@ use std::time::Duration;
 
 use cm_model::{InstanceId, ProxyId, SshServerId};
 use cm_platform::SecretStore;
-use cm_proto::{ApiError, Event, SshServerActivity};
+use cm_proto::{ApiError, ErrorCode, Event, SshServerActivity};
 use cm_store::{SshRouteRecord, SshServerRecord};
 
 use self::activity::{Kind, Work};
@@ -175,12 +177,8 @@ impl SshServers {
         let refusal = Mutex::new(None);
         let opened = self
             .pool
-            .get(&self.key(server), || async {
-                self.saved_route(server, servers).await.map_err(|refused| {
-                    let error = refused_error(&refused);
-                    *refusal.lock().unwrap_or_else(PoisonError::into_inner) = Some(refused);
-                    error
-                })
+            .get(&self.key(server), |is_again| {
+                self.pool_route(server, servers, is_again, &refusal)
             })
             .await;
         if let Ok(connection) = &opened {
@@ -194,6 +192,51 @@ impl SshServers {
         )
     }
 
+    /// [`Self::route_now`] for the pool, which only knows `cm_ssh` errors: what refused it is
+    /// left in `refusal`.
+    async fn pool_route(
+        &self,
+        server: &SshServerRecord,
+        servers: &[SshServerRecord],
+        is_again: bool,
+        refusal: &Mutex<Option<Refusal>>,
+    ) -> Result<cm_ssh::Route, cm_ssh::Error> {
+        let route = self.route_now(server, servers, is_again).await;
+        route.map_err(|refused| {
+            let error = refused_error(&refused);
+            *refusal.lock().unwrap_or_else(PoisonError::into_inner) = Some(refused);
+            error
+        })
+    }
+
+    /// [`Self::saved_route`], for each time the pool connects for one call. At first it is the
+    /// way as the call knows it, though that be out of date: what runs on a server whose
+    /// settings changed is ended with those it was started with. The pool connects again when a
+    /// change let go of its connections meanwhile: a changed proxy is taken as it is now, while
+    /// a server on the way that changed makes `server` and `servers` out of date.
+    async fn route_now(
+        &self,
+        server: &SshServerRecord,
+        servers: &[SshServerRecord],
+        is_again: bool,
+    ) -> Result<cm_ssh::Route, Refusal> {
+        if is_again {
+            let loaded = self.load().await.map_err(Refusal::from_api)?;
+            let is_same = loaded.server(server.id) == Some(server)
+                && validate::jumps(server, &loaded.servers).ok()
+                    == validate::jumps(server, servers).ok();
+            if !is_same {
+                return Err(Refusal::from_api(ApiError::new(
+                    ErrorCode::Busy,
+                    "the server's settings changed meanwhile; try again",
+                )));
+            }
+            // The change that let go of the connections forgot their key too.
+            self.key(server);
+        }
+        self.saved_route(server, servers).await
+    }
+
     /// Up to `count` distinct pooled connections, for a parallel transfer.
     async fn connections(
         &self,
@@ -205,12 +248,8 @@ impl SshServers {
         let refusal = Mutex::new(None);
         let opened = self
             .pool
-            .get_many(&self.key(server), count, || async {
-                self.saved_route(server, servers).await.map_err(|refused| {
-                    let error = refused_error(&refused);
-                    *refusal.lock().unwrap_or_else(PoisonError::into_inner) = Some(refused);
-                    error
-                })
+            .get_many(&self.key(server), count, |is_again| {
+                self.pool_route(server, servers, is_again, &refusal)
             })
             .await;
         if let Some(connection) = opened.as_ref().ok().and_then(|opened| opened.first()) {

@@ -101,6 +101,9 @@
   font-size: var(--text-secondary);
   line-height: 16px;
   overflow-wrap: anywhere;
+}
+
+.detail[data-short] {
   text-wrap: pretty;
 }
 

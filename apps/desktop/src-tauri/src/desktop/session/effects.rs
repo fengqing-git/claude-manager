@@ -79,6 +79,7 @@ impl Session {
                     self.engine.frame_handed(id, Instant::now());
                 }
             }
+            Effect::Sound(piece) => self.play(piece),
             Effect::Clipboard(text) => self.copy(Copied::Text(text)),
             Effect::ClipboardImage(png) => self.copy(Copied::Png(png)),
             Effect::AppIcon(png) => self.app_icon(png),
@@ -151,6 +152,7 @@ impl Session {
                     self.sessions().remove_route(shown.window.label());
                     native::destroy(&shown.window);
                 }
+                self.sound_detached(toplevel);
                 self.cancel_uploads(Some(toplevel));
             }
         }

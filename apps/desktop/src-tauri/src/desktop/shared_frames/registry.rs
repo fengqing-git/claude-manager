@@ -235,8 +235,11 @@ impl SharedFrames {
 
 #[cfg(test)]
 mod tests {
+    use cm_desktop_wire::MAX_SOUND_BYTES;
     use pretty_assertions::assert_eq;
+    use tauri::ipc::InvokeResponseBody;
 
+    use super::super::decision::{Reason, Verdict, judge};
     use super::*;
 
     #[test]
@@ -259,6 +262,18 @@ mod tests {
         assert!(!frames.gate("desktop-2", 5).ready);
         assert!(frames.forget("desktop-1").is_some());
         assert!(!frames.gate("desktop-1", 5).ready);
+    }
+
+    /// Sound comes on a channel of its own, which no page offers for shared buffers.
+    #[test]
+    fn sound_stays_on_tauris_own_transfer() {
+        let frames = SharedFrames::new(true, false);
+        frames.ready("desktop-1", 5);
+        let sound = InvokeResponseBody::Raw(vec![0; MAX_SOUND_BYTES]);
+        assert_eq!(
+            judge("desktop-1", &sound, frames.gate("desktop-1", 6)),
+            Verdict::Leave(Reason::NotReady)
+        );
     }
 
     #[test]

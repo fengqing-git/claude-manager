@@ -247,6 +247,12 @@ impl FakeAccount {
         }
     }
 
+    /// Its Linux breaks while it runs.
+    pub(crate) fn fail(&self) {
+        let error = ApiError::new(ErrorCode::VmCrashed, "the simulated Linux broke");
+        (self.report)(super::RuntimeUpdate::Failed(error));
+    }
+
     /// Makes installing Google Chrome fail for this account, or work again.
     pub(crate) fn break_chrome(&self, is_broken: bool) {
         let mut broken = lock(&self.runtime.no_chrome);

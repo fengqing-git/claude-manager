@@ -1,6 +1,12 @@
 // The accounts' two sign-ins in the preview (docs/engines.md): how each stands, and authorizing
 // Claude Code in the account's browser, step by step, with every way it can end.
-import { enginesOf, needOf, resolveEngine } from '@/features/engines/engineModel';
+import {
+  type DesktopSignIn,
+  enginesOf,
+  type KnownEngines,
+  needOf,
+  resolveEngine,
+} from '@/features/engines/engineModel';
 import { apiError, DaemonError } from '../errors';
 import { removeBy, upsertBy } from '../events';
 import type { Methods } from '../methods';
@@ -35,6 +41,8 @@ export const MOCK_ENGINE_CASES = [
   'changed',
   'cliEnded',
   'desktopEnded',
+  'desktopApi',
+  'desktopUnsure',
   'nobody',
   'offerUnnamed',
   'offerReturned',
@@ -85,7 +93,13 @@ function made(cli: ClaudeEngineState, desktop: ClaudeEngineState): ClaudeEngines
   return { cli, desktop, ...(auto ? { auto } : {}) };
 }
 
-const CASES: Readonly<Record<MockEngineCase, ClaudeEngines>> = {
+/** Claude Desktop named no account. */
+const unnamed = (cli: ClaudeEngineState, desktopSignIn: DesktopSignIn): KnownEngines => ({
+  ...made(cli, OUT),
+  desktopSignIn,
+});
+
+const CASES: Readonly<Record<MockEngineCase, KnownEngines>> = {
   cliOnly: made(ready(CLI_EMAIL), OUT),
   desktopOnly: made(OUT, unauthorized(DESKTOP_EMAIL)),
   desktopReady: made(OUT, ready(DESKTOP_EMAIL)),
@@ -95,6 +109,8 @@ const CASES: Readonly<Record<MockEngineCase, ClaudeEngines>> = {
   changed: made(OUT, { ...unauthorized(DESKTOP_EMAIL), authorizedAs: OTHER_EMAIL }),
   cliEnded: made(ended(CLI_EMAIL), OUT),
   desktopEnded: made(OUT, ended(DESKTOP_EMAIL)),
+  desktopApi: unnamed(OUT, 'api'),
+  desktopUnsure: unnamed(ready(CLI_EMAIL), 'unsure'),
   nobody: made(OUT, OUT),
   offerUnnamed: made(OUT, OUT),
   offerReturned: made(OUT, unauthorized(DESKTOP_EMAIL)),

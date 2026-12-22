@@ -1,18 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import type { DeskNotice, DeskNoticeEnd } from '@/ipc/types';
+import type { DeskNotice, DeskNoticeEnd, DeskNoticeLeft, DeskNotices } from '@/ipc/types';
 import type { ShellMessage } from '../shell/shell';
 import { approval, finished, multi, noticeOf, question, single } from '../testing/notices';
-import { blankDesk, type DeskAction, type DeskState, endOf, isOver, reduceDesk } from './desk';
+import {
+  blankDesk,
+  type DeskAction,
+  type DeskState,
+  endOf,
+  isBusy,
+  isOver,
+  isWaiting,
+  reduceDesk,
+} from './desk';
 
 const look = { language: 'zh-TW', theme: null } as const;
 
 let revision = 0;
-const list = (notices: DeskNotice[], left: Record<string, DeskNoticeEnd> = {}): DeskAction => {
+const list = (
+  notices: DeskNotice[],
+  left: Record<string, DeskNoticeEnd> = {},
+  more: Partial<DeskNotices> = {},
+): DeskAction => {
   revision += 1;
   const ends = Object.entries(left).map(([id, why]) => ({ id, why }));
   const message: ShellMessage = {
     kind: 'notices',
-    notices: { epoch: 'e', revision, notices, more: 0, left: ends },
+    notices: { epoch: 'e', revision, notices, more: 0, left: ends, ...more },
   };
   return { type: 'heard', message };
 };
@@ -292,6 +305,106 @@ describe('an answer that was taken and could not be carried out', () => {
     for (const anew of [run(state, list([merge()])), run(state, read, list([merge()]))]) {
       expect(cardOf(anew, 'm')).toMatchObject({ why: null, entry: { phase: { kind: 'open' } } });
     }
+  });
+});
+
+describe('a sub-session agreed to', () => {
+  const session = () =>
+    noticeOf('s', { kind: 'subSession', title: 'Export', text: 'Write it' }, { canAllow: true });
+  const agree: DeskAction = { type: 'sending', id: 's', reply: { kind: 'startSession' } };
+  const taken: DeskAction = { type: 'settled', id: 's', outcome: 'starting' };
+  const gone = (left: Omit<DeskNoticeLeft, 'id'>) => list([], {}, { left: [{ id: 's', ...left }] });
+  /** Whichever is heard first: that the yes got there, or that the notice left. */
+  const orders: [string, (left: Omit<DeskNoticeLeft, 'id'>) => DeskAction[]][] = [
+    ['before', (left) => [agree, gone(left), taken]],
+    ['after', (left) => [agree, taken, list([session()]), gone(left)]],
+  ];
+
+  it('is on its way for as long as the daemon has it so', () => {
+    const state = run(deskOf(session(), finished('f')), agree, taken);
+    const later = run(state, list([session(), finished('f')]));
+    expect(phaseOf(later, 's')).toEqual({ kind: 'starting' });
+    // Nobody has to look on, and there is nothing to put off.
+    expect(isBusy(cardOf(later, 's'))).toBe(false);
+    expect(isWaiting(cardOf(later, 's'))).toBe(false);
+    expect(run(later, list([approval('a'), session()])).openId).toBe('a');
+  });
+
+  it.each(orders)('is said to have started once it has, the notice gone %s that', (_, by) => {
+    const state = run(deskOf(session()), ...by({ why: 'answered' }));
+    expect(cardOf(state, 's')).toMatchObject({
+      why: null,
+      entry: { phase: { kind: 'sent', outcome: 'started' } },
+    });
+  });
+
+  it.each(orders)('says why it did not start, the notice gone %s that', (_, by) => {
+    const left = by({ why: 'answered', refusal: 'limit' });
+    const state = run(deskOf(session()), ...left, list([finished('f')]), list([]));
+    const card = cardOf(state, 's');
+    expect(card.entry.phase).toMatchObject({ kind: 'failed', problem: 'start', refusal: 'limit' });
+    expect(isOver(card)).toBe(true);
+    expect(idsOf(run(state, { type: 'putAway', ids: ['s'] }))).toEqual([]);
+  });
+
+  it.each(orders)('is not said to have started when nobody can tell, gone %s that', (_, by) => {
+    const state = run(deskOf(session()), ...by({ why: 'over' }));
+    const { phase } = cardOf(state, 's').entry;
+    expect(phase).toMatchObject({ kind: 'failed', problem: 'start' });
+    expect('refusal' in phase && phase.refusal).toBeFalsy();
+  });
+
+  it('says why it did not start though the line broke before the yes was heard', () => {
+    const broke = { type: 'refused', id: 's', problem: 'offline', key: 'k' } as const;
+    const left = { why: 'answered', refusal: 'limit' } as const;
+    for (const state of [
+      run(deskOf(session()), agree, broke, gone(left)),
+      run(deskOf(session()), agree, gone(left), broke),
+    ]) {
+      const card = cardOf(state, 's');
+      expect(card.entry.phase).toMatchObject({ kind: 'failed', problem: 'start' });
+      expect(card.entry.phase).toMatchObject({ refusal: 'limit' });
+      expect(isOver(card)).toBe(true);
+    }
+  });
+
+  it.each(['seen', 'putAway'] as const)('leaves quietly when it was %s', (why) => {
+    for (const [, by] of orders) {
+      expect(idsOf(run(deskOf(session()), ...by({ why })))).toEqual([]);
+    }
+  });
+
+  it('is asked anew by a daemon that knows nothing of the yes', () => {
+    const state = run(deskOf(session()), agree, taken, list([session()], {}, { epoch: 'next' }));
+    expect(phaseOf(state, 's').kind).toBe('open');
+    expect(isWaiting(cardOf(state, 's'))).toBe(true);
+  });
+});
+
+describe('content that shows only later', () => {
+  const asked = question('q', single, multi, single);
+  const hidden = noticeOf('q', { kind: 'hidden' }, { answer: undefined });
+
+  it('brings a page for each question', () => {
+    const state = run(deskOf(hidden), list([asked]));
+    expect(cardOf(state, 'q').entry.pages).toHaveLength(3);
+    const answered = run(
+      state,
+      pick('q', 'SQLite'),
+      pick('q', 'CSV'),
+      submit('q'),
+      pick('q', 'Postgres'),
+    );
+    expect(phaseOf(answered, 'q')).toMatchObject({
+      kind: 'counting',
+      reply: { answers: [{ labels: ['SQLite'] }, { labels: ['CSV'] }, { labels: ['Postgres'] }] },
+    });
+  });
+
+  it('finds what was given before it was hidden', () => {
+    const state = run(deskOf(asked), pick('q', 'SQLite'), type('q', 'ODS'));
+    const back = run(state, list([hidden]), list([asked]));
+    expect(cardOf(back, 'q').entry).toEqual(cardOf(state, 'q').entry);
   });
 });
 

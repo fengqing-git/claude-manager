@@ -18,6 +18,7 @@ REQUEST_ID = re.compile(r"[0-9a-z-]{1,40}")
 MAX_LISTED = 200
 MAX_SCANNED = 300
 LIST_BUDGET_S = 10
+# The record that goes past it, such as a message with pictures, is still read whole, up to MAX_RECORD.
 HEAD_SCAN = 1024 * 1024
 # Titles are written mid-file too, so the tail read is generous. Past it, the first prompt names it.
 TAIL_SCAN = 4 * 1024 * 1024
@@ -52,9 +53,14 @@ HIDDEN_TEXT = re.compile(
     r"|Caveat: The messages below were generated)"
 )
 STOPPED_TEXT = re.compile(r"\s*\[Request interrupted by user(?: for tool use)?\]\s*")
+# What Claude Code writes down for a slash command.
+COMMAND_TEXT = re.compile(r"\s*<(?:command-name|command-message|command-args)>")
+SHELL_TEXT = re.compile(r"\s*<bash-input>")
 SYNTHETIC_MODEL = "<synthetic>"
 IMAGE_MARK = re.compile(r"\s*\[Image #\d+\]")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# What JSON is made of, besides plain values.
+JSON_MARK = re.compile(rb'["\\{}\[\],]')
 TITLE_KINDS = (("custom-title", "customTitle"), ("ai-title", "aiTitle"), ("summary", "summary"))
 # The same rules as the app's promptTitle.ts: a first message's wrappers never name a session.
 WRAPPERS = (
@@ -112,6 +118,31 @@ def parse_record(line):
     return record if isinstance(record, dict) else None
 
 
+def begun_record(line):
+    """What the start of a record too long to be read whole says: its fields and items that are
+    there whole. None when it says nothing."""
+    closing, end, is_text, escaped = [], 0, False, -1
+    for found in JSON_MARK.finditer(line):
+        at, mark = found.start(), found.group()
+        if at == escaped:
+            continue
+        if is_text:
+            if mark == b"\\":
+                escaped = at + 1
+            is_text = mark != b'"'
+        elif mark == b'"':
+            is_text = True
+        elif mark == b",":
+            end = at
+        elif mark in b"{[":
+            closing.append(b"}" if mark == b"{" else b"]")
+            end = at + 1
+        elif mark in b"}]":
+            del closing[-1:]
+            end = at + 1
+    return parse_record(line[:end] + b"".join(reversed(closing)))
+
+
 def clean(text, limit):
     return CONTROL.sub("", text)[:limit]
 
@@ -120,8 +151,9 @@ def one_line(text, limit):
     return " ".join(clean(text, limit * 4).split())[:limit]
 
 
-def person_prompt(record):
-    """(text, images) when a person wrote this record, else None."""
+def sent(record):
+    """(text, images) of a user record that Claude Code does not mark as its own and that brings
+    no tool result, else None."""
     if record.get("type") != "user" or any(record.get(flag) for flag in HIDDEN_FLAGS):
         return None
     origin = record.get("origin")
@@ -143,7 +175,12 @@ def person_prompt(record):
                 texts.append(block["text"])
     else:
         return None
-    text = "\n".join(texts)
+    return "\n".join(texts), images
+
+
+def person_prompt(record):
+    """(text, images) when a person wrote this record, else None."""
+    text, images = sent(record) or ("", 0)
     if HIDDEN_TEXT.match(text) or STOPPED_TEXT.fullmatch(text):
         return None
     text = IMAGE_MARK.sub("", text).strip()
@@ -237,23 +274,57 @@ def prompt_title(text):
     return file_names[0] if file_names else None
 
 
-def first_prompt(file, entrypoints=None):
-    """The first message a person wrote, noting into `entrypoints` how each record read ran."""
-    used = 0
+def tagged(text, tag):
+    """What the first `<tag>` in `text` holds, up to the end when nothing closes it, or None."""
+    _, opened, rest = text.partition(f"<{tag}>")
+    return rest.partition(f"</{tag}>")[0] if opened else None
+
+
+def command_title(text):
+    """The title of a command by the text Claude Code keeps of it: the command as it was typed,
+    with what a message's title would be of the words after it. None for any other text."""
+    if SHELL_TEXT.match(text):
+        typed = tagged(text, "bash-input").strip()
+        return one_line("! " + typed.split("\n")[0], MAX_TITLE) if typed else None
+    name = (tagged(text, "command-name") or "").strip().lstrip("/")
+    if not name or not COMMAND_TEXT.match(text):
+        return None
+    typed = tagged(text, "command-args") or ""
+    line = typed.strip().split("\n")[0]
+    # Another command is no title of a message, but it is part of `/loop /review`.
+    words = prompt_title(typed) or (line if line.startswith("/") else "")
+    return one_line(f"/{name} {words}", MAX_TITLE)
+
+
+def read_opening(file, entrypoints):
+    """The first message a person wrote and, with none, the title of the command Claude answered
+    first or, while it answered none, of the last one, with whether it did. Notes into
+    `entrypoints` how each record read ran."""
+    command, is_answered, used = None, False, 0
     while used < HEAD_SCAN:
-        line = file.readline(HEAD_SCAN)
+        line = file.readline(MAX_RECORD)
         if not line:
-            return None
+            break
         used += len(line)
-        record = parse_record(line)
-        if record and entrypoints is not None:
-            value = record.get("entrypoint")
-            if isinstance(value, str):
-                entrypoints.add(value[:MAX_ENTRYPOINT])
-        found = person_prompt(record) if record else None
+        is_too_long = len(line) == MAX_RECORD and not line.endswith(b"\n")
+        record = (begun_record(line[:HEAD_SCAN]) if is_too_long else parse_record(line)) or {}
+        value = record.get("entrypoint")
+        if isinstance(value, str):
+            entrypoints.add(value[:MAX_ENTRYPOINT])
+        found = person_prompt(record)
         if found:
-            return found[0]
-    return None
+            return found[0], None, False
+        if is_answered:
+            continue
+        given = command_title((sent(record) or ("", 0))[0])
+        if given:
+            command = given
+        elif command:
+            is_answered = is_reply(record)
+        # Whatever it is, it counts as a message: leaving the session out would lose it.
+        if is_too_long and not is_answered:
+            return "", None, False
+    return None, command, is_answered
 
 
 def is_headless(entrypoints):
@@ -281,22 +352,27 @@ def last_title(data, kinds=TITLE_KINDS):
 
 
 def summarize(folder, key):
-    """A session's row, or None when nobody ever wrote anything in it."""
+    """A session's row, or None when nobody wrote in it nor gave a command Claude answered."""
     entrypoints = set()
     with open_session(folder, key) as file:
         info = os.fstat(file.fileno())
-        prompt = first_prompt(file, entrypoints)
-        if prompt is None:
+        prompt, command, is_answered = read_opening(file, entrypoints)
+        if prompt is None and command is None:
             return None
-        file.seek(max(0, info.st_size - TAIL_SCAN))
+        head_end = file.tell()
+        tail_start = max(0, info.st_size - TAIL_SCAN)
+        file.seek(tail_start)
         tail = file.read(TAIL_SCAN)
+    # The reply may come after the head, as to a command with large pictures.
+    if prompt is None and not is_answered and not has_reply(tail, head_end - tail_start):
+        return None
     title = last_title(tail)
     # A session taken up at a terminal later says so near its end.
     entrypoints.update(found.decode("ascii", "replace") for found in ENTRYPOINT.findall(tail))
-    shown = one_line(prompt, MAX_TITLE)
+    shown = command if prompt is None else one_line(prompt, MAX_TITLE)
     row = {
         "id": key,
-        "title": title or prompt_title(prompt) or shown,
+        "title": title or prompt_title(prompt or "") or shown,
         "prompt": shown,
         "updatedAt": int(info.st_mtime * 1000),
     }
@@ -423,6 +499,20 @@ def assistant_items(record):
                 }
             )
     return items
+
+
+def is_reply(record):
+    """Whether Claude itself, not a subagent, said something or used a tool here."""
+    if record.get("type") != "assistant" or record.get("isSidechain"):
+        return False
+    return any(item["k"] != "thinking" for item in assistant_items(record))
+
+
+def has_reply(data, seen):
+    """Whether Claude answered in `data`, a run of records, after the one its byte `seen` is in."""
+    start = data.rfind(b"\n", 0, max(0, seen)) + 1
+    lines = (line for line in data[start:].split(b"\n") if b'"assistant"' in line)
+    return any(is_reply(parse_record(line) or {}) for line in lines)
 
 
 def user_items(record):

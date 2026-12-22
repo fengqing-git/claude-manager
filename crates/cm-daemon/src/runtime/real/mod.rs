@@ -191,6 +191,9 @@ impl RealRuntime {
             packages: self.packages.clone(),
         };
         let mut spec = mapping::spec(instance, &self.services.protected_paths);
+        let disk_locations = &self.services.disk_locations;
+        spec.disk_roots = disk_locations.roots();
+        spec.disk_location = disk_locations.of(instance);
         // Linux then writes the wiring at every start and installs Google Chrome when missing.
         spec.guest_browser = crate::guest_browser::IS_SUPPORTED;
         let runtime = InstanceRuntime::new(spec, deps);
@@ -280,6 +283,11 @@ impl RealAccount {
             .await
         {
             Ok(exported) => Ok(exported),
+            Err(error @ cm_instance::InstanceError::DiskLocationMissing { .. })
+                if !cancel.is_cancelled() =>
+            {
+                Err(mapping::instance_error(error, &self.command))
+            }
             Err(error) => {
                 let space = tokio::task::spawn_blocking(move || {
                     cm_platform::volume_info(&workspace).map(|volume| volume.available_bytes)
@@ -603,12 +611,13 @@ impl RealAccount {
         args: Vec<String>,
         session: SessionId,
     ) -> Result<SessionIo, ApiError> {
+        let running = self.runtime.tcp_generation();
         let ready = self
             .runtime
             .prepare_engine_place(place, None, false)
             .await
             .map_err(|error| crate::engines::launch::failed(&error))?;
-        let handle = self
+        let opened = self
             .runtime
             .open_home_session(
                 args,
@@ -619,8 +628,9 @@ impl RealAccount {
                 },
                 ready.env,
             )
-            .await
-            .map_err(|error| mapping::instance_error(error, &self.command))?;
+            .await;
+        self.note_own_start(running).await?;
+        let handle = opened.map_err(|error| mapping::instance_error(error, &self.command))?;
         Ok(session::follow_sign_in(self, handle, session))
     }
 

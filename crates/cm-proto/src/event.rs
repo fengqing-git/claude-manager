@@ -13,6 +13,8 @@ use crate::components::ComponentInfo;
 use crate::delivery::DeliveryUpdate;
 use crate::desk_notices::DeskNotices;
 use crate::desktop_app::{DesktopWanted, GuestBrowserState};
+use crate::disk_location::DiskLocations;
+use crate::disk_move::{DiskMoveEnded, DiskMoveProgress};
 use crate::feedback::{ClaudeFeedbackSummary, FeedbackProgress};
 use crate::login::{LoginFinished, LoginRequest};
 use crate::plugin::{InstalledPlugins, PluginProgress, PluginUiMessage, PluginUiPage};
@@ -46,6 +48,12 @@ pub enum Event {
     /// A running account's network traffic, once a second; a last one at 0/0 when it stops.
     #[serde(rename = "instance.traffic")]
     InstanceTraffic(TrafficSample),
+    /// The copying and checking of an account's Linux disk moves along; its stage is in the
+    /// account's state too.
+    #[serde(rename = "instance.moveDisk.progress")]
+    DiskMoveProgress(DiskMoveProgress),
+    #[serde(rename = "instance.moveDisk.ended")]
+    DiskMoveEnded(Box<DiskMoveEnded>),
     #[serde(rename = "session.opened")]
     SessionOpened(SessionInfo),
     #[serde(rename = "session.closed")]
@@ -64,6 +72,10 @@ pub enum Event {
     /// Boxed like the other large payloads; the JSON is the preferences themselves.
     #[serde(rename = "prefs.changed")]
     PrefsChanged(Box<Preferences>),
+    /// A place of accounts' Linux disks was added, moved, went away or came back, or new
+    /// accounts' disks go elsewhere; every place, whole.
+    #[serde(rename = "diskLocation.changed")]
+    DiskLocationsChanged(Box<DiskLocations>),
     /// Installed, removed, or progress while installing (at most four a second).
     #[serde(rename = "component.changed")]
     ComponentChanged(ComponentInfo),
@@ -241,6 +253,8 @@ impl Event {
             Self::InstanceStatus(change) => Some(change.instance),
             Self::InstanceProgress(progress) => Some(progress.instance),
             Self::InstanceTraffic(sample) => Some(sample.instance),
+            Self::DiskMoveProgress(progress) => Some(progress.instance),
+            Self::DiskMoveEnded(ended) => Some(ended.instance),
             Self::SessionOpened(session) => Some(session.instance),
             Self::SessionClosed(closed) => Some(closed.instance),
             Self::Notice(notice) => notice.instance,
@@ -266,6 +280,8 @@ impl Event {
             | Self::FolderChanged(_)
             | Self::FolderRemoved(_)
             | Self::PrefsChanged(_)
+            // Each place may hold several accounts.
+            | Self::DiskLocationsChanged(_)
             | Self::ComponentChanged(_)
             | Self::AuthChanged(_)
             | Self::GuestBrowser(_)
@@ -434,6 +450,16 @@ pub enum NoticeCode {
     /// `task`, `title` (the task's), `member`, `question` (its id), `kind` and, for a menu of
     /// Claude Code's own, `menu` (its title). Sent once per question and stage.
     CrewTerminalWaits,
+    /// Claude Manager ended while the account's Linux disk moved to another place
+    /// (`params.path`), so the move was called off: the disk is still where it was.
+    DiskMoveUnfinished,
+    /// Accounts were deleted while the place of their Linux disks (`params.path`) couldn't be
+    /// reached: `accounts` (their names, one per line). What is left there is deleted by itself
+    /// once the place is back.
+    DiskLeftover,
+    /// What accounts deleted earlier (`params.accounts`, one name per line) had left in a place
+    /// (`path`) is deleted too, now that it is back: `bytes` came free.
+    DiskLeftoverRemoved,
 }
 
 #[cfg(test)]
@@ -475,6 +501,60 @@ mod tests {
         assert_eq!(
             wire,
             json!({"event": "desktop.wanted", "data": {"instance": instance, "app": "chrome"}})
+        );
+        assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), event);
+    }
+
+    #[test]
+    fn a_disk_moves_events_belong_to_its_account() {
+        let instance = InstanceId::generate();
+        let progress = Event::DiskMoveProgress(DiskMoveProgress {
+            instance,
+            stage: crate::DiskMoveStage::Copying,
+            done: 12_992_276_070,
+            total: 25_125_558_681,
+        });
+        assert_eq!(progress.instance(), Some(instance));
+        let wire = serde_json::to_value(&progress).unwrap();
+        assert_eq!(
+            wire,
+            json!({"event": "instance.moveDisk.progress", "data": {"instance": instance,
+                "stage": "copying", "done": 12_992_276_070_u64, "total": 25_125_558_681_u64}})
+        );
+        assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), progress);
+        let ended = Event::DiskMoveEnded(Box::new(DiskMoveEnded {
+            instance,
+            from: "/data".into(),
+            to: "/Volumes/T7/Claude Manager Linux".into(),
+            outcome: crate::DiskMoveOutcome::Cancelled,
+        }));
+        assert_eq!(ended.instance(), Some(instance));
+        let wire = serde_json::to_value(&ended).unwrap();
+        assert_eq!(wire["event"], "instance.moveDisk.ended");
+        assert_eq!(wire["data"]["outcome"], json!({"kind": "cancelled"}));
+        assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), ended);
+    }
+
+    #[test]
+    fn changed_disk_places_belong_to_no_account() {
+        let event = Event::DiskLocationsChanged(Box::new(DiskLocations {
+            default: crate::DiskPlaceView {
+                id: None,
+                path: "/data".into(),
+                available_bytes: Some(1),
+                accounts: Vec::new(),
+                missing: None,
+            },
+            locations: Vec::new(),
+            new_accounts: None,
+        }));
+        assert_eq!(event.instance(), None);
+        let wire = serde_json::to_value(&event).unwrap();
+        assert_eq!(
+            wire,
+            json!({"event": "diskLocation.changed", "data": {
+                "default": {"path": "/data", "availableBytes": 1, "accounts": []},
+                "locations": []}})
         );
         assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), event);
     }

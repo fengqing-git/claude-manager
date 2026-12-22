@@ -9,6 +9,7 @@ import type { Draft } from '../branch/branchActions';
 import { leaveHandover, takeHandover } from '../branch/handover';
 import { useChatStore } from '../chatStore';
 import { engineOption } from '../engine/engineControl';
+import { modeAhead } from '../viewer/daemonControls';
 import type { WorktreeLaunch } from './worktreeModel';
 import { type NameProblem, nameProblem } from './worktreeName';
 import { markBasePicked, useWorktreeStore } from './worktreeStore';
@@ -137,10 +138,12 @@ export function launchInWorktree(tabId: string, launch: WorktreeLaunch, draft: D
   const tab = terminal.tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
   if (!tab || !chat) return false;
+  // Until the CLI's mode is known, the one the tab was opened in goes along.
+  const mode = chat.isModeKnown ? modeAhead(tabId) : tab.mode;
   const opened = terminal.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     after: tabId,
-    mode: chat.mode,
+    ...(mode ? { mode } : {}),
     ...engineOption(tabId),
     worktree: launch,
   });

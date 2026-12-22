@@ -16,6 +16,7 @@ use cm_proto::{
     AddFolder, ErrorCode, Event, InstallShortcuts, NewProxy, PreferencesPatch, RESET_CONFIRMATION,
     ResetParams, StartInstance,
 };
+use common::disks::{self, Disk};
 use common::{TestDaemon, create_instance, next_event, project_dir};
 
 const DEV_BIN: &str = ".local/share/dev.zoe.claude-manager.dev/bin";
@@ -63,6 +64,28 @@ async fn disk_usage_has_an_entry_for_every_account_in_order() {
     assert_eq!(accounts, [one, two]);
     assert!(usage.accounts[1].linux >= 256 * 1024, "{usage:?}");
     assert!(usage.other > 0, "the settings database counts: {usage:?}");
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn disk_usage_counts_an_account_on_another_disk_and_says_when_that_is_away() {
+    let disk = Disk::new();
+    let (daemon, client, work) = disks::with_work_on(&disk).await;
+    let trashed = disk.folder().join(".trash/old");
+    for (folder, kibibytes) in [(disk.account(work), 256), (trashed, 128)] {
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("disk.img"), vec![7_u8; kibibytes * 1024]).unwrap();
+    }
+
+    let usage = client.call::<method::SystemDiskUsage>(()).await.unwrap();
+    assert!(!usage.is_partial, "{usage:?}");
+    assert!(usage.accounts[0].linux >= 256 * 1024, "{usage:?}");
+    assert!(usage.trash >= 128 * 1024, "{usage:?}");
+
+    disk.disconnect();
+    let usage = client.call::<method::SystemDiskUsage>(()).await.unwrap();
+    assert!(usage.is_partial, "{usage:?}");
+    assert!(usage.accounts[0].linux < 256 * 1024, "{usage:?}");
     daemon.stop().await;
 }
 

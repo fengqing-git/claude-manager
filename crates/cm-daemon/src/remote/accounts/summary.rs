@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use cm_chat_proto::EngineStanding;
 use cm_model::Language;
 use cm_proto::{
-    BootPhase, ClaudeEngine, ClaudeEngineStanding, InstanceState, InstanceView, ProxyHealth,
-    SetupState,
+    BootPhase, ClaudeEngine, ClaudeEngineStanding, ErrorCode, InstanceState, InstanceView,
+    ProxyHealth, SetupState,
 };
 use cm_remote::api::{
     AccountFault, AccountIdentity, AccountProxy, AccountRun, AccountSeat, AccountSignIn,
@@ -65,13 +65,23 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
         }),
         seat: seat_of(view),
         proxy: proxy_of(view, facts.proxy_name.clone()),
-        start_blocked: facts
-            .start_blocked
-            .as_ref()
-            .map(|error| fault_of(error, &names_of(facts), facts.language)),
+        start_blocked: start_blocked(facts),
         avatar: view.instance.avatar.clone(),
         chat_start_blocked: None,
     }
+}
+
+/// Why it may not start: the member's pass, or its Linux disk, which moves or is not connected.
+/// Phones have no error of their own for the latter, so this sentence is what tells people.
+fn start_blocked(facts: &Facts<'_>) -> Option<AccountFault> {
+    let status = &facts.view.status;
+    let by_disk = match &status.state {
+        InstanceState::Moving { .. } => Some(ErrorCode::DiskMoveInProgress),
+        _ => status.disk_missing.as_ref().map(|_| ErrorCode::DiskMissing),
+    };
+    let by_disk = by_disk.map(|code| cm_proto::ApiError::new(code, ""));
+    let error = facts.start_blocked.as_ref().or(by_disk.as_ref())?;
+    Some(fault_of(error, &names_of(facts), facts.language))
 }
 
 /// An account's two sign-ins, each as it stands; none of one whose Claude Desktop is signed in
@@ -136,7 +146,8 @@ fn run_of(
     let state = match &status.state {
         InstanceState::Running => AccountState::Running,
         InstanceState::Stopping | InstanceState::Deleting => AccountState::Stopping,
-        InstanceState::Stopped => AccountState::Stopped,
+        // Starting it says that it moves.
+        InstanceState::Stopped | InstanceState::Moving { .. } => AccountState::Stopped,
         InstanceState::Starting { .. } => AccountState::Starting { percent: None },
         InstanceState::Failed { error } => AccountState::Failed {
             code: error.code.as_str().to_owned(),

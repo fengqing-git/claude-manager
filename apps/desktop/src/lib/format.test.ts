@@ -15,6 +15,7 @@ import {
   formatTrafficTotal,
   joinedCjk,
   spacedCjk,
+  unbroken,
 } from './format';
 
 const MINUTE = 60_000;
@@ -71,6 +72,7 @@ describe('format', () => {
     expect(formatBytes(412_000_000, 'zh-Hant-TW')).toBe('412 MB');
     expect(formatBytes(1_100_000_000, 'zh-Hant-TW')).toBe('1.1 GB');
     expect(formatBytes(512, 'en-US')).toBe('512 byte');
+    expect(unbroken(formatBytes(1_100_000_000, 'en-US'))).toBe('1.1\u00a0GB');
   });
 
   it('formats latency, countries, and lists per language', () => {

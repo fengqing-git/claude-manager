@@ -9,7 +9,6 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
-use std::fs::File;
 use std::hash::BuildHasher;
 use std::io;
 use std::time::SystemTime;
@@ -18,10 +17,10 @@ use jiff::Timestamp;
 use serde_json::Value;
 
 use super::branch;
-use super::lines::{Lines, byte_at, read_at};
+use super::lines::{Bytes, Lines, byte_at, read_at};
 use super::record::{self, Draft, TitleKind, drafts, flag};
-use super::storage::Identity;
-use super::{MAX_RECORD, MAX_RECORD_ITEMS, MAX_RECORDS, MAX_WINDOW};
+use super::storage::{Identity, Stat};
+use super::{MAX_RECORD, MAX_RECORD_ITEMS, MAX_RECORDS};
 use crate::prompt::is_truthy;
 use crate::transcript::{MAX_CWD, Titles, one_line};
 use crate::{MAX_TITLE, MAX_TITLE_SCAN};
@@ -62,6 +61,12 @@ pub(crate) struct Entry {
     pub(crate) tail_calls: u16,
 }
 
+/// Whether the record marks where Claude Code summarized the conversation so far.
+fn is_summary_mark(record: &Value) -> bool {
+    record::kind(record) == Some("system")
+        && record.get("subtype").and_then(Value::as_str) == Some("compact_boundary")
+}
+
 #[derive(Debug)]
 pub(crate) struct Index {
     pub(crate) file: Identity,
@@ -81,6 +86,8 @@ pub(crate) struct Index {
     keys: RandomState,
     pub(crate) entries: Vec<Entry>,
     parents: HashMap<Key, Option<Key>>,
+    /// The last message before each summary (`/compact`), by the summary's own record.
+    summarized: HashMap<Key, Key>,
     leaf: Option<Key>,
     first_uuid: HashMap<Key, u32>,
     first_call: HashMap<Key, (u32, u16)>,
@@ -96,24 +103,23 @@ pub(crate) struct Index {
 }
 
 impl Index {
-    /// Reads `file` from the start, or its newest [`MAX_WINDOW`] bytes when it is longer.
-    pub(crate) fn build(file: &mut File) -> io::Result<Self> {
-        let metadata = file.metadata()?;
-        let len = metadata.len();
-        let start = len.saturating_sub(MAX_WINDOW);
+    /// Reads `file` from `start` on.
+    pub(crate) fn build(file: &mut dyn Bytes, stat: &Stat, start: u64) -> io::Result<Self> {
+        let len = stat.len;
         let mut index = Self {
-            file: Identity::of_file(file, &metadata),
+            file: stat.identity,
             start,
             end: start,
             provisional: None,
             long_at: None,
             len: start,
-            modified: metadata.modified().ok(),
-            created: metadata.created().ok(),
+            modified: stat.modified,
+            created: stat.created,
             skipped: Skipped::default(),
             keys: RandomState::new(),
             entries: Vec::new(),
             parents: HashMap::new(),
+            summarized: HashMap::new(),
             leaf: None,
             first_uuid: HashMap::new(),
             first_call: HashMap::new(),
@@ -139,35 +145,27 @@ impl Index {
         Ok(index)
     }
 
-    /// Brings the index up to the file as it is now: what was added is read; a file that
-    /// shrank, was replaced or changed its last record is read anew. Whether anything changed.
-    pub(crate) fn refresh(&mut self, file: &mut File) -> io::Result<bool> {
-        let metadata = file.metadata()?;
-        let len = metadata.len();
-        if Identity::of_file(file, &metadata) != self.file || len < self.len {
-            *self = Self::build(file)?;
-            return Ok(true);
-        }
-        if len == self.len {
+    /// Brings the index up to the file as it is now by reading what was added. False when it
+    /// has to be read anew: it shrank, was replaced or changed its last record.
+    pub(crate) fn follow(&mut self, file: &mut dyn Bytes, stat: &Stat) -> io::Result<bool> {
+        if stat.identity != self.file || stat.len < self.len {
             return Ok(false);
         }
-        self.modified = metadata.modified().ok();
+        if stat.len == self.len {
+            return Ok(true);
+        }
+        self.modified = stat.modified;
         if let Some(end) = self.provisional.take() {
             if byte_at(file, end)? != Some(b'\n') {
-                *self = Self::build(file)?;
-                return Ok(true);
+                return Ok(false);
             }
             self.end = end + 1;
         }
-        if len - self.start > 2 * MAX_WINDOW {
-            *self = Self::build(file)?;
-            return Ok(true);
-        }
-        self.read_on(file, len)?;
+        self.read_on(file, stat.len)?;
         Ok(true)
     }
 
-    fn read_on(&mut self, file: &mut File, len: u64) -> io::Result<()> {
+    fn read_on(&mut self, file: &mut dyn Bytes, len: u64) -> io::Result<()> {
         let mut lines = Lines::new(&mut *file, self.end, len, MAX_RECORD)?;
         let mut line = Vec::new();
         while let Some(info) = lines.next_into(&mut line)? {
@@ -202,7 +200,7 @@ impl Index {
             self.end = info.offset + info.len;
         }
         self.len = len;
-        self.shown = branch::shown(&self.entries, &self.parents, self.leaf);
+        self.shown = branch::shown(&self.entries, &self.parents, &self.summarized, self.leaf);
         Ok(())
     }
 
@@ -223,6 +221,7 @@ impl Index {
         self.entries.capacity() * std::mem::size_of::<Entry>()
             + self.shown.capacity() * std::mem::size_of::<u32>()
             + table(&self.parents)
+            + table(&self.summarized)
             + table(&self.first_uuid)
             + table(&self.first_call)
             + table(&self.results)
@@ -251,6 +250,12 @@ impl Index {
                 self.parents.insert(uuid, parent);
             } else {
                 self.skipped.lost_records += 1;
+            }
+            if let Some(last) = self.leaf
+                && self.summarized.len() < MAX_RECORDS
+                && is_summary_mark(record)
+            {
+                self.summarized.insert(uuid, last);
             }
         }
         if !matches!(record::kind(record), Some("user" | "assistant")) {
@@ -362,7 +367,11 @@ impl Index {
     }
 
     /// The record of entry `at`, read again.
-    pub(crate) fn record(&self, file: &mut File, at: u32) -> Result<Value, super::HistoryError> {
+    pub(crate) fn record(
+        &self,
+        file: &mut dyn Bytes,
+        at: u32,
+    ) -> Result<Value, super::HistoryError> {
         let entry = self
             .entries
             .get(at as usize)

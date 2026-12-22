@@ -7,7 +7,7 @@
 
 use std::io::Read;
 use std::net::Ipv4Addr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -91,6 +91,8 @@ impl Hypervisor for FakeHypervisor {
             behavior,
             mac: spec.nics[0].mac.octets(),
             hardware: spec.hardware.clone(),
+            state_dir: spec.state_dir.clone(),
+            hidden: spec.hidden.clone(),
             nic: FakeNic::new(ours),
             events: Mutex::new(Some(events)),
             started_at: Mutex::new(None),
@@ -100,6 +102,7 @@ impl Hypervisor for FakeHypervisor {
             force_stops: AtomicUsize::new(0),
             acpi_stops: AtomicUsize::new(0),
             share_sets: Mutex::new(vec![spec.shares.clone()]),
+            admitted_after: Mutex::new(None),
             refuses_shares: AtomicBool::new(false),
             usage_reads: AtomicUsize::new(0),
             connections: Mutex::new(Vec::new()),
@@ -156,6 +159,10 @@ pub struct FakeVm {
     mac: [u8; 6],
     /// The machine profile this launch was given, if any.
     pub hardware: Option<cm_model::HardwareProfile>,
+    /// Where this launch keeps its firmware variables, locks and logs.
+    pub state_dir: PathBuf,
+    /// The host folders this launch keeps out of Linux's sight, fixed for its life.
+    pub hidden: Vec<PathBuf>,
     /// The guest's end of the network interface.
     nic: FakeNic,
     events: Mutex<Option<mpsc::Sender<VmEvent>>>,
@@ -167,6 +174,8 @@ pub struct FakeVm {
     pub force_stops: AtomicUsize,
     pub acpi_stops: AtomicUsize,
     pub share_sets: Mutex<Vec<ShareSet>>,
+    /// How many commands Linux had run when it was let at its folders; `None` until then.
+    pub admitted_after: Mutex<Option<usize>>,
     /// Every share update fails, as with a helper that no longer answers.
     pub refuses_shares: AtomicBool,
     /// How many times usage was read; each read finds the disk 1 MiB further on.
@@ -197,13 +206,18 @@ impl FakeVm {
         self.stopped.load(Ordering::SeqCst)
     }
 
+    /// Every connection to Linux drops, as when its sshd restarts; new ones work.
+    pub fn drop_connections(&self) {
+        for connection in self.connections.lock().unwrap().drain(..) {
+            connection.abort();
+        }
+    }
+
     fn end(&self, event: Option<VmEvent>) {
         if self.stopped.swap(true, Ordering::SeqCst) {
             return;
         }
-        for connection in self.connections.lock().unwrap().drain(..) {
-            connection.abort();
-        }
+        self.drop_connections();
         let sender = self.events.lock().unwrap().take();
         if let (Some(sender), Some(event)) = (sender, event) {
             let _ = sender.try_send(event);
@@ -442,6 +456,11 @@ impl FileShareProvider for FakeShares {
         }
         self.0.share_sets.lock().unwrap().push(shares.clone());
         Ok(())
+    }
+
+    fn admit_guest(&self) {
+        let commands = self.0.os.lock().unwrap().commands.len();
+        *self.0.admitted_after.lock().unwrap() = Some(commands);
     }
 }
 

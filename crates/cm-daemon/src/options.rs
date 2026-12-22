@@ -58,10 +58,16 @@ pub struct Endpoints {
 
 impl Endpoints {
     /// No account server and no release site: everything may start, and nothing can be
-    /// downloaded. For tests of other features only.
+    /// downloaded. An address that nobody has stands for Claude's own site. For tests of other
+    /// features only.
     #[cfg(feature = "fake")]
     pub fn unchecked() -> Self {
+        let claude_url = url::Url::parse("http://198.51.100.200/");
         Self {
+            exit_ip: ExitIpService {
+                claude_url: claude_url.expect("constant URL is valid"),
+                ..ExitIpService::default()
+            },
             membership: Membership::Unchecked,
             releases: ReleaseConfig::disabled(),
             ..Self::default()
@@ -104,6 +110,9 @@ pub struct RegionTiming {
     pub retries: [Duration; 5],
     /// An answer this recent is still good for an account that starts.
     pub fresh: Duration,
+    /// How long what Claude's own site told counts while nothing says otherwise, so that it is
+    /// asked as seldom as possible.
+    pub claude_interval: Duration,
 }
 
 impl Default for RegionTiming {
@@ -114,6 +123,7 @@ impl Default for RegionTiming {
             interval: Duration::from_secs(5 * 60),
             retries: [2, 5, 10, 30, 60].map(Duration::from_secs),
             fresh: Duration::from_secs(30),
+            claude_interval: Duration::from_secs(60 * 60),
         }
     }
 }

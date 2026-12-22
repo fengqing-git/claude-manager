@@ -2,11 +2,11 @@
 //! what a member or 駕駛員 asks, what waits for their yes, and what is decided on its own page.
 
 use cm_proto::{
-    CrewAdvice, CrewAsk, CrewGoal, CrewInboxItem, CrewInboxKind, CrewMember, CrewPost,
-    CrewPostKind, CrewPosterKind, CrewProblem, CrewProject, CrewQuestion, CrewQuestionKind,
-    CrewTask, CrewThread, CrewWaitReason, DeskNoticeAnswer, DeskNoticeBody, DeskNoticeGroup,
-    DeskNoticeMember, DeskNoticeMemberCard, DeskNoticeOpenFor, DeskNoticeOption, DeskNoticePlace,
-    DeskNoticeQuestion, DeskNoticeReminder, DeskNoticeSource, TeamMemberRef,
+    CrewAdvice, CrewAsk, CrewGoal, CrewHandInState, CrewInboxItem, CrewInboxKind, CrewMember,
+    CrewPost, CrewPostKind, CrewPosterKind, CrewProblem, CrewProject, CrewQuestion,
+    CrewQuestionKind, CrewTask, CrewThread, CrewWaitReason, DeskNoticeAnswer, DeskNoticeBody,
+    DeskNoticeGroup, DeskNoticeMember, DeskNoticeMemberCard, DeskNoticeOpenFor, DeskNoticeOption,
+    DeskNoticePlace, DeskNoticeQuestion, DeskNoticeReminder, DeskNoticeSource, TeamMemberRef,
 };
 use jiff::Timestamp;
 
@@ -258,14 +258,31 @@ pub(super) fn waiting_task(
     goal: Option<&CrewGoal>,
     project: &CrewProject,
 ) -> Card {
-    let wait = task.wait.as_ref().map(|wait| wait.reason);
-    let what = match wait {
-        Some(CrewWaitReason::Folder) => CrewInboxKind::Folder,
-        _ => CrewInboxKind::HandIn,
-    };
+    let wait = task.wait.as_ref();
+    // What keeps its member from working is one thing to put right, whoever waits for it.
+    if let Some(problem) = wait.and_then(|wait| wait.problem) {
+        return trouble(&task.worker, &task.worker_name, problem, None, task.since);
+    }
     // One that has yet to start or go on waits for something else than its last hand-in.
     let hand_in = task.hand_in.as_ref().filter(|_| wait.is_none());
-    let why = hand_in.and_then(|hand_in| hand_in.reason.as_deref());
+    let body = match wait.map(|wait| wait.reason) {
+        None => DeskNoticeBody::Waits {
+            what: CrewInboxKind::HandIn,
+            text: text::prose_of(
+                hand_in
+                    .filter(|hand_in| hand_in.state == CrewHandInState::Merged)
+                    .and_then(|hand_in| hand_in.reason.as_deref()),
+            ),
+        },
+        Some(CrewWaitReason::Folder) => DeskNoticeBody::Waits {
+            what: CrewInboxKind::Folder,
+            text: None,
+        },
+        Some(_) => DeskNoticeBody::MemberDown {
+            problem: None,
+            text: None,
+        },
+    };
     let source = DeskNoticeSource {
         member: Some(member(project, task.member.as_deref(), &task.member_name)),
         project: Some(project_name(project)).filter(|name| !name.is_empty()),
@@ -282,10 +299,7 @@ pub(super) fn waiting_task(
         task_id(&task.id),
         DeskNoticeGroup::NeedsYou,
         hand_in.map_or(task.since, |hand_in| hand_in.at),
-        DeskNoticeBody::Waits {
-            what,
-            text: text::prose_of(why),
-        },
+        body,
         DeskNoticePlace::Goal {
             project: project.id.clone(),
             goal: task.goal.clone(),

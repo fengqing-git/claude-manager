@@ -56,6 +56,29 @@ Claude launch options (`claudeOptions`, flags such as `--chrome` added to the
 account's new `claude` sessions) travel with the account and stay as they were.
 Archives from before they existed import with none.
 
+## Where the Linux disk is
+
+An account's Linux disk may be in a folder on another disk (`docs/data-model.md`,
+〈帳號磁碟的位置〉). Export reads the `vm/` entries from wherever that folder is and everything
+else from the account's own folder. The entries keep their names, so a copy looks the same
+from either place, says nothing about where the disk was, and needs no new schema. Files still
+in the account's own `vm/` then are left over from before the disk moved and stay out.
+
+The folder has to be there, still be the one the account's disk was put in, and hold the disk
+of an account that has started before (one with an `instance.json`). Otherwise export fails with
+`disk_missing` before it writes anything, because a copy without its Linux would look complete.
+That holds in the data folder too, where the disk may have been moved away by hand. The same is
+checked again when no disk is found, in case the folder went away meanwhile. An account that
+never started has no disk and is copied without one, as before.
+
+A copy cannot be saved among accounts' own files: not in the data folder's accounts, and not
+in any folder for accounts' disks, whether this computer uses it or only another one does. The
+latter fails with `folder_access_denied`, reason `archive_destination`.
+
+Import always extracts into the data folder. When disks of new accounts go elsewhere
+(`newAccountDiskLocation`), the imported account's disk is moved there afterwards like any
+other; if that fails, the account stays in the data folder and works from there.
+
 ## Account picture
 
 The account's avatar (`instances/<id>/avatar.png`, see `docs/protocol.md`, 「帳號頭像」)

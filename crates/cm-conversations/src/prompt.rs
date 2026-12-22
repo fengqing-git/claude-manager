@@ -46,6 +46,22 @@ pub(crate) struct PersonMessage<'a> {
 
 /// [`person_prompt`] with the message's image blocks.
 pub(crate) fn person_message(record: &Value) -> Option<PersonMessage<'_>> {
+    let (text, images) = sent(record)?;
+    if is_hidden(&text) || STOPPED.contains(&text.trim()) {
+        return None;
+    }
+    let text = without_image_marks(&text);
+    let text = text.trim();
+    (!text.is_empty() || !images.is_empty()).then(|| PersonMessage {
+        text: text.to_owned(),
+        images,
+    })
+}
+
+/// The text and image blocks of a `user` record, unless it brings a tool result or Claude Code
+/// marks it as its own note, a sidechain, a summary or a peer's message: what a person wrote, or
+/// what Claude Code writes down for their command, its output or an interruption.
+pub(crate) fn sent(record: &Value) -> Option<(String, Vec<&Value>)> {
     if record.get("type").and_then(Value::as_str) != Some("user")
         || HIDDEN_FLAGS
             .iter()
@@ -85,16 +101,7 @@ pub(crate) fn person_message(record: &Value) -> Option<PersonMessage<'_>> {
         }
         _ => return None,
     }
-    let text = texts.join("\n");
-    if is_hidden(&text) || STOPPED.contains(&text.trim()) {
-        return None;
-    }
-    let text = without_image_marks(&text);
-    let text = text.trim();
-    (!text.is_empty() || !images.is_empty()).then(|| PersonMessage {
-        text: text.to_owned(),
-        images,
-    })
+    Some((texts.join("\n"), images))
 }
 
 /// Python's truth of a JSON value.

@@ -1,5 +1,5 @@
 """Says when the account Claude Desktop may be signed in with changes, while it is open: the
-hook's record (`account_hook.py`), and the account Claude Code names in `.claude.json`, where it
+hook's records (`account_hook.py`), and the account Claude Code names in `.claude.json`, where it
 copies Claude Desktop's when nobody signed in there (the only sign where an organization's
 settings keep the hook from running).
 
@@ -16,7 +16,8 @@ POLL_SECONDS = 1
 KEEPALIVE_SECONDS = 10
 RUN_SECONDS = 50 * 60
 MAX_CLAUDE_JSON = 32 << 20
-RECORD = (".local", "state", "claude-manager", "desktop-account.json")
+FOLDER = (".local", "state", "claude-manager")
+RECORDS = ("desktop-account.json", "desktop-api.json")
 
 
 def stamp(path):
@@ -41,8 +42,8 @@ def named(path, before):
 
 
 class Watch:
-    def __init__(self, record, claude_json):
-        self.record = record
+    def __init__(self, records, claude_json):
+        self.records = records
         self.claude_json = claude_json
         self.seen = None
 
@@ -52,7 +53,7 @@ class Watch:
         name = before[2] if before else None
         if before is None or before[1] != file:
             name = named(self.claude_json, name)
-        self.seen = (stamp(self.record), file, name)
+        self.seen = ([stamp(record) for record in self.records], file, name)
         return before is None or (before[0], before[2]) != (self.seen[0], name)
 
 
@@ -76,7 +77,8 @@ def main():
     home = pwd.getpwuid(os.getuid()).pw_dir
     config = os.environ.get("CLAUDE_CONFIG_DIR", "")
     folder = config if config.startswith("/") else home
-    watch = Watch(os.path.join(home, *RECORD), os.path.join(folder, ".claude.json"))
+    records = [os.path.join(home, *FOLDER, name) for name in RECORDS]
+    watch = Watch(records, os.path.join(folder, ".claude.json"))
     try:
         run(watch, sys.stdout, RUN_SECONDS)
     except BrokenPipeError:

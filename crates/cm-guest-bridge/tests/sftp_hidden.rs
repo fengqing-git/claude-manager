@@ -242,6 +242,111 @@ async fn share_inside_a_hidden_folder_is_served_as_usual() {
 }
 
 #[tokio::test]
+async fn disk_location_is_hidden_by_its_name_in_any_share() {
+    let (_temp, root) = base();
+    let account = root.join("Claude Manager Linux/account");
+    fs::create_dir_all(&account).unwrap();
+    fs::write(account.join("disk.img"), b"private").unwrap();
+    fs::create_dir_all(root.join("sub/Claude Manager Linux (dev)")).unwrap();
+    fs::create_dir(root.join("notes~")).unwrap();
+    fs::write(root.join("notes~/file"), b"plain").unwrap();
+    // Nobody told this service of any folder to hide.
+    let roots = Arc::new(SharedRoots::default());
+    roots.replace(shared(&root)).unwrap();
+    let mut client = Client::new(roots).await;
+    for path in [
+        "/p/Claude Manager Linux",
+        "/p/claude manager LINUX",
+        "/p/Claude Manager Linux/account",
+        "/p/Claude Manager Linux/account/disk.img",
+        "/p/sub/Claude Manager Linux (dev)",
+    ] {
+        for kind in [7, 16, 17, 19] {
+            assert_eq!(client.on_path(kind, path).await, NOT_FOUND, "{kind} {path}");
+        }
+        assert_eq!(client.list(path).await, Err(NOT_FOUND), "{path}");
+        assert_eq!(client.try_open(path, 1).await, NOT_FOUND, "{path}");
+    }
+    for path in [
+        "/p/Claude Manager Linux",
+        "/p/sub/CLAUDE MANAGER LINUX (DEV)",
+        "/p/sub/Claude Manager Linux",
+    ] {
+        assert_eq!(client.mkdir(path).await, DENIED, "{path}");
+        assert_eq!(client.try_open(path, 2 | 8).await, DENIED, "{path}");
+        assert_eq!(client.symlink(path, "sub").await, DENIED, "{path}");
+        assert_eq!(client.on_path(15, path).await, DENIED, "{path}");
+        assert_eq!(client.rename(path, "/p/stolen").await, DENIED, "{path}");
+        assert_eq!(client.rename("/p/notes~", path).await, DENIED, "{path}");
+    }
+    assert_eq!(
+        client.list("/p").await,
+        Ok(vec!["notes~".into(), "sub".into()])
+    );
+    assert_eq!(client.list("/p/sub").await, Ok(Vec::new()));
+    assert_eq!(client.list("/p/notes~").await, Ok(vec!["file".into()]));
+    assert_eq!(client.mkdir("/p/sub/Claude Manager").await, 0);
+    assert_eq!(fs::read(account.join("disk.img")).unwrap(), b"private");
+}
+
+#[tokio::test]
+async fn short_name_of_a_disk_location_is_hidden() {
+    let (_temp, root) = base();
+    fs::create_dir_all(root.join("Claude Manager Linux/account")).unwrap();
+    // Only some Windows volumes give folders a short name.
+    if !root.join("CLAUDE~1").is_dir() {
+        return;
+    }
+    let roots = Arc::new(SharedRoots::default());
+    roots.replace(shared(&root)).unwrap();
+    let mut client = Client::new(roots).await;
+    for path in ["/p/CLAUDE~1", "/p/claude~1/account"] {
+        assert_eq!(client.on_path(17, path).await, NOT_FOUND, "{path}");
+        assert_eq!(client.list(path).await, Err(NOT_FOUND), "{path}");
+    }
+    assert_eq!(client.mkdir("/p/CLAUDE~1").await, DENIED);
+    assert_eq!(client.on_path(15, "/p/CLAUDE~1").await, DENIED);
+    assert_eq!(client.rename("/p/CLAUDE~1", "/p/stolen").await, DENIED);
+}
+
+#[tokio::test]
+async fn share_of_a_disk_location_shows_nothing() {
+    let (_temp, base) = base();
+    let location = base.join("Claude Manager Linux");
+    let account = location.join("account");
+    fs::create_dir_all(account.join("logs")).unwrap();
+    fs::write(account.join("disk.img"), b"private").unwrap();
+    fs::write(location.join("location.json"), b"{}").unwrap();
+    for root in [&location, &account] {
+        let roots = Arc::new(SharedRoots::default());
+        roots.replace(shared(root)).unwrap();
+        let mut client = Client::new(roots).await;
+        assert_eq!(client.on_path(17, "/p").await, 0);
+        assert_eq!(client.list("/p").await, Ok(Vec::new()));
+        for path in [
+            "/p/location.json",
+            "/p/account",
+            "/p/account/disk.img",
+            "/p/disk.img",
+            "/p/logs",
+        ] {
+            assert_eq!(client.on_path(17, path).await, NOT_FOUND, "{path}");
+            assert_eq!(client.list(path).await, Err(NOT_FOUND), "{path}");
+            assert_eq!(client.try_open(path, 1).await, NOT_FOUND, "{path}");
+        }
+        assert_eq!(client.mkdir("/p/new").await, DENIED);
+        assert_eq!(client.try_open("/p/new", 2 | 8).await, DENIED);
+        assert_eq!(client.on_path(13, "/p/disk.img").await, DENIED);
+        assert_eq!(client.on_path(13, "/p/location.json").await, DENIED);
+        assert_eq!(client.rename("/p/account", "/p/moved").await, DENIED);
+        assert_eq!(client.rename("/p/logs", "/p/moved").await, DENIED);
+        assert_eq!(client.mkdir("/p/account/new").await, NOT_FOUND);
+    }
+    assert_eq!(names(&location), ["account", "location.json"]);
+    assert_eq!(names(&account), ["disk.img", "logs"]);
+}
+
+#[tokio::test]
 async fn share_without_hidden_folders_is_served_as_before() {
     let (_temp, base) = base();
     let root = base.join("project");
