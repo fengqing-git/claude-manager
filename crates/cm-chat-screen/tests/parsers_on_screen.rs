@@ -8,8 +8,8 @@ use cm_chat_screen::Screen;
 use cm_chat_screen::confirm_dialog::{self, DialogAction, dialog_at_bottom, effort_decision};
 use cm_chat_screen::fast_mode::{self, fast_refusals, fast_words};
 use cm_chat_screen::image_marker::{self, attached_images};
+use cm_chat_screen::menu_prompt::{self, menu_at_bottom};
 use cm_chat_screen::mode_footer::{self, ChatMode, parse_mode};
-use cm_chat_screen::model_dialog::{self, parse_model_dialog};
 use cm_chat_screen::ultracode::{self, UltracodeOutcome, parse_ultracode_outcome};
 use common::{Tape, whole, xterm_tail};
 
@@ -24,11 +24,10 @@ fn mode_named(name: &str) -> ChatMode {
     }
 }
 
-fn names(screen: &str) -> Vec<String> {
-    parse_model_dialog(screen)
-        .into_iter()
-        .map(|choice| choice.name)
-        .collect()
+/// Whether the terminal ends with the CLI's `/model`.
+fn is_model_menu_open(screen: &Screen) -> bool {
+    menu_at_bottom(&screen.tail(menu_prompt::TAIL_ROWS))
+        .is_some_and(|menu| menu.title == "Select model" && menu.options.len() == 5)
 }
 
 #[test]
@@ -43,11 +42,7 @@ fn the_parsers_read_the_mock_clis_session_as_it_meant_them() {
             checked += 1;
         }
         if let Some(models) = &expect.models {
-            assert_eq!(
-                &names(&screen.tail(model_dialog::TAIL_ROWS)),
-                models,
-                "{at}"
-            );
+            assert_eq!(is_model_menu_open(screen), !models.is_empty(), "{at}");
             checked += 1;
         }
         if let Some(count) = expect.images_at_least {
@@ -86,7 +81,6 @@ fn check_screen(name: &str, screen: &Screen) -> bool {
     let dialog = || dialog_at_bottom(&screen.tail(confirm_dialog::TAIL_ROWS));
     let decide = |level: &str| dialog().and_then(|rows| effort_decision(&rows, level));
     let first_row = || dialog().and_then(|rows| rows.first().cloned());
-    let models = || names(&screen.tail(model_dialog::TAIL_ROWS));
     let outcome = || parse_ultracode_outcome(&screen.tail(ultracode::TAIL_ROWS));
     let refused = |sentence: &str| {
         Some(UltracodeOutcome::Refused {
@@ -121,8 +115,7 @@ fn check_screen(name: &str, screen: &Screen) -> bool {
             dialog().and_then(|rows| confirm_dialog::model_decision(&rows))
                 == Some(DialogAction::Show)
         }
-        "model dialog older" => models() == ["Opus 5.5", "Fable 5.1", "Sonnet 5.5", "Haiku 5.5"],
-        "model dialog newer" => models() == ["Opus 5.5", "Sonnet 5.5", "Fable 5.2", "Haiku 5.5"],
+        "model dialog older" | "model dialog newer" => is_model_menu_open(screen),
         "ultracode on wrapped" => outcome() == Some(UltracodeOutcome::On),
         "ultracode off wrapped" => outcome() == Some(UltracodeOutcome::Off),
         "ultracode refusal wrapped" => {

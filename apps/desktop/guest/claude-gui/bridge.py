@@ -84,9 +84,11 @@ MAX_ABORT_NOTE = 1000
 MAX_TASK_ID = 256
 MAX_STYLE_NAME = 100
 # What `/model` takes from the view: an alias or a full id, never anything it would read as more.
-MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,99}")
-# The levels the view's menu offers `/effort`; Ultracode goes by its own command.
-EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}")
+# What `/effort` takes from the view: a level by its one word. Which ones a model has is Claude
+# Code's to say; Ultracode goes by its own command, and the view never hands the level back.
+EFFORT_LEVEL = re.compile(r"[a-z][a-z0-9_-]{0,19}")
+NOT_EFFORT_LEVELS = ("auto", "ultracode")
 HISTORY_COMMANDS = ("list_sessions", "read_session", "read_image", "copy_session", "read_title")
 WORKTREE_COMMANDS = (
     "repo_info",
@@ -623,7 +625,8 @@ def checked_forward(command):
         fields = {"model": model} if isinstance(model, str) and MODEL_NAME.fullmatch(model) else None
     elif kind == "switch_effort":
         level = command.get("level")
-        fields = {"level": level} if level in EFFORT_LEVELS else None
+        is_level = isinstance(level, str) and EFFORT_LEVEL.fullmatch(level) and level not in NOT_EFFORT_LEVELS
+        fields = {"level": level} if is_level else None
     elif kind == "reconnect_mcp":
         server = command.get("server")
         fields = {"server": server} if is_mcp_name(server) else None

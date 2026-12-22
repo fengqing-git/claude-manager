@@ -29,6 +29,8 @@ pub enum Input {
     /// `claude` starts again on the same conversation, as it runs: another sign-in is under it
     /// (`docs/engines.md`). Refused while a turn runs.
     Restart,
+    /// What the account's Claude Code offers now, whole: the first list is `Config::models`.
+    Models(Vec<ModelChoice>),
     Screen(Observation),
     /// A timer this conversation asked for went off.
     Timer(TimerId),
@@ -84,8 +86,6 @@ pub struct ViewerDesktopCommand {
 pub enum Observation {
     /// The permission mode the footer under the prompt box shows; none while a menu hides it.
     Mode(Option<PermissionModeId>),
-    /// The rows of the CLI's `/model` dialog, once it is drawn: `id` is what `/model` takes.
-    ModelDialog(Vec<ModelChoice>),
     /// The dialog the terminal ends with, or none.
     Dialog(Option<TerminalDialog>),
     /// How many `[Image #N]` markers the end of the terminal shows.
@@ -182,10 +182,8 @@ pub struct Config {
     /// never taken for a new one: up to 12 of `[0-9a-z]`.
     pub request_prefix: String,
     pub person: PersonMessages,
-    /// A new session opens `/model` once to read the models' names (`model_read.rs`). The crew's
-    /// never do: nobody may be at their terminal to close what the CLI leaves open there. Nor
-    /// does one that may never change its model, whose slash commands are off.
-    pub reads_models: bool,
+    /// What the account's Claude Code offers, as the daemon last read it; empty when unknown.
+    pub models: Vec<ModelChoice>,
 }
 
 /// What becomes of a message a person sends while a turn runs (`reach`).

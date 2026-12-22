@@ -103,7 +103,11 @@ export function MainPanel({
         <QuotaLines worker={worker} agent={agent} />
       </section>
 
-      <ChoiceRows member={member} onPatch={(patch) => edits.patch(member.id, patch)} />
+      <ChoiceRows
+        member={member}
+        onPatch={(patch) => edits.patch(member.id, patch)}
+        onNameModel={() => onShow('model')}
+      />
 
       {isAccount(reference) && (
         <div className={styles.rows}>

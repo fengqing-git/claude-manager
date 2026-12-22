@@ -84,10 +84,6 @@ impl Items {
         self.entries.len()
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     pub(crate) fn iter(&self) -> std::collections::vec_deque::Iter<'_, Entry> {
         self.entries.iter()
     }

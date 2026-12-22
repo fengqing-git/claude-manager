@@ -1982,9 +1982,18 @@
         {"name":"at","wire":"at","type":{"option":{"ref":"timestamp"}},"optional":true},
         {"name":"by","wire":"by","type":{"option":{"ref":"team-actor"}},"optional":true},
         {"name":"problem","wire":"problem","type":{"option":{"ref":"crew-landing-problem"}},"optional":true,"docs":"With `blocked`: why, and the files in the way (at most 20)."},
-        {"name":"files","wire":"files","type":{"option":{"list":"string"}},"optional":true}
+        {"name":"files","wire":"files","type":{"option":{"list":"string"}},"optional":true},
+        {"name":"dismissed","wire":"dismissed","type":{"option":{"ref":"crew-landing-dismissed"}},"optional":true,"docs":"The person set aside what blocks it: while `blocked`, nothing brings it up to them."}
       ],
       "docs": "How a goal's branch gets to the branch its folder is on."
+    },
+    "crew-landing-dismissed": {
+      "record": [
+        {"name":"problem","wire":"problem","type":{"ref":"crew-landing-problem"}},
+        {"name":"commit","wire":"commit","type":{"option":"string"},"optional":true,"docs":"The goal's branch's commit then; absent when git could not say."},
+        {"name":"at","wire":"at","type":{"ref":"timestamp"}}
+      ],
+      "docs": "What blocked a landing as the person set it aside. It holds until something else is in the\nway or the goal's branch has another commit."
     },
     "crew-landing-problem": {
       "enum": [

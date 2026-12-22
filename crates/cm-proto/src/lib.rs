@@ -17,8 +17,8 @@ pub mod chat;
 pub mod chat_desktop;
 mod chat_host;
 pub mod chat_tasks;
-mod claude_choices;
 mod claude_launch;
+mod claude_models;
 mod components;
 mod conversation_index;
 mod conversations;
@@ -67,6 +67,7 @@ mod plugin_grant;
 mod plugin_notice;
 mod plugin_windows;
 mod port_forward;
+mod prompt_history;
 mod proxy;
 mod remote;
 mod share_page;
@@ -146,8 +147,8 @@ pub use chat_host::{
     MAX_CHAT_RECORD_DEPTH, NewChatHost, PutChatHostImage, UpdateChatHost,
 };
 pub use chat_tasks::{ChatRunningTasks, RUNNING_TASKS_EVERY, RunningTasksQuery};
-pub use claude_choices::{CLAUDE_EFFORTS, CLAUDE_MODELS, is_claude_effort, is_claude_model};
 pub use claude_launch::{ClaudeExtensionStatus, ClaudeLaunchOption, ClaudeLaunchVariable};
+pub use claude_models::{ClaudeModels, ClaudeModelsQuery, claude_model_name, is_effort_word};
 pub use cm_model::DesktopApp;
 pub use components::{
     ComponentId, ComponentInfo, ComponentState, ComponentTarget, InstallComponent,
@@ -167,15 +168,15 @@ pub use crew::CrewFamilyRest;
 pub use crew::{
     AddCrewMember, CrewCapacity, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalDelayReason,
     CrewGoalState, CrewGoalTarget, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting,
-    CrewHandbook, CrewLanding, CrewLandingProblem, CrewLandingState, CrewMember, CrewMemberTarget,
-    CrewProblem, CrewProject, CrewProjectTarget, CrewRecordSize, CrewWaitingMessage, CrewWorker,
-    CrewWorkerSignIn, CrewWorkerState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS,
-    GiveCrewFolder, HoldCrewMember, MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_HANDBOOK_BYTES,
-    MAX_CREW_MEMBERS, MAX_CREW_NAME_CHARS, MAX_CREW_NEWS_MINUTES, MAX_CREW_NOTE_CHARS,
-    MAX_CREW_OPEN_GOALS, MAX_CREW_PROJECTS, MAX_CREW_SEATS, MAX_CREW_WAITING_CHARS, MoveCrewMember,
-    NewCrewMember, NewCrewProject, OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage,
-    StartCrewGoal, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, is_crew_member_id,
-    is_crew_project_id,
+    CrewHandbook, CrewLanding, CrewLandingDismissed, CrewLandingProblem, CrewLandingState,
+    CrewMember, CrewMemberTarget, CrewProblem, CrewProject, CrewProjectTarget, CrewRecordSize,
+    CrewWaitingMessage, CrewWorker, CrewWorkerSignIn, CrewWorkerState, DEFAULT_CREW_NEWS_MINUTES,
+    DEFAULT_CREW_OPEN_GOALS, GiveCrewFolder, HoldCrewMember, MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS,
+    MAX_CREW_HANDBOOK_BYTES, MAX_CREW_MEMBERS, MAX_CREW_NAME_CHARS, MAX_CREW_NEWS_MINUTES,
+    MAX_CREW_NOTE_CHARS, MAX_CREW_OPEN_GOALS, MAX_CREW_PROJECTS, MAX_CREW_SEATS,
+    MAX_CREW_WAITING_CHARS, MoveCrewMember, NewCrewMember, NewCrewProject, OpenCrewGoal,
+    SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
+    UpdateCrewMember, UpdateCrewProject, is_crew_member_id, is_crew_project_id,
 };
 pub use crew_agents::{
     CrewAgent, CrewAgentState, CrewAgents, MAX_CREW_AGENT_ITEMS, MAX_CREW_AGENT_TITLE_CHARS,
@@ -353,6 +354,10 @@ pub use plugin_windows::{
 pub use port_forward::{
     NewPortForward, PortForward, PortForwardState, PortForwardTarget, PortInterface,
     UpdatePortForward,
+};
+pub use prompt_history::{
+    MAX_PROMPT_HISTORY_FOLDER, PROMPT_HISTORY_DEPTH, PROMPT_HISTORY_PAGE, PromptHistoryPage,
+    PromptHistoryQuery,
 };
 pub use proxy::{
     DraftProxy, ProxyCheck, ProxyHealth, ProxyHealthChanged, ProxyLink, ProxyLinkPreview,

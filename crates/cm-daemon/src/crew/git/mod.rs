@@ -190,6 +190,8 @@ pub(super) struct Committed {
 pub(super) struct Standing {
     pub(super) into: String,
     pub(super) ahead: u32,
+    /// The goal's branch's.
+    pub(super) commit: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

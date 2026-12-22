@@ -13,8 +13,9 @@ pub(super) const MODES: [PermissionModeId; 5] = [
     PermissionModeId::Bypass,
 ];
 
-/// The reasoning efforts offered, lowest first; Ultracode goes by its own command.
-pub(super) const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+/// The efforts offered, lowest first, while the CLI has not said which ones its models take;
+/// Ultracode goes by its own command.
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// What a switch does with a dialog the CLI shows while it waits: answer it, or leave it to
 /// the person at the computer.
@@ -22,6 +23,14 @@ pub(super) const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 pub(super) enum DialogAction {
     Confirm,
     Show,
+}
+
+/// A model's name without what follows it in brackets, for comparing.
+fn plain(name: &str) -> String {
+    name.split('[')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
 }
 
 /// Watches for a dialog that opens after a switch was sent; one open already is someone else's.
@@ -73,8 +82,8 @@ pub(super) struct Controls {
     pub(super) picked_model: Option<String>,
     /// What the CLI's own model menu lists.
     pub(super) model_options: Vec<String>,
-    /// The rows of `/model`, read once.
-    pub(super) model_choices: Vec<ModelChoice>,
+    /// What the account's Claude Code offers, as the daemon read it; empty when unknown.
+    pub(super) offered: Vec<ModelChoice>,
     /// The dialog the terminal last ended with.
     pub(super) dialog: Option<TerminalDialog>,
     pub(super) mode_switch: Option<ModeSwitch>,
@@ -85,7 +94,7 @@ pub(super) struct Controls {
 }
 
 impl Controls {
-    pub(super) fn new(mode: PermissionModeId) -> Self {
+    pub(super) fn new(mode: PermissionModeId, offered: Vec<ModelChoice>) -> Self {
         Self {
             mode,
             mode_before_plan: None,
@@ -94,7 +103,7 @@ impl Controls {
             effort: None,
             picked_model: None,
             model_options: Vec::new(),
-            model_choices: Vec::new(),
+            offered,
             dialog: None,
             mode_switch: None,
             model_switch: None,
@@ -129,17 +138,83 @@ impl Controls {
     }
 
     fn models(&self) -> Vec<ModelChoice> {
-        if !self.model_choices.is_empty() {
-            return self.model_choices.clone();
+        if !self.offered.is_empty() {
+            return self.offered.clone();
         }
         self.model_options
             .iter()
             .map(|id| ModelChoice {
                 id: id.clone(),
                 label: id.clone(),
-                description: None,
+                ..ModelChoice::default()
             })
             .collect()
+    }
+
+    /// The row of the model the CLI runs on, however it was named.
+    fn running(&self) -> Option<&ModelChoice> {
+        let row = |name: &str| {
+            let name = plain(name);
+            self.offered.iter().find(|choice| {
+                plain(&choice.id) == name
+                    || choice
+                        .model
+                        .as_deref()
+                        .is_some_and(|full| plain(full) == name)
+            })
+        };
+        match (&self.model, &self.picked_model) {
+            (Some(model), _) => row(model),
+            (None, picked) => row(picked.as_deref()?),
+        }
+    }
+
+    /// The efforts the running model takes; every level the CLI named when it is not listed, or
+    /// the known ones when the CLI named none.
+    pub(super) fn efforts(&self) -> Vec<String> {
+        if let Some(efforts) = self.running().and_then(|row| row.efforts.clone()) {
+            return efforts;
+        }
+        let mut named: Vec<String> = Vec::new();
+        for effort in self.listed_efforts() {
+            if !named.contains(effort) {
+                named.push(effort.clone());
+            }
+        }
+        if named.is_empty() {
+            named.extend(EFFORTS.iter().map(|level| (*level).to_owned()));
+        }
+        named
+    }
+
+    /// Every level the listed models take, repeats included.
+    fn listed_efforts(&self) -> impl Iterator<Item = &String> {
+        self.offered
+            .iter()
+            .flat_map(|row| row.efforts.iter().flatten())
+    }
+
+    /// Whether `level` may be asked for: any listed model's too, for one whose switch is on its
+    /// way.
+    pub(super) fn is_offered_effort(&self, level: &str) -> bool {
+        self.efforts().iter().any(|effort| effort == level)
+            || self.listed_efforts().any(|effort| effort == level)
+    }
+
+    /// Whether the CLI's model is the one asked for: an alias is a part of the model's name, a
+    /// listed id stands for the model its row names, and any other id for itself.
+    pub(super) fn is_model_of(&self, model: &str, asked: &str) -> bool {
+        let (running, wanted) = (plain(model), plain(asked));
+        let is_alias = wanted != "claude" && wanted.bytes().all(|byte| byte.is_ascii_lowercase());
+        running == wanted
+            || (is_alias && running.split('-').any(|part| part == wanted))
+            || self.offered.iter().any(|row| {
+                plain(&row.id) == wanted
+                    && row
+                        .model
+                        .as_deref()
+                        .is_some_and(|full| plain(full) == running)
+            })
     }
 
     pub(super) fn view(&self) -> ChatControls {
@@ -166,7 +241,7 @@ impl Controls {
             model: self.model.clone(),
             models: self.models(),
             effort: self.effort.clone(),
-            efforts: EFFORTS.iter().map(|level| (*level).to_owned()).collect(),
+            efforts: self.efforts(),
             switching: is_switching.then_some(switching),
             picked_model: self.picked_model.clone(),
             model_options: self.model_options.clone(),
@@ -174,44 +249,102 @@ impl Controls {
     }
 }
 
-/// Whether the CLI's model is the one asked for: an alias names a family, an id itself.
-pub(super) fn is_model_of(model: &str, asked: &str) -> bool {
-    let plain = |name: &str| {
-        name.split('[')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-    };
-    let (running, wanted) = (plain(model), plain(asked));
-    if running == wanted {
-        return true;
-    }
-    let is_family = matches!(wanted.as_str(), "opus" | "sonnet" | "haiku" | "fable");
-    is_family && running.split('-').any(|part| part == wanted)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn row(id: &str, model: &str, efforts: &[&str]) -> ModelChoice {
+        ModelChoice {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            model: Some(model.to_owned()),
+            efforts: Some(efforts.iter().map(|level| (*level).to_owned()).collect()),
+            ..ModelChoice::default()
+        }
+    }
+
+    fn offering(offered: Vec<ModelChoice>) -> Controls {
+        Controls::new(PermissionModeId::Default, offered)
+    }
+
     #[test]
-    fn takes_an_alias_for_its_family_and_an_id_for_itself() {
-        assert!(is_model_of("claude-opus-5-5", "opus"));
-        assert!(is_model_of("claude-opus-5-5[1m]", "opus[1m]"));
-        assert!(is_model_of("claude-sonnet-5-5", "claude-sonnet-5-5"));
-        assert!(!is_model_of("claude-opus-5-5", "sonnet"));
-        assert!(!is_model_of("claude-opus-5-5", "claude-opus-5"));
+    fn takes_an_alias_for_a_part_of_the_name_and_an_id_for_itself() {
+        let controls = offering(Vec::new());
+        for (model, asked) in [
+            ("claude-opus-5-5", "opus"),
+            ("claude-opus-5-5[1m]", "opus[1m]"),
+            ("claude-sonnet-5-5", "claude-sonnet-5-5"),
+            // One this app has never heard of.
+            ("claude-sonata-7", "sonata"),
+        ] {
+            assert!(controls.is_model_of(model, asked), "{model} for {asked}");
+        }
+        for (model, asked) in [
+            ("claude-opus-5-5", "sonnet"),
+            ("claude-opus-5-5", "claude-opus-5"),
+            ("claude-opus-5-5", "claude"),
+            ("claude-opus-5-5", "5"),
+            ("claude-opus-5-5", "default"),
+            ("claude-opus-5-5", ""),
+        ] {
+            assert!(!controls.is_model_of(model, asked), "{model} for {asked}");
+        }
+    }
+
+    #[test]
+    fn takes_a_listed_id_for_the_model_its_row_names() {
+        let controls = offering(vec![row("default", "claude-opus-6", &[])]);
+        assert!(controls.is_model_of("claude-opus-6", "default"));
+        assert!(controls.is_model_of("claude-opus-6[1m]", "default"));
+        assert!(!controls.is_model_of("claude-sonnet-6", "default"));
+    }
+
+    #[test]
+    fn offers_the_running_models_own_efforts() {
+        let mut controls = offering(vec![
+            row("opus", "claude-opus-6", &["low", "high", "ultra"]),
+            row("sonnet", "claude-sonnet-6", &["low", "medium"]),
+            row("haiku", "claude-haiku-5", &[]),
+        ]);
+        let every = ["low", "high", "ultra", "medium"];
+        for (model, picked, efforts) in [
+            (Some("claude-opus-6[1m]"), None, &every[..3]),
+            (Some("claude-sonnet-6"), Some("opus"), &["low", "medium"]),
+            (Some("claude-haiku-5"), None, &[]),
+            (None, Some("sonnet"), &["low", "medium"]),
+            // Not listed, or not known yet: whatever any of them takes.
+            (Some("claude-opus-4"), None, &every),
+            (None, None, &every),
+        ] {
+            controls.model = model.map(str::to_owned);
+            controls.picked_model = picked.map(str::to_owned);
+            assert_eq!(controls.efforts(), efforts, "{model:?} {picked:?}");
+        }
+        assert_eq!(offering(Vec::new()).efforts(), EFFORTS);
+    }
+
+    #[test]
+    fn takes_any_level_a_listed_model_takes() {
+        let mut controls = offering(vec![
+            row("opus", "claude-opus-6", &["low", "ultra"]),
+            row("haiku", "claude-haiku-5", &[]),
+        ]);
+        controls.model = Some("claude-haiku-5".to_owned());
+        assert!(controls.is_offered_effort("ultra"));
+        assert!(!controls.is_offered_effort("max"));
+        assert!(offering(Vec::new()).is_offered_effort("max"));
     }
 
     #[test]
     fn remembers_the_mode_before_plan_mode() {
-        let mut controls = Controls::new(PermissionModeId::Default);
+        let mut controls = Controls::new(PermissionModeId::Default, Vec::new());
         controls.set_mode(PermissionModeId::Auto);
         controls.set_mode(PermissionModeId::Plan);
         assert_eq!(controls.mode_before_plan, Some(PermissionModeId::Auto));
         controls.set_mode(PermissionModeId::Plan);
         controls.set_mode(PermissionModeId::AcceptEdits);
         assert_eq!(controls.mode_before_plan, Some(PermissionModeId::Auto));
-        assert_eq!(Controls::new(PermissionModeId::Plan).mode_before_plan, None);
+        let started = Controls::new(PermissionModeId::Plan, Vec::new());
+        assert_eq!(started.mode_before_plan, None);
     }
 }

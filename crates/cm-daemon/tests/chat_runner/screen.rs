@@ -1,7 +1,7 @@
 //! The runner's screen watcher on Claude Code's own drawing: a switch of the mode walks the
 //! footer key by key, before a resize and after it; and a window's resizes go once they stop
-//! coming, and wait while the screen is read for something under way, at most a while. (The
-//! `/model` dialog and `[Image #N]` are read in `start.rs` and `queue.rs`.)
+//! coming, and wait while the screen is read for something under way, at most a while.
+//! (`[Image #N]` is read in `queue.rs`.)
 
 use std::time::Duration;
 
@@ -9,8 +9,9 @@ use cm_client::HeldEvent;
 use cm_daemon::testing::ProbeLaunch;
 use cm_proto::TtySize;
 use cm_proto::chat::{ChatAction, ChatCommand, ChatEventBody, ChatRef, PermissionModeId};
+use serde_json::json;
 
-use crate::support::{Run, SESSION, Viewer, commands_until, file_until, hello, open};
+use crate::support::{Run, SESSION, Viewer, commands_until, event, file_until, hello, open};
 
 const SHIFT_TAB: &[u8] = b"\x1b[Z";
 
@@ -156,19 +157,28 @@ async fn resizes_go_once_they_stop_coming() {
 async fn a_resize_waits_while_the_screen_is_read_at_most_a_while() {
     let run = Run::start().await;
     let host = run.host().await;
-    // The model dialog `/model` opens is drawn only once the test lets it.
-    let hold = run.ctl_file("claude-1.hold");
-    std::fs::write(&hold, "").unwrap();
     let mut probe = run.chat(&host.id, ProbeLaunch::New(SESSION.into())).await;
     let mut viewer = open(&mut probe).await;
-    let input = run.ctl_file("claude-1.input");
+    let bridge = run.bridge(&host.id);
     file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
     run.say(&host.id, &[hello(SESSION)]);
-    file_until(&input, |bytes| bytes.ends_with(b"/model\x1b[201~\r")).await;
+    commands_until(&bridge, |command| command["type"] == "read_modes").await;
     let pane = run.terminal(&host.id).await;
     let control = pane.control();
+    // The screen is read for a confirmation until the CLI says the model changed.
+    let switch = ChatCommand {
+        chat: probe.status().chat,
+        key: "m1".into(),
+        action: ChatAction::SetModel {
+            model: "sonnet".into(),
+        },
+        viewer: None,
+    };
+    probe.command(switch, Vec::new()).await.unwrap();
+    let asked = commands_until(&bridge, |command| command["type"] == "switch_model").await;
+    let request = asked.last().unwrap()["requestId"].clone();
 
-    // While the dialog is awaited a resize waits: not once quiet, but after the most it may.
+    // Meanwhile a resize waits: not once quiet, but after the most it may.
     let asked = tokio::time::Instant::now();
     control.resize(110, 30).await.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -180,24 +190,25 @@ async fn a_resize_waits_while_the_screen_is_read_at_most_a_while() {
         asked.elapsed()
     );
 
-    // Once the dialog is read, the one waiting goes at once.
+    // Once that is over, the one waiting goes at once.
     let asked = tokio::time::Instant::now();
     control.resize(120, 30).await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(run.size_of(&host.id).await, Some(size(110)), "held");
-    std::fs::remove_file(&hold).unwrap();
+    let answer = json!({"kind": "model", "requestId": request, "model": "claude-sonnet-5-6",
+        "text": "Set model to Sonnet 5.6"});
+    run.say(&host.id, &[event(answer)]);
     run.until_size(&host.id, size(120)).await;
     assert!(
         asked.elapsed() < Duration::from_millis(2_800),
-        "the read let it go: {:?}",
+        "the switch let it go: {:?}",
         asked.elapsed()
     );
-    file_until(&input, |bytes| bytes.ends_with(b"\r\x1b")).await;
     viewer
         .until(&mut probe, |viewer| {
             viewer.has(|body| {
                 matches!(body, ChatEventBody::ControlsChanged { controls }
-                    if controls.models.iter().any(|model| model.id == "sonnet"))
+                    if controls.picked_model.as_deref() == Some("sonnet"))
             })
         })
         .await;

@@ -168,6 +168,7 @@ const APP_ONLY_METHODS: &[&str] = &[
     "chat.desktopCommand",
     "chat.ask",
     "chat.runningTasks",
+    "chat.promptHistory",
 ];
 
 const APP_ONLY_EVENTS: &[&str] = &["chat.tasks"];
@@ -187,6 +188,7 @@ const NOT_YET_METHODS: &[&str] = &[
     "crew.answerAsk",
     "crew.mergeTasks",
     "crew.landGoal",
+    "crew.dismissLanding",
     "crew.transcript",
     "crew.jobs",
     "crew.stopJob",

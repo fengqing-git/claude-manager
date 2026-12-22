@@ -351,7 +351,10 @@
       "conflictBare": "Conflicts with {into}. Tell the pilot what to do",
       "ask_first": "{count, plural, one {# commit is ready. Land on {into}?} other {# commits are ready. Land on {into}?}}",
       "git": "git failed; couldn’t land on {into}",
-      "retry": "Try again"
+      "retry": "Try again",
+      "dismiss": "Ignore",
+      "dismissLabel": "Ignore this landing notice",
+      "dismissTip": "Not shown again until there’s a new commit or another reason"
     },
     "base": {
       "label": "Where the goal starts",

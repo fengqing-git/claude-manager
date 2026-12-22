@@ -49,7 +49,7 @@ fn schema(conn: &Connection) -> Vec<(String, String, Option<String>)> {
     .unwrap()
 }
 
-/// The approval rules come after the board's two, as the last migration.
+/// The approval rules come after the board's two.
 #[test]
 fn the_approval_rules_follow_the_board() {
     let rules = version_after(include_str!("../migrations/0075_crew_approval_rules.sql"));
@@ -58,7 +58,6 @@ fn the_approval_rules_follow_the_board() {
         74
     );
     assert_eq!(rules, 75);
-    assert_eq!(rules, MIGRATIONS.len());
 }
 
 /// A goal and a task kept before approvals held beyond one question start with none, and what

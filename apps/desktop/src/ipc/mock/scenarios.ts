@@ -1,3 +1,4 @@
+import type { ModelChoice } from '@/gen/proto';
 import type { DroppedFile } from '../client';
 import { apiError, DaemonError } from '../errors';
 import type { BrowserStatus, ConversationSyncProblem, ErrorCode, PluginGrantEnd } from '../types';
@@ -12,6 +13,7 @@ import type {
 } from './chatSwitches';
 import type { MockTabChats } from './chats/tabChats';
 import type { MockPastReading } from './chats/tabPast';
+import type { MockClaudeModels } from './claudeModels';
 import { claudeReportsOf } from './claudeReports';
 import { setConversationSyncProblem } from './conversations';
 import { blockCopy, type MockSeatArchive, restrictCopies } from './copyRestriction';
@@ -280,6 +282,8 @@ export interface MockScenarios {
   engines(slot: number, which: MockEngineCase): void;
   /** How authorizations go from now on. */
   authorizationEnds(end: MockAuthorizationEnd): void;
+  /** Claude Code in the accounts offers these models from now on, in open conversations too. */
+  claudeCodeOffers(models: readonly ModelChoice[]): void;
   /**
    * A program in the account's Linux asks for a web page while its Chrome is closed: the app
    * offers to open Chrome.
@@ -306,6 +310,7 @@ export function createScenarios(
   engines: MockEngines,
   phoneTerminals: MockPhoneTerminals,
   grants: MockGrants,
+  claudeModels: MockClaudeModels,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -795,6 +800,9 @@ export function createScenarios(
     },
     authorizationEnds(end) {
       engines.authorizationEnds(end);
+    },
+    claudeCodeOffers(models) {
+      claudeModels.offer(models);
     },
     pageFromLinux(slot) {
       const entry = bySlot(slot);

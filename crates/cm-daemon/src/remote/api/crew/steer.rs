@@ -295,7 +295,10 @@ async fn agent_choice(
         .models
         .iter()
         .find(|offer| set.model.as_deref() == Some(offer.id.as_str()));
-    if set.model.is_some() && model.is_none() && !offered.models.is_empty() {
+    // What it is set to already may be the full name of a model listed by its alias: the team
+    // checks that against what the agent says.
+    let is_kept = set.model == agent.model;
+    if set.model.is_some() && model.is_none() && !is_kept && !offered.models.is_empty() {
         return Err(ApiError::Invalid {
             field: "model".to_owned(),
         });

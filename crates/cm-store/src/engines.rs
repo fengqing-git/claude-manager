@@ -166,4 +166,4 @@ impl Store {
 
 #[cfg(test)]
 #[path = "engines_tests.rs"]
-mod tests;
+pub(crate) mod tests;

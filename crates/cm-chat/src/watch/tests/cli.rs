@@ -102,21 +102,6 @@ pub fn effort_dialog(level: &str) -> Option<TerminalDialog> {
     })
 }
 
-pub const MODEL_DIALOG: [&str; 12] = [
-    " Select model",
-    " Switch between Claude models. Your pick becomes the default for new sessions.",
-    "",
-    " ❯ 1. Default (recommended) ✔  Opus 5.5 · Best for everyday, complex tasks",
-    "   2. Opus 5.5                 For complex work and everyday tasks",
-    "   3. Sonnet 5.5               Most efficient for simpler tasks",
-    "   4. Fable 5.2                For your toughest challenges",
-    "   5. Haiku 5.5                Fastest for quick answers",
-    "",
-    " ◐ Medium effort (default) ←/→ to adjust",
-    "",
-    " Enter to set as default · s to use this session only · Esc to cancel",
-];
-
 /// A watcher of an 80x24 terminal where the CLI has printed a little and drawn its box.
 pub fn started(interest: Interest, footer: &str) -> (ScreenWatcher, Cli, Instant) {
     let start = Instant::now();

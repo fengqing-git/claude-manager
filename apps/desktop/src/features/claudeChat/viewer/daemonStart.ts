@@ -30,6 +30,7 @@ import { putDaemonChat } from './daemonStore';
 import { noteDaemonTab } from './daemonTabs';
 import { watchChat } from './daemonWatch';
 import { forgetEngineFailure } from './engineFailure';
+import { startEffort } from './startEffort';
 import { INITIAL_VIEW } from './viewState';
 
 export type StartClient = Pick<
@@ -116,12 +117,17 @@ export async function startDaemonTab(
   // Full access was confirmed where it was chosen: the menu asks, and a tab keeps its choice.
   const mode = tab.mode ?? readFolderPrefs(instance, cwd).mode ?? undefined;
   const model = launchModel(tabId);
-  const effort = launchEffort(tabId, instance, cwd, launch.resume);
+  const wanted = launchEffort(tabId, instance, cwd, launch.resume);
   const size = terminalSizeOf(tabId);
   const parent = tab.parent ? conversationOf(tab.parent) : null;
   // A resumed session goes back to its worktree by itself.
   const worktree = launch.resume ? undefined : launch.worktree;
   const calls = chatCalls(client as DaemonClient);
+  const { engine } = tab;
+  const [contract, effort] = await Promise.all([
+    readContract(calls),
+    startEffort(client, { instance, engine, model, isResumed: Boolean(launch.resume) }, wanted),
+  ]);
   const params: StartChat = {
     instance,
     folder: cwd,
@@ -130,14 +136,13 @@ export async function startDaemonTab(
     ...(mode ? { mode } : {}),
     ...(mode === 'bypass' ? { confirmDangerous: true } : {}),
     ...(model ? { model } : {}),
-    effort,
+    ...(effort ? { effort } : {}),
     ...(worktree ? { worktreeStart: worktreeStartOf(worktree) } : {}),
     ...(launch.resume ? { resume: { session: launch.resume, isFork: launch.fork === true } } : {}),
     ...(size ? { size } : {}),
     ...(parent ? { parent } : {}),
-    ...(tab.engine ? { engine: tab.engine } : {}),
+    ...(engine ? { engine } : {}),
   };
-  const contract = await readContract(calls);
   let chat: ChatRef;
   try {
     ({ chat } = await calls.start(params));

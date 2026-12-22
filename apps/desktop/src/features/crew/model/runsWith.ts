@@ -2,8 +2,8 @@
 // chosen for it; an agent's own settings or its model list fill in what neither says. What only
 // the worker itself knows (an account's Claude Code before it said) reads as its default.
 import type { TFunction } from 'i18next';
+import { type ModelChoice, modelLabel, NO_ROWS, rowOf } from '@/features/claudeChat/modelCatalog';
 import type { AgentOptions, CrewTask, HostAgent } from '@/ipc/types';
-import { choicesOf, modelName } from '../lineup/model/choices';
 import { STANDARD_TIER, tierLabel } from '../lineup/model/tiers';
 import { effortLabel } from './effortLabel';
 
@@ -30,6 +30,8 @@ export function runsWith(
   task: Pick<CrewTask, 'worker' | 'model' | 'effort' | 'tier'>,
   agent: HostAgent | undefined,
   options: AgentOptions | undefined,
+  /** What an account's Claude Code offers, as far as it is known. */
+  offered: readonly ModelChoice[] = NO_ROWS,
 ): RunsWith {
   const isAgent = 'agent' in task.worker;
   const listed = isAgent && !options?.problem ? (options?.models ?? []) : [];
@@ -39,12 +41,12 @@ export function runsWith(
   const shownModel = modelId ?? named(row?.id);
   const effort =
     named(task.effort) ?? (isAgent ? (named(agent?.effort) ?? named(row?.defaultEffort)) : null);
-  const choices = choicesOf(task.worker, agent, { data: options, isPending: false });
+  const efforts = (row ?? rowOf(modelId, offered))?.efforts;
   const tier = isAgent && task.tier !== STANDARD_TIER ? task.tier : undefined;
   return {
-    model: shownModel === null ? null : modelName(choices, shownModel),
+    model: row?.label ?? (modelLabel(shownModel, offered) || null),
     effort,
-    takesEffort: effort !== null || row === undefined || row.efforts.length > 0,
+    takesEffort: effort !== null || efforts?.length !== 0,
     speed: tier ? tierLabel(tier, options) : null,
   };
 }

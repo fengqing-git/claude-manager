@@ -19,6 +19,7 @@ async fn viewing() -> (Fixture, View) {
     let view = View {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
+        claude: AccountModels::default(),
         crew2: true,
         crew3: false,
         crew4: false,
@@ -214,6 +215,30 @@ async fn a_goal_of_an_account_that_is_gone_has_no_conversation() {
     assert!(!shown.is_chat_live);
     goal.session = None;
     assert_eq!(view.goal(&goal).chat, None, "it never ran");
+}
+
+#[tokio::test]
+async fn a_landing_the_person_set_aside_is_only_open_on_a_phone() {
+    use cm_remote::api::{CrewGoalNeed, CrewLandingProblem, CrewLandingState};
+    let (_fixture, view) = viewing().await;
+    let mut goal = sample::goal("o1a2b3");
+    goal.state = cm_proto::CrewGoalState::Idle;
+    let blocked = view.goal(&goal);
+    assert_eq!(blocked.need, Some(CrewGoalNeed::Landing));
+    let landing = blocked.landing.expect("a landing");
+    assert_eq!(landing.state, CrewLandingState::Blocked);
+    assert_eq!(landing.problem, Some(CrewLandingProblem::Dirty));
+
+    goal.landing.as_mut().expect("a landing").dismissed = Some(cm_proto::CrewLandingDismissed {
+        problem: cm_proto::CrewLandingProblem::Dirty,
+        commit: None,
+        at: jiff::Timestamp::UNIX_EPOCH,
+    });
+    let shown = view.goal(&goal);
+    assert_eq!(shown.need, None);
+    let landing = shown.landing.expect("a landing");
+    assert_eq!((landing.state, landing.ahead), (CrewLandingState::Open, 1));
+    assert_eq!((landing.problem, landing.files), (None, Vec::new()));
 }
 
 #[tokio::test]

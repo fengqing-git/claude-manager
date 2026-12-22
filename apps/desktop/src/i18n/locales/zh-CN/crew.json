@@ -351,7 +351,10 @@
       "conflictBare": "和 {into} 冲突，跟驾驶员说怎么处理",
       "ask_first": "{count, plural, other {# 个提交做好了，要合进 {into} 吗？}}",
       "git": "git 出错，合不进 {into}",
-      "retry": "再合一次"
+      "retry": "再合一次",
+      "dismiss": "忽略",
+      "dismissLabel": "忽略这条合并提示",
+      "dismissTip": "不再提醒，直到有新提交或原因变了"
     },
     "base": {
       "label": "目标从哪里开始",

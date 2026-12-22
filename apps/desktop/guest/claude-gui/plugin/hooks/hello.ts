@@ -6,7 +6,7 @@ import { noteCli } from './expiry.ts';
 
 const PROTOCOL = 2;
 /** The version in plugin.json: tests/hello.test.ts fails when the two differ. */
-const PLUGIN_VERSION = '0.1.28';
+const PLUGIN_VERSION = '0.1.29';
 
 /** The tier the host seats this plugin in, once the host has named it. */
 let seat: Exclude<Tier, 'core'> | null = null;

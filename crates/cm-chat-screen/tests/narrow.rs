@@ -15,8 +15,8 @@ use cm_chat_screen::Screen;
 use cm_chat_screen::confirm_dialog::{self, DialogAction, dialog_at_bottom, effort_decision};
 use cm_chat_screen::fast_mode::{self, fast_refusals, fast_words};
 use cm_chat_screen::image_marker::{self, attached_images};
+use cm_chat_screen::menu_prompt::{self, menu_at_bottom};
 use cm_chat_screen::mode_footer::{self, ChatMode, parse_mode};
-use cm_chat_screen::model_dialog::{self, parse_model_dialog};
 use cm_chat_screen::ultracode::{self, UltracodeOutcome, parse_ultracode_outcome};
 use common::Tape;
 
@@ -113,13 +113,6 @@ fn laid_out(source: &[String], cols: u16) -> Screen {
     screen
 }
 
-fn names(screen: &Screen) -> Vec<String> {
-    parse_model_dialog(&screen.tail(model_dialog::TAIL_ROWS))
-        .into_iter()
-        .map(|choice| choice.name)
-        .collect()
-}
-
 /// What each screen means, read at a phone's width.
 fn check_narrow(name: &str, screen: &Screen) -> bool {
     let mode = || parse_mode(&screen.tail(mode_footer::TAIL_ROWS));
@@ -158,11 +151,10 @@ fn check_narrow(name: &str, screen: &Screen) -> bool {
             dialog().and_then(|rows| confirm_dialog::model_decision(&rows))
                 == Some(DialogAction::Show)
         }
-        "model dialog older" => {
-            names(screen) == ["Opus 5.5", "Fable 5.1", "Sonnet 5.5", "Haiku 5.5"]
-        }
-        "model dialog newer" => {
-            names(screen) == ["Opus 5.5", "Sonnet 5.5", "Fable 5.2", "Haiku 5.5"]
+        // At the narrowest the older one is taller than a menu is read: its first rows are not.
+        "model dialog older" | "model dialog newer" => {
+            menu_at_bottom(&screen.tail(menu_prompt::TAIL_ROWS))
+                .is_some_and(|menu| menu.options.last().is_some_and(|last| last.number == 5))
         }
         "ultracode on wrapped" => outcome() == Some(UltracodeOutcome::On),
         "ultracode off wrapped" => outcome() == Some(UltracodeOutcome::Off),

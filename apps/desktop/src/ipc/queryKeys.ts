@@ -1,4 +1,4 @@
-import type { InstanceId, ProxyId } from './types';
+import type { ClaudeEngine, InstanceId, ProxyId } from './types';
 
 /** Cache keys. Daemon events keep these entries current, so they never go stale. */
 export const queryKeys = {
@@ -67,6 +67,11 @@ export const queryKeys = {
   mcp: ['mcp'] as const,
   /** The launch options catalog is fixed for as long as the daemon runs. */
   claudeLaunchOptions: ['claudeLaunchOptions'] as const,
+  claudeModelsRoot: ['claudeModels'] as const,
+  claudeModelsOf: (instance: InstanceId) => ['claudeModels', instance] as const,
+  /** What an account's Claude Code offers with one of its engines; `claude.modelsChanged` sets it. */
+  claudeModels: (instance: InstanceId, engine: ClaudeEngine) =>
+    ['claudeModels', instance, engine] as const,
   host: ['host'] as const,
   /** What this computer has for agents now, read every 2 s while 陣容 shows it. */
   hostUsage: ['hostUsage'] as const,

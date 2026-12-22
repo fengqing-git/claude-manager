@@ -1,32 +1,43 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAgentOptions, useHostAgents } from '@/ipc/queries';
+import { isMain, isOlder } from '@/features/claudeChat/modelCatalog';
+import { useAsOpened } from '@/features/claudeChat/models/useAsOpened';
 import type { CrewMember } from '@/ipc/types';
-import { Select, SelectItem } from '@/ui/Select';
+import { Select, SelectItem, SelectSection } from '@/ui/Select';
 import { effortLabel } from '../../model/effortLabel';
 import type { MemberPatch } from '../edits/memberPatch';
-import { choicesOf, effortsFor, keepsTier, modelName, tiersFor } from '../model/choices';
+import {
+  type Choices,
+  effortsFor,
+  type ModelChoice,
+  modelName,
+  patchForModel,
+  tiersFor,
+} from '../model/choices';
 import { STANDARD_TIER, tierLabel } from '../model/tiers';
 import styles from './MainPanel.module.css';
 import { SpeedControl } from './SpeedControl';
+import { useCardChoices } from './useCardChoices';
 
-const DEFAULT = '__default__';
+// No model and no effort is called so.
+const DEFAULT = ':default';
+const BY_ID = ':by-id';
 
 function Row({
   label,
   value,
-  options,
   onChange,
+  onOpenChange,
+  children,
 }: {
   label: string;
   value: string | undefined;
-  options: readonly { id: string; label: string }[];
   onChange: (value: string | undefined) => void;
+  onOpenChange: (isOpen: boolean) => void;
+  /** What there is besides 「預設」. */
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
-  // One chosen earlier that is no longer offered still shows.
-  const isKnown = value === undefined || options.some((each) => each.id === value);
-  const all = isKnown ? options : [...options, { id: value, label: value }];
   return (
     <div className={styles.row}>
       <span className={styles.rowLabel} aria-hidden="true">
@@ -36,41 +47,44 @@ function Row({
         aria-label={label}
         value={value ?? DEFAULT}
         onChange={(next) => onChange(next === DEFAULT ? undefined : next)}
+        onOpenChange={onOpenChange}
         className={styles.select}
       >
         <SelectItem id={DEFAULT}>{t('crewLineup.editor.default')}</SelectItem>
-        {all.map((each) => (
-          <SelectItem key={each.id} id={each.id}>
-            {each.label}
-          </SelectItem>
-        ))}
+        {children}
       </Select>
     </div>
   );
 }
 
+const isBlank = ({ models }: Choices) => models.length === 0;
+
+const modelItem = ({ value, name }: ModelChoice) => (
+  <SelectItem key={value} id={value}>
+    {name}
+  </SelectItem>
+);
+
 /** The card's model, effort and speed, as far as who does it has them to choose. */
 export function ChoiceRows({
   member,
   onPatch,
+  onNameModel,
 }: {
   member: CrewMember;
   onPatch: (patch: MemberPatch) => void;
+  /** Asks for a model by its id. */
+  onNameModel: () => void;
 }) {
   const { t } = useTranslation();
   /** A speed the model just chosen does not list. */
   const [lost, setLost] = useState<string | null>(null);
-  const { data: agents } = useHostAgents();
-  const { worker } = member;
-  const agent = 'agent' in worker ? agents?.find((each) => each.id === worker.agent) : undefined;
-  const options = useAgentOptions(
-    agent?.kind ?? 'custom',
-    agent?.program ?? '',
-    agent !== undefined,
-    agent?.codexHome,
-  );
-  const choices = choicesOf(worker, agent, options);
-  const efforts = effortsFor(choices, member.model);
+  const { choices: latest, agent, options } = useCardChoices(member);
+  // A list that is open stays as it is: nothing moves under the pointer.
+  const [isListOpen, setIsListOpen] = useState(false);
+  const opened = useAsOpened(latest, isListOpen, isBlank);
+  const choices = isListOpen ? opened : latest;
+  const { model, effort } = member;
   if (choices.state === 'loading') {
     // As tall as the rows it waits for, so the popover keeps its place when they come.
     return (
@@ -79,44 +93,66 @@ export function ChoiceRows({
       </div>
     );
   }
-  const models = choices.models.map(({ value, label }) => ({ id: value, label }));
-  if (member.model && !models.some((each) => each.id === member.model)) {
-    models.push({ id: member.model, label: modelName(choices, member.model) });
-  }
-  const tiers = tiersFor(choices, member.model);
-  if (models.length === 0 && efforts.length === 0 && !member.effort) return null;
+  const main = choices.models.filter(isMain);
+  const older = choices.models.filter(isOlder);
+  const efforts = effortsFor(choices, model);
+  const tiers = tiersFor(choices, model);
+  // What was chosen earlier and is not offered, or was given by its id, still shows.
+  const unlisted = choices.models.some((each) => each.value === model) ? undefined : model;
+  const unlistedName = unlisted ? modelName(choices, unlisted) : '';
+  const levels = effort === undefined || efforts.includes(effort) ? efforts : [...efforts, effort];
+  const hasModels = choices.takesAnyModel || choices.models.length > 0 || Boolean(unlisted);
+  if (!hasModels && levels.length === 0) return null;
   return (
     <div className={styles.rows}>
-      {models.length > 0 && (
+      {hasModels && (
         <Row
           label={t('crewLineup.editor.model')}
-          value={member.model}
-          options={models}
-          onChange={(model) => {
-            // An effort the new model does not take goes with the old one.
-            const keeps =
-              member.effort === undefined || effortsFor(choices, model).includes(member.effort);
-            const keepsSpeed = keepsTier(choices, model, member.tier);
+          value={model}
+          onChange={(next) => {
+            if (next === BY_ID) {
+              onNameModel();
+              return;
+            }
+            const patch = patchForModel(choices, member, next);
             setLost(
-              keepsSpeed || member.tier === undefined || member.tier === STANDARD_TIER
-                ? null
-                : tierLabel(member.tier, options.data),
+              'tier' in patch && member.tier !== undefined && member.tier !== STANDARD_TIER
+                ? tierLabel(member.tier, options)
+                : null,
             );
-            onPatch({
-              model,
-              ...(keeps ? {} : { effort: undefined }),
-              ...(keepsSpeed ? {} : { tier: undefined }),
-            });
+            onPatch(patch);
           }}
-        />
+          onOpenChange={setIsListOpen}
+        >
+          {main.map(modelItem)}
+          {unlisted && (
+            <SelectItem id={unlisted} detail={unlistedName === unlisted ? undefined : unlisted}>
+              {unlistedName}
+            </SelectItem>
+          )}
+          {older.length > 0 && (
+            <SelectSection title={t('chat.model.more')}>{older.map(modelItem)}</SelectSection>
+          )}
+          {choices.takesAnyModel && (
+            <SelectSection>
+              <SelectItem id={BY_ID}>{t('chat.model.byId')}</SelectItem>
+            </SelectSection>
+          )}
+        </Row>
       )}
-      {(efforts.length > 0 || member.effort !== undefined) && (
+      {levels.length > 0 && (
         <Row
           label={t('crewLineup.editor.effort')}
-          value={member.effort}
-          options={efforts.map((id) => ({ id, label: effortLabel(id, t) }))}
-          onChange={(effort) => onPatch({ effort })}
-        />
+          value={effort}
+          onChange={(next) => onPatch({ effort: next })}
+          onOpenChange={setIsListOpen}
+        >
+          {levels.map((level) => (
+            <SelectItem key={level} id={level}>
+              {effortLabel(level, t)}
+            </SelectItem>
+          ))}
+        </Row>
       )}
       {tiers.length > 0 && (
         <SpeedControl

@@ -6,15 +6,16 @@ import type { CrewEdits } from '../edits/useCrewEdits';
 import { LookPanel } from './LookPanel';
 import { MainPanel } from './MainPanel';
 import styles from './MemberEditor.module.css';
+import { ModelPanel } from './ModelPanel';
 import { SpecPanel } from './SpecPanel';
 import { WhoPanel } from './WhoPanel';
 
-export type EditorPanel = 'main' | 'who' | 'look' | 'spec';
+export type EditorPanel = 'main' | 'who' | 'model' | 'look' | 'spec';
 
 /**
  * A card's settings beside it: its name and look, who does it, how, and what 駕駛員 should know.
- * Everything keeps itself as it is changed; who does it and its look are panels of the same
- * popover, a step in and back.
+ * Everything keeps itself as it is changed; who does it, a model by its id and its look are
+ * panels of the same popover, a step in and back.
  */
 export function MemberEditor({
   project,
@@ -91,6 +92,8 @@ export function MemberEditor({
               />
             ) : panel === 'who' ? (
               <WhoPanel member={member} edits={edits} onBack={() => show('main')} />
+            ) : panel === 'model' ? (
+              <ModelPanel member={member} edits={edits} onBack={() => show('main')} />
             ) : panel === 'spec' ? (
               <SpecPanel
                 project={project.id}

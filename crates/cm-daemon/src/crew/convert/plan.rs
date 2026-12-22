@@ -193,6 +193,7 @@ fn goal_record(old: &Old, goal: &cm_store::TeamGoalRecord) -> CrewGoalRecord {
             by: Some(landed.by),
             problem: None,
             files: Vec::new(),
+            dismissed: None,
         })
     });
     CrewGoalRecord {

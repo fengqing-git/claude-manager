@@ -368,6 +368,8 @@ async fn landing_fast_forwards_and_never_touches_the_persons_changes() {
         .unwrap()
         .unwrap();
     assert_eq!((standing.into.as_str(), standing.ahead), ("main", 2));
+    let at = git(&fixture.repo, &["rev-parse", "cm/goal/oaaaaa"]);
+    assert_eq!(standing.commit, at);
 
     // In the way: the person's change of the same file.
     write(&fixture.repo, "a.txt", "mine\n");

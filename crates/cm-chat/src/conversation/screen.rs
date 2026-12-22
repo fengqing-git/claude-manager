@@ -3,7 +3,6 @@
 //! only with what the conversation waits for.
 
 use super::interest::{Interest, ScreenFact};
-use super::model_read::ModelRead;
 use super::{Conversation, Phase};
 
 impl Conversation {
@@ -11,7 +10,6 @@ impl Conversation {
     /// - `Mode` while `claude` runs: the footer says the mode a switch starts from.
     /// - `Dialog` while a switch of the model, the effort or fast mode watches for the CLI's
     ///   confirmation, while one waits for the person, or until one seen has closed.
-    /// - `ModelDialog` while `/model` is opened to be read.
     /// - `ImageMarkers` while a picture's path pasted into the box is waited for.
     /// - `Fast` while fast mode is switched.
     /// - `Ultracode` while the session is active: a reply that names no outcome is taken up from
@@ -34,10 +32,6 @@ impl Conversation {
                     || self.switches.fast.is_some()
                     || self.is_dialog_waiting
                     || controls.dialog.is_some(),
-            ),
-            (
-                ScreenFact::ModelDialog,
-                matches!(self.model_read, ModelRead::Typed | ModelRead::Opening),
             ),
             (ScreenFact::ImageMarkers, self.delivery.is_attaching()),
             (ScreenFact::Fast, self.switches.fast.is_some()),

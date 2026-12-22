@@ -3,8 +3,8 @@
 //! of Claude Code's answer only `models` is read (it also names the account). Checking a
 //! choice of model and effort against such a list.
 
-use cm_proto::{AgentModel, AgentTier};
-use serde_json::Value;
+use cm_proto::{AgentModel, AgentTier, is_effort_word};
+use serde_json::{Value, json};
 
 use super::stream;
 
@@ -12,11 +12,23 @@ const MAX_MODELS: usize = 64;
 const MAX_EFFORTS: usize = 16;
 const MAX_LABEL_CHARS: usize = 80;
 const MAX_DESCRIPTION_CHARS: usize = 200;
-const MAX_EFFORT_CHARS: usize = 20;
 const MAX_TIERS: usize = 8;
 const MAX_TIER_CHARS: usize = 32;
 /// Claude Code's own default, which it takes as no `--model` at all.
 pub(crate) const CLAUDE_DEFAULT: &str = "default";
+/// What Claude Code runs with to say what it offers ([`claude_request`]): without the user's MCP
+/// servers and without keeping a conversation. It uses no model.
+pub(crate) const CLAUDE_ASK: [&str; 8] = [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--no-session-persistence",
+];
+const CLAUDE_REQUEST: &str = "cm-models";
 
 /// Codex's `model/list` result: `data[]` with `id`, `displayName`, `description`, `hidden`,
 /// `supportedReasoningEfforts[].reasoningEffort`, `defaultReasoningEffort`, `isDefault`.
@@ -43,9 +55,40 @@ pub(super) fn codex(result: &Value) -> Vec<AgentModel> {
         .collect()
 }
 
+/// The one line Claude Code is asked with, on its standard input.
+pub(crate) fn claude_request() -> Value {
+    json!({
+        "type": "control_request",
+        "request_id": CLAUDE_REQUEST,
+        "request": {"subtype": "initialize"}
+    })
+}
+
+/// Its answer in a line it printed: what [`claude`] reads, or the error it says.
+pub(crate) fn claude_answer(line: &Value) -> Option<Result<&Value, &Value>> {
+    let response = line
+        .get("response")
+        .filter(|_| text(line, "type") == Some("control_response"))
+        .filter(|response| text(response, "request_id") == Some(CLAUDE_REQUEST))?;
+    Some(if text(response, "subtype") == Some("success") {
+        Ok(response.get("response").unwrap_or(&Value::Null))
+    } else {
+        Err(response.get("error").unwrap_or(&Value::Null))
+    })
+}
+
+/// A model of Claude Code's `initialize` answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClaudeModel {
+    /// `is_default` marks Claude Code's own choice, which is no model of its own.
+    pub(crate) model: AgentModel,
+    pub(crate) has_fast: bool,
+}
+
 /// Claude Code's `initialize` answer (`control_response.response.response`): `models[]` with
-/// `value`, `displayName`, `description`, `supportsEffort`, `supportedEffortLevels`.
-pub(super) fn claude(answer: &Value) -> Vec<AgentModel> {
+/// `value`, `resolvedModel`, `displayName`, `description`, `supportsEffort`,
+/// `supportedEffortLevels`, `supportsFastMode`. Empty for a version that lists none.
+pub(crate) fn claude(answer: &Value) -> Vec<ClaudeModel> {
     items(answer.get("models"))
         .filter_map(|item| {
             let id = item.get("value")?.as_str()?;
@@ -53,14 +96,22 @@ pub(super) fn claude(answer: &Value) -> Vec<AgentModel> {
             let efforts = items(item.get("supportedEffortLevels"))
                 .filter(|_| supports)
                 .filter_map(Value::as_str);
-            model(
+            let model = model(
                 id,
                 text(item, "displayName"),
                 text(item, "description"),
                 efforts,
                 None,
                 id == CLAUDE_DEFAULT,
-            )
+            )?;
+            let full = text(item, "resolvedModel").and_then(|id| super::limits::model(id).ok());
+            Some(ClaudeModel {
+                model: AgentModel {
+                    model: full,
+                    ..model
+                },
+                has_fast: item.get("supportsFastMode").and_then(Value::as_bool) == Some(true),
+            })
         })
         .take(MAX_MODELS)
         .collect()
@@ -105,7 +156,7 @@ fn antigravity_efforts(help: &str) -> Vec<String> {
     levels
         .split('|')
         .map(str::trim)
-        .filter(|level| is_effort(level))
+        .filter(|level| is_effort_word(level))
         .take(MAX_EFFORTS)
         .map(str::to_owned)
         .collect()
@@ -130,7 +181,7 @@ fn model<'a>(
 ) -> Option<AgentModel> {
     let id = super::limits::model(id).ok()?;
     let efforts: Vec<String> = efforts
-        .filter(|effort| is_effort(effort))
+        .filter(|effort| is_effort_word(effort))
         .take(MAX_EFFORTS)
         .map(str::to_owned)
         .collect();
@@ -143,6 +194,7 @@ fn model<'a>(
             .filter(|label| !label.is_empty())
             .unwrap_or_else(|| id.clone()),
         id,
+        model: None,
         description: description
             .map(|description| stream::clean(description, MAX_DESCRIPTION_CHARS))
             .filter(|description| !description.is_empty()),
@@ -184,11 +236,15 @@ pub(crate) fn is_tier(tier: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
-/// Lowercase letters only, as both spell them; never an option.
-fn is_effort(effort: &str) -> bool {
-    !effort.is_empty()
-        && effort.len() <= MAX_EFFORT_CHARS
-        && effort.bytes().all(|byte| byte.is_ascii_lowercase())
+/// The row `id` names: by its own id, or by the full name of the model it stands for.
+fn row<'a>(models: &'a [AgentModel], id: &str) -> Option<&'a AgentModel> {
+    let stands_for = |known: &&AgentModel| known.model.as_deref() == Some(id);
+    let mut named = models.iter().filter(|known| !known.is_default);
+    models
+        .iter()
+        .find(|known| known.id == id)
+        .or_else(|| named.find(stands_for))
+        .or_else(|| models.iter().find(stands_for))
 }
 
 /// Whether `model` (or the default one, when none is given) is in `models` and takes `effort`.
@@ -198,7 +254,7 @@ pub(super) fn check(
     effort: Option<&str>,
 ) -> Result<(), String> {
     let chosen = match model {
-        Some(id) => Some(models.iter().find(|known| known.id == id).ok_or_else(|| {
+        Some(id) => Some(row(models, id).ok_or_else(|| {
             format!(
                 "{} is not one of its models: {}",
                 stream::clean(id, 60),

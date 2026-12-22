@@ -10,7 +10,7 @@ use crate::engines::choice::{refusal, view};
 use crate::runtime::{RuntimeUpdate, SessionRequest};
 
 /// Stands in for the second place, for what a simulated session gets.
-const SECOND: &str = "/home/user/.claude-desktop";
+pub(super) const SECOND: &str = "/home/user/.claude-desktop";
 
 impl FakeAccount {
     /// Says how the account is signed in from now on.

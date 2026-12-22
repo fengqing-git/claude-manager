@@ -66,6 +66,8 @@ import type {
   ClaudeFeedbackTarget,
   ClaudeInstructions,
   ClaudeLaunchOption,
+  ClaudeModels,
+  ClaudeModelsQuery,
   CloseCrewTask,
   ClosedFloatingWindow,
   ComponentInfo,
@@ -244,6 +246,8 @@ import type {
   PrepareFeedback,
   PresetSummary,
   PreviewPlugin,
+  PromptHistoryPage,
+  PromptHistoryQuery,
   ProxyCheck,
   ProxyLink,
   ProxyLinkPreview,
@@ -617,6 +621,11 @@ export interface Methods {
   'hardware.presets': { params: null; result: PresetSummary[] };
   /** The launch options an account can turn on for its `claude` sessions; fixed per daemon. */
   'claude.launchOptions': { params: null; result: ClaudeLaunchOption[] };
+  /**
+   * The models and efforts the account's Claude Code offers, as last read; an old list is read
+   * again behind the answer, and `claude.modelsChanged` brings the new one whole.
+   */
+  'claude.models': { params: ClaudeModelsQuery; result: ClaudeModels };
   'browser.open': { params: OpenBrowser; result: BrowserStatus };
   'browser.close': { params: InstanceTarget; result: BrowserStatus };
   'browser.status': { params: InstanceTarget; result: BrowserStatus };
@@ -768,6 +777,9 @@ export interface Methods {
   'crew.stopGoal': { params: CrewGoalTarget; result: CrewGoal };
   /** The person lands it; never pushes, never touches uncommitted work. */
   'crew.landGoal': { params: CrewGoalTarget; result: CrewGoal };
+  /** Sets aside what blocks its landing, until something else is in the way or the goal's
+   *  branch has another commit. */
+  'crew.dismissLanding': { params: CrewGoalTarget; result: CrewGoal };
   /** `crew.task` keeps them current. */
   'crew.tasks': { params: CrewTasksQuery; result: CrewTaskPage };
   'crew.taskDetail': { params: CrewTaskTarget; result: CrewTaskDetail };
@@ -948,6 +960,8 @@ export interface Methods {
   'chat.ask': { params: AskChat; result: ChatAskAnswer };
   /** The tasks each live conversation of an account runs now; `chat.tasks` tells the changes. */
   'chat.runningTasks': { params: RunningTasksQuery; result: ChatRunningTasks[] };
+  /** Claude Code's own prompt history for one folder, newest first, a page at a time. */
+  'chat.promptHistory': { params: PromptHistoryQuery; result: PromptHistoryPage };
 }
 
 /**
@@ -1092,6 +1106,7 @@ export const PROTOCOL_METHODS = [
   'conversations.link',
   'hardware.presets',
   'claude.launchOptions',
+  'claude.models',
   'browser.open',
   'browser.close',
   'browser.status',
@@ -1189,6 +1204,7 @@ export const PROTOCOL_METHODS = [
   'crew.branches',
   'crew.stopGoal',
   'crew.landGoal',
+  'crew.dismissLanding',
   'crew.tasks',
   'crew.taskDetail',
   'crew.oldWorktrees',
@@ -1269,6 +1285,7 @@ export const PROTOCOL_METHODS = [
   'chat.desktopCommand',
   'chat.ask',
   'chat.runningTasks',
+  'chat.promptHistory',
   'remote.noticeDismiss',
   'remote.phoneSignOut',
   'remote.phoneTerminalEnd',

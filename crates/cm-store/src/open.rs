@@ -89,6 +89,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0073_crew_board.sql")),
     M::up(include_str!("../migrations/0074_crew_verify.sql")),
     M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
+    M::up(include_str!("../migrations/0076_claude_models.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -422,6 +423,7 @@ mod tests {
         M::up(include_str!("../migrations/0073_crew_board.sql")),
         M::up(include_str!("../migrations/0074_crew_verify.sql")),
         M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
+        M::up(include_str!("../migrations/0076_claude_models.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::config::LaunchStart;
+use super::offered::Offered;
 use super::questions::Questions;
 use super::timers::Timers;
 use super::{Counters, Message, Runner, RunnerExit};
@@ -80,6 +81,7 @@ pub(crate) fn spawn(
         .filter(|rebuild| !rebuild.is_given_up)
         .map(|rebuild| Instant::now() + rebuild.delay);
     let request_prefix = random_hex(4);
+    let offered = Offered::new(&*opener, &host, &config.launch);
     let (conversation, first) = Conversation::new(
         Timestamp::now(),
         Config {
@@ -97,9 +99,7 @@ pub(crate) fn spawn(
                 .owned
                 .as_ref()
                 .map_or_else(Default::default, |owned| owned.person),
-            // Nobody may be at the terminal of the crew's; a plugin's never changes its model,
-            // and its `/model` is off.
-            reads_models: config.owned.is_none() && config.launch.plugin.is_none(),
+            models: offered.models.clone(),
         },
     );
     let chain = config
@@ -181,6 +181,7 @@ pub(crate) fn spawn(
         reported_session: None,
         engine_use: Default::default(),
         engine: Default::default(),
+        offered,
         refused: None,
         relaunch: None,
         images: SendImages::default(),

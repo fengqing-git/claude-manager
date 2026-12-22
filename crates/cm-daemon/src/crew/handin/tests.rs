@@ -382,6 +382,7 @@ async fn a_lead_of_a_project_with_its_own_queue_is_not_told_to_land() {
             by: None,
             problem: None,
             files: Vec::new(),
+            dismissed: None,
         });
     }
     let open = fixture.crew.open_items_text(&fixture.goal).await;

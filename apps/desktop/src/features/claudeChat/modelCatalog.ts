@@ -1,68 +1,146 @@
+// The models and efforts of Claude Code, as each account's own says them (`claude.models`, a
+// conversation's controls). Nothing here knows a model or a version: one that comes out later
+// shows by the same rules.
+import type { TFunction } from 'i18next';
+import type { ModelChoice as ListedModel } from '@/gen/proto';
+
 export interface ModelChoice {
-  /** What the CLI takes: an alias from `/model`, or a full id. */
+  /** What the CLI takes: an alias it lists, or a full id. */
   value: string;
   name: string;
+  /** What Claude Code says it is for. */
   description?: string;
+  /** The full id `value` stands for now. */
+  model?: string;
+  /** The efforts it takes, lowest first: empty for none, absent when Claude Code did not say. */
+  efforts?: readonly string[];
+  /** Whether it has fast mode; absent when Claude Code did not say. */
+  hasFast?: boolean;
+  /** An earlier model: it goes under 「更多模型」. */
+  isOlder?: boolean;
 }
 
-/** The reasoning efforts the view names, lowest first; each has its words under `chat.effort`. */
+export const NO_ROWS: readonly ModelChoice[] = [];
+
+/** The efforts with words of their own under `chat.effort`, lowest first. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type Effort = (typeof EFFORTS)[number];
+type NamedEffort = (typeof EFFORTS)[number];
 
-export function isEffort(value: string | null): value is Effort {
-  return value !== null && (EFFORTS as readonly string[]).includes(value);
+/** One lower-case word, as `is_effort_word` of cm-proto; which ones a model takes is its own. */
+const EFFORT_WORD = /^[a-z][a-z0-9_-]{0,19}$/;
+/** Hands the choice back to the model: no effort of its own. */
+const AUTO_EFFORT = 'auto';
+
+/** Whether a session may be asked for this effort, known to this app or not. */
+export function isEffort(value: string | null | undefined): value is string {
+  return typeof value === 'string' && value !== AUTO_EFFORT && EFFORT_WORD.test(value);
 }
 
-/** Until `/model` has been read, or when it can't be. */
-const FALLBACK_MODELS: readonly ModelChoice[] = [
-  { value: 'opus', name: 'Opus 5.5' },
-  { value: 'sonnet', name: 'Sonnet 5.5' },
-  { value: 'fable', name: 'Fable 5.2' },
-  { value: 'haiku', name: 'Haiku 5.5' },
-];
+const isNamed = (effort: string): effort is NamedEffort =>
+  (EFFORTS as readonly string[]).includes(effort);
 
-/** `/model` lists only the newest of each family; these go by their full ids. */
-export const MORE_MODELS: readonly ModelChoice[] = [
-  { value: 'claude-opus-5', name: 'Opus 5' },
-  { value: 'claude-sonnet-5', name: 'Sonnet 5' },
-  { value: 'claude-opus-4-8', name: 'Opus 4.8' },
-];
-
-/** What `/model` said; else the known list, cut down to what the CLI says this account has. */
-export function mainModels(
-  read: readonly ModelChoice[],
-  options: readonly string[],
-): readonly ModelChoice[] {
-  if (read.length > 0) return read;
-  if (options.length === 0) return FALLBACK_MODELS;
-  return FALLBACK_MODELS.filter((model) => options.includes(model.value));
+/** An effort in words; one this app has none for reads as the CLI spells it: `ultra`, Ultra. */
+export function effortName(effort: string, t: TFunction): string {
+  return isNamed(effort) ? t(`chat.effort.${effort}`) : capitalized(effort);
 }
 
-function capitalize(word: string): string {
+/**
+ * The effort a model runs at when `wanted` is asked for: that one where it takes it, or did not
+ * say what it takes; else the nearest below, else its lowest. Null for a model that takes none.
+ */
+export function fittingEffort(
+  wanted: string,
+  efforts: readonly string[] | undefined,
+  rows: readonly ModelChoice[] = [],
+): string | null {
+  if (!efforts || efforts.includes(wanted)) return wanted;
+  const scales: readonly (readonly string[])[] = [EFFORTS, ...rows.map((row) => row.efforts ?? [])];
+  const scale = scales.find((levels) => levels.includes(wanted));
+  // One no list has comes from a newer model: above all that this one takes.
+  const lower = scale ? scale.slice(0, scale.indexOf(wanted)) : efforts;
+  return efforts.findLast((level) => lower.includes(level)) ?? efforts[0] ?? null;
+}
+
+/** Every effort the rows name, for a model that did not say which ones it takes. */
+export function offeredEfforts(rows: readonly ModelChoice[]): readonly string[] {
+  const named = [...new Set(rows.flatMap((row) => row.efforts ?? []))];
+  return named.length > 0 ? named : EFFORTS;
+}
+
+export function capitalized(word: string): string {
   return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 }
 
-/** `claude-opus-5-5` reads as `Opus 5.5`, and the alias `haiku` as `Haiku`. */
-function prettyName(model: string): string {
-  const match = model.match(/(opus|sonnet|haiku|fable)(?:-(\d+)(?:-(\d{1,2}))?)?/);
-  if (!match?.[1]) return model;
-  const version = match[3] ? `${match[2]}.${match[3]}` : match[2];
-  return version ? `${capitalize(match[1])} ${version}` : capitalize(match[1]);
+const PREFIX = 'claude-';
+/** Parts of a version at most: more digits are something else. */
+const MAX_VERSION_PARTS = 3;
+/** Words that leave the choice to the CLI. */
+const NO_MODEL: ReadonlySet<string> = new Set(['default', 'auto', 'inherit']);
+
+/**
+ * What a person calls a model: `claude-opus-5-6` is Opus 5.6 and the alias `haiku` is Haiku,
+ * whatever follows (a date, a provider's own version, `[1m]`). Null for a name not built so. The
+ * same rule as cm-proto's `claude_model_name`, held to one fixture.
+ */
+export function modelName(id: string): string | null {
+  const [plain = ''] = id.trim().toLowerCase().split(/[[@:]/);
+  const at = plain.indexOf(PREFIX);
+  if (at === -1) return /^[a-z]+$/.test(plain) && !NO_MODEL.has(plain) ? capitalized(plain) : null;
+  const words: string[] = [];
+  const version: string[] = [];
+  const after: string[] = [];
+  for (const part of plain.slice(at + PREFIX.length).split('-')) {
+    if (/^[a-z]+$/.test(part)) {
+      if (part !== 'latest') (version.length === 0 ? words : after).push(capitalized(part));
+    } else if (/^\d{1,2}$/.test(part) && version.length < MAX_VERSION_PARTS) {
+      version.push(part);
+    } else {
+      break;
+    }
+  }
+  // `claude-3-5-sonnet` has them the other way round.
+  const family = words.length > 0 ? words : after.splice(0);
+  if (family.length === 0) return null;
+  return [...family, ...(version.length > 0 ? [version.join('.')] : []), ...after].join(' ');
 }
 
-/** The row a model belongs to, however the CLI spells it: `sonnet`, `claude-sonnet-5-5[1m]`. */
-function rowOf(model: string, rows: readonly ModelChoice[]): ModelChoice | undefined {
-  const plain = model.replace(/\[.*$/, '');
-  const known = [...rows, ...MORE_MODELS];
-  return known.find((row) => row.value === plain || row.name === prettyName(plain));
+/** The rows of a list the daemon gave, in its order; one that is only an id is named by it. */
+export function modelRows(listed: readonly ListedModel[]): ModelChoice[] {
+  return listed.map(({ id, label, description, model, efforts, hasFast, isOlder }) => ({
+    value: id,
+    name: label && label !== id ? label : (modelName(id) ?? id),
+    ...(description ? { description } : {}),
+    ...(model ? { model } : {}),
+    ...(efforts ? { efforts } : {}),
+    ...(hasFast === undefined ? {} : { hasFast }),
+    ...(isOlder ? { isOlder } : {}),
+  }));
 }
 
-export function modelRowValue(model: string | null, rows: readonly ModelChoice[]): string | null {
-  if (!model) return null;
-  return rowOf(model, rows)?.value ?? model;
+export const isMain = (row: ModelChoice): boolean => row.isOlder !== true;
+export const isOlder = (row: ModelChoice): boolean => row.isOlder === true;
+
+/** Without what the CLI adds in brackets (`sonnet[1m]`), for comparing. */
+export const plainId = (model: string) => model.replace(/\[.*$/, '').toLowerCase();
+
+/** The row a model belongs to, however it is spelled: `sonnet`, `claude-sonnet-5-6[1m]`. */
+export function rowOf<Row extends ModelChoice>(
+  model: string | null | undefined,
+  rows: readonly Row[],
+): Row | undefined {
+  if (!model) return undefined;
+  const id = plainId(model);
+  return (
+    rows.find((row) => plainId(row.value) === id) ??
+    rows.find((row) => row.model !== undefined && plainId(row.model) === id) ??
+    rows.find((row) => row.name === modelName(id))
+  );
 }
 
-export function modelLabel(model: string | null, rows: readonly ModelChoice[]): string {
+export function modelLabel(
+  model: string | null | undefined,
+  rows: readonly ModelChoice[] = [],
+): string {
   if (!model) return '';
-  return rowOf(model, rows)?.name ?? prettyName(model.replace(/\[.*$/, ''));
+  return rowOf(model, rows)?.name ?? modelName(model) ?? model.replace(/\[.*$/, '');
 }

@@ -115,6 +115,27 @@ pub(crate) fn mark_sparse(file: &File) -> io::Result<()> {
     Ok(())
 }
 
+/// Bytes the file takes on its volume: for a sparse file, only the ranges written.
+pub(crate) fn allocated_bytes(file: &File) -> io::Result<u64> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_STANDARD_INFO, FileStandardInfo, GetFileInformationByHandleEx,
+    };
+    let mut information = FILE_STANDARD_INFO::default();
+    // SAFETY: the handle is owned and valid; the buffer is a writable FILE_STANDARD_INFO.
+    if unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileStandardInfo,
+            (&mut information as *mut FILE_STANDARD_INFO).cast(),
+            std::mem::size_of::<FILE_STANDARD_INFO>() as u32,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(u64::try_from(information.AllocationSize).unwrap_or(0))
+}
+
 pub(crate) fn verify_regular(file: &File) -> io::Result<()> {
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,

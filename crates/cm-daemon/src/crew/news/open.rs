@@ -117,6 +117,8 @@ fn compose(open: &Open) -> String {
                 "- the goal's branch is {} commits ahead of {into}, not landed",
                 landing.ahead
             )),
+            // Nothing asks the person about what they set aside.
+            CrewLandingState::Blocked if landing.is_dismissed() => {}
             CrewLandingState::Blocked => persons.push(format!(
                 "- landing into {into} is blocked{}",
                 landing

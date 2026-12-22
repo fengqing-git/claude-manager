@@ -104,6 +104,35 @@ pub fn create_instance_disk(
     result.map(|()| method)
 }
 
+/// Bytes `file` takes on its volume: for a sparse disk, only the ranges written.
+pub fn allocated_bytes(file: &File) -> io::Result<u64> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok(file.metadata()?.blocks().saturating_mul(512))
+    }
+    #[cfg(windows)]
+    crate::qemu::windows::allocated_bytes(file)
+}
+
+/// Whether [`create_instance_disk`] copies `base` into `folder` as a clone, which takes no room
+/// until either side changes: on a Mac, within one volume. Elsewhere it copies the data.
+pub fn clones_for_free(base: &Path, folder: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!(
+            (std::fs::metadata(base), std::fs::metadata(folder)),
+            (Ok(base), Ok(folder)) if base.dev() == folder.dev()
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (base, folder);
+        false
+    }
+}
+
 /// Grows an existing disk to `size` bytes. The guest grows its file system on next boot.
 pub fn grow_disk(path: &Path, size: u64) -> Result<(), DiskError> {
     validate_size(size)?;
@@ -370,5 +399,28 @@ mod tests {
         assert_eq!(std::fs::read(&copy).unwrap(), content);
         let metadata = std::fs::metadata(&copy).unwrap();
         assert!(metadata.blocks() * 512 < 8 << 20);
+    }
+
+    #[test]
+    fn allocated_bytes_count_only_written_ranges() {
+        let directory = tempfile::tempdir().unwrap();
+        let (base, _) = sparse_base(directory.path());
+        let allocated = allocated_bytes(&File::open(&base).unwrap()).unwrap();
+        assert!(allocated > 0);
+        assert!(allocated < 8 << 20, "{allocated}");
+    }
+
+    #[test]
+    fn clones_cost_nothing_only_within_one_mac_volume() {
+        let directory = tempfile::tempdir().unwrap();
+        let (base, _) = sparse_base(directory.path());
+        assert_eq!(
+            clones_for_free(&base, directory.path()),
+            cfg!(target_os = "macos")
+        );
+        assert!(!clones_for_free(
+            &directory.path().join("missing"),
+            directory.path()
+        ));
     }
 }

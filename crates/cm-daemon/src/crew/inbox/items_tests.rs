@@ -321,6 +321,7 @@ fn a_branch_to_land_waits_for_a_yes_once_nothing_is_open() {
         by: None,
         problem,
         files: Vec::new(),
+        dismissed: None,
     };
     let mut state = state(&["oaaaaa"], Vec::new(), true);
     let set = |state: &mut State, landing| {
@@ -329,6 +330,21 @@ fn a_branch_to_land_waits_for_a_yes_once_nothing_is_open() {
     set(&mut state, landing(CrewLandingState::Open, None));
     let merge = [(CrewInboxKind::Merge, "merge:oaaaaa")];
     assert_eq!(kinds(&state.goal_inbox(&state.goals["oaaaaa"])), merge);
+
+    // What the person set aside is no question of theirs.
+    let problem = CrewLandingProblem::BranchChanged;
+    let dismissed = CrewLanding {
+        dismissed: Some(cm_proto::CrewLandingDismissed {
+            problem,
+            commit: None,
+            at: at(1),
+        }),
+        ..landing(CrewLandingState::Blocked, Some(problem))
+    };
+    set(&mut state, dismissed);
+    assert!(state.goal_inbox(&state.goals["oaaaaa"]).items.is_empty());
+    assert_eq!(state.needs_you(&state.goals["oaaaaa"]), 0);
+    set(&mut state, landing(CrewLandingState::Open, None));
 
     let open = task("taaaa1");
     state.tasks.insert(open.id.clone(), open);

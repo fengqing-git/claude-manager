@@ -1,7 +1,11 @@
-use cm_instance::{HookEvent, HookLine, LineSource, RefusalLine, RefusalSignal, SessionAccount};
+use cm_instance::{
+    HookEvent, HookLine, LineSource, MonitorLine, RefusalLine, RefusalSignal, SessionAccount,
+};
 use jiff::SignedDuration;
 
+use super::lines::is_own_run;
 use super::*;
+use crate::claude_models::OwnRuns;
 use crate::monitoring::event::WireEvent;
 
 const GRACE: Duration = Duration::from_secs(60);
@@ -171,4 +175,23 @@ fn refusals_in_one_millisecond_are_each_queued_in_order_and_saved_with_their_cat
         categories,
         [None, None, Some(Some("cyber".into())), Some(None)]
     );
+}
+
+/// An organization's managed hooks tell of a session when the daemon asks what Claude Code offers.
+#[test]
+fn a_reading_of_the_daemons_own_is_nobodys_session() {
+    let runs = OwnRuns::default();
+    let run = runs.begin();
+    let said = |event, session: &str| {
+        MonitorLine::Hook(HookLine {
+            event,
+            ..started(session, Timestamp::now())
+        })
+    };
+    for event in [HookEvent::SessionStart, HookEvent::SessionEnd] {
+        assert!(is_own_run(&runs, &said(event, run.session())));
+        assert!(!is_own_run(&runs, &said(event, "someone-elses")));
+    }
+    let worked = said(HookEvent::UserPromptSubmit, run.session());
+    assert!(!is_own_run(&runs, &worked), "work is never passed over");
 }

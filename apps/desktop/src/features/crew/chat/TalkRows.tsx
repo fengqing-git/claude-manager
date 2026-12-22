@@ -2,17 +2,15 @@ import { useTranslation } from 'react-i18next';
 import { MessageActions } from '@/features/claudeChat/branch/MessageActions';
 import { ChatImages } from '@/features/claudeChat/ChatImages';
 import type { ChatItem } from '@/features/claudeChat/chatModel';
-import { MORE_MODELS, mainModels, modelLabel } from '@/features/claudeChat/modelCatalog';
+import { modelLabel } from '@/features/claudeChat/modelCatalog';
+import { useAccountModels } from '@/features/claudeChat/models/useModelRows';
 import type { CrewGoal, CrewMember, CrewProject, TeamMemberName } from '@/ipc/types';
-import { workerKey } from '../model/workers';
+import { isAccount, workerKey } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { useWhen } from '../useWhen';
 import { useItemTime } from './itemTimes';
 import type { SayHeadRow } from './leadRows';
 import styles from './TalkRows.module.css';
-
-/** The models a card may name, as the chat's picker lists them before `/model` is read. */
-const MODELS = [...mainModels([], []), ...MORE_MODELS];
 
 type UserItem = Extract<ChatItem, { kind: 'user' }>;
 
@@ -58,9 +56,11 @@ export function SayHead({
   const at = useItemTime(chatKey, head.say.item);
   const lead = leadAt(goal, at);
   const card = leadCard(project, lead);
+  const account = card && isAccount(card.worker) ? card.worker.account : null;
+  const { rows } = useAccountModels(account, card?.engine, { isEnabled: Boolean(card?.model) });
   let meta: string | null = null;
   if (head.say.namesWho) {
-    const parts = [lead?.name, card?.model ? modelLabel(card.model, MODELS) : null];
+    const parts = [lead?.name, modelLabel(card?.model, rows)];
     meta = parts.filter(Boolean).join(' · ') || null;
   } else if (at !== null) {
     meta = when.clock(at);

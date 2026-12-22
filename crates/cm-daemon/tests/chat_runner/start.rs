@@ -83,24 +83,12 @@ async fn starts_the_bridge_then_claude_and_types_only_what_the_engine_asks() {
     assert_eq!(commands[0]["view"], "chat");
     assert_eq!(commands[1]["id"], SESSION);
 
-    // Reading `/model` once: pasted, Enter, its dialog read off the screen, then Esc.
-    let input = run.ctl_file("claude-1.input");
-    let typed = file_until(&input, |bytes| bytes.ends_with(b"\r\x1b")).await;
-    assert_eq!(typed, b"\x1b[200~/model\x1b[201~\r\x1b");
-    run.say(
-        &host.id,
-        &[event(
-            json!({"kind": "command_output", "name": "model", "args": "", "text": ""}),
-        )],
+    // What the account's Claude Code offers is there from the start, with nothing typed for it.
+    let offered = &viewer.snapshot.controls.models;
+    assert!(
+        offered.iter().any(|model| model.id == "sonnet"),
+        "{offered:?}"
     );
-    viewer
-        .until(&mut probe, |viewer| {
-            viewer.has(|body| {
-                matches!(body, ChatEventBody::ControlsChanged { controls }
-                if controls.models.iter().any(|model| model.id == "sonnet"))
-            })
-        })
-        .await;
 
     // A message goes in through the plugin's box, then Enter.
     let chat = probe.status().chat;
@@ -114,7 +102,9 @@ async fn starts_the_bridge_then_claude_and_types_only_what_the_engine_asks() {
         (fill["text"].as_str(), fill["mode"].as_str()),
         (Some("hello there "), Some("replace"))
     );
-    file_until(&input, |bytes| bytes.ends_with(b"\x1b\r")).await;
+    let input = run.ctl_file("claude-1.input");
+    let typed = file_until(&input, |bytes| bytes.ends_with(b"\r")).await;
+    assert_eq!(typed, b"\r");
 
     run.say(
         &host.id,

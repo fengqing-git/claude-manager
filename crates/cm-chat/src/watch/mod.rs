@@ -55,8 +55,6 @@ pub struct ScreenWatcher {
     last_output: Option<Instant>,
     /// Since when something changed that no reading has seen.
     unread_since: Option<Instant>,
-    /// The model dialog asked for another look then.
-    look_again: Option<Instant>,
     untrusted: u64,
 }
 
@@ -71,7 +69,6 @@ impl ScreenWatcher {
             facts: Facts::default(),
             last_output: None,
             unread_since: None,
-            look_again: None,
             untrusted: 0,
         })
     }
@@ -160,20 +157,14 @@ impl ScreenWatcher {
         }
         if interest.is_empty() {
             self.unread_since = None;
-            self.look_again = None;
         }
     }
 
     /// When [`ScreenWatcher::poll`] has something to read: none while nothing is waiting.
     pub fn next_poll(&self) -> Option<Instant> {
-        let due = self.unread_since.map(|since| {
-            let quiet = self.last_output.map_or(since, |output| output + QUIET);
-            quiet.max(since).min(since + MAX_WAIT)
-        });
-        match (due, self.look_again) {
-            (Some(due), Some(again)) => Some(due.min(again)),
-            (due, again) => due.or(again),
-        }
+        let since = self.unread_since?;
+        let quiet = self.last_output.map_or(since, |output| output + QUIET);
+        Some(quiet.max(since).min(since + MAX_WAIT))
     }
 
     /// The bottom `rows` of the screen as far as they can be trusted now, as every fact reads
@@ -197,14 +188,10 @@ impl ScreenWatcher {
             return Vec::new();
         }
         self.unread_since = None;
-        self.look_again = None;
         if self.is_blind || self.interest.is_empty() {
             return Vec::new();
         }
-        let read = self
-            .facts
-            .read(&self.screen, self.interest, now, self.epoch);
-        self.look_again = read.look_again;
+        let read = self.facts.read(&self.screen, self.interest, self.epoch);
         self.untrusted += read.untrusted;
         read.observations
     }

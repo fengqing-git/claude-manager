@@ -179,7 +179,6 @@ impl Conversation {
         ] {
             self.request(Request::Bridge(command));
         }
-        self.begin_model_read();
         self.pump();
     }
 
@@ -255,7 +254,6 @@ impl Conversation {
                     self.footer_back();
                 }
             }
-            Observation::ModelDialog(choices) => self.on_model_dialog(choices),
             Observation::Dialog(dialog) => self.on_dialog(dialog),
             Observation::ImageMarkers(count) => self.on_image_markers(count),
             Observation::Fast(is_fast) => self.on_fast_drawn(is_fast),

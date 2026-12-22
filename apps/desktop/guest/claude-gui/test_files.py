@@ -484,10 +484,14 @@ class ForwardTest(unittest.TestCase):
         "switch_effort": [
             {"level": ""},
             {"level": "auto"},
+            {"level": "ultracode"},
             {"level": "ultracode on"},
             {"level": "High"},
             {"level": "high "},
+            {"level": "high\n"},
             {"level": "--max"},
+            {"level": "2x"},
+            {"level": "x" * 21},
             {"level": 3},
             {"level": None},
             {"level": ["max"]},
@@ -520,6 +524,10 @@ class ForwardTest(unittest.TestCase):
             {"type": "switch_model", "requestId": "m-6", "model": "s" * 100},
             {"type": "switch_effort", "requestId": "m-8", "level": "low"},
             {"type": "switch_effort", "requestId": "m-9", "level": "max"},
+            # Levels that came out after this app.
+            {"type": "switch_effort", "requestId": "m-10", "level": "ultra"},
+            {"type": "switch_effort", "requestId": "m-11", "level": "extra-high_2"},
+            {"type": "switch_effort", "requestId": "m-12", "level": "x" * 20},
             {"type": "reconnect_mcp", "requestId": "c-2", "server": "s" * 200},
             {"type": "reconnect_mcp", "requestId": "c-3", "server": "all"},
         ]

@@ -1132,6 +1132,18 @@ impl FromWire for t::CrewLanding {
             by: w::field(object, "by", w::opt(w::de::<t::TeamActor>))?,
             problem: w::field(object, "problem", w::opt(w::de::<t::CrewLandingProblem>))?,
             files: w::field(object, "files", w::opt(w::list(w::de::<String>)))?,
+            dismissed: w::field(object, "dismissed", w::opt(w::de::<t::CrewLandingDismissed>))?,
+        })
+    }
+}
+
+impl FromWire for t::CrewLandingDismissed {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "crew-landing-dismissed")?;
+        Ok(Self {
+            problem: w::field(object, "problem", w::de::<t::CrewLandingProblem>)?,
+            commit: w::field(object, "commit", w::opt(w::de::<String>))?,
+            at: w::field(object, "at", w::de::<String>)?,
         })
     }
 }

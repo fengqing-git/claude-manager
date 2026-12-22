@@ -16,6 +16,7 @@ import { GoalDashboard } from '../dashboard';
 import { DecisionsSheet } from '../decisions/DecisionsSheet';
 import { HandoverSheet } from '../handover/HandoverSheet';
 import { LineupPin } from '../lineupCard';
+import { isSetAside } from '../model/landing';
 import { RulesSheet } from '../rules/RulesSheet';
 import { rulesOf } from '../rules/ruleModel';
 import { useCrewNav } from '../useCrewNav';
@@ -117,6 +118,12 @@ export function GoalConversation({
   }, [connection, goal.id, goal.state, open, refuse]);
 
   const isHandedIn = project.handIn !== undefined;
+  // What the person set aside has no line to try again from.
+  const canLand =
+    !isHandedIn &&
+    goal.landing !== undefined &&
+    goal.landing.ahead > 0 &&
+    (goal.landing.state === 'open' || isSetAside(goal.landing));
   const state = talkState(goal, isHandedIn, readiness);
   const name = goal.lead?.name ?? t('crew.lead.name');
   const title = goal.title || t('crew.goals.untitled');
@@ -195,7 +202,7 @@ export function GoalConversation({
               );
             }}
           >
-            {!isHandedIn && goal.landing?.state === 'open' && goal.landing.ahead > 0 && (
+            {canLand && goal.landing && (
               <MenuItem id="land">{t('crew.landing.land', { into: goal.landing.into })}</MenuItem>
             )}
             {goal.session !== undefined && !goal.isArchived && (

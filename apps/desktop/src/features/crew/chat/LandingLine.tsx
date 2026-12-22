@@ -4,10 +4,13 @@ import type { CrewGoal, CrewLanding } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useNow } from '@/lib/useFormat';
 import { Spinner } from '@/ui/Spinner';
+import { Tooltip } from '@/ui/Tooltip';
 import { useGoalChange } from '../crewMutations';
+import { isSetAside } from '../model/landing';
 import { TalkButton } from '../ui/TalkButton';
 import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
+import { requestLeadFocus } from './focusLead';
 import styles from './LandingLine.module.css';
 
 function fileName(path: string): string {
@@ -16,20 +19,23 @@ function fileName(path: string): string {
 
 /** Whether the line has anything to say: nothing ahead and nothing landed says nothing. */
 function isWorthSaying(landing: CrewLanding | undefined): landing is CrewLanding {
-  return landing !== undefined && (landing.state !== 'open' || landing.ahead > 0);
+  return (
+    landing !== undefined && (landing.state !== 'open' || landing.ahead > 0) && !isSetAside(landing)
+  );
 }
 
 /** Without what asks for landing: how far ahead the branch is, or that it landed. */
 function standingOnly(landing: CrewLanding | undefined): CrewLanding | undefined {
   if (!landing || landing.state === 'landed') return landing;
-  const { problem: _problem, files: _files, ...rest } = landing;
+  const { problem: _problem, files: _files, dismissed: _dismissed, ...rest } = landing;
   return { ...rest, state: 'open' };
 }
 
 /**
  * Where the goal's branch stands against the work branch, in one line: how much is not there yet,
- * that it landed, or the one thing only the person can do about it. A project that hands its
- * work in to its own queue lands nothing here, so there is nothing to do about it.
+ * that it landed, or the one thing only the person can do about it, which they may set aside. A
+ * project that hands its work in to its own queue lands nothing here, so there is nothing to do
+ * about it.
  */
 export function LandingLine({ goal, isHandedIn }: { goal: CrewGoal; isHandedIn: boolean }) {
   const landing = isHandedIn ? standingOnly(goal.landing) : goal.landing;
@@ -46,6 +52,7 @@ function Line({ goal, landing }: { goal: string; landing: CrewLanding }) {
   const now = useNow(30_000);
   const refuse = useRefusal();
   const land = useGoalChange('crew.landGoal');
+  const dismiss = useGoalChange('crew.dismissLanding');
   const { into, files = [] } = landing;
   const isLanding = landing.state === 'landing' || land.isPending;
   let words: string;
@@ -103,6 +110,7 @@ function Line({ goal, landing }: { goal: string; landing: CrewLanding }) {
   ) : (
     <GitMerge />
   );
+  const canDismiss = landing.state === 'blocked' && landing.problem !== 'ask_first';
   return (
     <div
       className={styles.line}
@@ -119,15 +127,34 @@ function Line({ goal, landing }: { goal: string; landing: CrewLanding }) {
       {landing.commit && landing.state === 'landed' && (
         <code className={styles.commit}>{landing.commit.slice(0, 7)}</code>
       )}
-      {action && !isLanding && (
-        <TalkButton
-          variant="primary"
-          size="small"
-          className={styles.action}
-          onPress={() => land.mutate({ goal }, { onError: refuse })}
-        >
-          {action}
-        </TalkButton>
+      {(action || canDismiss) && !isLanding && (
+        <span className={styles.actions}>
+          {canDismiss && (
+            <Tooltip content={t('crew.landing.dismissTip')}>
+              <TalkButton
+                size="small"
+                aria-label={t('crew.landing.dismissLabel')}
+                isPending={dismiss.isPending}
+                // The line goes, and its button with it: the focus moves on to the box.
+                onPress={() =>
+                  void dismiss.mutateAsync({ goal }).then(() => requestLeadFocus(goal), refuse)
+                }
+              >
+                {t('crew.landing.dismiss')}
+              </TalkButton>
+            </Tooltip>
+          )}
+          {action && (
+            <TalkButton
+              variant="primary"
+              size="small"
+              isDisabled={dismiss.isPending}
+              onPress={() => land.mutate({ goal }, { onError: refuse })}
+            >
+              {action}
+            </TalkButton>
+          )}
+        </span>
       )}
     </div>
   );

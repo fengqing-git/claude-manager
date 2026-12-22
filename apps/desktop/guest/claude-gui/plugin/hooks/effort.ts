@@ -6,8 +6,11 @@ import { cutText, push } from './channel.ts';
 import { printedIn, runPrinting } from './printed.ts';
 
 const MAX_TEXT_CHARS = 300;
-/** "Set effort level to high (…)", "Effort level set to auto": the CLI's word on a level in force. */
-const SET = /\b(?:Set effort level to|Effort level set to) (low|medium|high|xhigh|max|auto)\b/;
+/**
+ * "Set effort level to high (…)", "Effort level set to auto": the CLI's word on a level in force.
+ * Any one lower-case word is a level: which ones a model has is the CLI's to say.
+ */
+const SET = /\b(?:Set effort level to|Effort level set to) ([a-z][a-z0-9_-]{0,19})(?![\w-])/;
 
 /** The level the CLI says it set; null for any other words, a refusal among them. */
 export function effortIn(text: string): string | null {

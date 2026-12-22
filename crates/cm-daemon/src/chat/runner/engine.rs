@@ -112,6 +112,7 @@ impl Runner {
         self.config.launch.last_engine = Some(used.engine);
         if self.engine.used != Some(used.engine) {
             self.engine.used = Some(used.engine);
+            self.offer_models();
             self.engine_changed();
         }
     }

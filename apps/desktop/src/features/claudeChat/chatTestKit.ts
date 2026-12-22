@@ -2,9 +2,22 @@
 // component can be shown in any state without a daemon. Only tests import this.
 import { type ChatItem, type ChatState, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
+import type { ModelChoice } from './modelCatalog';
 
 export const TEST_CLI = '2.1.330';
 export const TEST_SESSION = '33333333-2222-4333-8444-555555555555';
+
+/** What the account's Claude Code lists: the tests' own, whatever a real one offers by now. */
+export const TEST_MODELS: readonly ModelChoice[] = [
+  { value: 'opus', name: 'Opus 5.5', model: 'claude-opus-5-5' },
+  { value: 'sonnet', name: 'Sonnet 5.5', model: 'claude-sonnet-5-5' },
+  { value: 'fable', name: 'Fable 5.2', model: 'claude-fable-5-2' },
+  { value: 'haiku', name: 'Haiku 5.5', model: 'claude-haiku-5-5' },
+  { value: 'claude-opus-5', name: 'Opus 5', isOlder: true },
+  { value: 'claude-sonnet-5', name: 'Sonnet 5', isOlder: true },
+  { value: 'claude-opus-4-8', name: 'Opus 4.8', isOlder: true },
+];
+export const TEST_EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** The tab shows an open conversation, idle, with `patch` on top. */
 export function showChat(tabId: string, patch: Partial<ChatState> = {}): void {
@@ -18,6 +31,8 @@ export function showChat(tabId: string, patch: Partial<ChatState> = {}): void {
         cli: TEST_CLI,
         model: 'claude-opus-5-5',
         effort: 'high',
+        modelChoices: TEST_MODELS,
+        efforts: TEST_EFFORTS,
         sessionId: TEST_SESSION,
         ...patch,
       },

@@ -286,6 +286,7 @@
     "chatPastQuick": "再開した会話：記録を約 1 秒で読み込む",
     "chatPastReading": "再開した会話：記録の読み込みが終わらない",
     "chatPastFails": "再開した会話：記録の最初の読み込みが失敗する",
+    "chatNewerModels": "Claude Code に新しいモデルが追加される：Opus 6（思考レベルに Ultra が加わる）",
     "chatForgetFolders": "フォルダごとに記憶したモデル、思考レベル、モードを消去",
     "chatBatch2": "チャット：スイッチ",
     "chatFilesFail": "次の @ ファイル一覧を失敗させる",

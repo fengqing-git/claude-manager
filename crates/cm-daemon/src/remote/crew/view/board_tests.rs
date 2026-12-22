@@ -8,6 +8,7 @@ use std::sync::Arc;
 use cm_remote::api as phone;
 use serde_json::{Value, json};
 
+use super::super::AccountModels;
 use super::super::crew3_inputs::{AT, home, model_said};
 use super::*;
 use crate::crew::tests::{Fixture, fixture};
@@ -19,6 +20,7 @@ async fn viewing(crew4: bool) -> (Fixture, View) {
     let view = View {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
+        claude: AccountModels::default(),
         crew2: true,
         crew3: true,
         crew4,

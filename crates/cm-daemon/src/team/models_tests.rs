@@ -28,7 +28,7 @@ fn codex_result() -> Value {
 
 /// The shape Claude Code 2.1.323 answered `initialize` with, without anything but `models`
 /// (the real answer also has the account, which is never read).
-fn claude_answer() -> Value {
+fn claude_said() -> Value {
     json!({
         "account": {"email": "never-read@example.com"},
         "commands": [],
@@ -97,7 +97,8 @@ fn reads_codexs_model_list() {
 
 #[test]
 fn reads_claude_codes_models_and_nothing_else() {
-    let models = claude(&claude_answer());
+    let found = claude(&claude_said());
+    let models: Vec<&AgentModel> = found.iter().map(|found| &found.model).collect();
     let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
     assert_eq!(
         ids,
@@ -117,6 +118,64 @@ fn reads_claude_codes_models_and_nothing_else() {
     assert_eq!(models[3].efforts, ["low", "medium", "high", "max"]);
     let shown = serde_json::to_string(&models).unwrap();
     assert!(!shown.contains("never-read"), "{shown}");
+    assert_eq!(found[0].model.model.as_deref(), Some("claude-fable-5-2"));
+    assert_eq!(models[1].model, None, "2.1.323 said it of its default only");
+    assert!(claude(&json!({"account": {}})).is_empty(), "an older one");
+}
+
+/// Cut down from 2.1.354's answer, with an effort and a flag of a later version.
+#[test]
+fn reads_what_a_later_claude_code_adds() {
+    let found = claude(&json!({"models": [
+        {"value": "opus", "resolvedModel": "claude-opus-6", "displayName": "Opus",
+         "supportsEffort": true, "supportedEffortLevels": ["low", "max", "ultra", "--yolo"],
+         "supportsFastMode": true, "supportsTeleport": true},
+        {"value": "saga", "resolvedModel": "bad id", "displayName": "Saga"}
+    ]}));
+    assert_eq!(found[0].model.model.as_deref(), Some("claude-opus-6"));
+    assert_eq!(found[0].model.efforts, ["low", "max", "ultra"]);
+    assert!(found[0].has_fast && !found[1].has_fast);
+    assert_eq!(found[1].model.model, None);
+}
+
+#[test]
+fn claude_codes_answer_is_told_by_its_request() {
+    let answer = |id: &str, subtype: &str| {
+        json!({"type": "control_response", "response": {"request_id": id, "subtype": subtype,
+               "response": {"models": []}, "error": "no"}})
+    };
+    assert_eq!(claude_request()["request"]["subtype"], "initialize");
+    assert_eq!(claude_answer(&json!({"type": "system"})), None);
+    assert_eq!(claude_answer(&answer("other", "success")), None);
+    assert_eq!(
+        claude_answer(&answer(CLAUDE_REQUEST, "success")),
+        Some(Ok(&json!({"models": []})))
+    );
+    assert_eq!(
+        claude_answer(&answer(CLAUDE_REQUEST, "error")),
+        Some(Err(&json!("no")))
+    );
+}
+
+#[test]
+fn a_model_is_chosen_by_its_alias_or_its_full_name() {
+    let models: Vec<AgentModel> = claude(&json!({"models": [
+        {"value": "default", "resolvedModel": "claude-opus-6", "displayName": "Default",
+         "supportsEffort": true, "supportedEffortLevels": ["low"]},
+        {"value": "opus", "resolvedModel": "claude-opus-6", "displayName": "Opus",
+         "supportsEffort": true, "supportedEffortLevels": ["low", "ultra"]},
+        {"value": "haiku", "resolvedModel": "claude-haiku-6", "displayName": "Haiku"}
+    ]}))
+    .into_iter()
+    .map(|found| found.model)
+    .collect();
+    for opus in ["opus", "claude-opus-6"] {
+        assert_eq!(check(&models, Some(opus), Some("ultra")), Ok(()), "{opus}");
+        assert!(check(&models, Some(opus), Some("max")).is_err(), "{opus}");
+    }
+    assert_eq!(check(&models, Some("claude-haiku-6"), None), Ok(()));
+    assert!(check(&models, Some("claude-haiku-6"), Some("low")).is_err());
+    assert!(check(&models, Some("claude-opus-5-6"), None).is_err());
 }
 
 #[test]
@@ -138,7 +197,10 @@ fn choices_must_be_on_the_list() {
             .unwrap_err()
             .contains("not one of its models: gpt-6.1-sol, gpt-6-luna, gpt-odd")
     );
-    let claude = claude(&claude_answer());
+    let claude: Vec<AgentModel> = claude(&claude_said())
+        .into_iter()
+        .map(|found| found.model)
+        .collect();
     assert!(
         check(&claude, Some("claude-haiku-4-5-20251001"), Some("low"))
             .unwrap_err()

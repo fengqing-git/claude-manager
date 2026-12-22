@@ -50,8 +50,6 @@ impl Conversation {
             launched_mode: self.launched_mode,
             launched_model: self.launched_model.clone(),
             launched_effort: self.launched_effort.clone(),
-            is_resumed: self.is_resumed,
-            reads_models: self.reads_models,
             // A new session: its record starts now.
             has_past: false,
             now: self.now,
@@ -70,7 +68,10 @@ impl Conversation {
             person: self.person,
             reach: std::mem::take(&mut self.reach),
             delivery: std::mem::take(&mut self.delivery),
-            controls: std::mem::replace(&mut self.controls, Controls::new(self.launched_mode)),
+            controls: std::mem::replace(
+                &mut self.controls,
+                Controls::new(self.launched_mode, Vec::new()),
+            ),
             turn,
             phase: self.phase,
             attention: self.attention.take(),
@@ -78,7 +79,6 @@ impl Conversation {
             menu: None,
             menu_resend: self.menu_resend.take(),
             plan_follow: self.plan_follow.take(),
-            model_read: std::mem::take(&mut self.model_read),
             desktop,
             desktop_revision: 0,
             switches: std::mem::take(&mut self.switches),

@@ -190,11 +190,13 @@ pub struct ChatControls {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub model: Option<String>,
+    /// What the account's Claude Code offers, its earlier models last (`ModelChoice::is_older`).
     #[serde(default)]
     pub models: Vec<ModelChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub effort: Option<String>,
+    /// The efforts the running model takes, lowest first; empty when it takes none.
     #[serde(default)]
     pub efforts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -206,8 +208,8 @@ pub struct ChatControls {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub picked_model: Option<String>,
-    /// What the CLI's own model menu lists, as its plugin said: `models` is these until `/model`
-    /// was read, and the rows read off it after.
+    /// What the CLI's own model menu lists, as its plugin said: `models` is these where the
+    /// account's list is not known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(as = "Option<Vec<String>>", optional))]
     pub model_options: Vec<String>,
@@ -227,17 +229,35 @@ pub enum PermissionModeId {
     Unknown,
 }
 
-/// A model to offer; `label` is the id until the CLI's `/model` was read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A model to offer, as the account's Claude Code lists it (`claude.models`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ModelChoice {
+    /// What `/model` and `--model` take: an alias (`opus`) or a full name.
     pub id: String,
     pub label: String,
-    /// The row's words under its name in `/model`, when it has any.
+    /// What the CLI says it is for, when it does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub description: Option<String>,
+    /// The full name of the model `id` stands for now (`claude-opus-5-6`), when the CLI said it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub model: Option<String>,
+    /// The efforts it takes, lowest first, by the CLI's own words: empty when it takes none,
+    /// absent when the CLI said nothing of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub efforts: Option<Vec<String>>,
+    /// Whether it has fast mode; absent when the CLI said nothing of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub has_fast: Option<bool>,
+    /// An earlier model, which the CLI takes by its full name and lists no more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_older: bool,
 }
 
 /// What a switch asked for and the CLI has not confirmed yet; several may be on their way.

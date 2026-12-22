@@ -5,7 +5,7 @@
 mod support;
 
 use cm_chat::conversation::{
-    DialogOption, Fact, Observation, TerminalDialog, UltracodeOutcome, WaitingMessage,
+    DialogOption, Fact, Input, Observation, TerminalDialog, UltracodeOutcome, WaitingMessage,
 };
 use cm_chat_proto::{ModelChoice, PermissionModeId, ViewerKind, ViewerRef};
 use proptest::prelude::*;
@@ -18,6 +18,7 @@ enum Step {
     Command { action: Value, is_phone: bool },
     Desktop(Value),
     Screen(Observation),
+    Models(Vec<ModelChoice>),
     Fact(Fact),
     Wait(u32),
     Restore(String),
@@ -203,11 +204,6 @@ fn observation() -> impl Strategy<Value = Observation> {
         ]))
         .prop_map(Observation::Mode),
         prop::option::of(Just(dialog)).prop_map(Observation::Dialog),
-        Just(Observation::ModelDialog(vec![ModelChoice {
-            id: "opus".to_owned(),
-            label: "Opus".to_owned(),
-            description: None,
-        }])),
         (0..3u32).prop_map(Observation::ImageMarkers),
         any::<bool>().prop_map(Observation::Fast),
         Just(Observation::FastRefused(
@@ -222,12 +218,28 @@ fn observation() -> impl Strategy<Value = Observation> {
     ]
 }
 
+fn models() -> impl Strategy<Value = Vec<ModelChoice>> {
+    let row = (
+        "[a-z]{0,5}",
+        prop::option::of(prop::collection::vec("low|high|ultra", 0..3)),
+    );
+    let row = row.prop_map(|(id, efforts)| ModelChoice {
+        label: id.clone(),
+        model: Some(format!("claude-{id}-5")),
+        id,
+        efforts,
+        ..ModelChoice::default()
+    });
+    prop::collection::vec(row, 0..3)
+}
+
 fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         8 => bridge_line().prop_map(Step::Line),
         3 => (command(), any::<bool>()).prop_map(|(action, is_phone)| Step::Command { action, is_phone }),
         3 => desktop().prop_map(Step::Desktop),
         3 => observation().prop_map(Step::Screen),
+        1 => models().prop_map(Step::Models),
         1 => prop_oneof![
             any::<bool>().prop_map(|is_failure| Fact::ProgramExited { is_failure }),
             Just(Fact::Title("t".to_owned())),
@@ -266,9 +278,7 @@ fn play(steps: &[Step]) -> Run {
         let key = format!("k{index}");
         match step {
             Step::Line(line) => {
-                if let Ok(input) =
-                    cm_chat::conversation::Input::bridge_line(harness.line + 1, &line.to_string())
-                {
+                if let Ok(input) = Input::bridge_line(harness.line + 1, &line.to_string()) {
                     harness.line += 1;
                     harness.input(input);
                 }
@@ -306,6 +316,9 @@ fn play(steps: &[Step]) -> Run {
                 ));
             }
             Step::Screen(observation) => harness.screen(observation.clone()),
+            Step::Models(models) => {
+                harness.input(Input::Models(models.clone()));
+            }
             Step::Fact(fact) => harness.fact(fact.clone()),
             Step::Wait(ms) => harness.advance(i64::from(*ms)),
             Step::Restore(text) => {

@@ -54,7 +54,9 @@
   font: 11.5px / 1 var(--font-mono);
 }
 
-.action {
+.actions {
+  display: flex;
   flex: none;
+  gap: 8px;
   margin-left: auto;
 }

@@ -81,7 +81,7 @@ fn controls() -> ChatControls {
         models: vec![ModelChoice {
             id: "opus".to_owned(),
             label: "Opus 5.5".to_owned(),
-            description: None,
+            ..ModelChoice::default()
         }],
         effort: Some("high".to_owned()),
         efforts: vec!["low".to_owned(), "high".to_owned()],

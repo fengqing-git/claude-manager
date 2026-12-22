@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use cm_chat::wire::{BridgeCommand, EncodeError, MAX_PLUGIN_DIRS, Ready};
 use cm_proto::chat::PermissionModeId;
-use cm_proto::{Program, TerminalEnv};
+use cm_proto::{Program, TerminalEnv, is_effort_word};
 use secrecy::SecretString;
 
 use super::guest::{BRIDGE_LOADER, plugin_files};
@@ -20,11 +20,6 @@ const MAX_WORKTREE_NAME_CHARS: usize = 64;
 /// How long `init` may be: the bridge reads at most 8 MiB of it.
 const MAX_INIT_BYTES: usize = 6 * 1024 * 1024;
 
-/// `EFFORTS` of `modelCatalog.ts` ([`cm_proto::CLAUDE_EFFORTS`]).
-pub(crate) fn is_effort(level: &str) -> bool {
-    cm_proto::is_claude_effort(level)
-}
-
 /// `isModelName`: an alias or a full id, never anything read as more.
 pub(crate) fn is_model_name(model: &str) -> bool {
     let mut bytes = model.bytes();
@@ -32,7 +27,7 @@ pub(crate) fn is_model_name(model: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphanumeric())
         && model.len() <= 100
-        && bytes.all(|byte| byte.is_ascii_alphanumeric() || b"._[]-".contains(&byte))
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || b"._:[]-".contains(&byte))
 }
 
 /// `nameProblem` is none: a name `--worktree` takes.
@@ -151,7 +146,11 @@ fn launch_args(
     if let Some(model) = choice.model.as_deref().filter(|model| is_model_name(model)) {
         args.extend(["--model".to_owned(), model.to_owned()]);
     }
-    if let Some(level) = choice.effort.as_deref().filter(|level| is_effort(level)) {
+    if let Some(level) = choice
+        .effort
+        .as_deref()
+        .filter(|level| is_effort_word(level))
+    {
         args.extend(["--effort".to_owned(), level.to_owned()]);
     }
     args.extend(mode_args(choice.mode));

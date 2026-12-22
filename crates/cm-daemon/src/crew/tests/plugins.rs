@@ -776,7 +776,11 @@ async fn what_only_the_person_decides_a_plugin_never_may() {
     let goal = CrewGoalTarget {
         goal: fixture.goal.clone(),
     };
-    let refused = as_plugin(tidy(), person::land_goal(&fixture.crew, goal))
+    let refused = as_plugin(tidy(), person::land_goal(&fixture.crew, goal.clone()))
+        .await
+        .unwrap_err();
+    assert_eq!(reason(&refused), Some("only_the_person"));
+    let refused = as_plugin(tidy(), person::dismiss_landing(&fixture.crew, goal))
         .await
         .unwrap_err();
     assert_eq!(reason(&refused), Some("only_the_person"));

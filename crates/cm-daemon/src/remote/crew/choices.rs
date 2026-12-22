@@ -1,26 +1,16 @@
 //! What a member card may choose (`crew.memberChoices`), as the app's card editor offers it
-//! (`features/crew/lineup/model/choices.ts`): an account takes Claude Code's models and efforts,
-//! an agent what it said it offers.
+//! (`features/crew/lineup/model/choices.ts`): what an account's Claude Code offers
+//! (`crate::claude_models`), and an agent what it said it does.
 
+use cm_proto::chat::ModelChoice;
 use cm_proto::{AgentOptions, ClaudeEngine, ClaudeEngineStanding, HostAgent, HostAgentKind};
 use cm_proto::{CrewProblem, InstanceView};
 use cm_remote::api::{CrewChoices, CrewEngineChoice, CrewModelChoice, CrewTierChoice};
 
 use super::view::words;
 
-/// Claude Code's efforts, lowest first (`modelCatalog.ts`).
-const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-/// The models an account's card may name: the newest of each family by its alias, then some by
-/// their full ids (`modelCatalog.ts`).
-pub(super) const MODELS: &[(&str, &str)] = &[
-    ("opus", "Opus 5.5"),
-    ("sonnet", "Sonnet 5.5"),
-    ("fable", "Fable 5.2"),
-    ("haiku", "Haiku 5.5"),
-    ("claude-opus-5", "Opus 5"),
-    ("claude-sonnet-5", "Sonnet 5"),
-    ("claude-opus-4-8", "Opus 4.8"),
-];
+/// Claude Code's efforts, lowest first, for a model it says nothing of.
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// Models, and efforts or speeds of one, a phone is offered.
 const MAX_MODELS: usize = 100;
 const MAX_LISTED: usize = 20;
@@ -30,18 +20,28 @@ fn label(text: &str) -> String {
     cm_chat_proto::limits::cut_chars(text, MAX_LABEL_CHARS).to_owned()
 }
 
-pub(crate) fn of_account(view: &InstanceView) -> CrewChoices {
-    let models = MODELS
-        .iter()
-        .map(|(id, name)| CrewModelChoice {
-            id: (*id).to_owned(),
-            label: (*name).to_owned(),
-            efforts: EFFORTS.iter().map(|effort| (*effort).to_owned()).collect(),
-            tiers: Vec::new(),
-        })
-        .collect();
+fn models_of(offered: Vec<ModelChoice>) -> Vec<CrewModelChoice> {
+    let mut models: Vec<CrewModelChoice> = Vec::new();
+    for model in offered {
+        if models.len() < MAX_MODELS && !models.iter().any(|known| known.id == model.id) {
+            let efforts = model
+                .efforts
+                .unwrap_or_else(|| EFFORTS.map(str::to_owned).to_vec());
+            models.push(CrewModelChoice {
+                label: label(&model.label),
+                efforts: efforts.into_iter().take(MAX_LISTED).collect(),
+                tiers: Vec::new(),
+                id: model.id,
+            });
+        }
+    }
+    models
+}
+
+/// `offered`: what its Claude Code offers for the engine the account takes, then for each.
+pub(crate) fn of_account(view: &InstanceView, offered: Vec<ModelChoice>) -> CrewChoices {
     let mut choices = CrewChoices {
-        models,
+        models: models_of(offered),
         ..CrewChoices::default()
     };
     let engines = view
@@ -148,6 +148,7 @@ mod tests {
     fn model(id: &str, is_default: bool) -> AgentModel {
         AgentModel {
             id: id.into(),
+            model: None,
             label: id.to_uppercase(),
             description: None,
             efforts: vec!["low".into()],
@@ -186,30 +187,33 @@ mod tests {
         }
     }
 
-    /// The app's editor and a phone's offer the same.
+    /// Whatever the account's Claude Code names, a model and a level of a later version too.
     #[test]
-    fn the_accounts_models_and_efforts_are_the_apps_own() {
-        const CATALOG: &str =
-            include_str!("../../../../../apps/desktop/src/features/claudeChat/modelCatalog.ts");
-        let rows: Vec<(String, String)> = CATALOG
-            .lines()
-            .filter_map(|line| {
-                let row = line.trim().strip_prefix("{ value: '")?;
-                let (value, rest) = row.split_once("', name: '")?;
-                let (name, _) = rest.split_once('\'')?;
-                Some((value.to_owned(), name.to_owned()))
-            })
-            .collect();
-        let offered: Vec<(String, String)> = MODELS
+    fn an_account_offers_what_its_claude_code_does_once() {
+        let choice = |id: &str, label: &str, efforts: Option<&[&str]>| ModelChoice {
+            id: id.into(),
+            label: label.into(),
+            efforts: efforts.map(|levels| levels.iter().map(|&level| level.into()).collect()),
+            ..ModelChoice::default()
+        };
+        let offered = models_of(vec![
+            choice("opus", "Opus 6", Some(&["low", "max", "ultra"])),
+            choice("haiku", "Haiku 6", Some(&[])),
+            choice("claude-opus-5-6", "Opus 5.6", None),
+            choice("opus", "Opus 5.6", Some(&["low"])),
+        ]);
+        let shown: Vec<(&str, &str, usize)> = offered
             .iter()
-            .map(|(id, name)| ((*id).to_owned(), (*name).to_owned()))
+            .map(|model| (model.id.as_str(), model.label.as_str(), model.efforts.len()))
             .collect();
-        assert_eq!(rows, offered);
-        let efforts = EFFORTS
-            .iter()
-            .map(|effort| format!("'{effort}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        assert!(CATALOG.contains(&format!("EFFORTS = [{efforts}]")));
+        assert_eq!(
+            shown,
+            [
+                ("opus", "Opus 6", 3),
+                ("haiku", "Haiku 6", 0),
+                ("claude-opus-5-6", "Opus 5.6", EFFORTS.len()),
+            ]
+        );
+        assert_eq!(offered[0].efforts, ["low", "max", "ultra"]);
     }
 }

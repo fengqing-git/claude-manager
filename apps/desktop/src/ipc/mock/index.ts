@@ -15,6 +15,7 @@ import { MockChatHosts } from './chatHosts';
 import { chatHelloHandlers, missingWatch } from './chatService';
 import { MockChatSwitches } from './chatSwitches';
 import { MockTabChats } from './chats/tabChats';
+import { MockClaudeModels } from './claudeModels';
 import { claudeOptionHandlers } from './claudeOptions';
 import { claudeReportsOf } from './claudeReports';
 import { componentHandlers } from './componentHandlers';
@@ -205,12 +206,14 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     return (await lifecycle.start(entry)).state.kind === 'running';
   };
   const engines = new MockEngines({ runtime, startAccount });
+  const claudeModels = new MockClaudeModels(runtime, engines);
   const tabChats = new MockTabChats({
     runtime,
     hosts: chatHosts,
     worktrees,
     switches: chatSwitches,
     engines,
+    models: claudeModels,
     startAccount,
     onSessionEnd: (listener) => void lifecycle.onSessionEnd(listener),
   });
@@ -253,6 +256,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...browserHandlers(runtime),
     ...engines.handlers(),
     ...claudeOptionHandlers(),
+    ...claudeModels.handlers(),
     ...instanceHandlers(runtime, lifecycle, (instance) => chatHosts.removeAccount(instance)),
     ...usageHandlers(runtime),
     ...hostUsageHandlers(runtime),
@@ -386,6 +390,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     engines,
     phoneTerminals,
     grants,
+    claudeModels,
   );
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));

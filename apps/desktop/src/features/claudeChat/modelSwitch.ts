@@ -4,19 +4,29 @@
 // The menu shows the pick at once and settles on the model the CLI then names.
 import { useChatStore } from './chatStore';
 import { isModelName } from './launchMode';
+import { type ModelChoice, plainId } from './modelCatalog';
 import type { ModeSwitchResult } from './sessionModes';
 import * as daemon from './viewer/daemonChat';
 
-const FAMILY = /^(opus|sonnet|haiku|fable)$/;
+/** Part of every model's id, so no alias. */
+const VENDOR = 'claude';
 
-const plain = (model: string) => model.replace(/\[.*$/, '').toLowerCase();
-
-/** Whether the CLI's model is the one asked for: an alias names a family, an id itself. */
-export function isModelOf(model: string, asked: string): boolean {
-  const wanted = plain(asked);
-  const running = plain(model);
+/**
+ * Whether the CLI's model is the one asked for: what a list offers stands for the one model its
+ * row names, so an earlier one of the family is not it; an alias no row explains is a part of the
+ * model's id, and any other id stands for itself.
+ */
+export function isModelOf(
+  model: string,
+  asked: string,
+  rows: readonly ModelChoice[] = [],
+): boolean {
+  const running = plainId(model);
+  const wanted = plainId(asked);
   if (running === wanted) return true;
-  return FAMILY.test(wanted) && new RegExp(`(^|-)${wanted}(-|$)`).test(running);
+  const named = rows.find((row) => plainId(row.value) === wanted)?.model;
+  if (named !== undefined) return plainId(named) === running;
+  return /^[a-z]+$/.test(wanted) && wanted !== VENDOR && running.split('-').includes(wanted);
 }
 
 /** Switches this tab's session to `value` and says only what the CLI confirmed. */

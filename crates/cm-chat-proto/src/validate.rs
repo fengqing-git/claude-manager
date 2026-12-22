@@ -18,7 +18,7 @@ pub(crate) const MAX_ID_CHARS: usize = 256;
 const MAX_CURSOR_CHARS: usize = 1024;
 const MAX_FOLDER_CHARS: usize = 4096;
 const MAX_MODEL_CHARS: usize = 100;
-const MAX_LEVEL_CHARS: usize = 16;
+const MAX_LEVEL_CHARS: usize = 20;
 const MAX_WORKTREE_CHARS: usize = 64;
 
 pub(crate) fn check_length(
@@ -112,11 +112,11 @@ fn check_message(text: &str, images: &[String]) -> Result<(), RequestError> {
     check_text("text", text, limits::MAX_SEND_CHARS)
 }
 
-/// An alias or a full id as the CLI's `/model` takes one: `[A-Za-z0-9][A-Za-z0-9._[\]-]*`.
+/// An alias or a full id as the CLI's `/model` takes one: `[A-Za-z0-9][A-Za-z0-9._:[\]-]*`.
 fn check_model(model: &str) -> Result<(), RequestError> {
     let mut chars = model.chars();
     let is_sound = chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
+        && chars.all(|c| c.is_ascii_alphanumeric() || "._:[]-".contains(c))
         && model.len() <= MAX_MODEL_CHARS;
     if is_sound {
         Ok(())
@@ -125,10 +125,19 @@ fn check_model(model: &str) -> Result<(), RequestError> {
     }
 }
 
+/// Whether `level` is built as the CLI names an effort: `[a-z][a-z0-9_-]{0,19}`, one this app
+/// may not know yet. Never read as an option.
+pub fn is_level_name(level: &str) -> bool {
+    level.len() <= MAX_LEVEL_CHARS
+        && level.starts_with(|c: char| c.is_ascii_lowercase())
+        && level
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
+}
+
 /// A level's name; whether the session offers it is the daemon's to check.
 fn check_level(level: &str) -> Result<(), RequestError> {
-    if (1..=MAX_LEVEL_CHARS).contains(&level.len()) && level.bytes().all(|b| b.is_ascii_lowercase())
-    {
+    if is_level_name(level) {
         Ok(())
     } else {
         Err(RequestError::Invalid("effort"))

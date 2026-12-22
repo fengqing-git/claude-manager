@@ -3,35 +3,50 @@
 //! for it; an agent's own settings or its model list fill in what neither says. What only the
 //! worker itself knows is left out.
 
-use cm_proto::{AgentModel, CrewTask, STANDARD_TIER, TeamMemberRef};
+use std::sync::Weak;
+
+use cm_model::InstanceId;
+use cm_proto::chat::ModelChoice;
+use cm_proto::{AgentModel, CrewTask, STANDARD_TIER, TeamMemberRef, claude_model_name};
 use cm_remote::api as phone;
 use cm_remote::api::limits::CREW_RUNS_BYTES;
 
 use super::View;
 use super::text::Places;
 use crate::crew::AgentReading;
-use crate::remote::crew::choices::MODELS;
+use crate::daemon::Daemon;
 
 /// Words that leave the choice to the program rather than name a model or an effort.
 const UNNAMED: [&str; 2] = ["default", "auto"];
 /// Codex's own names for the speeds it lists.
 const TIERS: [(&str, &str); 2] = [("priority", "Fast"), ("ultrafast", "Ultrafast")];
-const FAMILIES: [(&str, &str); 4] = [
-    ("opus", "Opus"),
-    ("sonnet", "Sonnet"),
-    ("haiku", "Haiku"),
-    ("fable", "Fable"),
-];
-/// More digits are no version: a date.
-const MAX_VERSION_DIGITS: usize = 2;
+
+/// What each account's Claude Code offers (`crate::claude_models`); nothing without a daemon.
+#[derive(Clone, Default)]
+pub(crate) struct AccountModels(Weak<Daemon>);
+
+impl AccountModels {
+    pub(crate) fn new(daemon: Weak<Daemon>) -> Self {
+        Self(daemon)
+    }
+
+    fn of(&self, account: InstanceId) -> Vec<ModelChoice> {
+        self.0.upgrade().map_or_else(Vec::new, |daemon| {
+            crate::claude_models::of(&daemon, account, None).models
+        })
+    }
+}
 
 impl View {
     pub(super) fn runs_with(&self, task: &CrewTask, places: &Places) -> phone::CrewRunsWith {
-        let agent = match &task.worker {
-            TeamMemberRef::Account(_) => None,
-            TeamMemberRef::Agent(id) => Some(self.crew.agent_reading(id).unwrap_or_default()),
+        let (offered, agent) = match &task.worker {
+            TeamMemberRef::Account(id) => (self.claude.of(*id), None),
+            TeamMemberRef::Agent(id) => {
+                let reading = self.crew.agent_reading(id).unwrap_or_default();
+                (Vec::new(), Some(reading))
+            }
         };
-        let runs = runs_with(task, agent.as_ref());
+        let runs = runs_with(task, &offered, agent.as_ref());
         let clean = |text: Option<String>| {
             let text = text?;
             let line = text.lines().next().unwrap_or_default();
@@ -54,8 +69,13 @@ fn named(value: Option<&str>) -> Option<&str> {
     (!value.is_empty() && !UNNAMED.contains(&value)).then_some(value)
 }
 
-/// `agent`: what is known of it when an agent does the task, an account's otherwise.
-fn runs_with(task: &CrewTask, agent: Option<&AgentReading>) -> phone::CrewRunsWith {
+/// `offered`: what the account's Claude Code offers when an account does the task; `agent`: what
+/// is known of it when an agent does.
+fn runs_with(
+    task: &CrewTask,
+    offered: &[ModelChoice],
+    agent: Option<&AgentReading>,
+) -> phone::CrewRunsWith {
     let listed: &[AgentModel] = agent
         .map(|agent| agent.models.as_slice())
         .unwrap_or_default();
@@ -72,11 +92,18 @@ fn runs_with(task: &CrewTask, agent: Option<&AgentReading>) -> phone::CrewRunsWi
         .or_else(|| own(|agent| agent.effort.as_ref()))
         .or_else(|| named(row.and_then(|row| row.default_effort.as_deref())));
     let tier = named_tier(task.tier.as_deref()).filter(|_| agent.is_some());
+    let choice = model.and_then(|model| choice_of(model, offered));
+    let efforts = row
+        .map(|row| &row.efforts)
+        .or_else(|| choice.and_then(|choice| choice.efforts.as_ref()));
     phone::CrewRunsWith {
         model: model.map(str::to_owned),
-        model_name: model.map(|model| model_name(model, listed)),
+        model_name: model.map(|model| match choice {
+            Some(choice) => choice.label.clone(),
+            None => model_name(model, listed),
+        }),
         effort: effort.map(str::to_owned),
-        takes_effort: effort.is_some() || row.is_none_or(|row| !row.efforts.is_empty()),
+        takes_effort: effort.is_some() || efforts.is_none_or(|efforts| !efforts.is_empty()),
         tier: tier.map(str::to_owned),
         tier_name: tier.map(|tier| tier_name(tier, listed)),
     }
@@ -108,47 +135,22 @@ fn tier_name(tier: &str, listed: &[AgentModel]) -> String {
 fn model_name(id: &str, listed: &[AgentModel]) -> String {
     match listed.iter().find(|model| model.id == id) {
         Some(model) => model.label.clone(),
-        None => claude_name(id),
+        None => claude_model_name(id).unwrap_or_else(|| id.to_owned()),
     }
 }
 
-/// A Claude model's name, however its id is spelled (`sonnet`, `claude-sonnet-5-5[1m]`); any
-/// other id as it is.
-fn claude_name(id: &str) -> String {
+/// What Claude Code offers as `id`, however that is spelled: by its alias or the full name the
+/// alias stands for, with what the CLI adds in brackets (`claude-opus-5-6[1m]`) or without.
+fn choice_of<'a>(id: &str, offered: &'a [ModelChoice]) -> Option<&'a ModelChoice> {
     let plain = id.split('[').next().unwrap_or(id);
-    let pretty = pretty_name(plain);
-    let row = MODELS
+    offered
         .iter()
-        .find(|(value, name)| *value == plain || *name == pretty);
-    row.map_or(pretty, |(_, name)| (*name).to_owned())
-}
-
-/// `claude-opus-5-5` reads as `Opus 5.5`, and the alias `haiku` as `Haiku`.
-fn pretty_name(id: &str) -> String {
-    let family = FAMILIES
-        .iter()
-        .filter_map(|(family, name)| Some((id.find(family)?, family.len(), *name)))
-        .min_by_key(|(at, ..)| *at);
-    let Some((at, length, name)) = family else {
-        return id.to_owned();
-    };
-    let mut rest = &id[at + length..];
-    let mut version = Vec::new();
-    while version.len() < 2
-        && let Some(part) = rest.strip_prefix('-')
-    {
-        let digits = part.bytes().take_while(u8::is_ascii_digit).count();
-        if !(1..=MAX_VERSION_DIGITS).contains(&digits) {
-            break;
-        }
-        version.push(&part[..digits]);
-        rest = &part[digits..];
-    }
-    if version.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{name} {}", version.join("."))
-    }
+        .find(|choice| choice.id == plain)
+        .or_else(|| {
+            offered
+                .iter()
+                .find(|choice| choice.model.as_deref() == Some(plain))
+        })
 }
 
 #[cfg(test)]

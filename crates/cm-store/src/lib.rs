@@ -4,6 +4,7 @@
 //! blocking tasks. Runtime state never lands here.
 
 mod approval_rules_test_build;
+mod claude_models;
 mod company;
 mod conversation_index;
 mod conversation_labels;

@@ -5,8 +5,10 @@ import type {
   ChatListEntry,
   ChatRef,
   DesktopEngine,
+  ModelChoice,
   PermissionModeId,
 } from '@/gen/proto';
+import { modelControls } from '../claudeModels';
 import type { MockCliMode, MockCliSession } from '../cli';
 import type { MockLaunch } from '../worktrees';
 import { type LoggedChat, loggedChat } from './chatLog';
@@ -15,18 +17,6 @@ import type { ClaudeOpener } from './claudeTerminal';
 import { freshSettings, type TabSettings } from './desktopFrame';
 
 export const MODES: PermissionModeId[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-export const MODELS = [
-  { id: 'opus', label: 'Opus 5.5', description: 'Most capable for complex work' },
-  { id: 'sonnet', label: 'Sonnet 5.5', description: 'Best for everyday tasks' },
-  { id: 'haiku', label: 'Haiku 5', description: 'Fastest for quick answers' },
-];
-/** What each model id runs as, in the CLI's own spelling. */
-export const MODEL_NAMES: Readonly<Record<string, string>> = {
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
-  haiku: 'claude-haiku-5',
-};
 
 /** The turn Claude is on: going for as long as it is the conversation's. */
 export interface Turn {
@@ -86,6 +76,8 @@ export interface NewTabChat {
   host: string;
   folder: string;
   mode: PermissionModeId;
+  /** What its account's Claude Code offers. */
+  models: readonly ModelChoice[];
   model: string | null;
   effort: string | null;
   earlier: string | null;
@@ -109,11 +101,9 @@ export function madeTabChat(made: NewTabChat): TabChat {
     controls: {
       mode: made.mode,
       modes: [...MODES],
-      model: MODEL_NAMES[made.model ?? 'opus'] ?? made.model ?? MODEL_NAMES.opus,
+      ...modelControls(made.models, made.model ?? undefined),
       ...(made.model ? { pickedModel: made.model } : {}),
-      models: MODELS,
       effort: made.effort ?? 'xhigh',
-      efforts: [...EFFORTS],
     },
     settings: freshSettings(),
     engine: made.engine,

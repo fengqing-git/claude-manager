@@ -68,31 +68,6 @@ fn reads_the_confirmation_dialog_only_while_a_switch_watches_for_one_or_one_is_s
 }
 
 #[test]
-fn reads_the_model_menu_only_while_it_is_opened_to_be_read() {
-    let mut config = support::config();
-    config.is_resumed = false;
-    let mut harness = Harness::with(config);
-    harness.lines(vec![support::ready(), support::hello()]);
-    assert_eq!(wants(&harness), IDLE);
-    harness.advance(800);
-    assert!(
-        harness
-            .conversation
-            .screen_interest()
-            .contains(ScreenFact::ModelDialog)
-    );
-    harness.advance(100);
-    assert!(
-        harness
-            .conversation
-            .screen_interest()
-            .contains(ScreenFact::ModelDialog)
-    );
-    harness.screen(Observation::ModelDialog(Vec::new()));
-    assert_eq!(wants(&harness), IDLE);
-}
-
-#[test]
 fn reads_the_image_markers_once_a_path_is_pasted_and_counts_them_anew_for_each_message() {
     let mut harness = Harness::started();
     harness.screen(Observation::ImageMarkers(3));

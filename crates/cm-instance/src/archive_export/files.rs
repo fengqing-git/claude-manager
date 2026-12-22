@@ -46,6 +46,7 @@ pub(super) struct Plan {
     pub auth: cm_guest::GuestAuth,
     pub spec: VmSpec,
     pub worker: super::cleanup::Worker,
+    pub room: super::space::Room,
 }
 
 impl Plan {
@@ -120,6 +121,13 @@ pub(super) fn prepare(inner: &Inner, workspace: PathBuf) -> Result<Plan> {
         "prepare-output",
         disk::create_sparse_disk(&output_path, source.size),
     )?;
+    let room = super::space::Room::measure(
+        &workspace,
+        &inner.paths.instances,
+        (&source.file, &source.path),
+        &image.disk,
+    );
+    at("check-room", room.check())?;
     at(
         "clone-source",
         disk::create_instance_disk(&source.path, &input.join("disk.img"), source.size),
@@ -204,6 +212,7 @@ pub(super) fn prepare(inner: &Inner, workspace: PathBuf) -> Result<Plan> {
         auth,
         spec,
         worker,
+        room,
     })
 }
 

@@ -38,6 +38,11 @@ pub(crate) trait Machine: Send + Sync {
     /// What a new conversation of `account` may start with. Models it does not list are not
     /// taken; without a default mode, a phone without full access starts in the CLI's default.
     fn options(&self, account: InstanceId) -> cm_remote::api::AccountOptions;
+    /// What a new conversation of `account` may name as its model: what `options` lists and any
+    /// earlier model it leaves out, each by its id and by its full name.
+    fn models_taken(&self, account: InstanceId) -> Vec<String> {
+        super::model_names::taken_by(self.options(account).models)
+    }
     /// The account's picture made small for a phone; `None` when it has none, or it cannot be
     /// read now.
     async fn avatar(

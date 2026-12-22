@@ -241,7 +241,7 @@ function settingsOf(who: CrewMember | undefined, isStarted: boolean): Partial<Cr
   };
   if (!isStarted || !who) return chosen;
   if ('account' in who.worker) {
-    return { ...chosen, model: 'claude-opus-5-5', effort: who.effort ?? 'high' };
+    return { ...chosen, model: 'claude-opus-5-6', effort: who.effort ?? 'high' };
   }
   return who.worker.agent === 'a1cx' ? { ...chosen, model: 'gpt-5.5-codex' } : chosen;
 }

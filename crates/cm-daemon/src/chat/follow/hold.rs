@@ -9,17 +9,13 @@ pub(crate) fn holds_resizes(is_switching: bool, interest: Interest) -> bool {
     is_switching || is_operation(interest)
 }
 
-/// Whether the screen is read for an operation under way: `/model` being read, images being
-/// attached, fast mode being switched. The mode is always read, Ultracode whenever the session
-/// is active, and a dialog may wait for the person for long, so none of them holds a resize.
+/// Whether the screen is read for an operation under way: images being attached, fast mode being
+/// switched. The mode is always read, Ultracode whenever the session is active, and a dialog may
+/// wait for the person for long, so none of them holds a resize.
 fn is_operation(interest: Interest) -> bool {
-    [
-        ScreenFact::ModelDialog,
-        ScreenFact::ImageMarkers,
-        ScreenFact::Fast,
-    ]
-    .into_iter()
-    .any(|fact| interest.contains(fact))
+    [ScreenFact::ImageMarkers, ScreenFact::Fast]
+        .into_iter()
+        .any(|fact| interest.contains(fact))
 }
 
 #[cfg(test)]
@@ -34,11 +30,7 @@ mod tests {
             false,
             read(&[ScreenFact::Mode, ScreenFact::Dialog, ScreenFact::Ultracode])
         ));
-        for fact in [
-            ScreenFact::ModelDialog,
-            ScreenFact::ImageMarkers,
-            ScreenFact::Fast,
-        ] {
+        for fact in [ScreenFact::ImageMarkers, ScreenFact::Fast] {
             assert!(
                 holds_resizes(false, read(&[ScreenFact::Mode, fact])),
                 "{fact:?}"

@@ -5,11 +5,13 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
 use cm_proto::{
-    ApiError, FolderState, GiveCrewFolder, HostAgent, HostUsage, TeamMemberRef, UpdateHostAgent,
+    ApiError, ClaudeEngine, FolderState, GiveCrewFolder, HostAgent, HostUsage, TeamMemberRef,
+    UpdateHostAgent,
 };
 use cm_remote::api::CrewChoices;
 use tokio::sync::broadcast;
 
+use super::view::AccountModels;
 use super::{Crews, SharedFolder, choices};
 use crate::crew::Crew;
 use crate::daemon::Daemon;
@@ -68,6 +70,10 @@ impl Crews for DaemonCrews {
         self.home.clone()
     }
 
+    fn account_models(&self) -> AccountModels {
+        AccountModels::new(self.daemon.get().cloned().unwrap_or_default())
+    }
+
     async fn shared_folders(&self) -> Result<Vec<SharedFolder>, ApiError> {
         let daemon = self.daemon()?;
         let mut views = crate::handlers::folders::list(&daemon).await?;
@@ -103,7 +109,9 @@ impl Crews for DaemonCrews {
                     .iter()
                     .find(|view| view.instance.id == *id)
                     .ok_or_else(|| ApiError::not_found("instance", id))?;
-                Ok(choices::of_account(view))
+                let of = |engine| crate::claude_models::of(&daemon, *id, engine).models;
+                let engines = std::iter::once(None).chain(ClaudeEngine::ALL.map(Some));
+                Ok(choices::of_account(view, engines.flat_map(of).collect()))
             }
             TeamMemberRef::Agent(id) => {
                 let agents = daemon.team.agents().await?;

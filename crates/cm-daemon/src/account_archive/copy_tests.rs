@@ -177,3 +177,44 @@ fn a_damaged_linux_file_system_is_named_as_such_and_never_blamed_on_space() {
         "a cancel still reads as one"
     );
 }
+
+#[test]
+fn an_export_short_of_room_on_the_computer_says_where_and_how_much() {
+    use crate::runtime::real::mapping::export_error;
+    use cm_instance::InstanceError;
+    use cm_proto::ErrorCode;
+
+    let before = InstanceError::NotEnoughHostDisk {
+        drive: Some('C'),
+        needed: Some(27 << 30),
+        available: Some(14 << 30),
+    };
+    for space in [None, Some(0), Some(u64::MAX)] {
+        let error = export_error(&before, false, space);
+        assert_eq!(error.code, ErrorCode::NotEnoughDisk);
+        assert_eq!(error.param("reason"), Some("archive_workspace"));
+        assert_eq!(error.param("drive"), Some("C"));
+        assert_eq!(error.param("needed"), Some("28991029248"));
+        assert_eq!(
+            error.param("available"),
+            Some("15032385536"),
+            "what the export measured, not what is free after its cleanup"
+        );
+    }
+    let filled = InstanceError::NotEnoughHostDisk {
+        drive: None,
+        needed: None,
+        available: None,
+    };
+    let error = export_error(&filled, false, Some(12 << 30));
+    assert_eq!(error.code, ErrorCode::NotEnoughDisk);
+    assert_eq!(error.param("reason"), Some("archive_workspace"));
+    assert_eq!(error.param("drive"), None);
+    assert_eq!(error.param("needed"), None);
+    assert_eq!(error.param("available"), None);
+    assert_eq!(
+        export_error(&filled, true, None).code,
+        ErrorCode::Cancelled,
+        "a cancel still reads as one"
+    );
+}

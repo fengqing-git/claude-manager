@@ -221,6 +221,28 @@ pub(crate) fn export_error(
         )
         .with_param("reason", "linux_disk_damaged");
     }
+    // Measured by the export itself: before it began, or before it cleaned up after failing.
+    if let InstanceError::NotEnoughHostDisk {
+        drive,
+        needed,
+        available,
+    } = error
+    {
+        let mut error = ApiError::new(
+            ErrorCode::NotEnoughDisk,
+            "not enough free disk space to copy the Linux disk",
+        )
+        .with_param("reason", "archive_workspace");
+        if let Some(drive) = drive {
+            error = error.with_param("drive", drive.to_string());
+        }
+        if let (Some(needed), Some(available)) = (needed, available) {
+            error = error
+                .with_param("needed", *needed)
+                .with_param("available", *available);
+        }
+        return error;
+    }
     let source = match error {
         InstanceError::Io { source, .. }
         | InstanceError::Disk(cm_vm::disk::DiskError::Io { source, .. }) => Some(source),

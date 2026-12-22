@@ -41,6 +41,8 @@ mod list_cost;
 mod live_activity;
 #[path = "remote_chats/load.rs"]
 mod load;
+#[path = "remote_chats/models.rs"]
+mod models;
 #[path = "remote_chats/overview.rs"]
 mod overview;
 #[path = "remote_chats/past.rs"]

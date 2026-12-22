@@ -35,6 +35,7 @@ pub(crate) use board::Titles;
 pub(crate) use goal::need_of;
 pub(crate) use inbox::shows_on_phones;
 pub(crate) use project::new_member;
+pub(crate) use runs::AccountModels;
 pub(crate) use work::{diff_file_id, job_from, worktree_id};
 pub(crate) use worker::host_usage;
 
@@ -50,6 +51,7 @@ const MAX_NAME_BYTES: usize = 256;
 pub(crate) struct View {
     pub(crate) crew: Arc<Crew>,
     pub(crate) home: PathBuf,
+    pub(crate) claude: AccountModels,
     /// The phone asked for `crew2` (remote.md, 第二期契約): without it, each thing made is as
     /// the first version made it ([`ForOlderPhone`]).
     pub(crate) crew2: bool,

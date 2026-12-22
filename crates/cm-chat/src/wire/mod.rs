@@ -19,9 +19,9 @@ mod worktree;
 pub use command::{BridgeCommand, CopyMode, Decision, EncodeError, FillMode, View, encode_source};
 pub use detail::{ImageMediaType, PatchHunk, SourceLink, ToolDetail};
 pub use event::{
-    AttentionReason, BridgeEvent, ChatUsage, ContextCategory, EffortWord, FillRefusal,
-    InFlightTask, LaunchedTask, PlanItem, PlanStatus, RateLimit, SettledOutcome, SlashCommand,
-    TurnUsage, WorktreeRef,
+    AttentionReason, BridgeEvent, ChatUsage, ContextCategory, FillRefusal, InFlightTask,
+    LaunchedTask, PlanItem, PlanStatus, RateLimit, SettledOutcome, SlashCommand, TurnUsage,
+    WorktreeRef,
 };
 pub use history::{AgentRun, HistoryItem, HistoryMessage, SessionSummary, TaskEnded};
 pub use lines::LineSplitter;

@@ -32,6 +32,7 @@ fn fields(error: &InstanceError) -> (&'static str, Option<&'static str>, Option<
         }
         InstanceError::Busy(_) => ("busy", None, None),
         InstanceError::CopyRestricted => ("copy_restricted", None, None),
+        InstanceError::NotEnoughHostDisk { .. } => ("not_enough_host_disk", None, None),
         InstanceError::NotCreated => ("not_created", None, None),
         InstanceError::NoBaseImage => ("no_base_image", None, None),
         InstanceError::GuestCommand { action, .. } => ("guest_command", Some(action), None),

@@ -35,7 +35,7 @@
 | `session.idle` | 這一輪結束（`Stop`、`StopFailure`、`idle_prompt` 通知） | `session`、`project` |
 | `session.refused` | Claude 的安全防護拒絕了一輪，而且沒有備用模型可以重試（主迴圈與子代理的都算）；每次都送 | `session`、`project`、`category` |
 | `session.refusal_suspected` | Claude Code 自己換了工作階段的模型；每次都送 | `session`、`project` |
-| `session.ended` | `SessionEnd`；跑它的 Claude Manager 終端機關閉後 5 秒內 hook 沒說；12 小時沒有任何一行、也不在開著的終端機裡（例如被強制結束）；同時追蹤滿 256 個時最久沒消息的那個；Linux 停止或失敗；Claude 登出或換帳號 | `session`、`project` |
+| `session.ended` | `SessionEnd`（daemon 自己問 Claude Code 有哪些模型時的開始與結束不算，`docs/engines.md`〈模型與思考強度〉）；跑它的 Claude Manager 終端機關閉後 5 秒內 hook 沒說；12 小時沒有任何一行、也不在開著的終端機裡（例如被強制結束）；同時追蹤滿 256 個時最久沒消息的那個；Linux 停止或失敗；Claude 登出或換帳號 | `session`、`project` |
 | `reporting.interrupted` | Claude Manager 開的 `claude` 終端機（以帳號自己的登入執行的；第二個資料夾的不算）60 秒內沒有工作階段開始（hook 的 `SessionStart`；安裝 Claude Code 期間不算；終端機裡的工作階段結束而終端機還開著時，例如 `/clear`，重新等 60 秒），或裝過的 hook 檔案被改動、移除（換成上一版 Claude Manager 裝的檔案不算，見「檢查與還原」）；恢復前只送一次 | 前者有 `project`（終端機的資料夾名稱） |
 | `reporting.resumed` | 中斷後又收到 hook 的行，或檔案已放回 | — |
 | `claude.signed_out` | Linux 的 Claude 登入不再是這個 email；之後停止監控這個帳號 | — |

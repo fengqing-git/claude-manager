@@ -1,10 +1,12 @@
 //! The mode, the model and the effort, and the switches that walk the CLI's own keys and
-//! commands: `modeControl.ts`, `modelSwitch.ts`, `effortSwitch.ts`, `terminalConfirm.ts`,
-//! `modelDialog.ts` and `plan/planFollowUp.test.ts` of the desktop.
+//! commands: `modeControl.ts`, `modelSwitch.ts`, `effortSwitch.ts`, `terminalConfirm.ts` and
+//! `plan/planFollowUp.test.ts` of the desktop.
 
 mod support;
 
-use cm_chat::conversation::{CommandRefused, DialogOption, Observation, Request, TerminalDialog};
+use cm_chat::conversation::{
+    CommandRefused, DialogOption, Input, Observation, Request, TerminalDialog,
+};
 use cm_chat_proto::{
     AttentionReason, CannotSend, ChatCommandResult, ChatNeed, ModelChoice, PermissionModeId,
     Switching, ViewerKind,
@@ -424,7 +426,7 @@ fn takes_auto_for_an_effort_left_to_the_model() {
 }
 
 #[test]
-fn offers_the_models_the_cli_lists_until_its_menu_was_read() {
+fn offers_the_models_the_plugin_names_where_the_accounts_are_not_known() {
     let mut harness = Harness::started();
     harness.line(event(
         json!({ "kind": "models", "options": ["opus", "haiku"] }),
@@ -433,49 +435,15 @@ fn offers_the_models_the_cli_lists_until_its_menu_was_read() {
     let choice = |id: &str, label: &str| ModelChoice {
         id: id.to_owned(),
         label: label.to_owned(),
-        description: None,
+        ..ModelChoice::default()
     };
     assert_eq!(models, [choice("opus", "opus"), choice("haiku", "haiku")]);
-}
-
-#[test]
-fn reads_the_model_menu_once_for_a_new_session_and_holds_messages_until_it_closes() {
-    let mut config = support::config();
-    config.is_resumed = false;
-    let mut harness = Harness::with(config);
-    harness.lines(vec![support::ready(), support::hello()]);
-    harness.send("k1", "hello").ok();
-    assert!(harness.sent("fill_prompt").is_empty());
-    harness.advance(800);
-    harness.advance(100);
-    assert_eq!(harness.typed(), ["\u{1b}[200~/model\u{1b}[201~", "\r"]);
-    let rows = vec![ModelChoice {
-        id: "fable".to_owned(),
-        label: "Fable 5.2".to_owned(),
-        description: Some("Fastest for daily tasks".to_owned()),
-    }];
-    harness.screen(Observation::ModelDialog(rows.clone()));
-    assert_eq!(harness.typed().last().map(String::as_str), Some("\u{1b}"));
-    harness.line(event(
-        json!({ "kind": "command_output", "name": "model", "args": "", "text": "Kept model" }),
-    ));
-    assert!(harness.items().is_empty());
-    assert_eq!(harness.viewer().controls.expect("controls").models, rows);
-    assert_eq!(harness.sent("fill_prompt").len(), 1);
-}
-
-#[test]
-fn a_conversation_that_never_changes_its_model_reads_no_menu_and_holds_nothing_back() {
-    let mut config = support::config();
-    config.is_resumed = false;
-    config.reads_models = false;
-    let mut harness = Harness::with(config);
-    harness.lines(vec![support::ready(), support::hello()]);
-    harness.send("k1", "hello").ok();
-    harness.advance(800);
-    harness.advance(100);
-    assert!(harness.typed().is_empty(), "{:?}", harness.typed());
-    assert_eq!(harness.sent("fill_prompt").len(), 1);
+    let accounts = vec![choice("fable", "Fable 5.2")];
+    harness.input(Input::Models(accounts.clone()));
+    assert_eq!(
+        harness.viewer().controls.expect("controls").models,
+        accounts
+    );
 }
 
 #[test]

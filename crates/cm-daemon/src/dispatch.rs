@@ -254,6 +254,9 @@ async fn run(
         Call::ClaudeLaunchOptions(()) => {
             reply::<method::ClaudeLaunchOptions>(Ok(crate::claude_launch::catalog()))
         }
+        Call::ClaudeModelsGet(params) => {
+            reply::<method::ClaudeModelsGet>(crate::claude_models::get(daemon, params).await)
+        }
         Call::EngineAuthorize(params) => {
             reply::<method::EngineAuthorize>(engine::authorize(daemon, client, params).await)
         }
@@ -586,6 +589,9 @@ async fn run(
         Call::CrewLandGoal(params) => {
             reply::<method::CrewLandGoal>(crew::land_goal(daemon, params).await)
         }
+        Call::CrewDismissLanding(params) => {
+            reply::<method::CrewDismissLanding>(crew::dismiss_landing(daemon, params).await)
+        }
         Call::CrewTasks(params) => reply::<method::CrewTasks>(crew::tasks(daemon, params).await),
         Call::CrewTaskDetailGet(params) => {
             reply::<method::CrewTaskDetailGet>(crew::task_detail(daemon, params).await)
@@ -846,6 +852,9 @@ async fn run(
         Call::ChatRunningTasksGet(params) => {
             reply::<method::ChatRunningTasksGet>(chat::running_tasks(daemon, connection, &params))
         }
+        Call::ChatPromptHistoryGet(params) => reply::<method::ChatPromptHistoryGet>(
+            chat::prompt_history(daemon, connection, params).await,
+        ),
         Call::VoiceStartSession(params) => {
             reply::<method::VoiceStartSession>(voice::start(daemon, params).await)
         }

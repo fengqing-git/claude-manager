@@ -390,11 +390,16 @@ fn landing_line(landing: &CrewLanding) -> Option<String> {
             landing.ahead
         )),
         CrewLandingState::Blocked => Some(format!(
-            "- landing into {into} is blocked{}",
+            "- landing into {into} is blocked{}{}",
             landing
                 .problem
                 .map(|problem| format!(" ({})", word(&problem)))
-                .unwrap_or_default()
+                .unwrap_or_default(),
+            if landing.is_dismissed() {
+                "; the person set that aside: do not bring it up again"
+            } else {
+                ""
+            }
         )),
         CrewLandingState::Landing => Some(format!("- landing into {into}")),
         CrewLandingState::Landed => landing

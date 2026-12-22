@@ -14,7 +14,7 @@ use cm_proto::{ApiError, GiveCrewFolder, HostAgent, HostUsage, TeamMemberRef, Up
 use cm_remote::api::CrewChoices;
 use tokio::sync::broadcast;
 
-use self::view::View;
+use self::view::{AccountModels, View};
 use crate::crew::Crew;
 
 /// A folder shared with an account on this computer.
@@ -41,6 +41,11 @@ pub(crate) trait Crews: Send + Sync {
     /// Goals whose 駕駛員 just finished a turn that read the person's words.
     fn answered(&self) -> broadcast::Receiver<String>;
 
+    /// What each account's Claude Code offers, which names the models its tasks run on.
+    fn account_models(&self) -> AccountModels {
+        AccountModels::default()
+    }
+
     /// Whether the daemon is back after it stopped unexpectedly.
     fn recovered_from_crash(&self) -> bool {
         false
@@ -60,6 +65,7 @@ pub(crate) trait Crews: Send + Sync {
         Ok(View {
             crew: self.crew()?,
             home: self.home(),
+            claude: self.account_models(),
             crew2: false,
             crew3: false,
             crew4: false,

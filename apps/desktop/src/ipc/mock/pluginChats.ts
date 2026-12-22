@@ -27,6 +27,7 @@ import { ChatLog, IDLE, type LoggedChat, loggedChat } from './chats/chatLog';
 import { streamReply } from './chats/chatReply';
 import { openWatch } from './chats/chatWatch';
 import { readyFrame } from './chats/desktopFrame';
+import { MOCK_MODELS, modelControls } from './claudeModels';
 import { LeadTerminal } from './crew/leadTerminals';
 import { HOME, ids } from './fixtures';
 import { pluginIdOf } from './pluginIds';
@@ -260,10 +261,8 @@ export class MockPluginChats {
       controls: () => ({
         mode: 'default',
         modes: ['default', 'plan'],
-        model: 'claude-sonnet-5-5',
-        models: [],
+        ...modelControls(MOCK_MODELS, 'sonnet'),
         effort: 'medium',
-        efforts: [],
       }),
       earlier: () => undefined,
       desktop: (chat) => ({ ...readyFrame(chat), sessionCwd: FOLDER }),

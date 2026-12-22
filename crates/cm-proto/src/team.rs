@@ -167,6 +167,11 @@ fn one() -> u32 {
 pub struct AgentModel {
     /// What the agent takes as its model setting.
     pub id: String,
+    /// The full name of the model `id` stands for, when the agent says one: Claude Code's `opus`
+    /// is `claude-opus-5-6`, and it takes either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub model: Option<String>,
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

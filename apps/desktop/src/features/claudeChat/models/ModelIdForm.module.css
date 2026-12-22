@@ -1,0 +1,24 @@
+.form {
+  display: grid;
+  gap: 18px;
+}
+
+/* What the id is called, quiet at the end of its field. */
+.name {
+  padding-inline: 4px 7px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: var(--motion-fade-in);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

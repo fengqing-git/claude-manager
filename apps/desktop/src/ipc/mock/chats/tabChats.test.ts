@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '../../errors';
+import { MOCK_NEWER_MODELS } from '../claudeModels';
 import { ids } from '../fixtures';
 import { createMockConnection, type MockConnection } from '../index';
 import { command, openTab, PaneWatch, send, TabWatch } from './tabTestKit';
@@ -122,6 +123,19 @@ describe('a chat tab on the mock daemon’s engine', () => {
       expect.stringContaining('14 個全部通過'),
       'turnEnd:done',
     ]);
+  });
+});
+
+describe('the models of a mock conversation', () => {
+  it('are what Claude Code offers, for one taken up too, and follow a newer one', async () => {
+    const resume = { session: 'f2a6d7b0-0000-4000-8000-000000000001', isFork: true };
+    const tab = await readyTab({ resume, model: 'opus' });
+    const named = () => tab.watch.controls?.models?.map((model) => model.label);
+    expect(named()?.slice(0, 4)).toEqual(['Opus 5.6', 'Fable 5.2', 'Sonnet 5.6', 'Haiku 5.5']);
+    expect(tab.watch.controls?.model).toBe('claude-opus-5-6');
+    connection.scenarios.claudeCodeOffers(MOCK_NEWER_MODELS);
+    await pass(10);
+    expect(named()?.[0]).toBe('Opus 6');
   });
 });
 

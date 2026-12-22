@@ -11,8 +11,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::View;
 use super::crew3_inputs as input;
+use super::{AccountModels, View};
 use crate::crew::tests::{Fixture, fixture};
 use crate::remote::testing::crew as sample;
 
@@ -23,6 +23,7 @@ async fn viewing(crew2: bool) -> (Fixture, View) {
     let view = View {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
+        claude: AccountModels::default(),
         crew2,
         crew3: false,
         crew4: false,

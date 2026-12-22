@@ -6,10 +6,12 @@
 # patches lead to) and fake, and source macos.sh; release.sh also sets tmp, out, artifacts,
 # publishing, dry_run and trusted_keys, and runs patch_cleanup on exit.
 
-# The first version on each platform whose app applies patches. Patches are only made from it
-# on: older apps cannot apply them. Empty: the platform gets no patches.
+# The first version on each platform that patches are made from. macOS: the first whose app applies
+# them. Windows: the first without the browser core. An update from an older release removes the core's
+# 1,180 files, and a patch renames each one in place before it deletes any; the full setup program
+# deletes them where they are. Empty: the platform gets no patches.
 patch_since_macos_arm64=0.1.55
-patch_since_windows_x64=0.1.55
+patch_since_windows_x64=0.1.63
 # How many of the newest published versions patches are made from (helper.py's PATCH_SOURCES).
 patch_source_count=3
 
@@ -19,7 +21,7 @@ windows_patch_tool=""
 patch_scratch=""
 patch_package="$root/scripts/windows/patch_package.py"
 
-# <platform>'s first version that applies patches; nothing when it gets none.
+# <platform>'s first version that patches are made from; nothing when it gets none.
 patch_since() {
     local since=""
     case $1 in

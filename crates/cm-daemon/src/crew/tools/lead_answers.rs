@@ -646,13 +646,16 @@ pub(super) fn landed(goal: &CrewGoal) -> Value {
         (CrewLandingState::Landed, _) => {
             "It is on the work branch, not pushed. Tell the person what landed."
         }
+        (_, Some(CrewLandingProblem::Conflict)) => {
+            "The work branch conflicts with the goal's: hand out a task that merges the work branch and resolves these files, merge it, then land again."
+        }
+        _ if landing.is_dismissed() => {
+            "The person set aside what is in the way: do not bring it up again. Only if they just asked you to land, say in one line what it is. Land again once they ask for it, or the goal has more to land."
+        }
         (_, Some(CrewLandingProblem::Dirty)) => {
             "The person has uncommitted changes in these files: ask them to commit or stash, then land again."
         }
         (_, Some(CrewLandingProblem::BranchChanged)) => &switch,
-        (_, Some(CrewLandingProblem::Conflict)) => {
-            "The work branch conflicts with the goal's: hand out a task that merges the work branch and resolves these files, merge it, then land again."
-        }
         (_, Some(CrewLandingProblem::AskFirst)) => {
             "The project asks before landing: ask the person in this conversation and end your turn. Land with agreed once their latest message, after everything was done, clearly agrees; they can also land it in the app."
         }
@@ -665,6 +668,7 @@ pub(super) fn landed(goal: &CrewGoal) -> Value {
             "commit": landing.commit,
             "problem": landing.problem,
             "files": landing.files,
+            "set_aside": landing.is_dismissed().then_some(true),
         })),
         "next": next,
     })

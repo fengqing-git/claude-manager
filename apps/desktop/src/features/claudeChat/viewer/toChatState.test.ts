@@ -169,7 +169,7 @@ describe('what did not change', () => {
     }).viewer;
     const second = toChatState(framed, VIEW, WORDS);
     expect(second.streamChars).toBe(9);
-    for (const field of ['items', 'waiting', 'modelChoices', 'modelOptions'] as const) {
+    for (const field of ['items', 'waiting', 'modelChoices', 'efforts'] as const) {
       expect(second[field], field).toBe(first[field]);
     }
     expect(toChatState(framed, VIEW, WORDS).tasks).toBe(second.tasks);
@@ -222,19 +222,21 @@ describe('the rest of the state', () => {
     expect(shown(log)).toMatchObject({ terminalMenu: false, terminalPrompt: null });
   });
 
-  it('offers the CLI’s list of models until `/model` was read', () => {
+  it('offers a list of ids alone by their names, and reads a mode it does not know as asking', () => {
     const log = new DaemonLog();
     log.controls = {
       ...log.controls,
       models: [
         { id: 'opus', label: 'opus' },
-        { id: 'haiku', label: 'haiku' },
+        { id: 'claude-haiku-5-5', label: 'claude-haiku-5-5' },
       ],
       mode: 'unknown',
     };
     expect(shown(log)).toMatchObject({
-      modelOptions: ['opus', 'haiku'],
-      modelChoices: [],
+      modelChoices: [
+        { value: 'opus', name: 'Opus' },
+        { value: 'claude-haiku-5-5', name: 'Haiku 5.5' },
+      ],
       mode: 'default',
     });
   });

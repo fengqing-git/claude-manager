@@ -116,6 +116,14 @@ class PatchModeScript(unittest.TestCase):
                             test_root="C:\\scratch")
 
 
+class RetiredRoles(unittest.TestCase):
+    def test_versions_compare_as_numbers(self):
+        for version in ["0.1.9", "0.1.55", "0.1.62"]:
+            self.assertIn("browser", PATCH.roles(version), version)
+        for version in ["0.1.63", "0.1.100", "0.2.0", "1.0.0"]:
+            self.assertNotIn("browser", PATCH.roles(version), version)
+
+
 class FoldersASwapEmptied(unittest.TestCase):
     def test_only_empty_folders_of_the_release_go(self):
         with tempfile.TemporaryDirectory() as temporary:

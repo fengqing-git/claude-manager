@@ -73,6 +73,7 @@ pub use status::{
     TerminalOption, TerminalPrompt,
 };
 pub use tool::{FileChange, PatchHunk, Source, ToolCall, ToolCategory, ToolDetail, ToolState};
+pub use validate::is_level_name;
 pub use version::{
     CHAT_PROTOCOL, Capability, ChatHello, ChatHelloReply, Compatibility, MIN_CHAT_PROTOCOL,
 };

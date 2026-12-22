@@ -12,7 +12,7 @@ import type {
 import { withoutAttachmentNote } from '../attachmentNote';
 import type { ChatMode, ChatState, QueuedPrompt, ChatItem as ShownItem } from '../chatModel';
 import { imageExtension } from '../composerFiles';
-import type { ModelChoice } from '../modelCatalog';
+import { modelRows } from '../modelCatalog';
 import type { ChatViewer } from './chatViewer';
 import { millis } from './decode';
 import { MAX_QUEUE_PREVIEW_CHARS } from './limits';
@@ -136,22 +136,13 @@ function waitingOf(queue: readonly QueuedMessage[], view: ChatViewState): Queued
   }));
 }
 
-/**
- * `/model`'s rows once the daemon read them, each with its words; and what the CLI's own menu
- * lists, which the controls carry beside the rows (until the rows were read, they are it).
- */
-function modelsOf(controls: ChatControls) {
-  const { models } = controls;
-  const isRead = models.some((model) => model.label !== model.id);
-  const choices: ModelChoice[] = isRead
-    ? models.map((model) => ({
-        value: model.id,
-        name: model.label,
-        ...(model.description ? { description: model.description } : {}),
-      }))
-    : [];
-  const listed = controls.modelOptions ?? (isRead ? [] : models.map((model) => model.id));
-  return { modelChoices: choices, modelOptions: listed };
+/** The models the conversation offers, and the efforts of the one it runs. */
+function modelsOf({ modes, models, efforts }: ChatControls) {
+  return {
+    modelChoices: modelRows(models),
+    // Before the conversation said anything it has no modes either.
+    efforts: modes.length > 0 ? efforts : null,
+  };
 }
 
 function nextIdOf(items: readonly ChatItem[]): number {
@@ -214,8 +205,6 @@ export function toChatState(
       desktop.tasks.map((task) => toTask(task, view.clearedTasks)),
     ),
     ...remember(modelsMade, controls, [], () => modelsOf(controls)),
-    // The daemon reads `/model` itself: this window must never type it into the terminal.
-    modelRead: 'done',
     sentImages: [],
     // Whatever waited in the terminal is in front of the person there.
     attention: view.pane === 'terminal' ? null : fields.attention,

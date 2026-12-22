@@ -86,6 +86,7 @@ pub(super) async fn call(
             InstanceGet,
             HardwarePresets,
             ClaudeLaunchOptions,
+            ClaudeModelsGet,
             InstanceCreate,
             InstanceUpdate,
             InstanceDelete,
@@ -218,6 +219,7 @@ pub(super) async fn call(
             CrewBranchesGet,
             CrewStopGoal,
             CrewLandGoal,
+            CrewDismissLanding,
             CrewTasks,
             CrewTaskDetailGet,
             CrewOldWorktreesGet,
@@ -303,6 +305,7 @@ pub(super) async fn call(
             ChatDesktopCommandSend,
             ChatAsk,
             ChatRunningTasksGet,
+            ChatPromptHistoryGet,
             RemoteNoticeDismiss,
             RemotePhoneSignOut,
             RemotePhoneTerminalEnd,
@@ -591,6 +594,10 @@ mod tests {
             (
                 "chat.runningTasks",
                 serde_json::json!({"instance": chat["instance"]}),
+            ),
+            (
+                "chat.promptHistory",
+                serde_json::json!({"instance": chat["instance"], "folder": "/w"}),
             ),
         ];
         let chat_methods: BTreeSet<&str> = method::METHODS

@@ -209,6 +209,13 @@ pub(crate) async fn land_goal(
     person::land_goal(crew(daemon)?, params).await
 }
 
+pub(crate) async fn dismiss_landing(
+    daemon: &Arc<Daemon>,
+    params: CrewGoalTarget,
+) -> Result<CrewGoal, ApiError> {
+    person::dismiss_landing(crew(daemon)?, params).await
+}
+
 pub(crate) async fn tasks(
     daemon: &Arc<Daemon>,
     params: CrewTasksQuery,

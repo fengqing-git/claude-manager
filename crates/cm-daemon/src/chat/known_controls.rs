@@ -1,22 +1,18 @@
-//! What this daemon learned of each account's new conversations from its own: the models the
-//! CLI's menu listed, the model the CLI picked when a conversation named none, and the mode the
-//! person's newest conversation tab started in. Only what conversations reported or the desktop
-//! asked for: nothing of the CLI's settings is read. In memory; a restart learns the models
-//! again, and reads the mode back from the conversations it kept (`known_recall.rs`).
+//! What this daemon learned of each account's new conversations from its own: the model the CLI
+//! picked when a conversation named none, and the mode the person's newest conversation tab
+//! started in. Only what conversations reported or the desktop asked for: nothing of the CLI's
+//! settings is read, and which models there are is `crate::claude_models`'s. In memory; a restart
+//! learns the model again, and reads the mode back from the conversations it kept
+//! (`known_recall.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use cm_proto::chat::{ChatControls, InstanceId, ModelChoice, PermissionModeId};
-
-/// Models kept for one account at most.
-const MAX_MODELS: usize = 32;
+use cm_proto::chat::{ChatControls, InstanceId, PermissionModeId};
 
 /// What new conversations of one account start with, as far as this daemon saw.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AccountSeen {
-    /// The CLI's model menu, as a conversation of the account last listed it.
-    pub(crate) models: Vec<ModelChoice>,
     /// The model the CLI ran a conversation on that named none.
     pub(crate) default_model: Option<String>,
     /// The mode the person's newest conversation tab started in; `None` when it named none, or
@@ -35,6 +31,8 @@ struct Book {
     /// Accounts a tab started a new conversation of since the daemon started: what a restart
     /// read back gives way to them.
     started: HashSet<InstanceId>,
+    /// How often the default of each account's Claude Code changed.
+    eras: HashMap<InstanceId, u64>,
 }
 
 impl KnownControls {
@@ -43,26 +41,39 @@ impl KnownControls {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A conversation of `instance` reported its controls. `is_unnamed`: it started without a
-    /// model and no viewer picked one since, so the one it runs on is the CLI's own choice.
-    /// `is_teams`: a team's, which never reads the CLI's menu: its models are no menu's.
+    /// The default the account's Claude Code has now, by number: what a conversation says of it
+    /// counts for as long as the number is the one it started with.
+    pub(crate) fn era(&self, instance: InstanceId) -> u64 {
+        self.book().eras.get(&instance).copied().unwrap_or_default()
+    }
+
+    /// A conversation of `instance` that started in `era` reported its controls. `is_unnamed`:
+    /// it started without a model and no viewer picked one since, so the one it runs on is the
+    /// CLI's own choice.
     pub(crate) fn saw(
         &self,
         instance: InstanceId,
+        era: u64,
         controls: &ChatControls,
         is_unnamed: bool,
-        is_teams: bool,
     ) {
         let mut book = self.book();
-        let seen = book.accounts.entry(instance).or_default();
-        if !is_teams && !controls.models.is_empty() {
-            seen.models = controls.models.iter().take(MAX_MODELS).cloned().collect();
-        }
         if is_unnamed
+            && era == book.eras.get(&instance).copied().unwrap_or_default()
             && controls.picked_model.is_none()
             && let Some(model) = controls.model.as_ref().filter(|model| !model.is_empty())
         {
-            seen.default_model = Some(model.clone());
+            book.accounts.entry(instance).or_default().default_model = Some(model.clone());
+        }
+    }
+
+    /// The account's Claude Code has another default now: what a conversation of before runs on
+    /// says nothing any more.
+    pub(crate) fn default_changed(&self, instance: InstanceId) {
+        let mut book = self.book();
+        *book.eras.entry(instance).or_default() += 1;
+        if let Some(seen) = book.accounts.get_mut(&instance) {
+            seen.default_model = None;
         }
     }
 
@@ -95,84 +106,63 @@ impl KnownControls {
 mod tests {
     use super::*;
 
-    fn choice(id: &str) -> ModelChoice {
-        ModelChoice {
-            id: id.to_owned(),
-            label: id.to_owned(),
-            description: None,
-        }
-    }
-
     #[test]
-    fn keeps_the_menu_and_the_clis_own_pick_per_account() {
+    fn keeps_the_clis_own_pick_per_account() {
         let known = KnownControls::default();
         let work: InstanceId = "0194e3a0-0000-7000-8000-000000000001".parse().unwrap();
         let home: InstanceId = "0194e3a0-0000-7000-8000-000000000002".parse().unwrap();
-        let listed = ChatControls {
-            model: Some("claude-opus-5-5".to_owned()),
-            models: vec![choice("default"), choice("sonnet")],
+        let runs_on = |model: &str| ChatControls {
+            model: Some(model.to_owned()),
             ..ChatControls::default()
         };
-        known.saw(work, &listed, true, false);
-        let seen = known.of(work);
-        assert_eq!(seen.models.len(), 2);
-        assert_eq!(seen.default_model.as_deref(), Some("claude-opus-5-5"));
+        known.saw(work, 0, &runs_on("claude-opus-5-5"), true);
+        assert_eq!(
+            known.of(work).default_model.as_deref(),
+            Some("claude-opus-5-5")
+        );
         assert_eq!(known.of(home), AccountSeen::default());
 
-        let named = ChatControls {
-            model: Some("claude-sonnet-4-5".to_owned()),
-            ..ChatControls::default()
-        };
-        known.saw(work, &named, false, false);
+        known.saw(work, 0, &runs_on("claude-sonnet-4-5"), false);
         let picked = ChatControls {
             picked_model: Some("sonnet".to_owned()),
-            ..named
+            ..runs_on("claude-sonnet-4-5")
         };
-        known.saw(work, &picked, true, false);
-        let seen = known.of(work);
+        known.saw(work, 0, &picked, true);
         assert_eq!(
-            seen.default_model.as_deref(),
+            known.of(work).default_model.as_deref(),
             Some("claude-opus-5-5"),
             "a model someone named is not the account's default"
         );
-        assert_eq!(seen.models.len(), 2, "an empty menu keeps the last one");
 
         known.desktop_started(work, Some(PermissionModeId::Auto));
+        assert_eq!(known.of(work).desktop_mode, Some(PermissionModeId::Auto));
+        known.default_changed(work);
+        assert_eq!(known.of(work).default_model, None);
         assert_eq!(known.of(work).desktop_mode, Some(PermissionModeId::Auto));
         known.desktop_started(work, None);
         assert_eq!(known.of(work).desktop_mode, None);
     }
 
-    /// A team's conversation never reads the menu, so its list is the plugin's names.
     #[test]
-    fn a_teams_conversation_leaves_the_menu_read_as_it_was() {
+    fn a_conversation_of_before_says_nothing_of_the_new_default() {
         let known = KnownControls::default();
         let work: InstanceId = "0194e3a0-0000-7000-8000-000000000001".parse().unwrap();
-        let read = ChatControls {
-            models: vec![ModelChoice {
-                id: "opus".to_owned(),
-                label: "Opus 5.5".to_owned(),
-                description: Some("For complex work".to_owned()),
-            }],
+        let runs_on = |model: &str| ChatControls {
+            model: Some(model.to_owned()),
             ..ChatControls::default()
         };
-        known.saw(work, &read, true, false);
-        let teams = ChatControls {
-            model: Some("claude-sonnet-5-5".to_owned()),
-            models: vec![choice("opus"), choice("sonnet")],
-            ..ChatControls::default()
-        };
-        known.saw(work, &teams, true, true);
-        let seen = known.of(work);
-        assert_eq!(seen.models, read.models);
+        let before = known.era(work);
+        known.saw(work, before, &runs_on("claude-opus-5-5"), true);
+        known.default_changed(work);
+        // It goes on, and says its controls again at every switch.
+        known.saw(work, before, &runs_on("claude-opus-5-5"), true);
+        assert_eq!(known.of(work).default_model, None);
+
+        known.saw(work, known.era(work), &runs_on("claude-opus-6"), true);
         assert_eq!(
-            seen.default_model.as_deref(),
-            Some("claude-sonnet-5-5"),
-            "the model the CLI picked is still its own"
+            known.of(work).default_model.as_deref(),
+            Some("claude-opus-6")
         );
-        let other: InstanceId = "0194e3a0-0000-7000-8000-000000000002".parse().unwrap();
-        known.saw(other, &teams, false, true);
-        assert!(known.of(other).models.is_empty());
     }
 
     #[test]

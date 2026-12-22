@@ -176,10 +176,10 @@ export type ChatEvent =
     }
   /**
    * The CLI set the session's effort: the answer to the view's `/effort` (`requestId`), or one
-   * typed in the terminal (null). `level` is null when the CLI set none; `auto` leaves it to the
-   * model. `text` is the CLI's words.
+   * typed in the terminal (null). `level` is the CLI's own word, null when it set none; `auto`
+   * leaves it to the model. `text` is the CLI's words.
    */
-  | { kind: 'effort'; requestId: string | null; level: EffortWord | null; text: string }
+  | { kind: 'effort'; requestId: string | null; level: string | null; text: string }
   | {
       kind: 'modes';
       fast: boolean | null;
@@ -226,9 +226,6 @@ export type AppRequestKind = 'sessions' | 'session_message';
 
 /** Why the plugin did not fill the terminal's box: a dialog, no box, text already in it, or else. */
 export type FillRefusal = 'dialog' | 'no_composer' | 'draft' | 'unknown';
-
-/** A level the CLI says it set; `auto` hands the choice back to the model. */
-export type EffortWord = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'auto';
 
 /** What the app answers an open request; `terminal` hands it to the CLI's own dialog. */
 export type AnswerDecision = 'allow' | 'allow_session' | 'deny' | 'terminal';
@@ -517,7 +514,8 @@ function parseTurnNumbers(raw: Record<string, unknown>): TurnNumbers {
 }
 
 const FILL_REFUSALS: readonly FillRefusal[] = ['dialog', 'no_composer', 'draft', 'unknown'];
-const EFFORT_WORDS: readonly EffortWord[] = ['low', 'medium', 'high', 'xhigh', 'max', 'auto'];
+/** Any level Claude Code may name, those of later versions too. */
+const EFFORT_WORD = /^[a-z][a-z0-9_-]{0,19}$/;
 
 /** The answers to the view's own requests, and what the plugin says of the session's modes. */
 function parseModeEvent(raw: Record<string, unknown>): ChatEvent | null {
@@ -576,7 +574,7 @@ function parseModeEvent(raw: Record<string, unknown>): ChatEvent | null {
     }
     case 'effort': {
       const id = raw.requestId === null ? null : requestId(raw.requestId);
-      const level = raw.level === null ? null : oneOf(raw.level, EFFORT_WORDS);
+      const level = typeof raw.level === 'string' && EFFORT_WORD.test(raw.level) ? raw.level : null;
       if ((id === null && raw.requestId !== null) || (level === null && raw.level !== null)) {
         return null;
       }

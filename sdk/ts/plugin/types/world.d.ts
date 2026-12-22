@@ -7945,6 +7945,18 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     before?: string,
   }
   /**
+   * What blocked a landing as the person set it aside. It holds until something else is in the
+   * way or the goal's branch has another commit.
+   */
+  export interface CrewLandingDismissed {
+    problem: CrewLandingProblem,
+    /**
+     * The goal's branch's commit then; absent when git could not say.
+     */
+    commit?: string,
+    at: Timestamp,
+  }
+  /**
    * How a goal's branch gets to the branch its folder is on.
    */
   export interface CrewLanding {
@@ -7965,6 +7977,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     problem?: CrewLandingProblem,
     files?: Array<string>,
+    /**
+     * The person set aside what blocks it: while `blocked`, nothing brings it up to them.
+     */
+    dismissed?: CrewLandingDismissed,
   }
   /**
    * A command put to 駕駛員 that the person decides too: 駕駛員 passed it on with its advice, or

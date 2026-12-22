@@ -2,6 +2,7 @@ pub(crate) mod cleanup;
 mod diagnostic;
 mod files;
 mod refusal;
+mod space;
 mod vocabulary;
 mod worker;
 
@@ -80,7 +81,13 @@ pub(crate) async fn run(
     let copied = diagnostic::at(
         "copy-worker",
         worker::copy(&inner, &plan, cancel, progress, gate).await,
-    );
+    )
+    // Asked before the worker's disk is removed, which would hide a disk that filled up.
+    .map_err(|error| match error {
+        InstanceError::CopyRestricted => error,
+        error if cancel.is_cancelled() || export_found_damaged_disk(&error) => error,
+        error => plan.room.after_failure(error),
+    });
     diagnostic::at("cleanup-worker", plan.worker.remove().await)?;
     let (output, claude_email) = copied?;
     let proof: Proof =

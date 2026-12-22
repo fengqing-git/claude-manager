@@ -8,7 +8,12 @@ export type AgentModel = {
 /**
  * What the agent takes as its model setting.
  */
-id: string, label: string, description?: string, 
+id: string, 
+/**
+ * The full name of the model `id` stands for, when the agent says one: Claude Code's `opus`
+ * is `claude-opus-5-6`, and it takes either.
+ */
+model?: string, label: string, description?: string, 
 /**
  * Reasoning efforts this model accepts, in the agent's order; empty when it takes none.
  */

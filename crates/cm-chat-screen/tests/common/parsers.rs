@@ -4,8 +4,8 @@
 use cm_chat_screen::confirm_dialog::{self, dialog_at_bottom};
 use cm_chat_screen::fast_mode::{self, FastScreen};
 use cm_chat_screen::image_marker::{self, attached_images};
+use cm_chat_screen::menu_prompt::{self, menu_at_bottom};
 use cm_chat_screen::mode_footer::{self, parse_mode};
-use cm_chat_screen::model_dialog::{self, parse_model_dialog};
 use cm_chat_screen::ultracode::{self, find_outcomes};
 use cm_chat_screen::{Screen, TrustedTail};
 
@@ -66,10 +66,10 @@ pub const PARSERS: [Parser; 6] = [
         is_fresh_enough: confirm_dialog::is_fresh_enough,
     },
     Parser {
-        name: "models",
-        rows: model_dialog::TAIL_ROWS,
-        conclude: |tail| Conclusion::Exact(format!("{:?}", parse_model_dialog(tail))),
-        is_fresh_enough: model_dialog::is_fresh_enough,
+        name: "menu",
+        rows: menu_prompt::TAIL_ROWS,
+        conclude: |tail| Conclusion::Exact(format!("{:?}", menu_at_bottom(tail))),
+        is_fresh_enough: menu_prompt::is_fresh_enough,
     },
     Parser {
         name: "ultracode",

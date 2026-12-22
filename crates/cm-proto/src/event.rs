@@ -74,6 +74,9 @@ pub enum Event {
     /// An authorization started, waits for its code, or ended (`docs/engines.md`).
     #[serde(rename = "engine.authorization")]
     EngineAuthorization(Box<crate::engine::EngineAuthorization>),
+    /// An account's Claude Code offers other models or efforts than before; the list, whole.
+    #[serde(rename = "claude.modelsChanged")]
+    ClaudeModelsChanged(Box<crate::claude_models::ClaudeModels>),
     /// Kept for versions up to 0.1.62; no longer sent, as no browser of an account runs on this
     /// computer.
     #[serde(rename = "browser.status")]
@@ -237,6 +240,7 @@ impl Event {
             Self::LoginRequested(request) => Some(request.instance),
             Self::LoginFinished(finished) => Some(finished.instance),
             Self::EngineAuthorization(authorization) => Some(authorization.instance),
+            Self::ClaudeModelsChanged(models) => Some(models.instance),
             Self::BrowserStatus(status) => Some(status.instance),
             Self::DesktopWanted(wanted) => Some(wanted.instance),
             Self::ConversationLabelsChanged(labels) => Some(labels.instance),

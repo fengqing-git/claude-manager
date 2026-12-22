@@ -3,11 +3,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_model::InstanceId;
 use cm_proto::{
-    ApiError, CrewGoal, CrewLanding, CrewLandingProblem, CrewLandingState, CrewWorkspace,
-    TeamMemberRef,
+    ApiError, CrewGoal, CrewLanding, CrewLandingDismissed, CrewLandingProblem, CrewLandingState,
+    CrewWorkspace, TeamMemberRef,
 };
 use jiff::Timestamp;
 
@@ -16,6 +17,9 @@ use super::actions::By;
 use super::board::Task;
 use super::git::{GoalGit, GoalPlaced, Landed, Standing, TaskGit};
 use super::goals::{Goal, goal_not_found};
+
+/// How long the person's setting aside waits for git to say where the goal's branch is.
+const DISMISS_LIMIT: Duration = Duration::from_secs(5);
 
 impl Crew {
     /// What git needs to know of a goal.
@@ -195,9 +199,15 @@ impl Crew {
                 .landing_blocked(goal, into, ahead, CrewLandingProblem::AskFirst, Vec::new())
                 .await;
         }
+        // The person's own try asks anew; 駕駛員's does not undo what they set aside.
+        let dismissed = landing
+            .as_ref()
+            .and_then(|landing| landing.dismissed.clone())
+            .filter(|_| by == By::Lead);
         self.change_goal(goal, |found| {
             found.landing = Some(CrewLanding {
                 state: CrewLandingState::Landing,
+                dismissed,
                 ..open_landing(into.clone(), ahead)
             });
         })
@@ -263,15 +273,79 @@ impl Crew {
         problem: CrewLandingProblem,
         files: Vec<String>,
     ) -> Result<CrewGoal, ApiError> {
+        let dismissed = self.still_dismissed(goal, problem).await;
         self.change_goal(goal, |found| {
             found.landing = Some(CrewLanding {
                 state: CrewLandingState::Blocked,
                 problem: Some(problem),
                 files,
+                dismissed,
                 ..open_landing(into, ahead)
             });
         })
         .await
+    }
+
+    /// What the person set aside, when `problem` is still all there is to say.
+    async fn still_dismissed(
+        &self,
+        goal: &str,
+        problem: CrewLandingProblem,
+    ) -> Option<CrewLandingDismissed> {
+        let landing = self.state().goals.get(goal)?.landing.clone()?;
+        let dismissed = landing.dismissed.clone()?;
+        if dismissed.problem != problem {
+            return None;
+        }
+        let is_more = self
+            .standing_soon(goal)
+            .await
+            .is_some_and(|standing| has_more(&landing, &standing));
+        (!is_more).then_some(dismissed)
+    }
+
+    /// The person sets aside what blocks the goal's landing: nothing brings it up to them until
+    /// something else is in the way or the goal's branch has another commit.
+    pub(super) async fn dismiss_landing(&self, goal: &str) -> Result<CrewGoal, ApiError> {
+        let nothing = || {
+            ApiError::invalid_request("nothing the person may set aside blocks the goal's landing")
+                .with_param("reason", "not_now")
+        };
+        let seen = {
+            let state = self.state();
+            let found = state.goals.get(goal).ok_or_else(|| goal_not_found(goal))?;
+            in_the_way(found).ok_or_else(nothing)?
+        };
+        let commit = self
+            .standing_soon(goal)
+            .await
+            .map(|standing| standing.commit);
+        let mut is_set = false;
+        let view = self
+            .change_goal(goal, |found| {
+                // 駕駛員 may have tried again meanwhile and met something else.
+                if in_the_way(found) == Some(seen)
+                    && let Some(landing) = &mut found.landing
+                {
+                    landing.dismissed = Some(CrewLandingDismissed {
+                        problem: seen,
+                        commit,
+                        at: Timestamp::now(),
+                    });
+                    is_set = true;
+                }
+            })
+            .await?;
+        if is_set { Ok(view) } else { Err(nothing()) }
+    }
+
+    /// How the goal's branch stands, where git says so soon; no Linux is started for it.
+    async fn standing_soon(&self, goal: &str) -> Option<Standing> {
+        let git = self.goal_git(goal).ok()?;
+        tokio::time::timeout(DISMISS_LIMIT, self.repos.standing(git))
+            .await
+            .ok()?
+            .ok()?
     }
 }
 
@@ -285,24 +359,88 @@ fn open_landing(into: String, ahead: u32) -> CrewLanding {
         by: None,
         problem: None,
         files: Vec::new(),
+        dismissed: None,
     }
 }
 
-/// More to land opens a landing again; what it was stays otherwise.
+/// What blocks the goal's landing that the person may set aside: whether they agree to it is a
+/// question, which stays.
+fn in_the_way(goal: &Goal) -> Option<CrewLandingProblem> {
+    let landing = goal.landing.as_ref()?;
+    landing.problem.filter(|problem| {
+        landing.state == CrewLandingState::Blocked && *problem != CrewLandingProblem::AskFirst
+    })
+}
+
+/// Whether the goal's branch has more to land than `landing` tells of. The commit the person set
+/// it aside at says so better than the count, which the work branch changes too.
+fn has_more(landing: &CrewLanding, standing: &Standing) -> bool {
+    let commit = landing
+        .dismissed
+        .as_ref()
+        .and_then(|dismissed| dismissed.commit.as_deref());
+    standing.ahead > 0
+        && match commit {
+            Some(commit) => commit != standing.commit,
+            None => landing.ahead != standing.ahead,
+        }
+}
+
+/// More to land opens a landing again, one the person set aside too; what it was stays otherwise.
 fn stand(goal: &mut Goal, standing: &Standing) {
-    let landing = goal
+    let mut landing = goal
         .landing
         .take()
         .unwrap_or_else(|| open_landing(standing.into.clone(), 0));
-    let is_more = standing.ahead > 0 && standing.ahead != landing.ahead;
-    goal.landing = Some(CrewLanding {
-        state: if is_more && landing.state != CrewLandingState::Landing {
-            CrewLandingState::Open
-        } else {
-            landing.state
-        },
-        into: standing.into.clone(),
-        ahead: standing.ahead,
-        ..landing
-    });
+    if landing.state != CrewLandingState::Landing && has_more(&landing, standing) {
+        landing.state = CrewLandingState::Open;
+        landing.dismissed = None;
+    }
+    landing.into.clone_from(&standing.into);
+    landing.ahead = standing.ahead;
+    goal.landing = Some(landing);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dismissed(commit: Option<&str>) -> CrewLanding {
+        CrewLanding {
+            state: CrewLandingState::Blocked,
+            problem: Some(CrewLandingProblem::Dirty),
+            dismissed: Some(CrewLandingDismissed {
+                problem: CrewLandingProblem::Dirty,
+                commit: commit.map(str::to_owned),
+                at: Timestamp::UNIX_EPOCH,
+            }),
+            ..open_landing("main".into(), 2)
+        }
+    }
+
+    fn standing(ahead: u32, commit: &str) -> Standing {
+        Standing {
+            into: "main".into(),
+            ahead,
+            commit: commit.into(),
+        }
+    }
+
+    #[test]
+    fn a_branch_has_more_by_its_commit_or_else_by_the_count() {
+        let known = dismissed(Some("aaa"));
+        assert!(!has_more(&known, &standing(2, "aaa")));
+        assert!(
+            !has_more(&known, &standing(1, "aaa")),
+            "part landed by hand"
+        );
+        assert!(has_more(&known, &standing(2, "bbb")), "written anew");
+        assert!(!has_more(&known, &standing(0, "bbb")), "nothing to land");
+        let unknown = dismissed(None);
+        assert!(!has_more(&unknown, &standing(2, "aaa")));
+        assert!(has_more(&unknown, &standing(3, "bbb")));
+        let open = open_landing("main".into(), 2);
+        assert!(!has_more(&open, &standing(2, "bbb")));
+        assert!(has_more(&open, &standing(3, "bbb")));
+    }
 }

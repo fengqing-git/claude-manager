@@ -191,7 +191,6 @@ impl Conversation {
             Some(Purpose::EffortAnswer) => self.effort_switch_timed_out(),
             Some(Purpose::PlanDeadline) => self.plan_deadline_passed(),
             Some(Purpose::PlanFooter) => self.plan_footer_waited(),
-            Some(Purpose::ModelRead) => self.model_read_step(),
             Some(Purpose::UltracodeAnswer) => self.ultracode_timed_out(),
             Some(Purpose::UltracodeFollow) => self.end_ultracode_follow(),
             Some(Purpose::FastAnswer) => self.fast_timed_out(),

@@ -92,9 +92,24 @@
   line-height: var(--leading-secondary);
 }
 
-.value,
+/* Beside a value the label stays whole: a long value, such as a model's id, gives way. */
+.text:has(+ .value) {
+  flex: 1 0 auto;
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .shortcut {
   flex: none;
+}
+
+.value,
+.shortcut {
   color: var(--cc-text-muted);
   font-size: var(--text-secondary);
   line-height: var(--leading-secondary);

@@ -1,7 +1,7 @@
 //! A goal of 協作 on the iPhone's Live Activity: while 駕駛員 works
 //! the goal is told with its tasks' counts and 駕駛員's turn; a member's command is the step,
 //! with the member; the member's question is urgent, saying what its notification said; and once
-//! everything stopped, `done` follows the grace.
+//! everything stopped, 駕駛員's turn on the news of it too, `done` follows the grace.
 
 use std::time::Duration;
 
@@ -133,7 +133,7 @@ async fn a_goal_works_asks_and_finishes_on_the_live_activity() {
     assert_eq!((need.act, need.ans), (0, None), "answered in the app only");
     assert!(asked.crew.unwrap().need == Some(PushCrewNeed::Question));
 
-    // Answered, the task stopped at the computer and 駕駛員's turn over: nothing works.
+    // Answered, the task stopped at the computer and 駕駛員's turns over: nothing works.
     let question = crewed
         .whole
         .until(&task, "asking", |task| task.question.is_some())
@@ -162,7 +162,11 @@ async fn a_goal_works_asks_and_finishes_on_the_live_activity() {
         .whole
         .until_state(&task, CrewTaskState::Stopped)
         .await;
-    lead.chat.line(turn_end("lead"));
+    // 駕駛員 hears of the stop as Claude Code takes it: in a turn of its own once this one is over.
+    // Left untaken, the message would keep the goal at work for the 25 s it has to go in.
+    let heard = lead.hears_after("lead", "stopped", "stopped on").await;
+    assert!(heard.contains(&task), "{heard}");
+    lead.chat.line(turn_end("stopped"));
     let (done, summary) = until(&mut crewed, "done", |_, summary| {
         summary.p == LivePhase::Done
     })

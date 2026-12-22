@@ -90,6 +90,8 @@ fn exports_typescript_bindings() {
     export::<BrowserUnavailableReason>(&config, write);
     export::<OpenBrowser>(&config, write);
     export::<cm_proto::ClaudeLaunchOption>(&config, write);
+    export::<cm_proto::ClaudeModels>(&config, write);
+    export::<cm_proto::ClaudeModelsQuery>(&config, write);
     export::<cm_proto::ClaudeExtensionStatus>(&config, write);
     export::<BrowserLocalService>(&config, write);
     export::<BrowserLocalServicesQuery>(&config, write);
@@ -296,6 +298,7 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewGoalWaiting>(&config, write);
     export::<cm_proto::CrewGoalWaitReason>(&config, write);
     export::<cm_proto::CrewLanding>(&config, write);
+    export::<cm_proto::CrewLandingDismissed>(&config, write);
     export::<cm_proto::CrewLandingState>(&config, write);
     export::<cm_proto::CrewLandingProblem>(&config, write);
     export::<cm_proto::CrewCounts>(&config, write);
@@ -595,6 +598,8 @@ fn exports_typescript_bindings() {
     export::<cm_proto::RunningTasksQuery>(&config, write);
     export::<cm_proto::ChatRunningTasks>(&config, write);
     export::<cm_proto::chat_tasks::DesktopRunningTask>(&config, write);
+    export::<cm_proto::PromptHistoryQuery>(&config, write);
+    export::<cm_proto::PromptHistoryPage>(&config, write);
     export::<cm_proto::StoreStatus>(&config, write);
     export::<cm_proto::StoreCatalogQuery>(&config, write);
     export::<cm_proto::StoreCatalog>(&config, write);
