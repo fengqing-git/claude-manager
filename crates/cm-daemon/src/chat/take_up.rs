@@ -153,7 +153,7 @@ impl ChatService {
             Found::Ended { .. } | Found::Closed => None,
         };
         if self.surroundings.hosts.app_runs_claude(&session)
-            || self.held_elsewhere(&session).await.is_some()
+            || self.held_elsewhere(&asked).await.is_some()
         {
             return Err(super::service::in_use());
         }

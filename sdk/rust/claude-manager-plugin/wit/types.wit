@@ -15,6 +15,13 @@ interface types {
     /// profiles, read back with the fixture profile; the store fills them in on upgrade.
     hardware: hardware-profile,
     proxy-location-override: option<proxy-location-override>,
+    /// Whether the time zone and the language follow where the proxy exits
+    /// (`docs/proxies.md`〈時區與語言跟隨代理〉); `false` when the person chose them. `null` for
+    /// an account from before the daemon kept this, until the app says what it had recorded.
+    follow-proxy-region: option<bool>,
+    /// Whether the time zone is the person's own choice, or was confirmed by where the proxy
+    /// the account has now exits. An account does not start before it is.
+    is-timezone-settled: bool,
     share-sessions: bool,
     sync-host-sessions: bool,
     /// Lets Linux reach private (LAN) addresses directly from this computer; off by default.
@@ -73,6 +80,10 @@ interface types {
     proxy-id: option<proxy-id>,
     timezone: option<string>,
     locale: option<string>,
+    /// Whether the time zone and the language follow where the proxy exits
+    /// (`account.followProxyRegion`). `true` looks at once. Absent, a new `timezone` or
+    /// `locale` is the person's own choice, and the account stops following.
+    follow-proxy-region: option<bool>,
     resources: resources-patch,
     proxy-location-override: option<proxy-location-change>,
     share-sessions: option<bool>,
@@ -265,6 +276,16 @@ interface types {
     id: string,
     /// The product's own name, the same in every language.
     name: string,
+    /// Whether a run of it can be given a model: the agent's own, a card's or a task's. Any
+    /// name the CLI itself takes will do.
+    takes-model: option<bool>,
+    /// Whether it can say which models it has; the model of one that cannot is typed.
+    lists-models: option<bool>,
+    /// The reasoning efforts a run of it can be given, lowest first; empty when it takes none.
+    /// A model may lack some of them: what the CLI lists of a model says its own.
+    efforts: option<list<string>>,
+    /// Whether it takes an effort only together with a model.
+    effort-needs-model: option<bool>,
   }
 
   record answer-crew-task {
@@ -1977,6 +1998,11 @@ interface types {
     not-the-projects,
     /// `folder_not_shared`: the folder is in no shared folder any more.
     not-shared,
+    /// `claude_not_ready`: the account's conversations are not in its Linux yet; the goal goes on
+    /// by itself once they are.
+    records-not-mounted,
+    /// `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
+    record-not-found,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -3367,10 +3393,16 @@ interface types {
     proxy-managed,
     proxy-link-invalid,
     proxy-core-failed,
+    proxy-front-unreachable,
+    proxy-exit-unreachable,
+    proxy-exit-no-internet,
+    proxy-front-invalid,
+    proxy-location-unknown,
     virtualization-unavailable,
     vm-start-failed,
     vm-crashed,
     guest-unreachable,
+    timezone-not-set,
     not-enough-disk,
     account-not-running,
     claude-not-installed,
@@ -4068,9 +4100,13 @@ interface types {
     proxy-id: option<proxy-id>,
     /// Defaults to a color picked by slot.
     color: option<color>,
-    /// Defaults to the Mac's time zone.
+    /// Without one the account follows its proxy, and starts once the daemon knows where that
+    /// exits; never this computer's own.
     timezone: option<string>,
     locale: option<string>,
+    /// Whether the time zone and the language follow where the proxy exits
+    /// (`account.followProxyRegion`); absent: not with a `timezone`, else they do.
+    follow-proxy-region: option<bool>,
     /// Missing values come from the default resources preference.
     resources: resources-patch,
     /// Retired account conversation pool; kept for older clients and always ignored.
@@ -4142,6 +4178,35 @@ interface types {
     vmxnet3,
     /// One that came after the version of the API the plugin was built for.
     unknown,
+  }
+
+  /// The app's own notice window (`docs/daemon-chat/remote.md`〈桌面的通知小窗〉).
+  record notice-preferences {
+    /// Off: no cards at all, whatever the rest says.
+    is-on: bool,
+    needs-you: bool,
+    finished: bool,
+    failed: bool,
+    /// Usage limits, and this computer's own troubles.
+    computer: bool,
+    plugins: bool,
+    /// Off: a card says only which account it is about, and nothing can be answered on it.
+    shows-content: bool,
+    sound: bool,
+    /// No cards until then; only the app's own windows change it, and it is gone once past.
+    quiet-until: option<timestamp>,
+  }
+
+  /// Changes to the notices' switches; absent fields stay as they are.
+  record notices-patch {
+    is-on: option<bool>,
+    needs-you: option<bool>,
+    finished: option<bool>,
+    failed: option<bool>,
+    computer: option<bool>,
+    plugins: option<bool>,
+    shows-content: option<bool>,
+    sound: option<bool>,
   }
 
   record open-browser {
@@ -4337,6 +4402,7 @@ interface types {
     phone-remote: bool,
     /// Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
     voice: voice-preferences,
+    notices: notice-preferences,
     /// The organizations between whose accounts a conversation goes on without the person
     /// choosing (`docs/cross-account.md`); only the app's own windows change it.
     cross-account-consents: list<cross-account-consent>,
@@ -4364,6 +4430,8 @@ interface types {
     /// Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon
     /// restores missing built-in styles and emptied built-in prompts first.
     voice: option<voice-preferences>,
+    /// The notices the app shows of its own; how long they are quiet is not changed here.
+    notices: option<notices-patch>,
   }
 
   /// One catalog entry, as `hardware.presets` lists it.
@@ -4405,8 +4473,12 @@ interface types {
     has-credentials: bool,
     /// Older records and peers predate protocols: they are SOCKS5.
     protocol: proxy-protocol,
-    /// A short, secret-free description of the transport, such as "REALITY · TCP".
+    /// A short, secret-free description of the transport, such as "REALITY · TCP". A SOCKS5
+    /// server has one only when a front node was pasted with it.
     detail: option<string>,
+    /// The saved proxy that connections to this one go through first. Never a hidden one, and
+    /// a hidden proxy has none.
+    front-id: option<proxy-id>,
     created-at: timestamp,
     updated-at: timestamp,
   }
@@ -4457,11 +4529,14 @@ interface types {
     detail: option<string>,
     /// The link's own name (`#fragment`, VMess `ps`), to suggest as the proxy's name.
     name: option<string>,
-    /// SOCKS5 user name and password are in the link.
+    /// SOCKS5 user name and password are in the link. Those of a server pasted with a front
+    /// node count as part of the node.
     has-credentials: bool,
     /// The node sends its secrets without TLS (plain VLESS or Trojan, allowed only on this
     /// computer or the local network); always false for SOCKS5.
     insecure: bool,
+    /// This computer reaches the node over UDP, so it can't go through another proxy.
+    over-udp: bool,
   }
 
   /// Approximate metadata for the independently confirmed public exit address.
@@ -4493,7 +4568,8 @@ interface types {
   /// A proxy server's display name. Uniqueness (case-insensitive) is enforced by the store.
   type proxy-name = string;
 
-  /// The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core.
+  /// The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core,
+  /// and so does a SOCKS5 server that is reached through another one.
   enum proxy-protocol {
     socks5,
     http,
@@ -4646,6 +4722,9 @@ interface types {
     session: string,
     /// Copy it into a new conversation (`--fork-session`) instead of continuing it.
     is-fork: bool,
+    /// The person chose to take it up although a Claude Desktop has it open, which refuses the
+    /// start without this. Needs `takeOver`.
+    take-over: option<bool>,
   }
 
   enum runtime-kind {
@@ -5329,6 +5408,8 @@ interface types {
     started-anew,
     /// Its lead had nearly used up a usage window: another lead card took over before the limit.
     nearly-full,
+    /// Its conversation has no record any more to take up again: a new one goes on.
+    record-missing,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }

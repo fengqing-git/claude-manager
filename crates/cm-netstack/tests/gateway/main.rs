@@ -5,6 +5,7 @@ mod harness;
 
 mod arp_icmp;
 mod dns;
+mod dns_upstream;
 mod health;
 mod lan;
 mod lifecycle;

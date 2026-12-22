@@ -15,6 +15,7 @@ fn proxy(name: &str, protocol: ProxyProtocol, detail: Option<&str>) -> Proxy {
         has_credentials: false,
         protocol,
         detail: detail.map(str::to_owned),
+        front_id: None,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
     }

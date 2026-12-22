@@ -3,7 +3,7 @@
 Claude Manager 讓一台 Mac 同時使用多個 Claude Code 帳號。每個帳號（程式內稱 instance）有以下獨立環境：
 
 - 一台背景常駐的 Debian VM。
-- 一個指定的代理：VM 的所有流量只能經由它出去。SOCKS5 由閘道直連；其他協定（HTTP(S)、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard）經 daemon 在這台電腦上啟動的 Xray-core（見 `docs/proxies.md`）。
+- 一個指定的代理：VM 的所有流量只能經由它出去。單獨的 SOCKS5 由閘道直連；其他協定（HTTP(S)、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard）與經前置節點的 SOCKS5，經 daemon 在這台電腦上啟動的 Xray-core（見 `docs/proxies.md`）。
 - 使用者授權的共用資料夾：在 VM 內的路徑與 Mac 上相同。
 - 一個 `claudeN` 指令：可以從任何 Mac 終端機使用。
 - 一個瀏覽器：帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock／工作列），見 `docs/browser.md`。
@@ -59,7 +59,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 另有不屬於 Rust workspace 的部分：
 - `apps/desktop/`：Tauri 殼與 React 前端。
 - `scripts/macos/build-qemu.sh`：依 `qemu-lock.json` 建置 macOS 版 QEMU。
-- `scripts/xray/build.py`：依 `xray-lock.json` 可重現地建置內附、未修改的 Xray-core（macOS 與 Windows，和 XTLS 發布的程式逐位元組相同），並產生它的授權檔與原始碼包；daemon 為不是 SOCKS5 的代理啟動它（`docs/proxies.md`）。
+- `scripts/xray/build.py`：依 `xray-lock.json` 可重現地建置內附、未修改的 Xray-core（macOS 與 Windows，和 XTLS 發布的程式逐位元組相同），並產生它的授權檔與原始碼包；daemon 為不是 SOCKS5 的代理、以及經前置節點的 SOCKS5 啟動它（`docs/proxies.md`）。
 
 ### 相依規則
 
@@ -139,7 +139,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 1. VM 內的 `BROWSER`／`xdg-open` 輸出一段帶 token 的 OSC 7701 序列。
 2. 主機端在轉送給任何終端之前，先攔截並移除這段序列。
 3. daemon 不換 `redirect_uri`，把連結交給同帳號的 `browser.open`，開在 Linux 裡的 Google Chrome；使用者在那裡按同意，登入自己完成（`docs/browser.md`）。
-4. Chrome 還沒裝好時，daemon 把連結的 `redirect_uri` 從 `localhost` 回呼換成 Claude 的驗證碼頁；使用者用任何瀏覽器開啟、登入，再把頁面顯示的驗證碼貼回 Claude 分頁；daemon 不讀取驗證碼。
+4. Chrome 還沒裝好時，daemon 留著這次登入並自己安裝，裝好後在 Chrome 開啟；裝不起來就說原因、可以再試，從不改用別的瀏覽器。
 
 ### 主機的 MCP 伺服器
 

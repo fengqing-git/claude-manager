@@ -43,6 +43,7 @@ impl Crew {
         let title = words::title(self.persons_language(), &author.title);
         let now = Timestamp::now();
         let rank = rank_of(&self.state(), false);
+        let (model, effort) = self.state().choice_of(card);
         let task = Task {
             seq: 0,
             id,
@@ -54,8 +55,8 @@ impl Crew {
             member_name: card.name.clone(),
             worker: card.worker.clone(),
             worker_name: card.worker_name.clone(),
-            model: card.model.clone(),
-            effort: card.effort.clone(),
+            model,
+            effort,
             tier: card.tier.clone(),
             state: CrewTaskState::Waiting,
             rank,

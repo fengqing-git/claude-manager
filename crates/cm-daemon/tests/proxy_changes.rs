@@ -6,21 +6,19 @@
 
 mod common;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use cm_client::Client;
 use cm_instance::testing::{MockSocks, SocksReply};
 use cm_model::{ProxyCredentials, ProxyId};
-use cm_platform::{SecretError, SecretStore};
 use cm_proto::method;
 use cm_proto::{
-    CredentialsChange, ErrorCode, InstancePatch, InstanceState, InstanceStatus, InstanceTarget,
-    NewProxy, ProxyPatch, StartInstance, UpdateInstance, UpdateProxy,
+    CredentialsChange, ErrorCode, FrontChange, InstancePatch, InstanceState, InstanceStatus,
+    InstanceTarget, NewProxy, ProxyPatch, StartInstance, UpdateInstance, UpdateProxy,
 };
 use common::create_instance;
 use common::real::RealDaemon;
-use zeroize::Zeroizing;
+use common::secrets::Faults;
 
 const SERVFAIL: u8 = 2;
 
@@ -72,6 +70,7 @@ async fn update_proxy(
             id,
             patch,
             credentials,
+            front: FrontChange::Keep,
         })
         .await
         .unwrap();
@@ -126,6 +125,7 @@ async fn switching_a_running_account_to_another_proxy_applies_at_once() {
             port: second.address().port(),
             credentials: None,
             link: None,
+            front: None,
         })
         .await
         .unwrap();
@@ -154,73 +154,11 @@ async fn switching_a_running_account_to_another_proxy_applies_at_once() {
     daemon.stop().await;
 }
 
-/// A keychain whose reads fail while `is_broken` is set.
-struct FlakySecrets {
-    inner: Arc<dyn SecretStore>,
-    is_broken: Arc<AtomicBool>,
-}
-
-impl SecretStore for FlakySecrets {
-    fn proxy_credentials(&self, proxy: ProxyId) -> Result<Option<ProxyCredentials>, SecretError> {
-        if self.is_broken.load(Ordering::SeqCst) {
-            let unreadable = serde_json::from_str::<()>("").unwrap_err();
-            return Err(SecretError::Malformed(unreadable));
-        }
-        self.inner.proxy_credentials(proxy)
-    }
-
-    fn set_proxy_credentials(
-        &self,
-        proxy: ProxyId,
-        credentials: &ProxyCredentials,
-    ) -> Result<(), SecretError> {
-        self.inner.set_proxy_credentials(proxy, credentials)
-    }
-
-    fn delete_proxy_credentials(&self, proxy: ProxyId) -> Result<(), SecretError> {
-        self.inner.delete_proxy_credentials(proxy)
-    }
-
-    fn check_access(&self) -> Result<(), SecretError> {
-        self.inner.check_access()
-    }
-
-    fn mcp_secrets(&self, server: &str) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
-        self.inner.mcp_secrets(server)
-    }
-
-    fn set_mcp_secrets(&self, server: &str, value: &[u8]) -> Result<(), SecretError> {
-        self.inner.set_mcp_secrets(server, value)
-    }
-
-    fn delete_mcp_secrets(&self, server: &str) -> Result<(), SecretError> {
-        self.inner.delete_mcp_secrets(server)
-    }
-
-    fn session_secret(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
-        self.inner.session_secret()
-    }
-
-    fn set_session_secret(&self, value: &[u8]) -> Result<(), SecretError> {
-        self.inner.set_session_secret(value)
-    }
-
-    fn delete_session_secret(&self) -> Result<(), SecretError> {
-        self.inner.delete_session_secret()
-    }
-}
-
 #[tokio::test]
 async fn an_account_whose_proxy_cannot_be_read_goes_offline_and_says_why() {
-    let is_broken = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&is_broken);
-    let daemon = RealDaemon::start_with_secrets(move |inner| {
-        Arc::new(FlakySecrets {
-            inner,
-            is_broken: flag,
-        })
-    })
-    .await;
+    let faults = Faults::default();
+    let given = faults.clone();
+    let daemon = RealDaemon::start_with_secrets(move |inner| given.wrap(inner)).await;
     let client = daemon.client().await;
     let proxy = daemon.proxy(&client, "local").await;
     create_instance(&client, "Work", Some(proxy)).await;
@@ -228,7 +166,7 @@ async fn an_account_whose_proxy_cannot_be_read_goes_offline_and_says_why() {
     let vm = daemon.last_vm();
 
     // New credentials are saved, but cannot be read back: the old settings are not kept.
-    is_broken.store(true, Ordering::SeqCst);
+    faults.credentials_unreadable.store(true, Ordering::SeqCst);
     let asked_before = dns_connects(&daemon.socks);
     update_proxy(
         &client,
@@ -256,7 +194,7 @@ async fn an_account_whose_proxy_cannot_be_read_goes_offline_and_says_why() {
         "nothing leaves an account without a usable proxy"
     );
 
-    is_broken.store(false, Ordering::SeqCst);
+    faults.credentials_unreadable.store(false, Ordering::SeqCst);
     update_proxy(
         &client,
         proxy,

@@ -21,7 +21,7 @@ import { useEngineOffers } from './useEngineOffers';
 
 const NAMED = 'Claude 桌面版登入了 studio@example.com';
 const UNNAMED = '你剛登入了 Claude 桌面版';
-const about = (name: string) => `在官方頁面同意一次，${name} 的對話也能用這個帳號。`;
+const about = (name: string) => `在 Anthropic 的授權頁同意一次，${name} 的對話也能用這個帳號。`;
 const SHEET = '授權桌面版的帳號';
 const DONE = 'Personal 的對話可以用 studio@example.com 了。';
 const DESKTOP = { instance: ids.personal, engine: 'desktop' } as const;
@@ -149,7 +149,9 @@ describe('somebody signed in to Claude Desktop', PATIENT, () => {
       await open([2, which]);
       const toast = await findToast(UNNAMED);
       expect(
-        within(toast).getByText('想讓 Personal 的對話用同一個帳號，在官方頁面確認帳號並同意。'),
+        within(toast).getByText(
+          '想讓 Personal 的對話用同一個帳號，在 Anthropic 的授權頁確認帳號並同意。',
+        ),
       ).toBeVisible();
       expect(toast).not.toHaveTextContent('@');
     },
@@ -344,7 +346,7 @@ describe('「授權」 on that question', PATIENT, () => {
   it('has the official page say who it is while nobody knows', async () => {
     const { sent, user } = await open([2, 'offerReturned']);
     const sheet = await authorize(user, UNNAMED, '授權 Personal 的對話');
-    expect(within(sheet).getByText('在官方頁面確認是哪個帳號，再同意。')).toBeVisible();
+    expect(within(sheet).getByText('在授權頁確認是哪個帳號，再同意。')).toBeVisible();
     expect(sheet).not.toHaveTextContent('@');
     expect(sent('engine.authorize')).toEqual([{ instance: ids.personal, engine: 'cli' }]);
   });

@@ -24,8 +24,8 @@ program: string,
  */
 args: Array<string>, model?: string, 
 /**
- * Reasoning effort passed to the agent (`codex` and `claude_code` only); `None` uses the
- * agent's own default.
+ * Reasoning effort passed to the agent (`codex`, `claude_code`, `antigravity` and the
+ * catalog CLIs that take one); `None` uses the agent's own default.
  */
 effort?: string, 
 /**

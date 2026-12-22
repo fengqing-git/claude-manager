@@ -60,8 +60,9 @@ use cm_model::InstanceId;
 use cm_platform::{MemoryStore, SecretStore};
 use cm_proto::{
     AddFolder, BootPhase, CredentialsChange, DeleteInstance, DesktopApp, DesktopInstallProgress,
-    ErrorCode, Event, InstanceState, NewInstance, NewProxy, ProxyPatch, ResourcesPatch,
-    SetupProgress, SetupState, SetupStep, StartInstance, StopInstance, UpdateProxy, method,
+    ErrorCode, Event, FrontChange, InstanceState, NewInstance, NewProxy, ProxyPatch,
+    ResourcesPatch, SetupProgress, SetupState, SetupStep, StartInstance, StopInstance, UpdateProxy,
+    method,
 };
 
 use crate::daemon::ChainDaemon;
@@ -319,6 +320,7 @@ async fn serve_for_the_app() {
                 ..ProxyPatch::default()
             },
             credentials: CredentialsChange::Set(socks.credentials()),
+            front: FrontChange::Keep,
         })
         .await
         .unwrap();
@@ -447,6 +449,7 @@ async fn fresh_account(
             port: socks.port,
             credentials: Some(socks.credentials()),
             link: None,
+            front: None,
         })
         .await
         .unwrap()
@@ -456,8 +459,9 @@ async fn fresh_account(
             name: ACCOUNT_NAME.into(),
             proxy_id: Some(proxy),
             color: None,
-            timezone: None,
+            timezone: Some("UTC".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: false,
             sync_host_sessions: false,
@@ -518,6 +522,7 @@ async fn reused_account(
                 ..ProxyPatch::default()
             },
             credentials: CredentialsChange::Set(socks.credentials()),
+            front: FrontChange::Keep,
         })
         .await
         .unwrap();

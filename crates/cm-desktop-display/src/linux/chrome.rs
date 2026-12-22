@@ -9,6 +9,7 @@ use wayland_server::Resource;
 
 use crate::app_spec::AppKind;
 use crate::chrome_pages::Show;
+use crate::linux::open_url;
 use crate::linux::state::State;
 use crate::linux::window::WindowKey;
 
@@ -34,11 +35,23 @@ impl State {
         }
     }
 
-    /// A web page for Google Chrome; Claude Desktop takes none. The link is never logged.
+    /// A web page for Google Chrome, or a file, which must be in a shared folder; Claude Desktop
+    /// takes none. The link is never logged.
     pub fn open_page(&mut self, url: String) {
-        if self.app.kind != AppKind::Chrome || !cm_desktop_wire::is_web_link(&url) {
+        if self.app.kind != AppKind::Chrome {
             return;
         }
+        let url = if cm_desktop_wire::is_web_link(&url) {
+            url
+        } else {
+            match open_url::shared_page(&url) {
+                Ok(url) => url,
+                Err(rejection) => {
+                    eprintln!("cm-desktop-display: refused a page: {}", rejection.reason());
+                    return;
+                }
+            }
+        };
         if let Some(url) = self.app.pages.offer(url) {
             self.run_chrome(vec![url]);
         }

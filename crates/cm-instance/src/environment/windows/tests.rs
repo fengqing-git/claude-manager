@@ -13,6 +13,7 @@ for argument in "$@"; do printf ' <%s>' "$argument" >> "$CM_TEST_LOG"; done
 printf '\n' >> "$CM_TEST_LOG"
 case "$command" in
     timedatectl)
+        [ "$CM_TEST_FAIL" != bus ] || exit 15
         case "$1" in
             show) cat "$CM_TEST_ROOT/timezone";;
             set-timezone) printf '%s\n' "$2" > "$CM_TEST_ROOT/timezone";;
@@ -198,6 +199,34 @@ fn still_rejects_unknown_zones_and_unsupported_locales_before_setting() {
         fixture.configured_locale(),
         "LANG=C.UTF-8\nLC_TIME=de_DE.UTF-8\n"
     );
+}
+
+#[test]
+fn sets_the_time_zone_itself_while_timedatectl_gets_no_answer() {
+    let zone = |fixture: &Fixture| {
+        let link = std::fs::read_link(fixture.root().join("etc/localtime")).unwrap();
+        let name = std::fs::read_to_string(fixture.root().join("etc/timezone")).unwrap();
+        (link.to_str().unwrap().to_owned(), name)
+    };
+    let fixture = Fixture::new("en_US.UTF-8", true);
+    let etc = fixture.root().join("etc");
+    std::os::unix::fs::symlink("../usr/share/zoneinfo/Asia/Taipei", etc.join("localtime")).unwrap();
+    std::fs::write(etc.join("timezone"), "Asia/Taipei\n").unwrap();
+    let before = zone(&fixture);
+
+    // A disk that takes nothing is the only thing left to fail.
+    let writable = std::fs::metadata(&etc).unwrap().permissions();
+    std::fs::set_permissions(&etc, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let output = fixture.run("bus");
+    std::fs::set_permissions(&etc, writable).unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    assert_eq!(zone(&fixture), before);
+
+    let output = fixture.run("bus");
+    assert!(output.status.success(), "{output:?}");
+    let (link, name) = zone(&fixture);
+    assert!(link.ends_with("/zoneinfo/America/Los_Angeles"), "{link}");
+    assert_eq!(name, "America/Los_Angeles\n");
 }
 
 #[test]

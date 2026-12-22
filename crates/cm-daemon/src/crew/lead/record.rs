@@ -86,7 +86,7 @@ impl Leads {
     }
 
     /// The brief of a new conversation in place of `session`, with what that one summarized last
-    /// as far as it can be read.
+    /// as far as it can be read; what the person cleared is not told again.
     pub(super) async fn anew_brief(
         &self,
         daemon: &Daemon,
@@ -96,7 +96,12 @@ impl Leads {
         why: Anew,
         given: prompt::Given<'_>,
     ) -> String {
-        let summary = last_summary(daemon, goal, session, to).await;
+        let summary = match why {
+            Anew::Cleared | Anew::Missing => None,
+            Anew::Asked | Anew::TooLarge | Anew::Large => {
+                last_summary(daemon, goal, session, to).await
+            }
+        };
         prompt::anew(&goal.title, why, summary.as_deref(), given)
     }
 }

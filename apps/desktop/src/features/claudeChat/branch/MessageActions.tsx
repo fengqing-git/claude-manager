@@ -79,7 +79,7 @@ function EditButton({
   const run = async () => {
     onWorking(true);
     try {
-      if ((await rewind(tabId, point, 'conversation', readDraft())) === 'failed') {
+      if ((await rewind(tabId, point, 'conversation', readDraft(), 'edit')) === 'failed') {
         showToast({
           title: t('chat.branch.failed'),
           description: t('chat.branch.failedLead'),

@@ -1,8 +1,9 @@
 // 對話's two side columns, each widened or narrowed by dragging its edge: the goals on the left
 // and the panel on the right, which remembers one width for the task list and one for a task's
 // conversation. While a drag lasts only a CSS variable on the grid changes, so nothing inside the
-// columns draws again; the width is kept once the drag ends.
-import { type CSSProperties, type RefObject, useCallback, useEffect, useState } from 'react';
+// columns draws again; the width is kept once the drag ends. Dragged past its narrow end a column
+// folds under the pointer, and is hidden if let go there.
+import { type CSSProperties, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CREW_GOALS_WIDTHS,
@@ -16,6 +17,7 @@ import { isWindows } from '@/lib/platform';
 import { EdgeResizer } from '@/ui/EdgeResizer';
 import type { EdgeSize, WidthLimits } from '@/ui/edgeSize';
 import styles from './ChatTab.module.css';
+import type { Sides } from './useSides';
 
 export type SideColumn = 'goals' | 'panel';
 /** What the panel shows, each at a width of its own. */
@@ -27,15 +29,17 @@ export type PanelMode = 'list' | 'task';
  */
 export const MIDDLE_MIN: Readonly<Record<PanelMode, number>> = { list: 440, task: 400 };
 
-const GOALS = {
-  limits: CREW_GOALS_WIDTHS,
-  variable: '--goals-w',
-  preference: 'crewGoalsWidth',
-} as const;
+const GOALS = { limits: CREW_GOALS_WIDTHS, preference: 'crewGoalsWidth' } as const;
 
 const PANEL = {
-  list: { limits: CREW_RAIL_WIDTHS, variable: '--panel-w', preference: 'crewRailWidth' },
-  task: { limits: CREW_TASK_WIDTHS, variable: '--panel-w', preference: 'crewTaskWidth' },
+  list: { limits: CREW_RAIL_WIDTHS, preference: 'crewRailWidth' },
+  task: { limits: CREW_TASK_WIDTHS, preference: 'crewTaskWidth' },
+} as const;
+
+/** The grid's variables for a column: how wide it is, and how narrow it may get. */
+const VARIABLES = {
+  goals: { width: '--goals-w', floor: '--goals-floor' },
+  panel: { width: '--panel-w', floor: '--panel-floor' },
 } as const;
 
 /** How wide an element is now, followed while no drag is under way (it would draw each step). */
@@ -76,8 +80,7 @@ export interface ChatColumns {
  */
 export function useChatColumns(
   chat: RefObject<HTMLElement | null>,
-  sides: Record<SideColumn, RefObject<HTMLElement | null>>,
-  mode: PanelMode,
+  { boxes: sides, mode, hide }: Pick<Sides, 'boxes' | 'mode' | 'hide'>,
 ): ChatColumns {
   const { t } = useTranslation();
   const preferences = useUiPreferences();
@@ -94,22 +97,19 @@ export function useChatColumns(
     panel: preferences[PANEL[mode].preference] ?? PANEL[mode].limits.default,
   };
 
-  const preview = useCallback(
-    (column: SideColumn, size: EdgeSize | null) => {
-      const element = chat.current;
-      const { variable, preference, limits } = column === 'goals' ? GOALS : PANEL[mode];
-      if (size) {
-        element?.style.setProperty(variable, `${size.width}px`);
-        setResizing((current) => (current === column ? current : column));
-        return;
-      }
-      // Ended or cancelled: back to the kept width, which a finished drag replaces right after.
-      const kept = getUiPreferences()[preference] ?? limits.default;
-      element?.style.setProperty(variable, `${kept}px`);
-      setResizing(null);
-    },
-    [chat, mode],
-  );
+  const preview = (column: SideColumn, size: EdgeSize | null) => {
+    const { limits, preference } = of[column];
+    const { width, floor } = VARIABLES[column];
+    const style = chat.current?.style;
+    // Ended or cancelled: back to the kept width, which a finished drag replaces right after.
+    const kept = getUiPreferences()[preference] ?? limits.default;
+    const isFolded = size?.collapsed === true;
+    style?.setProperty(width, `${isFolded ? 0 : (size?.width ?? kept)}px`);
+    if (isFolded) style?.setProperty(floor, '0px');
+    else style?.removeProperty(floor);
+    sides[column].current?.toggleAttribute('data-folded', isFolded);
+    setResizing(size ? column : null);
+  };
 
   const edge = (column: SideColumn, controls: string) => {
     const { limits, preference } = of[column];
@@ -130,17 +130,19 @@ export function useChatColumns(
         limits={fitted}
         controls={controls}
         isResizing={resizing === column}
-        canHide={false}
         side={column === 'goals' ? 'start' : 'end'}
         look="line"
         words={{
           name: t(`crew.columns.${column}`),
-          hint: t('nav.resizeColumnHint'),
-          keys: t(isWindows() ? 'nav.windows.resizeColumnKeys' : 'nav.resizeColumnKeys'),
+          hint: t('crew.columns.hint'),
+          keys: t(isWindows() ? 'crew.columns.windows.keys' : 'crew.columns.keys'),
           value: (size) => t('nav.sidebarWidth', { width: size.width }),
         }}
         onPreview={(size) => preview(column, size)}
-        onChange={(_, next) => setUiPreferences({ [preference]: next })}
+        onChange={(size, next) => {
+          if (size.collapsed) hide(column);
+          else setUiPreferences({ [preference]: next });
+        }}
       />
     );
   };

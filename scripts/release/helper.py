@@ -34,6 +34,14 @@ PATCH_SUFFIX = {"macos-arm64": "macos-arm64-from-{}.cmpatch", "windows-x64": "wi
 # published versions release.sh makes patches from (scripts/release/patches.sh says the same).
 MAX_PATCHES = 5
 PATCH_SOURCES = 3
+# What makes and checks a platform's patches (scripts/release/patches.sh): files, and folders whole.
+PATCH_TOOLS = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "crates/cm-patch",
+               "scripts/release/patches.sh", "scripts/release/macos.sh", "scripts/release/lib.sh",
+               "scripts/release/helper.py")
+WINDOWS_PATCH_TOOLS = ("scripts/windows/patch_package.py", "scripts/windows/package.py",
+                       "scripts/windows/installer.nsi", "scripts/windows/installer-text.nsh",
+                       "scripts/windows/wait-for-folder.ps1", "scripts/windows/release-public-key.bin",
+                       "apps/desktop/src-tauri/icons/icon.ico")
 IMAGE_LIMIT = 4 << 30
 DISK_ENTRY = "disk.raw"
 
@@ -380,6 +388,62 @@ def patch_list(text, platform, lines_path, out):
     write(out, canonical(checked_patches(listed, text, platform, ASSET_LIMIT)))
 
 
+def patch_recipe(root, platform, stand_in):
+    """A digest of what makes and checks the platform's patches; those of stand-ins (`stand_in` 1),
+    whose signer is not checked, get another one."""
+    if platform not in PLATFORMS or stand_in not in ("0", "1"):
+        fail(f"unexpected platform or kind of patch: {platform} {stand_in}")
+    recipe = hashlib.sha256(f"{platform} {stand_in}\n".encode())
+    for name in PATCH_TOOLS + (WINDOWS_PATCH_TOOLS if platform == "windows-x64" else ()):
+        top, found = os.path.join(root, name), []
+        for folder, folders, names in os.walk(top):
+            folders[:] = [entry for entry in folders if entry != "__pycache__"]
+            found += [os.path.join(folder, entry) for entry in names if entry != ".DS_Store"]
+        if not found and not os.path.isfile(top):
+            fail(f"{name}, which makes the patches, is missing")
+        for path in sorted(found or [top]):
+            recipe.update(f"{os.path.relpath(path, root)} {digests(path)[0]}\n".encode())
+    print(recipe.hexdigest())
+
+
+def patch_document(patch, platform, source, text, made_from, leads_to, recipe, checked):
+    """What a patch was made from, leads to and was checked with. `made_from` and `leads_to` are the
+    two versions' artifacts as `<file> <size> <sha256>`."""
+    def artifact(line):
+        name, size, digest = line.split()
+        return {"file": name, "size": int(size), "sha256": digest}
+
+    return {"typ": "checked-patch", "v": 1, "platform": platform, "from": source, "version": text,
+            "file": os.path.basename(patch), "size": os.path.getsize(patch), "sha256": digests(patch)[0],
+            "source": artifact(made_from), "target": artifact(leads_to), "recipe": recipe, "checkedAt": checked}
+
+
+def patch_record(patch, platform, source, text, made_from, leads_to, recipe, checked, out):
+    """The payload of a patch's record, written once the patch has passed every check."""
+    if not rfc3339(checked):
+        fail(f"{checked!r} is not an RFC 3339 time")
+    write(out, canonical(patch_document(patch, platform, source, text, made_from, leads_to, recipe, checked)))
+
+
+def patch_fits(path, patch, platform, source, text, made_from, leads_to, recipe):
+    """Whether the patch an earlier run checked is the one this run would make: `fits <size> <sha256>
+    <checkedAt>` when its record's payload `path` says nothing else, or `differs <why>`."""
+    record = load(path)
+    checked = record.get("checkedAt") if isinstance(record, dict) else None
+    now = patch_document(patch, platform, source, text, made_from, leads_to, recipe, checked)
+    if rfc3339(checked) and record == now:
+        print("fits", now["size"], now["sha256"], checked)
+        return
+    reasons = {"typ": "its record is of another kind",
+               "source": f"the published {source} is not the file it was made from",
+               "target": f"{text} was built again since",
+               "recipe": "what makes and checks patches has changed since",
+               "size": "its size is not the one that was checked",
+               "sha256": "its SHA-256 is not the one that was checked"}
+    found = [why for field, why in reasons.items() if not isinstance(record, dict) or record.get(field) != now[field]]
+    print("differs", "; ".join(found) or "its record does not describe it")
+
+
 def pointer(release_path, notes_path, *rest):
     """latest-<platform>.json's payload: the release document as `latest`, with the notes and the
     patches. `pointer <release> <notes or -> [<patches or ->] <out>`."""
@@ -674,6 +738,7 @@ COMMANDS = {
     "languages": languages, "pointer": pointer, "pointer-facts": pointer_facts, "body": body,
     "pointer-patches": pointer_patches, "patch-name": patch_name, "patch-list": patch_list,
     "patch-tags": patch_tags, "patch-sources": patch_sources,
+    "patch-recipe": patch_recipe, "patch-record": patch_record, "patch-fits": patch_fits,
     "file-facts": file_facts, "release-state": release_state, "check-release": check_release,
     "pin": pin, "sums": sums, "digests": file_digests, "raw-sha512": raw_sha512,
     "components": components, "check-components": check_components,

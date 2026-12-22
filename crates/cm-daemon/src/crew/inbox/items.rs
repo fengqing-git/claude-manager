@@ -78,20 +78,20 @@ impl State {
         of
     }
 
-    /// How many things of the goal wait for the person: its inbox, and the tasks that wait for
-    /// them with nothing there about it.
+    /// The goal's tasks that wait for the person with nothing in its inbox, `of`, about them.
+    pub(super) fn beside(&self, goal: &Goal, of: &OfGoal) -> impl Iterator<Item = &Task> {
+        self.tasks.values().filter(move |task| {
+            task.goal == goal.id
+                && task.state != CrewTaskState::Closed
+                && !of.covered.contains(&task.id)
+                && task.next(self.about(task, false)) == CrewNext::You
+        })
+    }
+
+    /// How many things of the goal wait for the person: its inbox, and the tasks beside it.
     pub(in crate::crew) fn needs_you(&self, goal: &Goal) -> u32 {
         let of = self.goal_inbox(goal);
-        let others = self
-            .tasks
-            .values()
-            .filter(|task| {
-                task.goal == goal.id
-                    && task.state != CrewTaskState::Closed
-                    && !of.covered.contains(&task.id)
-                    && task.next(self.about(task, false)) == CrewNext::You
-            })
-            .count();
+        let others = self.beside(goal, &of).count();
         u32::try_from(of.items.len() + others).unwrap_or(u32::MAX)
     }
 

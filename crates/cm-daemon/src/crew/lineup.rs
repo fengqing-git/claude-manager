@@ -129,7 +129,7 @@ impl Crew {
                 is_verifier: card.verifier,
             };
             // Checked as it will be when it is applied.
-            validate::member(
+            self.card_from(
                 member.clone(),
                 "maaaaa".into(),
                 project.member_named(&member.name),
@@ -340,7 +340,7 @@ impl Crew {
                     .map(|(_, member)| member)
                     .collect();
                 let id = before.as_ref().map_or(id, |before| before.id.clone());
-                let member = validate::member(card, id, before.as_ref(), &others)?;
+                let member = self.card_from(card, id, before.as_ref(), &others)?;
                 match at {
                     Some(at) => project.view.members[at] = member,
                     None => project.view.members.push(member),

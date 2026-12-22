@@ -8,7 +8,9 @@ mod common;
 use cm_instance::testing::{MockSocks, SocksReply};
 use cm_model::ProxyCredentials;
 use cm_proto::method;
-use cm_proto::{CredentialsChange, DraftProxy, ErrorCode, NewProxy, ProxyTarget, UpdateProxy};
+use cm_proto::{
+    CredentialsChange, DraftProxy, ErrorCode, FrontChange, NewProxy, ProxyTarget, UpdateProxy,
+};
 use common::real::{RealDaemon, TRACE_HOST};
 
 const TRACE: &str = "fl=1\nip=203.0.113.7\nloc=JP\n";
@@ -29,6 +31,7 @@ async fn a_saved_proxy_reports_its_exit_address() {
                 username: "user".into(),
                 password: "s3cret pass".into(),
             }),
+            front: None,
         })
         .await
         .unwrap();
@@ -48,6 +51,7 @@ async fn a_saved_proxy_reports_its_exit_address() {
                 username: "user".into(),
                 password: "wrong".into(),
             }),
+            front: FrontChange::Keep,
         })
         .await
         .unwrap();
@@ -72,6 +76,8 @@ async fn draft_settings_are_checked_before_saving() {
         port,
         credentials: None,
         link: None,
+        saved: None,
+        front: None,
     };
     let check = client
         .call::<method::ProxyTestDraft>(draft(socks.address().port()))
@@ -117,6 +123,8 @@ async fn draft_settings_are_checked_before_saving() {
             port: 1080,
             credentials: None,
             link: None,
+            saved: None,
+            front: None,
         })
         .await
         .unwrap_err();
@@ -137,6 +145,8 @@ async fn a_working_proxy_whose_exit_address_cant_be_told_is_not_blamed() {
             port: socks.address().port(),
             credentials: None,
             link: None,
+            saved: None,
+            front: None,
         })
         .await
         .unwrap_err();

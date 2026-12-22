@@ -3,13 +3,15 @@
 
 use std::path::Path;
 
+use cm_platform::without_verbatim_prefix;
 use cm_proto::HostAgentKind;
+use tempfile::TempPath;
 
 use super::super::frame;
 use super::super::host::{self, Host};
 use super::super::{End, Message, RunSpec, ends};
 use crate::team::agents::Agent;
-use crate::team::agents::command::{self, Choice, TaskTools, Turn};
+use crate::team::agents::command::{self, Files, TaskTools, Turn};
 use crate::team::live::attach;
 use crate::team::live::images::Image;
 
@@ -95,8 +97,16 @@ pub(super) struct Ready {
     pub(super) args: Vec<String>,
     /// What goes to its input first.
     pub(super) input: String,
-    /// Holds the text of a catalog CLI that reads it from a file; removed when dropped.
-    pub(super) written: Option<tempfile::TempPath>,
+    pub(super) files: Written,
+}
+
+/// The files a catalog CLI is given for a turn, removed when dropped.
+#[derive(Default)]
+pub(super) struct Written {
+    /// Its text, when it reads that from a file.
+    text: Option<TempPath>,
+    /// Its model and effort, when it takes them from one.
+    choice: Option<TempPath>,
 }
 
 pub(super) async fn prepare(
@@ -107,7 +117,7 @@ pub(super) async fn prepare(
     from: From<'_>,
     start: StartWith<'_>,
 ) -> Result<Ready, End> {
-    let worktree = cm_platform::without_verbatim_prefix(&spec.worktree)
+    let worktree = without_verbatim_prefix(&spec.worktree)
         .display()
         .to_string();
     let is_claude = agent.kind == HostAgentKind::ClaudeCode;
@@ -135,35 +145,36 @@ pub(super) async fn prepare(
             images: &[],
         },
     };
-    let choice = Choice {
-        model: spec.model.as_deref().or(agent.model.as_deref()),
-        effort: spec.effort.as_deref().or(agent.effort.as_deref()),
-    };
+    let choice = agent.choice(spec.model.as_deref(), spec.effort.as_deref());
     let cm = host.cm();
     let tools = cm.as_deref().map(|cm| TaskTools {
         cm,
         job: &spec.task,
         token: &spec.tools.token,
     });
-    let written = match agent.cli.filter(|cli| cli.is_written()) {
-        Some(_) => {
-            let text = command::text(agent.kind, &turn, &spec.instructions);
-            Some(
-                write_text(text)
-                    .await
-                    .map_err(|error| ends::of_start(&error.to_string()))?,
-            )
+    let files = match agent.cli {
+        Some(cli) => {
+            let text = cli
+                .is_written()
+                .then(|| command::text(agent.kind, &turn, &spec.instructions));
+            write(text, cli.patch(choice))
+                .await
+                .map_err(|error| ends::of_start(&error.to_string()))?
         }
-        None => None,
+        None => Written::default(),
     };
-    let shown = written.as_deref().map(cm_platform::without_verbatim_prefix);
+    let text = files.text.as_deref().map(without_verbatim_prefix);
+    let chosen = files.choice.as_deref().map(without_verbatim_prefix);
     let (mut args, input) = command::launch(
         agent,
         choice,
         &turn,
         &spec.instructions,
         &worktree,
-        shown.as_deref(),
+        Files {
+            text: text.as_deref(),
+            choice: chosen.as_deref(),
+        },
         tools,
     );
     if agent.kind == HostAgentKind::Codex
@@ -194,24 +205,29 @@ pub(super) async fn prepare(
     } else {
         input
     };
-    Ok(Ready {
-        args,
-        input,
-        written,
-    })
+    Ok(Ready { args, input, files })
 }
 
-/// The text in a file of its own that only the user can read.
-async fn write_text(text: String) -> std::io::Result<tempfile::TempPath> {
-    tokio::task::spawn_blocking(move || {
+/// The text and the choice, each in a file of its own that only the user can read.
+async fn write(text: Option<String>, choice: Option<String>) -> std::io::Result<Written> {
+    fn file(suffix: &str, content: &str) -> std::io::Result<TempPath> {
         let mut file = tempfile::Builder::new()
             .prefix("cm-task-")
-            .suffix(".md")
+            .suffix(suffix)
             .tempfile()?;
-        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        std::io::Write::write_all(&mut file, content.as_bytes())?;
         file.as_file().sync_all()?;
         // The CLI opens it by name: only the path is kept, not an open handle.
         Ok(file.into_temp_path())
+    }
+    if text.is_none() && choice.is_none() {
+        return Ok(Written::default());
+    }
+    tokio::task::spawn_blocking(move || {
+        Ok(Written {
+            text: text.map(|text| file(".md", &text)).transpose()?,
+            choice: choice.map(|choice| file(".yml", &choice)).transpose()?,
+        })
     })
     .await
     .map_err(std::io::Error::other)?

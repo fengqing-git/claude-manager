@@ -1,8 +1,9 @@
 //! Reads proxy share links (`socks5://`, `vless://`, `vmess://`, `hy2://`, …), WireGuard
 //! profiles and Xray outbound JSON into what Claude Manager stores: a secret-free summary for
 //! the proxy record, and either SOCKS5 credentials (dialed by the network gateway itself) or a
-//! validated Xray config fragment (run by the bundled Xray-core). Pure: no I/O, no logging of
-//! its input.
+//! validated Xray config fragment (run by the bundled Xray-core). A SOCKS5 server that is
+//! reached through a front node is such a fragment too, and so are saved proxies joined into one
+//! route. Pure: no I/O, no logging of its input.
 
 use std::num::NonZeroU16;
 
@@ -12,6 +13,7 @@ mod error;
 mod fragment;
 mod names;
 mod node;
+mod route;
 mod schemes;
 mod spec;
 mod stream;
@@ -20,7 +22,8 @@ mod text;
 mod uri;
 mod validate;
 
-pub use error::LinkError;
+pub use error::{ChainProblem, LinkError};
+pub use route::{Hop, SocksExit};
 pub use spec::CoreSpec;
 pub use summary::Summary;
 
@@ -30,9 +33,12 @@ pub const ENTRY_TAG: &str = "proxy";
 /// Longest input accepted, in bytes.
 pub const MAX_INPUT: usize = 16 * 1024;
 
-/// Longest fragment accepted, in bytes of compact JSON: hidden proxies keep it in a Windows
+/// Longest fragment stored, in bytes of compact JSON: hidden proxies keep it in a Windows
 /// credential, which holds at most 2,560 bytes.
 pub const MAX_SPEC: usize = 1536;
+
+/// Most servers one node goes through, the exit included.
+pub const MAX_SERVERS: usize = 8;
 
 /// A proxy read from a link or JSON.
 #[derive(Debug)]
@@ -41,7 +47,8 @@ pub struct ParsedLink {
     /// The server the proxy connects to: shown in the UI, used for its location.
     pub host: Host,
     pub port: NonZeroU16,
-    /// Short and secret-free, such as "REALITY · Vision" or "WebSocket · TLS".
+    /// Short and secret-free, such as "REALITY · Vision" or "WebSocket · TLS". A SOCKS5 server
+    /// has one only behind a front node.
     pub detail: Option<String>,
     /// The link's own name (`#fragment`, VMess `ps`, a WireGuard comment), when it has one.
     pub name: Option<String>,
@@ -52,7 +59,7 @@ pub struct ParsedLink {
 pub enum LinkSecret {
     /// SOCKS5: the network gateway dials the server itself.
     Socks(Option<ProxyCredentials>),
-    /// Everything else runs in Xray-core.
+    /// Everything else runs in Xray-core, SOCKS5 behind a front node included.
     Core(CoreSpec),
 }
 

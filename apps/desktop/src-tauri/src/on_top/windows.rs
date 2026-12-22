@@ -5,7 +5,9 @@
 
 use tauri::{Runtime, WebviewWindow};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+use windows_sys::Win32::Graphics::Gdi::{
+    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetCursorPos, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, SW_HIDE,
     SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
@@ -70,6 +72,33 @@ pub(super) fn move_to(window: &WebviewWindow, frame: Rect) {
     if let Ok(handle) = window.hwnd() {
         put(handle.0, frame);
     }
+}
+
+/// The bounds of the monitor most of `window` is on, going by where it was before it was
+/// minimized or hidden. None for a window that is on none. Any thread.
+pub(crate) fn monitor_of(window: HWND) -> Option<Rect> {
+    // SAFETY: a window handle; a gone window gives a null monitor.
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONULL) };
+    if monitor.is_null() {
+        return None;
+    }
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        rcMonitor: RECT::default(),
+        rcWork: RECT::default(),
+        dwFlags: 0,
+    };
+    // SAFETY: a monitor handle and a MONITORINFO with its size set.
+    if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
+        return None;
+    }
+    let bounds = info.rcMonitor;
+    Some(Rect {
+        x: f64::from(bounds.left),
+        y: f64::from(bounds.top),
+        width: f64::from(bounds.right - bounds.left),
+        height: f64::from(bounds.bottom - bounds.top),
+    })
 }
 
 /// Topmost, with its page at `frame`.

@@ -2,9 +2,10 @@
 # shellcheck disable=SC2034,SC2154 # the sourcing scripts set and read these variables
 # App update patches (docs/release.md 〈增量更新〉), sourced after lib.sh by release.sh and
 # scripts/release/make-patch.sh: making and checking one patch and, for release.sh, choosing the
-# published versions to make them from. Callers set root, target_dir, version (the version the
-# patches lead to) and fake, and source macos.sh; release.sh also sets tmp, out, artifacts,
-# publishing, dry_run and trusted_keys, and runs patch_cleanup on exit.
+# published versions to make them from and which patches of an earlier run to use as they are.
+# Callers set root, target_dir, version (the version the patches lead to) and fake, and source
+# macos.sh; release.sh also sets tmp, out, artifacts, commit, reuse, publishing, dry_run and
+# trusted_keys, opens the release key, and runs patch_cleanup on exit.
 
 # The first version on each platform that patches are made from. macOS: the first whose app applies
 # them. Windows: the first without the browser core. An update from an older release removes the core's
@@ -200,7 +201,9 @@ make_windows_patch() {
 # ---- release.sh: the versions to make patches from ----
 
 # A publishing run stops on it (a dry run reports it and goes on); a local run only notes it.
+# Patches made before then stay in $out even when this run leaves them out: the next may use them.
 patch_trouble() {
+    patch_doubt=1
     if ((publishing)); then
         stop "$*"
     else
@@ -235,11 +238,7 @@ choose_patch_sources() {
         listed=$CM_RELEASE_PATCH_TAGS
     elif ! listed="$(github api "repos/$github_repo/releases?per_page=100" --paginate \
         --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' 2>/dev/null)"; then
-        if ((publishing)); then
-            stop "could not list the releases of $github_repo to make $platform patches from"
-        else
-            say "note: could not list the releases of $github_repo; no $platform patches were made"
-        fi
+        patch_trouble "could not list the releases of $github_repo; there are no $platform patches"
         return 0
     fi
     read -r -d '' -a tags <<<"$listed" || true
@@ -297,48 +296,127 @@ source_artifact() {
     fi
 }
 
-# Makes <target>'s patches into $out from the versions choose_patch_sources picks, and lists them
-# as "<from> <file> <size> <sha256>" in $tmp/patches-<target>.txt and as the pointer's list in
-# $tmp/patches-<target>.json (only when there are some). Earlier runs' patches of this version
-# are removed first.
+# ---- release.sh: patches of an earlier run ----
+
+# A patch that passed every check has a record beside it, <patch>.checked.json, signed with the
+# release key: the published file it was made from, the artifact it leads to, the patch itself and
+# a digest of what makes and checks patches (helper.py's patch_document).
+
+# Whether <patch>, from <from> to <target> ("<file> <size> <sha256>"), was checked by an earlier run
+# and is what this one would make: its record verifies and says nothing else. Sets patch_facts to
+# "<size> <sha256>" and patch_checked to the time of the check; otherwise patch_why to what does not
+# match, empty when there is no patch. <platform> <from> <patch> <target>
+kept_patch() {
+    local platform=$1 from=$2 patch=$3 leads_to=$4 work answer size digest
+    patch_facts="" patch_checked="" patch_why=""
+    [[ -f $patch ]] || return 1
+    if [[ ! -f $patch.checked.json ]]; then
+        patch_why="nothing says it was checked"
+        return 1
+    fi
+    work="$(mktemp -d "$tmp/kept.XXXXXX")" || die "could not make a folder in $tmp"
+    if ! (open_document "$patch.checked.json" "$work") >/dev/null 2>&1; then
+        patch_why="its record is not one signed with a release key"
+        return 1
+    fi
+    answer="$(py patch-fits "$work/payload.json" "$patch" "$platform" "$from" "$version" \
+        "$(<"$tmp/patch-source-$platform-$from")" "$leads_to" "$patch_recipe")" || answer=""
+    if [[ $answer != "fits "* ]]; then
+        patch_why="${answer#differs }"
+        [[ -n $patch_why ]] || patch_why="its record cannot be read"
+        return 1
+    fi
+    read -r _ size digest patch_checked <<<"$answer"
+    patch_facts="$size $digest"
+}
+
+# Makes <patch> with every check, then its record. There is none afterwards when its source cannot
+# be had, the old app would refuse the new one, or it would be no smaller than the whole release.
+# <platform> <from> <patch> <target>
+new_patch() {
+    local platform=$1 from=$2 patch=$3 leads_to=$4 artifact full facts size work
+    read -r artifact full _ <<<"$leads_to"
+    rm -f "$patch" "$patch.checked.json"
+    patch_begin
+    source_artifact "$platform" "$from"
+    [[ -n $patch_old ]] || return 0
+    build_patch_tool
+    [[ $platform != windows-x64 ]] || build_windows_patch_tool
+    make_patch "$platform" "$from" "$patch_old" "$out/$artifact" "$patch"
+    [[ $patch_old != "$patch_scratch"/* ]] || rm -rf "${patch_old%/*}"
+    [[ -f $patch ]] || return 0
+    facts="$(py file-facts "$patch")"
+    read -r size _ <<<"$facts"
+    if ((size >= full)); then
+        say "note: the patch from $from is no smaller than the whole release; it is left out"
+        rm -f "$patch"
+        return 0
+    fi
+    work="$(mktemp -d "$tmp/record.XXXXXX")"
+    py patch-record "$patch" "$platform" "$from" "$version" "$(<"$tmp/patch-source-$platform-$from")" \
+        "$leads_to" "$patch_recipe" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$work/payload.json"
+    sign_document "$work/payload.json" "$patch.checked.json"
+}
+
+# Removes the patches of $version for <platform>, and their records, that this run does not list.
+drop_patches() {
+    local file name
+    for file in "$out/Claude-Manager-$version-$1-from-"*; do
+        name="${file##*/}"
+        grep -q -s -F -- " ${name%.checked.json} " "$tmp/patches-$1.txt" || rm -f "$file"
+    done
+}
+
+# Puts <target>'s patches into $out, from the versions choose_patch_sources picks: those an earlier
+# run checked as they are where nothing has changed, new ones otherwise. With --commit, one that an
+# earlier run made for the artifact it built is not made again but stops the run: what goes out is
+# the file that was tried. Lists them as "<from> <file> <size> <sha256>" in
+# $tmp/patches-<target>.txt and as the pointer's list in $tmp/patches-<target>.json (only when there
+# are some).
 release_patches() {
-    local target=$1 artifact full sources=() from name size digest
-    artifact="$out/$(artifact_name "$target")"
-    rm -f "$out/Claude-Manager-$version-$target-from-"* "$tmp/patches-$target.txt" "$tmp/patches-$target.json"
-    [[ -n $(patch_since "$target") ]] || return 0
+    local target=$1 artifact leads_to full digest sources=() from name patch
+    artifact="$(artifact_name "$target")"
+    patch_doubt=0
+    rm -f "$tmp/patches-$target.txt" "$tmp/patches-$target.json"
+    if [[ -z $(patch_since "$target") ]]; then
+        drop_patches "$target"
+        return 0
+    fi
     if ((fake)); then
         case $target in
-            macos-arm64) zipinfo -1 "$artifact" >"$tmp/stand-in-entries" 2>/dev/null || true ;;
-            *) 7zz l -ba -slt "$artifact" 2>/dev/null | sed -n 's/^Path = //p' >"$tmp/stand-in-entries" || true ;;
+            macos-arm64) zipinfo -1 "$out/$artifact" >"$tmp/stand-in-entries" 2>/dev/null || true ;;
+            *) 7zz l -ba -slt "$out/$artifact" 2>/dev/null | sed -n 's/^Path = //p' >"$tmp/stand-in-entries" || true ;;
         esac
         if ! grep -q -e "^$app_bundle/" -e '^runtime-release\.json\.cm-new$' "$tmp/stand-in-entries"; then
             say "note: the $target stand-in holds no app; no patches are made"
+            drop_patches "$target"
             return 0
         fi
     fi
-    say "Making the $target patches"
-    patch_begin
-    build_patch_tool
-    [[ $target != windows-x64 ]] || build_windows_patch_tool
+    say "Update patches for $target"
     choose_patch_sources "$target"
     read -r -d '' -a sources <"$tmp/patch-sources-$target" || true
-    read -r full _ <"$tmp/checked-$target"
+    read -r full digest _ <"$tmp/checked-$target"
+    leads_to="$artifact $full $digest"
+    patch_recipe="$(py patch-recipe "$root" "$target" "$fake")"
     : >"$tmp/patches-$target.txt"
     for from in ${sources[@]+"${sources[@]}"}; do
-        source_artifact "$target" "$from"
-        [[ -n $patch_old ]] || continue
         name="$(py patch-name "$version" "$target" "$from")"
-        make_patch "$target" "$from" "$patch_old" "$artifact" "$out/$name"
-        [[ $patch_old != "$patch_scratch"/* ]] || rm -rf "${patch_old%/*}"
-        [[ -f $out/$name ]] || continue
-        read -r size digest <<<"$(py file-facts "$out/$name")"
-        if ((size >= full)); then
-            say "note: the patch from $from is no smaller than the whole release; it is left out"
-            rm -f "$out/$name"
+        patch="$out/$name"
+        if kept_patch "$target" "$from" "$patch" "$leads_to"; then
+            say "  $name: checked $patch_checked, used as it is"
+        elif [[ -n $patch_why && -n $commit ]] && ((reuse)); then
+            patch_trouble "$name cannot go out as it is: $patch_why; a --dry-run without --commit makes it again, to be tried before it goes out"
             continue
+        else
+            [[ -z $patch_why ]] || say "note: the patch from $from is made again: $patch_why"
+            new_patch "$target" "$from" "$patch" "$leads_to"
+            [[ -f $patch ]] || continue
+            kept_patch "$target" "$from" "$patch" "$leads_to" || die "the record of $name does not check out: $patch_why"
         fi
-        printf '%s %s %s %s\n' "$from" "$name" "$size" "$digest" >>"$tmp/patches-$target.txt"
+        printf '%s %s %s\n' "$from" "$name" "$patch_facts" >>"$tmp/patches-$target.txt"
     done
+    ((patch_doubt)) || drop_patches "$target"
     if [[ -s $tmp/patches-$target.txt ]]; then
         py patch-list "$version" "$target" "$tmp/patches-$target.txt" "$tmp/patches-$target.json"
     fi

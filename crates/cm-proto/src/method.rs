@@ -23,7 +23,7 @@ use crate::auth::{
 };
 use crate::avatar::{InstanceAvatar, SetInstanceAvatar};
 use crate::backup::{BackupCreated, BackupSummary, CreateBackup, OpenBackup, RestoreReport};
-use crate::browser::{BrowserStatus, OpenBrowser};
+use crate::browser::{BrowserStatus, OpenBrowser, OpenBrowserFile};
 use crate::browser_local_service::{
     BrowserLocalService, BrowserLocalServicesQuery, RemoveBrowserLocalService,
     SetBrowserLocalService,
@@ -81,6 +81,7 @@ use crate::crew_tasks::{
 };
 use crate::crew_waits::{CrewWatch, CrewWatchTarget};
 use crate::cross_account::SetCrossAccountConsent;
+use crate::desk_notices::{DeskNotices, DismissDeskNotices, SetDeskQuiet, SetDeskSight};
 use crate::desktop_app::{DesktopAppOpened, OpenDesktopApp};
 use crate::developer::{
     ApplyAsDeveloper, CreatedDeveloperKey, DevToolAnswer, DevToolCall, DeveloperApplicationState,
@@ -616,6 +617,10 @@ methods! {
     /// this computer.
     "browser.open" => BrowserOpen(OpenBrowser) -> BrowserStatus,
         plugin(Browser, Write, "browser.open");
+    /// The same for a file on this computer, for the app's own use: a regular file inside a folder
+    /// the account sees, links followed. The daemon makes the `file://` address itself; anything
+    /// else is `invalid_request`.
+    "browser.openFile" => BrowserOpenFile(OpenBrowserFile) -> BrowserStatus, never;
     /// Changes nothing and answers `stopped`: no browser of the account runs on this computer.
     "browser.close" => BrowserClose(InstanceTarget) -> BrowserStatus,
         plugin(Browser, Write, "browser.close");
@@ -1190,6 +1195,15 @@ methods! {
     /// Ends one phone's look at a chat host's terminal: its stream ends with `closedOnComputer`,
     /// and the phone may open it again. Nothing happens when it has none open there.
     "remote.phoneTerminalEnd" => RemotePhoneTerminalEnd(PhoneTerminalTarget) -> (), never;
+    /// Everything the app's own notice window is to show now; `deskNotice.changed` carries what
+    /// it shows next, always whole (`docs/daemon-chat/remote.md`).
+    "deskNotice.list" => DeskNoticeList(()) -> DeskNotices, never;
+    /// Takes cards off the window. What needs the person still does.
+    "deskNotice.dismiss" => DeskNoticeDismiss(DismissDeskNotices) -> (), never;
+    /// No cards for an hour or until the morning, or cards again; `prefs.changed` follows.
+    "deskNotice.setQuiet" => DeskNoticeSetQuiet(SetDeskQuiet) -> Preferences, never;
+    /// What a window of the app shows while it is in front: nothing of it gets a card.
+    "deskNotice.setSight" => DeskNoticeSetSight(SetDeskSight) -> (), never;
     /// Starts recognizing one recording: the daemon connects to the speech service at once.
     /// `busy` while another recording is under way (`docs/voice-input.md`).
     "voice.start" => VoiceStartSession(StartVoice) -> (), never;

@@ -33,6 +33,14 @@ describe('a goal the daemon moved on by itself', () => {
     expect(toast?.description).toBe('舊對話的紀錄變大了，駕駛員改在新對話接著做；舊對話還保留著。');
   });
 
+  it('says the conversation went on anew when its record was gone', () => {
+    const toast = switchedToast(goalWith('record_missing'), new Set(), t, now);
+    expect(toast).toEqual({
+      title: '「登入頁」開了新對話接手',
+      description: '之前的對話紀錄不在了，駕駛員帶著目標和未辦事項，在新對話接著做。',
+    });
+  });
+
   it('tells each change once, and only while it is news', () => {
     const told = new Set<string>();
     const goal = goalWith('nearly_full');

@@ -24,6 +24,7 @@ import { newClaudeVersion, nextClaudeVersion } from './claudeVersion';
 import { copyRefusal } from './copyRestriction';
 import { type MockInstance, mockHardware } from './fixtures';
 import type { Lifecycle } from './lifecycle';
+import { lookAgain } from './region';
 import type { MockRuntime } from './runtime';
 
 type Handler<M extends keyof Methods> = (
@@ -112,6 +113,14 @@ function checkEnvironment(runtime: MockRuntime, timezone?: string | null, locale
   }
 }
 
+/** No account is left with a time zone that nobody chose and no proxy confirmed. */
+function failWithoutTimezone(runtime: MockRuntime): never {
+  return runtime.fail(
+    'invalid_request',
+    'an account that does not follow its proxy needs a timezone',
+  );
+}
+
 /** `removeChats` ends a deleted account's chat hosts and forgets their records. */
 export function instanceHandlers(
   runtime: MockRuntime,
@@ -134,6 +143,8 @@ export function instanceHandlers(
     const slot = state.nextSlot;
     state.nextSlot += 1;
     const now = runtime.timestamp();
+    const followProxyRegion = params.followProxyRegion ?? params.timezone == null;
+    if (!followProxyRegion && params.timezone == null) failWithoutTimezone(runtime);
     const entry: MockInstance = {
       instance: {
         id: crypto.randomUUID(),
@@ -142,9 +153,11 @@ export function instanceHandlers(
         color: params.color ?? COLORS[(slot - 1) % COLORS.length] ?? 'blue',
         proxyId: params.proxyId ?? null,
         environment: {
-          timezone: params.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timezone: params.timezone ?? 'UTC',
           locale: params.locale ?? 'en_US.UTF-8',
         },
+        followProxyRegion,
+        isTimezoneSettled: !followProxyRegion,
         resources,
         hardware: mockHardware(),
         proxyLocationOverride: null,
@@ -208,6 +221,20 @@ export function instanceHandlers(
     const taskLimit = nextTaskLimit(runtime, patch.taskLimit, instance.taskLimit);
     const claudeVersion = nextClaudeVersion(runtime, patch.claudeVersion, instance.claudeVersion);
 
+    // A time zone or language chosen by hand is the person's own from then on.
+    const isChosen = patch.timezone != null || patch.locale != null;
+    const followProxyRegion =
+      patch.followProxyRegion ?? (isChosen ? false : instance.followProxyRegion);
+    // Of an account from an older version, whoever says so knows that it was chosen.
+    const isUnknown = instance.followProxyRegion === true && !instance.isTimezoneSettled;
+    if (followProxyRegion === false && isUnknown && patch.timezone == null) {
+      failWithoutTimezone(runtime);
+    }
+    const before = followProxyRegion === false && !isChosen ? entry.timezoneBefore : null;
+    if (followProxyRegion !== undefined) entry.timezoneBefore = null;
+    const proxyId = patch.proxyId ?? instance.proxyId;
+    const isNews = proxyId !== instance.proxyId || patch.followProxyRegion === true;
+
     // Resource and Claude Code version changes remain pending; environment changes apply to
     // Linux at once.
     const needsRestart =
@@ -222,11 +249,13 @@ export function instanceHandlers(
       ...(claudeVersion === undefined ? {} : { claudeVersion }),
       name,
       color: patch.color ?? instance.color,
-      proxyId: patch.proxyId ?? instance.proxyId,
+      proxyId,
       environment: {
-        timezone: patch.timezone ?? instance.environment.timezone,
+        timezone: patch.timezone ?? before ?? instance.environment.timezone,
         locale: patch.locale ?? instance.environment.locale,
       },
+      ...(followProxyRegion === undefined ? {} : { followProxyRegion }),
+      isTimezoneSettled: followProxyRegion === false || (instance.isTimezoneSettled && !isNews),
       resources,
       hardware: patch.hardware
         ? applyHardwareEdit(instance.hardware, patch.hardware)
@@ -246,6 +275,7 @@ export function instanceHandlers(
     const active = ['starting', 'running'].includes(entry.status.state.kind);
     if (needsRestart && active) entry.status = { ...entry.status, pendingRestart: true };
     runtime.instanceChanged(entry);
+    if (isNews && followProxyRegion !== false) lookAgain(runtime, entry);
     return runtime.view(entry);
   };
 
@@ -276,7 +306,9 @@ export function instanceHandlers(
     }
     const proxyId = entry.instance.proxyId;
     const proxyUnused =
-      proxyId !== null && !state.instances.some((other) => other.instance.proxyId === proxyId);
+      proxyId !== null &&
+      !state.instances.some((other) => other.instance.proxyId === proxyId) &&
+      !state.proxies.some((other) => other.proxy.frontId === proxyId);
     // The company's proxy goes with its account, quietly: it was never on the list.
     if (entry.proxyHidden) {
       if (proxyUnused) {

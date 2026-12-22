@@ -21,6 +21,7 @@ mod link;
 mod packet;
 mod policy;
 mod prober;
+mod race;
 mod runner;
 mod shared;
 mod sntp;
@@ -38,6 +39,6 @@ pub use health::ProxyHealth;
 #[cfg(feature = "test-util")]
 pub use lan::LanConnector;
 pub use link::{Frame, FrameLink, FrameSink, FrameSource};
-pub use socks5::{ConnectError, GuestReject, Rep, Socks5, Stage};
+pub use socks5::{ConnectError, GuestReject, Rep, Socks5, Stage, log_in};
 pub use stack::{LinkHandle, NetStack};
 pub use stats::{N_REASONS, NetStats, Traffic};

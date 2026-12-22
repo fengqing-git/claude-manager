@@ -8,8 +8,8 @@ use cm_instance::{EnginePlace, SignedInPlace};
 use cm_model::{InstanceId, SessionId};
 use cm_proto::{
     ApiError, AuthorizeEngine, BrowserStatus, ClaudeEngine, ClaudeEngineStanding, ClaudeEngines,
-    ClientKind, DeclineEngineOffer, EngineAuthorization, EngineAuthorizationTarget, ErrorCode,
-    InstanceState, InstanceTarget, OpenBrowser, SignOutEngine, SubmitEngineCode,
+    ClientKind, DeclineEngineOffer, DesktopApp, EngineAuthorization, EngineAuthorizationTarget,
+    ErrorCode, InstanceState, InstanceTarget, OpenBrowser, SignOutEngine, SubmitEngineCode,
     is_authorization_id,
 };
 
@@ -171,8 +171,6 @@ impl AccountPort {
 impl SignInPort for AccountPort {
     async fn prepare(&self, engine: ClaudeEngine) -> Result<Prepared, ApiError> {
         let account = self.account(true).await?;
-        // Says whether the sign-in page may return to Claude Code by itself.
-        account.check_browser().await;
         let (place, engines) = account.engine_place(engine).await?;
         let state = engines.of(engine);
         match (engine, state.state) {
@@ -211,6 +209,18 @@ impl SignInPort for AccountPort {
                 may_finish_without_code: true,
             }),
         }
+    }
+
+    async fn prepare_browser(&self, installing: &(dyn Fn() + Send + Sync)) -> Result<(), ApiError> {
+        let account = self.account(false).await?;
+        if account.has_browser().await {
+            return Ok(());
+        }
+        installing();
+        // Goes on by itself should the person give up: the account needs it anyway.
+        account
+            .prepare_desktop(DesktopApp::Chrome, &mut |_| {})
+            .await
     }
 
     async fn open(

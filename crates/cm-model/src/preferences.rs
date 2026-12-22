@@ -59,6 +59,7 @@ pub struct Preferences {
     pub phone_remote: bool,
     /// Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
     pub voice: VoicePreferences,
+    pub notices: NoticePreferences,
     /// The organizations between whose accounts a conversation goes on without the person
     /// choosing (`docs/cross-account.md`); only the app's own windows change it.
     pub cross_account_consents: Vec<CrossAccountConsent>,
@@ -87,6 +88,7 @@ impl Default for Preferences {
             wallpaper: WallpaperPreferences::default(),
             phone_remote: false,
             voice: VoicePreferences::default(),
+            notices: NoticePreferences::default(),
             cross_account_consents: Vec::new(),
         }
     }
@@ -200,9 +202,11 @@ macro_rules! string_enum {
     };
 }
 
+mod notices;
 mod voice;
 mod wallpaper;
 
+pub use notices::NoticePreferences;
 pub use voice::{
     MAX_GLOSSARY_TERMS, VOICE_ANTHROPIC_BASE_URL, VOICE_ASR_ENDPOINT, VOICE_ASR_RESOURCE_ID,
     VOICE_ASR_RESOURCE_IDS, VOICE_MAC_MODIFIERS, VOICE_NAMED_KEYS, VOICE_OPENAI_BASE_URL,

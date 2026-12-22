@@ -1,10 +1,10 @@
 //! [繼續] (stage2.md, daemon 重新啟動): a tab that takes a session up again starts in a new host,
 //! and `chat.start` finds what the daemon kept of that session in the host it last ran in
 //! (`conversation.json`): its id chain, how it started, its queue and whether its end was seen.
-//! Only an ended host is looked at (only the daemon's runner keeps such a file), the newest that
-//! kept the session. Its queue moves to the new host once, images and all; the old host keeps
-//! no queue after. A rebuild (`chat/supervisor.rs`) starts the same way from what its own host
-//! kept.
+//! Only an ended host is looked at (only the daemon's runner keeps such a file), or the one whose
+//! conversation just ended and gives way, its bridge still ending: the newest that kept the
+//! session. Its queue moves to the new host once, images and all; the old host keeps no queue
+//! after. A rebuild (`chat/supervisor.rs`) starts the same way from what its own host kept.
 
 use std::sync::Arc;
 
@@ -23,17 +23,22 @@ pub(super) struct Kept {
 }
 
 impl ChatService {
-    /// The newest ended host of `instance` but `target` that kept the session `resume` names.
+    /// The newest host of `instance` but `target` that kept the session `resume` names: an ended
+    /// one, or `left`, whose runner was let go for this start.
     pub(super) async fn kept_for(
         &self,
         instance: cm_model::InstanceId,
         target: &str,
         resume: &ResumeChat,
+        left: Option<&str>,
     ) -> Option<Kept> {
         let accounts = |account| (self.surroundings.accounts)(account);
         let mut views = self.surroundings.hosts.list(Some(instance), accounts).await;
-        // A host back from a restart no longer says which engine ran it: what it kept does.
-        views.retain(|view| view.id != target && matches!(view.state, ChatHostState::Ended { .. }));
+        // Whatever ran a host, what it kept tells whose conversation it was.
+        views.retain(|view| {
+            let is_over = matches!(view.state, ChatHostState::Ended { .. });
+            view.id != target && (is_over || left == Some(view.id.as_str()))
+        });
         let session = resume.session.to_ascii_lowercase();
         let mut found: Option<Kept> = None;
         for view in views {

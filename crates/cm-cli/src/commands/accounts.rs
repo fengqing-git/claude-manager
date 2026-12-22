@@ -87,6 +87,7 @@ pub(crate) async fn create(
         color: parse_color(texts, settings.color.as_deref())?,
         timezone: settings.timezone.clone(),
         locale: settings.locale.clone(),
+        follow_proxy_region: None,
         resources: resources(texts, settings)?,
         // Pooling conversations breaks the isolation between accounts; never by default.
         share_sessions: false,
@@ -388,6 +389,8 @@ mod tests {
                 resources: Resources::DEFAULT,
                 hardware: HardwareProfile::default(),
                 proxy_location_override: None,
+                follow_proxy_region: Some(false),
+                is_timezone_settled: true,
                 share_sessions: false,
                 sync_host_sessions: false,
                 lan_access: false,

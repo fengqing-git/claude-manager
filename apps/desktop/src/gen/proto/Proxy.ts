@@ -13,6 +13,12 @@ export type Proxy = { id: ProxyId, name: ProxyName, host: Host, port: number, ha
  */
 protocol: ProxyProtocol, 
 /**
- * A short, secret-free description of the transport, such as "REALITY · TCP".
+ * A short, secret-free description of the transport, such as "REALITY · TCP". A SOCKS5
+ * server has one only when a front node was pasted with it.
  */
-detail: string | null, createdAt: string, updatedAt: string, };
+detail: string | null, 
+/**
+ * The saved proxy that connections to this one go through first. Never a hidden one, and
+ * a hidden proxy has none.
+ */
+frontId: ProxyId | null, createdAt: string, updatedAt: string, };

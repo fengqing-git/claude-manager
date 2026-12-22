@@ -1,9 +1,10 @@
 //! Pages for an account's Google Chrome in Linux that the person opens from this app
-//! (`browser.open`, `engine.openPage`, a link in Claude Desktop). The daemon shows a page in
-//! whichever app shows the account's Chrome, on another computer too, and another computer's
-//! daemon has its own computer's app open Chrome for it. So the account's Chrome opens here
-//! first; a page then goes to it. Chrome open in another app is the person's to move here
-//! (`elsewhere`): the page waits for their answer.
+//! (`browser.open`, `engine.openPage`, a link in Claude Desktop, or a web page among the files
+//! there, `browser.openFile`). The daemon shows a page in whichever app shows the account's
+//! Chrome, on another computer too, and another computer's daemon has its own computer's app
+//! open Chrome for it. So the account's Chrome opens here first; a page then goes to it. Chrome
+//! open in another app is the person's to move here (`elsewhere`): the page waits for their
+//! answer.
 
 use cm_model::{DesktopApp, InstanceId};
 use cm_proto::method::{self, Call, Method, SystemSnapshot};
@@ -17,9 +18,13 @@ use crate::link::DaemonLink;
 
 /// The request, when it is a page for an account's Chrome.
 pub(crate) fn page_method(method: &str) -> Option<&'static str> {
-    [method::BrowserOpen::NAME, method::EngineOpenPage::NAME]
-        .into_iter()
-        .find(|page| *page == method)
+    [
+        method::BrowserOpen::NAME,
+        method::BrowserOpenFile::NAME,
+        method::EngineOpenPage::NAME,
+    ]
+    .into_iter()
+    .find(|page| *page == method)
 }
 
 /// Sends the page request `method` on, once the account's Chrome is open here where it should
@@ -80,6 +85,10 @@ async fn page_of(link: &DaemonLink, method: &str, params: &Value) -> Option<Page
             instance: open.instance,
             has_address: open.url.is_some(),
         }),
+        Call::BrowserOpenFile(open) => Some(Page {
+            instance: open.instance,
+            has_address: true,
+        }),
         Call::EngineOpenPage(target) => {
             let snapshot = link.call_typed::<SystemSnapshot>(()).await.ok()?;
             let signing_in = snapshot
@@ -102,6 +111,7 @@ mod tests {
     #[test]
     fn knows_the_requests_that_open_a_page() {
         assert_eq!(page_method("browser.open"), Some("browser.open"));
+        assert_eq!(page_method("browser.openFile"), Some("browser.openFile"));
         assert_eq!(page_method("engine.openPage"), Some("engine.openPage"));
         assert_eq!(page_method("browser.close"), None);
         assert_eq!(page_method("desktop.open"), None);

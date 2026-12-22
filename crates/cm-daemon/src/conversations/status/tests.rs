@@ -143,6 +143,7 @@ async fn a_move_that_did_not_finish_is_told_while_sync_goes_on() {
     let directory = tempfile::tempdir().unwrap();
     let report = |failed, complete, error: Option<&str>| MigrationReport {
         failed,
+        diverged: 0,
         complete,
         error: error.map(str::to_owned),
     };

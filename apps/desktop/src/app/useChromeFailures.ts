@@ -10,7 +10,7 @@ import type { InstanceId, InstanceView } from '@/ipc/types';
 import { showToast, toastQueue } from '@/ui/Toast';
 
 /** An installation's notice stays until it ends, or the person closes it. */
-const INSTALL_NOTICE_MS = 2 * 60 * 60 * 1000;
+export const INSTALL_NOTICE_MS = 2 * 60 * 60 * 1000;
 
 /**
  * An account's Google Chrome has no line under the account: it is its own app in the Dock.

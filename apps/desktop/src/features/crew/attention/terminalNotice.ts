@@ -1,6 +1,6 @@
-// The `crew_terminal_waits` notice as a toast in the window: what only the person answers where
-// Claude Code shows it (a menu of its own, a permission, a plan) has held a task's conversation
-// for ten minutes, then for an hour. The shell notifies the system too.
+// The `crew_terminal_waits` notice as a toast in a linked window: what only the person answers
+// where Claude Code shows it (a menu of its own, a permission, a plan) has held a task's
+// conversation for ten minutes, then for an hour.
 import type { TFunction } from 'i18next';
 import type { Notice } from '@/ipc/types';
 import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';

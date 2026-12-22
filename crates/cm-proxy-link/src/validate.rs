@@ -7,15 +7,15 @@
 
 use std::net::IpAddr;
 
+use cm_model::ProxyCredentials;
 use serde_json::Value;
 
-use crate::error::{CONFIG_KEYS, known_name};
+use crate::error::{CONFIG_KEYS, ChainProblem, known_name};
 use crate::fragment::Object;
 use crate::stream::security;
 use crate::text::decode_base64;
-use crate::{ENTRY_TAG, LinkError, node};
+use crate::{ENTRY_TAG, LinkError, MAX_SERVERS, node};
 
-const MAX_OUTBOUNDS: usize = 8;
 const MAX_TAG_BYTES: usize = 64;
 const MAX_REMOTE_DNS: usize = 4;
 
@@ -104,8 +104,8 @@ pub(crate) fn validate_fragment(value: &Value) -> Result<Chain<'_>, LinkError> {
     if list.is_empty() {
         return Err(LinkError::Missing("outbound"));
     }
-    if list.len() > MAX_OUTBOUNDS {
-        return Err(LinkError::forbidden("too many outbounds"));
+    if list.len() > MAX_SERVERS {
+        return Err(LinkError::TooManyServers);
     }
     let outbounds = list
         .iter()
@@ -243,7 +243,7 @@ fn check_download(download: &Object) -> Result<(), LinkError> {
 }
 
 /// Whether `value` is one of `names`, in any letter case.
-fn is_one_of(value: &Value, names: &[&str]) -> bool {
+pub(crate) fn is_one_of(value: &Value, names: &[&str]) -> bool {
     value
         .as_str()
         .is_some_and(|value| names.iter().any(|name| name.eq_ignore_ascii_case(value)))
@@ -356,6 +356,52 @@ fn check_hysteria(outbound: &Object, settings: &Object) -> Result<(), LinkError>
     Ok(())
 }
 
+/// The account of a SOCKS5 server in Xray, which takes one server with at most one user. An
+/// account written where Xray does not look for it is refused: it would connect without one.
+pub(crate) fn check_socks(outbound: &Object) -> Result<Option<ProxyCredentials>, LinkError> {
+    const ACCOUNT_KEYS: &[&str] = &["users", "accounts", "user", "username", "pass", "password"];
+    let settings = node::settings(outbound).ok_or(LinkError::Missing("settings"))?;
+    let server = node::server_settings(outbound).ok_or(LinkError::Missing("server"))?;
+    let is_flat = settings.contains_key("address");
+    if (!is_flat && items(settings, "servers").len() != 1) || items(server, "users").len() > 1 {
+        return Err(LinkError::SocksServers);
+    }
+    let account = if is_flat {
+        // Xray connects without an account when the name is empty.
+        Some(server).filter(|server| {
+            ["user", "pass"]
+                .iter()
+                .any(|key| is_written(server.get(*key)))
+        })
+    } else {
+        items(server, "users").first().and_then(Value::as_object)
+    };
+    let credentials = account.map_or(Ok(None), node::credentials)?;
+    let has_account = [settings, server]
+        .into_iter()
+        .any(|place| ACCOUNT_KEYS.iter().any(|key| is_written(place.get(*key))));
+    if credentials.is_none() && has_account {
+        return Err(LinkError::Credentials);
+    }
+    Ok(credentials)
+}
+
+fn is_written(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Array(list)) => !list.is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn items<'a>(object: &'a Object, list: &str) -> &'a [Value] {
+    object
+        .get(list)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
 /// Keys and peers that Xray will accept; `remoteDNS` holds IP addresses only.
 fn check_wireguard(settings: &Object) -> Result<(), LinkError> {
     check_wireguard_key(settings, "secretKey")?;
@@ -418,7 +464,7 @@ fn chain<'a>(outbounds: &[&'a Object]) -> Result<Chain<'a>, LinkError> {
         .collect();
     for (index, current) in tags.iter().enumerate() {
         if tags[..index].contains(current) {
-            return Err(LinkError::forbidden("duplicate tag"));
+            return Err(LinkError::Chain(ChainProblem::SameTag));
         }
     }
     let mut index = tags
@@ -426,22 +472,25 @@ fn chain<'a>(outbounds: &[&'a Object]) -> Result<Chain<'a>, LinkError> {
         .position(|tag| *tag == ENTRY_TAG)
         .ok_or_else(|| LinkError::forbidden("no outbound tagged proxy"))?;
     if node::protocol(outbounds[index]) == "socks" {
-        // SOCKS5 is dialed natively, without Xray.
-        return Err(LinkError::forbidden("socks entry"));
+        // On its own SOCKS5 is dialed natively, without Xray.
+        if node::next_hop(outbounds[index])?.is_none() {
+            return Err(LinkError::forbidden("socks entry"));
+        }
+        check_socks(outbounds[index])?;
     }
     let mut visited = vec![index];
     while let Some(next) = node::next_hop(outbounds[index])? {
         index = tags
             .iter()
             .position(|tag| *tag == next)
-            .ok_or_else(|| LinkError::forbidden("hop outside the fragment"))?;
+            .ok_or(LinkError::Chain(ChainProblem::MissingFront))?;
         if visited.contains(&index) {
-            return Err(LinkError::forbidden("hop loop"));
+            return Err(LinkError::Chain(ChainProblem::Loop));
         }
         visited.push(index);
     }
     if visited.len() != outbounds.len() {
-        return Err(LinkError::forbidden("unused outbound"));
+        return Err(LinkError::Chain(ChainProblem::Unrelated));
     }
     Ok(Chain {
         outbounds: visited.into_iter().map(|index| outbounds[index]).collect(),

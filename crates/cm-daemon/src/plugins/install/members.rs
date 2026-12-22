@@ -18,7 +18,7 @@ pub(crate) type SignedIn = Option<Option<String>>;
 
 /// What a change of who is signed in does to the plugins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Turn {
+pub(crate) enum Turn {
     Nothing,
     Start,
     Stop,
@@ -28,14 +28,14 @@ pub(super) enum Turn {
 
 /// Whom plugins last ran for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Member {
+pub(crate) struct Member {
     signed_in: bool,
     /// Who, once the server named them.
     known: Option<String>,
 }
 
 impl Member {
-    pub(super) fn new(now: &SignedIn) -> Self {
+    pub(crate) fn new(now: &SignedIn) -> Self {
         Self {
             signed_in: now.is_some(),
             known: now.clone().flatten(),
@@ -44,7 +44,7 @@ impl Member {
 
     /// What `now` changes. Only someone named and different counts as someone else: the server
     /// naming whoever signed in changes nothing.
-    pub(super) fn turn(&mut self, now: SignedIn) -> Turn {
+    pub(crate) fn turn(&mut self, now: SignedIn) -> Turn {
         let Some(who) = now else {
             let was_signed_in = self.signed_in;
             *self = Self::new(&None);

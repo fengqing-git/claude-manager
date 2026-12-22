@@ -1,18 +1,34 @@
 //! How a run ends, and whether the goal moves on to another lead.
 
+use std::time::Duration;
+
 use cm_proto::{ChatHostEndedBy, CrewProblem, TeamHandoverCause};
 use jiff::Timestamp;
+use tokio::time::Instant;
 
+use super::super::MOUNT;
 use super::super::account;
 use super::super::code_mode::{self, Refused};
 use super::super::limits::{self, Trouble};
 use super::super::pending::{Anew, Handover};
 use super::super::pick::Lead;
-use super::{Follow, Next};
+use super::{Follow, LOOK_AGAIN, Next, SLOW_START};
 use crate::chat::handle::ClaudeStuck;
+use crate::chat::{Records, Sight, records_in, says_gone, sight};
+use crate::chat_host::MOUNT_WAIT;
 use crate::crew::engine::is_org_settings;
 use crate::daemon::Daemon;
 use crate::engines::standing::problem_of;
+
+/// How long a look for a goal's record may take: folders that do not answer cannot be mounted
+/// either.
+const ANSWER: Duration = Duration::from_secs(2);
+
+// A goal leaves its start before its Claude Code goes on with what its Linux has.
+const _: () = assert!(
+    SLOW_START.as_secs() + MOUNT.as_secs() + LOOK_AGAIN.as_secs() + ANSWER.as_secs()
+        < MOUNT_WAIT.as_secs()
+);
 
 impl Follow<'_> {
     /// What the next lead takes the goal on with. A switch planned ahead that anything else
@@ -66,6 +82,38 @@ impl Follow<'_> {
         }
     }
 
+    /// Its Claude Code is not started before its account's conversations are in place
+    /// (`chat_host::opening`). Once that takes long the goal waits for them, as one taken up
+    /// meanwhile does (`missing`), with no seat held: the same lead goes on when they are there.
+    pub(super) async fn leave_for_records(&mut self, daemon: &Daemon) -> Option<Next> {
+        let account = self.started.lead.account;
+        let timing = self.leads.timing();
+        let patience = match records_in(daemon, account) {
+            Records::Moving if self.started.is_resumed => timing.records,
+            Records::Apart if self.started.is_resumed => timing.mount,
+            _ => {
+                self.awaits_records = None;
+                return None;
+            }
+        };
+        let since = *self.awaits_records.get_or_insert_with(Instant::now);
+        if since.elapsed() < patience || !self.is_record_to_come(daemon).await {
+            return None;
+        }
+        tracing::info!(goal = self.slot.goal, instance = %account, "a goal waits for its lead's conversations, which are not in place yet");
+        self.carry_waiting().await;
+        self.end().await;
+        Some(Next::Again(self.started.handover.take()))
+    }
+
+    /// Whether its Claude Code would now go on without all of its conversation. One that only
+    /// its Linux may have is for Claude Code to look for.
+    async fn is_record_to_come(&self, daemon: &Daemon) -> bool {
+        let look = sight(daemon, self.started.lead.account, &self.chat.session);
+        let seen = tokio::time::timeout(ANSWER, look).await;
+        matches!(seen, Ok(Sight::NotYet) | Err(_))
+    }
+
     /// Whose limits and troubles its lead's are.
     fn key(&self) -> limits::Key {
         match self.daemon() {
@@ -116,7 +164,7 @@ impl Follow<'_> {
         self.end().await;
         let account = lead.account;
         match code_mode::refused(&self.slot, account, &lead.account_name, tried, words) {
-            Refused::Again => Some(Next::Again),
+            Refused::Again => Some(Next::Again(self.started.handover.take())),
             Refused::Over(words) => {
                 self.leads.book.refused(self.key(), words, Timestamp::now());
                 Some(Next::Switch(
@@ -171,14 +219,12 @@ impl Follow<'_> {
         let Some(daemon) = self.daemon() else {
             return Next::End;
         };
-        let last_words = self
-            .started
-            .live
-            .runner
-            .status()
-            .borrow()
-            .last_words
-            .clone();
+        let (last_words, is_cleared) = {
+            let status = self.started.live.runner.status();
+            let now = status.borrow();
+            (now.last_words.clone(), now.is_cleared)
+        };
+        self.follow_clear(is_cleared).await;
         if !self.went_live
             && !self.is_stopping(&daemon)
             && let Some(next) = self.refused(None, last_words.as_deref()).await
@@ -211,6 +257,9 @@ impl Follow<'_> {
             self.keep_note(&handover).await;
             return Next::Switch(handover);
         }
+        if !self.went_live && self.is_its_own_trouble(last_words.as_deref()).await {
+            return Next::Again(self.started.handover.take());
+        }
         if !self.went_live {
             // No conversation of the account gets going without them, nor does a task of its.
             if last_words.as_deref().is_some_and(is_org_settings) {
@@ -227,6 +276,23 @@ impl Follow<'_> {
             tracing::warn!(goal = self.slot.goal, instance = %account, "a goal's conversation ended during a turn; it waits on its lead");
         }
         Next::Idle
+    }
+
+    /// Whether the conversation itself kept its Claude Code from going on, not the lead's account,
+    /// which the project's other goals go on with: its record is gone (`missing` decides what
+    /// comes), or too large.
+    async fn is_its_own_trouble(&self, words: Option<&str>) -> bool {
+        if !self.started.is_resumed {
+            return false;
+        }
+        let (goal, session) = (&self.slot.goal, &self.chat.session);
+        if words.is_some_and(|words| says_gone(words, session)) {
+            tracing::warn!(goal, instance = %self.started.lead.account, "Claude Code found no record of a goal's conversation");
+            self.slot.found_no_record(session);
+            return true;
+        }
+        let account = self.started.lead.account;
+        self.leads.leave_too_large(goal, account, session).await
     }
 
     /// Whether its lead may still run it.

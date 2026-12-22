@@ -84,7 +84,7 @@ pub struct ProbeStatus {
     pub is_linked: bool,
     /// A 駕駛員's `claude` that could not get going by itself.
     pub is_stuck: bool,
-    /// What its terminal last showed, when a 駕駛員's `claude` ended before its `hello`.
+    /// What its terminal last showed, when its `claude` ended before its `hello`.
     pub last_words: Option<String>,
     /// Why its `claude` was refused or ended unanswered.
     pub refused: Option<cm_proto::ErrorCode>,

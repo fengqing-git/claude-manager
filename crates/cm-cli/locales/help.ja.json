@@ -118,6 +118,7 @@
   "cm.proxy": "プロキシサーバを管理",
   "cm.proxy.add": "プロキシサーバを追加。SOCKS5 は host:port で、それ以外は --link で共有リンクか Xray の outbound JSON を指定",
   "cm.proxy.add:address": "SOCKS5 サーバを host:port の形式で指定。例：proxy.example.com:1080、[2001:db8::1]:1080",
+  "cm.proxy.add:front": "先に経由するプロキシサーバ（名前または ID）",
   "cm.proxy.add:link": "共有リンク（vless://…、ss://… など）または Xray の outbound JSON。- を指定すると標準入力から読み込むか非表示で入力を求めるため、シェルの履歴に残らない",
   "cm.proxy.add:name": "プロキシサーバの名前",
   "cm.proxy.add:user": "SOCKS5 のユーザ名。パスワードは非表示で入力",

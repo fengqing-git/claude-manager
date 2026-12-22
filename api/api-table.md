@@ -4,8 +4,8 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 208 個。
-- 事件：開放 32 種，不開放 34 種。
+- 方法：開放 133 個，不開放 213 個。
+- 事件：開放 32 種，不開放 35 種。
 
 ## 開放的方法
 
@@ -293,6 +293,7 @@
 | `engine.refresh` | Reads the account's sign-ins now; `instance_not_running` unless it runs. |
 | `engine.signOut` | Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a conversation that runs with it is the person's to end. |
 | `engine.declineOffer` | Puts off what `engine.offer` asks. |
+| `browser.openFile` | The same for a file on this computer, for the app's own use: a regular file inside a folder the account sees, links followed. |
 | `proxy.create` | Saves a SOCKS5 proxy from its address, or any proxy from `link`, a share link or Xray outbound JSON; giving both is refused. |
 | `proxy.update` | Changes the fields given; a new `link` replaces the whole proxy. |
 | `proxy.testDraft` | Asks for the exit address through proxy settings that are not saved yet. |
@@ -386,6 +387,10 @@
 | `remote.noticeDismiss` | Drops a notice the person has seen; the phone stays as it is. |
 | `remote.phoneSignOut` | Has the server sign out the phone a notice names, removing it here first if it is paired; the notice stays while the server has not. |
 | `remote.phoneTerminalEnd` | Ends one phone's look at a chat host's terminal: its stream ends with `closedOnComputer`, and the phone may open it again. |
+| `deskNotice.list` | Everything the app's own notice window is to show now; `deskNotice.changed` carries what it shows next, always whole (`docs/daemon-chat/remote.md`). |
+| `deskNotice.dismiss` | Takes cards off the window. |
+| `deskNotice.setQuiet` | No cards for an hour or until the morning, or cards again; `prefs.changed` follows. |
+| `deskNotice.setSight` | What a window of the app shows while it is in front: nothing of it gets a card. |
 | `voice.start` | Starts recognizing one recording: the daemon connects to the speech service at once. |
 | `voice.audio` | One chunk of the recording, in `seq` order; the session's failure once it failed. |
 | `voice.finish` | Ends the recording, waits for the final transcript and polishes it with the style. |
@@ -475,6 +480,7 @@
 - `plugin.notified`
 - `plugin.grantsChanged`
 - `plugin.devChanged`
+- `deskNotice.changed`
 - `voice.partial`
 - `voice.polishing`
 - `daemon.stopping`

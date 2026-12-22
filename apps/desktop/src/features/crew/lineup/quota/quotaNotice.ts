@@ -1,4 +1,4 @@
-// The `crew_quota_nearly_full` notice as a toast in the window; the shell notifies the system too.
+// The `crew_quota_nearly_full` notice as a toast in a linked window.
 import type { TFunction } from 'i18next';
 import type { Notice } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';

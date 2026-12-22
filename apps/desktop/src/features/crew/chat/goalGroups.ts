@@ -1,5 +1,6 @@
 // The goals column in three groups (進行中, 等待中, 已完成) and the parts of each goal's strip.
-import type { CrewGoal, CrewTask } from '@/ipc/types';
+import type { CrewGoal, CrewGoalWaitReason, CrewTask } from '@/ipc/types';
+import { isSetAside } from '../model/landing';
 
 export type GoalGroup = 'running' | 'waiting' | 'done';
 
@@ -53,16 +54,49 @@ export function taskParts(goal: CrewGoal, yours: number): Readonly<Record<Part, 
   };
 }
 
-/** `isHandedIn`: the project hands finished work in to its own queue, so no goal of it lands. */
-export function groupOf(goal: CrewGoal, isHandedIn: boolean): GoalGroup {
-  if (goal.state === 'waiting' || goal.menuSince !== undefined) return 'waiting';
-  const isIdle = goal.state === 'idle' || goal.chat === undefined;
+/**
+ * Its work is where it goes and nothing of it is left, whether its lead's program has ended yet or
+ * not. `isHandedIn`: the project hands finished work in to its own queue, so no goal of it lands.
+ */
+export function isDelivered(goal: CrewGoal, isHandedIn: boolean): boolean {
   // Anything under way, and anything that waits for someone, a task or not.
   const { needsYou, working, waiting, forLead, closed } = goal.counts;
   const isClear = needsYou + working + waiting + forLead === 0;
   // Where nothing lands, the last task closing is the end of it.
-  const isDelivered = isHandedIn ? closed > 0 : goal.landing?.state === 'landed';
-  return isIdle && isClear && isDelivered ? 'done' : 'running';
+  return isClear && (isHandedIn ? closed > 0 : goal.landing?.state === 'landed');
+}
+
+export function groupOf(goal: CrewGoal, isHandedIn: boolean): GoalGroup {
+  if (goal.state === 'waiting' || goal.menuSince !== undefined) return 'waiting';
+  const isIdle = goal.state === 'idle' || goal.chat === undefined;
+  return isIdle && isDelivered(goal, isHandedIn) ? 'done' : 'running';
+}
+
+/** Waits for 駕駛員 that no time and no other goal ends, as the phone counts them (`view/goal.rs`). */
+const NEEDS_YOU: ReadonlySet<CrewGoalWaitReason> = new Set([
+  'no_lead',
+  'signed_out',
+  'needs_authorization',
+  'held',
+  'folder_not_shared',
+  'claude_not_ready',
+  'unavailable',
+]);
+
+function leadNeedsYou({ state, waiting }: CrewGoal): boolean {
+  if (state !== 'waiting' || !waiting) return false;
+  return waiting.wider !== undefined || NEEDS_YOU.has(waiting.reason);
+}
+
+/** Only the person moves it on: 駕駛員 cannot start, or what its line says in amber (`useGoalWords`). */
+export function asksYou(goal: CrewGoal): boolean {
+  return (
+    leadNeedsYou(goal) ||
+    goal.menuSince !== undefined ||
+    goal.counts.needsYou > 0 ||
+    (goal.landing?.state === 'blocked' && !isSetAside(goal.landing)) ||
+    goal.newsWaits === true
+  );
 }
 
 export function groupGoals(

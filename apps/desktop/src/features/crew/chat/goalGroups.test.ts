@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CrewCounts, CrewGoal, CrewTask } from '@/ipc/types';
-import { groupOf, taskParts, yourTasksByGoal } from './goalGroups';
+import { asksYou, groupOf, taskParts, yourTasksByGoal } from './goalGroups';
 
 const task = (goal: string, state: CrewTask['state'], next: CrewTask['next']) =>
   ({ goal, state, next }) as CrewTask;
@@ -71,5 +71,34 @@ describe('how a goal’s tasks stand', () => {
     // Not while one is still open, nor before it had any.
     expect(groupOf(goal({ closed: 2, forLead: 1 }), true)).toBe('running');
     expect(groupOf(goal({}), true)).toBe('running');
+  });
+
+  it('asks for the person where only they move it on, not where it waits by itself', () => {
+    const goal = (patch: Partial<CrewGoal>) =>
+      ({ state: 'running', counts: counts({}), ...patch }) as CrewGoal;
+    const blocked = { state: 'blocked', into: 'main', ahead: 3, problem: 'dirty' } as const;
+    const asking: Partial<CrewGoal>[] = [
+      { counts: counts({ needsYou: 1 }) },
+      { menuSince: '2026-12-01T08:00:00Z' },
+      { landing: blocked },
+      { newsWaits: true },
+      { state: 'waiting', waiting: { reason: 'claude_not_ready' } },
+      { state: 'waiting', waiting: { reason: 'signed_out' } },
+      // It would go on by itself, but another lead could take it now with a wider folder.
+      { state: 'waiting', waiting: { reason: 'resting', wider: {} as never } },
+    ];
+    expect(asking.filter((patch) => !asksYou(goal(patch)))).toEqual([]);
+    const quiet: Partial<CrewGoal>[] = [
+      { counts: counts({ working: 2, waiting: 3, forLead: 1 }) },
+      { state: 'waiting' },
+      { state: 'waiting', waiting: { reason: 'resting' } },
+      { state: 'waiting', waiting: { reason: 'seats_full' } },
+      // What it waited for before it went on.
+      { state: 'running', waiting: { reason: 'claude_not_ready' } },
+      { landing: { ...blocked, state: 'open' } },
+      // Set aside by the person: nothing asks about it.
+      { landing: { ...blocked, dismissed: { problem: 'dirty' } as never } },
+    ];
+    expect(quiet.filter((patch) => asksYou(goal(patch)))).toEqual([]);
   });
 });

@@ -53,6 +53,9 @@ pub enum Capability {
     /// Never asked for in a hello: the computer gives it to a phone whose remote session was
     /// given the feature `crew3`.
     Crew3,
+    /// `chat.start` looks whether a Claude Desktop has the conversation it takes up open, and
+    /// takes `resume.takeOver`.
+    TakeOver,
     #[serde(other)]
     Unknown,
 }
@@ -76,6 +79,7 @@ impl Capability {
         Capability::DesktopControls,
         Capability::SkipQuestions,
         Capability::Retry,
+        Capability::TakeOver,
     ];
     /// What a phone may declare in its hello on top of [`Capability::V1`], and be given when
     /// the daemon serves it. Never `terminal`, `tasks` or `desktopControls`: with `terminal` a
@@ -213,6 +217,7 @@ mod tests {
             Capability::Terminal,
             Capability::Tasks,
             Capability::DesktopControls,
+            Capability::TakeOver,
         ] {
             assert!(!Capability::PHONE.contains(&withheld));
             assert!(!Capability::V1.contains(&withheld));

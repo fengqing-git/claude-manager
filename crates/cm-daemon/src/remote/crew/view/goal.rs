@@ -1,7 +1,7 @@
 use cm_chat_proto::ChatRef;
 use cm_proto::{
-    CrewGoalState, CrewGoalWaitReason, CrewLandingProblem, CrewLandingState, CrewRuleState,
-    TeamMemberRef,
+    CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewLandingProblem, CrewLandingState,
+    CrewRuleState, TeamMemberRef,
 };
 use cm_remote::api as phone;
 use cm_remote::api::limits::{CREW_LINE_BYTES, MAX_CREW_ASKS};
@@ -216,6 +216,8 @@ pub(crate) fn need_of(goal: &cm_proto::CrewGoal) -> Option<phone::CrewGoalNeed> 
         let need = match waiting.reason {
             Reason::NeedsAuthorization => Some(Need::Authorize),
             _ if waiting.wider.is_some() => Some(Need::Folder),
+            // It goes on by itself once they are in its Linux.
+            _ if waiting.why == Some(CrewGoalWaitWhy::RecordsNotMounted) => None,
             Reason::NoLead
             | Reason::SignedOut
             | Reason::Held

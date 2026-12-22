@@ -24,7 +24,13 @@
     },
     "columns": {
       "goals": "調整目標欄寬度",
-      "panel": "調整右欄寬度"
+      "panel": "調整右欄寬度",
+      "hide": "隱藏",
+      "hint": "拖曳調整寬度，拖到最窄會隱藏；雙擊還原",
+      "keys": "← 或 → 調整寬度，加按 ⇧ 一次調整更多；Home、End 到最窄、最寬；Return 隱藏這一欄。",
+      "windows": {
+        "keys": "← 或 → 調整寬度，加按 Shift 一次調整更多；Home、End 到最窄、最寬；Enter 隱藏這一欄。"
+      }
     },
     "when": {
       "now": "剛剛",
@@ -77,6 +83,13 @@
     "goals": {
       "label": "目標",
       "show": "目標",
+      "showList": "顯示目標列表",
+      "hideList": "隱藏目標列表",
+      "others": {
+        "waiting": "有別的目標在等你",
+        "unseen": "有別的目標已完成，還沒看"
+      },
+      "unseen": "還沒看",
       "new": "新目標",
       "count": "{count, plural, other {# 個目標}}",
       "loading": "正在讀取目標",
@@ -126,7 +139,9 @@
         "gone": "{name}已經不在了。",
         "wider_folder": "專案在更大的共用資料夾裡面，要你同意才給。",
         "not_the_projects": "這個資料夾已經不是專案的，所以沒有給駕駛員。把它加回專案，或共用給{name}。",
-        "not_shared": "這個資料夾已經不在共用資料夾裡。"
+        "not_shared": "這個資料夾已經不在共用資料夾裡。",
+        "records_not_mounted": "{name}的對話資料夾還沒連上，連上就自動接著做。",
+        "record_not_found": "Claude Code 找不到這段對話的紀錄。可以再試一次，或開新對話接手。"
       },
       "paused": "全部暫停中",
       "pausedByPlugin": "插件「{name}」暫停了全部工作",
@@ -195,7 +210,8 @@
       },
       "anew": {
         "record_too_large": "對話紀錄變大了，{to} 開了新對話接手 · {time}",
-        "started_anew": "按你的要求，{to} 開了新對話接手 · {time}"
+        "started_anew": "按你的要求，{to} 開了新對話接手 · {time}",
+        "record_missing": "之前的對話紀錄不在了，{to} 開了新對話接手 · {time}"
       },
       "ahead": {
         "title": "「{title}」改由 {to} 擔任駕駛員",
@@ -216,7 +232,8 @@
       "afterTurn": "正在回答的話，這一輪結束後才換。",
       "whenTaken": "現在還沒有駕駛員能接手，等有駕駛員能接手時才開始新對話。",
       "switched": "「{title}」開了新對話接手",
-      "switchedBody": "舊對話的紀錄變大了，駕駛員改在新對話接著做；舊對話還保留著。"
+      "switchedBody": "舊對話的紀錄變大了，駕駛員改在新對話接著做；舊對話還保留著。",
+      "missingBody": "之前的對話紀錄不在了，駕駛員帶著目標和未辦事項，在新對話接著做。"
     },
     "record": {
       "large": "對話紀錄已有 {size}：駕駛員寫好交接筆記後，會自動開新對話接手",
@@ -235,6 +252,7 @@
       "record_too_large": "對話紀錄太大",
       "started_anew": "開了新對話",
       "nearly_full": "額度快用完",
+      "record_missing": "對話紀錄不在了",
       "other": "交給下一位"
     },
     "terminal": {
@@ -366,6 +384,9 @@
     "rail": {
       "title": "任務",
       "show": "任務",
+      "showList": "顯示任務列表",
+      "showListWithCount": "{count, plural, other {顯示任務列表，# 個等你}}",
+      "hideList": "隱藏任務列表",
       "showWithCount": "{count, plural, other {任務，# 個等你}}",
       "count": "{count, plural, other {# 個任務}}",
       "loading": "正在讀取任務",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { modelRows } from '@/features/claudeChat/modelCatalog';
-import type { AgentOptions, HostAgent } from '@/ipc/types';
+import type { AgentCli, AgentOptions, HostAgent } from '@/ipc/types';
 import { choicesOf, effortsFor, keepsTier, modelName, patchForModel, tiersFor } from './choices';
 
 const codex: HostAgent = {
@@ -118,5 +118,67 @@ describe('what a card may choose', () => {
     expect(keepsTier(choices, 'gpt-5.5', 'ultrafast')).toBe(false);
     expect(keepsTier(choices, 'mini', 'default')).toBe(false);
     expect(keepsTier(choices, 'mini', undefined)).toBe(true);
+  });
+});
+
+describe('what a card done by an agent CLI from the catalog may choose', () => {
+  const agent = (cli: Partial<AgentCli>, model?: string): HostAgent => ({
+    ...codex,
+    kind: 'cli',
+    cli: { id: 'example', name: 'Example', ...cli },
+    model,
+  });
+  const choose = (what: HostAgent, data?: AgentOptions) =>
+    choicesOf({ agent: 'a1' }, what, { ...(data ? { data } : {}), isPending: !data });
+  const levels = ['low', 'high', 'max'];
+  const own = { takesModel: true, listsModels: true, efforts: levels, effortNeedsModel: true };
+  const listed: AgentOptions = {
+    models: [
+      { id: 'anthropic/claude-opus-5-6', label: 'Opus', efforts: ['low', 'max'], isDefault: false },
+      { id: 'local/tiny', label: 'local/tiny', efforts: [], isDefault: false },
+    ],
+  };
+
+  it('is any model by its exact name, whether it lists some or none', () => {
+    const typed = choose(agent({ takesModel: true }));
+    expect(typed).toMatchObject({ models: [], takesAnyModel: true, state: 'ready' });
+    expect(modelName(typed, 'z-ai/claude-opus-5-6')).toBe('z-ai/claude-opus-5-6');
+    const choices = choose(agent(own), listed);
+    expect(modelName(choices, 'anthropic/claude-opus-5-6')).toBe('Opus');
+    expect(modelName(choices, 'claude-opus-5-6')).toBe('claude-opus-5-6');
+    expect(choose(agent(own)).state).toBe('loading');
+    expect(choose(agent({}))).toMatchObject({ takesAnyModel: false, state: 'ready' });
+  });
+
+  it('is an effort the list says the model takes, or else any the CLI does', () => {
+    const typed = choose(agent({ takesModel: true, efforts: levels }));
+    expect(effortsFor(typed, undefined)).toEqual(levels);
+    expect(effortsFor(typed, 'typed')).toEqual(levels);
+    const choices = choose(agent(own), listed);
+    expect(effortsFor(choices, 'anthropic/claude-opus-5-6')).toEqual(['low', 'max']);
+    expect(effortsFor(choices, 'local/tiny')).toEqual([]);
+    expect(effortsFor(choices, 'typed')).toEqual(levels);
+    expect(effortsFor(choices, undefined)).toEqual([]);
+    expect(choices.needsModel).toBe(true);
+    // Set on the agent itself, it is the model of a card that names none.
+    const set = choose(agent(own, 'anthropic/claude-opus-5-6'), listed);
+    expect(effortsFor(set, undefined)).toEqual(['low', 'max']);
+    expect(set.needsModel).toBe(false);
+  });
+
+  it('is an effort only beside a model where the CLI takes the two together', () => {
+    const together = { takesModel: true, efforts: ['off', 'max'], effortNeedsModel: true };
+    const choices = choose(agent(together));
+    expect(effortsFor(choices, undefined)).toEqual([]);
+    expect(effortsFor(choices, 'deepseek-v4-pro')).toEqual(['off', 'max']);
+    expect(patchForModel(choices, { effort: 'max' }, 'other')).toEqual({ model: 'other' });
+    expect(patchForModel(choices, { effort: 'max' }, undefined)).toEqual({
+      model: undefined,
+      effort: undefined,
+    });
+    expect(effortsFor(choose(agent(together, 'deepseek-v4-pro')), undefined)).toEqual([
+      'off',
+      'max',
+    ]);
   });
 });

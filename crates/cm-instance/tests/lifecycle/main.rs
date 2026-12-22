@@ -7,6 +7,7 @@
 mod boot;
 mod builds;
 mod claude_version;
+mod conversation_view;
 mod conversations;
 mod desktop_stop;
 mod desktop_update;

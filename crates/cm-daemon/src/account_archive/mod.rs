@@ -23,12 +23,18 @@ mod desktop_keyring_tests;
 mod error;
 mod files;
 mod format;
+#[cfg(test)]
+mod front_node_tests;
+#[cfg(test)]
+mod front_proxy_tests;
 mod pipeline;
 mod progress;
 #[cfg(test)]
 mod project_references_tests;
 #[cfg(test)]
 mod proxy_archive_tests;
+#[cfg(test)]
+mod region_archive_tests;
 #[cfg(all(test, target_os = "macos"))]
 mod speed_tests;
 #[cfg(test)]
@@ -188,11 +194,7 @@ async fn create_stopped(
     let _update = update.lock().await;
     let id = params.instance_id;
     let secrets = Arc::clone(&daemon.secrets);
-    let mut manifest = daemon
-        .store
-        .call(move |store| Ok(configuration::collect(store, secrets.as_ref(), id)))
-        .await?
-        .map_err(ApiError::from)?;
+    let mut manifest = configuration::export(&daemon.store, secrets, id).await?;
     let root = daemon.paths.instance_dir(id);
     let mut manifest = {
         let root = root.clone();
@@ -555,6 +557,7 @@ async fn import_with(
             daemon.auth.copies().watch(instance.id, email);
         }
         if let Some(proxy) = applied.proxy {
+            daemon.regions.way_changed([&proxy.id]);
             daemon.events.publish(Event::ProxyChanged(proxy));
         }
         daemon.instances.spawn(instance.clone());

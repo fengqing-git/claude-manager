@@ -55,6 +55,18 @@ impl Actor {
                     self.publish_status();
                 }
             }
+            RuntimeUpdate::Conversations => {
+                // Whoever follows the status looks at the account's conversations again.
+                if self.state() == InstanceState::Running {
+                    let progress = self.account.as_ref().and_then(Account::conversation_move);
+                    tracing::debug!(
+                        instance = %self.instance.id,
+                        ?progress,
+                        "the conversation view changed"
+                    );
+                    self.publish_status();
+                }
+            }
             RuntimeUpdate::Engines(engines) => {
                 self.context
                     .auth
@@ -276,6 +288,8 @@ mod tests {
             },
             resources: Resources::DEFAULT,
             proxy_location_override: None,
+            follow_proxy_region: Some(false),
+            is_timezone_settled: true,
             hardware: cm_model::HardwareProfile::default(),
             share_sessions: true,
             sync_host_sessions: false,
@@ -299,6 +313,7 @@ mod tests {
             stop_timeout: Duration::from_secs(15),
             lifecycle: tokio::sync::RwLock::default(),
             desktop: Default::default(),
+            regions: crate::region::Regions::new(Default::default()),
         });
         let mut status = InstanceStatus::stopped(Timestamp::now());
         status.state = InstanceState::Running;

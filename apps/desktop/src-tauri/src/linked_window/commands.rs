@@ -221,7 +221,6 @@ mod tests {
         "desktop_picker_make_folder",
         "desktop_picker_browse",
         // Plugins are the other computer's own affair.
-        "plugin_notice",
         "plugin_frame_url",
         "plugin_window_open",
         "plugin_window_feed",
@@ -230,8 +229,14 @@ mod tests {
         "plugin_window_drag",
         "plugin_window_close",
         "plugin_window_end_grant",
-        // So is who operates it.
+        // So is who operates it, and what it has to tell the person there.
         "desktop_end_grant",
+        "notice_window_feed",
+        "notice_window_layout",
+        "notice_window_keyboard",
+        "notice_window_open",
+        "notice_window_call",
+        "notice_open_take",
         // What is dictated would be typed into whatever is in front here, as the other daemon
         // words it.
         "voice_toggle",

@@ -9,9 +9,13 @@
         "titleNoName": "請在 Chrome 登入",
         "hint": "登入完成後，原本的 Claude Code 會自己接著進行。",
         "reopen": "在 Chrome 重新開啟",
-        "manualHint": "沙箱裡的 Chrome 還沒準備好。可以用任何瀏覽器開啟這個連結，再把頁面顯示的驗證碼貼回原本那個 Claude 對話的終端機。",
-        "copy": "拷貝登入連結",
-        "copied": "已拷貝登入連結"
+        "manualHint": "登入後，把頁面顯示的驗證碼貼回原本那個 Claude 對話的終端機。",
+        "preparing": "正在準備 {name} 的 Chrome…",
+        "preparingHint": "第一次使用要先下載，可能要幾分鐘。好了會自動開啟登入頁。",
+        "failed": "{name} 的登入頁還打不開",
+        "retry": "再試一次",
+        "ended": "{name} 的登入頁沒有開啟",
+        "endedHint": "原本那次登入已經結束。要登入的話，請在 Claude Code 再輸入一次 /login。"
       },
       "installing": "正在為 {name} 安裝 Chrome…",
       "installingHint": "下載完成後就會開啟。",

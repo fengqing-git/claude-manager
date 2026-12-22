@@ -136,6 +136,13 @@ impl Owned {
         let _ = tokio::task::spawn_blocking(move || keep(&folder, &goal, &kept)).await;
     }
 
+    /// The conversations `goal` ran besides `session`, the latest first.
+    pub(super) fn before(&self, goal: &str, session: &str) -> Vec<String> {
+        let owned = self.lock();
+        let sessions = owned.get(goal).into_iter().flatten().rev();
+        sessions.filter(|own| *own != session).cloned().collect()
+    }
+
     /// `goal` goes: its conversations show again.
     pub(super) fn forget(&self, daemon: &Daemon, goal: &str) {
         let mut owned = self.lock();

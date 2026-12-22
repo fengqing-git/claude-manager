@@ -130,6 +130,12 @@ async fn check_proxy(
     }
 }
 
+/// Whether anything comes back through the account's proxy, by the question that every start
+/// asks through it.
+pub(super) async fn is_proxy_up(account: &RealAccount, instance: &Instance) -> bool {
+    account.load_proxy(instance).await.is_ok() && account.runtime.net().probe().await.is_ok()
+}
+
 async fn until_cancelled<T>(
     cancel: &CancellationToken,
     work: impl Future<Output = T>,

@@ -1,5 +1,6 @@
 // What a card's editor may offer for its model, effort and speed. An account takes what its Claude
-// Code offers, or any other model by its id; an agent takes what it said it offers, and one that
+// Code offers, or any other model by its id; so does an agent CLI from the catalog that takes a
+// model, whether or not it lists any. Another agent takes what it said it offers, and one that
 // offers nothing, cannot be asked, or is gone gets none.
 import {
   type ModelChoice as ModelRow,
@@ -8,7 +9,15 @@ import {
   offeredEfforts,
   rowOf,
 } from '@/features/claudeChat/modelCatalog';
-import type { AgentOptions, AgentTier, CrewMember, HostAgent, TeamMemberRef } from '@/ipc/types';
+import type {
+  AgentCli,
+  AgentModel,
+  AgentOptions,
+  AgentTier,
+  CrewMember,
+  HostAgent,
+  TeamMemberRef,
+} from '@/ipc/types';
 import type { MemberPatch } from '../edits/memberPatch';
 import { STANDARD_TIER } from './tiers';
 
@@ -28,6 +37,10 @@ export interface Choices {
   usualEfforts: readonly string[];
   /** Whether a model the list does not have may be given by its id. */
   takesAnyModel: boolean;
+  /** An id is the CLI's own word: it goes by itself, not by the Claude model it may name. */
+  isById: boolean;
+  /** An effort is taken only with a model, and who does it has none of its own. */
+  needsModel: boolean;
   state: 'ready' | 'loading' | 'unreadable';
 }
 
@@ -44,6 +57,8 @@ const NONE: Choices = {
   fallback: null,
   usualEfforts: [],
   takesAnyModel: false,
+  isById: false,
+  needsModel: false,
   state: 'ready',
 };
 const UNKNOWN: AccountModels = { rows: NO_ROWS, isPending: false };
@@ -56,28 +71,71 @@ function accountChoices({ rows, defaultModel, isPending }: AccountModels): Choic
     fallback: rowOf(defaultModel, models) ?? null,
     usualEfforts,
     takesAnyModel: true,
+    isById: false,
+    needsModel: false,
     state: isPending ? 'loading' : 'ready',
+  };
+}
+
+interface Options {
+  data?: AgentOptions;
+  isPending: boolean;
+}
+
+interface Listed {
+  state: Choices['state'];
+  /** None unless `ready`. */
+  models: readonly AgentModel[];
+}
+
+const NO_LIST: Listed = { state: 'ready', models: [] };
+
+function listedBy({ data, isPending }: Options): Listed {
+  if (!data) return { state: isPending ? 'loading' : 'unreadable', models: [] };
+  return data.problem
+    ? { state: 'unreadable', models: [] }
+    : { state: 'ready', models: data.models };
+}
+
+const choiceOf = ({ id, label, efforts }: AgentModel): ModelChoice => ({
+  value: id,
+  name: label,
+  efforts,
+  tiers: [],
+});
+
+/** The catalog says what it takes at once; only its list, where it has one, is waited for. */
+function cliChoices(agent: HostAgent, cli: AgentCli, options: Options): Choices {
+  const { state, models } = cli.listsModels ? listedBy(options) : NO_LIST;
+  const rows = models.map(choiceOf);
+  const inUse = agent.model ?? models.find((model) => model.isDefault)?.id;
+  return {
+    models: rows,
+    fallback: rows.find((row) => row.value === inUse) ?? null,
+    usualEfforts: cli.efforts ?? [],
+    takesAnyModel: cli.takesModel ?? false,
+    isById: true,
+    needsModel: cli.effortNeedsModel === true && agent.model === undefined,
+    state,
   };
 }
 
 export function choicesOf(
   worker: TeamMemberRef,
   agent: HostAgent | undefined,
-  options: { data?: AgentOptions; isPending: boolean },
+  options: Options,
   account: AccountModels = UNKNOWN,
 ): Choices {
   if ('account' in worker) return accountChoices(account);
   if (!agent) return NONE;
-  const { data } = options;
-  if (!data) return { ...NONE, state: options.isPending ? 'loading' : 'unreadable' };
-  if (data.problem) return { ...NONE, state: 'unreadable' };
-  const models = data.models.map((model) => ({
-    value: model.id,
-    name: model.label,
-    efforts: model.efforts,
+  if (agent.kind === 'cli' && agent.cli) return cliChoices(agent, agent.cli, options);
+  const { state, models: listed } = listedBy(options);
+  if (state !== 'ready') return { ...NONE, state };
+  const models = listed.map((model) => ({
+    ...choiceOf(model),
     tiers: agent.kind === 'codex' ? (model.tiers ?? []) : [],
   }));
-  const isDefault = data.models.findIndex((model) => model.isDefault);
+  const isDefault = listed.findIndex((model) => model.isDefault);
   const fallback = models.find((model) => model.value === agent.model) ?? models[isDefault] ?? null;
   return {
     ...NONE,
@@ -87,13 +145,18 @@ export function choicesOf(
   };
 }
 
+function rowFor({ models, isById }: Choices, model: string): ModelChoice | undefined {
+  return isById ? models.find((row) => row.value === model) : rowOf(model, models);
+}
+
 /** The model in use once `model` (or the default) is chosen, when it is known. */
 function inUse(choices: Choices, model: string | undefined): ModelChoice | undefined {
-  return (model === undefined ? choices.fallback : rowOf(model, choices.models)) ?? undefined;
+  return (model === undefined ? choices.fallback : rowFor(choices, model)) ?? undefined;
 }
 
 /** The efforts on offer once `model` (or the default) is the model in use. */
 export function effortsFor(choices: Choices, model: string | undefined): readonly string[] {
+  if (model === undefined && choices.needsModel) return [];
   return inUse(choices, model)?.efforts ?? choices.usualEfforts;
 }
 
@@ -128,5 +191,6 @@ export function patchForModel(
 }
 
 export function modelName(choices: Choices, model: string): string {
+  if (choices.isById) return rowFor(choices, model)?.name ?? model;
   return modelLabel(model, choices.models);
 }

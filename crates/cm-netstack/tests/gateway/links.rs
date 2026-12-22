@@ -1,14 +1,15 @@
 //! The datagram transport used for VM NICs, over a real socket pair.
 
-use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixDatagram;
-
 use cm_netstack::{FrameLink, LinkSpec, NetConfig, NetStack};
 
 use crate::harness::*;
 
+#[cfg(unix)]
 #[tokio::test]
 async fn tcp_works_over_a_datagram_socket_pair() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
+
     let socks = MockSocks::start(None).await;
     let stack = NetStack::new(NetConfig::new(socks.config()));
     let (ours, theirs) = UnixDatagram::pair().expect("socket pair");

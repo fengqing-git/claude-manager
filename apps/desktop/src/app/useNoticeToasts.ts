@@ -10,6 +10,7 @@ import { dueNoticeToast } from '@/features/crew/rail/inbox/dueNotice';
 import { useErrorActionResolver } from '@/features/errors/useErrorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { guardNoticeText } from '@/features/folders/guardText';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { useDaemon, useDaemonEvents, useHost } from '@/ipc/DaemonProvider';
@@ -20,7 +21,10 @@ import { isWindows } from '@/lib/platform';
 import { useFormat } from '@/lib/useFormat';
 import { showToast } from '@/ui/Toast';
 
-/** Turns daemon notices that aren't tied to a view into toasts. */
+/**
+ * Turns daemon notices that aren't tied to a view into toasts. 協作's are the notice window's,
+ * which tells of this computer only: a linked window says those of the computer it shows.
+ */
 export function useNoticeToasts(): void {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -30,6 +34,7 @@ export function useNoticeToasts(): void {
   const showError = useErrorToast();
   const resolve = useErrorActionResolver();
   const { locale } = useFormat();
+  const isLinked = useLinkedWindow() !== null;
   const switched = useRef(new Set<string>());
   useDaemonEvents((event) => {
     if (event.event === 'crew.goal') {
@@ -71,30 +76,32 @@ export function useNoticeToasts(): void {
     }
     if (event.event !== 'notice') return;
     const notice = event.data;
-    // About a crew worker, which may be an agent: no account view goes with it.
-    const quota = quotaNoticeToast(notice, t, Date.now(), locale);
-    if (quota) {
-      showToast(quota, { timeout: 10_000 });
-      return;
-    }
-    const due = dueNoticeToast(notice, t, (project, goal) => {
-      void navigate({ to: '/team', search: { project, tab: 'chat', goal } });
-    });
-    if (due) {
-      showToast(due, { timeout: 10_000 });
-      return;
-    }
-    const held = terminalNoticeToast(notice, t, (search) => {
-      void navigate({ to: '/team', search });
-    });
-    if (held) {
-      showToast(held, { timeout: 15_000 });
-      return;
-    }
-    const lead = leadNoticeToast(notice, t, Date.now(), locale);
-    if (lead) {
-      showToast(lead, { timeout: 15_000 });
-      return;
+    if (isLinked) {
+      // About a crew worker, which may be an agent: no account view goes with it.
+      const quota = quotaNoticeToast(notice, t, Date.now(), locale);
+      if (quota) {
+        showToast(quota, { timeout: 10_000 });
+        return;
+      }
+      const due = dueNoticeToast(notice, t, (project, goal) => {
+        void navigate({ to: '/team', search: { project, tab: 'chat', goal } });
+      });
+      if (due) {
+        showToast(due, { timeout: 10_000 });
+        return;
+      }
+      const held = terminalNoticeToast(notice, t, (search) => {
+        void navigate({ to: '/team', search });
+      });
+      if (held) {
+        showToast(held, { timeout: 15_000 });
+        return;
+      }
+      const lead = leadNoticeToast(notice, t, Date.now(), locale);
+      if (lead) {
+        showToast(lead, { timeout: 15_000 });
+        return;
+      }
     }
     const instances = queryClient.getQueryData<InstanceView[]>(queryKeys.instances);
     const view = instances?.find((candidate) => candidate.instance.id === notice.instance);

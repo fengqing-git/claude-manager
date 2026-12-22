@@ -2,7 +2,12 @@
 import type { ApiError } from "./ApiError";
 import type { LoginRequestId } from "./LoginRequestId";
 
-export type EngineAuthorizationState = { "kind": "starting" } | { "kind": "waiting", 
+export type EngineAuthorizationState = { "kind": "starting", 
+/**
+ * Linux has no browser: it is installed before Claude Code starts, so that the page
+ * can open.
+ */
+isPreparingBrowser?: boolean, } | { "kind": "waiting", 
 /**
  * The `login.requested` it is.
  */

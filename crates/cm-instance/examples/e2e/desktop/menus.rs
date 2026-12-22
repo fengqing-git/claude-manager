@@ -308,7 +308,14 @@ pub async fn open(
     known: &[WindowId],
 ) -> anyhow::Result<Option<WindowId>> {
     let since = host.messages.len();
-    host.send(&ToGuest::PointerMotion { id, x, y }).await?;
+    host.send(&ToGuest::PointerMotion {
+        id,
+        x,
+        y,
+        time: None,
+        trail: Vec::new(),
+    })
+    .await?;
     host.pump_for(Duration::from_millis(150)).await;
     for pressed in [true, false] {
         host.send(&ToGuest::PointerButton {

@@ -18,8 +18,8 @@ mod transfer;
 pub use chooser::{ListingError, MAX_CHOSEN_FOLDERS, MAX_LABEL_CHARS, MAX_LISTING_ENTRIES};
 pub use codec::{Decoder, WireError, encode, encode_header};
 pub use message::{
-    CursorShape, Edge, FrameRect, Role, ToGuest, ToHost, WindowAction, WindowId, is_claude_link,
-    is_web_link,
+    CursorShape, Edge, FrameRect, PointerPoint, Role, ToGuest, ToHost, WindowAction, WindowId,
+    WorkArea, is_claude_link, is_file_link, is_page_link, is_web_link,
 };
 pub use pixels::{PixelError, pack_rect, unpack_rect};
 pub use scale::{SCALE_DENOMINATOR, whole_scale};
@@ -45,6 +45,8 @@ pub const MAX_FRAME_RECTS: usize = 256;
 pub const MAX_FRAMES_IN_FLIGHT: u32 = 2;
 /// The highest scale Linux renders at; fractional ones (`scale_120`) go up to it too.
 pub const MAX_SCALE: u32 = 4;
+/// The most points of the pointer's way one `pointer_motion` carries besides its last.
+pub const MAX_POINTER_TRAIL: usize = 64;
 /// Window titles, in characters.
 pub const MAX_TITLE_CHARS: usize = 1024;
 /// Clipboard text in either direction, in bytes.

@@ -31,7 +31,18 @@ impl Rect {
             && point.y < self.y + self.height
     }
 
-    fn distance_to(&self, point: Point) -> f64 {
+    /// The part of it inside `area`, which it reaches into.
+    pub(crate) fn within(&self, area: Rect) -> Rect {
+        let (x, y) = (self.x.max(area.x), self.y.max(area.y));
+        Rect {
+            x,
+            y,
+            width: (self.x + self.width).min(area.x + area.width) - x,
+            height: (self.y + self.height).min(area.y + area.height) - y,
+        }
+    }
+
+    pub(crate) fn distance_to(&self, point: Point) -> f64 {
         let dx = (self.x - point.x)
             .max(point.x - self.x - self.width)
             .max(0.0);

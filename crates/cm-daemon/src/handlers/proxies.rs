@@ -1,4 +1,5 @@
 mod definition;
+mod fronts;
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
@@ -6,18 +7,20 @@ use std::sync::Arc;
 
 use cm_model::{Host, InstanceId, Proxy, ProxyCredentials, ProxyId, ProxyName, ValidationError};
 use cm_proto::{
-    ApiError, CredentialsChange, DraftProxy, ErrorCode, Event, NewProxy, ProxyCheck, ProxyLink,
-    ProxyLinkPreview, ProxyTarget, Removed, UpdateProxy,
+    ApiError, CredentialsChange, DraftProxy, ErrorCode, Event, FrontChange, NewProxy, ProxyCheck,
+    ProxyLink, ProxyLinkPreview, ProxyTarget, Removed, UpdateProxy,
 };
 use cm_proxy_link::LinkSecret;
 use jiff::Timestamp;
 
-use self::definition::Definition;
-pub(crate) use self::definition::forget_core;
+use self::definition::{Definition, StoredSecrets, forget_core};
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::hidden_proxy::Node;
-use crate::proxy_check;
+use crate::proxy_check::{self, Question};
+use crate::proxy_core::Endpoint;
+use crate::proxy_route;
+use crate::proxy_upstream::{CoreUpstream, Upstream, saved_core};
 
 pub(crate) async fn list(daemon: &Daemon) -> Result<Vec<Proxy>, ApiError> {
     daemon.store.call(|store| store.list_proxies()).await
@@ -34,6 +37,13 @@ pub(crate) async fn create(daemon: &Daemon, params: NewProxy) -> Result<Proxy, A
         params.port,
         params.credentials,
     )?;
+    // Its route is checked and saved while no other proxy changes. Nothing goes through a new one
+    // yet, so it need not wait for an export to end.
+    let _settings = if params.front.is_some() {
+        Some(daemon.proxy_updates.read().await)
+    } else {
+        None
+    };
     let now = Timestamp::now();
     let mut proxy = Proxy {
         id: ProxyId::generate(),
@@ -43,10 +53,14 @@ pub(crate) async fn create(daemon: &Daemon, params: NewProxy) -> Result<Proxy, A
         has_credentials: false,
         protocol: definition.protocol,
         detail: None,
+        front_id: params.front,
         created_at: now,
         updated_at: now,
     };
     definition.describe(&mut proxy);
+    if proxy.front_id.is_some() {
+        fronts::check(daemon, &proxy, Some(&definition)).await?;
+    }
     let saved = proxy.clone();
     daemon
         .store
@@ -82,12 +96,14 @@ pub(crate) async fn update(daemon: &Daemon, params: UpdateProxy) -> Result<Proxy
             0,
             None,
         )?),
-        None if is_address_changed && !current.protocol.is_native() => {
-            return Err(ApiError::invalid_request(
-                "this proxy's server and secrets change only with a new link",
-            ));
+        None => {
+            if is_address_changed && runs_in_core(daemon, &current).await? {
+                return Err(ApiError::invalid_request(
+                    "this proxy's server and secrets change only with a new link",
+                ));
+            }
+            None
         }
-        None => None,
     };
     if let Some(host) = &params.patch.host {
         updated.host = Host::parse(host).map_err(api)?;
@@ -98,96 +114,143 @@ pub(crate) async fn update(daemon: &Daemon, params: UpdateProxy) -> Result<Proxy
     if let CredentialsChange::Set(credentials) = &params.credentials {
         credentials.validate().map_err(api)?;
     }
-    let locked = daemon
+    updated.front_id = match params.front {
+        FrontChange::Keep => current.front_id,
+        FrontChange::Clear => None,
+        FrontChange::Set(front) => Some(front),
+    };
+    if replacement.is_some() || matches!(params.front, FrontChange::Set(_)) {
+        fronts::check(daemon, &updated, replacement.as_ref()).await?;
+    }
+    // What goes through this proxy changes with it.
+    let (affected, locked) = daemon
         .store
         .call(move |store| {
-            Ok(store
+            let affected = proxy_route::behind(id, &store.list_proxies()?);
+            let users = store
                 .list_instances()?
                 .into_iter()
-                .filter(|instance| instance.proxy_id == Some(id))
+                .filter(|instance| instance.proxy_id.is_some_and(|id| affected.contains(&id)))
                 .map(|instance| instance.id)
-                .collect::<BTreeSet<_>>())
+                .collect::<BTreeSet<_>>();
+            Ok((affected, users))
         })
         .await?;
     let mut guards = Vec::with_capacity(locked.len());
     for instance in &locked {
         guards.push(daemon.instance_update_lock(*instance).lock_owned().await);
     }
-    let replaced_core = match &replacement {
+    let is_secret_changed =
+        replacement.is_some() || !matches!(params.credentials, CredentialsChange::Keep);
+    let previous = if is_secret_changed {
+        Some(StoredSecrets::read(daemon, id).await?)
+    } else {
+        None
+    };
+    let has_core = previous.as_ref().is_some_and(StoredSecrets::has_core);
+    let is_front_ahead =
+        is_secret_changed && fronts::save_ahead(daemon, &current, &updated).await?;
+    let changed = match &replacement {
         Some(definition) => {
             definition.describe(&mut updated);
-            Some(replace_secret(daemon, &current, definition).await?)
+            replace_secret(daemon, &current, has_core, definition).await
         }
-        None => {
-            change_credentials(daemon, id, params.credentials, &mut updated).await?;
-            None
-        }
+        None => change_credentials(daemon, id, params.credentials, &mut updated).await,
     };
     updated.updated_at = Timestamp::now();
+    let is_way_changed = is_secret_changed
+        || updated.front_id != current.front_id
+        || (&updated.host, updated.port) != (&current.host, current.port);
     let saved = updated.clone();
-    let stored = daemon
-        .store
-        .call(move |store| store.update_proxy(&saved))
-        .await;
-    if let Err(error) = stored {
-        if let Some(previous) = replaced_core.flatten() {
-            definition::restore_core(daemon, id, previous.0).await;
+    let stored = match changed {
+        Ok(()) => {
+            daemon
+                .store
+                .call(move |store| {
+                    store.update_proxy(&saved)?;
+                    if is_way_changed {
+                        // It may exit elsewhere now.
+                        store.forget_confirmed(&BTreeSet::from([id]))
+                    } else {
+                        Ok(Vec::new())
+                    }
+                })
+                .await
         }
-        return Err(error);
+        Err(error) => Err(error),
+    };
+    let unsettled = match stored {
+        Ok(unsettled) => unsettled,
+        Err(error) => {
+            // With anything of the new settings left, the front stays before it.
+            let is_put_back = match previous {
+                Some(previous) => previous.put_back(daemon, id).await,
+                None => true,
+            };
+            if is_front_ahead && is_put_back {
+                fronts::take_back(daemon, &current).await;
+            }
+            return Err(error);
+        }
+    };
+    if is_way_changed {
+        daemon.regions.way_changed(&affected);
     }
-    if replacement.is_some() {
-        forget_replaced(daemon, &current, &updated).await;
+    if current.has_credentials && replacement.is_some_and(|definition| definition.is_core()) {
+        // The node carries its own secrets.
+        forget_socks_credentials(daemon, id).await;
     }
     daemon.events.publish(Event::ProxyChanged(updated.clone()));
-    apply_to_accounts(daemon, id, &locked).await;
-    // SSH connections made through the old settings close too.
-    daemon.ssh_servers.proxy_changed(id).await;
+    for proxy in &affected {
+        apply_to_accounts(daemon, *proxy, &locked).await;
+    }
+    for proxy in affected {
+        // SSH connections made through the old settings close too. A new name is no reason to
+        // for those that only pass through this proxy.
+        if proxy == id || is_way_changed {
+            daemon.ssh_servers.proxy_changed(proxy).await;
+        }
+        if is_way_changed {
+            daemon.regions.look(proxy, None);
+        }
+    }
+    crate::region::announce(daemon, &unsettled).await;
     drop(guards);
     Ok(updated)
 }
 
-/// The node a replacement overwrote (`None` inside when there was none), to put back if
-/// saving the row fails.
-struct ReplacedCore(Option<zeroize::Zeroizing<Vec<u8>>>);
+/// Whether the proxy runs in Xray, where only a new link changes its server and secrets.
+async fn runs_in_core(daemon: &Daemon, proxy: &Proxy) -> Result<bool, ApiError> {
+    if !proxy.protocol.is_native() {
+        return Ok(true);
+    }
+    let (secrets, proxy) = (Arc::clone(&daemon.secrets), proxy.clone());
+    let core = tokio::task::spawn_blocking(move || saved_core(secrets.as_ref(), &proxy))
+        .await
+        .map_err(api)??;
+    Ok(core.is_some())
+}
 
-/// Stores the secret of `definition`, which replaces `current`'s whole definition. Credentials
-/// a SOCKS5 replacement leaves out are removed here, as `CredentialsChange::Clear` would.
+/// Stores the secret of `definition`, which replaces `current`'s whole definition. What a
+/// SOCKS5 replacement leaves out is removed here: credentials, as `CredentialsChange::Clear`
+/// would, and the node if it `has_core`, which would contradict the new row.
 async fn replace_secret(
     daemon: &Daemon,
     current: &Proxy,
+    has_core: bool,
     definition: &Definition,
-) -> Result<Option<ReplacedCore>, ApiError> {
+) -> Result<(), ApiError> {
     let id = current.id;
     match &definition.secret {
-        LinkSecret::Core(_) => {
-            let previous = if current.protocol.is_native() {
-                None
-            } else {
-                definition::stored_core(daemon, id).await?
-            };
-            definition::save_secret(daemon, id, &definition.secret).await?;
-            Ok(Some(ReplacedCore(previous)))
-        }
         LinkSecret::Socks(None) if current.has_credentials => {
             forget_credentials_checked(daemon, id).await?;
-            Ok(None)
         }
-        LinkSecret::Socks(_) => {
-            definition::save_secret(daemon, id, &definition.secret).await?;
-            Ok(None)
-        }
+        secret => definition::save_secret(daemon, id, secret).await?,
     }
-}
-
-/// After a replacement is saved: the secret of the kind the proxy no longer uses goes.
-async fn forget_replaced(daemon: &Daemon, previous: &Proxy, updated: &Proxy) {
-    if updated.protocol.is_native() {
-        if !previous.protocol.is_native() {
-            forget_core(daemon, updated.id).await;
-        }
-    } else if previous.has_credentials {
-        forget_socks_credentials(daemon, updated.id).await;
+    if has_core && !definition.is_core() {
+        definition::remove_core(daemon, id).await?;
     }
+    Ok(())
 }
 
 /// A SOCKS5 proxy's credentials, as the edit form changes them.
@@ -272,19 +335,38 @@ pub(crate) async fn apply_to_accounts(daemon: &Daemon, id: ProxyId, locked: &BTr
     }
 }
 
-/// Asks for the exit address through a saved proxy, starting its node when it needs one.
-/// A hidden proxy's errors and exit address never show its node.
+/// The person's test of a saved proxy. What it finds also counts for the accounts that follow
+/// where the proxy exits.
 pub(crate) async fn test(daemon: &Daemon, params: ProxyTarget) -> Result<ProxyCheck, ApiError> {
-    let (proxy, upstream) =
-        crate::proxy_upstream::load(&daemon.store, &daemon.secrets, params.id).await?;
+    let version = daemon.regions.version(params.id);
+    let found = check(daemon, params.id, true).await?;
+    daemon.regions.tested(params.id, version, &found);
+    Ok(found)
+}
+
+/// Asks for the exit address through a saved proxy, starting its node when it needs one.
+/// A hidden proxy's errors and exit address never show its node. With `is_test`, nothing known
+/// from earlier is used, and a route that does not work is searched for the part that fails.
+pub(crate) async fn check(
+    daemon: &Daemon,
+    id: ProxyId,
+    is_test: bool,
+) -> Result<ProxyCheck, ApiError> {
+    let (proxy, upstream) = crate::proxy_upstream::load(&daemon.store, &daemon.secrets, id).await?;
     let (exit_ip, geolocation) = (&daemon.endpoints.exit_ip, &daemon.endpoints.geolocation);
-    let label = proxy.name.as_str();
-    if !crate::hidden_proxy::is_row(&proxy) {
+    let is_hidden = crate::hidden_proxy::is_row(&proxy);
+    let question = Question {
+        label: proxy.name.as_str(),
+        is_hidden,
+        is_anew: is_test,
+    };
+    if !is_hidden {
+        let route = several_servers(&upstream).filter(|_| is_test);
         let endpoint = daemon
             .proxy_cores
             .proxy_endpoint(proxy.id, upstream)
             .await?;
-        return proxy_check::check_through(&endpoint, exit_ip, geolocation, label).await;
+        return check_route(daemon, endpoint, route, question).await;
     }
     let node = Node::of(&upstream);
     let is_core = upstream.is_core();
@@ -295,11 +377,11 @@ pub(crate) async fn test(daemon: &Daemon, params: ProxyTarget) -> Result<ProxyCh
         .map_err(|error| node.scrub(error))?;
     if !is_core {
         // Dialed directly: the endpoint is the node, and the check keeps its causes out of the log.
-        return proxy_check::check_hidden(&endpoint.config, exit_ip, geolocation, label).await;
+        return proxy_check::check_hidden(&endpoint.config, exit_ip, geolocation, question).await;
     }
     // Through Xray the check only ever sees the local endpoint, so its log and causes say
     // nothing of the node; what it answers is still keyed by and scrubbed of the node.
-    let check = proxy_check::check_through(&endpoint, exit_ip, geolocation, label)
+    let check = proxy_check::check_through(&endpoint, exit_ip, geolocation, question)
         .await
         .map_err(|error| node.scrub(error))?;
     Ok(ProxyCheck {
@@ -311,25 +393,63 @@ pub(crate) async fn test(daemon: &Daemon, params: ProxyTarget) -> Result<ProxyCh
     })
 }
 
-/// Asks for the exit address through settings that are not saved; errors name `host:port`.
+/// Asks for the exit address through settings that are not saved; errors name `host:port`, or
+/// the saved proxy they are taken from.
 pub(crate) async fn test_draft(
     daemon: &Daemon,
     params: DraftProxy,
 ) -> Result<ProxyCheck, ApiError> {
-    let (upstream, label) = crate::proxy_upstream::draft(&params)?;
+    let (upstream, label) = {
+        // What is stored of the proxies it names must not change while it is read.
+        let _settings = if params.saved.is_some() || params.front.is_some() {
+            Some(daemon.proxy_updates.read().await)
+        } else {
+            None
+        };
+        crate::proxy_upstream::draft(&daemon.store, &daemon.secrets, &params).await?
+    };
+    let route = several_servers(&upstream);
     let endpoint = daemon.proxy_cores.endpoint(upstream).await?;
-    proxy_check::check_through(
-        &endpoint,
-        &daemon.endpoints.exit_ip,
-        &daemon.endpoints.geolocation,
-        &label,
-    )
-    .await
+    check_route(daemon, endpoint, route, Question::test(&label)).await
+}
+
+/// The way through more than one server, whose parts can be checked on their own.
+fn several_servers(upstream: &Upstream) -> Option<CoreUpstream> {
+    match upstream {
+        Upstream::Core(core) if core.servers.len() > 1 => Some(core.clone()),
+        _ => None,
+    }
+}
+
+/// Checks the whole way through `endpoint`. When that fails and it is a `route` through several
+/// servers, the error says which part does not work.
+async fn check_route(
+    daemon: &Daemon,
+    endpoint: Endpoint,
+    route: Option<CoreUpstream>,
+    question: Question<'_>,
+) -> Result<ProxyCheck, ApiError> {
+    let (exit_ip, geolocation) = (&daemon.endpoints.exit_ip, &daemon.endpoints.geolocation);
+    let checked = proxy_check::check_through(&endpoint, exit_ip, geolocation, question).await;
+    drop(endpoint);
+    match (checked, route) {
+        (Err(error), Some(route)) => {
+            // Boxed, or every request's future would have room for all that it checks at once.
+            let (cores, label) = (&daemon.proxy_cores, question.label);
+            let located = proxy_check::locate_failure(cores, exit_ip, &route, label, error);
+            Err(Box::pin(located).await)
+        }
+        (checked, _) => checked,
+    }
 }
 
 /// Reads a share link or Xray outbound for the add and edit forms; saves nothing.
 pub(crate) fn parse_link(params: ProxyLink) -> Result<ProxyLinkPreview, ApiError> {
     let parsed = cm_proxy_link::parse(&params.link).map_err(link_error)?;
+    let (insecure, over_udp) = match &parsed.secret {
+        LinkSecret::Core(spec) => (spec.summary().is_insecure, spec.is_dialed_over_udp()),
+        LinkSecret::Socks(_) => (false, false),
+    };
     Ok(ProxyLinkPreview {
         protocol: parsed.protocol,
         host: parsed.host.to_string(),
@@ -337,15 +457,13 @@ pub(crate) fn parse_link(params: ProxyLink) -> Result<ProxyLinkPreview, ApiError
         detail: parsed.detail,
         name: parsed.name,
         has_credentials: matches!(parsed.secret, LinkSecret::Socks(Some(_))),
-        insecure: match &parsed.secret {
-            LinkSecret::Core(spec) => spec.summary().is_insecure,
-            LinkSecret::Socks(_) => false,
-        },
+        insecure,
+        over_udp,
     })
 }
 
 pub(crate) fn link_error(error: cm_proxy_link::LinkError) -> ApiError {
-    use cm_proxy_link::LinkError;
+    use cm_proxy_link::{ChainProblem, LinkError};
     let refused = ApiError::new(ErrorCode::ProxyLinkInvalid, error.to_string());
     if let Some(setting) = error.forbidden_setting() {
         return refused
@@ -360,6 +478,20 @@ pub(crate) fn link_error(error: cm_proxy_link::LinkError) -> ApiError {
             .with_param("reason", "forbidden_mask")
             .with_param("setting", kind),
         LinkError::Repeated(_) => refused.with_param("reason", "repeated_setting"),
+        LinkError::Chain(problem) => refused.with_param(
+            "reason",
+            match problem {
+                ChainProblem::MissingFront => "front_missing",
+                ChainProblem::SameTag => "same_tag",
+                ChainProblem::Loop => "front_loop",
+                ChainProblem::Unrelated => "several_proxies",
+            },
+        ),
+        LinkError::Credentials => refused.with_param("reason", "credentials"),
+        LinkError::UnsupportedOption(setting) if setting == "allowInsecure" => {
+            refused.with_param("reason", "skips_verification")
+        }
+        LinkError::SocksServers => refused.with_param("reason", "one_server"),
         _ => refused,
     }
 }

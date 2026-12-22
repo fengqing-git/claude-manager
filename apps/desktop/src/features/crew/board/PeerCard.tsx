@@ -3,6 +3,7 @@ import { ArrowUpRight, FileCode } from 'lucide-react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
+import { requestList } from '../chat/showList';
 import { useCrewNav } from '../useCrewNav';
 import type { Digest, PeerPost } from './digest';
 import { KindMark } from './KindMark';
@@ -85,8 +86,12 @@ export function PeerCard({
   const go = useCrewNav();
   const open = (thread: string | null) => {
     setPanelTab(project, 'board');
-    if (thread) go({ thread, tab: 'chat' });
-    else go({ task: undefined, thread: undefined, tab: 'chat' });
+    if (thread) {
+      go({ thread, tab: 'chat' });
+      return;
+    }
+    requestList(project);
+    go({ task: undefined, thread: undefined, tab: 'chat' });
   };
   return (
     <div className={styles.peers} data-item-id={id}>

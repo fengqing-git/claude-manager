@@ -16,7 +16,13 @@ export type InstancePatch = { name: string | null, color: Color | null,
 /**
  * Switch to another proxy. An account's proxy can be replaced but not removed.
  */
-proxyId: ProxyId | null, timezone: string | null, locale: string | null, resources: ResourcesPatch, proxyLocationOverride: ProxyLocationChange | null, shareSessions: boolean | null, syncHostSessions: boolean | null, lanAccess: boolean | null, 
+proxyId: ProxyId | null, timezone: string | null, locale: string | null, 
+/**
+ * Whether the time zone and the language follow where the proxy exits
+ * (`Instance::follow_proxy_region`). `true` looks at once. Absent, a new `timezone` or
+ * `locale` is the person's own choice, and the account stops following.
+ */
+followProxyRegion: boolean | null, resources: ResourcesPatch, proxyLocationOverride: ProxyLocationChange | null, shareSessions: boolean | null, syncHostSessions: boolean | null, lanAccess: boolean | null, 
 /**
  * Replaces the account's Claude Code launch options (ids from `claude.launchOptions`);
  * ids it already has that this daemon does not know may stay.

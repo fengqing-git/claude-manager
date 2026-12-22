@@ -1,4 +1,4 @@
-import { AlarmClock, ChevronLeft, CircleCheck, Gavel, RotateCcw, Send, X } from 'lucide-react';
+import { AlarmClock, CircleCheck, Gavel, RotateCcw, Send, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { Tooltip } from '@/ui/Tooltip';
 import { keepsToastsAbove } from '@/ui/toastFoot';
 import conversation from '../chat/Conversation.module.css';
 import { mayMove } from '../motion/motion';
+import { BackWords } from '../ui/BackWords';
 import { LoadProblem } from '../ui/LoadProblem';
 import { OriginalToggle } from '../ui/OriginalToggle';
 import { TalkButton } from '../ui/TalkButton';
@@ -109,8 +110,8 @@ export function ThreadView({
   project: CrewProject;
   goal: CrewGoal | undefined;
   thread: string;
-  /** What going back shows. */
-  backTo: string;
+  /** What going back shows; null: it hides the side. */
+  backTo: string | null;
   onBack: () => void;
   onOpenTask: (task: string) => void;
 }) {
@@ -195,8 +196,7 @@ export function ThreadView({
       <header className={styles.header}>
         <div className={styles.bar}>
           <AriaButton className={styles.back} onPress={onBack}>
-            <ChevronLeft size={15} strokeWidth={2} aria-hidden="true" />
-            <span className={styles.backName}>{backTo}</span>
+            <BackWords to={backTo} className={styles.backName} />
           </AriaButton>
         </div>
         {thread && opener && (

@@ -72,6 +72,7 @@ export function ProxiesPage() {
             <ProxyRow
               key={entry.key}
               proxy={entry.item}
+              proxies={list}
               users={accounts.filter((view) => view.instance.proxyId === entry.item.id)}
               onTest={tests.test}
               onDelete={setDeleting}

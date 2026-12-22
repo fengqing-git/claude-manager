@@ -1,0 +1,115 @@
+/* ui/Button's capsule on a notice's glass: a tint, no edge of its own. */
+.button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  color: var(--color-text);
+  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    filter var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+}
+
+:global(:root[data-inside]) .button:hover:enabled {
+  background: var(--color-control-hover);
+}
+
+/* Down at once, back on a spring. */
+.button:active:enabled {
+  background: var(--color-control-pressed);
+  transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    transform 60ms var(--ease);
+}
+
+.button:disabled {
+  color: var(--color-text-disabled);
+}
+
+.button[data-primary] {
+  background: var(--color-accent-fill);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.25),
+    0 1px 2.5px color-mix(in srgb, var(--color-accent-fill) 35%, transparent);
+  color: var(--color-accent-text);
+}
+
+:global(:root[data-inside]) .button[data-primary]:hover:enabled {
+  background: var(--color-accent-fill);
+  filter: brightness(1.07);
+}
+
+.button[data-primary]:active:enabled {
+  background: var(--color-accent-fill);
+  filter: brightness(0.92);
+}
+
+.button[data-primary]:disabled {
+  opacity: 0.42;
+}
+
+.button[data-primary][data-busy] {
+  opacity: 0.8;
+}
+
+/* The word gives its place to the spinner, which only comes when it takes a while. */
+.button[data-busy] .label {
+  animation: make-room 1ms linear 200ms forwards;
+}
+
+.spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--color-text-secondary);
+}
+
+.button[data-primary] .spinner {
+  color: var(--color-accent-text);
+}
+
+.button[data-busy] .spinner {
+  opacity: 0;
+  animation:
+    var(--motion-spin),
+    show-up 1ms linear 200ms forwards;
+}
+
+@keyframes make-room {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes show-up {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .button:not([data-primary]) {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

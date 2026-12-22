@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ProxyProtocolTag } from '@/features/proxies/ProxyProtocolTag';
-import { isLinkProtocol, proxyAddress } from '@/features/proxies/proxyLink';
+import { isLinkProxy, proxyAddress } from '@/features/proxies/proxyLink';
 import { isFailing, proxyStatusOf } from '@/ipc/proxyChecks';
 import { useIsCheckingProxy, useProxy, useProxyReport } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
@@ -75,7 +75,7 @@ export function AccountProxyLine({ view, className }: { view: InstanceView; clas
       {proxy ? (
         <span className={styles.title}>
           <span className={styles.name}>{proxy.name}</span>
-          {isLinkProtocol(proxy.protocol) && <ProxyProtocolTag protocol={proxy.protocol} />}
+          {isLinkProxy(proxy) && <ProxyProtocolTag protocol={proxy.protocol} />}
         </span>
       ) : (
         <ManagedProxyName className={styles.name} />

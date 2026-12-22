@@ -202,6 +202,24 @@ describe('continueSession', () => {
     expect(terminal().active[1]).toBe(opened?.id);
   });
 
+  it('starts what the person took over saying so, in a new tab or an ended one', () => {
+    const tab = openChat();
+    addItems(tab, { kind: 'user', id: 'user-1', text: 'hello', images: [] });
+    const started = () => terminal().tabs[terminal().active[1] ?? ''];
+    continueSession(tab, SESSION, { takesOver: true });
+    expect(started()).toMatchObject({ resume: ID, takesOver: true });
+
+    terminal().updateTab(started()?.id ?? '', { phase: 'exited' });
+    continueSession(tab, SESSION, { takesOver: true });
+    expect(started()).toMatchObject({ resume: ID, takesOver: true, phase: 'connecting' });
+
+    // Once only: the next one is asked about again.
+    terminal().updateTab(started()?.id ?? '', { phase: 'exited' });
+    continueSession(tab, SESSION);
+    expect(started()).toMatchObject({ resume: ID, phase: 'connecting' });
+    expect(started()).not.toHaveProperty('takesOver');
+  });
+
   it('closes the preview it came from', () => {
     const tab = openChat();
     addItems(tab, { kind: 'user', id: 'user-1', text: 'hello', images: [] });

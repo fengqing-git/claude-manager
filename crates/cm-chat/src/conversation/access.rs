@@ -53,6 +53,12 @@ impl Conversation {
         self.successor.is_some()
     }
 
+    /// `/clear` ran and nothing was said since, also once its `claude` ended after that: the
+    /// person left this conversation.
+    pub fn is_cleared(&self) -> bool {
+        self.is_cleared
+    }
+
     /// Counts up whenever [`Conversation::chat_desktop`] may give something new: the service
     /// builds and sends it only when this moved since it last sent.
     pub fn desktop_revision(&self) -> u64 {

@@ -7,9 +7,9 @@ import type { ProxyReport, ProxyReports } from './proxyChecks';
 import { queryKeys } from './queryKeys';
 import type { TrafficReading } from './traffic';
 import type {
+  AgentOptionsQuery,
   ClaudeEngine,
   DeliveryUpdate,
-  HostAgentKind,
   InstanceId,
   InstanceView,
   Progress,
@@ -496,17 +496,16 @@ export function useHostAgents() {
  * keeps the answer a few minutes; `refresh` asks the program again.
  */
 export function useAgentOptions(
-  kind: HostAgentKind,
-  program: string,
+  { kind, cli, program, codexHome }: Omit<AgentOptionsQuery, 'refresh'>,
   enabled: boolean,
-  codexHome?: string,
 ) {
   const client = useDaemon();
   const queryClient = useQueryClient();
-  const queryKey = queryKeys.agentOptions(kind, program, codexHome);
+  const queryKey = queryKeys.agentOptions(kind, cli, program, codexHome);
   const query = useQuery({
     queryKey,
-    queryFn: () => client.call('team.agentOptions', { kind, program, codexHome, refresh: false }),
+    queryFn: () =>
+      client.call('team.agentOptions', { kind, cli, program, codexHome, refresh: false }),
     enabled,
     staleTime: 5 * 60_000,
     retry: false,
@@ -515,13 +514,13 @@ export function useAgentOptions(
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const asked = { kind, program, codexHome, refresh: true };
+      const asked = { kind, cli, program, codexHome, refresh: true };
       const fresh = await client.call('team.agentOptions', asked);
-      queryClient.setQueryData(queryKeys.agentOptions(kind, program, codexHome), fresh);
+      queryClient.setQueryData(queryKeys.agentOptions(kind, cli, program, codexHome), fresh);
     } finally {
       setIsRefreshing(false);
     }
-  }, [client, queryClient, kind, program, codexHome]);
+  }, [client, queryClient, kind, cli, program, codexHome]);
   return { ...query, refresh, isRefreshing };
 }
 

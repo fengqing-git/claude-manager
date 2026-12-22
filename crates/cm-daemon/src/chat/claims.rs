@@ -3,7 +3,8 @@
 //! `claude` runs. Both are checked under the lock `chat.start` holds until its runner is in the
 //! table, so two starts at once cannot both pass; a tab that wants such a conversation watches
 //! the runner's instead. While a conversation goes over to the account's Claude Desktop, neither
-//! takes it up.
+//! takes it up; one that a Claude Desktop has open, `chat.start` takes up only when it says that
+//! the person chose to (`takeOver`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -12,6 +13,7 @@ use cm_model::InstanceId;
 use cm_proto::chat::ChatRef;
 use cm_proto::{ApiError, ErrorCode, Program};
 
+use super::owners::InDesktop;
 use super::service::{ChatService, Found};
 
 /// Held while the app's own engine starts `claude` on a conversation: no `chat.start` takes it
@@ -45,6 +47,23 @@ pub(crate) fn goes_to_desktop() -> ApiError {
         "Claude Desktop is taking this conversation up",
     )
     .with_param("place", "desktop")
+}
+
+/// An account's Claude Desktop has the conversation open, or may have it open.
+pub(super) fn open_in_desktop(found: InDesktop) -> ApiError {
+    let why = if found.is_unsure {
+        "it could not be told in time whether Claude Desktop has this conversation open"
+    } else {
+        "Claude Desktop has this conversation open"
+    };
+    let error = ApiError::new(ErrorCode::ConversationInUse, why)
+        .with_param("place", "openInDesktop")
+        .with_param("instance", found.account);
+    if found.is_unsure {
+        error.with_param("unsure", true)
+    } else {
+        error
+    }
 }
 
 /// The sessions on their way to Claude Desktop, with the accounts whose Claude Desktop takes
@@ -110,6 +129,18 @@ pub(crate) fn taken_up(program: &Program) -> Option<String> {
     let session = if is_fork { named } else { named.or(resumed) }?;
     let session = session.to_ascii_lowercase();
     cm_proto::chat::is_session_id(&session).then_some(session)
+}
+
+/// Whether a `claude` command line goes on from the record of an earlier conversation: the one it
+/// names, forked or not, or the last.
+pub(crate) fn reads_a_record(program: &Program) -> bool {
+    let Program::Claude { args } = program else {
+        return false;
+    };
+    args.iter().any(|word| {
+        matches!(word.as_str(), "--resume" | "-r" | "--continue" | "-c")
+            || word.starts_with("--resume=")
+    })
 }
 
 impl ChatService {

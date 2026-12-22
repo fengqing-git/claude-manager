@@ -1,13 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineSignIn } from '@/features/engines/authorizations';
 import { EngineSteps } from '@/features/engines/EngineSteps';
 import { SetupChecklist, setupStepIndex } from '@/features/workspace/SetupChecklist';
-import { createMockConnection, type MockConnection } from '@/ipc/mock';
-import { useInstanceById } from '@/ipc/queries';
-import { queryKeys } from '@/ipc/queryKeys';
-import type { InstanceView, LoginRequest } from '@/ipc/types';
+import { createMockConnection } from '@/ipc/mock';
+import type { EngineAuthorizationState, InstanceView } from '@/ipc/types';
 import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { AccountRow } from './AccountRow';
@@ -22,15 +19,6 @@ async function work(platform: 'mac' | 'windows' = 'mac') {
   const view = views.find((each) => each.instance.id === ids.work);
   if (!view) throw new Error('no Work');
   return { connection, view };
-}
-
-/** Renders once the daemon's snapshot is in, which would replace what a test puts in the cache. */
-async function renderSettled(ui: ReactNode, connection: MockConnection) {
-  const view = renderWithProviders(ui, { connection });
-  await waitFor(() =>
-    expect(view.queryClient.getQueryData(queryKeys.chromeOffers)).not.toBeUndefined(),
-  );
-  return view;
 }
 
 describe('an account’s browser', () => {
@@ -103,35 +91,19 @@ describe('setup', () => {
 });
 
 describe('sign-in', () => {
-  function signIn(isAutomatic: boolean): EngineSignIn {
+  function signIn(state: EngineAuthorizationState): EngineSignIn {
     return {
-      authorization: {
-        state: { kind: 'waiting', request: 'request', ...(isAutomatic ? { isAutomatic } : {}) },
-      },
+      authorization: { state },
       openPage: vi.fn(),
       submitCode: vi.fn(),
     } as unknown as EngineSignIn;
   }
 
-  function Steps() {
-    const view = useInstanceById(ids.work);
-    return view ? (
-      <EngineSteps instance={ids.work} engine="cli" signIn={signIn(false)} onCancel={() => {}} />
-    ) : null;
-  }
-
-  const request: LoginRequest = {
-    requestId: 'request',
-    instance: ids.work,
-    url: 'https://claude.ai/oauth/authorize?code=true&state=private-test',
-    createdAt: '2026-12-03T10:00:00Z',
-  };
-
   it('asks for no code where the page signs in by itself, and opens it again when asked', async () => {
     const { connection } = await work();
-    const automatic = signIn(true);
+    const automatic = signIn({ kind: 'waiting', request: 'request', isAutomatic: true });
     const { user, unmount } = renderWithProviders(
-      <EngineSteps instance={ids.work} engine="cli" signIn={automatic} onCancel={() => {}} />,
+      <EngineSteps engine="cli" signIn={automatic} onCancel={() => {}} />,
       { connection },
     );
     expect(await screen.findByText(/不用貼驗證碼/)).toBeInTheDocument();
@@ -146,14 +118,41 @@ describe('sign-in', () => {
   });
 
   it.each(['mac', 'windows'] as const)(
-    'offers the link to copy beside the code where the page shows one (%s)',
+    'takes the code a page shows, and offers that page to no other browser (%s)',
     async (platform) => {
       const { connection } = await work(platform);
-      const { queryClient, unmount } = await renderSettled(<Steps />, connection);
-      queryClient.setQueryData(queryKeys.logins, [request]);
+      const { unmount } = renderWithProviders(
+        <EngineSteps
+          engine="cli"
+          signIn={signIn({ kind: 'waiting', request: 'request' })}
+          onCancel={() => {}}
+        />,
+        { connection },
+      );
       expect(await screen.findByRole('textbox', { name: '驗證碼' })).toBeInTheDocument();
-      expect(await screen.findByRole('button', { name: '拷貝登入連結' })).toBeVisible();
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '送出',
+        '再開一次',
+        '取消',
+      ]);
       unmount();
     },
   );
+
+  it('says that the account’s Chrome is installed before the page opens in it', async () => {
+    const show = async (state: EngineAuthorizationState) => {
+      const steps = <EngineSteps engine="cli" signIn={signIn(state)} onCancel={() => {}} />;
+      return renderWithProviders(steps, await work()).unmount;
+    };
+    const hide = await show({ kind: 'starting' });
+    expect(await screen.findByRole('button', { name: '取消' })).toBeVisible();
+    expect(screen.queryByText(/正在準備這個帳號的 Chrome/)).toBeNull();
+    hide();
+    const unmount = await show({ kind: 'starting', isPreparingBrowser: true });
+    expect(await screen.findByText(/^正在準備這個帳號的 Chrome。.*自動打開頁面。$/)).toBeVisible();
+    // Nothing to open yet, and still a way out.
+    expect(screen.queryByRole('button', { name: '再開一次' })).toBeNull();
+    expect(screen.getByRole('button', { name: '取消' })).toBeVisible();
+    unmount();
+  });
 });

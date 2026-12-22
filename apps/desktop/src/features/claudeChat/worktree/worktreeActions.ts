@@ -4,7 +4,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { showChatPane } from '../chatActions';
 import { ask } from '../chatRoute';
 import { useChatStore } from '../chatStore';
-import { tabHolding } from '../history/historyActions';
+import { type TakeUpChoice, tabHolding } from '../history/historyActions';
 import { parseSessionId } from '../history/historyProtocol';
 import type {
   RemoveResult,
@@ -198,7 +198,7 @@ function isUnused(tabId: string): boolean {
 export function resumeWorktree(
   tabId: string,
   row: WorktreeRow,
-  { fork = false }: { fork?: boolean } = {},
+  { fork = false, takesOver = false }: TakeUpChoice = {},
 ): void {
   const terminal = useTerminalStore.getState();
   const tab = terminal.tabs[tabId];
@@ -214,6 +214,7 @@ export function resumeWorktree(
     chat: true,
     resume: session,
     ...(fork ? { fork: true } : {}),
+    ...(takesOver ? { takesOver: true } : {}),
   });
   if (replaces) closeTab(tabId);
 }

@@ -11,6 +11,7 @@ import type {
 } from '@/ipc/types';
 import type { StatusTone } from '@/ui/StatusDot';
 import { describeAccountError } from './hiddenProxy';
+import { awaitsTimezone } from './proxyRegion';
 
 export function stateTone(state: InstanceState): StatusTone {
   switch (state.kind) {
@@ -80,6 +81,21 @@ export interface StatusContext {
   relative: (timestamp: string) => string;
 }
 
+/** A start that waits for the proxy, and why when that is for the account's time zone. */
+export function checkingProxyText(
+  { instance }: InstanceView,
+  { t, proxy }: Pick<StatusContext, 't' | 'proxy'>,
+): string {
+  if (awaitsTimezone(instance)) {
+    return proxy
+      ? t('phaseDetail.locatingProxy', { proxy: proxy.name })
+      : t('phaseDetail.locatingProxyUnnamed');
+  }
+  return proxy
+    ? t('phaseDetail.checkingProxy', { proxy: proxy.name })
+    : t('phaseDetail.checkingProxyUnnamed');
+}
+
 /** What the account is doing right now, after the state label: phase, sessions, uptime. */
 export function statusDetail(view: InstanceView, context: StatusContext): string[] {
   const { t } = context;
@@ -98,13 +114,7 @@ export function statusDetail(view: InstanceView, context: StatusContext): string
     }
     case 'starting': {
       const { phase } = state;
-      if (phase === 'checkingProxy') {
-        return [
-          context.proxy
-            ? t('phaseDetail.checkingProxy', { proxy: context.proxy.name })
-            : t('phaseDetail.checkingProxyUnnamed'),
-        ];
-      }
+      if (phase === 'checkingProxy') return [checkingProxyText(view, context)];
       const percent = context.progress?.phase === phase ? context.progress.percent : null;
       if (phase === 'firstTimeSetup' && percent !== null) {
         return [t('phaseDetail.firstTimeSetupPercent', { percent })];

@@ -141,6 +141,7 @@ impl PerfScale {
             dark: false,
             frames_in_flight: perf_in_flight(),
             scale_120: self.scale_120,
+            work_area: None,
         }
     }
 }
@@ -696,7 +697,14 @@ async fn run_page(host: &mut Host, id: WindowId, key: u32, done: &str) -> anyhow
 async fn wheel(host: &mut Host, id: WindowId) -> anyhow::Result<Vec<Instant>> {
     let (_, _, width, height) = host.windows[&id].rect;
     let (x, y) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
-    host.send(&ToGuest::PointerMotion { id, x, y }).await?;
+    host.send(&ToGuest::PointerMotion {
+        id,
+        x,
+        y,
+        time: None,
+        trail: Vec::new(),
+    })
+    .await?;
     host.pump_for(Duration::from_millis(200)).await;
     let mut inputs = Vec::new();
     let mut tick = tokio::time::interval(Duration::from_micros(8_333));

@@ -39,6 +39,16 @@
   color: var(--color-text-secondary);
 }
 
+/* The proxies gone through first, no wider than the picker above; each is set in its own editor. */
+.route {
+  max-width: 260px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: end;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+
 /* A description in parts: what a setting does, then what to weigh before turning it on. */
 .descriptionPart {
   display: block;
@@ -83,6 +93,7 @@
 
 /* A row that holds a pending change: a short note on the left, its buttons on the right. */
 .applyRow {
+  scroll-margin-block: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;

@@ -1,14 +1,15 @@
 //! Models and reasoning efforts: asked of the agent itself, and checked at registration.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 
 use cm_proto::{HostAgentKind, NewHostAgent};
 
 use super::fake;
 use crate::team::agents::Agent;
-use crate::team::agents::options::{Offered, offered_key, offered_to};
-use crate::team::tests::fixture;
+use crate::team::agents::options::{Asked, Offered, offered_to};
+use crate::team::tests::{Fixture, fixture};
 
 #[test]
 fn a_codex_home_never_asked_reads_the_default_homes_list() {
@@ -25,8 +26,12 @@ fn a_codex_home_never_asked_reads_the_default_homes_list() {
         version: None,
         codex_home: Some("/srv/work-codex".into()),
     };
-    let default = offered_key(agent.kind, &agent.program, None);
-    let own = offered_key(agent.kind, &agent.program, agent.codex_home.as_deref());
+    let own = Asked::of(&agent);
+    let default = Asked {
+        codex_home: None,
+        ..own
+    };
+    let (default, own) = (default.key(), own.key());
     let listed = || {
         let mut offered = Offered::default();
         offered.set_read(Vec::new());
@@ -55,6 +60,7 @@ async fn agent_options_come_from_the_agent_itself() {
         .team
         .agent_options(cm_proto::AgentOptionsQuery {
             kind: HostAgentKind::Codex,
+            cli: None,
             program: codex.display().to_string(),
             refresh: false,
             codex_home: None,
@@ -76,6 +82,7 @@ async fn agent_options_come_from_the_agent_itself() {
         .team
         .agent_options(cm_proto::AgentOptionsQuery {
             kind: HostAgentKind::ClaudeCode,
+            cli: None,
             program: claude.display().to_string(),
             refresh: true,
             codex_home: None,
@@ -102,6 +109,7 @@ async fn agent_options_come_from_the_agent_itself() {
             .team
             .agent_options(cm_proto::AgentOptionsQuery {
                 kind,
+                cli: None,
                 program,
                 refresh: false,
                 codex_home: None,
@@ -115,6 +123,7 @@ async fn agent_options_come_from_the_agent_itself() {
         .team
         .agent_options(cm_proto::AgentOptionsQuery {
             kind: HostAgentKind::Codex,
+            cli: None,
             program: "codex".into(),
             refresh: false,
             codex_home: None,
@@ -130,6 +139,7 @@ async fn only_codex_takes_an_absolute_home_to_list_from() {
     let codex = fake(&fixture.root.join("codex"), "codex");
     let query = |kind, codex_home: &str| cm_proto::AgentOptionsQuery {
         kind,
+        cli: None,
         program: codex.display().to_string(),
         refresh: false,
         codex_home: Some(codex_home.to_owned()),
@@ -217,4 +227,105 @@ async fn registered_models_and_efforts_must_be_offered() {
     );
     unreadable.model = None;
     fixture.team.add_agent(unreadable).await.unwrap();
+}
+
+/// A shell script as a catalog CLI's program; what `team.agentOptions` answers of it.
+async fn options_of(
+    fixture: &Fixture,
+    cli: &str,
+    name: &str,
+    body: &str,
+    refresh: bool,
+) -> cm_proto::AgentOptions {
+    let program = fixture.root.join(name);
+    let root = fixture.root.display();
+    std::fs::write(&program, format!("#!/bin/sh\nROOT='{root}'\n{body}\n")).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let query = cm_proto::AgentOptionsQuery {
+        kind: HostAgentKind::Cli,
+        cli: Some(cli.to_owned()),
+        program: program.display().to_string(),
+        refresh,
+        codex_home: None,
+    };
+    fixture.team.agent_options(query).await.unwrap()
+}
+
+fn efforts(options: &cm_proto::AgentOptions) -> Vec<(&str, Vec<&str>)> {
+    let models = options.models.iter();
+    models
+        .map(|model| {
+            let efforts = model.efforts.iter().map(String::as_str);
+            (model.id.as_str(), efforts.collect())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_catalog_cli_lists_its_models_as_its_version_does() {
+    let fixture = fixture().await;
+    let old = r#"case "$*" in
+--version) echo 1.18.30;;
+"models --verbose") echo asked >> "$ROOT/asked"; pwd > "$ROOT/cwd"; ls -A > "$ROOT/found"
+cat <<'LIST'
+opencode/big-pickle
+{
+  "name": "Big Pickle",
+  "variants": {}
+}
+openai/gpt-5.6
+{
+  "name": "GPT-5.6",
+  "variants": {
+    "xhigh": {},
+    "low": {}
+  }
+}
+LIST
+;;
+*) exit 3;; esac"#;
+    let options = options_of(&fixture, "opencode", "opencode-1", old, false).await;
+    assert_eq!(options.problem, None);
+    let listed = [
+        ("opencode/big-pickle", vec![]),
+        ("openai/gpt-5.6", vec!["low", "xhigh"]),
+    ];
+    assert_eq!(efforts(&options), listed);
+    assert_eq!(options.models[1].label, "GPT-5.6");
+    let read = |name: &str| std::fs::read_to_string(fixture.root.join(name)).unwrap();
+    assert_eq!(read("found"), "", "in an empty folder");
+    assert!(!Path::new(read("cwd").trim()).exists(), "gone");
+    options_of(&fixture, "opencode", "opencode-1", old, false).await;
+    assert_eq!(read("asked"), "asked\n", "kept for a while");
+    options_of(&fixture, "opencode", "opencode-1", old, true).await;
+    assert_eq!(read("asked"), "asked\nasked\n");
+
+    let new = r#"case "$*" in
+--version) echo 2.6.6;;
+"models --standalone") printf 'openai/gpt-5.6\n--yolo\nopenai/gpt-5.6\n';;
+*) exit 3;; esac"#;
+    let options = options_of(&fixture, "opencode", "opencode-2", new, false).await;
+    let usual = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+    let listed = [("openai/gpt-5.6", usual.to_vec())];
+    assert_eq!(efforts(&options), listed, "each model once, no option");
+}
+
+#[tokio::test]
+async fn a_catalog_cli_that_lists_nothing_says_why_or_has_its_models_typed() {
+    let fixture = fixture().await;
+    let signed_out = "echo 'No models available. Use /login to log in.'";
+    let options = options_of(&fixture, "pi", "pi", signed_out, false).await;
+    assert!(options.models.is_empty());
+    let signed_out = options.problem.unwrap();
+
+    // What a failed list did print of its models is not read for the reason.
+    let failed = r#"printf 'openai/gpt-5.6-auth\n'; echo 'panic' >&2; exit 2"#;
+    let options = options_of(&fixture, "crush", "crush", failed, false).await;
+    assert!(options.models.is_empty());
+    assert_ne!(options.problem.unwrap(), signed_out);
+
+    let silent = r#"echo run >> "$ROOT/run""#;
+    let options = options_of(&fixture, "goose", "goose", silent, false).await;
+    assert_eq!((options.models.len(), options.problem), (0, None));
+    assert!(!fixture.root.join("run").exists(), "it has no list to ask");
 }

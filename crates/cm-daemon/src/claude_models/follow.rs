@@ -2,7 +2,8 @@
 //! another, once a list is twelve hours old, and behind the back of whoever looks at an old one.
 //! Claude Code updates itself while the account runs, which the account's status does not notice:
 //! its conversations say so as they link. An account reads one at a time; a reading that fails
-//! leaves the list as it was, and is tried again much later unless somebody looks.
+//! leaves the list as it was, and is tried again within minutes, or much later when Claude Code
+//! did answer and has no list to give.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -21,15 +22,14 @@ use crate::daemon::Daemon;
 
 /// A list older than this is read again.
 const OLD_AFTER: SignedDuration = SignedDuration::from_hours(12);
-/// How often the lists' age is looked at.
+/// How often the lists' age is looked at while nobody else does.
 const TICK: Duration = Duration::from_mins(10);
-/// How long a reading that failed is left alone while nobody looks: an early Claude Code never
-/// says what it offers.
-const AFTER_FAILURE: Duration = Duration::from_hours(1);
+/// After a reading, how long the account's lists are left alone, whoever looks at an old one.
+const NOT_AGAIN: Duration = Duration::from_mins(1);
+/// As long when Claude Code answered that it has no list to give.
+const AFTER_NONE: Duration = Duration::from_hours(1);
 /// An account that just changed is let settle: its version and its sign-ins come one by one.
 const SETTLE: Duration = Duration::from_secs(1);
-/// After a reading, how long someone who looks at an old list starts no other.
-const NOT_AGAIN: Duration = Duration::from_mins(1);
 /// The versions kept of those an account's conversations said.
 const MAX_SAID: usize = 16;
 
@@ -79,7 +79,7 @@ struct Tried {
     /// The account as it stood.
     sight: Sight,
     at: Instant,
-    /// Claude Code answered without a list: this version of it has none to give.
+    /// Wherever it was asked and gave no list, Claude Code answered: this version has none.
     has_none: bool,
 }
 
@@ -105,9 +105,13 @@ impl Reader {
         })
     }
 
-    fn rested(&self, rest: Duration) -> bool {
+    fn rested(&self) -> bool {
         self.tried.as_ref().is_none_or(|tried| {
-            let rest = if tried.has_none { AFTER_FAILURE } else { rest };
+            let rest = if tried.has_none {
+                AFTER_NONE
+            } else {
+                NOT_AGAIN
+            };
             tried.at.elapsed() >= rest
         })
     }
@@ -182,12 +186,12 @@ impl Readers {
         Some((sight, was_tried))
     }
 
-    /// Claude Code answered the reading that runs without a list.
-    fn gave_none(&self, instance: InstanceId) {
+    /// The reading that runs is over, and did not bring the lists of `unread`.
+    fn ended(&self, instance: InstanceId, unread: &[Unread]) {
         if let Some(reader) = self.all().get_mut(&instance)
             && let Some(tried) = &mut reader.tried
         {
-            tried.has_none = true;
+            tried.has_none = !unread.is_empty() && unread.iter().all(|unread| unread.is_answer);
         }
     }
 
@@ -214,14 +218,14 @@ impl ClaudeLists {
         })
     }
 
-    /// The accounts whose lists are old and were not read, or tried to be, in the last `rest`.
-    fn due(&self, rest: Duration) -> Vec<InstanceId> {
+    /// The accounts whose lists are old and rested since they were read, or tried to be.
+    fn due(&self) -> Vec<InstanceId> {
         let now = Timestamp::now();
         let waiting: Vec<(InstanceId, Sight)> = self
             .readers
             .all()
             .iter()
-            .filter(|(_, reader)| reader.rested(rest))
+            .filter(|(_, reader)| reader.rested())
             .filter_map(|(id, reader)| Some((*id, reader.now()?)))
             .collect();
         waiting
@@ -266,7 +270,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                 }
                 Some(Err(RecvError::Closed)) => return,
                 None => {
-                    for instance in daemon.claude_models.due(AFTER_FAILURE) {
+                    for instance in daemon.claude_models.due() {
                         tokio::spawn(read_lists(Arc::clone(&daemon), instance));
                     }
                 }
@@ -307,7 +311,7 @@ fn read_settled(daemon: &Arc<Daemon>, instance: InstanceId) {
 
 /// Someone looks at the account's list.
 pub(super) fn looked_at(daemon: &Arc<Daemon>, instance: InstanceId) {
-    if daemon.claude_models.due(NOT_AGAIN).contains(&instance) {
+    if daemon.claude_models.due().contains(&instance) {
         tokio::spawn(read_lists(Arc::clone(daemon), instance));
     }
 }
@@ -331,19 +335,19 @@ async fn read_lists(daemon: Arc<Daemon>, instance: InstanceId) {
         .get(instance)
         .and_then(|handle| handle.account().cloned());
     let Some(account) = account else { return };
+    let mut unread = Vec::new();
     for place in sight.places() {
         match read::read(&account, place, &lists.own_runs).await {
             Ok(reading) => {
                 keep(&daemon, (instance, place), reading, sight.version.clone()).await;
             }
-            Err(Unread { why, is_answer }) => {
-                tracing::warn!(%instance, ?place, why, "what an account's Claude Code offers could not be read");
-                if is_answer {
-                    lists.readers.gave_none(instance);
-                }
+            Err(error) => {
+                tracing::warn!(%instance, ?place, why = error.why, "what an account's Claude Code offers could not be read");
+                unread.push(error);
             }
         }
     }
+    lists.readers.ended(instance, &unread);
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ use cm_proto::{
     AddFolder, ClientKind, InstanceState, InstanceTarget, Program, SetupState, StartInstance,
     method,
 };
-use cm_store::{NewInstanceRecord, Store};
+use cm_store::{NewInstanceRecord, Region, RegionFollow, Store};
 use futures::FutureExt;
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -143,6 +143,7 @@ fn account(paths: &Paths, socks: &MockSocks, nonce: &str) -> Result<InstanceId> 
         has_credentials: false,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: now,
         updated_at: now,
     };
@@ -179,6 +180,14 @@ fn account(paths: &Paths, socks: &MockSocks, nonce: &str) -> Result<InstanceId> 
             created_at: now,
         })
         .map_err(|_| "private account cannot be created")?;
+    // Its proxy refuses everything, so where that exits could never be found out.
+    let own_choice = Region {
+        follow: RegionFollow::Own,
+        ..Region::default()
+    };
+    store
+        .update_with_region(&instance, &own_choice)
+        .map_err(|_| "private account cannot keep its time zone")?;
     Ok(instance.id)
 }
 

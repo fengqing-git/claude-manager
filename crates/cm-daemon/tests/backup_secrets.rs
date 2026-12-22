@@ -79,6 +79,7 @@ async fn passwords_never_reach_the_log_or_errors() {
                 username: PROXY_USER.into(),
                 password: PROXY_PASSWORD.into(),
             }),
+            front: None,
         })
         .await
         .unwrap();

@@ -12,7 +12,8 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::connect;
-use crate::conversation_status::ConversationMount;
+use crate::conversation_move::View;
+use crate::conversation_status::{ConversationMount, ConversationMove};
 use crate::desktop::{DESKTOP_END_LIMIT, OpenDesktops};
 use crate::error::{InstanceError, Result};
 use crate::guest_queries::QueryHelper;
@@ -53,6 +54,8 @@ pub(crate) struct MachineParts {
     pub auth: GuestAuth,
     pub user: UserRecord,
     pub applied: ShareSet,
+    /// What was said about the folders the launch left out.
+    pub refusals: Vec<String>,
     pub tasks: CancellationToken,
     /// The runtime's shutdown: once cancelled, nothing waits for the guest any more.
     pub shutdown: CancellationToken,
@@ -74,11 +77,16 @@ pub(crate) struct Machine {
     run: watch::Receiver<VmRun>,
     /// What the helper currently exposes.
     applied: Mutex<ShareSet>,
-    /// What the last update of the shared folders did with the conversation view.
-    conversations: Mutex<ConversationMount>,
+    /// What the last update of the shared folders did with the conversation view, and how moving
+    /// conversations into it goes; only `conversation_move` changes it.
+    pub view: watch::Sender<View>,
     /// The projects the last update of the shared folders left out because their folder failed
     /// its check (gone, replaced, not answering); `late_folders` looks at them again.
     missing: Mutex<Vec<Project>>,
+    /// What the last update of the shared folders said about those it left out, and why it
+    /// failed, if it did: updates that `late_folders` repeats do not say the same again.
+    refusals: Mutex<Vec<String>>,
+    share_failure: Mutex<Option<String>>,
     /// Background work tied to this VM; cancelled when it goes away.
     pub tasks: CancellationToken,
     shutdown: CancellationToken,
@@ -111,8 +119,10 @@ impl Machine {
             user: parts.user,
             run,
             applied: Mutex::new(parts.applied),
-            conversations: Mutex::new(ConversationMount::Pending),
+            view: watch::Sender::new(View::new()),
             missing: Mutex::default(),
+            refusals: Mutex::new(parts.refusals),
+            share_failure: Mutex::default(),
             tasks: parts.tasks,
             shutdown: parts.shutdown,
             retry_provisioning: Notify::new(),
@@ -197,14 +207,36 @@ impl Machine {
     }
 
     pub(crate) fn conversations(&self) -> ConversationMount {
-        self.conversations.lock().clone()
+        self.view.borrow().mount.clone()
     }
 
-    pub(crate) fn set_conversations(&self, mount: ConversationMount) {
-        if let ConversationMount::Failed(problem) = &mount {
-            tracing::warn!(detail = %problem.detail, "the conversation view is not mounted");
+    /// `None` unless the conversation view is mounted.
+    pub(crate) fn conversation_move(&self) -> Option<ConversationMove> {
+        self.view.borrow().progress
+    }
+
+    /// Takes over what an update of the shared folders has to say about those it left out, and
+    /// answers what of it the last one did not say.
+    pub(crate) fn new_refusals(&self, refusals: Vec<String>) -> Vec<String> {
+        let mut last = self.refusals.lock();
+        let new = refusals
+            .iter()
+            .filter(|refusal| !last.contains(refusal))
+            .cloned()
+            .collect();
+        *last = refusals;
+        new
+    }
+
+    /// Takes over why an update of the shared folders failed, `None` when it did not, and
+    /// answers it unless the last one failed the same way.
+    pub(crate) fn new_share_failure(&self, failure: Option<String>) -> Option<String> {
+        let mut last = self.share_failure.lock();
+        if *last == failure {
+            return None;
         }
-        *self.conversations.lock() = mount;
+        last.clone_from(&failure);
+        failure
     }
 
     /// Graceful: Claude Desktop's sessions end first (at most 10 s), then

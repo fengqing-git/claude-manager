@@ -84,6 +84,15 @@ impl Store {
                 ));
             }
             switch(&tx, instance, copy)?;
+            // The same way out, so the time zone the visible one confirmed still holds.
+            tx.execute(
+                "UPDATE instances SET region_proxy_id = ?2 WHERE id = ?1 AND region_proxy_id = ?3",
+                params![
+                    instance.to_string(),
+                    copy.id.to_string(),
+                    current.map(|proxy| proxy.to_string()),
+                ],
+            )?;
         }
         tx.commit()?;
         Ok(is_new)

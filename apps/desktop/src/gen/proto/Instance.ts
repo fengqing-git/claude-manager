@@ -20,7 +20,18 @@ export type Instance = { id: InstanceId, slot: Slot, name: InstanceName, color: 
  * The machine this account's Linux believes it runs on. Older records, which predate
  * profiles, read back with the fixture profile; the store fills them in on upgrade.
  */
-hardware: HardwareProfile, proxyLocationOverride: ProxyLocationOverride | null, shareSessions: boolean, syncHostSessions: boolean, 
+hardware: HardwareProfile, proxyLocationOverride: ProxyLocationOverride | null, 
+/**
+ * Whether the time zone and the language follow where the proxy exits
+ * (`docs/proxies.md`〈時區與語言跟隨代理〉); `false` when the person chose them. `None` for
+ * an account from before the daemon kept this, until the app says what it had recorded.
+ */
+followProxyRegion?: boolean, 
+/**
+ * Whether the time zone is the person's own choice, or was confirmed by where the proxy
+ * the account has now exits. An account does not start before it is.
+ */
+isTimezoneSettled: boolean, shareSessions: boolean, syncHostSessions: boolean, 
 /**
  * Lets Linux reach private (LAN) addresses directly from this computer; off by default.
  */

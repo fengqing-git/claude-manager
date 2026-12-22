@@ -2,10 +2,10 @@
 //! process crashed was left on WebView2's error page with nothing in the log. Every failure
 //! is logged with the kind of process, the reason, the exit code and the window. When the main
 //! window's page process exits, the page is reloaded as the error page's Refresh would, a few
-//! times at most. Anything else is only logged: WebView2 restarts its GPU and utility processes
-//! itself, a frame's error page stays in the frame, the pages of other windows may not reload
-//! (a plugin's page loads once, with its ticket), and a browser process that exits takes the
-//! whole webview with it.
+//! times at most; the notice window goes with its page, and comes back in a while. Anything else
+//! is only logged: WebView2 restarts its GPU and utility processes itself, a frame's error page
+//! stays in the frame, the pages of other windows may not reload (a plugin's page loads once,
+//! with its ticket), and a browser process that exits takes the whole webview with it.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -60,7 +60,7 @@ mod windows {
     use std::time::Instant;
 
     use tauri::plugin::{Builder, TauriPlugin};
-    use tauri::{Webview, Wry};
+    use tauri::{AppHandle, Manager, Webview, Wry};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
         COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
@@ -86,7 +86,7 @@ mod windows {
     use windows::core::{Interface, PWSTR, Result};
 
     use super::{Reloads, exit_code, file_name};
-    use crate::navigation;
+    use crate::{navigation, notice_window};
 
     /// Watches every webview the app makes, from the moment it exists.
     pub(crate) fn plugin() -> TauriPlugin<Wry> {
@@ -97,9 +97,10 @@ mod windows {
 
     fn watch(webview: &Webview<Wry>) {
         let label = webview.label().to_owned();
+        let app = webview.app_handle().clone();
         let scheduled = webview.with_webview(move |platform| {
             // SAFETY: the controller belongs to this live webview, on its own thread.
-            if let Err(error) = unsafe { listen(&platform.controller(), label.clone()) } {
+            if let Err(error) = unsafe { listen(&platform.controller(), app, label.clone()) } {
                 tracing::warn!(%error, window = %label, "could not watch the webview's processes");
             }
         });
@@ -108,13 +109,17 @@ mod windows {
         }
     }
 
-    unsafe fn listen(controller: &ICoreWebView2Controller, window: String) -> Result<()> {
+    unsafe fn listen(
+        controller: &ICoreWebView2Controller,
+        app: AppHandle<Wry>,
+        window: String,
+    ) -> Result<()> {
         unsafe {
             let webview = controller.CoreWebView2()?;
             let mut reloads = Reloads::default();
             let handler = ProcessFailedEventHandler::create(Box::new(move |sender, args| {
                 if let Some(args) = args {
-                    failed(&window, sender.as_ref(), &args, &mut reloads);
+                    failed(&app, &window, sender.as_ref(), &args, &mut reloads);
                 }
                 Ok(())
             }));
@@ -134,6 +139,7 @@ mod windows {
     }
 
     fn failed(
+        app: &AppHandle<Wry>,
         window: &str,
         webview: Option<&ICoreWebView2>,
         args: &ICoreWebView2ProcessFailedEventArgs,
@@ -146,6 +152,15 @@ mod windows {
                 return;
             }
         };
+        if notice_window::is_notice(window)
+            && [
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+                COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+            ]
+            .contains(&failure.kind)
+        {
+            notice_window::page_lost(app);
+        }
         let kind = kind_name(failure.kind);
         let reason = failure.reason.map_or("not reported", reason_name);
         let code = failure

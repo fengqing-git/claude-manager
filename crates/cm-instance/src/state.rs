@@ -153,6 +153,8 @@ pub enum InstanceEvent {
     HostResumed {
         slept: Duration,
     },
+    /// The conversation view was mounted or went away, or moving conversations into it ended.
+    ConversationsChanged,
     /// Something went wrong without stopping Linux.
     Warning(String),
 }

@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
-import { providePluginPageOpener } from '@/features/pluginNotices/pluginPages';
+import { useRef } from 'react';
 import { pluginKeys } from '@/features/plugins/installed/usePlugins';
 import { useDaemonEvents } from '@/ipc/DaemonProvider';
 import type { InstalledPlugins } from '@/ipc/types';
@@ -14,14 +13,12 @@ const OPEN_INTERVAL = 2000;
  * Shows the page a plugin asks for (`plugin.uiOpen`), as if the person opened it: its window, its
  * sidebar page, or the plugins' settings. Only a running plugin that is on and not blocked is
  * heard, and not more than once every two seconds; panel tabs and toolbar popovers stay as
- * they are, opened by the person alone. Plugins' notifications get the same way of showing pages,
- * for the page a click on one opens.
+ * they are, opened by the person alone.
  */
 export function usePluginOpenRequests(): void {
   const queryClient = useQueryClient();
   const show = useShowPluginPage();
   const lastOpened = useRef(new Map<string, number>());
-  useEffect(() => providePluginPageOpener(show), [show]);
   useDaemonEvents((event) => {
     if (event.event !== 'plugin.uiOpen') return;
     const list = queryClient.getQueryData<InstalledPlugins>(pluginKeys.list);

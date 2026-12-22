@@ -28,6 +28,19 @@ static BLANK: LazyLock<Regex> = LazyLock::new(|| {
         .expect("the pattern of blank text is valid")
 });
 
+/// What a reader would not see, or would take for a plain space: every other space, control,
+/// format, private and unassigned characters, and blank letters.
+static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[[\s\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u{2800}]--[\n\t ]]")
+        .expect("the pattern of hidden characters is valid")
+});
+
+/// An emoji with its own presentation selector, which hides nothing.
+static SELECTED_EMOJI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\p{Extended_Pictographic}\u{fe0f}")
+        .expect("the pattern of an emoji and its selector is valid")
+});
+
 /// `Bidi_Control`: characters that turn the text around them.
 fn changes_direction(character: char) -> bool {
     matches!(
@@ -80,6 +93,29 @@ fn cut(text: String, max_chars: usize) -> String {
 /// Whether a reader sees nothing of `text`, such as a name of zero-width characters alone.
 pub fn is_blank(text: &str) -> bool {
     BLANK.is_match(text)
+}
+
+/// Whether `text` holds more than a reader sees of it, so that a command, say, is not judged by
+/// how it looks. The app names the same characters (`features/crew/task/commandText.ts`).
+pub fn hides_characters(text: &str) -> bool {
+    HIDDEN.is_match(&SELECTED_EMOJI.replace_all(text, ""))
+}
+
+/// The text with its lines and white space as they are, without what must not show: for what
+/// reads by its spaces, such as a command or a plan.
+pub fn plain_verbatim(text: &str) -> String {
+    let lines: Vec<String> = text
+        .replace("\r\n", "\n")
+        .split(is_line_break)
+        .map(|line| {
+            let shown: String = line
+                .chars()
+                .filter(|&character| is_shown(character))
+                .collect();
+            STACKED.replace_all(&shown, "$1").into_owned()
+        })
+        .collect();
+    lines.join("\n")
 }
 
 /// One line: line breaks become spaces, and each run of white space a single space.
@@ -159,6 +195,39 @@ mod tests {
         assert_eq!(plain_line(text, 100), "First second third part");
         assert_eq!(plain_paragraphs(text, 100), "First\nsecond\n\nthird part");
         assert_eq!(plain_paragraphs("\n\nalone\u{85}", 100), "alone");
+    }
+
+    #[test]
+    fn what_a_reader_would_not_see_is_noticed() {
+        for plain in [
+            "cargo test --locked\n\t--offline",
+            "echo '你好，世界' | tee /tmp/out",
+            "say ❤\u{fe0f} twice",
+        ] {
+            assert!(!hides_characters(plain), "{plain:?}");
+        }
+        for hiding in [
+            "rm -rf /tmp/a\u{a0}b",
+            "echo safe\u{202e}elif",
+            "curl example.com\u{200b}.evil.example",
+            "ls\u{3164}",
+            "ls \u{2800}",
+            "a\u{fe0f}",
+            "printf '\u{1b}[2K'",
+            "line\rover",
+            "\u{e000}",
+        ] {
+            assert!(hides_characters(hiding), "{hiding:?}");
+        }
+    }
+
+    #[test]
+    fn verbatim_text_keeps_its_spaces() {
+        assert_eq!(
+            plain_verbatim("if x:\r\n    print('a  b')\u{7}\n\n\u{202e}done\u{2028}end"),
+            "if x:\n    print('a  b')\n\ndone\nend"
+        );
+        assert_eq!(plain_verbatim("  \tcode  "), "  \tcode  ");
     }
 
     #[test]

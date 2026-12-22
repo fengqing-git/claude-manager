@@ -197,7 +197,7 @@ impl ChatService {
                 in_use()
             };
         }
-        if self.held_elsewhere(&chat.session).await.is_some() {
+        if self.held_elsewhere(chat).await.is_some() {
             return if is_rewind {
                 open_at("linux")
             } else {

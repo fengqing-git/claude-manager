@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import type { ApiError, PluginGrant } from '@/ipc/types';
+import { subscribePageSight } from '@/lib/pageVisibility';
 import { useCallPerson } from './useCallPerson';
 
-/** A question that appears under someone's hands takes no answer from what they were typing. */
+/**
+ * How long a question takes no answer once it appears or its window comes back: whoever is there
+ * may still be typing, or have clicked only to bring the window to the front.
+ */
 const SETTLE_MS = 500;
 /** The background service says no itself once the time is up; this much later, the app does. */
 const GRACE_MS = 1_000;
@@ -42,8 +46,7 @@ export function useGrantAnswer(grant: PluginGrant, isOpen: boolean, onAnswered: 
     };
     settle();
     callPerson().then(settle, () => {});
-    document.addEventListener('visibilitychange', settle);
-    return () => document.removeEventListener('visibilitychange', settle);
+    return subscribePageSight(settle);
   }, [callPerson]);
 
   useEffect(() => {

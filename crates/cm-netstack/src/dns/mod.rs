@@ -29,8 +29,10 @@ pub(crate) use self::upstream::Upstreams;
 use crate::health::ProxyHealth;
 use crate::stats::Stats;
 
-/// Total time for one question across all resolvers before answering SERVFAIL.
-const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
+/// Total time for one question across all resolvers before answering SERVFAIL. It has to
+/// cover opening a connection through a slow proxy, and stays within the 10 seconds after
+/// which common stub resolvers give up themselves (two tries of 5 seconds).
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Transport {

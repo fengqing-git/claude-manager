@@ -34,6 +34,7 @@ use crate::linux::seat::Seat;
 use crate::linux::state::{Ending, State};
 use crate::linux::{clients, file_manager, folders, keyring, open_url, paste, reaper};
 use crate::scale::Scale;
+use crate::screen::Screen;
 use crate::stopping::{self, Ask, Stopping};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(30);
@@ -105,7 +106,7 @@ fn run_session(
         display,
         event_loop.handle(),
         host.clone(),
-        Output::new(Scale::ONE, false, 1440, 900),
+        Output::new(Scale::ONE, false, Screen::new(1440, 900, None)),
         Seat::new()?,
         // The Code tab's settings go to the app alone, not to D-Bus-started helpers.
         App::new(kind, env.iter().cloned().chain(code_tab).collect()),
@@ -157,12 +158,14 @@ fn run_session(
             dark,
             frames_in_flight,
             scale_120,
+            work_area,
             ..
         }) = hello.lock().map(|hello| hello.clone()).ok().flatten()
         {
             let is_fractional = scale_120.is_some();
             let scale = scale_120.map_or(Scale::whole(scale), Scale::from_120);
-            state.output = Output::new(scale, is_fractional, output_width, output_height);
+            let screen = Screen::new(output_width, output_height, work_area);
+            state.output = Output::new(scale, is_fractional, screen);
             state.told.tell(scale, is_fractional);
             state.frames_in_flight = crate::in_flight::limit_from_hello(frames_in_flight);
             break dark;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { toApiError } from '../errors';
-import type { ApiError } from '../types';
+import type { ApiError, UpdateProxy } from '../types';
 import { ids, MOCK_LINKS } from './fixtures';
 import { ProxyLinkError, parseMockLink } from './proxyLinks';
 
@@ -19,16 +19,46 @@ function preview(link: string) {
   return parseMockLink(link).preview;
 }
 
-/** The message a link is refused with. */
-function refusal(link: string): string {
+function refused(link: string): ProxyLinkError {
   try {
     parseMockLink(link);
   } catch (error) {
-    if (error instanceof ProxyLinkError) return error.message;
+    if (error instanceof ProxyLinkError) return error;
     throw error;
   }
   throw new Error(`accepted ${link}`);
 }
+
+/** The message a link is refused with. */
+const refusal = (link: string) => refused(link).message;
+
+const through = (front: string) => ({ streamSettings: { sockopt: { dialerProxy: front } } });
+
+/** Xray JSON of a SOCKS5 server, and what else its outbound has. */
+const socksOutbound = (more: object = {}, server: object = {}) => ({
+  tag: 'exit',
+  protocol: 'socks',
+  settings: {
+    servers: [
+      { address: '203.0.113.50', port: 1080, users: [{ user: 'demo', pass: 'pw' }], ...server },
+    ],
+  },
+  ...more,
+});
+
+const frontNode = (more: object = {}) => ({
+  tag: 'front',
+  protocol: 'shadowsocks',
+  settings: {
+    servers: [
+      { address: 'front.example.com', port: 8388, method: 'aes-256-gcm', password: 'mock-front' },
+    ],
+  },
+  ...more,
+});
+
+const outbounds = (...list: object[]) => JSON.stringify({ outbounds: list });
+const CHAINED = outbounds(socksOutbound(through('front')), frontNode());
 
 describe('the mock link reader', () => {
   it('reads VLESS links: REALITY with Vision, and transports over TLS', () => {
@@ -41,6 +71,7 @@ describe('the mock link reader', () => {
         name: 'Singapore',
         hasCredentials: false,
         insecure: false,
+        overUdp: false,
       },
       credentials: null,
     });
@@ -85,6 +116,7 @@ describe('the mock link reader', () => {
       name: '東京 VMess',
       hasCredentials: false,
       insecure: false,
+      overUdp: false,
     });
     const tcp = { ...body, ps: '', net: 'tcp', tls: '', port: 8080 };
     expect(preview(`vmess://${base64(JSON.stringify(tcp))}`)).toMatchObject({
@@ -103,6 +135,7 @@ describe('the mock link reader', () => {
       name: 'Trojan',
       hasCredentials: false,
       insecure: false,
+      overUdp: false,
     });
     expect(preview('trojan://hunter2@tr.example.com:443?type=ws&path=%2Ft').detail).toBe(
       'WebSocket · TLS',
@@ -120,6 +153,7 @@ describe('the mock link reader', () => {
       name: 'SS one',
       hasCredentials: false,
       insecure: false,
+      overUdp: false,
     });
     const key = encodeURIComponent('YctPZ6U7xPPcU+gp3u+0tx==');
     expect(
@@ -144,6 +178,7 @@ describe('the mock link reader', () => {
       name: 'Osaka Home',
       hasCredentials: false,
       insecure: false,
+      overUdp: true,
     });
     expect(preview('hysteria2://auth@hy.example.com:443?sni=hy.example.com')).toMatchObject({
       protocol: 'hysteria2',
@@ -160,6 +195,29 @@ describe('the mock link reader', () => {
     expect(preview(`vmess://${base64(JSON.stringify(kcp))}`).detail).toBe('mKCP');
   });
 
+  it('tells which nodes this computer reaches over UDP', () => {
+    const xhttp = (more: string) =>
+      preview(`vless://${UUID}@x.example.com:443?type=xhttp&security=tls${more}`).overUdp;
+    expect(xhttp('&alpn=h3')).toBe(true);
+    expect(xhttp('&alpn=h3%2Ch2')).toBe(false);
+    expect(xhttp('')).toBe(false);
+    expect(preview('trojan://pw@k.example.com:443?type=mkcp&security=none').overUdp).toBe(true);
+    const kcp = { add: 'k.example.com', port: '443', id: UUID, net: 'kcp' };
+    expect(preview(`vmess://${base64(JSON.stringify(kcp))}`).overUdp).toBe(true);
+    expect(preview('wg://key@wg.example.com:51820?publickey=pub').overUdp).toBe(true);
+  });
+
+  it('looks at the front node, the one this computer connects to, for that', () => {
+    const quic = { protocol: 'hysteria2', settings: { address: 'hy.example.com', port: 443 } };
+    const behindQuic = outbounds(socksOutbound(through('front')), { ...quic, tag: 'front' });
+    expect(preview(behindQuic).overUdp).toBe(true);
+    expect(preview(outbounds({ ...quic, ...through('front') }, frontNode()))).toMatchObject({
+      protocol: 'hysteria2',
+      detail: 'QUIC · chained',
+      overUdp: false,
+    });
+  });
+
   it('reads SOCKS5 links and plain addresses, credentials included', () => {
     expect(parseMockLink('socks5://demo:s3cret@tokyo1.example.net:1080#Tokyo')).toEqual({
       preview: {
@@ -170,6 +228,7 @@ describe('the mock link reader', () => {
         name: 'Tokyo',
         hasCredentials: true,
         insecure: false,
+        overUdp: false,
       },
       credentials: { username: 'demo', password: 's3cret' },
     });
@@ -202,6 +261,7 @@ describe('the mock link reader', () => {
         name: null,
         hasCredentials: false,
         insecure: false,
+        overUdp: false,
       },
       credentials: null,
     });
@@ -216,7 +276,7 @@ describe('the mock link reader', () => {
     });
   });
 
-  it('reads Xray JSON: one outbound, or the one tagged "proxy"', () => {
+  it('reads Xray JSON: one outbound, or one with the front node it goes through', () => {
     const vless = {
       protocol: 'vless',
       settings: {
@@ -238,22 +298,21 @@ describe('the mock link reader', () => {
       name: null,
       hasCredentials: false,
       insecure: false,
+      overUdp: false,
     });
-    const outbounds = {
-      outbounds: [
-        { ...vless, tag: 'other' },
-        {
-          protocol: 'trojan',
-          tag: 'proxy',
-          settings: { servers: [{ address: 't.example.com', port: 8443, password: 'pw' }] },
-          streamSettings: { network: 'ws', security: 'tls', wsSettings: { path: '/t' } },
-        },
-      ],
+    expect(preview(JSON.stringify({ ...vless, tag: 'Tokyo' })).name).toBe('Tokyo');
+    const trojan = {
+      protocol: 'trojan',
+      tag: 'proxy',
+      settings: { servers: [{ address: 't.example.com', port: 8443, password: 'pw' }] },
+      streamSettings: { network: 'ws', security: 'tls', wsSettings: { path: '/t' } },
+      proxySettings: { tag: 'other' },
     };
-    expect(preview(JSON.stringify(outbounds))).toMatchObject({
+    expect(preview(outbounds({ ...vless, tag: 'other' }, trojan))).toMatchObject({
       protocol: 'trojan',
       port: 8443,
-      detail: 'WebSocket · TLS',
+      detail: 'WebSocket · TLS · chained',
+      name: null,
     });
     const wireguard = {
       protocol: 'wireguard',
@@ -294,6 +353,98 @@ describe('the mock link reader', () => {
     });
   });
 
+  it('keeps a SOCKS5 server behind a front node as a link', () => {
+    const chained = {
+      preview: {
+        protocol: 'socks5',
+        host: '203.0.113.50',
+        port: 1080,
+        detail: 'chained',
+        name: 'exit',
+        hasCredentials: false,
+        insecure: false,
+        overUdp: false,
+      },
+      credentials: null,
+    };
+    expect(parseMockLink(CHAINED)).toEqual(chained);
+    // Whatever the order, and the older way to name the front node.
+    const older = socksOutbound({ proxySettings: { tag: 'front' } });
+    expect(parseMockLink(outbounds(frontNode(), older))).toEqual(chained);
+
+    const overTls = socksOutbound({
+      streamSettings: { security: 'tls', sockopt: { dialerProxy: 'front' } },
+    });
+    expect(preview(outbounds(overTls, frontNode())).detail).toBe('TLS · chained');
+    const twoHops = [socksOutbound(through('front')), frontNode(through('first'))];
+    expect(preview(outbounds(...twoHops, frontNode({ tag: 'first' }))).detail).toBe('chained');
+    // On its own it is the plain SOCKS5 proxy it always was.
+    expect(parseMockLink(outbounds(socksOutbound()))).toMatchObject({
+      preview: { protocol: 'socks5', detail: null, name: 'exit', hasCredentials: true },
+      credentials: { username: 'demo', password: 'pw' },
+    });
+    expect(preview(outbounds(socksOutbound({ tag: 'proxy' }))).name).toBeNull();
+  });
+
+  it('takes the account of a SOCKS5 server in a chain only where Xray reads it', () => {
+    const address = { address: '203.0.113.50', port: 1080 };
+    const user = { user: 'demo', pass: 'pw' };
+    const listed = (server: object) => ({ servers: [{ ...address, ...server }] });
+    const asExit = (settings: object) =>
+      outbounds(socksOutbound({ ...through('front'), settings }), frontNode());
+    const asFront = (settings: object) =>
+      outbounds(frontNode({ ...through('exit'), tag: 'last' }), socksOutbound({ settings }));
+
+    const accepted = [
+      address,
+      { ...address, ...user },
+      { ...address, ...user, users: [user] },
+      { ...address, user: '', pass: null, users: [] },
+      listed({}),
+      listed({ users: [user] }),
+    ];
+    const misplaced = [
+      { ...address, username: 'demo', password: 'pw' },
+      { ...address, users: [user] },
+      { ...address, accounts: [user] },
+      { ...address, user: 'demo' },
+      { ...address, ...user, pass: 1234 },
+      listed(user),
+      listed({ users: [{ username: 'demo', password: 'pw' }] }),
+      listed({ users: [{}] }),
+      { ...listed({}), ...user },
+    ];
+    for (const link of [asExit, asFront]) {
+      for (const settings of accepted) {
+        expect(preview(link(settings)).detail, link(settings)).toMatch(/chained$/);
+      }
+      for (const settings of misplaced) {
+        expect(refused(link(settings)).reason, link(settings)).toBe('credentials');
+      }
+      const twice = { servers: [address, address] };
+      expect(refused(link(twice)).reason).toBe('one_server');
+    }
+  });
+
+  it('gives the daemon’s reason when the nodes are not one chain, or the account is off', () => {
+    const exit = socksOutbound(through('front'));
+    const chained = (server: object) =>
+      outbounds(socksOutbound(through('front'), server), frontNode());
+    const cases: [reason: string, link: string][] = [
+      ['front_missing', JSON.stringify(exit)],
+      ['front_missing', outbounds(exit, frontNode({ tag: 'proxy' }))],
+      ['same_tag', outbounds(exit, frontNode({ tag: 'exit' }))],
+      ['front_loop', outbounds(exit, frontNode(through('exit')))],
+      ['front_loop', outbounds(exit, frontNode(through('front')))],
+      ['several_proxies', outbounds(exit, frontNode(), { tag: 'direct', protocol: 'freedom' })],
+      ['several_proxies', outbounds(socksOutbound(), frontNode())],
+      ['credentials', chained({ users: [{ user: 'demo' }] })],
+      ['one_server', chained({ users: [{ user: 'a', pass: 'b' }, {}] })],
+    ];
+    for (const [reason, link] of cases) expect(refused(link).reason, link).toBe(reason);
+    expect(refused('garbage').reason).toBeUndefined();
+  });
+
   it('reads a WireGuard configuration file', () => {
     const file = [
       '[Interface]',
@@ -313,6 +464,7 @@ describe('the mock link reader', () => {
       name: null,
       hasCredentials: false,
       insecure: false,
+      overUdp: true,
     });
   });
 
@@ -357,7 +509,7 @@ describe('the mock link reader', () => {
     );
     expect(
       refusal('{"outbounds":[{"protocol":"vless","tag":"proxy"},{"protocol":"blackhole"}]}'),
-    ).toBe('the Xray configuration is not allowed: blackhole');
+    ).toBe('the proxy configuration is not one chain: it holds more than one proxy');
     expect(refusal('{"protocol":"vless"}')).toBe('the proxy link is missing: settings');
   });
 
@@ -465,11 +617,22 @@ describe('the mock daemon’s proxy links', () => {
       name: 'Edge',
       hasCredentials: false,
       insecure: false,
+      overUdp: false,
     });
     const error = await failure(client.call('proxy.parseLink', { link: 'foo://bar' }));
     expect(error).toEqual({
       code: 'proxy_link_invalid',
       message: 'this kind of proxy link is not supported: foo',
+    });
+  });
+
+  it('says why a link is refused, when the daemon does', async () => {
+    const client = connect();
+    const link = JSON.stringify(socksOutbound(through('front')));
+    expect(await failure(client.call('proxy.parseLink', { link }))).toEqual({
+      code: 'proxy_link_invalid',
+      message: 'the proxy configuration is not one chain: a front node is missing',
+      params: { reason: 'front_missing' },
     });
   });
 
@@ -538,7 +701,7 @@ describe('the mock daemon’s proxy links', () => {
     expect(created).toMatchObject({ protocol: 'socks5', detail: null, hasCredentials: true });
   });
 
-  it('replaces a proxy from a new link, keeps its kind on a rename, and switches back by hand', async () => {
+  it('replaces a proxy from a new link, and changes a link proxy only that way', async () => {
     const client = connect();
     const events: string[] = [];
     client.subscribe((event) => {
@@ -562,11 +725,21 @@ describe('the mock daemon’s proxy links', () => {
     );
     expect(renamed).toMatchObject({ protocol: 'vless', detail: 'REALITY · Vision' });
 
-    const socks = await settle(
+    const byHand = await failure(
       client.call('proxy.update', {
         id: ids.singapore,
         patch: { host: 'sg-socks.example.net', port: 1080 },
         credentials: { set: { username: 'u', password: 'p' } },
+      }),
+    );
+    expect(byHand).toEqual({
+      code: 'invalid_request',
+      message: "this proxy's server and secrets change only with a new link",
+    });
+    const socks = await settle(
+      client.call('proxy.update', {
+        id: ids.singapore,
+        patch: { link: 'socks5://u:p@sg-socks.example.net:1080' },
       }),
     );
     expect(socks).toMatchObject({ protocol: 'socks5', detail: null, hasCredentials: true });
@@ -579,6 +752,47 @@ describe('the mock daemon’s proxy links', () => {
       (proxy) => proxy.id === ids.osaka,
     );
     expect(unchanged?.protocol).toBe('hysteria2');
+  });
+
+  it('keeps a SOCKS5 server behind a front node together until a new link comes', async () => {
+    const client = connect();
+    const created = await settle(
+      client.call('proxy.create', {
+        name: 'Static IP',
+        host: '',
+        port: 0,
+        credentials: null,
+        link: CHAINED,
+      }),
+    );
+    const server = { protocol: 'socks5', host: '203.0.113.50', port: 1080, detail: 'chained' };
+    expect(created).toMatchObject({ ...server, name: 'Static IP', hasCredentials: false });
+
+    const { id } = created;
+    const renamed = await settle(client.call('proxy.update', { id, patch: { name: 'Home' } }));
+    expect(renamed).toMatchObject({ ...server, name: 'Home', hasCredentials: false });
+
+    const changes: Omit<UpdateProxy, 'id'>[] = [
+      { patch: { port: 1081 } },
+      { credentials: { set: { username: 'u', password: 'p' } } },
+    ];
+    for (const change of changes) {
+      const error = await failure(client.call('proxy.update', { id, ...change }));
+      expect(error.code).toBe('invalid_request');
+    }
+    const listed = await settle(client.call('proxy.list', null));
+    expect(listed.find((proxy) => proxy.id === id)).toEqual(renamed);
+
+    const plain = await settle(
+      client.call('proxy.update', { id, patch: { link: 'socks5://u:p@203.0.113.60:1080' } }),
+    );
+    expect(plain).toMatchObject({
+      name: 'Home',
+      protocol: 'socks5',
+      host: '203.0.113.60',
+      detail: null,
+      hasCredentials: true,
+    });
   });
 
   it('tests a proxy whose new link points at a server that never answers', async () => {

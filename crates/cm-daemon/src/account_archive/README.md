@@ -5,24 +5,29 @@ copy one stopped account. The source account remains in place and can be used
 again after export. This is independent of the settings-only `.cmbackup` format.
 
 Supported pairs are macOS/aarch64 to macOS/aarch64 and Windows/x86_64 to
-Windows/x86_64. The App accepts archive schemas 1, 2, 3 and 4 made by an App of the same
+Windows/x86_64. The App accepts archive schemas 1 to 5 made by an App of the same
 major and minor version at most ten releases older or newer (0.1.18 to 0.1.38 for
 0.1.28). A change that an older App cannot import bumps the schema or the minor
-version. Schema 4 is schema 3 whose proxy is not SOCKS5 (see "Proxies that are not
-SOCKS5"); copies with a SOCKS5 proxy or none stay schema 2 or 3. A prepared Linux account already contains its complete
+version. Schema 4 is schema 3 whose proxy is not SOCKS5, and schema 5 is schema 3 whose
+proxy is a SOCKS5 server behind a front node (see "Proxies that run in Xray"); copies with
+any other SOCKS5 proxy or none stay schema 2 or 3. A prepared Linux account already contains its complete
 raw disk and does not need its original base-image download to be present during
 import.
 
 ## Included scope
 
-- The full account configuration and its proxy credentials, or the proxy's Xray node.
+- The full account configuration and its proxy credentials, or the proxy's Xray node. The
+  saved proxies it goes through first are a part of that node (see "Proxies that run in Xray").
   A hidden proxy, or any proxy of a company-managed account (see below), travels with its
   real address and credentials (or node), read from the secret store, and `"hidden": true`
   on the archived proxy; older archives leave the flag out.
 - `instance.json`, SSH keys, Linux disk and seed, EFI variables and machine id.
 - The password of Claude Desktop's keyring in that Linux, when it was ever opened (see
   "Claude Desktop sign-in").
-- The time zone, locale and proxy location correction.
+- The time zone, locale and proxy location correction, and whether the time zone and locale
+  follow the proxy (`followProxyRegion`) when the person said so. That the proxy confirmed the
+  time zone (`isTimezoneSettled`) counts for nothing in a copy: only a time zone the person
+  chose is right on arrival. Archives from before import with nothing said.
 - App state and other persistent data inside those virtual disks, excluding the
   Linux Claude Code conversation stores described below.
 
@@ -196,7 +201,7 @@ password and leaves the field out; so does a stored value that is not 64 lowerca
 Export reads the password from the secret store with the rest of the account's configuration; a
 store that refuses fails the export like unreadable proxy credentials. The password is only
 inside the password-encrypted manifest, never in logs, errors or the import journal. Import
-stores it under the account's final id (the fresh one for schema 3 and 4) after the journal is
+stores it under the account's final id (the fresh one from schema 3 on) after the journal is
 durable and before the directory is published. An id that already has a password refuses the
 import as a conflict and keeps that password. The journal records only a domain-tagged SHA-256
 digest (`desktop_keyring`) and, once stored, `desktop_keyring_created`; both are left out when
@@ -299,19 +304,43 @@ recover. Exporting a company-managed account (or one with a hidden proxy) writes
 address into the new copy, marked hidden, encrypted with whatever password the exporter
 chose.
 
-## Proxies that are not SOCKS5
+## Proxies that run in Xray
 
-A proxy that runs in the bundled Xray-core (`protocol` other than `socks5`) has no SOCKS5
-credentials; its node, the compact Xray JSON with its passwords and keys, travels as
-`core`, a string inside the archived proxy record next to `protocol` and `detail`, and is
-encrypted with the rest of the manifest. Only schema 4 carries one, and schema 4 always does.
-Apps before schema 4 read the proxy record leniently, skip `core`, reach the schema check and
-refuse the copy as unsupported; they never run the node as SOCKS5. Import checks the node
-again, and its protocol must match the record. An ordinary proxy keeps the node in
+A proxy that runs in the bundled Xray-core has no SOCKS5 credentials of its own; its node, the
+compact Xray JSON with its passwords and keys, travels as `core`, a string inside the archived
+proxy record next to `protocol` and `detail`, and is encrypted with the rest of the manifest.
+There are two kinds, and each has a schema that always carries a node of its kind and nothing
+else:
+
+- schema 4: `protocol` is not `socks5`;
+- schema 5: a SOCKS5 server behind a front node. `protocol` is `socks5`, the node holds the
+  server's credentials and the front node, and `detail` says `chained`.
+
+A SOCKS5 server that is dialed directly has neither `core` nor `detail`, and its copies stay
+schema 2 or 3. Apps that do not know the schema read the proxy record leniently, reach the
+schema check and refuse the copy as unsupported; they never dial the proxy as a plain SOCKS5
+server, past its front node. Import checks the node again: its protocol must match the record,
+and a SOCKS5 node must describe itself. An ordinary proxy keeps the node in
 `proxy-core:<uuid>`, with the server, protocol and detail the node names. A hidden one keeps it
 in the `hidden-proxy:<uuid>` secret (`{"version": 2, "host", "port", "core"}`, whose address
 the node names itself), and the row stays `socks5` without a detail. Exporting it again
-writes schema 4 with the real protocol and node.
+writes the same schema with the real protocol and node.
+
+A copy holds one proxy. When the account's goes through other saved ones first (`frontId`,
+`docs/proxies.md`), the export makes one node of the whole route, the very one its connections
+use: schema 5 for a SOCKS5 exit, schema 4 for any other. `protocol`, `host`, `port` and `detail`
+are what that node says of itself, so the import gets one proxy that is `chained`, and nothing in
+it tells that its front nodes were proxies of their own. The copy holds their passwords too. A
+node may take 1,536 bytes (`cm_proxy_link::MAX_SPEC`); a longer route refuses the export with
+`proxy_front_invalid` (`export_size`), and one that can't be read whole refuses it like a
+connection, both before anything is written. A copy never names a front: the archived `frontId`
+is `null`, and import refuses any other.
+
+An App from before schema 5 that opens a newer App's settings takes a SOCKS5 server behind a
+front node for a plain one: its copies are schema 2 or 3, with the `detail` but no `core`.
+Import keeps the `detail` and stores no node, so the proxy is refused with
+`proxy_link_invalid` (`front_unclear`) until its link is entered again, and never dialed
+directly. A hidden proxy has nowhere to keep the `detail`, so such a copy is refused.
 
 ## Progress, cancelling and failures
 

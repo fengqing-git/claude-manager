@@ -1,158 +1,838 @@
 #!/usr/bin/python3
-# Copies the conversations this account kept on its own Linux disk into its conversation view
-# (docs/conversation-sync.md), once. Runs as the account's user, beside the view, so a large
-# history never holds up the account. Safe to stop and run again: nothing is overwritten, an
-# interrupted copy is completed, and empty files (placeholders of the old per-file sync) are
-# skipped. Prints one JSON summary line, and leaves it in the report file when one is named so
-# that Claude Manager can say when something could not be moved.
+# Moves the conversations Linux kept on its own disk into the conversation view
+# (docs/conversation-sync.md). Runs as the account's user, twice at every mount of the view:
+#
+#   cm-conversations-migrate --before DISK VIEW MARKER
+#       Just before the view covers the disk's folder. Copies what running Claude Codes are
+#       writing, so that nothing they write afterwards starts a record with its second half, and
+#       of the rest what fits into a few seconds, newest first. Prints the ids of the
+#       conversations in use, and how many it copied. Exit status 75: one in use is not copied
+#       yet, so do not mount. Any other: mount, whatever was copied.
+#   cm-conversations-migrate DISK VIEW MARKER [REPORT [PRINTED]]
+#       Beside the mounted view: everything else, and what was written in between.
+#
+# The marker remembers which files were settled, so that a conversation deleted from the view
+# since does not come back; what is new or changed on the disk, and what could not be copied, is
+# looked at again. Nothing is overwritten: an unfinished copy is completed, a record that was cut
+# in two is joined line by line, and a file that says something else than the view's stays on the
+# disk and is named in the report. Safe to stop and run again at any point.
+import collections
+import hashlib
 import json
 import os
+import re
+import signal
 import stat
 import sys
+import time
 
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+APPEND = os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW
 CHUNK = 1024 * 1024
+TAIL = 64 * 1024
 MAX_DEPTH = 8
 MAX_FILES = 200000
+MAX_OPEN_FOLDERS = 64
+# Files remembered as different from the view's.
+MAX_KEPT = 200
+# The names in the report; Claude Manager reads 64 KiB of it.
+MAX_NAMES_BYTES = 24 * 1024
+# What the first pass spends on conversations nobody is using, when it gives up on one that takes
+# longer, and the speed it expects until it has measured one. Linux starts up meanwhile.
+SPARE_S = 5
+SPARE_LIMIT_S = 10
+EXPECTED_RATE = 8 * 1024 * 1024
+# How long that pass takes at most when nobody runs Claude Code, even if a call hangs.
+ALONE_LIMIT_S = 15
+# A record this new may belong to a running Claude Code that did not register itself.
+RECENT_NS = 24 * 3600 * 10**9
+NOT_YET = 75
+SECOND = 10**9
+PROC = '/proc'
+RECORD = '.jsonl'
+SESSION = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
+BOUNDARY = 'compact_boundary'
+SPOKEN = ('user', 'assistant')
+# Kinds of lines that say how the whole conversation is, so that the last one counts.
+STATES = frozenset((
+    'agent-name', 'ai-title', 'custom-title', 'last-prompt', 'mode', 'permission-mode',
+    'relocated', 'session-owner',
+))
+# How often the last lines are written again while a running Claude Code goes on writing.
+MAX_ROUNDS = 20
 
 
-def same_prefix(source, target, length):
+class Tree:
+    """A folder whose contents are reached through open descriptors, never through links."""
+
+    def __init__(self, path):
+        self.root = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        self.folders = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.release()
+        os.close(self.root)
+
+    def release(self):
+        for descriptor in self.folders.values():
+            os.close(descriptor)
+        self.folders = {}
+
+    def folder(self, parts, is_made=False):
+        """The open folder at `parts`; it stays the tree's."""
+        if len(self.folders) >= MAX_OPEN_FOLDERS:
+            self.release()
+        current = self.root
+        for depth in range(1, len(parts) + 1):
+            path = parts[:depth]
+            if path not in self.folders:
+                self.folders[path] = open_folder(current, path[-1], is_made)
+            current = self.folders[path]
+        return current
+
+
+class Found:
+    """A file on the disk: its path as a tuple of names, its size and its time."""
+
+    def __init__(self, path, status):
+        self.path = path
+        self.size = status.st_size
+        self.time = status.st_mtime_ns
+
+    @property
+    def name(self):
+        return '/'.join(self.path)
+
+    @property
+    def key(self):
+        """Changes with every change of the file."""
+        said = f'{self.name}\0{self.size}\0{self.time}'
+        return hashlib.blake2b(said.encode(errors='surrogateescape'), digest_size=8).hexdigest()
+
+    def is_record(self):
+        return self.path[-1].endswith(RECORD)
+
+    def is_conversation(self):
+        """The record of a whole conversation, not of one of its agents."""
+        return len(self.path) == 2 and self.is_record()
+
+    def belongs_to(self, ids):
+        return any(part.removesuffix(RECORD) in ids for part in self.path[1:3])
+
+
+class Left:
+    """How a file was left: how much of the disk's is in the view, and the view's size."""
+
+    def __init__(self, outcome, end=0, size=0):
+        self.outcome = outcome
+        self.end = end
+        self.size = size
+
+
+class Unreadable(Exception):
+    """The disk's own file cannot be read, by Claude Code either."""
+
+
+def open_folder(parent, name, is_made):
+    try:
+        return os.open(name, DIRECTORY, dir_fd=parent)
+    except FileNotFoundError:
+        if not is_made:
+            raise
+    try:
+        os.mkdir(name, 0o700, dir_fd=parent)
+    except FileExistsError:
+        pass
+    return os.open(name, DIRECTORY, dir_fd=parent)
+
+
+def files_below(tree):
+    """The regular files of a tree, the folders that could not be listed, and whether the
+    listing was cut short."""
+    found, unlisted, seen = [], [], 0
+    waiting = [()]
+    while waiting:
+        parts = waiting.pop()
+        try:
+            with os.scandir(tree.folder(parts)) as listing:
+                for entry in listing:
+                    if seen >= MAX_FILES:
+                        return found, unlisted, True
+                    seen += 1
+                    try:
+                        status = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if stat.S_ISREG(status.st_mode):
+                        found.append(Found(parts + (entry.name,), status))
+                    elif stat.S_ISDIR(status.st_mode) and len(parts) < MAX_DEPTH:
+                        waiting.append(parts + (entry.name,))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            unlisted.append('/'.join(parts))
+    return found, unlisted, False
+
+
+def newest_first(files):
+    return sorted(files, key=lambda file: (-file.time, file.path))
+
+
+def read_at(descriptor, size, offset):
+    pieces = []
+    while size > 0:
+        piece = os.pread(descriptor, size, offset)
+        if not piece:
+            break
+        pieces.append(piece)
+        size -= len(piece)
+        offset += len(piece)
+    return b''.join(pieces)
+
+
+def shared_length(one, other, length):
+    """How many of the first `length` bytes two open files have in common."""
     done = 0
     while done < length:
         size = min(CHUNK, length - done)
-        if os.pread(source, size, done) != os.pread(target, size, done):
-            return False
-        done += size
+        left, right = read_at(one, size, done), read_at(other, size, done)
+        if left != right or not left:
+            low, high = 0, min(len(left), len(right))
+            while low < high:
+                middle = (low + high + 1) // 2
+                if left[:middle] == right[:middle]:
+                    low = middle
+                else:
+                    high = middle - 1
+            return done + low
+        done += len(left)
+    return done
+
+
+def ends_alike(one, other, size):
+    """Enough for two files of one size and time: what differs between records is their end."""
+    start = max(0, size - TAIL)
+    return read_at(one, size - start, start) == read_at(other, size - start, start)
+
+
+def last_line_end(descriptor, size):
+    """Where the last complete line within the first `size` bytes ends."""
+    end = size
+    while end > 0:
+        start = max(0, end - TAIL)
+        found = read_at(descriptor, end - start, start).rfind(b'\n')
+        if found >= 0:
+            return start + found + 1
+        end = start
+    return 0
+
+
+def append(source, stream, start, end, until=None):
+    """Appends `source[start:end]`, each write ending with a line where it can."""
+    while start < end:
+        if until is not None and time.monotonic() > until:
+            raise TimeoutError
+        data = read_at(source, min(CHUNK, end - start), start)
+        if not data:
+            raise OSError('the file became shorter')
+        if start + len(data) < end:
+            data = data[: data.rfind(b'\n') + 1] or data
+        start += len(data)
+        while data:
+            data = data[stream.write(data) :]
+
+
+Line = collections.namedtuple('Line', 'start end digest id follows kind')
+
+
+def digest(text):
+    return hashlib.blake2b(text, digest_size=16).digest()
+
+
+def described(text, start):
+    """A line of a record: where it is, its own id, the ids it goes on from, and its kind, which
+    a line that says nothing readable does not have."""
+    try:
+        record = json.loads(text)
+    except (ValueError, RecursionError):
+        record = None
+    if not isinstance(record, dict):
+        record = {}
+    own, kind = record.get('uuid'), record.get('type')
+    follows = (record.get('parentUuid'), record.get('logicalParentUuid'))
+    return Line(
+        start,
+        start + len(text),
+        digest(text),
+        own if isinstance(own, str) else None,
+        tuple(other for other in follows if isinstance(other, str)),
+        BOUNDARY if record.get('subtype') == BOUNDARY else kind if isinstance(kind, str) else None,
+    )
+
+
+class Rest:
+    """The lines a record holds after the start it shares with another copy of it."""
+
+    def __init__(self, descriptor, start, end):
+        self.descriptor, self.start, self.end = descriptor, start, start
+        # Where each line is last, by its digest and by its id: the place behind it.
+        self.lines, self.places = [], {}
+        self.read_on(end)
+
+    def read_on(self, end):
+        with os.fdopen(os.dup(self.descriptor), 'rb') as stream:
+            stream.seek(self.end)
+            while self.end < end:
+                text = stream.readline(end - self.end)
+                if not text:
+                    break
+                line = described(text.rstrip(b'\r\n'), self.end)
+                self.end += len(text)
+                if line.end == line.start or not (line.kind or text.endswith(b'\n')):
+                    continue
+                self.lines.append(line)
+                self.places[line.digest] = len(self.lines)
+                if line.id:
+                    self.places[line.id] = len(self.lines)
+
+    def add(self, source, lines, open_target):
+        """Appends `lines` of `source`; where the first of them is now, as a running Claude Code
+        may have written something before it."""
+        size = os.fstat(self.descriptor).st_size
+        with open_target(CHUNK) as target:
+            if size and read_at(self.descriptor, 1, size - 1) != b'\n':
+                target.write(b'\n')
+            for line in lines:
+                target.write(read_at(source, line.end - line.start, line.start) + b'\n')
+        self.read_on(last_line_end(self.descriptor, os.fstat(self.descriptor).st_size))
+        behind = self.places.get(lines[0].digest)
+        if not behind:
+            raise OSError('what was added cannot be read')
+        return behind - 1
+
+
+def join(ours, theirs, is_in_use, is_live, open_target):
+    """Completes a record of which the disk's and the view's copy each hold lines the other
+    lacks, when they are one conversation cut in two: one side goes on from the other, or a
+    running Claude Code from the disk's. False when they are two versions.
+
+    Lines are linked by their ids, but the last line counts as the end of the conversation, and a
+    long record is read from its last compaction on. So lines of the view that are later than
+    those added are written once more behind them."""
+    lacking = [line for line in ours.lines if line.digest not in theirs.places]
+    missing = [line for line in lacking if line.id not in theirs.places]
+    # A line the view has in other words was changed there, and stays as the view says it.
+    if not missing or (len(missing) < len(lacking) and not is_in_use):
+        return not lacking
+    # Where they belong: behind all that was there before the last of them.
+    place = 0
+    for line in ours.lines:
+        names = (line.digest, line.id, *line.follows)
+        place = max(place, *(theirs.places.get(name, 0) for name in names))
+        if line is missing[-1]:
+            break
+    own = {line.id for line in missing if line.id}
+    before = {other for line in missing for other in line.follows}
+    behind = theirs.lines[place:]
+    is_view_later = any(not own.isdisjoint(line.follows) for line in behind)
+    is_linked = ours.start > 0 or not before.isdisjoint(theirs.places)
+    is_disk_later = own and is_linked and not any(line.kind in SPOKEN for line in behind)
+    if not (is_in_use or is_view_later or is_disk_later):
+        return False
+    first = theirs.add(ours.descriptor, missing, open_target)
+    if not (is_view_later or (is_in_use and not is_live)):
+        return True
+    added = len(missing)
+    for _ in range(MAX_ROUNDS):
+        later = latest([line for line in theirs.lines[place:first] if line.kind])
+        if not later:
+            break
+        place = first + added
+        first, added = theirs.add(theirs.descriptor, later, open_target), len(later)
     return True
 
 
-def copy_rest(source, target, start, length):
-    offset = start
-    while offset < length:
-        data = os.pread(source, min(CHUNK, length - offset), offset)
-        if not data:
-            break
-        written = 0
-        while written < len(data):
-            written += os.write(target, data[written:])
-        offset += len(data)
+def latest(lines):
+    """What counts of them: all from the last compaction on, and the last word before it on how
+    the whole conversation is."""
+    cut = max((at for at, line in enumerate(lines) if line.kind == BOUNDARY), default=0)
+    states = {line.kind: line for line in lines[:cut] if line.kind in STATES}
+    return [*states.values(), *lines[cut:]]
 
 
-def copy_file(source_parent, target_parent, name, counts):
-    source = os.open(name, FILE, dir_fd=source_parent)
+def settle(disk, view, file, is_in_use=False, is_live=False, until=None, written=None):
+    """Brings the view's copy of one file up to the disk's; never changes what it says.
+    `is_live`: somebody may be writing the disk's, so only its complete lines count."""
+    folder, name = file.path[:-1], file.path[-1]
+    try:
+        source = os.open(name, FILE, dir_fd=disk.folder(folder))
+    except PermissionError as error:
+        raise Unreadable from error
     try:
         found = os.fstat(source)
-        if not stat.S_ISREG(found.st_mode) or found.st_size == 0:
-            counts['skipped'] += 1
-            return
-        try:
-            target = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
-                             dir_fd=target_parent)
-            created = True
-        except FileExistsError:
-            target = os.open(name, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW, dir_fd=target_parent)
-            created = False
-        try:
-            existing = os.fstat(target)
-            if not stat.S_ISREG(existing.st_mode):
-                counts['skipped'] += 1
-                return
-            if not created:
-                if existing.st_size >= found.st_size:
-                    counts['present'] += 1
-                    return
-                if not same_prefix(source, target, existing.st_size):
-                    counts['diverged'] += 1
-                    return
-            copy_rest(source, target, existing.st_size if not created else 0, found.st_size)
-            if created:
-                os.utime(target, ns=(found.st_atime_ns, found.st_mtime_ns))
-            counts['copied'] += 1
-        finally:
-            os.close(target)
+        end, changed = found.st_size, found.st_mtime_ns
+        if is_live and file.is_record():
+            end = last_line_end(source, end)
+        # Empty files are placeholders of the old per-file sync.
+        if not stat.S_ISREG(found.st_mode) or end == 0:
+            return Left('skipped')
+        outcome, was = bring(source, view, file, end, changed, is_in_use, is_live, until)
     finally:
         os.close(source)
+    size = os.stat(name, dir_fd=view.folder(folder), follow_symlinks=False).st_size
+    if outcome in ('copied', 'joined'):
+        if outcome == 'copied' and size < end:
+            raise OSError('the copy is not complete')
+        keep_time(view, file.path, max(changed, was))
+        if written is not None:
+            written.append((file.path, size, max(changed, was)))
+    return Left(outcome, end, size)
 
 
-def copy_tree(source_parent, target_parent, depth, counts):
-    for name in sorted(os.listdir(source_parent)):
-        if counts['seen'] >= MAX_FILES:
-            return
-        counts['seen'] += 1
+def bring(source, view, file, end, changed, is_in_use, is_live, until):
+    """How it went, and the time of what only the view's own copy says (0 without that)."""
+    folder, name = file.path[:-1], file.path[-1]
+
+    def open_target(buffering=0, flags=APPEND):
+        # Closing fails as well when a file server could not keep what was written.
+        target = os.open(name, flags, 0o600, dir_fd=view.folder(folder, is_made=True))
+        return os.fdopen(target, 'wb', buffering=buffering)
+
+    try:
+        there = os.open(name, FILE, dir_fd=view.folder(folder))
+    except FileNotFoundError:
         try:
-            found = os.stat(name, dir_fd=source_parent, follow_symlinks=False)
-            if stat.S_ISDIR(found.st_mode):
-                if depth >= MAX_DEPTH:
-                    continue
-                try:
-                    os.mkdir(name, 0o700, dir_fd=target_parent)
-                except FileExistsError:
-                    pass
-                source = os.open(name, DIRECTORY, dir_fd=source_parent)
-                try:
-                    target = os.open(name, DIRECTORY, dir_fd=target_parent)
-                    try:
-                        copy_tree(source, target, depth + 1, counts)
-                    finally:
-                        os.close(target)
-                finally:
-                    os.close(source)
-            elif stat.S_ISREG(found.st_mode):
-                copy_file(source_parent, target_parent, name, counts)
+            with open_target(flags=APPEND | os.O_CREAT | os.O_EXCL) as target:
+                append(source, target, 0, end, until)
+            return 'copied', 0
+        except FileExistsError:
+            # A running Claude Code was faster.
+            there = os.open(name, FILE, dir_fd=view.folder(folder))
+    try:
+        existing = os.fstat(there)
+        size, was = existing.st_size, existing.st_mtime_ns
+        if not stat.S_ISREG(existing.st_mode):
+            return 'skipped', 0
+        is_dated_alike = was // SECOND == changed // SECOND
+        if size == end and is_dated_alike and ends_alike(source, there, size):
+            return 'present', 0
+        shared = shared_length(source, there, min(end, size))
+        if shared == end:
+            # A copy that was stopped before it got its time looks newer than it is.
+            if size == end and was // SECOND > changed // SECOND:
+                keep_time(view, file.path, changed)
+            return 'present', 0
+        # Somebody may be writing the view's by now, which join() takes care of.
+        is_shared = is_in_use and not is_live and file.is_record()
+        if shared == size and not is_shared:
+            # Its time is when that copy was stopped, or older than the disk's.
+            with open_target() as target:
+                append(source, target, shared, end, until)
+            return 'copied', 0
+        if not file.is_record():
+            return 'diverged', 0
+        start = last_line_end(there, shared)
+        ours, theirs = Rest(source, start, end), Rest(there, start, last_line_end(there, size))
+        if not join(ours, theirs, is_in_use, is_live, open_target):
+            return 'diverged', 0
+        return ('joined' if os.fstat(there).st_size > size else 'present'), was
+    finally:
+        os.close(there)
+
+
+def keep_time(view, path, wanted):
+    """As well as it goes: the contents matter more."""
+    try:
+        parent = view.folder(path[:-1])
+        os.utime(path[-1], ns=(wanted, wanted), dir_fd=parent, follow_symlinks=False)
+    except OSError:
+        pass
+
+
+def keep_times(view, written):
+    """A Windows computer may date a file again when it closes it, after its time was set. File
+    servers know whole seconds only."""
+    if written:
+        time.sleep(0.5)
+    for path, size, wanted in written:
+        try:
+            status = os.stat(path[-1], dir_fd=view.folder(path[:-1]), follow_symlinks=False)
         except OSError:
-            counts['failed'] += 1
+            continue
+        if status.st_size == size and status.st_mtime_ns // SECOND != wanted // SECOND:
+            keep_time(view, path, wanted)
+
+
+class Running:
+    """The Claude Codes this user runs: the ids of their conversations, whether there are any,
+    and whether one of them did not register which conversation it has open."""
+
+    def __init__(self, claude):
+        commands = self.commands()
+        registered = self.registered(claude, commands)
+        unregistered = [
+            command
+            for pid, command in commands.items()
+            if pid not in registered
+            and (os.path.basename(command[0]) == 'claude' or '/claude/versions/' in command[0])
+        ]
+        self.ids = set(registered.values())
+        for command in unregistered:
+            self.ids.update(SESSION.findall(' '.join(command)))
+        self.is_any = bool(registered or unregistered)
+        self.is_unsure = bool(unregistered)
+
+    @staticmethod
+    def commands():
+        found = {}
+        try:
+            names = os.listdir(PROC)
+        except OSError:
+            return found
+        for name in names:
+            if not name.isdigit() or int(name) == os.getpid():
+                continue
+            try:
+                if os.stat(f'{PROC}/{name}').st_uid != os.getuid():
+                    continue
+                with open(f'{PROC}/{name}/cmdline', 'rb') as stream:
+                    command = stream.read(65536).decode(errors='replace')
+            except OSError:
+                continue
+            found[int(name)] = command.split('\0')
+        return found
+
+    @staticmethod
+    def registered(claude, commands):
+        """The conversation of each process that wrote one down in ~/.claude/sessions."""
+        found, folder = {}, os.path.join(claude, 'sessions')
+        try:
+            names = [name for name in os.listdir(folder) if name.endswith('.json')]
+        except OSError:
+            return found
+        for name in names:
+            try:
+                with open(os.path.join(folder, name), 'rb') as stream:
+                    value = json.loads(stream.read(65536))
+                pid, session = int(value['pid']), str(value['sessionId']).lower()
+                started = value.get('procStart')
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+            is_claude = 'claude' in ' '.join(commands.get(pid, ()))
+            # Another process has the number by now if it started at another time.
+            is_same = started is None or str(started) == started_at(pid)
+            if is_claude and is_same and SESSION.fullmatch(session):
+                found[pid] = session
+        return found
+
+
+def started_at(pid):
+    """When a process started, in the unit Claude Code writes down (`starttime` of its stat)."""
+    try:
+        with open(f'{PROC}/{pid}/stat', 'rb') as stream:
+            line = stream.read(4096)
+        return line[line.rfind(b')') + 2 :].split()[19].decode()
+    except (OSError, IndexError):
+        return None
+
+
+class Marker:
+    """What the last pass settled. An older version's marker says no more than when it was
+    written and how many files there were."""
+
+    def __init__(self, path):
+        self.path, self.next = path, path + '.new'
+        self.since, self.known, self.counted, self.kept = None, None, None, []
+        self.is_brought, self.is_in_doubt = False, False
+        try:
+            status = os.stat(path)
+        except FileNotFoundError:
+            return
+        self.since = status.st_mtime_ns
+        # A copy of the disk keeps the time a file was written, not the time it was made.
+        self.is_brought = abs(status.st_ctime_ns - self.since) > 2 * SECOND
+        try:
+            with open(path, 'rb') as stream:
+                state = dict(json.load(stream))
+        except (OSError, ValueError, TypeError):
+            return
+        self.kept = names_in(state.get('kept'))
+        if 'known' in state:
+            self.known = set(names_in(state['known']))
+            return
+        # It did not say which files were different.
+        self.is_in_doubt = bool(state.get('diverged'))
+        counts = [state.get(name) for name in ('copied', 'present', 'skipped', 'diverged')]
+        if all(type(count) is int for count in counts):
+            self.counted = sum(counts)
+
+    def fits(self, files):
+        """Whether an older version's marker is about these files. Its time cannot say so: clocks
+        are set back, and a marker comes along with an account from another computer, whose
+        conversations do not. More files from before it than it counted: some came after it.
+        Fewer files than it counted, and it was brought here: they are others."""
+        if self.counted is None:
+            return True
+        earlier = sum(file.time < self.since for file in files)
+        return earlier <= self.counted and not (self.is_brought and len(files) < self.counted)
+
+    def sort_out(self, files, ids):
+        """The files to settle, and those of which an older version's marker only says that they
+        did not change since."""
+        if self.since is None or (self.known is None and not self.fits(files)):
+            return list(files), []
+        if self.known is not None:
+            return [file for file in files if file.key not in self.known or file.belongs_to(ids)], []
+        wanted, unsure = [], []
+        for file in files:
+            is_wanted = file.time >= self.since or file.belongs_to(ids)
+            (wanted if is_wanted else unsure).append(file)
+        return wanted, unsure
+
+    def begin(self):
+        """Notes the time by the disk's own clock, which dates the files too."""
+        write_private(self.next, b'\n')
+        self.begun = os.stat(self.next).st_mtime_ns
+
+    def finish(self, state):
+        write_private(self.next, json.dumps(state).encode())
+        os.utime(self.next, ns=(self.begun, self.begun))
+        os.replace(self.next, self.path)
+
+
+def names_in(value):
+    return [name for name in value if isinstance(name, str)] if isinstance(value, list) else []
+
+
+def write_private(path, data):
+    """For the user alone: these files name conversations."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'wb') as stream:
+        os.fchmod(stream.fileno(), 0o600)
+        stream.write(data)
+
+
+def before(disk, view, marker, running, counts):
+    """The pass before the mount; whether the view may be mounted."""
+    ids, recent = running.ids, time.time_ns() - RECENT_NS
+
+    def is_live(file):
+        is_maybe = running.is_unsure and file.is_record() and file.time >= recent
+        return is_maybe or file.belongs_to(ids)
+
+    files = files_below(disk)[0]
+    wanted = newest_first(marker.sort_out(files, ids)[0])
+    left, failed = {}, 0
+    for file in filter(is_live, wanted):
+        try:
+            left[file.path] = settle(disk, view, file, file.belongs_to(ids), is_live=True)
+            counts[left[file.path].outcome] += 1
+        except Unreadable:
+            pass
+        except OSError:
+            failed += file.is_record()
+    copy_spare(disk, view, [file for file in wanted if not is_live(file)], counts)
+    if running.is_any:
+        failed += catch_up(disk, view, files, ids, left)
+    return failed == 0
+
+
+def copy_spare(disk, view, files, counts):
+    """What nobody is using, as much of it as fits; the pass beside the view does the rest."""
+    started, copied = time.monotonic(), 0
+    for file in files:
+        spent = time.monotonic() - started
+        rate = copied / spent if copied >= CHUNK and spent > 0 else EXPECTED_RATE
+        if spent + file.size / rate > SPARE_S:
+            continue
+        try:
+            left = settle(disk, view, file, until=started + SPARE_LIMIT_S)
+            counts[left.outcome] += 1
+            copied += file.size if left.outcome == 'copied' else 0
+        except (OSError, Unreadable):
+            pass
+
+
+def catch_up(disk, view, files, ids, left):
+    """What was written while the rest was copied; how many records it failed for."""
+    known = {file.path: (file.size, file.time) for file in files}
+    failed = 0
+    for file in files_below(disk)[0]:
+        if known.get(file.path) == (file.size, file.time) or not file.is_record():
+            continue
+        is_in_use = file.belongs_to(ids)
+        try:
+            if not went_on(disk, view, file, is_in_use, left.get(file.path)):
+                settle(disk, view, file, is_in_use, is_live=True)
+        except Unreadable:
+            pass
+        except OSError:
+            failed += 1
+    return failed
+
+
+def went_on(disk, view, file, is_in_use, left):
+    """Appends only what is new, when the view's copy is as it was left."""
+    if left is None or left.outcome not in ('copied', 'joined', 'present'):
+        return False
+    if not (is_in_use or left.end == left.size):
+        return False
+    folder, name = file.path[:-1], file.path[-1]
+    if os.stat(name, dir_fd=view.folder(folder), follow_symlinks=False).st_size != left.size:
+        return False
+    source = os.open(name, FILE, dir_fd=disk.folder(folder))
+    try:
+        end = last_line_end(source, os.fstat(source).st_size)
+        target = os.open(name, APPEND, dir_fd=view.folder(folder))
+        with os.fdopen(target, 'wb', buffering=0) as stream:
+            append(source, stream, left.end, end)
+    finally:
+        os.close(source)
+    return True
+
+
+def after(disk, view, marker, ids, earlier):
+    """The pass beside the mounted view; its summary, with what the `earlier` one did."""
+    one, other = os.fstat(disk.root), os.fstat(view.root)
+    if (one.st_dev, one.st_ino) == (other.st_dev, other.st_ino):
+        return {'error': 'the disk history and the view are the same folder'}
+    marker.begin()
+    files, left, is_cut = files_below(disk)
+    counts = dict.fromkeys(('copied', 'joined', 'present', 'skipped', 'diverged'), 0)
+    waiting, kept, written = int(is_cut), [], []
+    wanted, unsure = marker.sort_out(files, ids)
+    # Whatever the marker's time is worth: a copy that is shorter than the disk's lacks something.
+    # One that is not there was deleted.
+    counts['gone'] = 0
+    for file in unsure:
+        size = size_in(view, file)
+        if size is None:
+            counts['gone'] += file.size > 0
+        elif size < file.size or marker.is_in_doubt:
+            wanted.append(file)
+    for file in newest_first(wanted):
+        try:
+            outcome = settle(disk, view, file, file.belongs_to(ids), written=written).outcome
+        except (OSError, Unreadable) as error:
+            left.append(file.name)
+            waiting += file.is_conversation() and not isinstance(error, Unreadable)
+            continue
+        counts[outcome] += 1
+        if outcome == 'diverged':
+            kept.append(file.name)
+    done = {file.path for file in wanted}
+    others = {file.name: file for file in files if file.path not in done}
+    kept += [name for name in marker.kept if name in others and differs(disk, view, others[name])]
+    keep_times(view, written)
+    counts['diverged'] = len(kept)
+    for outcome, count in earlier.items():
+        # Unless they changed again since, this pass found them there.
+        counts['present'] -= min(count, counts['present'])
+        counts[outcome] += count
+    summary = {
+        'seen': len(files),
+        **counts,
+        'failed': len(left),
+        'waiting': waiting,
+        'complete': not left and not is_cut,
+    }
+    behind = set(left)
+    known = [file.key for file in files if file.name not in behind]
+    marker.finish({**summary, 'kept': kept[:MAX_KEPT], 'known': known})
+    return {**summary, 'kept': shortened(kept), 'left': shortened(left)}
+
+
+def size_in(view, file):
+    try:
+        parent = view.folder(file.path[:-1])
+        return os.stat(file.path[-1], dir_fd=parent, follow_symlinks=False).st_size
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return file.size
+
+
+def differs(disk, view, file):
+    """Whether a file that stayed on the disk still says something the view's does not. One
+    deleted from the view since is not brought back."""
+    folder, name = file.path[:-1], file.path[-1]
+    try:
+        there = os.open(name, FILE, dir_fd=view.folder(folder))
+    except OSError:
+        return False
+    try:
+        source = os.open(name, FILE, dir_fd=disk.folder(folder))
+        try:
+            return shared_length(source, there, file.size) < file.size
+        finally:
+            os.close(source)
+    except OSError:
+        return True
+    finally:
+        os.close(there)
+
+
+def shortened(names):
+    kept, size = [], 0
+    for name in names:
+        size += len(json.dumps(name)) + 2
+        if size > MAX_NAMES_BYTES:
+            break
+        kept.append(name)
+    return kept
 
 
 def write_report(report, summary):
-    if not report:
-        return
     try:
         partial = report + '.tmp'
-        with open(partial, 'w') as stream:
-            json.dump(summary, stream)
+        write_private(partial, json.dumps(summary).encode())
         os.replace(partial, report)
     except OSError:
         pass
 
 
-def migrate(source_path, target_path, marker):
-    counts = {'seen': 0, 'copied': 0, 'present': 0, 'skipped': 0, 'diverged': 0, 'failed': 0}
-    source = os.open(source_path, DIRECTORY)
-    try:
-        target = os.open(target_path, DIRECTORY)
-        try:
-            found, view = os.fstat(source), os.fstat(target)
-            if (found.st_dev, found.st_ino) == (view.st_dev, view.st_ino):
-                return {'error': 'the disk history and the view are the same folder'}
-            copy_tree(source, target, 0, counts)
-        finally:
-            os.close(target)
-    finally:
-        os.close(source)
-    counts['complete'] = counts['failed'] == 0 and counts['seen'] < MAX_FILES
-    if counts['complete']:
-        with open(marker, 'w') as stream:
-            json.dump(counts, stream)
-    return counts
+def said(error):
+    """Without the names an error carries: this ends up in Claude Manager's log."""
+    return getattr(error, 'strerror', None) or type(error).__name__
 
 
 def main():
-    source_path, target_path, marker = sys.argv[1:4]
-    report = sys.argv[4] if len(sys.argv) > 4 else None
-    if report:
+    arguments = sys.argv[1:]
+    if arguments[0] == '--before':
+        disk_path, view_path, marker = arguments[1:4]
+        running, counts = Running(os.path.dirname(marker)), collections.Counter()
+        print(' '.join(sorted(running.ids)))
+        if not running.is_any:
+            # Ends this program; the view is mounted then, and the other pass does the rest.
+            signal.alarm(ALONE_LIMIT_S)
         try:
-            os.unlink(report)
-        except OSError:
-            pass
+            with Tree(disk_path) as disk, Tree(view_path) as view:
+                return 0 if before(disk, view, Marker(marker), running, counts) else NOT_YET
+        except Exception as error:
+            print(f'cm: cannot compare the conversations on the disk: {said(error)}', file=sys.stderr)
+            return NOT_YET if running.is_any else 1
+        finally:
+            print(*(f'{outcome}={counts[outcome]}' for outcome in ('copied', 'joined')))
+    disk_path, view_path, marker = arguments[:3]
+    report = arguments[3] if len(arguments) > 3 else None
+    printed = arguments[4].split() if len(arguments) > 4 else []
+    ids = {word for word in printed if '=' not in word}
+    earlier = dict(word.split('=') for word in printed if '=' in word)
+    earlier = {outcome: int(count) for outcome, count in earlier.items()}
     try:
-        summary = migrate(source_path, target_path, marker)
-    except OSError as error:
-        summary = {'error': error.strerror or type(error).__name__}
+        with Tree(disk_path) as disk, Tree(view_path) as view:
+            summary = after(disk, view, Marker(marker), ids, earlier)
+    except Exception as error:
+        summary = {'error': said(error)}
     summary.setdefault('complete', False)
-    write_report(report, summary)
+    if report:
+        write_report(report, summary)
     print(json.dumps(summary))
-    return 0 if 'error' not in summary and summary['failed'] == 0 else 1
+    return 0 if summary['complete'] else 1
 
 
 if __name__ == '__main__':

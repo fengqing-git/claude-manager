@@ -1,6 +1,16 @@
+import { isLinkProxy } from '@/features/proxies/proxyLink';
+import { behind, directlyBehind } from '@/features/proxies/proxyRoute';
 import { credentialsProblem, isValidPort, normalizeHost, proxyNameProblem } from '@/lib/validation';
 import type { Methods } from '../methods';
-import type { NewProxy, ProxyCredentials, ProxyServer, UpdateProxy } from '../types';
+import type {
+  DraftProxy,
+  NewProxy,
+  ProxyCheck,
+  ProxyCredentials,
+  ProxyId,
+  ProxyServer,
+  UpdateProxy,
+} from '../types';
 import type { MockProxy } from './fixtures';
 import {
   checkDraft,
@@ -9,6 +19,7 @@ import {
   isUnreachableHost,
   reportProxyHealth,
 } from './proxyChecks';
+import { checkFront, findVisibleProxy } from './proxyFronts';
 import { type ParsedMockLink, ProxyLinkError, parseMockLink } from './proxyLinks';
 import type { MockRuntime } from './runtime';
 
@@ -56,7 +67,10 @@ function readLink(runtime: MockRuntime, link: string): ParsedMockLink {
   try {
     return parseMockLink(link);
   } catch (error) {
-    if (error instanceof ProxyLinkError) runtime.fail('proxy_link_invalid', error.message);
+    if (error instanceof ProxyLinkError) {
+      const { message, reason } = error;
+      runtime.fail('proxy_link_invalid', message, reason ? { reason } : undefined);
+    }
     throw error;
   }
 }
@@ -88,18 +102,23 @@ function linkDefinition(runtime: MockRuntime, link: string): Definition {
 }
 
 export function proxyHandlers(runtime: MockRuntime) {
+  const saved = () => runtime.state.proxies.map((entry) => entry.proxy);
+
+  /** The accounts whose connections pass this proxy, whichever they use themselves. */
+  const accountsOn = (id: string) => {
+    const through = behind(id, saved());
+    return runtime.state.instances.filter(({ instance }) => through.has(instance.proxyId ?? ''));
+  };
+
   /** Running accounts on the proxy find out how its new settings work. */
   const settle = (id: string) =>
     runtime.schedule(800, () => {
-      for (const entry of runtime.state.instances) {
-        if (entry.instance.proxyId === id) reportProxyHealth(runtime, entry);
-      }
+      for (const entry of accountsOn(id)) reportProxyHealth(runtime, entry);
     });
 
-  const list: Handler<'proxy.list'> = () =>
-    structuredClone(runtime.state.proxies.map((entry) => entry.proxy));
+  const list: Handler<'proxy.list'> = () => structuredClone(saved());
 
-  const define = (params: NewProxy): Definition => {
+  const define = (params: Omit<NewProxy, 'name'>): Definition => {
     if (params.link != null) {
       const hasAddress = (params.host ?? '').trim() !== '' || (params.port ?? 0) !== 0;
       if (hasAddress || params.credentials != null) refuseMixedLink(runtime);
@@ -111,21 +130,18 @@ export function proxyHandlers(runtime: MockRuntime) {
     return { server: { host, port, protocol: 'socks5', detail: null }, credentials, link: null };
   };
 
-  const create: Handler<'proxy.create'> = (params: NewProxy) => {
-    const name = checkName(runtime, params.name);
-    const { server, credentials, link } = define(params);
-    const { host, port, protocol, detail } = server;
+  /** A new proxy with these settings, once it may go through `frontId` first. */
+  const entryOf = (name: string, definition: Definition, frontId: ProxyId | null): MockProxy => {
+    const { server, credentials, link } = definition;
     const now = runtime.timestamp();
-    const exit = exitFor(runtime, host);
+    const exit = exitFor(runtime, server.host);
     const entry: MockProxy = {
       proxy: {
         id: crypto.randomUUID(),
         name,
-        host,
-        port,
+        ...server,
         hasCredentials: credentials !== null,
-        protocol,
-        detail,
+        frontId,
         createdAt: now,
         updatedAt: now,
       },
@@ -135,9 +151,16 @@ export function proxyHandlers(runtime: MockRuntime) {
         exitIp: exit.exitIp,
         country: exit.country ?? 'JP',
         latencyMs: exit.latencyMs,
-        reachable: !isUnreachableHost(host),
+        reachable: !isUnreachableHost(server.host),
       },
     };
+    if (frontId !== null) checkFront(runtime, entry);
+    return entry;
+  };
+
+  const create: Handler<'proxy.create'> = (params: NewProxy) => {
+    const name = checkName(runtime, params.name);
+    const entry = entryOf(name, define(params), params.front ?? null);
     runtime.state.proxies.push(entry);
     runtime.emit({ event: 'proxy.changed', data: structuredClone(entry.proxy) });
     return structuredClone(entry.proxy);
@@ -147,53 +170,56 @@ export function proxyHandlers(runtime: MockRuntime) {
     id,
     patch = {},
     credentials = 'keep',
+    front = 'keep',
   }: UpdateProxy) => {
     const entry = runtime.findProxy(id);
     const name = patch.name != null ? checkName(runtime, patch.name, id) : entry.proxy.name;
+    let { frontId } = entry.proxy;
+    if (front !== 'keep') frontId = front === 'clear' ? null : front.set;
     const changesSocks = patch.host != null || patch.port != null || credentials !== 'keep';
+    // Nothing is changed until all of it is known to be right.
+    const next: MockProxy = {
+      ...entry,
+      proxy: { ...entry.proxy, name, frontId, updatedAt: runtime.timestamp() },
+    };
     if (patch.link != null) {
       if (changesSocks) refuseMixedLink(runtime);
       const definition = linkDefinition(runtime, patch.link);
-      entry.credentials = definition.credentials;
-      entry.link = definition.link;
-      entry.proxy = {
-        ...entry.proxy,
+      next.credentials = definition.credentials;
+      next.link = definition.link;
+      next.proxy = {
+        ...next.proxy,
         ...definition.server,
-        name,
-        hasCredentials: entry.credentials !== null,
-        updatedAt: runtime.timestamp(),
+        hasCredentials: definition.credentials !== null,
       };
-      entry.behavior = { ...entry.behavior, reachable: !isUnreachableHost(entry.proxy.host) };
+      next.behavior = { ...entry.behavior, reachable: !isUnreachableHost(next.proxy.host) };
+    } else if (isLinkProxy(entry.proxy)) {
+      if (changesSocks) {
+        runtime.fail(
+          'invalid_request',
+          "this proxy's server and secrets change only with a new link",
+        );
+      }
     } else {
       const host = patch.host != null ? checkHost(runtime, patch.host) : entry.proxy.host;
       const port = patch.port != null ? checkPort(runtime, patch.port) : entry.proxy.port;
-      if (credentials === 'clear') entry.credentials = null;
+      if (credentials === 'clear') next.credentials = null;
       else if (credentials !== 'keep') {
-        entry.credentials = checkCredentials(runtime, credentials.set);
+        next.credentials = checkCredentials(runtime, credentials.set);
       }
       const addressChanged = host !== entry.proxy.host || port !== entry.proxy.port;
-      // A new address or credentials typed in make it a SOCKS5 proxy; a rename keeps its kind.
-      const isSocks = changesSocks || entry.proxy.protocol === 'socks5';
-      if (isSocks) entry.link = null;
-      entry.proxy = {
-        ...entry.proxy,
-        name,
-        host,
-        port,
-        hasCredentials: entry.credentials !== null,
-        protocol: isSocks ? 'socks5' : entry.proxy.protocol,
-        detail: isSocks ? null : entry.proxy.detail,
-        updatedAt: runtime.timestamp(),
-      };
+      next.link = null;
+      next.proxy = { ...next.proxy, host, port, hasCredentials: next.credentials !== null };
       if (addressChanged) {
-        entry.behavior = { ...entry.behavior, reachable: !isUnreachableHost(host) };
+        next.behavior = { ...entry.behavior, reachable: !isUnreachableHost(host) };
       }
     }
+    if (patch.link != null || typeof front === 'object') checkFront(runtime, next);
+    Object.assign(entry, next);
     runtime.emit({ event: 'proxy.changed', data: structuredClone(entry.proxy) });
     // Running accounts switch at once; one cut off by unreadable settings is online again.
-    for (const instance of runtime.state.instances) {
-      const isCutOff = instance.status.state.kind === 'running' && instance.status.lastError;
-      if (instance.instance.proxyId === id && isCutOff) {
+    for (const instance of accountsOn(id)) {
+      if (instance.status.state.kind === 'running' && instance.status.lastError) {
         runtime.setStatus(instance, { lastError: null });
       }
     }
@@ -213,6 +239,13 @@ export function proxyHandlers(runtime: MockRuntime) {
         accounts: users.join(', '),
       });
     }
+    const through = directlyBehind(id, saved()).map((proxy) => proxy.name);
+    if (through.length > 0) {
+      runtime.fail('proxy_in_use', `${through.length} other proxies go through this one`, {
+        proxy: entry.proxy.name,
+        proxies: through.join(', '),
+      });
+    }
     runtime.state.proxies = runtime.state.proxies.filter((other) => other !== entry);
     runtime.emit({ event: 'proxy.removed', data: { id } });
     return null;
@@ -225,18 +258,29 @@ export function proxyHandlers(runtime: MockRuntime) {
     return checkProxy(runtime, id);
   };
 
-  const testDraft: Handler<'proxy.testDraft'> = async (params) => {
-    if (params.link != null) {
-      const { preview, credentials } = readLink(runtime, params.link);
-      await runtime.sleep(900 + Math.random() * 500);
-      const draft = { host: preview.host, port: preview.port, credentials, link: null };
-      return checkDraft(runtime, draft, authority(preview.host, preview.port));
+  /** What is stored for a proxy, through the front of the draft instead of its own. */
+  const testSaved = async (id: ProxyId, params: DraftProxy): Promise<ProxyCheck> => {
+    const isTyped = params.host.trim() !== '' || params.port !== 0;
+    if (isTyped || params.credentials != null || params.link != null) {
+      runtime.fail(
+        'invalid_request',
+        'a saved proxy is checked with what is stored for it; leave its other settings out',
+      );
     }
-    const host = checkHost(runtime, params.host);
-    checkPort(runtime, params.port);
-    if (params.credentials) checkCredentials(runtime, params.credentials);
+    const entry = findVisibleProxy(runtime, id);
+    const frontId = params.front ?? null;
+    checkFront(runtime, { ...entry, proxy: { ...entry.proxy, frontId } });
+    await runtime.sleep(700 + Math.random() * 500);
+    return checkProxy(runtime, id, frontId);
+  };
+
+  const testDraft: Handler<'proxy.testDraft'> = async (params) => {
+    if (params.saved != null) return testSaved(params.saved, params);
+    const definition = define(params);
+    const { host, port } = definition.server;
+    const draft = entryOf(authority(host, port), definition, params.front ?? null);
     await runtime.sleep(900 + Math.random() * 500);
-    return checkDraft(runtime, { ...params, host });
+    return checkDraft(runtime, draft);
   };
 
   const parseLink: Handler<'proxy.parseLink'> = async ({ link }) => {

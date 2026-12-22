@@ -100,6 +100,14 @@ impl IntoApiError for StoreError {
                 format!("the proxy is used by {} SSH server(s)", servers.len()),
             )
             .with_param("servers", servers.join(", ")),
+            Self::ProxyInUseByProxies { proxies } => ApiError::new(
+                ErrorCode::ProxyInUse,
+                format!(
+                    "{} other proxy server(s) go through this one",
+                    proxies.len()
+                ),
+            )
+            .with_param("proxies", proxies.join(", ")),
             Self::SshServerInUse { servers } => ApiError::new(
                 ErrorCode::SshServerInUse,
                 format!("{} SSH server(s) connect through this one", servers.len()),

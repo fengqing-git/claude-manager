@@ -30,6 +30,7 @@ impl Conversation {
             self.announce();
             return;
         }
+        self.is_cleared = true;
         self.successors += 1;
         let epoch = format!("{}-{}", self.log.epoch(), self.successors);
         let mut tasks = std::mem::take(&mut self.tasks);
@@ -45,6 +46,7 @@ impl Conversation {
             },
             is_named: false,
             has_hello: true,
+            is_cleared: false,
             alias: Some(self.chat.clone()),
             request_prefix: self.request_prefix.clone(),
             launched_mode: self.launched_mode,
@@ -115,8 +117,13 @@ impl Conversation {
         };
         let theirs = successor.handle(now, input);
         if let Some(fact) = ending {
-            // It never got a name: this conversation is the one the viewers know.
-            self.successor = None;
+            // It never got a name: this conversation is the one the viewers know, and what still
+            // waited is its again.
+            if let Some(mut unnamed) = self.successor.take() {
+                unnamed.abandon_delivery();
+                unnamed.abandon_reach();
+                self.queue = unnamed.queue;
+            }
             self.on_fact(fact);
             self.refresh();
             return self.take_effects();

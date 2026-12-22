@@ -318,6 +318,7 @@ events! {
     PluginNotified(_) "plugin.notified": never;
     PluginGrantsChanged(_) "plugin.grantsChanged": never;
     PluginDevChanged(_) "plugin.devChanged": never;
+    DeskNoticesChanged(_) "deskNotice.changed": never;
     VoicePartial(_) "voice.partial": never;
     VoicePolishing(_) "voice.polishing": never;
     DaemonStopping "daemon.stopping": never;

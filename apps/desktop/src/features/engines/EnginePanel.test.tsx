@@ -175,10 +175,13 @@ describe('a conversation that waits for an authorization', () => {
   });
 
   it('does not start over and over when the account looked ready before', async () => {
-    const { onReady } = open('desktopReady', NOT_AUTHORIZED);
+    const { user, onReady } = open('desktopReady', NOT_AUTHORIZED);
     expect(await screen.findByRole('button', { name: '授權' })).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(onReady).not.toHaveBeenCalled();
+    // The person may: it was authorized while the tab was off the screen, say.
+    await user.click(screen.getByRole('button', { name: '再試一次' }));
+    expect(onReady).toHaveBeenCalledOnce();
   });
 
   it('says that Claude Desktop changed its account', async () => {
@@ -401,7 +404,7 @@ describe('a conversation right after somebody signed in to Claude Desktop', () =
     const { user, onReady, call } = open(which, error);
     const [first, second] = await ways();
     expect(first).toHaveAccessibleName('用剛才登入的帳號');
-    expect(first).toHaveAccessibleDescription('你剛登入了 Claude 桌面版，在官方頁面確認帳號並同意');
+    expect(first).toHaveAccessibleDescription('你剛登入了 Claude 桌面版，在授權頁確認帳號並同意');
     expect(first).toHaveFocus();
     expect(second).toHaveAccessibleName('CLI 登入');
     expect(screen.queryByText(/studio@example\.com/)).toBeNull();
@@ -412,7 +415,7 @@ describe('a conversation right after somebody signed in to Claude Desktop', () =
       engine: 'cli',
     });
     expect(await screen.findByRole('heading', { name: '授權 Personal 的對話' })).toBeVisible();
-    expect(screen.getByText('在官方頁面確認是哪個帳號，再同意。')).toBeVisible();
+    expect(screen.getByText('在授權頁確認是哪個帳號，再同意。')).toBeVisible();
     await agree(user);
     expect(await screen.findByText('授權好了')).toBeVisible();
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1), { timeout: 3000 });

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { Disclosure } from '@/ui/Disclosure';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { Spinner } from '@/ui/Spinner';
 import { Switch } from '@/ui/Switch';
 import { TextField } from '@/ui/TextField';
 import styles from './AccountFormFields.module.css';
@@ -32,12 +33,15 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
   const localeId = useId();
   const versionPlaceholder = useClaudeVersionPlaceholder();
   const [isAdvancedOpen, setAdvancedOpen] = useState(false);
-  // A version the form refuses is never hidden behind a closed 「進階」: it opens to show the
-  // problem and stays open until the version is fixed.
-  const hasVersionProblem = Boolean(errors.claudeVersion);
+  // What the form refuses is never hidden behind a closed 「進階」: it opens to show the problem
+  // and stays open until that is fixed.
+  const hasAdvancedProblem = Boolean(errors.claudeVersion || errors.timezone);
   useEffect(() => {
-    if (hasVersionProblem) setAdvancedOpen(true);
-  }, [hasVersionProblem]);
+    if (hasAdvancedProblem) setAdvancedOpen(true);
+  }, [hasAdvancedProblem]);
+  const awaitsProxy = draft.followRegion
+    ? t('accountSettings.environmentEditor.awaitsProxy')
+    : undefined;
   return (
     <div className={styles.form}>
       {errors.general && <ErrorNotice error={errors.general} />}
@@ -68,9 +72,17 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
             className={fields.control}
           />
         </SettingsRow>
-        <SettingsRow label={t('accountForm.proxy')}>
+        <SettingsRow label={t('accountForm.proxy')} className={fields.fieldRow}>
           <ProxySelect
             label={null}
+            description={
+              state.exitNote && (
+                <span className={styles.exitNote}>
+                  {state.isTestingExit && <Spinner size="small" />}
+                  {state.exitNote}
+                </span>
+              )
+            }
             value={draft.proxyId}
             onChange={(next) => update({ proxyId: next })}
             onAddProxy={onAddProxy}
@@ -81,7 +93,7 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
       <Disclosure
         title={t('accountForm.advanced')}
         isExpanded={isAdvancedOpen}
-        onExpandedChange={(isOpen) => setAdvancedOpen(isOpen || hasVersionProblem)}
+        onExpandedChange={(isOpen) => setAdvancedOpen(isOpen || hasAdvancedProblem)}
         className={styles.advanced}
       >
         <div className={styles.advancedGroups}>
@@ -96,7 +108,7 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
             <SettingsRow
               label={t('accountForm.followProxy')}
               description={
-                draft.followRegion && !state.regionKnown
+                draft.followRegion && !draft.proxyId
                   ? t('accountForm.followProxyPending')
                   : undefined
               }
@@ -111,6 +123,8 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
               <TimezoneField
                 aria-labelledby={timezoneId}
                 value={draft.timezone}
+                placeholder={awaitsProxy}
+                errorMessage={errors.timezone}
                 onChange={(timezone) => update({ timezone })}
                 isDisabled={draft.followRegion}
                 className={fields.control}
@@ -120,6 +134,7 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
               <LocaleField
                 aria-labelledby={localeId}
                 value={draft.locale}
+                placeholder={awaitsProxy}
                 onChange={(locale) => update({ locale })}
                 isDisabled={draft.followRegion}
                 className={fields.control}

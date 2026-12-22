@@ -209,6 +209,10 @@ export class MockTabChats {
           const found = this.chats.get(session);
           return found && !found.isOver && found.standIn?.session !== session ? found : null;
         },
+        isUnspoken: (session) => {
+          const ended = this.chats.get(session);
+          return ended?.earlier === null && !ended.items.some(({ body }) => body.kind === 'user');
+        },
         claudeStarted: (tab) => this.sessions.started(tab),
       },
       params,

@@ -122,6 +122,8 @@ pub enum TeamHandoverCause {
     StartedAnew,
     /// Its lead had nearly used up a usage window: another lead card took over before the limit.
     NearlyFull,
+    /// Its conversation has no record any more to take up again: a new one goes on.
+    RecordMissing,
 }
 
 #[cfg(test)]

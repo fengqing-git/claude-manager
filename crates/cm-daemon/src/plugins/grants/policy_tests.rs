@@ -283,6 +283,7 @@ fn every_setting_was_decided_on() {
     let PreferencesPatch {
         // Refused.
         voice: _,
+        notices: _,
         // Allowed.
         language: _,
         appearance: _,
@@ -326,6 +327,7 @@ fn every_setting_was_decided_on() {
         proxy_id: _,
         timezone: _,
         locale: _,
+        follow_proxy_region: _,
         resources:
             ResourcesPatch {
                 cpus: _,
@@ -384,6 +386,10 @@ fn what_stays_with_the_person_is_refused_by_name() {
         "sshServer.test",
         "developer.createKey",
         "voice.setKey",
+        "deskNotice.dismiss",
+        "deskNotice.list",
+        "deskNotice.setQuiet",
+        "deskNotice.setSight",
     ] {
         let refusal = by_name(method).expect(method);
         assert_eq!(refusal.method(), method);
@@ -439,6 +445,25 @@ fn preferences_with_voice_inputs_among_them_are_refused_whole() {
         // Nothing the daemon could read, so nothing it would change.
         json!({"voice": "elsewhere"}),
     ] {
+        assert_eq!(refusal("prefs.update", &patch), None, "{patch}");
+    }
+}
+
+#[test]
+fn whoever_was_let_in_never_silences_what_the_person_here_is_told() {
+    for notices in [
+        json!({"isOn": false}),
+        json!({"needsYou": false, "sound": true}),
+    ] {
+        let patch = json!({"language": "en", "notices": notices});
+        let refusal = refusal("prefs.update", &patch).expect("refused");
+        assert_eq!(refusal.error().param("reason"), Some("remote_daemon"));
+        assert_eq!(
+            refusal.error().message,
+            "notices in prefs.update is left to the person at this computer"
+        );
+    }
+    for patch in [json!({"notices": null}), json!({"language": "en"})] {
         assert_eq!(refusal("prefs.update", &patch), None, "{patch}");
     }
 }

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { isProxyHidden } from '@/features/accounts/hiddenProxy';
-import { localeParts } from '@/features/accounts/proxyRegion';
+import { awaitsTimezone, localeParts } from '@/features/accounts/proxyRegion';
 import { EnvironmentSettings } from '@/features/accounts/settings/EnvironmentSettings';
 import type { ProxyReport } from '@/ipc/proxyChecks';
 import type { InstanceView } from '@/ipc/types';
@@ -29,6 +29,7 @@ export function ProxyRegionDetails({
   const { t } = useTranslation();
   const format = useFormat();
   const { timezone, locale } = view.instance.environment;
+  const isAwaited = awaitsTimezone(view.instance);
   const parts = localeParts(locale);
   const source = report?.location?.source;
   let localTime = '—';
@@ -61,13 +62,17 @@ export function ProxyRegionDetails({
             </>
           )}
           <dt>{t('workspace.geo.timezone')}</dt>
-          <dd className="mono" title={timezone}>
-            {timezone}
-          </dd>
+          {isAwaited ? (
+            <dd>{t('accountSettings.environmentEditor.awaitsProxy')}</dd>
+          ) : (
+            <dd className="mono" title={timezone}>
+              {timezone}
+            </dd>
+          )}
           <dt>{t('workspace.geo.systemRegion')}</dt>
           <dd>{parts.country ? format.country(parts.country) : '—'}</dd>
           <dt>{t('workspace.geo.time')}</dt>
-          <dd className="tabular">{localTime}</dd>
+          <dd className="tabular">{isAwaited ? '—' : localTime}</dd>
           <dt>{t('workspace.geo.language')}</dt>
           <dd>{language}</dd>
         </dl>

@@ -17,6 +17,7 @@ mod limits;
 mod live;
 mod memory;
 mod menu;
+mod missing;
 mod notes;
 mod owned;
 mod pending;
@@ -62,6 +63,12 @@ const IDLE: Duration = Duration::from_secs(30 * 60);
 /// How long a lead's Claude Code may take to get going once its terminal opened (an install
 /// of Claude Code comes before that): past it the goal waits, saying so.
 pub(crate) const READY: Duration = Duration::from_secs(90);
+/// How long a lead's start waits for its account's conversations, which its Linux still moves to
+/// this computer, before the goal waits for them instead, saying so.
+pub(crate) const RECORDS: Duration = Duration::from_secs(30);
+/// As [`RECORDS`], while this computer's conversations are not mounted in its Linux. Shorter than
+/// its Claude Code waits for that (`chat_host::opening`), which then goes on with what is there.
+pub(crate) const MOUNT: Duration = Duration::from_secs(10);
 /// How often runs and idle goals' news are looked over.
 const TICK: Duration = Duration::from_secs(30);
 /// How far apart the Linuxes of goals nobody waits for start, so that several with news, or a
@@ -81,6 +88,10 @@ pub(crate) struct Timing {
     pub(crate) tick: Duration,
     /// How long a lead's Claude Code may take to get going once its terminal opened.
     pub(crate) ready: Duration,
+    /// How long a lead's start waits for conversations still being moved.
+    pub(crate) records: Duration,
+    /// How long it waits for them to be mounted.
+    pub(crate) mount: Duration,
     /// How long a menu may hold a lead's terminal before the goal says so.
     pub(crate) menu: Duration,
     /// How far apart the Linuxes of goals nobody waits for start.
@@ -95,6 +106,8 @@ impl Default for Timing {
             idle: IDLE,
             tick: TICK,
             ready: READY,
+            records: RECORDS,
+            mount: MOUNT,
             menu: MENU,
             between_boots: BETWEEN_BOOTS,
             note: NOTE,
@@ -124,6 +137,8 @@ pub(super) struct Slot {
     is_persons: AtomicBool,
     /// Its conversation is started the other way round as to Code Mode.
     second: Mutex<Option<code_mode::Second>>,
+    /// What its take-ups met of its conversation's record.
+    record: Mutex<missing::Met>,
     /// The switch planned ahead, as the person sees it.
     planned: Mutex<Option<CrewHandoverPlan>>,
     /// The lead card that switch goes to, whose seat other goals' plans leave to it.
@@ -143,6 +158,7 @@ impl Slot {
             is_menu_told: Mutex::default(),
             is_persons: AtomicBool::new(false),
             second: Mutex::default(),
+            record: Mutex::default(),
             planned: Mutex::default(),
             bound_for: Mutex::default(),
             commands,

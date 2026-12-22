@@ -38,8 +38,8 @@ async fn open_checked(
 
 /// Shows the page in the account's Google Chrome (`crate::guest_browser`). This computer has no
 /// browser running for it, so the answer says stopped; a sign-in waiting for that page is done
-/// with, since there is nothing more to hand on. One with a code to paste stays: its link is
-/// what is left should Chrome not install.
+/// with, since there is nothing more to hand on. One that still waits for Chrome stays: asking
+/// for its page tries an installation that failed again.
 async fn open_in_linux(
     daemon: &Daemon,
     params: OpenBrowser,
@@ -71,11 +71,22 @@ async fn open_in_linux(
         .as_deref()
         .map(crate::guest_browser::validate_url)
         .transpose()?;
+    let is_held = pending.iter().any(|waiting| {
+        params.url.as_deref() == Some(&waiting.url) && daemon.logins.want_held(waiting.request_id)
+    });
+    if is_held {
+        return Ok(BrowserStatus::stopped(id));
+    }
     // A sign-in the app started may take the focus; one any program in Linux asked for (a
     // `/login` in a terminal) is shown without it, so Linux cannot pull the keyboard to itself.
-    let is_persons = login.is_none_or(|request| daemon.logins.session_of(request).is_some());
-    match &url {
-        Some(url) if !is_persons => daemon.guest_browser.show_from_guest(id, url),
+    match (&url, login) {
+        (Some(url), Some(request)) if daemon.logins.session_of(request).is_none() => {
+            if daemon.logins.is_persons(request) {
+                daemon.guest_browser.show_awaited(id, url);
+            } else {
+                daemon.guest_browser.show_from_guest(id, url);
+            }
+        }
         _ => daemon.guest_browser.show(id, url.as_ref()),
     }
     for waiting in pending {

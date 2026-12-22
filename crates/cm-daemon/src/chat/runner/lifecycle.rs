@@ -202,10 +202,10 @@ impl Runner {
         }
     }
 
-    /// The daemon's own `claude` ended before its plugin said `hello`: what its terminal shows is
-    /// why, such as an organization that does not allow its version.
+    /// Its `claude` ended before its plugin said `hello`: what its terminal shows is why, such as
+    /// an organization that does not allow its version, or no record of the conversation.
     fn note_last_words(&mut self) {
-        if self.config.owned.is_none() || self.is_hello {
+        if self.is_hello {
             return;
         }
         let shown = self

@@ -1,21 +1,28 @@
 import { isEffort } from '@/features/claudeChat/modelCatalog';
+import { isCliModel } from '@/features/crew/model/cliModel';
 import type { Methods } from '../../methods';
-import type { HostAgent, HostAgentKind } from '../../types';
+import type { AgentCli, HostAgent, HostAgentKind } from '../../types';
 import type { MockRuntime } from '../runtime';
 import { sampleCatalog } from './agentCatalog';
 import { sampleAgentOptions, sampleAgents, sampleDetected } from './agentSamples';
 
-/** What the daemon accepts as each kind's reasoning effort; Claude Code's are its own to say. */
-const EFFORTS: Readonly<Record<Exclude<HostAgentKind, 'claude_code'>, readonly string[]>> = {
-  codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-  gemini: [],
-  antigravity: ['low', 'medium', 'high', 'xhigh', 'max'],
-  custom: [],
-  cli: [],
-};
+/**
+ * What the daemon accepts as each kind's reasoning effort; Claude Code's are its own to say, a
+ * catalog CLI's stand in its entry.
+ */
+const EFFORTS: Readonly<Record<Exclude<HostAgentKind, 'claude_code' | 'cli'>, readonly string[]>> =
+  {
+    codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+    gemini: [],
+    antigravity: ['low', 'medium', 'high', 'xhigh', 'max'],
+    custom: [],
+  };
 
-const takesEffort = (kind: HostAgentKind, effort: string) =>
-  kind === 'claude_code' ? isEffort(effort) : EFFORTS[kind].includes(effort);
+function accepts(kind: HostAgentKind, cli: AgentCli | undefined, effort: string): boolean {
+  if (kind === 'claude_code') return isEffort(effort);
+  if (kind !== 'cli') return EFFORTS[kind].includes(effort);
+  return cli?.efforts?.includes(effort) ?? false;
+}
 
 type AgentMethod =
   | 'team.agents'
@@ -47,14 +54,27 @@ export class MockAgents {
       this.runtime.fail('not_found', `agent ${id} was not found`, { reference: id });
     const check = (
       kind: HostAgentKind,
-      fields: { name: string; program: string; effort: string | null; concurrency: number },
+      cli: AgentCli | undefined,
+      fields: {
+        name: string;
+        program: string;
+        model: string | null;
+        effort: string | null;
+        concurrency: number;
+      },
     ) => {
       if (!fields.name.trim()) this.runtime.fail('invalid_request', 'the name is empty');
       if (!ABSOLUTE.test(fields.program)) {
         this.runtime.fail('invalid_request', 'the program path must be absolute');
       }
-      if (fields.effort !== null && !takesEffort(kind, fields.effort)) {
+      if (cli && fields.model !== null && !(cli.takesModel && isCliModel(fields.model))) {
+        this.runtime.fail('invalid_request', `${cli.name} does not take the model`);
+      }
+      if (fields.effort !== null && !accepts(kind, cli, fields.effort)) {
         this.runtime.fail('invalid_request', `${kind} does not take the effort ${fields.effort}`);
+      }
+      if (cli?.effortNeedsModel && fields.effort !== null && fields.model === null) {
+        this.runtime.fail('invalid_request', `${cli.name} takes an effort only with a model`);
       }
       if (!Number.isInteger(fields.concurrency) || fields.concurrency < 1) {
         this.runtime.fail('invalid_request', 'concurrency must be at least 1');
@@ -65,8 +85,8 @@ export class MockAgents {
       'team.detectAgents': () => sampleDetected(),
       'team.agentCatalog': () => sampleCatalog(),
       'team.addAgent': (params) => {
-        check(params.kind, params);
         const cli = sampleCatalog().find((entry) => entry.id === params.cli);
+        check(params.kind, cli, params);
         if ((params.kind === 'cli') !== (cli !== undefined)) {
           this.runtime.fail('invalid_request', 'only a cli agent names a known CLI');
         }
@@ -89,7 +109,7 @@ export class MockAgents {
       },
       'team.updateAgent': ({ agent: id, ...fields }) => {
         const agent = find(id);
-        check(agent.kind, fields);
+        check(agent.kind, agent.cli, fields);
         Object.assign(agent, {
           name: fields.name.trim(),
           program: fields.program,
@@ -109,7 +129,7 @@ export class MockAgents {
         emit();
         return null;
       },
-      'team.agentOptions': ({ kind, program }) => sampleAgentOptions(kind, program),
+      'team.agentOptions': ({ kind, cli, program }) => sampleAgentOptions(kind, program, cli),
       'team.checkAgent': ({ agent: id }) => {
         const agent = find(id);
         emit();

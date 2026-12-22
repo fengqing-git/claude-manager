@@ -1,21 +1,53 @@
 // "依代理伺服器位置設定": the time zone and locale an account gets when it follows the
-// region of its proxy's exit IP. Multi-zone countries require an actual IANA zone;
-// without one, retain the account's current zone.
+// region of its proxy's exit IP. The exit's own IANA zone comes first; a country alone stands
+// in for it. This computer's zone is never one of them: it would tell where the person is.
 
+/** Countries where nearly everyone lives in one time zone, by the names Linux has. */
 const TIMEZONE_BY_REGION: Record<string, string> = {
+  AR: 'America/Argentina/Buenos_Aires',
+  CL: 'America/Santiago',
   CN: 'Asia/Shanghai',
+  CY: 'Asia/Nicosia',
   DE: 'Europe/Berlin',
+  EC: 'America/Guayaquil',
+  ER: 'Africa/Asmara',
+  ES: 'Europe/Madrid',
+  FO: 'Atlantic/Faroe',
   FR: 'Europe/Paris',
   GB: 'Europe/London',
+  GL: 'America/Nuuk',
   HK: 'Asia/Hong_Kong',
   IN: 'Asia/Kolkata',
   JP: 'Asia/Tokyo',
   KR: 'Asia/Seoul',
+  KZ: 'Asia/Almaty',
+  MM: 'Asia/Yangon',
+  MY: 'Asia/Kuala_Lumpur',
   NL: 'Europe/Amsterdam',
+  NP: 'Asia/Kathmandu',
+  NZ: 'Pacific/Auckland',
+  PG: 'Pacific/Port_Moresby',
+  PS: 'Asia/Gaza',
+  PT: 'Europe/Lisbon',
   SG: 'Asia/Singapore',
   TH: 'Asia/Bangkok',
   TW: 'Asia/Taipei',
+  UA: 'Europe/Kyiv',
+  UZ: 'Asia/Tashkent',
   VN: 'Asia/Ho_Chi_Minh',
+};
+
+/** Countries spread over several: where most people live, a guess until the exit's is known. */
+const MAIN_TIMEZONE_BY_REGION: Record<string, string> = {
+  AU: 'Australia/Sydney',
+  BR: 'America/Sao_Paulo',
+  CA: 'America/Toronto',
+  CD: 'Africa/Kinshasa',
+  ID: 'Asia/Jakarta',
+  MN: 'Asia/Ulaanbaatar',
+  MX: 'America/Mexico_City',
+  RU: 'Europe/Moscow',
+  US: 'America/New_York',
 };
 
 const LOCALE_BY_REGION: Record<string, string> = {
@@ -37,20 +69,75 @@ const LOCALE_BY_REGION: Record<string, string> = {
   VN: 'vi_VN.UTF-8',
 };
 
+/** The language of an account whose proxy comes out in a country not listed above. */
+export const DEFAULT_LOCALE = 'en_US.UTF-8';
+
+export function isTimezone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Every time zone of a country, by names the web view may spell the old way. */
+function timezonesOf(region: string): readonly string[] {
+  try {
+    const place = new Intl.Locale(`und-${region}`) as Intl.Locale & {
+      getTimeZones?: () => string[] | undefined;
+      timeZones?: string[];
+    };
+    return place.getTimeZones?.() ?? place.timeZones ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** "Eastern Time": the same for every spelling of a zone. */
+function commonName(timezone: string): string | undefined {
+  return new Intl.DateTimeFormat('en', { timeZone: timezone, timeZoneName: 'longGeneric' })
+    .formatToParts()
+    .find((part) => part.type === 'timeZoneName')?.value;
+}
+
+function isTimezoneOf(region: string, timezone: string): boolean {
+  const zones = timezonesOf(region);
+  if (zones.includes(timezone)) return true;
+  const name = commonName(timezone);
+  return zones.some((zone) => commonName(zone) === name);
+}
+
+export interface RegionTimezone {
+  timezone: string;
+  /** The country has several, and this is only the one most people there have. */
+  isGuess: boolean;
+}
+
+/** The time zone of a country, when only the country is known. */
+export function usualTimezone(region: string): RegionTimezone | null {
+  const code = region.toUpperCase();
+  const usual = TIMEZONE_BY_REGION[code];
+  if (usual) return { timezone: usual, isGuess: false };
+  const main = MAIN_TIMEZONE_BY_REGION[code];
+  if (main) return { timezone: main, isGuess: true };
+  const [only, ...others] = timezonesOf(code);
+  return only && others.length === 0 ? { timezone: only, isGuess: false } : null;
+}
+
+/**
+ * The time zone for an account in `region`: the exit's own, else the one the account has while
+ * that is one of the country's, else the country's.
+ */
 export function timezoneForRegion(
   region: string | null,
-  fallback: string,
+  current: string,
   timezone?: string | null,
 ): string {
-  if (timezone) {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: timezone });
-      return timezone;
-    } catch {
-      // Keep the account's zone when an external source gives an unknown identifier.
-    }
-  }
-  return (region && TIMEZONE_BY_REGION[region.toUpperCase()]) ?? fallback;
+  // An external source may give an unknown identifier.
+  if (timezone && isTimezone(timezone)) return timezone;
+  if (!region || isTimezoneOf(region.toUpperCase(), current)) return current;
+  return usualTimezone(region)?.timezone ?? current;
 }
 
 export function localeForRegion(region: string | null, fallback: string): string {
@@ -72,13 +159,18 @@ export const COMMON_LOCALES = [
   'C.UTF-8',
 ] as const;
 
-/** All IANA time zones the engine knows, for the time zone picker. */
-export function allTimezones(): string[] {
-  const zones = Intl.supportedValuesOf?.('timeZone') ?? [];
-  return zones.includes('UTC') ? zones : ['UTC', ...zones];
+/** A zone as people read it: "America/New York". */
+export function timezoneLabel(timezone: string): string {
+  return timezone.replaceAll('_', ' ');
 }
 
-/** The Mac's own time zone; new accounts default to it, like the daemon does. */
-export function systemTimezone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+/**
+ * All IANA time zones the engine knows, for the time zone picker, and the `current` one: on Windows
+ * the engine lists some places by an old name only, such as Asia/Calcutta for Asia/Kolkata.
+ */
+export function allTimezones(current: string | null = null): string[] {
+  const zones = Intl.supportedValuesOf?.('timeZone') ?? [];
+  const wanted = current === null ? ['UTC'] : [current, 'UTC'];
+  const missing = new Set(wanted.filter((zone) => !zones.includes(zone)));
+  return [...missing, ...zones];
 }

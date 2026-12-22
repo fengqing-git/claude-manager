@@ -34,6 +34,7 @@ async fn create(client: &Client, claude_version: Option<&str>) -> Result<Instanc
             color: None,
             timezone: Some("UTC".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: false,
             sync_host_sessions: false,

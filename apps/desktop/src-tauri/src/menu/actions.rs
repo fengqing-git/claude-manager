@@ -1,5 +1,6 @@
 //! What each native menu item does, and the ids that carry it through the menu system.
 
+use cm_proto::DeskQuiet;
 use serde::Serialize;
 
 macro_rules! window_actions {
@@ -63,6 +64,8 @@ pub(crate) enum MenuCommand {
     OpenTeam,
     /// Its 「斷開」 while someone else operates this computer: over at once, without asking.
     EndSession,
+    /// Its 「勿擾」: no notices from now on for so long, or notices again.
+    Quiet(Option<DeskQuiet>),
     OpenApp,
     StopAll,
     CloseWindow,
@@ -86,6 +89,9 @@ impl MenuCommand {
             Self::OpenPhoneTerminals => "phoneTerminals".to_owned(),
             Self::OpenTeam => OPEN_TEAM.to_owned(),
             Self::EndSession => "endSession".to_owned(),
+            Self::Quiet(Some(DeskQuiet::Hour)) => "quietHour".to_owned(),
+            Self::Quiet(Some(DeskQuiet::Morning)) => "quietMorning".to_owned(),
+            Self::Quiet(None) => "quietEnd".to_owned(),
             Self::OpenApp => "openApp".to_owned(),
             Self::StopAll => "stopAll".to_owned(),
             Self::CloseWindow => "closeWindow".to_owned(),
@@ -104,6 +110,9 @@ impl MenuCommand {
             "phoneTerminals" => Self::OpenPhoneTerminals,
             OPEN_TEAM => Self::OpenTeam,
             "endSession" => Self::EndSession,
+            "quietHour" => Self::Quiet(Some(DeskQuiet::Hour)),
+            "quietMorning" => Self::Quiet(Some(DeskQuiet::Morning)),
+            "quietEnd" => Self::Quiet(None),
             "openApp" => Self::OpenApp,
             "stopAll" => Self::StopAll,
             "closeWindow" => Self::CloseWindow,
@@ -146,6 +155,9 @@ mod tests {
                 MenuCommand::OpenPhoneTerminals,
                 MenuCommand::OpenTeam,
                 MenuCommand::EndSession,
+                MenuCommand::Quiet(Some(DeskQuiet::Hour)),
+                MenuCommand::Quiet(Some(DeskQuiet::Morning)),
+                MenuCommand::Quiet(None),
                 MenuCommand::OpenApp,
                 MenuCommand::StopAll,
                 MenuCommand::CloseWindow,

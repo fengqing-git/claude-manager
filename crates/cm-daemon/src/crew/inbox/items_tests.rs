@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
 use cm_proto::{
-    CrewAdvice, CrewAsk, CrewGoalWaiting, CrewHandInCommands, CrewHandbook, CrewLanding,
-    CrewMember, CrewPassedOn, CrewProject, CrewQuestion, CrewQuestionTo, CrewUrgency, CrewWait,
-    CrewWiderFolder, TeamColor, TeamMemberRef, TeamRoleAvatar,
+    CrewAdvice, CrewAsk, CrewGoalWaiting, CrewHandIn, CrewHandInCommands, CrewHandInState,
+    CrewHandbook, CrewLanding, CrewMember, CrewPassedOn, CrewProject, CrewQuestion, CrewQuestionTo,
+    CrewUrgency, CrewWait, CrewWiderFolder, TeamColor, TeamMemberRef, TeamRoleAvatar,
 };
 use cm_store::CrewGoalRecord;
 use pretty_assertions::assert_eq;
@@ -140,6 +140,26 @@ fn resting(id: &str, goal: &str, since: i64) -> Task {
     task
 }
 
+fn handed_in(id: &str, state: CrewHandInState, reason: Option<&str>, by_hand: bool) -> Task {
+    let mut task = task(id);
+    task.state = CrewTaskState::Done;
+    task.settled_at = Some(at(10));
+    task.hand_in = Some(CrewHandIn {
+        state,
+        id: None,
+        position: None,
+        reason: reason.map(str::to_owned),
+        commit: None,
+        merged_commit: None,
+        by_hand,
+        is_released: false,
+        at: at(20),
+        checked_at: None,
+        returned: 0,
+    });
+    task
+}
+
 fn trouble(state: &mut State, problem: CrewProblem) {
     let worker = Worker {
         kind: Kind::Unavailable {
@@ -219,6 +239,33 @@ fn a_command_the_lead_had_first_is_the_persons_once_passed_on() {
     assert_eq!(item.at, at(700), "the person's since it was passed on");
     assert_eq!(state.needs_you(goal), 1);
     assert_eq!(state.counts(goal).for_lead, 1);
+}
+
+/// The notice window tells of them, as nothing in the inbox does.
+#[test]
+fn a_hand_in_that_waits_for_the_person_stands_beside_the_inbox() {
+    let tasks = vec![
+        handed_in("taaaa1", CrewHandInState::Queued, None, true),
+        handed_in("taaaa2", CrewHandInState::Merged, Some("not here"), false),
+        handed_in("taaaa3", CrewHandInState::Queued, None, false),
+        handed_in("taaaa4", CrewHandInState::Merged, None, false),
+        asking("taaaa5", CrewQuestionTo::You, None),
+    ];
+    let state = state(&["oaaaaa", "obbbbb"], tasks, false);
+    let goal = &state.goals["oaaaaa"];
+    let of = state.goal_inbox(goal);
+    assert_eq!(
+        kinds(&of),
+        [(CrewInboxKind::Question, "question:taaaa5:q1")]
+    );
+    let beside: Vec<&str> = state
+        .beside(goal, &of)
+        .map(|task| task.id.as_str())
+        .collect();
+    assert_eq!(beside, ["taaaa1", "taaaa2"]);
+    assert_eq!(state.needs_you(goal), 3);
+    let other = &state.goals["obbbbb"];
+    assert_eq!(state.beside(other, &OfGoal::default()).count(), 0);
 }
 
 #[test]

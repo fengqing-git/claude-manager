@@ -8,6 +8,7 @@ import type { MockChatHosts } from '../chatHosts';
 import type { ClaudeLaunch } from '../claudeLaunch';
 import type { MockClaudeModels } from '../claudeModels';
 import { MockCliSession } from '../cli';
+import { openPlaceOf } from '../conversations';
 import type { MockEngines } from '../engines';
 import type { MockInstance } from '../fixtures';
 import type { MockRuntime } from '../runtime';
@@ -29,6 +30,8 @@ export interface StartDeps {
   startAccount(instance: string): Promise<boolean>;
   /** The live conversation that runs `session`, if one does. */
   running(session: string): TabChat | null;
+  /** `session` ended here without a word said in it: it has no past to take up. */
+  isUnspoken(session: string): boolean;
   /** Its `claude` started in the tab's host. */
   claudeStarted(tab: TabChat): void;
 }
@@ -76,6 +79,15 @@ function check(deps: StartDeps, start: StartChat): void {
       apiError('conversation_in_use', 'the conversation runs already', { place: 'daemon' }),
     );
   }
+  const open = resumed && !start.resume?.takeOver ? openPlaceOf(deps.runtime, resumed) : undefined;
+  if (open?.desktop && open.instance) {
+    throw new DaemonError(
+      apiError('conversation_in_use', 'Claude Desktop has this conversation open', {
+        place: 'openInDesktop',
+        instance: open.instance,
+      }),
+    );
+  }
 }
 
 function accountOf(runtime: MockRuntime, entry: MockInstance) {
@@ -120,7 +132,7 @@ export function startTab(
     models: deps.models.offered,
     model: start.model ?? null,
     effort: start.effort ?? null,
-    earlier: start.resume ? NEWEST_PAGE : null,
+    earlier: start.resume && !deps.isUnspoken(start.resume.session) ? NEWEST_PAGE : null,
     cli,
     launch,
     parent: start.parent ?? null,

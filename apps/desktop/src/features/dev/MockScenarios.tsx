@@ -79,6 +79,7 @@ export function MockScenarios() {
     { label: t('dev.crash'), run: () => scenarios.crash() },
     { label: t('dev.failNextStart'), run: () => scenarios.failNextStart(3) },
     { label: t('dev.failNow'), run: () => scenarios.failNow(4) },
+    { label: t('dev.placeUnknown'), run: () => scenarios.placeUnknown(4) },
     { label: t('dev.requireRestart'), run: () => scenarios.requireRestart(1) },
     { label: t('dev.cutNetwork'), run: () => scenarios.cutNetwork(2) },
     { label: t('dev.signInEnded'), run: () => scenarios.signInEnded(1, true) },
@@ -120,6 +121,7 @@ export function MockScenarios() {
     { label: t('dev.slowSetup'), run: () => scenarios.slowSetup(3) },
     { label: t('dev.guardHook'), run: () => scenarios.guardHook() },
     { label: t('dev.signInLink'), run: () => scenarios.signInLink(1) },
+    { label: t('dev.signInWithoutChrome'), run: () => scenarios.signInWithoutChrome(1) },
     { label: t('dev.resetFirstLaunch'), run: () => scenarios.resetToFirstLaunch() },
     {
       label: t('dev.introduceConversationSync'),

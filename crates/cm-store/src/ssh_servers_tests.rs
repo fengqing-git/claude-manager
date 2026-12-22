@@ -70,6 +70,7 @@ fn proxy(store: &mut Store, name: &str) -> ProxyId {
         has_credentials: false,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: at(1),
         updated_at: at(1),
     };

@@ -1,7 +1,10 @@
 //! What this computer asks for, after `hello`.
 
+use std::time::Instant;
+
 use cm_desktop_wire::ToGuest;
 
+use crate::input_queue::InputQueue;
 use crate::linux::state::State;
 use crate::offer::Offer;
 use crate::timing;
@@ -12,6 +15,15 @@ impl State {
         if timing::is_on() {
             log_input(&message);
         }
+        if InputQueue::is_input(&message) {
+            self.input.push(message, Instant::now());
+            self.hand_out_input();
+        } else {
+            self.obey(message, payload);
+        }
+    }
+
+    pub(crate) fn obey(&mut self, message: ToGuest, payload: Vec<u8>) {
         match message {
             ToGuest::Hello { .. } => {}
             ToGuest::Appearance { dark } => {
@@ -23,7 +35,11 @@ impl State {
                 width,
                 height,
                 scale_120,
-            } => self.update_output(scale, scale_120, width, height),
+                work_area,
+            } => {
+                let screen = crate::screen::Screen::new(width, height, work_area);
+                self.update_output(scale, scale_120, screen);
+            }
             ToGuest::Configure {
                 id,
                 width,
@@ -59,7 +75,7 @@ impl State {
                     self.frame_done(key, serial);
                 }
             }
-            ToGuest::PointerMotion { id, x, y } => {
+            ToGuest::PointerMotion { id, x, y, .. } => {
                 if let Some(key) = self.window_from_wire(id) {
                     self.pointer_motion(key, x, y);
                 }

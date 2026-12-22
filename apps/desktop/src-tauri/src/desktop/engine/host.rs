@@ -130,6 +130,7 @@ impl Engine {
         for event in events {
             if event.is_deliberate() {
                 self.intent.touch(now);
+                self.newest_copy.acted();
                 if let Some(state) = self.toplevels.get_mut(&toplevel) {
                     state.last_input = Some(now);
                 }

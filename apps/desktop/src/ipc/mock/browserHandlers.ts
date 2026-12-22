@@ -1,5 +1,7 @@
+import { isWithin } from '@/lib/paths';
 import type { Methods } from '../methods';
 import type { MockRuntime } from './runtime';
+import { retriedSignIn } from './signIns';
 
 type Handler<M extends keyof Methods> = (
   params: Methods[M]['params'],
@@ -29,12 +31,27 @@ export function browserHandlers(runtime: MockRuntime) {
         /* Invalid URLs are rejected without echoing their contents. */
       }
       if (!valid) runtime.fail('invalid_request', 'invalid browser URL');
+      if (retriedSignIn(runtime, id, url)) return runtime.browserStatus(id);
     }
     // The page goes to Google Chrome inside the account's Linux, and the daemon says `stopped`.
     runtime.showChrome(id);
     return runtime.browserStatus(id);
   };
+  const openFile: Handler<'browser.openFile'> = ({ instance, path }) => {
+    const id = runtime.findInstance(instance).instance.id;
+    const isSeen = runtime.state.folders.some(
+      (folder) => folder.instances.includes(id) && isWithin(path, folder.path),
+    );
+    if (!isSeen) runtime.fail('invalid_request', 'not a file in a folder this account sees');
+    runtime.showChrome(id);
+    return runtime.browserStatus(id);
+  };
   const close: Handler<'browser.close'> = ({ instance }) =>
     runtime.browserStatus(runtime.findInstance(instance).instance.id);
-  return { 'browser.open': open, 'browser.close': close, 'browser.status': status };
+  return {
+    'browser.open': open,
+    'browser.openFile': openFile,
+    'browser.close': close,
+    'browser.status': status,
+  };
 }

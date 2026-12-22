@@ -271,18 +271,33 @@ pub(crate) async fn desktop_input(
 
 /// ⌘V or Ctrl+V in a focused desktop window: this computer's clipboard (text, an image, or
 /// copied files) goes to Linux, then the keystroke. Nothing else ever reads the clipboard for
-/// Linux. Files that must be sent first are on their way when this returns.
+/// Linux. Files that must be sent first are on their way when this returns. When the newest copy
+/// was made in that Linux itself, the keystroke goes alone and the app pastes the whole of it;
+/// `plain` (Shift too) is for the text without its formatting.
 #[tauri::command]
 pub(crate) async fn desktop_paste(
     webview: Webview,
     app: AppHandle,
     sessions: State<'_, DesktopSessions>,
+    plain: bool,
 ) -> Result<(), ApiError> {
     let route = sessions.route(webview.label())?;
     if !crate::focus::has_focus(&webview.window()) {
         return Err(ApiError::invalid_request(
             "only a focused desktop window can paste",
         ));
+    }
+    let (reply, done) = oneshot::channel();
+    route
+        .send(Command::PasteOwn {
+            toplevel: route.toplevel,
+            change: host_clipboard::change(),
+            plain,
+            reply,
+        })
+        .await?;
+    if done.await.map_err(|_| ApiError::disconnected())?? {
+        return Ok(());
     }
     let pasted = host_clipboard::read(&app).await?;
     // An empty clipboard pastes nothing.

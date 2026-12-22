@@ -1,8 +1,9 @@
-import { apiError, toApiError } from '../errors';
+import { apiError } from '../errors';
 import type { ApiError, BootPhase, InstanceStatus, SessionInfo } from '../types';
 import { claudeCodeAtStart, installedClaudeCode, missingClaudeVersion } from './claudeVersion';
 import type { MockInstance } from './fixtures';
-import { checkProxy, reportProxyHealth } from './proxyChecks';
+import { reportProxyHealth } from './proxyChecks';
+import { regionGate } from './region';
 import type { MockRuntime } from './runtime';
 import { MockSetup } from './setup';
 import type { MockTraffic } from './traffic';
@@ -79,7 +80,11 @@ export class Lifecycle {
     const state = this.runtime.state;
     const linux = state.components.find((component) => component.id === 'linux');
     const phases: BootPhase[] = [];
-    if (linux?.state.kind !== 'installed') phases.push('waitingForDownload');
+    if (linux?.state.kind !== 'installed') {
+      // The time zone comes before everything else, even the download.
+      if (!entry.instance.isTimezoneSettled) phases.push('checkingProxy');
+      phases.push('waitingForDownload');
+    }
     phases.push('checkingProxy', 'preparingDisk', 'startingLinux', 'waitingForLinux');
     if (!entry.firstBootDone) phases.push('firstTimeSetup');
     phases.push('connectingFolders', 'ready');
@@ -152,12 +157,7 @@ export class Lifecycle {
             account: entry.instance.name,
           });
         }
-        try {
-          checkProxy(runtime, proxyId);
-          return null;
-        } catch (error) {
-          return toApiError(error);
-        }
+        return regionGate(runtime, entry, proxyId);
       }
       case 'connectingFolders':
         await runtime.sleep(PHASE_MILLISECONDS.connectingFolders);

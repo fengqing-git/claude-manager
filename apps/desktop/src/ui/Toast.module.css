@@ -1,4 +1,4 @@
-/* `--_foot`: above the message box, while a question waits (toastFoot). */
+/* `--_foot`: above the message box, for a question or a toast that leaves it free (toastFoot). */
 .region {
   position: fixed;
   right: 20px;

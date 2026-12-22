@@ -11,7 +11,8 @@
 //!   Claude Code would ask about with nobody there to answer (`chat::session_owner`), unless the
 //!   person agreed for their organization.
 //! - So does a conversation the person has it leave, or whose record is too large for Claude
-//!   Code to take up again (`record`): the brief holds what that one summarized last.
+//!   Code to take up again (`record`): the brief holds what that one summarized last. So too one
+//!   the person cleared with nothing said since, and one whose record is gone (`missing`).
 //! - Every such brief holds the goal's handover page (`crew::news`), and the note the lead
 //!   before wrote when a planned switch asked it for one (`live::planned`); after a switch
 //!   nobody planned, the latest note kept, said to be an earlier one, and what the conversation
@@ -163,13 +164,23 @@ impl Leads {
                 return Plan::new(LaunchStart::Resume { session }, pending);
             }
         }
-        let is_cut_short = handover.is_some_and(|handover| handover.is_interrupted);
+        let is_missing = anew == Some(Anew::Missing);
+        // The line of the change that cut a turn short waits still when its conversation never
+        // got going.
+        let is_cut_short = handover.is_some_and(|handover| handover.is_interrupted)
+            || (is_missing && pending.line.is_some() && !pending.is_quiet);
         let page = self.core.handover_page(&goal.id).await;
         if let Some(why) = anew {
+            // Nothing is left of the conversation: an earlier note says more than none.
+            let earlier = if is_missing && note.is_none() {
+                self.latest_note(&goal.id).await
+            } else {
+                None
+            };
             let given = prompt::Given {
                 page: &page,
-                note,
-                is_earlier_note: false,
+                note: note.or(earlier.as_ref()),
+                is_earlier_note: earlier.is_some(),
             };
             let line = self
                 .anew_brief(daemon, goal, &session, lead.account, why, given)
@@ -217,6 +228,10 @@ impl Leads {
         if !handover.is_some_and(|handover| handover.note.is_none()) {
             return None;
         }
+        self.latest_note(goal).await
+    }
+
+    async fn latest_note(&self, goal: &str) -> Option<CrewHandoverNote> {
         let (folder, goal) = (self.folder.clone(), goal.to_owned());
         tokio::task::spawn_blocking(move || super::notes::read(&folder, &goal).into_iter().next())
             .await

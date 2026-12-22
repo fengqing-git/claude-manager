@@ -157,6 +157,7 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
             resume: Some(ResumeChat {
                 session: SESSION.to_owned(),
                 is_fork: true,
+                take_over: false,
             }),
             size: Some(TerminalSize {
                 cols: 120,
@@ -187,6 +188,20 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
         serde_json::from_value(json!({ "instance": INSTANCE, "folder": "/w", "key": "s-3" }))
             .expect("reads");
     assert_eq!(without_text.text, "");
+}
+
+#[test]
+fn pins_that_the_person_takes_a_conversation_over() {
+    pins(
+        &ResumeChat {
+            session: SESSION.to_owned(),
+            is_fork: false,
+            take_over: true,
+        },
+        json!({ "session": SESSION, "isFork": false, "takeOver": true }),
+    );
+    let without: ResumeChat = serde_json::from_value(json!({ "session": SESSION })).expect("reads");
+    assert!(!without.is_fork && !without.take_over);
 }
 
 #[test]

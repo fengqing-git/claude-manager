@@ -116,12 +116,28 @@ impl Lab {
         program: &Path,
         version: Option<&str>,
     ) -> String {
+        self.register(kind, None, program, version).await
+    }
+
+    /// Registers an agent of the catalog CLI `cli`; its id.
+    pub(super) async fn cli_agent(&self, cli: &str, program: &Path) -> String {
+        let kind = HostAgentKind::Cli;
+        self.register(kind, Some(cli), program, None).await
+    }
+
+    async fn register(
+        &self,
+        kind: HostAgentKind,
+        cli: Option<&str>,
+        program: &Path,
+        version: Option<&str>,
+    ) -> String {
         let id = format!("a{}", uuid::Uuid::new_v4().simple());
         let record = HostAgentRecord {
             id: id.clone(),
             name: id.clone(),
             kind: crate::team::agents::kind_name(kind).into(),
-            cli: None,
+            cli: cli.map(str::to_owned),
             program: program.display().to_string(),
             args: Vec::new(),
             model: None,

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use cm_model::{Host, Proxy, ProxyCredentials, ProxyId, ProxyProtocol, ValidationError};
 use cm_proto::{ApiError, ErrorCode};
-use cm_proxy_link::LinkSecret;
+use cm_proxy_link::{CoreSpec, LinkSecret};
 use zeroize::Zeroizing;
 
 use super::{keychain, link_error};
@@ -27,9 +27,17 @@ impl Definition {
     /// From a share link or Xray JSON, which defines the whole proxy.
     pub(super) fn from_link(link: &str) -> Result<Self, ApiError> {
         let parsed = cm_proxy_link::parse(link).map_err(link_error)?;
-        // What runs where is decided by the secret; the protocol stored must agree with it.
-        let is_core = matches!(parsed.secret, LinkSecret::Core(_));
-        if is_core == parsed.protocol.is_native() {
+        // Only ever shown, so a description that breaks the rules is left out.
+        let detail = parsed
+            .detail
+            .filter(|detail| Proxy::is_valid_detail(detail));
+        // What runs where is decided by the secret, and what the record says must agree with
+        // it: a SOCKS5 server has a description exactly when it is behind a front node.
+        let is_consistent = match &parsed.secret {
+            LinkSecret::Socks(_) => parsed.protocol.is_native() && detail.is_none(),
+            LinkSecret::Core(_) => !parsed.protocol.is_native() || detail.is_some(),
+        };
+        if !is_consistent {
             return Err(ApiError::new(
                 ErrorCode::ProxyLinkInvalid,
                 "this kind of proxy link is not supported",
@@ -39,10 +47,7 @@ impl Definition {
             protocol: parsed.protocol,
             host: parsed.host,
             port: parsed.port,
-            // Only ever shown: a description that breaks the rules is left out.
-            detail: parsed
-                .detail
-                .filter(|detail| Proxy::is_valid_detail(detail)),
+            detail,
             secret: parsed.secret,
         })
     }
@@ -85,6 +90,19 @@ impl Definition {
         }
     }
 
+    /// Whether it runs in Xray.
+    pub(super) fn is_core(&self) -> bool {
+        self.core().is_some()
+    }
+
+    /// Its Xray node, if it runs in Xray.
+    pub(super) fn core(&self) -> Option<&CoreSpec> {
+        match &self.secret {
+            LinkSecret::Core(spec) => Some(spec),
+            LinkSecret::Socks(_) => None,
+        }
+    }
+
     /// Only SOCKS5 user names and passwords count; a node's secrets are part of it.
     pub(super) fn has_credentials(&self) -> bool {
         matches!(self.secret, LinkSecret::Socks(Some(_)))
@@ -120,37 +138,62 @@ pub(super) async fn save_secret(
     }
 }
 
-/// The node stored for a proxy, to put back if replacing it fails half way.
-pub(super) async fn stored_core(
-    daemon: &Daemon,
-    id: ProxyId,
-) -> Result<Option<Zeroizing<Vec<u8>>>, ApiError> {
-    let secrets = Arc::clone(&daemon.secrets);
-    keychain(move || secrets.proxy_core(id)).await
+/// What is stored for a proxy before a change, to put back if the change is not saved.
+pub(super) struct StoredSecrets {
+    /// `None` when they could not be read: typing them again is how that is mended.
+    credentials: Option<Option<ProxyCredentials>>,
+    core: Option<Zeroizing<Vec<u8>>>,
 }
 
-/// Puts back the node `previous`, or removes the one just written; logs rather than fails,
-/// since the error that led here is the one to report.
-pub(super) async fn restore_core(
-    daemon: &Daemon,
-    id: ProxyId,
-    previous: Option<Zeroizing<Vec<u8>>>,
-) {
-    let secrets = Arc::clone(&daemon.secrets);
-    let restored = keychain(move || match previous {
-        Some(json) => secrets.set_proxy_core(id, &json),
-        None => secrets.delete_proxy_core(id),
-    })
-    .await;
-    if let Err(error) = restored {
-        tracing::warn!(proxy = %id, code = %error.code, "could not put back a proxy's settings");
+impl StoredSecrets {
+    pub(super) async fn read(daemon: &Daemon, id: ProxyId) -> Result<Self, ApiError> {
+        let secrets = Arc::clone(&daemon.secrets);
+        keychain(move || {
+            Ok(Self {
+                credentials: secrets.proxy_credentials(id).ok(),
+                core: secrets.proxy_core(id)?,
+            })
+        })
+        .await
+    }
+
+    pub(super) fn has_core(&self) -> bool {
+        self.core.is_some()
+    }
+
+    /// Whether all of it is back. Logs rather than fails, since the error that led here is the
+    /// one to report.
+    pub(super) async fn put_back(self, daemon: &Daemon, id: ProxyId) -> bool {
+        let secrets = Arc::clone(&daemon.secrets);
+        let restored = keychain(move || {
+            let credentials = match &self.credentials {
+                Some(Some(credentials)) => secrets.set_proxy_credentials(id, credentials),
+                Some(None) => secrets.delete_proxy_credentials(id),
+                None => Ok(()),
+            };
+            let core = match &self.core {
+                Some(json) => secrets.set_proxy_core(id, json),
+                None => secrets.delete_proxy_core(id),
+            };
+            credentials.and(core)
+        })
+        .await;
+        if let Err(error) = &restored {
+            tracing::warn!(proxy = %id, code = %error.code, "could not put back a proxy's settings");
+        }
+        restored.is_ok()
     }
 }
 
-/// Removes a node, logging rather than failing: nothing reads it any more.
-pub(crate) async fn forget_core(daemon: &Daemon, id: ProxyId) {
+/// Removes the node stored for a proxy, if there is one.
+pub(super) async fn remove_core(daemon: &Daemon, id: ProxyId) -> Result<(), ApiError> {
     let secrets = Arc::clone(&daemon.secrets);
-    if let Err(error) = keychain(move || secrets.delete_proxy_core(id)).await {
+    keychain(move || secrets.delete_proxy_core(id)).await
+}
+
+/// Removes the node of a proxy that is gone, logging rather than failing.
+pub(super) async fn forget_core(daemon: &Daemon, id: ProxyId) {
+    if let Err(error) = remove_core(daemon, id).await {
         tracing::warn!(proxy = %id, code = %error.code, "could not remove a proxy's settings");
     }
 }

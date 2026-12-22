@@ -235,6 +235,12 @@ impl Runner {
             return;
         };
         let now = Instant::now();
+        let terminal = self.tap.borrow().terminal;
+        if terminal.is_some_and(|role| role.awaits_records) {
+            // Not started yet: the bound begins once it is.
+            start.opened(now);
+            return;
+        }
         let prompt = self
             .screen
             .read_tail(trust_prompt::TAIL_ROWS, trust_prompt::is_fresh_enough)

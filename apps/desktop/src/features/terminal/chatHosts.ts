@@ -31,14 +31,19 @@ export function heldTabIds(): string[] {
   return [...byTab.keys()];
 }
 
-/**
- * Whether a tab's programs can go on in this host: it runs, under this version of the app. One
- * whose conversation the daemon ran until its `claude` ended is done: a new host takes it up.
- */
+/** The daemon ran its conversation until its `claude` ended: a new host takes that up. */
+function isDaemonDone(host: ChatHost): boolean {
+  return host.engine === 'daemon' && host.terminal !== null && !isRoleRunning(host.terminal);
+}
+
+/** Whether a tab's programs can go on in this host: it runs, under this version of the app. */
 export function isHostUsable(host: ChatHost, appVersion: string): boolean {
-  const isDaemonDone =
-    host.engine === 'daemon' && host.terminal !== null && !isRoleRunning(host.terminal);
-  return host.state.kind === 'live' && host.appVersion === appVersion && !isDaemonDone;
+  return host.state.kind === 'live' && host.appVersion === appVersion && !isDaemonDone(host);
+}
+
+/** Whether nothing more is said in this host: it ended, or only its bridge has yet to. */
+export function isHostOver(host: ChatHost): boolean {
+  return host.state.kind === 'ended' || isDaemonDone(host);
 }
 
 export function isRoleRunning(status: ChatHost['terminal']): boolean {

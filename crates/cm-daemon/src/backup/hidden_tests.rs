@@ -37,7 +37,7 @@ fn account(store: &mut Store, name: &str, proxy: Option<ProxyId>) -> Instance {
 }
 
 /// A store with an ordinary account and one whose proxy is hidden.
-fn store() -> (Store, Instance, Instance) {
+pub(super) fn store() -> (Store, Instance, Instance) {
     let mut store = Store::open_in_memory().unwrap();
     let visible = Proxy {
         id: ProxyId::generate(),
@@ -47,6 +47,7 @@ fn store() -> (Store, Instance, Instance) {
         has_credentials: false,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
     };

@@ -12,6 +12,9 @@ export const SKIP_QUESTIONS: Capability = 'skipQuestions';
 /** The daemon sends a message again that did not go in (`retry`). */
 export const RETRY: Capability = 'retry';
 
+/** The daemon starts nothing a Claude Desktop has open, unless told to (`resume.takeOver`). */
+export const TAKE_OVER: Capability = 'takeOver';
+
 /** What a desktop tab can do beyond the base contract. */
 export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   'images',
@@ -27,6 +30,7 @@ export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   'desktopControls',
   SKIP_QUESTIONS,
   RETRY,
+  TAKE_OVER,
 ];
 
 export interface ChatContract {

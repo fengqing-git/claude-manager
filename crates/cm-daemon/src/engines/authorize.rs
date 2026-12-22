@@ -55,6 +55,8 @@ const VERIFY_EVERY: Duration = Duration::from_secs(3);
 pub(crate) trait SignInPort: Send + Sync {
     /// Linux up, and where the engine's account signs in: whom for, when that is known.
     async fn prepare(&self, engine: ClaudeEngine) -> Result<Prepared, ApiError>;
+    /// The account's browser, installed when Linux has none, which `installing` is told first.
+    async fn prepare_browser(&self, installing: &(dyn Fn() + Send + Sync)) -> Result<(), ApiError>;
     /// `claude` with `args` in a terminal, in `place`, as `session`.
     async fn open(
         &self,
@@ -133,7 +135,9 @@ impl Authorizations {
             engine,
             email: None,
             is_sso,
-            state: EngineAuthorizationState::Starting,
+            state: EngineAuthorizationState::Starting {
+                is_preparing_browser: false,
+            },
             started_at: Timestamp::now(),
         };
         let replaced = self.entries().insert(
@@ -426,6 +430,14 @@ impl Run {
                 email: prepared.email,
             });
         }
+        // Before Claude Code starts: its page is only good while it waits, and opens nowhere else.
+        self.port
+            .prepare_browser(&|| {
+                self.set(EngineAuthorizationState::Starting {
+                    is_preparing_browser: true,
+                });
+            })
+            .await?;
         *self.attempt.lock().unwrap_or_else(PoisonError::into_inner) = Some(Attempt {
             prepared: prepared.clone(),
             has_code: false,
@@ -654,7 +666,7 @@ fn login_failed(reason: Option<String>) -> ApiError {
 
 fn word(state: &EngineAuthorizationState) -> &'static str {
     match state {
-        EngineAuthorizationState::Starting
+        EngineAuthorizationState::Starting { .. }
         | EngineAuthorizationState::Waiting { .. }
         | EngineAuthorizationState::Checking => "under_way",
         EngineAuthorizationState::Done { .. } => "done",

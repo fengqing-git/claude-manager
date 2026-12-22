@@ -36,6 +36,7 @@ fn registry(dir: &std::path::Path) -> InstanceRegistry {
         stop_timeout: STOP_TIMEOUT,
         lifecycle: RwLock::default(),
         desktop: Default::default(),
+        regions: crate::region::Regions::new(timing.region),
     })
 }
 

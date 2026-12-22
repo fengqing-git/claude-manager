@@ -8,8 +8,8 @@ const FRESH_MS = 60_000;
 
 /**
  * Once for each time the daemon moved a goal on by itself: its lead went on in a new
- * conversation, the record of the one before grown large, or another lead card took over before
- * the lead's usage ran out.
+ * conversation, the record of the one before grown large or gone, or another lead card took over
+ * before the lead's usage ran out.
  */
 export function switchedToast(
   goal: CrewGoal,
@@ -18,8 +18,11 @@ export function switchedToast(
   now: number,
 ): ToastMessage | null {
   const change = goal.leadChanges?.at(-1);
-  const cause = change?.cause;
-  if (!change || (cause !== 'record_too_large' && cause !== 'nearly_full')) return null;
+  if (!change) return null;
+  const { cause } = change;
+  if (cause !== 'record_too_large' && cause !== 'record_missing' && cause !== 'nearly_full') {
+    return null;
+  }
   if (now - Date.parse(change.at) > FRESH_MS) return null;
   const key = `${goal.id} ${change.at}`;
   if (told.has(key)) return null;
@@ -34,6 +37,6 @@ export function switchedToast(
   }
   return {
     title: t('crew.anew.switched', { title }),
-    description: t('crew.anew.switchedBody'),
+    description: t(cause === 'record_missing' ? 'crew.anew.missingBody' : 'crew.anew.switchedBody'),
   };
 }

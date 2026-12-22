@@ -26,12 +26,14 @@
   "errorAction": {
     "retry": "重試",
     "startAgain": "再啟動一次",
+    "tryAgain": "再試一次",
     "restartAccount": "重新啟動帳號",
     "showLogs": "顯示記錄",
     "checkProxy": "檢查代理伺服器",
     "editProxy": "編輯代理伺服器",
     "chooseProxy": "選擇代理伺服器",
     "chooseClaudeVersion": "選擇版本",
+    "chooseTimezone": "自己選時區",
     "openComponents": "前往元件設定",
     "shareFolder": "共用這個資料夾",
     "reshareFolder": "重新共用",
@@ -109,13 +111,42 @@
       "forbidden": "裡面的「{setting}」設定不能用：它會影響這台電腦，或不經過代理節點連網。請刪掉它，再重新貼上。",
       "environment": "「{setting}」的值用了「env:」，會讀取這台電腦的環境變數，不能這樣寫。請改成實際的值，再重新貼上。",
       "mask": "finalmask（連結裡寫作 fm）裡類型為「{setting}」的混淆不能用：它會影響這台電腦，或不經過代理節點連網。請刪掉它，再重新貼上。",
-      "repeated": "同一個設定寫了兩次，只有大小寫不同（例如 address 和 Address）。請只留一個，再重新貼上。"
+      "repeated": "同一個設定寫了兩次，只有大小寫不同（例如 address 和 Address）。請只留一個，再重新貼上。",
+      "skipsVerification": "它要求略過憑證驗證（allowInsecure），Xray-core 已不再支援。請刪掉這一項；如果伺服器的憑證是自簽的，請改填憑證的 SHA-256 指紋（JSON 裡是 pinnedPeerCertSha256，連結裡是 pcs），再重新貼上。",
+      "frontMissing": "它要先經過另一個節點（dialerProxy 裡寫著它的 tag），但貼上的內容裡沒有節點用這個 tag。請把前置節點一起放進 outbounds，tag 要和 dialerProxy 寫的一樣，再重新貼上。",
+      "sameTag": "裡面有兩個節點的 tag 一樣，分不清要先經過哪個。請給每個節點寫不同的 tag，並在出口的 dialerProxy 裡填前置節點的 tag，再重新貼上。",
+      "frontLoop": "裡面的節點互相經過，繞成了一圈，連不出去。請檢查每個節點的 dialerProxy，再重新貼上。",
+      "severalProxies": "裡面不只一個代理，而且沒有連成一條線。要先經過另一個節點，就在代理的 dialerProxy 裡填那個節點的 tag。請只留下要用的代理和它經過的前置節點，刪掉其他的（例如 direct 和 block），再重新貼上。",
+      "credentials": "使用者名稱和密碼要一起填寫，各 255 個位元組以內。在 JSON 裡寫成 user 和 pass：伺服器寫在 servers 時放進 users，否則和 address 放在一起。請改好再重新貼上。",
+      "oneServer": "每個 SOCKS5 節點只能寫一台伺服器和一組帳號密碼。請刪掉多餘的，再重新貼上。",
+      "frontUnclear": "它的記錄和存著的設定對不上，不確定要不要先經過前置節點，所以沒有連線，免得繞過前置節點直接連出去。請重新貼上完整的設定（連同前置節點），或刪除後重新新增。"
+    },
+    "proxyFront": {
+      "title": "不能先經過這個代理",
+      "loop": "所選的代理自己也要經過它，會繞成一圈，連不出去。請換一個，或選擇直接連線。",
+      "tooMany": "「{proxy}」前面最多經過 {limit} 個代理，這樣就超過了。請換一個，或選擇直接連線。",
+      "servers": "「{proxy}」的整條路線最多經過 {limit} 台伺服器，這樣就超過了。請換一個，或選擇直接連線。",
+      "udp": "走 UDP 的代理不能先經過別的代理。請選擇直接連線。",
+      "exportTitle": "無法匯出「{proxy}」和它先經過的代理",
+      "exportSize": "合在一起太大，放不進匯出的檔案。請先讓帳號改用別的代理，或讓「{proxy}」直接連線，再匯出。",
+      "ownUnreachableTitle": "「{proxy}」自帶的前置節點連不上",
+      "ownUnreachableHint": "請檢查貼上的內容裡前置節點的設定，或向服務商確認它可以使用。",
+      "ownWorksTitle": "自帶的前置節點正常，但「{proxy}」沒有回應",
+      "ownWorksHint": "請檢查「{proxy}」的位址和連接埠。有些服務商只接受特定地區的連線，可以換一個前置節點再試。",
+      "inUse": "要先經過它的代理：{proxies}。請先讓這些代理改為經過別的代理，或直接連線。"
     },
     "phonePairings": {
       "title": "無法讀取或儲存手機的配對"
     },
     "chromeKeyring": {
       "title": "無法讀取或儲存保護 Google Chrome 登入資料的密碼"
+    },
+    "chromeInstall": {
+      "title": "無法在沙箱裡安裝 Chrome"
+    },
+    "chromeUnsupported": {
+      "title": "這個沙箱無法執行 Chrome",
+      "hint": "Google 的 Linux 版 Chrome 不支援這個沙箱的處理器。"
     },
     "desktopHelperLeft": {
       "title": "沒辦法從這裡關掉桌面版",

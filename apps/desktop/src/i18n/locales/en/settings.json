@@ -5,6 +5,7 @@
       "account": "Membership",
       "general": "General",
       "appearance": "Appearance",
+      "notifications": "Notifications",
       "voice": "Voice input",
       "commands": "Terminal commands",
       "ssh": "SSH Access",
@@ -87,6 +88,39 @@
         "fitCenter": "Center",
         "readable": "Panels adapt to the picture’s light and dark areas, so text always stays readable.",
         "heldBack": "The wallpaper is hidden while Reduce transparency or Increase contrast is on."
+      }
+    },
+    "notifications": {
+      "isOn": "Notification window",
+      "isOnNote": "Pops up at the bottom right, ready for your answer",
+      "quiet": {
+        "label": "Do Not Disturb",
+        "note": "No cards pop up; what needs you stays in the app",
+        "hour": "For 1 hour",
+        "morning": "Until 8 AM tomorrow",
+        "thisMorning": "Until 8 AM",
+        "until": "Until {time}",
+        "end": "End",
+        "endLabel": "End Do Not Disturb"
+      },
+      "kinds": {
+        "title": "Notify me about",
+        "needsYou": "Needs you",
+        "needsYouNote": "Questions, permissions and plans waiting for you",
+        "finished": "Finished",
+        "finishedNote": "New replies and finished goals",
+        "failed": "Something went wrong",
+        "failedNote": "Failed conversations, sign-ins to renew, members that can’t work",
+        "computer": "Usage limits and this computer",
+        "computerNote": "Limits used up or reset, too many open files",
+        "plugins": "Plugins",
+        "pluginsNote": "Notifications that plugins send"
+      },
+      "cards": {
+        "title": "Cards",
+        "showsContent": "Show content in notifications",
+        "showsContentNote": "Off shows only the account, with no way to answer",
+        "sound": "Play a sound"
       }
     },
     "voice": {

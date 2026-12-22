@@ -21,6 +21,7 @@ pub(crate) mod engines;
 mod feed;
 mod files;
 mod follow;
+mod glance;
 mod guest;
 pub(crate) mod handle;
 pub(crate) mod handlers;
@@ -79,6 +80,7 @@ mod worktree_start;
 pub(crate) use archive::{Archive, DaemonArchive};
 #[cfg(all(test, feature = "fake", unix))]
 pub(crate) use archive::{Location, RecentPage, RecordPlace};
+pub(crate) use glance::Glance;
 pub(crate) use hidden::Left;
 #[cfg(all(test, feature = "fake", unix))]
 pub(crate) use owners::Sharing;
@@ -87,7 +89,10 @@ pub(crate) use phone_acts::open_at;
 pub(crate) use phone_acts::phone_worktree;
 pub(crate) use phone_branch::{BranchWay, Branched, BranchedDraft, PhoneBranch};
 pub(crate) use queue::ChatPush as ViewerPush;
-pub(crate) use record_lookup::has_record_here;
+pub use record_lookup::Records;
+pub(crate) use record_lookup::{
+    Sight, are_moving, has_record_here, records_in, records_of, says_gone, sight,
+};
 pub(crate) use runners::WorktreeLaunch;
 pub(crate) use service::{ChatChange, ChatService, Live, Surroundings, Watch};
 pub(crate) use take_up::{ModeFor, PhoneTakeUp, TakenUp};

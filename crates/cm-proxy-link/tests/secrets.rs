@@ -47,6 +47,17 @@ fn errors_never_repeat_secrets() {
             r#"{{"protocol":"vless","settings":{{"address":"v.example.com","port":443,"id":"{SECRET}"}},
                "streamSettings":{{"security":"tls","sockopt":{{"dialerProxy":"{SECRET}"}}}}}}"#
         ),
+        format!(
+            r#"{{"protocol":"socks","tag":"{SECRET}","settings":{{"address":"s.example.com","port":1,
+               "user":"{SECRET}","pass":"{SECRET}"}},
+               "streamSettings":{{"sockopt":{{"dialerProxy":"{SECRET}x"}}}}}}"#
+        ),
+        format!(
+            r#"{{"outbounds":[{{"protocol":"socks","tag":"a","settings":{{"address":"s.example.com",
+               "port":1,"username":"{SECRET}","password":"{SECRET}"}},
+               "streamSettings":{{"sockopt":{{"dialerProxy":"{SECRET}"}}}}}},
+               {{"protocol":"socks","tag":"{SECRET}","settings":{{"address":"f.example.com","port":1}}}}]}}"#
+        ),
         format!(r#"{{"protocol":"{SECRET}","settings":{{"password":"{SECRET}"}}}}"#),
         format!(
             r#"{{"protocol":"vless","settings":{{"address":"v.example.com","port":"{SECRET}"}}}}"#

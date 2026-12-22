@@ -44,6 +44,7 @@ pub(crate) use self::folder::{
 };
 pub(crate) use self::layout::{remove_tree, write_atomically};
 pub(crate) use self::manifest::{Manifest, pick};
+pub(crate) use self::members::{Member, Turn};
 pub(crate) use self::names::folder_slug;
 pub(crate) use self::service::{Installer, Setup, Timing};
 use crate::daemon::Daemon;

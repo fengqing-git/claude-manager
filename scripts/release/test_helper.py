@@ -8,6 +8,7 @@ import json
 import lzma
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -256,6 +257,203 @@ class Patches(Folder):
         self.assertEqual(quiet(helper.patch_tags, "0.1.55", "0.1.60"), "")
         with self.assertRaises(helper.Failure):
             quiet(helper.patch_tags, "0.1.x", "0.1.60", *tags)
+
+
+class PatchRecipe(Folder):
+    """The digest of what makes and checks patches, of a small tree of its own."""
+
+    BOTH = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml", "scripts/release/patches.sh",
+            "scripts/release/macos.sh", "scripts/release/lib.sh", "scripts/release/helper.py",
+            "crates/cm-patch/Cargo.toml", "crates/cm-patch/src/main.rs")
+    WINDOWS = ("scripts/windows/patch_package.py", "scripts/windows/package.py", "scripts/windows/installer.nsi",
+               "scripts/windows/installer-text.nsh", "scripts/windows/wait-for-folder.ps1",
+               "scripts/windows/release-public-key.bin", "apps/desktop/src-tauri/icons/icon.ico")
+
+    def setUp(self):
+        super().setUp()
+        for name in self.BOTH + self.WINDOWS:
+            self.write(name)
+
+    def write(self, name, contents="as it was"):
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents)
+
+    def recipe(self, platform, stand_in="0", root=None):
+        return quiet(helper.patch_recipe, str(root or self.folder), platform, stand_in)
+
+    def recipes(self, root=None):
+        return tuple(self.recipe(platform, root=root) for platform in helper.PLATFORMS)
+
+    def test_a_change_to_any_file_that_makes_or_checks_patches_is_another_recipe(self):
+        mac, windows = self.recipes()
+        for name in self.BOTH + self.WINDOWS:
+            self.write(name, "changed")
+            changed = self.recipes()
+            self.assertNotEqual(changed[1], windows, name)
+            # More files make and check Windows' patches; macOS' do not depend on those.
+            self.assertEqual(changed[0] != mac, name in self.BOTH, name)
+            self.write(name)
+        self.assertEqual(self.recipes(), (mac, windows))
+
+    def test_a_file_new_in_moved_in_or_gone_from_cm_patch_is_another_recipe(self):
+        source = self.folder / "crates/cm-patch/src"
+        seen = [self.recipes()]
+        self.write("crates/cm-patch/src/codec/new.rs")
+        seen.append(self.recipes())
+        (source / "codec/new.rs").rename(source / "new.rs")
+        seen.append(self.recipes())
+        (source / "new.rs").unlink()
+        (source / "main.rs").unlink()
+        seen.append(self.recipes())
+        for recipes in zip(*seen):
+            self.assertEqual(len(set(recipes)), len(seen))
+
+    def test_a_listed_file_that_is_missing_is_an_error(self):
+        for name in self.BOTH[:-2] + self.WINDOWS:
+            (self.folder / name).unlink()
+            with self.assertRaisesRegex(helper.Failure, re.escape(name)):
+                self.recipe("windows-x64")
+            if name in self.BOTH:
+                with self.assertRaisesRegex(helper.Failure, re.escape(name)):
+                    self.recipe("macos-arm64")
+            self.write(name)
+        shutil.rmtree(self.folder / "crates/cm-patch")
+        for platform in helper.PLATFORMS:
+            with self.assertRaisesRegex(helper.Failure, "crates/cm-patch"):
+                self.recipe(platform)
+
+    def test_python_caches_and_other_files_do_not_count(self):
+        before = self.recipes()
+        for name in ("crates/cm-patch/__pycache__/a.pyc", "crates/cm-patch/src/__pycache__/b.pyc",
+                     "scripts/windows/__pycache__/package.pyc", "crates/cm-patch/src/.DS_Store",
+                     "crates/cm-daemon/src/main.rs", "release.sh"):
+            self.write(name)
+        self.assertEqual(self.recipes(), before)
+
+    def test_the_same_files_in_another_folder_are_the_same_recipe(self):
+        shutil.copytree(self.folder, self.folder / "elsewhere")
+        self.assertEqual(self.recipes(self.folder / "elsewhere"), self.recipes())
+
+    def test_each_platform_and_its_stand_ins_have_a_recipe_of_their_own(self):
+        recipes = {self.recipe(platform, stand_in).strip() for platform in helper.PLATFORMS for stand_in in "01"}
+        self.assertEqual(len(recipes), 4)
+        self.assertTrue(all(helper.hex_digest(recipe, 64) for recipe in recipes), recipes)
+        for arguments in (("linux", "0"), ("macos-arm64", ""), ("macos-arm64", "2")):
+            with self.assertRaises(helper.Failure, msg=repr(arguments)):
+                self.recipe(*arguments)
+
+
+class PatchTools(unittest.TestCase):
+    """The recipe's lists against what the repository's own files say a patch is made from."""
+
+    def test_every_file_a_windows_patch_is_built_from_is_in_the_recipe(self):
+        scripts = [name for name in helper.WINDOWS_PATCH_TOOLS if name.endswith((".py", ".nsi", ".nsh", ".ps1"))]
+        # package.py names more, for the full setup program.
+        scripts.remove("scripts/windows/package.py")
+        text = "\n".join((ROOT / name).read_text(encoding="utf-8") for name in scripts)
+        named = {f"scripts/windows/{path.name}" for path in (ROOT / "scripts/windows").iterdir()
+                 if re.search(rf"(?<![\w.-]){re.escape(path.name)}(?![\w-])", text)}
+        # Run from the installed release, not packed into the patch.
+        self.assertEqual(named - set(helper.WINDOWS_PATCH_TOOLS), {"scripts/windows/install-runtime.ps1"})
+
+    def test_every_crate_of_the_repository_in_cm_patch_is_in_the_recipe(self):
+        entries, used, own = {}, ["cm-patch"], set()
+        for entry in (ROOT / "Cargo.lock").read_text(encoding="utf-8").split("[[package]]\n")[1:]:
+            entries.setdefault(re.search(r'^name = "(.+)"$', entry, re.M)[1], []).append(entry)
+        for name in used:
+            for entry in entries.pop(name, []):
+                used += re.findall(r'^ "([^" ]+)', entry, re.M)
+                if not re.search("^source = ", entry, re.M):
+                    own.add(f"crates/{name}")
+        self.assertIn("zstd", used)
+        self.assertIn("crates/cm-patch", own)
+        self.assertEqual(own - set(helper.PATCH_TOOLS), set())
+
+
+class PatchRecords(Folder):
+    """The record of a patch that passed every check, and what a later run finds changed."""
+
+    KIND = "its record is of another kind"
+    SOURCE = "the published 0.1.49 is not the file it was made from"
+    TARGET = "0.1.50 was built again since"
+    RECIPE = "what makes and checks patches has changed since"
+    SIZE = "its size is not the one that was checked"
+    SHA256 = "its SHA-256 is not the one that was checked"
+    OTHER = "its record does not describe it"
+
+    def setUp(self):
+        super().setUp()
+        self.patch = self.folder / helper.patch_file("0.1.50", "macos-arm64", "0.1.49")
+        self.patch.write_bytes(b"a patch")
+        self.payload = self.folder / "payload.json"
+        self.made = {"patch": str(self.patch), "platform": "macos-arm64", "source": "0.1.49", "text": "0.1.50",
+                     "made_from": f"Claude-Manager-0.1.49-macos-arm64.zip 900 {'11' * 32}",
+                     "leads_to": f"Claude-Manager-0.1.50-macos-arm64.zip 1234 {SHA}", "recipe": "22" * 32}
+        helper.patch_record(*self.made.values(), "2026-12-22T01:02:03Z", str(self.payload))
+        self.record = json.loads(self.payload.read_bytes())
+
+    def why(self, record, **now):
+        """What does not match when a run would make the patch with `now`."""
+        said = quiet(helper.patch_fits, self.json_file("record.json", record), *dict(self.made, **now).values())
+        self.assertRegex(said, r"\Adiffers [^\n]+\n\Z")
+        return said[len("differs "):-1].split("; ")
+
+    def test_a_record_names_the_patch_both_releases_and_the_recipe(self):
+        digest = hashlib.sha256(b"a patch").hexdigest()
+        expected = ('{"typ":"checked-patch","v":1,"platform":"macos-arm64","from":"0.1.49","version":"0.1.50",'
+                    '"file":"Claude-Manager-0.1.50-macos-arm64-from-0.1.49.cmpatch","size":7,"sha256":"' + digest + '",'
+                    '"source":{"file":"Claude-Manager-0.1.49-macos-arm64.zip","size":900,"sha256":"' + "11" * 32 + '"},'
+                    '"target":{"file":"Claude-Manager-0.1.50-macos-arm64.zip","size":1234,"sha256":"' + SHA + '"},'
+                    '"recipe":"' + "22" * 32 + '","checkedAt":"2026-12-22T01:02:03Z"}')
+        self.assertEqual(self.payload.read_bytes(), expected.encode())
+        self.assertEqual(quiet(helper.patch_fits, str(self.payload), *self.made.values()),
+                         f"fits 7 {digest} 2026-12-22T01:02:03Z\n")
+
+    def test_a_record_needs_the_time_of_the_check(self):
+        for checked in ("", "yesterday", "2026-12-22"):
+            with self.assertRaises(helper.Failure, msg=checked):
+                helper.patch_record(*self.made.values(), checked, str(self.folder / "none"))
+        self.assertFalse((self.folder / "none").exists())
+
+    def test_each_difference_has_words_of_its_own(self):
+        source, target = self.made["made_from"], self.made["leads_to"]
+        for now, why in (({"made_from": source.replace("11" * 32, "33" * 32)}, self.SOURCE),
+                         ({"made_from": source.replace(" 900 ", " 901 ")}, self.SOURCE),
+                         ({"leads_to": target.replace(SHA, "33" * 32)}, self.TARGET),
+                         ({"leads_to": target.replace(" 1234 ", " 1235 ")}, self.TARGET),
+                         ({"recipe": "33" * 32}, self.RECIPE)):
+            self.assertEqual(self.why(self.record, **now), [why], now)
+        self.assertEqual(self.why(dict(self.record, typ="release")), [self.KIND])
+        for contents, why in ((b"a patch.", [self.SIZE, self.SHA256]), (b"a patcH", [self.SHA256]),
+                              (b"", [self.SIZE, self.SHA256])):
+            self.patch.write_bytes(contents)
+            self.assertEqual(self.why(self.record), why, contents)
+
+    def test_every_difference_is_said_once(self):
+        record, now = dict(self.record, typ="release"), {"made_from": f"a 1 {SHA}", "leads_to": f"b 1 {SHA}"}
+        self.assertCountEqual(self.why(record, **now), [self.KIND, self.SOURCE, self.TARGET])
+        self.patch.write_bytes(b"another patch")
+        self.assertCountEqual(self.why(self.record, recipe="33" * 32), [self.RECIPE, self.SIZE, self.SHA256])
+        self.assertCountEqual(self.why(record, **now, recipe="33" * 32),
+                              [self.KIND, self.SOURCE, self.TARGET, self.RECIPE, self.SIZE, self.SHA256])
+
+    def test_a_record_that_says_anything_else_does_not_describe_the_patch(self):
+        for change in ({"v": 2}, {"platform": "windows-x64"}, {"from": "0.1.48"}, {"version": "0.1.51"},
+                       {"file": "Claude-Manager-0.1.50-macos-arm64-from-0.1.48.cmpatch"}, {"extra": 1},
+                       {"checkedAt": "yesterday"}, {"checkedAt": None}):
+            self.assertEqual(self.why(dict(self.record, **change)), [self.OTHER], change)
+        for field in ("v", "file", "checkedAt"):
+            self.assertEqual(self.why({name: value for name, value in self.record.items() if name != field}),
+                             [self.OTHER], field)
+
+    def test_what_is_no_record_never_fits(self):
+        for document in ({}, [], None, "fits"):
+            self.assertCountEqual(self.why(document), [self.KIND, self.SOURCE, self.TARGET, self.RECIPE, self.SIZE,
+                                                       self.SHA256])
+        self.payload.write_bytes(self.payload.read_bytes()[:-1])
+        with self.assertRaises(helper.Failure):
+            quiet(helper.patch_fits, str(self.payload), *self.made.values())
 
 
 @unittest.skipUnless(has_openssl3(), "needs OpenSSL 3")

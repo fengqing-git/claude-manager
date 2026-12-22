@@ -1,0 +1,66 @@
+/* As wide as the cards, to stand in their middle; only the pill itself is there to press. */
+.lane {
+  position: absolute;
+  right: var(--notice-edge);
+  bottom: var(--notice-edge);
+  display: flex;
+  justify-content: center;
+  width: var(--notice-width);
+  height: 0;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.top {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  transform: translateY(calc(-1 * var(--y)));
+}
+
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--notice-glass);
+  color: var(--color-text-secondary);
+  box-shadow: var(--notice-ring), var(--floating-edge), var(--notice-shadow);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  animation: var(--motion-fade-in);
+  transition: color var(--duration-micro) var(--ease);
+}
+
+:global(:root[data-inside]) .pill:hover {
+  color: var(--color-text);
+}
+
+.faces {
+  --notice-badge-ring: light-dark(#ffffff, #2b2b2f);
+  display: inline-flex;
+  margin-inline-start: -3px;
+}
+
+.faces:empty {
+  display: none;
+}
+
+.face {
+  box-shadow: 0 0 0 1.5px var(--notice-badge-ring);
+}
+
+.face + .face {
+  margin-inline-start: -4px;
+}
+
+.sign {
+  color: var(--color-text-tertiary);
+}

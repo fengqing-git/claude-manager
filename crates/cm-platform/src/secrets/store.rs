@@ -54,8 +54,9 @@ pub trait SecretStore: Send + Sync {
     fn delete_hidden_proxy(&self, _proxy: ProxyId) -> Result<(), SecretError> {
         Err(super::unsupported())
     }
-    /// The Xray node of a proxy that is not SOCKS5 (compact JSON, with its passwords and
-    /// keys), as the daemon stored it. Stores that keep none (test doubles) fail every call.
+    /// The Xray node of a proxy that is not SOCKS5 or goes through a front node (compact JSON,
+    /// with its passwords and keys), as the daemon stored it. Stores that keep none (test
+    /// doubles) fail every call.
     fn proxy_core(&self, _proxy: ProxyId) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
         Err(super::unsupported())
     }

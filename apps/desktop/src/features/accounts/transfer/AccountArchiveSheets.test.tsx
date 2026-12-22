@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { goThrough } from '@/features/proxies/proxyTestKit';
 import type { DaemonClient } from '@/ipc/client';
 import { DaemonError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
@@ -200,6 +201,29 @@ describe('account environment archive sheets', () => {
     await user.click(buttons[1] as HTMLElement);
     expect(closed).toHaveBeenCalledWith(false);
     expect(creates).toBe(1);
+    unmount();
+  });
+
+  it('names the proxies on the way whose passwords the file takes along', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const { unmount } = renderWithProviders(
+      <CreateAccountArchiveSheet instanceId={ids.research} isOpen onOpenChange={vi.fn()} />,
+      { connection },
+    );
+    expect(await screen.findByRole('heading', { name: '匯出「Research」' })).toBeVisible();
+    expect(screen.queryByText(/前置代理/)).not.toBeInTheDocument();
+
+    await act(() => goThrough(connection, ids.taipei, ids.tokyo));
+    expect(await screen.findByText('會一起帶走前置代理「Tokyo 1」的密碼。')).toBeVisible();
+    // Osaka Home has no user name and password, but its link holds a key.
+    await act(() => goThrough(connection, ids.tokyo, ids.osaka));
+    expect(
+      await screen.findByText('會一起帶走前置代理「Osaka Home」、「Tokyo 1」的密碼。'),
+    ).toBeVisible();
+    await act(async () => {
+      await connection.client.call('proxy.update', { id: ids.tokyo, credentials: 'clear' });
+    });
+    expect(await screen.findByText('會一起帶走前置代理「Osaka Home」的密碼。')).toBeVisible();
     unmount();
   });
 

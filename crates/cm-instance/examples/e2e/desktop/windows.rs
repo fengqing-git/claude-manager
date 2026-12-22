@@ -151,7 +151,14 @@ pub async fn activate_and_close(
 }
 
 async fn click(host: &mut Host, id: WindowId, x: f64, y: f64, button: u32) -> anyhow::Result<()> {
-    host.send(&ToGuest::PointerMotion { id, x, y }).await?;
+    host.send(&ToGuest::PointerMotion {
+        id,
+        x,
+        y,
+        time: None,
+        trail: Vec::new(),
+    })
+    .await?;
     host.pump_for(Duration::from_millis(150)).await;
     for pressed in [true, false] {
         host.send(&ToGuest::PointerButton {

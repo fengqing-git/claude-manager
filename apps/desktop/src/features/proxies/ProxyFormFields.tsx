@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
-import type { ApiError } from '@/ipc/types';
+import { useProxies } from '@/ipc/queries';
+import type { ApiError, ProxyId } from '@/ipc/types';
+import { joinedCjk } from '@/lib/format';
 import { Collapse } from '@/lib/motion/Collapse';
 import { isWindows } from '@/lib/platform';
 import { useFormat } from '@/lib/useFormat';
@@ -14,14 +16,20 @@ import { SecureField } from '@/ui/SecureField';
 import { Spinner } from '@/ui/Spinner';
 import { TextField } from '@/ui/TextField';
 import styles from './ProxyFormFields.module.css';
+import { ProxyFrontField } from './ProxyFrontField';
 import { ProxyLinkSummary } from './ProxyLinkSummary';
 import { proxyAddress } from './proxyLink';
+import { proxyToFix } from './proxyToFix';
 import type { ProxyDraft } from './useProxyDraft';
 
 export interface ProxyFormFieldsProps {
   draft: ProxyDraft;
   size?: 'regular' | 'large';
   autoFocus?: boolean;
+  /** Offers to add the proxy to go through first. */
+  onAddFront?: () => void;
+  /** Opens a proxy on the way, when that is what a test found not to work. */
+  onEditFront?: (proxyId: ProxyId) => void;
 }
 
 function LinkError({ error, id }: { error: ApiError; id?: string }) {
@@ -38,9 +46,16 @@ function LinkError({ error, id }: { error: ApiError; id?: string }) {
 }
 
 /** Paste a URL or share link, or fill the fields; test before saving. */
-export function ProxyFormFields({ draft, size = 'regular', autoFocus }: ProxyFormFieldsProps) {
+export function ProxyFormFields({
+  draft,
+  size = 'regular',
+  autoFocus,
+  onAddFront,
+  onEditFront,
+}: ProxyFormFieldsProps) {
   const { t } = useTranslation();
   const format = useFormat();
+  const { data: proxies } = useProxies();
   const pasteRef = useRef<HTMLInputElement>(null);
   // The browser's paste arrives as a change right after the paste event.
   const isPasting = useRef(false);
@@ -52,6 +67,13 @@ export function ProxyFormFields({ draft, size = 'regular', autoFocus }: ProxyFor
   // While it is being read the typed fields stay, so the sheet changes size once, not twice.
   const isLinkFailed = paste.state === 'failed';
   const healthy = testResult?.state === 'healthy';
+  const front = proxies?.find((proxy) => proxy.id === draft.frontId);
+  const failure = testResult?.error;
+  // Front nodes pasted with this proxy have no name, and are fixed in its own link.
+  const brokenFront =
+    failure?.code === 'proxy_front_unreachable' && failure.params?.front
+      ? proxyToFix(failure, proxies)
+      : undefined;
   const windows = isWindows();
   const storedPlaceholder = draft.keepsStoredCredentials
     ? t(windows ? 'proxies.editor.windows.passwordStored' : 'proxies.editor.passwordStored')
@@ -218,6 +240,7 @@ export function ProxyFormFields({ draft, size = 'regular', autoFocus }: ProxyFor
         )}
       </Collapse>
       {errors.link && <LinkError error={errors.link} />}
+      {draft.frontOptions.length > 0 && <ProxyFrontField draft={draft} onAddProxy={onAddFront} />}
       <div className={styles.test}>
         <Button
           icon={<RefreshCw />}
@@ -243,6 +266,7 @@ export function ProxyFormFields({ draft, size = 'regular', autoFocus }: ProxyFor
                   ip: testResult.exitIp,
                   latency: format.latency(testResult.latencyMs ?? 0),
                 })}
+            {front && ` · ${joinedCjk(t('proxies.editor.through', { name: front.name }))}`}
           </span>
         )}
       </div>
@@ -252,6 +276,14 @@ export function ProxyFormFields({ draft, size = 'regular', autoFocus }: ProxyFor
             title={describeError(testResult.error, language).title}
             hint={describeError(testResult.error, language).hint}
             details={{ code: testResult.error.code, message: testResult.error.message }}
+            actions={
+              brokenFront &&
+              onEditFront && (
+                <Button size="small" onPress={() => onEditFront(brokenFront.id)}>
+                  {t('proxies.editor.frontEdit', { name: brokenFront.name })}
+                </Button>
+              )
+            }
           />
         )}
       </Collapse>

@@ -2,12 +2,13 @@
 //! inbound on 127.0.0.1 with fresh credentials, nothing else. It goes to the engine on stdin
 //! and is wiped from memory after.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use base64::Engine;
 use cm_instance::{ProxyAuth, ProxyConfig};
 use cm_proxy_link::{CoreSpec, ENTRY_TAG};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use zeroize::{Zeroize, Zeroizing};
 
 /// The inbound's tag, which routing sends to the entry outbound.
@@ -29,7 +30,7 @@ impl fmt::Debug for Node {
 
 impl Node {
     pub(crate) fn of(spec: &CoreSpec) -> Self {
-        Self(Zeroizing::new(spec.as_json().to_owned()))
+        Self(spec.engine_json())
     }
 
     #[cfg(test)]
@@ -131,8 +132,7 @@ pub(super) fn build(node: &Node, inbound: &Inbound) -> Result<Zeroizing<String>,
                 "udp": false,
             },
         }],
-        // Native SOCKS5 never drops idle connections; Xray would after 300 s.
-        "policy": {"levels": {"0": {"connIdle": IDLE_LIMIT_SECS}}},
+        "policy": {"levels": levels(&outbounds.0)},
         "routing": {
             "domainStrategy": "AsIs",
             "rules": [{"type": "field", "inboundTag": [INBOUND_TAG], "outboundTag": ENTRY_TAG}],
@@ -149,6 +149,38 @@ pub(super) fn build(node: &Node, inbound: &Inbound) -> Result<Zeroizing<String>,
     let text = String::from_utf8(std::mem::take(&mut *written))
         .map_err(|error| ConfigError::Write(serde_json::Error::io(std::io::Error::other(error))))?;
     Ok(Zeroizing::new(text))
+}
+
+/// The idle limit, for every level the node's accounts are on: native SOCKS5 never drops idle
+/// connections, and Xray would after 300 s on a level that is not listed.
+fn levels(outbounds: &Value) -> Map<String, Value> {
+    let mut found = BTreeSet::from([0]);
+    note_levels(outbounds, &mut found);
+    found
+        .into_iter()
+        .map(|level| (level.to_string(), json!({"connIdle": IDLE_LIMIT_SECS})))
+        .collect()
+}
+
+fn note_levels(value: &Value, found: &mut BTreeSet<u32>) {
+    match value {
+        Value::Object(entries) => {
+            for (key, value) in entries {
+                match value.as_u64().map(u32::try_from) {
+                    Some(Ok(level)) if key == "level" => {
+                        found.insert(level);
+                    }
+                    _ => note_levels(value, found),
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                note_levels(item, found);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A JSON value whose strings are wiped when it goes away: it holds UUIDs, passwords, keys.
@@ -218,6 +250,26 @@ mod tests {
             .collect();
         keys.sort_unstable();
         assert_eq!(keys, ["inbounds", "log", "outbounds", "policy", "routing"]);
+    }
+
+    #[test]
+    fn idle_connections_stay_open_on_every_level() {
+        let (config, _) = built(CHAIN);
+        let kept = json!({"connIdle": IDLE_LIMIT_SECS});
+        assert_eq!(config["policy"], json!({"levels": {"0": kept}}));
+
+        let (config, _) = built(
+            r#"{"outbounds":[
+              {"tag":"proxy","protocol":"socks","settings":{"servers":[
+                {"address":"exit.example","port":1080,"users":[{"user":"u","pass":"p","level":1}]}]},
+                "streamSettings":{"sockopt":{"dialerProxy":"front"}}},
+              {"tag":"front","protocol":"shadowsocks","settings":{"address":"f.example",
+                "port":8388,"method":"aes-128-gcm","password":"p","level":7}}]}"#,
+        );
+        assert_eq!(
+            config["policy"],
+            json!({"levels": {"0": kept, "1": kept, "7": kept}})
+        );
     }
 
     #[test]

@@ -42,6 +42,7 @@ mod crew_tasks;
 mod crew_waits;
 mod cross_account;
 mod delivery;
+mod desk_notices;
 mod desktop_app;
 pub mod dev_tools;
 mod developer;
@@ -123,7 +124,9 @@ pub use backup::{
     BackupAccount, BackupCreated, BackupSummary, CreateBackup, OpenBackup, RestoreReport,
     RestoredAccount, RestoredFolder, RestoredFolderState, RestoredProxy,
 };
-pub use browser::{BrowserState, BrowserStatus, BrowserUnavailableReason, OpenBrowser};
+pub use browser::{
+    BrowserState, BrowserStatus, BrowserUnavailableReason, OpenBrowser, OpenBrowserFile,
+};
 pub use browser_local_service::{
     BrowserLocalService, BrowserLocalServicesQuery, RemoveBrowserLocalService,
     SetBrowserLocalService,
@@ -271,6 +274,16 @@ pub use crew_waits::{
 };
 pub use cross_account::SetCrossAccountConsent;
 pub use delivery::{DeliveryState, DeliveryUpdate};
+pub use desk_notices::{
+    DESK_NOTICE_STAYS_SECS, DeskNotice, DeskNoticeAccount, DeskNoticeAnswer, DeskNoticeBody,
+    DeskNoticeBrief, DeskNoticeEnd, DeskNoticeGroup, DeskNoticeLeft, DeskNoticeMember,
+    DeskNoticeMemberCard, DeskNoticeOpenFor, DeskNoticeOption, DeskNoticePlace, DeskNoticePlugin,
+    DeskNoticeQuestion, DeskNoticeReminder, DeskNoticeSource, DeskNotices, DeskQuiet,
+    DismissDeskNotices, MAX_DESK_NOTICE_CHARS, MAX_DESK_NOTICE_ID_BYTES, MAX_DESK_NOTICE_IDS,
+    MAX_DESK_NOTICE_REPLY_LINES, MAX_DESK_NOTICE_WHAT_CHARS, MAX_DESK_NOTICE_WHO_CHARS,
+    MAX_DESK_NOTICES, MAX_DESK_NOTICES_LEFT, MAX_DESK_SIGHT_CHATS, NoticesPatch, SetDeskQuiet,
+    SetDeskSight,
+};
 pub use desktop_app::{
     DesktopAppOpened, DesktopInstallProgress, DesktopWanted, GuestBrowserState, OpenDesktopApp,
 };
@@ -308,7 +321,7 @@ pub use handshake::{
     Welcome,
 };
 pub use instructions::{ClaudeInstructions, SetClaudeInstructions};
-pub use login::{LoginFinished, LoginOutcome, LoginRequest, LoginTarget};
+pub use login::{LoginBrowser, LoginFinished, LoginOutcome, LoginRequest, LoginTarget};
 pub use mcp::{
     HostCheckProblem, HostControlStatus, McpRoute, McpServer, McpServerTarget, McpServers,
     McpSource, McpTransport, McpVmScope, NewMcpServer, NewMcpTransport, SetMcpEnabled,
@@ -316,10 +329,10 @@ pub use mcp::{
 pub use message::{Request, Response, ResponseBody, ServerMessage};
 pub use params::{
     AddFolder, CheckFolder, ClaudeVersionChange, CredentialsChange, DeleteInstance, FolderTarget,
-    InstancePatch, InstanceTarget, NewInstance, NewProxy, PreferencesPatch, ProxyLocationChange,
-    ProxyPatch, ProxyTarget, ResourcesPatch, SetFolderAccess, ShutdownParams, StartInstance,
-    StopAll, StopInstance, SubscribeParams, TaskLimitChange, TerminalPatch, UpdateInstance,
-    UpdateProxy,
+    FrontChange, InstancePatch, InstanceTarget, NewInstance, NewProxy, PreferencesPatch,
+    ProxyLocationChange, ProxyPatch, ProxyTarget, ResourcesPatch, SetFolderAccess, ShutdownParams,
+    StartInstance, StopAll, StopInstance, SubscribeParams, TaskLimitChange, TerminalPatch,
+    UpdateInstance, UpdateProxy,
 };
 pub use params::{RESET_CONFIRMATION, ResetParams, SetFolderReadOnly};
 pub use plugin::{

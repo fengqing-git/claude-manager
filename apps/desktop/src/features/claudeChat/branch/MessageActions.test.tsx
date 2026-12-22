@@ -133,6 +133,7 @@ describe('under a prompt', () => {
       { promptId: 'p1', ref: REF, text: 'fix the login' },
       'conversation',
       DRAFT,
+      'edit',
     );
     useChatStore.setState({ viewers: {} });
   });
@@ -145,6 +146,18 @@ describe('under a prompt', () => {
     expect(names()).toEqual(['複製', '編輯後重送']);
   });
 
+  it('says before the click that the original conversation stays in the list', async () => {
+    seed();
+    const { user } = prompt();
+    await screen.findByRole('button', { name: '編輯後重送' });
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '編輯後重送' })).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '檔案不會還原，原本的對話會留在列表上。',
+    );
+  });
+
   it('goes back to just before the prompt with the box’s draft, without asking', async () => {
     seed();
     const { user } = prompt();
@@ -154,6 +167,7 @@ describe('under a prompt', () => {
       { promptId: 'p1', ref: REF, text: 'fix the login' },
       'conversation',
       DRAFT,
+      'edit',
     );
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
@@ -175,6 +189,7 @@ describe('under a prompt', () => {
       expect.objectContaining({ promptId: 'p1' }),
       'conversation',
       DRAFT,
+      'edit',
     );
   });
 

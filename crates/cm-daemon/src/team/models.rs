@@ -180,6 +180,28 @@ fn model<'a>(
     is_default: bool,
 ) -> Option<AgentModel> {
     let id = super::limits::model(id).ok()?;
+    let row = row_of(id, label, description, efforts, default_effort, is_default);
+    Some(row)
+}
+
+/// One model of a catalog CLI's list, whose ids name a provider too.
+pub(super) fn cli_model<'a>(
+    id: &str,
+    label: Option<&str>,
+    efforts: impl Iterator<Item = &'a str>,
+) -> Option<AgentModel> {
+    let id = super::limits::cli_model(id).ok()?;
+    Some(row_of(id, label, None, efforts, None, false))
+}
+
+fn row_of<'a>(
+    id: String,
+    label: Option<&str>,
+    description: Option<&str>,
+    efforts: impl Iterator<Item = &'a str>,
+    default_effort: Option<&str>,
+    is_default: bool,
+) -> AgentModel {
     let efforts: Vec<String> = efforts
         .filter(|effort| is_effort_word(effort))
         .take(MAX_EFFORTS)
@@ -188,7 +210,7 @@ fn model<'a>(
     let default_effort = default_effort
         .filter(|effort| efforts.iter().any(|known| known == effort))
         .map(str::to_owned);
-    Some(AgentModel {
+    AgentModel {
         label: label
             .map(|label| stream::clean(label, MAX_LABEL_CHARS))
             .filter(|label| !label.is_empty())
@@ -202,7 +224,7 @@ fn model<'a>(
         default_effort,
         tiers: Vec::new(),
         is_default,
-    })
+    }
 }
 
 /// The speeds Codex lists for a model, in its order.

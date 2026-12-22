@@ -353,7 +353,7 @@ impl State {
 
     fn send_initial_configure(&mut self, key: WindowKey) {
         let remembered = self.remembered_size(key);
-        let (bounds_width, bounds_height) = (self.output.width as i32, self.output.height as i32);
+        let (bounds_width, bounds_height) = self.output.screen.work_area();
         let placement = self.popup_bounds(key);
         let serial = self.next_serial();
         let Some(window) = self.windows.get_mut(key) else {
@@ -418,10 +418,9 @@ impl State {
         let size = self
             .geometry(root)
             .filter(|geometry| !geometry.is_empty())
-            .map_or(
-                (self.output.width as i32, self.output.height as i32),
-                |geometry| (geometry.width, geometry.height),
-            );
+            .map_or(self.output.screen.work_area(), |geometry| {
+                (geometry.width, geometry.height)
+            });
         Some(Rect::new(-x, -y, size.0, size.1))
     }
 

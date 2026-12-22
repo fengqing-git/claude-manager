@@ -78,18 +78,20 @@ pub(super) fn cli(kind: HostAgentKind, id: Option<&str>) -> Result<Option<&'stat
 }
 
 /// A model name for the agent's own `--model`; a custom agent takes its model in its fixed
-/// arguments instead.
-pub(super) fn model(kind: HostAgentKind, model: Option<String>) -> Result<Option<String>, String> {
+/// arguments instead. `cli` is the catalog CLI a `cli` agent is.
+pub(super) fn model(
+    kind: HostAgentKind,
+    cli: Option<&Cli>,
+    model: Option<String>,
+) -> Result<Option<String>, String> {
     let model = model.filter(|model| !model.trim().is_empty());
+    if let (Some(model), Some(cli)) = (&model, cli) {
+        return cli.checked_model(model.trim()).map(Some);
+    }
     match model {
         Some(_) if kind == HostAgentKind::Custom => {
             Err("a custom agent takes its model in its fixed arguments".into())
         }
-        Some(_) if kind == HostAgentKind::Cli => Err(
-            "Claude Manager runs this agent CLI with its own model setting; leave the model \
-             empty"
-                .into(),
-        ),
         Some(_) if kind == HostAgentKind::Gemini => Err(
             "Gemini CLI does not offer a list of models, so it uses its own setting; leave the \
              model empty"
@@ -101,9 +103,11 @@ pub(super) fn model(kind: HostAgentKind, model: Option<String>) -> Result<Option
 }
 
 /// A reasoning effort as entered: Gemini CLI and custom programs have none Claude Manager
-/// can set. Which ones a model takes comes from the agent's own list ([`super::options`]).
+/// can set. Which ones a model takes comes from the agent's own list ([`super::options`]), and
+/// which words a catalog CLI takes from its entry.
 pub(super) fn effort(
     kind: HostAgentKind,
+    cli: Option<&Cli>,
     effort: Option<String>,
 ) -> Result<Option<String>, String> {
     let Some(effort) = effort
@@ -112,6 +116,9 @@ pub(super) fn effort(
     else {
         return Ok(None);
     };
+    if let Some(cli) = cli {
+        return cli.checked_effort(&effort).map(Some);
+    }
     match kind {
         HostAgentKind::ClaudeCode | HostAgentKind::Codex | HostAgentKind::Antigravity => {
             Ok(Some(effort))
@@ -119,11 +126,8 @@ pub(super) fn effort(
         HostAgentKind::Gemini => {
             Err("Gemini CLI has no reasoning effort Claude Manager can set; leave it empty".into())
         }
-        HostAgentKind::Custom => Err("a custom agent has no reasoning effort Claude Manager \
-            can set; put it in its fixed arguments"
-            .into()),
-        HostAgentKind::Cli => Err("Claude Manager runs this agent CLI with its own reasoning \
-            effort; leave it empty"
+        HostAgentKind::Custom | HostAgentKind::Cli => Err("a custom agent has no reasoning \
+            effort Claude Manager can set; put it in its fixed arguments"
             .into()),
     }
 }
@@ -232,14 +236,14 @@ mod tests {
         assert!(args(HostAgentKind::Codex, args_given).is_err());
         assert!(args(HostAgentKind::Custom, vec!["a\0b".into()]).is_err());
         assert!(args(HostAgentKind::Custom, vec!["x".into(); 33]).is_err());
-        assert!(model(HostAgentKind::Custom, Some("fast".into())).is_err());
+        assert!(model(HostAgentKind::Custom, None, Some("fast".into())).is_err());
         assert_eq!(
-            model(HostAgentKind::Codex, Some(" gpt-5-codex ".into())).unwrap(),
+            model(HostAgentKind::Codex, None, Some(" gpt-5-codex ".into())).unwrap(),
             Some("gpt-5-codex".into())
         );
-        assert!(model(HostAgentKind::Codex, Some("--yolo".into())).is_err());
+        assert!(model(HostAgentKind::Codex, None, Some("--yolo".into())).is_err());
         assert_eq!(
-            model(HostAgentKind::Gemini, Some("  ".into())).unwrap(),
+            model(HostAgentKind::Gemini, None, Some("  ".into())).unwrap(),
             None
         );
         assert!(concurrency(0).is_err());
@@ -254,36 +258,36 @@ mod tests {
     fn only_codex_and_claude_code_take_a_model_and_an_effort() {
         use HostAgentKind::*;
         assert_eq!(
-            effort(Codex, Some(" max ".into())).unwrap(),
+            effort(Codex, None, Some(" max ".into())).unwrap(),
             Some("max".into())
         );
         assert_eq!(
-            effort(ClaudeCode, Some("xhigh".into())).unwrap(),
+            effort(ClaudeCode, None, Some("xhigh".into())).unwrap(),
             Some("xhigh".into())
         );
-        let gemini = effort(Gemini, Some("high".into())).unwrap_err();
+        let gemini = effort(Gemini, None, Some("high".into())).unwrap_err();
         assert!(
             gemini.contains("Gemini CLI has no reasoning effort"),
             "{gemini}"
         );
         assert!(
-            effort(Custom, Some("high".into()))
+            effort(Custom, None, Some("high".into()))
                 .unwrap_err()
                 .contains("custom agent")
         );
         assert!(
-            model(Gemini, Some("gemini-2.5-pro".into()))
+            model(Gemini, None, Some("gemini-2.5-pro".into()))
                 .unwrap_err()
                 .contains("does not offer")
         );
         for kind in [ClaudeCode, Codex, Gemini, Custom] {
-            assert_eq!(effort(kind, None).unwrap(), None);
+            assert_eq!(effort(kind, None, None).unwrap(), None);
             assert_eq!(
-                effort(kind, Some(" ".into())).unwrap(),
+                effort(kind, None, Some(" ".into())).unwrap(),
                 None,
                 "empty is the default"
             );
-            assert_eq!(model(kind, None).unwrap(), None);
+            assert_eq!(model(kind, None, None).unwrap(), None);
         }
     }
 

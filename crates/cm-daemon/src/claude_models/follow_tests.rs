@@ -149,40 +149,70 @@ fn a_list_is_old_after_twelve_hours_or_when_another_version_said_it() {
     );
 }
 
-#[test]
-fn whoever_looks_at_an_old_list_starts_one_reading_a_minute() {
+#[tokio::test(start_paused = true)]
+async fn an_old_list_is_read_once_a_minute_at_most_however_many_look_at_it() {
     let lists = ClaudeLists::default();
     let id = InstanceId::generate();
-    assert_eq!(lists.due(NOT_AGAIN), []);
+    assert_eq!(lists.due(), []);
     let sight = Sight::of(&status(InstanceState::Running, Some("2.1.354"))).unwrap();
     lists.readers.saw(id, Some(sight.clone()));
-    assert_eq!(lists.due(NOT_AGAIN), [id]);
+    assert_eq!(lists.due(), [id]);
     assert_eq!(lists.readers.begin(id), Some((sight, false)));
-    assert_eq!(lists.due(NOT_AGAIN), [], "one was just tried");
-    assert_eq!(lists.due(Duration::ZERO), [id], "and it failed");
+    assert_eq!(lists.due(), [], "one was just tried");
+    tokio::time::advance(NOT_AGAIN).await;
+    assert_eq!(lists.due(), [id], "and it failed");
     heard(&lists, id, EnginePlace::Own, "2.1.354");
-    assert_eq!(lists.due(Duration::ZERO), []);
+    assert_eq!(lists.due(), []);
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_reading_that_failed_waits_an_hour_unless_somebody_looks() {
+async fn only_an_answer_without_a_list_is_left_alone_for_an_hour() {
     let lists = ClaudeLists::default();
     let id = InstanceId::generate();
     let later = |minutes| tokio::time::advance(Duration::from_mins(minutes));
     let sight = Sight::of(&status(InstanceState::Running, Some("2.1.354")));
     lists.readers.saw(id, sight);
-    lists.readers.begin(id);
-    later(2).await;
-    assert_eq!(lists.due(NOT_AGAIN), [id], "somebody looks");
-    assert_eq!(lists.due(AFTER_FAILURE), []);
-    later(58).await;
-    assert_eq!(lists.due(AFTER_FAILURE), [id]);
+    let nothing = || Unread::from("it took too long".to_owned());
+    let none = || Unread {
+        why: "its answer lists no models".to_owned(),
+        is_answer: true,
+    };
+    // Claude Code said nothing, as one that is slow to start, be it at one of two sign-ins: the
+    // next look at the lists' age tries it again.
+    for unread in [vec![nothing()], vec![none(), nothing()]] {
+        lists.readers.begin(id);
+        lists.readers.ended(id, &unread);
+        tokio::time::advance(TICK).await;
+        assert_eq!(lists.due(), [id], "{unread:?}");
+    }
 
     // It answered, but has no list to give: whoever looks changes nothing.
     lists.readers.begin(id);
-    lists.readers.gave_none(id);
+    lists.readers.ended(id, &[none()]);
     later(59).await;
-    assert_eq!(lists.due(NOT_AGAIN), []);
+    assert_eq!(lists.due(), []);
     later(1).await;
-    assert_eq!(lists.due(NOT_AGAIN), [id]);
+    assert_eq!(lists.due(), [id]);
+}
+
+#[test]
+fn a_reading_that_waited_for_another_knows_that_one_read_all() {
+    let lists = ClaudeLists::default();
+    let id = InstanceId::generate();
+    let now = Timestamp::now();
+    let sight = Sight::of(&status(InstanceState::Running, Some("2.1.354"))).unwrap();
+    lists.readers.saw(id, Some(sight.clone()));
+    assert_eq!(lists.readers.begin(id), Some((sight.clone(), false)));
+    heard(&lists, id, EnginePlace::Own, "2.1.354");
+    // The account started and somebody opened its menu at once: two readings, one after the other.
+    assert_eq!(lists.readers.begin(id), Some((sight.clone(), true)));
+    assert!(!lists.is_old(id, &sight, now), "so nothing is read again");
+
+    // Signed in as somebody else meanwhile, what was read is not theirs.
+    let another = Sight {
+        own: Some("me@example.com".to_owned()),
+        ..sight
+    };
+    lists.readers.saw(id, Some(another.clone()));
+    assert_eq!(lists.readers.begin(id), Some((another, false)));
 }

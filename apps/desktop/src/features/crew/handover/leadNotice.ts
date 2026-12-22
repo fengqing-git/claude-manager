@@ -1,5 +1,5 @@
-// The `crew_lead_nearly_full` notice as a toast in the window: a goal's lead nearly used up a
-// usage window and no other lead card can take the goal over ahead of the limit.
+// The `crew_lead_nearly_full` notice as a toast in a linked window: a goal's lead nearly used up
+// a usage window and no other lead card can take the goal over ahead of the limit.
 import type { TFunction } from 'i18next';
 import type { Notice } from '@/ipc/types';
 import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';

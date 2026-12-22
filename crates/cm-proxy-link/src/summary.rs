@@ -36,7 +36,8 @@ pub(crate) fn summarize(chain: &Chain<'_>) -> Result<Summary, LinkError> {
         "http" => ProxyProtocol::Http,
         "hysteria" => ProxyProtocol::Hysteria2,
         "wireguard" => ProxyProtocol::Wireguard,
-        _ => return Err(LinkError::forbidden("socks entry")),
+        "socks" => ProxyProtocol::Socks5,
+        _ => return Err(LinkError::forbidden("unknown protocol")),
     };
     let (host, port) = chain
         .outbounds
@@ -95,7 +96,7 @@ fn describe(entry: &Object) -> Vec<&'static str> {
             parts.extend(stream_value.and_then(network::display_name));
             parts.extend(security_name(stream));
         }
-        "http" => parts.extend(security_name(stream)),
+        "http" | "socks" => parts.extend(security_name(stream)),
         "hysteria" => {
             let masks = stream_value
                 .and_then(|stream| stream.pointer("/finalmask/udp"))

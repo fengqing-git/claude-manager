@@ -18,6 +18,7 @@ import { crewOf } from './crew';
 import { noteEngines } from './crew/engines';
 import type { MockInstance } from './fixtures';
 import type { MockRuntime } from './runtime';
+import { CHROME_NOT_INSTALLED } from './signIns';
 
 /**
  * How an account's two sign-ins can stand. The `offer…` ones are right after somebody signed in to
@@ -43,12 +44,17 @@ export const MOCK_ENGINE_CASES = [
 ] as const;
 export type MockEngineCase = (typeof MOCK_ENGINE_CASES)[number];
 
-/** How the next authorization goes: well, or one of the ways it does not. */
+/**
+ * How the next authorization goes: well, or one of the ways it does not. `installs` has the
+ * account's Chrome installed first and then goes well; with `installFails` it cannot be.
+ */
 export const MOCK_AUTHORIZATION_ENDS = [
   'done',
+  'installs',
   'codeRefused',
   'wrongAccount',
   'failed',
+  'installFails',
   'expired',
 ] as const;
 export type MockAuthorizationEnd = (typeof MOCK_AUTHORIZATION_ENDS)[number];
@@ -286,7 +292,17 @@ export class MockEngines {
         });
         return;
       }
-      this.later(900, () => this.wait(authorization));
+      if (this.next !== 'installs' && this.next !== 'installFails') {
+        this.later(900, () => this.wait(authorization));
+        return;
+      }
+      this.move(authorization, { kind: 'starting', isPreparingBrowser: true });
+      this.later(5000, () => {
+        if (isOver(authorization.state)) return;
+        if (this.next === 'installFails') {
+          this.move(authorization, { kind: 'failed', error: CHROME_NOT_INSTALLED });
+        } else this.wait(authorization);
+      });
     });
     return structuredClone(authorization);
   }

@@ -5,12 +5,14 @@ use cm_conversations::Registered;
 use cm_instance::StoppedConversation;
 
 use super::{FakeAccount, lock};
+use crate::chat::Records;
 
 #[derive(Default)]
 pub(super) struct Told {
     open: Vec<Registered>,
     /// The words of a command line that gets the answer beside them; the newest that fits.
     answers: Vec<(Vec<String>, String)>,
+    records: Records,
 }
 
 impl FakeAccount {
@@ -42,6 +44,20 @@ impl FakeAccount {
             stopped: u32::try_from(before - told.open.len()).unwrap_or(u32::MAX),
             left: 0,
         }
+    }
+
+    /// Where its Claude Code finds its conversations from now on.
+    pub(crate) fn set_records(&self, records: Records) {
+        lock(&self.runtime.conversations)
+            .entry(self.id)
+            .or_default()
+            .records = records;
+    }
+
+    pub(crate) fn records(&self) -> Records {
+        lock(&self.runtime.conversations)
+            .get(&self.id)
+            .map_or_else(Records::default, |told| told.records)
     }
 
     /// From now on a program whose command line has all of `words` prints `answer`.

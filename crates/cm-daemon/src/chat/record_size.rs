@@ -1,7 +1,8 @@
-//! How large a conversation's record is, and what Claude Code summarized last in it: read from
-//! the library on this computer where the account's records are there, else asked of its running
-//! Linux (`record_size.py`). Claude Code reads the whole record as it takes a conversation up
-//! again, so one grown far too large keeps it from getting ready in time (`docs/crew.md`).
+//! How large a conversation's record is, what Claude Code summarized last in it, and whether it
+//! ends with Claude Code going on in another: read from the library on this computer where the
+//! account's records are there, else asked of its running Linux (`record_size.py`). Claude Code
+//! reads the whole record as it takes a conversation up again, so one grown far too large keeps
+//! it from getting ready in time (`docs/crew.md`).
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -25,6 +26,8 @@ pub(crate) const LIMIT_BYTES: u64 = 1_000_000_000;
 const MAX_SUMMARY_BYTES: usize = 32 * 1024;
 /// How far back from its end a record is looked through for the last summary.
 const REACH: u64 = 512 * 1024 * 1024;
+/// And for its last message: only the CLI's own short rows come after it.
+const END_REACH: u64 = 1024 * 1024;
 /// A longer line is no summary.
 const MAX_LINE: u64 = 4 * 1024 * 1024;
 const CHUNK: u64 = 1024 * 1024;
@@ -75,6 +78,33 @@ pub(crate) async fn last_summary(
     summary_of(read_probe(&output)?.1?)
 }
 
+/// Whether `account`'s record of `session` ends with Claude Code going on in another session by
+/// itself, as when its list of sessions moves one to the background; `None` when there is no
+/// record, or it can't be read now.
+pub(crate) async fn is_moved_on(
+    daemon: &Daemon,
+    account: InstanceId,
+    session: &str,
+) -> Option<bool> {
+    if !is_session_id(session) {
+        return None;
+    }
+    if let Some(path) = here(daemon, account, session).await {
+        let end = tokio::task::spawn_blocking(move || {
+            let mut file = cm_platform::open_without_links(&path)?;
+            let len = file.metadata()?.len();
+            let start = len.saturating_sub(END_REACH);
+            read_at(&mut file, start, len - start)
+        })
+        .await
+        .ok()?
+        .ok()?;
+        return Some(ends_moved_on(&end));
+    }
+    let output = probe(daemon, account, session, "end", 4096).await?;
+    Some(read_probe(&output)?.1.is_some_and(ends_moved_on))
+}
+
 /// The record's file on this computer, where the account's records are read here.
 async fn here(daemon: &Daemon, account: InstanceId, session: &str) -> Option<PathBuf> {
     let (list, _, is_here) = record_lookup::here(daemon, account).await.ok()?;
@@ -120,11 +150,12 @@ fn probe_argv(session: &str, what: &str) -> Vec<String> {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    argv.extend([REACH.to_string(), MAX_LINE.to_string()]);
+    let reach = if what == "end" { END_REACH } else { REACH };
+    argv.extend([reach.to_string(), MAX_LINE.to_string()]);
     argv
 }
 
-/// The probe's size, and the summary record after it.
+/// The probe's size, and the line after it.
 fn read_probe(output: &[u8]) -> Option<(u64, Option<&[u8]>)> {
     #[derive(Deserialize)]
     struct Size {
@@ -133,6 +164,20 @@ fn read_probe(output: &[u8]) -> Option<(u64, Option<&[u8]>)> {
     let mut lines = output.split(|byte| *byte == b'\n');
     let size: Size = serde_json::from_slice(lines.next()?).ok()?;
     Some((size.bytes, lines.next().filter(|line| !line.is_empty())))
+}
+
+/// Whether the last of a record's lines that is a message or says where it went on says that.
+fn ends_moved_on(end: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Line {
+        #[serde(rename = "type")]
+        kind: String,
+    }
+    end.split(|byte| *byte == b'\n')
+        .rev()
+        .filter_map(|line| serde_json::from_slice::<Line>(line).ok())
+        .find(|line| matches!(line.kind.as_str(), "user" | "assistant" | "continued-in"))
+        .is_some_and(|line| line.kind == "continued-in")
 }
 
 /// The words of a compaction summary's record.
@@ -271,6 +316,27 @@ mod tests {
         assert_eq!(last_of(content.as_bytes()).as_deref(), Some("first"));
     }
 
+    /// A record Claude Code moved on from, and one that went on after that.
+    fn left_and_taken_up() -> [String; 2] {
+        let said = json!({"type": "user", "message": {"role": "user", "content": "hi"}});
+        let moved =
+            json!({"type": "continued-in", "sessionId": SESSION, "continuedInSessionId": SESSION});
+        let after = json!({"type": "last-prompt", "lastPrompt": "\"type\":\"user\""});
+        let left = format!("{said}\n{moved}\n{after}\n");
+        let taken_up = format!("{left}{said}\n{after}\n");
+        [left, taken_up]
+    }
+
+    #[test]
+    fn a_record_ends_with_claude_code_going_on_elsewhere() {
+        let [left, taken_up] = left_and_taken_up();
+        assert!(ends_moved_on(left.as_bytes()));
+        // Read from amid its first line on.
+        assert!(ends_moved_on(&left.as_bytes()[9..]));
+        assert!(!ends_moved_on(taken_up.as_bytes()));
+        assert!(!ends_moved_on(b"") && !ends_moved_on(b"{\"type\":7}\nx"));
+    }
+
     #[test]
     fn a_long_summary_keeps_its_start_and_its_end() {
         let text = format!("start{}end", "記".repeat(MAX_SUMMARY_BYTES));
@@ -308,5 +374,12 @@ mod tests {
         let (bytes, line) = read_probe(&output).unwrap();
         assert_eq!(bytes, content.len() as u64);
         assert_eq!(line.and_then(summary_of).as_deref(), Some("newer"));
+        for (content, is_left) in left_and_taken_up().into_iter().zip([true, false]) {
+            std::fs::write(project.join(format!("{SESSION}.jsonl")), &content).unwrap();
+            let output = ask("end");
+            let (bytes, line) = read_probe(&output).unwrap();
+            assert_eq!(bytes, content.len() as u64);
+            assert_eq!(line.is_some_and(ends_moved_on), is_left);
+        }
     }
 }

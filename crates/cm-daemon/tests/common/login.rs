@@ -13,10 +13,6 @@ use super::{create_instance, project_dir, share};
 pub const SIGN_IN: &str = "https://claude.ai/oauth/authorize?code=true&client_id=CLIENT\
     &response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback\
     &scope=user%3Ainference&code_challenge=CHALLENGE-SECRET&state=STATE-SECRET";
-/// The same link with Claude Code's manual redirect, as the daemon hands it on.
-pub const SIGN_IN_ELSEWHERE: &str = "https://claude.ai/oauth/authorize?code=true&client_id=CLIENT\
-    &response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback\
-    &scope=user%3Ainference&code_challenge=CHALLENGE-SECRET&state=STATE-SECRET";
 
 /// An account that is running with a shared project folder.
 pub async fn running(daemon: &RealDaemon) -> (Client, InstanceId, TempDir) {

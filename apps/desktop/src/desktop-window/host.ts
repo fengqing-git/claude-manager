@@ -59,7 +59,7 @@ export function createTauriHost(): DesktopHost {
         paintSerial: timing?.paintSerial,
       }),
     input: (events: InputMessage[]) => invoke('desktop_input', { events }),
-    paste: () => invoke('desktop_paste'),
+    paste: (isPlain) => invoke('desktop_paste', { plain: isPlain }),
     windowCommand: (command: WindowCommand) => invoke('desktop_window_command', { command }),
     title: () =>
       getCurrentWindow()

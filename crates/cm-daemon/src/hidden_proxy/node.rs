@@ -171,11 +171,11 @@ mod tests {
         let cm_proxy_link::LinkSecret::Core(spec) = parsed.secret else {
             panic!("expected a node");
         };
-        Upstream::Core(CoreUpstream {
-            key: crate::proxy_upstream::key_of(&spec),
+        Upstream::Core(CoreUpstream::alone(
             spec,
-            label: "managed-0123".into(),
-        })
+            "managed-0123".into(),
+            "managed-0123",
+        ))
     }
 
     fn vless(server: &str) -> String {

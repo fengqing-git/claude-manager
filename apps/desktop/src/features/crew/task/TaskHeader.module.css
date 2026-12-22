@@ -17,7 +17,8 @@
 }
 
 .header[data-at="middle"] .bar {
-  padding: 0 var(--head-end, 22px) 0 var(--head-start, 18px);
+  padding: 0 calc(var(--head-end, 22px) + var(--head-room-end, 0px)) 0
+    calc(var(--head-start, 28px) + var(--head-room-start, 0px));
 }
 
 .back,

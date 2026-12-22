@@ -5,10 +5,11 @@ import { ModelIdForm } from '@/features/claudeChat/models/ModelIdForm';
 import type { CrewMember } from '@/ipc/types';
 import type { CrewEdits } from '../edits/useCrewEdits';
 import { patchForModel } from '../model/choices';
+import { CliModelPanel } from './CliModelPanel';
 import styles from './SpecPanel.module.css';
 import { useCardChoices } from './useCardChoices';
 
-/** A model the list does not have, by its id. */
+/** A model the list does not have, by its id; every model of an agent CLI from the catalog. */
 export function ModelPanel({
   member,
   edits,
@@ -19,7 +20,27 @@ export function ModelPanel({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
-  const { choices } = useCardChoices(member);
+  const { choices, agent, options, refresh, isRefreshing } = useCardChoices(member);
+  const pick = (model: string | undefined) => {
+    edits.patch(member.id, patchForModel(choices, member, model));
+    onBack();
+  };
+  if (agent?.cli) {
+    return (
+      <CliModelPanel
+        agent={agent}
+        cli={agent.cli}
+        model={member.model}
+        models={choices.state === 'ready' ? (options?.models ?? []) : []}
+        state={choices.state}
+        problem={options?.problem}
+        isRefreshing={isRefreshing}
+        onRefresh={() => void refresh().catch(() => {})}
+        onPick={pick}
+        onBack={onBack}
+      />
+    );
+  }
   return (
     <div className={styles.panel}>
       <header className={styles.head}>
@@ -30,13 +51,7 @@ export function ModelPanel({
       </header>
       <section className={styles.section}>
         <p className={styles.about}>{t('chat.model.idAbout')}</p>
-        <ModelIdForm
-          rows={choices.models}
-          onPick={(id) => {
-            edits.patch(member.id, patchForModel(choices, member, id));
-            onBack();
-          }}
-        />
+        <ModelIdForm rows={choices.models} onPick={pick} />
       </section>
     </div>
   );

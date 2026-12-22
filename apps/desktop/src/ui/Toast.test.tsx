@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { amendToast, showToast, toastQueue } from './Toast';
+import { amendToast, showToast, type ToastMessage, toastQueue } from './Toast';
+import { keepsToastsAbove } from './toastFoot';
 
 let dispose = () => {};
 afterEach(() => {
@@ -24,6 +25,43 @@ describe('showToast', () => {
     showToast({ title: '已複製', tone: 'success' });
     showToast({ title: '已刪除等待中的訊息' });
     expect(toastQueue.visibleToasts).toHaveLength(3);
+  });
+});
+
+describe('where toasts stand', () => {
+  /** A message box across the foot of the window, 128 high; jsdom lays nothing out. */
+  function MessageBox() {
+    const ref = (box: HTMLElement | null) => {
+      if (box) {
+        Object.defineProperties(box, {
+          offsetTop: { configurable: true, value: window.innerHeight - 128 },
+          offsetWidth: { configurable: true, value: window.innerWidth },
+        });
+      }
+      return keepsToastsAbove(box);
+    };
+    return <div ref={ref} data-testid="box" />;
+  }
+
+  const foot = () => screen.getByRole('region', { name: /通知/ }).style.getPropertyValue('--_foot');
+  const show = (message: ToastMessage) => {
+    let key = '';
+    act(() => {
+      key = showToast(message);
+    });
+    return key;
+  };
+
+  it('is the corner, but above the message box while one of them leaves it free', async () => {
+    const { unmount } = renderWithProviders(<MessageBox />);
+    dispose = unmount;
+    await screen.findByTestId('box');
+    show({ title: '已複製', tone: 'success' });
+    expect(foot()).toBe('');
+    const key = show({ title: '已倒回', leavesBoxFree: true });
+    expect(foot()).toBe('138px');
+    act(() => toastQueue.close(key));
+    expect(foot()).toBe('');
   });
 });
 

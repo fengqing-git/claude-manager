@@ -164,6 +164,7 @@ async fn a_proxy_that_rejects_the_credentials_fails_the_start() {
                 username: "user".into(),
                 password: "wrong".into(),
             }),
+            front: None,
         })
         .await
         .unwrap();
@@ -712,6 +713,20 @@ async fn time_zone_and_locale_reach_running_linux_at_once() {
     assert_eq!(
         vm.os.lock().unwrap().environment,
         Some(("Europe/Paris".to_owned(), "fr_FR.UTF-8".to_owned()))
+    );
+
+    // The app's list has some time zones by old names, which only the account keeps.
+    let updated = client
+        .call::<method::InstanceUpdate>(update("Asia/Calcutta", "fr_FR.UTF-8"))
+        .await
+        .unwrap();
+    assert_eq!(
+        updated.instance.environment.timezone.as_str(),
+        "Asia/Calcutta"
+    );
+    assert_eq!(
+        vm.os.lock().unwrap().environment,
+        Some(("Asia/Kolkata".to_owned(), "fr_FR.UTF-8".to_owned()))
     );
 
     // Linux doesn't know this locale: the update fails and nothing is saved.

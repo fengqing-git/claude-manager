@@ -7,10 +7,11 @@ use rusqlite::Transaction;
 
 use crate::error::StoreError;
 use crate::folders::{self, FolderRecord};
-use crate::{Store, instances, preferences, proxies};
+use crate::{Store, instances, preferences, proxies, region};
 
 /// What a restore writes. Proxies and accounts replace the rows with the same id; folders are
-/// matched by path, and their accounts are added to the existing access. Nothing is deleted.
+/// matched by path, and their accounts are added to the existing access. Nothing is deleted, but
+/// every time zone that one of the proxies confirmed has to be confirmed again.
 #[derive(Debug, Clone)]
 pub struct RestoreRecords {
     pub proxies: Vec<Proxy>,
@@ -61,9 +62,19 @@ impl Store {
                 [instance.id.to_string()],
             )?;
         }
+        // One may go through another that comes later, so they are all there before any does.
         for proxy in &records.proxies {
+            let alone = Proxy {
+                front_id: None,
+                ..proxy.clone()
+            };
+            proxies::upsert(&tx, &alone)?;
+        }
+        for proxy in records.proxies.iter().filter(|p| p.front_id.is_some()) {
             proxies::upsert(&tx, proxy)?;
         }
+        // The way to them may be another one now, also for accounts that are not restored.
+        region::forget_confirmed(&tx, records.proxies.iter().map(|proxy| proxy.id))?;
         for instance in &records.instances {
             // A backup carries no SSH access, SSH servers or collaboration setting, and a
             // restored account starts without them.

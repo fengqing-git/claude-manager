@@ -4,7 +4,7 @@
 mod samples;
 mod support;
 
-use cm_proxy_link::{CoreSpec, LinkError, parse};
+use cm_proxy_link::{ChainProblem, CoreSpec, LinkError, parse};
 use samples::{UUID, WG_PRIVATE, WG_PUBLIC};
 use support::{assert_refused, forbidden, unsupported};
 
@@ -88,7 +88,7 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
         ),
         (
             vless("", "", r#","sockopt":{"dialerProxy":"direct"}"#),
-            forbidden("hop outside the fragment"),
+            LinkError::Chain(ChainProblem::MissingFront),
         ),
         (
             vless(
@@ -196,7 +196,7 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
                 vless("", "", ""),
                 vless("", "", "").replace(r#""tag":"a""#, r#""tag":"b""#)
             ),
-            forbidden("more than one proxy"),
+            LinkError::Chain(ChainProblem::Unrelated),
         ),
         (
             format!(
@@ -205,7 +205,7 @@ fn refuses_outbounds_that_could_leave_the_gateway() {
                 vless("", "", r#","sockopt":{"dialerProxy":"a"}"#)
                     .replace(r#""tag":"a""#, r#""tag":"b""#)
             ),
-            forbidden("hop loop"),
+            LinkError::Chain(ChainProblem::Loop),
         ),
         (
             vless(
@@ -346,11 +346,11 @@ fn stored_fragments_are_checked_again() {
         ),
         (
             format!(r#"{{"outbounds":[{},{}]}}"#, trojan("proxy", ""), trojan("spare", "")),
-            forbidden("unused outbound"),
+            LinkError::Chain(ChainProblem::Unrelated),
         ),
         (
             format!(r#"{{"outbounds":[{},{}]}}"#, trojan("proxy", ""), trojan("proxy", "")),
-            forbidden("duplicate tag"),
+            LinkError::Chain(ChainProblem::SameTag),
         ),
         (
             r#"{"outbounds":[{"protocol":"socks","tag":"proxy","settings":{"address":"s.example.com","port":1080}}]}"#

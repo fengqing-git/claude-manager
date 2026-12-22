@@ -34,7 +34,7 @@ export function PanelStage({
 }: {
   stageKey: string;
   depth: number;
-  /** Not folded away in a narrow window. */
+  /** Neither hidden nor folded away in a narrow window. */
   isShown: boolean;
   focusOn: (panel: HTMLElement) => HTMLElement | null;
   children: ReactNode;
@@ -54,6 +54,9 @@ export function PanelStage({
         : null,
     );
     setShown({ key: stageKey, depth, from: direction });
+  } else if (!isShown && shown.from !== null) {
+    // Folded away, it stands still as its side comes back.
+    setShown({ ...shown, from: null });
   }
 
   useLayoutEffect(() => {

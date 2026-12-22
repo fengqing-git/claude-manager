@@ -12,6 +12,8 @@ use crate::hidden_proxy::{self, HiddenProxy};
 /// Strings of a node's settings that are worth masking: addresses, ids and keys, not the
 /// short words every node shares (`tcp`, `tls`, `chrome`).
 const MIN_NODE_VALUE: usize = 6;
+/// Who a node is used as: masked whatever it looks like.
+const ACCOUNT_FIELDS: &[&str] = &["user", "pass", "password", "auth"];
 
 pub(super) async fn gather(daemon: &Daemon) -> Known {
     let own_email = daemon.auth.status().user.map(|user| user.email);
@@ -73,7 +75,16 @@ fn strings(value: &Value, into: &mut Vec<String>) {
             }
         }
         Value::Array(items) => items.iter().for_each(|item| strings(item, into)),
-        Value::Object(fields) => fields.values().for_each(|field| strings(field, into)),
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                match field {
+                    Value::String(text) if ACCOUNT_FIELDS.contains(&name.as_str()) => {
+                        into.push(text.clone());
+                    }
+                    _ => strings(field, into),
+                }
+            }
+        }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
@@ -108,5 +119,29 @@ mod tests {
                 "xtls-rprx-vision",
             ]
         );
+    }
+
+    #[test]
+    fn a_socks5_servers_account_is_masked_behind_a_front_node_too() {
+        let mut values = Vec::new();
+        strings(
+            &json!({"outbounds": [
+                {"protocol": "socks", "settings": {"address": "exit.corp.test", "port": 1080,
+                    "user": "exit-user", "pass": "word"},
+                    "streamSettings": {"sockopt": {"dialerProxy": "proxy-1"}}},
+                {"protocol": "shadowsocks", "settings": {"address": "front.corp.test",
+                    "port": 8388, "method": "aes-128-gcm", "password": "front"}}
+            ]}),
+            &mut values,
+        );
+        for secret in [
+            "exit.corp.test",
+            "exit-user",
+            "word",
+            "front.corp.test",
+            "front",
+        ] {
+            assert!(values.iter().any(|value| value == secret), "{secret}");
+        }
     }
 }

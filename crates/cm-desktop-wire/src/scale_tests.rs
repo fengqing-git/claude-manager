@@ -36,6 +36,7 @@ fn hello(scale: u32, scale_120: Option<u32>) -> ToGuest {
         dark: false,
         frames_in_flight: 2,
         scale_120,
+        work_area: None,
     }
 }
 
@@ -45,6 +46,7 @@ fn output(scale: u32, scale_120: Option<u32>) -> ToGuest {
         width: 1536,
         height: 824,
         scale_120,
+        work_area: None,
     }
 }
 
@@ -235,6 +237,7 @@ fn the_decoder_skips_unknown_fields_but_not_unknown_messages() {
             width: 3,
             height: 4,
             scale_120: None,
+            work_area: None,
         }
     );
 

@@ -198,6 +198,8 @@
         {"name":"resources","wire":"resources","type":{"ref":"resources"}},
         {"name":"hardware","wire":"hardware","type":{"ref":"hardware-profile"},"docs":"The machine this account's Linux believes it runs on. Older records, which predate\nprofiles, read back with the fixture profile; the store fills them in on upgrade."},
         {"name":"proxy-location-override","wire":"proxyLocationOverride","type":{"option":{"ref":"proxy-location-override"}}},
+        {"name":"follow-proxy-region","wire":"followProxyRegion","type":{"option":"bool"},"optional":true,"docs":"Whether the time zone and the language follow where the proxy exits\n(`docs/proxies.md`〈時區與語言跟隨代理〉); `false` when the person chose them. `null` for\nan account from before the daemon kept this, until the app says what it had recorded."},
+        {"name":"is-timezone-settled","wire":"isTimezoneSettled","type":"bool","docs":"Whether the time zone is the person's own choice, or was confirmed by where the proxy\nthe account has now exits. An account does not start before it is."},
         {"name":"share-sessions","wire":"shareSessions","type":"bool"},
         {"name":"sync-host-sessions","wire":"syncHostSessions","type":"bool"},
         {"name":"lan-access","wire":"lanAccess","type":"bool","docs":"Lets Linux reach private (LAN) addresses directly from this computer; off by default."},
@@ -235,6 +237,7 @@
         {"name":"proxy-id","wire":"proxyId","type":{"option":{"ref":"proxy-id"}},"docs":"Switch to another proxy. An account's proxy can be replaced but not removed."},
         {"name":"timezone","wire":"timezone","type":{"option":"string"}},
         {"name":"locale","wire":"locale","type":{"option":"string"}},
+        {"name":"follow-proxy-region","wire":"followProxyRegion","type":{"option":"bool"},"docs":"Whether the time zone and the language follow where the proxy exits\n(`account.followProxyRegion`). `true` looks at once. Absent, a new `timezone` or\n`locale` is the person's own choice, and the account stops following."},
         {"name":"resources","wire":"resources","type":{"ref":"resources-patch"}},
         {"name":"proxy-location-override","wire":"proxyLocationOverride","type":{"option":{"ref":"proxy-location-change"}}},
         {"name":"share-sessions","wire":"shareSessions","type":{"option":"bool"}},
@@ -364,7 +367,11 @@
     "agent-cli": {
       "record": [
         {"name":"id","wire":"id","type":"string","docs":"Stable, such as `opencode`."},
-        {"name":"name","wire":"name","type":"string","docs":"The product's own name, the same in every language."}
+        {"name":"name","wire":"name","type":"string","docs":"The product's own name, the same in every language."},
+        {"name":"takes-model","wire":"takesModel","type":{"option":"bool"},"optional":true,"docs":"Whether a run of it can be given a model: the agent's own, a card's or a task's. Any\nname the CLI itself takes will do."},
+        {"name":"lists-models","wire":"listsModels","type":{"option":"bool"},"optional":true,"docs":"Whether it can say which models it has; the model of one that cannot is typed."},
+        {"name":"efforts","wire":"efforts","type":{"option":{"list":"string"}},"optional":true,"docs":"The reasoning efforts a run of it can be given, lowest first; empty when it takes none.\nA model may lack some of them: what the CLI lists of a model says its own."},
+        {"name":"effort-needs-model","wire":"effortNeedsModel","type":{"option":"bool"},"optional":true,"docs":"Whether it takes an effort only together with a model."}
       ],
       "docs": "An agent CLI Claude Manager knows how to run unattended (`team.agentCatalog`)."
     },
@@ -1854,6 +1861,8 @@
         {"name":"wider-folder","wire":"wider_folder","docs":"`folder_not_shared`: what the lead would need is wider than the project (`wider`)."},
         {"name":"not-the-projects","wire":"not_the_projects","docs":"`folder_not_shared`: the folder is none of the project's any more."},
         {"name":"not-shared","wire":"not_shared","docs":"`folder_not_shared`: the folder is in no shared folder any more."},
+        {"name":"records-not-mounted","wire":"records_not_mounted","docs":"`claude_not_ready`: the account's conversations are not in its Linux yet; the goal goes on\nby itself once they are."},
+        {"name":"record-not-found","wire":"record_not_found","docs":"`claude_not_ready`: its Claude Code does not find the conversation's record, which is there."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -2918,10 +2927,16 @@
         {"name":"proxy-managed","wire":"proxy_managed"},
         {"name":"proxy-link-invalid","wire":"proxy_link_invalid"},
         {"name":"proxy-core-failed","wire":"proxy_core_failed"},
+        {"name":"proxy-front-unreachable","wire":"proxy_front_unreachable"},
+        {"name":"proxy-exit-unreachable","wire":"proxy_exit_unreachable"},
+        {"name":"proxy-exit-no-internet","wire":"proxy_exit_no_internet"},
+        {"name":"proxy-front-invalid","wire":"proxy_front_invalid"},
+        {"name":"proxy-location-unknown","wire":"proxy_location_unknown"},
         {"name":"virtualization-unavailable","wire":"virtualization_unavailable"},
         {"name":"vm-start-failed","wire":"vm_start_failed"},
         {"name":"vm-crashed","wire":"vm_crashed"},
         {"name":"guest-unreachable","wire":"guest_unreachable"},
+        {"name":"timezone-not-set","wire":"timezone_not_set"},
         {"name":"not-enough-disk","wire":"not_enough_disk"},
         {"name":"account-not-running","wire":"instance_not_running"},
         {"name":"claude-not-installed","wire":"claude_not_installed"},
@@ -3516,8 +3531,9 @@
         {"name":"name","wire":"name","type":"string"},
         {"name":"proxy-id","wire":"proxyId","type":{"option":{"ref":"proxy-id"}}},
         {"name":"color","wire":"color","type":{"option":{"ref":"color"}},"docs":"Defaults to a color picked by slot."},
-        {"name":"timezone","wire":"timezone","type":{"option":"string"},"docs":"Defaults to the Mac's time zone."},
+        {"name":"timezone","wire":"timezone","type":{"option":"string"},"docs":"Without one the account follows its proxy, and starts once the daemon knows where that\nexits; never this computer's own."},
         {"name":"locale","wire":"locale","type":{"option":"string"}},
+        {"name":"follow-proxy-region","wire":"followProxyRegion","type":{"option":"bool"},"optional":true,"docs":"Whether the time zone and the language follow where the proxy exits\n(`account.followProxyRegion`); absent: not with a `timezone`, else they do."},
         {"name":"resources","wire":"resources","type":{"ref":"resources-patch"},"docs":"Missing values come from the default resources preference."},
         {"name":"share-sessions","wire":"shareSessions","type":"bool","docs":"Retired account conversation pool; kept for older clients and always ignored."},
         {"name":"sync-host-sessions","wire":"syncHostSessions","type":"bool","docs":"Conversation sync (`docs/conversation-sync.md`): on unless asked otherwise."},
@@ -3581,6 +3597,33 @@
         {"name":"vmxnet3","wire":"vmxnet3"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
+    },
+    "notice-preferences": {
+      "record": [
+        {"name":"is-on","wire":"isOn","type":"bool","docs":"Off: no cards at all, whatever the rest says."},
+        {"name":"needs-you","wire":"needsYou","type":"bool"},
+        {"name":"finished","wire":"finished","type":"bool"},
+        {"name":"failed","wire":"failed","type":"bool"},
+        {"name":"computer","wire":"computer","type":"bool","docs":"Usage limits, and this computer's own troubles."},
+        {"name":"plugins","wire":"plugins","type":"bool"},
+        {"name":"shows-content","wire":"showsContent","type":"bool","docs":"Off: a card says only which account it is about, and nothing can be answered on it."},
+        {"name":"sound","wire":"sound","type":"bool"},
+        {"name":"quiet-until","wire":"quietUntil","type":{"option":{"ref":"timestamp"}},"docs":"No cards until then; only the app's own windows change it, and it is gone once past."}
+      ],
+      "docs": "The app's own notice window (`docs/daemon-chat/remote.md`〈桌面的通知小窗〉)."
+    },
+    "notices-patch": {
+      "record": [
+        {"name":"is-on","wire":"isOn","type":{"option":"bool"},"optional":true},
+        {"name":"needs-you","wire":"needsYou","type":{"option":"bool"},"optional":true},
+        {"name":"finished","wire":"finished","type":{"option":"bool"},"optional":true},
+        {"name":"failed","wire":"failed","type":{"option":"bool"},"optional":true},
+        {"name":"computer","wire":"computer","type":{"option":"bool"},"optional":true},
+        {"name":"plugins","wire":"plugins","type":{"option":"bool"},"optional":true},
+        {"name":"shows-content","wire":"showsContent","type":{"option":"bool"},"optional":true},
+        {"name":"sound","wire":"sound","type":{"option":"bool"},"optional":true}
+      ],
+      "docs": "Changes to the notices' switches; absent fields stay as they are."
     },
     "open-browser": {
       "record": [
@@ -3761,6 +3804,7 @@
         {"name":"wallpaper","wire":"wallpaper","type":{"ref":"wallpaper-preferences"}},
         {"name":"phone-remote","wire":"phoneRemote","type":"bool","docs":"Phone remote control (`docs/daemon-chat/remote.md`); changed only by its own switch in\nthe app, and signing out leaves it as it is."},
         {"name":"voice","wire":"voice","type":{"ref":"voice-preferences"},"docs":"Voice input (`docs/voice-input.md`); its keys are in the keychain, not here."},
+        {"name":"notices","wire":"notices","type":{"ref":"notice-preferences"}},
         {"name":"cross-account-consents","wire":"crossAccountConsents","type":{"list":{"ref":"cross-account-consent"}},"docs":"The organizations between whose accounts a conversation goes on without the person\nchoosing (`docs/cross-account.md`); only the app's own windows change it."}
       ],
       "docs": "App-wide settings chosen by the user."
@@ -3783,7 +3827,8 @@
         {"name":"copy-from-linux","wire":"copyFromLinux","type":{"option":"bool"}},
         {"name":"onboarding-done","wire":"onboardingDone","type":{"option":"bool"}},
         {"name":"wallpaper","wire":"wallpaper","type":{"ref":"wallpaper-patch"}},
-        {"name":"voice","wire":"voice","type":{"option":{"ref":"voice-preferences"}},"docs":"Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon\nrestores missing built-in styles and emptied built-in prompts first."}
+        {"name":"voice","wire":"voice","type":{"option":{"ref":"voice-preferences"}},"docs":"Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon\nrestores missing built-in styles and emptied built-in prompts first."},
+        {"name":"notices","wire":"notices","type":{"option":{"ref":"notices-patch"}},"docs":"The notices the app shows of its own; how long they are quiet is not changed here."}
       ],
       "docs": "Changes to preferences; absent fields stay as they are."
     },
@@ -3826,7 +3871,8 @@
         {"name":"port","wire":"port","type":"u16"},
         {"name":"has-credentials","wire":"hasCredentials","type":"bool"},
         {"name":"protocol","wire":"protocol","type":{"ref":"proxy-protocol"},"docs":"Older records and peers predate protocols: they are SOCKS5."},
-        {"name":"detail","wire":"detail","type":{"option":"string"},"docs":"A short, secret-free description of the transport, such as \"REALITY · TCP\"."},
+        {"name":"detail","wire":"detail","type":{"option":"string"},"docs":"A short, secret-free description of the transport, such as \"REALITY · TCP\". A SOCKS5\nserver has one only when a front node was pasted with it."},
+        {"name":"front-id","wire":"frontId","type":{"option":{"ref":"proxy-id"}},"docs":"The saved proxy that connections to this one go through first. Never a hidden one, and\na hidden proxy has none."},
         {"name":"created-at","wire":"createdAt","type":{"ref":"timestamp"}},
         {"name":"updated-at","wire":"updatedAt","type":{"ref":"timestamp"}}
       ],
@@ -3873,8 +3919,9 @@
         {"name":"port","wire":"port","type":"u16"},
         {"name":"detail","wire":"detail","type":{"option":"string"}},
         {"name":"name","wire":"name","type":{"option":"string"},"docs":"The link's own name (`#fragment`, VMess `ps`), to suggest as the proxy's name."},
-        {"name":"has-credentials","wire":"hasCredentials","type":"bool","docs":"SOCKS5 user name and password are in the link."},
-        {"name":"insecure","wire":"insecure","type":"bool","docs":"The node sends its secrets without TLS (plain VLESS or Trojan, allowed only on this\ncomputer or the local network); always false for SOCKS5."}
+        {"name":"has-credentials","wire":"hasCredentials","type":"bool","docs":"SOCKS5 user name and password are in the link. Those of a server pasted with a front\nnode count as part of the node."},
+        {"name":"insecure","wire":"insecure","type":"bool","docs":"The node sends its secrets without TLS (plain VLESS or Trojan, allowed only on this\ncomputer or the local network); always false for SOCKS5."},
+        {"name":"over-udp","wire":"overUdp","type":"bool","docs":"This computer reaches the node over UDP, so it can't go through another proxy."}
       ],
       "docs": "What a share link describes, without any of its secrets. Result of `proxies.parseLink`."
     },
@@ -3922,7 +3969,7 @@
         {"name":"wireguard","wire":"wireguard"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
-      "docs": "The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core."
+      "docs": "The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core,\nand so does a SOCKS5 server that is reached through another one."
     },
     "proxy-target": {
       "record": [
@@ -4071,7 +4118,8 @@
     "resume-chat": {
       "record": [
         {"name":"session","wire":"session","type":"string"},
-        {"name":"is-fork","wire":"isFork","type":"bool","docs":"Copy it into a new conversation (`--fork-session`) instead of continuing it."}
+        {"name":"is-fork","wire":"isFork","type":"bool","docs":"Copy it into a new conversation (`--fork-session`) instead of continuing it."},
+        {"name":"take-over","wire":"takeOver","type":{"option":"bool"},"optional":true,"docs":"The person chose to take it up although a Claude Desktop has it open, which refuses the\nstart without this. Needs `takeOver`."}
       ],
       "docs": "A saved conversation to go on with, by Claude Code's session id."
     },
@@ -4657,6 +4705,7 @@
         {"name":"record-too-large","wire":"record_too_large","docs":"The record of its conversation grew too large to take up again, or so large that it was\nleft ahead: a new one goes on."},
         {"name":"started-anew","wire":"started_anew","docs":"The person had it go on in a new conversation."},
         {"name":"nearly-full","wire":"nearly_full","docs":"Its lead had nearly used up a usage window: another lead card took over before the limit."},
+        {"name":"record-missing","wire":"record_missing","docs":"Its conversation has no record any more to take up again: a new one goes on."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
       "docs": "Why a goal went from one lead to another."

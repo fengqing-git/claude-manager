@@ -1,13 +1,16 @@
 //! What Linux asks this computer to open or show: web links, and files or folders given as a
-//! path or a `file://` link; size-limited and rate-limited.
+//! path or a `file://` link; size-limited and rate-limited. Also the files this computer asks
+//! Google Chrome to open.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use std::path::PathBuf;
 
-use cm_desktop_wire::{MAX_PATH_BYTES, MAX_URL_BYTES};
+use cm_desktop_wire::{MAX_PATH_BYTES, MAX_URL_BYTES, is_file_link};
 use url::Url;
+
+use crate::transfers;
 
 pub(crate) const RATE_WINDOW: Duration = Duration::from_secs(10);
 pub(crate) const RATE_LIMIT: usize = 5;
@@ -96,6 +99,22 @@ pub(crate) fn file_path(text: &str) -> Result<PathBuf, Rejection> {
         return Err(Rejection::NotShared);
     }
     url.to_file_path().map_err(|()| Rejection::NotAUrl)
+}
+
+/// The page of a file this computer wants opened, checked here again: a regular file that,
+/// links resolved, lies in a shared folder (`mounts`). The page is made from its real path.
+pub(crate) fn file_page(text: &str, mounts: &[PathBuf]) -> Result<String, Rejection> {
+    if !is_file_link(text) {
+        return Err(Rejection::NotAUrl);
+    }
+    let real = file_path(text)?
+        .to_str()
+        .and_then(|path| transfers::shared_path(path, mounts))
+        .filter(|real| real.is_file())
+        .ok_or(Rejection::NotShared)?;
+    Url::from_file_path(real)
+        .map(String::from)
+        .map_err(|()| Rejection::NotShared)
 }
 
 /// The paths a file manager call names, all `file://` links: a call naming too many is
@@ -210,6 +229,54 @@ mod tests {
         assert_eq!(file_path("not a link"), Err(Rejection::NotAUrl));
         let long = format!("file:///{}", "a".repeat(MAX_URL_BYTES));
         assert_eq!(file_path(&long), Err(Rejection::TooLong));
+    }
+
+    #[test]
+    fn opens_only_regular_files_of_a_shared_folder_in_google_chrome() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let share = root.join("share");
+        std::fs::create_dir_all(share.join("docs")).unwrap();
+        std::fs::write(share.join("報告 100% #1.html"), b"x").unwrap();
+        std::fs::write(root.join("secret.html"), b"x").unwrap();
+        std::os::unix::fs::symlink(root.join("secret.html"), share.join("out.html")).unwrap();
+        std::os::unix::fs::symlink(share.join("報告 100% #1.html"), share.join("in.html")).unwrap();
+        let mounts = [share.clone()];
+        let page = |name: &str| format!("file://{}/{name}", share.display());
+        let report = page("%E5%A0%B1%E5%91%8A%20100%25%20%231.html");
+        assert_eq!(file_page(&report, &mounts), Ok(report.clone()));
+        assert_eq!(
+            file_page(&page("in.html"), &mounts),
+            Ok(report.clone()),
+            "the real path, not the link's"
+        );
+        for (refused, why) in [
+            (page("out.html"), "a link that leads out"),
+            (format!("file://{}/secret.html", root.display()), "outside"),
+            (page("gone.html"), "missing"),
+            (page("docs"), "a folder"),
+        ] {
+            assert_eq!(
+                file_page(&refused, &mounts),
+                Err(Rejection::NotShared),
+                "{why}"
+            );
+        }
+        for (refused, why) in [
+            (page("../secret.html"), "dots"),
+            (page("%2e%2e/secret.html"), "escaped dots"),
+            (report.replace("file://", "file://server"), "a host"),
+            (report.replace("file://", "file://localhost"), "this host"),
+            (format!("{report}?x"), "a query"),
+            ("https://example.com/a.html".to_owned(), "a web link"),
+        ] {
+            assert_eq!(
+                file_page(&refused, &mounts),
+                Err(Rejection::NotAUrl),
+                "{why}"
+            );
+        }
+        assert_eq!(file_page(&report, &[]), Err(Rejection::NotShared));
     }
 
     #[test]

@@ -50,7 +50,7 @@
       },
       "dangerousDisableAssetCspModification": ["style-src"],
       "freezePrototype": false,
-      "capabilities": ["main", "desktop", "plugin-window"]
+      "capabilities": ["main", "desktop", "plugin-window", "notice-window"]
     }
   },
   "bundle": {

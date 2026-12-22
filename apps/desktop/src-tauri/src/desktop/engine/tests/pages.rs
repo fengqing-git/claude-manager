@@ -79,13 +79,17 @@ async fn chrome_takes_pages_before_it_has_a_window() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn chrome_takes_web_pages_only_and_only_a_few_at_once() {
+async fn chrome_takes_web_pages_and_files_only_and_only_a_few_at_once() {
     let mut chrome = engine(DesktopApp::Chrome);
     greet(&mut chrome);
     chrome.take_effects();
+    let file = "file:///Users/me/site/a%20b.html";
+    assert!(chrome.link(file.into(), false, Instant::now()));
+    assert_eq!(sent(&mut chrome), [page(file)]);
     for refused in [
         "claude://login",
-        "file:///etc/passwd",
+        "file://server/share/a.html",
+        "file:///Users/me/../other/a.html",
         "https://",
         "https://a b",
     ] {

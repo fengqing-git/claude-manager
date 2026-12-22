@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isSettingUp } from '@/features/accounts/accountStatus';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
@@ -10,6 +10,8 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { hostEndedOf } from '@/features/claudeChat/hostSeam';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { useRecordGone } from '@/features/claudeChat/recovery/goneRecords';
+import { RecordGone } from '@/features/claudeChat/recovery/RecordGone';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
 import { useMarkSeen } from '@/features/claudeChat/useMarkSeen';
@@ -27,10 +29,11 @@ import { TerminalFitBanner } from '@/features/phoneRemote/TerminalFitBanner';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { SetupChecklist } from '@/features/workspace/SetupChecklist';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
-import type { InstanceStatus, InstanceView } from '@/ipc/types';
+import type { ClaudeEngine, InstanceStatus, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 import { reopenChatTab } from './chatTabReopen';
+import { useIsClaudeComing } from './claudeComing';
 import { useHostRecovery } from './hostRecovery';
 import { useEngineRefusal } from './hostRefusal';
 import { isBrowsingConversations } from './listFocus';
@@ -70,8 +73,13 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const recovery = useHostRecovery(tab.id);
   const hostId = useTabHost(tab.id);
   const refusal = useEngineRefusal(tab);
+  const isRecordGone = useRecordGone(tab);
   const showsChat = pane === 'chat' && tab.phase === 'ready';
-  const isChatComing = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
+  const isCurtainDown = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
+  const isClaudeComing = useIsClaudeComing(tab.id);
+  const isChatStarting = chatPhase === 'starting' || chatPhase === 'waiting';
+  // Past the curtain's time too, while there is no program whose screen could say anything.
+  const isChatComing = isCurtainDown || (isClaudeComing && isChatStarting);
   // Reopened, the tab finds the worktree its first session made: it only opens it again.
   const hasMadeWorktree = useChatStore((state) => state.chats[tab.id]?.hasAnnouncedWorktree);
   const [isWorktreeMade, setIsWorktreeMade] = useState(hasMadeWorktree === true);
@@ -102,16 +110,28 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     copyFromLinux,
     imageError,
   });
-  const reopen = () => {
+  const reopen = async (takesOver = false) => {
+    engineBefore.current = null;
     const target = targetOf();
     const program = { kind: tab.kind, cwd: tab.cwd };
-    if (!tab.chat) {
-      reconnectTerminal(tab.id, target, program);
-      return;
-    }
-    void reopenChatTab(tab, target, program);
+    if (tab.chat) await reopenChatTab(tab, target, program, takesOver);
+    else reconnectTerminal(tab.id, target, program);
   };
   const back = useTakeBack(view, tab, reopen);
+  // Another engine is the tab's once it starts with it: until then the person may be asked.
+  const engineBefore = useRef<Pick<TerminalTab, 'engine'> | null>(null);
+  const startWith = (engine: ClaudeEngine) => {
+    engineBefore.current ??= { engine: tab.engine };
+    useTerminalStore.getState().updateTab(tab.id, { engine });
+    back.request();
+  };
+  const keepEngine = useCallback(() => {
+    const before = engineBefore.current;
+    engineBefore.current = null;
+    if (before) useTerminalStore.getState().updateTab(tab.id, before);
+  }, [tab.id]);
+  // Off the screen before it started, it does not start.
+  useEffect(() => keepEngine, [keepEngine]);
   const isGone = useGoneToDesktop(tab);
   const ended = endedSession(tab);
   const isHanding = useMoves(
@@ -121,9 +141,15 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const inUse = (
     <InUseDialog
       places={back.places}
-      onFork={back.fork}
+      onFork={() => {
+        back.fork(engineBefore.current ? tab.engine : undefined);
+        keepEngine();
+      }}
       onTakeOver={back.takeOver}
-      onDismiss={back.dismiss}
+      onDismiss={() => {
+        back.dismiss();
+        keepEngine();
+      }}
     />
   );
 
@@ -134,7 +160,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           view={view}
           tab={tab}
           isHanding={isHanding}
-          isChecking={back.isChecking}
+          isChecking={back.isBusy}
           onContinue={back.request}
           onClose={() => closeTab(tab.id)}
         />
@@ -151,10 +177,21 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           choice={tab.engine}
           error={refusal}
           onReady={back.request}
-          onUse={(engine) => {
-            useTerminalStore.getState().updateTab(tab.id, { engine });
-            back.request();
-          }}
+          onUse={startWith}
+        />
+        {inUse}
+      </>
+    );
+  }
+
+  if (isRecordGone) {
+    return (
+      <>
+        <RecordGone
+          tabId={tab.id}
+          isRetrying={back.isBusy}
+          onRetry={back.request}
+          onClose={() => closeTab(tab.id)}
         />
         {inUse}
       </>
@@ -174,7 +211,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
         <div className={styles.failureActions}>
           {/* A copy the company keeps stopped here would only fail again. */}
           {!actionsFor(tab.error.code).includes('retry') && !isCopyRestrictedError(tab.error) && (
-            <Button size="small" isPending={back.isChecking} onPress={back.request}>
+            <Button size="small" isPending={back.isBusy} onPress={back.request}>
               {t('common.retry')}
             </Button>
           )}
@@ -253,7 +290,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           tab={tab}
           chatEnded={tab.chat ? hostEndedOf(tab.id) : null}
           recovery={tab.chat ? recovery : null}
-          isChecking={back.isChecking}
+          isChecking={back.isBusy}
           onReopen={back.request}
           onClose={() => closeTab(tab.id)}
         />

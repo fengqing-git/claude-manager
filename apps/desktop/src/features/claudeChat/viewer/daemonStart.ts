@@ -21,7 +21,7 @@ import { followSubSessions } from '../subSession/subSessionLinks';
 import { takeLaunchChoice } from '../worktree/worktreeLaunch';
 import type { WorktreeLaunch } from '../worktree/worktreeModel';
 import { beginWorktrees } from '../worktree/worktreeSession';
-import { readContract } from './chatContract';
+import { type ChatContract, readContract, TAKE_OVER } from './chatContract';
 import { handOverWaiting } from './daemonHandover';
 import { actionKey, linkOf, putLink } from './daemonLink';
 import { readDaemonRecord } from './daemonRecord';
@@ -40,7 +40,10 @@ export type StartClient = Pick<
 
 export interface DaemonLaunch {
   resume?: string;
+  /** Nothing was said in `resume` that this window knows of: the daemon may start it afresh. */
+  isUnspoken?: boolean;
   fork?: boolean;
+  takesOver?: boolean;
   worktree?: WorktreeLaunch;
 }
 
@@ -52,6 +55,17 @@ function worktreeStartOf(launch: WorktreeLaunch): WorktreeStart {
     ...(launch.setsBase ? { setsBase: true } : {}),
     ...(launch.isExisting ? { isExisting: true } : {}),
   };
+}
+
+/** The saved conversation a tab goes on with, as `chat.start` takes it. */
+function resumeOf(
+  { resume, fork = false, takesOver = false }: DaemonLaunch,
+  { capabilities }: ChatContract,
+): Pick<StartChat, 'resume'> {
+  if (!resume) return {};
+  // A daemon that takes no `takeOver` starts it whatever Claude Desktop has open.
+  const saysSo = takesOver && !fork && capabilities.includes(TAKE_OVER);
+  return { resume: { session: resume, isFork: fork, ...(saysSo ? { takeOver: true } : {}) } };
 }
 
 interface Begun {
@@ -122,11 +136,12 @@ export async function startDaemonTab(
   const parent = tab.parent ? conversationOf(tab.parent) : null;
   // A resumed session goes back to its worktree by itself.
   const worktree = launch.resume ? undefined : launch.worktree;
+  const isResumed = Boolean(launch.resume) && !launch.isUnspoken;
   const calls = chatCalls(client as DaemonClient);
   const { engine } = tab;
   const [contract, effort] = await Promise.all([
     readContract(calls),
-    startEffort(client, { instance, engine, model, isResumed: Boolean(launch.resume) }, wanted),
+    startEffort(client, { instance, engine, model, isResumed }, wanted),
   ]);
   const params: StartChat = {
     instance,
@@ -138,7 +153,7 @@ export async function startDaemonTab(
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(worktree ? { worktreeStart: worktreeStartOf(worktree) } : {}),
-    ...(launch.resume ? { resume: { session: launch.resume, isFork: launch.fork === true } } : {}),
+    ...resumeOf(launch, contract),
     ...(size ? { size } : {}),
     ...(parent ? { parent } : {}),
     ...(engine ? { engine } : {}),

@@ -80,6 +80,8 @@ pub(super) async fn update_prefs(call: &Call<'_>, params: Value) -> Result<Value
             patch.conversation_sync_introduced.is_some(),
         ),
         ("copyFromLinux", patch.copy_from_linux.is_some()),
+        // What they are told of, plugins' own notifications among it.
+        ("notices", patch.notices.is_some()),
         ("onboardingDone", patch.onboarding_done.is_some()),
         ("shareWithMac", patch.share_with_mac.is_some()),
         // The addresses in it are where the saved keys and what the person says go.

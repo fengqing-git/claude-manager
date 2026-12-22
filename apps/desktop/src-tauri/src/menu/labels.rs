@@ -140,6 +140,15 @@ labels! {
         "打开 Claude Manager", "Claude Manager を開く";
     StopAll => "Stop All", "全部停止",
         "全部停止", "すべて停止";
+    Quiet => "Do Not Disturb", "勿擾",
+        "免打扰", "おやすみモード";
+    QuietHour => "For 1 Hour", "1 小時",
+        "1 小时", "1 時間";
+    // The next one, which is today's after midnight.
+    QuietMorning => "Until 8 AM", "到早上 8 點",
+        "到早上 8 点", "朝 8 時まで";
+    QuietEnd => "Turn Off Do Not Disturb", "結束勿擾",
+        "结束免打扰", "おやすみモードを終了";
     NoAccounts => "No Accounts", "沒有帳號",
         "没有账号", "アカウントなし";
     Connecting => "Connecting to the Background Service…", "正在連線到背景服務⋯",

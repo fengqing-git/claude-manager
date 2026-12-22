@@ -85,6 +85,9 @@ const FAILURES: Partial<Record<ErrorCode, ProxyHealth>> = {
   proxy_timeout: 'down',
   proxy_rejected: 'down',
   proxy_auth_failed: 'authFailed',
+  proxy_front_unreachable: 'down',
+  proxy_exit_unreachable: 'down',
+  proxy_exit_no_internet: 'down',
 };
 
 export function isFailing(state: ProxyHealth | undefined): boolean {

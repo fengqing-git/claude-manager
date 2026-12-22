@@ -16,6 +16,8 @@ use crate::team::linux::Process;
 
 /// The most kept of what a check prints.
 const MAX_CHECK_OUTPUT: usize = 16 * 1024;
+/// The most kept of a list of models, which can be some thousand long with every detail.
+const MAX_LIST_OUTPUT: usize = 8 * 1024 * 1024;
 /// How long a run's output may keep arriving after the program itself ended.
 const DRAIN: Duration = Duration::from_secs(1);
 
@@ -142,7 +144,30 @@ impl Computer {
             env,
             cwd: self.home.clone(),
         };
-        let mut command = process::command(&launch).map_err(|error| error.to_string())?;
+        self.ran(&launch, limit, MAX_CHECK_OUTPUT).await
+    }
+
+    /// Like [`Self::check`] for a program that prints a list: in `cwd`, with room for all of it.
+    pub(super) async fn list_in(
+        &self,
+        cwd: &Path,
+        env: Vec<(String, String)>,
+        program: &Path,
+        args: &[&str],
+        limit: Duration,
+    ) -> Result<Ran, String> {
+        let launch = Launch {
+            program: program.to_owned(),
+            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            env,
+            cwd: cwd.to_owned(),
+        };
+        self.ran(&launch, limit, MAX_LIST_OUTPUT).await
+    }
+
+    /// Runs `launch` to its end with no input; at most `most` bytes per stream are kept.
+    async fn ran(&self, launch: &Launch, limit: Duration, most: usize) -> Result<Ran, String> {
+        let mut command = process::command(launch).map_err(|error| error.to_string())?;
         command
             .env_clear()
             .envs(launch.env.iter().map(|(name, value)| (name, value)))
@@ -161,7 +186,7 @@ impl Computer {
         };
         let running = async {
             let (stdout, stderr, status) =
-                tokio::join!(bounded(stdout), bounded(stderr), child.wait());
+                tokio::join!(bounded(stdout, most), bounded(stderr, most), child.wait());
             (stdout, stderr, status)
         };
         let finished = tokio::time::timeout(limit, running).await;
@@ -271,14 +296,14 @@ fn end_group(pid: Option<u32>) {
     }
 }
 
-async fn bounded(mut stream: impl tokio::io::AsyncRead + Unpin) -> String {
+async fn bounded(mut stream: impl tokio::io::AsyncRead + Unpin, most: usize) -> String {
     let mut kept = Vec::new();
     let mut buffer = [0; 4096];
     while let Ok(count) = stream.read(&mut buffer).await {
         if count == 0 {
             break;
         }
-        let room = MAX_CHECK_OUTPUT.saturating_sub(kept.len());
+        let room = most.saturating_sub(kept.len());
         kept.extend_from_slice(&buffer[..count.min(room)]);
     }
     String::from_utf8_lossy(&kept).into_owned()

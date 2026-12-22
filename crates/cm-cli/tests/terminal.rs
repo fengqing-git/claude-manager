@@ -139,6 +139,7 @@ async fn second_account(daemon: &TestDaemon) {
             color: None,
             timezone: Some("UTC".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: true,
             sync_host_sessions: false,

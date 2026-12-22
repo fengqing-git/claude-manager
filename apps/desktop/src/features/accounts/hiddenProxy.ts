@@ -23,6 +23,9 @@ const PROXY_PROBLEMS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   'proxy_auth_failed',
   'proxy_rejected',
   'proxy_timeout',
+  'proxy_front_unreachable',
+  'proxy_exit_unreachable',
+  'proxy_exit_no_internet',
 ]);
 
 /**
@@ -40,7 +43,9 @@ export function describeAccountError(
   if (error.code === 'proxy_not_set') {
     return { title: describeError(error, language).title, hint: t('managedProxy.notSetHint') };
   }
-  if (!PROXY_PROBLEMS.has(error.code)) return describeError(error, language);
   const named = { ...error, params: { ...error.params, proxy: t('managedProxy.name') } };
+  // Choosing the time zone is up to the person, whoever manages the proxy.
+  if (error.code === 'proxy_location_unknown') return describeError(named, language);
+  if (!PROXY_PROBLEMS.has(error.code)) return describeError(error, language);
   return { title: describeError(named, language).title, hint: t('managedProxy.problemHint') };
 }

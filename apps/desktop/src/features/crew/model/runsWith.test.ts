@@ -115,6 +115,44 @@ describe('what a task works with', () => {
     expect(shown(codexTask)).toMatchObject({ model: '預設模型', effort: '預設強度' });
   });
 
+  it('shows an agent CLI’s own effort only with its own model, as its runs are given it', () => {
+    const cli: HostAgent = {
+      ...codex,
+      kind: 'cli',
+      cli: { id: 'opencode', name: 'OpenCode', takesModel: true },
+      model: 'p/own',
+      effort: 'max',
+    };
+    const listed: AgentOptions = {
+      models: [
+        {
+          id: 'p/listed',
+          label: 'Listed',
+          efforts: ['medium', 'high'],
+          defaultEffort: 'medium',
+          isDefault: false,
+        },
+      ],
+    };
+    const seen = (task: Partial<Shown>) => {
+      const { model, effort } = shown({ ...codexTask, ...task }, cli, listed);
+      return [model, effort];
+    };
+    expect(seen({})).toEqual(['p/own', '最高強度']);
+    expect(seen({ model: 'p/own' })).toEqual(['p/own', '最高強度']);
+    expect(seen({ model: 'p/other' })).toEqual(['p/other', '預設強度']);
+    expect(seen({ model: 'p/other', effort: 'low' })).toEqual(['p/other', '低強度']);
+    expect(seen({ model: 'p/listed' })).toEqual(['Listed', '中強度']);
+    // A choice of its own, not the agent's model.
+    expect(seen({ model: 'auto' })).toEqual(['預設模型', '預設強度']);
+    // Claude Code is asked for its own model, says its full name, and keeps the effort.
+    const claude: HostAgent = { ...codex, kind: 'claude_code', model: 'opus', effort: 'max' };
+    expect(shown({ ...codexTask, model: 'claude-opus-5-6' }, claude)).toMatchObject({
+      model: 'Opus 5.6',
+      effort: '最高強度',
+    });
+  });
+
   it('leaves the effort out for a model that takes none, and says when reasoning is off', () => {
     expect(shown({ ...codexTask, model: 'gpt-5.5-mini' }, codex, options)).toEqual({
       model: 'GPT-5.5-Mini',

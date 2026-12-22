@@ -12,7 +12,7 @@ use super::super::testing::{Lab, Running, SESSION, fresh, is_delivered, message,
 use super::super::{End, Input, Output, RunSpec};
 use crate::team::agents::Agent;
 
-fn begin(lab: &Lab, agent: &Agent, spec: RunSpec) -> Running {
+pub(super) fn begin(lab: &Lab, agent: &Agent, spec: RunSpec) -> Running {
     let host = Arc::new(lab.host());
     let agent = agent.clone();
     Running::start(move |input, output| async move {

@@ -127,8 +127,10 @@ impl Engine {
             }
             ToHost::Clipboard { text } => {
                 if self.intent.allows_copy(now, self.focused.is_some()) {
+                    self.newest_copy.made_in_linux();
                     self.effects.push(Effect::Clipboard(text));
                 } else {
+                    self.newest_copy.forget();
                     tracing::debug!(
                         bytes = text.len(),
                         "ignored a copy the person did not just make"
@@ -137,8 +139,10 @@ impl Engine {
             }
             ToHost::ClipboardImage { .. } => {
                 if self.intent.allows_copy(now, self.focused.is_some()) {
+                    self.newest_copy.made_in_linux();
                     self.effects.push(Effect::ClipboardImage(payload.to_vec()));
                 } else {
+                    self.newest_copy.forget();
                     tracing::debug!(
                         bytes = payload.len(),
                         "ignored an image the person did not just copy"
@@ -354,6 +358,9 @@ impl Engine {
         }
         if is_toplevel {
             self.toplevels.remove(&root);
+            if self.toplevels.is_empty() {
+                self.newest_copy.forget();
+            }
             if self.pointer_window == Some(root) {
                 self.pointer_window = None;
             }

@@ -10,10 +10,11 @@ use cm_proto::{
     InstanceStatus, InstanceTarget, InstanceView, NewInstance, ProxyLocationChange, Removed,
     SessionInfo, StartInstance, StopAll, StopInstance, TaskLimitChange, UpdateInstance,
 };
-use cm_store::NewInstanceRecord;
+use cm_store::{NewInstanceRecord, Region, RegionFollow};
 use jiff::Timestamp;
 
 use super::preferences::apply_resources;
+use super::region_choice::{RegionChoice, chosen_timezone};
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api, claude_version, claude_version_choice, internal, proxy_managed};
 use crate::views::{self, instance_view};
@@ -30,9 +31,12 @@ pub(crate) async fn get(daemon: &Daemon, params: InstanceTarget) -> Result<Insta
 
 pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<InstanceView, ApiError> {
     let name = InstanceName::parse(&params.name).map_err(api)?;
+    let follow = follow_choice(params.follow_proxy_region, params.timezone.is_some())?;
     let timezone = match &params.timezone {
-        Some(timezone) => Timezone::parse(timezone).map_err(api)?,
-        None => mac_timezone(),
+        Some(timezone) => chosen_timezone(timezone)?,
+        // Nothing starts on it: where the proxy exits replaces it first. This computer's would
+        // tell every page where the person is.
+        None => Timezone::utc(),
     };
     let locale = Locale::parse(params.locale.as_deref().unwrap_or(Locale::DEFAULT)).map_err(api)?;
     let mut resources = daemon.preferences.borrow().default_resources;
@@ -70,7 +74,14 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
                 claude_version,
                 created_at: Timestamp::now(),
             };
-            Ok(store.create_instance(record).map_err(api))
+            let created = store.create_instance(record).and_then(|created| {
+                let region = Region {
+                    follow,
+                    ..Region::default()
+                };
+                store.update_with_region(&created, &region)
+            });
+            Ok(created.map_err(api))
         })
         .await
         .and_then(|created| created);
@@ -87,11 +98,33 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
     daemon.instances.spawn(instance.clone());
     shortcuts::account_added(daemon, instance.slot).await;
     sharing::sync(daemon).await;
+    if let Some(proxy) = followed(&instance) {
+        // So that the first start need not wait for it.
+        daemon.regions.look_lately(proxy);
+    }
     let view = instance_view(daemon, instance).await;
     daemon
         .events
         .publish(Event::InstanceChanged(Box::new(view.clone())));
     Ok(view)
+}
+
+/// Whether a new account follows its proxy: one without a time zone of its own does.
+fn follow_choice(said: Option<bool>, has_timezone: bool) -> Result<RegionFollow, ApiError> {
+    match said {
+        Some(false) if !has_timezone => Err(ApiError::invalid_request(
+            "an account that does not follow its proxy needs a timezone",
+        )),
+        Some(follows) => Ok(RegionFollow::said(Some(follows))),
+        None => Ok(RegionFollow::said(Some(!has_timezone))),
+    }
+}
+
+/// The proxy whose exit the account's time zone goes by.
+fn followed(account: &Instance) -> Option<ProxyId> {
+    account
+        .proxy_id
+        .filter(|_| account.follow_proxy_region != Some(false))
 }
 
 pub(crate) async fn update(
@@ -101,12 +134,14 @@ pub(crate) async fn update(
     let id = params.id;
     let update_lock = daemon.instance_update_lock(id);
     let _updating = update_lock.lock().await;
-    let current = daemon
+    let (current, region) = daemon
         .store
-        .call(move |store| store.instance(id))
+        .call(move |store| store.region(id))
         .await?
         .ok_or_else(|| ApiError::not_found("account", id))?;
-    let updated = patched(daemon, &current, params.patch).await?;
+    let choice = RegionChoice::of(&params.patch);
+    let mut updated = patched(daemon, &current, params.patch).await?;
+    // The daemon's own changes while an account starts are in place before it is ready.
     if updated.environment != current.environment
         && daemon.instances.get(id).is_some_and(|handle| {
             let status = handle.status();
@@ -118,8 +153,10 @@ pub(crate) async fn update(
             "wait until the account finishes starting or stopping before changing its environment",
         ));
     }
+    choice.check(&region, &current)?;
+    let region = choice.applied(&region, &current, &mut updated);
     apply_environment(daemon, &current, &updated).await?;
-    let stored = save_update(&daemon.store, updated.clone()).await;
+    let stored = save_update(&daemon.store, updated.clone(), region).await;
     let updated = match stored {
         Ok(updated) => updated,
         Err(error) => {
@@ -152,6 +189,13 @@ pub(crate) async fn update(
             account.set_build_place(updated.build_place);
         }
     }
+    daemon.regions.tell();
+    let is_region_asked = choice.is_following()
+        || updated.proxy_id != current.proxy_id
+        || updated.proxy_location_override != current.proxy_location_override;
+    if let Some(proxy) = followed(&updated).filter(|_| is_region_asked) {
+        daemon.regions.look_lately(proxy);
+    }
     if updated.share_sessions != current.share_sessions
         || updated.sync_host_sessions != current.sync_host_sessions
     {
@@ -170,12 +214,10 @@ pub(crate) async fn update(
 async fn save_update(
     store: &crate::store_handle::StoreHandle,
     saved: Instance,
+    region: Region,
 ) -> Result<Instance, ApiError> {
     store
-        .call(move |store| {
-            store.update_instance(&saved)?;
-            Ok(saved)
-        })
+        .call(move |store| store.update_with_region(&saved, &region))
         .await
 }
 
@@ -238,7 +280,7 @@ async fn patched(
         updated.proxy_id = Some(proxy_id);
     }
     if let Some(timezone) = &patch.timezone {
-        updated.environment.timezone = Timezone::parse(timezone).map_err(api)?;
+        updated.environment.timezone = chosen_timezone(timezone)?;
     }
     if let Some(locale) = &patch.locale {
         updated.environment.locale = Locale::parse(locale).map_err(api)?;
@@ -502,9 +544,13 @@ pub(crate) async fn restart(
 ) -> Result<InstanceStatus, ApiError> {
     let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
     let lock = daemon.instance_update_lock(instance.id);
-    let _guard = lock.lock().await;
-    handle.stop(false).await?;
-    handle.start(params.wait).await
+    let started = {
+        let _guard = lock.lock().await;
+        handle.stop(false).await?;
+        handle.begin_start(params.wait)?
+    };
+    // Without the lock: the start may take it for the account's time zone.
+    started.await
 }
 
 pub(crate) async fn stop_all(daemon: &Daemon, params: StopAll) -> Result<(), ApiError> {
@@ -563,12 +609,4 @@ async fn ensure_proxy_exists(daemon: &Daemon, id: ProxyId) -> Result<(), ApiErro
         (None, true) => Err(proxy_managed()),
         (None, false) => Err(ApiError::not_found("proxy", id)),
     }
-}
-
-/// The Mac's time zone, which new accounts use unless told otherwise.
-fn mac_timezone() -> Timezone {
-    jiff::tz::TimeZone::system()
-        .iana_name()
-        .and_then(|name| Timezone::parse(name).ok())
-        .unwrap_or_else(Timezone::utc)
 }

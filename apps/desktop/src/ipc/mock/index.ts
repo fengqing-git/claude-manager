@@ -48,7 +48,6 @@ import { MockPhoneChats, phoneChatFromUrl } from './phoneChats';
 import { MockPhoneTerminals, phoneTerminalFromUrl } from './phoneTerminals';
 import { MockPluginChats, pluginChatFromUrl } from './pluginChats';
 import { pluginFrameHandlers } from './pluginFrames';
-import { pluginNoticesPreviewFromUrl, previewPluginNotices } from './pluginNotices';
 import { MockPlugins, pluginsModeFromUrl } from './plugins';
 import { portHandlers } from './ports';
 import { reportProxyHealth } from './proxyChecks';
@@ -404,10 +403,6 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   );
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));
-  const noticesPreview = pluginNoticesPreviewFromUrl();
-  if (noticesPreview) {
-    previewPluginNotices(runtime, noticesPreview, () => client.call('plugin.list', null));
-  }
   if (runtime.options.live) {
     startLife(runtime, lifecycle);
     traffic.start();

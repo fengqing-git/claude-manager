@@ -147,13 +147,12 @@
   | `--motion-pop-in`／`-out` | 選單、浮層、提示、新分頁（從觸發它的地方長出來） |
   | `--motion-sheet-in`／`-out`、`--motion-alert-in`／`-out`、`--motion-scrim-in`／`-out` | sheet、對話框與背後的遮罩 |
   | `--motion-toast-in` | 通知 |
-  | `--motion-toast-drop-in` | 視窗上方的通知（插件的通知） |
   | `--motion-spin`、`--motion-breathe` | 轉圈、沒有進度可報的等待 |
 
 - **進場只往回填**（`backwards`）：到位之後不留任何 transform，不影響內部的定位與終端機的量測。
 - **狀態點**：不閃爍、不跳動。
 - 開啟「減少動態」時，位移全部歸零（`--motion-scale: 0`），彈性曲線改回一般曲線，只保留 100ms 的淡入淡出。
-- **不會停的動態等人看**：轉圈、呼吸、掃光、脈動這類無限循環的動畫，只在沒人看得到時停在原地：視窗縮到 Dock、被藏起來（頁面變成 hidden），或捲出畫面；看得到就立刻接著動。視窗只是不在最前面（在別的 App 後面、放在旁邊的螢幕上）仍算看得到，照常動，計時也照常走，否則一邊做別的事一邊看著它的人會以為卡住了（2026-12-10 專案負責人決定）。Windows 例外：視窗縮小時網頁不一定會變成 hidden，所以不在最前面就算看不到。進場、退場與 transition 不受影響。做法：`lib/pageVisibility` 在根元素標上 `data-unseen`，讓 `--endless-play` 變成 `paused`；`--motion-spin`、`--motion-breathe` 已經帶著它，元件自己的無限動畫在 `animation` 後面加 `animation-play-state: var(--endless-play)`（`ui/endlessMotion.test.ts` 會檢查每一個）。驗證碼欄位的假游標例外：看的是 `data-inactive`（視窗不在最前面），像系統的輸入框一樣不顯示，回來時從頭閃。
+- **不會停的動態等人看**：轉圈、呼吸、掃光、脈動這類無限循環的動畫，只在沒人看得到時停在原地：視窗縮到 Dock、被藏起來（頁面變成 hidden），或捲出畫面；看得到就立刻接著動。視窗只是不在最前面（在別的 App 後面、放在旁邊的螢幕上）仍算看得到，照常動，計時也照常走，否則一邊做別的事一邊看著它的人會以為卡住了（2026-12-10 專案負責人決定）。Windows 也一樣；視窗縮小或藏起來時那裡的網頁不會變成 hidden，由殼告訴它（`docs/desktop.md`〈視窗與生命週期〉）。進場、退場與 transition 不受影響。做法：`lib/pageVisibility` 在根元素標上 `data-unseen`，讓 `--endless-play` 變成 `paused`；`--motion-spin`、`--motion-breathe` 已經帶著它，元件自己的無限動畫在 `animation` 後面加 `animation-play-state: var(--endless-play)`（`ui/endlessMotion.test.ts` 會檢查每一個）。驗證碼欄位的假游標例外：看的是 `data-inactive`（視窗不在最前面），像系統的輸入框一樣不顯示，回來時從頭閃。
 
 ## 降低透明度時
 

@@ -180,6 +180,11 @@ pub struct ResumeChat {
     /// Copy it into a new conversation (`--fork-session`) instead of continuing it.
     #[serde(default)]
     pub is_fork: bool,
+    /// The person chose to take it up although a Claude Desktop has it open, which refuses the
+    /// start without this. Needs `takeOver`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub take_over: bool,
 }
 
 /// Columns and rows of a terminal.

@@ -29,6 +29,8 @@ const LOOK_EVERY_MS = 1000;
 const ASK_EVERY_MS = 4000;
 /** What shows here may be old, as an account's tasks are once its page is off the screen. */
 const ASK_ANYWAY_MS = 20_000;
+/** Claude Desktop may take minutes to install: what works here by then may be something new. */
+const AGREED_FOR_MS = 60_000;
 /** Claude Desktop said it was up and is not there: it may only be on its way out. */
 const REOPEN_AFTER_MS = 1500;
 const MAX_OPENINGS = 2;
@@ -55,8 +57,7 @@ export interface MoveTools {
 class Run {
   private readonly controller = new AbortController();
   private wake: () => void = () => {};
-  /** The person agreed that what it does here is cut off. */
-  mayCutOff = false;
+  private agreedAt: number | null = null;
 
   constructor(
     readonly key: string,
@@ -71,13 +72,18 @@ class Run {
     return this.signal.aborted;
   }
 
+  /** The person agreed, not long ago, that what it does here is cut off. */
+  get mayCutOff(): boolean {
+    return this.agreedAt !== null && Date.now() - this.agreedAt < AGREED_FOR_MS;
+  }
+
   cancel(): void {
     this.controller.abort();
     this.wake();
   }
 
   goNow(): void {
-    this.mayCutOff = true;
+    this.agreedAt = Date.now();
     this.wake();
   }
 
@@ -152,7 +158,7 @@ async function go(tools: MoveTools, run: Run): Promise<MoveProblem | 'went' | 'l
     const mayCutOff = run.mayCutOff;
     let error: ApiError;
     try {
-      const answer = await hand(tools, run);
+      const answer = await hand(tools, run, mayCutOff);
       return answer === 'opened' ? 'went' : { kind: 'answer', answer };
     } catch (thrown) {
       error = toApiError(thrown);
@@ -175,8 +181,9 @@ async function go(tools: MoveTools, run: Run): Promise<MoveProblem | 'went' | 'l
         showMove(subject, { kind: 'asking' });
         const choice = await tools.ask(workHere(subject) ?? UNKNOWN_WORK);
         if (choice === null) return 'left';
-        run.mayCutOff = choice === 'stop';
+        if (choice === 'stop') run.goNow();
       }
+      // Asked once in a dialog: from then on the strip has the choice, over nothing else open.
       if (!run.mayCutOff) await untilDone(run);
     } else return { kind: 'refused', error };
   }
@@ -187,7 +194,11 @@ async function go(tools: MoveTools, run: Run): Promise<MoveProblem | 'went' | 'l
  * Has the daemon hand it over. What shows meanwhile holds back for the answers that come at
  * once, but not once the conversation ends here.
  */
-async function hand({ client, statuses }: MoveTools, run: Run): Promise<DesktopAnswer> {
+async function hand(
+  { client, statuses }: MoveTools,
+  run: Run,
+  stop: boolean,
+): Promise<DesktopAnswer> {
   const { key, subject } = run;
   const { instance, slot, session } = subject;
   const shown = useMoves.getState().moves[key]?.step.kind;
@@ -213,7 +224,7 @@ async function hand({ client, statuses }: MoveTools, run: Run): Promise<DesktopA
     const { answer } = await client.call('conversations.continueInDesktop', {
       instance,
       session,
-      stop: run.mayCutOff,
+      stop,
     });
     return answer;
   } finally {

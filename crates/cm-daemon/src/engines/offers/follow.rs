@@ -83,9 +83,15 @@ fn heard(daemon: &Arc<Daemon>, event: Event) -> Option<InstanceId> {
             // The handle has a new setting a moment later than this says so.
             (id, offers.look(daemon, id, &handle, view.instance.engine))
         }
-        // It looks up whom it is for while it starts. Who signs in after that is another sign-in.
+        // It looks up whom it is for while it starts, before it installs a browser. Who signs in
+        // after that is another sign-in.
         Event::EngineAuthorization(started)
-            if matches!(started.state, EngineAuthorizationState::Starting) =>
+            if matches!(
+                started.state,
+                EngineAuthorizationState::Starting {
+                    is_preparing_browser: false
+                }
+            ) =>
         {
             let id = started.instance;
             let is_changed = offers.change(id, |account| {

@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import { effortLabel } from '../../model/effortLabel';
 import { kindLabel, monogram } from '../../people/agentKind';
-import { agentProblems, defaultName, EMPTY_DRAFT, toAgentUpdate, toNewAgent } from './agentForm';
+import {
+  agentProblems,
+  defaultName,
+  EMPTY_DRAFT,
+  takenBy,
+  toAgentUpdate,
+  toNewAgent,
+} from './agentForm';
 
 const t = i18n.getFixedT('zh-TW');
 
@@ -73,6 +80,7 @@ describe('the agent form', () => {
     });
     expect(effortLabel('xhigh', t)).toBe('極高');
     expect(effortLabel('turbo', t)).toBe('Turbo');
+    expect(effortLabel('off', t)).toBe('關閉');
   });
 
   it('keeps a Codex home for Codex alone, which has to be a full path', () => {
@@ -101,29 +109,59 @@ describe('an agent CLI from the catalog', () => {
     expect(defaultName(opencode, ['OpenCode'], t)).toBe('OpenCode 2');
   });
 
-  it('is registered with its catalog id and never a model, effort or arguments', () => {
-    const draft = {
-      ...EMPTY_DRAFT,
-      kind: 'cli' as const,
-      cli: 'opencode',
-      name: 'OpenCode',
-      program: '/opt/homebrew/bin/opencode',
-      args: '--yolo',
-      model: 'x',
-      effort: 'high',
-    };
+  const draft = {
+    ...EMPTY_DRAFT,
+    kind: 'cli' as const,
+    cli: 'opencode',
+    name: 'OpenCode',
+    program: '/opt/homebrew/bin/opencode',
+    args: '--yolo',
+    model: ' anthropic/claude-opus-5-6 ',
+    effort: 'high',
+  };
+
+  it('is registered with its catalog id, its model and its effort, and never arguments', () => {
     expect(toNewAgent(draft)).toEqual({
       name: 'OpenCode',
       kind: 'cli',
       cli: 'opencode',
       program: '/opt/homebrew/bin/opencode',
       args: [],
-      model: null,
-      effort: null,
+      model: 'anthropic/claude-opus-5-6',
+      effort: 'high',
       concurrency: 1,
       codexHome: null,
     });
+    expect(toNewAgent({ ...draft, model: ' ', effort: '' })).toMatchObject({
+      model: null,
+      effort: null,
+    });
     expect(toNewAgent({ ...draft, kind: 'codex' }).cli).toBeNull();
+  });
+
+  it('takes a typed model only as one plain name', () => {
+    expect(agentProblems(draft)).toEqual({});
+    expect(agentProblems({ ...draft, model: '' })).toEqual({});
+    for (const model of ['--yolo', 'two words', 'a;b', '$(id)']) {
+      expect(agentProblems({ ...draft, model })).toEqual({ model: 'modelInvalid' });
+    }
+    expect(agentProblems({ ...draft, kind: 'custom', args: '', model: '--yolo' })).toEqual({});
+  });
+
+  it('leaves out what its CLI does not take', () => {
+    const cli = { id: 'example', name: 'Example' };
+    const model = 'anthropic/claude-opus-5-6';
+    const taken = (what: object, kept = draft) => {
+      const { model, effort } = takenBy({ ...cli, ...what }, kept);
+      return { model, effort };
+    };
+    expect(taken({})).toEqual({ model: '', effort: '' });
+    expect(taken({ takesModel: true })).toEqual({ model, effort: '' });
+    expect(taken({ efforts: ['high'] })).toEqual({ model: '', effort: 'high' });
+    const together = { takesModel: true, efforts: ['high'], effortNeedsModel: true };
+    expect(taken(together)).toEqual({ model, effort: 'high' });
+    expect(taken(together, { ...draft, model: ' ' })).toEqual({ model: '', effort: '' });
+    expect(takenBy(undefined, draft)).toBe(draft);
   });
 
   it('shows the first letter or digit of its name on its tile', () => {

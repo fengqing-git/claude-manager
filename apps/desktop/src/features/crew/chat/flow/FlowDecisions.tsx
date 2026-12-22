@@ -4,6 +4,7 @@ import type { CrewGoal, CrewProject, CrewQuestionKind } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useListMotion } from '@/lib/motion/useListMotion';
 import { useFormat } from '@/lib/useFormat';
+import { setPanelTab } from '../../board/panelTab';
 import { revealLineup } from '../../lineupCard/reveal';
 import type { TrayEntry } from '../../model/inbox';
 import { kindWord } from '../../rail/inbox/InboxCard';
@@ -13,6 +14,7 @@ import { useTray } from '../../rail/inbox/useTray';
 import { TalkButton } from '../../ui/TalkButton';
 import { useCrewNav } from '../../useCrewNav';
 import { requestLeadFocus } from '../focusLead';
+import { requestList } from '../showList';
 import styles from './FlowDecisions.module.css';
 import { decisionsOf, inlineOptions } from './flowModel';
 import { revealTray } from './revealTray';
@@ -42,7 +44,7 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
   const go = useCrewNav();
   const answers = useAnswers(project, entry.key);
   const wordsId = useId();
-  const open = (task: string | undefined) => (task ? go({ task }) : showAll(go));
+  const open = (task: string | undefined) => (task ? go({ task }) : showAll(project, go));
   const button = (words: string, onPress: () => void, isMain = false, running?: string) => (
     <TalkButton
       size="small"
@@ -91,7 +93,7 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
         said = { kind, who, about: item.text ?? title };
         actions = button(
           t('crew.board.inbox.look'),
-          () => (thread ? go({ thread, tab: 'chat' }) : showAll(go)),
+          () => (thread ? go({ thread, tab: 'chat' }) : showAll(project, go)),
           true,
         );
         break;
@@ -164,7 +166,7 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
       case 'lineup':
         said = { kind, about: item.text || t('crewRail.tray.lineupText') };
         actions = button(t('crewRail.tray.viewLineup'), () => {
-          if (!item.id || !revealLineup(item.id)) showAll(go);
+          if (!item.id || !revealLineup(item.id)) showAll(project, go);
         });
         break;
       case 'lead_menu':
@@ -187,11 +189,11 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
           about: item.rule?.value ?? item.detail ?? '',
           isCommand: true,
         };
-        actions = look(() => showAll(go));
+        actions = look(() => showAll(project, go));
         break;
       default:
         said = { kind, about: item.worker?.name ?? title };
-        actions = look(() => showAll(go));
+        actions = look(() => showAll(project, go));
     }
   }
   const whole = [said.kind, said.who, said.about].filter(Boolean).join(' · ');
@@ -209,9 +211,11 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
   );
 }
 
-/** The side shows the list rather than a task, and the needs-you list comes into sight. */
-function showAll(go: ReturnType<typeof useCrewNav>): void {
-  go({ task: undefined });
+/** The side shows the tasks' list rather than a task or the board, its needs-you list in sight. */
+function showAll(project: string, go: ReturnType<typeof useCrewNav>): void {
+  setPanelTab(project, 'tasks');
+  requestList(project);
+  go({ task: undefined, thread: undefined });
   revealTray();
 }
 
@@ -243,7 +247,11 @@ export function FlowDecisions({ project, goal }: { project: CrewProject; goal: C
           ))}
         </ul>
         {more > 0 && (
-          <TalkButton variant="link" className={styles.more} onPress={() => showAll(go)}>
+          <TalkButton
+            variant="link"
+            className={styles.more}
+            onPress={() => showAll(project.id, go)}
+          >
             {t('crewPanels.flow.more', { count: more })}
           </TalkButton>
         )}

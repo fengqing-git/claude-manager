@@ -4,7 +4,11 @@ import type { HostAgentKind } from "./HostAgentKind";
 /**
  * Parameters of `team.agentOptions`; works before the agent is registered.
  */
-export type AgentOptionsQuery = { kind: HostAgentKind, program: string, 
+export type AgentOptionsQuery = { kind: HostAgentKind, 
+/**
+ * The catalog id (`AgentCli::id`) of a `cli` agent; only for that kind.
+ */
+cli?: string, program: string, 
 /**
  * Ask the agent again instead of using the last answer.
  */

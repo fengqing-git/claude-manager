@@ -24,8 +24,11 @@ mod menu;
 mod native;
 mod navigation;
 mod nofollow;
+mod notice_window;
 mod on_top;
 mod operated;
+#[cfg(any(windows, test))]
+mod page_sight;
 mod paths;
 mod plugin_ui;
 mod selftest;
@@ -33,6 +36,7 @@ mod shell;
 mod streams;
 #[cfg(windows)]
 mod system_menu;
+#[cfg(any(target_os = "macos", test))]
 mod system_notice;
 #[cfg(test)]
 mod test_fixtures;

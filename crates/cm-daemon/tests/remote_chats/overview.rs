@@ -120,12 +120,10 @@ async fn an_account_waits_for_a_sign_in_only_while_its_claude_code_asks_for_one(
     phone.idle(std::time::Duration::from_millis(500)).await;
 
     let id = first["id"].as_str().unwrap().parse().unwrap();
-    // Google Chrome in Linux takes a sign-in over at once; without it, the link has a code to
-    // paste, and the sign-in waits.
-    assert_eq!(
-        cm_daemon::testing::open_from_terminal_without_chrome(computer.data(), id, SIGN_IN),
-        Some(true)
-    );
+    // Google Chrome in Linux takes a sign-in over at once; one waits while it is not there.
+    cm_daemon::testing::break_chrome(computer.data(), id, true).unwrap();
+    let _held =
+        cm_daemon::testing::sign_in_without_chrome(computer.data(), id, SIGN_IN, true).unwrap();
     let asked = phone
         .computer_event(subscription, |event| {
             event["kind"] == "changed" && event["account"]["run"]["needsComputer"] == "signIn"

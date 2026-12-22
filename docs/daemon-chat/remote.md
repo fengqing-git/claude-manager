@@ -12,6 +12,7 @@
 | `remote/{pairing.rs, store.rs, limits.rs, audit.rs}` | 登入碼、offer、等待允許的請求、確認碼；祕密與資料庫的讀寫與作廢；頻率上限；操作紀錄 |
 | `remote/api/`（`session.rs`、`deferred.rs`、`events.rs`、`work.rs`、`gate.rs`、`command.rs`、`reads.rs`、`shown/`、`text.rs`、`chats.rs`、`machine.rs`、`options.rs`、`notes.rs`、`errors.rs`、`kept.rs`、`resumable.rs`、`watch_feed.rs`） | 遠端方法：`cm_remote` 的 `Dispatcher` 讀請求、做第一層把關後呼叫 `Session`；要等的工作交給工作任務，答案回到 session 再送出；第二層把關（`gate.rs`，指令在 `command.rs`）、讀取（`reads.rs`）與手機看得到什麼的第二道把關（`shown/`）、`@` 去活化、錯誤轉換、稽核；帶 `key` 的請求重送回第一次的回答（`kept.rs`）；手機開著的對話接不接得下去變了就補說（`resumable.rs`、`watch_feed.rs`） |
 | `remote/push/{policy.rs, pace.rs, allow.rs, words.rs, collapse.rs, send.rs}`、`actor/push.rs` | 何時推、節流、「允許」的條件、fallback 文字、collapse tag、`POST /v1/push`；推播金鑰輪替在 `actor/push_keys.rs` |
+| `crates/cm-daemon/src/desk_notices/`（不在 `remote/` 裡） | App 自己的通知小窗要顯示什麼；判斷和 `remote/push/` 共用，手機遙控沒開也在跑（〈桌面的通知小窗〉） |
 | `remote/live/{mod.rs, inputs.rs, stretch.rs, build.rs, cards.rs, pace.rs, send.rs}`、`actor/live.rs` | iPhone 的即時動態（〈通知〉的「鎖定畫面的即時動態」）：什麼在工作、一段工作的計數、每支手機的摘要、它收到的卡片通知、何時送、`POST /v1/live`；封法在 `cm_remote::live`（`push-format.md`〈即時動態〉） |
 | `remote/{awake.rs, handlers.rs}` | 何時不讓電腦睡著；給 App 的 `remote.*` |
 | `remote/accounts/`（`daemon.rs`、`summary.rs`、`quota.rs`、`alerts.rs`、`stop.rs`、`fake.rs`）、`remote/api/accounts.rs`、`actor/quota.rs`、`push/quota_words.rs` | 帳號總覽：每個帳號的額度、狀態、工作、席位、代理；停止帳號；額度用完與恢復的判斷、記錄與推播（〈帳號總覽〉） |
@@ -206,6 +207,73 @@
   - **伺服器的回答**：404（舊伺服器）6 小時內不送；503 照 `retryAfter`（沒給時 1 小時）；429 照 `retryAfter`；409 `computer_id_taken` 10 分鐘內不送；其他只計數。日誌只記結果碼、手機數與位元組數，不記格、名稱、文字。
   - 不加遷移、不改 `remote_phones`、不改 `push.setPrefs`：即時動態的開關只在手機與伺服器之間，電腦對每支 iPhone 都送，伺服器丟掉沒開的。測試：`remote/live/`（暫停時鐘）、`tests/remote_chats/live_activity.rs`（含外洩測試）、`tests/remote_crew/live_activity.rs`。
 
+## 桌面的通知小窗
+
+App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/desktop.md`〈通知小窗〉）要顯示什麼、什麼時候收回，由 daemon 決定，規則和手機的通知同一套。手機遙控沒開、沒有配對的手機時照樣能用。它只給這台電腦前的人：手機、插件與授權會話都叫不到 `deskNotice.*`，也收不到它的事件。型別在 `crates/cm-proto/src/desk_notices.rs`，實作在 `crates/cm-daemon/src/desk_notices/`。
+
+| 方法與事件 | 作用 |
+|---|---|
+| `deskNotice.list`、事件 `deskNotice.changed` | 現在該顯示的清單（`DeskNotices`）。每次都是完整的一份，不送差異，所以重新連線、漏了事件都不必補。`epoch` 是 daemon 的這一次執行，換了就丟掉以前的；同一個 `epoch` 裡 `revision` 大的比較新，不管哪一份先到 |
+| `deskNotice.dismiss {ids, isSeen?}` | 卡片離開小窗。還要處理的事只是從小窗收起來，App 裡和 Dock 上的數字照舊。`isSeen` 表示讀過了：做完的對話同時算看過（同 `chat.seen`） |
+| `deskNotice.setQuiet {until?}` | 免打擾：`hour` 是一小時，`morning` 是到這台電腦時鐘的下一個早上 8 點；不帶 `until` 就是現在結束 |
+| `deskNotice.setSight {window, chats?, project?, goal?}` | App 的視窗在前面時正顯示什麼，變了就送；到了後面只送 `window`。連線一斷就忘掉 |
+| `prefs.update {notices}` | 總開關、五類各一個開關、「在通知裡顯示內容」、提示音。`quietUntil` 只有 `deskNotice.setQuiet` 能改 |
+
+**沒有回答用的方法。** 卡片的 `answer` 說答案送去哪裡，小窗用 App 的頁面本來就用的方法送（`chat.command`、`crew.answer`、`crew.approve` 等），所以把關、紀錄、「誰先回答算誰的」都和在頁面上回答一樣。
+
+### 什麼事有卡片
+
+| 類別（`group`） | 什麼事 | 何時出現 | 何時收回 |
+|---|---|---|---|
+| `needsYou` | 對話等著核准、回答、看計畫、開子對話，或停在終端機裡；協作的收件匣（駕駛員的提問、成員轉給使用者的問題與指令、陣容、合併前的同意……）、駕駛員與成員停在終端機裡；收件匣沒有、但輪到使用者的任務（例如交給合併佇列以後，沒有指令能查狀態，或佇列合了這裡接不進來），只能打開 | 滿 5 秒仍然需要 | 在 App、手機、小窗任何一處處理了，或不再需要 |
+| `finished` | 對話的一輪做完、駕駛員回覆了、目標做完，而且沒有人看過 | 2 秒後還沒有人看過，目標那時也真的沒有事在做 | 被看過，或又開始做事；小窗顯示 8 秒後收走 |
+| `failed` | 一輪出錯、帳號要重新登入、協作成員不能工作 | 一輪出錯是 2 秒後還沒有人看過，其他是滿 5 秒仍然如此 | 被看過，或已經好了 |
+| `computer` | 帳號的額度用完與恢復、協作的額度快用完、這台電腦開著的檔案太多 | 立刻，只說一次 | 小窗顯示 8 秒後收走；沒有小窗在顯示時 10 分鐘後作廢 |
+| `plugin` | 插件的 `notify.send` | 立刻，只說一次 | 同上；登出或換成另一個會員登入時全部收掉 |
+
+- **判斷和手機共用。** 對話需要什麼、做完或出錯，用 `push/policy.rs` 的 `Policy` 與 `needs`；5 秒是同一個 `NEEDS_YOU_AFTER`；寫檔案的工具是同一份 `writes_files`；額度的字是同一份 `quota_words`。小窗有自己的一份狀態，手機的推播照舊由 `actor/` 送，兩邊互不影響。
+- **協作自己的對話不另外出卡片。** 駕駛員與成員的對話不在對話清單裡，它們要的東西從協作的收件匣來，一件事只有一張卡。
+- **成員不能工作時，等它的任務合成一張卡片**：只出等最久的那個任務的，不管有幾個在等。daemon 啟動時它本來就不能工作的話，成員自己的那張不會出現，靠的就是這張。
+- **看得到就不彈。** 視窗在前面而且正顯示那段對話、那個目標時沒有卡片；離開之後還需要的，再等 5 秒才出現。做完、額度這類只說一次的，看得到就算看過了。協作裡沒有選目標的頁面（「陣容」「新目標」）只看得到不屬於任何目標的事，各個目標的照樣出卡片。
+- **剛問完就處理掉的不出現**：5 秒內在任何地方回答、取消，都沒有卡片。
+- **討論板的一串又問了一題，就是另一張卡片**：編號帶著那一則問題，之前那張收回（`over`）。打到一半的字、正在倒數的答案、「稍後」都只屬於原來那一題。
+- **離開的原因**：`left` 列出最近一分鐘離開的卡片與原因（`answered` 有人回答了、`seen` 在別處看過、`over` 不再需要、`putAway` 收起來、關掉那一類，或是免打擾、登出），讓正在卡片上打字的人知道發生了什麼。協作的項目分不清是回答還是作廢時算 `over`。
+- **「稍後」記得住**：收起來的事存在資料庫（`crew_meta` 的 `notices_put_away`，最多 500 件、30 天），daemon 更新或重新啟動後不會再彈；事情結束就忘掉。駕駛員的提問到了該提醒的時刻、成員在終端機裡等更久了，`reminder` 會變，收起來的那張再出現一次。
+- **免打擾**時清單是空的：只說一次的事不留到之後，還需要使用者的在結束後出現。時鐘以牆上的為準，電腦睡著時也算。總開關或某一類關掉時也一樣，只是沒有結束的時間。
+- **沒有人登入 Claude Manager 時照免打擾處理**：登出、登入被撤銷或停用、停在登入畫面時清單是空的，登入後還在等的自己出現。協作的事和誰登入無關，一直留在資料庫裡，所以在清單這裡擋。沒有伺服器的版本不必登入，不受影響。和免打擾不同的是，寫到一半的那張也要收走，免得問題的內容留給之後坐到電腦前的人看：清單帶 `isSignedOut`，介面收到就清掉所有卡片。登出和登入時即使清單本來就是空的，也送新的一份。
+- **很多件同時來**：最多給 60 張，其他的在 `more` 裡數；需要使用者的排前面，各自由舊到新。一次畫幾張、其餘怎麼收由介面決定，`brief`（誰、什麼事，照 App 的語言寫好也裁好）與 `at` 就是收成一行時用的。
+
+### 卡片上的字與「允許」
+
+- Claude、成員、插件寫的都不可信：先清理成純文字（`cm_model::plain_text`：去掉控制字元、改變書寫方向與看不見的字元），再裁到上限（一般 2,000 字，超過的帶 `isCut`）。介面只能當文字畫，不能當 Markdown 或連結。是誰在問只看 `source`，那是 daemon 填的，內容裡寫什麼都改不了它。
+- 選項的 `label` 一定是原文，因為回答要用它指認；原文裡有會被清理掉的字元時，那張卡不能在小窗回答（`openFor: hiddenCharacters`）。
+- 合併的卡片帶 `into`：會合到哪個分支（目標的 `landing.into`），讓同意的人看得到；不知道就不送。
+- `canAllow` 才能放［允許］（或［批准］、［同意］），規則照手機的通知（`push/allow.rs`）從嚴，不行時 `openFor` 說原因：
+
+| `openFor` | 什麼時候 |
+|---|---|
+| `tooLong` | 卡片放不下整段：超過 10 行、每行 40 個半形字寬（小窗的指令區），或 daemon 自己手上就不是全文。提問是題目、選項名或選項的說明太長，卡片上只有開頭 |
+| `hiddenCharacters` | 有看不見、或讓字換方向的字元，或清理時拿掉了什麼（例如疊在一個字上太多的附加符號）：看到的和會執行的不一樣 |
+| `writesFiles` | 會寫檔案的工具（`Write`、`Edit`、`NotebookEdit` 等） |
+| `fullAccess` | 這段對話的模式不問就執行指令（自動或完整訪問） |
+| `appOnly` | 要在看得到全部的地方決定：陣容、資料夾、規則、登入、終端機裡的選單、會跑腳本的指令，或不知道對話現在的模式 |
+| `contentHidden` | 「在通知裡顯示內容」關著 |
+
+- 計畫的［批准］接著用計畫給的模式裡問得最多的那一個（`then`），不會從小窗打開不問就執行的模式。
+- 「在通知裡顯示內容」關掉時，`body` 是 `hidden`，`source` 只留帳號、成員或插件的名稱，也沒有 `answer`：卡片只說「某帳號需要你」。
+- 日誌只記錯誤碼，不記標題、內容與指令。
+
+### 檔案
+
+| 檔案（`desk_notices/`） | 責任 |
+|---|---|
+| `mod.rs`、`handlers.rs` | `NoticeWindow`：一把鎖裡的狀態，變了就在鎖裡送事件，清單的順序因此不會亂；`deskNotice.*` |
+| `stack.rs`、`card.rs`、`sight.rs`、`kept.rs`、`quiet.rs` | 純狀態：哪些卡片還在、誰說的、現在該顯示哪些；視窗正顯示什麼；收起來的；免打擾到幾點 |
+| `chats.rs`、`crew.rs`、`ends.rs`、`news.rs`、`allow.rs`、`text.rs`、`words.rs` | 一段對話、一件協作的事、一個消息怎麼變成卡片；［允許］；裁字；收成一行的字 |
+| `follow/` | 跟著聊天服務、協作、帳號、額度與事件，把上面的卡片放進去；落後時整份重讀 |
+
+測試：各檔旁的 `*_tests.rs`、`follow/*_tests.rs`（暫停的時鐘：出現、5 秒內處理掉、收回、免打擾、關掉某一類、重新連線、同時很多件），整個 daemon 的在 `tests/chat_runner/notices_served.rs`。
+
 ## 設定 › 手機與選單列
 
 新分類 `phone`（「SSH 連線」之後），`apps/desktop/src/features/phoneRemote/`。用語表新增：手機遙控｜Phone remote｜`remote`；配對｜Pair｜`pairing`。
@@ -384,7 +452,7 @@
 - **資料夾**：保管的 host 的資料夾，否則紀錄說的資料夾（以那個帳號的共用規則換成這台電腦的路徑）。它必須仍是那個帳號可以開對話的（`chat.start` 對資料夾的同一個標準：在共用給這個帳號的資料夾裡、狀態正常，`require_shared`），否則回 `notFound{folder}`，不帶路徑。工作樹：照［繼續］的規則以 `--resume` 回到它的工作樹；紀錄說的工作樹資料夾已經不在時，退回它所屬的儲存庫。
 - **模式與模型**：上次所知的模式與模型（執行者最後的狀態，或 `conversation.json` 新的 `last`，沒有時是它開始時的選擇）。用共用協定的 `resume_mode`（手機核心也有同一份）決定：這支手機用得了那個模式（`check_start_mode`）就用它，`bypass` 另外要手機送 `confirmDangerous: true`；用不了、或上次的模式不知道，一律明確以 `default`（手動核准）開。回答的 `mode` 是實際用的，`previousMode` 是上次的（兩者不同時才有）。所以 `auto`、`bypass` 的對話不會因為沒有完整訪問權限的手機接續而照舊不經詢問執行指令。
 - **能力與頻率**：方法本身要「看＋送訊息」（dispatcher），執行前以當下的開關再查一次；模式由上面那條決定，不會因為手機開關不夠而被拒，只會退回 `default`。和 `chat.start` 共用每分鐘 10 次。帳號沒在跑時順帶啟動（和送訊息一樣）。0.1.56 以前，新版對話引擎沒開或被伺服器暫停時回 `unsupported{engineOff|enginePaused}`（和 `chatStartBlocked` 同一個字）；0.1.56 起沒有這種拒絕。
-- **一段對話一個 `claude`**：整個接續在 `chat.start` 持有的那把鎖下做（`claims.rs`）。daemon 的執行者已經在跑它（不論哪個帳號）：不另起，回答就是那段 live 的對話（`isJoined: true`），訊息照一般 `chat.command` 的 `send` 送進去（照當下的模式檢查）。兩支手機同時按：只有第一個起 `claude`，第二個成為上面那種加入。App 舊引擎的分頁開著它（或 Linux 裡別的 Claude Code、Claude Manager 自己的審查）：`busy{inUse}`。帳號的 Claude Desktop 開著它，或正要接過去時也是（2026-12-22，`docs/claude-desktop.md`〈在桌面版繼續〉）：Claude Desktop 在執行的帳號都問一次它的 Linux，從紀錄讀出的快照因此先說 `cannotSend: inUse`。
+- **一段對話一個 `claude`**：整個接續在 `chat.start` 持有的那把鎖下做（`claims.rs`）。daemon 的執行者已經在跑它（不論哪個帳號）：不另起，回答就是那段 live 的對話（`isJoined: true`），訊息照一般 `chat.command` 的 `send` 送進去（照當下的模式檢查）。兩支手機同時按：只有第一個起 `claude`，第二個成為上面那種加入。App 舊引擎的分頁開著它（或 Linux 裡別的 Claude Code、Claude Manager 自己的審查）：`busy{inUse}`。帳號的 Claude Desktop 開著它，或正要接過去時也是（2026-12-22，`docs/claude-desktop.md`〈在桌面版繼續〉）：Claude Desktop 在執行、而且看得到這段對話的帳號，各問一次它的 Linux（同時問；1.5 秒沒答的算使用中，看不到這段的帳號不問，慢了也不影響），從紀錄讀出的快照因此先說 `cannotSend: inUse`。
 - **同一個請求重送**（同一支手機、同一段對話、同一個 `key`，一小時內，2026-11-22 起）：回第一次的完整回答（`mode`、`previousMode`、`isJoined`、`sent`／`unsent` 都一樣），什麼都不再做、也不再記稽核；所以第一次的回答在路上丟了，手機重送仍知道模式被換成手動核准。記在 daemon 的記憶體（`remote/api/kept.rs`，跨手機的連線，daemon 重新啟動就忘），最多 1,024 個；第一次還在做時重送的等它做完拿同一份。工作在自己的任務裡做，手機斷線不會中途取消，回答照樣留給重送。回錯誤（什麼都沒做）的不記，重送再做一次。2026-11-22 前重送回的是「本來就在跑」加送訊息的結果，沒有第一次的 `mode`、`previousMode`（〈不合的地方〉11）。
 - **訊息**：只有在對話收下訊息後才算送出：`sent` 是 `queued{position}`（等 `claude` 準備好）或 `done`。對話接起來了但沒收下時（例如佇列滿），回答照樣成功、`chat` 照給，但沒有 `sent`、改帶 `unsent`（錯誤代碼），手機保留草稿。
 - **無縫**：回答的 `chat` 是之後要開的 live 對話（帳號可能和手機問的不同）；手機用舊的識別再 `chat.open`、`chat.command` 時一樣會被帶到這段（`ChatService::resolve`）。`chat.list` 裡它從 `recent` 移到 `live`，仍然只列一次。

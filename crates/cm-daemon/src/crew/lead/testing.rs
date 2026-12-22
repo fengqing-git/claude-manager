@@ -17,7 +17,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
-use super::{Leads, MENU, NOTE, READY, Timing, goal_not_found, lock};
+use super::{Leads, MENU, MOUNT, NOTE, READY, RECORDS, Timing, goal_not_found, lock};
 use crate::crew::lead_port::{
     CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate, LeadUsage,
 };
@@ -531,6 +531,8 @@ pub async fn start_crew_leads(
         idle,
         tick,
         ready: READY,
+        records: RECORDS,
+        mount: MOUNT,
         menu: MENU,
         between_boots: Duration::ZERO,
         note: NOTE,
@@ -551,6 +553,15 @@ impl CrewLeads {
     pub fn time_menus(&self, menu: Duration) {
         self.set_timing(Timing {
             menu,
+            ..self.0.timing()
+        });
+    }
+
+    /// A start waits this long for conversations not in place yet.
+    pub fn time_records(&self, records: Duration) {
+        self.set_timing(Timing {
+            records,
+            mount: records,
             ..self.0.timing()
         });
     }

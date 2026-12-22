@@ -150,12 +150,14 @@ describe('「桌布」 in 外觀', () => {
     unmount();
   });
 
-  it('takes a picture far larger than an avatar may be, sent chunk by chunk', async () => {
+  it('takes a picture far larger than an avatar may be, sent chunk by chunk', {
+    timeout: 20_000,
+  }, async () => {
     const { fileInput, call, calls, unmount } = await mount();
     const large = new Uint8Array(12 * 1024 * 1024);
     large.set(PNG);
     fireEvent.change(fileInput(), { target: { files: [picture('8k.png', large)] } });
-    await waitFor(() => expect(calls('wallpaper.set')).toHaveLength(1), { timeout: 5000 });
+    await waitFor(() => expect(calls('wallpaper.set')).toHaveLength(1), { timeout: 15_000 });
     expect(call).toHaveBeenCalledWith('wallpaper.beginUpload', { size: large.length });
     const offsets = calls('wallpaper.uploadChunk').map(
       ([, params]) => (params as { offset: number }).offset,

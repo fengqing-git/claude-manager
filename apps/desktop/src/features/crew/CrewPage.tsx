@@ -209,7 +209,7 @@ export function CrewPage() {
         project={project.id}
         isShown={search.tab === 'lineup'}
         onShow={() => {
-          requestList();
+          requestList(project.id);
           go({ tab: 'chat', task: undefined });
         }}
       />

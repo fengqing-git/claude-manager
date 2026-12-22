@@ -7,8 +7,12 @@
 //! ```
 //!
 //! Version 2 is version 1 with proxies that are not SOCKS5 (`protocol`, `detail` and the
-//! Xray node as `core`). Backups without such a proxy stay version 1, which older Apps
-//! read; they refuse version 2 rather than run its proxies as SOCKS5.
+//! Xray node as `core`). Version 3 is version 2 with SOCKS5 servers behind a front node, which
+//! have a `detail` and a `core` too. Version 4 is version 3 with proxies that go through another
+//! one of the backup first (`front`, its id). A backup is the first version that can hold its
+//! proxies, so older Apps read all they can run; they refuse a newer one rather than dial its
+//! proxies the wrong way. A SOCKS5 server with a `detail` but no `core` comes from an older App
+//! that did not know its front node: it is restored like that, and refused when it is used.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -30,8 +34,14 @@ use super::error::{BackupError, Damage};
 
 pub(super) const FORMAT: &str = "cm-backup";
 /// The newest version this App reads and writes.
-pub(super) const VERSION: u32 = 2;
-/// What backups without a proxy that is not SOCKS5 are, so older Apps still read them.
+pub(super) const VERSION: u32 = FRONT_PROXY_VERSION;
+/// The first version with proxies that go through another one first.
+const FRONT_PROXY_VERSION: u32 = 4;
+/// The first version with SOCKS5 servers behind a front node.
+const FRONT_NODE_VERSION: u32 = 3;
+/// The first version with proxies that are not SOCKS5.
+const NODE_VERSION: u32 = 2;
+/// Holds only SOCKS5 servers that the network gateway dials itself.
 const SOCKS_VERSION: u32 = 1;
 /// Preferences that describe this Mac rather than the user's choices; never backed up. The
 /// wallpaper's picture stays on this computer, and so does how it is shown.
@@ -84,6 +94,10 @@ pub(super) struct BackupInstance {
     pub(super) hardware: Option<HardwareProfile>,
     #[serde(default)]
     pub(super) proxy_location_override: Option<cm_model::ProxyLocationOverride>,
+    /// Whether the time zone and the language follow the proxy, as the person said; left out when
+    /// nobody did, so older backups read like that. What the proxy confirmed is never backed up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) follow_proxy_region: Option<bool>,
     pub(super) share_sessions: bool,
     #[serde(default)]
     pub(super) sync_host_sessions: bool,
@@ -126,11 +140,29 @@ pub(super) struct BackupProxy {
     pub(super) protocol: ProxyProtocol,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) detail: Option<String>,
-    /// The Xray node of a proxy that is not SOCKS5, from the Keychain (version 2).
+    /// The Xray node of a proxy that is not SOCKS5 (version 2) or of a SOCKS5 server behind a
+    /// front node (version 3), from the Keychain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) core: Option<BackupCore>,
+    /// The proxy of this backup that connections go through first (version 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) front: Option<ProxyId>,
     pub(super) created_at: Timestamp,
     pub(super) updated_at: Timestamp,
+}
+
+impl BackupProxy {
+    /// The first version that can hold this proxy.
+    pub(super) fn needed_version(&self) -> u32 {
+        if self.front.is_some() {
+            return FRONT_PROXY_VERSION;
+        }
+        match (self.protocol.is_native(), self.core.is_some()) {
+            (true, false) => SOCKS_VERSION,
+            (false, _) => NODE_VERSION,
+            (true, true) => FRONT_NODE_VERSION,
+        }
+    }
 }
 
 fn is_auto_engine(engine: &cm_model::ClaudeEngineSetting) -> bool {
@@ -159,6 +191,14 @@ impl BackupCore {
     pub(super) fn spec(&self) -> Result<CoreSpec, BackupError> {
         CoreSpec::from_json(&self.0)
             .map_err(|_| BackupError::invalid("a proxy server's settings are invalid"))
+    }
+
+    /// Whether this is a node of `protocol`. One of SOCKS5 always describes itself, since
+    /// without a description it would pass for a server that is dialed directly.
+    pub(super) fn is_node_of(&self, protocol: ProxyProtocol) -> Result<bool, BackupError> {
+        let spec = self.spec()?;
+        let summary = spec.summary();
+        Ok(summary.protocol == protocol && (!protocol.is_native() || summary.detail.is_some()))
     }
 }
 
@@ -227,7 +267,7 @@ struct Header {
 
 impl Payload {
     /// A backup of `settings`, with the credentials of the proxies that have them and the
-    /// nodes of those that are not SOCKS5.
+    /// nodes of those that run in Xray.
     pub(super) fn new(
         settings: Settings,
         mut credentials: BTreeMap<ProxyId, ProxyCredentials>,
@@ -240,37 +280,34 @@ impl Payload {
             return Err(BackupError::invalid("the preferences are not an object"));
         };
         preferences.retain(|key, _| !MACHINE_PREFERENCES.contains(&key.as_str()));
-        let version = if settings
+        let proxies: Vec<BackupProxy> = settings
             .proxies
-            .iter()
-            .all(|proxy| proxy.protocol.is_native())
-        {
-            SOCKS_VERSION
-        } else {
-            VERSION
-        };
+            .into_iter()
+            .map(|proxy| BackupProxy {
+                credentials: credentials.remove(&proxy.id),
+                core: cores.remove(&proxy.id).map(|spec| BackupCore::new(&spec)),
+                id: proxy.id,
+                name: proxy.name,
+                host: proxy.host,
+                port: proxy.port,
+                protocol: proxy.protocol,
+                detail: proxy.detail,
+                front: proxy.front_id,
+                created_at: proxy.created_at,
+                updated_at: proxy.updated_at,
+            })
+            .collect();
         Ok(Self {
             format: FORMAT.to_owned(),
-            version,
+            version: proxies
+                .iter()
+                .map(BackupProxy::needed_version)
+                .max()
+                .unwrap_or(SOCKS_VERSION),
             created_at,
             app_version: cm_proto::VERSION.to_owned(),
             instances: settings.instances.into_iter().map(Into::into).collect(),
-            proxies: settings
-                .proxies
-                .into_iter()
-                .map(|proxy| BackupProxy {
-                    credentials: credentials.remove(&proxy.id),
-                    core: cores.remove(&proxy.id).map(|spec| BackupCore::new(&spec)),
-                    id: proxy.id,
-                    name: proxy.name,
-                    host: proxy.host,
-                    port: proxy.port,
-                    protocol: proxy.protocol,
-                    detail: proxy.detail,
-                    created_at: proxy.created_at,
-                    updated_at: proxy.updated_at,
-                })
-                .collect(),
+            proxies,
             folders: settings
                 .folders
                 .into_iter()
@@ -350,6 +387,7 @@ impl From<Instance> for BackupInstance {
             resources: instance.resources,
             hardware: Some(instance.hardware),
             proxy_location_override: instance.proxy_location_override,
+            follow_proxy_region: instance.follow_proxy_region,
             share_sessions: instance.share_sessions,
             sync_host_sessions: instance.sync_host_sessions,
             claude_options: instance.claude_options,
@@ -398,6 +436,10 @@ fn count(len: usize) -> u32 {
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod protocol_tests;
+
+#[cfg(test)]
+#[path = "region_tests.rs"]
+mod region_tests;
 
 #[cfg(test)]
 mod tests {
@@ -578,10 +620,10 @@ mod tests {
     #[test]
     fn other_formats_and_newer_versions_are_unsupported() {
         let mut json = json_of(&payload());
-        json["version"] = json!(3);
+        json["version"] = json!(5);
         assert!(matches!(
             decode_value(&json),
-            Err(BackupError::Unsupported { version: 3, .. })
+            Err(BackupError::Unsupported { version: 5, .. })
         ));
         json["version"] = json!(1);
         json["format"] = json!("something-else");

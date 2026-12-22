@@ -3,12 +3,12 @@
 
 use std::num::NonZeroU16;
 
-use cm_model::Host;
+use cm_model::{Host, ProxyCredentials};
 use serde_json::{Value, json};
 
-use crate::LinkError;
 use crate::fragment::Object;
 use crate::uri::{parse_host, parse_port, split_authority};
+use crate::{ENTRY_TAG, LinkError};
 
 pub(crate) fn protocol(outbound: &Object) -> &str {
     outbound
@@ -48,6 +48,23 @@ pub(crate) fn account(outbound: &Object) -> Option<&Object> {
     match server.get("users").and_then(Value::as_array) {
         Some(users) if !is_flat => users.first()?.as_object(),
         _ => Some(server),
+    }
+}
+
+/// The `user` and `pass` of a SOCKS account, if it has them: both or neither.
+pub(crate) fn credentials(account: &Object) -> Result<Option<ProxyCredentials>, LinkError> {
+    let text = |key: &str| account.get(key).and_then(Value::as_str);
+    match (text("user"), text("pass")) {
+        (None, None) => Ok(None),
+        (Some(username), Some(password)) => {
+            let credentials = ProxyCredentials {
+                username: username.to_owned(),
+                password: password.to_owned().into(),
+            };
+            credentials.validate().map_err(|_| LinkError::Credentials)?;
+            Ok(Some(credentials))
+        }
+        _ => Err(LinkError::Credentials),
     }
 }
 
@@ -104,16 +121,52 @@ pub(crate) fn next_hop(outbound: &Object) -> Result<Option<&str>, LinkError> {
     }
 }
 
-/// Points the outbound's `dialerProxy` at `tag`.
+/// Points the outbound's `dialerProxy` at `tag`, for XHTTP's own download connection too:
+/// without `penetrate` Xray opens that one straight from this computer.
 pub(crate) fn set_next_hop(outbound: &mut Object, tag: &str) {
     let stream = outbound
         .entry("streamSettings")
         .or_insert_with(|| json!({}));
     if let Value::Object(stream) = stream {
+        let has_download = downloads(stream).next().is_some();
         let sockopt = stream.entry("sockopt").or_insert_with(|| json!({}));
         if let Value::Object(sockopt) = sockopt {
             sockopt.insert("dialerProxy".into(), json!(tag));
+            if has_download {
+                sockopt.insert("penetrate".into(), json!(true));
+            }
         }
+    }
+}
+
+/// The stream settings of XHTTP's own download connection, wherever Xray may take them from.
+pub(crate) fn downloads(stream: &Object) -> impl Iterator<Item = &Object> {
+    ["xhttpSettings", "splithttpSettings"]
+        .into_iter()
+        .filter_map(move |key| stream.get(key))
+        .flat_map(|settings| {
+            ["/downloadSettings", "/extra/downloadSettings"].map(|path| settings.pointer(path))
+        })
+        .flatten()
+        .filter_map(Value::as_object)
+}
+
+/// Tags the outbounds `proxy`, `proxy-1`, `proxy-2`, … in the order they are in, and sends each
+/// through the next.
+pub(crate) fn set_hops(outbounds: &mut [Object]) {
+    let last = outbounds.len().saturating_sub(1);
+    for (position, outbound) in outbounds.iter_mut().enumerate() {
+        outbound.insert("tag".into(), json!(hop_tag(position)));
+        if position < last {
+            set_next_hop(outbound, &hop_tag(position + 1));
+        }
+    }
+}
+
+fn hop_tag(position: usize) -> String {
+    match position {
+        0 => ENTRY_TAG.to_owned(),
+        hop => format!("{ENTRY_TAG}-{hop}"),
     }
 }
 

@@ -20,7 +20,7 @@ pub(crate) struct PendingPages {
     pages: Mutex<HashMap<InstanceId, Page>>,
 }
 
-/// The request that opens it again: `browser.open` or `engine.openPage`, as it came.
+/// The request that opens it again, as it came (`pages::page_method`).
 struct Page {
     method: &'static str,
     params: Value,

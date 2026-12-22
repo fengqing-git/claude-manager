@@ -20,5 +20,8 @@ Options:
       --link <LINK>
           Share link, such as vless://… or ss://…, or Xray outbound JSON. With - it is read from stdin or asked for without showing it, so it stays out of shell history
 
+      --front <PROXY>
+          Proxy server to go through first (name or id)
+
   -h, --help
           Print help

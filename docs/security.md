@@ -4,7 +4,7 @@
 
 ## 帳號環境搬移與對話保留
 
-Mac 與 Windows x64 的帳號副本都使用 schema 3（代理不是 SOCKS5 時用 schema 4，舊版 App 會明確拒絕，不會誤當成 SOCKS5；見 `docs/proxies.md`），舊版的 schema 1、2 封存仍可匯入：保留 Linux 環境與帳號設定，但不攜帶 Manager 管理的 Linux Claude Code 對話。共用對話與本機同步開關保留，匯入後只套用到目標電腦可提供的對話；來源電腦的歷史與同步暫存區不會被刪除或封存。
+Mac 與 Windows x64 的帳號副本都使用 schema 3（代理不是 SOCKS5 時用 schema 4，SOCKS5 經前置節點時用 schema 5，舊版 App 會明確拒絕，不會誤當成 SOCKS5 直連；代理先經過別的代理時，寫進去的是接好的整條路線，所以那些代理的位址與密碼也在副本裡，匯出畫面會寫明；見 `docs/proxies.md`），舊版的 schema 1、2 封存仍可匯入：保留 Linux 環境與帳號設定，但不攜帶 Manager 管理的 Linux Claude Code 對話。共用對話與本機同步開關保留，匯入後只套用到目標電腦可提供的對話；來源電腦的歷史與同步暫存區不會被刪除或封存。
 
 每次匯入產生新的 CM 帳號 UUID，另外占一個會員帳號名額，避免副本的改名或刪除影響來源的雲端登錄。Windows 的 Linux 管理程式每次開機都向主機出示帳號 UUID，所以匯入時把 seed `user-data` 裡的來源 UUID 換成新 UUID；`meta-data` 的 instance-id 不變，cloud-init 不會重新佈建 Linux，seed 不屬於來源帳號時拒絕匯入。匯入交易拒絕覆寫任何既有 UUID。共用資料夾內容不隨副本授權。
 
@@ -24,7 +24,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
 
 ## 要保護的東西
 
-1. **網路出口**：每個帳號的 VM，只能經由該帳號指定的代理連外（SOCKS5 由閘道直連，其他協定經這台電腦上的 Xray-core，見〈2026-11-16 代理協定與 Xray-core〉）；不得有任何直連、DNS 外洩或 IPv6 外洩。例外是使用者決定的 MCP 橋接：主機設定裡位於主機或區網的 MCP 伺服器，由主機代為連線（只有那些 host:port）；以及使用者逐帳號開啟的區網存取：私有位址由主機直接連線，公網仍只經代理。內建 `host` 伺服器在這台電腦上執行的指令也是例外：它們走這台電腦自己的網路，不經帳號的代理（見下方〈2026-10-30 內建的 `host` 伺服器〉）。
+1. **網路出口**：每個帳號的 VM，只能經由該帳號指定的代理連外（單獨的 SOCKS5 由閘道直連，其他協定、經前置節點的 SOCKS5 與先經過別的代理的，經這台電腦上的 Xray-core，見〈2026-11-16 代理協定與 Xray-core〉）；不得有任何直連、DNS 外洩或 IPv6 外洩。例外是使用者決定的 MCP 橋接：主機設定裡位於主機或區網的 MCP 伺服器，由主機代為連線（只有那些 host:port）；以及使用者逐帳號開啟的區網存取：私有位址由主機直接連線，公網仍只經代理。內建 `host` 伺服器在這台電腦上執行的指令也是例外：它們走這台電腦自己的網路，不經帳號的代理（見下方〈2026-10-30 內建的 `host` 伺服器〉）。
 2. **帳號隔離**：一個帳號的 VM，不能讀取或影響另一個帳號的登入狀態與資料。例外是使用者決定的協作：駕駛員能指揮使用者放進專案的帳號與 agent 做事並讀到結果（見下方〈2026-12-02 協作（crew）〉）。
 3. **主機（Mac）**：VM 只能接觸使用者明確共用的資料夾；不能在 Mac 上執行程式，也不能讀取 Mac 上的機密。例外有兩個，都是使用者決定的：MCP 橋接（見下方〈主機的 MCP 伺服器〉），VM 可以要求主機執行使用者在主機上設定的 MCP 伺服器，但不能選擇執行什麼；以及內建的 `host` 伺服器（見下方〈2026-10-30 內建的 `host` 伺服器〉），2026-11-19 起每個帳號都能以這台電腦使用者的身分執行任何程式。
 4. **機密**：代理帳密、代理節點的設定（UUID、密碼、金鑰）、SSH 伺服器的密碼和私鑰與語音輸入的 API 金鑰只存在 Keychain 與記憶體；SSH 金鑰不得出現在 log 或錯誤訊息。
@@ -73,7 +73,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
 ## 已接受的殘留風險
 
 - **安裝來源只靠 HTTPS**：Claude Code 官方安裝程式（`curl | bash`），以及 Debian 映像的 `SHA512SUMS`，目前都沒有額外的簽章驗證。
-- **SOCKS5 本身沒有加密**：Mac 和代理之間的網路看得到代理帳密、目的 IP 與 SNI。其他協定的加密與偽裝程度依協定與使用者的節點設定而定（例如 HTTP 代理同樣是明文，`insecure` 的 TLS 不驗證節點）。
+- **SOCKS5 本身沒有加密**：Mac 和代理之間的網路看得到代理帳密、目的 IP 與 SNI；經前置節點時，看得到的是前置節點和代理之間的網路。其他協定的加密與偽裝程度依協定與使用者的節點設定而定（例如 HTTP 代理同樣是明文，`insecure` 的 TLS 不驗證節點）。
 - **Xray-core 是第三方程式**：它的漏洞會影響經它連線的代理。緩解：版本與雜湊釘死、可重現建置、只開 127.0.0.1 上帶隨機帳密的 inbound、沒有其他出口與服務；升級照 [proxies.md](proxies.md) 的步驟審查。
 - **git 防護的範圍**（`docs/git-guard.md`）：
   - hook 會執行的工作樹檔案（husky、pre-commit、npm scripts、Makefile）和一般程式碼分不出來，不處理。
@@ -84,6 +84,8 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
   - 約 0.2 秒的反應時間內剛好執行的 git 仍可能讀到危險設定；網路卷宗可能收不到 FSEvents，只剩開始與停止時的全面掃描；防護啟動失敗時 daemon 照常執行，只記錯誤。
 - **共用家目錄這類大範圍的資料夾**（2026-11-16 使用者決定，見〈2026-10-14 審查結果〉#5）：可寫的共用讓 Linux 能改這台電腦會執行的檔案，例如 shell 啟動檔、`~/Library/LaunchAgents`、Windows `AppData` 裡的啟動資料夾；也讀得到其中的機密（`~/.ssh`、`~/.aws`），以及這台電腦 Claude Code 的設定與所有對話（`~/.claude`，不受對話同步的專案篩選）。git 防護只處理 git 設定與 hook。只有 Claude Manager 自己的資料夾仍對 Linux 隱藏。
 - **同一使用者把執行檔複製到 bundle 外再執行**，仍可使用開發用環境變數；能這樣做的人本來就能直接執行任意程式。
+- **Chrome 的 3D 畫面少一層保護**：為了讓網頁有 WebGL，帳號的 Chrome 帶 `--enable-unsafe-swiftshader`，負責畫畫面的那個程序（GPU process）因此沒有 seccomp 過濾；沒有「有 3D 又有這層保護」的開法，在同一台 Linux 上不帶任何參數開 Chrome 也沒有這層。Google 把這個開關叫 unsafe：惡意網頁若利用 SwiftShader 的漏洞，就能以帳號的 Linux 使用者身分執行程式，碰得到的是這個帳號的 Linux（包括已登入的 Claude 與 Chrome）和共用給它的資料夾，和 Linux 裡其他不可信的程式一樣，過不了 VM 的邊界。關住網頁的那一層（renderer 的沙箱）不變。只有 Chrome 帶，Claude Desktop 不帶。
+- **分享螢幕時看得到通知小窗**：小窗分不出螢幕有沒有鏡像到投影機、或正在會議裡分享，卡片照樣出現，看得到螢幕的人也讀得到問題、指令與回覆。緩解：先開「勿擾」，或在「設定 › 通知」關掉「在通知裡顯示內容」；螢幕鎖著、睡著、換到別的使用者，以及 Windows 上正在放全螢幕投影片時不出現。
 - **本機 SSH 連線**（開啟的帳號才有；細節見〈2026-11-09 本機 SSH 連線〉）：能執行 `ssh` 並讀到使用者檔案的本機程式，等於那台 Linux 的 root，讀得到裡面的 Claude 登入狀態；外部 `ssh` 的互動工作階段不經 App 的剪貼簿規則與登入連結攔截；呼叫端自己加上的命令列選項（例如 `-A`）蓋得過設定段。
 - **用編輯器開啟對話裡的檔案**（`open_in_editor`）：檢查與開啟之間，Linux 仍可能把路徑的某一段換成連結，讓編輯器開到共用資料夾以外的檔案（只顯示給使用者看，不執行，內容也不回到 Linux）。VS Code 開資料夾時，Linux 寫進 `.vscode/` 的設定與工作由 VS Code 的「工作區信任」把關，使用者信任過的資料夾照常生效；VS Code 1.145 開啟外部連結前會先詢問（`security.promptForLocalFileProtocolHandling`）。沒有 VS Code 時，macOS 的 TextEdit 會把 HTML、RTF 等以格式化文字顯示，是否會載入遠端資源尚未查證。
 - **Linux 寫入剪貼簿的時機**：使用者剛操作終端機後的 10 秒內，VM 裡的任何程式（不只 Claude Code）都能寫剪貼簿，可能換掉使用者接著要貼上的內容。頻率上限與 App 的「已拷貝到剪貼簿」提示降低影響；cm-cli 不顯示提示，以免干擾終端畫面。關閉偏好、或用戶端沒宣告 `clipboard` 時，寫入序列照舊交給終端機，由終端機自己的設定決定（例如 iTerm2、Ghostty 的剪貼簿權限）。
@@ -168,6 +170,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
 | `proxy.update`、`sshServer.update`、`sshServer.test` | 換了位址仍能沿用已存的密碼，等於把這台電腦鑰匙圈裡的密碼送到對方指定的地方，結束之後他仍然知道它。這比「能執行程式」多出一截：終端機裡的程式讀不到 App 的鑰匙圈。等「改了位址就不能沿用舊密碼、測試只准測已存的伺服器」的檢查做好，再一起放行 |
 | `voice.setKey`、`voice.models` | 同樣的道理：語音服務的金鑰會送到設定裡的網址 |
 | `prefs.update` 裡的 `voice` | 方法本身放行，但 `voice` 裡有語音服務的位址與經過的代理。改了它，再呼叫 `voice.test`、`voice.polish` 或 `voice.start`，這台電腦就把鑰匙圈裡的金鑰送過去；改過的位址還會留著，使用者之後說的話也送到那裡。所以名單也看參數，帶著 `voice` 就整個拒絕 |
+| `deskNotice.*`、`prefs.update` 裡的 `notices` | 通知小窗是給這台電腦前的人看的。對方不能替他收走通知，也不能關掉通知讓他不知道發生了什麼；事件 `deskNotice.changed` 也不送給對方 |
 | `ssh.enable`、`port.add`、`port.update`、`shortcuts.install` 等 | 留下的入口或痕跡在結束之後還在 |
 | `plugin.grantAnswer` | 對方不能替使用者允許下一次。除了名單，這個方法自己再查一次：只有這台電腦的 App 視窗能回答，`cm` 也不行 |
 
@@ -193,7 +196,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
 | 金鑰 | Keychain（Windows：認證管理員，拆筆）的 `voice:asr`、`voice:llm`。`voice.setKey` 只寫或刪，`voice.status` 只回布林值，沒有任何方法回傳金鑰。daemon 只在呼叫服務時讀，放進標記為敏感的 HTTP 標頭（火山引擎的 `X-Api-Key`、`Authorization: Bearer`、`x-api-key`），以 `SecretString` 保存。服務的錯誤訊息若回顯金鑰，先換成 `[redacted]` 才放進錯誤的 `detail` |
 | 不外流 | 金鑰不進 log、錯誤訊息、設定備份（`.cmbackup` 只帶偏好 `voice`，不讀這兩個 Keychain 項目）與回報；`system.reset` 刪除兩把金鑰。log 只記主機名、HTTP 狀態、服務錯誤碼、資源 ID 與火山引擎的 `X-Tt-Logid`，不記完整網址、轉寫內容或潤色結果 |
 | 網址 | 偏好與使用前各檢查一次：辨識只收 `wss://`，潤色只收 `https://`；明文 `ws://`、`http://` 只到 `localhost`、`127.0.0.1`、`[::1]`；不收帳密、查詢字串與 `#`。重新導向只跟同一個主機與連接埠、最多 3 次、不從 `https` 降到 `http` |
-| 連線 | reqwest 只信任內附的 Mozilla 根憑證；辨識的 WebSocket 也經 reqwest 升級（HTTP/1.1），和潤色走同一條路：直連、系統的代理設定，或使用者登記的代理（SOCKS5 直接連代理，其他協定經它的 Xray-core）。登記的代理不存在、是公司納管的隱藏代理或啟動失敗時拒絕，不改走直連 |
+| 連線 | reqwest 只信任內附的 Mozilla 根憑證；辨識的 WebSocket 也經 reqwest 升級（HTTP/1.1），和潤色走同一條路：直連、系統的代理設定，或使用者登記的代理（單獨的 SOCKS5 直接連代理，其他協定與經前置節點的 SOCKS5 經它的 Xray-core）。登記的代理不存在、是公司納管的隱藏代理或啟動失敗時拒絕，不改走直連 |
 | 服務回應有上限 | 辨識：每則訊息解壓後最多 4 MiB（防 gzip 炸彈）；升級失敗的回應最多讀 8 KiB。潤色：請求 1 MiB、整個串流 16 MiB、單一事件 1 MiB、結果 512 KiB、錯誤 16 KiB；第一個字之前 `llm.timeoutSecs`、之後 20 秒沒有新內容就結束 |
 | 提示詞注入 | 轉寫內容放在 user 訊息的 `<transcript>` 裡，內容裡的 `<transcript`、`</transcript` 會被跳脫，系統提示詞說明它是要改寫的資料，不回答、不執行。模型輸出只是文字：App 只把它填進游標處，不送出、不執行；思考區塊另外去掉 |
 | 模型清單 | `voice.models` 的位址來自表單（可能還沒存），同樣只收 `https`（`http` 只到這台電腦）、最多 2048 bytes，以存著的金鑰呼叫；回應 8 MiB、每頁 10 秒、最多 3 頁與 2,000 個模型；id 與名稱有長度上限、去掉控制字元 |
@@ -218,7 +221,21 @@ App 可以把一段對話交給帳號的 Claude Desktop 接著聊（`docs/claude
 | Linux 不可信 | 紀錄檔與登記都是 Linux 裡的程式能改寫的。偽造它們只會讓 App 說錯有沒有過去；哪些對話可以過去、由誰決定結束，都不看 Linux 說的 |
 | 誰能叫 | 這位使用者的 App 與 `cm.sock` 的用戶端，以及授權會話（和刪除對話相同）；插件與手機沒有這個方法 |
 
-殘留風險：桌面版打開以後，命令列裡自己打 `claude --resume` 仍能寫同一份紀錄（Claude Code 自己不擋）；App 的接續會先問。
+殘留風險：桌面版打開以後，命令列裡自己打 `claude --resume` 仍能寫同一份紀錄（Claude Code 自己不擋）；App 的接續會先問。桌面版自己的詢問框可以開得比 App 等的 40 秒久：App 說它沒有回應以後，使用者先在 App 接著聊、再回桌面版按同意，兩邊就會都開著。
+
+## 2026-12-22 時區與語言跟隨代理
+
+帳號的時區與語言由 daemon 依代理的出口決定（[proxies.md](proxies.md)〈時區與語言跟隨代理〉）。要守住的是：查的過程不洩漏這台電腦，也不讓 Linux 帶著錯的或這台電腦的時區上網。
+
+| 項目 | 做法 |
+|---|---|
+| 從哪裡出去 | 每一個查詢都從這台電腦的 daemon 經帳號的代理送出，名稱交給代理解析，沒有任何直連；代理不通就是查不到。只信任內建的 Mozilla 根憑證，不跟隨轉址，回應有大小上限 |
+| 送出什麼 | 問出口位址的三個服務（Cloudflare、ipify、Amazon）只看得到連線從出口來；問位置的兩個（`ipwho.is`、GeoJS）只收到出口位址。帳號、email、這台電腦的位址與時區都不送；User-Agent 只有專案名稱。查不到而要分辨代理通不通時，另外經代理連一次 `api.anthropic.com:443`，不送任何資料 |
+| 這台電腦的時區 | 從不交給 Linux，也不拿 UTC 頂替：還沒由現在的代理確認的帳號不啟動，查不到就回 `proxy_location_unknown` |
+| 公司的隱藏代理 | 照樣查。它的位址、出口位址與名稱都不進 log 與錯誤（錯誤裡是中性名稱 `managed-…`），出口位址也不送到介面 |
+| 答案不可信 | 位置服務能答錯，但只影響帳號的時區與語言：時區必須是時區資料庫裡的地名，國家代碼必須存在，語言只從內建的表選，不會有別的文字進到 Linux |
+
+殘留風險：這些服務看得到有人從這個出口查詢，執行中每 5 分鐘問一次出口位址；位置服務答錯時，時區會跟著錯，使用者可以修正出口位置或自己選時區。已經在跑的程式可能仍用舊的時區，直到重新啟動。
 
 ## 2026-12-02 桌面版登入的帳號
 
@@ -300,7 +317,8 @@ Linux 裡的 Claude Desktop（`docs/claude-desktop.md`）要能「用其他 App 
 | 規則 | 說明 |
 |---|---|
 | 只限共用資料夾 | Linux 只給 Linux 路徑；殼以 `cm_model::host_path` 換回這台電腦的路徑，`canonicalize`（解開所有連結）後必須仍在這個帳號的共用資料夾裡。共用資料夾由殼向 daemon 的 `folder.list` 問，不信 Linux 說的；沒有 daemon 時一律拒絕。不存在、不在裡面都拒絕，原因只是固定文字 |
-| 會執行的只顯示 | `.app`、`.command`、各種 shell 與腳本、`.pkg`、`.jar`、`.exe`／`.bat`／`.ps1`／`.lnk`／`.url` 等，以及設了執行權限的一般檔案，一律改成在 Finder／檔案總管顯示，不打開 |
+| 會執行的只顯示 | `.app`、`.command`、各種 shell 與腳本、`.pkg`、`.jar`、`.exe`／`.bat`／`.ps1` 等，會指到別處的捷徑（`.webloc`、`.url`、`.lnk` 等），以及設了執行權限的一般檔案，一律改成在 Finder／檔案總管顯示，不打開 |
+| 網頁只用帳號自己的 Chrome | 絕不用這台電腦的瀏覽器：`.html` 等網頁，以及問過系統、預設 App 是瀏覽器的檔案，都交給帳號 Linux 裡的 Chrome（Chrome 顯示不了的種類只顯示位置）。殼只把路徑交給 daemon（`browser.openFile`）；daemon 自己再查一次，解開連結後必須是帳號看得到的資料夾裡的一般檔案、不在 Claude Manager 自己的資料夾裡，並自己組出 `file://` 網址，誰送來的 `file:` 網址都不收。網址不帶主機名與 `..`；顯示程式在 Linux 裡又查一次，確定解開連結後仍在共用資料夾。打不開就在 Finder／檔案總管顯示 |
 | 使用者意圖 | 只在使用者 10 秒內在這個工作階段的視窗裡按過鍵或滑鼠、而且它的某個視窗在前景時才照做，否則丟掉（和開連結、寫剪貼簿同一個判斷） |
 | 限速 | 連續 3 次，之後每 20 秒 1 次 |
 | 不記內容 | 路徑不寫進 log，只記打開或顯示 |
@@ -308,7 +326,9 @@ Linux 裡的 Claude Desktop（`docs/claude-desktop.md`）要能「用其他 App 
 
 殘留風險：
 - **檢查與打開之間**，Linux 可把路徑的某一段換成連結，讓預設 App 打開共用資料夾以外的檔案（只給使用者看，內容不回到 Linux），和〈已接受的殘留風險〉的 `open_in_editor` 相同。
-- **預設 App 本身會執行的文件**：HTML 會在瀏覽器以 `file://` 執行腳本，Office 文件的巨集照 Office 自己的設定；這和使用者在 Finder 按兩下共用資料夾裡的檔案一樣。
+- **預設 App 本身會執行的文件**：Office 文件的巨集照 Office 自己的設定，和使用者在 Finder 按兩下共用資料夾裡的檔案一樣。網頁的腳本只在帳號 Linux 的 Chrome 裡執行。
+- **網頁檔讀得到自己的路徑**：從共用資料夾打開的網頁，裡面的腳本看得到自己的 `file://` 網址，路徑裡通常有這台電腦的使用者名稱；網頁自己又能連網，所以傳得出去（經帳號的代理，看不到真實 IP）。以前用這台電腦的瀏覽器開也看得到。只打開信得過的網頁檔。
+- **認得瀏覽器靠系統的登記**：預設 App 是沒有向系統登記成瀏覽器的程式時，網頁以外的檔案（例如 PDF）仍會由它打開；網頁看副檔名，不受影響。
 - **意圖只是時機**：使用者剛打字後的 10 秒內，Linux 裡的任何程式（包括被提示詞注入的 Claude）都能要求打開；範圍仍限於共用資料夾、會執行的只顯示、每分鐘幾次。
 
 **桌面版專用外掛的預先核准**（`runtime/real/desktop_features.rs`）
@@ -568,9 +588,10 @@ Claude 對話分頁的 `claude` 與橋接改由 daemon 保管：App 結束、頁
 | 做法 | 說明 |
 |---|---|
 | 唯一出口不變 | 閘道仍是 VM 唯一的出口；Xray-core 的設定只有一個 SOCKS 入站與使用者的節點（沒有路由規則，所有連線都走它），沒有 freedom、direct 或任何備援，Xray-core 停了就沒有網路 |
-| 名稱不在主機上解析 | 目的地名稱原樣交給節點；主機只解析節點自己的主機名稱。WireGuard 的名稱經隧道裡的 DNS 解析 |
+| 名稱不在主機上解析 | 目的地名稱原樣交給節點；主機只解析它直接連的那個節點的主機名稱。WireGuard 的名稱經隧道裡的 DNS 解析 |
+| 絕不繞過前置 | 代理先經過別的代理時，整條路線接成一個節點，只有最外面那一台由這台電腦連。任何一段讀不出來、繞圈或太長都回報錯誤、不連線，不會改成直接連出口。用 UDP 連的代理不准有前置，因為前置不一定帶得了 UDP。測試時出口的帳密也只經前置送出（[proxies.md](proxies.md)〈先經過哪個代理〉） |
 | 只給閘道用 | SOCKS 入站只聽 127.0.0.1、不開 UDP，埠號由 daemon 挑，帳密每次啟動隨機 24 bytes；沒帳密、帳密錯誤與 SOCKS4a 一律被拒 |
-| 機密 | 節點設定只在鑰匙圈 `proxy-core:<uuid>` 與記憶體，經 stdin 交給 Xray-core（`xray run -c stdin:`），不出現在命令列或檔案；環境變數清空（`XRAY_LOCATION_*` 等會改變它讀哪些檔案）；輸出只分類與計數，不原樣寫進 log（可能含伺服器、UUID、SNI、金鑰） |
+| 機密 | 節點設定只在鑰匙圈 `proxy-core:<uuid>` 與記憶體，接好的路線只在記憶體（匯出的帳號副本與公司代理的隱藏複本例外，兩者都加密保存），經 stdin 交給 Xray-core（`xray run -c stdin:`），不出現在命令列或檔案；環境變數清空（`XRAY_LOCATION_*` 等會改變它讀哪些檔案）；輸出只分類與計數，不原樣寫進 log（可能含伺服器、UUID、SNI、金鑰） |
 | 能力受限 | 不開 `api`、`stats`、`policy`、`observatory`、反向代理與 DNS 模組，不讀 geoip／geosite 檔；macOS 以 `spawn_child` 啟動、不給任何 entitlement；Windows 在 daemon 的 job object 裡，安裝清單的角色是 `data`，對 runtime service 沒有任何權限 |
 | 供應鏈 | 原始碼以 sha256 釘住，Go 模組以 go.sum 驗證，Go 1.27.3、`CGO_ENABLED=0`、上游的發布參數，建出的程式和 XTLS 發布的逐位元組相同；`release.sh` 確認 App 裡的就是鎖檔那一份 |
 
@@ -646,8 +667,8 @@ Claude 對話分頁的 `claude` 與橋接改由 daemon 保管：App 結束、頁
 | 防線 | 說明 |
 |---|---|
 | 只能用登記並放進專案的 agent | agent 只能由使用者在 App 登記、由使用者放進專案（IPC，VM 碰不到；駕駛員自己套用的陣容不能加入它）；每次開始、接續都重新檢查它還在 |
-| 程式與引數由使用者決定 | 登記時程式必須是存在、可執行的一般檔案的絕對路徑，不接受指令列；固定引數只有自訂 agent 有，是一般的字串陣列，從不經過 shell（Windows 的 `.cmd`／`.bat` 經 Command Prompt 時每個引數都以批次檔的規則加引號，`%`、`!`、`&` 不會被展開或執行）。daemon 加的旗標是固定的；駕駛員給的 `model`、`effort`、`tier` 必須是 agent 自己列出的。VM 只能提供任務文字（32 KiB 內）與標題 |
-| 目錄裡的 agent CLI（2026-11-16） | 引數全部來自 daemon 內建的目錄（`team/agents/catalog/entries.rs`），使用者只選程式路徑；VM 的任務文字只走 stdin，或在 Cursor CLI、Kimi Code 是最後一個引數（從不經過 shell，NUL 去掉）；Windows 上這兩個改寫進 daemon 自己的暫存檔，命令列只有固定旗標和檔名，執行結束就刪除。執行時另外設定的環境變數也寫死在目錄（`GOOSE_MODE=auto`、`DSH_PERMISSION_MODE=danger-full-access`），`PWD` 改成 worktree。信任邊界和其他 agent 相同：它們以各自「不詢問」的模式、以使用者的身分執行 |
+| 程式與引數由使用者決定 | 登記時程式必須是存在、可執行的一般檔案的絕對路徑，不接受指令列；固定引數只有自訂 agent 有，是一般的字串陣列，從不經過 shell（Windows 的 `.cmd`／`.bat` 經 Command Prompt 時每個引數都以批次檔的規則加引號，`%`、`!`、`&` 不會被展開或執行）。daemon 加的旗標是固定的；駕駛員給的 `model`、`effort`、`tier` 必須是 agent 自己列出的（目錄裡的 CLI 見下一列）。VM 只能提供任務文字（32 KiB 內）與標題 |
+| 目錄裡的 agent CLI（2026-11-16） | 引數全部來自 daemon 內建的目錄（`team/agents/catalog/entries.rs`），使用者只選程式路徑，以及能選的 CLI 的模型與強度（2026-12-22）。模型名稱可能是使用者或駕駛員手填的，當成不可信的文字：以英數字開頭，所以不會是旗標；只有英數字與 `._:-[]/@+~=,`、最多 128 字元，沒有空白、引號或 shell 會解讀的字元；強度是一個小寫的詞。存檔時檢查，執行前再檢查一次，不合的不傳。它只成為一個引數、一個環境變數，或暫存設定檔（只有使用者讀得到，執行結束就刪除）裡的一個 JSON 字串，從不經過 shell；VM 的任務文字只走 stdin，或在 Cursor CLI、Kimi Code 是最後一個引數（從不經過 shell，NUL 去掉）；Windows 上這兩個改寫進 daemon 自己的暫存檔，命令列只有固定旗標和檔名，執行結束就刪除。執行時另外設定的環境變數也寫死在目錄（`GOOSE_MODE=auto`、`DSH_PERMISSION_MODE=danger-full-access`、`CLINE_TRUST_WORKSPACE=1`；`CRUSH_CLIENT_SERVER=0` 只在選了模型時加），`PWD` 改成 worktree。信任邊界和其他 agent 相同：它們以各自「不詢問」的模式、以使用者的身分執行 |
 | cwd 固定是 worktree | agent 的工作資料夾是 daemon 自己組出的 `<儲存庫>/.claude/worktrees/cm-<slug>-<編號>`；儲存庫來自使用者放進專案的資料夾，必須在與 git 帳號共用、而且它可寫的資料夾內（建 worktree 的 git 在它的 Linux 執行）。Codex 另外以 `-C` 指定同一個資料夾 |
 | 接續的 id 不會變成旗標 | 繼續時傳回給 agent 的工作階段 id（Codex 的 thread id 等）來自 agent 自己的輸出，只接受英數字開頭、英數字與 `-`、128 字元內 |
 | 主機不執行 git | worktree、分支、diff、log、status 都在 git 帳號的 Linux 執行，和帳號成員相同（`docs/git-guard.md`）。判斷 git 身分時，repo 的設定問 git 帳號 Linux 的 git，使用者的全域設定（`~/.gitconfig`、`$XDG_CONFIG_HOME/git/config` 及 include）只讀檔、不執行；都沒有 `user.email`（環境變數也沒有）時才以環境變數提供「<agent> (Claude Manager)」與 `*.invalid` 的 email。新 worktree 的 `.git` 連結改成相對路徑（所有平台、帳號與 agent 的任務都是，讓這台電腦上的 git 也能用）同樣在建 worktree 的 Linux 裡做：路徑以位置參數傳入，daemon 先確認路徑是 `<儲存庫>/.claude/worktrees/cm-…`，腳本只改那一個一般檔案（symlink 不碰），而且只在它指向儲存庫自己的 `.git/worktrees/` 時才改 |
@@ -657,7 +678,7 @@ Claude 對話分頁的 `claude` 與橋接改由 daemon 保管：App 結束、頁
 | 上限 | 同時的任務數由使用者在成員卡設定（席位）。輸出每行 4 MiB、追蹤中的步驟 256 個、報告候選 1 MiB、自訂程式只留最後 64 KiB、stderr 只讀前 4 KiB；登記最多 32 個 agent |
 | 紀錄 | daemon 的 log 只記任務編號、agent id 與種類，不記任務文字、輸出、環境或 `--version` 的內容。檢查登入時 `claude auth status --json` 只讀 `loggedIn`，其餘（含 email）不保留 |
 | 讀帳號的模型清單 | daemon 在帳號的 Linux 裡問 Claude Code 同一個 `initialize`（`docs/engines.md`〈模型與思考強度〉），只在它執行中，不為此啟動 Linux。引數是固定的，不含任何人的文字；不送訊息、不留對話紀錄、不啟動使用者的 MCP 伺服器與 hook，組織的託管設定照樣生效。回答也帶帳號資料：只讀 `models`，其餘不讀、不記、不存；輸出最多 4 MiB、15 秒，在 Linux 裡也會結束它。清單的 id、名稱、強度照下一列的規則驗證，資料庫裡只有這份清單 |
-| 讀模型清單 | `team.agentOptions` 直接問 agent：Codex 的 `app-server`（`initialize`、`model/list`），Claude Code 的 stream-json `initialize`（`--strict-mcp-config`，不啟動使用者的 MCP 伺服器；不送任何訊息，不消耗用量）。Claude Code 的回應也帶帳號資料：只讀 `models`，其餘不讀、不記、不存。最多 15 秒、輸出最多 16 MiB，結束後整個程序樹一起結束；在新的暫存資料夾執行。清單內容不可信：模型 id 依模型名稱的字元限制驗證、強度只接受小寫字母開頭的一個詞（小寫英數字、`-`、`_`，20 字元內）、名稱與說明有長度上限並去掉控制字元，最多 64 個模型。駕駛員選的模型與強度必須在清單裡，所以 VM 仍只能從 agent 自己提供的值裡選，不能把任意文字變成引數。Claude Code 的設定裡若有在工作階段開始時執行的 hook，這次詢問可能觸發它；沒有使用 `--bare`，因為它改變登入方式 |
+| 讀模型清單 | `team.agentOptions` 直接問 agent：Codex 的 `app-server`（`initialize`、`model/list`），Claude Code 的 stream-json `initialize`（`--strict-mcp-config`，不啟動使用者的 MCP 伺服器；不送任何訊息，不消耗用量）。Claude Code 的回應也帶帳號資料：只讀 `models`，其餘不讀、不記、不存。最多 15 秒、輸出最多 16 MiB，結束後整個程序樹一起結束；在新的暫存資料夾執行。清單內容不可信：模型 id 依模型名稱的字元限制驗證、強度只接受小寫字母開頭的一個詞（小寫英數字、`-`、`_`，20 字元內）、名稱與說明有長度上限並去掉控制字元，最多 64 個模型。駕駛員選的模型與強度必須在清單裡，所以 VM 仍只能從 agent 自己提供的值裡選，不能把任意文字變成引數。目錄裡的 CLI 執行它列出模型的固定指令，同樣在新的暫存資料夾、最多 15 秒，輸出最多 8 MiB、最多 3000 個模型；清單只幫忙選，手填的名稱照上面〈目錄裡的 agent CLI〉那一列檢查。輸出不寫進 log；會連密鑰一起印出來的（Kimi Code 的 `kimi provider list --json`）不執行。Claude Code 的設定裡若有在工作階段開始時執行的 hook，這次詢問可能觸發它；沒有使用 `--bare`，因為它改變登入方式 |
 
 已接受的殘留風險：
 

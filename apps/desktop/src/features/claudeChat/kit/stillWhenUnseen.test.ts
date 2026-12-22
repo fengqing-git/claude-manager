@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pretendWindowShown } from '@/test/fixtures';
 import { STILL, stillWhenUnseen } from './stillWhenUnseen';
 
 type Callback = (entries: Partial<IntersectionObserverEntry>[]) => void;
@@ -80,6 +81,17 @@ describe('stillWhenUnseen', () => {
     setFocused(true);
     expect([first.hasAttribute(STILL), second.hasAttribute(STILL)]).toEqual([false, true]);
     for (const release of releases) release?.();
+  });
+
+  it('keeps an element still while the Windows shell says that its window is put away', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const element = document.createElement('span');
+    const release = stillWhenUnseen(element);
+    pretendWindowShown(false);
+    expect(element.hasAttribute(STILL)).toBe(true);
+    pretendWindowShown(true);
+    expect(element.hasAttribute(STILL)).toBe(false);
+    release?.();
   });
 
   it('starts moving in a window that is already behind another app', () => {

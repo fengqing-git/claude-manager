@@ -4,7 +4,7 @@
 //! so it is deliberately strict. A project's path is never re-resolved here: it must
 //! be exactly the canonical path the daemon gave, and still the same folder. A folder
 //! swapped for a symbolic link (or another folder) under that name is refused.
-//! Everything here blocks.
+//! What touches the disk blocks; `folder_checks` runs it once at a time per folder.
 
 use std::fs::File;
 use std::io;
@@ -14,7 +14,7 @@ use nix::fcntl::{FcntlArg, OFlag, fcntl, open};
 use nix::sys::stat::Mode;
 
 use crate::folder_rules::FolderRules;
-use crate::spec::{FolderIdentity, Project};
+use crate::spec::FolderIdentity;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Rejection {
@@ -42,31 +42,29 @@ pub enum Rejection {
     Overlaps(PathBuf),
 }
 
-/// The project's path, if the folder there is allowed and still the one the
-/// daemon resolved: same canonical spelling, same identity.
-pub(crate) fn verify_project(project: &Project, rules: &FolderRules) -> Result<PathBuf, Rejection> {
-    let path = &project.path;
+/// Whether the folder at `path` may be shared at all. A forbidden one is refused by its path
+/// alone, without touching the disk.
+pub(crate) fn check_allowed(path: &Path, rules: &FolderRules) -> Result<(), Rejection> {
     check_text(path)?;
     if !path.is_absolute() {
         return Err(Rejection::Relative);
     }
-    // Policy first: a forbidden path is refused without touching the disk.
-    rules.check(path)?;
+    rules.check(path)
+}
+
+/// Blocks. Which folder is at exactly this path.
+pub(crate) fn find(path: &Path) -> Result<FolderIdentity, Rejection> {
     let folder = open_dir(path)?;
     // The kernel's path for what was opened differs if any component is now a link.
     if kernel_path(&folder)? != *path {
         return Err(Rejection::Changed);
     }
-    let found = FolderIdentity::of_file(&folder).map_err(Rejection::Unavailable)?;
-    if !project.identity.matches(&found) {
-        return Err(Rejection::Replaced);
-    }
-    Ok(path.clone())
+    FolderIdentity::of_file(&folder).map_err(Rejection::Unavailable)
 }
 
-/// Resolves symlinks and letter case. `realpath` and `F_GETPATH` on the
+/// Blocks. Resolves symlinks and letter case. `realpath` and `F_GETPATH` on the
 /// opened folder must agree, which also proves it is a directory. Only for
-/// folders the daemon owns (conversations); projects use [`verify_project`].
+/// folders the daemon names (conversations); projects use [`find`].
 pub(crate) fn canonical_dir(path: &Path) -> Result<PathBuf, Rejection> {
     let resolved = std::fs::canonicalize(path).map_err(Rejection::Unavailable)?;
     check_text(&resolved)?;
@@ -106,6 +104,13 @@ fn check_text(path: &Path) -> Result<(), Rejection> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::spec::Project;
+
+    /// The parts of a project's check, in the order `folder_checks` runs them.
+    fn verify_project(project: &Project, rules: &FolderRules) -> Result<PathBuf, Rejection> {
+        check_allowed(&project.path, rules)?;
+        crate::folder_checks::compare(project, &find(&project.path)?)
+    }
 
     /// A scratch folder in the workspace's build directory.
     pub(crate) fn scratch_dir(prefix: &str) -> (tempfile::TempDir, PathBuf) {

@@ -72,6 +72,9 @@ const CLAUDE: AppSpec = AppSpec {
 /// The default profile (`~/.config/google-chrome`): one instance per account, which every
 /// later launch hands its pages to. Cookies and passwords an earlier `--password-store=basic`
 /// kept stay readable; Chrome encrypts with the keyring's key what it writes from then on.
+///
+/// `--enable-unsafe-swiftshader` gives pages WebGL, drawn by the processor. The GPU process then
+/// runs without its seccomp filter; the renderers keep their sandbox (`docs/security.md`).
 const CHROME: AppSpec = AppSpec {
     command: "/usr/bin/google-chrome-stable",
     args: &[
@@ -79,6 +82,7 @@ const CHROME: AppSpec = AppSpec {
         "--enable-wayland-ime",
         "--wayland-text-input-version=3",
         "--disable-gpu",
+        "--enable-unsafe-swiftshader",
         "--password-store=gnome-libsecret",
         "--no-first-run",
         "--no-default-browser-check",
@@ -163,6 +167,7 @@ mod tests {
                 "--enable-wayland-ime",
                 "--wayland-text-input-version=3",
                 "--disable-gpu",
+                "--enable-unsafe-swiftshader",
                 "--password-store=gnome-libsecret",
                 "--no-first-run",
                 "--no-default-browser-check",

@@ -6,6 +6,7 @@ import { IconButton } from '@/ui/IconButton';
 import styles from './ProxyLinkSummary.module.css';
 import { ProxyProtocolTag } from './ProxyProtocolTag';
 import { proxyAddress } from './proxyLink';
+import { useProxyDetail } from './useProxyDetail';
 import type { ProxyLinkSummary as Summary } from './useProxyDraft';
 
 export interface ProxyLinkSummaryProps {
@@ -24,7 +25,8 @@ export interface ProxyLinkSummaryProps {
 export function ProxyLinkSummary({ summary, editing, size, onRemove }: ProxyLinkSummaryProps) {
   const { t } = useTranslation();
   const detail =
-    summary.detail ?? (summary.hasCredentials ? t('proxies.editor.withCredentials') : null);
+    useProxyDetail(summary.detail) ??
+    (summary.hasCredentials ? t('proxies.editor.withCredentials') : null);
   const replacesSaved = editing && summary.isNew;
   let note: string | null = null;
   if (replacesSaved) note = t('proxies.editor.linkReplaced');

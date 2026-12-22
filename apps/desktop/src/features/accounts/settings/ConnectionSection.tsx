@@ -1,32 +1,34 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getUiPreferences, setUiPreferences, useUiPreferences } from '@/app/uiPreferences';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { HEALTH_TONES } from '@/features/proxies/ProxyStatus';
+import { frontsOf, routeText } from '@/features/proxies/proxyRoute';
 import { currentLanguage } from '@/i18n';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { checkProxy, isFailing, proxyStatusOf } from '@/ipc/proxyChecks';
-import { useIsCheckingProxy, useProxy, useProxyReport } from '@/ipc/queries';
+import { useIsCheckingProxy, useProxies, useProxy, useProxyReport } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { StatusDot } from '@/ui/StatusDot';
 import { Switch } from '@/ui/Switch';
+import { useShowAccountSettingsSection } from '../accountSettingsNavigation';
 import { isActive } from '../accountStatus';
 import fields from '../fields.module.css';
 import { describeAccountError, isAwaitingCompanyProxy, isProxyHidden } from '../hiddenProxy';
 import { localeLabel } from '../LocaleField';
 import { ManagedProxyName } from '../ManagedProxy';
 import { ProxySelect } from '../ProxySelect';
-import { environmentForProxy } from '../proxyRegion';
-import { trackProxyRegionUpdate } from '../proxyRegionUpdates';
+import { awaitsTimezone, followsProxy } from '../proxyRegion';
+import { timezoneLabel } from '../regionDefaults';
 import { useAddProxy } from '../useAddProxy';
 import { LanAccessGroup } from './LanAccessGroup';
 import styles from './sections.module.css';
 import { useInstanceUpdate } from './useInstanceUpdate';
+import { usePendingInstancePatch } from './usePendingInstancePatch';
 
 export function ConnectionSection({ view }: { view: InstanceView }) {
   const { t } = useTranslation();
@@ -37,25 +39,26 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
   const update = useInstanceUpdate(view);
   // A proxy added from this menu is meant for this account, like any other pick from it.
   const addProxy = useAddProxy((next) => update.apply({ proxyId: next }));
-  const { followProxyRegion } = useUiPreferences();
   const { id, proxyId, environment } = view.instance;
   const isHidden = isProxyHidden(view);
   // Nothing to test until the company sets a proxy.
   const isAwaiting = isAwaitingCompanyProxy(view);
   const proxy = useProxy(proxyId);
+  const { data: proxies } = useProxies();
+  const route = proxy && !isHidden ? routeText(frontsOf(proxy, proxies ?? [])) : '';
   const report = useProxyReport(proxyId);
   const testing = useIsCheckingProxy(proxyId);
-  // Following the proxy's region needs a test to find out where it exits.
-  const following = followProxyRegion[id] ?? false;
-  const region = report?.country ?? null;
+  const showSection = useShowAccountSettingsSection();
+  const pending = usePendingInstancePatch()(id);
+  const following = pending.followProxyRegion ?? followsProxy(view.instance);
+  const isAwaited = awaitsTimezone(view.instance);
 
   const setFollowing = (follow: boolean) => {
-    setUiPreferences({
-      followProxyRegion: { ...getUiPreferences().followProxyRegion, [id]: follow },
-    });
-    if (follow && region) {
-      trackProxyRegionUpdate(id, update.applyAsync(environmentForProxy(view, report)));
-    }
+    if (follow) update.apply({ followProxyRegion: true });
+    // There is no time zone to keep yet: whoever stops following chooses one, which stops it.
+    else if (isAwaited) showSection?.('linux', 'timezone');
+    // Keeps the one shown: without it, an account from an older version gets its former one back.
+    else update.apply({ followProxyRegion: false, timezone: environment.timezone });
   };
 
   const test = () => {
@@ -127,6 +130,11 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
             />
           </SettingsRow>
         )}
+        {route && (
+          <SettingsRow label={t('proxies.front')}>
+            <span className={styles.route}>{route}</span>
+          </SettingsRow>
+        )}
         {!isAwaiting && (
           <SettingsRow label={t('accountSettings.health')}>
             <span
@@ -152,12 +160,21 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
         <SettingsRow
           label={t('accountForm.followProxy')}
           description={
-            following && !region
-              ? t('accountForm.followProxyPending')
-              : t('accountSettings.followProxyCurrent', {
-                  timezone: environment.timezone,
-                  locale: localeLabel(environment.locale, format.locale),
-                })
+            <>
+              <span className={styles.descriptionPart}>
+                {isAwaited
+                  ? t('accountSettings.followProxyAwaited')
+                  : t('accountSettings.followProxyCurrent', {
+                      timezone: timezoneLabel(environment.timezone),
+                      locale: localeLabel(environment.locale, format.locale),
+                    })}
+              </span>
+              {following && isActive(view.status.state) && (
+                <span className={styles.descriptionPart}>
+                  {t('accountSettings.followProxyWhileOpen')}
+                </span>
+              )}
+            </>
           }
         >
           <Switch

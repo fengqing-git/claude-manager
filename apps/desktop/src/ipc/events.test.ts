@@ -330,6 +330,41 @@ describe('applyEvent', () => {
     expect(reports()[ids.seoul]).toBeUndefined();
   });
 
+  it('forgets what checks through a changed proxy found, at whatever distance', () => {
+    const { client, snapshot } = setup();
+    // Taipei goes through Tokyo, which goes through Seoul.
+    const fronts = new Map<string, string>([
+      [ids.taipei, ids.tokyo],
+      [ids.tokyo, ids.seoul],
+    ]);
+    const proxies = snapshot.proxies.map((proxy) => ({
+      ...proxy,
+      frontId: fronts.get(proxy.id) ?? null,
+    }));
+    const tokyo = proxies.find((proxy) => proxy.id === ids.tokyo);
+    const seoul = proxies.find((proxy) => proxy.id === ids.seoul);
+    if (!tokyo || !seoul) throw new Error('fixture');
+    applyEvent(client, { event: 'snapshot', data: { ...snapshot, proxies } });
+
+    const report: ProxyReport = {
+      state: 'healthy',
+      exitIp: '192.0.2.88',
+      country: 'TW',
+      latencyMs: 40,
+      checkedAt: '2026-10-14T10:00:00Z',
+      error: null,
+    };
+    const checked = [ids.singapore, ids.seoul, ids.tokyo, ids.taipei];
+    const keptAfter = (data: ProxyServer) => {
+      const reports = Object.fromEntries(checked.map((id) => [id, report]));
+      client.setQueryData<ProxyReports>(queryKeys.proxyReports, reports);
+      applyEvent(client, { event: 'proxy.changed', data });
+      return Object.keys(client.getQueryData<ProxyReports>(queryKeys.proxyReports) ?? {});
+    };
+    expect(keptAfter({ ...seoul, port: 1081 })).toEqual([ids.singapore]);
+    expect(keptAfter({ ...tokyo, frontId: null })).toEqual([ids.singapore, ids.seoul]);
+  });
+
   it('keeps components and pending sign-ins current', () => {
     const { client, snapshot } = setup();
     const components = () => client.getQueryData<ComponentInfo[]>(queryKeys.components);

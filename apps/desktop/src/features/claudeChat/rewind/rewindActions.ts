@@ -2,7 +2,7 @@
 // that prompt. The CLI keeps the file checkpoints itself and offers no plugin call to restore
 // them, so the files part hands over to its own `/rewind` menu in the terminal; the person picks
 // the prompt and Restore code there.
-import { type BranchResult, branch, type Draft } from '../branch/branchActions';
+import { type BranchButton, type BranchResult, branch, type Draft } from '../branch/branchActions';
 import { showChatPane } from '../chatActions';
 import { type ChatItem, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -39,9 +39,10 @@ function rewindConversation(
   tabId: string,
   point: RewindPoint,
   draft: Draft | null,
+  button: BranchButton,
 ): Promise<BranchResult> {
   if (!point.ref) return Promise.resolve('failed');
-  return branch(tabId, { at: point.ref, mode: 'before' }, 'rewind', 'prompt', draft);
+  return branch(tabId, { at: point.ref, mode: 'before' }, 'rewind', 'prompt', draft, button);
 }
 
 /** Opens the CLI's own `/rewind` menu and shows the terminal; false if it could not be typed. */
@@ -60,13 +61,14 @@ export async function rewind(
   point: RewindPoint,
   kind: RewindKind,
   draft: Draft | null,
+  button: BranchButton = 'rewind',
 ): Promise<'done' | 'handed_over' | 'failed' | 'busy'> {
   const chat = useChatStore.getState().chats[tabId];
   if (chat?.phase !== 'active') return 'failed';
   if (isBusy(chat)) return 'busy';
   // Copying the session file is tried only on CLI versions it was tested with.
   if (kind !== 'files' && (!point.ref || !canBranchSessions(chat.cli))) return 'failed';
-  if (kind === 'conversation') return rewindConversation(tabId, point, draft);
+  if (kind === 'conversation') return rewindConversation(tabId, point, draft, button);
   if (!(await openRewindMenu(tabId))) return 'failed';
   // The card that offers the conversation half shows once the person is back in the chat view.
   if (kind === 'both') useChatStore.getState().setPendingRewind(tabId, point);
@@ -80,7 +82,7 @@ export async function finishRewind(tabId: string, draft: Draft | null): Promise<
   if (!point) return 'failed';
   useChatStore.getState().setPendingRewind(tabId, null);
   if (isBusy(chat)) return 'busy';
-  return rewindConversation(tabId, point, draft);
+  return rewindConversation(tabId, point, draft, 'rewind_with_files');
 }
 
 /** The person chose not to rewind the conversation after all. */

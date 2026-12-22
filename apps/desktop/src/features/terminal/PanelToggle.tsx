@@ -1,11 +1,8 @@
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { Button as AriaButton } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { tabActivityOf } from '@/features/claudeChat/tabActivity';
-import { Tooltip } from '@/ui/Tooltip';
-import styles from './PanelToggle.module.css';
+import { type PanelSignal, PanelSignalDot, PanelToggleButton } from './PanelToggleButton';
 import { useTerminalStore } from './terminalStore';
 
 const TOGGLE_ATTRIBUTE = 'data-conversation-toggle';
@@ -17,10 +14,8 @@ export function focusPanelToggle(): void {
   );
 }
 
-type OthersSignal = 'waiting' | 'unseen';
-
 /** What the other conversations of the account ask for most: an answer, or a look. */
-function useOthersActivity(slot: number, active: string | null): OthersSignal | null {
+function useOthersActivity(slot: number, active: string | null): PanelSignal | null {
   const ids = useTerminalStore(
     useShallow((state) => (state.order[slot] ?? []).filter((id) => id !== active)),
   );
@@ -48,21 +43,17 @@ export function PanelToggle({ slot, active, controls, isShown, onPress }: PanelT
   const { t } = useTranslation();
   const others = useOthersActivity(slot, active);
   const signal = isShown ? null : others;
-  const label = isShown ? t('tabs.hidePanel') : t('tabs.showPanel');
-  const name = signal ? `${label}${t('common.listSeparator')}${t(`tabs.others.${signal}`)}` : label;
   return (
-    <Tooltip content={label}>
-      <AriaButton
-        className={styles.toggle}
-        aria-label={name}
-        aria-expanded={isShown}
-        aria-controls={isShown ? controls : undefined}
-        onPress={onPress}
-        {...{ [TOGGLE_ATTRIBUTE]: '' }}
-      >
-        {isShown ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
-        {signal && <span className={styles.signal} data-activity={signal} aria-hidden="true" />}
-      </AriaButton>
-    </Tooltip>
+    <PanelToggleButton
+      side="start"
+      label={isShown ? t('tabs.hidePanel') : t('tabs.showPanel')}
+      note={signal ? t(`tabs.others.${signal}`) : undefined}
+      controls={isShown ? controls : undefined}
+      isShown={isShown}
+      onPress={onPress}
+      {...{ [TOGGLE_ATTRIBUTE]: '' }}
+    >
+      {signal && <PanelSignalDot signal={signal} />}
+    </PanelToggleButton>
   );
 }

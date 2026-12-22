@@ -1,6 +1,6 @@
-//! One `wl_output` with this computer's screen size and scale (and its `zxdg_output_v1`). With
-//! a fractional scale its mode is the screen's pixels at that scale, and its `scale` the next
-//! whole one up, for apps that know only whole scales.
+//! One `wl_output` with this computer's whole screen and its scale (and its `zxdg_output_v1`).
+//! With a fractional scale its mode is the screen's pixels at that scale, and its `scale` the
+//! next whole one up, for apps that know only whole scales.
 
 use wayland_protocols::xdg::xdg_output::zv1::server::zxdg_output_manager_v1::{
     self, ZxdgOutputManagerV1,
@@ -13,9 +13,8 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use crate::linux::state::State;
 use crate::linux::window::WindowKey;
 use crate::scale::Scale;
+use crate::screen::{DESCRIPTION, MAKE, MODEL, NAME, Screen};
 
-const NAME: &str = "CM-1";
-const DESCRIPTION: &str = "Claude Manager window";
 /// Millihertz.
 const REFRESH: i32 = 60_000;
 
@@ -37,9 +36,7 @@ pub(crate) fn frame_interval() -> std::time::Duration {
 }
 
 pub(crate) struct Output {
-    /// Logical pixels.
-    pub width: u32,
-    pub height: u32,
+    pub screen: Screen,
     /// Exact when fractional, otherwise whole.
     pub scale: Scale,
     /// This computer's hello gave a fractional scale: `wp_fractional_scale_v1` and
@@ -50,10 +47,9 @@ pub(crate) struct Output {
 }
 
 impl Output {
-    pub fn new(scale: Scale, is_fractional: bool, width: u32, height: u32) -> Self {
+    pub fn new(scale: Scale, is_fractional: bool, screen: Screen) -> Self {
         Self {
-            width: width.max(1),
-            height: height.max(1),
+            screen,
             scale,
             is_fractional,
             outputs: Vec::new(),
@@ -75,7 +71,7 @@ impl Output {
     }
 
     fn send(&self, output: &WlOutput) {
-        let (width, height) = (self.width as i32, self.height as i32);
+        let (width, height) = self.screen.size();
         // A 110 dpi screen's millimetres, from logical pixels.
         let millimetres = |pixels: i32| pixels * 254 / 1100;
         output.geometry(
@@ -84,8 +80,8 @@ impl Output {
             millimetres(width),
             millimetres(height),
             Subpixel::Unknown,
-            "Claude Manager".into(),
-            "Window".into(),
+            MAKE.into(),
+            MODEL.into(),
             Transform::Normal,
         );
         output.mode(
@@ -104,8 +100,9 @@ impl Output {
     }
 
     fn send_xdg(&self, xdg_output: &ZxdgOutputV1) {
+        let (width, height) = self.screen.size();
         xdg_output.logical_position(0, 0);
-        xdg_output.logical_size(self.width as i32, self.height as i32);
+        xdg_output.logical_size(width, height);
         if xdg_output.version() >= 2 {
             xdg_output.name(NAME.into());
             xdg_output.description(DESCRIPTION.into());
@@ -122,15 +119,9 @@ impl Output {
     }
 
     /// This computer's screen changed: every client hears the new size and scale.
-    pub fn update(&mut self, scale: Scale, width: u32, height: u32) {
-        *self = Self {
-            width: width.max(1),
-            height: height.max(1),
-            scale,
-            is_fractional: self.is_fractional,
-            outputs: std::mem::take(&mut self.outputs),
-            xdg_outputs: std::mem::take(&mut self.xdg_outputs),
-        };
+    pub fn update(&mut self, scale: Scale, screen: Screen) {
+        self.scale = scale;
+        self.screen = screen;
         for output in &self.outputs {
             self.send(output);
         }
@@ -260,10 +251,10 @@ impl State {
 
     /// This computer's screen changed. A new fractional scale reaches every surface that
     /// asked for it; the windows' next commits show whether the apps followed.
-    pub fn update_output(&mut self, scale: u32, scale_120: Option<u32>, width: u32, height: u32) {
+    pub fn update_output(&mut self, scale: u32, scale_120: Option<u32>, screen: Screen) {
         let scale = self.output.scale_of(scale, scale_120);
         let is_rescaled = scale != self.output.scale;
-        self.output.update(scale, width, height);
+        self.output.update(scale, screen);
         self.told.tell(scale, self.output.is_fractional);
         let whole = self.output.whole_scale();
         for surface in self.surfaces.values() {

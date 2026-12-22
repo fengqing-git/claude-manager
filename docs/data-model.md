@@ -39,7 +39,7 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 
 ## 資料表
 
-開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。`0069_remote_terminal.sql` 加上 `remote_phones.can_terminal`（「終端機」開關的副本，鑰匙圈為準，既有的列為 0）、`remote_phones.features`（手機最後一次 `computer.get` 宣告的功能字，以空格分隔，只收英數字，最多 256 位元組，既有的列為空字串）與 `remote_audit.amount`（終端機按了幾個鍵、送出文字的字數級距，其他為 `NULL`；不記內容）。`0072_plugin_grants.sql` 加上 `plugin_grants` 與 `plugin_grant_refusals`（授權會話的紀錄，見下方）。`0077_engine_offers.sql` 加上 `engine_offers`：登入桌面版之後問過的（帳號＋小寫的 email，還不知道是誰時是空字串），`is_declined` 為 1 是使用者選了「以後再說」、不再自己問，為 0 是還在等回答；跟著帳號刪除（`docs/engines.md`〈登入後的提示〉）。時間戳記一律為 Unix 毫秒。
+開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。`0069_remote_terminal.sql` 加上 `remote_phones.can_terminal`（「終端機」開關的副本，鑰匙圈為準，既有的列為 0）、`remote_phones.features`（手機最後一次 `computer.get` 宣告的功能字，以空格分隔，只收英數字，最多 256 位元組，既有的列為空字串）與 `remote_audit.amount`（終端機按了幾個鍵、送出文字的字數級距，其他為 `NULL`；不記內容）。`0072_plugin_grants.sql` 加上 `plugin_grants` 與 `plugin_grant_refusals`（授權會話的紀錄，見下方）。`0076_claude_models.sql` 加上 `claude_models`，`0077_engine_offers.sql` 加上 `engine_offers`，都見下方。`0078_proxy_fronts.sql` 加上 `proxies.front_id`（先經過的代理，既有的列為 `NULL`）、它的索引，以及不讓隱藏代理當前置的三個 trigger（[proxies.md](proxies.md)〈先經過哪個代理〉）。`0079` 加上 `instances.region_follow`、`region_proxy_id`、`region_before`（時區與語言跟不跟隨代理的出口，既有的列都是 `NULL`，也就是還沒定；[proxies.md](proxies.md)〈時區與語言跟隨代理〉）。時間戳記一律為 Unix 毫秒。
 
 ### `meta`
 
@@ -53,21 +53,22 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 |---|---|
 | `id` | UUID v7 |
 | `name` | 不分大小寫唯一 |
-| `host` | 網域（ASCII／punycode 形式）、IPv4 或 IPv6；不是 SOCKS5 時是節點的位址，只供顯示與出口檢查 |
+| `host` | 網域（ASCII／punycode 形式）、IPv4 或 IPv6；不是 SOCKS5 時是節點的位址，經前置節點的 SOCKS5 是出口的位址，這兩種只供顯示與出口檢查 |
 | `port` | 1–65535 |
 | `has_credentials` | Keychain 裡是否有帳密 |
 | `hidden` | `0`／`1`：隱藏的代理伺服器（`0029`），見下方 |
-| `protocol` | `socks5`（預設）、`http`、`shadowsocks`、`vmess`、`vless`、`trojan`、`hysteria2`、`wireguard`（`0031`）；不是 `socks5` 的經 Xray-core 連線，見 [proxies.md](proxies.md) |
-| `detail` | 不含機密的簡述，例如「REALITY · TCP」；可為空（`0031`） |
+| `protocol` | `socks5`（預設）、`http`、`shadowsocks`、`vmess`、`vless`、`trojan`、`hysteria2`、`wireguard`（`0031`）；不是 `socks5` 的、經前置節點的與先經過別的代理的，經 Xray-core 連線，見 [proxies.md](proxies.md) |
+| `detail` | 不含機密的簡述，例如「REALITY · TCP」；可為空（`0031`）。`socks5` 只有經前置節點時才有（`chained`），見 [proxies.md](proxies.md)〈絕不繞過前置節點〉 |
+| `front_id` | 先經過的代理（`proxies.id`，`0078`），空的就是直接連線。不能是自己，`ON DELETE RESTRICT`；繞圈與長度由 daemon 檢查，見 [proxies.md](proxies.md)〈先經過哪個代理〉 |
 | `created_at`、`updated_at` | |
 
 #### 隱藏的代理伺服器（`0029_managed_accounts.sql`）
 
 公司管理的帳號（`company_proxies`，下方）的代理伺服器是隱藏的：公司設定的，或帳號開始被監控時從使用者自己的代理複製來的。帳號副本裡標為 `hidden` 的代理（在原本的電腦就是隱藏的）匯入時照樣隱藏；0.1.32 以前匯入的副本的代理維持隱藏。其他匯入的代理是一般的代理伺服器。
 
-- 位址、連接埠與帳密只存在鑰匙圈 `hidden-proxy:<uuid>`（Mac 登入鑰匙圈；Windows 認證管理員，以 DPAPI 保護），內容為 JSON `{host, port, username?, password?}`；經 Xray-core 的代理改存帶版本的格式 `{core, host, port}`（`core` 是節點的 Xray 設定片段，host／port 只供出口檢查），舊格式照樣讀得到，總長不超過 2048 bytes。隱藏的列一律 `protocol = 'socks5'`、`detail` 為空：協定本身也是資訊。資料庫裡只有佔位：`host = 'hidden.invalid'`、`port = 1`（`CHECK` 約束：`hidden = 1` 時只能是這個佔位，所以資料庫裡永遠不會有真正的位址），名稱為中性的 `managed-<32 位十六進位>`。
+- 位址、連接埠與帳密只存在鑰匙圈 `hidden-proxy:<uuid>`（Mac 登入鑰匙圈；Windows 認證管理員，以 DPAPI 保護），內容為 JSON `{host, port, username?, password?}`；經 Xray-core 的代理改存帶版本的格式 `{core, host, port}`（`core` 是節點的 Xray 設定片段，host／port 只供出口檢查），舊格式照樣讀得到，總長不超過 2048 bytes。隱藏的列一律 `protocol = 'socks5'`、`detail` 與 `front_id` 為空：協定本身也是資訊。從先經過別的代理的複製時，`core` 是接好的整條路線。資料庫裡只有佔位：`host = 'hidden.invalid'`、`port = 1`（`CHECK` 約束：`hidden = 1` 時只能是這個佔位，所以資料庫裡永遠不會有真正的位址），名稱為中性的 `managed-<32 位十六進位>`。
 - `list_proxies`、`proxy`、`proxy_by_name` 只看 `hidden = 0`；連線與匯出帳號副本用 `any_proxy`。一般的 `update_proxy`／`upsert`／`delete_proxy` 碰不到隱藏的列。
-- Trigger 讓它只屬於帶它來的那個帳號：別的帳號（新增或修改）與 SSH 伺服器都不能用它，那個帳號不能換掉或清除它，`hidden` 只能從 0 變 1，且只在最多一個帳號、沒有 SSH 伺服器使用時。違反時以 `proxy_managed` 中止。
+- Trigger 讓它只屬於帶它來的那個帳號：別的帳號（新增或修改）與 SSH 伺服器都不能用它，別的代理不能先經過它，那個帳號不能換掉或清除它，`hidden` 只能從 0 變 1，且只在最多一個帳號、沒有 SSH 伺服器使用、沒有代理經過時。違反時以 `proxy_managed` 中止。
 - 刪除帳號時一併刪除（`delete_instance` 不論參數），再刪鑰匙圈項目。`system.reset` 同樣刪除它的鑰匙圈項目。
 - 設定備份不含使用隱藏代理伺服器的帳號（連同它們的資料夾存取與 TCP 轉發）；還原時備份若提到隱藏的代理伺服器、使用它的帳號，或讓帳號改用它，整份回 `proxy_managed`，什麼都不改。
 - 已知限制：看得到這台電腦網路流量的人仍看得到它連到哪個位址；使用者自己把帳號再匯出時，副本以他自己設的密碼加密，裡面帶著真正的位址（標為 `hidden`，匯入後照樣隱藏）。
@@ -132,7 +133,10 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 | `name` | 不分大小寫唯一 |
 | `color` | `blue`、`purple`、`pink`、`orange`、`yellow`、`green`、`teal`、`graphite`；未指定時依 slot 輪流 |
 | `proxy_id` | 可為空；被使用中的代理伺服器不能刪除（`ON DELETE RESTRICT`） |
-| `timezone`、`locale` | VM 內的時區與語系 |
+| `timezone`、`locale` | VM 內的時區與語系。跟隨代理的帳號由 daemon 依出口寫入（見下三列），還沒確認以前這裡的時區不算數，帳號不會帶著它啟動 |
+| `region_follow` | 時區與語言跟不跟隨代理的出口（[proxies.md](proxies.md)〈時區與語言跟隨代理〉）：`timezone` 只跟時區、`both` 都跟、`own` 使用者自己選；`NULL` 是還沒定（既有的帳號，等 App 說）。協定的 `followProxyRegion` 只有 `both`（`true`）與 `own`（`false`），其他兩種不送。`0079` 補上這三個欄位。設定備份與帳號封存只帶跟不跟隨（沒寫就是還沒定），不帶確認：還原、匯入的帳號要由它的代理重新確認 |
+| `region_proxy_id` | 出口確認過現在這個時區的代理。等於 `proxy_id` 才算數（`isTimezoneSettled`；自己選的不看它）；代理的位址、連結、帳密或前置變了就清空 |
+| `region_before` | 舊帳號沒人說過、先當作只跟時區時，原本的時區。之後 App 說是自己選的就放回去；沒有這回事時為 `NULL` |
 | `cpus`、`memory_mib`、`disk_gib` | VM 資源 |
 | `hardware` | 這台 VM 對 Linux 呈現的機器身分，JSON（見 `docs/vm.md`「硬體指紋」）。新帳號另外保存 `presentation` 的 CPU／NIC／NVMe／GPU／USB 選型，優先使用較少重複的型號；舊資料缺少此選型時保留原控制器。`0015_hardware.sql` 補上欄位，遷移勾子為既有帳號產生 profile 並保留原本的 MAC |
 | `share_sessions` | 已停用（舊的帳號間對話池）；每次寫入仍明確給值，讓舊版讀得回來 |
@@ -193,6 +197,7 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 
 | `voice` | 見 `docs/voice-input.md`〈設定〉 | 語音輸入的設定：`enabled`、`hotkey {kind, key, modifiers}`、`mode`、`asr {resourceId, endpoint}`（舊版存下的 `appId` 讀時忽略）、`llm {protocol, baseUrl, model, temperature, maxTokens, timeoutSecs}`、`styles`（1–30 個 `{id, name, prompt, isBuiltin}`，內建 `prompt`、`light`、`raw` 不能刪；內建風格沒改過時 `prompt` 為空字串，用 App 語言的內建文字）、`activeStyle`、`glossary`（最多 200 個、每個 1–64 字）、`outputLanguage`、`proxy`（`direct`／`system`／代理 id）、`restoreClipboard`、`sounds`、`showCapsule`、`muteWhileRecording`。`prefs.update` 的 `voice` 一次換掉整份，daemon 先補回內建風格、把空白或等於內建文字的內建提示詞存成空字串、整理詞彙表。金鑰不在這裡（見「機密」） |
 | `crossAccountConsents` | `[]` | 使用者同意由 App 代為回答「這段對話屬於另一個帳號」的組織，每個組織一筆 `{organization, agreedAt}`，最多 100 筆、同一組織不重複；只由 `crossAccount.setConsent` 改，插件讀到的是空的（`docs/cross-account.md`） |
+| `notices` | `{isOn: true, needsYou: true, finished: true, failed: true, computer: true, plugins: true, showsContent: true, sound: false}` | App 自己的通知小窗（`docs/daemon-chat/remote.md`〈桌面的通知小窗〉）：總開關、五類各一個開關、「在通知裡顯示內容」、提示音。`quietUntil` 是免打擾到什麼時候，只在免打擾時有，只由 `deskNotice.setQuiet` 改，過了自己清掉 |
 
 `wallpaper` 的四個欄位存在同一列（`key` 為 `wallpaper`），少了的欄位取預設值；整列描述這台電腦，不備份（見「設定備份」）。`voice` 也是一列，少了的欄位取預設值；整列有一項超出範圍時整列略過（回到預設）並記 log。
 
@@ -310,7 +315,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | `crew_lineups` | 陣容提案與套用了什麼 |
 | `crew_pause` | 全部暫停：暫停中才有一列 |
 | `crew_worker_states` | 用量上限中或整個不能用的帳號、agent |
-| `crew_meta` | `converted_at`；`converted_teams`（轉換過的團隊 id，JSON） |
+| `crew_meta` | `converted_at`；`converted_teams`（轉換過的團隊 id，JSON）；`notices_put_away`（通知小窗裡按了「稍後」、還需要使用者的事，JSON，最多 500 件、30 天） |
 
 - 任務 id 是 `t` 加五個小寫字母或數字；舊任務的 `t` 加四個照舊。
 - 轉換：團隊 → 專案；角色的每個成員 → 一張卡（角色名，重複的加號碼；角色的職責 → 備註；`team_worker_holds` → `is_held`）；`team_memory` → 手冊；目標與它的對話 id、整合分支照用；未結束的任務（含「已接受、還在舊合併佇列」的）→ `stopped`（`update`），保留分支、worktree、對話 id 與還沒讀的訊息；已結束的 → `closed`（合併過 `merged`，接受了 `accepted`，失敗與取消 `kept`）；`is_legacy` → 唯讀的 `closed`，放在專案的一個封存目標裡；`team_pause` → `crew_pause`。每個沒封存的目標留一則 `converted` 消息給駕駛員。
@@ -383,8 +388,8 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | `kind` | `codex`、`claude_code`、`gemini`、`antigravity`、`custom`（`CHECK`；`antigravity` 由 `0025` 加入）；登記後不能改 |
 | `program` | 程式的絕對路徑，登記與修改時必須是存在、可執行的一般檔案（Windows：`.exe`／`.com`／`.cmd`／`.bat`） |
 | `args` | 固定引數，JSON 字串陣列；只有 `custom` 能有，最多 32 個、每個 4 KiB、不含 NUL |
-| `model` | 傳給 agent 的 `--model`／`-m`；必須是 agent 自己列出的模型（`team.agentOptions`）；Gemini CLI 與 `custom` 不接受 |
-| `effort` | 推理強度，傳給 agent 自己的設定；只有 `codex`、`claude_code`、`antigravity` 能有，NULL 用 agent 的預設（`0023`） |
+| `model` | 傳給 agent 的 `--model`／`-m`；必須是 agent 自己列出的模型（`team.agentOptions`），能指定模型的目錄 CLI（`cli`）是任何合格的名稱；Gemini CLI 與 `custom` 不接受 |
+| `effort` | 推理強度，傳給 agent 自己的設定；只有 `codex`、`claude_code`、`antigravity` 與能指定強度的目錄 CLI 能有，NULL 用 agent 的預設（`0023`） |
 | `concurrency` | 同時進行的任務，至少 1（`CHECK`），沒有上限（`0023` 拿掉了 `0022` 的上限 4） |
 | `version` | 上次檢查時 `--version` 印出的第一行（100 字元內）；`custom` 不執行，所以是 NULL |
 | `codex_home` | 只有 `codex`：它用的 `CODEX_HOME`（絕對路徑，4096 位元組內）；NULL 是 Codex 自己的（`0067`） |
@@ -414,6 +419,30 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 - daemon 啟動時，上次沒寫完的列補成 `daemonStopped`，結束時間是這次啟動的時間。
 - 設定備份與帳號封存不帶這兩張表；`system.reset` 留著它們，和手機的操作紀錄一樣。
 
+### `claude_models`（`0076_claude_models.sql`）
+
+每個帳號的 Claude Code 上次說它有哪些模型（`docs/engines.md`〈模型與思考強度〉），帳號沒在執行、daemon 剛啟動時也有清單可選。
+
+| 欄位 | 說明 |
+|---|---|
+| `instance_id` | 帳號 UUID，外鍵參照 `instances(id)`，`ON DELETE CASCADE` |
+| `engine` | 哪一個登入：`cli` 是帳號自己的，`desktop` 是第二個資料夾的（`CHECK`）；主鍵 `(instance_id, engine)`。兩個引擎是同一個登入時都用 `cli` 那一列 |
+| `seen` | daemon 自己的 JSON，256 KiB 內（`CHECK`）：說的是哪一版 Claude Code（`version`）、什麼時候讀的（`readAt`）、列出的模型（`listed`）、預設的模型（`defaultModel`）、別名以前代表過的模型（`earlier`）。讀不懂時當作沒讀過，帳號開著就再讀一次 |
+
+- 設定備份與帳號封存不帶這張表：還原或匯入的帳號第一次啟動就會自己讀。
+
+### `engine_offers`（`0077_engine_offers.sql`）
+
+使用者登入一個帳號的桌面版以後，App 問過要不要讓對話也用那個登入（`docs/engines.md`〈登入後的提示〉）。每次整組換掉一個帳號的列。
+
+| 欄位 | 說明 |
+|---|---|
+| `instance_id` | 帳號 UUID，外鍵參照 `instances(id)`，`ON DELETE CASCADE` |
+| `email` | 桌面版登入的 email，小寫，1024 位元組內（`CHECK`）；還不知道是誰時是空字串。主鍵 `(instance_id, email)` |
+| `is_declined` | `1`：使用者選了「以後再說」，這個 email 不再自己問；`0`：還在等回答，daemon 重新啟動後接著問 |
+
+- 設定備份與帳號封存不帶這張表。
+
 ### `conversation_project_order` 與 `conversation_links`（`0040_conversation_index.sql`）
 
 使用者怎麼整理帳號的對話列表（`docs/conversation-sync.md`〈對話列表〉），和 `conversation_labels` 一樣存在 App 的資料庫，不寫 Claude Code 的檔案。
@@ -442,7 +471,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | 連接埠 | 1–65535 | `invalid_port` |
 | 代理帳密 | 使用者名稱與密碼各 1–255 bytes（RFC 1929） | `invalid_request` |
 | 資源 | CPU 1–64；記憶體 2048–262144 MiB；磁碟 16–8192 GiB；磁碟只能加大 | `invalid_resources` |
-| 時區 | 時區資料庫裡的 IANA 名稱，存成標準大小寫 | `invalid_timezone` |
+| 時區 | 時區資料庫裡的 IANA 名稱，存成標準大小寫；只收地名、`Etc/…`、`UTC` 與 `GMT`，舊名稱也可以 | `invalid_timezone` |
 | 語系 | `ll[_CC].UTF-8` 或 `C.UTF-8`（編碼也接受 `utf8`） | `invalid_locale` |
 
 ### 帳號參照
@@ -495,6 +524,7 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
 
 - 開機階段的列舉順序為：`waitingForDownload`、`checkingProxy`、`preparingDisk`、`firstTimeSetup`、`startingLinux`、`tidyingFirmware`、`waitingForLinux`、`connectingFolders`、`ready`（實際會跳過不需要的階段）。
   - `tidyingFirmware` 只出現在 Windows 上韌體要整理變數區的那次開機，取代 `waitingForLinux`（見 `docs/vm.md`）。
+  - 時區跟隨代理、還沒確認的帳號，在下面的順序之前先有一次 `checkingProxy`：查出口，最多 45 秒，查不到就失敗（[proxies.md](proxies.md)〈啟動時〉）。
   - 真正的 VM 依 `waitingForDownload`、`checkingProxy`、`preparingDisk`、`startingLinux`、`waitingForLinux`、`firstTimeSetup`（首次開機的 cloud-init）、`connectingFolders`、`ready` 的順序出現；每個階段做什麼見 `docs/protocol.md`「帳號的執行環境」。
   - 模擬執行環境（開發與測試）使用相同的順序，只是不會出現 `waitingForDownload`。
 - `InstanceStatus`：`{state, since, sessions, pendingRestart, signedInAs?, signedInFromDesktop?, lastError?, setup?, proxyHealth?}`。
@@ -508,7 +538,7 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
   - 閒置計時用單調時鐘，Mac 睡眠的時間不算。
   - 背景服務保管的對話分頁，工作階段跟著程式、不跟著 App 的連線：App 沒開時它們照樣讓帳號保持忙碌，直到依閒置規則結束（`docs/protocol.md`「保管中的對話分頁」）。所以沒人看的對話一輪結束後，約 2 × `idleStopMinutes` 帳號才停止。
 - Mac 從睡眠中醒來時（整個 daemon 一個偵測器，每 5 秒比對牆上時鐘與單調時鐘），每個執行中的帳號都會重設 DNS、推送 Linux 時鐘、重新探測代理伺服器。
-- 資源（CPU、記憶體）在下一次開機時套用；磁碟加大時在下一次開機前擴大檔案，Linux 開機時自動擴大檔案系統。時區與語系一改就交給帳號的執行環境（`InstanceRuntime::set_environment`）：Linux 執行中立刻套用並留在它的磁碟上，停止時每次開機都會套用目前的設定；Linux 不認得的時區或語系會讓修改失敗，什麼都不存。
+- 資源（CPU、記憶體）在下一次開機時套用；磁碟加大時在下一次開機前擴大檔案，Linux 開機時自動擴大檔案系統。時區與語系一改就交給帳號的執行環境（`InstanceRuntime::set_environment`）：Linux 執行中立刻套用並留在它的磁碟上，停止時每次開機都會套用目前的設定；Linux 不認得的時區或語系會讓修改失敗，什麼都不存。跟隨代理的帳號由 daemon 自己改這兩個值，Linux 不認得出口的時區時改用那個國家的（[proxies.md](proxies.md)〈怎麼決定時區與語言〉）。
 - daemon 重新啟動後，所有帳號都是 `Stopped`。
 
 ### 帳號的 Linux 檔案
@@ -524,7 +554,7 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
 1. 使用者輸入該帳號的指令名稱（例如 `claude2`）確認；不符時回 `confirmation_mismatch`（參數 `expected`）。
 2. 停止帳號：工作階段收到 `instance_stopping` 通知後結束，VM 停止；狀態變成 `Deleting`。
 3. 把 `instances/<uuid>` 改名移到 `trash/`。之前先停止監看帳號的私人對話區，並讓這台電腦對它對話列表的讀取等到改名結束（`docs/conversation-sync.md`）：Windows 在資料夾裡有東西開著時不准改名，而監看一直開著私人區。Windows 仍拒絕（`ERROR_ACCESS_DENIED`、`ERROR_SHARING_VIOLATION`）時，約 5 秒內再試幾次，等剛結束的程式、防毒掃描等放開檔案。
-4. 在同一個交易中刪除帳號列；`folder_access`、`mcp_disabled`、`ssh_access`、`workspaces`（帳號自己的資料夾留在磁碟上）、`ssh_server_access`（它在 SSH 伺服器上的背景工作、傳輸與轉發同時結束），以及它的成員卡（`crew_members`）、舊協作表裡它的列（參與的舊任務連同歷程、通知、交接包與風險標記，由刪除交易明寫刪除）隨之刪除；協作的任務與目標留著（`docs/crew.md`）。交易成功後，帳號在這台電腦 SSH 設定裡的設定段、`known_hosts` 行與私鑰也移除（最後一個開啟的帳號被刪除時，連同 `~/.ssh/config` 裡的區塊與整個受管理的資料夾）。選擇「一併刪除代理伺服器」且已沒有其他帳號使用時，代理伺服器也在這個交易中刪除，之後移除它的 Keychain 項目。
+4. 在同一個交易中刪除帳號列；`folder_access`、`mcp_disabled`、`ssh_access`、`workspaces`（帳號自己的資料夾留在磁碟上）、`ssh_server_access`（它在 SSH 伺服器上的背景工作、傳輸與轉發同時結束），以及它的成員卡（`crew_members`）、舊協作表裡它的列（參與的舊任務連同歷程、通知、交接包與風險標記，由刪除交易明寫刪除）隨之刪除；協作的任務與目標留著（`docs/crew.md`）。交易成功後，帳號在這台電腦 SSH 設定裡的設定段、`known_hosts` 行與私鑰也移除（最後一個開啟的帳號被刪除時，連同 `~/.ssh/config` 裡的區塊與整個受管理的資料夾）。選擇「一併刪除代理伺服器」且已沒有其他帳號、SSH 伺服器使用，也沒有別的代理先經過它時，代理伺服器也在這個交易中刪除，之後移除它的 Keychain 項目。
 5. 交易成功後才在背景清除 `trash/` 裡的檔案（不跟隨任何連結）；交易失敗則把檔案搬回原處，帳號恢復為 `Stopped`。它保管中的對話分頁（`chats/<host>/`，程式已隨帳號停止）也刪除，各發一則 `chatHost.removed`。
 6. 發出 `instance.removed`，以及受影響的 `folder.changed`、`proxy.removed`。
 
@@ -584,13 +614,13 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
   }
   ```
 
-- 沒有帳密的代理伺服器，`credentials` 為 `null`。有經 Xray-core 的代理時備份寫 `version` 2，那些代理多了 `protocol`、`detail` 與節點設定；只有 SOCKS5 時照舊寫 version 1，讀取兩者都接受。資料庫說有帳密、Keychain 裡卻找不到時，備份照樣建立，但不含那組帳密，並記 log。
+- 沒有帳密的代理伺服器，`credentials` 為 `null`。有經 Xray-core 的代理時備份寫 `version` 2，那些代理多了 `protocol`、`detail` 與節點設定；其中有經前置節點的 SOCKS5 時寫 version 3；有先經過別的代理的就寫 version 4，那些代理多了 `front`（備份裡另一個代理的 id）。舊版 App 會拒絕，不會少了前置就直連；只有單獨的 SOCKS5 時照舊寫 version 1，四種都讀得到。資料庫說有帳密、Keychain 裡卻找不到時，備份照樣建立，但不含那組帳密，並記 log。
 - 帳號的 `avatarImage` 是頭像 PNG 的 base64，沒有頭像（或超出 12 MiB 的總額，記 log）時不寫這個鍵，所以檔案仍在 16 MiB 以內、版本號不變，舊版讀得懂並略過它。讀取時重新解碼並轉成 512×512 PNG，用不了的圖只略過、記 log，不算 `backup_corrupt`。
 - 帳號的 `hardware` 保存完整硬體 profile；舊版備份可能省略此欄位，讀取時保留為未提供，不套用固定的測試身分。提供的 profile 必須通過硬體欄位驗證。
 - 讀取時先只看 `format` 與 `version`：`format` 不是 `cm-backup` 或 `version` 比這個版本新，回 `backup_unsupported_version`；`version` 小於 1 或缺少欄位則是 `backup_corrupt`。
 - age 的驗證碼保證內容沒被改過，但仍會檢查內容是否自相矛盾，任何一項不符就是 `backup_corrupt`：
   - 帳號的 id、slot、名稱不重複（名稱比對方式同資料庫：只有 ASCII 字母不分大小寫），每個 slot 都小於 `nextSlot`，資源在範圍內，`proxyId` 指向備份裡的代理伺服器。
-  - 代理伺服器的 id、名稱不重複，帳密符合長度規則。
+  - 代理伺服器的 id、名稱不重複，帳密符合長度規則；`front` 指向備份裡的另一個代理，不繞圈，前面最多 4 個，都不是隱藏的代理。
   - 共用資料夾最多 64 個，路徑是不重複的絕對路徑（沒有控制字元，也沒有空的、`.` 或 `..` 路徑段），`accounts` 都是備份裡的帳號，`readOnly` 與舊版的 `writer`（有的話）都在 `accounts` 裡。
   - 偏好設定疊在預設值上之後仍然有效。
   - 名稱、主機、時區、語系依「驗證規則」檢查。
@@ -603,7 +633,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 
 1. 有帳號不是「已停止」或「啟動失敗」，或還有工作階段時，回 `busy`。檢查之前先讓所有帳號的 actor 暫停接受啟動與刪除，直到還原結束，所以檢查與寫入之間不會有帳號開始執行。
 2. 依目前的資料規劃每一項：
-   - **代理伺服器**：依 id 取代或新增。名稱已被其他代理伺服器使用時，改名為 `名稱 (2)`、`名稱 (3)`…（必要時截短，維持 40 個字元以內），並在結果中記下原本的名稱。
+   - **代理伺服器**：依 id 取代或新增。名稱已被其他代理伺服器使用時，改名為 `名稱 (2)`、`名稱 (3)`…（必要時截短，維持 40 個字元以內），並在結果中記下原本的名稱。備份裡沒有的代理若因為還原的前置，前面變成超過 4 個，整份回 `proxy_front_invalid`（`too_many`，`proxy` 是那個代理），什麼都不改。
    - **帳號**：依 id 取代或新增。
      - 已存在的帳號保留原本的 slot 與建立時間；磁碟大小取兩者中較大的，因為磁碟只能加大。
      - 新的帳號沿用備份裡的 slot；這個 slot 已被其他帳號使用時，改用下一個 slot（`max(目前的 next_slot, 備份的 nextSlot)` 起算），和新建帳號一樣，不會撿回已刪除帳號空出來的 slot。結果中記下原本的 slot。
@@ -616,7 +646,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
      - 新的資料夾：路徑符合共用資料夾規則、在這台 Mac 上存在，且標準路徑與備份的寫法相同時，記下現在的資料夾身分。否則照樣保留，但身分記為 inode 0（沒有資料夾的 inode 是 0，所以永遠對不上），在結果中標示 `missing`、`changed`、`inaccessible` 或 `forbidden`；它會顯示為「不存在」或「已變更」，要重新共用（會再檢查一次規則）才能使用。
      - 還原不合併重疊的資料夾，處理方式同「舊版留下的重疊資料夾」；合計超過 64 個時回 `too_many_folders`。
    - **偏好設定**：備份裡的每個欄位蓋過目前的值，`shortcuts` 與 `wallpaper` 除外。
-3. 在同一個資料庫交易中寫入所有變更。名稱互換的項目（例如兩個代理伺服器對調名稱）先暫時改名為自己的 id，再寫入新名稱，避免中途撞名。
+3. 在同一個資料庫交易中寫入所有變更；代理的 `front_id` 等每個代理都寫入後才填。名稱互換的項目（例如兩個代理伺服器對調名稱）先暫時改名為自己的 id，再寫入新名稱，避免中途撞名。
 4. 交易提交前寫入代理伺服器帳密：
    - 已存在的代理伺服器，先讀出原本的帳密。
    - 任何一筆寫入失敗，就放棄交易，並把已寫入的帳密改回原本的值（原本沒有就刪除）。
@@ -660,7 +690,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 
 ## 機密
 
-- 代理伺服器帳密存在登入鑰匙圈：service 為 App 識別碼，account 為 `proxy:<uuid>`，內容為 JSON `{username, password}`。經 Xray-core 的代理，整段節點設定（含 UUID、密碼、金鑰）存在 `proxy-core:<uuid>`，壓縮後的 JSON 最多 1536 bytes；只在啟動 Xray-core 時經 stdin 交給它。
+- 代理伺服器帳密存在登入鑰匙圈：service 為 App 識別碼，account 為 `proxy:<uuid>`，內容為 JSON `{username, password}`。經 Xray-core 的代理（含經前置節點的 SOCKS5），整段節點設定（含 UUID、密碼、金鑰）存在 `proxy-core:<uuid>`，壓縮後的 JSON 最多 1536 bytes；只在啟動 Xray-core 時經 stdin 交給它。先經過別的代理的，各自的機密照舊分開存，接好的路線只在記憶體裡。
 - 隱藏的代理伺服器的位址與帳密存在 `hidden-proxy:<uuid>`，內容為 JSON `{host, port, username?, password?}`（見「隱藏的代理伺服器」），不經 `Debug`、log、錯誤訊息或任何回應離開 daemon。`company_proxies.seat` 只存席位的雜湊，不存 email。
 - 在 Claude Manager 加入的 MCP 伺服器的 env 與 header 值，存在同一個 service 的 `mcp:<uuid>`，內容為 JSON `{env, headers}`（Windows 認證管理員每筆最多 2560 bytes，所以拆成 `mcp:<uuid>:<n>` 多筆，`mcp:<uuid>` 記筆數）。
 - SSH 伺服器的密碼或私鑰存在 `ssh:<uuid>`，內容為 JSON `{password}` 或 `{privateKey}`（未加密的 OpenSSH 格式；匯入時已用密語解開，密語不保存）；Windows 拆筆方式同 MCP。

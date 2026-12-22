@@ -10,6 +10,7 @@ use jiff::Timestamp;
 
 use super::catalog::Cli;
 use super::check::Checked;
+use super::options::Asked;
 use super::{Agent, program};
 use crate::team::Team;
 
@@ -215,14 +216,22 @@ impl Team {
     }
 
     /// A model and an effort the user picked must be ones the agent itself offers; when its
-    /// list cannot be read, only its own defaults (both empty) are accepted.
+    /// list cannot be read, only its own defaults (both empty) are accepted. A catalog CLI may
+    /// have none, and takes models that its list does not name, so what is typed for one only
+    /// has to be well formed: the CLI says what it does not have.
     async fn check_offered(&self, agent: &Agent) -> Result<(), ApiError> {
+        if let Some(cli) = agent.cli {
+            if let Some(effort) = &agent.effort {
+                cli.checked_effort_with(effort, agent.model.is_some())
+                    .map_err(ApiError::invalid_request)?;
+            }
+            return Ok(());
+        }
         if agent.model.is_none() && agent.effort.is_none() {
             return Ok(());
         }
-        let home = agent.codex_home.as_deref();
         let models = self
-            .models_of(agent.kind, &agent.program, home, false)
+            .models_of(Asked::of(agent), false)
             .await
             .map_err(|problem| {
                 ApiError::invalid_request(format!(
@@ -266,8 +275,8 @@ async fn checked(
 ) -> Result<Agent, ApiError> {
     let name = program::name(&entered.name).map_err(ApiError::invalid_request)?;
     let args = program::args(kind, entered.args).map_err(ApiError::invalid_request)?;
-    let model = program::model(kind, entered.model).map_err(ApiError::invalid_request)?;
-    let effort = program::effort(kind, entered.effort).map_err(ApiError::invalid_request)?;
+    let model = program::model(kind, cli, entered.model).map_err(ApiError::invalid_request)?;
+    let effort = program::effort(kind, cli, entered.effort).map_err(ApiError::invalid_request)?;
     let concurrency =
         program::concurrency(entered.concurrency).map_err(ApiError::invalid_request)?;
     let codex_home = codex_home(kind, entered.codex_home)?;

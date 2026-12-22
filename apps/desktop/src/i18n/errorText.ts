@@ -58,7 +58,7 @@ export function hasCatalogEntry(code: ErrorCode, language: Language): boolean {
 
 // The daemon fills these with absolute paths, or with lists joined by ", ".
 const PATH_PARAMS = new Set(['path', 'folder', 'dir', 'file']);
-const LIST_PARAMS = new Set(['accounts', 'folders']);
+const LIST_PARAMS = new Set(['accounts', 'folders', 'proxies']);
 
 /** Parameters as people read them: the home folder as `~`, lists joined the language's way. */
 export function displayParams(
@@ -192,7 +192,7 @@ const FOLDER_DENIALS = { refused: 'refused', no_permission: 'noPermission' } as 
 
 /**
  * The catalog is about a link just pasted, cut short most of the time. This names a saved
- * proxy, and the setting a proxy is refused for.
+ * proxy, and what a proxy is refused for.
  */
 function proxyLinkText(error: ApiError, language: Language): ErrorText | null {
   const general = catalogEntry(error.code, language);
@@ -200,7 +200,10 @@ function proxyLinkText(error: ApiError, language: Language): ErrorText | null {
   const { proxy, reason = '', setting } = error.params ?? {};
   const t = i18n.getFixedT(language);
   const title = proxy ? t('errorReason.proxyLink.savedTitle', { proxy }) : general.title;
-  if (reason === 'repeated_setting') return { title, hint: t('errorReason.proxyLink.repeated') };
+  if (Object.hasOwn(PROXY_PROBLEMS, reason)) {
+    const problem = PROXY_PROBLEMS[reason as keyof typeof PROXY_PROBLEMS];
+    return { title, hint: t(`errorReason.proxyLink.${problem}`) };
+  }
   if (setting && Object.hasOwn(REFUSED_SETTINGS, reason)) {
     const refused = REFUSED_SETTINGS[reason as keyof typeof REFUSED_SETTINGS];
     return { title, hint: t(`errorReason.proxyLink.${refused}`, { setting }) };
@@ -208,11 +211,78 @@ function proxyLinkText(error: ApiError, language: Language): ErrorText | null {
   return { title, hint: general.hint };
 }
 
+/** Reasons whose text names no setting. */
+const PROXY_PROBLEMS = {
+  repeated_setting: 'repeated',
+  skips_verification: 'skipsVerification',
+  front_missing: 'frontMissing',
+  same_tag: 'sameTag',
+  front_loop: 'frontLoop',
+  several_proxies: 'severalProxies',
+  credentials: 'credentials',
+  one_server: 'oneServer',
+  front_unclear: 'frontUnclear',
+} as const;
+
 const REFUSED_SETTINGS = {
   forbidden_setting: 'forbidden',
   environment_value: 'environment',
   forbidden_mask: 'mask',
 } as const;
+
+/**
+ * The proxies one goes through first. The catalog names the saved one on the way; front nodes
+ * pasted together with a proxy have no name, and each refusal has its own reason.
+ */
+function proxyFrontText(error: ApiError, language: Language): ErrorText | null {
+  const general = catalogEntry(error.code, language);
+  if (!general) return null;
+  const params = displayParams(error.params, language);
+  const { proxy, front, proxies, reason, limit } = params;
+  const t = i18n.getFixedT(language);
+  switch (error.code) {
+    case 'proxy_in_use':
+      if (!proxies) return null;
+      return {
+        title: fillPlaceholders(general.title, params),
+        hint: t('errorReason.proxyFront.inUse', { proxies }),
+      };
+    case 'proxy_front_unreachable':
+      if (front || !proxy) return null;
+      return {
+        title: t('errorReason.proxyFront.ownUnreachableTitle', { proxy }),
+        hint: t('errorReason.proxyFront.ownUnreachableHint'),
+      };
+    case 'proxy_exit_unreachable':
+      if (front || !proxy) return null;
+      return {
+        title: t('errorReason.proxyFront.ownWorksTitle', { proxy }),
+        hint: t('errorReason.proxyFront.ownWorksHint', { proxy }),
+      };
+    case 'proxy_front_invalid': {
+      if (reason === 'export_size' && proxy) {
+        return {
+          title: t('errorReason.proxyFront.exportTitle', { proxy }),
+          hint: t('errorReason.proxyFront.exportSize', { proxy }),
+        };
+      }
+      let hint = fillPlaceholders(general.hint, params);
+      if (reason === 'loop') hint = t('errorReason.proxyFront.loop');
+      else if (reason === 'udp') hint = t('errorReason.proxyFront.udp');
+      else if (reason === 'too_many' && proxy && limit) {
+        hint = t('errorReason.proxyFront.tooMany', { proxy, limit });
+      } else if (reason === 'servers' && proxy && limit) {
+        hint = t('errorReason.proxyFront.servers', { proxy, limit });
+      }
+      const title = proxy
+        ? fillPlaceholders(general.title, params)
+        : t('errorReason.proxyFront.title');
+      return { title, hint };
+    }
+    default:
+      return null;
+  }
+}
 
 /** Known reasons refine a general protocol code without displaying raw daemon text. */
 function reasonText(error: ApiError, language: Language): ErrorText | null {
@@ -229,6 +299,18 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('continueInDesktop.takingUp.hint'),
     };
   }
+  if (error.code === 'conversation_in_use' && error.params?.place === 'openInDesktop') {
+    if (error.params.unsure) {
+      return {
+        title: t('continueInDesktop.problem.unsure.title'),
+        hint: t('continueInDesktop.openThere.unsure'),
+      };
+    }
+    return {
+      title: t('continueInDesktop.openThere.title'),
+      hint: t('continueInDesktop.openThere.hint'),
+    };
+  }
   // Not a layout or version mismatch, which is what the catalog's text is about.
   if (error.code === 'account_archive_unsupported' && raw === 'linux_disk_damaged') {
     return {
@@ -236,8 +318,8 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('accountTransfer.diskDamagedHint'),
     };
   }
-  const proxyLink = proxyLinkText(error, language);
-  if (proxyLink) return proxyLink;
+  const proxy = proxyLinkText(error, language) ?? proxyFrontText(error, language);
+  if (proxy) return proxy;
   // The catalog's own title is about proxy passwords; its hint fits the phone pairings too.
   if (error.code === 'keychain_failed' && raw === 'phone_pairings') {
     return {
@@ -276,6 +358,18 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
     return {
       title: t('errorReason.chromeKeyring.title'),
       hint: catalogEntry('desktop_keyring_failed', language)?.hint ?? '',
+    };
+  }
+  if (error.code === 'desktop_install_failed' && error.params?.app === 'chrome') {
+    return {
+      title: t('errorReason.chromeInstall.title'),
+      hint: catalogEntry('desktop_install_failed', language)?.hint ?? '',
+    };
+  }
+  if (error.code === 'desktop_unsupported' && error.params?.app === 'chrome') {
+    return {
+      title: t('errorReason.chromeUnsupported.title'),
+      hint: t('errorReason.chromeUnsupported.hint'),
     };
   }
   // Only the Mac's 桌面版 helper app sends it: one from before an update went away unclosed.

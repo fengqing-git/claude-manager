@@ -324,6 +324,16 @@ describe('error text about an account', () => {
     expect(describeAccountError(disk, hidden, 'zh-TW').hint).not.toContain('公司');
   });
 
+  it.each(['proxy_front_unreachable', 'proxy_exit_unreachable', 'proxy_exit_no_internet'] as const)(
+    'tells of the company proxy by that name alone, whichever part of its way fails: %s',
+    (code) => {
+      const error: ApiError = { code, message: 'no answer', params: { proxy: 'managed-0a1b2c' } };
+      const text = describeAccountError(error, sampleInstance('work'), 'zh-TW');
+      expect(text.title).toContain('「公司代理伺服器」');
+      expect(text.hint).toBe('這個代理由公司管理，請聯絡管理員。');
+    },
+  );
+
   it('sends the person to the administrator, not to settings, for a proxy not set yet', () => {
     const notSet: ApiError = {
       code: 'proxy_not_set',

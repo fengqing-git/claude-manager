@@ -13,3 +13,16 @@
   gap: 12px;
   margin-inline-start: -2px;
 }
+
+/* Where the proxy comes out, or that it is being looked for. */
+.exitNote {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  text-wrap: pretty;
+}
+
+.exitNote svg {
+  flex: none;
+  align-self: center;
+}

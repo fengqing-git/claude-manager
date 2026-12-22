@@ -120,7 +120,7 @@ export class FakePickerHost implements PickerHost {
     await wait(120);
     const windows = this.platform === 'windows';
     return {
-      account: 'Nya',
+      account: 'Work',
       start: null,
       computer: [
         { kind: 'home', name: 'ann', path: this.home },

@@ -178,6 +178,7 @@
     "title": "Starting {name}",
     "firstBoot": "The first start takes a few minutes",
     "steps": "Startup steps",
+    "locatingProxy": "Finding out where the proxy is, which sets this account’s time zone",
     "stepDone": "{step}, done",
     "stepCurrent": "{step}, in progress",
     "stepPending": "{step}, not started"
@@ -804,9 +805,9 @@
     "rewind": {
       "menu": "Rewind",
       "both": "Conversation and files",
-      "bothDetail": "Restore files in the terminal first, then rewind the conversation here",
+      "bothDetail": "Restore files in the terminal first, then rewind here. The original stays in the list",
       "conversation": "Conversation only",
-      "conversationDetail": "Files stay as they are",
+      "conversationDetail": "Files stay as they are, and the original conversation stays in the list",
       "files": "Files only",
       "filesDetail": "Restored in the terminal; the conversation stays",
       "limit": "Only files Claude changed with its edit tools are restored. Files changed only by commands such as rm, mv or sed stay as they are.",
@@ -817,7 +818,11 @@
       "followUp": "Files restored? Next, rewind the conversation to before “{prompt}”.",
       "followUpConfirm": "Rewind the conversation",
       "followUpCancel": "Not now",
-      "notSaved": "This message is not in the record yet. Try again in a moment"
+      "notSaved": "This message is not in the record yet. Try again in a moment",
+      "done": "Conversation rewound",
+      "originalTitle": "(Before rewind{number, plural, =1 {} other { #}}) {title}",
+      "originalMarked": "The original is still in the list, with “Before rewind” in front of its name.",
+      "originalKept": "The original is still in the list."
     },
     "toolView": {
       "showAll": "Show all ({count} lines)",
@@ -863,7 +868,7 @@
     },
     "message": {
       "edit": "Edit and resend",
-      "editHint": "Rewinds the conversation to just before this message and puts it back in the box to edit. Files stay as they are."
+      "editHint": "Rewinds the conversation to just before this message and puts it back in the box to edit. Files stay as they are, and the original conversation stays in the list."
     },
     "turn": {
       "files": "{count, plural, one {# file changed} other {# files changed}}",
@@ -978,6 +983,14 @@
         "startFailed": "Claude Code couldn’t start",
         "unknown": "unknown reason"
       }
+    },
+    "recordGone": {
+      "title": "Can’t find this conversation’s record",
+      "body": "It may have been cleaned up, or this account can’t read it right now. Try again, or start a new conversation in the same folder. The old record isn’t changed.",
+      "retry": "Try again",
+      "startNew": "Start a new conversation",
+      "waitingMoves": "{count, plural, one {The message waiting in line goes} other {The # messages waiting in line go}} into the new conversation’s message box, unsent.",
+      "waitingStays": "{count, plural, one {A message is} other {# messages are}} still waiting in line and will stay in this tab."
     },
     "menu": {
       "close": "Close the terminal’s menu",

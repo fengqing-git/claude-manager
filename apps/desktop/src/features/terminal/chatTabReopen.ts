@@ -24,12 +24,13 @@ async function runningHost(tabId: string, target: SessionTarget): Promise<ChatHo
 /**
  * Takes an ended, failed or taken-over chat tab up again. A `claude` the background service still
  * runs for it is watched again, here; otherwise the tab starts over in its host, taking its
- * conversation up where it was.
+ * conversation up where it was, or over from where it is open (`takesOver`).
  */
 export async function reopenChatTab(
   tab: TerminalTab,
   target: SessionTarget,
   program: Extract<TerminalProgram, { kind: 'claude' | 'shell' }>,
+  takesOver = false,
 ): Promise<void> {
   const host = await runningHost(tab.id, target);
   if (host) {
@@ -38,5 +39,5 @@ export async function reopenChatTab(
     await reattachTerminal(tab.id, target, host.id);
     return;
   }
-  await restartTab(tab, target, program);
+  await restartTab(tab, target, program, takesOver);
 }

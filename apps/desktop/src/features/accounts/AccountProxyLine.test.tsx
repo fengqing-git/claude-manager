@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { connectionWithChainedSocks5 } from '@/features/proxies/proxyTestKit';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { AccountProxyLine } from './AccountProxyLine';
@@ -16,6 +17,16 @@ describe('an account’s proxy, in short', () => {
     expect(await screen.findByText('Taipei')).toBeVisible();
     expect(plain.container).not.toHaveTextContent('SOCKS5');
     plain.unmount();
+  });
+
+  it('tags a SOCKS5 server behind a front node, which is not a plain one', async () => {
+    const { connection, proxy } = await connectionWithChainedSocks5();
+    const view = structuredClone(sampleInstance('research'));
+    view.instance.proxyId = proxy.id;
+    const { unmount } = renderWithProviders(<AccountProxyLine view={view} />, { connection });
+    expect(await screen.findByText('Static IP')).toBeVisible();
+    expect(screen.getByText('SOCKS5')).toBeVisible();
+    unmount();
   });
 
   it('names the protocol where a proxy is picked', async () => {

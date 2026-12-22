@@ -1643,6 +1643,24 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * The product's own name, the same in every language.
      */
     name: string,
+    /**
+     * Whether a run of it can be given a model: the agent's own, a card's or a task's. Any
+     * name the CLI itself takes will do.
+     */
+    takesModel?: boolean,
+    /**
+     * Whether it can say which models it has; the model of one that cannot is typed.
+     */
+    listsModels?: boolean,
+    /**
+     * The reasoning efforts a run of it can be given, lowest first; empty when it takes none.
+     * A model may lack some of them: what the CLI lists of a model says its own.
+     */
+    efforts?: Array<string>,
+    /**
+     * Whether it takes an effort only together with a model.
+     */
+    effortNeedsModel?: boolean,
   }
   export interface AnswerCrewTask {
     task: string,
@@ -3162,11 +3180,18 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"not-shared"`
    * 
    * `folder_not_shared`: the folder is in no shared folder any more.
+   * ## `"records-not-mounted"`
+   * 
+   * `claude_not_ready`: the account's conversations are not in its Linux yet; the goal goes on
+   * by itself once they are.
+   * ## `"record-not-found"`
+   * 
+   * `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewGoalWaitWhy = "trust-prompt" | "code-mode" | "timed-out" | "gone" | "wider-folder" | "not-the-projects" | "not-shared" | "unknown";
+  export type CrewGoalWaitWhy = "trust-prompt" | "code-mode" | "timed-out" | "gone" | "wider-folder" | "not-the-projects" | "not-shared" | "records-not-mounted" | "record-not-found" | "unknown";
   /**
    * The commands the person set for handing work in. They run on this computer as the person,
    * with the task given only in environment variables.
@@ -4352,6 +4377,16 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"proxy-core-failed"`
    * 
+   * ## `"proxy-front-unreachable"`
+   * 
+   * ## `"proxy-exit-unreachable"`
+   * 
+   * ## `"proxy-exit-no-internet"`
+   * 
+   * ## `"proxy-front-invalid"`
+   * 
+   * ## `"proxy-location-unknown"`
+   * 
    * ## `"virtualization-unavailable"`
    * 
    * ## `"vm-start-failed"`
@@ -4359,6 +4394,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"vm-crashed"`
    * 
    * ## `"guest-unreachable"`
+   * 
+   * ## `"timezone-not-set"`
    * 
    * ## `"not-enough-disk"`
    * 
@@ -4606,7 +4643,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "not-enough-disk" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "unknown";
+  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "unknown";
   /**
    * An error as sent over the wire.
    * 
@@ -5317,6 +5354,19 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * One that came after the version of the API the plugin was built for.
    */
   export type NicModel = "virtio-transitional" | "virtio-modern" | "vmxnet3" | "unknown";
+  /**
+   * Changes to the notices' switches; absent fields stay as they are.
+   */
+  export interface NoticesPatch {
+    isOn?: boolean,
+    needsYou?: boolean,
+    finished?: boolean,
+    failed?: boolean,
+    computer?: boolean,
+    plugins?: boolean,
+    showsContent?: boolean,
+    sound?: boolean,
+  }
   export interface OpenBrowser {
     account: AccountId,
     url?: string,
@@ -5724,7 +5774,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type ProxyName = string;
   /**
-   * The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core.
+   * The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core,
+   * and so does a SOCKS5 server that is reached through another one.
    * # Variants
    * 
    * ## `"socks5"`
@@ -5761,7 +5812,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     name?: string,
     /**
-     * SOCKS5 user name and password are in the link.
+     * SOCKS5 user name and password are in the link. Those of a server pasted with a front
+     * node count as part of the node.
      */
     hasCredentials: boolean,
     /**
@@ -5769,6 +5821,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * computer or the local network); always false for SOCKS5.
      */
     insecure: boolean,
+    /**
+     * This computer reaches the node over UDP, so it can't go through another proxy.
+     */
+    overUdp: boolean,
   }
   export interface ProxyTarget {
     id: ProxyId,
@@ -6014,10 +6070,16 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     color?: Color,
     /**
-     * Defaults to the Mac's time zone.
+     * Without one the account follows its proxy, and starts once the daemon knows where that
+     * exits; never this computer's own.
      */
     timezone?: string,
     locale?: string,
+    /**
+     * Whether the time zone and the language follow where the proxy exits
+     * (`account.followProxyRegion`); absent: not with a `timezone`, else they do.
+     */
+    followProxyRegion?: boolean,
     /**
      * Missing values come from the default resources preference.
      */
@@ -6045,6 +6107,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Copy it into a new conversation (`--fork-session`) instead of continuing it.
      */
     isFork: boolean,
+    /**
+     * The person chose to take it up although a Claude Desktop has it open, which refuses the
+     * start without this. Needs `takeOver`.
+     */
+    takeOver?: boolean,
   }
   /**
    * # Variants
@@ -6873,6 +6940,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     proxyId?: ProxyId,
     timezone?: string,
     locale?: string,
+    /**
+     * Whether the time zone and the language follow where the proxy exits
+     * (`account.followProxyRegion`). `true` looks at once. Absent, a new `timezone` or
+     * `locale` is the person's own choice, and the account stops following.
+     */
+    followProxyRegion?: boolean,
     resources: ResourcesPatch,
     proxyLocationOverride?: ProxyLocationChange,
     shareSessions?: boolean,
@@ -7032,11 +7105,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"nearly-full"`
    * 
    * Its lead had nearly used up a usage window: another lead card took over before the limit.
+   * ## `"record-missing"`
+   * 
+   * Its conversation has no record any more to take up again: a new one goes on.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type TeamHandoverCause = "weekly-limit" | "five-hour-limit" | "failures" | "sign-in-ended" | "member-held" | "member-removed" | "unavailable" | "rerouted" | "escalated" | "record-too-large" | "started-anew" | "nearly-full" | "unknown";
+  export type TeamHandoverCause = "weekly-limit" | "five-hour-limit" | "failures" | "sign-in-ended" | "member-held" | "member-removed" | "unavailable" | "rerouted" | "escalated" | "record-too-large" | "started-anew" | "nearly-full" | "record-missing" | "unknown";
   /**
    * An image in a message to the helper.
    */
@@ -9004,6 +9080,32 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     engines?: ClaudeEngines,
   }
   /**
+   * The app's own notice window (`docs/daemon-chat/remote.md`〈桌面的通知小窗〉).
+   */
+  export interface NoticePreferences {
+    /**
+     * Off: no cards at all, whatever the rest says.
+     */
+    isOn: boolean,
+    needsYou: boolean,
+    finished: boolean,
+    failed: boolean,
+    /**
+     * Usage limits, and this computer's own troubles.
+     */
+    computer: boolean,
+    plugins: boolean,
+    /**
+     * Off: a card says only which account it is about, and nothing can be answered on it.
+     */
+    showsContent: boolean,
+    sound: boolean,
+    /**
+     * No cards until then; only the app's own windows change it, and it is gone once past.
+     */
+    quietUntil?: Timestamp,
+  }
+  /**
    * A proxy server. Credentials and protocol secrets live in the Keychain, never here.
    */
   export interface Proxy {
@@ -9017,9 +9119,15 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     protocol: ProxyProtocol,
     /**
-     * A short, secret-free description of the transport, such as "REALITY · TCP".
+     * A short, secret-free description of the transport, such as "REALITY · TCP". A SOCKS5
+     * server has one only when a front node was pasted with it.
      */
     detail?: string,
+    /**
+     * The saved proxy that connections to this one go through first. Never a hidden one, and
+     * a hidden proxy has none.
+     */
+    frontId?: ProxyId,
     createdAt: Timestamp,
     updatedAt: Timestamp,
   }
@@ -9840,6 +9948,17 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     hardware: HardwareProfile,
     proxyLocationOverride?: ProxyLocationOverride,
+    /**
+     * Whether the time zone and the language follow where the proxy exits
+     * (`docs/proxies.md`〈時區與語言跟隨代理〉); `false` when the person chose them. `null` for
+     * an account from before the daemon kept this, until the app says what it had recorded.
+     */
+    followProxyRegion?: boolean,
+    /**
+     * Whether the time zone is the person's own choice, or was confirmed by where the proxy
+     * the account has now exits. An account does not start before it is.
+     */
+    isTimezoneSettled: boolean,
     shareSessions: boolean,
     syncHostSessions: boolean,
     /**
@@ -10240,6 +10359,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * restores missing built-in styles and emptied built-in prompts first.
      */
     voice?: VoicePreferences,
+    /**
+     * The notices the app shows of its own; how long they are quiet is not changed here.
+     */
+    notices?: NoticesPatch,
   }
   /**
    * The picture behind the app's interface. The picture itself is `wallpaper.jpg` in the data
@@ -10327,6 +10450,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
      */
     voice: VoicePreferences,
+    notices: NoticePreferences,
     /**
      * The organizations between whose accounts a conversation goes on without the person
      * choosing (`docs/cross-account.md`); only the app's own windows change it.

@@ -1,0 +1,38 @@
+/* 「勿擾」 in 「設定 › 通知」: how long for, or until when, one in place of the other. */
+
+/* Without room for both on one line, the buttons go under the label instead of squeezing it. */
+.row[data-layout] {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.row[data-layout] > :first-child {
+  flex-basis: auto;
+}
+
+.row[data-layout] > :last-child {
+  margin-inline-start: auto;
+}
+
+/* As wide either way, so the row keeps its height when they change places. */
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 220px;
+  animation: var(--motion-fade-in);
+}
+
+.until {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.until svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}

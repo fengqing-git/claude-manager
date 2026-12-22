@@ -52,6 +52,8 @@ mod path_list;
 mod paths;
 pub mod power;
 pub mod presence;
+#[cfg(any(windows, test))]
+mod private_access;
 mod private_file;
 #[cfg_attr(windows, path = "windows/process.rs")]
 mod process;
@@ -132,7 +134,10 @@ pub use overrides::{
 };
 #[cfg(windows)]
 pub use paths::create_private_dir_new;
-pub use paths::{Paths, PathsError, create_private_dir, profile_from_env, without_verbatim_prefix};
+pub use paths::{
+    Paths, PathsError, create_private_dir, create_private_dir_if_missing, profile_from_env,
+    without_verbatim_prefix,
+};
 pub use private_file::{
     check_owned_directory, check_owned_file, check_private_directory, check_private_file,
     is_reparse, open_without_links, protect_private_file,

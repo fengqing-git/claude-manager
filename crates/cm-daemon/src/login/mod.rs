@@ -1,22 +1,21 @@
-//! Signing in to Claude on another device.
+//! Signing in to Claude in the account's own browser.
 //!
 //! 1. Claude Code inside Linux asks to open a page; cm-guest catches the request in the
 //!    terminal output. Pages on the sign-in sites become pending requests (`login.requested`),
 //!    and the app is brought up if no window of it listens.
-//! 2. The request's link sends the browser to Claude Code's manual sign-in page instead of
-//!    its listener on `localhost`, so it works in any browser: the app hands it on, the user
-//!    signs in on the phone and pastes the code shown there into Claude Code.
+//! 2. The page opens in Google Chrome in the same Linux (`crate::guest_browser`) and nowhere
+//!    else. `localhost` there is Claude Code's own, so its link stays as it is, and signing in
+//!    finishes without a code.
+//! 3. While Linux has no Google Chrome the request is held: it says so (`LoginRequest::browser`),
+//!    keeps no time, and goes on once Chrome is installed.
 //!
-//! Where the accounts' browser is Google Chrome in their Linux (`crate::guest_browser`),
-//! `localhost` is Claude Code's own: its link keeps the listener's redirect, the request is
-//! shown there at once, and signing in finishes without a code.
-//!
-//! A request ends when a client dismisses it, the session that asked ends, or after a while
-//! (`login.finished`). Addresses are logged without their query, which holds the state.
+//! A request ends when its page was handed over or a client dismisses it, the session that
+//! asked ends, or after a while (`login.finished`). Addresses are logged without their query,
+//! which holds the state.
 
 mod urls;
 
-pub(crate) use urls::{has_listener_redirect, is_authorization, is_manual_sign_in};
+pub(crate) use urls::{has_listener_redirect, is_authorization, is_manual_sign_in, listener_port};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -24,9 +23,10 @@ use std::time::Duration;
 
 use cm_model::{InstanceId, LoginRequestId, Profile, SessionId};
 use cm_platform::AppLaunch;
-use cm_proto::{Event, LoginFinished, LoginOutcome, LoginRequest};
+use cm_proto::{ApiError, Event, LoginBrowser, LoginFinished, LoginOutcome, LoginRequest};
 use jiff::Timestamp;
 use tokio::sync::watch;
+use tokio::time::Instant;
 use url::Url;
 
 use crate::errors::Chain;
@@ -69,6 +69,10 @@ struct Expected {
 struct Pending {
     request: LoginRequest,
     session: SessionId,
+    /// The person asked for it, not only a program: once there is a browser, it opens by itself.
+    is_persons: bool,
+    /// When it is too old; not while it waits for a browser.
+    expires: Option<Instant>,
 }
 
 impl Logins {
@@ -86,43 +90,53 @@ impl Logins {
     /// Claude Code in `session` asked to open `url`. Anything but a sign-in page is ignored.
     /// Whether `url` became a new pending sign-in.
     pub(crate) fn opened(&self, instance: InstanceId, session: SessionId, url: &Url) -> bool {
-        self.request(instance, session, url, urls::with_manual_redirect(url))
+        self.request(instance, session, url, None, false)
     }
 
-    /// [`Self::opened`] where the account's browser is in its Linux: the page keeps Claude
-    /// Code's own redirect to its listener there, so signing in finishes by itself.
-    pub(crate) fn opened_in_linux(
+    /// [`Self::opened`] while the account's Linux has no browser: it waits for one, however long
+    /// that takes. `is_persons`: the person asked for it, not only a program in Linux.
+    pub(crate) fn held(
         &self,
         instance: InstanceId,
         session: SessionId,
         url: &Url,
+        is_persons: bool,
     ) -> bool {
-        self.request(instance, session, url, url.clone())
+        let waits = Some(LoginBrowser::Preparing);
+        self.request(instance, session, url, waits, is_persons)
     }
 
-    /// `url` was asked for; `page` is the link handed on for it.
-    fn request(&self, instance: InstanceId, session: SessionId, url: &Url, page: Url) -> bool {
+    fn request(
+        &self,
+        instance: InstanceId,
+        session: SessionId,
+        url: &Url,
+        browser: Option<LoginBrowser>,
+        is_persons: bool,
+    ) -> bool {
         let is_expected = self
             .state()
             .expected
             .get(&session)
-            .is_none_or(|expected| urls::is_authorization(&page, expected.email.as_deref()));
+            .is_none_or(|expected| urls::is_authorization(url, expected.email.as_deref()));
         if !is_expected {
             tracing::warn!(%instance, address = %urls::redacted(url), "ignoring a page that is not the sign-in asked for");
             return false;
         }
-        if !urls::is_sign_in_page(&page) {
+        if !urls::is_sign_in_page(url) {
             tracing::warn!(%instance, address = %urls::redacted(url), "ignoring a page that is not a Claude sign-in page");
             return false;
         }
+        let is_held = browser.is_some();
         let request = LoginRequest {
             request_id: LoginRequestId::generate(),
             instance,
-            url: page.into(),
+            url: url.as_str().to_owned(),
             created_at: Timestamp::now(),
+            browser,
         };
         let mut dropped = Vec::new();
-        {
+        let replaced = {
             let mut state = self.state();
             let is_repeat = state
                 .pending
@@ -131,6 +145,16 @@ impl Logins {
             if is_repeat {
                 return false;
             }
+            if let Some(expected) = state.expected.get_mut(&session) {
+                // One page for one sign-in, whatever else its program asks for.
+                if expected.asked.is_some() {
+                    return false;
+                }
+                expected.asked = Some(request.clone());
+            }
+            // Claude Code asks anew: it no longer waits for the page still held for it.
+            let replaced = state
+                .take(|pending| pending.session == session && pending.request.browser.is_some());
             // Only the newest few per account (and overall) stay pending.
             while state
                 .pending
@@ -147,27 +171,101 @@ impl Logins {
                     .unwrap_or(0);
                 dropped.push(state.pending.remove(oldest).request);
             }
-            if let Some(expected) = state.expected.get_mut(&session) {
-                // One page for one sign-in, whatever else its program asks for.
-                if expected.asked.is_some() {
-                    return false;
-                }
-                expected.asked = Some(request.clone());
-            }
             state.pending.push(Pending {
                 request: request.clone(),
                 session,
+                is_persons,
+                expires: (!is_held).then(|| Instant::now() + REQUEST_LIFETIME),
             });
+            replaced
+        };
+        for old in replaced {
+            self.ended(&old, LoginOutcome::Dismissed);
         }
         for old in dropped {
             self.ended(&old, LoginOutcome::Expired);
         }
-        tracing::info!(%instance, request = %request.request_id, address = %urls::redacted(url), "Claude Code asked to sign in");
+        tracing::info!(%instance, request = %request.request_id, address = %urls::redacted(url), is_held, "Claude Code asked to sign in");
         let id = request.request_id;
         self.events.publish(Event::LoginRequested(request));
-        self.expire_later(id);
+        if !is_held {
+            self.expire_later(id);
+        }
         self.bring_up_app_unless_watched();
         true
+    }
+
+    /// The account's Linux has its browser: the pages held for it go on, and their time starts.
+    pub(crate) fn browser_ready(&self, instance: InstanceId) {
+        self.held_go_on(instance, None, |_| true);
+    }
+
+    /// The browser could not be installed: the pages held for it say why.
+    pub(crate) fn browser_failed(&self, instance: InstanceId, error: &ApiError) {
+        let failed = LoginBrowser::Failed {
+            error: error.clone(),
+        };
+        self.held_go_on(instance, Some(failed), |waits| {
+            *waits == LoginBrowser::Preparing
+        });
+    }
+
+    /// The person wants the page of the held request `id`: it opens by itself once it can, and
+    /// an installation that failed is tried again. False if it is not held.
+    pub(crate) fn want_held(&self, id: LoginRequestId) -> bool {
+        let instance = {
+            let mut state = self.state();
+            let Some(held) = state.pending.iter_mut().find(|pending| {
+                pending.request.request_id == id && pending.request.browser.is_some()
+            }) else {
+                return false;
+            };
+            held.is_persons = true;
+            held.request.instance
+        };
+        self.held_go_on(instance, Some(LoginBrowser::Preparing), |waits| {
+            matches!(waits, LoginBrowser::Failed { .. })
+        });
+        true
+    }
+
+    /// Whether the person waits for the page to open, so that it may do so by itself.
+    pub(crate) fn is_persons(&self, id: LoginRequestId) -> bool {
+        self.state()
+            .pending
+            .iter()
+            .any(|pending| pending.request.request_id == id && pending.is_persons)
+    }
+
+    /// Changes what the account's held pages wait for where it is what `is` says, and tells it.
+    fn held_go_on(
+        &self,
+        instance: InstanceId,
+        browser: Option<LoginBrowser>,
+        is: impl Fn(&LoginBrowser) -> bool,
+    ) {
+        let is_waiting = browser == Some(LoginBrowser::Preparing);
+        let expires = (!is_waiting).then(|| Instant::now() + REQUEST_LIFETIME);
+        let changed: Vec<LoginRequest> = self
+            .state()
+            .pending
+            .iter_mut()
+            .filter(|pending| {
+                pending.request.instance == instance
+                    && pending.request.browser.as_ref().is_some_and(&is)
+            })
+            .map(|pending| {
+                pending.request.browser.clone_from(&browser);
+                pending.expires = expires;
+                pending.request.clone()
+            })
+            .collect();
+        for request in changed {
+            if expires.is_some() {
+                self.expire_later(request.request_id);
+            }
+            self.events.publish(Event::LoginRequested(request));
+        }
     }
 
     /// Opens the app when no window of it listens to events, so it can show what one of them
@@ -240,14 +338,10 @@ impl Logins {
 
     /// The session ended, so its sign-in can no longer finish.
     pub(crate) fn session_ended(&self, session: SessionId) {
-        let ended: Vec<LoginRequest> = {
+        let ended = {
             let mut state = self.state();
             state.expected.remove(&session);
-            let (gone, kept) = std::mem::take(&mut state.pending)
-                .into_iter()
-                .partition(|pending| pending.session == session);
-            state.pending = kept;
-            gone.into_iter().map(|pending| pending.request).collect()
+            state.take(|pending| pending.session == session)
         };
         for request in ended {
             self.ended(&request, LoginOutcome::Expired);
@@ -313,13 +407,23 @@ impl Logins {
         let logins = self.myself.clone();
         tokio::spawn(async move {
             tokio::time::sleep(REQUEST_LIFETIME).await;
-            if let Some(logins) = logins.upgrade() {
+            // Its time may have started anew since.
+            if let Some(logins) = logins.upgrade()
+                && logins.is_too_old(id)
+            {
                 logins.finish(id, LoginOutcome::Expired);
             }
         });
     }
 
-    /// Opens the app; if that fails, the link Claude Code printed still works.
+    fn is_too_old(&self, id: LoginRequestId) -> bool {
+        let now = Instant::now();
+        self.state().pending.iter().any(|pending| {
+            pending.request.request_id == id && pending.expires.is_some_and(|at| at <= now)
+        })
+    }
+
+    /// Opens the app; if that fails, what waits for it is in the snapshot for whenever it opens.
     fn bring_up_app(&self) {
         let app_id = self.app_id;
         let open_app = Arc::clone(&self.open_app);
@@ -334,6 +438,16 @@ impl Logins {
     fn state(&self) -> MutexGuard<'_, State> {
         // Every change leaves the lists consistent, even one interrupted by a panic.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl State {
+    /// Takes the requests out of the pending ones that `is` says.
+    fn take(&mut self, is: impl Fn(&Pending) -> bool) -> Vec<LoginRequest> {
+        let (taken, kept): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.pending).into_iter().partition(is);
+        self.pending = kept;
+        taken.into_iter().map(|pending| pending.request).collect()
     }
 }
 
@@ -396,43 +510,111 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn requests_carry_the_manual_redirect() {
+    async fn a_request_keeps_claude_codes_own_link() {
         let (logins, _events) = logins();
         let instance = InstanceId::generate();
-        let session = SessionId::generate();
         let local = "https://claude.ai/oauth/authorize?code=true\
             &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&state=s";
-        logins.opened(instance, session, &Url::parse(local).unwrap());
-        // The same link through the other spelling of the listener is the same request.
-        let numeric = local.replace("localhost", "127.0.0.1");
-        logins.opened(instance, session, &Url::parse(&numeric).unwrap());
-        let pending = logins.pending();
-        assert_eq!(pending.len(), 1);
-        assert_eq!(
-            pending[0].url,
-            "https://claude.ai/oauth/authorize?code=true\
-                &redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&state=s"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_request_for_linuxs_browser_keeps_claude_codes_redirect() {
-        let (logins, _events) = logins();
-        let instance = InstanceId::generate();
-        let session = SessionId::generate();
-        let local = "https://claude.ai/oauth/authorize?code=true\
-            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&state=s";
-        assert!(logins.opened_in_linux(instance, session, &Url::parse(local).unwrap()));
-        assert_eq!(logins.pending()[0].url, local);
+        // With or without a browser in Linux: nothing is made of it for another one.
+        let page = Url::parse(local).unwrap();
+        assert!(logins.opened(instance, SessionId::generate(), &page));
+        assert!(logins.held(instance, SessionId::generate(), &page, true));
+        assert!(logins.pending().iter().all(|request| request.url == local));
         // Only sign-in pages, as ever.
-        assert!(!logins.opened_in_linux(
-            instance,
-            session,
-            &Url::parse("https://example.com/oauth/authorize").unwrap(),
-        ));
+        let other = Url::parse("https://example.com/oauth/authorize").unwrap();
+        let session = SessionId::generate();
+        assert!(!logins.opened(instance, session, &other));
+        assert!(!logins.held(instance, session, &other, true));
+        assert_eq!(logins.pending().len(), 2);
         assert!(!logins.is_expected(session));
         logins.expect(session, None);
         assert!(logins.is_expected(session));
+    }
+
+    /// What the next event says of a request: its id, and what it waits for.
+    async fn told(
+        events: &mut tokio::sync::broadcast::Receiver<Event>,
+    ) -> (LoginRequestId, Option<LoginBrowser>) {
+        match events.recv().await {
+            Ok(Event::LoginRequested(request)) => (request.request_id, request.browser),
+            other => panic!("not a request: {other:?}"),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_held_request_keeps_no_time_until_there_is_a_browser() {
+        let (logins, mut events) = logins();
+        let (instance, other) = (InstanceId::generate(), InstanceId::generate());
+        assert!(logins.held(instance, SessionId::generate(), &page("a"), true));
+        assert!(logins.held(other, SessionId::generate(), &page("b"), false));
+        let (id, waits) = told(&mut events).await;
+        assert_eq!(waits, Some(LoginBrowser::Preparing));
+        let (theirs, _) = told(&mut events).await;
+        assert!(logins.is_persons(id));
+        assert!(!logins.is_persons(theirs));
+
+        // The installation takes longer than a request ever waits for its page.
+        tokio::time::sleep(REQUEST_LIFETIME * 2).await;
+        assert_eq!(logins.pending().len(), 2);
+        logins.browser_ready(instance);
+        assert_eq!(told(&mut events).await, (id, None), "the same request");
+        tokio::time::sleep(REQUEST_LIFETIME - Duration::from_secs(1)).await;
+        assert_eq!(logins.pending().len(), 2);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let left = logins.pending();
+        assert_eq!(left.len(), 1, "its time started with the browser");
+        assert_eq!(left[0].request_id, theirs, "another account's still waits");
+        assert!(logins.has_ended(id));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_installation_is_told_and_tried_again() {
+        let (logins, mut events) = logins();
+        let instance = InstanceId::generate();
+        logins.held(instance, SessionId::generate(), &page("a"), false);
+        let (id, _) = told(&mut events).await;
+        let error = ApiError::internal("no room");
+        logins.browser_failed(instance, &error);
+        let failed = Some(LoginBrowser::Failed { error });
+        assert_eq!(told(&mut events).await, (id, failed));
+
+        // Long before it is too old the person tries again, and it takes as long as it takes.
+        tokio::time::sleep(REQUEST_LIFETIME / 2).await;
+        assert!(logins.want_held(id));
+        assert_eq!(told(&mut events).await, (id, Some(LoginBrowser::Preparing)));
+        assert!(logins.is_persons(id), "whoever asked first");
+        assert!(logins.want_held(id), "again changes nothing");
+        tokio::time::sleep(REQUEST_LIFETIME * 2).await;
+        logins.browser_ready(instance);
+        assert_eq!(told(&mut events).await, (id, None));
+        assert!(!logins.want_held(id), "nothing holds it now");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_is_left_of_a_held_request_claude_code_gave_up() {
+        let (logins, mut events) = logins();
+        let instance = InstanceId::generate();
+        let session = SessionId::generate();
+        logins.held(instance, session, &page("a"), true);
+        let (first, _) = told(&mut events).await;
+        // `/login` once more in the same terminal: the page before leads nowhere.
+        logins.held(instance, session, &page("b"), true);
+        let Ok(Event::LoginFinished(finished)) = events.recv().await else {
+            panic!("the end of the first is announced");
+        };
+        assert_eq!(finished.request_id, first);
+        assert_eq!(finished.outcome, LoginOutcome::Dismissed, "no news");
+        let (second, _) = told(&mut events).await;
+        logins.session_ended(session);
+        let Ok(Event::LoginFinished(finished)) = events.recv().await else {
+            panic!("the end of the second is announced");
+        };
+        assert_eq!(finished.request_id, second);
+        assert_eq!(finished.outcome, LoginOutcome::Expired);
+        // The browser comes too late for both.
+        logins.browser_ready(instance);
+        assert!(logins.pending().is_empty());
+        assert!(events.try_recv().is_err());
     }
 
     #[tokio::test]

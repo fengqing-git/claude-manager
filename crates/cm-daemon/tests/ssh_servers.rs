@@ -330,6 +330,7 @@ async fn a_proxy_run_by_xray_carries_ssh_routes_too() {
             port: 0,
             credentials: None,
             link: Some("trojan://ssh-route-pass@node.example.com:443?sni=node.example.com".into()),
+            front: None,
         })
         .await
         .unwrap();

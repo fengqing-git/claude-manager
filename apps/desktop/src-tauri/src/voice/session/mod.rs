@@ -26,9 +26,10 @@ use super::Inner;
 use super::capture::{self, Capture};
 use super::hotkey::{self, Action, SessionView};
 use super::insert::{Refusal, Target};
-use super::overlay::{CapsuleAction, Look};
+use super::overlay::CapsuleAction;
 use super::settings::Settings;
 use super::state::{Failure, Phase, Reason, STATE_EVENT, TargetKind, VoiceState};
+use crate::on_top::look::Look;
 use crate::window;
 
 const CONFIRM_AFTER: Duration = Duration::from_millis(150);

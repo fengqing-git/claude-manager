@@ -169,6 +169,7 @@ async fn run(
         width: screen_200.0,
         height: screen_200.1,
         scale_120: at_200.scale_120,
+        work_area: None,
     })
     .await?;
     configure(&mut host, page, screen_200, true).await?;
@@ -401,6 +402,8 @@ async fn click(host: &mut Host, id: WindowId, at: (u32, u32)) -> anyhow::Result<
         id,
         x: f64::from(at.0),
         y: f64::from(at.1),
+        time: None,
+        trail: Vec::new(),
     })
     .await?;
     host.pump_for(Duration::from_millis(150)).await;

@@ -120,7 +120,7 @@ pub(super) async fn open(
         .await?;
     // Nothing goes in from here: it runs elsewhere (only there can anyone send to it), or
     // nowhere until it is taken up again. A phone is told the account it runs under.
-    match service.held_elsewhere(&chat.session).await {
+    match service.held_elsewhere(&chat).await {
         Some(held) => {
             snapshot.status.cannot_send = Some(CannotSend::InUse);
             if let Some(account) = held.account.filter(|_| !viewer.is_desktop()) {

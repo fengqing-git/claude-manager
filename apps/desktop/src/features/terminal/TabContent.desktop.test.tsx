@@ -60,6 +60,16 @@ async function openThere({ client, desktopApp }: MockConnection) {
   });
 }
 
+/** Nobody can say where a conversation is open, or `answer` never comes. */
+function sayNoPlaces(
+  { client }: MockConnection,
+  answer: () => Promise<unknown> = () => Promise.reject(apiError('guest_unreachable', 'no answer')),
+) {
+  const real = client.call.bind(client);
+  vi.spyOn(client, 'call').mockImplementation(((method, params) =>
+    method === 'conversations.inUse' ? answer() : real(method, params)) as DaemonClient['call']);
+}
+
 interface DesktopNow {
   isOpen: boolean;
   isElsewhere?: boolean;
@@ -134,7 +144,7 @@ describe('a tab whose conversation is in Claude Desktop', () => {
     expect(calls('conversations.inUse')).toHaveLength(1);
     expect(restartTab).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: '分岔成新的對話' }));
-    expect(duplicateConversation).toHaveBeenCalledExactlyOnceWith(id, SESSION);
+    expect(duplicateConversation).toHaveBeenCalledExactlyOnceWith(id, SESSION, undefined);
     expect(restartTab).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 
@@ -146,6 +156,7 @@ describe('a tab whose conversation is in Claude Desktop', () => {
         expect.objectContaining({ id, resume: SESSION }),
         expect.objectContaining({ instance: ids.work }),
         { kind: 'claude', cwd: '/Users/me/Developer/app' },
+        true,
       ),
     );
     unmount();
@@ -164,11 +175,7 @@ describe('a tab whose conversation is in Claude Desktop', () => {
 
   it('asks also while nobody can say whether it is still open there', async () => {
     const { connection, user, unmount } = await wentToDesktop({ isOpen: false });
-    const real = connection.client.call.bind(connection.client);
-    vi.spyOn(connection.client, 'call').mockImplementation(((method, params) =>
-      method === 'conversations.inUse'
-        ? Promise.reject(apiError('guest_unreachable', 'no answer'))
-        : real(method, params)) as DaemonClient['call']);
+    sayNoPlaces(connection);
     await user.click(await screen.findByRole('button', { name: '在這裡繼續' }));
     expect(
       await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ }),
@@ -289,6 +296,85 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
     return id;
   }
 
+  /** What the background service says as it starts one a Claude Desktop has open. */
+  const openInDesktop = apiError('conversation_in_use', 'open', {
+    place: 'openInDesktop',
+    instance: ids.work,
+  });
+
+  it('asks at once when the background service found it there', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const id = endedTab();
+    const { user, unmount } = renderWithProviders(<Shown id={id} />, { connection });
+    await user.click(await screen.findByRole('button', { name: '重新開啟' }));
+    await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
+    expect(vi.mocked(restartTab).mock.lastCall?.[3]).toBe(false);
+    act(() => useTerminalStore.getState().updateTab(id, { phase: 'failed', error: openInDesktop }));
+    const dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
+    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await waitFor(() => expect(restartTab).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(restartTab).mock.lastCall?.[3]).toBe(true);
+    unmount();
+  });
+
+  it('says that nobody could tell when the background service could not', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const id = endedTab();
+    const { unmount } = renderWithProviders(<Shown id={id} />, { connection });
+    await screen.findByRole('button', { name: '重新開啟' });
+    const params = { ...openInDesktop.params, unsure: 'true' };
+    act(() => {
+      const error = { ...openInDesktop, params };
+      useTerminalStore.getState().updateTab(id, { phase: 'failed', error });
+    });
+    const unsure = '還不能確定這段對話有沒有開在別處';
+    expect(await screen.findByRole('alertdialog', { name: unsure })).toBeInTheDocument();
+    expect(
+      screen.getByText(`${unsure}。桌面版那邊沒有及時回應。按「重試」再查一次。`),
+    ).toBeInTheDocument();
+    unmount();
+  });
+
+  it('starts once, however often it is pressed before the background service answered', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    let answer = () => {};
+    vi.mocked(restartTab).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const id = endedTab();
+    const { user, unmount } = renderWithProviders(<Shown id={id} />, { connection });
+    const again = await screen.findByRole('button', { name: '重新開啟' });
+    await user.click(again);
+    await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
+    expect(again).toHaveAttribute('data-pending');
+    await user.click(again);
+    expect(restartTab).toHaveBeenCalledOnce();
+    await act(async () => answer());
+    expect(again).not.toHaveAttribute('data-pending');
+    await user.click(again);
+    await waitFor(() => expect(restartTab).toHaveBeenCalledTimes(2));
+    unmount();
+  });
+
+  it('says so when it is looked at later, and asks once the person tries again', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    // Nobody can say so a second time: where it was found counts.
+    sayNoPlaces(connection);
+    const id = failedTab(openInDesktop);
+    const { user, unmount } = renderWithProviders(<Shown id={id} />, { connection });
+    expect(await screen.findByText(/^桌面版還開著這段對話。/)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await user.click((await screen.findAllByRole('button', { name: '重試' }))[0] as HTMLElement);
+    expect(
+      await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ }),
+    ).toBeInTheDocument();
+    expect(restartTab).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it('asks before it tries again', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     await openThere(connection);
@@ -332,6 +418,65 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
       unmount();
     },
   );
+
+  it('does not start by itself either while nobody can say where it is open', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.engines(1, 'nobody');
+    sayNoPlaces(connection);
+    const id = failedTab(apiError('engine_signed_out', 'no', { engine: 'cli' }));
+    const { user, unmount } = renderWithProviders(<LiveShown id={id} />, { connection });
+    await screen.findByRole('heading', { name: '這個帳號還沒登入 Claude' });
+    act(() => connection.scenarios.engines(1, 'cliOnly'));
+    const unsure = { name: '還不能確定這段對話有沒有開在別處' };
+    const dialog = await screen.findByRole('alertdialog', unsure, { timeout: 3000 });
+    expect(restartTab).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
+    unmount();
+  });
+
+  it('keeps its account when the person does not go on with the other one after all', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.engines(1, 'desktopReady');
+    await openThere(connection);
+    vi.spyOn(connection.desktopApp, 'statuses').mockResolvedValue([]);
+    const id = failedTab(apiError('engine_signed_out', 'no', { engine: 'cli' }));
+    const { user, unmount } = renderWithProviders(<LiveShown id={id} />, { connection });
+    const goOn = async (answer: string) => {
+      await user.click(await screen.findByRole('button', { name: /^改用桌面版.*繼續$/ }));
+      const dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
+      await user.click(within(dialog).getByRole('button', { name: answer }));
+    };
+    const engine = () => useTerminalStore.getState().tabs[id]?.engine;
+    await goOn('取消');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(engine()).toBeUndefined();
+    // The copy is what goes on with the other one then.
+    await goOn('分岔成新的對話');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(duplicateConversation).toHaveBeenCalledExactlyOnceWith(id, SESSION, 'desktop');
+    expect(engine()).toBeUndefined();
+    expect(restartTab).not.toHaveBeenCalled();
+
+    await goOn('仍要接手');
+    await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
+    expect(vi.mocked(restartTab).mock.lastCall?.[0]).toMatchObject({ id, engine: 'desktop' });
+    unmount();
+  });
+
+  it('keeps its account too when it goes off the screen before it started', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.engines(1, 'desktopReady');
+    sayNoPlaces(connection, () => new Promise(() => {}));
+    const id = failedTab(apiError('engine_signed_out', 'no', { engine: 'cli' }));
+    const { user, unmount } = renderWithProviders(<LiveShown id={id} />, { connection });
+    await user.click(await screen.findByRole('button', { name: /^改用桌面版.*繼續$/ }));
+    const engine = () => useTerminalStore.getState().tabs[id]?.engine;
+    expect(engine()).toBe('desktop');
+    unmount();
+    expect(engine()).toBeUndefined();
+    expect(restartTab).not.toHaveBeenCalled();
+  });
 
   it('says that it is on its way there, with nothing to press', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });

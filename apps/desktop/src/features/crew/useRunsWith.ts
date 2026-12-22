@@ -5,6 +5,7 @@ import { useDaemon } from '@/ipc/DaemonProvider';
 import { useHostAgents } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { AgentOptions, ClaudeEngine, CrewTask, HostAgent, TeamMemberRef } from '@/ipc/types';
+import { askedOf } from './model/cliModel';
 import { type RunsWith, type RunsWithWords, runsWith, runsWithWords } from './model/runsWith';
 import { isAccount } from './model/workers';
 
@@ -19,12 +20,11 @@ export function useAgentReading(worker: TeamMemberRef): {
   const daemon = useDaemon();
   const { data: agents } = useHostAgents();
   const agent = 'agent' in worker ? agents?.find((each) => each.id === worker.agent) : undefined;
-  const kind = agent?.kind ?? 'custom';
-  const program = agent?.program ?? '';
-  const codexHome = agent?.codexHome;
+  const { kind, cli, program, codexHome } = askedOf(agent);
   const { data: options } = useQuery({
-    queryKey: queryKeys.agentOptions(kind, program, codexHome),
-    queryFn: () => daemon.call('team.agentOptions', { kind, program, codexHome, refresh: false }),
+    queryKey: queryKeys.agentOptions(kind, cli, program, codexHome),
+    queryFn: () =>
+      daemon.call('team.agentOptions', { kind, cli, program, codexHome, refresh: false }),
     enabled: false,
   });
   return { agent, options };

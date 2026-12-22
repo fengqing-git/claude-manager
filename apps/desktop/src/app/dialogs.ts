@@ -1,5 +1,8 @@
 import { createContext, useContext } from 'react';
-import type { AccountSettingsSection } from '@/features/accounts/accountSettingsSections';
+import type {
+  AccountSettingsField,
+  AccountSettingsSection,
+} from '@/features/accounts/accountSettingsSections';
 import type { MoveChoice } from '@/features/continueInDesktop/moveFlow';
 import type { Work } from '@/features/continueInDesktop/work';
 import type {
@@ -25,7 +28,13 @@ export interface EngineSignInRequest {
 /** Sheets and dialogs that can be opened from anywhere in the app. */
 export type DialogRequest =
   | { kind: 'newAccount' }
-  | { kind: 'accountSettings'; instanceId: InstanceId; section?: AccountSettingsSection }
+  | {
+      kind: 'accountSettings';
+      instanceId: InstanceId;
+      section?: AccountSettingsSection;
+      /** The field to go to in that section. */
+      field?: AccountSettingsField;
+    }
   | { kind: 'deleteAccount'; instanceId: InstanceId }
   | { kind: 'shareFolder'; path?: string; instanceIds?: InstanceId[]; overlap?: ApiError }
   | { kind: 'proxyEditor'; proxyId?: ProxyId }

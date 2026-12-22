@@ -45,7 +45,7 @@ use cm_proto::{
 };
 use cm_store::{NewInstanceRecord, Store};
 use cm_vm::{Hypervisor, HypervisorCaps, LaunchedVm, VmError, VmSpec};
-use common::real::{exit_ip_service, real_timing};
+use common::real::{exit_ip_service, own_choice, real_timing};
 use common::{TestDaemon, test_shortcuts};
 use hmac::{Hmac, KeyInit, Mac};
 use http_body_util::{BodyExt, Full};
@@ -494,6 +494,7 @@ impl Computer {
                         created_at: jiff::Timestamp::now(),
                     })
                     .unwrap();
+                own_choice(&mut store, &account);
                 routes
                     .by_account
                     .lock()
@@ -534,6 +535,7 @@ impl Computer {
                 port: address.port(),
                 credentials: None,
                 link: None,
+                front: None,
             })
             .await
             .unwrap()

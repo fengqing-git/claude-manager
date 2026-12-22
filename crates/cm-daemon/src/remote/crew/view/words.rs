@@ -47,7 +47,9 @@ same! {
         Unavailable Paused Memory Chats
     }
     goal_wait_why: CrewGoalWaitWhy => CrewGoalWaitWhy {
-        TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared
+        TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared;
+        RecordsNotMounted as Unknown
+        RecordNotFound as Unknown
     }
     goal_delay: CrewGoalDelayReason => CrewGoalDelayReason { Linux Claude Handover Compacting }
     handover: TeamHandoverCause => CrewHandoverCause {
@@ -56,10 +58,12 @@ same! {
         RecordTooLarge as Unavailable
         StartedAnew as Unknown
         NearlyFull as Unknown
+        RecordMissing as Unknown
     }
     handover_as_is: TeamHandoverCause => CrewHandoverCause {
         WeeklyLimit FiveHourLimit Failures SignInEnded MemberHeld MemberRemoved Unavailable
-        Rerouted Escalated RecordTooLarge StartedAnew NearlyFull
+        Rerouted Escalated RecordTooLarge StartedAnew NearlyFull;
+        RecordMissing as Unknown
     }
     landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
     landing_problem: CrewLandingProblem => CrewLandingProblem {

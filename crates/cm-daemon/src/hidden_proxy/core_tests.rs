@@ -2,11 +2,18 @@
 
 use cm_model::{ProxyId, ProxyProtocol};
 use cm_platform::{MemoryStore, SecretStore};
-use cm_proxy_link::LinkSecret;
+use cm_proxy_link::{Hop, LinkSecret};
 
 use super::*;
 
 const UUID: &str = "b831381d-6324-4d53-ad4f-8cda48b30811";
+/// A SOCKS5 server behind a front node.
+const CHAIN: &str = r#"{"outbounds":[
+    {"tag":"exit","protocol":"socks","settings":{"address":"203.0.113.10","port":1080,
+     "user":"exit-user","pass":"exit-pass"},
+     "streamSettings":{"sockopt":{"dialerProxy":"front"}}},
+    {"tag":"front","protocol":"shadowsocks","settings":{"address":"front.example.com",
+     "port":8388,"method":"aes-256-gcm","password":"front-secret-pass"}}]}"#;
 
 fn trojan() -> HiddenProxy {
     let link = "trojan://trojan-secret-pass@node.example.com:443?sni=node.example.com#Tokyo";
@@ -70,6 +77,85 @@ fn a_socks5_link_stays_in_the_original_form() {
         read(&secrets, id).unwrap().upstream("x"),
         Upstream::Socks(_)
     ));
+}
+
+#[test]
+fn a_hidden_socks5_server_keeps_its_front_node_and_shows_neither() {
+    let proxy = HiddenProxy::from_link(cm_proxy_link::parse(CHAIN).unwrap()).unwrap();
+    assert_eq!(proxy.protocol(), ProxyProtocol::Socks5);
+    assert!(proxy.credentials.is_none(), "they are part of the node");
+    let secrets = MemoryStore::new();
+    let id = ProxyId::generate();
+    write(&secrets, id, &proxy).unwrap();
+    let blob: serde_json::Value =
+        serde_json::from_slice(&secrets.hidden_proxy(id).unwrap().unwrap()).unwrap();
+    assert_eq!(
+        blob["version"], 2,
+        "older versions refuse it instead of dialing the server alone"
+    );
+    let row = row(id, false, Timestamp::UNIX_EPOCH);
+    assert_eq!((row.protocol, row.detail), (ProxyProtocol::Socks5, None));
+
+    let upstream = read(&secrets, id).unwrap().upstream("managed-0123");
+    assert!(upstream.is_core());
+    let error = ApiError::new(
+        ErrorCode::ProxyUnreachable,
+        "front.example.com:8388 could not reach 203.0.113.10:1080 as exit-user",
+    )
+    .with_param("detail", "exit-pass and front-secret-pass were refused")
+    .with_param("proxy", "managed-0123");
+    let shown = format!("{:?}", Node::of(&upstream).scrub(error));
+    for secret in [
+        "203.0.113.10",
+        "1080",
+        "exit-user",
+        "exit-pass",
+        "front.example.com",
+        "8388",
+        "front-secret-pass",
+    ] {
+        assert!(!shown.contains(secret), "{shown}");
+    }
+    assert!(shown.contains("managed-0123"), "{shown}");
+
+    // A company-managed account's own copy of the user's proxy keeps the front node too.
+    let copy = HiddenProxy::from_upstream(upstream).unwrap();
+    assert_eq!(
+        copy.core.unwrap().as_json(),
+        proxy.core.as_ref().unwrap().as_json()
+    );
+}
+
+/// A company-managed account's own copy of a proxy that goes through another one holds both.
+#[test]
+fn a_copied_route_is_kept_whole_or_refused() {
+    let node = |link: &str| match cm_proxy_link::parse(link).unwrap().secret {
+        LinkSecret::Core(spec) => spec,
+        LinkSecret::Socks(_) => panic!("expected a node"),
+    };
+    let copied = |password: &str| {
+        let exit = node(CHAIN);
+        let front = node(&format!("trojan://{password}@node.example.com:443"));
+        let route = CoreSpec::join(&[Hop::Node(&exit), Hop::Node(&front)]).unwrap();
+        let upstream = CoreUpstream::alone(route.clone(), "203.0.113.10:1080".into(), "Static");
+        (route, HiddenProxy::from_upstream(Upstream::Core(upstream)))
+    };
+    let (route, copy) = copied("trojan-secret-pass");
+    assert_eq!(route.server_count(), 3);
+    let secrets = MemoryStore::new();
+    let id = ProxyId::generate();
+    write(&secrets, id, &copy.unwrap()).unwrap();
+    assert_eq!(read(&secrets, id).unwrap().core, Some(route));
+
+    // Small enough for the credential, but not for a node: it could never be read back.
+    let (route, refused) = copied(&"p".repeat(1200));
+    assert!(!route.fits_storage() && route.as_json().len() < MAX_STORED - 128);
+    let error = refused.unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidRequest);
+    let shown = format!("{error:?}");
+    for secret in ["ppp", "exit-pass", "front-secret-pass", "example.com"] {
+        assert!(!shown.contains(secret), "{shown}");
+    }
 }
 
 #[test]

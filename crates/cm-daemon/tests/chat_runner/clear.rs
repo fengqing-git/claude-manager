@@ -1,8 +1,8 @@
-//! `/clear` hands the same `claude` on to a new conversation, and an account that stops ends
-//! the conversation with it.
+//! `/clear` hands the same `claude` on to a new conversation, a session Claude Code only started
+//! beside it does not, and an account that stops ends the conversation with it.
 
 use cm_daemon::testing::{ProbeEvent, ProbeLaunch};
-use cm_proto::chat::{ChatEndReason, ChatEventBody};
+use cm_proto::chat::{ChatEndReason, ChatEventBody, ItemBody};
 use cm_proto::method;
 use cm_proto::{ChatHostEndedBy, ChatHostState, StopInstance};
 use serde_json::{Value, json};
@@ -79,6 +79,49 @@ async fn clear_goes_on_as_the_next_conversation_on_the_same_claude() {
     .await;
     let kept: Value = serde_json::from_slice(&kept).unwrap();
     assert_eq!(kept["chats"], json!([SESSION, NEXT]), "the whole chain");
+    run.stop().await;
+}
+
+/// Claude Code's list of sessions moves the session to the background under a new id and starts
+/// an empty one beside it, and both say `hello`: neither has a record yet.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_beside_it_is_the_conversations_only_once_a_turn_begins_there() {
+    const BESIDE: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    let run = Run::start().await;
+    let host = run.host().await;
+    let mut probe = run
+        .chat(&host.id, ProbeLaunch::Resume(SESSION.into()))
+        .await;
+    let mut viewer = open(&mut probe).await;
+    let bridge = run.bridge(&host.id);
+    file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    commands_until(&bridge, |command| command["type"] == "read_modes").await;
+
+    let said = json!({"kind": "user", "text": "still here", "origin": "composer", "images": 0});
+    run.say(&host.id, &[hello(NEXT), hello(BESIDE), event(said)]);
+    let is_said = |body: &ChatEventBody| {
+        matches!(body, ChatEventBody::ItemAdded { item }
+            if matches!(&item.body, ItemBody::User { text, .. } if text == "still here"))
+    };
+    viewer.until(&mut probe, |viewer| viewer.has(is_said)).await;
+    assert!(!viewer.has(|body| matches!(body, ChatEventBody::Cleared { .. })));
+    let status = probe.status();
+    assert_eq!(status.chat.session, SESSION);
+    assert!(status.chain.is_empty(), "{:?}", status.chain);
+
+    run.say(
+        &host.id,
+        &[event(
+            json!({"kind": "turn_start", "turn": "t1", "session": NEXT}),
+        )],
+    );
+    viewer
+        .until(&mut probe, |viewer| {
+            viewer
+                .has(|body| matches!(body, ChatEventBody::Cleared { next } if next.session == NEXT))
+        })
+        .await;
     run.stop().await;
 }
 

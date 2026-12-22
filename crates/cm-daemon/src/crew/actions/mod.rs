@@ -159,7 +159,7 @@ impl Crew {
         by: By,
     ) -> Result<CrewTask, ApiError> {
         let id = params.task.as_str();
-        let (card, was_closed) = {
+        let (card, (model, effort), was_closed) = {
             let state = self.state();
             let task = state
                 .tasks
@@ -205,10 +205,11 @@ impl Crew {
                     )));
                 }
             }
-            (card.clone(), task.state == CrewTaskState::Closed)
+            let choice = state.choice_of(card);
+            (card.clone(), choice, task.state == CrewTaskState::Closed)
         };
         let verified = self.verified_by(id);
-        self.offered_tier(&card.worker, card.model.as_deref(), tier.as_deref())
+        self.offered_tier(&card.worker, model.as_deref(), tier.as_deref())
             .await?;
         let name = card.name.clone();
         let card_id = card.id.clone();
@@ -218,8 +219,8 @@ impl Crew {
             task.member = Some(card.id);
             task.member_name = card.name;
             task.worker_name = card.worker_name;
-            task.model = card.model;
-            task.effort = card.effort;
+            task.model = model;
+            task.effort = effort;
             task.tier = tier.or(card.tier);
             // The new member's own conversation; what was done is in the branch and the report.
             task.session = None;

@@ -2,8 +2,15 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { isTakenOver } from '@/features/claudeChat/pluginChat';
 import { detachedPortSettled } from '@/features/claudeChat/viewer/daemonAsk';
 import type { ChatHost, ChatRecord } from '@/ipc/types';
-import { type HostClient, isRoleRunning, releaseChatHost } from './chatHosts';
+import {
+  chatHostOf,
+  type HostClient,
+  isHostOver,
+  isRoleRunning,
+  releaseChatHost,
+} from './chatHosts';
 import { forgetHostRecord, hostRecordOf, readHostRecord } from './hostRecord';
+import { handOnLeftHosts, leaveHost } from './leftHosts';
 import { giveBackToPhone } from './phoneHandBack';
 import { giveBackToPlugin } from './pluginHandBack';
 
@@ -57,4 +64,20 @@ export function endChatHost(tabId: string): void {
   }
   markClosing(client, host);
   void removal.then(() => end(client, host.id));
+}
+
+/**
+ * A tab about to close whose conversation goes on in tab `next`: its host, whose `claude` ended,
+ * stays until that one took up what the background service kept there. One that still runs ends
+ * with its tab.
+ */
+export function handOnChatHost(tabId: string, next: string): void {
+  handOnLeftHosts(tabId, next);
+  const going = chatHostOf(tabId);
+  if (!going || !isHostOver(going)) return;
+  const held = releaseChatHost(tabId);
+  if (!held) return;
+  const { host, client } = held;
+  markClosing(client, host);
+  void leaveHost(next, host).then(() => end(client, host.id));
 }

@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyChatHostEvent, holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
 import { liveHost } from '@/features/terminal/heldTestKit';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { apiError } from '@/ipc/errors';
 import type { ChatHostEndedBy } from '@/ipc/types';
-import { hasGoneToDesktop, noteTabWent, saysItWent } from './goneToDesktop';
-import { holdingTab, resetMoves } from './moveTestKit';
+import { hasGoneToDesktop, noteTabWent, openPlacesFor, saysItWent } from './goneToDesktop';
+import { holdingTab, resetMoves, SESSION } from './moveTestKit';
 
 /** An ended tab, whose host says from now on what ended it. */
 function endedTab(endedBy: ChatHostEndedBy) {
@@ -72,5 +73,47 @@ describe('a conversation that went to Claude Desktop', () => {
     expect(hasGoneToDesktop(tab())).toBe(true);
     useTerminalStore.getState().updateTab(id, { phase: 'connecting' });
     expect(hasGoneToDesktop(tab())).toBe(false);
+  });
+});
+
+describe('where a tab’s conversation is open, before it is taken up', () => {
+  const there = { instance: 'work', busy: false, desktop: true };
+  const foundThere = apiError('conversation_in_use', 'open', {
+    place: 'openInDesktop',
+    instance: 'work',
+  });
+  /** What the daemon answers with to each call, or null when it gives no answer. */
+  const ask = (tab: Partial<TerminalTab>, places: unknown[] | null, isWaiting = false) => {
+    const id = holdingTab();
+    useTerminalStore.getState().updateTab(id, tab);
+    const call = async (method: string) => {
+      if (places === null) throw new Error('no answer');
+      return method === 'conversations.inUse' ? places : [];
+    };
+    const now = useTerminalStore.getState().tabs[id] as TerminalTab;
+    return openPlacesFor({ call } as never, 'work', SESSION, now, { isWaiting });
+  };
+
+  it('is what the background service says', async () => {
+    const elsewhere = { instance: 'personal', busy: true };
+    const failed = { phase: 'failed', error: foundThere } as const;
+    await expect(ask(failed, [elsewhere])).resolves.toEqual([elsewhere]);
+    await expect(ask(failed, [])).resolves.toEqual([]);
+    await expect(ask({ phase: 'exited' }, [], true)).resolves.toEqual([]);
+  });
+
+  it('is where it was last known to be while nobody can say', async () => {
+    const gone = { phase: 'exited', held: { kind: 'ended', reason: 'claude_desktop' } } as const;
+    await expect(ask(gone, null)).resolves.toEqual([there]);
+    await expect(ask({ phase: 'failed', error: foundThere }, null)).resolves.toEqual([there]);
+    const params = { ...foundThere.params, unsure: 'true' };
+    const mayBeThere = { phase: 'failed', error: { ...foundThere, params } } as const;
+    await expect(ask(mayBeThere, null)).resolves.toEqual([{ ...there, isUnsure: true }]);
+    await expect(ask({ phase: 'exited' }, null)).resolves.toEqual([]);
+  });
+
+  it('is not taken for nowhere when the tab would start by itself', async () => {
+    const waiting = { phase: 'failed', error: apiError('engine_signed_out', 'no') } as const;
+    await expect(ask(waiting, null, true)).resolves.toEqual([{ ...there, isUnsure: true }]);
   });
 });

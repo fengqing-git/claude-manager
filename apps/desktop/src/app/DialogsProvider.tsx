@@ -69,6 +69,7 @@ function DialogHost({
           {...props}
           instanceId={request.instanceId}
           initialSection={request.section}
+          initialField={request.field}
         />
       );
     case 'engineSignIn':

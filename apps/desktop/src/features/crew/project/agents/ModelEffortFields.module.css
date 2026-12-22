@@ -12,6 +12,37 @@
   gap: 12px;
 }
 
+/* A catalog CLI's: either may be missing, and its ids are longer than any effort. */
+.cliRow {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+}
+
+.model {
+  flex: 1.7 1 0;
+}
+
+.effort {
+  flex: 1 1 0;
+}
+
+/* Ids read as what they are: names to copy exactly. */
+.model input {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.model input::placeholder {
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+}
+
+.id {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
 .refresh {
   display: inline-flex;
   padding-top: 28px;

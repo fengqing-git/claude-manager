@@ -29,7 +29,8 @@ use crate::run::RunOpts;
 /// v24: where Linux's browser is its own Google Chrome (`/etc/cm/browser`), links without a
 ///      terminal or Claude Desktop, and claude:// links, reach the host through the MCP
 ///      bridge's hub (`cm-mcp open-url`).
-pub const ASSETS_VERSION: u32 = 24;
+/// v25: that move runs at every mount of the view: before it for what is in use, then beside it.
+pub const ASSETS_VERSION: u32 = 25;
 const VERSION_FILE: &str = "/etc/cm/assets-version";
 const DELIMITER: &str = "CM_ASSET_END_OF_FILE";
 
@@ -97,7 +98,8 @@ const ASSETS: &[Asset] = &[
     },
 ];
 
-/// Copies the conversations kept on the Linux disk into the conversation view, once.
+/// Copies the conversations kept on the Linux disk into the conversation view: what is new or
+/// changed there since the last time.
 pub const CONVERSATIONS_MIGRATE: &str = "/usr/local/libexec/cm/cm-conversations-migrate";
 
 /// The MCP bridge: `connect` for Claude Code, `hub`, `attach` and `write-config` for the host.

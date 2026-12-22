@@ -64,7 +64,7 @@
   | `CM_USER_HOME` | 使用者的家目錄（預設取自使用者資料庫）；給另外啟動 `cm` 等程式的測試指向暫存的家目錄 | 改變信任 |
   | `CM_DAEMON_BIN` | 用戶端自動啟動的 daemon 程式 | 改變信任 |
   | `CM_VMHELPER` | VM helper 程式 | 改變信任 |
-  | `CM_PROXY_CORE` | SOCKS5 以外的代理所用的代理引擎程式 | 改變信任 |
+  | `CM_PROXY_CORE` | SOCKS5 以外的代理、以及經前置節點的 SOCKS5 所用的代理引擎程式 | 改變信任 |
   | `CM_SECRETS` | 代理帳密存放處（`memory`） | 改變信任 |
   | `CM_RUNTIME` | 帳號執行環境（`fake`、`none`） | 改變信任 |
   | `CM_SELF_TEST` | 桌面殼的自我測試 | 改變信任 |

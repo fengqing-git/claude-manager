@@ -9,7 +9,7 @@ import { FolderPicker } from './FolderPicker';
 import type { HostListing, PickerHost, Places } from './pickerWire';
 
 const places: Places = {
-  account: 'Nya',
+  account: 'Work',
   start: null,
   computer: [
     { kind: 'home', name: 'ann', path: '/Users/ann' },
@@ -86,6 +86,8 @@ function renderPicker(overrides: Partial<PickerHost> = {}) {
 }
 
 const accept = (name: RegExp | string) => screen.getByRole('button', { name });
+/** What the eye reads: what the picker announces is in the page a moment later too. */
+const SHOWN = { ignore: 'script, style, .visually-hidden' };
 
 beforeEach(async () => {
   await i18n.changeLanguage('zh-TW');
@@ -98,7 +100,7 @@ describe('the folder picker', () => {
     expect(within(dialog).getByText('Select a folder for Claude Code')).toBeInTheDocument();
     expect(await screen.findByRole('row', { name: '桌面' })).toBeInTheDocument();
     expect(
-      screen.getByText('這個資料夾會共用給「Nya」，Claude 可以讀寫裡面的檔案。'),
+      screen.getByText('這個資料夾會共用給「Work」，Claude 可以讀寫裡面的檔案。', SHOWN),
     ).toBeInTheDocument();
     await user.click(accept('共用並選擇'));
     expect(host.answer).toHaveBeenCalledWith(3, {
@@ -112,7 +114,7 @@ describe('the folder picker', () => {
   it('chooses the selected folder, which needs no sharing when the account has it', async () => {
     const { host, user } = renderPicker();
     await user.click(await screen.findByRole('row', { name: 'app' }));
-    expect(screen.getByText('「Nya」已經可以使用這個資料夾。')).toBeInTheDocument();
+    expect(screen.getByText('「Work」已經可以使用這個資料夾。')).toBeInTheDocument();
     await user.click(accept('選擇'));
     expect(host.answer).toHaveBeenCalledWith(3, {
       kind: 'host',
@@ -166,7 +168,7 @@ describe('the folder picker', () => {
   it('says why a folder cannot be opened, by its name, with a way to try again', async () => {
     const { host, user } = renderPicker();
     await user.click(await screen.findByRole('option', { name: '桌面' }));
-    expect(await screen.findByText('Claude Manager 無法開啟「桌面」')).toBeInTheDocument();
+    expect(await screen.findByText('Claude Manager 無法開啟「桌面」', SHOWN)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '再試一次' }));
     expect(host.list).toHaveBeenLastCalledWith(3, '/Users/ann/Desktop');
     expect(accept('選擇')).toBeDisabled();

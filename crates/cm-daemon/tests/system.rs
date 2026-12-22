@@ -83,6 +83,7 @@ async fn reset_removes_every_setting_and_touches_nothing_else() {
                 username: "user".into(),
                 password: "s3cret-7319".into(),
             }),
+            front: None,
         })
         .await
         .unwrap();

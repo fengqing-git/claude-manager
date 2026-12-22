@@ -29,6 +29,8 @@ const REFUSED_GROUPS: &[(&str, &[&str])] = &[
     ("account.archive.", &[]),
     // Who else gets in.
     ("remote.", &["remote.status", "remote.activity"]),
+    // What whoever sits here is told, and whether.
+    ("deskNotice.", &[]),
 ];
 
 const REFUSED_METHODS: &[&str] = &[
@@ -38,6 +40,7 @@ const REFUSED_METHODS: &[&str] = &[
     "instance.stopAll",
     "instance.delete",
     // Paths on this computer.
+    "browser.openFile",
     "folder.add",
     "crew.giveFolder",
     // Ways in, or traces on this computer, that outlast the session.
@@ -73,6 +76,12 @@ const REFUSED_PARTS: &[Part] = &[
         method: PrefsUpdate::NAME,
         name: "voice",
         is_in: |params| has::<PrefsUpdate>(params, |patch| patch.voice.is_some()),
+    },
+    // What whoever sits here is told of while someone else is let in.
+    Part {
+        method: PrefsUpdate::NAME,
+        name: "notices",
+        is_in: |params| has::<PrefsUpdate>(params, |patch| patch.notices.is_some()),
     },
 ];
 

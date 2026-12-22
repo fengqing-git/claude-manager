@@ -62,7 +62,7 @@ fn record(name: &str) -> NewInstanceRecord {
 
 fn correction() -> ProxyLocationOverride {
     serde_json::from_value(serde_json::json!({
-        "exitIp": "216.36.124.138", "country": "United States", "countryCode": "US",
+        "exitIp": "198.51.100.138", "country": "United States", "countryCode": "US",
         "region": "Illinois", "city": "Chicago", "timezone": "America/Chicago"
     }))
     .unwrap()

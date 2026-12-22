@@ -77,6 +77,25 @@
   text-overflow: ellipsis;
 }
 
+.through {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Behind another proxy, the address gives way first: it takes what the rest leaves it. */
+.address[data-through] .addressText {
+  flex: 1 1 0;
+  min-width: 7ch;
+  max-width: max-content;
+}
+
+.address[data-through] .detail {
+  max-width: 30%;
+}
+
 .exit {
   grid-area: exit;
 }

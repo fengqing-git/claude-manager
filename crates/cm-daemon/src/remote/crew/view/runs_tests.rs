@@ -5,6 +5,7 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 use crate::remote::testing::crew as sample;
+use crate::team::agents::catalog;
 
 fn task(model: Option<&str>, effort: Option<&str>, tier: Option<&str>) -> CrewTask {
     let mut task = sample::task("t1a2b3", "working", "member");
@@ -170,6 +171,45 @@ fn what_a_task_does_not_say_its_agent_and_its_list_fill_in() {
         ..AgentReading::default()
     };
     assert_eq!(shown(&unsaid, Some(&claude)), (None, None, true, None));
+}
+
+/// As its runs are given it (`Agent::choice`).
+#[test]
+fn an_agent_clis_own_effort_goes_only_with_its_own_model() {
+    let cli = AgentReading {
+        cli: catalog::find("opencode"),
+        model: some("p/own"),
+        effort: some("max"),
+        models: vec![AgentModel {
+            default_effort: some("medium"),
+            ..model("p/listed", "Listed", &["medium", "high"])
+        }],
+        ..AgentReading::default()
+    };
+    assert!(cli.cli.is_some());
+    for (asked, effort, name, shown_effort) in [
+        (None, None, some("p/own"), some("max")),
+        (Some("p/own"), None, some("p/own"), some("max")),
+        (Some("p/other"), None, some("p/other"), None),
+        (Some("p/other"), Some("low"), some("p/other"), some("low")),
+        (Some("p/listed"), None, some("Listed"), some("medium")),
+        // A choice of its own, not the agent's model.
+        (Some("auto"), None, None, None),
+    ] {
+        let seen = shown(&task(asked, effort, None), Some(&cli));
+        assert_eq!(seen, (name, shown_effort, true, None), "{asked:?}");
+    }
+    // Claude Code is asked for its own model, says its full name, and keeps the effort.
+    let claude = AgentReading {
+        model: some("opus"),
+        effort: some("max"),
+        ..AgentReading::default()
+    };
+    let said = task(Some("claude-opus-5-6"), None, None);
+    assert_eq!(
+        shown(&said, Some(&claude)),
+        (some("Opus 5.6"), some("max"), true, None)
+    );
 }
 
 #[test]

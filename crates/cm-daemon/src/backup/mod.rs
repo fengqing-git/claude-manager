@@ -32,7 +32,7 @@ use self::format::Payload;
 use self::plan::{FolderScan, OnDisk};
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api};
-use crate::handlers::proxies::{forget_core, forget_socks_credentials};
+use crate::handlers::proxies::forget_socks_credentials;
 use crate::proxy_upstream::saved_core;
 use crate::shortcuts;
 use crate::views::{self, instance_view};
@@ -56,11 +56,16 @@ pub(crate) async fn create(
             return Err(api(BackupError::Exists { path }));
         }
     }
-    let settings = daemon
-        .store
-        .call(|store| apply::backup_settings(store))
-        .await?;
-    let (credentials, cores) = stored_secrets(daemon, &settings.proxies).await?;
+    let (settings, credentials, cores) = {
+        // What the records say and what the Keychain holds must be from the same moment.
+        let _proxy_settings = daemon.proxy_updates.read().await;
+        let settings = daemon
+            .store
+            .call(|store| apply::backup_settings(store))
+            .await?;
+        let (credentials, cores) = stored_secrets(daemon, &settings.proxies).await?;
+        (settings, credentials, cores)
+    };
     let pictures = {
         let instances = daemon.paths.instances_dir();
         let accounts = settings.instances.clone();
@@ -159,34 +164,29 @@ type StoredSecrets = (
     BTreeMap<ProxyId, cm_proxy_link::CoreSpec>,
 );
 
-/// The credentials of every proxy that has some, and the node of every proxy that is not
-/// SOCKS5. The Keychain may ask the user first.
+/// The node of every proxy that runs in Xray, and the credentials of every other one that has
+/// some. The Keychain may ask the user first.
 async fn stored_secrets(daemon: &Daemon, proxies: &[Proxy]) -> Result<StoredSecrets, ApiError> {
-    let with_credentials: Vec<ProxyId> = proxies
-        .iter()
-        .filter(|proxy| proxy.has_credentials)
-        .map(|proxy| proxy.id)
-        .collect();
-    let with_cores: Vec<Proxy> = proxies
-        .iter()
-        .filter(|proxy| !proxy.protocol.is_native())
-        .cloned()
-        .collect();
+    let proxies = proxies.to_vec();
     let secrets = Arc::clone(&daemon.secrets);
     tokio::task::spawn_blocking(move || {
         let mut credentials = BTreeMap::new();
-        for id in with_credentials {
-            match secrets.proxy_credentials(id).map_err(api)? {
-                Some(found) => {
-                    credentials.insert(id, found);
-                }
-                None => tracing::warn!(proxy = %id, "a proxy's stored credentials are missing; the backup leaves them out"),
-            }
-        }
         let mut cores = BTreeMap::new();
-        for proxy in with_cores {
-            // Without its node such a proxy can't be restored: the backup is refused.
-            cores.insert(proxy.id, saved_core(secrets.as_ref(), &proxy)?);
+        for proxy in proxies {
+            // A proxy whose node is missing or in doubt can't be restored: the backup is refused.
+            if let Some(core) = saved_core(secrets.as_ref(), &proxy)? {
+                cores.insert(proxy.id, core);
+                continue;
+            }
+            if !proxy.has_credentials {
+                continue;
+            }
+            match secrets.proxy_credentials(proxy.id).map_err(api)? {
+                Some(found) => {
+                    credentials.insert(proxy.id, found);
+                }
+                None => tracing::warn!(proxy = %proxy.id, "a proxy's stored credentials are missing; the backup leaves them out"),
+            }
         }
         Ok::<_, ApiError>((credentials, cores))
     })
@@ -257,9 +257,7 @@ async fn announce(daemon: &Daemon, applied: &Applied) {
     for id in &applied.stale_credentials {
         forget_socks_credentials(daemon, *id).await;
     }
-    for id in &applied.stale_cores {
-        forget_core(daemon, *id).await;
-    }
+    crate::region::restored(daemon, applied.instances.iter().map(|account| account.id)).await;
     for proxy in &applied.proxies {
         daemon.events.publish(Event::ProxyChanged(proxy.clone()));
     }

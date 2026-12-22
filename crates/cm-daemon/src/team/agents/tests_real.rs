@@ -6,6 +6,8 @@
 //! Run, naming the catalog ids to try:
 //! `CATALOG_REAL_RUN=opencode,goose TMPDIR=/private/tmp cargo test -p cm-daemon --features fake
 //! --lib real_catalog_runs -- --ignored --nocapture`
+//!
+//! `CATALOG_REAL_MODEL` and `CATALOG_REAL_EFFORT` choose both for those runs, as a card does.
 #![cfg(unix)]
 
 use std::path::PathBuf;
@@ -15,6 +17,7 @@ use bytes::Bytes;
 use cm_proto::HostAgentKind;
 
 use super::catalog::{self, set_variables};
+use super::command::{Choice, Files};
 use super::computer::Computer;
 use super::plain;
 use super::process::Launch;
@@ -71,9 +74,24 @@ async fn real_catalog_runs() {
         let mut git = std::process::Command::new("/usr/bin/git");
         git.args(["init", "-q"]).current_dir(&folder);
         cm_platform::std_child_output(&mut git).unwrap();
-        let (args, input) = cli.launch(TASK, None);
+        let model = std::env::var("CATALOG_REAL_MODEL").ok();
+        let effort = std::env::var("CATALOG_REAL_EFFORT").ok();
+        let choice = Choice {
+            model: model.as_deref(),
+            effort: effort.as_deref(),
+        };
+        let patch = scratch.path().join(format!("{id}.yml"));
+        let chosen = cli.patch(choice).map(|text| {
+            std::fs::write(&patch, text).unwrap();
+            patch.as_path()
+        });
+        let files = Files {
+            text: None,
+            choice: chosen,
+        };
+        let (args, input) = cli.launch(choice, TASK, files);
         let mut env = computer.environment().await;
-        cli.environment(&mut env, &folder);
+        cli.environment(&mut env, &folder, choice);
         // `CATALOG_REAL_SET=NAME=value;…`: for a CLI whose own state needs moving aside.
         let extra = std::env::var("CATALOG_REAL_SET").unwrap_or_default();
         let extra: Vec<(&str, &str)> = extra

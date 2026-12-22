@@ -18,8 +18,10 @@ mod clock;
 mod cloud_init;
 mod cold_cache;
 mod connect;
+mod conversation_dirs;
 mod conversation_files;
 mod conversation_list;
+mod conversation_move;
 mod conversation_status;
 mod create;
 mod desktop;
@@ -29,6 +31,7 @@ mod environment;
 mod error;
 mod exit_ip;
 mod folder_checks;
+mod folder_looks;
 #[cfg_attr(windows, path = "windows/folder_rules.rs")]
 mod folder_rules;
 mod free_page_reporting;
@@ -92,8 +95,8 @@ pub use conversation_list::{
     KnownTranscript, ListedTranscript, MAX_LISTED_TRANSCRIPTS, TranscriptFile, TranscriptListing,
 };
 pub use conversation_status::{
-    ConversationLayout, ConversationMount, ConversationStatus, MigrationReport, MountProblem,
-    MountProblemKind,
+    ConversationLayout, ConversationMount, ConversationMove, ConversationStatus, MigrationReport,
+    MountProblem, MountProblemKind,
 };
 pub use desktop::{
     ChatConfigState, ChromeError, DESKTOP_ACCOUNT_HOOK, DESKTOP_CHAT_PREFIX, DesktopAssets,

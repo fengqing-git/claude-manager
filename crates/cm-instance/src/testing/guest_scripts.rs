@@ -59,6 +59,7 @@ enum Script {
     BundledPackages,
     NetworkPackages,
     Environment,
+    Timezone,
     Hostname,
     Builds,
     SharedGit,
@@ -88,6 +89,8 @@ enum Script {
     Usage,
     Upkeep,
     ArchiveCopier,
+    ConversationsMoved,
+    ConversationReport,
     OpenConversations,
     ListConversations,
     BrowserWire,
@@ -156,12 +159,19 @@ impl Script {
             (Self::AssetsInstall, "CM_ASSET_END_OF_FILE"),
             (Self::Mountinfo, "cat /proc/self/mountinfo"),
             (Self::MountPlan, "cm_bind() {"),
+            // After `MountPlan`, which names the report too.
+            (Self::ConversationsMoved, "# cm-conversations: moved\n"),
+            (
+                Self::ConversationReport,
+                cm_guest::mounts::CONVERSATIONS_MIGRATION_REPORT,
+            ),
             (Self::Clock, "date -u -s @"),
             (Self::MarkerCheck, "test -f /var/lib/cm/provisioned"),
             (Self::CloudInitFollow, "cloud-init status --wait"),
             (Self::CloudInitStatus, "cloud-init status --format=json"),
             (Self::SystemRepair, "usermod -aG"),
             (Self::Environment, "timedatectl set-timezone"),
+            (Self::Timezone, "# cm-environment: time zone\n"),
             (Self::Hostname, "hostnamectl set-hostname"),
             // Before `Verify`: reading the sign-in also asks `claude --version`.
             (Self::SignedIn, "oauthAccount"),
@@ -187,6 +197,7 @@ impl Script {
             self,
             Self::AssetsVersion
                 | Self::LoadAverage
+                | Self::Timezone
                 | Self::Usage
                 | Self::Mountinfo
                 | Self::MarkerCheck
@@ -200,6 +211,8 @@ impl Script {
                 | Self::MonitorRenewal
                 | Self::MonitorFollow
                 | Self::DesktopAccountWatch
+                | Self::ConversationsMoved
+                | Self::ConversationReport
                 | Self::OpenConversations
                 | Self::ListConversations
                 | Self::SignIns
@@ -331,10 +344,26 @@ pub(super) fn answer(
                     .unwrap_or_default()
             };
             os.environment = Some((value("zone"), value("locale")));
+            let is_failing = os.timezone_failures > 0;
+            if is_failing {
+                os.timezone_failures -= 1;
+            } else if os.environment_exit != 3 {
+                os.timezone = Some(value("zone"));
+            }
             Reply {
                 delay: os.environment_delay,
-                ..Reply::code(os.environment_exit)
+                stderr: if is_failing {
+                    "Failed to set time zone: Connection timed out\n".into()
+                } else {
+                    String::new()
+                },
+                ..Reply::code(if is_failing { 1 } else { os.environment_exit })
             }
+        }
+        Script::Timezone => {
+            let asked = script.lines().find_map(|line| line.strip_prefix("zone="));
+            let is_so = asked.map(|quoted| quoted.trim_matches('\'')) == os.timezone.as_deref();
+            Reply::code(if is_so { 0 } else { 1 })
         }
         Script::Builds if os.build_install_failures > 0 => {
             os.build_install_failures -= 1;
@@ -454,7 +483,26 @@ pub(super) fn answer(
                 ..Reply::ok("")
             }
         }
+        Script::MountPlan if os.mount_failures > 0 => {
+            os.mount_failures -= 1;
+            Reply {
+                stderr: "cm: conversations in use are still being copied into the view\n".into(),
+                ..Reply::code(1)
+            }
+        }
         Script::MountPlan | Script::Clock | Script::SystemRepair => Reply::ok(""),
+        // The lock was not free in time; the real one waits longer.
+        Script::ConversationsMoved if os.is_move_held => Reply {
+            delay: FOLLOW_PAUSE,
+            ..Reply::code(75)
+        },
+        Script::ConversationsMoved | Script::ConversationReport => match &os.conversation_report {
+            Some(report) => Reply::ok(report.as_str()),
+            None => Reply {
+                stderr: "head: cannot open the report: No such file or directory\n".into(),
+                ..Reply::code(1)
+            },
+        },
         Script::CacheTrim => Reply::ok("1048576 262144\n"),
         Script::ReportingOn | Script::ReportingOff => Reply {
             delay: os.reporting_delay,

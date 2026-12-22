@@ -11,6 +11,7 @@ import glob
 import json
 import os
 import re
+import stat
 import sys
 import time
 
@@ -42,8 +43,11 @@ def mark():
 def gained(path, end):
     """What the log holds after `end`; all of it when it is a new one."""
     try:
-        with open(path, "rb") as log:
+        # Opening a pipe would wait for whoever writes to it.
+        with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as log:
             state = os.fstat(log.fileno())
+            if not stat.S_ISREG(state.st_mode):
+                return ""
             is_same = end is not None and end[0] == state.st_ino and end[1] <= state.st_size
             start = end[1] if is_same else 0
             log.seek(max(start, state.st_size - MAX_READ))

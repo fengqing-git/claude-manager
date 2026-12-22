@@ -47,6 +47,8 @@ impl TapRole {
 pub(crate) struct RoleTap {
     pub(crate) generation: u64,
     pub(crate) state: TapRole,
+    /// Its program is started once its account's conversations are in place.
+    pub(crate) awaits_records: bool,
     /// The position the next output gets: bytes of the terminal, or the bridge's next line.
     pub(crate) next: u64,
     /// Counts the terminal's size changes.
@@ -142,6 +144,7 @@ impl Tap {
             *state.role_mut(role) = Some(RoleTap {
                 generation,
                 state: TapRole::Starting,
+                awaits_records: false,
                 next,
                 resizes: 0,
             });
@@ -156,6 +159,18 @@ impl Tap {
                 .filter(|tap| tap.generation == generation)
             {
                 tap.state = to;
+            }
+        });
+    }
+
+    pub(crate) fn awaits_records(&self, role: ChatHostRole, generation: u64, is_waiting: bool) {
+        self.change(|state| {
+            if let Some(tap) = state
+                .role_mut(role)
+                .as_mut()
+                .filter(|tap| tap.generation == generation)
+            {
+                tap.awaits_records = is_waiting;
             }
         });
     }

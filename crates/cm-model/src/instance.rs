@@ -32,6 +32,16 @@ pub struct Instance {
     pub hardware: HardwareProfile,
     #[serde(default)]
     pub proxy_location_override: Option<crate::ProxyLocationOverride>,
+    /// Whether the time zone and the language follow where the proxy exits
+    /// (`docs/proxies.md`〈時區與語言跟隨代理〉); `false` when the person chose them. `None` for
+    /// an account from before the daemon kept this, until the app says what it had recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub follow_proxy_region: Option<bool>,
+    /// Whether the time zone is the person's own choice, or was confirmed by where the proxy
+    /// the account has now exits. An account does not start before it is.
+    #[serde(default)]
+    pub is_timezone_settled: bool,
     pub share_sessions: bool,
     #[serde(default)]
     pub sync_host_sessions: bool,

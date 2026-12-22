@@ -4,17 +4,25 @@
 //! [`plan`] is pure: it compares what should be mounted with the guest's
 //! mountinfo and returns a root shell script (or nothing when all is in place).
 
+mod conversations;
 mod mountinfo;
 mod session_files;
 pub use session_files::SessionFile;
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
+pub use self::conversations::{
+    CONVERSATIONS_KEY, CONVERSATIONS_MIGRATION_REPORT, CONVERSATIONS_MOVE_LOCK,
+};
 pub use self::mountinfo::{MountEntry, parse as parse_mountinfo};
 use crate::client::GuestClient;
 use crate::error::GuestError;
 use crate::quote::quote;
 use crate::run::RunOpts;
+
+/// Waiting for the shares, and copying the conversations in use before the view covers them.
+const APPLY_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Where the virtio-fs share appears in the guest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +208,10 @@ fn bind_steps(
             continue;
         }
         steps.extend(parent_steps(&bind.target, &desired.owner));
+        if conversations::is_view(desired, bind) {
+            steps.push(conversations::mount_step(desired, bind));
+            continue;
+        }
         if desired.sessions_key.as_ref() == Some(&bind.key) && bind.key != "sessions-projects" {
             steps.push(migrate_sessions_step(desired, &bind.key));
         }
@@ -228,7 +240,11 @@ pub async fn apply(client: &GuestClient, desired: &DesiredMounts) -> Result<(), 
     let Some(script) = plan(desired, &mountinfo.stdout_text())? else {
         return Ok(());
     };
-    let output = client.run(&script, RunOpts::sudo()).await?;
+    let options = RunOpts {
+        timeout: APPLY_TIMEOUT,
+        ..RunOpts::sudo()
+    };
+    let output = client.run(&script, options).await?;
     if output.status.is_success() {
         // Steps that left something as it was say why without failing the whole update.
         let said = output.stderr_text();
@@ -297,9 +313,6 @@ fn parent_steps(target: &str, owner: &MountOwner) -> Vec<String> {
 /// entries are copied: the pool is a share root whose own times Linux may not
 /// change, so `cp -a` of the folder itself fails with EPERM.
 fn migrate_sessions_step(desired: &DesiredMounts, key: &str) -> String {
-    if key == CONVERSATIONS_KEY {
-        return migrate_conversations_step(desired, key);
-    }
     let owner = &desired.owner;
     let marker = format!("{}/.claude/.cm-sessions-migrated", owner.home);
     format!(
@@ -308,35 +321,6 @@ fn migrate_sessions_step(desired: &DesiredMounts, key: &str) -> String {
         key = quote(key),
         user = quote(&owner.user),
         target = quote(&sessions_target(owner)),
-    )
-}
-
-/// The conversation view's share key: the account's own projects plus the library's.
-pub const CONVERSATIONS_KEY: &str = "conversations";
-
-/// Below the user's home: how the last move of the disk history into the view went, as the
-/// helper's JSON summary (`failed` files, `complete`, or an `error`).
-pub const CONVERSATIONS_MIGRATION_REPORT: &str = ".claude/.cm-conversations-migration.json";
-
-/// Keeps the Linux disk's own `~/.claude/projects` reachable beside the view and copies it in
-/// the background, so a large history never holds up mounting. Done once, then a marker says
-/// so; an interrupted copy (Linux stopped) starts over and completes what was half copied.
-/// The side mount is private: on a shared root the view mounted over `projects` would otherwise
-/// cover it too, and unmounting it afterwards would take the view away.
-fn migrate_conversations_step(desired: &DesiredMounts, key: &str) -> String {
-    let owner = &desired.owner;
-    let marker = format!("{}/.claude/.cm-conversations-migrated", owner.home);
-    let side = format!("{}/.claude/.cm-native-projects", owner.home);
-    let report = format!("{}/{CONVERSATIONS_MIGRATION_REPORT}", owner.home);
-    format!(
-        "[ -e {marker} ] || mountpoint -q {side} || {{ cm_wait {key} && runuser -u {user} -- mkdir -p {side} && mount --bind {target} {side} && mount --make-private {side} && setsid -f sh -c 'runuser -u \"$1\" -- python3 {helper} \"$2\" \"$3\" \"$4\" \"$5\" >/dev/null 2>&1; umount \"$2\" && rmdir \"$2\"' cm-migrate {user} {side} \"$share_root\"/{key} {marker} {report} </dev/null >/dev/null 2>&1; }} || fail=1",
-        marker = quote(&marker),
-        report = quote(&report),
-        side = quote(&side),
-        key = quote(key),
-        user = quote(&owner.user),
-        target = quote(&sessions_target(owner)),
-        helper = crate::assets::CONVERSATIONS_MIGRATE,
     )
 }
 
@@ -446,3 +430,6 @@ fn validate_path(path: &str) -> Result<(), GuestError> {
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)] // Runs the mount scripts with /bin/sh; nothing to leak.
 mod tests;
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)] // Runs the mount scripts with /bin/sh; nothing to leak.
+mod view_tests;

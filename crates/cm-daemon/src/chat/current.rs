@@ -134,7 +134,7 @@ fn whole(queue: &[QueuedMessage], mut waiting: Vec<WaitingMessage>) -> Vec<Queue
         .collect()
 }
 
-fn waiting_cards(items: &[ChatItem]) -> Vec<WaitingCard> {
+pub(super) fn waiting_cards(items: &[ChatItem]) -> Vec<WaitingCard> {
     let mut cards: Vec<WaitingCard> = items
         .iter()
         .filter_map(|item| match &item.body {

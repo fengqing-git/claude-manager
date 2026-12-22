@@ -1,8 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
+import type { LinkedWindowInfo } from '@/ipc/client';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
+import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { DaemonEvent } from '@/ipc/types';
+import type { DaemonEvent, Notice } from '@/ipc/types';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -13,8 +16,16 @@ function Listener() {
   return null;
 }
 
-async function renderListener(connection = createMockConnection({ live: false, latency: 0 })) {
-  const view = renderWithProviders(<Listener />, { connection, path: '/accounts' });
+async function renderListener(
+  connection = createMockConnection({ live: false, latency: 0 }),
+  linked: LinkedWindowInfo | null = null,
+) {
+  const view = renderWithProviders(
+    <LinkedWindowProvider value={linked}>
+      <Listener />
+    </LinkedWindowProvider>,
+    { connection, path: '/accounts' },
+  );
   await waitFor(() => expect(view.queryClient.getQueryData(queryKeys.instances)).toBeDefined());
   return view;
 }
@@ -104,24 +115,57 @@ describe('an account left idle', () => {
   });
 });
 
-describe('a goal’s lead with no other lead card to take over', () => {
-  it('says how much its lead used and what would help', async () => {
+describe('協作’s notices', () => {
+  const goal = { project: 'p1', goal: 'o1', title: '登入頁' };
+  const NOTICES: [title: string, notice: Notice][] = [
+    [
+      '「登入頁」的駕駛員額度快用完了',
+      {
+        code: 'crew_lead_nearly_full',
+        instance: ids.work,
+        params: { ...goal, name: 'Work', window: 'weekly', percent: '91' },
+      },
+    ],
+    [
+      'Work 的每週額度快滿了',
+      {
+        code: 'crew_quota_nearly_full',
+        instance: ids.work,
+        params: { name: 'Work', window: 'weekly', percent: '92' },
+      },
+    ],
+    [
+      '「登入頁」的問題快到期限了',
+      { code: 'crew_ask_due', instance: null, params: { ...goal, stage: 'soon' } },
+    ],
+    [
+      '前端在「登入頁」的終端機等你 10 分鐘了',
+      {
+        code: 'crew_terminal_waits',
+        instance: null,
+        params: { ...goal, task: 't1', member: '前端', minutes: '10' },
+      },
+    ],
+  ];
+
+  it('are left to the notice window', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const send = eventFeed(connection);
     const { unmount } = await renderListener(connection);
-    const params = { goal: 'o1', title: '登入頁', name: 'Work', window: 'weekly', percent: '91' };
-    act(() =>
-      send({
-        event: 'notice',
-        data: { code: 'crew_lead_nearly_full', instance: ids.work, params },
-      }),
-    );
-    const toast = await findToast('「登入頁」的駕駛員額度快用完了');
-    expect(
-      toast.getByText(
-        'Work 的每週額度已用 91%，又沒有其他駕駛員卡能接手，可以加一張或空出一張駕駛員卡',
-      ),
-    ).toBeInTheDocument();
+    act(() => {
+      for (const [, data] of NOTICES) send({ event: 'notice', data });
+    });
+    expect(toastQueue.visibleToasts).toHaveLength(0);
+    unmount();
+  });
+
+  // The notice window tells of this computer only.
+  it.each(NOTICES)('are said in a linked window: %s', async (title, data) => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const send = eventFeed(connection);
+    const { unmount } = await renderListener(connection, mockLinkedWindow('Ada'));
+    act(() => send({ event: 'notice', data }));
+    await findToast(title);
     unmount();
   });
 });

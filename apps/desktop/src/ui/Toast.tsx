@@ -39,6 +39,8 @@ export interface ToastMessage {
   decline?: ToastAnswer;
   /** Out of sight for now, where it stands: something else has the window. */
   isAside?: boolean;
+  /** Stands above the message box, as a question does: the box is what the person goes on with. */
+  leavesBoxFree?: boolean;
 }
 
 /** A queue whose toasts slide out toward the window's edge before they are gone. */
@@ -131,18 +133,9 @@ function isSame(a: ToastMessage, b: ToastMessage): boolean {
 
 /**
  * A toast that glides to its new place when one above or below it comes or goes, instead of
- * jumping. Its place is measured from the edge the stack grows from (`from`, its foot unless
- * said otherwise), which stays put as the window resizes.
+ * jumping. Its place is measured from the stack's foot, which stays put as the window resizes.
  */
-export function Settling({
-  id,
-  from = 'bottom',
-  children,
-}: {
-  id: string;
-  from?: 'top' | 'bottom';
-  children: ReactNode;
-}) {
+function Settling({ id, children }: { id: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const placed = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -151,7 +144,7 @@ export function Settling({
     if (!canAnimate(element) || !region) return;
     const edges = region.getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    const offset = from === 'top' ? edges.top - box.top : edges.bottom - box.bottom;
+    const offset = edges.bottom - box.bottom;
     const before = placed.current;
     placed.current = offset;
     const scale = motionScale();
@@ -246,14 +239,17 @@ export function ToastRegion() {
   const { t } = useTranslation();
   const shown = useSyncExternalStore(onQueue, onScreen);
   const foot = useToastFoot();
-  const isAsking = shown.some((toast) => messageOf(toast).decline);
+  const isAboveBox = shown.some((toast) => {
+    const { decline, leavesBoxFree } = messageOf(toast);
+    return decline || leavesBoxFree;
+  });
   return (
     <AriaToastRegion
       ref={remembersFocus}
       data-toast-region
       queue={toastQueue}
       className={styles.region}
-      style={isAsking ? ({ '--_foot': `${foot}px` } as CSSProperties) : undefined}
+      style={isAboveBox ? ({ '--_foot': `${foot}px` } as CSSProperties) : undefined}
       aria-label={t('common.notifications')}
     >
       {({ toast }) => (

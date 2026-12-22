@@ -138,6 +138,11 @@ impl Crew {
         self.open_thread(thread).await
     }
 
+    /// The same without the person having opened it.
+    pub(crate) async fn board_look(&self, thread: &str) -> Result<CrewThread, ApiError> {
+        self.view_thread(thread).await
+    }
+
     pub(crate) async fn person_board_post(
         self: &Arc<Self>,
         post: cm_proto::PostCrewBoard,

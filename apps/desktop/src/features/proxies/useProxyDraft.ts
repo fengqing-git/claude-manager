@@ -9,12 +9,17 @@ import { useProxies } from '@/ipc/queries';
 import type {
   ApiError,
   CredentialsChange,
+  DraftProxy,
+  FrontChange,
+  ProxyId,
   ProxyLinkPreview,
   ProxyProtocol,
   ProxyServer,
 } from '@/ipc/types';
 import { credentialsProblem, isValidPort, normalizeHost, proxyNameProblem } from '@/lib/validation';
-import { isLinkProtocol, nameFromHost, suggestedName } from './proxyLink';
+import { isSavedOverUdp } from './proxyFront';
+import { isLinkProxy, nameFromHost, suggestedName } from './proxyLink';
+import { possibleFronts } from './proxyRoute';
 import { useProxyPaste } from './useProxyPaste';
 
 export interface ProxyDraftErrors {
@@ -24,6 +29,8 @@ export interface ProxyDraftErrors {
   credentials?: string;
   /** The background service refused the link when saving or testing. */
   link?: ApiError;
+  /** It refused the proxy to go through first. */
+  front?: ApiError;
   general?: ApiError;
 }
 
@@ -47,12 +54,21 @@ export interface ProxyLinkSummary {
 
 const DEFAULT_PORT = 1080;
 
+export interface ProxyDraftOptions {
+  /** Offers to go through another saved proxy; off, only one that already does shows the choice. */
+  offersFront?: boolean;
+  onSaved?: (proxy: ProxyServer) => void;
+}
+
 /**
  * Form state for adding or editing a proxy, shared by the editor sheet and the first-run
- * flow. A proxy is either the SOCKS5 fields or a link (any other protocol, kept by the
- * background service). Credentials and links are only sent when they change.
+ * flow. A proxy is either the SOCKS5 fields or a link kept by the background service (any other
+ * protocol, or SOCKS5 behind a front node). Credentials and links are only sent when they change.
  */
-export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxyServer) => void) {
+export function useProxyDraft(
+  existing?: ProxyServer,
+  { offersFront = true, onSaved }: ProxyDraftOptions = {},
+) {
   const { t } = useTranslation();
   const { data: proxies } = useProxies();
   const [name, setName] = useState(existing?.name ?? '');
@@ -62,6 +78,8 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
   const [password, setPassword] = useState('');
   const [clearCredentials, setClearCredentials] = useState(false);
   const [link, setLink] = useState<ProxyLinkDraft | null>(null);
+  // Undefined until the person picks one, or a direct connection (null).
+  const [chosenFront, setChosenFront] = useState<ProxyId | null>();
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState<ApiError | null>(null);
   const [testResult, setTestResult] = useState<ProxyReport | null>(null);
@@ -69,7 +87,7 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
   const nameIsOwn = useRef(existing !== undefined);
 
   const editing = existing !== undefined;
-  const savedAsLink = editing && isLinkProtocol(existing.protocol);
+  const savedAsLink = editing && isLinkProxy(existing);
   const usesLink = link !== null || savedAsLink;
   const keepsStoredCredentials =
     editing && !usesLink && existing.hasCredentials && !clearCredentials && !username && !password;
@@ -78,6 +96,22 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
   const addressChanged =
     editing && (normalizeHost(host) !== existing.host || port !== existing.port);
   const needsCredentialsToTest = keepsStoredCredentials && addressChanged;
+
+  const isOverUdp = link
+    ? link.preview.overUdp
+    : existing !== undefined && isSavedOverUdp(existing);
+  const savedFront = existing?.frontId ?? null;
+  // A choice made before a link that can't have one was pasted is never sent along.
+  const frontId = isOverUdp ? null : chosenFront === undefined ? savedFront : chosenFront;
+  let frontChange: FrontChange = 'keep';
+  if (frontId !== savedFront) frontChange = frontId === null ? 'clear' : { set: frontId };
+  const frontOptions = useMemo(() => {
+    const all = proxies ?? [];
+    if (!offersFront && savedFront === null) return [];
+    const possible = new Set(possibleFronts(existing?.id ?? null, all).map((proxy) => proxy.id));
+    return all.filter((proxy) => possible.has(proxy.id) || proxy.id === savedFront);
+  }, [proxies, existing, savedFront, offersFront]);
+  const showsFront = frontOptions.length > 0;
 
   const touch = () => {
     setServerError(null);
@@ -145,6 +179,10 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
         case 'proxy_link_invalid':
           result.link = serverError;
           break;
+        case 'proxy_front_invalid':
+          if (showsFront) result.front = serverError;
+          else result.general = serverError;
+          break;
         default:
           result.general = serverError;
       }
@@ -159,6 +197,7 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
     usesLink,
     submitted,
     serverError,
+    showsFront,
     proxies,
     existing,
     t,
@@ -170,6 +209,9 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
     : credentials
       ? { set: credentials }
       : 'keep';
+  // Nothing but the name and the front differ, so what is stored is tested, secrets included.
+  const keepsDefinition =
+    !link && (savedAsLink || (editing && !addressChanged && credentialsChange === 'keep'));
 
   const client = useDaemon();
   const queries = useQueryClient();
@@ -184,19 +226,16 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
     onError,
   });
   const update = useProxyMutation('proxy.update', { onSuccess, onError });
-  // A saved proxy whose secrets weren't touched is checked with the stored ones.
   const check = useMutation<ProxyReport | null, Error, void>({
     mutationFn: () => {
-      if (link) {
-        const draft = { host: '', port: 0, credentials: null, link: link.text };
-        return runCheck(() => client.call('proxy.testDraft', draft));
-      }
-      if (existing && (savedAsLink || keepsStoredCredentials)) {
+      if (existing && keepsDefinition && frontChange === 'keep') {
         return checkProxy(client, queries, existing.id);
       }
-      return runCheck(() =>
-        client.call('proxy.testDraft', { host: host.trim(), port, credentials }),
-      );
+      const nothingTyped = { host: '', port: 0, credentials: null, link: null };
+      let definition: DraftProxy = { host: host.trim(), port, credentials };
+      if (link) definition = { ...nothingTyped, link: link.text };
+      else if (existing && keepsDefinition) definition = { ...nothingTyped, saved: existing.id };
+      return runCheck(() => client.call('proxy.testDraft', { ...definition, front: frontId }));
     },
     onSuccess: (report) => setTestResult(report),
     onError,
@@ -239,6 +278,7 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
 
   return {
     editing,
+    existing,
     values: { name, host, port, username, password },
     keepsStoredCredentials,
     clearCredentials,
@@ -256,8 +296,14 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
     /** A link pasted now, to save in place of the fields or the saved link. */
     link,
     summary,
+    /** The saved proxy that connections to this one go through first; null connects directly. */
+    frontId,
+    /** The saved proxies to choose it from; none hides the choice. */
+    frontOptions,
+    /** This computer reaches the proxy over UDP, which another proxy may not carry. */
+    isOverUdp,
     /** Whether the sheet holds anything worth asking before it closes. */
-    hasInput: Boolean(host || name || link),
+    hasInput: Boolean(host || name || link || frontId),
     setName: (value: string) => {
       nameIsOwn.current = value.trim() !== '';
       setName(value);
@@ -293,6 +339,12 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
       paste.clear();
       touch();
     },
+    setFront: (value: ProxyId | null) => {
+      setChosenFront(value);
+      touch();
+    },
+    /** A proxy on the way changed, so what the last test found no longer holds. */
+    forgetTest: touch,
     test: () => {
       setSubmitted(true);
       setTestResult(null);
@@ -316,11 +368,13 @@ export function useProxyDraft(existing?: ProxyServer, onSaved?: (proxy: ProxySer
               ? { name: trimmed }
               : { name: trimmed, host: host.trim(), port },
           credentials: usesLink ? 'keep' : credentialsChange,
+          front: frontChange,
         });
-      } else if (link) {
-        create.mutate({ name: trimmed, host: '', port: 0, credentials: null, link: link.text });
       } else {
-        create.mutate({ name: trimmed, host: host.trim(), port, credentials });
+        const definition = link
+          ? { host: '', port: 0, credentials: null, link: link.text }
+          : { host: host.trim(), port, credentials };
+        create.mutate({ name: trimmed, ...definition, front: frontId });
       }
     },
   };

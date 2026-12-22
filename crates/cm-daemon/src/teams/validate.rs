@@ -62,7 +62,8 @@ pub(crate) fn avatar(
     }
 }
 
-/// A model or effort name: printable ASCII without spaces, or none.
+/// A model or effort name: printable ASCII without spaces, begun with a letter or digit so that
+/// no program ever reads it as an option; or none.
 pub(crate) fn option_name(field: &str, value: Option<String>) -> Result<Option<String>, ApiError> {
     let Some(value) = value else {
         return Ok(None);
@@ -71,7 +72,10 @@ pub(crate) fn option_name(field: &str, value: Option<String>) -> Result<Option<S
     if value.is_empty() {
         return Ok(None);
     }
-    if value.len() > MAX_MODEL_CHARS || !value.bytes().all(|byte| byte.is_ascii_graphic()) {
+    let is_name = value.len() <= MAX_MODEL_CHARS
+        && value.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && value.bytes().all(|byte| byte.is_ascii_graphic());
+    if !is_name {
         return Err(invalid(
             field,
             format!("{field} is not a name Claude Manager can pass on"),
@@ -183,7 +187,17 @@ mod tests {
             Some("opus")
         );
         assert_eq!(option_name("model", Some(String::new())).unwrap(), None);
-        assert!(option_name("model", Some("two words".into())).is_err());
+        let of_a_provider = Some("openrouter/anthropic/claude-opus-5.6:free".to_owned());
+        assert_eq!(
+            option_name("model", of_a_provider.clone()).unwrap(),
+            of_a_provider
+        );
+        for refused in ["two words", "-m", "--yolo", "/x", "a\nb"] {
+            assert!(
+                option_name("model", Some(refused.into())).is_err(),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]

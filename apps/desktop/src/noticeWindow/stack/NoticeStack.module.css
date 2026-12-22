@@ -1,0 +1,63 @@
+/*
+ * The pile at the corner: what waits for the person stands nearest it, where nothing that comes
+ * or goes above can move it; the rest stand over it, and what doesn't fit is counted on top.
+ */
+.stack {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pane {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: var(--notice-room) var(--notice-edge) var(--notice-edge) var(--notice-room);
+  pointer-events: none;
+}
+
+.cards {
+  position: relative;
+  width: var(--notice-width);
+  margin-inline-start: auto;
+}
+
+.cards > * {
+  pointer-events: auto;
+}
+
+/* Every notice: it scrolls from the corner up. */
+.pane[data-listing] {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: calc(var(--view) + var(--notice-room) + var(--notice-edge));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+
+/*
+ * Where it goes on it fades, all of it under the buttons over it. What is scrolled into sight
+ * stops clear of that (--clear), and so does the last one at its very top.
+ */
+.pane[data-scrolls] {
+  --_fade: 18px;
+  scroll-padding-block: var(--clear) var(--notice-edge);
+  mask-image: linear-gradient(
+    transparent calc(var(--clear) - 2px - var(--_fade)),
+    #000 calc(var(--clear) - 2px)
+  );
+}
+
+.pane[data-scrolls] .cards {
+  margin-top: calc(var(--clear) - var(--notice-room));
+}
+
+.pane[data-listing]::-webkit-scrollbar {
+  display: none;
+}
+
+.pane[data-listing] .cards {
+  flex: none;
+}

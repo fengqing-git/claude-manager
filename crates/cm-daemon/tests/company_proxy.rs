@@ -23,9 +23,9 @@ use cm_instance::testing::{MockSocks, SocksReply};
 use cm_model::ProxyId;
 use cm_platform::SecretStore;
 use cm_proto::{
-    ApiError, CredentialsChange, ErrorCode, InstancePatch, InstanceTarget, InstanceView,
-    NewInstance, ProxyLocationChange, ProxyPatch, ProxyTarget, ResourcesPatch, StartInstance,
-    StopInstance, UpdateInstance, UpdateProxy, method,
+    ApiError, CredentialsChange, ErrorCode, FrontChange, InstancePatch, InstanceTarget,
+    InstanceView, NewInstance, ProxyLocationChange, ProxyPatch, ProxyTarget, ResourcesPatch,
+    StartInstance, StopInstance, UpdateInstance, UpdateProxy, method,
 };
 use common::eventually;
 use common::membership::{self, EMAIL};
@@ -160,6 +160,7 @@ async fn refusals(client: &Client, account: &InstanceView, mine: ProxyId) -> Vec
                         ..ProxyPatch::default()
                     },
                     credentials: CredentialsChange::Keep,
+                    front: FrontChange::Keep,
                 })
                 .await
                 .unwrap_err(),
@@ -178,6 +179,7 @@ async fn refusals(client: &Client, account: &InstanceView, mine: ProxyId) -> Vec
                     color: None,
                     timezone: None,
                     locale: None,
+                    follow_proxy_region: None,
                     resources: ResourcesPatch::default(),
                     share_sessions: false,
                     sync_host_sessions: false,

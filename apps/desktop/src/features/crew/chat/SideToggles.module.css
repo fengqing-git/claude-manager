@@ -1,0 +1,100 @@
+/*
+ * All centred 28px in from the corner of the middle, on the line of its 56px head, so the button
+ * stays where it is as the window goes from one kind to the other.
+ */
+.goals.goals,
+.tasks.tasks {
+  --panel-toggle-ring: var(--color-content);
+  position: absolute;
+  top: 15px;
+  z-index: 2;
+}
+
+.goals.goals {
+  left: 15px;
+}
+
+.tasks.tasks {
+  right: 15px;
+}
+
+.goalsDrawer.goalsDrawer,
+.tasksDrawer {
+  position: absolute;
+  top: 14px;
+  z-index: 2;
+}
+
+.goalsDrawer.goalsDrawer {
+  left: 14px;
+}
+
+/* The tasks' way back in a narrow window, with how many wait on the person. */
+.tasksDrawer {
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-2);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.tasksDrawer[data-hovered],
+.tasksDrawer[aria-expanded="true"] {
+  background: var(--color-fill-hover);
+  color: var(--crew-text);
+}
+
+.tasksDrawer[data-pressed] {
+  background: var(--color-fill-pressed, var(--color-fill-hover));
+}
+
+.tasksDrawer[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--crew-rest);
+  box-shadow: 0 0 0 2px var(--color-content);
+  color: #241500;
+  font: 700 10px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  animation: var(--motion-pop-in);
+}
+
+/* The smaller icon it sits on is mostly its right side: it leaves that in sight. */
+.tasks .badge {
+  top: -5px;
+  right: -7px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge {
+    animation: none;
+  }
+
+  .tasksDrawer {
+    transition: none;
+  }
+}

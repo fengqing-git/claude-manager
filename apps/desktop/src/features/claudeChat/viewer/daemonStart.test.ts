@@ -82,6 +82,25 @@ describe('starting a tab', () => {
     });
   });
 
+  it('says that the person takes a conversation over, to a daemon that knows of it', async () => {
+    const session = '99999999-2222-4333-8444-555555555555';
+    const resumed = async (capabilities: string[], launch: StartedLaunch) => {
+      const fake = client().answer('chat.hello', () => ({ ...HELLO, capabilities }));
+      const taken = { resume: session, ...launch };
+      await startDaemonTab(openTab(taken), fake as never, freshHost('h1', INSTANCE), taken);
+      return (fake.sent('chat.start')[0] as { resume?: unknown }).resume;
+    };
+    const { capabilities } = HELLO;
+    const newer = [...capabilities, 'takeOver'];
+    const takenUp = { session, isFork: false };
+    expect(await resumed(newer, { takesOver: true })).toEqual({ ...takenUp, takeOver: true });
+    expect(await resumed(newer, {})).toEqual(takenUp);
+    // A fork writes nothing in it, and an older daemon would refuse what it doesn't know.
+    const fork = { fork: true, takesOver: true };
+    expect(await resumed(newer, fork)).toEqual({ session, isFork: true });
+    expect(await resumed(capabilities, { takesOver: true })).toEqual(takenUp);
+  });
+
   it('shows the conversation once the first snapshot comes, in the chat pane', async () => {
     const fake = client();
     const tabId = openTab({});

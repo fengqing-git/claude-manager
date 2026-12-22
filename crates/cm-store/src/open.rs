@@ -91,6 +91,8 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
     M::up(include_str!("../migrations/0076_claude_models.sql")),
     M::up(include_str!("../migrations/0077_engine_offers.sql")),
+    M::up(include_str!("../migrations/0078_proxy_fronts.sql")),
+    M::up(include_str!("../migrations/0079_proxy_region.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -122,6 +124,14 @@ mod managed_migration_tests;
 #[cfg(test)]
 #[path = "proxy_protocols_migration_tests.rs"]
 mod proxy_protocols_migration_tests;
+
+#[cfg(test)]
+#[path = "proxy_fronts_migration_tests.rs"]
+mod proxy_fronts_migration_tests;
+
+#[cfg(test)]
+#[path = "proxy_region_migration_tests.rs"]
+mod proxy_region_migration_tests;
 
 #[cfg(test)]
 #[path = "claude_options_migration_tests.rs"]
@@ -430,6 +440,8 @@ mod tests {
         M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
         M::up(include_str!("../migrations/0076_claude_models.sql")),
         M::up(include_str!("../migrations/0077_engine_offers.sql")),
+        M::up(include_str!("../migrations/0078_proxy_fronts.sql")),
+        M::up(include_str!("../migrations/0079_proxy_region.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

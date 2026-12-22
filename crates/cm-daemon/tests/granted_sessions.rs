@@ -405,7 +405,7 @@ async fn whoever_is_let_in_is_no_window_of_the_app_and_hears_nothing_of_plugins(
     eventually(|| async {
         // Another account each time, as one is heard only so often.
         let account = cm_model::InstanceId::generate();
-        testing::open_from_terminal_without_chrome(data, account, SIGN_IN);
+        testing::open_from_terminal(data, account, SIGN_IN);
         !setup.daemon.apps.requested().is_empty()
     })
     .await;

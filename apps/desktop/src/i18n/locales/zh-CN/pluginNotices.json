@@ -1,7 +1,0 @@
-{
-  "pluginNotices": {
-    "region": "插件通知",
-    "kind": "插件",
-    "more": "{count, plural, other {还有 # 则}}"
-  }
-}

@@ -4,20 +4,23 @@ import { useState } from 'react';
 import { Button as AriaButton, DialogTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
+import { cityLabel } from '@/features/accounts/cityNames';
 import {
   describeAccountError,
   isAwaitingCompanyProxy,
   isProxyHidden,
 } from '@/features/accounts/hiddenProxy';
 import { ManagedProxyName, ManagedProxyNote } from '@/features/accounts/ManagedProxy';
-import { cityLabel, matchingLocationOverride } from '@/features/accounts/proxyRegion';
+import { matchingLocationOverride } from '@/features/accounts/proxyRegion';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { HEALTH_TONES } from '@/features/proxies/ProxyStatus';
 import { proxyAddress } from '@/features/proxies/proxyLink';
+import { frontsOf, routeText } from '@/features/proxies/proxyRoute';
+import { useProxyDetail } from '@/features/proxies/useProxyDetail';
 import { currentLanguage } from '@/i18n';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { checkProxy, isFailing, proxyStatusOf } from '@/ipc/proxyChecks';
-import { useIsCheckingProxy, useProxy, useProxyReport } from '@/ipc/queries';
+import { useIsCheckingProxy, useProxies, useProxy, useProxyReport } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
 import { useFormat, useNow } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
@@ -41,6 +44,7 @@ export function ProxyCapsule({ view }: { view: InstanceView }) {
   const showError = useErrorToast();
   const { proxyId } = view.instance;
   const listed = useProxy(proxyId);
+  const { data: proxies } = useProxies();
   const report = useProxyReport(proxyId);
   const testing = useIsCheckingProxy(proxyId);
   const [isOpen, setOpen] = useState(false);
@@ -50,6 +54,8 @@ export function ProxyCapsule({ view }: { view: InstanceView }) {
   const isHidden = isProxyHidden(view);
   // The company's proxy has no name or address to show, only how it does.
   const proxy = isHidden ? undefined : listed;
+  const detail = useProxyDetail(proxy?.detail);
+  const route = proxy ? routeText(frontsOf(proxy, proxies ?? [])) : '';
 
   if (!proxy && !isHidden) {
     return (
@@ -137,10 +143,14 @@ export function ProxyCapsule({ view }: { view: InstanceView }) {
                 <dd className="mono selectable">{proxyAddress(proxy.host, proxy.port)}</dd>
                 <dt>{t('workspace.proxyProtocol')}</dt>
                 <dd>
-                  {[t(`proxies.protocols.${proxy.protocol}`), proxy.detail]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {[t(`proxies.protocols.${proxy.protocol}`), detail].filter(Boolean).join(' · ')}
                 </dd>
+                {route && (
+                  <>
+                    <dt>{t('proxies.front')}</dt>
+                    <dd title={route}>{route}</dd>
+                  </>
+                )}
               </>
             )}
             {/* A company proxy's exit address is most often its own: only where it is shows. */}

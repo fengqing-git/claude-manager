@@ -42,8 +42,7 @@ impl State {
             let text = std::fs::read_to_string(file(name)?).ok()?;
             window_size::parse(&text)
         });
-        let screen = (self.output.width as i32, self.output.height as i32);
-        remembered.map(|size| window_size::fit(size, screen))
+        remembered.map(|size| self.output.screen.fit(size))
     }
 
     /// Keeps a main window's size before it goes away (or the session ends).

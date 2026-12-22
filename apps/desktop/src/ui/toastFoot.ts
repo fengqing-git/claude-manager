@@ -1,5 +1,6 @@
 // Where toasts stand while one of them waits for an answer: above the message box, which it would
-// otherwise cover, Send and all, for as long as nobody answers.
+// otherwise cover, Send and all, for as long as nobody answers. So does one that comes just as the
+// person goes on in the box (`leavesBoxFree`).
 import { useLayoutEffect, useState } from 'react';
 
 /** The toasts' column at the window's right edge, as Toast.module.css draws it. */

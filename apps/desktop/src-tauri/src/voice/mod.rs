@@ -27,12 +27,13 @@ use tokio::sync::mpsc::{self, UnboundedSender};
 
 use self::daemon::Heard;
 use self::hotkey::Hotkey;
+use self::overlay::Capsule;
 pub(crate) use self::overlay::is_capsule;
-use self::overlay::{Capsule, Look};
 use self::session::Command;
 use self::settings::Settings;
 use self::state::{ACCESS_EVENT, HotkeyStatus, VoiceAccess, VoiceState};
 use crate::link::DaemonLink;
+use crate::on_top::look::Look;
 use crate::{focus, window};
 
 /// After asking for Accessibility, how long and how often to look whether it was given.

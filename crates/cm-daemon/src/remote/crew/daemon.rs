@@ -123,6 +123,7 @@ impl Crews for DaemonCrews {
                     .team
                     .agent_options(cm_proto::AgentOptionsQuery {
                         kind: agent.kind,
+                        cli: agent.cli.as_ref().map(|cli| cli.id.clone()),
                         program: agent.program.clone(),
                         refresh: false,
                         codex_home: agent.codex_home.clone(),

@@ -17,6 +17,7 @@ import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
 import { archiveFileName } from './archiveFileName';
 import { CopyRestrictedNotice } from './CopyRestrictedNotice';
+import { FrontPasswordsNote } from './FrontPasswordsNote';
 import { useArchiveProgress } from './useArchiveProgress';
 
 const MIN_PASSWORD = 12;
@@ -219,6 +220,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
               )}
             </dd>
           </dl>
+          <FrontPasswordsNote proxyId={view?.instance.proxyId} />
           <p className={styles.note}>{t('accountTransfer.sourcePreserved')}</p>
           <p className={styles.note}>{t('accountTransfer.browserNote')}</p>
           <p className={styles.note}>

@@ -1,0 +1,207 @@
+{
+  "notices": {
+    "label": "通知",
+    "card": "{who}：{what}",
+    "plugin": "プラグイン",
+    "pluginNamed": "プラグイン「{name}」",
+    "now": "たった今",
+    "later": "あとで",
+    "dismiss": "閉じる",
+    "open": "開く",
+    "openApp": "アプリで開く",
+    "openPlace": "アプリで「{place}」を開く",
+    "openWhole": "開いて全体を見る",
+    "openChat": "会話を開く",
+    "more": "{count, plural, other {ほか # 件}}",
+    "fold": "たたむ",
+    "allAway": "すべて片づける",
+    "moreLines": "{count, plural, other {あと # 行}}",
+    "cut": "続きはここに入りません",
+    "step": "{current}/{total}",
+    "stepLabel": "{total} 問中 {current} 問目",
+    "options": "回答の選択肢",
+    "recommended": "おすすめ",
+    "offline": "バックグラウンドサービスに再接続中…",
+    "field": {
+      "own": "自分で書く…",
+      "ownLabel": "自分の言葉で答える",
+      "reason": "理由を書く…",
+      "reasonLabel": "拒否する理由",
+      "change": "変えたい点を書く…",
+      "changeLabel": "計画の変えたい点",
+      "reply": "返信…",
+      "replyLabel": "返信",
+      "send": "送信"
+    },
+    "action": {
+      "allow": "許可",
+      "deny": "拒否",
+      "denyWith": "理由を付けて拒否",
+      "allowOnly": "許可だけする",
+      "startOnly": "このまま開始",
+      "goBack": "戻る",
+      "startPlan": "開始",
+      "keepPlanning": "計画を続ける",
+      "startSession": "開始",
+      "skipSession": "スキップ",
+      "gotIt": "了解",
+      "merge": "マージ",
+      "handIn": "提出",
+      "confirm": "決定",
+      "next": "次へ",
+      "back": "前の質問",
+      "undo": "取り消す",
+      "retry": "もう一度",
+      "signIn": "サインイン",
+      "copy": "コピー",
+      "copied": "コピーしました"
+    },
+    "title": {
+      "command": "コマンドを実行しようとしています",
+      "write": "ファイルを変更しようとしています",
+      "read": "ファイルを読もうとしています",
+      "page": "ウェブページを開こうとしています",
+      "search": "ウェブを検索しようとしています",
+      "tool": "{tool} を使おうとしています",
+      "plan": "計画ができました。開始しますか？",
+      "subSession": "サブセッションを開始しようとしています",
+      "terminal": "ターミナルで待っています",
+      "report": "お知らせがあります",
+      "merge": "できました。マージしますか？",
+      "mergeInto": "できました。{into} にマージしますか？",
+      "handIn": "提出してよいですか？",
+      "finished": "終わりました",
+      "leadReplied": "返信がありました",
+      "goalFinished": "ゴールが完了しました",
+      "chatFailed": "この会話でエラーが起きました",
+      "signIn": "Claude への再サインインが必要です",
+      "filesLow": "開いているファイルが上限に近づいています",
+      "quota": {
+        "reached": {
+          "fiveHour": "5 時間枠を使い切りました",
+          "weekly": "週間枠を使い切りました",
+          "other": "利用枠を使い切りました"
+        },
+        "restored": {
+          "fiveHour": "5 時間枠がリセットされました",
+          "weekly": "週間枠がリセットされました",
+          "other": "利用枠がリセットされました"
+        },
+        "nearlyFull": {
+          "fiveHour": "5 時間枠が残りわずかです",
+          "weekly": "週間枠が残りわずかです",
+          "other": "利用枠が残りわずかです"
+        }
+      },
+      "down": {
+        "signed_out": "再サインインが必要です",
+        "needs_authorization": "一度の承認が必要です",
+        "program_missing": "プログラムが見つかりません",
+        "version_not_allowed": "組織がこのバージョンを許可していません",
+        "cannot_start": "起動できません",
+        "org_settings": "組織の設定を読み込めません",
+        "plain": "今は動けません"
+      },
+      "hidden": {
+        "needsYou": "あなたの対応が必要です",
+        "finished": "終わりました",
+        "failed": "エラーが起きました",
+        "other": "新しい通知があります"
+      },
+      "waits": {
+        "lineup": "編成を提案しました",
+        "folder": "より広いフォルダを使いたいそうです",
+        "sign_in": "再サインインが必要です",
+        "authorize": "一度の承認が必要です",
+        "org_settings": "組織の設定を読み込めません",
+        "lead_menu": "メニューの選択を待っています",
+        "chat_card": "返事を待つカードがあります",
+        "new_goal": "新しいゴールを作成しました",
+        "rule": "自動承認ルールを提案しました",
+        "other": "あなたの対応を待っています"
+      }
+    },
+    "say": {
+      "advice": {
+        "yes": "パイロットは許可を勧めています",
+        "no": "パイロットは拒否を勧めています",
+        "with": "{advice}：{note}"
+      },
+      "handIn": "このコンピュータであなたとして実行します：",
+      "then": {
+        "default": "開始後も、変更や実行の前に確認します",
+        "acceptEdits": "開始後は、ファイルの変更を確認しません",
+        "auto": "開始後は、ほとんどの操作を確認しません"
+      },
+      "signIn": "サインインすると、止まった会話を続けられます",
+      "until": "{time} にリセット",
+      "used": "{percent}% 使用",
+      "holds": "リセットまで新しいタスクは待ちます",
+      "files": "{percent}% 使用（{open}/{limit}）",
+      "filesMost": "多く開いているのは {programs}",
+      "join": "、",
+      "goal": "{count, plural, other {# 件のタスクがすべて終わりました}}"
+    },
+    "due": {
+      "soon": "期限は {time} です",
+      "overdue": "期限 {time} を過ぎました",
+      "waited": "{minutes} 分待っています",
+      "waitedHours": "{hours} 時間待っています"
+    },
+    "undo": {
+      "soon": "3 秒後に送信"
+    },
+    "state": {
+      "sending": "送信中…",
+      "answered": "回答しました",
+      "allowed": "許可しました",
+      "denied": "拒否しました",
+      "started": "開始しました",
+      "skipped": "スキップしました",
+      "kept": "計画を続けます",
+      "sent": "送信しました",
+      "seen": "片づけました",
+      "merging": "マージしています",
+      "handedIn": "提出しました"
+    },
+    "failed": {
+      "offline": "送信できませんでした。バックグラウンドサービスに接続していません",
+      "expired": "時間が経ったため、ターミナルに移りました",
+      "elsewhere": "別の場所で対応済みです",
+      "operated": "このコンピュータを操作している人がいます。アプリで許可してください",
+      "appOnly": "これはアプリで決めてください",
+      "busy": "今は送信できません。少し待ってからもう一度",
+      "queueFull": "順番待ちのメッセージが多すぎます",
+      "tooLong": "長すぎます。アプリで書いてください",
+      "other": "送信できませんでした。もう一度お試しください",
+      "handIn": "提出できませんでした。アプリで確認してください",
+      "landing": {
+        "dirty": "取り込めません：未コミットの変更あり",
+        "branch_changed": "取り込めません：別のブランチです",
+        "conflict": "取り込めません：競合があります",
+        "git": "取り込めません：git エラー"
+      },
+      "paused": {
+        "merge": "すべて一時停止中です。再開してからマージしてください",
+        "handIn": "すべて一時停止中です。再開してから提出してください"
+      }
+    },
+    "noNote": {
+      "allow": "「許可」にこの文は添えられません。送られるのは「拒否」のときだけです",
+      "plan": "「開始」にこの文は添えられません。送られるのは「計画を続ける」のときだけです",
+      "option": "選んだものだけを送ります。書いた内容は送りません"
+    },
+    "parting": "閉じると、書きかけの内容は残りません",
+    "draft": "未送信の文章",
+    "left": {
+      "answered": "別の場所で対応済みです。書いた内容は残っています",
+      "none": "もう回答は不要です",
+      "putAway": "通知は片づきました。書いた内容は残っています",
+      "over": "もう回答は不要です。書いた内容は残っています"
+    },
+    "told": {
+      "where": "アプリで待っています",
+      "crew": "「コラボ」の中です"
+    }
+  }
+}

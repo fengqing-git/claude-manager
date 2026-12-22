@@ -5,6 +5,7 @@
       "account": "会员",
       "general": "通用",
       "appearance": "外观",
+      "notifications": "通知",
       "voice": "语音输入",
       "commands": "终端命令",
       "ssh": "SSH 连接",
@@ -87,6 +88,39 @@
         "fitCenter": "居中",
         "readable": "面板会根据图片明暗自动调整，文字始终清晰。",
         "heldBack": "开启“降低透明度”或“增强对比度”时，不显示壁纸。"
+      }
+    },
+    "notifications": {
+      "isOn": "通知小窗",
+      "isOnNote": "出现在屏幕右下角，可以直接回答",
+      "quiet": {
+        "label": "免打扰",
+        "note": "不弹出卡片，需要你的事还在 App 里",
+        "hour": "1 小时",
+        "morning": "到明天早上 8 点",
+        "thisMorning": "到早上 8 点",
+        "until": "到 {time}",
+        "end": "结束",
+        "endLabel": "结束免打扰"
+      },
+      "kinds": {
+        "title": "提醒什么",
+        "needsYou": "需要你",
+        "needsYouNote": "等你回答、允许或看计划",
+        "finished": "做完了",
+        "finishedNote": "对话回复了、目标做完了",
+        "failed": "出错了",
+        "failedNote": "对话失败、要重新登录、成员不能工作",
+        "computer": "额度和电脑",
+        "computerNote": "额度用完和恢复、文件开太多",
+        "plugins": "插件",
+        "pluginsNote": "插件发来的通知"
+      },
+      "cards": {
+        "title": "卡片",
+        "showsContent": "在通知里显示内容",
+        "showsContentNote": "关闭后只写是哪个账号，也不能在卡片上回答",
+        "sound": "提示音"
       }
     },
     "voice": {

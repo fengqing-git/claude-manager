@@ -12,8 +12,8 @@ mod keys;
 mod labels;
 
 use cm_model::Language;
-use cm_proto::StopAll;
-use cm_proto::method::InstanceStopAll;
+use cm_proto::method::{DeskNoticeSetQuiet, InstanceStopAll};
+use cm_proto::{DeskQuiet, SetDeskQuiet, StopAll};
 #[cfg(not(windows))]
 use tauri::menu::{
     AboutMetadataBuilder, Menu, MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder,
@@ -182,18 +182,13 @@ pub(crate) fn handle(app: &AppHandle<Wry>, id: &str) {
         }
         MenuCommand::OpenTeam => forward(app, actions::OPEN_TEAM, None),
         MenuCommand::EndSession => operated::end_current(app),
+        MenuCommand::Quiet(until) => set_quiet(app, until),
         MenuCommand::OpenApp => window::reveal(app),
         MenuCommand::StopAll => stop_all(app),
         MenuCommand::CloseWindow => window::hide(app),
         MenuCommand::Quit => lifecycle::request_quit(app, false),
         MenuCommand::QuitAndStopAll => lifecycle::request_quit(app, true),
     }
-}
-
-/// Brings the window up on 「協作」, as clicking what needs the person's notification does.
-#[cfg(target_os = "macos")]
-pub(crate) fn open_team<R: Runtime>(app: &AppHandle<R>) {
-    forward(app, actions::OPEN_TEAM, None);
 }
 
 /// The window acts on menu items even when hidden, so it is brought up first.
@@ -212,6 +207,19 @@ fn stop_all<R: Runtime>(app: &AppHandle<R>) {
             .await
         {
             tracing::warn!(code = %error.code, error = %error.message, "could not stop every account");
+        }
+    });
+}
+
+/// The extra's row follows the preferences, so it says what came of this.
+fn set_quiet<R: Runtime>(app: &AppHandle<R>, until: Option<DeskQuiet>) {
+    let link = app.state::<DaemonLink>().inner().clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = link
+            .call_typed::<DeskNoticeSetQuiet>(SetDeskQuiet { until })
+            .await
+        {
+            tracing::warn!(code = %error.code, error = %error.message, "could not change whether notices are quiet");
         }
     });
 }

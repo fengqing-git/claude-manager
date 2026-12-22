@@ -206,7 +206,8 @@
   padding: 0 8px 0 12px;
 }
 
-.row + .row::before {
+.row + .row::before,
+.linkRow + .row::before {
   content: "";
   position: absolute;
   top: 0;
@@ -341,6 +342,11 @@
   cursor: default;
 }
 
+.linkRow:not(:last-child) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
 .linkRow[data-hovered] {
   background: var(--crew-line);
 }
@@ -348,6 +354,13 @@
 .linkRow[data-focus-visible] {
   outline: 3px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+/* A choice made in a panel of its own: its value and arrow stand where a list's would. */
+.choiceLink {
+  composes: linkRow;
+  gap: 8px;
+  padding-inline-end: 13px;
 }
 
 .rowValue {
@@ -359,6 +372,11 @@
   text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.choiceLink .rowValue {
+  color: var(--crew-text-2);
+  font-size: inherit;
 }
 
 .foot {

@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
-import { MAX_NAME_CHARS, plainLine, quotableLine } from '@/features/pluginNotices/plainText';
 import type { PluginGrantRecord } from '@/ipc/types';
 import { joinedCjk } from '@/lib/format';
+import { MAX_NAME_CHARS, plainLine, quotableLine } from '@/lib/plainText';
 
 /** As the daemon cuts what the plugin says of the other side. */
 const MAX_PEER_CHARS = 80;

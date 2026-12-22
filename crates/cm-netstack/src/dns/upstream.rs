@@ -4,31 +4,36 @@ use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::net::SocketAddrV4;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
-use futures::{SinkExt, StreamExt};
+use futures::{SinkExt, StreamExt, TryFutureExt};
 use parking_lot::Mutex;
 use tokio::net::tcp::OwnedWriteHalf;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
-use tokio::time::{Instant, sleep, sleep_until, timeout};
+use tokio::time::{Instant, sleep, sleep_until};
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 use tracing::debug;
 
 use crate::dialer::Dialer;
+use crate::race::first_ok;
 use crate::socks5::ConnectError;
 
-const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(2500);
-const IDLE_CLOSE: Duration = Duration::from_secs(30);
-/// A request left unanswered this long means the connection has stopped working.
+/// How long one resolver has a question to itself before the next is asked as well.
+const HEAD_START: Duration = Duration::from_millis(2500);
+/// Google's resolvers drop a connection after two idle seconds and Cloudflare's after ten,
+/// and word of it can take seconds more to come back through a proxy. A question sent in
+/// between is lost, so an idle connection is closed here first.
+const IDLE_CLOSE: Duration = Duration::from_millis(1500);
+/// Google's resolvers drop a connection after this many answers, with the same consequence.
+const QUESTIONS_PER_CONNECTION: usize = 64;
+/// A connection that answers nothing for this long, with a question waiting, has stopped
+/// working.
 const STALE_REQUEST: Duration = Duration::from_secs(5);
-/// In-flight requests on every connection before a second one is opened.
-const SPILL_OVER: usize = 64;
-const MAX_CONNECTIONS: usize = 2;
-const MAX_IN_FLIGHT: usize = 256;
-const QUEUE: usize = 64;
+/// The same while it has answered nothing yet: many proxies accept a CONNECT first and
+/// reach the resolver afterwards, so this wait includes getting there.
+const STALE_FIRST_REQUEST: Duration = super::TOTAL_TIMEOUT;
 const MAX_MESSAGE_LEN: usize = u16::MAX as usize;
 
 #[derive(Debug, thiserror::Error)]
@@ -40,8 +45,6 @@ pub(crate) enum ExchangeError {
     Unreachable,
     #[error("resolver connection closed")]
     Closed,
-    #[error("resolver did not answer in time")]
-    Timeout,
     #[error("no resolver configured")]
     NoResolver,
 }
@@ -71,23 +74,23 @@ impl Upstreams {
         Self { resolvers }
     }
 
-    /// Asks each resolver in order, giving each one attempt.
+    /// Asks the resolvers in order and returns the first answer. One that is slow is still
+    /// listened to after the next has been asked: on a new connection its answer may be the
+    /// first to come, and giving up on it would mean starting over.
     pub(crate) async fn exchange(&self, query: &[u8]) -> Result<Vec<u8>, ExchangeError> {
-        let mut last = ExchangeError::NoResolver;
-        for resolver in &self.resolvers {
-            match timeout(ATTEMPT_TIMEOUT, resolver.exchange(query)).await {
-                Ok(Ok(response)) => return Ok(response),
-                Ok(Err(error)) => {
+        let attempts = self
+            .resolvers
+            .iter()
+            .map(|resolver| {
+                let attempt = resolver.exchange(query).inspect_err(|error| {
                     debug!(resolver = %resolver.addr, %error, "DNS upstream attempt failed");
-                    last = error;
-                }
-                Err(_) => {
-                    debug!(resolver = %resolver.addr, "DNS upstream attempt timed out");
-                    last = ExchangeError::Timeout;
-                }
-            }
-        }
-        Err(last)
+                });
+                (attempt, HEAD_START)
+            })
+            .collect();
+        first_ok(attempts)
+            .await
+            .unwrap_or(Err(ExchangeError::NoResolver))
     }
 
     /// Closes every resolver connection for good; nothing new is opened afterwards.
@@ -114,42 +117,33 @@ struct Resolver {
 impl Resolver {
     async fn exchange(&self, query: &[u8]) -> Result<Vec<u8>, ExchangeError> {
         let (connection, is_new) = self.pick().ok_or(ExchangeError::Closed)?;
-        match connection.exchange(query).await {
-            // A pooled connection may have died while idle: retry once on a new one.
+        match ask(&connection, query).await {
+            // A pooled connection may have died while idle: retry once on another, which
+            // all the questions that were waiting on the dead one share.
             Err(ExchangeError::Closed) if !is_new => {
-                let fresh = self.open().ok_or(ExchangeError::Closed)?;
-                fresh.exchange(query).await
+                let (another, _) = self.pick().ok_or(ExchangeError::Closed)?;
+                ask(&another, query).await
             }
             result => result,
         }
     }
 
-    fn pick(&self) -> Option<(Connection, bool)> {
+    /// The connection to ask one question on, and whether it was opened for that.
+    fn pick(&self) -> Option<(mpsc::Sender<Request>, bool)> {
         let mut guard = self.connections.lock();
         let connections = guard.as_mut()?;
         connections.retain(Connection::is_open);
-        let least_loaded = connections.iter().min_by_key(|c| c.in_flight()).cloned();
-        Some(match least_loaded {
-            Some(connection)
-                if connection.in_flight() < SPILL_OVER || connections.len() >= MAX_CONNECTIONS =>
-            {
-                (connection, false)
-            }
-            _ => (self.add(connections), true),
-        })
-    }
-
-    fn open(&self) -> Option<Connection> {
-        let mut guard = self.connections.lock();
-        let connections = guard.as_mut()?;
-        connections.retain(Connection::is_open);
-        Some(self.add(connections))
-    }
-
-    fn add(&self, connections: &mut Vec<Connection>) -> Connection {
+        let usable = connections
+            .iter_mut()
+            .find(|connection| connection.asked < QUESTIONS_PER_CONNECTION);
+        if let Some(connection) = usable {
+            connection.asked += 1;
+            return Some((connection.requests.clone(), false));
+        }
         let connection = Connection::spawn(self.addr, Arc::clone(&self.dialer));
-        connections.push(connection.clone());
-        connection
+        let requests = connection.requests.clone();
+        connections.push(connection);
+        Some((requests, true))
     }
 
     fn close(&self) {
@@ -159,10 +153,10 @@ impl Resolver {
     }
 }
 
-#[derive(Clone)]
 struct Connection {
     requests: mpsc::Sender<Request>,
-    in_flight: Arc<AtomicUsize>,
+    /// Questions given to it so far, answered or not.
+    asked: usize,
     task: AbortHandle,
 }
 
@@ -172,12 +166,13 @@ struct Request {
 }
 
 impl Connection {
+    /// A connection for one question that is about to be asked, and those that follow.
     fn spawn(addr: SocketAddrV4, dialer: Arc<Dialer>) -> Self {
-        let (requests, receiver) = mpsc::channel(QUEUE);
+        let (requests, receiver) = mpsc::channel(QUESTIONS_PER_CONNECTION);
         let task = tokio::spawn(run(addr, dialer, receiver)).abort_handle();
         Self {
             requests,
-            in_flight: Arc::new(AtomicUsize::new(0)),
+            asked: 1,
             task,
         }
     }
@@ -185,39 +180,19 @@ impl Connection {
     fn is_open(&self) -> bool {
         !self.requests.is_closed()
     }
-
-    fn in_flight(&self) -> usize {
-        self.in_flight.load(Ordering::Relaxed)
-    }
-
-    async fn exchange(&self, query: &[u8]) -> Result<Vec<u8>, ExchangeError> {
-        let _counted = InFlight::enter(&self.in_flight);
-        let (reply, response) = oneshot::channel();
-        let request = Request {
-            query: query.to_vec(),
-            reply,
-        };
-        self.requests
-            .send(request)
-            .await
-            .map_err(|_| ExchangeError::Closed)?;
-        response.await.map_err(|_| ExchangeError::Closed)?
-    }
 }
 
-struct InFlight<'a>(&'a AtomicUsize);
-
-impl<'a> InFlight<'a> {
-    fn enter(counter: &'a AtomicUsize) -> Self {
-        counter.fetch_add(1, Ordering::Relaxed);
-        Self(counter)
-    }
-}
-
-impl Drop for InFlight<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
+async fn ask(connection: &mpsc::Sender<Request>, query: &[u8]) -> Result<Vec<u8>, ExchangeError> {
+    let (reply, response) = oneshot::channel();
+    let request = Request {
+        query: query.to_vec(),
+        reply,
+    };
+    connection
+        .send(request)
+        .await
+        .map_err(|_| ExchangeError::Closed)?;
+    response.await.map_err(|_| ExchangeError::Closed)?
 }
 
 /// One proxied TCP connection, opened when the first request arrives.
@@ -248,7 +223,8 @@ async fn run(addr: SocketAddrV4, dialer: Arc<Dialer>, mut requests: mpsc::Receiv
     let mut writer = FramedWrite::new(write, codec());
     let mut pipeline = Pipeline::default();
     let mut next = Some(first);
-    let mut is_answered = false;
+    let mut given = 1;
+    let mut answered_at = None;
     loop {
         if let Some(request) = next.take()
             && let Err(error) = pipeline.send(&mut writer, request).await
@@ -256,16 +232,28 @@ async fn run(addr: SocketAddrV4, dialer: Arc<Dialer>, mut requests: mpsc::Receiv
             debug!(resolver = %addr, %error, "DNS upstream write failed");
             break;
         }
-        let stale_at = pipeline.oldest().map(|sent| sent + STALE_REQUEST);
+        let stale_at = pipeline.oldest().map(|sent| match answered_at {
+            Some(at) => sent.max(at) + STALE_REQUEST,
+            None => sent + STALE_FIRST_REQUEST,
+        });
+        let idle_close = if given < QUESTIONS_PER_CONNECTION {
+            IDLE_CLOSE
+        } else {
+            Duration::ZERO
+        };
         tokio::select! {
-            request = requests.recv(), if pipeline.len() < MAX_IN_FLIGHT => match request {
-                Some(request) => next = Some(request),
+            request = requests.recv() => match request {
+                Some(request) => {
+                    given += 1;
+                    next = Some(request);
+                }
                 None => break,
             },
             frame = reader.next() => match frame {
                 Some(Ok(frame)) => {
-                    if pipeline.complete(&frame) && !is_answered {
-                        is_answered = true;
+                    if pipeline.complete(&frame)
+                        && answered_at.replace(Instant::now()).is_none()
+                    {
                         dialer.answered(addr);
                     }
                 }
@@ -275,14 +263,14 @@ async fn run(addr: SocketAddrV4, dialer: Arc<Dialer>, mut requests: mpsc::Receiv
                 }
                 None => break,
             },
-            () = sleep(IDLE_CLOSE), if pipeline.len() == 0 => break,
+            () = sleep(idle_close), if pipeline.len() == 0 => break,
             () = sleep_until(stale_at.unwrap_or_else(Instant::now)), if stale_at.is_some() => {
                 debug!(resolver = %addr, "DNS upstream stopped answering");
                 break;
             }
         }
     }
-    if !is_answered && pipeline.len() > 0 {
+    if answered_at.is_none() && pipeline.len() > 0 {
         dialer.unanswered(addr);
     }
     // Close the queue before the waiters are dropped, so retries never pick this
@@ -351,7 +339,7 @@ impl Pipeline {
     }
 
     fn free_id(&mut self) -> u16 {
-        // Terminates: at most MAX_IN_FLIGHT of the 65536 IDs are in use.
+        // Terminates: at most QUESTIONS_PER_CONNECTION of the 65536 IDs are in use.
         loop {
             let id = self.next_id;
             self.next_id = self.next_id.wrapping_add(1);

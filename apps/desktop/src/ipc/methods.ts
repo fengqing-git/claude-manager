@@ -137,6 +137,7 @@ import type {
   DeclineEngineOffer,
   DeleteConversation,
   DeleteInstance,
+  DeskNotices,
   DetectedHostAgent,
   DevBuildRequest,
   DevBuildResult,
@@ -152,6 +153,7 @@ import type {
   DevToolAnswer,
   DevToolCall,
   DiskUsage,
+  DismissDeskNotices,
   DraftProxy,
   EndChat,
   EndTeamRest,
@@ -213,6 +215,7 @@ import type {
   OpenAccountArchive,
   OpenBackup,
   OpenBrowser,
+  OpenBrowserFile,
   OpenConversation,
   OpenCrewGoal,
   PairedPhone,
@@ -281,6 +284,8 @@ import type {
   SetCrewHandbook,
   SetCrewMemberImage,
   SetCrossAccountConsent,
+  SetDeskQuiet,
+  SetDeskSight,
   SetDevAutoReload,
   SetDeveloperAvatar,
   SetDevMode,
@@ -637,6 +642,7 @@ export interface Methods {
    */
   'claude.models': { params: ClaudeModelsQuery; result: ClaudeModels };
   'browser.open': { params: OpenBrowser; result: BrowserStatus };
+  'browser.openFile': { params: OpenBrowserFile; result: BrowserStatus };
   'browser.close': { params: InstanceTarget; result: BrowserStatus };
   'browser.status': { params: InstanceTarget; result: BrowserStatus };
   /** Reads the account browser's profile on disk; never opens the browser. */
@@ -913,6 +919,14 @@ export interface Methods {
   'remote.phoneSignOut': { params: PhoneNoticeTarget; result: PairedPhoneRemoved };
   /** Sends one phone away from a chat host's terminal; it may open it again. */
   'remote.phoneTerminalEnd': { params: PhoneTerminalTarget; result: null };
+  /** Everything the notice window is to show now; `deskNotice.changed` carries the next, whole. */
+  'deskNotice.list': { params: null; result: DeskNotices };
+  /** Takes cards off the notice window; what needs the person still does. */
+  'deskNotice.dismiss': { params: DismissDeskNotices; result: null };
+  /** No notices for an hour or until the morning, or notices again; `prefs.changed` follows. */
+  'deskNotice.setQuiet': { params: SetDeskQuiet; result: Preferences };
+  /** What this window shows while it is in front: nothing of it gets a notice. */
+  'deskNotice.setSight': { params: SetDeskSight; result: null };
   /**
    * Starts recognizing a recording; the daemon connects to the speech service at once.
    * `busy` while another recording is under way. `voice.partial` events follow.
@@ -1121,6 +1135,7 @@ export const PROTOCOL_METHODS = [
   'claude.launchOptions',
   'claude.models',
   'browser.open',
+  'browser.openFile',
   'browser.close',
   'browser.status',
   'browser.claudeExtension',
@@ -1303,6 +1318,10 @@ export const PROTOCOL_METHODS = [
   'remote.noticeDismiss',
   'remote.phoneSignOut',
   'remote.phoneTerminalEnd',
+  'deskNotice.list',
+  'deskNotice.dismiss',
+  'deskNotice.setQuiet',
+  'deskNotice.setSight',
   'voice.start',
   'voice.audio',
   'voice.finish',

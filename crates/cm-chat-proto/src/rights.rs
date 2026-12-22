@@ -80,6 +80,9 @@ impl StartChat {
         if is_tab {
             require(granted, Capability::Terminal, "host")?;
         }
+        if self.resume.as_ref().is_some_and(|resume| resume.take_over) {
+            require(granted, Capability::TakeOver, "takeOver")?;
+        }
         if self.mode == Some(PermissionModeId::Bypass) {
             require(granted, Capability::FullAccess, "fullAccess")?;
         }

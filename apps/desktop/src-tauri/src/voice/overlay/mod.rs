@@ -20,7 +20,6 @@
 //! in another app.
 
 mod appear;
-mod look;
 #[cfg(target_os = "macos")]
 mod mac;
 mod place;
@@ -35,9 +34,9 @@ use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow};
 
 use self::appear::{Shown, announce, appear, find_place};
-pub(crate) use self::look::Look;
 use self::place::WINDOW;
 use super::state::VoiceState;
+use crate::on_top::look::Look;
 
 pub(crate) const LABEL: &str = "voice-capsule";
 const PAGE: &str = "capsule.html";

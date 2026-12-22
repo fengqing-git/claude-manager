@@ -178,6 +178,7 @@
     "title": "正在啟動 {name}",
     "firstBoot": "第一次啟動需要幾分鐘",
     "steps": "啟動步驟",
+    "locatingProxy": "等代理連上，確認它的位置，用來定這個帳號的時區",
     "stepDone": "{step}，已完成",
     "stepCurrent": "{step}，進行中",
     "stepPending": "{step}，尚未開始"
@@ -804,9 +805,9 @@
     "rewind": {
       "menu": "倒回",
       "both": "對話與檔案",
-      "bothDetail": "先到終端機還原檔案，再回來倒回對話",
+      "bothDetail": "先到終端機還原檔案，再回來倒回對話；原本的對話會留在列表上",
       "conversation": "只有對話",
-      "conversationDetail": "檔案維持現狀",
+      "conversationDetail": "檔案維持現狀，原本的對話會留在列表上",
       "files": "只有檔案",
       "filesDetail": "到終端機還原，對話維持現狀",
       "limit": "只會還原 Claude 用編輯工具改過的檔案；只由指令（例如 rm、mv、sed）改動的檔案不會還原。",
@@ -817,7 +818,11 @@
       "followUp": "檔案還原好了嗎？接著把對話倒回到「{prompt}」之前。",
       "followUpConfirm": "倒回對話",
       "followUpCancel": "先不要",
-      "notSaved": "這則訊息還沒寫入紀錄，稍候才能倒回對話"
+      "notSaved": "這則訊息還沒寫入紀錄，稍候才能倒回對話",
+      "done": "已倒回",
+      "originalTitle": "（倒回前{number, plural, =1 {} other { #}}）{title}",
+      "originalMarked": "原本的對話還在列表上，名稱前面加了「倒回前」。",
+      "originalKept": "原本的對話還在列表上。"
     },
     "toolView": {
       "showAll": "展開全文（{count} 行）",
@@ -863,7 +868,7 @@
     },
     "message": {
       "edit": "編輯後重送",
-      "editHint": "把對話倒回到這則訊息之前，訊息放回輸入框讓你修改；檔案不會還原。"
+      "editHint": "把對話倒回到這則訊息之前，訊息放回輸入框讓你修改。檔案不會還原，原本的對話會留在列表上。"
     },
     "turn": {
       "files": "改了 {count, plural, other {# 個檔案}}",
@@ -978,6 +983,14 @@
         "startFailed": "Claude Code 開不起來",
         "unknown": "原因不明"
       }
+    },
+    "recordGone": {
+      "title": "找不到這段對話的紀錄",
+      "body": "紀錄可能已被清理，或者這個帳號現在讀不到。可以再試一次，或在同一個資料夾開新對話；原來的紀錄不會被更動。",
+      "retry": "再試一次",
+      "startNew": "開新對話",
+      "waitingMoves": "排隊的 {count, plural, other {# 則訊息}}會放進新對話的輸入框，不會自動送出。",
+      "waitingStays": "還有 {count, plural, other {# 則訊息}}在排隊，會留在這個分頁裡。"
     },
     "menu": {
       "close": "關閉終端機裡的選單",

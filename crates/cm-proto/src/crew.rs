@@ -526,6 +526,11 @@ pub enum CrewGoalWaitWhy {
     NotTheProjects,
     /// `folder_not_shared`: the folder is in no shared folder any more.
     NotShared,
+    /// `claude_not_ready`: the account's conversations are not in its Linux yet; the goal goes on
+    /// by itself once they are.
+    RecordsNotMounted,
+    /// `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
+    RecordNotFound,
 }
 
 /// A message of the person's that waits for a lead to take the goal up.

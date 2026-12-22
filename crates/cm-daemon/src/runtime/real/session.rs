@@ -18,7 +18,8 @@ use super::{RealAccount, mapping};
 use crate::engines::SessionEngine;
 use crate::guest_browser::GuestBrowser;
 use crate::login::Logins;
-use crate::runtime::{SessionInput, SessionIo, SessionOutput, SessionRequest};
+use crate::runtime::{SIGN_IN_CHECKS, SessionInput, SessionIo, SessionOutput, SessionRequest};
+use crate::streams::attach::clipboard::LastInput;
 
 /// Chunks buffered in each direction; a full queue slows the other side down.
 const QUEUE_DEPTH: usize = 64;
@@ -27,9 +28,6 @@ const DEFAULT_TERM: &str = "xterm-256color";
 const END_GRACE: Duration = Duration::from_secs(5);
 /// Exit code for a session whose end could not be observed, as with a lost connection.
 const LOST: i32 = 255;
-/// Checks for the new account every two seconds this many times after a sign-in link is
-/// handed over: the code is pasted into Claude Code, which the daemon cannot see.
-const SIGN_IN_CHECKS: u32 = 300;
 
 pub(super) fn spawn(
     account: &Arc<RealAccount>,
@@ -202,11 +200,11 @@ async fn run(
     }
     let refresher = Arc::downgrade(&account);
     drop(account);
-    let open_url = |url: &url::Url| {
+    let open_url = |url: &url::Url, is_persons: bool| {
         let has_chrome = refresher
             .upgrade()
             .is_some_and(|account| account.runtime.has_chrome());
-        if guest_browser.terminal_link(instance, session, url, has_chrome)
+        if guest_browser.terminal_link(instance, session, url, has_chrome, is_persons)
             && let Some(account) = refresher.upgrade()
         {
             account.refresh_signed_in(SIGN_IN_CHECKS);
@@ -233,11 +231,12 @@ pub(super) fn follow_sign_in(
     let ended = terminate.clone();
     let weak = Arc::downgrade(account);
     tokio::spawn(async move {
-        let open_url = |url: &url::Url| {
+        let open_url = |url: &url::Url, _: bool| {
             let has_chrome = weak
                 .upgrade()
                 .is_some_and(|account| account.runtime.has_chrome());
-            browser.terminal_link(instance, id, url, has_chrome);
+            // Only a window of the app starts one.
+            browser.terminal_link(instance, id, url, has_chrome, true);
         };
         pump(handle, input_queue, output_queue, ended, &open_url).await;
     });
@@ -249,19 +248,26 @@ pub(super) fn follow_sign_in(
     }
 }
 
+/// `open_url` is told each page a program in the session asks for, and whether the person was
+/// typing there just before.
 pub(super) async fn pump(
     mut handle: SessionHandle,
     mut input: mpsc::Receiver<SessionInput>,
     output: mpsc::Sender<SessionOutput>,
     terminate: CancellationToken,
-    open_url: &(dyn Fn(&url::Url) + Send + Sync),
+    open_url: &(dyn Fn(&url::Url, bool) + Send + Sync),
 ) {
     let writer = handle.input().clone();
     let images = handle.image_input();
+    let typed = LastInput::default();
+    let last_input = typed.clone();
     let typing = tokio::spawn(async move {
         while let Some(message) = input.recv().await {
             let sent = match message {
-                SessionInput::Data(bytes) => writer.write(bytes).await,
+                SessionInput::Data(bytes) => {
+                    last_input.touch();
+                    writer.write(bytes).await
+                }
                 SessionInput::PasteImage { image, completed } => {
                     let result = match &images {
                         Some(images) => images.paste(image.png.clone()).await.map_err(image_error),
@@ -305,7 +311,9 @@ pub(super) async fn pump(
                         break None;
                     }
                 }
-                Some(SessionEvent::OpenUrl(url)) => open_url(&url),
+                Some(SessionEvent::OpenUrl(url)) => {
+                    open_url(&url, typed.is_recent(tokio::time::Instant::now()));
+                }
                 Some(SessionEvent::Clipboard(write)) => {
                     if output.send(SessionOutput::Clipboard(write)).await.is_err() {
                         break None;

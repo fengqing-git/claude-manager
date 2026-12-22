@@ -1,4 +1,4 @@
-use cm_desktop_wire::{FrameRect, Role, encode, pack_rect};
+use cm_desktop_wire::{FrameRect, Role, WorkArea, encode, pack_rect};
 use cm_proto::ApiError;
 use serde_json::json;
 
@@ -7,6 +7,7 @@ use crate::desktop::input;
 
 mod chooser;
 mod host;
+mod newest_copy;
 mod pages;
 mod safety;
 mod scale;
@@ -78,13 +79,18 @@ impl Linux {
     }
 }
 
-/// A 1440 × 900 screen at `scale`, and with `scale_120` (from Windows) at that exactly.
+/// A 1440 × 900 screen at `scale`, and with `scale_120` (from Windows) at that exactly; the menu
+/// bar and the Dock leave 794 of its height.
 fn screen(scale: u32, scale_120: Option<u32>) -> Screen {
     Screen {
         scale,
         scale_120,
         width: 1440,
         height: 900,
+        work_area: WorkArea {
+            width: 1440,
+            height: 794,
+        },
     }
 }
 
@@ -563,11 +569,16 @@ async fn tells_linux_of_a_new_screen_only() {
     let mut linux = Linux::new();
     linux.engine.output(screen(2, None));
     assert!(linux.guest().is_empty());
+    let work_area = WorkArea {
+        width: 1920,
+        height: 1055,
+    };
     linux.engine.output(Screen {
         scale: 1,
         scale_120: None,
         width: 1920,
         height: 1080,
+        work_area,
     });
     assert_eq!(
         linux.guest(),
@@ -576,8 +587,36 @@ async fn tells_linux_of_a_new_screen_only() {
             width: 1920,
             height: 1080,
             scale_120: None,
+            work_area: Some(work_area),
         }]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn tells_linux_of_a_work_area_that_changed_alone() {
+    let mut linux = Linux::new();
+    // The Dock hides: the same screen, with more of it for windows.
+    let work_area = WorkArea {
+        width: 1440,
+        height: 875,
+    };
+    let without_dock = Screen {
+        work_area,
+        ..screen(2, None)
+    };
+    linux.engine.output(without_dock);
+    assert_eq!(
+        linux.guest(),
+        [ToGuest::Output {
+            scale: 2,
+            width: 1440,
+            height: 900,
+            scale_120: None,
+            work_area: Some(work_area),
+        }]
+    );
+    linux.engine.output(without_dock);
+    assert!(linux.guest().is_empty(), "once");
 }
 
 #[tokio::test(start_paused = true)]

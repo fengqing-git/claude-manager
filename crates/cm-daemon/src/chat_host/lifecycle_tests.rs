@@ -250,6 +250,37 @@ async fn a_conversation_handed_to_claude_desktop_ends_first_and_says_where_it_we
     );
 }
 
+#[tokio::test]
+async fn a_terminal_says_that_its_conversation_has_no_record_only_once_it_ended() {
+    let fixture = fixture(30);
+    let host = &fixture.host;
+    let session = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    let shown = || host.view().terminal.map(|role| role.state);
+    host.record_is_gone(session);
+    assert_eq!(shown(), None, "nothing ran in it yet");
+
+    let terminal = reserve(host, ChatHostRole::Terminal, 1);
+    host.record_is_gone(session);
+    assert_eq!(shown(), Some(ChatHostRoleState::Running));
+
+    let exit = Outcome::Exited(ExitStatus::Code(1));
+    host.session_ended(ChatHostRole::Terminal, terminal.generation, exit, None);
+    host.record_is_gone(session);
+    assert_eq!(
+        shown(),
+        Some(ChatHostRoleState::Failed {
+            error: ApiError::not_found("conversation", session)
+        })
+    );
+    assert_eq!(
+        host.view().state,
+        cm_proto::ChatHostState::Ended {
+            ended_by: ChatHostEndedBy::Exited
+        },
+        "the host ended as it did"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn without_an_idle_time_nothing_ends_by_itself() {
     let fixture = fixture(0);

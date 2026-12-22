@@ -60,6 +60,7 @@ async fn backed_up_setup(files: &TempDir, project: &Path) -> (PathBuf, serde_jso
                 username: "proxy-user".into(),
                 password: "proxy-password-2718".into(),
             }),
+            front: None,
         })
         .await
         .unwrap()

@@ -31,16 +31,20 @@ const relativeUnits: [Intl.RelativeTimeFormatUnit, number][] = [
   ['minute', MINUTE],
 ];
 
-/** "5 分鐘前" / "5 minutes ago"; anything under a minute is "剛剛" / "just now". */
+/**
+ * "5 分鐘前" / "5 minutes ago"; anything under a minute is "剛剛" / "just now". `style` shortens
+ * the unit where room is scarce ("5m ago").
+ */
 export function formatRelativeTime(
   timestamp: string | number | Date,
   now: number,
   locale: string,
   t: TFunction,
+  style: Intl.RelativeTimeFormatStyle = 'long',
 ): string {
   const elapsed = now - new Date(timestamp).getTime();
   if (Math.abs(elapsed) < MINUTE) return t('time.justNow');
-  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style });
   for (const [unit, size] of relativeUnits) {
     if (Math.abs(elapsed) >= size) {
       return spacedCjk(formatter.format(-Math.round(elapsed / size), unit), locale);

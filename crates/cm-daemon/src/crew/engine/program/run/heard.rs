@@ -4,7 +4,7 @@ use cm_proto::{CrewActivityKind, ExitStatus, HostAgentKind, TeamJobItem};
 use tokio::time::Instant;
 
 use super::super::super::{End, Message, Output, ends, frame, quota};
-use super::super::launch::Words;
+use super::super::launch::{self, Words};
 use super::super::process::{Heard, Program, status_words};
 use super::{LAST_WORD_GRACE, LINE_EVERY, Run};
 use crate::team::stream::{Piece, Said};
@@ -238,7 +238,7 @@ impl Run<'_> {
 
     async fn ended(&mut self, status: Option<ExitStatus>) -> Option<End> {
         let mut program = self.program.take()?;
-        self.written_text = None;
+        self.files = launch::Written::default();
         if let Some(line) = program.rest_of_stderr() {
             self.items(vec![line]).await;
         }

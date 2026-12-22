@@ -1,15 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
-import { Copy, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useErrorToast } from '@/features/errors/useErrorToast';
 import { type StartupStep, StartupSteps, stepStatus } from '@/features/workspace/StartupPanel';
-import { useHost } from '@/ipc/DaemonProvider';
-import { queryKeys } from '@/ipc/queryKeys';
-import type { ClaudeEngine, EngineAuthorizationState, InstanceId, LoginRequest } from '@/ipc/types';
+import type { ClaudeEngine, EngineAuthorizationState } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/TextField';
-import { showToast } from '@/ui/Toast';
 import type { EngineSignIn } from './authorizations';
 import styles from './EngineSteps.module.css';
 
@@ -104,40 +99,27 @@ function CodeForm({ signIn, isRefused }: { signIn: EngineSignIn; isRefused: bool
 }
 
 /**
- * Signing in to an engine, step by step: the page opens in the account's browser, the person
- * agrees there and brings its code back, Claude Code finishes. Where the page returns to Claude
- * Code by itself (the account's Chrome inside Linux) there is no code to bring back.
+ * Signing in to an engine, step by step: the page opens in the account's Chrome inside Linux,
+ * which is installed first where it is missing; the person agrees there, and Claude Code
+ * finishes. Only a page that does not return to Claude Code by itself has a code to bring back.
  */
 export function EngineSteps({
-  instance,
   engine,
   signIn,
   onCancel,
 }: {
-  instance: InstanceId;
   engine: ClaudeEngine;
   signIn: EngineSignIn;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const host = useHost();
-  const showError = useErrorToast();
-  const { data: logins = [] } = useQuery<LoginRequest[]>({
-    queryKey: queryKeys.logins,
-    queryFn: () => [],
-    initialData: [],
-  });
   const state = signIn.authorization?.state ?? null;
   // While Claude Code waits, the daemon says whether this page signs in by itself.
   const isAutomatic = state?.kind === 'waiting' ? state.isAutomatic === true : true;
-  // Without Chrome in Linux the link works in any browser.
-  const link =
-    state?.kind === 'waiting' && !isAutomatic
-      ? logins.find((each) => each.requestId === state.request)?.url
-      : undefined;
   const current = authorizationStep(state?.kind ?? null);
   const isSignIn = engine === 'cli' && !signIn.isUnnamed;
   const isRefused = state?.kind === 'waiting' && state.isCodeRefused === true;
+  const isPreparingBrowser = state?.kind === 'starting' && state.isPreparingBrowser === true;
   const agreeing = isAutomatic ? (
     <div className={styles.agree}>
       <p className={styles.note}>{t('engine.auth.guestNote')}</p>
@@ -154,7 +136,17 @@ export function EngineSteps({
     </div>
   );
   const steps: StartupStep[] = [
-    { id: 'open', label: t(isSignIn ? 'engine.auth.openCli' : 'engine.auth.open') },
+    {
+      id: 'open',
+      label: t(isSignIn ? 'engine.auth.openCli' : 'engine.auth.open'),
+      extra: isPreparingBrowser ? (
+        <div className={styles.agree}>
+          <p className={styles.note} role="status">
+            {t('engine.auth.preparingBrowser')}
+          </p>
+        </div>
+      ) : undefined,
+    },
     {
       id: 'agree',
       label: t(isSignIn ? 'engine.auth.agreeCli' : 'engine.auth.agree'),
@@ -174,21 +166,6 @@ export function EngineSteps({
             onPress={() => signIn.openPage()}
           >
             {t('engine.auth.reopen')}
-          </Button>
-        )}
-        {link !== undefined && (
-          <Button
-            size="small"
-            variant="plain"
-            icon={<Copy />}
-            onPress={() => {
-              host
-                .copyText(link)
-                .then(() => showToast({ title: t('browser.guest.login.copied') }))
-                .catch((reason: unknown) => showError(reason, { instanceId: instance }));
-            }}
-          >
-            {t('browser.guest.login.copy')}
           </Button>
         )}
         <Button size="small" variant="plain" className={styles.cancel} onPress={onCancel}>

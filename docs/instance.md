@@ -5,7 +5,7 @@
 | 積木 | 在這裡的用途 |
 |---|---|
 | `cm-vm` | 建立磁碟與 seed、啟動 QEMU、開關 VM、共用資料夾、管理通道 |
-| `cm-netstack` | 這個帳號唯一的對外出口：所有流量只經它設定的代理（SOCKS5 直連，其他協定經 127.0.0.1 上的 Xray-core，見 `docs/proxies.md`） |
+| `cm-netstack` | 這個帳號唯一的對外出口：所有流量只經它設定的代理（單獨的 SOCKS5 直連，其他協定與經前置節點的 SOCKS5 經 127.0.0.1 上的 Xray-core，見 `docs/proxies.md`） |
 | `cm-guest` | SSH、工作階段、登入連結攔截、掛載、VM 內輔助腳本 |
 
 - 核心 crate 中只依賴 `cm-model`（例如 Linux 自己的路徑清單 `LINUX_RESERVED_PATHS`，daemon 也用同一份）；不依賴 `cm-proto`、`cm-store` 等，它有自己的規格型別，daemon 之後再轉接。
@@ -269,9 +269,10 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
 - 設定存進 runtime；Linux 執行中（已有 SSH）就立刻以 root script 套用，否則下次開機的 `Preparing` 套用。每次開機都會套用目前的設定，所以 Linux 停止時或 daemon 重啟後的修改也會生效。
 - script 只改不同的部分（冪等），兩個值都經過驗證並以單引號跳脫：
   1. `/usr/share/zoneinfo/<時區>` 不存在 → 結束碼 3（回 `InvalidTimezone`）。
-  2. `timedatectl show --property=Timezone --value` 不同才 `timedatectl set-timezone`；有 `/etc/timezone` 時一併更新。
+  2. `timedatectl show --property=Timezone --value` 不同才 `timedatectl set-timezone`。它要靠 D-Bus，剛開機或電腦很忙時可能沒有回應，所以之後 `/etc/localtime` 沒有指到這個時區的話就直接改它。有 `/etc/timezone` 時一併更新。
   3. 語系不是 `C.UTF-8` 且 `locale -a` 沒有它：`/usr/share/i18n/SUPPORTED` 沒有這一行 → 結束碼 4（回 `InvalidLocale`）；否則把 `<語系> UTF-8` 加進 `/etc/locale.gen` 再 `locale-gen`。寫進 `locale.gen` 也讓之後 glibc 更新重新產生時不會漏掉它。
   4. `/etc/locale.conf` 的 `LANG` 不同才 `localectl set-locale LANG=<語系>`（Debian 的 `/etc/default/locale` 是指向它的 symlink）。
+- `has_timezone()`：這次開機的 Linux 是不是已經用設定的時區。script 成功就是；失敗時另外問 Linux `/etc/localtime` 指到哪裡，因為時區在前、語系在後，可能只有語系沒設上。開機不會因為時區失敗，由 daemon 決定要不要開放帳號（[proxies.md](proxies.md)〈啟動時〉）。
 - 這些都寫在 Linux 自己的磁碟上，重開機不會變；之後開新的工作階段就看得到新的 `LANG`。
 - cloud-init 不再設定語系（`locale: false`，見 `docs/vm.md`）：Debian 的 `locale-gen` 不理會參數，只產生 `/etc/locale.gen` 啟用的語系（映像預設一個都沒有），所以 cloud-init 設 `en_US.UTF-8` 一定失敗。時區仍由 cloud-init 在首次開機設定，之後由這裡維持。
 
@@ -543,14 +544,15 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
   3. VM 內 `cm_guest::mounts::apply`：只 bind helper 真正提供的 key，卸載不要的。
 - 移除時 helper 先拿掉分享、Linux 才卸載，所以 Linux 內正在使用它的程序會立即出錯（原本就是已知限制）。
 - 唯讀：`Project.read_only` 讓裝置本身唯讀（`cm_virtiofs::tree::Share`，Windows 是 SFTP 的 roots），Linux 內的 bind 再 `remount,bind,ro`；remount 失敗就卸載該 bind（fail-closed）。執行中切換唯讀／可寫：key 不同，所以 helper 換上新物件、Linux 重新 bind。
-- 對話共用把 `/mnt/cm/<key>` bind 到 `~/.claude/projects`；第一次啟用時把原有對話複製進去（只複製內容，見 `docs/vm.md`）。對話檢視（`conversations`）改為先把 Linux 原有的 `~/.claude/projects` 另外 bind 到 `~/.claude/.cm-native-projects`，掛上檢視後在背景以 `cm-conversations-migrate` 複製，完成後留下 `~/.claude/.cm-conversations-migrated`；中斷就在下次掛載時重來，已複製的不重複、只補完。
+- 對話共用把 `/mnt/cm/<key>` bind 到 `~/.claude/projects`；第一次啟用時把原有對話複製進去（只複製內容，見 `docs/vm.md`）。對話檢視（`conversations`）每次掛上都搬：先把 `~/.claude` 另外 bind 到 `/run/cm-conversations/disk`，搬好正在用的對話才掛上檢視，其餘在背景由 `cm-conversations-migrate` 搬（規則、標記與結果見 `docs/conversation-sync.md`〈搬移（升級）〉）。
 - 共用資料夾變動時，對話檢視的規則在檔案伺服器內原地更新，不重新掛載。掛載對話檢視失敗不會停掉 Linux（舊的逐檔同步才會）。
-- 對話資料夾由 daemon 決定，只做基本檢查（`realpath` 與 `F_GETPATH` 一致），不存在就以 0700 建立。
-- 套用時因為檢查沒過而略過的資料夾（不在、被換掉、沒回應；例如開機後才掛上的外接磁碟）記在這次開機的 `Machine.missing`。Linux 執行時每 5 秒再檢查它們一次（`late_folders.rs`，各自最多 5 秒），有任何一個通過就整個重新套用，所以資料夾回來後執行中的帳號自己掛上，不必重開或改設定。還沒回來的每次只多一次檢查；規則不允許的永遠不會通過，不會反覆套用。測試：`tests/lifecycle/shares.rs` 的 `a_folder_missing_when_the_shares_were_applied_comes_back_by_itself`，daemon 端見 `docs/data-model.md`〈共用資料夾規則〉。
+- 對話資料夾由 daemon 決定，只做基本檢查（`realpath` 與 `F_GETPATH` 一致），不存在就以 0700 建立；已經有的 `~/.claude/projects` 不改權限。
+- 檢查資料夾可能卡住（例如斷線的網路磁碟），所以每個資料夾同時只有一次檢查（`folder_looks.rs`）：所有帳號、所有重試共用，卡住時最多占住一條執行緒。
+- 套用時因為檢查沒過而略過的共用資料夾（不在、被換掉、沒回應；例如開機後才掛上的外接磁碟）記在這次開機的 `Machine.missing`。Linux 執行時每 5 秒再檢查它們一次（`late_folders.rs`，各自最多 5 秒），有任何一個通過就整個重新套用，所以資料夾回來後執行中的帳號自己掛上，不必重開或改設定。還沒回來的每次只多一次檢查；規則不允許的永遠不會通過，不會反覆套用。對話檢視的兩個資料夾，以及 Linux 沒掛上的檢視，也由它再試，時間見 `docs/conversation-sync.md`〈晚一點才掛上〉。測試：`tests/lifecycle/shares.rs` 的 `a_folder_missing_when_the_shares_were_applied_comes_back_by_itself`，daemon 端見 `docs/data-model.md`〈共用資料夾規則〉。
 
 ## 出口 IP
 
-- 從 Mac 經同一個代理查：`reqwest` 以 `socks5h://`（名稱交給代理解析）設定唯一的 proxy，因此不會讀系統代理，也不會直連。不是 SOCKS5 的代理，這個 proxy 是它在 127.0.0.1 上的 Xray-core（daemon 提供，檢查期間持有它）。Xray-core 對 CONNECT 一律先回成功，節點連不上時才關閉連線，所以「回了成功卻沒有任何回應就關閉」歸為 `proxy_unreachable`。地理位置快取與隱藏代理的識別用節點設定的金鑰，不用 127.0.0.1 的位址。
+- 從 Mac 經同一個代理查：`reqwest` 以 `socks5h://`（名稱交給代理解析）設定唯一的 proxy，因此不會讀系統代理，也不會直連。不是 SOCKS5 的代理、以及經前置節點的 SOCKS5，這個 proxy 是它在 127.0.0.1 上的 Xray-core（daemon 提供，檢查期間持有它）。Xray-core 對 CONNECT 一律先回成功，節點連不上時才關閉連線，所以「回了成功卻沒有任何回應就關閉」歸為 `proxy_unreachable`。地理位置快取與隱藏代理的識別用節點設定的金鑰，不用 127.0.0.1 的位址。
 - 查詢前先用 `cm-netstack` 的 SOCKS5 client 對第一個查詢服務做一次 CONNECT（`connect_domain`，名稱交給代理）：代理連不上、帳密被拒、拒絕連線、逾時都在這裡分辨出來（`ExitIpError::Proxy(ConnectError)`），reqwest 自己的錯誤分不出這些。
 - TLS 用 rustls，只信任編進程式的 Mozilla 根憑證（`webpki-root-certs`），不用 macOS 的驗證器：它可能自行連網查詢憑證狀態，而那不經代理。三個服務都一樣。
 - 依序問三個彼此無關的服務，任何一個失敗（沒回應、錯誤狀態碼、回應裡沒有位址）就問下一個：
@@ -560,6 +562,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 - 代理正常（CONNECT 成功）但三個都失敗：`ExitIpError::ServiceUnavailable(ServiceFailures)`，依序列出每個服務的原因。這和代理故障不同，daemon 應對應到自己的錯誤碼，而不是 `proxy_timeout`。
 - User-Agent 一律 `claude-manager-dev`；不跟隨轉址；每個服務連線 10 秒、整體 15 秒（三個都逾時最多約 45 秒）；回應上限 16 KiB。
 - 帳密以 URL 的 userinfo 交給 reqwest（會百分比編碼），不寫進任何 log。
+- 出口在哪裡（`GeolocationService::location_for_ip`）：經同一個代理、以同樣的憑證規則問 `ipwho.is`，沒有可用的答案時改問 GeoJS（`get.geojs.io`），只給它們出口位址。合計每秒最多一個請求；同一個位址的答案留 24 小時，沒有時區的只留 1 分鐘，`proxy.test` 一律重問。daemon 拿它決定帳號的時區，見 [proxies.md](proxies.md)〈時區與語言跟隨代理〉。
 
 ## 錯誤
 
@@ -632,6 +635,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 | `Project.identity: FolderIdentity { file_id, birth_ns }` | 已對應：以 `cm_platform::inspect_folder` 得到的正規化路徑與身分填入 |
 | `Project.read_only` | 已對應：只能讀取這個資料夾的帳號（`folder_access.is_read_only`，`FolderView.readOnly`）傳 `true`，其他能存取的帳號都可寫；`folder.setReadOnly`、`folder.setAccess`、刪除帳號都會在回應前重新套用到執行中的帳號（`sharing::sync` → `SharingTarget.folders[].read_only`） |
 | `InstanceRuntime::set_environment(timezone, locale)` | 已對應：`instance.update` 改時區或語系時先呼叫（執行中立刻套用；Linux 不認得時回錯誤、什麼都不存、把舊的值放回 runtime；其他失敗改為下次啟動套用並標 `pendingRestart`），還原備份時也對既有帳號呼叫 |
+| `InstanceRuntime::has_timezone()` | 已對應：Linux 起來後、帳號開放前問一次（`region/gate.rs`） |
 | `InstanceError::InvalidTimezone(_)`／`InvalidLocale(_)` | 已對應：`ErrorCode::InvalidTimezone`（參數 `timezone`）／`InvalidLocale`（參數 `locale`） |
 | `Rejection::Changed`／`Replaced`／`Unresponsive`（`InvalidProject` 的原因） | 已對應：`Changed`／`Replaced` → `folder_changed`（提示重新共用）、`Unresponsive` → 新的 `folder_unresponsive`（磁碟沒有回應）、`Unavailable` → `folder_missing`／`not_a_directory`／`folder_access_denied`、`CoversLinux` → `folder_replaces_linux`（參數 `linux_path`）；其餘仍是 `folder_forbidden` |
 | `InstanceRuntime::install_progress()` → `Option<InstallProgress>` | 已對應：`SetupState::Running { step: ClaudeCode | Packages, progress? }`，`SetupProgress { attempt, bytes, bytesPerSecond, retryInSeconds?, done?, total? }`（`runtime/real/setup.rs`、`mapping.rs`）；換步驟立刻送，只有進度改變時每個帳號每秒最多一則。2026-10-22：`Packages` 步驟從 Debian 下載時也帶進度，`done`／`total` 來自 `InstallProgress.file` |

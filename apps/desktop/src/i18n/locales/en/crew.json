@@ -24,7 +24,13 @@
     },
     "columns": {
       "goals": "Resize the goals column",
-      "panel": "Resize the right column"
+      "panel": "Resize the right column",
+      "hide": "Hide",
+      "hint": "Drag to resize, all the way to hide; double-click to reset",
+      "keys": "Left or Right Arrow resizes, with ⇧ in bigger steps; Home and End go to the narrowest and widest; Return hides the column.",
+      "windows": {
+        "keys": "Left or Right Arrow resizes, with Shift in bigger steps; Home and End go to the narrowest and widest; Enter hides the column."
+      }
     },
     "when": {
       "now": "just now",
@@ -77,6 +83,13 @@
     "goals": {
       "label": "Goals",
       "show": "Goals",
+      "showList": "Show goal list",
+      "hideList": "Hide goal list",
+      "others": {
+        "waiting": "Another goal is waiting for you",
+        "unseen": "Another goal finished, not seen yet"
+      },
+      "unseen": "not seen yet",
       "new": "New goal",
       "count": "{count, plural, one {# goal} other {# goals}}",
       "loading": "Loading goals",
@@ -126,7 +139,9 @@
         "gone": "{name} is gone.",
         "wider_folder": "The project is inside a wider shared folder, so it’s given only if you agree.",
         "not_the_projects": "This folder is no longer one of the project’s, so it isn’t given to its pilots. Add it to the project again, or share it with {name}.",
-        "not_shared": "This folder is no longer in a shared folder."
+        "not_shared": "This folder is no longer in a shared folder.",
+        "records_not_mounted": "{name}’s conversations folder isn’t connected yet. The goal goes on by itself once it is.",
+        "record_not_found": "Claude Code can’t find this conversation’s record. Try again, or start a new conversation."
       },
       "paused": "All work is paused",
       "pausedByPlugin": "Plugin “{name}” paused all work",
@@ -195,7 +210,8 @@
       },
       "anew": {
         "record_too_large": "The record grew large; {to} went on in a new conversation · {time}",
-        "started_anew": "As you asked, {to} went on in a new conversation · {time}"
+        "started_anew": "As you asked, {to} went on in a new conversation · {time}",
+        "record_missing": "The earlier record is gone; {to} went on in a new conversation · {time}"
       },
       "ahead": {
         "title": "{to} is now the pilot of “{title}”",
@@ -216,7 +232,8 @@
       "afterTurn": "A reply under way finishes first.",
       "whenTaken": "No pilot can take it up right now: the new conversation starts once one can.",
       "switched": "“{title}” went on in a new conversation",
-      "switchedBody": "Its record grew large, so the pilot goes on in a new one. The earlier conversation is kept."
+      "switchedBody": "Its record grew large, so the pilot goes on in a new one. The earlier conversation is kept.",
+      "missingBody": "The earlier conversation’s record is gone, so the pilot goes on in a new one with the goal and what is still open."
     },
     "record": {
       "large": "The conversation’s record is {size}: the pilot writes a handover note, then goes on in a new conversation by itself",
@@ -235,6 +252,7 @@
       "record_too_large": "outgrew its conversation",
       "started_anew": "started a new conversation",
       "nearly_full": "had nearly used up its usage",
+      "record_missing": "lost its conversation’s record",
       "other": "handed it on"
     },
     "terminal": {
@@ -366,6 +384,9 @@
     "rail": {
       "title": "Tasks",
       "show": "Tasks",
+      "showList": "Show task list",
+      "showListWithCount": "{count, plural, one {Show task list, # needs you} other {Show task list, # need you}}",
+      "hideList": "Hide task list",
       "showWithCount": "{count, plural, one {Tasks, # needs you} other {Tasks, # need you}}",
       "count": "{count, plural, one {# task} other {# tasks}}",
       "loading": "Loading tasks",

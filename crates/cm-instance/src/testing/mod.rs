@@ -11,11 +11,14 @@ mod fake_guest;
 mod fake_query_helper;
 mod fake_vm;
 mod guest_scripts;
+mod held_folders;
 mod image;
 mod socks;
 
 pub use fake_guest::GuestOs;
 pub use fake_vm::{Behavior, FakeHypervisor, FakeVm};
+pub use held_folders::HeldFolder;
+pub(crate) use held_folders::before_look;
 pub use image::{IMAGE_VERSION, fake_image};
 pub use socks::{MockSocks, SocksConnect, SocksReply};
 

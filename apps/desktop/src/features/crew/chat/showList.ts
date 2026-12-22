@@ -1,18 +1,28 @@
-// Asking for the task list from elsewhere on the page: in a narrow window it lies over the
-// conversation, which opens it as it shows.
+// Asking for the right column's list from elsewhere on the page: in a narrow window it opens over
+// the conversation, and hidden it comes back.
 
 /** A request nobody takes in this long lapses. */
 const PENDING_MS = 3000;
 
-let askedAt: number | null = null;
+let asked: { project: string; at: number } | null = null;
+const followers = new Map<string, () => void>();
 
-export function requestList(): void {
-  askedAt = Date.now();
+/** Asks for the list of `project`, whose 對話 shows or is about to. */
+export function requestList(project: string): void {
+  const show = followers.get(project);
+  asked = show ? null : { project, at: Date.now() };
+  show?.();
 }
 
-/** Whether the list was just asked for; the request is then taken. */
-export function takeListRequest(): boolean {
-  const isWanted = askedAt !== null && Date.now() - askedAt <= PENDING_MS;
-  askedAt = null;
-  return isWanted;
+/** Calls `show` for each request for `project`, one made just before its 對話 showed included. */
+export function followListRequests(project: string, show: () => void): () => void {
+  const isAsked = asked?.project === project && Date.now() - asked.at <= PENDING_MS;
+  followers.set(project, show);
+  if (isAsked) {
+    asked = null;
+    show();
+  }
+  return () => {
+    if (followers.get(project) === show) followers.delete(project);
+  };
 }

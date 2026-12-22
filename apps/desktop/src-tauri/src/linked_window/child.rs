@@ -85,9 +85,12 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, id: &str) -> ExitCode {
     let builder = builder
         .manage(desktop::shared_frames::SharedFrames::from_env())
         .channel_interceptor(desktop::shared_frames::intercept);
-    // Logs WebView2's failed processes, which wry and Tauri leave unheard.
+    // Logs WebView2's failed processes, and tells its pages when their window leaves the screen:
+    // wry and Tauri leave both unheard.
     #[cfg(windows)]
-    let builder = builder.plugin(crate::webview_failure::plugin());
+    let builder = builder
+        .plugin(crate::webview_failure::plugin())
+        .plugin(crate::page_sight::plugin());
     let closing = Closing::default();
     let built = builder
         .plugin(window_state.build())

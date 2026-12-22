@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { toastQueue } from '@/ui/Toast';
 import { takeHandover } from '../branch/handover';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
+import { logChatTab } from '../sessionLog';
 import {
   openChatTab,
   type PlayedBridge,
@@ -25,6 +27,7 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
   readTerminalTail: () => '',
 }));
 vi.mock('../modelDialog', () => ({ dialogClosed: () => Promise.resolve() }));
+vi.mock('../sessionLog', () => ({ logChatTab: vi.fn() }));
 
 const COPY = '22222222-2222-4333-8444-555555555555';
 const REF = '33333333-2222-4333-8444-555555555555';
@@ -67,6 +70,8 @@ afterEach(async () => {
   }
   useTerminalStore.getState().closeAll();
   await settled();
+  vi.mocked(logChatTab).mockClear();
+  toastQueue.clear();
 });
 
 describe('rewind points', () => {
@@ -116,6 +121,22 @@ describe('rewind', () => {
     await vi.waitFor(() => expect(bridge.sent('copy_session')).toHaveLength(1));
     await answerCopy();
     expect(await done).toBe('done');
+  });
+
+  it('tells the log which of the ways back was taken', async () => {
+    const asked = async (going: Promise<unknown>) => {
+      await vi.waitFor(() => expect(bridge.waiting('copy_session')).toHaveLength(1));
+      await bridge.answer('copy_session', { type: 'history_failed' });
+      expect(await going).toBe('failed');
+      const [, , fields] = vi.mocked(logChatTab).mock.calls.at(-1) ?? [];
+      return fields;
+    };
+    expect(await asked(rewind(TAB, POINT, 'conversation', null, 'edit'))).toEqual({
+      button: 'edit',
+    });
+    expect(await asked(rewind(TAB, POINT, 'conversation', null))).toEqual({ button: 'rewind' });
+    await rewind(TAB, POINT, 'both', null);
+    expect(await asked(finishRewind(TAB, null))).toEqual({ button: 'rewind_with_files' });
   });
 
   it('lets the person decline the conversation half', async () => {

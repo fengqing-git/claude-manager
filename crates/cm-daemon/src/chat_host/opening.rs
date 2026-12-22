@@ -3,12 +3,14 @@
 //! leaving meanwhile leaves the start going. The client watches from the beginning.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_proto::{
     ApiError, BootPhase, ChatHostRole, ErrorCode, InstanceState, NoticeCode, SessionKind,
     SetupState, TtySize,
 };
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::host::Host;
@@ -19,9 +21,18 @@ use super::roles::BridgeFile;
 use super::screen::TerminalSize;
 use super::terminal_log::TerminalLog;
 use super::watch::Watching;
+use crate::chat::claims::reads_a_record;
+use crate::chat::{Records, records_of};
 use crate::instance::{InstanceHandle, OpenedSession, SessionOpen};
 use crate::runtime::SessionInput;
 use crate::team::SubSessionGuard;
+
+/// How often it is looked whether an account's conversations are in place: the end of their move
+/// changes nothing in the status its handle shows.
+const RECORDS_LOOK: Duration = Duration::from_millis(200);
+/// How long a conversation that goes on waits for this computer's to be mounted in its account's
+/// Linux, which tries again by itself. After that it goes on with what that Linux has.
+pub(crate) const MOUNT_WAIT: Duration = Duration::from_secs(20);
 
 /// A checked `terminal.attach` for a host's role.
 pub(crate) struct HeldStart {
@@ -196,6 +207,9 @@ async fn open(opening: Opening) {
             *file.lock() = Some(log);
         }
         boot(&handle, &report).await?;
+        if reads_a_record(&open.request.program) {
+            records_in_place(&handle, &host, role, generation).await?;
+        }
         let mut opened = handle.open_session(open).await.map_err(Failure::Failed)?;
         if let Some(ready) = opened.io.ready.take() {
             wait_ready(ready, &handle, is_claude, &report).await?;
@@ -276,6 +290,56 @@ async fn boot(handle: &InstanceHandle, report: &impl Fn(BootPhase)) -> Result<()
     }
 }
 
+/// Waits until the account's conversations are in place. Before that its Claude Code may go on
+/// from a part of one, and the rest would never come back into it: from its beginning, while the
+/// account's own are still moved to this computer, or from an old copy on its Linux's disk, while
+/// this computer's are not mounted there. The move always ends; who cannot wait that long ends
+/// the host.
+async fn records_in_place(
+    handle: &InstanceHandle,
+    host: &Host,
+    role: ChatHostRole,
+    generation: u64,
+) -> Result<(), Failure> {
+    let is_up = || handle.with_status(|status| status.state == InstanceState::Running);
+    let records = || {
+        let account = handle.account().filter(|_| is_up());
+        account.map(records_of).unwrap_or_default()
+    };
+    let first = records();
+    if !matches!(first, Records::Moving | Records::Apart) {
+        return Ok(());
+    }
+    tracing::info!(host = %host.id, records = ?first, "a conversation goes on once its account's are in place");
+    host.tap.awaits_records(role, generation, true);
+    in_place(records).await;
+    host.tap.awaits_records(role, generation, false);
+    if is_up() {
+        Ok(())
+    } else {
+        Err(Failure::AccountStopped)
+    }
+}
+
+/// Waits while `records` are still moved and, for [`MOUNT_WAIT`] at most, not mounted.
+async fn in_place(records: impl Fn() -> Records) {
+    let mut apart: Option<Instant> = None;
+    loop {
+        let is_waited_for = match records() {
+            Records::Moving => {
+                apart = None;
+                true
+            }
+            Records::Apart => apart.get_or_insert_with(Instant::now).elapsed() < MOUNT_WAIT,
+            Records::Joined | Records::Joining | Records::Own | Records::Unsaid => false,
+        };
+        if !is_waited_for {
+            return;
+        }
+        tokio::time::sleep(RECORDS_LOOK).await;
+    }
+}
+
 /// Waits for a session that opens in the background, reporting Claude Code's first-time setup.
 async fn wait_ready(
     mut ready: oneshot::Receiver<Result<(), ApiError>>,
@@ -309,4 +373,41 @@ async fn wait_ready(
 
 fn gone() -> ApiError {
     ApiError::new(ErrorCode::NotFound, "the account no longer exists")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Records::{Apart, Joined, Joining, Moving, Own, Unsaid};
+    use super::*;
+
+    /// How long one waits whose account's conversations are as `steps` say, each from that
+    /// second on.
+    async fn waited(steps: &[(u64, Records)]) -> Duration {
+        let began = Instant::now();
+        in_place(|| {
+            let second = began.elapsed().as_secs();
+            let begun = steps.iter().take_while(|(from, _)| *from <= second);
+            begun.last().map_or(Unsaid, |(_, records)| *records)
+        })
+        .await;
+        began.elapsed()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_conversation_waits_for_the_whole_move_and_only_so_long_for_the_mount() {
+        let seconds = Duration::from_secs;
+        for records in [Joined, Joining, Own, Unsaid] {
+            assert_eq!(waited(&[(0, records)]).await, Duration::ZERO, "{records:?}");
+        }
+        assert_eq!(waited(&[(0, Moving), (3600, Joined)]).await, seconds(3600));
+        assert_eq!(waited(&[(0, Apart), (7, Joined)]).await, seconds(7));
+        assert_eq!(waited(&[(0, Apart)]).await, MOUNT_WAIT);
+        // Mounted, what is still moved is waited for as ever.
+        let mounted = [(0, Apart), (19, Moving), (90, Joined)];
+        assert_eq!(waited(&mounted).await, seconds(90));
+        let lost = [(0, Moving), (60, Apart)];
+        assert_eq!(waited(&lost).await, seconds(60) + MOUNT_WAIT);
+        let stopped = [(0, Apart), (2, Unsaid)];
+        assert_eq!(waited(&stopped).await, seconds(2));
+    }
 }

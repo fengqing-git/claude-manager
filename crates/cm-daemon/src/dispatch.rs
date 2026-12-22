@@ -12,6 +12,7 @@ use crate::chat_host::handlers as chat_host;
 use crate::crew::asker::{Asker, asking};
 use crate::crew::handlers as crew;
 use crate::daemon::Daemon;
+use crate::desk_notices::handlers as desk_notices;
 use crate::errors::api;
 use crate::handlers::{
     auth, browser, components, engine, folders, hardware, instances, instructions, login, mcp,
@@ -280,6 +281,9 @@ async fn run(
         }
         Call::BrowserOpen(params) => {
             reply::<method::BrowserOpen>(browser::open(daemon, params).await)
+        }
+        Call::BrowserOpenFile(params) => {
+            reply::<method::BrowserOpenFile>(crate::guest_browser::open_file(daemon, params).await)
         }
         Call::BrowserClose(params) => {
             reply::<method::BrowserClose>(browser::close(daemon, params).await)
@@ -817,6 +821,16 @@ async fn run(
         ),
         Call::RemotePhoneTerminalEnd(params) => reply::<method::RemotePhoneTerminalEnd>(
             remote::phone_terminal_end(daemon, params, client).await,
+        ),
+        Call::DeskNoticeList(()) => reply::<method::DeskNoticeList>(Ok(desk_notices::list(daemon))),
+        Call::DeskNoticeDismiss(params) => {
+            reply::<method::DeskNoticeDismiss>(desk_notices::dismiss(daemon, params).await)
+        }
+        Call::DeskNoticeSetQuiet(params) => {
+            reply::<method::DeskNoticeSetQuiet>(desk_notices::set_quiet(daemon, params).await)
+        }
+        Call::DeskNoticeSetSight(params) => reply::<method::DeskNoticeSetSight>(
+            desk_notices::set_sight(daemon, caller.connection, params),
         ),
         Call::RemoteActivityList(params) => {
             reply::<method::RemoteActivityList>(remote::activity(daemon, params).await)

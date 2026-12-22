@@ -60,6 +60,12 @@ export function pretendPlatform(platform: keyof typeof USER_AGENTS): void {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(USER_AGENTS[platform]);
 }
 
+/** What the Windows shell does when the window leaves the screen or comes back (page_sight.rs). */
+export function pretendWindowShown(isShown: boolean): void {
+  window.__cmWindowShown = isShown;
+  window.dispatchEvent(new Event('cm-window-shown'));
+}
+
 /**
  * Answers `shortcuts.*` with `before`, and with `after` once "Add to PATH" was requested.
  * With `before` null, the status never arrives, as while the daemon is still checking.

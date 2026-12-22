@@ -4,7 +4,7 @@ import type { InputMessage, Platform, WindowCommand } from './protocol';
 
 export interface KeyboardSink {
   input(event: InputMessage): void;
-  paste(): void;
+  paste(isPlain: boolean): void;
   command(command: WindowCommand): void;
 }
 
@@ -29,6 +29,9 @@ const HISTORY_KEYS: Readonly<Record<History, number>> = {
   back: LINUX_KEY.arrowLeft,
   forward: LINUX_KEY.arrowRight,
 };
+
+/** With Option on a Mac, these move by a word. */
+const WORD_MOVES: readonly string[] = ['ArrowLeft', 'ArrowRight'];
 
 /** A modifier as a key event's flag tells it, and its keys; the first stands in for the rest. */
 interface Modifier {
@@ -100,7 +103,7 @@ export class Keyboard {
     const shortcut = this.shortcut(event);
     if (shortcut) {
       if (!event.repeat) {
-        if (shortcut === 'paste') this.paste();
+        if (shortcut === 'paste') this.paste(event.shiftKey);
         else if (shortcut === 'back' || shortcut === 'forward') this.history(shortcut);
         else this.sink.command(shortcut);
       }
@@ -129,7 +132,7 @@ export class Keyboard {
     }
     if (isMac && COMMAND_KEYS.has(code)) this.releaseKeysWhileCommand();
     this.syncLocks(event, code);
-    if (!isModifierCode(code)) this.sendOption();
+    if (!isModifierCode(code)) this.sendOption(this.isWordMove(event));
     if (isTap) this.tap(linux);
     else this.press(code, linux);
   }
@@ -143,6 +146,7 @@ export class Keyboard {
     }
     this.option.delete(code);
     this.release(code);
+    this.endWordMove();
     this.releaseStaleModifiers(event);
   }
 
@@ -173,13 +177,13 @@ export class Keyboard {
   }
 
   /**
-   * Pastes this computer's clipboard. The shell types its own Ctrl+V, so the modifiers held now
-   * are let go around it and pressed again after.
+   * Pastes the newest copy, this computer's or Linux's own, or its text alone (⇧⌘V). The shell
+   * types its own Ctrl+V, so the modifiers held now are let go around it and pressed again after.
    */
-  paste(): void {
+  paste(isPlain = false): void {
     const pressed = [...this.holders.keys()];
     for (const code of pressed) this.sink.input({ type: 'key', code, pressed: false });
-    this.sink.paste();
+    this.sink.paste(isPlain);
     for (const code of pressed) this.sink.input({ type: 'key', code, pressed: true });
   }
 
@@ -207,6 +211,21 @@ export class Keyboard {
       !event.ctrlKey &&
       !event.altKey &&
       !event.shiftKey
+    );
+  }
+
+  /**
+   * ⌥← or ⌥→ in a Chrome window on a Mac, with ⇧ or without: by a word, which Linux knows as
+   * Ctrl with the arrow. Its Alt with one leaves the page.
+   */
+  private isWordMove(event: KeyLike): boolean {
+    return (
+      this.app === 'chrome' &&
+      this.platform === 'macos' &&
+      event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      WORD_MOVES.includes(event.code)
     );
   }
 
@@ -271,12 +290,30 @@ export class Keyboard {
     this.sink.input({ type: 'key', code: linux, pressed: false });
   }
 
-  private sendOption(): void {
-    for (const code of this.option) {
-      const linux = linuxKeyCode(code, this.platform);
-      if (linux !== null) this.press(code, linux);
+  /** Presses the Option keys that are down: Linux's Alt, or its Ctrl for a move by a word. */
+  private sendOption(isWordMove: boolean): void {
+    if (this.platform !== 'macos') return;
+    for (const code of OPTION_KEYS) {
+      if (!this.option.has(code) && !this.held.has(code)) continue;
+      const linux = isWordMove ? LINUX_KEY.leftCtrl : linuxKeyCode(code, this.platform);
+      if (linux === null || this.held.get(code) === linux) continue;
+      this.release(code);
+      this.press(code, linux);
     }
     this.option.clear();
+  }
+
+  /**
+   * With the arrow up, Option waits for its next key again: Linux's Ctrl left down would make a
+   * scroll zoom the page and a click open a tab.
+   */
+  private endWordMove(): void {
+    if (WORD_MOVES.some((arrow) => this.held.has(arrow))) return;
+    for (const code of OPTION_KEYS) {
+      if (this.held.get(code) !== LINUX_KEY.leftCtrl) continue;
+      this.release(code);
+      this.option.add(code);
+    }
   }
 
   private releaseKeysWhileCommand(): void {

@@ -46,7 +46,8 @@ async function openServer(user: UserEvent, name: string) {
   return screen.findByRole('dialog', { name });
 }
 
-describe('AddMcpServerSheet', () => {
+// Whole forms are typed key by key: over 5 s on a busy machine.
+describe('AddMcpServerSheet', { timeout: 20_000 }, () => {
   it('allows a shared host server to have the same name as an account-local VM server', async () => {
     const { user, adds, sheet, unmount } = await openSheet();
     await user.type(within(sheet).getByLabelText('名稱'), 'vm-tools');

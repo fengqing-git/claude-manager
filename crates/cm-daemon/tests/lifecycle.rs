@@ -328,6 +328,7 @@ async fn validation_errors_carry_specific_codes() {
         color: None,
         timezone: Some(timezone.into()),
         locale: None,
+        follow_proxy_region: None,
         resources: cm_proto::ResourcesPatch::default(),
         share_sessions: true,
         sync_host_sessions: false,

@@ -83,47 +83,67 @@ pub(crate) fn of_agent(agent: &HostAgent, options: Option<AgentOptions>) -> Crew
     let Some(options) = options.filter(|options| options.problem.is_none()) else {
         return unreadable;
     };
-    let default = agent
-        .model
-        .clone()
-        .filter(|model| options.models.iter().any(|offered| offered.id == *model))
-        .or_else(|| {
-            options
-                .models
-                .iter()
-                .find(|model| model.is_default)
-                .map(|model| model.id.clone())
-        });
+    let default = options
+        .models
+        .iter()
+        .find(|model| model.is_default)
+        .map(|model| model.id.clone());
+    let models = options
+        .models
+        .into_iter()
+        .map(|model| CrewModelChoice {
+            label: label(&model.label),
+            efforts: model.efforts.into_iter().take(MAX_LISTED).collect(),
+            tiers: model
+                .tiers
+                .into_iter()
+                .filter(|_| agent.kind == HostAgentKind::Codex)
+                .take(MAX_LISTED)
+                .map(|tier| CrewTierChoice {
+                    label: label(&tier.label),
+                    description: tier.description.as_deref().map(label),
+                    id: tier.id,
+                })
+                .collect(),
+            id: model.id,
+        })
+        .collect();
+    let models = with_own(agent, models);
+    let own = agent.model.clone();
     CrewChoices {
-        models: options
-            .models
-            .into_iter()
-            .take(MAX_MODELS)
-            .map(|model| CrewModelChoice {
-                label: label(&model.label),
-                efforts: model.efforts.into_iter().take(MAX_LISTED).collect(),
-                tiers: model
-                    .tiers
-                    .into_iter()
-                    .filter(|_| agent.kind == HostAgentKind::Codex)
-                    .take(MAX_LISTED)
-                    .map(|tier| CrewTierChoice {
-                        label: label(&tier.label),
-                        description: tier.description.as_deref().map(label),
-                        id: tier.id,
-                    })
-                    .collect(),
-                id: model.id,
-            })
-            .collect(),
-        default_model: default,
+        default_model: own
+            .filter(|own| models.iter().any(|offered| offered.id == *own))
+            .or(default),
+        models,
         ..CrewChoices::default()
     }
 }
 
+/// As many of `listed` as a phone is offered. A catalog CLI's own model is always among them:
+/// it may have been typed, or come late in a long list.
+fn with_own(agent: &HostAgent, mut listed: Vec<CrewModelChoice>) -> Vec<CrewModelChoice> {
+    if let (Some(cli), Some(own)) = (&agent.cli, &agent.model) {
+        let at = listed.iter().position(|model| model.id == *own);
+        if at.is_none_or(|at| at >= MAX_MODELS) {
+            let own = match at {
+                Some(at) => listed.remove(at),
+                None => CrewModelChoice {
+                    id: own.clone(),
+                    label: label(own),
+                    efforts: cli.efforts.clone(),
+                    tiers: Vec::new(),
+                },
+            };
+            listed.insert(0, own);
+        }
+    }
+    listed.truncate(MAX_MODELS);
+    listed
+}
+
 #[cfg(test)]
 mod tests {
-    use cm_proto::{AgentModel, AgentTier};
+    use cm_proto::{AgentCli, AgentModel, AgentTier};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -185,6 +205,46 @@ mod tests {
             assert!(offered.is_unreadable && offered.models.is_empty());
             assert!(!serde_json::to_string(&offered).unwrap().contains("/opt"));
         }
+    }
+
+    #[test]
+    fn a_catalog_agents_own_model_is_offered_typed_or_late_in_its_list() {
+        let own = |model: &str| HostAgent {
+            kind: HostAgentKind::Cli,
+            cli: Some(AgentCli {
+                id: "opencode".into(),
+                name: "OpenCode".into(),
+                takes_model: true,
+                lists_models: true,
+                efforts: vec!["low".into(), "high".into()],
+                effort_needs_model: true,
+            }),
+            ..agent(Some(model))
+        };
+        let list = |count: usize| {
+            let models = (0..count).map(|at| model(&format!("p/m{at}"), false));
+            Some(AgentOptions {
+                models: models.collect(),
+                problem: None,
+            })
+        };
+        for (set, count, first, offered) in [
+            ("p/m1", 300, "p/m0", MAX_MODELS),
+            ("p/m250", 300, "p/m250", MAX_MODELS),
+            ("p/typed", 300, "p/typed", MAX_MODELS),
+            ("typed", 0, "typed", 1),
+        ] {
+            let choices = of_agent(&own(set), list(count));
+            assert_eq!(choices.default_model.as_deref(), Some(set));
+            assert_eq!(choices.models[0].id, first, "{set}");
+            assert_eq!(choices.models.len(), offered, "{set}");
+            let same = choices.models.iter().filter(|model| model.id == set);
+            assert_eq!(same.count(), 1, "{set}");
+        }
+        let typed = of_agent(&own("typed"), list(0));
+        assert_eq!(typed.models[0].efforts, ["low", "high"]);
+        let codex = of_agent(&agent(Some("typed")), list(2));
+        assert_eq!((codex.default_model, codex.models.len()), (None, 2));
     }
 
     /// Whatever the account's Claude Code names, a model and a level of a later version too.

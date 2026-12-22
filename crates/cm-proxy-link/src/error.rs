@@ -22,6 +22,15 @@ pub enum LinkError {
     Port,
     #[error("the proxy user name and password must each be 1 to 255 bytes")]
     Credentials,
+    /// What Xray takes for one SOCKS5 server behind a front node.
+    #[error("a SOCKS5 server takes one address and one user")]
+    SocksServers,
+    /// The outbounds are not one proxy with the front nodes it goes through.
+    #[error("the proxy configuration is not one chain: {0}")]
+    Chain(ChainProblem),
+    /// More than [`MAX_SERVERS`](crate::MAX_SERVERS) in one route.
+    #[error("the proxy configuration is not allowed: too many outbounds")]
+    TooManyServers,
     #[error("the proxy configuration is not allowed: {0}")]
     Forbidden(String),
     /// The setting whose value is written as `env:NAME`.
@@ -33,6 +42,22 @@ pub enum LinkError {
     /// Under names that Xray takes for the same one, such as `address` and `Address`.
     #[error("the proxy configuration gives a setting twice: {0}")]
     Repeated(String),
+}
+
+/// Why several outbounds are not one chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ChainProblem {
+    /// One goes through an outbound that was not given with it.
+    #[error("a front node is missing")]
+    MissingFront,
+    /// Clients call their node `proxy`, so two copied out of them have the same tag.
+    #[error("two nodes have the same tag")]
+    SameTag,
+    #[error("the nodes go through each other")]
+    Loop,
+    /// Some are not on the way of the others, such as a client's own `direct` and `block`.
+    #[error("it holds more than one proxy")]
+    Unrelated,
 }
 
 impl LinkError {
@@ -47,7 +72,7 @@ impl LinkError {
     /// The setting that has to go, when the fragment is refused for one.
     pub fn forbidden_setting(&self) -> Option<&str> {
         match self {
-            // Anything else refused is described in words, such as "hop loop".
+            // Anything else refused is described in words, such as "protocol freedom".
             Self::Forbidden(name) if !name.contains(' ') => Some(name),
             _ => None,
         }

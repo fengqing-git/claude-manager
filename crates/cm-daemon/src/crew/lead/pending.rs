@@ -72,13 +72,18 @@ pub(super) enum Anew {
     TooLarge,
     /// Its record grew past the size the person is warned at: it is left ahead.
     Large,
+    /// The person cleared it, and nothing was said since: the one that goes on has no record.
+    Cleared,
+    /// It has no record to take up again.
+    Missing,
 }
 
 impl Anew {
     pub(super) fn cause(self) -> TeamHandoverCause {
         match self {
-            Self::Asked => TeamHandoverCause::StartedAnew,
+            Self::Asked | Self::Cleared => TeamHandoverCause::StartedAnew,
             Self::TooLarge | Self::Large => TeamHandoverCause::RecordTooLarge,
+            Self::Missing => TeamHandoverCause::RecordMissing,
         }
     }
 }
@@ -88,7 +93,11 @@ impl Handover {
     pub(super) fn is_anew(&self) -> bool {
         matches!(
             self.cause,
-            Some(TeamHandoverCause::StartedAnew | TeamHandoverCause::RecordTooLarge)
+            Some(
+                TeamHandoverCause::StartedAnew
+                    | TeamHandoverCause::RecordTooLarge
+                    | TeamHandoverCause::RecordMissing
+            )
         )
     }
 }
@@ -679,7 +688,15 @@ mod tests {
             (kept.anew, kept.record),
             (Some(Anew::TooLarge), Some(record))
         );
-        assert_eq!(Anew::Asked.cause(), TeamHandoverCause::StartedAnew);
+        for (why, cause, kept) in [
+            (Anew::Asked, TeamHandoverCause::StartedAnew, "asked"),
+            (Anew::Cleared, TeamHandoverCause::StartedAnew, "cleared"),
+            (Anew::Large, TeamHandoverCause::RecordTooLarge, "large"),
+            (Anew::Missing, TeamHandoverCause::RecordMissing, "missing"),
+        ] {
+            assert_eq!(why.cause(), cause);
+            assert_eq!(serde_json::to_value(why).unwrap(), kept);
+        }
     }
 
     #[test]

@@ -54,10 +54,17 @@ pub(crate) async fn apply_current(inner: &Inner, machine: &Machine) -> Result<()
         let settings = inner.settings.lock();
         (settings.timezone.clone(), settings.locale.clone())
     };
+    *inner.timezone_in_linux.lock() = None;
     let environment = Environment::new(&timezone, &locale)?;
     let client = machine.connected_client().await?;
-    apply(&client, &environment).await?;
-    tracing::info!(instance = %inner.spec.id, %timezone, %locale, "time zone and locale in place");
+    let applied = apply(&client, &environment).await;
+    // The time zone comes first in the script, so the locale may be all that failed.
+    if applied.is_ok() || has_timezone(&client, &environment).await {
+        *inner.timezone_in_linux.lock() = Some((machine.generation, timezone));
+    }
+    applied?;
+    // Without them: they tell where a proxy that the person may not see exits.
+    tracing::info!(instance = %inner.spec.id, "time zone and locale in place");
     Ok(())
 }
 
@@ -83,6 +90,27 @@ async fn apply(client: &GuestClient, environment: &Environment) -> Result<()> {
     }
 }
 
+/// Asks Linux itself which time zone it goes by.
+async fn has_timezone(client: &GuestClient, environment: &Environment) -> bool {
+    client
+        .run(&question(environment), RunOpts::default())
+        .await
+        .is_ok_and(|output| output.status.is_success())
+}
+
+fn question(environment: &Environment) -> String {
+    format!(
+        r#"# cm-environment: time zone
+zone={zone}
+case "$(readlink /etc/localtime)" in
+*/zoneinfo/"$zone") ;;
+*) exit 1 ;;
+esac
+"#,
+        zone = cm_guest::quote(&environment.timezone),
+    )
+}
+
 /// Root script that changes only what differs; both values are validated and quoted.
 #[cfg(windows)]
 fn script(environment: &Environment) -> String {
@@ -104,8 +132,12 @@ if [ ! -f "/usr/share/zoneinfo/$zone" ]; then
     exit {UNKNOWN_TIMEZONE}
 fi
 if [ "$(timedatectl show --property=Timezone --value)" != "$zone" ]; then
-    timedatectl set-timezone "$zone"
+    timedatectl set-timezone "$zone" || true
 fi
+case "$(readlink /etc/localtime)" in
+*/zoneinfo/"$zone") ;;
+*) ln -sfn "/usr/share/zoneinfo/$zone" /etc/localtime ;;
+esac
 if [ -f /etc/timezone ] && [ "$(cat /etc/timezone)" != "$zone" ]; then
     printf '%s\n' "$zone" > /etc/timezone
 fi
@@ -251,23 +283,25 @@ mod tests {
         assert_eq!(
             digest,
             [
-                0xac, 0x6b, 0xf8, 0x6f, 0x9f, 0xbd, 0xdb, 0x9f, 0x96, 0x12, 0x80, 0x34, 0x1e, 0xcb,
-                0xaa, 0xea, 0x43, 0xf3, 0x1e, 0x1e, 0xc4, 0x87, 0xbe, 0xf0, 0x63, 0x43, 0x12, 0x11,
-                0xf4, 0x16, 0xef, 0x6b,
+                0x2c, 0x26, 0x3b, 0xb9, 0x71, 0xaa, 0x35, 0x02, 0x28, 0xc8, 0xeb, 0xf5, 0xc2, 0xbd,
+                0xee, 0xf0, 0xab, 0xb8, 0x57, 0xd6, 0x7d, 0x0d, 0x79, 0x83, 0x56, 0x1a, 0x16, 0x10,
+                0x67, 0x95, 0xcf, 0x1f,
             ]
         );
     }
 
     #[test]
     #[allow(clippy::disallowed_methods)] // A syntax check; the test holds no descriptors.
-    fn the_script_is_valid_shell() {
+    fn the_scripts_are_valid_shell() {
         let environment = Environment::new("Asia/Taipei", "zh_TW.UTF-8").unwrap();
-        let status = std::process::Command::new("/bin/sh")
-            .arg("-n")
-            .arg("-c")
-            .arg(script(&environment))
-            .status()
-            .unwrap();
-        assert!(status.success());
+        for script in [script(&environment), question(&environment)] {
+            let status = std::process::Command::new("/bin/sh")
+                .arg("-n")
+                .arg("-c")
+                .arg(script)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
     }
 }

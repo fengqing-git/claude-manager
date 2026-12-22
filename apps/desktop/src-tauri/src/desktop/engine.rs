@@ -7,6 +7,7 @@ mod effects;
 mod frame;
 mod host;
 mod linux;
+mod newest_copy;
 mod pages;
 mod sign_in;
 #[cfg(test)]
@@ -26,6 +27,7 @@ use tokio::time::Instant;
 pub(super) use self::effects::{
     Chooser, Effect, Listing, Native, NativeState, PageMessage, Screen, Size,
 };
+use self::newest_copy::NewestCopy;
 use self::throttle::{Released, Throttle};
 pub(super) use self::transfer::DropTarget;
 use super::bucket::Bucket;
@@ -156,6 +158,7 @@ pub(super) struct Engine {
     has_icon: bool,
     chooser: Option<chooser::OpenChooser>,
     pickers: Bucket,
+    newest_copy: NewestCopy,
     effects: Vec<Effect>,
 }
 
@@ -212,6 +215,7 @@ impl Engine {
             has_icon: false,
             chooser: None,
             pickers: chooser::pickers(),
+            newest_copy: NewestCopy::default(),
             effects: Vec::new(),
         }
     }
@@ -246,6 +250,7 @@ impl Engine {
             dark,
             frames_in_flight: MAX_FRAMES_IN_FLIGHT,
             scale_120: screen.scale_120,
+            work_area: Some(screen.work_area),
         });
         self.send_waiting_pages();
     }
@@ -260,7 +265,7 @@ impl Engine {
     }
 
     /// The screen the session's windows are on, when it changes: its exact scale alone too
-    /// (125 % and 150 % both have the whole scale 2).
+    /// (125 % and 150 % both have the whole scale 2), or its work area alone (the Dock hides).
     pub(super) fn output(&mut self, screen: Screen) {
         if self.output.is_some() && self.output != Some(screen) {
             self.tell_screen(screen);
@@ -269,6 +274,7 @@ impl Engine {
                 width: screen.width,
                 height: screen.height,
                 scale_120: screen.scale_120,
+                work_area: Some(screen.work_area),
             });
         }
     }

@@ -78,6 +78,7 @@ fn new_account(name: &str, proxy: cm_model::ProxyId) -> cm_proto::NewInstance {
         color: None,
         timezone: None,
         locale: None,
+        follow_proxy_region: None,
         resources: Default::default(),
         share_sessions: true,
         sync_host_sessions: false,

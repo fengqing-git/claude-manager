@@ -12,8 +12,11 @@ import dialogStyles from '../kit/ConfirmDialog.module.css';
 import { ICON_SM } from '../kit/icons';
 import styles from './InUseDialog.module.css';
 
+/** Where a conversation is open, or, `isUnsure`, where it may be: nothing said so in time. */
+export type OpenPlace = OpenConversation & { isUnsure?: true };
+
 /** The places, by name, in the order the daemon gave them, each once. */
-function usePlaceNames(): (places: readonly OpenConversation[]) => string {
+function usePlaceNames(): (places: readonly OpenPlace[]) => string {
   const { t } = useTranslation();
   const format = useFormat();
   const { data: instances } = useInstances();
@@ -42,7 +45,7 @@ export function InUseDialog({
   onTakeOver,
   onDismiss,
 }: {
-  places: readonly OpenConversation[] | null;
+  places: readonly OpenPlace[] | null;
   onFork: () => void;
   onTakeOver: () => void;
   onDismiss: () => void;
@@ -57,13 +60,15 @@ export function InUseDialog({
   const named = busy.length > 0 ? busy : shown;
   const isComputerOnly = named.every((place) => place.instance === undefined);
   const windows = isWindows() ? '.windows' : '';
-  const title = isComputerOnly
+  const known = isComputerOnly
     ? t(`chat.history.inUse${windows}.${busy.length > 0 ? 'busyComputer' : 'titleComputer'}`)
     : joinedCjk(
         t(`chat.history.inUse.${busy.length > 0 ? 'busyTitle' : 'title'}`, {
           place: placeNames(named),
         }),
       );
+  const isUnsure = shown.some((place) => place.isUnsure);
+  const title = isUnsure ? t('continueInDesktop.problem.unsure.title') : known;
   return (
     <ModalOverlay
       isOpen={places !== null}

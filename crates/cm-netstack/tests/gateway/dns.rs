@@ -3,30 +3,12 @@ use std::time::Duration;
 
 use cm_netstack::ProxyHealth;
 use hickory_proto::op::{Message, ResponseCode};
-use hickory_proto::rr::{RData, RecordType};
+use hickory_proto::rr::RecordType;
 
 use crate::harness::resolver::BIG_NAME;
 use crate::harness::*;
 
 const EXAMPLE_IP: Ipv4Addr = Ipv4Addr::new(93, 184, 216, 34);
-
-fn addresses(message: &Message) -> Vec<Ipv4Addr> {
-    message
-        .answers
-        .iter()
-        .filter_map(|record| match record.data {
-            RData::A(a) => Some(a.0),
-            _ => None,
-        })
-        .collect()
-}
-
-/// Moves virtual time forward by `by` while nothing but timers can make progress.
-async fn skip(by: Duration) {
-    tokio::time::pause();
-    tokio::time::advance(by).await;
-    tokio::time::resume();
-}
 
 #[tokio::test]
 async fn answers_from_upstream_then_from_cache() {
@@ -180,7 +162,10 @@ async fn answers_servfail_when_every_resolver_times_out() {
         vm.until(5 * SECOND, |s| s.connects_to(RESOLVER_2) == 1)
             .await
     );
-    skip(Duration::from_millis(2500)).await;
+    skip(Duration::from_millis(6500)).await;
+    vm.guest.idle(Duration::from_millis(50)).await;
+    assert_eq!(vm.stack.stats().dns_fail, 0, "gave up early");
+    skip(SECOND).await;
     let reply = vm.dns_reply(10012).await;
     assert_eq!(reply.metadata.response_code, ResponseCode::ServFail);
     assert_eq!(vm.stack.stats().dns_fail, 1);
@@ -273,7 +258,7 @@ async fn a_dead_pooled_connection_is_retried_once_on_a_new_one() {
 }
 
 #[tokio::test]
-async fn a_second_connection_opens_when_many_queries_are_in_flight() {
+async fn a_second_connection_opens_when_the_first_has_all_it_may_carry() {
     let mut vm = vm().await;
     vm.resolver.set_delay(Duration::from_millis(300));
     let dst = SocketAddrV4::new(GW_IP, 53);
@@ -296,7 +281,7 @@ async fn idle_resolver_connections_are_closed() {
     vm.dns(&dns_query(22, "example.com.", RecordType::A, false), 10022)
         .await;
     assert_eq!(vm.socks.open_connections(), 1);
-    skip(Duration::from_secs(31)).await;
+    skip(2 * SECOND).await;
     assert!(vm.until(5 * SECOND, |s| s.open_connections() == 0).await);
 }
 

@@ -109,8 +109,11 @@ impl Crew {
         }
         // What was set for the original holds only for the member it was set for.
         let is_same = original.member.as_deref() == Some(card.id.as_str());
-        let own = |kept: &Option<String>, card: &Option<String>| {
-            if is_same { kept.clone() } else { card.clone() }
+        let ((model, effort), tier) = if is_same {
+            let kept = (original.model.clone(), original.effort.clone());
+            (kept, original.tier.clone())
+        } else {
+            (state.choice_of(card), card.tier.clone())
         };
         let now = Timestamp::now();
         Ok(Task {
@@ -119,9 +122,9 @@ impl Crew {
             member_name: card.name.clone(),
             worker: card.worker.clone(),
             worker_name: card.worker_name.clone(),
-            model: own(&original.model, &card.model),
-            effort: own(&original.effort, &card.effort),
-            tier: own(&original.tier, &card.tier),
+            model,
+            effort,
+            tier,
             state: CrewTaskState::Waiting,
             rank: rank_of(&state, false),
             question: None,

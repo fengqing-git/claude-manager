@@ -1,26 +1,28 @@
 //! Address and exit-IP locations, reached only through the account proxy.
 
 mod parse;
+mod providers;
+mod shared;
 
-use std::collections::VecDeque;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_netstack::ProxyConfig;
 use sha2::{Digest, Sha256};
-use tokio::sync::Mutex;
-use tokio::time::Instant;
 use url::Url;
+
+use self::providers::{Provider, Rest};
+use self::shared::{Answer, Answers, Pace};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_QUERY: usize = 256;
 const MAX_RESULTS: usize = 5;
-const CACHE_CAPACITY: usize = 128;
 const SEARCH_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const EXIT_TTL: Duration = Duration::from_secs(60);
 const GEOIP_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-const REQUEST_INTERVAL: Duration = Duration::from_secs(1);
+/// For an answer without a time zone, so that a better one is asked for soon.
+const VAGUE_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeocodedPlace {
@@ -69,14 +71,16 @@ pub enum GeolocationError {
 }
 
 /// Clones share bounded caches and at most one new request per second.
-/// Exit checks expire after 60 seconds; geocodes and IP metadata after 24 hours.
+/// Exit checks expire after 60 seconds; geocodes and IP metadata after 24 hours, but metadata
+/// without a time zone after 60 seconds.
 #[derive(Clone)]
 pub struct GeolocationService {
     search_url: Url,
     exit_url: Url,
+    fallback_url: Option<Url>,
     census_url: Option<Url>,
     exit_ip_service: crate::ExitIpService,
-    shared: Arc<Mutex<State>>,
+    shared: Arc<Shared>,
 }
 
 impl std::fmt::Debug for GeolocationService {
@@ -87,30 +91,14 @@ impl std::fmt::Debug for GeolocationService {
     }
 }
 
+/// While someone is asked, only those wait who want the same answer through the same proxy.
 #[derive(Default)]
-struct State {
-    last_request: Option<Instant>,
-    cache: VecDeque<Cached>,
-}
-
-struct Cached {
-    key: Key,
-    until: Instant,
-    value: Value,
-}
-
-#[derive(Clone)]
-enum Value {
-    Places(Vec<GeocodedPlace>),
-    Exit(IpLocation),
-    CurrentIp(IpAddr),
-}
-
-#[derive(PartialEq, Eq)]
-enum Key {
-    Search([u8; 32], String),
-    CurrentIp([u8; 32]),
-    GeoIp(IpAddr),
+struct Shared {
+    pace: Pace,
+    places: Answers<([u8; 32], String), Vec<GeocodedPlace>>,
+    exits: Answers<[u8; 32], IpAddr>,
+    locations: Answers<IpAddr, IpLocation>,
+    rests: Answers<(IpAddr, Provider), Rest>,
 }
 
 impl Default for GeolocationService {
@@ -118,6 +106,9 @@ impl Default for GeolocationService {
         Self {
             search_url: Url::parse("https://photon.komoot.io/api/").expect("constant URL is valid"),
             exit_url: Url::parse("https://ipwho.is/").expect("constant URL is valid"),
+            fallback_url: Some(
+                Url::parse("https://get.geojs.io/v1/ip/geo/").expect("constant URL is valid"),
+            ),
             census_url: Some(
                 Url::parse("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress")
                     .expect("constant URL is valid"),
@@ -136,6 +127,7 @@ impl GeolocationService {
         Ok(Self {
             search_url,
             exit_url,
+            fallback_url: None,
             census_url: None,
             exit_ip_service: crate::ExitIpService::default(),
             shared: Arc::default(),
@@ -146,6 +138,14 @@ impl GeolocationService {
         self.exit_ip_service = service;
         self.shared = Arc::default();
         self
+    }
+
+    /// Who is asked, in the way of GeoJS, when the first provider has no full answer.
+    pub fn with_fallback_endpoint(mut self, endpoint: Url) -> Result<Self, GeolocationError> {
+        validate_endpoint(&endpoint)?;
+        self.fallback_url = Some(endpoint);
+        self.shared = Arc::default();
+        Ok(self)
     }
 
     pub fn with_census_endpoint(mut self, endpoint: Url) -> Result<Self, GeolocationError> {
@@ -183,12 +183,12 @@ impl GeolocationService {
         url.query_pairs_mut()
             .append_pair("q", query)
             .append_pair("limit", &MAX_RESULTS.to_string());
-        let mut state = self.shared.lock().await;
-        let key = Key::Search(cache_key, query.to_owned());
-        if let Some(Value::Places(places)) = state.get(&key) {
-            return Ok(places);
-        }
-        state.throttle().await;
+        let key = (cache_key, query.to_owned());
+        let turn = match self.shared.places.find(key, cache_key, false).await {
+            Answer::Kept(places) => return Ok(places),
+            Answer::Wanted(turn) => turn,
+        };
+        self.shared.pace.wait().await;
         let photon = fetch(proxy, url)
             .await
             .and_then(|body| parse::places(&body));
@@ -198,7 +198,7 @@ impl GeolocationService {
                 .append_pair("address", query)
                 .append_pair("benchmark", "Public_AR_Current")
                 .append_pair("format", "json");
-            state.throttle().await;
+            self.shared.pace.wait().await;
             match fetch(proxy, url)
                 .await
                 .and_then(|body| parse::census(&body))
@@ -209,8 +209,7 @@ impl GeolocationService {
         } else {
             photon?
         };
-        state.insert(key, Value::Places(places.clone()), SEARCH_TTL);
-        Ok(places)
+        Ok(turn.keep(places, SEARCH_TTL))
     }
 
     /// Confirms the current proxy exit, then geolocates that explicit address.
@@ -225,20 +224,16 @@ impl GeolocationService {
         proxy: &ProxyConfig,
         cache_key: [u8; 32],
     ) -> Result<IpLocation, GeolocationError> {
-        let mut state = self.shared.lock().await;
-        let key = Key::CurrentIp(cache_key);
-        let ip = if let Some(Value::CurrentIp(ip)) = state.get(&key) {
-            ip
-        } else {
-            state.throttle().await;
-            let ip = crate::check_exit_ip_with(proxy, &self.exit_ip_service)
-                .await
-                .map_err(|_| GeolocationError::ExitLookup)?
-                .ip;
-            state.insert(key, Value::CurrentIp(ip), EXIT_TTL);
-            ip
+        let ip = match self.shared.exits.find(cache_key, cache_key, false).await {
+            Answer::Kept(ip) => ip,
+            Answer::Wanted(turn) => {
+                self.shared.pace.wait().await;
+                let found = crate::check_exit_ip_with(proxy, &self.exit_ip_service)
+                    .await
+                    .map_err(|_| GeolocationError::ExitLookup)?;
+                turn.keep(found.ip, EXIT_TTL)
+            }
         };
-        drop(state);
         self.location_for_ip(proxy, ip, false).await
     }
 
@@ -250,61 +245,25 @@ impl GeolocationService {
         confirmed_ip: IpAddr,
         refresh: bool,
     ) -> Result<IpLocation, GeolocationError> {
-        let mut state = self.shared.lock().await;
-        let key = Key::GeoIp(confirmed_ip);
-        if !refresh && let Some(Value::Exit(location)) = state.get(&key) {
-            return Ok(location);
+        let through = proxy_cache_key(proxy);
+        let locations = &self.shared.locations;
+        let turn = match locations.find(confirmed_ip, through, refresh).await {
+            Answer::Kept(location) => return Ok(location),
+            Answer::Wanted(turn) => turn,
+        };
+        let location = self.ask_providers(proxy, confirmed_ip).await?;
+        if location.timezone.is_some() {
+            return Ok(turn.keep(location, GEOIP_TTL));
         }
-        let mut url = self.exit_url.clone();
-        url.path_segments_mut()
-            .map_err(|_| GeolocationError::InvalidEndpoint)?
-            .pop_if_empty()
-            .push(&confirmed_ip.to_string());
-        url.query_pairs_mut().append_pair(
-            "fields",
-            "ip,success,latitude,longitude,city,region,country,country_code,timezone.id",
-        );
-        state.throttle().await;
-        let source = self
-            .exit_url
-            .host_str()
-            .ok_or(GeolocationError::InvalidEndpoint)?;
-        let location = parse::exit(&fetch(proxy, url).await?, source)?;
-        if location.ip != confirmed_ip {
-            return Err(GeolocationError::InvalidResponse);
+        match turn.kept() {
+            // A refresh that learns less of the same country takes nothing away.
+            Some(known)
+                if known.timezone.is_some() && known.country_code == location.country_code =>
+            {
+                Ok(known)
+            }
+            _ => Ok(turn.keep(location, VAGUE_TTL)),
         }
-        state.insert(key, Value::Exit(location.clone()), GEOIP_TTL);
-        Ok(location)
-    }
-}
-
-impl State {
-    fn get(&mut self, key: &Key) -> Option<Value> {
-        let now = Instant::now();
-        self.cache.retain(|cached| cached.until > now);
-        self.cache
-            .iter()
-            .find(|cached| &cached.key == key)
-            .map(|cached| cached.value.clone())
-    }
-
-    async fn throttle(&mut self) {
-        if let Some(last) = self.last_request {
-            tokio::time::sleep_until(last + REQUEST_INTERVAL).await;
-        }
-        self.last_request = Some(Instant::now());
-    }
-
-    fn insert(&mut self, key: Key, value: Value, ttl: Duration) {
-        self.cache.retain(|cached| cached.key != key);
-        if self.cache.len() == CACHE_CAPACITY {
-            self.cache.pop_front();
-        }
-        self.cache.push_back(Cached {
-            key,
-            until: Instant::now() + ttl,
-            value,
-        });
     }
 }
 

@@ -2,15 +2,16 @@
 //! and ranges. The encryption already proves the file is unaltered, so a failure means it was
 //! made by something other than Claude Manager, or by a buggy version.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use cm_model::{MAX_FOLDERS, Preferences};
+use cm_model::{MAX_FOLDERS, Preferences, ProxyId};
 
 use super::error::BackupError;
 use super::file::is_plain_absolute;
-use super::format::Payload;
+use super::format::{BackupProxy, Payload};
 use super::plan::name_key;
+use crate::proxy_route::MAX_FRONTS;
 
 impl Payload {
     pub(super) fn check(&self) -> Result<(), BackupError> {
@@ -34,15 +35,19 @@ impl Payload {
             ))?;
         }
         for proxy in &self.proxies {
-            let is_core = !proxy.protocol.is_native();
-            if is_core != proxy.core.is_some() || (is_core && proxy.credentials.is_some()) {
+            let is_consistent = match &proxy.core {
+                // Only a SOCKS5 server works without a node.
+                None => proxy.protocol.is_native(),
+                Some(core) => proxy.credentials.is_none() && core.is_node_of(proxy.protocol)?,
+            };
+            if !is_consistent {
                 return Err(BackupError::invalid(
                     "a proxy server's protocol does not match its settings",
                 ));
             }
-            if is_core && self.version < 2 {
+            if proxy.needed_version() > self.version {
                 return Err(BackupError::invalid(
-                    "a version 1 backup holds a proxy server that is not SOCKS5",
+                    "a proxy server needs a newer version of the backup format",
                 ));
             }
             if proxy
@@ -54,14 +59,8 @@ impl Payload {
                     "a proxy server's description is invalid",
                 ));
             }
-            if let Some(core) = &proxy.core
-                && core.spec()?.summary().protocol != proxy.protocol
-            {
-                return Err(BackupError::invalid(
-                    "a proxy server's protocol does not match its settings",
-                ));
-            }
         }
+        self.check_fronts()?;
 
         let instances = unique(
             self.instances.iter().map(|instance| instance.id),
@@ -136,6 +135,45 @@ impl Payload {
             }
         }
         self.preferences_over(&Preferences::default()).map(drop)
+    }
+
+    /// Every proxy that goes through others finds them all here: restored without one of them,
+    /// it would be dialed past it.
+    fn check_fronts(&self) -> Result<(), BackupError> {
+        let proxies: HashMap<ProxyId, &BackupProxy> =
+            self.proxies.iter().map(|proxy| (proxy.id, proxy)).collect();
+        for proxy in &self.proxies {
+            let mut passed = vec![proxy.id];
+            let mut last = proxy;
+            while let Some(id) = last.front {
+                let Some(front) = proxies.get(&id).copied() else {
+                    return Err(BackupError::invalid(
+                        "a proxy server goes through one that is not in the backup",
+                    ));
+                };
+                if last.is_hidden() || front.is_hidden() {
+                    return Err(BackupError::invalid("a route has a hidden proxy server"));
+                }
+                if passed.contains(&id) {
+                    return Err(BackupError::invalid("a proxy server goes through itself"));
+                }
+                if passed.len() > MAX_FRONTS {
+                    return Err(BackupError::invalid(
+                        "a proxy server goes through too many others",
+                    ));
+                }
+                passed.push(id);
+                last = front;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl BackupProxy {
+    /// Backups leave hidden proxies out; one made by hand may hold the row of one.
+    fn is_hidden(&self) -> bool {
+        (self.host.clone(), self.port) == cm_store::hidden_proxy_address()
     }
 }
 

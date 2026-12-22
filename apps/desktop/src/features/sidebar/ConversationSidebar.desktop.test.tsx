@@ -164,10 +164,12 @@ describe('taking up from the menu one that went to Claude Desktop', () => {
     store.updateTab(id, { phase: 'exited', exitCode: 0, held });
     const { user, menu, unmount } = await openMenu(/^首頁載入速度/, connection);
     await user.click(within(menu).getByRole('menuitem', { name: '接續對話' }));
-    expect(
-      await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ }),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
     expect(useTerminalStore.getState().tabs[id]?.phase).toBe('exited');
+    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await waitFor(() => expect(useTerminalStore.getState().tabs[id]).toBeUndefined());
+    const { tabs, active } = useTerminalStore.getState();
+    expect(tabs[active[1] ?? '']).toMatchObject({ resume: SPEED, takesOver: true });
     unmount();
   });
 });

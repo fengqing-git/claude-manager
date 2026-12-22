@@ -4,7 +4,7 @@ import { Keyboard, type KeyLike } from './keyboard';
 import { linuxKeyCode } from './keymap';
 import type { InputMessage, Platform, WindowCommand } from './protocol';
 
-type Sent = InputMessage | 'paste' | WindowCommand;
+type Sent = InputMessage | 'paste' | 'plain paste' | WindowCommand;
 
 interface Keys {
   shift?: boolean;
@@ -51,7 +51,7 @@ function keyboard(platform: Platform, textActive = false, app: DesktopApp = 'cla
     platform,
     {
       input: (event) => sent.push(event),
-      paste: () => sent.push('paste'),
+      paste: (isPlain) => sent.push(isPlain ? 'plain paste' : 'paste'),
       command: (command) => sent.push(command),
     },
     () => state.textActive,
@@ -148,7 +148,7 @@ describe('Keyboard', () => {
     board.keydown(key('KeyV', { meta: true, shift: true }));
     board.keydown(key('KeyV', { meta: true, shift: true, repeat: true }));
     board.keyup(key('KeyV', { meta: true, shift: true }));
-    expect(keys()).toEqual(['+42', '+29', '-42', '-29', 'paste', '+42', '+29']);
+    expect(keys()).toEqual(['+42', '+29', '-42', '-29', 'plain paste', '+42', '+29']);
   });
 
   it('pastes with Ctrl+V on Windows', () => {
@@ -524,6 +524,75 @@ describe('Keyboard in a Chrome window', () => {
       ...['-29', '+56', '+106', '-106', '-56', '+29'],
       '-29',
     ]);
+  });
+
+  it('moves by a word with ⌥← and ⌥→ instead of leaving the page, and selects with ⇧ too', () => {
+    const { board, keys } = chrome();
+    const option = { alt: true };
+    board.keydown(key('AltLeft', option));
+    const left = key('ArrowLeft', option);
+    board.keydown(left);
+    board.keydown(key('ArrowLeft', { ...option, repeat: true }));
+    board.keyup(key('ArrowLeft', option));
+    board.keydown(key('ShiftLeft', { ...option, shift: true }));
+    board.keydown(key('ArrowRight', { ...option, shift: true }));
+    board.keyup(key('ArrowRight', { ...option, shift: true }));
+    board.keyup(key('ShiftLeft', option));
+    board.keyup(key('AltLeft'));
+    expect(left.prevented).toBe(true);
+    expect(keys()).toEqual([
+      ...['+29', '+105', '-105', '-29'],
+      ...['+42', '+29', '+106', '-106', '-29', '-42'],
+    ]);
+  });
+
+  it('keeps Option as Alt for every other key, whichever came first', () => {
+    const { board, keys } = chrome();
+    board.keydown(key('AltRight', { alt: true }));
+    for (const code of ['ArrowUp', 'ArrowLeft', 'ArrowDown']) {
+      board.keydown(key(code, { alt: true }));
+      board.keyup(key(code, { alt: true }));
+    }
+    board.keyup(key('AltRight'));
+    expect(keys()).toEqual([
+      ...['+100', '+103', '-103'],
+      ...['-100', '+29', '+105', '-105'],
+      ...['-29', '+100', '+108', '-108'],
+      '-100',
+    ]);
+  });
+
+  it('lets go of a move by a word with the window’s focus', () => {
+    const { board, keys } = chrome();
+    board.keydown(key('AltLeft', { alt: true }));
+    board.keydown(key('ArrowLeft', { alt: true }));
+    board.releaseAll();
+    board.keydown(key('KeyA'));
+    expect(keys().slice(0, 2)).toEqual(['+29', '+105']);
+    expect(keys().slice(2, 4).sort()).toEqual(['-105', '-29']);
+    expect(keys().slice(4)).toEqual(['+30']);
+  });
+
+  it('leaves the arrows with ⌘ or ⌃ and Option as they were', () => {
+    for (const [code, other, linux] of [
+      ['MetaLeft', { meta: true }, 29],
+      ['ControlLeft', { ctrl: true }, 29],
+    ] as const) {
+      const { board, keys } = chrome();
+      board.keydown(key(code, other));
+      board.keydown(key('AltLeft', { ...other, alt: true }));
+      board.keydown(key('ArrowLeft', { ...other, alt: true }));
+      expect(keys().slice(0, 3)).toEqual([`+${linux}`, '+56', '+105']);
+    }
+  });
+
+  it('pastes plain text with ⇧⌘V, and the whole copy with ⌘V', () => {
+    const { board, keys } = chrome();
+    command(board);
+    board.keydown(key('KeyV', { meta: true }));
+    board.keydown(key('ShiftLeft', { meta: true, shift: true }));
+    board.keydown(key('KeyV', { meta: true, shift: true }));
+    expect(keys().filter((entry) => entry.endsWith('paste'))).toEqual(['paste', 'plain paste']);
   });
 
   it('quits and minimizes as Claude’s windows do, and keeps the rest of ⌘ as Ctrl', () => {

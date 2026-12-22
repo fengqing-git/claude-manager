@@ -42,7 +42,7 @@ export function ModelEffortFields({
   // What that home signs in with may offer other models; one half typed is not asked.
   const home = useDebounced(kind === 'codex' ? codexHome.trim() : '', SETTLE_MS);
   const canAsk = asks && isAbsoluteProgram(settled) && (!home || isAbsoluteProgram(home));
-  const options = useAgentOptions(kind, settled, canAsk, home || undefined);
+  const options = useAgentOptions({ kind, program: settled, codexHome: home || undefined }, canAsk);
   const [resetFrom, setResetFrom] = useState<string | null>(null);
   if (!asks) return null;
 

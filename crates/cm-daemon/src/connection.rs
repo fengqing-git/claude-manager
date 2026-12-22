@@ -30,6 +30,8 @@ use crate::{resolve, views};
 const OUTBOX_DEPTH: usize = 256;
 /// Requests one connection may have in progress.
 const MAX_IN_FLIGHT: usize = 64;
+#[allow(clippy::cast_possible_truncation, reason = "a small constant")]
+const ALL_IN_FLIGHT: u32 = MAX_IN_FLIGHT as u32;
 
 type Outbox = mpsc::Sender<Frame>;
 
@@ -161,12 +163,16 @@ pub(crate) async fn serve(
     if let Some(subscription) = subscription {
         subscription.abort();
     }
+    daemon.notice_window.forget(caller.connection);
     drop(outbox);
     if !is_local {
         // Gone or cut off, it reads no more of what its last requests still answer.
         writer.abort();
     }
     let _ = writer.await;
+    // A request that was still under way may have said what a window shows.
+    let _all = in_flight.acquire_many(ALL_IN_FLIGHT).await;
+    daemon.notice_window.forget(caller.connection);
 }
 
 /// Waits until the connection may carry out one more request; `None` when the client is not to

@@ -1,18 +1,35 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getUiPreferences, setUiPreferences, useUiPreferences } from '@/app/uiPreferences';
+import { useDialogs } from '@/app/dialogs';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { useErrorToast } from '@/features/errors/useErrorToast';
 import { toApiError } from '@/ipc/errors';
 import { useInstanceMutation } from '@/ipc/mutations';
 import type { ApiError, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { useIsFieldAskedFor } from '../accountSettingsNavigation';
 import fields from '../fields.module.css';
 import { LocaleField } from '../LocaleField';
-import { waitForProxyRegionUpdates } from '../proxyRegionUpdates';
+import { awaitsTimezone, followsProxy } from '../proxyRegion';
+import { useStartAccount } from '../startChoice/useStartAccount';
 import { TimezoneField } from '../TimezoneField';
 import styles from './EnvironmentSettings.module.css';
 import sections from './sections.module.css';
+
+/** Once whatever the element is in has finished coming in, as a sheet does. */
+async function standsStill(element: Element): Promise<void> {
+  const entering: Promise<unknown>[] = [];
+  for (let each: Element | null = element; each; each = each.parentElement) {
+    for (const animation of each.getAnimations()) entering.push(animation.finished);
+  }
+  await Promise.allSettled(entering);
+}
+
+/** The row to apply with comes in below the last field, often out of sight. */
+function bringIntoView(row: HTMLElement | null): void {
+  row?.scrollIntoView({ block: 'nearest' });
+}
 
 /** Regional settings of the account's Linux, Google Chrome inside it included. */
 export function EnvironmentSettings({
@@ -24,21 +41,23 @@ export function EnvironmentSettings({
   compact?: boolean;
 }) {
   const { t } = useTranslation();
+  const dialogs = useDialogs();
+  const starter = useStartAccount();
+  const showError = useErrorToast();
   const { id, environment } = view.instance;
-  const { followProxyRegion } = useUiPreferences();
+  const { state } = view.status;
+  const current = {
+    timezone: awaitsTimezone(view.instance) ? null : environment.timezone,
+    locale: environment.locale,
+  };
   const timezoneId = useId();
   const localeId = useId();
-  const [timezone, setTimezone] = useState(environment.timezone);
-  const [locale, setLocale] = useState(environment.locale);
+  const group = useRef<HTMLElement>(null);
+  const [timezone, setTimezone] = useState(current.timezone);
+  const [locale, setLocale] = useState(current.locale);
   const [error, setError] = useState<ApiError | null>(null);
   const [applied, setApplied] = useState(false);
   const mutation = useInstanceMutation('instance.update', {
-    onMutate: async () => {
-      setUiPreferences({
-        followProxyRegion: { ...getUiPreferences().followProxyRegion, [id]: false },
-      });
-      await waitForProxyRegionUpdates(id);
-    },
     onSuccess: () => {
       setError(null);
       setApplied(true);
@@ -46,12 +65,35 @@ export function EnvironmentSettings({
     onError: (failure) => setError(toApiError(failure)),
   });
   useEffect(() => {
-    setTimezone(environment.timezone);
-    setLocale(environment.locale);
-  }, [environment.timezone, environment.locale]);
+    setTimezone(current.timezone);
+    setLocale(current.locale);
+  }, [current.timezone, current.locale]);
 
-  const changed = timezone !== environment.timezone || locale !== environment.locale;
-  const note = followProxyRegion[id] ? t('accountSettings.environmentEditor.stopsFollowing') : null;
+  const isAskedFor = useIsFieldAskedFor('timezone');
+  useEffect(() => {
+    const target = group.current;
+    if (!isAskedFor || !target) return;
+    let isGone = false;
+    target.scrollIntoView({ block: 'center' });
+    // The list opens with the focus, and stays where the field was then.
+    void standsStill(target).then(() => {
+      if (!isGone) target.querySelector('input')?.focus({ preventScroll: true });
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [isAskedFor]);
+
+  const changed = timezone !== current.timezone || locale !== current.locale;
+  const stopsFollowing = followsProxy(view.instance)
+    ? t('accountSettings.environmentEditor.stopsFollowing')
+    : null;
+  // No longer following, the account would start with a time zone nobody chose.
+  const note =
+    timezone === null ? t('accountSettings.environmentEditor.timezoneFirst') : stopsFollowing;
+  // Not knowing the time zone is all that kept it from starting.
+  const canStart =
+    applied && state.kind === 'failed' && state.error.code === 'proxy_location_unknown';
   const edit = () => {
     setError(null);
     setApplied(false);
@@ -61,6 +103,9 @@ export function EnvironmentSettings({
     <TimezoneField
       aria-labelledby={compact ? undefined : timezoneId}
       value={timezone}
+      placeholder={
+        current.timezone === null ? t('accountSettings.environmentEditor.awaitsProxy') : undefined
+      }
       isDisabled={mutation.isPending}
       className={compact ? undefined : fields.control}
       onChange={(value) => {
@@ -92,11 +137,23 @@ export function EnvironmentSettings({
     <Button
       size="small"
       variant="primary"
-      isDisabled={!changed || mutation.isPending}
+      isDisabled={!changed || timezone === null || mutation.isPending}
       isPending={mutation.isPending}
-      onPress={() => mutation.mutate({ id, patch: { timezone, locale } })}
+      onPress={() => mutation.mutate({ id, patch: { timezone, locale, followProxyRegion: false } })}
     >
       {t('common.apply')}
+    </Button>
+  );
+  const start = (
+    <Button
+      size="small"
+      variant="primary"
+      onPress={() => {
+        dialogs.close();
+        starter.start(view, (failure) => showError(failure, { instanceId: id }));
+      }}
+    >
+      {t('common.start')}
     </Button>
   );
   const notice = error && <ErrorNotice error={error} instanceId={id} />;
@@ -120,7 +177,7 @@ export function EnvironmentSettings({
 
   return (
     <>
-      <SettingsGroup title={t('accountSettings.environment')} description={scope}>
+      <SettingsGroup ref={group} title={t('accountSettings.environment')} description={scope}>
         <SettingsRow label={t('accountForm.timezone')} labelId={timezoneId}>
           {timezoneField}
         </SettingsRow>
@@ -129,9 +186,9 @@ export function EnvironmentSettings({
         </SettingsRow>
         {(changed || applied || mutation.isPending) && (
           <SettingsRow>
-            <div className={sections.applyRow}>
+            <div ref={bringIntoView} className={sections.applyRow}>
               {status || <span />}
-              <span className={sections.applyButtons}>{apply}</span>
+              <span className={sections.applyButtons}>{canStart && !changed ? start : apply}</span>
             </div>
           </SettingsRow>
         )}

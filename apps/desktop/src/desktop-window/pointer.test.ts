@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Pointer, type PointerLike, type WheelLike } from './pointer';
+import { Pointer, type PointerLike, passedPoints, type WheelLike } from './pointer';
 import type { InputMessage, Platform } from './protocol';
 import type { Hit } from './surfaces';
 
@@ -34,6 +34,7 @@ function at(x: number, y: number, buttons = 0, extra: Partial<PointerLike> = {})
   return {
     clientX: x,
     clientY: y,
+    timeStamp: 0,
     buttons,
     button: -1,
     ctrlKey: false,
@@ -67,7 +68,11 @@ function up(p: Pointer, x: number, y: number, button = 0, others = 0) {
 }
 
 function wheel(deltaY: number, extra: Partial<WheelLike> = {}): WheelLike {
-  return { clientX: 10, clientY: 10, deltaX: 0, deltaY, deltaMode: 0, ...extra };
+  return { clientX: 10, clientY: 10, timeStamp: 0, deltaX: 0, deltaY, deltaMode: 0, ...extra };
+}
+
+function moved(id: number, x: number, y: number, time = 0): InputMessage {
+  return { type: 'pointer_motion', id, x, y, time };
 }
 
 describe('Pointer', () => {
@@ -77,12 +82,41 @@ describe('Pointer', () => {
     move(instance, 150, 60);
     move(instance, 400, 60);
     expect(sent).toEqual([
-      { type: 'pointer_motion', id: 1, x: 10, y: 20 },
+      moved(1, 10, 20),
       { type: 'pointer_leave', id: 1 },
-      { type: 'pointer_motion', id: 2, x: 50, y: 10 },
+      moved(2, 50, 10),
       { type: 'pointer_leave', id: 2 },
-      { type: 'pointer_motion', id: 1, x: 400, y: 60 },
+      moved(1, 400, 60),
     ]);
+  });
+
+  it('goes through every point a move passed, each at its own time and on its own surface', () => {
+    const { pointer: instance, sent } = pointer('macos', 28);
+    const point = (clientX: number, clientY: number, timeStamp: number) => ({
+      clientX,
+      clientY,
+      timeStamp,
+    });
+    instance.update(at(140, 88, 0, { timeStamp: 1016 }), 'move', [
+      point(60, 88, 1004),
+      point(90, 20, 1008),
+      point(110, 88, 1012),
+    ]);
+    expect(sent).toEqual([
+      moved(1, 60, 60, 1004),
+      { type: 'pointer_leave', id: 1 },
+      moved(2, 10, 10, 1012),
+      moved(2, 40, 10, 1016),
+    ]);
+  });
+
+  it('takes the points a web view gathered into one event, where it tells them', () => {
+    const last = at(3, 3);
+    const gathered = [at(1, 1), at(2, 2), last];
+    const move = { ...last, getCoalescedEvents: () => gathered } as unknown as PointerEvent;
+    expect(passedPoints(move)).toEqual(gathered.slice(0, 2));
+    expect(passedPoints({ ...move, getCoalescedEvents: () => [] } as PointerEvent)).toEqual([]);
+    expect(passedPoints(last as PointerEvent)).toEqual([]);
   });
 
   it('keeps a drag on the surface it started on, outside the window too', () => {
@@ -91,13 +125,13 @@ describe('Pointer', () => {
     move(instance, -30, 900, 1);
     up(instance, -30, 900);
     expect(sent).toEqual([
-      { type: 'pointer_motion', id: 2, x: 50, y: 10 },
+      moved(2, 50, 10),
       { type: 'pointer_button', id: 2, button: 272, pressed: true },
-      { type: 'pointer_motion', id: 2, x: -130, y: 850 },
-      { type: 'pointer_motion', id: 2, x: -130, y: 850 },
+      moved(2, -130, 850),
+      moved(2, -130, 850),
       { type: 'pointer_button', id: 2, button: 272, pressed: false },
       { type: 'pointer_leave', id: 2 },
-      { type: 'pointer_motion', id: 1, x: -30, y: 900 },
+      moved(1, -30, 900),
     ]);
     expect(captures).toEqual(['capture 1', 'release 1']);
   });
@@ -145,7 +179,7 @@ describe('Pointer', () => {
     down(instance, 5, 5);
     move(instance, 400, 300, 0);
     expect(sent.slice(-2)).toEqual([
-      { type: 'pointer_motion', id: 1, x: 400, y: 300 },
+      moved(1, 400, 300),
       { type: 'pointer_button', id: 1, button: 272, pressed: false },
     ]);
   });
@@ -176,7 +210,7 @@ describe('Pointer', () => {
     down(instance, 150, 60);
     instance.forget(2);
     down(instance, 10, 10);
-    expect(sent.at(-2)).toEqual({ type: 'pointer_motion', id: 1, x: 10, y: 10 });
+    expect(sent.at(-2)).toEqual(moved(1, 10, 10));
     expect(sent.at(-1)).toEqual({ type: 'pointer_button', id: 1, button: 272, pressed: true });
   });
 
@@ -195,12 +229,9 @@ describe('Pointer', () => {
     down(instance, 5, 5);
     move(instance, -90_000, 90_000, 1);
     instance.wheel(wheel(1e9, { deltaX: -1e9 }));
-    expect(sent.find((event) => event.type === 'pointer_motion' && event.x < 0)).toEqual({
-      type: 'pointer_motion',
-      id: 1,
-      x: -32_768,
-      y: 32_768,
-    });
+    expect(sent.find((event) => event.type === 'pointer_motion' && event.x < 0)).toEqual(
+      moved(1, -32_768, 32_768),
+    );
     expect(sent.at(-1)).toEqual({
       type: 'scroll',
       id: 1,
@@ -215,8 +246,8 @@ describe('Pointer', () => {
     move(instance, 150, 78);
     instance.wheel(wheel(5, { clientX: 150, clientY: 78 }));
     expect(sent).toEqual([
-      { type: 'pointer_motion', id: 2, x: 50, y: 0 },
-      { type: 'pointer_motion', id: 2, x: 50, y: 0 },
+      moved(2, 50, 0),
+      moved(2, 50, 0),
       { type: 'scroll', id: 2, dx: 0, dy: 5, discrete: false },
     ]);
   });
@@ -228,10 +259,7 @@ describe('Pointer', () => {
     down(instance, 10, 20);
     up(instance, 10, 20);
     instance.wheel(wheel(5, { clientX: 10, clientY: 3 }));
-    expect(sent).toEqual([
-      { type: 'pointer_motion', id: 1, x: 10, y: 12 },
-      { type: 'pointer_leave', id: 1 },
-    ]);
+    expect(sent).toEqual([moved(1, 10, 12), { type: 'pointer_leave', id: 1 }]);
   });
 
   it('follows the title strip as it comes and goes', () => {
@@ -241,11 +269,7 @@ describe('Pointer', () => {
     move(instance, 10, 20);
     instance.setTopInset(28);
     move(instance, 10, 20);
-    expect(sent).toEqual([
-      { type: 'pointer_motion', id: 1, x: 10, y: 12 },
-      { type: 'pointer_motion', id: 1, x: 10, y: 20 },
-      { type: 'pointer_leave', id: 1 },
-    ]);
+    expect(sent).toEqual([moved(1, 10, 12), moved(1, 10, 20), { type: 'pointer_leave', id: 1 }]);
   });
 
   it('keeps a drag that crosses the title strip, then leaves', () => {
@@ -254,8 +278,8 @@ describe('Pointer', () => {
     move(instance, 10, 5, 1);
     up(instance, 10, 5);
     expect(sent.slice(2)).toEqual([
-      { type: 'pointer_motion', id: 1, x: 10, y: -23 },
-      { type: 'pointer_motion', id: 1, x: 10, y: -23 },
+      moved(1, 10, -23),
+      moved(1, 10, -23),
       { type: 'pointer_button', id: 1, button: 272, pressed: false },
       { type: 'pointer_leave', id: 1 },
     ]);

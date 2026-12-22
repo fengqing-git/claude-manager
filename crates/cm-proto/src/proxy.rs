@@ -17,6 +17,13 @@ pub struct DraftProxy {
     /// A share link or Xray outbound JSON; replaces `host`, `port` and `credentials`.
     #[serde(default)]
     pub link: Option<String>,
+    /// Checks what is stored for this proxy instead, `front` aside; the fields above are then
+    /// left empty.
+    #[serde(default)]
+    pub saved: Option<ProxyId>,
+    /// The saved proxy to go through first.
+    #[serde(default)]
+    pub front: Option<ProxyId>,
 }
 
 impl std::fmt::Debug for DraftProxy {
@@ -26,6 +33,8 @@ impl std::fmt::Debug for DraftProxy {
             .field("port", &self.port)
             .field("credentials", &self.credentials)
             .field("link", &self.link.as_ref().map(|_| "<redacted>"))
+            .field("saved", &self.saved)
+            .field("front", &self.front)
             .finish()
     }
 }
@@ -57,12 +66,16 @@ pub struct ProxyLinkPreview {
     pub detail: Option<String>,
     /// The link's own name (`#fragment`, VMess `ps`), to suggest as the proxy's name.
     pub name: Option<String>,
-    /// SOCKS5 user name and password are in the link.
+    /// SOCKS5 user name and password are in the link. Those of a server pasted with a front
+    /// node count as part of the node.
     pub has_credentials: bool,
     /// The node sends its secrets without TLS (plain VLESS or Trojan, allowed only on this
     /// computer or the local network); always false for SOCKS5.
     #[serde(default)]
     pub insecure: bool,
+    /// This computer reaches the node over UDP, so it can't go through another proxy.
+    #[serde(default)]
+    pub over_udp: bool,
 }
 
 /// What a proxy check found: the address the world sees, asked through the proxy.
@@ -182,6 +195,8 @@ mod redaction_tests {
             port: 0,
             credentials: None,
             link: Some(secret.into()),
+            saved: None,
+            front: None,
         };
         let link = ProxyLink {
             link: secret.into(),
@@ -192,6 +207,7 @@ mod redaction_tests {
             port: 0,
             credentials: None,
             link: Some(secret.into()),
+            front: None,
         };
         let patch = crate::ProxyPatch {
             link: Some(secret.into()),

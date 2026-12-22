@@ -1,14 +1,32 @@
-.accounts {
+.list {
   display: grid;
   gap: 2px;
   padding: 4px 0;
 }
 
-.account {
+.item {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 30px;
+}
+
+/* As large as an account's avatar, so every name starts on one line. */
+.icon {
+  display: flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.icon svg:global(.lucide) {
+  width: 12px;
+  height: 12px;
 }
 
 .name {

@@ -1,6 +1,6 @@
 use super::*;
 
-const METADATA: &str = r#"{"success":true,"ip":"203.0.113.7","latitude":41.8781,"longitude":-87.6298,"city":"Chicago","region":"Illinois","country":"United States","country_code":"us","timezone":{"id":"america/chicago"}}"#;
+pub(super) const METADATA: &str = r#"{"success":true,"ip":"203.0.113.7","latitude":41.8781,"longitude":-87.6298,"city":"Chicago","region":"Illinois","country":"United States","country_code":"us","timezone":{"id":"america/chicago"}}"#;
 
 #[test]
 fn metadata_preserves_the_provider_and_canonicalizes_country_and_timezone() {
@@ -22,8 +22,6 @@ fn malformed_metadata_is_rejected_before_it_can_change_an_environment() {
         METADATA.replace("\"us\"", "\"USA\""),
         METADATA.replace("\"us\"", "\"1S\""),
         METADATA.replace("\"us\"", "\"臺灣\""),
-        METADATA.replace("america/chicago", "Mars/Chicago"),
-        METADATA.replace("america/chicago", "../../etc/passwd"),
         METADATA.replace("Chicago\",", "Bad\\nCity\","),
         METADATA.replace("Illinois", &"x".repeat(257)),
     ] {
@@ -37,6 +35,23 @@ fn malformed_metadata_is_rejected_before_it_can_change_an_environment() {
     }
     for source in ["", "bad\nsource", &"s".repeat(257)] {
         assert!(parse::exit(METADATA.as_bytes(), source).is_err());
+    }
+}
+
+#[test]
+fn a_time_zone_nobody_knows_leaves_the_country_and_city() {
+    for zone in [
+        "Mars/Chicago",
+        "../../etc/passwd",
+        "",
+        "Bad\\nZone",
+        &"x".repeat(257),
+    ] {
+        let body = METADATA.replace("america/chicago", zone);
+        let location = parse::exit(body.as_bytes(), "ipwho.is").unwrap();
+        assert_eq!(location.timezone, None, "{zone}");
+        assert_eq!(location.country_code.as_deref(), Some("US"), "{zone}");
+        assert_eq!(location.city.as_deref(), Some("Chicago"), "{zone}");
     }
 }
 

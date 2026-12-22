@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use cm_netstack::{DnsConfig, FrameLink, LinkHandle, LinkSpec, NetConfig, NetStack};
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, Query};
-use hickory_proto::rr::{Name, RecordType};
+use hickory_proto::rr::{Name, RData, RecordType};
 use smoltcp::wire::EthernetAddress;
 
 pub use self::frames::Unreachable;
@@ -128,6 +128,27 @@ impl Vm {
             .filter_map(|frame| frames::parse_unreachable(frame))
             .collect()
     }
+}
+
+/// Moves virtual time forward by `by` while nothing but timers can make progress.
+pub async fn skip(by: Duration) {
+    // What has just been woken gets to set its timers first.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    tokio::time::pause();
+    tokio::time::advance(by).await;
+    tokio::time::resume();
+}
+
+/// The IPv4 addresses a DNS message answers with.
+pub fn addresses(message: &Message) -> Vec<Ipv4Addr> {
+    message
+        .answers
+        .iter()
+        .filter_map(|record| match record.data {
+            RData::A(a) => Some(a.0),
+            _ => None,
+        })
+        .collect()
 }
 
 pub fn dns_query(id: u16, name: &str, qtype: RecordType, edns: bool) -> Vec<u8> {

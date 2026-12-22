@@ -18,7 +18,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use cm_conversations::history::ListSource;
-use cm_proto::chat::InstanceId;
+use cm_proto::chat::{ChatRef, InstanceId};
+use futures::StreamExt;
+use futures::stream::FuturesUnordered;
 
 use super::service::ChatService;
 
@@ -143,6 +145,30 @@ pub(crate) struct HeldElsewhere {
     pub(crate) account: Option<InstanceId>,
 }
 
+/// A Claude Desktop that keeps a conversation from being taken up here unasked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct InDesktop {
+    pub(super) account: cm_model::InstanceId,
+    /// Its Linux could not say in time whether it has the conversation open.
+    pub(super) is_unsure: bool,
+}
+
+/// Which Claude Code of an account's Linux is asked about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whose {
+    Anyones,
+    /// The one Claude Desktop runs.
+    ClaudeDesktops,
+}
+
+/// What an account's Linux said of a conversation, when it is not that it is closed there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Said {
+    Open(cm_model::InstanceId),
+    /// It could not say in time.
+    Nothing(cm_model::InstanceId),
+}
+
 fn chat_id(instance: cm_model::InstanceId) -> InstanceId {
     InstanceId::from(instance.as_uuid())
 }
@@ -170,12 +196,13 @@ impl ChatService {
         }
     }
 
-    /// Whether `session`, read from its record as asked for under some account, is in use all
-    /// the same: under another account's runner or tab on the app's engine, on its way to an
-    /// account's Claude Desktop, or in a Claude Code of an account whose Claude Desktop runs, or
-    /// whose tab on the app's engine has not said yet which session it runs (both asked of that
-    /// account's Linux). One that cannot be told counts as in use.
-    pub(crate) async fn held_elsewhere(&self, session: &str) -> Option<HeldElsewhere> {
+    /// Whether `chat`, read from its record, is in use all the same: under another account's
+    /// runner or tab on the app's engine, on its way to an account's Claude Desktop, or in a
+    /// Claude Code of an account that sees it and whose Claude Desktop runs, or whose tab on the
+    /// app's engine has not said yet which session it runs (both asked of that account's Linux).
+    /// One that cannot be told counts as in use.
+    pub(crate) async fn held_elsewhere(&self, chat: &ChatRef) -> Option<HeldElsewhere> {
+        let session = &chat.session;
         let going = || self.desktops_taking_up(session).first().copied();
         let running = self.running_account(session);
         if let Some(account) = running.or_else(|| going().map(chat_id)) {
@@ -183,25 +210,72 @@ impl ChatService {
                 account: Some(account),
             });
         }
-        let archive = &self.surroundings.archive;
         let mut asked = self.surroundings.hosts.unnamed_app_tabs();
-        asked.extend(archive.with_claude_desktop());
+        asked.extend(self.surroundings.archive.with_claude_desktop());
         asked.sort_unstable();
         asked.dedup();
-        for account in asked {
-            match archive.is_open_in(account, session).await {
+        let said = self.ask_where_open(chat, asked, Whose::Anyones).await?;
+        Some(HeldElsewhere {
+            account: match said {
+                Said::Open(account) => Some(chat_id(account)),
+                Said::Nothing(_) => None,
+            },
+        })
+    }
+
+    /// The Claude Desktop that has `chat` open, of the accounts that see it, or that may have it
+    /// open: the person decides then too.
+    pub(super) async fn open_in_desktop(&self, chat: &ChatRef) -> Option<InDesktop> {
+        let asked = self.surroundings.archive.with_claude_desktop();
+        let said = self
+            .ask_where_open(chat, asked, Whose::ClaudeDesktops)
+            .await?;
+        let (Said::Open(account) | Said::Nothing(account)) = said;
+        Some(InDesktop {
+            account,
+            is_unsure: matches!(said, Said::Nothing(_)),
+        })
+    }
+
+    /// Asks the Linux of those of `accounts` that see `chat`, all at once, so that a slow one
+    /// keeps nobody else's conversation waiting: one that has it open, else one that could not
+    /// say.
+    async fn ask_where_open(
+        &self,
+        chat: &ChatRef,
+        accounts: Vec<cm_model::InstanceId>,
+        whose: Whose,
+    ) -> Option<Said> {
+        let archive = &self.surroundings.archive;
+        let session = chat.session.as_str();
+        let mut asked: FuturesUnordered<_> = accounts
+            .into_iter()
+            .map(|account| async move {
+                let sees = chat_id(account) == chat.instance
+                    || archive.sees(account, session).await.unwrap_or(true);
+                let open = match whose {
+                    _ if !sees => Ok(false),
+                    Whose::Anyones => archive.is_open_in(account, session).await,
+                    Whose::ClaudeDesktops => archive.is_open_in_desktop(account, session).await,
+                };
+                (account, open)
+            })
+            .collect();
+        let mut unsaid = None;
+        while let Some((account, open)) = asked.next().await {
+            match open {
+                Ok(true) => return Some(Said::Open(account)),
                 Ok(false) => {}
-                Ok(true) => {
-                    return Some(HeldElsewhere {
-                        account: Some(chat_id(account)),
-                    });
-                }
-                Err(_) => return Some(HeldElsewhere { account: None }),
+                Err(_) => unsaid = Some(Said::Nothing(account)),
             }
         }
-        None
+        unsaid
     }
 }
+
+#[cfg(test)]
+#[path = "owners_open_tests.rs"]
+mod open_tests;
 
 #[cfg(test)]
 mod tests {
