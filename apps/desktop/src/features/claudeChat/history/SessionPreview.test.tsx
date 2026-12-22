@@ -64,7 +64,7 @@ describe('PreviewBar', () => {
   it('resumes only when its button is pressed', async () => {
     renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />);
     await userEvent.click(await screen.findByRole('button', { name: '繼續這段對話' }));
-    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION);
+    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {});
   });
 
   it('takes its focus on the bar, so a stray Enter starts nothing', async () => {
@@ -95,7 +95,7 @@ describe('PreviewBar', () => {
     renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />);
     await userEvent.click(await screen.findByRole('button', { name: '前往開著它的分頁' }));
     expect(screen.queryByRole('button', { name: '繼續這段對話' })).not.toBeInTheDocument();
-    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION);
+    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {});
   });
 });
 
@@ -145,7 +145,7 @@ describe('continuing a session open somewhere else', () => {
       name: 'Claude 正在這台 Mac 上回覆這段對話',
     });
     await userEvent.click(within(dialog).getByRole('button', { name: '仍要接手' }));
-    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION);
+    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, { takesOver: true });
   });
 
   it('names this PC on Windows', async () => {
@@ -172,7 +172,7 @@ describe('continuing a session open somewhere else', () => {
     const { connection } = openAt(new Error('the daemon is gone'));
     renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />, { connection });
     await userEvent.click(await screen.findByRole('button', { name: '繼續這段對話' }));
-    await waitFor(() => expect(continueSession).toHaveBeenCalledWith(TAB, SESSION));
+    await waitFor(() => expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {}));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
@@ -181,7 +181,7 @@ describe('continuing a session open somewhere else', () => {
     const { connection, spy } = openAt([{ busy: true }]);
     renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />, { connection });
     await userEvent.click(await screen.findByRole('button', { name: '前往開著它的分頁' }));
-    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION);
+    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {});
     expect(spy).not.toHaveBeenCalledWith('conversations.inUse', expect.anything());
   });
 });

@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notice-window",
+  "description": "The notice window: the app's page there hears of the notices, colours and language and who else operates this computer, says where it draws its cards, asks for the keyboard while the person writes in one, brings the main window up on what a card is about, and passes the answers its cards are for on to the background service. Which those are the shell checks against the notices there are, each time. The page gets no event, window or daemon permission.",
+  "local": true,
+  "windows": ["notice"],
+  "permissions": [
+    "allow-notice-window-feed",
+    "allow-notice-window-layout",
+    "allow-notice-window-keyboard",
+    "allow-notice-window-open",
+    "allow-notice-window-call"
+  ]
+}

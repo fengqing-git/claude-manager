@@ -1,9 +1,9 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isMain, isOlder } from '@/features/claudeChat/modelCatalog';
 import { useAsOpened } from '@/features/claudeChat/models/useAsOpened';
 import type { CrewMember } from '@/ipc/types';
-import { Select, SelectItem, SelectSection } from '@/ui/Select';
+import { SelectItem, SelectSection } from '@/ui/Select';
 import { effortLabel } from '../../model/effortLabel';
 import type { MemberPatch } from '../edits/memberPatch';
 import {
@@ -15,47 +15,13 @@ import {
   tiersFor,
 } from '../model/choices';
 import { STANDARD_TIER, tierLabel } from '../model/tiers';
+import { ChoiceRow } from './ChoiceRow';
+import { CliRows } from './CliRows';
 import styles from './MainPanel.module.css';
 import { SpeedControl } from './SpeedControl';
 import { useCardChoices } from './useCardChoices';
 
-// No model and no effort is called so.
-const DEFAULT = ':default';
 const BY_ID = ':by-id';
-
-function Row({
-  label,
-  value,
-  onChange,
-  onOpenChange,
-  children,
-}: {
-  label: string;
-  value: string | undefined;
-  onChange: (value: string | undefined) => void;
-  onOpenChange: (isOpen: boolean) => void;
-  /** What there is besides 「預設」. */
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className={styles.row}>
-      <span className={styles.rowLabel} aria-hidden="true">
-        {label}
-      </span>
-      <Select<string>
-        aria-label={label}
-        value={value ?? DEFAULT}
-        onChange={(next) => onChange(next === DEFAULT ? undefined : next)}
-        onOpenChange={onOpenChange}
-        className={styles.select}
-      >
-        <SelectItem id={DEFAULT}>{t('crewLineup.editor.default')}</SelectItem>
-        {children}
-      </Select>
-    </div>
-  );
-}
 
 const isBlank = ({ models }: Choices) => models.length === 0;
 
@@ -73,7 +39,7 @@ export function ChoiceRows({
 }: {
   member: CrewMember;
   onPatch: (patch: MemberPatch) => void;
-  /** Asks for a model by its id. */
+  /** Asks for a model by its id, or for one of a catalog CLI's. */
   onNameModel: () => void;
 }) {
   const { t } = useTranslation();
@@ -85,6 +51,11 @@ export function ChoiceRows({
   const opened = useAsOpened(latest, isListOpen, isBlank);
   const choices = isListOpen ? opened : latest;
   const { model, effort } = member;
+  if (agent?.kind === 'cli') {
+    return (
+      <CliRows member={member} choices={latest} onPatch={onPatch} onShowModels={onNameModel} />
+    );
+  }
   if (choices.state === 'loading') {
     // As tall as the rows it waits for, so the popover keeps its place when they come.
     return (
@@ -106,7 +77,7 @@ export function ChoiceRows({
   return (
     <div className={styles.rows}>
       {hasModels && (
-        <Row
+        <ChoiceRow
           label={t('crewLineup.editor.model')}
           value={model}
           onChange={(next) => {
@@ -138,10 +109,10 @@ export function ChoiceRows({
               <SelectItem id={BY_ID}>{t('chat.model.byId')}</SelectItem>
             </SelectSection>
           )}
-        </Row>
+        </ChoiceRow>
       )}
       {levels.length > 0 && (
-        <Row
+        <ChoiceRow
           label={t('crewLineup.editor.effort')}
           value={effort}
           onChange={(next) => onPatch({ effort: next })}
@@ -152,7 +123,7 @@ export function ChoiceRows({
               {effortLabel(level, t)}
             </SelectItem>
           ))}
-        </Row>
+        </ChoiceRow>
       )}
       {tiers.length > 0 && (
         <SpeedControl

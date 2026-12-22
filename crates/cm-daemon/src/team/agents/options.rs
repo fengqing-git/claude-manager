@@ -1,10 +1,10 @@
 //! The models an agent on this computer offers, asked of the agent itself
 //! (`team.agentOptions`): Codex through `codex app-server` (`initialize`, `initialized`,
 //! `model/list`), Claude Code through its stream-json `initialize` request, which uses no
-//! model, Antigravity CLI through `agy models` and the efforts its `--help` lists. Each answer
-//! is kept for five minutes per kind and program (and Codex home). Codex lists models its
-//! sign-in may not take: those known to need an API key are left out under a ChatGPT
-//! sign-in.
+//! model, Antigravity CLI through `agy models` and the efforts its `--help` lists, a catalog CLI
+//! through the command its entry names. Each answer is kept for five minutes per kind (or
+//! catalog CLI) and program (and Codex home). Codex lists models its sign-in may not take:
+//! those known to need an API key are left out under a ChatGPT sign-in.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,8 @@ use cm_proto::{AgentModel, AgentOptions, AgentOptionsQuery, ApiError, HostAgentK
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
+use super::catalog::Cli;
+use super::command::Choice;
 use super::process::Launch;
 use super::{Agent, Problem, kind_name, program};
 use crate::team::Team;
@@ -103,18 +105,36 @@ impl Offered {
     }
 }
 
-/// What an agent's answer is kept under: a Codex with a home of its own may be signed in
-/// otherwise, and offer other models.
-pub(in crate::team) fn offered_key(
-    kind: HostAgentKind,
-    program: &Path,
-    codex_home: Option<&Path>,
-) -> (String, PathBuf) {
-    let kind = match codex_home {
-        Some(home) => format!("{} {}", kind_name(kind), home.display()),
-        None => kind_name(kind).to_owned(),
-    };
-    (kind, program.to_owned())
+/// Whose models are asked for: an agent, registered or not yet.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::team) struct Asked<'a> {
+    pub(in crate::team) kind: HostAgentKind,
+    /// Which catalog CLI a `cli` agent is.
+    pub(in crate::team) cli: Option<&'static Cli>,
+    pub(in crate::team) program: &'a Path,
+    pub(in crate::team) codex_home: Option<&'a Path>,
+}
+
+impl<'a> Asked<'a> {
+    pub(in crate::team) fn of(agent: &'a Agent) -> Self {
+        Self {
+            kind: agent.kind,
+            cli: agent.cli,
+            program: &agent.program,
+            codex_home: agent.codex_home.as_deref(),
+        }
+    }
+
+    /// What the answer is kept under: a Codex with a home of its own may be signed in
+    /// otherwise, and offer other models.
+    pub(in crate::team) fn key(&self) -> (String, PathBuf) {
+        let what = self.cli.map_or_else(|| kind_name(self.kind), |cli| cli.id);
+        let what = match self.codex_home {
+            Some(home) => format!("{what} {}", home.display()),
+            None => what.to_owned(),
+        };
+        (what, self.program.to_owned())
+    }
 }
 
 /// What was listed for `agent`; what its program listed with the default home while its own
@@ -123,11 +143,17 @@ pub(in crate::team) fn offered_to<'a>(
     offered: &'a HashMap<(String, PathBuf), Offered>,
     agent: &Agent,
 ) -> Option<&'a Offered> {
-    let read = |home: Option<&Path>| {
-        let key = offered_key(agent.kind, &agent.program, home);
-        offered.get(&key).filter(|offered| offered.is_read())
+    let asked = Asked::of(agent);
+    let read = |asked: Asked<'_>| {
+        let found = offered.get(&asked.key());
+        found.filter(|offered| offered.is_read())
     };
-    read(agent.codex_home.as_deref()).or_else(|| read(None))
+    read(asked).or_else(|| {
+        read(Asked {
+            codex_home: None,
+            ..asked
+        })
+    })
 }
 
 impl Team {
@@ -137,6 +163,8 @@ impl Team {
         query: AgentOptionsQuery,
     ) -> Result<AgentOptions, ApiError> {
         let home = super::registry::codex_home(query.kind, query.codex_home)?;
+        let cli = program::cli(query.kind, query.cli.as_deref())
+            .map_err(|reason| ApiError::invalid_request(reason).with_param("cli", "invalid"))?;
         let text = query.program.clone();
         let checked = tokio::task::spawn_blocking(move || program::program(&text))
             .await
@@ -156,8 +184,13 @@ impl Team {
                 });
             }
         };
-        let models = self.models_of(query.kind, &program, home.as_deref(), query.refresh);
-        Ok(match models.await {
+        let asked = Asked {
+            kind: query.kind,
+            cli,
+            program: &program,
+            codex_home: home.as_deref(),
+        };
+        Ok(match self.models_of(asked, query.refresh).await {
             Ok(models) => AgentOptions {
                 models,
                 problem: None,
@@ -169,21 +202,21 @@ impl Team {
         })
     }
 
-    /// What the agent offers, from the last five minutes unless `refresh`.
+    /// What the agent offers, from the last five minutes unless `refresh`; nothing from a
+    /// catalog CLI that has no list, whose models are typed.
     pub(in crate::team) async fn models_of(
         &self,
-        kind: HostAgentKind,
-        program: &Path,
-        codex_home: Option<&Path>,
+        asked: Asked<'_>,
         refresh: bool,
     ) -> Result<Vec<AgentModel>, Problem> {
-        if matches!(
-            kind,
-            HostAgentKind::Gemini | HostAgentKind::Custom | HostAgentKind::Cli
-        ) {
-            return Err(Problem::NoModelList);
+        match (asked.kind, asked.cli) {
+            (HostAgentKind::Gemini | HostAgentKind::Custom, _) => {
+                return Err(Problem::NoModelList);
+            }
+            (_, Some(cli)) if cli.choices.list.is_none() => return Ok(Vec::new()),
+            _ => {}
         }
-        let key = offered_key(kind, program, codex_home);
+        let key = asked.key();
         if !refresh
             && let Some(offered) = self
                 .agent_options
@@ -195,7 +228,7 @@ impl Team {
         {
             return Ok(offered.usable(models));
         }
-        let (models, sign_in) = self.ask(kind, program, codex_home).await?;
+        let (models, sign_in) = self.ask(asked).await?;
         let mut options = self
             .agent_options
             .lock()
@@ -212,12 +245,16 @@ impl Team {
         Ok(usable)
     }
 
-    async fn ask(
-        &self,
-        kind: HostAgentKind,
-        program: &Path,
-        codex_home: Option<&Path>,
-    ) -> Result<(Vec<AgentModel>, SignIn), Problem> {
+    async fn ask(&self, asked: Asked<'_>) -> Result<(Vec<AgentModel>, SignIn), Problem> {
+        let Asked {
+            kind,
+            cli,
+            program,
+            codex_home,
+        } = asked;
+        if let Some(cli) = cli {
+            return Ok((self.ask_cli(cli, program).await?, SignIn::Unknown));
+        }
         if kind == HostAgentKind::Antigravity {
             let models = self.ask_antigravity(program).await?;
             return Ok((models, SignIn::Unknown));
@@ -279,6 +316,34 @@ impl Team {
         let models = models::antigravity(&listed, &help);
         if models.is_empty() {
             return Err(said_failure(&listed));
+        }
+        Ok(models)
+    }
+
+    /// The models a catalog CLI lists. It runs in an empty folder of its own: the settings of a
+    /// project, and what a CLI leaves where it runs, are no part of this.
+    async fn ask_cli(&self, cli: &'static Cli, program: &Path) -> Result<Vec<AgentModel>, Problem> {
+        let cli = self.computer.as_installed(cli, program).await;
+        let Some(list) = &cli.choices.list else {
+            return Ok(Vec::new());
+        };
+        let folder = tempfile::tempdir().map_err(|error| {
+            tracing::warn!(cli = cli.id, %error, "no folder to list its models in");
+            Problem::Unreadable
+        })?;
+        let mut env = self.computer.environment().await;
+        cli.environment(&mut env, folder.path(), Choice::default());
+        let ran = self
+            .computer
+            .list_in(folder.path(), env, program, list.args, ASK_LIMIT)
+            .await
+            .map_err(|_| Problem::TimedOut)?;
+        let models = cli.listed(&ran.stdout);
+        if models.is_empty() {
+            return Err(said_failure(&format!("{}\n{}", ran.stdout, ran.stderr)));
+        }
+        if ran.code != Some(0) {
+            return Err(said_failure(&ran.stderr));
         }
         Ok(models)
     }

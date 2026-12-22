@@ -5,7 +5,9 @@ import { restoreDraft, takeDraft } from '@/features/claudeChat/draft/draftStore'
 import { engineOption } from '@/features/claudeChat/engine/engineControl';
 import { useHistoryStore } from '@/features/claudeChat/history/historyStore';
 import { forgetSessionLinks } from '@/features/claudeChat/subSession/subSessionStore';
+import type { ClaudeEngine } from '@/ipc/types';
 import { descendantsOf } from './conversationTree';
+import { handOnChatHost } from './hostEnd';
 import { closeTab } from './tabActions';
 import { requestTerminalFocus } from './terminalFocus';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
@@ -27,9 +29,14 @@ function rootSpan(id: string): { root: string; end: string } | null {
 
 /**
  * Starts an ended conversation again in a new tab where this one was, and closes this one. What
- * was left unsent in its box goes along, previews and all.
+ * was left unsent in its box goes along, previews and all. `takesOver`: the person chose to,
+ * though it is open elsewhere.
  */
-export function resumeConversation(tabId: string, session: string): string | null {
+export function resumeConversation(
+  tabId: string,
+  session: string,
+  { takesOver = false }: { takesOver?: boolean } = {},
+): string | null {
   const store = useTerminalStore.getState();
   const tab = store.tabs[tabId];
   if (!tab) return null;
@@ -37,12 +44,14 @@ export function resumeConversation(tabId: string, session: string): string | nul
   const id = store.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     resume: session,
+    ...(takesOver ? { takesOver } : {}),
     after: tabId,
     ...(tab.parent ? { parent: tab.parent } : {}),
     ...(tab.mode ? { mode: tab.mode } : {}),
     ...engineOption(tabId),
   });
   restoreDraft(id, takeDraft(tabId));
+  handOnChatHost(tabId, id);
   closeTab(tabId);
   requestTerminalFocus(id, origin);
   return id;
@@ -50,9 +59,14 @@ export function resumeConversation(tabId: string, session: string): string | nul
 
 /**
  * Starts a new conversation from a copy of this one's past (`--fork-session`), as a conversation
- * of its own after this one's tree; the original goes on unchanged.
+ * of its own after this one's tree; the original goes on unchanged. The copy works with the
+ * original's sign-in, or with `engine`.
  */
-export function duplicateConversation(tabId: string, session: string): string | null {
+export function duplicateConversation(
+  tabId: string,
+  session: string,
+  engine?: ClaudeEngine,
+): string | null {
   const store = useTerminalStore.getState();
   const tab = store.tabs[tabId];
   const span = rootSpan(tabId);
@@ -64,6 +78,7 @@ export function duplicateConversation(tabId: string, session: string): string | 
     fork: true,
     after: span.end,
     ...(tab.mode ? { mode: tab.mode } : {}),
+    ...(engine ? { engine } : {}),
   });
   requestTerminalFocus(id, origin);
   return id;

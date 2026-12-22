@@ -30,12 +30,18 @@ mod load;
 mod memory;
 #[path = "chat_runner/memory_served.rs"]
 mod memory_served;
+#[path = "chat_runner/notices_served.rs"]
+mod notices_served;
 #[path = "chat_runner/one_claude_served.rs"]
 mod one_claude_served;
 #[path = "chat_runner/phone_served.rs"]
 mod phone_served;
 #[path = "chat_runner/queue.rs"]
 mod queue;
+#[path = "chat_runner/record_gone_served.rs"]
+mod record_gone_served;
+#[path = "chat_runner/records_moving_served.rs"]
+mod records_moving_served;
 #[path = "chat_runner/recovery_load.rs"]
 mod recovery_load;
 #[path = "chat_runner/recovery_served.rs"]

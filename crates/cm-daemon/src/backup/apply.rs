@@ -27,13 +27,11 @@ pub(super) struct Applied {
     pub(super) preferences: Preferences,
     /// Restored without credentials, but some may still be stored from before.
     pub(super) stale_credentials: Vec<ProxyId>,
-    /// Restored as SOCKS5 over a proxy whose node is still stored.
-    pub(super) stale_cores: Vec<ProxyId>,
 }
 
 /// Reads the configuration, plans the restore, stages it in a transaction, stores the
-/// credentials, and commits. If storing the credentials fails, the transaction is dropped
-/// unwritten; if committing fails, the credentials are put back as they were.
+/// proxies' secrets, and commits. If storing a secret fails, the transaction is dropped
+/// unwritten; if committing fails, the secrets are put back as they were.
 pub(super) fn apply(
     store: &mut Store,
     secrets: &dyn SecretStore,
@@ -50,14 +48,8 @@ pub(super) fn apply(
         Err(error) => return Ok(Err(error)),
     };
     let existing: HashSet<ProxyId> = current.proxies.iter().map(|proxy| proxy.id).collect();
-    let existing_cores: HashSet<ProxyId> = current
-        .proxies
-        .iter()
-        .filter(|proxy| !proxy.protocol.is_native())
-        .map(|proxy| proxy.id)
-        .collect();
     let staged = store.stage_restore(&plan.records)?;
-    let written = match store_secrets(secrets, &plan.secrets, &existing, &existing_cores) {
+    let written = match store_secrets(secrets, &plan.secrets, &existing) {
         Ok(written) => written,
         Err(error) => return Ok(Err(api(error))),
     };
@@ -96,14 +88,6 @@ pub(super) fn apply(
             .iter()
             .filter(|(id, secret)| {
                 !matches!(secret, LinkSecret::Socks(Some(_))) && existing.contains(id)
-            })
-            .map(|(id, _)| *id)
-            .collect(),
-        stale_cores: plan
-            .secrets
-            .iter()
-            .filter(|(id, secret)| {
-                matches!(secret, LinkSecret::Socks(_)) && existing_cores.contains(id)
             })
             .map(|(id, _)| *id)
             .collect(),
@@ -185,19 +169,54 @@ pub(super) fn settings(store: &Store) -> Result<Settings, StoreError> {
     })
 }
 
-/// A secret replaced so far, with what it replaced.
+/// A secret replaced or removed so far, with what was stored before.
 enum Replaced {
     Credentials(ProxyId, Option<ProxyCredentials>),
     Core(ProxyId, Option<Zeroizing<Vec<u8>>>),
 }
 
-/// Secrets replaced so far, in order.
+/// Secrets replaced or removed so far, in order.
 #[derive(Default)]
 struct Written {
     replaced: Vec<Replaced>,
 }
 
 impl Written {
+    /// Stores one restored proxy's credentials or node. A node still stored for a proxy that
+    /// is restored without one goes in the same step: it contradicts the restored record, and
+    /// no account could use the proxy.
+    fn replace(
+        &mut self,
+        secrets: &dyn SecretStore,
+        id: ProxyId,
+        secret: &LinkSecret,
+        is_existing: bool,
+    ) -> Result<(), SecretError> {
+        let stored_core = secrets.proxy_core(id)?;
+        match secret {
+            LinkSecret::Core(spec) => {
+                secrets.set_proxy_core(id, spec.as_json().as_bytes())?;
+                self.replaced.push(Replaced::Core(id, stored_core));
+            }
+            LinkSecret::Socks(credentials) => {
+                if stored_core.is_some() {
+                    secrets.delete_proxy_core(id)?;
+                    self.replaced.push(Replaced::Core(id, stored_core));
+                }
+                if let Some(credentials) = credentials {
+                    let previous = if is_existing {
+                        secrets.proxy_credentials(id)?
+                    } else {
+                        None
+                    };
+                    secrets.set_proxy_credentials(id, credentials)?;
+                    self.replaced.push(Replaced::Credentials(id, previous));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Puts back what was stored before, most recent first. A failure is only logged: the
     /// restore has failed already, and the original error is the one worth reporting.
     fn undo(self, secrets: &dyn SecretStore) {
@@ -217,53 +236,30 @@ impl Written {
     }
 }
 
-/// Stores the credentials or node of every restored proxy that has some. Proxies that already
-/// existed may have them stored; those are read first so they can be put back.
+/// Stores the credentials or node of every restored proxy that has some. What was stored
+/// before is read first so it can be put back.
 fn store_secrets(
     secrets: &dyn SecretStore,
     wanted: &[(ProxyId, LinkSecret)],
     existing: &HashSet<ProxyId>,
-    existing_cores: &HashSet<ProxyId>,
 ) -> Result<Written, SecretError> {
     let mut written = Written::default();
     for (id, secret) in wanted {
-        let replaced = match secret {
-            LinkSecret::Socks(None) => continue,
-            LinkSecret::Socks(Some(credentials)) => {
-                let stored = if existing.contains(id) {
-                    secrets.proxy_credentials(*id)
-                } else {
-                    Ok(None)
-                };
-                stored.and_then(|previous| {
-                    secrets
-                        .set_proxy_credentials(*id, credentials)
-                        .map(|()| Replaced::Credentials(*id, previous))
-                })
-            }
-            LinkSecret::Core(spec) => {
-                let stored = if existing_cores.contains(id) {
-                    secrets.proxy_core(*id)
-                } else {
-                    Ok(None)
-                };
-                stored.and_then(|previous| {
-                    secrets
-                        .set_proxy_core(*id, spec.as_json().as_bytes())
-                        .map(|()| Replaced::Core(*id, previous))
-                })
-            }
-        };
-        match replaced {
-            Ok(replaced) => written.replaced.push(replaced),
-            Err(error) => {
-                written.undo(secrets);
-                return Err(error);
-            }
+        if let Err(error) = written.replace(secrets, *id, secret, existing.contains(id)) {
+            written.undo(secrets);
+            return Err(error);
         }
     }
     Ok(written)
 }
+
+#[cfg(test)]
+#[path = "front_node_tests.rs"]
+mod front_node_tests;
+
+#[cfg(test)]
+#[path = "front_proxy_tests.rs"]
+mod front_proxy_tests;
 
 #[cfg(test)]
 #[path = "hidden_tests.rs"]

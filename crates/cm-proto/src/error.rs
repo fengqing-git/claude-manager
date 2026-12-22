@@ -60,10 +60,27 @@ error_codes! {
     ProxyLinkInvalid = "proxy_link_invalid",
     /// The bundled Xray-core is missing or could not start for this proxy.
     ProxyCoreFailed = "proxy_core_failed",
+    /// A proxy (`proxy`) goes through another one first, which can't be reached: `front`, or,
+    /// without a `front`, a front node pasted together with the proxy.
+    ProxyFrontUnreachable = "proxy_front_unreachable",
+    /// The proxies in front of `proxy` work (`front` is the nearest one, when it has a name),
+    /// but it does not answer through them.
+    ProxyExitUnreachable = "proxy_exit_unreachable",
+    /// The proxy (`proxy`) accepted the sign-in through its front proxies, but reaches nothing.
+    ProxyExitNoInternet = "proxy_exit_no_internet",
+    /// A proxy can't go through the chosen one first (`reason`: `loop`, `too_many`, `servers`,
+    /// `udp`), or the two don't fit into an exported account (`export_size`).
+    ProxyFrontInvalid = "proxy_front_invalid",
+    /// The account's proxy (`proxy`) works, but nothing says where it exits, so the account's
+    /// time zone is unknown and it did not start.
+    ProxyLocationUnknown = "proxy_location_unknown",
     VirtualizationUnavailable = "virtualization_unavailable",
     VmStartFailed = "vm_start_failed",
     VmCrashed = "vm_crashed",
     GuestUnreachable = "guest_unreachable",
+    /// The Linux of `account` did not take its time zone, so the account was stopped again
+    /// instead of going on with an earlier one.
+    TimezoneNotSet = "timezone_not_set",
     NotEnoughDisk = "not_enough_disk",
     InstanceNotRunning = "instance_not_running",
     ClaudeNotInstalled = "claude_not_installed",

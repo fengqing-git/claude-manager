@@ -9,7 +9,11 @@ import {
   setDraftText,
   useDraftStore,
 } from '@/features/claudeChat/draft/draftStore';
-import { resumeConversation } from './conversationActions';
+import { holdChatHost, resetChatHosts } from './chatHosts';
+import { duplicateConversation, resumeConversation } from './conversationActions';
+import { fakeClient, liveHost } from './heldTestKit';
+import { resetHostRecords } from './hostRecord';
+import { releaseLeftHosts } from './leftHosts';
 import { closeTab } from './tabActions';
 import { useTerminalStore } from './terminalStore';
 
@@ -44,6 +48,8 @@ afterEach(() => {
   disposed.length = 0;
   terminal().closeAll();
   useDraftStore.setState({ drafts: {} });
+  resetHostRecords();
+  resetChatHosts();
 });
 
 describe('an ended conversation taken up again', () => {
@@ -67,5 +73,33 @@ describe('an ended conversation taken up again', () => {
     expect(released).toEqual([]);
     closeTab(taken);
     await vi.waitFor(() => expect(released).toEqual(['blob:shot']));
+  });
+
+  it('leaves the host it ran in, and what waits there, for that tab to take up', async () => {
+    const { client } = fakeClient();
+    const ended = terminal().openTab(1, 'claude', '/work', { chat: true, resume: SESSION });
+    terminal().updateTab(ended, { phase: 'exited' });
+    const chat = { instance: 'work', session: SESSION };
+    const state = { kind: 'ended', endedBy: 'daemon_restarted' } as const;
+    holdChatHost(ended, liveHost({ id: ended }, { state, engine: 'daemon', chat }), client);
+    const ends = () => client.call.mock.calls.filter(([method]) => method === 'chatHost.end');
+    const taken = resumeConversation(ended, SESSION) ?? '';
+    await vi.waitFor(() => expect(disposed).toEqual([ended]));
+    expect(terminal().tabs[ended]).toBeUndefined();
+    expect(ends()).toEqual([]);
+    releaseLeftHosts(taken);
+    await vi.waitFor(() => expect(ends()).toEqual([['chatHost.end', { host: `host-${ended}` }]]));
+  });
+});
+
+describe('a copy of a conversation', () => {
+  it('works with another sign-in only when that was chosen for it', () => {
+    const original = terminal().openTab(1, 'claude', '/work', { chat: true, resume: SESSION });
+    const copy = duplicateConversation(original, SESSION) ?? '';
+    expect(terminal().tabs[copy]).toMatchObject({ resume: SESSION, fork: true });
+    expect(terminal().tabs[copy]?.engine).toBeUndefined();
+    const chosen = duplicateConversation(original, SESSION, 'desktop') ?? '';
+    expect(terminal().tabs[chosen]).toMatchObject({ fork: true, engine: 'desktop' });
+    expect(terminal().tabs[original]?.engine).toBeUndefined();
   });
 });

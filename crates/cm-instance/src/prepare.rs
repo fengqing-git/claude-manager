@@ -5,14 +5,15 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use cm_guest::{GuestClient, RunOpts};
 use cm_vm::{ShareKey, ShareSet};
 
 use crate::claude_code::{self, ClaudeCodeState};
 use crate::clock;
-use crate::conversation_status;
+use crate::conversation_move;
+use crate::conversation_status::{self, ConversationMount};
 use crate::environment;
 use crate::error::{InstanceError, Result, chain, excerpt};
 use crate::folder_checks;
@@ -24,7 +25,7 @@ use crate::state::{Failure, FailureKind, Provisioning};
 
 pub(crate) async fn run(
     inner: &Arc<Inner>,
-    machine: &Machine,
+    machine: &Arc<Machine>,
     client: &GuestClient,
 ) -> Result<Provisioning, Failure> {
     let guest_failure = |error: InstanceError| Failure::new(FailureKind::Guest, chain(&error));
@@ -38,12 +39,7 @@ pub(crate) async fn run(
     // Before any session and before provisioning runs apt, so that nothing there can take
     // another browser for its default.
     crate::guest_browser::wire(inner, machine, client).await;
-    if let Err(error) = apply_shares(inner, machine).await {
-        inner.warn(format!(
-            "shared folders are not fully mounted: {}",
-            chain(&error)
-        ));
-    }
+    apply_shares_or_warn(inner, machine, shares::VIEW_BOOT_LIMIT).await;
     if let Err(error) = push_clock(client).await {
         inner.warn(format!("cannot set the Linux clock: {}", chain(&error)));
     }
@@ -112,10 +108,17 @@ pub(crate) async fn run(
 ///    settings alone, so nothing here waits on a folder (a dead network volume
 ///    cannot delay or block a removal); if the helper refuses even that, the VM
 ///    is killed: a folder the user stopped sharing must not stay reachable.
-/// 2. Check every folder (each with a time limit), withdraw those that fail
-///    (gone, replaced, now refused) the same way, then add the new ones.
+/// 2. Check every folder (each with a time limit, `view_limit` for those of the
+///    conversations unless they are mounted), withdraw those that fail (gone,
+///    replaced, now refused) the same way, then add the new ones.
 /// 3. Linux binds what the helper exposes and unmounts the rest.
-pub(crate) async fn apply_shares(inner: &Arc<Inner>, machine: &Machine) -> Result<()> {
+///
+/// What the last update already said about a folder it left out is not said again.
+pub(crate) async fn apply_shares(
+    inner: &Arc<Inner>,
+    machine: &Arc<Machine>,
+    view_limit: Duration,
+) -> Result<()> {
     let _shares = inner.shares_lock.lock().await;
     let mut inputs = inner.share_inputs();
     inputs.guest_home = Some(machine.user.home.clone());
@@ -125,16 +128,21 @@ pub(crate) async fn apply_shares(inner: &Arc<Inner>, machine: &Machine) -> Resul
         .keys()
         .any(|key| key.as_str() == "sessions-projects");
     let stopped = |error: InstanceError| {
-        machine.set_conversations(conversation_status::not_applied(&inputs, &error));
+        let view = conversation_status::not_applied(&inputs, &error);
+        conversation_move::record(inner, machine, view);
         error
     };
     withdraw(inner, machine, &shares::wanted_keys(&inputs))
         .await
         .map_err(stopped)?;
 
-    let plan = shares::plan(&inputs).await;
-    for (path, reason) in &plan.skipped {
-        inner.warn(format!("{} is not shared: {reason}", path.display()));
+    let view_limit = match machine.conversations() {
+        ConversationMount::Mounted(_) => shares::VIEW_MOUNTED_LIMIT,
+        _ => view_limit,
+    };
+    let plan = shares::plan(&inputs, view_limit).await;
+    for refusal in machine.new_refusals(plan.refusals()) {
+        inner.warn(refusal);
     }
     machine.set_missing_projects(plan.missing.clone());
     withdraw(inner, machine, &plan.set.0.keys().cloned().collect())
@@ -153,7 +161,7 @@ pub(crate) async fn apply_shares(inner: &Arc<Inner>, machine: &Machine) -> Resul
         mounted.as_ref().err(),
     )
     .await;
-    machine.set_conversations(view);
+    conversation_move::record(inner, machine, view);
     added?;
     if mounted.is_err()
         && (had_host_sessions || matches!(inputs.sharing, crate::SessionSharing::HostProjects(_)))
@@ -165,6 +173,7 @@ pub(crate) async fn apply_shares(inner: &Arc<Inner>, machine: &Machine) -> Resul
         );
     }
     mounted?;
+    machine.new_share_failure(None);
     tracing::info!(
         instance = %inner.spec.id,
         folders = plan.binds.len(),
@@ -172,6 +181,22 @@ pub(crate) async fn apply_shares(inner: &Arc<Inner>, machine: &Machine) -> Resul
         "shared folders applied"
     );
     Ok(())
+}
+
+/// [`apply_shares`] where nobody waits for the outcome: says why it failed, unless the last
+/// update failed the same way.
+pub(crate) async fn apply_shares_or_warn(
+    inner: &Arc<Inner>,
+    machine: &Arc<Machine>,
+    view_limit: Duration,
+) {
+    let Err(error) = apply_shares(inner, machine, view_limit).await else {
+        return;
+    };
+    let failure = format!("shared folders are not fully mounted: {}", chain(&error));
+    if let Some(failure) = machine.new_share_failure(Some(failure)) {
+        inner.warn(failure);
+    }
 }
 
 /// Leaves the helper exposing only shares in `wanted`. When the helper refuses the

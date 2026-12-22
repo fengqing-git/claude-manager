@@ -252,6 +252,10 @@ fn requests_kept_from_another_computer() -> Vec<(&'static str, Value)> {
             "folder.add",
             json!({"path": "/Users/someone/Projects", "instances": [account]}),
         ),
+        (
+            "browser.openFile",
+            json!({"instance": account, "path": "/Users/someone/Projects/index.html"}),
+        ),
     ]
 }
 

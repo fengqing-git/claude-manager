@@ -38,13 +38,19 @@ impl Engine {
             .and_then(|()| encode(&offer, payload))
             .map_err(|_| ApiError::invalid_request("the clipboard can't be pasted"))?;
         self.touched(toplevel, now);
+        self.newest_copy.pasted_over();
         self.effects.push(Effect::Encoded(encoded));
+        self.type_paste(false);
+        Ok(())
+    }
+
+    /// `is_plain`: the text alone, without its formatting.
+    pub(super) fn type_paste(&mut self, is_plain: bool) {
         let is_ctrl_down =
             self.keys_down.contains(&KEY_LEFT_CTRL) || self.keys_down.contains(&KEY_RIGHT_CTRL);
-        for key in input::paste_keys(is_ctrl_down) {
+        for key in input::paste_keys(is_ctrl_down, is_plain) {
             self.guest(key);
         }
-        Ok(())
     }
 
     /// Something the person did in the window, such as a paste or a drop.

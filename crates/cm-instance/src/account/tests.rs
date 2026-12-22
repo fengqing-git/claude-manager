@@ -46,6 +46,31 @@ fn accepts_only_a_single_plausible_address() {
     assert_eq!(answer(&json!({"emailAddress": 7})), None);
 }
 
+/// The address is shown beside a sign-in, where one that reads like another must not pass for it.
+#[test]
+fn refuses_an_address_with_characters_nobody_sees() {
+    for hidden in [
+        '\u{200B}', '\u{200D}', '\u{200F}', '\u{202E}', '\u{2060}', '\u{2066}', '\u{FEFF}',
+    ] {
+        for address in [
+            format!("some{hidden}one@example.com"),
+            format!("someone@exam{hidden}ple.com"),
+            format!("{hidden}someone@example.com"),
+            format!("someone@example.com{hidden}"),
+        ] {
+            assert_eq!(
+                answer(&json!({"emailAddress": address})),
+                None,
+                "{address:?}"
+            );
+        }
+    }
+    for address in ["josé@example.com", "名前@例え.example.com"] {
+        let signed_in = answer(&json!({"emailAddress": address})).unwrap();
+        assert_eq!(signed_in.email, address);
+    }
+}
+
 #[test]
 fn reads_the_plan_beside_the_address() {
     let signed_in = answer(&json!({

@@ -10,24 +10,34 @@ export interface Narrow {
   isPanelDrawer: boolean;
 }
 
-export function narrowOf(page: number, width: number, mode: PanelMode): Narrow {
+/** `isPanelHidden`: the person hid the tasks, whose room is the goals' then. */
+export function narrowOf(
+  page: number,
+  width: number,
+  mode: PanelMode,
+  isPanelHidden = false,
+): Narrow {
   const { goals, middle, panel } = columnMins(mode);
   const isPanelDrawer = page < DRAWER_BELOW || (width > 0 && width < middle + panel);
   const room = width > 0 ? width : page;
   return {
     isPanelDrawer,
-    isGoalsDrawer: room < goals + middle + (isPanelDrawer ? 0 : panel),
+    isGoalsDrawer: room < goals + middle + (isPanelDrawer || isPanelHidden ? 0 : panel),
   };
 }
 
 /** Which of 對話's sides fit beside the conversation as wide as it is now. */
-export function useNarrow(box: RefObject<HTMLElement | null>, mode: PanelMode): Narrow {
-  const [narrow, setNarrow] = useState(() => narrowOf(window.innerWidth, 0, mode));
+export function useNarrow(
+  box: RefObject<HTMLElement | null>,
+  mode: PanelMode,
+  isPanelHidden: boolean,
+): Narrow {
+  const [narrow, setNarrow] = useState(() => narrowOf(window.innerWidth, 0, mode, isPanelHidden));
   useLayoutEffect(() => {
     const measure = () => {
       const width = box.current?.getBoundingClientRect().width ?? 0;
       setNarrow((last) => {
-        const next = narrowOf(window.innerWidth, width, mode);
+        const next = narrowOf(window.innerWidth, width, mode, isPanelHidden);
         return last.isGoalsDrawer === next.isGoalsDrawer &&
           last.isPanelDrawer === next.isPanelDrawer
           ? last
@@ -42,6 +52,6 @@ export function useNarrow(box: RefObject<HTMLElement | null>, mode: PanelMode): 
       window.removeEventListener('resize', measure);
       observer?.disconnect();
     };
-  }, [box, mode]);
+  }, [box, mode, isPanelHidden]);
   return narrow;
 }

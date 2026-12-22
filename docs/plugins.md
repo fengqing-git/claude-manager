@@ -122,7 +122,7 @@
 | `accounts.update` | 改區域網路存取、對話同步、編譯位置、Claude 版本、引擎、模擬的硬體與已停用的 `shareSessions`（`lanAccess`、`syncHostSessions`、`buildPlace`、`claudeVersion`、`engine`、`hardware`）；啟動選項（`claudeOptions`）裡加上或拿掉跳過詢問的選項，或這版不認得的選項 | `only_the_person` |
 | `accounts.stop`、`accounts.stopAll` | 強制關機（`force`） | `no_force` |
 | `conversations.rename`、`pin`、`link`、`arrangeProjects` | 指名帳號清單裡沒有的對話或專案資料夾 | `unknown` |
-| `prefs.update` | 改對話同步、從 Linux 複製、導覽已完成與已停用的 `shareWithMac`（`conversationSync`、`conversationSyncIntroduced`、`copyFromLinux`、`onboardingDone`）；改語音輸入的設定（`voice`）：裡面的服務位址決定已存的金鑰與使用者說的話送到哪裡 | `only_the_person` |
+| `prefs.update` | 改對話同步、從 Linux 複製、導覽已完成與已停用的 `shareWithMac`（`conversationSync`、`conversationSyncIntroduced`、`copyFromLinux`、`onboardingDone`）；改語音輸入的設定（`voice`）：裡面的服務位址決定已存的金鑰與使用者說的話送到哪裡；改通知小窗的開關（`notices`）：要不要收到插件的通知由使用者決定 | `only_the_person` |
 | `sharePages.setEnabled` | 重新打開連結 | `turns_off_only` |
 | `sharePages.setExpiry` | 延後或取消到期時間 | `sooner_only` |
 | `ports.add`、`ports.update` | 綁 `127.0.0.1` 以外的位址；1024 以下的連接埠 | `loopback_only`、`system_port` |
@@ -196,6 +196,7 @@
 | 直接操作 | 所有串流方法：`terminal.attach`、`ssh.connect`、`sshServer.terminal`、`desktop.open`、`chatHost.attach`、`logs.tail`、`team.taskTools`、`chat.watch`；以及 `ssh.enable` |
 | 在這台電腦執行程式 | `team.addAgent/updateAgent`、`team.agentOptions`（會執行呼叫者指定的程式）、`crew.updateProject`（能設定在這台電腦上執行的指令）、`crew.approve`（核准指令）、`shortcuts.install`（能把指定的資料夾放到 `PATH` 最前面）、`guard.restore`；新增以指令啟動的 MCP 伺服器（`mcp.add` 目前整個不開放） |
 | 手機遙控 | `remote.*`；事件 `remote.pairing` |
+| 通知小窗 | `deskNotice.*`；事件 `deskNotice.changed`：裡面有對話、協作與其他插件的內容，回答也只能由使用者在小窗上按 |
 | 語音輸入 | `voice.*`；事件 `voice.partial`、`voice.polishing`：語音服務的金鑰、麥克風的聲音與使用者說的話 |
 | 插件管理本身 | `plugin.*`、`store.*`：插件不能安裝、停用或修改其他插件 |
 | 事件訂閱 | `events.subscribe`：插件的事件由插件主機依能力轉送 |
@@ -241,21 +242,20 @@ Snapshot(_) "snapshot": never;
 
 App 照目前的語言選：`names` 裡那種語言的；中文沒有時用另一種字體的（簡體介面沒有 `zh-CN` 就用 `zh-TW` 的，反過來也一樣）；都沒有就用 `name`。商店第一次上架時填商店頁名稱也照這個規則。選法在 `app_store/text.rs` 的 `plugin_name`，語言的遠近和商店文字選語言的 `pick` 用同一個順序。
 
-用到名稱的地方都照 App 目前的語言：`plugin.list`（已安裝與最近移除）、`plugin.notified`、插件視窗的標題、系統通知。換了語言，daemon 再送一次 `plugin.changed`，畫面與視窗標題跟著換。套件讀不到時（例如被刪了）用 `installed.json` 記下的 `name` 與 `names`；舊版 App 寫的 `installed.json` 沒有 `names`，照樣讀得了，只是都用 `name`。
+用到名稱的地方都照 App 目前的語言：`plugin.list`（已安裝與最近移除）、`plugin.notified`、插件視窗的標題、通知小窗的卡片。換了語言，daemon 再送一次 `plugin.changed`，畫面與視窗標題跟著換。套件讀不到時（例如被刪了）用 `installed.json` 記下的 `name` 與 `names`；舊版 App 寫的 `installed.json` 沒有 `names`，照樣讀得了，只是都用 `name`。
 
 ## 通知
 
 插件用 `notify.send` 送通知（要有 `notify` 能力，上限見〈閘門〉）。標題 1–100 字、內文最多 1000 字，超過回 `invalid`。daemon 把兩者清理成純文字（`cm_model::plain_text`：去掉控制字元與改變書寫方向的字元，連續的空白併成一個，同一個字上疊的符號最多留 4 個；標題併成一行，內文保留分段），在插件的記錄寫一行，再送 `plugin.notified` 事件（`{plugin, slug, name, title, body, page?, at}`，`page` 是插件的第一個畫面，App 開哪一頁另照「開啟」的順序決定，`page` 只當後備）。這個事件標 `never`，插件收不到；背景服務在另一台電腦時，殼也不把它送進視窗。
 
-App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
+App 怎麼顯示：畫面右下角通知小窗的一張卡片（`apps/desktop/src/noticeWindow/`；樣子見 `docs/ux/screens.md`〈通知小窗〉，什麼時候出現與收走見 `docs/daemon-chat/remote.md`〈桌面的通知小窗〉）。
 
-- 主視窗在前面時，顯示在右上角，視窗按鈕那一列與提示條之下，樣子和 App 的通知一樣。最上面是插件的圖示、名稱與「插件」標記，下面才是插件寫的標題與內文，所以永遠看得出是哪個插件說的，不會像是 Claude Manager 自己說的話。
-- 同一個插件的通知疊在同一張卡裡，最新的在上、最多 3 則，再多的併成「還有 N 則」；一次最多兩張卡，其他的排隊。最後一則到達後 8 秒消失，指著或用鍵盤停在上面時不消失；F6 跳到通知區，Tab 在卡與按鈕之間移動。卡在選單、對話框與 App 自己的通知之下，不蓋住它們。
-- 按一則通知（App 裡的或 macOS 的）開那個插件的畫面，和已安裝清單的「開啟」同一頁（`mainPlacement`），開法也相同（`openPlugin.ts` 的 `useShowPluginPage`：視窗頁開它自己的視窗，設定頁到插件設定，其他的開在內容區）；主視窗的 `usePluginOpenRequests` 經 `pluginPages.ts` 的 `providePluginPageOpener` 把這個開法交給通知。插件停用、被官方停用或已移除時（`availabilityOf`）不開，通知只能關閉，不假裝可以按。
-- 視窗不在前面（關著、縮到 Dock、或在別的 App 後面）時，macOS 改送系統通知（`docs/desktop.md`〈系統通知〉），按下叫回視窗並開那個插件的畫面。送不出去時（Windows、不是安裝好的 App、通知被關掉），介面先留著，視窗回到前面時再顯示。
-- 介面顯示前再清理一次（`plainText.ts`，規則同 daemon），只當純文字顯示，內文段落間的空行併成一般換行，太長的標題與內文以行數截斷；動畫在「減少動態效果」時只淡入淡出，不滑動。
-- App 沒在執行時送的通知只留在插件的記錄裡。
-- 卡片上的插件名稱跟著已安裝清單，換了語言也跟著換（〈名稱〉）。登出或換成另一個會員登入時，畫面上與等著顯示的插件通知都丟掉（〈登出時〉）。
+- 卡片最上面是插件的圖示、名稱與「插件」標記，下面才是插件寫的標題與內文，所以永遠看得出是哪個插件說的，不會像是 Claude Manager 自己說的話；朗讀時也先說它是插件。
+- 一則一張卡片，8 秒後自己離開（指標在上面、鍵盤在小窗裡時不計時）。「設定 › 通知」可以關掉插件這一類，也可以關掉內容：卡片就只寫是哪個插件。
+- 按［打開］叫回主視窗，開那個插件的畫面，和已安裝清單的「開啟」同一頁、開法也相同（`features/deskNotices/PluginPlace.tsx`，用 `openPlugin.ts` 的 `mainPlacement` 與 `useShowPluginPage`：視窗頁開它自己的視窗，設定頁到插件設定，其他的開在內容區）。插件停用、被官方停用、已移除，或沒有能這樣開的畫面時，改到「設定 › 插件」。
+- 介面顯示前再清理一次（`src/lib/plainText.ts`，規則同 daemon），只當純文字顯示，內文段落間的空行併成一般換行。
+- 主視窗關著、只剩選單列圖示時照樣出現。App 沒在執行時送的，10 分鐘內開啟 App 仍會出現，再久就只留在插件的記錄裡。
+- 登出或換成另一個會員登入時，daemon 收掉所有插件的卡片，畫面跟著收（〈登出時〉）。
 
 ## 浮動視窗
 
@@ -326,7 +326,7 @@ App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
 
 插件只在有人登入 Claude Manager 時執行（`plugins/install/members.rs`；殼的部分在 `apps/desktop/src-tauri/src/plugin_ui/`）：
 
-- 登出、伺服器結束這次登入（例如在別處撤銷），或換成另一個會員登入時，所有插件停下、插件的視窗關掉、畫面上與等著顯示的插件通知丟掉，插件開的對話一起結束。開關、資料、綁定的帳號與挑好的資料夾都不動。
+- 登出、伺服器結束這次登入（例如在別處撤銷），或換成另一個會員登入時，所有插件停下、插件的視窗關掉、通知小窗裡插件的卡片全部收掉，插件開的對話一起結束。開關、資料、綁定的帳號與挑好的資料夾都不動。
 - 再登入時插件照開關恢復，它開的對話不恢復，由插件自己重開。
 - 再登入時照原本的開關啟動，不用動手；原本關著的仍然關著。正在試用的新版本重新開始看第一分鐘。
 - 連不上伺服器不算登出，插件照常執行。
@@ -391,8 +391,9 @@ App 怎麼顯示（`apps/desktop/src/features/pluginNotices/`）：
 | App 本身與插件（包括授權會話） | `update.*`、`plugin.*` | `update.status` |
 | 整批資料 | `backup.*`、`account.archive.*` | |
 | 還有誰進得來 | `remote.*` | `remote.status`、`remote.activity` |
+| 這台電腦前的人收到哪些通知（通知小窗） | `deskNotice.*`；`prefs.update` 帶著 `notices` 時，整個請求都不做 | 不帶 `notices` 的 `prefs.update` |
 | 整台電腦 | `system.shutdown`、`system.reset`、`instance.stopAll`、`instance.delete` | |
-| 這台電腦上的路徑 | `folder.add`、`crew.giveFolder` | |
+| 這台電腦上的路徑 | `browser.openFile`、`folder.add`、`crew.giveFolder` | |
 | 結束之後還留著的入口或痕跡 | `ssh.enable`、`sshServer.installKey`、`sshServer.scanConfig`、`sshServer.import`、`shortcuts.install`、`shortcuts.uninstall`、`port.add`、`port.update` | |
 | 能把這裡存的金鑰或密碼送到對方指定的地方 | `voice.setKey`、`voice.models`、`proxy.update`、`sshServer.update`、`sshServer.test` | |
 | 同上，但只有一部分參數會 | `prefs.update` 帶著 `voice`（語音服務的位址、經過哪個代理，與其他語音設定）時，整個請求都不做 | 不帶 `voice` 的 `prefs.update` |

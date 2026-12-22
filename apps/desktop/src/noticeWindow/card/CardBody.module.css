@@ -1,0 +1,106 @@
+.said,
+.asked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.said {
+  gap: 5px;
+}
+
+.asked {
+  gap: 10px;
+  /* The next question takes this one's place. */
+  animation: var(--motion-fade-in);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  color: var(--color-text);
+  font-size: var(--text-callout);
+  font-weight: var(--weight-semibold);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+.titleRow .title {
+  flex: 1;
+  min-width: 0;
+}
+
+.text {
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+
+.text[data-strong] {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-warn);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+
+.steps {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-top: 1px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  color: var(--color-text-tertiary);
+}
+
+.count {
+  padding: 0 7px;
+  font-size: var(--text-caption);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.step + .count {
+  padding-inline-start: 1px;
+}
+
+.count:has(+ .step) {
+  padding-inline-end: 1px;
+}
+
+:global(:root[data-inside]) .step:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}

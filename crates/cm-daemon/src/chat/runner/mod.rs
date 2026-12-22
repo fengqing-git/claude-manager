@@ -75,7 +75,7 @@ pub(crate) struct Runner {
     pub(crate) is_bridge_told: bool,
     pub(crate) is_account_told: bool,
     pub(crate) is_hello: bool,
-    /// What the terminal showed as the daemon's own `claude` ended before its `hello`.
+    /// What the terminal showed as its `claude` ended before its `hello`.
     pub(crate) last_words: Option<String>,
     /// The daemon's own `claude` getting going with nobody at its terminal.
     pub(crate) lead_start: Option<lead_start::LeadStart>,

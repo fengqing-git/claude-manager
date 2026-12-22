@@ -153,11 +153,18 @@ impl Crew {
         checked_paths(&post, &paths)?;
         let thread = self.thread_for(&context, &author, &post).await?;
         let recent = self.recent_posts(&context, &author, now).await?;
+        let question = match &thread {
+            Some(thread) if post.kind == CrewPostKind::Answer => {
+                self.last_question(&thread.id).await?
+            }
+            _ => None,
+        };
         let said = limits::Said {
             author: &author,
             kind: post.kind,
             text: &text,
             thread: post.thread.as_deref(),
+            question,
         };
         if let Some(earlier) = limits::duplicate(&recent, &said, now) {
             return self.repeated(earlier).await.map(Some);
@@ -293,6 +300,15 @@ impl Crew {
             })
             .await?;
         Ok(recent)
+    }
+
+    async fn last_question(&self, thread: &str) -> Result<Option<i64>, ApiError> {
+        let thread = thread.to_owned();
+        let posts = self
+            .store
+            .call(move |store| store.crew_thread_posts(&thread))
+            .await?;
+        Ok(limits::last_question(&posts))
     }
 
     /// A post said again: nothing is sent, the thread is shown as it is.

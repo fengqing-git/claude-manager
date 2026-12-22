@@ -13,7 +13,7 @@
 | `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、背景服務沒有回應時的出路（`recovery`） |
 | `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`） |
 | `update/` | 安裝背景服務已下載並驗證的 App 更新（`update_install`）：macOS 解壓、檢查並由分離的 helper（`swap.sh`）替換 App（`macos`），Windows 靜默執行安裝程式（`windows`）；macOS 另有 App 在磁碟上的位置（`location`，被 App Translocation 搬去執行時查出原位置：`translocation`）與「移到應用程式資料夾」（`relocate`），見 `docs/release.md` |
-| `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、拖進視窗的圖片（`dropped`）、背景服務沒有回應時的出路（`recovery`）、插件的通知（`plugin_notice`） |
+| `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、拖進視窗的圖片（`dropped`）、背景服務沒有回應時的出路（`recovery`） |
 | `diagnostics/` | 背景服務沒有回應時，殼自己收集的診斷資訊：版本、位置、占用資料夾的程序與記錄檔的結尾（`tail`），一律先遮蔽，見「背景服務沒有回應」 |
 | `editor/` | 用這台電腦的編輯器開啟對話裡的檔案路徑（`open_in_editor`）：請求檢查（`mod`）、共用資料夾內的實際位置（`target`）、`vscode://` 連結（`vscode`）、選擇開啟方式（`launch`）、平台的偵測與啟動（`macos`、`windows`），見「開啟對話裡的檔案」 |
 | `lifecycle.rs` | 第一次繪製後才顯示視窗、結束 App、Dock 與系統事件 |
@@ -25,10 +25,12 @@
 | `browser_chrome.rs` | 讓 webview 不像瀏覽器：Windows 關掉 WebView2 的瀏覽器按鍵，右鍵選單只留剪下／拷貝／貼上／全選 |
 | `tray/` | 選單列圖示（menu bar extra；Windows 是通知區域圖示）與它顯示的帳號模型（`model`）；有人經由插件操作這裡的 Claude Manager 時的樣子與那兩列（`session`） |
 | `operated.rs` | 現在有沒有別人經由插件操作這台電腦上的 Claude Manager（[plugins.md](plugins.md)〈授權會話〉）：連上背景服務時、以及每收到一份 `snapshot` 時問一次 `plugin.grants`（`snapshot` 裡沒有授權會話，而背景服務來不及送的事件會用它代替），其餘跟著 `plugin.grantsChanged`；還連著卻問不到時隔 0.5～8 秒再問，最多再問 5 次，仍問不到記一則警告。給選單列圖示、插件視窗與桌面版視窗用；桌面版小程式裡也跑一份 |
-| `native.rs` | 讓選單語言、選單列圖示與系統通知跟著背景服務的事件更新 |
-| `system_notice/` | 背景服務的幾種 `notice` 與插件的通知變成 macOS 的系統通知：哪些要通知（`mod`）、各語言的文字（`text`）、插件的通知（`plugin`）、User Notifications framework（`macos`），見「系統通知」 |
+| `page_sight.rs` | Windows：告訴每個視窗的網頁，視窗還在不在畫面上，見〈視窗與生命週期〉 |
+| `native.rs` | 讓選單語言與選單列圖示跟著背景服務的事件更新 |
+| `notice_window/` | 通知小窗：畫面右下角的一疊卡片（頁面 `notice.html`）。在哪個螢幕、哪個位置（`place`）、什麼時候在畫面上（`stage`）與頁面什麼時候建、什麼時候關（`life`）、通知的先後（`list`）、頁面能替卡片叫哪些方法（`gate`）、指標在不在卡片上（`pointer`）、鍵盤（`keyboard`）、兩個平台的視窗（`mac`、`windows`），全部湊起來的狀態在 `desk`；按「打開」去哪裡在 `opening`，見「通知小窗」 |
+| `system_notice/` | macOS：舊版留在通知中心的通知被按下時，叫回主視窗並走到那裡；殼自己不再送系統通知，也不再要通知權限，見「通知小窗」 |
 | `linked_window/` | 外接視窗：參數（`args`）、主程式這一側啟動與結束它們（`parent`）、視窗自己的程式（`child`）、它的頁面能用的指令（`commands`）與另外的把關（`trust`、`text`），見〈外接視窗〉 |
-| `on_top/` | 浮在所有視窗之上、出現時不搶焦點的小視窗，語音輸入的膠囊與插件的浮動視窗共用：顯示（`mac`、`windows`）、在哪個螢幕（`geometry`），以及 macOS 上建立視窗時不讓 App 跑到前面（`quiet`） |
+| `on_top/` | 浮在所有視窗之上、出現時不搶焦點的小視窗，語音輸入的膠囊、插件的浮動視窗與通知小窗共用：顯示（`mac`、`windows`）、在哪個螢幕（`geometry`）、語言與外觀（`look`），以及 macOS 上建立視窗時不讓 App 跑到前面（`quiet`） |
 | `leaving.rs` | 只為小視窗打開的 App，用完自己結束（見〈背景服務打開 App〉） |
 | `selftest.rs` | 自我測試的開關與參數（見「自我測試」） |
 | `voice/` | 語音輸入的 App 端（`docs/voice-input.md`）：全域快捷鍵（`hotkey`：判斷規則 `interpreter`、鍵名 `keys`、Mac 的 event tap、Windows 的 `WH_KEYBOARD_LL`）、錄音（`capture`：cpal，轉成 16 kHz 單聲道 PCM16 的 `convert` 與 `resample`）、一段錄音的流程（`session`）、填入（`insert`：自己的輸入框，或貼到其他 App）、膠囊視窗（`overlay`）、權限（`permissions`）、提示音（`sounds`）、對背景服務的呼叫（`daemon`，只有這裡）與指令（`commands`）。只在主 App 啟動；桌面版小程式、自我測試與被拒絕的啟動都不啟動 |
@@ -117,8 +119,8 @@
 | `app_move_to_applications` | — | 只在失敗時回傳 | macOS：把 App 複製到「應用程式」資料夾（去掉隔離標記）、檢查後，和 `update_install` 一樣停止所有帳號與背景服務、交給 helper、結束 App，從新位置重新開啟；原本的那份在新版啟動後刪除（所在位置能寫入時）。那裡已有相同或更新的版本時不覆蓋，結束後改開那一份。被拒絕的啟動依 `settle` 處理（見〈只從「應用程式」資料夾啟動〉）。介面要先問過使用者；失敗回 `app_move_failed`。見 `docs/release.md` |
 | `window_show` | — | — | 把視窗叫到前面（例如結束對話框需要回答時） |
 | `attention_badge` | `count`（`null` 或 0 拿掉） | — | 協作「需要你」的任務數：Dock 圖示的數字（最多 9999）；App 不在 Dock 時改由選單列圖示表示（見「選單與選單列圖示」） |
-| `attention_request` | `failed`（`{task, headline}` 或 `null`） | 只在失敗時回傳 | 讓 Dock 圖示跳一次；App 不在 Dock 而 `failed` 有值時改送系統通知（見「系統通知」）。`task` 是 1–64 個英數字、`-`、`_`，`headline` 不得空白、最多 4096 位元組，否則 `invalid_request` |
-| `plugin_notice` | `notice`（`{plugin, name, title, body, page?}`） | `true` 或 `false` | 視窗不在前面時，把插件的通知（`plugin.notified`）送成系統通知（見「系統通知」），回答它有沒有進到通知中心：Windows、不是安裝好的 App、通知被關掉、20 秒內沒有答覆，或視窗其實在前面，都回 `false`，介面就自己留著，等視窗回到前面再顯示。`plugin` 是 1–64 個英數字或 `-`，`page` 照 manifest 的畫面 id；名稱與標題不得空白，名稱最多 40 字、標題最多 100 字、內文最多 1000 字，否則 `invalid_request` |
+| `attention_request` | — | — | 讓 Dock 圖示跳一次（App 在 Dock 時）。只用在通知小窗管不到的事：要不要讓別人操作這台電腦 |
+| `notice_open_take` | — | `place` 或 `null` | 通知小窗或舊的系統通知要主視窗打開的地方（見「通知小窗」），拿走就沒有了 |
 | `folder_pick` | — | 路徑或 `null` | 選擇要共用的資料夾 |
 | `backup_pick` | — | 路徑或 `null` | 選擇要還原的 `.cmbackup` |
 | `backup_destination` | `suggestedName` | `{path, replaces}` 或 `null` | 儲存位置；`replaces` 表示存檔面板已經問過要不要取代 |
@@ -231,6 +233,8 @@
     - ~~前端和舊方式仍然不同的地方，逐條寫在 `viewer/knownDifferences.ts`，`parity.test.ts` 以同一份情境比對兩種方式~~：0.1.56 隨舊方式刪除。
   - **分岔的代用名**（`daemonLink.ts`）：分岔的 `chat.start` 立刻回 daemon 產生的代用名；分頁在 link 上記著它（`standIn`），收到 `followed` 才換成自己的 session。代用名絕不存成之後要續接的 session（`ownSession.ts`）；在改名途中送出、被回 `invalid_request`（`reason: otherChat`）的指令，以同一個 key 對新的 session 重送一次。
   - **daemon 重新啟動之後**：host 的 `engine` 與 `chat` 存在它的 `record.json`，重新啟動後照樣讀回，所以分頁照原路放回（新方式的分頁讀 v2 紀錄、顯示已中斷與［繼續］）；［繼續］開新的 host（0.1.56 以前依開關重新決定），daemon 會從舊 host 的 `conversation.json` 接回佇列。
+  - **還沒開起來的 `claude`**（`terminal/claudeComing.ts`）：帳號自己的對話還在搬進來時，要接續的 `claude` 等搬完才開；檢視還沒掛上時最多等 20 秒（`docs/conversation-sync.md`〈搬完了沒有〉）。這段時間分頁一直蓋著、寫「正在連線…」，不露出空白的終端機。
+  - **找不到紀錄的對話**（`claudeChat/recovery/`、`terminal/leftHosts.ts`）：沒說過話的分頁沒有紀錄可接。［繼續］時 `chat.start` 帶它上次那個 host 裡的 session，daemon 照那裡的 `conversation.json` 以最初的資料夾、模式、模型與佇列重開，不問使用者；所以 `claude` 已結束的 host 留到對話接上、或分頁關掉才刪（只剩 bridge 還沒結束的也算）。說過話的，只有 Claude Code 自己說找不到這一段時才算（daemon 把 host 的終端機標成 `failed`，見 `docs/protocol.md`［繼續］）：分頁寫「找不到這段對話的紀錄」，給［再試一次］與［開新對話］，從不自己開新的。［開新對話］用同一個資料夾與設定，草稿與排隊的話放進新分頁的輸入框、不送出；排隊的話有圖片、或這個視窗沒有全文時，舊分頁帶著它們留下。
   - **worktree**（2026-11-30）：`chat.start` 的 `worktreeStart {name?, base?, setsBase?, isExisting?}` 說得出沒有名稱（CLI 自己取）、自選起點與已有的 worktree（`daemonStart.ts` 的 `worktreeStartOf`）。以前合約只有名稱，這兩種開法走第 1 階段。
 
 ### 實測
@@ -251,7 +255,7 @@
 
 Linux 裡的 Claude Code 要求登入時（`login.requested`），背景服務把登入網址交給同帳號的 Chrome（`browser.open`，見 `docs/protocol.md`「登入（同帳號瀏覽器）」與 `docs/browser.md`）。殼不拷貝連結，也不開任何登入用的視窗。
 
-- 介面（`app/useLoginLinkToasts.ts`）依 `login.requested` 與 snapshot 的 `logins` 顯示提示：請使用者在帳號的 Chrome 登入，登入完成後 Claude Code 自己接著進行；提示附［在 Chrome 重新開啟］，以同一個網址再呼叫一次 `browser.open`。Chrome 還沒準備好時改用驗證碼，提示附［拷貝登入連結］；畫面與文字見 `docs/ux/screens.md`「登入 Claude」。
+- 介面（`app/useLoginLinkToasts.ts`）依 `login.requested` 與 snapshot 的 `logins` 顯示提示：請使用者在帳號的 Chrome 登入，登入完成後 Claude Code 自己接著進行；提示附［在 Chrome 重新開啟］，以同一個網址再呼叫一次 `browser.open`。帳號還沒有 Chrome 時（要求帶 `browser`），提示說正在準備、或為什麼裝不起來並附［再試一次］；畫面與文字見 `docs/ux/screens.md`「登入 Claude」。
 - 記錄不包含連結。
 
 ## 視窗與生命週期
@@ -268,13 +272,14 @@ Linux 裡的 Claude Code 要求登入時（`login.requested`），背景服務�
 - **在背景執行時隱藏 Dock 圖示**（設定 › 一般，偏好 `hideIconInBackground`，預設關閉；擁有者 2026-11-26 決定，`dock/`）：只在 macOS。開啟後，主視窗關著時 App 改成 accessory app：Dock 與 ⌘Tab 都沒有 Claude Manager，選單列交回前一個 App，只留選單列圖示。主視窗開著（包括縮到 Dock、⌘H 隱藏 App）時照常是一般 App，⌘Tab、選單與編輯快捷鍵都在。
   - 何時離開 Dock：使用者關上主視窗時（關閉按鈕或 ⇧⌘W）。看的是「關上了、之後沒再顯示」，⌘H 讓視窗不在畫面上不算；反過來，視窗只要在畫面上就算開著。圖示回來（含啟動）後 1 秒內、以及全螢幕視窗關上（離開全螢幕有動畫）後 1 秒內都不離開：狀態裡記著「這之前不離開」的時刻，任何一次重新判斷都照它，到時再看一次；macOS 在短時間內進出 Dock 可能留下兩個圖示。App 剛啟動、視窗還沒顯示過時不離開。
   - 登入時開啟（擁有者 2026-11-26 決定）：登入項目以 `--login-item` 啟動的那一次，App 先以 accessory app 開始（不在 Dock），到頁面第一次繪製（或 5 秒沒繪製的備援）時才決定（`lifecycle::settle`、`policy::starts_in_background`）：這個偏好開著、而且選單列圖示在，就留在背景，沒有視窗也沒有 Dock 圖示，只有選單列圖示；否則照舊顯示視窗（偏好關著、背景服務還沒回報偏好、選單列圖示不在或建立失敗），這時才進 Dock。從 Finder、Spotlight、Dock 開啟一律照舊。在決定之前按選單列圖示要叫回視窗的，等第一次繪製再帶到前面，不會先出現空白視窗。App 已在執行時登入項目又啟動一次（single-instance 交給它）也不叫回視窗。
-  - 叫回視窗的每一種方式（選單列圖示的「開啟 Claude Manager」與帳號列、再次開啟 App：Finder、Spotlight，以及被留在 Dock 的桌面版小程式不帶帳號開啟時對主 App 執行 `open`，都送 reopen；single-instance；結束對話框需要回答；按系統通知）都在主執行緒先換回一般 App，再顯示視窗、取得焦點。進出 Dock 之後的前景與選單列交給 macOS：實測關上時前景交回前一個 App，叫回時 App 在前景並擁有選單列，所以不另外讓出或再取得前景。
+  - 叫回視窗的每一種方式（選單列圖示的「開啟 Claude Manager」與帳號列、再次開啟 App：Finder、Spotlight，以及被留在 Dock 的桌面版小程式不帶帳號開啟時對主 App 執行 `open`，都送 reopen；single-instance；結束對話框需要回答；通知小窗的「打開」與舊版留在通知中心的通知）都在主執行緒先換回一般 App，再顯示視窗、取得焦點。進出 Dock 之後的前景與選單列交給 macOS：實測關上時前景交回前一個 App，叫回時 App 在前景並擁有選單列，所以不另外讓出或再取得前景。
   - 不會找不到 App：選單列圖示不在（偏好關閉、建立失敗）時一律留在 Dock。背景服務套用偏好時把兩者綁在一起（`prefs.update`，設定與 `cm config` 都一樣）：打開這個偏好會一併打開「選單列圖示」，關掉「選單列圖示」會一併關掉這個偏好，同一次兩個都要時以關掉為準；設定的說明寫明這一點。沒有小程式時在這個程序裡的桌面版視窗開著（包括不取得焦點地出現）時也留在 Dock。「結束 App 時」不影響：關閉視窗從不結束 App，結束時圖示本來就跟著消失。關於視窗不算：主視窗關上時它照樣留在畫面上，只是 Dock 沒有圖示。自我測試一律不動它（整段都是 accessory app）。
-  - Dock 圖示做不到的事交給選單列圖示：協作「需要你」的任務數（原本的 Dock 數字）改成選單列圖示上的小點與一列「協作：N 個任務等你」（按了開「協作」）；需要你（原本讓 Dock 跳一下）改成系統通知，見「系統通知」。
+  - Dock 圖示做不到的事交給選單列圖示：協作「需要你」的任務數（原本的 Dock 數字）改成選單列圖示上的小點與一列「協作：N 個任務等你」（按了開「協作」）；需要你的事本來就由通知小窗說，見「通知小窗」。
   - Windows 沒有這個開關：關閉視窗本來就是隱藏，工作列按鈕隨視窗消失，只留通知區域圖示；桌面版視窗有自己的工作列群組，不受影響。`cm config set hide-dock-icon` 在 Windows 上說明只在 Mac 有作用並拒絕。
 - **背景服務打開 App**：見下方〈背景服務打開 App〉。
 - **一個資料夾一個 App**：single-instance 只認識別碼，不認資料夾，所以有自己 `CM_HOME` 的執行（只有 App bundle 以外的程式會接受）不註冊它：這樣的執行不會把自己交給已在執行的安裝版，安裝版之後開啟時也不會交給它。
 - **背景節流**：`backgroundThrottling: disabled`，視窗隱藏時頁面不會被暫停；終端機輸出另外避開了 WebKit 對隱藏視窗的計時器節流（見「流量控制」）。
+- **網頁怎麼知道沒人看得到它**（`lib/pageVisibility.ts`；沒人看得到時無限動畫與計時會停，見 `docs/ux/visual-style.md`〈動態〉）：macOS 的網頁自己會變成 hidden。Windows 的不會：WebView2 是視窗裡的子視窗，外面的視窗縮小或藏起來時它收不到通知。微軟的建議是這時把 WebView 也設成不可見；wry 與 Tauri 都這樣做過又收回，Tauri 是因為視窗出現時會先閃一下白色。所以殼只告訴網頁（`page_sight.rs`）：每個視窗顯示、隱藏、縮小或還原時，以及網頁載入完時，寫入 `window.__cmWindowShown` 並發出 `cm-window-shown`；網頁把 `false` 當作看不到。只是失去焦點、放在旁邊的螢幕上或被別的視窗蓋住，都算看得到；在另一個虛擬桌面上的也算，因為 Windows 不會為此通知視窗。
 - **視窗位置**：記住大小、位置與是否放大。有 `CM_HOME` 時存在 `<CM_HOME>/window-state.json`，否則存在 App 的支援資料夾。
 - **結束**：
   - ⌘Q（`結束 Claude Manager`）與選單列圖示的「結束」送出 `cm://quit {stopAll: false}`；⌥⌘Q（`全部停止並結束`）送出 `{stopAll: true}`。結束對話框依偏好決定：直接結束、詢問，或停止全部後結束。
@@ -338,28 +343,44 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 
 - 每個帳號一列，例如「Work — 執行中」，按下開啟該帳號的工作區。狀態只用文字表示：macOS 27 的選單列選單不顯示項目圖片。
 - App 不在 Dock 時（「在背景執行時隱藏 Dock 圖示」），協作有任務需要你就在帳號下方多一列「協作：N 個任務等你」（按下開「協作」），圖示加上小點；數字就是介面給 Dock 的那個（`attention_badge`）。圖示在 Dock 時照舊由 Dock 的數字表示。
-- 開啟 Claude Manager、全部停止（有帳號在執行時才能按）、結束 Claude Manager。
+- 開啟 Claude Manager、勿擾、全部停止（有帳號在執行時才能按）、結束 Claude Manager。
+- 「勿擾」（`tray/quiet.rs`）：1 小時，或到早上 8 點（下一個早上 8 點：平常是明天，過了半夜選就是當天）。勿擾時這一列寫明到幾點，並多一個「結束勿擾」。設定 › 通知關掉通知、沒有連線、或背景服務在另一台電腦時沒有這一列。時間由背景服務管（`deskNotice.setQuiet`），選單只看偏好裡的 `notices.quietUntil`；過了半夜時把「明天」拿掉，每分鐘看一次，只在寫著「明天」時才看。
 - 未連線時顯示「正在連線到背景服務⋯」。滑鼠停在圖示上顯示執行中的帳號數。
 - 別人正在操作這裡的 Claude Manager 時（`tray/session.rs`，`operated.rs`）：圖示換成橘底白圖的那一張（不是 template，選單列不會把它染成單色），選單最上面是不能按的「正在接受「Mia Chen」的遠端服務」與「斷開」，提示也寫同一句；對方暫時斷線時寫「「Mia Chen」暫時斷線，授權仍然有效」。「斷開」直接叫 `plugin.grantEnd`，不再確認；叫不到時把主視窗帶到前面。偏好關掉選單列圖示的人，這段時間也看得到它，結束後收起來：主視窗藏著時，這是唯一看得見、斷得開的地方。名字在引號裡，自帶的引號去掉（`cm_model::plain_text::quotable_line`），最多 40 字，裡面的 `&` 寫成 `&&`（選單把單一個 `&` 當按鍵標記）。
 
-## 系統通知
+## 通知小窗
 
-視窗關著也該讓人知道的事，殼直接變成 macOS 的系統通知（`system_notice/`）。目前有這幾種：
+需要你、做完了、出錯了、額度與這台電腦的狀況，以及插件的通知，都出現在畫面右下角一疊小卡片（`notice_window/`，頁面 `notice.html`；樣子見 `docs/ux/screens.md`〈通知小窗〉，資料與方法見 `docs/daemon-chat/remote.md`〈桌面的通知小窗〉）。主視窗關著、只剩選單列圖示時也照樣出現，App 結束時一起收走。不再用 macOS 的通知中心與 Windows 的系統通知，殼也不再要通知權限。哪些事值得一張卡片、什麼時候收走，由背景服務決定（`deskNotice.*`）；殼連上時問一次 `deskNotice.list`，之後跟著 `deskNotice.changed`，用 `epoch` 與 `revision` 分先後，整份交給頁面。這個事件不進主視窗的頁面；背景服務在另一台電腦時沒有小窗，那裡的通知由那台電腦的 App 顯示。
 
-- `notice` `open_files_low`：整台 Mac 開啟的檔案到了上限的 85 %，這台電腦上的 agent 暫停啟動新的執行（`docs/delegation.md`〈這台 Mac 開啟的檔案〉）。
-- `notice` `crew_ask_due`：駕駛員有期限的問題快到期限、或過了還沒答（`docs/crew.md`〈問使用者〉）。標題說快到或已過，內文是目標標題（最多 40 字）與問題（最多 120 字），去掉控制字元；id 是 `needs-you-due-<問題 id>`，同一題後一段取代前一段。按下開「協作」。
-- 插件的通知（`plugin.notified`），視窗不在前面時：介面呼叫 `plugin_notice`（視窗在前面時介面自己顯示，見 `docs/plugins.md`〈通知〉）。標題前寫明是哪個插件，例如「插件「天氣小幫手」：下午有雷陣雨」（簡中用“”，日文是「プラグイン「…」：…」，英文是 `Plugin “…”: …`），內文是插件寫的內容；名稱、標題與內文再清理一次成純文字（`cm_model::plain_text`），照背景服務的上限裁切。id 是 `plugin/<插件 id>/<畫面 id>/<序號>`，每則一個，不互相取代。按下叫回主視窗，並以 `cm://plugin-notice` 事件（`{plugin, page?}`）告訴介面開那個插件的畫面。Windows 沒有系統通知，介面留到視窗回到前面再顯示。
-- `notice` `crew_terminal_waits`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西（它自己的選單、權限、計畫）卡住 10 分鐘、再到 1 小時還沒解開（`docs/crew.md`〈終端機卡住〉）。標題說等了 10 分鐘或 1 小時，內文是成員、任務標題與卡在什麼（選單附上選單標題；各最多 40 字，去掉控制字元）；id 是 `needs-you-terminal-<問題 id>`，同一題 1 小時的取代 10 分鐘的。按下開「協作」。
-- 協作任務需要你、而 App 不在 Dock（沒有圖示可以跳）時：介面照舊呼叫 `attention_request`，帶任務 id 與它自己的提醒文字（例如「前端在「忘記密碼流程」等你回答」，已是介面語言）；殼在圖示在 Dock 時讓它跳一次，不在時改送通知，所以同一件事只會有其中一種。標題是那句提醒（去掉控制字元、最多 120 字），內文是「按一下前往「協作」查看原因。」；id 是 `needs-you-<任務 id>`，每個任務一則。按下開「協作」。
+**在哪裡、什麼時候出現**：
 
-open_files_low 的細節：
+- 主視窗現在所在的螢幕，工作區的右下角（讓開 Dock 與工作列），邊距 16。主視窗關著或縮小時用它最後在的螢幕，那個螢幕拔掉了用主螢幕；主視窗換螢幕，它也跟著換。插件的浮動視窗在右下角時，小窗讓到它上面或左邊。
+- 視窗的大小固定：寬 404，高是工作區高度的 60 % 再加 44（陰影與邊距），右下角貼齊。卡片收合、展開、進出都在頁面裡動，視窗不改大小，所以整疊的底邊與右邊不會動、也不會閃；換螢幕或工作區變了才移動。
+- 出現、更新、換位置都不啟動 App、不拿鍵盤。這時收起來：主視窗正在問要不要讓別人操作這台電腦（小窗在所有視窗之上，會蓋住那個問題）；螢幕鎖著、睡著，或前面是別人的使用者工作階段；Windows 上有別人的全螢幕程式、投影片或遊戲（`SHQueryUserNotificationState`，自己的全螢幕視窗不算）；與背景服務斷線超過 15 秒。這些時候新的通知照樣留著，回來時再出現。
+- 鏡像到投影機、在會議裡分享螢幕時照樣出現（Windows 上正在放全螢幕投影片時除外），看得到螢幕的人也看得到卡片的內容：先開「勿擾」，或在「設定 › 通知」關掉「在通知裡顯示內容」（見 `docs/security.md`〈已接受的殘留風險〉）。
+- 有通知才建立視窗與頁面；沒有卡片時藏起來，空著 60 秒後關掉頁面，不佔記憶體。頁面沒有在 10 秒內畫出東西、頁面的程序結束，或視窗自己不見，都在 30 秒後再試。
 
-- 文字跟著介面語言（繁中、簡中、日文、英文）：標題說檔案快用完，內文依序是使用率與數字、開最多檔案的程式（最多 3 個，只有名稱）、暫停到降回幾 % 以下會自動繼續、建議先停掉幾個任務。背景服務沒送或格式不對的參數整句省略，不顯示錯的數字；程式名稱去掉控制字元、最多 40 字。
-- 通知的 id 固定（`open-files-low`），同一種通知新的取代舊的。背景服務每段高峰只送一次，殼不再另外去重。
-- 第一次要通知時才向使用者要通知權限，不在啟動時要；拒絕後只記一行記錄。App 在前景時也顯示（橫幅、通知中心、聲音），因為視窗可能停在別的頁面。
-- 按通知（包括之前啟動時送出、還留在通知中心的）會叫回主視窗，協作的開在「協作」：macOS 只讓 App 變成前景，視窗關著時（可能連 Dock 圖示都沒有）什麼也看不到。所以 delegate 在啟動時就設好，不等第一則通知。按通知而啟動 App 時，頁面第一次繪製前不叫回（第一次繪製本來就會顯示視窗，頁面也還聽不到要去哪裡）。
-- 只有安裝好的 App 會送（App bundle 裡、有 bundle identifier）；自我測試、從建置資料夾執行的程式與 Windows 都不送：框架在 App bundle 以外會讓程式結束。
-- 視窗裡沒有另外的提示條。
+**讓點擊穿過去**：卡片以外的地方都透明。頁面每次改變都回報每張卡片的位置（`notice_window_layout`，CSS 像素，從頁面左上角算，最多 200 個）。
+
+- macOS：視窗不收滑鼠（`setIgnoresMouseEvents`），指標在卡片上時才收；離開後多看一次再放開，按著按鈕時不放。殼看著指標：離卡片近時每 33 ms 看一次，遠的時候最長每 250 ms 看一次。
+- Windows：視窗的形狀（`SetWindowRgn`）就是卡片加上 28 像素的陰影，其他地方點得到後面的視窗。
+- 殼告訴頁面指標在不在卡片上（視窗沒有鍵盤時 `:hover` 也有效），頁面據此停住「8 秒後收走」的倒數。
+
+**鍵盤**：小窗平常不拿鍵盤。使用者按進卡片裡的輸入框時，頁面呼叫 `notice_window_keyboard {wanted: true}`，殼確認卡片已經停穩 0.6 秒、指標在卡片上才給（螢幕解鎖後小窗再出現時，頁面可能自己回到上次的輸入框，那不算）；送出、按 Esc 或離開輸入框時，鍵盤還給原來的程式。
+
+- macOS：頁面放在一個不啟動 App 的 `NSPanel` 裡（Tauri 建立的視窗留在畫面外，關閉時頁面先放回去）。只在使用者要打字時才能成為有鍵盤的視窗，所以打中文時選字也在這裡。還回去：App 在前面時給原來那個視窗；不在前面時短暫建立一個看不見的小面板接走鍵盤再收掉，讓系統交回前面的 App。
+- Windows：視窗帶 `WS_EX_NOACTIVATE`，每次點擊仍會把鍵盤拿過來，殼一看到不是頁面要的就還給原來在前面的視窗；要打字時才叫到前面（`SetForegroundWindow`，不被允許時借用前面那個執行緒的輸入）。
+- 使用者點了別的地方，小窗失去鍵盤，頁面收到 `keyboard {hasIt: false}`。
+
+**頁面能做什麼**（`capabilities/notice-window.json`，只有這五個指令，沒有事件、視窗或 daemon 的權限）：`notice_window_feed`（開始收消息）、`notice_window_layout`、`notice_window_keyboard`、`notice_window_open`、`notice_window_call`。
+
+- `notice_window_call` 把回答交給背景服務，用的是 App 自己的方法（`chat.command`、`crew.*`），另外只有讀頭像、圖示與成員圖片，以及 `deskNotice.dismiss`。殼用手上最新的通知列表核對每一次：方法與對象必須是某張卡片的 `answer`；允許、批准與同意還要那張卡片的 `canAllow`。不合的不送給背景服務，回 `invalid_request`，`params.reason` 是 `notice_gone`、`open_the_app`、`operated`（有人正在操作這台電腦：允許、批准與同意要到主視窗按）或 `too_soon`（小窗出現或換位置後 0.6 秒內）。
+- 殼告訴頁面的消息（一個 channel，`kind` 分種類）：`state`（全部現況，第一條，以及重新連上時）、`look`、`notices`、`screen {isShown}`、`pointer {isInside}`、`keyboard {hasIt}`、`connection {connected}`、`operated {isOperated}`。
+- 提示音（設定 › 通知，預設關閉）由殼放：macOS 用 Glass，Windows 用使用者在系統選的通知聲音。
+
+**打開主視窗**：`notice_window_open` 記下要去的地方，叫回主視窗，送出 `cm://notice-open`；主視窗用 `notice_open_take` 拿走（剛載入時也問一次，所以 App 是被小窗打開的也走得到）。
+
+**舊版留在通知中心的通知**：升級以前送出的還在通知中心。按下時照舊叫回主視窗：`needs-you-…` 開「協作」，插件的開那個插件的畫面，其他的只叫回主視窗。所以 delegate 仍在啟動時就設好，但殼不再向 macOS 要通知權限，也不再送任何通知。
 
 ## 前端如何接上殼
 
@@ -372,7 +393,7 @@ open_files_low 的細節：
   - 出口 IP、國家與延遲只來自使用者按下的［測試］／［測試連線］（`proxy.test`；尚未儲存的設定用 `proxy.testDraft`）。打開任何畫面都不會自動測試。同時按兩次只送一次。
   - 介面記住每台代理伺服器最近一次的測試，直到 App 結束；新增代理伺服器前測試過的結果，儲存後也算這台的測試。位址或帳號密碼改變（`proxy.changed` 的 `updatedAt` 不同）或被刪除時，舊的結果作廢。
   - 代理伺服器本身的失敗（`proxy_unreachable`、`proxy_timeout`、`proxy_rejected`、`proxy_auth_failed`）是測試結果，畫面顯示「無法連線」或「帳號密碼錯誤」；其他失敗（例如連線中斷）以錯誤通知顯示。
-  - 「依代理伺服器位置設定」時區與語言的帳號，在測試得知所在地後才套用。
+  - 時區與語言跟隨代理伺服器的帳號（`Instance.followProxyRegion`）由背景服務改，視窗不改：畫面只顯示、設定，並在改了以後提醒（`useProxyRegionNotices`）。時區還沒被目前的代理確認過（`isTimezoneSettled` 為 `false`）時，任何畫面都不顯示暫存的值。
   - 編輯已存帳號密碼的代理伺服器並改了位址時，密碼在背景服務那裡，無法拿來測試新位址：「測試連線」停用，並請使用者重新輸入帳號密碼。
 - 元件：設定的「元件」顯示 Linux 基底映像的版本、大小與下載進度（`component.changed`），可以下載、取消、移除（移除前確認）。首次設定的「下載 Linux」一進入就開始下載。
 - MCP 伺服器（`features/mcp`）：`mcp.list` 沒有對應的事件，所以每次打開頁面、視窗回到前面時都重新讀取（`useMcpServers`）。替帳號開關（`mcp.setEnabled`）先改快取，被拒絕時只還原那一個帳號；同一個伺服器還有別的開關在途中時，先回來的結果不寫進快取，避免閃回。新增（`mcp.add`）時環境變數與標頭的值只放在請求裡，快取與畫面只有名稱；移除（`mcp.remove`）只用在 Claude Manager 新增的伺服器。
@@ -406,6 +427,20 @@ open_files_low 的細節：
   - 接續沒在執行的對話：先問 `conversations.inUse`（4 秒內沒答案就照常接續），帳號沒在執行時先確認再開分頁（開分頁就會啟動帳號）。
 - 登入：`login.requested`／`login.finished` 與 snapshot 的 `logins` 由介面處理（`app/useLoginLinkToasts.ts`），見「登入」。
 - 型別：`just gen` 以 `cm-proto` 的 `ts` feature 產生 `src/gen/proto/*.ts` 與 `index.ts`；`src/ipc/types.ts` 由它們組成，另外把有預設值的請求欄位標為可省略。`just gen-check` 在產生的型別過時時失敗。
+
+### 通知小窗的頁面
+
+`src/noticeWindow/`，有自己的 `notice.html` 與入口 `main.tsx`，不載入主視窗那一包。視窗本身、它與頁面之間的指令和消息見「通知小窗」；看起來怎樣、怎麼操作見 `docs/ux/screens.md`〈通知小窗〉。
+
+- **狀態**：`model/desk.ts` 是純函式的 reducer，每則通知一張卡片，連同它寫了什麼、選了什麼、走到哪一步（`model/entry.ts`）；`useDesk.ts` 接上殼的消息、計時與送出。殼每次給的是整份清單，頁面自己對出誰來了、誰走了；有人正在回答的那張在通知離開後還留著，寫的字不會丟，送出去卻做不成的那張也留著說原因（卡片的 `why` 記著通知為什麼走了，`isOver` 是「上面已經沒有事可做」）。同一個編號換了題目時，新的一題另有一張卡片（`model/asks.ts`），舊的答案不會送給它；已經走了的通知不再叫 `deskNotice.dismiss`。清單帶 `isSignedOut`（沒有人登入）時什麼都不留，寫了一半的字與正在倒數的回答也一樣；勿擾時的空清單沒有它，寫了字的照舊留著。
+- **擺放**：`model/pile.ts` 只做計算：哪幾張看得到、哪一張展開、各在哪裡、多高。畫面與回報給殼的矩形（`boxesOf`）是同一份結果。位置用 `transform` 移動（`stack/motion.ts`），變大先回報、變小等動完再回報。展開那張的高度由它的幾個部分相加，不看它此刻多高，因為它可能還在變大的路上。
+- **哪些按鈕**：`model/presses.ts`。［允許］［開始執行］［開始］［合併］［交件］要同時成立才有：背景服務給了 `canAllow` 與 `answer`、沒有 `openFor`、沒有人正在操作這台電腦、內容整段都看得到（`card/Well.tsx` 量的）、裡面沒有看不見的字元。少一樣，那個位置就是［打開］。
+- **不會誤按**：`card/useGuard.ts` 在事件往下傳的階段就擋住，管用的是「按下去」與「放開」兩個時刻都過了 0.6 秒；換位置、換高度、換內容、換按鈕都重新算。殼的 `too_soon` 是第二道。
+- **焦點框**：只在 `:root[data-keyboard]`（殼說鍵盤在這裡）底下畫；焦點移到收成一行的卡片上時要不要展開，也看它。不能只看 `:focus-visible`：頁面沒有放焦點，視窗第一次出現時系統也會自己放在第一個按鈕上。測試會讀這一頁所有的樣式表，漏寫這個條件就不過。
+- **送出**：`answer/send.ts` 把回答變成 `answer` 指的那個方法，和主視窗頁面用的一樣。對話的指令帶 `key`，［再試一次］用同一個，所以不會送兩次。［交件］被退回時背景服務只給一句英文原因（`mergeNotes.json`），小窗只認「全部工作暫停」那一句，其他的都請使用者到 App 裡看。
+- **文字**：不可信的字都經過 `src/lib/plainText.ts`，再以純文字畫出來；指令用 `commandText.ts` 把看不見的字元寫出來。頁面沒有任何地方把文字當 HTML 或 Markdown。
+- **在瀏覽器裡看**：開發伺服器的 `notice.html?show=ask,command,done`（`preview/`，正式版不打包）；`many=9` 多放幾則，`operated`、`offline`、`failing=busy` 看各種狀態，`lang`、`theme` 換語言與外觀。測試用 `testing/fakeShell.ts` 代替殼。
+- **畫不出來時**：`stack/PileBoundary.tsx` 接住畫面的錯誤，回報空的矩形，殼就把視窗收起來，角落不會留下一塊看不見、卻擋住點擊的地方；清單有變動時再畫一次。`NoticeApp` 最外面還有一層，連保管卡片的部分（`useDesk`）自己出錯時也照樣收起來；這時要等頁面重新載入（清單空了一陣子、殼關掉視窗之後的下一則通知）才會再有卡片。
 
 ## 桌布
 
@@ -536,7 +571,7 @@ open_files_low 的細節：
 
 | 項目 | 外接視窗 |
 |---|---|
-| single-instance、選單列圖示、登入時開啟、語音快捷鍵、系統通知、更新 | 都沒有 |
+| single-instance、選單列圖示、登入時開啟、語音快捷鍵、通知小窗、更新 | 都沒有 |
 | 關閉視窗、⌘Q | 直接結束這個程式，不問；那台電腦上正在執行的帳號不受影響 |
 | 外觀與語言 | 用這台電腦的設定，另一頭說什麼都不跟（`features/linkedWindow/linkedConnection.ts`）；設定裡沒有這兩項，也沒有語音輸入、登入時開啟、更新、開放原始碼授權與重新啟動背景服務 |
 | 商店、插件 | 不顯示（`forward.rs` 本來就不轉送） |
@@ -577,7 +612,7 @@ open_files_low 的細節：
   - `style-src` 不讓 Tauri 加入雜湊（`dangerousDisableAssetCspModification: ["style-src"]`）：有雜湊時瀏覽器會忽略 `'unsafe-inline'`，而 xterm 與 React 的行內樣式需要它。`script-src` 照常由 Tauri 管理。
 - **凍結 `Object.prototype`**：只在主視窗，由 `navigation.rs` 的外掛初始化腳本在任何頁面腳本之前執行（標籤是 `main` 才凍結）。設定檔的 `freezePrototype` 關閉：它會凍結每個 WebView，當初是為了不影響顯示 claude.ai 的登入視窗；登入視窗已移除，之後可以改用設定檔。xterm.js 的 `KeyCodeUtils` 命名空間會對普通物件指定 `toString`，在凍結的原型下會拋出例外；`apps/desktop/build/frozenPrototype.ts` 在打包與開發伺服器中把這個指定改成定義屬性，測試確保 xterm 的模組裡不再有這種指定。
 - 沒有全域 `window.__TAURI__`（`withGlobalTauri: false`）。
-- **權限**：`capabilities/main.json` 只給 `main` 視窗，只列出用到的指令與外掛權限；插件自己的視窗（`plugin-*`）只有 `capabilities/plugin-window.json` 的七個指令（見「插件畫面」）。外接視窗的頁面另外只有 `linked_window/commands.rs` 列出的指令（見「外接視窗」）。App 的指令都有 app manifest，沒有符合任何 capability 的視窗一個指令都不能呼叫。
+- **權限**：`capabilities/main.json` 只給 `main` 視窗，只列出用到的指令與外掛權限；插件自己的視窗（`plugin-*`）只有 `capabilities/plugin-window.json` 的七個指令（見「插件畫面」），通知小窗（`notice`）只有 `capabilities/notice-window.json` 的五個指令（見「通知小窗」）。外接視窗的頁面另外只有 `linked_window/commands.rs` 列出的指令（見「外接視窗」）。App 的指令都有 app manifest，沒有符合任何 capability 的視窗一個指令都不能呼叫。
 - **語音輸入的膠囊**（`voice-capsule`，`voice/overlay`）沒有任何 capability：頁面不能呼叫指令，也不能 `listen`。殼以 `eval` 把狀態放進 `window.__cmVoiceState` 並送出 `cm-voice-state` DOM 事件；卡片的「複製」「關閉」導覽到 `https://voice-capsule.invalid/copy`、`/dismiss`，膠囊自己的導覽處理把這兩個網址當成動作並取消導覽，其他網址照一般規則（只能停在 App 自己的頁面）。頁面不送任何資料：複製的是殼保存的那一段文字。膠囊不存視窗位置，也不算進 Dock 圖示的「有視窗開著」（`dock`），不會讓 App 回到 Dock。
 - **語音輸入的權限**：主程式的簽章帶 `com.apple.security.device.audio-input`（`macos/app.entitlements`；桌面版小程式沒有），麥克風的說明文字在 `src-tauri/Info.plist`。全域快捷鍵與模擬貼上需要「輔助使用」：沒有時不建立 event tap，也不在啟動時詢問，只在使用者按「授權」時詢問。模擬按鍵只送 Cmd+V／Ctrl+V（以及 Windows 的選單遮罩鍵 VK 0xE8），事件不帶標記；自己的 hook 認得出自己送的按鍵，不處理（見 `docs/voice-input.md`〈填入其他 App〉）。滑鼠按下與捲動也會被聽（Mac 在同一個 event tap，Windows 是 `WH_MOUSE_LL`），只用來判斷單一修飾鍵是不是在跟滑鼠一起用，一律放行、不記錄位置。
 - **導覽**：主視窗只能停在 App 自己的頁面（正式版 `tauri://localhost`，開發版另外允許 `devUrl` 的來源）。主視窗開著 webview 的拖放處理（`dragDropEnabled`），拖進視窗的檔案由它接住，頁面不會被帶走；意外的連結同樣被擋下，被擋下時只記錄網址的 scheme。頁面只拿到拖進來的檔案路徑；帳號頭像與桌布要用拖進來的圖時經 `dropped_image_read` 讀取：殼記住主視窗最近一次放下的路徑（最多 20 個，下一次放下就換掉），只讀其中的一般檔案、檔頭是 PNG／JPEG／GIF／WebP／HEIC、10 MiB 以內（頁面說明是給桌布用的 `purpose: "wallpaper"` 時 50 MiB 以內；位元組以二進位回應交給頁面，不經背景服務的框架），頁面自己指定的路徑一律拒絕。聊天的輸入框要附上拖進來的任何檔案時經 `dropped_file_read` 讀取，同樣只讀最近一次放下的一般檔案，30 MiB 以內，資料夾不讀。兩個指令都不讀路徑上任何一段（含檔案本身）是 symlink 的檔案（`dropped_file_read` 回 `invalid_request`、`dropped_image_read` 回 `avatar_invalid`，都帶 `reason: link`）：帳號的 Linux 能在可寫的共用資料夾裡放指向這台電腦任何位置的連結。Mac 以 `O_NOFOLLOW_ANY` 開檔，由核心在開檔當下檢查，路徑開頭是 macOS 自己的 `/tmp`、`/var`、`/etc` 時先換成 `/private/…`；Windows 在開檔前逐段檢查（含 junction），檢查之後才換上的連結擋不到。其他標籤的視窗同樣只能停在 App 自己的頁面。
@@ -648,7 +683,7 @@ $CM daemon stop
 |---|---|
 | `just dev` | 建置 `cm`、含 `fake` feature 的 `cm-daemon` 與 VM helper，再以開發設定執行 `pnpm tauri dev`。預設 `CM_RUNTIME=fake`（設為空字串則不用模擬執行環境）與 `CM_SECRETS=memory`（代理伺服器密碼只放在記憶體，不寫進鑰匙圈） |
 | `just gen`／`just gen-check` | 產生前端型別／確認它們沒有過時 |
-| `just xray [profile]` | 依 `scripts/xray/xray-lock.json` 建置 Xray-core（第一次要下載原始碼、Go 模組與 Go 1.27.3，之後沿用），放到 `target/<profile>/xray`（daemon 旁邊）與 `xray-core/licenses/`；不是 SOCKS5 的代理需要它。`just bundle` 會自動執行 |
+| `just xray [profile]` | 依 `scripts/xray/xray-lock.json` 建置 Xray-core（第一次要下載原始碼、Go 模組與 Go 1.27.3，之後沿用），放到 `target/<profile>/xray`（daemon 旁邊）與 `xray-core/licenses/`；不是 SOCKS5 的代理、以及經前置節點的 SOCKS5 需要它。`just bundle` 會自動執行 |
 | `just bundle` | release 建置所有程式 → `scripts/macos/stage-binaries.sh` 放到 `src-tauri/binaries` → `pnpm tauri build --no-sign --bundles app`（合併打包設定）→ `scripts/macos/sign-app.sh` 由內而外簽章。產物在 `target/release/bundle/macos/`，這個 `bundle` 是指向 `bundle.noindex` 的連結：Spotlight 不索引 `.noindex` 資料夾，搜尋 App 時才不會多出建置中的副本 |
 | `just install` | 先 `just bundle`，再以 `ditto` 複製成 `/Applications` 裡的隱藏暫存名稱，整份換上後刪除舊版和建置產物，並取消它們的登記（`scripts/macos/app-registry.sh forget`）。系統裡只留 `/Applications` 這一份：Launch Services 會記住看過的 App 副本（連垃圾桶裡的也會在垃圾桶變動時重新登記），可能開到舊的那份。`release.sh` 打包成 zip 後也刪掉建置產物 |
 

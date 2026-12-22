@@ -374,6 +374,7 @@ mod tests {
             instance,
             url: "https://claude.ai/oauth/authorize".to_owned(),
             created_at: Timestamp::UNIX_EPOCH,
+            browser: None,
         })));
         assert!(is_shown(&Event::LoginFinished(LoginFinished {
             request_id,

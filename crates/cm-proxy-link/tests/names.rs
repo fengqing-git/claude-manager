@@ -4,7 +4,7 @@
 mod samples;
 mod support;
 
-use cm_proxy_link::{CoreSpec, LinkError, LinkSecret, parse};
+use cm_proxy_link::{ChainProblem, CoreSpec, LinkError, LinkSecret, parse};
 use samples::UUID;
 use serde_json::{Value, json};
 use support::{base64_encode, forbidden, percent_encode, respell, spellings, unsupported};
@@ -301,6 +301,7 @@ fn an_error_tells_a_refused_setting_from_other_problems() {
         (LinkError::Mask("realm"), None),
         (LinkError::Repeated("address".into()), None),
         (LinkError::Invalid("pbk"), None),
+        (LinkError::Chain(ChainProblem::MissingFront), None),
         (LinkError::Malformed, None),
     ] {
         assert_eq!(error.forbidden_setting(), setting);

@@ -34,6 +34,7 @@ async fn with_account() -> (TestDaemon, String) {
             port: 1080,
             credentials: None,
             link: None,
+            front: None,
         })
         .await
         .unwrap();
@@ -44,6 +45,7 @@ async fn with_account() -> (TestDaemon, String) {
             color: None,
             timezone: Some("UTC".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: false,
             sync_host_sessions: false,

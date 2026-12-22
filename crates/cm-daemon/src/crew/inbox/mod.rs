@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use cm_proto::{
-    ApiError, CrewInbox, CrewInboxItem, CrewLineup, Event, MAX_CREW_INBOX, TeamLineupState,
+    ApiError, CrewInbox, CrewInboxItem, CrewLineup, CrewTask, Event, MAX_CREW_INBOX,
+    TeamLineupState,
 };
 use jiff::Timestamp;
 
@@ -54,6 +55,23 @@ impl Crew {
             project: project.to_owned(),
             items: self.inbox_now(project),
         })
+    }
+
+    /// The project's tasks that wait for the person with nothing in its inbox about them, such
+    /// as one handed in to a queue that nothing here can ask.
+    pub(crate) fn waiting_beside_inbox(&self, project: &str) -> Vec<CrewTask> {
+        let state = self.state();
+        let mut waiting = Vec::new();
+        for goal in state.goals.values() {
+            if goal.project != project || goal.is_archived {
+                continue;
+            }
+            let of = state.goal_inbox(goal);
+            for task in state.beside(goal, &of) {
+                waiting.push(task.view(state.about(task, self.is_live(&task.worker))));
+            }
+        }
+        waiting
     }
 
     /// Something that may be in a project's inbox changed (`None`: any project's). Called very

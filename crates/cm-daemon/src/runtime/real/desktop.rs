@@ -74,10 +74,21 @@ impl RealAccount {
             .map_err(|error| app_error(error, &self.command, app))
     }
 
-    pub(crate) async fn check_browser(&self) {
-        if let Err(error) = self.runtime.check_chrome().await {
+    pub(crate) async fn has_browser(&self) -> bool {
+        self.runtime.check_chrome().await.unwrap_or_else(|error| {
             tracing::debug!(instance = %self.id, %error, "cannot tell whether Linux has Google Chrome");
-        }
+            self.runtime.has_chrome()
+        })
+    }
+
+    pub(crate) async fn is_listening(&self, port: u16) -> bool {
+        self.runtime
+            .is_listening(port)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::debug!(instance = %self.id, %error, "cannot tell what listens in Linux");
+                true
+            })
     }
 
     /// `app`'s session, its bytes through the daemon's channels. Claude Desktop's has Claude
@@ -110,7 +121,7 @@ impl RealAccount {
         };
         tokio::spawn(async move {
             tokio::select! {
-                () = super::session::pump(handle, input_queue, output_queue, ending, &|_| {}) => {}
+                () = super::session::pump(handle, input_queue, output_queue, ending, &|_, _| {}) => {}
                 () = follows => {}
             }
         });

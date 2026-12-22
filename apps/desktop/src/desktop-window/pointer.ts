@@ -18,12 +18,23 @@ export interface PointerCapture {
 
 export type PointerLike = Pick<
   PointerEvent,
-  'clientX' | 'clientY' | 'buttons' | 'button' | 'ctrlKey' | 'metaKey' | 'isPrimary' | 'pointerId'
+  | 'clientX'
+  | 'clientY'
+  | 'timeStamp'
+  | 'buttons'
+  | 'button'
+  | 'ctrlKey'
+  | 'metaKey'
+  | 'isPrimary'
+  | 'pointerId'
 >;
+
+/** Where and when the pointer was, in the window. */
+export type PointLike = Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp'>;
 
 export type WheelLike = Pick<
   WheelEvent,
-  'clientX' | 'clientY' | 'deltaX' | 'deltaY' | 'deltaMode'
+  'clientX' | 'clientY' | 'timeStamp' | 'deltaX' | 'deltaY' | 'deltaMode'
 > & {
   /** Not standard, but WebKit and Chromium set them: 120 for each notch of a wheel. */
   wheelDeltaX?: number;
@@ -34,6 +45,14 @@ export type WheelLike = Pick<
 const BUTTON_BITS = [1, 4, 2, 8, 16];
 
 export type PointerPhase = 'down' | 'move' | 'up';
+
+/**
+ * The points a move really passed before its own, which the web view gathered into one event for
+ * each frame. WebKit tells them from macOS 15.2 on.
+ */
+export function passedPoints(event: PointerEvent): PointLike[] {
+  return event.getCoalescedEvents?.().slice(0, -1) ?? [];
+}
 
 interface Pressed {
   linux: number;
@@ -73,17 +92,12 @@ export class Pointer {
     this.topInset = topInset;
   }
 
-  /** A pointerdown, pointermove or pointerup. */
-  update(event: PointerLike, phase: PointerPhase): void {
+  /** A pointerdown, pointermove or pointerup, and the points a move passed before its own. */
+  update(event: PointerLike, phase: PointerPhase, passed: readonly PointLike[] = []): void {
     if (!event.isPrimary) return;
-    const x = event.clientX;
-    const y = event.clientY - this.topInset;
-    if (y < 0 && !this.grab) {
-      this.leave();
-      return;
-    }
-    const surface = this.focus(x, y);
-    this.motion(surface, x, y);
+    for (const point of passed) this.reach(point);
+    const surface = this.reach(event);
+    if (!surface) return;
     for (const [button, entry] of this.pressed) {
       if (event.buttons & bitOf(button)) entry.isTracked = true;
     }
@@ -109,13 +123,27 @@ export class Pointer {
       this.grab = null;
       this.releaseCapture();
       // The pointer may have been released over another surface, or over the title strip.
+      const y = event.clientY - this.topInset;
       if (y < 0) {
         this.leave();
         return;
       }
-      const under = this.focus(x, y);
-      if (under.id !== surface.id) this.motion(under, x, y);
+      const under = this.focus(event.clientX, y);
+      if (under.id !== surface.id) this.motion(under, event.clientX, y, event.timeStamp);
     }
+  }
+
+  /** Moves the pointer to a point; the surface that has it there, none over the title strip. */
+  private reach(point: PointLike): Hit | null {
+    const x = point.clientX;
+    const y = point.clientY - this.topInset;
+    if (y < 0 && !this.grab) {
+      this.leave();
+      return null;
+    }
+    const surface = this.focus(x, y);
+    this.motion(surface, x, y, point.timeStamp);
+    return surface;
   }
 
   private press(button: number, event: PointerLike, surface: Hit): void {
@@ -169,11 +197,9 @@ export class Pointer {
   }
 
   wheel(event: WheelLike): void {
-    const x = event.clientX;
-    const y = event.clientY - this.topInset;
-    if (y < 0 && !this.grab) return;
-    const surface = this.focus(x, y);
-    this.motion(surface, x, y);
+    if (event.clientY < this.topInset && !this.grab) return;
+    const surface = this.reach(event);
+    if (!surface) return;
     let factor = 1;
     if (event.deltaMode === 1) factor = LINE_PIXELS;
     else if (event.deltaMode === 2) factor = this.target.height(surface.id);
@@ -196,7 +222,7 @@ export class Pointer {
   }
 
   /** `x`, `y` in the window below the title strip. */
-  private motion(surface: Hit, x: number, y: number): void {
+  private motion(surface: Hit, x: number, y: number, time: number): void {
     const surfaceX = x - surface.originX;
     const surfaceY = y - surface.originY;
     if (!Number.isFinite(surfaceX) || !Number.isFinite(surfaceY)) return;
@@ -205,6 +231,7 @@ export class Pointer {
       id: surface.id,
       x: clamp(surfaceX, LIMITS.position),
       y: clamp(surfaceY, LIMITS.position),
+      time,
     });
   }
 

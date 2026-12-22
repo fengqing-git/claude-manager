@@ -93,7 +93,7 @@ mod tests {
     use super::*;
     #[test]
     fn corrections_validate_ip_labels_and_real_timezone_names() {
-        let good = serde_json::json!({"exitIp":"216.36.124.138","country":"United States",
+        let good = serde_json::json!({"exitIp":"198.51.100.138","country":"United States",
             "countryCode":"US","region":"Illinois","city":"Chicago","timezone":"America/Chicago"});
         let parsed: ProxyLocationOverride = serde_json::from_value(good.clone()).expect("valid");
         assert_eq!(serde_json::to_value(parsed).expect("json"), good);

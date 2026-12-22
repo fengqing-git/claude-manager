@@ -86,7 +86,7 @@
         },
         "cli": {
           "name": "CLI でサインイン",
-          "detail": "ブラウザで同意します"
+          "detail": "アカウントの Chrome で同意します"
         },
         "desktopAccount": "デスクトップ版のアカウントで一度同意",
         "justSignedIn": {
@@ -105,11 +105,12 @@
       "confirmWho": "Anthropic のページでアカウントを確認してから同意します。",
       "steps": "承認の進み具合",
       "open": "承認ページを開く",
-      "agree": "ブラウザで同意する",
+      "agree": "アカウントの Chrome で同意する",
       "finish": "承認を完了",
       "openCli": "サインインページを開く",
-      "agreeCli": "ブラウザでサインインして同意する",
+      "agreeCli": "アカウントの Chrome でサインインして同意する",
       "finishCli": "サインインを完了",
+      "preparingBrowser": "このアカウントの Chrome を準備しています。初回はダウンロードが必要で、数分かかることがあります。準備ができると、ページが自動で開きます。",
       "reopen": "もう一度開く",
       "guestNote": "Chrome で同意すると、このステップは自動的に完了します。コードの貼り付けは不要です。",
       "guestLost": "Chrome のページが見当たらないときは「{reopen}」を押してください。キャンセルしてやり直す必要はありません。",
@@ -190,6 +191,8 @@
         "done": "成功",
         "expired": "時間切れ",
         "failed": "失敗",
+        "installFails": "Chrome をインストールできない",
+        "installs": "先に Chrome をインストール",
         "wrongAccount": "別のアカウントが同意"
       },
       "title": "会話エンジン（Personal）"

@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use cm_desktop_wire::{
     Edge, MAX_BUFFER_SIDE, MAX_SCALE, MAX_TRANSFER_FILES, SCALE_DENOMINATOR, WindowAction,
-    WindowId, whole_scale,
+    WindowId, WorkArea, whole_scale,
 };
 use cm_model::DesktopApp;
 #[cfg(target_os = "macos")]
@@ -64,8 +64,8 @@ const FIRST_TITLE: &str = "Claude";
 const BROWSER_FIRST_TITLE: &str = "Chrome";
 /// The smallest side a window opens with, in logical pixels.
 const MIN_SIDE: f64 = 200.0;
-/// The screen assumed when none can be found: its scale factor and work area.
-const FALLBACK_OUTPUT: (f64, (u32, u32)) = (1.0, (1280, 800));
+/// The screen assumed when none can be found: its scale factor, size and work area.
+const FALLBACK_OUTPUT: (f64, (u32, u32), (u32, u32)) = (1.0, (1280, 800), (1280, 800));
 /// Windows draws apps at its own exact scale, and Linux renders at it (`scale_120`); macOS
 /// shows whole scales only.
 const EXACT_SCALES: bool = cfg!(windows);
@@ -340,15 +340,11 @@ pub(super) fn read_state(window: &WebviewWindow, has_bar: bool) -> Option<Native
     if window.is_minimized().unwrap_or(false) {
         return None;
     }
-    let scale = window.scale_factor().ok()?;
-    let size = window.inner_size().ok()?.to_logical::<f64>(scale);
+    let factor = window.scale_factor().ok()?;
+    let size = window.inner_size().ok()?;
     let fullscreen = window.is_fullscreen().unwrap_or(false);
     let top_inset = inset(fullscreen, has_bar);
-    let side = |value: f64| (value.round() as u32).min(MAX_BUFFER_SIDE);
-    let (width, height) = (
-        side(size.width),
-        side(size.height).saturating_sub(top_inset),
-    );
+    let (width, height) = linux_size(factor, (size.width, size.height), top_inset);
     if width == 0 || height == 0 {
         return None;
     }
@@ -361,6 +357,20 @@ pub(super) fn read_state(window: &WebviewWindow, has_bar: bool) -> Option<Native
         top_inset,
         has_buttons: cfg!(target_os = "macos") && !fullscreen,
     })
+}
+
+/// Linux's part of a window of `width` × `height` physical pixels: all but the strip.
+fn linux_size(factor: f64, (width, height): (u32, u32), top_inset: u32) -> Size {
+    (
+        logical_side(factor, width),
+        logical_side(factor, height).saturating_sub(top_inset),
+    )
+}
+
+/// Physical pixels to the nearest logical one. A window in full screen is as large as its
+/// screen only while both are rounded here.
+fn logical_side(factor: f64, pixels: u32) -> u32 {
+    ((f64::from(pixels) / factor).round() as u32).min(MAX_BUFFER_SIDE)
 }
 
 /// A position in the window's content, from physical to logical pixels.
@@ -450,27 +460,35 @@ pub(super) fn follow_theme(window: &WebviewWindow, kind: DesktopApp, theme: Them
     }
 }
 
-/// The screen for `hello` and `output`: scale, logical work area.
+/// The screen for `hello` and `output`: scale, logical size and work area.
 pub(super) fn output_near(app: &AppHandle, window: Option<&WebviewWindow>) -> Screen {
     let main = crate::window::main_window(app);
-    let (factor, area) =
+    let (factor, size, area) =
         monitor_near(app, window.or(main.as_ref())).map_or(FALLBACK_OUTPUT, |monitor| {
-            let area = monitor.work_area().size;
-            (monitor.scale_factor(), (area.width, area.height))
+            let (size, area) = (monitor.size(), monitor.work_area().size);
+            (
+                monitor.scale_factor(),
+                (size.width, size.height),
+                (area.width, area.height),
+            )
         });
-    screen_of(factor, area, EXACT_SCALES)
+    screen_of(factor, size, area, EXACT_SCALES)
 }
 
-/// A screen of `factor` whose work area is `width` × `height` physical pixels.
-fn screen_of(factor: f64, (width, height): (u32, u32), exact: bool) -> Screen {
-    let side =
-        |pixels: u32| ((f64::from(pixels) / factor).round() as u32).clamp(1, MAX_BUFFER_SIDE);
+/// A screen of `factor` with this size and work area in physical pixels.
+fn screen_of(factor: f64, size: (u32, u32), area: (u32, u32), exact: bool) -> Screen {
+    let side = |pixels: u32| logical_side(factor, pixels).max(1);
+    let (width, height) = (side(size.0), side(size.1));
     let (scale, scale_120) = scales_of(factor, exact);
     Screen {
         scale,
         scale_120,
-        width: side(width),
-        height: side(height),
+        width,
+        height,
+        work_area: WorkArea {
+            width: side(area.0).min(width),
+            height: side(area.1).min(height),
+        },
     }
 }
 
@@ -596,44 +614,88 @@ mod tests {
             );
         }
         assert_eq!(
-            screen_of(2.0, (2880, 1750), false),
+            screen_of(2.0, (2880, 1800), (2880, 1588), false),
             Screen {
                 scale: 2,
                 scale_120: None,
                 width: 1440,
-                height: 875
+                height: 900,
+                work_area: WorkArea {
+                    width: 1440,
+                    height: 794
+                }
             }
         );
     }
 
     #[test]
-    fn measures_the_work_area_at_the_exact_scale() {
+    fn measures_the_screen_and_its_work_area_at_the_exact_scale() {
         assert_eq!(
-            screen_of(1.25, (2560, 1550), true),
+            screen_of(1.25, (2560, 1600), (2560, 1550), true),
             Screen {
                 scale: 2,
                 scale_120: Some(150),
                 width: 2048,
-                height: 1240
+                height: 1280,
+                work_area: WorkArea {
+                    width: 2048,
+                    height: 1240
+                }
             }
         );
-        let (factor, area) = FALLBACK_OUTPUT;
-        assert_eq!(screen_of(factor, area, true).scale_120, Some(120));
-        assert_eq!(screen_of(factor, area, false).scale_120, None);
+        let (factor, size, area) = FALLBACK_OUTPUT;
+        assert_eq!(screen_of(factor, size, area, true).scale_120, Some(120));
+        assert_eq!(screen_of(factor, size, area, false).scale_120, None);
     }
 
-    /// What Linux hears from a Mac is what it heard before exact scales, to the byte.
     #[test]
-    fn greets_linux_from_a_mac_as_before() {
+    fn a_work_area_is_neither_empty_nor_larger_than_its_screen() {
+        for (area, kept) in [
+            ((3000, 1900), (1440, 900)),
+            ((2720, 1900), (1360, 900)),
+            ((0, 0), (1, 1)),
+        ] {
+            let screen = screen_of(2.0, (2880, 1800), area, false);
+            assert_eq!((screen.width, screen.height), (1440, 900));
+            let WorkArea { width, height } = screen.work_area;
+            assert_eq!((width, height), kept, "{area:?}");
+        }
+    }
+
+    /// Pages can compare the two, and no real screen is smaller than a window on it.
+    #[test]
+    fn a_window_in_full_screen_is_never_larger_than_the_screen_linux_is_told() {
+        for (factor, size, area, exact) in [
+            (1.0, (1920, 1080), (1920, 1055), false),
+            (2.0, (2880, 1800), (2880, 1588), false),
+            (1.25, (2560, 1600), (2560, 1550), true),
+            (1.5, (2560, 1440), (2560, 1368), true),
+            (1.75, (3840, 2160), (3840, 2076), true),
+        ] {
+            let screen = screen_of(factor, size, area, exact);
+            for has_bar in [false, true] {
+                let (width, height) = linux_size(factor, size, inset(true, has_bar));
+                assert!(
+                    width <= screen.width && height <= screen.height,
+                    "{width}×{height} on {screen:?}"
+                );
+            }
+        }
+    }
+
+    /// A Mac tells whole scales only (no `scale_120`), and its whole screen beside the part
+    /// without the menu bar and the Dock, to the byte.
+    #[test]
+    fn greets_linux_from_a_mac_with_its_whole_screen_and_work_area() {
         let mut engine = Engine::new();
-        engine.hello(screen_of(2.0, (2880, 1750), false), false);
+        engine.hello(screen_of(2.0, (2880, 1800), (2880, 1588), false), false);
         let Some(Effect::Guest(hello)) = engine.take_effects().into_iter().next() else {
             panic!("no hello");
         };
         assert_eq!(
             serde_json::to_string(&hello).unwrap(),
             format!(
-                r#"{{"type":"hello","version":{VERSION},"scale":2,"output_width":1440,"output_height":875,"dark":false,"frames_in_flight":2}}"#
+                r#"{{"type":"hello","version":{VERSION},"scale":2,"output_width":1440,"output_height":900,"dark":false,"frames_in_flight":2,"work_area":{{"width":1440,"height":794}}}}"#
             )
         );
     }

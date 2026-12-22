@@ -105,6 +105,7 @@ export function TaskView({
   goal,
   task,
   at,
+  isAlone = false,
   onBack,
   onMove,
   onOpen,
@@ -113,6 +114,8 @@ export function TaskView({
   goal: CrewGoal | undefined;
   task: CrewTask;
   at: 'side' | 'middle';
+  /** The side is out for it alone, its list hidden: leaving it closes the side. */
+  isAlone?: boolean;
   onBack: () => void;
   onMove: (to: 'side' | 'middle') => void;
   onOpen: (task: string) => void;
@@ -180,9 +183,11 @@ export function TaskView({
           task={task}
           at={at}
           backTo={
-            at === 'side'
-              ? t('crew.rail.title')
-              : t('crew.task.backToLead', { title: goal?.title || t('crew.lead.name') })
+            at === 'middle'
+              ? t('crew.task.backToLead', { title: goal?.title || t('crew.lead.name') })
+              : isAlone
+                ? null
+                : t('crew.rail.title')
           }
           pane={hasTerminal && !showsChanges ? view.pane : null}
           onPane={(pane) => showPane(chatKey, pane)}

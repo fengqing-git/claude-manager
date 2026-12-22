@@ -85,6 +85,7 @@ async fn export(client: &Client, proxy: cm_model::ProxyId, name: &str, folder: &
             color: None,
             timezone: Some("Asia/Taipei".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: false,
             sync_host_sessions: false,
@@ -141,6 +142,7 @@ async fn delivered_accounts_arrive_with_an_ordinary_proxy() {
                 username: USER.into(),
                 password: PASSWORD.into(),
             }),
+            front: None,
         })
         .await
         .unwrap()
@@ -251,6 +253,7 @@ async fn delivered_accounts_arrive_with_an_ordinary_proxy() {
             port: 1080,
             credentials: None,
             link: None,
+            front: None,
         })
         .await
         .unwrap()

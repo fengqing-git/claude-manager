@@ -1,9 +1,11 @@
 //! What the menu bar extra shows, kept current from daemon events: each account's name and
-//! state, phone remote control, and whether the person wants the extra at all.
+//! state, phone remote control, whether the notices are quiet, and whether the person wants the
+//! extra at all.
 
-use cm_model::{InstanceId, LanguagePreference};
+use cm_model::{InstanceId, LanguagePreference, Preferences};
 use cm_proto::{Event, InstanceState, InstanceView};
 
+use super::quiet::Quiet;
 use super::remote::Remote;
 use super::session::OperatorRow;
 use super::terminals::PhoneTerminals;
@@ -64,6 +66,7 @@ pub(crate) struct TrayModel {
     /// `None` until the preferences are known, so a hidden extra never flashes at launch.
     pub(crate) is_wanted: Option<bool>,
     pub(crate) language: Option<LanguagePreference>,
+    pub(crate) quiet: Quiet,
     pub(crate) remote: Remote,
     /// Counts snapshots, so `remote.status` is asked for once after each.
     pub(crate) snapshots: u64,
@@ -82,6 +85,7 @@ impl TrayModel {
             is_connected: false,
             is_wanted: None,
             language: None,
+            quiet: Quiet::NotOffered,
             remote: Remote::Unknown,
             snapshots: 0,
             unseen: 0,
@@ -97,8 +101,7 @@ impl TrayModel {
             Event::Snapshot(snapshot) => {
                 self.accounts = snapshot.instances.iter().map(Account::of).collect();
                 self.sort();
-                self.is_wanted = Some(snapshot.preferences.menu_bar);
-                self.language = Some(snapshot.preferences.language);
+                self.follow_preferences(&snapshot.preferences);
                 // A snapshot leaves phone remote control and the hosts out; both are asked for
                 // again.
                 self.remote = Remote::Unknown;
@@ -129,10 +132,7 @@ impl TrayModel {
                     account.state = AccountState::of(&change.status.state);
                 }
             }
-            Event::PrefsChanged(preferences) => {
-                self.is_wanted = Some(preferences.menu_bar);
-                self.language = Some(preferences.language);
-            }
+            Event::PrefsChanged(preferences) => self.follow_preferences(preferences),
             Event::RemoteChanged(status) => self.remote = Remote::of(status),
             Event::RemotePairing(pairing) => self.remote.follow_pairing(pairing),
             Event::ChatHostChanged(host) => self.phone_terminals.follow(host),
@@ -140,6 +140,12 @@ impl TrayModel {
             _ => {}
         }
         *self != before
+    }
+
+    fn follow_preferences(&mut self, preferences: &Preferences) {
+        self.is_wanted = Some(preferences.menu_bar);
+        self.language = Some(preferences.language);
+        self.quiet = Quiet::of(&preferences.notices);
     }
 
     pub(crate) fn has_active_accounts(&self) -> bool {
@@ -250,11 +256,37 @@ mod tests {
     fn learns_whether_the_extra_is_wanted_from_the_preferences() {
         let mut model = TrayModel::new();
         assert_eq!(model.is_wanted, None);
-        let preferences = cm_model::Preferences {
+        let preferences = Preferences {
             menu_bar: false,
-            ..cm_model::Preferences::default()
+            ..Preferences::default()
         };
         assert!(model.apply(&Event::PrefsChanged(Box::new(preferences))));
         assert_eq!(model.is_wanted, Some(false));
+    }
+
+    #[test]
+    fn follows_quiet_and_nothing_else_of_the_notices() {
+        let mut model = TrayModel::new();
+        assert_eq!(model.quiet, Quiet::NotOffered);
+        let snapshot = crate::test_fixtures::snapshot(Vec::new());
+        let mut preferences = snapshot.preferences.clone();
+        assert!(model.apply(&Event::Snapshot(Box::new(snapshot))));
+        assert_eq!(model.quiet, Quiet::Off);
+
+        let mut change = |edit: fn(&mut cm_model::NoticePreferences)| {
+            edit(&mut preferences.notices);
+            model.apply(&Event::PrefsChanged(Box::new(preferences.clone())))
+        };
+        assert!(!change(|notices| {
+            notices.sound = true;
+            notices.finished = false;
+        }));
+        assert!(change(|notices| {
+            notices.quiet_until = Some("2026-12-22T16:00:00Z".parse().unwrap());
+        }));
+        assert!(!change(|notices| notices.shows_content = false));
+        assert!(change(|notices| notices.is_on = false));
+        assert!(!change(|notices| notices.quiet_until = None));
+        assert_eq!(model.quiet, Quiet::NotOffered);
     }
 }

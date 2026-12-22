@@ -4,11 +4,11 @@ use cm_model::{Host, Proxy, ProxyId, ProxyName, ProxyProtocol, Slot};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::Store;
-use crate::convert::{converted, millis, parsed, timestamp};
+use crate::convert::{converted, millis, parsed, parsed_optional, timestamp};
 use crate::error::StoreError;
 
 pub(crate) const COLUMNS: &str =
-    "id, name, host, port, has_credentials, protocol, detail, created_at, updated_at";
+    "id, name, host, port, has_credentials, protocol, detail, front_id, created_at, updated_at";
 
 impl Store {
     /// All proxies but hidden ones, sorted by name.
@@ -66,8 +66,9 @@ impl Store {
         Ok(())
     }
 
-    /// Refused with [`StoreError::ProxyInUse`] while any account uses the proxy, and with
-    /// [`StoreError::ProxyInUseBySshServers`] while an SSH server connects through it.
+    /// Refused with [`StoreError::ProxyInUse`] while any account uses the proxy, with
+    /// [`StoreError::ProxyInUseBySshServers`] while an SSH server connects through it, and with
+    /// [`StoreError::ProxyInUseByProxies`] while another proxy goes through it.
     pub fn delete_proxy(&mut self, id: ProxyId) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         let users = proxy_users(&tx, id)?;
@@ -77,6 +78,10 @@ impl Store {
         let servers = crate::ssh_servers::using_proxy(&tx, id)?;
         if !servers.is_empty() {
             return Err(StoreError::ProxyInUseBySshServers { servers });
+        }
+        let proxies = going_through(&tx, id)?;
+        if !proxies.is_empty() {
+            return Err(StoreError::ProxyInUseByProxies { proxies });
         }
         if tx.execute(
             "DELETE FROM proxies WHERE id = ?1 AND hidden = 0",
@@ -96,6 +101,7 @@ impl Store {
 }
 
 /// Saves `proxy` over the one with the same id, or adds it. Its creation time never changes.
+/// The proxy it goes through must be there already.
 pub(crate) fn upsert(conn: &Connection, proxy: &Proxy) -> Result<(), StoreError> {
     ensure_name_free(conn, proxy.name.as_str(), Some(proxy.id))?;
     // A hidden proxy is never overwritten: its id then fails to insert.
@@ -107,7 +113,9 @@ pub(crate) fn upsert(conn: &Connection, proxy: &Proxy) -> Result<(), StoreError>
 
 fn insert(conn: &Connection, proxy: &Proxy) -> Result<(), StoreError> {
     conn.execute(
-        &format!("INSERT INTO proxies ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
+        &format!(
+            "INSERT INTO proxies ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+        ),
         params![
             proxy.id.to_string(),
             proxy.name.as_str(),
@@ -116,6 +124,7 @@ fn insert(conn: &Connection, proxy: &Proxy) -> Result<(), StoreError> {
             proxy.has_credentials,
             proxy.protocol.as_str(),
             proxy.detail,
+            proxy.front_id.map(|front| front.to_string()),
             millis(proxy.created_at),
             millis(proxy.updated_at),
         ],
@@ -127,7 +136,8 @@ fn insert(conn: &Connection, proxy: &Proxy) -> Result<(), StoreError> {
 fn update(conn: &Connection, proxy: &Proxy) -> Result<usize, StoreError> {
     Ok(conn.execute(
         "UPDATE proxies SET name = ?2, host = ?3, port = ?4, has_credentials = ?5, \
-         protocol = ?6, detail = ?7, updated_at = ?8 WHERE id = ?1 AND hidden = 0",
+         protocol = ?6, detail = ?7, front_id = ?8, updated_at = ?9 \
+         WHERE id = ?1 AND hidden = 0",
         params![
             proxy.id.to_string(),
             proxy.name.as_str(),
@@ -136,9 +146,20 @@ fn update(conn: &Connection, proxy: &Proxy) -> Result<usize, StoreError> {
             proxy.has_credentials,
             proxy.protocol.as_str(),
             proxy.detail,
+            proxy.front_id.map(|front| front.to_string()),
             millis(proxy.updated_at),
         ],
     )?)
+}
+
+/// Names of the proxies that go through this one first.
+pub(crate) fn going_through(conn: &Connection, id: ProxyId) -> Result<Vec<String>, StoreError> {
+    let mut statement =
+        conn.prepare("SELECT name FROM proxies WHERE front_id = ?1 ORDER BY name COLLATE NOCASE")?;
+    let names = statement
+        .query_map([id.to_string()], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(names)
 }
 
 fn proxy_users(conn: &Connection, id: ProxyId) -> Result<Vec<Slot>, StoreError> {
@@ -186,6 +207,7 @@ pub(crate) fn proxy_from_row(row: &Row<'_>) -> rusqlite::Result<Proxy> {
             ProxyProtocol::parse(text).ok_or(UnknownProtocol)
         })?,
         detail: row.get("detail")?,
+        front_id: parsed_optional(row, "front_id", str::parse::<ProxyId>)?,
         created_at: timestamp(row, "created_at")?,
         updated_at: timestamp(row, "updated_at")?,
     })

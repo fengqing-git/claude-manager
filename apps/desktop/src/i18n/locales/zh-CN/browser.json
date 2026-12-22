@@ -9,9 +9,13 @@
         "titleNoName": "请在 Chrome 登录",
         "hint": "登录完成后，原来的 Claude Code 会自动继续。",
         "reopen": "在 Chrome 重新打开",
-        "manualHint": "沙箱里的 Chrome 还没准备好。可以用任意浏览器打开这个链接，再将页面显示的验证码粘贴回原来那个 Claude 对话的终端。",
-        "copy": "复制登录链接",
-        "copied": "已复制登录链接"
+        "manualHint": "登录后，把页面显示的验证码粘贴回原来那个 Claude 对话的终端。",
+        "preparing": "正在准备 {name} 的 Chrome…",
+        "preparingHint": "第一次用要先下载，可能要几分钟。好了会自动打开登录页。",
+        "failed": "{name} 的登录页还打不开",
+        "retry": "再试一次",
+        "ended": "{name} 的登录页没有打开",
+        "endedHint": "原来那次登录已经结束。要登录的话，请在 Claude Code 里再输入一次 /login。"
       },
       "installing": "正在为 {name} 安装 Chrome…",
       "installingHint": "下载完成后就会打开。",

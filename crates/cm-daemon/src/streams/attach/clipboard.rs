@@ -18,7 +18,7 @@ use cm_model::Preferences;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-/// How long after the person's last input a copy is still theirs.
+/// How long after the person's last input a copy, or a sign-in page, is still theirs.
 const INPUT_WINDOW: Duration = Duration::from_secs(10);
 /// Copies in a row before the rate limit applies.
 const BURST: u32 = 5;
@@ -36,7 +36,7 @@ impl LastInput {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     }
 
-    fn is_recent(&self, now: Instant) -> bool {
+    pub(crate) fn is_recent(&self, now: Instant) -> bool {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

@@ -51,7 +51,8 @@ async fn takes_input_only_for_the_windows_own_surfaces() {
     linux.open(1);
     linux.open(5);
     linux.send(&window(6, Role::Popup, Some(1), 0, 0)).unwrap();
-    let motion = |id| json!([{"type": "pointer_motion", "id": id, "x": 1.0, "y": 2.0}]);
+    let motion =
+        |id| json!([{"type": "pointer_motion", "id": id, "x": 1.0, "y": 2.0, "time": 8.0}]);
     assert!(linux.input(1, motion(5)).is_err());
     assert!(linux.input(1, motion(99)).is_err());
     assert!(linux.guest().is_empty(), "nothing of a refused batch");
@@ -61,7 +62,9 @@ async fn takes_input_only_for_the_windows_own_surfaces() {
         [ToGuest::PointerMotion {
             id: 6,
             x: 1.0,
-            y: 2.0
+            y: 2.0,
+            time: Some(8.0),
+            trail: Vec::new(),
         }]
     );
     assert!(linux.input(42, json!([])).is_err(), "no such window");
@@ -81,7 +84,7 @@ async fn copies_and_opens_links_only_right_after_the_persons_input() {
     linux
         .input(
             1,
-            json!([{"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0}]),
+            json!([{"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0, "time": 0.0}]),
         )
         .unwrap();
     linux.effects();

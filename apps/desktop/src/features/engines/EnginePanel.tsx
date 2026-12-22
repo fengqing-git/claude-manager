@@ -169,12 +169,7 @@ export function EnginePanel({
             email && <Whose engine={shown} email={email} />
           )}
         </div>
-        <EngineSteps
-          instance={id}
-          engine={shown}
-          signIn={signIns[shown]}
-          onCancel={signIns[shown].cancel}
-        />
+        <EngineSteps engine={shown} signIn={signIns[shown]} onCancel={signIns[shown].cancel} />
       </div>
     );
   } else if (shown !== undefined) {
@@ -316,9 +311,18 @@ export function EnginePanel({
       </>
     );
   }
+  // Signed in to while the panel was not here to go on by itself, say.
+  const mayWork = !isBlocked && !isFreed && ready === undefined && shown === undefined && !block;
   return (
     <section className={styles.panel} aria-label={t('engine.need.region')}>
       {body}
+      {mayWork && (
+        <div className={styles.goOn}>
+          <Button isPending={isGoing} onPress={goOn}>
+            {t('engine.action.tryAgain')}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

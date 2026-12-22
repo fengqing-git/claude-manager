@@ -275,6 +275,19 @@ describe('a taken-up conversation in the mock', () => {
     expect(again?.code).toBe('conversation_in_use');
   });
 
+  it('has no past when nothing was said in it before it ended', async () => {
+    const { chat } = await readyTab();
+    const stopping = connection.chatHosts.stopAccounts([chat.instance]);
+    await pass(500);
+    await stopping;
+    const resume = { session: chat.session, isFork: false };
+    const again = await openTab(connection, { resume });
+    const watch = new TabWatch(connection, again.chat);
+    await pass(10);
+    expect(again.chat).toEqual(chat);
+    expect(watch.earlier).toBeUndefined();
+  });
+
   it('fails the first page once when the developer page says the record cannot be read', async () => {
     connection.scenarios.resumedPast('failsOnce');
     const tab = await openTab(connection, { resume: { session: PAST, isFork: false } });

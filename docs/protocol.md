@@ -132,6 +132,7 @@ daemon 回覆其中一種：
 | `remote.pairing` | `PairingView`：加入手機的進度變了，之後緊接著帶同一份配對的 `remote.changed`，見下方「手機遙控」。不屬於任何帳號 |
 | `chat.listChanged` | `ChatListChanged`：`{entry}`，一段 daemon 執行中的對話在列表上的整筆資料（`chat.list` 的 `live`）變了：變成需要你時立刻送，其他每段每秒最多一則，見下方「daemon 執行的對話」。`recent` 照舊看 `conversations.indexChanged`。屬於對話的帳號 |
 | `chat.tasks` | `ChatRunningTasks`：`{chat, tasks}`，一段 daemon 執行中的對話現在在跑的子代理與背景任務，整份（`DesktopRunningTask`，最舊的在前）。有任務開始或結束時立刻送，只有最新的一步或模型變了時每段每 2 秒最多一則（`RUNNING_TASKS_EVERY`）；一個都沒跑過的對話不送，跑過的在全部結束、`/clear` 接班或對話不再執行時補送一則空的。見下方「daemon 執行的對話」的「側邊欄的任務」。屬於對話的帳號 |
+| `deskNotice.changed` | `DeskNotices`：App 自己的通知小窗現在該顯示的整份清單（`docs/daemon-chat/remote.md`〈桌面的通知小窗〉）。只給這台電腦的 App，不屬於任何帳號 |
 | `desktop.wanted` | `{instance, app, fromGuest?}`：有網頁等著開在帳號的 Google Chrome（`app` 為 `chrome`），App 開啟或帶出它。`fromGuest: true`（沒有時省略）表示只有 Linux 裡的程式要開、不是使用者：App 不自己開，改跳通知讓使用者按「開啟 Chrome」（焦點見 `docs/browser.md`）；快照的 `desktopWanted` 也帶這個欄位 |
 | `browser.guest` | `{isActive}`：留在協定裡，不再送出：帳號的瀏覽器一律是帳號 Linux 裡的 Google Chrome（`docs/browser.md`），不會換；快照的 `guestBrowser` 在 macOS 與 Windows 上恆為 `true`。不屬於任何帳號 |
 | `plugin.windowsChanged` | `PluginWindows`：插件想開著的視窗變了，帶整份清單，只有 App 的殼用，見下方「插件開的視窗」。不屬於任何帳號 |
@@ -139,7 +140,7 @@ daemon 回覆其中一種：
 | `voice.polishing` | `VoicePolishing`：`{session, text}`，潤色到目前的全文，每秒最多約 10 則；只有 `voice.finish` 送，`voice.polish` 不送。不屬於任何帳號 |
 | `daemon.stopping` | 無 |
 
-`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及 `browser_memory_warning`、`browser_memory_page_stopped`、`browser_memory_closed`（留在協定裡，不再送出），和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
+`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及 `browser_memory_warning`、`browser_memory_page_stopped`、`browser_memory_closed`（留在協定裡，不再送出），和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，通知小窗說一次，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉），以及 `crew_ask_due`（沒有 `instance`：駕駛員有期限的問題快到期限或過了還沒答；`params.stage`（`soon`／`overdue`）、`due`、`project`、`goal`、`ask`、`title`（目標標題）、`question`（前 200 字）；每題每一段只送一次，見 `docs/crew.md`〈問使用者〉），以及 `crew_terminal_waits`（沒有 `instance`：協作任務的對話被 Claude Code 終端機裡只有人能答的東西佔住，問題 10 分鐘、1 小時還沒答；`params.minutes`（`10`／`60`）、`project`、`goal`、`task`、`title`（任務標題）、`member`、`question`（問題 id）、`kind`（`permission`／`plan`／`terminal`）、`menu?`（選單標題）；每題每一段只送一次，見 `docs/crew.md`〈終端機卡住〉），以及 `crew_lead_nearly_full`（帶 `instance`：目標的駕駛員帳號某個視窗用到 90 %，又沒有別的駕駛員卡能先接手；`params.goal`、`title`、`name`（駕駛員卡的名稱）、`window`、`percent`、`resetsAt?`；同一目標、帳號、視窗、重置只送一次，見 `docs/crew.md`〈駕駛員對話〉的計畫換手）。
 
 - 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`engine.offer`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
@@ -179,13 +180,13 @@ daemon 回覆其中一種：
 | `events.subscribe` | `{instance?}` | `null` | 見「事件」 |
 | `instance.list` | 無 | `InstanceView[]` | 依 `sortOrder`、slot 排序 |
 | `instance.get` | `{instance}` | `InstanceView` | |
-| `instance.create` | `NewInstance` | `InstanceView` | 沒有人登入時回 `auth_required`，什麼都不建立；否則先在本機建立（離線也可以），之後的同步向帳號伺服器登記，沒有帳號數上限，見 `docs/membership.md`。時區預設為 Mac 的時區；資源預設取自偏好。`shareSessions`（和其他開啟它的帳號共用 Claude Code 對話）沒給時是 `false`：它會打破帳號之間的隔離，一個帳號能讀取、修改其他帳號的對話。`claudeVersion`（`2.1.325` 這種 `x.y.z`）讓帳號固定使用這個 Claude Code 版本，沒給或 `latest` 跟著最新版；格式不對回 `invalid_claude_version`（參數 `version`），比 2.1.325 舊回 `claude_version_too_old`（`version`、`minimum`），什麼都不建立，見下方「Claude Code 的版本」。|
-| `instance.update` | `{id, patch}` | `InstanceView` | 執行中修改資源時，`status.pendingRestart` 變成 `true`。時區與語系、更換代理伺服器都立刻生效，不需要重新啟動：時區與語系在執行中的 Linux 裡立刻套用（之後開的工作階段看得到；Linux 不認得時回 `invalid_timezone`／`invalid_locale`，什麼都不改；其他原因套用不了時改在下次啟動套用，`pendingRestart` 變成 `true`），停止時在下次啟動套用。`lanAccess` 也立刻生效、不改 `pendingRestart`，見下方「區網存取」。`claudeOptions` 只影響之後新開的 `claude`，不改 `pendingRestart`，見下方「Claude 啟動參數」。`taskLimit` 立刻生效、不改 `pendingRestart`，見下方「同時進行的任務」。`buildPlace`（`host`／`linux`）寫入後立刻送進執行中的 Linux、不改 `pendingRestart`，見 `docs/host-builds.md`。`claudeVersion`（`{"kind":"latest"}` 或 `{"kind":"pin","value":"2.1.330"}`）在下次啟動時套用，執行中修改時 `pendingRestart` 變成 `true`，見下方「Claude Code 的版本」 |
-| `instance.delete` | `{id, confirm, deleteProxy}` | `null` | `confirm` 必須等於該帳號的指令（如 `claude2`） |
+| `instance.create` | `NewInstance` | `InstanceView` | 沒有人登入時回 `auth_required`，什麼都不建立；否則先在本機建立（離線也可以），之後的同步向帳號伺服器登記，沒有帳號數上限，見 `docs/membership.md`。時區沒給時跟著代理的出口（`followProxyRegion`），查到出口才啟動得了，見下方「時區與語言跟隨代理」；從不用這台電腦的時區（網頁會因此知道使用者在哪裡）。資源預設取自偏好。`shareSessions`（和其他開啟它的帳號共用 Claude Code 對話）沒給時是 `false`：它會打破帳號之間的隔離，一個帳號能讀取、修改其他帳號的對話。`claudeVersion`（`2.1.325` 這種 `x.y.z`）讓帳號固定使用這個 Claude Code 版本，沒給或 `latest` 跟著最新版；格式不對回 `invalid_claude_version`（參數 `version`），比 2.1.325 舊回 `claude_version_too_old`（`version`、`minimum`），什麼都不建立，見下方「Claude Code 的版本」。|
+| `instance.update` | `{id, patch}` | `InstanceView` | 執行中修改資源時，`status.pendingRestart` 變成 `true`。時區與語系、更換代理伺服器都立刻生效，不需要重新啟動：時區與語系在執行中的 Linux 裡立刻套用（之後開的工作階段看得到；Linux 不認得時回 `invalid_timezone`／`invalid_locale`，什麼都不改；其他原因套用不了時改在下次啟動套用，`pendingRestart` 變成 `true`），停止時在下次啟動套用。`followProxyRegion` 決定時區與語言跟不跟著代理的出口，見下方「時區與語言跟隨代理」。`lanAccess` 也立刻生效、不改 `pendingRestart`，見下方「區網存取」。`claudeOptions` 只影響之後新開的 `claude`，不改 `pendingRestart`，見下方「Claude 啟動參數」。`taskLimit` 立刻生效、不改 `pendingRestart`，見下方「同時進行的任務」。`buildPlace`（`host`／`linux`）寫入後立刻送進執行中的 Linux、不改 `pendingRestart`，見 `docs/host-builds.md`。`claudeVersion`（`{"kind":"latest"}` 或 `{"kind":"pin","value":"2.1.330"}`）在下次啟動時套用，執行中修改時 `pendingRestart` 變成 `true`，見下方「Claude Code 的版本」 |
+| `instance.delete` | `{id, confirm, deleteProxy}` | `null` | `confirm` 必須等於該帳號的指令（如 `claude2`）。`deleteProxy` 時一併刪除它的代理伺服器；還有別的帳號、SSH 伺服器或代理伺服器在用時留下 |
 | `instance.setAvatar` | `{instance, image, crop?}` | `InstanceView` | 帳號的頭像：`image` 是原始圖檔的 base64，`crop` 是要留下的正方形，見下方「帳號頭像」 |
 | `instance.clearAvatar` | `{instance}` | `InstanceView` | 回到帳號名稱的第一個字加顏色 |
 | `instance.avatar` | `{instance}` | `InstanceAvatar \| null` | `{version, dataUrl}`：512×512 PNG 的 `data:` URL；沒有頭像時 `null` |
-| `instance.start` | `{instance, wait}` | `InstanceStatus` | `wait` 時等到執行或失敗；開機中再呼叫會加入同一次開機。需要有人登入（`auth_required`），離線照常啟動；另外拒絕太舊的版本（`update_required`）與公司席位不能執行的副本（`account_copy_restricted`），見 `docs/membership.md` |
+| `instance.start` | `{instance, wait}` | `InstanceStatus` | `wait` 時等到執行或失敗；開機中再呼叫會加入同一次開機。帳號的時區還沒由它的代理確認時先查出口，最多 45 秒，見下方「時區與語言跟隨代理」。需要有人登入（`auth_required`），離線照常啟動；另外拒絕太舊的版本（`update_required`）與公司席位不能執行的副本（`account_copy_restricted`），見 `docs/membership.md` |
 | `instance.stop` | `{instance, force}` | `InstanceStatus` | 開機中呼叫會取消開機 |
 | `instance.restart` | `{instance, wait}` | `InstanceStatus` | |
 | `instance.stopAll` | `{force}` | `null` | 平行停止 |
@@ -195,18 +196,19 @@ daemon 回覆其中一種：
 | `instructions.get` | `{instance}` | `ClaudeInstructions` | 帳號 Linux 裡的 `~/.claude/CLAUDE.md`：`{path, content, revision, maxBytes}`；沒有檔案時 `content` 為空字串、`revision` 為 `null`。Linux 沒在執行時回 `instance_not_running`，不會啟動它 |
 | `instructions.set` | `{instance, content, revision}` | `ClaudeInstructions` | 以客體使用者身分寫回，見下方「CLAUDE.md」 |
 | `browser.open` | `{instance: UUID, url?}` | `BrowserStatus` | 開在帳號 Linux 裡的 Google Chrome，一律回 `stopped`：Chrome 還沒開時網址先排隊，送 `desktop.wanted`；`url` 只收不含帳密的 http(s)，其他回 `invalid_request`。詳見 `docs/browser.md` |
+| `browser.openFile` | `{instance: UUID, path}` | `BrowserStatus` | 在同一個 Chrome 裡打開這台電腦上的一個檔案，App 自己用，插件與授權會話都不能呼叫。`path` 是這台電腦上的絕對路徑，解開連結後必須是這個帳號看得到的資料夾裡的一般檔案，其他一律回 `invalid_request`；交給 Chrome 的 `file://` 網址由 daemon 自己組 |
 | `browser.close` | `{instance}` | `BrowserStatus` | 這台電腦不執行帳號的瀏覽器：什麼都不做，一律回 `stopped` |
 | `browser.status` | `{instance}` | `BrowserStatus` | 一律回 `stopped` |
 | `browser.claudeExtension` | `{instance}` | `{instance, isInstalled}` | 一律 `isInstalled: false` |
 | `claude.launchOptions` | 無 | `ClaudeLaunchOption[]` | daemon 認得的 Claude 啟動參數，見下方「Claude 啟動參數」 |
 | `claude.models` | `{instance, engine?}` | `ClaudeModels` | 帳號的 Claude Code 提供的模型與思考強度（`docs/engines.md`〈模型與思考強度〉）：`{instance, engine, models, defaultModel?, readAt?}`。`models` 是 `ModelChoice`：`id`（給 `--model`、`/model` 的）、`label`、`description?`、`model?`（別名代表的完整 id）、`efforts?`（它接受的級別，由低到高；沒有這個欄位是 Claude Code 沒說）、`hasFast?`、`isOlder`（舊模型，排在後面）。`engine` 省略時是帳號用的那一個。馬上回最後讀到的，不為此啟動 Linux；清單舊了就在背景讀，結果以 `claude.modelsChanged` 送出。插件不能叫 |
-| `proxy.list` | 無 | `Proxy[]` | 不含隱藏的代理伺服器（`snapshot.proxies` 與 `proxy.changed` 也一樣）。`Proxy` 有 `protocol`（`socks5` 等）與不含機密的簡述 `detail`，見 [proxies.md](proxies.md) |
-| `proxy.parseLink` | `{link}` | `ProxyLinkPreview` | 只解析、不儲存：`{protocol, host, port, detail, name?, hasCredentials}`。看不懂或 Xray-core 做不到的連結回 `proxy_link_invalid` |
-| `proxy.create` | `{name, host, port, credentials?}` 或 `{name, link}` | `Proxy` | 帳密只存 Keychain。有 `link`（分享連結或 Xray outbound JSON）時由它決定整個代理，host／port／credentials 留空；不是 SOCKS5 的節點設定存在 `proxy-core:<uuid>` |
-| `proxy.update` | `{id, patch, credentials}` | `Proxy` | `credentials` 為 `"keep"`、`"clear"` 或 `{"set":{username,password}}`；`patch.link` 換掉整個代理（協定、節點與機密）。使用它的帳號立刻改用新設定，見下方「代理伺服器變更」 |
-| `proxy.delete` | `{id}` | `null` | 仍有帳號使用時回 `proxy_in_use`（參數 `proxy`、`accounts`），什麼都不改：帳號的代理伺服器只能更換，不能被拿掉 |
-| `proxy.test` | `{id}` | `ProxyCheck` | 經由已儲存的代理伺服器查詢出口 IP，見「代理伺服器檢查」 |
-| `proxy.testDraft` | `{host, port, credentials?}` 或 `{link}` | `ProxyCheck` | 同上，但用還沒儲存的設定；什麼都不儲存（連結經一個短命的 Xray-core） |
+| `proxy.list` | 無 | `Proxy[]` | 不含隱藏的代理伺服器（`snapshot.proxies` 與 `proxy.changed` 也一樣）。`Proxy` 有 `protocol`（`socks5` 等）、不含機密的簡述 `detail`，與先經過的代理伺服器 `frontId`（直接連線時是 `null`），見 [proxies.md](proxies.md) |
+| `proxy.parseLink` | `{link}` | `ProxyLinkPreview` | 只解析、不儲存：`{protocol, host, port, detail, name?, hasCredentials, insecure, overUdp}`。`insecure`：機密不經 TLS（只准在這台電腦或區網）；`overUdp`：這台電腦用 UDP 連它，不能先經過別的代理伺服器。看不懂或 Xray-core 做不到的連結回 `proxy_link_invalid` |
+| `proxy.create` | `{name, host, port, credentials?, front?}` 或 `{name, link, front?}` | `Proxy` | 帳密只存 Keychain。`front` 是先經過的代理伺服器的 id，不能用時回 `proxy_front_invalid`，什麼都不建立，見 [proxies.md](proxies.md)〈不能選的情況〉。有 `link`（分享連結或 Xray outbound JSON）時由它決定整個代理，host／port／credentials 留空；經 Xray-core 的（不是 SOCKS5，或 SOCKS5 經前置節點）節點設定存在 `proxy-core:<uuid>` |
+| `proxy.update` | `{id, patch, credentials, front?}` | `Proxy` | `credentials` 為 `"keep"`、`"clear"` 或 `{"set":{username,password}}`；`front` 為 `"keep"`（沒給時也是）、`"clear"`（改成直接連線）或 `{"set":"<id>"}`，不能用時回 `proxy_front_invalid`，什麼都不改；`patch.link` 換掉整個代理（協定、節點與機密）。使用它、或經過它的帳號立刻改用新設定，見下方「代理伺服器變更」 |
+| `proxy.delete` | `{id}` | `null` | 仍有帳號使用、SSH 伺服器使用或別的代理伺服器經過它時回 `proxy_in_use`（參數見下方的表），什麼都不改：帳號的代理伺服器只能更換，不能被拿掉 |
+| `proxy.test` | `{id}` | `ProxyCheck` | 經由已儲存的代理伺服器查詢出口 IP，見「代理伺服器檢查」；時區跟隨它的帳號也用這個結果 |
+| `proxy.testDraft` | `{host, port, credentials?, front?}`、`{link, front?}` 或 `{saved, front?}` | `ProxyCheck` | 同上，但用還沒儲存的設定；什麼都不儲存（經 Xray-core 的用一個短命的）。`saved` 測已儲存的那一台、但前置用這裡的 `front`（沒給就是直接連線），給了 `saved` 時其他設定要留空，否則回 `invalid_request` |
 | `folder.list` | 無 | `FolderView[]` | `state`：`ok`、`missing`、`changed`、`inaccessible`；`issue?`：不是 `ok` 時 daemon 知道的更多（`docs/data-model.md`）：`cause?`（`refused`：macOS 拒絕背景服務（`EPERM`）；`noPermission`：資料夾本身的權限（`EACCES`）；`diskMissing`：資料夾所在的磁碟沒有連接）、`osError?`（`{code, message}`，例如 `EPERM`，給「詳細資訊」）、`unreachableSince?`（daemon 每幾秒看一次，持續發現它 `missing` 或 `inaccessible` 時，第一次發現的時間；恢復後消失）；`readOnly`：只能讀取的帳號，其他能存取的帳號都可以修改，見「可以修改共用資料夾的帳號」；`workspaceOf?`：這個資料夾是哪個帳號的「這臺電腦」資料夾（帳號 id），使用者自己共用的資料夾沒有這個欄位；`sharedForTasks?`：協作工單改過存取的帳號，每筆 `{instance, change: shared｜madeWritable, leader, job, label, at}`（`docs/delegation.md`〈自動共用資料夾〉），沒有時不出現 |
 | `folder.add` | `{path, instances[], replace?}` | `FolderView` | 已存在的資料夾會增加可存取的帳號，並接受目前的資料夾身分。共用資料夾不重疊，規則見下方「共用資料夾不重疊」 |
 | `folder.setAccess` | `{id, instances[]}` | `FolderView` | 以帳號 id 完整取代存取清單；留下的帳號維持原本能否修改，新加入的帳號可以修改 |
@@ -216,7 +218,7 @@ daemon 回覆其中一種：
 | `folder.check` | `{path, instance}` | `FolderCheck` | `{folder?, isShared, suggestion?}`；建議值為 git 根目錄或路徑本身 |
 | `folder.workspace` | `{instance}` | `FolderView` | 帳號自己的「這臺電腦」資料夾：第一次呼叫時建立並只共用給這個帳號，之後一律回同一個；見下方「帳號自己的資料夾」 |
 | `prefs.get` | 無 | `Preferences` | |
-| `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`wallpaper.version` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`phoneRemote` 只由 `remote.setEnabled` 改）。0.1.56 起沒有 `chatEngine`（以前選對話分頁走哪一種引擎）：資料庫裡留著的那一列讀時略過、下一次存偏好時刪掉，見下方「daemon 執行的對話」 |
+| `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`wallpaper.version`、`notices.quietUntil` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`notices.quietUntil` 只由 `deskNotice.setQuiet` 改，`phoneRemote` 只由 `remote.setEnabled` 改）。0.1.56 起沒有 `chatEngine`（以前選對話分頁走哪一種引擎）：資料庫裡留著的那一列讀時略過、下一次存偏好時刪掉，見下方「daemon 執行的對話」 |
 | `crossAccount.setConsent` | `{organization, agreed}` | `Preferences` | 同意或收回：這個組織的帳號之間接續對話時，由 App 回答 Claude Code 的「This session belongs to another account」（偏好 `crossAccountConsents`，`docs/cross-account.md`；這一版 App 不回答，設定頁也不列出）。重複同意保留第一次的時間，收回立刻生效。只收 `gui`；從別台電腦放進來的連線拒絕 |
 | `wallpaper.beginUpload` | `{size}` | `{upload}` | 開始傳一張桌布的圖檔：`size` 是檔案的位元組數（1 到 50 MiB），見下方「桌布」 |
 | `wallpaper.uploadChunk` | `{upload, offset, data}` | `null` | 依序傳一段圖檔：`data` 是最多 4 MiB 的 base64，`offset` 是它在檔案裡的起點 |
@@ -296,13 +298,13 @@ daemon 回覆其中一種：
 | `conversations.arrangeProjects` | `{instance, projects}` | 無 | 整份取代使用者排的專案順序（`IndexedProject.path`），空清單改回依最近活動排列。超過 500 個（`projects: tooMany`）、路徑超過 4096 bytes（`tooLong`）、空字串或含控制字元（`invalid`）、重複（`duplicate`）時回 `invalid_request`。有變動時送 `conversations.indexChanged` |
 | `conversations.link` | `{instance, session, parent?, title?}` | 無 | 記下子對話 `session` 是從 `parent` 開出來的、開出來時的標題（規則同 `conversations.rename`）；省略 `parent` 時忘掉。id 不是 UUID（`session`／`parent: invalid`）或連到自己（`parent: same`）時回 `invalid_request`。每個帳號最多 5000 筆，超過時丟掉最舊的。有變動時送 `conversations.indexChanged`；`conversations.delete` 刪掉對話時一併忘掉它的連結（兩個方向） |
 | `team.agents` | 無 | `HostAgent[]` | 這台電腦上登記的 agent，依登記順序；每個都重新檢查一次（程式在不在、`--version`、Codex 與 Claude Code 是否登入；自訂 agent 只看程式在不在），各自最多 10 秒、同時進行 |
-| `team.detectAgents` | 無 | `DetectedHostAgent[]` | `{kind, cli?, program, version?}`：在使用者登入 shell 的 `PATH`（Windows：daemon 的 `PATH`／`PATHEXT`）找到的 `codex`、`claude`、`gemini`、`agy`（Antigravity CLI），再依目錄順序列出找到的 agent CLI（`kind: cli`，`cli: {id, name}`；名稱和其他工具重複的要在輸出看到辨識字樣，見 `docs/delegation.md`〈agent CLI 目錄〉），附 `--version` 的第一行，各程式同時檢查。指向 Claude Manager 自己的 `cm`（`claudeN` 連結）的不列。不登記任何東西 |
-| `team.agentCatalog` | 無 | `AgentCli[]` | `{id, name}`：daemon 能以無人值守模式執行的 agent CLI，依名稱排序；給手動登記的類型選單 |
-| `team.addAgent` | `NewHostAgent` | `HostAgent` | `{name, kind, cli?, program, args?, model?, effort?, concurrency?, codexHome?}`（`codexHome` 只有 `codex` 能給、要是絕對路徑；`concurrency` 預設 1；`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的，否則回 `invalid_request`；`cli` agent 不接受 `args`、`model`、`effort`）。`program` 不是存在、可執行的一般檔案的絕對路徑，名稱空白、超過 60 字元或已被使用（ASCII 不分大小寫），非 `custom` 帶了 `args`，`custom` 帶了 `model`，`model` 不在 `team.agentOptions` 列出的模型裡，`effort` 不是那個模型（沒給 `model` 時是預設模型）接受的強度，清單讀不到卻帶了 `model` 或 `effort`，Gemini CLI 帶了 `model` 或 `effort`，`custom` 帶了 `effort`，`concurrency` 是 0 時回 `invalid_request`。`concurrency` 沒有上限。登記前檢查一次（同 `team.agents`），成功後送 `team.agents` |
+| `team.detectAgents` | 無 | `DetectedHostAgent[]` | `{kind, cli?, program, version?}`：在使用者登入 shell 的 `PATH`（Windows：daemon 的 `PATH`／`PATHEXT`）找到的 `codex`、`claude`、`gemini`、`agy`（Antigravity CLI），再依目錄順序列出找到的 agent CLI（`kind: cli`，`cli` 是一筆 `AgentCli`，見下一列；名稱和其他工具重複的要在輸出看到辨識字樣，見 `docs/delegation.md`〈agent CLI 目錄〉），附 `--version` 的第一行，各程式同時檢查。指向 Claude Manager 自己的 `cm`（`claudeN` 連結）的不列。不登記任何東西 |
+| `team.agentCatalog` | 無 | `AgentCli[]` | `{id, name, takesModel?, listsModels?, efforts?, effortNeedsModel?}`：daemon 能以無人值守模式執行的 agent CLI，依名稱排序；給手動登記的類型選單。後四個說它一次執行能選什麼，沒有的就不出現：`takesModel` 能指定模型；`listsModels` 能用 `team.agentOptions` 問出模型清單，不能的由使用者填名稱；`efforts` 是它認得的推理強度，由低到高，某個模型可能少幾級；`effortNeedsModel` 是強度只能和模型一起指定。每個 CLI 的依據見 `docs/delegation.md`〈目錄 CLI 的模型與推理強度〉 |
+| `team.addAgent` | `NewHostAgent` | `HostAgent` | `{name, kind, cli?, program, args?, model?, effort?, concurrency?, codexHome?}`（`codexHome` 只有 `codex` 能給、要是絕對路徑；`concurrency` 預設 1；`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的，否則回 `invalid_request`；`cli` agent 不接受 `args`；`model`、`effort` 只有它的 `AgentCli` 說能選的才接受：`model` 是英數字開頭、只有英數字與 `._:-[]/@+~=,`、128 字元內的一個名稱，`effort` 是它認得的詞，`effortNeedsModel` 的要連 `model` 一起給。不問它的清單：清單沒有的名稱也能用，對不對由 CLI 說）。`program` 不是存在、可執行的一般檔案的絕對路徑，名稱空白、超過 60 字元或已被使用（ASCII 不分大小寫），非 `custom` 帶了 `args`，`custom` 帶了 `model`，Codex、Claude Code、Antigravity CLI 的 `model` 不在 `team.agentOptions` 列出的模型裡、`effort` 不是那個模型（沒給 `model` 時是預設模型）接受的強度、或清單讀不到卻帶了 `model` 或 `effort`，Gemini CLI 帶了 `model` 或 `effort`，`custom` 帶了 `effort`，`concurrency` 是 0 時回 `invalid_request`。`concurrency` 沒有上限。登記前檢查一次（同 `team.agents`），成功後送 `team.agents` |
 | `team.updateAgent` | `UpdateHostAgent` | `HostAgent` | `{agent, name, program, args, model?, effort?, concurrency, codexHome?}`：除了 id 與 `kind` 全部取代，規則同 `team.addAgent`；不認得的 agent 回 `not_found`。正在進行的任務用開始時的設定，下一次執行才用新的 |
 | `team.removeAgent` | `{agent}` | 無 | 它有任務在跑時回 `invalid_request`。移除後送 `team.agents`，它的成員卡跟著消失；它做過的任務保留。不認得的 agent 回 `not_found` |
 | `team.checkAgent` | `{agent}` | `HostAgent` | 只重新檢查這一個（同 `team.agents`），送 `team.agents`；檢查沒有問題時，它因用量上限的休息一併結束（同 `crew.endRest`） |
-| `team.agentOptions` | `AgentOptionsQuery` | `AgentOptions` | `{kind, program, refresh, codexHome?}` → `{models: [{id, label, description?, efforts, defaultEffort?, isDefault}], problem?}`：直接問 agent 本身提供哪些模型與推理強度，登記前也能用。`codexHome` 只有 `codex` 能給、要是絕對路徑（否則回 `invalid_request`，`param` 是 `codexHome`）：列那個 `CODEX_HOME` 的登入提供的模型，沒給時是 Codex 自己的。Codex：執行 `<program> app-server`，依序送 `initialize`、`initialized`、`model/list`（跟著 `nextCursor` 最多 5 頁），略過 `hidden` 的模型。Claude Code：在空的暫存資料夾執行 `<program> -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence`，送 `initialize` 控制請求，只讀回應裡的 `models`（回應也帶帳號資料，一律不讀、不記、不存），不送任何訊息、不消耗用量。Antigravity CLI：執行 `<program> models`（每行 `<id><Tab><名稱>`）與 `<program> --help`（每個模型的強度取自 `--effort` 那行括號內的值），不建立對話、不消耗用量，沒有標出預設模型。每次最多 15 秒，結束後整個程序樹一起結束；每種 kind、程式與 `codexHome` 的答案保留 5 分鐘，`refresh` 時重問。Gemini CLI 與 `custom` 的 `models` 是空的，`problem` 說明它沒有提供模型清單。`program` 不是絕對路徑時回 `invalid_request`；找不到、不是可執行檔、逾時、沒登入、讀不懂時 `problem` 依介面語言說明 |
+| `team.agentOptions` | `AgentOptionsQuery` | `AgentOptions` | `{kind, cli?, program, refresh, codexHome?}` → `{models: [{id, label, description?, efforts, defaultEffort?, isDefault}], problem?}`：直接問 agent 本身提供哪些模型與推理強度，登記前也能用。`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的（否則回 `invalid_request`，`param` 是 `cli`）。`codexHome` 只有 `codex` 能給、要是絕對路徑（否則回 `invalid_request`，`param` 是 `codexHome`）：列那個 `CODEX_HOME` 的登入提供的模型，沒給時是 Codex 自己的。Codex：執行 `<program> app-server`，依序送 `initialize`、`initialized`、`model/list`（跟著 `nextCursor` 最多 5 頁），略過 `hidden` 的模型。Claude Code：在空的暫存資料夾執行 `<program> -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence`，送 `initialize` 控制請求，只讀回應裡的 `models`（回應也帶帳號資料，一律不讀、不記、不存），不送任何訊息、不消耗用量。Antigravity CLI：執行 `<program> models`（每行 `<id><Tab><名稱>`）與 `<program> --help`（每個模型的強度取自 `--effort` 那行括號內的值），不建立對話、不消耗用量，沒有標出預設模型。目錄 CLI：在空的暫存資料夾執行它列出模型的指令（`docs/delegation.md`〈目錄 CLI 的模型與推理強度〉），最多 3000 個；`efforts` 是清單說的，清單沒說時是這個 CLI 認得的全部；沒有這種指令的（`listsModels` 沒有出現）`models` 是空的、也沒有 `problem`。每次最多 15 秒，結束後整個程序樹一起結束；每種 kind（目錄 CLI 是每個 CLI）、程式與 `codexHome` 的答案保留 5 分鐘，`refresh` 時重問。Gemini CLI 與 `custom` 的 `models` 是空的，`problem` 說明它沒有提供模型清單。`program` 不是絕對路徑時回 `invalid_request`；找不到、不是可執行檔、逾時、沒登入、讀不懂時 `problem` 依介面語言說明 |
 | `chatHost.list` | `{instance?}` | `ChatHost[]` | daemon 保管的對話分頁，每個角色的狀態、`first`／`next`、尺寸與有沒有觀看者；App 啟動與重新連上後先叫。沒給 `instance` 時是所有帳號的，見下方「保管中的對話分頁」 |
 | `chatHost.create` | `{instance, cwd, record}` | `ChatHost` | 開對話分頁時建立 host；之後兩個角色以帶 `host` 的 `terminal.attach` 開啟。`cwd` 不在共用給帳號的資料夾內時錯誤同 `terminal.attach`；已有 32 個時回 `busy` |
 | `chatHost.update` | `{host, record, revision}` | `ChatHost` | host 仍在 `revision` 時整份取代 `record`，`revision` 隨之改變；不符時什麼都不改，回 `conflict`（見下方） |
@@ -310,6 +312,10 @@ daemon 回覆其中一種：
 | `chatHost.putImage` | `{host, data}` | `{id, mediaType}` | 草稿與等待中訊息的相片，跟著 host 保存：`data` 是 PNG、JPEG、GIF 或 WebP 的 base64，依檔頭判斷，原樣保存、不重新編碼 |
 | `chatHost.image` | `{host, image}` | `{id, mediaType, data}` | 取回保存的圖片（base64） |
 | `chatHost.dropImage` | `{host, image}` | `null` | 刪掉一張圖片 |
+| `deskNotice.list` | 無 | `DeskNotices` | App 自己的通知小窗現在該顯示的整份清單；連上後先叫（`snapshot` 不含它），之後跟著 `deskNotice.changed`。四個 `deskNotice.*` 都只給這台電腦的 App，見 `docs/daemon-chat/remote.md`〈桌面的通知小窗〉 |
+| `deskNotice.dismiss` | `{ids, isSeen?}` | `null` | 卡片離開小窗；還要處理的事在 App 裡照舊。`isSeen`：讀過了，做完的對話同 `chat.seen`。最多 200 個，不認得的 id 略過 |
+| `deskNotice.setQuiet` | `{until?}` | `Preferences` | 免打擾：`hour`（一小時）、`morning`（下一個早上 8 點），不帶就是現在結束 |
+| `deskNotice.setSight` | `{window, chats?, project?, goal?}` | `null` | 這個視窗在前面時正顯示什麼，看得到的不彈卡片；只帶 `window` 表示它不在前面了。連線結束就忘掉 |
 | `remote.status` | 無 | `RemoteStatus` | 手機遙控的開關、到中繼伺服器的連線、配對過的手機與進行中的配對；App 連上後先叫（`snapshot` 不含它），之後跟著 `remote.changed`。見下方「手機遙控」 |
 | `remote.setEnabled` | `{enabled}` | `RemoteStatus` | 改 `phoneRemote` 偏好。關閉時先告訴在線的手機再斷線，配對保留；不需要登入。只收 `gui` |
 | `remote.reconnect` | 無 | `null` | 連線在 `replaced`、`retrying`、`keychainFailed` 時立刻再試，其他狀態什麼都不做 |
@@ -362,7 +368,7 @@ daemon 回覆其中一種：
 |---|---|
 | `cm list --json` | `instance.list` |
 | `cm folder list --json` | `folder.list`。`instances`（能存取的帳號）與 `readOnly`（其中只能讀取的）是帳號 id，對照 `cm list --json` 的 `instance.id`；`path` 是解析過符號連結的完整路徑，Windows 上開頭是 `\\?\` |
-| `cm proxy list --json` | `proxy.list`。只說有沒有帳密（`hasCredentials`），不含帳密本身 |
+| `cm proxy list --json` | `proxy.list`。只說有沒有帳密（`hasCredentials`），不含帳密本身；`frontId` 是先經過的代理伺服器的 `id` |
 | `cm components list --json` | `components.list`，見「元件」 |
 | `cm config list --json` | `prefs.get`：所有偏好（`docs/data-model.md`〈`preferences`〉），比不加 `--json` 時多。名稱是協定的，不是 `cm config get`／`set` 用的，例如 `idle-stop-minutes` 是 `idleStopMinutes`、`hide-dock-icon` 是 `hideIconInBackground`、`default.memory` 是 `defaultResources.memoryMib`（以 MiB 計） |
 
@@ -569,7 +575,7 @@ daemon 回覆其中一種：
 `system.reset {confirm}` 把設定恢復成剛安裝的樣子。`confirm` 必須剛好是 `remove all data`（`RESET_CONFIRMATION`，與介面語言無關；用戶端先請使用者輸入自己語言的確認文字），否則回 `confirmation_mismatch`（`expected`），什麼都不改。
 
 1. 停止每個帳號，並標記為刪除中（工作階段收到 `instance_stopping`）。正在還原備份或刪除帳號時回 `busy`，什麼都不改。
-2. 把每個帳號的 `instances/<uuid>` 移到 `trash/`，在同一個資料庫交易中刪除帳號、所有共用資料夾、沒有其他帳號使用的代理伺服器、在 Claude Manager 加入的 MCP 伺服器與所有帳號的 MCP 開關，以及 `shortcuts` 以外的偏好（包括桌布的版本與顯示方式）。交易失敗時把檔案搬回原處，帳號恢復為「已停止」。
+2. 把每個帳號的 `instances/<uuid>` 移到 `trash/`，在同一個資料庫交易中刪除帳號、所有共用資料夾、沒有其他帳號需要的代理伺服器（別人先經過的也算需要）、在 Claude Manager 加入的 MCP 伺服器與所有帳號的 MCP 開關，以及 `shortcuts` 以外的偏好（包括桌布的版本與顯示方式）。交易失敗時把檔案搬回原處，帳號恢復為「已停止」。
 3. 交易成功後：刪除桌布 `wallpaper.jpg`（持有桌布鎖；刪除失敗只記 log）；刪除每個帳號的 `claudeN` 連結；移除本機 SSH 連線的設定與金鑰（見「本機 SSH 連線」）；刪除代理伺服器在 Keychain 裡的帳密與 MCP 伺服器的值；結束進行中的語音輸入並刪除它的兩把金鑰（`voice:asr`、`voice:llm`）；清空帳號間共用的對話；在背景清除 `trash/`。
 4. 依序送出 `instance.removed`、`proxy.removed`、`folder.removed`，最後是 `prefs.changed`（預設值，`onboardingDone` 為 `false`）。
 
@@ -693,7 +699,7 @@ daemon 回覆其中一種：
 | 階段 | 做什麼 |
 |---|---|
 | `waitingForDownload` | 還沒有 Linux 基底映像：自動安裝（同 `components.install`），以 `instance.progress` 回報下載百分比 |
-| `checkingProxy` | 讀取代理伺服器與 Keychain 裡的帳密，經代理試連一次 |
+| `checkingProxy` | 讀取代理伺服器與 Keychain 裡的帳密，經代理試連一次。時區還沒確認的帳號另外先查代理的出口，這一段在 `waitingForDownload` 之前（見下方「時區與語言跟隨代理」） |
 | `preparingDisk` | 第一次啟動：產生金鑰、從基底映像 clone 磁碟、寫入 cloud-init seed |
 | `startingLinux` | 啟動 helper、接上網路閘道 |
 | `tidyingFirmware` | 只有 Windows，取代 `waitingForLinux`：韌體變數區快滿，韌體先整理再開 Linux，等 SSH 的期限放寬為 300 秒 |
@@ -704,6 +710,7 @@ daemon 回覆其中一種：
 
 - 帳號沒有代理伺服器時，啟動在任何事之前（包括下載基底映像）就以 `proxy_not_set`（`account`）失敗：不啟動 helper。沒有任何「佔位」代理：帳號的網路閘道在載入代理伺服器之前沒有任何出口。
 - 代理伺服器連不上或拒絕帳密時，啟動直接失敗（`proxy_unreachable`、`proxy_timeout`、`proxy_auth_failed`），不會開機。代理伺服器有回應、只是拒絕了試連的目的地，或 8 秒內沒有回答，仍照常啟動。
+- 時區跟隨代理、還沒由現在這個代理確認的帳號，查不到出口就不啟動，見下方「時區與語言跟隨代理」。
 
 - `running` 之後，Linux 裡第一次安裝 Claude Code 的進度放在 `InstanceStatus.setup`：`{"kind":"pending"}`、`{"kind":"running","step":"system"|"packages"|"claudeCode"}`、`{"kind":"done"}`、`{"kind":"failed","error":{…}}`。沒有 `browser` 步驟：帳號的 Google Chrome 在 `done` 之後才在背景安裝（`docs/instance.md`〈首次佈建〉）。失敗時另外送一次 `notice`（`setup_failed`）；代理伺服器恢復或開啟 `claude` 工作階段時會自動重試。只有 Linux 在執行時才有這個欄位。
   - `claudeCode` 步驟在安裝程式執行後多一個 `progress`：`{"attempt":2,"bytes":44040192,"bytesPerSecond":1258291,"retryInSeconds":7}`。`packages` 步驟只在 App 內附的套件無法使用、改從 Debian 下載時才有 `progress`（`attempt` 固定 1）。知道下載的完整大小時另有 `done`／`total`（bytes，上限 `u32::MAX`）：Claude Code 是安裝程式要下載的檔案（依版本的 manifest）與它目前的大小，`packages` 是 `apt-get install` 要下載的總量與 apt 回報的進度；`apt-get update` 期間沒有。`attempt` 是第幾次嘗試；`bytes` 是這次嘗試 Linux 收到的位元組（上限 `u32::MAX`）；`bytesPerSecond` 是最近幾秒的平均。下載停滯或安裝程式失敗、等待重試時，`bytesPerSecond` 為 0，`retryInSeconds` 是距離下一次嘗試的秒數，每秒更新一次（介面可顯示「下載停滯，N 秒後重試」）；沒在等待時沒有這個欄位。
@@ -726,6 +733,7 @@ daemon 回覆其中一種：
 | `vm_start_failed` | helper 無法設定或啟動 VM、帳號檔案不完整 |
 | `vm_crashed` | helper 或 QEMU 異常結束（開機中或執行中） |
 | `guest_unreachable` | 開機逾時（首次 180 秒、之後 60 秒）、主機金鑰不符、Linux 無法準備 |
+| `timezone_not_set` | Linux 起來了，卻一直沒收下帳號的時區；帳號（`account`）已經停下，不會用別的時區開放。再啟動一次就會重新設定 |
 | `claude_not_installed` | `claude` 工作階段等到的 Claude Code 安裝失敗（重試一次後） |
 | `claude_version_unavailable` | 帳號固定的 Claude Code 版本（`version`）不存在，`account` 裝不了；不重試 |
 | `claude_version_switch_failed` | `account` 已裝著的 Claude Code 換不成固定的版本（`version`），原本的版本還在；`detail` 是原因，會自動重試 |
@@ -734,6 +742,7 @@ daemon 回覆其中一種：
 | `download_failed`／`checksum_mismatch` | 自動安裝基底映像失敗 |
 | `not_enough_disk` | 建立或擴大磁碟時空間不足 |
 | `invalid_timezone`／`invalid_locale` | Linux 不認得帳號的時區或語系（參數 `timezone`／`locale`） |
+| `proxy_location_unknown` | 代理伺服器（`proxy`）能用，卻查不出它的出口在哪裡，帳號的時區因此還沒確認；再試一次，或自己選時區 |
 | `folder_changed`／`folder_unresponsive`／`folder_missing`／`folder_access_denied`／`folder_forbidden`／`folder_replaces_linux` | Linux 拒絕一個共用資料夾（參數 `path`）：已搬走或被換掉、磁碟 5 秒沒回應、不存在、打不開、規則不允許、會蓋住 Linux 自己的資料夾（另有 `linux_path`） |
 
 #### Claude Code 的版本
@@ -754,17 +763,30 @@ daemon 回覆其中一種：
 
 帳號的 Linux 經帳號的網路閘道連外，代理伺服器的變更由閘道直接套用：
 
-- `proxy.update` 改了主機、連接埠、帳密或連結，或 `instance.update` 換了 `proxyId`：執行中的帳號立刻改用新設定。經舊代理的連線全部中斷（guest 收到 RST），DNS 快取清空，健康度從 `unknown` 重新開始，不需要重新啟動。停止中的帳號在下次啟動時讀取。
+- `proxy.update` 改了主機、連接埠、帳密、連結或前置，或 `instance.update` 換了 `proxyId`：執行中的帳號立刻改用新設定。代理伺服器改了，直接或間接經過它的代理伺服器也跟著變，用到其中任何一台的帳號與 SSH 路線都一樣。經舊代理的連線全部中斷（guest 收到 RST），DNS 快取清空，健康度從 `unknown` 重新開始，不需要重新啟動。停止中的帳號在下次啟動時讀取。
 - 改名等不影響連線的變更不會中斷連線。
-- 新設定讀不出來（例如鑰匙圈拒絕）或帳號不再有代理伺服器時，不會沿用舊的代理：閘道改為沒有出口（新連線立刻失敗、DNS 回 SERVFAIL、什麼都不連），Linux 繼續執行但連不上網路。`InstanceStatus.lastError` 說明原因（`proxy_not_set`、`keychain_failed` 等），`proxyHealth` 消失；之後有可用的代理設定時立刻恢復，`lastError` 清除。
-- 帳號的代理伺服器只能更換、不能拿掉：`instance.update` 的 `patch` 不能清除 `proxyId`，使用中的代理伺服器 `proxy.delete` 回 `proxy_in_use`。
+- 新設定讀不出來（例如鑰匙圈拒絕，或路線裡有一段讀不出來）或帳號不再有代理伺服器時，不會沿用舊的代理：閘道改為沒有出口（新連線立刻失敗、DNS 回 SERVFAIL、什麼都不連），Linux 繼續執行但連不上網路。`InstanceStatus.lastError` 說明原因（`proxy_not_set`、`keychain_failed` 等），`proxyHealth` 消失；之後有可用的代理設定時立刻恢復，`lastError` 清除。
+- 帳號的代理伺服器只能更換、不能拿掉：`instance.update` 的 `patch` 不能清除 `proxyId`，使用中或有別的代理伺服器經過的，`proxy.delete` 回 `proxy_in_use`。
+
+#### 時區與語言跟隨代理
+
+什麼時候查、怎麼決定、問誰，見 [proxies.md](proxies.md)〈時區與語言跟隨代理〉。
+
+- `Instance.followProxyRegion`：`true` 是時區與語言跟著代理的出口，`false` 是使用者自己選的。沒有這個鍵表示還沒有人說過（從 0.1.66 或更早升級的帳號；daemon 先當作只跟時區時也一樣），介面當作跟隨。
+- `Instance.isTimezoneSettled`：時區是自己選的，或已由帳號現在這個代理的出口確認。換了代理、代理的位址、連結、帳密或前置變了，都會回到 `false`。
+- `instance.create` 的 `followProxyRegion`：沒給時，有 `timezone` 是 `false`，沒有就是 `true`。`false` 又沒有 `timezone` 回 `invalid_request`。
+- `instance.update` 的 `patch.followProxyRegion`：`true` 開始跟隨並立刻查出口；`false` 是自己選，不再查。沒給而有新的 `timezone` 或 `locale`，也是自己選。跟隨、而 `isTimezoneSettled` 是 `false` 的帳號改成自己選時要一起給 `timezone`，否則回 `invalid_request`。App 用它說出舊帳號原本的選擇；daemon 已經先改過時區的帳號，說 `false` 會放回原本的時區。
+- `instance.start` 與 `terminal.attach` 的自動開機：`isTimezoneSettled` 是 `false` 時，在所有事之前先以 `checkingProxy` 查出口，最多 45 秒，`instance.stop` 可以取消。查不到就失敗：代理伺服器的問題照原來的錯誤碼，代理能用而出口不明是 `proxy_location_unknown`。是 `true` 時照常啟動，同時查一次。Linux 起來後沒有帳號的時區時會再給它幾次，還是不行就停下，回 `timezone_not_set`。
+- `timezone` 可以是舊名稱（`Asia/Calcutta`、`US/Pacific`）：照原樣存下，交給 Linux 時換成現在的名稱。不是地名、`Etc/…`、`UTC` 或 `GMT` 的回 `invalid_timezone`。
+- `proxy.test` 查到的出口，立刻用在跟隨這個代理的每個帳號，不論有沒有在執行；`proxy.testDraft` 不會。
+- daemon 自己改了時區、語言或確認了時區，同樣送 `instance.changed`。
 
 #### 隱藏的代理伺服器
 
 公司管理的帳號（它的 Linux 登入過監控清單上的席位，`docs/monitoring.md`「公司管理的代理」）與帶著隱藏代理的帳號（以前匯入的副本，或副本裡標為 `hidden` 的代理），代理伺服器由公司管理（規則見 `docs/data-model.md`「隱藏的代理伺服器」、`company_proxies`）：
 
 - `InstanceView.proxyHidden` 為 `true`：用戶端顯示「代理由公司管理，如需更換請聯絡管理員」，只顯示位置、延遲與狀態，不提供代理伺服器選擇。`instance.proxyId` 仍是一個 id，但它不在 `proxy.list` 裡；公司管理、還沒有代理的帳號 `proxyId` 為 null。`InstanceView.managed` 為 `true` 表示帳號是公司管理的（監控過），公司可以從遠端替換它的代理伺服器。兩個欄位只有 `true` 時才出現。
-- `instance.update` 把 `proxyId` 換成別的或設定出口位置修正、`proxy.update`／`proxy.delete` 這個 id、`instance.create` 或 SSH 伺服器用這個 id，都回 `proxy_managed`，什麼都不改。`patch` 帶著原本的 `proxyId` 不算更換。
+- `instance.update` 把 `proxyId` 換成別的或設定出口位置修正、`proxy.update`／`proxy.delete` 這個 id、`instance.create`、SSH 伺服器或別的代理伺服器的 `front` 用這個 id，都回 `proxy_managed`，什麼都不改。`patch` 帶著原本的 `proxyId` 不算更換。
 - `proxy.test` 照常可用（健康度與出口位置），錯誤只以中性名稱 `managed-<32 位十六進位>` 稱呼它（參數 `proxy`），訊息與參數都不含它的位址、連接埠或使用者名稱；失敗的 log 也不記原因鏈。
 - 刪除帳號時隱藏的代理伺服器一定一併刪除（不論 `deleteProxy`），不送 `proxy.removed`。
 
@@ -891,12 +913,16 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 `proxy.test` 與 `proxy.testDraft` 經由代理伺服器查詢出口 IP：
 
 ```json
-{"exitIp":"203.0.113.7","country":"US","latencyMs":815}
+{"exitIp":"203.0.113.7","country":"US","latencyMs":815,
+ "location":{"country":"United States","countryCode":"US","region":"California","city":"Los Angeles",
+             "timezone":"America/Los_Angeles","source":"ipwho.is"}}
 ```
 
-- 先以 SOCKS5 對查詢服務做一次 CONNECT（名稱交給代理解析），用來分辨代理本身的問題；不是 SOCKS5 的代理經它的 Xray-core 做同樣的事，Xray-core 起不來回 `proxy_core_failed`，節點連不上（CONNECT 回了成功卻立刻關閉）回 `proxy_unreachable`（不是 `proxy_rejected`）；再以 HTTPS 查詢 `https://www.cloudflare.com/cdn-cgi/trace`，失敗時改問 `https://api.ipify.org`（沒有國家）。
+- `location` 是出口位址所在的地方，經同一個代理問位置服務，只給它出口位址；`source` 是回答的服務。查不到時是 `null`，測試照樣算成功。見 [proxies.md](proxies.md)〈問誰、給它什麼〉。
+- 先以 SOCKS5 對查詢服務做一次 CONNECT（名稱交給代理解析），用來分辨代理本身的問題；不是 SOCKS5 的、經前置節點的與先經過別的代理伺服器的，經它的 Xray-core 做同樣的事，Xray-core 起不來回 `proxy_core_failed`，節點連不上（CONNECT 回了成功卻立刻關閉）回 `proxy_unreachable`（不是 `proxy_rejected`）；再以 HTTPS 查詢 `https://www.cloudflare.com/cdn-cgi/trace`，失敗時改問 `https://api.ipify.org`（沒有國家）。
 - TLS 只信任程式內建的 Mozilla 根憑證，不使用 macOS 的驗證器（它可能自行連網，不經代理）。
-- 錯誤：連不上代理為 `proxy_unreachable`，逾時為 `proxy_timeout`，帳密被拒為 `proxy_auth_failed`，代理拒絕連線或查詢服務沒有正確回答為 `proxy_rejected`（`reason`）。代理本身可用（連得上第一個查詢服務），但三個查詢服務都沒有經由它回答出口 IP 時為 `exit_ip_unavailable`（`detail` 是每個服務的原因，給 log 用）：這不是代理的問題，帳號仍可使用它。`proxy` 參數：`proxy.test` 是名稱，`proxy.testDraft` 是 `主機:連接埠`。
+- 錯誤：連不上代理為 `proxy_unreachable`，逾時為 `proxy_timeout`，帳密被拒為 `proxy_auth_failed`，代理拒絕連線或查詢服務沒有正確回答為 `proxy_rejected`（`reason`）。代理本身可用（連得上第一個查詢服務），但三個查詢服務都沒有經由它回答出口 IP 時為 `exit_ip_unavailable`（`detail` 是每個服務的原因，給 log 用）：這不是代理的問題，帳號仍可使用它；只有時區跟隨它、又還沒確認的帳號不能啟動（`proxy_location_unknown`）。`proxy` 參數：`proxy.test` 是名稱，`proxy.testDraft` 是 `主機:連接埠`（用 `saved` 時是名稱）。
+- 路線不只一台伺服器（經前置節點，或先經過別的代理伺服器）、又連不上或逾時時，最多多花 10 秒查是哪一段：`proxy_front_unreachable`、`proxy_exit_unreachable`、`proxy_auth_failed` 或 `proxy_exit_no_internet`，查不出來時照舊是原來的錯誤。做法與判斷見 [proxies.md](proxies.md)〈測試連線怎麼分段〉；公司管理的代理伺服器不查。
 - `proxy.testDraft` 的主機、連接埠、帳密規則與 `proxy.create` 相同，錯誤碼也相同。
 
 `proxy.health` 事件來自每個帳號自己的網路閘道（同一個代理伺服器在不同帳號可能不同）：
@@ -907,19 +933,19 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 
 ### 登入（同帳號瀏覽器）
 
-帳號的瀏覽器是 Linux 裡的 Google Chrome（見 `docs/browser.md`）：`browser.open` 一律開在 Chrome，`browser.status` 回報 `stopped`。Linux 裡已經有 Chrome 時，下面第 2 步不換 `redirect_uri`，Claude Code 在 Linux 裡的 `localhost` 回呼直接完成登入；還沒有 Chrome（未裝好或裝不起來）時才換，改給手動驗證碼。Linux 裡沒有終端機的程式要開網頁時，`cm-mcp open-url` 經 hub 送一行 `{"browse": url}`（Linux 不可信：只接受 http(s) 與 `claude://`，有速率限制，查詢字串不進記錄）。
+帳號的瀏覽器是 Linux 裡的 Google Chrome（見 `docs/browser.md`）：`browser.open` 一律開在 Chrome，`browser.status` 回報 `stopped`。Claude Code 的登入網址原樣開在那裡，由它在 Linux 裡的 `localhost` 回呼直接完成登入；還沒有 Chrome 時，登入等它裝好，從不改用別的瀏覽器。Linux 裡沒有終端機的程式要開網頁時，`cm-mcp open-url` 經 hub 送一行 `{"browse": url}`（Linux 不可信：只接受 http(s) 與 `claude://`，有速率限制，查詢字串不進記錄）。
 
 1. Linux 裡的 Claude Code 要開啟瀏覽器時，終端輸出中的 OSC 7701 序列在送到任何終端之前就被攔截並移除（見 `docs/vm.md`）。
-2. 查詢字串裡的 `redirect_uri` 指向 Claude Code 在 Linux 裡的監聽（`http://localhost:<port>/…` 或 `http://127.0.0.1:<port>/…`，沒有帳密）時，把它的值換成 Claude Code 手動登入用的 `https://platform.claude.com/oauth/code/callback`（以 `application/x-www-form-urlencoded` 編碼）。其他參數連同編碼與順序原封不動，換完就是 Claude Code 自己印出的手動登入網址；沒有這種 `redirect_uri` 時網址不變。
-3. 換過的網址必須是 `https`、主機是 `claude.ai`、`claude.com`、`anthropic.com` 或它們的子網域、沒有帳密與特殊連接埠、長度 4 KiB 以內；其他網址只記一則警告（不記查詢字串），不做任何事。
-4. 通過時產生 `LoginRequest`（`url` 是換過的網址）並送出 `login.requested`；`snapshot.logins` 列出所有進行中的要求。同一個工作階段再要求同一個（換過的）網址不算新的要求。沒有任何 App 視窗（`client` 為 `gui` 的連線）訂閱事件時，以 `open -b <App 識別碼>` 開啟 App；開不起來也沒關係，Claude Code 印在終端機裡的網址仍可使用。App 視窗在 `events.subscribe` 回應之前就算數，訂閱之後馬上出現的要求不會再開一次 App。
+2. 網址原封不動。`redirect_uri` 通常指向 Claude Code 在 Linux 裡的監聽（`http://localhost:<port>/…` 或 `http://127.0.0.1:<port>/…`）；是 `https://platform.claude.com/oauth/code/callback` 時，頁面會顯示要貼回 Claude Code 的驗證碼。
+3. 網址必須是 `https`、主機是 `claude.ai`、`claude.com`、`anthropic.com` 或它們的子網域、沒有帳密與特殊連接埠、長度 4 KiB 以內；其他網址只記一則警告（不記查詢字串），不做任何事。
+4. 通過時產生 `LoginRequest` 並送出 `login.requested`；`snapshot.logins` 列出所有進行中的要求。同一個工作階段再要求同一個網址不算新的要求。Linux 裡還沒有 Chrome 時，要求帶 `browser` 說明頁面在等什麼：`{"kind":"preparing"}`（daemon 正在安裝）或 `{"kind":"failed","error":ApiError}`（裝不起來；以同一個 `url` 呼叫 `browser.open` 就再裝一次）。`browser` 改變時以同一個 `requestId` 再送一次 `login.requested`，裝好後沒有這一欄。沒有任何 App 視窗（`client` 為 `gui` 的連線）訂閱事件時，以 `open -b <App 識別碼>` 開啟 App；開不起來也沒關係：等著的登入與頁面留在快照（`logins`、`desktopWanted`），App 打開後接著處理。App 視窗在 `events.subscribe` 回應之前就算數，訂閱之後馬上出現的要求不會再開一次 App。
 
 ```json
-{"event":"login.requested","data":{"requestId":"0192…","instance":"0192…","url":"https://claude.com/cai/oauth/authorize?…&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&…","createdAt":"2026-10-14T10:00:00Z"}}
+{"event":"login.requested","data":{"requestId":"0192…","instance":"0192…","url":"https://claude.com/cai/oauth/authorize?…&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&…","createdAt":"2026-10-14T10:00:00Z","browser":{"kind":"preparing"}}}
 ```
 
-5. daemon 將 `url` 交給同帳號的 `browser.open`，開在帳號的 Chrome（Chrome 還沒開時先排隊，送 `desktop.wanted`），不啟動另一個 VM、不自動複製網址或改開系統瀏覽器。換成手動驗證碼的網址登入後，頁面顯示的代碼仍貼回 Claude Code 的終端機。daemon 不經手代碼，也不知道登入何時完成：產生新的要求後，每 2 秒讀一次登入的帳號，讀到或 10 分鐘後停止；`claude` 工作階段結束時也會再讀一次 `signedInAs`。
-6. 要求在以下情況結束並送出 `login.finished`：交給帳號的 Chrome（手動驗證碼的除外，它留著，可拷貝到任何瀏覽器開啟）或 `login.dismiss`（`dismissed`）、發出要求的工作階段結束或超過 15 分鐘（`expired`）。`dismissed` 只表示頁面已交給 Chrome 或要求已放棄，不能當成登入成功。每個帳號最多保留最新的 4 個要求（全部最多 16 個），擠掉的以 `expired` 結束。已結束的要求再 `login.dismiss` 一次不算錯誤；不認得的要求回 `not_found`。
+5. 有 Chrome（或剛裝好）時，daemon 將 `url` 交給同帳號的 `browser.open`，開在帳號的 Chrome（Chrome 還沒開時先排隊，送 `desktop.wanted`），不啟動另一個 VM、不複製網址或改開系統瀏覽器。剛裝好時先確認 Claude Code 還在聽 `redirect_uri` 的連接埠，沒有就以 `expired` 結束，不開死連結；使用者要求登入前 10 秒內在那個終端機打過字，或按了再試一次的，Chrome 才自己開，否則 `desktop.wanted` 帶 `fromGuest`。頁面顯示驗證碼時，代碼貼回 Claude Code 的終端機。daemon 不經手代碼，也不知道登入何時完成：產生新的要求後，每 2 秒讀一次登入的帳號，讀到或 10 分鐘後停止；`claude` 工作階段結束時也會再讀一次 `signedInAs`。
+6. 要求在以下情況結束並送出 `login.finished`：交給帳號的 Chrome（顯示驗證碼的頁面除外，它留著）、`login.dismiss`，或等 Chrome 時同一個工作階段又要求登入（`dismissed`）；發出要求的工作階段結束、Claude Code 不再等它，或超過 15 分鐘（`expired`）。等 Chrome 安裝的時間不算，裝好或裝不起來時才開始計時。`dismissed` 只表示頁面已交給 Chrome 或要求已放棄，不能當成登入成功。每個帳號最多保留最新的 4 個要求（全部最多 16 個），擠掉的以 `expired` 結束。已結束的要求再 `login.dismiss` 一次不算錯誤；不認得的要求回 `not_found`。
 7. log 只記網址的主機與路徑，從不記查詢字串、state 或登入的 email。
 
 ### Git 防護
@@ -1011,10 +1037,10 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
  "model":"gpt-5-codex","effort":"high","concurrency":1,"version":"codex-cli 0.163.0"}
 ```
 
-- `kind`：`codex`、`claude_code`、`gemini`、`antigravity`、`custom`。`program` 是絕對路徑；`args` 只有 `custom` 有。
+- `kind`：`codex`、`claude_code`、`gemini`、`antigravity`、`custom`、`cli`。`program` 是絕對路徑；`args` 只有 `custom` 有；`cli`（`AgentCli`）只有 `kind: cli` 有。
 - `model`：傳給 agent 的 `-m`／`--model`；沒有時用 agent 自己的預設。
-- `model`／`effort` 只能是 agent 自己列出的（`team.agentOptions`），不能隨意輸入。
-- `effort`：推理強度，每次執行都傳給 agent（Claude Code 的 `--effort`、Codex 的 `model_reasoning_effort`）；沒有時用 agent 自己的預設。
+- `model`／`effort` 只能是 agent 自己列出的（`team.agentOptions`），不能隨意輸入。目錄 CLI 例外：`model` 可以是任何合格的名稱（`team.addAgent`）。
+- `effort`：推理強度，每次執行都傳給 agent（Claude Code 的 `--effort`、Codex 的 `model_reasoning_effort`、目錄 CLI 各自的寫法）；沒有時用 agent 自己的預設。
 - `concurrency`：至少 1。協作不看它，只看成員卡的席位（`docs/crew.md`〈席位〉）。
 - `codexHome`：只有 `codex`：它用的 `CODEX_HOME`（絕對路徑），一台電腦可以放幾個 Codex 登入；沒有時是 Codex 自己的。
 - `version`：上次檢查時 `--version` 的第一行（自訂 agent 不執行，沒有）。
@@ -1167,7 +1193,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 - 名稱 1–64 個 `A-Z a-z 0-9 . _ -`（`ssh_server_name_invalid`），不分大小寫唯一（`name_taken`）；位址同代理伺服器（`invalid_host`）；連接埠 1–65535（`invalid_port`）；使用者名稱 1–64 字元，不可有空白與控制字元；`note` 最多 500 字元。其他不合格的參數回 `invalid_request`。
 - 密碼、私鑰與密語只從用戶端送到 daemon（`SshSecret`，`Debug` 不印內容），存在鑰匙圈的 `ssh:<id>`，任何回應與事件都不帶回來。
 - 主機金鑰：沒有已信任的金鑰就不登入。`sshServer.test` 遇到新的或變了的金鑰時在登入前停下並回傳它；使用者確認後帶 `acceptHostKey` 再測一次。`add`／`update` 的 `hostKey` 是使用者在測試中確認過的那一行。跳板的每一層都要已信任。
-- 路徑：`{kind:"direct"}`、`{kind:"jump", via}`（另一台已登記的伺服器，不能成環，最多 4 層）、`{kind:"proxy", proxy}`（代理伺服器頁的代理，任何協定，不是 SOCKS5 的經共用的 Xray-core；有 SSH 伺服器在用時刪除代理伺服器回 `proxy_in_use`）。
+- 路徑：`{kind:"direct"}`、`{kind:"jump", via}`（另一台已登記的伺服器，不能成環，最多 4 層）、`{kind:"proxy", proxy}`（代理伺服器頁的代理，任何協定；不是 SOCKS5 的、經前置節點的與先經過別的代理的，經共用的 Xray-core；有 SSH 伺服器在用時刪除代理伺服器回 `proxy_in_use`）。
 
 ### 保管中的對話分頁
 
@@ -1318,16 +1344,17 @@ type FloatingWindow = {
 - **兩種方式並存**（0.1.56 以前）：兩種分頁都以 `chatHost.create`／`update`／`end`／`list` 存與還原分頁，以 `chatHost.attach {role: terminal}` 顯示終端機窗格。只有舊方式用帶 `host` 的 `terminal.attach` 開兩個角色與 `chatHost.attach {role: bridge}`；新方式的 host 由 daemon 開 bridge，拒絕這兩種接上。0.1.56 起 App 只用前者；daemon 仍收後兩種（保管層的測試靠它們），但 App 不再呼叫。以前開的分頁（`ChatHost.engine` 是 `app`）放回時已結束，［繼續］以 `chat.start {resume}` 在 daemon 的引擎上接續同一段，v1 `record` 的草稿與等著送出的訊息放回輸入框。
 - **檢視者**：桌面每條 `chat.watch` 是一位檢視者，以視窗與位置（`tab` 或列表的 `preview`）命名（App 的視窗只給位置，`viewer.window` 由殼填那個視窗的 label，見 `docs/desktop.md`「對話的檢視者」）；daemon 給它的 id（`ChatWatching.viewer`）同一個視窗位置每次相同。桌面所有請求共用一條連線，所以 `chat.command` 帶 `viewer`（需要 `terminal` 能力，手機送不進來），卡片的 `answered` 因此帶 `viewer {id, name?}`：和自己的 id 相同就是自己答的，否則是另一個視窗，或帶 `name` 的手機（例如「由 Zoe 的 iPhone 允許」）。手機的 id 在它的 `chat.hello` 回答（`viewer`）裡。
 - **指令**：`key` 是 1–64 個 `[A-Za-z0-9_-]`，每個使用者動作一個；同一段對話記住最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次（`chat.start` 以帳號為範圍）。卡片以第一個回答為準，之後的得到 `alreadyAnswered` 與目前的卡片，不算錯誤。`answer {card, answer: {kind: terminal}}` 是明確交給終端機：卡片變 `inTerminal`，CLI 在自己的對話框問。卡片等太久、外掛的 hook 時限前自己轉到終端機時變 `inTerminal {isExpired: true}`，之後的回答是錯誤 `busy`（`reason: expired`），不是 `alreadyAnswered`：沒有人收下它（`docs/daemon-chat/remote.md`〈等太久轉到終端機〉）。`unqueue {entry, isBackToBox: true}` 回 `withdrawn {text, images}`：整則訊息與圖片（圖片 id 重新有效，可以直接再送）。有 `retry` 能力（桌面）時，`retry` 把佇列第一則沒送出的訊息再送一次（回合進行中等它結束；有圖的訊息打字前先清掉輸入框裡上次留下的圖片），第一則沒有失敗時什麼都不做，終端的對話框或選單占著鍵盤時是 `busy`（`reason: inTerminal`）。有 `skipQuestions` 能力（桌面）時，問題卡可以整張略過：`answer {card, answer: {kind: question, answers: [], isSkipped: true}}`，bridge 收到 `deny`。記住的結果合計最多 2 MiB（`KEPT_KEY_BYTES`）：超過時最舊的 `withdrawn` 先放掉訊息，重送那個 key 改回 `done`；`alreadyAnswered` 只記卡片 id，重送時給卡片現在的樣子。key 本身只因時間或數量放掉，所以同一個動作絕不做兩次。
-- **開始**：`chat.start` 的 `host`、`resume {session, isFork}`、`size {cols, rows}`、`parent` 只收有 `terminal` 能力的用戶端；帶 `host` 時第一則訊息可以空（分頁先開、等使用者打字），`size` 超過 400×200 時改成上限。回答的 `host` 是對話所在的 host。帶 `parent` 的是子對話，算進帳號的工作數上限。
+- **開始**：`chat.start` 的 `host`、`resume {session, isFork, takeOver?}`、`size {cols, rows}`、`parent` 只收有 `terminal` 能力的用戶端；帶 `host` 時第一則訊息可以空（分頁先開、等使用者打字），`size` 超過 400×200 時改成上限。回答的 `host` 是對話所在的 host。帶 `parent` 的是子對話，算進帳號的工作數上限。
   - **分岔**（`isFork: true`）在外掛說 `hello`（沒帶 session 時是第一輪的 `turn_start`）之前沒有自己的 id：`chat.start` 立刻回一個 daemon 產生的代用名（隨機 UUID，絕不是原對話的 id），之後的指令與 `chat.watch` 都用它。代用名不進 `chat.list`。命名後看著代用名的串流送 `followed {chat}` 與新 id 的快照，`chat.list` 出現新 id；之後送給代用名的指令回 `invalid_request`（`reason: otherChat`），所以 App 不可把代用名當成之後要續接的 id。
-  - **［繼續］**：`resume` 一段 session 時，daemon 找同帳號已結束的 host 裡最新一份記著它的 `conversation.json`（daemon 重新啟動或程式結束後留下的），接著用它的 id 鏈、啟動選擇、佇列（圖片一起搬到新的 host）與「完成未看」；這次 `chat.start` 帶的模式、模型、強度、尺寸與 `parent` 優先。佇列只交給一個新分頁：舊 host 的 `conversation.json` 之後不再有佇列。
+  - **［繼續］**：`resume` 一段 session 時，daemon 找同帳號已結束的 host（或 `claude` 剛結束、bridge 還沒停的那一個）裡最新一份記著它的 `conversation.json`（daemon 重新啟動或程式結束後留下的），接著用它的 id 鏈、啟動選擇、佇列（圖片一起搬到新的 host）與「完成未看」；這次 `chat.start` 帶的模式、模型、強度、尺寸與 `parent` 優先。佇列只交給一個新分頁：舊 host 的 `conversation.json` 之後不再有佇列。
+  - **找不到紀錄**：`claude` 結束前說 `No conversation found with session ID: <要接的那一段>` 時，host 的 `terminal.state` 由 `exited` 改成 `failed`，錯誤是 `not_found`（`what` 是 `conversation`、`reference` 是那個 session）。編號不同、或任何別的結束原因照舊是 `exited`；協作的對話不標，由 `docs/crew.md`〈駕駛員對話〉的「紀錄不在了」處理。
 - **列表**：`chat.list` 與 `chat.listChanged` 的對話項目可以帶 `previous`：同一個 `claude` 以 `/clear` 接替的那些 session，舊的在前，最多最新的 16 個（`MAX_LIST_PREVIOUS`），沒有時省略。它和 `parent`（子對話是從哪段開出來的）不同，子對話永遠沒有 `previous`；檢視者要知道「舊對話被哪一段接替」時讀它，不要從 `parent` 推斷。不認得這個欄位的舊檢視者照常讀其餘的。
 - **同一段對話只列一次**（2026-11-22）：多個帳號共用一個資料夾時，對話庫裡同一份紀錄每個帳號都看得到。`chat.list` 一頁裡同一個 session 只出現一次，`ChatRef.instance` 依序取：正在跑它的帳號（daemon 的執行者；0.1.56 以前還有 App 自己的引擎的分頁，以 bridge 說的 session 為準）→ 這台電腦上最近跑過它的 host 的帳號 → 來源紀錄（`conversation-origins.jsonl`）說開始它的帳號 → 看得到它、Linux 正在執行的帳號 → 看得到它的帳號中最早建立的那個。live 的只在 `live`、不再出現在 `recent`。不帶 `instance` 時共用的資料夾只讀一次；帶 `instance` 時照舊列這個帳號看得到的，但不列正在別的帳號跑的。
 - **以別的帳號問同一段對話**：沒有 `terminal` 的檢視者（手機）以 `ChatRef{另一個帳號, session}` 開啟、讀取、送指令或 `chat.seen` 時，daemon 找這台電腦上正在跑同一個 session 的那段：`chat.open` 給它的快照（快照的 `chat` 是正確的帳號），指令照常執行（附圖照請求的帳號找）；App 自己的引擎在跑時（0.1.56 以前）快照帶 `cannotSend: inUse`、`chat` 是那個分頁的帳號，指令回 `busy`（`inUse`）。桌面的 `chat.watch` 不改向。所以舊手機帶著舊的帳號也不會拿到「可以送」的歷史快照。之後的事件照送，手機的每一批 `chat.events` 的 `chat` 是它 `chat.open` 時給的那個（2026-11-22 起；之前送到一半就停）。
 - **不能送的原因**（`ChatStatus.cannotSend`）：`inTerminal`、`queueFull`、`inUse`，以及 2026-11-22 新增的 `notRunning`：沒有任何地方在跑、只有紀錄，要先接續才能送。沒開著的對話的快照一律帶 `inUse` 或 `notRunning`；給手機的狀態（快照與 `statusChanged`）在 `isLive: false` 又沒有原因時補上 `notRunning`。舊版檢視者讀成 `unknown`，一樣不能送。
 - **接不下去的原因**（`ChatStatus.cannotResume`，2026-11-22，可省略）：只在給手機的 `notRunning` 狀態上：`noRecord`（這台電腦讀不到紀錄，也沒有保管它）、`folderGone`（原本的資料夾不見或不再共用給它的帳號），以及 0.1.56 以前的 `engineOff`、`enginePaused`（值留在型別裡給舊手機，電腦不再送）；省略表示手機可以用 `chat.resume` 接下去。桌面從來收不到這欄（桌面的［繼續］自己判斷），舊版檢視者略過它。手機開著這段時原因一變（資料夾或帳號變了，另外每 30 秒看一次；0.1.56 以前還有引擎開關與伺服器暫停），daemon 補送一則只差在 `cannotResume` 的 `statusChanged`：它不佔新的編號（`seq` 是手機已有的最後一個，剛拿到快照時是 0；`next`、`epoch` 不變），狀態是整份，照常套用即可；這種對話帶 `after` 重開時一律給快照（2026-11-22，`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。
 - **手機開的對話**：手機（沒有 `terminal` 的檢視者）的 `chat.start` 不帶 `host`：daemon 在共用給那個帳號的資料夾裡自己開一個 host（`record` 是 `{"madeFor": "phone"}`，不是 App 會還原成分頁的那種），只開新對話、不收 `resume`。手機接續已結束的對話走自己的遠端方法 `chat.resume`（沒有 IPC），一樣開這種 host、以 `--resume` 接續，所以下面說的列表、接成分頁、交還與移除都一樣（`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。App 的列表照常列出它，可以預覽或接成分頁（接手時寫自己的 `record`，加 `"origin": "phone"`）；分頁關閉時它的 `claude` 還在跑，App 把 `record` 改回 `{"madeFor": "phone"}` 交還給 daemon，對話照常繼續。還是 daemon 自己的 host 時，對話結束且 10 分鐘沒人看、daemon 放掉它之後，host 一起移除；daemon 重新啟動留下的則照 host 的保留期限，留給［繼續］。
-- **一段對話一個 `claude`**（`docs/daemon-chat/stage2.md`〈一段對話一個程序〉）：`chat.start {resume}` 在執行者或 App 引擎的 `claude` 正跑同一段時（不論在哪個帳號：共用資料夾的同一個 session 只算一段）回 `conversation_in_use`（`place: daemon`／`app`）；App 引擎的 `terminal.attach`（有沒有 `host` 都一樣）以 `--resume <id>`（不是分岔）或 `--session-id <id>` 接上執行者正在跑的對話時回 `conversation_in_use`（`place: daemon`），什麼都不啟動。檢視者遇到 `place: daemon` 時改以 `chat.watch` 接上那個 host 的對話。對話正在交給 Claude Desktop 時（`conversations.continueInDesktop` 還沒回答，或答了 `opened` 而它自己的 Claude Code 還沒登記），兩者都回 `conversation_in_use`（`place: desktop`）；分岔不受影響。
+- **一段對話一個 `claude`**（`docs/daemon-chat/stage2.md`〈一段對話一個程序〉）：`chat.start {resume}` 在執行者或 App 引擎的 `claude` 正跑同一段時（不論在哪個帳號：共用資料夾的同一個 session 只算一段）回 `conversation_in_use`（`place: daemon`／`app`）；App 引擎的 `terminal.attach`（有沒有 `host` 都一樣）以 `--resume <id>`（不是分岔）或 `--session-id <id>` 接上執行者正在跑的對話時回 `conversation_in_use`（`place: daemon`），什麼都不啟動。檢視者遇到 `place: daemon` 時改以 `chat.watch` 接上那個 host 的對話。對話正在交給 Claude Desktop 時（`conversations.continueInDesktop` 還沒回答，或答了 `opened` 而它自己的 Claude Code 還沒登記），兩者都回 `conversation_in_use`（`place: desktop`）；分岔不受影響。Claude Desktop 已經開著它，或一時問不出來時，`chat.start {resume}` 回 `conversation_in_use`（`place: openInDesktop`，`instance` 是那個帳號，問不出來時另帶 `unsure: true`），什麼都不啟動；使用者選了仍要接手，用戶端才帶 `resume.takeOver: true` 再送一次（daemon 的能力有 `takeOver` 時才送得出去）。
 - **舊方式的對話**（0.1.56 以前；daemon 的判斷仍在，但 App 不再開這種分頁）：App 自己的引擎（第 1 階段）開著的分頁，daemon 只讀得到紀錄：`chat.open` 給紀錄的快照（`isLive: false`），那個分頁的 bridge 說的 session 正是這段時另帶 `cannotSend: inUse`；`chat.command` 回 `busy`（`reason: inUse`）。它們只出現在 `chat.list` 的 `recent`。不論以哪個帳號問都算（session 是這台電腦的一段對話）。daemon 在外掛的 `hello` 之後才知道分頁跑哪段 session（之後每一輪的 `turn_start` 若帶 session 也更新；`/clear`、分岔、接續都會換）；`hello` 之前（`claude` 啟動中，或外掛始終沒連上 bridge），對話快照另問那個帳號的 Linux 有哪些 Claude Code 開著（最多等 1.5 秒），問不到就當作 `inUse`。Claude Manager 自己在背景審查的對話也是 `inUse`。
 - **分段上傳圖片**（`imageParts` 能力，給手機）：每段 `data` 解碼後最多 192 KiB（`MAX_IMAGE_PART_BYTES`），每段都帶 `offset`（之前已送的位元組數）與 `total`（整張圖的位元組數，最多 8 MiB），第一段之後的帶第一段回答的 `id` 當 `upload`。回答有 `next` 時還沒收完（`image` 只有大小，`mediaType` 是 `unknown`），從 `next` 送下一段；最後一段到了才檢查格式，這時的 `id` 才能用在 `send`。
 - **桌面專用**：`ChatDesktop` 整份推送（變了才送、每秒最多 4 次、最多 1 MiB），背景任務每個最多留最新 50 個步驟、結果前 64 KiB（`resultTotal` 是全長）、步驟輸出前 4 KiB，停止中的任務帶 `isStopping`，步驟結束後帶 `endedAt`；daemon 記的所有任務合計最多 8 MiB（`KEPT_TASK_BYTES`，超過時的取捨見 `docs/daemon-chat/protocol.md`〈大小限制〉）。另有 `cli`（CLI 版本，倒回與分岔用）、`outcomes`（`chat.desktopCommand` 中要等 CLI 回答的那些最後怎樣了，最新 16 筆，失敗時帶 CLI 的理由）、`cards`（等待中的權限卡收到的原始輸入與 `canRemember`，合計最多 256 KiB，超過的那張只能照卡片的 `detail` 畫）與 `isClearing`（`/clear` 之後、接班的對話還沒取得 session id）。背景指令完整的輸出用 `chat.ask` 的 `read_task_output`。`appRequest`（Claude 問 App 本身的：子對話清單、傳訊息給子對話、要開子對話）2026-12-05 起由 daemon 的子對話規則自己回答，不再送給桌面；要開子對話是對話裡一般的卡（`CardAsk::SubSession`，以 `chat.command` 的 `answer` 回答，見 `docs/daemon-chat/remote.md`〈子對話（P3）〉）。`answerAppRequest` 仍收，但 App 不再送。
@@ -1532,7 +1559,7 @@ DATA / STDERR 框架                                  即時輸出
 
 ### `desktop.open`
 
-帳號 Linux 裡 Anthropic 官方的 Linux 版 Claude Desktop，或 `app: "chrome"` 時的 Google Chrome（設計與兩端的格式見 `docs/claude-desktop.md`）。以下的指令與安裝說明以 Claude Desktop 為準；Chrome 執行 `/usr/local/libexec/cm/cm-chrome-session`，同樣先在 stdin 第一行收到帳號的鑰匙圈密碼（同一把，下方「鑰匙圈密碼」），缺少時先安裝，開啟時從不找新版（每天的更新在背景，`docs/browser.md`）；`desktopInstalling` 同樣回報下載進度，`desktopOpenUri` 帶的是要開的 http(s) 網頁，殼轉成 `ToGuest` 的 `open_page`。`desktopOpenUri` 的 `fromGuest: true`（沒有時省略）表示是 Linux 裡的程式要開的，不是使用者：殼不得因此帶出 App 或讓視窗取得焦點。Claude Desktop 的串流也會收到帶 `fromGuest` 的 `claude://`（Linux 裡的程式或 Chrome 交回的登入，見 `docs/claude-desktop.md`〈Google／公司帳號登入的回程〉），殼照樣轉給 Claude Desktop，但不帶到前面，另用一組額度；不帶 `fromGuest` 的 `claude://resume?session=…` 是使用者要在 Claude Desktop 繼續的對話（`conversations.continueInDesktop`），殼把它帶到前面，第一個視窗還沒出現時先留著。daemon 開機、需要時安裝，再開一條 exec channel 執行 `/usr/local/libexec/cm/cm-desktop-session`，之後把顯示程式的位元組（`cm-desktop-wire`）原樣轉送，不解析。
+帳號 Linux 裡 Anthropic 官方的 Linux 版 Claude Desktop，或 `app: "chrome"` 時的 Google Chrome（設計與兩端的格式見 `docs/claude-desktop.md`）。以下的指令與安裝說明以 Claude Desktop 為準；Chrome 執行 `/usr/local/libexec/cm/cm-chrome-session`，同樣先在 stdin 第一行收到帳號的鑰匙圈密碼（同一把，下方「鑰匙圈密碼」），缺少時先安裝，開啟時從不找新版（每天的更新在背景，`docs/browser.md`）；`desktopInstalling` 同樣回報下載進度，`desktopOpenUri` 帶的是要開的 http(s) 網頁，或 daemon 為共用資料夾裡的檔案組的 `file://` 網址（`browser.openFile`），殼轉成 `ToGuest` 的 `open_page`。`desktopOpenUri` 的 `fromGuest: true`（沒有時省略）表示是 Linux 裡的程式要開的，不是使用者：殼不得因此帶出 App 或讓視窗取得焦點。Claude Desktop 的串流也會收到帶 `fromGuest` 的 `claude://`（Linux 裡的程式或 Chrome 交回的登入，見 `docs/claude-desktop.md`〈Google／公司帳號登入的回程〉），殼照樣轉給 Claude Desktop，但不帶到前面，另用一組額度；不帶 `fromGuest` 的 `claude://resume?session=…` 是使用者要在 Claude Desktop 繼續的對話（`conversations.continueInDesktop`），殼把它帶到前面，第一個視窗還沒出現時先留著。daemon 開機、需要時安裝，再開一條 exec channel 執行 `/usr/local/libexec/cm/cm-desktop-session`，之後把顯示程式的位元組（`cm-desktop-wire`）原樣轉送，不解析。
 
 - 參數 `{instance, app?}`，不接受其他欄位。`app` 是 `claude`（沒給時；開 Claude Desktop 的要求不寫這個鍵，舊版 daemon 照樣收）或 `chrome`（帳號 Linux 裡的 Google Chrome，帳號的瀏覽器；macOS 與 Windows）。依序檢查，失敗時以一般錯誤回應並關閉連線：
 
@@ -1606,7 +1633,14 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `workspace_overlaps_shared` | `path`（帳號自己的資料夾）、`folder`（重疊的共用資料夾，多個時以 `, ` 分隔）、`account`（帳號指令） |
   | `folder_unresponsive` | `path`：存放共用資料夾的磁碟（例如失去回應的網路卷宗）5 秒內沒有回應 |
   | `exit_ip_unavailable` | `proxy`、`detail` |
-  | `proxy_link_invalid` | `proxy`：已存的代理才有，是它的名稱；`reason`：`forbidden_setting`（有不能用的設定，`setting` 是它的名稱，例如 `domainStrategy`）、`environment_value`（有值用 `env:` 讀環境變數，`setting` 是那個設定的名稱，例如 `address`）、`forbidden_mask`（`finalmask` 裡有不能用的混淆，`setting` 是它的 `type`，例如 `realm`）、`repeated_setting`（同一個設定寫了兩次，只差大小寫），其他原因沒有 |
+  | `proxy_in_use` | `proxy`，和用到它的其中一種（名稱以 `, ` 分隔）：`accounts`（帳號指令）、`servers`（SSH 伺服器）、`proxies`（先經過它的代理伺服器） |
+  | `proxy_front_unreachable` | `proxy`；`front`：連不上的前置的名稱，沒有時是和 `proxy` 一起貼上的前置節點 |
+  | `proxy_exit_unreachable` | `proxy`；`front`：緊鄰它、連得上的前置，沒有時同上 |
+  | `proxy_exit_no_internet` | `proxy` |
+  | `proxy_location_unknown` | `proxy` |
+  | `timezone_not_set` | `account` |
+  | `proxy_front_invalid` | `proxy`：路線不合的那一台；`reason`：`loop`（繞回自己）、`too_many`（前面超過 `limit` 個代理伺服器）、`servers`（整條路線超過 `limit` 台伺服器）、`udp`（這台電腦用 UDP 連它）、`export_size`（和前置合在一起放不進帳號匯出檔），見 [proxies.md](proxies.md)〈不能選的情況〉 |
+  | `proxy_link_invalid` | `proxy`：已存的代理才有，是它的名稱；`reason`：`forbidden_setting`（有不能用的設定，`setting` 是它的名稱，例如 `domainStrategy`）、`environment_value`（有值用 `env:` 讀環境變數，`setting` 是那個設定的名稱，例如 `address`）、`forbidden_mask`（`finalmask` 裡有不能用的混淆，`setting` 是它的 `type`，例如 `realm`）、`repeated_setting`（同一個設定寫了兩次，只差大小寫）、`skips_verification`（要求不驗證憑證 `allowInsecure`，Xray-core 已不支援）、`front_missing`（貼上的內容裡沒有 `dialerProxy` 指的 `tag`）、`same_tag`（兩段的 `tag` 一樣）、`front_loop`（幾段互相經過）、`several_proxies`（幾段連不成一條線）、`credentials`（SOCKS5 的使用者名稱和密碼不完整、太長，或沒有寫在 Xray-core 會讀的 `user`、`pass`）、`one_server`（和前置節點一起貼上時，有一段 SOCKS5 寫了不只一台伺服器或一組帳密）、`front_unclear`（已存的 SOCKS5，記錄和鑰匙圈對「有沒有前置節點」說法不一，見 [proxies.md](proxies.md)〈絕不繞過前置節點〉；或先經過的代理伺服器不見了），其他原因沒有 |
   | `backup_file_exists` | `path` |
   | `backup_password_too_short` | `min` |
   | `backup_unsupported_version` | `version` |
@@ -1638,7 +1672,7 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `ssh_key_invalid` | `detail` |
   | `ssh_key_install_failed` | `detail` |
   | `ssh_server_in_use` | `name`（經它跳板的伺服器） |
-  | `conversation_in_use` | `place`（`thisComputer`、`account`、`linux`；接續對話時另有 `daemon`、`app`、`desktop`）、`name`（`account` 時的帳號名稱） |
+  | `conversation_in_use` | `place`（`thisComputer`、`account`、`linux`；接續對話時另有 `daemon`、`app`、`desktop`、`openInDesktop`）、`name`（`account` 時的帳號名稱）、`instance`（`openInDesktop` 時開著它的帳號）、`unsure`（`true`：那個帳號的 Linux 一時問不出來） |
   | `conflict` | `revision`（host 現在的 `revision`） |
   | `ssh_server_name_invalid` | `name`、`reason`（`empty`、`too_long`、`characters`） |
   | `desktop_install_failed` | `account`；`reason`：`signing_key`（套件庫的金鑰不是釘選的那一把）、`download`（下載一直失敗或停滯），其他失敗沒有 `reason` |
@@ -1652,7 +1686,7 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
 
   終端機指令錯誤的路徑在家目錄裡時寫成 `~/…`；共用資料夾錯誤的路徑是標準路徑。
 
-代碼：`invalid_request`、`not_found`、`busy`、`internal`、`cancelled`、`disconnected`、`incompatible_version`、`invalid_name`、`name_taken`、`invalid_host`、`invalid_port`、`invalid_resources`、`invalid_timezone`、`invalid_locale`、`invalid_claude_version`、`claude_version_too_old`、`confirmation_mismatch`、`proxy_unreachable`、`proxy_auth_failed`、`proxy_rejected`、`proxy_timeout`、`proxy_in_use`、`proxy_not_set`、`proxy_link_invalid`、`proxy_core_failed`、`virtualization_unavailable`、`vm_start_failed`、`vm_crashed`、`guest_unreachable`、`not_enough_disk`、`instance_not_running`、`claude_not_installed`、`claude_version_unavailable`、`claude_version_switch_failed`、`component_missing`、`download_failed`、`checksum_mismatch`、`folder_not_shared`、`folder_missing`、`folder_changed`、`folder_forbidden`、`folder_replaces_linux`、`folder_access_denied`、`not_a_directory`、`too_many_folders`、`folder_inside_shared`、`folder_contains_shared`、`workspace_overlaps_shared`、`shortcut_conflict`、`shortcut_dir_not_on_path`、`shortcut_dir_not_writable`、`shell_config_not_writable`、`keychain_denied`、`keychain_failed`、`login_expired`、`login_callback_failed`、`gui_unavailable`、`backup_wrong_password`、`backup_corrupt`、`backup_unsupported_version`、`backup_password_too_short`、`backup_file_exists`、`exit_ip_unavailable`、`folder_unresponsive`、`guard_file_changed`、`guard_not_restorable`、`instructions_changed`、`instructions_unsupported`、`instructions_too_large`、`auth_required`、`server_unreachable`、`proxy_managed`、`email_taken`、`email_not_registered`、`email_code_invalid`、`email_code_expired`、`rate_limited`、`turnstile_failed`、`user_banned`、`avatar_invalid`、`update_required`、`update_invalid`、`update_failed`、`update_location_read_only`、`app_move_failed`、`ssh_access_disabled`、`ssh_config_not_writable`、`ssh_alias_conflict`、`ssh_client_missing`、`ssh_host_key_unknown`、`ssh_host_key_changed`、`ssh_auth_failed`、`ssh_connect_failed`、`ssh_key_invalid`、`ssh_key_passphrase_required`、`ssh_key_install_failed`、`ssh_server_in_use`、`ssh_server_name_invalid`、`conversation_in_use`、`conflict`、`phone_limit_reached`、`desktop_install_failed`、`desktop_unsupported`、`desktop_keyring_failed`、`unavailable`、`store_closed`、`muted`、`store_suspended`、`plugin_unavailable`、`plugin_maintenance`、`plugin_not_installed`、`plugin_package_invalid`、`plugin_blocked`、`plugin_needs_newer_app`、`plugin_unsupported`、`plugin_start_failed`、`not_developer`、`developer_mode_off`、`presence_unavailable`、`folder_not_trusted`、`voice_not_configured`、`voice_auth_failed`、`voice_quota_exceeded`、`voice_unreachable`、`voice_timeout`、`voice_no_speech`、`voice_service_failed`、`voice_too_long`、`voice_models_unsupported`、`voice_resource_not_granted`、`chat_limit_reached`。
+代碼：`invalid_request`、`not_found`、`busy`、`internal`、`cancelled`、`disconnected`、`incompatible_version`、`invalid_name`、`name_taken`、`invalid_host`、`invalid_port`、`invalid_resources`、`invalid_timezone`、`invalid_locale`、`invalid_claude_version`、`claude_version_too_old`、`confirmation_mismatch`、`proxy_unreachable`、`proxy_auth_failed`、`proxy_rejected`、`proxy_timeout`、`proxy_in_use`、`proxy_not_set`、`proxy_link_invalid`、`proxy_core_failed`、`proxy_front_unreachable`、`proxy_exit_unreachable`、`proxy_exit_no_internet`、`proxy_front_invalid`、`proxy_location_unknown`、`virtualization_unavailable`、`vm_start_failed`、`vm_crashed`、`guest_unreachable`、`timezone_not_set`、`not_enough_disk`、`instance_not_running`、`claude_not_installed`、`claude_version_unavailable`、`claude_version_switch_failed`、`component_missing`、`download_failed`、`checksum_mismatch`、`folder_not_shared`、`folder_missing`、`folder_changed`、`folder_forbidden`、`folder_replaces_linux`、`folder_access_denied`、`not_a_directory`、`too_many_folders`、`folder_inside_shared`、`folder_contains_shared`、`workspace_overlaps_shared`、`shortcut_conflict`、`shortcut_dir_not_on_path`、`shortcut_dir_not_writable`、`shell_config_not_writable`、`keychain_denied`、`keychain_failed`、`login_expired`、`login_callback_failed`、`gui_unavailable`、`backup_wrong_password`、`backup_corrupt`、`backup_unsupported_version`、`backup_password_too_short`、`backup_file_exists`、`exit_ip_unavailable`、`folder_unresponsive`、`guard_file_changed`、`guard_not_restorable`、`instructions_changed`、`instructions_unsupported`、`instructions_too_large`、`auth_required`、`server_unreachable`、`proxy_managed`、`email_taken`、`email_not_registered`、`email_code_invalid`、`email_code_expired`、`rate_limited`、`turnstile_failed`、`user_banned`、`avatar_invalid`、`update_required`、`update_invalid`、`update_failed`、`update_location_read_only`、`app_move_failed`、`ssh_access_disabled`、`ssh_config_not_writable`、`ssh_alias_conflict`、`ssh_client_missing`、`ssh_host_key_unknown`、`ssh_host_key_changed`、`ssh_auth_failed`、`ssh_connect_failed`、`ssh_key_invalid`、`ssh_key_passphrase_required`、`ssh_key_install_failed`、`ssh_server_in_use`、`ssh_server_name_invalid`、`conversation_in_use`、`conflict`、`phone_limit_reached`、`desktop_install_failed`、`desktop_unsupported`、`desktop_keyring_failed`、`unavailable`、`store_closed`、`muted`、`store_suspended`、`plugin_unavailable`、`plugin_maintenance`、`plugin_not_installed`、`plugin_package_invalid`、`plugin_blocked`、`plugin_needs_newer_app`、`plugin_unsupported`、`plugin_start_failed`、`not_developer`、`developer_mode_off`、`presence_unavailable`、`folder_not_trusted`、`voice_not_configured`、`voice_auth_failed`、`voice_quota_exceeded`、`voice_unreachable`、`voice_timeout`、`voice_no_speech`、`voice_service_failed`、`voice_too_long`、`voice_models_unsupported`、`voice_resource_not_granted`、`chat_limit_reached`。
 
 ## 型別慣例
 

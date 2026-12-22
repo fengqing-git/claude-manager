@@ -10,10 +10,13 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::crew::Crew;
+use crate::team::agents::catalog::Cli;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AgentReading {
     pub(crate) kind: Option<HostAgentKind>,
+    /// The CLI of the catalog that a `cli` agent is.
+    pub(crate) cli: Option<&'static Cli>,
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,
     /// Empty until it listed them.
@@ -36,6 +39,7 @@ impl Crew {
             .map(|(agent, models)| {
                 let reading = AgentReading {
                     kind: Some(agent.kind),
+                    cli: agent.cli,
                     model: agent.model,
                     effort: agent.effort,
                     models,

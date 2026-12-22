@@ -153,7 +153,15 @@ async fn replace(
     let recorded = daemon
         .store
         .call(move |store| {
-            store.record_company_proxy(instance, id, has_credentials, &revision, Timestamp::now())
+            store.record_company_proxy(
+                instance,
+                id,
+                has_credentials,
+                &revision,
+                Timestamp::now(),
+            )?;
+            // It may exit elsewhere now.
+            store.forget_confirmed(&BTreeSet::from([id]))
         })
         .await;
     if let Err(error) = recorded {
@@ -164,8 +172,10 @@ async fn replace(
         }
         return Err(error);
     }
+    daemon.regions.way_changed([&id]);
     crate::handlers::proxies::apply_to_accounts(daemon, id, &BTreeSet::from([instance])).await;
-    publish(daemon, instance).await;
+    daemon.regions.look(id, None);
+    crate::region::announce(daemon, &[instance]).await;
     Ok(())
 }
 
@@ -207,6 +217,10 @@ async fn switched_to(daemon: &Daemon, updated: Instance) {
         if let Some(account) = handle.account() {
             account.proxy_changed(&updated).await;
         }
+    }
+    daemon.regions.tell();
+    if let Some(proxy) = updated.proxy_id {
+        daemon.regions.look_lately(proxy);
     }
     let view = crate::views::instance_view(daemon, updated).await;
     daemon

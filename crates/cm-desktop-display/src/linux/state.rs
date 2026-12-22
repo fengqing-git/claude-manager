@@ -1,7 +1,7 @@
 //! Everything the compositor knows, shared by the protocol handlers.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use calloop::LoopHandle;
 use calloop::timer::{TimeoutAction, Timer};
@@ -10,6 +10,7 @@ use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::{Display, DisplayHandle};
 
+use crate::input_queue::InputQueue;
 use crate::linux::activation::Activation;
 use crate::linux::app::App;
 use crate::linux::clipboard::Clipboard;
@@ -56,6 +57,8 @@ pub(crate) struct State {
     pub repaints: Repaints,
     /// How many frames of a window may wait for this computer at once, as its hello allows.
     pub frames_in_flight: usize,
+    pub input: InputQueue,
+    is_input_armed: bool,
     idle_callbacks: Vec<WlCallback>,
     is_tick_armed: bool,
     serial: u32,
@@ -106,6 +109,8 @@ impl State {
             chooser: Chooser::default(),
             repaints: Repaints::default(),
             frames_in_flight: 1,
+            input: InputQueue::default(),
+            is_input_armed: false,
             idle_callbacks: Vec::new(),
             is_tick_armed: false,
             serial: 0,
@@ -136,6 +141,29 @@ impl State {
         if let Some(display) = self.display.as_mut() {
             let _ = display.flush_clients();
         }
+    }
+
+    /// Hands the app the input whose time has come, and comes back for the rest.
+    pub fn hand_out_input(&mut self) {
+        while let Some(message) = self.input.pop(Instant::now()) {
+            self.obey(message, Vec::new());
+        }
+        let Some(due) = self.input.next_due().filter(|_| !self.is_input_armed) else {
+            return;
+        };
+        let armed =
+            self.loop_handle
+                .insert_source(Timer::from_deadline(due), |_, _, state: &mut State| {
+                    state.hand_out_input();
+                    match state.input.next_due() {
+                        Some(due) => TimeoutAction::ToInstant(due),
+                        None => {
+                            state.is_input_armed = false;
+                            TimeoutAction::Drop
+                        }
+                    }
+                });
+        self.is_input_armed = armed.is_ok();
     }
 
     pub fn fire_callbacks(callbacks: Vec<WlCallback>) {

@@ -42,7 +42,9 @@ use cm_proto::{
     BrowserLocalService, BrowserLocalServicesQuery, RemoveBrowserLocalService,
     SetBrowserLocalService,
 };
-use cm_proto::{BrowserState, BrowserStatus, BrowserUnavailableReason, OpenBrowser};
+use cm_proto::{
+    BrowserState, BrowserStatus, BrowserUnavailableReason, OpenBrowser, OpenBrowserFile,
+};
 use cm_proto::{ClaudeInstructions, SetClaudeInstructions};
 use cm_proto::{ConnectSsh, SshAccess, SshAccessTest, SshConnected};
 use cm_proto::{
@@ -91,6 +93,7 @@ fn exports_typescript_bindings() {
     export::<BrowserStatus>(&config, write);
     export::<BrowserUnavailableReason>(&config, write);
     export::<OpenBrowser>(&config, write);
+    export::<OpenBrowserFile>(&config, write);
     export::<cm_proto::ClaudeLaunchOption>(&config, write);
     export::<cm_proto::ClaudeModels>(&config, write);
     export::<cm_proto::ClaudeModelsQuery>(&config, write);
@@ -554,6 +557,10 @@ fn exports_typescript_bindings() {
     export::<cm_proto::PhoneNoticeKind>(&config, write);
     export::<cm_proto::PhoneNoticeTarget>(&config, write);
     export::<cm_proto::PhoneTerminalTarget>(&config, write);
+    export::<cm_proto::DeskNotices>(&config, write);
+    export::<cm_proto::DismissDeskNotices>(&config, write);
+    export::<cm_proto::SetDeskQuiet>(&config, write);
+    export::<cm_proto::SetDeskSight>(&config, write);
     export::<cm_proto::PairedPhone>(&config, write);
     export::<cm_proto::PhoneName>(&config, write);
     export::<cm_proto::PhonePlatform>(&config, write);

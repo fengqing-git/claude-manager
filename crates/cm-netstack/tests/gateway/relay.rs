@@ -7,7 +7,7 @@ use std::time::Duration;
 use cm_netstack::{ProxyHealth, ProxyKind, RejectReason};
 use hickory_proto::op::ResponseCode;
 use hickory_proto::rr::RecordType;
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 
 use crate::harness::*;
 
@@ -158,6 +158,71 @@ async fn a_relay_that_accepts_but_never_reaches_the_resolver_goes_down() {
             .await;
     }
     assert_eq!(*vm.stack.health().borrow(), ProxyHealth::Healthy);
+}
+
+#[tokio::test]
+async fn one_failed_way_to_the_resolver_takes_no_relay_down_however_many_names_wait() {
+    let mut vm = relay().await;
+    let gate = Arc::new(Semaphore::new(0));
+    let gated = Script::Gate(Arc::clone(&gate), Box::new(Script::Close));
+    vm.socks.script(RESOLVER_1, gated);
+    for port in 40400..40408 {
+        let query = dns_query(12, &format!("n{port}.example."), RecordType::A, false);
+        vm.send_udp(std::net::SocketAddrV4::new(GW_IP, 53), port, &query)
+            .await;
+    }
+    let all_wait = vm
+        .guest
+        .run_until(5 * SECOND, |_| {
+            vm.stack.stats().dns_queries == 8 && vm.socks.connects_to(RESOLVER_1) == 1
+        })
+        .await;
+    assert!(all_wait);
+    gate.add_permits(1);
+    for port in 40400..40408 {
+        let reply = vm.dns_reply(port).await;
+        assert_eq!(reply.metadata.response_code, ResponseCode::NXDomain);
+    }
+    assert_eq!(vm.socks.connects_to(RESOLVER_1), 2, "retried once for all");
+    assert_eq!(*vm.stack.health().borrow(), ProxyHealth::Degraded);
+}
+
+#[tokio::test]
+async fn a_relay_that_is_slow_to_reach_the_resolver_is_not_at_fault() {
+    let mut vm = relay().await;
+    vm.resolver.set_delay(7 * SECOND);
+    let query = dns_query(13, "slow.example.", RecordType::A, false);
+    vm.send_udp(std::net::SocketAddrV4::new(GW_IP, 53), 40500, &query)
+        .await;
+    let resolver = Arc::clone(&vm.resolver);
+    assert!(vm.until(5 * SECOND, |_| resolver.queries() == 1).await);
+    skip(6 * SECOND).await;
+    vm.guest.idle(Duration::from_millis(50)).await;
+    assert_eq!(*vm.stack.health().borrow(), ProxyHealth::Unknown);
+    skip(SECOND).await;
+    let reply = vm.dns_reply(40500).await;
+    assert_eq!(reply.metadata.response_code, ResponseCode::NXDomain);
+    assert_eq!(*vm.stack.health().borrow(), ProxyHealth::Healthy);
+}
+
+#[tokio::test]
+async fn a_slow_relay_that_went_down_is_found_again() {
+    let mut vm = relay().await;
+    let mut health = vm.stack.health();
+    vm.socks.script(RESOLVER_1, Script::Fail(1));
+    for _ in 0..3 {
+        assert!(vm.stack.probe().await.is_err());
+    }
+    assert_eq!(*health.borrow_and_update(), ProxyHealth::Down);
+
+    vm.resolver.set_delay(7 * SECOND);
+    vm.socks
+        .script(RESOLVER_1, Script::Dns(Arc::clone(&vm.resolver)));
+    skip(SECOND).await;
+    let resolver = Arc::clone(&vm.resolver);
+    assert!(vm.until(5 * SECOND, |_| resolver.queries() == 1).await);
+    skip(7 * SECOND).await;
+    assert!(wait_for(&mut health, ProxyHealth::Healthy).await);
 }
 
 #[tokio::test]

@@ -14,6 +14,7 @@ mod damage;
 mod frame;
 mod geometry;
 mod in_flight;
+mod input_queue;
 mod instances;
 mod keys;
 #[cfg(target_os = "linux")]
@@ -27,6 +28,7 @@ mod presence;
 mod repaint;
 mod roles;
 mod scale;
+mod screen;
 mod stopping;
 mod timing;
 mod toplevel_states;

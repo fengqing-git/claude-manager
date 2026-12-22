@@ -454,7 +454,8 @@ fi
 
 # ---- update patches ----
 
-# From the newest published versions that apply patches to this one (scripts/release/patches.sh).
+# From the newest published versions that apply patches to this one; those an earlier run made from
+# the same files and checked are used as they are (scripts/release/patches.sh).
 for target in "${targets[@]}"; do
     release_patches "$target"
 done

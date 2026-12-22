@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
 import type { PluginGrant } from '@/ipc/types';
+import { pretendPlatform, pretendWindowShown } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { GrantDialog } from './GrantDialog';
 import { grantConnection, settled } from './grantTestKit';
@@ -35,6 +36,11 @@ async function ask(answers: Parameters<typeof grantConnection>[0] = {}) {
 }
 
 const gone = () => waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+/** What the webview itself says on a Mac when its window is put away or back. */
+function setPageShown(isShown: boolean) {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(isShown ? 'visible' : 'hidden');
+}
 
 /** The dialog for a request with these words, which are not the sample's. */
 async function askedBy(names: Pick<PluginGrant, 'name' | 'peerLabel'>) {
@@ -107,6 +113,25 @@ describe('GrantDialog', () => {
     button('拒絕').focus();
     await user.keyboard('{Enter}');
     expect(answers()).toEqual([{ grant: 'grant-1', allow: false }]);
+    await gone();
+    unmount();
+  });
+
+  it.each([
+    { return: 'to the front', comeBack: () => window.dispatchEvent(new Event('focus')) },
+    { return: 'on screen on Windows', comeBack: () => pretendWindowShown(true) },
+  ])('takes no answer as its window comes back $return', async ({ comeBack }) => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    const { user, button, answers, unmount } = await ask();
+    clock.mockReturnValue(9_000);
+    act(comeBack);
+    clock.mockReturnValue(9_499);
+    await user.click(button('允許'));
+    expect(answers()).toEqual([]);
+
+    clock.mockReturnValue(9_500);
+    await user.click(button('允許'));
+    expect(answers()).toEqual([{ grant: 'grant-1', allow: true }]);
     await gone();
     unmount();
   });
@@ -258,33 +283,40 @@ describe('GrantDialog', () => {
     unmount();
   });
 
-  it('brings a hidden window to the front, and only asks for a look when it is in the back', async () => {
-    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-    const { connection } = grantConnection();
-    const show = vi.spyOn(connection.host, 'showWindow');
-    const attention = vi.spyOn(connection.host, 'requestAttention');
-    const { queryClient, unmount } = renderWithProviders(<GrantDialog />, { connection });
-    await settled(queryClient);
-    act(() => connection.scenarios.grants('asking'));
-    await screen.findByRole('alertdialog', { name: TITLE });
-    expect(show).toHaveBeenCalledTimes(1);
-    expect(attention).not.toHaveBeenCalled();
+  it.each([
+    { platform: 'mac', setShown: setPageShown },
+    { platform: 'windows', setShown: pretendWindowShown },
+  ] as const)(
+    'on $platform, brings a hidden window to the front, and only asks for a look when it is in the back',
+    async ({ platform, setShown }) => {
+      pretendPlatform(platform);
+      setShown(false);
+      const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+      const { connection } = grantConnection();
+      const show = vi.spyOn(connection.host, 'showWindow');
+      const attention = vi.spyOn(connection.host, 'requestAttention');
+      const { queryClient, unmount } = renderWithProviders(<GrantDialog />, { connection });
+      await settled(queryClient);
+      act(() => connection.scenarios.grants('asking'));
+      await screen.findByRole('alertdialog', { name: TITLE });
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(attention).not.toHaveBeenCalled();
 
-    visibility.mockReturnValue('visible');
-    act(() => connection.scenarios.grants('none'));
-    await gone();
-    act(() => connection.scenarios.grants('asking'));
-    await screen.findByRole('alertdialog', { name: TITLE });
-    expect(show).toHaveBeenCalledTimes(1);
-    expect(attention).toHaveBeenCalledTimes(1);
+      setShown(true);
+      act(() => connection.scenarios.grants('none'));
+      await gone();
+      act(() => connection.scenarios.grants('asking'));
+      await screen.findByRole('alertdialog', { name: TITLE });
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(attention).toHaveBeenCalledTimes(1);
 
-    focus.mockReturnValue(true);
-    act(() => connection.scenarios.grants('none'));
-    await gone();
-    act(() => connection.scenarios.grants('asking'));
-    await screen.findByRole('alertdialog', { name: TITLE });
-    expect(attention).toHaveBeenCalledTimes(1);
-    unmount();
-  });
+      focus.mockReturnValue(true);
+      act(() => connection.scenarios.grants('none'));
+      await gone();
+      act(() => connection.scenarios.grants('asking'));
+      await screen.findByRole('alertdialog', { name: TITLE });
+      expect(attention).toHaveBeenCalledTimes(1);
+      unmount();
+    },
+  );
 });

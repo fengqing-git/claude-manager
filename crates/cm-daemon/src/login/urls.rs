@@ -1,17 +1,15 @@
-//! Which addresses the sign-in flow accepts, and the link it hands on: Claude Code's own link
-//! for signing in on another device.
+//! Which addresses the sign-in flow accepts, and where their pages send the browser afterwards.
 
-use std::borrow::Cow;
 use std::net::Ipv4Addr;
 
-use url::{Host, Url, form_urlencoded};
+use url::{Host, Url};
 
 /// Sign-in pages live on these sites or their subdomains.
 const SIGN_IN_SITES: &[&str] = &["claude.ai", "claude.com", "anthropic.com"];
 pub(crate) const MAX_PAGE_LEN: usize = 4 * 1024;
-/// Where Claude Code's manual sign-in sends the browser: a page that shows the code to paste
-/// into Claude Code.
-pub(crate) const MANUAL_REDIRECT: &str = "https://platform.claude.com/oauth/code/callback";
+/// Where a sign-in without a listener sends the browser: a page that shows the code to paste into
+/// Claude Code.
+const MANUAL_REDIRECT: &str = "https://platform.claude.com/oauth/code/callback";
 
 /// An `https` page on a sign-in site, at most 4 KiB, without credentials or an unusual port.
 pub(crate) fn is_sign_in_page(url: &Url) -> bool {
@@ -52,31 +50,6 @@ fn is_sign_in_site(host: &str) -> bool {
     })
 }
 
-/// The page with every `redirect_uri` that points at Claude Code's listener inside Linux
-/// replaced by [`MANUAL_REDIRECT`]; that is the link Claude Code prints for signing in
-/// elsewhere. The other parameters stay exactly as they were, in their places.
-pub(crate) fn with_manual_redirect(url: &Url) -> Url {
-    let Some(query) = url.query() else {
-        return url.clone();
-    };
-    let mut is_changed = false;
-    let pairs: Vec<Cow<'_, str>> = query
-        .split('&')
-        .map(|pair| match manual_pair(pair) {
-            Some(replaced) => {
-                is_changed = true;
-                Cow::Owned(replaced)
-            }
-            None => Cow::Borrowed(pair),
-        })
-        .collect();
-    let mut page = url.clone();
-    if is_changed {
-        page.set_query(Some(&pairs.join("&")));
-    }
-    page
-}
-
 /// Whether the page `url` sends the browser back to Claude Code's listener inside Linux, where
 /// a sign-in finishes without anyone pasting a code.
 pub(crate) fn has_listener_redirect(url: &str) -> bool {
@@ -86,21 +59,19 @@ pub(crate) fn has_listener_redirect(url: &str) -> bool {
     })
 }
 
+/// The port of that listener.
+pub(crate) fn listener_port(url: &str) -> Option<u16> {
+    let url = Url::parse(url).ok()?;
+    url.query_pairs()
+        .find(|(name, value)| name == "redirect_uri" && is_listener(value))
+        .and_then(|(_, value)| Url::parse(&value).ok()?.port())
+}
+
 /// Whether the page `url` shows a code to paste into Claude Code ([`MANUAL_REDIRECT`]).
 pub(crate) fn is_manual_sign_in(url: &str) -> bool {
     Url::parse(url).is_ok_and(|url| {
         url.query_pairs()
             .any(|(name, value)| name == "redirect_uri" && value == MANUAL_REDIRECT)
-    })
-}
-
-/// `pair` with its value replaced, if it is a `redirect_uri` to the listener.
-fn manual_pair(pair: &str) -> Option<String> {
-    let (key, _) = pair.split_once('=')?;
-    let (name, value) = form_urlencoded::parse(pair.as_bytes()).next()?;
-    (name == "redirect_uri" && is_listener(&value)).then(|| {
-        let value: String = form_urlencoded::byte_serialize(MANUAL_REDIRECT.as_bytes()).collect();
-        format!("{key}={value}")
     })
 }
 
@@ -133,18 +104,6 @@ mod tests {
 
     fn page(text: &str) -> bool {
         is_sign_in_page(&Url::parse(text).unwrap())
-    }
-
-    fn manual(text: &str) -> String {
-        with_manual_redirect(&Url::parse(text).unwrap()).into()
-    }
-
-    fn redirect_of(text: &str) -> Option<String> {
-        Url::parse(text)
-            .unwrap()
-            .query_pairs()
-            .find(|(name, _)| name == "redirect_uri")
-            .map(|(_, value)| value.into_owned())
     }
 
     #[test]
@@ -204,84 +163,41 @@ mod tests {
     }
 
     #[test]
-    fn the_listener_on_localhost_becomes_the_manual_redirect() {
-        // As Claude Code builds it, with `URLSearchParams`.
-        let local = "https://claude.com/cai/oauth/authorize?code=true\
-            &client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code\
-            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback\
-            &scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference\
-            &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM\
-            &code_challenge_method=S256&state=x_Y-z";
-        let expected = "https://claude.com/cai/oauth/authorize?code=true\
-            &client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code\
-            &redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback\
-            &scope=org%3Acreate_api_key+user%3Aprofile+user%3Ainference\
-            &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM\
-            &code_challenge_method=S256&state=x_Y-z";
-        assert_eq!(manual(local), expected);
-        assert_eq!(redirect_of(expected).as_deref(), Some(MANUAL_REDIRECT));
-        assert!(page(expected));
-
-        let numeric = "https://claude.ai/oauth/authorize?state=s\
-            &redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fcallback%3Fx%3D1";
-        assert_eq!(
-            manual(numeric),
-            "https://claude.ai/oauth/authorize?state=s\
-                &redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback"
-        );
-    }
-
-    #[test]
-    fn any_spelling_of_the_listener_is_replaced_and_encoded_once() {
+    fn a_page_that_returns_to_the_listener_is_told_apart() {
         for text in [
+            "https://claude.ai/oauth/authorize?state=s&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback",
             "https://claude.ai/oauth/authorize?redirect_uri=http://localhost:54545/callback&state=s",
             "https://claude.ai/oauth/authorize?redirect_uri=http%3A//LOCALHOST:54545/&state=s",
-            "https://claude.ai/oauth/authorize?redirect%5Furi=http%3A%2F%2Flocalhost%3A1%2F&state=s",
+            "https://claude.ai/oauth/authorize?redirect%5Furi=http%3A%2F%2F127.0.0.1%3A1%2F&state=s",
         ] {
-            let rewritten = manual(text);
-            assert_eq!(
-                redirect_of(&rewritten).as_deref(),
-                Some(MANUAL_REDIRECT),
-                "{text}"
-            );
-            assert!(
-                rewritten.ends_with("%2Foauth%2Fcode%2Fcallback&state=s"),
-                "{rewritten}"
-            );
+            assert!(has_listener_redirect(text), "{text}");
+            assert!(!is_manual_sign_in(text), "{text}");
         }
-    }
-
-    #[test]
-    fn other_links_stay_as_they_are() {
         for text in [
             "https://claude.ai/login",
             "https://claude.ai/oauth/authorize?code=true&state=s",
-            "https://claude.ai/oauth/authorize?redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback",
             "https://claude.ai/oauth/authorize?redirect_uri=https%3A%2F%2Flocalhost%3A54545%2Fcallback",
             "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Fexample.com%3A54545%2Fcallback",
             "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F%5B%3A%3A1%5D%3A54545%2F",
-            "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F10.98.0.2%3A54545%2F",
+            "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F198.51.100.2%3A54545%2F",
             "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%2Fcallback",
             "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Fu%3Ap%40localhost%3A1%2F",
             "https://claude.ai/oauth/authorize?redirect_uri=not+a+url",
             "https://claude.ai/oauth/authorize?redirect_uri",
             "https://claude.ai/oauth/authorize?xredirect_uri=http%3A%2F%2Flocalhost%3A1%2F",
-            "https://claude.ai/oauth/authorize?next=http%3A%2F%2Flocalhost%3A1%2F&a=%20b+c&&d",
+            "not a page",
         ] {
-            assert_eq!(manual(text), text);
+            assert!(!has_listener_redirect(text), "{text}");
+            assert!(!is_manual_sign_in(text), "{text}");
         }
-    }
-
-    #[test]
-    fn a_page_that_returns_to_the_listener_is_told_apart() {
+        let manual = "https://claude.ai/oauth/authorize?state=s\
+            &redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback";
+        assert!(is_manual_sign_in(manual));
+        assert!(!has_listener_redirect(manual));
+        assert_eq!(listener_port(manual), None);
         let local = "https://claude.ai/oauth/authorize?state=s\
             &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback";
-        assert!(has_listener_redirect(local));
-        assert!(!has_listener_redirect(&manual(local)));
-        assert!(!has_listener_redirect(
-            "https://claude.ai/oauth/authorize?state=s"
-        ));
-        assert!(!has_listener_redirect("not a page"));
+        assert_eq!(listener_port(local), Some(54545));
     }
 
     #[test]

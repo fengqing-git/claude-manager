@@ -11,6 +11,7 @@ import type {
   ChatOpened,
   ChatRef,
   DaemonEvent,
+  DeskNoticePlace,
   LanguagePreference,
   OpenSshTerminal,
   PluginImage,
@@ -249,21 +250,8 @@ export type GateService =
 /** A native menu item the interface acts on; see `app/menuActions.ts`. */
 export type MenuRequest = { action: string; slot?: number };
 
-/** What needs the person in 協作: its id, and the reminder naming it, already translated. */
-export type FailedTaskNotice = { task: string; headline: string };
-
-/** A plugin's notification for the system to show: its words already plain text and cut. */
-export type PluginNoticeRequest = {
-  plugin: string;
-  name: string;
-  title: string;
-  body: string;
-  /** The page a click on it opens. */
-  page?: string;
-};
-
-/** A plugin's system notification was clicked: the plugin, and its page to open if any. */
-export type PluginNoticeTarget = { plugin: string; page?: string };
+/** Where the notice window sends the main one: what a card is about, or its settings. */
+export type NoticePlace = DeskNoticePlace | { kind: 'notificationSettings' };
 
 /**
  * One item dropped on the window. The desktop shell hands over paths only; a browser hands over
@@ -369,7 +357,7 @@ export interface HostBridge {
   enableHypervisorPlatform(): Promise<EnableHypervisorResult>;
   /** Windows: restarts the PC. Only after the person confirmed it. */
   restartWindows(): Promise<void>;
-  /** Opens an http(s) link from a terminal in the default browser. */
+  /** Opens an http(s) link in the default browser. Never one of an account's: `browser.open`. */
   openExternal(url: string): Promise<void>;
   /**
    * Opens a file or folder an account's Linux path names in this computer's editor, at `line`
@@ -394,19 +382,15 @@ export interface HostBridge {
    * (macOS, 「在背景執行時隱藏 Dock 圖示」), the menu bar icon shows it instead.
    */
   setBadgeCount(count: number | null): Promise<void>;
+  /** Bounces the Dock icon once, for what the notice window cannot say. */
+  requestAttention(): Promise<void>;
   /**
-   * Bounces the Dock icon once, for something the person should look at. While the Dock icon
-   * is hidden, it becomes a system notification with the window's `headline`.
+   * Where the person asked to go from the notice window, given once; null when nowhere. Not in a
+   * linked window.
    */
-  requestAttention(failed?: FailedTaskNotice): Promise<void>;
-  /**
-   * A plugin's notification while the window is not in front: on a Mac, a system notification
-   * titled with the plugin's name. Resolves to whether it was shown; not on Windows, outside
-   * the installed app, where notifications are off, or when the window is in front after all.
-   */
-  showPluginNotice(notice: PluginNoticeRequest): Promise<boolean>;
-  /** A plugin's system notification was clicked; the window is already in front. */
-  onPluginNoticeOpened(listener: (target: PluginNoticeTarget) => void): Unsubscribe;
+  takeNoticePlace(): Promise<NoticePlace | null>;
+  /** The person asked to go somewhere from the notice window: `takeNoticePlace` says where. */
+  onNoticeOpen(listener: () => void): Unsubscribe;
   /**
    * Quits the app. With `stopAll`, every account and the background service stop first;
    * resolves only if that fails.

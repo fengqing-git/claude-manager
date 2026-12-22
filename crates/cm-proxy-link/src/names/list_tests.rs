@@ -17,7 +17,7 @@ const OTHER_WORDS: &str = "
     freedom direct blackhole block loopback masque
     raw tcp xhttp splithttp kcp mkcp grpc ws websocket httpupgrade
     realm xdns xicmp salamander gecko udphop brutal
-    none tls reality asis file profile
+    none tls reality h3 asis file profile
     outbound server chained proxy managed
     lan localdomain example invalid localhost test local internal
     gateway loglevel access error dnsLog listen accounts levels connIdle

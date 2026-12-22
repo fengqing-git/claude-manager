@@ -11,8 +11,9 @@ use crate::config::{ProxyConfig, ProxyKind};
 use crate::health::{Health, Outcome};
 use crate::socks5::{ConnectError, Socks5, Stage};
 
-/// How long a relay's probe waits for the resolver to answer its question.
-const PROBE_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a relay's probe waits for the resolver to answer its question. It is as long as
+/// a guest's lookup may take, or a slow relay that went down once would stay down.
+const PROBE_ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The current proxy client; every attempt through it feeds proxy health. Without a proxy
 /// there is no client at all, and every attempt fails before anything is dialed.

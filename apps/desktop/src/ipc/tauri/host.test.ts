@@ -1,3 +1,4 @@
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileDropEvent } from '../client';
@@ -108,6 +109,34 @@ describe('the Tauri host bridge', () => {
     ]);
     // None of them takes arguments.
     for (const { payload } of calls) expect(payload ?? {}).toEqual({});
+  });
+
+  it('takes where the notice window leads and bounces the Dock by commands without arguments', async () => {
+    const place = { kind: 'goal', project: 'p1', goal: 'g1' };
+    const calls: { command: string; payload: unknown }[] = [];
+    mockIPC((command, payload) => {
+      calls.push({ command, payload });
+      return command === 'notice_open_take' ? place : null;
+    });
+    const host = createTauriHost();
+    expect(await host.takeNoticePlace()).toEqual(place);
+    await host.requestAttention();
+    expect(calls.map(({ command }) => command)).toEqual(['notice_open_take', 'attention_request']);
+    for (const { payload } of calls) expect(payload ?? {}).toEqual({});
+  });
+
+  it('hears that the notice window leads somewhere', async () => {
+    mockIPC(() => null, { shouldMockEvents: true });
+    const heard = vi.fn();
+    const stop = createTauriHost().onNoticeOpen(heard);
+    await vi.waitFor(async () => {
+      await emit('cm://notice-open');
+      expect(heard).toHaveBeenCalled();
+    });
+    stop();
+    heard.mockClear();
+    await emit('cm://notice-open');
+    expect(heard).not.toHaveBeenCalled();
   });
 
   it('hands over why the background service could not be restarted', async () => {

@@ -67,6 +67,13 @@ impl Leads {
         Ok(kept == Said::Kept)
     }
 
+    /// Opened, a goal that waits for its conversation's record has it tried again.
+    fn try_record_again(&self, goal: &str) {
+        if let Some(slot) = self.slot(goal) {
+            slot.forget_record();
+        }
+    }
+
     /// Makes sure the goal's task runs, and waits until it decided who runs it.
     async fn settle(&self, goal: &LeadGoal) {
         self.settle_for(goal, By::Person).await;
@@ -152,6 +159,7 @@ impl LeadSteps for Leads {
                     }
                 }
                 self.let_news(&goal.id).await;
+                self.try_record_again(&goal.id);
                 self.settle(&goal).await;
             }
             Ok(())
@@ -175,6 +183,7 @@ impl LeadSteps for Leads {
                     self.book.forget_unavailable((lead.account, is_second));
                 }
             }
+            self.try_record_again(&goal.id);
             self.settle_for(&goal, By::Itself).await;
             Ok(())
         }

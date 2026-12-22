@@ -59,13 +59,7 @@ pub(super) fn hide(window: &WebviewWindow) {
 }
 
 pub(super) fn frame(window: &WebviewWindow) -> Option<Rect> {
-    let cocoa = ns_window(window)?.frame();
-    Some(Rect {
-        x: cocoa.origin.x,
-        y: main_display_height(window)? - cocoa.origin.y - cocoa.size.height,
-        width: cocoa.size.width,
-        height: cocoa.size.height,
-    })
+    quartz(window, ns_window(window)?.frame())
 }
 
 pub(super) fn move_to(window: &WebviewWindow, frame: Rect) {
@@ -75,7 +69,7 @@ pub(super) fn move_to(window: &WebviewWindow, frame: Rect) {
 }
 
 /// On the main thread.
-fn ns_window(window: &WebviewWindow) -> Option<&NSWindow> {
+pub(crate) fn ns_window(window: &WebviewWindow) -> Option<&NSWindow> {
     let pointer = window.ns_window().ok()?;
     // SAFETY: tao's NSWindow for this window, alive while `window` is; on the main thread.
     unsafe { pointer.cast::<NSWindow>().as_ref() }
@@ -83,12 +77,23 @@ fn ns_window(window: &WebviewWindow) -> Option<&NSWindow> {
 
 /// `frame` as Cocoa counts: up from the bottom of the main display, the one at Quartz's origin.
 /// Nobody can tell while every display sleeps; a window keeps the frame it has then.
-fn cocoa(window: &WebviewWindow, frame: Rect) -> Option<NSRect> {
+pub(crate) fn cocoa(window: &WebviewWindow, frame: Rect) -> Option<NSRect> {
     let main_height = main_display_height(window)?;
     Some(NSRect::new(
         NSPoint::new(frame.x, main_height - frame.y - frame.height),
         NSSize::new(frame.width, frame.height),
     ))
+}
+
+/// The other way round.
+pub(crate) fn quartz(window: &WebviewWindow, frame: NSRect) -> Option<Rect> {
+    let main_height = main_display_height(window)?;
+    Some(Rect {
+        x: frame.origin.x,
+        y: main_height - frame.origin.y - frame.size.height,
+        width: frame.size.width,
+        height: frame.size.height,
+    })
 }
 
 /// The height in points of the display at Quartz's origin.

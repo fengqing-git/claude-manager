@@ -324,6 +324,13 @@ describe('opening a worktree’s conversation', () => {
     expect(terminal().tabs[opened]).toMatchObject({ resume: ROW_SESSION, fork: true, cwd: ROOT });
   });
 
+  it('starts one the person took over saying so', async () => {
+    const { tabId } = await openReadyChat();
+    resumeWorktree(tabId, row('fix-login', { session: ROW_SESSION }), { takesOver: true });
+    const opened = terminal().active[1] ?? '';
+    expect(terminal().tabs[opened]).toMatchObject({ resume: ROW_SESSION, takesOver: true });
+  });
+
   it('does nothing without a session, or with something that is not a session id', async () => {
     const { tabId } = await openReadyChat();
     resumeWorktree(tabId, row('fix-login'));

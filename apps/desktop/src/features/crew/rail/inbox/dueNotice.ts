@@ -1,5 +1,5 @@
-// The `crew_ask_due` notice as a toast in the window: a question of 駕駛員's nears or passed the
-// time it is needed by, once a stage. The shell notifies the system too.
+// The `crew_ask_due` notice as a toast in a linked window: a question of 駕駛員's nears or passed
+// the time it is needed by, once a stage.
 import type { TFunction } from 'i18next';
 import type { Notice } from '@/ipc/types';
 import type { ToastMessage } from '@/ui/Toast';

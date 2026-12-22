@@ -115,11 +115,13 @@ pub(crate) struct RunnerStatus {
     pub(crate) is_linked: bool,
     /// The daemon's own `claude` that could not get going by itself (`runner::lead_start`).
     pub(crate) stuck: Option<ClaudeStuck>,
-    /// What its terminal last showed, when the daemon's own `claude` ended before its plugin said
-    /// `hello`: why it would not start.
+    /// What its terminal last showed, when its `claude` ended before its plugin said `hello`: why
+    /// it would not start.
     pub(crate) last_words: Option<String>,
     /// Its Claude Code compacts the conversation.
     pub(crate) is_compacting: bool,
+    /// `/clear` ran and nothing was said since: `chat` is still the conversation it left.
+    pub(crate) is_cleared: bool,
     /// The conversation now, the latest after a `/clear`.
     pub(crate) chat: ChatRef,
     /// The conversations this host ran before `chat`, oldest first.

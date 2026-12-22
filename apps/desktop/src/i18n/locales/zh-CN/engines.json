@@ -91,7 +91,7 @@
         "desktopAccount": "用桌面版的账号，点一次同意",
         "justSignedIn": {
           "name": "用刚才登录的账号",
-          "detail": "你刚登录了 Claude 桌面版，在官方页面确认账号并同意"
+          "detail": "你刚登录了 Claude 桌面版，在授权页确认账号并同意"
         }
       },
       "waitsForDesktop": "在桌面版登录后，这里会接着授权。",
@@ -102,14 +102,15 @@
       "titleDesktop": "授权桌面版的账号",
       "titleCli": "登录 CLI",
       "titleUnnamed": "授权 {name} 的对话",
-      "confirmWho": "在官方页面确认是哪个账号，再同意。",
+      "confirmWho": "在授权页确认是哪个账号，再同意。",
       "steps": "授权进度",
       "open": "打开授权页",
-      "agree": "在浏览器点同意",
+      "agree": "在账号的 Chrome 点同意",
       "finish": "完成授权",
       "openCli": "打开登录页",
-      "agreeCli": "在浏览器登录并同意",
+      "agreeCli": "在账号的 Chrome 登录并同意",
       "finishCli": "完成登录",
+      "preparingBrowser": "正在准备这个账号的 Chrome。第一次用要先下载，可能要几分钟，好了会自动打开页面。",
       "reopen": "再打开一次",
       "guestNote": "在 Chrome 中点击同意后，这一步会自动完成，无需粘贴验证码。",
       "guestLost": "Chrome 里的页面不见了？点“{reopen}”即可，无需取消重来。",
@@ -133,9 +134,9 @@
     },
     "offer": {
       "named": "Claude 桌面版登录了 {email}",
-      "namedBody": "在官方页面同意一次，{name} 的对话也能用这个账号。",
+      "namedBody": "在 Anthropic 的授权页同意一次，{name} 的对话也能用这个账号。",
       "unnamed": "你刚登录了 Claude 桌面版",
-      "unnamedBody": "想让 {name} 的对话用同一个账号，在官方页面确认账号并同意。",
+      "unnamedBody": "想让 {name} 的对话用同一个账号，在 Anthropic 的授权页确认账号并同意。",
       "later": "以后再说",
       "done": "{name} 的对话可以用 {email} 了。",
       "doneAside": "{name} 的对话可以用 {email} 了。现在还是用 CLI，要换就在输入框下方选“桌面版”。",
@@ -190,6 +191,8 @@
         "done": "成功",
         "expired": "超时",
         "failed": "失败",
+        "installFails": "Chrome 装不上",
+        "installs": "先安装 Chrome",
         "wrongAccount": "同意的是别的账号"
       },
       "title": "对话引擎（Personal）"

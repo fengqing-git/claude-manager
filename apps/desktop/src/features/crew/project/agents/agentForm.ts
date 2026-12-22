@@ -1,6 +1,13 @@
 import type { TFunction } from 'i18next';
 import { commandLine, splitArguments } from '@/features/mcp/mcpServer';
-import type { HostAgent, HostAgentKind, NewHostAgent, UpdateHostAgent } from '@/ipc/types';
+import type {
+  AgentCli,
+  HostAgent,
+  HostAgentKind,
+  NewHostAgent,
+  UpdateHostAgent,
+} from '@/ipc/types';
+import { isCliModel, takesEffort } from '../../model/cliModel';
 import type { AgentIdentity } from '../../people/agentKind';
 
 export interface AgentDraft {
@@ -18,12 +25,22 @@ export interface AgentDraft {
   codexHome: string;
 }
 
-export type AgentProblem = 'nameRequired' | 'programAbsolute' | 'argsQuote' | 'homeAbsolute';
+export type AgentProblem =
+  | 'nameRequired'
+  | 'programAbsolute'
+  | 'argsQuote'
+  | 'homeAbsolute'
+  | 'modelInvalid';
 
-/** Kinds whose models and efforts are read from the program itself; the rest decide alone. */
+/**
+ * Kinds whose models and efforts are read from the program itself. A catalog CLI says what it
+ * takes for itself (`CliModelFields`); the rest decide alone.
+ */
 export function asksForModels(kind: HostAgentKind): boolean {
   return kind === 'codex' || kind === 'claude_code' || kind === 'antigravity';
 }
+
+const hasChoices = (kind: HostAgentKind) => kind === 'cli' || asksForModels(kind);
 
 const ABSOLUTE = /^(?:\/|[A-Za-z]:\\)/;
 
@@ -55,6 +72,17 @@ export function draftOf(agent: HostAgent): AgentDraft {
   };
 }
 
+/**
+ * A draft without what its catalog CLI does not take: a model or an effort when it takes none,
+ * and an effort that only goes with a model when there is none.
+ */
+export function takenBy(cli: AgentCli | undefined, draft: AgentDraft): AgentDraft {
+  if (!cli) return draft;
+  const model = cli.takesModel ? draft.model.trim() : '';
+  const keepsEffort = takesEffort(cli) && !(cli.effortNeedsModel && model === '');
+  return { ...draft, model, effort: keepsEffort ? draft.effort : '' };
+}
+
 /** What keeps a draft from being saved, field by field; empty when it can be. */
 export function agentProblems(draft: AgentDraft): Partial<Record<keyof AgentDraft, AgentProblem>> {
   return {
@@ -65,6 +93,9 @@ export function agentProblems(draft: AgentDraft): Partial<Record<keyof AgentDraf
       : {}),
     ...(draft.kind === 'codex' && draft.codexHome.trim() && !ABSOLUTE.test(draft.codexHome.trim())
       ? { codexHome: 'homeAbsolute' as const }
+      : {}),
+    ...(draft.kind === 'cli' && draft.model.trim() && !isCliModel(draft.model.trim())
+      ? { model: 'modelInvalid' as const }
       : {}),
   };
 }
@@ -77,9 +108,10 @@ export function toNewAgent(draft: AgentDraft, agent?: HostAgent): NewHostAgent {
     cli: draft.kind === 'cli' && draft.cli ? draft.cli : null,
     program: draft.program.trim(),
     args: draft.kind === 'custom' ? (splitArguments(draft.args) ?? []) : [],
-    // Ids as the agent's own list gave them; kinds without a list leave both to the agent.
-    model: asksForModels(draft.kind) ? draft.model || null : null,
-    effort: asksForModels(draft.kind) ? draft.effort || null : null,
+    // Ids as the agent's own list gave them, or as typed for a catalog CLI; the other kinds
+    // leave both to the agent.
+    model: hasChoices(draft.kind) ? draft.model.trim() || null : null,
+    effort: hasChoices(draft.kind) ? draft.effort || null : null,
     concurrency: agent?.concurrency ?? 1,
     codexHome: draft.kind === 'codex' ? draft.codexHome.trim() || null : null,
   };

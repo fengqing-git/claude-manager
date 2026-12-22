@@ -51,6 +51,19 @@ struct ExitTimezone {
     id: Option<String>,
 }
 
+/// Coordinates are text here, and what GeoJS does not know is left out.
+#[derive(Deserialize)]
+struct GeoJsResponse {
+    ip: Option<String>,
+    latitude: Option<String>,
+    longitude: Option<String>,
+    city: Option<String>,
+    region: Option<String>,
+    country: Option<String>,
+    country_code: Option<String>,
+    timezone: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct CensusResponse {
     result: CensusResult,
@@ -127,8 +140,39 @@ pub(super) fn places(body: &[u8]) -> Result<Vec<GeocodedPlace>, GeolocationError
 }
 
 pub(super) fn exit(body: &[u8], source: &str) -> Result<IpLocation, GeolocationError> {
-    let response: ExitResponse =
+    let response = serde_json::from_slice(body).map_err(|_| GeolocationError::InvalidResponse)?;
+    located(response, source)
+}
+
+pub(super) fn geojs(body: &[u8], source: &str) -> Result<IpLocation, GeolocationError> {
+    let response: GeoJsResponse =
         serde_json::from_slice(body).map_err(|_| GeolocationError::InvalidResponse)?;
+    let degrees = |value: Option<String>| -> Option<f64> { value?.parse().ok() };
+    let mut location = located(
+        ExitResponse {
+            // The word it has instead of coordinates for an address it cannot place.
+            success: response.latitude.as_deref() != Some("nil"),
+            ip: response.ip,
+            latitude: degrees(response.latitude),
+            longitude: degrees(response.longitude),
+            city: response.city,
+            region: response.region,
+            country: response.country,
+            country_code: response.country_code,
+            timezone: Some(ExitTimezone {
+                id: response.timezone,
+            }),
+        },
+        source,
+    )?;
+    if location.region.is_none() && location.city.is_none() {
+        // It knows only the country then, and the time zone is that of the country's middle.
+        location.timezone = None;
+    }
+    Ok(location)
+}
+
+fn located(response: ExitResponse, source: &str) -> Result<IpLocation, GeolocationError> {
     if !response.success {
         return Err(GeolocationError::ServiceRejected);
     }
@@ -153,13 +197,12 @@ pub(super) fn exit(body: &[u8], source: &str) -> Result<IpLocation, GeolocationE
             Ok(code.to_ascii_uppercase())
         })
         .transpose()?;
-    let timezone = text(response.timezone.and_then(|timezone| timezone.id))?
-        .map(|name| {
-            cm_model::Timezone::parse(&name)
-                .map(|zone| zone.as_str().to_owned())
-                .map_err(|_| GeolocationError::InvalidResponse)
-        })
-        .transpose()?;
+    // The country still counts when nobody knows the time zone by that name.
+    let timezone = response
+        .timezone
+        .and_then(|timezone| timezone.id)
+        .and_then(|name| cm_model::Timezone::parse(&name).ok())
+        .map(|zone| zone.as_str().to_owned());
     Ok(IpLocation {
         ip,
         latitude,

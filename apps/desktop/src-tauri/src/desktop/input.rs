@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use cm_desktop_wire::{MAX_BUFFER_SIDE, MAX_TEXT_BYTES, ToGuest, WindowId};
+use cm_desktop_wire::{
+    MAX_BUFFER_SIDE, MAX_POINTER_TRAIL, MAX_TEXT_BYTES, PointerPoint, ToGuest, WindowId,
+};
 use cm_proto::ApiError;
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,6 +22,7 @@ const KEYS: std::ops::RangeInclusive<u32> = 1..=0x2ff;
 
 pub(super) const KEY_LEFT_CTRL: u32 = 29;
 pub(super) const KEY_RIGHT_CTRL: u32 = 97;
+const KEY_LEFT_SHIFT: u32 = 42;
 const KEY_V: u32 = 47;
 /// With Ctrl (⌘ on a Mac), these copy or cut: C, X, and Insert.
 const COPY_KEYS: [u32; 3] = [46, 45, 110];
@@ -35,6 +38,11 @@ pub(super) enum PageInput {
         id: WindowId,
         x: f64,
         y: f64,
+        /// On the page's own clock, in milliseconds.
+        time: f64,
+        /// The points it passed since the motion before, oldest first.
+        #[serde(default)]
+        trail: Vec<PointerPoint>,
     },
     PointerLeave {
         id: WindowId,
@@ -142,8 +150,22 @@ impl PageInput {
 
     fn check(&self) -> Result<(), &'static str> {
         match self {
-            Self::PointerMotion { x, y, .. } if !is_position(*x) || !is_position(*y) => {
-                Err("position out of range")
+            Self::PointerMotion { trail, .. } if trail.len() > MAX_POINTER_TRAIL => {
+                Err("trail too long")
+            }
+            Self::PointerMotion {
+                x, y, time, trail, ..
+            } => {
+                let newest = PointerPoint {
+                    x: *x,
+                    y: *y,
+                    time: *time,
+                };
+                if trail.iter().chain([&newest]).all(is_point) {
+                    Ok(())
+                } else {
+                    Err("position out of range")
+                }
             }
             Self::Scroll { dx, dy, .. } if !is_scroll(*dx) || !is_scroll(*dy) => {
                 Err("scroll out of range")
@@ -164,7 +186,19 @@ impl PageInput {
 
     pub(super) fn into_guest(self) -> ToGuest {
         match self {
-            Self::PointerMotion { id, x, y } => ToGuest::PointerMotion { id, x, y },
+            Self::PointerMotion {
+                id,
+                x,
+                y,
+                time,
+                trail,
+            } => ToGuest::PointerMotion {
+                id,
+                x,
+                y,
+                time: Some(time),
+                trail,
+            },
             Self::PointerLeave { id } => ToGuest::PointerLeave { id },
             Self::PointerButton {
                 id,
@@ -205,6 +239,10 @@ fn is_position(value: f64) -> bool {
     value.is_finite() && value.abs() <= MAX_POSITION
 }
 
+fn is_point(point: &PointerPoint) -> bool {
+    is_position(point.x) && is_position(point.y) && point.time.is_finite()
+}
+
 fn is_scroll(value: f64) -> bool {
     value.is_finite() && value.abs() <= MAX_SCROLL
 }
@@ -227,19 +265,21 @@ fn check_preedit(text: &str, begin: i32, end: i32) -> Result<(), &'static str> {
 }
 
 /// The keystrokes of a paste: Ctrl+V, or only V while the person holds Ctrl (⌘ on a Mac) so
-/// their own Ctrl stays down for the next shortcut.
-pub(super) fn paste_keys(is_ctrl_down: bool) -> Vec<ToGuest> {
-    let key = |code, pressed| ToGuest::Key { code, pressed };
-    if is_ctrl_down {
-        vec![key(KEY_V, true), key(KEY_V, false)]
-    } else {
-        vec![
-            key(KEY_LEFT_CTRL, true),
-            key(KEY_V, true),
-            key(KEY_V, false),
-            key(KEY_LEFT_CTRL, false),
-        ]
+/// their own Ctrl stays down for the next shortcut. With Shift the app pastes the text alone.
+pub(super) fn paste_keys(is_ctrl_down: bool, is_plain: bool) -> Vec<ToGuest> {
+    let mut codes = vec![KEY_V];
+    if is_plain {
+        codes.insert(0, KEY_LEFT_SHIFT);
     }
+    if !is_ctrl_down {
+        codes.insert(0, KEY_LEFT_CTRL);
+    }
+    let presses = codes.iter().map(|&code| (code, true));
+    let releases = codes.iter().rev().map(|&code| (code, false));
+    presses
+        .chain(releases)
+        .map(|(code, pressed)| ToGuest::Key { code, pressed })
+        .collect()
 }
 
 #[cfg(test)]
@@ -251,7 +291,8 @@ mod tests {
     #[test]
     fn decodes_every_kind_of_event() {
         let events = decode(json!([
-            {"type": "pointer_motion", "id": 1, "x": 10.5, "y": -3.0},
+            {"type": "pointer_motion", "id": 1, "x": 10.5, "y": -3.0, "time": 16.0,
+             "trail": [{"x": 9.0, "y": -2.0, "time": 8.0}]},
             {"type": "pointer_leave", "id": 1},
             {"type": "pointer_button", "id": 2, "button": 272, "pressed": true},
             {"type": "scroll", "id": 1, "dx": 0.0, "dy": 12.0, "discrete": true},
@@ -261,6 +302,20 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(events.len(), 7);
+        assert_eq!(
+            events[0].clone().into_guest(),
+            ToGuest::PointerMotion {
+                id: 1,
+                x: 10.5,
+                y: -3.0,
+                time: Some(16.0),
+                trail: vec![PointerPoint {
+                    x: 9.0,
+                    y: -2.0,
+                    time: 8.0
+                }],
+            }
+        );
         assert_eq!(events[2].surface(), Some(2));
         assert_eq!(events[4].surface(), None);
         assert_eq!(
@@ -276,7 +331,12 @@ mod tests {
     #[test]
     fn refuses_events_out_of_range() {
         for event in [
-            json!({"type": "pointer_motion", "id": 1, "x": 1e9, "y": 0.0}),
+            json!({"type": "pointer_motion", "id": 1, "x": 1e9, "y": 0.0, "time": 0.0}),
+            json!({"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0}),
+            json!({"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0, "time": 1.0,
+                   "trail": [{"x": 0.0, "y": -1e9, "time": 0.0}]}),
+            json!({"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0, "time": 1.0,
+                   "trail": vec![json!({"x": 0.0, "y": 0.0, "time": 0.0}); MAX_POINTER_TRAIL + 1]}),
             json!({"type": "scroll", "id": 1, "dx": 1e9, "dy": 0.0, "discrete": false}),
             json!({"type": "pointer_button", "id": 1, "button": 30, "pressed": true}),
             json!({"type": "key", "code": 0, "pressed": true}),
@@ -310,7 +370,7 @@ mod tests {
     #[test]
     fn counts_presses_keys_and_text_but_not_modifiers_alone_as_deliberate() {
         let events = decode(json!([
-            {"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0},
+            {"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0, "time": 0.0},
             {"type": "pointer_button", "id": 1, "button": 272, "pressed": true},
             {"type": "pointer_button", "id": 1, "button": 272, "pressed": false},
             {"type": "key", "code": 30, "pressed": true},
@@ -344,9 +404,9 @@ mod tests {
 
     #[test]
     fn pastes_with_the_persons_own_ctrl_when_held() {
-        assert_eq!(paste_keys(false).len(), 4);
+        assert_eq!(paste_keys(false, false).len(), 4);
         assert_eq!(
-            paste_keys(true),
+            paste_keys(true, false),
             [
                 ToGuest::Key {
                     code: KEY_V,

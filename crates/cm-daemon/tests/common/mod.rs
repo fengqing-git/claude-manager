@@ -31,6 +31,7 @@ pub mod images;
 pub mod login;
 pub mod membership;
 pub mod real;
+pub mod secrets;
 pub mod ssh;
 pub mod ssh_fixture;
 
@@ -53,6 +54,26 @@ pub fn fast_timing() -> Timing {
         stop_timeout: Duration::from_secs(3),
         backup_work_factor: 10,
         folder_recheck: Duration::from_secs(5),
+        region: Default::default(),
+    }
+}
+
+fn fake_options(
+    paths: &Paths,
+    secrets: Arc<dyn cm_platform::SecretStore>,
+    timing: Timing,
+    shortcuts: ShortcutOptions,
+    open_app: AppOpener,
+) -> Options {
+    Options {
+        paths: paths.clone(),
+        runtime: RuntimeChoice::Fake,
+        secrets,
+        home: std::env::home_dir().unwrap(),
+        timing,
+        shortcuts,
+        endpoints: Endpoints::unchecked(),
+        open_app,
     }
 }
 
@@ -78,16 +99,25 @@ impl TestDaemon {
         Self::launch(dir, fast_timing(), shortcuts).await
     }
 
+    /// Starts a daemon whose in-memory secrets fail as `faults` says.
+    pub async fn start_with_faults(faults: secrets::Faults) -> Self {
+        let dir = TempDir::new().unwrap();
+        let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
+        Self::launch_with(dir, |paths, secrets, open_app| {
+            fake_options(
+                paths,
+                faults.wrap(secrets),
+                fast_timing(),
+                shortcuts,
+                open_app,
+            )
+        })
+        .await
+    }
+
     pub async fn launch(dir: TempDir, timing: Timing, shortcuts: ShortcutOptions) -> Self {
-        Self::launch_with(dir, |paths, secrets, open_app| Options {
-            paths: paths.clone(),
-            runtime: RuntimeChoice::Fake,
-            secrets,
-            home: std::env::home_dir().unwrap(),
-            timing,
-            shortcuts,
-            endpoints: Endpoints::unchecked(),
-            open_app,
+        Self::launch_with(dir, |paths, secrets, open_app| {
+            fake_options(paths, secrets, timing, shortcuts, open_app)
         })
         .await
     }
@@ -295,6 +325,7 @@ pub async fn create_proxy(client: &Client, name: &str) -> ProxyId {
             port: 1080,
             credentials: None,
             link: None,
+            front: None,
         })
         .await
         .unwrap();
@@ -309,6 +340,7 @@ pub async fn create_instance(client: &Client, name: &str, proxy: Option<ProxyId>
             color: None,
             timezone: Some("Asia/Taipei".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: true,
             sync_host_sessions: false,

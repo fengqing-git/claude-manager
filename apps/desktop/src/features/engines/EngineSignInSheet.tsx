@@ -49,6 +49,8 @@ function SignInSheet({
   const isUnnamed = asksUnnamed || signIn.isUnnamed;
   const email = signIn.authorization?.email ?? enginesOf(view.status)[engine].email;
   const whose = email && <span className={styles.email}>{email}</span>;
+  const hasFailed =
+    !isDone && !signIn.isRunning && Boolean(signIn.error || (state && state.kind !== 'cancelled'));
 
   // Closed before the daemon answered, it may have started all the same.
   useSignInPlace(id, isOpen || signIn.isStarting);
@@ -81,7 +83,8 @@ function SignInSheet({
       isDismissable={false}
       leading={<AccountAvatar instance={view.instance} size="medium" />}
       title={signInTitle(t, engine, name, isUnnamed)}
-      description={isUnnamed ? t('engine.auth.confirmWho') : whose}
+      // Whom to look for on the page, while there is one to look at.
+      description={isUnnamed ? !isDone && !hasFailed && t('engine.auth.confirmWho') : whose}
     >
       {(close) => (
         <div className={styles.body}>
@@ -89,7 +92,6 @@ function SignInSheet({
             <EngineDone engine={engine} isUnnamed={isUnnamed} email={state.email} />
           ) : isRunning ? (
             <EngineSteps
-              instance={id}
               engine={engine}
               signIn={signIn}
               onCancel={() => {
@@ -97,7 +99,7 @@ function SignInSheet({
                 close();
               }}
             />
-          ) : signIn.error || (state && state.kind !== 'cancelled') ? (
+          ) : hasFailed ? (
             <EngineOutcome
               instance={id}
               engine={engine}

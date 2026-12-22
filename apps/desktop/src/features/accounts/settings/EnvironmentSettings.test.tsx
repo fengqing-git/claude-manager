@@ -1,25 +1,13 @@
-import { act, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
-import { getUiPreferences, setUiPreferences } from '@/app/uiPreferences';
+import { screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
-import { rememberReport } from '@/ipc/proxyChecks';
 import { useInstanceById } from '@/ipc/queries';
 import type { UpdateInstance } from '@/ipc/types';
 import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { trackProxyRegionUpdate } from '../proxyRegionUpdates';
-import { useFollowProxyRegion } from '../useFollowProxyRegion';
 import { EnvironmentSettings } from './EnvironmentSettings';
 
-function deferred() {
-  let resolve = () => {};
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
-
-it('applies one shared environment patch and turns off proxy following after success', async () => {
+function openEditor(id: string) {
   const connection = createMockConnection({ live: false, latency: 0 });
   const calls: UpdateInstance[] = [];
   const original = connection.client.call.bind(connection.client);
@@ -27,95 +15,79 @@ it('applies one shared environment patch and turns off proxy following after suc
     if (method === 'instance.update') calls.push(params as UpdateInstance);
     return original(method, params);
   }) as typeof connection.client.call;
-  setUiPreferences({ followProxyRegion: { [ids.work]: true } });
   function Editor() {
-    const view = useInstanceById(ids.work);
+    const view = useInstanceById(id);
     return view && <EnvironmentSettings view={view} />;
   }
-  const { user, unmount } = renderWithProviders(<Editor />, { connection });
-  const timezone = await screen.findByRole('combobox', { name: '時區' });
-  expect(screen.getByText('時區與語言套用到沙箱，包含裡面的 Google Chrome。')).toBeVisible();
-  await user.clear(timezone);
-  await user.type(timezone, 'Chicago');
-  await user.click(await screen.findByRole('option', { name: 'America/Chicago' }));
-  expect(calls).toEqual([]);
-  expect(screen.getByText(/套用後不再跟隨代理伺服器/)).toBeVisible();
-  await user.click(screen.getByRole('button', { name: '套用' }));
-  await waitFor(() => expect(calls).toHaveLength(1));
-  expect(calls[0]).toEqual({
-    id: ids.work,
-    patch: {
-      timezone: 'America/Chicago',
-      locale: sampleInstance('work').instance.environment.locale,
-    },
-  });
-  await waitFor(() => expect(getUiPreferences().followProxyRegion[ids.work]).toBe(false));
-  expect(await screen.findByRole('status')).toHaveTextContent('已套用');
-  unmount();
-});
+  return { ...renderWithProviders(<Editor />, { connection }), calls };
+}
 
-it('waits for an existing automatic update before sending the manual choice for the same account', async () => {
-  const connection = createMockConnection({ live: false, latency: 0 });
-  const original = connection.client.call.bind(connection.client);
-  const automatic = deferred();
-  const otherAccount = deferred();
-  const updates: string[] = [];
-  connection.client.call = ((method, params) => {
-    if (method === 'instance.update') {
-      const request = params as UpdateInstance;
-      if (request.id === ids.work && request.patch.timezone === 'America/Los_Angeles') {
-        updates.push('automatic');
-        return automatic.promise.then(() => original(method, params));
-      }
-      if (request.id === ids.work) updates.push('manual');
-    }
-    return original(method, params);
-  }) as typeof connection.client.call;
-  setUiPreferences({ followProxyRegion: { [ids.work]: true } });
-  function Editor() {
-    useFollowProxyRegion();
-    const view = useInstanceById(ids.work);
-    return view && <EnvironmentSettings view={view} />;
-  }
-  const { user, queryClient, unmount } = renderWithProviders(<Editor />, { connection });
-  try {
+const AWAITS_PROXY = '等代理連上後再定';
+
+describe('the time zone and language chosen by hand', () => {
+  it('go out as one change, which stops following the proxy', async () => {
+    const { user, connection, calls, unmount } = openEditor(ids.work);
+    // Work follows its proxy, whose place is confirmed.
+    await connection.client.call('instance.update', {
+      id: ids.work,
+      patch: { followProxyRegion: true },
+    });
+    await waitFor(
+      async () => {
+        const { instance } = await connection.client.call('instance.get', { instance: ids.work });
+        expect(instance.isTimezoneSettled).toBe(true);
+      },
+      { timeout: 3000 },
+    );
+    calls.length = 0;
+
     const timezone = await screen.findByRole('combobox', { name: '時區' });
+    await waitFor(() => expect(timezone).toHaveValue('Asia/Tokyo'));
+    // An open Chrome follows the time zone at once, its language only when reopened.
+    expect(screen.getByText(/時區馬上生效，語言要重新打開 Chrome 才會變/)).toBeVisible();
     await user.clear(timezone);
     await user.type(timezone, 'Chicago');
     await user.click(await screen.findByRole('option', { name: 'America/Chicago' }));
-    trackProxyRegionUpdate(ids.personal, otherAccount.promise);
-    await act(async () =>
-      rememberReport(queryClient, ids.companyTokyo, {
-        state: 'healthy',
-        exitIp: '216.36.124.138',
-        country: 'US',
-        latencyMs: 1,
-        checkedAt: null,
-        error: null,
-        location: {
-          country: 'United States',
-          countryCode: 'US',
-          region: 'California',
-          city: 'Los Angeles',
-          timezone: 'America/Los_Angeles',
-          source: 'ipwho.is',
-        },
-      }),
-    );
-    await waitFor(() => expect(updates).toEqual(['automatic']));
+    expect(calls).toEqual([]);
+    expect(screen.getByText(/套用後不再跟隨代理伺服器/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: '套用' }));
-    expect(getUiPreferences().followProxyRegion[ids.work]).toBe(false);
-    expect(updates).toEqual(['automatic']);
-    expect(screen.getByRole('button', { name: '套用' })).toBeDisabled();
-    await act(async () => automatic.resolve());
-    await waitFor(() => expect(updates).toEqual(['automatic', 'manual']));
-    await screen.findByText('已套用');
-    const saved = await connection.client.call('instance.get', { instance: ids.work });
-    expect(saved.instance.environment.timezone).toBe('America/Chicago');
-    expect(timezone).toHaveValue('America/Chicago');
-  } finally {
-    automatic.resolve();
-    otherAccount.resolve();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({
+      id: ids.work,
+      patch: { timezone: 'America/Chicago', locale: 'ja_JP.UTF-8', followProxyRegion: false },
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('已套用');
+    const { instance } = await connection.client.call('instance.get', { instance: ids.work });
+    expect(instance).toMatchObject({ followProxyRegion: false, isTimezoneSettled: true });
     unmount();
-  }
+  }, 20_000);
+
+  it('never show the time zone of an account whose proxy has not told it yet', async () => {
+    const { user, calls, unmount } = openEditor(ids.research);
+    const provisional = sampleInstance('research').instance.environment;
+    const timezone = await screen.findByRole('combobox', { name: '時區' });
+    expect(timezone).toHaveValue('');
+    expect(timezone).toHaveAttribute('placeholder', AWAITS_PROXY);
+    expect(screen.queryByText(provisional.timezone)).toBeNull();
+
+    // A language alone would start it with a time zone nobody chose.
+    await user.click(screen.getByRole('button', { name: /地區與語言/ }));
+    await user.click(await screen.findByRole('option', { name: /^日文/ }));
+    expect(screen.getByRole('button', { name: '套用' })).toBeDisabled();
+    expect(screen.getByText('也選好時區才能套用')).toBeVisible();
+
+    await user.type(timezone, 'Taipei');
+    await user.click(await screen.findByRole('option', { name: 'Asia/Taipei' }));
+    await user.click(screen.getByRole('button', { name: '套用' }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        {
+          id: ids.research,
+          patch: { timezone: 'Asia/Taipei', locale: 'ja_JP.UTF-8', followProxyRegion: false },
+        },
+      ]),
+    );
+    await waitFor(() => expect(timezone).toHaveValue('Asia/Taipei'));
+    unmount();
+  }, 20_000);
 });

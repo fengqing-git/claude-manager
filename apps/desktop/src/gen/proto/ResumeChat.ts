@@ -7,4 +7,9 @@ export type ResumeChat = { session: string,
 /**
  * Copy it into a new conversation (`--fork-session`) instead of continuing it.
  */
-isFork: boolean, };
+isFork: boolean, 
+/**
+ * The person chose to take it up although a Claude Desktop has it open, which refuses the
+ * start without this. Needs `takeOver`.
+ */
+takeOver?: boolean, };

@@ -5,8 +5,8 @@ use crate::scale::is_valid_scale;
 use crate::transfer::{self, ClipboardItem, FileRef};
 use crate::{
     MAX_APP_ICON_BYTES, MAX_BUFFER_SIDE, MAX_CLIPBOARD_BYTES, MAX_CLIPBOARD_IMAGE_BYTES,
-    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_TEXT_BYTES, MAX_TITLE_CHARS,
-    MAX_URL_BYTES, WireError,
+    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_POINTER_TRAIL, MAX_TEXT_BYTES,
+    MAX_TITLE_CHARS, MAX_URL_BYTES, WireError,
 };
 
 /// A window inside Linux: a toplevel or one of its popups (menus, tooltips, dropdowns).
@@ -102,6 +102,29 @@ pub struct FrameRect {
     pub width: u32,
     pub height: u32,
     pub len: u32,
+}
+
+/// The part of a screen its windows keep to, without the menu bar, the Dock or the taskbar, in
+/// logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkArea {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Where the pointer was, in a window's logical pixels, and when, in milliseconds. The clock is
+/// this computer's own: only differences between its times mean anything.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PointerPoint {
+    pub x: f64,
+    pub y: f64,
+    pub time: f64,
+}
+
+impl PointerPoint {
+    fn is_finite(&self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.time.is_finite()
+    }
 }
 
 /// From Linux to this computer.
@@ -251,19 +274,26 @@ pub enum ToGuest {
         /// missing (whole scales only) from macOS and from apps before it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scale_120: Option<u32>,
+        /// What bounds new windows and menus; the app inside Linux is told only of the whole
+        /// screen. Missing from apps before it, whose `output_width` and `output_height` were
+        /// this part.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        work_area: Option<WorkArea>,
     },
     /// This computer switched between light and dark.
     Appearance {
         dark: bool,
     },
-    /// The screen changed, or a window moved to a screen of another scale. `scale_120` as in
-    /// [`ToGuest::Hello`].
+    /// The screen changed, or a window moved to a screen of another scale. `scale_120` and
+    /// `work_area` as in [`ToGuest::Hello`].
     Output {
         scale: u32,
         width: u32,
         height: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scale_120: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        work_area: Option<WorkArea>,
     },
     /// The size and state of a toplevel's window on this computer, in logical pixels.
     Configure {
@@ -284,11 +314,19 @@ pub enum ToGuest {
         id: WindowId,
         serial: u64,
     },
-    /// In the window's logical pixels.
+    /// Where the pointer is now, in the window's logical pixels, and `time`, when it got there
+    /// ([`PointerPoint::time`]). `trail` holds the points it really passed since the message
+    /// before, oldest first; Linux moves through them as far apart as their times are. A
+    /// display program before them goes to `x`, `y` at once; both are missing from apps before
+    /// them.
     PointerMotion {
         id: WindowId,
         x: f64,
         y: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<f64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        trail: Vec<PointerPoint>,
     },
     PointerLeave {
         id: WindowId,
@@ -335,8 +373,8 @@ pub enum ToGuest {
     OpenUri {
         url: String,
     },
-    /// Open a web page (http or https) in the session's app, as a new tab. Only a session of
-    /// Google Chrome is sent it.
+    /// Open a web page (http or https), or a file of a shared folder (`file://`), in the
+    /// session's app, as a new tab. Only a session of Google Chrome is sent it.
     OpenPage {
         url: String,
     },
@@ -553,7 +591,7 @@ impl ToGuest {
                 invalid("clipboard text too long")
             }
             Self::OpenUri { url } if !is_claude_link(url) => invalid("not a claude:// link"),
-            Self::OpenPage { url } if !is_web_link(url) => invalid("not a web link"),
+            Self::OpenPage { url } if !is_page_link(url) => invalid("not a web or file link"),
             Self::Chosen { folders, .. } => chooser::check_chosen(folders),
             Self::ListFolders { path, .. } => chooser::check_list(path),
             Self::ClipboardOffer { files, .. } => transfer::check_files(files),
@@ -577,8 +615,24 @@ impl ToGuest {
                 }
                 Ok(())
             }
-            Self::PointerMotion { x, y, .. } if !x.is_finite() || !y.is_finite() => {
-                invalid("pointer position not finite")
+            Self::PointerMotion {
+                x, y, time, trail, ..
+            } => {
+                let now = PointerPoint {
+                    x: *x,
+                    y: *y,
+                    time: time.unwrap_or(0.0),
+                };
+                if !now.is_finite() || !trail.iter().all(PointerPoint::is_finite) {
+                    return invalid("pointer position not finite");
+                }
+                if trail.len() > MAX_POINTER_TRAIL {
+                    return invalid("pointer trail too long");
+                }
+                if time.is_none() && !trail.is_empty() {
+                    return invalid("pointer trail without a time");
+                }
+                Ok(())
             }
             Self::Scroll { dx, dy, .. } if !dx.is_finite() || !dy.is_finite() => {
                 invalid("scroll amount not finite")
@@ -611,6 +665,43 @@ pub fn is_web_link(url: &str) -> bool {
                     .is_some_and(|first| !matches!(first, '/' | '?' | '#'))
         })
         && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+/// A `file:///` link of sane length: no host, query or fragment, and a path that is absolute
+/// and clean once percent-decoded. Which files may be opened is for each side to check.
+pub fn is_file_link(url: &str) -> bool {
+    let Some(path) = url.strip_prefix("file://") else {
+        return false;
+    };
+    url.len() <= MAX_URL_BYTES
+        && path.starts_with('/')
+        && !path.contains(['?', '#', '\\'])
+        && !path.chars().any(|c| c.is_control() || c.is_whitespace())
+        && percent_decoded(path).is_some_and(|path| crate::is_absolute_clean(&path))
+}
+
+/// What Google Chrome may be given to open.
+pub fn is_page_link(url: &str) -> bool {
+    is_web_link(url) || is_file_link(url)
+}
+
+/// `None` for a broken escape, an escaped `/` and anything that is not UTF-8.
+fn percent_decoded(path: &str) -> Option<String> {
+    let mut decoded = Vec::with_capacity(path.len());
+    let mut bytes = path.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte != b'%' {
+            decoded.push(byte);
+            continue;
+        }
+        let mut digit = || char::from(bytes.next()?).to_digit(16);
+        let value = u8::try_from(digit()? * 16 + digit()?).ok()?;
+        if value == b'/' {
+            return None;
+        }
+        decoded.push(value);
+    }
+    String::from_utf8(decoded).ok()
 }
 
 #[cfg(test)]

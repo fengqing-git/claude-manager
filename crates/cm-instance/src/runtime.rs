@@ -95,6 +95,8 @@ pub(crate) struct Inner {
     pub shares_lock: tokio::sync::Mutex<()>,
     /// Same for the time zone and locale.
     pub environment_lock: tokio::sync::Mutex<()>,
+    /// The time zone Linux is known to go by, and since which boot (machine generation).
+    pub timezone_in_linux: Mutex<Option<(u64, String)>>,
     /// One build-guard update at a time.
     pub builds_lock: tokio::sync::Mutex<()>,
     /// The latest boot (machine generation) that put the build guard in place; 0 for none.
@@ -227,6 +229,7 @@ impl InstanceRuntime {
             machine: Mutex::new(None),
             shares_lock: tokio::sync::Mutex::new(()),
             environment_lock: tokio::sync::Mutex::new(()),
+            timezone_in_linux: Mutex::new(None),
             builds_lock: tokio::sync::Mutex::new(()),
             builds_generation: AtomicU64::new(0),
             install_progress: watch::Sender::new(None),
@@ -424,6 +427,11 @@ impl InstanceRuntime {
         crate::desktop::check_chrome(&self.inner).await
     }
 
+    /// Whether something in the running Linux listens on `port` of its `localhost`.
+    pub async fn is_listening(&self, port: u16) -> Result<bool> {
+        crate::guest_browser::is_listening(&self.inner, port).await
+    }
+
     /// Gets Claude Desktop's next start ready (`docs/claude-desktop.md`〈內建功能〉): writes
     /// Claude Manager's plugin for its Code tab and removes earlier ones, and merges our
     /// entries into its Chat tab's MCP servers unless it runs. As the user inside Linux;
@@ -518,6 +526,19 @@ impl InstanceRuntime {
         tokio::spawn(async move { environment::apply_current(&inner, &machine).await })
             .await
             .map_err(InstanceError::join("setting the time zone and locale"))?
+    }
+
+    /// Whether the current boot of Linux goes by the time zone of the settings. A boot does not
+    /// fail over it: whoever lets the account be used has to ask.
+    pub fn has_timezone(&self) -> bool {
+        let Some(machine) = self.inner.machine() else {
+            return false;
+        };
+        let wanted = (
+            machine.generation,
+            self.inner.settings.lock().timezone.clone(),
+        );
+        self.inner.timezone_in_linux.lock().as_ref() == Some(&wanted)
     }
 
     /// Whether the current boot of Linux put the build guard in place, so that the Claude Code
@@ -661,6 +682,16 @@ impl InstanceRuntime {
             .ready_machine()
             .ok()
             .map(|machine| machine.conversations())
+    }
+
+    /// How moving the conversations on Linux's own disk into the view goes; `None` unless Linux
+    /// runs and the view is mounted. Asks Linux nothing; [`InstanceEvent::ConversationsChanged`]
+    /// says when to look again.
+    pub fn conversation_move(&self) -> Option<crate::ConversationMove> {
+        self.inner
+            .ready_machine()
+            .ok()
+            .and_then(|machine| machine.conversation_move())
     }
 
     /// Ends the Claude Code processes in Linux that registered conversation `session`. Fails
@@ -852,9 +883,11 @@ impl InstanceRuntime {
         };
         // In its own task: a caller that gives up must not leave a half-applied change.
         let inner = Arc::clone(&self.inner);
-        tokio::spawn(async move { prepare::apply_shares(&inner, &machine).await })
-            .await
-            .map_err(InstanceError::join("applying shared folders"))?
+        tokio::spawn(async move {
+            prepare::apply_shares(&inner, &machine, shares::VIEW_LIVE_LIMIT).await
+        })
+        .await
+        .map_err(InstanceError::join("applying shared folders"))?
     }
 }
 

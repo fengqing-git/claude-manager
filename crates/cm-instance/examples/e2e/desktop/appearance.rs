@@ -55,6 +55,7 @@ pub async fn appearance(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Res
         dark: true,
         frames_in_flight: cm_desktop_wire::MAX_FRAMES_IN_FLIGHT,
         scale_120: None,
+        work_area: None,
     })
     .await?;
     host.pump_until(Duration::from_secs(120), |host| host.toplevel().is_some())
@@ -286,7 +287,14 @@ async fn switch_while_resized(env: &mut Env, host: &mut Host, id: WindowId) -> a
 }
 
 async fn click(host: &mut Host, id: WindowId, (x, y): (f64, f64)) -> anyhow::Result<()> {
-    host.send(&ToGuest::PointerMotion { id, x, y }).await?;
+    host.send(&ToGuest::PointerMotion {
+        id,
+        x,
+        y,
+        time: None,
+        trail: Vec::new(),
+    })
+    .await?;
     host.pump_for(Duration::from_millis(150)).await;
     for pressed in [true, false] {
         host.send(&ToGuest::PointerButton {

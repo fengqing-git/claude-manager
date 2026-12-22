@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use cm_conversations::history::{LinuxOnly, ListSource, Storage};
-use cm_conversations::{HEAD_SCAN, Judge, Rules, Verdict};
+use cm_conversations::{HEAD_SCAN, Judge, Registered, Rules, Verdict};
 use cm_proto::chat::{ChatListEntry, ChatRef, InstanceId};
 use cm_proto::{ApiError, InstanceState, InstanceTarget};
 
@@ -33,6 +33,9 @@ const SAMPLED: usize = 3;
 const LIST_BUDGET: Duration = Duration::from_secs(5);
 /// How long an account's Linux may take to say what it has open.
 const OPEN_WAIT: Duration = Duration::from_millis(1500);
+/// How long looking for a conversation in an account's records may take: one of its shared
+/// folders may be on a disk that does not answer.
+const SEEN_WAIT: Duration = Duration::from_millis(1500);
 
 /// A page of recent conversations.
 #[derive(Debug, Default)]
@@ -99,6 +102,15 @@ pub(crate) trait Archive: Send + Sync {
     /// The accounts whose records on this computer hold `session`, oldest first, with whatever
     /// tells them apart (`owners.rs`); none when it is in no record here.
     async fn sharing(&self, session: &str) -> Result<Sharing, ApiError>;
+    /// Whether `instance`'s records on this computer hold `session`, so that its Claude Code can
+    /// write on in it.
+    async fn sees(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+    ) -> Result<bool, ApiError> {
+        Ok(true)
+    }
     /// Where `instance`'s record of `session` says it ran, as this computer names it; none
     /// when the account has no such record here, or it says nothing of a folder.
     async fn record_place(
@@ -113,6 +125,14 @@ pub(crate) trait Archive: Send + Sync {
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<bool, ApiError>;
+    /// As [`is_open_in`](Self::is_open_in), of the Claude Code that Claude Desktop runs alone.
+    async fn is_open_in_desktop(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+    ) -> Result<bool, ApiError> {
+        Ok(false)
+    }
     /// The accounts whose Claude Desktop runs: it takes up any conversation they see.
     fn with_claude_desktop(&self) -> Vec<cm_model::InstanceId> {
         Vec::new()
@@ -149,6 +169,29 @@ impl DaemonArchive {
             .get()
             .and_then(Weak::upgrade)
             .ok_or_else(|| ApiError::internal("the daemon is stopping"))
+    }
+
+    /// The Claude Codes in `instance`'s Linux that have `session` open, as they register
+    /// themselves; none while its Linux is stopped.
+    async fn open_there(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+    ) -> Result<Vec<Registered>, ApiError> {
+        let daemon = self.daemon()?;
+        let account = daemon.instances.get(instance).and_then(|handle| {
+            let is_running =
+                handle.with_status(|status| matches!(status.state, InstanceState::Running));
+            is_running.then(|| handle.account().cloned()).flatten()
+        });
+        let Some(account) = account else {
+            return Ok(Vec::new());
+        };
+        let mut open = tokio::time::timeout(OPEN_WAIT, account.checked_open_conversations())
+            .await
+            .map_err(|_| ApiError::internal("the account's Linux did not say in time"))??;
+        open.retain(|open| open.session.eq_ignore_ascii_case(session));
+        Ok(open)
     }
 }
 
@@ -426,6 +469,14 @@ impl Archive for DaemonArchive {
         super::record_lookup::sharing(&self.daemon()?, session).await
     }
 
+    async fn sees(&self, instance: cm_model::InstanceId, session: &str) -> Result<bool, ApiError> {
+        let daemon = self.daemon()?;
+        let looking = super::record_lookup::sees(&daemon, instance, session);
+        tokio::time::timeout(SEEN_WAIT, looking)
+            .await
+            .map_err(|_| ApiError::internal("the account's records were not read in time"))?
+    }
+
     async fn record_place(
         &self,
         instance: cm_model::InstanceId,
@@ -439,21 +490,16 @@ impl Archive for DaemonArchive {
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<bool, ApiError> {
-        let daemon = self.daemon()?;
-        let account = daemon.instances.get(instance).and_then(|handle| {
-            let is_running =
-                handle.with_status(|status| matches!(status.state, InstanceState::Running));
-            is_running.then(|| handle.account().cloned()).flatten()
-        });
-        let Some(account) = account else {
-            return Ok(false);
-        };
-        let open = tokio::time::timeout(OPEN_WAIT, account.checked_open_conversations())
-            .await
-            .map_err(|_| ApiError::internal("the account's Linux did not say in time"))??;
-        Ok(open
-            .iter()
-            .any(|open| open.session.eq_ignore_ascii_case(session)))
+        Ok(!self.open_there(instance, session).await?.is_empty())
+    }
+
+    async fn is_open_in_desktop(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+    ) -> Result<bool, ApiError> {
+        let open = self.open_there(instance, session).await?;
+        Ok(open.iter().any(|open| open.desktop))
     }
 
     fn with_claude_desktop(&self) -> Vec<cm_model::InstanceId> {

@@ -81,6 +81,25 @@ describe('browser mock contract', () => {
     }
   });
 
+  it('opens only files of the account’s folders', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const { client } = connection;
+    try {
+      const folder = (await client.call('folder.list', null)).find(
+        ({ instances }) => instances.length > 0,
+      );
+      const [instance] = folder?.instances ?? [];
+      if (!folder || !instance) throw new Error('the fixtures share a folder');
+      const open = (path: string) => client.call('browser.openFile', { instance, path });
+      expect(await open(`${folder.path}/index.html`)).toMatchObject({ state: 'stopped' });
+      for (const path of [`${folder.path}/../index.html`, '/etc/hosts', 'index.html']) {
+        await expect(open(path)).rejects.toMatchObject({ apiError: { code: 'invalid_request' } });
+      }
+    } finally {
+      connection.dispose();
+    }
+  });
+
   it('rejects unsafe URL requests without putting their contents in errors', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     try {

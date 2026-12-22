@@ -5,11 +5,11 @@
 use serde_json::{Map, Value, json};
 
 use super::{Parsed, Socks};
-use crate::error::{CONFIG_KEYS, known_name};
+use crate::error::{CONFIG_KEYS, ChainProblem, known_name};
 use crate::fragment::{Fragment, Object};
 use crate::text::clean_name;
 use crate::uri::{parse_host, parse_port};
-use crate::{ENTRY_TAG, LinkError, names, node};
+use crate::{ENTRY_TAG, LinkError, names, node, validate};
 
 /// Keys a plain SOCKS outbound may have and still be dialed natively.
 const NATIVE_SOCKS_KEYS: &[&str] = &["protocol", "tag", "settings"];
@@ -38,10 +38,12 @@ pub(super) fn read(text: &str) -> Result<Parsed, LinkError> {
         .and_then(Value::as_str)
         .filter(|tag| *tag != ENTRY_TAG)
         .and_then(clean_name);
-    if outbounds.len() == 1 && node::protocol(&outbounds[0]) == "socks" {
+    let is_alone = outbounds.len() == 1 && node::next_hop(&outbounds[0])?.is_none();
+    if is_alone && node::protocol(&outbounds[0]) == "socks" {
         return native_socks(&outbounds[0], name);
     }
     retag(&mut outbounds, entry)?;
+    outbounds.iter_mut().try_for_each(settle_pasted)?;
     let fragment = Fragment {
         outbounds: outbounds.into_iter().map(Value::Object).collect(),
     };
@@ -91,26 +93,31 @@ fn tag(outbound: &Object) -> Option<&str> {
     outbound.get("tag").and_then(Value::as_str)
 }
 
-/// The outbound tagged [`ENTRY_TAG`], or else the only one no other goes through.
+/// The only outbound no other goes through, whatever the tags are.
 fn entry_index(outbounds: &[Object]) -> Result<usize, LinkError> {
-    if let Some(index) = outbounds
+    let tags: Vec<&str> = outbounds.iter().filter_map(tag).collect();
+    if tags
         .iter()
-        .position(|outbound| tag(outbound) == Some(ENTRY_TAG))
+        .enumerate()
+        .any(|(index, tag)| tags[..index].contains(tag))
     {
-        return Ok(index);
+        return Err(LinkError::Chain(ChainProblem::SameTag));
     }
     let hops = outbounds
         .iter()
-        .map(node::next_hop)
+        .filter_map(|outbound| node::next_hop(outbound).transpose())
         .collect::<Result<Vec<_>, _>>()?;
+    if hops.iter().any(|hop| !tags.contains(hop)) {
+        return Err(LinkError::Chain(ChainProblem::MissingFront));
+    }
     let mut roots = outbounds
         .iter()
         .enumerate()
-        .filter(|(_, outbound)| tag(outbound).is_none_or(|tag| !hops.contains(&Some(tag))));
+        .filter(|(_, outbound)| tag(outbound).is_none_or(|tag| !hops.contains(&tag)));
     match (roots.next(), roots.next()) {
         (Some((index, _)), None) => Ok(index),
-        (None, _) => Err(LinkError::forbidden("hop loop")),
-        (Some(_), Some(_)) => Err(LinkError::forbidden("more than one proxy")),
+        (None, _) => Err(LinkError::Chain(ChainProblem::Loop)),
+        (Some(_), Some(_)) => Err(LinkError::Chain(ChainProblem::Unrelated)),
     }
 }
 
@@ -124,24 +131,18 @@ fn retag(outbounds: &mut [Object], entry: usize) -> Result<(), LinkError> {
     let mut order = vec![entry];
     let mut current = entry;
     while let Some(next) = node::next_hop(&outbounds[current])? {
-        let mut matches = old_tags
+        let index = old_tags
             .iter()
-            .enumerate()
-            .filter(|(_, tag)| tag.as_deref() == Some(next));
-        let (index, _) = matches
-            .next()
-            .ok_or_else(|| LinkError::forbidden("hop outside the fragment"))?;
-        if matches.next().is_some() {
-            return Err(LinkError::forbidden("duplicate tag"));
-        }
+            .position(|tag| tag.as_deref() == Some(next))
+            .ok_or(LinkError::Chain(ChainProblem::MissingFront))?;
         if order.contains(&index) {
-            return Err(LinkError::forbidden("hop loop"));
+            return Err(LinkError::Chain(ChainProblem::Loop));
         }
         order.push(index);
         current = index;
     }
     if order.len() != outbounds.len() {
-        return Err(LinkError::forbidden("unused outbound"));
+        return Err(LinkError::Chain(ChainProblem::Unrelated));
     }
     for (position, index) in order.iter().enumerate() {
         let tag = match position {
@@ -159,8 +160,42 @@ fn retag(outbounds: &mut [Object], entry: usize) -> Result<(), LinkError> {
     Ok(())
 }
 
+/// Refuses what Xray would not run, or not as it is written. Only what is pasted is asked: a
+/// node saved before stays as it is.
+fn settle_pasted(outbound: &mut Object) -> Result<(), LinkError> {
+    if node::protocol(outbound) == "socks" {
+        // Connections that share one need a server that takes them apart again: Xray's own.
+        outbound.remove("mux");
+        validate::check_socks(outbound)?;
+    }
+    if outbound
+        .get("streamSettings")
+        .is_some_and(skips_verification)
+    {
+        return Err(LinkError::unsupported("allowInsecure"));
+    }
+    Ok(())
+}
+
+/// Whether TLS is told not to verify the server, which Xray 26 no longer starts with: of this
+/// stream or of one inside it, such as XHTTP's download connection.
+fn skips_verification(stream: &Value) -> bool {
+    let is_tls = stream
+        .get("security")
+        .and_then(Value::as_str)
+        .is_some_and(|security| security.eq_ignore_ascii_case("tls"));
+    if is_tls && stream.pointer("/tlsSettings/allowInsecure") == Some(&json!(true)) {
+        return true;
+    }
+    match stream {
+        Value::Object(settings) => settings.values().any(skips_verification),
+        Value::Array(items) => items.iter().any(skips_verification),
+        _ => false,
+    }
+}
+
 /// A plain SOCKS outbound becomes a native proxy; anything more needs Xray, which a SOCKS
-/// entry never gets.
+/// entry only gets behind a front node.
 fn native_socks(outbound: &Object, name: Option<String>) -> Result<Parsed, LinkError> {
     if let Some(key) = outbound
         .keys()
@@ -217,21 +252,5 @@ fn socks_credentials(
         Some(users) => users.first().and_then(Value::as_object),
         None => Some(server),
     };
-    let text = |key: &str| {
-        account
-            .and_then(|account| account.get(key))
-            .and_then(Value::as_str)
-    };
-    match (text("user"), text("pass")) {
-        (None, None) => Ok(None),
-        (Some(username), Some(password)) => {
-            let credentials = cm_model::ProxyCredentials {
-                username: username.to_owned(),
-                password: password.to_owned().into(),
-            };
-            credentials.validate().map_err(|_| LinkError::Credentials)?;
-            Ok(Some(credentials))
-        }
-        _ => Err(LinkError::Credentials),
-    }
+    account.map_or(Ok(None), node::credentials)
 }

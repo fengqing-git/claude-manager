@@ -21,4 +21,27 @@ describe('a change of leads in the conversation', () => {
     );
     view.unmount();
   });
+
+  it.each([
+    ['zh-TW', /^之前的對話紀錄不在了，Work 開了新對話接手 · /],
+    ['zh-CN', /^之前的对话记录不在了，Work 开了新对话接手 · /],
+    ['en', /^The earlier record is gone; Work went on in a new conversation · /],
+    ['ja', /^以前の会話の記録がなくなったため、Work が新しい会話で引き継ぎました · /],
+  ] as const)('says in %s that the lead went on anew, its record gone', async (language, said) => {
+    const at = '2026-12-05T10:00:00Z';
+    const work = { worker: { account: 'a1' }, name: 'Work' };
+    const change: TeamLeadChange = {
+      from: work,
+      to: work,
+      cause: 'record_missing',
+      contextLost: true,
+      at,
+    };
+    const view = renderWithProviders(
+      <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
+      { language },
+    );
+    expect(await screen.findByRole('note')).toHaveTextContent(said);
+    view.unmount();
+  });
 });

@@ -236,6 +236,11 @@ async fn without_a_status_command_someone_says_how_it_went() {
     let fixture = queueing("true", None).await;
     let (task, _) = merged_done(&fixture).await;
     until_hand_in(&fixture, &task, CrewHandInState::Queued).await;
+    let theirs = || -> Vec<String> {
+        let waiting = fixture.crew.waiting_beside_inbox(&fixture.project);
+        waiting.into_iter().map(|task| task.id).collect()
+    };
+    assert_eq!(theirs(), [task.as_str()]);
 
     *fixture.places.trees.confirms.lock().unwrap() = vec![Ok(Confirmed::NotThere {
         into: "main".into(),
@@ -252,6 +257,7 @@ async fn without_a_status_command_someone_says_how_it_went() {
         .await
         .unwrap();
     assert_eq!(view.state, CrewTaskState::Closed);
+    assert!(theirs().is_empty());
 }
 
 #[tokio::test]

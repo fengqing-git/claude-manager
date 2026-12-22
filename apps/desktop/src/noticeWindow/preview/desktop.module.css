@@ -1,0 +1,27 @@
+.desktop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(90% 80% at 12% 8%, light-dark(#bcd4ff, #24365e), transparent 60%),
+    radial-gradient(80% 90% at 88% 96%, light-dark(#ffd9c2, #4a2d4d), transparent 62%),
+    light-dark(#dfe7f6, #151a2b);
+}
+
+.window {
+  position: absolute;
+  inset: 40px 150px 96px 60px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 56px 40px;
+  border-radius: 14px;
+  background: light-dark(rgba(255, 255, 255, 0.94), rgba(30, 32, 40, 0.94));
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
+}
+
+.window i {
+  height: 10px;
+  border-radius: 5px;
+  background: light-dark(rgba(20, 30, 60, 0.12), rgba(255, 255, 255, 0.12));
+}

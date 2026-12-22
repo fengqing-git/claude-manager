@@ -1,0 +1,207 @@
+{
+  "notices": {
+    "label": "Notifications",
+    "card": "{who}: {what}",
+    "plugin": "Plugin",
+    "pluginNamed": "Plugin “{name}”",
+    "now": "just now",
+    "later": "Later",
+    "dismiss": "Dismiss",
+    "open": "Open",
+    "openApp": "Open in the app",
+    "openPlace": "Open “{place}” in the app",
+    "openWhole": "Open in full",
+    "openChat": "Open conversation",
+    "more": "{count, plural, other {# more}}",
+    "fold": "Show less",
+    "allAway": "Clear all",
+    "moreLines": "{count, plural, one {# more line} other {# more lines}}",
+    "cut": "There is more than fits here",
+    "step": "{current}/{total}",
+    "stepLabel": "Question {current} of {total}",
+    "options": "Answers",
+    "recommended": "Suggested",
+    "offline": "Reconnecting to the background service…",
+    "field": {
+      "own": "Write your own…",
+      "ownLabel": "Your own answer",
+      "reason": "Add a reason…",
+      "reasonLabel": "Why not",
+      "change": "What to change…",
+      "changeLabel": "What to change in the plan",
+      "reply": "Reply…",
+      "replyLabel": "Reply",
+      "send": "Send"
+    },
+    "action": {
+      "allow": "Allow",
+      "deny": "Deny",
+      "denyWith": "Deny with reason",
+      "allowOnly": "Just allow",
+      "startOnly": "Just start",
+      "goBack": "Go back",
+      "startPlan": "Start",
+      "keepPlanning": "Keep planning",
+      "startSession": "Start",
+      "skipSession": "Skip",
+      "gotIt": "Got it",
+      "merge": "Merge",
+      "handIn": "Hand in",
+      "confirm": "Submit",
+      "next": "Next",
+      "back": "Previous question",
+      "undo": "Undo",
+      "retry": "Try again",
+      "signIn": "Sign in",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "title": {
+      "command": "Wants to run a command",
+      "write": "Wants to change a file",
+      "read": "Wants to read a file",
+      "page": "Wants to open a web page",
+      "search": "Wants to search the web",
+      "tool": "Wants to use {tool}",
+      "plan": "The plan is ready. Start?",
+      "subSession": "Wants to start a sub-session",
+      "terminal": "Waits for you in the terminal",
+      "report": "Has a note for you",
+      "merge": "Ready. Merge it?",
+      "mergeInto": "Ready. Merge it into {into}?",
+      "handIn": "Wants to hand this in",
+      "finished": "Finished",
+      "leadReplied": "Replied to you",
+      "goalFinished": "Goal finished",
+      "chatFailed": "This conversation hit an error",
+      "signIn": "Needs to sign in to Claude again",
+      "filesLow": "Close to the limit of open files",
+      "quota": {
+        "reached": {
+          "fiveHour": "5-hour limit reached",
+          "weekly": "Weekly limit reached",
+          "other": "Usage limit reached"
+        },
+        "restored": {
+          "fiveHour": "5-hour limit has reset",
+          "weekly": "Weekly limit has reset",
+          "other": "Usage limit has reset"
+        },
+        "nearlyFull": {
+          "fiveHour": "5-hour limit is nearly used up",
+          "weekly": "Weekly limit is nearly used up",
+          "other": "Usage limit is nearly used up"
+        }
+      },
+      "down": {
+        "signed_out": "Needs to sign in again",
+        "needs_authorization": "Needs your authorization once",
+        "program_missing": "Its program is not found",
+        "version_not_allowed": "The organization doesn’t allow this version",
+        "cannot_start": "Can’t start",
+        "org_settings": "Can’t load the organization’s settings",
+        "plain": "Can’t work right now"
+      },
+      "hidden": {
+        "needsYou": "Needs you",
+        "finished": "Finished",
+        "failed": "Something went wrong",
+        "other": "Has a notification"
+      },
+      "waits": {
+        "lineup": "Suggests a lineup",
+        "folder": "Asks for a wider folder",
+        "sign_in": "Needs to sign in again",
+        "authorize": "Needs your authorization once",
+        "org_settings": "Can’t load the organization’s settings",
+        "lead_menu": "Waits for you to pick from a menu",
+        "chat_card": "A card waits for you",
+        "new_goal": "Opened a new goal",
+        "rule": "Suggests an auto-approve rule",
+        "other": "Waits for you"
+      }
+    },
+    "say": {
+      "advice": {
+        "yes": "The pilot suggests allowing it",
+        "no": "The pilot suggests denying it",
+        "with": "{advice}: {note}"
+      },
+      "handIn": "Runs on this computer as you:",
+      "then": {
+        "default": "It still asks before changing files or running commands",
+        "acceptEdits": "It then changes files without asking",
+        "auto": "It then does most things without asking"
+      },
+      "signIn": "Conversations that stopped can go on once it signs in",
+      "until": "Resets {time}",
+      "used": "{percent}% used",
+      "holds": "New tasks wait until then",
+      "files": "{percent}% used ({open} of {limit})",
+      "filesMost": "Most are held by {programs}",
+      "join": " · ",
+      "goal": "{count, plural, one {Its task is closed} other {All # tasks are closed}}"
+    },
+    "due": {
+      "soon": "Due {time}",
+      "overdue": "Was due {time}",
+      "waited": "Has waited {minutes} minutes",
+      "waitedHours": "{hours, plural, one {Has waited an hour} other {Has waited # hours}}"
+    },
+    "undo": {
+      "soon": "Sends in 3 seconds"
+    },
+    "state": {
+      "sending": "Sending…",
+      "answered": "Answered",
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "started": "Started",
+      "skipped": "Skipped",
+      "kept": "Still planning",
+      "sent": "Sent",
+      "seen": "Put away",
+      "merging": "Merging",
+      "handedIn": "Handed in"
+    },
+    "failed": {
+      "offline": "Not sent: the background service is not connected",
+      "expired": "It waited too long and moved to the terminal",
+      "elsewhere": "Dealt with elsewhere",
+      "operated": "Someone is operating this computer: allow it in the app",
+      "appOnly": "This one is decided in the app",
+      "busy": "Can’t send right now. Try again in a moment",
+      "queueFull": "Too many messages already wait there",
+      "tooLong": "Too long: write it in the app",
+      "other": "Not sent. Try again",
+      "handIn": "Couldn’t hand it in: look at it in the app",
+      "landing": {
+        "dirty": "Can’t merge: uncommitted changes in the folder",
+        "branch_changed": "Can’t merge: the folder is on another branch",
+        "conflict": "Can’t merge: there are conflicts",
+        "git": "Can’t merge: git failed"
+      },
+      "paused": {
+        "merge": "All work is paused; resume it first",
+        "handIn": "All work is paused; resume it first"
+      }
+    },
+    "noNote": {
+      "allow": "“Allow” can’t carry your note: only “Deny” sends it",
+      "plan": "“Start” can’t carry your note: only “Keep planning” sends it",
+      "option": "Only the option goes out, not what you typed"
+    },
+    "parting": "What you typed won’t be kept once this is put away",
+    "draft": "Unsent text",
+    "left": {
+      "answered": "Dealt with elsewhere. What you wrote is still here",
+      "none": "No answer needed any more",
+      "putAway": "The notification was put away. What you wrote is still here",
+      "over": "No answer needed any more. What you wrote is still here"
+    },
+    "told": {
+      "where": "Waiting for you in the app",
+      "crew": "under Collaboration"
+    }
+  }
+}

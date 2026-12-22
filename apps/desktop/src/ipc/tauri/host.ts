@@ -13,7 +13,7 @@ import type {
   HostBridge,
   LinkedWindowInfo,
   MenuRequest,
-  PluginNoticeTarget,
+  NoticePlace,
   QuitRequest,
   SystemSettingsPane,
   Unsubscribe,
@@ -26,7 +26,7 @@ import { createWindowFrame } from './windowFrame';
 const QUIT_EVENT = 'cm://quit';
 const MENU_EVENT = 'cm://menu';
 const UPDATE_INSTALL_EVENT = 'cm://update-install';
-const PLUGIN_NOTICE_EVENT = 'cm://plugin-notice';
+const NOTICE_OPEN_EVENT = 'cm://notice-open';
 const MAX_DROPPED = 64;
 const MAX_PATH_CHARS = 4096;
 
@@ -149,9 +149,9 @@ export function createTauriHost(): HostBridge {
     isVoiceOverRunning: () => command<boolean>('voice_over_running'),
     showWindow: () => command('window_show'),
     setBadgeCount: (count) => command('attention_badge', { count }),
-    requestAttention: (failed) => command('attention_request', { failed: failed ?? null }),
-    showPluginNotice: (notice) => command<boolean>('plugin_notice', { notice }),
-    onPluginNoticeOpened: (listener) => on<PluginNoticeTarget>(PLUGIN_NOTICE_EVENT, listener),
+    requestAttention: () => command('attention_request'),
+    takeNoticePlace: () => command<NoticePlace | null>('notice_open_take'),
+    onNoticeOpen: (listener) => on<unknown>(NOTICE_OPEN_EVENT, () => listener()),
     quit: ({ stopAll }) => command('app_quit', { stopAll }),
     installUpdate: () => command('update_install'),
     onUpdateInstallStage: (listener) =>

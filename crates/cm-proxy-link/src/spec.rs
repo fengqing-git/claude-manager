@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::summary::{Summary, summarize};
-use crate::validate::{self, validate_fragment};
+use crate::validate::{self, Chain, validate_fragment};
 use crate::{LinkError, MAX_INPUT, MAX_SPEC, names, node};
 
 /// A validated Xray config fragment, `{"outbounds": [...]}`, whose first outbound is the entry,
@@ -38,15 +38,16 @@ impl CoreSpec {
     /// the entry first: Xray routes to its first outbound by default.
     pub(crate) fn build(value: Value) -> Result<Self, LinkError> {
         let value = names::normalize(value)?;
-        let chain = validate_fragment(&value)?;
-        let ordered: Vec<Value> = chain
-            .outbounds
-            .iter()
-            .map(|outbound| Value::Object((*outbound).clone()))
-            .collect();
-        let value = json!({ "outbounds": ordered });
-        let chain = validate_fragment(&value)?;
-        let summary = summarize(&chain)?;
+        let spec = Self::of_chain(&validate_fragment(&value)?)?;
+        if !spec.fits_storage() {
+            return Err(LinkError::TooLong);
+        }
+        Ok(spec)
+    }
+
+    /// The fragment of a chain that was checked, whatever its size.
+    pub(crate) fn of_chain(chain: &Chain<'_>) -> Result<Self, LinkError> {
+        let summary = summarize(chain)?;
         let mut dns_servers = Vec::new();
         for outbound in &chain.outbounds {
             let servers = node::settings(outbound).and_then(|settings| settings.get("remoteDNS"));
@@ -54,12 +55,9 @@ impl CoreSpec {
                 dns_servers.extend(validate::remote_dns(servers)?);
             }
         }
-        let json = Zeroizing::new(value.to_string());
-        if json.len() > MAX_SPEC {
-            return Err(LinkError::TooLong);
-        }
+        let value = json!({ "outbounds": chain.outbounds });
         Ok(Self {
-            json,
+            json: Zeroizing::new(value.to_string()),
             summary,
             dns_servers,
         })
@@ -70,9 +68,32 @@ impl CoreSpec {
         &self.json
     }
 
+    /// Whether it is small enough to be stored ([`MAX_SPEC`]). Only a joined route may not be.
+    pub fn fits_storage(&self) -> bool {
+        self.json.len() <= MAX_SPEC
+    }
+
     /// The fragment's `outbounds`, to merge into a full Xray config.
     pub fn value(&self) -> Value {
         serde_json::from_str(&self.json).unwrap_or(Value::Null)
+    }
+
+    /// The fragment as Xray runs it. A node saved before XHTTP's own downloads were sent through
+    /// the next hop too gets that here; what is stored stays as it is.
+    pub fn engine_json(&self) -> Zeroizing<String> {
+        let mut fragment = self.value();
+        let outbounds = fragment.get_mut("outbounds").and_then(Value::as_array_mut);
+        for outbound in outbounds
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object_mut)
+        {
+            let next = node::next_hop(outbound).ok().flatten().map(str::to_owned);
+            if let Some(next) = next {
+                node::set_next_hop(outbound, &next);
+            }
+        }
+        Zeroizing::new(fragment.to_string())
     }
 
     /// Protocol, node address and description, as when the fragment was read.

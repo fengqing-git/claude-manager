@@ -1,6 +1,7 @@
 import { useParams } from '@tanstack/react-router';
 import {
   Archive,
+  Bell,
   Hammer,
   Info,
   KeyRound,
@@ -41,6 +42,7 @@ import { CommandsSettings } from './sections/CommandsSettings';
 import { ComponentsSettings } from './sections/ComponentsSettings';
 import { ConversationsSettings } from './sections/ConversationsSettings';
 import { GeneralSettings } from './sections/GeneralSettings';
+import { NotificationsSettings } from './sections/notifications/NotificationsSettings';
 import { SharePagesSettings } from './sections/SharePagesSettings';
 import { SshSettings } from './sections/SshSettings';
 import { VoiceSettings } from './sections/voice/VoiceSettings';
@@ -50,6 +52,7 @@ type Hue = 'blue' | 'purple' | 'pink' | 'green' | 'orange' | 'teal' | 'graphite'
 const ICONS: Record<Exclude<SettingsSection, 'account'>, { icon: ReactNode; hue: Hue }> = {
   general: { icon: <SlidersHorizontal />, hue: 'graphite' },
   appearance: { icon: <Palette />, hue: 'blue' },
+  notifications: { icon: <Bell />, hue: 'pink' },
   voice: { icon: <Mic />, hue: 'orange' },
   commands: { icon: <SquareTerminal />, hue: 'purple' },
   ssh: { icon: <KeyRound />, hue: 'teal' },
@@ -68,6 +71,7 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
   account: AccountSettings,
   general: GeneralSettings,
   appearance: AppearanceSettings,
+  notifications: NotificationsSettings,
   voice: VoiceSettings,
   commands: CommandsSettings,
   ssh: SshSettings,
@@ -121,11 +125,12 @@ export function SettingsPage() {
   // open, everyone else applies there to become one.
   const isStoreOpen = useStoreStatus().open;
   const hasDeveloper = offersDevMode(useDevStatus().data) || isStoreOpen;
-  // Voice input types on the computer it runs on, never from a linked window.
-  const hasVoice = useLinkedWindow() === null;
+  // Voice input and the notification window are this computer's own, so a window linked to
+  // another one leaves them out.
+  const isLinked = useLinkedWindow() !== null;
   const sections = SETTINGS_SECTIONS.filter(
     (id) =>
-      (id !== 'voice' || hasVoice) &&
+      !(isLinked && (id === 'voice' || id === 'notifications')) &&
       (id !== 'plugins' || hasPluginSettings || section === 'plugins') &&
       (id !== 'grants' || hasGrants || section === 'grants') &&
       (id !== 'developer' || hasDeveloper || section === 'developer'),

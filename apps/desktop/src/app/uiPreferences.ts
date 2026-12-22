@@ -16,15 +16,22 @@ export interface UiPreferences {
   conversationsCollapsed: boolean;
   /** Width of the conversation list, where the person dragged it. */
   conversationsWidth: number | null;
+  /** 協作's goals column is hidden. */
+  crewGoalsCollapsed: boolean;
   /** Width of 協作's goals column, where the person dragged it. */
   crewGoalsWidth: number | null;
+  /** 協作's right column is hidden; it still comes out for a task or thread opened at the side. */
+  crewPanelCollapsed: boolean;
   /** Width of 協作's task rail, where the person dragged it. */
   crewRailWidth: number | null;
   /** Width of 協作's side panel while it shows a task's conversation. */
   crewTaskWidth: number | null;
   /** Width of the background tasks panel beside a conversation, where the person dragged it. */
   chatTasksWidth: number | null;
-  /** Accounts whose time zone and language follow their proxy's location. */
+  /**
+   * Accounts whose time zone and language follow their proxy's location, from older versions:
+   * the background service keeps it now, and takes each record over once.
+   */
   followProxyRegion: Record<string, boolean>;
   /** Announcements the person closed, by id, newest last. */
   dismissedAnnouncements: string[];
@@ -52,12 +59,12 @@ export const MAX_DISMISSED_ANNOUNCEMENTS = 50;
 export const SIDEBAR_WIDTHS = { min: 180, default: 224, max: 320 } as const;
 /** The same for the conversation list inside an account's page. */
 export const CONVERSATION_WIDTHS = { min: 176, default: 264, max: 400 } as const;
-/** How narrow and wide 協作's goals column and task rail can be dragged; neither hides. */
+/** The same for 協作's goals column and task rail. */
 export const CREW_GOALS_WIDTHS = { min: 220, default: 260, max: 400 } as const;
 export const CREW_RAIL_WIDTHS = { min: 300, default: 340, max: 520 } as const;
 /** The same for the side panel while it shows a task's conversation. */
 export const CREW_TASK_WIDTHS = { min: 360, default: 500, max: 900 } as const;
-/** The same for the background tasks panel beside a conversation. */
+/** The same for the background tasks panel beside a conversation, which never hides. */
 export const CHAT_TASKS_WIDTHS = { min: 300, default: 380, max: 560 } as const;
 const DEFAULTS: UiPreferences = {
   reduceTransparency: false,
@@ -65,7 +72,9 @@ const DEFAULTS: UiPreferences = {
   sidebarWidth: null,
   conversationsCollapsed: false,
   conversationsWidth: null,
+  crewGoalsCollapsed: false,
   crewGoalsWidth: null,
+  crewPanelCollapsed: false,
   crewRailWidth: null,
   crewTaskWidth: null,
   chatTasksWidth: null,
@@ -130,7 +139,9 @@ function read(): UiPreferences {
       sidebarWidth: widthOf(stored.sidebarWidth, SIDEBAR_WIDTHS),
       conversationsCollapsed: stored.conversationsCollapsed === true,
       conversationsWidth: widthOf(stored.conversationsWidth, CONVERSATION_WIDTHS),
+      crewGoalsCollapsed: stored.crewGoalsCollapsed === true,
       crewGoalsWidth: widthOf(stored.crewGoalsWidth ?? stored.teamsGoalsWidth, CREW_GOALS_WIDTHS),
+      crewPanelCollapsed: stored.crewPanelCollapsed === true,
       crewRailWidth: widthOf(stored.crewRailWidth ?? stored.teamsRailWidth, CREW_RAIL_WIDTHS),
       crewTaskWidth: widthOf(stored.crewTaskWidth, CREW_TASK_WIDTHS),
       chatTasksWidth: widthOf(stored.chatTasksWidth, CHAT_TASKS_WIDTHS),

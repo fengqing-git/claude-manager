@@ -1,10 +1,14 @@
 //! Starting an account: the boot runs in its own task and reports back to the actor.
 
+use std::sync::Arc;
+
+use cm_model::Instance;
 use cm_proto::{ApiError, BootPhase, Event, InstanceState, InstanceStatus, Progress};
 use tokio_util::sync::CancellationToken;
 
 use super::Actor;
 use crate::instance::command::{Command, Reply};
+use crate::region::Regions;
 use crate::runtime::{Account, Machine, ProgressFn};
 
 /// A boot in progress; `generation` tells its reports apart from those of a cancelled one.
@@ -23,7 +27,11 @@ impl Actor {
         let generation = self.generation;
         let cancel = CancellationToken::new();
         self.set_state(InstanceState::Starting {
-            phase: account.first_phase(),
+            phase: if self.instance.is_timezone_settled {
+                account.first_phase()
+            } else {
+                BootPhase::CheckingProxy
+            },
         });
         let progress_commands = commands.clone();
         let progress: ProgressFn = Box::new(move |phase, percent| {
@@ -35,8 +43,9 @@ impl Actor {
         });
         let instance = self.instance.clone();
         let token = cancel.clone();
+        let regions = Arc::clone(&self.context.regions);
         tokio::spawn(async move {
-            let result = account.boot(&instance, &progress, &token).await;
+            let result = start(&regions, &account, &instance, &progress, &token).await;
             if result.is_ok() {
                 progress(BootPhase::Ready, None);
             }
@@ -117,5 +126,28 @@ impl Actor {
         for waiter in boot.waiters {
             let _ = waiter.send(outcome.clone());
         }
+    }
+}
+
+/// Starts the account's Linux, but not before its time zone is settled.
+async fn start(
+    regions: &Arc<Regions>,
+    account: &Account,
+    instance: &Instance,
+    progress: &ProgressFn,
+    cancel: &CancellationToken,
+) -> Result<Machine, ApiError> {
+    let admitted = regions.admit(instance, progress, cancel).await?;
+    let instance = admitted.account.clone();
+    let timezone = regions.beside(admitted);
+    let machine = account.boot(&instance, progress, cancel).await?;
+    // A stop finds Linux up already and need not wait for this.
+    match cancel.run_until_cancelled(timezone.finish(account)).await {
+        Some(Err(error)) => {
+            // Before anything opened in it.
+            account.stop(Some(machine), cancel).await;
+            Err(error)
+        }
+        Some(Ok(())) | None => Ok(machine),
     }
 }

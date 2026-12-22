@@ -1,6 +1,7 @@
 import { FileWarning, SquareTerminal } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { checkingProxyText } from '@/features/accounts/accountStatus';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { currentLanguage } from '@/i18n';
@@ -171,7 +172,7 @@ function LinuxNotRunning({
           description={
             isStarting
               ? state.phase === 'checkingProxy'
-                ? t('phaseDetail.checkingProxyUnnamed')
+                ? checkingProxyText(view, { t, proxy: undefined })
                 : t(`phaseDetail.${state.phase}`)
               : undefined
           }

@@ -1,6 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { noticePlacement } from '@/features/pluginNotices/pluginPages';
 import { previewPlugins } from '@/ipc/mock/pluginFrames';
 import type { InstalledPlugin, PluginPlacement } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -46,7 +45,6 @@ describe('the page “Open” shows', () => {
     expect(placedPages([only(storm, page('board', 'window'))], 'window')).toEqual([
       expect.objectContaining({ placement: page('board', 'window') }),
     ]);
-    expect(noticePlacement(only(storm), 'storm')).toBeNull();
   });
 });
 

@@ -31,6 +31,8 @@ pub(crate) struct ActorContext {
     pub(crate) lifecycle: RwLock<()>,
     /// What waits for each account's Google Chrome, dropped when its Linux stops.
     pub(crate) desktop: crate::streams::desktop::DesktopSessions,
+    /// Settles the time zone of an account before it starts.
+    pub(crate) regions: Arc<crate::region::Regions>,
 }
 
 impl ActorContext {
@@ -97,9 +99,21 @@ impl InstanceHandle {
         self.status.clone()
     }
 
-    /// With `wait`, answers once the account is running or has failed to start.
+    /// With `wait`, answers once the account is running or has failed to start. Never wait
+    /// while holding the account's update lock: a start may take it.
     pub(crate) async fn start(&self, wait: bool) -> Result<InstanceStatus, ApiError> {
-        self.ask(|reply| Command::Start { wait, reply }).await
+        self.begin_start(wait)?.await
+    }
+
+    /// Asks for the start at once; what comes back only waits for the answer of
+    /// [`Self::start`].
+    pub(crate) fn begin_start(
+        &self,
+        wait: bool,
+    ) -> Result<impl Future<Output = Result<InstanceStatus, ApiError>> + use<>, ApiError> {
+        let (reply, answer) = oneshot::channel();
+        self.send(Command::Start { wait, reply })?;
+        Ok(async move { answer.await.unwrap_or(Err(gone())) })
     }
 
     pub(crate) async fn stop(&self, force: bool) -> Result<InstanceStatus, ApiError> {
@@ -421,6 +435,8 @@ mod tests {
             },
             resources: Resources::DEFAULT,
             proxy_location_override: None,
+            follow_proxy_region: Some(false),
+            is_timezone_settled: true,
             hardware: cm_model::HardwareProfile::default(),
             share_sessions: true,
             sync_host_sessions: false,
@@ -452,6 +468,7 @@ mod tests {
             stop_timeout: timing.stop_timeout,
             lifecycle: RwLock::default(),
             desktop: Default::default(),
+            regions: crate::region::Regions::new(timing.region),
         });
         let handle = registry.spawn(instance());
 

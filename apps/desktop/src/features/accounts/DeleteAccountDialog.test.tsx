@@ -1,13 +1,17 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { goThrough } from '@/features/proxies/proxyTestKit';
+import { createMockConnection, type MockConnection } from '@/ipc/mock';
+import { queryKeys } from '@/ipc/queryKeys';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 
-async function openDialog() {
+async function openDialog(connection?: MockConnection) {
   const onOpenChange = vi.fn();
   const view = renderWithProviders(
     <DeleteAccountDialog isOpen onOpenChange={onOpenChange} instanceId={ids.research} />,
+    { connection },
   );
   await screen.findByRole('alertdialog', { name: '刪除「Research」？' }, { timeout: 3000 });
   return { ...view, onOpenChange };
@@ -36,6 +40,15 @@ describe('DeleteAccountDialog', () => {
     await user.clear(field);
     await user.type(field, 'claude4');
     expect(confirm).toBeEnabled();
+    unmount();
+  });
+
+  it('leaves a proxy that another one goes through', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    await goThrough(connection, ids.seoul, ids.taipei);
+    const { queryClient, unmount } = await openDialog(connection);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.proxies)).toHaveLength(5));
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     unmount();
   });
 

@@ -44,6 +44,24 @@ pub struct AgentCli {
     pub id: String,
     /// The product's own name, the same in every language.
     pub name: String,
+    /// Whether a run of it can be given a model: the agent's own, a card's or a task's. Any
+    /// name the CLI itself takes will do.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub takes_model: bool,
+    /// Whether it can say which models it has; the model of one that cannot is typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub lists_models: bool,
+    /// The reasoning efforts a run of it can be given, lowest first; empty when it takes none.
+    /// A model may lack some of them: what the CLI lists of a model says its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub efforts: Vec<String>,
+    /// Whether it takes an effort only together with a model.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub effort_needs_model: bool,
 }
 
 /// An agent on this computer that the crew may hand tasks to. It runs as the user,
@@ -68,8 +86,8 @@ pub struct HostAgent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub model: Option<String>,
-    /// Reasoning effort passed to the agent (`codex` and `claude_code` only); `None` uses the
-    /// agent's own default.
+    /// Reasoning effort passed to the agent (`codex`, `claude_code`, `antigravity` and the
+    /// catalog CLIs that take one); `None` uses the agent's own default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub effort: Option<String>,
@@ -225,6 +243,10 @@ pub struct AgentOptions {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentOptionsQuery {
     pub kind: HostAgentKind,
+    /// The catalog id (`AgentCli::id`) of a `cli` agent; only for that kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cli: Option<String>,
     pub program: String,
     /// Ask the agent again instead of using the last answer.
     #[serde(default)]

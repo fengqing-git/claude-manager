@@ -29,13 +29,30 @@ pub(crate) fn print_error(texts: Texts, error: &ApiError) {
     tracing_detail(error);
 }
 
-/// The catalog's text. For a proxy it is about a link just given, cut short most of the time;
-/// a saved proxy is named instead, and so is the setting a proxy is refused for.
+/// The catalog's text, more exact where the daemon says more about a proxy.
 fn error_text(texts: Texts, error: &ApiError) -> ErrorText {
     let mut text = describe(error, texts.language());
-    if error.code != ErrorCode::ProxyLinkInvalid {
-        return text;
+    match error.code {
+        ErrorCode::ProxyLinkInvalid => refused_proxy(texts, error, text),
+        ErrorCode::ProxyFrontInvalid => refused_front(texts, error, text),
+        ErrorCode::ProxyFrontUnreachable | ErrorCode::ProxyExitUnreachable
+            if error.param("front").is_none() =>
+        {
+            pasted_front(texts, error)
+        }
+        ErrorCode::ProxyInUse => {
+            if let Some(proxies) = error.param("proxies") {
+                text.hint = texts.format("proxy.in_use_by_proxies", &[("proxies", &proxies)]);
+            }
+            text
+        }
+        _ => text,
     }
+}
+
+/// The catalog is about a link just given, cut short most of the time; a saved proxy is named
+/// instead, and what a proxy is refused for is told.
+fn refused_proxy(texts: Texts, error: &ApiError, mut text: ErrorText) -> ErrorText {
     if let Some(proxy) = error.param("proxy") {
         text.title = texts.format("proxy.saved_unusable", &[("proxy", &proxy)]);
     }
@@ -49,10 +66,72 @@ fn error_text(texts: Texts, error: &ApiError) -> ErrorText {
         (Some("forbidden_mask"), Some(mask)) => {
             texts.format("proxy.mask_forbidden", &[("mask", &mask)])
         }
-        (Some("repeated_setting"), _) => texts.get("proxy.setting_repeated").to_owned(),
+        (Some(reason), _) => match problem_text(reason) {
+            Some(key) => texts.get(key).to_owned(),
+            None => return text,
+        },
         _ => return text,
     };
     text
+}
+
+/// The text for a reason that names no setting.
+fn problem_text(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "repeated_setting" => "proxy.setting_repeated",
+        "skips_verification" => "proxy.skips_verification",
+        "front_missing" => "proxy.front_missing",
+        "same_tag" => "proxy.same_tag",
+        "front_loop" => "proxy.front_loop",
+        "several_proxies" => "proxy.several_proxies",
+        "credentials" => "proxy.credentials_wrong",
+        "one_server" => "proxy.one_server",
+        "front_unclear" => "proxy.front_unclear",
+        _ => return None,
+    })
+}
+
+/// Why a proxy can't go through the one chosen for it.
+fn refused_front(texts: Texts, error: &ApiError, mut text: ErrorText) -> ErrorText {
+    let proxy = error.param("proxy");
+    if proxy.is_none() {
+        text.title = texts.get("proxy.route_refused").to_owned();
+    }
+    text.hint = match (error.param("reason"), proxy, error.param("limit")) {
+        (Some("loop"), ..) => texts.get("proxy.route_loop").to_owned(),
+        (Some("udp"), ..) => texts.get("proxy.route_udp").to_owned(),
+        (Some("too_many"), Some(proxy), Some(limit)) => texts.format(
+            "proxy.route_too_many",
+            &[("proxy", &proxy), ("limit", &limit)],
+        ),
+        (Some("servers"), Some(proxy), Some(limit)) => texts.format(
+            "proxy.route_servers",
+            &[("proxy", &proxy), ("limit", &limit)],
+        ),
+        (Some("export_size"), Some(proxy), _) => {
+            text.title = texts.format("proxy.route_too_large", &[("proxy", &proxy)]);
+            texts.format("proxy.route_too_large_hint", &[("proxy", &proxy)])
+        }
+        _ => return text,
+    };
+    text
+}
+
+/// For a front node pasted together with the proxy, which has no name the catalog could give.
+fn pasted_front(texts: Texts, error: &ApiError) -> ErrorText {
+    let (title, hint) = match error.code {
+        ErrorCode::ProxyFrontUnreachable => (
+            "proxy.pasted_front_unreachable",
+            "proxy.pasted_front_unreachable_hint",
+        ),
+        _ => ("proxy.exit_unreachable", "proxy.exit_unreachable_hint"),
+    };
+    let proxy = error.param("proxy").unwrap_or_default();
+    let named = |key| texts.format(key, &[("proxy", &proxy)]);
+    ErrorText {
+        title: named(title),
+        hint: named(hint),
+    }
 }
 
 /// Prints a message that the command line tool wrote itself.
@@ -187,12 +266,107 @@ mod tests {
                     "{language}: {hint}"
                 );
             }
-            let repeated = refused.clone().with_param("reason", "repeated_setting");
-            assert!(text(&repeated).hint.contains("Address"), "{language}");
+            for (reason, word) in [
+                ("repeated_setting", "Address"),
+                ("skips_verification", "allowInsecure"),
+                ("front_missing", "outbounds"),
+                ("same_tag", "tag"),
+                ("front_loop", "dialerProxy"),
+                ("several_proxies", "direct"),
+                ("credentials", "255"),
+                ("one_server", "SOCKS5"),
+            ] {
+                let hint = text(&refused.clone().with_param("reason", reason)).hint;
+                assert!(hint.contains(word), "{language}: {hint}");
+                assert_ne!(hint, general.hint, "{language}: {reason}");
+            }
+            let unclear = refused.clone().with_param("reason", "front_unclear");
+            assert_ne!(text(&unclear).hint, general.hint, "{language}");
 
             let saved = text(&refused.clone().with_param("proxy", "Tokyo"));
             assert!(saved.title.contains("Tokyo"), "{language}");
             assert_eq!(saved.hint, general.hint);
+        }
+    }
+
+    #[test]
+    fn a_proxy_that_others_go_through_names_them() {
+        let used = ApiError::new(ErrorCode::ProxyInUse, "used").with_param("proxy", "Tokyo");
+        let by_accounts = used.clone().with_param("accounts", "Work");
+        let by_proxies = used.with_param("proxies", "Static US, Static JP");
+        for &language in Language::ALL {
+            let texts = Texts::new(language);
+            assert_eq!(
+                error_text(texts, &by_accounts),
+                describe(&by_accounts, language)
+            );
+            let text = error_text(texts, &by_proxies);
+            assert!(text.title.contains("Tokyo"), "{language}: {}", text.title);
+            assert!(
+                text.hint.contains("Static US, Static JP") && !text.hint.contains('{'),
+                "{language}: {}",
+                text.hint
+            );
+        }
+    }
+
+    #[test]
+    fn a_front_that_cannot_be_used_says_why() {
+        let unnamed = ApiError::new(ErrorCode::ProxyFrontInvalid, "refused");
+        let refused = unnamed.clone().with_param("proxy", "Static");
+        for &language in Language::ALL {
+            let text = |error: &ApiError| error_text(Texts::new(language), error);
+            let general = text(&refused);
+            assert_eq!(general, describe(&refused, language));
+            let mut hints = vec![general.hint.clone()];
+            for (reason, limit, word) in [
+                ("loop", None, ""),
+                ("too_many", Some("4"), "4"),
+                ("servers", Some("8"), "8"),
+                ("udp", None, "UDP"),
+                ("export_size", None, "Static"),
+            ] {
+                let mut error = refused.clone().with_param("reason", reason);
+                if let Some(limit) = limit {
+                    assert_eq!(text(&error), general, "no limit to give");
+                    error = error.with_param("limit", limit);
+                }
+                let told = text(&error);
+                assert!(told.title.contains("Static"), "{language}: {reason}");
+                assert!(told.hint.contains(word), "{language}: {}", told.hint);
+                assert!(!told.hint.contains('{'), "{language}: {}", told.hint);
+                assert!(!hints.contains(&told.hint), "{language}: {reason}");
+                hints.push(told.hint);
+            }
+            for reason in ["loop", "too_many", "export_size"] {
+                let error = unnamed.clone().with_param("reason", reason);
+                let told = text(&error.with_param("limit", 4));
+                assert!(
+                    !told.title.contains('{') && !told.hint.contains('{'),
+                    "{language}: {told:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_pasted_front_node_has_no_name_to_give() {
+        for code in [
+            ErrorCode::ProxyFrontUnreachable,
+            ErrorCode::ProxyExitUnreachable,
+        ] {
+            let pasted = ApiError::new(code, "no answer").with_param("proxy", "Static");
+            let saved = pasted.clone().with_param("front", "Tokyo");
+            for &language in Language::ALL {
+                let texts = Texts::new(language);
+                assert_eq!(error_text(texts, &saved), describe(&saved, language));
+                let told = error_text(texts, &pasted);
+                assert!(told.title.contains("Static"), "{language}: {}", told.title);
+                assert!(
+                    !told.title.contains('{') && !told.hint.contains('{'),
+                    "{language}: {told:?}"
+                );
+            }
         }
     }
 

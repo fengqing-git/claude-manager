@@ -18,6 +18,15 @@ fn script(dir: &Path, name: &str, body: &str, mode: u32) -> PathBuf {
     path
 }
 
+/// An agent of the catalog CLI `cli` with a model and an effort of its own.
+fn new_with(cli: &str, model: Option<&str>, effort: Option<&str>, program: &Path) -> NewHostAgent {
+    NewHostAgent {
+        model: model.map(str::to_owned),
+        effort: effort.map(str::to_owned),
+        ..new_cli(&format!("{cli} {model:?} {effort:?}"), Some(cli), program)
+    }
+}
+
 fn new_cli(name: &str, cli: Option<&str>, program: &Path) -> NewHostAgent {
     NewHostAgent {
         name: name.into(),
@@ -141,10 +150,13 @@ async fn catalog_agents_name_a_known_cli_and_take_nothing_else() {
             "not an agent CLI",
         ),
         (codex, "only a cli agent"),
-        (with(|agent| agent.model = Some("fast".into())), "own model"),
         (
-            with(|agent| agent.effort = Some("high".into())),
-            "own reasoning effort",
+            new_with("cline", Some("fast"), None, &program),
+            "Cline takes no model",
+        ),
+        (
+            new_with("qwen", None, Some("high"), &program),
+            "Qwen Code takes no reasoning effort",
         ),
         (
             with(|agent| agent.args = vec!["--yolo".into()]),
@@ -156,6 +168,94 @@ async fn catalog_agents_name_a_known_cli_and_take_nothing_else() {
         assert!(error.message.contains(why), "{}", error.message);
     }
     assert!(fixture.team.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_catalog_agent_keeps_a_typed_model_that_is_one_and_an_effort_it_takes() {
+    let fixture = fixture().await;
+    let program = script(&fixture.root, "cli", "echo 1.0.0", 0o755);
+    for (cli, model, effort) in [
+        ("goose", Some("gpt-5.6"), Some("off")),
+        ("goose", None, Some("max")),
+        ("opencode", Some("openrouter/z-ai/glm-5:free"), Some("deep")),
+        ("opencode", Some(" ollama/qwen3 "), None),
+        ("opencode", Some(" "), Some(" ")),
+        ("deepseek-harness", Some("deepseek-v4-pro"), Some("max")),
+        ("cline", None, Some("xhigh")),
+    ] {
+        let new = new_with(cli, model, effort, &program);
+        let agent = fixture.team.add_agent(new).await.unwrap();
+        let kept = |text: Option<&str>| {
+            let text = text.map(|text| text.trim().to_owned());
+            text.filter(|text| !text.is_empty())
+        };
+        assert_eq!((agent.model, agent.effort), (kept(model), kept(effort)));
+    }
+    for (cli, model, effort, why) in [
+        ("goose", Some("--yolo"), None, "begins with a letter"),
+        ("goose", Some("a; id"), None, "begins with a letter"),
+        (
+            "goose",
+            None,
+            Some("--yolo"),
+            "is not an effort Goose takes",
+        ),
+        ("goose", None, Some("deep"), "off, low, medium, high, max"),
+        ("opencode", None, Some("high"), "only together with a model"),
+        (
+            "deepseek-harness",
+            None,
+            Some("high"),
+            "only together with a model",
+        ),
+    ] {
+        let new = new_with(cli, model, effort, &program);
+        let error = fixture.team.add_agent(new).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+        assert!(error.message.contains(why), "{}", error.message);
+    }
+}
+
+#[test]
+fn an_effort_of_the_agents_own_model_is_not_taken_to_another() {
+    let agent = |kind: &str, cli: Option<&str>| {
+        let record = HostAgentRecord {
+            id: "a0001".into(),
+            name: "Agent".into(),
+            kind: kind.into(),
+            cli: cli.map(str::to_owned),
+            program: "/opt/homebrew/bin/agent".into(),
+            args: Vec::new(),
+            model: Some("p/own".into()),
+            effort: Some("max".into()),
+            concurrency: 1,
+            version: None,
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+            codex_home: None,
+        };
+        Agent::from_record(record).unwrap()
+    };
+    let (by_model, alike) = (agent("cli", Some("opencode")), agent("cli", Some("goose")));
+    let claude = agent("claude_code", None);
+    for (agent, model, effort, chosen) in [
+        (&by_model, None, None, ("p/own", Some("max"))),
+        (&by_model, Some("p/own"), None, ("p/own", Some("max"))),
+        (&by_model, Some("p/other"), None, ("p/other", None)),
+        (
+            &by_model,
+            Some("p/other"),
+            Some("low"),
+            ("p/other", Some("low")),
+        ),
+        (&by_model, None, Some("low"), ("p/own", Some("low"))),
+        (&alike, Some("p/other"), None, ("p/other", None)),
+        (&alike, Some("p/own"), None, ("p/own", Some("max"))),
+        // The full name of its own model, as it said it, is no other one.
+        (&claude, Some("p/own-5-6"), None, ("p/own-5-6", Some("max"))),
+    ] {
+        let choice = agent.choice(model, effort);
+        assert_eq!((choice.model.unwrap(), choice.effort), chosen);
+    }
 }
 
 #[test]

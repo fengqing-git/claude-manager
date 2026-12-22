@@ -164,6 +164,22 @@ const AGY_MODELS: AgentOptions['models'] = (
   ] as const
 ).map(([id, label]) => ({ id, label, efforts: AGY_EFFORTS, isDefault: false }));
 
+/** As OpenCode lists them: a provider before each name, and efforts where the model has any. */
+const CLI_MODELS: AgentOptions['models'] = (
+  [
+    ['opencode/big-pickle', []],
+    ['opencode/grok-code', []],
+    ['anthropic/claude-opus-5-6', ['low', 'medium', 'high', 'xhigh', 'max']],
+    ['anthropic/claude-sonnet-5-6', ['low', 'medium', 'high', 'xhigh', 'max']],
+    ['anthropic/claude-haiku-5-5', ['high', 'max']],
+    ['openai/gpt-5.5', ['minimal', 'low', 'medium', 'high', 'xhigh']],
+    ['openai/gpt-5.5-codex', ['low', 'medium', 'high', 'xhigh']],
+    ['openrouter/deepseek/deepseek-v4:free', []],
+    ['openrouter/qwen/qwen3-coder-next', []],
+    ['openrouter/z-ai/glm-5', []],
+  ] as const
+).map(([id, efforts]) => ({ id, label: id, efforts: [...efforts], isDefault: false }));
+
 const CLAUDE_MODELS: AgentOptions['models'] = [
   {
     id: 'default',
@@ -199,10 +215,15 @@ const CLAUDE_MODELS: AgentOptions['models'] = [
 ];
 
 /** What `team.agentOptions` reads from a sample program; a missing one cannot be asked. */
-export function sampleAgentOptions(kind: HostAgentKind, program: string): AgentOptions {
+export function sampleAgentOptions(
+  kind: HostAgentKind,
+  program: string,
+  cli?: string,
+): AgentOptions {
   if (program === '/usr/local/bin/claude' || program.includes('missing')) {
     return { models: [], problem: `無法啟動 ${program}：找不到這個檔案。` };
   }
+  if (cli && catalogCli(cli).listsModels) return { models: structuredClone(CLI_MODELS) };
   if (kind === 'codex') return { models: structuredClone(CODEX_MODELS) };
   if (kind === 'claude_code') return { models: structuredClone(CLAUDE_MODELS) };
   if (kind === 'antigravity') return { models: structuredClone(AGY_MODELS) };

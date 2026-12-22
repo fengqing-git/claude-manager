@@ -126,9 +126,18 @@ async fn is_synced(daemon: &Daemon, account: InstanceId) -> bool {
             .is_ok_and(|instance| instance.sync_host_sessions)
 }
 
+/// Whether what `from` ran is in the one library `to` reads.
+pub(super) async fn are_synced(daemon: &Daemon, from: Option<InstanceId>, to: InstanceId) -> bool {
+    let is_from_synced = match from {
+        Some(from) => is_synced(daemon, from).await,
+        None => true,
+    };
+    is_from_synced && is_synced(daemon, to).await
+}
+
 /// Whether `to` can take up `session`, which `from` ran: from the one library, and only once
-/// its record is there (a `--resume` of a record it cannot read would start an empty
-/// conversation). Whose the conversation is comes after ([`crossing`]).
+/// its record is there (Claude Code goes on with none it cannot read). For the account that ran
+/// it, [`super::missing`] tells. Whose the conversation is comes after ([`crossing`]).
 pub(super) async fn can_take_up(
     daemon: &Daemon,
     session: &str,
@@ -138,13 +147,7 @@ pub(super) async fn can_take_up(
     if from == Some(to) {
         return true;
     }
-    let is_from_synced = match from {
-        Some(from) => is_synced(daemon, from).await,
-        None => true,
-    };
-    is_from_synced
-        && is_synced(daemon, to).await
-        && crate::chat::has_record_here(daemon, to, session).await
+    are_synced(daemon, from, to).await && crate::chat::has_record_here(daemon, to, session).await
 }
 
 /// How `lead` comes to `session`, which the goal's lead before ran: Claude Code asks whose it is

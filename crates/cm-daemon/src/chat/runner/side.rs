@@ -11,6 +11,7 @@ use cm_chat::wire::{
 use cm_proto::chat::desktop::{self, ChatAppRequest};
 
 use super::Runner;
+use super::account_switch::AccountSwitch;
 use super::config::LaunchStart;
 
 impl Runner {
@@ -34,6 +35,10 @@ impl Runner {
             self.done();
             return;
         }
+        if self.is_anothers(&message) {
+            tracing::info!(host = %self.host.id, "Claude Code started another session beside the conversation; it stays with its own");
+            return;
+        }
         self.questions.route(&message);
         self.notice(&message);
         // A team's conversation keeps no card for a sub-session it asks for: nobody answers
@@ -50,6 +55,29 @@ impl Runner {
         .await;
     }
 
+    /// Whether a `hello` is of another process than the one the conversation runs in. Going to
+    /// its list of sessions (`←` on an empty prompt, `/bg`), Claude Code moves the session on
+    /// to a new id and starts an empty one beside it, and each says `hello` with the plugin of
+    /// the first. Neither has a record until something is said in it, which its turn tells: only
+    /// then is the conversation that one. After a relaunch, or as a copy for another account
+    /// (`account_switch`), a `hello` names the conversation's own.
+    fn is_anothers(&self, message: &BridgeMessage) -> bool {
+        let BridgeMessage::Hello(hello) = message else {
+            return false;
+        };
+        let may_name = !self.is_hello
+            || self.conversation.is_relaunching()
+            || self
+                .account_switch
+                .as_ref()
+                .is_some_and(AccountSwitch::has_appeared);
+        !may_name
+            && hello.session.as_ref().is_some_and(|session| {
+                self.session_now()
+                    .is_some_and(|now| !now.eq_ignore_ascii_case(session))
+            })
+    }
+
     fn notice(&mut self, message: &BridgeMessage) {
         match message {
             BridgeMessage::Hello(hello) => {
@@ -60,6 +88,8 @@ impl Runner {
                 }
                 if !self.is_hello {
                     self.is_hello = true;
+                    // Of one before it, which a relaunch ended.
+                    self.last_words = None;
                     if let Some(start) = &mut self.lead_start {
                         start.linked();
                     }

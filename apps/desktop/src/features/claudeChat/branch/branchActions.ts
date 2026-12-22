@@ -6,9 +6,11 @@ import { useChatStore } from '../chatStore';
 import type { PendingFile } from '../composerFiles';
 import { engineOption } from '../engine/engineControl';
 import { beginCopyRequest, type CopiedSession } from '../history/historyStore';
+import { logChatTab } from '../sessionLog';
 import { carrySubSession } from '../subSession/subSessionIds';
 import { launchForSession } from '../worktree/worktreeLaunch';
 import { joinDraft, leaveHandover } from './handover';
+import { leftConversation, settleRewind } from './rewoundOriginal';
 
 /** Where a new session starts: before a prompt, or after everything so far. */
 export type BranchPoint = { at: string; mode: 'before' } | { at: null; mode: 'all' };
@@ -20,6 +22,9 @@ export interface Draft {
 }
 
 export type BranchResult = 'done' | 'failed' | 'busy';
+
+/** The button that asked, for gui.log: the pencil, the rewind menu's two ways, or the fork's. */
+export type BranchButton = 'edit' | 'rewind' | 'rewind_with_files' | 'fork';
 
 const working = new Set<string>();
 
@@ -51,6 +56,7 @@ export function pointAfter(items: readonly ChatItem[], itemId: string): BranchPo
  * Rewinding takes this tab's place, and the CLI here ends; forking opens beside it. Going back to a
  * prompt (`from` it) puts it in the new tab's box, with whatever was waiting in this one after it;
  * forking from a reply starts with an empty box, though the copy ends where the next prompt was.
+ * A rewind leaves the old session in the list, marked and announced once the copy is up.
  */
 export async function branch(
   tabId: string,
@@ -58,6 +64,7 @@ export async function branch(
   kind: 'rewind' | 'fork',
   from: 'prompt' | 'reply',
   draft: Draft | null,
+  button: BranchButton = kind,
 ): Promise<BranchResult> {
   const chat = useChatStore.getState().chats[tabId];
   const tab = useTerminalStore.getState().tabs[tabId];
@@ -67,6 +74,12 @@ export async function branch(
   try {
     const session = chat.sessionId;
     const copied = await copySession(tabId, session, point);
+    // While the tab is still there to describe; which button it was tells a report's story.
+    logChatTab(
+      tabId,
+      copied ? "a chat tab's session was copied" : "a chat tab's session copy failed",
+      { button },
+    );
     if (!copied) return 'failed';
     const opened = useTerminalStore.getState().openTab(tab.slot, 'claude', tab.cwd, {
       chat: true,
@@ -87,7 +100,11 @@ export async function branch(
         files: draft?.files ?? [],
       });
     }
-    if (kind === 'rewind') closeTab(tabId);
+    if (kind === 'rewind') {
+      const left = leftConversation(tabId, session);
+      closeTab(tabId);
+      void settleRewind(left, goesOn);
+    }
     return 'done';
   } finally {
     working.delete(tabId);

@@ -6,6 +6,14 @@ use std::path::PathBuf;
 use objc2_app_kit::NSPasteboard;
 use objc2_foundation::{NSString, NSURL};
 
+pub(super) fn change() -> i64 {
+    objc2::rc::autoreleasepool(|_| change_of(&NSPasteboard::generalPasteboard()))
+}
+
+fn change_of(pasteboard: &NSPasteboard) -> i64 {
+    pasteboard.changeCount() as i64
+}
+
 pub(super) fn file_paths(most: usize) -> Vec<PathBuf> {
     objc2::rc::autoreleasepool(|_| {
         let pasteboard = NSPasteboard::generalPasteboard();
@@ -53,6 +61,27 @@ mod tests {
         assert!(reference.to_string().starts_with("file:///.file/id="));
         assert_eq!(path_of(&reference), Some(file.clone()));
         assert_eq!(path_of(&url_string(&plain)), Some(file));
+    }
+
+    /// On a pasteboard of its own, never the person's.
+    #[test]
+    fn tells_a_copy_from_a_read() {
+        objc2::rc::autoreleasepool(|_| {
+            let directory = tempfile::tempdir().unwrap();
+            let name = format!("cm-change-test-{}", directory.path().display());
+            let pasteboard = NSPasteboard::pasteboardWithName(&NSString::from_str(&name));
+            let text = NSString::from_str("public.utf8-plain-text");
+            let copy = |value: &str| {
+                pasteboard.clearContents();
+                assert!(pasteboard.setString_forType(&NSString::from_str(value), &text));
+                change_of(&pasteboard)
+            };
+            let first = copy("one");
+            assert!(pasteboard.stringForType(&text).is_some());
+            assert_eq!(change_of(&pasteboard), first, "read, not copied");
+            assert_ne!(copy("one"), first, "the same text copied again");
+            pasteboard.clearContents();
+        });
     }
 
     #[test]

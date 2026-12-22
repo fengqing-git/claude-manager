@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notice-window-feed"
+description = "Enables the notice_window_feed command without any pre-configured scope."
+commands.allow = ["notice_window_feed"]
+
+[[permission]]
+identifier = "deny-notice-window-feed"
+description = "Denies the notice_window_feed command without any pre-configured scope."
+commands.deny = ["notice_window_feed"]

@@ -11,7 +11,7 @@ use tauri::{ActivationPolicy, AppHandle, Manager, Runtime, WebviewWindow};
 
 use super::policy::{self, Scene};
 use crate::link::LinkEvent;
-use crate::{native, plugin_ui, tray, voice, window};
+use crate::{native, notice_window, plugin_ui, tray, voice, window};
 
 pub(crate) struct DockIcon {
     /// A self-test stays out of the Dock throughout, so nothing here touches it.
@@ -153,11 +153,12 @@ fn sync<R: Runtime>(app: &AppHandle<R>) {
     let scene = Scene {
         hides_in_background: state.hides_in_background.load(Ordering::SeqCst),
         is_main_window_open,
-        // A plugin's small window comes and goes without the icon.
+        // A plugin's small window and the notice window come and go without the icon.
         has_other_windows: app.webview_windows().into_iter().any(|(label, other)| {
             label != window::MAIN
                 && !voice::is_capsule(&label)
                 && !plugin_ui::is_floating(&label)
+                && !notice_window::is_notice(&label)
                 && is_open(&other)
         }),
         has_menu_bar_extra: tray::is_shown(app),

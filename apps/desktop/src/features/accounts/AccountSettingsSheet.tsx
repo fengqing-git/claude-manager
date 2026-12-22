@@ -11,7 +11,7 @@ import {
   SquareTerminal,
   Trash,
 } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { type Key, SelectionIndicator, Tab, TabList, TabPanel, Tabs } from 'react-aria-components';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -25,7 +25,11 @@ import { Button } from '@/ui/Button';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import styles from './AccountSettingsSheet.module.css';
 import { AccountSettingsNavigation } from './accountSettingsNavigation';
-import { ACCOUNT_SETTINGS_SECTIONS, type AccountSettingsSection } from './accountSettingsSections';
+import {
+  ACCOUNT_SETTINGS_SECTIONS,
+  type AccountSettingsField,
+  type AccountSettingsSection,
+} from './accountSettingsSections';
 import { ConnectionSection } from './settings/ConnectionSection';
 import { ConversationsSection } from './settings/ConversationsSection';
 import { FoldersSection } from './settings/FoldersSection';
@@ -39,6 +43,7 @@ import { TransferSection } from './settings/TransferSection';
 export interface AccountSettingsSheetProps extends ModalProps {
   instanceId: InstanceId;
   initialSection?: AccountSettingsSection;
+  initialField?: AccountSettingsField;
 }
 
 const SECTIONS = {
@@ -69,6 +74,7 @@ const ICONS: Record<AccountSettingsSection, LucideIcon> = {
 export function AccountSettingsSheet({
   instanceId,
   initialSection = 'general',
+  initialField,
   ...props
 }: AccountSettingsSheetProps) {
   const { t } = useTranslation();
@@ -76,13 +82,19 @@ export function AccountSettingsSheet({
   const client = useDaemon();
   const showError = useErrorToast();
   const view = useInstanceById(instanceId);
-  const [section, setSection] = useState<AccountSettingsSection>(initialSection);
+  const [{ section, field }, setPlace] = useState<{
+    section: AccountSettingsSection;
+    field?: AccountSettingsField;
+  }>({ section: initialSection, field: initialField });
   const nav = useRef<HTMLDivElement>(null);
-  // The section that asked unmounts, so focus moves to the tab now selected.
-  const showSection = useCallback((next: AccountSettingsSection) => {
-    flushSync(() => setSection(next));
+  // The section that asked unmounts, so focus moves to the tab now selected, unless a field of
+  // the new section takes it.
+  const show = useCallback((next: AccountSettingsSection, nextField?: AccountSettingsField) => {
+    flushSync(() => setPlace({ section: next, field: nextField }));
+    if (nextField) return;
     nav.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, []);
+  const navigation = useMemo(() => ({ show, field }), [show, field]);
   if (!view) return null;
   const { name } = view.instance;
   const { pendingRestart, state } = view.status;
@@ -104,11 +116,11 @@ export function AccountSettingsSheet({
         </Button>
       )}
     >
-      <AccountSettingsNavigation.Provider value={showSection}>
+      <AccountSettingsNavigation.Provider value={navigation}>
         <Tabs
           orientation="vertical"
           selectedKey={section}
-          onSelectionChange={(key: Key) => setSection(key as AccountSettingsSection)}
+          onSelectionChange={(key: Key) => setPlace({ section: key as AccountSettingsSection })}
           className={styles.tabs}
         >
           <div className={styles.sidebar}>

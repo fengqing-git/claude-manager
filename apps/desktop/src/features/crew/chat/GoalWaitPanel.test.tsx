@@ -1,0 +1,121 @@
+// Where a new conversation helps a goal that waits, the panel offers one: first where another try
+// would stop at the same place, else beside it (docs/crew.md, 駕駛員).
+import { screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goalIds } from '@/ipc/mock/crew';
+import type { CrewGoal, CrewGoalWaiting } from '@/ipc/types';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { crewMock } from '../crewTestKit';
+import { GoalWaitPanel } from './GoalWaitPanel';
+
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+});
+
+async function open(waiting: Omit<CrewGoalWaiting, 'worker'>, patch: Partial<CrewGoal> = {}) {
+  const { connection, crew } = crewMock();
+  dispose = connection.dispose;
+  const goal = crew.changeGoal(goalIds.signIn, {
+    state: 'waiting',
+    chat: undefined,
+    waiting: { ...waiting, worker: { worker: { account: '1' }, name: 'Work' } },
+    ...patch,
+  });
+  const view = renderWithProviders(<GoalWaitPanel goal={goal} onSettings={() => undefined} />, {
+    connection,
+  });
+  const call = vi.spyOn(view.connection.client, 'call');
+  const panel = await screen.findByRole('status');
+  /** Each button's words and look, in order. */
+  const buttons = within(panel)
+    .getAllByRole('button')
+    .map((button) => [button.textContent, button.getAttribute('data-variant')]);
+  return { ...view, call, panel, buttons };
+}
+
+const ANEW = '開新對話接手';
+const AGAIN = '再試一次';
+const LARGE = { bytes: 3.6e9, limit: 1e9 };
+
+describe('a goal that waits', () => {
+  it('goes on in a new conversation first when Claude Code cannot find its record', async () => {
+    const { call, user, panel, buttons } = await open(
+      { reason: 'claude_not_ready', why: 'record_not_found' },
+      { record: LARGE },
+    );
+    expect(panel).toHaveTextContent('Claude Code 找不到這段對話的紀錄。');
+    // Its size has nothing to do with it.
+    expect(panel).not.toHaveTextContent('3.6 GB');
+    expect(buttons).toEqual([
+      [ANEW, 'primary'],
+      [AGAIN, 'card'],
+    ]);
+
+    await user.click(within(panel).getByRole('button', { name: ANEW }));
+    expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn, anew: true });
+  });
+
+  it('tries again first while its conversations are not there yet', async () => {
+    const { call, user, panel, buttons } = await open({
+      reason: 'claude_not_ready',
+      why: 'records_not_mounted',
+    });
+    expect(panel).toHaveTextContent('連上就自動接著做');
+    expect(buttons).toEqual([
+      [ANEW, 'card'],
+      [AGAIN, 'primary'],
+    ]);
+
+    await user.click(within(panel).getByRole('button', { name: AGAIN }));
+    expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn });
+  });
+
+  it('may go on in a new conversation when its lead cannot be used now', async () => {
+    const { panel, buttons } = await open(
+      { reason: 'unavailable', detail: 'No conversation found' },
+      { record: LARGE },
+    );
+    expect(panel).toHaveTextContent('No conversation found');
+    expect(panel).not.toHaveTextContent('3.6 GB');
+    expect(buttons).toEqual([
+      ['看陣容', 'card'],
+      [ANEW, 'card'],
+      [AGAIN, 'primary'],
+    ]);
+  });
+
+  it('still says how large the record is where that takes Claude Code too long', async () => {
+    const { panel, buttons } = await open(
+      { reason: 'claude_not_ready', why: 'timed_out' },
+      { record: LARGE },
+    );
+    expect(panel).toHaveTextContent('3.6 GB');
+    expect(buttons).toEqual([
+      [ANEW, 'primary'],
+      [AGAIN, 'card'],
+    ]);
+  });
+
+  it.each<[string, CrewGoalWaiting, Partial<CrewGoal>, string[]]>([
+    ['its lead is gone', { reason: 'unavailable', why: 'gone' }, {}, ['看陣容', AGAIN]],
+    ['a question is open', { reason: 'claude_not_ready', why: 'code_mode' }, {}, [AGAIN]],
+    [
+      'it has no conversation yet',
+      { reason: 'claude_not_ready', why: 'record_not_found' },
+      { session: undefined },
+      [AGAIN],
+    ],
+    [
+      'it has none yet and its lead cannot be used',
+      { reason: 'unavailable' },
+      { session: undefined },
+      ['看陣容', AGAIN],
+    ],
+  ])('is offered no new conversation when %s', async (_, waiting, patch, words) => {
+    const { buttons } = await open(waiting, patch);
+    expect(buttons.map(([said]) => said)).toEqual(words);
+  });
+});

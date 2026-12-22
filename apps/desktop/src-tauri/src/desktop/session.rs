@@ -29,7 +29,7 @@ use tokio::time::Instant;
 pub(super) use self::picker::{ListingReply, PickerContext};
 use super::engine::Engine;
 use super::frame_stats::PageTiming;
-use super::host_clipboard::Pasted;
+use super::host_clipboard::{Change, Pasted};
 use super::input::{PageInput, WindowCommand};
 use super::native::{self, NativeEvent};
 use super::outbox::Outbox;
@@ -71,6 +71,14 @@ pub(super) enum Command {
         toplevel: WindowId,
         events: Vec<PageInput>,
         reply: oneshot::Sender<Result<(), ApiError>>,
+    },
+    /// Paste what was copied in this Linux, if this computer's clipboard, now at `change`, has
+    /// nothing newer; the answer says whether it was pasted.
+    PasteOwn {
+        toplevel: WindowId,
+        change: Option<Change>,
+        plain: bool,
+        reply: oneshot::Sender<Result<bool, ApiError>>,
     },
     Paste {
         toplevel: WindowId,
@@ -178,7 +186,8 @@ pub(super) async fn run(started: Started) {
     let mut engine = Engine::for_app(key.app);
     // Opened by the person (`desktop_open`) just now.
     engine.opened(Instant::now());
-    let copies = copies::Copies::start(app.clone(), link.clone());
+    let (written, mut copied) = mpsc::unbounded_channel();
+    let copies = copies::Copies::start(app.clone(), link.clone(), written);
     let mut operators = operator::Operators::of(&app);
     let bar = bar::Bar::of(&app, operators.now());
     let mut session = Session {
@@ -211,6 +220,7 @@ pub(super) async fn run(started: Started) {
             &mut commands,
             &mut native_events,
             &mut uploads,
+            &mut copied,
             &mut operators,
         )
         .await;
@@ -224,6 +234,7 @@ impl Session {
         commands: &mut mpsc::Receiver<Command>,
         native_events: &mut mpsc::UnboundedReceiver<NativeEvent>,
         uploads: &mut mpsc::UnboundedReceiver<transfers::Finished>,
+        copied: &mut mpsc::UnboundedReceiver<Option<Change>>,
         operators: &mut operator::Operators,
     ) -> End {
         loop {
@@ -242,6 +253,10 @@ impl Session {
                 }
                 Some(finished) = uploads.recv() => {
                     self.upload_finished(finished);
+                    None
+                }
+                Some(change) = copied.recv() => {
+                    self.engine.clipboard_is_at(change);
                     None
                 }
                 operator = operators.next() => {
@@ -361,6 +376,14 @@ impl Session {
                 reply,
             } => {
                 let _ = reply.send(self.engine.input(toplevel, events, now));
+            }
+            Command::PasteOwn {
+                toplevel,
+                change,
+                plain,
+                reply,
+            } => {
+                let _ = reply.send(self.engine.paste_own_copy(toplevel, change, plain, now));
             }
             Command::Paste {
                 toplevel,

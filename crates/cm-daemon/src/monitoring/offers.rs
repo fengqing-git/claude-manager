@@ -167,13 +167,17 @@ fn link_problem(error: &cm_proxy_link::LinkError) -> &'static str {
         LinkError::TooLong => "too_long",
         LinkError::Malformed => "malformed",
         LinkError::UnsupportedScheme(_) => "unsupported_scheme",
-        LinkError::UnsupportedOption(_) => "unsupported_option",
+        LinkError::UnsupportedOption(_) | LinkError::SocksServers => "unsupported_option",
         LinkError::Missing(_) => "missing",
         LinkError::Invalid(_) => "invalid",
         LinkError::Credentials => "credentials",
         LinkError::Host => "host",
         LinkError::Port => "port",
-        LinkError::Forbidden(_) | LinkError::Environment(_) | LinkError::Mask(_) => "forbidden",
+        LinkError::Forbidden(_)
+        | LinkError::Chain(_)
+        | LinkError::TooManyServers
+        | LinkError::Environment(_)
+        | LinkError::Mask(_) => "forbidden",
         LinkError::Repeated(_) => "repeated",
     }
 }
@@ -224,6 +228,56 @@ mod tests {
         assert_eq!(node.protocol(), cm_model::ProxyProtocol::Vless);
         assert_eq!(node.host.to_string(), "node.example.com");
         assert!(node.core.as_ref().unwrap().as_json().contains(UUID));
+    }
+
+    #[test]
+    fn a_socks5_offer_runs_in_xray_only_behind_a_front_node() {
+        let exit = json!({"tag": "exit", "protocol": "socks", "settings": {
+            "address": "203.0.113.10", "port": 1080, "user": "exit-user", "pass": "exit-pass",
+        }});
+        let front = json!({"tag": "front", "protocol": "shadowsocks", "settings": {
+            "address": "front.example.com", "port": 8388,
+            "method": "aes-256-gcm", "password": "front-secret-pass",
+        }});
+        let mut behind = exit.clone();
+        behind["streamSettings"] = json!({"sockopt": {"dialerProxy": "front"}});
+        let server = json!({"address": "203.0.113.10", "port": 1080});
+        let mut several = behind.clone();
+        several["settings"] = json!({"servers": [server, server]});
+        let outbounds =
+            |outbounds: &[&serde_json::Value]| json!({ "outbounds": outbounds }).to_string();
+        let links = [
+            "socks5://exit-user:exit-pass@203.0.113.10:1080".to_owned(),
+            exit.to_string(),
+            outbounds(&[&behind, &front]),
+            outbounds(&[&behind]),
+            outbounds(&[&exit, &front]),
+            outbounds(&[&several, &front]),
+        ];
+        let entries: Vec<_> = links
+            .iter()
+            .map(|link| json!({"email": "a@example.com", "revision": 1, "proxyLink": link}))
+            .collect();
+        let read: Vec<_> = read(&json!({ "proxies": entries }))
+            .into_iter()
+            .map(|offer| {
+                offer
+                    .proxy
+                    .map(|proxy| (proxy.protocol(), proxy.core.is_some()))
+            })
+            .collect();
+        let socks = cm_model::ProxyProtocol::Socks5;
+        assert_eq!(
+            read,
+            [
+                Ok((socks, false)),
+                Ok((socks, false)),
+                Ok((socks, true)),
+                Err("forbidden"),
+                Err("forbidden"),
+                Err("unsupported_option"),
+            ]
+        );
     }
 
     #[test]

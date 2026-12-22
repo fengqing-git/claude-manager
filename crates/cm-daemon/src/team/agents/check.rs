@@ -75,6 +75,24 @@ impl Computer {
         version_of(&ran)
     }
 
+    /// `cli` as the version of it that `program` is takes things; asks the program only when
+    /// there are versions that differ.
+    pub(crate) async fn as_installed(&self, cli: &'static Cli, program: &Path) -> &'static Cli {
+        if cli.older.is_empty() {
+            return cli;
+        }
+        match self.version(program, Some(cli)).await {
+            Ok(version) => cli.as_of(&version),
+            Err(_) => {
+                tracing::warn!(
+                    cli = cli.id,
+                    "did not say its version; taken for the newest"
+                );
+                cli
+            }
+        }
+    }
+
     /// `None` when it cannot be told.
     async fn is_signed_in(&self, agent: &Agent) -> Option<bool> {
         match agent.kind {

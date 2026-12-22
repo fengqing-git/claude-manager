@@ -61,6 +61,20 @@ const LINEUP: ReadonlySet<CrewGoalWaitReason> = new Set([
 ]);
 
 /**
+ * How a new conversation helps a goal that waits: `first`, where another try would most likely
+ * stop at the same place, or beside it.
+ */
+function anewFor({ session, waiting }: CrewGoal): 'first' | 'beside' | undefined {
+  // A goal with no conversation yet has nothing to leave.
+  if (session === undefined) return undefined;
+  if (waiting?.reason === 'unavailable') return waiting.why === 'gone' ? undefined : 'beside';
+  if (waiting?.reason !== 'claude_not_ready') return undefined;
+  if (waiting.why === 'timed_out' || waiting.why === 'record_not_found') return 'first';
+  // It goes on by itself once its conversations are there.
+  return waiting.why === 'records_not_mounted' ? 'beside' : undefined;
+}
+
+/**
  * In the conversation's place while a goal waits for 駕駛員: why, in the person's words, and what
  * they can do about it.
  */
@@ -91,11 +105,9 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
     worker !== undefined &&
     isAccount(worker);
   const again = () => open.mutate({ goal: goal.id }, { onError: refuse });
-  // Claude Code that timed out on a conversation may never take it up: a new one gets round it.
-  const canStartAnew =
-    reason === 'claude_not_ready' &&
-    goal.waiting?.why === 'timed_out' &&
-    goal.session !== undefined;
+  const startsAnew = anewFor(goal);
+  // A large record explains a timeout, and nothing else.
+  const record = goal.waiting?.why === 'timed_out' ? goal.record : undefined;
   return (
     <div className={styles.wait} data-wait={reason} role="status">
       <span className={styles.icon} aria-hidden="true">
@@ -103,10 +115,10 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
       </span>
       <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t, pause.state?.plugin)}</h3>
       {detail && !isFolder && <p className={styles.body}>{detail}</p>}
-      {canStartAnew && (
+      {startsAnew && (
         <p className={styles.body}>
-          {goal.record
-            ? t('crew.goalWait.anewLarge', { size: bytes(goal.record.bytes) })
+          {record
+            ? t('crew.goalWait.anewLarge', { size: bytes(record.bytes) })
             : t('crew.goalWait.anew')}
         </p>
       )}
@@ -128,9 +140,9 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
             {t('crew.pause.pill.resume')}
           </TalkButton>
         )}
-        {canStartAnew && (
+        {startsAnew && (
           <TalkButton
-            variant="primary"
+            variant={startsAnew === 'first' ? 'primary' : 'card'}
             isPending={anew.isPending}
             isDisabled={open.isPending}
             onPress={() => anew.takeOver()}
@@ -140,12 +152,12 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
         )}
         {TRY_AGAIN.has(reason) && !isFolder && (
           <TalkButton
-            variant={signsIn || canStartAnew ? 'card' : 'primary'}
+            variant={signsIn || startsAnew === 'first' ? 'card' : 'primary'}
             isPending={open.isPending}
             isDisabled={anew.isPending}
             onPress={again}
           >
-            {t(canStartAnew ? 'crew.goalWait.again' : 'crew.retry')}
+            {t(startsAnew ? 'crew.goalWait.again' : 'crew.retry')}
           </TalkButton>
         )}
         {signsIn && (

@@ -6,17 +6,19 @@
 
 mod common;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use bytes::Bytes;
-use cm_client::{Client, DesktopEvent, DesktopTunnel, open_desktop_app};
-use cm_model::InstanceId;
+use cm_client::{Client, DesktopEvent, DesktopTunnel, EventStream, open_desktop_app};
+use cm_model::{InstanceId, LoginRequestId};
 use cm_platform::SecretStore;
 use cm_proto::{
-    BrowserState, DesktopApp, DesktopWanted, ErrorCode, Event, InstanceTarget, LoginOutcome,
-    OpenBrowser, SetupState, StartInstance, StopInstance, method,
+    BrowserState, DesktopApp, DesktopWanted, ErrorCode, Event, InstanceTarget, LoginBrowser,
+    LoginOutcome, LoginRequest, OpenBrowser, OpenBrowserFile, SetupState, StartInstance,
+    StopInstance, method,
 };
-use common::{TestDaemon, WAIT, eventually, next_event, ready_instance};
+use common::{TestDaemon, WAIT, canonical, eventually, next_event, ready_instance, share};
 use sha2::{Digest, Sha256};
 
 const SIGN_IN: &str = "https://claude.ai/oauth/authorize?code=true&state=STATE\
@@ -288,6 +290,54 @@ async fn an_accounts_pages_open_in_google_chrome_inside_its_linux() {
 }
 
 #[tokio::test]
+async fn only_a_file_of_the_accounts_folders_opens_in_its_google_chrome() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let id = account(&client, "Work").await;
+    let folder = tempfile::tempdir().unwrap();
+    let root = canonical(folder.path());
+    let site = root.join("site");
+    std::fs::create_dir(&site).unwrap();
+    std::fs::write(site.join("a b.html"), b"x").unwrap();
+    std::fs::write(root.join("private.html"), b"x").unwrap();
+    std::os::unix::fs::symlink(root.join("private.html"), site.join("out.html")).unwrap();
+    share(&client, &site, id).await;
+    let mut browser = desktop(&daemon, id, DesktopApp::Chrome).await;
+
+    let open_file = |path: PathBuf| {
+        client.call::<method::BrowserOpenFile>(OpenBrowserFile {
+            instance: id,
+            path: path.to_str().unwrap().to_owned(),
+        })
+    };
+    let address = format!("file://{}/a%20b.html", site.display());
+    for refused in [
+        root.join("private.html"),
+        site.join("out.html"),
+        site.join("gone.html"),
+        site.clone(),
+        PathBuf::from(&address),
+    ] {
+        let error = open_file(refused.clone()).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidRequest, "{refused:?}");
+    }
+    // Nor does anybody get a file by its address.
+    let by_address = client
+        .call::<method::BrowserOpen>(OpenBrowser {
+            instance: id,
+            url: Some(address.clone()),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(by_address.code, ErrorCode::InvalidRequest);
+
+    let status = open_file(site.join("a b.html")).await.unwrap();
+    assert_eq!(status.state, BrowserState::Stopped);
+    assert_eq!(links_until(&mut browser, "marker").await, [address]);
+    browser.control().close().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_page_waiting_for_google_chrome_goes_when_the_account_stops() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
@@ -407,37 +457,136 @@ async fn pages_say_who_asked_for_them_and_linux_cannot_flood_sign_ins() {
     browser.control().close().await.unwrap();
 }
 
-/// Without Google Chrome in Linux the sign-in link is the one with a code, and it stays.
+/// The next that is told of a sign-in asked for.
+async fn asked(events: &mut EventStream) -> LoginRequest {
+    match next_event(events, |event| matches!(event, Event::LoginRequested(_))).await {
+        Event::LoginRequested(request) => request,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// How the next sign-in that ends does.
+async fn finished(events: &mut EventStream) -> (LoginRequestId, LoginOutcome) {
+    match next_event(events, |event| matches!(event, Event::LoginFinished(_))).await {
+        Event::LoginFinished(finished) => (finished.request_id, finished.outcome),
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn logins(client: &Client) -> Vec<LoginRequest> {
+    client
+        .call::<method::SystemSnapshot>(())
+        .await
+        .unwrap()
+        .logins
+}
+
+/// Without Google Chrome in Linux a sign-in waits until it is installed there, with its link as
+/// Claude Code made it, and no other browser is offered the page.
 #[tokio::test]
-async fn a_sign_in_without_google_chrome_keeps_a_link_with_a_code() {
+async fn a_sign_in_waits_for_google_chrome_and_opens_in_it_once_it_is_installed() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let data = daemon.paths.data_dir();
+    let mut events = client.subscribe(None).await.unwrap();
+    // Chrome opens by itself for the person who asked; what only a program asked for is offered.
+    for (name, is_persons) in [("Work", true), ("Home", false)] {
+        let id = account(&client, name).await;
+        assert_eq!(cm_daemon::testing::has_chrome(data, id), Some(false));
+        let _held =
+            cm_daemon::testing::sign_in_without_chrome(data, id, SIGN_IN, is_persons).unwrap();
+        let waiting = asked(&mut events).await;
+        assert_eq!(waiting.instance, id);
+        assert_eq!(waiting.url, SIGN_IN);
+        assert_eq!(waiting.browser, Some(LoginBrowser::Preparing));
+        let ready = LoginRequest {
+            browser: None,
+            ..waiting
+        };
+        assert_eq!(asked(&mut events).await, ready);
+        assert_eq!(cm_daemon::testing::has_chrome(data, id), Some(true));
+        assert_eq!(
+            finished(&mut events).await,
+            (ready.request_id, LoginOutcome::Dismissed)
+        );
+        let expected = DesktopWanted {
+            from_guest: !is_persons,
+            ..chrome(id)
+        };
+        eventually(|| async { wanted(&client).await.contains(&expected) }).await;
+        let mut browser = desktop(&daemon, id, DesktopApp::Chrome).await;
+        assert_eq!(links_until(&mut browser, "marker").await, [SIGN_IN]);
+        browser.control().close().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_says_why_google_chrome_is_missing_and_the_person_may_try_again() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
     let id = account(&client, "Work").await;
     let data = daemon.paths.data_dir();
     let mut events = client.subscribe(None).await.unwrap();
-
+    cm_daemon::testing::break_chrome(data, id, true).unwrap();
+    let _held = cm_daemon::testing::sign_in_without_chrome(data, id, SIGN_IN, false).unwrap();
+    // The notice's button asks for its page, as often as it takes.
+    for _ in 0..2 {
+        assert_eq!(
+            asked(&mut events).await.browser,
+            Some(LoginBrowser::Preparing)
+        );
+        let failed = asked(&mut events).await;
+        let Some(LoginBrowser::Failed { error }) = &failed.browser else {
+            panic!("{failed:?}")
+        };
+        assert_eq!(error.code, ErrorCode::DesktopInstallFailed);
+        assert_eq!(error.param("app"), Some("chrome"));
+        assert_eq!(logins(&client).await, [failed]);
+        assert!(wanted(&client).await.is_empty(), "nothing to open it in");
+        open(&client, id, Some(SIGN_IN)).await;
+    }
+    cm_daemon::testing::break_chrome(data, id, false).unwrap();
+    // Whichever try finds it whole.
+    let request = loop {
+        let told = asked(&mut events).await;
+        match told.browser {
+            None => break told,
+            Some(LoginBrowser::Failed { .. }) => {
+                open(&client, id, Some(SIGN_IN)).await;
+            }
+            Some(LoginBrowser::Preparing) => {}
+        }
+    };
     assert_eq!(
-        cm_daemon::testing::open_from_terminal_without_chrome(data, id, SIGN_IN),
-        Some(true)
+        finished(&mut events).await,
+        (request.request_id, LoginOutcome::Dismissed)
     );
-    // The page is still shown in Linux, where opening Chrome installs it.
-    eventually(|| async { wanted(&client).await == [chrome_for_linux(id)] }).await;
+    // Whoever asked first, the person did last.
+    eventually(|| async { wanted(&client).await == [chrome(id)] }).await;
+    let mut browser = desktop(&daemon, id, DesktopApp::Chrome).await;
+    assert_eq!(links_until(&mut browser, "marker").await, [SIGN_IN]);
+    browser.control().close().await.unwrap();
+}
+
+/// Its page would lead nowhere.
+#[tokio::test]
+async fn nothing_opens_for_a_sign_in_that_ended_while_google_chrome_was_installed() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let id = account(&client, "Work").await;
+    let data = daemon.paths.data_dir();
+    let mut events = client.subscribe(None).await.unwrap();
+    let held = cm_daemon::testing::sign_in_without_chrome(data, id, SIGN_IN, true).unwrap();
+    held.end();
+    let request = asked(&mut events).await;
+    assert_eq!(
+        finished(&mut events).await,
+        (request.request_id, LoginOutcome::Expired)
+    );
+    eventually(|| async { cm_daemon::testing::has_chrome(data, id) == Some(true) }).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let logins = client
-        .call::<method::SystemSnapshot>(())
-        .await
-        .unwrap()
-        .logins;
-    assert_eq!(logins.len(), 1);
-    assert!(
-        logins[0].url.contains("platform.claude.com"),
-        "{}",
-        logins[0].url
-    );
-    next_event(&mut events, |event| {
-        matches!(event, Event::LoginRequested(_))
-    })
-    .await;
+    assert!(wanted(&client).await.is_empty());
+    assert!(logins(&client).await.is_empty());
 }
 
 async fn next_page(tunnel: &mut DesktopTunnel) -> DesktopEvent {

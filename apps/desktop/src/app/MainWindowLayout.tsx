@@ -4,11 +4,11 @@ import { useDeliveryToasts } from '@/features/accounts/delivery/useDeliveryToast
 import { MailboxRenewalReminder } from '@/features/accounts/mailboxRenewal/MailboxRenewalReminder';
 import { AuthGate } from '@/features/auth/AuthGate';
 import { useAuthGate } from '@/features/auth/useAuthGate';
+import { NoticePlaces } from '@/features/deskNotices/NoticePlaces';
 import { useEngineOffers } from '@/features/engines/offers/useEngineOffers';
 import { GrantBar } from '@/features/grants/GrantBar';
 import { GrantDialog } from '@/features/grants/GrantDialog';
 import { useGrantToasts } from '@/features/grants/useGrantToasts';
-import { PluginNotices } from '@/features/pluginNotices/PluginNotices';
 import { useKeepPluginNames } from '@/features/plugins/pluginNames';
 import { RequiredUpdateScreen } from '@/features/updates/RequiredUpdateScreen';
 import { UpdateWaiter } from '@/features/updates/UpdateWaiter';
@@ -25,8 +25,9 @@ import { useOpenElsewhere } from './useOpenElsewhere';
  * whether to take over an account's app that another Claude Manager shows, the question whether
  * an account's conversations may use what somebody just signed in to its Claude Desktop with,
  * word of accounts the company delivers, which may arrive during the first-run flow too, the
- * reminder to renew a team-managed seat's mailbox, and the installed plugins' names in the app's
- * language, which words put together outside a page use.
+ * reminder to renew a team-managed seat's mailbox, the way to what the person opens from the
+ * notice window, and the installed plugins' names in the app's language, which words put together
+ * outside a page use.
  */
 function MainWindowContent() {
   useKeepPluginNames();
@@ -41,7 +42,7 @@ function MainWindowContent() {
     <>
       <Outlet />
       <MailboxRenewalReminder />
-      <PluginNotices />
+      <NoticePlaces />
     </>
   );
 }

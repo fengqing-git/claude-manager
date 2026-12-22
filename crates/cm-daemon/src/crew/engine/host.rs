@@ -112,7 +112,8 @@ impl Host {
             .collect();
         catalog::set_variables(&mut env, &own);
         if let Some(cli) = agent.cli {
-            cli.environment(&mut env, &spec.worktree);
+            let choice = agent.choice(spec.model.as_deref(), spec.effort.as_deref());
+            cli.environment(&mut env, &spec.worktree, choice);
         }
         let launch = Launch {
             program: agent.program.clone(),

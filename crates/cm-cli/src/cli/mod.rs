@@ -295,6 +295,9 @@ pub(crate) enum ProxyCommand {
         /// Share link, such as vless://… or ss://…, or Xray outbound JSON. With - it is read from stdin or asked for without showing it, so it stays out of shell history.
         #[arg(long, value_name = "LINK", conflicts_with_all = ["address", "user"])]
         link: Option<String>,
+        /// Proxy server to go through first (name or id).
+        #[arg(long, value_name = "PROXY")]
+        front: Option<String>,
     },
     /// Remove a proxy server that no account uses.
     Remove {
@@ -731,6 +734,7 @@ mod tests {
                         address,
                         user,
                         link,
+                        ..
                     })),
             }) => Ok((name, address, user, link)),
             Ok(other) => panic!("expected proxy add, got {other:?}"),
@@ -783,5 +787,28 @@ mod tests {
             proxy_add(&["tokyo", "--link", "-", "--user", "alice"]),
             Err(ErrorKind::ArgumentConflict)
         );
+    }
+
+    #[test]
+    fn a_proxy_goes_through_another_one_only_when_asked() {
+        for (args, expected) in [
+            (&["exit", "192.0.2.1:1080"][..], None),
+            (
+                &["exit", "192.0.2.1:1080", "--front", "Tokyo"],
+                Some("Tokyo"),
+            ),
+            (&["exit", "--link", "-"], None),
+            (&["exit", "--link", "-", "--front", "Tokyo"], Some("Tokyo")),
+        ] {
+            let mut argv = vec!["cm", "proxy", "add"];
+            argv.extend_from_slice(args);
+            let Ok(Cli {
+                command: Some(Command::Proxy(ProxyCommand::Add { front, .. })),
+            }) = parsed(&argv)
+            else {
+                panic!("expected proxy add");
+            };
+            assert_eq!(front.as_deref(), expected, "{args:?}");
+        }
     }
 }

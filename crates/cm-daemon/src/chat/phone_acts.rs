@@ -139,7 +139,7 @@ impl ChatService {
                 if self.runs_on_app(&chat) {
                     return Err(open_at("thisComputer"));
                 }
-                if self.held_elsewhere(&chat.session).await.is_some() {
+                if self.held_elsewhere(&chat).await.is_some() {
                     return Err(open_at("linux"));
                 }
                 Ok(())

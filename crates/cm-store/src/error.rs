@@ -36,6 +36,9 @@ pub enum StoreError {
     /// Names of the SSH servers that connect through the proxy.
     #[error("the proxy is still used by {} SSH server(s)", servers.len())]
     ProxyInUseBySshServers { servers: Vec<String> },
+    /// Names of the proxies that go through the one being deleted.
+    #[error("{} proxies still go through this one", proxies.len())]
+    ProxyInUseByProxies { proxies: Vec<String> },
     /// Names of the SSH servers that jump through the one being deleted.
     #[error("{} SSH server(s) still connect through this one", servers.len())]
     SshServerInUse { servers: Vec<String> },

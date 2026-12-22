@@ -9,6 +9,7 @@ use cm_model::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::desk_notices::NoticesPatch;
 use crate::wallpaper::WallpaperPatch;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,11 +55,17 @@ pub struct NewInstance {
     /// Defaults to a color picked by slot.
     #[serde(default)]
     pub color: Option<Color>,
-    /// Defaults to the Mac's time zone.
+    /// Without one the account follows its proxy, and starts once the daemon knows where that
+    /// exits; never this computer's own.
     #[serde(default)]
     pub timezone: Option<String>,
     #[serde(default)]
     pub locale: Option<String>,
+    /// Whether the time zone and the language follow where the proxy exits
+    /// (`Instance::follow_proxy_region`); absent: not with a `timezone`, else they do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub follow_proxy_region: Option<bool>,
     /// Missing values come from the default resources preference.
     #[serde(default)]
     pub resources: ResourcesPatch,
@@ -90,6 +97,10 @@ pub struct InstancePatch {
     pub proxy_id: Option<ProxyId>,
     pub timezone: Option<String>,
     pub locale: Option<String>,
+    /// Whether the time zone and the language follow where the proxy exits
+    /// (`Instance::follow_proxy_region`). `true` looks at once. Absent, a new `timezone` or
+    /// `locale` is the person's own choice, and the account stops following.
+    pub follow_proxy_region: Option<bool>,
     pub resources: ResourcesPatch,
     pub proxy_location_override: Option<ProxyLocationChange>,
     pub share_sessions: Option<bool>,
@@ -206,6 +217,9 @@ pub struct NewProxy {
     /// `host`, `port` and `credentials` must be left empty.
     #[serde(default)]
     pub link: Option<String>,
+    /// The saved proxy that connections to this one go through first.
+    #[serde(default)]
+    pub front: Option<ProxyId>,
 }
 
 impl std::fmt::Debug for NewProxy {
@@ -216,6 +230,7 @@ impl std::fmt::Debug for NewProxy {
             .field("port", &self.port)
             .field("credentials", &self.credentials)
             .field("link", &self.link.as_ref().map(|_| "<redacted>"))
+            .field("front", &self.front)
             .finish()
     }
 }
@@ -254,6 +269,18 @@ pub enum CredentialsChange {
     Set(ProxyCredentials),
 }
 
+/// What to do with the proxy that a proxy goes through first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FrontChange {
+    #[default]
+    Keep,
+    /// Connects from this computer.
+    Clear,
+    Set(ProxyId),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -263,6 +290,8 @@ pub struct UpdateProxy {
     pub patch: ProxyPatch,
     #[serde(default)]
     pub credentials: CredentialsChange,
+    #[serde(default)]
+    pub front: FrontChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -356,6 +385,8 @@ pub struct PreferencesPatch {
     /// Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon
     /// restores missing built-in styles and emptied built-in prompts first.
     pub voice: Option<VoicePreferences>,
+    /// The notices the app shows of its own; how long they are quiet is not changed here.
+    pub notices: Option<NoticesPatch>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -401,6 +432,22 @@ mod tests {
             panic!("expected set");
         };
         assert_eq!(credentials.username, "u");
+    }
+
+    #[test]
+    fn front_change_has_three_shapes() {
+        let front = ProxyId::generate();
+        let keep: UpdateProxy = serde_json::from_value(json!({"id": ProxyId::generate()})).unwrap();
+        assert_eq!(keep.front, FrontChange::Keep);
+        for (change, value) in [
+            (FrontChange::Keep, json!("keep")),
+            (FrontChange::Clear, json!("clear")),
+            (FrontChange::Set(front), json!({ "set": front })),
+        ] {
+            assert_eq!(serde_json::to_value(change).unwrap(), value);
+            let read: FrontChange = serde_json::from_value(value).unwrap();
+            assert_eq!(read, change);
+        }
     }
 
     #[test]

@@ -1,0 +1,32 @@
+.mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+/* What kind of notice it is, on the picture's corner; the ring is the card's own surface. */
+.badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: #ffffff;
+  background: var(--color-warn-fill);
+  box-shadow: 0 0 0 1.5px var(--notice-badge-ring);
+}
+
+.badge[data-tone="ask"] {
+  background: light-dark(#e07400, #e98200);
+}
+
+.badge[data-tone="ok"] {
+  background: light-dark(#279b48, #2ba84e);
+}
+
+.badge[data-tone="danger"] {
+  background: var(--color-danger-fill);
+}

@@ -251,6 +251,8 @@ mod tests {
             resources: Resources::DEFAULT,
             hardware: cm_model::HardwareProfile::default(),
             proxy_location_override: None,
+            follow_proxy_region: Some(false),
+            is_timezone_settled: true,
             share_sessions: false,
             sync_host_sessions,
             lan_access: false,

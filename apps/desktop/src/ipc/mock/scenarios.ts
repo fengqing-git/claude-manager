@@ -29,13 +29,10 @@ import type { MockRemote, MockRemoteScenario } from './remote';
 import type { MockPresenceAnswer } from './remotePresence';
 import type { MockRuntime } from './runtime';
 import type { MockSharePages } from './sharePages';
+import { askToSignIn, askToSignInWithoutChrome } from './signIns';
 import type { MockTraffic } from './traffic';
 import type { MockUpdateScenario, MockUpdates } from './updates';
 import type { MockWorktreeFolder, MockWorktrees } from './worktrees';
-
-/** A link like the ones the daemon sends, for the manual sign-in that shows a code. */
-const SIGN_IN_LINK =
-  'https://claude.ai/oauth/authorize?code=true&client_id=mock&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&state=mock';
 
 /** What the developer page drops on the window: from a shared folder, from elsewhere, a picture. */
 export type MockDropKind = 'shared' | 'outside' | 'image';
@@ -101,6 +98,11 @@ export interface MockScenarios {
   failNextStart(slot: number): void;
   /** Puts the account in the failed state right away. */
   failNow(slot: number): void;
+  /**
+   * The account's proxy works, but nothing can tell where it comes out: the account, which
+   * follows it, can't start until its time zone is chosen by hand.
+   */
+  placeUnknown(slot: number): void;
   /** Marks settings as changed while running. */
   requireRestart(slot: number): void;
   /**
@@ -181,6 +183,8 @@ export interface MockScenarios {
   guardHook(): void;
   /** Claude Code asks to sign in through the same account's browser. */
   signInLink(slot: number): void;
+  /** The same in a Linux without Chrome, whose first installation fails. */
+  signInWithoutChrome(slot: number): void;
   /** What ⌘Q or the app menu's Quit item does. */
   requestQuit(): void;
   /** Signs in or out, loses or finds the server, changes the profile or the announcements. */
@@ -439,6 +443,26 @@ export function createScenarios(
         runtime.setStatus(entry, { state: { kind: 'failed', error }, lastError: error });
       });
     },
+    placeUnknown(slot) {
+      const entry = bySlot(slot);
+      if (!entry?.instance.proxyId) return;
+      const { proxy, behavior } = runtime.findUsableProxy(entry.instance.proxyId);
+      behavior.country = null;
+      const error = apiError(
+        'proxy_location_unknown',
+        'nothing could tell where the proxy comes out',
+        { proxy: proxy.name },
+      );
+      void lifecycle.stop(entry, true).then(() => {
+        entry.instance = {
+          ...entry.instance,
+          followProxyRegion: true,
+          isTimezoneSettled: false,
+        };
+        runtime.instanceChanged(entry);
+        runtime.setStatus(entry, { state: { kind: 'failed', error }, lastError: error });
+      });
+    },
     requireRestart(slot) {
       const entry = bySlot(slot);
       if (entry) runtime.setStatus(entry, { pendingRestart: true });
@@ -631,31 +655,11 @@ export function createScenarios(
     },
     signInLink(slot) {
       const entry = bySlot(slot);
-      if (!entry) return;
-      const instance = entry.instance.id;
-      const page = runtime.signInPage(SIGN_IN_LINK);
-      const request = {
-        requestId: crypto.randomUUID(),
-        instance,
-        url: page,
-        createdAt: runtime.timestamp(),
-      };
-      runtime.state.logins.push(request);
-      runtime.emit({ event: 'login.requested', data: request });
-      // Handed to the account's Google Chrome, a page that returns to Claude Code by itself is
-      // delivered; one with a code to paste, or one that could not open, stays.
-      void openBrowser(instance, page)
-        .then(() => {
-          if (page === SIGN_IN_LINK) return;
-          runtime.state.logins = runtime.state.logins.filter(
-            (pending) => pending.requestId !== request.requestId,
-          );
-          runtime.emit({
-            event: 'login.finished',
-            data: { requestId: request.requestId, instance, outcome: 'dismissed' },
-          });
-        })
-        .catch(() => undefined);
+      if (entry) askToSignIn(runtime, entry.instance.id, openBrowser);
+    },
+    signInWithoutChrome(slot) {
+      const entry = bySlot(slot);
+      if (entry) askToSignInWithoutChrome(runtime, entry.instance.id);
     },
     guardHook() {
       const { state } = runtime;

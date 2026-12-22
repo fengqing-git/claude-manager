@@ -1,0 +1,191 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--notice-row);
+  padding: 8px 16px 8px 14px;
+  transition: padding calc(var(--duration-panel) * var(--motion-scale)) var(--ease);
+}
+
+.head[data-open] {
+  padding: 12px 14px 4px;
+}
+
+.who {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-item);
+  background: none;
+  text-align: start;
+}
+
+/* Folded, the whole line is the button; so is a card that asks for nothing. */
+.head:not([data-open]) .who::after,
+.who[data-all]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sheet);
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+:global(:root[data-inside]) .head:not([data-open]) .who:hover::after,
+:global(:root[data-inside]) .who[data-all]:hover::after {
+  background: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05));
+}
+
+.head:not([data-open]) .who:focus-visible,
+.who[data-all]:focus-visible {
+  outline: none;
+}
+
+:global(:root[data-keyboard]) .head:not([data-open]) .who:focus-visible::after,
+:global(:root[data-keyboard]) .who[data-all]:focus-visible::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.from {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.name {
+  flex: none;
+  max-width: 34%;
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.head[data-open] .name {
+  max-width: 45%;
+  color: var(--color-text-secondary);
+}
+
+.what,
+.place {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: var(--motion-fade-in);
+}
+
+.place {
+  color: var(--color-text-tertiary);
+}
+
+.kind {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-caption);
+  line-height: 18px;
+}
+
+.time {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.head:not([data-open]) .time {
+  margin-inline-start: auto;
+  padding-inline-start: 6px;
+}
+
+.head:not([data-open]) .draft + .time {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+.head[data-open] .place + .time::before {
+  content: "·";
+  margin-inline-end: 6px;
+}
+
+.draft {
+  flex: none;
+  align-self: center;
+  margin-inline-start: auto;
+  color: var(--color-link);
+}
+
+/* Where the head leads shows once the pointer asks. */
+.leads {
+  align-self: center;
+  margin-inline-start: -3px;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  transform: translate(calc(-2px * var(--motion-scale)), calc(2px * var(--motion-scale)));
+  transition:
+    opacity var(--duration-short) var(--ease),
+    transform var(--duration-short) var(--ease);
+}
+
+:global(:root[data-keyboard]) .who:focus-visible .leads,
+:global(:root[data-inside]) .who:hover .leads {
+  opacity: 1;
+  transform: none;
+}
+
+:global(:root[data-inside]) .head[data-open] .who:hover :is(.name, .place) {
+  color: var(--color-text);
+}
+
+/* 「稍後」 on what waits, a cross on the rest: the same quiet button in the same place. */
+.away {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  animation: var(--motion-fade-in);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.away[data-cross] {
+  width: 22px;
+  padding: 0;
+  color: var(--color-text-tertiary);
+}
+
+:global(:root[data-inside]) .away:hover:enabled {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.away:disabled {
+  opacity: 0.45;
+}

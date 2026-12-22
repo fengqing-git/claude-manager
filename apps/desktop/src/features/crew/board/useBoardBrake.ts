@@ -9,6 +9,7 @@ import { queryKeys } from '@/ipc/queryKeys';
 import type { CrewBoardBudget, CrewGoal } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { showToast } from '@/ui/Toast';
+import { requestList } from '../chat/showList';
 import { brakedToast } from './brakedNotice';
 import { setPanelTab } from './panelTab';
 
@@ -25,6 +26,7 @@ export function useTellBrake(): (project: string, goal: string, budget: CrewBoar
       const title = goals?.find((each) => each.id === goal)?.title;
       const toast = brakedToast({ goal, title, budget }, t, Date.now(), locale, () => {
         setPanelTab(project, 'board');
+        requestList(project);
         void navigate({ to: '/team', search: { project, tab: 'chat', goal } });
       });
       if (toast) showToast(toast, { timeout: 15_000 });

@@ -9,6 +9,7 @@ import {
   flowLabel,
   fromBase64,
   hostOf,
+  isUdpNode,
   type LinkParts,
   MAX_LINK_BYTES,
   malformed,
@@ -48,8 +49,10 @@ function vless(text: string): Parsed {
     securityLabel(security),
     flowLabel(param(parts, 'flow')),
   ];
-  const plain = security === '' || security === 'none';
-  return core('vless', serverOf(parts.address), detail, parts.name, plain);
+  return core('vless', serverOf(parts.address), detail, parts.name, {
+    insecure: security === '' || security === 'none',
+    overUdp: isUdpNode('vless', param(parts, 'type'), param(parts, 'alpn')),
+  });
 }
 
 function trojan(text: string): Parsed {
@@ -57,7 +60,10 @@ function trojan(text: string): Parsed {
   if (!parts.userinfo) return missing('password');
   const security = parts.params.has('security') ? param(parts, 'security') : 'tls';
   const detail = [transportLabel(param(parts, 'type')), securityLabel(security)];
-  return core('trojan', serverOf(parts.address, 443), detail, parts.name, security === 'none');
+  return core('trojan', serverOf(parts.address, 443), detail, parts.name, {
+    insecure: security === 'none',
+    overUdp: isUdpNode('trojan', param(parts, 'type'), param(parts, 'alpn')),
+  });
 }
 
 function vmess(text: string): Parsed {
@@ -76,7 +82,9 @@ function vmess(text: string): Parsed {
   const server = { host: hostOf(address), port: portOf(textOf(config.port)) };
   const detail = [transportLabel(textOf(config.net)), securityLabel(textOf(config.tls))];
   const name = textOf(config.ps);
-  return core('vmess', server, detail, name === '' ? null : name);
+  return core('vmess', server, detail, name === '' ? null : name, {
+    overUdp: isUdpNode('vmess', textOf(config.net), textOf(config.alpn)),
+  });
 }
 
 function shadowsocks(text: string): Parsed {

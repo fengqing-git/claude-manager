@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 
 use cm_platform::clipboard_image::ImageLimits;
 
+use crate::desktop::host_clipboard::{Change, change};
 use crate::link::DaemonLink;
 
 /// Copies waiting for the clipboard; the gate lets through only a few a second anyway.
@@ -28,13 +29,22 @@ pub(super) enum Copied {
 pub(super) struct Copies(mpsc::Sender<Copied>);
 
 impl Copies {
-    /// Ends once the session drops it.
-    pub(super) fn start(app: AppHandle, link: DaemonLink) -> Self {
+    /// Tells `written` what the clipboard is at with each copy that is on it. Ends once the
+    /// session drops it.
+    pub(super) fn start(
+        app: AppHandle,
+        link: DaemonLink,
+        written: mpsc::UnboundedSender<Option<Change>>,
+    ) -> Self {
         let (sender, mut copies) = mpsc::channel::<Copied>(QUEUE);
         tauri::async_runtime::spawn(async move {
             while let Some(copied) = copies.recv().await {
                 match link.call_typed::<PrefsGet>(()).await {
-                    Ok(preferences) if preferences.copy_from_linux => put(&app, copied).await,
+                    Ok(preferences) if preferences.copy_from_linux => {
+                        if put(&app, copied).await {
+                            let _ = written.send(change());
+                        }
+                    }
                     Ok(_) => tracing::debug!("copying from Linux is off"),
                     Err(error) => {
                         tracing::debug!(code = %error.code, "could not tell whether to copy from Linux");
@@ -52,7 +62,8 @@ impl Copies {
     }
 }
 
-async fn put(app: &AppHandle, copied: Copied) {
+/// Whether the copy is on the clipboard now.
+async fn put(app: &AppHandle, copied: Copied) -> bool {
     let written = match copied {
         Copied::Text(text) => app.clipboard().write_text(text),
         Copied::Png(png) => {
@@ -60,15 +71,16 @@ async fn put(app: &AppHandle, copied: Copied) {
                 tokio::task::spawn_blocking(move || decode(&png)).await
             else {
                 tracing::info!("ignored an image Linux copied that is not a usable PNG");
-                return;
+                return false;
             };
             app.clipboard()
                 .write_image(&Image::new_owned(rgba, width, height))
         }
     };
-    if let Err(error) = written {
+    if let Err(error) = &written {
         tracing::warn!(%error, "could not copy what Claude Desktop copied");
     }
+    written.is_ok()
 }
 
 /// RGBA pixels of a PNG within the size limits, checked before they are allocated.

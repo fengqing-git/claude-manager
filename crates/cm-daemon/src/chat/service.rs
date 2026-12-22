@@ -127,6 +127,9 @@ pub(crate) struct ChatService {
     changes: broadcast::Sender<ChatChange>,
     /// The hidden conversations the person saw, for the crew's notifications alone.
     hidden_seen: broadcast::Sender<ChatRef>,
+    /// Conversations whose cards came or changed, for the notice window alone: the list tells
+    /// only of the first that waits.
+    card_changes: broadcast::Sender<ChatRef>,
     /// `chat.tasks`, apart from `changes`: only the app's windows hear of them.
     pub(super) task_changes: broadcast::Sender<cm_proto::ChatRunningTasks>,
     /// [`ENDED_KEPT`] and [`TICK`], shorter in tests.
@@ -147,6 +150,7 @@ impl ChatService {
         let (changes, _) = broadcast::channel(256);
         let (task_changes, _) = broadcast::channel(256);
         let (hidden_seen, _) = broadcast::channel(256);
+        let (card_changes, _) = broadcast::channel(256);
         Arc::new_cyclic(|service| Self {
             sub_sessions: super::sub_sessions::SubSessions::new(service.clone()),
             surroundings,
@@ -161,6 +165,7 @@ impl ChatService {
             known: super::known_controls::KnownControls::default(),
             changes,
             hidden_seen,
+            card_changes,
             task_changes,
             timing: RwLock::new((ENDED_KEPT, TICK)),
             recovery: RwLock::default(),
@@ -244,6 +249,17 @@ impl ChatService {
 
     pub(super) fn tell_hidden_seen(&self, chat: ChatRef) {
         let _ = self.hidden_seen.send(chat);
+    }
+
+    /// Every conversation whose cards come or change from now on, but a team's.
+    pub(crate) fn subscribe_cards(&self) -> broadcast::Receiver<ChatRef> {
+        self.card_changes.subscribe()
+    }
+
+    pub(super) fn tell_cards(&self, chat: &ChatRef) {
+        if !self.hidden.is_hidden(&chat.session) {
+            let _ = self.card_changes.send(chat.clone());
+        }
     }
 
     fn table(&self) -> MutexGuard<'_, Table> {

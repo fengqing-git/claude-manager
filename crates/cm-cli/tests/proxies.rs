@@ -1,5 +1,5 @@
-//! `cm proxy add --link -` without a terminal, against an in-process daemon. The link comes on
-//! stdin and must never be shown.
+//! `cm proxy` without a terminal, against an in-process daemon. A link comes on stdin and must
+//! never be shown.
 #![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
@@ -21,6 +21,17 @@ async fn add_with_stdin(
     command
         .args(["proxy", "add", "linked", "--link", "-"])
         .write_stdin(input.to_vec());
+    output(command).await
+}
+
+async fn run(
+    daemon: &TestDaemon,
+    project: &tempfile::TempDir,
+    args: &[&str],
+    input: &str,
+) -> std::process::Output {
+    let mut command = daemon.cm(project.path());
+    command.args(args).write_stdin(input.to_owned());
     output(command).await
 }
 
@@ -115,5 +126,91 @@ async fn empty_or_oversized_input_is_refused_before_the_daemon_sees_it() {
     command.args(["proxy", "list"]);
     let listed = output(command).await;
     assert!(!String::from_utf8_lossy(&listed.stdout).contains("linked"));
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_proxy_goes_through_the_one_given_as_its_front() {
+    let (daemon, project) = TestDaemon::with_account(STEP).await;
+    let exit = [
+        "proxy",
+        "add",
+        "exit",
+        "203.0.113.9:1080",
+        "--front",
+        "FAKE",
+    ];
+    let added = run(&daemon, &project, &exit, "").await;
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+    let link = format!("socks5://alice:{SECRET}@203.0.113.10:1080\n");
+    let far = ["proxy", "add", "far", "--link", "-", "--front", "exit"];
+    let added = run(&daemon, &project, &far, &link).await;
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+    assert_secret_hidden(&added);
+
+    let listed = run(&daemon, &project, &["proxy", "list"], "").await;
+    let table = String::from_utf8_lossy(&listed.stdout);
+    let cells = |name: &str| -> Vec<String> {
+        table
+            .lines()
+            .find(|line| line.starts_with(name))
+            .unwrap_or_else(|| panic!("no {name} in {table}"))
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        cells("NAME"),
+        [
+            "NAME", "PROTOCOL", "ADDRESS", "THROUGH", "PASSWORD", "ACCOUNTS"
+        ]
+    );
+    assert_eq!(
+        cells("fake"),
+        ["fake", "SOCKS5", "127.0.0.1:1080", "—", "no", "claude1"]
+    );
+    assert_eq!(
+        cells("exit"),
+        ["exit", "SOCKS5", "203.0.113.9:1080", "fake", "no", "—"]
+    );
+    assert_eq!(
+        cells("far"),
+        ["far", "SOCKS5", "203.0.113.10:1080", "exit", "yes", "—"]
+    );
+
+    let listed = run(&daemon, &project, &["proxy", "list", "--json"], "").await;
+    let proxies: Vec<serde_json::Value> = serde_json::from_slice(&listed.stdout).unwrap();
+    let find = |name: &str| proxies.iter().find(|proxy| proxy["name"] == name).unwrap();
+    assert_eq!(find("fake")["frontId"], serde_json::Value::Null);
+    assert_eq!(find("exit")["frontId"], find("fake")["id"]);
+    assert_eq!(find("far")["frontId"], find("exit")["id"]);
+
+    // One that another goes through stays until that one is gone.
+    let refused = run(&daemon, &project, &["proxy", "remove", "exit"], "").await;
+    assert_eq!(refused.status.code(), Some(125), "{refused:?}");
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(stderr.contains("“exit” is still in use"), "{stderr}");
+    assert!(stderr.contains("go through it first: far."), "{stderr}");
+    for name in ["far", "exit"] {
+        let removed = run(&daemon, &project, &["proxy", "remove", name], "").await;
+        assert_eq!(removed.status.code(), Some(0), "{removed:?}");
+    }
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unknown_front_is_refused_before_anything_is_asked_or_added() {
+    let (daemon, project) = TestDaemon::with_account(STEP).await;
+    for way in [&["203.0.113.9:1080"][..], &["--link", "-"]] {
+        let mut args = vec!["proxy", "add", "exit", "--front", "nowhere"];
+        args.extend_from_slice(way);
+        // No link on stdin: that would be noticed after it.
+        let refused = run(&daemon, &project, &args, "").await;
+        assert_eq!(refused.status.code(), Some(125), "{refused:?}");
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(stderr.contains("Couldn't find “nowhere”"), "{stderr}");
+    }
+    let listed = run(&daemon, &project, &["proxy", "list"], "").await;
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains("exit"));
     daemon.stop().await;
 }

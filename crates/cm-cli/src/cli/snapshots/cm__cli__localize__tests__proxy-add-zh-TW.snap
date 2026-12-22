@@ -20,5 +20,8 @@ expression: "help(Language::ZhTw, path)"
       --link <LINK>
           分享連結（例如 vless://… 或 ss://…）或 Xray outbound JSON。填 - 會從標準輸入讀取，或以不顯示的方式詢問，連結就不會留在 shell 歷史紀錄裡
 
+      --front <PROXY>
+          先經過的代理伺服器（名稱或 id）
+
   -h, --help
           顯示說明

@@ -1,5 +1,6 @@
 //! The real proxy engine, end to end on loopback: an engine server per protocol, the
-//! daemon's core in front of it, and the exit check and the gateway through the core.
+//! daemon's core in front of it, and the exit check and the gateway through the core. In
+//! `chain` such a server is only the front node of a static SOCKS5 exit.
 //!
 //! Runs only when `CM_PROXY_CORE` names Xray-core, for example
 //! `CM_PROXY_CORE=/path/to/xray cargo test -p cm-daemon --lib proxy_core::real_tests`;
@@ -16,9 +17,12 @@ use cm_instance::{ExitIpService, GeolocationService, ProxyHealth};
 use cm_netstack::{DnsConfig, NetConfig, NetStack};
 use url::Url;
 
-use self::servers::{Server, node, services, start_server};
+use self::servers::{Server, Services, node, services, start_server};
 use super::*;
 
+mod chain;
+mod exit;
+mod segments;
 mod servers;
 
 pub(super) const EXIT_IP: &str = "203.0.113.7";
@@ -28,19 +32,23 @@ pub(super) const PROBE_TARGET: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(19
 pub(super) const TUNNEL_DNS: &str = "192.0.2.54";
 /// Where the server's resolver puts the services' names, sent on to 127.0.0.1.
 pub(super) const SERVICES: &str = "192.0.2.80";
+/// The static exit's own server: a name only the front node's server knows.
+pub(super) const EXIT_HOST: &str = "exit.cm-test.invalid";
+pub(super) const EXIT_PORT: u16 = 1080;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Protocol {
     VlessReality,
     Hysteria2,
     Shadowsocks,
+    Trojan,
     WireGuard,
 }
 
 impl Protocol {
     /// Whether the node is reached over TCP, so a stopped server refuses at once.
     pub(super) fn is_tcp(self) -> bool {
-        matches!(self, Self::VlessReality | Self::Shadowsocks)
+        matches!(self, Self::VlessReality | Self::Shadowsocks | Self::Trojan)
     }
 }
 
@@ -71,6 +79,11 @@ impl Lab {
         let services = services().await;
         let (server, fragment) = node(engine, protocol, &services);
         let server = start_server(engine, &server).await;
+        Self::with(engine, server, fragment, &services)
+    }
+
+    /// The daemon's cores for `fragment`, which reaches `services` through `server`.
+    fn with(engine: &Path, server: Server, fragment: String, services: &Services) -> Self {
         let dir = tempfile::TempDir::new().unwrap();
         let pids = dir.path().join("pids");
         std::fs::create_dir(&pids).unwrap();
@@ -134,7 +147,8 @@ impl Lab {
     }
 
     async fn check(&self, endpoint: &Endpoint) -> Result<cm_proto::ProxyCheck, ApiError> {
-        crate::proxy_check::check_through(endpoint, &self.exit, &self.geolocation, "node").await
+        let question = crate::proxy_check::Question::test("node");
+        crate::proxy_check::check_through(endpoint, &self.exit, &self.geolocation, question).await
     }
 }
 
@@ -197,9 +211,10 @@ async fn scenario(protocol: Protocol) {
     }
     assert_eq!(*health.borrow_and_update(), ProxyHealth::Down);
 
-    // A draft gets a core of its own, gone with its lease.
+    // A draft gets a core of its own, gone with its lease. It can be up before the core that
+    // died is started again, which waits a second.
     let draft = lab.endpoint(Owner::Draft(1)).await.unwrap();
-    assert_eq!(lab.pids().len(), 2);
+    assert!(until(Duration::from_secs(5), async || lab.pids().len() == 2).await);
     assert_eq!(lab.check(&draft).await.unwrap().exit_ip, EXIT_IP);
     drop(draft);
     assert!(until(Duration::from_secs(5), async || lab.pids().len() == 1).await);

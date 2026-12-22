@@ -23,7 +23,7 @@ function rules(css: string) {
   }));
 }
 
-/** Endless animations that would keep drawing while the window is hidden or behind others. */
+/** Endless animations that would keep drawing while the window is minimized or hidden. */
 function restless(css: string): string[] {
   const all = rules(css);
   const goneWhenUnseen = new Set(

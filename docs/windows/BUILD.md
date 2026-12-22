@@ -169,7 +169,7 @@ Windows 11 product validation passed under the ordinary desktop user `user1`, wi
 | Guest identity | UID `1000`, GID `1001` |
 | Working directory | `/mnt/cm-host/c/Users/user1/Desktop/tp` |
 | Management service | `cm-guest-bridge` active |
-| HTTPS request to `api.ipify.org` | `216.36.124.138` |
+| HTTPS request to `api.ipify.org` | Answered with an address |
 | Graceful stop | Both accounts stopped, zero sessions |
 
 The before/after preservation records matched the SSH key hashes, disk creation time and disk length; the disk remained 32 GiB with its original creation time. The real QEMU process also passed the ordinary-user process-access check: query-limited identity access was available, while nine stronger process rights and five token rights were denied. These results establish a real Linux product boot, guest commands, one managed HTTPS path and graceful stop; they do not establish the complete file/network isolation matrix.

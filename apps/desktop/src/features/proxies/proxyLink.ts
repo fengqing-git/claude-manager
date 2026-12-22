@@ -1,4 +1,4 @@
-import type { ProxyLinkPreview, ProxyProtocol } from '@/ipc/types';
+import type { ProxyLinkPreview, ProxyServer } from '@/ipc/types';
 import { proxyNameProblem } from '@/lib/validation';
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -13,9 +13,13 @@ export function looksLikeProxyLink(input: string): boolean {
   return URL_SCHEME.test(text) || text.startsWith('{') || /^\[(interface|peer)\]/i.test(text);
 }
 
-/** Every protocol but SOCKS5 runs through the bundled proxy engine. */
-export function isLinkProtocol(protocol: ProxyProtocol): boolean {
-  return protocol !== 'socks5';
+/**
+ * Whether the background service keeps the proxy as a link, for the bundled proxy engine to
+ * run: any protocol but SOCKS5, and a SOCKS5 server behind a front node. Of the SOCKS5 ones
+ * only those have a detail.
+ */
+export function isLinkProxy(proxy: Pick<ProxyServer, 'protocol' | 'detail'>): boolean {
+  return proxy.protocol !== 'socks5' || proxy.detail !== null;
 }
 
 /** `host:port`, with an IPv6 address in brackets. */

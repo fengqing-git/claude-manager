@@ -4,6 +4,12 @@ import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ProxyEditorSheet } from './ProxyEditorSheet';
+import {
+  CHAINED_SOCKS5,
+  connectionWithChainedSocks5,
+  EXIT_ALONE,
+  recordCalls,
+} from './proxyTestKit';
 
 const close = () => {};
 
@@ -14,19 +20,10 @@ const PASTE_LABEL = '貼上代理伺服器網址或分享連結';
 /** Text on screen, not what is kept for screen readers to announce. */
 const SHOWN = { ignore: 'script, style, .visually-hidden' };
 
-/** The params of each call to `methods`, in order. */
-function recordCalls(connection: MockConnection, methods: readonly string[]) {
-  const calls: { method: string; params: Record<string, unknown> }[] = [];
-  const call = connection.client.call.bind(connection.client);
-  connection.client.call = (async (method: string, params: unknown) => {
-    if (methods.includes(method)) calls.push({ method, params: params as Record<string, unknown> });
-    return call(method as never, params as never);
-  }) as typeof connection.client.call;
-  return calls;
-}
-
-function renderEditor(proxyId?: string) {
-  const connection = createMockConnection({ live: false, latency: 0 });
+function renderEditor(
+  proxyId?: string,
+  connection = createMockConnection({ live: false, latency: 0 }),
+) {
   const calls = recordCalls(connection, [
     'proxy.create',
     'proxy.update',
@@ -150,14 +147,21 @@ describe('ProxyEditorSheet with share links', () => {
     ).toBeVisible();
     expect(calls.at(-1)).toEqual({
       method: 'proxy.testDraft',
-      params: { host: '', port: 0, credentials: null, link: VLESS },
+      params: { host: '', port: 0, credentials: null, link: VLESS, front: null },
     });
 
     await user.click(within(dialog).getByRole('button', { name: '新增' }));
     expect(await screen.findByText('已新增代理伺服器「SG REALITY」。')).toBeVisible();
     expect(calls.at(-1)).toEqual({
       method: 'proxy.create',
-      params: { name: 'SG REALITY', host: '', port: 0, credentials: null, link: VLESS },
+      params: {
+        name: 'SG REALITY',
+        host: '',
+        port: 0,
+        credentials: null,
+        link: VLESS,
+        front: null,
+      },
     });
     unmount();
   });
@@ -294,7 +298,105 @@ describe('ProxyEditorSheet with share links', () => {
     expect(await screen.findByText('已儲存「Singapore」。')).toBeVisible();
     expect(calls.at(-1)).toEqual({
       method: 'proxy.update',
-      params: { id: ids.singapore, patch: { name: 'Singapore', link: HY2 }, credentials: 'keep' },
+      params: {
+        id: ids.singapore,
+        patch: { name: 'Singapore', link: HY2 },
+        credentials: 'keep',
+        front: 'keep',
+      },
+    });
+    unmount();
+  });
+
+  it('reads a SOCKS5 server behind a front node as a link, not into the fields', async () => {
+    const { user, calls, unmount } = renderEditor();
+    const dialog = await screen.findByRole('dialog', { name: '新增代理伺服器' });
+    await user.click(within(dialog).getByLabelText(PASTE_LABEL));
+    await user.paste(CHAINED_SOCKS5);
+    expect(await within(dialog).findByText('203.0.113.50:1080')).toBeVisible();
+    expect(within(dialog).getByText('SOCKS5')).toBeVisible();
+    expect(within(dialog).getByText('經前置節點')).toBeVisible();
+    expect(within(dialog).queryByLabelText('位址')).not.toBeInTheDocument();
+    expect(dialog.textContent).not.toContain('mock-password');
+
+    const name = within(dialog).getByLabelText('名稱');
+    await user.clear(name);
+    await user.type(name, 'Static IP');
+    await user.click(within(dialog).getByRole('button', { name: '新增' }));
+    expect(await screen.findByText('已新增代理伺服器「Static IP」。')).toBeVisible();
+    expect(calls.at(-1)).toEqual({
+      method: 'proxy.create',
+      params: {
+        name: 'Static IP',
+        host: '',
+        port: 0,
+        credentials: null,
+        link: CHAINED_SOCKS5,
+        front: null,
+      },
+    });
+    unmount();
+  });
+
+  it('says that the front node was not pasted along', async () => {
+    const { user, unmount } = renderEditor();
+    const dialog = await screen.findByRole('dialog', { name: '新增代理伺服器' });
+    await user.click(within(dialog).getByLabelText(PASTE_LABEL));
+    await user.paste(EXIT_ALONE);
+    expect(await within(dialog).findByText('無法使用這個代理連結', SHOWN)).toBeVisible();
+    expect(within(dialog).getByText(/請把前置節點一起放進 outbounds/)).toBeVisible();
+    unmount();
+  });
+
+  it('renames a saved SOCKS5 server behind a front node without touching its link', async () => {
+    pretendPlatform('mac');
+    const { connection, proxy } = await connectionWithChainedSocks5();
+    const { user, calls, unmount } = renderEditor(proxy.id, connection);
+    const dialog = await screen.findByRole('dialog', { name: '編輯「Static IP」' });
+    expect(within(dialog).getByText('SOCKS5')).toBeVisible();
+    expect(within(dialog).getByText('203.0.113.50:1080')).toBeVisible();
+    expect(within(dialog).getByText('經前置節點')).toBeVisible();
+    expect(within(dialog).getByText('連結存在鑰匙圈，不會顯示')).toBeVisible();
+    expect(within(dialog).queryByLabelText('位址')).not.toBeInTheDocument();
+
+    const name = within(dialog).getByLabelText('名稱');
+    await user.clear(name);
+    await user.type(name, 'Static IP 2');
+    await user.click(within(dialog).getByRole('button', { name: '儲存' }));
+    expect(await screen.findByText('已儲存「Static IP 2」。')).toBeVisible();
+    expect(calls.at(-1)).toEqual({
+      method: 'proxy.update',
+      params: {
+        id: proxy.id,
+        patch: { name: 'Static IP 2' },
+        credentials: 'keep',
+        front: 'keep',
+      },
+    });
+    unmount();
+  });
+
+  it('takes the front node away with a plain address, sent as the new link', async () => {
+    const address = '203.0.113.60:1080:demo:mock-password';
+    const { connection, proxy } = await connectionWithChainedSocks5();
+    const { user, calls, unmount } = renderEditor(proxy.id, connection);
+    const dialog = await screen.findByRole('dialog', { name: '編輯「Static IP」' });
+    await user.click(within(dialog).getByLabelText('更換連結'));
+    await user.paste(address);
+    expect(await within(dialog).findByText('203.0.113.60:1080')).toBeVisible();
+    expect(within(dialog).getByText('含帳號密碼')).toBeVisible();
+    expect(within(dialog).queryByText('經前置節點')).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: '儲存' }));
+    expect(await screen.findByText('已儲存「Static IP」。')).toBeVisible();
+    expect(calls.at(-1)).toEqual({
+      method: 'proxy.update',
+      params: {
+        id: proxy.id,
+        patch: { name: 'Static IP', link: address },
+        credentials: 'keep',
+        front: 'keep',
+      },
     });
     unmount();
   });
@@ -312,7 +414,12 @@ describe('ProxyEditorSheet with share links', () => {
     expect(await screen.findByText('已儲存「Tokyo 1」。')).toBeVisible();
     expect(calls.at(-1)).toEqual({
       method: 'proxy.update',
-      params: { id: ids.tokyo, patch: { name: 'Tokyo 1', link: VLESS }, credentials: 'keep' },
+      params: {
+        id: ids.tokyo,
+        patch: { name: 'Tokyo 1', link: VLESS },
+        credentials: 'keep',
+        front: 'keep',
+      },
     });
     unmount();
   });

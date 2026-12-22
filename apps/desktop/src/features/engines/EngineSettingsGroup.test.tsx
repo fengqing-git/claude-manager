@@ -139,6 +139,21 @@ describe('authorizing from the settings', () => {
     expect(await row.findByText('已授權')).toBeVisible();
   });
 
+  it('says why the account’s Chrome could not be installed, and authorizes again', async () => {
+    const { user, connection } = open('desktopOnly', ({ scenarios }) =>
+      scenarios.authorizationEnds('installFails'),
+    );
+    const row = await rowOf('desktop');
+    await user.click(row.getByRole('button', { name: '授權' }));
+    // Chrome, not Claude Desktop, whose errors it shares.
+    expect(await row.findByText(/^無法在沙箱裡安裝 Chrome。/)).toBeVisible();
+    expect(row.getByText('沒能完成授權')).toBeVisible();
+    connection.scenarios.authorizationEnds('installs');
+    await user.click(row.getByRole('button', { name: '再授權一次' }));
+    await user.type(await row.findByRole('textbox', { name: '驗證碼' }), 'code{Enter}');
+    expect(await row.findByText('已授權')).toBeVisible();
+  });
+
   it('is given up with 取消, and says nothing more of it', async () => {
     pretendPlatform('windows');
     const { user, call } = open('desktopOnly');

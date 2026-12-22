@@ -57,6 +57,7 @@ function walk(event: KeyboardEvent<HTMLElement>) {
 export function GoalList({
   goals,
   yours,
+  unseen,
   isHandedIn,
   isLoading = false,
   current,
@@ -66,6 +67,8 @@ export function GoalList({
   goals: readonly CrewGoal[];
   /** How many of each goal's tasks wait for the person (`yourTasksByGoal`). */
   yours: ReadonlyMap<string, number>;
+  /** The finished goals not opened since (`useGoalNews`). */
+  unseen: ReadonlySet<string>;
   /** The project hands finished work in to its own queue. */
   isHandedIn: boolean;
   /** The goals are still being read: quiet rows stand where they will be. */
@@ -116,6 +119,7 @@ export function GoalList({
         <GoalRows
           goals={goals}
           yours={yours}
+          unseen={unseen}
           isHandedIn={isHandedIn}
           current={current}
           onPick={onPick}
@@ -128,12 +132,14 @@ export function GoalList({
 function GoalRows({
   goals,
   yours,
+  unseen,
   isHandedIn,
   current,
   onPick,
 }: {
   goals: readonly CrewGoal[];
   yours: ReadonlyMap<string, number>;
+  unseen: ReadonlySet<string>;
   isHandedIn: boolean;
   current: string | null;
   onPick: (goal: string) => void;
@@ -159,6 +165,7 @@ function GoalRows({
             isFirst={group === firstGroup}
             goals={groups[group]}
             yours={yours}
+            unseen={unseen}
             current={current}
             tabStop={tabStop}
             onPick={onPick}
@@ -174,6 +181,7 @@ function Group({
   isFirst,
   goals,
   yours,
+  unseen,
   current,
   tabStop,
   onPick,
@@ -182,6 +190,7 @@ function Group({
   isFirst: boolean;
   goals: readonly CrewGoal[];
   yours: ReadonlyMap<string, number>;
+  unseen: ReadonlySet<string>;
   current: string | null;
   tabStop: string | null;
   onPick: (goal: string) => void;
@@ -207,6 +216,7 @@ function Group({
               parts={taskParts(entry.item, yours.get(entry.item.id) ?? 0)}
               group={group}
               isCurrent={!entry.isExiting && entry.item.id === current}
+              isUnseen={unseen.has(entry.item.id)}
               isTabStop={entry.item.id === tabStop}
               when={when.ago(entry.item.updatedAt, now)}
               changed={t('crew.goals.changed', { time: when.clock(entry.item.updatedAt) })}
@@ -225,6 +235,7 @@ function GoalItem({
   parts,
   group,
   isCurrent,
+  isUnseen,
   isTabStop,
   when,
   changed,
@@ -235,6 +246,8 @@ function GoalItem({
   parts: Readonly<Record<Part, number>>;
   group: GoalGroup;
   isCurrent: boolean;
+  /** It finished and was not opened since. */
+  isUnseen: boolean;
   isTabStop: boolean;
   /** When it last changed: in brief, and in words. */
   when: string;
@@ -273,6 +286,12 @@ function GoalItem({
               {t('crew.goals.parts.needsYou', { count: needsYou })}
             </span>
           </span>
+        )}
+        {isUnseen && (
+          <>
+            <span className={styles.unseen} aria-hidden="true" />
+            <span className="visually-hidden">{t('crew.goals.unseen')}</span>
+          </>
         )}
         {group === 'done' && time}
       </span>

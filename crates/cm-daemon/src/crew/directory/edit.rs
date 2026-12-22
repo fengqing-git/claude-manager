@@ -263,7 +263,7 @@ impl Crew {
         self.check_worker(&params.member.worker).await?;
         self.change_project(&params.project, |project| {
             let others: Vec<&CrewMember> = project.view.members.iter().collect();
-            let member = validate::member(params.member, id, None, &others)?;
+            let member = self.card_from(params.member, id, None, &others)?;
             project.view.members.push(member);
             Ok(())
         })
@@ -290,7 +290,7 @@ impl Crew {
             {
                 keeps_a_lead(project, &before)?;
             }
-            let member = validate::member(params.member, params.id, Some(&before), &others)?;
+            let member = self.card_from(params.member, params.id, Some(&before), &others)?;
             project.view.members[at] = member;
             Ok(())
         })
@@ -447,6 +447,19 @@ impl Crew {
     pub(in crate::crew) async fn new_member_id(&self) -> Result<String, ApiError> {
         let taken = self.store.call(|store| store.crew_ids()).await?;
         ids::short(b'm', |id| taken.contains(id))
+    }
+
+    /// A card as written ([`validate::member`]), its model and effort as its agent's CLI
+    /// takes them.
+    pub(in crate::crew) fn card_from(
+        &self,
+        new: NewCrewMember,
+        id: String,
+        before: Option<&CrewMember>,
+        others: &[&CrewMember],
+    ) -> Result<CrewMember, ApiError> {
+        let card = validate::member(new, id, before, others)?;
+        self.state().card_as_taken(card, before)
     }
 
     async fn check_workers(&self, members: &[CrewMember]) -> Result<(), ApiError> {

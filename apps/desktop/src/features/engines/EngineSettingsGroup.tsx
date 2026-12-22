@@ -181,12 +181,7 @@ function EngineRow({
       </div>
       <Collapse isOpen={signIn.isRunning}>
         <div className={styles.flow}>
-          <EngineSteps
-            instance={view.instance.id}
-            engine={engine}
-            signIn={signIn}
-            onCancel={signIn.cancel}
-          />
+          <EngineSteps engine={engine} signIn={signIn} onCancel={signIn.cancel} />
         </div>
       </Collapse>
       <Collapse isOpen={hasFailed}>

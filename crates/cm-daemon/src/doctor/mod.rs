@@ -48,8 +48,8 @@ pub(crate) async fn run(daemon: &Daemon) -> Result<Vec<Check>, ApiError> {
     let (machine, keychain, shortcuts) =
         tokio::join!(machine, keychain(daemon), shortcuts::status(daemon));
     let mut all = machine.map_err(api)?;
-    // Only proxies other than SOCKS5 need the proxy engine; a missing one is said here until
-    // it has a check of its own.
+    // Every proxy but a SOCKS5 server without a front node needs the proxy engine; a missing
+    // one is said here until it has a check of its own.
     let engine = if daemon.proxy_cores.is_installed() {
         "installed"
     } else {

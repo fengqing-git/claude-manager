@@ -86,6 +86,36 @@ pub struct Timing {
     /// How often shared folders that could not be used are looked at again, such as one on a
     /// disk mounted after the daemon started.
     pub folder_recheck: Duration,
+    /// How where proxies exit is found out, for the accounts whose time zone follows it.
+    pub region: RegionTiming,
+}
+
+/// When the daemon asks where a proxy exits (`docs/proxies.md`〈時區與語言跟隨代理〉).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegionTiming {
+    /// How long a start tries before it fails, while the time zone is not confirmed.
+    pub start_limit: Duration,
+    /// How long a start waits for the app to say whether an account from before the daemon
+    /// kept it follows its proxy.
+    pub word_limit: Duration,
+    /// How often the proxy of a running account is asked again.
+    pub interval: Duration,
+    /// The waits after answers that failed, in turn; then `interval` again.
+    pub retries: [Duration; 5],
+    /// An answer this recent is still good for an account that starts.
+    pub fresh: Duration,
+}
+
+impl Default for RegionTiming {
+    fn default() -> Self {
+        Self {
+            start_limit: Duration::from_secs(45),
+            word_limit: Duration::from_secs(10),
+            interval: Duration::from_secs(5 * 60),
+            retries: [2, 5, 10, 30, 60].map(Duration::from_secs),
+            fresh: Duration::from_secs(30),
+        }
+    }
 }
 
 impl Default for Timing {
@@ -96,6 +126,7 @@ impl Default for Timing {
             stop_timeout: Duration::from_secs(15),
             backup_work_factor: crate::backup::WORK_FACTOR,
             folder_recheck: Duration::from_secs(5),
+            region: RegionTiming::default(),
         }
     }
 }

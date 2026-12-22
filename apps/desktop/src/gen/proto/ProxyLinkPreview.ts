@@ -10,11 +10,16 @@ export type ProxyLinkPreview = { protocol: ProxyProtocol, host: string, port: nu
  */
 name: string | null, 
 /**
- * SOCKS5 user name and password are in the link.
+ * SOCKS5 user name and password are in the link. Those of a server pasted with a front
+ * node count as part of the node.
  */
 hasCredentials: boolean, 
 /**
  * The node sends its secrets without TLS (plain VLESS or Trojan, allowed only on this
  * computer or the local network); always false for SOCKS5.
  */
-insecure: boolean, };
+insecure: boolean, 
+/**
+ * This computer reaches the node over UDP, so it can't go through another proxy.
+ */
+overUdp: boolean, };

@@ -104,6 +104,74 @@ async fn the_same_words_again_are_not_sent_again() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_same_answer_to_the_next_question_is_sent() {
+    let fixture = fixture().await;
+    let (asker, _codex) = fixture.playing("Codex").await;
+    let (asked, _front) = fixture.playing("Front").await;
+    let question = posted(
+        &fixture,
+        &asker,
+        post(CrewPostKind::Question, "Keep the index?", &[&asked]),
+    )
+    .await;
+    let thread = question.thread.id;
+    let first = posted(&fixture, &asked, answer(&thread, "yes")).await;
+    let again = posted(&fixture, &asked, answer(&thread, "yes")).await;
+    assert!(again.is_duplicate, "answered twice");
+    assert_eq!(again.post, first.post);
+    let next = NewPost {
+        thread: Some(thread.clone()),
+        ..post(CrewPostKind::Question, "And the view?", &[])
+    };
+    posted(&fixture, &asker, next).await;
+    let second = posted(&fixture, &asked, answer(&thread, "yes")).await;
+    assert!(!second.is_duplicate);
+    assert_eq!(second.reached[0].task.as_deref(), Some(asker.as_str()));
+    let again = posted(&fixture, &asked, answer(&thread, "yes")).await;
+    assert!(again.is_duplicate);
+    assert_eq!(again.thread.posts.len(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_s_same_answer_reaches_the_pilot_who_asks_again() {
+    let fixture = fixture().await;
+    let ask = |thread: Option<&str>, text: &str| NewPost {
+        thread: thread.map(str::to_owned),
+        ..post(CrewPostKind::Question, text, &["you"])
+    };
+    let asked = fixture
+        .crew
+        .lead_board_post(&fixture.goal, ask(None, "Ship it?"))
+        .await
+        .unwrap();
+    let thread = asked.thread.id;
+    let yes = || {
+        fixture.crew.person_board_post(cm_proto::PostCrewBoard {
+            goal: fixture.goal.clone(),
+            thread: Some(thread.clone()),
+            kind: CrewPostKind::Answer,
+            to: Vec::new(),
+            is_to_lead: false,
+            is_to_all: false,
+            paths: Vec::new(),
+            text: "可以".into(),
+        })
+    };
+    let answered = yes().await.unwrap();
+    assert_eq!((answered.posts.len(), answered.is_for_you), (2, false));
+    let asked = fixture
+        .crew
+        .lead_board_post(&fixture.goal, ask(Some(thread.as_str()), "With the docs?"))
+        .await
+        .unwrap();
+    assert!(asked.thread.is_for_you);
+    for _ in 0..2 {
+        let answered = yes().await.unwrap();
+        assert_eq!((answered.posts.len(), answered.is_for_you), (4, false));
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_thread_goes_to_the_pilot_after_four_posts_of_members() {
     let fixture = fixture().await;
     let (asker, _codex) = fixture.playing("Codex").await;

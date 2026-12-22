@@ -6,7 +6,8 @@ import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { isFailing, liveHealthOf } from '@/ipc/proxyChecks';
 import { useIsCheckingProxy, useProxyReport } from '@/ipc/queries';
-import type { ApiError, InstanceView, ProxyServer } from '@/ipc/types';
+import type { ApiError, InstanceView, ProxyId, ProxyServer } from '@/ipc/types';
+import { joinedCjk } from '@/lib/format';
 import { Collapse } from '@/lib/motion/Collapse';
 import type { ListMotionRowProps } from '@/lib/motion/useListMotion';
 import { Button } from '@/ui/Button';
@@ -21,9 +22,14 @@ import styles from './ProxyRow.module.css';
 import { HEALTH_TONES, ProxyStatus, proxyStateOf } from './ProxyStatus';
 import { ProxyUsers } from './ProxyUsers';
 import { proxyAddress } from './proxyLink';
+import { directlyBehind, frontsOf } from './proxyRoute';
+import { proxyToFix } from './proxyToFix';
+import { useProxyDetail } from './useProxyDetail';
 
 export interface ProxyRowProps {
   proxy: ProxyServer;
+  /** Every proxy, to tell which ones this one goes through and which go through it. */
+  proxies: readonly ProxyServer[];
   /** The accounts set to use this proxy. */
   users: InstanceView[];
   onTest: (proxy: ProxyServer) => void;
@@ -33,15 +39,18 @@ export interface ProxyRowProps {
 }
 
 /** One proxy: how it is doing, where it leads, and who uses it. The row opens its editor. */
-export function ProxyRow({ proxy, users, onTest, onDelete, motion }: ProxyRowProps) {
+export function ProxyRow({ proxy, proxies, users, onTest, onDelete, motion }: ProxyRowProps) {
   const { t } = useTranslation();
   const dialogs = useDialogs();
+  const detail = useProxyDetail(proxy.detail);
+  const [front] = frontsOf(proxy, proxies);
   const report = useProxyReport(proxy.id);
   const isChecking = useIsCheckingProxy(proxy.id);
   const { triggerProps, state: menuState } = useContextMenu();
   const live = liveHealthOf(proxy.id, users);
   const state = proxyStateOf(report, live);
-  const edit = () => dialogs.open({ kind: 'proxyEditor', proxyId: proxy.id });
+  const openEditor = (id: ProxyId) => dialogs.open({ kind: 'proxyEditor', proxyId: id });
+  const edit = () => openEditor(proxy.id);
   const menuLabel = t('proxies.more', { name: proxy.name });
   const status = isChecking
     ? t('proxyHealth.checking')
@@ -73,6 +82,7 @@ export function ProxyRow({ proxy, users, onTest, onDelete, motion }: ProxyRowPro
           };
   }
   const problemText = problem && describeError(problem, currentLanguage());
+  const toFix = (problem && proxyToFix(problem, proxies)) ?? proxy;
 
   return (
     <ListRow className={styles.row} data-state={state} {...triggerProps} {...motion}>
@@ -88,22 +98,37 @@ export function ProxyRow({ proxy, users, onTest, onDelete, motion }: ProxyRowPro
           </ListRowButton>
           <ProxyProtocolTag protocol={proxy.protocol} />
         </p>
-        <p className={styles.address}>
+        <p className={styles.address} data-through={front ? true : undefined}>
           <span className={styles.addressText}>{proxyAddress(proxy.host, proxy.port)}</span>
-          {proxy.detail && (
+          {front && (
             <>
               <span className={styles.separator} aria-hidden="true">
                 ·
               </span>
-              <span className={styles.detail} title={proxy.detail}>
-                {proxy.detail}
+              <span className={styles.through}>
+                {joinedCjk(t('proxies.editor.through', { name: front.name }))}
+              </span>
+            </>
+          )}
+          {detail && (
+            <>
+              <span className={styles.separator} aria-hidden="true">
+                ·
+              </span>
+              <span className={styles.detail} title={detail}>
+                {detail}
               </span>
             </>
           )}
         </p>
       </div>
       <ProxyStatus className={styles.exit} report={report} live={live} isChecking={isChecking} />
-      <ProxyUsers className={styles.users} proxyName={proxy.name} users={users} />
+      <ProxyUsers
+        className={styles.users}
+        proxyName={proxy.name}
+        users={users}
+        passers={directlyBehind(proxy.id, proxies)}
+      />
       <div className={styles.actions}>
         <Button
           size="small"
@@ -126,8 +151,10 @@ export function ProxyRow({ proxy, users, onTest, onDelete, motion }: ProxyRowPro
             title={problemText.title}
             hint={problemText.hint}
             actions={
-              <Button size="small" variant="primary" onPress={edit}>
-                {t('proxies.edit')}
+              <Button size="small" variant="primary" onPress={() => openEditor(toFix.id)}>
+                {toFix.id === proxy.id
+                  ? t('proxies.edit')
+                  : t('proxies.editor.frontEdit', { name: toFix.name })}
               </Button>
             }
           />

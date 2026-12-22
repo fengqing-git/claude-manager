@@ -178,6 +178,7 @@
     "title": "正在启动 {name}",
     "firstBoot": "首次启动需要几分钟",
     "steps": "启动步骤",
+    "locatingProxy": "等代理连上，确认它的位置，用来定这个账号的时区",
     "stepDone": "{step}，已完成",
     "stepCurrent": "{step}，进行中",
     "stepPending": "{step}，未开始"
@@ -804,9 +805,9 @@
     "rewind": {
       "menu": "回退",
       "both": "对话和文件",
-      "bothDetail": "先在终端中还原文件，再回来回退对话",
+      "bothDetail": "先在终端中还原文件，再回来回退对话；原来的对话会留在列表里",
       "conversation": "仅对话",
-      "conversationDetail": "文件保持现状",
+      "conversationDetail": "文件保持现状，原来的对话会留在列表里",
       "files": "仅文件",
       "filesDetail": "在终端中还原，对话保持现状",
       "limit": "只会还原 Claude 用编辑工具改过的文件；仅由命令（例如 rm、mv、sed）改动的文件不会还原。",
@@ -817,7 +818,11 @@
       "followUp": "文件还原好了吗？接下来把对话回退到“{prompt}”之前。",
       "followUpConfirm": "回退对话",
       "followUpCancel": "以后再说",
-      "notSaved": "这条消息尚未写入记录，请稍后再回退对话"
+      "notSaved": "这条消息尚未写入记录，请稍后再回退对话",
+      "done": "已回退",
+      "originalTitle": "（回退前{number, plural, =1 {} other { #}}）{title}",
+      "originalMarked": "原来的对话还在列表里，名字前面加了“回退前”。",
+      "originalKept": "原来的对话还在列表里。"
     },
     "toolView": {
       "showAll": "展开全文（{count} 行）",
@@ -863,7 +868,7 @@
     },
     "message": {
       "edit": "编辑后重新发送",
-      "editHint": "将对话回退到这条消息之前，并把消息放回输入框供你修改；文件不会还原。"
+      "editHint": "将对话回退到这条消息之前，并把消息放回输入框供你修改。文件不会还原，原来的对话会留在列表里。"
     },
     "turn": {
       "files": "更改了 {count, plural, one {# 个文件} other {# 个文件}}",
@@ -978,6 +983,14 @@
         "startFailed": "Claude Code 无法启动",
         "unknown": "原因不明"
       }
+    },
+    "recordGone": {
+      "title": "找不到这段对话的记录",
+      "body": "记录可能已被清理，或者这个账号现在读不到。可以再试一次，或在同一个文件夹开新对话；原来的记录不会被改动。",
+      "retry": "再试一次",
+      "startNew": "开新对话",
+      "waitingMoves": "排队的 {count, plural, other {# 条消息}}会放进新对话的输入框，不会自动发送。",
+      "waitingStays": "还有 {count, plural, other {# 条消息}}在排队，会留在这个标签页里。"
     },
     "menu": {
       "close": "关闭终端里的菜单",

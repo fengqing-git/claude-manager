@@ -20,6 +20,18 @@ pub(super) struct Said<'a> {
     pub(super) text: &'a str,
     /// The thread it joins: the same short answer in another thread is no repeat.
     pub(super) thread: Option<&'a str>,
+    /// Of an answer, the `seq` of its thread's last question: the same words before that
+    /// answered another one.
+    pub(super) question: Option<i64>,
+}
+
+/// The `seq` of the last question in a thread's posts, whoever asked it.
+pub(super) fn last_question(posts: &[CrewPostRecord]) -> Option<i64> {
+    posts
+        .iter()
+        .rev()
+        .find(|post| kind_of(post) == CrewPostKind::Question)
+        .map(|post| post.seq)
 }
 
 /// The earlier post of the same author, kind and words, when one is recent enough.
@@ -43,6 +55,7 @@ pub(super) fn duplicate(
                 && kind_of(post) == said.kind
                 && post.text.trim() == said.text.trim()
                 && said.thread.is_none_or(|thread| post.thread == thread)
+                && said.question.is_none_or(|question| post.seq > question)
         })
         .cloned()
 }
@@ -169,6 +182,7 @@ mod tests {
             kind,
             text,
             thread,
+            question: None,
         };
         let recent = [post("p1", "warning", "API changed", "[]", 600, now)];
         let warning = said(&author, CrewPostKind::Warning, " API changed ", None);
@@ -199,6 +213,32 @@ mod tests {
         );
         let old = [post("p1", "warning", "API changed", "[]", 1900, now)];
         assert!(duplicate(&old, &warning, now).is_none());
+    }
+
+    #[test]
+    fn the_same_answer_to_the_next_question_is_no_repeat() {
+        let now = Timestamp::now();
+        let author = Party::Task("taaaaa".into());
+        let kept = |seq, kind, text| CrewPostRecord {
+            seq,
+            ..post("p1", kind, text, "[]", 60, now)
+        };
+        let mut posts = vec![kept(4, "question", "Port 80?"), kept(5, "answer", "yes")];
+        let is_repeat = |posts: &[CrewPostRecord]| {
+            let said = Said {
+                author: &author,
+                kind: CrewPostKind::Answer,
+                text: "yes",
+                thread: Some("hhhh"),
+                question: last_question(posts),
+            };
+            duplicate(posts, &said, now).is_some()
+        };
+        assert!(is_repeat(&posts), "the same question, answered twice");
+        posts.push(kept(8, "question", "And TLS?"));
+        assert!(!is_repeat(&posts));
+        posts.push(kept(9, "answer", "yes"));
+        assert!(is_repeat(&posts));
     }
 
     #[test]

@@ -1,0 +1,101 @@
+import { ArrowUpRight, PencilLine, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { formatRelativeTime } from '@/lib/format';
+import { quotableLine } from '@/lib/plainText';
+import { type Card, isOver } from '../model/desk';
+import { hasWords } from '../model/entry';
+import type { DeskActs } from '../useDesk';
+import { briefOf, MOST_PLACE, nameOf, placeOf, spokenNameOf, toneOf } from '../words/who';
+import type { Speech } from '../words/words';
+import styles from './CardHead.module.css';
+import { SourceMark } from './SourceMark';
+import { standingOf } from './standing';
+import type { GuardProps } from './useGuard';
+
+export interface CardHeadProps {
+  card: Card;
+  isOpen: boolean;
+  /** Nothing on the card has to be pressed, so all of it leads there. */
+  isAllOfIt: boolean;
+  guard: GuardProps;
+  acts: DeskActs;
+  speech: Speech;
+}
+
+/**
+ * Whose card it is, always in the same place: folded it is the whole card and opens it, open it
+ * leads to where it came from in the app.
+ */
+export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardHeadProps) {
+  const { t } = useTranslation();
+  const { id, notice, entry } = card;
+  const name = nameOf(notice);
+  const place = placeOf(notice.source);
+  const what = standingOf(card, t) ?? briefOf(notice);
+  const when = formatRelativeTime(notice.at, speech.now, speech.locale, t, 'narrow');
+  const isDraft = !isOpen && hasWords(entry);
+  const isDone = entry.phase.kind === 'sent';
+  const isWaiting = notice.group === 'needsYou' && !isOver(card);
+  const leads = place
+    ? t('notices.openPlace', { place: quotableLine(place, MOST_PLACE) })
+    : t('notices.openApp');
+  return (
+    <header {...guard} className={styles.head} data-open={isOpen || undefined}>
+      <button
+        type="button"
+        className={styles.who}
+        data-all={isAllOfIt || undefined}
+        data-stop={isOpen ? undefined : ''}
+        aria-label={isOpen ? leads : t('notices.card', { who: spokenNameOf(notice, t), what })}
+        aria-expanded={isOpen ? undefined : false}
+        onClick={() => (isOpen ? acts.go(id) : acts.expand(id))}
+        onFocus={(event) => {
+          // The keyboard moved here: that opens it, as pressing its line does.
+          const isMoved = event.currentTarget.matches(':root[data-keyboard] :focus-visible');
+          if (!isOpen && isMoved) acts.expand(id);
+        }}
+      >
+        <SourceMark
+          source={notice.source}
+          name={name}
+          tone={toneOf(notice)}
+          pictures={acts.pictures}
+        />
+        <span className={styles.from}>
+          <span className={styles.name}>{name}</span>
+          {notice.source.plugin && <span className={styles.kind}>{t('notices.plugin')}</span>}
+          {isOpen
+            ? place && <span className={styles.place}>{place}</span>
+            : what !== '' && <span className={styles.what}>{what}</span>}
+          {isDraft && (
+            <PencilLine
+              size={12}
+              strokeWidth={2.2}
+              className={styles.draft}
+              role="img"
+              aria-label={t('notices.draft')}
+            />
+          )}
+          <time className={styles.time} dateTime={notice.at}>
+            {when}
+          </time>
+          {isOpen && (
+            <ArrowUpRight size={13} strokeWidth={2.2} className={styles.leads} aria-hidden="true" />
+          )}
+        </span>
+      </button>
+      {isOpen && !isDone && (
+        <button
+          type="button"
+          className={styles.away}
+          data-cross={isWaiting ? undefined : ''}
+          aria-label={isWaiting ? undefined : t('notices.dismiss')}
+          disabled={entry.phase.kind === 'sending'}
+          onClick={() => acts.putAway(id)}
+        >
+          {isWaiting ? t('notices.later') : <X size={12} strokeWidth={2.6} aria-hidden="true" />}
+        </button>
+      )}
+    </header>
+  );
+}

@@ -4,12 +4,18 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cm_model::Profile;
 use tokio::sync::broadcast::Receiver;
+use tokio::sync::watch;
 use url::Url;
 
 use super::*;
 
 const DESK: &str = "desk@example.com";
+/// A page that shows a code to bring back.
 const PAGE: &str = "https://claude.com/cai/oauth/authorize?code=true&state=s\
+    &redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback\
+    &login_hint=desk%40example.com";
+/// One that returns to Claude Code by itself.
+const LISTENER_PAGE: &str = "https://claude.com/cai/oauth/authorize?code=true&state=s\
     &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&login_hint=desk%40example.com";
 const CODE: &str = "the-code#the-state";
 
@@ -48,6 +54,8 @@ impl Played {
 
 struct Port {
     prepared: Result<Prepared, ApiError>,
+    /// How installing the account's browser ends, for a Linux without one.
+    installs: Option<watch::Receiver<Option<Result<(), ApiError>>>>,
     signed_in: SignedInPlace,
     /// Claude Code says nothing this many times.
     silent: AtomicUsize,
@@ -60,6 +68,16 @@ struct Port {
 impl SignInPort for Port {
     async fn prepare(&self, _: ClaudeEngine) -> Result<Prepared, ApiError> {
         self.prepared.clone()
+    }
+
+    async fn prepare_browser(&self, installing: &(dyn Fn() + Send + Sync)) -> Result<(), ApiError> {
+        let Some(installs) = &self.installs else {
+            return Ok(());
+        };
+        installing();
+        let mut ends = installs.clone();
+        let ended = ends.wait_for(Option::is_some).await.unwrap();
+        ended.clone().unwrap()
     }
 
     async fn open(
@@ -132,12 +150,22 @@ fn desktop(is_done: bool) -> Prepared {
 
 impl Bench {
     fn new(prepared: Result<Prepared, ApiError>, signed_in: Option<&str>) -> Self {
+        Self::with_browser(prepared, signed_in, None)
+    }
+
+    /// `installs` in a Linux without a browser: how installing one ends, once it does.
+    fn with_browser(
+        prepared: Result<Prepared, ApiError>,
+        signed_in: Option<&str>,
+        installs: Option<watch::Receiver<Option<Result<(), ApiError>>>>,
+    ) -> Self {
         let bus = EventBus::new();
         let events = bus.subscribe();
         let logins = Logins::new(bus.clone(), Profile::Dev, Arc::new(|_, _| Ok(())));
         let (sender, sessions) = mpsc::unbounded_channel();
         let port = Arc::new(Port {
             prepared,
+            installs,
             signed_in: SignedInPlace {
                 is_signed_in: signed_in.is_some(),
                 email: signed_in.map(str::to_owned),
@@ -242,6 +270,74 @@ async fn a_person_agrees_once_and_claude_code_is_signed_in_as_the_desktops_accou
     assert!(bench.authorizations.views().is_empty());
 }
 
+/// Claude Code's page is only good while Claude Code waits: it starts once there is a browser to
+/// show it, however long that takes, and never without one.
+#[tokio::test(start_paused = true)]
+async fn claude_code_starts_only_once_its_page_has_a_browser() {
+    let (ends, installs) = watch::channel(None);
+    let mut bench = Bench::with_browser(Ok(desktop(false)), Some(DESK), Some(installs));
+    let started = bench.start(ClaudeEngine::Desktop, false);
+    let preparing = EngineAuthorizationState::Starting {
+        is_preparing_browser: true,
+    };
+    let told = bench.until(|state| *state == preparing).await;
+    assert_eq!(told.id, started.id);
+    assert_eq!(told.email.as_deref(), Some(DESK));
+    tokio::time::sleep(LIFETIME * 2).await;
+    assert!(bench.sessions.try_recv().is_err(), "nothing runs yet");
+    ends.send_replace(Some(Ok(())));
+    let played = bench.played().await;
+    assert!(bench.asks(&played, LISTENER_PAGE).await);
+    let waiting = bench.until(waits).await;
+    assert!(matches!(
+        waiting.state,
+        EngineAuthorizationState::Waiting {
+            is_automatic: true,
+            ..
+        }
+    ));
+    played.exit(0).await;
+    assert!(matches!(
+        bench.over().await,
+        EngineAuthorizationState::Done { .. }
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_browser_that_cannot_be_installed_ends_the_sign_in_with_the_reason() {
+    let (ends, installs) = watch::channel(None);
+    let installs = Some(installs);
+    let mut bench = Bench::with_browser(Ok(desktop(false)), Some(DESK), installs.clone());
+    bench.start(ClaudeEngine::Desktop, false);
+    let error = ApiError::new(ErrorCode::DesktopInstallFailed, "no room")
+        .with_param("app", "chrome")
+        .with_param("reason", "disk_full");
+    ends.send_replace(Some(Err(error.clone())));
+    assert_eq!(
+        bench.over().await,
+        EngineAuthorizationState::Failed { error }
+    );
+    assert!(bench.sessions.try_recv().is_err(), "Claude Code never ran");
+
+    // Giving up does not wait for the installation.
+    ends.send_replace(None);
+    let mut bench = Bench::with_browser(Ok(desktop(false)), Some(DESK), installs);
+    let started = bench.start(ClaudeEngine::Desktop, false);
+    bench
+        .until(|state| {
+            matches!(
+                state,
+                EngineAuthorizationState::Starting {
+                    is_preparing_browser: true
+                }
+            )
+        })
+        .await;
+    bench.authorizations.cancel(&started.id).unwrap();
+    assert_eq!(bench.over().await, EngineAuthorizationState::Cancelled);
+    assert!(bench.sessions.try_recv().is_err());
+}
+
 #[tokio::test(start_paused = true)]
 async fn another_account_is_signed_out_again_and_never_used() {
     let mut bench = Bench::new(Ok(desktop(false)), Some("other@example.com"));
@@ -322,15 +418,8 @@ async fn giving_up_without_a_code_is_checked_where_none_may_be_needed() {
         let mut bench = Bench::new(Ok(own), Some("other@example.com"));
         let started = bench.start(ClaudeEngine::Desktop, false);
         let played = bench.played().await;
-        let page = Url::parse(PAGE).unwrap();
-        let asked = if keeps_listener {
-            bench
-                .logins
-                .opened_in_linux(bench.instance, played.session, &page)
-        } else {
-            bench.logins.opened(bench.instance, played.session, &page)
-        };
-        assert!(asked);
+        let page = if keeps_listener { LISTENER_PAGE } else { PAGE };
+        assert!(bench.asks(&played, page).await);
         bench.until(waits).await;
         let (_, shown) = bench.authorizations.page(&started.id).unwrap();
         assert_eq!(shown.contains("localhost"), keeps_listener);

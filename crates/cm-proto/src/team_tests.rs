@@ -6,7 +6,51 @@ fn opencode() -> AgentCli {
     AgentCli {
         id: "opencode".into(),
         name: "OpenCode".into(),
+        takes_model: false,
+        lists_models: false,
+        efforts: Vec::new(),
+        effort_needs_model: false,
     }
+}
+
+#[test]
+fn a_catalog_cli_says_only_what_it_takes() {
+    let cli = AgentCli {
+        takes_model: true,
+        efforts: vec!["low".into(), "max".into()],
+        effort_needs_model: true,
+        ..opencode()
+    };
+    let value = serde_json::to_value(&cli).unwrap();
+    assert_eq!(
+        value,
+        json!({
+            "id": "opencode", "name": "OpenCode", "takesModel": true,
+            "efforts": ["low", "max"], "effortNeedsModel": true
+        })
+    );
+    assert_eq!(serde_json::from_value::<AgentCli>(value).unwrap(), cli);
+    let earlier = json!({"id": "opencode", "name": "OpenCode"});
+    assert_eq!(
+        serde_json::from_value::<AgentCli>(earlier).unwrap(),
+        opencode()
+    );
+}
+
+#[test]
+fn asking_for_models_names_the_cli_of_a_catalog_agent_alone() {
+    let query: AgentOptionsQuery = serde_json::from_value(json!({
+        "kind": "codex", "program": "/bin/codex"
+    }))
+    .unwrap();
+    assert_eq!((query.cli.as_deref(), query.refresh), (None, false));
+    let text = serde_json::to_string(&query).unwrap();
+    assert!(!text.contains("\"cli\""), "{text}");
+    let query: AgentOptionsQuery = serde_json::from_value(json!({
+        "kind": "cli", "cli": "opencode", "program": "/bin/opencode", "refresh": true
+    }))
+    .unwrap();
+    assert_eq!(query.cli.as_deref(), Some("opencode"));
 }
 
 #[test]

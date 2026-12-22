@@ -22,11 +22,11 @@ pub(crate) fn format(size: (i32, i32)) -> String {
     format!("{} {}\n", size.0, size.1)
 }
 
-/// Kept inside the screen the window opens on.
-pub(crate) fn fit(size: (i32, i32), screen: (i32, i32)) -> (i32, i32) {
+/// Kept inside the work area of the screen the window opens on.
+pub(crate) fn fit(size: (i32, i32), work_area: (i32, i32)) -> (i32, i32) {
     (
-        size.0.min(screen.0.max(MIN_SIDE)),
-        size.1.min(screen.1.max(MIN_SIDE)),
+        size.0.min(work_area.0.max(MIN_SIDE)),
+        size.1.min(work_area.1.max(MIN_SIDE)),
     )
 }
 
@@ -49,8 +49,9 @@ mod tests {
     }
 
     #[test]
-    fn fits_the_screen() {
-        assert_eq!(fit((2000, 1500), (1440, 900)), (1440, 900));
-        assert_eq!(fit((1224, 844), (1440, 900)), (1224, 844));
+    fn fits_the_work_area() {
+        assert_eq!(fit((2000, 1500), (1440, 794)), (1440, 794));
+        assert_eq!(fit((1224, 700), (1440, 794)), (1224, 700));
+        assert_eq!(fit((1224, 700), (1, 1)), (MIN_SIDE, MIN_SIDE));
     }
 }

@@ -69,6 +69,10 @@ pub(crate) struct Daemon {
     pub(crate) phone_terminals: Arc<crate::remote::api::terminal::Room>,
     /// The conversations the daemon runs itself, for the app's windows and the phones.
     pub(crate) chat: Arc<crate::chat::ChatService>,
+    /// What the accounts' lists call their conversations.
+    pub(crate) chat_titles: Arc<crate::remote::list::names::ChatTitles>,
+    /// What the app's own notice window is to show.
+    pub(crate) notice_window: Arc<crate::desk_notices::NoticeWindow>,
     chat_archive: Arc<crate::chat::DaemonArchive>,
     /// How long since someone used the computer, for notifications (simulated without Linux).
     #[cfg_attr(
@@ -119,6 +123,8 @@ pub(crate) struct Daemon {
     pub(crate) proxy_updates: tokio::sync::RwLock<()>,
     /// The proxy engine processes behind proxies the gateway cannot dial itself.
     pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
+    /// Where proxies exit, and the time zones of the accounts that follow it.
+    pub(crate) regions: Arc<crate::region::Regions>,
     /// Held while an account's own folder is found or made, so two requests never pick one.
     pub(crate) workspaces: tokio::sync::Mutex<()>,
     /// Held while the wallpaper's file and version change, so they always match.
@@ -168,11 +174,22 @@ pub(crate) struct DaemonParts {
     pub(crate) mcp: Arc<McpHost>,
     pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
     pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
+    pub(crate) regions: Arc<crate::region::Regions>,
     pub(crate) recovered_from_crash: bool,
     /// The previous daemon stopped running accounts for an update.
     pub(crate) stopped_for_update: bool,
     pub(crate) backup_work_factor: u8,
     pub(crate) shutdown: CancellationToken,
+}
+
+/// What [`start_remote`] made that others of the daemon use too.
+struct RemoteStarted {
+    remote: crate::remote::Remote,
+    machine: Arc<crate::remote::api::machine::daemon::DaemonMachine>,
+    desk_input: Arc<crate::remote::push::desk::DeskInput>,
+    accounts: Arc<crate::remote::accounts::DaemonAccounts>,
+    lists: Arc<crate::remote::list::daemon::DaemonLists>,
+    titles: Arc<crate::remote::list::names::ChatTitles>,
 }
 
 /// Phone remote control on the daemon's chat service. The simulated runtime keeps the
@@ -183,13 +200,7 @@ fn start_remote(
     chat: &Arc<crate::chat::ChatService>,
     crews: &Arc<crate::remote::crew::daemon::DaemonCrews>,
     terminals: &Arc<crate::remote::api::terminal::Room>,
-) -> (
-    crate::remote::Remote,
-    Arc<crate::remote::api::machine::daemon::DaemonMachine>,
-    Arc<crate::remote::push::desk::DeskInput>,
-    Arc<crate::remote::accounts::DaemonAccounts>,
-    Arc<crate::remote::list::daemon::DaemonLists>,
-) {
+) -> RemoteStarted {
     use crate::remote::api::machine::daemon::DaemonMachine;
     use crate::remote::api::{Chats, Notes, PhoneApi, ServiceChats, Shared};
     use crate::remote::push::desk::{AtDesk, DeskInput};
@@ -227,6 +238,7 @@ fn start_remote(
         Arc::clone(&lists) as Arc<dyn crate::remote::list::Lists>
     );
     feeds.start(parts.shutdown.child_token());
+    let titles = Arc::clone(feeds.titles());
     let shared = Arc::new(Shared {
         chats: Arc::clone(&chats),
         machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
@@ -257,7 +269,14 @@ fn start_remote(
         presence,
         shutdown: parts.shutdown.child_token(),
     });
-    (remote, machine, desk_input, accounts, lists)
+    RemoteStarted {
+        remote,
+        machine,
+        desk_input,
+        accounts,
+        lists,
+        titles,
+    }
 }
 
 impl Daemon {
@@ -333,8 +352,19 @@ impl Daemon {
             crew.answered(),
         ));
         let phone_terminals = Arc::new(crate::remote::api::terminal::Room::default());
-        let (remote, machine, desk_input, remote_accounts, remote_lists) =
-            start_remote(&parts, &chat, &remote_crews, &phone_terminals);
+        let RemoteStarted {
+            remote,
+            machine,
+            desk_input,
+            accounts: remote_accounts,
+            lists: remote_lists,
+            titles: chat_titles,
+        } = start_remote(&parts, &chat, &remote_crews, &phone_terminals);
+        let notice_window = {
+            let preferences = parts.preferences.borrow();
+            let language = preferences.language.resolve(system_locale().as_deref());
+            crate::desk_notices::NoticeWindow::new(parts.events.clone(), &preferences, language)
+        };
         let closing = CancellationToken::new();
         {
             let (closing, cores) = (closing.clone(), Arc::clone(&parts.proxy_cores));
@@ -376,6 +406,8 @@ impl Daemon {
             remote_accounts,
             phone_terminals,
             chat,
+            chat_titles,
+            notice_window,
             chat_archive,
             desk_input,
             ssh_servers,
@@ -419,6 +451,7 @@ impl Daemon {
             backup_work_factor: parts.backup_work_factor,
             proxy_updates: tokio::sync::RwLock::new(()),
             proxy_cores: parts.proxy_cores,
+            regions: parts.regions,
             workspaces: tokio::sync::Mutex::new(()),
             wallpaper_updates: tokio::sync::Mutex::new(()),
             sharing_updates: tokio::sync::Mutex::new(()),
@@ -432,6 +465,7 @@ impl Daemon {
             shutdown: parts.shutdown,
             closing,
         });
+        daemon.regions.bind(&daemon);
         daemon.chat_archive.bind(Arc::downgrade(&daemon));
         daemon
             .chat

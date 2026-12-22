@@ -66,6 +66,7 @@ impl TestDaemon {
                 // Milliseconds rather than seconds per backup.
                 backup_work_factor: 10,
                 folder_recheck: Duration::from_secs(5),
+                region: Default::default(),
             },
             shortcuts: ShortcutOptions {
                 home,
@@ -127,6 +128,7 @@ impl TestDaemon {
                 port: 1080,
                 credentials: None,
                 link: None,
+                front: None,
             })
             .await
             .unwrap();
@@ -137,6 +139,7 @@ impl TestDaemon {
                 color: None,
                 timezone: Some("UTC".into()),
                 locale: None,
+                follow_proxy_region: None,
                 resources: ResourcesPatch::default(),
                 share_sessions: true,
                 sync_host_sessions: false,

@@ -11,6 +11,7 @@ export type ProblemName =
   | 'account'
   | 'running'
   | 'unsure'
+  | 'starting'
   | 'crew'
   | 'plugin';
 
@@ -30,6 +31,7 @@ const TRAITS: Record<ProblemName, { canRetry: boolean; isFault: boolean }> = {
   account: { canRetry: true, isFault: false },
   running: { canRetry: true, isFault: false },
   unsure: { canRetry: true, isFault: false },
+  starting: { canRetry: true, isFault: false },
   crew: { canRetry: false, isFault: false },
   plugin: { canRetry: true, isFault: false },
 };
@@ -62,6 +64,8 @@ function refusedAs(error: ApiError): ProblemName | null {
     return place === 'thisComputer' || place === 'account' ? place : 'running';
   }
   if (error.code === 'guest_unreachable' && place !== undefined) return 'unsure';
+  // Just up, it does not know yet which conversations are the crew's.
+  if (error.code === 'busy') return 'starting';
   if (error.code !== 'invalid_request') return null;
   return reason === 'crew' || reason === 'plugin' ? reason : null;
 }

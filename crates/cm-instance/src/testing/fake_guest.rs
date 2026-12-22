@@ -52,6 +52,10 @@ pub struct GuestOs {
     pub install_stalls: u32,
     /// Exit code of the time zone and locale script (3 and 4 mean unknown values).
     pub environment_exit: u32,
+    /// The next N runs of that script fail before the time zone is set.
+    pub timezone_failures: u32,
+    /// The time zone Linux goes by.
+    pub timezone: Option<String>,
     /// Holds the SSH reply after recording an environment change.
     pub environment_delay: Duration,
     /// The time zone and locale last asked for.
@@ -122,6 +126,12 @@ pub struct GuestOs {
     pub open_conversations_unreadable: bool,
     /// What `list.py` prints; an empty listing when unset.
     pub guest_listing: Option<String>,
+    /// Linux refuses the next N mounts, as while conversations in use are still being copied.
+    pub mount_failures: u32,
+    /// The conversations on Linux's own disk are still being moved into the view.
+    pub is_move_held: bool,
+    /// What the last such move reported; no report when unset.
+    pub conversation_report: Option<String>,
     /// Conversation query helpers started and ended, and the requests they took.
     pub query_helpers: usize,
     pub query_helpers_ended: usize,

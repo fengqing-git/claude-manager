@@ -18,12 +18,13 @@ mod plugins;
 
 pub use desktop_chats::{
     answer_in_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux, opened_in_linux,
-    start_for_plugin,
+    records_in_linux, start_for_plugin,
 };
 pub(crate) use list_reads::{ListRead, note as note_read};
 pub use list_reads::{ListReads, list_reads};
 pub use plugins::{PLUGIN, PLUGIN_PAGE, run_plugin, use_plugin_tool};
 
+pub use crate::chat::Records;
 pub use crate::chat::current::{ChatNow, QueuedWhole, WaitingCard};
 pub use crate::chat::probe::{
     BRIDGE_LOADER, BridgeProgram, ChatFault, ChatProbe, ProbeEvent, ProbeLaunch, ProbeStart,
@@ -158,6 +159,13 @@ pub fn break_chrome(data: &Path, instance: InstanceId, is_broken: bool) -> Optio
     Some(())
 }
 
+/// Makes `instance`'s Linux fail the next `times` times that it is given a time zone, which a
+/// start does once and tries again before it fails.
+pub fn refuse_timezone(data: &Path, instance: InstanceId, times: u32) -> Option<()> {
+    simulated(data, instance)?.refuse_timezone(times);
+    Some(())
+}
+
 /// Whether `instance`'s Linux has Google Chrome.
 pub fn has_chrome(data: &Path, instance: InstanceId) -> Option<bool> {
     Some(simulated(data, instance)?.desktop_installed(cm_proto::DesktopApp::Chrome))
@@ -171,26 +179,43 @@ pub fn chrome_launch(data: &Path, instance: InstanceId) -> Option<Vec<String>> {
 /// A program in a terminal session of `instance` asks to open `url`, as a real session's does:
 /// whether it became a pending sign-in.
 pub fn open_from_terminal(data: &Path, instance: InstanceId, url: &str) -> Option<bool> {
-    terminal_link(data, instance, url, true)
+    let url = url::Url::parse(url).ok()?;
+    let session = cm_model::SessionId::generate();
+    let browser = &daemon(data)?.guest_browser;
+    Some(browser.terminal_link(instance, session, &url, true, false))
 }
 
-/// [`open_from_terminal`] while Linux has no Google Chrome.
-pub fn open_from_terminal_without_chrome(
+/// A sign-in asked for in a terminal session of `instance` whose Linux has no Google Chrome yet.
+pub struct HeldSignIn {
+    logins: Arc<crate::login::Logins>,
+    session: cm_model::SessionId,
+}
+
+impl HeldSignIn {
+    /// Its terminal closes, and Claude Code with it.
+    pub fn end(&self) {
+        self.logins.session_ended(self.session);
+    }
+}
+
+/// [`open_from_terminal`] of a sign-in while Linux has no Google Chrome; `is_persons` when the
+/// person was typing there. `None` if it did not become a pending one.
+pub fn sign_in_without_chrome(
     data: &Path,
     instance: InstanceId,
     url: &str,
-) -> Option<bool> {
-    terminal_link(data, instance, url, false)
-}
-
-fn terminal_link(data: &Path, instance: InstanceId, url: &str, has_chrome: bool) -> Option<bool> {
+    is_persons: bool,
+) -> Option<HeldSignIn> {
     let url = url::Url::parse(url).ok()?;
-    Some(daemon(data)?.guest_browser.terminal_link(
-        instance,
-        cm_model::SessionId::generate(),
-        &url,
-        has_chrome,
-    ))
+    let session = cm_model::SessionId::generate();
+    let daemon = daemon(data)?;
+    daemon
+        .guest_browser
+        .terminal_link(instance, session, &url, false, is_persons)
+        .then(|| HeldSignIn {
+            logins: Arc::clone(&daemon.logins),
+            session,
+        })
 }
 
 /// A program in `instance`'s Linux asks the account's hub to open `link`, as `cm-mcp open-url`

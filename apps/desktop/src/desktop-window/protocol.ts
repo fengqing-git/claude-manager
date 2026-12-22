@@ -131,8 +131,22 @@ export type WindowCommand = 'close' | 'minimize' | 'quit';
 /** Linux button codes. */
 export const BUTTON = { left: 272, right: 273, middle: 274, back: 275, forward: 276 } as const;
 
+/** Where the pointer was, in its surface's logical pixels, and when: an event's `timeStamp`. */
+export interface PointerPoint {
+  x: number;
+  y: number;
+  time: number;
+}
+
+export interface PointerMotion extends PointerPoint {
+  type: 'pointer_motion';
+  id: number;
+  /** The points the pointer really passed since the message before, oldest first. */
+  trail?: PointerPoint[];
+}
+
 export type InputMessage =
-  | { type: 'pointer_motion'; id: number; x: number; y: number }
+  | PointerMotion
   | { type: 'pointer_leave'; id: number }
   | { type: 'pointer_button'; id: number; button: number; pressed: boolean }
   | { type: 'scroll'; id: number; dx: number; dy: number; discrete: boolean }
@@ -152,6 +166,8 @@ export const LIMITS = {
   topInset: 256,
   position: 2 * 16_384,
   scroll: 100_000,
+  /** As `cm-desktop-wire` allows a `trail`. */
+  pointerTrail: 64,
   /** As `cm-desktop-wire` allows a chooser's title and accept label, in characters. */
   pickerTitle: 1024,
   pickerLabel: 128,

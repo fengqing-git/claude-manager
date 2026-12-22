@@ -40,6 +40,13 @@ describe('why a conversation did not go to Claude Desktop', () => {
     expect(nameOf(refused('guest_unreachable', 'no answer', { place: 'account' }))).toBe('unsure');
   });
 
+  it('is that the background service just started', async () => {
+    expect(await textOf(refused('busy', 'Claude Manager is starting'))).toEqual({
+      title: 'Claude Manager 还在启动',
+      hint: '请等几秒，再重试一次。这段对话还在这里。',
+    });
+  });
+
   it('is who the conversation belongs to', () => {
     expect(nameOf(refused('invalid_request', 'a crew runs it', { reason: 'crew' }))).toBe('crew');
     expect(nameOf(refused('invalid_request', 'a plugin runs it', { reason: 'plugin' }))).toBe(

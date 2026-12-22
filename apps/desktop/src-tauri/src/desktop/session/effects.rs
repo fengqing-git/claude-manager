@@ -1,22 +1,28 @@
 //! Carrying out what the engine decided: messages to Linux, the native windows, the pages,
 //! the clipboard, the account's browser, and files opened on this computer.
 
+use std::path::Path;
+
 use cm_desktop_wire::{WindowAction, WindowId, encode};
-use cm_proto::OpenBrowser;
-use cm_proto::method::{BrowserOpen, Method as _};
-use tauri::Theme;
+use cm_model::InstanceId;
+use cm_proto::method::{BrowserOpen, BrowserOpenFile, Method as _};
+use cm_proto::{OpenBrowser, OpenBrowserFile};
+use tauri::{AppHandle, Theme};
 use tauri_plugin_opener::OpenerExt as _;
 use tokio::time::Instant;
 
 use super::copies::Copied;
 use super::ending::stalled;
 use super::{End, Session, Shown};
+use crate::desktop::elsewhere;
 use crate::desktop::engine::{Effect, Native, PageMessage};
 use crate::desktop::files::Shares;
 use crate::desktop::gate::{Arriving, Entrance, can_bring_forward};
+use crate::desktop::host_clipboard;
 use crate::desktop::native::{self, Made};
 use crate::desktop::open_path::{self, Opening};
 use crate::desktop::status::{DesktopStatus, Phase};
+use crate::link::DaemonLink;
 use crate::linked_window::trust;
 use crate::streams::{send_bytes, send_json};
 
@@ -73,8 +79,8 @@ impl Session {
                     self.engine.frame_handed(id, Instant::now());
                 }
             }
-            Effect::Clipboard(text) => self.copies.copy(Copied::Text(text)),
-            Effect::ClipboardImage(png) => self.copies.copy(Copied::Png(png)),
+            Effect::Clipboard(text) => self.copy(Copied::Text(text)),
+            Effect::ClipboardImage(png) => self.copy(Copied::Png(png)),
             Effect::AppIcon(png) => self.app_icon(png),
             Effect::OpenUrl(url) => self.open_link(url),
             Effect::OpenPath { path, reveal } => self.open_path(path, reveal),
@@ -83,6 +89,11 @@ impl Session {
             Effect::Pick(toplevel, chooser) => self.show_picker(toplevel, chooser),
             Effect::Folders(listing, folders) => self.folders_listed(listing, folders),
         }
+    }
+
+    fn copy(&mut self, copied: Copied) {
+        self.engine.clipboard_is_at(host_clipboard::change());
+        self.copies.copy(copied);
     }
 
     fn native(&mut self, toplevel: WindowId, native: Native) {
@@ -209,7 +220,8 @@ impl Session {
         }
     }
 
-    /// A file Claude Desktop opened or showed, on this computer if it is in a shared folder.
+    /// A file Claude Desktop opened or showed, on this computer if it is in a shared folder; a
+    /// web page in the account's own browser, never this computer's.
     fn open_path(&self, path: String, reveal: bool) {
         let app = self.app.clone();
         let link = self.link.clone();
@@ -219,7 +231,7 @@ impl Session {
             let decided =
                 tokio::task::spawn_blocking(move || open_path::decide(&path, reveal, &shares))
                     .await;
-            let opening = match decided {
+            let mut opening = match decided {
                 Ok(Ok(opening)) => opening,
                 Ok(Err(reason)) => {
                     tracing::info!(reveal, reason, "did not open a file from Claude Desktop");
@@ -227,9 +239,15 @@ impl Session {
                 }
                 Err(_) => return,
             };
+            if let Opening::Browse(path) = &opening
+                && !browse(&app, &link, instance, path).await
+            {
+                opening = Opening::Reveal(path.clone());
+            }
             let kind = opening.kind();
             let done = match opening {
                 Opening::Open(path) => app.opener().open_path(path.to_string_lossy(), None::<&str>),
+                Opening::Browse(_) => Ok(()),
                 Opening::Reveal(path) => app.opener().reveal_item_in_dir(path),
             };
             match done {
@@ -265,5 +283,27 @@ impl Session {
                 tracing::info!(code = %error.code, "could not open Claude Desktop's link");
             }
         });
+    }
+}
+
+/// Shows a file in the account's own Google Chrome, which the daemon and Linux check again.
+/// False when it cannot; while the person is asked about Google Chrome open in another app, the
+/// file waits for their answer.
+async fn browse(app: &AppHandle, link: &DaemonLink, instance: InstanceId, file: &Path) -> bool {
+    // The person clicked in this app, as for a link.
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.run_on_main_thread(crate::desktop::helper::yield_to_chrome);
+    }
+    let params = serde_json::json!(OpenBrowserFile {
+        instance,
+        path: file.to_string_lossy().into_owned(),
+    });
+    match crate::desktop::pages::open(app, link, BrowserOpenFile::NAME, params).await {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::info!(code = %error.code, "could not open Claude Desktop's file in Google Chrome");
+            elsewhere::is_marked(&error)
+        }
     }
 }

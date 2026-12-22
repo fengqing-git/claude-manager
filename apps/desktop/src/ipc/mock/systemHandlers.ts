@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { doctorChecks } from './doctor';
 import type { Lifecycle } from './lifecycle';
+import { defaultNotices, noticeHandlers } from './noticeSettings';
 import type { MockRuntime } from './runtime';
 import { defaultVoice, normalizeVoice } from './voiceSettings';
 
@@ -46,6 +47,7 @@ function defaultPreferences(): Preferences {
     shortcuts: null,
     phoneRemote: false,
     voice: defaultVoice(),
+    notices: defaultNotices(),
     crossAccountConsents: [],
   };
 }
@@ -95,6 +97,18 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     phoneRemote: current.phoneRemote,
     // Replaced whole, tidied first as the daemon does.
     voice: patch.voice ? normalizeVoice(patch.voice) : current.voice,
+    // Only deskNotice.setQuiet changes until when nothing pops up.
+    notices: {
+      isOn: patch.notices?.isOn ?? current.notices.isOn,
+      needsYou: patch.notices?.needsYou ?? current.notices.needsYou,
+      finished: patch.notices?.finished ?? current.notices.finished,
+      failed: patch.notices?.failed ?? current.notices.failed,
+      computer: patch.notices?.computer ?? current.notices.computer,
+      plugins: patch.notices?.plugins ?? current.notices.plugins,
+      showsContent: patch.notices?.showsContent ?? current.notices.showsContent,
+      sound: patch.notices?.sound ?? current.notices.sound,
+      quietUntil: current.notices.quietUntil,
+    },
     // Only crossAccount.setConsent changes this.
     crossAccountConsents: current.crossAccountConsents,
   };
@@ -214,6 +228,7 @@ export function systemHandlers(
       runtime.emit({ event: 'prefs.changed', data: structuredClone(state.preferences) });
       return structuredClone(state.preferences);
     },
+    ...noticeHandlers(runtime),
     // As the daemon: agreeing again keeps the first time, taking it back forgets it at once.
     'crossAccount.setConsent': ({ organization, agreed }) => {
       if (!UUID.test(organization)) {

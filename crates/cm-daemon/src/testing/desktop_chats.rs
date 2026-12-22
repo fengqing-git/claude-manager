@@ -10,6 +10,7 @@ use cm_proto::chat::ChatStarted;
 use cm_proto::{ApiError, ClientKind, PluginActor};
 
 use super::{daemon, simulated};
+use crate::chat::Records;
 
 /// From now on exactly `open` have registered as open in `instance`'s Linux.
 pub fn open_in_linux(data: &Path, instance: InstanceId, open: Vec<Registered>) -> Option<()> {
@@ -32,6 +33,12 @@ pub fn answer_in_linux(
 ) -> Option<()> {
     let words = words.iter().map(|word| (*word).to_owned()).collect();
     simulated(data, instance)?.set_answer(words, answer.to_owned());
+    Some(())
+}
+
+/// Where `instance`'s Claude Code finds its conversations from now on, as its Linux says.
+pub fn records_in_linux(data: &Path, instance: InstanceId, records: Records) -> Option<()> {
+    simulated(data, instance)?.set_records(records);
     Some(())
 }
 

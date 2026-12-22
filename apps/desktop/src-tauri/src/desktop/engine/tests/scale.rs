@@ -97,8 +97,9 @@ async fn tells_linux_of_an_exact_scale_that_changed_alone() {
     let mut linux = Linux::on(screen(2, Some(150)));
     linux.engine.output(screen(2, Some(150)));
     assert!(linux.guest().is_empty());
-    // 125 % to 150 %: the same whole scale and work area.
-    linux.engine.output(screen(2, Some(180)));
+    // 125 % to 150 %: the same whole scale, screen and work area.
+    let rescaled = screen(2, Some(180));
+    linux.engine.output(rescaled);
     assert_eq!(
         linux.guest(),
         [ToGuest::Output {
@@ -106,9 +107,10 @@ async fn tells_linux_of_an_exact_scale_that_changed_alone() {
             width: 1440,
             height: 900,
             scale_120: Some(180),
+            work_area: Some(rescaled.work_area),
         }]
     );
-    linux.engine.output(screen(2, Some(180)));
+    linux.engine.output(rescaled);
     assert!(linux.guest().is_empty(), "once");
 }
 

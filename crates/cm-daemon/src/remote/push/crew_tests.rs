@@ -1,3 +1,4 @@
+use cm_proto::CrewGoalWaitWhy;
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -227,6 +228,20 @@ fn what_a_goal_waits_for_is_told_once_however_often_the_daemon_starts() {
     again.restore(told);
     again.seed(&[], &[]);
     assert_eq!(again.take_told(), Some(Told::new()));
+}
+
+#[test]
+fn a_goal_that_waits_for_its_conversations_goes_on_by_itself() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let waits_for = |why| {
+        let mut goal = waiting("claude_not_ready");
+        goal.waiting.as_mut().unwrap().why = Some(why);
+        goal
+    };
+    policy.goal(&waits_for(CrewGoalWaitWhy::RecordsNotMounted), now);
+    assert_eq!(policy.due(now + NOW * 2), []);
+    policy.goal(&waits_for(CrewGoalWaitWhy::RecordNotFound), now);
+    assert_eq!(policy.due(now + NOW * 2), [goal()], "the person chooses");
 }
 
 #[test]

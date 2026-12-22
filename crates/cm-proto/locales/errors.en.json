@@ -103,6 +103,26 @@
     "title": "The proxy engine couldn’t start",
     "hint": "Reinstall Claude Manager. If it keeps happening, send a diagnostic report."
   },
+  "proxy_front_unreachable": {
+    "title": "Can’t reach “{front}”, the proxy to go through first",
+    "hint": "Check “{front}” first: “{proxy}” connects through it."
+  },
+  "proxy_exit_unreachable": {
+    "title": "“{front}” works, but “{proxy}” doesn’t answer through it",
+    "hint": "Check the address and port of “{proxy}”. Some providers only accept certain places: try going through another proxy first."
+  },
+  "proxy_exit_no_internet": {
+    "title": "Signed in to “{proxy}”, but it can’t reach the internet",
+    "hint": "The proxies in front of it work. Ask the provider of “{proxy}” whether it is paid for and online."
+  },
+  "proxy_front_invalid": {
+    "title": "“{proxy}” can’t go through this proxy first",
+    "hint": "Choose another proxy to go through first, or connect directly."
+  },
+  "proxy_location_unknown": {
+    "title": "The proxy server “{proxy}” is connected, but where it exits couldn't be found",
+    "hint": "Without that, the right time zone isn't known, so the account hasn't started. Choose “Try again”. If it still can't be found, as with proxies that only let a few sites through, choose “Choose the time zone yourself”; the account then stops following the proxy."
+  },
   "virtualization_unavailable": {
     "title": "Sandboxes can't run on this Mac",
     "hint": "Claude Manager needs Apple's virtualization support, which isn't available here."
@@ -118,6 +138,10 @@
   "guest_unreachable": {
     "title": "Can't connect to the sandbox of “{account}”",
     "hint": "Restart the account. If this keeps happening, check the log file."
+  },
+  "timezone_not_set": {
+    "title": "“{account}” didn't start because its time zone couldn't be set",
+    "hint": "The sandbox didn't take the account's time zone, so the account was stopped instead of running with a wrong one. Start it again. If this keeps happening, check the log file."
   },
   "not_enough_disk": {
     "title": "There isn't enough free disk space",

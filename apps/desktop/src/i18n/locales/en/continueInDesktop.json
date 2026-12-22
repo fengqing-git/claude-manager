@@ -12,7 +12,7 @@
       "body": "Only one side can write to a conversation at a time, so it has to stop here before it can go on in Claude Desktop.",
       "now": {
         "working": "If you stop it now, the unfinished reply ends here.",
-        "waiting": "Answer here first, and it moves by itself once this turn is done. If you stop it now, the question is dropped.",
+        "waiting": "If you choose to wait, answer here first: it moves by itself once this turn is done. If you stop it now, the question is dropped.",
         "tasks": "If you stop it now, {count, plural, one {its background task stops} other {its # background tasks stop}}.",
         "busy": "If you stop it now, what it is doing ends here."
       },
@@ -34,6 +34,11 @@
     "takingUp": {
       "title": "Claude Desktop is picking up this conversation",
       "hint": "Wait a few seconds, then try again."
+    },
+    "openThere": {
+      "title": "Claude Desktop still has this conversation open",
+      "hint": "Writing on from both sides at once mixes the two together. Choose “Try again” to decide how to go on.",
+      "unsure": "Claude Desktop’s side didn’t answer in time. Choose “Try again” to check once more."
     },
     "problem": {
       "notSignedIn": {
@@ -78,11 +83,15 @@
       },
       "running": {
         "title": "This conversation couldn’t be stopped",
-        "hint": "It’s still running elsewhere in this account, such as a terminal. End it there first, then try again."
+        "hint": "It may not have stopped yet, or it’s still running elsewhere in this account, such as a terminal. Try again in a few seconds; if that doesn’t help, end it there first."
       },
       "unsure": {
         "title": "Couldn’t tell whether this conversation is open elsewhere",
         "hint": "One place didn’t answer, so it stays here rather than being written from two sides. Try again in a moment."
+      },
+      "starting": {
+        "title": "Claude Manager is still starting",
+        "hint": "Wait a few seconds, then try again. The conversation is still here."
       },
       "crew": {
         "title": "Collaboration conversations can’t continue in Claude Desktop",

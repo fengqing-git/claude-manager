@@ -118,6 +118,7 @@ pub(super) async fn call(
             SshServerActivityList,
             SshServerCloseForward,
             BrowserOpen,
+            BrowserOpenFile,
             BrowserClose,
             BrowserStatusGet,
             BrowserClaudeExtension,
@@ -311,6 +312,10 @@ pub(super) async fn call(
             RemoteNoticeDismiss,
             RemotePhoneSignOut,
             RemotePhoneTerminalEnd,
+            DeskNoticeList,
+            DeskNoticeDismiss,
+            DeskNoticeSetQuiet,
+            DeskNoticeSetSight,
             StoreStatusGet,
             StoreCatalogGet,
             StorePluginGet,
@@ -396,6 +401,7 @@ fn kept_from_remote(call: &Call) -> bool {
             | Call::AccountArchiveInspect(_)
             | Call::AccountArchiveImport(_)
             | Call::FolderAdd(_)
+            | Call::BrowserOpenFile(_)
             | Call::StoreStatusGet(_)
             | Call::StoreCatalogGet(_)
             | Call::StorePluginGet(_)
@@ -452,6 +458,10 @@ fn kept_from_remote(call: &Call) -> bool {
             | Call::DeveloperUpdateProfile(_)
             | Call::DeveloperSetAvatar(_)
             | Call::DeveloperRemoveAvatar(_)
+            | Call::DeskNoticeList(_)
+            | Call::DeskNoticeDismiss(_)
+            | Call::DeskNoticeSetQuiet(_)
+            | Call::DeskNoticeSetSight(_)
     )
 }
 
@@ -470,6 +480,7 @@ pub(super) fn event_kept_from_remote(event: &Event) -> bool {
             | Event::PluginNotified(_)
             | Event::PluginGrantsChanged(_)
             | Event::PluginDevChanged(_)
+            | Event::DeskNoticesChanged(_)
     )
 }
 

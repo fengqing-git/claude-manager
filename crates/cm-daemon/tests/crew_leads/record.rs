@@ -23,7 +23,7 @@ const TOO_LARGE: &str = "[Pilot conversation started anew: the earlier one grew 
 const ASKED: &str = "[Pilot conversation started anew: the user asked for a new one]";
 const LEFT_AHEAD: &str = "[Pilot conversation started anew: the earlier one grew large, so it was";
 
-fn path(crew: &Crew, session: &str) -> PathBuf {
+pub fn path(crew: &Crew, session: &str) -> PathBuf {
     crew.daemon
         .home()
         .join(".claude/projects")
@@ -51,7 +51,7 @@ fn grow(crew: &Crew, session: &str, bytes: u64) -> u64 {
 }
 
 /// The goal once it is on a conversation other than `old`, and that conversation.
-async fn moved_on(crew: &Crew, old: &str) -> (FakeGoal, ScriptedConversation) {
+pub async fn moved_on(crew: &Crew, old: &str) -> (FakeGoal, ScriptedConversation) {
     let goal = crew
         .until(GOAL, "on a new conversation", |goal| {
             goal.session.as_deref() != Some(old) && goal.chat.is_some()
@@ -64,7 +64,7 @@ async fn moved_on(crew: &Crew, old: &str) -> (FakeGoal, ScriptedConversation) {
     (goal, conversation)
 }
 
-fn changed_for(goal: &FakeGoal, cause: TeamHandoverCause) {
+pub fn changed_for(goal: &FakeGoal, cause: TeamHandoverCause) {
     let change = goal.lead_changes.last().unwrap();
     assert_eq!(change.cause, Some(cause));
     assert!(change.context_lost);

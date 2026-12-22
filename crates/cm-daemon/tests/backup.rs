@@ -12,6 +12,7 @@ use cm_proto::method;
 use cm_proto::{ErrorCode, NewProxy, PreferencesPatch};
 use common::backup::{PASSWORD, create, create_with, decrypt, encrypt, inspect, rewrite};
 use common::{TestDaemon, create_instance, project_dir, share};
+use secrecy::ExposeSecret;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -26,6 +27,7 @@ async fn proxy_with_credentials(client: &cm_client::Client, name: &str) -> cm_mo
                 username: "proxy-user".into(),
                 password: "proxy-password-5150".into(),
             }),
+            front: None,
         })
         .await
         .unwrap()
@@ -191,7 +193,7 @@ async fn backups_from_newer_versions_or_other_formats_are_refused() {
     let path = files.path().join("settings.cmbackup");
     create(&client, &path).await.unwrap();
 
-    rewrite(&path, |contents| contents["version"] = json!(3));
+    rewrite(&path, |contents| contents["version"] = json!(5));
     let error = inspect(&client, &path, PASSWORD).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::BackupUnsupportedVersion);
     let error = common::backup::restore(&client, &path).await.unwrap_err();
@@ -218,6 +220,13 @@ async fn backups_from_newer_versions_or_other_formats_are_refused() {
 const TROJAN: &str = "trojan://trojan-secret-pass@node.example.com:443?sni=node.example.com#Tokyo";
 const VLESS: &str = "vless://b831381d-6324-4d53-ad4f-8cda48b30811@vless.example.com:443\
     ?encryption=none&security=tls&sni=vless.example.com";
+/// A SOCKS5 server behind a front node.
+const FRONTED: &str = r#"{"outbounds":[
+  {"tag":"exit","protocol":"socks","settings":{"address":"203.0.113.9","port":1080,
+    "user":"static-user","pass":"static-secret-pass"},
+    "streamSettings":{"sockopt":{"dialerProxy":"front"}}},
+  {"tag":"front","protocol":"shadowsocks","settings":{"address":"front.example.com",
+    "port":8388,"method":"aes-256-gcm","password":"front-secret-pass"}}]}"#;
 
 async fn by_link(client: &cm_client::Client, name: &str, link: &str) -> cm_model::Proxy {
     client
@@ -227,6 +236,7 @@ async fn by_link(client: &cm_client::Client, name: &str, link: &str) -> cm_model
             port: 0,
             credentials: None,
             link: Some(link.into()),
+            front: None,
         })
         .await
         .unwrap()
@@ -241,6 +251,7 @@ async fn relink(client: &cm_client::Client, id: cm_model::ProxyId, link: &str) {
                 ..cm_proto::ProxyPatch::default()
             },
             credentials: cm_proto::CredentialsChange::Keep,
+            front: cm_proto::FrontChange::Keep,
         })
         .await
         .unwrap();
@@ -354,6 +365,202 @@ async fn nodes_are_backed_up_as_version_2_and_restored_with_their_secret() {
     let copied = other.call::<method::ProxyList>(()).await.unwrap();
     assert_eq!(copied.len(), 2);
     assert_eq!(core_of(&elsewhere, osaka.id).unwrap(), node);
+    elsewhere.stop().await;
+    daemon.stop().await;
+}
+
+async fn proxy_by_id(client: &cm_client::Client, id: cm_model::ProxyId) -> cm_model::Proxy {
+    let proxies = client.call::<method::ProxyList>(()).await.unwrap();
+    proxies.into_iter().find(|proxy| proxy.id == id).unwrap()
+}
+
+#[tokio::test]
+async fn a_front_node_is_backed_up_as_version_3_and_restored_with_its_proxy() {
+    use cm_platform::SecretStore;
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let fixed = by_link(&client, "static", FRONTED).await;
+    assert_eq!(fixed.protocol, cm_model::ProxyProtocol::Socks5);
+    assert_eq!(fixed.detail.as_deref(), Some("chained"));
+    let tokyo = proxy_with_credentials(&client, "tokyo").await;
+    let node = core_of(&daemon, fixed.id).unwrap();
+
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+    create(&client, &path).await.unwrap();
+    let contents = decrypt(&path, PASSWORD);
+    assert_eq!(
+        contents["version"], 3,
+        "older Apps refuse it rather than dial the server directly"
+    );
+    let saved = contents["proxies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|proxy| proxy["name"] == "static")
+        .unwrap();
+    assert_eq!(saved["detail"], "chained");
+    assert_eq!(saved["core"], json!(node));
+
+    // Each proxy changes kind; the restore puts both back with only the secret each needs.
+    let direct = "socks5://later-user:later-pass@127.0.0.1:1080";
+    relink(&client, fixed.id, direct).await;
+    assert!(core_of(&daemon, fixed.id).is_none());
+    relink(&client, tokyo, FRONTED).await;
+    common::backup::restore(&client, &path).await.unwrap();
+    let restored = proxy_by_id(&client, fixed.id).await;
+    assert_eq!(restored.protocol, fixed.protocol);
+    assert_eq!(restored.detail, fixed.detail);
+    assert_eq!(restored.host.to_string(), "203.0.113.9");
+    assert_eq!(restored.port.get(), 1080);
+    assert!(!restored.has_credentials);
+    assert_eq!(core_of(&daemon, fixed.id).unwrap(), node);
+    let credentials = daemon.secrets.proxy_credentials(fixed.id).unwrap();
+    assert!(credentials.is_none());
+    let plain = proxy_by_id(&client, tokyo).await;
+    assert!(plain.has_credentials && plain.detail.is_none());
+    assert!(core_of(&daemon, tokyo).is_none());
+
+    // Another computer gets the front node too.
+    let elsewhere = TestDaemon::start().await;
+    let other = elsewhere.client().await;
+    common::backup::restore(&other, &path).await.unwrap();
+    assert_eq!(proxy_by_id(&other, fixed.id).await.detail, fixed.detail);
+    assert_eq!(core_of(&elsewhere, fixed.id).unwrap(), node);
+    elsewhere.stop().await;
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_proxy_in_doubt_about_its_front_node_is_named_instead_of_backed_up() {
+    use cm_platform::SecretStore;
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let fixed = by_link(&client, "static", FRONTED).await;
+    let tokyo = proxy_with_credentials(&client, "tokyo").await;
+    let node = core_of(&daemon, fixed.id).unwrap();
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+
+    // The record says there is a front node, and none is stored.
+    daemon.secrets.delete_proxy_core(fixed.id).unwrap();
+    let error = create(&client, &path).await.unwrap_err();
+    assert_eq!(error.param("reason"), Some("front_unclear"));
+    assert_eq!(error.param("proxy"), Some("static"));
+    daemon
+        .secrets
+        .set_proxy_core(fixed.id, node.as_bytes())
+        .unwrap();
+
+    // One is stored, and the record says nothing of it.
+    daemon
+        .secrets
+        .set_proxy_core(tokyo, node.as_bytes())
+        .unwrap();
+    let error = create(&client, &path).await.unwrap_err();
+    assert_eq!(error.param("reason"), Some("front_unclear"));
+    assert_eq!(error.param("proxy"), Some("tokyo"));
+    assert!(!path.exists());
+    daemon.stop().await;
+}
+
+/// `static`, which goes through `tokyo` first, and `tokyo`; each has a password of its own.
+async fn static_behind_tokyo(client: &cm_client::Client) -> [cm_model::ProxyId; 2] {
+    let tokyo = proxy_with_credentials(client, "tokyo").await;
+    let fixed = client
+        .call::<method::ProxyCreate>(NewProxy {
+            name: "static".into(),
+            host: "203.0.113.9".into(),
+            port: 1080,
+            link: None,
+            credentials: Some(ProxyCredentials {
+                username: "static-user".into(),
+                password: "static-password-6021".into(),
+            }),
+            front: Some(tokyo),
+        })
+        .await
+        .unwrap();
+    [fixed.id, tokyo]
+}
+
+#[tokio::test]
+async fn a_proxy_and_the_one_it_goes_through_are_backed_up_as_version_4() {
+    use cm_platform::SecretStore;
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let [fixed, tokyo] = static_behind_tokyo(&client).await;
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+    create(&client, &path).await.unwrap();
+    let contents = decrypt(&path, PASSWORD);
+    assert_eq!(
+        contents["version"], 4,
+        "older Apps refuse it rather than dial the server directly"
+    );
+    let proxies = &contents["proxies"];
+    assert_eq!(proxies[0]["id"], json!(fixed));
+    assert_eq!(proxies[0]["front"], json!(tokyo));
+    assert!(proxies[1].get("front").is_none());
+
+    // Here it is dialed directly by now; another computer has neither of the two.
+    client
+        .call::<method::ProxyUpdate>(cm_proto::UpdateProxy {
+            id: fixed,
+            patch: cm_proto::ProxyPatch::default(),
+            credentials: cm_proto::CredentialsChange::Clear,
+            front: cm_proto::FrontChange::Clear,
+        })
+        .await
+        .unwrap();
+    assert!(proxy_by_id(&client, fixed).await.front_id.is_none());
+    let elsewhere = TestDaemon::start().await;
+    let other = elsewhere.client().await;
+    for (secrets, client) in [(&daemon.secrets, &client), (&elsewhere.secrets, &other)] {
+        common::backup::restore(client, &path).await.unwrap();
+        for (id, front, password) in [
+            (fixed, Some(tokyo), "static-password-6021"),
+            (tokyo, None, "proxy-password-5150"),
+        ] {
+            assert_eq!(proxy_by_id(client, id).await.front_id, front);
+            let stored = secrets.proxy_credentials(id).unwrap().unwrap();
+            assert_eq!(stored.password.expose_secret(), password);
+        }
+    }
+    elsewhere.stop().await;
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_backup_with_a_route_that_leads_nowhere_is_refused_whole() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let [fixed, tokyo] = static_behind_tokyo(&client).await;
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+    create(&client, &path).await.unwrap();
+    let complete = std::fs::read(&path).unwrap();
+
+    let elsewhere = TestDaemon::start().await;
+    let other = elsewhere.client().await;
+    for (case, version, proxy, front) in [
+        ("a stranger", 4, 0_usize, cm_model::ProxyId::generate()),
+        ("itself", 4, 0, fixed),
+        ("round in a circle", 4, 1, fixed),
+        ("a version without routes", 3, 0, tokyo),
+    ] {
+        std::fs::write(&path, &complete).unwrap();
+        rewrite(&path, |contents| {
+            contents["version"] = json!(version);
+            contents["proxies"][proxy]["front"] = json!(front);
+        });
+        let error = inspect(&other, &path, PASSWORD).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::BackupCorrupt, "{case}");
+        let error = common::backup::restore(&other, &path).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::BackupCorrupt, "{case}");
+        let proxies = other.call::<method::ProxyList>(()).await.unwrap();
+        assert!(proxies.is_empty(), "{case}");
+    }
     elsewhere.stop().await;
     daemon.stop().await;
 }

@@ -156,6 +156,21 @@ fn a_log_that_is_new_or_began_again_is_read_from_its_start() {
 }
 
 #[test]
+fn a_log_that_is_no_file_is_not_waited_for() {
+    let linux = Linux::new();
+    let pipe = linux.log("Claude");
+    fs::create_dir_all(pipe.parent().unwrap()).unwrap();
+    nix::unistd::mkfifo(&pipe, nix::sys::stat::Mode::S_IRWXU).unwrap();
+    let mark = linux.mark();
+    assert_eq!(linux.since(&mark), None);
+    linux.write(
+        "Claude-3p",
+        &format!("2026-01-02 03:04:05 [info] Imported CLI session {SESSION} as local_1\n"),
+    );
+    assert_eq!(linux.since(&mark), Some(DesktopAnswer::Opened));
+}
+
+#[test]
 fn an_answer_nobody_knows_is_no_answer() {
     assert_eq!(parse(b""), None);
     assert_eq!(parse(b"Traceback"), None);

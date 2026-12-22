@@ -10,7 +10,7 @@ use tokio::time::Instant;
 
 use crate::linked_window::parent::LinkedWindows;
 use crate::plugin_ui::floating::FloatingWindows;
-use crate::{lifecycle, voice, window};
+use crate::{lifecycle, notice_window, voice, window};
 
 const PATIENCE: Duration = Duration::from_secs(60);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -42,9 +42,11 @@ fn has_small_windows<R: Runtime>(app: &AppHandle<R>) -> bool {
         .is_some_and(|windows| !windows.is_empty());
     has_floating
         || has_linked
+        || notice_window::is_shown(app)
         || app.webview_windows().into_iter().any(|(label, window)| {
             label != window::MAIN
                 && !voice::is_capsule(&label)
+                && !notice_window::is_notice(&label)
                 && window.is_visible().unwrap_or(true)
         })
 }

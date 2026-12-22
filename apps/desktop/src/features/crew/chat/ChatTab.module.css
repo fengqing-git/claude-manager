@@ -1,33 +1,34 @@
 /*
  * Three columns under the top bar, hairlines between: the goals, the conversation, the tasks (or
- * one of them). The sides take the widths dragged on their edges (--goals-w, --panel-w); where the
- * window has no room for both and the conversation's --middle-min, the sides give way, never the
- * middle.
+ * one of them). The sides take the widths dragged on their edges (--goals-w, --panel-w), and none
+ * while an edge is dragged past its end (--goals-floor, --panel-floor); where the window has no
+ * room for both and the conversation's --middle-min, the sides give way, never the middle.
  */
 .chat {
   position: relative;
   display: grid;
   flex: 1;
   grid-template-columns:
-    minmax(220px, var(--goals-w, 260px))
+    minmax(var(--goals-floor, 220px), var(--goals-w, 260px))
     minmax(min(var(--middle-min, 440px), 100%), 1fr)
-    minmax(var(--panel-min, 300px), var(--panel-w, 340px));
+    minmax(var(--panel-floor, var(--panel-min, 300px)), var(--panel-w, 340px));
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
 
-.chat[data-goals="drawer"] {
+/* A side that is hidden, or lies over the conversation in a narrow window, takes no column. */
+.chat[data-goals] {
   grid-template-columns:
     minmax(min(var(--middle-min, 440px), 100%), 1fr)
-    minmax(var(--panel-min, 300px), var(--panel-w, 340px));
+    minmax(var(--panel-floor, var(--panel-min, 300px)), var(--panel-w, 340px));
 }
 
-.chat[data-panel="drawer"] {
-  grid-template-columns: minmax(220px, var(--goals-w, 260px)) minmax(0, 1fr);
+.chat[data-panel] {
+  grid-template-columns: minmax(var(--goals-floor, 220px), var(--goals-w, 260px)) minmax(0, 1fr);
 }
 
-.chat[data-goals="drawer"][data-panel="drawer"] {
+.chat[data-goals][data-panel] {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -56,6 +57,37 @@
   border-left: 1px solid var(--crew-line);
 }
 
+.goalsSide[hidden],
+.panelSide[hidden] {
+  display: none;
+}
+
+/* Back after it was hidden, as an account's conversation list comes back. */
+.goalsSide[data-returns],
+.panelSide[data-returns] {
+  animation: var(--motion-fade-in);
+}
+
+/* Out for one task alone: the list it takes the place of was not in sight, so none slides away. */
+.panelSide[data-peek] [data-leaving] {
+  display: none;
+}
+
+/* Its edge dragged past the end, a side is cut off as it stands rather than squeezed. */
+.goalsSide[data-folded],
+.panelSide[data-folded] {
+  overflow: hidden;
+  border-color: transparent;
+}
+
+.goalsSide[data-folded] > * {
+  min-width: 220px;
+}
+
+.panelSide[data-folded] > * {
+  min-width: var(--panel-min, 300px);
+}
+
 /* Each side's edge, centred on its hairline. */
 .goalsEdge.goalsEdge,
 .panelEdge.panelEdge {
@@ -80,85 +112,28 @@
   outline: none;
 }
 
+/*
+ * Each side's button floats over an end of the head, which keeps clear of it: by room beside its
+ * words (--head-room-*), so what the head leaves out goes by its width as it always did, and in a
+ * narrow window by its padding.
+ */
 .middle {
+  --head-room-start: 24px;
+  --head-room-end: 30px;
   position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
 }
 
-/* Where a toggle floats over the head, the head keeps clear of it. */
 .chat[data-goals="drawer"] .middle {
   --head-start: 52px;
+  --head-room-start: 0px;
 }
 
 .chat[data-panel="drawer"] .middle {
   --head-end: 52px;
-}
-
-.goalsToggle.goalsToggle,
-.panelToggle {
-  position: absolute;
-  top: 14px;
-  z-index: 2;
-}
-
-.goalsToggle.goalsToggle {
-  left: 14px;
-}
-
-/* The tasks' way back in a narrow window, with how many wait on the person. */
-.panelToggle {
-  right: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-control);
-  outline: none;
-  background: transparent;
-  color: var(--crew-text-2);
-  cursor: default;
-  transition:
-    background-color var(--duration-micro) var(--ease),
-    color var(--duration-micro) var(--ease);
-}
-
-.panelToggle[data-hovered],
-.panelToggle[aria-expanded="true"] {
-  background: var(--color-fill-hover);
-  color: var(--crew-text);
-}
-
-.panelToggle[data-pressed] {
-  background: var(--color-fill-pressed, var(--color-fill-hover));
-}
-
-.panelToggle[data-focus-visible] {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.badge {
-  position: absolute;
-  top: -3px;
-  right: -4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 99px;
-  background: var(--crew-rest);
-  box-shadow: 0 0 0 2px var(--color-content);
-  color: #241500;
-  font: 700 10px / 1 var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  animation: var(--motion-pop-in);
+  --head-room-end: 0px;
 }
 
 /* What lies under a side opened over the conversation: a press there closes the side. */
@@ -208,8 +183,7 @@
 }
 
 /* Over the conversation only: the goals beside it stay whole. */
-.chat[data-panel="drawer"]:not([data-goals="drawer"])[data-side="panel"][data-mode="task"]
-.panelSide {
+.chat[data-panel="drawer"]:not([data-goals])[data-side="panel"][data-mode="task"] .panelSide {
   width: min(560px, calc(100% - var(--goals-w, 260px) - 16px));
 }
 
@@ -231,14 +205,4 @@
 .chat[data-goals="drawer"] .goalsEdge.goalsEdge,
 .chat[data-panel="drawer"] .panelEdge.panelEdge {
   display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .badge {
-    animation: none;
-  }
-
-  .panelToggle {
-    transition: none;
-  }
 }

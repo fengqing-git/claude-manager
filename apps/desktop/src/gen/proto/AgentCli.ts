@@ -11,4 +11,22 @@ id: string,
 /**
  * The product's own name, the same in every language.
  */
-name: string, };
+name: string, 
+/**
+ * Whether a run of it can be given a model: the agent's own, a card's or a task's. Any
+ * name the CLI itself takes will do.
+ */
+takesModel?: boolean, 
+/**
+ * Whether it can say which models it has; the model of one that cannot is typed.
+ */
+listsModels?: boolean, 
+/**
+ * The reasoning efforts a run of it can be given, lowest first; empty when it takes none.
+ * A model may lack some of them: what the CLI lists of a model says its own.
+ */
+efforts?: Array<string>, 
+/**
+ * Whether it takes an effort only together with a model.
+ */
+effortNeedsModel?: boolean, };

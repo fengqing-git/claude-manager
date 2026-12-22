@@ -4,8 +4,9 @@
 
 use std::sync::Arc;
 
-use cm_instance::{InstanceRuntime, InstanceState, StopCause};
+use cm_instance::{InstanceEvent, InstanceRuntime, InstanceState, StopCause};
 use cm_proto::{ApiError, ProxyHealth, SetupState};
+use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -44,6 +45,9 @@ pub(crate) enum RuntimeUpdate {
     /// Which Claude Code runs in Linux and the release this boot holds it to; `None` while
     /// Linux is not ready.
     ClaudeCode(Option<cm_proto::ClaudeCodeStatus>),
+    /// The conversation view was mounted or went away, or moving conversations into it ended:
+    /// `Account::conversation_mount` and `Account::conversation_move` say how it is now.
+    Conversations,
 }
 
 /// The lifecycle report for a Linux state, if it is a stop or a failure.
@@ -128,7 +132,33 @@ pub(super) fn spawn(
             health_report(RuntimeUpdate::Health(mapping::proxy_health(current)));
         }
     });
+    follow_conversations(runtime, Arc::clone(&report), closing.clone());
     follow_claude_code(runtime, report, closing);
+}
+
+/// Reports that the conversation view, or the move into it, is no longer as it was.
+fn follow_conversations(
+    runtime: &InstanceRuntime,
+    report: Arc<ReportFn>,
+    closing: CancellationToken,
+) {
+    let mut events = runtime.events();
+    tokio::spawn(async move {
+        loop {
+            let event = tokio::select! {
+                () = closing.cancelled() => return,
+                event = events.recv() => event,
+            };
+            match event {
+                // Too slow to hear every event: this may have been one of them.
+                Ok(InstanceEvent::ConversationsChanged) | Err(RecvError::Lagged(_)) => {
+                    report(RuntimeUpdate::Conversations);
+                }
+                Ok(_) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    });
 }
 
 /// Reports Claude Code while Linux is ready, and that it is unknown otherwise.

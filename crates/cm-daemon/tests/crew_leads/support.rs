@@ -88,6 +88,7 @@ pub async fn account(client: &Client, name: &str, is_synced: bool) -> InstanceId
             color: None,
             timezone: Some("Asia/Taipei".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: ResourcesPatch::default(),
             share_sessions: true,
             sync_host_sessions: is_synced,

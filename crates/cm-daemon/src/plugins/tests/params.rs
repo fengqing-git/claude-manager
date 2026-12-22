@@ -328,6 +328,12 @@ async fn the_app_settings_only_the_person_changes_stay_theirs() {
             refused("only_the_person", "voice")
         );
     }
+    for notices in [json!({ "plugins": true }), json!({ "needsYou": false })] {
+        assert_eq!(
+            refusal(call(&run, "prefs.update", json!({ "notices": notices })).await),
+            refused("only_the_person", "notices")
+        );
+    }
     assert_eq!(asked(&run, "prefs.update"), 1);
 }
 

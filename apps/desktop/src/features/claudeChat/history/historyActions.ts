@@ -74,6 +74,12 @@ export function closePreview(tabId: string): void {
   update(tabId, (history) => ({ ...history, preview: null }));
 }
 
+/** How the person takes a saved session up; `takesOver`: though it is open elsewhere. */
+export interface TakeUpChoice {
+  fork?: boolean;
+  takesOver?: boolean;
+}
+
 /**
  * Takes the session up again: in the tab that has it, else where a tab of it ended (the one used
  * last), as that tab's own row does in the sidebar, else in a new tab, which replaces this one when
@@ -82,7 +88,7 @@ export function closePreview(tabId: string): void {
 export function continueSession(
   tabId: string,
   session: SessionSummary,
-  { fork = false }: { fork?: boolean } = {},
+  { fork = false, takesOver = false }: TakeUpChoice = {},
 ): void {
   const terminal = useTerminalStore.getState();
   const tab = terminal.tabs[tabId];
@@ -95,7 +101,7 @@ export function continueSession(
   }
   const ended = fork ? null : endedTabHolding(tab.slot, session.id);
   if (ended) {
-    resumeConversation(ended, session.id);
+    resumeConversation(ended, session.id, { takesOver });
     return;
   }
   const chat = useChatStore.getState().chats[tabId];
@@ -104,6 +110,7 @@ export function continueSession(
     chat: true,
     resume: session.id,
     ...(fork ? { fork: true } : {}),
+    ...(takesOver ? { takesOver: true } : {}),
   });
   if (isUnused) closeTab(tabId);
 }

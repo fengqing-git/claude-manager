@@ -345,6 +345,10 @@ impl RealAccount {
         Ok(session::spawn(self, instance, id, request))
     }
 
+    pub(crate) async fn is_proxy_up(&self, instance: &Instance) -> bool {
+        boot::is_proxy_up(self, instance).await
+    }
+
     /// Waiting for the base image when there is none; an account whose disk exists already
     /// moves on to the proxy at once.
     pub(crate) fn first_phase(&self) -> BootPhase {

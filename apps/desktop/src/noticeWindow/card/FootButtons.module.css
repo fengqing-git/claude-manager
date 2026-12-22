@@ -1,0 +1,27 @@
+.ring {
+  width: 14px;
+  height: 14px;
+  margin-inline-start: -3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+  transform: rotate(-90deg);
+}
+
+.track {
+  opacity: 0.2;
+}
+
+/* The time left to take it back; no movement across the card, so it runs with less motion too. */
+.left {
+  stroke: var(--color-accent);
+  stroke-dasharray: 1;
+  animation: run-out var(--undo) linear forwards;
+}
+
+@keyframes run-out {
+  to {
+    stroke-dashoffset: 1;
+  }
+}

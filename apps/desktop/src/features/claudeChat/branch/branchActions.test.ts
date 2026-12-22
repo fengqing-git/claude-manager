@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type HostClient, holdChatHost, releaseChatHost } from '@/features/terminal/chatHosts';
+import { withLabel } from '@/features/terminal/conversationLabels';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { ConversationLabel, ConversationLabels } from '@/ipc/types';
+import { toastQueue } from '@/ui/Toast';
 import type { ChatItem } from '../chatModel';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { patchChat, setRunning, showChat } from '../chatTestKit';
 import { forgetHistory, receiveHistory } from '../history/historyStore';
+import { chatHostOf } from '../hosting/hostTestKit';
+import { logChatTab } from '../sessionLog';
 import { branch, pointAfter } from './branchActions';
 import { joinDraft, takeHandover } from './handover';
 
@@ -19,10 +25,13 @@ vi.mock('../chatActions', async (original) => ({
 vi.mock('@/features/terminal/tabActions', () => ({
   closeTab: (id: string) => useTerminalStore.getState().closeTab(id),
 }));
+vi.mock('../sessionLog', () => ({ logChatTab: vi.fn() }));
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
 const COPY = '22222222-2222-4333-8444-555555555555';
 const PROMPT = '33333333-2222-4333-8444-555555555555';
+const OTHER = '44444444-2222-4333-8444-555555555555';
+const ACCOUNT = 'account';
 
 const terminal = () => useTerminalStore.getState();
 const lastCommand = () => vi.mocked(send).mock.calls.at(-1)?.[1] as { requestId: string };
@@ -46,8 +55,41 @@ function answer(tabId: string, id: string | null, images = 0) {
   });
 }
 
+/**
+ * The account's titles and pins, kept as the background service keeps them for the tab's host.
+ * `refused` holds what it turns down: a method, or a method and the session it is for.
+ */
+function keepLabels(tabId: string, ...labels: ConversationLabel[]) {
+  let kept: ConversationLabels = { instance: ACCOUNT, labels };
+  const refused = new Set<string>();
+  const call = async (method: string, params: Partial<ConversationLabel>) => {
+    const { session = '', title, pinned } = params;
+    if (refused.has(method) || refused.has(`${method} ${session}`)) throw new Error('refused');
+    if (method === 'conversations.rename') {
+      kept = withLabel(kept, session, (label) => ({ ...label, ...(title ? { title } : {}) }));
+    } else if (method === 'conversations.pin') {
+      kept = withLabel(kept, session, (label) => ({ ...label, pinned: pinned === true }));
+    }
+    return kept;
+  };
+  const client = { call } as unknown as HostClient;
+  holdChatHost(tabId, chatHostOf('host', { instance: ACCOUNT }), client);
+  return { all: () => kept.labels, refused };
+}
+
+const toasts = () => toastQueue.visibleToasts.map(({ content }) => content);
+
+/** Goes back to before the prompt; `copy` is what the bridge answers with. */
+async function rewindTo(tabId: string, copy: string | null = COPY): Promise<void> {
+  const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null);
+  answer(tabId, copy);
+  expect(await done).toBe('done');
+  await vi.waitFor(() => expect(toasts()).toHaveLength(1));
+}
+
 beforeEach(() => {
   vi.mocked(send).mockClear();
+  vi.mocked(logChatTab).mockClear();
 });
 
 afterEach(() => {
@@ -55,7 +97,9 @@ afterEach(() => {
     terminal().closeTab(id);
     forgetHistory(id);
     useChatStore.getState().remove(id);
+    releaseChatHost(id);
   }
+  toastQueue.clear();
 });
 
 describe('branch', () => {
@@ -187,6 +231,186 @@ describe('branch', () => {
       'failed',
     );
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('the conversation a rewind leaves', () => {
+  const MARKED = {
+    title: '已倒回',
+    description: '原本的對話還在列表上，名稱前面加了「倒回前」。',
+    tone: 'success',
+    // Send stays in reach: the message is back in the box.
+    leavesBoxFree: true,
+  };
+  const KEPT = { ...MARKED, description: '原本的對話還在列表上。' };
+
+  function openNamed(): string {
+    const tabId = openChat();
+    patchChat(tabId, { title: '修正登入' });
+    return tabId;
+  }
+
+  it('is marked by the name the list gave it, and the copy keeps that name by itself', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId);
+    patchChat(tabId, { cliTitle: { session: SESSION, title: '修好登入逾時', isCustom: false } });
+    await rewindTo(tabId);
+    expect(labels.all()).toEqual([
+      { session: SESSION, title: '（倒回前）修好登入逾時', pinned: false },
+    ]);
+    expect(toasts()).toEqual([MARKED]);
+  });
+
+  it('is numbered when the list already has that name', async () => {
+    const first = '（倒回前）修正登入';
+    const tabId = openNamed();
+    const labels = keepLabels(tabId, { session: OTHER, title: first, pinned: false });
+    await rewindTo(tabId);
+    expect(labels.all().find(({ session }) => session === SESSION)?.title).toBe(
+      '（倒回前 2）修正登入',
+    );
+    toastQueue.clear();
+
+    const again = openNamed();
+    const more = keepLabels(
+      again,
+      { session: OTHER, title: first, pinned: false },
+      { session: PROMPT, title: '（倒回前 2）修正登入', pinned: false },
+    );
+    await rewindTo(again);
+    expect(more.all().find(({ session }) => session === SESSION)?.title).toBe(
+      '（倒回前 3）修正登入',
+    );
+  });
+
+  it('is marked once, however often it is gone back in', async () => {
+    const tabId = openNamed();
+    const own = { session: SESSION, title: '（倒回前）修正登入', pinned: false };
+    const labels = keepLabels(tabId, own);
+    await rewindTo(tabId);
+    // The copy goes by the same name without the mark, which it has by itself.
+    expect(labels.all()).toEqual([own]);
+    expect(toasts()).toEqual([MARKED]);
+  });
+
+  it('hands the person’s own title and the pin on to the copy', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(
+      tabId,
+      { session: SESSION, title: '我的專案', pinned: true },
+      { session: OTHER, pinned: true },
+    );
+    await rewindTo(tabId);
+    expect(labels.all()).toEqual([
+      { session: OTHER, pinned: true },
+      { session: COPY, title: '我的專案', pinned: true },
+      { session: SESSION, title: '（倒回前）我的專案', pinned: false },
+    ]);
+  });
+
+  it('hands on the person’s own title without the mark an earlier rewind gave it', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId, {
+      session: SESSION,
+      title: '（倒回前 2）我的專案',
+      pinned: false,
+    });
+    await rewindTo(tabId);
+    expect(labels.all()).toEqual([
+      { session: SESSION, title: '（倒回前 2）我的專案', pinned: false },
+      { session: COPY, title: '我的專案', pinned: false },
+    ]);
+  });
+
+  it('hands them on to a conversation that starts afresh, too', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId, { session: SESSION, title: '我的專案', pinned: true });
+    await rewindTo(tabId, null);
+    const fresh = terminal().tabs[terminal().active[1] as string]?.newSession;
+    expect(labels.all()).toEqual([
+      { session: fresh, title: '我的專案', pinned: true },
+      { session: SESSION, title: '（倒回前）我的專案', pinned: false },
+    ]);
+  });
+
+  it('is rewound all the same when it could not be renamed, and the toast claims no mark', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId, { session: SESSION, title: '我的專案', pinned: true });
+    labels.refused.add('conversations.rename');
+    await rewindTo(tabId);
+    expect(terminal().tabs[tabId]).toBeUndefined();
+    expect(terminal().tabs[terminal().active[1] as string]).toMatchObject({ resume: COPY });
+    expect(toasts()).toEqual([KEPT]);
+    // The pin does not hang on the name.
+    expect(labels.all()).toEqual([
+      { session: COPY, pinned: true },
+      { session: SESSION, title: '我的專案', pinned: false },
+    ]);
+  });
+
+  it('keeps its pin when the copy could not be pinned', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId, { session: SESSION, pinned: true });
+    labels.refused.add(`conversations.pin ${COPY}`);
+    await rewindTo(tabId);
+    expect(labels.all()).toEqual([{ session: SESSION, title: '（倒回前）修正登入', pinned: true }]);
+  });
+
+  it('is rewound all the same when the background service does not answer', async () => {
+    const tabId = openNamed();
+    keepLabels(tabId).refused.add('conversations.labels');
+    await rewindTo(tabId);
+    expect(terminal().tabs[tabId]).toBeUndefined();
+    expect(toasts()).toEqual([KEPT]);
+  });
+
+  it('does not hold the rewind up while the background service takes its time', async () => {
+    const tabId = openNamed();
+    const client = { call: () => new Promise(() => {}) } as unknown as HostClient;
+    holdChatHost(tabId, chatHostOf('host', { instance: ACCOUNT }), client);
+    const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null);
+    answer(tabId, COPY);
+    expect(await done).toBe('done');
+    expect(terminal().tabs[tabId]).toBeUndefined();
+    expect(toasts()).toEqual([]);
+  });
+
+  it('is left alone, without a word, by a fork and by a copy that failed', async () => {
+    const own = { session: SESSION, title: '我的專案', pinned: true };
+    const tabId = openNamed();
+    const labels = keepLabels(tabId, own);
+    for (const from of ['prompt', 'reply'] as const) {
+      const fork = branch(tabId, { at: PROMPT, mode: 'before' }, 'fork', from, null);
+      answer(tabId, COPY);
+      expect(await fork).toBe('done');
+    }
+    const failed = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null);
+    receiveHistory(tabId, { type: 'history_failed', requestId: lastCommand().requestId });
+    expect(await failed).toBe('failed');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(labels.all()).toEqual([own]);
+    expect(toasts()).toEqual([]);
+  });
+});
+
+describe('what gui.log hears of a copy', () => {
+  it('is the button that asked and nothing of the conversation', async () => {
+    const tabId = openChat();
+    patchChat(tabId, { title: '修正登入' });
+    const fork = branch(tabId, { at: PROMPT, mode: 'before' }, 'fork', 'prompt', null);
+    answer(tabId, COPY);
+    await fork;
+    const failed = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null);
+    receiveHistory(tabId, { type: 'history_failed', requestId: lastCommand().requestId });
+    await failed;
+    const edit = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null, 'edit');
+    answer(tabId, COPY);
+    await edit;
+    expect(vi.mocked(logChatTab).mock.calls).toEqual([
+      [tabId, "a chat tab's session was copied", { button: 'fork' }],
+      [tabId, "a chat tab's session copy failed", { button: 'rewind' }],
+      [tabId, "a chat tab's session was copied", { button: 'edit' }],
+    ]);
   });
 });
 

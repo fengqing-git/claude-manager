@@ -80,7 +80,7 @@ export function SshRouteFields({ draft }: { draft: SshServerDraft }) {
                 key={proxy.id}
                 id={proxy.id}
                 textValue={proxy.name}
-                detail={withProtocol(proxy.protocol, proxyAddress(proxy.host, proxy.port))}
+                detail={withProtocol(proxy, proxyAddress(proxy.host, proxy.port))}
               >
                 {proxy.name}
               </SelectItem>

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use cm_model::Instance;
 use cm_proto::Program;
 
+use crate::region::todays_name;
 use crate::runtime::SessionRequest;
 
 const SESSION_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -119,7 +120,10 @@ fn environment(
         ("LOGNAME".to_owned(), user),
         ("SHELL".to_owned(), login_shell()),
         ("LANG".to_owned(), instance.environment.locale.to_string()),
-        ("TZ".to_owned(), instance.environment.timezone.to_string()),
+        (
+            "TZ".to_owned(),
+            todays_name(instance.environment.timezone.as_str()).to_owned(),
+        ),
     ];
     env.extend(launch);
     if let Some(tty) = &request.tty {

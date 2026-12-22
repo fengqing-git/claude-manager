@@ -262,8 +262,8 @@ export class MockRuntime {
   }
 
   /**
-   * The sign-in page handed on for `manual`, the one that shows a code. On a Mac the account's
-   * Chrome reaches Claude Code's own listener, so the page returns there instead.
+   * The sign-in page handed on for `manual`, the one that shows a code. On a Mac it returns to
+   * Claude Code's own listener instead; elsewhere it stands in for a page that shows a code.
    */
   signInPage(manual: string): string {
     if (!isMac()) return manual;

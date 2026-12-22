@@ -8,11 +8,13 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::Store;
 use crate::convert::{converted, millis, parsed, parsed_optional, timestamp};
 use crate::error::StoreError;
+use crate::region::{Region, RegionFollow};
 
-const COLUMNS: &str = "id, slot, name, color, proxy_id, timezone, locale, cpus, memory_mib, \
-     disk_gib, share_sessions, sort_order, created_at, updated_at, proxy_location_override, \
-     sync_host_sessions, hardware, lan_access, claude_options, task_limit, avatar, build_place, \
-     claude_version, engine";
+pub(crate) const COLUMNS: &str = "id, slot, name, color, proxy_id, timezone, locale, cpus, \
+     memory_mib, disk_gib, share_sessions, sort_order, created_at, updated_at, \
+     proxy_location_override, sync_host_sessions, hardware, lan_access, claude_options, \
+     task_limit, avatar, build_place, claude_version, engine, region_follow, region_proxy_id, \
+     region_before";
 
 /// An account to create; the store assigns its slot and position.
 #[derive(Debug, Clone)]
@@ -72,7 +74,8 @@ impl Store {
     }
 
     /// Creates an account with the next slot. Slots are never handed out twice, even after
-    /// the account holding one is deleted.
+    /// the account holding one is deleted. Whether it follows its proxy is left undecided, for
+    /// [`Store::update_with_region`].
     pub fn create_instance(&mut self, record: NewInstanceRecord) -> Result<Instance, StoreError> {
         let tx = self.conn.transaction()?;
         ensure_name_free(&tx, record.name.as_str(), None)?;
@@ -97,6 +100,8 @@ impl Store {
             resources: record.resources,
             hardware: record.hardware,
             proxy_location_override: None,
+            follow_proxy_region: None,
+            is_timezone_settled: false,
             share_sessions: record.share_sessions,
             sync_host_sessions: record.sync_host_sessions,
             lan_access: false,
@@ -120,51 +125,18 @@ impl Store {
     }
 
     /// Saves every changeable field of an existing account. The slot and creation time never
-    /// change.
+    /// change, and only [`Store::update_with_region`] changes how it goes with its proxy.
     pub fn update_instance(&mut self, instance: &Instance) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
-        ensure_name_free(&tx, instance.name.as_str(), Some(instance.id))?;
-        let changed = tx.execute(
-            "UPDATE instances SET name = ?2, color = ?3, proxy_id = ?4, timezone = ?5, \
-             locale = ?6, cpus = ?7, memory_mib = ?8, disk_gib = ?9, share_sessions = ?10, \
-             sort_order = ?11, updated_at = ?12, proxy_location_override = ?13, \
-             sync_host_sessions = ?14, hardware = ?15, lan_access = ?16, claude_options = ?17, \
-             task_limit = ?18, build_place = ?19, claude_version = ?20, engine = ?21 WHERE id = ?1",
-            params![
-                instance.id.to_string(),
-                instance.name.as_str(),
-                instance.color.as_str(),
-                instance.proxy_id.map(|id| id.to_string()),
-                instance.environment.timezone.as_str(),
-                instance.environment.locale.as_str(),
-                instance.resources.cpus,
-                instance.resources.memory_mib,
-                instance.resources.disk_gib,
-                instance.share_sessions,
-                instance.sort_order,
-                millis(instance.updated_at),
-                location_override(instance),
-                instance.sync_host_sessions,
-                crate::hardware::encode(&instance.hardware),
-                instance.lan_access,
-                encode_options(&instance.claude_options),
-                task_limit(instance),
-                instance.build_place.as_str(),
-                claude_version(instance),
-                instance.engine.as_str(),
-            ],
-        )?;
-        if changed == 0 {
-            return Err(not_found(instance.id));
-        }
+        update(&tx, instance)?;
         tx.commit()?;
         Ok(())
     }
 
     /// Deletes an account and its folder access in one transaction, with its old tasks and its
     /// place in every team (team tasks stay). With
-    /// `delete_unused_proxy`, its proxy goes too when no other account uses it; the deleted
-    /// proxy's id is returned.
+    /// `delete_unused_proxy`, its proxy goes too when no other account, SSH server or proxy
+    /// uses it; the deleted proxy's id is returned.
     pub fn delete_instance(
         &mut self,
         id: InstanceId,
@@ -191,7 +163,9 @@ impl Store {
             && let Some(proxy_id) = proxy_id
         {
             let users: u32 = tx.query_row(
-                "SELECT count(*) FROM instances WHERE proxy_id = ?1",
+                "SELECT (SELECT count(*) FROM instances WHERE proxy_id = ?1) \
+                 + (SELECT count(*) FROM ssh_servers WHERE proxy_id = ?1) \
+                 + (SELECT count(*) FROM proxies WHERE front_id = ?1)",
                 [proxy_id.to_string()],
                 |row| row.get(0),
             )?;
@@ -227,17 +201,15 @@ impl Store {
     }
 }
 
-/// Saves `instance` over the account with the same id, or adds it with its slot. An existing
-/// account keeps its slot and creation time, and its disk never shrinks.
-pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
+/// [`Store::update_instance`] as a part of a larger change.
+pub(crate) fn update(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
     ensure_name_free(conn, instance.name.as_str(), Some(instance.id))?;
     let changed = conn.execute(
         "UPDATE instances SET name = ?2, color = ?3, proxy_id = ?4, timezone = ?5, \
-         locale = ?6, cpus = ?7, memory_mib = ?8, disk_gib = MAX(disk_gib, ?9), \
-         share_sessions = ?10, sort_order = ?11, updated_at = ?12, \
-         proxy_location_override = ?13, sync_host_sessions = ?14, hardware = ?15, \
-         lan_access = ?16, claude_options = ?17, task_limit = ?18, build_place = ?19, \
-         claude_version = ?20, engine = ?21 WHERE id = ?1",
+         locale = ?6, cpus = ?7, memory_mib = ?8, disk_gib = ?9, share_sessions = ?10, \
+         sort_order = ?11, updated_at = ?12, proxy_location_override = ?13, \
+         sync_host_sessions = ?14, hardware = ?15, lan_access = ?16, claude_options = ?17, \
+         task_limit = ?18, build_place = ?19, claude_version = ?20, engine = ?21 WHERE id = ?1",
         params![
             instance.id.to_string(),
             instance.name.as_str(),
@@ -263,6 +235,50 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
         ],
     )?;
     if changed == 0 {
+        return Err(not_found(instance.id));
+    }
+    Ok(())
+}
+
+/// Saves `instance` over the account with the same id, or adds it with its slot. An existing
+/// account keeps its slot and creation time, and its disk never shrinks. What was said of its
+/// time zone comes along, but it has to be confirmed again.
+pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
+    ensure_name_free(conn, instance.name.as_str(), Some(instance.id))?;
+    let changed = conn.execute(
+        "UPDATE instances SET name = ?2, color = ?3, proxy_id = ?4, timezone = ?5, \
+         locale = ?6, cpus = ?7, memory_mib = ?8, disk_gib = MAX(disk_gib, ?9), \
+         share_sessions = ?10, sort_order = ?11, updated_at = ?12, \
+         proxy_location_override = ?13, sync_host_sessions = ?14, hardware = ?15, \
+         lan_access = ?16, claude_options = ?17, task_limit = ?18, build_place = ?19, \
+         claude_version = ?20, engine = ?21, region_follow = ?22, region_proxy_id = NULL, \
+         region_before = NULL WHERE id = ?1",
+        params![
+            instance.id.to_string(),
+            instance.name.as_str(),
+            instance.color.as_str(),
+            instance.proxy_id.map(|id| id.to_string()),
+            instance.environment.timezone.as_str(),
+            instance.environment.locale.as_str(),
+            instance.resources.cpus,
+            instance.resources.memory_mib,
+            instance.resources.disk_gib,
+            instance.share_sessions,
+            instance.sort_order,
+            millis(instance.updated_at),
+            location_override(instance),
+            instance.sync_host_sessions,
+            crate::hardware::encode(&instance.hardware),
+            instance.lan_access,
+            encode_options(&instance.claude_options),
+            task_limit(instance),
+            instance.build_place.as_str(),
+            claude_version(instance),
+            instance.engine.as_str(),
+            RegionFollow::said(instance.follow_proxy_region).as_str(),
+        ],
+    )?;
+    if changed == 0 {
         insert(conn, instance)?;
     }
     Ok(())
@@ -284,7 +300,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
         &format!(
             "INSERT INTO instances ({COLUMNS}) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19, ?20, ?21, ?22, ?23, ?24)"
+             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, NULL, NULL)"
         ),
         params![
             instance.id.to_string(),
@@ -311,6 +327,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
             instance.build_place.as_str(),
             claude_version(instance),
             instance.engine.as_str(),
+            RegionFollow::said(instance.follow_proxy_region).as_str(),
         ],
     )?;
     Ok(())
@@ -384,20 +401,22 @@ fn ensure_name_free(
     }
 }
 
-fn not_found(id: InstanceId) -> StoreError {
+pub(crate) fn not_found(id: InstanceId) -> StoreError {
     StoreError::NotFound {
         what: "account",
         id: id.to_string(),
     }
 }
 
-fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
+pub(crate) fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
+    let proxy_id = parsed_optional(row, "proxy_id", str::parse::<ProxyId>)?;
+    let region = Region::from_row(row)?;
     Ok(Instance {
         id: parsed(row, "id", str::parse::<InstanceId>)?,
         slot: converted(row, "slot", <Slot as TryFrom<u32>>::try_from)?,
         name: parsed(row, "name", InstanceName::parse)?,
         color: parsed(row, "color", str::parse::<Color>)?,
-        proxy_id: parsed_optional(row, "proxy_id", str::parse::<ProxyId>)?,
+        proxy_id,
         environment: Environment {
             timezone: parsed(row, "timezone", Timezone::parse)?,
             locale: parsed(row, "locale", Locale::parse)?,
@@ -412,6 +431,8 @@ fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
         proxy_location_override: parsed_optional(row, "proxy_location_override", |json| {
             serde_json::from_str::<cm_model::ProxyLocationOverride>(json)
         })?,
+        follow_proxy_region: region.follow.shown(),
+        is_timezone_settled: region.settles(proxy_id),
         share_sessions: row.get("share_sessions")?,
         sync_host_sessions: row.get("sync_host_sessions")?,
         lan_access: row.get("lan_access")?,

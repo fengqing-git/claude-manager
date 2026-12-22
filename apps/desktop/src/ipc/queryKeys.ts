@@ -156,8 +156,9 @@ export const queryKeys = {
    */
   crewRuleHits: (goal: string, seen = '') => ['crewRuleHits', goal, seen] as const,
   crewPause: ['crewPause'] as const,
-  agentOptions: (kind: string, program: string, codexHome = '') =>
-    ['agentOptions', kind, program, codexHome] as const,
+  /** `cli` tells one catalog CLI from another at the same path. */
+  agentOptions: (kind: string, cli: string | undefined, program: string, codexHome = '') =>
+    ['agentOptions', kind, cli ?? '', program, codexHome] as const,
   /** Agent programs on PATH, looked for afresh each time the add sheet opens. */
   detectedAgents: ['detectedAgents'] as const,
   /** The agent CLIs the daemon can run; fixed for as long as the daemon runs. */

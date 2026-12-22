@@ -3,6 +3,7 @@ import type { Appearance } from "./Appearance";
 import type { CrossAccountConsent } from "./CrossAccountConsent";
 import type { InstanceId } from "./InstanceId";
 import type { LanguagePreference } from "./LanguagePreference";
+import type { NoticePreferences } from "./NoticePreferences";
 import type { QuitBehavior } from "./QuitBehavior";
 import type { Resources } from "./Resources";
 import type { ShortcutPreferences } from "./ShortcutPreferences";
@@ -67,7 +68,7 @@ phoneRemote: boolean,
 /**
  * Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
  */
-voice: VoicePreferences, 
+voice: VoicePreferences, notices: NoticePreferences, 
 /**
  * The organizations between whose accounts a conversation goes on without the person
  * choosing (`docs/cross-account.md`); only the app's own windows change it.

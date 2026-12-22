@@ -103,6 +103,26 @@
     "title": "代理核心无法启动",
     "hint": "请重新安装 Claude Manager；持续发生请发送诊断报告。"
   },
+  "proxy_front_unreachable": {
+    "title": "前置代理“{front}”连不上",
+    "hint": "“{proxy}”要先经过它才能连接。请先检查“{front}”。"
+  },
+  "proxy_exit_unreachable": {
+    "title": "“{front}”正常，但“{proxy}”没有回应",
+    "hint": "请检查“{proxy}”的地址和端口。有些服务商只接受特定地区的连接，可以换一个先经过的代理再试。"
+  },
+  "proxy_exit_no_internet": {
+    "title": "已登录“{proxy}”，但它上不了网",
+    "hint": "前面的代理都正常。请向“{proxy}”的服务商确认它没有到期、可以使用。"
+  },
+  "proxy_front_invalid": {
+    "title": "“{proxy}”不能先经过这个代理",
+    "hint": "请换一个先经过的代理，或选择直接连接。"
+  },
+  "proxy_location_unknown": {
+    "title": "代理服务器“{proxy}”连上了，但查不到它的出口在哪里",
+    "hint": "所以不知道该用哪个时区，账号还没有启动。请点“再试一次”。一直查不到的话（有些代理只放行少数网站），请点“自己选时区”，选了以后就不再跟随代理。"
+  },
   "virtualization_unavailable": {
     "title": "这台 Mac 无法运行沙箱",
     "hint": "Claude Manager 需要 Apple 的虚拟化功能，但这台 Mac 上无法使用。"
@@ -118,6 +138,10 @@
   "guest_unreachable": {
     "title": "无法连接到“{account}”的沙箱",
     "hint": "请重启账号。如果问题持续出现，请查看日志文件。"
+  },
+  "timezone_not_set": {
+    "title": "“{account}”的时区没有设好，所以没有启动",
+    "hint": "沙箱没有收下账号的时区。为了不用错时区，账号先停下了。请再启动一次；如果一直这样，请查看日志文件。"
   },
   "not_enough_disk": {
     "title": "磁盘可用空间不足",

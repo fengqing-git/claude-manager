@@ -1,7 +1,7 @@
 //! A verification from start to verdict: its own worktree, merging that waits, a busy verifier,
 //! a verifier that stops.
 
-use cm_proto::{CrewClosedHow, CrewTaskState, CrewVerifyState};
+use cm_proto::{CrewClosedHow, CrewTaskState, CrewVerifyState, TeamMemberRef};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -59,6 +59,33 @@ async fn a_done_task_goes_to_its_verifier_in_a_worktree_of_its_own_and_passes() 
     );
     assert!(all_news(&fixture).await.contains("ready"));
     assert_eq!(merged(&fixture, &author).await["result"], "merged");
+}
+
+/// A card kept before its model was checked against what its CLI takes.
+#[tokio::test(start_paused = true)]
+async fn a_verification_goes_without_what_its_verifiers_cli_does_not_take() {
+    let fixture = fixture().await;
+    fixture.register("a1cli", "cline", None).await;
+    let cline = TeamMemberRef::Agent("a1cli".into());
+    let id = fixture.add("Checker", cline, 1).await;
+    let older = fixture.crew.change_project(&fixture.project, |project| {
+        let mut cards = project.view.members.iter_mut();
+        let card = cards.find(|card| card.id == id).unwrap();
+        card.is_verifier = true;
+        (card.model, card.effort) = (Some("sonnet".into()), Some("high".into()));
+        Ok(())
+    });
+    older.await.unwrap();
+    let author = fixture
+        .start_with("Front", json!({"verify": "Checker"}))
+        .await;
+    let run = fixture.engines.next().await;
+    run.started("s-1").await;
+    finish(&fixture, &author, run, "Built it.").await;
+    let look = fixture.engines.next().await;
+    let review = fixture.view(&look.spec.task).await;
+    assert_eq!(review.member_name, "Checker");
+    assert_eq!((review.model, review.effort), (None, Some("high".into())));
 }
 
 #[tokio::test(start_paused = true)]

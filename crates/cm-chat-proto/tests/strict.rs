@@ -377,6 +377,26 @@ fn lets_only_a_desktop_tab_start_without_a_first_message() {
 }
 
 #[test]
+fn takes_a_conversation_over_only_from_who_was_told_it_may() {
+    let over: StartChat = parse(&start(json!({
+        "host": "h1", "resume": { "session": SESSION, "takeOver": true },
+    })))
+    .expect("the person's own choice");
+    let mut earlier = desktop();
+    earlier.retain(|capability| *capability != Capability::TakeOver);
+    assert!(matches!(
+        over.check_rights(&earlier),
+        Err(RequestError::Unsupported("takeOver"))
+    ));
+    assert!(over.check_rights(&desktop()).is_ok());
+    let resumed: StartChat = parse(&start(
+        json!({ "host": "h1", "resume": { "session": SESSION } }),
+    ))
+    .expect("nobody chose anything");
+    assert!(resumed.check_rights(&earlier).is_ok());
+}
+
+#[test]
 fn checks_what_a_tab_names() {
     for (extra, field) in [
         (json!({ "resume": { "session": "../x" } }), "resume.session"),

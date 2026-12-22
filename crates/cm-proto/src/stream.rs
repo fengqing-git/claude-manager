@@ -169,8 +169,8 @@ pub enum StreamEvent {
     DesktopInstalling(DesktopInstallProgress),
     /// `desktop.open`: a link for the session's app; hand it to the session. For Claude
     /// Desktop, the `claude://` link a sign-in in the account's browser returns with
-    /// (`cm_desktop_wire::ToGuest::OpenUri`); for Google Chrome, a web page, http or https
-    /// (`ToGuest::OpenPage`).
+    /// (`cm_desktop_wire::ToGuest::OpenUri`); for Google Chrome, a web page, http or https, or a
+    /// file of a shared folder as a `file://` link the daemon made (`ToGuest::OpenPage`).
     DesktopOpenUri {
         url: String,
         /// A program in Linux asked for the page, not the person: showing it must not take

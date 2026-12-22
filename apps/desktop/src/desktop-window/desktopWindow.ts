@@ -5,7 +5,7 @@ import { Keyboard } from './keyboard';
 import { Outbox } from './outbox';
 import { Painter } from './painter';
 import { type MountPicker, PickerSlot } from './picker/pickerSlot';
-import { Pointer, type PointerPhase } from './pointer';
+import { Pointer, type PointerPhase, passedPoints } from './pointer';
 import { type Attached, type InputMessage, parseControlMessage } from './protocol';
 import type { Layer, Renderer, RendererKind } from './renderer';
 import { createRenderer } from './renderers';
@@ -117,8 +117,8 @@ export class DesktopWindow {
       platform,
       {
         ...sink,
-        paste: () => {
-          if (!this.picker.isOpen) outbox.paste();
+        paste: (isPlain) => {
+          if (!this.picker.isOpen) outbox.paste(isPlain);
         },
         command: (command) => outbox.command(command),
       },
@@ -318,7 +318,7 @@ export class DesktopWindow {
         this.text.pressedAt(event.clientX, event.clientY);
         this.focusInput(true);
       }
-      this.pointer.update(event, phase);
+      this.pointer.update(event, phase, phase === 'move' ? passedPoints(event) : []);
     };
     canvas.addEventListener('pointerdown', onPointer('down'));
     canvas.addEventListener('pointermove', onPointer('move'));

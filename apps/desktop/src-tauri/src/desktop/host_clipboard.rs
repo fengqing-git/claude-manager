@@ -25,6 +25,19 @@ const _: () = assert!(ImageLimits::DESKTOP.max_png_bytes <= MAX_CLIPBOARD_OFFER_
 const TEXT: &str = "text/plain;charset=utf-8";
 const PNG: &str = "image/png";
 
+/// A number this computer's clipboard has until something else is copied.
+pub(super) type Change = i64;
+
+/// Which one it has now; `None` where the system does not say.
+pub(super) fn change() -> Option<Change> {
+    #[cfg(target_os = "macos")]
+    return Some(macos::change());
+    #[cfg(windows)]
+    return windows::change();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    None
+}
+
 /// A paste's contents.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Pasted {

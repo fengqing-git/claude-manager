@@ -12,6 +12,9 @@ mod tests;
 #[cfg(test)]
 #[cfg(unix)]
 mod tests_claude;
+#[cfg(test)]
+#[cfg(unix)]
+mod tests_cli;
 
 use std::collections::VecDeque;
 
@@ -36,12 +39,17 @@ pub(super) async fn run(
 /// [`run`], with messages that came already.
 pub(super) async fn run_with(
     host: &Host,
-    agent: Agent,
+    mut agent: Agent,
     spec: RunSpec,
     waiting: VecDeque<Message>,
     mut input: mpsc::Receiver<Input>,
     output: mpsc::Sender<Output>,
 ) -> End {
+    let choice = agent.choice(spec.model.as_deref(), spec.effort.as_deref());
+    let is_chosen = choice.model.is_some() || choice.effort.is_some();
+    if let Some(cli) = agent.cli.filter(|_| is_chosen) {
+        agent.cli = Some(host.computer.as_installed(cli, &agent.program).await);
+    }
     let mut run = Run::new(host, agent, &spec, output);
     run.wait(waiting);
     let end = match run.begin().await {

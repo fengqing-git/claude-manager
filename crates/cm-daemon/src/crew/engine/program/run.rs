@@ -78,8 +78,8 @@ pub(super) struct Run<'a> {
     /// The service tier a Codex is asked for; forgotten once it was refused.
     tier: Option<String>,
     has_turned: bool,
-    /// The text a catalog CLI reads from a file.
-    written_text: Option<tempfile::TempPath>,
+    /// What a catalog CLI reads from files.
+    files: launch::Written,
     interrupts: u32,
 }
 
@@ -124,7 +124,7 @@ impl<'a> Run<'a> {
                 .filter(|tier| crate::team::models::is_tier(tier))
                 .map(str::to_owned),
             has_turned: false,
-            written_text: None,
+            files: launch::Written::default(),
             interrupts: 0,
         }
     }
@@ -205,7 +205,7 @@ impl<'a> Run<'a> {
             kind = self.agent.what(),
             "an agent on this computer started on a task"
         );
-        self.written_text = ready.written;
+        self.files = ready.files;
         self.asked = Some(words.text.clone());
         self.parser = Parser::of(self.agent.kind);
         let mut program = Program::new(process);

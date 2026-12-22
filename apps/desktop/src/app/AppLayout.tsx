@@ -1,8 +1,10 @@
 import { Outlet } from '@tanstack/react-router';
 import { type CSSProperties, useState } from 'react';
-import { useFollowProxyRegion } from '@/features/accounts/useFollowProxyRegion';
+import { useCarryProxyFollowing } from '@/features/accounts/useCarryProxyFollowing';
+import { useProxyRegionNotices } from '@/features/accounts/useProxyRegionNotices';
 import { ConversationSyncNotice } from '@/features/conversations/ConversationSyncNotice';
 import { useCrewAttention } from '@/features/crew/attention/useCrewAttention';
+import { useDeskSight } from '@/features/deskNotices/useDeskSight';
 import { useClaudeReportToasts } from '@/features/feedback/useClaudeReportToasts';
 import { useFollowPhoneTerminals } from '@/features/phoneRemote/phonesAtTerminal';
 import { usePluginOpenRequests } from '@/features/plugins/frame/useOpenRequests';
@@ -36,7 +38,9 @@ export function AppLayout() {
   useOnboardingRedirect();
   useOrphanTabs();
   useCrewAttention();
-  useFollowProxyRegion();
+  useDeskSight();
+  useCarryProxyFollowing();
+  useProxyRegionNotices();
   useFollowPhoneTerminals();
   usePluginOpenRequests();
   const { sidebarCollapsed, sidebarWidth } = useUiPreferences();

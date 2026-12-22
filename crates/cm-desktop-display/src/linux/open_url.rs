@@ -5,7 +5,7 @@
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -147,12 +147,9 @@ pub(crate) struct Shared {
 
 /// It exists and, links resolved, lies in a shared folder (the same path on this computer).
 pub(crate) fn shared(path: &Path) -> Result<Shared, url_gate::Rejection> {
-    let mounts = std::fs::read_to_string("/proc/self/mountinfo")
-        .map(|mountinfo| transfers::shared_mounts(&mountinfo))
-        .unwrap_or_default();
     let real = path
         .to_str()
-        .and_then(|path| transfers::shared_path(path, &mounts))
+        .and_then(|path| transfers::shared_path(path, &mounts()))
         .ok_or(url_gate::Rejection::NotShared)?;
     let is_folder = real.is_dir();
     let path = real
@@ -162,4 +159,15 @@ pub(crate) fn shared(path: &Path) -> Result<Shared, url_gate::Rejection> {
         .filter(|path| cm_desktop_wire::is_absolute_clean(path))
         .ok_or(url_gate::Rejection::NotShared)?;
     Ok(Shared { path, is_folder })
+}
+
+/// The page of a shared file this computer wants opened (`url_gate::file_page`).
+pub(crate) fn shared_page(url: &str) -> Result<String, url_gate::Rejection> {
+    url_gate::file_page(url, &mounts())
+}
+
+fn mounts() -> Vec<PathBuf> {
+    std::fs::read_to_string("/proc/self/mountinfo")
+        .map(|mountinfo| transfers::shared_mounts(&mountinfo))
+        .unwrap_or_default()
 }

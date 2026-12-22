@@ -32,7 +32,7 @@ const listing: Listing = {
 };
 
 const places: Places = {
-  account: 'Nya',
+  account: 'Work',
   start: null,
   computer: [
     { kind: 'home', name: 'ann', path: '/Users/ann' },

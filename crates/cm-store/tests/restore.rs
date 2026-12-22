@@ -33,6 +33,7 @@ fn proxy(name: &str) -> Proxy {
         has_credentials: true,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: then(),
         updated_at: then(),
     }
@@ -51,6 +52,8 @@ fn instance(name: &str, number: u32, proxy_id: Option<ProxyId>) -> Instance {
         },
         resources: Resources::DEFAULT,
         proxy_location_override: None,
+        follow_proxy_region: Some(false),
+        is_timezone_settled: true,
         hardware: cm_model::HardwareProfile::generate(
             cm_model::HardwareArch::host(),
             [0x22; 32],

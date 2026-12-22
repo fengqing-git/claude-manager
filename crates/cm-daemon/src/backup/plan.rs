@@ -28,6 +28,7 @@ use super::format::{BackupInstance, Payload, Settings};
 use crate::errors::api;
 use crate::free_name::free_name;
 use crate::handlers::folders::too_many_folders;
+use crate::proxy_route::{RouteError, fronts};
 
 /// Recorded for a restored folder whose identity could not be taken. No folder has inode 0,
 /// so this never matches what is on disk, and the folder stays unusable until it is shared
@@ -71,6 +72,7 @@ pub(super) fn plan(
     now: Timestamp,
 ) -> Result<Plan, ApiError> {
     let (proxies, proxy_report, secrets) = proxies(current, backup)?;
+    check_routes(current, &proxies)?;
     let (instances, account_report, next_slot) = instances(current, backup)?;
     let (folders, folder_report) = folders(current, backup, scans, now)?;
     let new_rules = backup
@@ -155,7 +157,10 @@ fn proxies(current: &Settings, backup: &Payload) -> Result<ProxyPlan, ApiError> 
             port: wanted.port,
             has_credentials,
             protocol: wanted.protocol,
+            // Kept even without a node: an older App leaves out a SOCKS5 server's front node,
+            // and with nothing to tell, the server would be dialed directly.
             detail: wanted.detail.clone(),
+            front_id: wanted.front,
             created_at: wanted.created_at,
             updated_at: wanted.updated_at,
         });
@@ -177,6 +182,24 @@ fn proxies(current: &Settings, backup: &Payload) -> Result<ProxyPlan, ApiError> 
     }
     report.sort_by_key(|proxy| name_key(proxy.name.as_str()));
     Ok((proxies, report, secrets))
+}
+
+/// A proxy that is not in the backup may go through one that is, and that one through more
+/// others than it does here. The backup's own routes never leave it and were checked when it
+/// was read, so nothing goes round.
+fn check_routes(current: &Settings, restored: &[Proxy]) -> Result<(), ApiError> {
+    let ids: HashSet<ProxyId> = restored.iter().map(|proxy| proxy.id).collect();
+    let kept = current
+        .proxies
+        .iter()
+        .filter(|proxy| !ids.contains(&proxy.id));
+    let all: Vec<Proxy> = restored.iter().chain(kept.clone()).cloned().collect();
+    for proxy in kept {
+        if let Err(error @ RouteError::TooMany) = fronts(proxy, &all) {
+            return Err(error.api(proxy.name.as_str()));
+        }
+    }
+    Ok(())
 }
 
 fn instances(
@@ -279,6 +302,9 @@ fn instances(
             resources: wanted.resources,
             hardware,
             proxy_location_override: wanted.proxy_location_override.clone(),
+            follow_proxy_region: wanted.follow_proxy_region,
+            // Only the person's own is right already; any other has to be confirmed again.
+            is_timezone_settled: wanted.follow_proxy_region == Some(false),
             share_sessions: wanted.share_sessions,
             sync_host_sessions: wanted.sync_host_sessions,
             // Backups leave it out: a restored account reaches the LAN only once turned on.

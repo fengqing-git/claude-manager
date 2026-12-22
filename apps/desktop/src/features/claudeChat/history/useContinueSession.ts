@@ -4,7 +4,7 @@ import { useDaemon } from '@/ipc/DaemonProvider';
 import type { OpenConversation } from '@/ipc/types';
 import { folderOf } from '../chatTabs';
 import { runningHostOf } from '../viewer/daemonJoin';
-import { continueSession, tabHolding } from './historyActions';
+import { continueSession, type TakeUpChoice, tabHolding } from './historyActions';
 import type { SessionSummary } from './historyProtocol';
 
 /** A slow answer must not hold continuing up. */
@@ -37,7 +37,10 @@ export async function findOpenPlaces(
   }
 }
 
-/** As `findOpenPlaces`, but nowhere when that can't be said: the check never blocks. */
+/**
+ * As `findOpenPlaces`, but nowhere when that can't be said: the check never blocks. The background
+ * service looks for a Claude Desktop itself as it starts the session.
+ */
 export async function openPlaces(
   client: Pick<DaemonClient, 'call'>,
   session: string,
@@ -53,7 +56,7 @@ export async function openPlaces(
 export function useAskedTakeUp(
   tabId: string,
   session: string | null,
-  takeUp: (isFork: boolean) => void,
+  takeUp: (choice: TakeUpChoice) => void,
 ) {
   const client = useDaemon();
   const [places, setPlaces] = useState<readonly OpenConversation[] | null>(null);
@@ -70,19 +73,19 @@ export function useAskedTakeUp(
   const request = async () => {
     if (isChecking) return;
     if (session === null || tabHolding(tabId, session)) {
-      takeUp(false);
+      takeUp({});
       return;
     }
     setChecking(true);
     const open = await openPlaces(client, session, folderOf(tabId)?.instance);
     setChecking(false);
     if (shown.current !== session) return;
-    if (open.length === 0) takeUp(false);
+    if (open.length === 0) takeUp({});
     else setPlaces(open);
   };
-  const decide = (isFork: boolean) => () => {
+  const decide = (choice: TakeUpChoice) => () => {
     setPlaces(null);
-    takeUp(isFork);
+    takeUp(choice);
   };
 
   return {
@@ -90,15 +93,13 @@ export function useAskedTakeUp(
     isChecking,
     /** Where it is open, while the person decides; null otherwise. */
     places,
-    fork: decide(true),
-    takeOver: decide(false),
+    fork: decide({ fork: true }),
+    takeOver: decide({ takesOver: true }),
     dismiss: () => setPlaces(null),
   };
 }
 
 /** Continues the previewed session, asking first when it is open somewhere else. */
 export function useContinueSession(tabId: string, session: SessionSummary) {
-  return useAskedTakeUp(tabId, session.id, (isFork) =>
-    isFork ? continueSession(tabId, session, { fork: true }) : continueSession(tabId, session),
-  );
+  return useAskedTakeUp(tabId, session.id, (choice) => continueSession(tabId, session, choice));
 }

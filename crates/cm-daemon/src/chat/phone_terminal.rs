@@ -26,7 +26,7 @@ impl ChatService {
         if let Found::Live(live) = self.find(&chat) {
             return TerminalHost::Hosted(Arc::clone(&live.host));
         }
-        if self.runs_on_app(&chat) || self.held_elsewhere(&chat.session).await.is_some() {
+        if self.runs_on_app(&chat) || self.held_elsewhere(&chat).await.is_some() {
             return TerminalHost::NotHosted;
         }
         TerminalHost::NotLive

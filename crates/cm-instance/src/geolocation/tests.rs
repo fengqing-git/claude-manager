@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
+mod fallback;
 mod metadata;
+mod waiting;
 mod wire;
 
 use crate::testing::{MockSocks, SocksReply};

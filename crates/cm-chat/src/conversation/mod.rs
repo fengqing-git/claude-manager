@@ -127,6 +127,8 @@ pub struct Conversation {
     is_named: bool,
     /// The plugin said `hello`.
     has_hello: bool,
+    /// `/clear` ran here: what is said next belongs to the conversation that goes on.
+    is_cleared: bool,
     /// What a successor answers to until it is named: its predecessor's.
     alias: Option<ChatRef>,
     request_prefix: String,
@@ -186,6 +188,7 @@ impl Conversation {
             chat,
             is_named: !config.is_fork,
             has_hello: false,
+            is_cleared: false,
             alias: None,
             request_prefix: request_prefix(&config.request_prefix),
             launched_mode: config.mode,

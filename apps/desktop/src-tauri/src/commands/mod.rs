@@ -10,7 +10,6 @@ pub(crate) mod dropped;
 pub(crate) mod host;
 pub(crate) mod hypervisor;
 pub(crate) mod licenses;
-pub(crate) mod plugin_notice;
 pub(crate) mod recovery;
 pub(crate) mod streams;
 
@@ -23,6 +22,7 @@ mod tests {
     const MAIN: &str = include_str!("../../capabilities/main.json");
     const DESKTOP: &str = include_str!("../../capabilities/desktop.json");
     const PLUGIN_WINDOW: &str = include_str!("../../capabilities/plugin-window.json");
+    const NOTICE_WINDOW: &str = include_str!("../../capabilities/notice-window.json");
     /// What a plugin window's page may call: its frame's address, its feed, its own plugin, and
     /// a floating window's showing, moving and closing, and 「斷開」 on the app's bar.
     const PLUGIN_WINDOW_COMMANDS: [&str; 7] = [
@@ -33,6 +33,15 @@ mod tests {
         "plugin_window_drag",
         "plugin_window_close",
         "plugin_window_end_grant",
+    ];
+    /// What the notice window's page may call: its feed, what it draws, the keyboard for its
+    /// fields, bringing the main window up, and what its cards are for (`notice_window::gate`).
+    const NOTICE_WINDOW_COMMANDS: [&str; 5] = [
+        "notice_window_feed",
+        "notice_window_layout",
+        "notice_window_keyboard",
+        "notice_window_open",
+        "notice_window_call",
     ];
     /// What a desktop window's page may call: its own toplevel's frames and input, and 「斷開」
     /// on the app's bar.
@@ -244,10 +253,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_main_desktop_and_plugin_windows_hold_a_capability() {
+    fn only_the_main_desktop_plugin_and_notice_windows_hold_a_capability() {
         let main: Value = serde_json::from_str(MAIN).unwrap();
         assert_eq!(strings(&main, "windows"), ["main"]);
-        for (capability, windows) in [(DESKTOP, "desktop-*"), (PLUGIN_WINDOW, "plugin-*")] {
+        for (capability, windows) in [
+            (DESKTOP, "desktop-*"),
+            (PLUGIN_WINDOW, "plugin-*"),
+            (NOTICE_WINDOW, "notice"),
+        ] {
             let capability: Value = serde_json::from_str(capability).unwrap();
             assert_eq!(strings(&capability, "windows"), [windows]);
             assert_eq!(capability["local"], true);
@@ -256,8 +269,9 @@ mod tests {
         let config: Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         assert_eq!(
             config["app"]["security"]["capabilities"],
-            serde_json::json!(["main", "desktop", "plugin-window"])
+            serde_json::json!(["main", "desktop", "plugin-window", "notice-window"])
         );
+        assert!(crate::notice_window::is_notice("notice"));
         assert!(crate::desktop::is_desktop_window("desktop-1"));
         assert!(!crate::desktop::is_desktop_window(crate::window::MAIN));
     }
@@ -309,13 +323,31 @@ mod tests {
             ["plugin_frame_url"],
             "the main window frames plugin pages too, and reaches no plugin window's plugin"
         );
+        let (notice_granted, notice_others) =
+            granted(&serde_json::from_str(NOTICE_WINDOW).unwrap());
+        assert!(
+            notice_others.is_empty(),
+            "the notice window gets no event, window or other permission: {notice_others:?}"
+        );
+        assert_eq!(
+            notice_granted,
+            NOTICE_WINDOW_COMMANDS.map(str::to_owned).into(),
+            "the notice window holds exactly its own commands"
+        );
+        for others in [&main_granted, &desktop_granted, &plugin_granted] {
+            assert!(
+                notice_granted.is_disjoint(others),
+                "no other window acts for the notice window"
+            );
+        }
         let all: BTreeSet<String> = main_granted
             .iter()
             .chain(&desktop_granted)
             .chain(&plugin_granted)
+            .chain(&notice_granted)
             .cloned()
             .collect();
-        assert_eq!(all, commands, "every command belongs to one of the three");
+        assert_eq!(all, commands, "every command belongs to one of the four");
     }
 
     #[tauri::command]

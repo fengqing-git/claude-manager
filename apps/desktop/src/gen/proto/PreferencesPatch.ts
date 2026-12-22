@@ -2,6 +2,7 @@
 import type { Appearance } from "./Appearance";
 import type { InstanceId } from "./InstanceId";
 import type { LanguagePreference } from "./LanguagePreference";
+import type { NoticesPatch } from "./NoticesPatch";
 import type { QuitBehavior } from "./QuitBehavior";
 import type { ResourcesPatch } from "./ResourcesPatch";
 import type { TerminalPatch } from "./TerminalPatch";
@@ -20,4 +21,8 @@ desktopIconAvatarHidden: Array<InstanceId> | null, terminal: TerminalPatch, defa
  * Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon
  * restores missing built-in styles and emptied built-in prompts first.
  */
-voice: VoicePreferences | null, };
+voice: VoicePreferences | null, 
+/**
+ * The notices the app shows of its own; how long they are quiet is not changed here.
+ */
+notices: NoticesPatch | null, };

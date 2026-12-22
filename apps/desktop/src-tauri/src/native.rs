@@ -1,6 +1,6 @@
-//! Native pieces that follow the daemon: the menus' language, the menu bar extra, the Dock
-//! icon, and system notifications. Link events update a small model here; menu changes then
-//! run on the main thread, in order.
+//! Native pieces that follow the daemon: the menus' language, the menu bar extra, and the Dock
+//! icon. Link events update a small model here; menu changes then run on the main thread, in
+//! order.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -10,14 +10,15 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::link::LinkEvent;
 use crate::operated::Operated;
 use crate::tray::{OperatorRow, TrayModel};
-use crate::{dock, menu, system_notice, tray};
+use crate::{dock, menu, tray};
 
 pub(crate) struct NativeState {
     inner: Mutex<Inner>,
     /// A self-test leaves the menu bar extra to the app the person uses.
     has_tray: bool,
-    /// Only the installed app, never a self-test, posts system notifications.
-    can_notify: bool,
+    /// Whether clicks on the system notifications an earlier version left are answered here.
+    #[cfg(target_os = "macos")]
+    answers_old_notices: bool,
 }
 
 struct Inner {
@@ -33,12 +34,12 @@ impl NativeState {
                 tray: TrayModel::new(),
             }),
             has_tray: !is_self_test,
-            can_notify: system_notice::is_available(is_self_test),
+            #[cfg(target_os = "macos")]
+            answers_old_notices: crate::system_notice::is_available(is_self_test),
         }
     }
 
-    /// For a linked window, which follows no daemon: in `language`, with neither a menu bar
-    /// extra nor notifications.
+    /// For a linked window, which follows no daemon: in `language`, without a menu bar extra.
     pub(crate) fn quiet(language: Language) -> Self {
         Self {
             inner: Mutex::new(Inner {
@@ -46,7 +47,8 @@ impl NativeState {
                 tray: TrayModel::new(),
             }),
             has_tray: false,
-            can_notify: false,
+            #[cfg(target_os = "macos")]
+            answers_old_notices: false,
         }
     }
 
@@ -55,8 +57,8 @@ impl NativeState {
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn can_notify(&self) -> bool {
-        self.can_notify
+    pub(crate) fn answers_old_notices(&self) -> bool {
+        self.answers_old_notices
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -109,12 +111,6 @@ pub(crate) fn on_link_event<R: Runtime>(app: &AppHandle<R>, event: LinkEvent<'_>
     };
     if update != Update::Nothing {
         refresh(app, update);
-    }
-    if let LinkEvent::Daemon(event) = event
-        && state.can_notify
-        && let Some(note) = system_notice::note_for(event, state.language())
-    {
-        system_notice::show(note);
     }
 }
 

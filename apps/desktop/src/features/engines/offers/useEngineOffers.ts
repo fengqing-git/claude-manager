@@ -54,7 +54,7 @@ export function useEngineOffers(): void {
       !isSigningIn(instance) &&
       nameOf(instance) !== undefined,
   );
-  // The one on screen keeps its place, whoever else comes; after it, who has waited longest.
+  // The one on screen keeps its place, whoever else comes; after it, as this window heard of them.
   const offer = waiting.find(({ instance }) => instance === shown?.instance) ?? waiting[0];
   const name = offer && nameOf(offer.instance);
 

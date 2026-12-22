@@ -15,7 +15,8 @@ const MAX_DOMAIN_LEN: usize = 253;
 const MAX_LABEL_LEN: usize = 63;
 const MAX_CREDENTIAL_BYTES: usize = 255;
 
-/// The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core.
+/// The protocol a proxy server speaks. Anything but SOCKS5 runs through the bundled Xray-core,
+/// and so does a SOCKS5 server that is reached through another one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -32,7 +33,8 @@ pub enum ProxyProtocol {
 }
 
 impl ProxyProtocol {
-    /// Whether the network gateway dials this proxy itself, without the proxy engine.
+    /// Whether the network gateway speaks this protocol itself. That alone never says how to
+    /// dial a proxy: a SOCKS5 server behind a front node runs in the proxy engine too.
     pub fn is_native(self) -> bool {
         matches!(self, Self::Socks5)
     }
@@ -79,9 +81,14 @@ pub struct Proxy {
     /// Older records and peers predate protocols: they are SOCKS5.
     #[serde(default)]
     pub protocol: ProxyProtocol,
-    /// A short, secret-free description of the transport, such as "REALITY · TCP".
+    /// A short, secret-free description of the transport, such as "REALITY · TCP". A SOCKS5
+    /// server has one only when a front node was pasted with it.
     #[serde(default)]
     pub detail: Option<String>,
+    /// The saved proxy that connections to this one go through first. Never a hidden one, and
+    /// a hidden proxy has none.
+    #[serde(default)]
+    pub front_id: Option<ProxyId>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

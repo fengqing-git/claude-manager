@@ -2,7 +2,8 @@ import { Check, ChevronLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Text } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import type { CrewMember, CrewWorker } from '@/ipc/types';
+import { useHostAgents } from '@/ipc/queries';
+import type { CrewMember, CrewWorker, HostAgent } from '@/ipc/types';
 import { useFormat, useNow } from '@/lib/useFormat';
 import { placeWord, workerWords } from '../../model/words';
 import { isAccount, workerKey, workerOf } from '../../model/workers';
@@ -70,13 +71,22 @@ function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
   );
 }
 
+/** Which program it is: two agents of the same one take the same models. */
+function programOf(worker: CrewWorker, agents: readonly HostAgent[]): string {
+  const { worker: reference, kind } = worker;
+  const cli =
+    'agent' in reference ? agents.find((agent) => agent.id === reference.agent)?.cli : undefined;
+  return cli ? `${kind}:${cli.id}` : kind;
+}
+
 /** What a card becomes when someone else does it: choices that were the other's own go. */
 export function patchForWorker(
   member: CrewMember,
   from: CrewWorker | null | undefined,
   to: CrewWorker,
+  agents: readonly HostAgent[],
 ): MemberPatch {
-  const keeps = from?.kind === to.kind;
+  const keeps = from ? programOf(from, agents) === programOf(to, agents) : false;
   return {
     worker: to.worker,
     workerName: to.name,
@@ -99,6 +109,7 @@ export function WhoPanel({
   const { t } = useTranslation();
   const now = useNow(30_000);
   const { workers } = useWorkers();
+  const { data: hostAgents } = useHostAgents();
   const [isAdding, setAdding] = useState(false);
   const accounts = (workers ?? []).filter((worker) => isAccount(worker.worker));
   // Only an account leads, so a lead has no agents to choose from.
@@ -108,7 +119,8 @@ export function WhoPanel({
     const found = workers?.find((worker) => workerKey(worker.worker) === key);
     if (!found) return;
     if (key !== current) {
-      edits.patch(member.id, patchForWorker(member, workerOf(workers, member.worker), found));
+      const from = workerOf(workers, member.worker);
+      edits.patch(member.id, patchForWorker(member, from, found, hostAgents ?? []));
     }
     onBack();
   };

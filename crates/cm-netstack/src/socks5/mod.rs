@@ -6,6 +6,7 @@ mod error;
 mod handshake;
 
 use std::fmt;
+use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::sync::Arc;
@@ -20,19 +21,27 @@ use tracing::debug;
 use self::codec::Target;
 pub use self::error::{ConnectError, GuestReject, Rep, Stage};
 use crate::config::ProxyConfig;
+use crate::race::first_ok;
 
 const PROXY_TCP_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const CONNECT_REPLY_TIMEOUT: Duration = Duration::from_secs(15);
 const RESOLVED_TTL: Duration = Duration::from_secs(60);
+/// How long one address of the proxy is tried alone before the next is tried as well.
+const HEAD_START: Duration = Duration::from_millis(250);
+/// The same for the address that worked last: a proxy far away must not be sent two
+/// connections for every one that is needed.
+const KNOWN_HEAD_START: Duration = Duration::from_secs(1);
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(60);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 const KEEPALIVE_PROBES: u32 = 4;
 
-/// A client for one proxy. It holds no connections, only the proxy's resolved address.
+/// A client for one proxy. It holds no connections, only the proxy's resolved addresses.
 pub struct Socks5 {
     config: ProxyConfig,
     resolved: Mutex<Option<Resolved>>,
+    /// The address that spoke SOCKS last, tried first from then on.
+    known: Mutex<Option<SocketAddr>>,
 }
 
 struct Resolved {
@@ -54,6 +63,7 @@ impl Socks5 {
         Self {
             config,
             resolved: Mutex::new(None),
+            known: Mutex::new(None),
         }
     }
 
@@ -78,16 +88,18 @@ impl Socks5 {
     }
 
     async fn establish(&self, target: Target<'_>) -> Result<TcpStream, ConnectError> {
-        let mut stream = timeout(PROXY_TCP_TIMEOUT, self.open())
+        let (addr, mut stream) = timeout(PROXY_TCP_TIMEOUT, self.open())
             .await
             .map_err(|_| ConnectError::Timeout(Stage::ProxyTcp))??;
         tune(&stream);
-        timeout(
+        let negotiated = timeout(
             HANDSHAKE_TIMEOUT,
             handshake::negotiate(&mut stream, self.config.auth.as_ref()),
         )
         .await
-        .map_err(|_| ConnectError::Timeout(Stage::Handshake))??;
+        .unwrap_or(Err(ConnectError::Timeout(Stage::Handshake)));
+        self.remember(addr, negotiated.is_ok());
+        negotiated?;
         timeout(
             CONNECT_REPLY_TIMEOUT,
             handshake::connect(&mut stream, target),
@@ -97,25 +109,58 @@ impl Socks5 {
         Ok(stream)
     }
 
-    async fn open(&self) -> Result<TcpStream, ConnectError> {
-        let addrs = self
-            .proxy_addrs()
-            .await
-            .map_err(ConnectError::io(Stage::ProxyTcp))?;
-        let mut last_error = io::Error::new(io::ErrorKind::NotFound, "proxy has no address");
-        for addr in addrs.iter() {
-            match TcpStream::connect(addr).await {
-                Ok(stream) => return Ok(stream),
-                Err(error) => {
-                    debug!(%error, "a proxy address is unreachable");
-                    last_error = error;
-                }
-            }
-        }
-        Err(ConnectError::ProxyIo {
-            stage: Stage::ProxyTcp,
-            source: last_error,
+    async fn open(&self) -> Result<(SocketAddr, TcpStream), ConnectError> {
+        let connecting = async {
+            let addrs = self.proxy_addrs().await?;
+            self.connect_any(&addrs, TcpStream::connect).await
+        };
+        connecting.await.map_err(ConnectError::io(Stage::ProxyTcp))
+    }
+
+    /// Connects to whichever address accepts first. One where nothing listens may take
+    /// seconds to say so, as `[::1]` does on Windows, so the next does not wait for that.
+    async fn connect_any<S, F>(
+        &self,
+        addrs: &[SocketAddr],
+        connect: impl Fn(SocketAddr) -> F,
+    ) -> io::Result<(SocketAddr, S)>
+    where
+        F: Future<Output = io::Result<S>>,
+    {
+        let known = self.known.lock().filter(|known| addrs.contains(known));
+        let others = addrs.iter().copied().filter(|&addr| Some(addr) != known);
+        let attempts = known
+            .map(|addr| (addr, KNOWN_HEAD_START))
+            .into_iter()
+            .chain(others.map(|addr| (addr, HEAD_START)))
+            .map(|(addr, head_start)| {
+                let connecting = connect(addr);
+                let attempt = async move {
+                    let result = connecting.await;
+                    if let Err(error) = &result {
+                        debug!(%error, "a proxy address is unreachable");
+                    }
+                    result.map(|stream| (addr, stream))
+                };
+                (attempt, head_start)
+            })
+            .collect();
+        first_ok(attempts).await.unwrap_or_else(|| {
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "proxy has no address",
+            ))
         })
+    }
+
+    /// Whatever listens at an address may accept a connection and still be no proxy.
+    fn remember(&self, addr: SocketAddr, is_proxy: bool) {
+        let mut known = self.known.lock();
+        if is_proxy {
+            *known = Some(addr);
+        } else if *known == Some(addr) {
+            *known = None;
+        }
     }
 
     /// The proxy's own host name is the only name ever resolved on the host.
@@ -150,6 +195,20 @@ impl Socks5 {
     }
 }
 
+/// Logs in to a SOCKS5 server over a connection that already leads to it, such as one made
+/// through another proxy, and asks it for nothing.
+pub async fn log_in<S>(
+    stream: &mut S,
+    auth: Option<&crate::config::ProxyAuth>,
+) -> Result<(), ConnectError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    timeout(HANDSHAKE_TIMEOUT, handshake::negotiate(stream, auth))
+        .await
+        .map_err(|_| ConnectError::Timeout(Stage::Handshake))?
+}
+
 fn tune(stream: &TcpStream) {
     if let Err(error) = stream.set_nodelay(true) {
         debug!(%error, "could not disable Nagle on proxy connection");
@@ -162,3 +221,6 @@ fn tune(stream: &TcpStream) {
         debug!(%error, "could not enable keepalive on proxy connection");
     }
 }
+
+#[cfg(test)]
+mod tests;

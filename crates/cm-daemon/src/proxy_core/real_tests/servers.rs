@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use super::{EXIT_IP, PROBE_TARGET, Protocol, SERVICES, TUNNEL_DNS};
+use super::{EXIT_HOST, EXIT_IP, EXIT_PORT, PROBE_TARGET, Protocol, SERVICES, TUNNEL_DNS};
 
 /// `xray …`, line by line.
 fn generate(engine: &Path, args: &[&str]) -> Vec<String> {
@@ -77,6 +77,7 @@ fn free_udp_port() -> u16 {
 
 /// The services behind the node: the exit address and location over HTTP, and a resolver
 /// that answers any question over TCP.
+#[derive(Clone, Copy)]
 pub(super) struct Services {
     pub(super) http: u16,
     pub(super) dns: u16,
@@ -135,8 +136,8 @@ pub(super) async fn services() -> Services {
     ports
 }
 
-/// An engine server for `protocol` and the client fragment that reaches it.
-pub(super) fn node(engine: &Path, protocol: Protocol, services: &Services) -> (Value, String) {
+/// The inbounds of an engine server for `protocol`, and the outbound that reaches them.
+fn endpoint(engine: &Path, protocol: Protocol) -> (Vec<Value>, Value) {
     let port = if protocol.is_tcp() {
         free_tcp_port()
     } else {
@@ -205,6 +206,23 @@ pub(super) fn node(engine: &Path, protocol: Protocol, services: &Services) -> (V
                     "method": "2022-blake3-aes-128-gcm", "password": password}]},
             })
         }
+        Protocol::Trojan => {
+            let (certificate, pin) = certificate(engine);
+            let password = generate(engine, &["uuid"])[0].clone();
+            inbounds.push(json!({
+                "tag": "in", "listen": "127.0.0.1", "port": port, "protocol": "trojan",
+                "settings": {"clients": [{"password": password}]},
+                "streamSettings": {"network": "tcp", "security": "tls",
+                    "tlsSettings": {"certificates": [certificate]}},
+            }));
+            json!({
+                "tag": "proxy", "protocol": "trojan",
+                "settings": {"servers": [{"address": "127.0.0.1", "port": port,
+                    "password": password}]},
+                "streamSettings": {"network": "tcp", "security": "tls",
+                    "tlsSettings": {"serverName": "cm-test.invalid", "pinnedPeerCertSha256": pin}},
+            })
+        }
         Protocol::WireGuard => {
             let (server_private, server_public) = key_pair(engine, "wg");
             let (client_private, client_public) = key_pair(engine, "wg");
@@ -222,12 +240,26 @@ pub(super) fn node(engine: &Path, protocol: Protocol, services: &Services) -> (V
             })
         }
     };
-    let local = |tag: &str, port: u16| {
-        json!({"tag": tag, "protocol": "freedom", "settings": {
-            "redirect": format!("127.0.0.1:{port}"),
-            "finalRules": [{"action": "allow", "ip": ["127.0.0.1/32"]}]}})
-    };
-    let server = json!({
+    (inbounds, client)
+}
+
+/// Sends whatever it is given to `port` on this computer.
+fn local(tag: &str, port: u16) -> Value {
+    json!({"tag": tag, "protocol": "freedom", "settings": {
+        "redirect": format!("127.0.0.1:{port}"),
+        "finalRules": [{"action": "allow", "ip": ["127.0.0.1/32"]}]}})
+}
+
+/// An engine server for `protocol` and the client fragment that reaches it.
+pub(super) fn node(engine: &Path, protocol: Protocol, services: &Services) -> (Value, String) {
+    let (inbounds, client) = endpoint(engine, protocol);
+    let server = serving(inbounds, services);
+    (server, json!({"outbounds": [client]}).to_string())
+}
+
+/// An engine server that sends what comes in at `inbounds` to `services`.
+fn serving(inbounds: Vec<Value>, services: &Services) -> Value {
+    json!({
         "log": {"loglevel": "none", "access": "none", "error": "none"},
         "dns": {"hosts": {"trace.cm-test.invalid": SERVICES, "geo.cm-test.invalid": SERVICES}},
         "inbounds": inbounds,
@@ -245,8 +277,52 @@ pub(super) fn node(engine: &Path, protocol: Protocol, services: &Services) -> (V
                 "outboundTag": "services"},
             {"type": "field", "network": "tcp,udp", "outboundTag": "nowhere"},
         ]},
+    })
+}
+
+/// A VLESS exit over XHTTP that answers over a second connection: its server, which takes only
+/// connections that open with a front's PROXY protocol line, the port, and the outbound for it.
+pub(super) fn split_exit(engine: &Path, services: &Services) -> (Value, u16, Value) {
+    let uuid = generate(engine, &["uuid"])[0].clone();
+    let port = free_tcp_port();
+    let xhttp = json!({"path": "/split"});
+    let server = serving(
+        vec![json!({
+            "tag": "in", "listen": "127.0.0.1", "port": port, "protocol": "vless",
+            "settings": {"clients": [{"id": uuid}], "decryption": "none"},
+            "streamSettings": {"network": "xhttp", "xhttpSettings": xhttp,
+                "sockopt": {"acceptProxyProtocol": true}},
+        })],
+        services,
+    );
+    let client = json!({
+        "protocol": "vless",
+        "settings": {"address": EXIT_HOST, "port": EXIT_PORT, "id": uuid, "encryption": "none"},
+        "streamSettings": {"network": "xhttp", "xhttpSettings": {"path": "/split", "extra": {
+            "downloadSettings": {"address": EXIT_HOST, "port": EXIT_PORT, "network": "xhttp",
+                "xhttpSettings": xhttp}}}},
     });
-    (server, json!({"outbounds": [client]}).to_string())
+    (server, port, client)
+}
+
+/// A front node: an engine server for `protocol` that takes connections to the static exit, by
+/// its name, and to nothing else, and the outbound that reaches it. It puts a PROXY protocol
+/// line ahead of each connection it makes, which tells them from any other.
+pub(super) fn front(engine: &Path, protocol: Protocol, exit: u16) -> (Value, Value) {
+    let (inbounds, client) = endpoint(engine, protocol);
+    let mut to_exit = local("exit", exit);
+    to_exit["settings"]["proxyProtocol"] = json!(1);
+    let server = json!({
+        "log": {"loglevel": "none", "access": "none", "error": "none"},
+        "inbounds": inbounds,
+        "outbounds": [to_exit, {"tag": "nowhere", "protocol": "blackhole"}],
+        "routing": {"domainStrategy": "AsIs", "rules": [
+            {"type": "field", "domain": [format!("full:{EXIT_HOST}")],
+                "port": EXIT_PORT.to_string(), "network": "tcp", "outboundTag": "exit"},
+            {"type": "field", "network": "tcp,udp", "outboundTag": "nowhere"},
+        ]},
+    });
+    (server, client)
 }
 
 pub(super) struct Server {

@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Weak};
 
-use cm_proto::chat::{ChatControls, ChatEventBody, ChatOpened, ChatRef, OpenChat};
+use cm_proto::chat::{ChatControls, ChatEventBody, ChatOpened, ChatRef, ItemBody, OpenChat};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use super::engines::Remembered;
 use super::handle::RunnerStatus;
 use super::list::{Throttle, entry};
+use super::record_lookup::says_gone;
 use super::runners::RunnerEvent;
 use super::running_tasks::TaskThrottle;
 use super::service::{ChatChange, ChatService, Live, MAX_UNWATCHED_BYTES};
@@ -172,6 +173,9 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 remember(&mut engine, &now);
                 if now.ended.is_some() && ended_at.is_none() {
                     ended_at = Some(Instant::now());
+                    if !is_teams {
+                        note_gone_record(&live, &now);
+                    }
                 }
                 drop(strong);
                 if !live.is_stand_in(&now.chat) {
@@ -193,6 +197,11 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                     }
                     if let Some(service) = service.upgrade() {
                         service.sub_sessions.saw(&live, &batch);
+                    }
+                    if batch.iter().any(|event| is_of_card(&event.body))
+                        && let Some(service) = teller.upgrade()
+                    {
+                        service.tell_cards(&chat);
                     }
                 }
                 Ok(RunnerEvent::AppRequest(request)) => {
@@ -243,10 +252,33 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     }
 }
 
+/// A conversation that ended because Claude Code has no record of it: its host tells the window,
+/// which offers what is left to do. A team's is its crew's to go on with.
+fn note_gone_record(live: &Live, now: &RunnerStatus) {
+    let session = &now.chat.session;
+    if now
+        .last_words
+        .as_deref()
+        .is_some_and(|words| says_gone(words, session))
+    {
+        tracing::info!(host = %live.host.id, "Claude Code has no record of the conversation");
+        live.host.record_is_gone(session);
+    }
+}
+
 /// The sub-session rules follow the conversation from here, its requests not answered yet too.
 async fn watch_sub_sessions(service: &Weak<ChatService>, live: &Arc<Live>) {
     if let Some(service) = service.upgrade() {
         service.sub_sessions.watch(live).await;
+    }
+}
+
+fn is_of_card(event: &ChatEventBody) -> bool {
+    match event {
+        ChatEventBody::ItemAdded { item } | ChatEventBody::ItemChanged { item } => {
+            matches!(item.body, ItemBody::Card(_))
+        }
+        _ => false,
     }
 }
 

@@ -37,7 +37,7 @@
 - daemon 從使用者登入 shell 的 PATH 偵測 `codex`、`claude`、`gemini`、`agy` 與〈agent CLI 目錄〉裡的 CLI，並顯示版本；使用者也可以手動選程式路徑。
 - 自訂指令要填：程式路徑、固定引數。任務文字一律從 stdin 傳入；模型寫在固定引數裡，登記時帶 `model` 會被拒絕。
 - 每個 agent 有名稱，同類型的可以登記多個，例如兩個不同模型的 Codex。
-- **模型與強度只來自 agent 本身**：登記時的 `model`、`effort` 必須是 `team.agentOptions` 讀到的（Codex 的 `app-server` `model/list`、Claude Code 的 `initialize`、Antigravity CLI 的 `agy models`，快取 5 分鐘），清單讀不到時只接受空白（用 agent 自己的預設）。Gemini CLI 沒有清單，`model`、`effort` 都必須空白。Claude Code 清單裡的 `default` 代表它自己的預設：選它時不帶 `--model`。
+- **模型與強度只來自 agent 本身**：登記時的 `model`、`effort` 必須是 `team.agentOptions` 讀到的（Codex 的 `app-server` `model/list`、Claude Code 的 `initialize`、Antigravity CLI 的 `agy models`，快取 5 分鐘），清單讀不到時只接受空白（用 agent 自己的預設）。Gemini CLI 沒有清單，`model`、`effort` 都必須空白。Claude Code 清單裡的 `default` 代表它自己的預設：選它時不帶 `--model`。目錄 CLI 例外：模型可以手填（〈目錄 CLI 的模型與推理強度〉）。
 - **移除 agent**：它的任務在跑時拒絕。
 - **檢查**：`--version` 與登入檢查各最多 10 秒，輸出只留 16 KiB、整個程序群組在結束時一起結束。Codex 以 `codex login status` 的結束碼判斷登入，Claude Code 以 `claude auth status --json` 的 `loggedIn`；Gemini CLI 與 Antigravity CLI 不檢查。自訂程式只看檔案，不執行。偵測略過指向 Claude Manager 自己的 `cm` 的 `claude`。檢查沒有問題時，用量上限的休息一併結束（讓下一個任務先試）。
 
@@ -49,7 +49,7 @@
   - Mac 用獨立的程序群組。Windows 用 job object；daemon 的環境變數有限，程式路徑在登記時就解析成絕對路徑，必要的使用者環境另外補上。
 - **協作說明怎麼給**：Claude Code 用 `--append-system-prompt`；其他沒有對應的旗標，說明放在 stdin 的任務前面（`<說明>\n\n## Task\n\n<任務>`）。接續對話時不重送；自訂程式與目錄 CLI 每次重跑都重送，並附上一次的報告。
 - **輸出解析**：每種 agent 有自己的事件解析，產出同樣的步驟、工作階段 id、模型與最終報告；解析時對每一行與總量都設上限。Codex 的任務走 `codex app-server`，開不起來才用下表的 `codex exec`（`docs/crew.md`〈執行〉）。
-- **推理強度**：Claude Code 與 Antigravity CLI 加 `--effort <強度>`；Codex 加 `-c model_reasoning_effort="<強度>"`。Gemini CLI 與自訂程式帶了強度就拒絕（`invalid_request`）。
+- **推理強度**：Claude Code 與 Antigravity CLI 加 `--effort <強度>`；Codex 加 `-c model_reasoning_effort="<強度>"`。目錄 CLI 照目錄寫的方式。Gemini CLI 與自訂程式帶了強度就拒絕（`invalid_request`）。
 - **git 身分**：repo 自己的 `user.email` 問 git 帳號 Linux 的 `git config --local`；使用者的全域設定只讀檔（`~/.gitconfig`、`$XDG_CONFIG_HOME/git/config` 與 include，include 的條件一律當成立），daemon 不在這台電腦上執行 git。登入環境有 `GIT_AUTHOR_EMAIL` 或 `EMAIL` 也算有。都沒有時才加「<agent> (Claude Manager)」與 `<slug>@claude-manager.invalid`。
 - **worktree 的 `.git` 改成相對路徑（所有平台、所有任務）**：Linux 的 git 在 worktree 的 `.git` 檔寫的是 Linux 路徑（Windows 上是 `/mnt/cm-host/…`），這台電腦上的 git（agent 的、使用者自己的工具）看不懂。`git worktree add` 成功後，在建 worktree 的那個 Linux 把它改成 `gitdir: ../../../.git/worktrees/<名稱>`；兩邊的 git 都從 `.git` 檔所在的位置解讀相對路徑，Mac 的 git 防護也這樣解讀。只動 `<儲存庫>/.claude/worktrees/cm-…` 裡那一個 `.git` 檔，而且只在它是一般檔案（不是 symlink）、指向儲存庫自己的 `.git/worktrees/` 時才改；`.git/worktrees/<名稱>/gitdir` 的反向連結保持 git 寫的樣子（Windows 上在這台電腦執行 `git worktree prune`，或三個月後的 `git gc`，會把它當成不存在而清掉）。改不成時只記 log，任務照常（Mac 上原本的連結也能用）。單元測試以真的 git 確認改完後 `git status`、`rev-parse` 照常，反向連結與其他檔案不變。
 - **未 commit 的檔案不算行尾差異**：agent 在 Windows 上以 git 的 `core.autocrlf` 寫出 CRLF 檔案時，Linux 的 git 不知道這個設定，`git status` 會把只有行尾不同的檔案當成已修改。「有未 commit 的變更」改成：`git status --porcelain` 的結果中，只標成修改（` M`、`M `、`MM`）的檔案要在 `git diff --numstat --ignore-cr-at-eol HEAD` 仍有行數變動才算；刪除、新增、改名與未追蹤的檔案照算；沒有只標成修改的檔案時不跑 `git diff`。只有行尾不同時，`git worktree remove` 仍需要 `--force`，daemon 會自動加上，不需要使用者選 `force`。
@@ -79,7 +79,7 @@
 這是刻意的信任邊界（`docs/security.md`）：駕駛員（在帳號的 Linux 裡）可以要求 daemon 在這台電腦上，以使用者的身分、不設限地執行使用者登記的 agent，等同使用者對那個 agent 的全部權限，包括它自己的登入與雲端帳號。防線：
 
 - 只能執行使用者登記、而且在專案成員卡上的 agent。
-- 程式與引數由使用者決定，駕駛員只能給任務文字（stdin）與 agent 自己列出的模型、強度、速度。
+- 程式與引數由使用者決定，駕駛員只能給任務文字（stdin）與 agent 自己列出的模型、強度、速度；目錄 CLI 的模型名稱可以是清單沒有的，但只能是一個引數、不能像旗標（〈目錄 CLI 的模型與推理強度〉）。
 - cwd 固定是 worktree。
 - 有頻率與數量上限。
 
@@ -166,13 +166,13 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
   | 使用率 | 做什麼 |
   |---|---|
   | ≥ 70 %（`WARN_PERCENT`） | 記錄寫一行警告：使用率、數字與前 5 名（`programs=codex[812]=2400, node[90]=1300, …`）。同一段高峰之後每 10 分鐘最多一次，或比上次記的高 5 個百分點才再記 |
-  | ≥ 85 %（`HOLD_PERCENT`） | 暫停在這台 Mac 上啟動新的 agent，記一行；這段高峰第一次暫停時 App 跳系統通知 |
+  | ≥ 85 %（`HOLD_PERCENT`） | 暫停在這台 Mac 上啟動新的 agent，記一行；這段高峰第一次暫停時通知小窗說一次 |
   | < 80 %（`RELEASE_PERCENT`） | 解除暫停，等著的任務自動開始；在 80～85 % 之間來回不會一下暫停一下解除 |
   | < 65 %（`CALM_PERCENT`） | 高峰結束，記一行「恢復正常」；之後再升過 70 % 算新的高峰，85 % 時會再通知一次 |
 
 - **暫停什麼**：只擋「在這台電腦的 agent 上開始一次新的執行」（新任務、做完或停下後再傳話、回答後接著做、重試、重啟後接著做都一樣）；協作的任務 `waiting`／`memory`，`short` 是 `files`（`docs/crew.md`〈規則〉），不動成員、不叫醒駕駛員。已在跑的不動。帳號 Linux 裡的工作不受影響（VM 有自己的檔案上限，見 `docs/vm.md`〈共用資料夾〉；用完時協作任務停下的原因是 `open_files`，見 `docs/crew.md`〈停下的原因〉）。實作是 `crew/schedule/memory.rs` 的 `hold_agents`。
 - **說明為什麼在等**：任務欄寫「這台電腦開啟的檔案快到上限，降下來就開始」，3 個以上併成一列；駕駛員在 `tasks` 看到 `short_of`。這不算「需要你」。
-- **通知**：daemon 送一次 `notice`（`open_files_low`，參數 `percent`、`open`、`limit`、`resumeBelow`、`programs`），App 的殼把它變成 macOS 的系統通知（`docs/desktop.md`〈系統通知〉）。App 沒開時只有記錄；daemon 重新啟動後，第一段高峰會再通知。
+- **通知**：daemon 送一次 `notice`（`open_files_low`，參數 `percent`、`open`、`limit`、`resumeBelow`、`programs`），通知小窗（`docs/daemon-chat/remote.md`〈桌面的通知小窗〉）說一次。App 十分鐘內都沒開時只有記錄；daemon 重新啟動後，第一段高峰會再通知。
 - **診斷包**：「回報問題」多一個 `system-files.json`（`docs/feedback.md`）：最近 3 小時每分鐘的讀數、daemon 啟動以來最滿的一次與當時的前 5 名、收集當下的讀數與前 5 名。記錄裡 70 % 以上的那幾行也在診斷包的背景服務記錄裡，Mac 重開後仍查得到。
 - **Windows**：沒有整台電腦共用的檔案上限，這個功能不啟用：不讀、不暫停、診斷包沒有這個檔案。
 - 讀數失敗時（不應該發生）記一次警告，暫停狀態維持原樣，等下一次讀到再判斷。
@@ -180,7 +180,7 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
 
 ## 這台電腦的記憶體（2026-11-29）
 
-一則使用者回報（`JSFXESQG`，18 GB 的 Mac）：背景服務一重新啟動，排程器在同一輪把 29 個沒做完的任務全部恢復，一秒內在這台電腦開了 22 個 Codex／Antigravity，同時開機 3 個帳號的 Linux（4～6 GB），記憶體用光、Mac 當機。原本只有帳號 Linux 裡面有記憶體檢查（`memory_low`），這台電腦上的 agent 沒有檢查，也沒有數量上限。產品擁有者決定（2026-11-29）「依剩餘記憶體排隊」，已在跑的任務不動。實作在 `crates/cm-daemon/src/team/scheduler/host.rs`，讀數在 `crates/cm-platform` 的 `available_memory_bytes`。
+在一台 18 GB 的 Mac 上：背景服務一重新啟動，排程器在同一輪把 29 個沒做完的任務全部恢復，一秒內在這台電腦開了 22 個 Codex／Antigravity，同時開機 3 個帳號的 Linux（4～6 GB），記憶體用光、Mac 當機。原本只有帳號 Linux 裡面有記憶體檢查（`memory_low`），這台電腦上的 agent 沒有檢查，也沒有數量上限。產品擁有者決定（2026-11-29）「依剩餘記憶體排隊」，已在跑的任務不動。實作在 `crates/cm-daemon/src/team/scheduler/host.rs`，讀數在 `crates/cm-platform` 的 `available_memory_bytes`。
 
 - **讀數**：每一輪排程前讀一次這台電腦現在能直接給出的記憶體。Mac 是空閒頁、可丟掉的檔案快取頁與可清除頁（`vm.page_free_count`、`vm.page_pageable_external_count`、`vm.page_purgeable_count`，乘上 `hw.pagesize`），不算程式佔著、要壓縮或寫進交換檔才拿得回來的部分，意思和 Linux 的 `MemAvailable` 相同；Windows 是 `GlobalMemoryStatusEx` 的 `ullAvailPhys`。讀不到時不擋任何東西。
 - **算法**（數字都是具名常數）：可用記憶體先扣掉保留給電腦本身與使用者的份（總記憶體的十分之一，1～3 GiB，`reserve`），再扣掉 1 分鐘內（`WARMUP`）剛開始、讀數還看不出用量的：每個 agent 的執行算 1 GiB（`AGENT_MEMORY`），正在開機或剛開機的帳號 Linux 各算 2 GiB（`LINUX_MEMORY`，最多到它自己的記憶體設定）。同一輪裡每開始一個 agent 的執行再扣 1 GiB，每為任務開機一個停著的帳號 Linux 再扣 2 GiB（同一個帳號只算一次）；剩下的不夠就不再開始，所以一大批任務會分好幾輪、隨讀數慢慢開始。已在跑的 Linux 接任務不另外扣（它裡面有自己的 `memory_low` 檢查）。這台電腦上一個 agent 都沒在跑時，一定讓一個開始，免得被別的程式佔住的記憶體卡死。
@@ -190,24 +190,24 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
 
 ## agent CLI 目錄（2026-11-16）
 
-使用者決定：主流的 agent CLI 都要能在這台電腦偵測到、一鍵加入、接受派工（第一階段）。每個 CLI 用它自己的無人值守模式執行：任務進去、最終結果出來，輸出的最新一行當作目前步驟，和自訂程式相同。完整的轉接（即時步驟、變更檔案、模型與強度、接續對話）是第二階段，只做最常用的幾個。Codex、Claude Code、Gemini CLI、Antigravity CLI 維持原本的轉接，不變。
+使用者決定：主流的 agent CLI 都要能在這台電腦偵測到、一鍵加入、接受派工（第一階段）。每個 CLI 用它自己的無人值守模式執行：任務進去、最終結果出來，輸出的最新一行當作目前步驟，和自訂程式相同。完整的轉接（即時步驟、變更檔案、接續對話）是第二階段，只做最常用的幾個；模型與強度在 2026-12-22 先補上，查得到寫法的 CLI 都能選。Codex、Claude Code、Gemini CLI、Antigravity CLI 維持原本的轉接，不變。
 
 ### 怎麼運作
 
-- **目錄是資料**：`crates/cm-daemon/src/team/agents/catalog/entries.rs` 每個 CLI 一筆：id、名稱、`PATH` 上的程式名稱、讀版本的引數、可選的辨識字樣、一次無人值守執行的固定引數、任務怎麼給（stdin 或最後一個引數）、執行時另外設定的環境變數。
-- **協定**：`HostAgentKind` 多一種 `cli`；`HostAgent`、`DetectedHostAgent` 帶 `cli: {id, name}`，`NewHostAgent` 帶 `cli`（目錄 id）。`team.agentCatalog` 列出整個目錄，給手動登記的類型選單。資料庫 `host_agents` 多一欄 `cli`（`0030_catalog_agents.sql`，只有 `kind = 'cli'` 有值）。daemon 不認得的 id（例如之後從目錄拿掉的）那一筆不載入，和不認得的 kind 相同。
+- **目錄是資料**：`crates/cm-daemon/src/team/agents/catalog/entries.rs` 每個 CLI 一筆：id、名稱、`PATH` 上的程式名稱、讀版本的引數、可選的辨識字樣、一次無人值守執行的固定引數、任務怎麼給（stdin 或最後一個引數）、執行時另外設定的環境變數、模型與強度怎麼給、舊版的寫法。
+- **協定**：`HostAgentKind` 多一種 `cli`；`HostAgent`、`DetectedHostAgent` 帶 `cli`（`AgentCli`：id、名稱、能不能選模型與強度），`NewHostAgent` 帶 `cli`（目錄 id）。`team.agentCatalog` 列出整個目錄，給手動登記的類型選單。資料庫 `host_agents` 多一欄 `cli`（`0030_catalog_agents.sql`，只有 `kind = 'cli'` 有值）。daemon 不認得的 id（例如之後從目錄拿掉的）那一筆不載入，和不認得的 kind 相同。
 - **偵測**：先找四個轉接，再依目錄順序找每個 CLI 的程式名稱（Windows 依 `PATHEXT` 試 `.exe`、`.cmd` 等，所以 npm 的 `.cmd` 啟動器找得到，只有 `.ps1` 的找不到）。各程式的 `--version` 同時進行。名稱和其他工具重複的（`dsh`、`goose`、`hermes`、`pi`）要在 `--version` 或 `--help` 的輸出裡看到辨識字樣才列出。
-- **執行**：程式＋目錄的固定引數，從不經過 shell；VM 給的任務文字不會變成旗標。說明與任務的寫法和自訂程式相同（`<說明>\n\n## Task\n\n<任務>`），沒有對話可接續，所以追問或繼續時重跑，附上一次的報告。環境是使用者的登入環境，加上目錄指定的變數，`PWD` 改成 worktree（登入 shell 的 `PWD` 是家目錄，OpenCode 會相信它而跑到家目錄去）。
+- **執行**：程式＋目錄的固定引數（選了模型或強度時緊接在子指令後面），從不經過 shell；VM 給的任務文字不會變成旗標。說明與任務的寫法和自訂程式相同（`<說明>\n\n## Task\n\n<任務>`），沒有對話可接續，所以追問或繼續時重跑，附上一次的報告。環境是使用者的登入環境，加上目錄指定的變數，`PWD` 改成 worktree（登入 shell 的 `PWD` 是家目錄，OpenCode 會相信它而跑到家目錄去）。
   - 任務走 stdin 時，寫完就關閉 stdin。
   - 任務是引數的 CLI（Cursor CLI、Kimi Code）：Mac 上整段文字是最後一個引數。Windows 上不行（npm 的 `.cmd` 經 Command Prompt，一行不能有換行、最多 8,191 字元；`.exe` 也最多 32,767 字元），改把文字寫進暫存檔（`<任務>-task-*.md`，執行結束就刪除），引數只說「指示與任務在這個檔案，先讀完再照做」。**Windows 上未實測。**
-- **報告與失敗**：只讀 stdout；有安靜模式的 CLI 都開著，報告就是最後的回答。非 0 結束是失敗；stdout 沒有內容時，說明改看 stderr 的前 4 KiB（目錄 CLI 與自訂程式都適用）。認得的未登入字樣多了 `no model configured`、`no provider(s) configured`、`no authentication information found`、`[unauthenticated]`、`MISSING_CREDENTIAL`、`no api key`。目錄 CLI 沒有登入檢查（都沒有文件記載、便宜又可靠的指令），也不提供模型、強度與接手指令。
+- **報告與失敗**：只讀 stdout；有安靜模式的 CLI 都開著，報告就是最後的回答。非 0 結束是失敗；stdout 沒有內容時，說明改看 stderr 的前 4 KiB（目錄 CLI 與自訂程式都適用）。認得的未登入字樣多了 `no model configured`、`no provider(s) configured`、`no authentication information found`、`[unauthenticated]`、`MISSING_CREDENTIAL`、`no api key`。目錄 CLI 沒有登入檢查（都沒有文件記載、便宜又可靠的指令），也不提供接手指令。
 
 ### 目錄
 
 | CLI | 程式 | 無人值守執行（cwd＝worktree） | 不詢問的方式 | 依據 | 驗證 |
 |---|---|---|---|---|---|
 | Amp | `amp` | `amp -x`，任務走 stdin | 2026-05 的 Neo 起預設就不詢問；使用者自己設了 `amp.permissions` 時照它的規則 | ampcode.com/docs/cli/execute-mode、/news/neo | 文件 |
-| Cline | `cline` | `cline -y`，stdin | `-y`（略過所有核准、跑完這一輪就結束） | npm `cline` 3.0.74 README、`apps/cli/src/main.ts` | 文件、原始碼 |
+| Cline | `cline` | `cline -y`，stdin；環境 `CLINE_TRUST_WORKSPACE=1` | `-y`（略過所有核准、跑完這一輪就結束）；3.0.77 起，沒信任過的資料夾裡非互動執行會直接結束（碼 1），要這個變數 | npm `cline` 3.0.74 README、`apps/cli/src/main.ts`；信任資料夾：3.0.77 的 `CHANGELOG.md`、`apps/cli/src/main.ts:868-871`、`apps/cli/src/utils/workspace-trust.ts:15-26` | 文件、原始碼 |
 | CodeBuddy Code | `codebuddy` | `codebuddy -p -y`，stdin | `-y`（＝`--dangerously-skip-permissions`） | 騰訊 CodeBuddy Code 文件（2.184.0） | 文件 |
 | Crush | `crush` | `crush run -q`，stdin | `run` 自己核准所有權限請求 | `internal/cmd/run.go`、`internal/app/app.go`（0.101.0；更舊的版本子代理會卡在權限詢問） | 原始碼 |
 | Cursor CLI | `cursor-agent` | `cursor-agent -p --force --trust --approve-mcps <文字>` | `--force`、`--trust`、`--approve-mcps` | cursor.com/docs/cli/reference/parameters | 文件；stdin 讀任務沒有文件，所以用引數。Windows 只有 `agent.cmd`／`.ps1`，偵測不到，可手動登記（未驗證） |
@@ -239,14 +239,56 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
 | Letta Code | 和 Letta 伺服器的 `letta` 指令同名，沒有能驗證的辨識字樣；沒加 `--yolo` 時的行為沒有文件 |
 | Devin CLI | 能驗證的資料不夠（任務檔與信任資料夾的組合） |
 
+### 目錄 CLI 的模型與推理強度（2026-12-22）
+
+以前從目錄加的 agent 在成員卡上沒有模型和推理強度，派工時也指定不了。現在查得到寫法的 CLI 都能選，用在 agent 本身、成員卡和駕駛員派工時寫的 `model`、`effort`。
+
+- **能選什麼寫在目錄裡**：每個 CLI 的 `choices` 說它一次執行怎麼收模型與強度，只寫原始碼或官方文件證實的；查不到的不寫、不猜，卡上就沒有那一欄。會改到使用者自己設定的寫法不用，會連密鑰一起印出來的清單不讀。
+- **沒選就和以前一樣**：引數與環境變數完全相同，也不多讀一次版本。任務寫的蓋過成員卡，成員卡蓋過 agent 登記的。
+- **換了模型，舊的強度就不算**：強度是替當時那個模型選的。派工時寫了別的模型、沒寫強度，成員卡的強度就不帶過去（帳號和每一種 agent 都一樣），`start` 的 `warnings` 會說；目錄裡的 agent 自己登記的強度，也只在用它自己登記的模型時才傳。電腦和手機顯示的強度照同一條規則。Codex、Claude Code、Antigravity 登記時選的強度照舊，換了模型也傳。
+- **不收的當場拒絕**：派工、提陣容、加或改成員卡時，寫了那個 CLI 不收的模型或強度就拒絕，錯誤說它收什麼（Cline 不收模型；Amp 的強度要和模型一起寫），免得任務顯示一個根本沒用上的模型。以前存下的卡可能還寫著不收的：派工、移交、分叉時略過，`start` 的 `warnings` 會說；下次存那張卡時清掉。
+- **模型可以手填**：清單只幫忙選，清單沒有的名稱（使用者自己加的模型、沒有清單的 CLI）直接填。名稱當成不可信的文字：以英數字開頭（所以不會是旗標），只有英數字與 `._:-[]/@+~=,`，最多 128 字元；存檔時不合就拒絕，執行前再檢查一次，不合的不傳、在 log 記一筆。它只成為一個引數、一個環境變數，或暫存設定檔裡的一個 JSON 字串，從不經過 shell（`limits::cli_model`、`catalog/choice.rs`）。
+- **名稱對不對由 CLI 說**：登記時不去問清單。多數 CLI 遇到不認得的模型會以非 0 結束，任務失敗，說明就是它的訊息；例外寫在表裡。
+- **強度只給它認得的詞**：清單說得出每個模型的強度時，選了模型就只列那個模型的；說不出時列全部，並註明不是每個模型都支援每一級。強度寫在模型名稱裡的（OpenCode 2.x）、兩個寫在同一個檔案的（DeepSeek Harness）、沒有模型就拒絕強度的（Amp），要先選模型才能選強度。
+- **讀清單**：`team.agentOptions` 帶 `cli` 時執行表裡的指令：在空的暫存資料夾，不送訊息、不消耗用量，最多 15 秒、輸出最多 8 MiB、最多 3000 個模型，答案保留 5 分鐘。讀不到時說明原因，仍可手填。
+- **舊版的寫法**：OpenCode 1.x 與 2.x 的寫法不同，所以選了模型或強度時才先讀它的 `--version`（`older`）；讀不出來就當成最新版。其他 CLI 比表上的版本舊時會說不認得那個旗標，任務失敗；更新它，或把欄位清空。
+- **手機**：成員卡的選單只有清單裡的模型，加上這個 agent 登記的那一個；要填別的名稱在電腦上填。
+
+依據都是 2026-12-22 查的原始碼、發布的套件與官方文件，**沒有實際執行過這些 CLI**（不用使用者的帳號去跑）。「級」由低到高；「～」表示中間的都有。
+
+| CLI | 模型 | 推理強度 | 模型清單 | 從哪一版起 | 依據 |
+|---|---|---|---|---|---|
+| Amp | `--model`，值是 `provider/name` | `--effort`：none～max，依模型；沒有同時給模型就拒絕 | `amp models --json`，有每個模型的強度；要登入、要連網 | 模型與強度 2026-11-13（0.0.1794600035），清單 2026-12-14（0.0.1797278439） | `@ampcode/cli` 0.0.1797912038：程式裡的 `--model`、`--effort`、`models` 三處說明；ampcode.com/docs/model-selector、/docs/cli/execute-mode |
+| Cline | 不提供：`-m` 會存進使用者的 `providers.json`，他自己之後也變成用它 | `--thinking`：none、low～xhigh；不會存 | 沒有 | 3.0.0 | npm `cline` 3.0.77：`apps/cli/src/commands/program.ts:39-42`、`:54-57`，`apps/cli/src/main.ts:795-801`、`:1228-1233` |
+| CodeBuddy Code | `--model` | `--effort`：minimal～max；模型沒有的那一級改用較低的 | 沒有 | 模型 2.37.20，強度 2.109.3 | `@tencent-ai/codebuddy-code` 2.191.3：套件裡的 `en/cli/cli-reference.md:116`、`dist/codebuddy-headless.js:1571`、`CHANGELOG.md` |
+| Crush | `--model`，值是 `provider/model`；這時另加環境變數 `CRUSH_CLIENT_SERVER=0`，因為使用者開著實驗中的 client/server 模式時，它會把模型寫進專案的 `.crush/crush.json`，改掉那個專案的預設模型 | `--reasoning-effort`：none～max，依模型；不支援的它拒絕並列出能用的 | `crush models`；沒設定好的 provider 也在裡面，沒有標記 | 模型 0.34.0，強度 0.94.0 | 1.1.0：`internal/cmd/run.go:104-112`、`:183-192`、`internal/cmd/root.go:379-402`、`internal/cmd/models.go:122-155` |
+| Cursor CLI | 不提供：`--model` 會存進使用者的 `cli-config.json`，他自己之後也變成用它 | 不提供：只能寫成模型名稱的一部分 | 沒有用到 | — | `cursor-agent` 2026.12.15-99da7c2 的程式（`handleInitialModel`、`updateConfig`）。同一個程式名稱現在也可能是 Grok Build 2.x，寫法不同；官方文件已改寫成它的 |
+| DeepSeek Harness | 沒有旗標或環境變數；`headless --patch <暫存檔>` 換掉這一次的 `agent-default-model` | 寫在同一個檔案，依模型；DeepSeek 的是 off、low、high、max，其他詞它拒絕 | 沒有 | 0.2.2-rc.1 | 0.2.2-rc.1、0.3.0-rc.4：`headless/src/startup.ts:53-65`、`cordis.patch.yml:90-94`、`docs/cli-help.md` |
+| Factory Droid | `--model`；自己加的模型是 `custom:…` | `--reasoning-effort`：none、off、minimal～max，依模型；模型沒有的它不說，照預設跑。另有 `dynamic`，不在選單裡 | 沒有指令；`droid exec --help` 裡印的是說明文字，不讀 | 沒查到 | 1.39.0 的套件、1.34.0 的程式；docs.factory.com/droid-exec/overview、/droid-cli/cli-reference、/models |
+| GitHub Copilot CLI | `--model`；自己加的 provider 是 `名稱/模型` | `--reasoning-effort`：none～max，依模型；模型沒有的它拒絕 | 沒有指令；`copilot help config` 印的是內建的名單，不是這個帳號能用的，不讀 | 強度 1.0.4（`max` 1.0.60），模型沒查到 | 1.0.129 的套件；docs.github.com 的 cli-command-reference、cli-programmatic-reference；`changelog.md` |
+| Goose | `--model`，值是目前那個 provider 的模型名稱 | 沒有旗標；環境變數 `GOOSE_THINKING_EFFORT`：off、low、medium、high、max | 沒有 | 模型 1.10.0，強度 1.35.0 | 1.64.0：`crates/goose-cli/src/cli.rs:347-354`、`crates/goose/src/config/base.rs:1407-1412` |
+| Hermes Agent | `--model`；費用或資料政策需要確認的模型，它在沒有終端機時拒絕執行 | `--reasoning`：none～max、ultra | 沒有 | 0.22.2 | 0.22.2、1.0.8：`hermes_cli/_parser.py:255-261`、`hermes_cli/main.py:958-1041`、文件 `reference/cli-commands.md:136` |
+| Kilo Code | `--model`，值是 `provider/model` | `--variant`：依模型；不認得的它不說，照預設跑 | `kilo models --verbose`，有每個模型的強度；沒登入也會列出整個 Kilo Gateway | 7.0.26 | `@kilocode/cli` 7.10.0：`packages/opencode/src/cli/cmd/run.ts:179-183`、`:226-229`、`models.ts:8-68` |
+| Kimi Code | `--model`，值是使用者 `config.toml` 裡的別名 | 沒有旗標；環境變數 `KIMI_MODEL_THINKING_EFFORT`：low～max，只對 `kimi` 類型的 provider 有效 | 不讀：`kimi provider list --json` 會連 API key 一起印出來 | 模型 0.5.0，強度 0.22.0 | 2.10.2：`apps/kimi-code/src/cli/commands.ts:68-73`、`docs/en/configuration/env-vars.md:141` |
+| Kiro CLI | `--model`；換不成時它只在 stderr 警告一聲，任務照樣用別的模型跑完 | `--effort`：low～max，依模型 | `kiro-cli chat --list-models --format json`，沒有每個模型的強度；要登入、要連網 | 強度 2.27.0（3.13.0 以前可能沒用上），清單 1.28.0，模型沒查到 | 3.13.0：kiro.dev/docs/reference/cli-commands、/docs/cli/headless、/docs/models/effort 與更新記錄 |
+| Mistral Vibe | `--model`，值是別名；使用者的預設 agent 自己帶模型時不理它 | `--thinking`：off、low～max | 沒有 | 模型 3.0.4，強度 3.1.3 | 3.2.7：`vibe/cli-rust/src/cli.rs:148-151`、`CHANGELOG.md:832`、`:1139`、docs.mistral.ai/vibe/code/cli/configuration |
+| OpenCode 1.x | `--model`，值是 `provider/model` | `--variant`：依模型；不認得的它不說，照預設跑 | `opencode models --verbose`，有每個模型的強度 | 1.1.1 | `opencode-ai` 1.19.6：`packages/opencode/src/cli/cmd/run.ts:166-170`、`:213-216`、`models.ts:8-66` |
+| OpenCode 2.x | `--model`，值是 `provider/model#強度`；2.4.5 起加 `--archived`（見下） | 接在模型後面，依模型；不認得的它拒絕 | `opencode models --standalone`，只有名稱 | 2.0.0 | `@opencode/cli` 2.6.6：`packages/cli/src/commands/commands.ts:446-450`、`:462-467`、`handlers/models.ts:10-25`、`packages/core/src/model.ts:360-382` |
+| Pi | `--model`，值是 `provider/id`；名稱不完整時它可能對到別的模型 | `--thinking`：off、minimal～max；模型沒有的換成最接近的 | `pi --list-models --offline`，只有登入過的 provider；只說會不會思考，不說有哪幾級 | 0.52.10；`max` 是 0.80.6 | `@earendil-works/pi-coding-agent` 1.11.0：`dist/cli/args.js:100-105`、`:170-181`、`:237-245`、`dist/cli/list-models.js:23-87` |
+| Qoder CLI | `--model`；不認得的它只警告一聲就改用 `auto`，任務照樣成功 | `--reasoning-effort`：none、low～max；模型不支援時它不理 | `qodercli --list-models`，要登入、要連網 | 1.0.0；清單 1.1.90 | 1.2.2 的套件；docs.qoder.com/cli/model.md、cli-reference.md |
+| Qwen Code | `--model`；同一個名稱登記在兩個 provider 時用第一個 | 不提供：只有會存下來的設定 | 沒有 | 0.1.0 | 0.31.0：`packages/cli/src/config/top-level-options.ts:158-162`、`docs/users/features/headless.md:314` |
+
+OpenCode 2.4.5 起，使用者沒有設預設模型時，不帶 `--model` 的執行會沿用最近一個沒封存的工作階段的模型。所以選了模型的派工加 `--archived`，才不會改到使用者自己的下一次；代價是這個工作階段不在 OpenCode 的清單裡。
+
 ### 新增一個 CLI
 
 1. 在 `entries.rs` 依名稱排序的位置加一筆；id 定下後不能改或重用（它存在資料庫裡）。
 2. 從官方文件、原始碼或 `--help` 確認：非互動的寫法、任務能不能走 stdin（不行就用 `Task::Argument`）、不詢問的旗標或環境變數，在註解寫一行原因。
 3. 程式名稱和其他工具重複時加 `marker`。
-4. 在 `catalog/tests.rs` 的 `EXPECTED` 補上它的固定引數；`cargo test` 會檢查排序、id、程式名稱、Windows 的啟動器與引數的引號。
-5. 前端 mock 的 `apps/desktop/src/ipc/mock/crew/agentCatalog.ts` 同步一筆；本節的表格補上依據與驗證方式。
-6. 安裝了的話，用 `team/agents/tests_real.rs` 實跑一次（見檔案開頭的指令）。
+4. 模型與強度查得到寫法時加 `choosing(…)`，查不到就不加；依據補進〈目錄 CLI 的模型與推理強度〉。會改到使用者自己預設的寫法不用。
+5. 在 `catalog/tests.rs` 的 `EXPECTED` 補上它的固定引數，另外設定環境變數的也補進 `a_run_sets_only_what_its_cli_needs_to_go_on_unasked`，能選模型或強度的也在 `each_cli_is_given_a_model_and_an_effort_in_its_own_way` 補一列；`cargo test` 會檢查排序、id、程式名稱、Windows 的啟動器與引數的引號，以及不合格的名稱不會被傳出去。
+6. 前端 mock 的 `apps/desktop/src/ipc/mock/crew/agentCatalog.ts` 同步一筆；本節的表格補上依據與驗證方式。
+7. 安裝了的話，用 `team/agents/tests_real.rs` 實跑一次（見檔案開頭的指令）。
 
 ### 實測（這台 Mac，2026-11-16）
 

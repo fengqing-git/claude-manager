@@ -5,6 +5,7 @@ import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { resetHostRecords } from './hostRecord';
 import { onHostReplaced, prepareChatHost } from './hostStart';
+import { releaseLeftHosts } from './leftHosts';
 import { useTerminalStore } from './terminalStore';
 
 const CWD = '/Users/me/Developer/app';
@@ -66,7 +67,7 @@ describe('the host a chat tab starts in', () => {
     expect(methods(client)).toEqual(['chatHost.list']);
   });
 
-  it('moves to a new host when its programs ended, the chat’s part along, the old one ending last', async () => {
+  it('moves to a new host when its programs ended, the chat’s part along, the old one ending once the conversation goes on', async () => {
     const tabId = useTerminalStore.getState().openTab(1, 'claude', CWD, { chat: true });
     const ended = liveHost(
       { id: tabId },
@@ -86,9 +87,23 @@ describe('the host a chat tab starts in', () => {
     stop();
     expect(created[0]?.record).toMatchObject({ chat: { draft: 'kept' } });
     expect(host?.id).toBe('made-1');
+    await expect.poll(() => moved).toEqual([`${tabId}: ${ended.id} → made-1`]);
+    // What the background service kept of the conversation is taken up from there first.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(methods(client)).not.toContain('chatHost.end');
+    releaseLeftHosts(tabId);
     await expect.poll(() => methods(client)).toContain('chatHost.end');
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: ended.id });
-    expect(moved).toEqual([`${tabId}: ${ended.id} → made-1`]);
+  });
+
+  it('ends one that still runs under another version of the app as it moves on', async () => {
+    const tabId = useTerminalStore.getState().openTab(1, 'claude', CWD, { chat: true });
+    const older = liveHost({ id: tabId }, { appVersion: '0.9.0' });
+    const { client, target } = service([older]);
+    holdChatHost(tabId, older, client);
+    expect((await prepareChatHost(tabId, target))?.id).toBe('made-1');
+    await expect.poll(() => methods(client)).toContain('chatHost.end');
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: older.id });
   });
 
   it('is none for other tabs, and none when the background service holds no chats', async () => {

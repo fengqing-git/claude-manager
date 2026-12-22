@@ -55,6 +55,7 @@ pub async fn chooser(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result
         dark: false,
         frames_in_flight: cm_desktop_wire::MAX_FRAMES_IN_FLIGHT,
         scale_120: None,
+        work_area: None,
     })
     .await?;
     host.pump_until(Duration::from_secs(120), |host| host.toplevel().is_some())

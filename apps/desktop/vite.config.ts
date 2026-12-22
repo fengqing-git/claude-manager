@@ -47,7 +47,7 @@ export default defineConfig({
   build: {
     target: 'safari18',
     // Each Linux window of Claude Desktop is a window of its own that loads desktop.html; voice
-    // input's floating capsule loads capsule.html.
+    // input's floating capsule loads capsule.html, the notices at the screen's corner notice.html.
     rolldownOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
@@ -55,6 +55,7 @@ export default defineConfig({
         // A plugin's page in a window of its own.
         plugin: fileURLToPath(new URL('./plugin.html', import.meta.url)),
         capsule: fileURLToPath(new URL('./capsule.html', import.meta.url)),
+        notice: fileURLToPath(new URL('./notice.html', import.meta.url)),
       },
       // Functions and classes keep their names through minifying, so a release's component
       // stacks say which components an error came from.

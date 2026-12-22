@@ -29,7 +29,14 @@ pub async fn sign_in_page(env: &mut Env, host: &mut Host, id: WindowId) -> anyho
     };
     let since = host.messages.len();
     let before = host.windows[&id].pixels.clone();
-    host.send(&ToGuest::PointerMotion { id, x, y }).await?;
+    host.send(&ToGuest::PointerMotion {
+        id,
+        x,
+        y,
+        time: None,
+        trail: Vec::new(),
+    })
+    .await?;
     host.pump_for(Duration::from_millis(300)).await;
     let cursor = host
         .messages_since(since)

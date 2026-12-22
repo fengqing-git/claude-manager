@@ -1,6 +1,7 @@
 //! Windows path checks use the canonical path and identity from one open handle.
 use crate::folder_rules::FolderRules;
-use crate::spec::Project;
+use crate::spec::FolderIdentity;
+use cm_platform::FolderError;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -30,8 +31,9 @@ pub enum Rejection {
     Overlaps(PathBuf),
 }
 
-pub(crate) fn verify_project(project: &Project, rules: &FolderRules) -> Result<PathBuf, Rejection> {
-    let path = &project.path;
+/// Whether the folder at `path` may be shared at all. A forbidden one is refused by its path
+/// alone, without touching the disk.
+pub(crate) fn check_allowed(path: &Path, rules: &FolderRules) -> Result<(), Rejection> {
     let text = path.to_str().ok_or(Rejection::NotUtf8)?;
     if text.chars().any(char::is_control) {
         return Err(Rejection::ControlCharacter);
@@ -39,27 +41,40 @@ pub(crate) fn verify_project(project: &Project, rules: &FolderRules) -> Result<P
     if !path.is_absolute() {
         return Err(Rejection::Relative);
     }
-    rules.check(path)?;
+    rules.check(path)
+}
+
+/// Blocks. Which folder is at exactly this path.
+pub(crate) fn find(path: &Path) -> Result<FolderIdentity, Rejection> {
     let found = cm_platform::inspect_folder(path)
         .map_err(|error| Rejection::Unavailable(io::Error::other(error)))?;
     if Path::new(&found.path) != path {
         return Err(Rejection::Changed);
     }
-    let identity = crate::spec::FolderIdentity {
+    Ok(FolderIdentity {
         file_id: found.identity.file_id,
         birth_ns: found.identity.birth_ns,
-    };
-    if !project.identity.matches(&identity) {
-        return Err(Rejection::Replaced);
-    }
-    Ok(path.clone())
+    })
 }
 
+/// Blocks. The canonical path of a folder the daemon names (conversations); projects use
+/// [`find`].
 pub(crate) fn canonical_dir(path: &Path) -> Result<PathBuf, Rejection> {
     let found = cm_platform::inspect_folder(path)
-        .map_err(|error| Rejection::Unavailable(io::Error::other(error)))?;
+        .map_err(|error| Rejection::Unavailable(without_path(error)))?;
     if found.path.chars().any(char::is_control) {
         return Err(Rejection::ControlCharacter);
     }
     Ok(PathBuf::from(found.path))
+}
+
+/// What the system said about a conversation folder. Whoever reads it is told which folder that
+/// is; its path would name the person.
+fn without_path(error: FolderError) -> io::Error {
+    match error {
+        FolderError::Missing { .. } => io::ErrorKind::NotFound.into(),
+        FolderError::NotADirectory { .. } => io::ErrorKind::NotADirectory.into(),
+        FolderError::NotUtf8 { .. } => io::ErrorKind::InvalidData.into(),
+        FolderError::AccessDenied { source, .. } | FolderError::Io { source, .. } => source,
+    }
 }

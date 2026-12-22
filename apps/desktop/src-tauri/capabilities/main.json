@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The main window: the bridge to the background service and the native pieces the interface uses. Desktop windows get their own few (desktop.json), plugin windows theirs (plugin-window.json); no other window gets any permission.",
+  "description": "The main window: the bridge to the background service and the native pieces the interface uses. Desktop windows get their own few (desktop.json), plugin windows theirs (plugin-window.json) and the notice window its own (notice-window.json); no other window gets any permission.",
   "local": true,
   "windows": ["main"],
   "permissions": [
@@ -46,7 +46,7 @@
     "allow-window-show",
     "allow-attention-badge",
     "allow-attention-request",
-    "allow-plugin-notice",
+    "allow-notice-open-take",
     "allow-folder-pick",
     "allow-ssh-key-pick",
     "allow-avatar-pick",

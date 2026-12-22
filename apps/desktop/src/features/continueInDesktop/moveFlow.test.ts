@@ -417,6 +417,36 @@ describe('a conversation still at work', () => {
     expect(asked).toEqual([asks(false), asks(true)]);
   });
 
+  it.each([
+    ['is cut off without another word by a Claude Desktop that opened soon', 40_000, true],
+    ['is not cut off any more once Claude Desktop took minutes to install', 120_000, false],
+  ])('%s', async (_, took, isCutOff) => {
+    holdingTab({ isRunning: true });
+    const shell = fakeShell();
+    const { tools, asked } = toolsFor(
+      shell,
+      [refusal.atWork, refusal.desktopClosed, isCutOff ? 'opened' : refusal.atWork, 'opened'],
+      () => 'stop',
+    );
+    const done = startMove(tools, subject);
+    await pass();
+    shell.send('installing');
+    await pass(took);
+    shell.send('running');
+    await pass();
+    expect(asked).toEqual([asks(false), asks(true), asks(isCutOff)]);
+    if (!isCutOff) {
+      // The strip offers the choice again: a dialog would close what the person has open by now.
+      expect(shownStep()).toEqual({ kind: 'waiting', work: 'working' });
+      moveNow(SUBJECT_KEY);
+      await pass();
+      expect(asked.at(-1)).toEqual(asks(true));
+    }
+    await done;
+    expect(tools.ask).toHaveBeenCalledOnce();
+    expect(tools.went).toHaveBeenCalledOnce();
+  });
+
   it('goes at once also when that is pressed while the daemon is being asked', async () => {
     const { reply, give } = laterReply();
     const { tools, asked } = toolsFor(

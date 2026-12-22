@@ -27,7 +27,7 @@ use cm_proto::{
     AddFolder, ApiError, AttachParams, ClientKind, CreateAccountArchive, ExitStatus, InstanceState,
     InstanceTarget, OpenAccountArchive, Program, StartInstance, StopInstance, method,
 };
-use cm_store::{NewInstanceRecord, Store};
+use cm_store::{NewInstanceRecord, Region, RegionFollow, Store};
 use cm_vm::image::{BaseImage, ImageCache, ImageSource};
 use cm_vm::qemu::QemuHypervisor;
 use jiff::Timestamp;
@@ -224,6 +224,7 @@ fn source_account(paths: &Paths, socks: &cm_instance::testing::MockSocks) -> Res
         has_credentials: false,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: now,
         updated_at: now,
     };
@@ -238,7 +239,7 @@ fn source_account(paths: &Paths, socks: &cm_instance::testing::MockSocks) -> Res
     store
         .save_preferences(&preferences)
         .map_err(|_| failed("source_prefs_failed"))?;
-    store
+    let account = store
         .create_instance(NewInstanceRecord {
             id: InstanceId::generate(),
             name: InstanceName::parse("Owned archive API fixture")
@@ -261,7 +262,15 @@ fn source_account(paths: &Paths, socks: &cm_instance::testing::MockSocks) -> Res
             claude_version: None,
             created_at: now,
         })
-        .map_err(|_| failed("source_account_create_failed"))
+        .map_err(|_| failed("source_account_create_failed"))?;
+    // Its proxy refuses everything, so where that exits could never be found out.
+    let own_choice = Region {
+        follow: RegionFollow::Own,
+        ..Region::default()
+    };
+    store
+        .update_with_region(&account, &own_choice)
+        .map_err(|_| failed("source_account_region_failed"))
 }
 
 fn fixture_runtime(

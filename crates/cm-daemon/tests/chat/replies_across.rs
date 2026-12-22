@@ -36,7 +36,7 @@ fn named(mut lines: Vec<Value>, session: &str) -> Vec<Value> {
 #[tokio::test]
 async fn a_forks_reply_comes_back_from_the_forks_own_record() {
     let chats = Chats::start().await;
-    sync_on(&chats).await;
+    sync_on(&chats, chats.instance).await;
     let earlier = words(10, 50_000);
     let past = [
         person(&chats, &uuid(1), None, "before"),
@@ -76,7 +76,7 @@ async fn replies_on_either_side_of_clear_come_back_from_their_own_records() {
     // The conversation `/clear` ends is read last, after mebibytes of the next one: it stays
     // until then however slow the computer, not only the moment `KEPT` gives.
     let chats = Chats::start_keeping(WAIT).await;
-    sync_on(&chats).await;
+    sync_on(&chats, chats.instance).await;
     let started = chats.start_chat().await;
     let first = started.chat.clone();
     // Five replies of nearly 2 MiB: past the 8 MiB of whole texts memory keeps, so the first
@@ -156,7 +156,7 @@ async fn replies_on_either_side_of_clear_come_back_from_their_own_records() {
 #[tokio::test]
 async fn after_a_restart_the_record_still_gives_every_reply_whole() {
     let chats = Chats::start().await;
-    sync_on(&chats).await;
+    sync_on(&chats, chats.instance).await;
     let before = words(50, 90_000);
     record(
         &chats,
@@ -225,7 +225,7 @@ async fn after_a_restart_the_record_still_gives_every_reply_whole() {
 #[tokio::test]
 async fn a_mebibyte_reply_reads_back_in_good_time() {
     let chats = Chats::start().await;
-    sync_on(&chats).await;
+    sync_on(&chats, chats.instance).await;
     let reply = words(60, 560_000);
     assert!(reply.len() > 1024 * 1024 - 64 * 1024, "{}", reply.len());
     // Records as long as the reply after it, that the search may have to look in.

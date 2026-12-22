@@ -9,14 +9,18 @@
 //!   the account's Claude Desktop, anything else is ignored. It is untrusted and rate limited,
 //!   and no address is logged with its query. One that comes from the official sign-in page is
 //!   told to `crate::engines::offers`, by the account alone.
+//! - A sign-in of Claude Code asked for while Linux has no Google Chrome waits: `logins`
+//!   installs it and shows the page then. No page is ever handed to another browser.
 //!
 //! Linux itself writes the wiring that makes everything there use Google Chrome, and installs it
 //! (`cm_instance::InstanceSpec::guest_browser`): at every start, so accounts from before need
 //! nothing from the user. The old account browser's data is not moved.
 
+mod files;
 mod logins;
 mod url;
 
+pub(crate) use files::open as open_file;
 pub(crate) use logins::follow_logins;
 pub(crate) use url::validate as validate_url;
 
@@ -96,7 +100,7 @@ impl GuestBrowser {
     }
 
     /// The accounts whose Claude Desktop the official sign-in page returns to from now on:
-    /// somebody came back from it, whoever that is and whether or not Claude Desktop took it.
+    /// somebody came back from it, whoever that is, and an open Claude Desktop took the link.
     pub(crate) fn sign_in_returns(&self) -> broadcast::Receiver<InstanceId> {
         self.returns.subscribe()
     }
@@ -111,6 +115,20 @@ impl GuestBrowser {
     /// The same for a page a program in Linux asked for, which must not take the focus.
     pub(crate) fn show_from_guest(&self, instance: InstanceId, url: &Url) {
         self.deliver(instance, Some(url), true);
+    }
+
+    /// Shows the page of a sign-in the person has waited for since Google Chrome was missing.
+    /// Chrome opens by itself for it, as they were told; the page takes no focus in one that
+    /// runs already.
+    pub(crate) fn show_awaited(&self, instance: InstanceId, url: &Url) {
+        let page = Link {
+            url: url.as_str().to_owned(),
+            from_guest: true,
+        };
+        let shown = self.desktop.show_page(instance, Some(page));
+        if matches!(shown, Shown::Wanted { .. }) {
+            self.show(instance, None);
+        }
     }
 
     fn deliver(&self, instance: InstanceId, url: Option<&Url>, from_guest: bool) {
@@ -175,17 +193,17 @@ impl GuestBrowser {
         }
     }
 
-    /// A program in a terminal session of `instance` asked to open `url`. Whether it became a
-    /// pending sign-in. While Google Chrome is there (`has_chrome`), the sign-in keeps Claude
-    /// Code's own redirect, which Chrome reaches; without it (not installed yet, or it could
-    /// not be), the link is the one that works in any browser, with a code to paste. Other
-    /// pages are shown in Linux.
+    /// A program in a terminal session of `instance` asked to open `url`, which is the
+    /// person's doing (`is_persons`) when they were typing there. Whether it became a pending
+    /// sign-in: one that waits until Google Chrome is installed while Linux has none
+    /// (`has_chrome`). Other pages are shown in Linux.
     pub(crate) fn terminal_link(
         &self,
         instance: InstanceId,
         session: SessionId,
         url: &Url,
         has_chrome: bool,
+        is_persons: bool,
     ) -> bool {
         // A session that signs Claude Code in for the app may ask for its own page alone.
         if !self.logins.is_expected(session) {
@@ -199,9 +217,9 @@ impl GuestBrowser {
             }
         }
         if has_chrome {
-            self.logins.opened_in_linux(instance, session, url)
-        } else {
             self.logins.opened(instance, session, url)
+        } else {
+            self.logins.held(instance, session, url, is_persons)
         }
     }
 

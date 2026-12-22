@@ -7,10 +7,35 @@ use std::time::Duration;
 
 use cm_proto::method;
 use cm_proto::{
-    ErrorCode, InstancePatch, InstanceState, InstanceTarget, ProxyLocationChange, StartInstance,
-    UpdateInstance,
+    ErrorCode, InstancePatch, InstanceState, InstanceTarget, NewInstance, ProxyLocationChange,
+    ResourcesPatch, StartInstance, UpdateInstance,
 };
 use common::{TestDaemon, create_instance, fast_timing, ready_instance};
+
+#[tokio::test]
+async fn an_account_created_without_a_time_zone_does_not_get_this_computers() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let created = client
+        .call::<method::InstanceCreate>(NewInstance {
+            name: "Nowhere yet".into(),
+            proxy_id: None,
+            color: None,
+            timezone: None,
+            locale: None,
+            follow_proxy_region: None,
+            resources: ResourcesPatch::default(),
+            share_sessions: false,
+            sync_host_sessions: true,
+            claude_version: None,
+        })
+        .await
+        .unwrap()
+        .instance;
+    assert_eq!(created.environment.timezone.as_str(), "UTC");
+    assert_eq!(created.follow_proxy_region, Some(true));
+    assert!(!created.is_timezone_settled, "nothing opens in it yet");
+}
 
 #[tokio::test]
 async fn environment_and_ip_correction_persist_across_daemon_restart_and_auto_clear() {
@@ -18,7 +43,7 @@ async fn environment_and_ip_correction_persist_across_daemon_restart_and_auto_cl
     let client = daemon.client().await;
     let id = create_instance(&client, "Settings", None).await.instance.id;
     let correction = serde_json::from_value(serde_json::json!({
-        "exitIp":"216.36.124.138","country":"United States","countryCode":"US",
+        "exitIp":"198.51.100.138","country":"United States","countryCode":"US",
         "region":"Illinois","city":"Chicago","timezone":"America/Chicago"
     }))
     .unwrap();

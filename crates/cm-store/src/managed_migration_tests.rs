@@ -18,6 +18,7 @@ fn proxy(name: &str, host: Host, port: u16) -> Proxy {
         has_credentials: true,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
     }

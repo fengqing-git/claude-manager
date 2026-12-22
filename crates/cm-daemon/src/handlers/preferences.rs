@@ -1,5 +1,6 @@
-use cm_model::{Preferences, ShortcutPreferences};
-use cm_proto::{ApiError, Event, PreferencesPatch, ResourcesPatch};
+use cm_model::{NoticePreferences, Preferences, ShortcutPreferences};
+use cm_proto::{ApiError, Event, NoticesPatch, PreferencesPatch, ResourcesPatch};
+use jiff::Timestamp;
 
 use crate::daemon::Daemon;
 use crate::errors::api;
@@ -62,6 +63,32 @@ pub(crate) async fn replace_shortcuts(
     Ok(updated)
 }
 
+/// Records until when the notice window stays quiet, which only `deskNotice.setQuiet` and the
+/// end of it change. With `past`, only when it still is that: another may have been set since.
+pub(crate) async fn record_quiet(
+    daemon: &Daemon,
+    until: Option<Timestamp>,
+    past: Option<Timestamp>,
+) -> Result<Preferences, ApiError> {
+    let (updated, is_changed) = daemon
+        .store
+        .call(move |store| {
+            let mut preferences = store.load_preferences()?;
+            let quiet = &mut preferences.notices.quiet_until;
+            if *quiet == until || (past.is_some() && *quiet != past) {
+                return Ok((preferences, false));
+            }
+            *quiet = until;
+            store.save_preferences(&preferences)?;
+            Ok((preferences, true))
+        })
+        .await?;
+    if is_changed {
+        publish(daemon, &updated);
+    }
+    Ok(updated)
+}
+
 /// Records the wallpaper's version, which only `wallpaper.*` and `system.reset` change.
 /// Windows hear of it through [`announce`], once the picture is in place.
 pub(crate) async fn record_wallpaper(
@@ -115,6 +142,7 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         onboarding_done,
         wallpaper,
         voice,
+        notices,
     } = patch;
     set(&mut preferences.language, language);
     set(&mut preferences.appearance, appearance);
@@ -159,6 +187,21 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         &mut preferences.voice,
         voice.map(cm_model::VoicePreferences::normalized),
     );
+    if let Some(notices) = notices {
+        apply_notices(&mut preferences.notices, &notices);
+    }
+}
+
+/// Until when it is quiet is `deskNotice.setQuiet`'s alone.
+fn apply_notices(notices: &mut NoticePreferences, patch: &NoticesPatch) {
+    set(&mut notices.is_on, patch.is_on);
+    set(&mut notices.needs_you, patch.needs_you);
+    set(&mut notices.finished, patch.finished);
+    set(&mut notices.failed, patch.failed);
+    set(&mut notices.computer, patch.computer);
+    set(&mut notices.plugins, patch.plugins);
+    set(&mut notices.shows_content, patch.shows_content);
+    set(&mut notices.sound, patch.sound);
 }
 
 pub(crate) fn apply_resources(resources: &mut cm_model::Resources, patch: ResourcesPatch) {
@@ -200,6 +243,30 @@ mod tests {
 
     fn patched(preferences: &mut Preferences, patch: serde_json::Value) {
         apply(preferences, serde_json::from_value(patch).unwrap());
+    }
+
+    #[test]
+    fn a_patch_turns_notices_on_and_off_but_never_how_long_it_is_quiet() {
+        let until = "2026-12-22T10:00:00Z".parse().unwrap();
+        let mut preferences = Preferences::default();
+        preferences.notices.quiet_until = Some(until);
+        patched(
+            &mut preferences,
+            json!({"notices": {"finished": false, "sound": true, "quietUntil": null}}),
+        );
+        assert_eq!(
+            preferences.notices,
+            NoticePreferences {
+                finished: false,
+                sound: true,
+                quiet_until: Some(until),
+                ..NoticePreferences::default()
+            }
+        );
+        patched(&mut preferences, json!({"notices": {"isOn": false}}));
+        assert!(!preferences.notices.is_on && !preferences.notices.finished);
+        patched(&mut preferences, json!({"menuBar": false}));
+        assert!(!preferences.notices.is_on, "left alone");
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { describeAccountError, isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { useStartAccount } from '@/features/accounts/startChoice/useStartAccount';
+import { proxyToFix } from '@/features/proxies/proxyToFix';
 import { currentLanguage } from '@/i18n';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
@@ -72,7 +73,7 @@ export function useErrorActionResolver() {
       const isHidden = isProxyHidden(instance);
       const proxy = isHidden
         ? undefined
-        : (proxies?.find((candidate) => candidate.name === params.proxy) ??
+        : (proxyToFix(error, proxies) ??
           proxies?.find((candidate) => candidate.id === instance?.instance.proxyId));
       const folder = folders?.find((candidate) => candidate.path === params.path);
       // A fix that fails in turn shows what went wrong, with its own best fix.
@@ -87,14 +88,16 @@ export function useErrorActionResolver() {
           action: fix ? { label: fix.label, onAction: fix.onPress } : undefined,
         });
       };
+      // Starting again is the person's own start: the side they pick, or the remembered one;
+      // from a tab, only the sandbox the tab runs in.
+      const startAgain = instance
+        ? () =>
+            context.sandboxOnly ? starter.boot(instance, report) : starter.start(instance, report)
+        : null;
       const handlers: Record<ErrorActionId, (() => void) | null> = {
         retry: context.retry ?? null,
-        // Starting again is the person's own start: the side they pick, or the remembered one;
-        // from a tab, only the sandbox the tab runs in.
-        startAgain: instance
-          ? () =>
-              context.sandboxOnly ? starter.boot(instance, report) : starter.start(instance, report)
-          : null,
+        startAgain,
+        tryAgain: startAgain,
         restartAccount: instanceId
           ? () =>
               void client
@@ -110,6 +113,15 @@ export function useErrorActionResolver() {
             : null,
         chooseClaudeVersion: instanceId
           ? () => dialogs.open({ kind: 'accountSettings', instanceId, section: 'linux' })
+          : null,
+        chooseTimezone: instanceId
+          ? () =>
+              dialogs.open({
+                kind: 'accountSettings',
+                instanceId,
+                section: 'linux',
+                field: 'timezone',
+              })
           : null,
         openComponents: () =>
           void navigate({ to: '/settings/$section', params: { section: 'components' } }),

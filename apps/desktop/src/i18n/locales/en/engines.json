@@ -105,11 +105,12 @@
       "confirmWho": "Confirm on Anthropic’s page which account it is, then agree.",
       "steps": "Authorization progress",
       "open": "Open the page",
-      "agree": "Agree in the browser",
+      "agree": "Agree in the account’s Chrome",
       "finish": "Finish",
       "openCli": "Open the sign-in page",
-      "agreeCli": "Sign in and agree in the browser",
+      "agreeCli": "Sign in and agree in the account’s Chrome",
       "finishCli": "Finish signing in",
+      "preparingBrowser": "Getting this account’s Chrome ready. The first time takes a download, which can take a few minutes. The page then opens by itself.",
       "reopen": "Open again",
       "guestNote": "Once you agree in Chrome, this step finishes by itself. There’s no code to paste.",
       "guestLost": "Lost the page in Chrome? Choose “{reopen}”. There’s no need to cancel and start over.",
@@ -190,6 +191,8 @@
         "done": "Well",
         "expired": "Times out",
         "failed": "Fails",
+        "installFails": "Chrome cannot be installed",
+        "installs": "Installs Chrome first",
         "wrongAccount": "Another account agrees"
       },
       "title": "Conversation engine (Personal)"

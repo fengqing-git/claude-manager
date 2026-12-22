@@ -17,9 +17,24 @@ pub(crate) fn fallback(
     now: Timestamp,
     zone: &TimeZone,
 ) -> String {
-    let language = Language::of(language);
+    let head = line(window, until, Language::of(language), now, zone);
+    [head.as_str(), computer]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// The same without the computer it is on.
+pub(crate) fn line(
+    window: &str,
+    until: Option<Timestamp>,
+    language: Language,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> String {
     let named = window_name(window, language);
-    let head = match until {
+    match until {
         Some(until) => {
             let at = when(until, now, zone, language);
             match language {
@@ -35,15 +50,10 @@ pub(crate) fn fallback(
             Language::Japanese => format!("{named}が回復しました"),
             Language::English => format!("{named} is back"),
         },
-    };
-    [head.as_str(), computer]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ")
+    }
 }
 
-fn window_name(window: &str, language: Language) -> String {
+pub(crate) fn window_name(window: &str, language: Language) -> String {
     let model = quota_model(window).map(|model| shown_model(&model));
     match (QuotaSpan::of_kind(window), model, language) {
         (QuotaSpan::FiveHour, _, Language::TraditionalChinese) => "5 小時額度".to_owned(),

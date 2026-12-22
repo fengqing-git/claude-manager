@@ -32,7 +32,9 @@ fn check(samples: Vec<Sample>) {
                 let summary = spec.summary();
                 assert_eq!(summary.protocol, sample.protocol, "{case}");
                 assert_eq!(summary.detail.as_deref(), sample.detail, "{case}");
-                assert!(!sample.protocol.is_native(), "{case}");
+                // A SOCKS5 server is dialed without Xray unless it is behind a front node.
+                let has_front = spec.value()["outbounds"].get(1).is_some();
+                assert!(!sample.protocol.is_native() || has_front, "{case}");
             }
             (LinkSecret::Socks(credentials), Expected::Socks(expected)) => {
                 let credentials = credentials.as_ref().map(|credentials| {

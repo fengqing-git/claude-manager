@@ -1,10 +1,12 @@
 //! Small windows of the app's above every other app's, which come up without the app coming to
-//! the front and without the keyboard leaving what the person types in: the voice capsule, and
-//! plugins' floating windows. Which screen they go to, and showing them that way on each system.
+//! the front and without the keyboard leaving what the person types in: the voice capsule,
+//! plugins' floating windows, and the notice window. Which screen they go to, showing them that
+//! way on each system, and the look of the app's own pages in them.
 
 pub(crate) mod geometry;
+pub(crate) mod look;
 #[cfg(target_os = "macos")]
-mod mac;
+pub(crate) mod mac;
 #[cfg(target_os = "macos")]
 pub(crate) mod quiet;
 #[cfg(windows)]

@@ -10,6 +10,8 @@
 | 代理伺服器 | Proxy | `proxy` |
 | 代理連結（分享連結） | Proxy link | `link`（`vless://` 等，或 Xray outbound JSON） |
 | 協定 | Protocol | `protocol`（`socks5`、`vless`…） |
+| 前置節點（和代理一起貼上的；列上寫「經前置節點」，路線裡寫「自帶的前置節點」） | Front node；through a front node | `chained`（`dialerProxy` 指的那一段） |
+| 先經過（選另一台已存的代理伺服器；列上寫「經過 Tokyo 1」，匯出時叫「前置代理」） | Go through first；through Tokyo 1 | `frontId`、`front` |
 | 共用資料夾 | Shared Folder | `folder` |
 | 終端機指令 | Terminal command | `shortcut` |
 | Linux 環境 | Linux environment | `vm` |

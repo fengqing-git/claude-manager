@@ -36,11 +36,15 @@ export function runsWith(
   const isAgent = 'agent' in task.worker;
   const listed = isAgent && !options?.problem ? (options?.models ?? []) : [];
   const fallback = listed.find((model) => model.isDefault);
-  const modelId = named(task.model) ?? (isAgent ? named(agent?.model) : null);
+  const ownModel = isAgent ? agent?.model : undefined;
+  const asked = task.model?.trim() || ownModel;
+  const modelId = named(asked);
   const row = listed.find((model) => model.id === (modelId ?? fallback?.id));
   const shownModel = modelId ?? named(row?.id);
+  // As its runs are given it: an agent CLI's own effort goes only with its own model.
+  const ownEffort = agent?.cli && asked !== ownModel ? undefined : agent?.effort;
   const effort =
-    named(task.effort) ?? (isAgent ? (named(agent?.effort) ?? named(row?.defaultEffort)) : null);
+    named(task.effort) ?? (isAgent ? (named(ownEffort) ?? named(row?.defaultEffort)) : null);
   const efforts = (row ?? rowOf(modelId, offered))?.efforts;
   const tier = isAgent && task.tier !== STANDARD_TIER ? task.tier : undefined;
   return {

@@ -1,13 +1,35 @@
-import { isLanguage } from '@/i18n';
 import type { ProxyReport } from '@/ipc/proxyChecks';
-import type { Instance, InstanceView, Language } from '@/ipc/types';
-import { localeForRegion, timezoneForRegion } from './regionDefaults';
+import type { Instance, InstanceView } from '@/ipc/types';
+import {
+  DEFAULT_LOCALE,
+  isTimezone,
+  localeForRegion,
+  timezoneForRegion,
+  usualTimezone,
+} from './regionDefaults';
+
+/**
+ * Whether the background service gives the account the time zone and language of where its proxy
+ * comes out. It does so too for one from an older version that has not said.
+ */
+export function followsProxy(instance: Instance): boolean {
+  return instance.followProxyRegion !== false;
+}
+
+/**
+ * The account starts only once its proxy has told where it comes out. Until then the time zone
+ * it has stands for nothing, and nobody should read it as the account's.
+ */
+export function awaitsTimezone(instance: Instance): boolean {
+  return followsProxy(instance) && !instance.isTimezoneSettled;
+}
 
 export function matchingLocationOverride(instance: Instance, report: ProxyReport | undefined) {
   const override = instance.proxyLocationOverride;
   return override && report?.exitIp && override.exitIp === report.exitIp ? override : null;
 }
 
+/** The background service's rule for an account that follows its proxy, for the sample data. */
 export function environmentForProxy(view: InstanceView, report: ProxyReport | undefined) {
   const override = matchingLocationOverride(view.instance, report);
   const country = override?.countryCode ?? report?.location?.countryCode ?? report?.country ?? null;
@@ -21,24 +43,24 @@ export function environmentForProxy(view: InstanceView, report: ProxyReport | un
   };
 }
 
-const CITY_NAMES: Record<string, Record<Language, string>> = {
-  Chicago: { 'zh-TW': '芝加哥', 'zh-CN': '芝加哥', ja: 'シカゴ', en: 'Chicago' },
-  'Los Angeles': { 'zh-TW': '洛杉磯', 'zh-CN': '洛杉矶', ja: 'ロサンゼルス', en: 'Los Angeles' },
-  'New York': { 'zh-TW': '紐約', 'zh-CN': '纽约', ja: 'ニューヨーク', en: 'New York' },
-  'San Francisco': {
-    'zh-TW': '舊金山',
-    'zh-CN': '旧金山',
-    ja: 'サンフランシスコ',
-    en: 'San Francisco',
-  },
-  Seattle: { 'zh-TW': '西雅圖', 'zh-CN': '西雅图', ja: 'シアトル', en: 'Seattle' },
-  Taipei: { 'zh-TW': '台北', 'zh-CN': '台北', ja: '台北', en: 'Taipei' },
-  Tokyo: { 'zh-TW': '東京', 'zh-CN': '东京', ja: '東京', en: 'Tokyo' },
-  London: { 'zh-TW': '倫敦', 'zh-CN': '伦敦', ja: 'ロンドン', en: 'London' },
-};
+export interface ExitEnvironment {
+  /** Null while nothing tells it: the account waits for its proxy as it first starts. */
+  timezone: string | null;
+  locale: string | null;
+  /** How sure the time zone is: only the exit's country is known, or not even that. */
+  gap: 'zone' | 'country' | null;
+  country: string | null;
+}
 
-export function cityLabel(city: string, language: string) {
-  return CITY_NAMES[city]?.[isLanguage(language) ? language : 'en'] ?? city;
+/** What a new account that follows its proxy starts with, from where the proxy comes out. */
+export function environmentForNewAccount(report: ProxyReport | undefined): ExitEnvironment {
+  const country = report?.location?.countryCode ?? report?.country ?? null;
+  const locale = country && localeForRegion(country, DEFAULT_LOCALE);
+  const measured = report?.location?.timezone;
+  if (measured && isTimezone(measured)) return { timezone: measured, locale, gap: null, country };
+  const usual = country ? usualTimezone(country) : null;
+  if (!usual) return { timezone: null, locale, gap: 'country', country };
+  return { timezone: usual.timezone, locale, gap: usual.isGuess ? 'zone' : null, country };
 }
 
 export function localeParts(locale: string) {

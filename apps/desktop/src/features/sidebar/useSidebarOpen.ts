@@ -8,11 +8,12 @@ import { useTranslation } from 'react-i18next';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { isRecordGone } from '@/features/claudeChat/recovery/goneRecords';
 import { hasGoneToDesktop, openPlacesFor } from '@/features/continueInDesktop/goneToDesktop';
 import { moveOf } from '@/features/continueInDesktop/moves';
 import { duplicateConversation, resumeConversation } from '@/features/terminal/conversationActions';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
-import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView, OpenConversation } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
@@ -44,7 +45,8 @@ export interface SidebarOpen {
   checking: ReadonlySet<string>;
 }
 
-type Intent = 'continue' | 'fork';
+/** `takeOver`: taking it up though it is open elsewhere. */
+type Intent = 'continue' | 'takeOver' | 'fork';
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -64,6 +66,15 @@ export function linuxResumeCommand(node: Pick<ConversationNode, 'session' | 'pro
 export function needsStart(view: InstanceView): boolean {
   const { kind } = view.status.state;
   return kind !== 'running' && kind !== 'starting';
+}
+
+/**
+ * A tab that runs, or failed and says why with its own Retry, is shown as it is; so is one that
+ * says that its conversation went on in Claude Desktop, or has no record any more, each with what
+ * can be done about it.
+ */
+function isShownAsIs(tab: TerminalTab): boolean {
+  return tab.phase !== 'exited' || hasGoneToDesktop(tab) || isRecordGone(tab);
 }
 
 export function useSidebarOpen(view: InstanceView): SidebarOpen {
@@ -95,15 +106,17 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
       duplicateConversation(node.tab.id, session);
       return;
     }
+    const takesOver = intent === 'takeOver';
     // An ended tab is taken up again where it was.
-    if (intent === 'continue' && node.tab && !isLiveTab(node.tab)) {
-      resumeConversation(node.tab.id, session);
+    if (intent !== 'fork' && node.tab && !isLiveTab(node.tab)) {
+      resumeConversation(node.tab.id, session, { takesOver });
       return;
     }
     const id = useTerminalStore.getState().openTab(slot, 'claude', node.projectPath, {
       chat: true,
       resume: session,
       ...(intent === 'fork' ? { fork: true } : {}),
+      ...(takesOver ? { takesOver } : {}),
     });
     requestTerminalFocus(id, origin);
   };
@@ -199,12 +212,7 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
   return {
     open: (node) => {
       if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
-      // A tab that runs, or failed and says why with its own Retry, is shown as it is; so is one
-      // that says that its conversation went on in Claude Desktop, with the way back.
-      else if (
-        node.tab &&
-        (node.kind === 'shell' || node.tab.phase !== 'exited' || hasGoneToDesktop(node.tab))
-      ) {
+      else if (node.tab && (node.kind === 'shell' || isShownAsIs(node.tab))) {
         activate(node.tab.id);
       } else if (node.kind === 'conversation') request(node, 'continue');
     },
@@ -220,7 +228,7 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     cancelStart: () => setPending(null),
     places: asking?.places ?? null,
     takeOver: () => {
-      if (asking) begin(asking.node, 'continue');
+      if (asking) begin(asking.node, 'takeOver');
       setAsking(null);
     },
     forkInstead: () => {

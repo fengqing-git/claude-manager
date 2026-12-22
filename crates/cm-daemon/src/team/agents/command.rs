@@ -58,20 +58,29 @@ pub(crate) struct TaskTools<'a> {
     pub(crate) token: &'a str,
 }
 
-/// The program's arguments and its stdin for one run. A catalog CLI's come from its entry;
-/// `written` is where its text was put when it cannot go on the command line. Claude Code and
-/// Codex also get `tools`; other agents have no clean way to take an MCP server.
+/// What was written to files for one run of a catalog CLI.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Files<'a> {
+    /// Its text, when that cannot go on the command line.
+    pub(crate) text: Option<&'a Path>,
+    /// Its model and effort, when it takes them from a file.
+    pub(crate) choice: Option<&'a Path>,
+}
+
+/// The program's arguments and its stdin for one run. A catalog CLI's come from its entry and
+/// name its `files`. Claude Code and Codex also get `tools`; other agents have no clean way to
+/// take an MCP server.
 pub(crate) fn launch(
     agent: &Agent,
     choice: Choice<'_>,
     turn: &Turn<'_>,
     instructions: &str,
     worktree: &str,
-    written: Option<&Path>,
+    files: Files<'_>,
     tools: Option<TaskTools<'_>>,
 ) -> (Vec<String>, String) {
     match agent.cli {
-        Some(cli) => cli.launch(&text(agent.kind, turn, instructions), written),
+        Some(cli) => cli.launch(choice, &text(agent.kind, turn, instructions), files),
         None => {
             let mut args = arguments(agent, choice, turn, instructions, worktree);
             if let Some(tools) = tools {

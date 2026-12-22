@@ -118,6 +118,7 @@
   "cm.proxy": "管理代理服务器",
   "cm.proxy.add": "添加代理服务器：SOCKS5 填写主机:端口，或用 --link 提供分享链接或 Xray outbound JSON",
   "cm.proxy.add:address": "SOCKS5 服务器的主机:端口，例如 proxy.example.com:1080 或 [2001:db8::1]:1080",
+  "cm.proxy.add:front": "先经过的代理服务器（名称或 id）",
   "cm.proxy.add:link": "分享链接（例如 vless://… 或 ss://…）或 Xray outbound JSON。填 - 会从标准输入读取，或以不显示的方式询问，链接就不会留在 shell 历史记录中",
   "cm.proxy.add:name": "代理服务器的名称",
   "cm.proxy.add:user": "SOCKS5 用户名；密码会以不显示的方式询问",

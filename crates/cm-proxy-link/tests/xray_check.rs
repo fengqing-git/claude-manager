@@ -10,9 +10,11 @@ mod samples;
 mod support;
 
 use std::io::Write as _;
+use std::num::NonZeroU16;
 use std::process::{Command, Stdio};
 
-use cm_proxy_link::{CoreSpec, LinkSecret, parse};
+use cm_model::{Host, ProxyCredentials};
+use cm_proxy_link::{CoreSpec, Hop, LinkSecret, parse};
 use serde_json::{Value, json};
 use support::{SERVER_LISTS, outbound_with, server};
 
@@ -89,6 +91,60 @@ fn xray_accepts_every_generated_fragment() {
     assert!(checked >= 30, "only {checked} fragments checked");
 }
 
+/// Each node between two SOCKS5 servers, and what is left of such a route without its exits.
+#[test]
+fn xray_accepts_every_joined_route() {
+    let Some(binary) = std::env::var_os("CM_PROXY_CORE") else {
+        return;
+    };
+    let exit_host = Host::parse("203.0.113.10").unwrap();
+    let first_host = Host::parse("2001:db8::10").unwrap();
+    let port = NonZeroU16::new(1080).unwrap();
+    let credentials = ProxyCredentials {
+        username: "alice".into(),
+        password: "s3cr:t".into(),
+    };
+    let exit = Hop::Socks {
+        host: &exit_host,
+        port,
+        credentials: Some(&credentials),
+    };
+    let first = Hop::Socks {
+        host: &first_host,
+        port,
+        credentials: None,
+    };
+    let mut checked = 0;
+    let mut failures = Vec::new();
+    for sample in samples::all() {
+        let LinkSecret::Core(node) = parse(&sample.input).unwrap().secret else {
+            continue;
+        };
+        let mut hops = vec![exit, Hop::Node(&node)];
+        // What is reached over UDP goes through no other.
+        if !node.is_dialed_over_udp() {
+            hops.push(first);
+        }
+        let route =
+            CoreSpec::join(&hops).unwrap_or_else(|error| panic!("{}: {error}", sample.case));
+        for skipped in 0..route.server_count() {
+            let part = route.without_exits(skipped).unwrap();
+            checked += 1;
+            if let Err(error) = check(&binary, &full_config(&part)) {
+                let reason = error.lines().last().unwrap_or_default();
+                failures.push(format!("{} without {skipped}: {reason}", sample.case));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "Xray refused:\n{}",
+        failures.join("\n")
+    );
+    eprintln!("Xray accepted {checked} parts of joined routes");
+    assert!(checked >= 60, "only {checked} parts checked");
+}
+
 /// The rule setting names are read by here has to be the engine's own.
 #[test]
 fn xray_reads_a_name_in_every_spelling() {
@@ -142,6 +198,72 @@ fn xray_takes_the_server_from_the_same_place() {
             let checked = check(&binary, &json!({ "outbounds": [outbound] }));
             assert_eq!(checked.is_ok(), is_taken, "{settings}: {checked:?}");
         }
+    }
+}
+
+/// What is refused of a SOCKS5 server behind a front node is what the engine refuses too.
+#[test]
+fn xray_takes_one_socks_server_with_one_user() {
+    let Some(binary) = std::env::var_os("CM_PROXY_CORE") else {
+        return;
+    };
+    let user = json!({ "user": "u", "pass": "p" });
+    let server = json!({ "address": "s.example.com", "port": 1080, "users": [user] });
+    let mut crowded = server.clone();
+    crowded["users"] = json!([user, user]);
+    let mut flat = json!({ "address": "s.example.com", "port": 1080, "user": "u", "pass": "p" });
+    flat["servers"] = json!([server, server]);
+    for (settings, is_taken) in [
+        (json!({ "servers": [server] }), true),
+        (json!({ "servers": [server, server] }), false),
+        (json!({ "servers": [crowded] }), false),
+        (json!({ "servers": [] }), false),
+        (flat, true),
+    ] {
+        let config = json!({ "outbounds": [
+            {
+                "protocol": "socks", "tag": "proxy", "settings": settings,
+                "streamSettings": { "sockopt": { "dialerProxy": "front" } },
+            },
+            {
+                "protocol": "shadowsocks", "tag": "front",
+                "settings": {
+                    "address": "f.example.com", "port": 8388,
+                    "method": "aes-128-gcm", "password": "p",
+                },
+            },
+        ] });
+        assert_eq!(parse(&config.to_string()).is_ok(), is_taken, "{settings}");
+        let checked = check(&binary, &config);
+        assert_eq!(checked.is_ok(), is_taken, "{settings}: {checked:?}");
+    }
+}
+
+/// Such a node is refused when it is pasted, because the engine would not start with it.
+#[test]
+fn xray_does_not_start_with_a_node_that_skips_verification() {
+    let Some(binary) = std::env::var_os("CM_PROXY_CORE") else {
+        return;
+    };
+    let config = |security: &str| {
+        json!({
+            "outbounds": [{
+                "protocol": "shadowsocks", "tag": "proxy",
+                "settings": {
+                    "address": "s.example.com", "port": 8388, "method": "aes-128-gcm",
+                    "password": "p",
+                },
+                "streamSettings": {
+                    "security": security, "tlsSettings": { "allowInsecure": true },
+                },
+            }],
+        })
+    };
+    for (security, is_taken) in [("tls", false), ("none", true)] {
+        let config = config(security);
+        assert_eq!(parse(&config.to_string()).is_ok(), is_taken, "{security}");
+        let checked = check(&binary, &config);
+        assert_eq!(checked.is_ok(), is_taken, "{security}: {checked:?}");
     }
 }
 

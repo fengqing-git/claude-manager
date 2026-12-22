@@ -1,12 +1,13 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { statusDetail } from '@/features/accounts/accountStatus';
 import { waitingFor } from '@/features/terminal/TabContent';
 import { i18n } from '@/i18n';
-import type { InstanceStatus, InstanceView, SetupState } from '@/ipc/types';
+import type { BootPhase, InstanceStatus, InstanceView, SetupState } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { bootSteps } from './BootChecklist';
+import { BootChecklist, bootSteps } from './BootChecklist';
 import { SetupChecklist, setupStepIndex } from './SetupChecklist';
 
 function installing(setup: SetupState, proxyHealth: InstanceStatus['proxyHealth'] = 'healthy') {
@@ -42,6 +43,86 @@ describe('the boot steps', () => {
       'connectingFolders',
       'ready',
     ]);
+  });
+
+  it('put the download where the daemon runs it, after a check that the time zone hangs on', () => {
+    const [first, second] = bootSteps(new Set(['checkingProxy', 'waitingForDownload']));
+    expect([first, second]).toEqual(['checkingProxy', 'waitingForDownload']);
+    const [usual, next] = bootSteps(new Set(['waitingForDownload', 'checkingProxy']));
+    expect([usual, next]).toEqual(['waitingForDownload', 'checkingProxy']);
+  });
+
+  it('take nothing back when the proxy is checked once more after the download', async () => {
+    const view = sampleInstance('clientA');
+    let goTo: (phase: BootPhase) => void = () => {};
+    function Start() {
+      const [phase, setPhase] = useState<BootPhase>('checkingProxy');
+      goTo = setPhase;
+      const state = { kind: 'starting', phase } as const;
+      return <BootChecklist view={{ ...view, status: { ...view.status, state } }} />;
+    }
+    const { unmount } = renderWithProviders(<Start />);
+    await screen.findByRole('listitem', { name: '檢查代理伺服器，進行中' });
+    const firstThree = () =>
+      screen
+        .getAllByRole('listitem')
+        .slice(0, 3)
+        .map((step) => step.getAttribute('aria-label'));
+
+    act(() => goTo('waitingForDownload'));
+    expect(firstThree()).toEqual([
+      '檢查代理伺服器，已完成',
+      '等待沙箱下載完成，進行中',
+      '準備磁碟，尚未開始',
+    ]);
+    act(() => goTo('checkingProxy'));
+    expect(firstThree()).toEqual([
+      '檢查代理伺服器，進行中',
+      '等待沙箱下載完成，已完成',
+      '準備磁碟，尚未開始',
+    ]);
+    act(() => goTo('preparingDisk'));
+    expect(firstThree()).toEqual([
+      '檢查代理伺服器，已完成',
+      '等待沙箱下載完成，已完成',
+      '準備磁碟，進行中',
+    ]);
+    unmount();
+  });
+});
+
+describe('a start that waits for the proxy', () => {
+  const checking = { kind: 'starting', phase: 'checkingProxy' } as const;
+  const startingWith = (isTimezoneSettled: boolean): InstanceView => {
+    const view = sampleInstance('clientA');
+    return {
+      instance: { ...view.instance, isTimezoneSettled },
+      status: { ...view.status, state: checking },
+    };
+  };
+  const WHY = '等代理連上，確認它的位置，用來定這個帳號的時區';
+
+  it.each([
+    [false, '正在連線到代理「Singapore」，確認它的位置，用來定時區…'],
+    [true, '正在連線到代理伺服器「Singapore」…'],
+  ])('says why only while the time zone hangs on it (settled: %s)', async (isSettled, text) => {
+    const view = startingWith(isSettled);
+    const { unmount, connection } = renderWithProviders(<BootChecklist view={view} />);
+    await screen.findByRole('listitem', { name: '檢查代理伺服器，進行中' });
+    expect(screen.queryAllByText(WHY)).toHaveLength(isSettled ? 0 : 1);
+    const proxies = await connection.client.call('proxy.list', null);
+    const proxy = proxies.find((candidate) => candidate.id === view.instance.proxyId);
+    const context = {
+      t: i18n.t,
+      language: 'zh-TW' as const,
+      proxy,
+      progress: undefined,
+      now: 0,
+      duration: String,
+      relative: String,
+    };
+    expect(statusDetail(view, context)).toEqual([text]);
+    unmount();
   });
 });
 

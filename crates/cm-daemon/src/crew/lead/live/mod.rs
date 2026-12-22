@@ -50,8 +50,9 @@ pub(super) enum Next {
     Idle,
     /// The next lead takes it.
     Switch(Handover),
-    /// Started once more, the other way round as to Code Mode.
-    Again,
+    /// Started once more: the other way round as to Code Mode, or as the record of its
+    /// conversation allows; the change of leads it began with goes on.
+    Again(Option<Handover>),
     /// Its lead's Claude Code could not get going: it waits until someone opens it again,
     /// unless the record of `session` is too large to ever get going on.
     NotReady {
@@ -79,6 +80,8 @@ struct Follow<'a> {
     leave_after_turn: Option<TeamHandoverCause>,
     /// A new conversation was called for during a turn: it starts once the turn ends.
     anew_after_turn: Option<Anew>,
+    /// `/clear` ran and nothing was said since.
+    is_cleared: bool,
     /// What the daemon put in that Claude Code did not take yet.
     sent: Vec<Sent>,
     /// Pictures on their way in did not attach.
@@ -93,6 +96,8 @@ struct Follow<'a> {
     delay: Option<CrewGoalDelayReason>,
     /// When its start is looked at next.
     look_at: Instant,
+    /// Since when its start was seen to wait for conversations not in place yet.
+    awaits_records: Option<Instant>,
     menu: menu::MenuWatch,
     turns: turns::Turns<'a>,
     /// The switch planned ahead.
@@ -165,11 +170,13 @@ pub(super) async fn follow(
         close_after_turn: false,
         leave_after_turn: None,
         anew_after_turn: None,
+        is_cleared: false,
         entered,
         unanswered: Vec::new(),
         is_person_heard: false,
         delay: None,
         look_at: began + SLOW_START,
+        awaits_records: None,
         sent,
         is_picture_refused: false,
         menu: menu::MenuWatch::default(),
@@ -205,8 +212,7 @@ pub(super) async fn follow(
             () = &mut finished => return follow.ended_by_itself().await,
             _ = tick.tick() => follow.look_over().await,
             () = tokio::time::sleep_until(follow.look_at), if !follow.went_live => {
-                follow.look_at_start().await;
-                None
+                follow.look_at_start().await
             }
         };
         if let Some(next) = next {
@@ -291,17 +297,19 @@ impl Follow<'_> {
     }
 
     /// Its start takes a while: the goal says what it waits for.
-    async fn look_at_start(&mut self) {
+    async fn look_at_start(&mut self) -> Option<Next> {
         self.look_at = Instant::now() + LOOK_AGAIN;
-        let Some(daemon) = self.daemon() else {
-            return;
-        };
+        let daemon = self.daemon()?;
+        if let Some(next) = self.leave_for_records(&daemon).await {
+            return Some(next);
+        }
         let reason = if account::is_up(&daemon, self.started.lead.account) {
             CrewGoalDelayReason::Claude
         } else {
             CrewGoalDelayReason::Linux
         };
         self.tell_delay(Some(reason)).await;
+        None
     }
 
     async fn tell_delay(&mut self, reason: Option<CrewGoalDelayReason>) {
@@ -336,6 +344,7 @@ impl Follow<'_> {
     }
 
     async fn status_changed(&mut self, now: &RunnerStatus) -> Option<Next> {
+        self.follow_clear(now.is_cleared).await;
         if now.ended.is_some() {
             return Some(self.ended_by_itself().await);
         }
@@ -370,6 +379,7 @@ impl Follow<'_> {
             self.went_live = true;
             self.delay = None;
             *super::lock(&self.slot.second) = None;
+            self.slot.forget_record();
             self.leads
                 .keep_code_mode(
                     &self.slot.goal,
@@ -408,7 +418,27 @@ impl Follow<'_> {
         None
     }
 
-    /// `/clear` in the goal's conversation: the goal goes on as the new one.
+    /// `/clear` left the goal's conversation for one that has no record until something is said
+    /// in it: should the program end before, the goal goes on in a new one, not in the one the
+    /// person left.
+    async fn follow_clear(&mut self, is_cleared: bool) {
+        if self.is_cleared == is_cleared {
+            return;
+        }
+        self.is_cleared = is_cleared;
+        self.leads
+            .change_pending(&self.slot.goal, move |pending| {
+                if is_cleared {
+                    pending.anew.get_or_insert(Anew::Cleared);
+                } else if pending.anew == Some(Anew::Cleared) {
+                    pending.anew = None;
+                }
+            })
+            .await;
+    }
+
+    /// Something was said after a `/clear`, or in a session Claude Code moved on to: the goal goes
+    /// on as that one.
     async fn renamed(&mut self, chat: ChatRef) {
         self.chat = chat.clone();
         if self.went_live {

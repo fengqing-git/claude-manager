@@ -113,6 +113,7 @@ impl ChatService {
                 instance,
                 session: resume.session.to_ascii_lowercase(),
             });
+        let mut left = None;
         if let Some(chat) = &resumed {
             self.refuse_what_goes_to_desktop(&chat.session)?;
             // One `claude` for one conversation, under whichever account sees it: the app's own
@@ -120,15 +121,23 @@ impl ChatService {
             if self.surroundings.hosts.app_runs_claude(&chat.session) {
                 return Err(super::claims::runs_on_app());
             }
-        }
-        if let Some(chat) = resumed
-            && let Found::Live(live) = self.find(&self.resolve(&chat))
-        {
-            if live.runner.status().borrow().ended.is_none() {
-                return Err(super::claims::runs_on_daemon());
+            let ended = match self.find(&self.resolve(chat)) {
+                Found::Live(live) if live.runner.status().borrow().ended.is_none() => {
+                    return Err(super::claims::runs_on_daemon());
+                }
+                Found::Live(live) => Some(live),
+                Found::Ended { .. } | Found::Closed => None,
+            };
+            let takes_over = start.resume.as_ref().is_some_and(|resume| resume.take_over);
+            if !takes_over && let Some(found) = self.open_in_desktop(chat).await {
+                tracing::info!(instance = %found.account, unsure = found.is_unsure, "a start was kept from a conversation Claude Desktop has open");
+                return Err(super::claims::open_in_desktop(found));
             }
             // One that ended only stays to be read: it gives way to the start that takes it up.
-            live.runner.close().await;
+            if let Some(live) = ended {
+                live.runner.close().await;
+                left = Some(live.host.id.clone());
+            }
         }
         let images = self.images.take(instance, &start.images)?;
         // Made once nothing else can refuse the start.
@@ -143,7 +152,10 @@ impl ChatService {
             },
         };
         let kept = match &start.resume {
-            Some(resume) => self.kept_for(host.instance, &host.id, resume).await,
+            Some(resume) => {
+                self.kept_for(host.instance, &host.id, resume, left.as_deref())
+                    .await
+            }
             None => None,
         };
         let mut config = config(&start);

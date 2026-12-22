@@ -28,6 +28,8 @@ fn view(state: InstanceState) -> InstanceView {
             },
             resources: Resources::DEFAULT,
             proxy_location_override: None,
+            follow_proxy_region: Some(false),
+            is_timezone_settled: true,
             hardware: cm_model::HardwareProfile::default(),
             share_sessions: false,
             sync_host_sessions: false,

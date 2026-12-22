@@ -178,10 +178,12 @@ export function WorktreeListRow({
   const canStartNew = userTab === null && nameProblem(row.name) === null;
   const parts = statusParts(row, isInUse, hasDetail, t);
 
-  const resuming = useAskedTakeUp(tabId, parseSessionId(row.session), (isFork) =>
-    isFork ? resumeWorktree(tabId, row, { fork: true }) : resumeWorktree(tabId, row),
+  const resuming = useAskedTakeUp(tabId, parseSessionId(row.session), (choice) =>
+    resumeWorktree(tabId, row, choice),
   );
   const resume = resuming.request;
+  // Looking where its conversation is open may take a few seconds.
+  const isWorking = isRemoving || resuming.isChecking;
   const startNew = () => openWorktreeChat(tabId, row);
   const primary =
     userTab !== null
@@ -221,7 +223,7 @@ export function WorktreeListRow({
       className={styles.row}
       style={{ '--row': order } as CSSProperties}
       data-removing={isRemoving || undefined}
-      aria-busy={isRemoving || undefined}
+      aria-busy={isWorking || undefined}
     >
       <button
         type="button"
@@ -245,7 +247,7 @@ export function WorktreeListRow({
           </span>
         ))}
       </span>
-      {isRemoving ? (
+      {isWorking ? (
         <Spinner size="small" className={styles.time} />
       ) : row.lastActiveAt !== null ? (
         <SessionTime className={styles.time} updatedAt={row.lastActiveAt} now={now} />

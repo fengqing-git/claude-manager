@@ -4,6 +4,8 @@ import type { ErrorCode } from '@/ipc/types';
 export const ERROR_ACTION_IDS = [
   'retry',
   'startAgain',
+  /** Starts the account again too, where trying is all there is to it. */
+  'tryAgain',
   'restartAccount',
   'showLogs',
   'checkProxy',
@@ -11,6 +13,8 @@ export const ERROR_ACTION_IDS = [
   'chooseProxy',
   /** The account's settings, at its Claude Code version. */
   'chooseClaudeVersion',
+  /** The account's settings, at its time zone. */
+  'chooseTimezone',
   'openComponents',
   'shareFolder',
   'reshareFolder',
@@ -68,11 +72,21 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   // A saved one; a link just pasted is fixed in the editor it was pasted into.
   proxy_link_invalid: ['editProxy'],
   proxy_core_failed: ['showLogs'],
+  // Opens the part of the way that doesn't work: the proxy gone through, or the exit itself.
+  proxy_front_unreachable: ['editProxy'],
+  proxy_exit_unreachable: ['editProxy'],
+  proxy_exit_no_internet: ['editProxy'],
+  // Fixed in the editor it was chosen in, by choosing another one there.
+  proxy_front_invalid: [],
+  // A time zone the person chose needs no exit to tell it.
+  proxy_location_unknown: ['tryAgain', 'chooseTimezone'],
   // Windows only, picked by `params.reason`; macOS offers no fix.
   virtualization_unavailable: ['enableHypervisor', 'restartWindows', 'showRuntimeLogs'],
   vm_start_failed: ['startAgain', 'showLogs'],
   vm_crashed: ['startAgain', 'showLogs'],
   guest_unreachable: ['restartAccount', 'showLogs'],
+  // Linux was too busy to take it, mostly: the next start gives it again.
+  timezone_not_set: ['startAgain', 'showLogs'],
   not_enough_disk: ['openStorageSettings'],
   instance_not_running: ['startAgain'],
   claude_not_installed: ['restartAccount'],

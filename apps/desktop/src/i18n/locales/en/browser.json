@@ -9,9 +9,13 @@
         "titleNoName": "Sign in using Chrome",
         "hint": "Once you sign in, the original Claude Code carries on by itself.",
         "reopen": "Open again in Chrome",
-        "manualHint": "Chrome isn’t ready in this sandbox yet. You can open the link in any browser, then paste the code it shows into the terminal of the original Claude conversation.",
-        "copy": "Copy sign-in link",
-        "copied": "Sign-in link copied"
+        "manualHint": "After signing in, paste the code the page shows into the terminal of the original Claude conversation.",
+        "preparing": "Getting {name}’s Chrome ready…",
+        "preparingHint": "The first time takes a download, which can take a few minutes. The sign-in page then opens by itself.",
+        "failed": "{name}’s sign-in page can’t open yet",
+        "retry": "Try again",
+        "ended": "{name}’s sign-in page did not open",
+        "endedHint": "That sign-in has already ended. To sign in, enter /login in Claude Code again."
       },
       "installing": "Installing Chrome for {name}…",
       "installingHint": "It opens when the download finishes.",

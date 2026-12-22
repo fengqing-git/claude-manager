@@ -230,7 +230,9 @@ impl Paths {
     }
 }
 
-/// Creates `path` and any missing parents with mode 0700, and tightens an existing folder.
+/// Creates `path` and any missing parents with mode 0700, and tightens an existing folder. On
+/// Windows, where tightening goes through everything in it, one that is private already is not
+/// written.
 pub fn create_private_dir(path: &Path) -> Result<(), PathsError> {
     let failed = |source| PathsError::Create {
         path: path.to_owned(),
@@ -239,13 +241,27 @@ pub fn create_private_dir(path: &Path) -> Result<(), PathsError> {
     #[cfg(windows)]
     return crate::windows::security::private_directory(path).map_err(failed);
     #[cfg(unix)]
+    create_private_dir_if_missing(path)?;
+    #[cfg(unix)]
+    fs::set_permissions(path, Permissions::from_mode(0o700)).map_err(failed)
+}
+
+/// Creates `path` and any missing parents as `create_private_dir` does, and never changes a
+/// folder that is there already, whoever else can use it. On Windows such a folder has to be a
+/// real one that can be listed, and to belong to the user or to the Administrators group.
+pub fn create_private_dir_if_missing(path: &Path) -> Result<(), PathsError> {
+    let failed = |source| PathsError::Create {
+        path: path.to_owned(),
+        source,
+    };
+    #[cfg(windows)]
+    return crate::windows::security::private_directory_if_missing(path).map_err(failed);
+    #[cfg(unix)]
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(path)
-        .map_err(failed)?;
-    #[cfg(unix)]
-    fs::set_permissions(path, Permissions::from_mode(0o700)).map_err(failed)
+        .map_err(failed)
 }
 
 /// Creates one new private Windows directory without changing an existing path.
@@ -361,6 +377,35 @@ mod tests {
         ] {
             let mode = fs::metadata(&folder).unwrap().mode() & 0o777;
             assert_eq!(mode, 0o700, "{}", folder.display());
+        }
+    }
+
+    #[test]
+    fn a_folder_that_only_has_to_be_there_keeps_its_permissions() {
+        let mode = |path: &Path| fs::metadata(path).unwrap().mode() & 0o777;
+        let dir = tempfile::TempDir::new().unwrap();
+        let folder = dir.path().join("parent").join("library");
+        create_private_dir_if_missing(&folder).unwrap();
+        assert_eq!(mode(&folder), 0o700);
+        assert_eq!(mode(folder.parent().unwrap()), 0o700);
+
+        fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+        create_private_dir_if_missing(&folder).unwrap();
+        assert_eq!(mode(&folder), 0o755);
+        create_private_dir(&folder).unwrap();
+        assert_eq!(mode(&folder), 0o700);
+    }
+
+    #[test]
+    fn a_file_is_not_taken_for_a_private_folder() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = dir.path().join("file");
+        fs::write(&file, b"x").unwrap();
+        for result in [
+            create_private_dir(&file),
+            create_private_dir_if_missing(&file),
+        ] {
+            assert!(matches!(result, Err(PathsError::Create { .. })));
         }
     }
 }

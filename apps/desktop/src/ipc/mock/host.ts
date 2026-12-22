@@ -5,6 +5,7 @@ import type {
   GateService,
   HostBridge,
   LinkedWindowInfo,
+  NoticePlace,
   QuitRequest,
   UpdateInstallStage,
   UpdateOutcome,
@@ -33,6 +34,8 @@ function wait(milliseconds: number): Promise<void> {
 export interface MockHost extends HostBridge {
   /** What the app menu's Quit item will do in the shell. */
   simulateQuitRequest(request?: QuitRequest): void;
+  /** The person opened a card of the notice window, or chose its settings there. */
+  simulateNoticeOpen(place: NoticePlace): void;
   /** Files dragged onto the window from this computer; the next message box takes them. */
   simulateFileDrop(files: readonly DroppedFile[]): void;
   /** A step of installing an update, as the Windows shell reports it. */
@@ -129,6 +132,8 @@ export function createMockHost({
     for (const listener of stageListeners) listener(stage);
   };
   const fileDrop = createMockFileDrop();
+  let noticePlace: NoticePlace | null = null;
+  const noticeListeners = new Set<() => void>();
   const quitListeners = new Set<(request: QuitRequest) => void>();
   const requestQuit = (request: QuitRequest = { stopAll: false }) => {
     for (const listener of quitListeners) listener(request);
@@ -244,12 +249,14 @@ export function createMockHost({
     async showWindow() {},
     async setBadgeCount() {},
     async requestAttention() {},
-    // A browser has no system notifications: the window keeps them until it is in front.
-    async showPluginNotice() {
-      return false;
+    async takeNoticePlace() {
+      const taken = noticePlace;
+      noticePlace = null;
+      return taken;
     },
-    onPluginNoticeOpened() {
-      return () => {};
+    onNoticeOpen(listener) {
+      noticeListeners.add(listener);
+      return () => noticeListeners.delete(listener);
     },
     async installUpdate() {
       // The Windows shell asks for administrator rights before anything stops.
@@ -300,6 +307,10 @@ export function createMockHost({
       console.warn('The linked window would close now (mock).');
     },
     simulateQuitRequest: requestQuit,
+    simulateNoticeOpen(place) {
+      noticePlace = place;
+      for (const listener of noticeListeners) listener();
+    },
     simulateFileDrop: (files) => fileDrop.simulateFileDrop(files),
     simulateInstallStage: reportStage,
     simulateUpdateOutcome(next) {

@@ -33,6 +33,7 @@ use cm_proto::HostAgentKind;
 use cm_store::HostAgentRecord;
 
 use self::catalog::Cli;
+use self::command::Choice;
 pub(crate) use self::computer::Computer;
 pub(super) use self::computer::Run;
 pub(crate) use self::problem::Problem;
@@ -98,6 +99,23 @@ impl Agent {
                 .codex_home
                 .as_ref()
                 .map(|home| home.display().to_string()),
+        }
+    }
+
+    /// What one run uses: the task's model and effort, else the agent's own. A catalog CLI's
+    /// own effort goes only with its own model: another may not have it. The other agents say
+    /// which model they run, and a task that names that name has not chosen another.
+    pub(crate) fn choice<'a>(
+        &'a self,
+        model: Option<&'a str>,
+        effort: Option<&'a str>,
+    ) -> Choice<'a> {
+        let own = self.model.as_deref();
+        let is_another = self.cli.is_some() && model.is_some() && model != own;
+        let own_effort = self.effort.as_deref().filter(|_| !is_another);
+        Choice {
+            model: model.or(own),
+            effort: effort.or(own_effort),
         }
     }
 

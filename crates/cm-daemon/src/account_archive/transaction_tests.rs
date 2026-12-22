@@ -20,6 +20,7 @@ pub(super) fn proxy() -> ArchivedProxy {
             has_credentials: true,
             protocol: cm_model::ProxyProtocol::Socks5,
             detail: None,
+            front_id: None,
             created_at: Timestamp::now(),
             updated_at: Timestamp::now(),
         },

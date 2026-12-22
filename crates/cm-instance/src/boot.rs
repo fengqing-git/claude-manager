@@ -218,7 +218,7 @@ async fn launch_inputs(inner: &Arc<Inner>) -> Result<LaunchInputs> {
     .await
     .map_err(InstanceError::join("reading the account files"))??;
     share_inputs.guest_home = Some(record.guest_user.home.clone());
-    let plan = shares::plan(&share_inputs).await;
+    let plan = shares::plan(&share_inputs, shares::VIEW_LAUNCH_LIMIT).await;
     let mut spec = vm_spec_with_network_identity(
         inner.spec.id,
         record.network_identity.unwrap_or(inner.spec.id),
@@ -251,8 +251,9 @@ async fn boot_vm(
         spec,
         store_free: _,
     } = inputs;
-    for (path, reason) in &plan.skipped {
-        inner.warn(format!("{} is not shared: {reason}", path.display()));
+    let refusals = plan.refusals();
+    for refusal in &refusals {
+        inner.warn(refusal.clone());
     }
     let LaunchedVm {
         control,
@@ -294,6 +295,7 @@ async fn boot_vm(
         auth,
         user: record.guest_user.clone(),
         applied: plan.set,
+        refusals,
         tasks: inner.shutdown.child_token(),
         shutdown: inner.shutdown.clone(),
     });

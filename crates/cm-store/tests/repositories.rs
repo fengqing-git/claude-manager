@@ -49,6 +49,7 @@ fn proxy(name: &str) -> Proxy {
         has_credentials: false,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: now(),
         updated_at: now(),
     }

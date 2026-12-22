@@ -1,6 +1,6 @@
 //! A small backup for unit tests: one proxy server with credentials, one account, one
 //! shared folder, and preferences including where the terminal commands are installed and a
-//! wallpaper.
+//! wallpaper. Beside it, a SOCKS5 server behind a front node.
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
@@ -11,11 +11,50 @@ use cm_model::{
     Locale, ManagerName, Preferences, Proxy, ProxyCredentials, ProxyId, ProxyName, Resources,
     ShortcutPreferences, Slot, Timezone, WallpaperFit, WallpaperPreferences,
 };
+use cm_proxy_link::{CoreSpec, LinkSecret};
 use cm_store::FolderRecord;
 use jiff::Timestamp;
 
 use super::error::BackupError;
 use super::format::{Payload, Settings, decode, encode};
+
+/// A SOCKS5 server behind a front node, as Xray JSON.
+const FRONTED: &str = r#"{"outbounds":[
+  {"tag":"exit","protocol":"socks","settings":{"address":"203.0.113.9","port":1080,
+    "user":"static-user","pass":"static-secret-pass"},
+    "streamSettings":{"sockopt":{"dialerProxy":"front"}}},
+  {"tag":"front","protocol":"shadowsocks","settings":{"address":"front.example.com",
+    "port":8388,"method":"aes-256-gcm","password":"front-secret-pass"}}]}"#;
+
+/// The node of a share link or of pasted Xray JSON.
+pub(super) fn node_of(link: &str) -> CoreSpec {
+    match cm_proxy_link::parse(link).unwrap().secret {
+        LinkSecret::Core(spec) => spec,
+        LinkSecret::Socks(_) => panic!("expected a node"),
+    }
+}
+
+/// The node of [`FRONTED`].
+pub(super) fn fronted_socks() -> CoreSpec {
+    node_of(FRONTED)
+}
+
+/// The record of a proxy that runs `node`.
+pub(super) fn proxy_of(name: &str, node: &CoreSpec) -> Proxy {
+    let summary = node.summary();
+    Proxy {
+        id: ProxyId::generate(),
+        name: ProxyName::parse(name).unwrap(),
+        host: summary.host.clone(),
+        port: summary.port,
+        has_credentials: false,
+        protocol: summary.protocol,
+        detail: summary.detail.clone(),
+        front_id: None,
+        created_at: Timestamp::UNIX_EPOCH,
+        updated_at: Timestamp::UNIX_EPOCH,
+    }
+}
 
 pub(super) fn settings() -> Settings {
     let tokyo = Proxy {
@@ -26,6 +65,7 @@ pub(super) fn settings() -> Settings {
         has_credentials: true,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
     };
@@ -41,6 +81,8 @@ pub(super) fn settings() -> Settings {
         },
         resources: Resources::DEFAULT,
         proxy_location_override: None,
+        follow_proxy_region: Some(false),
+        is_timezone_settled: true,
         hardware: cm_model::HardwareProfile::default(),
         share_sessions: true,
         sync_host_sessions: false,

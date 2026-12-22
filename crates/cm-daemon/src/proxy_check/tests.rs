@@ -126,9 +126,14 @@ async fn a_hidden_proxy_is_checked_and_located_through_its_stored_address() {
     socks.reply("trace.cm-test.invalid", 80, SocksReply::Refuse(0x05));
     socks.reply("ip.cm-test.invalid", 80, SocksReply::Refuse(0x05));
     socks.reply("checkip.cm-test.invalid", 80, SocksReply::Refuse(0x05));
-    let error = check_hidden(&config, &exit, &geolocation, proxy.name.as_str())
-        .await
-        .unwrap_err();
+    let error = check_hidden(
+        &config,
+        &exit,
+        &geolocation,
+        Question::test(proxy.name.as_str()),
+    )
+    .await
+    .unwrap_err();
     let shown = format!("{error:?}");
     assert!(!shown.contains(&format!(":{}", address.port())), "{shown}");
     assert!(!shown.contains("hidden-user"), "{shown}");
@@ -228,6 +233,7 @@ fn configs_carry_credentials_without_showing_them() {
         has_credentials: true,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
     };
@@ -308,7 +314,7 @@ async fn a_check_through_the_engine_never_blames_the_destination() {
         lease: None,
     };
     // A SOCKS5 server refusing the destination is the destination's doing…
-    let error = check_through(&endpoint, &exit, &geolocation, "node")
+    let error = check_through(&endpoint, &exit, &geolocation, Question::test("node"))
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::ProxyRejected);
@@ -318,8 +324,7 @@ async fn a_check_through_the_engine_never_blames_the_destination() {
         ProxyKind::Relay,
         &exit,
         &geolocation,
-        "node",
-        false,
+        Question::test("node"),
     )
     .await
     .unwrap_err();

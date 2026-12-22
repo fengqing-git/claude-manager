@@ -9,9 +9,15 @@ export type NewInstance = { name: string, proxyId: ProxyId | null,
  */
 color: Color | null, 
 /**
- * Defaults to the Mac's time zone.
+ * Without one the account follows its proxy, and starts once the daemon knows where that
+ * exits; never this computer's own.
  */
 timezone: string | null, locale: string | null, 
+/**
+ * Whether the time zone and the language follow where the proxy exits
+ * (`Instance::follow_proxy_region`); absent: not with a `timezone`, else they do.
+ */
+followProxyRegion?: boolean, 
 /**
  * Missing values come from the default resources preference.
  */

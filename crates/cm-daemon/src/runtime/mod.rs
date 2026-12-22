@@ -37,6 +37,10 @@ use crate::store_handle::StoreHandle;
 #[cfg(all(feature = "fake", unix))]
 pub const SCRIPTED_CLAUDE: &str = "fake-claude";
 
+/// Checks for the new account every two seconds this many times after a sign-in link is
+/// handed over: Claude Code finishes in Linux, where the daemon cannot see it.
+pub(crate) const SIGN_IN_CHECKS: u32 = 300;
+
 /// What runtimes use from the rest of the daemon.
 #[derive(Clone)]
 pub(crate) struct Services {
@@ -411,12 +415,22 @@ impl Account {
         }
     }
 
-    /// Asks the running Linux whether it has Google Chrome, for the sign-in links that follow.
-    pub(crate) async fn check_browser(&self) {
+    /// Whether the running Linux has Google Chrome, for the sign-in links that follow.
+    pub(crate) async fn has_browser(&self) -> bool {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => {}
-            Self::Real(account) => account.check_browser().await,
+            Self::Fake(account) => account.desktop_installed(cm_proto::DesktopApp::Chrome),
+            Self::Real(account) => account.has_browser().await,
+        }
+    }
+
+    /// Whether a program in the running Linux listens on `port` of its `localhost`; also when
+    /// that cannot be told.
+    pub(crate) async fn is_listening(&self, port: u16) -> bool {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => true,
+            Self::Real(account) => account.is_listening(port).await,
         }
     }
 
@@ -430,6 +444,16 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(account) => Ok(account.open_desktop(app, buttons).await),
             Self::Real(account) => account.open_desktop(app, buttons).await,
+        }
+    }
+
+    /// Whether anything comes back through the account's proxy. A simulated account has no
+    /// network to tell.
+    pub(crate) async fn is_proxy_up(&self, instance: &Instance) -> bool {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => false,
+            Self::Real(account) => account.is_proxy_up(instance).await,
         }
     }
 
@@ -489,8 +513,18 @@ impl Account {
     pub(crate) async fn set_environment(&self, instance: &Instance) -> Result<(), ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => Ok(()),
+            Self::Fake(account) => account.set_environment(),
             Self::Real(account) => account.set_environment(instance).await,
+        }
+    }
+
+    /// Whether the running Linux goes by the account's time zone. A boot does not fail when
+    /// Linux did not take it.
+    pub(crate) fn has_timezone(&self) -> bool {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.has_timezone(),
+            Self::Real(account) => account.has_timezone(),
         }
     }
 
@@ -577,6 +611,16 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(_) => None,
             Self::Real(account) => account.conversation_mount(),
+        }
+    }
+
+    /// How moving the conversations on Linux's own disk into the view goes, without asking
+    /// Linux; `None` unless Linux runs and the view is mounted. A simulated account cannot say.
+    pub(crate) fn conversation_move(&self) -> Option<cm_instance::ConversationMove> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => None,
+            Self::Real(account) => account.conversation_move(),
         }
     }
 

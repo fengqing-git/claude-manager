@@ -9,8 +9,8 @@
 //! with the switches as they are when the work runs.
 
 use cm_chat_proto::{
-    Card, CardAnswer, CardAsk, ChatAction, ChatCommand, PermissionDecision, PermissionModeId,
-    PlanDecision, QuestionAnswer, is_slash_command,
+    Card, CardAnswer, CardAsk, ChatAction, ChatCommand, ChatControls, PermissionDecision,
+    PermissionModeId, PlanDecision, QuestionAnswer, is_slash_command,
 };
 use cm_remote::api::{
     ApiError, Method, Missing, PhoneCapabilities, SeenDigest, check_in_mode, check_start_mode,
@@ -211,15 +211,16 @@ impl Action {
     }
 }
 
-/// The mode to check a command against: the more demanding of the one the conversation works in
-/// and one it is switching to. Not live, or not known yet, it may be any.
+/// The mode to check a command against ([`mode_of`]). Not live, it may be any.
 pub(crate) fn mode_now(state: Option<&ChatState>) -> PermissionModeId {
-    let Some(state) = state else {
-        return PermissionModeId::Unknown;
-    };
-    let current = state.controls.mode.unwrap_or(PermissionModeId::Unknown);
-    match state
-        .controls
+    state.map_or(PermissionModeId::Unknown, |state| mode_of(&state.controls))
+}
+
+/// The more demanding of the mode a conversation works in and one it is switching to. Not known
+/// yet, it may be any.
+pub(crate) fn mode_of(controls: &ChatControls) -> PermissionModeId {
+    let current = controls.mode.unwrap_or(PermissionModeId::Unknown);
+    match controls
         .switching
         .as_ref()
         .and_then(|switching| switching.mode)

@@ -162,6 +162,8 @@ pub(super) fn apply_for(
     manifest.instance.slot = slot;
     // Like its service ports, an imported account reaches the LAN only once turned on here.
     manifest.instance.lan_access = false;
+    // What the proxy confirmed where the copy was made counts for nothing here.
+    manifest.instance.is_timezone_settled = manifest.instance.follow_proxy_region == Some(false);
     let next_slot = slot
         .next()
         .ok_or(ArchiveError::Invalid("no account slots remain"))?;
@@ -312,15 +314,15 @@ fn visible_row(imported: Option<Imported>) -> Option<Proxy> {
 /// otherwise an ordinary proxy named like it was (renumbered when the name is taken here).
 fn imported_proxy(archived: ArchivedProxy, taken: &[String]) -> Result<Imported> {
     let id = ProxyId::generate();
+    let core = archived.node()?;
     if archived.hidden {
-        let proxy = hidden_of(archived)?;
+        let proxy = hidden_of(archived, core)?;
         let row = hidden_proxy::row(id, proxy.credentials.is_some(), Timestamp::now());
         return Ok(Imported::Hidden { row, proxy });
     }
     let ArchivedProxy {
         mut proxy,
         credentials,
-        core,
         ..
     } = archived;
     // As the store keeps it, so the row clients hear about is the one they read later.
@@ -330,19 +332,11 @@ fn imported_proxy(archived: ArchivedProxy, taken: &[String]) -> Result<Imported>
     proxy.name = ProxyName::parse(&unique_name(proxy.name.as_str(), taken)?)?;
     proxy.created_at = now;
     proxy.updated_at = now;
-    let core = core
-        .map(|core| {
-            CoreSpec::from_json(core.as_str())
-                .map_err(|_| ArchiveError::Invalid("invalid proxy node"))
-        })
-        .transpose()?;
+    // Without a node the description stays as it is: an older App leaves out a SOCKS5 server's
+    // front node, and with nothing to tell, the server would be dialed directly.
     if let Some(spec) = &core {
         // What runs is the node; the record only describes it.
         let summary = spec.summary();
-        require(
-            summary.protocol == proxy.protocol && !summary.protocol.is_native(),
-            "inconsistent proxy protocol",
-        )?;
         proxy.host = summary.host.clone();
         proxy.port = summary.port;
         proxy.detail = summary
@@ -359,24 +353,17 @@ fn imported_proxy(archived: ArchivedProxy, taken: &[String]) -> Result<Imported>
 }
 
 /// The archived proxy as a hidden one: its address and credentials, or its node.
-fn hidden_of(archived: ArchivedProxy) -> Result<HiddenProxy> {
-    let ArchivedProxy {
-        proxy,
-        credentials,
-        core,
-        ..
-    } = archived;
+fn hidden_of(archived: ArchivedProxy, core: Option<CoreSpec>) -> Result<HiddenProxy> {
     match core {
         None => Ok(HiddenProxy {
-            host: proxy.host,
-            port: proxy.port,
-            credentials,
+            host: archived.proxy.host,
+            port: archived.proxy.port,
+            credentials: archived.credentials,
             core: None,
         }),
-        Some(core) => CoreSpec::from_json(core.as_str())
-            .ok()
-            .and_then(|spec| HiddenProxy::with_core(spec).ok())
-            .ok_or(ArchiveError::Invalid("invalid proxy node")),
+        Some(spec) => {
+            HiddenProxy::with_core(spec).map_err(|_| ArchiveError::Invalid("invalid proxy node"))
+        }
     }
 }
 

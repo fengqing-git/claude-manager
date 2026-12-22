@@ -2,7 +2,17 @@ import type { TFunction } from 'i18next';
 import { capitalized } from '@/features/claudeChat/modelCatalog';
 
 /** Effort names with words of their own; any other reads as it is spelled, `turbo` as Turbo. */
-export const NAMED_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
+export const NAMED_EFFORTS = [
+  'none',
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+] as const;
 
 type NamedEffort = (typeof NAMED_EFFORTS)[number];
 

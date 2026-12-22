@@ -349,7 +349,7 @@ fn codex_takes_the_task_tools_ahead_of_its_positional_arguments() {
         &again(Some(SESSION)),
         "rules",
         "/w",
-        None,
+        Files::default(),
         Some(tools),
     );
     let at = resumed.iter().position(|arg| arg == "-c").unwrap();
@@ -374,7 +374,7 @@ fn codex_takes_the_task_tools_ahead_of_its_positional_arguments() {
         &Turn::Fresh { task: "x" },
         "rules",
         "/w",
-        None,
+        Files::default(),
         Some(quoted),
     );
     assert!(
@@ -388,7 +388,7 @@ fn codex_takes_the_task_tools_ahead_of_its_positional_arguments() {
         &Turn::Fresh { task: "x" },
         "rules",
         "/w",
-        None,
+        Files::default(),
         Some(tools),
     );
     assert!(

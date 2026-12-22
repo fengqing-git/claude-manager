@@ -1,11 +1,13 @@
 //! The SOCKS5 client against the mock proxy.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
+use std::time::Duration;
 
 use cm_netstack::{ConnectError, ProxyConfig, Rep, Socks5, Stage};
 use socket2::SockRef;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::time::Instant;
 
 use crate::harness::*;
 
@@ -148,6 +150,7 @@ async fn proxy_host_names_are_resolved_on_the_host() {
     let mut config = socks.config();
     config.host = "localhost".into();
     let client = Socks5::new(config);
+    let started = Instant::now();
     client
         .connect(public(101, 443))
         .await
@@ -157,4 +160,8 @@ async fn proxy_host_names_are_resolved_on_the_host() {
         .await
         .expect("resolved address reused");
     assert_eq!(socks.connects().len(), 2);
+    // The mock listens on 127.0.0.1 only. Windows offers `[::1]` first and takes about two
+    // seconds to say that nothing listens there.
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_millis(1500), "{elapsed:?}");
 }

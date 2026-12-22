@@ -21,6 +21,7 @@ mod crew;
 mod cross_account;
 mod daemon;
 mod delivery;
+mod desk_notices;
 mod developer;
 mod dispatch;
 mod doctor;
@@ -53,7 +54,9 @@ mod port_forward;
 mod program;
 mod proxy_check;
 mod proxy_core;
+mod proxy_route;
 mod proxy_upstream;
+mod region;
 mod releases;
 mod remote;
 mod resolve;
@@ -98,7 +101,9 @@ use tokio_util::task::TaskTracker;
 
 pub use auth::{Intervals, Membership, MonitoringIntervals, ServerConfig, SigningKeys};
 pub use logging::{LogFeed, LoggingError, LoggingGuard};
-pub use options::{AppOpener, Endpoints, Options, RuntimeChoice, ShortcutOptions, Timing};
+pub use options::{
+    AppOpener, Endpoints, Options, RegionTiming, RuntimeChoice, ShortcutOptions, Timing,
+};
 pub use releases::{ReleaseConfig, ReleaseConfigError};
 #[cfg(all(feature = "fake", unix))]
 pub use runtime::SCRIPTED_CLAUDE;
@@ -301,6 +306,7 @@ pub async fn serve(
     if runtime_kind == RuntimeKind::Real {
         mcp.warm_up();
     }
+    let regions = region::Regions::new(timing.region);
     let registry = InstanceRegistry::new(ActorContext {
         events: events.clone(),
         auth: Arc::clone(&auth),
@@ -310,6 +316,7 @@ pub async fn serve(
         stop_timeout: timing.stop_timeout,
         lifecycle: tokio::sync::RwLock::default(),
         desktop: guest_browser.desktop().clone(),
+        regions: Arc::clone(&regions),
     });
     let mut seen = engines::seen::load(&store).await;
     for instance in instances {
@@ -347,8 +354,11 @@ pub async fn serve(
         mcp,
         proxy_cores,
         guest_browser,
+        regions,
         shutdown,
     });
+    // Before anything can start an account.
+    region::follow(&daemon);
     {
         let daemon = Arc::clone(&daemon);
         let _ = tokio::task::spawn_blocking(move || daemon.feedback.clear_leftovers()).await;
@@ -357,6 +367,7 @@ pub async fn serve(
     daemon.claude_models.load(&daemon.store).await;
     crew::take_over(&daemon).await;
     daemon.team.load_quota().await;
+    desk_notices::follow(&daemon);
     remote::accounts::follow(&daemon);
     daemon.team.start_quota_probes();
     // Simulated accounts are for development and tests: there agents' usage is only read from

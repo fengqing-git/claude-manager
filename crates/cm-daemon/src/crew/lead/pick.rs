@@ -97,6 +97,7 @@ pub(super) enum Order {
 }
 
 /// What the goal needs of its lead.
+#[derive(Clone, Copy)]
 pub(super) struct Wanted<'a> {
     pub(super) goal: &'a LeadGoal,
     /// The project's folders now: one of them may be given to a lead.

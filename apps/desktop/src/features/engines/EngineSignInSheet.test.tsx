@@ -51,16 +51,26 @@ describe('signing in to an engine in a sheet', () => {
   });
 
   it.each([
-    ['nobody', false, '登入 CLI', '在瀏覽器登入並同意', '沒能登入', '再登入一次'],
-    ['offerUnnamed', true, '授權 Personal 的對話', '在瀏覽器按同意', '沒能完成授權', '再授權一次'],
+    ['nobody', false, '登入 CLI', '在帳號的 Chrome 登入並同意', '沒能登入', '再登入一次'],
+    [
+      'offerUnnamed',
+      true,
+      '授權 Personal 的對話',
+      '在帳號的 Chrome 按同意',
+      '沒能完成授權',
+      '再授權一次',
+    ],
   ] as const)(
     'calls it what it was asked for as, however it goes (%s)',
     async (which, isUnnamed, title, step, failed, again) => {
       const { sheet, agree } = await openFor(which, { engine: 'cli', isUnnamed }, 'failed');
       expect(sheet.getByRole('heading', { name: title })).toBeVisible();
       expect(sheet.getByText(step)).toBeVisible();
+      const whom = '在授權頁確認是哪個帳號，再同意。';
+      expect(sheet.queryAllByText(whom)).toHaveLength(isUnnamed ? 1 : 0);
       await agree();
       expect(await sheet.findByText(failed)).toBeVisible();
+      expect(sheet.queryByText(whom)).toBeNull();
       expect(sheet.getByRole('button', { name: again })).toBeVisible();
     },
   );

@@ -15,7 +15,7 @@
 | AI 能做的事 | 執行指令（含背景工作）、上傳／下載檔案與資料夾、目錄同步、連接埠轉發 |
 | AI 的介面 | 內建 MCP 伺服器 `ssh`，由 daemon 回答（同 `team`） |
 | 授權 | 每台伺服器勾選帳號；新伺服器預設沒有帳號 |
-| 連線路徑 | 直連（預設）、經另一台已登記的伺服器跳板（可串接）、經「代理伺服器」頁的代理（SOCKS5 直連；其他協定經共用的 Xray-core，見 `docs/proxies.md`） |
+| 連線路徑 | 直連（預設）、經另一台已登記的伺服器跳板（可串接）、經「代理伺服器」頁的代理（單獨的 SOCKS5 直連；其他協定與經前置節點的 SOCKS5 經共用的 Xray-core，見 `docs/proxies.md`） |
 | 工具確認 | 授權後自動允許（加進 `--allowedTools`），每次呼叫記錄 |
 | 使用者自己用 | App 裡可以對伺服器開 SSH 終端 |
 | Windows 伺服器 | 自動辨認，不加設定、不改資料庫；Claude 的指令一律在 Windows PowerShell 執行（不論預設 shell 是 cmd.exe 或 PowerShell）；安裝公鑰時系統管理員寫 `C:\ProgramData\ssh\administrators_authorized_keys`（ACL 只留 Administrators 與 SYSTEM），其他使用者寫 `%USERPROFILE%\.ssh\authorized_keys`（見〈Windows 伺服器〉） |

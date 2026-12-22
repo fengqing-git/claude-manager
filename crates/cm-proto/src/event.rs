@@ -11,6 +11,7 @@ use crate::auth::AuthStatus;
 use crate::chat_host::ChatHost;
 use crate::components::ComponentInfo;
 use crate::delivery::DeliveryUpdate;
+use crate::desk_notices::DeskNotices;
 use crate::desktop_app::{DesktopWanted, GuestBrowserState};
 use crate::feedback::{ClaudeFeedbackSummary, FeedbackProgress};
 use crate::login::{LoginFinished, LoginRequest};
@@ -218,6 +219,9 @@ pub enum Event {
     /// The status, whole.
     #[serde(rename = "plugin.devChanged")]
     PluginDevChanged(Box<DevStatus>),
+    /// What the app's own notice window is to show changed; all of it.
+    #[serde(rename = "deskNotice.changed")]
+    DeskNoticesChanged(Box<DeskNotices>),
     /// What voice input recognized so far (`docs/voice-input.md`).
     #[serde(rename = "voice.partial")]
     VoicePartial(crate::voice::VoicePartial),
@@ -301,6 +305,8 @@ impl Event {
             | Self::PluginNotified(_)
             | Self::PluginGrantsChanged(_)
             | Self::PluginDevChanged(_)
+            // They are of several accounts.
+            | Self::DeskNoticesChanged(_)
             | Self::DaemonStopping => None,
         }
     }

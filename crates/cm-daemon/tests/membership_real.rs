@@ -148,6 +148,7 @@ async fn the_whole_flow_against_the_local_server() {
             color: None,
             timezone: Some("Asia/Taipei".into()),
             locale: None,
+            follow_proxy_region: None,
             resources: Default::default(),
             share_sessions: true,
             sync_host_sessions: false,

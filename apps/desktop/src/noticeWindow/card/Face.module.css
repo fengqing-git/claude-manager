@@ -1,0 +1,40 @@
+.face {
+  display: inline-flex;
+  flex: none;
+  border-radius: calc(var(--_side) * 0.28);
+}
+
+.face .avatar {
+  --_size: var(--_side);
+}
+
+/* A member of the crew is somebody at work, not an account. */
+.face[data-round],
+.face[data-round] .avatar,
+.face .member {
+  border-radius: 50%;
+}
+
+/* Its own tint is the card's corner too, so here the face stands out by a deeper one and an edge. */
+.face .member:not([data-kind="image"]) {
+  background: light-dark(
+    color-mix(in srgb, var(--_ink) 20%, #ffffff),
+    color-mix(in srgb, var(--_ink) 34%, #2b2b2f)
+  );
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--_ink) 45%, transparent);
+}
+
+.app {
+  display: grid;
+  place-items: center;
+  width: var(--_side);
+  height: var(--_side);
+  border-radius: inherit;
+  background: light-dark(#ffffff, #1d2230);
+  box-shadow: inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
+}
+
+.app svg {
+  width: 64%;
+  height: 64%;
+}

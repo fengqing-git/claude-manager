@@ -19,6 +19,8 @@ impl FromWire for t::Account {
             resources: w::field(object, "resources", w::de::<t::Resources>)?,
             hardware: w::field(object, "hardware", w::de::<t::HardwareProfile>)?,
             proxy_location_override: w::field(object, "proxyLocationOverride", w::opt(w::de::<t::ProxyLocationOverride>))?,
+            follow_proxy_region: w::field(object, "followProxyRegion", w::opt(w::de::<bool>))?,
+            is_timezone_settled: w::field(object, "isTimezoneSettled", w::de::<bool>)?,
             share_sessions: w::field(object, "shareSessions", w::de::<bool>)?,
             sync_host_sessions: w::field(object, "syncHostSessions", w::de::<bool>)?,
             lan_access: w::field(object, "lanAccess", w::de::<bool>)?,
@@ -983,6 +985,8 @@ impl FromWire for t::CrewGoalWaitWhy {
             "wider_folder" => Self::WiderFolder,
             "not_the_projects" => Self::NotTheProjects,
             "not_shared" => Self::NotShared,
+            "records_not_mounted" => Self::RecordsNotMounted,
+            "record_not_found" => Self::RecordNotFound,
             _ => Self::Unknown,
         })
     }
@@ -1988,10 +1992,16 @@ impl FromWire for t::FailureCode {
             "proxy_managed" => Self::ProxyManaged,
             "proxy_link_invalid" => Self::ProxyLinkInvalid,
             "proxy_core_failed" => Self::ProxyCoreFailed,
+            "proxy_front_unreachable" => Self::ProxyFrontUnreachable,
+            "proxy_exit_unreachable" => Self::ProxyExitUnreachable,
+            "proxy_exit_no_internet" => Self::ProxyExitNoInternet,
+            "proxy_front_invalid" => Self::ProxyFrontInvalid,
+            "proxy_location_unknown" => Self::ProxyLocationUnknown,
             "virtualization_unavailable" => Self::VirtualizationUnavailable,
             "vm_start_failed" => Self::VmStartFailed,
             "vm_crashed" => Self::VmCrashed,
             "guest_unreachable" => Self::GuestUnreachable,
+            "timezone_not_set" => Self::TimezoneNotSet,
             "not_enough_disk" => Self::NotEnoughDisk,
             "instance_not_running" => Self::AccountNotRunning,
             "claude_not_installed" => Self::ClaudeNotInstalled,
@@ -2376,6 +2386,23 @@ impl FromWire for t::NicModel {
     }
 }
 
+impl FromWire for t::NoticePreferences {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "notice-preferences")?;
+        Ok(Self {
+            is_on: w::field(object, "isOn", w::de::<bool>)?,
+            needs_you: w::field(object, "needsYou", w::de::<bool>)?,
+            finished: w::field(object, "finished", w::de::<bool>)?,
+            failed: w::field(object, "failed", w::de::<bool>)?,
+            computer: w::field(object, "computer", w::de::<bool>)?,
+            plugins: w::field(object, "plugins", w::de::<bool>)?,
+            shows_content: w::field(object, "showsContent", w::de::<bool>)?,
+            sound: w::field(object, "sound", w::de::<bool>)?,
+            quiet_until: w::field(object, "quietUntil", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
 impl FromWire for t::OsError {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "os-error")?;
@@ -2421,6 +2448,7 @@ impl FromWire for t::Preferences {
             wallpaper: w::field(object, "wallpaper", w::de::<t::WallpaperPreferences>)?,
             phone_remote: w::field(object, "phoneRemote", w::de::<bool>)?,
             voice: w::field(object, "voice", w::de::<t::VoicePreferences>)?,
+            notices: w::field(object, "notices", w::de::<t::NoticePreferences>)?,
             cross_account_consents: w::field(object, "crossAccountConsents", w::list(w::de::<t::CrossAccountConsent>))?,
         })
     }
@@ -2448,6 +2476,7 @@ impl FromWire for t::Proxy {
             has_credentials: w::field(object, "hasCredentials", w::de::<bool>)?,
             protocol: w::field(object, "protocol", w::de::<t::ProxyProtocol>)?,
             detail: w::field(object, "detail", w::opt(w::de::<String>))?,
+            front_id: w::field(object, "frontId", w::opt(w::de::<String>))?,
             created_at: w::field(object, "createdAt", w::de::<String>)?,
             updated_at: w::field(object, "updatedAt", w::de::<String>)?,
         })
@@ -2857,6 +2886,7 @@ impl FromWire for t::TeamHandoverCause {
             "record_too_large" => Self::RecordTooLarge,
             "started_anew" => Self::StartedAnew,
             "nearly_full" => Self::NearlyFull,
+            "record_missing" => Self::RecordMissing,
             _ => Self::Unknown,
         })
     }

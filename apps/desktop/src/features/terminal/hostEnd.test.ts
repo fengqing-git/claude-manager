@@ -4,8 +4,10 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import type { ChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
-import { endChatHost } from './hostEnd';
+import { endChatHost, handOnChatHost } from './hostEnd';
 import { hostRecordOf, patchHostRecord, resetHostRecords } from './hostRecord';
+import { releaseLeftHosts } from './leftHosts';
+import { useTerminalStore } from './terminalStore';
 
 type Shown = { title?: string; action?: { onAction: () => void } };
 const toasts = vi.hoisted(() => ({ shown: [] as Shown[] }));
@@ -32,6 +34,58 @@ afterEach(() => {
   toasts.shown.length = 0;
   removals.clear();
   vi.useRealTimers();
+});
+
+describe('closing a tab whose conversation goes on in another', () => {
+  let next = '';
+
+  beforeEach(() => {
+    next = useTerminalStore.getState().openTab(1, 'claude', '/work', { chat: true });
+  });
+
+  afterEach(() => useTerminalStore.getState().closeAll());
+
+  it('keeps the host it ended in until the other took up what was kept there', async () => {
+    const { client } = fakeClient();
+    const ended = { kind: 'ended', endedBy: 'exited' } as const;
+    holdChatHost('tab-1', liveHost({ id: 'tab-1' }, { state: ended }), client);
+    handOnChatHost('tab-1', next);
+    endChatHost('tab-1');
+    await vi.advanceTimersByTimeAsync(0);
+    // The app going meanwhile does not bring the closed tab back.
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.update', {
+      host: 'host-tab-1',
+      record: { v: 1, tab: { id: 'tab-1', order: 0, title: 'app', isClosing: true } },
+      revision: 1,
+    });
+    releaseLeftHosts(next);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-1' });
+  });
+
+  it('keeps one whose bridge has yet to end just the same', async () => {
+    const { client } = fakeClient();
+    const { terminal } = liveHost({ id: 'tab-1' });
+    const exited = { ...terminal, state: { kind: 'exited' } } as ChatHost['terminal'];
+    const going = liveHost({ id: 'tab-1' }, { engine: 'daemon', terminal: exited });
+    holdChatHost('tab-1', going, client);
+    handOnChatHost('tab-1', next);
+    endChatHost('tab-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
+    releaseLeftHosts(next);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-1' });
+  });
+
+  it('ends one whose programs still run with the tab', async () => {
+    const { client } = fakeClient();
+    holdChatHost('tab-1', liveHost({ id: 'tab-1' }), client);
+    handOnChatHost('tab-1', next);
+    expect(chatHostOf('tab-1')?.id).toBe('host-tab-1');
+    endChatHost('tab-1');
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.end', { host: 'host-tab-1' });
+  });
 });
 
 describe('closing a held chat tab', () => {

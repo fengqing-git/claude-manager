@@ -41,7 +41,8 @@ function block(size: number, ...bytes: number[]): Uint8Array {
   ]);
 }
 
-describe('decompressSizePrepended', () => {
+// Megabytes are packed, unpacked and compared: over 5 s on a busy machine.
+describe('decompressSizePrepended', { timeout: 20_000 }, () => {
   it.each(LZ4_FLEX_BLOCKS)('decodes what lz4_flex packs: $name', (fixture) => {
     const pixels = decode(fromBase64(fixture.block), fixture.width * fixture.height * 4);
     expect(fnv1a(pixels)).toBe(fixture.fnv1a);

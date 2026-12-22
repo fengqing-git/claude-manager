@@ -3,6 +3,7 @@
 //! record word for word, page by page as memory gave them: in a resumed conversation, a fork,
 //! either side of `/clear` and after a restart. One the record does not hold says so.
 
+use cm_model::InstanceId;
 use cm_proto::chat::{ChatRef, ChatSnapshot, ItemBody, ItemTextPage, ItemTextQuery};
 use cm_proto::{ApiError, ErrorCode, InstancePatch, UpdateInstance, ViewerPlace, method};
 use serde_json::{Value, json};
@@ -30,11 +31,11 @@ pub fn words(seed: u64, chars: usize) -> String {
 }
 
 /// The conversation view of the account is on, so its records are read on this computer.
-pub async fn sync_on(chats: &Chats) {
+pub async fn sync_on(chats: &Chats, account: InstanceId) {
     chats
         .cli
         .call::<method::InstanceUpdate>(UpdateInstance {
-            id: chats.instance,
+            id: account,
             patch: InstancePatch {
                 sync_host_sessions: Some(true),
                 ..InstancePatch::default()
@@ -176,7 +177,7 @@ pub async fn shown(chats: &Chats, chat: &ChatRef) -> ChatSnapshot {
 #[tokio::test]
 async fn a_reply_and_its_thinking_come_back_from_the_record_word_for_word() {
     let chats = Chats::start().await;
-    sync_on(&chats).await;
+    sync_on(&chats, chats.instance).await;
     // Past what an item holds; the reply takes two pages, the thinking past what memory keeps.
     let thinking = words(1, 40_000);
     let reply = words(2, 150_000);
@@ -247,7 +248,7 @@ async fn a_reply_and_its_thinking_come_back_from_the_record_word_for_word() {
 #[tokio::test]
 async fn a_reply_the_record_does_not_hold_says_so() {
     let chats = Chats::start().await;
-    sync_on(&chats).await;
+    sync_on(&chats, chats.instance).await;
     let reply = words(3, 60_000);
     // The record's reply differs in its last character alone; its length is the same.
     let mut other = reply.clone();

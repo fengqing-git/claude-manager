@@ -7,8 +7,7 @@ import { triggerShortcut } from './shortcuts';
 /**
  * Runs the native menu bar's items: page actions like their shortcuts, accounts by slot, the
  * menu bar extra's phone remote rows, which open 「設定 › 手機」 (a pairing request there opens
- * its sheet by itself), and its row of the tasks that need the person (and their notification),
- * which open 「協作」.
+ * its sheet by itself), and its row of the tasks that need the person, which opens 「協作」.
  */
 export function useMenuActions(): void {
   const host = useHost();

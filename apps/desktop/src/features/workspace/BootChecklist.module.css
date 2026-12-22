@@ -1,0 +1,7 @@
+/* Why the current step takes its time, under its label. */
+.why {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}

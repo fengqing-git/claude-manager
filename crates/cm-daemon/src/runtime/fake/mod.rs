@@ -16,6 +16,7 @@ mod programs;
 mod pty;
 mod question;
 mod setup;
+mod timezone;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -79,6 +80,8 @@ pub(crate) struct FakeRuntime {
     stop_times: Mutex<HashMap<InstanceId, Duration>>,
     /// Accounts whose last stop was forced before it finished.
     forced: Mutex<HashSet<InstanceId>>,
+    /// Accounts whose Linux does not always take its time zone, where a test says.
+    refusals: Mutex<HashMap<InstanceId, timezone::Refusals>>,
     /// The programs each account runs, which its stop ends.
     programs: programs::Programs,
     /// What Claude Code has open in each account, and what its Linux answers, where a test says.
@@ -132,6 +135,7 @@ impl FakeRuntime {
             open_desktops: Mutex::new(HashMap::new()),
             stop_times: Mutex::new(HashMap::new()),
             forced: Mutex::new(HashSet::new()),
+            refusals: Mutex::default(),
             programs: programs::Programs::default(),
             conversations: Mutex::default(),
         }
@@ -192,6 +196,8 @@ impl FakeAccount {
             ));
         }
         lock(&runtime.booted).insert(self.id);
+        // As for a real account, Linux is up without it.
+        self.take_timezone();
         let ended = CancellationToken::new();
         if lock(&runtime.provisioned).contains(&self.id) {
             // A Linux set up before it had Google Chrome gets it at its next start.

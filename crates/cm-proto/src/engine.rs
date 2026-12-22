@@ -217,7 +217,13 @@ pub struct EngineAuthorization {
 )]
 pub enum EngineAuthorizationState {
     /// Linux starts, or Claude Code does.
-    Starting,
+    Starting {
+        /// Linux has no browser: it is installed before Claude Code starts, so that the page
+        /// can open.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_preparing_browser: bool,
+    },
     /// The page was handed to the account's browser, and Claude Code waits for the code it
     /// shows.
     Waiting {
@@ -256,7 +262,10 @@ pub enum EngineAuthorizationState {
 
 impl EngineAuthorizationState {
     pub fn is_over(&self) -> bool {
-        !matches!(self, Self::Starting | Self::Waiting { .. } | Self::Checking)
+        !matches!(
+            self,
+            Self::Starting { .. } | Self::Waiting { .. } | Self::Checking
+        )
     }
 }
 

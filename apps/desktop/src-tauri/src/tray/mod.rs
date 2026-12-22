@@ -1,9 +1,10 @@
 //! The menu bar extra: every account with its state, the tasks that need the person while the
-//! Dock icon is hidden, phone remote control, Open, Stop All, and Quit. Shown while the "menu
-//! bar" preference is on; it lives on even when the window is hidden. While someone else
-//! operates this computer it is there in any case, and says so first (`session`).
+//! Dock icon is hidden, phone remote control, Open, Do Not Disturb, Stop All, and Quit. Shown
+//! while the "menu bar" preference is on; it lives on even when the window is hidden. While
+//! someone else operates this computer it is there in any case, and says so first (`session`).
 
 mod model;
+mod quiet;
 mod remote;
 mod session;
 mod terminals;
@@ -15,13 +16,15 @@ use cm_model::Language;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItem, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 pub(crate) use self::model::TrayModel;
 use self::model::{Account, AccountState};
+use self::quiet::Quiet;
 use self::remote::RemoteSummary;
 pub(crate) use self::session::OperatorRow;
 use crate::dock;
+use crate::link::DaemonLink;
 use crate::menu::{Label, MenuCommand};
 
 const TRAY_ID: &str = "main";
@@ -216,6 +219,16 @@ fn remote_rows(model: &TrayModel) -> Option<&RemoteSummary> {
     model.is_connected.then(|| model.remote.summary()).flatten()
 }
 
+/// 「勿擾」 keeps this computer's notices away, and those of a background service on another
+/// computer never come here (`is_remote`).
+fn quiet_here(model: &TrayModel, is_remote: bool) -> Quiet {
+    if model.is_connected && !is_remote {
+        model.quiet
+    } else {
+        Quiet::NotOffered
+    }
+}
+
 /// Under the accounts: the connection (or the phone asking to pair), a new phone signed in, a
 /// phone using a conversation's terminal, and keeping awake. The first three open 「設定 › 手機」,
 /// where a request opens on itself.
@@ -301,19 +314,23 @@ fn build_menu<R: Runtime>(
         let phones = model.phone_terminals.names();
         menu = add_remote_rows(app, menu, summary, &phones, language)?;
     }
-    menu.item(&PredefinedMenuItem::separator(app)?)
-        .item(
-            &MenuItemBuilder::with_id(MenuCommand::OpenApp.id(), text(Label::OpenApp))
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id(MenuCommand::StopAll.id(), text(Label::StopAll))
-                .enabled(model.is_connected && model.has_active_accounts())
-                .build(app)?,
-        )
-        .item(&PredefinedMenuItem::separator(app)?)
-        .item(&MenuItemBuilder::with_id(MenuCommand::Quit.id(), text(Label::Quit)).build(app)?)
-        .build()
+    menu = menu.item(&PredefinedMenuItem::separator(app)?).item(
+        &MenuItemBuilder::with_id(MenuCommand::OpenApp.id(), text(Label::OpenApp)).build(app)?,
+    );
+    let is_remote = app
+        .try_state::<DaemonLink>()
+        .is_some_and(|link| link.is_remote());
+    if let Some(row) = quiet::row(app, quiet_here(model, is_remote), language)? {
+        menu = menu.item(&row);
+    }
+    menu.item(
+        &MenuItemBuilder::with_id(MenuCommand::StopAll.id(), text(Label::StopAll))
+            .enabled(model.is_connected && model.has_active_accounts())
+            .build(app)?,
+    )
+    .item(&PredefinedMenuItem::separator(app)?)
+    .item(&MenuItemBuilder::with_id(MenuCommand::Quit.id(), text(Label::Quit)).build(app)?)
+    .build()
 }
 
 /// The state is spelled out: menus on current macOS show no item images, so no status dots.
@@ -436,6 +453,18 @@ mod tests {
             tooltip(&model, Language::ZhTw),
             "Claude Manager · 正在接受「Mia Chen」的遠端服務"
         );
+    }
+
+    #[test]
+    fn quiet_is_for_the_notices_of_a_service_that_is_there_and_here() {
+        let mut model = TrayModel::new();
+        model.quiet = Quiet::Off;
+        assert_eq!(quiet_here(&model, false), Quiet::NotOffered);
+        model.is_connected = true;
+        assert_eq!(quiet_here(&model, false), Quiet::Off);
+        assert_eq!(quiet_here(&model, true), Quiet::NotOffered);
+        model.quiet = Quiet::NotOffered;
+        assert_eq!(quiet_here(&model, false), Quiet::NotOffered);
     }
 
     #[test]

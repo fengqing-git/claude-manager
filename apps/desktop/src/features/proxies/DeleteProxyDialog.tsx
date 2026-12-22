@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Trash, TriangleAlert } from 'lucide-react';
+import { Route, Trash, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { toApiError } from '@/ipc/errors';
 import { useDaemonMutation } from '@/ipc/mutations';
-import { useInstances } from '@/ipc/queries';
+import { useInstances, useProxies } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { ApiError, ProxyServer } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
@@ -17,17 +17,20 @@ import { Button } from '@/ui/Button';
 import type { ModalProps } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
 import styles from './DeleteProxyDialog.module.css';
-import { isLinkProtocol } from './proxyLink';
+import { isLinkProxy } from './proxyLink';
+import { directlyBehind } from './proxyRoute';
 
 /**
- * A proxy in use can't be deleted: the dialog says which accounts use it and links to
- * where each one can switch. An unused proxy is deleted after a confirmation.
+ * A proxy in use can't be deleted: the dialog says which accounts use it and which proxies go
+ * through it, and links to where each one can switch. An unused proxy is deleted after a
+ * confirmation.
  */
 export function DeleteProxyDialog({ proxy, ...props }: ModalProps & { proxy: ProxyServer }) {
   const { t } = useTranslation();
   const dialogs = useDialogs();
   const queryClient = useQueryClient();
   const { data: instances } = useInstances();
+  const { data: proxies } = useProxies();
   const [error, setError] = useState<ApiError | null>(null);
   const remove = useDaemonMutation('proxy.delete', {
     onSuccess: () => {
@@ -37,15 +40,20 @@ export function DeleteProxyDialog({ proxy, ...props }: ModalProps & { proxy: Pro
     onError: (failure) => {
       const apiError = toApiError(failure);
       setError(apiError);
-      // An account took it up meanwhile: the fresh list turns this into the in-use view.
+      // Something took it up meanwhile: the fresh lists turn this into the in-use view.
       if (apiError.code === 'proxy_in_use') {
         void queryClient.invalidateQueries({ queryKey: queryKeys.instances });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.proxies });
       }
     },
   });
   const users = (instances ?? []).filter((view) => view.instance.proxyId === proxy.id);
+  const passers = directlyBehind(proxy.id, proxies ?? []);
 
-  if (users.length > 0) {
+  if (users.length > 0 || passers.length > 0) {
+    let body: string = t('proxies.inUseBody');
+    if (users.length === 0) body = t('proxies.inUseBodyProxies');
+    else if (passers.length > 0) body = t('proxies.inUseBodyBoth');
     return (
       <AlertDialog
         {...props}
@@ -57,10 +65,10 @@ export function DeleteProxyDialog({ proxy, ...props }: ModalProps & { proxy: Pro
           </Button>
         )}
       >
-        <p>{t('proxies.inUseBody')}</p>
-        <ul className={styles.accounts}>
+        <p>{body}</p>
+        <ul className={styles.list}>
           {users.map((view) => (
-            <li key={view.instance.id} className={styles.account}>
+            <li key={view.instance.id} className={styles.item}>
               <AccountAvatar instance={view.instance} />
               <span className={styles.name}>{view.instance.name}</span>
               <Link
@@ -74,6 +82,21 @@ export function DeleteProxyDialog({ proxy, ...props }: ModalProps & { proxy: Pro
                 }
               >
                 {t('proxies.changeFor', { name: view.instance.name })}
+              </Link>
+            </li>
+          ))}
+          {passers.map((passer) => (
+            <li key={passer.id} className={styles.item}>
+              <span className={styles.icon} aria-hidden="true">
+                <Route />
+              </span>
+              <span className={styles.name}>{passer.name}</span>
+              <Link
+                className={styles.link}
+                aria-label={t('proxies.changeName', { name: passer.name })}
+                onPress={() => dialogs.open({ kind: 'proxyEditor', proxyId: passer.id })}
+              >
+                {t('proxies.change')}
               </Link>
             </li>
           ))}
@@ -103,7 +126,7 @@ export function DeleteProxyDialog({ proxy, ...props }: ModalProps & { proxy: Pro
         </>
       )}
     >
-      {isLinkProtocol(proxy.protocol) ? (
+      {isLinkProxy(proxy) ? (
         <p>{t(isWindows() ? 'proxies.windows.deleteBodyLink' : 'proxies.deleteBodyLink')}</p>
       ) : (
         proxy.hasCredentials && (

@@ -14,6 +14,10 @@ use cm_remote::{PushMessage, PushMessageDetail};
 /// Tools whose approval changes files, which a notification never allows.
 const WRITES_FILES: &[&str] = &["Write", "Edit", "MultiEdit", "NotebookEdit"];
 
+pub(crate) fn writes_files(tool: &str) -> bool {
+    WRITES_FILES.contains(&tool)
+}
+
 /// Whether 允許 may stand beside `card`: its whole input is one clean line that fits, and it is
 /// not a tool that writes files.
 pub(crate) fn may_allow(card: &cm_chat_proto::Card) -> bool {
@@ -28,7 +32,7 @@ pub(crate) fn may_allow(card: &cm_chat_proto::Card) -> bool {
     };
     !whole.is_empty()
         && cm_remote::fit_text(whole, MAX_COMMAND_LEN) == *whole
-        && !WRITES_FILES.contains(&tool.as_str())
+        && !writes_files(tool)
 }
 
 /// Whether a phone with `capabilities` may allow card `id` once in a conversation now in `mode`:

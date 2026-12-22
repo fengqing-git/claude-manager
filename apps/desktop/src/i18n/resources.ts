@@ -21,10 +21,10 @@ import enFolders from './locales/en/folders.json';
 import enGrants from './locales/en/grants.json';
 import enLinkedWindow from './locales/en/linkedWindow.json';
 import enMcp from './locales/en/mcp.json';
+import enNotices from './locales/en/notices.json';
 import enOnboarding from './locales/en/onboarding.json';
 import enOverview from './locales/en/overview.json';
 import enPluginFrames from './locales/en/pluginFrames.json';
-import enPluginNotices from './locales/en/pluginNotices.json';
 import enPlugins from './locales/en/plugins.json';
 import enProxies from './locales/en/proxies.json';
 import enSettings from './locales/en/settings.json';
@@ -61,10 +61,10 @@ import jaFolders from './locales/ja/folders.json';
 import jaGrants from './locales/ja/grants.json';
 import jaLinkedWindow from './locales/ja/linkedWindow.json';
 import jaMcp from './locales/ja/mcp.json';
+import jaNotices from './locales/ja/notices.json';
 import jaOnboarding from './locales/ja/onboarding.json';
 import jaOverview from './locales/ja/overview.json';
 import jaPluginFrames from './locales/ja/pluginFrames.json';
-import jaPluginNotices from './locales/ja/pluginNotices.json';
 import jaPlugins from './locales/ja/plugins.json';
 import jaProxies from './locales/ja/proxies.json';
 import jaSettings from './locales/ja/settings.json';
@@ -101,10 +101,10 @@ import zhCNFolders from './locales/zh-CN/folders.json';
 import zhCNGrants from './locales/zh-CN/grants.json';
 import zhCNLinkedWindow from './locales/zh-CN/linkedWindow.json';
 import zhCNMcp from './locales/zh-CN/mcp.json';
+import zhCNNotices from './locales/zh-CN/notices.json';
 import zhCNOnboarding from './locales/zh-CN/onboarding.json';
 import zhCNOverview from './locales/zh-CN/overview.json';
 import zhCNPluginFrames from './locales/zh-CN/pluginFrames.json';
-import zhCNPluginNotices from './locales/zh-CN/pluginNotices.json';
 import zhCNPlugins from './locales/zh-CN/plugins.json';
 import zhCNProxies from './locales/zh-CN/proxies.json';
 import zhCNSettings from './locales/zh-CN/settings.json';
@@ -141,10 +141,10 @@ import zhTWFolders from './locales/zh-TW/folders.json';
 import zhTWGrants from './locales/zh-TW/grants.json';
 import zhTWLinkedWindow from './locales/zh-TW/linkedWindow.json';
 import zhTWMcp from './locales/zh-TW/mcp.json';
+import zhTWNotices from './locales/zh-TW/notices.json';
 import zhTWOnboarding from './locales/zh-TW/onboarding.json';
 import zhTWOverview from './locales/zh-TW/overview.json';
 import zhTWPluginFrames from './locales/zh-TW/pluginFrames.json';
-import zhTWPluginNotices from './locales/zh-TW/pluginNotices.json';
 import zhTWPlugins from './locales/zh-TW/plugins.json';
 import zhTWProxies from './locales/zh-TW/proxies.json';
 import zhTWSettings from './locales/zh-TW/settings.json';
@@ -171,6 +171,7 @@ const zhTW = {
   ...zhTWFolders,
   ...zhTWLinkedWindow,
   ...zhTWMcp,
+  ...zhTWNotices,
   ...zhTWSshServers,
   ...zhTWSettings,
   ...zhTWSharePages,
@@ -195,7 +196,6 @@ const zhTW = {
   ...zhTWPluginFrames,
   ...zhTWStore,
   ...zhTWPlugins,
-  ...zhTWPluginNotices,
   ...zhTWGrants,
   ...zhTWStoreCommunity,
   ...zhTWDeveloper,
@@ -214,6 +214,7 @@ const zhCN: typeof zhTW = {
   ...zhCNFolders,
   ...zhCNLinkedWindow,
   ...zhCNMcp,
+  ...zhCNNotices,
   ...zhCNSshServers,
   ...zhCNSettings,
   ...zhCNSharePages,
@@ -238,7 +239,6 @@ const zhCN: typeof zhTW = {
   ...zhCNPluginFrames,
   ...zhCNStore,
   ...zhCNPlugins,
-  ...zhCNPluginNotices,
   ...zhCNGrants,
   ...zhCNStoreCommunity,
   ...zhCNDeveloper,
@@ -257,6 +257,7 @@ const ja: typeof zhTW = {
   ...jaFolders,
   ...jaLinkedWindow,
   ...jaMcp,
+  ...jaNotices,
   ...jaSshServers,
   ...jaSettings,
   ...jaSharePages,
@@ -281,7 +282,6 @@ const ja: typeof zhTW = {
   ...jaPluginFrames,
   ...jaStore,
   ...jaPlugins,
-  ...jaPluginNotices,
   ...jaGrants,
   ...jaStoreCommunity,
   ...jaDeveloper,
@@ -300,6 +300,7 @@ const en: typeof zhTW = {
   ...enFolders,
   ...enLinkedWindow,
   ...enMcp,
+  ...enNotices,
   ...enSshServers,
   ...enSettings,
   ...enSharePages,
@@ -324,7 +325,6 @@ const en: typeof zhTW = {
   ...enPluginFrames,
   ...enStore,
   ...enPlugins,
-  ...enPluginNotices,
   ...enGrants,
   ...enStoreCommunity,
   ...enDeveloper,

@@ -155,3 +155,35 @@ async fn the_environment_is_applied_live_and_at_the_next_boot() {
         Some(("Europe/Berlin".to_owned(), "de_DE.UTF-8".to_owned()))
     );
 }
+
+#[tokio::test]
+async fn a_time_zone_that_linux_did_not_take_is_known() {
+    let fixture = Fixture::new().ready().await;
+    let (runtime, os) = (&fixture.runtime, &fixture.hypervisor.os);
+    assert!(runtime.has_timezone());
+
+    // Only the locale failed.
+    os.lock().unwrap().environment_exit = 4;
+    let refused = runtime.set_environment("Asia/Taipei", "xx_YY.UTF-8").await;
+    assert!(matches!(refused, Err(InstanceError::InvalidLocale(_))));
+    assert!(runtime.has_timezone());
+    os.lock().unwrap().environment_exit = 3;
+    let refused = runtime.set_environment("Asia/Saigon", "C.UTF-8").await;
+    assert!(matches!(refused, Err(InstanceError::InvalidTimezone(_))));
+    assert!(!runtime.has_timezone());
+    os.lock().unwrap().environment_exit = 0;
+
+    // The boot goes on without it, and it can be given again.
+    runtime.stop(StopMode::Force).await.unwrap();
+    assert!(!runtime.has_timezone());
+    let berlin = ("Europe/Berlin", "de_DE.UTF-8");
+    runtime.set_environment(berlin.0, berlin.1).await.unwrap();
+    os.lock().unwrap().timezone_failures = 2;
+    runtime.ensure_ready().await.unwrap();
+    assert!(!runtime.has_timezone());
+    let failed = runtime.set_environment(berlin.0, berlin.1).await;
+    assert!(matches!(failed, Err(InstanceError::GuestCommand { .. })));
+    assert!(!runtime.has_timezone());
+    runtime.set_environment(berlin.0, berlin.1).await.unwrap();
+    assert!(runtime.has_timezone());
+}

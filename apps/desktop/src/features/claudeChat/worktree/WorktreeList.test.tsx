@@ -364,7 +364,7 @@ describe('what a row does', () => {
     const { user } = await list();
     const row = within(rowOf('fix-login'));
     await user.click(row.getByRole('button', { name: 'fix-login，接回對話' }));
-    await waitFor(() => expect(resumeWorktree).toHaveBeenCalledWith(TAB, FIX));
+    await waitFor(() => expect(resumeWorktree).toHaveBeenCalledWith(TAB, FIX, {}));
 
     await user.click(row.getByRole('button', { name: '接回對話' }));
     await waitFor(() => expect(resumeWorktree).toHaveBeenCalledTimes(2));
@@ -388,6 +388,31 @@ describe('what a row does', () => {
     expect(resumeWorktree).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: '分岔成新的對話' }));
     expect(resumeWorktree).toHaveBeenCalledExactlyOnceWith(TAB, FIX, { fork: true });
+  });
+
+  it('shows that it is looking while nobody has said yet where its conversation is', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const real = connection.client.call.bind(connection.client);
+    let answer = (_places: []) => {};
+    vi.spyOn(connection.client, 'call').mockImplementation(((method, params) =>
+      method === 'conversations.inUse'
+        ? new Promise<[]>((resolve) => {
+            answer = resolve;
+          })
+        : real(method, params)) as DaemonClient['call']);
+    seed({ rows: [FIX] });
+    const { user } = await list(false, connection);
+    const row = rowOf('fix-login');
+    expect(row).not.toHaveAttribute('aria-busy');
+    await user.click(within(row).getByRole('button', { name: '接回對話' }));
+    await waitFor(() =>
+      expect(connection.client.call).toHaveBeenCalledWith('conversations.inUse', expect.anything()),
+    );
+    expect(row).toHaveAttribute('aria-busy', 'true');
+    expect(resumeWorktree).not.toHaveBeenCalled();
+    await act(async () => answer([]));
+    expect(resumeWorktree).toHaveBeenCalledExactlyOnceWith(TAB, FIX, {});
+    expect(row).not.toHaveAttribute('aria-busy');
   });
 
   it('cannot resume a worktree that has no conversation, and says why', async () => {

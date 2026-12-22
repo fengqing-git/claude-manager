@@ -83,7 +83,7 @@ export function AgentList({
   const [isWhole, setIsWhole] = useState(false);
   const items = inShowOrder(agents.items);
   const isRunning = items.some((item) => item.state === 'running');
-  // Running ones' time goes on only while it shows and the window is in front.
+  // Running ones' time goes on only while it shows and the window can be seen.
   const now = useNow(isShown && isRunning);
   const listLabel = t('crew.agents.listLabel', {
     title: nestQuotes(task.title, wrapperIn(t('crew.agents.listLabel', { title: '' }))),

@@ -131,7 +131,7 @@ impl Crew {
         let mut task = self.new_task(goal, id, new)?;
         task.verification = Some(self.verifier_for(&task, verify.as_ref(), review.is_some())?);
         let mut handed = spec.to_owned();
-        let mut warnings = Vec::new();
+        let mut warnings = self.left_out(&task);
         if let Some(review) = review {
             handed.push_str("\n\n");
             handed.push_str(&review.instructions);
@@ -162,6 +162,35 @@ impl Crew {
             spec: handed,
             warnings,
         })
+    }
+
+    /// What the card names of a model and an effort that the task goes without.
+    fn left_out(&self, task: &Task) -> Vec<String> {
+        let state = self.state();
+        let Some(card) = state.card(task) else {
+            return Vec::new();
+        };
+        let mut left = Vec::new();
+        if let (Some(model), None) = (&card.model, &task.model) {
+            left.push(format!(
+                "{}'s card names the model {model}, which its agent does not take: the task runs \
+                 with the agent's own",
+                card.name
+            ));
+        }
+        if let (Some(effort), None) = (&card.effort, &task.effort) {
+            let why = if task.model == card.model {
+                "its agent does not take"
+            } else {
+                "goes only with the model it was chosen for"
+            };
+            left.push(format!(
+                "{}'s card names the effort {effort}, which {why}: the task runs at the default \
+                 one (with a model, name the effort too)",
+                card.name
+            ));
+        }
+        left
     }
 
     /// The handbook sections the card and the item name, to go with the spec, the names there
@@ -251,6 +280,7 @@ impl Crew {
                 format!("{} is a pilot; name one of: {}", member.name, names()),
             ));
         }
+        let (model, effort) = state.choice_for(member, model, effort)?;
         let roots: Vec<String> = [&found.worktree, &found.repository]
             .into_iter()
             .flatten()
@@ -285,8 +315,8 @@ impl Crew {
             member_name: member.name.clone(),
             worker: member.worker.clone(),
             worker_name: member.worker_name.clone(),
-            model: model.or_else(|| member.model.clone()),
-            effort: effort.or_else(|| member.effort.clone()),
+            model,
+            effort,
             tier: tier.or_else(|| member.tier.clone()),
             state: CrewTaskState::Waiting,
             rank,

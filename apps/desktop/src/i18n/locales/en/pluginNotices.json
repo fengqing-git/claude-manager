@@ -1,7 +1,0 @@
-{
-  "pluginNotices": {
-    "region": "Plugin notifications",
-    "kind": "Plugin",
-    "more": "{count, plural, other {# more}}"
-  }
-}

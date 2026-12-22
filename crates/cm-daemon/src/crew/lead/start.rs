@@ -14,6 +14,7 @@ use jiff::Timestamp;
 use tokio::time::Instant;
 
 use super::code_mode::CodeMode;
+use super::missing::Record;
 use super::pending::{Anew, Handover, Queued, Stood};
 use super::pick::{Choice, Lead, Order, Wanted, named};
 use super::plan::Plan;
@@ -43,6 +44,10 @@ pub(super) struct Started {
     pub(super) sent: Vec<Sent>,
     /// Its instructions hold the conversion's note.
     pub(super) has_note: bool,
+    /// It takes up a conversation that ran before.
+    pub(super) is_resumed: bool,
+    /// The change of leads it began with, for one more take-up should it not get going.
+    pub(super) handover: Option<Handover>,
 }
 
 pub(super) enum TakeUp {
@@ -54,6 +59,10 @@ pub(super) enum TakeUp {
 
 /// How many leads one take-up tries before it waits.
 const MAX_TRIES: usize = 8;
+/// Without it Claude Code's list of sessions (`←` on an empty prompt, `/bg`) moves the
+/// conversation on to another id and leaves the terminal at the list, with sessions of its own
+/// that take the messages meant for the lead.
+const NO_AGENT_VIEW: &str = "CLAUDE_CODE_DISABLE_AGENT_VIEW";
 
 /// Why a lead could not take the goal up.
 enum Failed {
@@ -108,6 +117,25 @@ impl Leads {
             let short = self.waits_for_memory(daemon, slot, &lead, handover).await;
             if let Some(short) = short {
                 return self.wait_for_memory(slot, handover, &lead, short).await;
+            }
+            let earlier;
+            let mut wanted = wanted;
+            match self.look_for_record(daemon, slot, &goal, &lead).await {
+                Record::AsIs => {}
+                Record::Back(session) => {
+                    earlier = LeadGoal {
+                        session: Some(session),
+                        ..goal.clone()
+                    };
+                    wanted.goal = &earlier;
+                }
+                Record::Missing => {
+                    self.change_pending(&goal.id, |pending| pending.anew = Some(Anew::Missing))
+                        .await;
+                }
+                Record::Wait(awaited) => {
+                    return self.wait_for_record(slot, handover, awaited).await;
+                }
             }
             self.update(
                 &goal.id,
@@ -252,6 +280,8 @@ impl Leads {
             _counted: counted,
             sent,
             has_note,
+            is_resumed,
+            handover: handover.cloned(),
         })
     }
 
@@ -294,7 +324,11 @@ impl Leads {
                 board: self.core.board_mode(&goal.project),
                 has_verifiers: self.core.has_verifiers(&goal.project),
             }),
-            env: code_mode.env(),
+            env: code_mode
+                .env()
+                .into_iter()
+                .chain([(NO_AGENT_VIEW.to_owned(), "1".to_owned())])
+                .collect(),
             person: PersonMessages::AtOnce,
             ready_within: self.timing().ready,
             fallback_mode: mode.fallback,
@@ -328,9 +362,14 @@ impl Leads {
             (Some(previous), _) => Some(lead_name(daemon, cards, previous).await),
             (None, left) => left.map(|left| named(left.account, left.name.clone())),
         };
-        let cause = handover
-            .and_then(|handover| handover.cause)
-            .or_else(|| plan.anew.map(Anew::cause));
+        let left_for = handover.and_then(|handover| handover.cause);
+        let anew_for = plan.anew.map(Anew::cause);
+        // On the same lead, why its conversation was left; else why its lead was.
+        let cause = if is_change {
+            left_for.or(anew_for)
+        } else {
+            anew_for.or(left_for)
+        };
         tracing::info!(goal = goal.id, instance = %lead.account, ?cause, context_lost = is_context_lost, "a goal's main conversation changed leads");
         Some(TeamLeadChange {
             from,
@@ -362,7 +401,11 @@ fn first_order(goal: &LeadGoal, handover: Option<&Handover>) -> Order {
 }
 
 /// What a card calls account `id`, else the account's own name.
-async fn lead_name(daemon: &Daemon, cards: &[CrewMember], id: InstanceId) -> TeamMemberName {
+pub(super) async fn lead_name(
+    daemon: &Daemon,
+    cards: &[CrewMember],
+    id: InstanceId,
+) -> TeamMemberName {
     let card = cards
         .iter()
         .filter_map(Lead::of)

@@ -74,6 +74,23 @@ describe('the mock’s Claude Desktop taking a conversation up', () => {
     expect(await go(mockSessionId(2), own)).toBe('opened');
   });
 
+  it('keeps what it has open from starting here, unless the person takes it over', async () => {
+    const session = mockSessionId(1);
+    await openDesktop(ids.work);
+    expect(await go(session)).toBe('opened');
+    const start = (resume: { isFork: boolean; takeOver?: boolean }) =>
+      openTab(connection, { resume: { session, ...resume } });
+    const refusal = await start({ isFork: false }).catch(toApiError);
+    expect(refusal).toMatchObject({
+      code: 'conversation_in_use',
+      params: { place: 'openInDesktop', instance: ids.work },
+    });
+    await expect(start({ isFork: true })).resolves.toBeDefined();
+    await expect(start({ isFork: false, takeOver: true })).resolves.toMatchObject({
+      chat: { session },
+    });
+  });
+
   it('ends the tab’s conversation first, once its turn is done or cut off', async () => {
     await openDesktop(ids.work);
     const { chat, host } = await openTab(connection);

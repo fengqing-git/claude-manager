@@ -3,6 +3,7 @@ import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRecord } from '@/ipc/types';
 import { chatHostOf, holdChatHost, isHostUsable, releaseChatHost } from './chatHosts';
 import { forgetHostRecord, noteRecordSaved, recordForNewHost, recordSeq } from './hostRecord';
+import { leaveHost } from './leftHosts';
 import { currentTabRecord } from './tabRecord';
 import { useTerminalStore } from './terminalStore';
 
@@ -47,8 +48,12 @@ async function latest(client: HostTarget['client'], host: ChatHost): Promise<Cha
   }
 }
 
-/** Lets the listeners move what they keep, then ends the host the tab left. */
+/**
+ * Lets the listeners move what they keep, then ends the host the tab left, once its conversation
+ * goes on: the background service takes that up from there.
+ */
 async function retire(tabId: string, previous: ChatHost, next: ChatHost, target: HostTarget) {
+  const isLeft = leaveHost(tabId, previous);
   const moves = [...replacedListeners].map((listener) =>
     Promise.resolve()
       .then(() => listener(tabId, previous, next))
@@ -62,6 +67,7 @@ async function retire(tabId: string, previous: ChatHost, next: ChatHost, target:
     }),
   ]);
   clearTimeout(timer);
+  await isLeft;
   await target.client.call('chatHost.end', { host: previous.id }).catch(() => {});
 }
 
@@ -75,7 +81,7 @@ async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | nu
       return now;
     }
     // Its programs are gone, or another version of the app started them: a new host takes the
-    // tab's record over, and the old one ends.
+    // tab's record over, and the old one ends (`retire`).
     previous = now;
   }
   const tab = currentTabRecord(tabId);

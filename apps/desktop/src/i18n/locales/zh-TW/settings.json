@@ -5,6 +5,7 @@
       "account": "會員",
       "general": "一般",
       "appearance": "外觀",
+      "notifications": "通知",
       "voice": "語音輸入",
       "commands": "終端機指令",
       "ssh": "SSH 連線",
@@ -87,6 +88,39 @@
         "fitCenter": "置中",
         "readable": "面板會依圖片的明暗自動調整，文字始終清楚。",
         "heldBack": "開啟「降低透明度」或「增加對比」時，不會顯示桌布。"
+      }
+    },
+    "notifications": {
+      "isOn": "通知小窗",
+      "isOnNote": "出現在螢幕右下角，可以直接回答",
+      "quiet": {
+        "label": "勿擾",
+        "note": "不彈出卡片，需要你的事還在 App 裡",
+        "hour": "1 小時",
+        "morning": "到明天早上 8 點",
+        "thisMorning": "到早上 8 點",
+        "until": "到 {time}",
+        "end": "結束",
+        "endLabel": "結束勿擾"
+      },
+      "kinds": {
+        "title": "提醒什麼",
+        "needsYou": "需要你",
+        "needsYouNote": "等你回答、允許或看計畫",
+        "finished": "做完了",
+        "finishedNote": "對話回覆了、目標做完了",
+        "failed": "出錯了",
+        "failedNote": "對話失敗、要重新登入、成員不能工作",
+        "computer": "額度和電腦",
+        "computerNote": "額度用完和恢復、檔案開太多",
+        "plugins": "插件",
+        "pluginsNote": "插件發來的通知"
+      },
+      "cards": {
+        "title": "卡片",
+        "showsContent": "在通知裡顯示內容",
+        "showsContentNote": "關閉後只寫是哪個帳號，也不能在卡片上回答",
+        "sound": "提示音"
       }
     },
     "voice": {

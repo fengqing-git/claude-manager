@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ProxyReport } from '@/ipc/proxyChecks';
 import { sampleInstance } from '@/test/fixtures';
-import { environmentForProxy, matchingLocationOverride } from './proxyRegion';
-import { timezoneForRegion } from './regionDefaults';
+import {
+  awaitsTimezone,
+  environmentForNewAccount,
+  environmentForProxy,
+  followsProxy,
+  matchingLocationOverride,
+} from './proxyRegion';
+import { timezoneForRegion, usualTimezone } from './regionDefaults';
 
 const report: ProxyReport = {
   state: 'healthy',
-  exitIp: '216.36.124.138',
+  exitIp: '198.51.100.138',
   country: 'US',
   latencyMs: 1,
   checkedAt: null,
@@ -34,6 +40,69 @@ describe('proxy region selection', () => {
     expect(environmentForProxy(view, { ...report, location: null }).timezone).toBe(
       'America/Chicago',
     );
+  });
+
+  it('replaces a time zone from elsewhere once the exit’s country is known', () => {
+    // An account that started on UTC, or on this computer's own zone in an older version.
+    expect(timezoneForRegion('US', 'UTC')).toBe('America/New_York');
+    expect(timezoneForRegion('US', 'Asia/Taipei')).toBe('America/New_York');
+    expect(timezoneForRegion('JP', 'Asia/Taipei')).toBe('Asia/Tokyo');
+    // One of the country's own stays, however it is spelled.
+    expect(timezoneForRegion('US', 'America/Indiana/Indianapolis')).toBe(
+      'America/Indiana/Indianapolis',
+    );
+    expect(timezoneForRegion(null, 'Asia/Taipei')).toBe('Asia/Taipei');
+  });
+
+  it('starts a new account where its proxy comes out, never on this computer’s time zone', () => {
+    expect(environmentForNewAccount(report)).toEqual({
+      timezone: 'America/Los_Angeles',
+      locale: 'en_US.UTF-8',
+      gap: null,
+      country: 'US',
+    });
+    const countryOnly = { ...report, location: null };
+    expect(environmentForNewAccount(countryOnly)).toMatchObject({
+      timezone: 'America/New_York',
+      gap: 'zone',
+    });
+    expect(environmentForNewAccount({ ...countryOnly, country: 'JP' })).toMatchObject({
+      timezone: 'Asia/Tokyo',
+      locale: 'ja_JP.UTF-8',
+      gap: null,
+    });
+    // Nothing stands in for a place nobody knows: the account asks as it first starts.
+    for (const unknown of [undefined, { ...countryOnly, country: null }]) {
+      expect(environmentForNewAccount(unknown)).toEqual({
+        timezone: null,
+        locale: null,
+        gap: 'country',
+        country: null,
+      });
+    }
+  });
+
+  it('follows for an account that never said, and waits until its proxy has told', () => {
+    const { instance } = sampleInstance('work');
+    const undecided = { ...instance, followProxyRegion: undefined, isTimezoneSettled: false };
+    expect(followsProxy(undecided)).toBe(true);
+    expect(awaitsTimezone(undecided)).toBe(true);
+    expect(awaitsTimezone({ ...undecided, isTimezoneSettled: true })).toBe(false);
+    const chosen = { ...instance, followProxyRegion: false, isTimezoneSettled: true };
+    expect(followsProxy(chosen)).toBe(false);
+    expect(awaitsTimezone(chosen)).toBe(false);
+  });
+
+  it('knows the time zone of countries by names Linux has', () => {
+    expect(usualTimezone('it')).toEqual({ timezone: 'Europe/Rome', isGuess: false });
+    expect(usualTimezone('IN')).toEqual({ timezone: 'Asia/Kolkata', isGuess: false });
+    expect(usualTimezone('AU')).toEqual({ timezone: 'Australia/Sydney', isGuess: true });
+    expect(usualTimezone('XX')).toBeNull();
+    // The web view still spells these the old way; Debian no longer has those files.
+    const dropped = /Calcutta|Saigon|Rangoon|Katmandu|Asmera|Faeroe|Kiev$|Godthab/;
+    for (const region of ['IN', 'VN', 'MM', 'NP', 'ER', 'FO', 'UA', 'GL']) {
+      expect(usualTimezone(region)?.timezone).not.toMatch(dropped);
+    }
   });
 
   it('honors a city correction only for the confirmed matching public exit IP', () => {

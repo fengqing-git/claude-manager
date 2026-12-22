@@ -1,0 +1,179 @@
+/* Where a card stands: always from the pile's foot up, so nothing at the corner ever jumps. */
+.place {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--notice-width);
+  transform: translateY(calc(-1 * var(--y)));
+}
+
+.place[data-leaving] {
+  pointer-events: none;
+}
+
+.card {
+  --notice-badge-ring: light-dark(#ffffff, #2b2b2f);
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sheet);
+  color: var(--color-text);
+  /* A breath of the account's own color where its picture stands, over the glass. */
+  background:
+    radial-gradient(
+      170px 92px at 28px 10px,
+      light-dark(
+        color-mix(in srgb, var(--notice-hue) 15%, transparent),
+        color-mix(in srgb, var(--notice-hue) 24%, transparent)
+      ),
+      transparent
+    ),
+    var(--notice-glass);
+  box-shadow: var(--notice-ring), var(--floating-edge), var(--notice-shadow);
+}
+
+/* In from the corner it belongs to; not before the window is there to be seen. */
+.card[data-fresh] {
+  animation: arrive var(--duration-long) var(--ease-out) backwards;
+}
+
+/* One of those that didn't fit comes out from under the pill. */
+.card[data-fresh="pile"] {
+  animation: unpile var(--duration-panel) var(--ease-out)
+    calc(var(--index) * 16ms * var(--motion-scale)) backwards;
+}
+
+:global(:root:not([data-shown])) .card[data-fresh] {
+  animation-play-state: paused;
+}
+
+.place[data-leaving] .card {
+  animation: leave var(--duration-short) var(--ease-in) forwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translate(calc(28px * var(--motion-scale)), calc(10px * var(--motion-scale)))
+      scale(calc(1 - 0.03 * var(--motion-scale)));
+  }
+}
+
+@keyframes unpile {
+  from {
+    opacity: 0;
+    transform: translateY(calc(10px * var(--motion-scale)));
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translateX(calc(18px * var(--motion-scale)))
+      scale(calc(1 - 0.02 * var(--motion-scale)));
+  }
+}
+
+/* Less motion: nothing travels, so what is left of leaving is a short fade. */
+@media (prefers-reduced-motion: reduce) {
+  .place[data-leaving] .card {
+    animation-duration: var(--duration-fade);
+  }
+}
+
+.inner {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rest {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  padding: 6px 14px 0;
+}
+
+/* The row to answer in with all the space around it, so that its height is all it takes. */
+.answer {
+  display: flow-root;
+  padding-bottom: 14px;
+}
+
+.rest[data-folding] {
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-in);
+}
+
+.scroller {
+  min-height: 0;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+/* No room for all of it: who asks and the answer stay, what is between them scrolls. It is as
+   high as the card will be, also while that is still on its way there. */
+.inner[data-tight] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.inner[data-tight] .rest {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.inner[data-tight] .scroller {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -14px;
+  padding-inline: 14px;
+  padding-bottom: 14px;
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-control-hover) transparent;
+}
+
+/* The answers come last, about when they start to take a press. */
+.card[data-open] .rest > * + * {
+  animation: answers-in 240ms var(--ease-out) calc(200ms * var(--motion-scale)) backwards;
+}
+
+@keyframes answers-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.told {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--notice-row);
+  padding: 0 16px 0 14px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  animation: var(--motion-fade-in);
+}
+
+.toldWhere {
+  flex: none;
+  font-weight: var(--weight-semibold);
+}
+
+.toldPage {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    background: var(--notice-glass);
+  }
+}

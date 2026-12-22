@@ -276,7 +276,10 @@ impl Shared {
             return;
         }
         // What the shell alone follows stays out of the pages.
-        if !matches!(event, Event::PluginWindowsChanged(_)) {
+        if !matches!(
+            event,
+            Event::PluginWindowsChanged(_) | Event::DeskNoticesChanged(_)
+        ) {
             self.deliver(event);
         }
         self.notify(LinkEvent::Daemon(event));

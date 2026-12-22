@@ -21,9 +21,11 @@ import {
   defaultName,
   draftOf,
   EMPTY_DRAFT,
+  takenBy,
   toAgentUpdate,
   toNewAgent,
 } from './agentForm';
+import { CliModelFields } from './CliModelFields';
 import { CodexHomeField } from './CodexHomeField';
 import { ModelEffortFields } from './ModelEffortFields';
 
@@ -106,6 +108,10 @@ export function AgentSheet({ agent, ...props }: ModalProps & { agent?: HostAgent
   const add = useAgentMutation('team.addAgent', { onSuccess: close, onError: refuse });
   const update = useAgentMutation('team.updateAgent', { onSuccess: close, onError: refuse });
   const problems = isChecked ? agentProblems(draft) : {};
+  const cli =
+    draft.kind === 'cli'
+      ? (catalog?.find((entry) => entry.id === draft.cli) ?? agent?.cli)
+      : undefined;
   const set = (patch: Partial<AgentDraft>) => {
     setRefusal(null);
     setDraft((current) => ({ ...current, ...patch }));
@@ -113,9 +119,10 @@ export function AgentSheet({ agent, ...props }: ModalProps & { agent?: HostAgent
   const save = () => {
     setIsChecked(true);
     setRefusal(null);
-    if (Object.keys(agentProblems(draft)).length > 0) return;
-    if (agent) update.mutate(toAgentUpdate(agent, draft));
-    else add.mutate(toNewAgent(draft));
+    const taken = takenBy(cli, draft);
+    if (Object.keys(agentProblems(taken)).length > 0) return;
+    if (agent) update.mutate(toAgentUpdate(agent, taken));
+    else add.mutate(toNewAgent(taken));
   };
   const error = (field: keyof AgentDraft) => {
     const problem = problems[field];
@@ -169,7 +176,10 @@ export function AgentSheet({ agent, ...props }: ModalProps & { agent?: HostAgent
             {!agent && (
               <Select<string>
                 label={t('crewLineup.agent.kind')}
-                description={draft.kind === 'cli' ? t('crewLineup.agent.cliHint') : undefined}
+                description={
+                  cli &&
+                  t(cli.takesModel ? 'crewLineup.agent.cliHintModel' : 'crewLineup.agent.cliHint')
+                }
                 value={choiceOf(draft)}
                 onChange={choose}
               >
@@ -216,14 +226,25 @@ export function AgentSheet({ agent, ...props }: ModalProps & { agent?: HostAgent
                 errorMessage={error('args')}
               />
             )}
-            <ModelEffortFields
-              kind={draft.kind}
-              program={draft.program}
-              codexHome={draft.codexHome}
-              model={draft.model}
-              effort={draft.effort}
-              onChange={set}
-            />
+            {cli ? (
+              <CliModelFields
+                cli={cli}
+                program={draft.program}
+                model={draft.model}
+                effort={draft.effort}
+                errorMessage={error('model')}
+                onChange={set}
+              />
+            ) : (
+              <ModelEffortFields
+                kind={draft.kind}
+                program={draft.program}
+                codexHome={draft.codexHome}
+                model={draft.model}
+                effort={draft.effort}
+                onChange={set}
+              />
+            )}
             {draft.kind === 'codex' && (
               <CodexHomeField
                 value={draft.codexHome}

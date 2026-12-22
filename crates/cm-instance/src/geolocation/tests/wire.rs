@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -16,26 +17,36 @@ pub(super) struct Request {
     pub at: Instant,
 }
 
+/// What a host sends back; `None` never answers.
+type Reply = Option<Vec<u8>>;
+
 pub(super) struct Fixture {
     address: SocketAddr,
     requests: Arc<Mutex<Vec<Request>>>,
+    /// Hosts that do not answer like all others.
+    replies: Arc<Mutex<HashMap<String, Reply>>>,
     ready: Arc<Notify>,
     accepting: AbortHandle,
 }
 
 impl Fixture {
     pub async fn start(status: &str, headers: &[(&str, &str)], body: Vec<u8>) -> Self {
-        let mut response = format!(
-            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n",
-            body.len()
-        );
-        for (key, value) in headers {
-            response.push_str(&format!("{key}: {value}\r\n"));
-        }
-        response.push_str("\r\n");
-        let mut bytes = response.into_bytes();
-        bytes.extend(body);
-        Self::launch(Some(bytes)).await
+        Self::launch(Some(http(status, headers, &body))).await
+    }
+
+    /// Answers requests to `host` like this from now on.
+    pub fn reply(&self, host: &str, status: &str, headers: &[(&str, &str)], body: &str) {
+        let reply = http(status, headers, body.as_bytes());
+        self.set(host, Some(reply));
+    }
+
+    /// Takes requests to `host` from now on without ever answering.
+    pub fn stall(&self, host: &str) {
+        self.set(host, None);
+    }
+
+    fn set(&self, host: &str, reply: Reply) {
+        self.replies.lock().unwrap().insert(host.to_owned(), reply);
     }
 
     pub async fn oversized(declared: bool) -> Self {
@@ -53,22 +64,25 @@ impl Fixture {
         Self::launch(None).await
     }
 
-    async fn launch(response: Option<Vec<u8>>) -> Self {
+    async fn launch(response: Reply) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));
+        let replies = Arc::<Mutex<HashMap<String, Reply>>>::default();
         let ready = Arc::new(Notify::new());
         let task = {
             let requests = Arc::clone(&requests);
+            let replies = Arc::clone(&replies);
             let ready = Arc::clone(&ready);
             tokio::spawn(async move {
                 let mut children = tokio::task::JoinSet::new();
                 while let Ok((stream, _)) = listener.accept().await {
                     let requests = Arc::clone(&requests);
+                    let replies = Arc::clone(&replies);
                     let ready = Arc::clone(&ready);
                     let response = response.clone();
                     children.spawn(async move {
-                        let _ = serve(stream, requests, ready, response).await;
+                        let _ = serve(stream, requests, replies, ready, response).await;
                     });
                 }
             })
@@ -76,6 +90,7 @@ impl Fixture {
         Self {
             address,
             requests,
+            replies,
             ready,
             accepting: task.abort_handle(),
         }
@@ -93,6 +108,12 @@ impl Fixture {
         self.requests.lock().unwrap().clone()
     }
 
+    /// Who was asked, in turn.
+    pub fn hosts(&self) -> Vec<String> {
+        let requests = self.requests();
+        requests.into_iter().map(|request| request.host).collect()
+    }
+
     pub async fn wait_for_request(&self) {
         tokio::time::timeout(std::time::Duration::from_secs(3), self.ready.notified())
             .await
@@ -106,11 +127,26 @@ impl Drop for Fixture {
     }
 }
 
+fn http(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
+    let mut response = format!(
+        "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (key, value) in headers {
+        response.push_str(&format!("{key}: {value}\r\n"));
+    }
+    response.push_str("\r\n");
+    let mut bytes = response.into_bytes();
+    bytes.extend(body);
+    bytes
+}
+
 async fn serve(
     mut stream: TcpStream,
     requests: Arc<Mutex<Vec<Request>>>,
+    replies: Arc<Mutex<HashMap<String, Reply>>>,
     ready: Arc<Notify>,
-    response: Option<Vec<u8>>,
+    response: Reply,
 ) -> std::io::Result<()> {
     let mut greeting = [0; 2];
     stream.read_exact(&mut greeting).await?;
@@ -146,17 +182,13 @@ async fn serve(
         at: Instant::now(),
     });
     ready.notify_one();
-    let response = if host == "trace.cm-test.invalid" {
-        let body = "ip=203.0.113.7\nloc=US\n";
-        Some(
-            format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            )
-            .into_bytes(),
-        )
-    } else {
-        response
+    let own = replies.lock().unwrap().get(&host).cloned();
+    let response = match own {
+        Some(reply) => reply,
+        None if host == "trace.cm-test.invalid" => {
+            Some(http("200 OK", &[], b"ip=203.0.113.7\nloc=US\n"))
+        }
+        None => response,
     };
     match response {
         Some(response) => stream.write_all(&response).await?,

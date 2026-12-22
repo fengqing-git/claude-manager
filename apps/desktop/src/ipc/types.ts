@@ -362,6 +362,7 @@ export type {
   FolderTaskShare,
   FolderView,
   ForkCrewTask,
+  FrontChange,
   GiveCrewFolder,
   GuardItem,
   GuardItemKind,
@@ -399,6 +400,7 @@ export type {
   LinkConversation,
   LinkState,
   LinuxUsage,
+  LoginBrowser,
   LoginFinished,
   LoginOutcome,
   LoginRequest,
@@ -741,6 +743,34 @@ export type {
   UpdatePairedPhone,
 } from '@/gen/proto';
 
+// ── The notice window ─────────────────────────────────────────────────────
+
+export type {
+  DeskNotice,
+  DeskNoticeAccount,
+  DeskNoticeAnswer,
+  DeskNoticeBody,
+  DeskNoticeBrief,
+  DeskNoticeEnd,
+  DeskNoticeGroup,
+  DeskNoticeLeft,
+  DeskNoticeMember,
+  DeskNoticeMemberCard,
+  DeskNoticeOpenFor,
+  DeskNoticeOption,
+  DeskNoticePlace,
+  DeskNoticePlugin,
+  DeskNoticeQuestion,
+  DeskNoticeReminder,
+  DeskNoticeSource,
+  DeskNotices,
+  DeskQuiet,
+  DismissDeskNotices,
+  NoticePreferences,
+  SetDeskQuiet,
+  SetDeskSight,
+} from '@/gen/proto';
+
 // ── Voice input ───────────────────────────────────────────────────────────
 
 export type {
@@ -1016,10 +1046,16 @@ export const ERROR_CODES = allOf<Proto.ErrorCode>()([
   'proxy_managed',
   'proxy_link_invalid',
   'proxy_core_failed',
+  'proxy_front_unreachable',
+  'proxy_exit_unreachable',
+  'proxy_exit_no_internet',
+  'proxy_front_invalid',
+  'proxy_location_unknown',
   'virtualization_unavailable',
   'vm_start_failed',
   'vm_crashed',
   'guest_unreachable',
+  'timezone_not_set',
   'not_enough_disk',
   'instance_not_running',
   'claude_not_installed',
@@ -1169,6 +1205,7 @@ export type UpdateInstance = { id: Proto.InstanceId; patch: InstancePatch };
 export type DeleteInstance = WithDefaults<Proto.DeleteInstance, 'id' | 'confirm'>;
 export type StartInstance = WithDefaults<Proto.StartInstance, 'instance'>;
 export type OpenBrowser = WithDefaults<Proto.OpenBrowser, 'instance'>;
+export type OpenBrowserFile = Proto.OpenBrowserFile;
 export type StopInstance = WithDefaults<Proto.StopInstance, 'instance'>;
 export type StopAll = Patch<Proto.StopAll>;
 export type ShutdownParams = Patch<Proto.ShutdownParams>;

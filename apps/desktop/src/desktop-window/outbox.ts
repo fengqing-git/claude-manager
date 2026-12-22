@@ -1,26 +1,31 @@
-import { type InputMessage, LIMITS, type WindowCommand } from './protocol';
+import { type InputMessage, LIMITS, type PointerMotion, type WindowCommand } from './protocol';
+import { extend, thin } from './trail';
 
 export interface InputHost {
   input(events: InputMessage[]): Promise<void>;
-  paste(): Promise<void>;
+  /** `isPlain`: without formatting, whoever copied it. */
+  paste(isPlain: boolean): Promise<void>;
   windowCommand(command: WindowCommand): Promise<void>;
 }
 
 type Item =
   | { kind: 'input'; event: InputMessage }
-  | { kind: 'paste' }
+  | { kind: 'paste'; isPlain: boolean }
   | { kind: 'command'; command: WindowCommand };
 
 /**
  * Sends input to the shell in order, one command at a time. What arrives within one task goes
- * as one `desktop_input`; while a call is out, pointer motion and preedit keep only their
- * latest state and scrolling adds up, so a slow shell gets fewer, not later, events.
+ * as one `desktop_input`; while a call is out, pointer motion gathers into one trail, preedit
+ * keeps only its latest state and scrolling adds up, so a slow shell gets fewer, not later,
+ * events.
  */
 export class Outbox {
   private readonly queue: Item[] = [];
   private isScheduled = false;
   private isSending = false;
   private hasWarned = false;
+  /** The time of the last point Linux was given. */
+  private lastPoint = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly host: InputHost) {}
 
@@ -31,8 +36,8 @@ export class Outbox {
     this.schedule();
   }
 
-  paste(): void {
-    this.queue.push({ kind: 'paste' });
+  paste(isPlain: boolean): void {
+    this.queue.push({ kind: 'paste', isPlain });
     this.schedule();
   }
 
@@ -58,19 +63,28 @@ export class Outbox {
         if (item.kind === 'input') {
           const events: InputMessage[] = [];
           while (this.queue[0]?.kind === 'input' && events.length < LIMITS.inputEvents) {
-            events.push((this.queue.shift() as { event: InputMessage }).event);
+            const { event } = this.queue.shift() as { event: InputMessage };
+            if (event.type === 'pointer_motion') this.thinTrail(event);
+            events.push(event);
           }
           await this.send(() => this.host.input(events));
         } else {
           this.queue.shift();
           await this.send(() =>
-            item.kind === 'paste' ? this.host.paste() : this.host.windowCommand(item.command),
+            item.kind === 'paste'
+              ? this.host.paste(item.isPlain)
+              : this.host.windowCommand(item.command),
           );
         }
       }
     } finally {
       this.isSending = false;
     }
+  }
+
+  private thinTrail(motion: PointerMotion): void {
+    if (motion.trail) motion.trail = thin(motion.trail, this.lastPoint, motion.time);
+    this.lastPoint = motion.time;
   }
 
   private async send(call: () => Promise<void>): Promise<void> {
@@ -84,11 +98,13 @@ export class Outbox {
   }
 }
 
-/** Folds `next` into `last` when only the latest state matters; true when it did. */
+/** Folds `next` into `last` when one message can say both; true when it did. */
 function merge(last: InputMessage, next: InputMessage): boolean {
   if (last.type === 'pointer_motion' && next.type === 'pointer_motion' && last.id === next.id) {
+    last.trail = extend(last.trail ?? [], { x: last.x, y: last.y, time: last.time });
     last.x = next.x;
     last.y = next.y;
+    last.time = next.time;
     return true;
   }
   if (

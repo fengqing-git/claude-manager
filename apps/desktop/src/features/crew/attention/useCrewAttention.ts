@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
 import { useErrorToast } from '@/features/errors/useErrorToast';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { useCrewProjects } from '@/ipc/crewQueries';
 import { useDaemon, useDaemonEvents, useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
@@ -22,14 +23,16 @@ import { NeedsWatch, WorkersWatch } from './needsYou';
 import { useNeedsYouCount } from './useNeedsYouCount';
 
 /**
- * Lets the person look away: a task that needs them says so once, as does a member that cannot
- * work at all and a goal whose board ran out of its hour's turns; nothing else does. The Dock counts what waits on them. Mounted once, in the main
- * window.
+ * Lets the person look away: the Dock counts what waits on them, and a goal whose board ran out of
+ * its hour's turns says so once. A task that needs them and a member that cannot work at all are
+ * the notice window's to say, which tells of this computer only: a linked window says those of
+ * the computer it shows. Mounted once, in the main window.
  */
 export function useCrewAttention(): void {
   const { t } = useTranslation();
   useBoardBrake();
   const host = useHost();
+  const isLinked = useLinkedWindow() !== null;
   const daemon = useDaemon();
   const showError = useErrorToast();
   const navigate = useNavigate();
@@ -50,14 +53,12 @@ export function useCrewAttention(): void {
         title: nestQuotes(task.title, wrapper),
       }),
     );
-    // Without a Dock icon to bounce, the shell makes this a system notification.
-    if (!document.hasFocus())
-      void host.requestAttention({ task: task.id, headline }).catch(() => {});
     // On the page it shows at the top of the list already: it is only said.
     if (isProjectInSight(task.project)) {
       announce(headline);
       return;
     }
+    if (!isLinked) return;
     showToast({
       title: headline,
       tone: 'warn',
@@ -100,7 +101,7 @@ export function useCrewAttention(): void {
   });
 
   useEffect(() => {
-    if (!workers) return;
+    if (!workers || !isLinked) return;
     const members = new Set(
       (projects ?? []).flatMap((project) =>
         project.members.map((member) => workerKey(member.worker)),
@@ -108,13 +109,8 @@ export function useCrewAttention(): void {
     );
     for (const worker of watch.current?.changed(workers) ?? []) {
       if (!members.has(workerKey(worker.worker))) continue;
-      const headline = problemWords(t, worker.problem, worker.name);
-      if (!document.hasFocus()) {
-        const id = workerKey(worker.worker).replace(':', '-');
-        void host.requestAttention({ task: id, headline }).catch(() => {});
-      }
       showToast({
-        title: headline,
+        title: problemWords(t, worker.problem, worker.name),
         description: worker.detail,
         tone: 'warn',
         action: {
@@ -123,7 +119,7 @@ export function useCrewAttention(): void {
         },
       });
     }
-  }, [workers, projects, host, navigate, t]);
+  }, [workers, projects, isLinked, navigate, t]);
 
   const count = useNeedsYouCount();
   const shown = useRef<number | null>(null);

@@ -15,9 +15,20 @@
     "diskGrowOnly": "作成後は拡大のみ可能",
     "timezone": "時間帯",
     "timezonePlaceholder": "時間帯を検索",
+    "timezoneMissing": "時間帯を選択してください。",
     "locale": "地域と言語",
     "followProxy": "時間帯と言語をプロキシに合わせる",
-    "followProxyPending": "プロキシの接続をテストしたあとに適用されます",
+    "followProxyPending": "初回の起動時にプロキシへの接続を待ち、その時間帯と言語を使います",
+    "exit": {
+      "testing": "プロキシの出口の場所を調べています…",
+      "waiting": "プロキシの出口の場所を調べています。わかりしだい作成します…",
+      "found": "出口は{country}、時間帯は {timezone} です",
+      "missing": {
+        "country": "場所がまだわかりません。初回の起動時にプロキシへの接続を待ち、その時間帯を使います",
+        "zone": "出口の国（{country}）だけわかりました。時間帯はひとまず {timezone} にし、都市がわかりしだい自動で変更します",
+        "proxy": "このプロキシに今は接続できません。初回の起動時に接続を待ち、その時間帯を使います"
+      }
+    },
     "claudeVersion": {
       "label": "Claude Code のバージョン",
       "latest": "最新版（自動更新）",
@@ -74,6 +85,16 @@
     "health": "接続",
     "testConnection": "接続をテスト",
     "followProxyCurrent": "現在：{timezone} · {locale}",
+    "followProxyAwaited": "時間帯は、プロキシに接続してから出口の場所に合わせて決まります",
+    "followProxyWhileOpen": "開いている Chrome では、時間帯はすぐに変わり、言語は Chrome を開き直すと変わります",
+    "timezoneFollowed": {
+      "title": "{name} の時間帯が{city}に変わりました",
+      "description": "すでに開いている Claude は、開き直すと新しい時間帯になります。"
+    },
+    "languageFollowed": {
+      "title": "{name} の言語が{locale}に変わりました",
+      "description": "プロキシの出口が変わりました。時間帯は変更済みです。言語は {name} の Chrome を開き直すと変わります。"
+    },
     "lan": {
       "title": "ローカルネットワーク",
       "switch": "サンドボックスから LAN への接続を許可",
@@ -126,8 +147,10 @@
     "environment": "時間帯と言語",
     "folderMode": "「{folder}」へのアクセス",
     "environmentEditor": {
-      "scope": "タイムゾーンと言語は、サンドボックス（中の Google Chrome を含む）に適用されます。",
+      "scope": "時間帯と言語は、サンドボックス（中の Google Chrome を含む）に適用されます。時間帯はすぐに、言語は Chrome を開き直すと変わります。",
       "applied": "適用しました",
+      "awaitsProxy": "プロキシの接続後に決まります",
+      "timezoneFirst": "時間帯も選ぶと適用できます",
       "stopsFollowing": "適用すると「プロキシに合わせる」は解除されます"
     },
     "windows": {
@@ -282,6 +305,8 @@
     "includesList": "サンドボックスとその中のデータ（Google Chrome のサインイン情報と Cookie を含む）、プロキシ設定",
     "excludes": "含まれないもの",
     "excludesList": "/resume の履歴、以前のプロジェクトとの関連付けと外部の共有フォルダ",
+    "frontPasswords": "先に経由するプロキシ{proxies}のパスワードも含まれます。",
+    "frontName": "「{name}」",
     "browserNote": "Google Chrome のデータはサンドボックス内にあり、コピーに保持されます。一部の Web サイトでは、サインインの確認を求められる場合があります。",
     "sourcePreserved": "コピーを作成します。書き出し後も、元のアカウントとサンドボックスは引き続き使用できます。",
     "importBrowserNote": "Google Chrome のデータはサンドボックス内にあり、コピーと一緒に移ります。",

@@ -57,6 +57,17 @@ describe('proxy tests', () => {
       Promise.reject(new DaemonError({ code: 'proxy_auth_failed', message: 'no' })),
     );
     expect(auth.state).toBe('authFailed');
+    for (const code of [
+      'proxy_front_unreachable',
+      'proxy_exit_unreachable',
+      'proxy_exit_no_internet',
+    ] as const) {
+      const report = await runCheck(() =>
+        Promise.reject(new DaemonError({ code, message: 'no answer' })),
+      );
+      expect(report.state, code).toBe('down');
+      expect(report.error?.code).toBe(code);
+    }
     await expect(
       runCheck(() => Promise.reject(new DaemonError({ code: 'disconnected', message: 'gone' }))),
     ).rejects.toBeInstanceOf(DaemonError);

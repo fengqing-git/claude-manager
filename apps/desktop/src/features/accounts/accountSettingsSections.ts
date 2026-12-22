@@ -12,3 +12,6 @@ export const ACCOUNT_SETTINGS_SECTIONS = [
 ] as const;
 
 export type AccountSettingsSection = (typeof ACCOUNT_SETTINGS_SECTIONS)[number];
+
+/** A field the sheet can open at, for whoever came for just that one. */
+export type AccountSettingsField = 'timezone';

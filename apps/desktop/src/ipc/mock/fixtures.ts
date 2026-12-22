@@ -18,6 +18,7 @@ import type {
   SessionInfo,
 } from '../types';
 import { MOCK_LATEST_CLAUDE_VERSION } from './claudeVersion';
+import { defaultNotices } from './noticeSettings';
 import { SAMPLE_PICTURES } from './samplePictures';
 import { defaultVoice } from './voiceSettings';
 import type { MockWallpaper } from './wallpaper';
@@ -155,6 +156,11 @@ export interface MockInstance {
   proxyHidden?: boolean;
   /** Its seat is on the company's monitoring list, so the company may replace its proxy. */
   managed?: boolean;
+  /**
+   * The time zone an account from an older version had before it went by its proxy, for whoever
+   * says later that it was chosen.
+   */
+  timezoneBefore?: string | null;
 }
 
 export interface MockProxy {
@@ -163,7 +169,13 @@ export interface MockProxy {
   /** The share link or Xray JSON a proxy of another protocol was saved from. */
   link?: string | null;
   /** What a check reports for this proxy. */
-  behavior: { exitIp: string; country: string; latencyMs: number; reachable: boolean };
+  behavior: {
+    exitIp: string;
+    /** Null when nothing can tell where it comes out. */
+    country: string | null;
+    latencyMs: number;
+    reachable: boolean;
+  };
 }
 
 /** What the mock's terminal commands look like on disk and to the login shell. */
@@ -236,6 +248,7 @@ function proxy(
       hasCredentials: true,
       protocol: 'socks5',
       detail: null,
+      frontId: null,
       createdAt: iso(-40 * 24 * 60 * MINUTE, now),
       updatedAt: iso(-12 * 24 * 60 * MINUTE, now),
     },
@@ -274,6 +287,20 @@ function samplePictures(): Map<string, InstanceAvatar> {
   ]);
 }
 
+type SampleRegion = Pick<Instance, 'followProxyRegion' | 'isTimezoneSettled'>;
+
+/** As Work and Personal have their time zone and language. */
+const CHOSEN_BY_HAND: SampleRegion = { followProxyRegion: false, isTimezoneSettled: true };
+
+/**
+ * Client A follows its proxy and starts by waiting for it; Research is from an older version
+ * that never said.
+ */
+const SAMPLE_REGIONS: Record<string, SampleRegion> = {
+  [ids.clientA]: { followProxyRegion: true, isTimezoneSettled: false },
+  [ids.research]: { isTimezoneSettled: false },
+};
+
 function instance(
   id: string,
   slot: number,
@@ -292,6 +319,7 @@ function instance(
     color,
     proxyId,
     environment: { timezone, locale },
+    ...(SAMPLE_REGIONS[id] ?? CHOSEN_BY_HAND),
     resources,
     hardware: mockHardware(),
     proxyLocationOverride: null,
@@ -553,6 +581,7 @@ export function createInitialState(now = Date.now()): MockState {
     phoneRemote: false,
     wallpaper: { version: null, dim: 30, blur: 20, fit: 'fill' },
     voice: defaultVoice(),
+    notices: defaultNotices(),
     crossAccountConsents: [],
     shortcuts: {
       dir: `${HOME}/.local/bin`,

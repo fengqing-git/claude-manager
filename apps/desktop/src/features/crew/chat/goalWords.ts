@@ -67,11 +67,11 @@ export function goalWaitDetail(
   return t(`crew.goalWait.why.${waiting.why}`, { name });
 }
 
-/** The lead goes on in a new conversation on purpose. */
+/** The same lead goes on, in a new conversation. */
 export function isAnewCause(
   cause: TeamHandoverCause | undefined,
-): cause is 'record_too_large' | 'started_anew' {
-  return cause === 'record_too_large' || cause === 'started_anew';
+): cause is 'record_too_large' | 'started_anew' | 'record_missing' {
+  return cause === 'record_too_large' || cause === 'started_anew' || cause === 'record_missing';
 }
 
 /** What an answer of the goal's lead waits for just now, while it starts or runs. */

@@ -228,7 +228,8 @@ fn pins_the_hello_and_every_capability() {
             "terminal",
             "desktopControls",
             "skipQuestions",
-            "retry"
+            "retry",
+            "takeOver"
         ]
     );
 }

@@ -98,21 +98,19 @@ impl HiddenProxy {
         })
     }
 
-    /// An Xray node, at the server it names itself.
+    /// An Xray node, at the server it names itself. A SOCKS5 server is one only behind a front
+    /// node. Refused when it is too large to be read back: a copy of a proxy that goes through
+    /// others holds them all.
     pub(crate) fn with_core(core: CoreSpec) -> Result<Self, ApiError> {
+        let fits = core.fits_storage();
         let summary = core.summary();
-        if summary.protocol.is_native() {
-            return Err(ApiError::invalid_request(
-                "the hidden proxy's protocol does not match its settings",
-            ));
-        }
         let proxy = Self {
             host: summary.host.clone(),
             port: summary.port,
             credentials: None,
             core: Some(core),
         };
-        if proxy.encode().len() > MAX_STORED {
+        if !fits || proxy.encode().len() > MAX_STORED {
             return Err(ApiError::invalid_request(
                 "the hidden proxy's settings are too large",
             ));
@@ -154,11 +152,9 @@ impl HiddenProxy {
     /// What the proxy connects through. `label` names it in errors and must be neutral.
     pub(crate) fn upstream(&self, label: &str) -> Upstream {
         match &self.core {
-            Some(spec) => Upstream::Core(CoreUpstream {
-                key: crate::proxy_upstream::key_of(spec),
-                spec: spec.clone(),
-                label: label.to_owned(),
-            }),
+            Some(spec) => {
+                Upstream::Core(CoreUpstream::alone(spec.clone(), label.to_owned(), label))
+            }
             None => Upstream::Socks(crate::proxy_check::draft_config(
                 &self.host,
                 self.port,
@@ -244,6 +240,7 @@ pub(crate) fn row(id: ProxyId, has_credentials: bool, now: Timestamp) -> Proxy {
         has_credentials,
         protocol: cm_model::ProxyProtocol::Socks5,
         detail: None,
+        front_id: None,
         created_at: now,
         updated_at: now,
     }
@@ -324,18 +321,19 @@ mod tests {
     #[test]
     fn exit_tokens_follow_the_address_without_showing_it() {
         let config = |password: &str| cm_instance::ProxyConfig {
-            host: "192.220.25.252".into(),
-            port: 57756,
+            host: "198.51.100.7".into(),
+            port: 1080,
             auth: Some(cm_instance::ProxyAuth {
                 username: "user".into(),
                 password: Zeroizing::new(password.into()),
             }),
         };
-        let ip: std::net::IpAddr = "192.220.25.252".parse().unwrap();
-        let other: std::net::IpAddr = "192.220.25.253".parse().unwrap();
+        let ip: std::net::IpAddr = "198.51.100.7".parse().unwrap();
+        let other: std::net::IpAddr = "198.51.100.8".parse().unwrap();
         let token = exit_token(&config("secret"), ip);
         assert!(token.starts_with("managed-") && token.len() == "managed-".len() + 16);
-        assert!(!token.contains("192") && !token.contains("252"));
+        let digest = &token["managed-".len()..];
+        assert!(digest.chars().all(|digit| digit.is_ascii_hexdigit()));
         assert_eq!(token, exit_token(&config("secret"), ip));
         assert_ne!(token, exit_token(&config("secret"), other));
         assert_ne!(token, exit_token(&config("another"), ip));

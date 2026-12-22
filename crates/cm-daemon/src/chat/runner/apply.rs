@@ -202,6 +202,7 @@ impl Runner {
             stuck: self.lead_start.as_ref().and_then(|start| start.stuck),
             last_words: self.last_words.clone(),
             is_compacting: self.conversation.is_compacting(),
+            is_cleared: self.conversation.is_cleared(),
             chat,
             chain: self.chain.clone(),
             epoch: self.conversation.log().epoch().to_owned(),

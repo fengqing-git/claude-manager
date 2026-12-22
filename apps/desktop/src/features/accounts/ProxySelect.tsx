@@ -1,8 +1,8 @@
 import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useProtocolPrefix } from '@/features/proxies/ProxyProtocolTag';
-import { proxyAddress } from '@/features/proxies/proxyLink';
-import { useInstances, useProxies, useProxyReports } from '@/ipc/queries';
+import { useProxyWhere } from '@/features/proxies/useProxyWhere';
+import { useInstances, useProxies } from '@/ipc/queries';
 import type { ProxyId } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { Select, SelectItem } from '@/ui/Select';
@@ -18,7 +18,7 @@ export interface ProxySelectProps {
   instanceId?: string;
   /** Null hides the label, for a settings row that already names the field. */
   label?: string | null;
-  description?: string;
+  description?: ReactNode;
   errorMessage?: string;
   className?: string;
 }
@@ -37,9 +37,8 @@ export function ProxySelect({
   const { t } = useTranslation();
   const format = useFormat();
   const { data: proxies } = useProxies();
-  const reports = useProxyReports();
   const { data: instances } = useInstances();
-  const withProtocol = useProtocolPrefix();
+  const whereOf = useProxyWhere();
   return (
     <Select<string>
       label={label === null ? undefined : (label ?? t('accountForm.proxy'))}
@@ -55,16 +54,10 @@ export function ProxySelect({
       }}
     >
       {(proxies ?? []).map((proxy) => {
-        const exit = reports[proxy.id];
         const users = (instances ?? [])
           .filter((view) => view.instance.proxyId === proxy.id && view.instance.id !== instanceId)
           .map((view) => view.instance.name);
-        const where = withProtocol(
-          proxy.protocol,
-          exit?.exitIp && exit.country
-            ? `${exit.exitIp} · ${format.country(exit.country)}`
-            : proxyAddress(proxy.host, proxy.port),
-        );
+        const where = whereOf(proxy);
         return (
           <SelectItem
             key={proxy.id}

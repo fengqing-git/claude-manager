@@ -156,7 +156,7 @@ async fn keep_asking<R: Runtime>(app: AppHandle<R>, link: DaemonLink, wanted: Ar
 
 /// Puts `question` until it is answered, a few times at most; the last failure when it gave up.
 /// A link that is down ends it too: connecting again asks anew.
-async fn until_answered<F>(
+pub(crate) async fn until_answered<F>(
     question: impl Fn() -> F,
     is_connected: impl Fn() -> bool,
 ) -> Option<ApiError>

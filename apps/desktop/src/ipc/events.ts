@@ -18,6 +18,7 @@ import type {
   LoginRequest,
   Progress,
   ProxyHealth,
+  ProxyId,
   ProxyServer,
   SessionInfo,
 } from './types';
@@ -76,6 +77,18 @@ export function applyProxyHealth(
   return applyStatus(list, instance, { ...view.status, proxyHealth: health });
 }
 
+/** `id` and the proxies whose connections go through it first, at whatever distance. */
+function proxiesThrough(id: ProxyId, list: readonly ProxyServer[]): Set<ProxyId> {
+  const found = new Set([id]);
+  // Grows while it is read: whatever goes through one of these is looked for in turn.
+  for (const front of found) {
+    for (const proxy of list) {
+      if (proxy.frontId === front) found.add(proxy.id);
+    }
+  }
+  return found;
+}
+
 /** Whether a changed proxy now leads somewhere else, so what a check found is outdated. */
 function leadsElsewhere(before: ProxyServer | undefined, after: ProxyServer): boolean {
   return (
@@ -83,6 +96,7 @@ function leadsElsewhere(before: ProxyServer | undefined, after: ProxyServer): bo
     (before.host !== after.host ||
       before.port !== after.port ||
       before.hasCredentials !== after.hasCredentials ||
+      before.frontId !== after.frontId ||
       before.updatedAt !== after.updatedAt)
   );
 }
@@ -234,10 +248,11 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       );
       return;
     case 'proxy.changed': {
-      const before = client
-        .getQueryData<ProxyServer[]>(queryKeys.proxies)
-        ?.find((proxy) => proxy.id === event.data.id);
-      if (leadsElsewhere(before, event.data)) forgetProxyReport(client, event.data.id);
+      const known = client.getQueryData<ProxyServer[]>(queryKeys.proxies) ?? [];
+      const before = known.find((proxy) => proxy.id === event.data.id);
+      if (leadsElsewhere(before, event.data)) {
+        for (const id of proxiesThrough(event.data.id, known)) forgetProxyReport(client, id);
+      }
       client.setQueryData<ProxyServer[]>(queryKeys.proxies, (list) =>
         upsertBy(list, event.data, (proxy) => proxy.id),
       );

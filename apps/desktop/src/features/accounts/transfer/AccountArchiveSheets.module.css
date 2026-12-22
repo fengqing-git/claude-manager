@@ -33,6 +33,24 @@
   color: var(--color-text-tertiary);
 }
 
+/* What someone with the file also gets: said with care, a little louder than the notes. */
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.warning svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+  color: var(--color-warn);
+}
+
 .file {
   display: flex;
   align-items: center;

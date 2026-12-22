@@ -245,7 +245,7 @@ fn version_word(line: &str) -> Option<String> {
         .then(|| word.to_owned())
 }
 
-/// The address, if it looks like one.
+/// The address, if it looks like one and shows every character it has.
 pub(crate) fn email(text: &str) -> Option<String> {
     let text = text.trim();
     let (local, domain) = text.split_once('@')?;
@@ -253,9 +253,9 @@ pub(crate) fn email(text: &str) -> Option<String> {
         && !local.is_empty()
         && domain.contains('.')
         && !domain.contains('@')
-        && !text
-            .chars()
-            .any(|character| character.is_whitespace() || character.is_control());
+        && !text.chars().any(|character| {
+            character.is_whitespace() || character.is_control() || is_disguising(character)
+        });
     is_plausible.then(|| text.to_owned())
 }
 

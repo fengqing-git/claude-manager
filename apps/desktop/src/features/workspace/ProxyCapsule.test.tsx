@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { connectionWithChainedSocks5, goThrough } from '@/features/proxies/proxyTestKit';
 import { createMockConnection } from '@/ipc/mock';
 import type { ProxyReport } from '@/ipc/proxyChecks';
 import { rememberReport } from '@/ipc/proxyChecks';
@@ -43,7 +44,7 @@ function factValue(details: HTMLElement, label: string): HTMLElement {
 
 const losAngeles: ProxyReport = {
   state: 'healthy',
-  exitIp: '216.36.124.138',
+  exitIp: '198.51.100.138',
   country: 'US',
   latencyMs: 100,
   checkedAt: '2026-10-15T00:00:00Z',
@@ -62,7 +63,7 @@ it('shows estimated and corrected cities separately with the shared system envir
   const view = structuredClone(sampleInstance('personal'));
   view.instance.environment = { timezone: 'America/Chicago', locale: 'en_US.UTF-8' };
   view.instance.proxyLocationOverride = {
-    exitIp: '216.36.124.138',
+    exitIp: '198.51.100.138',
     country: 'United States',
     countryCode: 'US',
     region: 'Illinois',
@@ -85,6 +86,22 @@ it('shows estimated and corrected cities separately with the shared system envir
   for (const label of ['時區', '系統地區', '當地時間', '系統語言'])
     expect(within(details).getAllByText(label).length).toBeGreaterThan(0);
   expect(within(details).getByText(/依 ipwho.is 推估/)).toBeVisible();
+  unmount();
+});
+
+it('says which proxies come before the account’s own, only when some do', async () => {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const view = sampleInstance('research');
+  const { user, unmount } = renderWithProviders(<ProxyCapsule view={view} />, { connection });
+  await user.click(await screen.findByRole('button', { name: /^代理伺服器 / }));
+  const details = await screen.findByRole('dialog', { name: '代理伺服器詳細資訊' });
+  expect(within(details).queryByText('先經過')).not.toBeInTheDocument();
+
+  await act(() => goThrough(connection, ids.tokyo, ids.osaka));
+  await act(() => goThrough(connection, ids.taipei, ids.tokyo));
+  await waitFor(() =>
+    expect(factValue(details, '先經過')).toHaveTextContent('Osaka Home → Tokyo 1'),
+  );
   unmount();
 });
 
@@ -113,7 +130,7 @@ it('saves a city correction for the confirmed exit', async () => {
   await waitFor(() => expect(calls).toHaveLength(1));
   expect(calls[0]?.patch.proxyLocationOverride).toMatchObject({
     kind: 'set',
-    value: { exitIp: '216.36.124.138', countryCode: 'US', city: 'Chicago' },
+    value: { exitIp: '198.51.100.138', countryCode: 'US', city: 'Chicago' },
   });
   unmount();
 });
@@ -147,7 +164,18 @@ describe('what the capsule itself shows', () => {
     await act(async () => rememberReport(queryClient, view.instance.proxyId ?? '', losAngeles));
     await user.click(await screen.findByRole('button', { name: /^代理伺服器 / }));
     const details = await screen.findByRole('dialog', { name: '代理伺服器詳細資訊' });
-    expect(factValue(details, '對外 IP')).toHaveTextContent('216.36.124.138');
+    expect(factValue(details, '對外 IP')).toHaveTextContent('198.51.100.138');
+    unmount();
+  });
+
+  it('says in the details that a SOCKS5 server is reached through a front node', async () => {
+    const { connection, proxy } = await connectionWithChainedSocks5();
+    const view = structuredClone(sampleInstance('personal'));
+    view.instance.proxyId = proxy.id;
+    const { user, unmount } = renderWithProviders(<ProxyCapsule view={view} />, { connection });
+    await user.click(await screen.findByRole('button', { name: /^代理伺服器 / }));
+    const details = await screen.findByRole('dialog', { name: '代理伺服器詳細資訊' });
+    expect(factValue(details, '通訊協定')).toHaveTextContent('SOCKS5 · 經前置節點');
     unmount();
   });
 

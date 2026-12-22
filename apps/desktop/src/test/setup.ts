@@ -6,6 +6,7 @@ import { afterEach } from 'vitest';
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  delete window.__cmWindowShown;
 });
 
 // jsdom lacks these browser APIs; the app only needs them to exist.

@@ -54,8 +54,8 @@ describe('the rewind menu', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
     ).toEqual([
-      '對話與檔案先到終端機還原檔案，再回來倒回對話',
-      '只有對話檔案維持現狀',
+      '對話與檔案先到終端機還原檔案，再回來倒回對話；原本的對話會留在列表上',
+      '只有對話檔案維持現狀，原本的對話會留在列表上',
       '只有檔案到終端機還原，對話維持現狀',
     ]);
     expect(list).toHaveAccessibleDescription(

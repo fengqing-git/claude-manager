@@ -343,6 +343,7 @@ mod tests {
             stuck: None,
             last_words: None,
             is_compacting: false,
+            is_cleared: false,
             chat: cm_proto::chat::ChatRef {
                 instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
                 session: "33333333-2222-4333-8444-555555555555".into(),

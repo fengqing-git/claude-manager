@@ -357,6 +357,22 @@ impl Host {
         self.publish(&state);
     }
 
+    /// Its `claude` ended because Claude Code has no record of `session`, the conversation it was
+    /// to take up: its terminal says so from now on, as one that could not start.
+    pub(crate) fn record_is_gone(&self, session: &str) {
+        let mut state = self.lock();
+        if state.is_removed {
+            return;
+        }
+        let Some(terminal) = state.terminal.as_mut().filter(|role| !role.is_active()) else {
+            return;
+        };
+        terminal.state = ChatHostRoleState::Failed {
+            error: ApiError::not_found("conversation", session),
+        };
+        self.publish(&state);
+    }
+
     /// `claude` ended and nobody came to look: the bridge has nothing left to do.
     pub(crate) fn close_bridge(&self, grace: Duration) {
         let mut state = self.lock();

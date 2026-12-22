@@ -46,6 +46,9 @@ function Live() {
 
 function noop() {}
 
+/** Hundreds of rows are drawn for each: a second or two alone, over 12 s on a busy machine. */
+const LONG = { timeout: 60_000 };
+
 const promptsDrawn = () => document.querySelectorAll('[data-item-id^="user-"]').length;
 
 beforeEach(() => {
@@ -56,7 +59,7 @@ afterEach(() => {
   useChatStore.setState({ chats: {} });
 });
 
-describe('a long conversation that streams', () => {
+describe('a long conversation that streams', LONG, () => {
   it('draws only the reply a chunk grows, not every row on screen', async () => {
     seed(longChatItems(400));
     renderWithProviders(<Live />);
@@ -86,7 +89,7 @@ describe('a long conversation that streams', () => {
   });
 });
 
-describe('the rows drawn of a long conversation', () => {
+describe('the rows drawn of a long conversation', LONG, () => {
   let top = 0;
   beforeEach(() => {
     top = 0;

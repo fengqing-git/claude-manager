@@ -13,15 +13,25 @@ use hickory_proto::rr::{Name, RData, Record, RecordType};
 use parking_lot::Mutex;
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 
 /// Answers with a large TXT set, to force truncation over UDP.
 pub const BIG_NAME: &str = "big.example";
 
+/// When a resolver drops a connection: after a pause this long, or this many questions. Word
+/// of it comes back late through a proxy, so what is asked next is simply never answered.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub idle: Duration,
+    pub questions: usize,
+}
+
 #[derive(Default)]
 pub struct MockResolver {
     records: Mutex<HashMap<String, Vec<Ipv4Addr>>>,
     delay: Mutex<Duration>,
+    limits: Mutex<Option<Limits>>,
     queries: AtomicUsize,
     drop_next: AtomicBool,
 }
@@ -37,6 +47,10 @@ impl MockResolver {
 
     pub fn set_delay(&self, delay: Duration) {
         *self.delay.lock() = delay;
+    }
+
+    pub fn set_limits(&self, limits: Limits) {
+        *self.limits.lock() = Some(limits);
     }
 
     pub fn queries(&self) -> usize {
@@ -66,10 +80,21 @@ impl MockResolver {
                 }
             }
         });
+        let mut asked = 0;
+        let mut last_asked = Instant::now();
+        let mut is_dropped = false;
         while let Some(Ok(query)) = reader.next().await {
             self.queries.fetch_add(1, Ordering::SeqCst);
             if self.drop_next.swap(false, Ordering::SeqCst) {
                 break;
+            }
+            asked += 1;
+            is_dropped |= self.limits.lock().is_some_and(|limits| {
+                asked > limits.questions || last_asked.elapsed() > limits.idle
+            });
+            last_asked = Instant::now();
+            if is_dropped {
+                continue;
             }
             let resolver = Arc::clone(&self);
             let replies = replies.clone();

@@ -128,7 +128,13 @@ impl Leads {
                             *handover = Some(next);
                         }
                         // The same lead, at once.
-                        Next::Again => {}
+                        Next::Again(again) => {
+                            if again.is_some() {
+                                self.keep_stood(&slot.goal, Stood::Waiting, again.clone())
+                                    .await;
+                            }
+                            *handover = again;
+                        }
                         Next::NotReady {
                             lead,
                             stuck,

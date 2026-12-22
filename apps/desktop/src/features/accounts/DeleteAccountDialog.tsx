@@ -3,9 +3,10 @@ import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { directlyBehind } from '@/features/proxies/proxyRoute';
 import { toApiError } from '@/ipc/errors';
 import { useDaemonMutation } from '@/ipc/mutations';
-import { useInstanceById, useInstances, useProxy } from '@/ipc/queries';
+import { useInstanceById, useInstances, useProxies, useProxy } from '@/ipc/queries';
 import type { ApiError, InstanceId } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { AlertDialog } from '@/ui/AlertDialog';
@@ -31,6 +32,7 @@ export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialo
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const view = useInstanceById(instanceId);
   const { data: instances } = useInstances();
+  const { data: proxies } = useProxies();
   const proxy = useProxy(view?.instance.proxyId);
   const [typed, setTyped] = useState('');
   const [deleteProxy, setDeleteProxy] = useState(false);
@@ -49,7 +51,8 @@ export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialo
     (other) =>
       other.instance.id !== instanceId && other.instance.proxyId === shown.instance.proxyId,
   );
-  const offerProxy = proxy && !proxyShared;
+  const proxyIsFront = proxy && directlyBehind(proxy.id, proxies ?? []).length > 0;
+  const offerProxy = proxy && !proxyShared && !proxyIsFront;
   const matches = typed === command;
 
   const confirm = () => {

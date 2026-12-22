@@ -6,13 +6,21 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
+    OpenClipboard,
 };
 use windows_sys::Win32::UI::Shell::DragQueryFileW;
 
 const CF_HDROP: u32 = 15;
 /// Longer paths than this are not worth pasting.
 const MAX_PATH_UNITS: u32 = 32_768;
+
+/// `None` without access to the clipboard, which Windows tells as 0.
+pub(super) fn change() -> Option<i64> {
+    // SAFETY: Reads the window station's clipboard sequence number; it takes nothing.
+    let number = unsafe { GetClipboardSequenceNumber() };
+    (number != 0).then_some(i64::from(number))
+}
 
 pub(super) fn file_paths(most: usize) -> Vec<PathBuf> {
     // SAFETY: Only queries whether a format is on the clipboard; no handle is kept.

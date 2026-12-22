@@ -8,8 +8,12 @@ import { markSeen } from '@/features/claudeChat/tabActivity';
 import { useChatCurtain } from '@/features/claudeChat/useChatCurtain';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
+import { apiError } from '@/ipc/errors';
+import type { ChatHostRoleState } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { holdChatHost, resetChatHosts } from './chatHosts';
+import { fakeClient, liveHost } from './heldTestKit';
 import { TabContent } from './TabContent';
 import { closeTab } from './tabActions';
 import { followDrawing, WAKING } from './terminalCover';
@@ -79,6 +83,7 @@ function LiveTab({ id }: { id: string }) {
 
 afterEach(() => {
   useTerminalStore.getState().closeAll();
+  resetChatHosts();
   useChatStore.setState({ chats: {} });
   vi.mocked(restartTab).mockClear();
   vi.mocked(reconnectTerminal).mockClear();
@@ -160,6 +165,33 @@ describe('the terminal under what covers a tab', () => {
     expect(layer()).not.toHaveAttribute('data-overlaid');
   });
 
+  it('stays marked past the curtain until its claude starts, which its host says', async () => {
+    const { useChatCurtain: curtain } = await vi.importActual<
+      typeof import('@/features/claudeChat/useChatCurtain')
+    >('@/features/claudeChat/useChatCurtain');
+    vi.mocked(useChatCurtain).mockReturnValue(false);
+    try {
+      const { id, unmount } = content({ phase: 'ready', chat: 'waiting' });
+      const hold = (state: ChatHostRoleState) => {
+        const terminal = { state, first: 0, next: 0, size: null, hasViewer: true };
+        const host = liveHost({ id }, { engine: 'daemon', terminal });
+        act(() => holdChatHost(id, host, fakeClient().client));
+      };
+      expect(await screen.findByTestId('terminal')).toBeInTheDocument();
+      hold({ kind: 'starting' });
+      expect(await screen.findByText('正在連線…')).toBeInTheDocument();
+      expect(layer()).toHaveAttribute('data-overlaid');
+
+      hold({ kind: 'running' });
+      await waitFor(() => expect(screen.queryByText('正在連線…')).toBeNull());
+      expect(layer()).not.toHaveAttribute('data-overlaid');
+      // The curtain put back below has other hooks than this one.
+      unmount();
+    } finally {
+      vi.mocked(useChatCurtain).mockImplementation(curtain);
+    }
+  });
+
   it('is covered while the chat shows, and waits unseen for its redraw when shown again', async () => {
     const { id } = content({ phase: 'ready', chat: 'active' });
     const written = new Set<() => void>();
@@ -205,6 +237,7 @@ describe('a tab whose session ended', () => {
         expect.objectContaining({ id, worktree }),
         expect.objectContaining({ instance: sampleInstance('work').instance.id }),
         { kind: 'claude', cwd: FOLDER },
+        false,
       ),
     );
   });
@@ -226,6 +259,7 @@ describe('a tab whose session ended', () => {
         expect.objectContaining({ id, resume: 'sub-session-id' }),
         expect.anything(),
         { kind: 'claude', cwd: FOLDER },
+        false,
       ),
     );
   });
@@ -241,6 +275,7 @@ describe('a tab whose session ended', () => {
         expect.objectContaining({ id, resume: 'original', fork: true }),
         expect.anything(),
         { kind: 'claude', cwd: FOLDER },
+        false,
       ),
     );
   });
@@ -268,6 +303,71 @@ describe('a tab whose session ended', () => {
     await user.click(await screen.findByRole('button', { name: '關閉' }));
     expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
     expect(requestCloseTab).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab whose conversation has no record any more', () => {
+  const SESSION = '33333333-2222-4333-8444-555555555555';
+  const GONE = '找不到這段對話的紀錄';
+
+  /** Ended with its host's terminal as given. */
+  function ended(state: ChatHostRoleState) {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true, resume: SESSION });
+    const terminal = { state, first: 0, next: 0, size: null, hasViewer: false };
+    const host = liveHost(
+      { id },
+      { state: { kind: 'ended', endedBy: 'exited' }, engine: 'daemon', terminal },
+    );
+    holdChatHost(id, host, fakeClient().client);
+    store.updateTab(id, { phase: 'exited', exitCode: 1 });
+    return { id, ...renderWithProviders(<LiveTab id={id} />) };
+  }
+  const gone = () =>
+    ended({
+      kind: 'failed',
+      error: apiError('not_found', 'gone', { what: 'conversation', reference: SESSION }),
+    });
+
+  it('says so in place of an empty terminal, and takes it up once more when asked', async () => {
+    const { id, user } = gone();
+    expect(await screen.findByRole('status')).toHaveTextContent(GONE);
+    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(screen.queryByRole('button', { name: '重新開啟' })).toBeNull();
+    expect(Object.keys(useTerminalStore.getState().tabs)).toEqual([id]);
+    await user.click(screen.getByRole('button', { name: '再試一次' }));
+    await waitFor(() =>
+      expect(restartTab).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id, resume: SESSION }),
+        expect.anything(),
+        { kind: 'claude', cwd: FOLDER },
+        false,
+      ),
+    );
+  });
+
+  it('starts a new one beside it in the same folder, only when asked', async () => {
+    const { id, user } = gone();
+    await user.click(await screen.findByRole('button', { name: '開新對話' }));
+    const { tabs, active } = useTerminalStore.getState();
+    const opened = tabs[active[1] ?? ''];
+    expect(opened).toMatchObject({ kind: 'claude', chat: true, cwd: FOLDER });
+    expect(opened?.id).not.toBe(id);
+    expect(opened?.resume).toBeUndefined();
+    expect(restartTab).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, ChatHostRoleState]>([
+    ['one that just ended', { kind: 'exited', status: { code: 1 } }],
+    [
+      'one that failed over something else',
+      { kind: 'failed', error: apiError('not_found', 'gone', { what: 'instance' }) },
+    ],
+  ])('leaves %s as it was', async (_name, state) => {
+    ended(state);
+    expect(await screen.findByRole('button', { name: '重新開啟' })).toBeInTheDocument();
+    expect(screen.getByTestId('terminal')).toBeInTheDocument();
+    expect(screen.queryByText(GONE)).toBeNull();
   });
 });
 
@@ -390,6 +490,7 @@ describe('a tab the background service holds', () => {
         expect.objectContaining({ id }),
         expect.anything(),
         { kind: 'claude', cwd: FOLDER },
+        false,
       ),
     );
   });

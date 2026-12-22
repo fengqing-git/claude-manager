@@ -1,17 +1,26 @@
 import { TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isActive } from '@/features/accounts/accountStatus';
-import { useInstances, useProxy } from '@/ipc/queries';
-import type { ProxyId } from '@/ipc/types';
+import { useInstances, useProxies, useProxy } from '@/ipc/queries';
+import type { ProxyId, ProxyServer } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
 import styles from './ProxyEditorSheet.module.css';
 import { ProxyFormFields } from './ProxyFormFields';
+import { accountsThrough } from './proxyRoute';
 import { useProxyDraft } from './useProxyDraft';
 
-export interface ProxyEditorSheetProps extends ModalProps {
+interface EditorOptions extends ModalProps {
+  /** Off for the sheet opened on top of another proxy's, which offers this choice itself. */
+  offersFront?: boolean;
+  /** Hands back the proxy as saved, before the sheet closes. */
+  onSaved?: (proxy: ProxyServer) => void;
+}
+
+export interface ProxyEditorSheetProps extends EditorOptions {
   proxyId?: ProxyId;
 }
 
@@ -22,22 +31,37 @@ export function ProxyEditorSheet({ proxyId, ...props }: ProxyEditorSheetProps) {
   return <Editor key={existing?.id ?? 'new'} existing={existing} {...props} />;
 }
 
-function Editor({ existing, ...props }: ModalProps & { existing: ReturnType<typeof useProxy> }) {
+function Editor({
+  existing,
+  offersFront = true,
+  onSaved,
+  ...props
+}: EditorOptions & { existing: ProxyServer | undefined }) {
   const { t } = useTranslation();
   const format = useFormat();
   const { data: instances } = useInstances();
-  // Saved settings reach running accounts at once, cutting what they have open.
-  const running = (instances ?? [])
-    .filter((view) => view.instance.proxyId === existing?.id && isActive(view.status.state))
-    .map((view) => view.instance.name);
-  const draft = useProxyDraft(existing, (proxy) => {
-    props.onOpenChange(false);
-    showToast({
-      title: existing
-        ? t('proxies.editor.saved', { name: proxy.name })
-        : t('proxies.editor.created', { name: proxy.name }),
-      tone: 'success',
-    });
+  const { data: proxies } = useProxies();
+  // The sheet on top of this one: a new proxy to go through, or the one on the way that fails.
+  const [onTop, setOnTop] = useState<{ proxyId?: ProxyId } | null>(null);
+  // Saved settings reach running accounts at once, cutting what they have open: those that use
+  // this proxy, and those whose proxy goes through it.
+  const running = existing
+    ? accountsThrough(existing.id, proxies ?? [], instances ?? [])
+        .filter((view) => isActive(view.status.state))
+        .map((view) => view.instance.name)
+    : [];
+  const draft = useProxyDraft(existing, {
+    offersFront,
+    onSaved: (proxy) => {
+      onSaved?.(proxy);
+      props.onOpenChange(false);
+      showToast({
+        title: existing
+          ? t('proxies.editor.saved', { name: proxy.name })
+          : t('proxies.editor.created', { name: proxy.name }),
+        tone: 'success',
+      });
+    },
   });
   return (
     <Sheet
@@ -71,9 +95,26 @@ function Editor({ existing, ...props }: ModalProps & { existing: ReturnType<type
           draft.save();
         }}
       >
-        <ProxyFormFields draft={draft} autoFocus />
+        <ProxyFormFields
+          draft={draft}
+          autoFocus
+          onAddFront={offersFront ? () => setOnTop({}) : undefined}
+          onEditFront={(proxyId) => setOnTop({ proxyId })}
+        />
         <button type="submit" hidden />
       </form>
+      {onTop && (
+        <ProxyEditorSheet
+          isOpen
+          onOpenChange={() => setOnTop(null)}
+          proxyId={onTop.proxyId}
+          offersFront={false}
+          onSaved={(proxy) => {
+            if (onTop.proxyId) draft.forgetTest();
+            else draft.setFront(proxy.id);
+          }}
+        />
+      )}
     </Sheet>
   );
 }

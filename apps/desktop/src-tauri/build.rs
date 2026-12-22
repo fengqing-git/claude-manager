@@ -1,6 +1,6 @@
 // Every app command gets an `allow-*` permission, so only a window granted one through a
-// capability can call it: the main window most, a desktop window (`desktop-*`) its own few;
-// any other window none.
+// capability can call it: the main window most; a desktop window (`desktop-*`), a plugin's
+// window (`plugin-*`) and the notice window (`notice`) their own few; any other window none.
 const COMMANDS: &[&str] = &[
     "rpc",
     "events_subscribe",
@@ -28,7 +28,6 @@ const COMMANDS: &[&str] = &[
     "window_show",
     "attention_badge",
     "attention_request",
-    "plugin_notice",
     "folder_pick",
     "ssh_key_pick",
     "avatar_pick",
@@ -83,6 +82,12 @@ const COMMANDS: &[&str] = &[
     "plugin_window_drag",
     "plugin_window_close",
     "plugin_window_end_grant",
+    "notice_window_feed",
+    "notice_window_layout",
+    "notice_window_keyboard",
+    "notice_window_open",
+    "notice_window_call",
+    "notice_open_take",
     "voice_toggle",
     "voice_cancel",
     "voice_state",

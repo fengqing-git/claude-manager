@@ -53,7 +53,9 @@ describe('interface preferences', () => {
       sidebarWidth: 260,
       conversationsCollapsed: false,
       conversationsWidth: null,
+      crewGoalsCollapsed: false,
       crewGoalsWidth: null,
+      crewPanelCollapsed: false,
       crewRailWidth: null,
       crewTaskWidth: null,
       chatTasksWidth: null,
@@ -72,7 +74,9 @@ describe('interface preferences', () => {
       'chatTasksWidth',
       'conversationsCollapsed',
       'conversationsWidth',
+      'crewGoalsCollapsed',
       'crewGoalsWidth',
+      'crewPanelCollapsed',
       'crewRailWidth',
       'crewTaskWidth',
       'desktopListTipDismissed',
@@ -138,6 +142,21 @@ describe('interface preferences', () => {
     expect(getUiPreferences()).toMatchObject({ crewGoalsWidth: null, crewRailWidth: null });
     storedElsewhere({ crewGoalsWidth: '320', boardListWidth: 520 });
     expect(getUiPreferences().crewGoalsWidth).toBeNull();
+  });
+
+  it('remember each side of 協作 the person hid, its width with it', () => {
+    storedElsewhere({ crewGoalsCollapsed: true, crewGoalsWidth: 320, crewPanelCollapsed: 'yes' });
+    expect(getUiPreferences()).toMatchObject({
+      crewGoalsCollapsed: true,
+      crewGoalsWidth: 320,
+      crewPanelCollapsed: false,
+    });
+    setUiPreferences({ crewGoalsCollapsed: false, crewPanelCollapsed: true });
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toMatchObject({
+      crewGoalsCollapsed: false,
+      crewGoalsWidth: 320,
+      crewPanelCollapsed: true,
+    });
   });
 
   it('keep the widths earlier versions stored under other names', () => {

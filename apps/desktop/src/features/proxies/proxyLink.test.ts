@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { looksLikeProxyLink, nameFromHost, proxyAddress, suggestedName } from './proxyLink';
+import {
+  isLinkProxy,
+  looksLikeProxyLink,
+  nameFromHost,
+  proxyAddress,
+  suggestedName,
+} from './proxyLink';
 
 describe('looksLikeProxyLink', () => {
   it('sends share links, JSON and WireGuard files to the background service', () => {
@@ -20,6 +26,16 @@ describe('looksLikeProxyLink', () => {
     for (const input of ['', 'proxy.example.com:1080', 'me:pw@proxy.example.com:1080', 'hello']) {
       expect(looksLikeProxyLink(input), input).toBe(false);
     }
+  });
+});
+
+describe('isLinkProxy', () => {
+  it('counts every protocol but SOCKS5, and SOCKS5 behind a front node', () => {
+    expect(isLinkProxy({ protocol: 'vless', detail: 'REALITY · Vision' })).toBe(true);
+    expect(isLinkProxy({ protocol: 'wireguard', detail: null })).toBe(true);
+    expect(isLinkProxy({ protocol: 'socks5', detail: 'chained' })).toBe(true);
+    expect(isLinkProxy({ protocol: 'socks5', detail: 'TLS · chained' })).toBe(true);
+    expect(isLinkProxy({ protocol: 'socks5', detail: null })).toBe(false);
   });
 });
 

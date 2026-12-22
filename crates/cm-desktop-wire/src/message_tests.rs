@@ -138,7 +138,6 @@ fn open_page_takes_only_web_links() {
         "//example.com",
         "example.com",
         "ftp://example.com",
-        "file:///etc/passwd",
         "javascript:alert(1)",
         "data:text/html,x",
         "claude://login",
@@ -168,6 +167,56 @@ fn open_page_takes_only_web_links() {
         wire,
         json!({"type": "open_page", "url": "https://example.com"})
     );
+}
+
+#[test]
+fn open_page_takes_file_links_without_a_host_or_dots() {
+    let page = |url: &str| ToGuest::OpenPage {
+        url: url.to_owned(),
+    };
+    for url in [
+        "file:///Users/me/site/index.html",
+        "file:///Users/me/%E5%A0%B1%E5%91%8A%20100%25%23.html",
+        "file:///mnt/cm-host/c/site/a.htm",
+        "file:///Users/me/..hidden/a...html",
+    ] {
+        assert!(page(url).validate().is_ok(), "{url}");
+        assert!(is_file_link(url) && !is_web_link(url), "{url}");
+    }
+    for url in [
+        "file:",
+        "file://",
+        "file:///",
+        "file:/Users/me/a.html",
+        "file://server/share/a.html",
+        "file://localhost/Users/me/a.html",
+        "file://me@/Users/me/a.html",
+        "file:////server/share/a.html",
+        "file:///Users/me/../other/a.html",
+        "file:///Users/me/%2e%2E/other/a.html",
+        "file:///Users/me/.%2e/other/a.html",
+        "file:///Users/me/./a.html",
+        "file:///Users/me//a.html",
+        "file:///Users/me/",
+        "file:///Users/me%2Fa.html",
+        "file:///Users/me/a%00.html",
+        "file:///Users/me/a%0A.html",
+        "file:///Users/me/a%.html",
+        "file:///Users/me/a%2",
+        "file:///Users/me/a%+1.html",
+        "file:///Users/me/%FF.html",
+        "file:///Users/me/a.html?x",
+        "file:///Users/me/a.html#x",
+        "file:///Users/me\\a.html",
+        "file:///Users/me/a b.html",
+        " file:///Users/me/a.html",
+        "FILE:///Users/me/a.html",
+        "view-source:file:///Users/me/a.html",
+    ] {
+        assert!(page(url).validate().is_err(), "{url:?}");
+    }
+    let long = format!("file:///{}", "a".repeat(crate::MAX_URL_BYTES));
+    assert!(page(&long).validate().is_err());
 }
 
 #[test]
@@ -250,6 +299,7 @@ fn rejects_a_scale_of_zero() {
         dark: false,
         frames_in_flight: 1,
         scale_120: None,
+        work_area: None,
     };
     assert!(hello.validate().is_err());
 }
@@ -303,6 +353,7 @@ fn a_hello_without_frames_in_flight_means_one_and_any_offer_is_taken() {
         dark: false,
         frames_in_flight,
         scale_120: None,
+        work_area: None,
     };
     // Any offer is fine: Linux clamps it to what it can do.
     for offer in [
@@ -317,4 +368,146 @@ fn a_hello_without_frames_in_flight_means_one_and_any_offer_is_taken() {
     // A display program from before reads it as it always did.
     let value = serde_json::to_value(hello(2)).unwrap();
     assert_eq!(value["frames_in_flight"], 2);
+}
+
+/// `hello`, `output` and `pointer_motion` as display programs from before trails and work areas
+/// read them.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Before {
+    Hello {
+        output_width: u32,
+        output_height: u32,
+    },
+    Output {
+        width: u32,
+        height: u32,
+    },
+    PointerMotion {
+        id: u32,
+        x: f64,
+        y: f64,
+    },
+}
+
+fn moved(time: Option<f64>, trail: Vec<PointerPoint>) -> ToGuest {
+    ToGuest::PointerMotion {
+        id: 4,
+        x: 30.5,
+        y: 8.0,
+        time,
+        trail,
+    }
+}
+
+fn point(x: f64, time: f64) -> PointerPoint {
+    PointerPoint { x, y: 8.0, time }
+}
+
+#[test]
+fn a_pointers_trail_is_new_to_neither_side() {
+    let message = moved(
+        Some(1016.0),
+        vec![point(10.0, 1004.0), point(20.25, 1008.0)],
+    );
+    let text = serde_json::to_string(&message).unwrap();
+    assert_eq!(
+        text,
+        r#"{"type":"pointer_motion","id":4,"x":30.5,"y":8.0,"time":1016.0,"trail":[{"x":10.0,"y":8.0,"time":1004.0},{"x":20.25,"y":8.0,"time":1008.0}]}"#
+    );
+    assert!(message.validate().is_ok());
+    assert_eq!(serde_json::from_str::<ToGuest>(&text).unwrap(), message);
+    // A display program from before goes to the last point, as it always did.
+    assert_eq!(
+        serde_json::from_str::<Before>(&text).unwrap(),
+        Before::PointerMotion {
+            id: 4,
+            x: 30.5,
+            y: 8.0
+        }
+    );
+    // An app from before sends that point alone.
+    let old = r#"{"type":"pointer_motion","id":4,"x":30.5,"y":8.0}"#;
+    assert_eq!(
+        serde_json::from_str::<ToGuest>(old).unwrap(),
+        moved(None, Vec::new())
+    );
+    assert_eq!(
+        serde_json::to_string(&moved(None, Vec::new())).unwrap(),
+        old
+    );
+}
+
+#[test]
+fn a_pointers_trail_is_short_finite_and_timed() {
+    let trail = |points: usize| vec![point(1.0, 2.0); points];
+    assert!(
+        moved(Some(3.0), trail(crate::MAX_POINTER_TRAIL))
+            .validate()
+            .is_ok()
+    );
+    assert!(
+        moved(Some(3.0), trail(crate::MAX_POINTER_TRAIL + 1))
+            .validate()
+            .is_err()
+    );
+    assert!(moved(None, trail(1)).validate().is_err(), "no time");
+    assert!(moved(Some(f64::NAN), Vec::new()).validate().is_err());
+    assert!(
+        moved(Some(3.0), vec![point(f64::INFINITY, 2.0)])
+            .validate()
+            .is_err()
+    );
+    assert!(
+        moved(Some(3.0), vec![point(1.0, f64::NAN)])
+            .validate()
+            .is_err()
+    );
+}
+
+#[test]
+fn the_work_area_rides_beside_the_whole_screen() {
+    let work_area = Some(WorkArea {
+        width: 1440,
+        height: 794,
+    });
+    let hello = ToGuest::Hello {
+        version: VERSION,
+        scale: 2,
+        output_width: 1440,
+        output_height: 900,
+        dark: false,
+        frames_in_flight: 2,
+        scale_120: None,
+        work_area,
+    };
+    let output = ToGuest::Output {
+        scale: 2,
+        width: 1440,
+        height: 900,
+        scale_120: None,
+        work_area,
+    };
+    for message in [&hello, &output] {
+        let value = serde_json::to_value(message).unwrap();
+        assert_eq!(value["work_area"], json!({"width": 1440, "height": 794}));
+        assert_eq!(&serde_json::from_value::<ToGuest>(value).unwrap(), message);
+    }
+    // A display program from before hears of the whole screen alone.
+    assert_eq!(
+        serde_json::from_value::<Before>(serde_json::to_value(&hello).unwrap()).unwrap(),
+        Before::Hello {
+            output_width: 1440,
+            output_height: 900
+        }
+    );
+    // An app from before sends no work area.
+    let old = json!({"type": "output", "scale": 2, "width": 1440, "height": 860});
+    assert!(matches!(
+        serde_json::from_value::<ToGuest>(old).unwrap(),
+        ToGuest::Output {
+            work_area: None,
+            ..
+        }
+    ));
 }

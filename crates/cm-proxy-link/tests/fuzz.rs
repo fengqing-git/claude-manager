@@ -36,9 +36,11 @@ fn check_accepted(input: &str) -> Result<(), TestCaseError> {
             reread.as_ref() == Ok(spec),
             "stored spec refused: {reread:?}"
         );
-        prop_assert!(!parsed.protocol.is_native());
+        // The daemon tells a chained SOCKS5 server from a plain one by its description.
+        let has_front = spec.value()["outbounds"].get(1).is_some();
+        prop_assert!(!parsed.protocol.is_native() || (has_front && parsed.detail.is_some()));
     } else {
-        prop_assert!(parsed.protocol.is_native());
+        prop_assert!(parsed.protocol.is_native() && parsed.detail.is_none());
     }
     Ok(())
 }

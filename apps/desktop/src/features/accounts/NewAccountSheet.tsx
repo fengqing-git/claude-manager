@@ -11,13 +11,14 @@ import { useAddProxy } from './useAddProxy';
 export function NewAccountSheet(props: ModalProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const state = useAccountDraft((view) => {
+  const state = useAccountDraft(props.isOpen, (view, note) => {
     props.onOpenChange(false);
     showToast({
       title: t('accountForm.created', {
         name: view.instance.name,
         command: `claude${view.instance.slot}`,
       }),
+      description: note ?? undefined,
       tone: 'success',
     });
     void navigate({ to: '/accounts/$slot', params: { slot: view.instance.slot } });

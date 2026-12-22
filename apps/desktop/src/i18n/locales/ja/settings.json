@@ -5,6 +5,7 @@
       "account": "メンバーシップ",
       "general": "一般",
       "appearance": "外観",
+      "notifications": "通知",
       "voice": "音声入力",
       "commands": "ターミナルコマンド",
       "ssh": "SSH アクセス",
@@ -87,6 +88,39 @@
         "fitCenter": "中央に表示",
         "readable": "パネルは画像の明るさに合わせて自動で調整され、文字はいつも読みやすく保たれます。",
         "heldBack": "「透明度を下げる」または「コントラストを上げる」がオンのときは、壁紙を表示しません。"
+      }
+    },
+    "notifications": {
+      "isOn": "通知ウインドウ",
+      "isOnNote": "画面の右下に表示され、その場で回答できます",
+      "quiet": {
+        "label": "おやすみモード",
+        "note": "カードは表示されず、対応が必要なことはアプリに残ります",
+        "hour": "1 時間",
+        "morning": "明日の朝 8 時まで",
+        "thisMorning": "朝 8 時まで",
+        "until": "{time} まで",
+        "end": "終了",
+        "endLabel": "おやすみモードを終了"
+      },
+      "kinds": {
+        "title": "通知する内容",
+        "needsYou": "対応が必要",
+        "needsYouNote": "回答、許可、計画の確認を待っています",
+        "finished": "完了",
+        "finishedNote": "会話の返信、ゴールの完了",
+        "failed": "エラー",
+        "failedNote": "会話の失敗、再サインイン、動けないメンバー",
+        "computer": "利用枠とコンピュータ",
+        "computerNote": "利用枠の上限到達とリセット、ファイルの開きすぎ",
+        "plugins": "プラグイン",
+        "pluginsNote": "プラグインからの通知"
+      },
+      "cards": {
+        "title": "カード",
+        "showsContent": "通知に内容を表示",
+        "showsContentNote": "オフにするとアカウント名だけになり、カードでは回答できません",
+        "sound": "通知音"
       }
     },
     "voice": {

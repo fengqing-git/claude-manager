@@ -341,42 +341,40 @@ fn project_session_file_paths_reject_traversal_and_non_uuid_names() {
 }
 
 #[test]
-fn the_conversation_view_keeps_the_disk_history_beside_it_while_copying() {
-    let mut wanted = desired(&[]);
+fn the_conversation_view_is_mounted_with_the_disk_history_beside_it() {
+    let mut wanted = desired(&[("app", "/Users/me/app", false)]);
     wanted.sessions_key = Some(CONVERSATIONS_KEY.into());
     let script = plan(&wanted, &format!("{BASE}{ROOT}")).unwrap().unwrap();
     assert_valid_sh(&script);
-    let side = "'/Users/me/.claude/.cm-native-projects'";
-    let copy = script
+    let step = script
         .lines()
-        .find(|line| line.contains(side))
-        .expect("a copy step");
-    assert!(
-        copy.starts_with("[ -e '/Users/me/.claude/.cm-conversations-migrated' ] || mountpoint -q ")
+        .find(|line| line.starts_with("cm_view '"))
+        .expect("the view is mounted by its own step");
+    assert_eq!(
+        step,
+        "cm_view 'conversations' '/Users/me/.claude/projects' 'zoe' '/Users/me/.claude' \
+         '/Users/me/.claude/.cm-conversations-migrated' \
+         '/Users/me/.claude/.cm-conversations-migration.json' \
+         /usr/local/libexec/cm/cm-conversations-migrate"
     );
-    let set_aside = format!("mount --bind '/Users/me/.claude/projects' {side}");
-    let private = format!("mount --make-private {side}");
-    let (Some(bound), Some(made_private)) = (copy.find(&set_aside), copy.find(&private)) else {
-        panic!("the disk history is set aside in a private mount: {copy}");
+    assert!(!script.contains("cm_bind 'conversations'"));
+    assert!(script.contains("cm_bind 'app' '/Users/me/app' rw"));
+    let at = |text: &str| {
+        script
+            .find(text)
+            .unwrap_or_else(|| panic!("{text}: {script}"))
     };
-    assert!(
-        bound < made_private && made_private < copy.find("setsid -f").unwrap(),
-        "the view must not reach the side mount before the copy starts"
+    // On a shared root the view would otherwise cover the second place of the disk's folder too.
+    assert!(at("mount --bind \"$4\"") < at("mount --make-private"));
+    assert!(at("mount --make-private") < at("--before"));
+    assert!(at("--before") < at("mount --bind \"$share_root/$1\" \"$2\" || exit 1"));
+    assert!(at("mount --bind \"$share_root/$1\" \"$2\" || exit 1") < at("setsid -f"));
+    assert!(script.contains(&format!("8>{CONVERSATIONS_MOVE_LOCK} ")));
+
+    let mounted = format!(
+        "{BASE}{ROOT}{}{}",
+        bind_line(62, "app", "/Users/me/app", "rw"),
+        bind_line(63, "conversations", "/Users/me/.claude/projects", "rw")
     );
-    assert!(copy.contains("setsid -f sh -c"));
-    assert!(copy.contains(crate::assets::CONVERSATIONS_MIGRATE));
-    assert!(
-        copy.contains(" '/Users/me/.claude/.cm-conversations-migration.json' </dev/null"),
-        "the helper reports how the move went: {copy}"
-    );
-    let bind = script
-        .lines()
-        .position(|line| line.starts_with("cm_bind 'conversations' '/Users/me/.claude/projects'"))
-        .expect("the view is mounted");
-    let copied = script.lines().position(|line| line == copy).unwrap();
-    assert!(
-        copied < bind,
-        "the disk history is set aside before the view covers it"
-    );
-    println!("{copy}");
+    assert_eq!(plan(&wanted, &mounted).unwrap(), None);
 }

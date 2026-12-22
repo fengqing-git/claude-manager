@@ -1,0 +1,207 @@
+{
+  "notices": {
+    "label": "通知",
+    "card": "{who}：{what}",
+    "plugin": "插件",
+    "pluginNamed": "插件“{name}”",
+    "now": "刚刚",
+    "later": "稍后",
+    "dismiss": "关闭",
+    "open": "打开",
+    "openApp": "在 App 里打开",
+    "openPlace": "在 App 里打开“{place}”",
+    "openWhole": "打开看完整内容",
+    "openChat": "打开对话",
+    "more": "{count, plural, other {还有 # 条}}",
+    "fold": "收起",
+    "allAway": "全部收掉",
+    "moreLines": "{count, plural, other {还有 # 行}}",
+    "cut": "后面还有，这里放不下",
+    "step": "{current}/{total}",
+    "stepLabel": "第 {current} 题，共 {total} 题",
+    "options": "可选的回答",
+    "recommended": "推荐",
+    "offline": "正在重新连接后台服务…",
+    "field": {
+      "own": "自己写…",
+      "ownLabel": "自己写答案",
+      "reason": "写句理由…",
+      "reasonLabel": "拒绝的理由",
+      "change": "想改什么…",
+      "changeLabel": "计划要改什么",
+      "reply": "回复…",
+      "replyLabel": "回复",
+      "send": "送出"
+    },
+    "action": {
+      "allow": "允许",
+      "deny": "拒绝",
+      "denyWith": "拒绝并说明",
+      "allowOnly": "只允许",
+      "startOnly": "直接开始",
+      "goBack": "返回",
+      "startPlan": "开始执行",
+      "keepPlanning": "继续规划",
+      "startSession": "开始",
+      "skipSession": "跳过",
+      "gotIt": "知道了",
+      "merge": "合并",
+      "handIn": "交件",
+      "confirm": "确定",
+      "next": "下一题",
+      "back": "上一题",
+      "undo": "撤回",
+      "retry": "再试一次",
+      "signIn": "去登录",
+      "copy": "复制",
+      "copied": "已复制"
+    },
+    "title": {
+      "command": "想运行一条命令",
+      "write": "想修改文件",
+      "read": "想读取文件",
+      "page": "想打开一个网页",
+      "search": "想在网上搜索",
+      "tool": "想使用 {tool}",
+      "plan": "计划写好了，要开始吗？",
+      "subSession": "想开始一段子对话",
+      "terminal": "在终端里等你",
+      "report": "有话告诉你",
+      "merge": "做好了，要合并吗？",
+      "mergeInto": "做好了，要合并进 {into} 吗？",
+      "handIn": "想交件，先问你",
+      "finished": "做完了",
+      "leadReplied": "回复你了",
+      "goalFinished": "目标做完了",
+      "chatFailed": "这段对话出错了",
+      "signIn": "需要重新登录 Claude",
+      "filesLow": "打开的文件快到上限了",
+      "quota": {
+        "reached": {
+          "fiveHour": "5 小时额度用完了",
+          "weekly": "每周额度用完了",
+          "other": "额度用完了"
+        },
+        "restored": {
+          "fiveHour": "5 小时额度恢复了",
+          "weekly": "每周额度恢复了",
+          "other": "额度恢复了"
+        },
+        "nearlyFull": {
+          "fiveHour": "5 小时额度快用完了",
+          "weekly": "每周额度快用完了",
+          "other": "额度快用完了"
+        }
+      },
+      "down": {
+        "signed_out": "要重新登录",
+        "needs_authorization": "要授权一次才能做事",
+        "program_missing": "找不到它的程序",
+        "version_not_allowed": "组织不允许这个版本",
+        "cannot_start": "启动不了",
+        "org_settings": "加载不了组织要求的设置",
+        "plain": "现在不能工作"
+      },
+      "hidden": {
+        "needsYou": "需要你",
+        "finished": "做完了",
+        "failed": "出错了",
+        "other": "有新的通知"
+      },
+      "waits": {
+        "lineup": "建议了新的阵容",
+        "folder": "想用更大的文件夹",
+        "sign_in": "要重新登录",
+        "authorize": "要授权一次才能做事",
+        "org_settings": "加载不了组织要求的设置",
+        "lead_menu": "在菜单里等你选",
+        "chat_card": "有一张卡片等你回应",
+        "new_goal": "开了新目标",
+        "rule": "想加一条免问规则",
+        "other": "有事等你处理"
+      }
+    },
+    "say": {
+      "advice": {
+        "yes": "驾驶员建议允许",
+        "no": "驾驶员建议拒绝",
+        "with": "{advice}：{note}"
+      },
+      "handIn": "会以你的身份在这台电脑上运行：",
+      "then": {
+        "default": "开始后，改文件和运行命令仍会先问你",
+        "acceptEdits": "开始后，改文件不再问你",
+        "auto": "开始后，多数操作不再问你"
+      },
+      "signIn": "登录以后，停下来的对话可以接着做",
+      "until": "{time} 恢复",
+      "used": "已用 {percent}%",
+      "holds": "恢复前先不开始新任务",
+      "files": "已用 {percent}%（{open}/{limit}）",
+      "filesMost": "打开最多的是 {programs}",
+      "join": "，",
+      "goal": "{count, plural, other {# 个任务都结束了}}"
+    },
+    "due": {
+      "soon": "期限 {time}，快到了",
+      "overdue": "期限 {time}，已经过了",
+      "waited": "已经等你 {minutes} 分钟",
+      "waitedHours": "已经等你 {hours} 小时"
+    },
+    "undo": {
+      "soon": "3 秒后送出"
+    },
+    "state": {
+      "sending": "送出中…",
+      "answered": "已回答",
+      "allowed": "已允许",
+      "denied": "已拒绝",
+      "started": "已开始",
+      "skipped": "已跳过",
+      "kept": "继续规划",
+      "sent": "已送出",
+      "seen": "已收起",
+      "merging": "正在合并",
+      "handedIn": "已交件"
+    },
+    "failed": {
+      "offline": "没有送出，和后台服务断开了",
+      "expired": "等太久，已转到终端里回答",
+      "elsewhere": "已经在别处处理了",
+      "operated": "有人正在操作这台电脑，请到 App 里允许",
+      "appOnly": "这一件要到 App 里决定",
+      "busy": "现在还不能送，等一下再试",
+      "queueFull": "那段对话排队的消息太多了",
+      "tooLong": "太长了，请到 App 里写",
+      "other": "没有送出，请再试一次",
+      "handIn": "没能交件，请到 App 里看看",
+      "landing": {
+        "dirty": "合不进去：文件夹有未提交的修改",
+        "branch_changed": "合不进去：文件夹换了分支",
+        "conflict": "合不进去：有冲突",
+        "git": "合不进去，git 出错"
+      },
+      "paused": {
+        "merge": "全部工作暂停中，先恢复再合并",
+        "handIn": "全部工作暂停中，先恢复再交件"
+      }
+    },
+    "noNote": {
+      "allow": "“允许”带不了这句话，它只会跟着“拒绝”送出",
+      "plan": "“开始执行”带不了这句话，它只会跟着“继续规划”送出",
+      "option": "只送出选的这一项，你写的字不会送"
+    },
+    "parting": "收起后，写了一半的字不会保留",
+    "draft": "没送出的字",
+    "left": {
+      "answered": "已经在别处处理了，你写的还在这里",
+      "none": "不用回答了",
+      "putAway": "通知收起来了，你写的还在这里",
+      "over": "不用回答了，你写的还在这里"
+    },
+    "told": {
+      "where": "在 App 里等你",
+      "crew": "在“协作”里"
+    }
+  }
+}

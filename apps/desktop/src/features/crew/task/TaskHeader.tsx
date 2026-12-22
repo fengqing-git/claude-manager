@@ -1,4 +1,4 @@
-import { ChevronLeft, FileDiff, Maximize2, Minimize2, Zap } from 'lucide-react';
+import { FileDiff, Maximize2, Minimize2, Zap } from 'lucide-react';
 import type { Ref } from 'react';
 import { Button as AriaButton, ToggleButton } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ import { needsAuthorization } from '../model/engines';
 import { taskLine } from '../model/taskWords';
 import { isAccount } from '../model/workers';
 import { TaskFace } from '../people/TaskFace';
+import { BackWords } from '../ui/BackWords';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { useRunsWith } from '../useRunsWith';
 import { useWordContext } from '../useWordContext';
@@ -51,8 +52,8 @@ export function TaskHeader({
   project: CrewProject;
   task: CrewTask;
   at: 'side' | 'middle';
-  /** What going back shows: the list, or a goal's conversation. */
-  backTo: string;
+  /** What going back shows: the list, or a goal's conversation; null: it hides the side. */
+  backTo: string | null;
   /** Which of its two views shows; null for a task with only one, or while changes show. */
   pane: ChatPane | null;
   onPane: (pane: ChatPane) => void;
@@ -76,8 +77,7 @@ export function TaskHeader({
     <header className={styles.header} data-at={at} data-reviewing={changes?.isShown || undefined}>
       <div className={styles.bar}>
         <AriaButton className={styles.back} onPress={onBack}>
-          <ChevronLeft size={15} strokeWidth={2} aria-hidden="true" />
-          <span className={styles.backName}>{backTo}</span>
+          <BackWords to={backTo} className={styles.backName} />
         </AriaButton>
         <RecentMenu project={project} task={task} onOpen={onOpen} />
         <span className={styles.spacer} />

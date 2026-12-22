@@ -26,12 +26,14 @@
   "errorAction": {
     "retry": "Try again",
     "startAgain": "Start again",
+    "tryAgain": "Try again",
     "restartAccount": "Restart account",
     "showLogs": "Show logs",
     "checkProxy": "Check proxy",
     "editProxy": "Edit proxy",
     "chooseProxy": "Choose a proxy",
     "chooseClaudeVersion": "Choose a version",
+    "chooseTimezone": "Choose the time zone yourself",
     "openComponents": "Go to components",
     "shareFolder": "Share this folder",
     "reshareFolder": "Share again",
@@ -109,13 +111,42 @@
       "forbidden": "Its “{setting}” setting isn’t allowed: it could affect this computer, or connect without going through the proxy. Remove it, then paste the link again.",
       "environment": "The value of “{setting}” uses env: to read an environment variable of this computer, which isn’t allowed. Replace it with the actual value, then paste the link again.",
       "mask": "The “{setting}” mask in finalmask (fm in a link) isn’t allowed: it could affect this computer, or connect without going through the proxy. Remove it, then paste the link again.",
-      "repeated": "The same setting is there twice, in different capitalization (such as address and Address). Keep only one, then paste the link again."
+      "repeated": "The same setting is there twice, in different capitalization (such as address and Address). Keep only one, then paste the link again.",
+      "skipsVerification": "It asks to skip certificate verification (allowInsecure), which Xray-core no longer supports. Remove that setting; if the server’s certificate is self-signed, give the certificate’s SHA-256 fingerprint instead (pinnedPeerCertSha256 in JSON, pcs in a link), then paste it again.",
+      "frontMissing": "It goes through another node first (dialerProxy names its tag), but no node you pasted has that tag. Add the front node to outbounds with that exact tag, then paste it all again.",
+      "sameTag": "Two of its nodes have the same tag, so it isn’t clear which one to go through first. Give each node its own tag, set the exit’s dialerProxy to the front node’s tag, then paste it again.",
+      "frontLoop": "Its nodes go through each other in a circle, so nothing can connect. Check the dialerProxy of each one, then paste it again.",
+      "severalProxies": "It holds more than one proxy, and they don’t form a single chain. To go through another node first, put that node’s tag in your proxy’s dialerProxy. Keep only the proxy you want and the front nodes it goes through, remove the rest (such as direct and block), then paste it again.",
+      "credentials": "Fill in both the user name and the password, each up to 255 bytes. In JSON, write them as user and pass, inside users if the server is in servers, otherwise next to address. Then paste it again.",
+      "oneServer": "Each SOCKS5 node takes one server and one user name and password. Remove the others, then paste it again.",
+      "frontUnclear": "Its record and its saved settings disagree on whether it goes through a front node. Nothing connects, because a direct connection could bypass that node. Paste its complete settings again, front node included, or delete it and add it again."
+    },
+    "proxyFront": {
+      "title": "It can’t go through this proxy first",
+      "loop": "The proxy you chose goes through this one itself, so nothing could connect. Choose another one, or connect directly.",
+      "tooMany": "“{proxy}” can go through at most {limit} other proxies, and this makes more. Choose another one, or connect directly.",
+      "servers": "The whole way through “{proxy}” can pass at most {limit} servers, and this makes more. Choose another one, or connect directly.",
+      "udp": "A proxy reached over UDP can’t go through another one. Connect directly instead.",
+      "exportTitle": "Can’t export “{proxy}” with the proxies it goes through",
+      "exportSize": "Together they’re too large for the exported file. Give the account another proxy, or let “{proxy}” connect directly, then export again.",
+      "ownUnreachableTitle": "Can’t reach the front node pasted with “{proxy}”",
+      "ownUnreachableHint": "Check the front node in what you pasted, or ask its provider whether it is online.",
+      "ownWorksTitle": "The front node pasted with it works, but “{proxy}” doesn’t answer",
+      "ownWorksHint": "Check the address and port of “{proxy}”. Some providers only accept certain places: try another front node.",
+      "inUse": "Proxies that go through it first: {proxies}. Let them go through another proxy, or connect directly, then try again."
     },
     "phonePairings": {
       "title": "Can’t read or save the phone pairings"
     },
     "chromeKeyring": {
       "title": "Couldn’t read or save the password that protects Google Chrome’s sign-ins"
+    },
+    "chromeInstall": {
+      "title": "Couldn’t install Chrome in the sandbox"
+    },
+    "chromeUnsupported": {
+      "title": "Chrome can’t run in this sandbox",
+      "hint": "Google makes no Chrome for Linux on this sandbox’s processor."
     },
     "desktopHelperLeft": {
       "title": "Couldn’t close Claude Desktop from here",

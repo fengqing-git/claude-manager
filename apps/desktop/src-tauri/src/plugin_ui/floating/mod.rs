@@ -26,7 +26,7 @@ use crate::link::DaemonLink;
 use crate::on_top::geometry::{Rect, Screen, pick};
 use crate::on_top::{self, Layer};
 use crate::operated::Operated;
-use crate::{browser_chrome, dock, lifecycle};
+use crate::{browser_chrome, dock, lifecycle, notice_window};
 
 /// The glass's corners.
 #[cfg(target_os = "macos")]
@@ -171,6 +171,13 @@ impl FloatingWindows {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.lock().is_empty()
+    }
+
+    /// Where they are on screen, or come back to.
+    pub(crate) fn frames(&self) -> Vec<Rect> {
+        let open = self.lock();
+        let spots = open.iter().filter_map(|open| open.stage.spot());
+        spots.map(|spot| spot.frame).collect()
     }
 }
 
@@ -387,6 +394,8 @@ fn arrange_now(app: &AppHandle<Wry>) {
             Step::Leave => on_top::hide(&window),
         }
     }
+    // Which keeps clear of the windows here.
+    notice_window::make_room(app);
 }
 
 fn screen_of_pointer(screens: &[Screen]) -> Option<&Screen> {
@@ -416,6 +425,7 @@ fn ended(app: &AppHandle<Wry>, label: &str, reason: FloatingWindowEnd) {
     let Some(closed) = app.state::<FloatingWindows>().remove(label, reason) else {
         return;
     };
+    notice_window::make_room(app);
     let link = app.state::<DaemonLink>().inner().clone();
     tauri::async_runtime::spawn(async move {
         tell(&link, closed).await;

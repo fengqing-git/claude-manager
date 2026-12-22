@@ -17,6 +17,7 @@ use cm_instance::{InstallProgress, LocalSshKeysError, Rejection};
 use cm_proto::SetupProgress;
 
 use crate::errors::Chain;
+use crate::region::todays_name;
 
 const GIB: u64 = 1 << 30;
 /// Error details are for logs and bug reports; long guest output is cut.
@@ -32,7 +33,8 @@ pub(crate) fn spec(instance: &Instance, protected: &[std::path::PathBuf]) -> Ins
         hardware: instance.hardware.clone(),
         resources: resources(&instance.resources),
         locale: instance.environment.locale.as_str().to_owned(),
-        timezone: instance.environment.timezone.as_str().to_owned(),
+        // Linux has today's names alone; the account keeps the one it was given.
+        timezone: todays_name(instance.environment.timezone.as_str()).to_owned(),
         proxy: None,
         lan_access: instance.lan_access,
         build_place: instance.build_place,
@@ -718,6 +720,8 @@ mod tests {
             resources: cm_model::Resources::DEFAULT,
             hardware: cm_model::HardwareProfile::default(),
             proxy_location_override: None,
+            follow_proxy_region: Some(false),
+            is_timezone_settled: true,
             share_sessions: false,
             sync_host_sessions: false,
             lan_access: false,
@@ -737,6 +741,14 @@ mod tests {
             spec(&instance, &[]).claude_version,
             Some(cm_model::ClaudeVersion::MINIMUM)
         );
+
+        // And the time zone by the name Linux has, whatever name it was chosen by.
+        assert_eq!(spec(&instance, &[]).timezone, "UTC");
+        for (listed, today) in crate::region::LISTED_BY_OLD_NAMES {
+            instance.environment.timezone = cm_model::Timezone::parse(listed).unwrap();
+            assert_eq!(instance.environment.timezone.as_str(), listed);
+            assert_eq!(spec(&instance, &[]).timezone, today);
+        }
     }
 
     #[test]

@@ -83,17 +83,21 @@ fn runs_with(
     let listed: &[AgentModel] = agent
         .map(|agent| agent.models.as_slice())
         .unwrap_or_default();
-    let own = |value: fn(&AgentReading) -> Option<&String>| {
-        named(agent.and_then(value).map(String::as_str))
-    };
-    let chosen = named(task.model.as_deref()).or_else(|| own(|agent| agent.model.as_ref()));
+    let own_model = agent.and_then(|agent| agent.model.as_deref());
+    let asked = task.model.as_deref().map(str::trim);
+    let asked = asked.filter(|model| !model.is_empty()).or(own_model);
+    let chosen = named(asked);
     let row = listed.iter().find(|model| match chosen {
         Some(id) => model.id == id,
         None => model.is_default,
     });
     let model = chosen.or_else(|| named(row.map(|row| row.id.as_str())));
+    // As its runs are given it: an agent CLI's own effort goes only with its own model.
+    let own_effort = agent
+        .filter(|agent| agent.cli.is_none() || asked == own_model)
+        .and_then(|agent| agent.effort.as_deref());
     let effort = named(task.effort.as_deref())
-        .or_else(|| own(|agent| agent.effort.as_ref()))
+        .or_else(|| named(own_effort))
         .or_else(|| named(row.and_then(|row| row.default_effort.as_deref())));
     let tier = named_tier(task.tier.as_deref()).filter(|_| agent.is_some());
     let choice = model.and_then(|model| choice_of(model, offered));

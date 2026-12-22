@@ -1,5 +1,5 @@
-//! Account copies whose proxy is an Xray node: schema 4, the node inside the proxy record,
-//! what older Apps make of it, and importing and exporting one.
+//! Account copies whose proxy is not SOCKS5: schema 4, the node inside the proxy record, what
+//! older Apps make of it, and importing and exporting one.
 #![cfg(any(target_os = "macos", windows))]
 
 use std::num::NonZeroU16;
@@ -21,14 +21,19 @@ use super::{commit, configuration, tests};
 
 const TROJAN: &str = "trojan://trojan-secret-pass@node.example.com:443?sni=node.example.com#Tokyo";
 
-fn node() -> cm_proxy_link::CoreSpec {
-    match cm_proxy_link::parse(TROJAN).unwrap().secret {
+/// The node of a share link or of pasted Xray JSON.
+pub(super) fn node_of(link: &str) -> cm_proxy_link::CoreSpec {
+    match cm_proxy_link::parse(link).unwrap().secret {
         cm_proxy_link::LinkSecret::Core(spec) => spec,
         cm_proxy_link::LinkSecret::Socks(_) => panic!("expected a node"),
     }
 }
 
-fn record(protocol: ProxyProtocol, has_credentials: bool) -> Proxy {
+fn node() -> cm_proxy_link::CoreSpec {
+    node_of(TROJAN)
+}
+
+pub(super) fn record(protocol: ProxyProtocol, has_credentials: bool) -> Proxy {
     Proxy {
         id: ProxyId::generate(),
         name: ProxyName::parse("Route").unwrap(),
@@ -37,12 +42,13 @@ fn record(protocol: ProxyProtocol, has_credentials: bool) -> Proxy {
         has_credentials,
         protocol,
         detail: node().summary().detail.clone(),
+        front_id: None,
         created_at: Timestamp::now(),
         updated_at: Timestamp::now(),
     }
 }
 
-fn archived_node() -> ArchivedProxy {
+pub(super) fn archived_node() -> ArchivedProxy {
     ArchivedProxy {
         proxy: record(ProxyProtocol::Trojan, false),
         credentials: None,
@@ -52,7 +58,7 @@ fn archived_node() -> ArchivedProxy {
 }
 
 /// A schema 4 copy of an account whose proxy is a node, with a browser as on this platform.
-fn manifest(proxy: ArchivedProxy) -> (tempfile::TempDir, Manifest) {
+pub(super) fn manifest(proxy: ArchivedProxy) -> (tempfile::TempDir, Manifest) {
     let (source, mut manifest) = tests::fixture();
     manifest.schema = 4;
     manifest
@@ -72,7 +78,7 @@ fn manifest(proxy: ArchivedProxy) -> (tempfile::TempDir, Manifest) {
     (source, manifest)
 }
 
-fn is_invalid(manifest: &Manifest) -> bool {
+pub(super) fn is_invalid(manifest: &Manifest) -> bool {
     matches!(manifest.validate(), Err(ArchiveError::Invalid(_)))
 }
 

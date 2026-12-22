@@ -1,15 +1,23 @@
 // Pieces the mock link readers share: errors, addresses, names and detail labels.
+import { isUdpProtocol } from '@/features/proxies/proxyFront';
 import { isValidPort, normalizeHost } from '@/lib/validation';
 import type { ProxyCredentials, ProxyLinkPreview, ProxyProtocol } from '../types';
 
 export const MAX_LINK_BYTES = 16 * 1024;
 
-/** A link the daemon would refuse (`proxy_link_invalid`). */
-export class ProxyLinkError extends Error {}
+/** A link the daemon would refuse (`proxy_link_invalid`), with the `reason` it gives for some. */
+export class ProxyLinkError extends Error {
+  readonly reason: string | undefined;
+
+  constructor(message: string, reason?: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
 
 export interface ParsedMockLink {
   preview: ProxyLinkPreview;
-  /** SOCKS5 user name and password from the link; null for every other protocol. */
+  /** The user name and password of a plain SOCKS5 server; null for all that stays a link. */
   credentials: ProxyCredentials | null;
 }
 
@@ -21,8 +29,8 @@ export interface Server {
 export type Detail = (string | null)[];
 export type Parsed = ParsedMockLink;
 
-export function fail(message: string): never {
-  throw new ProxyLinkError(message);
+export function fail(message: string, reason?: string): never {
+  throw new ProxyLinkError(message, reason);
 }
 
 export const malformed = (): never => fail('the proxy link could not be read');
@@ -132,12 +140,22 @@ export function joinDetail(parts: Detail): string | null {
   return shown.length > 0 ? shown.join(' · ') : null;
 }
 
+/** Whether a node is reached over UDP, by its protocol or transport; `alpn` is what TLS offers. */
+export function isUdpNode(protocol: ProxyProtocol, network: string, alpn: string): boolean {
+  const transport = TRANSPORTS.get(network.trim().toLowerCase());
+  return (
+    isUdpProtocol(protocol) ||
+    transport === 'mKCP' ||
+    (transport === 'XHTTP' && alpn.trim().toLowerCase() === 'h3')
+  );
+}
+
 export function core(
   protocol: ProxyProtocol,
   server: Server,
   detail: Detail,
   name: string | null,
-  insecure = false,
+  { insecure = false, overUdp = isUdpProtocol(protocol) } = {},
 ): Parsed {
   const preview: ProxyLinkPreview = {
     protocol,
@@ -147,6 +165,7 @@ export function core(
     name,
     hasCredentials: false,
     insecure,
+    overUdp,
   };
   return { preview, credentials: null };
 }
@@ -164,6 +183,7 @@ export function socks(
     name,
     hasCredentials: credentials !== null,
     insecure: false,
+    overUdp: false,
   };
   return { preview, credentials };
 }

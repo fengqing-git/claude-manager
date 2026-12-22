@@ -9,7 +9,7 @@ import type { Places } from './pickerWire';
 const t = i18n.getFixedT('zh-TW');
 
 const mac: Places = {
-  account: 'Nya',
+  account: 'Work',
   start: null,
   computer: [
     { kind: 'home', name: 'ann', path: '/Users/ann' },
@@ -118,7 +118,7 @@ describe('the folders in the list', () => {
 describe('error texts', () => {
   const context = {
     language: 'zh-TW' as const,
-    account: 'Nya',
+    account: 'Work',
     nameOf: (path: string) => path.split('/').at(-1) ?? path,
   };
 
@@ -134,7 +134,7 @@ describe('error texts', () => {
 
   it('fill the account a text speaks of when the shell left it out', () => {
     const text = pickerErrorText({ code: 'guest_unreachable', message: 'late' }, context, t);
-    expect(text.title).toContain('Nya');
+    expect(text.title).toContain('Work');
     expect(text.title).not.toContain('{account}');
   });
 
@@ -163,7 +163,7 @@ describe('the footer', () => {
       footerNote({ location: home, places: mac, chosen, shares, isOverLimit: false }, t);
     expect(note([folder], true)).toMatchObject({
       tone: 'share',
-      text: '這個資料夾會共用給「Nya」，Claude 可以讀寫裡面的檔案。',
+      text: '這個資料夾會共用給「Work」，Claude 可以讀寫裡面的檔案。',
     });
     expect(
       note([{ ...folder, path: '/Users/ann/Developer/app', sharing: 'shared' }], false),
@@ -186,7 +186,7 @@ describe('the footer', () => {
   it('offers sharing the outer folder or replacing the inner ones, and asks again', () => {
     const answers: unknown[] = [];
     const answer = { kind: 'host' as const, paths: ['/team/week'], share: true };
-    const context = { language: 'zh-TW' as const, account: 'Nya', nameOf: (path: string) => path };
+    const context = { language: 'zh-TW' as const, account: 'Work', nameOf: (path: string) => path };
     const inside = footerProblem(
       {
         error: {

@@ -407,3 +407,44 @@ fn carries_what_still_waits_into_the_conversation_after_clear() {
         [("held", true)]
     );
 }
+
+#[test]
+fn ended_before_anything_is_said_after_clear_it_is_left_and_keeps_what_waits() {
+    for fact in [
+        Fact::ProgramExited { is_failure: false },
+        Fact::BridgeExited,
+        Fact::AccountStopping,
+    ] {
+        let mut harness = Harness::started();
+        harness.line(turn_start("t"));
+        harness.send("k1", "waits").ok();
+        assert!(!harness.conversation.is_cleared());
+        harness.line(event(
+            json!({ "kind": "command_output", "name": "clear", "args": "", "text": "" }),
+        ));
+        assert!(harness.conversation.is_cleared());
+
+        harness.fact(fact.clone());
+        assert!(harness.conversation.is_ended(), "{fact:?}");
+        assert_eq!(harness.conversation.chat(), &chat_ref(support::SESSION));
+        assert!(harness.conversation.is_cleared(), "{fact:?}");
+        let waiting = harness.conversation.waiting();
+        let texts: Vec<_> = waiting.iter().map(|entry| entry.text.as_str()).collect();
+        assert_eq!(texts, ["waits"], "{fact:?}");
+        assert_eq!(harness.viewer().queue.len(), 1, "viewers see it wait too");
+    }
+}
+
+#[test]
+fn what_is_said_after_clear_is_the_next_conversations() {
+    let mut harness = Harness::started();
+    harness.line(event(
+        json!({ "kind": "command_output", "name": "clear", "args": "", "text": "" }),
+    ));
+    assert!(harness.conversation.is_cleared());
+    harness.line(event(
+        json!({ "kind": "turn_start", "turn": "t", "session": NEXT_SESSION }),
+    ));
+    assert_eq!(harness.conversation.chat(), &chat_ref(NEXT_SESSION));
+    assert!(!harness.conversation.is_cleared());
+}

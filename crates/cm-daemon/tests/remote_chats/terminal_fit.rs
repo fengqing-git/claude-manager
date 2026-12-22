@@ -5,11 +5,12 @@
 //! someone types there or from its banner; the phone letting go gives it back. The wheel goes
 //! as the program takes the mouse. A phone that did not declare it reads what it read before.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use cm_client::HeldEvent;
+use cm_client::{HeldEvent, HeldSession};
 use cm_proto::TtySize;
 use cm_remote::api::ApiError;
+use cm_remote::api::limits::TERMINAL_FIT_SETTLE;
 use serde_json::{Value, json};
 
 use crate::common::WAIT;
@@ -73,6 +74,19 @@ async fn until_seen_size(computer: &Computer, run: u32, cols: u16, rows: u16) {
     .await;
 }
 
+/// The pane's output until Claude Code drew itself for the first time, which names no size: only
+/// another size than the terminal began with has it draw again.
+async fn until_drawn(pane: &mut HeldSession) {
+    let mut shown = Vec::new();
+    while !contains(&shown, DRAWN.as_bytes()) {
+        match tokio::time::timeout(WAIT, pane.next_event()).await.unwrap() {
+            Some(HeldEvent::Stdout(bytes)) => shown.extend_from_slice(&bytes),
+            Some(_) => {}
+            None => panic!("the pane closed"),
+        }
+    }
+}
+
 /// The stream's events until an `owner`, applied on the way; its word.
 async fn next_owner(seen: &mut Seen, phone: &mut PhoneLink) -> String {
     let event = seen.until_kind(phone, "owner").await;
@@ -93,13 +107,16 @@ async fn until_resized(seen: &mut Seen, phone: &mut PhoneLink, cols: u16, rows: 
 async fn a_phone_has_the_terminal_at_its_width_until_the_pane_takes_it_back() {
     let (computer, mut phone, host, chat) = ready(&["chatTerminal", "chatTerminalFit"]).await;
     let run = &computer.served.run;
-    let pane = run.terminal(&host).await;
+    let mut pane = run.terminal(&host).await;
     pane.control().resize(100, 30).await.unwrap();
     run.until_size(&host, size(100, 30)).await;
+    until_drawn(&mut pane).await;
 
     // Opened at its size: the terminal takes it before the first screen, which Claude Code drew
     // for it.
+    let asked = Instant::now();
     let (opened, mut seen) = open_at(&mut phone, &chat, 46, 20).await;
+    let waited = asked.elapsed();
     assert_eq!(
         (opened["cols"].as_u64(), opened["rows"].as_u64()),
         (Some(46), Some(20))
@@ -115,9 +132,16 @@ async fn a_phone_has_the_terminal_at_its_width_until_the_pane_takes_it_back() {
         (first["cols"].as_u64(), first["rows"].as_u64()),
         (Some(46), Some(20))
     );
-    assert!(seen.text().contains("size 46x20"), "{}", seen.text());
-    assert!(seen.text().contains(DRAWN), "{}", seen.text());
+    // On a busy machine it may take longer than the computer waits for that: it comes next then.
+    let is_drawn = seen.text().contains("size 46x20") && seen.text().contains(DRAWN);
+    assert!(
+        is_drawn || waited >= TERMINAL_FIT_SETTLE,
+        "answered after {waited:?} with {}",
+        seen.text()
+    );
     assert_eq!(next_owner(&mut seen, &mut phone).await, "self");
+    seen.until_shown(&mut phone, "size 46x20").await;
+    seen.until_shown(&mut phone, DRAWN).await;
     assert_eq!(run.size_of(&host).await, Some(size(46, 20)));
     until_seen_size(&computer, 1, 46, 20).await;
     let fit = host_view(&computer, &host).await.terminal_fit.unwrap();

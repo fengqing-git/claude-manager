@@ -95,6 +95,11 @@ const NEVER_METHODS: &[&str] = &[
     "remote.noticeDismiss",
     "remote.phoneSignOut",
     "remote.phoneTerminalEnd",
+    // The app's own notice window: what waits for the person, and until when it is quiet.
+    "deskNotice.list",
+    "deskNotice.dismiss",
+    "deskNotice.setQuiet",
+    "deskNotice.setSight",
     // Voice input: its keys, the microphone's sound and what the person says.
     "voice.start",
     "voice.audio",
@@ -118,6 +123,7 @@ const NEVER_PREFIXES: &[&str] = &[
     "account.archive.",
     "feedback.",
     "remote.",
+    "deskNotice.",
     "plugin.",
     "store.",
     "voice.",
@@ -129,6 +135,7 @@ const NEVER_EVENTS: &[&str] = &[
     "engine.offer",
     "auth.changed",
     "remote.pairing",
+    "deskNotice.changed",
     "voice.partial",
     "voice.polishing",
 ];
@@ -163,8 +170,10 @@ const RUNS_HERE_METHODS: &[&str] = &[
     "crew.approve",
 ];
 
-/// What the daemon answers only for the app's own window.
+/// What only the app itself asks for.
 const APP_ONLY_METHODS: &[&str] = &[
+    // Names a file by its path on this computer.
+    "browser.openFile",
     "chat.addFile",
     "chat.desktop",
     "chat.desktopCommand",

@@ -25,6 +25,9 @@ describe('error actions', () => {
   it('offer a fix for the errors people can resolve themselves', () => {
     expect(actionsFor('proxy_unreachable')).toEqual(['startAgain', 'checkProxy']);
     expect(actionsFor('proxy_auth_failed')).toEqual(['editProxy']);
+    expect(actionsFor('proxy_front_unreachable')).toEqual(['editProxy']);
+    expect(actionsFor('proxy_exit_unreachable')).toEqual(['editProxy']);
+    expect(actionsFor('proxy_exit_no_internet')).toEqual(['editProxy']);
     expect(actionsFor('folder_not_shared')).toEqual(['shareFolder']);
     expect(actionsFor('folder_changed')).toEqual(['reshareFolder']);
     expect(actionsFor('folder_access_denied')).toEqual(['openPrivacySettings']);
@@ -34,7 +37,10 @@ describe('error actions', () => {
     expect(actionsFor('claude_version_unavailable')).toEqual(['chooseClaudeVersion']);
     expect(actionsFor('keychain_denied')).toEqual(['retry', 'editProxy']);
     expect(actionsFor('not_enough_disk')).toEqual(['openStorageSettings']);
+    expect(actionsFor('timezone_not_set')).toEqual(['startAgain', 'showLogs']);
     expect(actionsFor('name_taken')).toEqual([]);
+    // Another one is chosen right where it was refused.
+    expect(actionsFor('proxy_front_invalid')).toEqual([]);
     // The gate in front of the app takes care of this.
     expect(actionsFor('auth_required')).toEqual([]);
   });

@@ -18,7 +18,8 @@ use crate::shares::{ShareInputs, SharePlan};
 use crate::spec::SessionSharing;
 
 const REPORT_TIMEOUT: Duration = Duration::from_secs(3);
-const MAX_REPORT_BYTES: usize = 4096;
+/// What is read of the helper's report; the helper keeps it below that.
+pub(crate) const MAX_REPORT_BYTES: usize = 64 * 1024;
 
 /// The conversation view as the last update of the shared folders left it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,12 +58,27 @@ pub enum MountProblemKind {
     NotMounted,
 }
 
+/// How moving the conversations on Linux's own disk into the mounted view goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationMove {
+    /// Some conversations may not be in the view yet.
+    Moving,
+    /// Every conversation's record is in the view.
+    Done,
+    /// Some record could not be moved; it is tried again at the next mount.
+    Unfinished,
+    /// Linux did not say.
+    Unknown,
+}
+
 /// How the last move of the disk history into the view went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MigrationReport {
     /// Files and folders that could not be copied.
     pub failed: u64,
-    /// Everything was moved; the move is not done again.
+    /// Files that stay on Linux's own disk, because the view holds a different version of them.
+    pub diverged: u64,
+    /// Nothing is left to be moved.
     pub complete: bool,
     /// Why the move stopped before copying anything.
     pub error: Option<String>,
@@ -71,21 +87,49 @@ pub struct MigrationReport {
 impl MigrationReport {
     /// The helper's JSON summary; `None` for anything else.
     pub fn parse(json: &[u8]) -> Option<Self> {
-        #[derive(Deserialize)]
-        struct Summary {
-            #[serde(default)]
-            failed: u64,
-            #[serde(default)]
-            complete: bool,
-            #[serde(default)]
-            error: Option<String>,
-        }
-        let summary: Summary = serde_json::from_slice(json).ok()?;
+        let summary = MoveSummary::parse(json)?;
         Some(Self {
             failed: summary.failed,
+            diverged: summary.diverged,
             complete: summary.complete,
-            error: summary.error.map(|error| excerpt(&error)),
+            error: summary.error,
         })
+    }
+}
+
+/// All the helper's report counts. It also names files, which nothing here reads.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct MoveSummary {
+    pub copied: u64,
+    /// Records of which the view had only a part, completed line by line.
+    pub joined: u64,
+    pub present: u64,
+    pub diverged: u64,
+    pub failed: u64,
+    /// Records of conversations that are not in the view yet.
+    pub waiting: Option<u64>,
+    pub complete: bool,
+    pub error: Option<String>,
+}
+
+impl MoveSummary {
+    pub(crate) fn parse(json: &[u8]) -> Option<Self> {
+        let summary: Self = serde_json::from_slice(json).ok()?;
+        Some(Self {
+            error: summary.error.map(|error| excerpt(&error)),
+            ..summary
+        })
+    }
+
+    /// Only the records count: a conversation can go on in the view without its side files.
+    pub(crate) fn outcome(&self) -> ConversationMove {
+        let is_all_there = self.waiting.map_or(self.complete, |waiting| waiting == 0);
+        if self.error.is_none() && is_all_there {
+            ConversationMove::Done
+        } else {
+            ConversationMove::Unfinished
+        }
     }
 }
 
@@ -93,7 +137,7 @@ impl MigrationReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConversationStatus {
     pub mount: ConversationMount,
-    /// `None` before the move finished once, or when the view is not mounted.
+    /// `None` while conversations are being moved, or when the view is not mounted.
     pub migration: Option<MigrationReport>,
 }
 
@@ -137,12 +181,12 @@ pub(crate) async fn after_apply(
     added: Option<&InstanceError>,
     mounted: Option<&InstanceError>,
 ) -> ConversationMount {
-    let SessionSharing::Conversations(id) = inputs.sharing else {
+    let SessionSharing::Conversations(_) = inputs.sharing else {
         return ConversationMount::Off;
     };
-    let own = inputs.paths.private_conversations(id);
-    if let Some((_, reason)) = plan.skipped.iter().find(|(path, _)| *path == own) {
-        return failed(MountProblemKind::FolderUnavailable, chain(reason));
+    if let Some((dir, reason)) = &plan.unusable {
+        let detail = format!("{}: {}", dir.name(), chain(reason));
+        return failed(MountProblemKind::FolderUnavailable, detail);
     }
     let Some(layout) = layout(applied) else {
         let detail = added.map_or_else(
@@ -267,6 +311,7 @@ mod tests {
             report,
             MigrationReport {
                 failed: 2,
+                diverged: 1,
                 complete: false,
                 error: None
             }
@@ -281,5 +326,32 @@ mod tests {
             None
         );
         assert_eq!(MigrationReport::parse(br#"{"failed":-1}"#), None);
+    }
+
+    #[test]
+    fn a_move_is_done_once_no_record_is_left_behind() {
+        let outcome = |json: &str| MoveSummary::parse(json.as_bytes()).unwrap().outcome();
+        for done in [
+            r#"{"copied":3,"failed":0,"waiting":0,"complete":true}"#,
+            // Only files beside the records, or versions the view has its own of.
+            r#"{"copied":3,"failed":2,"waiting":0,"complete":false,"left":["-app/x/a.txt"]}"#,
+            r#"{"diverged":4,"waiting":0,"complete":true}"#,
+            // A helper that does not count them.
+            r#"{"copied":3,"complete":true}"#,
+        ] {
+            assert_eq!(outcome(done), ConversationMove::Done, "{done}");
+        }
+        for unfinished in [
+            r#"{"copied":3,"failed":1,"waiting":1,"complete":false}"#,
+            r#"{"error":"Permission denied","complete":false}"#,
+            r#"{"error":"Permission denied","waiting":0,"complete":true}"#,
+            r#"{"failed":1,"complete":false}"#,
+        ] {
+            assert_eq!(
+                outcome(unfinished),
+                ConversationMove::Unfinished,
+                "{unfinished}"
+            );
+        }
     }
 }

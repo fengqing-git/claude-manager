@@ -6,6 +6,7 @@ mod agents;
 mod base;
 mod board;
 mod capacity;
+mod choices;
 mod claims;
 mod cut;
 mod directory;
@@ -279,16 +280,19 @@ impl Fixture {
     }
 
     pub(super) async fn start_with(&self, member: &str, more: Value) -> String {
+        let row = self.start_row(member, more).await;
+        let id = row["id"].as_str();
+        id.unwrap_or_else(|| panic!("{row}")).to_owned()
+    }
+
+    /// What `start` answers about one task for `member`.
+    pub(super) async fn start_row(&self, member: &str, more: Value) -> Value {
         let mut item = json!({"title": "Do it", "spec": "All of it.", "member": member});
         for (name, value) in more.as_object().unwrap() {
             item[name] = value.clone();
         }
         let answer = self.lead("start", json!({"tasks": [item]})).await.unwrap();
-        let task = &answer["tasks"][0];
-        task["id"]
-            .as_str()
-            .unwrap_or_else(|| panic!("{answer}"))
-            .to_owned()
+        answer["tasks"][0].clone()
     }
 
     /// A task of `member` whose run the test plays.

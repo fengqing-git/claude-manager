@@ -1,0 +1,62 @@
+/* Its distance to what it answers goes with it: a card without a foot ends at its last line. */
+.foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Everything on one row. Where that leaves too little for what is typed, the words take it all and
+   the buttons stay where they were, on a row under them. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--control);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.note {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: var(--control);
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  line-height: 18px;
+  animation: var(--motion-fade-in);
+}
+
+.note[data-sent] {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.done {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: light-dark(#279b48, #2ba84e);
+  color: #ffffff;
+  animation: land calc(var(--duration-panel) * var(--motion-scale)) var(--ease-spring) backwards;
+}
+
+@keyframes land {
+  from {
+    transform: scale(0.4);
+  }
+}

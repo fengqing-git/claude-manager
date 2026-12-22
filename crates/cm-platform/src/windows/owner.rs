@@ -21,9 +21,6 @@ use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken}
 
 use super::security::{owned, token_user};
 
-/// BUILTIN\Administrators.
-pub(crate) const ADMINISTRATORS: &str = "S-1-5-32-544";
-
 /// READ_CONTROL, WRITE_DAC and FILE_READ_ATTRIBUTES: what protecting a file takes.
 const PROTECT_ACCESS: u32 = 0x0002_0000 | 0x0004_0000 | 0x80;
 const WRITE_OWNER: u32 = 0x0008_0000;
@@ -100,6 +97,7 @@ pub(crate) fn open_to_protect(options: &mut OpenOptions, path: &Path) -> io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::private_access::ADMINISTRATORS;
     use crate::windows::security::{current_sid, sid_string};
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Authorization::{ConvertStringSidToSidW, GetSecurityInfo};
@@ -196,5 +194,18 @@ mod tests {
         assert_eq!(owner_of(&file), me);
         crate::check_private_directory(&folder).expect("private folder passes the check");
         crate::check_private_file(&opened).expect("private file passes the check");
+    }
+
+    #[test]
+    fn a_folder_that_only_has_to_be_there_is_not_taken_back() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let folder = directory.path().join("library");
+        std::fs::create_dir(&folder).expect("folder");
+        if !give_to_administrators(&folder) {
+            println!("SKIP: not elevated, so nothing here can belong to the Administrators group");
+            return;
+        }
+        crate::create_private_dir_if_missing(&folder).expect("folder accepted");
+        assert_eq!(owner_of(&folder), ADMINISTRATORS);
     }
 }

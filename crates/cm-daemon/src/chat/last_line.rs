@@ -18,6 +18,24 @@ pub(super) fn last_line(items: &[ChatItem]) -> Option<String> {
         .map(|line| cut_chars(&line, MAX_LINE_CHARS).to_owned())
 }
 
+/// The last `count` lines of Claude's newest words, each at most [`MAX_LINE_CHARS`].
+pub(super) fn last_lines(items: &[ChatItem], count: usize) -> Option<String> {
+    items.iter().rev().find_map(|item| match &item.body {
+        ItemBody::Assistant { text, .. } => {
+            let mut lines: Vec<String> = text
+                .lines()
+                .rev()
+                .filter_map(plain)
+                .take(count)
+                .map(|line| cut_chars(&line, MAX_LINE_CHARS).to_owned())
+                .collect();
+            lines.reverse();
+            (!lines.is_empty()).then(|| lines.join("\n"))
+        }
+        _ => None,
+    })
+}
+
 /// `line` in plain words; none of one that only fences, rules off or frames.
 fn plain(line: &str) -> Option<String> {
     let line = line.trim();

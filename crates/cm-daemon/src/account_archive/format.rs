@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use cm_model::{Instance, Proxy, ProxyCredentials};
 use cm_proto::AccountArchiveSummary;
+use cm_proxy_link::CoreSpec;
 use jiff::Timestamp;
 use serde::de::Deserializer;
 use serde::de::IgnoredAny;
@@ -187,13 +188,20 @@ fn claude_email(value: serde_json::Value) -> Option<String> {
 #[path = "browser_archive_tests.rs"]
 mod browser_archive_tests;
 
-/// The account's proxy. The node of a proxy that is not SOCKS5 travels inside the proxy
-/// record as `core`: Apps before schema 4 read that record leniently, so they reach the schema
-/// check and refuse the copy as unsupported rather than call it damaged.
+/// The first schema whose proxy is not SOCKS5.
+const NODE_SCHEMA: u32 = 4;
+/// The first schema whose proxy is a SOCKS5 server behind a front node; the newest one.
+const FRONT_NODE_SCHEMA: u32 = 5;
+
+/// The account's proxy. The node of one that runs in Xray travels inside the proxy record as
+/// `core`: Apps before schema 4 read that record leniently, so they reach the schema check and
+/// refuse the copy as unsupported rather than call it damaged, as Apps of schema 4 do with
+/// schema 5.
 pub(super) struct ArchivedProxy {
     pub proxy: Proxy,
     pub credentials: Option<ProxyCredentials>,
-    /// The Xray node (compact JSON) of a proxy that is not SOCKS5; schema 4 only.
+    /// The Xray node (compact JSON) of a proxy that is not SOCKS5 (schema 4), or of a SOCKS5
+    /// server behind a front node (schema 5).
     pub core: Option<ArchivedCore>,
     /// The proxy was hidden where the copy was made (or its account was company-managed), so
     /// the import hides it too; any other proxy arrives as an ordinary one. Older copies leave
@@ -400,16 +408,63 @@ fn compatible_app_version(archive: &str, current: &str) -> bool {
 }
 
 impl ArchivedProxy {
-    /// A proxy that is not SOCKS5 has a valid node and no SOCKS5 credentials, and only
-    /// schema 4 carries one.
-    fn validate_protocol(&self, schema: u32) -> Result<()> {
-        let is_core = !self.proxy.protocol.is_native();
+    /// The schema of a copy with this proxy, when the proxy decides it: one that runs in Xray
+    /// needs a schema of its own, so that older Apps refuse the copy.
+    pub(super) fn needed_schema(&self) -> Option<u32> {
+        let schema = if self.proxy.protocol.is_native() {
+            FRONT_NODE_SCHEMA
+        } else {
+            NODE_SCHEMA
+        };
+        self.core.is_some().then_some(schema)
+    }
+
+    /// The node, checked again and against the record; `None` for a SOCKS5 server without one.
+    pub(super) fn node(&self) -> Result<Option<CoreSpec>> {
+        // An export makes the proxies this one goes through a part of its node. An id would name
+        // none of this computer's, or the wrong one.
         require(
-            self.core.is_some() == is_core && (!is_core || self.credentials.is_none()),
+            self.proxy.front_id.is_none(),
+            "the proxy goes through one that is not in the archive",
+        )?;
+        let Some(core) = &self.core else {
+            require(
+                self.proxy.protocol.is_native(),
+                "inconsistent proxy protocol",
+            )?;
+            // An older App leaves out the front node that the description stands for. Nothing
+            // keeps a hidden proxy's description, so it would be dialed directly from then on.
+            require(
+                !self.hidden || self.proxy.detail.is_none(),
+                "a hidden proxy's front node is missing",
+            )?;
+            return Ok(None);
+        };
+        let spec = CoreSpec::from_json(core.as_str())
+            .map_err(|_| ArchiveError::Invalid("invalid proxy node"))?;
+        let summary = spec.summary();
+        require(
+            self.credentials.is_none() && summary.protocol == self.proxy.protocol,
             "inconsistent proxy protocol",
         )?;
+        // Without a description, a SOCKS5 server would pass for one that is dialed directly.
         require(
-            (schema == 4) == is_core,
+            !summary.protocol.is_native()
+                || summary
+                    .detail
+                    .as_deref()
+                    .is_some_and(Proxy::is_valid_detail),
+            "invalid proxy node",
+        )?;
+        Ok(Some(spec))
+    }
+
+    /// Only the schema made for its kind of node carries one, and it always does.
+    fn validate_protocol(&self, schema: u32) -> Result<()> {
+        self.node()?;
+        require(
+            self.needed_schema()
+                .map_or(schema < NODE_SCHEMA, |needed| schema == needed),
             "proxy protocol does not match archive schema",
         )?;
         require(
@@ -418,16 +473,7 @@ impl ArchivedProxy {
                 .as_deref()
                 .is_none_or(Proxy::is_valid_detail),
             "invalid proxy detail",
-        )?;
-        if let Some(core) = &self.core {
-            let spec = cm_proxy_link::CoreSpec::from_json(core.as_str())
-                .map_err(|_| ArchiveError::Invalid("invalid proxy node"))?;
-            require(
-                spec.summary().protocol == self.proxy.protocol,
-                "inconsistent proxy protocol",
-            )?;
-        }
-        Ok(())
+        )
     }
 }
 
@@ -437,7 +483,7 @@ impl Manifest {
         if self.platform != host || self.architecture != architecture {
             return Err(ArchiveError::Platform);
         }
-        if !matches!(self.schema, 1..=4)
+        if !matches!(self.schema, 1..=FRONT_NODE_SCHEMA)
             || !compatible_app_version(&self.app_version, cm_proto::VERSION)
             || (self.schema == 1 && self.instance.share_sessions)
         {
@@ -493,7 +539,7 @@ impl Manifest {
             proxy.validate_protocol(self.schema)?;
         } else {
             require(
-                self.instance.proxy_id.is_none() && self.schema < 4,
+                self.instance.proxy_id.is_none() && self.schema < NODE_SCHEMA,
                 "missing proxy",
             )?;
         }

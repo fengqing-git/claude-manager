@@ -71,6 +71,25 @@ impl std::fmt::Debug for OpenBrowser {
     }
 }
 
+/// A file of a folder shared with the account, for its own browser to show.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenBrowserFile {
+    pub instance: InstanceId,
+    /// Its path on this computer.
+    pub path: String,
+}
+
+impl std::fmt::Debug for OpenBrowserFile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("OpenBrowserFile")
+            .field("instance", &self.instance)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +104,14 @@ mod tests {
         assert!(!debug.contains("TEST-SECRET"));
         assert!(!debug.contains("claude.ai"));
         assert!(debug.contains("has_url: true"));
+    }
+
+    #[test]
+    fn debug_never_contains_a_files_path() {
+        let request = OpenBrowserFile {
+            instance: InstanceId::generate(),
+            path: "/work/TEST-SECRET.html".into(),
+        };
+        assert!(!format!("{request:?}").contains("TEST-SECRET"));
     }
 }

@@ -15,9 +15,20 @@
     "diskGrowOnly": "Can only grow after creation",
     "timezone": "Time zone",
     "timezonePlaceholder": "Search time zones",
+    "timezoneMissing": "Choose a time zone.",
     "locale": "Region and language",
     "followProxy": "Match the proxy’s time zone and language",
-    "followProxyPending": "Applies after the proxy’s connection is tested",
+    "followProxyPending": "The first start waits for the proxy and uses its time zone and language",
+    "exit": {
+      "testing": "Checking where the proxy comes out…",
+      "waiting": "Checking where the proxy comes out, then creating the account…",
+      "found": "Comes out in {country}; the time zone is {timezone}",
+      "missing": {
+        "country": "Location not found yet. The first start waits for the proxy and uses its time zone.",
+        "zone": "Only the country is known: {country}. The time zone is {timezone} for now and changes by itself once the city is known.",
+        "proxy": "This proxy can’t be reached right now. The first start waits for it and uses its time zone."
+      }
+    },
     "claudeVersion": {
       "label": "Claude Code version",
       "latest": "Latest (updates automatically)",
@@ -74,6 +85,16 @@
     "health": "Connection",
     "testConnection": "Test connection",
     "followProxyCurrent": "Now {timezone} · {locale}",
+    "followProxyAwaited": "The time zone is set once the proxy connects, from where it comes out",
+    "followProxyWhileOpen": "An open Chrome follows the time zone at once; the language changes when Chrome is reopened",
+    "timezoneFollowed": {
+      "title": "{name} is now on {city} time",
+      "description": "A Claude that’s already open changes once you reopen it."
+    },
+    "languageFollowed": {
+      "title": "{name} now uses {locale}",
+      "description": "Its proxy comes out somewhere else. The time zone has changed too; reopen {name}’s Chrome for the language to change there."
+    },
     "lan": {
       "title": "Local network",
       "switch": "Allow the sandbox to reach the local network",
@@ -130,8 +151,10 @@
     "environment": "Time zone and language",
     "folderMode": "Access to “{folder}”",
     "environmentEditor": {
-      "scope": "The time zone and language apply to the sandbox, Google Chrome inside it included.",
+      "scope": "The time zone and language apply to the sandbox, Google Chrome inside it included: the time zone at once, the language when Chrome is reopened.",
       "applied": "Applied",
+      "awaitsProxy": "Set once the proxy connects",
+      "timezoneFirst": "Choose a time zone too, then apply",
       "stopsFollowing": "Applying stops matching the proxy"
     },
     "windows": {
@@ -282,6 +305,8 @@
     "includesList": "Sandbox and its data, Google Chrome’s sign-ins and cookies included; proxy settings",
     "excludes": "Leaves out",
     "excludesList": "/resume history, old project links and external shared folders",
+    "frontPasswords": "Also includes the password for {proxies}, which its proxy goes through first.",
+    "frontName": "“{name}”",
     "browserNote": "Google Chrome’s data is inside the sandbox and is kept in the copy. Some websites may require sign-in verification.",
     "sourcePreserved": "This creates a copy. The original account and sandbox remain available after export.",
     "importBrowserNote": "Google Chrome’s data is inside the sandbox and travels with the copy.",

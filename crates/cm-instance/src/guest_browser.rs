@@ -13,12 +13,15 @@ mod wiring;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-use cm_guest::GuestClient;
+use cm_guest::{ExitStatus, GuestClient, RunOpts};
 
-use crate::error::{InstanceError, Result, chain};
+use crate::error::{InstanceError, Result, chain, excerpt};
 use crate::machine::Machine;
 use crate::runtime::Inner;
+
+const LISTENER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Writes the wiring when the setting is on and this boot has not yet. Without the setting,
 /// wiring that came with the disk is removed.
@@ -87,5 +90,71 @@ fn warn_on_failure(inner: &Inner, action: &str, result: Result<()>) {
         // Linux stopping under it is no news.
         Ok(()) | Err(InstanceError::NotRunning | InstanceError::ShutDown) => {}
         Err(error) => inner.warn(format!("cannot {action} Google Chrome: {}", chain(&error))),
+    }
+}
+
+/// Whether something in Linux listens on `port`, as Claude Code does for its sign-in page to
+/// come back to.
+pub(crate) async fn is_listening(inner: &Inner, port: u16) -> Result<bool> {
+    let client = inner.ready_machine()?.connected_client().await?;
+    let command = format!(
+        "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -q '{}'",
+        listener_line(port)
+    );
+    let options = RunOpts {
+        timeout: LISTENER_TIMEOUT,
+        max_output: 1024,
+        ..RunOpts::default()
+    };
+    let output = client.run(&command, options).await?;
+    match &output.status {
+        ExitStatus::Code(0) => Ok(true),
+        ExitStatus::Code(1) => Ok(false),
+        status => Err(InstanceError::GuestCommand {
+            action: "looking for a listener",
+            detail: format!("{status:?}: {}", excerpt(&output.stderr_text())),
+        }),
+    }
+}
+
+/// What `grep` finds a listener by in `/proc/net/tcp`: its port in hex, nobody at the other end,
+/// and the state `0A`.
+fn listener_line(port: u16) -> String {
+    format!(":{port:04X} [0-9A-F]*:0000 0A ")
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    use super::*;
+
+    const SOCKETS: &str = "\
+  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:D431 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 21
+   1: 0100007F:1F90 0100007F:A2C4 01 00000000:00000000 00:00000000 00000000  1000        0 22
+   2: 0100007F:A2C4 0100007F:D432 01 00000000:00000000 00:00000000 00000000  1000        0 23
+   0: 00000000000000000000000001000000:0BB8 00000000000000000000000000000000:0000 0A 00000000:0
+";
+
+    #[test]
+    fn only_a_port_somebody_listens_on_is_found() {
+        let is_found = |port: u16| {
+            let mut grep = cm_platform::spawn_std_child(
+                Command::new("grep")
+                    .args(["-q", &listener_line(port)])
+                    .stdin(Stdio::piped()),
+            )
+            .unwrap();
+            // It may stop reading at its first find.
+            let _ = grep.stdin.take().unwrap().write_all(SOCKETS.as_bytes());
+            grep.wait().unwrap().success()
+        };
+        assert!(is_found(54321));
+        assert!(is_found(3000), "on IPv6 alone");
+        assert!(!is_found(8080), "a connection is no listener");
+        assert!(!is_found(54322), "somebody else's end of one");
+        assert!(!is_found(54323));
     }
 }

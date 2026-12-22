@@ -5,6 +5,7 @@
 // tried again.
 import { chatHostOf, isRoleRunning, releaseChatHost } from '@/features/terminal/chatHosts';
 import { hostErrorOf, prepareChatHost } from '@/features/terminal/hostStart';
+import { chatLeftBy, releaseLeftHosts } from '@/features/terminal/leftHosts';
 import {
   connectTerminal,
   reconnectTerminal,
@@ -24,6 +25,8 @@ import type { WorktreeLaunch } from './worktree/worktreeModel';
 export interface ChatTabLaunch {
   resume?: string;
   fork?: boolean;
+  /** The person chose to go on in `resume` though it is open elsewhere. */
+  takesOver?: boolean;
   worktree?: WorktreeLaunch;
 }
 
@@ -51,6 +54,16 @@ function fail(tabId: string, error: ApiError): void {
 }
 
 /**
+ * A tab in which nothing was said goes on with the conversation its last host ran, all the same:
+ * the daemon starts that again as it first was, with whatever waits in it, or takes it up when
+ * something was said there after all, as from a phone.
+ */
+function goingOn(tabId: string, launch: ChatTabLaunch): DaemonLaunch {
+  const chat = launch.resume ? null : chatLeftBy(tabId);
+  return chat ? { ...launch, resume: chat.session, isUnspoken: true } : launch;
+}
+
+/**
  * The tab's conversation in `host`: watched there when the daemon runs it already, else started.
  * True once the tab shows it (or another tab here does); false when the tab says why it can't.
  */
@@ -58,7 +71,7 @@ async function onDaemon(
   tabId: string,
   target: SessionTarget,
   host: ChatHost | null,
-  launch: DaemonLaunch,
+  asked: ChatTabLaunch,
 ): Promise<boolean> {
   if (isDaemonHost(host)) {
     await watchDaemonHost(tabId, target.client, host);
@@ -68,6 +81,7 @@ async function onDaemon(
     fail(tabId, hostErrorOf(tabId) ?? apiError('internal', 'the chat could not be kept'));
     return false;
   }
+  const launch = goingOn(tabId, asked);
   const started = await startDaemonTab(tabId, target.client, host, launch);
   if (started === true) return true;
   if ('inUse' in started) {
@@ -104,6 +118,18 @@ async function joinIfRunning(
   return true;
 }
 
+/**
+ * Shows the tab's conversation, joined where it runs or started in the tab's host; the hosts the
+ * tab left before are done with then. One that could not start leaves them for the next try.
+ */
+async function goOn(tabId: string, target: SessionTarget, launch: ChatTabLaunch): Promise<boolean> {
+  const isShown =
+    (await joinIfRunning(tabId, target, launch)) ||
+    (await onDaemon(tabId, target, await prepareChatHost(tabId, target), launch));
+  if (isShown) releaseLeftHosts(tabId);
+  return isShown;
+}
+
 const starting = new Map<string, Promise<void>>();
 
 /**
@@ -119,10 +145,7 @@ export function startTab(tab: StartedTab, target: SessionTarget, launch: ChatTab
 }
 
 async function start(tab: StartedTab, target: SessionTarget, launch: ChatTabLaunch) {
-  const isJoined = await joinIfRunning(tab.id, target, launch);
-  const isShown =
-    isJoined || (await onDaemon(tab.id, target, await prepareChatHost(tab.id, target), launch));
-  if (isShown && isDaemonTab(tab.id)) {
+  if ((await goOn(tab.id, target, launch)) && isDaemonTab(tab.id)) {
     connectTerminal(tab.id, target, { kind: tab.kind, cwd: tab.cwd });
   }
 }
@@ -132,17 +155,17 @@ type ReopenedTab = Pick<TerminalTab, 'id' | 'kind' | 'cwd' | 'resume' | 'fork' |
 /**
  * An ended or failed chat tab starts again in its host, taking its conversation up where it was
  * (`--resume` of the session the tab holds): one from before this version, which the app's own
- * engine ran, goes on here the same way.
+ * engine ran, goes on here the same way. `takesOver`: the person chose to, though it is open
+ * elsewhere.
  */
 export async function restartTab(
   tab: ReopenedTab,
   target: SessionTarget,
   program: Extract<TerminalProgram, { kind: 'claude' | 'shell' }>,
+  takesOver = false,
 ): Promise<void> {
-  const launch = { resume: tab.resume, fork: tab.fork, worktree: tab.worktree };
-  const isJoined = await joinIfRunning(tab.id, target, launch);
-  const isShown =
-    isJoined || (await onDaemon(tab.id, target, await prepareChatHost(tab.id, target), launch));
+  const launch = { resume: tab.resume, fork: tab.fork, takesOver, worktree: tab.worktree };
+  const isShown = await goOn(tab.id, target, launch);
   if (isShown && isDaemonTab(tab.id)) reconnectTerminal(tab.id, target, program);
 }
 

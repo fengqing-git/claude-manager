@@ -142,6 +142,11 @@ impl RealAccount {
         self.runtime.conversation_mount()
     }
 
+    /// `None` when Linux does not run or the view is not mounted; asks Linux nothing.
+    pub(crate) fn conversation_move(&self) -> Option<cm_instance::ConversationMove> {
+        self.runtime.conversation_move()
+    }
+
     pub(crate) async fn stop_conversation(
         &self,
         session: &str,

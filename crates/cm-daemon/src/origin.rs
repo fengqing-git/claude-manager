@@ -43,8 +43,11 @@ impl Origin {
 }
 
 /// Whether only clients of this computer hear of `event`: the store and the plugins, granted
-/// sessions among them, are none of the business of whoever was let in.
+/// sessions among them, are none of the business of whoever was let in, and the notice window
+/// is for whoever sits here.
 pub(crate) fn stays_here(event: &Event) -> bool {
     let name = plugin_api::event_name(event);
-    name.starts_with("plugin.") || name.starts_with("store.")
+    ["plugin.", "store.", "deskNotice."]
+        .iter()
+        .any(|group| name.starts_with(group))
 }

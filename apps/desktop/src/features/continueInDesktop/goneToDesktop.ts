@@ -1,11 +1,12 @@
 // A tab whose conversation goes on in the account's Claude Desktop, as the host the background
 // service keeps for the tab says, until the tab takes it up again and gets a host of its own.
 import { useCallback, useSyncExternalStore } from 'react';
+import type { OpenPlace } from '@/features/claudeChat/history/InUseDialog';
 import { findOpenPlaces } from '@/features/claudeChat/history/useContinueSession';
 import { chatHostOf, onHeldHostChange } from '@/features/terminal/chatHosts';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import type { DaemonClient } from '@/ipc/client';
-import type { ChatHost, InstanceId, OpenConversation } from '@/ipc/types';
+import type { ChatHost, InstanceId } from '@/ipc/types';
 
 /** The background service tells the tab's window about when it answers the one that asked. */
 const HEARD_WITHIN_MS = 300;
@@ -20,19 +21,34 @@ export function hasGoneToDesktop(tab: TerminalTab): boolean {
   return isGone(tab, chatHostOf(tab.id));
 }
 
+/** The Claude Desktop that has the tab's conversation open, when that kept it from starting. */
+export function keptByDesktop(tab: Pick<TerminalTab, 'phase' | 'error'>): OpenPlace | null {
+  if (tab.phase !== 'failed' || tab.error?.code !== 'conversation_in_use') return null;
+  const { place, instance, unsure } = tab.error.params ?? {};
+  if (place !== 'openInDesktop' || !instance) return null;
+  return { instance, busy: false, desktop: true, ...(unsure ? { isUnsure: true } : {}) };
+}
+
 /**
- * Where a conversation is open, before its tab or its row takes it up. One that went to Claude
- * Desktop counts as open there still when that can't be said.
+ * Where a conversation is open, before its tab or its row takes it up. When that can't be said,
+ * one that went to Claude Desktop, or that the background service found there, counts as open
+ * there still; any other as open nowhere, or as `unsure` when `isWaiting`: it would start by
+ * itself, with nobody there to have decided.
  */
 export async function openPlacesFor(
   client: Pick<DaemonClient, 'call'>,
   instance: InstanceId,
   session: string,
   tab: TerminalTab | null,
-): Promise<readonly OpenConversation[]> {
+  { isWaiting = false }: { isWaiting?: boolean } = {},
+): Promise<readonly OpenPlace[]> {
   const places = await findOpenPlaces(client, session, instance);
   if (places !== null) return places;
-  return tab && hasGoneToDesktop(tab) ? [{ instance, busy: false, desktop: true }] : [];
+  const there = { instance, busy: false, desktop: true };
+  if (tab && hasGoneToDesktop(tab)) return [there];
+  const kept = tab && keptByDesktop(tab);
+  if (kept) return [kept];
+  return isWaiting ? [{ ...there, isUnsure: true }] : [];
 }
 
 /**

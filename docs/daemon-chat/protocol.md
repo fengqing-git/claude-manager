@@ -201,7 +201,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - daemon 送出的型別不用 `deny_unknown_fields`；會增加的列舉（事件、項目、卡片與其狀態、`ConversationState`、`ChatNeed`、`ToolCategory`）都有 `#[serde(other)] Unknown`；新的項目種類附 `fallback` 純文字給舊檢視者。
 - 檢視者逐則解碼（先取 `seq` 再解 `body`），解不開的照樣推進 `seq`，不讓整批失敗（`cm-client` 現在也略過解不開的事件，`docs/protocol.md:31`）。
 - 檢視者送的指令維持 `deny_unknown_fields`（預設拒絕）：新欄位或動作只在 daemon 的 `capabilities` 有列時才送；不認得的回 `invalid_request`（`reason: unsupported`）。
-- `capabilities` v1：`images` `queue` `planModes` `fullAccess` `itemText` `history`；桌面另有 `slashCommands` `tasks` `subSessions` `terminal` `desktopControls`（用量、context、MCP、Ultracode 等）、`skipQuestions`（問題卡整張略過）與 `retry`（沒送出的訊息再送一次）。
+- `capabilities` v1：`images` `queue` `planModes` `fullAccess` `itemText` `history`；桌面另有 `slashCommands` `tasks` `subSessions` `terminal` `desktopControls`（用量、context、MCP、Ultracode 等）、`skipQuestions`（問題卡整張略過）、`retry`（沒送出的訊息再送一次）與 `takeOver`（`chat.start` 自己查 Claude Desktop 是不是開著要接續的對話，並收 `resume.takeOver`）。
 
 ## 桌面不退步的補充欄位（2026-11-21）
 
@@ -215,6 +215,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `ItemBody.worktree.base`、`defaultBranch` | 引擎：`Fact::StartedInWorktree` 帶來的（daemon 的 `worktree.rs` 給），`created` 時 `base` 以 `hello` 的 `baseRef` 為先 | 看得到 | 新 worktree 從哪裡開始、預設分支 |
 | `CardState.answered.label` | 引擎：重播 bridge 紀錄時，不是 daemon 自己給的 `answered.label` | 看得到 | 只知道字時的回答文字；daemon 自己給的回答重播時會完整讀回，不用這欄 |
 | `CardAnswer.question.isSkipped` | 檢視者送（要 `skipQuestions`）；引擎回 bridge `deny` | 能力把關（現在只給桌面） | 整張問題卡略過，`answers` 必須是空的 |
+| `StartChat.resume.takeOver` | 檢視者送（要 `takeOver`） | 能力把關（只給桌面） | Claude Desktop 開著這段對話，使用者仍要在這裡接手；沒帶時 daemon 不啟動，回 `conversation_in_use`（`place: openInDesktop`） |
 | `ChatStatus.isUnseen` | 引擎：一輪結束時變真，一輪開始或 `chat.seen` 時變假 | 看得到 | 同列表的 `isUnseen`；`Conversation::seen(now)` 會立刻送 `StatusChanged` |
 | `ChatControls.pickedModel` | 引擎：`--model` 或 `setModel` 的寫法，CLI 收了才記（別名代表的正是現在的模型時，看它說的 `Set model to`），自己換掉時清掉 | 看得到 | 從這個分頁開新分頁時沿用 |
 | `ChatControls.models`、`efforts` | 引擎：daemon 給的帳號清單（開始時的 `Config::models`，之後變了就送 `Input::Models`；`docs/engines.md`〈模型與思考強度〉） | 看得到 | 每一種對話從第一個事件起就有，`/clear`、換 `claude` 之後照舊；清單變了，一輪進行中也立刻送 `ControlsChanged`，內容相同就不送。`efforts` 是正在用的模型那一列的 `efforts`（沒有強度的模型是空的）；它不在清單裡時是各列強度的聯集 |

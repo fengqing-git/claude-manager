@@ -4,6 +4,7 @@
 mod agents;
 mod back;
 mod chats;
+mod choice;
 mod families;
 mod forecast;
 mod hold;

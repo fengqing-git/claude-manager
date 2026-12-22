@@ -119,6 +119,7 @@ pub(crate) fn spawn(
         stuck: None,
         last_words: None,
         is_compacting: false,
+        is_cleared: false,
         chat,
         chain: Vec::new(),
         epoch: conversation.log().epoch().to_owned(),

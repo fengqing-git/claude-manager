@@ -87,6 +87,10 @@ describe('format', () => {
     expect(formatRelativeTime(now - 20_000, now, 'zh-Hant-TW', zh)).toBe('剛剛');
     expect(formatRelativeTime(now - 5 * MINUTE, now, 'zh-Hant-TW', zh)).toBe('5 分鐘前');
     expect(formatRelativeTime(now - 2 * 60 * MINUTE, now, 'en-US', en)).toBe('2 hours ago');
+    expect(formatRelativeTime(now - 5 * MINUTE, now, 'en-US', en, 'narrow')).toMatch(
+      /^5 ?m.* ago$/,
+    );
+    expect(formatRelativeTime(now - 5 * MINUTE, now, 'ja-JP', zh, 'narrow')).toBe('5 分前');
   });
 });
 

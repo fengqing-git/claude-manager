@@ -16,11 +16,14 @@ use cm_proto::{
 use serde_json::{Value, json};
 
 use crate::claude_desktop::{self, hand, next_link, registered};
-use crate::common::{eventually, ready_instance};
+use crate::common::{eventually, ready_instance, share};
+use crate::replies::{person, record, sync_on};
 use crate::support::{Chats, TICK, WAIT, event, permission, turn_end, turn_start};
 
 const SESSION: &str = "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f";
 const OTHER: &str = "1c8d7f3f-9e2b-4d4c-8f60-2b3c4d5e6f70";
+/// The person's first message in a record.
+const FIRST: &str = "00000000-0000-4000-8000-0000000000b1";
 
 /// Chats whose account runs with its Claude Desktop open.
 struct Desk {
@@ -30,7 +33,10 @@ struct Desk {
 
 impl Desk {
     async fn open() -> Self {
-        let chats = Chats::start().await;
+        Self::on(Chats::start().await).await
+    }
+
+    async fn on(chats: Chats) -> Self {
         let app = open_account(&chats, "Work", chats.instance).await;
         Self { chats, app }
     }
@@ -85,15 +91,28 @@ impl Desk {
         self.open_in_linux(vec![registered(11, session, "idle", true)]);
         let host = self.chats.host().await;
         let taking = async {
-            while let Err(refused) = self.chats.try_start(&host, &resume(session, false)).await {
+            while let Err(refused) = self.chats.try_start(&host, &take_over(session)).await {
                 assert_eq!(refused.param("place"), Some("desktop"));
                 tokio::time::sleep(TICK).await;
             }
         };
         tokio::time::timeout(WAIT, taking).await.unwrap();
-        let script = self.chats.runners.conversation(&host).unwrap();
-        script.lines(ready_and_hello());
+        self.goes_on(&host);
         host
+    }
+
+    /// The `claude` a start in `host` got says that it is there.
+    fn goes_on(&self, host: &str) {
+        let script = self.chats.runners.conversation(host).unwrap();
+        script.lines(ready_and_hello());
+    }
+
+    /// A start in `host` that takes `session` up without asking: why it is refused.
+    async fn not_started(&self, host: &str, session: &str) -> ApiError {
+        let start = self.chats.try_start(host, &resume(session, false)).await;
+        let refused = start.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::ConversationInUse, "{refused:?}");
+        refused
     }
 
     async fn close(self) {
@@ -125,6 +144,11 @@ fn opened() -> Value {
 
 fn resume(session: &str, is_fork: bool) -> Value {
     json!({"resume": {"session": session, "isFork": is_fork}})
+}
+
+/// The person chose to take it up although it is open elsewhere.
+fn take_over(session: &str) -> Value {
+    json!({"resume": {"session": session, "isFork": false, "takeOver": true}})
 }
 
 #[tokio::test]
@@ -171,10 +195,11 @@ async fn nothing_takes_it_up_until_claude_desktops_own_claude_code_says_it_has_i
     assert!(desk.opened_in_linux().is_empty(), "it opened it just now");
 
     let host = desk.chats.host().await;
-    let again = resume(&session, false);
-    let refused = desk.chats.try_start(&host, &again).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::ConversationInUse);
+    let refused = desk.not_started(&host, &session).await;
     assert_eq!(refused.param("place"), Some("desktop"));
+    // Taking it over does not cut in either: Claude Desktop would open it all the same.
+    let taken = desk.chats.try_start(&host, &take_over(&session)).await;
+    assert_eq!(taken.unwrap_err().param("place"), Some("desktop"));
     let refused = hand(&desk.chats.app, "Home", &session, true).await;
     let refused = refused.unwrap_err();
     assert_eq!(refused.code, ErrorCode::ConversationInUse);
@@ -220,9 +245,7 @@ async fn nothing_here_takes_it_up_while_claude_desktop_is_handed_it() {
     let meanwhile = async {
         next_link(&mut desk.app).await;
         let refused = desk.chats.try_start(&host, &resume(&session, false)).await;
-        let refused = refused.unwrap_err();
-        assert_eq!(refused.code, ErrorCode::ConversationInUse);
-        assert_eq!(refused.param("place"), Some("desktop"));
+        assert_eq!(refused.unwrap_err().param("place"), Some("desktop"));
         // A copy writes in a conversation of its own.
         let copied = desk.chats.try_start(&host, &resume(&session, true)).await;
         copied.unwrap();
@@ -234,6 +257,75 @@ async fn nothing_here_takes_it_up_while_claude_desktop_is_handed_it() {
     let (answer, ()) = tokio::join!(hand(&desk.chats.app, "Work", &session, false), meanwhile);
     assert_eq!(answer.unwrap(), DesktopAnswer::Opened);
     desk.taken_back(&session).await;
+    desk.close().await;
+}
+
+#[tokio::test]
+async fn what_claude_desktop_has_open_starts_here_only_once_the_person_chose_to_take_it_over() {
+    let desk = Desk::on(Chats::start_keeping(WAIT * 3).await).await;
+    let started = desk.chats.start_chat().await;
+    let session = started.chat.session.clone();
+    // Ended here, it is still there to be read.
+    started.script.ended();
+    let work = desk.chats.instance.to_string();
+    let host = desk.chats.host().await;
+    for status in ["idle", "busy"] {
+        desk.open_in_linux(vec![registered(11, &session, status, true)]);
+        let refused = desk.not_started(&host, &session).await;
+        assert_eq!(refused.param("place"), Some("openInDesktop"), "{status}");
+        assert_eq!(refused.param("instance"), Some(work.as_str()));
+    }
+    assert!(!started.script.is_closed(), "nothing gave way to it");
+    // A copy writes in a conversation of its own.
+    let aside = desk.chats.host().await;
+    let copied = desk.chats.try_start(&aside, &resume(&session, true)).await;
+    copied.unwrap();
+
+    let taken = desk.chats.try_start(&host, &take_over(&session)).await;
+    assert_eq!(taken.unwrap().chat.session, session);
+    assert!(started.script.is_closed());
+    desk.goes_on(&host);
+    // It runs here now: whoever takes it up joins that one.
+    let again = desk.chats.host().await;
+    let refused = desk.chats.try_start(&again, &take_over(&session)).await;
+    assert_eq!(refused.unwrap_err().param("place"), Some("daemon"));
+    desk.close().await;
+}
+
+#[tokio::test]
+async fn only_an_account_that_sees_it_keeps_it_back_by_its_claude_desktop() {
+    let desk = Desk::open().await;
+    let chats = &desk.chats;
+    let home = ready_instance(&chats.cli, "Home").await.instance.id;
+    let _homes = open_account(chats, "Home", home).await;
+    for account in [chats.instance, home] {
+        sync_on(chats, account).await;
+    }
+    for session in [SESSION, OTHER] {
+        record(chats, session, &[person(chats, FIRST, None, "hello")]);
+    }
+    // What a terminal has open, and another conversation, are nothing to Claude Desktop's.
+    desk.open_in_linux(vec![
+        registered(7, SESSION, "idle", false),
+        registered(11, OTHER, "busy", true),
+    ]);
+    // Home's names the same id, which none of the records it reads here holds: the folder is
+    // not shared with it.
+    let homes = vec![registered(21, SESSION, "busy", true)];
+    open_in_linux(chats.daemon.paths.data_dir(), home, homes).unwrap();
+    let host = chats.host().await;
+    let started = chats.try_start(&host, &resume(SESSION, false)).await;
+    assert_eq!(started.unwrap().chat.session, SESSION);
+
+    // Shared with it, Home's Claude Desktop writes in the same conversation.
+    share(&chats.cli, chats.project.path(), home).await;
+    desk.open_in_linux(Vec::new());
+    let homes = vec![registered(21, OTHER, "idle", true)];
+    open_in_linux(chats.daemon.paths.data_dir(), home, homes).unwrap();
+    let host = chats.host().await;
+    let refused = desk.not_started(&host, OTHER).await;
+    assert_eq!(refused.param("place"), Some("openInDesktop"));
+    assert_eq!(refused.param("instance"), Some(home.to_string().as_str()));
     desk.close().await;
 }
 

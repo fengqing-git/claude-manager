@@ -42,6 +42,8 @@ export interface TerminalTab {
   resume?: string;
   /** Starts a new conversation from `resume`'s past instead of writing on in it. */
   fork?: boolean;
+  /** The person chose to go on in `resume` though it is open elsewhere: its first start says so. */
+  takesOver?: true;
   /**
    * The session id a new conversation in this tab is started under (`--session-id`), so the tab
    * knows its conversation before the CLI has written a word of it, and takes it up by that id.
@@ -85,6 +87,7 @@ interface TerminalState {
       chat?: boolean;
       resume?: string;
       fork?: boolean;
+      takesOver?: boolean;
       /** The id a new conversation starts under; one is made up when none is given. */
       newSession?: string;
       mode?: ChatMode;
@@ -204,6 +207,7 @@ export const useTerminalStore = create<TerminalState>()(
           chat: options?.chat === true,
           ...(options?.resume ? { resume: options.resume } : {}),
           ...(options?.resume && options.fork ? { fork: true } : {}),
+          ...(options?.resume && options.takesOver ? { takesOver: true as const } : {}),
           ...(newSession ? { newSession } : {}),
           ...(options?.mode ? { mode: options.mode } : {}),
           ...(options?.engine ? { engine: options.engine } : {}),

@@ -373,17 +373,24 @@ pub(super) fn brief(
     )
 }
 
-/// What a new conversation of goal `title` starts with when the one before is left, with what
-/// that one `summary`ised last when it could be read.
+/// What a new conversation of goal `title` starts with when the one before is left, or gone,
+/// with what that one `summary`ised last when it could be read.
 pub(super) fn anew(title: &str, why: Anew, summary: Option<&str>, given: Given<'_>) -> String {
-    let why = match why {
-        Anew::TooLarge => "the earlier one grew too large to take up again",
-        Anew::Large => "the earlier one grew large, so it was left before it grew too large",
-        Anew::Asked => "the user asked for a new one",
+    let left = |why: &str| format!("{}{why}]", ANEW[0]);
+    let opening = match why {
+        Anew::TooLarge => left("the earlier one grew too large to take up again"),
+        Anew::Large => left("the earlier one grew large, so it was left before it grew too large"),
+        Anew::Asked => left("the user asked for a new one"),
+        Anew::Cleared => left("the user cleared the earlier one"),
+        // As any that could not come along: there is nothing to look up.
+        Anew::Missing => format!(
+            "{}conversation started again; the record of the earlier one is gone, so it could not \
+             come along]",
+            HANDOVER[0]
+        ),
     };
     let mut text = format!(
-        "{}{why}] You take over this goal as its pilot from here.\n\nGoal: {title}\n\n",
-        ANEW[0],
+        "{opening} You take over this goal as its pilot from here.\n\nGoal: {title}\n\n",
         title = one_line(title, MAX_TITLE_CHARS)
     );
     text.push_str(&summarized(summary));
@@ -437,6 +444,7 @@ fn reason(cause: Option<TeamHandoverCause>) -> &'static str {
             | TeamHandoverCause::Escalated,
         ) => "could not go on",
         Some(TeamHandoverCause::RecordTooLarge) => "had a conversation grown too large",
+        Some(TeamHandoverCause::RecordMissing) => "had a conversation whose record is gone",
         Some(TeamHandoverCause::StartedAnew) => "started a new conversation",
         Some(TeamHandoverCause::NearlyFull) => "had nearly used up its usage",
         None => "handed it over",
@@ -758,6 +766,8 @@ mod tests {
         assert!(text.ends_with("then tell the user briefly where the goal stands."));
         let asked = anew("x", Anew::Asked, None, Given::default());
         assert!(is_anew_brief(&asked) && !asked.contains("<summary"));
+        let cleared = anew("x", Anew::Cleared, None, Given::default());
+        assert!(is_anew_brief(&cleared) && cleared.contains(": the user cleared the earlier one]"));
         assert!(!is_anew_brief(&brief(
             "x",
             None,
@@ -765,6 +775,25 @@ mod tests {
             None,
             Given::default()
         )));
+    }
+
+    #[test]
+    fn a_conversation_whose_record_is_gone_starts_over_as_one_that_could_not_come_along() {
+        let given = Given {
+            page: "Tasks at work:\n- t0001",
+            ..Given::default()
+        };
+        let text = anew("Fix the login page", Anew::Missing, None, given);
+        assert!(is_handover(&text) && !is_anew_brief(&text), "{text}");
+        // The chat page tells it by its first line (`leadNotes.ts`).
+        let opening = text.split(']').next().unwrap();
+        assert!(
+            opening.starts_with("[Pilot conversation started again")
+                && opening.ends_with("could not come along"),
+            "{opening}"
+        );
+        assert!(text.contains("Goal: Fix the login page") && text.contains("- t0001"));
+        assert!(!text.contains("<summary"), "{text}");
     }
 
     #[test]

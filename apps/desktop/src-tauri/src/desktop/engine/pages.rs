@@ -1,6 +1,7 @@
 //! The links the daemon hands a session, by its app. Claude Desktop gets `claude://` links
 //! (`sign_in`). Google Chrome gets web pages: whatever in the account asks for its browser, and
-//! Claude Code's own sign-in first of all. Those open as new tabs and arrive before there is any
+//! Claude Code's own sign-in first of all; and files of a shared folder, whose `file://` links
+//! only the daemon makes. Those open as new tabs and arrive before there is any
 //! window, so they go to Linux as soon as it was greeted, and Linux starts Chrome with the ones
 //! that come before it runs. The daemon limits them already; only a few a second pass here too.
 //! Never logged.
@@ -13,7 +14,7 @@
 
 use std::time::Duration;
 
-use cm_desktop_wire::{ToGuest, is_web_link};
+use cm_desktop_wire::{ToGuest, is_page_link};
 use cm_model::DesktopApp;
 use tokio::time::Instant;
 
@@ -60,10 +61,10 @@ impl Engine {
     }
 
     fn open_page(&mut self, url: String, from_guest: bool, now: Instant) -> bool {
-        if !is_web_link(&url) {
+        if !is_page_link(&url) {
             tracing::info!(
                 bytes = url.len(),
-                "dropped a page that is not an http(s) link"
+                "dropped a page that is not an http(s) or file link"
             );
             return false;
         }

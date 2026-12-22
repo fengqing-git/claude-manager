@@ -19,7 +19,7 @@ pub struct Erased {
 }
 
 impl Store {
-    /// Deletes `instances`, every shared folder, every proxy no remaining account uses, every
+    /// Deletes `instances`, every shared folder, every proxy no remaining account needs, every
     /// MCP server added in Claude Manager, every SSH server, every account's MCP choices, SSH
     /// access, collaboration setting and tasks, every team, every agent on this computer, and every preference
     /// except those named in `keep_preferences`, in one transaction. Any account that remains
@@ -42,9 +42,19 @@ impl Store {
         erased.ssh_servers = crate::ssh_servers::erase_all(&tx)?;
         erased.proxies = ids(
             &tx,
-            "SELECT id FROM proxies WHERE id NOT IN \
-             (SELECT proxy_id FROM instances WHERE proxy_id IS NOT NULL) ORDER BY name",
+            "WITH RECURSIVE needed(id) AS (\
+               SELECT proxy_id FROM instances WHERE proxy_id IS NOT NULL \
+               UNION \
+               SELECT front_id FROM proxies JOIN needed USING (id) WHERE front_id IS NOT NULL) \
+             SELECT id FROM proxies WHERE id NOT IN (SELECT id FROM needed) ORDER BY name",
         )?;
+        // First on their own, so that none still references another.
+        for id in &erased.proxies {
+            tx.execute(
+                "UPDATE proxies SET front_id = NULL WHERE id = ?1",
+                [id.to_string()],
+            )?;
+        }
         for id in &erased.proxies {
             tx.execute("DELETE FROM proxies WHERE id = ?1", [id.to_string()])?;
         }

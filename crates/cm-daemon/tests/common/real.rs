@@ -16,7 +16,7 @@ use cm_model::{
 use cm_platform::Paths;
 use cm_proto::method;
 use cm_proto::{InstancePatch, NewProxy, PreferencesPatch, UpdateInstance};
-use cm_store::{NewInstanceRecord, Store};
+use cm_store::{NewInstanceRecord, Region, RegionFollow, Store};
 use tempfile::TempDir;
 use url::Url;
 
@@ -41,7 +41,18 @@ pub fn real_timing() -> Timing {
         stop_timeout: Duration::from_secs(5),
         backup_work_factor: 10,
         folder_recheck: Duration::from_millis(200),
+        region: Default::default(),
     }
+}
+
+/// The account's time zone becomes its owner's choice, as `instance.create` makes one that names
+/// it: the account starts without finding out where its proxy exits.
+pub fn own_choice(store: &mut Store, account: &Instance) -> Instance {
+    let region = Region {
+        follow: RegionFollow::Own,
+        ..Region::default()
+    };
+    store.update_with_region(account, &region).unwrap()
 }
 
 impl RealDaemon {
@@ -89,6 +100,7 @@ impl RealDaemon {
                     has_credentials: secret.contains("username"),
                     protocol: cm_model::ProxyProtocol::Socks5,
                     detail: None,
+                    front_id: None,
                     created_at: jiff::Timestamp::now(),
                     updated_at: jiff::Timestamp::now(),
                 })
@@ -112,6 +124,7 @@ impl RealDaemon {
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();
+            let account = own_choice(&mut store, &account);
             let records = cm_store::RestoreRecords {
                 proxies: Vec::new(),
                 instances: Vec::new(),
@@ -175,7 +188,7 @@ impl RealDaemon {
                         created_at: jiff::Timestamp::now(),
                     })
                     .unwrap();
-                created.send(account).unwrap();
+                created.send(own_choice(&mut store, &account)).unwrap();
             }
         })
         .await;
@@ -249,6 +262,7 @@ impl RealDaemon {
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();
+            own_choice(&mut store, &account);
             created.send(account.id).unwrap();
         })
         .await;
@@ -374,6 +388,7 @@ impl RealDaemon {
                 port: address.port(),
                 credentials: None,
                 link: None,
+                front: None,
             })
             .await
             .unwrap()

@@ -13,6 +13,8 @@ const WHYS: Record<CrewGoalWaitWhy, CrewGoalWaitReason> = {
   wider_folder: 'folder_not_shared',
   not_the_projects: 'folder_not_shared',
   not_shared: 'folder_not_shared',
+  records_not_mounted: 'claude_not_ready',
+  record_not_found: 'claude_not_ready',
 };
 
 function waiting(why?: CrewGoalWaitWhy): CrewGoalWaiting {
@@ -63,6 +65,22 @@ describe('a goal handed over ahead of its lead’s limit', () => {
     };
     const lead = { worker: { account: '2' }, name: 'Personal' };
     expect(delayWords({ delay, lead }, t)).toBe(said);
+  });
+});
+
+describe('a goal whose conversation has no record any more', () => {
+  const work = { worker: { account: '1' }, name: 'Work' };
+  const delay = {
+    reason: 'handover' as const,
+    since: '2026-12-05T10:00:00Z',
+    worker: work,
+    cause: 'record_missing' as const,
+  };
+
+  it('says its lead goes on in a new one, or who takes over', () => {
+    expect(delayWords({ delay, lead: work }, t)).toBe('正在開新對話接手…');
+    const lead = { worker: { account: '2' }, name: 'Personal' };
+    expect(delayWords({ delay, lead }, t)).toBe('Work 對話紀錄不在了，正在換 Personal 接手…');
   });
 });
 

@@ -1,12 +1,8 @@
-import './memberColors.css';
 import { useQuery } from '@tanstack/react-query';
-import type { CSSProperties } from 'react';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { TeamRoleAvatar } from '@/ipc/types';
-import { classNames } from '@/ui/classNames';
-import styles from './MemberAvatar.module.css';
-import { MemberIconGlyph } from './memberIcons';
+import { MemberTile } from './MemberTile';
 
 /** Pictures drawn here: only images this window or the daemon made, never an address. */
 const LOCAL_PICTURE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -38,46 +34,11 @@ export interface MemberAvatarProps {
   className?: string;
 }
 
-/**
- * A card's tile: its built-in picture on its color's tint, its one or two characters, or the
- * person's own picture. Decorative: the name sits beside it.
- */
-export function MemberAvatar({
-  project,
-  member,
-  size = 26,
-  picture,
-  className,
-}: MemberAvatarProps) {
+/** A card's tile (`MemberTile`) with the picture the daemon keeps for it. */
+export function MemberAvatar({ project, member, size, picture, className }: MemberAvatarProps) {
   const { avatar } = member;
   const stored = useMemberPicture(project, member.id, avatar);
   const draft = isLocalPicture(picture) ? picture : undefined;
   const source = draft ?? (avatar.kind === 'image' ? stored : undefined);
-  const isPicture = avatar.kind === 'image' || draft !== undefined;
-  const color = avatar.kind === 'image' ? 'slate' : avatar.color;
-  return (
-    <span
-      className={classNames(styles.avatar, className)}
-      data-kind={isPicture ? 'image' : avatar.kind}
-      style={
-        {
-          '--_size': `${size}px`,
-          '--_ink': `var(--member-${color}-ink)`,
-          '--_text': `var(--member-${color}-text)`,
-          '--_tint': `var(--member-${color}-tint)`,
-        } as CSSProperties
-      }
-      aria-hidden="true"
-    >
-      {isPicture ? (
-        source && <img className={styles.picture} src={source} alt="" draggable={false} />
-      ) : avatar.kind === 'icon' ? (
-        <MemberIconGlyph icon={avatar.icon} size={Math.round(size * 0.48)} />
-      ) : (
-        <span className={styles.text} data-length={Array.from(avatar.text).length}>
-          {avatar.text}
-        </span>
-      )}
-    </span>
-  );
+  return <MemberTile avatar={avatar} size={size} picture={source} className={className} />;
 }
