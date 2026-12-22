@@ -87,6 +87,11 @@
         "cli": {
           "name": "CLI 登录",
           "detail": "在账号的浏览器登录并同意"
+        },
+        "desktopAccount": "用桌面版的账号，点一次同意",
+        "justSignedIn": {
+          "name": "用刚才登录的账号",
+          "detail": "你刚登录了 Claude 桌面版，在官方页面确认账号并同意"
         }
       },
       "waitsForDesktop": "在桌面版登录后，这里会接着授权。",
@@ -96,6 +101,8 @@
     "auth": {
       "titleDesktop": "授权桌面版的账号",
       "titleCli": "登录 CLI",
+      "titleUnnamed": "授权 {name} 的对话",
+      "confirmWho": "在官方页面确认是哪个账号，再同意。",
       "steps": "授权进度",
       "open": "打开授权页",
       "agree": "在浏览器点同意",
@@ -123,6 +130,16 @@
       "expiredBody": "页面打开太久没有完成。",
       "failed": "没能完成授权",
       "failedCli": "没能登录"
+    },
+    "offer": {
+      "named": "Claude 桌面版登录了 {email}",
+      "namedBody": "在官方页面同意一次，{name} 的对话也能用这个账号。",
+      "unnamed": "你刚登录了 Claude 桌面版",
+      "unnamedBody": "想让 {name} 的对话用同一个账号，在官方页面确认账号并同意。",
+      "later": "以后再说",
+      "done": "{name} 的对话可以用 {email} 了。",
+      "doneAside": "{name} 的对话可以用 {email} 了。现在还是用 CLI，要换就在输入框下方选“桌面版”。",
+      "failed": "没能授权 {name} 的对话"
     },
     "picker": {
       "label": "对话引擎",
@@ -160,6 +177,11 @@
         "desktopOnly": "只登录桌面版，还没授权",
         "desktopReady": "只登录桌面版，已授权",
         "nobody": "两边都没登录",
+        "offerBoth": "刚登录桌面版，CLI 是另一个账号（会问）",
+        "offerCliEnded": "刚登录桌面版，CLI 的登录已结束（会问）",
+        "offerDesktopOnly": "刚登录桌面版，CLI 没登录（会问）",
+        "offerReturned": "又登录了桌面版，不知道是不是上次的账号（会问）",
+        "offerUnnamed": "刚登录桌面版，还不知道是谁（会问）",
         "same": "两边同一个账号"
       },
       "end": "授权的结果",

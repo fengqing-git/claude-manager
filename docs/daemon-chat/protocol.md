@@ -216,7 +216,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `CardState.answered.label` | 引擎：重播 bridge 紀錄時，不是 daemon 自己給的 `answered.label` | 看得到 | 只知道字時的回答文字；daemon 自己給的回答重播時會完整讀回，不用這欄 |
 | `CardAnswer.question.isSkipped` | 檢視者送（要 `skipQuestions`）；引擎回 bridge `deny` | 能力把關（現在只給桌面） | 整張問題卡略過，`answers` 必須是空的 |
 | `ChatStatus.isUnseen` | 引擎：一輪結束時變真，一輪開始或 `chat.seen` 時變假 | 看得到 | 同列表的 `isUnseen`；`Conversation::seen(now)` 會立刻送 `StatusChanged` |
-| `ChatControls.pickedModel` | 引擎：`--model` 或 `setModel` 的寫法，CLI 自己換掉時清掉 | 看得到 | 從這個分頁開新分頁時沿用 |
+| `ChatControls.pickedModel` | 引擎：`--model` 或 `setModel` 的寫法，CLI 收了才記（別名代表的正是現在的模型時，看它說的 `Set model to`），自己換掉時清掉 | 看得到 | 從這個分頁開新分頁時沿用 |
 | `ChatControls.models`、`efforts` | 引擎：daemon 給的帳號清單（開始時的 `Config::models`，之後變了就送 `Input::Models`；`docs/engines.md`〈模型與思考強度〉） | 看得到 | 每一種對話從第一個事件起就有，`/clear`、換 `claude` 之後照舊；清單變了，一輪進行中也立刻送 `ControlsChanged`，內容相同就不送。`efforts` 是正在用的模型那一列的 `efforts`（沒有強度的模型是空的）；它不在清單裡時是各列強度的聯集 |
 | `ModelChoice` 的 `model`、`efforts`、`hasFast`、`isOlder`、`description` | daemon：Claude Code 自己說的 | 看得到 | `model` 是 `id` 現在代表的全名；`isOlder` 是 Claude Code 不再列出、仍可用全名選的舊模型 |
 | `ChatControls.modelOptions` | 引擎：plugin 的 `models` | 看得到 | CLI 自己選單裡的名稱；daemon 沒有清單時 `models` 用它 |

@@ -34,7 +34,7 @@
 - daemon 新增 `chat_host` 模組。每個 Claude 對話分頁一個 `ChatHost`：`id`（daemon 產生；分頁 id 存在 `record`，接回時沿用，以分頁 id 為鍵的 `subSessionStore` 等不必改）、帳號、`cwd`、App 的不透明資料 `record` 與 `revision`、`appVersion`，以及兩個角色各一個保管中的工作階段：`terminal`（`claude` 的 PTY）與 `bridge`（橋接的管線）。`ChatHost` 是程序的容器，不是對話：裡面的 CLI session id 會因 `/clear`、續接而換，第 2 階段的 `ChatRef` 以 session id 為鍵（`protocol.md` 待決定 3），掛在 host 上。
 - 啟動方式不變：App 照舊算參數、送橋接程式與 `init`，只在 `terminal.attach` 帶 `host: {id, role}`。daemon 把開好的工作階段交給 host 的保管工作，不再交給 `relay`。
 - 和現在唯一的差別：**用戶端斷線＝離開，程式繼續**；結束要送 `close` 或呼叫 `chatHost.end`。`ActivityGuard`、子對話名額（`daemon/streams/attach/mod.rs:46-48`）、帳號停止的 `ending` 都跟著工作階段，不跟著連線。
-- 角色狀態 `starting → running → exited | failed`；host 有角色在執行時是 `live`，否則 `ended`（`endedBy`：`exited`、`instance_stopping`、`idle`、`daemon_restarted`）。`terminal` 結束、又沒有觀看者時，daemon 30 秒後關掉同一 host 的 `bridge`；有觀看者時照舊由 App 決定（worktree 移除要用它）。
+- 角色狀態 `starting → running → exited | failed`；host 有角色在執行時是 `live`，否則 `ended`（`endedBy`：`exited`、`instance_stopping`、`idle`、`daemon_restarted`、`claude_desktop`）。`terminal` 結束、又沒有觀看者時，daemon 30 秒後關掉同一 host 的 `bridge`；有觀看者時照舊由 App 決定（worktree 移除要用它）。
 
 ### daemon API
 

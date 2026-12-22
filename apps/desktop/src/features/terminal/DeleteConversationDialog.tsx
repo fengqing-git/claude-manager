@@ -2,6 +2,8 @@ import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
+import { dismissMove } from '@/features/continueInDesktop/moveFlow';
+import { moveKey } from '@/features/continueInDesktop/moves';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
@@ -76,12 +78,16 @@ export function DeleteConversationDialog({
   const remove = async () => {
     setPending(true);
     setError(null);
+    // Waiting for its work to end, it would go to Claude Desktop once that is cut off here.
+    const leave = () => dismissMove(moveKey(view.instance.id, session));
+    if (mayStop) leave();
     try {
       await client.call('conversations.delete', {
         instance: view.instance.id,
         session,
         stop: mayStop,
       });
+      leave();
       if (tab) closeTab(tab.id);
       forgetDeletedSession(session);
       onOpenChange(false);

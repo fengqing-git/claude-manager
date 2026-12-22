@@ -128,6 +128,28 @@ describe('Claude Desktop statuses in the window', () => {
     expect(store.get('lab')?.phase).toBe('failed');
   });
 
+  it('lets one hear every status as it comes, also those that leave nothing here', () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    const heard: string[] = [];
+    const stop = store.hear(({ instance, phase }) => heard.push(`${instance} ${phase}`));
+    expect(shell.bridge.onStatus).toHaveBeenCalledTimes(1);
+    const elsewhere = {
+      code: 'busy' as const,
+      message: 'Claude Desktop is already open for this account',
+      params: { reason: 'open_elsewhere' },
+    };
+    shell.send({ instance: 'work', phase: 'opening' });
+    shell.send({ instance: 'work', phase: 'failed', error: elsewhere });
+    shell.send({ instance: 'work', phase: 'closed' });
+    shell.send({ instance: 'work', app: 'chrome', phase: 'running' });
+    expect(heard).toEqual(['work opening', 'work failed', 'work closed']);
+    stop();
+    shell.send({ instance: 'work', phase: 'running' });
+    expect(heard).toHaveLength(3);
+    expect(store.get('work')?.phase).toBe('running');
+  });
+
   it('shows nothing when the shell cannot list them', async () => {
     const bridge: DesktopAppBridge = {
       isSupported: true,

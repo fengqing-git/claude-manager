@@ -192,6 +192,21 @@ fn registrations_name_the_open_conversation() {
 }
 
 #[test]
+fn a_registration_is_at_work_unless_it_says_it_is_idle() {
+    let found = |status: &str| {
+        let line =
+            format!(r#"{{"pid":1,"sessionId":"0b4d5f6e-1111-4222-8333-944455556666"{status}}}"#);
+        let found = registered(line.as_bytes()).unwrap();
+        (found.busy, found.at_work)
+    };
+    assert_eq!(found(r#","status":"busy""#), (true, true));
+    assert_eq!(found(r#","status":"waiting""#), (false, true));
+    assert_eq!(found(r#","status":"shell""#), (false, true));
+    assert_eq!(found(r#","status":"idle""#), (false, false));
+    assert_eq!(found(""), (false, false), "an old one says nothing");
+}
+
+#[test]
 fn a_path_that_leaves_the_folder_again_is_not_inside_it() {
     let rules = mac();
     for cwd in [

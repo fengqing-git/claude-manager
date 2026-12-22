@@ -7,7 +7,9 @@ use std::sync::Weak;
 
 use cm_model::InstanceId;
 use cm_proto::chat::ModelChoice;
-use cm_proto::{AgentModel, CrewTask, STANDARD_TIER, TeamMemberRef, claude_model_name};
+use cm_proto::{
+    AgentModel, ClaudeEngine, CrewTask, STANDARD_TIER, TeamMemberRef, claude_model_name,
+};
 use cm_remote::api as phone;
 use cm_remote::api::limits::CREW_RUNS_BYTES;
 
@@ -30,9 +32,9 @@ impl AccountModels {
         Self(daemon)
     }
 
-    fn of(&self, account: InstanceId) -> Vec<ModelChoice> {
+    fn of(&self, account: InstanceId, engine: Option<ClaudeEngine>) -> Vec<ModelChoice> {
         self.0.upgrade().map_or_else(Vec::new, |daemon| {
-            crate::claude_models::of(&daemon, account, None).models
+            crate::claude_models::of(&daemon, account, engine).models
         })
     }
 }
@@ -40,7 +42,9 @@ impl AccountModels {
 impl View {
     pub(super) fn runs_with(&self, task: &CrewTask, places: &Places) -> phone::CrewRunsWith {
         let (offered, agent) = match &task.worker {
-            TeamMemberRef::Account(id) => (self.claude.of(*id), None),
+            TeamMemberRef::Account(id) => {
+                (self.claude.of(*id, self.crew.engine_of_card(task)), None)
+            }
             TeamMemberRef::Agent(id) => {
                 let reading = self.crew.agent_reading(id).unwrap_or_default();
                 (Vec::new(), Some(reading))

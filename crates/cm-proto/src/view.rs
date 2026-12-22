@@ -211,6 +211,9 @@ pub struct Snapshot {
     /// Authorizations under way, and those that just ended (`engine.authorization`).
     #[serde(default)]
     pub authorizations: Vec<crate::EngineAuthorization>,
+    /// What waits for an answer about sign-ins of the accounts' Claude Desktop (`engine.offer`).
+    #[serde(default)]
+    pub engine_offers: Vec<crate::EngineOffer>,
     /// Desktop apps wanted on screen that nothing has opened yet (`desktop.wanted`).
     #[serde(default)]
     pub desktop_wanted: Vec<crate::DesktopWanted>,

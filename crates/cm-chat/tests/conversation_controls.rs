@@ -284,6 +284,35 @@ fn takes_a_model_named_otherwise_for_a_refusal_and_waits_no_longer_than_its_answ
     );
 }
 
+/// `default`, `best` and `opusplan` may stand for the model that runs already.
+#[test]
+fn takes_the_clis_word_for_a_name_it_took_though_the_same_model_goes_on() {
+    let refusal = "API error: 404 model opusplan not found · model not changed";
+    for (says, picked) in [
+        ("Set model to `Opus Plan Mode`", Some("opusplan")),
+        (refusal, Some("opus")),
+        ("", Some("opus")),
+    ] {
+        let mut harness = Harness::started();
+        for (asked, says) in [("opus", ""), ("opusplan", says)] {
+            let taken = harness.command(asked, json!({ "kind": "setModel", "model": asked }));
+            assert!(taken.is_ok(), "{asked}: {taken:?}");
+            let sent = harness.sent("switch_model").pop().expect("a switch");
+            let answer = json!({
+                "kind": "model", "requestId": sent["requestId"], "model": "claude-opus-5-5",
+                "text": says, "isCacheWarm": asked != "opus",
+            });
+            harness.line(event(answer));
+        }
+        assert_eq!(harness.conversation.picked_model(), picked, "{says}");
+        assert_eq!(switching(&harness), None, "{says}");
+        assert!(
+            harness.items().is_empty(),
+            "{says}: the cache is still good"
+        );
+    }
+}
+
 /// `/model` without a name opens the CLI's menu.
 #[test]
 fn refuses_a_blank_model_at_once() {

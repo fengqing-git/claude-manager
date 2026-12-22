@@ -646,6 +646,15 @@ describe('ModelPicker, fast mode and the output style', () => {
     return screen.getAllByRole('menu').at(-1) as HTMLElement;
   };
 
+  /** What Claude Code says of some models' fast mode; it says nothing of the others. */
+  const sayFast = (said: Readonly<Record<string, boolean>>) =>
+    patchChat(TAB, {
+      modelChoices: TEST_MODELS.map((row) => {
+        const hasFast = said[row.value];
+        return hasFast === undefined ? row : { ...row, hasFast };
+      }),
+    });
+
   describe('fast mode', () => {
     it('sits under the effort row with what it costs, off to begin with', async () => {
       const { user } = renderWithProviders(<Picker />);
@@ -697,12 +706,7 @@ describe('ModelPicker, fast mode and the output style', () => {
     });
 
     it('goes by what Claude Code says of each model, not by its name', async () => {
-      const said = { opus: false, sonnet: true } as Record<string, boolean>;
-      patchChat(TAB, {
-        modelChoices: TEST_MODELS.map((row) =>
-          row.value in said ? { ...row, hasFast: said[row.value] ?? false } : row,
-        ),
-      });
+      sayFast({ opus: false, sonnet: true });
       const { user } = renderWithProviders(<Picker />);
       await open(user);
       expect(fastRow()).toHaveAttribute('aria-disabled', 'true');
@@ -711,12 +715,14 @@ describe('ModelPicker, fast mode and the output style', () => {
       expect(fastRow()).not.toHaveAttribute('aria-disabled');
     });
 
-    it('is not offered for a model other than Opus or Fable where it did not say', async () => {
+    it('is offered where it did not say, whatever the model is called', async () => {
       runOn('claude-sonnet-5-5');
       const { user } = renderWithProviders(<Picker />);
       await user.click(await screen.findByRole('button', { name: /Sonnet/ }));
-      expect(fastRow()).toHaveAttribute('aria-disabled', 'true');
-      expect(hintOf(fastRow())).toBe('這個模型不支援快速模式');
+      expect(fastRow()).not.toHaveAttribute('aria-disabled');
+      expect(hintOf(fastRow())).toBeUndefined();
+      await user.click(fastRow());
+      expect(switchFast).toHaveBeenCalledWith(TAB, true);
     });
 
     it('takes no second press while a switch is under way', async () => {
@@ -726,8 +732,9 @@ describe('ModelPicker, fast mode and the output style', () => {
       expect(fastRow()).toHaveAttribute('aria-disabled', 'true');
     });
 
-    it('while on, keeps the models it cannot run out of reach', async () => {
+    it('while on, keeps the models said not to have it out of reach', async () => {
       setModes({ isFast: true });
+      sayFast({ sonnet: false, haiku: false, fable: true, 'claude-sonnet-5': false });
       const { user } = renderWithProviders(<Picker />);
       await open(user);
       for (const name of [/Sonnet 5\.5/, /Haiku 5\.5/]) {

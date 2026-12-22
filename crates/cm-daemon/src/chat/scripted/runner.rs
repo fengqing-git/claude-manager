@@ -119,6 +119,7 @@ impl Scripted {
             cwd: host.cwd.clone(),
             worktree: None,
             parent: config.parent.clone(),
+            is_resumed: config.start.is_resumed(),
             is_unseen: false,
             ended: None,
             // As D's runner: a plugin's conversation says so from its start.
@@ -375,6 +376,7 @@ impl Scripted {
             cwd: snapshot.cwd,
             worktree: None,
             parent: self.config.parent.clone(),
+            is_resumed: self.config.start.is_resumed(),
             is_unseen: engine.conversation.has_unseen_end(),
             ended: engine.ended,
             running: crate::chat::runners::LaunchChoice {

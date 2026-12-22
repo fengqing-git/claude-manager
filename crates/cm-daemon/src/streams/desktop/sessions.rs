@@ -173,6 +173,40 @@ impl DesktopSessions {
             .is_ok()
     }
 
+    /// Whether the account's Claude Desktop runs, so that a link reaches it.
+    pub(crate) fn is_claude_running(&self, instance: InstanceId) -> bool {
+        self.state()
+            .open
+            .get(&(instance, DesktopApp::Claude))
+            .is_some_and(|sink| sink.is_running)
+    }
+
+    /// The accounts whose Claude Desktop runs.
+    pub(crate) fn with_claude(&self) -> Vec<InstanceId> {
+        self.state()
+            .open
+            .iter()
+            .filter(|((_, app), sink)| *app == DesktopApp::Claude && sink.is_running)
+            .map(|((instance, _), _)| *instance)
+            .collect()
+    }
+
+    /// Hands the account's running Claude Desktop a `claude://` link the person asked for,
+    /// which brings it to the front. False when it does not run or is behind.
+    pub(crate) fn hand_link(&self, instance: InstanceId, link: String) -> bool {
+        let state = self.state();
+        let sink = state.open.get(&(instance, DesktopApp::Claude));
+        let Some(sink) = sink.filter(|sink| sink.is_running) else {
+            return false;
+        };
+        sink.sender
+            .try_send(Link {
+                url: link,
+                from_guest: false,
+            })
+            .is_ok()
+    }
+
     /// Shows `page` in the account's Google Chrome, or only the app itself without one.
     pub(crate) fn show_page(&self, instance: InstanceId, page: Option<Link>) -> Shown {
         let now = Instant::now();
@@ -419,6 +453,32 @@ mod tests {
                 from_guest: true
             }]
         );
+    }
+
+    #[test]
+    fn the_persons_link_reaches_claude_desktop_only_while_it_runs() {
+        let sessions = DesktopSessions::default();
+        let instance = InstanceId::generate();
+        let link = "claude://resume?session=0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f";
+        assert!(!sessions.hand_link(instance, link.into()), "not open");
+        let (claim, mut claude) = sessions.claim(instance, DesktopApp::Claude).unwrap();
+        assert!(!sessions.is_claude_running(instance));
+        assert!(sessions.with_claude().is_empty());
+        assert!(!sessions.hand_link(instance, link.into()), "still opening");
+        sessions.running(instance, DesktopApp::Claude);
+        assert!(sessions.is_claude_running(instance));
+        assert_eq!(sessions.with_claude(), [instance]);
+        // The same conversation may be asked for again at once.
+        assert!(sessions.hand_link(instance, link.into()));
+        assert!(sessions.hand_link(instance, link.into()));
+        let persons = Link {
+            url: link.into(),
+            from_guest: false,
+        };
+        assert_eq!(taken(&mut claude), [persons.clone(), persons]);
+        drop(claim);
+        assert!(!sessions.is_claude_running(instance));
+        assert!(!sessions.hand_link(instance, link.into()), "closed");
     }
 
     #[test]

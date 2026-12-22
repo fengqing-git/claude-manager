@@ -104,6 +104,12 @@ impl Runner {
             self.is_account_told = true;
             self.feed(Input::Fact(Fact::AccountStopping)).await;
         }
+        if tap.is_ending && self.bridge_at.take().is_some() {
+            self.feed(Input::Fact(Fact::ProgramExited { is_failure: false }))
+                .await;
+            self.hold = None;
+            return;
+        }
         let bridge = tap.bridge.filter(|role| {
             self.bridge
                 .as_ref()

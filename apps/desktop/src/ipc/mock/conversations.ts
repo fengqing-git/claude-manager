@@ -89,7 +89,7 @@ function changeLabel(
   return labels;
 }
 
-function checkedSession(runtime: MockRuntime, session: string): string {
+export function checkedSession(runtime: MockRuntime, session: string): string {
   if (!SESSION_ID.test(session)) {
     runtime.fail('invalid_request', 'not a conversation id', { session: 'invalid' });
   }
@@ -178,20 +178,63 @@ const OPEN: ReadonlyMap<string, OpenConversation> = new Map([
   [mockSessionId(3), { busy: false }],
 ]);
 
+/** What each account's Claude Desktop took up in the preview, by session. */
+const IN_DESKTOP = new WeakMap<MockRuntime, Map<string, InstanceId>>();
+
+/** The account's Claude Desktop has the conversation open from now on. */
+export function takenByDesktop(runtime: MockRuntime, instance: InstanceId, session: string): void {
+  const taken = IN_DESKTOP.get(runtime) ?? new Map<string, InstanceId>();
+  IN_DESKTOP.set(runtime, taken);
+  taken.set(session, instance);
+}
+
+/** The account's Claude Desktop quit, and everything it had open with it. */
+export function desktopLetGo(runtime: MockRuntime, instance: InstanceId): void {
+  const taken = IN_DESKTOP.get(runtime);
+  for (const [session, holder] of taken ?? []) if (holder === instance) taken?.delete(session);
+}
+
+/** Where the conversation is open right now, if anywhere. */
+export function openPlaceOf(runtime: MockRuntime, session: string): OpenConversation | null {
+  const holder = IN_DESKTOP.get(runtime)?.get(session);
+  if (holder) return { instance: holder, busy: false, desktop: true };
+  const open = OPEN.get(session);
+  // Only a running account can have it open; this computer always can.
+  if (open?.instance) {
+    const entry = runtime.state.instances.find((item) => item.instance.id === open.instance);
+    if (entry?.status.state.kind !== 'running') return null;
+  }
+  return open ?? null;
+}
+
+/**
+ * Refuses what would write in a conversation while it is open elsewhere, or, unless what runs
+ * it in the account may `stop`, there.
+ */
+export function checkNotOpen(
+  runtime: MockRuntime,
+  instance: InstanceId,
+  session: string,
+  stop: boolean,
+): void {
+  const open = openPlaceOf(runtime, session);
+  if (!open) return;
+  const refuse = (params: Record<string, string>) =>
+    runtime.fail('conversation_in_use', 'the conversation is open', params);
+  if (!open.instance) refuse({ place: 'thisComputer' });
+  else if (open.instance !== instance) {
+    refuse({ place: 'account', name: runtime.findInstance(open.instance).instance.name });
+  } else if (!stop) refuse({ place: 'linux' });
+}
+
 const MAX_ORIGIN_QUERY = 1000;
 
 /** The conversation sync's answers (`docs/conversation-sync.md`) for the sample history. */
 export function conversationHandlers(runtime: MockRuntime): Handlers {
   return {
     'conversations.inUse': ({ session }) => {
-      const open = OPEN.get(session);
-      if (!open) return [];
-      // Only a running account can have it open; this computer always can.
-      if (open.instance) {
-        const entry = runtime.state.instances.find((item) => item.instance.id === open.instance);
-        if (entry?.status.state.kind !== 'running') return [];
-      }
-      return [structuredClone(open)];
+      const open = openPlaceOf(runtime, session);
+      return open ? [structuredClone(open)] : [];
     },
     'conversations.origins': ({ sessions }) => {
       if (sessions.length > MAX_ORIGIN_QUERY) {
@@ -232,23 +275,8 @@ export function conversationHandlers(runtime: MockRuntime): Handlers {
           account: `claude${entry.instance.slot}`,
         });
       }
-      const open = OPEN.get(session);
-      if (open && !open.instance) {
-        runtime.fail('conversation_in_use', 'the conversation is open', { place: 'thisComputer' });
-      }
-      if (open?.instance && open.instance !== entry.instance.id) {
-        const other = runtime.state.instances.find((item) => item.instance.id === open.instance);
-        if (other?.status.state.kind === 'running') {
-          runtime.fail('conversation_in_use', 'the conversation is open', {
-            place: 'account',
-            name: other.instance.name,
-          });
-        }
-      }
-      if (open?.instance === entry.instance.id && !stop) {
-        runtime.fail('conversation_in_use', 'the conversation is open', { place: 'linux' });
-      }
       const id = entry.instance.id;
+      checkNotOpen(runtime, id, session, stop === true);
       const hadLabel = labelsOf(runtime, id).some((label) => label.session === session);
       if (hadLabel) {
         const entries = labelsOf(runtime, id);

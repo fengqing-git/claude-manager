@@ -154,6 +154,30 @@ describe('applyEvent', () => {
     expect(applyChromeWant(undefined, { instance: ids.work, app: 'claude' })).toEqual([]);
   });
 
+  it('keeps one question an account about a sign-in to Claude Desktop, until it is over', () => {
+    const client = new QueryClient();
+    const offers = () => client.getQueryData(queryKeys.engineOffers);
+    const unnamed = { instance: ids.personal, engine: 'cli' } as const;
+    const named = { ...unnamed, engine: 'desktop', email: 'studio@example.com' } as const;
+    const other = { ...named, instance: ids.work } as const;
+    applyEvent(client, {
+      event: 'snapshot',
+      data: { ...sampleSnapshot(), engineOffers: [unnamed] },
+    });
+    applyEvent(client, { event: 'engine.offer', data: { instance: ids.work, offer: other } });
+    expect(offers()).toEqual([unnamed, other]);
+    // Named where it stands, so it keeps its turn.
+    applyEvent(client, { event: 'engine.offer', data: { instance: ids.personal, offer: named } });
+    expect(offers()).toEqual([named, other]);
+    applyEvent(client, { event: 'engine.offer', data: { instance: ids.personal } });
+    expect(offers()).toEqual([other]);
+    applyEvent(client, { event: 'instance.removed', data: { id: ids.work } });
+    expect(offers()).toEqual([]);
+    applyEvent(client, { event: 'engine.offer', data: { instance: ids.work, offer: other } });
+    applyEvent(client, { event: 'snapshot', data: sampleSnapshot() });
+    expect(offers()).toEqual([]);
+  });
+
   it('upserts changed accounts and keeps them in display order', () => {
     const { client, snapshot, instances } = setup();
     const [first] = snapshot.instances;

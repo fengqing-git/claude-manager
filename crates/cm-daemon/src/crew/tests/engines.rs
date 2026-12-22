@@ -4,8 +4,8 @@
 use cm_model::ClaudeEngineSetting;
 use cm_proto::{
     ClaudeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, CrewGoalState,
-    CrewGoalWaitReason, CrewGoalWaiting, CrewNext, CrewProblem, CrewTaskState, CrewWaitReason,
-    CrewWorker, CrewWorkerState, NewCrewMember, TeamMemberRef, UpdateCrewMember,
+    CrewGoalWaitReason, CrewGoalWaiting, CrewNext, CrewProblem, CrewTask, CrewTaskState,
+    CrewWaitReason, CrewWorker, CrewWorkerState, NewCrewMember, TeamMemberRef, UpdateCrewMember,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -97,6 +97,23 @@ async fn a_limit_of_one_sign_in_does_not_rest_the_other() {
     let run = fixture.engines.next().await;
     assert_eq!(run.spec.task, task);
     assert_eq!(run.spec.engine, Some(ClaudeEngine::Cli));
+}
+
+/// Each sign-in's Claude Code has its own list, which says what an alias stands for.
+#[tokio::test(start_paused = true)]
+async fn a_tasks_model_is_named_by_the_engine_its_card_names() {
+    let fixture = fixture().await;
+    let (task, _run) = fixture.playing("Front").await;
+    let task = fixture.view(&task).await;
+    assert_eq!(fixture.crew.engine_of_card(&task), None, "its account's");
+    fixture.front_works_with(Some(ClaudeEngine::Desktop)).await;
+    let engine = fixture.crew.engine_of_card(&task);
+    assert_eq!(engine, Some(ClaudeEngine::Desktop));
+    let gone = CrewTask {
+        member: None,
+        ..task
+    };
+    assert_eq!(fixture.crew.engine_of_card(&gone), None);
 }
 
 #[tokio::test(start_paused = true)]

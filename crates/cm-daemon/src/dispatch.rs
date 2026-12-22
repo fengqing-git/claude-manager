@@ -275,6 +275,9 @@ async fn run(
         Call::EngineSignOut(params) => {
             reply::<method::EngineSignOut>(engine::sign_out(daemon, client, params).await)
         }
+        Call::EngineDeclineOffer(params) => {
+            reply::<method::EngineDeclineOffer>(engine::decline_offer(daemon, client, params).await)
+        }
         Call::BrowserOpen(params) => {
             reply::<method::BrowserOpen>(browser::open(daemon, params).await)
         }
@@ -491,6 +494,11 @@ async fn run(
         }
         Call::ConversationsDelete(params) => {
             reply::<method::ConversationsDelete>(crate::conversations::delete(daemon, params).await)
+        }
+        Call::ConversationsContinueInDesktop(params) => {
+            reply::<method::ConversationsContinueInDesktop>(
+                crate::conversations::continue_in_desktop(daemon, params).await,
+            )
         }
         Call::ConversationsIndex(params) => {
             reply::<method::ConversationsIndex>(crate::conversations::index(daemon, params).await)

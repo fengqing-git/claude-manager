@@ -20,6 +20,7 @@ function leavesNothing(status: DesktopStatus): boolean {
 export class DesktopStatuses {
   private readonly statuses = new Map<InstanceId, DesktopStatus>();
   private readonly listeners = new Set<() => void>();
+  private readonly hearers = new Set<(status: DesktopStatus) => void>();
   private isStarted = false;
 
   constructor(private readonly bridge: DesktopAppBridge) {}
@@ -29,6 +30,16 @@ export class DesktopStatuses {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
+
+  /**
+   * Hears each status of an account's Claude Desktop as the shell sends it, those that leave
+   * nothing here too: it closed, or another Claude Manager shows it.
+   */
+  hear(listener: (status: DesktopStatus) => void): () => void {
+    this.start();
+    this.hearers.add(listener);
+    return () => this.hearers.delete(listener);
+  }
 
   get(instance: InstanceId): DesktopStatus | null {
     return this.statuses.get(instance) ?? null;
@@ -56,6 +67,7 @@ export class DesktopStatuses {
       if (status.app === 'chrome') return;
       heard.add(status.instance);
       this.save(status);
+      for (const hear of [...this.hearers]) hear(status);
     });
     this.bridge.statuses().then(
       (list) => {

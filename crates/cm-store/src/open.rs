@@ -90,6 +90,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0074_crew_verify.sql")),
     M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
     M::up(include_str!("../migrations/0076_claude_models.sql")),
+    M::up(include_str!("../migrations/0077_engine_offers.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -221,6 +222,10 @@ mod crew_board_test_builds_tests;
 #[cfg(test)]
 #[path = "approval_rules_test_build_tests.rs"]
 mod approval_rules_test_build_tests;
+
+#[cfg(test)]
+#[path = "engine_offers_migration_tests.rs"]
+mod engine_offers_migration_tests;
 
 impl Store {
     /// Opens (creating if needed) and upgrades the database at `path`. An existing database is
@@ -424,6 +429,7 @@ mod tests {
         M::up(include_str!("../migrations/0074_crew_verify.sql")),
         M::up(include_str!("../migrations/0075_crew_approval_rules.sql")),
         M::up(include_str!("../migrations/0076_claude_models.sql")),
+        M::up(include_str!("../migrations/0077_engine_offers.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

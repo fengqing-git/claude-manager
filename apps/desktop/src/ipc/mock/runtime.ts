@@ -176,6 +176,7 @@ export class MockRuntime {
       components: this.state.components,
       logins: this.state.logins,
       authorizations: this.state.authorizations,
+      engineOffers: this.state.engineOffers,
       desktopWanted: [...this.chromeOffers].map((instance) => ({
         instance,
         app: 'chrome' as const,

@@ -1,13 +1,17 @@
+/* `--_foot`: above the message box, while a question waits (toastFoot). */
 .region {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  bottom: max(20px, var(--_foot, 0px));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column-reverse;
   gap: 8px;
   width: min(380px, calc(100vw - 40px));
   outline: none;
+  /* Only a notice in sight is in the way of a click. */
+  pointer-events: none;
+  transition: bottom var(--duration-short) var(--ease-out);
 }
 
 .settling {
@@ -37,6 +41,7 @@
   backdrop-filter: var(--blur-floating);
   box-shadow: var(--floating-edge), var(--shadow-popover);
   outline: none;
+  pointer-events: auto;
   animation: var(--motion-toast-in);
 }
 
@@ -93,9 +98,39 @@
 .description {
   font-size: var(--text-secondary);
   line-height: var(--leading-secondary);
+  /* An address or a path longer than the line goes on below instead of being cut off. */
+  overflow-wrap: anywhere;
   color: var(--color-text-secondary);
 }
 
 .close {
   margin-top: -2px;
+}
+
+/* A question: its two answers stand under the words, the one it is about last. */
+.toast[data-question] {
+  flex-wrap: wrap;
+  padding-inline-end: 14px;
+  transition:
+    opacity var(--duration-short) var(--ease-out),
+    visibility var(--duration-short);
+}
+
+.toast[data-aside] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* It may be about someone's address, which keeps together as long as a line can hold it. */
+.toast[data-question] .title {
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+}
+
+.answers {
+  display: flex;
+  flex: 0 0 100%;
+  justify-content: flex-end;
+  gap: 6px;
 }

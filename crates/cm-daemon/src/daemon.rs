@@ -38,6 +38,8 @@ pub(crate) struct Daemon {
     pub(crate) engine_places: Arc<crate::engines::Places>,
     /// Signing Claude Code in to an engine's account (`crate::engines::authorize`).
     pub(crate) authorizations: Arc<crate::engines::Authorizations>,
+    /// What the app asks about sign-ins of the accounts' Claude Desktop.
+    pub(crate) engine_offers: Arc<crate::engines::Offers>,
     /// The models and efforts each account's Claude Code offers.
     pub(crate) claude_models: crate::claude_models::ClaudeLists,
     pub(crate) endpoints: Endpoints,
@@ -158,6 +160,7 @@ pub(crate) struct DaemonParts {
     pub(crate) logins: Arc<Logins>,
     pub(crate) engine_places: Arc<crate::engines::Places>,
     pub(crate) unverified: Arc<crate::engines::Unverified>,
+    pub(crate) engine_offers: Arc<crate::engines::Offers>,
     pub(crate) endpoints: Endpoints,
     pub(crate) auth: Arc<crate::auth::Auth>,
     pub(crate) updates: Arc<crate::update::Updates>,
@@ -394,6 +397,7 @@ impl Daemon {
             shortcuts: parts.shortcuts,
             components: parts.components,
             authorizations,
+            engine_offers: parts.engine_offers,
             claude_models: crate::claude_models::ClaudeLists::default(),
             logins: parts.logins,
             engine_places: parts.engine_places,

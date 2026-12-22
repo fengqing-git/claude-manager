@@ -8,8 +8,9 @@ use cm_instance::{EnginePlace, SignedInPlace};
 use cm_model::{InstanceId, SessionId};
 use cm_proto::{
     ApiError, AuthorizeEngine, BrowserStatus, ClaudeEngine, ClaudeEngineStanding, ClaudeEngines,
-    ClientKind, EngineAuthorization, EngineAuthorizationTarget, ErrorCode, InstanceState,
-    InstanceTarget, OpenBrowser, SignOutEngine, SubmitEngineCode, is_authorization_id,
+    ClientKind, DeclineEngineOffer, EngineAuthorization, EngineAuthorizationTarget, ErrorCode,
+    InstanceState, InstanceTarget, OpenBrowser, SignOutEngine, SubmitEngineCode,
+    is_authorization_id,
 };
 
 use super::browser;
@@ -18,6 +19,9 @@ use crate::engines::authorize::{Prepared, SignInPort};
 use crate::engines::launch::{is_same_email, key_comes_first};
 use crate::resolve;
 use crate::runtime::{Account, SessionIo};
+
+/// The longest address there is, in bytes.
+const MAX_EMAIL: usize = 254;
 
 pub(crate) async fn authorize(
     daemon: &Arc<Daemon>,
@@ -92,6 +96,20 @@ pub(crate) async fn sign_out(
     account.engine_sign_out(place).await?;
     account.refresh_signed_in(1);
     account.read_engines().await
+}
+
+pub(crate) async fn decline_offer(
+    daemon: &Daemon,
+    client: ClientKind,
+    params: DeclineEngineOffer,
+) -> Result<(), ApiError> {
+    app_only(client)?;
+    let email = params.email.as_deref();
+    if email.is_some_and(|email| email.trim().is_empty() || email.len() > MAX_EMAIL) {
+        return Err(ApiError::invalid_request("not an address"));
+    }
+    let instance = resolve::instance(daemon, &params.instance).await?;
+    daemon.engine_offers.decline(instance.id, email).await
 }
 
 async fn running(daemon: &Daemon, reference: &str) -> Result<(Account, InstanceId), ApiError> {

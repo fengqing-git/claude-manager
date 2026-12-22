@@ -19,6 +19,7 @@ const facts = (patch: Partial<ConversationFacts> = {}): ConversationFacts => ({
   tabCount: 2,
   isAccountRunning: true,
   isLinuxOnly: false,
+  desktop: 'none',
   ...patch,
 });
 
@@ -35,6 +36,24 @@ describe('a conversation’s menu', () => {
       ['reveal', 'copyPath', 'copySession'],
       ['delete'],
     ]);
+  });
+
+  it('goes on in Claude Desktop beside going on here, greyed out while that can’t be', () => {
+    const continuing = (patch: Partial<ConversationFacts>) =>
+      names(conversationGroups(facts(patch)))[1];
+    expect(continuing({ desktop: 'ready' })).toEqual([
+      'continue',
+      'continueInDesktop',
+      'duplicate',
+    ]);
+    expect(continuing({ desktop: 'blocked', tab: 'live' })).toEqual([
+      '(continueInDesktop)',
+      'duplicate',
+    ]);
+    // Nothing was said in it yet: there is no record to hand over.
+    expect(
+      names(conversationGroups(facts({ desktop: 'ready', tab: 'live', hasTranscript: false }))),
+    ).not.toContainEqual(expect.arrayContaining(['continueInDesktop']));
   });
 
   it('takes an ended tab up again and closes tabs where there are some', () => {

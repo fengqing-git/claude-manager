@@ -4,6 +4,7 @@ import { useDeliveryToasts } from '@/features/accounts/delivery/useDeliveryToast
 import { MailboxRenewalReminder } from '@/features/accounts/mailboxRenewal/MailboxRenewalReminder';
 import { AuthGate } from '@/features/auth/AuthGate';
 import { useAuthGate } from '@/features/auth/useAuthGate';
+import { useEngineOffers } from '@/features/engines/offers/useEngineOffers';
 import { GrantBar } from '@/features/grants/GrantBar';
 import { GrantDialog } from '@/features/grants/GrantDialog';
 import { useGrantToasts } from '@/features/grants/useGrantToasts';
@@ -21,10 +22,11 @@ import { useOpenElsewhere } from './useOpenElsewhere';
 /**
  * The app behind the gate, with what only the main window has: menu items, sign-in links, word
  * of an account's Chrome that could not open or that Linux asked for a page of, the question
- * whether to take over an account's app that another Claude Manager shows, word of accounts the
- * company delivers, which may arrive during the first-run flow too, the reminder to renew a
- * team-managed seat's mailbox, and the installed plugins' names in the app's language, which
- * words put together outside a page use.
+ * whether to take over an account's app that another Claude Manager shows, the question whether
+ * an account's conversations may use what somebody just signed in to its Claude Desktop with,
+ * word of accounts the company delivers, which may arrive during the first-run flow too, the
+ * reminder to renew a team-managed seat's mailbox, and the installed plugins' names in the app's
+ * language, which words put together outside a page use.
  */
 function MainWindowContent() {
   useKeepPluginNames();
@@ -33,6 +35,7 @@ function MainWindowContent() {
   useChromeFailures();
   useOpenElsewhere();
   useChromeOffers();
+  useEngineOffers();
   useDeliveryToasts();
   return (
     <>

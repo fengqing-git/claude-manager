@@ -8,6 +8,8 @@ mod common;
 
 #[path = "chat_runner/account_switch.rs"]
 mod account_switch;
+#[path = "chat/claude_desktop.rs"]
+mod claude_desktop;
 #[path = "chat_runner/clear.rs"]
 mod clear;
 #[path = "chat_runner/desktop.rs"]
@@ -18,6 +20,8 @@ mod desktop_served;
 mod engines_served;
 #[path = "chat_runner/fork.rs"]
 mod fork;
+#[path = "chat_runner/in_desktop_served.rs"]
+mod in_desktop_served;
 #[path = "chat_runner/kept_served.rs"]
 mod kept_served;
 #[path = "chat_runner/load.rs"]

@@ -62,6 +62,8 @@ pub(crate) struct Monitoring {
     /// The accounts whose status says whether they are monitored; `None`: every account's
     /// does, as there is no account server to monitor any.
     evaluated: Mutex<Option<HashSet<InstanceId>>>,
+    /// The listed seats, as the loop last got them during this sign-in.
+    seats: Mutex<Option<list::Mailboxes>>,
 }
 
 impl Monitoring {
@@ -71,6 +73,7 @@ impl Monitoring {
             settle,
             receiver: Mutex::new(Some(receiver)),
             evaluated: Mutex::new(Some(HashSet::new())),
+            seats: Mutex::default(),
         }
     }
 
@@ -84,6 +87,19 @@ impl Monitoring {
         evaluated
             .as_ref()
             .is_none_or(|evaluated| evaluated.contains(&account))
+    }
+
+    /// Whether `email` is a listed seat's, which an account's status only says once Linux was read
+    /// again; no without a list.
+    pub(crate) fn is_seat(&self, email: &str) -> bool {
+        let seats = self.seats.lock().unwrap_or_else(PoisonError::into_inner);
+        seats
+            .as_ref()
+            .is_some_and(|seats| seats.find(email).is_some())
+    }
+
+    fn listed(&self, seats: Option<list::Mailboxes>) {
+        *self.seats.lock().unwrap_or_else(PoisonError::into_inner) = seats;
     }
 
     fn evaluated(&self, account: InstanceId) {

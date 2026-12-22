@@ -1,23 +1,44 @@
 import { CircleAlert, CircleCheck, ClipboardCheck, Info, TriangleAlert, X } from 'lucide-react';
-import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import {
   UNSTABLE_Toast as AriaToast,
   UNSTABLE_ToastRegion as AriaToastRegion,
+  type QueuedToast,
   Text,
   UNSTABLE_ToastContent as ToastContent,
   UNSTABLE_ToastQueue as ToastQueue,
 } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { canAnimate, motionDuration, motionEasing, motionScale } from '@/lib/motion/tokens';
-import { Button } from './Button';
+import { Button, type ButtonVariant } from './Button';
 import styles from './Toast.module.css';
+import { leaveToasts, remembersFocus } from './toastFocus';
+import { useToastFoot } from './toastFoot';
+
+interface ToastAnswer {
+  label: string;
+  onAction: () => void;
+}
 
 export interface ToastMessage {
   title: string;
   description?: string;
   /** `review`: work handed in that waits for a review, in its own violet. */
   tone?: 'neutral' | 'success' | 'warn' | 'error' | 'review';
-  action?: { label: string; onAction: () => void };
+  action?: ToastAnswer;
+  /**
+   * The quiet other answer, which makes the toast a question: it waits for either of the two, in
+   * a row under the words, and has no cross, as this is how it is put away.
+   */
+  decline?: ToastAnswer;
+  /** Out of sight for now, where it stands: something else has the window. */
+  isAside?: boolean;
 }
 
 /** A queue whose toasts slide out toward the window's edge before they are gone. */
@@ -57,21 +78,46 @@ export class LeavingToastQueue<T> extends ToastQueue<T> {
 
 export const toastQueue = new LeavingToastQueue<ToastMessage>({ maxVisibleToasts: 3 });
 
+/** What toasts say by now, by their key, where that is not what they were shown with. */
+const amended = new Map<string, ToastMessage>();
+const amendedListeners = new Set<() => void>();
+
+function onAmended(listener: () => void): () => void {
+  amendedListeners.add(listener);
+  return () => amendedListeners.delete(listener);
+}
+
+const messageOf = (toast: QueuedToast<ToastMessage>) => amended.get(toast.key) ?? toast.content;
+
 /**
- * Shows a brief notification in the bottom-right corner. `onClose` hears when it goes, however it
- * goes: its time is up, it is closed, or its button pressed.
+ * Shows a brief notification in the bottom-right corner; a question stays until it is answered.
+ * `onClose` hears when it goes, however it goes: its time is up, it is closed, or its button
+ * pressed.
  */
 export function showToast(
   message: ToastMessage,
   options: { timeout?: number; onClose?: () => void } = {},
 ): string {
   // Toasts with a button stay longer so there is time to reach it.
-  const timeout = options.timeout ?? (message.action ? 9000 : 5000);
+  const timeout = options.timeout ?? (message.decline ? 0 : message.action ? 9000 : 5000);
   // The same words again take the place of the one showing instead of piling up under it.
   for (const shown of toastQueue.visibleToasts) {
-    if (isSame(shown.content, message)) toastQueue.replace(shown.key);
+    if (isSame(messageOf(shown), message)) toastQueue.replace(shown.key);
   }
-  return toastQueue.add(message, { timeout, onClose: options.onClose });
+  const key = toastQueue.add(message, {
+    timeout,
+    onClose: () => {
+      amended.delete(key);
+      options.onClose?.();
+    },
+  });
+  return key;
+}
+
+/** Gives a toast that is still there other words: it stays where it is, as does its time. */
+export function amendToast(key: string, message: ToastMessage): void {
+  amended.set(key, message);
+  for (const listener of amendedListeners) listener();
 }
 
 function isSame(a: ToastMessage, b: ToastMessage): boolean {
@@ -131,56 +177,90 @@ const icons = {
   review: <ClipboardCheck />,
 };
 
+function MessageToast({ toast }: { toast: QueuedToast<ToastMessage> }) {
+  const { t } = useTranslation();
+  const message = useSyncExternalStore(onAmended, () => messageOf(toast));
+  const { title, description, tone = 'neutral', action, decline, isAside } = message;
+  const button = (answer: ToastAnswer, variant?: ButtonVariant) => (
+    <Button
+      size="small"
+      variant={variant}
+      onPress={() => {
+        // First: what the answer opens gives the focus back where it finds it.
+        leaveToasts();
+        answer.onAction();
+        toastQueue.close(toast.key);
+      }}
+    >
+      {answer.label}
+    </Button>
+  );
+  return (
+    <AriaToast
+      toast={toast}
+      className={styles.toast}
+      data-tone={tone}
+      data-question={decline ? '' : undefined}
+      data-aside={isAside || undefined}
+    >
+      <span className={styles.icon} aria-hidden="true">
+        {icons[tone]}
+      </span>
+      {/* A question waits, so it need not cut in on what a screen reader is saying. */}
+      <ToastContent className={styles.content} aria-live={decline ? 'polite' : undefined}>
+        <Text slot="title" className={styles.title}>
+          {title}
+        </Text>
+        {description && (
+          <Text slot="description" className={styles.description}>
+            {description}
+          </Text>
+        )}
+      </ToastContent>
+      {decline ? (
+        <div className={styles.answers}>
+          {button(decline, 'plain')}
+          {action && button(action, 'primary')}
+        </div>
+      ) : (
+        <>
+          {action && button(action)}
+          <Button
+            slot="close"
+            variant="plain"
+            size="small"
+            icon={<X />}
+            aria-label={t('common.dismiss')}
+            className={styles.close}
+          />
+        </>
+      )}
+    </AriaToast>
+  );
+}
+
+const onQueue = (listener: () => void) => toastQueue.subscribe(listener);
+const onScreen = () => toastQueue.visibleToasts;
+
 export function ToastRegion() {
   const { t } = useTranslation();
+  const shown = useSyncExternalStore(onQueue, onScreen);
+  const foot = useToastFoot();
+  const isAsking = shown.some((toast) => messageOf(toast).decline);
   return (
     <AriaToastRegion
+      ref={remembersFocus}
       data-toast-region
       queue={toastQueue}
       className={styles.region}
+      style={isAsking ? ({ '--_foot': `${foot}px` } as CSSProperties) : undefined}
       aria-label={t('common.notifications')}
     >
-      {({ toast }) => {
-        const { title, description, tone = 'neutral', action } = toast.content;
-        return (
-          <Settling id={toast.key}>
-            <AriaToast toast={toast} className={styles.toast} data-tone={tone}>
-              <span className={styles.icon} aria-hidden="true">
-                {icons[tone]}
-              </span>
-              <ToastContent className={styles.content}>
-                <Text slot="title" className={styles.title}>
-                  {title}
-                </Text>
-                {description && (
-                  <Text slot="description" className={styles.description}>
-                    {description}
-                  </Text>
-                )}
-              </ToastContent>
-              {action && (
-                <Button
-                  size="small"
-                  onPress={() => {
-                    action.onAction();
-                    toastQueue.close(toast.key);
-                  }}
-                >
-                  {action.label}
-                </Button>
-              )}
-              <Button
-                slot="close"
-                variant="plain"
-                size="small"
-                icon={<X />}
-                aria-label={t('common.dismiss')}
-                className={styles.close}
-              />
-            </AriaToast>
-          </Settling>
-        );
-      }}
+      {({ toast }) => (
+        <Settling id={toast.key}>
+          <MessageToast toast={toast} />
+        </Settling>
+      )}
     </AriaToastRegion>
   );
 }

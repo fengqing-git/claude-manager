@@ -124,3 +124,40 @@ fn a_sign_in_to_be_verified_is_kept_until_it_is() {
     store.save_unverified_engine(instance.id, None).unwrap();
     assert!(store.unverified_engines().unwrap().is_empty());
 }
+
+#[test]
+fn what_was_asked_of_an_account_is_replaced_whole_and_goes_with_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    let (one, other) = (account(&mut store), named(&mut store, "home"));
+    let offer = |email: Option<&str>, is_declined| EngineOfferRecord {
+        email: email.map(str::to_owned),
+        is_declined,
+    };
+    let asked = [
+        offer(None, true),
+        offer(Some("desk@example.com"), true),
+        offer(Some("studio@example.com"), false),
+    ];
+    store.save_engine_offers(one.id, &asked).unwrap();
+    store
+        .save_engine_offers(other.id, &[offer(None, false)])
+        .unwrap();
+    assert_eq!(
+        store.engine_offers().unwrap(),
+        HashMap::from([
+            (one.id, asked.to_vec()),
+            (other.id, vec![offer(None, false)])
+        ])
+    );
+    let answered = [offer(Some("studio@example.com"), true)];
+    store.save_engine_offers(one.id, &answered).unwrap();
+    store.save_engine_offers(other.id, &[]).unwrap();
+    assert_eq!(
+        store.engine_offers().unwrap(),
+        HashMap::from([(one.id, answered.to_vec())])
+    );
+    store.delete_instance(one.id, false).unwrap();
+    // An account deleted meanwhile keeps nothing and fails nothing.
+    store.save_engine_offers(one.id, &answered).unwrap();
+    assert!(store.engine_offers().unwrap().is_empty());
+}

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { isTrouble } from '@/features/crew/model/rail';
 import { MemberAvatar } from '@/features/crew/people/MemberAvatar';
 import { useRunsWith } from '@/features/crew/useRunsWith';
-import type { CrewTask } from '@/ipc/types';
+import type { ClaudeEngine, CrewTask } from '@/ipc/types';
 import { Spinner } from '@/ui/Spinner';
 import { Tooltip } from '@/ui/Tooltip';
 import styles from './CrewCallCard.module.css';
@@ -51,9 +51,17 @@ function dotOf(task: CrewTask): string {
 const FASTEST = 'ultrafast';
 
 /** What a task works with, quietly after its title; whole in `id` for a screen reader. */
-function ChipRuns({ id, task }: { id: string; task: CrewTask }) {
+function ChipRuns({
+  id,
+  task,
+  engine,
+}: {
+  id: string;
+  task: CrewTask;
+  engine: ClaudeEngine | undefined;
+}) {
   const { t } = useTranslation();
-  const runs = useRunsWith(task);
+  const runs = useRunsWith(task, engine);
   const tip = [
     runs.words.sentence,
     runs.speed ? t('crewLineup.speed.is', { tier: runs.speed }) : null,
@@ -110,7 +118,7 @@ export function TaskChip({
         />
       )}
       <span className={styles.chipTitle}>{shown}</span>
-      {task && <ChipRuns id={runsId} task={task} />}
+      {task && <ChipRuns id={runsId} task={task} engine={card?.engine} />}
       {task && <span className={styles.chipDot} data-state={dotOf(task)} />}
     </>
   );

@@ -57,7 +57,8 @@
   color: var(--color-text-tertiary);
 }
 
-.whoseLine {
+/* Words with an ⓘ beside them. */
+.withTip {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -104,83 +105,14 @@
   min-width: 0;
 }
 
-.ended {
-  width: min(100%, 420px);
-}
-
-.ways {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-  width: 100%;
-  margin-top: 14px;
-}
-
-.way {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 3px;
-  min-width: 0;
-  padding: 18px 14px 16px;
-  border: 0;
-  border-radius: var(--radius-card);
-  outline: none;
-  background: var(--color-fill);
-  box-shadow:
-    inset 0 0 0 1px var(--color-separator),
-    var(--shadow-card);
-  color: var(--color-text);
-  cursor: default;
-  transition:
-    background-color var(--duration-micro) var(--ease),
-    box-shadow var(--duration-short) var(--ease),
-    transform var(--duration-micro) var(--ease-spring);
-}
-
-.way[data-hovered] {
-  background: var(--color-fill-hover);
-  box-shadow:
-    inset 0 0 0 1px var(--color-border-strong),
-    var(--shadow-card);
-}
-
-.way[data-pressed] {
-  transform: scale(calc(1 - 0.012 * var(--motion-scale)));
-}
-
-.way[data-focus-visible] {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.wayIcon {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 5px;
-  border-radius: var(--radius-field);
-  background: var(--color-control);
+.hint {
   color: var(--color-text-secondary);
-}
-
-.wayIcon svg:global(.lucide) {
-  width: 19px;
-  height: 19px;
-}
-
-.wayName {
   font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
   line-height: var(--leading-body);
 }
 
-.wayDetail {
-  color: var(--color-text-tertiary);
-  font-size: var(--text-secondary);
-  line-height: var(--leading-secondary);
-  text-wrap: balance;
+.ended {
+  width: min(100%, 420px);
 }
 
 .waits {
@@ -191,14 +123,9 @@
   animation: var(--motion-fade-in);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .way {
-    transition: none;
-  }
-}
-
-@media (prefers-contrast: more) {
-  .way {
-    box-shadow: inset 0 0 0 1px var(--color-border-strong);
-  }
+/* A moment later: where the answer was to start it here, nobody sees it. */
+.goOn {
+  margin-top: 8px;
+  animation: var(--motion-fade-in);
+  animation-delay: 1000ms;
 }

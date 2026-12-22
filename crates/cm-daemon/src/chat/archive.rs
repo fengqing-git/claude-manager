@@ -113,6 +113,10 @@ pub(crate) trait Archive: Send + Sync {
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<bool, ApiError>;
+    /// The accounts whose Claude Desktop runs: it takes up any conversation they see.
+    fn with_claude_desktop(&self) -> Vec<cm_model::InstanceId> {
+        Vec::new()
+    }
     /// Those of `takers`, whose Linux runs, that run as the Claude sign-in `session`'s record
     /// names (`session_owner`); none when it names nobody.
     async fn signed_in_as_owner(
@@ -450,6 +454,12 @@ impl Archive for DaemonArchive {
         Ok(open
             .iter()
             .any(|open| open.session.eq_ignore_ascii_case(session)))
+    }
+
+    fn with_claude_desktop(&self) -> Vec<cm_model::InstanceId> {
+        self.daemon()
+            .map(|daemon| daemon.desktop.with_claude())
+            .unwrap_or_default()
     }
 
     async fn signed_in_as_owner(

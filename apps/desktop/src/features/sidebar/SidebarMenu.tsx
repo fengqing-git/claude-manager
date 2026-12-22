@@ -21,14 +21,17 @@ import {
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
+import { DesktopAppIcon } from '@/features/accounts/desktop/desktopIcon';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { hostPath } from '@/features/claudeChat/fileLinks';
+import { endedSession } from '@/features/claudeChat/ownSession';
 import {
   requestCloseOtherTabs,
   requestCloseTab,
 } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
+import { useContinueInDesktop } from '@/features/continueInDesktop/useContinueInDesktop';
 import { useLabelChanges } from '@/features/terminal/conversationLabels';
 import { openTerminalTab } from '@/features/terminal/tabActions';
 import { currentLanguage } from '@/i18n';
@@ -58,7 +61,12 @@ import {
 import type { SidebarOpen } from './useSidebarOpen';
 
 export type MenuRequest =
-  | ({ kind: 'row'; node: ConversationNode | ShellNode } & MenuPoint)
+  | ({
+      kind: 'row';
+      node: ConversationNode | ShellNode;
+      /** A plugin's `claude` runs it, which only reads, whoever took it over, until it ends. */
+      isPlugins: boolean;
+    } & MenuPoint)
   | ({ kind: 'project'; project: ProjectGroup } & MenuPoint);
 
 export interface SidebarMenuProps {
@@ -84,6 +92,7 @@ const ROW_ICONS: Record<ConversationAction, ReactNode> = {
   unpin: <PinOff />,
   continue: <Play />,
   resume: <RotateCcw />,
+  continueInDesktop: <DesktopAppIcon />,
   duplicate: <CopyPlus />,
   reveal: <FolderOpen />,
   copyPath: <Copy />,
@@ -109,7 +118,7 @@ export function SidebarMenu({ request, onClose, name, ...props }: SidebarMenuPro
   return (
     <ContextMenu state={{ position: request, close: onClose }} aria-label={name}>
       {request?.kind === 'row' ? (
-        <RowItems {...props} node={request.node} />
+        <RowItems {...props} name={name} node={request.node} isPlugins={request.isPlugins} />
       ) : request?.kind === 'project' ? (
         <ProjectItems {...props} project={request.project} />
       ) : null}
@@ -126,12 +135,15 @@ function RowItems({
   view,
   tree,
   node,
+  isPlugins,
   active,
   opener,
+  name,
   onRename,
   onDelete,
-}: Omit<SidebarMenuProps, 'request' | 'onClose' | 'name'> & {
+}: Omit<SidebarMenuProps, 'request' | 'onClose'> & {
   node: ConversationNode | ShellNode;
+  isPlugins: boolean;
 }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -139,6 +151,7 @@ function RowItems({
   const changes = useLabelChanges(view.instance.id);
   const tab = node.tab;
   const worktree = useTabWorktree(tab?.id ?? '');
+  const desktop = useContinueInDesktop(view);
   const hasSaid = useChatStore(
     (state) =>
       tab !== null &&
@@ -154,6 +167,12 @@ function RowItems({
   const tabCount = [...tree.byKey.values()].filter(
     (other) => !isTaskRow(other) && other.tab !== null,
   ).length;
+  const cantGo = isPlugins ? t('continueInDesktop.afterPlugin') : desktop.blocked;
+  const canGoAtAll =
+    desktop.isSupported &&
+    node.kind === 'conversation' &&
+    !node.isLinuxOnly &&
+    indexed?.isHeadless !== true;
   const groups = conversationGroups({
     isClaude: node.kind === 'conversation',
     isSubSession: tree.parentOf.has(node.key),
@@ -165,6 +184,7 @@ function RowItems({
     tabCount,
     isAccountRunning: view.status.state.kind === 'running',
     isLinuxOnly: node.kind === 'conversation' && node.isLinuxOnly,
+    desktop: canGoAtAll ? (cantGo === undefined ? 'ready' : 'blocked') : 'none',
   });
   const folder =
     indexed?.cwd ?? (worktree?.path && tab ? hostPath(worktree.path, tab.cwd) : node.projectPath);
@@ -181,6 +201,10 @@ function RowItems({
     continue: () => opener.open(node),
     resume: () => {
       if (node.kind === 'conversation') opener.resume(node);
+    },
+    continueInDesktop: () => {
+      const going = (tab && endedSession(tab)) ?? session;
+      if (going) desktop.start(going, name);
     },
     duplicate: () => {
       if (node.kind === 'conversation') opener.fork(node);
@@ -203,6 +227,7 @@ function RowItems({
     unpin: t('tabs.menu.unpin'),
     continue: t('sidebar.menu.continue'),
     resume: t('tabs.menu.resume'),
+    continueInDesktop: t('continueInDesktop.menu'),
     duplicate: t('tabs.menu.duplicate'),
     reveal: t(isWindows() ? 'common.windows.showInFinder' : 'common.showInFinder'),
     copyPath: t('tabs.menu.copyPath'),
@@ -211,6 +236,11 @@ function RowItems({
     closeWithSubSessions: t('subSession.closeWith'),
     closeOthers: t('tabs.menu.closeOthers'),
     delete: t('tabs.menu.delete'),
+  };
+  /** Why an action is greyed out, where its name does not say so. */
+  const reasons: Partial<Record<ConversationAction, string>> = {
+    continueInDesktop: cantGo,
+    delete: t('tabs.menu.needsRunning'),
   };
   return groups.map((group, index) => (
     <Fragment key={group[0]?.action}>
@@ -226,7 +256,7 @@ function RowItems({
           shortcut={
             action === 'close' && tab?.id === active ? SHORTCUTS.closeTab.display : undefined
           }
-          detail={isDisabled && action === 'delete' ? t('tabs.menu.needsRunning') : undefined}
+          detail={isDisabled ? reasons[action] : undefined}
           onAction={run[action]}
         >
           {words[action]}

@@ -7,11 +7,16 @@ import { isCopyRestrictedError } from '@/features/accounts/copyRestriction';
 import { ChatView } from '@/features/claudeChat/ChatView';
 import { reopenAfterFailure } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { hostEndedOf } from '@/features/claudeChat/hostSeam';
+import { endedSession } from '@/features/claudeChat/ownSession';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
-import { useChatFallbackNotice } from '@/features/claudeChat/useChatFallbackNotice';
 import { useMarkSeen } from '@/features/claudeChat/useMarkSeen';
+import { useGoneToDesktop } from '@/features/continueInDesktop/goneToDesktop';
+import { HandedOverState } from '@/features/continueInDesktop/HandedOverState';
+import { moveKey, useMoves } from '@/features/continueInDesktop/moves';
+import { useTakeBack } from '@/features/continueInDesktop/useTakeBack';
 import { EnginePanel } from '@/features/engines/EnginePanel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { actionsFor } from '@/features/errors/errorActions';
@@ -80,7 +85,6 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
         ? t('chat.worktree.row.creating')
         : t('terminal.connecting');
   const area = useRef<HTMLDivElement>(null);
-  useChatFallbackNotice(tab.id);
   useMarkSeen(tab.id, area);
   useTerminalCover(tab.id, showsChat);
   useEffect(() => {
@@ -107,19 +111,53 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     }
     void reopenChatTab(tab, target, program);
   };
+  const back = useTakeBack(view, tab, reopen);
+  const isGone = useGoneToDesktop(tab);
+  const ended = endedSession(tab);
+  const isHanding = useMoves(
+    (state) =>
+      ended !== null && state.moves[moveKey(view.instance.id, ended)]?.step.kind === 'handing',
+  );
+  const inUse = (
+    <InUseDialog
+      places={back.places}
+      onFork={back.fork}
+      onTakeOver={back.takeOver}
+      onDismiss={back.dismiss}
+    />
+  );
+
+  if (isGone || isHanding) {
+    return (
+      <>
+        <HandedOverState
+          view={view}
+          tab={tab}
+          isHanding={isHanding}
+          isChecking={back.isChecking}
+          onContinue={back.request}
+          onClose={() => closeTab(tab.id)}
+        />
+        {inUse}
+      </>
+    );
+  }
 
   if (refusal) {
     return (
-      <EnginePanel
-        view={view}
-        choice={tab.engine}
-        error={refusal}
-        onReady={reopen}
-        onUse={(engine) => {
-          useTerminalStore.getState().updateTab(tab.id, { engine });
-          reopen();
-        }}
-      />
+      <>
+        <EnginePanel
+          view={view}
+          choice={tab.engine}
+          error={refusal}
+          onReady={back.request}
+          onUse={(engine) => {
+            useTerminalStore.getState().updateTab(tab.id, { engine });
+            back.request();
+          }}
+        />
+        {inUse}
+      </>
     );
   }
 
@@ -130,13 +168,13 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           error={tab.error}
           instanceId={view.instance.id}
           title={t('terminal.failedTitle')}
-          retry={reopen}
+          retry={back.request}
           sandboxOnly
         />
         <div className={styles.failureActions}>
           {/* A copy the company keeps stopped here would only fail again. */}
           {!actionsFor(tab.error.code).includes('retry') && !isCopyRestrictedError(tab.error) && (
-            <Button size="small" onPress={reopen}>
+            <Button size="small" isPending={back.isChecking} onPress={back.request}>
               {t('common.retry')}
             </Button>
           )}
@@ -144,6 +182,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
             {t('terminal.closeTab')}
           </Button>
         </div>
+        {inUse}
       </div>
     );
   }
@@ -214,10 +253,12 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           tab={tab}
           chatEnded={tab.chat ? hostEndedOf(tab.id) : null}
           recovery={tab.chat ? recovery : null}
-          onReopen={reopen}
+          isChecking={back.isChecking}
+          onReopen={back.request}
           onClose={() => closeTab(tab.id)}
         />
       )}
+      {inUse}
     </div>
   );
 }

@@ -39,6 +39,7 @@ fn take_back(state: &Path) {
     conn.execute_batch(
         "DROP TABLE conversation_engines; DROP TABLE engine_sign_ins; \
          DROP TABLE conversation_last_engines; DROP TABLE engine_unverified; \
+         DROP TABLE engine_offers; \
          ALTER TABLE instances DROP COLUMN engine; \
          ALTER TABLE host_agents DROP COLUMN codex_home; \
          ALTER TABLE remote_phones DROP COLUMN can_terminal; \

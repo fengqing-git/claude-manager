@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::served::next;
 use crate::setup::{Computer, PhoneLink};
-use crate::support::{NEXT, commands_until, event, file_until};
+use crate::support::{NEXT, commands_until, event};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
 
@@ -85,8 +85,6 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
     let (host, started) = computer.served.start_chat(json!({})).await;
     let session = started.chat.session.clone();
     computer.served.hello(&host, 1, &session).await;
-    let input = computer.served.run.ctl_file("claude-1.input");
-    file_until(&input, |bytes| bytes.ends_with(b"\r\x1b")).await;
     let chat = serde_json::to_value(&started.chat).unwrap();
     let bridge = computer.served.run.bridge(&host);
 

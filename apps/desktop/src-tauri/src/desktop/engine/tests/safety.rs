@@ -418,6 +418,86 @@ async fn hands_linux_only_claude_links_while_it_runs_a_few_a_minute() {
     )));
 }
 
+/// The link the daemon hands over for a conversation the person goes on with there.
+fn conversation(session: u32) -> String {
+    format!("claude://resume?session=0b7c6f2e-8d1a-4c3b-9e5f-{session:012}")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_conversation_asked_for_while_the_app_opens_waits_for_its_first_window() {
+    let mut linux = Linux::new();
+    assert!(linux.engine.open_uri(conversation(1), Instant::now()));
+    assert!(linux.engine.open_uri(conversation(2), Instant::now()));
+    assert!(
+        !linux.engine.guest_link(conversation(3), Instant::now()),
+        "a program in Linux waits for nothing"
+    );
+    assert!(linux.effects().is_empty(), "nothing takes it yet");
+
+    linux.send(&window(1, Role::Toplevel, None, 0, 0)).unwrap();
+    let effects = linux.effects();
+    assert_eq!(
+        effects[1..],
+        [
+            Effect::Running,
+            Effect::Guest(ToGuest::OpenUri {
+                url: conversation(2)
+            })
+        ],
+        "the one asked for last"
+    );
+    linux.send(&window(2, Role::Toplevel, None, 0, 0)).unwrap();
+    assert_eq!(linux.guest(), [], "once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_conversation_is_not_handed_over_once_it_waited_too_long_for_a_window() {
+    let mut linux = Linux::new();
+    assert!(linux.engine.open_uri(conversation(1), Instant::now()));
+    tokio::time::advance(Duration::from_secs(31)).await;
+    linux.send(&window(1, Role::Toplevel, None, 0, 0)).unwrap();
+    let effects = linux.effects();
+    assert_eq!(
+        effects[1..],
+        [Effect::Running],
+        "the daemon is about to let go of it: it may go on here"
+    );
+    // Asked for again, it goes at once.
+    assert!(linux.engine.open_uri(conversation(1), Instant::now()));
+    assert_eq!(
+        linux.guest(),
+        [ToGuest::OpenUri {
+            url: conversation(1)
+        }]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn conversations_never_use_up_the_links_of_a_sign_in() {
+    let mut linux = Linux::new();
+    linux.open(1);
+    for session in 0..10 {
+        assert!(linux.engine.open_uri(conversation(session), Instant::now()));
+        assert_eq!(
+            linux.effects(),
+            [
+                Effect::Guest(ToGuest::OpenUri {
+                    url: conversation(session)
+                }),
+                Effect::Raise
+            ]
+        );
+    }
+    assert!(
+        !linux.engine.open_uri(conversation(10), Instant::now()),
+        "nobody asks for so many"
+    );
+    let sign_in = "claude://login/google-auth?code=1".to_owned();
+    assert!(linux.engine.open_uri(sign_in, Instant::now()));
+    tokio::time::advance(Duration::from_secs(3)).await;
+    assert!(linux.engine.open_uri(conversation(10), Instant::now()));
+}
+
 #[tokio::test(start_paused = true)]
 async fn opens_files_on_this_computer_only_right_after_input_a_few_a_minute() {
     let open = |path: &str| ToHost::OpenPath {

@@ -10,7 +10,8 @@
   display: grid;
   flex: 1;
   grid-template-columns: var(--conversations, 0px) minmax(0, 1fr);
-  grid-template-rows: 44px minmax(0, 1fr);
+  /* The bar, the conversation, and what goes on under it. */
+  grid-template-rows: 44px minmax(0, 1fr) auto;
   min-width: 0;
   border-radius: var(--radius-card);
   color: var(--color-text);

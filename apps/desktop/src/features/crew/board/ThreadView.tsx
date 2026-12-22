@@ -7,6 +7,7 @@ import { useCrewOpenTasks } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewProject, CrewThread } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { Tooltip } from '@/ui/Tooltip';
+import { keepsToastsAbove } from '@/ui/toastFoot';
 import conversation from '../chat/Conversation.module.css';
 import { mayMove } from '../motion/motion';
 import { LoadProblem } from '../ui/LoadProblem';
@@ -239,7 +240,7 @@ export function ThreadView({
         <div className={styles.column}>
           {body}
           {thread && (
-            <div className={styles.foot}>
+            <div ref={keepsToastsAbove} className={styles.foot}>
               {woken && !isSettled(thread) && (
                 <section className={styles.wake} aria-label={t('crew.board.wake.label')}>
                   <AlarmClock className={styles.wakeIcon} aria-hidden="true" />

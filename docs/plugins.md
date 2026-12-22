@@ -186,7 +186,7 @@
 
 | 類別 | 方法與事件 |
 |---|---|
-| Claude 登入 | `engine.authorize/submitCode/openPage/cancel/signOut`、`login.dismiss`；事件 `login.requested`、`engine.authorization` |
+| Claude 登入 | `engine.authorize/submitCode/openPage/cancel/signOut/declineOffer`、`login.dismiss`；事件 `login.requested`、`engine.authorization`、`engine.offer` |
 | Claude 的說明檔 | `instructions.set`：`CLAUDE.md` 會套用到帳號的每段對話，插件不能改；讀取（`instructions.get`）照常開放 |
 | 會員工作階段 | `auth.*`、`profile.*`；事件 `auth.changed` |
 | 祕密 | 回傳密碼、權杖、私鑰、Cookie 或鑰匙圈內容的方法；能把已存的密碼送到呼叫者指定位址的方法：`proxy.update`、`sshServer.update`、`sshServer.test`（換了位址仍可沿用已存的密碼） |

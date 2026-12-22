@@ -6,6 +6,7 @@
 mod attachments;
 mod boot;
 mod command;
+mod conversations;
 mod desktop;
 mod engines;
 mod pipes;
@@ -80,6 +81,8 @@ pub(crate) struct FakeRuntime {
     forced: Mutex<HashSet<InstanceId>>,
     /// The programs each account runs, which its stop ends.
     programs: programs::Programs,
+    /// What Claude Code has open in each account, and what its Linux answers, where a test says.
+    conversations: Mutex<HashMap<InstanceId, conversations::Told>>,
 }
 
 /// One simulated account.
@@ -130,6 +133,7 @@ impl FakeRuntime {
             stop_times: Mutex::new(HashMap::new()),
             forced: Mutex::new(HashSet::new()),
             programs: programs::Programs::default(),
+            conversations: Mutex::default(),
         }
     }
 

@@ -1,3 +1,7 @@
+.email {
+  overflow-wrap: anywhere;
+}
+
 .body {
   display: grid;
   align-content: center;

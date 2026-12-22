@@ -41,9 +41,9 @@ use crate::claude_models::{ClaudeModels, ClaudeModelsQuery};
 use crate::components::{ComponentInfo, ComponentTarget, InstallComponent};
 use crate::conversation_index::{ArrangeProjects, ConversationIndex, LinkConversation};
 use crate::conversations::{
-    ConversationDeleted, ConversationLabels, ConversationOrigin, ConversationOriginsQuery,
-    ConversationSyncStatus, ConversationTarget, DeleteConversation, OpenConversation,
-    PinConversation, RenameConversation,
+    ContinueInDesktop, ContinuedInDesktop, ConversationDeleted, ConversationLabels,
+    ConversationOrigin, ConversationOriginsQuery, ConversationSyncStatus, ConversationTarget,
+    DeleteConversation, OpenConversation, PinConversation, RenameConversation,
 };
 use crate::crew::{
     AddCrewMember, CrewGoal, CrewGoalTarget, CrewHandbook, CrewMemberTarget, CrewProject,
@@ -90,8 +90,8 @@ use crate::developer::{
 use crate::disk::DiskUsage;
 use crate::doctor::Check;
 use crate::engine::{
-    AuthorizeEngine, ClaudeEngines, EngineAuthorization, EngineAuthorizationTarget, SignOutEngine,
-    SubmitEngineCode,
+    AuthorizeEngine, ClaudeEngines, DeclineEngineOffer, EngineAuthorization,
+    EngineAuthorizationTarget, SignOutEngine, SubmitEngineCode,
 };
 use crate::feedback::{
     AddFeedbackImage, ClaudeFeedback, ClaudeFeedbackSummary, ClaudeFeedbackTarget, FeedbackDraft,
@@ -609,6 +609,8 @@ methods! {
     /// Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a
     /// conversation that runs with it is the person's to end. Claude Desktop is not touched.
     "engine.signOut" => EngineSignOut(SignOutEngine) -> ClaudeEngines, never;
+    /// Puts off what `engine.offer` asks. Only the app's windows may (`gui`).
+    "engine.declineOffer" => EngineDeclineOffer(DeclineEngineOffer) -> (), never;
     /// Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open
     /// yet, the page waits for it. Always answers `stopped`: no browser of the account runs on
     /// this computer.
@@ -848,6 +850,15 @@ methods! {
     /// `conversation_in_use` while it is open on this computer, in another account, or (unless
     /// `stop`) in this account's Linux; `not_found` when nothing of it is left.
     "conversations.delete" => ConversationsDelete(DeleteConversation) -> ConversationDeleted, never;
+    /// Goes on with a conversation in the account's Claude Desktop: ends it wherever the
+    /// account's Linux runs it, except in Claude Desktop, then hands it over and says what
+    /// Claude Desktop made of it. Nothing is ended when it is refused: `instance_not_running`
+    /// unless the account's Linux runs, `not_found` (`app`) unless its Claude Desktop is open,
+    /// `conversation_in_use` while it is open on this computer or in another account, or
+    /// (unless `stop`) at work in this one, and `invalid_request` (`reason`) for a crew's
+    /// conversation or one a plugin's `claude` still runs.
+    "conversations.continueInDesktop" => ConversationsContinueInDesktop(ContinueInDesktop) -> ContinuedInDesktop,
+        never;
     /// Every conversation the account has: on this computer while conversation sync is on (also
     /// while its Linux is stopped), else from its Linux, or the last list Linux gave while it
     /// does not run. Grouped by project folder in the person's order, with sub-session links.

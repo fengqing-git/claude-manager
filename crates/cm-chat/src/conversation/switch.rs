@@ -28,6 +28,9 @@ const MAX_PRESSES: u8 = 6;
 const PRESS_WAIT_MS: u64 = 1500;
 const ANSWER_WAIT_MS: u64 = 30_000;
 const EFFORT_TITLE: &str = "Change effort level?";
+/// What `/model` says of a name it took, also where the same model goes on: `default`, `best` and
+/// `opusplan` leave to the CLI which one they stand for. No refusal says it.
+const MODEL_TAKEN: &str = "Set model to ";
 const MODEL_TITLE: &str = "Switch model?";
 /// The CLI's word for an effort left to the model.
 const AUTO_EFFORT: &str = "auto";
@@ -282,6 +285,7 @@ impl Conversation {
         &mut self,
         request_id: Option<&str>,
         model: Option<&str>,
+        text: &str,
         is_cache_warm: bool,
     ) {
         if let Some(model) = model {
@@ -299,11 +303,12 @@ impl Conversation {
         }
         self.controls.model_switch = None;
         self.timers.cancel(Purpose::ModelAnswer);
-        if model.is_some_and(|model| self.controls.is_model_of(model, &switch.value)) {
+        let is_named = model.is_some_and(|model| self.controls.is_model_of(model, &switch.value));
+        if is_named || text.contains(MODEL_TAKEN) {
             self.controls.picked_model = Some(switch.value.clone());
-            if is_cache_warm {
-                self.add_notice(notice::MODEL_REREAD, &switch.value);
-            }
+        }
+        if is_named && is_cache_warm {
+            self.add_notice(notice::MODEL_REREAD, &switch.value);
         }
     }
 

@@ -159,10 +159,11 @@ pub use conversation_index::{
     MAX_ARRANGED_PROJECTS, MAX_INDEXED_CONVERSATIONS, MAX_PROJECT_PATH,
 };
 pub use conversations::{
-    ConversationDeleted, ConversationLabel, ConversationLabels, ConversationOrigin,
-    ConversationOriginsQuery, ConversationSyncProblem, ConversationSyncState,
-    ConversationSyncStatus, ConversationTarget, DeleteConversation, MAX_CONVERSATION_TITLE,
-    MAX_ORIGIN_QUERY, OpenConversation, PinConversation, RenameConversation,
+    ContinueInDesktop, ContinuedInDesktop, ConversationDeleted, ConversationLabel,
+    ConversationLabels, ConversationOrigin, ConversationOriginsQuery, ConversationSyncProblem,
+    ConversationSyncState, ConversationSyncStatus, ConversationTarget, DeleteConversation,
+    DesktopAnswer, MAX_CONVERSATION_TITLE, MAX_ORIGIN_QUERY, OpenConversation, PinConversation,
+    RenameConversation,
 };
 pub use crew::CrewFamilyRest;
 pub use crew::{
@@ -287,8 +288,9 @@ pub use disk::{AccountDiskUsage, DiskUsage};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{
     AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, ClaudeOrganization,
-    EngineAuthorization, EngineAuthorizationState, EngineAuthorizationTarget,
-    MAX_ENGINE_CODE_CHARS, SignOutEngine, SubmitEngineCode, is_authorization_id,
+    DeclineEngineOffer, EngineAuthorization, EngineAuthorizationState, EngineAuthorizationTarget,
+    EngineOffer, EngineOfferChanged, MAX_ENGINE_CODE_CHARS, SignOutEngine, SubmitEngineCode,
+    is_authorization_id,
 };
 pub use error::{ApiError, ErrorCode};
 pub use event::{Event, Notice, NoticeCode, Progress, Removed, SessionClosed, StatusChanged};

@@ -68,7 +68,7 @@ export function TaskHeader({
   const member = context.memberOf(task.member);
   const { text, tone } = taskLine(task, context, t, true);
   const { data: detail } = useCrewTask(task.id);
-  const runs = useRunsWith({ ...task, tier: task.tier ?? detail?.tier });
+  const runs = useRunsWith({ ...task, tier: task.tier ?? detail?.tier }, member?.engine);
   const tier = runs.speed;
   const who = [task.memberName, task.workerName].filter(Boolean).join(' · ');
   const agents = agentsOf(task);

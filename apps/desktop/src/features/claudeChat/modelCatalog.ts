@@ -31,9 +31,14 @@ const EFFORT_WORD = /^[a-z][a-z0-9_-]{0,19}$/;
 /** Hands the choice back to the model: no effort of its own. */
 const AUTO_EFFORT = 'auto';
 
+/** Whether Claude Code may call an effort so, in this version or a later one; `auto` too. */
+export function isEffortWord(value: unknown): value is string {
+  return typeof value === 'string' && EFFORT_WORD.test(value);
+}
+
 /** Whether a session may be asked for this effort, known to this app or not. */
 export function isEffort(value: string | null | undefined): value is string {
-  return typeof value === 'string' && value !== AUTO_EFFORT && EFFORT_WORD.test(value);
+  return isEffortWord(value) && value !== AUTO_EFFORT;
 }
 
 const isNamed = (effort: string): effort is NamedEffort =>
@@ -76,6 +81,8 @@ const PREFIX = 'claude-';
 const MAX_VERSION_PARTS = 3;
 /** Words that leave the choice to the CLI. */
 const NO_MODEL: ReadonlySet<string> = new Set(['default', 'auto', 'inherit']);
+/** The end of an id that asks for the long context of the same model. */
+const LONG_CONTEXT = '[1m]';
 
 /**
  * What a person calls a model: `claude-opus-5-6` is Opus 5.6 and the alias `haiku` is Haiku,
@@ -104,17 +111,26 @@ export function modelName(id: string): string | null {
   return [...family, ...(version.length > 0 ? [version.join('.')] : []), ...after].join(' ');
 }
 
+/**
+ * Whether a row is a model to choose. The daemon leaves out the CLI's own default and the
+ * long-context variants; an earlier one, as another computer's may be, can list them too.
+ */
+const isChoice = ({ id }: ListedModel): boolean =>
+  !NO_MODEL.has(id.toLowerCase()) && !id.endsWith(LONG_CONTEXT);
+
 /** The rows of a list the daemon gave, in its order; one that is only an id is named by it. */
 export function modelRows(listed: readonly ListedModel[]): ModelChoice[] {
-  return listed.map(({ id, label, description, model, efforts, hasFast, isOlder }) => ({
-    value: id,
-    name: label && label !== id ? label : (modelName(id) ?? id),
-    ...(description ? { description } : {}),
-    ...(model ? { model } : {}),
-    ...(efforts ? { efforts } : {}),
-    ...(hasFast === undefined ? {} : { hasFast }),
-    ...(isOlder ? { isOlder } : {}),
-  }));
+  return listed
+    .filter(isChoice)
+    .map(({ id, label, description, model, efforts, hasFast, isOlder }) => ({
+      value: id,
+      name: label && label !== id ? label : (modelName(id) ?? id),
+      ...(description ? { description } : {}),
+      ...(model ? { model } : {}),
+      ...(efforts ? { efforts } : {}),
+      ...(hasFast === undefined ? {} : { hasFast }),
+      ...(isOlder ? { isOlder } : {}),
+    }));
 }
 
 export const isMain = (row: ModelChoice): boolean => row.isOlder !== true;

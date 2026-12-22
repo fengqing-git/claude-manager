@@ -22,6 +22,18 @@ export function ownSession(
 }
 
 /**
+ * The session a chat tab that ended, or could not start, takes up again: its own once something
+ * was said in it, or the one it was opened with; null for one that never held a conversation of
+ * its own.
+ */
+export function endedSession(tab: TerminalTab): string | null {
+  if (!tab.chat || tab.kind !== 'claude') return null;
+  if (tab.phase !== 'exited' && tab.phase !== 'failed') return null;
+  const chat = useChatStore.getState().chats[tab.id];
+  return (chat ? ownSession(chat, tab) : null) ?? (tab.fork ? null : (tab.resume ?? null));
+}
+
+/**
  * The tab holds its own session from the first thing said in it, and each one after `/clear`. A
  * fork the daemon runs goes by a stand-in until its plugin names it, which is never held.
  */

@@ -57,10 +57,12 @@ pub(crate) enum Outcome {
 }
 
 impl Host {
-    /// Takes `role` for a new session; one still there is stopped and its viewer let go.
+    /// Takes `role` for a new session; one still there is stopped and its viewer let go. The
+    /// daemon's own conversation opens nothing more once its host is ending: nobody would stop it.
     pub(crate) fn reserve(&self, reservation: Reservation) -> Result<Reserved, ApiError> {
         let mut state = self.lock();
-        if !state.is_live() {
+        let is_let_go = state.is_daemons() && state.ending.is_some();
+        if !state.is_live() || is_let_go {
             return Err(gone(&self.id));
         }
         let generation = state.next_generation;
@@ -315,6 +317,43 @@ impl Host {
         state.roles().for_each(Role::stop);
         self.settle(&mut state);
         state.refresh_idle();
+        self.publish(&state);
+    }
+
+    /// Ends the conversation for good, its `claude` as one its window ended: whoever watches it
+    /// sees it end, and nothing of it is started again.
+    pub(crate) fn end_for_desktop(&self) {
+        let mut state = self.lock();
+        if !state.is_live() {
+            return;
+        }
+        state.is_closed = state.is_daemons();
+        state.ending.get_or_insert(ChatHostEndedBy::Exited);
+        state.recovery = None;
+        state.roles().for_each(Role::stop);
+        self.tap.change(|tap| tap.is_ending = true);
+        self.settle(&mut state);
+        state.refresh_idle();
+        self.publish(&state);
+    }
+
+    /// Resolves once the host ended: none of its programs runs any more.
+    pub(crate) async fn until_ended(&self) {
+        let mut tap = self.tap.subscribe();
+        let _ = tap
+            .wait_for(|tap| tap.ended.is_some() || tap.is_removed)
+            .await;
+    }
+
+    /// Its conversation went on in the account's Claude Desktop: a host that ended says so.
+    pub(crate) fn went_to_desktop(&self) {
+        let mut state = self.lock();
+        if state.ended.is_none() || state.is_removed {
+            return;
+        }
+        state.ended = Some(ChatHostEndedBy::ClaudeDesktop);
+        let ended = state.ended;
+        self.tap.change(|tap| tap.ended = ended);
         self.publish(&state);
     }
 

@@ -20,6 +20,7 @@ import { EngineSteps, UNFOLD_MS } from './EngineSteps';
 import { ENGINE_GLYPHS } from './engineGlyphs';
 import { CLAUDE_ENGINES, ENGINE_SETTINGS, enginesOf, resolveEngine } from './engineModel';
 import { engineStateText, engineWho } from './engineText';
+import { useSignInPlace } from './offers/inPlace';
 
 /**
  * 「對話引擎」 in an account's settings: which sign-in conversations and 協作 work with, how each
@@ -112,6 +113,7 @@ function EngineRow({
   const hasFailed =
     signIn.error !== null ||
     (signIn.authorization !== null && !signIn.isRunning && !isWell(signIn.authorization.state));
+  useSignInPlace(view.instance.id, signIn.isRunning || hasFailed);
 
   // The sheet may show only where it starts.
   const outcome = useRef<HTMLDivElement>(null);

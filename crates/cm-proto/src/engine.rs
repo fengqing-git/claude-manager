@@ -260,6 +260,48 @@ impl EngineAuthorizationState {
     }
 }
 
+/// Somebody just signed in to an account's Claude Desktop, and its conversations may use that
+/// account once a person agrees on the official page: what the app asks, until it is answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EngineOffer {
+    pub instance: InstanceId,
+    /// What `engine.authorize` is called with for it: `cli` while nobody knows whose sign-in it
+    /// was, as only `desktop` is held against Claude Desktop's account.
+    pub engine: ClaudeEngine,
+    /// Whom Claude Desktop is signed in as; absent while that is not known, which it is once
+    /// somebody uses its Code tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub email: Option<String>,
+}
+
+/// The `engine.offer` event: what an account's people are asked now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EngineOfferChanged {
+    pub instance: InstanceId,
+    /// Absent: nothing any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub offer: Option<EngineOffer>,
+}
+
+/// `engine.declineOffer`: not now, and never again by itself for that account of Claude
+/// Desktop's. It can still be authorized (`engine.authorize`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeclineEngineOffer {
+    pub instance: String,
+    /// As the offer had it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub email: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -329,6 +371,35 @@ mod tests {
         assert!(is_authorization_id(&"0a".repeat(16)));
         assert!(!is_authorization_id(&"0A".repeat(16)));
         assert!(!is_authorization_id("0a"));
+    }
+
+    #[test]
+    fn an_offer_names_an_account_only_once_it_is_known() {
+        let instance = InstanceId::generate();
+        let early = EngineOffer {
+            instance,
+            engine: ClaudeEngine::Cli,
+            email: None,
+        };
+        assert_eq!(
+            serde_json::to_value(EngineOfferChanged {
+                instance,
+                offer: Some(early),
+            })
+            .unwrap(),
+            json!({"instance": instance, "offer": {"instance": instance, "engine": "cli"}})
+        );
+        assert_eq!(
+            serde_json::to_value(EngineOfferChanged {
+                instance,
+                offer: None,
+            })
+            .unwrap(),
+            json!({"instance": instance})
+        );
+        let declined: DeclineEngineOffer =
+            serde_json::from_value(json!({"instance": "work"})).unwrap();
+        assert_eq!(declined.email, None);
     }
 
     #[test]

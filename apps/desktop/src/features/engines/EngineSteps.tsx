@@ -136,7 +136,7 @@ export function EngineSteps({
       ? logins.find((each) => each.requestId === state.request)?.url
       : undefined;
   const current = authorizationStep(state?.kind ?? null);
-  const isCli = engine === 'cli';
+  const isSignIn = engine === 'cli' && !signIn.isUnnamed;
   const isRefused = state?.kind === 'waiting' && state.isCodeRefused === true;
   const agreeing = isAutomatic ? (
     <div className={styles.agree}>
@@ -154,13 +154,13 @@ export function EngineSteps({
     </div>
   );
   const steps: StartupStep[] = [
-    { id: 'open', label: t(isCli ? 'engine.auth.openCli' : 'engine.auth.open') },
+    { id: 'open', label: t(isSignIn ? 'engine.auth.openCli' : 'engine.auth.open') },
     {
       id: 'agree',
-      label: t(isCli ? 'engine.auth.agreeCli' : 'engine.auth.agree'),
+      label: t(isSignIn ? 'engine.auth.agreeCli' : 'engine.auth.agree'),
       extra: agreeing,
     },
-    { id: 'finish', label: t(isCli ? 'engine.auth.finishCli' : 'engine.auth.finish') },
+    { id: 'finish', label: t(isSignIn ? 'engine.auth.finishCli' : 'engine.auth.finish') },
   ].map((step, index) => ({ ...step, status: stepStatus(index, current) }));
   return (
     <div className={styles.steps} data-engine-steps="">

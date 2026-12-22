@@ -381,6 +381,14 @@ fn claude_code_that_claude_desktop_runs_is_marked() {
         "claude",
     );
     registration(&home, 5000, SESSION, 1);
+    child_process(
+        &proc,
+        5002,
+        1,
+        "/home/u/.config/Claude-3p/claude-code/2.1.330/claude",
+        "claude",
+    );
+    registration(&home, 5002, SESSION, 1);
     child_process(&proc, 5001, 1, "/home/u/.local/bin/claude", "claude");
     let path = home.join(".claude/sessions/5001.json");
     fs::write(
@@ -392,7 +400,73 @@ fn claude_code_that_claude_desktop_runs_is_marked() {
     .unwrap();
     let (is_ok, output) = helper_seeing(&home, &proc, &missing, &["open"]);
     assert!(is_ok);
-    assert_eq!(desktop_marks(&output), [(5000, true), (5001, true)]);
+    assert_eq!(
+        desktop_marks(&output),
+        [(5000, true), (5001, true), (5002, true)]
+    );
+}
+
+/// Runs the helper with `proc` standing in for `/proc`: ending a process removes it there, and
+/// never signals a real one.
+fn helper_ending(home: &Path, proc: &Path, arguments: &[&str]) -> serde_json::Value {
+    const HARNESS: &str = "import shutil, sys\n\
+        script, proc = sys.argv[1:3]\n\
+        helper = {'__name__': 'conversation'}\n\
+        exec(compile(script, 'conversation.py', 'exec'), helper)\n\
+        def end(pids, number):\n\
+        \x20   for pid in pids:\n\
+        \x20       shutil.rmtree(f'{proc}/{pid}')\n\
+        helper.update(PROC=proc, UTMP=f'{proc}/utmp', signal_all=end)\n\
+        helper['main'](sys.argv[3:])\n";
+    let output = cm_platform::std_child_output(
+        Command::new("python3")
+            .arg("-I")
+            .arg("-c")
+            .arg(HARNESS)
+            .arg(SCRIPT)
+            .arg(proc)
+            .args(arguments)
+            .env("HOME", home),
+    )
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn letting_go_leaves_the_claude_code_of_claude_desktop() {
+    let folder = tempfile::tempdir().unwrap();
+    let (home, proc) = (folder.path().join("home"), folder.path().join("proc"));
+    child_process(
+        &proc,
+        4242,
+        1,
+        "/home/u/.config/Claude/claude-code/2.1.330/claude",
+        "claude",
+    );
+    registration(&home, 4242, SESSION, 1);
+    for (pid, session) in [(4300, SESSION), (4301, SESSION), (4302, OTHER)] {
+        child_process(&proc, pid, 1, "/home/u/.local/bin/claude", "claude");
+        registration(&home, pid, session, 1);
+    }
+    let runs = |pid: u32| proc.join(pid.to_string()).exists();
+
+    let answer = helper_ending(&home, &proc, &["release", SESSION]);
+    assert_eq!(answer, serde_json::json!({"stopped": 2, "left": 0}));
+    assert_eq!(
+        [4242, 4300, 4301, 4302].map(runs),
+        [true, false, false, true]
+    );
+    let answer = helper_ending(&home, &proc, &["release", SESSION]);
+    assert_eq!(answer, serde_json::json!({"stopped": 0, "left": 0}));
+
+    let answer = helper_ending(&home, &proc, &["stop", SESSION]);
+    assert_eq!(answer, serde_json::json!({"stopped": 1, "left": 0}));
+    assert!(!runs(4242), "a delete ends that one too");
 }
 
 #[cfg(unix)]

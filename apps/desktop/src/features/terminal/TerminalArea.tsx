@@ -7,6 +7,7 @@ import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { TasksButton } from '@/features/claudeChat/tasks/TasksButton';
 import { CloseWorktreeDialog } from '@/features/claudeChat/worktree/CloseWorktreeDialog';
 import { useWorktreeToasts } from '@/features/claudeChat/worktree/useWorktreeToasts';
+import { MoveStrip } from '@/features/continueInDesktop/MoveStrip';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { PhoneTerminalChip } from '@/features/phoneRemote/PhoneTerminalChip';
 import { ConversationSidebar } from '@/features/sidebar/ConversationSidebar';
@@ -173,6 +174,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           )}
         </div>
       )}
+      <MoveStrip view={view} tab={activeTab ?? null} />
       <BackgroundSessions view={view} />
       {findBar}
       <SidebarMenu

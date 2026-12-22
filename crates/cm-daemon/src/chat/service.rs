@@ -120,6 +120,7 @@ pub(crate) struct ChatService {
     pub(crate) images: Images,
     pub(super) files: Files,
     pub(crate) starts: tokio::sync::Mutex<HashMap<cm_model::InstanceId, Remembered<ChatRefStart>>>,
+    pub(super) to_desktop: Arc<super::claims::ToDesktop>,
     pub(crate) history: super::history::Histories,
     /// What each account's conversations reported of the models and modes they start with.
     pub(crate) known: super::known_controls::KnownControls,
@@ -155,6 +156,7 @@ impl ChatService {
             images: Images::default(),
             files: Files::default(),
             starts: tokio::sync::Mutex::default(),
+            to_desktop: Arc::default(),
             history: super::history::Histories::default(),
             known: super::known_controls::KnownControls::default(),
             changes,

@@ -61,6 +61,11 @@ export const queryKeys = {
    */
   chromeOffers: ['chromeOffers'] as const,
   authorizations: ['authorizations'] as const,
+  /**
+   * What the accounts' people are asked about a sign-in of Claude Desktop's, at most one each;
+   * `engine.offer` keeps it current. One the person answered leaves.
+   */
+  engineOffers: ['engineOffers'] as const,
   diskUsage: ['diskUsage'] as const,
   guard: ['guard'] as const,
   /** Read afresh on every visit: Claude Code's settings change outside the app, with no event. */

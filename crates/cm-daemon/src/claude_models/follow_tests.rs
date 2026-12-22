@@ -97,6 +97,33 @@ fn a_start_another_version_and_another_sign_in_are_worth_a_reading() {
 }
 
 #[test]
+fn an_update_while_the_account_runs_is_worth_one_reading_however_often_it_is_said() {
+    let readers = Readers::default();
+    let id = InstanceId::generate();
+    let sight = |version| Sight::of(&status(InstanceState::Running, Some(version)));
+    let version = || readers.now(id).unwrap().version.unwrap();
+    assert!(!readers.said(id, "2.1.354"), "nothing is known of it");
+    readers.saw(id, sight("2.1.354"));
+    assert!(!readers.said(id, "2.1.354"), "the version it started with");
+    assert!(readers.said(id, "2.1.360"));
+    assert_eq!(version(), "2.1.360");
+
+    assert!(!readers.said(id, "2.1.360"), "another conversation");
+    assert!(!readers.said(id, "2.1.354"), "one from before the update");
+    assert!(!readers.saw(id, sight("2.1.354")), "its status goes on");
+    assert_eq!(version(), "2.1.360");
+    assert!(readers.said(id, "2.1.361"), "and it updated again");
+    assert!(!readers.said(id, "2.1.360"));
+    assert_eq!(version(), "2.1.361");
+
+    assert!(!readers.saw(id, sight("2.1.361")), "its status heard of it");
+    assert!(readers.saw(id, sight("2.1.340")), "held to a version");
+    assert_eq!(version(), "2.1.340");
+    readers.saw(id, None);
+    assert!(!readers.said(id, "2.1.361"), "it does not run");
+}
+
+#[test]
 fn a_list_is_old_after_twelve_hours_or_when_another_version_said_it() {
     let lists = ClaudeLists::default();
     let id = InstanceId::generate();
@@ -130,9 +157,32 @@ fn whoever_looks_at_an_old_list_starts_one_reading_a_minute() {
     let sight = Sight::of(&status(InstanceState::Running, Some("2.1.354"))).unwrap();
     lists.readers.saw(id, Some(sight.clone()));
     assert_eq!(lists.due(NOT_AGAIN), [id]);
-    lists.readers.all().get_mut(&id).unwrap().read = Some((sight, Instant::now()));
+    assert_eq!(lists.readers.begin(id), Some((sight, false)));
     assert_eq!(lists.due(NOT_AGAIN), [], "one was just tried");
     assert_eq!(lists.due(Duration::ZERO), [id], "and it failed");
     heard(&lists, id, EnginePlace::Own, "2.1.354");
     assert_eq!(lists.due(Duration::ZERO), []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reading_that_failed_waits_an_hour_unless_somebody_looks() {
+    let lists = ClaudeLists::default();
+    let id = InstanceId::generate();
+    let later = |minutes| tokio::time::advance(Duration::from_mins(minutes));
+    let sight = Sight::of(&status(InstanceState::Running, Some("2.1.354")));
+    lists.readers.saw(id, sight);
+    lists.readers.begin(id);
+    later(2).await;
+    assert_eq!(lists.due(NOT_AGAIN), [id], "somebody looks");
+    assert_eq!(lists.due(AFTER_FAILURE), []);
+    later(58).await;
+    assert_eq!(lists.due(AFTER_FAILURE), [id]);
+
+    // It answered, but has no list to give: whoever looks changes nothing.
+    lists.readers.begin(id);
+    lists.readers.gave_none(id);
+    later(59).await;
+    assert_eq!(lists.due(NOT_AGAIN), []);
+    later(1).await;
+    assert_eq!(lists.due(NOT_AGAIN), [id]);
 }

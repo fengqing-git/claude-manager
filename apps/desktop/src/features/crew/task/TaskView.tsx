@@ -7,6 +7,7 @@ import { mergeNote } from '@/features/claudeChat/crew/mergeNote';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { useCrewTask } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewProject, CrewTask } from '@/ipc/types';
+import { keepsToastsAbove } from '@/ui/toastFoot';
 import { ChangesView } from '../changes/ChangesView';
 import { closeChanges, openChanges, useTaskChanges } from '../changes/changesStore';
 import { ChatWaits } from '../chat/ChatWaits';
@@ -211,7 +212,7 @@ export function TaskView({
             inert={showsTerminal || showsChanges}
           >
             <div className={conversation.conversation}>{body}</div>
-            <div className={styles.foot}>
+            <div ref={keepsToastsAbove} className={styles.foot}>
               <div ref={cardEdges} className={styles.cards}>
                 {actions.problem && (
                   <section className={styles.problem} role="alert">

@@ -152,6 +152,16 @@ impl RealAccount {
             .map_err(|error| mapping::instance_error(error, &self.command))
     }
 
+    pub(crate) async fn release_conversation(
+        &self,
+        session: &str,
+    ) -> Result<StoppedConversation, ApiError> {
+        self.runtime
+            .release_conversation(session)
+            .await
+            .map_err(|error| mapping::instance_error(error, &self.command))
+    }
+
     pub(crate) async fn remove_conversation_files(
         &self,
         session: &str,

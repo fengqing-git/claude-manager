@@ -17,7 +17,7 @@ fn through_remote_terminal() -> usize {
         + 1
 }
 
-fn insert_account(conn: &Connection, slot: i64, name: &str) -> InstanceId {
+pub(super) fn insert_account(conn: &Connection, slot: i64, name: &str) -> InstanceId {
     let id = InstanceId::generate();
     conn.execute(
         "INSERT INTO instances (id, slot, name, color, proxy_id, timezone, locale, cpus, \

@@ -7,10 +7,12 @@ use cm_proto::{ChatHostRole, TtySize};
 
 use crate::support::{Held, Piece, contains, counted, is_counting, output_until, watch};
 
+/// Counts for a minute at least, ten numbers to a nap: each nap is a program of its own to
+/// start, which a busy machine is slow at.
 const COUNTER: &[&str] = &[
     "sh",
     "-c",
-    "i=0; while [ $i -lt 30000 ]; do i=$((i+1)); echo $i; sleep 0.002; done",
+    "i=0; while [ $i -lt 30000 ]; do i=$((i+1)); echo $i; [ $((i%10)) -ne 0 ] || sleep 0.02; done",
 ];
 
 #[tokio::test]

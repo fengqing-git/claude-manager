@@ -31,7 +31,9 @@ use cm_proto::{
     HostAgentKind, HostAgentTarget, NewHostAgent, TeamChangedFile, UpdateHostAgent,
 };
 use cm_proto::{ArrangeProjects, ConversationIndex, ConversationIndexChanged, LinkConversation};
-use cm_proto::{AuthorizeEngine, EngineAuthorizationTarget, SignOutEngine, SubmitEngineCode};
+use cm_proto::{
+    AuthorizeEngine, DeclineEngineOffer, EngineAuthorizationTarget, SignOutEngine, SubmitEngineCode,
+};
 use cm_proto::{
     BrowserLink, IdentityProvider, LinkedIdentity, Passkey, PasskeyTarget, SignInMethods,
     StartWebSignIn, WebSignIn, WebSignInMethod, WebSignInProblem, WebSignInState,
@@ -44,9 +46,9 @@ use cm_proto::{BrowserState, BrowserStatus, BrowserUnavailableReason, OpenBrowse
 use cm_proto::{ClaudeInstructions, SetClaudeInstructions};
 use cm_proto::{ConnectSsh, SshAccess, SshAccessTest, SshConnected};
 use cm_proto::{
-    ConversationDeleted, ConversationLabels, ConversationOrigin, ConversationOriginsQuery,
-    ConversationSyncStatus, ConversationTarget, DeleteConversation, OpenConversation,
-    PinConversation, RenameConversation,
+    ContinueInDesktop, ContinuedInDesktop, ConversationDeleted, ConversationLabels,
+    ConversationOrigin, ConversationOriginsQuery, ConversationSyncStatus, ConversationTarget,
+    DeleteConversation, OpenConversation, PinConversation, RenameConversation,
 };
 use cm_proto::{DesktopAppOpened, DesktopInstallProgress, OpenDesktopApp};
 use cm_proto::{DiskUsage, ResetParams, SetFolderReadOnly, SetupProgress};
@@ -101,6 +103,7 @@ fn exports_typescript_bindings() {
     export::<AuthorizeEngine>(&config, write);
     export::<EngineAuthorizationTarget>(&config, write);
     export::<SignOutEngine>(&config, write);
+    export::<DeclineEngineOffer>(&config, write);
     export::<SubmitEngineCode>(&config, write);
     export::<RemoveBrowserLocalService>(&config, write);
     export::<SystemStatus>(&config, write);
@@ -243,6 +246,8 @@ fn exports_typescript_bindings() {
     export::<PinConversation>(&config, write);
     export::<DeleteConversation>(&config, write);
     export::<ConversationDeleted>(&config, write);
+    export::<ContinueInDesktop>(&config, write);
+    export::<ContinuedInDesktop>(&config, write);
     export::<TeamChangedFile>(&config, write);
     export::<TeamTranscriptQuery>(&config, write);
     export::<TeamTranscript>(&config, write);

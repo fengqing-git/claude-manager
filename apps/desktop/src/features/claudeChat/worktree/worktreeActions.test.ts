@@ -315,6 +315,15 @@ describe('opening a worktree’s conversation', () => {
     expect(tabIds()).toHaveLength(2);
   });
 
+  it('starts a new conversation from its past where the person chose that', async () => {
+    const { tabId } = await openReadyChat();
+    openChatTab({ resume: ROW_SESSION });
+    terminal().activateTab(1, tabId);
+    resumeWorktree(tabId, row('fix-login', { session: ROW_SESSION }), { fork: true });
+    const opened = terminal().active[1] ?? '';
+    expect(terminal().tabs[opened]).toMatchObject({ resume: ROW_SESSION, fork: true, cwd: ROOT });
+  });
+
   it('does nothing without a session, or with something that is not a session id', async () => {
     const { tabId } = await openReadyChat();
     resumeWorktree(tabId, row('fix-login'));

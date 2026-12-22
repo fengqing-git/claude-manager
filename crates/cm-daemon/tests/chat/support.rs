@@ -11,7 +11,8 @@ use cm_daemon::{Endpoints, Options, RuntimeChoice, Timing};
 use cm_model::InstanceId;
 use cm_proto::chat::{ChatCommandResult, ChatEvent, ChatOpened, ChatRef, ChatStarted};
 use cm_proto::{
-    ApiError, ChatRecord, ClientKind, DesktopViewer, NewChatHost, ViewerPlace, WatchChat, method,
+    ApiError, ChatHostEndedBy, ChatHostState, ChatRecord, ClientKind, DesktopViewer, NewChatHost,
+    ViewerPlace, WatchChat, method,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -180,9 +181,8 @@ impl Chats {
             .id
     }
 
-    /// `chat.start` for a new tab's host, with `extra` fields; the bridge then says it is ready.
-    pub async fn start_chat_with(&self, extra: Value) -> Started {
-        let host = self.host().await;
+    /// `chat.start` in `host`, with `extra` fields.
+    pub async fn try_start(&self, host: &str, extra: &Value) -> Result<ChatStarted, ApiError> {
         let mut params = json!({
             "instance": self.chat_instance(), "folder": self.folder(), "key": format!("start-{host}"),
             "text": "", "host": host,
@@ -190,11 +190,14 @@ impl Chats {
         if let (Some(params), Some(extra)) = (params.as_object_mut(), extra.as_object()) {
             params.extend(extra.clone());
         }
-        let started: ChatStarted = self
-            .app
-            .call::<method::ChatStart>(serde_json::from_value(params).unwrap())
-            .await
-            .unwrap();
+        let params = serde_json::from_value(params).unwrap();
+        self.app.call::<method::ChatStart>(params).await
+    }
+
+    /// `chat.start` for a new tab's host, with `extra` fields; the bridge then says it is ready.
+    pub async fn start_chat_with(&self, extra: Value) -> Started {
+        let host = self.host().await;
+        let started = self.try_start(&host, &extra).await.unwrap();
         assert_eq!(started.host.as_deref(), Some(host.as_str()));
         let script = self.runners.conversation(&host).unwrap();
         script.lines(ready_and_hello());
@@ -230,6 +233,20 @@ impl Chats {
             },
         };
         watch_chat(&app_options(&self.daemon), params).await
+    }
+
+    /// Why chat host `host` ended; `None` while it lives.
+    pub async fn ended_by(&self, host: &str) -> Option<ChatHostEndedBy> {
+        let hosts = self
+            .app
+            .call::<method::ChatHostList>(cm_proto::ChatHostQuery::default())
+            .await
+            .unwrap();
+        let found = hosts.into_iter().find(|found| found.id == host)?;
+        match found.state {
+            ChatHostState::Ended { ended_by } => Some(ended_by),
+            _ => None,
+        }
     }
 
     /// `chat.command` from the app, as `viewer` says when it names one.

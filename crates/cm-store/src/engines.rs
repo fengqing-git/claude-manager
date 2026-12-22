@@ -10,6 +10,16 @@ use crate::Store;
 use crate::convert::parsed;
 use crate::error::StoreError;
 
+/// Whether an account's conversations may use a sign-in of its Claude Desktop, as the app asked
+/// (`docs/engines.md`〈登入後的提示〉).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineOfferRecord {
+    /// Whose it is, in lower case; `None` while nobody knows.
+    pub email: Option<String>,
+    /// Put off, and never asked again by itself; else it waits for an answer.
+    pub is_declined: bool,
+}
+
 impl Store {
     /// Each account's sign-ins as last read, as the JSON it was saved with.
     pub fn engine_sign_ins(&self) -> Result<HashMap<InstanceId, String>, StoreError> {
@@ -140,6 +150,53 @@ impl Store {
             })?
             .collect::<Result<_, _>>()?;
         Ok(found)
+    }
+
+    /// What was asked about the sign-ins of each account's Claude Desktop.
+    pub fn engine_offers(&self) -> Result<HashMap<InstanceId, Vec<EngineOfferRecord>>, StoreError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT instance_id, email, is_declined FROM engine_offers ORDER BY email")?;
+        let rows = statement.query_map([], |row| {
+            let email: String = row.get("email")?;
+            let offer = EngineOfferRecord {
+                email: (!email.is_empty()).then_some(email),
+                is_declined: row.get("is_declined")?,
+            };
+            Ok((parsed(row, "instance_id", str::parse::<InstanceId>)?, offer))
+        })?;
+        let mut found: HashMap<InstanceId, Vec<EngineOfferRecord>> = HashMap::new();
+        for row in rows {
+            let (instance, offer) = row?;
+            found.entry(instance).or_default().push(offer);
+        }
+        Ok(found)
+    }
+
+    /// All of an account's, in place of what was kept; nothing for an account that is gone.
+    pub fn save_engine_offers(
+        &mut self,
+        instance: InstanceId,
+        offers: &[EngineOfferRecord],
+    ) -> Result<(), StoreError> {
+        let transaction = self.conn.transaction()?;
+        transaction.execute(
+            "DELETE FROM engine_offers WHERE instance_id = ?1",
+            [instance.to_string()],
+        )?;
+        for offer in offers {
+            transaction.execute(
+                "INSERT INTO engine_offers (instance_id, email, is_declined) \
+                 SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM instances WHERE id = ?1)",
+                params![
+                    instance.to_string(),
+                    offer.email.as_deref().unwrap_or_default(),
+                    offer.is_declined
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
     }
 
     /// `None` once it is verified; nothing for an account that is gone.

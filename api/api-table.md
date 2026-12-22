@@ -4,8 +4,8 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 206 個。
-- 事件：開放 32 種，不開放 33 種。
+- 方法：開放 133 個，不開放 208 個。
+- 事件：開放 32 種，不開放 34 種。
 
 ## 開放的方法
 
@@ -292,6 +292,7 @@
 | `engine.cancel` | Gives it up; one that ended is left as it is. |
 | `engine.refresh` | Reads the account's sign-ins now; `instance_not_running` unless it runs. |
 | `engine.signOut` | Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a conversation that runs with it is the person's to end. |
+| `engine.declineOffer` | Puts off what `engine.offer` asks. |
 | `proxy.create` | Saves a SOCKS5 proxy from its address, or any proxy from `link`, a share link or Xray outbound JSON; giving both is refused. |
 | `proxy.update` | Changes the fields given; a new `link` replaces the whole proxy. |
 | `proxy.testDraft` | Asks for the exit address through proxy settings that are not saved yet. |
@@ -322,6 +323,7 @@
 | `sshServer.scanConfig` | The hosts of the user's `~/.ssh/config` that can be imported. |
 | `sshServer.import` | Registers hosts of `~/.ssh/config`, each on its own; one failure does not stop the rest. |
 | `conversations.delete` | Deletes a conversation for good: its record and the files that belong to it alone, in this computer's conversation library or the account's own conversations and in Linux, with its title and pin. |
+| `conversations.continueInDesktop` | Goes on with a conversation in the account's Claude Desktop: ends it wherever the account's Linux runs it, except in Claude Desktop, then hands it over and says what Claude Desktop made of it. |
 | `team.agents` | The agents on this computer the user registered, checked afresh. |
 | `team.addAgent` | Registers an agent; refused with `invalid_request` for a program that is not an absolute path to an executable file or a name already in use. |
 | `team.updateAgent` | Replaces every field but the id and kind, checked as when added; runs `--version` again. |
@@ -446,6 +448,7 @@
 - `login.requested`
 - `login.finished`
 - `engine.authorization`
+- `engine.offer`
 - `claude.modelsChanged`
 - `desktop.wanted`
 - `notice`

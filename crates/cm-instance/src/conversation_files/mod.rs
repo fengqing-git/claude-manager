@@ -72,6 +72,12 @@ pub(crate) async fn stop(inner: &Arc<Inner>, session: &str) -> Result<StoppedCon
     parse(&output, "ending a conversation")
 }
 
+/// Like [`stop`], but leaves the Claude Code that Claude Desktop runs.
+pub(crate) async fn release(inner: &Arc<Inner>, session: &str) -> Result<StoppedConversation> {
+    let output = run(inner, "release", session, "letting go of a conversation").await?;
+    parse(&output, "letting go of a conversation")
+}
+
 /// Removes what belongs to `session` alone under `~/.claude` in Linux.
 pub(crate) async fn remove(inner: &Arc<Inner>, session: &str) -> Result<RemovedConversationFiles> {
     let output = run(inner, "remove", session, "removing a conversation").await?;

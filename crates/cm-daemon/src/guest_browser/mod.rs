@@ -7,7 +7,8 @@
 //! - What a program inside Linux asks to open (a terminal's link, or the account's hub) comes
 //!   through [`GuestBrowser::from_guest`]: web pages are shown, a `claude://` link goes back to
 //!   the account's Claude Desktop, anything else is ignored. It is untrusted and rate limited,
-//!   and no address is logged with its query.
+//!   and no address is logged with its query. One that comes from the official sign-in page is
+//!   told to `crate::engines::offers`, by the account alone.
 //!
 //! Linux itself writes the wiring that makes everything there use Google Chrome, and installs it
 //! (`cm_instance::InstanceSpec::guest_browser`): at every start, so accounts from before need
@@ -26,6 +27,7 @@ use std::time::Duration;
 use ::url::Url;
 use cm_model::{InstanceId, SessionId};
 use cm_proto::{DesktopApp, DesktopWanted, Event};
+use tokio::sync::broadcast;
 use tokio::time::Instant;
 
 use crate::events::EventBus;
@@ -40,11 +42,15 @@ pub(crate) const IS_SUPPORTED: bool = cfg!(any(target_os = "macos", windows));
 /// sign-ins counted apart.
 const FROM_LINUX: usize = 5;
 const WINDOW: Duration = Duration::from_secs(10);
+/// Room for returns nobody has heard of yet.
+const RETURNS: usize = 32;
 
 pub(crate) struct GuestBrowser {
     desktop: DesktopSessions,
     events: EventBus,
     logins: Arc<Logins>,
+    /// The accounts whose Claude Desktop the official sign-in page returned to.
+    returns: broadcast::Sender<InstanceId>,
     /// When Linux asked lately, by account and what for.
     asked: Mutex<HashMap<(InstanceId, Kind), VecDeque<Instant>>>,
 }
@@ -79,6 +85,7 @@ impl GuestBrowser {
             desktop: DesktopSessions::default(),
             events,
             logins,
+            returns: broadcast::Sender::new(RETURNS),
             asked: Mutex::default(),
         })
     }
@@ -86,6 +93,12 @@ impl GuestBrowser {
     /// The desktop streams, which this shares with `desktop.open`.
     pub(crate) fn desktop(&self) -> &DesktopSessions {
         &self.desktop
+    }
+
+    /// The accounts whose Claude Desktop the official sign-in page returns to from now on:
+    /// somebody came back from it, whoever that is and whether or not Claude Desktop took it.
+    pub(crate) fn sign_in_returns(&self) -> broadcast::Receiver<InstanceId> {
+        self.returns.subscribe()
     }
 
     /// Shows `url`, or only the browser itself, in the Google Chrome of the account
@@ -151,8 +164,12 @@ impl GuestBrowser {
                 self.show_from_guest(instance, &url);
             }
             Asked::Claude(link) => {
+                let is_return = url::is_sign_in_return(&link);
                 if !self.desktop.hand_link_from_guest(instance, link) {
                     tracing::debug!(%instance, "no Claude Desktop took a link from Linux");
+                } else if is_return {
+                    tracing::debug!(%instance, "the sign-in page returned to Claude Desktop");
+                    let _ = self.returns.send(instance);
                 }
             }
         }

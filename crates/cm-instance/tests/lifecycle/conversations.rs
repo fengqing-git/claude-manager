@@ -188,11 +188,13 @@ async fn the_open_check_fails_alike_with_and_without_the_helper() {
 
 #[tokio::test]
 async fn the_helper_never_keeps_linux_from_idling() {
+    // Before the minute can begin: how much of it is gone once the clock stops is the machine's
+    // to say.
+    let started = tokio::time::Instant::now();
     let fixture = running_with(|spec| spec.idle_minutes = 1).await;
     assert_open(&fixture).await;
     assert_eq!(fixture.hypervisor.os.lock().unwrap().query_helpers, 1);
     tokio::time::pause();
-    let started = tokio::time::Instant::now();
     fixture
         .wait_for_within(Duration::from_secs(600), |state| {
             *state == InstanceState::Stopped(StopCause::Idle)

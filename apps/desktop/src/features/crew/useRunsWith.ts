@@ -4,7 +4,7 @@ import { useAccountModels } from '@/features/claudeChat/models/useModelRows';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { useHostAgents } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { AgentOptions, CrewTask, HostAgent, TeamMemberRef } from '@/ipc/types';
+import type { AgentOptions, ClaudeEngine, CrewTask, HostAgent, TeamMemberRef } from '@/ipc/types';
 import { type RunsWith, type RunsWithWords, runsWith, runsWithWords } from './model/runsWith';
 import { isAccount } from './model/workers';
 
@@ -30,14 +30,15 @@ export function useAgentReading(worker: TeamMemberRef): {
   return { agent, options };
 }
 
-/** The model, effort and speed a task works with, in words. */
+/** The model, effort and speed a task works with, in words. `engine` is its card's own. */
 export function useRunsWith(
   task: Pick<CrewTask, 'worker' | 'model' | 'effort' | 'tier'>,
+  engine: ClaudeEngine | undefined,
 ): RunsWith & { words: RunsWithWords } {
   const { t } = useTranslation();
   const { agent, options } = useAgentReading(task.worker);
   const { worker, model } = task;
-  const { rows } = useAccountModels(isAccount(worker) ? worker.account : null, undefined, {
+  const { rows } = useAccountModels(isAccount(worker) ? worker.account : null, engine, {
     isEnabled: Boolean(model),
   });
   const runs = runsWith(task, agent, options, rows);

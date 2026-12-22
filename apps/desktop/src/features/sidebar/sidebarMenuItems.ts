@@ -8,6 +8,7 @@ export type ConversationAction =
   | 'unpin'
   | 'continue'
   | 'resume'
+  | 'continueInDesktop'
   | 'duplicate'
   | 'reveal'
   | 'copyPath'
@@ -34,6 +35,8 @@ export interface ConversationFacts {
   isAccountRunning: boolean;
   /** Kept only in Linux: nothing on this computer to show in Finder. */
   isLinuxOnly: boolean;
+  /** Going on with it in the account's Claude Desktop: never, not right now, or whenever. */
+  desktop: 'none' | 'blocked' | 'ready';
 }
 
 export interface MenuEntry<A extends string> {
@@ -64,6 +67,9 @@ export function conversationGroups(facts: ConversationFacts): MenuEntry<Conversa
     if (!facts.isSubSession) own.push(entry(facts.isPinned ? 'unpin' : 'pin', !isKnown));
     if (facts.tab === null && hasRecord) continuing.push(entry('continue'));
     if (facts.tab === 'ended' && hasRecord) continuing.push(entry('resume'));
+    if (hasRecord && facts.desktop !== 'none') {
+      continuing.push(entry('continueInDesktop', facts.desktop === 'blocked'));
+    }
     if (hasRecord) continuing.push(entry('duplicate'));
     if (isKnown) place.push(entry('copySession'));
     if (hasRecord) danger.push(entry('delete', !facts.isAccountRunning));

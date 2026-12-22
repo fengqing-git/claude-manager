@@ -20,6 +20,23 @@ const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 /// all the same, its hooks and its limits on the models among them.
 const SETTINGS: &str = r#"{"disableAllHooks":true}"#;
 
+/// Why a reading brought no list, without Claude Code's words.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Unread {
+    pub(super) why: String,
+    /// Claude Code did answer: this version of it has no list to give.
+    pub(super) is_answer: bool,
+}
+
+impl From<String> for Unread {
+    fn from(why: String) -> Self {
+        Self {
+            why,
+            is_answer: false,
+        }
+    }
+}
+
 fn arguments(session: &str) -> Vec<String> {
     models::CLAUDE_ASK
         .into_iter()
@@ -33,7 +50,7 @@ pub(super) async fn read(
     account: &Account,
     place: EnginePlace,
     runs: &OwnRuns,
-) -> Result<Reading, String> {
+) -> Result<Reading, Unread> {
     let run = runs.begin();
     let output = account
         .ask_claude(ClaudeQuestion {
@@ -47,18 +64,25 @@ pub(super) async fn read(
     answer(&output)
 }
 
-fn answer(output: &[u8]) -> Result<Reading, String> {
+fn answer(output: &[u8]) -> Result<Reading, Unread> {
     let lines = output.split(|byte| *byte == b'\n');
     let answered = lines
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
         .find_map(|line| {
             models::claude_answer(&line).map(|answer| match answer {
-                Ok(answer) => Reading::of(&models::claude(answer))
-                    .ok_or_else(|| "its answer lists no models".to_owned()),
-                Err(_) => Err("it answered with an error".to_owned()),
+                Ok(answer) => {
+                    Reading::of(&models::claude(answer)).ok_or("its answer lists no models")
+                }
+                Err(_) => Err("it answered with an error"),
             })
         });
-    answered.unwrap_or_else(|| Err("it gave no answer".to_owned()))
+    match answered {
+        Some(answer) => answer.map_err(|why| Unread {
+            why: why.to_owned(),
+            is_answer: true,
+        }),
+        None => Err("it gave no answer".to_owned().into()),
+    }
 }
 
 #[cfg(test)]
@@ -97,13 +121,14 @@ mod tests {
         let listed = line(json!({"models": [{"value": "opus", "displayName": "Opus"}]}));
         let output = format!("not json\n{}\n{listed}\n", json!({"type": "system"}));
         assert_eq!(answer(output.as_bytes()).unwrap().len(), 1);
-        for (output, why) in [
-            (String::new(), "no answer"),
-            (line(json!({"commands": []})).to_string(), "no models"),
-            ("error: unknown option".to_owned(), "no answer"),
+        for (output, why, is_answer) in [
+            (String::new(), "no answer", false),
+            (line(json!({"commands": []})).to_string(), "no models", true),
+            ("error: unknown option".to_owned(), "no answer", false),
         ] {
             let said = answer(output.as_bytes()).unwrap_err();
-            assert!(said.contains(why), "{said}");
+            assert!(said.why.contains(why), "{said:?}");
+            assert_eq!(said.is_answer, is_answer, "{said:?}");
         }
     }
 }

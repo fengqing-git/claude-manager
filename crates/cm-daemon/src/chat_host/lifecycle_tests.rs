@@ -56,22 +56,24 @@ fn fixture(idle_minutes: u32) -> Fixture {
     }
 }
 
-fn reserve(host: &Host, role: ChatHostRole, viewer_id: u64) -> Reserved {
+fn reservation(role: ChatHostRole, viewer_id: u64) -> Reservation {
     let log = match role {
         ChatHostRole::Terminal => NewLog::Terminal(Box::new(TerminalLog::new(
             TerminalSize::new(80, 24).unwrap(),
         ))),
         ChatHostRole::Bridge => NewLog::Bridge,
     };
-    let reserved = host
-        .reserve(Reservation {
-            role,
-            log,
-            clipboard: false,
-            accepts_images: false,
-            viewer_id: Some(viewer_id),
-        })
-        .unwrap();
+    Reservation {
+        role,
+        log,
+        clipboard: false,
+        accepts_images: false,
+        viewer_id: Some(viewer_id),
+    }
+}
+
+fn reserve(host: &Host, role: ChatHostRole, viewer_id: u64) -> Reserved {
+    let reserved = host.reserve(reservation(role, viewer_id)).unwrap();
     assert!(host.running(role, reserved.generation));
     reserved
 }
@@ -202,6 +204,50 @@ async fn the_idle_rule_ends_programs_only_unwatched_and_after_the_turn() {
             ..
         }
     ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_conversation_handed_to_claude_desktop_ends_first_and_says_where_it_went_after() {
+    let fixture = fixture(30);
+    let host = &fixture.host;
+    let terminal = reserve(host, ChatHostRole::Terminal, 1);
+    let bridge = reserve(host, ChatHostRole::Bridge, 2);
+    host.lock().engine = cm_model::ChatEngine::Daemon;
+    host.went_to_desktop();
+    assert_eq!(host.lock().ended, None, "one that runs went nowhere");
+
+    host.end_for_desktop();
+    assert!(terminal.stop.is_cancelled() && bridge.stop.is_cancelled());
+    assert!(host.is_closed(), "its window's own doing, not a failure");
+    assert!(host.hold().is_none(), "nothing of it is started again");
+    for role in [ChatHostRole::Terminal, ChatHostRole::Bridge] {
+        assert!(host.reserve(reservation(role, 3)).is_err(), "nor opened");
+    }
+    let term = || Outcome::Exited(ExitStatus::Signal(cm_proto::Signal::Term));
+    host.session_ended(ChatHostRole::Bridge, bridge.generation, term(), None);
+    let early = tokio::time::timeout(Duration::from_secs(1), host.until_ended());
+    assert!(early.await.is_err(), "its claude may still write");
+    host.session_ended(ChatHostRole::Terminal, terminal.generation, term(), None);
+    host.until_ended().await;
+    assert_eq!(host.lock().ended, Some(ChatHostEndedBy::Exited));
+
+    host.went_to_desktop();
+    assert_eq!(
+        host.view().state,
+        cm_proto::ChatHostState::Ended {
+            ended_by: ChatHostEndedBy::ClaudeDesktop
+        }
+    );
+    assert_eq!(
+        host.tap.subscribe().borrow().ended,
+        Some(ChatHostEndedBy::ClaudeDesktop)
+    );
+    host.end_for_desktop();
+    assert_eq!(
+        host.lock().ended,
+        Some(ChatHostEndedBy::ClaudeDesktop),
+        "ended once"
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -140,6 +140,7 @@ impl ChatService {
         let asked = lowered(&request.chat);
         let session = asked.session.clone();
         let starts = self.starts.lock().await;
+        self.refuse_what_goes_to_desktop(&session)?;
         let ended = match self.find(&self.resolve(&asked)) {
             Found::Live(live) if live.runner.status().borrow().ended.is_none() => {
                 let status = live.runner.status().borrow().clone();

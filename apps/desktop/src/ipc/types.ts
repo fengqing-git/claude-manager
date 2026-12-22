@@ -111,6 +111,7 @@ export type {
   ComponentInfo,
   ComponentState,
   ComponentTarget,
+  ContinuedInDesktop,
   ConversationDeleted,
   ConversationIndex,
   ConversationIndexChanged,
@@ -304,9 +305,11 @@ export type {
   CrewWorktrees,
   CrossAccountConsent,
   DecideCrewRule,
+  DeclineEngineOffer,
   DeliveryState,
   DeliveryUpdate,
   DesktopAccountDialog,
+  DesktopAnswer,
   DesktopApp,
   DesktopEngine,
   DesktopWanted,
@@ -345,6 +348,7 @@ export type {
   EngineAuthorization,
   EngineAuthorizationState,
   EngineAuthorizationTarget,
+  EngineOffer,
   Environment,
   ErrorCode,
   ExitStatus,
@@ -1179,6 +1183,7 @@ export type InstallComponent = WithDefaults<Proto.InstallComponent, 'id'>;
 export type PinConversation = Proto.PinConversation;
 export type RenameConversation = WithDefaults<Proto.RenameConversation, 'instance' | 'session'>;
 export type DeleteConversation = WithDefaults<Proto.DeleteConversation, 'instance' | 'session'>;
+export type ContinueInDesktop = WithDefaults<Proto.ContinueInDesktop, 'instance' | 'session'>;
 
 /** Every event the daemon sends. */
 export type DaemonEvent = Proto.Event;

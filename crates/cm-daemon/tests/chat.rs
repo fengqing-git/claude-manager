@@ -6,6 +6,8 @@
 
 mod common;
 
+#[path = "chat/claude_desktop.rs"]
+mod claude_desktop;
 #[path = "chat/clear.rs"]
 mod clear;
 #[path = "chat/desktop.rs"]
@@ -16,6 +18,8 @@ mod events;
 mod files;
 #[path = "chat/fork.rs"]
 mod fork;
+#[path = "chat/in_desktop.rs"]
+mod in_desktop;
 #[path = "chat/lifecycle.rs"]
 mod lifecycle;
 #[path = "chat/lines.rs"]

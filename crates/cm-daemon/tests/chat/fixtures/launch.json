@@ -204,7 +204,7 @@
       "choice": {
         "mode": "acceptEdits",
         "model": "a b",
-        "effort": "turbo"
+        "effort": "tur bo"
       },
       "args": [
         "--settings",

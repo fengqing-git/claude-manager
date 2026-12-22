@@ -12,7 +12,7 @@ use cm_client::ChatWatchItem;
 use cm_daemon::testing::age_claude_models;
 use cm_model::InstanceId;
 use cm_proto::chat::{ChatControls, ChatOpened, ChatRef, ModelChoice};
-use cm_proto::{ClaudeModels, ClaudeModelsQuery, Event, ViewerPlace, method};
+use cm_proto::{ClaudeModels, ClaudeModelsQuery, Event, StartInstance, ViewerPlace, method};
 use serde_json::{Value, json};
 
 use crate::common::next_event;
@@ -53,11 +53,26 @@ fn answers(ctl: &Path, models: &Value) {
 }
 
 async fn computer(models: &Value) -> Computer {
-    Computer::start_with(|ctl| {
+    let computer = Computer::start_with(|ctl| {
         answers(ctl, models);
         Players::scripted(ctl)
     })
-    .await
+    .await;
+    start(&computer.served).await;
+    computer
+}
+
+/// Only an account that runs is asked what its Claude Code offers.
+async fn start(served: &Served) {
+    let start = StartInstance {
+        instance: "Work".into(),
+        wait: true,
+    };
+    served
+        .app
+        .call::<method::InstanceStart>(start)
+        .await
+        .unwrap();
 }
 
 async fn offered(served: &Served) -> ClaudeModels {
@@ -114,7 +129,11 @@ fn assert_offers_the_later_model(models: &[ModelChoice], place: &str) {
 }
 
 fn hello(session: &str) -> Value {
-    json!({"type": "hello", "protocol": 2, "cli": "2.1.399", "model": "claude-opus-6",
+    hello_on(session, "claude-opus-6")
+}
+
+fn hello_on(session: &str, model: &str) -> Value {
+    json!({"type": "hello", "protocol": 2, "cli": "2.1.399", "model": model,
         "effort": "ultra", "session": session, "plugin": "1.0.0"})
 }
 
@@ -214,14 +233,16 @@ async fn a_model_and_a_level_of_a_later_day_are_offered_everywhere() {
     assert!(started.is_err(), "{started:?}");
 
     // Every question was the one that costs nothing: no message, no record, no hook of a person.
-    let asked = asked(&computer.served);
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    let said = parse_lines(asked[0]["input"].as_str().unwrap().as_bytes());
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0]["request"], json!({"subtype": "initialize"}));
-    let args = asked[0]["args"].as_array().unwrap();
-    for flag in ["-p", "--no-session-persistence", "--strict-mcp-config"] {
-        assert!(args.contains(&json!(flag)), "{args:?}");
+    // The second is for the version the first conversation said, news to the list.
+    eventually(|| async { asked(&computer.served).len() == 2 }).await;
+    for question in asked(&computer.served) {
+        let said = parse_lines(question["input"].as_str().unwrap().as_bytes());
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0]["request"], json!({"subtype": "initialize"}));
+        let args = question["args"].as_array().unwrap();
+        for flag in ["-p", "--no-session-persistence", "--strict-mcp-config"] {
+            assert!(args.contains(&json!(flag)), "{args:?}");
+        }
     }
     computer.served.stop().await;
 }
@@ -244,18 +265,88 @@ async fn what_was_heard_is_there_right_after_a_restart() {
     computer.served.stop().await;
 }
 
+/// Claude Code updates itself while its account runs. The first conversation on the new one says
+/// its version as it links, and what that one offers is there without a restart of anything.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_claude_code_that_updated_itself_is_asked_again_once() {
+    let computer = computer(&later("6")).await;
+    let served = &computer.served;
+    offered_until(served, "Opus 6").await;
+    answers(&ctl(served), &later("6.1"));
+    let (host, _) = served.start_chat(json!({})).await;
+    file_until(&served.run.ctl_file("claude-1.args"), |bytes| {
+        !bytes.is_empty()
+    })
+    .await;
+    let before = offered(served).await;
+    assert_eq!(before.models[0].label, "Opus 6", "nothing said so yet");
+    served.run.say(&host, &[hello(SESSION)]);
+    let now = offered_until(served, "Opus 6.1").await;
+    assert_eq!(labels(&now.models, true)[0], "Opus 6");
+    assert_eq!(asked(served).len(), 2);
+
+    // As after a `/clear`.
+    served.run.say(&host, &[hello(NEXT)]);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(asked(served).len(), 2, "the same version is no news");
+    computer.served.stop().await;
+}
+
+/// A conversation the person goes on with after an update or a restart runs on the model it had:
+/// a phone is told what new ones start with, not that one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_conversation_taken_up_again_says_nothing_of_the_accounts_default() {
+    let mut computer = computer(&later("6")).await;
+    offered_until(&computer.served, "Opus 6").await;
+    let mut phone = computer.pair().await;
+    let described = phone
+        .call("computer.get", json!({"chat": {"protocol": 1}}))
+        .await
+        .unwrap();
+    let account = json!({"account": described["accounts"][0]["id"]});
+    let served = &computer.served;
+    let starts = [
+        (
+            json!({"resume": {"session": NEXT, "isFork": false}}),
+            "opus",
+        ),
+        (json!({}), "sonnet"),
+    ];
+    for (run, (start, expected)) in starts.into_iter().enumerate() {
+        let (host, started) = served.start_chat(start).await;
+        let args = format!("claude-{}.args", run + 1);
+        file_until(&served.run.ctl_file(&args), |bytes| !bytes.is_empty()).await;
+        let session = started.chat.session.clone();
+        served
+            .run
+            .say(&host, &[hello_on(&session, "claude-sonnet-5-6")]);
+        eventually(|| async {
+            let model = controls(served, &started.chat).await.model;
+            model.as_deref() == Some("claude-sonnet-5-6")
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let options = phone.call("account.options", account.clone()).await;
+        assert_eq!(options.unwrap()["model"], expected, "conversation {run}");
+    }
+    computer.served.stop().await;
+}
+
 /// The menu that opens on an old list shows it at once, and the new one once it was read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_old_list_is_read_again_behind_whoever_looks_at_it() {
     let computer = computer(&later("6")).await;
     let served = &computer.served;
-    let account: InstanceId = offered_until(served, "Opus 6").await.instance;
+    let first = offered_until(served, "Opus 6").await;
+    let account: InstanceId = first.instance;
     let (host, started) = served.start_chat(json!({"model": "opus"})).await;
     file_until(&served.run.ctl_file("claude-1.args"), |bytes| {
         !bytes.is_empty()
     })
     .await;
-    served.run.say(&host, &[hello(SESSION)]);
+    served.run.say(&host, &[hello(&started.chat.session)]);
+    // Read again for the version it says, before anything here is counted.
+    eventually(|| async { offered(served).await.read_at != first.read_at }).await;
     let mut watch = served.watch(&started.chat, "w1", ViewerPlace::Tab).await;
     let listener = served.run.daemon.client().await;
     let mut heard = listener.subscribe(None).await.unwrap();
@@ -268,11 +359,12 @@ async fn an_old_list_is_read_again_behind_whoever_looks_at_it() {
         let old = offered(served).await;
         assert_eq!(old.models[0].label, "Opus 6", "the old one, at once");
     }
-    eventually(|| async { asked(served).len() == 2 }).await;
-    age_claude_models(computer.data(), account).unwrap();
-    offered(served).await;
+    eventually(|| async { asked(served).len() == 3 }).await;
+    for _ in 0..5 {
+        offered(served).await;
+    }
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(asked(served).len(), 2, "one at a time");
+    assert_eq!(asked(served).len(), 3, "one at a time");
     std::fs::remove_file(&hold).unwrap();
 
     let changed = next_event(&mut heard, |event| {
@@ -298,7 +390,11 @@ async fn an_old_list_is_read_again_behind_whoever_looks_at_it() {
     })
     .await;
     assert!(!items.is_empty());
-    assert_eq!(asked(served).len(), 2, "what waited found it done");
+    assert_eq!(
+        asked(served).len(),
+        3,
+        "read once, whoever looked meanwhile"
+    );
     computer.served.stop().await;
 }
 
@@ -306,6 +402,7 @@ async fn an_old_list_is_read_again_behind_whoever_looks_at_it() {
 async fn a_claude_code_that_says_nothing_leaves_the_families_without_a_version() {
     let computer = Computer::start().await;
     let served = &computer.served;
+    start(served).await;
     eventually(|| async { asked(served).len() == 1 }).await;
     let desktop = offered(served).await;
     assert_eq!(

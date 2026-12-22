@@ -72,8 +72,6 @@ async fn a_tab_runs_on_the_daemons_runner_from_its_start_to_its_first_turn() {
     served.hello(&host, 1, &session).await;
     let commands = commands_until(&bridge, |command| command["type"] == "view").await;
     assert_eq!(commands[0]["view"], "chat", "cards stay in the chat");
-    let input = served.run.ctl_file("claude-1.input");
-    file_until(&input, |bytes| bytes.ends_with(b"\r\x1b")).await;
     let send = json!({"kind": "send", "text": "hello there"});
     let sent = served
         .command(&started.chat, "k1", send, Some("main:tab"))
@@ -82,7 +80,8 @@ async fn a_tab_runs_on_the_daemons_runner_from_its_start_to_its_first_turn() {
     assert_eq!(sent, ChatCommandResult::Done);
     let commands = commands_until(&bridge, |command| command["type"] == "fill_prompt").await;
     assert_eq!(commands.last().unwrap()["text"], "hello there ");
-    file_until(&input, |bytes| contains(bytes, b"\x1b\r")).await;
+    let input = served.run.ctl_file("claude-1.input");
+    file_until(&input, |bytes| bytes.ends_with(b"\r")).await;
 
     served.run.say(
         &host,

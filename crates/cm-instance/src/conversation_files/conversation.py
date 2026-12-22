@@ -2,17 +2,18 @@
 
 `open` prints the conversations live Claude Code processes registered in ~/.claude/sessions,
 one JSON line each, marked `cmDesktop` when Claude Desktop's Code tab runs that Claude Code,
-and fails when that folder cannot be read. `stop <id>` ends the Claude Code
-processes that registered the conversation. Both go by one test of whether a registration's
-process is still the Claude Code that wrote it. `remove <id>` deletes what belongs to that
-conversation alone: its folder in each project of ~/.claude/projects, its checkpoints
-(file-history), its environment (session-env), tasks, todos and debug log, and only then its
-records, so a failure leaves the conversation listed and deleting it again finishes. What the
-conversation view keeps for this computer to remove is counted as kept, not failed: the view
-refuses with EPERM on a Mac, and on a Windows computer's share sshfs reports its refusal as
-EACCES. Nothing is followed through a link and nothing but entries named after the session id
-is touched. The answer to `stop` and `remove` is one JSON line; a failure names the first kind
-of entry that could not go and its error, never a path.
+and fails when that folder cannot be read. `stop <id>` ends the Claude Code processes that
+registered the conversation, `release <id>` all of them but Claude Desktop's own. They go by one
+test of whether a registration's process is still the Claude Code that wrote it. `remove <id>`
+deletes what belongs to that conversation alone: its folder in each project of
+~/.claude/projects, its checkpoints (file-history), its environment (session-env), tasks, todos
+and debug log, and only then its records, so a failure leaves the conversation listed and
+deleting it again finishes. What the conversation view keeps for this computer to remove is
+counted as kept, not failed: the view refuses with EPERM on a Mac, and on a Windows computer's
+share sshfs reports its refusal as EACCES. Nothing is followed through a link and nothing but
+entries named after the session id is touched. The answer to `stop`, `release` and `remove` is
+one JSON line; a failure names the first kind of entry that could not go and its error, never a
+path.
 """
 
 import errno
@@ -48,9 +49,10 @@ UTMP_BOOT_TIME = 2
 # How far a process may seem to start after its registration and still be the one that wrote
 # it: the boot record and the process's start are a few seconds apart at worst.
 START_SLACK_S = 60
-# Claude Desktop's processes, and where it keeps the Claude Code its Code tab runs.
+# Claude Desktop's processes, and where it keeps the Claude Code its Code tab runs, the second
+# while no Claude account is signed in to it.
 DESKTOP_APP = b"claude-desktop"
-DESKTOP_CLAUDE = b"/.config/Claude/claude-code/"
+DESKTOP_CLAUDES = (b"/.config/Claude/claude-code/", b"/.config/Claude-3p/claude-code/")
 MAX_ANCESTORS = 32
 
 
@@ -206,7 +208,8 @@ def from_desktop(pid, registration):
     entrypoint = registration.get("entrypoint")
     if isinstance(entrypoint, str) and "desktop" in entrypoint:
         return True
-    if DESKTOP_CLAUDE in command_of(pid).split(b"\0", 1)[0]:
+    program = command_of(pid).split(b"\0", 1)[0]
+    if any(folder in program for folder in DESKTOP_CLAUDES):
         return True
     current, seen = pid, set()
     for _ in range(MAX_ANCESTORS):
@@ -244,8 +247,8 @@ def signal_all(pids, number):
             pass
 
 
-def stop(session):
-    pids = [pid for pid, _ in live(session)]
+def stop(session, spares_desktop):
+    pids = [pid for pid, value in live(session) if not (spares_desktop and from_desktop(pid, value))]
     signal_all(pids, signal.SIGTERM)
     left = wait_gone(pids, STOP_WAIT_S)
     signal_all(left, signal.SIGKILL)
@@ -360,12 +363,13 @@ def main(arguments):
             sys.stderr.write(f"cannot tell which conversations are open: {error}\n")
             sys.exit(1)
         return
-    if len(arguments) != 2 or arguments[0] not in ("stop", "remove") or not SESSION.fullmatch(arguments[1]):
+    actions = ("stop", "release", "remove")
+    if len(arguments) != 2 or arguments[0] not in actions or not SESSION.fullmatch(arguments[1]):
         answer(error="usage")
         return
-    if arguments[0] == "stop":
+    if arguments[0] != "remove":
         try:
-            stop(arguments[1])
+            stop(arguments[1], spares_desktop=arguments[0] == "release")
         except Unreadable as error:
             sys.stderr.write(f"cannot tell which processes hold the conversation: {error}\n")
             sys.exit(1)

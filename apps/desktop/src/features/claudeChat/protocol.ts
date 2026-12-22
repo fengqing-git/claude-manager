@@ -9,6 +9,7 @@ import {
 } from './history/historyProtocol';
 import { type McpEvent, parseMcpEvent } from './mcp/mcpProtocol';
 import type { FileEntry } from './mention/fileList';
+import { isEffortWord } from './modelCatalog';
 import { parseCompanyAnnouncements } from './org/companyAnnouncements';
 import type { AttentionReason, MarketplaceState, PluginTier, Settled } from './org/orgStatus';
 import { type PermissionSuggestion, parseSuggestions } from './permission/suggestions';
@@ -514,8 +515,6 @@ function parseTurnNumbers(raw: Record<string, unknown>): TurnNumbers {
 }
 
 const FILL_REFUSALS: readonly FillRefusal[] = ['dialog', 'no_composer', 'draft', 'unknown'];
-/** Any level Claude Code may name, those of later versions too. */
-const EFFORT_WORD = /^[a-z][a-z0-9_-]{0,19}$/;
 
 /** The answers to the view's own requests, and what the plugin says of the session's modes. */
 function parseModeEvent(raw: Record<string, unknown>): ChatEvent | null {
@@ -574,7 +573,7 @@ function parseModeEvent(raw: Record<string, unknown>): ChatEvent | null {
     }
     case 'effort': {
       const id = raw.requestId === null ? null : requestId(raw.requestId);
-      const level = typeof raw.level === 'string' && EFFORT_WORD.test(raw.level) ? raw.level : null;
+      const level = isEffortWord(raw.level) ? raw.level : null;
       if ((id === null && raw.requestId !== null) || (level === null && raw.level !== null)) {
         return null;
       }

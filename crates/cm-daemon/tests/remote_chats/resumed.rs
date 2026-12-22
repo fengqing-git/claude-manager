@@ -154,7 +154,7 @@ pub async fn host_of(computer: &Computer, session: &str) -> cm_proto::ChatHost {
     }
 }
 
-fn no_claude(computer: &Computer, run: u32) {
+pub fn no_claude(computer: &Computer, run: u32) {
     assert!(
         !computer
             .served

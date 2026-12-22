@@ -78,6 +78,8 @@ pub struct GuestOs {
     pub desktop_account: Option<String>,
     /// The account Claude Code is signed in with in its second place.
     pub second_email: Option<String>,
+    /// `claude auth login` waits for somebody to agree on the official page, and nobody does.
+    pub sign_ins_wait: bool,
     /// What the watcher last told of those; `None` until it looked.
     pub desktop_account_told: Option<(Option<String>, Option<String>)>,
     /// The version `claude --version` prints (`2.1.327`); the latest the fake knows, 2.1.999,
@@ -292,6 +294,13 @@ impl FakeGuest {
         }
         match argv.first().map(String::as_str) {
             None => finish(session, channel, b"login shell\n", Some(0)),
+            Some("claude")
+                if argv.get(1).is_some_and(|word| word == "auth")
+                    && self.vm.os.lock().unwrap().sign_ins_wait =>
+            {
+                self.waiting.insert(channel, ());
+                Ok(())
+            }
             Some("claude") => {
                 let line = format!("claude {}\n", argv[1..].join(" "));
                 finish(session, channel, line.as_bytes(), Some(0))

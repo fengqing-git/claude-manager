@@ -5,7 +5,7 @@ import type { DesktopRefresh } from '@/gen/proto';
 import type { ChatMode, ChatState } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import type { SwitchResult } from '../modeControl';
-import { isModelOf } from '../modelSwitch';
+import { isModelOf, listedModel } from '../modelSwitch';
 import type { ModeSwitchResult } from '../sessionModes';
 import type { StopResult } from '../tasks/taskStop';
 import type { UltracodeResult } from '../ultracodeControl';
@@ -76,8 +76,6 @@ function until(
   });
 }
 
-const settled = (isDone: boolean): ModeSwitchResult =>
-  isDone ? { status: 'done' } : { status: 'unconfirmed' };
 const refused: ModeSwitchResult = { status: 'failed', refusal: null };
 
 /** What each tab was last asked to switch to, until that switch is over. */
@@ -130,30 +128,59 @@ export async function switchMode(tabId: string, target: ChatMode): Promise<Switc
 }
 
 /**
- * Switches the model. Done once the one asked for is in force, or any other than before when the
- * switch is over: a word may stand for one no list names (`default`, `opusplan`). A switch that
- * is over and changed nothing was refused, as `/model` does an id it does not know.
+ * How a model's or an effort's switch went: done once what was asked for is in force, `over` once
+ * the CLI answered without it (`asking` names no switch any more), unconfirmed until either.
+ */
+async function answered(
+  tabId: string,
+  isInForce: (chat: ChatState) => boolean,
+  asking: (chat: ChatState) => string | null,
+): Promise<'done' | 'over' | 'unconfirmed'> {
+  let isUnderway = false;
+  let isDone = false;
+  const isOver = await until(tabId, (chat) => {
+    isDone = isInForce(chat);
+    const isAsking = asking(chat) !== null;
+    isUnderway ||= isAsking;
+    return isDone || (isUnderway && !isAsking);
+  });
+  if (isDone) return 'done';
+  return isOver ? 'over' : 'unconfirmed';
+}
+
+/**
+ * Switches the model. A word may stand for a model no list names (`default`, `best`, `opusplan`),
+ * the one that runs already too: it was taken when the switch brought another model, or the daemon
+ * then holds it for the pick. One that did neither was refused, as an id `/model` does not know.
+ * One the list explains is held in vain while its model does not run: a Claude Code older than
+ * the list takes the word for an earlier model.
  */
 export async function switchModel(tabId: string, value: string): Promise<ModeSwitchResult> {
   const before = useChatStore.getState().chats[tabId];
   if (before?.switchingModel) return { status: 'busy' };
   if (!(await setModel(tabId, value))) return refused;
-  let isUnderway = false;
-  let isInForce = false;
-  const isOver = await until(tabId, (chat) => {
-    isInForce = chat.model !== null && isModelOf(chat.model, value, chat.modelChoices);
-    if (chat.switchingModel !== null) isUnderway = true;
-    return isInForce || (isUnderway && chat.switchingModel === null);
-  });
-  if (!isOver || isInForce) return settled(isOver);
-  const now = useChatStore.getState().chats[tabId]?.model;
-  return now && now !== before?.model ? { status: 'done' } : refused;
+  const end = await answered(
+    tabId,
+    (chat) => chat.model !== null && isModelOf(chat.model, value, chat.modelChoices),
+    (chat) => chat.switchingModel,
+  );
+  if (end !== 'over') return { status: end };
+  const now = useChatStore.getState().chats[tabId];
+  const isAnother = Boolean(now?.model) && now?.model !== before?.model;
+  const isHeld = now?.pickedModel === value && !listedModel(value, now.modelChoices);
+  return isAnother || isHeld ? { status: 'done' } : refused;
 }
 
+/** Switches the effort; refused once the CLI answered and another level is in force. */
 export async function switchEffort(tabId: string, level: string): Promise<ModeSwitchResult> {
   if (useChatStore.getState().chats[tabId]?.switchingEffort) return { status: 'busy' };
   if (!(await setEffort(tabId, level))) return refused;
-  return settled(await until(tabId, (chat) => chat.effort === level));
+  const end = await answered(
+    tabId,
+    (chat) => chat.effort === level,
+    (chat) => chat.switchingEffort,
+  );
+  return end === 'over' ? refused : { status: end };
 }
 
 export async function switchUltracode(tabId: string, isOn: boolean): Promise<UltracodeResult> {
