@@ -1,18 +1,19 @@
 import type { TFunction } from 'i18next';
 import { CornerDownLeft } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isWindows } from '@/lib/platform';
+import { useCardDraft } from './cardDraft/cardDraftStore';
 import { answerRequest } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { DiffView } from './DiffView';
 import type { FileTarget } from './fileLinks';
 import { ChatButton } from './kit/ChatButton';
 import { ICON_XS } from './kit/icons';
-import { isComposing } from './kit/isComposing';
 import { Markdown } from './Markdown';
 import styles from './PermissionCard.module.css';
 import { PermissionOptions } from './permission/PermissionOptions';
+import { RefusalField, useRefusalNote } from './permission/RefusalNote';
 import { PlanModeSelect } from './plan/PlanModeSelect';
 import { PlanRecord, planText } from './plan/PlanRecord';
 import { approvePlan, defaultPlanFollowMode, type PlanFollowMode } from './plan/planFollowUp';
@@ -21,7 +22,7 @@ import { SessionCard } from './subSession/SessionCard';
 import { inputDiff } from './toolActivity';
 import { toolLabel, toolTarget } from './toolSummary';
 import { ExpiredRow } from './transcript/SystemRows';
-import { usePrimaryShortcut } from './usePrimaryShortcut';
+import { CardTab, useBoxTakesShortcut, usePrimaryShortcut } from './usePrimaryShortcut';
 import { isRecord } from './wireValues';
 
 export type RequestItem = Extract<ChatItem, { kind: 'request' }>;
@@ -73,8 +74,10 @@ export function fullInput(input: unknown): string | null {
   return parts.length > 0 ? parts.join('\n\n') : null;
 }
 
-/** ⌘↩ or Ctrl↩, on the button the keys press. */
+/** ⌘↩ or Ctrl↩, on the button the keys press: not while they send what the message box holds. */
 export function PrimaryKeys() {
+  const isTaken = useBoxTakesShortcut();
+  if (isTaken) return null;
   return (
     <span className={styles.keys} aria-hidden="true">
       {isWindows() ? 'Ctrl' : '⌘'}
@@ -144,12 +147,15 @@ function InputDetails({ tool, input }: { tool: string; input: unknown }) {
 
 function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<PlanFollowMode>(() => defaultPlanFollowMode(tabId));
+  const [offered] = useState<PlanFollowMode>(() => defaultPlanFollowMode(tabId));
+  const [mode = offered, setMode] = useCardDraft(tabId, item.id, 'mode');
   const approveButton = useRef<HTMLButtonElement>(null);
   const plan = planText(item.input);
   const isFirst = position === 1;
   const approve = () => approvePlan(tabId, item.id, mode);
-  usePrimaryShortcut(approveButton, isFirst, approve);
+  const refusal = useRefusalNote(tabId, item.id);
+  const keepWithNote = () => answerRequest(tabId, item.id, 'deny', refusal.words);
+  usePrimaryShortcut(approveButton, isFirst && !refusal.isOpen, approve);
 
   return (
     <Card
@@ -162,18 +168,43 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
         </div>
       )}
       <div className={styles.actions} data-sticky>
-        <div className={styles.refuse}>
-          <ChatButton onPress={() => answerRequest(tabId, item.id, 'deny')}>
-            {t('chat.planApproval.keepPlanning')}
-          </ChatButton>
-        </div>
-        <div className={styles.accept}>
-          <PlanModeSelect mode={mode} onChange={setMode} />
-          <ChatButton ref={approveButton} variant="primary" onPress={approve}>
-            {t('chat.planApproval.approve')}
-            {isFirst && <PrimaryKeys />}
-          </ChatButton>
-        </div>
+        {refusal.isOpen ? (
+          <>
+            {/* In the bar that stays in sight, however long the plan is. */}
+            <RefusalField
+              note={refusal}
+              label={t('chat.planApproval.noteLabel')}
+              placeholder={t('chat.planApproval.notePlaceholder')}
+              onSend={keepWithNote}
+            />
+            <div className={styles.refuse}>
+              <ChatButton onPress={() => refusal.setIsOpen(false)}>{t('common.back')}</ChatButton>
+            </div>
+            <div className={styles.accept}>
+              <ChatButton variant="primary" onPress={keepWithNote}>
+                {t('chat.planApproval.keepPlanning')}
+              </ChatButton>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={styles.refuse}>
+              <ChatButton onPress={() => answerRequest(tabId, item.id, 'deny')}>
+                {t('chat.planApproval.keepPlanning')}
+              </ChatButton>
+              <ChatButton variant="ghost" onPress={() => refusal.setIsOpen(true)}>
+                {t('chat.planApproval.keepWithNote')}
+              </ChatButton>
+            </div>
+            <div className={styles.accept}>
+              <PlanModeSelect mode={mode} onChange={setMode} />
+              <ChatButton ref={approveButton} variant="primary" onPress={approve}>
+                {t('chat.planApproval.approve')}
+                {isFirst && <PrimaryKeys />}
+              </ChatButton>
+            </div>
+          </>
+        )}
       </div>
     </Card>
   );
@@ -181,22 +212,16 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
 
 function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
   const { t } = useTranslation();
-  const [isDenying, setIsDenying] = useState(false);
-  const [reason, setReason] = useState('');
+  const refusal = useRefusalNote(tabId, item.id);
   const allowButton = useRef<HTMLButtonElement>(null);
-  const reasonField = useRef<HTMLInputElement>(null);
   const isFirst = position === 1;
 
   const description = (item.input as { description?: unknown } | null)?.description;
   const allow = () => answerRequest(tabId, item.id, 'allow');
   // Today's refusal: the call is refused and Claude goes on, told why when a note was written.
   const deny = () => answerRequest(tabId, item.id, 'deny');
-  const denyWithNote = () => answerRequest(tabId, item.id, 'deny', reason.trim() || undefined);
-  usePrimaryShortcut(allowButton, isFirst && !isDenying, allow);
-
-  useEffect(() => {
-    if (isDenying) reasonField.current?.focus({ preventScroll: true });
-  }, [isDenying]);
+  const denyWithNote = () => answerRequest(tabId, item.id, 'deny', refusal.words);
+  usePrimaryShortcut(allowButton, isFirst && !refusal.isOpen, allow);
 
   return (
     <Card
@@ -207,34 +232,19 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
         <p className={styles.description}>{description}</p>
       )}
       <InputDetails tool={item.tool} input={item.input} />
-      {isDenying && (
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>{t('chat.permission.reasonLabel')}</span>
-          <input
-            ref={reasonField}
-            className={styles.input}
-            value={reason}
-            maxLength={2000}
-            placeholder={t('chat.permission.reasonPlaceholder')}
-            onChange={(event) => setReason(event.target.value)}
-            onKeyDown={(event) => {
-              if (isComposing(event)) return;
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                denyWithNote();
-              } else if (event.key === 'Escape') {
-                event.preventDefault();
-                setIsDenying(false);
-              }
-            }}
-          />
-        </label>
+      {refusal.isOpen && (
+        <RefusalField
+          note={refusal}
+          label={t('chat.permission.reasonLabel')}
+          placeholder={t('chat.permission.reasonPlaceholder')}
+          onSend={denyWithNote}
+        />
       )}
       <div className={styles.actions}>
-        {isDenying ? (
+        {refusal.isOpen ? (
           <>
             <div className={styles.refuse}>
-              <ChatButton onPress={() => setIsDenying(false)}>{t('common.back')}</ChatButton>
+              <ChatButton onPress={() => refusal.setIsOpen(false)}>{t('common.back')}</ChatButton>
             </div>
             <div className={styles.accept}>
               <ChatButton variant="danger" onPress={denyWithNote}>
@@ -246,7 +256,7 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
           <>
             <div className={styles.refuse}>
               <ChatButton onPress={deny}>{t('chat.deny')}</ChatButton>
-              <ChatButton variant="ghost" onPress={() => setIsDenying(true)}>
+              <ChatButton variant="ghost" onPress={() => refusal.setIsOpen(true)}>
                 {t('chat.permission.denyWithReason')}
               </ChatButton>
             </div>
@@ -266,6 +276,14 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
 
 /** Anything Claude Code would have asked in the terminal; only the person answers it. */
 export function RequestCard(props: RequestCardProps) {
+  return (
+    <CardTab.Provider value={props.tabId}>
+      <CardBody {...props} />
+    </CardTab.Provider>
+  );
+}
+
+function CardBody(props: RequestCardProps) {
   const { tabId, item, position, total } = props;
   if (item.request === 'question') {
     return (

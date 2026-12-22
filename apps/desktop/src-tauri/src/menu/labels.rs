@@ -163,6 +163,8 @@ labels! {
         "已停止", "停止済み";
     Failed => "Couldn't Start", "無法啟動",
         "无法启动", "起動できません";
+    Moving => "Moving", "正在搬移",
+        "正在搬移", "移動中";
     Deleting => "Deleting", "正在刪除",
         "正在删除", "削除中";
 }

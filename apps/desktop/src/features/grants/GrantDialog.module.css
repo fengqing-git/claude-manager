@@ -100,6 +100,13 @@
   min-width: 76px;
 }
 
+/* No press counts yet (useGrantAnswer): faint until one does, and still under the pointer. */
+.answers > button[data-settling]:not([data-pending]) {
+  color: var(--color-text-disabled);
+  background: var(--button-fill);
+  transform: none;
+}
+
 /* High contrast takes the fills away: what is asked and the two answers keep an edge. */
 @media (forced-colors: active) {
   .modal {
@@ -108,5 +115,10 @@
 
   .answers > button {
     border: 1px solid ButtonText;
+  }
+
+  .answers > button[data-settling]:not([data-pending]) {
+    border-color: GrayText;
+    color: GrayText;
   }
 }

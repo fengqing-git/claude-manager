@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CrewGoal, CrewProject, CrewQuestionKind } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
@@ -11,13 +11,13 @@ import { kindWord } from '../../rail/inbox/InboxCard';
 import { useAnswers } from '../../rail/inbox/useAnswers';
 import { openReply } from '../../rail/inbox/useReplies';
 import { useTray } from '../../rail/inbox/useTray';
+import { dropTrayRequest, revealTray } from '../../rail/revealTray';
 import { TalkButton } from '../../ui/TalkButton';
 import { useCrewNav } from '../../useCrewNav';
 import { requestLeadFocus } from '../focusLead';
 import { requestList } from '../showList';
 import styles from './FlowDecisions.module.css';
 import { decisionsOf, inlineOptions } from './flowModel';
-import { revealTray } from './revealTray';
 
 /** Claude Manager's own cards, which are answered where the program shows them. */
 function isAnsweredInTask(
@@ -211,7 +211,10 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
   );
 }
 
-/** The side shows the tasks' list rather than a task or the board, its needs-you list in sight. */
+/**
+ * The side shows the tasks' list rather than a task or the board, its needs-you list in sight and
+ * with the keyboard.
+ */
 function showAll(project: string, go: ReturnType<typeof useCrewNav>): void {
   setPanelTab(project, 'tasks');
   requestList(project);
@@ -232,6 +235,8 @@ export function FlowDecisions({ project, goal }: { project: CrewProject; goal: C
   const { shown, more } = decisionsOf(entries, goal.id);
   const motion = useListMotion(shown, (entry) => entry.key);
   const total = shown.length + more;
+  // Once this has left the page, the list it asked for takes no keyboard.
+  useEffect(() => dropTrayRequest, []);
   return (
     <Collapse isOpen={total > 0}>
       <section className={styles.decide} aria-labelledby={titleId}>

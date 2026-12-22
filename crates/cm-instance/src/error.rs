@@ -24,6 +24,15 @@ pub enum InstanceError {
     #[error("{0} exists but is not a complete account; it is left untouched")]
     UnknownFiles(PathBuf),
 
+    /// The folder on another disk that holds the account's Linux disk is away, refused by the
+    /// system or another one, or the disk is not in it. Nothing was made in its place.
+    #[error("the folder with the account's Linux disk is not available: {root}")]
+    DiskLocationMissing {
+        root: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
     #[error("no Linux base image is installed")]
     NoBaseImage,
 

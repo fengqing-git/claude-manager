@@ -59,13 +59,19 @@
   animation: var(--motion-fade-in);
 }
 
+/* One row while there is room; else the spinner stands over the words, all of it centred. */
 .connecting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 10px;
+  max-width: calc(100% - 48px);
   margin: auto;
   font-size: var(--text-body);
   color: var(--color-text-secondary);
+  text-align: center;
+  text-wrap: balance;
 }
 
 .failure {

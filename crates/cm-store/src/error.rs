@@ -46,6 +46,17 @@ pub enum StoreError {
     PortForwardLimit,
     #[error("an account keeps at most 2000 conversation titles and pins")]
     ConversationLabelLimit,
+    /// Another disk location has this id or path already.
+    #[error("the disk location {0} is already recorded")]
+    DiskLocationTaken(String),
+    /// The accounts with their Linux disk there, or on its way there or from there; none when it
+    /// is only where new accounts go.
+    #[error("the disk location is still used by {} account(s)", users.len())]
+    DiskLocationInUse { users: Vec<Slot> },
+    #[error("the account's Linux disk is already being moved")]
+    DiskMoveInProgress,
+    #[error("the account's Linux disk is not where this step of its move starts")]
+    DiskMoveMismatch,
     #[error("no slot numbers are left")]
     SlotsExhausted,
     #[error("the stored value {0} is invalid")]

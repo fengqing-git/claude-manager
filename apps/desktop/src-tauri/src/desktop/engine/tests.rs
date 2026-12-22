@@ -11,6 +11,7 @@ mod newest_copy;
 mod pages;
 mod safety;
 mod scale;
+mod sound;
 mod transfer;
 
 /// An engine fed bytes as Linux would send them, with time under the test's control.
@@ -34,6 +35,7 @@ impl Linux {
             .send(&ToHost::Hello {
                 version: VERSION,
                 app_version: Some("1.0.0".to_owned()),
+                sound: true,
             })
             .unwrap();
         linux.effects();
@@ -208,6 +210,7 @@ async fn splits_the_stream_at_any_byte() {
             &ToHost::Hello {
                 version: VERSION,
                 app_version: None,
+                sound: false,
             },
             &[],
         )
@@ -244,6 +247,7 @@ async fn refuses_anything_before_hello_and_another_version() {
     let hello = ToHost::Hello {
         version: VERSION + 1,
         app_version: None,
+        sound: false,
     };
     let bytes = encode(&hello, &[]).unwrap();
     assert!(matches!(
@@ -254,6 +258,7 @@ async fn refuses_anything_before_hello_and_another_version() {
     let hello = ToHost::Hello {
         version: VERSION,
         app_version: None,
+        sound: false,
     };
     assert!(linux.send(&hello).is_err(), "only one hello");
 }
@@ -633,6 +638,7 @@ async fn never_panics_on_arbitrary_bytes() {
         &ToHost::Hello {
             version: VERSION,
             app_version: None,
+            sound: false,
         },
         &[],
     )

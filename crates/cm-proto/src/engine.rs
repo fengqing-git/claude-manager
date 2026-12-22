@@ -42,6 +42,23 @@ pub struct ClaudeEngines {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub second_email: Option<String>,
+    /// With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.
+    /// Absent when nobody is signed in to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub desktop_sign_in: Option<DesktopSignIn>,
+}
+
+/// How Claude Desktop is signed in where it named no account. Claude Code cannot be authorized for
+/// either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopSignIn {
+    /// With an API instead of a Claude account, when its Code tab was last used.
+    Api,
+    /// It was opened in this Linux and says nothing until its Code tab is used.
+    Unsure,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,6 +351,7 @@ mod tests {
             auto: Some(ClaudeEngine::Desktop),
             is_one_sign_in: false,
             second_email: None,
+            desktop_sign_in: None,
         };
         let resolve = |choice, setting| engines.resolve(choice, setting);
         assert_eq!(
@@ -353,6 +371,34 @@ mod tests {
             nobody.resolve(None, ClaudeEngineSetting::Auto),
             ClaudeEngine::Cli
         );
+    }
+
+    #[test]
+    fn what_is_known_of_claude_desktop_comes_beside_the_state_older_clients_take() {
+        let out = state(ClaudeEngineStanding::SignedOut, None);
+        let engines = |desktop_sign_in| ClaudeEngines {
+            cli: out.clone(),
+            desktop: out.clone(),
+            auto: None,
+            is_one_sign_in: false,
+            second_email: None,
+            desktop_sign_in,
+        };
+        let plain = json!({"cli": {"state": "signed_out"}, "desktop": {"state": "signed_out"}});
+        for (known, word) in [
+            (None, None),
+            (Some(DesktopSignIn::Api), Some("api")),
+            (Some(DesktopSignIn::Unsure), Some("unsure")),
+        ] {
+            let mut expected = plain.clone();
+            if let Some(word) = word {
+                expected["desktopSignIn"] = word.into();
+            }
+            let sent = engines(known);
+            assert_eq!(serde_json::to_value(&sent).unwrap(), expected);
+            let read: ClaudeEngines = serde_json::from_value(expected).unwrap();
+            assert_eq!(read, sent);
+        }
     }
 
     #[test]

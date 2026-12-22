@@ -6,13 +6,13 @@ import { liveHost } from '@/features/terminal/heldTestKit';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
 import { queryKeys } from '@/ipc/queryKeys';
-import { pretendPlatform } from '@/test/fixtures';
+import { idleAccount, movingAccount, sampleDiskLocations, stubDisks } from '@/test/disks';
+import { pretendPlatform, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { QuitDialog, requestQuit } from './QuitDialog';
 
 /** The dialog, once it knows which accounts run and what the person prefers. */
-async function renderDialog() {
-  const connection = createMockConnection({ live: false, latency: 0 });
+async function renderDialog(connection = createMockConnection({ live: false, latency: 0 })) {
   const quit = vi.spyOn(connection.host, 'quit');
   const view = renderWithProviders(<QuitDialog />, { connection });
   await waitFor(() => {
@@ -47,6 +47,18 @@ describe('QuitDialog', () => {
     useChatStore.getState().remove(chatTab);
     terminal.closeAll();
     resetChatHosts();
+  });
+
+  it('says what becomes of a sandbox that is being moved', async () => {
+    const accounts = [sampleInstance('personal'), movingAccount(idleAccount('work'), 'copying')];
+    const { connection } = stubDisks({ locations: sampleDiskLocations(accounts), accounts });
+    const { unmount } = await renderDialog(connection);
+    act(() => requestQuit());
+    const dialog = await screen.findByRole('alertdialog', { name: /在背景繼續執行/ });
+    expect(dialog).toHaveTextContent(
+      '沙箱搬移也會繼續；選「全部停止並結束」就會取消，帳號留在原位置。',
+    );
+    unmount();
   });
 
   it('leaves quitting by keyboard to the menu bar on macOS', async () => {

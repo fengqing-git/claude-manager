@@ -366,6 +366,64 @@ fn a_worker_s_trouble_stands_until_it_is_over() {
     assert!(!has_member(&projects, &agent));
 }
 
+fn beside(change: serde_json::Value) -> DeskNotice {
+    waiting_task(&task(change), Some(&goal(json!({}))), &project()).notice
+}
+
+#[test]
+fn a_task_the_queue_has_says_whether_the_queue_merged_it() {
+    let at = "2026-12-22T09:10:00Z";
+    let left = |hand_in: serde_json::Value| {
+        let notice = beside(json!({"state": "done", "next": "you", "handIn": hand_in}));
+        assert_eq!(
+            (notice.id, notice.at.to_string()),
+            (task_id(TASK), at.to_owned())
+        );
+        assert_eq!(notice.open_for, Some(DeskNoticeOpenFor::AppOnly));
+        notice.body
+    };
+    let waits = |text: Option<&str>| DeskNoticeBody::Waits {
+        what: CrewInboxKind::HandIn,
+        text: text.map(str::to_owned),
+    };
+    let by_hand = json!({"state": "queued", "byHand": true, "at": at});
+    assert_eq!(left(by_hand), waits(None));
+    let merged = json!({"state": "merged", "reason": "Not in main yet.", "at": at});
+    assert_eq!(left(merged), waits(Some("Not in main yet.")));
+}
+
+#[test]
+fn a_task_that_cannot_go_on_says_what_for() {
+    let waiting = |wait: serde_json::Value| {
+        beside(json!({
+            "state": "waiting", "next": "you", "wait": wait,
+            "handIn": {
+                "state": "rejected", "reason": "A test fails.", "at": "2026-12-22T08:00:00Z",
+            },
+        }))
+    };
+    let down = |problem| DeskNoticeBody::MemberDown {
+        problem,
+        text: None,
+    };
+    let folder = waiting(json!({"reason": "folder"}));
+    assert_eq!(
+        folder.body,
+        DeskNoticeBody::Waits {
+            what: CrewInboxKind::Folder,
+            text: None,
+        }
+    );
+    assert_eq!((folder.id, folder.at), (task_id(TASK), at()));
+    assert_eq!(waiting(json!({"reason": "resting"})).body, down(None));
+
+    // What keeps its member from working is the member's card, whoever waits for it.
+    let held = waiting(json!({"reason": "resting", "problem": "version_not_allowed"}));
+    assert_eq!(held.id, worker_id(&TeamMemberRef::Account(instance())));
+    assert_eq!(held.body, down(Some(CrewProblem::VersionNotAllowed)));
+    assert_eq!(held.opens, DeskNoticePlace::Lineup);
+}
+
 #[test]
 fn a_project_without_a_name_is_called_by_its_folder() {
     let mut project = project();

@@ -11,7 +11,16 @@ import { localeLabel } from './LocaleField';
 import { followsProxy } from './proxyRegion';
 
 /** A proxy that keeps coming out somewhere else is worth one notice, not one each time. */
-export const TIMEZONE_NOTICE_EVERY_MS = 10 * 60_000;
+export const NOTICE_EVERY_MS = 10 * 60_000;
+
+/** Whether nobody was told `notice` lately; from now on they were. */
+function isNews(toldAt: Map<string, number>, notice: string): boolean {
+  const now = Date.now();
+  const last = toldAt.get(notice);
+  if (last !== undefined && now - last < NOTICE_EVERY_MS) return false;
+  toldAt.set(notice, now);
+  return true;
+}
 
 async function isChromeOpen(bridge: DesktopAppBridge, id: InstanceId): Promise<boolean> {
   const statuses = await bridge.statuses();
@@ -33,7 +42,7 @@ export function useProxyRegionNotices(): void {
   const host = useHost();
   const { data: instances } = useInstances();
   const environments = useRef(new Map<InstanceId, Instance['environment']>());
-  const toldAt = useRef(new Map<InstanceId, number>());
+  const toldAt = useRef(new Map<string, number>());
   const words = useRef({ t, language: i18n.language, tag: format.locale });
   words.current = { t, language: i18n.language, tag: format.locale };
 
@@ -43,25 +52,24 @@ export function useProxyRegionNotices(): void {
       const before = environments.current.get(id);
       environments.current.set(id, environment);
       if (!before || !followsProxy(instance)) continue;
-      if (environment.timezone !== before.timezone && status.sessions > 0) {
-        const now = Date.now();
-        const last = toldAt.current.get(id);
-        if (last === undefined || now - last >= TIMEZONE_NOTICE_EVERY_MS) {
-          toldAt.current.set(id, now);
-          const { t: say, language } = words.current;
-          showToast({
-            title: say('accountSettings.timezoneFollowed.title', {
-              name,
-              city: timezoneCity(environment.timezone, language),
-            }),
-            description: say('accountSettings.timezoneFollowed.description'),
-          });
-        }
+      const isTimezoneNew = environment.timezone !== before.timezone;
+      if (isTimezoneNew && status.sessions > 0 && isNews(toldAt.current, id)) {
+        const { t: say, language } = words.current;
+        showToast({
+          title: say('accountSettings.timezoneFollowed.title', {
+            name,
+            city: timezoneCity(environment.timezone, language),
+          }),
+          description: say('accountSettings.timezoneFollowed.description'),
+        });
       }
       if (environment.locale === before.locale) continue;
       isChromeOpen(desktopAppFor(host), id)
         .then((isOpen) => {
-          if (!isOpen) return;
+          // By now it may have another one, which has a notice of its own.
+          const isCurrent = environments.current.get(id)?.locale === environment.locale;
+          if (!isOpen || !isCurrent) return;
+          if (!isNews(toldAt.current, `${id} ${environment.locale}`)) return;
           const { t: say, tag } = words.current;
           showToast({
             title: say('accountSettings.languageFollowed.title', {

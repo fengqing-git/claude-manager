@@ -21,7 +21,7 @@ use crate::race::first_ok;
 use crate::socks5::ConnectError;
 
 /// How long one resolver has a question to itself before the next is asked as well.
-const HEAD_START: Duration = Duration::from_millis(2500);
+pub(super) const HEAD_START: Duration = Duration::from_millis(2500);
 /// Google's resolvers drop a connection after two idle seconds and Cloudflare's after ten,
 /// and word of it can take seconds more to come back through a proxy. A question sent in
 /// between is lost, so an idle connection is closed here first.

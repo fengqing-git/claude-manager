@@ -267,6 +267,27 @@ fn a_tasks_own_model_and_effort_win_and_claudes_default_is_no_model() {
 }
 
 #[test]
+fn what_a_kind_takes_is_what_its_runs_are_given() {
+    let chosen = Choice {
+        model: Some("m-1"),
+        effort: Some("high"),
+    };
+    for kind in [
+        HostAgentKind::Codex,
+        HostAgentKind::ClaudeCode,
+        HostAgentKind::Gemini,
+        HostAgentKind::Antigravity,
+        HostAgentKind::Custom,
+    ] {
+        let turn = Turn::Fresh { task: "x" };
+        let args = arguments(&agent(kind, None), chosen, &turn, "rules", "/w");
+        let is_given = |named: &str| args.iter().any(|arg| arg.contains(named));
+        assert_eq!(takes_model(kind), is_given("m-1"), "{kind:?} {args:?}");
+        assert_eq!(takes_effort(kind), is_given("high"), "{kind:?} {args:?}");
+    }
+}
+
+#[test]
 fn custom_programs_get_only_the_users_arguments() {
     let custom = agent(HostAgentKind::Custom, None);
     assert_eq!(

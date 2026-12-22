@@ -1,14 +1,14 @@
-//! An account's files: `instances/<id>/{instance.json, vm/, keys/}`.
+//! An account's record, `instance.json` in its folder (`instance_dir`).
 //!
-//! `instance.json` is written last by `create`, so its presence means the
-//! disk, keys and seed are complete. Everything here blocks.
+//! It is written last by `create`, so its presence means the disk, keys and
+//! seed are complete. Everything here blocks.
 
 #[cfg(unix)]
-use std::fs::{DirBuilder, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 #[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
 
 use cm_vm::MacAddress;
 use cm_vm::seed::GuestUser;
@@ -24,76 +24,6 @@ const MAX_RECORD_BYTES: u64 = 64 * 1024;
 type RecordFile = File;
 #[cfg(windows)]
 type RecordFile = cm_platform::WindowsAtomicFile;
-
-#[derive(Debug, Clone)]
-pub(crate) struct InstanceDir {
-    root: PathBuf,
-}
-
-impl InstanceDir {
-    pub(crate) fn new(instances: &Path, id: Uuid) -> Self {
-        Self {
-            root: instances.join(id.to_string()),
-        }
-    }
-
-    /// Disk, seed and the helper's state (EFI variables, logs, lock).
-    pub(crate) fn vm(&self) -> PathBuf {
-        self.root.join("vm")
-    }
-
-    pub(crate) fn keys(&self) -> PathBuf {
-        self.root.join("keys")
-    }
-
-    pub(crate) fn disk(&self) -> PathBuf {
-        self.vm().join("disk.img")
-    }
-
-    pub(crate) fn seed(&self) -> PathBuf {
-        self.vm().join("seed.img")
-    }
-
-    pub(crate) fn uefi_variables(&self) -> PathBuf {
-        self.vm().join("uefi-vars.fd")
-    }
-
-    pub(crate) fn record(&self) -> PathBuf {
-        self.root.join("instance.json")
-    }
-
-    /// Present while `create` runs: proves a folder without a record is ours to discard.
-    pub(crate) fn creating_marker(&self) -> PathBuf {
-        self.root.join(".creating")
-    }
-
-    /// Everything `create` writes, the marker last so it is removed last.
-    pub(crate) fn own_entries(&self) -> [PathBuf; 5] {
-        [
-            self.vm(),
-            self.keys(),
-            self.record().with_extension("json.tmp"),
-            self.record(),
-            self.creating_marker(),
-        ]
-    }
-
-    pub(crate) fn create_private_dirs(&self) -> Result<()> {
-        for directory in [self.root.clone(), self.vm()] {
-            #[cfg(unix)]
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&directory)
-                .map_err(InstanceError::io("creating the account directory"))?;
-            #[cfg(windows)]
-            cm_platform::create_private_dir(&directory).map_err(|error| {
-                InstanceError::io("creating the account directory")(io::Error::other(error))
-            })?;
-        }
-        Ok(())
-    }
-}
 
 /// What must survive daemon restarts about an account's VM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -336,17 +266,5 @@ mod tests {
         record.save(&path).unwrap();
         assert_eq!(InstanceRecord::load(&path).unwrap(), Some(record));
         assert!(!temporary.exists());
-    }
-
-    #[test]
-    fn layout_is_per_account() {
-        let id = Uuid::nil();
-        let dir = InstanceDir::new(Path::new("/data/instances"), id);
-        assert_eq!(
-            dir.disk(),
-            Path::new("/data/instances/00000000-0000-0000-0000-000000000000/vm/disk.img")
-        );
-        assert!(dir.record().ends_with("instance.json"));
-        assert!(dir.keys().ends_with("keys"));
     }
 }

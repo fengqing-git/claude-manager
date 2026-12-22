@@ -5,16 +5,19 @@
 //! person's message and a tool's output by their ids, a reply and thinking by what memory knew
 //! of them (`cm_chat::conversation::LetGo`). Reading a record blocks, so it runs off the async
 //! threads; the last few indexed records are kept a while, within a bound on what they take. A
-//! record only in the account's Linux cannot be read here: `instance_not_running` while the
-//! account is stopped.
+//! record only in the account's Linux is read there (`linux_record.rs`): it cannot be while the
+//! account is stopped (`instance_not_running`) or its Linux does not answer
+//! (`guest_unreachable`). A fork has no record until something is said in it, and is read from
+//! the one it was made from till then.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat::conversation::{ItemText, LetGo, text_page};
-use cm_conversations::history::{History, Storage};
+use cm_conversations::history::History;
 use cm_proto::chat::limits::IMAGE_CHUNK_BYTES;
 use cm_proto::chat::{
     CannotSend, Capability, ChatImageChunk, ChatImageQuery, ChatItem, ChatOpened, ChatRef,
@@ -24,7 +27,7 @@ use cm_proto::chat::{
 use cm_proto::{ApiError, ErrorCode};
 use tokio::time::Instant;
 
-use super::archive::{Location, from_history};
+use super::archive::{Location, from_history, model_id};
 use super::handlers::check;
 use super::queue;
 use super::service::{ChatService, Found, Watch, unknown_chat};
@@ -34,6 +37,10 @@ const KEPT_HISTORIES: usize = 4;
 /// What the kept indexes may take together; one larger than this is not kept.
 const MAX_KEPT_HISTORY_BYTES: usize = 32 * 1024 * 1024;
 const HISTORY_KEPT_FOR: Duration = Duration::from_secs(5 * 60);
+/// How long a read lets another of the same record go first, to go on with the index it made.
+const TURN_WAIT: Duration = Duration::from_secs(5);
+/// Conversations the log was told of whose record could not be read.
+const MAX_UNREAD: usize = 256;
 /// The epoch of a snapshot read from a record: there is no log to follow.
 pub(super) const RECORD_EPOCH: &str = "record";
 
@@ -47,15 +54,64 @@ struct Kept {
 /// The last few records read, indexed.
 #[derive(Default)]
 pub(crate) struct Histories {
-    kept: Mutex<Vec<Kept>>,
+    kept: Arc<Mutex<Vec<Kept>>>,
+    /// Records read now, each by one at a time: the pictures of a page are all asked for at once.
+    turns: Mutex<HashMap<ChatRef, Weak<tokio::sync::Mutex<()>>>>,
+    /// Why records could not be read, as the log was told.
+    unread: Mutex<HashMap<ChatRef, ErrorCode>>,
+}
+
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Those kept, but for the ones not read for a while.
+fn current(kept: &Mutex<Vec<Kept>>) -> MutexGuard<'_, Vec<Kept>> {
+    let mut kept = lock(kept);
+    kept.retain(|kept| kept.at.elapsed() < HISTORY_KEPT_FOR);
+    kept
 }
 
 impl Histories {
     fn take(&self, chat: &ChatRef) -> Option<History> {
-        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|kept| kept.at.elapsed() < HISTORY_KEPT_FOR);
+        let mut kept = current(&self.kept);
         let at = kept.iter().position(|kept| &kept.chat == chat)?;
         Some(kept.remove(at).history)
+    }
+
+    /// What a read of the record of `chat` holds while it reads.
+    fn turn(&self, chat: &ChatRef) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns = lock(&self.turns);
+        turns.retain(|_, turn| turn.strong_count() > 0);
+        if let Some(turn) = turns.get(chat).and_then(Weak::upgrade) {
+            return turn;
+        }
+        let turn = Arc::default();
+        turns.insert(chat.clone(), Arc::downgrade(&turn));
+        turn
+    }
+
+    /// Tells the log why the record of `chat` could not be read: once, until the reason is
+    /// another or it is read, as whoever shows the conversation asks again by itself.
+    fn heard(&self, chat: &ChatRef, error: Option<&ApiError>) {
+        let mut unread = lock(&self.unread);
+        let Some(error) = error else {
+            unread.remove(chat);
+            return;
+        };
+        let is_of_record = match error.code {
+            ErrorCode::NotFound => error.param("what") == Some("conversation"),
+            ErrorCode::InvalidRequest => false,
+            _ => true,
+        };
+        if !is_of_record || unread.get(chat) == Some(&error.code) {
+            return;
+        }
+        if unread.len() >= MAX_UNREAD {
+            unread.clear();
+        }
+        unread.insert(chat.clone(), error.code);
+        tracing::warn!(instance = %chat.instance, code = %error.code, reason = %error.message, "a conversation's record could not be read");
     }
 
     fn put(&self, chat: ChatRef, history: History) {
@@ -63,7 +119,17 @@ impl Histories {
         if bytes > MAX_KEPT_HISTORY_BYTES {
             return;
         }
-        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if history.is_in_linux() {
+            // What it read is held on this computer's disk: gone in time, read again or not.
+            let held = Arc::downgrade(&self.kept);
+            tokio::spawn(async move {
+                tokio::time::sleep(HISTORY_KEPT_FOR).await;
+                if let Some(held) = held.upgrade() {
+                    drop(current(&held));
+                }
+            });
+        }
+        let mut kept = lock(&self.kept);
         kept.retain(|kept| kept.chat != chat);
         while kept.len() >= KEPT_HISTORIES
             || kept.iter().map(|kept| kept.bytes).sum::<usize>() + bytes > MAX_KEPT_HISTORY_BYTES
@@ -144,6 +210,15 @@ pub(super) async fn open(
     ))
 }
 
+/// Runs `read` on a thread that may block.
+async fn off_the_threads<T: Send + 'static>(
+    read: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(read)
+        .await
+        .map_err(|error| crate::errors::internal("reading a conversation stopped", &error))?
+}
+
 impl ChatService {
     /// Runs `read` on the indexed record of `chat`, off the async threads.
     pub(super) async fn with_history<T: Send + 'static>(
@@ -151,42 +226,82 @@ impl ChatService {
         chat: &ChatRef,
         read: impl FnOnce(&mut History) -> Result<T, ApiError> + Send + 'static,
     ) -> Result<T, ApiError> {
-        let opened = match self.history.take(chat) {
-            Some(history) => Ok(history),
-            None => Err(self.storage(chat).await?),
-        };
-        let (history, answer) = tokio::task::spawn_blocking(move || {
-            let mut history = match opened {
-                Ok(history) => history,
-                Err(storage) => History::open(storage).map_err(|error| from_history(&error))?,
-            };
-            let answer = read(&mut history);
-            Ok::<_, ApiError>((history, answer))
+        let answer = self.read_record(chat, read).await;
+        self.history.heard(chat, answer.as_ref().err());
+        answer.map_err(|error| match error.code {
+            ErrorCode::InstanceNotRunning | ErrorCode::GuestUnreachable => {
+                error.with_param("account", chat.instance)
+            }
+            _ => error,
         })
-        .await
-        .map_err(|error| crate::errors::internal("reading a conversation stopped", &error))??;
-        self.history.put(chat.clone(), history);
+    }
+
+    async fn read_record<T: Send + 'static>(
+        &self,
+        chat: &ChatRef,
+        read: impl FnOnce(&mut History) -> Result<T, ApiError> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let turn = self.history.turn(chat);
+        // One that takes long, as while the account's Linux does not answer, is not waited out.
+        let _turn = tokio::time::timeout(TURN_WAIT, turn.lock()).await;
+        let (chat, mut history) = self.record(chat).await?;
+        let (history, answer) = off_the_threads(move || {
+            let answer = read(&mut history);
+            Ok((history, answer))
+        })
+        .await?;
+        self.history.put(chat, history);
         answer
     }
 
-    async fn storage(&self, chat: &ChatRef) -> Result<Storage, ApiError> {
-        match self.surroundings.archive.locate(chat).await? {
-            Location::Here(storage) => Ok(storage),
-            Location::Linux { is_running: false } => Err(ApiError::new(
-                ErrorCode::InstanceNotRunning,
-                "the conversation's record is only in the account's Linux",
-            )
-            .with_param("account", chat.instance)),
-            Location::Linux { is_running: true } => Err(super::unsupported()),
-            Location::Nowhere => Err(unknown_chat()),
-        }
+    /// The indexed record that holds the past of `chat`, and whose it is: a fork's own, or the
+    /// one it was made from while it has none.
+    async fn record(&self, chat: &ChatRef) -> Result<(ChatRef, History), ApiError> {
+        let error = match self.record_of(chat).await {
+            Ok(history) => return Ok((chat.clone(), history)),
+            Err(error) => error,
+        };
+        let origin = self
+            .origin_of(chat)
+            .filter(|_| error.code == ErrorCode::NotFound);
+        let Some(origin) = origin else {
+            return Err(error);
+        };
+        let history = self.record_of(&origin).await?;
+        Ok((origin, history))
     }
 
-    pub(super) async fn is_recorded(&self, chat: &ChatRef) -> bool {
-        matches!(
-            self.surroundings.archive.locate(chat).await,
-            Ok(Location::Here(_))
-        )
+    async fn record_of(&self, chat: &ChatRef) -> Result<History, ApiError> {
+        let archive = &self.surroundings.archive;
+        let in_linux = archive.is_in_linux(model_id(chat.instance));
+        if let Some(history) = self.history.take(chat)
+            && in_linux.is_none_or(|in_linux| in_linux == history.is_in_linux())
+        {
+            return Ok(history);
+        }
+        let location = archive.locate(chat).await?;
+        let session = chat.session.clone();
+        off_the_threads(move || {
+            let opened = match location {
+                Location::Here(storage) => History::open(storage),
+                Location::Linux(ask) => History::open_in_linux(&session, ask),
+                Location::Nowhere => return Err(unknown_chat()),
+            };
+            opened.map_err(|error| from_history(&error))
+        })
+        .await
+    }
+
+    /// The conversation the live fork `chat` was made from.
+    pub(super) fn origin_of(&self, chat: &ChatRef) -> Option<ChatRef> {
+        let Found::Live(live) = self.find(chat) else {
+            return None;
+        };
+        let session = live.runner.status().borrow().origin.clone()?;
+        Some(ChatRef {
+            instance: chat.instance,
+            session,
+        })
     }
 
     /// `chat.itemText`: memory first, then the record. A viewer without `terminal` gets only
@@ -370,4 +485,36 @@ fn is_record_text_for(item: &str, granted: &[Capability]) -> bool {
             .iter()
             .chain(full)
             .any(|kind| item.starts_with(kind))
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_proto::chat::InstanceId;
+
+    use super::*;
+
+    fn chat(session: &str) -> ChatRef {
+        ChatRef {
+            instance: InstanceId::from(uuid::Uuid::nil()),
+            session: session.to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn reads_of_one_record_take_turns_and_leave_nothing_behind() {
+        let histories = Histories::default();
+        let first = histories.turn(&chat("a"));
+        let reading = first.lock().await;
+        assert!(histories.turn(&chat("a")).try_lock().is_err());
+        assert!(histories.turn(&chat("b")).try_lock().is_ok());
+        drop(reading);
+        assert!(histories.turn(&chat("a")).try_lock().is_ok());
+        drop(first);
+        drop(histories.turn(&chat("c")));
+        assert_eq!(
+            lock(&histories.turns).len(),
+            1,
+            "those not read any more go"
+        );
+    }
 }

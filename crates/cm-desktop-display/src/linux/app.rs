@@ -233,6 +233,13 @@ pub(crate) fn session_env(dir: &Path, socket: &Path) -> Vec<(OsString, OsString)
     env
 }
 
+/// Where the app finds its speaker (`linux::sound`).
+pub(crate) fn sound_env(socket: &Path) -> (OsString, OsString) {
+    let mut server = OsString::from("unix:");
+    server.push(socket);
+    ("PULSE_SERVER".into(), server)
+}
+
 /// Claude Desktop draws the window buttons GTK's decoration layout names. Under Wayland GTK
 /// takes it from GSettings (a `settings.ini` loses to the schema default `appmenu:close`), so
 /// the account's own setting is set to what this computer needs.

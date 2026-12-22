@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import type { QueuedPrompt } from '../chatModel';
+import type { ChatItem, QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { patchChat, showChat } from '../chatTestKit';
 import type { PendingImage } from '../composerFiles';
@@ -31,6 +31,21 @@ const entry = (id: string, text: string, change: Partial<QueuedPrompt> = {}): Qu
   text,
   images: [],
   state: 'waiting',
+  ...change,
+});
+
+type Card = Extract<ChatItem, { kind: 'request' }>;
+
+const card = (request: Card['request'], change: Partial<Card> = {}): Card => ({
+  kind: 'request',
+  id: 'card',
+  request,
+  tool: 'Bash',
+  input: {},
+  canRemember: false,
+  state: 'pending',
+  summary: '',
+  suggestions: [],
   ...change,
 });
 
@@ -92,6 +107,21 @@ describe('WaitingList', () => {
     ).toHaveAttribute('title', long);
     expect(within(rows[1] as HTMLElement).getByText('2 張相片')).toBeInTheDocument();
   });
+
+  it.each(['permission', 'question', 'plan', 'session'] as const)(
+    'says a waiting %s card is to be answered first, until it is',
+    async (request) => {
+      act(() => patchChat(TAB, { items: [card(request)] }));
+      const { region } = await list([entry('a', 'first'), entry('b', 'second')]);
+      const asking = '2 則等待中 · 回答上面的問題後送出';
+      expect(within(region).getByText(asking)).toBeInTheDocument();
+      // Answered here, or settled: the turn goes on, and its end sends the list.
+      act(() => patchChat(TAB, { items: [card(request, { isAnswering: true })] }));
+      expect(within(region).queryByText(asking)).toBeNull();
+      act(() => patchChat(TAB, { items: [card(request, { state: 'allowed' })] }));
+      expect(within(region).getByText('2 則等待中 · 這一輪結束後送出')).toBeInTheDocument();
+    },
+  );
 
   it('counts a message’s files instead of showing their paths', async () => {
     const path = `/home/leah/.cache/cm/attachments/${'a'.repeat(32)}/report.pdf`;

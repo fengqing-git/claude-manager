@@ -31,6 +31,7 @@ pub(super) async fn initialize(hypervisor: &dyn Hypervisor, plan: &Plan) -> Resu
             operation: "starting the private disk initializer",
             timeout: START_LIMIT,
         })?;
+        vm.shares.admit_guest();
         let layout = vm.shares.guest_mounts();
         let root = layout.root.clone();
         cm_guest::mounts::apply(

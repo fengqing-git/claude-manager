@@ -62,10 +62,14 @@ fn folder(home: &Path) -> std::path::PathBuf {
     home.join(".local/state/claude-manager")
 }
 
-fn recorded(home: &Path) -> Option<serde_json::Value> {
-    let text = std::fs::read_to_string(folder(home).join("desktop-account.json")).ok()?;
+fn read(home: &Path, name: &str) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(folder(home).join(name)).ok()?;
     assert!(!text.contains(TOKEN));
     Some(serde_json::from_str(&text).unwrap())
+}
+
+fn recorded(home: &Path) -> Option<serde_json::Value> {
+    read(home, "desktop-account.json")
 }
 
 #[test]
@@ -108,7 +112,36 @@ fn the_hook_records_nothing_outside_claude_desktop_or_without_an_address() {
     ] {
         hook(home.path(), &environment);
         assert_eq!(recorded(home.path()), None, "{environment:.80}");
+        let is_api = environment.contains("claude-desktop-3p");
+        let api = read(home.path(), "desktop-api.json");
+        assert_eq!(api.is_some(), is_api, "{environment:.80}");
+        let _ = std::fs::remove_file(folder(home.path()).join("desktop-api.json"));
     }
+}
+
+#[test]
+fn a_claude_desktop_that_works_with_an_api_leaves_only_that_it_does() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    hook(home.path(), &desktop_with(SEAT));
+    let api = serde_json::json!({
+        "CLAUDE_CODE_ENTRYPOINT": "claude-desktop-3p",
+        "CLAUDE_CODE_USER_EMAIL": "other@example.com",
+        "ANTHROPIC_API_KEY": TOKEN,
+        "ANTHROPIC_BASE_URL": "https://gateway.example.com",
+    });
+    hook(home.path(), &api.to_string());
+    let name = "desktop-api.json";
+    let record = read(home.path(), name).unwrap();
+    assert_eq!(record["v"], 1);
+    assert!(record["at"].as_i64().unwrap() > 1_700_000_000_000);
+    assert_eq!(record.as_object().unwrap().len(), 2, "nothing else");
+    let path = folder(home.path()).join(name);
+    let mode = std::fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(recorded(home.path()).unwrap()["email"], SEAT, "stays");
+    let names = std::fs::read_dir(folder(home.path())).unwrap();
+    assert_eq!(names.count(), 2, "nothing half written stays");
 }
 
 #[test]
@@ -216,14 +249,15 @@ fn the_watcher_says_when_either_account_may_have_changed() {
     let printed = python(
         WATCH,
         folder.path(),
-        "record, claude = os.path.join(folder, 'record'), os.path.join(folder, '.claude.json')\n\
-         watch = module.Watch(record, claude)\n\
+        "record, api, claude = (os.path.join(folder, n) for n in ('one', 'api', '.claude.json'))\n\
+         watch = module.Watch([record, api], claude)\n\
          found = [watch.look(), watch.look()]\n\
          def write(path, text):\n\
          \x20   open(path + '.tmp', 'w').write(text); os.rename(path + '.tmp', path)\n\
          named = lambda email, n: json.dumps({'n': n, 'oauthAccount': {'emailAddress': email}})\n\
          write(record, 'a'); found.append(watch.look())\n\
          write(record, 'b'); found.append(watch.look())\n\
+         write(api, 'a'); found.append(watch.look())\n\
          write(claude, named('a@example.com', 1)); found.append(watch.look())\n\
          write(claude, named('a@example.com', 2)); found.append(watch.look())\n\
          write(claude, '{\"oauthAcc'); found.append(watch.look())\n\
@@ -238,7 +272,7 @@ fn the_watcher_says_when_either_account_may_have_changed() {
         found,
         [
             true, false, // the first look, and nothing since
-            true, true, // the record
+            true, true, true, // either record
             true, false, false, true, // who `.claude.json` names, not what else it holds
             true, true, false
         ]

@@ -1,10 +1,11 @@
-import type { DeskNotice, DeskNoticeEnd, DeskNotices } from '@/ipc/types';
+import type { DeskNotice, DeskNoticeEnd, DeskNoticeLeft, DeskNotices } from '@/ipc/types';
 import type { NoticeLook, ShellMessage } from '../shell/shell';
 import { type Asks, asksOf, cardOf } from './asks';
 import {
   answersOf,
   blankEntry,
   type Entry,
+  fitted,
   isGiven,
   isSetback,
   OPEN,
@@ -30,6 +31,8 @@ export interface Card {
    * it, or to say what became of the answer given here.
    */
   why: DeskNoticeEnd | null;
+  /** With `why` `answered`: the sub-session it was about did not start, for this. */
+  refusal?: DeskNoticeLeft['refusal'];
 }
 
 export interface DeskState {
@@ -118,7 +121,15 @@ export function isOver({ entry, why }: Card): boolean {
 /** Something of the person's is under way on it: nothing moves it, and it stays open. */
 export function isBusy(card: Card): boolean {
   const { phase, pages } = card.entry;
+  // What only has to start by now needs nobody to look on, however long that takes.
+  if (phase.kind === 'starting') return false;
   return !isOver(card) && (phase.kind !== 'open' || pages.some(isGiven));
+}
+
+/** The person has yet to do something about it. */
+export function isWaiting(card: Card): boolean {
+  const { entry, notice } = card;
+  return notice.group === 'needsYou' && !isOver(card) && entry.phase.kind !== 'starting';
 }
 
 /** The person is at the cards: their order and the open one hold still, and news goes on top. */
@@ -150,21 +161,45 @@ function arranged(state: DeskState): DeskState {
   return { ...state, cards, isListing, openId: standing[0]?.id ?? null, isChosen: false };
 }
 
+const phased = (entry: Entry, phase: Phase): Entry => ({ ...entry, phase });
+
+type Left = Pick<DeskNoticeLeft, 'why' | 'refusal'>;
+
+/** What became of the start agreed to on a card, now that the notice is off the list. */
+function begun(card: Card, { why, refusal }: Left): Card | null {
+  const { entry } = card;
+  if (why === 'answered' && refusal === undefined) {
+    return { ...card, why: null, entry: phased(entry, { kind: 'sent', outcome: 'started' }) };
+  }
+  // The person is at it in the app, or did not want to wait for it here.
+  if (why === 'seen' || why === 'putAway') return null;
+  const reply: Reply = { kind: 'startSession' };
+  const failed: Phase = { kind: 'failed', problem: 'start', reply, key: null, refusal };
+  return { ...card, why, entry: phased(entry, failed) };
+}
+
+/** The answer got there after all, though the line broke before that was heard. */
+function arrived(card: Card, refusal: Left['refusal']): Card | null {
+  return refusal === undefined ? null : begun(card, { why: 'answered', refusal });
+}
+
 /** What becomes of a card the daemon's list no longer has. */
-function takenBack(card: Card, why: DeskNoticeEnd | undefined): Card | null {
+function takenBack(card: Card, left: Left | undefined): Card | null {
   const { phase } = card.entry;
+  const why = left?.why;
   switch (phase.kind) {
     // Its own answer may be what took it back: that one's end says so.
     case 'sending':
-      return { ...card, why: why ?? 'over' };
+      return { ...card, why: why ?? 'over', refusal: left?.refusal };
+    case 'starting':
+      return begun(card, left ?? { why: 'over' });
     case 'sent':
     case 'told':
       return card;
     case 'failed':
       // What came of the answer given here stays until the person has read it.
       if (isSetback(phase.problem)) return { ...card, why: card.why ?? why ?? 'over' };
-      // It got there after all, though the line broke before the answer was heard.
-      if (phase.problem === 'offline' && why === 'answered') return null;
+      if (phase.problem === 'offline' && why === 'answered') return arrived(card, left?.refusal);
       break;
   }
   // With something picked or typed it stays to say so, or it would seem to have gone out.
@@ -172,11 +207,15 @@ function takenBack(card: Card, why: DeskNoticeEnd | undefined): Card | null {
   return { ...card, why: why ?? 'over', entry: { ...card.entry, phase: OPEN } };
 }
 
-/** The card with its notice as it is now. */
-function renewed(card: Card, notice: DeskNotice): Card {
-  // Asked anew after an answer that came to nothing: that one is over with.
-  const isAnew = card.entry.phase.kind === 'failed' && isOver(card);
-  return { ...card, notice, entry: isAnew ? blankEntry(notice) : card.entry, why: null };
+/** The card with its notice as it is now; `isSameRun`: from the daemon that had it before. */
+function renewed(card: Card, notice: DeskNotice, isSameRun: boolean): Card {
+  const { phase } = card.entry;
+  // Asked anew after an answer that came to nothing, or one that went with the daemon that was
+  // about to act on it: that one is over with.
+  const isAnew =
+    (phase.kind === 'failed' && isOver(card)) || (phase.kind === 'starting' && !isSameRun);
+  const entry = isAnew ? blankEntry(notice) : fitted(card.entry, notice);
+  return { ...card, notice, entry, why: null, refusal: undefined };
 }
 
 function takeList(state: DeskState, list: DeskNotices): DeskState {
@@ -185,13 +224,14 @@ function takeList(state: DeskState, list: DeskNotices): DeskState {
   const held = state.cards.map(({ notice }) => notice.id);
   const asks = asksOf(list, state.asks, held);
   const incoming = new Map(list.notices.map((notice) => [cardOf(asks, notice), notice]));
-  const ends = new Map(list.left?.map((left) => [left.id, left.why]));
+  const ends = new Map(list.left?.map((left) => [left.id, left]));
+  const isSameRun = list.epoch === state.list.epoch;
   const away = state.away.filter((id) => incoming.has(id));
   const cards: Card[] = [];
   for (const card of state.cards) {
     const notice = away.includes(card.id) ? undefined : incoming.get(card.id);
     if (notice) {
-      cards.push(renewed(card, notice));
+      cards.push(renewed(card, notice, isSameRun));
       continue;
     }
     const kept = incoming.has(card.id) ? card : takenBack(card, ends.get(card.notice.id));
@@ -297,8 +337,6 @@ function picked(card: Card, label: string): Entry {
   );
 }
 
-const phased = (entry: Entry, phase: Phase): Entry => ({ ...entry, phase });
-
 /** What an action makes of the one card it names; null once that card goes. */
 function onCard(card: Card, action: DeskAction): Card | null {
   const { entry } = card;
@@ -330,15 +368,22 @@ function onCard(card: Card, action: DeskAction): Card | null {
     }
     case 'sending':
       return next(phased(entry, { kind: 'sending', reply: action.reply }));
-    case 'settled':
-      return { ...next(phased(entry, { kind: 'sent', outcome: action.outcome })), why: null };
+    case 'settled': {
+      const { outcome } = action;
+      if (outcome !== 'starting') {
+        return { ...next(phased(entry, { kind: 'sent', outcome })), why: null };
+      }
+      const { why, refusal } = card;
+      const starting = { ...next(phased(entry, { kind: 'starting' })), why: null };
+      // The list may have been the quicker one.
+      return why === null ? starting : begun(starting, { why, refusal });
+    }
     case 'refused': {
       if (phase.kind !== 'sending') return card;
       const { problem, key } = action;
       if (card.why !== null && !isSetback(problem)) {
-        // The line broke, and the daemon took it for answered: the answer had got there.
         const hasArrived = problem === 'offline' && card.why === 'answered';
-        return hasArrived ? null : next(phased(entry, OPEN));
+        return hasArrived ? arrived(card, card.refusal) : next(phased(entry, OPEN));
       }
       return next(phased(entry, { kind: 'failed', problem, reply: phase.reply, key }));
     }
@@ -386,7 +431,9 @@ function changed(state: DeskState, action: DeskAction): DeskState {
       const cards = state.cards.flatMap((card) =>
         card.id === action.id ? (onCard(card, action) ?? []) : card,
       );
-      const isDone = action.type === 'settled' || action.type === 'beaten';
+      // One that only starts by now stays with the list, which says how that goes.
+      const isDone =
+        action.type === 'beaten' || (action.type === 'settled' && action.outcome !== 'starting');
       return { ...state, cards, away: isDone ? awayWith(state, [action.id]) : state.away };
     }
   }

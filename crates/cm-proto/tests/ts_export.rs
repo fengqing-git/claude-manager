@@ -45,6 +45,10 @@ use cm_proto::{
 use cm_proto::{
     BrowserState, BrowserStatus, BrowserUnavailableReason, OpenBrowser, OpenBrowserFile,
 };
+use cm_proto::{
+    CheckDiskFolder, DiskFolderCheck, DiskLocations, MoveDisk, RelocateDisks,
+    SetDefaultDiskLocation,
+};
 use cm_proto::{ClaudeInstructions, SetClaudeInstructions};
 use cm_proto::{ConnectSsh, SshAccess, SshAccessTest, SshConnected};
 use cm_proto::{
@@ -219,6 +223,12 @@ fn exports_typescript_bindings() {
     export::<SetFolderReadOnly>(&config, write);
     export::<ResetParams>(&config, write);
     export::<DiskUsage>(&config, write);
+    export::<DiskLocations>(&config, write);
+    export::<CheckDiskFolder>(&config, write);
+    export::<DiskFolderCheck>(&config, write);
+    export::<SetDefaultDiskLocation>(&config, write);
+    export::<RelocateDisks>(&config, write);
+    export::<MoveDisk>(&config, write);
     export::<UsageQuery>(&config, write);
     export::<InstanceUsage>(&config, write);
     export::<InstanceQuota>(&config, write);

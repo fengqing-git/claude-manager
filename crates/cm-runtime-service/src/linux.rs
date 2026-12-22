@@ -28,6 +28,11 @@ pub struct Linux {
     pub disk_identity: Option<cm_model::DiskIdentity>,
     #[serde(default)]
     pub cpu_brand: Option<String>,
+    /// The folder outside the data folder that holds the account's files, in a folder named after
+    /// the account. Left out for the data folder, whose request stays as it always was. The
+    /// daemon is not trusted with paths either: `linux_location_policy` judges it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<String>,
 }
 impl Linux {
     pub(crate) fn chassis_table(&self) -> std::io::Result<Option<Vec<u8>>> {
@@ -60,6 +65,9 @@ impl Linux {
                 .as_ref()
                 .is_ok_and(|bytes| bytes.len() == 6 && bytes[0] & 1 == 0)
             || !valid_smbios(&self.smbios)
+            || self.storage.as_deref().is_some_and(|folder| {
+                folder.is_empty() || folder.len() > 1024 || folder.chars().any(char::is_control)
+            })
             || self
                 .disk_serial
                 .as_deref()
@@ -219,6 +227,7 @@ mod tests {
             presentation: None,
             disk_identity: None,
             cpu_brand: None,
+            storage: None,
         };
         assert!(request.validate().is_ok());
         request.mac = "ff:ff:ff:ff:ff:ff".into();

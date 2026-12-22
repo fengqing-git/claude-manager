@@ -39,8 +39,8 @@ pub(crate) fn follow(daemon: &Arc<Daemon>, every: Duration) {
     });
 }
 
-/// Whether some account should now see a folder it was not given. Notes each folder that
-/// stops or starts being usable.
+/// Whether some account should now see a folder it was not given, or was not told of every folder
+/// that holds accounts' disks. Notes each folder that stops or starts being usable.
 async fn look(daemon: &Daemon) -> bool {
     let loaded = daemon
         .store
@@ -69,6 +69,8 @@ async fn look(daemon: &Daemon) -> bool {
         .filter(|(_, why)| why.is_none())
         .map(|(record, _)| record)
         .collect();
+    let disk_roots = daemon.disk_locations.roots();
+    let mut are_disks_new = false;
     let mut wanted = BTreeSet::new();
     for instance in &instances {
         let Some(handle) = daemon.instances.get(instance.id) else {
@@ -78,12 +80,16 @@ async fn look(daemon: &Daemon) -> bool {
             continue;
         };
         let now = target(instance, &usable, false);
-        wanted.extend(left_out(sharing.wanted().as_ref(), &now));
+        let asked = sharing.wanted();
+        are_disks_new |= asked
+            .as_ref()
+            .is_some_and(|asked| asked.disk_roots != disk_roots);
+        wanted.extend(left_out(asked.as_ref(), &now));
     }
     for path in &wanted {
         tracing::info!(folder = %path.display(), "a shared folder can be used now; giving it to the accounts that see it");
     }
-    !wanted.is_empty()
+    are_disks_new || !wanted.is_empty()
 }
 
 /// The folders an account sees now that it was not asked to have.
@@ -145,6 +151,7 @@ mod tests {
         SharingTarget {
             folders,
             sharing: SessionSharing::Off,
+            disk_roots: Vec::new(),
         }
     }
 

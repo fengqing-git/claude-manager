@@ -1,7 +1,9 @@
 import { SAMPLE_PEER, sampleGrantPlugin } from '@/ipc/mock/grantSamples';
+import type { DesktopApp } from '@/ipc/types';
 import type { DesktopHost } from '../host';
 import type { Attached, InputMessage, PageLanguage, Platform, WindowCommand } from '../protocol';
 import { FakePickerHost } from './fakePicker';
+import { FakeSoundHost } from './fakeSound';
 import { cropPixels, encodeFrame, type RectPixels } from './frameEncoder';
 import { bufferSide, fill, paintPopup, paintWindow, screenScale } from './syntheticScreen';
 
@@ -38,6 +40,7 @@ export class HarnessHost implements DesktopHost {
   private pickerRequest = 0;
   private topInset: number;
   readonly picker: FakePickerHost;
+  readonly sound: FakeSoundHost;
 
   constructor(
     private readonly platform: Platform,
@@ -50,11 +53,18 @@ export class HarnessHost implements DesktopHost {
       isCaretLate: boolean;
       language?: PageLanguage;
       isFullscreen?: boolean;
+      app?: DesktopApp;
     },
   ) {
     this.topInset = options.topInset;
     this.picker = new FakePickerHost(platform, {
       closed: (request) => this.send({ type: 'picker_closed', request }),
+      note: (what) => this.note(what),
+    });
+    this.sound = new FakeSoundHost({
+      platform,
+      language: options.language ?? 'zh-TW',
+      say: (message) => this.send(message),
       note: (what) => this.note(what),
     });
   }
@@ -125,7 +135,7 @@ export class HarnessHost implements DesktopHost {
     return Promise.resolve({
       platform: this.platform,
       window: TOPLEVEL,
-      app: 'claude',
+      app: this.options.app ?? 'claude',
       topInset: this.topInset,
     });
   }

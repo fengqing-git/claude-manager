@@ -38,6 +38,8 @@
     },
     "project": {
       "count": "{count, plural, one {# conversation} other {# conversations}}",
+      "current": "Current folder",
+      "currentHint": "New conversations start here",
       "linuxOnly": "Only in the sandbox: {path}",
       "linuxOnlyShort": "Only in the sandbox",
       "new": "New conversation here",
@@ -104,6 +106,84 @@
         "body": "A plugin opened “{title}”, so closing its tab doesn’t end it. Click it in the conversation list to open it again.",
         "bodyUntitled": "A plugin opened it, so closing its tab doesn’t end it. Click it in the conversation list to open it again.",
         "end": "End conversation"
+      }
+    },
+    "bulk": {
+      "open": "Open all conversations",
+      "openCount": "Open all conversations, {count} in all",
+      "close": "Close all conversations",
+      "closeCount": "Close all conversations, {count} in all",
+      "stop": "Stop opening conversations",
+      "stopCount": "Stop opening conversations, {done} of {total} open",
+      "why": {
+        "allOpen": "All of them are open",
+        "cannotOpen": "None of them can be opened",
+        "noneOpen": "None of them is open",
+        "opening": "Once those in “{name}” are open"
+      },
+      "progress": {
+        "checking": "Checking whether conversations in “{name}” are open elsewhere…",
+        "opening": "Opening the conversations in “{name}”",
+        "stop": "Stop"
+      },
+      "ask": {
+        "title": "Open {count, plural, one {# conversation} other {# conversations}}?",
+        "titleElsewhere": "{count, plural, one {# conversation is} other {# conversations are}} open elsewhere",
+        "each": "Each one runs a Claude Code of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "start": "{name}’s sandbox isn’t running. It starts first, which can take a moment.",
+        "takeOver": "Also take over {count, plural, one {# that is} other {# that are}} open elsewhere",
+        "interleaved": "Writing in one from two places mixes the two together.",
+        "confirm": "Open {count, plural, other {#}}",
+        "confirmStart": "Start and open {count, plural, other {#}}"
+      },
+      "more": "{count, plural, other {# more}}",
+      "quoted": "“{title}”",
+      "end": {
+        "opened": "Opened {count, plural, one {# conversation} other {# conversations}}",
+        "allOpen": "The conversations in “{name}” are all open",
+        "failed": "{count, plural, one {# conversation} other {# conversations}} couldn’t open",
+        "names": "Couldn’t open: {names}.",
+        "show": "Show",
+        "stopped": "Stopped",
+        "memory": {
+          "computer": "This computer is short of memory, so opening stopped here",
+          "account": "{name} is short of memory, so opening stopped here"
+        },
+        "raise": "Its account’s settings can raise it.",
+        "accountDown": "{name}’s sandbox stopped",
+        "tally": "{opened, plural, =0 {None of the {left} opened.} other {# opened, {left} not opened.}}",
+        "rest": "The other {count, plural, one {one is} other {# are}} open."
+      },
+      "closing": {
+        "title": "Close {count, plural, one {# conversation} other {# conversations}}?",
+        "titleOthers": "Close {count, plural, one {# other tab} other {# other tabs}}?",
+        "busy": "{count, plural, one {# of them isn’t} other {# of them aren’t}} finished:",
+        "busyOthers": "{count, plural, one {# of them isn’t} other {# of them aren’t}} finished:",
+        "kind": {
+          "working": "Replying",
+          "waiting": "Waiting for your answer",
+          "tasks": "{count, plural, one {# background task} other {# background tasks}} running",
+          "queued": "{count, plural, one {# message} other {# messages}} waiting",
+          "draft": "Unsent draft",
+          "shell": "May be running a program"
+        },
+        "cutOff": "Closing them cuts replies off where they are and stops background tasks.",
+        "shellCut": "Programs running in a shell stop.",
+        "lost": {
+          "draft": "A new conversation with nothing said in it doesn’t stay in the list, and its draft isn’t kept.",
+          "queued": "Waiting messages aren’t sent or kept."
+        },
+        "stays": {
+          "all": "Closed conversations stay in the list. Open them again whenever you like.",
+          "some": "Those you’ve said something in stay in the list. Open them again whenever you like."
+        },
+        "idleOnly": "Close idle ones only ({count})",
+        "all": "Close all ({count})",
+        "closed": "Closed {count, plural, one {# conversation} other {# conversations}}",
+        "closedStays": {
+          "all": "They stay in the list. Open them again whenever you like.",
+          "some": "Those you’ve said something in stay in the list. Open them again whenever you like."
+        }
       }
     }
   }

@@ -9,7 +9,7 @@
 //! text, never as markup or links. Who a card is about is in `source`, which only the daemon
 //! fills: nothing written in a card says it.
 
-use cm_chat_proto::{ChatRef, PermissionModeId};
+use cm_chat_proto::{ChatRef, PermissionModeId, SubSessionRefusal};
 use cm_model::{Color, InstanceId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,10 @@ pub struct DeskNotices {
 pub struct DeskNoticeLeft {
     pub id: String,
     pub why: DeskNoticeEnd,
+    /// `answered`, of a `subSession`: why it did not start, though the person may have said yes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub refusal: Option<SubSessionRefusal>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -273,13 +277,18 @@ pub enum DeskNoticeBody {
         /// The mode 批准 goes on in: of those the plan offers, the one that asks the most.
         then: PermissionModeId,
     },
-    /// `needsYou`: Claude wants to start a conversation of its own.
+    /// `needsYou`: Claude wants to start a conversation of its own. A yes is only the start of
+    /// it: that it started, or why not (`DeskNoticeLeft::refusal`), is told as the notice leaves.
     SubSession {
         title: String,
         text: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_cut: bool,
+        /// It starts in a new git worktree.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_worktree: bool,
     },
     /// `needsYou`: Claude Code waits in its terminal for what only the person answers there.
     Terminal {
@@ -304,7 +313,9 @@ pub enum DeskNoticeBody {
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_cut: bool,
     },
-    /// `needsYou`: something of 協作 that is decided on its own page.
+    /// `needsYou`: something of 協作 that is decided on its own page. `what` `hand_in` is a task
+    /// the project's merge queue has: with `text` the queue merged it and that is why it cannot
+    /// be taken in here, without it only a person can say how it went.
     Waits {
         what: CrewInboxKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]

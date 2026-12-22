@@ -99,6 +99,21 @@ fn has_no_record_to_page_for_a_new_conversation_that_kept_everything() {
     );
 }
 
+/// A restart may have lost word of what was said under the id a conversation starts with.
+#[test]
+fn has_a_past_once_the_bridge_says_its_id_was_written_under() {
+    let mut config = support::config();
+    config.is_resumed = false;
+    let mut harness = Harness::with(config);
+    let mut ready = support::ready();
+    ready["claimed"] = json!(true);
+    harness.lines(vec![ready, support::hello()]);
+    assert_eq!(
+        harness.conversation.history_boundary(),
+        HistoryBoundary::Latest
+    );
+}
+
 #[test]
 fn pages_memory_only_from_the_oldest_message_the_record_names_once_older_ones_went() {
     let mut harness = Harness::started();

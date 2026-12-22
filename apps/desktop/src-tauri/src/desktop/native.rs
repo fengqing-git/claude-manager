@@ -23,6 +23,7 @@ use cm_desktop_wire::{
 use cm_model::DesktopApp;
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::window::Color;
 use tauri::{
     AppHandle, DragDropEvent, LogicalSize, Monitor, Runtime, Theme, UserAttentionType, WebviewUrl,
@@ -148,6 +149,8 @@ pub(super) fn create(
             .resizable(true)
             .theme(None)
             .background_color(background(kind, theme))
+            // Its sound goes on, and begins, while other windows cover it for long.
+            .background_throttling(BackgroundThrottlingPolicy::Disabled)
             // A press on an inactive window reaches Linux, so its top bar drags in one go.
             .accept_first_mouse(true);
         if let Some(monitor) = &monitor {
@@ -695,7 +698,7 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&hello).unwrap(),
             format!(
-                r#"{{"type":"hello","version":{VERSION},"scale":2,"output_width":1440,"output_height":900,"dark":false,"frames_in_flight":2,"work_area":{{"width":1440,"height":794}}}}"#
+                r#"{{"type":"hello","version":{VERSION},"scale":2,"output_width":1440,"output_height":900,"dark":false,"frames_in_flight":2,"work_area":{{"width":1440,"height":794}},"sound":true}}"#
             )
         );
     }

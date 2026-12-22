@@ -393,7 +393,7 @@ App 怎麼顯示：畫面右下角通知小窗的一張卡片（`apps/desktop/sr
 | 還有誰進得來 | `remote.*` | `remote.status`、`remote.activity` |
 | 這台電腦前的人收到哪些通知（通知小窗） | `deskNotice.*`；`prefs.update` 帶著 `notices` 時，整個請求都不做 | 不帶 `notices` 的 `prefs.update` |
 | 整台電腦 | `system.shutdown`、`system.reset`、`instance.stopAll`、`instance.delete` | |
-| 這台電腦上的路徑 | `browser.openFile`、`folder.add`、`crew.giveFolder` | |
+| 這台電腦上的路徑 | `browser.openFile`、`folder.add`、`crew.giveFolder`、`diskLocation.check`、`diskLocation.relocate`、`diskLocation.setDefault`；`instance.moveDisk` 的 `to` 是資料夾時 | 搬到已有位置的 `instance.moveDisk` |
 | 結束之後還留著的入口或痕跡 | `ssh.enable`、`sshServer.installKey`、`sshServer.scanConfig`、`sshServer.import`、`shortcuts.install`、`shortcuts.uninstall`、`port.add`、`port.update` | |
 | 能把這裡存的金鑰或密碼送到對方指定的地方 | `voice.setKey`、`voice.models`、`proxy.update`、`sshServer.update`、`sshServer.test` | |
 | 同上，但只有一部分參數會 | `prefs.update` 帶著 `voice`（語音服務的位址、經過哪個代理，與其他語音設定）時，整個請求都不做 | 不帶 `voice` 的 `prefs.update` |
@@ -487,14 +487,14 @@ daemon 為每個插件留最新的 1000 行（`plugins/log.rs`）。插件寫太
 | 設定 | 處理 |
 |---|---|
 | `.cargo/`（`config.toml` 等） | 忽略（`cargo_config_ignored`）：編譯用 cm-plugin 自己的 Cargo 設定 |
-| `rust-toolchain.toml`、`rust-toolchain` | 忽略（`rust_toolchain_ignored`）：一律用固定的 Rust |
 | `.npmrc`、`.yarnrc`、`.yarnrc.yml` | 忽略（`npmrc_ignored`）：npm 只從 registry.npmjs.org 取 |
 | `package.json` 安裝時會跑的 `scripts`（`preinstall`、`install`、`postinstall`、`prepare` 等） | 忽略（`install_scripts_ignored`）：從不執行，編譯不能靠它們 |
 | 相依套件的安裝腳本 | 忽略（`dependency_scripts_ignored`） |
+| `rust-toolchain.toml`、`rust-toolchain`（在哪一層都算） | 拒絕（`rust_toolchain_file`）：一律用固定的 Rust，商店也會退回（見〈工具鏈〉） |
 | `npm-shrinkwrap.json` | 拒絕（`shrinkwrap`）：只用 `package-lock.json` |
 | git 相依、其他來源、資料夾外的路徑 | 拒絕（`git_dependency`、`other_source`、`path_outside`） |
 
-「忽略」是 `ignored`，不擋編譯；「拒絕」是 `error`，要先改。
+「忽略」是 `ignored`，不擋編譯；「拒絕」是 `error`，要先改，沒改以前其他命令也都停在檢查這一步。
 
 ### 原始碼裡有什麼
 
@@ -591,6 +591,11 @@ Rust 的 `HashMap`、`HashSet` 預設要亂數，會匯入 `wasi:random`（`wasi
 ### 工具鏈
 
 版本固定在 `crates/cm-plugin-cli/src/toolchain.rs` 一個地方，和 `sdk/` 的一致：Rust 1.100.1 與目標 `wasm32-wasip3`；Node.js 20 以後、npm 7 以後；TypeScript 7.0.2、jco 1.43.0、componentize-qjs 0.5.0（由插件的 `package-lock.json` 安裝）。cm-plugin 不自動下載安裝任何東西，缺了會說怎麼裝，例如 `rustup toolchain install 1.100.1 --target wasm32-wasip3`。
+
+插件的資料夾裡不能放 `rust-toolchain.toml`（或舊名 `rust-toolchain`）。cm-plugin 用 `RUSTUP_TOOLCHAIN` 指定版本，又在檔案系統的根目錄執行 cargo，從來不看這個檔案；但它不是隱藏檔，會跟著原始碼送出去，商店看到就退回，所以 `check` 先擋下。想讓編輯器和直接執行的 `cargo` 也用同一個版本，有兩種做法，都不會被打包：
+
+- 在插件的資料夾裡執行 `rustup override set 1.100.1`：記在 rustup 自己的設定裡，只管這台電腦。
+- 把 `rust-toolchain.toml` 放在插件資料夾的上一層（例如倉庫的根目錄）：跟著倉庫走，同事也用得到。`sdk/rust-toolchain.toml` 就是這樣管到 `sdk/examples` 的範例。
 
 ## 在自己電腦上開發
 

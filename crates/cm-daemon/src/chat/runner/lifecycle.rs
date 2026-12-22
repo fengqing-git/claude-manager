@@ -2,6 +2,8 @@
 //! writes its program and `init` once it runs (`BridgeOpened`), starts `claude` when the engine
 //! asks, and tells the engine when either ends or the account stops. The tap says how they fare.
 
+use std::time::Duration;
+
 use cm_chat::conversation::{Fact, Input, WaitingMessage};
 use cm_proto::chat::{PermissionModeId, Timestamp};
 use cm_proto::{ChatHostRole, ExitStatus};
@@ -11,12 +13,16 @@ use super::config::{LaunchChoice, LaunchStart};
 use super::{RoleLink, RoleSpec, Runner, std_now};
 use crate::chat::launch::{self, random_hex};
 use crate::chat::recovery::Breakage;
+use crate::chat::worktree::WorktreeFollow;
+use crate::chat::worktree_paths::is_worktree;
 use crate::chat_host::{DEFAULT_SIZE, TapRole, clamp_size};
 use crate::engines::{EngineUse, SessionEngine};
 
 /// What is kept of a terminal whose `claude` would not start.
 const LAST_WORDS_ROWS: usize = 40;
 const MAX_LAST_WORDS: usize = 2048;
+/// How long a folder may take to say whether a worktree is still there.
+const WORKTREE_LOOK: Duration = Duration::from_secs(2);
 
 impl Runner {
     pub(super) async fn open_bridge(&mut self) {
@@ -230,6 +236,7 @@ impl Runner {
             self.refuse_old_cli(ready.cli.as_deref());
             return;
         }
+        self.look_for_made_worktree().await;
         let args = launch::claude_args(
             &ready,
             &self.config.start,
@@ -242,6 +249,21 @@ impl Runner {
         }
         self.ready = Some(ready);
         self.open_terminal(args).await;
+    }
+
+    /// The worktree an earlier `claude` of this conversation made is asked for by its name only
+    /// while it is there for certain: else the CLI may write over the branch left of a removed one.
+    async fn look_for_made_worktree(&mut self) {
+        let Some(path) = self.config.made_worktree.clone() else {
+            return;
+        };
+        let look = tokio::task::spawn_blocking(move || is_worktree(&path));
+        if let Ok(Ok(true)) = tokio::time::timeout(WORKTREE_LOOK, look).await {
+            return;
+        }
+        tracing::info!(host = %self.host.id, "the worktree a conversation started in is not found; it starts in another");
+        self.config.forget_made_worktree();
+        self.worktree = WorktreeFollow::new(&self.host.cwd, self.config.launch.worktree.clone());
     }
 
     /// A plugin's conversation on a Claude Code its limits were never tried on: it ends without

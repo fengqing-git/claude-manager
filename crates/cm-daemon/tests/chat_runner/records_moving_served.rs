@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use cm_daemon::testing::{ProbeLaunch, Records, records_in_linux};
 use cm_proto::{
-    ChatHost, ChatHostEndedBy, ChatHostRoleState, ChatHostState, ChatHostTarget, StopInstance,
-    method,
+    ChatHost, ChatHostEndedBy, ChatHostRoleState, ChatHostState, ChatHostTarget, ChatHostWait,
+    ErrorCode, StopInstance, method,
 };
 use serde_json::json;
 
@@ -17,10 +17,31 @@ use crate::support::{NEXT, Run, SESSION, file_until};
 
 /// More than a start takes that waits for nothing.
 const A_WHILE: Duration = Duration::from_secs(1);
+/// One more conversation that this computer has no record of.
+const LATER: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 
 /// From now on the account of `host` finds its conversations as `records` says.
 fn finds(run: &Run, host: &ChatHost, records: Records) {
     records_in_linux(run.daemon.paths.data_dir(), host.instance, records).unwrap();
+}
+
+/// This computer holds a record of `session`, among those of `host`'s account.
+fn hold(run: &Run, host: &ChatHost, session: &str) {
+    let own = run.daemon.paths.instance_dir(host.instance);
+    let folder = own.join("conversations").join("-w-app");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(format!("{session}.jsonl")), "{}\n").unwrap();
+}
+
+/// What the terminal of `host` says it waits for.
+async fn waits_for(run: &Run, host: &ChatHost) -> Option<ChatHostWait> {
+    let hosts = run.hosts().await;
+    let found = hosts.into_iter().find(|listed| listed.id == host.id)?;
+    found.terminal?.waits_for
+}
+
+fn is_taking_up(args: &[String], session: &str) -> bool {
+    args.windows(2).any(|pair| pair == ["--resume", session])
 }
 
 /// The host of `session`, which is to go on while its account's are not in place, as `records`
@@ -48,8 +69,7 @@ async fn one_goes_on_only_once_all_of_it_is_there() {
 
     finds(&served.run, &host, Records::Joined);
     let args = args_of(&served, 2).await;
-    let is_resumed = args.windows(2).any(|pair| pair == ["--resume", SESSION]);
-    assert!(is_resumed, "{args:?}");
+    assert!(is_taking_up(&args, SESSION), "{args:?}");
     served.stop().await;
 }
 
@@ -57,9 +77,13 @@ async fn one_goes_on_only_once_all_of_it_is_there() {
 async fn one_goes_on_only_once_they_are_mounted() {
     let served = Served::start().await;
     let host = waiting(&served, SESSION, Records::Apart).await;
-    for records in [Records::Apart, Records::Moving] {
+    for (records, wait) in [
+        (Records::Apart, ChatHostWait::ConversationsNotMounted),
+        (Records::Moving, ChatHostWait::ConversationsMoving),
+    ] {
         finds(&served.run, &host, records);
         tokio::time::sleep(A_WHILE).await;
+        assert_eq!(waits_for(&served.run, &host).await, Some(wait));
         assert!(
             !served.run.ctl_file("claude-1.args").exists(),
             "{records:?}"
@@ -67,8 +91,43 @@ async fn one_goes_on_only_once_they_are_mounted() {
     }
     finds(&served.run, &host, Records::Joined);
     let args = args_of(&served, 1).await;
-    let is_resumed = args.windows(2).any(|pair| pair == ["--resume", SESSION]);
-    assert!(is_resumed, "{args:?}");
+    assert!(is_taking_up(&args, SESSION), "{args:?}");
+    assert_eq!(waits_for(&served.run, &host).await, None);
+    served.stop().await;
+}
+
+/// What its Linux has of one this computer holds may be an old copy, which nobody goes on from;
+/// whether it has any other is for its Claude Code to say.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn where_they_are_never_mounted_only_one_this_computer_holds_is_refused() {
+    let served = Served::start().await;
+    let other = waiting(&served, NEXT, Records::Apart).await;
+    hold(&served.run, &other, SESSION);
+    let held = waiting(&served, SESSION, Records::Apart).await;
+    let args = args_of(&served, 1).await;
+    assert!(is_taking_up(&args, NEXT), "{args:?}");
+    let is_over = |state: &ChatHostRoleState| matches!(state, ChatHostRoleState::Failed { .. });
+    let refused = terminal_until(&served, &held.id, is_over).await;
+    let ChatHostRoleState::Failed { error } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(error.code, ErrorCode::ConversationsNotMounted);
+    assert_eq!(waits_for(&served.run, &held).await, None);
+    assert!(!served.run.ctl_file("claude-2.args").exists());
+
+    // Its Linux runs for longer than that now: the next one is not kept waiting all over again.
+    let later = served.run.host().await;
+    served.start_in(&later.id, taking_up(LATER)).await.unwrap();
+    let args = tokio::time::timeout(Duration::from_secs(5), args_of(&served, 2))
+        .await
+        .expect("it waits for nothing");
+    assert!(is_taking_up(&args, LATER), "{args:?}");
+
+    // Tried again, the one that was refused goes on once they are mounted.
+    let again = waiting(&served, SESSION, Records::Apart).await;
+    finds(&served.run, &again, Records::Joined);
+    let args = args_of(&served, 3).await;
+    assert!(is_taking_up(&args, SESSION), "{args:?}");
     served.stop().await;
 }
 

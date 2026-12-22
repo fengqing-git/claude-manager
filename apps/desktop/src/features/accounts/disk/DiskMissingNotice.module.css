@@ -1,0 +1,64 @@
+/* Paths are long and have no spaces: they break anywhere rather than widen the page. */
+.row,
+.strip {
+  overflow-wrap: anywhere;
+}
+
+/* Why the folder just picked is not the place, on lines of its own under the hint. */
+.refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--color-text);
+}
+
+.refusal > span {
+  min-width: 0;
+}
+
+.refusal svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((1lh - 14px) / 2);
+  color: var(--color-danger);
+}
+
+/* The icon stays on the first line, however many follow; one line is as high as the buttons. */
+.strip {
+  container: disk-missing / inline-size;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 8px;
+}
+
+.strip .icon {
+  align-items: center;
+  height: 1lh;
+  margin-top: 3px;
+}
+
+.strip .message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 3px;
+}
+
+.strip .actions {
+  align-self: center;
+}
+
+.details {
+  margin-top: 2px;
+  margin-inline-start: -2px;
+}
+
+/* Without room for both, the buttons go under the text and line up with it, past the icon. */
+@container disk-missing (width < 640px) {
+  .strip .actions {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    padding-inline-start: 23px;
+  }
+}

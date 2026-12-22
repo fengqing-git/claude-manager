@@ -17,6 +17,7 @@ pub(crate) fn state(texts: Texts, state: &InstanceState) -> String {
         InstanceState::Running => texts.get("state.running").to_owned(),
         InstanceState::Stopping => texts.get("state.stopping").to_owned(),
         InstanceState::Failed { .. } => texts.get("state.failed").to_owned(),
+        InstanceState::Moving { .. } => texts.get("state.moving").to_owned(),
         InstanceState::Deleting => texts.get("state.deleting").to_owned(),
     }
 }
@@ -100,6 +101,9 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         NoticeCode::CrewAskDue => "notice.crew_ask_due",
         NoticeCode::CrewLeadNearlyFull => "notice.crew_lead_nearly_full",
         NoticeCode::CrewTerminalWaits => "notice.crew_terminal_waits",
+        NoticeCode::DiskMoveUnfinished => "notice.disk_move_unfinished",
+        NoticeCode::DiskLeftover => "notice.disk_leftover",
+        NoticeCode::DiskLeftoverRemoved => "notice.disk_leftover_removed",
     })
 }
 

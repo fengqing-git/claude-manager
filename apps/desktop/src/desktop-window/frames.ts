@@ -1,6 +1,6 @@
 import type { FrameClock, FrameTiming } from './frameClock';
 import { decompressSizePrepended, Lz4Error } from './lz4';
-import { FrameError, type FrameHeader, parseFrame } from './protocol';
+import { FrameError, type FrameHeader, type FrameRect, parseFrame } from './protocol';
 import type { Renderer } from './renderer';
 import type { Surfaces } from './surfaces';
 
@@ -11,6 +11,8 @@ export interface FrameOptions {
   acknowledge(id: number, serial: number, timing?: FrameTiming): void;
   /** New pixels are in the renderer and should be drawn. */
   onPixels(): void;
+  /** A rectangle that starts on the surface's first row; `pixels` is only lent. */
+  onFirstRow?(frame: FrameHeader, rect: FrameRect, pixels: Uint8Array): void;
   /** Times each frame for the shell's smoothness statistics. */
   clock?: FrameClock;
 }
@@ -81,6 +83,7 @@ export class FrameReceiver {
         continue;
       }
       renderer.upload(header.id, rect.x, rect.y, rect.width, rect.height, pixels);
+      if (rect.y === 0) this.options.onFirstRow?.(header, rect, pixels);
     }
     surface.buffer = { width: header.width, height: header.height, scale: header.scale };
     return true;

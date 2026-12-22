@@ -1,6 +1,7 @@
+import { modeToStartAgain } from '@/features/claudeChat/prefs/folderPrefs';
 import type { ChatHost } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
-import { isRoleRunning } from './chatHosts';
+import { isHostUnused, isRoleRunning } from './chatHosts';
 import { readHostRecord } from './hostRecord';
 import type { TabRecord } from './tabRecord';
 import type { HeldEnd, TerminalTab } from './terminalStore';
@@ -24,6 +25,8 @@ export interface RestorePlan {
   kept: { tabId: string; host: ChatHost }[];
   /** Hosts of closed tabs, and spare ended ones for a tab that has another: they end. */
   closing: ChatHost[];
+  /** Ended ones beside a live one nothing ever ran in: the tab's conversation is still in those. */
+  left: { tabId: string; host: ChatHost }[];
 }
 
 export interface RestoreContext {
@@ -78,7 +81,8 @@ function tabOf(
     ...(record.resume ? { resume: record.resume } : {}),
     ...(record.resume && record.fork ? { fork: true } : {}),
     ...(record.newSession ? { newSession: record.newSession } : {}),
-    ...(record.mode ? { mode: record.mode } : {}),
+    // An older version's record may name full access that was left since.
+    ...(record.mode ? { mode: modeToStartAgain(record.mode, host) } : {}),
     ...(record.worktree ? { worktree: record.worktree } : {}),
     ...(parent ? { parent } : {}),
     title: record.title || baseName(host.cwd),
@@ -147,12 +151,19 @@ function treeOrder(found: readonly Found[], parents: ReadonlyMap<string, string>
  * they are.
  */
 export function planRestore(hosts: readonly ChatHost[], context: RestoreContext): RestorePlan {
-  const plan: RestorePlan = { slots: [], restored: [], attach: [], kept: [], closing: [] };
+  const plan: RestorePlan = {
+    slots: [],
+    restored: [],
+    attach: [],
+    kept: [],
+    closing: [],
+    left: [],
+  };
   // A live host wins over an ended one for the same tab.
   const ranked = [...hosts].sort(
     (one, other) => Number(other.state.kind === 'live') - Number(one.state.kind === 'live'),
   );
-  const claimed = new Set<string>();
+  const claimed = new Map<string, ChatHost>();
   const bySlot = new Map<number, Found[]>();
   for (const host of ranked) {
     const record = readHostRecord(host.record);
@@ -162,11 +173,14 @@ export function planRestore(hosts: readonly ChatHost[], context: RestoreContext)
       continue;
     }
     const tabId = record.tab.id;
-    if (claimed.has(tabId)) {
-      if (host.state.kind === 'ended') plan.closing.push(host);
+    const own = claimed.get(tabId);
+    if (own) {
+      if (host.state.kind !== 'ended') continue;
+      if (isHostUnused(own)) plan.left.push({ tabId, host });
+      else plan.closing.push(host);
       continue;
     }
-    claimed.add(tabId);
+    claimed.set(tabId, host);
     if (context.tabs[tabId]) {
       plan.kept.push({ tabId, host });
       continue;

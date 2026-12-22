@@ -1,6 +1,7 @@
 import { keepPreviousData, useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useDaemon } from './DaemonProvider';
+import type { DiskMoveMap, DiskMoveReading } from './diskMoves';
 import { toApiError } from './errors';
 import type { DeliveryMap, ProgressMap } from './events';
 import type { ProxyReport, ProxyReports } from './proxyChecks';
@@ -371,6 +372,28 @@ export function useDiskUsage() {
     queryFn: () => client.call('system.diskUsage', null),
     staleTime: 60_000,
   });
+}
+
+/** Where accounts' sandboxes are and may go, with each place's free space. */
+export function useDiskLocations(options: { enabled?: boolean; fresh?: boolean } = {}) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.diskLocations,
+    queryFn: () => client.call('diskLocation.list', null),
+    enabled: options.enabled,
+    // Free space changes with no event, so what decides by it asks again as it opens.
+    staleTime: options.fresh ? 0 : 30_000,
+    refetchOnMount: options.fresh ? 'always' : true,
+  });
+}
+
+/** How moving an account's sandbox goes; undefined before the first report, or without a move. */
+export function useDiskMove(instance: InstanceId): DiskMoveReading | undefined {
+  const { data } = useQuery({
+    queryKey: queryKeys.diskMoves,
+    queryFn: (): DiskMoveMap => ({}),
+  });
+  return data?.[instance];
 }
 
 /** Who is signed in, and whether the server can be reached. */

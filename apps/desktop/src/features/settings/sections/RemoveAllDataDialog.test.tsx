@@ -1,5 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { answerDisks, missingFor, placesWith } from '@/features/accounts/disk/missingDiskTestKit';
+import { createMockConnection } from '@/ipc/mock';
 import { RESET_CONFIRMATION } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { RemoveAllDataDialog } from './RemoveAllDataDialog';
@@ -32,6 +34,18 @@ describe('removing all data', () => {
   it('starts on Cancel, so a stray Return removes nothing', async () => {
     const { unmount } = renderWithProviders(<RemoveAllDataDialog isOpen onOpenChange={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('button', { name: '取消' })).toHaveFocus());
+    unmount();
+  });
+
+  it('says which disk is missing, whose sandboxes can only go once it is back', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    answerDisks(connection, () => placesWith(missingFor()));
+    const { unmount } = renderWithProviders(<RemoveAllDataDialog isOpen onOpenChange={vi.fn()} />, {
+      connection,
+    });
+    expect(
+      await screen.findByText('磁碟「T7」沒接上，上面那一份會在下次接上時刪除。'),
+    ).toBeVisible();
     unmount();
   });
 });

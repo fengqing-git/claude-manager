@@ -6,16 +6,19 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use cm_model::{InstanceId, Preferences};
-use cm_proto::ApiError;
-use cm_proto::chat::ChatRef;
+use cm_proto::chat::{ChatRef, PermissionModeId, StartChat};
+use cm_proto::{ApiError, ClientKind, ErrorCode};
 use pretty_assertions::assert_eq;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::{HeldElsewhere, InDesktop, Sharing, chat_id};
+use super::{HOLDS_FOR, HeldElsewhere, InDesktop, Sharing, chat_id};
 use crate::chat::archive::{Archive, Location, RecentPage, RecordPlace};
 use crate::chat::claims;
+use crate::chat::handlers::offered;
 use crate::chat::service::{ChatService, Surroundings};
+use crate::chat::take_up::PhoneTakeUp;
+use crate::chat::viewers::Viewer;
 use crate::chat_host::ChatHosts;
 use crate::events::EventBus;
 
@@ -236,4 +239,83 @@ async fn what_a_terminal_has_open_claude_desktop_has_not() {
     let lab = Lab::new(&[own]);
     assert_eq!(lab.held(own).await, held_by(own));
     assert_eq!(lab.in_desktop(own).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_linux_that_says_nothing_keeps_no_other_start_waiting() {
+    let slow = account(Some(true), Linux::SaysNothing);
+    let lab = Lab::new(&[slow]);
+    let window = Viewer::desktop(7, None, offered(ClientKind::Gui)).unwrap();
+    let phone = Viewer::phone("ph1", None, offered(ClientKind::Cli));
+    // Its host is not there, which is only looked at under the lock.
+    let start: StartChat = serde_json::from_value(serde_json::json!({
+        "instance": chat_id(slow.id),
+        "folder": "/work/app",
+        "key": "k1",
+        "host": "11111111-2222-4333-8444-555555555555",
+        "resume": {"session": SESSION},
+    }))
+    .unwrap();
+    let take_up = PhoneTakeUp {
+        chat: Lab::of(slow),
+        key: "k2".to_owned(),
+        text: "Go on".to_owned(),
+        images: Vec::new(),
+    };
+    let meanwhile = async {
+        tokio::time::sleep(SLOW / 2).await;
+        assert!(lab.chat.starts.try_lock().is_ok(), "the lock is free");
+    };
+    let (started, taken_up, ()) = tokio::join!(
+        lab.chat.start(&window, start),
+        lab.chat
+            .take_up_for_phone(&phone, take_up, Box::new(|_| PermissionModeId::Default)),
+        meanwhile,
+    );
+    assert!(started.is_err());
+    let refused = taken_up.err().map(|error| error.code);
+    assert_eq!(refused, Some(ErrorCode::Busy));
+    assert_eq!(lab.accounts.asked.lock().unwrap().len(), 2, "once each");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_was_asked_before_the_lock_is_asked_again_only_when_it_may_have_changed() {
+    let own = account(Some(true), Linux::HasNothing);
+    let lab = Lab::new(&[own]);
+    let chat = Lab::of(own);
+    let ask = || lab.chat.open_in_desktop(&chat);
+    let asked = || lab.accounts.asked.lock().unwrap().len();
+
+    let ahead = lab.chat.ahead(&chat, ask()).await;
+    assert_eq!(lab.chat.still(ahead, ask()).await, None);
+    assert_eq!(asked(), 1, "it holds");
+
+    let ahead = lab.chat.ahead(&chat, ask()).await;
+    drop(lab.chat.claim_for_desktop(own.id, SESSION).await);
+    assert_eq!(lab.chat.still(ahead, ask()).await, None);
+    assert_eq!(asked(), 3, "handed to a Claude Desktop meanwhile");
+
+    let claim = lab.chat.claim_for_desktop(own.id, SESSION).await;
+    let ahead = lab.chat.ahead(&chat, ask()).await;
+    drop(claim);
+    assert_eq!(lab.chat.still(ahead, ask()).await, None);
+    assert_eq!(asked(), 5, "a Claude Desktop took it up meanwhile");
+
+    let ahead = lab.chat.ahead(&chat, ask()).await;
+    tokio::time::sleep(HOLDS_FOR).await;
+    assert_eq!(lab.chat.still(ahead, ask()).await, None);
+    assert_eq!(asked(), 7, "a long wait for the lock");
+
+    let has = account(Some(true), Linux::ClaudeDesktopHasIt);
+    let lab = Lab::new(&[has]);
+    let chat = Lab::of(has);
+    let ahead = lab.chat.ahead(&chat, lab.chat.open_in_desktop(&chat)).await;
+    tokio::time::sleep(HOLDS_FOR).await;
+    let still = lab.chat.still(ahead, lab.chat.open_in_desktop(&chat)).await;
+    assert_eq!(still, in_desktop_of(has, false));
+    assert_eq!(
+        lab.accounts.asked.lock().unwrap().len(),
+        1,
+        "found is found"
+    );
 }

@@ -129,6 +129,29 @@ describe('the folder chip before the first message', () => {
     expect(opened?.cwd).toMatch(/\/Claude Manager\/Work$/);
   });
 
+  it('takes the mode the tab was opened in along while the CLI’s own is not known', async () => {
+    useTerminalStore.setState({ tabs: { [TAB]: terminalTab({ mode: 'auto' }) } });
+    useChatStore.setState({
+      chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', isModeKnown: false } },
+    });
+    const { user } = await row();
+    const menu = await openMenu(user);
+    await user.click(within(menu).getByRole('menuitemradio', { name: /website/ }));
+    const [opened] = Object.values(useTerminalStore.getState().tabs);
+    expect(opened).toMatchObject({ cwd: WEBSITE, mode: 'auto' });
+  });
+
+  it('takes the mode a switch is on its way to along', async () => {
+    useChatStore.setState({
+      chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', switchingMode: 'plan' } },
+    });
+    const { user } = await row();
+    const menu = await openMenu(user);
+    await user.click(within(menu).getByRole('menuitemradio', { name: /website/ }));
+    const [opened] = Object.values(useTerminalStore.getState().tabs);
+    expect(opened).toMatchObject({ cwd: WEBSITE, mode: 'plan' });
+  });
+
   it('moves the conversation to a recent folder, right after this tab, with what it had', async () => {
     useChatStore.setState({
       chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', mode: 'plan' } },

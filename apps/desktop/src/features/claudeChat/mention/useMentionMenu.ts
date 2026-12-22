@@ -63,6 +63,8 @@ export interface MentionState {
   /** The quiet line in place of rows; `isPartial` adds one after them. */
   line: MentionLine | null;
   isPartial: boolean;
+  /** Where the caret is in the box's text; null while some of it is selected. */
+  caret: number | null;
   optionId: (index: number) => string;
   setActive: (index: number) => void;
   pick: (index: number) => void;
@@ -240,6 +242,7 @@ export function useMentionMenu(
     emptyText: groups?.emptyText ?? null,
     line,
     isPartial,
+    caret,
     optionId,
     setActive,
     pick,

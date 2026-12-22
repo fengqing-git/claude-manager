@@ -4,7 +4,7 @@
 
 use cm_proto::{
     ApiError, BootPhase, ChatHostDetachReason, ChatHostEndedBy, ChatHostRole, ChatHostRoleState,
-    ErrorCode, ExitStatus, NoticeCode, StreamEvent,
+    ChatHostWait, ErrorCode, ExitStatus, NoticeCode, StreamEvent,
 };
 use std::time::Duration;
 
@@ -130,6 +130,7 @@ impl Host {
         *slot = Some(Role {
             generation,
             state: ChatHostRoleState::Starting,
+            waits_for: None,
             log,
             viewer,
             controls: Some(Controls {
@@ -171,6 +172,25 @@ impl Host {
         {
             outbox.push(Item::Event(StreamEvent::Progress { phase }));
         }
+    }
+
+    /// What the session that starts waits for before its program goes on with its conversation.
+    pub(crate) fn waits_for(
+        &self,
+        role: ChatHostRole,
+        generation: u64,
+        wait: Option<ChatHostWait>,
+    ) {
+        let mut state = self.lock();
+        let Some(filled) = state
+            .session(role, generation)
+            .filter(|filled| filled.waits_for != wait)
+        else {
+            return;
+        };
+        filled.waits_for = wait;
+        self.tap.awaits_records(role, generation, wait.is_some());
+        self.publish(&state);
     }
 
     /// The session runs; false when it was replaced or the host ended meanwhile.

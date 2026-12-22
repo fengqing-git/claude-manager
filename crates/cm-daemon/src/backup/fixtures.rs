@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use cm_model::{
-    Color, Environment, Folder, FolderId, FolderIdentity, Host, Instance, InstanceId, InstanceName,
-    Locale, ManagerName, Preferences, Proxy, ProxyCredentials, ProxyId, ProxyName, Resources,
-    ShortcutPreferences, Slot, Timezone, WallpaperFit, WallpaperPreferences,
+    Color, DiskLocationId, Environment, Folder, FolderId, FolderIdentity, Host, Instance,
+    InstanceId, InstanceName, Locale, ManagerName, Preferences, Proxy, ProxyCredentials, ProxyId,
+    ProxyName, Resources, ShortcutPreferences, Slot, Timezone, WallpaperFit, WallpaperPreferences,
 };
 use cm_proxy_link::{CoreSpec, LinkSecret};
 use cm_store::FolderRecord;
@@ -93,6 +93,7 @@ pub(super) fn settings() -> Settings {
         engine: Default::default(),
         claude_version: None,
         avatar: None,
+        disk_location: None,
         sort_order: 0,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
@@ -125,6 +126,7 @@ pub(super) fn settings() -> Settings {
             blur: 5,
             fit: WallpaperFit::Center,
         },
+        new_account_disk_location: Some(DiskLocationId::generate()),
         ..Preferences::default()
     };
     Settings {

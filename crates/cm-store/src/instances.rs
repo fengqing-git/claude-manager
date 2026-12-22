@@ -1,6 +1,7 @@
 use cm_model::{
-    BuildPlace, ClaudeEngineSetting, ClaudeVersion, Color, Environment, HardwareProfile, Instance,
-    InstanceId, InstanceName, Locale, ProxyId, Resources, Slot, Timezone,
+    BuildPlace, ClaudeEngineSetting, ClaudeVersion, Color, DiskLocationId, Environment,
+    HardwareProfile, Instance, InstanceId, InstanceName, Locale, ProxyId, Resources, Slot,
+    Timezone,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -13,8 +14,8 @@ use crate::region::{Region, RegionFollow};
 pub(crate) const COLUMNS: &str = "id, slot, name, color, proxy_id, timezone, locale, cpus, \
      memory_mib, disk_gib, share_sessions, sort_order, created_at, updated_at, \
      proxy_location_override, sync_host_sessions, hardware, lan_access, claude_options, \
-     task_limit, avatar, build_place, claude_version, engine, region_follow, region_proxy_id, \
-     region_before";
+     task_limit, avatar, build_place, claude_version, engine, disk_location_id, region_follow, \
+     region_proxy_id, region_before";
 
 /// An account to create; the store assigns its slot and position.
 #[derive(Debug, Clone)]
@@ -32,6 +33,8 @@ pub struct NewInstanceRecord {
     pub sync_host_sessions: bool,
     /// The Claude Code release to hold the account to; `None` follows the latest.
     pub claude_version: Option<ClaudeVersion>,
+    /// The folder its Linux disk goes in; `None` is the data folder.
+    pub disk_location: Option<DiskLocationId>,
     pub created_at: Timestamp,
 }
 
@@ -115,6 +118,7 @@ impl Store {
             claude_version: record.claude_version,
             engine: ClaudeEngineSetting::default(),
             avatar: None,
+            disk_location: record.disk_location,
             sort_order,
             created_at: record.created_at,
             updated_at: record.created_at,
@@ -125,7 +129,8 @@ impl Store {
     }
 
     /// Saves every changeable field of an existing account. The slot and creation time never
-    /// change, and only [`Store::update_with_region`] changes how it goes with its proxy.
+    /// change, the disk's location only when the disk moves (`disk_moves.rs`), and only
+    /// [`Store::update_with_region`] changes how it goes with its proxy.
     pub fn update_instance(&mut self, instance: &Instance) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         update(&tx, instance)?;
@@ -241,8 +246,8 @@ pub(crate) fn update(conn: &Connection, instance: &Instance) -> Result<(), Store
 }
 
 /// Saves `instance` over the account with the same id, or adds it with its slot. An existing
-/// account keeps its slot and creation time, and its disk never shrinks. What was said of its
-/// time zone comes along, but it has to be confirmed again.
+/// account keeps its slot and creation time, and its disk stays where it is and never shrinks.
+/// What was said of its time zone comes along, but it has to be confirmed again.
 pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
     ensure_name_free(conn, instance.name.as_str(), Some(instance.id))?;
     let changed = conn.execute(
@@ -300,7 +305,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
         &format!(
             "INSERT INTO instances ({COLUMNS}) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, NULL, NULL)"
+             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, NULL, NULL)"
         ),
         params![
             instance.id.to_string(),
@@ -327,6 +332,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
             instance.build_place.as_str(),
             claude_version(instance),
             instance.engine.as_str(),
+            instance.disk_location.map(|id| id.to_string()),
             RegionFollow::said(instance.follow_proxy_region).as_str(),
         ],
     )?;
@@ -445,6 +451,7 @@ pub(crate) fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
         claude_version: decode_claude_version(row.get("claude_version")?),
         engine: parsed(row, "engine", str::parse::<ClaudeEngineSetting>)?,
         avatar: row.get("avatar")?,
+        disk_location: parsed_optional(row, "disk_location_id", str::parse::<DiskLocationId>)?,
         sort_order: row.get("sort_order")?,
         created_at: timestamp(row, "created_at")?,
         updated_at: timestamp(row, "updated_at")?,

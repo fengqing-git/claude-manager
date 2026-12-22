@@ -2,12 +2,21 @@
 //! plain-HTTP address service it answers itself; nothing leaves the Mac.
 #![allow(clippy::unwrap_used)]
 
+use std::net::Ipv4Addr;
+
 use cm_instance::testing::{MockSocks, SocksReply};
-use cm_instance::{ConnectError, ExitIpError, ExitIpService, ExitIpSource, check_exit_ip_with};
+use cm_instance::{
+    ConnectError, ExitIpError, ExitIpService, ExitIpSource, LookupError, check_claude_exit_with,
+    check_exit_ip_with,
+};
 use url::Url;
+
+const CLAUDE: &str = "claude.cm-test.invalid";
+const CLAUDE_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 44);
 
 fn service() -> ExitIpService {
     ExitIpService {
+        claude_url: Url::parse(&format!("http://{CLAUDE}/cdn-cgi/trace")).unwrap(),
         trace_url: Url::parse("http://trace.cm-test.invalid/cdn-cgi/trace").unwrap(),
         fallback_url: Url::parse("http://ip.cm-test.invalid/").unwrap(),
         second_fallback_url: Url::parse("http://checkip.cm-test.invalid/").unwrap(),
@@ -182,4 +191,126 @@ async fn failed_requests_never_show_the_proxy_password() {
         source = cause.source();
     }
     assert!(!text.contains("hunter2-secret"), "{text}");
+}
+
+/// Claude's site, which only accounts' resolvers know, answers `reply`.
+async fn claude(reply: SocksReply) -> MockSocks {
+    let socks = MockSocks::with_credentials("user", "pass word").await;
+    socks.reply("8.8.8.8", 53, SocksReply::Dns(CLAUDE_ADDRESS));
+    socks.reply(&CLAUDE_ADDRESS.to_string(), 80, reply);
+    socks
+}
+
+#[tokio::test]
+async fn claudes_site_is_reached_the_way_an_account_reaches_it() {
+    let socks = claude(SocksReply::Http(
+        "fl=1\nh=claude.ai\nip=198.51.100.9\nloc=US\n".into(),
+    ))
+    .await;
+    let found = check_claude_exit_with(&socks.proxy(), &service())
+        .await
+        .unwrap();
+    assert_eq!(found.ip.to_string(), "198.51.100.9");
+    assert_eq!(found.country.as_deref(), Some("US"));
+    assert_eq!(found.source, ExitIpSource::Claude);
+    let connects: Vec<_> = socks
+        .connects()
+        .into_iter()
+        .map(|to| (to.host, to.port, to.is_domain))
+        .collect();
+    let address = CLAUDE_ADDRESS.to_string();
+    assert_eq!(
+        connects,
+        [("8.8.8.8".to_owned(), 53, false), (address, 80, false)],
+        "the proxy gets addresses only, and nothing is resolved on the Mac"
+    );
+}
+
+/// Neither who asks nor for which account, and nothing that would pass it off as somebody else.
+#[tokio::test]
+async fn no_request_says_who_asks() {
+    let socks = claude(SocksReply::Raw(
+        "HTTP/1.1 200 OK\r\nSet-Cookie: id=1; Path=/\r\nContent-Length: 16\r\n\r\nip=198.51.100.9\n"
+            .into(),
+    ))
+    .await;
+    socks.reply(
+        "trace.cm-test.invalid",
+        80,
+        SocksReply::Raw(
+            "HTTP/1.1 500 Oops\r\nSet-Cookie: id=2\r\nContent-Length: 0\r\n\r\n".into(),
+        ),
+    );
+    for host in ["ip.cm-test.invalid", "checkip.cm-test.invalid"] {
+        socks.reply(host, 80, SocksReply::Http("nothing".into()));
+    }
+    for _ in 0..2 {
+        check_claude_exit_with(&socks.proxy(), &service())
+            .await
+            .unwrap();
+        check_exit_ip_with(&socks.proxy(), &service())
+            .await
+            .unwrap_err();
+    }
+    let request = |path: &str, host: &str| {
+        format!("GET {path} HTTP/1.1\r\naccept: */*\r\nhost: {host}\r\n\r\n")
+    };
+    let once = [
+        request("/cdn-cgi/trace", CLAUDE),
+        request("/cdn-cgi/trace", "trace.cm-test.invalid"),
+        request("/", "ip.cm-test.invalid"),
+        request("/", "checkip.cm-test.invalid"),
+    ];
+    let sent: Vec<_> = socks.requests().into_iter().map(|(_, text)| text).collect();
+    assert_eq!(sent, [once.clone(), once].concat());
+}
+
+#[tokio::test]
+async fn claudes_site_leads_nowhere_else() {
+    let socks = claude(SocksReply::Raw(
+        "HTTP/1.1 302 Found\r\nLocation: http://trace.cm-test.invalid/\r\nContent-Length: 0\r\n\r\n"
+            .into(),
+    ))
+    .await;
+    let error = check_claude_exit_with(&socks.proxy(), &service())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ExitIpError::Status(302)), "{error:?}");
+    assert_eq!(socks.requests().len(), 1);
+
+    socks.reply(
+        &CLAUDE_ADDRESS.to_string(),
+        80,
+        SocksReply::Http("<html>Just a moment...</html>".into()),
+    );
+    let error = check_claude_exit_with(&socks.proxy(), &service())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ExitIpError::NoAddress), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_name_that_cannot_be_looked_up_is_never_given_to_the_proxy() {
+    let socks = MockSocks::start().await;
+    let error = check_claude_exit_with(&socks.proxy(), &service())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, ExitIpError::Lookup(LookupError::Connect(_))),
+        "{error:?}"
+    );
+    assert!(socks.connects().iter().all(|to| !to.is_domain));
+}
+
+#[tokio::test]
+async fn an_address_in_the_place_of_the_name_is_not_looked_up() {
+    let socks = claude(SocksReply::Http("ip=198.51.100.9\n".into())).await;
+    let service = ExitIpService {
+        claude_url: Url::parse(&format!("http://{CLAUDE_ADDRESS}/cdn-cgi/trace")).unwrap(),
+        ..service()
+    };
+    check_claude_exit_with(&socks.proxy(), &service)
+        .await
+        .unwrap();
+    assert_eq!(socks.connects().len(), 1);
 }

@@ -108,7 +108,7 @@ impl ManagementBridge for SerialBridge {
     async fn attach(&self, spec: &VmSpec, channel: GuestStream) -> Result<GuestServices, VmError> {
         let (endpoint, _incoming) = Endpoint::start(channel, Role::Host, &spec.id)
             .map_err(VmError::io("creating private management multiplexer"))?;
-        let roots = Arc::new(SharedRoots::with_hidden(spec.hidden.clone()));
+        let roots = Arc::new(SharedRoots::closed(spec.hidden.clone()));
         let service = Arc::new(Session {
             endpoint: endpoint.clone(),
             roots: roots.clone(),
@@ -292,5 +292,8 @@ impl FileShareProvider for Session {
             .await
             .map_err(|error| VmError::StartFailed(format!("shared folder update task: {error}")))?
             .map_err(VmError::io("applying private shared folders"))
+    }
+    fn admit_guest(&self) {
+        self.roots.open();
     }
 }

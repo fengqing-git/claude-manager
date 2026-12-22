@@ -9,7 +9,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_proto::ViewerPlace;
-use cm_remote::api::{ApiError, PhoneCapability, running_hash};
+use cm_remote::api::{ApiError, BusyReason, PhoneCapability, running_hash};
 use cm_remote::{PushMessageDetail, PushMessageKind};
 use serde_json::{Value, json};
 
@@ -331,6 +331,26 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
             json!({"kind": "turn_end", "turn": "t4", "reason": "end_turn", "detail": ""}),
         )],
     );
+    computer.served.stop().await;
+}
+
+/// Started at the computer with no mode named, a conversation says none until its `claude` shows
+/// it: a phone that sends before that is to try again, and is not told it lacks full access.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_sent_before_the_mode_is_known_goes_once_it_is() {
+    let mut computer = Computer::start().await;
+    let mut phone = computer.pair().await;
+    let (host, started) = computer.served.start_chat(json!({})).await;
+    let send = json!({"chat": started.chat, "key": "p-early",
+        "action": {"kind": "send", "text": "hello from the phone"}});
+    let early = phone.call("chat.command", send.clone()).await.unwrap_err();
+    let reason = BusyReason::Unknown;
+    assert_eq!(early, ApiError::Busy { reason });
+
+    let session = started.chat.session.clone();
+    computer.served.hello(&host, 1, &session).await;
+    let sent = phone.call("chat.command", send).await.unwrap();
+    assert_eq!(sent["outcome"], "done");
     computer.served.stop().await;
 }
 

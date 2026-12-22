@@ -92,7 +92,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
 async fn connections(bench: &Bench, count: usize) -> (Pool, Vec<Connection>) {
     let pool = Pool::new(PoolOptions::default());
     let connections = pool
-        .get_many("bench", count, || async { Ok(bench.route.clone()) })
+        .get_many("bench", count, |_| async { Ok(bench.route.clone()) })
         .await
         .unwrap();
     (pool, connections)
@@ -113,7 +113,7 @@ pub async fn commands(bench: &Bench) -> Vec<Row> {
         let pool = Pool::new(PoolOptions::default());
         for _ in 0..COUNT {
             let connection = pool
-                .get("bench", || async { Ok(bench.route.clone()) })
+                .get("bench", |_| async { Ok(bench.route.clone()) })
                 .await
                 .unwrap();
             let output = connection

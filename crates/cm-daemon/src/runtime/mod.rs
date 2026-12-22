@@ -62,6 +62,8 @@ pub(crate) struct Services {
     /// Mac folders never shared with Linux: the app's own data and logs, and where the
     /// terminal commands live.
     pub(crate) protected_paths: Vec<PathBuf>,
+    /// The folders outside the data folder that hold accounts' disks, never shared either.
+    pub(crate) disk_locations: Arc<crate::disk_locations::DiskLocations>,
     /// This computer's MCP servers, offered to the accounts.
     pub(crate) mcp: Arc<crate::mcp::McpHost>,
     /// Google Chrome in the accounts' Linux, where their programs' pages go.
@@ -361,6 +363,26 @@ impl Account {
                 .await
                 .map(Machine::Fake),
             Self::Real(account) => account.boot(instance, progress, cancel).await,
+        }
+    }
+
+    /// Has nothing start or make Linux until the answer is dropped; `busy` unless it is stopped.
+    /// A simulated account has no disk that could move.
+    pub(crate) async fn keep_stopped(&self) -> Result<Option<cm_instance::KeptStopped>, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => Ok(None),
+            Self::Real(account) => account.keep_stopped().await.map(Some),
+        }
+    }
+
+    /// Linux came up from the account's disk. Whatever a move left where the disk was is out of
+    /// date once anything runs, so this is saved first ([`crate::disk_move::note_started`]).
+    pub(crate) async fn note_started(&self) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => Ok(()),
+            Self::Real(account) => account.note_started().await,
         }
     }
 

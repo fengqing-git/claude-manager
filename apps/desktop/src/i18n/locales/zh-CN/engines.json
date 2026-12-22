@@ -16,7 +16,7 @@
     "now": {
       "cli": "现在用 CLI",
       "desktop": "现在用桌面版",
-      "nobody": "还没有登录"
+      "nobody": "还没有能用的登录"
     },
     "inUse": "使用中",
     "state": {
@@ -25,10 +25,16 @@
       "sameAsCli": "与 CLI 同账号",
       "needsAuthorization": "要授权一次",
       "ended": "登录已结束",
-      "signedOut": "未登录"
+      "signedOut": "未登录",
+      "api": "用 API 登录",
+      "unsure": "不确定是否登录"
     },
     "authorizedAs": "授权过 {email}",
     "noEmail": "已登录的账号",
+    "known": {
+      "api": "对话用不了桌面版的 API 登录，要另外登录 Claude 账号。",
+      "unsure": "在桌面版的 Code 标签页开始一段对话后，才看得到它有没有登录。"
+    },
     "action": {
       "authorize": "授权",
       "authorizeNamed": "授权 {name} 的桌面版",
@@ -60,6 +66,8 @@
       "signInCli": "CLI 还没登录",
       "signInDesktop": "桌面版还没登录",
       "nobody": "这个账号还没登录 Claude",
+      "unusable": "这个账号还没有能用的登录",
+      "unusableDesktop": "桌面版还没有能用的登录",
       "blocked": {
         "key": {
           "title": "这个 Linux 设置了密钥，桌面版引擎不能用",
@@ -174,9 +182,11 @@
         "changed": "桌面版换了账号",
         "cliEnded": "CLI 登录已结束",
         "cliOnly": "只登录 CLI",
+        "desktopApi": "只有桌面版，用 API 登录",
         "desktopEnded": "桌面版的授权已失效",
         "desktopOnly": "只登录桌面版，还没授权",
         "desktopReady": "只登录桌面版，已授权",
+        "desktopUnsure": "登录了 CLI，不确定桌面版有没有登录",
         "nobody": "两边都没登录",
         "offerBoth": "刚登录桌面版，CLI 是另一个账号（会问）",
         "offerCliEnded": "刚登录桌面版，CLI 的登录已结束（会问）",

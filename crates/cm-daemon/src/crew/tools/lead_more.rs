@@ -44,6 +44,7 @@ impl Lead<'_> {
         params: CrewBatch,
         besides: Besides,
     ) -> Result<Value, ApiError> {
+        let is_move = params.action == CrewBatchAction::Move;
         let mut rows = Vec::with_capacity(tasks.len());
         let mut own = Vec::with_capacity(tasks.len());
         for id in tasks {
@@ -68,7 +69,10 @@ impl Lead<'_> {
                     By::Lead,
                 )
                 .await?;
-            rows.extend(outcomes.into_iter().map(row_of));
+            rows.extend(outcomes.into_iter().map(|outcome| match &outcome.task {
+                Some(task) if is_move => self.noted_row(task),
+                _ => row_of(outcome),
+            }));
         }
         Ok(json!({"results": rows, "next": answers::WAIT}))
     }
@@ -193,7 +197,7 @@ impl Lead<'_> {
                 By::Lead,
             )
             .await?;
-        Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
+        Ok(json!({"task": self.noted_row(&task), "next": answers::WAIT}))
     }
 
     pub(super) async fn watch(&self, args: WatchArgs) -> Result<Value, ApiError> {

@@ -410,10 +410,6 @@ mod tests {
     #[test]
     fn settings_of_other_tools_are_ignored() {
         let plugin = rust(PACKAGE, LOCK)
-            .file(
-                "rust-toolchain.toml",
-                "[toolchain]\nchannel = \"nightly\"\n",
-            )
             .file(".cargo/config.toml", "")
             .file("sub/.npmrc", "");
         let deps = plugin.deps(None);
@@ -430,8 +426,35 @@ mod tests {
             [
                 ("cargo_config_ignored", Some(".cargo")),
                 ("npmrc_ignored", Some("sub/.npmrc")),
-                ("rust_toolchain_ignored", Some("rust-toolchain.toml")),
             ]
+        );
+    }
+
+    #[test]
+    fn a_toolchain_file_is_refused_in_any_folder_of_the_source() {
+        const CHANNEL: &str = "[toolchain]\nchannel = \"nightly\"\n";
+        let plugin = rust(PACKAGE, LOCK)
+            .file("rust-toolchain", "nightly\n")
+            .file("rust-toolchain.toml", CHANNEL)
+            .file("crates/helper/rust-toolchain.toml", CHANNEL)
+            .file("target/x/rust-toolchain.toml", CHANNEL)
+            .file(".git/rust-toolchain.toml", CHANNEL)
+            .file("docs/rust-toolchain.md", "")
+            .file("rust-toolchain.toml.txt", "");
+        let deps = plugin.deps(None);
+        let refused: Vec<(&str, Severity, Option<&str>)> = deps
+            .findings
+            .iter()
+            .map(|finding| (finding.code, finding.severity, finding.file.as_deref()))
+            .collect();
+        assert_eq!(
+            refused,
+            [
+                "crates/helper/rust-toolchain.toml",
+                "rust-toolchain",
+                "rust-toolchain.toml",
+            ]
+            .map(|file| ("rust_toolchain_file", Severity::Error, Some(file)))
         );
     }
 }

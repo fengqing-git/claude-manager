@@ -20,6 +20,22 @@ fn ran(entrypoint: &str, text: &str) -> serde_json::Value {
     record
 }
 
+/// What Claude Code writes down for a slash command.
+fn command(name: &str, typed: &str) -> serde_json::Value {
+    user(&format!(
+        "<command-message>{name}</command-message>\n<command-name>/{name}</command-name>\n\
+         <command-args>{typed}</command-args>"
+    ))
+}
+
+fn reply(text: &str) -> serde_json::Value {
+    json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+}
+
+fn title(scan: &TranscriptScan) -> Option<&str> {
+    scan.transcript.prompt.as_ref()?.title.as_deref()
+}
+
 fn lines(records: &[serde_json::Value]) -> Vec<u8> {
     let mut bytes = Vec::new();
     for record in records {
@@ -109,6 +125,294 @@ fn a_transcript_nobody_wrote_in_is_no_conversation() {
     ]));
     assert!(named.transcript.is_conversation(), "a name makes it one");
     assert!(read(b"").is_empty());
+}
+
+#[test]
+fn a_command_claude_answered_names_a_conversation_nobody_wrote_in() {
+    let expanded = json!({"type": "user", "isMeta": true, "message": {"content": "Review it."}});
+    let output = user("<local-command-stdout>Done</local-command-stdout>");
+    let tool = json!({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "t", "name": "Bash", "input": {}}
+    ]}});
+    let shell = [
+        user("<bash-input>npm test</bash-input>"),
+        user("<bash-stdout>1 failed</bash-stdout><bash-stderr></bash-stderr>"),
+    ];
+    let said = reply("Two things.");
+    for (expected, records) in [
+        (
+            "/code-review",
+            vec![command("code-review", ""), expanded, said.clone()],
+        ),
+        (
+            "/code-review high the login",
+            vec![command("code-review", "high the login"), tool],
+        ),
+        // Claude Code answers it first, and Claude goes on from there.
+        (
+            "/goal ship it",
+            vec![command("goal", "ship it"), output.clone(), said.clone()],
+        ),
+        (
+            "/tidy",
+            vec![
+                command("model", ""),
+                output,
+                command("tidy", ""),
+                said.clone(),
+            ],
+        ),
+        (
+            "/plan",
+            vec![
+                command("plan", ""),
+                said.clone(),
+                command("tidy", ""),
+                said.clone(),
+            ],
+        ),
+        (
+            "! npm test",
+            shell.into_iter().chain([said.clone()]).collect(),
+        ),
+    ] {
+        let scan = read(&lines(&records));
+        assert!(scan.transcript.is_conversation(), "{expected}");
+        assert_eq!(title(&scan), Some(expected));
+    }
+
+    let headless = [command("code-review", ""), said].map(|mut record| {
+        record["entrypoint"] = "sdk-cli".into();
+        record
+    });
+    let scan = read(&lines(&headless));
+    assert!(scan.transcript.is_conversation() && scan.transcript.is_headless());
+}
+
+#[test]
+fn a_command_claude_did_not_answer_makes_no_conversation() {
+    let marked = |text: &str, field: &str| {
+        let mut record = reply(text);
+        record[field] = true.into();
+        record
+    };
+    let mut placeholder = reply("No response requested.");
+    placeholder["message"]["model"] = "<synthetic>".into();
+    let thinking = json!({"type": "assistant", "message": {"content": [
+        {"type": "thinking", "thinking": "plan"}
+    ]}});
+    let output = user("<local-command-stdout>Done</local-command-stdout>");
+    for records in [
+        vec![command("login", ""), output.clone()],
+        vec![
+            command("model", "opus"),
+            output.clone(),
+            command("status", ""),
+        ],
+        vec![command("clear", "")],
+        vec![
+            command("review", ""),
+            marked("API Error: overloaded", "isApiErrorMessage"),
+        ],
+        vec![command("review", ""), placeholder],
+        vec![command("review", ""), marked("Found it.", "isSidechain")],
+        vec![
+            command("review", ""),
+            thinking,
+            user("[Request interrupted by user]"),
+        ],
+        vec![reply("Nobody asked."), command("model", ""), output],
+    ] {
+        let scan = read(&lines(&records));
+        assert!(!scan.transcript.is_conversation(), "{records:?}");
+    }
+}
+
+#[test]
+fn a_message_written_after_a_command_names_it() {
+    for records in [
+        vec![command("model", ""), user("Fix the login")],
+        vec![
+            command("review", ""),
+            reply("Two things."),
+            user("Fix the login"),
+            command("tidy", ""),
+            reply("Done."),
+        ],
+    ] {
+        assert_eq!(title(&read(&lines(&records))), Some("Fix the login"));
+    }
+}
+
+#[test]
+fn a_command_names_it_once_the_reply_is_there() {
+    let mut bytes = lines(&[command("review", "")]);
+    let mut scan = read(&bytes);
+    assert!(!scan.transcript.is_conversation());
+    // The reply is still being written.
+    let whole = reply("Two things.").to_string();
+    let (start, rest) = whole.split_at(whole.len() - 5);
+    bytes.extend_from_slice(start.as_bytes());
+    grow(&mut scan, &bytes);
+    assert!(!scan.transcript.is_conversation());
+    bytes.extend_from_slice(rest.as_bytes());
+    bytes.push(b'\n');
+    grow(&mut scan, &bytes);
+    assert_eq!(title(&scan), Some("/review"));
+    assert_eq!(scan, read(&bytes), "the same as reading it whole");
+
+    bytes.extend(lines(&[user("Fix the first")]));
+    grow(&mut scan, &bytes);
+    assert_eq!(title(&scan), Some("Fix the first"));
+    assert_eq!(scan, read(&bytes), "the same as reading it whole");
+}
+
+/// A file that counts what is read of it.
+struct Counted<'a> {
+    file: Cursor<&'a [u8]>,
+    read: u64,
+}
+
+impl<'a> Counted<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            file: Cursor::new(bytes),
+            read: 0,
+        }
+    }
+}
+
+impl Read for Counted<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let read = self.file.read(buffer)?;
+        self.read += read as u64;
+        Ok(read)
+    }
+}
+
+impl Seek for Counted<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.file.seek(to)
+    }
+}
+
+#[test]
+fn a_reply_past_the_head_is_found_without_reading_more_of_the_file() {
+    // What came with the command fills the head.
+    let picture = json!({"type": "attachment", "data": "x".repeat(64 * 1024)});
+    let mut records = vec![command("review", "")];
+    records.extend(std::iter::repeat_n(picture, 90));
+    let mut bytes = lines(&records);
+    let unanswered = bytes.len() as u64;
+    assert!(unanswered > HEAD_SCAN + TAIL_SCAN);
+    let mut scan = read(&bytes);
+    assert!(!scan.transcript.is_conversation());
+
+    bytes.extend(lines(&[reply("Two things.")]));
+    let len = bytes.len() as u64;
+    let mut file = Counted::new(&bytes);
+    scan.grow(&mut file, len).unwrap();
+    assert_eq!(title(&scan), Some("/review"));
+    assert_eq!(file.read, len - unanswered, "only what was added");
+
+    let mut file = Counted::new(&bytes);
+    let whole = TranscriptScan::read(&mut file, len).unwrap();
+    assert_eq!(title(&whole), Some("/review"));
+    // The head ends with the record that reaches its limit.
+    let head = HEAD_SCAN + 2 * 64 * 1024;
+    assert!(file.read <= head + TAIL_SCAN, "{} bytes", file.read);
+}
+
+const WORDS: &str = r#"{"type":"text","text":"[Image #1] Why is this red?"}"#;
+
+fn picture(length: usize) -> String {
+    format!(
+        r#"{{"type":"image","source":{{"type":"base64","media_type":"image/png","data":"{}"}}}}"#,
+        "A".repeat(length)
+    )
+}
+
+/// A message as Claude Code writes it down: when and where come after what it holds.
+fn shown(content: &str) -> String {
+    let message = format!(r#"{{"role":"user","content":[{content}]}}"#);
+    let at = r#""timestamp":"2026-11-17T08:00:00.000Z","cwd":"/Users/me/app""#;
+    format!("{{\"type\":\"user\",\"message\":{message},{at}}}\n")
+}
+
+#[test]
+fn a_first_message_with_large_pictures_names_it() {
+    let (large, half) = (picture(1536 * 1024), picture(600 * 1024));
+    let nothing: [serde_json::Value; 0] = [];
+    let switched = [
+        command("model", "opus"),
+        user("<local-command-stdout>Set model</local-command-stdout>"),
+    ];
+    for (before, content) in [
+        (&nothing[..], format!("{WORDS},{large}")),
+        (&nothing[..], format!("{large},{WORDS}")),
+        (&nothing[..], format!("{WORDS},{half},{half}")),
+        (&switched[..], format!("{WORDS},{large}")),
+    ] {
+        let mut bytes = lines(before);
+        bytes.extend_from_slice(shown(&content).as_bytes());
+        bytes.extend(lines(&[reply("I see.")]));
+        let scan = read(&bytes);
+        assert_eq!(title(&scan), Some("Why is this red?"));
+        assert_eq!(scan.transcript.cwd.as_deref(), Some("/Users/me/app"));
+        assert!(scan.transcript.created_at.is_some());
+    }
+}
+
+#[test]
+fn a_large_picture_still_being_written_is_read_again_once_whole() {
+    let whole = shown(&format!("{WORDS},{}", picture(1536 * 1024)));
+    let (start, rest) = whole.split_at(whole.len() - 5);
+    let mut bytes = start.as_bytes().to_vec();
+    let mut scan = read(&bytes);
+    assert!(!scan.transcript.is_conversation());
+    bytes.extend_from_slice(rest.as_bytes());
+    grow(&mut scan, &bytes);
+    assert_eq!(title(&scan), Some("Why is this red?"));
+    assert_eq!(scan, read(&bytes), "the same as reading it whole");
+}
+
+#[test]
+fn a_record_too_long_to_read_whole_leaves_no_conversation_out() {
+    let pictures = picture(17 * 1024 * 1024);
+    let nothing: [serde_json::Value; 0] = [];
+    let result = [r#"{"type":"tool_result","content":["#, &pictures, "]}"];
+    let model = [command("model", "opus")];
+    let answered = [command("review", ""), reply("Two things.")];
+    for (before, content, expected) in [
+        (
+            &nothing[..],
+            [WORDS, ",", &pictures],
+            Some("Why is this red?"),
+        ),
+        (&nothing[..], [&pictures, ",", WORDS], None),
+        (
+            &model[..],
+            [WORDS, ",", &pictures],
+            Some("Why is this red?"),
+        ),
+        (&model[..], [&pictures, "", ""], None),
+        (&nothing[..], result, None),
+        (&model[..], result, None),
+        (&answered[..], result, Some("/review")),
+    ] {
+        let mut bytes = lines(before);
+        bytes.extend_from_slice(shown(&content.concat()).as_bytes());
+        let mut said = reply("I see.");
+        said["cwd"] = "/Users/me/app".into();
+        bytes.extend(lines(&[said]));
+        let mut file = Counted::new(&bytes);
+        let scan = TranscriptScan::read(&mut file, bytes.len() as u64).unwrap();
+        assert!(scan.transcript.is_conversation());
+        assert_eq!(title(&scan), expected);
+        assert_eq!(scan.transcript.cwd.as_deref(), Some("/Users/me/app"));
+        let head = MAX_RECORD + 2 * 64 * 1024;
+        assert!(file.read <= head + TAIL_SCAN, "{} bytes", file.read);
+    }
 }
 
 #[test]

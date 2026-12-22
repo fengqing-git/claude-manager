@@ -4,6 +4,7 @@ use cm_model::{FolderId, InstanceId, ProxyId, SshServerId};
 
 use crate::Store;
 use crate::convert::parsed;
+use crate::disk_locations::{self, DiskLocationRecord};
 use crate::error::StoreError;
 
 /// What a reset deleted.
@@ -16,14 +17,17 @@ pub struct Erased {
     pub mcp_servers: Vec<String>,
     /// SSH servers, whose keychain items (`ssh:<id>`) the caller deletes.
     pub ssh_servers: Vec<SshServerId>,
+    /// The folders that held the erased accounts' Linux disks; what is in them stays.
+    pub disk_locations: Vec<DiskLocationRecord>,
 }
 
 impl Store {
     /// Deletes `instances`, every shared folder, every proxy no remaining account needs, every
-    /// MCP server added in Claude Manager, every SSH server, every account's MCP choices, SSH
-    /// access, collaboration setting and tasks, every team, every agent on this computer, and every preference
-    /// except those named in `keep_preferences`, in one transaction. Any account that remains
-    /// loses its LAN access. The next slot stays, so slots are never handed out twice.
+    /// disk location none uses, every MCP server added in Claude Manager, every SSH server, every
+    /// account's MCP choices, SSH access, collaboration setting and tasks, every team, every agent
+    /// on this computer, and every preference except those named in `keep_preferences`, in one
+    /// transaction. Any account that remains loses its LAN access. The next slot stays, so slots
+    /// are never handed out twice.
     pub fn erase(
         &mut self,
         instances: &[InstanceId],
@@ -36,6 +40,7 @@ impl Store {
                 erased.instances.push(*id);
             }
         }
+        erased.disk_locations = disk_locations::erase_unused(&tx)?;
         erased.folders = ids(&tx, "SELECT id FROM folders ORDER BY path")?;
         tx.execute("DELETE FROM folders", [])?;
         // Before the proxies, which SSH servers may still reference.

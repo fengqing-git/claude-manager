@@ -1,7 +1,8 @@
 //! Removing one conversation's files on this computer (`docs/conversation-sync.md`): its record
 //! and its folder (subagents, tool output, title) wherever the account's conversation view
 //! keeps them — the conversation library, in project folders the account may see, and the
-//! account's own conversations — and the copies the old per-file sync archived of it. Only
+//! account's own conversations — and the copies of it that are not listed: those the old
+//! per-file sync archived, and those kept when the account's own went to the library. Only
 //! entries named after the session id are touched, never a project folder, and nothing is
 //! followed through a link. Blocking.
 
@@ -16,21 +17,25 @@ use super::directory::{Directory, open_record};
 use super::is_session;
 use super::projects::verdict;
 
-/// Entries read from each side of the view.
+/// Entries read from each folder of project folders.
 const MAX_FOLDERS: usize = 10_000;
 const RECORD_BYTES_READ: u64 = 64 * 1024;
 
 /// Where one account's conversations can be on this computer.
 pub(super) struct HostPlaces {
-    /// The view while Linux has it mounted; without it the library is left alone.
+    /// The view while Linux has it mounted; without it the library is left alone and only the
+    /// copies below go.
     pub(super) layout: Option<ConversationLayout>,
     /// The account's folder of copies the old per-file sync kept.
     pub(super) archive: PathBuf,
+    /// The account's folder of copies kept when conversations of its own went to the library
+    /// (`DataPaths::merged_conversations`), in project folders like the originals.
+    pub(super) merged: PathBuf,
 }
 
-/// Removes the conversation's files and says how many entries went. Its records go last, once
-/// everything else went: a failure leaves the conversation listed, and deleting it again
-/// finishes.
+/// Removes the conversation's files and says how many entries went. The records it is listed by
+/// go last, once everything else went: a failure leaves the conversation listed, and deleting
+/// it again finishes.
 pub(super) fn remove(places: &HostPlaces, session: &str) -> io::Result<u32> {
     if !is_session(session) {
         return Err(io::Error::new(
@@ -40,7 +45,7 @@ pub(super) fn remove(places: &HostPlaces, session: &str) -> io::Result<u32> {
     }
     let mut projects = Vec::new();
     if let Some(layout) = &places.layout {
-        projects.extend(own_projects(&layout.private)?);
+        projects.extend(account_projects(&layout.private)?);
         let judge = Judge::new(&layout.rules);
         for project in library_projects(layout)? {
             if is_seen(&project, session, &judge) {
@@ -48,6 +53,7 @@ pub(super) fn remove(places: &HostPlaces, session: &str) -> io::Result<u32> {
             }
         }
     }
+    let record = format!("{session}.jsonl");
     let mut removed = 0;
     for project in &projects {
         removed += remove_entry(&project.join(session))?;
@@ -59,15 +65,19 @@ pub(super) fn remove(places: &HostPlaces, session: &str) -> io::Result<u32> {
                 .join(format!("conflict-{side}-{session}.jsonl")),
         )?;
     }
+    for project in account_projects(&places.merged)? {
+        removed += remove_entry(&project.join(session))?;
+        removed += remove_entry(&project.join(&record))?;
+    }
     for project in &projects {
-        removed += remove_entry(&project.join(format!("{session}.jsonl")))?;
+        removed += remove_entry(&project.join(&record))?;
     }
     Ok(removed)
 }
 
-/// The account's own project folders.
-fn own_projects(private: &Path) -> io::Result<Vec<PathBuf>> {
-    folders(private).map(|found| found.into_iter().map(|(path, _)| path).collect())
+/// Every project folder in a place that is the account's alone.
+fn account_projects(place: &Path) -> io::Result<Vec<PathBuf>> {
+    folders(place).map(|found| found.into_iter().map(|(path, _)| path).collect())
 }
 
 /// One of the library's project folders the view could show the account.

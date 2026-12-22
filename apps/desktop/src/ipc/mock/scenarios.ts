@@ -18,6 +18,7 @@ import { claudeReportsOf } from './claudeReports';
 import { setConversationSyncProblem } from './conversations';
 import { blockCopy, type MockSeatArchive, restrictCopies } from './copyRestriction';
 import type { MockDeliveries } from './deliveries';
+import type { MockDiskScene, MockDisks } from './disks';
 import type { MockAuthorizationEnd, MockEngineCase, MockEngines } from './engines';
 import { HOME, type MockInstance } from './fixtures';
 import type { MockGrantScenario, MockGrantStep, MockGrants } from './grants';
@@ -293,6 +294,11 @@ export interface MockScenarios {
    * offers to open Chrome.
    */
   pageFromLinux(slot: number): void;
+  /**
+   * Where accounts' sandboxes are and how moving them goes, as `?disks=` in the preview: starts
+   * over from the sample accounts, and has the folder picker answer what the scene is about.
+   */
+  disks(scene: MockDiskScene): void;
 }
 
 export function createScenarios(
@@ -315,6 +321,7 @@ export function createScenarios(
   phoneTerminals: MockPhoneTerminals,
   grants: MockGrants,
   claudeModels: MockClaudeModels,
+  disks: MockDisks,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -328,6 +335,7 @@ export function createScenarios(
     // The chats it held end; their records stay for the app to put the tabs back.
     chatHosts.daemonRestarted();
     runtime.forgetWaitingPages();
+    disks.interrupt();
     for (const entry of runtime.state.instances) {
       entry.status = {
         ...entry.status,
@@ -811,6 +819,9 @@ export function createScenarios(
     pageFromLinux(slot) {
       const entry = bySlot(slot);
       if (entry) runtime.pageFromLinux(entry.instance.id);
+    },
+    disks(scene) {
+      disks.play(scene, lifecycle);
     },
   };
 }

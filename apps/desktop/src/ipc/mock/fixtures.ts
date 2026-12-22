@@ -173,6 +173,8 @@ export interface MockProxy {
     exitIp: string;
     /** Null when nothing can tell where it comes out. */
     country: string | null;
+    /** That is where Claude comes out; other sites see another country. */
+    isSplit?: boolean;
     latencyMs: number;
     reachable: boolean;
   };
@@ -389,6 +391,7 @@ export function createInitialState(now = Date.now()): MockState {
       proxy(ids.singapore, 'Singapore', 'sg.example.net', now, {
         exitIp: '203.0.113.41',
         country: 'SG',
+        isSplit: true,
         latencyMs: 142,
         reachable: true,
       }),
@@ -583,6 +586,7 @@ export function createInitialState(now = Date.now()): MockState {
     voice: defaultVoice(),
     notices: defaultNotices(),
     crossAccountConsents: [],
+    newAccountDiskLocation: null,
     shortcuts: {
       dir: `${HOME}/.local/bin`,
       nameForCm: 'cm',

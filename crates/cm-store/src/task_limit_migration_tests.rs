@@ -72,6 +72,7 @@ fn limits_out_of_range_are_kept_out() {
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            disk_location: None,
             created_at: jiff::Timestamp::UNIX_EPOCH,
         })
         .unwrap();

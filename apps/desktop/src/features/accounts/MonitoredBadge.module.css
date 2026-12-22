@@ -61,8 +61,11 @@
   stroke-width: 2;
 }
 
+/* A line as high as its letters would cut the tails of g and y: room for them, taken back outside. */
 .text {
   min-width: 0;
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -79,6 +82,19 @@
   }
 
   .text {
+    display: none;
+  }
+}
+
+/* Beside a state worth telling, that needs the room sooner. */
+@container workspace-toolbar (width < 720px) {
+  .badge:has(~ * > [data-tone]) {
+    width: 20px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .badge:has(~ * > [data-tone]) .text {
     display: none;
   }
 }

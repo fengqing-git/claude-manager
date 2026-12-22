@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { InstanceState, InstanceStatus, InstanceView } from '@/ipc/types';
 import { pretendPlatform, sampleInstance } from '@/test/fixtures';
@@ -52,6 +52,29 @@ describe('account environment transfer', () => {
     const view = stoppedAccount();
     view.status.sessions = 1;
     await expectBlocked(view.status);
+  });
+
+  it.each<[string, Partial<InstanceStatus>, string]>([
+    [
+      'while its sandbox moves',
+      { state: { kind: 'moving', to: '/Volumes/T7/x', stage: 'copying', stages: ['copying'] } },
+      '搬完後才能匯出',
+    ],
+    [
+      'while the disk its sandbox is on is away',
+      {
+        diskMissing: {
+          path: '/Volumes/T7/x',
+          cause: 'notConnected',
+          since: '2026-01-02T03:04:05Z',
+        },
+      },
+      '磁碟未連接',
+    ],
+  ])('waits %s, and says so', async (_, status, reason) => {
+    const view = stoppedAccount();
+    Object.assign(view.status, status);
+    await expectBlocked(view.status, reason);
   });
 
   it('opens the Windows scope from the section on Windows', async () => {
@@ -109,7 +132,7 @@ describe('exporting a company-managed seat', () => {
     view.status.copyRestricted = true;
     const { unmount } = renderWithProviders(<TransferSection view={view} />);
     expect(await screen.findByText(REASON)).toBeVisible();
-    expect(screen.queryByText('先停止帳號並關閉工作階段')).toBeNull();
+    expect(exportRow().queryByText('先停止帳號並關閉工作階段')).toBeNull();
     unmount();
   });
 
@@ -127,13 +150,20 @@ describe('exporting a company-managed seat', () => {
   });
 });
 
-async function expectBlocked(status: InstanceStatus) {
+/** The row that exports: the one above it, about the sandbox's place, also asks to stop first. */
+function exportRow() {
+  const row = screen.getByRole('button', { name: '匯出帳號…' }).closest('[data-layout]');
+  if (!(row instanceof HTMLElement)) throw new Error('no export row');
+  return within(row);
+}
+
+async function expectBlocked(status: InstanceStatus, reason = '先停止帳號並關閉工作階段') {
   const { user, unmount } = renderWithProviders(
     <TransferSection view={{ ...stoppedAccount(), status }} />,
   );
   const button = await screen.findByRole('button', { name: '匯出帳號…' });
   expect(button).toBeDisabled();
-  expect(screen.getByText('先停止帳號並關閉工作階段')).toBeVisible();
+  expect(exportRow().getByText(reason)).toBeVisible();
   await user.click(button);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   unmount();

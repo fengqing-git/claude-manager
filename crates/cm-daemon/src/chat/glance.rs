@@ -1,11 +1,12 @@
 //! What the app's own notice window says of a live conversation (`crate::desk_notices`): what
 //! waits in it and how its last turn ended, in one look. In process only, and not redacted.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use cm_proto::ApiError;
 use cm_proto::chat::{
-    CardState, ChatControls, ChatItem, ChatOpened, ChatRef, ChatStatus, ItemBody, OpenChat, notice,
+    CardAsk, CardState, ChatControls, ChatItem, ChatOpened, ChatRef, ChatStatus, ItemBody,
+    OpenChat, SubSessionRefusal, notice,
 };
 
 use super::current::{WaitingCard, waiting_cards};
@@ -23,8 +24,9 @@ pub(crate) struct Glance {
     pub(crate) controls: ChatControls,
     /// Cards waiting for an answer, in the order they came.
     pub(crate) cards: Vec<WaitingCard>,
-    /// The cards among its newest items that were answered, wherever that was.
-    pub(crate) answered: HashSet<String>,
+    /// The cards among its newest items that were answered, wherever that was: each with why the
+    /// sub-session it asked for did not start, when it was refused.
+    pub(crate) answered: HashMap<String, Option<SubSessionRefusal>>,
     /// The end of Claude's newest words, plain.
     pub(crate) last_lines: Option<String>,
     /// What Claude Code said of the last turn, when that failed.
@@ -56,18 +58,25 @@ impl ChatService {
     }
 }
 
-fn answered_cards(items: &[ChatItem]) -> HashSet<String> {
+fn answered_cards(items: &[ChatItem]) -> HashMap<String, Option<SubSessionRefusal>> {
     items
         .iter()
-        .filter(|item| match &item.body {
+        .filter_map(|item| match &item.body {
             ItemBody::Card(card) => matches!(
                 card.state,
                 CardState::Answered { .. } | CardState::Settled { .. }
-            ),
-            _ => false,
+            )
+            .then(|| (item.id.clone(), refusal_of(&card.ask))),
+            _ => None,
         })
-        .map(|item| item.id.clone())
         .collect()
+}
+
+fn refusal_of(ask: &CardAsk) -> Option<SubSessionRefusal> {
+    match ask {
+        CardAsk::SubSession { refusal, .. } => *refusal,
+        _ => None,
+    }
 }
 
 /// The CLI's words for the error that ended the newest turn.
@@ -160,8 +169,42 @@ mod tests {
         ];
         assert_eq!(
             answered_cards(&items),
-            HashSet::from(["answered".to_owned()])
+            HashMap::from([("answered".to_owned(), None)])
         );
         assert_eq!(waiting_cards(&items).len(), 1);
+    }
+
+    #[test]
+    fn a_sub_session_that_did_not_start_says_why() {
+        let card = |id: &str, came: serde_json::Value| {
+            let mut ask = json!({"kind": "subSession", "title": "Docs", "prompt": "Write them"});
+            ask.as_object_mut()
+                .unwrap()
+                .extend(came.as_object().unwrap().clone());
+            item(
+                id,
+                json!({
+                    "kind": "card",
+                    "ask": ask,
+                    "state": {
+                        "state": "answered",
+                        "answer": {"kind": "subSession", "isStarted": true},
+                        "by": "desktop",
+                        "at": "2026-12-22T08:00:00Z",
+                    },
+                }),
+            )
+        };
+        let items = [
+            card("started", json!({"session": "s2"})),
+            card("refused", json!({"refusal": "limit"})),
+        ];
+        assert_eq!(
+            answered_cards(&items),
+            HashMap::from([
+                ("started".to_owned(), None),
+                ("refused".to_owned(), Some(SubSessionRefusal::Limit)),
+            ])
+        );
     }
 }

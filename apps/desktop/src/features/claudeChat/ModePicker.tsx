@@ -2,15 +2,16 @@ import { FilePenLine, ListTodo, ShieldAlert, ShieldCheck, Sparkles } from 'lucid
 import { type ReactNode, useState } from 'react';
 import { Button, Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { create } from 'zustand';
 import { shortcutLabel } from '@/lib/platform';
 import { Spinner } from '@/ui/Spinner';
 import { showToast } from '@/ui/Toast';
-import type { ChatMode } from './chatModel';
+import { type ChatMode, type ChatState, isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import { ChatMenuItem, ChatPopover, menuClass } from './kit/ChatMenu';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { ConfirmDialog } from './kit/ConfirmDialog';
-import { type SwitchResult, switchMode } from './modeControl';
+import { keepOnceUsed, pickMode, type SwitchResult, switchMode } from './modeControl';
 import styles from './PromptFooter.module.css';
 import { modeAhead } from './viewer/daemonControls';
 
@@ -47,14 +48,49 @@ function problemOf(result: SwitchResult) {
   }
 }
 
+interface Leaving {
+  target: ChatMode;
+  /** Picked from the menu, rather than reached with Shift+Tab. */
+  isPick: boolean;
+}
+
+/** The way out of full access each tab's person is asked about first, as its tasks would stop. */
+const useLeaving = create<{ tabs: Readonly<Record<string, Leaving>> }>()(() => ({ tabs: {} }));
+
+function askToLeave(tabId: string, leaving: Leaving | null): void {
+  useLeaving.setState(({ tabs: { [tabId]: _was, ...tabs } }) => ({
+    tabs: leaving ? { ...tabs, [tabId]: leaving } : tabs,
+  }));
+}
+
+function runningTasks(chat: ChatState | undefined): number {
+  return chat?.tasks.filter((task) => task.state === 'running').length ?? 0;
+}
+
+/** Leaving full access now starts Claude again, which ends its background tasks. */
+function wouldStopTasks(tabId: string): boolean {
+  const chat = useChatStore.getState().chats[tabId];
+  // Refused while a turn runs, or while another switch is on its way: nothing stops then.
+  return chat?.mode === 'bypass' && !chat.switchingMode && !isBusy(chat) && runningTasks(chat) > 0;
+}
+
 /**
  * Shift+Tab: one step on from where the tab is headed. Gives what to tell the person, if
  * anything: a mode the CLI does not offer is stepped over, which is no failure.
  */
 export async function cycleMode(tabId: string) {
+  const target = nextMode(modeAhead(tabId));
+  if (!wouldStopTasks(tabId)) return stepTo(tabId, target);
+  askToLeave(tabId, { target, isPick: false });
+  return null;
+}
+
+async function stepTo(tabId: string, target: ChatMode) {
   const before = useChatStore.getState().chats[tabId]?.mode;
-  const result = await switchMode(tabId, nextMode(modeAhead(tabId)));
-  const hasMoved = useChatStore.getState().chats[tabId]?.mode !== before;
+  const result = await switchMode(tabId, target);
+  const now = useChatStore.getState().chats[tabId]?.mode;
+  const hasMoved = now !== before;
+  if (now && hasMoved) keepOnceUsed(tabId, now);
   return result === 'failed' && hasMoved ? null : problemOf(result);
 }
 
@@ -77,9 +113,11 @@ export function ModePicker({
     ? t('chat.mode.switching', { mode: t(`chat.mode.${switching}`) })
     : t(`chat.mode.${mode}`);
   const [confirmsBypass, setConfirmsBypass] = useState(false);
+  const running = useChatStore((state) => runningTasks(state.chats[tabId]));
+  const leaving = useLeaving((state) => state.tabs[tabId] ?? null);
 
   const apply = async (target: ChatMode) => {
-    const result = await switchMode(tabId, target);
+    const result = await pickMode(tabId, target);
     // A relaunch that failed says so in the conversation itself.
     if (result === 'failed' && (target === 'bypass' || mode === 'bypass')) return;
     const problem = problemOf(result);
@@ -88,9 +126,18 @@ export function ModePicker({
   const pick = (target: ChatMode) => {
     if (target === mode) return;
     if (target === 'bypass') setConfirmsBypass(true);
+    else if (wouldStopTasks(tabId)) askToLeave(tabId, { target, isPick: true });
     else void apply(target);
   };
+  const leave = async ({ target, isPick }: Leaving) => {
+    if (isPick) return apply(target);
+    const problem = await stepTo(tabId, target);
+    if (problem) showToast({ title: t(problem), tone: 'warn' });
+  };
 
+  // There is none to show, nor to change from, until the CLI's own is known.
+  const isKnown = useChatStore((state) => state.chats[tabId]?.isModeKnown !== false);
+  if (!isKnown && switching === null) return null;
   return (
     <>
       <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
@@ -132,11 +179,29 @@ export function ModePicker({
       <ConfirmDialog
         isOpen={confirmsBypass}
         title={t('chat.mode.bypassTitle')}
-        body={t('chat.mode.bypassBody')}
+        body={
+          running > 0
+            ? t('chat.mode.bypassBodyTasks', { count: running })
+            : t('chat.mode.bypassBody')
+        }
         confirmLabel={t('chat.mode.bypassConfirm')}
         isDanger
         onOpenChange={setConfirmsBypass}
         onConfirm={() => void apply('bypass')}
+      />
+      <ConfirmDialog
+        isOpen={leaving !== null}
+        title={t('chat.mode.leaveTitle')}
+        body={t('chat.mode.leaveBody', {
+          count: running,
+          mode: t(`chat.mode.${leaving?.target ?? 'default'}`),
+        })}
+        confirmLabel={t('chat.mode.leaveConfirm')}
+        isDanger
+        onOpenChange={(isAsked) => !isAsked && askToLeave(tabId, null)}
+        onConfirm={() => {
+          if (leaving) void leave(leaving);
+        }}
       />
     </>
   );

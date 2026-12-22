@@ -2,6 +2,7 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use cm_instance::InstanceDir;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
@@ -177,7 +178,57 @@ pub(super) fn add_extent(hash: &mut Sha256, extent: &Extent, bytes: &[u8]) {
 
 #[cfg(test)]
 pub(super) fn scan(root: &Path, token: &CancellationToken) -> Result<Vec<Entry>> {
-    scan_with_disk(root, None, token, &Progress::silent())
+    scan_with_disk(&root.into(), None, token, &Progress::silent())
+}
+
+/// What a copy calls the folder with the Linux disk, wherever that folder is.
+const VM: &str = "vm";
+/// What a copy calls the Linux disk.
+pub(super) const DISK: &str = "vm/disk.img";
+
+/// The folders a copy of an account is made of.
+#[derive(Debug, Clone)]
+pub(super) struct Source {
+    /// The account's own folder, always in the data folder.
+    root: PathBuf,
+    /// The folder with its Linux disk, which may be on another disk.
+    vm: PathBuf,
+}
+
+impl Source {
+    pub(super) fn of(dir: &InstanceDir) -> Self {
+        Self {
+            root: dir.root().to_owned(),
+            vm: dir.vm(),
+        }
+    }
+
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The file a copy calls `name`.
+    pub(super) fn file(&self, name: &str) -> PathBuf {
+        match name.split_once('/') {
+            Some((VM, name)) => self.vm.join(name),
+            _ => self.root.join(name),
+        }
+    }
+
+    fn has_disk_elsewhere(&self) -> bool {
+        self.vm != self.root.join(VM)
+    }
+}
+
+/// An account with everything in one folder.
+#[cfg(test)]
+impl From<&Path> for Source {
+    fn from(root: &Path) -> Self {
+        Self {
+            root: root.to_owned(),
+            vm: root.join(VM),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,24 +249,23 @@ pub(super) struct DiskOverride {
 
 #[cfg(test)]
 pub(super) fn disk_source(root: &Path, token: &CancellationToken) -> Result<Option<DiskSnapshot>> {
-    disk_path(root, token)?
+    disk_path(&root.into(), token)?
         .map(|path| snapshot(&path, token, &Progress::silent()))
         .transpose()
 }
 
 /// The account's Linux disk when it has one, after checking it is the only disk there.
-pub(super) fn disk_path(root: &Path, token: &CancellationToken) -> Result<Option<PathBuf>> {
-    disk_layout(root, token).role(Role::LinuxDisk)
+pub(super) fn disk_path(source: &Source, token: &CancellationToken) -> Result<Option<PathBuf>> {
+    disk_layout(&source.vm, token).role(Role::LinuxDisk)
 }
 
-fn disk_layout(root: &Path, token: &CancellationToken) -> Result<Option<PathBuf>> {
-    let vm = root.join("vm");
-    match fs::symlink_metadata(&vm) {
-        Ok(_) => directory(&vm)?,
+fn disk_layout(vm: &Path, token: &CancellationToken) -> Result<Option<PathBuf>> {
+    match fs::symlink_metadata(vm) {
+        Ok(_) => directory(vm)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     }
-    for child in fs::read_dir(&vm)? {
+    for child in fs::read_dir(vm)? {
         cancelled(token)?;
         let name = child?
             .file_name()
@@ -250,14 +300,8 @@ pub(super) fn snapshot(
     token: &CancellationToken,
     progress: &Progress,
 ) -> Result<DiskSnapshot> {
-    let entry = scan_file(
-        path,
-        "vm/disk.img".into(),
-        &mut Budget::default(),
-        token,
-        progress,
-    )
-    .role(Role::LinuxDisk)?;
+    let entry = scan_file(path, DISK.into(), &mut Budget::default(), token, progress)
+        .role(Role::LinuxDisk)?;
     let stored = entry
         .extents
         .iter()
@@ -304,43 +348,45 @@ fn verify_disk_identity(original: &DiskSnapshot) -> Result<()> {
 /// disk. The original disk is only checked for identity here: its full hash is compared again
 /// once the copy is written.
 pub(super) fn scan_with_disk(
-    root: &Path,
+    source: &Source,
     disk: Option<&DiskOverride>,
     token: &CancellationToken,
     progress: &Progress,
 ) -> Result<Vec<Entry>> {
-    directory(root).role(Role::AccountFiles)?;
+    directory(&source.root).role(Role::AccountFiles)?;
     if let Some(disk) = disk {
         require(
-            disk.original.path == root.join("vm/disk.img")
+            disk.original.path == source.file(DISK)
                 && disk.path.is_absolute()
                 && disk.path != disk.original.path,
             "invalid Linux disk replacement",
         )?;
         verify_disk_identity(&disk.original)?;
     }
-    let mut entries = Vec::new();
-    visit(
-        root,
-        root,
+    let mut listing = Listing {
+        source,
         disk,
-        &mut entries,
-        &mut Budget::default(),
+        entries: Vec::new(),
+        budget: Budget::default(),
         token,
         progress,
-    )
-    .role(Role::AccountFiles)?;
+    };
+    listing.visit(&source.root, "").role(Role::AccountFiles)?;
+    if source.has_disk_elsewhere() {
+        listing.visit_elsewhere().role(Role::LinuxDisk)?;
+    }
+    let mut entries = listing.entries;
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     unchanged(
-        disk.is_none() || entries.iter().any(|entry| entry.path == "vm/disk.img"),
+        disk.is_none() || entries.iter().any(|entry| entry.path == DISK),
         "source Linux disk disappeared",
     )?;
     Ok(entries)
 }
 
 /// The logical bytes a scan of the account will walk through, for its progress.
-pub(super) fn scan_size(root: &Path, disk: Option<&DiskOverride>) -> u64 {
-    let small = fs::read_dir(root)
+pub(super) fn scan_size(source: &Source, disk: Option<&DiskOverride>) -> u64 {
+    let small = fs::read_dir(&source.root)
         .into_iter()
         .flatten()
         .flatten()
@@ -354,75 +400,112 @@ pub(super) fn scan_size(root: &Path, disk: Option<&DiskOverride>) -> u64 {
     small.saturating_add(disk)
 }
 
-fn visit(
-    root: &Path,
-    folder: &Path,
-    disk: Option<&DiskOverride>,
-    entries: &mut Vec<Entry>,
-    budget: &mut Budget,
-    token: &CancellationToken,
-    progress: &Progress,
-) -> Result<()> {
-    cancelled(token)?;
-    directory(folder)?;
-    for child in fs::read_dir(folder)? {
-        cancelled(token)?;
-        let path = child?.path();
-        let relative = path
-            .strip_prefix(root)
-            .map_err(|_| ArchiveError::Invalid("invalid source path"))?;
-        let name = relative
-            .to_str()
-            .ok_or(ArchiveError::Invalid("non Unicode file name"))?
-            .replace(std::path::MAIN_SEPARATOR, "/");
-        require(safe_relative(&name), "unsafe source path")?;
-        if !persistent(&name) {
-            continue;
+/// The entries of a copy as its folders are walked.
+struct Listing<'a> {
+    source: &'a Source,
+    disk: Option<&'a DiskOverride>,
+    entries: Vec<Entry>,
+    budget: Budget,
+    token: &'a CancellationToken,
+    progress: &'a Progress,
+}
+
+impl Listing<'_> {
+    /// The folder with the disk under the name a copy gives it. An account that never started
+    /// has none.
+    fn visit_elsewhere(&mut self) -> Result<()> {
+        let vm = &self.source.vm;
+        match fs::symlink_metadata(vm) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
         }
+        self.add_folder(VM.to_owned())?;
+        self.visit(vm, VM)
+    }
+
+    /// Lists what is in `folder`, which the copy calls `name` (nothing for the account's own).
+    fn visit(&mut self, folder: &Path, name: &str) -> Result<()> {
+        cancelled(self.token)?;
+        directory(folder)?;
+        for child in fs::read_dir(folder)? {
+            cancelled(self.token)?;
+            let child = child?;
+            let child_name = child
+                .file_name()
+                .into_string()
+                .map_err(|_| ArchiveError::Invalid("non Unicode file name"))?;
+            let child_name = if name.is_empty() {
+                child_name
+            } else {
+                format!("{name}/{child_name}")
+            };
+            require(safe_relative(&child_name), "unsafe source path")?;
+            // Left behind where the disk used to be; the copy takes the one in use.
+            let is_old_disk = child_name == VM && self.source.has_disk_elsewhere();
+            if persistent(&child_name) && !is_old_disk {
+                self.add(&child.path(), child_name)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn add(&mut self, path: &Path, name: String) -> Result<()> {
         require(
-            disk.is_none() || name != "vm/disk.raw",
+            self.disk.is_none() || name != "vm/disk.raw",
             "unsupported Linux disk layout",
         )?;
-        require(entries.len() < MAX_ENTRIES, "too many files")?;
-        let metadata = fs::symlink_metadata(&path)?;
+        let metadata = fs::symlink_metadata(path)?;
         require(
             !metadata.file_type().is_symlink(),
             "symbolic links cannot be archived",
         )?;
         if metadata.is_dir() {
-            require(name != "vm/disk.img", "Linux disk must be a regular file")?;
-            entries.push(Entry {
-                path: name,
-                directory: true,
-                executable: false,
-                size: 0,
-                content_hash: String::new(),
-                extents: Vec::new(),
-                source: None,
-            });
-            visit(root, &path, disk, entries, budget, token, progress)?;
-        } else {
-            let replacement = disk.filter(|_| name == "vm/disk.img");
-            let source_path = replacement.map_or(path.as_path(), |disk| disk.path.as_path());
-            let mut entry = scan_file(source_path, name, budget, token, progress).role(
-                if replacement.is_some() {
-                    Role::LinuxDisk
-                } else {
-                    Role::AccountFiles
-                },
-            )?;
-            if let Some(disk) = replacement {
-                let source = entry
-                    .source
-                    .as_mut()
-                    .ok_or(ArchiveError::Invalid("missing disk source"))?;
-                source.override_path = Some(disk.path.clone());
-                source.original_disk = Some(disk.original.clone());
-            }
-            entries.push(entry);
+            require(name != DISK, "Linux disk must be a regular file")?;
+            self.add_folder(name.clone())?;
+            return self.visit(path, &name);
         }
+        require(self.entries.len() < MAX_ENTRIES, "too many files")?;
+        let replacement = self.disk.filter(|_| name == DISK);
+        let source_path = replacement.map_or(path, |disk| disk.path.as_path());
+        let role = if replacement.is_some() {
+            Role::LinuxDisk
+        } else {
+            Role::AccountFiles
+        };
+        let mut entry = scan_file(
+            source_path,
+            name,
+            &mut self.budget,
+            self.token,
+            self.progress,
+        )
+        .role(role)?;
+        if let Some(disk) = replacement {
+            let source = entry
+                .source
+                .as_mut()
+                .ok_or(ArchiveError::Invalid("missing disk source"))?;
+            source.override_path = Some(disk.path.clone());
+            source.original_disk = Some(disk.original.clone());
+        }
+        self.entries.push(entry);
+        Ok(())
     }
-    Ok(())
+
+    fn add_folder(&mut self, name: String) -> Result<()> {
+        require(self.entries.len() < MAX_ENTRIES, "too many files")?;
+        self.entries.push(Entry {
+            path: name,
+            directory: true,
+            executable: false,
+            size: 0,
+            content_hash: String::new(),
+            extents: Vec::new(),
+            source: None,
+        });
+        Ok(())
+    }
 }
 
 fn scan_file(

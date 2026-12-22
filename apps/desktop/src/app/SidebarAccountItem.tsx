@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Lock, Unplug } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AccountMenuItems } from '@/features/accounts/AccountMenuItems';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
@@ -26,11 +26,15 @@ export function SidebarAccountItem({
   const actions = useAccountActions(view);
   const { triggerProps, state } = useContextMenu();
   const { name } = view.instance;
-  // An account that can't start, a copy the company keeps stopped here, has a quiet lock
-  // where the status dot would be; the row's name and the lock's tooltip say why.
-  const dot = actions.cantStart ? (
+  // Where the status dot would be, a copy the company keeps stopped here has a quiet lock, and an
+  // account whose disk is missing a pulled plug; the row's name and the mark's tooltip say why.
+  const dot = status.isCopyBlocked ? (
     <span className={styles.lock} title={actions.cantStart}>
       <Lock aria-hidden="true" />
+    </span>
+  ) : status.diskMissing ? (
+    <span className={styles.unplugged} title={actions.cantStart}>
+      <Unplug aria-hidden="true" />
     </span>
   ) : status.tone === 'off' ? undefined : (
     <StatusDot tone={status.tone} className={styles.statusDot} />

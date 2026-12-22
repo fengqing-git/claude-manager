@@ -15,6 +15,18 @@ export const ENGINE_SETTINGS: readonly ClaudeEngineSetting[] = ['auto', ...CLAUD
 
 const SIGNED_OUT: ClaudeEngineState = { state: 'signed_out' };
 
+/**
+ * A Claude Desktop that named no account: with an API, which conversations cannot use, or there is
+ * no telling before its Code tab is used.
+ */
+export type DesktopSignIn = 'api' | 'unsure';
+export type KnownEngines = ClaudeEngines & { desktopSignIn?: DesktopSignIn };
+
+/** Why 桌面版 is not simply signed out; undefined where it is, or somebody is signed in. */
+export function desktopSignInOf(engines: KnownEngines): DesktopSignIn | undefined {
+  return isSignedIn(engines.desktop) ? undefined : engines.desktopSignIn;
+}
+
 /** An account's sign-ins; what a daemon from before engines says of them otherwise. */
 export function enginesOf(status: InstanceStatus): ClaudeEngines {
   if (status.engines) return status.engines;

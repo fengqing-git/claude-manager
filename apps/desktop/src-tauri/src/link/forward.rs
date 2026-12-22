@@ -4,7 +4,7 @@
 
 use cm_client::Client;
 use cm_proto::method::{self, Call, DecodeError};
-use cm_proto::{ApiError, Event};
+use cm_proto::{ApiError, DiskTarget, Event, MoveDisk, SetDefaultDiskLocation};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -97,6 +97,15 @@ pub(super) async fn call(
             InstanceStop,
             InstanceRestart,
             InstanceStopAll,
+            InstanceMoveDisk,
+            InstanceMoveDiskCancel,
+            InstanceMoveDiskBack,
+            InstanceMoveDiskRemoveOld,
+            DiskLocationList,
+            DiskLocationCheck,
+            DiskLocationRecheck,
+            DiskLocationSetDefault,
+            DiskLocationRelocate,
             InstanceSessions,
             InstanceUsageGet,
             InstanceQuotaGet,
@@ -130,6 +139,7 @@ pub(super) async fn call(
             ProxyUpdate,
             ProxyDelete,
             ProxyTest,
+            ProxyRecheck,
             ProxyTestDraft,
             ProxyParseLink,
             FolderList,
@@ -401,6 +411,15 @@ fn kept_from_remote(call: &Call) -> bool {
             | Call::AccountArchiveInspect(_)
             | Call::AccountArchiveImport(_)
             | Call::FolderAdd(_)
+            | Call::DiskLocationCheck(_)
+            | Call::DiskLocationRelocate(_)
+            | Call::DiskLocationSetDefault(SetDefaultDiskLocation {
+                to: DiskTarget::Folder { .. },
+            })
+            | Call::InstanceMoveDisk(MoveDisk {
+                to: DiskTarget::Folder { .. },
+                ..
+            })
             | Call::BrowserOpenFile(_)
             | Call::StoreStatusGet(_)
             | Call::StoreCatalogGet(_)

@@ -18,8 +18,14 @@ import { EngineOutcome } from './EngineOutcome';
 import styles from './EngineSettingsGroup.module.css';
 import { EngineSteps, UNFOLD_MS } from './EngineSteps';
 import { ENGINE_GLYPHS } from './engineGlyphs';
-import { CLAUDE_ENGINES, ENGINE_SETTINGS, enginesOf, resolveEngine } from './engineModel';
-import { engineStateText, engineWho } from './engineText';
+import {
+  CLAUDE_ENGINES,
+  desktopSignInOf,
+  ENGINE_SETTINGS,
+  enginesOf,
+  resolveEngine,
+} from './engineModel';
+import { engineStateText, engineWho, openDesktopText } from './engineText';
 import { useSignInPlace } from './offers/inPlace';
 
 /**
@@ -109,6 +115,7 @@ function EngineRow({
   const standing = engineStateText(t, engines, engine);
   const openDesktop = () => sides.beforeDesktop(desktop.open);
   const isDesktop = engine === 'desktop';
+  const known = isDesktop ? desktopSignInOf(engines) : undefined;
   const isOneSignIn = isDesktop && engines.isOneSignIn === true;
   const hasFailed =
     signIn.error !== null ||
@@ -135,7 +142,7 @@ function EngineRow({
         isDisabled={!desktop.supported}
         onPress={openDesktop}
       >
-        {t('engine.action.signInDesktop')}
+        {openDesktopText(t, engines)}
       </Button>
     ) : (
       <Button
@@ -179,6 +186,7 @@ function EngineRow({
           <EngineMore view={view} engines={engines} engine={engine} onAgain={signIn.start} />
         )}
       </div>
+      {known && <p className={styles.note}>{t(`engine.known.${known}`)}</p>}
       <Collapse isOpen={signIn.isRunning}>
         <div className={styles.flow}>
           <EngineSteps engine={engine} signIn={signIn} onCancel={signIn.cancel} />

@@ -1,7 +1,8 @@
 import type { DaemonClient } from '@/ipc/client';
 import type { ChatHost, InstanceView } from '@/ipc/types';
 import { AttachQueue } from './attachQueue';
-import { chatHostOf, holdChatHost } from './chatHosts';
+import { chatHostOf, holdChatHost, releaseChatHost, withoutClosed } from './chatHosts';
+import { endLeftHost, isHostLeft, leaveHost } from './leftHosts';
 import { heldEndOf, planRestore } from './restorePlan';
 import type { SessionTarget } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
@@ -93,7 +94,7 @@ function rejoin(tabId: string, host: ChatHost, target: RestoreTarget): void {
 async function restore(target: RestoreTarget): Promise<void> {
   let hosts: ChatHost[];
   try {
-    hosts = await target.client.call('chatHost.list', {});
+    hosts = withoutClosed(target.client, await target.client.call('chatHost.list', {}));
   } catch {
     // An older background service holds no chats.
     return;
@@ -104,13 +105,17 @@ async function restore(target: RestoreTarget): Promise<void> {
     slotOf: (instance) => slots.get(instance) ?? null,
     tabs: useTerminalStore.getState().tabs,
   });
-  for (const host of plan.closing) {
-    void target.client.call('chatHost.end', { host: host.id }).catch(() => {});
-  }
+  for (const host of plan.closing) void endLeftHost(target.client, host.id);
   for (const { tabId, host } of plan.restored) holdChatHost(tabId, host, target.client);
   const store = useTerminalStore.getState();
   for (const { slot, tabs, active, collapsed } of plan.slots) {
     store.restoreTabs(slot, tabs, { active, collapsed });
+  }
+  for (const { tabId, host } of plan.left) {
+    if (isHostLeft(host.id)) continue;
+    // Its live one was made, but the window never heard: the tab takes that over (`rejoin`).
+    if (chatHostOf(tabId)?.id === host.id) releaseChatHost(tabId);
+    void leaveHost(tabId, host).then(() => endLeftHost(target.client, host.id));
   }
   for (const { tabId, host } of plan.restored) notifyHostRestored(tabId, host);
   for (const { tabId, host } of plan.kept) rejoin(tabId, host, target);

@@ -12,7 +12,7 @@ use cm_remote::api::{ApiError, ApiResponse, Done, Missing, limits};
 
 use super::chats::{Chats, PhoneViewer};
 use super::deferred::{smaller_chunk, smaller_text};
-use super::errors::to_phone;
+use super::errors::{to_phone, to_phone_of_a_read};
 use super::shown::attachment_note::without_attachment_note;
 use super::shown::{self, ShownFeed, Sight, Streaming};
 use super::work::Job;
@@ -28,7 +28,7 @@ pub(super) fn open(chats: Arc<dyn Chats>, viewer: PhoneViewer, request: OpenChat
         let (opened, feed) = chats
             .open(&viewer, request)
             .await
-            .map_err(|error| to_phone(&error))?;
+            .map_err(|error| to_phone_of_a_read(&error))?;
         let mut streaming = Streaming::of(chats.is_crews(&chat), Sight::of(&viewer));
         let opened = streaming.opened(opened);
         let epoch = match &opened {
@@ -50,7 +50,7 @@ pub(super) fn items(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ChatItems
         let page = chats
             .items(&viewer, query)
             .await
-            .map_err(|error| to_phone(&error))?;
+            .map_err(|error| to_phone_of_a_read(&error))?;
         let page = shown::page(page, is_crews, Sight::of(&viewer));
         Ok(Answer::ready(ApiResponse::ChatItems(page)))
     }))
@@ -72,7 +72,7 @@ pub(super) fn item_text(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ItemT
             let page = chats
                 .item_text(&viewer, query)
                 .await
-                .map_err(|error| to_phone(&error))?;
+                .map_err(|error| to_phone_of_a_read(&error))?;
             smaller_text(offset, page)?
         };
         Ok(Answer::ready(ApiResponse::ItemText(page)))
@@ -96,7 +96,7 @@ async fn persons_text(
         let page = chats
             .item_text(viewer, asked)
             .await
-            .map_err(|error| to_phone(&error))?;
+            .map_err(|error| to_phone_of_a_read(&error))?;
         whole.push_str(&page.text);
         match page.next {
             Some(next) if next > offset => offset = next,
@@ -127,7 +127,10 @@ pub(super) fn image(
     }
     Ok(Job::Free(Box::pin(async move {
         let offset = query.offset;
-        let chunk = chats.image(query).await.map_err(|error| to_phone(&error))?;
+        let chunk = chats
+            .image(query)
+            .await
+            .map_err(|error| to_phone_of_a_read(&error))?;
         Ok(Answer::ready(ApiResponse::ChatImage(smaller_chunk(
             offset, chunk,
         )?)))

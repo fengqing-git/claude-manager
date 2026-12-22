@@ -2,6 +2,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { UserRoundX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DiskMissingNotice } from '@/features/accounts/disk/DiskMissingNotice';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { ChatFindBar } from '@/features/claudeChat/find/ChatFindBar';
@@ -113,6 +114,7 @@ function Workspace({ view }: { view: InstanceView }) {
       <WorkspaceToolbar view={view} actions={actions} tabs={tabs} />
       <NetworkCutBanner view={view} />
       <CopyBlockedNotice view={view} />
+      <DiskMissingNotice view={view} shape="strip" />
       {pendingRestart && state.kind === 'running' && <RestartNotice onRestart={actions.restart} />}
       <div className={styles.body}>
         <TerminalArea

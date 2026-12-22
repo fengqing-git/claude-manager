@@ -147,7 +147,7 @@ fn guest_sids(file: &File, me: &str) -> io::Result<Vec<String>> {
     // SAFETY: SHGetKnownFolderPath allocates through the COM allocator.
     unsafe { CoTaskMemFree(root.cast()) };
     let root = format!("{}\\dev.zoe.claude-manager", result?);
-    let Some((account, kind)) = crate::account_policy::guest_path(&root, &path.to_string_lossy())
+    let Some((account, kind)) = crate::account_policy::guest_of(&root, &path.to_string_lossy())
     else {
         return Ok(Vec::new());
     };
@@ -251,6 +251,47 @@ mod tests {
         set_acl(&file, &format!("D:P(A;;GA;;;{me})(A;;GW;;;WD)"), true);
         assert!(check(&file, Policy::Owned).is_err());
         set_acl(&file, &format!("D:P(A;;GA;;;{me})"), true);
+    }
+
+    #[test]
+    fn an_accounts_linux_may_write_its_disk_only_in_a_named_location() {
+        crate::own_new_files().expect("default owner");
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let base = directory.path().canonicalize().expect("long names");
+        let location = crate::without_verbatim_prefix(&base).join("Claude Manager Linux");
+        let account = uuid::Uuid::from_u128(1);
+        let folder = location.join(account.to_string());
+        crate::create_private_dir(&folder).expect("account folder");
+        let path = folder.join("disk.img");
+        std::fs::write(&path, b"test").expect("test file");
+        let me = current_sid().expect("SID");
+        let own = crate::windows_linux_account_sid(&me, account);
+        let other = crate::windows_linux_account_sid(&me, uuid::Uuid::from_u128(2));
+        let open = || {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .access_mode(0x0002_0000 | 0x0004_0000 | 0x80)
+                .custom_flags(0x0020_0000)
+                .open(&path)
+                .expect("ACL handle")
+        };
+        let owned = |guest: &str| {
+            let file = open();
+            set_acl(
+                &file,
+                &format!("D:P(A;;GA;;;{me})(A;;0x12019f;;;{guest})"),
+                true,
+            );
+            check(&file, Policy::Owned).is_ok()
+        };
+        let _turn = crate::account_policy::naming_locations();
+        assert!(!owned(&own));
+        crate::set_disk_locations(vec![location]);
+        assert!(owned(&own));
+        assert!(check(&open(), Policy::Private).is_err());
+        assert!(!owned(&other));
+        crate::set_disk_locations(Vec::new());
+        assert!(!owned(&own));
     }
 
     #[test]

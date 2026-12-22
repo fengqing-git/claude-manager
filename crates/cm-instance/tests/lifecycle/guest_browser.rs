@@ -1,12 +1,12 @@
 //! Google Chrome as an account's browser in Linux: wiring on every boot, installation in the
-//! background once setup is done and after later boots, a newer one looked for there and not
-//! while a window waits, and nothing at all without the setting.
+//! background once setup is done and after later boots, a newer one looked for there, every day
+//! after that and not while a window waits, and nothing at all without the setting.
 
 use std::time::Duration;
 
 use cm_instance::{
-    DesktopAssets, InstanceEvent, InstanceState, ProvisionStep, Provisioning, SessionCommand,
-    StopMode,
+    DesktopAssets, DesktopButtons, DesktopProgress, DesktopSession, InstanceEvent, InstanceState,
+    ProvisionStep, Provisioning, SessionCommand, StopMode,
 };
 use cm_model::DesktopApp;
 
@@ -237,4 +237,106 @@ async fn opening_chrome_never_waits_for_a_newer_one_which_a_later_boot_looks_for
     });
     assert!(!warned);
     fixture.runtime.stop(StopMode::Force).await.unwrap();
+}
+
+/// Stopped while it replaces Chrome's files, dpkg would leave a Chrome that does not start.
+#[tokio::test]
+async fn an_opening_waits_for_an_update_that_is_replacing_chromes_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let shipped = assets(&directory, b"\x7fELF the display program");
+    let fixture = with_chrome().ready().await;
+    fixture.wait_for(is_done).await;
+    // Installed, then found not to need an update.
+    wait_until(|| runs(&fixture, "status") == 2).await;
+    fixture
+        .runtime
+        .install_desktop(&shipped, DesktopApp::Chrome, &mut |_| {})
+        .await
+        .unwrap();
+    {
+        let mut os = fixture.hypervisor.os.lock().unwrap();
+        os.is_chrome_update_due = true;
+        os.chrome_update_time = Duration::from_secs(60);
+    }
+    fixture.runtime.stop(StopMode::Graceful).await.unwrap();
+    fixture.runtime.ensure_ready().await.unwrap();
+    wait_until(|| runs(&fixture, "update") == 1).await;
+
+    tokio::time::pause();
+    let says_installed = |is: bool| fixture.hypervisor.os.lock().unwrap().is_chrome_installed = is;
+    // What dpkg says while it is at it.
+    says_installed(false);
+    let (installed, looked) = (installs(&fixture), runs(&fixture, "status"));
+    let mut shown = 0;
+    let mut show = |_: DesktopProgress| shown += 1;
+    let opening = fixture
+        .runtime
+        .install_desktop(&shipped, DesktopApp::Chrome, &mut show);
+    let updating = async {
+        wait_until(|| runs(&fixture, "status") > looked).await;
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        assert!(fixture.runtime.has_chrome(), "it is only being replaced");
+        says_installed(true);
+    };
+    let (opened, ()) = tokio::join!(opening, updating);
+    opened.unwrap();
+    assert!(shown > 0, "the window says what it waits for");
+    assert_eq!(installs(&fixture), installed, "the update did it all");
+    assert_eq!(runs(&fixture, "update"), 1);
+    tokio::time::resume();
+    fixture.runtime.stop(StopMode::Force).await.unwrap();
+}
+
+/// Lets up to two hours of a paused clock go by until `what`.
+async fn within_two_hours(what: impl Fn() -> bool) {
+    for _ in 0..24 {
+        if what() {
+            return;
+        }
+        tokio::time::advance(Duration::from_secs(5 * 60)).await;
+        // The clock stands still for as long as any task has something to do.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(what());
+}
+
+/// Chrome's window may stay open for weeks, and Linux with it.
+#[tokio::test]
+async fn a_linux_that_stays_up_gets_a_newer_chrome_each_day_also_while_its_window_is_open() {
+    let fixture = with_chrome().ready().await;
+    fixture.wait_for(is_done).await;
+    // Installed, then found not to need an update.
+    wait_until(|| runs(&fixture, "status") == 2).await;
+    let chrome = DesktopSession::new(DesktopApp::Chrome, DesktopButtons::Hidden);
+    let session = fixture.runtime.open_desktop_session(chrome).await.unwrap();
+    let is_due = || fixture.hypervisor.os.lock().unwrap().is_chrome_update_due;
+
+    tokio::time::pause();
+    within_two_hours(|| runs(&fixture, "status") == 3).await;
+    assert_eq!(runs(&fixture, "update"), 0, "no day went by yet");
+    for updates in 1..=2 {
+        fixture.hypervisor.os.lock().unwrap().is_chrome_update_due = true;
+        within_two_hours(|| runs(&fixture, "update") == updates && !is_due()).await;
+    }
+    assert_eq!(fixture.hypervisor.os.lock().unwrap().chromes_running, 1);
+    tokio::time::resume();
+
+    let looked = runs(&fixture, "status");
+    session.input().eof().await.unwrap();
+    collect(session).await;
+    wait_until(|| runs(&fixture, "status") > looked).await;
+    assert_eq!(runs(&fixture, "update"), 2, "nothing was left to install");
+    fixture.runtime.stop(StopMode::Force).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_linux_without_chrome_is_not_asked_for_a_newer_one() {
+    let fixture = Fixture::new().ready().await;
+    fixture.wait_for(is_done).await;
+    tokio::time::pause();
+    for _ in 0..3 {
+        tokio::time::advance(Duration::from_secs(60 * 60)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(runs(&fixture, "status"), 0);
 }

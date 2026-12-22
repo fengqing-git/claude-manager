@@ -1,5 +1,7 @@
+import type { SubSessionRefusal } from '@/gen/proto';
 import { isLanguage } from '@/i18n/language';
 import { DaemonError } from '@/ipc/errors';
+import type { DeskNotice } from '@/ipc/types';
 import type { Box, NoticeLook, NoticeShell } from '../shell/shell';
 import { FakeShell } from '../testing/fakeShell';
 import { paintDesktop } from './desktop';
@@ -12,8 +14,18 @@ import { TEXTS } from './texts';
 //
 // `show` names samples (preview/samples.ts); `many=40` adds that many more. `operated`, `offline`
 // and `failing=<reason>` show those states, and `delay` is how long an answer takes, in ms.
+// `starting` is how long a sub-session then takes to start, or, with `refusal=<reason>`, to be
+// refused; `reveal` has every card come with its content hidden, and show it after so long.
 
 const DEFAULT = 'ask,command,done,plugin,quota';
+
+/** What the daemon leaves of a notice whose content may not show. */
+const HIDDEN: Partial<DeskNotice> = {
+  body: { kind: 'hidden' },
+  answer: undefined,
+  canAllow: false,
+  openFor: 'contentHidden',
+};
 
 export function previewShell(params: URLSearchParams, look: NoticeLook): NoticeShell {
   const language = isLanguage(look.language) ? look.language : 'zh-TW';
@@ -29,14 +41,26 @@ export function previewShell(params: URLSearchParams, look: NoticeLook): NoticeS
   shell.isConnected = !params.has('offline');
   const failing = params.get('failing');
   const delay = Number(params.get('delay') ?? 500);
+  const starting = Number(params.get('starting') ?? 100);
+  const refusal = params.get('refusal') as SubSessionRefusal | null;
+
+  if (params.has('reveal')) {
+    const whole = shell.notices;
+    shell.notices = whole.map((notice) => ({ ...notice, ...HIDDEN }));
+    window.setTimeout(() => shell.give(whole), Number(params.get('reveal')));
+  }
 
   const settle = async (id: string | undefined) => {
     await new Promise((resolve) => window.setTimeout(resolve, delay));
     if (failing) {
       throw new DaemonError({ code: 'busy', message: failing, params: { reason: failing } });
     }
+    const answered = shell.notices.find((notice) => notice.id === id);
     const left = shell.notices.filter((notice) => notice.id !== id);
-    window.setTimeout(() => shell.give(left, id ? [{ id, why: 'answered' }] : []), 100);
+    const isStart = answered?.body.kind === 'subSession';
+    const why = { why: 'answered', ...(isStart && refusal ? { refusal } : {}) } as const;
+    const wait = isStart ? starting : 100;
+    window.setTimeout(() => shell.give(left, id ? [{ id, ...why }] : []), wait);
     return { outcome: 'done' };
   };
   shell.answer('chat.command', (given) => {

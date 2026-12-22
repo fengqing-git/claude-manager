@@ -33,6 +33,7 @@ mod testing;
 
 pub use addressing::AttachError;
 pub use config::{DnsConfig, Limits, LinkSpec, NetConfig, ProxyAuth, ProxyConfig, ProxyKind};
+pub use dns::{LookupError, look_up};
 pub use events::{NetEvent, Proto, RejectReason, Rejection};
 pub use flow::{FlowInfo, FlowState};
 pub use health::ProxyHealth;

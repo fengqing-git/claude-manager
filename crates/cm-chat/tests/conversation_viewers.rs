@@ -219,6 +219,29 @@ fn reads_an_answered_question_and_plan_for_what_their_decision_says() {
 }
 
 #[test]
+fn takes_back_words_that_open_with_a_path_and_a_command_after_a_restart() {
+    let mut harness = Harness::started();
+    harness.line(turn_start("t1"));
+    harness.send("k1", "/w/notes.md have a look").ok();
+    let mut waiting = harness.conversation.waiting();
+    assert_eq!(waiting.len(), 1);
+    // What a dialog turned away waits as well, whichever words it opens with.
+    waiting.push(WaitingMessage {
+        key: "k2".to_owned(),
+        text: "/compact".to_owned(),
+        images: Vec::new(),
+    });
+    let mut resumed = Harness::new();
+    let effects = resumed
+        .conversation
+        .restore(support::at(resumed.now), waiting, false);
+    resumed.events.extend(effects.events);
+    let queue = resumed.viewer().queue;
+    let texts: Vec<&str> = queue.iter().map(|entry| entry.text.as_str()).collect();
+    assert_eq!(texts, ["/w/notes.md have a look", "/compact"]);
+}
+
+#[test]
 fn keeps_what_waits_for_a_restart_and_takes_it_back_to_send_once_free() {
     let mut harness = Harness::started();
     harness.line(turn_start("t1"));
@@ -237,11 +260,6 @@ fn keeps_what_waits_for_a_restart_and_takes_it_back_to_send_once_free() {
     let mut resumed = Harness::new();
     let mut given = waiting;
     given.push(WaitingMessage {
-        key: "k3".to_owned(),
-        text: "/clear".to_owned(),
-        images: Vec::new(),
-    });
-    given.push(WaitingMessage {
         key: "bad key!".to_owned(),
         text: "x".to_owned(),
         images: Vec::new(),
@@ -250,11 +268,7 @@ fn keeps_what_waits_for_a_restart_and_takes_it_back_to_send_once_free() {
         .conversation
         .restore(support::at(resumed.now), given, true);
     resumed.events.extend(effects.events);
-    assert_eq!(
-        resumed.viewer().queue.len(),
-        2,
-        "a command or a bad key never waits"
-    );
+    assert_eq!(resumed.viewer().queue.len(), 2, "a bad key never waits");
     assert!(resumed.conversation.has_unseen_end());
     assert!(
         resumed.sent("fill_prompt").is_empty(),

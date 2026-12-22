@@ -41,6 +41,11 @@ function setup(topInset = 0, show?: MountedSession['show']) {
       answer: vi.fn(async () => {}),
     },
     endSession: vi.fn(async () => {}),
+    sound: {
+      attach: vi.fn(async () => {}),
+      report: vi.fn(async () => {}),
+      mute: vi.fn(async () => {}),
+    },
   };
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const titleBar = document.createElement('div');
@@ -147,6 +152,83 @@ describe('startDesktopWindow', () => {
     expect(document.activeElement).toBe(field);
     send({ type: 'text_input', id: 1, active: false, x: 0, y: 0, width: 0, height: 0 });
     expect(document.activeElement).toBe(canvas);
+  });
+});
+
+describe('Linux’s sound', () => {
+  const said = { type: 'sound', audible: false, muted: false, language: 'en', platform: 'macos' };
+
+  function soundingWindow(attachSound = async () => {}) {
+    const { host, canvas, field, titleBar } = setup(28);
+    vi.mocked(host.sound.attach).mockImplementation(attachSound);
+    const mute = document.createElement('button');
+    mute.hidden = true;
+    document.body.append(mute);
+    const renderer: Renderer = {
+      kind: 'webgl2',
+      maxSide: 16_384,
+      resize: () => true,
+      upload: () => {},
+      remove: () => {},
+      draw: () => {},
+    };
+    const desktop = new DesktopWindow(
+      { platform: 'macos', app: 'chrome', window: 1, topInset: 28 },
+      { host, canvas, field, titleBar, mute },
+      renderer,
+    );
+    return { desktop, host, mute, canvas };
+  }
+
+  it('is asked for only once the window has its place in the shell', async () => {
+    const { host, answer, started } = setup();
+    await flush();
+    expect(host.sound.attach).not.toHaveBeenCalled();
+    answer();
+    await started;
+    expect(host.sound.attach).toHaveBeenCalledTimes(1);
+  });
+
+  it('is muted from the strip, which has the button for as long as it is there', async () => {
+    const { desktop, host, mute } = soundingWindow();
+    expect(mute.hidden).toBe(true);
+    desktop.handle(said);
+    expect(mute.hidden).toBe(false);
+    mute.click();
+    expect(host.sound.mute).toHaveBeenCalledWith(true);
+    desktop.handle({ type: 'inset', topInset: 0 });
+    expect(mute.hidden).toBe(true);
+    desktop.handle({ type: 'inset', topInset: 28, hasButtons: true });
+    expect(mute.hidden).toBe(false);
+  });
+
+  it('has a button in the ink that stands out from the toplevel, not from a menu', () => {
+    const { desktop, mute } = soundingWindow();
+    const row = (id: number, value: number) =>
+      encodeFrame({ id, serial: 1, scale: 1, width: 64, height: 4 }, [
+        { x: 0, y: 0, width: 64, height: 1, pixels: new Uint8Array(256).fill(value) },
+      ]);
+    desktop.handle(row(1, 255));
+    expect(mute.dataset.ink).toBe('dark');
+    desktop.handle(row(2, 0));
+    expect(mute.dataset.ink).toBe('dark');
+    desktop.handle(row(1, 0));
+    expect(mute.dataset.ink).toBe('light');
+  });
+
+  it('is missed by nothing else in the window', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { desktop, host } = soundingWindow(async () => {
+      throw new Error('unknown command');
+    });
+    await flush();
+    expect(warn).toHaveBeenCalledTimes(1);
+    desktop.handle(
+      encodeFrame({ id: 1, serial: 3, scale: 1, width: 4, height: 4 }, [
+        { x: 0, y: 0, width: 1, height: 1, pixels: new Uint8Array(4) },
+      ]),
+    );
+    expect(host.frameDone).toHaveBeenCalledWith(1, 3, expect.anything());
   });
 });
 

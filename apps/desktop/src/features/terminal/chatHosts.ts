@@ -10,6 +10,8 @@ interface Held {
 }
 
 const byTab = new Map<string, Held>();
+/** Hosts that are to end and the background service has not ended yet, as far as it said. */
+const closed = new Set<string>();
 const watchers = new Map<string, Set<(host: ChatHost | null) => void>>();
 const changeListeners = new Set<(tabId: string, host: ChatHost) => void>();
 
@@ -46,6 +48,13 @@ export function isHostOver(host: ChatHost): boolean {
   return host.state.kind === 'ended' || isDaemonDone(host);
 }
 
+/** Whether no conversation ever ran in this live host, as after a start that failed. */
+export function isHostUnused(host: ChatHost): boolean {
+  if (host.state.kind !== 'live') return false;
+  if (host.engine === 'daemon') return host.chat === null;
+  return host.terminal === null && host.bridge === null;
+}
+
 export function isRoleRunning(status: ChatHost['terminal']): boolean {
   const kind = status?.state.kind;
   return kind === 'starting' || kind === 'running';
@@ -61,6 +70,30 @@ export function releaseChatHost(tabId: string): Held | null {
   const held = byTab.get(tabId) ?? null;
   byTab.delete(tabId);
   return held;
+}
+
+/**
+ * Ends a host no tab needs any more. One the service cannot be told of now, the connection being
+ * gone, ends once it is back (`withoutClosed`).
+ */
+export async function endHost(client: HostClient, hostId: string): Promise<void> {
+  closed.add(hostId);
+  try {
+    await client.call('chatHost.end', { host: hostId });
+    closed.delete(hostId);
+  } catch {
+    // Still in `closed`.
+  }
+}
+
+/** Of the hosts the service holds, those that were not to end already; the others end now. */
+export function withoutClosed(client: HostClient, hosts: readonly ChatHost[]): ChatHost[] {
+  return hosts.filter(({ id }) => {
+    // A tab may hold it again: the service went on with its conversation in the same host.
+    if (!closed.has(id) || tabOfHost(id) !== null) return true;
+    void endHost(client, id);
+    return false;
+  });
 }
 
 /** Hears every newer state of a host a tab holds: its record and revision as well. */
@@ -98,5 +131,6 @@ export function applyChatHostEvent(event: DaemonEvent): void {
 /** Forgets every host, as a relaunch of the app would. */
 export function resetChatHosts(): void {
   byTab.clear();
+  closed.clear();
   watchers.clear();
 }

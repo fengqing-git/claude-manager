@@ -3,4 +3,4 @@
 /**
  * Which result a check came to; selects the text together with the check's id.
  */
-export type CheckOutcome = "ok" | "unreachable" | "version_differs" | "insecure" | "wrong_owner" | "unreadable" | "low" | "critical" | "unknown" | "off" | "unavailable" | "missing" | "unsigned" | "wrong_entitlements" | "not_installed" | "broken" | "conflict" | "shadowed" | "not_on_path" | "denied" | "failed" | "no_answer";
+export type CheckOutcome = "ok" | "unreachable" | "version_differs" | "insecure" | "wrong_owner" | "unreadable" | "low" | "critical" | "unknown" | "off" | "unavailable" | "missing" | "unsigned" | "wrong_entitlements" | "not_installed" | "broken" | "conflict" | "shadowed" | "not_on_path" | "denied" | "leftover" | "failed" | "no_answer";

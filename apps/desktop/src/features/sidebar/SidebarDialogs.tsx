@@ -74,7 +74,10 @@ export function StartAccountDialog({
 const ROW_TRIES = 20;
 const ROW_RETRY_MS = 25;
 
-/** The field over the row being renamed; the row has the keyboard again once it is done. */
+/**
+ * The field over the row being renamed; the row has the keyboard again once it is done, unless
+ * the person went on to something else.
+ */
 export function RenameOver({
   list,
   rowKey,
@@ -110,18 +113,18 @@ export function RenameOver({
     return () => clearInterval(timer);
   }, [row, rowKey]);
   if (!row) return null;
-  const done = () => {
+  const done = (hasLeft: boolean) => {
     onEnd();
-    setTimeout(() => find()?.focus(), 0);
+    if (!hasLeft) setTimeout(() => find()?.focus(), 0);
   };
   return (
     <RenameField
       row={row}
       current={title.title}
       automatic={title.automatic}
-      onCommit={(next) => {
+      onCommit={(next, hasLeft) => {
         void rename(session, next);
-        done();
+        done(hasLeft);
       }}
       onCancel={done}
     />

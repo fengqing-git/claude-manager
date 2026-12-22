@@ -29,6 +29,7 @@ fn new_export_omits_project_paths_and_leaves_source_shares_and_files_unchanged()
             share_sessions: account.share_sessions,
             sync_host_sessions: account.sync_host_sessions,
             claude_version: None,
+            disk_location: None,
             created_at: account.created_at,
         })
         .unwrap();

@@ -1,5 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
+import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { GeneralSettings } from './GeneralSettings';
@@ -136,5 +138,21 @@ describe('general settings', () => {
     expect(screen.queryByText('Menu bar icon')).toBeNull();
     expect(document.body.textContent).not.toContain('Mac');
     unmount();
+  });
+
+  it('chooses where new sandboxes go, but not for another computer', async () => {
+    pretendPlatform('mac');
+    const own = renderWithProviders(<GeneralSettings />);
+    expect(await screen.findByRole('region', { name: '儲存空間' })).toBeVisible();
+    own.unmount();
+
+    const linked = renderWithProviders(
+      <LinkedWindowProvider value={mockLinkedWindow('Ada')}>
+        <GeneralSettings />
+      </LinkedWindowProvider>,
+    );
+    expect(await screen.findByRole('switch', { name: '從沙箱拷貝到剪貼簿' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '儲存空間' })).toBeNull();
+    linked.unmount();
   });
 });

@@ -39,6 +39,7 @@ pub(super) async fn run(
     if instance.proxy_id.is_none() {
         return Err(proxy_not_set(&command));
     }
+    until_cancelled(cancel, account.find_disk()).await??;
     let is_created = account
         .runtime
         .is_created()
@@ -58,7 +59,7 @@ pub(super) async fn run(
         progress(BootPhase::PreparingDisk, None);
         until_cancelled(cancel, account.runtime.create())
             .await?
-            .map_err(|error| mapping::instance_error(error, &command))?;
+            .map_err(|error| account.boot_error(error, instance))?;
     }
 
     let mut states = account.runtime.state();
@@ -78,7 +79,7 @@ pub(super) async fn run(
                 result.map_err(|error| match error {
                     // The proxy went away while the start was under way.
                     InstanceError::NoProxy => proxy_not_set(&command),
-                    other => mapping::instance_error(other, &command),
+                    other => account.boot_error(other, instance),
                 })?;
                 return Ok(());
             }
@@ -87,6 +88,57 @@ pub(super) async fn run(
             },
             () = cancel.cancelled() => return Err(cancelled()),
         }
+    }
+}
+
+impl RealAccount {
+    /// Points the runtime at the folder the account's disk is in by now, which has to be there:
+    /// nothing may be downloaded or made in place of a disk that is only away.
+    pub(crate) async fn find_disk(&self) -> Result<(), ApiError> {
+        let id = self.id;
+        let instance = self
+            .services
+            .store
+            .call(move |store| store.instance(id))
+            .await?
+            .ok_or_else(|| ApiError::not_found("account", id))?;
+        let locations = &self.services.disk_locations;
+        self.runtime
+            .set_disk_location(locations.of(&instance))
+            .await
+            .map_err(|error| mapping::instance_error(error, &self.command))?;
+        locations.find(&instance).await
+    }
+
+    /// Why the start failed. A disk that went away since [`Self::find_disk`] is looked for from
+    /// now on.
+    fn boot_error(&self, error: InstanceError, instance: &Instance) -> ApiError {
+        if matches!(error, InstanceError::DiskLocationMissing { .. }) {
+            let locations = Arc::clone(&self.services.disk_locations);
+            let instance = instance.clone();
+            tokio::spawn(async move { locations.find(&instance).await });
+        }
+        mapping::instance_error(error, &self.command)
+    }
+
+    pub(crate) async fn keep_stopped(&self) -> Result<cm_instance::KeptStopped, ApiError> {
+        self.runtime
+            .keep_stopped()
+            .await
+            .map_err(|error| mapping::instance_error(error, &self.command))
+    }
+
+    pub(crate) async fn note_started(&self) -> Result<(), ApiError> {
+        crate::disk_move::note_started(&self.services.store, self.id).await
+    }
+
+    /// The same for an opening, which starts Linux by itself when it was stopped meanwhile.
+    /// `before` is [`cm_instance::InstanceRuntime::tcp_generation`] as the opening began.
+    pub(super) async fn note_own_start(&self, before: Option<u64>) -> Result<(), ApiError> {
+        if self.runtime.tcp_generation() == before {
+            return Ok(());
+        }
+        self.note_started().await
     }
 }
 

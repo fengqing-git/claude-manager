@@ -27,6 +27,7 @@ struct Fixture {
     library: PathBuf,
     private: PathBuf,
     archive: PathBuf,
+    merged: PathBuf,
     places: HostPlaces,
 }
 
@@ -36,6 +37,7 @@ fn fixture() -> Fixture {
     let library = root.path().join("library");
     let private = root.path().join("private");
     let archive = root.path().join("instance/host-project-sessions/archive");
+    let merged = root.path().join("instance/conversations-merged");
     fs::create_dir_all(&library).unwrap();
     let layout = ConversationLayout {
         library: library.clone(),
@@ -45,12 +47,14 @@ fn fixture() -> Fixture {
     let places = HostPlaces {
         layout: Some(layout),
         archive: archive.clone(),
+        merged: merged.clone(),
     };
     Fixture {
         _root: root,
         library,
         private,
         archive,
+        merged,
         places,
     }
 }
@@ -107,6 +111,39 @@ fn removes_the_record_and_its_folder_wherever_the_account_sees_them() {
 }
 
 #[test]
+fn copies_kept_when_the_accounts_own_went_to_the_library_go_too() {
+    let fixture = fixture();
+    let app = fixture.library.join("-Users-me-app");
+    let first = fixture.merged.join("-Users-me-app");
+    let second = fixture.merged.join("-Users-me-app~2");
+    record(&app.join(format!("{SESSION}.jsonl")), "/Users/me/app");
+    for copy in [&first, &second] {
+        record(&copy.join(format!("{SESSION}.jsonl")), "/Users/me/app");
+        file(&copy.join(format!("{SESSION}/subagents/agent-1.jsonl")));
+    }
+
+    let kept = [
+        first.join(format!("{OTHER}.jsonl")),
+        first.join(format!("{OTHER}/subagents/agent-1.jsonl")),
+        first.join("memory/MEMORY.md"),
+    ];
+    for path in &kept {
+        file(path);
+    }
+
+    assert_eq!(remove(&fixture.places, SESSION).unwrap(), 5);
+    assert!(!app.join(format!("{SESSION}.jsonl")).exists());
+    for copy in [&first, &second] {
+        assert!(!copy.join(format!("{SESSION}.jsonl")).exists());
+        assert!(!copy.join(SESSION).exists());
+    }
+    for path in &kept {
+        assert!(path.exists(), "{} was removed", path.display());
+    }
+    assert!(first.is_dir() && second.is_dir());
+}
+
+#[test]
 fn leaves_what_the_account_cannot_see() {
     let fixture = fixture();
     // Not a shared folder at all.
@@ -140,20 +177,43 @@ fn removes_links_named_after_the_session_but_not_what_they_name() {
     assert!(outside.join(format!("{SESSION}.jsonl")).exists());
 }
 
+#[cfg(unix)]
 #[test]
-fn without_the_view_only_archived_copies_go() {
+fn links_among_the_kept_copies_are_not_followed() {
+    let fixture = fixture();
+    let app = fixture.merged.join("-Users-me-app");
+    let outside = fixture._root.path().join("outside");
+    file(&outside.join("precious.txt"));
+    file(&outside.join(format!("{SESSION}.jsonl")));
+    fs::create_dir_all(&app).unwrap();
+    std::os::unix::fs::symlink(&outside, app.join(SESSION)).unwrap();
+    std::os::unix::fs::symlink(&outside, fixture.merged.join("-Users-me-app~2")).unwrap();
+
+    assert_eq!(remove(&fixture.places, SESSION).unwrap(), 1);
+    assert!(!app.join(SESSION).exists());
+    assert!(outside.join("precious.txt").exists());
+    assert!(outside.join(format!("{SESSION}.jsonl")).exists());
+}
+
+#[test]
+fn without_the_view_only_the_kept_copies_go() {
     let mut fixture = fixture();
     let app = fixture.library.join("-Users-me-app");
+    let copy = fixture.merged.join("-Users-me-app");
     record(&app.join(format!("{SESSION}.jsonl")), "/Users/me/app");
     file(
         &fixture
             .archive
             .join(format!("conflict-host-{SESSION}.jsonl")),
     );
+    record(&copy.join(format!("{SESSION}.jsonl")), "/Users/me/app");
+    file(&copy.join(format!("{SESSION}/subagents/agent-1.jsonl")));
     fixture.places.layout = None;
 
-    assert_eq!(remove(&fixture.places, SESSION).unwrap(), 1);
+    assert_eq!(remove(&fixture.places, SESSION).unwrap(), 3);
     assert!(app.join(format!("{SESSION}.jsonl")).exists());
+    assert!(!copy.join(format!("{SESSION}.jsonl")).exists());
+    assert!(!copy.join(SESSION).exists());
 }
 
 #[test]
@@ -197,6 +257,27 @@ fn a_failure_leaves_the_record_so_deleting_again_finishes() {
     assert_eq!(remove(&fixture.places, SESSION).unwrap(), 2);
     assert!(!app.join(format!("{SESSION}.jsonl")).exists());
     assert!(!app.join(SESSION).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_kept_copy_that_cannot_go_leaves_the_record_too() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = fixture();
+    let app = fixture.library.join("-Users-me-app");
+    let copy = fixture.merged.join("-Users-me-app");
+    record(&app.join(format!("{SESSION}.jsonl")), "/Users/me/app");
+    record(&copy.join(format!("{SESSION}.jsonl")), "/Users/me/app");
+    fs::set_permissions(&copy, fs::Permissions::from_mode(0o500)).unwrap();
+
+    assert!(remove(&fixture.places, SESSION).is_err());
+    assert!(app.join(format!("{SESSION}.jsonl")).exists());
+
+    fs::set_permissions(&copy, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(remove(&fixture.places, SESSION).unwrap(), 2);
+    assert!(!app.join(format!("{SESSION}.jsonl")).exists());
+    assert!(!copy.join(format!("{SESSION}.jsonl")).exists());
 }
 
 /// A conversation the library holds under a link's name for the shared folder: the account sees

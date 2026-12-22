@@ -116,6 +116,7 @@
     "stopped": "已停止",
     "failed": "无法启动",
     "deleting": "正在删除",
+    "moving": "正在搬移",
     "sessions": "{count, plural, one {# 个会话} other {# 个会话}}",
     "uptime": "已运行 {duration}",
     "settingUp": "正在安装 Claude Code",
@@ -365,6 +366,36 @@
         "disconnect": "对方断线"
       },
       "ends": "结束，原因是"
+    },
+    "disks": {
+      "title": "沙箱位置",
+      "scene": "情况",
+      "scenes": {
+        "external": "两个账号在外接磁盘上，新账号也放那里",
+        "moving": "正在搬移一个，另外两个排队",
+        "moving-late": "快搬完了，正在启动确认",
+        "queue": "Work 排在别的账号后面",
+        "missing": "外接磁盘没有连接",
+        "folder-missing": "磁盘还在，沙箱的文件夹不见了",
+        "refused": "系统拒绝访问沙箱的文件夹",
+        "no-permission": "没有沙箱文件夹的权限",
+        "unreadable": "沙箱的文件夹读不出来",
+        "start-failed": "下次搬完后无法启动",
+        "not-checked": "下次搬完后无法确认",
+        "mismatch": "下次搬移时副本核对不符",
+        "target-lost": "下次搬移途中磁盘断开",
+        "target-full": "下次搬移途中磁盘写满",
+        "copy-error": "下次搬移途中读写出错",
+        "old-left": "Research 还能回到原来的位置",
+        "old-waits": "Research 的旧文件还没删掉",
+        "leftover": "已删除账号的沙箱留在没连接的磁盘上，之后清掉",
+        "unfinished": "上次搬移被中断",
+        "unencrypted": "下次选到没有加密的磁盘",
+        "other-users": "下次选到其他用户也能读的磁盘",
+        "long": "很长的磁盘名称和路径",
+        "many": "十二个账号"
+      },
+      "refusal": "选到的文件夹不能用，原因是"
     },
     "chatRebuilding": "模拟对话正在重建",
     "chatRebuildStopped": "模拟对话重建太多次而停止"

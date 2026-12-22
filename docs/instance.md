@@ -29,8 +29,9 @@ runtime.set_resources(resources);                 // 下一次開機套用；磁
 runtime.set_claude_version(Some(version));        // 固定的 Claude Code 版本（None = 最新版）；下一次開機套用
 let claude = runtime.claude_code();               // watch::Receiver<Option<ClaudeCodeState>>：這次開機的版本與固定的版本
 runtime.set_idle_limit(Some(limit));              // 閒置多久後停止，立即生效；None = 不停止
-let exit = runtime.check_exit_ip().await?;        // IP、國家、延遲
-let exit = cm_instance::check_exit_ip(&proxy).await?;  // 同上，不需要 runtime（代理伺服器檢查用）
+let exit = runtime.check_exit_ip().await?;        // 一般網站看到的 IP、國家、延遲
+let exit = cm_instance::check_exit_ip(&proxy).await?;  // 同上，不需要 runtime
+let exits = watch.look(&proxy, &service, is_test).await?;  // ExitWatch：哪個出口算數，代理伺服器檢查用（見〈出口 IP〉）
 let progress = runtime.install_progress();        // watch::Receiver<Option<InstallProgress>>：首次佈建的下載進度（Claude Code，或改從 Debian 下載套件時）
 let email = runtime.signed_in_account().await?;   // Linux 裡 Claude Code 登入的 email
 let notes = runtime.claude_instructions().await?;  // ~/.claude/CLAUDE.md（只在就緒時、不算活動）
@@ -54,7 +55,9 @@ let disk = runtime.disk_path();                   // 帳號的 Linux 磁碟檔
 
 | 型別 | 內容 |
 |---|---|
-| `InstanceSpec` | `id`、`resources`（CPU、記憶體、磁碟大小）、`locale`、`timezone`（初始值；之後用 `set_environment` 修改）、`proxy`（`Option`：`None` 時閘道沒有任何出口，Linux 也不會啟動，見〈`ensure_ready` 的語意〉）、`lan_access`（初始值：Linux 能否直接連到區網的私有位址；之後用 `set_lan_access` 修改，見 `docs/netstack.md`）、`projects`、`session_sharing`、`claude_version`（固定的 Claude Code 版本，`None` 跟著最新版；之後用 `set_claude_version` 修改，見〈Claude Code 的版本〉）、`idle_minutes`（初始的閒置分鐘數，0 = 不自動關機；之後用 `set_idle_limit` 修改）、`protected_paths`（內建清單以外、一律不得分享的 Mac 資料夾，例如 daemon 安裝 `claudeN` 指令的位置） |
+| `InstanceSpec` | `id`、`resources`（CPU、記憶體、磁碟大小）、`locale`、`timezone`（初始值；之後用 `set_environment` 修改）、`proxy`（`Option`：`None` 時閘道沒有任何出口，Linux 也不會啟動，見〈`ensure_ready` 的語意〉）、`lan_access`（初始值：Linux 能否直接連到區網的私有位址；之後用 `set_lan_access` 修改，見 `docs/netstack.md`）、`projects`、`session_sharing`、`claude_version`（固定的 Claude Code 版本，`None` 跟著最新版；之後用 `set_claude_version` 修改，見〈Claude Code 的版本〉）、`idle_minutes`（初始的閒置分鐘數，0 = 不自動關機；之後用 `set_idle_limit` 修改）、`disk_location`（`Option<DiskLocation>`：Linux 磁碟在資料資料夾以外的位置時才有；之後用 `set_disk_location` 修改，見〈帳號的檔案〉）、`protected_paths`（內建清單以外、一律不得分享的 Mac 資料夾，例如 daemon 安裝 `claudeN` 指令的位置）、`disk_roots`（帳號磁碟的所有位置，不論這個帳號用不用，同樣一律不得分享；之後用 `set_disk_roots` 修改，見〈資料夾規則〉） |
+| `DiskLocation` | `id`、`root`（位置的專用資料夾）、`profile`；`check()` 核對那裡還是這個位置（會阻塞） |
+| `InstanceDir` | 帳號的檔案在哪裡：`InstanceDir::new(instances, id)` 是 `<instances>/<id>/`，`.at(location)` 只把 `vm()` 換成 `<root>/<id>/`，紀錄與金鑰不變；`check_location()` 是建立與開機之前的核對（會阻塞） |
 | `Project` | `path`（daemon 已正規化的路徑，這裡只比對、不再解析）、`read_only`（這個帳號唯讀）、`identity`（`FolderIdentity`：inode 與建立時間，見〈共用資料夾〉） |
 | `FolderIdentity` | `file_id`（inode）、`birth_ns`（建立時間，奈秒；沒有建立時間的卷宗為 0，只比 inode）；`FolderIdentity::of(path)` 給測試與工具用，daemon 用 `cm_platform::inspect_folder` |
 | `ClaudeCodeState` | `version`（`claude --version` 的第一個字，讀到之後才有）、`pinned`（這次開機固定的版本，`None` 跟著最新版） |
@@ -90,6 +93,12 @@ instances/<id>/
   keys/                client_ed25519（0600）、host_ed25519.pub
 ```
 
+`vm/` 可以在資料資料夾以外的位置（`InstanceSpec.disk_location`，結構見 `docs/data-model.md`〈帳號磁碟的位置〉）：那時是 `<root>/<id>/`，檔名相同，其他項目仍在 `instances/<id>/`。
+
+- 建立與每次開機之前先核對：`root` 在、只有使用者自己能存取，`location.json` 讀得懂，而且 `id` 與 `profile` 相同；已有 `instance.json` 的帳號，`disk.img` 與 `seed.img` 也要在。有一項不符就回 `DiskLocationMissing`，不建立任何東西，也不改用資料資料夾。沒有位置的帳號不核對。
+- `set_disk_location(location)` 只換路徑、不搬檔案，而且只在停止時可以，否則回 `Busy`；正在匯出或停止後還在收尾時，等它結束；和現在的相同時什麼都不做。`check_disk_location()` 做同樣的核對，不開機。
+- 搬移磁碟時先拿 `keep_stopped()`：`KeptStopped` 還在的時候，開機與建立一律回 `Busy`，包括開 Claude Desktop、瀏覽器或終端機時自己開的機；丟掉就恢復。Linux 不是停著、正在開機或正在建立時拿不到（`Busy`）。拿著時以它的 `set_disk_location` 換位置，一定成功。沒有這一步，停止之前就在等的那次開啟會在搬移途中把 Linux 開起來，繼續寫舊的磁碟。
+
 `instance.json`（0600，寫暫存檔再改名）：
 
 | 欄位 | 意義 |
@@ -106,11 +115,13 @@ instances/<id>/
 3. 在 `spawn_blocking` 中：
    - 已有 `instance.json` → `AlreadyCreated`。
    - 帳號資料夾可以已經存在，也可以有別的東西（daemon 建立帳號時就建好資料夾；到 v0.1.62 為止的版本也把主機瀏覽器的資料放在裡面）。這裡只看自己的項目：`vm/`、`keys/`、`instance.json`、`.creating`。
-   - 有 `.creating` 代表上次被中斷：只刪掉自己的項目重來。沒有 `.creating` 卻有自己的項目：回 `UnknownFiles`，**不碰任何檔案**。
-   - 建立 0700 資料夾與 `.creating`，產生金鑰、clone 磁碟（APFS clonefile）、寫 seed。
+   - 有 `.creating` 代表上次被中斷：只刪掉自己的項目重來。沒有 `.creating` 卻有自己的項目：回 `UnknownFiles`，**不碰任何檔案**；空的資料夾例外（還沒寫 `.creating` 就斷電），刪掉重來。讀不到、看不清有沒有的，回錯誤，不當作沒有。
+   - 建立 0700 資料夾與 `.creating`，產生金鑰、clone 磁碟（APFS clonefile；磁碟在別的卷宗時改用稀疏複製）、寫 seed。
 4. 本版新硬體設定（`presentation.chassisType` 有值）先以私有維護 VM 初始化新磁碟的 root／EFI UUID 與 GPT GUID，更新啟動設定，並確認檔案系統及分割區一致。維護 VM 沒有網路出口，只分享新磁碟目錄，停止並回收後才移除暫存檔；舊 VM、還原與副本不走這條路。
 5. `hypervisor.prepare()`（檢查設定與 helper 的協定版本）。
 6. 寫 `instance.json`、刪 `.creating`。第 3 步之後任何失敗都會刪掉自己的項目，資料夾裡其他東西不動。
+
+磁碟在別的位置時，建立任何檔案之前先核對位置，不符就回 `DiskLocationMissing`；位置裡只建立 `<root>/<id>` 這一層（0700），不補建上層資料夾。建立到一半位置不見了，或那裡的檔案刪不掉，就留著 `.creating`，下次 `create` 再清掉重來。`.creating` 的內容是這次建在哪個位置的 `id`（資料資料夾是空的）：帳號後來改到別的位置時，那裡同名的資料夾不是這次建的，不清也不覆蓋。位置裡的那一層一刪掉就清空內容，所以 `.creating` 沒刪成也一樣：之後出現的同名資料夾是另一台電腦的。
 
 ## 狀態機
 
@@ -136,13 +147,14 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
   - 開機 task 從頭拿到尾。
   - `stop` 與「VM 自己結束」的清理也要拿。
 - **`boot` 鎖**：開始開機（`Stopped/Failed → Starting` 並存下取消 token）與停止（`→ Stopping` 並取消 token）都在這把鎖裡做，所以停止時不會有新的開機偷偷插進來。
+- `KeptStopped` 在 `state` 的鎖裡立起記號，`Stopped/Failed` 要變成 `Starting` 或 `Creating` 時也在同一把鎖裡看它，所以兩邊不會同時成立。
 - 開機的每個階段只在狀態仍是 `Starting/Booting` 時才前進；停止一旦把狀態改成 `Stopping`，開機就不會再蓋掉它。
 - 開機、停止、建立與套用共用資料夾都在自己的 task 裡跑，呼叫端只是等結果：呼叫端放棄等待（Ctrl+C、IPC 斷線）時，狀態不會停在 `Stopping` 或 `Creating`，也不會留下套用一半的共用設定。
 
 ### `ensure_ready` 的語意
 
 - `Ready` → 立刻成功。
-- `Stopped`／`Failed` → 確認帳號已建立後開機，等結果。沒有代理時回 `NoProxy`，什麼都不啟動（helper、網卡都沒有）。
+- `Stopped`／`Failed` → 確認帳號已建立後開機，等結果。沒有代理時回 `NoProxy`，什麼都不啟動（helper、網卡都沒有）；磁碟正在搬移（有 `KeptStopped`）時回 `Busy`。
 - `Starting`／`Booting` → 加入正在進行的開機，不會開第二次。
 - `Stopping` → 等停止完成後再開機。
 - 一旦看過開機，之後變成 `Failed` 就回 `StartFailed(failure)`，變成 `Stopped` 就回 `StoppedWhileStarting`，不會自己重試。
@@ -161,6 +173,7 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
    - 前 10 秒每 250 ms 重試，之後每秒一次。
    - 首次開機時，驗證被拒或主機金鑰不符都只代表 cloud-init 還沒把使用者與金鑰放好。
    - cloud-init 完成過之後，主機金鑰不符是致命錯誤：`Failed(HostKeyMismatch)`。
+   - 相符以後先呼叫 `shares.admit_guest()`，再把這條連線交給別人用：Windows 上的 Linux 從這時起才看得到共用資料夾（`docs/vm.md`〈安全重點〉）。改新磁碟識別碼與匯出用的工作 VM 也一樣。
 7. `CloudInit`（只有首次）：
    - 一個 root script 一邊 `tail -F /var/log/cloud-init-output.log`（每行變成 `InstanceEvent::Log`），一邊等 `cloud-init status --wait`。
    - 再讀 `cloud-init status --format=json`；應該是 `done`。不是時只發警告（附上第一個失敗模組），不讓開機失敗（佈建會再確認重要設定）。
@@ -329,6 +342,19 @@ VM 自己結束時（monitor 收到事件）：
 **丟掉 `InstanceRuntime`**（等同 daemon 當掉）：同步取消所有 task、關閉 helper 的控制 socket 與網路連結，不等待。helper 收到 EOF 立刻 SIGKILL QEMU 並結束。
 - 正在停止、清理或開機失敗收尾中的 VM 也一樣：這些流程都同時等著 runtime 的 shutdown，一收到就放棄等待、立刻丟掉控制權。
 - 開機 task 把 VM 存進 slot 之後會再檢查一次 shutdown，避免 runtime 剛好在那一瞬間被丟掉而漏殺。
+
+## 搬移帳號的磁碟
+
+搬移由 daemon 進行，這裡說的是帳號在這段期間的樣子。步驟、中斷後怎麼收拾與什麼可以刪見 `docs/data-model.md`〈`disk_locations` 與 `disk_moves`〉，怎麼複製與比對見 `docs/vm.md`〈搬到另一個位置〉，請求與事件見 `docs/protocol.md`〈搬移帳號的磁碟〉。
+
+- **正在搬移**：帳號停著才能開始，否則回 `busy`。從排隊到結束，daemon 給用戶端看的狀態一直是 `moving`；這段期間啟動、刪除、匯出、改磁碟大小與再搬一次都回 `disk_move_in_progress`，改名、更換代理照常可以。
+- **試啟動**：切換以後，daemon 從新的位置啟動一次，到能用就停下。狀態仍然是 `moving`（階段 `confirming`），不會變成 `starting` 或 `running`。
+- **誰都開不了 Linux**：輪到這個帳號、還沒看它的檔案以前就拿 `keep_stopped()`，切換完、位置也換好以後才放開，接著試啟動；搬回原位置從頭拿到尾。daemon 的狀態只擋得住使用者的啟動，擋不住停止以前就在開的 Claude Desktop 或終端機。拿不到（Linux 其實還在跑）就不搬，回 `busy`。
+- **舊的什麼時候刪**：Linux 從新的位置啟動成功過以後。這由帳號自己的啟動流程寫進資料庫（`confirming` → `removing_old`），寫不進去就算這次啟動失敗；所以只要用過新位置的 Linux，就不會再被帶回舊的那份。試啟動沒有成功時舊的留著，帳號下次啟動成功後自動刪除。搬移以後被另一台電腦用過的不刪，見 `docs/data-model.md`。
+- **搬回原位置**：只在 `confirming`、帳號停著時可以。先核對舊的那份還在、檔案齊全，拿掉它的標記，在一個交易裡切回，再刪掉新的那份。中斷在任何一處，帳號要不是還在新的位置（兩份都在），就是已經在原位置，剩下的那份之後照紀錄或標記認出來刪掉。
+- **現在就刪舊的**：由使用者決定，不必等啟動成功，之後不能再搬回。先核對新的那份看得到、檔案齊全，記下 `removing_old`，再刪。舊的那份搬移以後被寫過就不刪，回 `internal`，這時還沒啟動過的帳號仍然可以搬回。
+- **不在整個搬移裡拿著帳號更新鎖**（`instance_update_lock`）：複製 60 GB 要幾分鐘到幾十分鐘，一直拿著它，改名、更換代理、刪除都會卡住不回應。啟動與刪除改由「正在搬移」的狀態擋住，鎖只在切換、切回與清掉舊的這幾個短步驟裡拿。
+- **測試**：`cargo test -p cm-daemon --features fake --test disk_move`（macOS 與 Linux）。真的 daemon 配模擬 hypervisor，把一個帳號的磁碟在資料資料夾與兩個模擬的外接磁碟之間搬，每一步之後核對帳號的磁碟和 Linux 寫進去的逐位元組相同、不能刪的都還在：在每一步停下 daemon 再啟動、寫不進磁碟或資料庫、斷電讓切換或改名消失、拔掉或換掉磁碟、複製時檔案被改、目的地已有別人的資料夾、取消、搬回、搬移中的其他請求、刪除帳號，以及固定種子的隨機順序。
 
 ## 工作階段
 
@@ -514,7 +540,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 1. 必須是 UTF-8、不含任何控制字元（含換行）、絕對路徑。
 2. 規則（先檢查，不碰磁碟）：
-   - 拒絕 `InstanceSpec.protected_paths`（Claude Manager 自己的資料夾）本身與裡面的資料夾（不分大小寫比對，`Rejection::Protected`）。包含它們的資料夾可以共用：同一份清單經 `VmSpec.hidden` 交給 helper，由 `cm-virtiofs` 對 Linux 隱藏（`docs/vm.md`〈共用資料夾〉）。
+   - 拒絕 `InstanceSpec.protected_paths`（Claude Manager 自己的資料夾）本身與裡面的資料夾（不分大小寫比對，`Rejection::Protected`）。包含它們的資料夾可以共用：同一份清單經 `VmSpec.hidden` 交給 helper，由 `cm-virtiofs` 對 Linux 隱藏（`docs/vm.md`〈共用資料夾〉）。`InstanceSpec.disk_roots`（帳號磁碟的所有位置）同樣拒絕、同樣隱藏，但只比對路徑、不讀磁碟：外接磁碟可能睡著或不在，不能因此拖住 daemon 啟動。`set_disk_roots` 換掉這份清單：拒絕的規則立刻生效，隱藏的清單到下次開機才換。所以 Linux 執行中時，資料夾裡若有這次開機之後才加入的位置，先不給 Linux（`set_projects` 不報錯，只略過它並發一條 `Warning`，原因是 `Rejection::NeedsRestart`），重新啟動後就能共用；已經共用的當場撤下，和 Linux 的 SSH 連線斷著時也一樣。
    - 拒絕在 Linux 裡會蓋住 Linux 自己資料夾的路徑：`/` 本身，以及等於、位於或包含 `cm_model::LINUX_RESERVED_PATHS` 其中之一的路徑（`cm_model::covered_linux_path`；`Rejection::CoversLinux`，daemon 回 `folder_replaces_linux`）。
    - 其他位置都接受，包括 home 本身與其上層（2026-11-16 起，見 `docs/data-model.md`〈共用資料夾規則〉）。
    - 規劃掛載時（`shares::plan`）另外略過會蓋住 Linux 使用者 home 的資料夾：較早建立的帳號 home 就是 Mac 家目錄的路徑（`/Users/<名字>`），所以這些帳號共用 Mac 家目錄或 `/Users` 時會被略過並記一則警告（`CoversLinux`），其他資料夾照常掛上；新帳號的 home 在 `/home`，不會碰到。
@@ -552,15 +578,18 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 ## 出口 IP
 
+- 有兩個出口：一般網站看到的（下面三個服務）與 Claude 看到的（`claude.ai`）。通常是同一個，按網站分流的代理就不是；算數的是 Claude 的。
 - 從 Mac 經同一個代理查：`reqwest` 以 `socks5h://`（名稱交給代理解析）設定唯一的 proxy，因此不會讀系統代理，也不會直連。不是 SOCKS5 的代理、以及經前置節點的 SOCKS5，這個 proxy 是它在 127.0.0.1 上的 Xray-core（daemon 提供，檢查期間持有它）。Xray-core 對 CONNECT 一律先回成功，節點連不上時才關閉連線，所以「回了成功卻沒有任何回應就關閉」歸為 `proxy_unreachable`。地理位置快取與隱藏代理的識別用節點設定的金鑰，不用 127.0.0.1 的位址。
 - 查詢前先用 `cm-netstack` 的 SOCKS5 client 對第一個查詢服務做一次 CONNECT（`connect_domain`，名稱交給代理）：代理連不上、帳密被拒、拒絕連線、逾時都在這裡分辨出來（`ExitIpError::Proxy(ConnectError)`），reqwest 自己的錯誤分不出這些。
-- TLS 用 rustls，只信任編進程式的 Mozilla 根憑證（`webpki-root-certs`），不用 macOS 的驗證器：它可能自行連網查詢憑證狀態，而那不經代理。三個服務都一樣。
-- 依序問三個彼此無關的服務，任何一個失敗（沒回應、錯誤狀態碼、回應裡沒有位址）就問下一個：
+- TLS 用 rustls，只信任編進程式的 Mozilla 根憑證（`webpki-root-certs`），不用 macOS 的驗證器：它可能自行連網查詢憑證狀態，而那不經代理。每個服務都一樣。
+- 一般網站看到的（`check_exit_ip_with`）：依序問三個彼此無關的服務，任何一個失敗（沒回應、錯誤狀態碼、回應裡沒有位址）就問下一個：
   1. `https://www.cloudflare.com/cdn-cgi/trace`（`ip=`、`loc=`，有國家）。
   2. `https://api.ipify.org`（只有 IP）。
   3. `https://checkip.amazonaws.com`（只有 IP）。
 - 代理正常（CONNECT 成功）但三個都失敗：`ExitIpError::ServiceUnavailable(ServiceFailures)`，依序列出每個服務的原因。這和代理故障不同，daemon 應對應到自己的錯誤碼，而不是 `proxy_timeout`。
-- User-Agent 一律 `claude-manager-dev`；不跟隨轉址；每個服務連線 10 秒、整體 15 秒（三個都逾時最多約 45 秒）；回應上限 16 KiB。
+- Claude 看到的（`check_claude_exit_with`）：`https://claude.ai/cdn-cgi/trace`，和第一個服務同一種頁面。照帳號的路去問：先用 `cm_netstack::look_up` 經代理問帳號用的 resolver，再以 `socks5://` 讓代理連查到的 IPv4 位址，TLS 仍驗證 `claude.ai`。代理的規則可能把名稱與位址分到不同出口，用 `socks5h://` 問到的就不是帳號的。整個最多 10 秒。
+- 哪個算數、什麼時候問 `claude.ai`（`ExitWatch`，每個代理一份，只在記憶體裡）：一般網站的每次都問，`claude.ai` 該問的時候同時問；都沒問過、代理失敗後（`doubt`，daemon 在代理斷線時也叫它）、一般網站看到的位址變了、它們忽然都沒有回應，或上次問過滿一段時間（`new` 給的，daemon 用一小時）才該問，`is_test` 一律問；同時來的查詢共用一次。沒有回應時連續試 3 次就放慢，一段時間內最多 6 次。Claude 看到的一直算數，直到一般網站的位址變了而 `claude.ai` 問不到；兩邊在不同國家（`Exits::is_split`）時，那樣也仍算數。一般網站的三個都失敗、`claude.ai` 有回答時，出口就用它的，在該再問以前也一直算數；這時一次查詢最多等一般網站 15 秒，`Exits::others` 是它們上次說的。規則的理由見 [proxies.md](proxies.md)〈以 Claude 看到的出口為準〉。
+- 請求只有 `GET`、`host` 與 `accept: */*`（HTTP/1.1），沒有 User-Agent、cookie，也沒有任何帳號的資料，問位置的服務也一樣；不跟隨轉址；每個服務連線 10 秒、整體 15 秒（三個都逾時最多約 45 秒）；回應上限 16 KiB。
 - 帳密以 URL 的 userinfo 交給 reqwest（會百分比編碼），不寫進任何 log。
 - 出口在哪裡（`GeolocationService::location_for_ip`）：經同一個代理、以同樣的憑證規則問 `ipwho.is`，沒有可用的答案時改問 GeoJS（`get.geojs.io`），只給它們出口位址。合計每秒最多一個請求；同一個位址的答案留 24 小時，沒有時區的只留 1 分鐘，`proxy.test` 一律重問。daemon 拿它決定帳號的時區，見 [proxies.md](proxies.md)〈時區與語言跟隨代理〉。
 
@@ -571,6 +600,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 | 變體 | 何時 |
 |---|---|
 | `NotCreated`／`AlreadyCreated`／`UnknownFiles` | 帳號檔案的狀態不符合要求 |
+| `DiskLocationMissing { root, source }` | 帳號磁碟的位置不在，或不是原來的那一個（見〈帳號的檔案〉）；`source` 是原因 |
 | `NoBaseImage` | 還沒安裝 Linux 基底映像 |
 | `Busy`／`NotRunning`／`ShutDown` | 目前狀態不允許這個操作 |
 | `NoProxy` | 沒有代理：不開機；`check_exit_ip` 也不查 |
@@ -586,8 +616,10 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 | 種類 | 位置 | 內容 |
 |---|---|---|
-| 單元測試 | `src/*` 底部 | 資料夾規則（Claude Manager 自己的資料夾、Linux 自己的路徑）、資料夾身分與被換成 symlink／同名資料夾、5 秒沒回應的資料夾、只由設定算出的移除、唯讀的分享與 bind、重疊判斷、share key、紀錄檔、OSC、出口 IP 解析與內建根憑證、登入 email 解析、時鐘偵測、閒置判斷、cloud-init 狀態（含失敗模組）、時區與語系的檢查與 script、Windows 共用資料夾的 git 設定（安裝與保留原有設定；以真的 git 數 `git status` 重讀幾個檔案）、下載量計算（只算 VM 的連線）、速率與停滯判斷、重試間隔、安裝輸出的分行與上限、進度的發布與清除、對話查詢 helper（訊框的解析與上限、回覆依編號對應、放棄的呼叫端、逾時與出錯時丟掉，暫停時間；以及用 Mac 的 python3 實際執行 helper：開著的檢查與列表和一次性指令逐位元組相同、失敗也相同、截斷相同、慢的列表不擋開著的檢查、stdin 結束或看不懂請求就退出、用一次性指令的 python3、命令列不含 `claude`） |
+| 單元測試 | `src/*` 底部 | 資料夾規則（Claude Manager 自己的資料夾、Linux 自己的路徑）、資料夾身分與被換成 symlink／同名資料夾、5 秒沒回應的資料夾、只由設定算出的移除、唯讀的分享與 bind、重疊判斷、開機後才加入的保護路徑、share key、紀錄檔、帳號資料夾的結構、磁碟的位置（不在、換成別的、標記壞掉、別人讀得到、連結）、建立到一半時位置不見了、OSC、出口 IP 解析與內建根憑證、登入 email 解析、時鐘偵測、閒置判斷、cloud-init 狀態（含失敗模組）、時區與語系的檢查與 script、Windows 共用資料夾的 git 設定（安裝與保留原有設定；以真的 git 數 `git status` 重讀幾個檔案）、下載量計算（只算 VM 的連線）、速率與停滯判斷、重試間隔、安裝輸出的分行與上限、進度的發布與清除、對話查詢 helper（訊框的解析與上限、回覆依編號對應、放棄的呼叫端、逾時與出錯時丟掉，暫停時間；以及用 Mac 的 python3 實際執行 helper：開著的檢查與列表和一次性指令逐位元組相同、失敗也相同、截斷相同、慢的列表不擋開著的檢查、stdin 結束或看不懂請求就退出、用一次性指令的 python3、命令列不含 `claude`） |
 | 出口 IP | `tests/exit_ip.rs` | 經 `MockSocks` 與它自己回答的 HTTP 查詢服務：名稱交給代理、trace 沒有位址或失敗時改問 ipify、前兩個都失敗時第三個回答、三個都失敗是 `ServiceUnavailable`（不是代理錯誤）、帳密被拒／拒絕連線／代理不在時各自的錯誤、錯誤訊息不含密碼 |
+| Claude 看到的出口 | `tests/exit_ip.rs`、`src/exit_watch_tests.rs` | 送出的每個位元組（沒有 User-Agent 與 cookie）、不跟隨轉址；`claude.ai` 的名稱經代理問 resolver、代理只收到 IPv4 位址，它不回答或回了別的時用一般網站的，分流時用它的，一小時內不重複問（只放行 `claude.ai` 的代理也是），同時來的查詢共用一次，出口變了與代理恢復後立刻問 |
+| 實機出口 IP | `tests/real_exit_ip.rs`（`#[ignore]`） | 經 `CM_TEST_PROXY` 指定的 SOCKS5 代理，真的問每個查詢服務各一次：請求不說是誰問的，照樣有答案；看到的出口位址不印出來 |
 | 內附套件 | `src/packages/`（單元測試） | 兩份鎖定清單都合格、拒絕夾帶 shell 字元或路徑的清單、檔案被換掉或少了就拒絕、簽章清單必須剛好是鎖定的檔案；apt 來源改寫以主機的 `sh`／`awk`／`sed` 實際執行（deb822 與舊格式、只有 `deb-src` 的段落、保留權限、第二次不變）；離線 script 以替身指令實際執行（先驗證再安裝、`--no-download` 等參數、apt 的檔名與 `%3a`、略過較新的套件、失敗時不留暫存檔）；apt 進度行的解析 |
 | 實機套件 | `tests/real_packages.rs`（`#[ignore]`） | 真的 arm64 VM，代理拒絕所有目的地：git 與 ncurses-term 只能從內附檔案安裝；檢查版本、手動／自動標記、`Types: deb`、history.log 的 `--no-download`、沒有暫存檔、代理沒看到 Debian |
 | 生命週期 | `tests/lifecycle/` | `cm_instance::testing` 的假 `Hypervisor`（讀 seed 取得主機金鑰、以 ARP 驗證閘道已在 `start` 前接上、像真的後端一樣拒絕不存在的共用資料夾，也能模擬拒絕所有分享更新）＋行程內 russh guest（逐一辨識我們送出的 script 並檢查是否該用 sudo，不認得的一律失敗；安裝程式可以成功、失敗或卡住直到收到訊號；`sh -c` 的 script 可以從 stdin 收資料；對話查詢 helper 以同樣的答案回應，也能起不來、亂回或收了請求不回；從不在 Mac 上執行）。71 個測試涵蓋內附套件的離線安裝、失敗時退回 Debian、apt 來源先改寫、重試時略過已裝好的套件、Debian 下載與安裝程式下載的已知大小進度，以及開機、沒有代理時不開機、拿掉代理後 Linux 照常執行但 DNS 什麼都不連、加入進行中的開機、逾時（180／60 秒，暫停時間）、開機中停止、呼叫端放棄的停止與建立、與其他檔案共存的帳號資料夾、強制停止插隊、當機、VM 內關機、主機金鑰不符、佈建與重試（含重試後仍失敗）、下載停滯時 KILL 並重試、失敗後間隔加長的重試、6 次後放棄、閒置與即時修改的閒置上限、磁碟加大、工作階段、共用資料夾（含 Mac 上改名、重疊拒絕、被換成 symlink 或同名資料夾、保留的資料夾消失時仍能移除、helper 拒絕時殺掉 VM、daemon 的保護路徑、執行中切換唯讀）、對話共用、登入 email、喚醒、時區與語系（即時、拒絕、停止時改了下次開機套用）、開機中與執行中丟掉 runtime、對話查詢 helper（一個 helper 回答開著與列表且不算活動、起不來／亂回／卡住到逾時時這一次改用一次性指令並換新的、失敗時的錯誤相同、不擋閒置關機、每次開機一個） |
@@ -611,7 +643,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 - 機密：代理密碼只在 `ProxyConfig`（`Zeroizing`）與 reqwest 內；不記錄終端內容、登入網址的查詢字串、OAuth code。
 - 輸入上限：紀錄檔 64 KiB、出口 IP 回應 16 KiB、每行 log 2000 字元（安裝程式沒有換行的輸出每 64 KiB 切一次）、`run` 輸出由 `cm-guest` 限制、序列埠 log 由 helper 輪替（見 `docs/vm.md`）。
 - 時區與語系：Mac 端先驗證格式，再以單引號跳脫放進 script；Linux 不認得的值回明確的錯誤。
-- 對外請求只帶 `claude-manager-dev`，沒有任何個資。
+- 查出口與位置的請求不帶 User-Agent、cookie 與任何個資。
 
 ## 已知限制
 
@@ -620,7 +652,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 - `Packages` 步驟仍是固定的 20 分鐘上限（它有一大段時間是在等 apt 的鎖，不能用網路進度判斷）。
 - 內附套件依目前釘的基底映像（20261021-2638）計算。之後換成較新的映像時，若映像裡的 `perl-base` 等套件比內附的 perl 新，離線安裝會失敗並退回 Debian；換映像時要以 `packages.py pin --image <新版本>` 重新釘選。
 - 下載進度的檔案大小要多問兩個很小的 manifest（和安裝程式自己問的一樣，經同一個代理）。
-- 出口 IP 查詢只依內建根憑證驗證 TLS，沒有撤銷檢查（webpki 不做 OCSP／CRL）。三個服務都逾時時，一次檢查最多約 45 秒。
+- 出口 IP 查詢只依內建根憑證驗證 TLS，沒有撤銷檢查（webpki 不做 OCSP／CRL）。三個服務都逾時時，一次檢查最多約 45 秒；之後才問 `claude.ai` 的，再加 10 秒。
 - reqwest 只接受放在 proxy URL 裡的 SOCKS 帳密，所以每次檢查時密碼會被複製進 reqwest 的設定（無法清零），檢查結束即釋放。錯誤訊息與 `Debug` 不含密碼（有測試）。
 - 共用資料夾的 TOCTOU：檢查以 fd 進行，但 helper 以路徑重新開啟，兩者之間仍有極短的空檔；已分享的資料夾之後被換掉，要到下一次套用（設定變更或開機）才會撤下。
 - 移除正在使用的共用資料夾，VM 內使用它的程序會壞掉（同 `docs/vm.md`）。
@@ -631,7 +663,9 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 | 項目 | daemon 的對應 |
 |---|---|
-| `InstanceSpec.protected_paths: Vec<PathBuf>` | 已對應：`mapping::spec` 填入 App 的資料與 log 資料夾、安裝 `claudeN` 指令的資料夾（目前的與這個 profile 預設的）；daemon 自己的 `FolderRules` 用同一份，另外會跟著目前安裝的指令資料夾即時更新 |
+| `InstanceSpec.protected_paths: Vec<PathBuf>` | 已對應：`mapping::spec` 填入 App 的資料與 log 資料夾、安裝 `claudeN` 指令的資料夾（目前的與這個 profile 預設的）；daemon 自己的 `FolderRules` 用同一份，另外會跟著目前安裝的指令資料夾與帳號磁碟的所有位置即時更新 |
+| `InstanceSpec.disk_roots: Vec<PathBuf>`、`InstanceRuntime::set_disk_roots(roots)` | 已對應：`disk_locations` 裡的每個位置，不論有沒有帳號使用。位置有增減時，新的清單和共用資料夾的設定一起交給每個帳號（`SharingTarget`），在資料夾之前套用 |
+| `InstanceSpec.disk_location`、`InstanceRuntime::set_disk_location(location)`、`InstanceError::DiskLocationMissing` | 帳號只記位置的 id，daemon 每次啟動帳號前依 `disk_locations` 重新查出路徑交給 runtime，所以改過路徑的位置下次啟動就用新的。查不到的 id 不會當成資料資料夾，帳號會啟動失敗。`DiskLocationMissing` 對應 `disk_missing`，原因見下方〈磁碟不在時〉 |
 | `Project.identity: FolderIdentity { file_id, birth_ns }` | 已對應：以 `cm_platform::inspect_folder` 得到的正規化路徑與身分填入 |
 | `Project.read_only` | 已對應：只能讀取這個資料夾的帳號（`folder_access.is_read_only`，`FolderView.readOnly`）傳 `true`，其他能存取的帳號都可寫；`folder.setReadOnly`、`folder.setAccess`、刪除帳號都會在回應前重新套用到執行中的帳號（`sharing::sync` → `SharingTarget.folders[].read_only`） |
 | `InstanceRuntime::set_environment(timezone, locale)` | 已對應：`instance.update` 改時區或語系時先呼叫（執行中立刻套用；Linux 不認得時回錯誤、什麼都不存、把舊的值放回 runtime；其他失敗改為下次啟動套用並標 `pendingRestart`），還原備份時也對既有帳號呼叫 |
@@ -641,11 +675,23 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 | `InstanceRuntime::install_progress()` → `Option<InstallProgress>` | 已對應：`SetupState::Running { step: ClaudeCode | Packages, progress? }`，`SetupProgress { attempt, bytes, bytesPerSecond, retryInSeconds?, done?, total? }`（`runtime/real/setup.rs`、`mapping.rs`）；換步驟立刻送，只有進度改變時每個帳號每秒最多一則。2026-10-22：`Packages` 步驟從 Debian 下載時也帶進度，`done`／`total` 來自 `InstallProgress.file` |
 | `Deps.packages: Option<OfflinePackages>` | 已對應（2026-10-22）：macOS 的 `runtime/real/packages.rs` 找 App 的 `Resources/linux-packages`（開發版用 `target/linux-packages/<arch>`）；Windows 的 `runtime/real/windows.rs` 用 `linux/assets.json` 的 `setup_packages`，每個都要在簽章清單裡；找不到或不符時記一則 log、帳號照常從 Debian 下載 |
 | `ExitIpError::ServiceUnavailable(ServiceFailures)` | 已對應：`proxy_check::exit_ip_error` → 新的 `exit_ip_unavailable`（參數 `proxy`、`detail`） |
-| `ExitIpService.second_fallback_url` | 已對應（測試的 `exit_ip_service()`） |
+| `ExitIpService.second_fallback_url`、`claude_url` | 已對應（測試的 `exit_ip_service()`） |
+| `ExitWatch`、`Exits` | 已對應：每個代理一份（`region/mod.rs`），代理或它經過的前置改了設定就換新的；`proxy_check` 用算數的那個出口查位置、寫 `ProxyCheck`，還沒儲存的設定各用一次性的一份 |
 | `ExitIpSource::AmazonCheckIp` | 不需要：daemon 不顯示來源 |
 | `InstanceRuntime::set_local_ssh_keys(keys)`、`recorded_ssh_identity(dir)`、`InstanceError::LocalSshKeys(_)` | 已對應（2026-11-09）：`ssh_access/guest.rs` 依帳號排隊呼叫，開啟／關閉時與每次啟動完成後各對帳一次（開啟的帳號給它那一把，其他給空清單）；`ssh_access/hosts.rs` 用 `recorded_ssh_identity` 寫設定段與 `known_hosts`。錯誤：`TooManyKeys`／`InvalidKey` → `internal`，`InvalidHostKey`／`Reverted`／`Unsupported` → `guest_unreachable`（`Unsupported` 另帶 `reason`）；沒有專屬的錯誤碼 |
 | `InstanceSpec.lan_access`、`InstanceRuntime::set_lan_access(enabled)` | 已對應（2026-11-14）：`mapping::spec` 帶入帳號存的值；`instance.update` 的 `lanAccess` 改變時立刻呼叫（不論 Linux 有沒有在執行，不標 `pendingRestart`），還原備份時對既有帳號呼叫（一律關閉），`system.reset` 對留下的帳號呼叫（關閉）。實際套用的帳號在 log 記一行 info（帳號 id 與開關） |
 | `InstanceSpec.claude_version`、`set_claude_version`、`claude_code()`、`Provisioning::Unreleased`、`InstanceError::ClaudeVersionUnreleased` | 已對應（2026-11-26）：`mapping::spec` 帶入帳號的 `claude_version`；`instance.update` 改了它時經 `config_changed` 呼叫 `set_claude_version`（下次啟動套用），執行中標 `pendingRestart`；`follow.rs` 在 Linux 就緒時把 `claude_code()` 送成 `InstanceStatus.claudeCode`（停止時清掉）；`Unreleased` 與 `ClaudeVersionUnreleased` → `claude_version_unavailable`（參數 `account`、`version`） |
 | `InstanceEvent::Warning` 中 `installing Claude Code: …; trying again in N s` | 以進度呈現：等待重試時 `progress.retryInSeconds` 每秒倒數（`bytesPerSecond` 為 0），介面可顯示「下載停滯，N 秒後重試」；原因的文字只在 log（cm-instance 已以 `tracing::warn!` 記錄） |
+
+### 磁碟不在時
+
+帳號的 Linux 磁碟在別的位置時（`docs/data-model.md`〈帳號磁碟的位置〉），那個磁碟可能沒接上、換了路徑、被系統拒絕，或睡著、壞掉而沒有回應。daemon 這邊在 `crates/cm-daemon/src/disk_locations/`。
+
+- **什麼時候看**：daemon 啟動後每個位置看一次；帳號啟動前（`RealAccount::find_disk`）、`diskLocation.list` 與 `diskLocation.recheck` 各看一次；不在的位置每 5 秒再看一次，直到回來。在的位置不會定時去看，磁碟可以休眠。
+- **怎麼看**：讀 `location.json` 核對 `id` 與 `profile`，再核對這個位置上每個已建立帳號的檔案都在。每次都在自己的執行緒上（不用 tokio 的 blocking 執行緒，daemon 結束時會一直等它們），同一個位置同時只有一次，問的人一起等；各自最多等一段時間（啟動帳號 30 秒，列表 10 秒，定時 5 秒），也可以提早放棄。等不到算 `unreadable`，之後才來的答案一樣算數。一個位置沒有回應時，別的位置與別的帳號照常。
+- **原因**：`not_connected`（磁碟沒接上，或那個路徑上是別的磁碟）、`folder_missing`（磁碟在，資料夾不在或不再是這個位置）、`refused`（macOS 拒絕背景服務，`EPERM`）、`no_permission`（資料夾本身的權限）、`unreadable`（其他錯誤或沒有回應）。後三種附上系統的錯誤，不會說成「不在」。
+- **帳號**：啟動失敗回 `disk_missing`，不下載、不建立任何東西，也不改用資料資料夾。`InstanceStatus.diskMissing` 說明原因與從什麼時候開始；磁碟回來後自己消失，因為它而啟動失敗的帳號回到「已停止」。搬移中的帳號由搬移負責。
+- **重新指定**（`diskLocation.relocate`）：選的資料夾裡要有同一個 `id` 的位置，而且那個位置上每個帳號的檔案都在，否則回 `disk_location_unusable`（`not_here`）。只改路徑，不搬、不建立、不刪除檔案，同一個位置上的帳號一起恢復。那裡有帳號在執行、或正在匯出、還原時回 `busy`，有搬移用到它時回 `disk_move_in_progress`。兩個磁碟互換了代號時，兩個位置的路徑一起互換。
+- **選資料夾**（`diskLocation.check`、`diskLocation.setDefault`、搬移的目的地）：規則在 `cm_platform::check_disk_folder`；daemon 交給它 Claude Manager 自己的資料夾、`claudeN` 指令的資料夾與帳號看得到的每個共用資料夾。資料夾裡是已知位置的複本，而原來的還在（或不能確定不在）時回 `taken`；確定不在時當成重新指定。
 
 2026-10-14 晚間：以上全部已對應，並有測試（`runtime/real/mapping.rs`、`runtime/real/setup.rs` 的單元測試，`tests/real_runtime.rs` 的唯讀切換與時區語系，`tests/proxy_check.rs` 的 `exit_ip_unavailable`）。

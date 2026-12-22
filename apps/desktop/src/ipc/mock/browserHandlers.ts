@@ -1,5 +1,6 @@
 import { isWithin } from '@/lib/paths';
 import type { Methods } from '../methods';
+import { disksOf } from './disks';
 import type { MockRuntime } from './runtime';
 import { retriedSignIn } from './signIns';
 
@@ -15,6 +16,7 @@ export function browserHandlers(runtime: MockRuntime) {
     const id = entry.instance.id;
     if (entry.status.state.kind === 'deleting')
       runtime.fail('busy', 'the account is being deleted');
+    disksOf(runtime).refuseUse(entry);
     if (url != null) {
       let valid = false;
       try {
@@ -38,7 +40,9 @@ export function browserHandlers(runtime: MockRuntime) {
     return runtime.browserStatus(id);
   };
   const openFile: Handler<'browser.openFile'> = ({ instance, path }) => {
-    const id = runtime.findInstance(instance).instance.id;
+    const entry = runtime.findInstance(instance);
+    const id = entry.instance.id;
+    disksOf(runtime).refuseUse(entry);
     const isSeen = runtime.state.folders.some(
       (folder) => folder.instances.includes(id) && isWithin(path, folder.path),
     );

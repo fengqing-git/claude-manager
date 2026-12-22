@@ -4,7 +4,14 @@ import type { AttachParams } from '@/ipc/types';
 import { pretendPlatform } from '@/test/fixtures';
 import { pressChord } from '@/test/keys';
 import { SHIFT_ENTER_SEQUENCE } from './keyboard';
-import { connectTerminal, disposeTerminal, mountTerminal } from './terminalRegistry';
+import { entries } from './terminalEntries';
+import {
+  connectTerminal,
+  disposeTerminal,
+  mountTerminal,
+  reconnectTerminal,
+  type SessionTarget,
+} from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
 
 const launch = vi.hoisted(() => ({ ended: vi.fn() }));
@@ -45,6 +52,7 @@ vi.mock('@xterm/xterm', () => ({
       element.append(xterm.input);
     }
     paste = xterm.paste;
+    reset() {}
     refresh() {}
     focus() {}
     blur() {}
@@ -80,6 +88,7 @@ const session = {
 };
 const copyText = vi.fn();
 const copyFromLinux = vi.fn();
+const CONFIG = { fontSize: 13, theme: {}, screenReader: false };
 let attached: { params: AttachParams; handlers: TerminalHandlers } | null = null;
 let tabId = '';
 let container: HTMLDivElement;
@@ -92,33 +101,29 @@ function press(chord: string, patch: Partial<KeyboardEvent> = {}) {
   return { toProgram: handler(event), isPrevented: event.defaultPrevented };
 }
 
-function connect(kind: 'claude' | 'shell', options?: { parent?: string }) {
-  tabId = useTerminalStore.getState().openTab(1, kind, '/', options);
-  container = document.createElement('div');
-  document.body.append(container);
-  mountTerminal(tabId, container, {
-    fontSize: 13,
-    theme: {},
-    screenReader: false,
-  });
+function target(): SessionTarget {
   const client = {
     attachTerminal: (params: AttachParams, handlers: TerminalHandlers) => {
       attached = { params, handlers };
       return session;
     },
   } as unknown as DaemonClient;
-  connectTerminal(
-    tabId,
-    {
-      client,
-      instance: 'work',
-      appVersion: '1.0.0',
-      openLink: () => {},
-      copyText,
-      copyFromLinux,
-    },
-    { kind, cwd: '/' },
-  );
+  return {
+    client,
+    instance: 'work',
+    appVersion: '1.0.0',
+    openLink: () => {},
+    copyText,
+    copyFromLinux,
+  };
+}
+
+function connect(kind: 'claude' | 'shell', options?: { parent?: string }) {
+  tabId = useTerminalStore.getState().openTab(1, kind, '/', options);
+  container = document.createElement('div');
+  document.body.append(container);
+  mountTerminal(tabId, container, CONFIG);
+  connectTerminal(tabId, target(), { kind, cwd: '/' });
 }
 
 function reconnect(kind: 'claude' | 'shell', options?: { parent?: string }) {
@@ -235,6 +240,40 @@ describe('a session that ends', () => {
     } as Parameters<TerminalHandlers['onEvent']>[0]);
     expect(useTerminalStore.getState().tabs[tabId]?.phase).toBe('failed');
     expect(launch.ended).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab put back that has shown no terminal yet, started again', () => {
+  const program = { kind: 'claude', cwd: '/' } as const;
+  let id = '';
+
+  beforeEach(() => {
+    attached = null;
+    const store = useTerminalStore.getState();
+    id = store.openTab(1, 'claude', '/');
+    store.updateTab(id, { phase: 'exited', held: { kind: 'ended', reason: 'exited' } });
+  });
+
+  afterEach(() => {
+    disposeTerminal(id);
+    useTerminalStore.getState().closeTab(id);
+  });
+
+  it('says it starts, and does once its terminal shows', () => {
+    reconnectTerminal(id, target(), program);
+    const tab = useTerminalStore.getState().tabs[id];
+    expect(tab?.phase).toBe('connecting');
+    expect(tab?.held).toBeUndefined();
+    expect(attached).toBeNull();
+    mountTerminal(id, container, CONFIG);
+    expect(attached).not.toBeNull();
+  });
+
+  it('stays closed when it was closed meanwhile', () => {
+    useTerminalStore.getState().closeTab(id);
+    reconnectTerminal(id, target(), program);
+    expect(entries.has(id)).toBe(false);
+    expect(useTerminalStore.getState().tabs[id]).toBeUndefined();
   });
 });
 

@@ -5,12 +5,12 @@ use std::sync::Arc;
 use bytes::Bytes;
 use cm_model::{InstanceId, Preferences};
 use cm_proto::chat::ChatRef;
-use cm_proto::{ChatHostRole, ChatRecord};
+use cm_proto::{ApiError, ChatHostRole, ChatRecord};
 use serde_json::json;
 use tokio::sync::watch;
 
 use super::super::host::{Host, Surroundings};
-use super::super::lifecycle::{NewLog, Reservation};
+use super::super::lifecycle::{NewLog, Outcome, Reservation};
 use super::super::line_log::LineLog;
 use super::super::roles::RoleLog;
 use super::super::screen::TerminalSize;
@@ -103,6 +103,17 @@ pub(crate) fn terminal(host: &Host, cols: u16, rows: u16) -> u64 {
         ChatHostRole::Terminal,
         NewLog::Terminal(Box::new(log)),
     )
+}
+
+/// Its terminal's program could not start, for `error`.
+pub(crate) fn fail_terminal(host: &Host, error: ApiError) {
+    let generation = terminal(host, 80, 24);
+    host.session_ended(
+        ChatHostRole::Terminal,
+        generation,
+        Outcome::Failed(error),
+        None,
+    );
 }
 
 /// The terminal printed `bytes`, as its keeper records them.

@@ -2,8 +2,10 @@
 import type { ApiError } from "./ApiError";
 import type { ClaudeCodeStatus } from "./ClaudeCodeStatus";
 import type { ClaudeEngines } from "./ClaudeEngines";
+import type { DiskMissing } from "./DiskMissing";
 import type { InstanceState } from "./InstanceState";
 import type { MailboxRenewal } from "./MailboxRenewal";
+import type { OldDisk } from "./OldDisk";
 import type { ProxyHealth } from "./ProxyHealth";
 import type { ReceiverPluginStatus } from "./ReceiverPluginStatus";
 import type { SetupState } from "./SetupState";
@@ -73,6 +75,16 @@ copyRestricted?: boolean,
  * (`account_copy_restricted`); only present while true.
  */
 copyBlocked?: boolean, 
+/**
+ * The place of the account's Linux disk can't be reached, so the account can't start
+ * (`disk_missing`). Gone by itself once the place is back.
+ */
+diskMissing?: DiskMissing, 
+/**
+ * What the last move of its disk left where the disk was, until the account has started
+ * from where it is now.
+ */
+oldDisk?: OldDisk, 
 /**
  * Claude Code in Linux as this start left it; only while Linux runs, from the time it was
  * checked.

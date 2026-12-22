@@ -2,8 +2,10 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CString, OsStr};
+use std::fs::File;
 use std::io;
 use std::mem::MaybeUninit;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +20,8 @@ const NAME_BYTES: usize = 768;
 pub struct MountedVolume {
     /// Where it is mounted, such as `/Volumes/Backup`.
     pub mount_point: PathBuf,
+    /// What is mounted there, such as `/dev/disk3s5`.
+    pub device: String,
     /// Its file system, such as `apfs` or `smbfs`.
     pub file_system: String,
     /// Bytes available to unprivileged users (`f_bavail * f_bsize`, saturating).
@@ -26,6 +30,9 @@ pub struct MountedVolume {
     /// On one of this computer's disks, rather than another computer's.
     pub is_local: bool,
     pub is_read_only: bool,
+    /// Everyone who signs in counts as the owner of everything on it, as macOS has it for other
+    /// disks than its own unless told otherwise.
+    pub ignores_ownership: bool,
     /// Finder shows it: not a hidden part of the system.
     pub is_browsable: bool,
     /// Mounted on demand.
@@ -72,6 +79,17 @@ pub fn volume_space(path: &Path) -> io::Result<MountedVolume> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: the record started zeroed and statfs filled it in; every bit pattern is valid.
+    Ok(volume(unsafe { record.assume_init_ref() }))
+}
+
+/// The volume an open file or folder is on.
+pub(crate) fn volume_of(file: &File) -> io::Result<MountedVolume> {
+    let mut record = MaybeUninit::<libc::statfs>::zeroed();
+    // SAFETY: the descriptor is open and `record` is valid for writing one `statfs` record.
+    if unsafe { libc::fstatfs(file.as_raw_fd(), record.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the record started zeroed and fstatfs filled it in; every bit pattern is valid.
     Ok(volume(unsafe { record.assume_init_ref() }))
 }
 
@@ -123,13 +141,16 @@ fn volume(record: &libc::statfs) -> MountedVolume {
     let flag = |flag: libc::c_int| record.f_flags & flag.unsigned_abs() != 0;
     let block = u64::from(record.f_bsize);
     let chars = |chars: &[libc::c_char]| chars.iter().map(|&unit| unit as u8).collect::<Vec<u8>>();
+    let name = |field: &[libc::c_char]| String::from_utf8_lossy(text(&chars(field))).into_owned();
     MountedVolume {
         mount_point: PathBuf::from(OsStr::from_bytes(text(&chars(&record.f_mntonname)))),
-        file_system: String::from_utf8_lossy(text(&chars(&record.f_fstypename))).into_owned(),
+        device: name(&record.f_mntfromname),
+        file_system: name(&record.f_fstypename),
         available_bytes: record.f_bavail.saturating_mul(block),
         total_bytes: record.f_blocks.saturating_mul(block),
         is_local: flag(libc::MNT_LOCAL),
         is_read_only: flag(libc::MNT_RDONLY),
+        ignores_ownership: flag(libc::MNT_IGNORE_OWNERSHIP),
         is_browsable: !flag(libc::MNT_DONTBROWSE),
         is_automounted: flag(libc::MNT_AUTOMOUNTED),
     }
@@ -155,6 +176,7 @@ mod tests {
             .find(|volume| volume.mount_point == Path::new("/"))
             .unwrap();
         assert!(root.is_local && root.total_bytes > 0, "{root:?}");
+        assert!(!root.ignores_ownership, "{root:?}");
         let data = volumes
             .iter()
             .find(|volume| volume.mount_point == Path::new("/System/Volumes/Data"));
@@ -173,6 +195,11 @@ mod tests {
         );
         let error = volume_space(&dir.path().join("missing")).unwrap_err();
         assert_eq!(error.raw_os_error(), Some(libc::ENOENT));
+
+        let opened = volume_of(&File::open(dir.path()).unwrap()).unwrap();
+        assert_eq!(opened.mount_point, volume.mount_point);
+        assert_eq!(opened.device, volume.device);
+        assert!(opened.device.starts_with("/dev/"), "{opened:?}");
     }
 
     #[test]

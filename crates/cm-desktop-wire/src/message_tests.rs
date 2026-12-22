@@ -300,6 +300,7 @@ fn rejects_a_scale_of_zero() {
         frames_in_flight: 1,
         scale_120: None,
         work_area: None,
+        sound: false,
     };
     assert!(hello.validate().is_err());
 }
@@ -354,6 +355,7 @@ fn a_hello_without_frames_in_flight_means_one_and_any_offer_is_taken() {
         frames_in_flight,
         scale_120: None,
         work_area: None,
+        sound: false,
     };
     // Any offer is fine: Linux clamps it to what it can do.
     for offer in [
@@ -370,8 +372,8 @@ fn a_hello_without_frames_in_flight_means_one_and_any_offer_is_taken() {
     assert_eq!(value["frames_in_flight"], 2);
 }
 
-/// `hello`, `output` and `pointer_motion` as display programs from before trails and work areas
-/// read them.
+/// `hello`, `output`, `pointer_motion` and `key` as display programs from before trails, work
+/// areas and the times of keys read them.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Before {
@@ -387,6 +389,10 @@ enum Before {
         id: u32,
         x: f64,
         y: f64,
+    },
+    Key {
+        code: u32,
+        pressed: bool,
     },
 }
 
@@ -466,6 +472,54 @@ fn a_pointers_trail_is_short_finite_and_timed() {
 }
 
 #[test]
+fn the_time_of_a_key_is_new_to_neither_side() {
+    let key = |time| ToGuest::Key {
+        code: 30,
+        pressed: true,
+        time,
+    };
+    let text = serde_json::to_string(&key(Some(1016.5))).unwrap();
+    assert_eq!(
+        text,
+        r#"{"type":"key","code":30,"pressed":true,"time":1016.5}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<ToGuest>(&text).unwrap(),
+        key(Some(1016.5))
+    );
+    let before = Before::Key {
+        code: 30,
+        pressed: true,
+    };
+    assert_eq!(serde_json::from_str::<Before>(&text).unwrap(), before);
+    let old = r#"{"type":"key","code":30,"pressed":true}"#;
+    assert_eq!(serde_json::from_str::<ToGuest>(old).unwrap(), key(None));
+    assert_eq!(serde_json::to_string(&key(None)).unwrap(), old);
+
+    let preedit = |time| ToGuest::Preedit {
+        text: "ni".to_owned(),
+        cursor_begin: 2,
+        cursor_end: 2,
+        time,
+    };
+    let commit = |time| ToGuest::Commit {
+        text: "你".to_owned(),
+        time,
+    };
+    let kinds: [fn(Option<f64>) -> ToGuest; 3] = [key, preedit, commit];
+    for typed in kinds {
+        assert!(typed(None).validate().is_ok() && typed(Some(0.0)).validate().is_ok());
+        assert!(typed(Some(f64::NAN)).validate().is_err());
+        assert!(typed(Some(f64::INFINITY)).validate().is_err());
+        let text = serde_json::to_string(&typed(Some(2.0))).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ToGuest>(&text).unwrap(),
+            typed(Some(2.0))
+        );
+    }
+}
+
+#[test]
 fn the_work_area_rides_beside_the_whole_screen() {
     let work_area = Some(WorkArea {
         width: 1440,
@@ -480,6 +534,7 @@ fn the_work_area_rides_beside_the_whole_screen() {
         frames_in_flight: 2,
         scale_120: None,
         work_area,
+        sound: false,
     };
     let output = ToGuest::Output {
         scale: 2,

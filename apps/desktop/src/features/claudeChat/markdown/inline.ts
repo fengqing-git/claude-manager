@@ -9,6 +9,7 @@ export type Inline =
   | { kind: 'text'; text: string }
   | { kind: 'code'; text: string }
   | { kind: 'url'; url: string }
+  | { kind: 'break' }
   | { kind: 'strong' | 'em' | 'strike'; children: Inline[] }
   | { kind: 'link'; destination: string; children: Inline[] };
 
@@ -22,14 +23,20 @@ const MAX_DEPTH = 6;
  */
 const ESCAPABLE = /[`*~[\]()|]/;
 /**
- * A bare address ends where a sentence goes on: at full-width punctuation, at bold or strike
- * marks, and before the `](` of a link whose text is the address itself.
+ * A bare address ends where a sentence goes on: at full-width punctuation, at Chinese or Japanese
+ * written right after it, at bold or strike marks, and before the `](` of a link whose text is the
+ * address itself.
  */
 const ADDRESS =
-  /https?:\/\/(?:[^\s<>"`\]*~。，、；：！？「」『』（）【】《》〈〉…]|\*(?!\*)|~(?!~)|\](?!\())+/y;
+  /https?:\/\/(?:[^\s<>"`\]*~。，、；：！？「」『』（）【】《》〈〉…\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|\*(?!\*)|~(?!~)|\](?!\())+/uy;
+/** After a folder of the path or a query's `=`, Chinese or Japanese names the page itself. */
+const NAMES_PAGE = /^https?:\/\/(?:[^/]+\/.*\/|.*=)$/s;
+const PAGE = /(?:[^\s<>"`\]*~。，、；：！？「」『』（）【】《》〈〉…]|\*(?!\*)|~(?!~)|\](?!\())+/y;
 const MAX_ADDRESS_CHARS = 8192;
 const DESTINATION =
   /\(\s*(<[^<>\n]*>|(?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/y;
+/** The one tag models write for want of another way: a new line inside a table's cell. */
+const BREAK = /<br\s*\/?>/iy;
 /** Stands in for code, escapes and addresses while delimiters are matched: never one itself. */
 const HIDDEN = '';
 
@@ -75,8 +82,17 @@ function backtickRuns(text: string): Map<number, number[]> {
   return runs;
 }
 
-/** Code spans, escapes and bare addresses, by where they start. */
-function findAtoms(text: string): Map<number, Atom> {
+/** The bare address that starts at `index`, up to where the sentence around it goes on. */
+function addressAt(text: string, index: number): string {
+  ADDRESS.lastIndex = index;
+  const address = ADDRESS.exec(text)?.[0] ?? '';
+  if (!NAMES_PAGE.test(address)) return address.slice(0, MAX_ADDRESS_CHARS);
+  PAGE.lastIndex = index + address.length;
+  return (address + (PAGE.exec(text)?.[0] ?? '')).slice(0, MAX_ADDRESS_CHARS);
+}
+
+/** Code spans, escapes, bare addresses and a cell's line breaks, by where they start. */
+function findAtoms(text: string, isCell: boolean): Map<number, Atom> {
   const atoms = new Map<number, Atom>();
   const runs = backtickRuns(text);
   const cursors = new Map<number, number>();
@@ -108,12 +124,16 @@ function findAtoms(text: string): Map<number, Atom> {
       character === 'h' &&
       (text.startsWith('http://', index) || text.startsWith('https://', index))
     ) {
-      ADDRESS.lastIndex = index;
-      const candidate = (ADDRESS.exec(text)?.[0] ?? '').slice(0, MAX_ADDRESS_CHARS);
+      const candidate = addressAt(text, index);
       const length = urlLength(candidate);
       const url = webUrl(candidate.slice(0, length));
       if (url) atoms.set(index, { end: index + length, node: { kind: 'url', url } });
       index += Math.max(url ? length : candidate.length, 1);
+    } else if (isCell && character === '<') {
+      BREAK.lastIndex = index;
+      const length = BREAK.exec(text)?.[0].length ?? 0;
+      if (length > 0) atoms.set(index, { end: index + length, node: { kind: 'break' } });
+      index += Math.max(length, 1);
     } else {
       index += 1;
     }
@@ -256,6 +276,7 @@ class InlineReader {
   }
 }
 
-export function parseInline(text: string): Inline[] {
-  return new InlineReader(text, findAtoms(text)).read(0, text.length, 0);
+/** `isCell`: the text is a table cell's, where `<br>` starts a new line. */
+export function parseInline(text: string, isCell = false): Inline[] {
+  return new InlineReader(text, findAtoms(text, isCell)).read(0, text.length, 0);
 }

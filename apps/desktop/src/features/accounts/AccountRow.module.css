@@ -60,9 +60,17 @@
   white-space: nowrap;
 }
 
+/*
+ * When room runs out the detail gives way first, then the crew badge, the state last. A flex line
+ * has no such order, so each shrinks a million times as readily as the next: a pixel's fraction
+ * off the state would already cut its last character.
+ */
 .state {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
 }
 
 .state[data-tone="ok"] {
@@ -83,20 +91,45 @@
 }
 
 .detail {
-  /* Gives way long before the crew badge beside it. */
-  flex: 0 100 auto;
+  flex: 0 1000000000000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
-/* Where it serves in the teams: the detail before it gives way first. */
+/*
+ * Since when its disk is gone, whole or not at all: a time that is cut says nothing. What does
+ * not fit beside the empty first item goes to the next line, out of sight.
+ */
+.whole {
+  display: flex;
+  flex-wrap: wrap;
+  height: var(--leading-secondary);
+}
+
+.whole::before {
+  height: 100%;
+  content: "";
+}
+
+/* Where it serves in the teams. */
 .seats {
-  flex: 0 1 auto;
+  flex: 0 1000000 auto;
   min-width: 96px;
   align-self: center;
   max-width: 240px;
+}
+
+/* What is wrong with its disk needs the room: the badge keeps its icon and tooltip. */
+.status .brief {
+  flex: none;
+  min-width: 0;
+  padding-inline: 5px;
+}
+
+.status .brief > span {
+  display: none;
 }
 
 .proxy {
@@ -181,7 +214,7 @@
   text-wrap: pretty;
 }
 
-.restart {
+.bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -194,6 +227,12 @@
   background: var(--color-tint-info);
 }
 
+@container accounts (width < 960px) {
+  .status .brief {
+    display: none;
+  }
+}
+
 @container accounts (width < 720px) {
   .row {
     grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, 1fr) var(--_traffic) auto;
@@ -203,6 +242,17 @@
   }
 
   .login {
+    display: none;
+  }
+
+  /* The state and what it is doing need the room: the badge keeps its icon and tooltip. */
+  .status .seats {
+    flex: none;
+    min-width: 0;
+    padding-inline: 5px;
+  }
+
+  .status .seats > span {
     display: none;
   }
 }

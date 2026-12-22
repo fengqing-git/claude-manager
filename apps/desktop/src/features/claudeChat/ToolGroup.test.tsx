@@ -40,6 +40,14 @@ function bash(stdout: string, extra: Partial<Extract<ToolDetail, { kind: 'bash' 
 const group = (tools: ToolItem[]) => <ToolGroup entries={tools} tools={tools} />;
 
 describe('a run of tool calls', () => {
+  it('marks a command that failed on the computer as failed, and counts it', async () => {
+    const run = (id: string, output: string) =>
+      tool(id, 'mcp__host__run', { command: 'pnpm test' }, { output });
+    renderWithProviders(group([run('a', 'exit code 1 · 9.10 s\nstdout:\n1 failed')]));
+    expect(await screen.findByRole('button', { name: /失敗/ })).toBeInTheDocument();
+    expect(screen.queryByText('成功')).toBeNull();
+  });
+
   it('gives each call that does something a line, and lets those that only look share one', async () => {
     const tools = [
       tool('a', 'Read', { file_path: '/w/a.rs' }, { output: 'fn main() {}' }),

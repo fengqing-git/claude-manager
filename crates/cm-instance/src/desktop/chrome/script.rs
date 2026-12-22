@@ -28,8 +28,11 @@ const LIST_NAME: &str = "sources.list.d/cm-google-chrome.list";
 const REPOSITORY: &str = "https://dl.google.com/linux/chrome/deb/ stable main";
 /// What the package reads to decide whether to add a repository of its own.
 const DEFAULTS_PATH: &str = "/etc/default/google-chrome";
-/// Chrome's main process and helpers.
-const PROCESS_PATTERN: &str = "^/opt/google/chrome/chrome";
+/// Where apt puts what it downloads, and leaves it.
+const ARCHIVES: &str = "/var/cache/apt/archives";
+/// How long an update waits for a Chrome that is starting, in seconds: longer than that start
+/// holds [`LOCK_PATH`] (`cm-chrome-session`).
+const START_WAIT_S: u32 = 90;
 const SETTLE_UNITS: &str = "apt-daily.service apt-daily-upgrade.service";
 const MAX_STAMP_BYTES: usize = 1024;
 
@@ -85,10 +88,15 @@ echo "{PHASE}files"
 }
 
 /// Asks Google's repository alone for a newer Chrome, with the signing key taken afresh
-/// (Google rotates its subkeys), and downloads it, also while Chrome is open; installs it only
-/// while no session of Chrome is: each holds a shared lock on [`LOCK_PATH`]
-/// (`cm-chrome-session`), and one that opens while this installs waits for it. Then records
-/// the check. While Chrome is open it says [`PENDING`] instead and records nothing.
+/// (Google rotates its subkeys), downloads and installs it, also while Chrome is open, as on
+/// any Linux computer: the running one keeps its files, which dpkg replaces rather than writes
+/// over, and offers to relaunch in its own menu. Then records the check.
+///
+/// Only a start may not meet half of the new files: it holds a shared lock on [`LOCK_PATH`]
+/// (`cm-chrome-session`), so this waits for one that is under way, and one that comes while
+/// this installs waits for it. A session from a launcher before that holds the lock for as long
+/// as it is open, and its display program would not know a replaced Chrome as the one to close:
+/// then this says [`PENDING`], records nothing, and the download stays for the next time.
 pub(super) fn update(root: &str) -> String {
     format!(
         r#"# cm-browser: update
@@ -105,12 +113,14 @@ update -o Dir::Etc::sourcelist={LIST_NAME} -o Dir::Etc::sourceparts=- -o APT::Ge
 size=$(apt-get -qq --print-uris install --only-upgrade -y --no-install-recommends google-chrome-stable | awk '{{ size += $3 }} END {{ printf "%d", size }}')
 echo "{DOWNLOAD_SIZE}$size"
 apt-get -o DPkg::Lock::Timeout=600 install --only-upgrade --download-only -y --no-install-recommends google-chrome-stable 9<&-
-if ! flock -n -x 9 || chrome_runs; then
+if ! flock -x -w {START_WAIT_S} 9; then
     echo "{PENDING}"
-    echo "Google Chrome is open; what was downloaded installs once it is closed"
+    echo "Google Chrome was opened by an earlier launcher; what was downloaded installs once it is closed"
     exit 0
 fi
 apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=1 install --only-upgrade -y --no-install-recommends google-chrome-stable 9<&-
+# apt keeps every one it downloaded, 140 MB each.
+rm -f -- "$root{ARCHIVES}"/google-chrome-stable_*.deb
 drop_package_sources
 echo "{PHASE}files"
 stamp
@@ -123,8 +133,8 @@ stamp
 /// What both scripts share: the work folder; placing files (`place`); apt's index update (tried
 /// a few times, as it does not wait for another apt holding the lists); the pinned key and our
 /// source; removing what the package adds of its own, which would clash with ours and trust the
-/// key for every repository; the stamp, which keeps the hashes of our files unless this run
-/// places them; and whether a Chrome started other than by a session runs.
+/// key for every repository; and the stamp, which keeps the hashes of our files unless this run
+/// places them.
 fn prelude(root: &str, files: Option<&Hashes>) -> String {
     let hashes = match files {
         Some(hashes) => format!(
@@ -212,10 +222,6 @@ stamp() {{
 make_lock() {{
     install -d -m 0755 "$root{state_folder}"
     [ -f "$root{LOCK_PATH}" ] || : > "$root{LOCK_PATH}"
-}}
-# A Chrome started other than by a session shows as its processes.
-chrome_runs() {{
-    pgrep -f '{PROCESS_PATTERN}' >/dev/null 2>&1
 }}
 "##,
         root = cm_guest::quote(root),

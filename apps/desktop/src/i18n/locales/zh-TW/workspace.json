@@ -23,6 +23,7 @@
     "copyBlockedNote": "這個帳號無法在這裡啟動，所以不能開啟對話",
     "sharedFolder": "已共用「{folder}」給 {name}。",
     "startsOnThisComputer": "對話會在這臺電腦開始，不用選資料夾",
+    "startsInFolder": "對話會在「{folder}」開始",
     "geo": {
       "estimate": "IP 推估位置",
       "manual": "手動修正位置",
@@ -54,6 +55,8 @@
     "thisComputerShort": "不用選資料夾，適合排查問題等小任務",
     "newTab": "新增對話或 Shell",
     "newClaudeTab": "新增 Claude 對話",
+    "newClaudeTabOnThisComputer": "在這臺電腦上新增 Claude 對話",
+    "onThisComputer": "在這臺電腦上",
     "newShellTab": "新增 Shell",
     "chooseFolder": "選擇資料夾…",
     "recentFolders": "最近使用的資料夾",
@@ -114,6 +117,7 @@
       "closeOthers": "關閉其他分頁",
       "delete": "刪除對話…",
       "needsRunning": "帳號啟動後才能使用",
+      "needsStart": "對話開好後才能使用",
       "pathCopied": "已複製資料夾路徑",
       "sessionCopied": "已複製工作階段 ID"
     },
@@ -157,6 +161,10 @@
     "noMatches": "沒有符合的結果",
     "failedTitle": "無法開啟",
     "connecting": "正在連線…",
+    "waitsFor": {
+      "moving": "正在等這個帳號的對話搬到這台電腦，搬完就開啟…",
+      "notMounted": "正在等這台電腦的對話資料夾接上…"
+    },
     "held": {
       "attaching": "正在接回…",
       "takenOver": "已由另一個視窗接手",
@@ -167,7 +175,8 @@
       "serviceRestarted": "已中斷：背景服務重新啟動了",
       "otherVersion": "已中斷：App 換了版本",
       "claudeDesktop": "已轉到桌面版繼續",
-      "relaunching": "切換中，Claude Code 正在重新啟動…"
+      "relaunching": "切換中，Claude Code 正在重新啟動…",
+      "queued": "還有 {count, plural, other {# 則}}排隊的訊息，繼續後會送出"
     },
     "copiedFromLinux": "已拷貝到剪貼簿",
     "windows": {
@@ -332,7 +341,10 @@
       "recordApproved": "計畫 · 已核准",
       "recordKept": "計畫 · 繼續規劃",
       "recordMode": "之後用「{mode}」",
-      "modeFailed": "計畫已核准，但沒能切換到「{mode}」。請用輸入框下方的模式選單切換。"
+      "modeFailed": "計畫已核准，但沒能切換到「{mode}」。請用輸入框下方的模式選單切換。",
+      "keepWithNote": "繼續規劃並說明",
+      "noteLabel": "告訴 Claude 要改什麼",
+      "notePlaceholder": "選填，例如：把第 2 步拆小一點"
     },
     "image": {
       "add": "新增相片",
@@ -366,7 +378,8 @@
       "failed": "檔案沒有送出，請再試一次。",
       "diskFull": "沙箱的磁碟空間不足，附件沒有送出。",
       "tooLong": "加上檔案路徑後訊息太長了。請縮短文字，或移除一個檔案。",
-      "unreadable": "讀不到「{name}」，請改用拖放。"
+      "unreadable": "讀不到「{name}」，請改用拖放。",
+      "notKept": "輸入框裡的附件沒有保留，請重新加入。"
     },
     "build": {
       "label": "編譯與測試在哪裡跑",
@@ -409,7 +422,11 @@
       "switching": "正在切換到{mode}…",
       "stillSwitching": "還在切換模式，請稍候再試。",
       "asking": "Claude 正在等你回答，回答之後再切換模式。",
-      "switchFailed": "無法以「{mode}」啟動 Claude Code，對話已回到原本的模式繼續。"
+      "switchFailed": "無法以「{mode}」啟動 Claude Code，對話已回到原本的模式繼續。",
+      "bypassBodyTasks": "Claude 可以不經確認就修改檔案、執行任何指令，包括這個帳號可寫入的共用資料夾。開啟時這個分頁的 Claude Code 會重新啟動並接續目前的對話；只有這個分頁受影響，切回其他模式時會再重新啟動一次。進行中的 {count, plural, other {# 個背景任務}}會停止。",
+      "leaveTitle": "要離開完整訪問權限嗎？",
+      "leaveBody": "Claude 會重新啟動，進行中的 {count, plural, other {# 個背景任務}}會停止。對話會以「{mode}」繼續。",
+      "leaveConfirm": "停止任務並切換"
     },
     "model": {
       "label": "模型",
@@ -562,6 +579,18 @@
       "resumeFailed": "讀不到這段對話先前的內容，但 Claude 仍記得。",
       "resumePartial": "這段對話很長，上方只顯示最近的部分。",
       "loading": "正在讀取對話",
+      "past": {
+        "loading": "正在讀先前的內容",
+        "waiting": "正在等這個帳號的沙箱",
+        "waitingDetail": "先前的內容在沙箱裡，連上後會直接顯示在這裡。",
+        "unread": "先前的對話暫時讀不出來",
+        "unreadDetail": "正在自動重試，讀到後會直接顯示在這裡。也可以先到終端機看。",
+        "nothing": "沒有讀到先前的對話",
+        "nothingDetail": "這裡顯示不出先前的內容，可以到終端機看。",
+        "cut": "更早的內容太多，這裡不再顯示，可以到終端機看。",
+        "retry": "再試",
+        "terminal": "到終端機看"
+      },
       "origin": {
         "computer": "Mac",
         "otherAccount": "其他帳號",
@@ -800,7 +829,9 @@
       "queued": "已排入等待，共 {count} 則",
       "taken": "已收回到輸入框",
       "discarded": "已刪除等待中的訊息",
-      "sent": "等待中的訊息已送出"
+      "sent": "等待中的訊息已送出",
+      "titleAsking": "{count, plural, other {# 則等待中}} · 回答上面的問題後送出",
+      "imagesLost": "有 {count, plural, other {# 張相片}}沒能取回，請重新加入。"
     },
     "rewind": {
       "menu": "倒回",
@@ -864,7 +895,8 @@
     },
     "find": {
       "label": "在對話中尋找",
-      "tooMany": "超過 {count} 個"
+      "tooMany": "超過 {count} 個",
+      "earlierNotLoaded": "更早的內容還沒有載入，這裡沒有找"
     },
     "message": {
       "edit": "編輯後重送",
@@ -927,7 +959,10 @@
       "reconnecting": "正在重新連線…",
       "reconnectAfterTurn": "等回合結束後重新連線…",
       "reconnectAll": "全部重新連線",
-      "manage": "管理 MCP 伺服器"
+      "manage": "管理 MCP 伺服器",
+      "reconnectFailed": "「{server}」沒有重新連上",
+      "reconnectAllFailed": "MCP 伺服器沒有重新連上",
+      "reconnectFailedLead": "請再試一次，或在終端機執行 /mcp 查看原因。"
     },
     "engine": {
       "waitingInChat": "Claude 在聊天裡等你回答",
@@ -992,6 +1027,10 @@
       "waitingMoves": "排隊的 {count, plural, other {# 則訊息}}會放進新對話的輸入框，不會自動送出。",
       "waitingStays": "還有 {count, plural, other {# 則訊息}}在排隊，會留在這個分頁裡。"
     },
+    "recordAway": {
+      "title": "對話資料夾還沒接上",
+      "body": "這個帳號的沙箱還沒接上這台電腦的對話資料夾。現在開啟，Claude 可能接到舊的一份，所以先不啟動。通常過一會兒就會自己接上；一直這樣，就重新啟動這個帳號。"
+    },
     "menu": {
       "close": "關閉終端機裡的選單",
       "resending": "已關閉終端機裡的選單，訊息正在重新傳送。",
@@ -999,7 +1038,20 @@
       "gone": "選單已經關掉了，請重新傳送訊息。",
       "failed": "沒能關閉選單。請打開終端機，在那裡按 Esc。"
     },
-    "inTerminal": "Claude Code 正在終端機裡問一個這裡看不到的問題。"
+    "inTerminal": "Claude Code 正在終端機裡問一個這裡看不到的問題。",
+    "markdown": {
+      "taskDone": "已完成",
+      "taskOpen": "未完成"
+    },
+    "notSent": {
+      "stop": "沒有停下，請再按一次。",
+      "answer": "你的回答沒有送出，請再按一次。",
+      "disconnected": "訊息沒有送出：和背景服務的連線中斷了。文字還在，請稍等一下，再重新傳送。",
+      "notReady": "訊息沒有送出：對話還沒準備好。文字還在，請稍等一下，再重新傳送。",
+      "switching": "訊息沒有送出：對話正在切換設定。文字還在，請等切換完成，再重新傳送。",
+      "ended": "訊息沒有送出：這段對話已經結束。文字還在，請重新開啟對話，再重新傳送。",
+      "accountStopped": "訊息沒有送出：這個帳號沒有在執行。文字還在，請先啟動帳號，再重新傳送。"
+    }
   },
   "meters": {
     "label": "效能",

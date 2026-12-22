@@ -24,7 +24,7 @@ use cm_remote::api::{
 };
 
 use super::chats::{Chats, PhoneViewer};
-use super::errors::to_phone;
+use super::errors::to_phone_of_a_read;
 use super::gate;
 use super::session::{Allowed, allowed_now};
 use super::work::Job;
@@ -126,7 +126,7 @@ async fn detail_page(
                     let total = u32::try_from(own.len()).unwrap_or(u32::MAX);
                     (piece, total, is_more)
                 }
-                Err(error) => return Err(to_phone(&error)),
+                Err(error) => return Err(to_phone_of_a_read(&error)),
             }
         }
         None => {

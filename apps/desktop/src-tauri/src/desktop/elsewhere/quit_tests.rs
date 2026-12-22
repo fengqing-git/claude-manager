@@ -202,6 +202,18 @@ mod script {
     }
 
     #[test]
+    fn asks_a_chrome_whose_files_an_update_replaced_to_quit_as_well() {
+        let root = account(true);
+        let exe = root.path().join("101/exe");
+        std::fs::remove_file(&exe).unwrap();
+        std::os::unix::fs::symlink(format!("{CHROME} (deleted)"), &exe).unwrap();
+        assert_eq!(
+            quit("chrome", root.path()),
+            (vec!["INT 101".to_owned()], Some(0))
+        );
+    }
+
+    #[test]
     fn stops_everything_claude_desktop_started() {
         let root = account(true);
         let stopped = vec!["TERM 201".to_owned(), "TERM 202".to_owned()];

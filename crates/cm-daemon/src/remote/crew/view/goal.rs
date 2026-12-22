@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use cm_chat_proto::ChatRef;
 use cm_proto::{
     CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewLandingProblem, CrewLandingState,
@@ -5,8 +7,10 @@ use cm_proto::{
 };
 use cm_remote::api as phone;
 use cm_remote::api::limits::{CREW_LINE_BYTES, MAX_CREW_ASKS};
+use jiff::Timestamp;
 
 use super::{View, account, name_of, words, worker_name};
+use crate::remote::push::crew::RECORDS_AFTER;
 
 /// Messages waiting for a lead, and lead changes, a phone is shown.
 const MAX_LISTED: usize = 20;
@@ -213,11 +217,13 @@ pub(crate) fn need_of(goal: &cm_proto::CrewGoal) -> Option<phone::CrewGoalNeed> 
         .filter(|_| goal.state == CrewGoalState::Waiting);
     if let Some(waiting) = waiting {
         use CrewGoalWaitReason as Reason;
+        let is_soon_over =
+            waiting.why == Some(CrewGoalWaitWhy::RecordsNotMounted) && !has_waited_long(goal);
         let need = match waiting.reason {
             Reason::NeedsAuthorization => Some(Need::Authorize),
             _ if waiting.wider.is_some() => Some(Need::Folder),
             // It goes on by itself once they are in its Linux.
-            _ if waiting.why == Some(CrewGoalWaitWhy::RecordsNotMounted) => None,
+            _ if is_soon_over => None,
             Reason::NoLead
             | Reason::SignedOut
             | Reason::Held
@@ -245,4 +251,11 @@ pub(crate) fn need_of(goal: &cm_proto::CrewGoal) -> Option<phone::CrewGoalNeed> 
         CrewLandingProblem::Dirty | CrewLandingProblem::BranchChanged => Some(Need::Landing),
         CrewLandingProblem::Conflict | CrewLandingProblem::Git => None,
     }
+}
+
+/// Whether nothing of the goal changed for as long as a phone is not told of its wait for its
+/// conversations.
+fn has_waited_long(goal: &cm_proto::CrewGoal) -> bool {
+    let waited = Timestamp::now().duration_since(goal.updated_at);
+    Duration::try_from(waited).is_ok_and(|waited| waited >= RECORDS_AFTER)
 }

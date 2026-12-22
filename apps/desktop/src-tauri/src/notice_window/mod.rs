@@ -23,6 +23,7 @@ mod stage;
 #[cfg(windows)]
 mod windows;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -54,7 +55,8 @@ use crate::{browser_chrome, on_top, window};
 const LABEL: &str = "notice";
 const PAGE: &str = "notice.html";
 /// How often to look whether the window is still where it belongs: the main window may have gone
-/// to another screen, the Dock to another side, or the person to another place.
+/// to another screen, the Dock to another side, a plugin's floating window or the person to
+/// another place.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 pub(crate) fn is_notice(label: &str) -> bool {
@@ -243,7 +245,16 @@ fn look_around(app: &AppHandle<Wry>, made: Option<&WebviewWindow>) -> Around {
     let main = window::main_window(app).and_then(|main| platform::whereabouts(&main));
     let taken = app
         .try_state::<FloatingWindows>()
-        .map(|floating| floating.frames())
+        .map(|floating| {
+            // One the person is dragging is followed once it is put down.
+            let is_still = !floating.is_empty() && !platform::is_pressed();
+            let made = if is_still {
+                app.webview_windows()
+            } else {
+                HashMap::new()
+            };
+            floating.frames(&made, on_top::frame)
+        })
         .unwrap_or_default();
     let spot = place::screen_of(&screens, main).map(|screen| {
         let screen = platform::page_screen(made, screen);

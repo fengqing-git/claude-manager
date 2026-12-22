@@ -12,6 +12,7 @@ use super::effects::{CommandOutcome, CommandRefused, Request};
 use super::input::ViewerCommand;
 use super::keys::Kept;
 use super::queue;
+use super::typing;
 use super::{Conversation, PersonMessages, Phase};
 use crate::wire::BridgeCommand;
 
@@ -65,7 +66,9 @@ impl Conversation {
                 self.send(&command.key, &text, images, when, is_next_step)
             }
             ChatAction::Stop => {
-                if self.turn.is_running && !self.interrupts_now() {
+                if !self.turn.is_running {
+                    self.stop_before_turn();
+                } else if !self.interrupts_now() {
                     self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
                 }
                 Ok(ChatCommandResult::Done)
@@ -136,8 +139,9 @@ impl Conversation {
     }
 
     /// While Claude works a message waits in the queue, behind anything already there, so that
-    /// messages reach it in the order they were written; slash commands are never held. One for
-    /// the next step goes ahead of those that wait for the turn's end.
+    /// messages reach it in the order they were written. A slash command goes at once, also during
+    /// a turn, unless something of the person's is still to go in: it then waits behind that. One
+    /// for the next step goes ahead of those that wait for the turn's end.
     fn send(
         &mut self,
         key: &str,
@@ -147,10 +151,18 @@ impl Conversation {
         is_next_step: bool,
     ) -> CommandOutcome {
         let text = text.trim();
-        let is_command = text.starts_with('/');
+        let is_command = images.is_empty() && typing::is_command(text);
+        if is_command && self.terminal_need().is_some() {
+            return Err(CommandRefused::Busy(CannotSend::InTerminal));
+        }
         let is_now = when == SendWhen::Now;
         let is_busy = self.is_busy();
-        if !is_command && (is_busy || !self.queue.is_empty() || self.phase != Phase::Active) {
+        let must_wait = if is_command {
+            self.delivery.is_going() || self.queue.has_persons_entry()
+        } else {
+            is_busy || !self.queue.is_empty()
+        };
+        if must_wait || self.phase != Phase::Active {
             if self.queue.len() >= MAX_QUEUE {
                 if is_now {
                     self.send_now();
@@ -170,23 +182,11 @@ impl Conversation {
             }
             return Ok(ChatCommandResult::Queued { position });
         }
-        if is_command {
-            self.queue_command(Outgoing {
-                text: text.to_owned(),
-                images,
-                entries: Vec::new(),
-            });
-            return Ok(ChatCommandResult::Done);
-        }
         if self.terminal_need().is_some() {
             return Err(CommandRefused::Busy(CannotSend::InTerminal));
         }
         let entry = self.next_step_entry(key, text, images, is_next_step);
-        self.start_delivery(Outgoing {
-            text: entry.text.clone(),
-            images: entry.images.clone(),
-            entries: vec![entry],
-        });
+        self.start_delivery(Outgoing::from(entry));
         Ok(ChatCommandResult::Done)
     }
 

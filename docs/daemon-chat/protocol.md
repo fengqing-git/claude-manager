@@ -32,7 +32,7 @@
 
 | 動作 | 管道 | 位置 |
 |---|---|---|
-| 送文字、斜線指令 | 外掛 `fill_prompt`＋PTY Enter，不能填時貼上；斜線指令直接貼（終端） | `cc/composerSend.ts:74-130`、`cc/slashRoutes.ts` |
+| 送文字、斜線指令 | 外掛 `fill_prompt`＋PTY Enter，不能填時貼上；斜線指令也一樣（終端） | `cc/composerSend.ts:74-130`、`cc/slashRoutes.ts` |
 | 附圖 | bridge `image` 存進 Linux → 貼路徑 → 等畫面出現 `[Image #N]`（終端＋畫面） | `cc/composerSend.ts:37-62` |
 | 工作中送出／立刻送 | 前端佇列，`turn_end` 時送下一批；立刻送＝abort 再送（終端） | `cc/queue/waitingQueue.ts:20-40,105-160` |
 | 停止、Esc | bridge `abort` → `$.turn.abort` | `cc/bridgeSession.ts:643-717` |
@@ -148,9 +148,11 @@ pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { it
 
 - `key`：1–64 個 `[A-Za-z0-9_-]`，檢視者每個動作產生一個。daemon 記住每段對話最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次；`StartChat` 以帳號為範圍。圖片 id 10 分鐘內有效、只能用一次（同 team 的 `images.rs`）。
 - 第一個回答為準：第一則 `Answer` 遇到 `Pending` 才送給 bridge，卡片改成 `Answered {by}` 並推送 `ItemChanged`，其他檢視者的卡片隨即收起；之後的回答得到 `AlreadyAnswered` 與目前的卡片，不算錯誤。bridge 本來就只收第一個（`guest/bridge.py:223`），但不會告訴第二個人。`option` 必須是卡片列出的索引（bridge 再查一次，224-226），`note` 最多 2,000 字。
-- 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送。
+- 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送。斜線指令在前面沒有還沒送進去的話時立刻打進終端（工作中也是），有就回 `Queued`、照寫的先後排在後面，輪到時單獨送；它後面的話等 CLI 回報這個指令（它開始了一輪就等那一輪結束），2 秒沒有回報就接著送，所以 `/clear` 前面的話留在舊對話、後面的進新對話。
 - `Retry`（桌面，要 `retry`，2026-12-05）：佇列第一則沒送出（圖片沒附上、輸入框不收）時再送一次，回合進行中就等這一輪結束；有圖的訊息打字前先清掉框裡上次留下的圖片；純文字的只清 daemon 記得是自己留下的，框裡其他內容（含人貼的圖）照舊擋下。框裡有人自己打的字一律不蓋掉。第一則沒有失敗時什麼都不做；終端的對話框或選單占著鍵盤時回 `busy`（`reason: inTerminal`）。
+- 斜線指令是 `/` 加名字；第一個詞裡還有別的 `/` 的是路徑，算一般的話。終端的對話框或選單占著鍵盤時 `Send` 一個指令一律回 `busy`（`reason: inTerminal`），什麼都不打；填的時候才發現框裡有字或開著對話框，就放回佇列第一則、標成沒送出。
 - 對沒開著的對話 `Send`：daemon 以 `--resume` 啟動 claude（必要時開機）；正開在這台電腦或別的帳號時回 `conversation_in_use`；CLI 正在終端等對話框時回 `busy`（`reason: inTerminal`）。
+- `Stop` 在這一輪還沒開始時也算數：還沒按 Enter 的放回佇列第一則、標成沒送出，填進框裡的字清掉；已按 Enter 的等它那一輪一開始就停，20 秒內沒有開始就作罷。目標裡的對話（駕駛員、任務成員）只停進行中的一輪，照舊。
 - `StartChat` 的 `confirmDangerous` 與 `worktreeStart`（2026-11-30，0.1.56）：以 `bypass` 開始一定要帶 `confirmDangerous: true`，而且只給有 `fullAccess` 的檢視者（同 `SetMode`）；桌面分頁的完整訪問權限與手機確認過的完整訪問權限都這樣開。`worktreeStart` 只給桌面分頁（要 `terminal`，不能和 `worktree` 一起給）：省略 `name` 時 CLI 取名，`base` 是人選的起點（`setsBase` 時交給 CLI 的 `worktree.baseRef`），`isExisting` 表示打開已有的 worktree；daemon 照它組 `--worktree` 與開始那一列，和以前 App 自己開的一樣。
 - 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；`/` 開頭的文字只收宣告 `slashCommands` 的本機桌面；`bypass` 要 `confirmDangerous`（`StartChat` 與 `SetMode` 都是）；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
 
@@ -174,7 +176,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - `menu` 的 `prompt`（可省略）：daemon 從終端機畫面底部讀到的選單（`cm-chat-screen` 的 `menu_prompt`，只在選單佔著鍵盤時讀最後 40 列）：`title` 是選單的第一列，`options` 是編號選項（最多 8 個，`isSelected` 是 CLI 的 `❯` 游標所在，Enter 會選它），文字各最多 200 字。讀不到（畫面還沒畫好、不像選單）就省略，選單關掉時跟著消失。只供顯示：關選單照舊只用 `closeMenu`（Esc，不選任何選項）。舊的檢視者忽略這個欄位。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
-- 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的問帳號的查詢 helper，帳號沒開時回 `instance_not_running`。
+- 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的到帳號的 Linux 裡一段一段讀，帳號沒開時回 `instance_not_running`（`stage2.md`〈列表與歷史〉）。
 
 ## 大小限制
 

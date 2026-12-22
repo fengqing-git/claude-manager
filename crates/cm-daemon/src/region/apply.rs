@@ -23,6 +23,9 @@ pub(super) enum Applied {
     },
     /// The account or its proxy changed since: the answer says nothing about it.
     Outdated,
+    /// It would change what was confirmed before, though Claude may see another exit and has not
+    /// said so yet: worth asking again first.
+    Unsure,
     /// The answer does not say where the proxy exits.
     Unknown,
 }
@@ -85,11 +88,8 @@ async fn write(
     if region.follow == RegionFollow::Undecided || !is_about(daemon, found, &current) {
         return Ok(Applied::Outdated);
     }
-    let Some(decision) = decide(
-        &found.exit,
-        current.proxy_location_override.as_ref(),
-        &current.environment.timezone,
-    ) else {
+    let correction = current.proxy_location_override.as_ref();
+    let Some(decision) = decide(&found.exit, correction, &current.environment.timezone) else {
         return Ok(Applied::Unknown);
     };
     let is_guess = decision.is_guess;
@@ -97,6 +97,12 @@ async fn write(
     let is_known = region.confirmed_by == Some(found.proxy);
     if is_known && !is_linux_asked && updated.environment == current.environment {
         return Ok(Applied::unchanged(current, is_guess));
+    }
+    // What the person said of this very exit is no guess.
+    let is_corrected = correction.is_some_and(|correction| found.exit.is_at(&correction.exit_ip));
+    let is_unsure = found.exit.awaits_claude && !is_corrected;
+    if is_known && is_unsure && updated.environment != current.environment {
+        return Ok(Applied::Unsure);
     }
     if is_linux_asked || updated.environment != current.environment {
         put_in_linux(daemon, &current, &mut updated, decision.instead).await?;

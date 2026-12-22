@@ -78,6 +78,8 @@ fn runtime(
         session_sharing: SessionSharing::Off,
         idle_minutes: 0,
         protected_paths: Vec::new(),
+        disk_roots: Vec::new(),
+        disk_location: None,
     };
     let deps = Deps {
         hypervisor: Arc::new(QemuHypervisor::with_helper(&helper()).unwrap()),

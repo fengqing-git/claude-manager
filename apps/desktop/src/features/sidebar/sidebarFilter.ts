@@ -43,6 +43,31 @@ export function filterTree(
   return { ...tree, pinned, projects };
 }
 
+/**
+ * The first row a search found, in the order they show: one kept only for a row under it is not
+ * it, and a project found by its name has all its rows found.
+ */
+export function firstFound(
+  shown: SidebarTree,
+  matches: (node: SidebarNode) => boolean,
+  projectMatches: (project: ProjectGroup) => boolean,
+): string | null {
+  const within = (nodes: readonly SidebarNode[]): string | null => {
+    for (const node of nodes) {
+      const key = matches(node) ? node.key : within(node.children);
+      if (key !== null) return key;
+    }
+    return null;
+  };
+  const pinned = within(shown.pinned);
+  if (pinned !== null) return pinned;
+  for (const project of shown.projects) {
+    const key = projectMatches(project) ? (project.roots[0]?.key ?? null) : within(project.roots);
+    if (key !== null) return key;
+  }
+  return null;
+}
+
 export interface Page {
   shown: SidebarNode[];
   /** How many more there are. */
@@ -76,7 +101,10 @@ export function moreKey(project: string, isSearching: boolean): string {
 /** The page size a project starts at. */
 export const firstPage = (isSearching: boolean) => (isSearching ? SEARCH_PAGE : PAGE);
 
-/** The next page size: one step more, or back to the first once everything shows. */
-export function nextPage(shown: number, total: number, isSearching: boolean): number {
-  return shown >= total ? firstPage(isSearching) : shown + PAGE_STEP;
+/**
+ * The next page size: one step more, or back to the first once everything shows, `hidden` being
+ * none, whether for the page's size or for the rows that stay in sight past it.
+ */
+export function nextPage(limit: number, hidden: number, isSearching: boolean): number {
+  return hidden === 0 ? firstPage(isSearching) : limit + PAGE_STEP;
 }

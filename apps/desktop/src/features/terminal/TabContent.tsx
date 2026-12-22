@@ -10,7 +10,8 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { hostEndedOf } from '@/features/claudeChat/hostSeam';
 import { endedSession } from '@/features/claudeChat/ownSession';
-import { useRecordGone } from '@/features/claudeChat/recovery/goneRecords';
+import { useRecordRefusal } from '@/features/claudeChat/recovery/goneRecords';
+import { RecordAway } from '@/features/claudeChat/recovery/RecordAway';
 import { RecordGone } from '@/features/claudeChat/recovery/RecordGone';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
@@ -29,7 +30,7 @@ import { TerminalFitBanner } from '@/features/phoneRemote/TerminalFitBanner';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { SetupChecklist } from '@/features/workspace/SetupChecklist';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
-import type { ClaudeEngine, InstanceStatus, InstanceView } from '@/ipc/types';
+import type { ChatHostWait, ClaudeEngine, InstanceStatus, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 import { reopenChatTab } from './chatTabReopen';
@@ -37,6 +38,7 @@ import { useIsClaudeComing } from './claudeComing';
 import { useHostRecovery } from './hostRecovery';
 import { useEngineRefusal } from './hostRefusal';
 import { isBrowsingConversations } from './listFocus';
+import { useStartWait } from './startWait';
 import styles from './TabContent.module.css';
 import { TabStatusBar } from './TabStatusBar';
 import { TerminalView } from './TerminalView';
@@ -45,6 +47,11 @@ import { useTerminalCover } from './terminalCover';
 import { fitTerminal, focusTerminal, reconnectTerminal } from './terminalRegistry';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 import { useCopyFromLinux } from './useCopyFromLinux';
+
+const WAITS_FOR = {
+  conversations_moving: 'terminal.waitsFor.moving',
+  conversations_not_mounted: 'terminal.waitsFor.notMounted',
+} as const satisfies Record<ChatHostWait, string>;
 
 /** What covers a tab until its session opens: the boot, Claude Code's install, or a spinner. */
 export function waitingFor(
@@ -73,7 +80,8 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const recovery = useHostRecovery(tab.id);
   const hostId = useTabHost(tab.id);
   const refusal = useEngineRefusal(tab);
-  const isRecordGone = useRecordGone(tab);
+  const recordRefusal = useRecordRefusal(tab);
+  const startWait = useStartWait(tab.id);
   const showsChat = pane === 'chat' && tab.phase === 'ready';
   const isCurtainDown = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
   const isClaudeComing = useIsClaudeComing(tab.id);
@@ -85,9 +93,11 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const [isWorktreeMade, setIsWorktreeMade] = useState(hasMadeWorktree === true);
   if (hasMadeWorktree === true && !isWorktreeMade) setIsWorktreeMade(true);
   // Until the plugin says hello, a tab that makes its worktree says so; an existing one only opens.
-  // A tab the background service held is being attached again instead.
-  const connecting =
-    tab.held?.kind === 'attaching'
+  // A tab the background service held is being attached again instead. What its `claude` waits
+  // for comes before any of them, once that takes long.
+  const connecting = startWait
+    ? t(WAITS_FOR[startWait])
+    : tab.held?.kind === 'attaching'
       ? t('terminal.held.attaching')
       : tab.worktree && !tab.worktree.isExisting && !isWorktreeMade
         ? t('chat.worktree.row.creating')
@@ -184,10 +194,11 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     );
   }
 
-  if (isRecordGone) {
+  if (recordRefusal) {
+    const Panel = recordRefusal === 'gone' ? RecordGone : RecordAway;
     return (
       <>
-        <RecordGone
+        <Panel
           tabId={tab.id}
           isRetrying={back.isBusy}
           onRetry={back.request}
@@ -254,7 +265,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       {showsChat && <ChatView tabId={tab.id} folder={tab.title} />}
       {isChatComing && !waiting && (
         <div className={styles.overlay}>
-          <div className={styles.connecting}>
+          <div className={styles.connecting} role="status">
             <Spinner />
             <span>{connecting}</span>
           </div>
@@ -278,7 +289,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
               onOpenShell={() => openTerminalTab(view.instance.slot, 'shell', tab.cwd)}
             />
           ) : (
-            <div className={styles.connecting}>
+            <div className={styles.connecting} role="status">
               <Spinner />
               <span>{connecting}</span>
             </div>

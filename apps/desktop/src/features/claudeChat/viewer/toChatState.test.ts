@@ -37,6 +37,16 @@ const answered = (answer: CardAnswer): CardState => ({
   at: iso(START_MS),
 });
 
+describe('the permission mode', () => {
+  it('is known only once the controls name one', () => {
+    const log = new DaemonLog();
+    log.setControls({}, ['mode']);
+    expect(shown(log)).toMatchObject({ mode: 'default', isModeKnown: false });
+    log.setControls({ mode: 'auto' });
+    expect(shown(log)).toMatchObject({ mode: 'auto', isModeKnown: true });
+  });
+});
+
 describe('the rows', () => {
   it('shows an item it cannot draw by its plain text, and leaves one without any out', () => {
     const log = new DaemonLog();

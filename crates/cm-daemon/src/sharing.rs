@@ -99,6 +99,7 @@ async fn hand_out(daemon: &Daemon) -> Vec<(InstanceId, InstanceHandle, u64)> {
         }
     };
     let conversation_sync = daemon.preferences.borrow().conversation_sync;
+    let disk_roots = daemon.disk_locations.roots();
     let mut waits = Vec::new();
     for instance in &instances {
         let Some(handle) = daemon.instances.get(instance.id) else {
@@ -107,7 +108,8 @@ async fn hand_out(daemon: &Daemon) -> Vec<(InstanceId, InstanceHandle, u64)> {
         let Some(sharing) = handle.account().and_then(|account| account.sharing()) else {
             continue;
         };
-        let target = target(instance, &usable, conversation_sync);
+        let mut target = target(instance, &usable, conversation_sync);
+        target.disk_roots.clone_from(&disk_roots);
         let generation = sharing.set(target);
         waits.push((instance.id, handle.clone(), generation));
     }
@@ -191,6 +193,7 @@ fn unusable(record: &FolderRecord, rules: &FolderRules) -> Option<Unusable> {
     })
 }
 
+/// Leaves out the folders that hold accounts' disks, which [`hand_out`] adds.
 fn target(instance: &Instance, usable: &[FolderRecord], conversation_sync: bool) -> SharingTarget {
     let mut records: Vec<&FolderRecord> = usable
         .iter()
@@ -223,6 +226,7 @@ fn target(instance: &Instance, usable: &[FolderRecord], conversation_sync: bool)
         } else {
             cm_instance::SessionSharing::Off
         },
+        disk_roots: Vec::new(),
     }
 }
 
@@ -262,6 +266,7 @@ mod tests {
             engine: Default::default(),
             claude_version: None,
             avatar: None,
+            disk_location: None,
             sort_order: 0,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,

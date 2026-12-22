@@ -157,6 +157,7 @@ mod tests {
             presentation: None,
             disk_identity: None,
             cpu_brand: None,
+            storage: None,
         };
         let args = build(&request, &firmware, &variables, &disk, &seed, None, false).unwrap();
         assert_eq!(
@@ -333,6 +334,7 @@ mod tests {
             disk_identity: Some(disk),
             cpu_brand: Some(profile.cpu.brand),
             presentation: profile.presentation,
+            storage: None,
         }
     }
 

@@ -87,10 +87,10 @@ export function subscribeTerminalFocus(
   listeners.set(tabId, take);
   take();
   queueMicrotask(() => {
-    // Shown while the keys move through the conversation list, it leaves the focus there.
-    if (!disposed && !requested && !pending && !isBrowsingConversations()) {
-      requestTerminalFocus(tabId, origin);
-    }
+    // Out of sight it asks for nothing; shown while the keyboard is busy with the conversation
+    // list, it leaves the focus there.
+    if (disposed || requested || pending || !isCurrent() || isBrowsingConversations()) return;
+    requestTerminalFocus(tabId, origin);
   });
   return () => {
     disposed = true;

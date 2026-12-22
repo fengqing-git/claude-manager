@@ -4,6 +4,7 @@ import type { DesktopStatus } from '@/ipc/desktopApp';
 import type { InstanceView } from '@/ipc/types';
 import { formatBytes } from '@/lib/format';
 import { sampleInstance } from '@/test/fixtures';
+import { T7, unplugged } from '../disk/missingDiskTestKit';
 import {
   desktopHasNotice,
   desktopIsDisabled,
@@ -67,7 +68,7 @@ describe('the Claude Desktop line', () => {
 });
 
 describe('the Claude Desktop notice', () => {
-  const failed = (code: 'internal' | 'proxy_timeout'): DesktopStatus => ({
+  const failed = (code: 'internal' | 'proxy_timeout' | 'disk_missing'): DesktopStatus => ({
     instance: 'a',
     phase: 'failed',
     error: { code, message: code },
@@ -88,6 +89,11 @@ describe('the Claude Desktop notice', () => {
     );
     expect(desktopHasNotice(failed('internal'), viewIn({ kind: 'failed', error }))).toBe(true);
   });
+
+  it('leaves a missing disk to the account’s own notice', () => {
+    expect(desktopHasNotice(failed('disk_missing'), unplugged())).toBe(false);
+    expect(desktopHasNotice(failed('internal'), unplugged())).toBe(true);
+  });
 });
 
 describe('opening Claude Desktop', () => {
@@ -102,6 +108,8 @@ describe('opening Claude Desktop', () => {
   it('waits while the account stops or is deleted, and while it is on its way', () => {
     expect(desktopIsDisabled(viewIn({ kind: 'stopping' }), ready)).toBe(true);
     expect(desktopIsDisabled(viewIn({ kind: 'deleting' }), ready)).toBe(true);
+    const moving = viewIn({ kind: 'moving', to: T7, stage: 'copying', stages: ['copying'] });
+    expect(desktopIsDisabled(moving, ready)).toBe(true);
     const busy = { ...ready, desktop: { supported: true, busy: true } };
     expect(desktopIsDisabled(viewIn({ kind: 'running' }), busy)).toBe(true);
   });

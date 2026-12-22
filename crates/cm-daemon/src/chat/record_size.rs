@@ -35,6 +35,8 @@ const CHUNK: u64 = 1024 * 1024;
 const MARK: &[u8] = br#""isCompactSummary":true"#;
 const PROBE: &str = include_str!("record_size.py");
 const PROBE_TIME: Duration = Duration::from_secs(30);
+/// While someone waits for the answer to go on.
+const SOON: Duration = Duration::from_secs(10);
 
 /// The size of `account`'s record of `session`; `None` when it can't be read now, as when it is
 /// only in its Linux, which does not run.
@@ -50,6 +52,20 @@ pub(crate) async fn size(daemon: &Daemon, account: InstanceId, session: &str) ->
             .map(|metadata| metadata.len());
     }
     let output = probe(daemon, account, session, "size", 4096).await?;
+    read_probe(&output).map(|(bytes, _)| bytes)
+}
+
+/// The size of the record of `session` that `account`'s Claude Code finds in its Linux now, zero
+/// when it finds none; `None` when that Linux does not say.
+pub(crate) async fn in_linux(daemon: &Daemon, account: InstanceId, session: &str) -> Option<u64> {
+    if !is_session_id(session) {
+        return None;
+    }
+    let asked = probe(daemon, account, session, "size", 4096);
+    let output = tokio::time::timeout(SOON, asked).await.ok()??;
+    if output.trim_ascii().is_empty() {
+        return Some(0);
+    }
     read_probe(&output).map(|(bytes, _)| bytes)
 }
 

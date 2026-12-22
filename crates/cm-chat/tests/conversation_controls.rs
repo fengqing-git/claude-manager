@@ -57,6 +57,61 @@ fn takes_the_mode_the_footer_shows() {
     assert_eq!(mode(&harness), Some(PermissionModeId::AcceptEdits));
 }
 
+/// Started without a mode, as a conversation taken up again: the CLI goes on in its own.
+#[test]
+fn a_mode_nobody_named_is_not_said_until_the_footer_shows_it() {
+    for shown in [PermissionModeId::Auto, PermissionModeId::Default] {
+        let mut config = support::config();
+        config.mode = None;
+        let mut harness = Harness::with(config);
+        harness.lines(vec![support::ready(), support::hello()]);
+        assert_eq!(mode(&harness), None);
+        harness.screen(Observation::Mode(None));
+        assert_eq!(mode(&harness), None);
+        footer(&mut harness, shown);
+        assert_eq!(mode(&harness), Some(shown));
+        harness.screen(Observation::Mode(None));
+        assert_eq!(mode(&harness), Some(shown), "known from then on");
+    }
+}
+
+/// A walk that never read the footer leaves the mode as unknown as it was.
+#[test]
+fn a_switch_that_read_nothing_says_no_mode() {
+    let mut config = support::config();
+    config.mode = None;
+    let mut harness = Harness::with(config);
+    harness.lines(vec![support::ready(), support::hello()]);
+    assert_eq!(
+        set_mode(&mut harness, "k1", "plan").ok(),
+        Some(ChatCommandResult::Done)
+    );
+    assert_eq!(
+        switching(&harness).and_then(|switching| switching.mode),
+        Some(PermissionModeId::Plan)
+    );
+    harness.advance(5_000);
+    assert_eq!(switching(&harness), None);
+    assert_eq!((mode(&harness), presses(&harness)), (None, 0));
+}
+
+/// A status line of the person's may take the footer's place: the mode can be picked all the same.
+#[test]
+fn a_footer_that_never_shows_a_mode_is_taken_for_the_default() {
+    let mut config = support::config();
+    config.mode = None;
+    let mut harness = Harness::with(config);
+    harness.lines(vec![support::ready(), support::hello()]);
+    harness.line(permission("p1"));
+    harness.advance(15_000);
+    assert_eq!(mode(&harness), None, "the card holds the footer's place");
+    harness.line(json!({ "type": "permission_cancel", "id": "p1", "reason": "aborted" }));
+    harness.advance(10_000);
+    assert_eq!(mode(&harness), Some(PermissionModeId::Default));
+    footer(&mut harness, PermissionModeId::Auto);
+    assert_eq!(mode(&harness), Some(PermissionModeId::Auto));
+}
+
 #[test]
 fn walks_the_clis_cycle_to_the_mode_asked_for() {
     let mut harness = Harness::started();

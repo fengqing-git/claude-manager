@@ -134,7 +134,7 @@ impl Regions {
                             found: Some(found),
                         });
                     }
-                    Applied::Outdated => continue,
+                    Applied::Outdated | Applied::Unsure => continue,
                     Applied::Unknown => location_unknown(&name_of(&daemon, proxy).await),
                 },
                 Err(error) if is_final(error.code) => return Err(error),

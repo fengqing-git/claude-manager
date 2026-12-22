@@ -85,6 +85,9 @@ export function conversationGroups(facts: ConversationFacts): MenuEntry<Conversa
 export type ProjectAction =
   | 'newConversation'
   | 'newShell'
+  | 'openAll'
+  | 'stopOpening'
+  | 'closeAll'
   | 'reveal'
   | 'copyPath'
   | 'moveUp'
@@ -93,6 +96,11 @@ export type ProjectAction =
 
 export interface ProjectFacts {
   isLinuxOnly: boolean;
+  /** Its conversations that can be opened now, and those with a tab to close. */
+  openable: number;
+  closable: number;
+  /** Where a folder's conversations are being opened one after another, if anywhere. */
+  opening: 'here' | 'elsewhere' | null;
   /** Where it is among the projects, from 0, and how many there are. */
   position: number;
   total: number;
@@ -103,13 +111,19 @@ export interface ProjectFacts {
 }
 
 export function projectGroups(facts: ProjectFacts): MenuEntry<ProjectAction>[][] {
-  const { isLinuxOnly, position, total, isSearching } = facts;
+  const { isLinuxOnly, position, total, isSearching, opening } = facts;
   const create = [entry('newConversation', isLinuxOnly), entry('newShell', isLinuxOnly)];
+  const all: MenuEntry<ProjectAction>[] = [
+    opening === 'here'
+      ? entry('stopOpening')
+      : entry('openAll', isLinuxOnly || facts.openable === 0 || opening !== null),
+    entry('closeAll', facts.closable === 0),
+  ];
   const place = [...(isLinuxOnly ? [] : [entry<ProjectAction>('reveal')]), entry('copyPath')];
   const order: MenuEntry<ProjectAction>[] = [
     entry('moveUp', position <= 0 || isSearching),
     entry('moveDown', position >= total - 1 || isSearching),
   ];
   if (facts.isArranged) order.push(entry('resetOrder'));
-  return [create, place, total > 1 ? order : []].filter((group) => group.length > 0);
+  return [create, all, place, total > 1 ? order : []].filter((group) => group.length > 0);
 }

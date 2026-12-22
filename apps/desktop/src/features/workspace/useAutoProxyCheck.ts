@@ -11,9 +11,9 @@ export const CHECK_EVERY_MS = 5 * 60_000;
 export const RETRY_AFTER_MS = 60_000;
 
 /**
- * Keeps the latency of a running account's proxy fresh, by the same test the person can run. It
- * pauses while the window is hidden, and a result from any test counts, so proxies shared
- * between accounts aren't tested twice.
+ * Keeps the latency of a running account's proxy fresh, by the test the person can run too, which
+ * then asks Claude's site less often. It pauses while the window is hidden, and a result from any
+ * test counts, so proxies shared between accounts aren't tested twice.
  */
 export function useAutoProxyCheck(proxyId: ProxyId | null | undefined, isRunning: boolean): void {
   const client = useDaemon();
@@ -40,7 +40,7 @@ export function useAutoProxyCheck(proxyId: ProxyId | null | undefined, isRunning
     const run = async () => {
       if (document.visibilityState === 'hidden') return;
       // Not asked for by the person, so a refusal stays quiet; what it means shows on the dot.
-      await checkProxy(client, queries, proxyId).catch(() => {});
+      await checkProxy(client, queries, proxyId, 'proxy.recheck').catch(() => {});
       if (isCurrent) {
         // A check that left no report must not spin; try again at the slower pace.
         const left = wait();

@@ -4,10 +4,12 @@
 mod errors;
 mod segments;
 
+use std::net::IpAddr;
 use std::num::NonZeroU16;
 
 use cm_instance::{
-    ConnectError, ExitIpService, GeolocationService, ProxyAuth, ProxyConfig, ProxyKind,
+    ConnectError, ExitIpService, ExitWatch, Exits, GeolocationService, ProxyAuth, ProxyConfig,
+    ProxyKind,
 };
 use cm_model::{Host, Proxy, ProxyCredentials};
 use cm_netstack::Socks5;
@@ -51,17 +53,45 @@ pub(crate) struct Question<'a> {
     pub(crate) label: &'a str,
     /// Nothing is logged of where a hidden proxy exits or why it failed.
     pub(crate) is_hidden: bool,
-    /// Asks where the exit address is even when that is known from earlier.
-    pub(crate) is_anew: bool,
+    /// A person's own test: what is known from earlier will not do.
+    pub(crate) is_test: bool,
+    /// Tells which exit counts, and when Claude's site may be asked.
+    pub(crate) exits: &'a ExitWatch,
 }
 
 impl<'a> Question<'a> {
     /// The person's own test of a proxy that is not hidden.
-    pub(crate) fn test(label: &'a str) -> Self {
+    pub(crate) fn test(label: &'a str, exits: &'a ExitWatch) -> Self {
         Self {
             label,
             is_hidden: false,
-            is_anew: true,
+            is_test: true,
+            exits,
+        }
+    }
+}
+
+/// What a check found, with what only the daemon needs to know of it.
+#[derive(Debug)]
+pub(crate) struct Checked {
+    pub(crate) check: ProxyCheck,
+    /// Another address of the same way out: the one other sites see.
+    pub(crate) others_ip: Option<String>,
+    /// Claude's site has not told yet, so `check` only says what other sites see.
+    pub(crate) awaits_claude: bool,
+}
+
+impl Checked {
+    /// The same with `token` in the place of each address, for a proxy whose own must not show.
+    pub(crate) fn hidden(self, token: impl Fn(IpAddr) -> String) -> Self {
+        let hide = |ip: &str| ip.parse::<IpAddr>().map(&token).unwrap_or_default();
+        Self {
+            others_ip: self.others_ip.as_deref().map(hide),
+            check: ProxyCheck {
+                exit_ip: hide(&self.check.exit_ip),
+                ..self.check
+            },
+            awaits_claude: self.awaits_claude,
         }
     }
 }
@@ -73,7 +103,7 @@ pub(crate) async fn check_through(
     service: &ExitIpService,
     geolocation: &GeolocationService,
     question: Question<'_>,
-) -> Result<ProxyCheck, ApiError> {
+) -> Result<Checked, ApiError> {
     let kind = endpoint.kind();
     checked(&endpoint.config, kind, service, geolocation, question).await
 }
@@ -87,8 +117,10 @@ pub(crate) async fn check(
     geolocation: &GeolocationService,
     label: &str,
 ) -> Result<ProxyCheck, ApiError> {
-    let question = Question::test(label);
-    checked(config, ProxyKind::Server, service, geolocation, question).await
+    let exits = ExitWatch::new(std::time::Duration::MAX);
+    let question = Question::test(label, &exits);
+    let found = checked(config, ProxyKind::Server, service, geolocation, question).await?;
+    Ok(found.check)
 }
 
 /// [`check`] for a hidden proxy: a failure is logged without its causes, the error never
@@ -99,19 +131,15 @@ pub(crate) async fn check_hidden(
     service: &ExitIpService,
     geolocation: &GeolocationService,
     question: Question<'_>,
-) -> Result<ProxyCheck, ApiError> {
+) -> Result<Checked, ApiError> {
     let question = Question {
         is_hidden: true,
         ..question
     };
-    let mut check = checked(config, ProxyKind::Server, service, geolocation, question)
+    let found = checked(config, ProxyKind::Server, service, geolocation, question)
         .await
         .map_err(|error| crate::hidden_proxy::scrub(error, config))?;
-    check.exit_ip = match check.exit_ip.parse() {
-        Ok(ip) => crate::hidden_proxy::exit_token(config, ip),
-        Err(_) => String::new(),
-    };
-    Ok(check)
+    Ok(found.hidden(|ip| crate::hidden_proxy::exit_token(config, ip)))
 }
 
 /// Whether the proxy server at `config` connects, when nobody says through it where it exits:
@@ -131,41 +159,56 @@ async fn checked(
     service: &ExitIpService,
     geolocation: &GeolocationService,
     question: Question<'_>,
-) -> Result<ProxyCheck, ApiError> {
+) -> Result<Checked, ApiError> {
     let Question {
         label,
         is_hidden,
-        is_anew,
+        is_test,
+        exits,
     } = question;
-    match cm_instance::check_exit_ip_with(config, service).await {
-        Ok(found) => {
-            let latency_ms = u32::try_from(found.latency.as_millis()).unwrap_or(u32::MAX);
-            let location = geolocation
-                .location_for_ip(config, found.ip, is_anew)
-                .await
-                .ok()
-                .map(|location| ProxyLocation {
-                    country: location.country,
-                    country_code: location.country_code,
-                    region: location.region,
-                    city: location.city,
-                    timezone: location.timezone,
-                    source: location.source,
-                });
-            if is_hidden {
-                tracing::info!(latency_ms, "checked a proxy");
-            } else {
-                tracing::info!(latency_ms, country = ?found.country, "checked a proxy");
-            }
-            Ok(ProxyCheck {
-                exit_ip: found.ip.to_string(),
-                country: found.country,
-                latency_ms,
-                location,
-            })
-        }
-        Err(error) => Err(errors::exit_ip_error(error, kind, label, is_hidden)),
+    // Boxed, or every request's future would have room for all that it asks at once.
+    let looked = Box::pin(exits.look(config, service, is_test)).await;
+    let Exits {
+        counts,
+        others,
+        is_split,
+        awaits_claude,
+    } = looked.map_err(|error| errors::exit_ip_error(error, kind, label, is_hidden))?;
+    let latency_ms = u32::try_from(counts.latency.as_millis()).unwrap_or(u32::MAX);
+    let location = geolocation
+        .location_for_ip(config, counts.ip, is_test)
+        .await
+        .ok()
+        .map(|location| ProxyLocation {
+            country: location.country,
+            country_code: location.country_code,
+            region: location.region,
+            city: location.city,
+            timezone: location.timezone,
+            source: location.source,
+        });
+    if is_hidden {
+        tracing::info!(latency_ms, "checked a proxy");
+    } else {
+        tracing::info!(latency_ms, country = ?counts.country, is_split, "checked a proxy");
     }
+    if awaits_claude {
+        tracing::info!("where Claude sees the proxy exit is not known yet");
+    }
+    let others_ip = others
+        .filter(|others| !is_split && others.ip != counts.ip)
+        .map(|others| others.ip.to_string());
+    Ok(Checked {
+        check: ProxyCheck {
+            exit_ip: counts.ip.to_string(),
+            country: counts.country,
+            latency_ms,
+            location,
+            is_split,
+        },
+        others_ip,
+        awaits_claude,
+    })
 }
 
 #[cfg(test)]

@@ -33,6 +33,10 @@
       "noFolder": "要關掉那邊，需要一個和這個帳號共用的資料夾，但沒能準備好：{problem}。{fix}",
       "closeThere": "請先到那邊關掉它，再在這裡開啟。",
       "gotIt": "知道了"
+    },
+    "sound": {
+      "mute": "靜音",
+      "unmute": "打開聲音"
     }
   },
   "startChoice": {

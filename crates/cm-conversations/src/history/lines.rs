@@ -3,6 +3,11 @@
 
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Take};
 
+/// A transcript's bytes, each at its place in the transcript.
+pub(crate) trait Bytes: Read + Seek {}
+
+impl<T: Read + Seek + ?Sized> Bytes for T {}
+
 /// What one line was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LineInfo {
@@ -77,7 +82,11 @@ impl<R: Read + Seek> Lines<R> {
 }
 
 /// The record at `offset`, `len` bytes with its line break, without the line break.
-pub(crate) fn read_at<R: Read + Seek>(file: &mut R, offset: u64, len: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn read_at<R: Read + Seek + ?Sized>(
+    file: &mut R,
+    offset: u64,
+    len: u64,
+) -> io::Result<Vec<u8>> {
     file.seek(SeekFrom::Start(offset))?;
     let mut bytes = Vec::new();
     file.take(len).read_to_end(&mut bytes)?;
@@ -91,7 +100,10 @@ pub(crate) fn read_at<R: Read + Seek>(file: &mut R, offset: u64, len: u64) -> io
 }
 
 /// The byte at `offset`, if the file reaches it.
-pub(crate) fn byte_at<R: Read + Seek>(file: &mut R, offset: u64) -> io::Result<Option<u8>> {
+pub(crate) fn byte_at<R: Read + Seek + ?Sized>(
+    file: &mut R,
+    offset: u64,
+) -> io::Result<Option<u8>> {
     file.seek(SeekFrom::Start(offset))?;
     let mut byte = [0_u8];
     Ok((file.read(&mut byte)? == 1).then_some(byte[0]))

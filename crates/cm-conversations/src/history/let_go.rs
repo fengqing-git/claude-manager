@@ -7,7 +7,6 @@
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
-use std::fs::File;
 
 use cm_chat::conversation::{BlockKind, TextPrint};
 use serde::Deserialize;
@@ -16,7 +15,7 @@ use super::MAX_WINDOW;
 use super::conversation::History;
 use super::error::HistoryError;
 use super::index::Index;
-use super::lines::read_at;
+use super::lines::{Bytes, read_at};
 
 /// Places remembered for each history.
 const KEPT_PLACES: usize = 64;
@@ -171,7 +170,7 @@ fn candidates<'a>(
 
 fn at_place(
     index: &Index,
-    file: &mut File,
+    file: &mut dyn Bytes,
     print: &TextPrint,
     place: Place,
 ) -> Result<Option<String>, HistoryError> {
@@ -188,7 +187,7 @@ fn at_place(
 
 fn search(
     index: &Index,
-    file: &mut File,
+    file: &mut dyn Bytes,
     print: &TextPrint,
     after: Option<&str>,
     remembered: Option<Place>,

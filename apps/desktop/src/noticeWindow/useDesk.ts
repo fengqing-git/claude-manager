@@ -6,7 +6,7 @@ import {
   type Card,
   type DeskAction,
   type DeskState,
-  isOver,
+  isWaiting,
   reduceDesk,
 } from './model/desk';
 import { hasWords, type Reply } from './model/entry';
@@ -135,17 +135,17 @@ function actsOf(
         dispatch({ type: 'warned', id, of: 'parting' });
         return;
       }
-      const isWaiting = card.notice.group === 'needsYou';
-      const isTold = isWaiting && card.why === null && !wasTold();
+      const isTold = isWaiting(card) && card.why === null && !wasTold();
       dispatch({ type: 'putAway', ids: [id], isTold });
-      dismiss([card], !isWaiting);
+      dismiss([card], card.notice.group !== 'needsYou');
     },
     putAllAway() {
       const cards = current().cards.filter(
-        ({ entry }) => !hasWords(entry) && ['open', 'failed'].includes(entry.phase.kind),
+        ({ entry }) =>
+          !hasWords(entry) && ['open', 'starting', 'failed'].includes(entry.phase.kind),
       );
-      const those = (isWaiting: boolean) =>
-        cards.filter(({ notice }) => (notice.group === 'needsYou') === isWaiting);
+      const those = (needsYou: boolean) =>
+        cards.filter(({ notice }) => (notice.group === 'needsYou') === needsYou);
       dispatch({ type: 'putAway', ids: cards.map(({ id }) => id) });
       dismiss(those(true), false);
       dismiss(those(false), true);
@@ -160,8 +160,7 @@ function actsOf(
       if (!card) return;
       shell.open(card.notice.opens).catch((error: unknown) => console.error(error));
       // What needs the person stays until it is dealt with, there or here.
-      const isWaiting = card.notice.group === 'needsYou' && !isOver(card);
-      if (isWaiting || hasWords(card.entry)) return;
+      if (isWaiting(card) || hasWords(card.entry)) return;
       dispatch({ type: 'putAway', ids: [id] });
       dismiss([card], true);
     },

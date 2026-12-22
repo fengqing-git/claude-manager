@@ -5,7 +5,7 @@ mod records;
 
 use self::records::LibraryFolder;
 use super::codec::Attrs;
-use super::hidden::Visibility;
+use super::hidden::{Visibility, locations};
 use super::operations::{attributes, entries};
 use super::platform::Directory;
 use super::roots::{self, Location};
@@ -64,6 +64,8 @@ enum Presence {
 
 pub(super) struct View {
     settings: ConversationView,
+    /// The library is a disk location or lies inside one: it counts as missing.
+    is_library_hidden: bool,
     projects: Mutex<HashMap<(usize, String), Known>>,
     /// The hidden folders the log has named, and why.
     noted: Mutex<HashSet<(String, Hidden)>>,
@@ -82,10 +84,18 @@ struct Known {
 impl View {
     pub fn new(settings: ConversationView) -> Self {
         Self {
+            is_library_hidden: locations::holds(&settings.library),
             settings,
             projects: Mutex::new(HashMap::new()),
             noted: Mutex::new(HashSet::new()),
         }
+    }
+
+    fn library(&self) -> io::Result<Directory> {
+        if self.is_library_hidden {
+            return Err(roots::not_found());
+        }
+        Directory::root(&self.settings.library)
     }
 
     /// Whether the rules still send `guest_name` to the library's `host_name`, and that is not
@@ -107,7 +117,8 @@ impl View {
         {
             return !matches!(verdict, Verdict::Hidden(_));
         }
-        let presence = Directory::root(&self.settings.library)
+        let presence = self
+            .library()
             .and_then(|library| self.presence(&library, host_name, folder));
         match presence {
             Ok(Presence::There(verdict)) => !matches!(verdict, Verdict::Hidden(_)),
@@ -149,7 +160,7 @@ impl View {
         let Route::Library { host_name, folder } = self.settings.rules.route(name) else {
             return Ok(None);
         };
-        let library = Directory::root(&self.settings.library)?;
+        let library = self.library()?;
         let is_library = match self.presence(&library, &host_name, folder)? {
             Presence::There(verdict) => verdict.is_shown(|| exists(private, name)),
             Presence::Foreign => false,
@@ -175,7 +186,7 @@ impl View {
     ) -> io::Result<Vec<(String, Attrs)>> {
         let mut merged: BTreeMap<String, Attrs> =
             entries(private, visibility)?.into_iter().collect();
-        match Directory::root(&self.settings.library).and_then(|library| {
+        match self.library().and_then(|library| {
             let names = library.names()?;
             Ok((library, names))
         }) {

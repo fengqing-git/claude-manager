@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 pub(crate) const READ_START_REQUEST: &str = "read start request";
 pub(crate) const SEND_STARTED: &str = "send Started event";
 
-/// The stages of the guest's S4U identity (`windows/s4u`), shared with `linux_stage` so each
-/// one keeps its public code.
+/// The stages of the guest's S4U identity (`windows/s4u`) and disk location, shared with
+/// `linux_stage` so each one keeps its public code.
 pub(crate) mod stage {
     pub(crate) const RESOLVE_ACCOUNT: &str = "resolve guest S4U account";
     pub(crate) const ALLOCATE_LOGON: &str = "allocate guest logon identity";
@@ -34,6 +34,12 @@ pub(crate) mod stage {
     /// The helper's batch logon with NETWORK added, when LSA fails it for any other reason.
     pub(crate) const HELPER_BATCH_LOGON: &str = "create guest helper batch logon with NETWORK";
     pub(crate) const VERIFY_HELPER_LOGON: &str = "verify guest helper BATCH and NETWORK groups";
+    /// The rules of `linux_location_policy`, never an error Windows itself reported.
+    pub(crate) const LOCATION_REFUSED: &str = "refuse Linux disk location";
+    /// QEMU does not find the file at a path whose characters the computer's code page lacks: one
+    /// of the account's files, or the installed firmware.
+    pub(crate) const STORAGE_CHARACTERS: &str = "find what QEMU opens as Linux storage";
+    pub(crate) const INSTALL_CHARACTERS: &str = "find what QEMU opens as Linux firmware";
 }
 const MAX_MESSAGE_CHARS: usize = 4096;
 const RATE_WINDOW: Duration = Duration::from_secs(60);
@@ -68,6 +74,16 @@ impl fmt::Display for StageError {
 impl Error for StageError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(&self.source)
+    }
+}
+
+/// The kind of an error whose text may name a path, as `tempfile`'s does. Every user of the
+/// computer may read the event log. What Windows itself reported stays whole.
+pub(crate) fn without_text(error: io::Error) -> io::Error {
+    if error.raw_os_error().is_some() {
+        error
+    } else {
+        error.kind().into()
     }
 }
 
@@ -131,6 +147,9 @@ fn linux_stage(name: &str) -> Option<&'static str> {
         stage::HELPER_LOGON => Some("linux_helper_logon"),
         stage::HELPER_PLATFORM => Some("linux_helper_domain_controller"),
         "prepare Linux storage" => Some("linux_storage"),
+        stage::LOCATION_REFUSED => Some("linux_storage_location"),
+        stage::STORAGE_CHARACTERS => Some("linux_storage_characters"),
+        stage::INSTALL_CHARACTERS => Some("linux_install_characters"),
         "prepare Linux WFP filters" => Some("linux_network_policy"),
         "match Linux release"
         | "locate signed Linux assets"
@@ -302,6 +321,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn characters_qemu_cannot_read_have_their_own_code_whatever_went_wrong_there() {
+        for (name, code) in [
+            (stage::STORAGE_CHARACTERS, "linux_storage_characters"),
+            (stage::INSTALL_CHARACTERS, "linux_install_characters"),
+        ] {
+            let error = Err::<(), _>(io::Error::from_raw_os_error(3))
+                .at(name)
+                .at("prepare Linux storage")
+                .unwrap_err();
+            assert_eq!(code_of(error), Some(code));
+        }
+    }
+
     /// `steps` from the innermost out.
     fn resolving(error: io::Error, steps: &[&'static str]) -> io::Error {
         let mut result = Err::<(), _>(error);
@@ -348,6 +381,20 @@ mod tests {
             .at(stage::RESOLVE_ACCOUNT)
             .unwrap_err();
         assert_eq!(code_of(unknown), Some("linux_identity"));
+    }
+
+    #[test]
+    fn a_text_that_names_a_path_is_left_out_of_the_event_log() {
+        let folder = tempfile::tempdir().unwrap();
+        let missing = folder.path().join("private");
+        let error = tempfile::NamedTempFile::new_in(&missing).unwrap_err();
+        assert!(error.to_string().contains("private"));
+        let kind = error.kind();
+        let error = without_text(error);
+        assert_eq!(error.kind(), kind);
+        assert!(!message("start failed", &error).contains("private"));
+        let native = without_text(io::Error::from_raw_os_error(5));
+        assert_eq!(native.raw_os_error(), Some(5));
     }
 
     #[test]

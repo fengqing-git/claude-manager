@@ -18,7 +18,7 @@ use parking_lot::Mutex;
 use super::attr::{self, reported_ino};
 use super::entry_ops::Entry;
 use super::handles::HandleKind;
-use super::hidden::{HiddenHere, fold};
+use super::hidden::HiddenHere;
 use super::name::Name;
 use super::share::ShareState;
 use super::view_ops::ViewRoot;
@@ -442,30 +442,22 @@ impl SharedTree {
 /// Leaves Claude Manager's hidden folders out of a listing, and says how many snapshot bytes
 /// they took. A name whose inode number matches a hidden folder's is checked with a stat.
 fn drop_hidden(dir: &Dir, device: u64, here: &HiddenHere, items: &mut Vec<SnapshotItem>) -> usize {
-    if here.is_nothing() {
-        return 0;
-    }
     let candidates: HashSet<u64> = here
         .known
-        .hidden
-        .iter()
+        .hidden()
         .filter(|(hidden_device, _)| *hidden_device == device)
-        .map(|(_, ino)| reported_ino(device, *ino))
+        .map(|(_, ino)| reported_ino(device, ino))
         .collect();
     let is_hidden_folder = |name: &[u8]| {
-        fstatat(dir.as_fd(), name, AtFlags::AT_SYMLINK_NOFOLLOW).is_ok_and(|found| {
-            here.known
-                .hidden
-                .contains(&(attr::device(&found), found.st_ino))
-        })
+        fstatat(dir.as_fd(), name, AtFlags::AT_SYMLINK_NOFOLLOW)
+            .is_ok_and(|found| here.known.is_hidden((attr::device(&found), found.st_ino)))
     };
     let mut dropped = 0;
     items.retain(|item| {
         if *item.name == *b"." || *item.name == *b".." {
             return true;
         }
-        let is_hidden = here.is_all
-            || here.names.contains(&fold(&item.name))
+        let is_hidden = here.is_hidden_name(&item.name)
             || (candidates.contains(&item.ino) && is_hidden_folder(&item.name));
         if is_hidden {
             dropped += snapshot_cost(&item.name);

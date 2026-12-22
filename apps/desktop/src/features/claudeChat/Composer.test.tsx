@@ -212,6 +212,21 @@ describe('Composer', () => {
     expect(screen.getByRole('textbox', { hidden: true })).toHaveValue('');
   });
 
+  it.each(['/effort high', '/model opus', '/context why is it so full'])(
+    'sends %s to Claude Code, words and all, instead of opening a panel',
+    async (command) => {
+      renderWithProviders(<Composer tabId={TAB} />);
+      await screen.findByRole('textbox');
+      fireEvent.change(field(), { target: { value: command } });
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      await waitFor(() =>
+        expect(sends()).toEqual([{ kind: 'send', text: command, images: [], when: 'queue' }]),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('menu')).toBeNull();
+    },
+  );
+
   it('runs the effect around the box when Ultracode turns on', async () => {
     renderWithProviders(<Composer tabId={TAB} />);
     const box = (await screen.findByRole('textbox')).closest('[data-field-row]') as HTMLElement;
@@ -239,6 +254,69 @@ describe('Composer', () => {
     expect(sends()).toEqual([]);
   });
 
+  it('reads the full-width ／ of a Chinese input method as /, once it is done composing', async () => {
+    act(() => chat.desktop({ commands: [{ name: 'compact', description: 'Compact' }] }));
+    renderWithProviders(<Composer tabId={TAB} />);
+    await screen.findByRole('textbox');
+    fireEvent.compositionStart(field());
+    fireEvent.change(field(), { target: { value: '／' } });
+    expect(field()).toHaveValue('／');
+    fireEvent.compositionEnd(field());
+    expect(field()).toHaveValue('/');
+    expect((field() as HTMLTextAreaElement).selectionStart).toBe(1);
+    expect(screen.getByText('/compact')).toBeInTheDocument();
+    // Typed outright, with no candidate to choose, it turns at once.
+    fireEvent.change(field(), { target: { value: '' } });
+    fireEvent.change(field(), { target: { value: '／comp' } });
+    expect(field()).toHaveValue('/comp');
+    expect(readDraft(TAB).text).toBe('/comp');
+  });
+
+  /** Words and a photo in the box, then the ＋ menu's slash commands. */
+  async function slashFromPlus() {
+    act(() =>
+      chat.desktop({
+        commands: [
+          { name: 'compact', description: 'Compact' },
+          { name: 'context', description: 'Context' },
+        ],
+      }),
+    );
+    const { user } = renderWithProviders(<Composer tabId={TAB} />);
+    await screen.findByRole('textbox');
+    fireEvent.paste(field(), { clipboardData: { files: [image()] } });
+    await screen.findByRole('img', { name: PHOTO });
+    fireEvent.change(field(), { target: { value: 'look at this' } });
+    await user.click(screen.getByRole('button', { name: '新增內容' }));
+    await user.click(await screen.findByRole('menuitem', { name: '斜線指令' }));
+    await waitFor(() => expect(field()).toHaveValue('/ look at this'));
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect((field() as HTMLTextAreaElement).selectionStart).toBe(1);
+    expect(screen.getByText('/compact')).toBeInTheDocument();
+  }
+
+  it('keeps what is typed behind a command taken from the ＋ menu', async () => {
+    await slashFromPlus();
+    fireEvent.keyDown(field(), { key: 'ArrowDown' });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(field()).toHaveValue('/context look at this');
+    expect((field() as HTMLTextAreaElement).selectionStart).toBe('/context '.length);
+    expect(screen.getByRole('img', { name: PHOTO })).toBeInTheDocument();
+    expect(sends()).toEqual([]);
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() =>
+      expect(sends()).toMatchObject([{ text: '/context look at this', images: ['img-1'] }]),
+    );
+  });
+
+  it('gives what is typed back as it was when no command is taken', async () => {
+    await slashFromPlus();
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(field()).toHaveValue('look at this');
+    expect(screen.queryByText('/compact')).toBeNull();
+    expect(screen.getByRole('img', { name: PHOTO })).toBeInTheDocument();
+  });
+
   it('leaves Shift+Tab to the mode switch with slash commands listed, as the CLI does', async () => {
     act(() => chat.desktop({ commands: [{ name: 'context', description: 'Context' }] }));
     renderWithProviders(<Composer tabId={TAB} />);
@@ -247,6 +325,17 @@ describe('Composer', () => {
     fireEvent.keyDown(field(), { key: 'Tab', shiftKey: true });
     expect(field()).toHaveValue('/con');
     expect(switchMode).toHaveBeenCalledWith(TAB, 'acceptEdits');
+  });
+
+  it('steps on from no mode on Shift+Tab until the CLI’s own is known', async () => {
+    renderWithProviders(<Composer tabId={TAB} />);
+    await screen.findByRole('textbox');
+    act(() => patchChat(TAB, { isModeKnown: false }));
+    fireEvent.keyDown(field(), { key: 'Tab', shiftKey: true });
+    expect(switchMode).not.toHaveBeenCalled();
+    act(() => patchChat(TAB, { isModeKnown: true, mode: 'plan' }));
+    fireEvent.keyDown(field(), { key: 'Tab', shiftKey: true });
+    expect(switchMode).toHaveBeenCalledWith(TAB, 'auto');
   });
 });
 
@@ -518,6 +607,11 @@ describe('Composer while Claude is busy', () => {
     expect(await screen.findByText('等待中的訊息最多 20 則')).toBeInTheDocument();
     expect(waiting()).toHaveLength(20);
     expect(field()).toHaveValue('one more');
+    // A command waits with them; one the view answers itself has nothing to wait for.
+    fireEvent.change(field(), { target: { value: '/compact' } });
+    expect(screen.getByRole('button', { name: '排入等待' })).toBeDisabled();
+    fireEvent.change(field(), { target: { value: '/usage' } });
+    expect(screen.getByRole('button', { name: '排入等待' })).toBeEnabled();
   });
 });
 

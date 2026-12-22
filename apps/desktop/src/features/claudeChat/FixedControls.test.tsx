@@ -41,6 +41,18 @@ it('shows the model, effort and mode of a plugin’s conversation as they are, n
   expect(screen.queryByRole('button', { name: /Sonnet 5\.5/ })).toBeNull();
 });
 
+it('leaves the mode out until the CLI’s own is known', async () => {
+  showChat(TAB, { model: 'claude-sonnet-5-5', effort: 'medium', isModeKnown: false });
+  holdChatHost(
+    TAB,
+    liveHost({ id: TAB }, { engine: 'daemon', record: { madeFor: 'plugin', plugin: TIDY } }),
+    fakeClient().client,
+  );
+  footer();
+  expect(await screen.findByRole('img', { name: '模型：Sonnet 5.5 Medium' })).toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: /權限模式：/ })).toBeNull();
+});
+
 it.each([
   ['the person’s own', { v: 1, tab: { id: TAB, order: 0, title: 'app' } }],
   ['one a phone started', { madeFor: 'phone' }],

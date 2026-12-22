@@ -103,6 +103,11 @@ impl NoticeWindow {
         self.stack().has(owner)
     }
 
+    /// Whether anyone says that the card `id` stands.
+    fn stands(&self, id: &str) -> bool {
+        self.stack().stands(id)
+    }
+
     fn standing(&self, owner: &Owner) -> Vec<(String, DeskNoticePlace)> {
         self.stack().standing(owner)
     }

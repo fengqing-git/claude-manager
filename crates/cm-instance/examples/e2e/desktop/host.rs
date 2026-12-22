@@ -551,6 +551,7 @@ pub fn kind(message: &ToHost) -> &'static str {
         ToHost::Closed { .. } => "closed",
         ToHost::Frame { .. } => "frame",
         ToHost::Cursor { .. } => "cursor",
+        ToHost::Sound { .. } => "sound",
         ToHost::TextInput { .. } => "text_input",
         ToHost::Clipboard { .. } => "clipboard",
         ToHost::ClipboardImage { .. } => "clipboard_image",

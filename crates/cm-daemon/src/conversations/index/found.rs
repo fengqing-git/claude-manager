@@ -37,7 +37,8 @@ pub(super) struct Found {
 }
 
 impl Found {
-    /// `None` for a transcript that is no conversation: nobody wrote in it or named it.
+    /// `None` for a transcript that is no conversation: nobody wrote in it, had Claude answer a
+    /// command, or named it.
     pub(super) fn of(
         session: &str,
         transcript: &Transcript,

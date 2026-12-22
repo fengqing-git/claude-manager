@@ -178,6 +178,7 @@ fn what_follows_a_motion_waits_for_it_and_nothing_else_waits() {
     let key = ToGuest::Key {
         code: 29,
         pressed: false,
+        time: None,
     };
     linux.receive(11.0, PRESS);
     linux.receive(12.0, key.clone());
@@ -262,6 +263,324 @@ fn takes_any_times_there_are() {
     linux.run(f64::INFINITY);
     assert_eq!(linux.points().len(), 15);
     assert!(linux.gaps().into_iter().all(|gap| gap >= 0.0));
+}
+
+fn key(code: u32, pressed: bool, time: f64) -> ToGuest {
+    ToGuest::Key {
+        code,
+        pressed,
+        time: Some(time),
+    }
+}
+
+/// Fast typing as it happened: the key, when it went down, and for how long, in milliseconds.
+/// The next one often goes down before the last is up.
+const TYPED: [(u32, f64, f64); 24] = [
+    (20, 0.0, 92.0),
+    (35, 118.0, 87.0),
+    (18, 199.0, 74.0),
+    (57, 291.0, 81.0),
+    (16, 402.0, 103.0),
+    (22, 497.0, 78.0),
+    (23, 570.0, 85.0),
+    (46, 661.0, 96.0),
+    (37, 742.0, 71.0),
+    (57, 838.0, 88.0),
+    (48, 1167.0, 94.0),
+    (19, 1254.0, 82.0),
+    (24, 1329.0, 90.0),
+    (17, 1431.0, 99.0),
+    (49, 1522.0, 76.0),
+    (57, 1604.0, 84.0),
+    (33, 1719.0, 91.0),
+    (24, 1806.0, 73.0),
+    (45, 1893.0, 97.0),
+    (57, 1998.0, 79.0),
+    (36, 2310.0, 86.0),
+    (22, 2389.0, 93.0),
+    (50, 2480.0, 77.0),
+    (25, 2561.0, 89.0),
+];
+
+/// Every press and release of [`TYPED`], in the order the person did them.
+fn typed() -> Vec<(f64, ToGuest)> {
+    let mut events: Vec<(f64, ToGuest)> = TYPED
+        .iter()
+        .flat_map(|&(code, down, hold)| {
+            [(down, true), (down + hold, false)].map(|(at, pressed)| (at, key(code, pressed, at)))
+        })
+        .collect();
+    events.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    events
+}
+
+/// When what the person did at `times` reaches Linux. A page takes up nothing while it is
+/// `busy`; it hands its events to the shell at once, but one call at a time: what happens during
+/// one, `call` milliseconds long, goes together with the next.
+fn handed_over(times: &[f64], call: f64, busy: &[std::ops::Range<f64>]) -> Vec<f64> {
+    let mut called = f64::NEG_INFINITY;
+    let mut hand_over = |time: f64| {
+        let seen = busy
+            .iter()
+            .find(|busy| busy.contains(&time))
+            .map_or(time, |busy| busy.end);
+        if seen > called {
+            called = seen.max(called + call);
+        }
+        called
+    };
+    times.iter().map(|time| hand_over(*time)).collect()
+}
+
+/// Lets a page hand over [`typed`], and gives when each came out with when it was done.
+fn type_through(call: f64, busy: &[std::ops::Range<f64>]) -> Vec<(f64, f64)> {
+    let events = typed();
+    let times: Vec<f64> = events.iter().map(|(time, _)| *time).collect();
+    let mut linux = Linux::new();
+    for (at, (_, event)) in handed_over(&times, call, busy).into_iter().zip(&events) {
+        linux.receive(at, event.clone());
+    }
+    linux.run(f64::INFINITY);
+    let out: Vec<&ToGuest> = linux.out.iter().map(|(_, message)| message).collect();
+    let sent: Vec<&ToGuest> = events.iter().map(|(_, message)| message).collect();
+    assert_eq!(out, sent, "each once and in order");
+    linux.out.iter().map(|(at, _)| *at).zip(times).collect()
+}
+
+/// How far each came out from the one before, less how far they really were apart.
+fn errors(typed: &[(f64, f64)]) -> Vec<f64> {
+    typed
+        .windows(2)
+        .map(|pair| (pair[1].0 - pair[0].0) - (pair[1].1 - pair[0].1))
+        .collect()
+}
+
+#[test]
+fn keys_that_are_gathered_on_the_way_keep_their_real_distances() {
+    // Nothing on the way: each goes out as it comes.
+    for (at, time) in type_through(0.0, &[]) {
+        assert_close(at, time, 0.001);
+    }
+    for call in [4.0, 12.0] {
+        let typed = type_through(call, &[]);
+        for (error, pair) in errors(&typed).into_iter().zip(typed.windows(2)) {
+            // One that was gathered comes late, which nobody could know before. None comes closer
+            // to the one before than it was, until a pause gives back what they were held.
+            let least = if pair[1].1 - pair[0].1 > PAUSE {
+                -call
+            } else {
+                -0.001
+            };
+            assert!((least..=call).contains(&error), "{error} at {pair:?}");
+        }
+        for (at, time) in &typed {
+            assert!(
+                (-0.001..=call + 0.001).contains(&(at - time)),
+                "{at} for {time}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_page_that_was_busy_gives_its_keys_back_their_distances() {
+    // Three times as long as four frames, in each of which a key goes down before another is up.
+    let busy = [560.0..625.0, 1500.0..1565.0, 2375.0..2440.0];
+    let typed = type_through(4.0, &busy);
+    let is_first = |time: f64| {
+        busy.iter().any(|busy| {
+            let mut met = typed.iter().filter(|(_, time)| busy.contains(time));
+            met.next().is_some_and(|(_, first)| *first == time)
+        })
+    };
+    for (error, pair) in errors(&typed).into_iter().zip(typed.windows(2)) {
+        let gap = pair[1].1 - pair[0].1;
+        let range = if is_first(pair[1].1) {
+            0.0..=65.0
+        } else if gap > PAUSE {
+            -65.0..=0.001
+        } else {
+            // What they are held is given back little by little.
+            gap * (CATCH_UP - 1.0) - 0.001..=4.0
+        };
+        assert!(range.contains(&error), "{error} at {pair:?}");
+    }
+    for (at, time) in &typed {
+        // Within two or three keys nobody sees that they are held.
+        let is_soon = busy
+            .iter()
+            .any(|busy| (0.0..180.0).contains(&(time - busy.start)));
+        let most = if is_soon { 65.0 } else { 20.0 };
+        assert!(at - time <= most, "{at} for {time}");
+    }
+}
+
+#[test]
+fn a_page_that_hung_never_holds_typing_back_for_long_nor_makes_keys_one() {
+    let mut linux = Linux::new();
+    for (_, event) in typed() {
+        linux.receive(3000.0, event);
+    }
+    linux.run(f64::INFINITY);
+    let limit = 3000.0 + MAX_KEY_HOLD.as_secs_f64() * 1000.0;
+    assert!(linux.out.iter().all(|(at, _)| *at <= limit));
+    let first: Vec<f64> = linux.out.iter().map(|(at, _)| *at).take(6).collect();
+    for pair in first.windows(2) {
+        assert!(pair[1] - pair[0] > 1.0, "{pair:?}");
+    }
+}
+
+#[test]
+fn a_key_held_down_comes_up_when_it_did() {
+    let mut linux = Linux::new();
+    linux.receive(5.0, key(30, true, 1000.0));
+    linux.receive(1205.0, key(30, false, 2200.0));
+    // One that comes late is not made up for by the next.
+    linux.receive(1330.0, key(31, true, 2300.0));
+    linux.receive(1405.0, key(31, false, 2390.0));
+    linux.run(f64::INFINITY);
+    let times: Vec<f64> = linux.out.iter().map(|(at, _)| at.round()).collect();
+    assert_eq!(times, [5.0, 1205.0, 1330.0, 1420.0]);
+}
+
+#[test]
+fn composed_text_keeps_its_distances_among_the_keys() {
+    let mut linux = Linux::new();
+    let preedit = |text: &str, time| ToGuest::Preedit {
+        text: text.to_owned(),
+        cursor_begin: 0,
+        cursor_end: 0,
+        time: Some(time),
+    };
+    let commit = |text: &str, time| ToGuest::Commit {
+        text: text.to_owned(),
+        time: Some(time),
+    };
+    let sent = [
+        (50.0, preedit("n", 0.0)),
+        (50.0, preedit("ni", 4.0)),
+        (50.0, key(42, true, 11.0)),
+        (150.0, preedit("ni h", 100.0)),
+        // What ends a composition comes as two messages, the second maybe a call later. The next
+        // key is as far behind the first.
+        (260.0, commit("你", 210.0)),
+        (272.0, preedit("", 210.0)),
+        (272.0, key(28, true, 230.0)),
+    ];
+    for (at, message) in &sent {
+        linux.receive(*at, message.clone());
+    }
+    linux.run(f64::INFINITY);
+    let (times, out): (Vec<f64>, Vec<ToGuest>) =
+        linux.out.into_iter().map(|(at, m)| (at.round(), m)).unzip();
+    assert_eq!(times, [50.0, 54.0, 61.0, 150.0, 260.0, 272.0, 280.0]);
+    assert_eq!(out, sent.map(|(_, message)| message));
+}
+
+#[test]
+fn typing_and_the_pointers_way_do_not_hold_each_other_up() {
+    let mut linux = Linux::new();
+    // A key while a frame's points are still on their way out.
+    linux.receive(
+        16.0,
+        motion(&[point(1.0, 0.0), point(2.0, 8.0), point(3.0, 16.0)]),
+    );
+    linux.receive(19.0, key(17, true, 19.0));
+    // Two that come together, the second one held; the next frame's points go by it.
+    linux.receive(24.0, key(17, false, 21.0));
+    linux.receive(24.0, key(30, true, 36.0));
+    linux.receive(33.0, motion(&[point(4.0, 24.0), point(5.0, 32.0)]));
+    linux.run(f64::INFINITY);
+    let out: Vec<(f64, &str)> = linux
+        .out
+        .iter()
+        .map(|(at, message)| {
+            let kind = match message {
+                ToGuest::PointerMotion { .. } => "way",
+                _ => "key",
+            };
+            (at.round(), kind)
+        })
+        .collect();
+    assert_eq!(
+        out,
+        [
+            (16.0, "way"),
+            (19.0, "key"),
+            (24.0, "way"),
+            (24.0, "key"),
+            (32.0, "way"),
+            (39.0, "key"),
+            (40.0, "way"),
+            (48.0, "way"),
+        ]
+    );
+}
+
+#[test]
+fn a_press_keeps_its_place_between_keys_and_the_pointers_way() {
+    let mut linux = Linux::new();
+    let sent = [
+        key(29, true, 0.0),
+        motion(&[point(1.0, 1.0), point(2.0, 9.0)]),
+        PRESS,
+        key(29, false, 20.0),
+    ];
+    for message in &sent {
+        linux.receive(30.0, message.clone());
+    }
+    linux.receive(30.0, motion(&[point(3.0, 17.0)]));
+    linux.run(f64::INFINITY);
+    let places: Vec<usize> = [&sent[0], &PRESS, &sent[3]]
+        .iter()
+        .filter_map(|wanted| linux.out.iter().position(|(_, message)| message == *wanted))
+        .collect();
+    assert_eq!(places.len(), 3);
+    assert!(places.is_sorted(), "Ctrl is down for the press: {places:?}");
+    let ways = |out: &[(f64, ToGuest)]| {
+        let is_way = |message: &ToGuest| matches!(message, ToGuest::PointerMotion { .. });
+        out.iter().filter(|(_, message)| is_way(message)).count()
+    };
+    assert_eq!(
+        ways(&linux.out[..places[1]]),
+        2,
+        "the press is where it was"
+    );
+    assert_eq!(ways(&linux.out), 3);
+}
+
+#[test]
+fn keys_without_a_time_and_another_windows_go_out_at_once() {
+    let mut linux = Linux::new();
+    let own = |pressed| ToGuest::Key {
+        code: 47,
+        pressed,
+        time: None,
+    };
+    linux.receive(0.0, key(30, true, 500.0));
+    // What the app presses itself, or an app from before.
+    linux.receive(1.0, own(true));
+    linux.receive(1.0, own(false));
+    // Held for its distance, and what follows without a time stays behind it.
+    linux.receive(2.0, key(30, false, 510.0));
+    linux.receive(3.0, own(true));
+    linux.receive(40.0, ToGuest::KeyboardFocus { id: Some(2) });
+    linux.receive(41.0, key(31, true, 520.0));
+    // A clock that went back, as a page's that was loaded again.
+    linux.receive(42.0, key(31, false, 3.0));
+    linux.run(f64::INFINITY);
+    let times: Vec<f64> = linux.out.iter().map(|(at, _)| at.round()).collect();
+    assert_eq!(times, [0.0, 1.0, 1.0, 10.0, 10.0, 40.0, 41.0, 42.0]);
+}
+
+#[test]
+fn takes_any_times_of_keys_there_are() {
+    let mut linux = Linux::new();
+    for time in [f64::MIN, f64::MAX, 0.0, f64::MAX, -5.0, f64::NAN, 5.0] {
+        linux.receive(0.0, key(30, true, time));
+    }
+    linux.run(f64::INFINITY);
+    assert_eq!(linux.out.len(), 7);
 }
 
 #[test]

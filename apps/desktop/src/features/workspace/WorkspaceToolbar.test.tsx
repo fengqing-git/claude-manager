@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import type { InstanceView } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
@@ -46,6 +47,20 @@ describe('the workspace header', () => {
 
     expect(await screen.findByText('已停止')).toBeVisible();
     expect(screen.queryByRole('toolbar', { name: '效能' })).toBeNull();
+    unmount();
+  });
+
+  it('says when the disk is missing, and starts or opens nothing on it', async () => {
+    const { user, unmount } = renderWithProviders(<Toolbar view={unplugged()} />);
+
+    expect(await screen.findByText('磁碟未連接')).toBeVisible();
+    expect(screen.queryByText('已停止')).toBeNull();
+    expect(screen.getByRole('button', { name: '啟動' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '更多動作' }));
+    const items = await screen.findAllByRole('menuitem');
+    const off = items.filter((item) => item.getAttribute('aria-disabled') === 'true');
+    // Restart, a new conversation and a new terminal; it can still be shared with or deleted.
+    expect(off).toHaveLength(3);
     unmount();
   });
 });

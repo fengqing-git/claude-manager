@@ -1,0 +1,175 @@
+.picker {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.card {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+  box-shadow: var(--group-shadow, var(--shadow-surface));
+  overflow: hidden;
+}
+
+.options {
+  display: grid;
+}
+
+/* A place as a row: its tile, its name over its folder, its free space, and the chosen check. */
+.option,
+.other {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  outline: none;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  cursor: default;
+}
+
+.option {
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+/* Hairline between the rows, starting under the names as grouped lists do. */
+.option + .option::before,
+.options + .other::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 54px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.option[data-hovered] {
+  background: var(--color-row-hover);
+}
+
+.option[data-pressed] {
+  background: var(--color-row-pressed);
+}
+
+.option[data-focus-visible] {
+  box-shadow: inset 0 0 0 3px var(--color-focus);
+  border-radius: var(--radius-list);
+}
+
+.tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  color: var(--color-text-secondary);
+}
+
+.tile :global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.other .name {
+  flex: 1;
+}
+
+.detail {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+/* Two lines hold a folder's path on most disks; the rest is in its tooltip. */
+.detail[data-path] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.free {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.free[data-missing] {
+  color: var(--color-warn);
+}
+
+.check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-short) var(--ease-spring);
+}
+
+.check[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+.option[data-disabled] .tile,
+.option[data-disabled] .text {
+  opacity: 0.5;
+}
+
+.note {
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option,
+  .check {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .tile {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

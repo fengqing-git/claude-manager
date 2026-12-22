@@ -1,9 +1,11 @@
 //! Messages sent while Claude is busy, oldest first, handed over when the turn ends as the CLI
 //! does with what is typed while it works: texts in a row go as one prompt, a message with images
-//! alone (`queue/waitingQueue.ts`).
+//! or a slash command alone (`queue/waitingQueue.ts`).
 
 use cm_chat_proto::limits::{MAX_SEND_CHARS, queue_preview};
 use cm_chat_proto::{ChatImage, QueuedMessage, QueuedStage};
+
+use super::typing::is_command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Entry {
@@ -33,6 +35,11 @@ pub(super) fn images_bytes<'a>(images: impl IntoIterator<Item = &'a ChatImage>) 
 }
 
 impl Entry {
+    /// With pictures the CLI reads it as words.
+    pub(super) fn is_command(&self) -> bool {
+        self.images.is_empty() && is_command(&self.text)
+    }
+
     /// What goes in first: a person's for the next step, the daemon's, then those that wait for
     /// the turn's end.
     fn rank(&self) -> u8 {
@@ -107,7 +114,14 @@ impl Queue {
 
     /// A person's message for the next step waits.
     pub(super) fn has_person(&self) -> bool {
-        self.entries.iter().any(|entry| entry.rank() == 0)
+        self.entries
+            .iter()
+            .any(|entry| entry.rank() == 0 && !entry.is_command())
+    }
+
+    /// Something of the person's waits, a command too.
+    pub(super) fn has_persons_entry(&self) -> bool {
+        self.entries.iter().any(|entry| entry.is_person)
     }
 
     pub(super) fn is_head_next_step(&self) -> bool {
@@ -166,11 +180,11 @@ impl Queue {
     }
 
     /// Takes out what goes next: the head and the text-only entries right after it, their texts
-    /// joined by a blank line; or an entry with images alone. Those of different kinds never go
-    /// together.
+    /// joined by a blank line; or an entry with images, or a command, alone. Those of different
+    /// kinds never go together.
     pub(super) fn take_batch(&mut self) -> Option<Batch> {
         let head = self.entries.first()?;
-        if !head.images.is_empty() {
+        if !head.images.is_empty() || head.is_command() {
             let entry = self.entries.remove(0);
             return Some(Batch {
                 text: entry.text.clone(),
@@ -183,6 +197,7 @@ impl Queue {
         for entry in &self.entries[1..] {
             let joined = format!("{text}\n\n{}", entry.text);
             if !entry.images.is_empty()
+                || entry.is_command()
                 || entry.rank() != head.rank()
                 || joined.chars().count() > MAX_SEND_CHARS
             {
@@ -274,6 +289,20 @@ mod tests {
         let photo = waiting.take_batch().expect("a batch");
         assert_eq!((photo.text.as_str(), photo.images.len()), ("look", 1));
         assert_eq!(waiting.len(), 1);
+    }
+
+    #[test]
+    fn sends_a_command_alone_between_the_texts_around_it() {
+        let mut waiting = queue(vec![
+            entry("a", "one", 0),
+            entry("b", "/clear", 0),
+            entry("c", "three", 0),
+            entry("d", "/w/a.md look", 0),
+        ]);
+        let texts: Vec<String> = std::iter::from_fn(|| waiting.take_batch())
+            .map(|batch| batch.text)
+            .collect();
+        assert_eq!(texts, ["one", "/clear", "three\n\n/w/a.md look"]);
     }
 
     #[test]

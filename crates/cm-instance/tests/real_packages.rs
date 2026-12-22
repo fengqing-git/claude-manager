@@ -145,6 +145,8 @@ async fn bundled_packages_install_in_a_real_vm_without_any_network() {
         session_sharing: SessionSharing::Off,
         idle_minutes: 0,
         protected_paths: Vec::new(),
+        disk_roots: Vec::new(),
+        disk_location: None,
     };
     let runtime = InstanceRuntime::new(
         spec,

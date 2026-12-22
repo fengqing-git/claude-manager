@@ -1,0 +1,255 @@
+// Opening and closing all of a project folder's conversations, and closing every tab but one, for
+// the account on screen: what each would do now, the one question it may ask, and doing it.
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getUiPreferences } from '@/app/uiPreferences';
+import { desktopStatusesOf } from '@/features/accounts/desktop/desktopStatuses';
+import { hasChosenBoth, rememberBothChosen } from '@/features/accounts/startChoice/startMemory';
+import { desktopInUse, hasLiveTabs } from '@/features/accounts/startChoice/startSides';
+import { requestCloseTabs } from '@/features/claudeChat/worktree/worktreeClose';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { isThisComputer } from '@/features/workspace/thisComputer';
+import { useDaemon, useHost } from '@/ipc/DaemonProvider';
+import { desktopAppFor } from '@/ipc/desktopApp';
+import { useFolders } from '@/ipc/queries';
+import { queryKeys } from '@/ipc/queryKeys';
+import type { InstanceView } from '@/ipc/types';
+import { baseName, plainPath } from '@/lib/paths';
+import type { RowTitle } from '../rowTitles';
+import type { ProjectGroup, SidebarTree } from '../sidebarTree';
+import { needsStart } from '../useSidebarOpen';
+import {
+  type AskFacts,
+  type BulkCounts,
+  type Candidate,
+  candidatesIn,
+  chosenFrom,
+  closingOrder,
+  conversationsIn,
+  countBulk,
+  needsAsking,
+  type OpenPlan,
+  type OpenRow,
+  openIn,
+  othersOpen,
+} from './bulkRules';
+import { sayAllOpen, sayClosed, sayOpened } from './bulkToasts';
+import { openFactsOf, planOpening } from './openFacts';
+import {
+  dropRun,
+  type OpenRun,
+  type OpenTools,
+  openMany,
+  showRun,
+  stopOpening,
+  useOpenRuns,
+} from './openRun';
+import { shortOfMemory } from './room';
+import {
+  type Stays,
+  staysOf,
+  type Unfinished,
+  unfinishedIn,
+  unfinishedInShell,
+} from './unfinished';
+
+export interface OpenAsk {
+  /** `projectKey` of the folder, and what the list calls it. */
+  project: string;
+  name: string;
+  candidates: readonly Candidate[];
+  plan: OpenPlan;
+  facts: AskFacts;
+}
+
+/** Closes a folder's conversations, or every tab of the account but `keep` and those under it. */
+export type CloseScope = { kind: 'folder'; project: string } | { kind: 'others'; keep: string };
+
+export interface CloseAsk {
+  scope: CloseScope;
+  total: number;
+  /** The conversations among them that stay in the list. */
+  stays: Stays;
+  /** The ones closing cuts off or loses something of. */
+  busy: readonly { key: string; title: string; unfinished: Unfinished }[];
+}
+
+export interface ProjectBulk {
+  countsOf(project: ProjectGroup): BulkCounts;
+  /** The folder whose conversations open now, if any's do. */
+  run: OpenRun | null;
+  openAll(project: string): void;
+  closeAll(project: string): void;
+  closeOthers(keep: string): void;
+  stop(): void;
+  opening: OpenAsk | null;
+  /** null: nothing opens. */
+  answerOpen(answer: { takesOver: boolean } | null): void;
+  closing: CloseAsk | null;
+  answerClose(answer: 'all' | 'idle' | null): void;
+}
+
+export function useProjectBulk(
+  view: InstanceView,
+  tree: SidebarTree,
+  titles: ReadonlyMap<string, RowTitle>,
+): ProjectBulk {
+  const { t } = useTranslation();
+  const client = useDaemon();
+  const host = useHost();
+  const queries = useQueryClient();
+  const { data: folders } = useFolders();
+  const { id: instance, slot, name: account } = view.instance;
+  const run = useOpenRuns((state) => state.runs[instance] ?? null);
+  const [opening, setOpening] = useState<OpenAsk | null>(null);
+  const [closing, setClosing] = useState<CloseAsk | null>(null);
+  // Looking where they are open takes a moment: what is decided then goes by how things are then.
+  const latest = useRef({ view, tree, titles });
+  latest.current = { view, tree, titles };
+
+  const bridge = desktopAppFor(host);
+  const statuses = desktopStatusesOf(bridge);
+  // Heard from before the first press on.
+  useEffect(() => statuses.subscribe(() => {}), [statuses]);
+  // A question that comes once the page is gone is asked of nobody.
+  useEffect(
+    () => () => {
+      if (useOpenRuns.getState().runs[instance]?.phase === 'checking') dropRun(instance);
+    },
+    [instance],
+  );
+
+  /** The whole folder, whatever a search leaves of it on screen. */
+  const groupOf = (project: string) =>
+    latest.current.tree.projects.find((group) => group.key === project);
+  const nameOf = (group: ProjectGroup) =>
+    isThisComputer(group.path, folders) ? t('tabs.thisComputer') : baseName(plainPath(group.path));
+  const titleOf = (key: string) =>
+    latest.current.titles.get(key)?.title ?? t('sidebar.newConversation');
+  /** As for a single conversation (`useBothSides.ts`): the first one beside an open 桌面版. */
+  const isFirstBesideDesktop = () =>
+    bridge.isSupported &&
+    desktopInUse(statuses.get(instance)) &&
+    !hasLiveTabs(slot) &&
+    !hasChosenBoth(instance);
+
+  const tools: OpenTools = {
+    shortOf: (growing) => shortOfMemory(client, instance, growing),
+    accountState: () => {
+      const views = queries.getQueryData<InstanceView[]>(queryKeys.instances);
+      if (!views) return 'unknown';
+      const kind = views.find((one) => one.instance.id === instance)?.status.state.kind;
+      return kind === 'running' || kind === 'starting' ? 'up' : 'down';
+    },
+  };
+
+  const begin = ({ project, name, candidates, plan }: OpenAsk, takesOver: boolean) => {
+    const items = chosenFrom(candidates, plan, takesOver).map((chosen) => ({
+      session: chosen.session,
+      title: titleOf(chosen.node.key),
+      path: chosen.node.projectPath,
+      tabId: chosen.node.tab?.id ?? null,
+      takesOver: chosen.takesOver,
+    }));
+    if (isFirstBesideDesktop()) rememberBothChosen(statuses, instance);
+    void openMany({ instance, slot, project, name }, items, tools).then((end) =>
+      sayOpened(end, { slot, account }),
+    );
+  };
+
+  const openAll = async (project: string) => {
+    const group = groupOf(project);
+    if (!group || useOpenRuns.getState().runs[instance]) return;
+    const candidates = candidatesIn(conversationsIn(group), openFactsOf(instance, slot));
+    if (candidates.length === 0) return;
+    const name = nameOf(group);
+    const looking: OpenRun = {
+      ...{ instance, slot, project, name },
+      phase: 'checking',
+      total: candidates.length,
+      done: 0,
+    };
+    showRun(looking);
+    const plan = await planOpening(client, instance, candidates);
+    if (useOpenRuns.getState().runs[instance] !== looking) return;
+    dropRun(instance);
+    const isReminded = getUiPreferences().bothSidesReminderOff[instance] !== true;
+    const facts: AskFacts = {
+      needsStart: needsStart(latest.current.view),
+      isBesideDesktop: isReminded && isFirstBesideDesktop(),
+    };
+    const ask: OpenAsk = { project, name, candidates, plan, facts };
+    if (plan.free.length + plan.elsewhere.length === 0) sayAllOpen(name);
+    else if (needsAsking(plan, facts)) setOpening(ask);
+    else begin(ask, false);
+  };
+
+  const rowsOf = (scope: CloseScope): OpenRow[] => {
+    if (scope.kind === 'others') return othersOpen(latest.current.tree, scope.keep);
+    const group = groupOf(scope.project);
+    return group ? openIn(group) : [];
+  };
+  const withUnfinished = (rows: readonly OpenRow[]) =>
+    Promise.all(
+      rows.map(async (row) => ({
+        row,
+        unfinished:
+          row.kind === 'shell' ? await unfinishedInShell(row) : unfinishedIn(instance, row),
+      })),
+    );
+
+  /** Each goes the way its own 「關閉」 does: a worktree that holds work still asks. */
+  const closeNow = (scope: CloseScope, rows: readonly OpenRow[]) => {
+    // No more of them open while these close.
+    const now = useOpenRuns.getState().runs[instance];
+    if (now && (scope.kind === 'others' || now.project === scope.project)) {
+      stopOpening(instance, { kind: 'closing' });
+    }
+    const ids = closingOrder(rows);
+    const stays = staysOf(rows);
+    requestCloseTabs(ids);
+    if (scope.kind === 'others') return;
+    const { tabs } = useTerminalStore.getState();
+    sayClosed(ids.filter((id) => !tabs[id]).length, stays);
+  };
+
+  const close = async (scope: CloseScope) => {
+    const rows = rowsOf(scope);
+    const busy = (await withUnfinished(rows)).flatMap(({ row, unfinished }) =>
+      unfinished ? [{ key: row.key, title: titleOf(row.key), unfinished }] : [],
+    );
+    if (busy.length === 0) closeNow(scope, rows);
+    else {
+      setClosing({ scope, total: rows.length, stays: staysOf(rows), busy });
+    }
+  };
+
+  const closeIdle = async (scope: CloseScope) => {
+    const found = await withUnfinished(rowsOf(scope));
+    closeNow(
+      scope,
+      found.flatMap(({ row, unfinished }) => (unfinished ? [] : [row])),
+    );
+  };
+
+  return {
+    countsOf: (project) => countBulk(groupOf(project.key) ?? project, openFactsOf(instance, slot)),
+    run,
+    openAll: (project) => void openAll(project),
+    closeAll: (project) => void close({ kind: 'folder', project }),
+    closeOthers: (keep) => void close({ kind: 'others', keep }),
+    stop: () => stopOpening(instance),
+    opening,
+    answerOpen: (answer) => {
+      if (opening && answer) begin(opening, answer.takesOver);
+      setOpening(null);
+    },
+    closing,
+    answerClose: (answer) => {
+      if (closing && answer === 'idle') void closeIdle(closing.scope);
+      else if (closing && answer) closeNow(closing.scope, rowsOf(closing.scope));
+      setClosing(null);
+    },
+  };
+}

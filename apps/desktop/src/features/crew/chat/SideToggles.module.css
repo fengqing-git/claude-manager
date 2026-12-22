@@ -89,9 +89,55 @@
   right: -7px;
 }
 
+/* Something came that the person has not looked at: amber until they do. */
+.tasks.tasks[data-news],
+.tasksDrawer[data-news] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.tasks.tasks[data-news][data-hovered],
+.tasksDrawer[data-news][data-hovered] {
+  background: color-mix(in srgb, var(--crew-rest) 22%, transparent);
+}
+
+.tasks.tasks[data-news][data-pressed],
+.tasksDrawer[data-news][data-pressed] {
+  background: color-mix(in srgb, var(--crew-rest) 30%, transparent);
+}
+
+/* As it comes, one ring goes out from the count. */
+.ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--crew-rest);
+  pointer-events: none;
+  animation: ring-out calc(2 * var(--duration-long)) var(--ease-out) both;
+}
+
+@keyframes ring-out {
+  from {
+    opacity: 0.9;
+  }
+
+  40% {
+    opacity: 0.5;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .badge {
     animation: none;
+  }
+
+  .ring {
+    display: none;
   }
 
   .tasksDrawer {

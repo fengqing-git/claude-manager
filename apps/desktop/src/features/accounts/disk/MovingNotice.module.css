@@ -1,0 +1,13 @@
+.to {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Its digits keep their width, so nothing beside it moves as it counts. */
+.progress {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -14,7 +14,8 @@ use futures::StreamExt;
 use tokio_util::codec::Framed;
 
 use super::prepare;
-use crate::chat::claims::taken_up;
+use crate::chat::KeptRecord;
+use crate::chat::claims::{gone_on_from, taken_up};
 use crate::chat_host::watch::{self, Watching};
 use crate::chat_host::{HeldStart, clamp_size, handlers};
 use crate::daemon::Daemon;
@@ -58,6 +59,7 @@ async fn start(
     }
     let host = handlers::host(daemon, &slot.id).await?;
     let taken = taken_up(&params.program);
+    let read = gone_on_from(&params.program);
     let mut prepared = prepare(daemon, params, client).await?;
     if prepared.instance.id != host.instance {
         return Err(ApiError::invalid_request(
@@ -89,6 +91,7 @@ async fn start(
         open,
         clipboard: prepared.clipboard,
         sub_session: prepared.sub_session,
+        record: read.map(|session| KeptRecord::of(daemon, host.instance, session)),
     };
     let watching = crate::chat_host::start(
         Arc::clone(&host),

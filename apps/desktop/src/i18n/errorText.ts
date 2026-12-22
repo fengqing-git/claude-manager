@@ -10,6 +10,7 @@ import type { ApiError, ErrorCode, Language } from '@/ipc/types';
 import { formatBytes, formatList } from '@/lib/format';
 import { tildePath } from '@/lib/paths';
 import { isWindows } from '@/lib/platform';
+import { diskErrorText } from './diskText';
 import { i18n, languageTag } from './index';
 
 export interface ErrorText {
@@ -292,6 +293,8 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
   if (archive) return archive;
   const folder = folderText(error, language);
   if (folder) return folder;
+  const disk = diskErrorText(error, language, catalogEntry(error.code, language));
+  if (disk) return disk;
   // Over by itself: Claude Desktop opened it a moment before its own Claude Code is there.
   if (error.code === 'conversation_in_use' && error.params?.place === 'desktop') {
     return {

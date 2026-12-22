@@ -93,6 +93,10 @@ pub trait FileShareProvider: Send + Sync {
 
     /// Replaces the whole share set; applying the same set twice is harmless.
     async fn apply(&self, shares: &ShareSet) -> Result<(), VmError>;
+
+    /// The guest has shown its host key. A backend that can keep the folders from it until then
+    /// serves them from here on.
+    fn admit_guest(&self) {}
 }
 
 /// The guest sees every share as `<root>/<key>` once `source` is mounted at `root`.

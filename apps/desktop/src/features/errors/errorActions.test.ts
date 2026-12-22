@@ -38,6 +38,7 @@ describe('error actions', () => {
     expect(actionsFor('keychain_denied')).toEqual(['retry', 'editProxy']);
     expect(actionsFor('not_enough_disk')).toEqual(['openStorageSettings']);
     expect(actionsFor('timezone_not_set')).toEqual(['startAgain', 'showLogs']);
+    expect(actionsFor('conversations_not_mounted')).toEqual(['retry']);
     expect(actionsFor('name_taken')).toEqual([]);
     // Another one is chosen right where it was refused.
     expect(actionsFor('proxy_front_invalid')).toEqual([]);

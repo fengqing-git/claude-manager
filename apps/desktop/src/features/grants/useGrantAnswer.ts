@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import type { ApiError, PluginGrant } from '@/ipc/types';
-import { subscribePageSight } from '@/lib/pageVisibility';
+import { isPageInactive, subscribePageSight } from '@/lib/pageVisibility';
 import { useCallPerson } from './useCallPerson';
 
 /**
@@ -23,6 +23,7 @@ export function useGrantAnswer(grant: PluginGrant, isOpen: boolean, onAnswered: 
   const callPerson = useCallPerson();
   const [isAllowing, setAllowing] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const [isSettling, setSettling] = useState(true);
   const seenSince = useRef(Number.POSITIVE_INFINITY);
   const pressedAt = useRef(Number.NEGATIVE_INFINITY);
   const answered = useRef(onAnswered);
@@ -41,13 +42,26 @@ export function useGrantAnswer(grant: PluginGrant, isOpen: boolean, onAnswered: 
   }, [send]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    let isGone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const settle = () => {
+      if (isGone) return;
       seenSince.current = performance.now();
+      setSettling(true);
+      clearTimeout(timer);
+      // In the back it stays so: a press there first brings the window to the front.
+      if (!isPageInactive()) timer = setTimeout(() => setSettling(false), SETTLE_MS);
     };
     settle();
     callPerson().then(settle, () => {});
-    return subscribePageSight(settle);
-  }, [callPerson]);
+    const stopWatching = subscribePageSight(settle);
+    return () => {
+      isGone = true;
+      clearTimeout(timer);
+      stopWatching();
+    };
+  }, [isOpen, callPerson]);
 
   useEffect(() => {
     if (!isOpen || isAllowing) return;
@@ -59,6 +73,8 @@ export function useGrantAnswer(grant: PluginGrant, isOpen: boolean, onAnswered: 
   return {
     isAllowing,
     error,
+    /** The buttons take no press yet, which they have to look like. */
+    isSettling,
     /** A button goes down: that moment counts, however late it is let go. */
     press: () => {
       pressedAt.current = performance.now();

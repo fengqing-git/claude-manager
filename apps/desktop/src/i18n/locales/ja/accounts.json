@@ -87,6 +87,8 @@
     "followProxyCurrent": "現在：{timezone} · {locale}",
     "followProxyAwaited": "時間帯は、プロキシに接続してから出口の場所に合わせて決まります",
     "followProxyWhileOpen": "開いている Chrome では、時間帯はすぐに変わり、言語は Chrome を開き直すと変わります",
+    "proxySplit": "サイトごとに出口が変わるプロキシです。Claude の出口は{country}です",
+    "proxySplitFollowed": "サイトごとに出口が変わるプロキシです。Claude の出口は{country}で、時間帯もそこに合わせます",
     "timezoneFollowed": {
       "title": "{name} の時間帯が{city}に変わりました",
       "description": "すでに開いている Claude は、開き直すと新しい時間帯になります。"

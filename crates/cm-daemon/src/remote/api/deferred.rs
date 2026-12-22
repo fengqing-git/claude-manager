@@ -119,7 +119,8 @@ pub(super) async fn start(
     started.map_err(|error| to_phone_of(&error, account))
 }
 
-/// Whose a conversation is cannot be told while the daemon starts: shortly it can.
+/// What decides it is not known yet, but shortly is: whose a conversation is while the daemon
+/// starts, or its mode while its `claude` does.
 pub(super) fn starting() -> ApiError {
     ApiError::Busy {
         reason: BusyReason::Unknown,

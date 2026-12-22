@@ -19,6 +19,7 @@ export type KeyLike = Pick<
   | 'ctrlKey'
   | 'altKey'
   | 'shiftKey'
+  | 'timeStamp'
   | 'getModifierState'
   | 'preventDefault'
 >;
@@ -53,6 +54,13 @@ const MODIFIERS: Readonly<Record<Platform, readonly Modifier[]>> = {
 };
 const COMMAND_KEYS: ReadonlySet<string> = new Set(COMMAND.codes);
 const OPTION_KEYS: ReadonlySet<string> = new Set(ALT.codes);
+/** Linux's Ctrl on either side: with one down, the shell pastes with V alone. */
+const LINUX_CTRL: ReadonlySet<number> = new Set([LINUX_KEY.leftCtrl, 97]);
+/**
+ * The longest a key pressed with ⌘ waits for a keyup that may never come, in milliseconds: Linux
+ * repeats a key held for 500.
+ */
+const COMMAND_KEY_LIMIT = 400;
 
 /** Left to the system on a Mac: hide, hide others, next window, full screen. */
 const MAC_SYSTEM: ReadonlySet<string> = new Set([
@@ -66,7 +74,8 @@ const MAC_SYSTEM: ReadonlySet<string> = new Set([
 /**
  * Turns this computer's key events into Linux key presses (US layout) and the window's own
  * shortcuts. Linux repeats held keys itself, so repeats are not sent; every key sent as pressed
- * is released once, even when its keyup never comes.
+ * is released once, even when its keyup never comes. A key goes with the time of the event that
+ * made it; one typed or let go of without an event has none.
  */
 export class Keyboard {
   /** Physical keys sent as pressed, by `code`, with the Linux key each one holds. */
@@ -75,6 +84,13 @@ export class Keyboard {
   private readonly holders = new Map<number, number>();
   /** Option keys that are down but not yet sent: they type characters on a Mac. */
   private readonly option = new Set<string>();
+  /**
+   * macOS delivers no keyup of a key let go while ⌘ is down; tao hands it to this app's windows
+   * all the same. Until one came, nothing here counts on it.
+   */
+  private hearsCommandKeyups = false;
+  /** Keys pressed with ⌘ before that, each with the timer that lets go of it. */
+  private readonly unsure = new Map<string, ReturnType<typeof setTimeout>>();
   private capsLock = false;
   private numLock = false;
 
@@ -97,6 +113,8 @@ export class Keyboard {
     const isCommand = isMac && event.metaKey;
     if (!isCommand && isInputMethods(event)) return;
     if (this.isComposedText(event)) return;
+    const { code, timeStamp } = event;
+    if (!event.repeat) this.releaseUnsure(timeStamp);
     if (isMac && MAC_SYSTEM.has(chord(event))) return;
     event.preventDefault();
 
@@ -110,18 +128,16 @@ export class Keyboard {
       return;
     }
 
-    const { code } = event;
     if (code === 'CapsLock' || (code === 'NumLock' && !isMac)) {
       this.syncLocks(event, code);
       return;
     }
     const linux = linuxKeyCode(code, this.platform);
     if (linux === null) return;
-    // macOS sends no keyup for a key released while ⌘ is down: those keys are tapped, and
-    // the system's own repeats tap them again.
-    const isTap = isMac && event.metaKey && !isModifierCode(code);
+    const isChord = isCommand && !isModifierCode(code);
     if (event.repeat) {
-      if (isTap && !this.held.has(code)) this.tap(linux);
+      // Let go of for want of a keyup, but still down: the system's own repeats tap it.
+      if (isChord && !this.held.has(code)) this.tap(linux, timeStamp);
       return;
     }
     this.releaseStaleModifiers(event);
@@ -130,23 +146,27 @@ export class Keyboard {
       this.option.add(code);
       return;
     }
-    if (isMac && COMMAND_KEYS.has(code)) this.releaseKeysWhileCommand();
+    if (isMac && COMMAND_KEYS.has(code)) this.releaseKeysWhileCommand(timeStamp);
     this.syncLocks(event, code);
-    if (!isModifierCode(code)) this.sendOption(this.isWordMove(event));
-    if (isTap) this.tap(linux);
-    else this.press(code, linux);
+    if (!isModifierCode(code)) this.sendOption(this.isWordMove(event), timeStamp);
+    this.press(code, linux, timeStamp);
+    if (isChord && !this.hearsCommandKeyups) {
+      const timer = setTimeout(() => this.release(code), COMMAND_KEY_LIMIT);
+      this.unsure.set(code, timer);
+    }
   }
 
   keyup(event: KeyLike): void {
     if (!event.isComposing) event.preventDefault();
-    const { code } = event;
+    const { code, timeStamp } = event;
     if (code === 'CapsLock' || code === 'NumLock') {
       this.syncLocks(event, code);
       return;
     }
+    if (event.metaKey && !isModifierCode(code)) this.trustCommandKeyups();
     this.option.delete(code);
-    this.release(code);
-    this.endWordMove();
+    this.release(code, timeStamp);
+    this.endWordMove(timeStamp);
     this.releaseStaleModifiers(event);
   }
 
@@ -177,14 +197,17 @@ export class Keyboard {
   }
 
   /**
-   * Pastes the newest copy, this computer's or Linux's own, or its text alone (⇧⌘V). The shell
-   * types its own Ctrl+V, so the modifiers held now are let go around it and pressed again after.
+   * Pastes the newest copy, this computer's or Linux's own, or its text alone (⇧⌘V). With the
+   * person's Ctrl down and nothing else, the shell types V alone; else it types Ctrl+V whole, and
+   * the modifiers held now are let go around it and pressed again after.
    */
   paste(isPlain = false): void {
-    const pressed = [...this.holders.keys()];
-    for (const code of pressed) this.sink.input({ type: 'key', code, pressed: false });
+    const modifiers = this.modifiersDown();
+    const isCtrlAlone = modifiers.length === 1 && modifiers.every((code) => LINUX_CTRL.has(code));
+    const around = isCtrlAlone && !isPlain ? [] : modifiers;
+    for (const code of around) this.send(code, false);
     this.sink.paste(isPlain);
-    for (const code of pressed) this.sink.input({ type: 'key', code, pressed: true });
+    for (const code of around) this.send(code, true);
   }
 
   /**
@@ -192,13 +215,18 @@ export class Keyboard {
    * around it and pressed again after.
    */
   private history(to: History): void {
-    const pressed = [...this.holders.keys()];
-    for (const code of pressed) this.sink.input({ type: 'key', code, pressed: false });
-    this.sink.input({ type: 'key', code: LINUX_KEY.leftAlt, pressed: true });
-    this.sink.input({ type: 'key', code: HISTORY_KEYS[to], pressed: true });
-    this.sink.input({ type: 'key', code: HISTORY_KEYS[to], pressed: false });
-    this.sink.input({ type: 'key', code: LINUX_KEY.leftAlt, pressed: false });
-    for (const code of pressed) this.sink.input({ type: 'key', code, pressed: true });
+    const modifiers = this.modifiersDown();
+    for (const code of modifiers) this.send(code, false);
+    this.send(LINUX_KEY.leftAlt, true);
+    this.tap(HISTORY_KEYS[to]);
+    this.send(LINUX_KEY.leftAlt, false);
+    for (const code of modifiers) this.send(code, true);
+  }
+
+  /** The Linux keys of the modifiers held now, in the order they went down. */
+  private modifiersDown(): number[] {
+    const held = [...this.held].filter(([code]) => isModifierCode(code));
+    return [...new Set(held.map(([, linux]) => linux))];
   }
 
   /** ⌘W in a Chrome window on a Mac, which goes to Linux as Ctrl+W. */
@@ -263,17 +291,24 @@ export class Keyboard {
     return null;
   }
 
-  private press(code: string, linux: number): void {
+  private send(code: number, pressed: boolean, time?: number): void {
+    this.sink.input({ type: 'key', code, pressed, time });
+  }
+
+  private press(code: string, linux: number, time: number): void {
     if (this.held.has(code)) return;
     this.held.set(code, linux);
     const holders = this.holders.get(linux) ?? 0;
     this.holders.set(linux, holders + 1);
-    if (holders === 0) this.sink.input({ type: 'key', code: linux, pressed: true });
+    if (holders === 0) this.send(linux, true, time);
   }
 
-  private release(code: string): void {
+  private release(code: string, time?: number): void {
     const linux = this.held.get(code);
     if (linux === undefined) return;
+    if (COMMAND_KEYS.has(code)) this.releaseUnsure(time);
+    clearTimeout(this.unsure.get(code));
+    this.unsure.delete(code);
     this.held.delete(code);
     const holders = this.holders.get(linux) ?? 0;
     if (holders > 1) {
@@ -281,24 +316,24 @@ export class Keyboard {
       return;
     }
     this.holders.delete(linux);
-    this.sink.input({ type: 'key', code: linux, pressed: false });
+    this.send(linux, false, time);
   }
 
-  private tap(linux: number): void {
+  private tap(linux: number, time?: number): void {
     if (this.holders.has(linux)) return;
-    this.sink.input({ type: 'key', code: linux, pressed: true });
-    this.sink.input({ type: 'key', code: linux, pressed: false });
+    this.send(linux, true, time);
+    this.send(linux, false, time);
   }
 
   /** Presses the Option keys that are down: Linux's Alt, or its Ctrl for a move by a word. */
-  private sendOption(isWordMove: boolean): void {
+  private sendOption(isWordMove: boolean, time: number): void {
     if (this.platform !== 'macos') return;
     for (const code of OPTION_KEYS) {
       if (!this.option.has(code) && !this.held.has(code)) continue;
       const linux = isWordMove ? LINUX_KEY.leftCtrl : linuxKeyCode(code, this.platform);
       if (linux === null || this.held.get(code) === linux) continue;
-      this.release(code);
-      this.press(code, linux);
+      this.release(code, time);
+      this.press(code, linux, time);
     }
     this.option.clear();
   }
@@ -307,17 +342,31 @@ export class Keyboard {
    * With the arrow up, Option waits for its next key again: Linux's Ctrl left down would make a
    * scroll zoom the page and a click open a tab.
    */
-  private endWordMove(): void {
+  private endWordMove(time: number): void {
     if (WORD_MOVES.some((arrow) => this.held.has(arrow))) return;
     for (const code of OPTION_KEYS) {
       if (this.held.get(code) !== LINUX_KEY.leftCtrl) continue;
-      this.release(code);
+      this.release(code, time);
       this.option.add(code);
     }
   }
 
-  private releaseKeysWhileCommand(): void {
-    for (const code of [...this.held.keys()]) if (!isModifierCode(code)) this.release(code);
+  /** As ⌘ goes down: from now on their keyup may never come. */
+  private releaseKeysWhileCommand(time: number): void {
+    if (this.hearsCommandKeyups) return;
+    for (const code of [...this.held.keys()]) if (!isModifierCode(code)) this.release(code, time);
+  }
+
+  /** Lets go of the keys pressed with ⌘ that may be up already. */
+  private releaseUnsure(time?: number): void {
+    for (const code of [...this.unsure.keys()]) this.release(code, time);
+  }
+
+  /** A key let go with ⌘ down said so: every one does, and stays down until then. */
+  private trustCommandKeyups(): void {
+    this.hearsCommandKeyups = true;
+    for (const timer of this.unsure.values()) clearTimeout(timer);
+    this.unsure.clear();
   }
 
   /** Lets go of the modifiers the event has up, whose keyup an input method may have kept. */
@@ -326,7 +375,7 @@ export class Keyboard {
       if (event[flag]) continue;
       for (const code of codes) {
         this.option.delete(code);
-        this.release(code);
+        this.release(code, event.timeStamp);
       }
     }
   }
@@ -348,8 +397,8 @@ export class Keyboard {
       }
       const linux = linuxKeyCode(stand, this.platform);
       if (linux === null) continue;
-      if (isMac && COMMAND_KEYS.has(stand)) this.releaseKeysWhileCommand();
-      this.press(stand, linux);
+      if (isMac && COMMAND_KEYS.has(stand)) this.releaseKeysWhileCommand(event.timeStamp);
+      this.press(stand, linux, event.timeStamp);
     }
   }
 

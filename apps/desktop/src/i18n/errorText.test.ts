@@ -635,3 +635,16 @@ describe('a conversation in Claude Desktop', () => {
     });
   });
 });
+
+describe('a conversations folder that is not connected yet', () => {
+  it('is why nothing was started, without what the daemon said of it', () => {
+    const error = {
+      code: 'conversations_not_mounted' as const,
+      message: 'private guest details must stay hidden',
+    };
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: '对话文件夹还没连上',
+      hint: '这个账号的沙箱还没连上这台电脑的对话文件夹。现在启动，Claude 可能接到旧的一份，所以没有启动。请过一会儿再试一次。',
+    });
+  });
+});

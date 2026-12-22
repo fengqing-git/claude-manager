@@ -10,6 +10,7 @@ mod health;
 mod lan;
 mod lifecycle;
 mod links;
+mod lookup;
 mod no_proxy;
 mod relay;
 mod socks5;

@@ -26,10 +26,12 @@ mod conversation_status;
 mod create;
 mod desktop;
 mod disk_identity;
+mod disk_location;
 mod engine_place;
 mod environment;
 mod error;
 mod exit_ip;
+mod exit_watch;
 mod folder_checks;
 mod folder_looks;
 #[cfg_attr(windows, path = "windows/folder_rules.rs")]
@@ -39,11 +41,14 @@ mod geolocation;
 mod guest_browser;
 mod guest_path;
 mod guest_queries;
+mod hidden_folders;
 mod host_sessions;
 mod hostname;
 mod idle;
 mod install;
 mod install_watch;
+mod instance_dir;
+mod kept_stopped;
 mod late_folders;
 mod lifecycle;
 mod linux_usage;
@@ -52,6 +57,7 @@ mod machine;
 mod memory_trim;
 mod monitor_hooks;
 mod open_conversations;
+mod own_conversations;
 mod packages;
 mod prepare;
 mod progress;
@@ -89,7 +95,9 @@ pub use cm_guest::assets::{MCP_ACCOUNT, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION,
 pub use cm_guest::{
     ClipboardWrite, ExitStatus, MAX_CLIPBOARD_TEXT, Pty, SessionEvent, SessionInput, Signal,
 };
-pub use cm_netstack::{ConnectError, NetStack, ProxyAuth, ProxyConfig, ProxyHealth, ProxyKind};
+pub use cm_netstack::{
+    ConnectError, LookupError, NetStack, ProxyAuth, ProxyConfig, ProxyHealth, ProxyKind,
+};
 pub use conversation_files::{RemovedConversationFiles, StoppedConversation};
 pub use conversation_list::{
     KnownTranscript, ListedTranscript, MAX_LISTED_TRANSCRIPTS, TranscriptFile, TranscriptListing,
@@ -104,17 +112,22 @@ pub use desktop::{
     DesktopProgress, DesktopSession, PluginProblem,
 };
 pub use disk_identity::initialize_disk_identity;
+pub use disk_location::DiskLocation;
 pub use engine_place::{OWN_IS_A_LINK, ReadyPlace, SignedInPlace, TAKEN};
 pub use error::InstanceError;
 pub use exit_ip::{
-    ExitIp, ExitIpError, ExitIpService, ExitIpSource, check_exit_ip, check_exit_ip_with,
+    ExitIp, ExitIpError, ExitIpService, ExitIpSource, check_claude_exit_with, check_exit_ip,
+    check_exit_ip_with,
 };
+pub use exit_watch::{ExitWatch, Exits};
 pub use geolocation::{
     GeocodedPlace, GeolocationError, GeolocationService, IpLocation, proxy_cache_key,
 };
 pub use guest_path::{guest_path, host_path};
 pub use host_sessions::{HostSessionSync, HostSessionSyncReport, host_session_directory};
 pub use install::{FileProgress, InstallProgress};
+pub use instance_dir::InstanceDir;
+pub use kept_stopped::KeptStopped;
 pub use linux_usage::LinuxUsage;
 pub use local_ssh_keys::{
     GuestSshIdentity, LocalSshKeysError, MAX_LOCAL_SSH_KEYS, PublicKeyProblem,

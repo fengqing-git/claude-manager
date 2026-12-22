@@ -1,21 +1,26 @@
 //! The once-a-day updates of Claude Desktop and Google Chrome: in the background after a boot
-//! of a Linux that is set up, or once first-time setup is done, never while a window waits.
-//! One at a time, as they share apt. Each script downloads, also while the app is open, and
-//! installs only while no session of its app holds the app's lock (`cm-desktop-session`,
-//! `cm-chrome-session`); otherwise the download waits in apt's cache, and the update runs again
-//! as soon as the app's last session ends (`desktop::open_session`).
+//! of a Linux that is set up, or once first-time setup is done, never while a window waits, and
+//! Google Chrome's also for as long as Linux runs (`chrome::keep_updated`). One at a time, as
+//! they share apt.
+//!
+//! Google Chrome is downloaded and installed also while it is open: the open one keeps the
+//! files it runs from and offers to relaunch by itself. Claude Desktop was never tried like
+//! that: its script only downloads while a session holds its lock (`cm-desktop-session`); the
+//! download then waits in apt's cache, and the update runs again as soon as its last session
+//! ends (`desktop::open_session`).
 //!
 //! An opening that has to install something stops the update its own app's scope runs, and
-//! every update when it needs apt; no such update starts until it is done. An update that
-//! fails is not tried again for a day.
+//! every update when it needs apt; no such update starts until it is done. Google Chrome's
+//! waits for an update that is replacing Chrome's files instead (`chrome::settled_status`). An
+//! update that fails is not tried again for a day.
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use cm_model::DesktopApp;
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::install::{self, Job, Ran, Target};
 use super::{UPDATE_INTERVAL, flight};
@@ -30,12 +35,16 @@ pub(crate) struct Updates {
     /// Openings that install something, and whether they need apt.
     openings: Vec<(DesktopApp, bool)>,
     failed: HashMap<DesktopApp, Instant>,
+    /// The tasks of the Linux in which a newer Chrome is looked for (`chrome::keep_updated`).
+    looked_after: Option<CancellationToken>,
 }
 
 struct Running {
     id: u64,
     app: DesktopApp,
     given_way: CancellationToken,
+    /// Cancelled once it is over, however it ended.
+    over: CancellationToken,
 }
 
 impl Updates {
@@ -44,12 +53,24 @@ impl Updates {
             .iter()
             .any(|&(opening, needs_apt)| opening == app || needs_apt)
     }
+
+    /// Whether nobody looks for a newer Chrome in the Linux of `tasks` yet, which the caller
+    /// then does. Asked at each boot, and again when that boot still had something to install.
+    pub(super) fn starts_looking(&mut self, tasks: &CancellationToken) -> bool {
+        let current = self.looked_after.as_ref();
+        if current.is_some_and(|current| !current.is_cancelled()) {
+            return false;
+        }
+        self.looked_after = Some(tasks.clone());
+        true
+    }
 }
 
 /// An update in `Updates::running` until dropped, also when Linux stopping drops it.
 struct Registered<'a> {
     inner: &'a Inner,
     id: u64,
+    _over: DropGuard,
 }
 
 impl Drop for Registered<'_> {
@@ -70,6 +91,26 @@ pub(super) fn failed_lately(inner: &Inner, app: DesktopApp) -> bool {
         .failed
         .get(&app)
         .is_some_and(|at| at.elapsed() < UPDATE_INTERVAL)
+}
+
+/// Whether `app`'s update runs or waits for apt.
+pub(super) fn is_running(inner: &Inner, app: DesktopApp) -> bool {
+    let updates = inner.updates.lock();
+    updates.running.iter().any(|running| running.app == app)
+}
+
+/// Waits for `app`'s update to be over, if one runs, at most `limit`.
+pub(super) async fn wait_until_over(inner: &Inner, app: DesktopApp, limit: Duration) {
+    let over = {
+        let updates = inner.updates.lock();
+        let mut running = updates.running.iter();
+        running
+            .find(|running| running.app == app)
+            .map(|running| running.over.clone())
+    };
+    if let Some(over) = over {
+        let _ = tokio::time::timeout(limit, over.cancelled()).await;
+    }
 }
 
 /// An opening of `app` that installs something: it ends the updates it would wait for, and
@@ -111,9 +152,9 @@ impl Drop for Opening<'_> {
 
 /// Runs `script`, `app`'s update, once first-time setup and any other apt of ours are done.
 /// Failures are kept for [`failed_lately`] and warned of; an opening that stops it, or Linux
-/// stopping, is no failure. When the app was open, what was downloaded waits for its last
-/// session to end (`desktop::open_session`), unless that happened meanwhile: then the update
-/// runs once more at once.
+/// stopping, is no failure. When open sessions hold the app's lock, what was downloaded waits
+/// for the last of them to end (`desktop::open_session`), unless that happened meanwhile: then
+/// the update runs once more at once.
 pub(super) async fn run(inner: &Arc<Inner>, app: DesktopApp, script: &str) -> Result<()> {
     let name = install::name(app);
     let given_way = CancellationToken::new();
@@ -126,12 +167,18 @@ pub(super) async fn run(inner: &Arc<Inner>, app: DesktopApp, script: &str) -> Re
         }
         updates.next += 1;
         let id = updates.next;
+        let over = CancellationToken::new();
         updates.running.push(Running {
             id,
             app,
             given_way: given_way.clone(),
+            over: over.clone(),
         });
-        Registered { inner, id }
+        Registered {
+            inner,
+            id,
+            _over: over.drop_guard(),
+        }
     };
     let updating = async {
         flight::wait_for_provisioning(inner).await?;
@@ -204,5 +251,20 @@ mod tests {
         );
         updates.openings.push((DesktopApp::Chrome, true));
         assert!(updates.is_held_back(DesktopApp::Claude), "apt is shared");
+    }
+
+    #[test]
+    fn a_newer_chrome_is_looked_for_once_in_each_boot_of_linux() {
+        let mut updates = Updates::default();
+        let boot = CancellationToken::new();
+        assert!(updates.starts_looking(&boot));
+        assert!(
+            !updates.starts_looking(&boot),
+            "the boot still had something to install"
+        );
+        boot.cancel();
+        let next = CancellationToken::new();
+        assert!(updates.starts_looking(&next));
+        assert!(!updates.starts_looking(&next));
     }
 }

@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use cm_instance::{EnginePlace, EngineStanding, PlaceSignIn, SignIns};
 use cm_proto::{
     ApiError, ClaudeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines,
-    ClaudeOrganization, ErrorCode,
+    ClaudeOrganization, DesktopSignIn, ErrorCode,
 };
 
 /// Whose sign-in a session's program works with.
@@ -91,6 +91,18 @@ fn organization(
     })
 }
 
+/// What is known of a Claude Desktop that named no account: that nobody is signed in to it only
+/// where it was never opened.
+fn unnamed(sign_ins: &SignIns, desktop: &EngineStanding) -> Option<DesktopSignIn> {
+    if *desktop != EngineStanding::SignedOut {
+        None
+    } else if sign_ins.desktop_uses_api {
+        Some(DesktopSignIn::Api)
+    } else {
+        sign_ins.has_desktop.then_some(DesktopSignIn::Unsure)
+    }
+}
+
 /// What clients see of the account's sign-ins, with what 自動 comes to: Claude Code's own unless
 /// nobody is signed in to it. A sign-in that ended is still the person's: 自動 never moves on
 /// to another account by itself.
@@ -120,6 +132,7 @@ pub(crate) fn view(sign_ins: &SignIns) -> ClaudeEngines {
             .second
             .as_ref()
             .and_then(|second| second.email.clone()),
+        desktop_sign_in: unnamed(sign_ins, &engines.desktop),
     }
 }
 
@@ -182,7 +195,31 @@ mod tests {
             cli,
             second,
             desktop: desktop.map(str::to_owned),
+            ..SignIns::default()
         })
+    }
+
+    #[test]
+    fn nobody_is_said_to_be_signed_in_to_claude_desktop_only_where_it_was_never_opened() {
+        let known = |desktop: Option<&str>, desktop_uses_api, has_desktop| {
+            let engines = view(&SignIns {
+                desktop: desktop.map(str::to_owned),
+                desktop_uses_api,
+                has_desktop,
+                ..SignIns::default()
+            });
+            (engines.desktop.state, engines.desktop_sign_in)
+        };
+        let out = ClaudeEngineStanding::SignedOut;
+        let (api, unsure) = (Some(DesktopSignIn::Api), Some(DesktopSignIn::Unsure));
+        assert_eq!(known(None, false, false), (out, None));
+        assert_eq!(known(None, false, true), (out, unsure));
+        assert_eq!(known(None, true, true), (out, api));
+        assert_eq!(
+            known(Some("desk@example.com"), true, true),
+            (ClaudeEngineStanding::NeedsAuthorization, None),
+            "the account it named says more"
+        );
     }
 
     #[test]

@@ -147,6 +147,8 @@ function nodeView(node: Inline, links: LinkHandlers, isInLink: boolean): ReactNo
       ) : (
         <WebLink url={node.url} onLink={links.onLink} label={breakable(node.url)} />
       );
+    case 'break':
+      return <br />;
     case 'strong':
       return <strong>{render(node.children, links, isInLink)}</strong>;
     case 'em':
@@ -182,7 +184,16 @@ function linkNode(
   return label;
 }
 
-export function InlineContent({ text, links }: { text: string; links: LinkHandlers }) {
-  const nodes = useMemo(() => parseInline(text), [text]);
+export function InlineContent({
+  text,
+  links,
+  isCell = false,
+}: {
+  text: string;
+  links: LinkHandlers;
+  /** A table's cell, where `<br>` starts a new line. */
+  isCell?: boolean;
+}) {
+  const nodes = useMemo(() => parseInline(text, isCell), [text, isCell]);
   return <>{render(nodes, links, false)}</>;
 }

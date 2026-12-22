@@ -51,7 +51,7 @@ type Front =
   /** Words that nothing will be done with any more: theirs to take along. */
   | { kind: 'draft' }
   | { kind: 'soon' }
-  | { kind: 'sending' }
+  | { kind: 'sending' | 'starting' }
   | { kind: 'sent' };
 
 function frontOf(card: Card, field: Field | null): Front | null {
@@ -62,7 +62,8 @@ function frontOf(card: Card, field: Field | null): Front | null {
   const { phase } = entry;
   switch (phase.kind) {
     case 'sent':
-      return { kind: 'sent' };
+    case 'starting':
+      return { kind: phase.kind };
     case 'counting':
       return field && isOwn
         ? { kind: 'field', field, isStill: true, isBusy: false }
@@ -84,11 +85,11 @@ function FrontPart({ front, ...props }: CardFootProps & { front: Front }) {
   const { phase } = card.entry;
   if (front.kind === 'field' || front.kind === 'draft') return <Words {...props} front={front} />;
   if (front.kind === 'soon') return <span className={styles.note}>{t('notices.undo.soon')}</span>;
-  if (front.kind === 'sending') {
+  if (front.kind === 'sending' || front.kind === 'starting') {
     return (
       <span className={styles.note}>
         <Spinner size="small" />
-        {t('notices.state.sending')}
+        {t(`notices.state.${front.kind}`)}
       </span>
     );
   }

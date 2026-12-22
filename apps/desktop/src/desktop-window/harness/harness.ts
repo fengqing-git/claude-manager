@@ -23,6 +23,9 @@ import { measure, type PerfCase } from './perf';
 //   &session[=away]           someone else operates this computer (and lost the connection)
 //   &linked[=name]            in a linked window: the computer of Ada, or of that name
 //   &fullscreen               as in full screen: no strip but for the app's bar
+//   &app=chrome               the account's Google Chrome instead of Claude Desktop
+//   &sound=on|none|off        the mute button while something sounds, nothing does, it is muted
+//   &tone                     a faint tone, to hear and to mute
 //   &lang=zh-TW|zh-CN|ja|en   the language of the picker and the bar (default zh-TW)
 
 export interface HarnessReport {
@@ -40,7 +43,7 @@ declare global {
 }
 
 export async function startHarness(
-  elements: Pick<DesktopWindowOptions, 'canvas' | 'field' | 'titleBar' | 'session'>,
+  elements: Pick<DesktopWindowOptions, 'canvas' | 'field' | 'titleBar' | 'session' | 'mute'>,
 ): Promise<void> {
   const { canvas, titleBar } = elements;
   const params = new URLSearchParams(window.location.search);
@@ -60,6 +63,7 @@ export async function startHarness(
     isCaretLate: params.get('caret') === 'late',
     language: isPageLanguage(language) ? language : undefined,
     isFullscreen: params.has('fullscreen'),
+    app: params.get('app') === 'chrome' ? 'chrome' : 'claude',
   });
   window.__desktopHarness = { host };
   const panel = params.has('quiet') ? null : createPanel();
@@ -73,6 +77,9 @@ export async function startHarness(
   });
   window.__desktopHarness.desktop = desktop;
   if (params.has('linked')) host.showLinked(params.get('linked') || 'Ada');
+  const sound = params.get('sound');
+  if (sound) host.sound.show(sound === 'on', sound === 'off');
+  if (params.has('tone')) host.sound.startTone();
   const report: HarnessReport = {
     renderer: desktop.renderer.kind,
     devicePixelRatio: window.devicePixelRatio,

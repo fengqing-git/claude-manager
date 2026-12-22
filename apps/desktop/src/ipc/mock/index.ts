@@ -31,6 +31,7 @@ import { MockDeliveries } from './deliveries';
 import { desktopAppModeFromUrl, MockDesktopApp } from './desktopApp';
 import { devModeFromUrl, MockDeveloper } from './developer';
 import { MockDeveloperAccount } from './developerAccount';
+import { disksFromUrl, disksOf } from './disks';
 import { MockEngines } from './engines';
 import { feedbackHandlers } from './feedback';
 import { createInitialState, ids } from './fixtures';
@@ -171,7 +172,9 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const traffic = new MockTraffic(runtime);
   const lifecycle = new Lifecycle(runtime, traffic);
   const auth = new MockAuth(runtime, lifecycle, createAuthState());
-  lifecycle.startGuard = (entry): ApiError | null => auth.startRefusal() ?? copyRefusal(entry);
+  const disks = disksOf(runtime);
+  lifecycle.startGuard = (entry): ApiError | null =>
+    auth.startRefusal() ?? copyRefusal(entry) ?? disks.startRefusal(entry);
   const location = new MockAppLocation(runtime, lifecycle);
   // `?launchBlocked` previews a launch the shell refused to start, from Downloads by default;
   // `=home`, `=busy`, `=other`, `=unreachable`, `=open`, `=reopen` and `=manual` the other cases.
@@ -250,9 +253,11 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const system = systemHandlers(runtime, lifecycle, () => chatHosts.removeAccount(null));
   const voice = new MockVoice(runtime);
   const grants = new MockGrants(runtime, grantsFromUrl());
+  const archiveHandlers = archives.handlers();
   const handlers = {
     ...chatHosts.handlers(),
-    ...archives.handlers(),
+    ...archiveHandlers,
+    ...disks.handlers(),
     ...browserHandlers(runtime),
     ...engines.handlers(),
     ...claudeOptionHandlers(),
@@ -271,6 +276,11 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
       remote.forget();
       voice.forget();
       return result;
+    },
+    // Copying an account reads its sandbox: not while that moves or can't be reached.
+    'account.archive.create': (params: ParamsOf<'account.archive.create'>) => {
+      disks.refuseUse(runtime.findInstance(params.instanceId));
+      return archiveHandlers['account.archive.create']?.(params as never);
     },
     ...voice.handlers(),
     ...remote.handlers(),
@@ -370,6 +380,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     launchBlocked: () => location.launchBlocked(),
     launchBlockedService: () => location.launchBlockedService(),
     linkedWindow: linkedWindowFromUrl,
+    pickedFolder: () => disks.pickedFolder(),
   });
   const desktopApp = new MockDesktopApp(
     runtime,
@@ -400,7 +411,10 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     phoneTerminals,
     grants,
     claudeModels,
+    disks,
   );
+  const scene = disksFromUrl();
+  if (scene) disks.play(scene, lifecycle);
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));
   if (runtime.options.live) {

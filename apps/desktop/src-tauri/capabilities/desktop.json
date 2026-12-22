@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop",
-  "description": "A window of Claude Desktop in an account's Linux: it attaches to its own toplevel, draws its frames, sends its input, reads its title to name its canvas for assistive technology, answers Claude Desktop's folder chooser with the picker drawn over it (lists folders, makes one, opens the system folder dialog, shares the chosen folder with the account), drags or zooms the window from its top strip (data-tauri-drag-region), and ends a session in which someone else operates this computer from the app's bar there. Everything else about the window is the shell's; the page gets no event or daemon permission.",
+  "description": "A window of Claude Desktop in an account's Linux: it attaches to its own toplevel, draws its frames, plays its sound and mutes it, sends its input, reads its title to name its canvas for assistive technology, answers Claude Desktop's folder chooser with the picker drawn over it (lists folders, makes one, opens the system folder dialog, shares the chosen folder with the account), drags or zooms the window from its top strip (data-tauri-drag-region), and ends a session in which someone else operates this computer from the app's bar there. Everything else about the window is the shell's; the page gets no event or daemon permission.",
   "local": true,
   "windows": ["desktop-*"],
   "permissions": [
@@ -14,6 +14,9 @@
     "allow-desktop-input",
     "allow-desktop-paste",
     "allow-desktop-window-command",
+    "allow-desktop-sound-attach",
+    "allow-desktop-sound-report",
+    "allow-desktop-sound-mute",
     "allow-desktop-picker-places",
     "allow-desktop-picker-list",
     "allow-desktop-picker-linux-list",

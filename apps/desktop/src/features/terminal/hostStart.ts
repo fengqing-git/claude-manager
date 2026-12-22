@@ -3,7 +3,7 @@ import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRecord } from '@/ipc/types';
 import { chatHostOf, holdChatHost, isHostUsable, releaseChatHost } from './chatHosts';
 import { forgetHostRecord, noteRecordSaved, recordForNewHost, recordSeq } from './hostRecord';
-import { leaveHost } from './leftHosts';
+import { endLeftHost, leaveHost } from './leftHosts';
 import { currentTabRecord } from './tabRecord';
 import { useTerminalStore } from './terminalStore';
 
@@ -38,19 +38,25 @@ function isChatTab(tabId: string): boolean {
   return tab?.kind === 'claude' && tab.chat;
 }
 
-/** The tab's host as the background service has it now; null when it is gone. */
-async function latest(client: HostTarget['client'], host: ChatHost): Promise<ChatHost | null> {
+/**
+ * The tab's host as the background service has it now: null when it is gone, undefined when that
+ * can't be said.
+ */
+async function latest(
+  client: HostTarget['client'],
+  host: ChatHost,
+): Promise<ChatHost | null | undefined> {
   try {
     const hosts = await client.call('chatHost.list', { instance: host.instance });
     return hosts.find((other) => other.id === host.id) ?? null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
 /**
  * Lets the listeners move what they keep, then ends the host the tab left, once its conversation
- * goes on: the background service takes that up from there.
+ * goes on: the background service takes that up from there. One it goes on in after all stays.
  */
 async function retire(tabId: string, previous: ChatHost, next: ChatHost, target: HostTarget) {
   const isLeft = leaveHost(tabId, previous);
@@ -68,12 +74,13 @@ async function retire(tabId: string, previous: ChatHost, next: ChatHost, target:
   ]);
   clearTimeout(timer);
   await isLeft;
-  await target.client.call('chatHost.end', { host: previous.id }).catch(() => {});
+  await endLeftHost(target.client, previous.id);
 }
 
 async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | null> {
   const held = chatHostOf(tabId);
   let previous: ChatHost | null = null;
+  let isGone = false;
   if (held) {
     const now = await latest(target.client, held);
     if (now && isHostUsable(now, target.appVersion)) {
@@ -82,7 +89,8 @@ async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | nu
     }
     // Its programs are gone, or another version of the app started them: a new host takes the
     // tab's record over, and the old one ends (`retire`).
-    previous = now;
+    previous = now ?? null;
+    isGone = now === null;
   }
   const tab = currentTabRecord(tabId);
   if (!tab) return null;
@@ -97,9 +105,10 @@ async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | nu
       record: record as unknown as ChatRecord,
     });
   } catch (error) {
-    // The background service holds as many as it can, or none at all: the tab says why.
+    // The background service holds as many as it can, or none at all: the tab says why. What waits
+    // in its conversation is still in the host it has, which stays its own for the next try.
     failures.set(tabId, toApiError(error));
-    releaseChatHost(tabId);
+    if (isGone) releaseChatHost(tabId);
     return null;
   }
   if (!useTerminalStore.getState().tabs[tabId]) {

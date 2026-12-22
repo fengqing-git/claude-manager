@@ -44,6 +44,9 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
   const { resume, fork, takesOver } = tab;
   const latestResume = useRef({ resume, fork, takesOver });
   latestResume.current = { resume, fork, takesOver };
+  // So is the mode, which follows the conversation's: a switch must not take the terminal away.
+  const latestMode = useRef(tab.mode);
+  latestMode.current = tab.mode;
 
   useLayoutEffect(() => {
     const element = container.current;
@@ -74,7 +77,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
       imageError,
     };
     if (tab.chat) {
-      const opened = { id: tab.id, kind: tab.kind, cwd: tab.cwd, mode: tab.mode };
+      const opened = { id: tab.id, kind: tab.kind, cwd: tab.cwd, mode: latestMode.current };
       void startChatTab(opened, target, {
         ...latestResume.current,
         worktree: latestWorktree.current,
@@ -92,7 +95,6 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
     tab.kind,
     tab.cwd,
     tab.chat,
-    tab.mode,
     client,
     host,
     copyFromLinux,

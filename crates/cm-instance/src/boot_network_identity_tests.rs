@@ -94,3 +94,32 @@ fn ordinary_accounts_keep_the_existing_network_identity() {
     assert_eq!(spec.id, id.to_string());
     assert_eq!(spec.seed_identity, None);
 }
+
+#[test]
+fn an_account_in_a_location_runs_from_its_own_folder_there() {
+    let id = Uuid::from_u128(0xab);
+    let location = crate::DiskLocation {
+        id: Uuid::from_u128(1),
+        root: "/disk/Claude Manager Linux".into(),
+        profile: cm_model::Profile::Dev,
+    };
+    let dir = InstanceDir::new(Path::new("/private/owned/instances"), id).at(Some(location));
+    let resources = Resources {
+        cpus: 2,
+        memory_mib: 2048,
+        disk_bytes: 16 << 30,
+    };
+    let spec = vm_spec(
+        id,
+        &resources,
+        &dir,
+        ShareSet::default(),
+        &guest_user(),
+        &cm_model::HardwareProfile::default(),
+    );
+    // The Windows service tells an account in a location by exactly this spelling.
+    let folder = "/disk/Claude Manager Linux/00000000-0000-0000-0000-0000000000ab";
+    assert_eq!(spec.state_dir, Path::new(folder));
+    assert_eq!(spec.root_disk, Path::new(folder).join("disk.img"));
+    assert_eq!(spec.seed_disk, Path::new(folder).join("seed.img"));
+}

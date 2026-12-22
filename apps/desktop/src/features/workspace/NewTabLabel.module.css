@@ -1,0 +1,32 @@
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quieter than the item in either state: a highlighted item sets its own ink. */
+.place {
+  flex: 0 1000 auto;
+  min-width: 3em;
+  max-width: 160px;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  text-align: end;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, currentColor 68%, transparent);
+}
+
+@media (prefers-contrast: more) {
+  .place {
+    color: inherit;
+  }
+}

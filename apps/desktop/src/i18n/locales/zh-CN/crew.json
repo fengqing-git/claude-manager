@@ -141,15 +141,16 @@
         "not_the_projects": "这个文件夹已经不是项目的，所以没有给驾驶员。把它加回项目，或共享给{name}。",
         "not_shared": "这个文件夹已经不在共享文件夹里。",
         "records_not_mounted": "{name}的对话文件夹还没连上，连上就自动接着做。",
-        "record_not_found": "Claude Code 找不到这段对话的记录。可以再试一次，或开新对话接手。"
+        "record_not_found": "Claude Code 找不到这段对话的记录。可以再试一次，或开新对话接手。",
+        "records_account_stopped": "{name}没有在运行，要它的沙箱开着，这段对话才接得完整。按“再试一次”会重新打开它，准备好就自动接着做。"
       },
       "paused": "全部暂停中",
       "pausedByPlugin": "插件“{name}”暂停了全部工作",
       "plain": "等驾驶员",
       "lineup": "看阵容",
       "folders": "项目文件夹",
-      "anew": "开新对话接手会带上目标、未办事项、手册和之前最后一次整理的摘要，旧对话的记录会保留。",
-      "anewLarge": "对话记录已有 {size}，Claude Code 要整份读完才准备得好，多半就卡在这里。开新对话接手会带上目标、未办事项、手册和之前最后一次整理的摘要，旧记录会保留。",
+      "anew": "开新对话接手会带上目标、未办事项和手册；之前最后一次整理的摘要读得到才会带上。旧对话的记录会保留，但之后不会再换回去。",
+      "anewLarge": "对话记录已有 {size}，Claude Code 要整份读完才准备得好，多半就卡在这里。开新对话接手会带上目标、未办事项和手册；之前最后一次整理的摘要读得到才会带上。旧对话的记录会保留，但之后不会再换回去。",
       "again": "再试一次"
     },
     "old": {
@@ -386,6 +387,7 @@
       "show": "任务",
       "showList": "显示任务列表",
       "showListWithCount": "{count, plural, other {显示任务列表，# 个等你}}",
+      "news": "有尚未查看的",
       "hideList": "隐藏任务列表",
       "showWithCount": "{count, plural, other {任务，# 个等你}}",
       "count": "{count, plural, other {# 个任务}}",

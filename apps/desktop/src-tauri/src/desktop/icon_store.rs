@@ -429,7 +429,7 @@ fn file(key: AppKey, suffix: &str) -> Option<PathBuf> {
 }
 
 /// `<account><suffix>`; Google Chrome's files say so.
-fn file_name(key: AppKey, suffix: &str) -> String {
+pub(super) fn file_name(key: AppKey, suffix: &str) -> String {
     let app = match key.app {
         DesktopApp::Claude => "",
         DesktopApp::Chrome => "-chrome",

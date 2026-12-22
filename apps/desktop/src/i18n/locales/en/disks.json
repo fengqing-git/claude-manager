@@ -1,0 +1,213 @@
+{
+  "disks": {
+    "thisMac": "This Mac",
+    "defaultPlace": "Default location",
+    "newAccountsPlace": "Location for new accounts",
+    "free": "{path} · {free} free",
+    "size": "{path} · {size}",
+    "space": "Needs {need} · {free} free on “{drive}”",
+    "chooseFolder": "Choose folder…",
+    "otherFolder": "Choose another folder…",
+    "settings": {
+      "title": "Storage",
+      "label": "Sandbox location for new accounts",
+      "change": "Change…",
+      "useDefault": "Use default",
+      "changed": "New accounts’ sandboxes will go in {path}",
+      "changedBack": "New accounts’ sandboxes will go in the default location"
+    },
+    "confirm": {
+      "title": "Keep sandboxes on “{drive}”?",
+      "external": "Accounts on this disk can’t start while it’s unplugged.",
+      "unencrypted": "This disk isn’t encrypted, so whoever has it can read and change what’s in the sandboxes.",
+      "otherUsers": "This computer has other users. While the disk is connected, they may be able to read and change the sandboxes on it. An internal disk is safer.",
+      "use": "Use this location"
+    },
+    "moveExisting": {
+      "title": "Move existing accounts there too?",
+      "body": "They move one at a time. Each starts once afterward to check, then its original files are deleted.",
+      "accounts": "Accounts to move",
+      "all": "Select all",
+      "stopFirst": "Stop first",
+      "move": "{count, plural, =0 {Move} other {Move #}}",
+      "later": "Not now",
+      "started": "{count, plural, one {Moving # account} other {Moving # accounts}}"
+    },
+    "move": {
+      "title": "Move the “{name}” sandbox",
+      "from": "Now in {path}",
+      "fromDefault": "Now in the default location",
+      "destination": "Where to",
+      "other": "Another folder",
+      "same": "The sandbox is already there",
+      "freeShort": "{free} free",
+      "choice": "If you keep the new location, the original {size} will be deleted after the next successful start.",
+      "waitsForStart": "“{name}” hasn’t started at the new location yet",
+      "note": "It starts once afterward to check, then the original files are deleted.",
+      "open": "Move…",
+      "start": "Move",
+      "steps": "Move steps",
+      "to": "To {path}",
+      "toDefault": "To the default location",
+      "waiting": "Waiting for the accounts before it",
+      "waitingShort": "Waiting",
+      "preparing": "Preparing",
+      "stage": {
+        "copying": "Copying the sandbox",
+        "verifying": "Checking the copy",
+        "switching": "Switching",
+        "confirming": "Starting to check",
+        "removingOld": "Deleting the old files"
+      },
+      "bytes": "{done} / {total}",
+      "cancel": "Cancel move",
+      "cancelling": "Canceling…",
+      "background": "Continue in background",
+      "done": "“{name}” is now in {path}",
+      "doneDefault": "“{name}” is now in the default location",
+      "freed": "{size} freed on “{drive}”",
+      "kept": "The original files couldn’t be deleted yet, so they stay where they are for now.",
+      "cancelled": "Move canceled. “{name}” is still where it was",
+      "notChecked": "It couldn’t start to check yet. The {size} at the old location will be deleted after the next successful start.",
+      "startFailed": {
+        "title": "“{name}” couldn’t start at the new location",
+        "hint": "The original files are still there, so you can move it back."
+      },
+      "back": "Move back",
+      "backDone": "“{name}” is back at its old location",
+      "keep": "Keep new location",
+      "again": "Move again",
+      "unfinished": "Moving “{name}” didn’t finish last time",
+      "unfinishedHint": "The account is still where it was.",
+      "showProgress": "Show progress",
+      "failed": {
+        "title": "“{name}” wasn’t moved",
+        "mismatch": "The copy didn’t match, so nothing was switched. The account is still where it was.",
+        "targetLost": "“{drive}” went away during the move. The account is still where it was.",
+        "targetFull": "“{drive}” filled up during the move. The account is still where it was. Free up space, then move it again.",
+        "copy": "Reading or writing failed during the copy. The account is still where it was. Move it again; if that fails too, choose another location."
+      },
+      "callsOff": "{count, plural, one {The sandbox move in progress is canceled. The account stays where it is, and you can move it again later.} other {# sandbox moves are canceled. The accounts stay where they are, and you can move them again later.}}",
+      "whenQuitting": "Sandbox moves keep going too. “Stop all and quit” cancels them, and the accounts stay where they are."
+    },
+    "account": {
+      "label": "Sandbox location",
+      "movingDefault": "Moving to the default location",
+      "moving": "Moving to {path}",
+      "startFirst": "Can move again once it has started at the new location",
+      "exportLater": "Available once the move is done"
+    },
+    "old": {
+      "left": "{size} still at the old location",
+      "waits": "Deleted after the next successful start",
+      "retries": "Not deleted yet. If another computer has used this disk since, these files may belong to it: don’t delete them yourself.",
+      "delete": "Delete now",
+      "title": "Delete the {size} at the old location?",
+      "body": "You won’t be able to move it back.",
+      "unused": "The account has started at its new location and no longer uses these files. They’re checked first: if another computer has used this disk since, its files are kept.",
+      "deleted": "Old files deleted, {size} freed",
+      "failed": {
+        "title": "The files at the old location weren’t deleted",
+        "hint": "The account isn’t affected, and the files stay where they are for now. If another computer has used this disk since, they may belong to it and are kept."
+      }
+    },
+    "missing": {
+      "since": "Since {time}",
+      "recheck": "Check again",
+      "locate": "Locate…",
+      "openSettings": "Open System Settings",
+      "still": "Still can’t open {path}",
+      "found": "Found the “{name}” sandbox",
+      "foundSeveral": "{count, plural, one {Found the sandbox of # account} other {Found the sandboxes of # accounts}}",
+      "notConnected": {
+        "status": "Disk not connected",
+        "title": "The disk “{drive}” isn’t connected",
+        "hint": "Connect it, and the account comes back by itself. If the disk was renamed, locate it again.",
+        "windows": {
+          "title": "Can’t find {path}",
+          "hint": "Connect it, and the account comes back by itself. If its drive letter changed, locate it again."
+        }
+      },
+      "folderMissing": {
+        "status": "Sandbox not found",
+        "title": "Can’t find {path}",
+        "hint": "Put it back, and the account comes back by itself. If you moved it, locate it again."
+      },
+      "refused": {
+        "status": "Blocked by macOS",
+        "title": "macOS refused Claude Manager’s background service",
+        "hint": "Allow it to use “{drive}” in Privacy & Security › Files & Folders. The account then comes back by itself."
+      },
+      "noPermission": {
+        "status": "No folder access",
+        "title": "No permission to open {path}",
+        "hint": "Give your user account read and write access to this folder, and the account comes back by itself."
+      },
+      "unreadable": {
+        "status": "Disk error",
+        "title": "Couldn’t read {path}",
+        "hint": "Reconnect the disk, then choose “Check again”."
+      }
+    },
+    "refusal": {
+      "notEnoughSpace": "Not enough space: needs {need}, only {free} free.",
+      "fileSystem": "This disk uses {fs}, which can’t hold a sandbox. Choose a disk that uses {needed}.",
+      "fileSystemUnknown": "This disk’s format can’t hold a sandbox. Choose a disk that uses {needed}.",
+      "network": "Network locations can’t be used.",
+      "shared": "This folder is inside a folder shared with “{name}”, so its sandbox could see it.",
+      "sharedUnnamed": "This folder is inside a folder shared with an account, so its sandbox could see it.",
+      "ownFolder": "This is one of Claude Manager’s own folders.",
+      "taken": "Another Claude Manager already uses this folder.",
+      "unsafeParent": "Other users can change this folder. Choose the drive itself, such as D:\\.",
+      "unsafeDrive": "Other users can change everything on “{drive}”, so sandboxes can’t go there. Choose another disk.",
+      "driveAlias": "“{drive}” points to another folder and isn’t a disk. Choose the disk that folder is on.",
+      "unsupportedDrive": "Optical discs, RAM disks and virtual disks can’t be used.",
+      "removable": "Removable drives such as USB flash drives can’t be used.",
+      "notWritable": "Can’t write to this folder.",
+      "readOnly": "This disk is read-only.",
+      "cloud": "This folder syncs to the cloud, so sandboxes can’t go there.",
+      "efsEncrypted": "Windows encrypts the files in this folder, so sandboxes can’t open them. Choose another folder.",
+      "link": "{path} is a link. Choose the folder it points to.",
+      "unsupportedCharacters": "The path has characters this computer can’t read. Choose a folder whose path uses only English or this computer’s language.",
+      "missing": "This folder can’t be found.",
+      "diskMissing": "This disk isn’t connected.",
+      "locked": "BitLocker has this disk locked. Unlock it, then choose it again.",
+      "notAFolder": "This isn’t a folder.",
+      "pathTooLong": "This folder’s path is too long. Choose one closer to the top of the disk.",
+      "notLocalPath": "Choose a folder on this computer.",
+      "unusableName": "The path has a name that can’t be used: {path}",
+      "refused": "macOS doesn’t let Claude Manager use this disk. Allow it in Privacy & Security › Files & Folders, then choose it again.",
+      "noPermission": "You don’t have permission to open this folder.",
+      "unreadable": "Couldn’t read this folder (error {code}).",
+      "unreadablePlain": "Couldn’t read this folder.",
+      "notHere": "This folder doesn’t have the “{name}” sandbox.",
+      "notHereUnnamed": "This folder doesn’t have the sandboxes that were there."
+    },
+    "start": {
+      "locationRefused": {
+        "title": "The sandbox’s folder is no longer safe",
+        "hint": "The folder was replaced, or other users can change it. Your data is still there. Make the folder yours alone again, or move the sandbox elsewhere in the account’s settings › Transfer."
+      },
+      "serviceOutdated": {
+        "title": "Claude Manager’s runtime service is out of date",
+        "hint": "The old version can’t open sandboxes on other disks. Your data is still there. Install Claude Manager again, then start the account."
+      },
+      "diskCharacters": {
+        "title": "A folder name has characters this computer can’t read",
+        "hint": "The sandbox can’t be opened, but your data is still there. Move it to a folder with a plain name in the account’s settings › Transfer. Or set the language of those characters in Windows: Region › Administrative › Change system locale, then restart the computer."
+      },
+      "installCharacters": {
+        "title": "Claude Manager’s own folder has characters this computer can’t read",
+        "hint": "Your accounts’ data is still there. Install Claude Manager again in a folder with a plain name, then start the account."
+      }
+    },
+    "leftover": {
+      "name": "“{name}”",
+      "kept": "Sandbox files of {names} are still on “{drive}”",
+      "keptHint": "They will be deleted the next time this disk is connected.",
+      "removed": "Sandbox files of {names} on “{drive}” were deleted, {size} freed"
+    },
+    "deleteLater": "The disk “{drive}” isn’t connected. What’s on it will be deleted the next time it’s connected.",
+    "deleteLaterClosed": "The sandbox on “{drive}” can’t be opened now. It will be deleted once it can be."
+  }
+}

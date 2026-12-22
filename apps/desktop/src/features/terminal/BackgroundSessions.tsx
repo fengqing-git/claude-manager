@@ -5,9 +5,10 @@ import { TerminalView } from './TerminalView';
 import { useTerminalStore } from './terminalStore';
 
 /**
- * Starts the sessions of tabs opened out of sight, such as a sub-session Claude started: a session
- * starts only once its terminal has a size, so each is laid out here, unseen and unreachable, the
- * size of the conversation's own area, until it has started.
+ * Starts the sessions of tabs out of sight: opened there, such as a sub-session Claude started, or
+ * left before they were up. A session starts only once its terminal has a size, so each is laid
+ * out here, unseen and unreachable, the size of the conversation's own area, until it has started.
+ * One the background service held waits its turn to attach instead (`hostRestore.ts`).
  */
 export function BackgroundSessions({ view }: { view: InstanceView }) {
   const { slot } = view.instance;
@@ -16,7 +17,7 @@ export function BackgroundSessions({ view }: { view: InstanceView }) {
     useShallow((state) =>
       (state.order[slot] ?? []).flatMap((tabId) => {
         const tab = state.tabs[tabId];
-        const isStarting = tab?.isBackground && tab.phase === 'connecting';
+        const isStarting = tab?.phase === 'connecting' && (tab.isBackground || !tab.held);
         return isStarting && state.active[slot] !== tabId ? [tab] : [];
       }),
     ),

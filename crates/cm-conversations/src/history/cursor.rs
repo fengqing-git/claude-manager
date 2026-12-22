@@ -1,6 +1,6 @@
 //! Cursors for `chat.items`: the place in the file of the oldest item a page holds, so the
-//! next page is what came before it whatever the file gained since. A cursor names the file
-//! and the part of it read, and is refused for any other.
+//! next page is what came before it whatever the file gained since, and however far back it was
+//! read. A cursor names the file, and is refused for any other.
 
 use super::error::HistoryError;
 use super::index::Index;
@@ -23,14 +23,10 @@ impl Address {
     };
 }
 
-fn mark(index: &Index) -> u64 {
-    index.file.mark() ^ index.start.rotate_left(17)
-}
-
 pub(crate) fn encode(index: &Index, address: Address) -> String {
     format!(
         "{PREFIX}.{:x}.{}.{}",
-        mark(index),
+        index.file.mark(),
         address.offset,
         address.position
     )
@@ -59,7 +55,7 @@ pub(crate) fn parse(index: &Index, cursor: &str) -> Result<Address, HistoryError
     let position = position
         .parse::<u16>()
         .map_err(|_| HistoryError::BadCursor)?;
-    if file != mark(index) || offset > index.len {
+    if file != index.file.mark() || offset > index.len {
         return Err(HistoryError::BadCursor);
     }
     Ok(Address { offset, position })

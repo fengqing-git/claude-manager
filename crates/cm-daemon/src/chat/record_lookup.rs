@@ -6,9 +6,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_conversations::history::ListSource;
-use cm_conversations::{HEAD_SCAN, Judge};
+use cm_conversations::{Judge, TranscriptScan};
 use cm_instance::{ConversationMount, ConversationMove};
 use cm_proto::chat::InstanceId;
 use cm_proto::{ApiError, InstanceState};
@@ -17,6 +18,9 @@ use super::archive::{folders, model_id};
 use super::owners::{Sharing, has_record};
 use crate::daemon::Daemon;
 use crate::runtime::Account;
+
+/// How long this computer's folders of conversations may take to answer.
+const ANSWER: Duration = Duration::from_secs(2);
 
 /// Where a record says its conversation ran, as this computer names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,8 +65,52 @@ pub(crate) enum Sight {
     /// Its Claude Code cannot find it now, or only a part or an old copy of it, and may once
     /// everything is in place.
     NotYet,
+    /// There is none on this computer, and the move there ended without all of the account's own:
+    /// it stays where its Linux has it, and only its Claude Code can say whether it does.
+    Unmoved,
     /// This computer cannot tell.
     Unknown,
+}
+
+/// The record of a conversation as this computer may hold it, shown to its account or not.
+#[derive(Debug, Clone)]
+pub(crate) struct KeptRecord {
+    library: PathBuf,
+    private: PathBuf,
+    session: String,
+}
+
+impl KeptRecord {
+    pub(crate) fn of(daemon: &Daemon, id: cm_model::InstanceId, session: String) -> Self {
+        Self {
+            library: daemon.mcp.home().join(".claude").join("projects"),
+            private: daemon.paths.instance_dir(id).join("conversations"),
+            session,
+        }
+    }
+
+    pub(crate) fn session(&self) -> &str {
+        &self.session
+    }
+
+    /// How large it is; `None` when this computer holds none, an error when none was found and
+    /// not every folder could be read.
+    pub(crate) async fn size(&self) -> io::Result<Option<u64>> {
+        let Self {
+            library,
+            private,
+            session,
+        } = self.clone();
+        tokio::task::spawn_blocking(move || kept(&library, &private, &session))
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    /// Whether this computer holds it for certain.
+    pub(crate) async fn is_here(&self) -> bool {
+        let size = tokio::time::timeout(ANSWER, self.size()).await;
+        matches!(size, Ok(Ok(Some(_))))
+    }
 }
 
 /// One account's records on this computer (none when they are only in its Linux, which is not
@@ -143,21 +191,14 @@ async fn look(daemon: &Daemon, id: cm_model::InstanceId, session: &str) -> Resul
     let instance = crate::resolve::instance(daemon, &id.to_string()).await?;
     let is_wanted = daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
     let records = records_in(daemon, id);
-    let library = daemon.mcp.home().join(".claude").join("projects");
-    let private = daemon.paths.instance_dir(id).join("conversations");
-    let session = session.to_owned();
-    let is_kept = tokio::task::spawn_blocking(move || is_kept(&library, &private, &session))
+    let size = KeptRecord::of(daemon, id, session.to_owned())
+        .size()
         .await
-        .map_err(|error| crate::errors::internal("finding a conversation stopped", &error))?
         .inspect_err(|error| {
             tracing::debug!(instance = %id, kind = ?error.kind(), "not every folder of conversations could be read");
         });
-    Ok(judge(records, is_wanted, is_kept.ok()))
-}
-
-/// Whether `id`'s Linux still moves its own conversations to this computer.
-pub(crate) fn are_moving(daemon: &Daemon, id: cm_model::InstanceId) -> bool {
-    records_in(daemon, id) == Records::Moving
+    let is_kept = size.ok().map(|size| size.is_some());
+    Ok(judge(records, is_wanted, is_kept))
 }
 
 /// Where `id`'s Claude Code finds its conversations now.
@@ -207,36 +248,44 @@ fn judge(records: Records, is_wanted: bool, is_kept: Option<bool>) -> Sight {
         (_, Some(true)) => Sight::There,
         _ if is_own => Sight::InLinux,
         (Records::Joined, _) => Sight::Gone,
-        (Records::Joining, _) => Sight::NotYet,
+        (Records::Joining, _) => Sight::Unmoved,
         (Records::Apart | Records::Own | Records::Unsaid, _) => Sight::Unknown,
     }
 }
 
-/// Whether this computer holds a record of `session`, in its library or among the account's own,
-/// shown to the account or not; an error when none was found and not everything could be read.
-/// Blocking.
-fn is_kept(library: &Path, private: &Path, session: &str) -> io::Result<bool> {
+/// How large the largest record of `session` this computer holds is, in its library or among the
+/// account's own, shown to the account or not; an error when none was found and not everything
+/// could be read. Blocking.
+fn kept(library: &Path, private: &Path, session: &str) -> io::Result<Option<u64>> {
     let own = match std::fs::read_dir(private) {
         // Made with the account's first conversation of its own.
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        folders => folders.and_then(|folders| hold(folders, session)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        folders => folders.and_then(|folders| largest(folders, session)),
     };
     // It is there while an account's view of it is: one that is away says nothing.
-    let shared = std::fs::read_dir(library).and_then(|folders| hold(folders, session));
+    let shared = std::fs::read_dir(library).and_then(|folders| largest(folders, session));
     match (own, shared) {
-        (Ok(true), _) | (_, Ok(true)) => Ok(true),
-        (own, shared) => Ok(own? || shared?),
+        (Ok(own), Ok(shared)) => Ok(own.max(shared)),
+        (Ok(Some(size)), Err(_)) | (Err(_), Ok(Some(size))) => Ok(Some(size)),
+        (Err(error), _) | (_, Err(error)) => Err(error),
     }
 }
 
-/// Whether one of `folders` holds a record of `session`. Blocking.
-fn hold(folders: std::fs::ReadDir, session: &str) -> io::Result<bool> {
+/// How large the largest record of `session` in one of `folders` is. Blocking.
+fn largest(folders: std::fs::ReadDir, session: &str) -> io::Result<Option<u64>> {
     let name = format!("{session}.jsonl");
+    let mut found: Option<u64> = None;
     let mut unread = None;
     for entry in folders {
-        let folder = entry?.path();
+        let folder = match entry {
+            Ok(entry) => entry.path(),
+            Err(error) => {
+                unread = Some(error);
+                break;
+            }
+        };
         match std::fs::symlink_metadata(folder.join(&name)) {
-            Ok(_) => return Ok(true),
+            Ok(record) => found = found.max(Some(record.len())),
             // None, unless the folder is a link to one that is away, such as on another disk.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 unread = std::fs::metadata(&folder).err().or(unread);
@@ -245,7 +294,10 @@ fn hold(folders: std::fs::ReadDir, session: &str) -> io::Result<bool> {
             Err(error) => unread = Some(error),
         }
     }
-    unread.map_or(Ok(false), Err)
+    match unread {
+        Some(error) if found.is_none() => Err(error),
+        _ => Ok(found),
+    }
 }
 
 /// As [`has_record_here`], an error when the records cannot be read.
@@ -340,8 +392,11 @@ fn place_of(list: &ListSource, session: &str) -> Option<RecordPlace> {
         .folders
         .iter()
         .find(|folder| has_record(folder, session))?;
-    let file = cm_platform::open_without_links(&folder.join(format!("{session}.jsonl"))).ok()?;
-    let cwd = cm_conversations::transcript_cwd(file, HEAD_SCAN)?;
+    let path = folder.join(format!("{session}.jsonl"));
+    let mut file = cm_platform::open_without_links(&path).ok()?;
+    let len = file.metadata().ok()?.len();
+    // As the list reads it, so that whatever is listed can be taken up.
+    let cwd = TranscriptScan::read(&mut file, len).ok()?.transcript.cwd?;
     let cwd = Judge::new(&list.rules).listed(folder, cwd);
     let place = list.rules.place(&cwd);
     Some(RecordPlace {
@@ -359,6 +414,28 @@ mod tests {
 
     const SESSION: &str = "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f";
     const OTHER: &str = "1c8d7a3f-9e2b-4d4c-8f60-2b3c4d5e6f70";
+
+    #[test]
+    fn a_record_that_begins_with_a_large_picture_says_where_it_ran() {
+        let folder = tempfile::tempdir().unwrap();
+        // As Claude Code writes a message down: where comes after what it holds.
+        let data = "A".repeat(1536 * 1024);
+        let picture = format!(r#"{{"type":"image","source":{{"data":"{data}"}}}}"#);
+        let message = format!(r#"{{"role":"user","content":[{picture}]}}"#);
+        std::fs::write(
+            folder.path().join(format!("{SESSION}.jsonl")),
+            format!("{{\"type\":\"user\",\"message\":{message},\"cwd\":\"/w/app\"}}\n"),
+        )
+        .unwrap();
+        let list = ListSource {
+            instance: OTHER.parse().unwrap(),
+            folders: vec![folder.path().to_owned()],
+            rules: cm_conversations::Rules::default(),
+            linux_only: Vec::new(),
+        };
+        assert_eq!(place_of(&list, SESSION).unwrap().cwd, "/w/app");
+        assert_eq!(place_of(&list, OTHER), None);
+    }
 
     #[test]
     fn only_claude_codes_own_words_about_that_conversation_say_it_is_gone() {
@@ -396,8 +473,8 @@ mod tests {
             (Moving, true, kept, Sight::NotYet),
             (Moving, true, none, Sight::NotYet),
             (Moving, true, unread, Sight::NotYet),
-            // Some of its own are on its Linux's disk still.
-            (Joining, true, none, Sight::NotYet),
+            // Some of its own stay on its Linux's disk.
+            (Joining, true, none, Sight::Unmoved),
             (Joining, true, kept, Sight::There),
             // This computer's are not mounted: its Claude Code finds none of them yet, or an
             // old copy on its Linux's disk.
@@ -465,32 +542,40 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let library = home.path().join("projects");
         let private = home.path().join("conversations");
-        let look = || is_kept(&library, &private, SESSION);
+        let look = || kept(&library, &private, SESSION);
         assert!(look().is_err(), "a library that is away says nothing");
 
         let project = library.join("-w-app");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(library.join("notes.txt"), "x").unwrap();
         std::fs::write(project.join(format!("{OTHER}.jsonl")), "{}\n").unwrap();
-        assert!(!look().unwrap());
+        assert_eq!(look().unwrap(), None);
 
         let own = private.join("-w-own");
         std::fs::create_dir_all(&own).unwrap();
+        let record = |folder: &Path| folder.join(format!("{SESSION}.jsonl"));
         for folder in [&project, &own] {
-            let record = folder.join(format!("{SESSION}.jsonl"));
-            std::fs::write(&record, "{}\n").unwrap();
-            assert!(look().unwrap(), "{folder:?}");
-            std::fs::remove_file(record).unwrap();
+            std::fs::write(record(folder), "{}\n").unwrap();
+            assert_eq!(look().unwrap(), Some(3), "{folder:?}");
+            std::fs::remove_file(record(folder)).unwrap();
         }
-        assert!(!look().unwrap());
+        assert_eq!(look().unwrap(), None);
+        for (first, second) in [(&project, &own), (&own, &project)] {
+            std::fs::write(record(first), "{}\n").unwrap();
+            std::fs::write(record(second), "{}\n{}\n").unwrap();
+            assert_eq!(look().unwrap(), Some(6), "the one that has all of it");
+        }
+        for folder in [&project, &own] {
+            std::fs::remove_file(record(folder)).unwrap();
+        }
 
         #[cfg(unix)]
         {
             let away = home.path().join("disk");
             std::os::unix::fs::symlink(&away, library.join("-w-away")).unwrap();
             assert!(look().is_err(), "it may be on the disk that is away");
-            std::fs::write(own.join(format!("{SESSION}.jsonl")), "{}\n").unwrap();
-            assert!(look().unwrap(), "found, the rest does not matter");
+            std::fs::write(record(&own), "{}\n").unwrap();
+            assert_eq!(look().unwrap(), Some(3), "found, the rest does not matter");
         }
     }
 }

@@ -57,8 +57,8 @@ fn stored(email: &str) -> PlaceSignIn {
 fn signed_in(cli: Option<&str>, desktop: Option<&str>) -> SignIns {
     SignIns {
         cli: cli.map(stored).unwrap_or_default(),
-        second: None,
         desktop: desktop.map(str::to_owned),
+        ..SignIns::default()
     }
 }
 

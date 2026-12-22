@@ -70,7 +70,9 @@ pub(super) struct Answering {
 
 #[derive(Debug, Clone)]
 pub(super) struct Controls {
+    /// The CLI's own default until it is known.
     pub(super) mode: PermissionModeId,
+    pub(super) is_mode_known: bool,
     /// The mode before plan mode, for what an approved plan goes on in.
     pub(super) mode_before_plan: Option<PermissionModeId>,
     /// What the footer last showed; none while it is hidden.
@@ -94,9 +96,10 @@ pub(super) struct Controls {
 }
 
 impl Controls {
-    pub(super) fn new(mode: PermissionModeId, offered: Vec<ModelChoice>) -> Self {
+    pub(super) fn new(mode: Option<PermissionModeId>, offered: Vec<ModelChoice>) -> Self {
         Self {
-            mode,
+            mode: mode.unwrap_or(PermissionModeId::Default),
+            is_mode_known: mode.is_some(),
             mode_before_plan: None,
             observed_mode: None,
             model: None,
@@ -114,6 +117,7 @@ impl Controls {
 
     /// The tab's mode; going into plan mode remembers the mode it came from.
     pub(super) fn set_mode(&mut self, mode: PermissionModeId) {
+        self.is_mode_known = true;
         if self.mode == mode {
             return;
         }
@@ -236,7 +240,7 @@ impl Controls {
         let is_switching =
             switching.mode.is_some() || switching.model.is_some() || switching.effort.is_some();
         ChatControls {
-            mode: Some(self.mode),
+            mode: self.is_mode_known.then_some(self.mode),
             modes: MODES.to_vec(),
             model: self.model.clone(),
             models: self.models(),
@@ -264,7 +268,7 @@ mod tests {
     }
 
     fn offering(offered: Vec<ModelChoice>) -> Controls {
-        Controls::new(PermissionModeId::Default, offered)
+        Controls::new(Some(PermissionModeId::Default), offered)
     }
 
     #[test]
@@ -337,14 +341,14 @@ mod tests {
 
     #[test]
     fn remembers_the_mode_before_plan_mode() {
-        let mut controls = Controls::new(PermissionModeId::Default, Vec::new());
+        let mut controls = Controls::new(Some(PermissionModeId::Default), Vec::new());
         controls.set_mode(PermissionModeId::Auto);
         controls.set_mode(PermissionModeId::Plan);
         assert_eq!(controls.mode_before_plan, Some(PermissionModeId::Auto));
         controls.set_mode(PermissionModeId::Plan);
         controls.set_mode(PermissionModeId::AcceptEdits);
         assert_eq!(controls.mode_before_plan, Some(PermissionModeId::Auto));
-        let started = Controls::new(PermissionModeId::Plan, Vec::new());
+        let started = Controls::new(Some(PermissionModeId::Plan), Vec::new());
         assert_eq!(started.mode_before_plan, None);
     }
 }

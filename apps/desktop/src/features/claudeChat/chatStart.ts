@@ -3,7 +3,12 @@
 // daemon's runner runs in another host is joined there (`viewer/daemonJoin.ts`): one conversation
 // never gets a second `claude`. What the daemon will not start leaves the tab saying why, to be
 // tried again.
-import { chatHostOf, isRoleRunning, releaseChatHost } from '@/features/terminal/chatHosts';
+import {
+  chatHostOf,
+  isHostOver,
+  isRoleRunning,
+  releaseChatHost,
+} from '@/features/terminal/chatHosts';
 import { hostErrorOf, prepareChatHost } from '@/features/terminal/hostStart';
 import { chatLeftBy, releaseLeftHosts } from '@/features/terminal/leftHosts';
 import {
@@ -96,7 +101,7 @@ async function onDaemon(
 /**
  * A tab that takes up a conversation the daemon's runner runs now watches it there instead of
  * starting it: true once it does (or another tab here shows it). A host the tab made for it
- * and never started anything in ends.
+ * and never started anything in ends, as does the one it ran in before.
  */
 async function joinIfRunning(
   tabId: string,
@@ -105,7 +110,7 @@ async function joinIfRunning(
 ): Promise<boolean> {
   if (!launch.resume || launch.fork) return false;
   const held = chatHostOf(tabId);
-  if (held && !isFresh(held)) return false;
+  if (held && !isFresh(held) && !isHostOver(held)) return false;
   const running = await runningHostOf(target.client, launch.resume, target.instance);
   if (!running || running.id === held?.id || !useTerminalStore.getState().tabs[tabId]) {
     return false;

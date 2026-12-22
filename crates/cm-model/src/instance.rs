@@ -10,7 +10,7 @@ use crate::claude_engine::ClaudeEngineSetting;
 use crate::claude_version::ClaudeVersion;
 use crate::environment::Environment;
 use crate::hardware::HardwareProfile;
-use crate::id::{InstanceId, ProxyId};
+use crate::id::{DiskLocationId, InstanceId, ProxyId};
 use crate::name::InstanceName;
 use crate::validation::{ParseEnumError, ResourceField, ValidationError};
 
@@ -73,6 +73,11 @@ pub struct Instance {
     /// file, so clients know when to fetch it again. `None` shows its initial on its color.
     #[serde(default)]
     pub avatar: Option<String>,
+    /// Which folder holds the account's Linux disk (docs/data-model.md); `None` is Claude
+    /// Manager's data folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub disk_location: Option<DiskLocationId>,
     pub sort_order: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -314,5 +319,35 @@ mod tests {
             ..Resources::DEFAULT
         };
         assert!(bigger_disk.validate_change(&Resources::DEFAULT).is_ok());
+    }
+
+    #[test]
+    fn only_an_account_with_its_disk_elsewhere_says_where() {
+        let account = serde_json::json!({
+            "id": "0190b8a0-0000-7000-8000-000000000001",
+            "slot": 1,
+            "name": "Work",
+            "color": "blue",
+            "proxyId": null,
+            "environment": { "timezone": "Etc/UTC", "locale": "en_US.UTF-8" },
+            "resources": Resources::DEFAULT,
+            "shareSessions": false,
+            "sortOrder": 0,
+            "createdAt": Timestamp::UNIX_EPOCH,
+            "updatedAt": Timestamp::UNIX_EPOCH,
+        });
+        let mut account: Instance = serde_json::from_value(account).unwrap();
+        assert_eq!(account.disk_location, None);
+        let wire = serde_json::to_value(&account).unwrap();
+        assert!(
+            wire.get("diskLocation").is_none(),
+            "as before there was a choice"
+        );
+
+        let place = DiskLocationId::generate();
+        account.disk_location = Some(place);
+        let wire = serde_json::to_value(&account).unwrap();
+        assert_eq!(wire["diskLocation"], place.to_string());
+        assert_eq!(serde_json::from_value::<Instance>(wire).unwrap(), account);
     }
 }

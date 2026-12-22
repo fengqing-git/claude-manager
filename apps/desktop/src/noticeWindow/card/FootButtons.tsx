@@ -13,7 +13,7 @@ import { PushButton } from './PushButton';
 export function hasButtons(card: Card, { presses }: Presses): boolean {
   if (isOver(card)) return hasWords(card.entry);
   const { phase, page } = card.entry;
-  if (phase.kind === 'sent') return false;
+  if (phase.kind === 'sent' || phase.kind === 'starting') return false;
   if (phase.kind === 'counting') return true;
   if (phase.kind === 'sending' && phase.reply.kind === 'answers') return false;
   return presses.length > 0 || questionsOf(card.notice)[page]?.isMulti === true;

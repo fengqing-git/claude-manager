@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import type { NewHostAgent } from '@/ipc/types';
@@ -113,6 +113,25 @@ describe('the model of a card an agent CLI does', () => {
     await user.click(await box.findByRole('button', { name: /模型.*mistral-large-4-0/ }));
     await user.click(await box.findByRole('option', { name: /^預設/ }));
     await user.click(await box.findByRole('button', { name: /模型.*預設/ }));
+    unmount();
+  });
+
+  it('goes back to its row, also when the one in use is picked again', async () => {
+    const { user, connection, box, has, unmount } = await openCard('opencode');
+    const call = vi.mocked(connection.client.call);
+    await user.click(await box.findByRole('button', { name: /模型.*預設/ }));
+    await user.click(await box.findByRole('option', { name: 'anthropic/claude-opus-5-6' }));
+    await has({ model: 'anthropic/claude-opus-5-6' });
+    const row = () => box.getByRole('button', { name: /模型.*anthropic\/claude-opus-5-6/ });
+    await waitFor(() => expect(row()).toHaveFocus());
+    call.mockClear();
+    await user.keyboard('{Enter}');
+    await user.click(await box.findByRole('option', { name: /claude-opus-5-6/, selected: true }));
+    await waitFor(() => expect(row()).toHaveFocus());
+    await user.keyboard('{Enter}');
+    await user.type(await box.findByRole('searchbox'), 'opus{Enter}');
+    await waitFor(() => expect(row()).toHaveFocus());
+    expect(call.mock.calls.some(([method]) => method === 'crew.updateMember')).toBe(false);
     unmount();
   });
 

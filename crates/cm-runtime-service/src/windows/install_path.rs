@@ -32,6 +32,7 @@ use windows_sys::Win32::System::SystemServices::FILE_PERSISTENT_ACLS;
 use super::files::{AclProblem, AclRefusal};
 #[cfg(windows)]
 use super::{files, ownership, permissions::Descriptor};
+use crate::drive_path::{self, PathProblem};
 use crate::install_refusal::{Reason, Refusal};
 
 #[cfg(windows)]
@@ -369,69 +370,30 @@ fn directory_error(depth: usize, operation: &str, error: io::Error) -> io::Error
 }
 
 fn normalize(root: &Path) -> io::Result<String> {
-    let value = root
-        .to_str()
-        .ok_or_else(|| {
-            refusal(
-                Reason::AmbiguousName,
-                "the installation path is not valid Unicode",
-            )
-        })?
-        .replace('/', "\\");
-    let bytes = value.as_bytes();
-    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
-        return Err(refusal(
+    let value = root.to_str().ok_or_else(|| {
+        refusal(
+            Reason::AmbiguousName,
+            "the installation path is not valid Unicode",
+        )
+    })?;
+    drive_path::normalize(value, 100).map_err(|problem| match problem {
+        PathProblem::NotLocal => refusal(
             Reason::NotLocalPath,
             "choose a folder beneath a local drive root",
-        ));
-    }
-    let value = value.strip_suffix('\\').unwrap_or(&value);
-    if value.encode_utf16().count() > 100 {
-        return Err(refusal(
+        ),
+        PathProblem::TooLong => refusal(
             Reason::PathTooLong,
             "the installation folder must not exceed 100 UTF-16 code units",
-        ));
-    }
-    for component in value[3..].split('\\') {
-        if component.is_empty()
-            || component == "."
-            || component == ".."
-            || component.ends_with(['.', ' '])
-            || component
-                .chars()
-                .any(|ch| ch.is_control() || "<>:\"|?*".contains(ch))
-            || reserved(component)
-        {
-            return Err(refusal(
-                Reason::AmbiguousName,
-                "the installation path contains an unsafe or ambiguous folder name",
-            ));
-        }
-    }
-    Ok(value.to_owned())
+        ),
+        PathProblem::Ambiguous => refusal(
+            Reason::AmbiguousName,
+            "the installation path contains an unsafe or ambiguous folder name",
+        ),
+    })
 }
 
 fn refusal(reason: Reason, message: &'static str) -> io::Error {
     Refusal::error(reason, 0, invalid(message))
-}
-
-fn reserved(component: &str) -> bool {
-    let base = component
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_uppercase();
-    matches!(
-        base.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || ["COM", "LPT"].iter().any(|prefix| {
-        base.strip_prefix(prefix).is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    })
 }
 
 fn invalid(message: &'static str) -> io::Error {

@@ -147,6 +147,8 @@ fn runtime(root: &Path, id: Uuid, proxy: ProxyConfig) -> Result<InstanceRuntime>
             session_sharing: SessionSharing::Off,
             idle_minutes: 0,
             protected_paths: Vec::new(),
+            disk_roots: Vec::new(),
+            disk_location: None,
         },
         Deps {
             hypervisor: Arc::new(QemuHypervisor::with_helper(&helper_path()).unwrap()),

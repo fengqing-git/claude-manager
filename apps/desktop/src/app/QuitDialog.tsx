@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { isActive } from '@/features/accounts/accountStatus';
+import { useOpenMoves } from '@/features/accounts/disk/useOpenMoves';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { saveHeldChats } from '@/features/terminal/chatHosting';
 import { chatHostOf } from '@/features/terminal/chatHosts';
@@ -42,6 +43,7 @@ export function QuitDialog() {
   const [isStopping, setStopping] = useState(false);
 
   const running = instances?.filter((view) => isActive(view.status.state)).length ?? 0;
+  const moves = useOpenMoves();
   const behavior = preferences?.quitBehavior ?? 'ask';
   // The background service holds chat tabs on; the window's other tabs end with it.
   const heldCount = tabIds.filter((id) => chatHostOf(id) !== null).length;
@@ -150,6 +152,7 @@ export function QuitDialog() {
       ) : (
         <>
           <p>{t(message)}</p>
+          {moves > 0 && <p>{t('disks.move.whenQuitting')}</p>}
           <Checkbox isSelected={dontAsk} onChange={setDontAsk}>
             {t('quit.dontAskAgain')}
           </Checkbox>

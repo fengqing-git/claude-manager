@@ -6,17 +6,21 @@
 use std::io::Write;
 use std::time::Duration;
 
-use cm_daemon::testing::{Records, ScriptedConversation, answer_in_linux, records_in_linux};
+use cm_daemon::testing::{
+    Records, ScriptedConversation, answer_in_linux, break_linux, records_in_linux,
+};
 use cm_model::InstanceId;
 use cm_proto::{
-    CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, StopInstance, TeamHandoverCause, method,
+    CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, InstanceState, InstanceTarget,
+    StopInstance, TeamHandoverCause, method,
 };
 use serde_json::{Value, json};
 
+use crate::common::WAIT;
 use crate::record::{changed_for, moved_on, path};
 use crate::support::{
-    Crew, GOAL, LIMIT, OTHER, Setup, attached, entered, event, failed_end, filled, hello, picture,
-    settle, took, turn_end, until_closed, user,
+    Crew, GOAL, LIMIT, OTHER, Setup, WORK_CARD, attached, entered, event, failed_end, filled,
+    hello, picture, settle, took, turn_end, until_closed, user,
 };
 
 const NEXT: &str = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d";
@@ -34,6 +38,50 @@ fn alone() -> Setup {
 /// From now on `account`'s Linux says that its Claude Code finds its conversations there.
 fn finds(crew: &Crew, account: InstanceId, records: Records) {
     records_in_linux(crew.daemon.paths.data_dir(), account, records).unwrap();
+}
+
+/// `account`'s Linux says that it has `bytes` of `session`.
+fn has_there(crew: &Crew, account: InstanceId, session: &str, bytes: u64) {
+    let said = format!("{{\"bytes\": {bytes}}}\n");
+    let data = crew.daemon.paths.data_dir();
+    answer_in_linux(data, account, &[session, "size"], &said).unwrap();
+}
+
+async fn stop(crew: &Crew, account: InstanceId) {
+    let target = StopInstance {
+        instance: account.to_string(),
+        force: false,
+    };
+    crew.cli.call::<method::InstanceStop>(target).await.unwrap();
+}
+
+/// As [`stop`], while the goal is looked at over and over: it may stop in the middle of a look.
+async fn stop_amid_looks(crew: &Crew, account: InstanceId) {
+    let stopping = stop(crew, account);
+    tokio::pin!(stopping);
+    while tokio::time::timeout(Duration::from_millis(1), &mut stopping)
+        .await
+        .is_err()
+    {
+        crew.leads.recheck();
+    }
+}
+
+async fn state_of(crew: &Crew, account: InstanceId) -> InstanceState {
+    let target = InstanceTarget {
+        instance: account.to_string(),
+    };
+    let found = crew.cli.call::<method::InstanceGet>(target).await.unwrap();
+    found.status.state
+}
+
+async fn until_up(crew: &Crew, account: InstanceId) {
+    let up = async {
+        while state_of(crew, account).await != InstanceState::Running {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(WAIT, up).await.expect("it is started");
 }
 
 /// Work's Linux runs on this computer's conversations, one of the person's own among them.
@@ -379,10 +427,10 @@ async fn one_not_found_before_all_are_in_place_is_no_reason_for_a_new_conversati
     let work = now(&crew).await;
     finds_none(&work, &old).await;
     waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
-    // Its own are still on their way to this computer.
+    // The move to this computer ended without all of its own: nothing brings it by itself.
     finds(&crew, crew.work, Records::Joining);
     starts_nothing(&crew).await;
-    waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    waits(&crew, CrewGoalWaitWhy::RecordNotFound).await;
 
     crew.record(&old);
     finds(&crew, crew.work, Records::Joined);
@@ -402,33 +450,67 @@ async fn an_account_stopped_meanwhile_is_not_started_again_for_it() {
     finds(&crew, crew.work, Records::Apart);
     crew.leads.open(GOAL).await.unwrap();
     waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
-    crew.cli
-        .call::<method::InstanceStop>(StopInstance {
-            instance: crew.work.to_string(),
-            force: false,
-        })
-        .await
-        .unwrap();
+    stop_amid_looks(&crew, crew.work).await;
     starts_nothing(&crew).await;
-    waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    waits(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
     // Unless the person opens the goal.
     crew.leads.open(GOAL).await.unwrap();
     assert_eq!(now(&crew).await.started_with()["session"], old);
     crew.stop().await;
 }
 
+/// As for any run of a goal: nobody stopped it.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_next_lead_waits_for_its_conversations_too() {
-    let crew = Crew::start(Setup::default()).await;
+async fn an_account_that_broke_meanwhile_is_started_again() {
+    let crew = joined(Setup::default()).await;
+    let old = ran(&crew).await;
+    crew.record(&old);
+    finds(&crew, crew.work, Records::Apart);
+    crew.leads.open(GOAL).await.unwrap();
+    waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    break_linux(crew.daemon.paths.data_dir(), crew.work).unwrap();
+    let again = now(&crew).await;
+    assert_eq!(again.started_with()["session"], old);
+    assert_eq!(again.started_with()["isResumed"], true);
+    crew.stop().await;
+}
+
+/// The move ended without it: it stays in its Linux, where its Claude Code looks for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_the_move_left_behind_is_not_waited_for() {
+    let crew = joined(Setup::default()).await;
+    let old = ran(&crew).await;
+    finds(&crew, crew.work, Records::Joining);
+    crew.leads.open(GOAL).await.unwrap();
+    let work = now(&crew).await;
+    finds_none(&work, &old).await;
+    waits(&crew, CrewGoalWaitWhy::RecordNotFound).await;
+    starts_nothing(&crew).await;
+    // Opened, it is tried again.
+    crew.leads.open(GOAL).await.unwrap();
+    assert_eq!(now(&crew).await.started_with()["session"], old);
+    assert!(crew.goal(GOAL).lead_changes.is_empty());
+    crew.stop().await;
+}
+
+/// Work reached its limit during a turn of the goal, whose record is on this computer; Personal,
+/// which is next, does not find its conversations there yet. The goal's session.
+async fn left_to_personal(crew: &Crew) -> String {
     crew.boot(crew.personal).await;
-    finds(&crew, crew.personal, Records::Apart);
+    finds(crew, crew.personal, Records::Apart);
     let (goal, work) = crew.mid_turn(GOAL).await;
     let old = goal.session.unwrap();
     crew.record(&old);
     work.line(failed_end("t1", LIMIT));
-    let waiting = waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    let waiting = waits(crew, CrewGoalWaitWhy::RecordsNotMounted).await;
     assert_eq!(waiting.worker.unwrap().name, "Personal");
+    old
+}
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_lead_waits_for_its_conversations_too() {
+    let crew = Crew::start(Setup::default()).await;
+    let old = left_to_personal(&crew).await;
     finds(&crew, crew.personal, Records::Joined);
     crew.leads.recheck();
     let moved = crew.until_on(GOAL, crew.personal).await;
@@ -441,37 +523,132 @@ async fn the_next_lead_waits_for_its_conversations_too() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_next_lead_waits_for_what_the_last_one_still_moves() {
-    let crew = joined(Setup::default()).await;
+async fn the_next_lead_stopped_meanwhile_is_not_started_again_for_it_either() {
+    let crew = Crew::start(Setup::default()).await;
+    let old = left_to_personal(&crew).await;
+    stop_amid_looks(&crew, crew.personal).await;
+    let waiting = waits(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+    assert_eq!(waiting.worker.unwrap().name, "Personal");
+    starts_nothing(&crew).await;
+    waits(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+    assert_eq!(state_of(&crew, crew.personal).await, InstanceState::Stopped);
+    // Unless the person opens the goal.
+    crew.leads.open(GOAL).await.unwrap();
+    goes_on_with_personal(&crew, &old).await;
+    crew.stop().await;
+}
+
+/// Work reached its limit during a turn of the goal, whose record is on this computer, and finds
+/// its conversations as `records` says; Personal, whose are all in place, is next. The goal's
+/// session.
+async fn left_by_work(crew: &Crew, records: Records) -> String {
     crew.boot(crew.personal).await;
-    finds(&crew, crew.personal, Records::Joined);
+    finds(crew, crew.personal, Records::Joined);
     let (goal, work) = crew.mid_turn(GOAL).await;
     let old = goal.session.unwrap();
     crew.record(&old);
-    finds(&crew, crew.work, Records::Moving);
+    finds(crew, crew.work, records);
     work.line(failed_end("t1", LIMIT));
-    let waiting = waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    old
+}
+
+/// The goal waits for what Work still has.
+async fn waits_for_work(crew: &Crew, why: CrewGoalWaitWhy) {
+    let waiting = waits(crew, why).await;
     assert_eq!(waiting.worker.unwrap().name, "Work", "whose it waits for");
-    starts_nothing(&crew).await;
+    starts_nothing(crew).await;
+    waits(crew, why).await;
+}
+
+/// Personal goes on with `session`.
+async fn goes_on_with_personal(crew: &Crew, session: &str) {
+    let moved = crew.until_on(GOAL, crew.personal).await;
+    assert_eq!(moved.session.as_deref(), Some(session));
+    let personal = now(crew).await;
+    assert_eq!(personal.started_with()["isResumed"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_lead_waits_for_what_the_last_one_still_moves() {
+    let crew = joined(Setup::default()).await;
+    let old = left_by_work(&crew, Records::Moving).await;
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
 
     // Stopped in the middle of it, half of the record is all there is.
-    crew.cli
-        .call::<method::InstanceStop>(StopInstance {
-            instance: crew.work.to_string(),
-            force: false,
-        })
-        .await
-        .unwrap();
-    starts_nothing(&crew).await;
-    waits(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    stop(&crew, crew.work).await;
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+    assert_eq!(state_of(&crew, crew.work).await, InstanceState::Stopped);
 
     finds(&crew, crew.work, Records::Joined);
     crew.boot(crew.work).await;
     crew.leads.recheck();
-    let moved = crew.until_on(GOAL, crew.personal).await;
-    assert_eq!(moved.session.as_deref(), Some(old.as_str()));
-    let personal = now(&crew).await;
-    assert_eq!(personal.started_with()["isResumed"], true);
+    goes_on_with_personal(&crew, &old).await;
+    crew.stop().await;
+}
+
+/// Whether it stopped or broke; only the person has it started for this.
+#[tokio::test(flavor = "multi_thread")]
+async fn opened_again_the_goal_has_the_last_account_started_for_the_rest() {
+    for breaks in [false, true] {
+        let crew = joined(Setup::default()).await;
+        let old = left_by_work(&crew, Records::Moving).await;
+        waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+        if breaks {
+            break_linux(crew.daemon.paths.data_dir(), crew.work).unwrap();
+        } else {
+            stop(&crew, crew.work).await;
+        }
+        waits_for_work(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+
+        crew.leads.open(GOAL).await.unwrap();
+        waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+        until_up(&crew, crew.work).await;
+        finds(&crew, crew.work, Records::Joined);
+        crew.leads.recheck();
+        goes_on_with_personal(&crew, &old).await;
+        crew.stop().await;
+    }
+}
+
+/// It was to go on with the goal itself as it was seen to move it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_lead_waits_for_what_the_last_one_moved_for_its_own_turn() {
+    let crew = joined(Setup::default()).await;
+    crew.boot(crew.personal).await;
+    finds(&crew, crew.personal, Records::Joined);
+    let old = ran(&crew).await;
+    crew.record(&old);
+    finds(&crew, crew.work, Records::Moving);
+    crew.leads.open(GOAL).await.unwrap();
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    stop(&crew, crew.work).await;
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+
+    // Personal is to go on now.
+    crew.core.edit_card(WORK_CARD, |card| card.is_held = true);
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+    crew.leads.open(GOAL).await.unwrap();
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    until_up(&crew, crew.work).await;
+    finds(&crew, crew.work, Records::Joined);
+    crew.leads.recheck();
+    goes_on_with_personal(&crew, &old).await;
+    crew.stop().await;
+}
+
+/// What was said last is only on its Linux's disk then, which says how much it has.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_lead_waits_for_a_longer_record_where_they_are_not_mounted() {
+    let crew = joined(Setup::default()).await;
+    let old = left_by_work(&crew, Records::Apart).await;
+    // It does not say.
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    has_there(&crew, crew.work, &old, 1_000_000);
+    waits_for_work(&crew, CrewGoalWaitWhy::RecordsNotMounted).await;
+    // An old copy keeps nobody waiting.
+    has_there(&crew, crew.work, &old, 1);
+    crew.leads.recheck();
+    goes_on_with_personal(&crew, &old).await;
     crew.stop().await;
 }
 

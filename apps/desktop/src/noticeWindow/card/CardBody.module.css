@@ -27,7 +27,6 @@
   font-weight: var(--weight-semibold);
   line-height: 20px;
   overflow-wrap: anywhere;
-  text-wrap: pretty;
   white-space: pre-line;
 }
 
@@ -41,8 +40,13 @@
   font-size: var(--text-body);
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
-  text-wrap: pretty;
   white-space: pre-line;
+}
+
+/* Over many lines WebKit would leave up to a fifth of each empty for it. */
+.title[data-short],
+.text[data-short] {
+  text-wrap: pretty;
 }
 
 .text[data-strong] {

@@ -140,6 +140,24 @@ describe('Composer, files', () => {
     expect(fireEvent.paste(field(), { clipboardData: { files: [] } })).toBe(true);
   });
 
+  it('leaves the words of a copied table to the field, without the picture of them', async () => {
+    await mount();
+    const picture = new File(['x'], 'image.png', { type: 'image/png' });
+    const copied = (words: string) => ({
+      clipboardData: {
+        files: [picture],
+        getData: (type: string) => (type === 'text/plain' ? words : ''),
+      },
+    });
+    // True: the field's own insertion of the words goes ahead.
+    expect(fireEvent.paste(field(), copied('Q3\t1,200'))).toBe(true);
+    await act(async () => {});
+    expect(screen.queryByRole('img', { name: '相片預覽' })).toBeNull();
+    // A picture copied in a browser comes with no words, and is attached.
+    expect(fireEvent.paste(field(), copied(''))).toBe(false);
+    expect(await screen.findByRole('img', { name: '相片預覽' })).toBeInTheDocument();
+  });
+
   it('reads a pasted file at once, and says when it cannot, as with a folder', async () => {
     await mount();
     const readable = pdf();
@@ -279,6 +297,83 @@ describe('Composer, files', () => {
       expect(sends()).toMatchObject([{ text: withAttachments('look', [written(1, 'log.txt')]) }]),
     );
     expect(field()).toHaveValue('');
+  });
+
+  /** A message with a file that goes up only once the test says how that went. */
+  async function sendSlowFile() {
+    let finish = () => {};
+    let fail = () => {};
+    chat.fake.answer(
+      'chat.addFile',
+      () =>
+        new Promise((resolve, reject) => {
+          finish = () => resolve({ id: 'file-1', path: written(1, 'report.pdf') });
+          fail = () => reject(new Error('no room'));
+        }),
+    );
+    await mount();
+    paste(pdf());
+    await waitFor(() => expect(chips()).toEqual(['report.pdf']));
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() => expect(chat.fake.sent('chat.addFile')).toHaveLength(1));
+    return { finish: () => act(async () => finish()), fail: () => act(async () => fail()) };
+  }
+
+  it('sends what was typed next once the message before has gone up, and once only', async () => {
+    const slow = await sendSlowFile();
+    // With nothing in the box yet, Enter asks for nothing.
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    fireEvent.change(field(), { target: { value: 'and then this' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(sends()).toEqual([]);
+
+    await slow.finish();
+    await waitFor(() => expect(sends()).toHaveLength(2));
+    await act(async () => {});
+    expect(sends()).toMatchObject([
+      { text: withAttachments('', [written(1, 'report.pdf')]) },
+      { text: 'and then this' },
+    ]);
+    expect(field()).toHaveValue('');
+  });
+
+  it('does not send words typed after an Enter that had nothing to send', async () => {
+    const slow = await sendSlowFile();
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    fireEvent.change(field(), { target: { value: 'half a thou' } });
+    await slow.finish();
+    await waitFor(() => expect(sends()).toHaveLength(1));
+    await act(async () => {});
+    expect(sends()).toHaveLength(1);
+    expect(field()).toHaveValue('half a thou');
+  });
+
+  it.each(['', 'never mind, and al'])(
+    'sends nothing more when the box was changed to “%s” after that Enter',
+    async (since) => {
+      const slow = await sendSlowFile();
+      fireEvent.change(field(), { target: { value: 'never mind' } });
+      fireEvent.keyDown(field(), { key: 'Enter', metaKey: true });
+      fireEvent.change(field(), { target: { value: since } });
+      await slow.finish();
+      await waitFor(() => expect(sends()).toHaveLength(1));
+      await act(async () => {});
+      expect(sends()).toHaveLength(1);
+      expect(chat.sent('stop')).toEqual([]);
+      expect(field()).toHaveValue(since);
+    },
+  );
+
+  it('keeps both in the box when the message before could not go', async () => {
+    const slow = await sendSlowFile();
+    fireEvent.change(field(), { target: { value: 'and then this' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await slow.fail();
+    await waitFor(() => expect(chips()).toEqual(['report.pdf']));
+    await act(async () => {});
+    expect(field()).toHaveValue('and then this');
+    expect(sends()).toEqual([]);
   });
 
   it('does not send when a dropped file Enter waited for cannot be read', async () => {

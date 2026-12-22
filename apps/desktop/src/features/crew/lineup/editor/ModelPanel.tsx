@@ -22,7 +22,7 @@ export function ModelPanel({
   const { t } = useTranslation();
   const { choices, agent, options, refresh, isRefreshing } = useCardChoices(member);
   const pick = (model: string | undefined) => {
-    edits.patch(member.id, patchForModel(choices, member, model));
+    if (model !== member.model) edits.patch(member.id, patchForModel(choices, member, model));
     onBack();
   };
   if (agent?.cli) {

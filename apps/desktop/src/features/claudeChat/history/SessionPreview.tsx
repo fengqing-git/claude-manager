@@ -28,11 +28,19 @@ export function focusPreviewBar(tabId: string): void {
   document.getElementById(barId(tabId))?.focus({ preventScroll: true });
 }
 
-/** Where a conversation will appear while it is read: bubbles and lines waiting to be filled. */
-export function HistoryLoading() {
+/**
+ * Where a conversation will appear while it is read: bubbles and lines waiting to be filled,
+ * under `note` where there is something to say of it.
+ */
+export function HistoryLoading({ note }: { note?: string }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.loading} role="status" aria-label={t('chat.history.loading')}>
+    <div
+      className={styles.loading}
+      role="status"
+      aria-label={note ? undefined : t('chat.history.loading')}
+    >
+      {note && <p className={styles.loadingNote}>{note}</p>}
       <div className={styles.loadingColumn} aria-hidden="true">
         <span className={styles.bubble} />
         <span className={styles.line} style={{ width: '92%' }} />

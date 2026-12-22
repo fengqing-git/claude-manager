@@ -5,7 +5,6 @@
 //! says what it left out.
 
 use std::collections::BTreeMap;
-use std::fs::File;
 
 use cm_chat_proto::limits::encoded_len;
 use cm_chat_proto::{ChatItem, ItemBody, notice};
@@ -17,6 +16,7 @@ use super::cursor::Address;
 use super::error::HistoryError;
 use super::index::Index;
 use super::item::{Built, Reader, drafts_of};
+use super::lines::Bytes;
 use super::storage::Storage;
 
 /// Bytes of records one page may read: as much as the whole of a transcript a read takes in.
@@ -37,6 +37,8 @@ pub(crate) struct Collected {
     pub(crate) items: Vec<ChatItem>,
     /// More came before: the oldest item's place.
     pub(crate) earlier: Option<Address>,
+    /// It took all the index has, and older bytes can be read.
+    pub(crate) is_short: bool,
 }
 
 /// The time of items whose records, and those before them, say none: when the file was made,
@@ -48,12 +50,14 @@ pub(crate) fn fallback_at(index: &Index) -> Timestamp {
         .unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
+/// `has_older`: the index begins where it does only until older bytes are read.
 pub(crate) fn collect(
     index: &Index,
-    file: &mut File,
-    storage: &Storage,
+    file: &mut dyn Bytes,
+    storage: Option<&Storage>,
     before: Option<Address>,
     limits: Limits,
+    has_older: bool,
 ) -> Result<Collected, HistoryError> {
     let mut reader = Reader {
         index,
@@ -92,7 +96,10 @@ pub(crate) fn collect(
                 is_full = true;
                 break 'records;
             }
-            if item.is_agent && agent_runs > 0 {
+            if let Some(storage) = storage
+                && item.is_agent
+                && agent_runs > 0
+            {
                 agent_runs -= 1;
                 add_agent_run(&mut reader, storage, &mut item)?;
             }
@@ -106,22 +113,35 @@ pub(crate) fn collect(
         }
     }
     taken.reverse();
+    let is_start = next == 0 && !is_full;
+    let is_short = is_start && has_older;
+    if is_short {
+        // The run of calls it begins with may have begun before: it comes whole a page later.
+        let run = taken
+            .iter()
+            .take_while(|item| item.run_call.is_some())
+            .count();
+        taken.drain(..run);
+    }
     let oldest = taken.first().map(|item| Address {
         offset: item.offset,
         position: item.position,
     });
     group_runs(&mut reader, &mut taken, oldest)?;
     let mut items: Vec<ChatItem> = taken.into_iter().map(|built| built.item).collect();
-    let is_start = next == 0 && !is_full;
-    let mut earlier = if is_start { None } else { oldest };
-    if is_start && index.skipped.is_partial() {
+    let mut earlier = if is_start && !has_older { None } else { oldest };
+    if is_start && !has_older && index.skipped.is_partial() {
         if items.len() < limits.items {
             items.insert(0, partial_notice(index, items.first()));
         } else {
             earlier = Some(Address::START);
         }
     }
-    Ok(Collected { items, earlier })
+    Ok(Collected {
+        items,
+        earlier,
+        is_short,
+    })
 }
 
 fn add_agent_run(

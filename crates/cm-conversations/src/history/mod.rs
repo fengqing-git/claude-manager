@@ -7,8 +7,10 @@
 //! module that does it says why.
 //!
 //! Lines are streamed and bounded, and a [`History`] keeps an index of where each shown record
-//! is, so older pages are read without reading the whole file again. It also finds again the
-//! whole text of a reply or thinking that a live conversation let go of ([`History::let_go_text`]).
+//! is, so older pages are read without reading the whole file again. A transcript that is only
+//! in an account's Linux is read the same way from there, piece by piece (`far.rs`). It also
+//! finds again the whole text of a reply or thinking that a live conversation let go of
+//! ([`History::let_go_text`]).
 //! Blocking throughout: async callers use `spawn_blocking`.
 
 mod agent;
@@ -16,6 +18,7 @@ mod branch;
 mod conversation;
 mod cursor;
 mod error;
+mod far;
 mod image;
 mod index;
 mod item;
@@ -30,12 +33,15 @@ mod tool;
 
 pub use conversation::{History, Read, read};
 pub use error::HistoryError;
+pub use far::{Ask, FarError};
 pub use index::Skipped;
 pub use list::{LinuxOnly, ListPage, ListSource, list};
 pub use storage::Storage;
 
 /// A transcript longer than this is read from its newest part, as `history.py` does.
 const MAX_WINDOW: u64 = 64 * 1024 * 1024;
+/// How far back one on this computer is read once its older pages are asked for.
+const MAX_REACH: u64 = 256 * 1024 * 1024;
 /// A line this long or longer is no record the reader takes.
 const MAX_RECORD: usize = 16 * 1024 * 1024;
 /// Records an index keeps, and items a record shows.

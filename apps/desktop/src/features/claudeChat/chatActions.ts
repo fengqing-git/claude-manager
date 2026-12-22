@@ -1,6 +1,7 @@
 // What the view itself asks of a tab's conversation, which the daemon runs: answers to its cards,
 // the pane on screen, a stop, a refresh.
 
+import { isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import { folderOf } from './chatTabs';
 import type { PermissionOption } from './permission/suggestions';
@@ -10,7 +11,7 @@ import { openTerminalElsewhere } from './terminalOpeners';
 import * as daemon from './viewer/daemonChat';
 
 export function stopTurn(tabId: string): void {
-  daemon.stop(tabId);
+  daemon.stopTurn(tabId);
 }
 
 /** Answers a permission or a plan. */
@@ -40,7 +41,8 @@ export function answerWithOption(
 
 /**
  * Esc in the chat view, once nothing open took it: the first waiting card is refused if it asks
- * for permission or to start a sub-session; else a running turn stops. True when it did either.
+ * for permission or to start a sub-session; else the turn stops, also one yet to start, as the
+ * stop button does. True when it did either.
  */
 export function escapeChat(tabId: string): boolean {
   const chat = useChatStore.getState().chats[tabId];
@@ -57,7 +59,7 @@ export function escapeChat(tabId: string): boolean {
     skipAsked(tabId, first.id);
     return true;
   }
-  if (chat.isRunning) {
+  if (isBusy(chat)) {
     stopTurn(tabId);
     return true;
   }

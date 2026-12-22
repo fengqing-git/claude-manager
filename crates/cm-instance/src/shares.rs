@@ -22,6 +22,7 @@ use crate::error::{InstanceError, Result};
 use crate::folder_checks;
 use crate::folder_looks::Waiting;
 use crate::folder_rules::FolderRules;
+use crate::hidden_folders;
 use crate::project_path::Rejection;
 use crate::spec::{DataPaths, Project, SessionSharing};
 use crate::store::UserRecord;
@@ -54,6 +55,9 @@ pub(crate) struct ShareInputs {
     pub sharing: SessionSharing,
     pub paths: DataPaths,
     pub rules: FolderRules,
+    /// What the running VM hides inside shared folders; `None` for a VM yet to start, which
+    /// gets the list of `rules`.
+    pub hidden: Option<Vec<PathBuf>>,
     /// The Linux user's home, once known. Accounts made by older versions have it at the Mac
     /// home's path, so that folder and those above it would cover it.
     pub guest_home: Option<String>,
@@ -188,6 +192,13 @@ pub(crate) async fn plan(inputs: &ShareInputs, view_limit: Duration) -> SharePla
                 continue;
             }
         };
+        if let Some(hidden) = &inputs.hidden
+            && hidden_folders::would_show(&canonical, inputs.rules.protected(), hidden)
+        {
+            plan.skipped
+                .push((project.path.clone(), Rejection::NeedsRestart));
+            continue;
+        }
         #[cfg(unix)]
         let guest_target = canonical.clone();
         #[cfg(windows)]
@@ -430,6 +441,7 @@ mod tests {
                 mac_conversations: root.join("mac/.claude/projects"),
             },
             rules: FolderRules::new(&[root.join("app-data")]),
+            hidden: None,
             guest_home: None,
         }
     }
@@ -543,6 +555,39 @@ mod tests {
         ));
         assert_eq!(plan.binds.len(), 1);
         assert_eq!(plan.binds[0].target, project_dir.to_str().unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_running_linux_goes_without_a_folder_around_one_it_does_not_hide() {
+        let (_scratch, root) = scratch();
+        let (disk, work) = (root.join("disk"), root.join("work"));
+        let own = disk.join("Claude Manager Linux");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::create_dir(&work).unwrap();
+        let mut inputs = inputs(
+            &root,
+            vec![project(&disk, false), project(&work, false)],
+            SessionSharing::Off,
+        );
+        let at_start = inputs.rules.protected().to_vec();
+        inputs.rules = inputs.rules.with_protected(&[own]);
+        inputs.hidden = Some(at_start);
+        let running = plan(&inputs).await;
+        let [(path, Rejection::NeedsRestart)] = running.skipped.as_slice() else {
+            panic!("{:?}", running.skipped);
+        };
+        assert_eq!(*path, disk);
+        assert!(running.missing.is_empty(), "nothing to look at again");
+        assert_eq!(running.binds.len(), 1);
+        assert_eq!(running.binds[0].target, work.to_str().unwrap());
+
+        // The next boot takes both, and its Linux keeps them.
+        for hidden in [None, Some(inputs.rules.protected().to_vec())] {
+            inputs.hidden = hidden;
+            let plan = plan(&inputs).await;
+            assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+            assert_eq!(plan.binds.len(), 2);
+        }
     }
 
     #[tokio::test]

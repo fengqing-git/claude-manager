@@ -7,13 +7,17 @@ mod crew;
 mod member;
 #[cfg(test)]
 mod testing;
+mod workers;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat_proto::{ChatListEntry, ChatRef};
 use cm_model::Language;
-use cm_proto::{CrewGoal, CrewInbox, CrewProject, CrewTask, CrewThread, CrewWatchState, Event};
+use cm_proto::{
+    CrewGoal, CrewInbox, CrewProject, CrewTask, CrewThread, CrewWatchState, Event, TeamMemberRef,
+};
 use jiff::Timestamp;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
@@ -275,6 +279,10 @@ impl crew::Source for OfDaemon {
 
     fn beside_inbox(&self, project: &str) -> Vec<CrewTask> {
         self.0.crew.waiting_beside_inbox(project)
+    }
+
+    fn workers_down(&self) -> HashSet<TeamMemberRef> {
+        self.0.crew.workers_down()
     }
 
     async fn thread(&self, thread: &str) -> Option<CrewThread> {

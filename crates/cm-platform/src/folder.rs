@@ -99,11 +99,11 @@ pub fn inspect_folder(path: &Path) -> Result<FolderInfo, FolderError> {
     })
 }
 
-fn classify(path: &Path, error: io::Error) -> FolderError {
+pub(crate) fn classify(path: &Path, error: io::Error) -> FolderError {
     let path = path.to_owned();
     match error.kind() {
         io::ErrorKind::NotFound => FolderError::Missing {
-            is_disk_missing: is_on_missing_disk(Path::new(VOLUMES), &path),
+            is_disk_missing: is_on_missing_volume(&path),
             path,
         },
         io::ErrorKind::NotADirectory => FolderError::NotADirectory { path },
@@ -128,6 +128,11 @@ fn denial(error: &io::Error) -> Denial {
 
 /// Where macOS mounts every disk but the startup disk.
 const VOLUMES: &str = "/Volumes";
+
+/// Whether `path` belongs on a disk besides the startup disk that is not connected.
+pub(crate) fn is_on_missing_volume(path: &Path) -> bool {
+    is_on_missing_disk(Path::new(VOLUMES), path)
+}
 
 /// Whether `path` lies under `volumes` on a disk that is not there: its mount point is gone, or
 /// is a plain folder left on the disk `volumes` is on.
@@ -171,7 +176,7 @@ pub fn repository_root(path: &Path) -> Option<PathBuf> {
 }
 
 /// The path the kernel has for an open file (`F_GETPATH`).
-fn kernel_path(file: &File) -> io::Result<PathBuf> {
+pub(crate) fn kernel_path(file: &File) -> io::Result<PathBuf> {
     let mut buffer = vec![0u8; libc::MAXPATHLEN as usize];
     // SAFETY: F_GETPATH writes a NUL-terminated path of at most MAXPATHLEN bytes into the
     // buffer, which is that long and outlives the call.

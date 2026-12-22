@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DeleteLater } from '@/features/accounts/disk/DeleteLater';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { restartOnboarding } from '@/features/onboarding/onboardingSession';
 import { toApiError } from '@/ipc/errors';
@@ -57,6 +58,7 @@ export function RemoveAllDataDialog(props: ModalProps) {
       <p>
         {t(isWindows() ? 'settings.about.windows.removeAllBody' : 'settings.about.removeAllBody')}
       </p>
+      <DeleteLater />
       <TextField
         label={t('settings.about.removeAllLabel', { phrase })}
         value={typed}

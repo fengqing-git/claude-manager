@@ -52,7 +52,8 @@ async fn a_named_export_and_inspection_report_their_stages_and_bytes() {
     let client = source.client().await;
     let instance = create_instance(&client, "Reported", None).await.instance;
     let folder = source.paths.instance_dir(instance.id);
-    std::fs::write(folder.join("instance.json"), vec![7; 3 << 20]).unwrap();
+    cm_platform::create_private_dir(&folder.join("keys")).unwrap();
+    std::fs::write(folder.join("keys/large"), vec![7; 3 << 20]).unwrap();
     let files = tempfile::tempdir().unwrap();
     let path = std::fs::canonicalize(files.path())
         .unwrap()
@@ -149,7 +150,6 @@ async fn full_account_roundtrip_keeps_persistent_data_and_refuses_a_running_sour
         .await
         .unwrap();
     let folder = source.paths.instance_dir(instance.id);
-    std::fs::write(folder.join("instance.json"), b"preserved machine metadata").unwrap();
     cm_platform::create_private_dir(&folder.join("keys")).unwrap();
     std::fs::write(
         folder.join("keys/id_ed25519"),

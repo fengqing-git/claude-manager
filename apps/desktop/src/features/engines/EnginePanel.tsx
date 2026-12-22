@@ -15,6 +15,7 @@ import { type EngineWay, EngineWays } from './EngineWays';
 import { ENGINE_GLYPHS } from './engineGlyphs';
 import {
   CLAUDE_ENGINES,
+  desktopSignInOf,
   type EngineNeed,
   enginesOf,
   isSignedIn,
@@ -23,7 +24,7 @@ import {
   resolveEngine,
 } from './engineModel';
 import { refusedBlock, refusedEngine, refusedNeed } from './engineRefusal';
-import { signInTitle } from './engineText';
+import { openDesktopText, signInTitle } from './engineText';
 import { useAskInPlace, useSignInPlace } from './offers/inPlace';
 import { useOfferOf } from './offers/openOffers';
 import { FREED, useGoingOn } from './useGoingOn';
@@ -134,6 +135,8 @@ export function EnginePanel({
     isBusy: cli.isStarting && !cli.isUnnamed,
     onPress: () => cli.start(),
   };
+  const known = desktopSignInOf(engines);
+  const whatIsKnown = known && <p className={styles.detail}>{t(`engine.known.${known}`)}</p>;
   // Signed out of the CLI, Claude Desktop's account comes first, whichever was refused.
   const appNeed = isCliOut && isSignedIn(engines.desktop) ? needOf(engines, 'desktop') : null;
 
@@ -231,7 +234,8 @@ export function EnginePanel({
         <span className={styles.icon} aria-hidden="true">
           <LogIn />
         </span>
-        <h2 className={styles.title}>{t('engine.need.nobody')}</h2>
+        <h2 className={styles.title}>{t(known ? 'engine.need.unusable' : 'engine.need.nobody')}</h2>
+        {whatIsKnown}
         <EngineWays ways={app.supported ? [appWay, cliWay] : [cliWay]} />
         {waitsForApp && (
           <p className={styles.waits} role="status">
@@ -264,6 +268,7 @@ export function EnginePanel({
     );
   } else {
     const isDesktops = engine === 'desktop' && need.kind !== 'signIn';
+    const isUnnamed = engine === 'desktop' && need.kind === 'signIn' && known !== undefined;
     const signInHere = (
       <Button
         variant={isOtherFirst ? 'secondary' : 'primary'}
@@ -279,7 +284,10 @@ export function EnginePanel({
         <span className={styles.icon} aria-hidden="true">
           {need.kind === 'authorize' ? <KeyRound /> : <LogIn />}
         </span>
-        <h2 className={styles.title}>{t(titleOf(need))}</h2>
+        <h2 className={styles.title}>
+          {t(isUnnamed ? 'engine.need.unusableDesktop' : titleOf(need))}
+        </h2>
+        {isUnnamed && whatIsKnown}
         {'email' in need && need.email && (
           <div className={styles.withTip}>
             <Whose engine={engine} email={need.email} />
@@ -297,12 +305,12 @@ export function EnginePanel({
               isPending={signIns[other].isStarting}
               onPress={() => (other === 'cli' ? cli.start() : openApp())}
             >
-              {t(other === 'cli' ? 'engine.action.signInCli' : 'engine.action.signInDesktop')}
+              {other === 'cli' ? t('engine.action.signInCli') : openDesktopText(t, engines)}
             </Button>
           )}
           {need.kind === 'signIn' && engine === 'desktop' ? (
             <Button variant="primary" isPending={app.busy} onPress={openApp}>
-              {t('engine.action.signInDesktop')}
+              {openDesktopText(t, engines)}
             </Button>
           ) : (
             !isOtherFirst && signInHere

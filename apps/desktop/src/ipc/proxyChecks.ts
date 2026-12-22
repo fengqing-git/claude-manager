@@ -14,9 +14,10 @@ import type {
 
 // Two sources tell how a proxy is doing. While an account runs, the daemon reports how its
 // connections go (`InstanceStatus.proxyHealth`, `proxy.health` events). The exit address
-// and latency come only from a test (`proxy.test`): one the person asks for, or the one that
-// keeps a running account's latency fresh. The daemon keeps no history of those, so the
-// interface remembers the last one of each proxy until it quits.
+// and latency come only from a test: one the person asks for (`proxy.test`), or the app's own
+// (`proxy.recheck`), such as the one that keeps a running account's latency fresh. The daemon
+// keeps no history of those, so the interface remembers the last one of each proxy until it
+// quits.
 
 /** The last test of a proxy. */
 export interface ProxyReport {
@@ -25,6 +26,8 @@ export interface ProxyReport {
   /** ISO 3166-1 alpha-2 code of the exit address. */
   country: string | null;
   location?: ProxyCheck['location'];
+  /** Other sites see the proxy in another country than Claude, whose exit this is. */
+  isSplit?: boolean;
   latencyMs: number | null;
   checkedAt: Timestamp | null;
   /** Why the test failed, when it did. */
@@ -37,7 +40,7 @@ export type ProxyReports = Record<ProxyId, ProxyReport>;
 export interface ProxyStatus {
   state: ProxyHealth;
   /** Where the last test came out, unless the proxy is failing now. */
-  exit: Pick<ProxyReport, 'exitIp' | 'country' | 'location' | 'latencyMs' | 'checkedAt'> | null;
+  exit: Omit<ProxyReport, 'state' | 'error'> | null;
 }
 
 /**
@@ -106,6 +109,7 @@ export async function runCheck(check: () => Promise<ProxyCheck>): Promise<ProxyR
       exitIp: found.exitIp,
       country: found.country,
       location: found.location ?? null,
+      isSplit: found.isSplit,
       latencyMs: found.latencyMs,
       checkedAt: new Date().toISOString(),
       error: null,
@@ -126,17 +130,21 @@ export async function runCheck(check: () => Promise<ProxyCheck>): Promise<ProxyR
 }
 
 /**
- * Tests a saved proxy and records the result; a test already under way is shared. Null when the proxy changed or went away while it was tested.
+ * Tests a saved proxy and records the result; a test of the same kind already under way is shared.
+ * One nobody asked for is a `proxy.recheck`, which tells a person who asks less than their own.
+ * Null when the proxy changed or went away while it was tested.
  */
 export async function checkProxy(
   client: DaemonClient,
   queries: QueryClient,
   id: ProxyId,
+  method: 'proxy.test' | 'proxy.recheck' = 'proxy.test',
 ): Promise<ProxyReport | null> {
+  const queryKey = [...queryKeys.proxyCheck(id), method];
   try {
     await queries.fetchQuery({
-      queryKey: queryKeys.proxyCheck(id),
-      queryFn: () => runCheck(() => client.call('proxy.test', { id })),
+      queryKey,
+      queryFn: () => runCheck(() => client.call(method, { id })),
       staleTime: 0,
       retry: false,
     });
@@ -144,7 +152,7 @@ export async function checkProxy(
     if (isCancelledError(error)) return null;
     throw error;
   }
-  const report = queries.getQueryData<ProxyReport>(queryKeys.proxyCheck(id));
+  const report = queries.getQueryData<ProxyReport>(queryKey);
   if (!report) return null;
   rememberReport(queries, id, report);
   return report;

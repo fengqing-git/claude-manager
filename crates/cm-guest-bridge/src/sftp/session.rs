@@ -328,6 +328,7 @@ impl Session {
             location.check_visible()?;
             let visibility = location.visibility.as_ref();
             let entries = match snapshot.view(&location.key) {
+                _ if location.is_disk_location => Vec::new(),
                 Some(view) if location.side == Side::ViewTop => {
                     view.list(&location.directory, visibility)?
                 }

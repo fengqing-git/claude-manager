@@ -17,6 +17,7 @@ import { TextField } from '@/ui/TextField';
 import { showToast } from '@/ui/Toast';
 import { commandOf } from './accountStatus';
 import styles from './DeleteAccountDialog.module.css';
+import { DeleteLater } from './disk/DeleteLater';
 
 export interface DeleteAccountDialogProps extends ModalProps {
   instanceId: InstanceId;
@@ -92,6 +93,7 @@ export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialo
       )}
     >
       <p>{t(isWindows() ? 'deleteAccount.windows.body' : 'deleteAccount.body', { name })}</p>
+      <DeleteLater view={shown} />
       {offerProxy && (
         <Checkbox isSelected={deleteProxy} onChange={setDeleteProxy}>
           {t('deleteAccount.alsoDeleteProxy', { proxy: proxy.name })}

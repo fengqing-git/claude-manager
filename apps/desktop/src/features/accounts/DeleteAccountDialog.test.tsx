@@ -6,6 +6,7 @@ import { queryKeys } from '@/ipc/queryKeys';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { answerDisks, missingFor, placesWith } from './disk/missingDiskTestKit';
 
 async function openDialog(connection?: MockConnection) {
   const onOpenChange = vi.fn();
@@ -27,6 +28,25 @@ describe('DeleteAccountDialog', () => {
       screen.getByRole('checkbox', { name: '同時刪除代理伺服器「Taipei」' }),
     ).not.toBeChecked();
     await waitFor(() => expect(screen.getByRole('button', { name: '取消' })).toHaveFocus());
+    unmount();
+  });
+
+  it('says when the sandbox can only go later, with the disk that is missing', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    answerDisks(connection, () => placesWith(missingFor()));
+    const { unmount } = await openDialog(connection);
+    expect(
+      await screen.findByText('磁碟「T7」沒接上，上面那一份會在下次接上時刪除。'),
+    ).toBeVisible();
+    unmount();
+  });
+
+  it('says nothing of a missing disk that holds other accounts', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const asked = answerDisks(connection, () => placesWith(missingFor(), [ids.work]));
+    const { unmount } = await openDialog(connection);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(screen.queryByText(/磁碟「T7」/)).toBeNull();
     unmount();
   });
 

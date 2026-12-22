@@ -1,4 +1,4 @@
-use super::hidden::{Hidden, Identity, Rules, Tracker, Visibility};
+use super::hidden::{Hidden, Rules, Tracker, Visibility, locations};
 use super::platform::{self, Directory};
 use super::view::{ConversationView, Place, Side, View};
 use std::collections::BTreeMap;
@@ -34,6 +34,8 @@ pub(super) struct Root {
     pub view: Option<Arc<View>>,
     /// The hidden folders inside this share; `None` for the many shares without any.
     pub rules: Option<Arc<Rules>>,
+    /// The share is a disk location or lies inside one.
+    pub is_disk_location: bool,
 }
 impl Root {
     fn new(spec: SharedDirectory, identity: (u64, u64), generation: u64) -> Self {
@@ -42,6 +44,7 @@ impl Root {
             .clone()
             .map(|view| Arc::new(View::new(view)));
         Self {
+            is_disk_location: locations::holds(&spec.path),
             spec: Arc::new(spec),
             identity,
             generation,
@@ -55,11 +58,13 @@ struct State {
     /// Revokes listings of the share root table itself.
     generation: u64,
     roots: BTreeMap<String, Root>,
+    /// None of them is served yet ([`SharedRoots::closed`]).
+    is_closed: bool,
 }
 pub struct SharedRoots {
     state: RwLock<State>,
-    /// Serializes changes; holds the identities of the hidden folders seen so far.
-    update: Mutex<Vec<Identity>>,
+    /// Serializes changes.
+    update: Mutex<()>,
     hidden: Hidden,
 }
 impl Default for SharedRoots {
@@ -69,19 +74,25 @@ impl Default for SharedRoots {
 }
 impl SharedRoots {
     /// A share containing one of `hidden` (absolute canonical host paths) serves that folder as
-    /// if it did not exist (`hidden.rs`); shares inside one are served as usual.
+    /// if it did not exist (`hidden.rs`); shares inside one are served as usual, but nothing is
+    /// shown of a disk location (`hidden/locations.rs`).
     pub fn with_hidden(hidden: Vec<PathBuf>) -> Self {
+        Self::hiding(Hidden::new(hidden))
+    }
+    pub(super) fn hiding(hidden: Hidden) -> Self {
         Self {
             state: RwLock::new(State::default()),
-            update: Mutex::new(Vec::new()),
-            hidden: Hidden::new(hidden),
+            update: Mutex::new(()),
+            hidden,
         }
     }
+    /// Blocks while opening the shares, and for no more than a moment on a disk location that
+    /// does not answer.
     pub fn replace(&self, shares: Vec<SharedDirectory>) -> io::Result<()> {
         if shares.len() > 64 {
             return Err(invalid());
         }
-        let mut remembered = self.update.lock().unwrap_or_else(PoisonError::into_inner);
+        let _update = self.update.lock().unwrap_or_else(PoisonError::into_inner);
         let mut requested = BTreeMap::new();
         for share in &shares {
             if !is_valid_key(&share.key) || requested.insert(share.key.clone(), share).is_some() {
@@ -111,7 +122,12 @@ impl SharedRoots {
                 }
             }
         }
-        let survey = self.hidden.survey(&mut remembered);
+        let survey = self.hidden.survey(shares.iter().flat_map(|share| {
+            let library = share.conversations.as_ref().map(|view| &view.library);
+            std::iter::once(&share.path)
+                .chain(library)
+                .map(PathBuf::as_path)
+        }));
         let mut opened = BTreeMap::new();
         for share in shares {
             let identity = platform::identity(Directory::root(&share.path)?.file())?;
@@ -150,10 +166,33 @@ impl SharedRoots {
         run: impl FnOnce(&Snapshot) -> io::Result<T>,
     ) -> io::Result<T> {
         let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
+        let roots = if state.is_closed {
+            BTreeMap::new()
+        } else {
+            state.roots.clone()
+        };
         run(&Snapshot {
             generation: state.generation,
-            roots: state.roots.clone(),
+            roots,
         })
+    }
+    /// [`Self::with_hidden`] for a guest that has not proven who it is: until [`Self::open`] it
+    /// finds no folder, whatever [`Self::replace`] was given.
+    pub fn closed(hidden: Vec<PathBuf>) -> Self {
+        let mut roots = Self::with_hidden(hidden);
+        roots
+            .state
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_closed = true;
+        roots
+    }
+    /// Serves the folders from now on. Touches none of them.
+    pub fn open(&self) {
+        let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
+        if std::mem::take(&mut state.is_closed) {
+            state.generation += 1;
+        }
     }
 }
 fn is_valid_key(key: &str) -> bool {
@@ -177,6 +216,8 @@ pub(super) struct Location {
     pub relative: Vec<String>,
     pub read_only: bool,
     pub side: Side,
+    /// A disk location or inside one: hidden whatever the share's rules say.
+    pub is_disk_location: bool,
     /// What the path is to the share's hidden folders; `None` when it has none.
     pub visibility: Option<Visibility>,
 }
@@ -201,6 +242,9 @@ impl Snapshot {
             return Err(denied());
         }
         let relative = parts[1..].to_vec();
+        if root.is_disk_location && relative.len() > 1 {
+            return Err(not_found());
+        }
         let mut names = relative.clone();
         let mut side = Side::Share;
         let mut tracker = root.rules.clone().map(Tracker::new);
@@ -220,14 +264,19 @@ impl Snapshot {
             }
         }
         for part in names.iter().take(names.len().saturating_sub(1)) {
-            let child = directory.child(OsStr::new(part))?;
+            let child = locations::enter(&directory, part)?;
             if let Some(tracker) = &mut tracker {
                 tracker.enter(&directory, part, &child)?;
             }
             directory = child;
         }
         let name = names.last().cloned();
+        let is_disk_location = match &name {
+            Some(name) if !root.is_disk_location => locations::is_at(&directory, name)?,
+            _ => root.is_disk_location,
+        };
         let visibility = tracker
+            .filter(|_| !is_disk_location)
             .map(|tracker| tracker.finish(&directory, name.as_deref()))
             .transpose()?;
         Ok(Location {
@@ -237,6 +286,7 @@ impl Snapshot {
             relative,
             read_only: root.spec.read_only,
             side,
+            is_disk_location,
             visibility,
         })
     }

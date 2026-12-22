@@ -292,7 +292,10 @@ pub(crate) async fn prepare(daemon: &Daemon, account: InstanceId) -> Result<(), 
             }
             InstanceState::Running | InstanceState::Starting { .. } => {}
             InstanceState::Failed { error } => return Err(error.message),
-            InstanceState::Stopped | InstanceState::Stopping | InstanceState::Deleting => {
+            InstanceState::Stopped
+            | InstanceState::Stopping
+            | InstanceState::Moving { .. }
+            | InstanceState::Deleting => {
                 return Err("the account stopped before it was ready".into());
             }
         }

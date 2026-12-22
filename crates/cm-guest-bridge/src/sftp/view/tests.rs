@@ -304,6 +304,43 @@ fn listing_merges_both_folders_and_the_library_wins_a_clash() {
 }
 
 #[test]
+fn a_disk_location_is_hidden_on_both_sides() {
+    let mut fixture = Fixture::new(mac(&[APP]));
+    let project = fixture.library.join(APP_KEY);
+    transcript(&project, &format!("{SESSION}.jsonl"), APP);
+    let name = "Claude Manager Linux";
+    for side in [&project, &fixture.private] {
+        fs::create_dir_all(side.join(name).join("account")).unwrap();
+    }
+    for location in [view(name), view(&format!("{APP_KEY}/{name}"))] {
+        assert_eq!(fixture.stat(&location), 2, "{location}");
+        assert_eq!(fixture.stat(&format!("{location}/account")), 2);
+        assert_eq!(fixture.mkdir(&location), 3, "{location}");
+        assert_eq!(fixture.rename(&location, &view("moved"), false), 3);
+    }
+    assert_eq!(fixture.list("/conversations"), vec![APP_KEY.to_owned()]);
+    assert_eq!(
+        fixture.list(&view(APP_KEY)),
+        vec![format!("{SESSION}.jsonl")]
+    );
+    assert_eq!(fixture.mkdir(&view(&format!("{APP_KEY}/other"))), 0);
+}
+
+#[test]
+fn a_library_inside_a_disk_location_counts_as_missing() {
+    let mut fixture = Fixture::new(mac(&[APP]));
+    fixture.library = fixture.library.join("Claude Manager Linux/projects");
+    let project = fixture.library.join(APP_KEY);
+    transcript(&project, &format!("{SESSION}.jsonl"), APP);
+    fixture.apply(mac(&[APP]), Vec::new());
+    assert!(fixture.list("/conversations").is_empty());
+    assert_eq!(fixture.stat(&view(APP_KEY)), 2);
+    assert_eq!(fixture.mkdir(&view(&format!("{APP_KEY}/new"))), 2);
+    assert!(!project.join("new").exists());
+    assert_eq!(fixture.mkdir(&view("-tmp-scratch")), 0);
+}
+
+#[test]
 fn a_sibling_folder_with_the_same_code_stays_hidden() {
     let shared = "/Users/me/a/b-c";
     let mut fixture = Fixture::new(mac(&[shared]));

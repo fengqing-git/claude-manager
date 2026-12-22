@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useDaemon, useDaemonEvents } from '@/ipc/DaemonProvider';
 import type { ArchiveStage } from '@/ipc/types';
-import { StageClock } from './stageClock';
+import { StageClock } from '@/lib/stageClock';
 
 export interface ArchiveProgressView {
   stage: ArchiveStage;

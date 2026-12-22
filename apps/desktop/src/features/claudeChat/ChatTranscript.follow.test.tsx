@@ -1,12 +1,15 @@
 // Following the end stops on the person's own scroll alone: never because the view got shorter
 // (a strip under the header, the box growing, a resize) or what it holds grew.
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatTranscript } from './ChatTranscript';
 import { INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
+import { addItems } from './chatTestKit';
+import { noteRecordChange } from './hosting/recordSignals';
 import { longChatItems } from './transcript/fixtures/longChat';
+import { keepPlace } from './transcript/readingPlace';
 
 const TAB = 'tab';
 const view = { height: 600, width: 400, content: 4000, top: 0 };
@@ -48,17 +51,37 @@ afterEach(() => {
   useChatStore.setState({ chats: {} });
 });
 
-async function open(): Promise<Element> {
-  useChatStore.setState({
-    chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', items: longChatItems(40) } },
-  });
+async function show(): Promise<Element> {
   renderWithProviders(
     <ChatTranscript tabId={TAB} isRunning={false} isAwaiting={false} onShowTerminal={() => {}} />,
   );
   const scroller = (await screen.findByRole('log')).closest('.scroller');
   if (!scroller) throw new Error('no scroller');
+  return scroller;
+}
+
+async function open(): Promise<Element> {
+  useChatStore.setState({
+    chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', items: longChatItems(40) } },
+  });
+  const scroller = await show();
   expect(view.top).toBe(most());
   return scroller;
+}
+
+/** Off the screen, for another tab or the terminal; what is drawn next starts at its top. */
+function leave(): void {
+  cleanup();
+  view.top = 0;
+}
+
+/** Every item 100 pixels tall, one under the other. */
+function stackItems(): void {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const at = [...document.querySelectorAll('[data-item-id]')].indexOf(this);
+    const top = at < 0 ? 0 : at * 100 - view.top;
+    return { top, bottom: top + (at < 0 ? view.height : 100) } as DOMRect;
+  });
 }
 
 /** The engine lays it out anew: a scroll event may come before the observers hear of it. */
@@ -113,6 +136,142 @@ describe('following the end', () => {
     fireEvent.wheel(scroller);
     layOut(scroller, { content: 4900, top: view.top - 300 });
     expect(jump()).not.toBeNull();
+  });
+
+  it.each([1, 5, 20])('stops on a scroll up as short as %i pixels at a time', async (step) => {
+    const scroller = await open();
+    for (let scrolled = 0; scrolled < 20; scrolled += step) {
+      fireEvent.wheel(scroller);
+      view.top -= step;
+      fireEvent.scroll(scroller);
+    }
+    const at = most() - 20;
+    expect(view.top).toBe(at);
+    // The way back shows only once the end is out of sight.
+    expect(jump()).toBeNull();
+    layOut(scroller, { content: 4020 });
+    expect(view.top).toBe(at);
+    expect(jump()).toBeNull();
+    layOut(scroller, { content: 4200 });
+    expect(view.top).toBe(at);
+    expect(jump()).not.toBeNull();
+  });
+
+  it('keeps a scroll up the browser has not told of when more comes in', async () => {
+    const scroller = await open();
+    fireEvent.wheel(scroller);
+    view.top -= 20;
+    const at = view.top;
+    view.content = 4100;
+    act(() => addItems(TAB, { kind: 'assistant', id: 'more', text: 'More.' }));
+    expect(view.top).toBe(at);
+  });
+
+  it('starts again only on a scroll back down near the end', async () => {
+    const scroller = await open();
+    view.top -= 30;
+    fireEvent.scroll(scroller);
+    view.top -= 5;
+    fireEvent.scroll(scroller);
+    layOut(scroller, { content: 4010 });
+    expect(view.top).toBe(3365);
+    view.top += 5;
+    fireEvent.scroll(scroller);
+    layOut(scroller, { content: 4300 });
+    expect(view.top).toBe(most());
+    expect(jump()).toBeNull();
+  });
+
+  it('goes on when a row the person closed leaves the content shorter', async () => {
+    const scroller = await open();
+    fireEvent.pointerDown(scroller);
+    fireEvent.pointerUp(window);
+    layOut(scroller, { content: 3500 });
+    layOut(scroller, { content: 3900 });
+    expect(view.top).toBe(most());
+    expect(jump()).toBeNull();
+  });
+
+  it('goes to the end for a message sent from here, and follows on', async () => {
+    const scroller = await open();
+    view.top = 100;
+    fireEvent.scroll(scroller);
+    expect(jump()).not.toBeNull();
+    // Typing is noted too, and another tab's message is not this one's.
+    act(() => {
+      noteRecordChange(TAB);
+      noteRecordChange('other', true);
+    });
+    expect(view.top).toBe(100);
+    act(() => noteRecordChange(TAB, true));
+    expect(view.top).toBe(most());
+    expect(jump()).toBeNull();
+    layOut(scroller, { content: 4600 });
+    expect(view.top).toBe(most());
+  });
+
+  it('stays where the person reads when a message comes from elsewhere', async () => {
+    const scroller = await open();
+    view.top = 100;
+    fireEvent.scroll(scroller);
+    view.content = 4200;
+    act(() => addItems(TAB, { kind: 'user', id: 'from-phone', text: 'Go on.', images: [] }));
+    layOut(scroller, {});
+    expect(view.top).toBe(100);
+    expect(jump()).not.toBeNull();
+  });
+
+  it('leaves a row the person opens where it is, also while it grows', async () => {
+    const scroller = await open();
+    const at = view.top;
+    const row = scroller.querySelector('[data-item-id] button[aria-expanded="false"]');
+    if (!row) throw new Error('no row to open');
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    view.content = 4900;
+    act(() => addItems(TAB, { kind: 'assistant', id: 'more', text: 'More.' }));
+    layOut(scroller, { content: 5000 });
+    expect(view.top).toBe(at);
+    fireEvent.click(jump() as HTMLElement);
+    layOut(scroller, { content: 5200 });
+    expect(view.top).toBe(most());
+  });
+
+  it('goes on as it grows after a press that opens nothing', async () => {
+    const scroller = await open();
+    const [copy] = screen.getAllByRole('button', { name: '複製' });
+    fireEvent.click(copy as HTMLElement);
+    layOut(scroller, { content: 4600 });
+    expect(view.top).toBe(most());
+    expect(jump()).toBeNull();
+  });
+
+  it('opens again where the person was reading, or at the end', async () => {
+    stackItems();
+    const scroller = await open();
+    view.top = 730;
+    fireEvent.scroll(scroller);
+    leave();
+    await show();
+    expect(view.top).toBe(730);
+    expect(jump()).not.toBeNull();
+
+    fireEvent.click(jump() as HTMLElement);
+    leave();
+    await show();
+    expect(view.top).toBe(most());
+    expect(jump()).toBeNull();
+  });
+
+  it('opens at the start of a row that is shorter than what was read of it', async () => {
+    stackItems();
+    const scroller = await open();
+    const item = scroller.querySelectorAll('[data-item-id]')[7]?.getAttribute('data-item-id');
+    leave();
+    // Left in the middle of a long output, open then and folded now.
+    keepPlace(TAB, { item: item?.split(' ')[0] ?? '', offset: -400, rowLimit: 40 });
+    await show();
+    expect(view.top).toBe(700);
   });
 
   it('starts again at the end', async () => {

@@ -1,6 +1,6 @@
 import { CircleAlert, CircleUser } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { enginesOf, hasTwoEmails } from '@/features/engines/engineModel';
+import { desktopSignInOf, enginesOf, hasTwoEmails } from '@/features/engines/engineModel';
 import { engineStateText } from '@/features/engines/engineText';
 import type { ClaudeEngine, ClaudeEngines, InstanceStatus } from '@/ipc/types';
 import styles from './AccountLogin.module.css';
@@ -19,6 +19,10 @@ export function AccountLogin({ status }: { status: InstanceStatus }) {
       </div>
     );
   }
+  const isUnnamed = !signedInAs && desktopSignInOf(engines) !== undefined;
+  const nobody = isUnnamed
+    ? t('engine.row.desktop', { email: engineStateText(t, engines, 'desktop').text })
+    : t('status.notSignedIn');
   return (
     <p
       className={styles.login}
@@ -34,12 +38,12 @@ export function AccountLogin({ status }: { status: InstanceStatus }) {
     >
       {signInEnded ? (
         <CircleAlert aria-hidden="true" />
-      ) : signedInFromDesktop ? (
+      ) : signedInFromDesktop || isUnnamed ? (
         <DesktopAppIcon aria-hidden="true" />
       ) : (
         <CircleUser aria-hidden="true" />
       )}
-      <span className={styles.email}>{signedInAs ?? t('status.notSignedIn')}</span>
+      <span className={styles.email}>{signedInAs ?? nobody}</span>
       {signedInFromDesktop && (
         <span className="visually-hidden">{t('status.signedInFromDesktop')}</span>
       )}

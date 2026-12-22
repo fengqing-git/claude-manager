@@ -5,6 +5,7 @@
 // what older versions saved still reads back.
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import type { ChatMode } from '../chatModel';
 import { isRecord } from '../wireValues';
 
 const MAX_FOLDERS = 200;
@@ -91,6 +92,19 @@ export const useFolderPrefs = create<FolderPrefsState>()(
 
 export function readFolderPrefs(instance: string, cwd: string): FolderPrefs {
   return useFolderPrefs.getState().folders[keyOf(instance, cwd)] ?? NONE;
+}
+
+/**
+ * What a conversation last in `mode` starts again in. Full access is asked for every time, so its
+ * folder's mode goes for it, or manual approval: said to the daemon, which would otherwise go back
+ * to the mode the conversation first started in.
+ */
+export function modeToStartAgain(
+  mode: ChatMode,
+  folder: { instance: string; cwd: string } | null,
+): ChatMode {
+  if (mode !== 'bypass') return mode;
+  return (folder && readFolderPrefs(folder.instance, folder.cwd).mode) ?? 'default';
 }
 
 /** Keeps what the person picked; a mode other than the three it may keep is left as it was. */

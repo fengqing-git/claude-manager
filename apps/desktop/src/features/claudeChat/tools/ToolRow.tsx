@@ -4,7 +4,7 @@ import type { ToolChild } from '../chatModel';
 import { FindScopeContext, useOpenOnFind } from '../find/findReveal';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM } from '../kit/icons';
-import { isRefused } from '../toolActivity';
+import { isFailed, isRefused } from '../toolActivity';
 import { CallMeta } from './CallMeta';
 import { toolFileDiff } from './diffModel';
 import { RefusedMark } from './Refusal';
@@ -51,9 +51,7 @@ export function ToolRow({
         meta={
           isCompact ? (
             <>
-              {item.state === 'error' && !isRefusal && (
-                <span className={styles.failed}>{t('chat.toolFailed')}</span>
-              )}
+              {isFailed(item) && <span className={styles.failed}>{t('chat.toolFailed')}</span>}
               {/* Open, the row says why right under its head. */}
               {isRefusal && !isOpen && !isExplained && <RefusedMark />}
               {item.state === 'stopped' && <span>{t('chat.toolStopped')}</span>}

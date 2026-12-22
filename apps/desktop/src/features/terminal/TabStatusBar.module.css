@@ -28,6 +28,10 @@
   text-wrap: pretty;
 }
 
+.queued {
+  display: block;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

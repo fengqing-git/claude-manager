@@ -67,9 +67,11 @@ fn collect_with(
     id: InstanceId,
     route: Option<CoreSpec>,
 ) -> Result<Manifest> {
-    let instance = store
+    let mut instance = store
         .instance(id)?
         .ok_or(ArchiveError::Invalid("account does not exist"))?;
+    // A folder of this computer's; the one that imports the copy puts the disk where it wants.
+    instance.disk_location = None;
     // A company-managed account's proxy stays hidden wherever the copy goes, even while it
     // still uses the user's own one (its hidden copy failed so far).
     let is_managed = store.is_company_managed(id)?;

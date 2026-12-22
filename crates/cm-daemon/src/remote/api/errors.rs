@@ -47,6 +47,17 @@ pub(crate) fn engine_block(
     })
 }
 
+/// [`to_phone`] for what was read of a conversation: a record in an account's Linux that does not
+/// answer just now, or is still on its way to this computer, is there to ask for again.
+pub(super) fn to_phone_of_a_read(error: &cm_proto::ApiError) -> ApiError {
+    match error.code {
+        ErrorCode::GuestUnreachable => ApiError::Busy {
+            reason: BusyReason::Unknown,
+        },
+        _ => to_phone(error),
+    }
+}
+
 pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
     let reason = error.param("reason");
     match error.code {
@@ -67,6 +78,15 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
             reason: BusyReason::Unknown,
         },
         ErrorCode::InstanceNotRunning => ApiError::AccountStopped {
+            account: account_of(error),
+        },
+        // Neither has a name phones know; the account's `start_blocked` says it in words.
+        // Its Linux is being moved to another disk: busy now, to be tried again after the move.
+        ErrorCode::DiskMoveInProgress => ApiError::Busy {
+            reason: BusyReason::Unknown,
+        },
+        // The disk with its Linux is not connected: somebody has to see to it at the computer.
+        ErrorCode::DiskMissing => ApiError::AccountStopped {
             account: account_of(error),
         },
         // Another `claude` runs it: a tab on the app's own engine, or the daemon's.
@@ -119,10 +139,11 @@ fn missing(what: &str) -> Missing {
     }
 }
 
+/// Whose id it holds, under either name; some errors hold the account's own name instead.
 fn account_of(error: &cm_proto::ApiError) -> cm_chat_proto::InstanceId {
-    error
-        .param("instance")
-        .and_then(|id| id.parse().ok())
+    ["instance", "account"]
+        .into_iter()
+        .find_map(|name| error.param(name)?.parse().ok())
         .unwrap_or_else(|| cm_chat_proto::InstanceId::from(uuid::Uuid::nil()))
 }
 
@@ -165,6 +186,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_stopped_account_is_named_by_its_id_whichever_word_holds_it() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let stopped = cm_proto::ApiError::new(ErrorCode::InstanceNotRunning, "it is off");
+        for name in ["instance", "account"] {
+            assert_eq!(
+                to_phone_of_a_read(&stopped.clone().with_param(name, account)),
+                ApiError::AccountStopped { account }
+            );
+        }
+        let nobody = cm_chat_proto::InstanceId::from(uuid::Uuid::nil());
+        assert_eq!(
+            to_phone(&stopped.with_param("account", "Work")),
+            ApiError::AccountStopped { account: nobody }
+        );
+    }
+
+    #[test]
+    fn a_record_out_of_reach_for_now_is_there_to_ask_for_again() {
+        let away = cm_proto::ApiError::new(ErrorCode::GuestUnreachable, "no answer");
+        assert_eq!(
+            to_phone_of_a_read(&away),
+            ApiError::Busy {
+                reason: BusyReason::Unknown
+            }
+        );
+        assert_eq!(to_phone(&away), ApiError::Internal);
+    }
+
     /// Phones have no reason for the limit of the person's conversations: it reads as it did
     /// before it had a code of its own.
     #[test]
@@ -176,6 +226,32 @@ mod tests {
             ApiError::Busy {
                 reason: BusyReason::Unknown
             }
+        );
+    }
+
+    /// Phones have a name for neither: one is to be tried again later, the other needs somebody at
+    /// the computer. Which disk it is stays here.
+    #[test]
+    fn a_disk_that_moves_is_busy_and_one_that_is_away_keeps_its_account_stopped() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let moving = cm_proto::ApiError::new(ErrorCode::DiskMoveInProgress, "Work moves")
+            .with_param("account", "Work");
+        let away = cm_proto::ApiError::new(ErrorCode::DiskMissing, "/Volumes/T7 is away")
+            .with_param("account", "claude1")
+            .with_param("path", "/Volumes/T7")
+            .with_param("reason", "not_connected");
+        assert_eq!(
+            to_phone_of(&moving, account),
+            ApiError::Busy {
+                reason: BusyReason::Unknown
+            }
+        );
+        let told = to_phone_of(&away, account);
+        assert!(matches!(told, ApiError::AccountStopped { .. }), "{told:?}");
+        let words = told.to_remote().message;
+        assert!(
+            !words.contains("T7") && !words.contains("claude1"),
+            "{words}"
         );
     }
 

@@ -9,12 +9,14 @@
 //!   never leaves the account half-started or half-stopped.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use tokio_util::sync::CancellationToken;
 
 use crate::boot;
 use crate::error::{InstanceError, Result};
 use crate::idle;
+use crate::kept_stopped;
 use crate::machine::VmRun;
 use crate::runtime::Inner;
 use crate::spec::StopMode;
@@ -43,7 +45,7 @@ pub(crate) async fn ensure_ready(inner: &Arc<Inner>) -> Result<()> {
                 if inner.settings.lock().proxy.is_none() {
                     return Err(InstanceError::NoProxy);
                 }
-                begin_boot(inner);
+                begin_boot(inner)?;
                 is_waiting_for_boot = true;
                 continue;
             }
@@ -58,11 +60,13 @@ pub(crate) async fn ensure_ready(inner: &Arc<Inner>) -> Result<()> {
     }
 }
 
-/// Starts a boot unless one is running or the VM is up.
-fn begin_boot(inner: &Arc<Inner>) {
+/// Starts a boot unless one is running or the VM is up. Fails while Linux is kept stopped.
+fn begin_boot(inner: &Arc<Inner>) -> Result<()> {
     let mut boot = inner.boot.lock();
+    let mut is_kept = false;
     let is_started = inner.state.send_if_modified(|state| {
-        let is_startable = state.is_startable();
+        is_kept = inner.is_kept_stopped.load(Ordering::Acquire);
+        let is_startable = state.is_startable() && !is_kept;
         if is_startable {
             // This boot has yet to take the Claude Code release from the settings.
             crate::claude_code::forget(inner);
@@ -70,13 +74,17 @@ fn begin_boot(inner: &Arc<Inner>) {
         }
         is_startable
     });
+    if is_kept {
+        return Err(kept_stopped::refusal());
+    }
     if !is_started {
-        return;
+        return Ok(());
     }
     tracing::info!(instance = %inner.spec.id, "starting Linux");
     let token = inner.shutdown.child_token();
     *boot = Some(token.clone());
     tokio::spawn(boot::run(Arc::clone(inner), token));
+    Ok(())
 }
 
 pub(crate) async fn stop(inner: &Arc<Inner>, mode: StopMode, cause: StopCause) -> Result<()> {

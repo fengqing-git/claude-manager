@@ -147,6 +147,33 @@ describe('lists', () => {
   });
 });
 
+describe('tasks', () => {
+  it('reads the boxes of a list, leaving its plain items plain', () => {
+    expect(parseBlocks('- [ ] write it\n- [x] test it\n- ship it')).toEqual([
+      {
+        kind: 'list',
+        ordered: false,
+        start: 1,
+        items: [[paragraph('write it')], [paragraph('test it')], [paragraph('ship it')]],
+        tasks: [false, true, null],
+      },
+    ]);
+    expect(parseBlocks('1. [X] a\n2. [ ] b')).toMatchObject([{ tasks: [true, false] }]);
+  });
+
+  it('keeps the box while its words are still to come, and a link that looks like one', () => {
+    expect(parseBlocks('- [ ]')).toMatchObject([{ items: [[]], tasks: [false] }]);
+    expect(parseBlocks('- [x](https://x.example)')).toEqual([
+      {
+        kind: 'list',
+        ordered: false,
+        start: 1,
+        items: [[paragraph('[x](https://x.example)')]],
+      },
+    ]);
+  });
+});
+
 describe('other blocks', () => {
   it('reads every heading level, clamping the look at the third', () => {
     expect(parseBlocks('# One\n#### Four ##\n#hashtag')).toEqual([
@@ -167,6 +194,17 @@ describe('other blocks', () => {
   it('keeps an escaped pipe inside its table cell', () => {
     expect(parseBlocks('| Command | Use |\n|---|---|\n| `ps aux \\| grep x` | find |')).toEqual([
       { kind: 'table', head: ['Command', 'Use'], rows: [['`ps aux | grep x`', 'find']] },
+    ]);
+  });
+
+  it('reads the side each column of a table keeps to', () => {
+    expect(parseBlocks('| A | B | C | D |\n|:--|:---:|--:|---|\n| 1 | 2 | 3 | 4 |')).toEqual([
+      {
+        kind: 'table',
+        head: ['A', 'B', 'C', 'D'],
+        rows: [['1', '2', '3', '4']],
+        aligns: ['left', 'center', 'right', null],
+      },
     ]);
   });
 

@@ -476,6 +476,25 @@ fn what_was_put_away_stays_so_for_the_next_daemon() {
     assert_eq!(ids(&stack.update(clock.pass(5)).unwrap()), ["b"]);
 }
 
+/// The daemon was away as it ended: only that nobody says it stands tells.
+#[test]
+fn what_was_put_away_and_is_over_is_news_when_it_comes_again() {
+    let clock = Clock::new();
+    let mut stack = stack();
+    let ids = ["a", "b", "c"];
+    for id in ids {
+        stack.put_away.add(id, None, clock.at().wall);
+    }
+    stack.set(&owner("s"), vec![asks("a", "s", 0)], over, clock.at().now);
+    stack.forget_over(|id| id != "c");
+    let held = ids.map(|id| stack.put_away.holds(id, None));
+    assert_eq!(
+        held,
+        [true, false, true],
+        "one stands, one is over, one may"
+    );
+}
+
 #[test]
 fn only_ends_lead_somewhere_to_be_seen() {
     let mut clock = Clock::new();

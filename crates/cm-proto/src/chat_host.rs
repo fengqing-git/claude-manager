@@ -259,6 +259,22 @@ pub struct ChatHostRoleStatus {
     pub size: Option<TtySize>,
     /// A window is attached to it.
     pub has_viewer: bool,
+    /// While `starting`: what the program waits for before it goes on with its conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub waits_for: Option<ChatHostWait>,
+}
+
+/// What keeps a conversation from being gone on with: its account's Claude Code would find only
+/// a part or an old copy of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ChatHostWait {
+    /// The account's conversations are still moved to this computer.
+    ConversationsMoving,
+    /// This computer's folder of conversations is not mounted in the account's Linux yet.
+    ConversationsNotMounted,
 }
 
 /// `starting → running → exited | failed`.
@@ -435,6 +451,7 @@ mod tests {
                     rows: 40,
                 }),
                 has_viewer: false,
+                waits_for: None,
             }),
             bridge: None,
             engine: ChatEngine::App,

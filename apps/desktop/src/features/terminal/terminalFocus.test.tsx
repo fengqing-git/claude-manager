@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, MenuTrigger } from 'react-aria-components';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Menu, MenuItem } from '@/ui/Menu';
+import { CONVERSATION_FIELD_ATTRIBUTE } from './listFocus';
 import { requestTerminalFocus, subscribeTerminalFocus } from './terminalFocus';
 
 function Terminal({ id, handoff }: { id: string; handoff: boolean }) {
@@ -98,6 +99,38 @@ it('a new pointer action cancels an intent while its closing menu is still mount
   expect(focus).not.toHaveBeenCalled();
   stop();
   terminal.remove();
+});
+
+it('one that comes up leaves the keyboard in the list’s search until asked for', async () => {
+  const search = document.createElement('input');
+  search.setAttribute(CONVERSATION_FIELD_ATTRIBUTE, '');
+  const terminal = document.createElement('textarea');
+  document.body.append(search, terminal);
+  search.focus();
+  const stop = subscribeTerminalFocus('shown', terminal, () => terminal.focus());
+  await Promise.resolve();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  expect(search).toHaveFocus();
+  requestTerminalFocus('shown');
+  await waitFor(() => expect(terminal).toHaveFocus());
+  stop();
+  search.remove();
+  terminal.remove();
+});
+
+it('one out of sight asks for nothing, so the one on screen still gets the keyboard', async () => {
+  const hidden = document.createElement('textarea');
+  const shown = document.createElement('textarea');
+  document.body.append(hidden, shown);
+  const focusHidden = vi.fn();
+  const stopHidden = subscribeTerminalFocus('hidden', hidden, focusHidden, () => false);
+  const stopShown = subscribeTerminalFocus('shown', shown, () => shown.focus());
+  await waitFor(() => expect(shown).toHaveFocus());
+  expect(focusHidden).not.toHaveBeenCalled();
+  stopHidden();
+  stopShown();
+  hidden.remove();
+  shown.remove();
 });
 
 it('unmount cancels late focus and a new tab request replaces the older request', async () => {

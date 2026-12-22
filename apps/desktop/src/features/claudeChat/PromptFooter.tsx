@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { BuildPlacePicker } from './BuildPlacePicker';
 import type { Draft } from './branch/branchActions';
+import { useChatStore } from './chatStore';
 import { EnginePicker } from './engine/EnginePicker';
 import { FixedControls } from './FixedControls';
 import { FolderChip } from './folder/FolderChip';
@@ -49,11 +50,13 @@ export function PromptFooter({
       const target = SHORTCUTS[event.code];
       if (!target || !isShown(footer.current)) return;
       event.preventDefault();
-      onPanelChange(target);
+      // A mode not known yet shows no menu, and none may open by itself once it is.
+      const isModeKnown = useChatStore.getState().chats[tabId]?.isModeKnown !== false;
+      if (target !== 'mode' || isModeKnown) onPanelChange(target);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onPanelChange]);
+  }, [onPanelChange, tabId]);
 
   const panelProps = (name: Exclude<FooterPanel, null>) => ({
     isOpen: panel === name,

@@ -345,6 +345,7 @@ fn account_item<R: Runtime>(
         AccountState::Stopping => Label::Stopping,
         AccountState::Failed => Label::Failed,
         AccountState::Stopped => Label::Stopped,
+        AccountState::Moving => Label::Moving,
         AccountState::Deleting => Label::Deleting,
     };
     let title = format!("{} — {}", account.name, label.text(language));

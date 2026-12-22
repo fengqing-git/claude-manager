@@ -30,6 +30,7 @@ impl FromWire for t::Account {
             claude_version: w::field(object, "claudeVersion", w::opt(w::de::<String>))?,
             engine: w::field(object, "engine", w::de::<t::ClaudeEngineSetting>)?,
             avatar: w::field(object, "avatar", w::opt(w::de::<String>))?,
+            disk_location: w::field(object, "diskLocation", w::opt(w::de::<String>))?,
             sort_order: w::field(object, "sortOrder", w::de::<u32>)?,
             created_at: w::field(object, "createdAt", w::de::<String>)?,
             updated_at: w::field(object, "updatedAt", w::de::<String>)?,
@@ -46,6 +47,7 @@ impl FromWire for t::AccountState {
             "running" => Self::Running,
             "stopping" => Self::Stopping,
             "failed" => Self::Failed((w::de::<t::AccountStateFailed>)(payload)?),
+            "moving" => Self::Moving((w::de::<t::AccountStateMoving>)(payload)?),
             "deleting" => Self::Deleting,
             _ => Self::Unknown,
         })
@@ -57,6 +59,17 @@ impl FromWire for t::AccountStateFailed {
         let object = w::object(json, "account-state-failed")?;
         Ok(Self {
             error: w::field(object, "error", w::de::<t::Failure>)?,
+        })
+    }
+}
+
+impl FromWire for t::AccountStateMoving {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "account-state-moving")?;
+        Ok(Self {
+            to: w::field(object, "to", w::de::<String>)?,
+            stage: w::field(object, "stage", w::de::<t::DiskMoveStage>)?,
+            stages: w::field(object, "stages", w::list(w::de::<t::DiskMoveStage>))?,
         })
     }
 }
@@ -90,6 +103,8 @@ impl FromWire for t::AccountStatus {
             renewal: w::field(object, "renewal", w::opt(w::de::<t::MailboxRenewal>))?,
             copy_restricted: w::field(object, "copyRestricted", w::opt(w::de::<bool>))?,
             copy_blocked: w::field(object, "copyBlocked", w::opt(w::de::<bool>))?,
+            disk_missing: w::field(object, "diskMissing", w::opt(w::de::<t::DiskMissing>))?,
+            old_disk: w::field(object, "oldDisk", w::opt(w::de::<t::OldDisk>))?,
             claude_code: w::field(object, "claudeCode", w::opt(w::de::<t::ClaudeCodeStatus>))?,
             engines: w::field(object, "engines", w::opt(w::de::<t::ClaudeEngines>))?,
         })
@@ -413,6 +428,7 @@ impl FromWire for t::ClaudeEngines {
             auto: w::field(object, "auto", w::opt(w::de::<t::ClaudeEngine>))?,
             is_one_sign_in: w::field(object, "isOneSignIn", w::opt(w::de::<bool>))?,
             second_email: w::field(object, "secondEmail", w::opt(w::de::<String>))?,
+            desktop_sign_in: w::field(object, "desktopSignIn", w::opt(w::de::<t::DesktopSignIn>))?,
         })
     }
 }
@@ -987,6 +1003,7 @@ impl FromWire for t::CrewGoalWaitWhy {
             "not_shared" => Self::NotShared,
             "records_not_mounted" => Self::RecordsNotMounted,
             "record_not_found" => Self::RecordNotFound,
+            "records_account_stopped" => Self::RecordsAccountStopped,
             _ => Self::Unknown,
         })
     }
@@ -1497,6 +1514,7 @@ impl FromWire for t::CrewStopCause {
             "network" => Self::Network,
             "signed_out" => Self::SignedOut,
             "open_files" => Self::OpenFiles,
+            "records_not_mounted" => Self::RecordsNotMounted,
             _ => Self::Unknown,
         })
     }
@@ -1903,6 +1921,16 @@ impl FromWire for t::DeliveryUpdate {
     }
 }
 
+impl FromWire for t::DesktopSignIn {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "desktop-sign-in")? {
+            "api" => Self::Api,
+            "unsure" => Self::Unsure,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 impl FromWire for t::DiskIdentity {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "disk-identity")?;
@@ -1917,6 +1945,31 @@ impl FromWire for t::DiskIdentity {
     }
 }
 
+impl FromWire for t::DiskMissing {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "disk-missing")?;
+        Ok(Self {
+            path: w::field(object, "path", w::de::<String>)?,
+            cause: w::field(object, "cause", w::de::<t::DiskMissingCause>)?,
+            since: w::field(object, "since", w::de::<String>)?,
+            os_error: w::field(object, "osError", w::opt(w::de::<t::OsError>))?,
+        })
+    }
+}
+
+impl FromWire for t::DiskMissingCause {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "disk-missing-cause")? {
+            "notConnected" => Self::NotConnected,
+            "folderMissing" => Self::FolderMissing,
+            "refused" => Self::Refused,
+            "noPermission" => Self::NoPermission,
+            "unreadable" => Self::Unreadable,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 impl FromWire for t::DiskModel {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         Ok(match w::text(json, "disk-model")? {
@@ -1924,6 +1977,21 @@ impl FromWire for t::DiskModel {
             "virtioModern" => Self::VirtioModern,
             "nvmeIntel" => Self::NvmeIntel,
             "nvmeRedHat" => Self::NvmeRedHat,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::DiskMoveStage {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "disk-move-stage")? {
+            "waiting" => Self::Waiting,
+            "preparing" => Self::Preparing,
+            "copying" => Self::Copying,
+            "verifying" => Self::Verifying,
+            "switching" => Self::Switching,
+            "confirming" => Self::Confirming,
+            "removingOld" => Self::RemovingOld,
             _ => Self::Unknown,
         })
     }
@@ -2003,6 +2071,10 @@ impl FromWire for t::FailureCode {
             "guest_unreachable" => Self::GuestUnreachable,
             "timezone_not_set" => Self::TimezoneNotSet,
             "not_enough_disk" => Self::NotEnoughDisk,
+            "disk_missing" => Self::DiskMissing,
+            "disk_location_unusable" => Self::DiskLocationUnusable,
+            "disk_move_failed" => Self::DiskMoveFailed,
+            "disk_move_in_progress" => Self::DiskMoveInProgress,
             "instance_not_running" => Self::AccountNotRunning,
             "claude_not_installed" => Self::ClaudeNotInstalled,
             "claude_version_unavailable" => Self::ClaudeVersionUnavailable,
@@ -2123,6 +2195,7 @@ impl FromWire for t::FailureCode {
             "voice_models_unsupported" => Self::VoiceModelsUnsupported,
             "voice_resource_not_granted" => Self::VoiceResourceNotGranted,
             "chat_limit_reached" => Self::ChatLimitReached,
+            "conversations_not_mounted" => Self::ConversationsNotMounted,
             _ => Self::Unknown,
         })
     }
@@ -2403,6 +2476,17 @@ impl FromWire for t::NoticePreferences {
     }
 }
 
+impl FromWire for t::OldDisk {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "old-disk")?;
+        Ok(Self {
+            path: w::field(object, "path", w::de::<String>)?,
+            bytes: w::field(object, "bytes", w::de::<u64>)?,
+            can_go_back: w::field(object, "canGoBack", w::de::<bool>)?,
+        })
+    }
+}
+
 impl FromWire for t::OsError {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "os-error")?;
@@ -2450,6 +2534,7 @@ impl FromWire for t::Preferences {
             voice: w::field(object, "voice", w::de::<t::VoicePreferences>)?,
             notices: w::field(object, "notices", w::de::<t::NoticePreferences>)?,
             cross_account_consents: w::field(object, "crossAccountConsents", w::list(w::de::<t::CrossAccountConsent>))?,
+            new_account_disk_location: w::field(object, "newAccountDiskLocation", w::opt(w::de::<String>))?,
         })
     }
 }

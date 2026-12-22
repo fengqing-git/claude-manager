@@ -149,7 +149,8 @@
         "disk_full": "ディスクの空きがありません",
         "network": "ネットワークに接続できません",
         "signed_out": "サインアウトされました",
-        "open_files": "開いているファイルが多すぎます"
+        "open_files": "開いているファイルが多すぎます",
+        "records_not_mounted": "会話フォルダがまだつながっていません"
       }
     },
     "question": {

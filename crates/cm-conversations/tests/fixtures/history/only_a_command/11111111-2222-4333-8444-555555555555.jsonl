@@ -1,0 +1,7 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>"}}
+{"type": "user", "uuid": "b", "parentUuid": "a", "message": {"role": "user", "content": "<local-command-stdout>Kept the model</local-command-stdout>"}}
+{"type": "user", "uuid": "c", "parentUuid": "b", "message": {"role": "user", "content": "<command-message>code-review</command-message>\n<command-name>/code-review</command-name>\n<command-args>high the login page</command-args>"}}
+{"type": "user", "uuid": "d", "parentUuid": "c", "isMeta": true, "message": {"role": "user", "content": [{"type": "text", "text": "Review the change."}]}}
+{"type": "assistant", "uuid": "e", "parentUuid": "d", "message": {"id": "msg-e", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "git diff"}}]}}
+{"type": "user", "uuid": "f", "parentUuid": "e", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "changed"}]}}
+{"type": "assistant", "uuid": "g", "parentUuid": "f", "message": {"id": "msg-g", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Two things to fix."}]}}

@@ -58,6 +58,7 @@ import type {
   ChatRunningTasks,
   ChatStarted,
   Check,
+  CheckDiskFolder,
   CheckFolder,
   ClaudeEngines,
   ClaudeExtensionStatus,
@@ -152,6 +153,8 @@ import type {
   DevStatus,
   DevToolAnswer,
   DevToolCall,
+  DiskFolderCheck,
+  DiskLocations,
   DiskUsage,
   DismissDeskNotices,
   DraftProxy,
@@ -203,6 +206,7 @@ import type {
   MergeCrewTasks,
   MoveCrewMember,
   MoveCrewTask,
+  MoveDisk,
   NewChatHost,
   NewCrewProject,
   NewDeveloperKey,
@@ -261,6 +265,7 @@ import type {
   ProxyTarget,
   PutChatHostImage,
   RegisterAccount,
+  RelocateDisks,
   RemoteActivity,
   RemoteActivityQuery,
   RemoteStatus,
@@ -284,6 +289,7 @@ import type {
   SetCrewHandbook,
   SetCrewMemberImage,
   SetCrossAccountConsent,
+  SetDefaultDiskLocation,
   SetDeskQuiet,
   SetDeskSight,
   SetDevAutoReload,
@@ -565,6 +571,17 @@ export interface Methods {
   /** What the account's Linux costs this computer now; polled while its page is on screen. */
   'instance.usage': { params: UsageQuery; result: InstanceUsage };
   'instance.quota': { params: InstanceTarget; result: InstanceQuota };
+  /**
+   * Moves a stopped account's sandbox to another place and answers once that is checked and the
+   * move waits its turn; its state is `moving` until `instance.moveDisk.ended`.
+   */
+  'instance.moveDisk': { params: MoveDisk; result: null };
+  /** Calls the move off while nothing has changed yet; it then ends with `cancelled`. */
+  'instance.moveDisk.cancel': { params: InstanceTarget; result: null };
+  /** Goes back to where the sandbox was, while `status.oldDisk.canGoBack`. */
+  'instance.moveDisk.back': { params: InstanceTarget; result: null };
+  /** Deletes what the last move left behind (`status.oldDisk`) now. */
+  'instance.moveDisk.removeOld': { params: InstanceTarget; result: null };
   /** `~/.claude/CLAUDE.md` in the account's Linux; `instance_not_running` unless it runs. */
   'instructions.get': { params: InstanceTarget; result: ClaudeInstructions };
   /** Saves it while it still holds `revision`; `instructions_changed` otherwise. */
@@ -659,6 +676,11 @@ export interface Methods {
   'proxy.delete': { params: ProxyTarget; result: null };
   /** Asks for the exit address through a saved proxy. */
   'proxy.test': { params: ProxyTarget; result: ProxyCheck };
+  /**
+   * The app's own look every few minutes: as `proxy.test`, but Claude's site is asked only when it
+   * is time to.
+   */
+  'proxy.recheck': { params: ProxyTarget; result: ProxyCheck };
   /** Asks for the exit address through proxy settings that are not saved yet. */
   'proxy.testDraft': { params: DraftProxy; result: ProxyCheck };
   /** Reads a share link or Xray outbound JSON without saving it. */
@@ -679,6 +701,16 @@ export interface Methods {
    * Refused with `workspace_overlaps_shared` when it would lie inside or around shared folders.
    */
   'folder.workspace': { params: InstanceTarget; result: FolderView };
+  /** Every place accounts' sandboxes are or may go, with its free space and its accounts. */
+  'diskLocation.list': { params: null; result: DiskLocations };
+  /** Whether sandboxes could go in a folder; `disk_location_unusable` says why not. */
+  'diskLocation.check': { params: CheckDiskFolder; result: DiskFolderCheck };
+  /** Looks at every place now; accounts whose place is back can start again. */
+  'diskLocation.recheck': { params: null; result: DiskLocations };
+  /** Has new accounts' sandboxes go elsewhere; existing accounts stay where they are. */
+  'diskLocation.setDefault': { params: SetDefaultDiskLocation; result: DiskLocations };
+  /** Finds a place whose disk has another drive letter or name now. */
+  'diskLocation.relocate': { params: RelocateDisks; result: DiskLocations };
   'prefs.get': { params: null; result: Preferences };
   'prefs.update': { params: PreferencesPatch; result: Preferences };
   'crossAccount.setConsent': { params: SetCrossAccountConsent; result: Preferences };
@@ -1103,6 +1135,10 @@ export const PROTOCOL_METHODS = [
   'instance.sessions',
   'instance.usage',
   'instance.quota',
+  'instance.moveDisk',
+  'instance.moveDisk.cancel',
+  'instance.moveDisk.back',
+  'instance.moveDisk.removeOld',
   'instructions.get',
   'instructions.set',
   'ssh.list',
@@ -1147,6 +1183,7 @@ export const PROTOCOL_METHODS = [
   'proxy.update',
   'proxy.delete',
   'proxy.test',
+  'proxy.recheck',
   'proxy.testDraft',
   'proxy.parseLink',
   'folder.list',
@@ -1157,6 +1194,11 @@ export const PROTOCOL_METHODS = [
   'folder.refresh',
   'folder.check',
   'folder.workspace',
+  'diskLocation.list',
+  'diskLocation.check',
+  'diskLocation.recheck',
+  'diskLocation.setDefault',
+  'diskLocation.relocate',
   'prefs.get',
   'prefs.update',
   'crossAccount.setConsent',

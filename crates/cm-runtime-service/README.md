@@ -96,7 +96,9 @@ releases up to 0.1.62 list it, and an update verifies the installed one.
 The fixed local named pipe rejects remote peers. Each peer is checked against
 its kernel PID, SID, start time, immutable installed code and parent. Requests
 contain bounded typed settings, never arbitrary executable paths, arguments or
-environment. Linux uses a fresh local S4U logon with service-defined account and asset SIDs.
+environment. The one path a request may name is the folder that holds an account's
+disk outside the data folder (below).
+Linux uses a fresh local S4U logon with service-defined account and asset SIDs.
 A local requester is logged on itself (`Network`). MSV1_0 S4U can't log on an
 Active Directory or Microsoft Entra ID account here, so such a requester runs as
 a hidden local helper account of its own (`src/helper_account_policy`,
@@ -146,6 +148,33 @@ without creating a profile. On the pinned, owner-verified VM directory and its
 three storage files, one ACL update removes only that SID's allow ACEs and adds
 the new account grant. Owner, SYSTEM, deny ACEs and other account SIDs are
 retained; the updated ACL is checked again before launch.
+
+An account's files normally are in the requester's data folder, which the service
+finds by itself. `storage` in a start request names another place, a dedicated
+folder such as `D:\Claude Manager Linux`, with the files in `<storage>\<account id>`.
+The daemon's word for it counts for nothing (`src/linux_location_policy.rs`,
+`src/windows/linux/location.rs`): impersonating the requester, the service accepts
+only a plain path on a local fixed volume that keeps permissions, opens every folder
+from the volume's root down by the volume path of the open one above it, refuses links
+and names that lead elsewhere, and judges owner and DACL on those same handles. Nobody
+but the requester, SYSTEM, Administrators and TrustedInstaller may own or be able to
+replace a folder above the location; nobody but the requester, SYSTEM, Administrators
+and this account's SID may have any access to the account's folder and files. The
+location's own folder admits no account at all. The service then grants the account's
+SID, reads the DACLs back, and holds every handle without delete sharing until Linux
+exits; QEMU gets the volume paths of these handles. QEMU reads them in the computer's
+ANSI code page, so a path with a character that page lacks is refused: Windows would
+swap it for a similar one, and with it the folder. A refusal has the public code
+`linux_storage_location`, or `linux_storage_characters` for such a character. Requests
+without `storage` are byte for byte what they were, and get the same grants. The
+threats, and what this can't stop, are in `docs/security.md`.
+
+Wherever the files are, QEMU must open the very files the service holds
+(`src/windows/linux/qemu_path.rs`). When the path of the data folder or of the
+installation has a character the code page lacks, the service goes the way QEMU would
+go, and accepts a link there that leads to the same file, if only the requester and
+administrators can change it and what is on its way. It holds those until Linux exits.
+Otherwise the public code is `linux_storage_characters` or `linux_install_characters`.
 
 Linux uses a persistent provider bound to the automatic runtime service: default denies match the
 immutable QEMU application ID in all six IPv4/IPv6 connect, accept and listen

@@ -1,3 +1,4 @@
+pub(crate) mod code_page;
 pub(crate) mod elevated;
 pub(crate) mod hypervisor_setup;
 pub(crate) mod inheritance;

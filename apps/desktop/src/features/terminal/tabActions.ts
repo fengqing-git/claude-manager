@@ -1,7 +1,10 @@
+import { keepDraft } from '@/features/claudeChat/draft/keptDrafts';
 import { CHAT_BY_DEFAULT } from '@/features/claudeChat/featureFlag';
+import { closeWalk } from '@/features/claudeChat/promptHistory/promptWalk';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import type { SessionKind } from '@/ipc/types';
 import { endChatHost } from './hostEnd';
+import { tabToGoBackTo } from './tabRecency';
 import { requestTerminalFocus } from './terminalFocus';
 import { useTerminalStore } from './terminalStore';
 
@@ -35,17 +38,37 @@ function disposeTerminal(id: string): void {
   void import('./terminalRegistry').then((registry) => registry.disposeTerminal(id));
 }
 
-/** Closes a tab and ends its session; a chat tab's host ends with it. */
+/**
+ * Closes a tab and ends its session; a chat tab's host ends with it, and what was left unsent
+ * waits for its conversation to be opened again. From the one on screen, the screen goes back to
+ * the tab looked at before it.
+ */
 export function closeTab(id: string): void {
-  disposeTerminal(id);
-  endChatHost(id);
-  useTerminalStore.getState().closeTab(id);
+  closeTabs([id]);
+}
+
+/**
+ * Closes tabs together: the screen moves once, to a tab that stays. `leaving` names others about
+ * to close too, which it does not go to while there is another.
+ */
+export function closeTabs(ids: readonly string[], leaving: readonly string[] = []): void {
+  const { tabs, active, activateTab } = useTerminalStore.getState();
+  const shown = ids.flatMap((id) => tabs[id] ?? []).find((tab) => active[tab.slot] === tab.id);
+  const next = shown ? tabToGoBackTo(shown, new Set(ids), new Set(leaving)) : null;
+  if (shown && next) activateTab(shown.slot, next);
+  for (const id of ids) {
+    closeWalk(id);
+    keepDraft(id);
+    disposeTerminal(id);
+    endChatHost(id);
+    useTerminalStore.getState().closeTab(id);
+  }
 }
 
 /** Closes every tab of an account except `keep`. */
 export function closeOtherTabs(slot: number, keep: string): void {
   const ids = useTerminalStore.getState().order[slot] ?? [];
-  for (const id of ids) if (id !== keep) closeTab(id);
+  closeTabs(ids.filter((id) => id !== keep));
 }
 
 /** Closes all of an account's tabs, as when it is deleted. */

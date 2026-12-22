@@ -1,0 +1,7 @@
+.state {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  animation: var(--motion-fade-in);
+}

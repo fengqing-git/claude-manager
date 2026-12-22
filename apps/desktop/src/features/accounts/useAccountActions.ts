@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { openTerminalTab } from '@/features/terminal/tabActions';
+import { useCurrentFolder } from '@/features/workspace/currentFolder';
 import { useThisComputer } from '@/features/workspace/thisComputer';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView } from '@/ipc/types';
@@ -17,10 +18,10 @@ import { useCantStart } from './useAccountStatus';
 
 /**
  * The things a person can do to an account, shared by menus, rows, and toolbars. An account the
- * plan leaves out, or a copy of a company seat the company keeps stopped here, can't start
- * (`canStart`, and `cantStart` says why); its start and restart do nothing. Start opens the side
- * the person picks or the account remembers (桌面版 or 終端機版); opening one side while the
- * other is in use reminds them first.
+ * plan leaves out, a copy of a company seat the company keeps stopped here, or one whose sandbox
+ * is being moved or on a missing disk, can't start (`canStart`, and `cantStart` says why); its
+ * start and restart do nothing. Start opens the side the person picks or the account remembers
+ * (桌面版 or 終端機版); opening one side while the other is in use reminds them first.
  */
 export function useAccountActions(view: InstanceView) {
   const { t } = useTranslation();
@@ -30,6 +31,7 @@ export function useAccountActions(view: InstanceView) {
   const dialogs = useDialogs();
   const showError = useErrorToast();
   const thisComputer = useThisComputer(view);
+  const current = useCurrentFolder(view);
   const { id, slot } = view.instance;
   const cantStart = useCantStart(view);
   const canStart = cantStart === undefined;
@@ -41,11 +43,14 @@ export function useAccountActions(view: InstanceView) {
   return useMemo(() => {
     const context = { instanceId: id };
     const report = (error: unknown) => showError(error, context);
-    // A new conversation starts on "This computer"; its folder is made the first time.
-    const openClaudeTab = () => {
-      void thisComputer().then((path) => {
-        if (path) openTerminalTab(slot, 'claude', path);
-      });
+    // On "This computer" when no folder is given; its folder is made the first time.
+    const openClaudeTab = (folder?: string) => {
+      if (folder) openTerminalTab(slot, 'claude', folder);
+      else {
+        void thisComputer().then((path) => {
+          if (path) openTerminalTab(slot, 'claude', path);
+        });
+      }
       void navigate({ to: '/accounts/$slot', params: { slot } });
     };
     return {
@@ -72,9 +77,11 @@ export function useAccountActions(view: InstanceView) {
           .catch((error) => showError(error, context));
       },
       openDesktop: () => sides.beforeDesktop(desktop.open),
-      newClaudeTab: () => sides.beforeTab(openClaudeTab),
+      /** A new conversation in the account's current folder, as its page would open one. */
+      newClaudeTab: () =>
+        sides.beforeTab(() => openClaudeTab(current.kind === 'project' ? current.path : undefined)),
       /** The terminal a notice asks the person to sign in from, beside 桌面版 on purpose. */
-      openSignInTab: openClaudeTab,
+      openSignInTab: () => openClaudeTab(),
       copyCommand: async () => {
         const command = commandOf(view);
         await host.copyText(command);
@@ -96,6 +103,7 @@ export function useAccountActions(view: InstanceView) {
     dialogs,
     showError,
     thisComputer,
+    current,
     id,
     slot,
     view,

@@ -16,7 +16,7 @@
     "now": {
       "cli": "Uses the CLI now",
       "desktop": "Uses Desktop now",
-      "nobody": "Nobody is signed in yet"
+      "nobody": "No sign-in to use yet"
     },
     "inUse": "In use",
     "state": {
@@ -25,10 +25,16 @@
       "sameAsCli": "Same account as the CLI",
       "needsAuthorization": "Not authorized yet",
       "ended": "Sign-in ended",
-      "signedOut": "Not signed in"
+      "signedOut": "Not signed in",
+      "api": "Signed in with an API",
+      "unsure": "Sign-in unknown"
     },
     "authorizedAs": "Authorized for {email}",
     "noEmail": "The signed-in account",
+    "known": {
+      "api": "Conversations can’t use Claude Desktop’s API sign-in; sign in with a Claude account for them.",
+      "unsure": "Claude Desktop shows whether it’s signed in once you start a conversation in its Code tab."
+    },
     "action": {
       "authorize": "Authorize",
       "authorizeNamed": "Authorize Claude Desktop’s account in {name}",
@@ -60,6 +66,8 @@
       "signInCli": "The CLI isn’t signed in",
       "signInDesktop": "Claude Desktop isn’t signed in",
       "nobody": "This account isn’t signed in to Claude yet",
+      "unusable": "This account has no sign-in to use yet",
+      "unusableDesktop": "Claude Desktop has no sign-in to use yet",
       "blocked": {
         "key": {
           "title": "A key is set in this Linux, so the Desktop engine can’t be used",
@@ -174,9 +182,11 @@
         "changed": "Claude Desktop changed its account",
         "cliEnded": "CLI sign-in ended",
         "cliOnly": "CLI only",
+        "desktopApi": "Desktop only, with an API",
         "desktopEnded": "Desktop authorization ended",
         "desktopOnly": "Desktop only, not authorized",
         "desktopReady": "Desktop only, authorized",
+        "desktopUnsure": "CLI signed in, Desktop unknown",
         "nobody": "Nobody signed in",
         "offerBoth": "Just signed in to Desktop, CLI has another account (asks)",
         "offerCliEnded": "Just signed in to Desktop, CLI sign-in ended (asks)",

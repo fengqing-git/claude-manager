@@ -3,7 +3,7 @@
 // pictures, how it started, whether anything was said in it) is in the host it last ran in, and
 // only `chat.start` takes it from there: a host that ended before that took all of it along.
 import type { ChatHost, ChatRef } from '@/ipc/types';
-import { isHostOver, watchChatHost } from './chatHosts';
+import { endHost, type HostClient, isHostOver, tabOfHost, watchChatHost } from './chatHosts';
 import { useTerminalStore } from './terminalStore';
 
 interface Left {
@@ -41,6 +41,19 @@ export function leaveHost(tabId: string, host: ChatHost): Promise<void> {
   });
 }
 
+/** Whether a tab left this host and has yet to go on. */
+export function isHostLeft(host: string): boolean {
+  return left.some((one) => one.host.id === host);
+}
+
+/**
+ * Ends a host that was left, unless a tab holds it again: the background service may have rebuilt
+ * the conversation there by itself, and the tab then joined it.
+ */
+export async function endLeftHost(client: HostClient, host: string): Promise<void> {
+  if (tabOfHost(host) === null) await endHost(client, host);
+}
+
 /** The conversation that ran in the newest host the tab left, while that one is still kept. */
 export function chatLeftBy(tabId: string): ChatRef | null {
   const ran = left.findLast(
@@ -60,5 +73,9 @@ export function handOnLeftHosts(from: string, to: string): void {
 }
 
 useTerminalStore.subscribe((state, previous) => {
-  if (state.tabs !== previous.tabs) release((one) => !state.tabs[one.tabId]);
+  if (state.tabs === previous.tabs) return;
+  // All of them at once (`closeAll`): the app quits, and its next launch finds what they left, as
+  // it finds their own hosts.
+  if (Object.keys(state.order).length === 0) left = [];
+  else release((one) => !state.tabs[one.tabId]);
 });

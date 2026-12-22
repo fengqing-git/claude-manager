@@ -43,6 +43,9 @@ interface types {
     /// Version of the account's picture (`avatar.png` in its folder): a short hash of the
     /// file, so clients know when to fetch it again. `null` shows its initial on its color.
     avatar: option<string>,
+    /// Which folder holds the account's Linux disk (docs/data-model.md); `null` is Claude
+    /// Manager's data folder.
+    disk-location: option<disk-location-id>,
     sort-order: u32,
     created-at: timestamp,
     updated-at: timestamp,
@@ -125,6 +128,10 @@ interface types {
     stopping,
     /// The last start failed; the account can be started again.
     failed(account-state-failed),
+    /// Its Linux disk is on its way to another place, or waits for its turn; the account can't
+    /// start meanwhile (`disk_move_in_progress`). It stays in this state while it starts once
+    /// to check (`confirming`).
+    moving(account-state-moving),
     deleting,
     /// One that came after the version of the API the plugin was built for.
     unknown,
@@ -132,6 +139,14 @@ interface types {
 
   record account-state-failed {
     error: failure,
+  }
+
+  record account-state-moving {
+    /// The place it goes to.
+    to: string,
+    stage: disk-move-stage,
+    /// Every stage this move goes through, in order.
+    stages: list<disk-move-stage>,
   }
 
   record account-state-starting {
@@ -180,6 +195,12 @@ interface types {
     /// The account was imported from a copy of such a seat, so it can't start here
     /// (`account_copy_restricted`); only present while true.
     copy-blocked: option<bool>,
+    /// The place of the account's Linux disk can't be reached, so the account can't start
+    /// (`disk_missing`). Gone by itself once the place is back.
+    disk-missing: option<disk-missing>,
+    /// What the last move of its disk left where the disk was, until the account has started
+    /// from where it is now.
+    old-disk: option<old-disk>,
     /// Claude Code in Linux as this start left it; only while Linux runs, from the time it was
     /// checked.
     claude-code: option<claude-code-status>,
@@ -852,7 +873,9 @@ interface types {
     daemon,
     data-dir,
     disk-space,
+    disk-location,
     filevault,
+    disk-location-encryption,
     virtualization,
     vm-helper,
     shortcuts,
@@ -885,6 +908,7 @@ interface types {
     shadowed,
     not-on-path,
     denied,
+    leftover,
     failed,
     no-answer,
   }
@@ -966,6 +990,9 @@ interface types {
     is-one-sign-in: option<bool>,
     /// Whom the second place holds a sign-in as, whether or not that counts for anything.
     second-email: option<string>,
+    /// With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.
+    /// Absent when nobody is signed in to it.
+    desktop-sign-in: option<desktop-sign-in>,
   }
 
   /// Whether the Claude extension is installed in an account's own browser on this computer
@@ -2003,6 +2030,10 @@ interface types {
     records-not-mounted,
     /// `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
     record-not-found,
+    /// `claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last
+    /// part of the conversation. Opening the goal starts it; the goal goes on once that part is on
+    /// this computer.
+    records-account-stopped,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -2697,6 +2728,8 @@ interface types {
     signed-out,
     /// Its account's Linux has as many files open in shared folders at once as it may.
     open-files,
+    /// This computer's folder of conversations is not mounted in its account's Linux.
+    records-not-mounted,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -3274,6 +3307,17 @@ interface types {
     error: option<failure>,
   }
 
+  /// How Claude Desktop is signed in where it named no account. Claude Code cannot be authorized for
+  /// either.
+  enum desktop-sign-in {
+    /// With an API instead of a Claude account, when its Code tab was last used.
+    api,
+    /// It was opened in this Linux and says nothing until its Code tab is used.
+    unsure,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
   enum desktop-worktree-base {
     fresh,
     head,
@@ -3300,11 +3344,62 @@ interface types {
     bus: string,
   }
 
+  /// Identifies a folder outside the data folder that holds accounts' Linux disks.
+  type disk-location-id = string;
+
+  /// Why a place, and so the disks in it, can't be reached. The daemon looks again every few
+  /// seconds, and clears this by itself once the place is back.
+  record disk-missing {
+    /// Where the place was; its disk may have another path now.
+    path: string,
+    cause: disk-missing-cause,
+    /// When the daemon first found it so.
+    since: timestamp,
+    /// What the system said, for 「詳細資訊」.
+    os-error: option<os-error>,
+  }
+
+  /// In errors (`disk_missing`), `reason` has the same names in snake case.
+  enum disk-missing-cause {
+    /// Its disk is not connected, or another disk is at its path.
+    not-connected,
+    /// Its disk is there, but the folder is not, or is no longer this place.
+    folder-missing,
+    /// macOS refused Claude Manager's background service whatever the permissions say
+    /// (`EPERM`), as for shared folders.
+    refused,
+    /// The folder's own permissions keep the user out.
+    no-permission,
+    /// Reading it failed in another way (`osError`).
+    unreadable,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
   enum disk-model {
     virtio-transitional,
     virtio-modern,
     nvme-intel,
     nvme-red-hat,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  /// What a move is doing, in order.
+  enum disk-move-stage {
+    /// Another account's move is under way; they go one at a time.
+    waiting,
+    /// Looking at the account and at the place its disk goes to.
+    preparing,
+    copying,
+    /// Reading the copy back and comparing it with the original.
+    verifying,
+    /// The copy becomes the account's disk.
+    switching,
+    /// Starting the account once to see that it works from there, then stopping it.
+    confirming,
+    /// Deleting the original.
+    removing-old,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -3404,6 +3499,10 @@ interface types {
     guest-unreachable,
     timezone-not-set,
     not-enough-disk,
+    disk-missing,
+    disk-location-unusable,
+    disk-move-failed,
+    disk-move-in-progress,
     account-not-running,
     claude-not-installed,
     claude-version-unavailable,
@@ -3524,6 +3623,7 @@ interface types {
     voice-models-unsupported,
     voice-resource-not-granted,
     chat-limit-reached,
+    conversations-not-mounted,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }
@@ -4209,6 +4309,18 @@ interface types {
     sound: option<bool>,
   }
 
+  /// The files a move left where the disk was. The daemon deletes them by itself once the account
+  /// has started from where its disk is now.
+  record old-disk {
+    /// The place they are in.
+    path: string,
+    /// What deleting them frees, as last measured.
+    bytes: u64,
+    /// The account has not started from where its disk is now, so going back to them loses
+    /// nothing. `false` once it has: they only wait to be deleted then.
+    can-go-back: bool,
+  }
+
   record open-browser {
     account: account-id,
     url: option<string>,
@@ -4406,6 +4518,9 @@ interface types {
     /// The organizations between whose accounts a conversation goes on without the person
     /// choosing (`docs/cross-account.md`); only the app's own windows change it.
     cross-account-consents: list<cross-account-consent>,
+    /// Which folder new accounts' Linux disks go in (docs/data-model.md); `null` is Claude
+    /// Manager's data folder. Changed only by a request of its own, as `shortcuts` is.
+    new-account-disk-location: option<disk-location-id>,
   }
 
   /// Changes to preferences; absent fields stay as they are.
@@ -4483,7 +4598,8 @@ interface types {
     updated-at: timestamp,
   }
 
-  /// What a proxy check found: the address the world sees, asked through the proxy.
+  /// What a proxy check found: the address Claude sees, asked through the proxy, or the one other
+  /// sites see while Claude's own site does not say.
   record proxy-check {
     exit-ip: string,
     /// ISO 3166-1 alpha-2 code of the exit address, when the service reports one.
@@ -4491,6 +4607,8 @@ interface types {
     /// How long the whole request through the proxy took.
     latency-ms: u32,
     location: option<proxy-location>,
+    /// The proxy sends sites different ways: other sites see it in another country than Claude.
+    is-split: option<bool>,
   }
 
   /// How an account's connections through its proxy are going.

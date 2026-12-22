@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChatHost } from '@/ipc/types';
-import { applyChatHostEvent, resetChatHosts } from './chatHosts';
-import { liveHost } from './heldTestKit';
-import { chatLeftBy, handOnLeftHosts, leaveHost, releaseLeftHosts } from './leftHosts';
+import { applyChatHostEvent, holdChatHost, releaseChatHost, resetChatHosts } from './chatHosts';
+import { fakeClient, liveHost } from './heldTestKit';
+import {
+  chatLeftBy,
+  endLeftHost,
+  handOnLeftHosts,
+  isHostLeft,
+  leaveHost,
+  releaseLeftHosts,
+} from './leftHosts';
 import { useTerminalStore } from './terminalStore';
 
 const chatOf = (id: string) => ({ instance: 'work', session: `session-of-${id}` });
@@ -103,6 +110,36 @@ describe('an ended host a chat tab moved on from', () => {
     await settle();
     expect(left.mayEnd).toBe(true);
   });
+
+  it('stays for the next launch when the app quits, all its tabs going at once', async () => {
+    const left = leave(openTab(), ended('one'));
+    expect(isHostLeft('host-one')).toBe(true);
+    useTerminalStore.getState().closeAll();
+    await settle();
+    expect(left.mayEnd).toBe(false);
+    expect(isHostLeft('host-one')).toBe(false);
+  });
+
+  it('may end with the last tab closed by hand, or with its account’s', async () => {
+    const tabId = openTab();
+    const own = leave(tabId, ended('one'));
+    useTerminalStore.getState().closeTab(tabId);
+    const others = leave(openTab(), ended('two'));
+    useTerminalStore.getState().closeAll(1);
+    await settle();
+    expect([own.mayEnd, others.mayEnd]).toEqual([true, true]);
+  });
+});
+
+it('ends a host that was left, not one a tab holds again', async () => {
+  const { client } = fakeClient();
+  const tabId = openTab();
+  holdChatHost(tabId, ended('one'), client);
+  await endLeftHost(client, 'host-one');
+  expect(client.call).not.toHaveBeenCalled();
+  releaseChatHost(tabId);
+  await endLeftHost(client, 'host-one');
+  expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.end', { host: 'host-one' });
 });
 
 it('keeps no host that still runs: nothing may start beside its claude', async () => {

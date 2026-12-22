@@ -10,7 +10,7 @@ use cm_model::{InstanceId, Slot};
 use cm_platform::Paths;
 use cm_proto::FeedbackItemKind;
 
-use super::crash;
+use super::{crash, stage};
 
 /// Files untouched for longer than this are left out.
 pub(super) const RECENT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -55,31 +55,33 @@ pub(super) struct Source {
     pub(super) encoding: Encoding,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Account {
     pub(super) id: InstanceId,
     pub(super) slot: Slot,
+    /// The folder with its Linux disk, wherever that is; `None` when it can't be read.
+    pub(super) linux: Option<PathBuf>,
 }
 
-/// Account files: where under the account's folder, its kind, and its name in the report.
-const ACCOUNT_FILES: [(&str, FeedbackItemKind, &str); 4] = [
+/// The logs beside an account's Linux disk: the file, its kind, and its name in the report.
+const LINUX_LOGS: [(&str, FeedbackItemKind, &str); 4] = [
     (
-        "vm/console.log",
+        "console.log",
         FeedbackItemKind::LinuxConsole,
         "linux/console.log",
     ),
     (
-        "vm/console.log.1",
+        "console.log.1",
         FeedbackItemKind::LinuxConsole,
         "linux/console.1.log",
     ),
     (
-        "vm/helper.log",
+        "helper.log",
         FeedbackItemKind::LinuxHelper,
         "linux/helper.log",
     ),
     (
-        "vm/helper.log.1",
+        "helper.log.1",
         FeedbackItemKind::LinuxHelper,
         "linux/helper.1.log",
     ),
@@ -95,7 +97,7 @@ pub(super) fn sources(
     let mut found = daemon_logs(paths.log_dir(), now);
     found.extend(app_logs(paths.log_dir(), now));
     for account in accounts {
-        found.extend(account_logs(paths, account, now));
+        found.extend(account_logs(account, now));
     }
     found.extend(crash::reports(home, now));
     found.extend(crash::dumps(home, now));
@@ -147,12 +149,22 @@ fn app_logs(dir: &Path, now: SystemTime) -> Vec<Source> {
         .collect()
 }
 
-fn account_logs(paths: &Paths, account: &Account, now: SystemTime) -> Vec<Source> {
-    let root = paths.instance_dir(account.id);
-    ACCOUNT_FILES
+/// Reads the logs in `linux` once, which makes copying them quick right after. A disk that hangs
+/// keeps this from ending. Blocking.
+pub(super) fn read_ahead(linux: &Path) {
+    for (file, ..) in LINUX_LOGS {
+        let _ = stage::log_tail(&linux.join(file), ACCOUNT_LOG_BYTES);
+    }
+}
+
+fn account_logs(account: &Account, now: SystemTime) -> Vec<Source> {
+    let Some(linux) = &account.linux else {
+        return Vec::new();
+    };
+    LINUX_LOGS
         .iter()
-        .filter_map(|(relative, kind, name)| {
-            let path = root.join(relative);
+        .filter_map(|(file, kind, name)| {
+            let path = linux.join(file);
             let modified = regular_file(&path)?.modified().ok()?;
             is_recent(modified, now).then(|| Source {
                 name: format!("accounts/claude{}/{name}", account.slot.get()),
@@ -255,17 +267,19 @@ mod tests {
         }
         write(&logs.join("gui.log"), "gui");
         write(&logs.join("other.log"), "other");
-        let account = Account {
-            id: InstanceId::generate(),
+        let id = InstanceId::generate();
+        let instance = paths.instance_dir(id);
+        let accounts = [Account {
+            id,
             slot: Slot::new(3).unwrap(),
-        };
-        let instance = paths.instance_dir(account.id);
+            linux: Some(instance.join("vm")),
+        }];
         write(&instance.join("vm/console.log"), "boot");
         // Audit logs of what Claude ran are content, never diagnostics.
         write(&instance.join("calls.log"), "rm -rf secrets");
         let home = root.path().join("home");
         let now = SystemTime::now();
-        let found = sources(&paths, &home, &[account], now);
+        let found = sources(&paths, &home, &accounts, now);
         let names: Vec<&str> = found.iter().map(|source| source.name.as_str()).collect();
         assert_eq!(
             names,
@@ -280,7 +294,43 @@ mod tests {
         assert!(found.iter().all(|source| source.process.is_none()));
         // Nothing is recent a month later.
         let later = now + Duration::from_secs(30 * 24 * 60 * 60);
-        assert!(sources(&paths, &home, &[account], later).is_empty());
+        assert!(sources(&paths, &home, &accounts, later).is_empty());
+    }
+
+    #[test]
+    fn linux_logs_come_from_where_the_disk_is() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = Paths::with_root(Profile::Dev, root.path().join("data"));
+        let account = |slot, linux| Account {
+            id: InstanceId::generate(),
+            slot: Slot::new(slot).unwrap(),
+            linux,
+        };
+        let there = root.path().join("disk/account");
+        let moved = account(1, Some(there.clone()));
+        let away = account(2, None);
+        for file in ["console.log", "console.log.1", "helper.log", "helper.log.1"] {
+            write(&there.join(file), "now");
+            // What the disk left where it was.
+            for account in [&moved, &away] {
+                let before = paths.instance_dir(account.id).join("vm");
+                write(&before.join(file), "before");
+            }
+        }
+
+        let found = sources(&paths, root.path(), &[moved, away], SystemTime::now());
+
+        let names: Vec<&str> = found.iter().map(|source| source.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "accounts/claude1/linux/console.log",
+                "accounts/claude1/linux/console.1.log",
+                "accounts/claude1/linux/helper.log",
+                "accounts/claude1/linux/helper.1.log",
+            ]
+        );
+        assert!(found.iter().all(|source| source.path.starts_with(&there)));
     }
 
     #[cfg(unix)]

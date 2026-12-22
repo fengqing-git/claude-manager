@@ -1,0 +1,45 @@
+.form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* The warnings about a folder line up with the words under them. */
+.form > ul {
+  padding-inline: 4px;
+}
+
+/* Whether it fits, then what happens: two quiet lines above the buttons. */
+.facts {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.facts [role="status"] {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts [data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+/* Why it couldn't start, then what can be done about it. */
+.hint {
+  display: grid;
+  gap: 2px;
+}
+
+/* In a narrow window the two buttons stack, the suggested one below. */
+.buttons {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

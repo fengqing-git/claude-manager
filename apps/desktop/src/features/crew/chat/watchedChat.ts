@@ -88,12 +88,7 @@ export function bindChat(key: string, client: DaemonClient, chat: ChatRef): void
 /** Lets the conversation go: its watch closes and what the chat held of it goes. */
 export function releaseChat(key: string): void {
   forgetDaemonChat(key);
-  useChatStore.setState((state) => {
-    if (!state.viewers[key] && !state.chats[key]) return state;
-    const { [key]: _viewer, ...viewers } = state.viewers;
-    const { [key]: _chat, ...chats } = state.chats;
-    return { viewers, chats };
-  });
+  useChatStore.getState().remove(key);
 }
 
 /**

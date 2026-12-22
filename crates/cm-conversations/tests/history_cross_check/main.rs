@@ -195,6 +195,55 @@ fn reads_every_transcript_as_history_py_does() {
 }
 
 #[test]
+fn lists_sessions_that_begin_with_large_pictures_as_history_py_does() {
+    if !has_python() {
+        eprintln!("skipped: no python3, or no guest history.py");
+        return;
+    }
+    let scratch = scratch();
+    let picture = |length: usize| {
+        let data = "A".repeat(length);
+        format!(r#"{{"type":"image","source":{{"type":"base64","data":"{data}"}}}}"#)
+    };
+    let (large, too_large) = (picture(1536 * 1024), picture(33 * 512 * 1024));
+    let words = r#"{"type":"text","text":"[Image #1] Why is this red?"}"#;
+    let model = user("m", None, json!("<command-name>/model</command-name>"));
+    let cases = [
+        (vec![], [words, ",", &large], "Why is this red?"),
+        (
+            vec![model.clone()],
+            [words, ",", &large],
+            "Why is this red?",
+        ),
+        (vec![], [words, ",", &too_large], "Why is this red?"),
+        (vec![], [&too_large, ",", words], ""),
+        (vec![model], [&too_large, "", ""], ""),
+        (
+            vec![],
+            [r#"{"type":"tool_result","content":["#, &too_large, "]}"],
+            "",
+        ),
+    ];
+    let mut folders = Vec::new();
+    for (case, (before, content, _)) in cases.iter().enumerate() {
+        let folder = scratch.path().join(format!("case{case}"));
+        fs::create_dir_all(&folder).unwrap();
+        let message = format!(r#"{{"role":"user","content":[{}]}}"#, content.concat());
+        let line = format!("{{\"type\":\"user\",\"message\":{message}}}\n");
+        write(&folder, before, line.as_bytes());
+        let reply = assistant("b", None, json!([text_block("I see.")]));
+        append(&folder, &[reply, user("c", None, json!("Thanks."))]);
+        folders.push(folder);
+    }
+    let answers = python(&folders);
+    for ((folder, answer), (_, _, title)) in folders.iter().zip(&answers).zip(&cases) {
+        let mine = listed(folder);
+        assert_eq!(mine, python_listed(answer), "{}", folder.display());
+        assert_eq!((mine.len(), &mine[0][1]), (1, &json!(title)));
+    }
+}
+
+#[test]
 fn reads_records_of_any_shape_as_history_py_does() {
     if !has_python() {
         eprintln!("skipped: no python3, or no guest history.py");

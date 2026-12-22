@@ -43,15 +43,18 @@ mod tests {
         "notice_window_open",
         "notice_window_call",
     ];
-    /// What a desktop window's page may call: its own toplevel's frames and input, and 「斷開」
-    /// on the app's bar.
-    const DESKTOP_COMMANDS: [&str; 13] = [
+    /// What a desktop window's page may call: its own toplevel's frames, input and sound, and
+    /// 「斷開」 on the app's bar.
+    const DESKTOP_COMMANDS: [&str; 16] = [
         "desktop_window_attach",
         "desktop_frame_done",
         "desktop_frame_fallback",
         "desktop_input",
         "desktop_paste",
         "desktop_window_command",
+        "desktop_sound_attach",
+        "desktop_sound_report",
+        "desktop_sound_mute",
         "desktop_picker_places",
         "desktop_picker_list",
         "desktop_picker_linux_list",

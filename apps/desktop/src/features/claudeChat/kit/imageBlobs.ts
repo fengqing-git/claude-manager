@@ -14,8 +14,22 @@ export function releaseImage(url: string): void {
   blobs.delete(url);
 }
 
+const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,/;
+
+/** A small image of a saved conversation comes whole inside its address. */
+function dataBlob(url: string): Blob | null {
+  const head = DATA_URL.exec(url);
+  if (!head?.[1]) return null;
+  try {
+    const bytes = Uint8Array.from(atob(url.slice(head[0].length)), (byte) => byte.charCodeAt(0));
+    return new Blob([bytes], { type: head[1] });
+  } catch {
+    return null;
+  }
+}
+
 export function imageBlob(url: string): Blob | null {
-  return blobs.get(url) ?? null;
+  return blobs.get(url) ?? dataBlob(url);
 }
 
 const EXTENSIONS: Readonly<Record<string, string>> = {

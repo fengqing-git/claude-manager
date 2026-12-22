@@ -1,4 +1,5 @@
 // A tab lets go of the daemon's conversation: it closed.
+import { forgetAttachmentsNotKept } from './attachmentsNotKept';
 import { dropDaemonPort } from './daemonAsk';
 import { forgetFills } from './daemonContent';
 import { dropLink } from './daemonLink';
@@ -13,5 +14,6 @@ export function forgetDaemonChat(tabId: string): void {
   forgetFills(tabId);
   forgetEngineFailure(tabId);
   forgetWaitingPutBack(tabId);
+  forgetAttachmentsNotKept(tabId);
   forgetDaemonTab(tabId);
 }

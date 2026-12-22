@@ -227,6 +227,38 @@ fn retry_is_refused_while_the_menu_holds_the_keys() {
 }
 
 #[test]
+fn a_command_is_refused_while_the_menu_holds_the_keys() {
+    let mut harness = turned_away();
+    unqueue(&mut harness);
+    let refused = harness.send("k2", "/compact");
+    assert!(is_in_terminal(&refused), "{refused:?}");
+    assert_eq!(entered(&harness).len(), 1);
+    assert!(harness.typed().is_empty());
+}
+
+/// `/config` sent from the chat opens a screen nobody tells the conversation of.
+#[test]
+fn a_command_the_screen_of_another_turns_away_goes_once_that_closes() {
+    let mut harness = Harness::started();
+    harness.send("k1", "/config").ok();
+    filled(&mut harness, None);
+    assert_eq!(harness.typed(), ["\r"]);
+    harness.send("k2", "/compact").ok();
+    filled(&mut harness, Some("dialog"));
+    assert_eq!(need(&harness), menu());
+    assert_eq!(queue_texts(&harness), [("/compact".to_owned(), true)]);
+    let refused = harness.send("k3", "/clear");
+    assert!(is_in_terminal(&refused), "{refused:?}");
+    assert_eq!(harness.typed(), ["\r"]);
+    harness.screen(Observation::Mode(Some(PermissionModeId::Default)));
+    assert_eq!(entered(&harness), ["/config", "/compact", "/compact"]);
+    filled(&mut harness, None);
+    assert_eq!(harness.typed(), ["\r", "\r"]);
+    assert!(harness.viewer().queue.is_empty());
+    assert_eq!(state(&harness), ConversationState::Idle);
+}
+
+#[test]
 fn close_menu_types_esc_alone_and_sends_the_message_again_a_moment_later() {
     let mut harness = turned_away();
     assert_eq!(

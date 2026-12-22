@@ -18,6 +18,8 @@ mod child;
 pub mod clipboard_image;
 mod cpu;
 mod daemon_process;
+#[cfg(any(target_os = "macos", windows))]
+mod disk_location;
 #[cfg_attr(windows, path = "windows/disk_usage.rs")]
 mod disk_usage;
 #[cfg(any(windows, test))]
@@ -82,7 +84,8 @@ mod windows;
 mod windows_child_thread_policy;
 
 pub use account_policy::{
-    AccountGuestKind, account_guest_name, windows_linux_account_sid, windows_linux_assets_sid,
+    AccountGuestKind, account_guest_name, set_disk_locations, windows_linux_account_sid,
+    windows_linux_assets_sid,
 };
 #[cfg(windows)]
 pub use app::installed_app_dir;
@@ -101,6 +104,12 @@ pub use child::{
 pub use cpu::{CpuTimes, cpu_times};
 pub use daemon_process::{
     DaemonProcess, Refusal, StopError, Stopped, is_app_process, recorded_daemon_pid,
+};
+#[cfg(any(target_os = "macos", windows))]
+pub use disk_location::{
+    DISK_SPARE_BYTES, DiskFacts, DiskFolder, DiskFolderRefusal, DiskFolderRules,
+    DiskLocationMarker, PreparedDiskLocation, check_disk_folder, disk_facts, own_disk_folders,
+    prepare_disk_location, read_disk_location,
 };
 pub use disk_usage::{Count, DiskMeter, private_size};
 pub use file_clone::clone_file_into;
@@ -132,11 +141,9 @@ pub use overrides::{
     EnvOverride, enter_linked_window, env_override, is_installed_app, is_linked_window,
     is_remote_daemon, warn_about_ignored_overrides,
 };
-#[cfg(windows)]
-pub use paths::create_private_dir_new;
 pub use paths::{
-    Paths, PathsError, create_private_dir, create_private_dir_if_missing, profile_from_env,
-    without_verbatim_prefix,
+    Paths, PathsError, create_private_dir, create_private_dir_if_missing, create_private_dir_new,
+    profile_from_env, without_verbatim_prefix,
 };
 pub use private_file::{
     check_owned_directory, check_owned_file, check_private_directory, check_private_file,
@@ -161,6 +168,8 @@ pub use shortcut::{
     install_link, is_command_file, link_status, path_block, prepare_link_dir, remove_link,
     remove_path_block, runs_program, startup_file,
 };
+#[cfg(windows)]
+pub use windows::code_page::read_in_code_page;
 #[cfg(windows)]
 pub use windows::elevated::{ElevatedProcess, ElevatedStart, start_elevated};
 #[cfg(windows)]

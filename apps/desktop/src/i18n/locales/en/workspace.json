@@ -23,6 +23,7 @@
     "copyBlockedNote": "This account can’t start here, so conversations can’t open",
     "sharedFolder": "Shared “{folder}” with {name}.",
     "startsOnThisComputer": "Starts on this computer, no folder needed",
+    "startsInFolder": "Starts in “{folder}”",
     "geo": {
       "estimate": "Estimated IP location",
       "manual": "Manual city correction",
@@ -54,6 +55,8 @@
     "thisComputerShort": "No folder needed, for quick tasks like troubleshooting",
     "newTab": "New conversation or shell",
     "newClaudeTab": "New Claude conversation",
+    "newClaudeTabOnThisComputer": "New Claude conversation on this computer",
+    "onThisComputer": "On this computer",
     "newShellTab": "New shell",
     "chooseFolder": "Choose folder…",
     "recentFolders": "Recent folders",
@@ -114,6 +117,7 @@
       "closeOthers": "Close other tabs",
       "delete": "Delete conversation…",
       "needsRunning": "Start the account to use this",
+      "needsStart": "Once the conversation has started",
       "pathCopied": "Folder path copied",
       "sessionCopied": "Session ID copied"
     },
@@ -157,6 +161,10 @@
     "noMatches": "No matches",
     "failedTitle": "Couldn’t open",
     "connecting": "Connecting…",
+    "waitsFor": {
+      "moving": "Waiting for this account’s conversations to move to this computer…",
+      "notMounted": "Waiting for the conversations folder on this computer to connect…"
+    },
     "held": {
       "attaching": "Reconnecting…",
       "takenOver": "Another window took this over",
@@ -167,7 +175,8 @@
       "serviceRestarted": "Interrupted: the background service restarted",
       "otherVersion": "Interrupted: the app changed versions",
       "claudeDesktop": "Continued in Claude Desktop",
-      "relaunching": "Switching… Claude Code is starting again"
+      "relaunching": "Switching… Claude Code is starting again",
+      "queued": "{count, plural, one {A message is still waiting in line and is sent} other {# messages are still waiting in line and are sent}} when you continue"
     },
     "copiedFromLinux": "Copied to the clipboard",
     "windows": {
@@ -332,7 +341,10 @@
       "recordApproved": "Plan · approved",
       "recordKept": "Plan · kept planning",
       "recordMode": "then {mode}",
-      "modeFailed": "The plan is approved, but the mode could not be switched to {mode}. Use the mode menu under the message box."
+      "modeFailed": "The plan is approved, but the mode could not be switched to {mode}. Use the mode menu under the message box.",
+      "keepWithNote": "Keep planning with a note",
+      "noteLabel": "Tell Claude what to change",
+      "notePlaceholder": "Optional, for example: split step 2 into smaller parts"
     },
     "image": {
       "add": "Add photos",
@@ -366,7 +378,8 @@
       "failed": "The file was not sent. Try again.",
       "diskFull": "The sandbox is out of disk space. The message was not sent.",
       "tooLong": "With the file paths the message is too long. Shorten the text or remove a file.",
-      "unreadable": "{name} couldn’t be read. Drag it here instead."
+      "unreadable": "{name} couldn’t be read. Drag it here instead.",
+      "notKept": "The attachments in the message box were not kept. Add them again."
     },
     "build": {
       "label": "Where builds and tests run",
@@ -409,7 +422,11 @@
       "switching": "Switching to {mode}…",
       "stillSwitching": "Still switching modes. Try again in a moment.",
       "asking": "Claude is waiting for your answer. Switch modes once you have given it.",
-      "switchFailed": "Claude Code could not start in {mode}, so the conversation went on in the mode it had."
+      "switchFailed": "Claude Code could not start in {mode}, so the conversation went on in the mode it had.",
+      "bypassBodyTasks": "Claude can change files and run any command without asking, including in shared folders this account can write to. Claude Code in this tab restarts on the same conversation to turn it on. Only this tab is affected, and switching back restarts it again. {count, plural, one {The background task} other {The # background tasks}} running now will stop.",
+      "leaveTitle": "Leave full access?",
+      "leaveBody": "Claude restarts, and {count, plural, one {the background task} other {# background tasks}} running now will stop. The conversation goes on in {mode}.",
+      "leaveConfirm": "Stop and switch"
     },
     "model": {
       "label": "Model",
@@ -562,6 +579,18 @@
       "resumeFailed": "Couldn’t read this conversation’s past, but Claude still remembers it.",
       "resumePartial": "This conversation is long, so only the latest part is shown above.",
       "loading": "Reading the conversation",
+      "past": {
+        "loading": "Reading what came before",
+        "waiting": "Waiting for this account’s sandbox",
+        "waitingDetail": "What came before is in the sandbox. It will show up here once the sandbox can be reached.",
+        "unread": "Can’t read the earlier conversation right now",
+        "unreadDetail": "Trying again automatically. It will show up here once it can be read. You can also see it in the terminal.",
+        "nothing": "Nothing from the earlier conversation could be read",
+        "nothingDetail": "What came before can’t be shown here. You can see it in the terminal.",
+        "cut": "There’s too much before this to show here. You can see it in the terminal.",
+        "retry": "Try again",
+        "terminal": "See it in the terminal"
+      },
       "origin": {
         "computer": "Mac",
         "otherAccount": "Another account",
@@ -800,7 +829,9 @@
       "queued": "Queued. {count} waiting",
       "taken": "Taken back into the box",
       "discarded": "Waiting message deleted",
-      "sent": "Waiting messages sent"
+      "sent": "Waiting messages sent",
+      "titleAsking": "{count, plural, one {# waiting} other {# waiting}} · sent once you answer the question above",
+      "imagesLost": "{count, plural, one {# photo} other {# photos}} couldn’t be brought back. Add {count, plural, one {it} other {them}} again."
     },
     "rewind": {
       "menu": "Rewind",
@@ -864,7 +895,8 @@
     },
     "find": {
       "label": "Find in conversation",
-      "tooMany": "More than {count}"
+      "tooMany": "More than {count}",
+      "earlierNotLoaded": "Earlier messages aren’t loaded yet, so they weren’t searched"
     },
     "message": {
       "edit": "Edit and resend",
@@ -927,7 +959,10 @@
       "reconnecting": "Reconnecting…",
       "reconnectAfterTurn": "Reconnects when this turn ends…",
       "reconnectAll": "Reconnect all",
-      "manage": "Manage MCP servers"
+      "manage": "Manage MCP servers",
+      "reconnectFailed": "Couldn’t reconnect “{server}”",
+      "reconnectAllFailed": "Couldn’t reconnect the MCP servers",
+      "reconnectFailedLead": "Try again, or run /mcp in the terminal to see why."
     },
     "engine": {
       "waitingInChat": "Claude is waiting for your answer in the chat",
@@ -992,6 +1027,10 @@
       "waitingMoves": "{count, plural, one {The message waiting in line goes} other {The # messages waiting in line go}} into the new conversation’s message box, unsent.",
       "waitingStays": "{count, plural, one {A message is} other {# messages are}} still waiting in line and will stay in this tab."
     },
+    "recordAway": {
+      "title": "The conversations folder isn’t connected yet",
+      "body": "This account’s sandbox hasn’t connected to the conversations folder on this computer. Claude could go on from an old copy, so it wasn’t started. It usually connects by itself in a moment; if it stays this way, restart the account."
+    },
     "menu": {
       "close": "Close the terminal’s menu",
       "resending": "Closed the terminal’s menu. Your message is going again.",
@@ -999,7 +1038,20 @@
       "gone": "The menu is already closed. Send your message again.",
       "failed": "Couldn’t close the menu. Open the terminal and press Esc there."
     },
-    "inTerminal": "Claude Code is asking something in the terminal that this view wasn’t given."
+    "inTerminal": "Claude Code is asking something in the terminal that this view wasn’t given.",
+    "markdown": {
+      "taskDone": "Done",
+      "taskOpen": "Not done"
+    },
+    "notSent": {
+      "stop": "Claude didn’t stop. Press stop again.",
+      "answer": "Your answer was not sent. Press it again.",
+      "disconnected": "Message not sent: the connection to the background service was lost. Your text is still there. Wait a moment, then send again.",
+      "notReady": "Message not sent: the conversation isn’t ready yet. Your text is still there. Wait a moment, then send again.",
+      "switching": "Message not sent: the conversation is switching settings. Your text is still there. Send again once the switch is done.",
+      "ended": "Message not sent: this conversation has ended. Your text is still there. Open the conversation again, then send again.",
+      "accountStopped": "Message not sent: this account isn’t running. Your text is still there. Start the account, then send again."
+    }
   },
   "meters": {
     "label": "Performance",

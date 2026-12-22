@@ -3,4 +3,4 @@
 /**
  * What is checked. Stable: clients may key on these.
  */
-export type CheckId = "daemon" | "data_dir" | "disk_space" | "filevault" | "virtualization" | "vm_helper" | "shortcuts" | "shortcuts_path" | "keychain" | "linux_image";
+export type CheckId = "daemon" | "data_dir" | "disk_space" | "disk_location" | "filevault" | "disk_location_encryption" | "virtualization" | "vm_helper" | "shortcuts" | "shortcuts_path" | "keychain" | "linux_image";

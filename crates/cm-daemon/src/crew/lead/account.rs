@@ -8,6 +8,7 @@ use cm_proto::{ClaudeEngine, CrewProblem, InstanceState};
 use jiff::Timestamp;
 
 use crate::chat::session_owner::{self, Crossing, Taker};
+use crate::chat::{Records, records_of};
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
 use crate::team::SubSessionGuard;
@@ -90,10 +91,64 @@ pub(super) fn is_stopping(daemon: &Daemon, account: InstanceId) -> bool {
         handle.with_status(|status| {
             matches!(
                 status.state,
-                InstanceState::Stopping | InstanceState::Stopped | InstanceState::Deleting
+                InstanceState::Stopping
+                    | InstanceState::Stopped
+                    | InstanceState::Moving { .. }
+                    | InstanceState::Deleting
             )
         })
     })
+}
+
+/// How an account stands, as to what its Linux may still have of a conversation it ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Standing {
+    /// Its Linux runs, and finds its conversations so.
+    Up(Records),
+    Starting,
+    /// Its Linux stops now, or does not run for any other reason.
+    Stopped,
+    /// Its Linux could not start, or broke.
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Run {
+    Up,
+    Starting,
+    Stopped,
+    Failed,
+}
+
+/// `None` once the account is gone.
+pub(super) fn standing(daemon: &Daemon, account: InstanceId) -> Option<Standing> {
+    let handle = daemon.instances.get(account)?;
+    let run = || {
+        handle.with_status(|status| match status.state {
+            InstanceState::Running => Run::Up,
+            InstanceState::Starting { .. } => Run::Starting,
+            InstanceState::Failed { .. } => Run::Failed,
+            _ => Run::Stopped,
+        })
+    };
+    let records = || handle.account().map(records_of).unwrap_or_default();
+    Some(stands(run, records))
+}
+
+/// `records` of an account that runs, read between two looks that find it running: one that
+/// begins to stop in between says so, and never that it has nothing left to move.
+fn stands(run: impl Fn() -> Run, records: impl Fn() -> Records) -> Standing {
+    loop {
+        let now = match run() {
+            Run::Starting => return Standing::Starting,
+            Run::Stopped => return Standing::Stopped,
+            Run::Failed => return Standing::Failed,
+            Run::Up => records(),
+        };
+        if run() == Run::Up {
+            return Standing::Up(now);
+        }
+    }
 }
 
 /// Until when the usage readings say it is at a limit.
@@ -194,12 +249,51 @@ fn launch_mode(desktop_mode: Option<PermissionModeId>) -> LeadMode {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use cm_chat::wire::Ready;
     use cm_proto::chat::PermissionModeId;
 
-    use super::launch_mode;
+    use super::{Run, Standing, launch_mode, stands};
+    use crate::chat::Records;
     use crate::chat::launch::claude_args;
     use crate::chat::runners::{LaunchChoice, LaunchStart};
+
+    /// How an account stands that ran at the first `looks` and is `then` from there on. What it
+    /// says of its conversations is what it did as it ran: nothing once it does not.
+    fn seen(looks: u32, then: Run) -> Standing {
+        let looked = Cell::new(0);
+        let run = || {
+            looked.set(looked.get() + 1);
+            if looked.get() <= looks { Run::Up } else { then }
+        };
+        let records = || {
+            if looked.get() < looks {
+                Records::Moving
+            } else {
+                Records::Unsaid
+            }
+        };
+        stands(run, records)
+    }
+
+    #[test]
+    fn one_that_stops_while_it_is_looked_at_never_seems_to_have_moved_everything() {
+        for (then, standing) in [
+            (Run::Stopped, Standing::Stopped),
+            (Run::Failed, Standing::Failed),
+            (Run::Starting, Standing::Starting),
+        ] {
+            assert_eq!(seen(0, then), standing, "before");
+            assert_eq!(seen(1, then), standing, "in between");
+            assert_eq!(
+                seen(2, then),
+                Standing::Up(Records::Moving),
+                "after: what it said is from while it ran"
+            );
+        }
+        assert_eq!(seen(u32::MAX, Run::Up), Standing::Up(Records::Moving));
+    }
 
     fn args(desktop_mode: Option<PermissionModeId>) -> Vec<String> {
         let mode = launch_mode(desktop_mode);

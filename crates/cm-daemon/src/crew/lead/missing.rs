@@ -8,20 +8,24 @@
 //! - One nothing was ever said in, which Claude Code itself moved on to (its list of sessions),
 //!   takes nobody's place: the one it moved on from, which has a record, goes on.
 //! - While the account's conversations are not all in place nothing is certain: its Linux has not
-//!   mounted them yet and may have an old copy, or still moves its own to this computer, as that
-//!   of the account that ran the goal last may. The goal waits until they are, and never starts
-//!   anew by itself.
+//!   mounted them yet and may have an old copy, or still moves its own to this computer. The goal
+//!   waits until they are, and never starts anew by itself.
+//! - Another lead reads what this computer has, where the last part may be missing while the Linux
+//!   of the account that ran the goal last still has it: that one still moves it, starts, or has
+//!   this computer's not mounted and a longer record of its own. The goal waits for it, also once
+//!   that account stopped or failed, which the person opening the goal starts again.
 //! - Where this computer cannot tell, the conversation is taken up as ever and Claude Code's own
 //!   words decide.
 
 use cm_model::InstanceId;
 use cm_proto::{CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting};
 
+use super::account::Standing;
 use super::pending::Handover;
 use super::pick::{Lead, named};
 use super::start::{TakeUp, lead_name};
 use super::{Leads, Slot, account, lock};
-use crate::chat::{self, Sight, record_size};
+use crate::chat::{self, KeptRecord, Records, Sight, record_size};
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
 
@@ -39,6 +43,10 @@ pub(super) struct Met {
     /// The earlier conversation the goal went back to, once.
     back_to: Option<String>,
     waits: Option<Awaited>,
+    /// The account whose Linux was last seen to have more of the conversation than this computer.
+    has_more: Option<InstanceId>,
+    /// The person has it tried again, and nothing was done about it yet.
+    is_asked: bool,
 }
 
 /// The account whose record the goal waits for, and why.
@@ -47,6 +55,17 @@ pub(super) struct Awaited {
     account: InstanceId,
     name: String,
     why: CrewGoalWaitWhy,
+}
+
+impl Awaited {
+    /// The same wait once its account stopped: nothing comes into place by itself any more.
+    fn of_stopped(self) -> Self {
+        let why = match self.why {
+            CrewGoalWaitWhy::RecordNotFound => CrewGoalWaitWhy::RecordNotFound,
+            _ => CrewGoalWaitWhy::RecordsAccountStopped,
+        };
+        Self { why, ..self }
+    }
 }
 
 impl Slot {
@@ -59,9 +78,35 @@ impl Slot {
         };
     }
 
-    /// Its conversation got going, or the person has it tried again: what was met is over.
+    /// Its conversation got going: what was met is over.
     pub(super) fn forget_record(&self) {
         *lock(&self.record) = Met::default();
+    }
+
+    /// The person has it tried again. Whose Linux has more of it stays known.
+    pub(super) fn ask_for_record(&self) {
+        let mut met = lock(&self.record);
+        let has_more = met.has_more;
+        *met = Met {
+            has_more,
+            is_asked: true,
+            ..Met::default()
+        };
+    }
+
+    /// Whether `last`'s Linux was last seen to have more of the conversation than this computer.
+    fn has_more(&self, last: InstanceId) -> bool {
+        lock(&self.record).has_more == Some(last)
+    }
+
+    /// As [`Self::has_more`], now that it was seen.
+    fn note_more(&self, last: InstanceId, has_more: bool) {
+        let mut met = lock(&self.record);
+        if has_more {
+            met.has_more = Some(last);
+        } else if met.has_more == Some(last) {
+            met.has_more = None;
+        }
     }
 
     fn refusals(&self, session: &str) -> u32 {
@@ -101,7 +146,9 @@ fn verdict(sight: Sight, refusals: u32) -> Verdict {
         Sight::There if refusals < TRIES => Verdict::Takes,
         Sight::There => Verdict::Waits(CrewGoalWaitWhy::RecordNotFound),
         Sight::NotYet => Verdict::Waits(CrewGoalWaitWhy::RecordsNotMounted),
-        Sight::InLinux | Sight::Unknown if refusals == 0 => Verdict::Takes,
+        Sight::InLinux | Sight::Unknown | Sight::Unmoved if refusals == 0 => Verdict::Takes,
+        // Nothing moves it by itself any more: more waiting would change nothing.
+        Sight::Unmoved => Verdict::Waits(CrewGoalWaitWhy::RecordNotFound),
         // Its Claude Code looked through all the account has.
         Sight::InLinux => Verdict::Leaves,
         Sight::Unknown => Verdict::Waits(CrewGoalWaitWhy::RecordsNotMounted),
@@ -114,8 +161,46 @@ fn verdict_elsewhere(sight: Sight) -> Verdict {
     match sight {
         Sight::Gone => Verdict::Leaves,
         Sight::NotYet => Verdict::Waits(CrewGoalWaitWhy::RecordsNotMounted),
-        Sight::There | Sight::InLinux | Sight::Unknown => Verdict::Takes,
+        Sight::There | Sight::InLinux | Sight::Unknown | Sight::Unmoved => Verdict::Takes,
     }
+}
+
+/// What the account that ran the conversation last keeps from the next lead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rest {
+    /// Nothing: what this computer has is all there is, as far as can be known.
+    Nothing,
+    /// Its Linux moves it here, or may once it can.
+    ToCome,
+    /// Its Linux has more, and does not run.
+    Away,
+}
+
+/// `is_more`: its Linux was last seen to have more of the conversation than this computer.
+fn rest(standing: Option<Standing>, is_more: bool) -> Rest {
+    match standing {
+        // Whether it has any is seen once it is up.
+        Some(Standing::Up(Records::Moving) | Standing::Starting) => Rest::ToCome,
+        Some(Standing::Up(Records::Apart | Records::Unsaid)) if is_more => Rest::ToCome,
+        Some(Standing::Stopped | Standing::Failed) if is_more => Rest::Away,
+        _ => Rest::Nothing,
+    }
+}
+
+/// Whether the Linux of an account that stands so has more of the conversation than this computer:
+/// as `known` before, where it does not say.
+fn says_more(standing: Option<Standing>, known: bool) -> bool {
+    match standing {
+        Some(Standing::Up(Records::Moving)) => true,
+        Some(Standing::Up(Records::Joined | Records::Joining | Records::Own)) => false,
+        _ => known,
+    }
+}
+
+/// Whether a Linux that holds `there` bytes of a conversation has more of it than this computer,
+/// which holds `here`; neither is known when it is none.
+fn is_longer(here: Option<u64>, there: Option<u64>) -> bool {
+    there.is_none_or(|there| there > here.unwrap_or(0))
 }
 
 impl Leads {
@@ -136,30 +221,39 @@ impl Leads {
         if first.is_some() || pending.anew.is_some() || is_new {
             return Record::AsIs;
         }
-        // An account stopped meanwhile is not started for this: the goal goes on once it runs
-        // again, or the person opens it.
-        let last = goal.lead.filter(|last| *last != lead.account);
-        let waited = lock(&slot.record).waits.take();
-        if let Some(waited) = waited
-            && (waited.account == lead.account || last == Some(waited.account))
-            && account::is_stopping(daemon, waited.account)
-        {
-            return Record::Wait(waited);
+        let (waited, is_asked) = {
+            let mut met = lock(&slot.record);
+            (met.waits.take(), std::mem::take(&mut met.is_asked))
+        };
+        // Stopped meanwhile, it is not started for this: the goal goes on once it runs again, or
+        // the person opens it.
+        let waits_on = || {
+            let waited = waited
+                .as_ref()
+                .filter(|waited| waited.account == lead.account && !is_asked)?;
+            let is_stopped = account::standing(daemon, lead.account) == Some(Standing::Stopped);
+            is_stopped.then(|| Record::Wait(waited.clone().of_stopped()))
+        };
+        if let Some(wait) = waits_on() {
+            return wait;
         }
         let is_same = goal.lead == Some(lead.account);
-        if !is_same && !account::are_synced(daemon, goal.lead, lead.account).await {
-            return Record::AsIs;
-        }
-        // The account that ran it last may still move it to where this one reads it.
-        if let Some(last) = last
-            && chat::are_moving(daemon, last)
-        {
-            let cards = self.core.leads(&goal.project);
-            return Record::Wait(Awaited {
-                account: last,
-                name: lead_name(daemon, &cards, last).await.name,
-                why: CrewGoalWaitWhy::RecordsNotMounted,
-            });
+        if !is_same {
+            if !account::are_synced(daemon, goal.lead, lead.account).await {
+                return Record::AsIs;
+            }
+            if let Some(last) = goal.lead
+                && let Some(why) = self
+                    .waits_for_last(daemon, slot, last, session, is_asked)
+                    .await
+            {
+                let cards = self.core.leads(&goal.project);
+                return Record::Wait(Awaited {
+                    account: last,
+                    name: lead_name(daemon, &cards, last).await.name,
+                    why,
+                });
+            }
         }
         let sight = chat::sight(daemon, lead.account, session).await;
         let refusals = slot.refusals(session);
@@ -168,6 +262,18 @@ impl Leads {
         } else {
             verdict_elsewhere(sight)
         };
+        if is_same {
+            // What another lead waits for, should this one not run any more by then.
+            let is_to_come = verdict == Verdict::Waits(CrewGoalWaitWhy::RecordsNotMounted);
+            let known = is_to_come || slot.has_more(lead.account);
+            let standing = account::standing(daemon, lead.account);
+            slot.note_more(lead.account, says_more(standing, known));
+        }
+        // It may have begun to stop while the rest was looked at. Of one that does not run, a
+        // record on this computer looks as if it were in place.
+        if let Some(wait) = waits_on() {
+            return wait;
+        }
         match verdict {
             Verdict::Takes => Record::AsIs,
             Verdict::Waits(why) => Record::Wait(Awaited {
@@ -185,6 +291,40 @@ impl Leads {
                 }
             }
         }
+    }
+
+    /// Why the goal waits for `last`, the account that ran it, before another lead takes it up:
+    /// its Linux may have a part of `session` that this computer does not.
+    async fn waits_for_last(
+        &self,
+        daemon: &Daemon,
+        slot: &Slot,
+        last: InstanceId,
+        session: &str,
+        is_asked: bool,
+    ) -> Option<CrewGoalWaitWhy> {
+        let mut standing = account::standing(daemon, last);
+        let mut is_more = slot.has_more(last);
+        if standing == Some(Standing::Up(Records::Apart)) {
+            let kept = KeptRecord::of(daemon, last, session.to_owned());
+            let (here, there) =
+                tokio::join!(kept.size(), record_size::in_linux(daemon, last, session));
+            is_more = is_longer(here.ok().flatten(), there);
+            // Asking took a while.
+            standing = account::standing(daemon, last);
+        }
+        let is_more = says_more(standing, is_more);
+        slot.note_more(last, is_more);
+        let is_to_come = match rest(standing, is_more) {
+            Rest::Nothing => return None,
+            Rest::ToCome => true,
+            Rest::Away => is_asked && start(daemon, last).await,
+        };
+        Some(if is_to_come {
+            CrewGoalWaitWhy::RecordsNotMounted
+        } else {
+            CrewGoalWaitWhy::RecordsAccountStopped
+        })
     }
 
     /// The conversation to go on with in place of `session`: gone back to once, so that two that
@@ -236,16 +376,20 @@ impl Leads {
     ) -> TakeUp {
         let Awaited { account, name, why } = awaited.clone();
         lock(&slot.record).waits = Some(awaited);
-        let detail = if why == CrewGoalWaitWhy::RecordNotFound {
-            format!(
+        let detail = match why {
+            CrewGoalWaitWhy::RecordNotFound => format!(
                 "{name}'s Claude Code does not find the record of the goal's conversation, which \
                  is there; try again, or go on in a new conversation"
-            )
-        } else {
-            format!(
+            ),
+            CrewGoalWaitWhy::RecordsAccountStopped => format!(
+                "{name} does not run, and the goal's conversation can be gone on with in full only \
+                 while its Linux does; opening the goal starts it, and the goal then goes on by \
+                 itself"
+            ),
+            _ => format!(
                 "{name}'s conversations are not all in place yet; the goal goes on by itself once \
                  they are"
-            )
+            ),
         };
         let waiting = CrewGoalWaiting {
             reason: CrewGoalWaitReason::ClaudeNotReady,
@@ -257,6 +401,25 @@ impl Leads {
             wider: None,
         };
         self.wait_for_lead(slot, handover, waiting).await
+    }
+}
+
+/// Starts `account`, which the person asked for: whether it starts now.
+async fn start(daemon: &Daemon, account: InstanceId) -> bool {
+    let Some(handle) = daemon.instances.get(account) else {
+        return false;
+    };
+    let started = async {
+        let instance = crate::resolve::instance(daemon, &account.to_string()).await?;
+        daemon.auth.permit(&instance)?;
+        handle.start(false).await
+    };
+    match started.await {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::warn!(instance = %account, code = %error.code, "an account could not start to move the rest of a goal's conversation");
+            false
+        }
     }
 }
 
@@ -285,6 +448,15 @@ mod tests {
             ),
             (Sight::NotYet, [NOT_MOUNTED; 3]),
             (Sight::Unknown, [Verdict::Takes, NOT_MOUNTED, NOT_MOUNTED]),
+            // The move is over: it never comes to this computer by itself.
+            (
+                Sight::Unmoved,
+                [
+                    Verdict::Takes,
+                    Verdict::Waits(CrewGoalWaitWhy::RecordNotFound),
+                    Verdict::Waits(CrewGoalWaitWhy::RecordNotFound),
+                ],
+            ),
         ] {
             for (refusals, expected) in (0..).zip(verdicts) {
                 assert_eq!(verdict(sight, refusals), expected, "{sight:?} {refusals}");
@@ -296,8 +468,62 @@ mod tests {
     fn another_lead_waits_for_what_is_not_there_yet() {
         assert_eq!(verdict_elsewhere(Sight::NotYet), NOT_MOUNTED);
         assert_eq!(verdict_elsewhere(Sight::Gone), Verdict::Leaves);
-        for sight in [Sight::There, Sight::InLinux, Sight::Unknown] {
+        for sight in [Sight::There, Sight::InLinux, Sight::Unknown, Sight::Unmoved] {
             assert_eq!(verdict_elsewhere(sight), Verdict::Takes, "{sight:?}");
+        }
+    }
+
+    #[test]
+    fn another_lead_waits_for_what_the_last_account_may_still_have() {
+        use Records::{Apart, Joined, Joining, Moving, Own, Unsaid};
+        let up = |records| Some(Standing::Up(records));
+        for (standing, unseen, seen_to_have_more) in [
+            (up(Moving), Rest::ToCome, Rest::ToCome),
+            (Some(Standing::Starting), Rest::ToCome, Rest::ToCome),
+            (up(Apart), Rest::Nothing, Rest::ToCome),
+            (up(Unsaid), Rest::Nothing, Rest::ToCome),
+            (Some(Standing::Stopped), Rest::Nothing, Rest::Away),
+            (Some(Standing::Failed), Rest::Nothing, Rest::Away),
+            (up(Joined), Rest::Nothing, Rest::Nothing),
+            (up(Joining), Rest::Nothing, Rest::Nothing),
+            (up(Own), Rest::Nothing, Rest::Nothing),
+            (None, Rest::Nothing, Rest::Nothing),
+        ] {
+            assert_eq!(rest(standing, false), unseen, "{standing:?}");
+            assert_eq!(rest(standing, true), seen_to_have_more, "{standing:?}");
+        }
+    }
+
+    #[test]
+    fn a_linux_that_does_not_say_may_have_more() {
+        assert!(is_longer(Some(300), Some(900)));
+        assert!(is_longer(None, Some(1)));
+        assert!(is_longer(Some(300), None));
+        assert!(!is_longer(Some(900), Some(900)), "the same");
+        assert!(!is_longer(Some(900), Some(300)), "an old copy");
+        assert!(!is_longer(Some(900), Some(0)));
+        assert!(!is_longer(None, Some(0)), "neither has any");
+    }
+
+    #[test]
+    fn what_an_account_was_seen_to_have_stays_known_until_it_says_otherwise() {
+        use Records::{Apart, Joined, Joining, Moving, Own, Unsaid};
+        let up = |records| Some(Standing::Up(records));
+        for known in [false, true] {
+            assert!(says_more(up(Moving), known));
+            for records in [Joined, Joining, Own] {
+                assert!(!says_more(up(records), known), "{records:?}");
+            }
+            for standing in [
+                up(Apart),
+                up(Unsaid),
+                Some(Standing::Starting),
+                Some(Standing::Stopped),
+                Some(Standing::Failed),
+                None,
+            ] {
+                assert_eq!(says_more(standing, known), known, "{standing:?}");
+            }
         }
     }
 }

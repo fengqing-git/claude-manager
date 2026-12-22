@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use cm_model::{Host, InstanceId, Proxy, ProxyCredentials, ProxyId, ProxyName, ValidationError};
 use cm_proto::{
-    ApiError, CredentialsChange, DraftProxy, ErrorCode, Event, FrontChange, NewProxy, ProxyCheck,
-    ProxyLink, ProxyLinkPreview, ProxyTarget, Removed, UpdateProxy,
+    ApiError, ClientKind, CredentialsChange, DraftProxy, ErrorCode, Event, FrontChange, NewProxy,
+    ProxyCheck, ProxyLink, ProxyLinkPreview, ProxyTarget, Removed, UpdateProxy,
 };
 use cm_proxy_link::LinkSecret;
 use jiff::Timestamp;
@@ -17,7 +17,7 @@ use self::definition::{Definition, StoredSecrets, forget_core};
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::hidden_proxy::Node;
-use crate::proxy_check::{self, Question};
+use crate::proxy_check::{self, Checked, Question};
 use crate::proxy_core::Endpoint;
 use crate::proxy_route;
 use crate::proxy_upstream::{CoreUpstream, Upstream, saved_core};
@@ -335,33 +335,69 @@ pub(crate) async fn apply_to_accounts(daemon: &Daemon, id: ProxyId, locked: &BTr
     }
 }
 
-/// The person's test of a saved proxy. What it finds also counts for the accounts that follow
-/// where the proxy exits.
-pub(crate) async fn test(daemon: &Daemon, params: ProxyTarget) -> Result<ProxyCheck, ApiError> {
-    let version = daemon.regions.version(params.id);
-    let found = check(daemon, params.id, true).await?;
-    daemon.regions.tested(params.id, version, &found);
-    Ok(found)
+/// Who wants to know where a saved proxy exits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AskedBy {
+    /// Someone who tests it: nothing known from earlier will do.
+    Person,
+    /// The app, every few minutes, or a plugin.
+    App,
+    /// The accounts that follow where it exits.
+    Accounts,
+}
+
+/// The person's test of a saved proxy, or a plugin's, which may come as often as it likes and so
+/// asks Claude's site no more than the app does.
+pub(crate) async fn test(
+    daemon: &Daemon,
+    params: ProxyTarget,
+    client: ClientKind,
+) -> Result<ProxyCheck, ApiError> {
+    let asked_by = match client {
+        ClientKind::Cli | ClientKind::Gui => AskedBy::Person,
+        ClientKind::Plugin => AskedBy::App,
+    };
+    check_for_all(daemon, params.id, asked_by).await
+}
+
+/// What the app asks by itself every few minutes.
+pub(crate) async fn recheck(daemon: &Daemon, params: ProxyTarget) -> Result<ProxyCheck, ApiError> {
+    check_for_all(daemon, params.id, AskedBy::App).await
+}
+
+/// [`check`], and what it finds also counts for the accounts that follow where the proxy exits.
+async fn check_for_all(
+    daemon: &Daemon,
+    id: ProxyId,
+    asked_by: AskedBy,
+) -> Result<ProxyCheck, ApiError> {
+    let version = daemon.regions.version(id);
+    let found = check(daemon, id, asked_by).await?;
+    daemon.regions.tested(id, version, &found);
+    Ok(found.check)
 }
 
 /// Asks for the exit address through a saved proxy, starting its node when it needs one.
-/// A hidden proxy's errors and exit address never show its node. With `is_test`, nothing known
-/// from earlier is used, and a route that does not work is searched for the part that fails.
+/// A hidden proxy's errors and exit address never show its node. When a route that somebody
+/// looks at does not work, it is searched for the part that fails.
 pub(crate) async fn check(
     daemon: &Daemon,
     id: ProxyId,
-    is_test: bool,
-) -> Result<ProxyCheck, ApiError> {
+    asked_by: AskedBy,
+) -> Result<Checked, ApiError> {
+    let version = daemon.regions.version(id);
     let (proxy, upstream) = crate::proxy_upstream::load(&daemon.store, &daemon.secrets, id).await?;
+    let exits = daemon.regions.exits(id, version);
     let (exit_ip, geolocation) = (&daemon.endpoints.exit_ip, &daemon.endpoints.geolocation);
     let is_hidden = crate::hidden_proxy::is_row(&proxy);
     let question = Question {
         label: proxy.name.as_str(),
         is_hidden,
-        is_anew: is_test,
+        is_test: asked_by == AskedBy::Person,
+        exits: &exits,
     };
     if !is_hidden {
-        let route = several_servers(&upstream).filter(|_| is_test);
+        let route = several_servers(&upstream).filter(|_| asked_by != AskedBy::Accounts);
         let endpoint = daemon
             .proxy_cores
             .proxy_endpoint(proxy.id, upstream)
@@ -381,16 +417,10 @@ pub(crate) async fn check(
     }
     // Through Xray the check only ever sees the local endpoint, so its log and causes say
     // nothing of the node; what it answers is still keyed by and scrubbed of the node.
-    let check = proxy_check::check_through(&endpoint, exit_ip, geolocation, question)
+    let found = proxy_check::check_through(&endpoint, exit_ip, geolocation, question)
         .await
         .map_err(|error| node.scrub(error))?;
-    Ok(ProxyCheck {
-        exit_ip: match check.exit_ip.parse() {
-            Ok(ip) => node.exit_token(ip),
-            Err(_) => String::new(),
-        },
-        ..check
-    })
+    Ok(found.hidden(|ip| node.exit_token(ip)))
 }
 
 /// Asks for the exit address through settings that are not saved; errors name `host:port`, or
@@ -410,7 +440,10 @@ pub(crate) async fn test_draft(
     };
     let route = several_servers(&upstream);
     let endpoint = daemon.proxy_cores.endpoint(upstream).await?;
-    check_route(daemon, endpoint, route, Question::test(&label)).await
+    let exits = daemon.regions.unsaved_exits();
+    let question = Question::test(&label, &exits);
+    let found = check_route(daemon, endpoint, route, question).await?;
+    Ok(found.check)
 }
 
 /// The way through more than one server, whose parts can be checked on their own.
@@ -428,7 +461,7 @@ async fn check_route(
     endpoint: Endpoint,
     route: Option<CoreUpstream>,
     question: Question<'_>,
-) -> Result<ProxyCheck, ApiError> {
+) -> Result<Checked, ApiError> {
     let (exit_ip, geolocation) = (&daemon.endpoints.exit_ip, &daemon.endpoints.geolocation);
     let checked = proxy_check::check_through(&endpoint, exit_ip, geolocation, question).await;
     drop(endpoint);

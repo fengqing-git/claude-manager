@@ -1,27 +1,34 @@
 //! 協作, followed for its cards: what of each project waits for the person, goals that came to
-//! their end, 駕駛員's answers, and members that cannot work.
+//! their end, 駕駛員's answers, and members that cannot work ([`super::workers`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_chat_proto::{ChatRef, ConversationState};
 use cm_proto::{
     CrewGoal, CrewInbox, CrewInboxKind, CrewLandingState, CrewNext, CrewProject, CrewTask,
-    CrewTaskState, CrewThread, CrewWaitReason, CrewWorker, CrewWorkerState, DeskNoticeEnd,
-    DeskNoticePlace, Event, Notice, NoticeCode, TeamMemberRef,
+    CrewTaskState, CrewThread, CrewWaitReason, DeskNoticeEnd, DeskNoticePlace, Event, Notice,
+    NoticeCode, TeamMemberRef,
 };
 use jiff::Timestamp;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use super::workers;
 use crate::chat::Glance;
 use crate::desk_notices::card::{Card, Owner};
 use crate::desk_notices::chats::SEEN_AFTER;
 use crate::desk_notices::crew::{self, Around, card_of};
 use crate::desk_notices::ends::{self, Goals};
 use crate::desk_notices::{NoticeWindow, text};
+
+/// What waited before the daemon started is known again by this long after, even what is read
+/// off a terminal or in an account's Linux.
+const KNOWN_AFTER: Duration = Duration::from_secs(5 * 60);
 
 /// Where 協作 is read.
 pub(super) trait Source: Send + Sync + 'static {
@@ -34,6 +41,9 @@ pub(super) trait Source: Send + Sync + 'static {
     fn inbox(&self, project: &str) -> impl Future<Output = Option<CrewInbox>> + Send;
     /// Tasks that wait for the person with nothing in the inbox about them.
     fn beside_inbox(&self, project: &str) -> Vec<CrewTask>;
+    /// Workers that cannot work, and those whose tasks only try again: no check says whether
+    /// they can.
+    fn workers_down(&self) -> HashSet<TeamMemberRef>;
     fn thread(&self, thread: &str) -> impl Future<Output = Option<CrewThread>> + Send;
     /// Whether the goal's 駕駛員 waits for something outside it.
     fn is_watching(&self, goal: &CrewGoal) -> impl Future<Output = bool> + Send;
@@ -57,8 +67,10 @@ pub(super) async fn run<S: Source>(
     let mut follower = Follower::new(source, window);
     follower.look_at_all();
     loop {
+        let next_look = follower.next_look();
         tokio::select! {
             () = shutdown.cancelled() => return,
+            () = until(next_look) => follower.pass_time(),
             event = heard.events.recv() => match event {
                 Ok(event) => follower.hear(event),
                 Err(RecvError::Lagged(_)) => follower.look_at_all(),
@@ -80,6 +92,14 @@ pub(super) async fn run<S: Source>(
                 }
             }
         }
+    }
+}
+
+/// Until `time`; without one, for good.
+async fn until(time: Option<Instant>) {
+    match time {
+        Some(time) => tokio::time::sleep_until(time).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -115,8 +135,9 @@ struct Follower<S> {
     reading: HashMap<String, bool>,
     /// Ends being looked at, by goal and whether it is the goal's own.
     ending: HashSet<(String, bool)>,
-    /// How each worker stood last. How they stood first is no news.
-    workers: Option<HashMap<TeamMemberRef, CrewWorkerState>>,
+    workers: workers::Follower,
+    /// When all that waited before the daemon started is known again; none once it was.
+    known_at: Option<Instant>,
     reads: JoinSet<Read>,
 }
 
@@ -124,12 +145,13 @@ impl<S: Source> Follower<S> {
     fn new(source: Arc<S>, window: Arc<NoticeWindow>) -> Self {
         Self {
             source,
+            workers: workers::Follower::new(Arc::clone(&window)),
             window,
             goals: Goals::default(),
             menus: HashMap::new(),
             reading: HashMap::new(),
             ending: HashSet::new(),
-            workers: None,
+            known_at: Some(Instant::now() + KNOWN_AFTER),
             reads: JoinSet::new(),
         }
     }
@@ -147,10 +169,14 @@ impl<S: Source> Follower<S> {
     fn hear(&mut self, event: Event) {
         match event {
             Event::CrewInbox(inbox) => self.look_at(&inbox.project),
-            Event::CrewProject(project) => self.look_at(&project.id),
+            Event::CrewProject(project) => {
+                self.look_at(&project.id);
+                self.look_at_workers();
+            }
             Event::CrewProjectRemoved(removed) => {
                 self.window
                     .clear(&crew::owner(&removed.id), DeskNoticeEnd::Over);
+                self.look_at_workers();
             }
             Event::CrewGoal(goal) => {
                 self.goal(&goal);
@@ -158,7 +184,10 @@ impl<S: Source> Follower<S> {
             }
             Event::CrewTask(task) => self.task(&task),
             Event::CrewBoard(change) => self.look_again_at(&change.project),
-            Event::CrewWorkers(workers) => self.workers(&workers),
+            Event::CrewWorkers(workers) => {
+                self.workers.told(workers);
+                self.look_at_workers();
+            }
             Event::Notice(notice) => self.reminded(&notice),
             _ => {}
         }
@@ -170,12 +199,44 @@ impl<S: Source> Follower<S> {
         }
     }
 
+    /// Who is a member now, and whose tasks only try again, matters as much as the list.
+    fn look_at_workers(&mut self) {
+        let (projects, down) = (self.source.projects(), self.source.workers_down());
+        self.workers.look(&projects, &down);
+    }
+
+    fn next_look(&self) -> Option<Instant> {
+        self.known_at
+            .into_iter()
+            .chain(self.workers.next_look())
+            .min()
+    }
+
+    fn pass_time(&mut self) {
+        self.look_at_workers();
+        if self.known_at.is_some_and(|at| at <= Instant::now()) {
+            self.known_at = None;
+            self.forget_over();
+        }
+    }
+
+    /// Of what the person had put away before this daemon started, whatever does not stand by
+    /// now was over by then. These ids come again, and then they are news.
+    fn forget_over(&self) {
+        let is_over = |id: &str| match id.split(':').next() {
+            Some("crew") => true,
+            Some("worker") => self.workers.is_over(id),
+            _ => false,
+        };
+        self.window.change(|stack, _| stack.forget_over(is_over));
+    }
+
     /// The inbox says nothing of a task that waits for the person beside it.
     fn task(&mut self, task: &CrewTask) {
         let has_card = || {
-            let (owner, id) = (crew::owner(&task.project), crew::task_id(&task.id));
-            let standing = self.window.standing(&owner);
-            standing.iter().any(|(known, _)| *known == id)
+            let ids = [crew::task_id(&task.id), crew::worker_id(&task.worker)];
+            let standing = self.window.standing(&crew::owner(&task.project));
+            standing.iter().any(|(known, _)| ids.contains(known))
         };
         if task.next == CrewNext::You || has_card() {
             self.look_at(&task.project);
@@ -265,6 +326,7 @@ impl<S: Source> Follower<S> {
                             DeskNoticeEnd::Over
                         }
                     });
+                    self.look_at_workers();
                 }
                 if is_stale {
                     self.look_at(&project);
@@ -329,43 +391,6 @@ impl<S: Source> Follower<S> {
         if let Some(goal) = self.source.goal_of(chat) {
             self.window
                 .clear(&Owner::GoalEnd(goal), DeskNoticeEnd::Seen);
-        }
-    }
-
-    /// Only one that could work and cannot any more is news, and only of a project's.
-    fn workers(&mut self, workers: &[CrewWorker]) {
-        let now: HashMap<TeamMemberRef, CrewWorkerState> = workers
-            .iter()
-            .map(|worker| (worker.worker.clone(), worker.state))
-            .collect();
-        let Some(before) = self.workers.replace(now) else {
-            return;
-        };
-        let projects = self.source.projects();
-        for worker in workers {
-            let owner = Owner::Worker(worker.worker.key());
-            let problem = worker
-                .problem
-                .filter(|_| worker.state == CrewWorkerState::Unavailable)
-                .filter(|_| crew::has_member(&projects, &worker.worker));
-            let Some(problem) = problem else {
-                self.window.clear(&owner, DeskNoticeEnd::Over);
-                continue;
-            };
-            let could_work = before
-                .get(&worker.worker)
-                .is_some_and(|state| *state != CrewWorkerState::Unavailable);
-            if could_work || self.window.has(&owner) {
-                let detail = worker.detail.as_deref();
-                let card = crew::trouble(
-                    &worker.worker,
-                    &worker.name,
-                    problem,
-                    detail,
-                    Timestamp::now(),
-                );
-                self.window.set(&owner, vec![card], |_| DeskNoticeEnd::Over);
-            }
         }
     }
 }

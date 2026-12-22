@@ -18,12 +18,13 @@ import type {
 } from '@/ipc/types';
 import { type ProjectName, projectNames } from './projectPaths';
 import { type ChatFacts, type RowTitle, rowTitles } from './rowTitles';
-import { filterTree, searchable } from './sidebarFilter';
+import { filterTree, firstFound, searchable } from './sidebarFilter';
 import { useShowHeadless, useSidebarStore } from './sidebarStore';
 import {
   buildSidebarTree,
   isTaskRow,
   type OpenTab,
+  type ProjectGroup,
   type SidebarNode,
   type SidebarTree,
 } from './sidebarTree';
@@ -48,6 +49,8 @@ export interface SidebarData {
   tree: SidebarTree;
   /** What the search leaves. */
   shown: SidebarTree;
+  /** The first row the search found; null without one. */
+  found: string | null;
   query: string;
   titles: ReadonlyMap<string, RowTitle>;
   names: ReadonlyMap<string, ProjectName>;
@@ -182,9 +185,9 @@ export function useSidebarData(view: InstanceView): SidebarData {
 
   // Typing stays quick: the list follows the query when it has the time.
   const searched = useDeferredValue(query);
-  const shown = useMemo(() => {
+  const { shown, found } = useMemo(() => {
     const wanted = searchable(searched.trim());
-    if (!wanted) return tree;
+    if (!wanted) return { shown: tree, found: null };
     // A project is found by its name, or by its name with the folders that tell it apart.
     const projectNames = (path: string): string[] => {
       if (isHere(path)) return [t('tabs.thisComputer')];
@@ -199,9 +202,10 @@ export function useSidebarData(view: InstanceView): SidebarData {
       const prompt = node.kind === 'conversation' ? (node.indexed?.prompt ?? '') : '';
       return searchable(`${title?.title ?? ''}\n${prompt}\n${title?.place ?? ''}`).includes(wanted);
     };
-    return filterTree(tree, matches, (project) =>
-      projectNames(project.path).some((name) => searchable(name) === wanted),
-    );
+    const projectMatches = (project: ProjectGroup) =>
+      projectNames(project.path).some((name) => searchable(name) === wanted);
+    const shown = filterTree(tree, matches, projectMatches);
+    return { shown, found: firstFound(shown, matches, projectMatches) };
   }, [tree, searched, titles, names, isHere, t]);
 
   const current = useMemo(() => {
@@ -215,6 +219,7 @@ export function useSidebarData(view: InstanceView): SidebarData {
   return {
     tree,
     shown,
+    found,
     query,
     titles,
     names,

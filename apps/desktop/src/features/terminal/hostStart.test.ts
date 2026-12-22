@@ -4,7 +4,7 @@ import type { ChatHost, NewChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { resetHostRecords } from './hostRecord';
-import { onHostReplaced, prepareChatHost } from './hostStart';
+import { hostErrorOf, onHostReplaced, prepareChatHost } from './hostStart';
 import { releaseLeftHosts } from './leftHosts';
 import { useTerminalStore } from './terminalStore';
 
@@ -94,6 +94,68 @@ describe('the host a chat tab starts in', () => {
     releaseLeftHosts(tabId);
     await expect.poll(() => methods(client)).toContain('chatHost.end');
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: ended.id });
+  });
+
+  it('leaves the old one alone when the conversation goes on there after all', async () => {
+    const tabId = useTerminalStore.getState().openTab(1, 'claude', CWD, { chat: true });
+    const { terminal } = liveHost({ id: tabId });
+    const rebuilding = liveHost(
+      { id: tabId },
+      {
+        engine: 'daemon',
+        terminal: { ...terminal, state: { kind: 'exited' } } as ChatHost['terminal'],
+        chat: { instance: 'work', session: '11111111-2222-4333-8444-555555555555' },
+        recovery: {
+          state: 'rebuilding',
+          cause: 'claudeEnded',
+          attempt: 1,
+          at: '2026-01-01T00:00:00Z',
+        },
+      },
+    );
+    const { client, target } = service([rebuilding]);
+    holdChatHost(tabId, rebuilding, client);
+    expect((await prepareChatHost(tabId, target))?.id).toBe('made-1');
+    // The background service had gone on with it by itself: the tab joins it there again.
+    holdChatHost(tabId, rebuilding, client);
+    releaseLeftHosts(tabId);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(methods(client)).not.toContain('chatHost.end');
+    expect(chatHostOf(tabId)?.id).toBe(rebuilding.id);
+  });
+
+  it('stays the ended one while no new one can be made, for the next try to take up from', async () => {
+    const tabId = useTerminalStore.getState().openTab(1, 'claude', CWD, { chat: true });
+    const ended = liveHost(
+      { id: tabId },
+      { state: { kind: 'ended', endedBy: 'daemon_restarted' } },
+    );
+    const full = service([ended], true);
+    holdChatHost(tabId, ended, full.client);
+    expect(await prepareChatHost(tabId, full.target)).toBeNull();
+    expect(hostErrorOf(tabId)?.code).toBe('invalid_request');
+    expect(chatHostOf(tabId)?.id).toBe(ended.id);
+    expect(methods(full.client)).not.toContain('chatHost.end');
+    const { client, target } = service([ended]);
+    expect((await prepareChatHost(tabId, target))?.id).toBe('made-1');
+    expect(hostErrorOf(tabId)).toBeNull();
+    releaseLeftHosts(tabId);
+    await expect.poll(() => methods(client)).toContain('chatHost.end');
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: ended.id });
+  });
+
+  it('stays the one it has when the connection is lost, and is forgotten once it is gone', async () => {
+    const tabId = useTerminalStore.getState().openTab(1, 'claude', CWD, { chat: true });
+    const kept = liveHost({ id: tabId });
+    const { client } = fakeClient(() => {
+      throw new DaemonError(apiError('disconnected', 'lost'));
+    });
+    holdChatHost(tabId, kept, client);
+    const lost = { client, instance: 'work', appVersion: '1.0.0' };
+    expect(await prepareChatHost(tabId, lost)).toBeNull();
+    expect(chatHostOf(tabId)?.id).toBe(kept.id);
+    expect(await prepareChatHost(tabId, service([], true).target)).toBeNull();
+    expect(chatHostOf(tabId)).toBeNull();
   });
 
   it('ends one that still runs under another version of the app as it moves on', async () => {

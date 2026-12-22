@@ -26,6 +26,8 @@ const CYCLE: [PermissionModeId; 5] = [
 ];
 const MAX_PRESSES: u8 = 6;
 const PRESS_WAIT_MS: u64 = 1500;
+/// How long after `hello` the footer may take to show the mode.
+const FIRST_MODE_WAIT_MS: u64 = 10_000;
 const ANSWER_WAIT_MS: u64 = 30_000;
 const EFFORT_TITLE: &str = "Change effort level?";
 /// What `/model` says of a name it took, also where the same model goes on: `default`, `best` and
@@ -202,13 +204,32 @@ impl Conversation {
         };
         self.timers.cancel(Purpose::ModePress);
         let mode = if is_done {
-            switch.target
+            Some(switch.target)
         } else {
-            self.controls.observed_mode.unwrap_or(self.controls.mode)
+            self.controls.observed_mode
         };
-        self.controls.set_mode(mode);
+        if let Some(mode) = mode {
+            self.controls.set_mode(mode);
+        }
         if switch.is_for_plan {
             self.plan_mode_switched(switch.target, is_done);
+        }
+    }
+
+    /// `claude` runs in a mode nobody named: its footer shows which.
+    pub(super) fn await_first_mode(&mut self) {
+        if !self.controls.is_mode_known {
+            self.start_timer(Purpose::FirstMode, FIRST_MODE_WAIT_MS);
+        }
+    }
+
+    /// The footer showed no mode, as where a status line of the person's takes its place: it is
+    /// taken for the CLI's own default. It waits on while something else is shown there.
+    pub(super) fn first_mode_timed_out(&mut self) {
+        if self.is_asking() || self.controls.mode_switch.is_some() {
+            self.await_first_mode();
+        } else if !self.controls.is_mode_known {
+            self.controls.set_mode(PermissionModeId::Default);
         }
     }
 

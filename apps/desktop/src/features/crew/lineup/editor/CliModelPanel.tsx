@@ -82,8 +82,7 @@ export function CliModelPanel({
     cli.listsModels ? 'crewLineup.editor.modelSearch' : 'crewLineup.editor.modelType',
   );
 
-  const pick = (key: Key | undefined) => {
-    if (key === undefined) return;
+  const pick = (key: Key) => {
     onPick(key === DEFAULT ? undefined : key === TYPED ? typed : String(key));
   };
 
@@ -137,10 +136,11 @@ export function CliModelPanel({
           className={styles.list}
           data-long={models.length > SHORT_LIST || undefined}
           selectionMode="single"
-          disallowEmptySelection
+          escapeKeyBehavior="none"
           selectedKeys={[model ?? DEFAULT]}
+          // Nothing left is the chosen one picked again, which stays.
           onSelectionChange={(keys) => {
-            if (keys !== 'all') pick([...keys][0]);
+            if (keys !== 'all') pick([...keys][0] ?? model ?? DEFAULT);
           }}
           renderEmptyState={() => <p className={styles.empty}>{about}</p>}
         >

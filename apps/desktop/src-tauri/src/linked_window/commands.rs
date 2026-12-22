@@ -112,6 +112,7 @@ use crate::desktop::commands as desktop;
 use crate::desktop::elsewhere::commands as elsewhere;
 use crate::desktop::picker::commands as picker;
 use crate::desktop::shared_frames::command as shared_frames;
+use crate::desktop::sound::commands as sound;
 
 allowed![
     self::linked_window_info,
@@ -147,6 +148,9 @@ allowed![
     desktop::desktop_paste,
     desktop::desktop_window_command,
     shared_frames::desktop_frame_fallback,
+    sound::desktop_sound_attach,
+    sound::desktop_sound_report,
+    sound::desktop_sound_mute,
     elsewhere::desktop_take_over,
     elsewhere::desktop_dismiss,
     picker::desktop_picker_places,

@@ -225,6 +225,24 @@ describe('putting a tab on the daemon’s engine back', () => {
     });
   });
 
+  it('says once, when the chat shows, that the box’s pictures and files were not kept', async () => {
+    const record = { v: 2, pane: 'chat', draft: 'look at', cards: [], rewind: null, outbox: [] };
+    side.records.set(tabId, { ...record, hasAttachments: true });
+    restoreHost(tabId, host());
+    await watchDaemonHost(tabId, fake as never, host());
+    const log = new DaemonLog();
+    fake.watch.push('opened', log.opened());
+    const said = () =>
+      useChatStore
+        .getState()
+        .chats[tabId]?.items.filter((item) => item.kind === 'notice' && item.detail === 'notKept');
+    expect(said()).toMatchObject([{ code: 'file_failed' }]);
+    log.setStatus({ state: 'replying' });
+    fake.watch.push('events', log.batch());
+    expect(said()).toHaveLength(1);
+    expect(readDraft(tabId).text).toBe('look at');
+  });
+
   it('leaves a host that ended to a resume, its box back where it was', () => {
     side.records.set(tabId, {
       v: 2,

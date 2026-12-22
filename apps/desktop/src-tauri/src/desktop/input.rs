@@ -61,14 +61,21 @@ pub(super) enum PageInput {
     Key {
         code: u32,
         pressed: bool,
+        /// As a motion's; missing for what the page types or lets go of by itself.
+        #[serde(default)]
+        time: Option<f64>,
     },
     Preedit {
         text: String,
         cursor_begin: i32,
         cursor_end: i32,
+        #[serde(default)]
+        time: Option<f64>,
     },
     Commit {
         text: String,
+        #[serde(default)]
+        time: Option<f64>,
     },
 }
 
@@ -136,7 +143,7 @@ impl PageInput {
     pub(super) fn is_deliberate(&self) -> bool {
         match self {
             Self::PointerButton { pressed, .. } => *pressed,
-            Self::Key { code, pressed } => *pressed && !MODIFIERS.contains(code),
+            Self::Key { code, pressed, .. } => *pressed && !MODIFIERS.contains(code),
             Self::Commit { .. } => true,
             _ => false,
         }
@@ -144,7 +151,7 @@ impl PageInput {
 
     /// The keys that copy or cut, with `down` the keys already held.
     pub(super) fn copies(&self, down: &BTreeSet<u32>) -> bool {
-        matches!(self, Self::Key { code, pressed: true } if COPY_KEYS.contains(code))
+        matches!(self, Self::Key { code, pressed: true, .. } if COPY_KEYS.contains(code))
             && (down.contains(&KEY_LEFT_CTRL) || down.contains(&KEY_RIGHT_CTRL))
     }
 
@@ -173,12 +180,18 @@ impl PageInput {
             Self::PointerButton { button, .. } if !BUTTONS.contains(button) => {
                 Err("unknown button")
             }
+            Self::Key { time, .. } | Self::Preedit { time, .. } | Self::Commit { time, .. }
+                if time.is_some_and(|time| !time.is_finite()) =>
+            {
+                Err("time out of range")
+            }
             Self::Key { code, .. } if !KEYS.contains(code) => Err("unknown key"),
-            Self::Commit { text } if text.len() > MAX_TEXT_BYTES => Err("text too long"),
+            Self::Commit { text, .. } if text.len() > MAX_TEXT_BYTES => Err("text too long"),
             Self::Preedit {
                 text,
                 cursor_begin,
                 cursor_end,
+                ..
             } => check_preedit(text, *cursor_begin, *cursor_end),
             _ => Ok(()),
         }
@@ -220,17 +233,27 @@ impl PageInput {
                 dy,
                 discrete,
             },
-            Self::Key { code, pressed } => ToGuest::Key { code, pressed },
+            Self::Key {
+                code,
+                pressed,
+                time,
+            } => ToGuest::Key {
+                code,
+                pressed,
+                time,
+            },
             Self::Preedit {
                 text,
                 cursor_begin,
                 cursor_end,
+                time,
             } => ToGuest::Preedit {
                 text,
                 cursor_begin,
                 cursor_end,
+                time,
             },
-            Self::Commit { text } => ToGuest::Commit { text },
+            Self::Commit { text, time } => ToGuest::Commit { text, time },
         }
     }
 }
@@ -278,7 +301,11 @@ pub(super) fn paste_keys(is_ctrl_down: bool, is_plain: bool) -> Vec<ToGuest> {
     let releases = codes.iter().rev().map(|&code| (code, false));
     presses
         .chain(releases)
-        .map(|(code, pressed)| ToGuest::Key { code, pressed })
+        .map(|(code, pressed)| ToGuest::Key {
+            code,
+            pressed,
+            time: None,
+        })
         .collect()
 }
 
@@ -323,9 +350,56 @@ mod tests {
             ToGuest::Preedit {
                 text: "にほ".to_owned(),
                 cursor_begin: 3,
-                cursor_end: 6
+                cursor_end: 6,
+                time: None
             }
         );
+    }
+
+    #[test]
+    fn hands_on_when_a_key_or_typed_text_was_and_does_without() {
+        let when = |event: Value| match decode(json!([event])).unwrap().remove(0).into_guest() {
+            ToGuest::Key { time, .. }
+            | ToGuest::Preedit { time, .. }
+            | ToGuest::Commit { time, .. } => time,
+            other => panic!("{other:?}"),
+        };
+        for event in [
+            json!({"type": "key", "code": 30, "pressed": true}),
+            json!({"type": "preedit", "text": "に", "cursor_begin": 3, "cursor_end": 3}),
+            json!({"type": "commit", "text": "日本"}),
+        ] {
+            assert_eq!(when(event.clone()), None, "{event}");
+            let mut timed = event;
+            timed["time"] = json!(1234.5);
+            assert_eq!(when(timed.clone()), Some(1234.5), "{timed}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_time_no_clock_says() {
+        for time in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let time = Some(time);
+            for event in [
+                PageInput::Key {
+                    code: 30,
+                    pressed: true,
+                    time,
+                },
+                PageInput::Preedit {
+                    text: String::new(),
+                    cursor_begin: 0,
+                    cursor_end: 0,
+                    time,
+                },
+                PageInput::Commit {
+                    text: "a".to_owned(),
+                    time,
+                },
+            ] {
+                assert_eq!(event.check(), Err("time out of range"), "{event:?}");
+            }
+        }
     }
 
     #[test]
@@ -346,6 +420,8 @@ mod tests {
             json!({"type": "preedit", "text": "ab", "cursor_begin": -1, "cursor_end": 1}),
             json!({"type": "commit", "text": "a".repeat(MAX_TEXT_BYTES + 1)}),
             json!({"type": "key", "code": 30, "pressed": true, "repeat": true}),
+            json!({"type": "key", "code": 30, "pressed": true, "time": "now"}),
+            json!({"type": "commit", "text": "a", "time": [1.0]}),
             json!({"type": "launch", "argv": ["sh"]}),
         ] {
             let refused = decode(json!([event.clone()])).unwrap_err();
@@ -385,7 +461,11 @@ mod tests {
 
     #[test]
     fn only_ctrl_with_c_x_or_insert_copies() {
-        let key = |code, pressed| PageInput::Key { code, pressed };
+        let key = |code, pressed| PageInput::Key {
+            code,
+            pressed,
+            time: None,
+        };
         let ctrl = BTreeSet::from([KEY_LEFT_CTRL]);
         let right = BTreeSet::from([KEY_RIGHT_CTRL]);
         for code in COPY_KEYS {
@@ -410,11 +490,13 @@ mod tests {
             [
                 ToGuest::Key {
                     code: KEY_V,
-                    pressed: true
+                    pressed: true,
+                    time: None
                 },
                 ToGuest::Key {
                     code: KEY_V,
-                    pressed: false
+                    pressed: false,
+                    time: None
                 }
             ]
         );

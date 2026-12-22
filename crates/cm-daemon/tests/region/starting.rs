@@ -12,6 +12,7 @@ use cm_proto::{
 };
 use tokio::time::{Instant, timeout};
 
+use crate::common::real::CLAUDE_HOST;
 use crate::common::{WAIT, eventually, fast_timing, project_dir, share};
 use crate::exits::{
     BERLIN, CHICAGO, TOKYO, checks, environment, exits_at, exits_at_an_unknown_place,
@@ -52,7 +53,12 @@ async fn a_new_account_has_its_exits_time_zone_before_anything_of_it_starts() {
     let account = view(&client, account.id).await.instance;
     assert!(account.is_timezone_settled);
     assert_eq!(account.follow_proxy_region, Some(true));
-    assert!(socks.connects().iter().all(|connect| connect.is_domain));
+    assert!(
+        socks
+            .connects()
+            .iter()
+            .all(|connect| connect.is_domain || connect.host == CLAUDE_HOST)
+    );
     daemon.stop().await;
 }
 

@@ -6,13 +6,19 @@
 
 ## 開始
 
-`rust-toolchain.toml`：
+用 [rustup](https://rustup.rs) 安裝插件用的 Rust，cm-plugin 與商店一律用這個版本編譯：
 
-```toml
-[toolchain]
-channel = "1.100.1"
-targets = ["wasm32-wasip3"]
+```sh
+rustup toolchain install 1.100.1 --target wasm32-wasip3
 ```
+
+再到插件的資料夾裡執行一次，編輯器和直接執行的 `cargo` 就會用同一個版本：
+
+```sh
+rustup override set 1.100.1
+```
+
+插件的資料夾裡不要放 `rust-toolchain.toml`（或舊名 `rust-toolchain`）：cm-plugin 編譯時不看它，`cm-plugin check` 會要你刪掉，商店也會退回。要和同事共用設定，就把它放在插件資料夾的上一層。
 
 `Cargo.toml`：
 

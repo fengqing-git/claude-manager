@@ -27,6 +27,8 @@
 
 工具鏈：Rust 由 `sdk/rust-toolchain.toml` 固定（1.100.1，目標 `wasm32-wasip3`）；TypeScript 要 Node.js，jco 與 TypeScript 的版本由各自的 `package-lock.json` 固定。cm-plugin 編譯插件時用的版本寫在 `crates/cm-plugin-cli/src/toolchain.rs`，和這裡的一致（有測試核對）。
 
+`sdk/rust-toolchain.toml` 管的是 SDK 和放在 `sdk/` 底下的範例。插件自己的資料夾裡不要放這個檔案：cm-plugin 會擋下，商店也會退回。想讓編輯器用同一個版本，做法見 [Rust SDK 的說明](rust/claude-manager-plugin/README.md#開始)。
+
 ## 測試用小主機
 
 `smoke-host` 照插件通道的規則扮演 App：權限、通知與儲存的限制、事件、啟動設定都跟 App 一樣，daemon 的方法則由範例旁的情境腳本 `smoke.json` 回答。時鐘只在插件睡眠時前進，所以幾小時的情境一眨眼就跑完。

@@ -20,6 +20,7 @@ const UNAVAILABLE: &[&str] = &[
     "unavailable",
     "busy",
     "chat_limit_reached",
+    "conversations_not_mounted",
     "cancelled",
     "disconnected",
     "incompatible_version",

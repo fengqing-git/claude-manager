@@ -1,7 +1,8 @@
 //! Where the records of conversations are, for the list's `recent` and for reading a
-//! conversation that is not live (stage2.md, 列表與歷史). An account's records are read on this
-//! computer while its conversation view is mounted, or would be at its next start; otherwise
-//! they are only in its Linux, and the list says so.
+//! conversation's past (stage2.md, 列表與歷史). An account's records are read on this computer
+//! while its conversation view is mounted, or would be at its next start; otherwise they are
+//! only in its Linux: the list says so, and one is read there (`linux_record.rs`), never from a
+//! copy an earlier view left here, which ends where that view did.
 //!
 //! On this computer the folders are the account's own and the library's project folders its
 //! view shows, a library folder only when the conversations sampled in it started inside the
@@ -16,14 +17,15 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cm_conversations::history::{LinuxOnly, ListSource, Storage};
+use cm_conversations::history::{Ask, FarError, HistoryError, LinuxOnly, ListSource, Storage};
 use cm_conversations::{HEAD_SCAN, Judge, Registered, Rules, Verdict};
 use cm_proto::chat::{ChatListEntry, ChatRef, InstanceId};
-use cm_proto::{ApiError, InstanceState, InstanceTarget};
+use cm_proto::{ApiError, ErrorCode, InstanceState, InstanceTarget};
 
 use super::owners::{Sharing, share_out, sharers};
 pub(crate) use super::record_lookup::RecordPlace;
-use super::record_lookup::here;
+use super::record_lookup::{Records, here, records_in};
+use super::refusals::unknown_chat;
 use super::session_owner::{self, Taker};
 use crate::daemon::Daemon;
 
@@ -50,10 +52,8 @@ pub(crate) struct RecentPage {
 /// Where a conversation's record is.
 pub(crate) enum Location {
     Here(Storage),
-    /// Only in the account's Linux.
-    Linux {
-        is_running: bool,
-    },
+    /// Only in the account's Linux, if there: what asks it.
+    Linux(Ask),
     Nowhere,
 }
 
@@ -92,6 +92,11 @@ pub(crate) trait Archive: Send + Sync {
         limit: Option<u32>,
     ) -> Result<RecentPage, ApiError>;
     async fn locate(&self, chat: &ChatRef) -> Result<Location, ApiError>;
+    /// Whether `instance`'s records are only in its Linux, as that has them now; none while it
+    /// does not say.
+    fn is_in_linux(&self, _instance: cm_model::InstanceId) -> Option<bool> {
+        None
+    }
     /// Where a conversation of `instance`'s may start for `folder`: a folder shared with it, as
     /// `chatHost.create` checks; the canonical path.
     async fn start_folder(
@@ -274,8 +279,26 @@ fn verdict(project: &Path, judge: &Judge<'_>, folder: usize) -> Option<Verdict> 
     Some(judge.verdict(folder, cwds.iter().map(String::as_str)))
 }
 
-pub(crate) fn from_history(error: &cm_conversations::history::HistoryError) -> ApiError {
-    use cm_conversations::history::HistoryError;
+/// Whether this computer's records are still to be mounted in `id`'s Linux, just started: what
+/// its own disk has till then may be an old copy.
+async fn is_yet_to_join(daemon: &Daemon, id: cm_model::InstanceId) -> Result<bool, ApiError> {
+    let instance = crate::resolve::instance(daemon, &id.to_string()).await?;
+    let is_wanted = daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
+    let mount = daemon
+        .instances
+        .get(id)
+        .and_then(|handle| handle.account()?.conversation_mount());
+    Ok(is_wanted && matches!(mount, Some(cm_instance::ConversationMount::Pending)))
+}
+
+fn not_together_yet() -> ApiError {
+    ApiError::new(
+        ErrorCode::GuestUnreachable,
+        "the account's conversations are not all together with this computer's yet",
+    )
+}
+
+pub(crate) fn from_history(error: &HistoryError) -> ApiError {
     match error {
         HistoryError::BadCursor | HistoryError::BadLimit | HistoryError::BadOffset => {
             ApiError::invalid_request(error.to_string())
@@ -284,6 +307,13 @@ pub(crate) fn from_history(error: &cm_conversations::history::HistoryError) -> A
         // The item is there; the whole of its text is in no record read here.
         HistoryError::NoText => {
             ApiError::not_found("text", "?").with_param("reason", "notInRecord")
+        }
+        HistoryError::BadSession | HistoryError::Far(FarError::NoRecord) => unknown_chat(),
+        HistoryError::Far(FarError::NotRunning) => {
+            ApiError::new(ErrorCode::InstanceNotRunning, error.to_string())
+        }
+        HistoryError::Far(FarError::NoAnswer | FarError::BadAnswer) => {
+            ApiError::new(ErrorCode::GuestUnreachable, error.to_string())
         }
         _ => ApiError::internal(error.to_string()),
     }
@@ -393,7 +423,7 @@ impl Archive for DaemonArchive {
             } else {
                 reader.conversation_index.started(&logs)
             };
-            Ok::<_, cm_conversations::history::HistoryError>((page, seen_by, started))
+            Ok::<_, HistoryError>((page, seen_by, started))
         })
         .await
         .map_err(|error| crate::errors::internal("listing the conversations stopped", &error))?
@@ -432,13 +462,15 @@ impl Archive for DaemonArchive {
 
     async fn locate(&self, chat: &ChatRef) -> Result<Location, ApiError> {
         let daemon = self.daemon()?;
-        let (list, is_running) = source(&daemon, model_id(chat.instance)).await?;
-        if list
-            .linux_only
-            .iter()
-            .any(|known| known.session == chat.session)
-        {
-            return Ok(Location::Linux { is_running });
+        let instance = model_id(chat.instance);
+        let (list, _, is_here) = here(&daemon, instance).await?;
+        if !is_here {
+            if is_yet_to_join(&daemon, instance).await? {
+                return Err(not_together_yet());
+            }
+            return Ok(Location::Linux(super::linux_record::asker(
+                &daemon, instance,
+            )));
         }
         let session = chat.session.clone();
         let found = tokio::task::spawn_blocking(move || {
@@ -452,7 +484,21 @@ impl Archive for DaemonArchive {
         })
         .await
         .map_err(|error| crate::errors::internal("finding a conversation stopped", &error))?;
-        Ok(found.map_or(Location::Nowhere, Location::Here))
+        match found {
+            Some(storage) => Ok(Location::Here(storage)),
+            // It may be among the account's own, which are still on their way here.
+            None if records_in(&daemon, instance) == Records::Moving => Err(not_together_yet()),
+            None => Ok(Location::Nowhere),
+        }
+    }
+
+    fn is_in_linux(&self, instance: cm_model::InstanceId) -> Option<bool> {
+        let daemon = self.daemon().ok()?;
+        match records_in(&daemon, instance) {
+            Records::Joined | Records::Moving | Records::Joining => Some(false),
+            Records::Apart | Records::Own => Some(true),
+            Records::Unsaid => None,
+        }
     }
 
     async fn start_folder(

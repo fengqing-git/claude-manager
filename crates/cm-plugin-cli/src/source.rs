@@ -279,6 +279,33 @@ mod tests {
     }
 
     #[test]
+    fn a_toolchain_file_stops_every_command() {
+        let home = tempfile::tempdir().expect("home");
+        let out = tempfile::tempdir().expect("out");
+        let root = plugin(home.path());
+        let options = options(home.path(), out.path());
+        let passed = crate::check(&root, &options);
+        assert_eq!(passed.outcome(), Outcome::Ok, "{:?}", codes(&passed));
+        for name in ["rust-toolchain.toml", "rust-toolchain"] {
+            let file = root.join(name);
+            fs::write(&file, "[toolchain]\nchannel = \"1.100.1\"\n").expect("write");
+            for report in [
+                crate::check(&root, &options),
+                crate::fetch(&root, &out.path().join("deps"), &options),
+                crate::build(&root, &options),
+                crate::pack(&root, &options),
+                crate::source(&root, &options),
+            ] {
+                let command = report.command;
+                assert_eq!(codes(&report), ["rust_toolchain_file"], "{command} {name}");
+                assert_eq!(report.outcome(), Outcome::Problems, "{command} {name}");
+            }
+            fs::remove_file(&file).expect("remove");
+        }
+        assert!(fs::read_dir(out.path()).expect("out").next().is_none());
+    }
+
+    #[test]
     fn a_zip_over_the_limit_is_refused() {
         let home = tempfile::tempdir().expect("home");
         let out = tempfile::tempdir().expect("out");

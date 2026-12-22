@@ -8,6 +8,7 @@ import { isWindows } from '@/lib/platform';
 import { Select, SelectItem } from '@/ui/Select';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { Switch } from '@/ui/Switch';
+import { StorageGroup } from './StorageGroup';
 import styles from './settings.module.css';
 import { usePreferenceChoices } from './usePreferenceChoices';
 
@@ -159,6 +160,8 @@ export function GeneralSettings() {
           />
         </SettingsRow>
       </SettingsGroup>
+      {/* Folders are picked on this computer, so a linked window has nothing to choose here. */}
+      {!isLinked && <StorageGroup />}
     </div>
   );
 }

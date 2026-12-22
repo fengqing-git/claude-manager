@@ -1,14 +1,17 @@
-import { screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { INITIAL_CHAT } from '@/features/claudeChat/chatModel';
+import { screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type ChatState, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import type { SessionWorktree } from '@/features/claudeChat/worktree/worktreeModel';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
+import { workConversation } from '@/ipc/mock/conversationIndex';
+import { mockSessionId } from '@/ipc/mock/scripts/chatHistory';
+import { useConversationIndex } from '@/ipc/queries';
 import type { SessionKind } from '@/ipc/types';
-import { sampleInstance } from '@/test/fixtures';
+import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ConversationHeading } from './ConversationHeading';
-import { useTerminalStore } from './terminalStore';
+import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 const FOLDER = '/Users/me/Developer/app';
 
@@ -111,6 +114,73 @@ describe('the conversation’s heading', () => {
     expect(heading).toHaveTextContent(/^Shell，app$/);
     expect(screen.getByText('Shell，')).toHaveClass('visually-hidden');
     expect(document.querySelector('.place')).toBeNull();
+    unmount();
+  });
+});
+
+/** In place of the list, which reads the account's conversations while it shows them. */
+function List() {
+  useConversationIndex(ids.work);
+  return null;
+}
+
+describe('the heading of a conversation the list knows', () => {
+  const SPEED = workConversation(5);
+  const connect = () =>
+    createMockConnection({ live: false, latency: 0, sampleConversations: true });
+
+  function open(resume: string, tab: Pick<TerminalTab, 'phase' | 'fork'>, chat?: ChatState) {
+    const store = useTerminalStore.getState();
+    const { phase, fork } = tab;
+    const tabId = store.openTab(1, 'claude', FOLDER, { chat: true, resume, fork });
+    store.updateTab(tabId, { phase });
+    if (chat) useChatStore.setState({ chats: { [tabId]: chat } });
+    return tabId;
+  }
+
+  function showListed(tabId: string) {
+    const both = (
+      <>
+        <List />
+        <Heading tabId={tabId} />
+      </>
+    );
+    return renderWithProviders(both, { connection: connect() });
+  }
+
+  const cases: readonly [string, Pick<TerminalTab, 'phase' | 'fork'>, ChatState?][] = [
+    ['one that ended, with no chat here', { phase: 'exited' }],
+    ['one just taken up, its chat not read yet', { phase: 'connecting' }, INITIAL_CHAT],
+    ['a copy nothing was said in, by the one it was made from', { phase: 'exited', fork: true }],
+  ];
+  it.each(cases)('has the list’s title: %s', async (_, tab, chat) => {
+    const { unmount } = showListed(open(SPEED, tab, chat));
+    const heading = await screen.findByRole('heading', { level: 2, name: '首頁載入速度' });
+    expect(heading.nextElementSibling).toBe(place('app'));
+    unmount();
+  });
+
+  it('goes by the first message of all, not the first its chat has read', async () => {
+    const session = mockSessionId(3);
+    const chat = { ...INITIAL_CHAT, phase: 'active' as const, sessionId: session };
+    const tabId = open(session, { phase: 'ready' }, { ...chat, title: '那先拆成兩步' });
+    const { unmount } = showListed(tabId);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: '付款流程太亂了，從頭整理' }),
+    ).toBeInTheDocument();
+    unmount();
+  });
+
+  it('only looks at what the list has read, and asks for nothing itself', async () => {
+    const connection = connect();
+    const call = vi.spyOn(connection.client, 'call');
+    const asked = () => call.mock.calls.map(([method]) => method);
+    const tabId = open(SPEED, { phase: 'exited' });
+    const { unmount } = renderWithProviders(<Heading tabId={tabId} />, { connection });
+    // Its labels are asked for once the account is known, as the list would be.
+    await waitFor(() => expect(asked()).toContain('conversations.labels'));
+    expect(asked()).not.toContain('conversations.index');
+    expect(screen.getByRole('heading', { level: 2, name: 'app' })).toBeInTheDocument();
     unmount();
   });
 });

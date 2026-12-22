@@ -174,6 +174,7 @@ async fn only_a_route_of_several_servers_that_gave_no_answer_is_searched() {
     let cores = ProxyCores::unavailable();
     let url = Url::parse("http://trace.cm-test.invalid/").unwrap();
     let service = ExitIpService {
+        claude_url: url.clone(),
         trace_url: url.clone(),
         fallback_url: url.clone(),
         second_fallback_url: url,

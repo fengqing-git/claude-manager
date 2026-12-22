@@ -246,13 +246,7 @@ fn in_a_conversation_that_acts_without_asking_only_settling_needs_no_more() {
 }
 
 #[test]
-fn a_mode_not_known_yet_or_a_switch_under_way_counts_as_full_access() {
-    let mut unknown = live(PermissionModeId::Default);
-    unknown.controls.mode = None;
-    assert_eq!(
-        check_command(&plain(), Some(&unknown), None, None, &command(send())),
-        refused()
-    );
+fn a_switch_under_way_or_a_conversation_not_live_counts_as_full_access() {
     let mut switching = live(PermissionModeId::Default);
     switching.controls.switching = Some(Switching {
         mode: Some(PermissionModeId::Auto),
@@ -658,6 +652,36 @@ fn accepting_edits_needs_the_switch_to_answer() {
         ..Switching::default()
     });
     assert_eq!(mode_now(Some(&calming)), PermissionModeId::Auto);
+}
+
+/// A conversation started at the computer names no mode until its `claude` shows it: a phone that
+/// may well send there is not told to be given full access, nor is anything let through.
+#[test]
+fn until_the_mode_is_known_what_may_do_is_to_try_again() {
+    let mut state = with_cards(PermissionModeId::Default);
+    state.controls.mode = None;
+    let check = |capabilities: &PhoneCapabilities, action: ChatAction| {
+        check_command(capabilities, Some(&state), None, None, &command(action))
+    };
+    let once = || answer("request-1", allow(None));
+    let shortly = Err(ApiError::Busy {
+        reason: cm_remote::api::BusyReason::Unknown,
+    });
+    for action in [send(), ChatAction::Retry, once()] {
+        assert_eq!(check(&plain(), action.clone()), shortly, "{action:?}");
+        assert_eq!(check(&full(), action), Ok(()));
+    }
+    assert_eq!(check(&plain(), ChatAction::Stop), Ok(()));
+    // What no mode would let it do is refused for what it lacks.
+    let cannot_answer = plain().without(PhoneCapability::Answer);
+    let lacks_answer = Err(ApiError::NotAllowed {
+        capability: PhoneCapability::Answer,
+    });
+    assert_eq!(check(&cannot_answer, once()), lacks_answer);
+    assert_eq!(
+        check(&plain(), answer("request-1", allow(Some(0)))),
+        refused()
+    );
 }
 
 #[test]

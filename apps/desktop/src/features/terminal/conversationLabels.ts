@@ -1,7 +1,7 @@
 // The titles the person gave an account's conversations and which are pinned, as the daemon
 // keeps them by Claude Code's session id. A tab knows its session once its `claude` says, or
 // from the session it took up again.
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { ChatState } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
@@ -11,7 +11,12 @@ import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { useConversationLabels, useInstanceBySlot } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { ConversationLabel, ConversationLabels, InstanceId } from '@/ipc/types';
+import type {
+  ConversationLabel,
+  ConversationLabels,
+  IndexedConversation,
+  InstanceId,
+} from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
 import type { TerminalTab } from './terminalStore';
 
@@ -28,6 +33,38 @@ export function sessionOf(
 export function useTabSession(tab: TerminalTab): string | null {
   const said = useChatStore((state) => state.chats[tab.id]?.sessionId ?? null);
   return sessionOf(tab, { sessionId: said });
+}
+
+/**
+ * The list's entry that names a tab's conversation: its own, else, for a copy nothing was said in
+ * yet, that of the conversation it was made from.
+ */
+export function indexedFor(
+  tab: Pick<TerminalTab, 'resume' | 'fork'> | null,
+  session: string | null,
+  find: (session: string) => IndexedConversation | undefined,
+): IndexedConversation | null {
+  const own = session === null ? undefined : find(session);
+  return own ?? (tab?.fork && tab.resume ? find(tab.resume) : undefined) ?? null;
+}
+
+/** `indexedFor` a tab, in what the list has read of its account; it never asks for more. */
+export function useIndexedFor(
+  tab: TerminalTab,
+  session: string | null,
+): IndexedConversation | null {
+  const client = useDaemon();
+  const instance = useInstanceBySlot(tab.slot)?.instance.id ?? '';
+  const { data } = useQuery({
+    queryKey: queryKeys.conversationIndex(instance),
+    // Both as `useConversationIndex` has them: a query goes by the options it was given last.
+    queryFn: () => client.call('conversations.index', { instance }),
+    retry: false,
+    enabled: false,
+    select: (index) =>
+      indexedFor(tab, session, (id) => index.conversations.find((item) => item.session === id)),
+  });
+  return data ?? null;
 }
 
 export interface AccountLabels {

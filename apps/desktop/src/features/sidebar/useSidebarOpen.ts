@@ -8,10 +8,11 @@ import { useTranslation } from 'react-i18next';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
 import { endedSession } from '@/features/claudeChat/ownSession';
-import { isRecordGone } from '@/features/claudeChat/recovery/goneRecords';
+import { recordRefusalOf } from '@/features/claudeChat/recovery/goneRecords';
 import { hasGoneToDesktop, openPlacesFor } from '@/features/continueInDesktop/goneToDesktop';
 import { moveOf } from '@/features/continueInDesktop/moves';
 import { duplicateConversation, resumeConversation } from '@/features/terminal/conversationActions';
+import { isInListField } from '@/features/terminal/listFocus';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
@@ -70,11 +71,11 @@ export function needsStart(view: InstanceView): boolean {
 
 /**
  * A tab that runs, or failed and says why with its own Retry, is shown as it is; so is one that
- * says that its conversation went on in Claude Desktop, or has no record any more, each with what
- * can be done about it.
+ * says that its conversation went on in Claude Desktop, has no record any more, or is in a folder
+ * not connected yet, each with what can be done about it.
  */
 function isShownAsIs(tab: TerminalTab): boolean {
-  return tab.phase !== 'exited' || hasGoneToDesktop(tab) || isRecordGone(tab);
+  return tab.phase !== 'exited' || hasGoneToDesktop(tab) || recordRefusalOf(tab) !== null;
 }
 
 export function useSidebarOpen(view: InstanceView): SidebarOpen {
@@ -91,14 +92,37 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
   const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
   // Each session is checked once at a time; others go on meanwhile.
   const inFlight = useRef(new Set<string>());
+  // The conversation chosen last, whose check may be under way, and the tab on screen then.
+  const chosen = useRef<{ session: string | null; screen: string | null }>({
+    session: null,
+    screen: null,
+  });
 
-  const activate = (tabId: string) => useTerminalStore.getState().activateTab(slot, tabId);
+  const onScreen = () => useTerminalStore.getState().active[slot] ?? null;
+  const choose = (session: string | null) => {
+    chosen.current = { session, screen: onScreen() };
+  };
+
+  const activate = (tabId: string) => {
+    useTerminalStore.getState().activateTab(slot, tabId);
+    choose(null);
+  };
+
+  /** While `session` was checked, the person went on to something else, which stays on screen. */
+  const hasMovedOn = (session: string) => {
+    const { session: last, screen } = chosen.current;
+    if (last !== session) return true;
+    // A tab closed meanwhile gave its place to another by itself.
+    const isClosed = screen !== null && !useTerminalStore.getState().tabs[screen];
+    return onScreen() !== screen && !isClosed;
+  };
 
   /** The session taking the conversation up writes on in. */
   const sessionOf = (node: ConversationNode) =>
     (node.tab ? endedSession(node.tab) : null) ?? node.session;
 
-  const begin = (node: ConversationNode, intent: Intent) => {
+  /** `isBehind`: out of sight, behind what the person went on to. */
+  const begin = (node: ConversationNode, intent: Intent, isBehind = false) => {
     const session = sessionOf(node);
     if (!session) return;
     const origin = document.activeElement;
@@ -109,16 +133,21 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     const takesOver = intent === 'takeOver';
     // An ended tab is taken up again where it was.
     if (intent !== 'fork' && node.tab && !isLiveTab(node.tab)) {
-      resumeConversation(node.tab.id, session, { takesOver });
+      resumeConversation(node.tab.id, session, { takesOver, isBackground: isBehind });
       return;
     }
+    const wasEmpty = onScreen() === null;
     const id = useTerminalStore.getState().openTab(slot, 'claude', node.projectPath, {
       chat: true,
       resume: session,
       ...(intent === 'fork' ? { fork: true } : {}),
       ...(takesOver ? { takesOver } : {}),
+      ...(isBehind ? { isBackground: true } : {}),
     });
-    requestTerminalFocus(id, origin);
+    // With nothing on screen it shows all the same, until the one chosen after it is checked.
+    if (isBehind) {
+      if (wasEmpty) chosen.current.screen = id;
+    } else if (!isInListField()) requestTerminalFocus(id, origin);
   };
 
   const mark = (session: string, isChecking: boolean) => {
@@ -134,15 +163,20 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
       return;
     }
     const session = sessionOf(node);
-    if (!session || inFlight.current.has(session)) return;
+    if (!session) return;
+    choose(session);
+    if (inFlight.current.has(session)) return;
     mark(session, true);
     const places = await openPlacesFor(client, view.instance.id, session, node.tab);
     mark(session, false);
+    const isBehind = hasMovedOn(session);
     // A tab may have taken it up meanwhile.
     const held = accountTabHolding(slot, session);
-    if (held) activate(held);
-    else if (places.length === 0) begin(node, intent);
-    else setAsking({ node, places });
+    if (held) {
+      if (!isBehind) activate(held);
+    } else if (places.length === 0) begin(node, intent, isBehind);
+    // Asked over another conversation, the question would seem to be about that one.
+    else if (!isBehind) setAsking({ node, places });
   };
 
   const sayLinuxOnly = (node: ConversationNode) => {
@@ -213,6 +247,9 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     open: (node) => {
       if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
       else if (node.tab && (node.kind === 'shell' || isShownAsIs(node.tab))) {
+        activate(node.tab.id);
+      } else if (node.tab && needsStart(view) && node.tab.id !== onScreen()) {
+        // Where it stopped is there to read, with its own 「繼續」, before the account has to start.
         activate(node.tab.id);
       } else if (node.kind === 'conversation') request(node, 'continue');
     },

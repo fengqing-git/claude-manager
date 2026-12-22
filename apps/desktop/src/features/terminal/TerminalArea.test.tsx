@@ -7,7 +7,6 @@ import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import {
   type CloseAsk,
   type CloseOutcome,
-  requestCloseOtherTabs,
   requestCloseTab,
   useCloseAsk,
 } from '@/features/claudeChat/worktree/worktreeClose';
@@ -23,7 +22,6 @@ vi.mock('./TabContent', () => ({ TabContent: () => <div data-testid="content" />
 vi.mock('@/features/claudeChat/worktree/worktreeClose', async (original) => ({
   ...(await original<typeof import('@/features/claudeChat/worktree/worktreeClose')>()),
   requestCloseTab: vi.fn(),
-  requestCloseOtherTabs: vi.fn(),
   useCloseAsk: vi.fn(() => null),
   onCloseOutcome: (listener: (outcome: unknown) => void) => {
     outcomes.listeners.add(listener);
@@ -52,7 +50,6 @@ afterEach(() => {
   toastQueue.clear();
   outcomes.listeners.clear();
   vi.mocked(requestCloseTab).mockClear();
-  vi.mocked(requestCloseOtherTabs).mockClear();
   vi.mocked(useCloseAsk).mockImplementation(() => null);
 });
 
@@ -145,10 +142,12 @@ describe('the conversation list', () => {
     });
     const { user, unmount } = renderWithProviders(<TerminalArea view={view} />);
     const list = await screen.findByRole('treegrid', { name: '對話列表' });
+    // Known for the current folder once the folders shared with the account are read.
+    await within(list).findByRole('row', { name: /^app，目前的資料夾，/ });
     const rows = within(list).getAllByRole('row');
     // The folder they work in, and under it the two of them in the order they were opened.
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
-      'app，2 段對話',
+      'app，目前的資料夾，2 段對話',
       '修正登入錯誤，執行中',
       'Shell，app',
     ]);

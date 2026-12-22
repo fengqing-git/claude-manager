@@ -1,4 +1,4 @@
-//! Text values in the registry, and expanding the variables in them.
+//! Keys and text values in the registry, and expanding the variables in them.
 #![allow(unsafe_code)]
 
 use std::ffi::OsStr;
@@ -6,16 +6,18 @@ use std::io;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS, WIN32_ERROR,
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR,
 };
 use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows_sys::Win32::System::Registry::{
     HKEY, REG_EXPAND_SZ, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegDeleteValueW,
-    RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 
 use crate::windows::security::wide;
 
+/// The longest name of a key, in UTF-16 units.
+const MAX_KEY_NAME: usize = 255;
 /// Larger values are never read.
 const MAX_VALUE_BYTES: u32 = 1024 * 1024;
 /// The most `ExpandEnvironmentStringsW` handles, in UTF-16 units.
@@ -79,6 +81,33 @@ impl Key {
         // the returned Key owns.
         status(unsafe { RegOpenKeyExW(root, path.as_ptr(), 0, access, &mut key) })?;
         Ok(Self(key))
+    }
+
+    /// The names of the keys right below this one.
+    pub(crate) fn subkeys(&self) -> io::Result<Vec<String>> {
+        let mut names = Vec::new();
+        loop {
+            let mut name = [0u16; MAX_KEY_NAME + 1];
+            let mut length = name.len() as u32;
+            // SAFETY: name has `length` writable units, and the outputs left out are optional.
+            let result = unsafe {
+                RegEnumKeyExW(
+                    self.0,
+                    names.len() as u32,
+                    name.as_mut_ptr(),
+                    &mut length,
+                    null(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                )
+            };
+            if result == ERROR_NO_MORE_ITEMS {
+                return Ok(names);
+            }
+            status(result)?;
+            names.push(String::from_utf16_lossy(&name[..length as usize]));
+        }
     }
 
     /// The value `name`, or `None` when there is none. A value larger than 1 MiB is an error
@@ -228,6 +257,15 @@ mod tests {
             "%CM_SURELY_UNDEFINED_VARIABLE%"
         );
         assert_eq!(expand("").unwrap(), "");
+    }
+
+    #[test]
+    fn lists_the_keys_right_below_one() {
+        use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS};
+        let key = Key::open(HKEY_LOCAL_MACHINE, "SOFTWARE", KEY_ENUMERATE_SUB_KEYS).unwrap();
+        let names = key.subkeys().unwrap();
+        assert!(names.iter().any(|name| name == "Microsoft"), "{names:?}");
+        assert!(!names.iter().any(|name| name.contains('\\')), "{names:?}");
     }
 
     #[test]

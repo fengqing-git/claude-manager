@@ -5,6 +5,7 @@ import { leaveHandover } from '../branch/handover';
 import { isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { engineOption } from '../engine/engineControl';
+import { modeAhead } from '../viewer/daemonControls';
 import { carryLaunchChoice } from '../worktree/worktreeLaunch';
 import { carryWorktreeStart } from '../worktree/worktreeStore';
 
@@ -31,12 +32,14 @@ export function moveToFolder(tabId: string, folder: string, draft: Draft | null)
   const tab = useTerminalStore.getState().tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
   if (!tab || !chat || tab.cwd === folder || !isMovable(tabId)) return false;
+  // Until the CLI's mode is known, the one the tab was opened in goes along.
+  const mode = chat.isModeKnown ? modeAhead(tabId) : tab.mode;
   // Manual approval nobody chose is the CLI's own choice, which the account's settings may make.
-  const isModeChosen = tab.mode !== undefined || chat.mode !== 'default';
+  const isModeChosen = tab.mode !== undefined || mode !== 'default';
   const opened = useTerminalStore.getState().openTab(tab.slot, 'claude', folder, {
     chat: true,
     after: tabId,
-    ...(isModeChosen ? { mode: chat.mode } : {}),
+    ...(mode && isModeChosen ? { mode } : {}),
     ...engineOption(tabId),
   });
   carryWorktreeStart(tabId, opened, folder);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type HostClient, holdChatHost, releaseChatHost } from '@/features/terminal/chatHosts';
 import { withLabel } from '@/features/terminal/conversationLabels';
-import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ConversationLabel, ConversationLabels } from '@/ipc/types';
 import { toastQueue } from '@/ui/Toast';
 import type { ChatItem } from '../chatModel';
@@ -147,6 +147,60 @@ describe('branch', () => {
     expect(terminal().tabs[tabId]).toBeDefined();
     // A fork from a reply carries on after it: nothing to put back in the box.
     expect(takeHandover(order[order.indexOf(tabId) + 1] as string)).toBeNull();
+  });
+
+  it.each(['default', 'acceptEdits', 'plan', 'auto', 'bypass'] as const)(
+    'goes on in the mode it was in when rewound: %s',
+    async (mode) => {
+      const tabId = openChat();
+      patchChat(tabId, { mode });
+      const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null, 'edit');
+      answer(tabId, COPY);
+      expect(await done).toBe('done');
+      expect(terminal().tabs[terminal().active[1] as string]).toMatchObject({ resume: COPY, mode });
+    },
+  );
+
+  it('goes on in the mode it was being switched to when rewound', async () => {
+    const tabId = openChat();
+    // Leaving full access, `claude` starts again first: the mode changes only then.
+    patchChat(tabId, { mode: 'bypass', switchingMode: 'default' });
+    const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null, 'edit');
+    answer(tabId, COPY);
+    expect(await done).toBe('done');
+    const opened = terminal().tabs[terminal().active[1] as string];
+    expect(opened).toMatchObject({ resume: COPY, mode: 'default' });
+  });
+
+  it("goes on in the tab's mode while the conversation's own is not known", async () => {
+    const tabId = openChat();
+    patchChat(tabId, { mode: 'default', isModeKnown: false });
+    const forked = async () => {
+      const done = branch(tabId, { at: null, mode: 'all' }, 'fork', 'reply', null);
+      answer(tabId, COPY);
+      expect(await done).toBe('done');
+      return terminal().tabs[terminal().active[1] as string];
+    };
+    expect(await forked()).not.toHaveProperty('mode');
+    useTerminalStore.setState((state) => ({
+      tabs: { ...state.tabs, [tabId]: { ...(state.tabs[tabId] as TerminalTab), mode: 'plan' } },
+    }));
+    expect(await forked()).toMatchObject({ resume: COPY, mode: 'plan' });
+  });
+
+  it('forks into the mode it is in, but never into full access', async () => {
+    const tabId = openChat();
+    const forked = async () => {
+      const done = branch(tabId, { at: null, mode: 'all' }, 'fork', 'reply', null);
+      answer(tabId, COPY);
+      expect(await done).toBe('done');
+      return terminal().tabs[terminal().active[1] as string];
+    };
+    patchChat(tabId, { mode: 'plan' });
+    expect(await forked()).toMatchObject({ resume: COPY, mode: 'plan' });
+    // None of its own: it starts in the mode its folder keeps.
+    patchChat(tabId, { mode: 'bypass' });
+    expect(await forked()).not.toHaveProperty('mode');
   });
 
   it('starts afresh when nothing came before the prompt', async () => {

@@ -75,6 +75,25 @@ describe('the app’s own titles', () => {
     expect(titleFor(long)).toContain(long);
   });
 
+  it('say of a sub-session when it works in a new worktree', () => {
+    const body = { kind: 'subSession', title: 'Export', text: 'Write it' } as const;
+    expect(said(body).lines).toEqual(['Export']);
+    expect(said({ ...body, isWorktree: true }).lines).toEqual([
+      'Export',
+      '會在新的 worktree 裡進行',
+    ]);
+  });
+
+  it('say what a merge queue leaves to the person', () => {
+    const byHand = said({ kind: 'waits', what: 'hand_in' });
+    expect(byHand.title).toBe('已交給合併佇列，結果要你來標記');
+    expect(byHand.lines).toHaveLength(1);
+    const text = 'commit 4f1c2ab is not in main yet';
+    const notHere = said({ kind: 'waits', what: 'hand_in', text });
+    expect(notHere.title).toBe('佇列已合併，這台電腦還接不上');
+    expect(notHere.lines).toEqual(['常見原因是還沒 pull，會自己再試', text]);
+  });
+
   it('say when a limit is over', () => {
     const until = new Date(2026, 11, 22, 18, 30).toISOString();
     const { title, lines } = said({ kind: 'quotaReached', window: 'five_hour', until });

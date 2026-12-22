@@ -33,6 +33,10 @@
       "noFolder": "要关掉那边，需要一个和这个账号共用的文件夹，但没能准备好：{problem}。{fix}",
       "closeThere": "请先到那边关掉它，再在这里打开。",
       "gotIt": "知道了"
+    },
+    "sound": {
+      "mute": "静音",
+      "unmute": "打开声音"
     }
   },
   "startChoice": {

@@ -4,9 +4,6 @@
   top: 52px;
   right: 12px;
   z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 2px;
   max-width: calc(100% - 24px);
   padding: 4px;
   box-sizing: border-box;
@@ -14,6 +11,24 @@
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-popover);
   animation: var(--motion-drop-in);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* As wide as the row above it, however long its words are. */
+.note {
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 4px 6px 2px;
+  box-sizing: border-box;
+  font-size: var(--text-secondary);
+  line-height: 1.4;
+  color: var(--color-text-secondary);
 }
 
 .field {

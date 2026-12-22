@@ -3,6 +3,7 @@ import {
   type ConversationFacts,
   conversationGroups,
   type MenuEntry,
+  type ProjectFacts,
   projectGroups,
 } from './sidebarMenuItems';
 
@@ -101,36 +102,47 @@ describe('a conversation’s menu', () => {
   });
 });
 
+const folder = (patch: Partial<ProjectFacts> = {}): ProjectFacts => ({
+  isLinuxOnly: false,
+  openable: 3,
+  closable: 2,
+  opening: null,
+  position: 0,
+  total: 3,
+  isArranged: false,
+  isSearching: false,
+  ...patch,
+});
+
 describe('a project’s menu', () => {
   it('starts conversations there, and moves it among the others', () => {
-    expect(
-      names(
-        projectGroups({
-          isLinuxOnly: false,
-          position: 0,
-          total: 3,
-          isArranged: true,
-          isSearching: false,
-        }),
-      ),
-    ).toEqual([
+    expect(names(projectGroups(folder({ isArranged: true })))).toEqual([
       ['newConversation', 'newShell'],
+      ['openAll', 'closeAll'],
       ['reveal', 'copyPath'],
       ['(moveUp)', 'moveDown', 'resetOrder'],
     ]);
   });
 
   it('starts nothing in a folder only Linux has, and does not move while searching', () => {
-    expect(
-      names(
-        projectGroups({
-          isLinuxOnly: true,
-          position: 1,
-          total: 3,
-          isArranged: false,
-          isSearching: true,
-        }),
-      ),
-    ).toEqual([['(newConversation)', '(newShell)'], ['copyPath'], ['(moveUp)', '(moveDown)']]);
+    const facts = folder({ isLinuxOnly: true, closable: 0, position: 1, isSearching: true });
+    expect(names(projectGroups(facts))).toEqual([
+      ['(newConversation)', '(newShell)'],
+      ['(openAll)', '(closeAll)'],
+      ['copyPath'],
+      ['(moveUp)', '(moveDown)'],
+    ]);
+  });
+
+  it('opens or closes all of its conversations while there is one to open or close', () => {
+    const all = (patch: Partial<ProjectFacts>) => names(projectGroups(folder(patch)))[1];
+    expect(all({ openable: 0 })).toEqual(['(openAll)', 'closeAll']);
+    expect(all({ closable: 0 })).toEqual(['openAll', '(closeAll)']);
+  });
+
+  it('stops the opening from the folder it is about, and from no other', () => {
+    const all = (patch: Partial<ProjectFacts>) => names(projectGroups(folder(patch)))[1];
+    expect(all({ opening: 'here', openable: 0 })).toEqual(['stopOpening', 'closeAll']);
+    expect(all({ opening: 'elsewhere' })).toEqual(['(openAll)', 'closeAll']);
   });
 });

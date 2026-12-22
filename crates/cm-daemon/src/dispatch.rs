@@ -16,12 +16,13 @@ use crate::desk_notices::handlers as desk_notices;
 use crate::errors::api;
 use crate::handlers::{
     auth, browser, components, engine, folders, hardware, instances, instructions, login, mcp,
-    preferences, proxies, system, update,
+    preferences, proxies, storage, system, update,
 };
 use crate::plugins::install::handlers as installs;
 use crate::remote::handlers as remote;
 use crate::{
-    account_archive, app_store, backup, feedback, shortcuts, ssh_access, team, voice, wallpaper,
+    account_archive, app_store, backup, disk_move, feedback, shortcuts, ssh_access, team, voice,
+    wallpaper,
 };
 
 /// Answers `request` from `caller`, whose hello said it is at `client_version` and whose part
@@ -245,6 +246,18 @@ async fn run(
         Call::InstanceQuotaGet(params) => {
             reply::<method::InstanceQuotaGet>(instances::quota(daemon, params).await)
         }
+        Call::InstanceMoveDisk(params) => {
+            reply::<method::InstanceMoveDisk>(disk_move::start(daemon, params).await)
+        }
+        Call::InstanceMoveDiskCancel(params) => {
+            reply::<method::InstanceMoveDiskCancel>(disk_move::cancel(daemon, params).await)
+        }
+        Call::InstanceMoveDiskBack(params) => {
+            reply::<method::InstanceMoveDiskBack>(disk_move::back(daemon, params).await)
+        }
+        Call::InstanceMoveDiskRemoveOld(params) => {
+            reply::<method::InstanceMoveDiskRemoveOld>(disk_move::remove_old(daemon, params).await)
+        }
         Call::InstructionsGet(params) => {
             reply::<method::InstructionsGet>(instructions::get(daemon, params).await)
         }
@@ -307,7 +320,12 @@ async fn run(
         Call::ProxyDelete(params) => {
             reply::<method::ProxyDelete>(proxies::delete(daemon, params).await)
         }
-        Call::ProxyTest(params) => reply::<method::ProxyTest>(proxies::test(daemon, params).await),
+        Call::ProxyTest(params) => {
+            reply::<method::ProxyTest>(proxies::test(daemon, params, client).await)
+        }
+        Call::ProxyRecheck(params) => {
+            reply::<method::ProxyRecheck>(proxies::recheck(daemon, params).await)
+        }
         Call::ProxyTestDraft(params) => {
             reply::<method::ProxyTestDraft>(proxies::test_draft(daemon, params).await)
         }
@@ -367,6 +385,21 @@ async fn run(
         }
         Call::ShortcutsUninstall(()) => {
             reply::<method::ShortcutsUninstall>(shortcuts::uninstall(daemon).await)
+        }
+        Call::DiskLocationList(()) => {
+            reply::<method::DiskLocationList>(storage::list(daemon).await)
+        }
+        Call::DiskLocationCheck(params) => {
+            reply::<method::DiskLocationCheck>(storage::check(daemon, params).await)
+        }
+        Call::DiskLocationRecheck(()) => {
+            reply::<method::DiskLocationRecheck>(storage::recheck(daemon).await)
+        }
+        Call::DiskLocationSetDefault(params) => {
+            reply::<method::DiskLocationSetDefault>(storage::set_default(daemon, params).await)
+        }
+        Call::DiskLocationRelocate(params) => {
+            reply::<method::DiskLocationRelocate>(storage::relocate(daemon, params).await)
         }
         Call::AccountArchiveCreate(params) => reply::<method::AccountArchiveCreate>(
             account_archive::create(Arc::clone(daemon), params).await,

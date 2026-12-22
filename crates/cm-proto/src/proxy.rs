@@ -78,7 +78,8 @@ pub struct ProxyLinkPreview {
     pub over_udp: bool,
 }
 
-/// What a proxy check found: the address the world sees, asked through the proxy.
+/// What a proxy check found: the address Claude sees, asked through the proxy, or the one other
+/// sites see while Claude's own site does not say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +91,10 @@ pub struct ProxyCheck {
     pub latency_ms: u32,
     #[serde(default)]
     pub location: Option<ProxyLocation>,
+    /// The proxy sends sites different ways: other sites see it in another country than Claude.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_split: bool,
 }
 
 /// Approximate metadata for the independently confirmed public exit address.
@@ -148,11 +153,16 @@ mod tests {
             country: Some("JP".into()),
             latency_ms: 812,
             location: None,
+            is_split: false,
         };
-        assert_eq!(
-            serde_json::to_value(&check).unwrap(),
-            json!({"exitIp": "203.0.113.7", "country": "JP", "latencyMs": 812, "location": null})
-        );
+        let shown =
+            json!({"exitIp": "203.0.113.7", "country": "JP", "latencyMs": 812, "location": null});
+        assert_eq!(serde_json::to_value(&check).unwrap(), shown);
+        let split = ProxyCheck {
+            is_split: true,
+            ..check
+        };
+        assert_eq!(serde_json::to_value(&split).unwrap()["isSplit"], true);
         let draft: DraftProxy =
             serde_json::from_value(json!({"host": "127.0.0.1", "port": 1080})).unwrap();
         assert!(draft.credentials.is_none());
@@ -165,6 +175,7 @@ mod tests {
         )
         .unwrap();
         assert!(check.location.is_none());
+        assert!(!check.is_split);
         let check = ProxyCheck {
             location: Some(ProxyLocation {
                 country: "United States".into(),

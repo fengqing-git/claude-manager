@@ -125,6 +125,71 @@ fn the_view_s_conversations_are_listed_newest_first() {
 }
 
 #[test]
+fn a_transcript_of_commands_claude_answered_is_listed_as_it_is() {
+    let scratch = Scratch::new();
+    let path = scratch.library(APP, FIRST);
+    let text = "<command-name>/code-review</command-name><command-args>the login</command-args>";
+    scratch.transcript(&path, Some(APP), text, 100);
+    let reply = serde_json::json!({
+        "type": "assistant",
+        "message": {"role": "assistant", "content": [{"type": "text", "text": "Two things."}]}
+    });
+    let mut file = fs::File::options().append(true).open(&path).unwrap();
+    writeln!(file, "{reply}").unwrap();
+    drop(file);
+    touch(&path, 100);
+    scratch.transcript(
+        &scratch.library(APP, SECOND),
+        Some(APP),
+        "<command-name>/model</command-name>",
+        200,
+    );
+
+    // The daemon starts with nothing noted, so one an older app left out needs no change.
+    let found = scratch.scan(&mut HostMemo::default());
+    assert_eq!(sessions(&found), [FIRST]);
+    assert_eq!(
+        found.found[0].prompt.as_deref(),
+        Some("/code-review the login")
+    );
+}
+
+#[test]
+fn a_transcript_that_begins_with_large_pictures_is_listed_where_it_started() {
+    let scratch = Scratch::new();
+    let src = format!("{APP}/src");
+    for (session, cwd, length, mtime) in [
+        (FIRST, APP, 1536 * 1024, 200),
+        (SECOND, &src, 17 * 1024 * 1024, 100),
+    ] {
+        // As Claude Code writes a message down: where comes after what it holds.
+        let data = "A".repeat(length);
+        let picture = format!(r#"{{"type":"image","source":{{"type":"base64","data":"{data}"}}}}"#);
+        let words = r#"{"type":"text","text":"[Image #1] Why is this red?"}"#;
+        let message = format!(r#"{{"role":"user","content":[{words},{picture}]}}"#);
+        let reply = serde_json::json!({
+            "type": "assistant",
+            "cwd": cwd,
+            "message": {"content": [{"type": "text", "text": "I see."}]}
+        });
+        let path = scratch.library(cwd, session);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            format!("{{\"type\":\"user\",\"message\":{message},\"cwd\":\"{cwd}\"}}\n{reply}\n"),
+        )
+        .unwrap();
+        touch(&path, mtime);
+    }
+    let found = scratch.scan(&mut HostMemo::default());
+    assert_eq!(sessions(&found), [FIRST, SECOND]);
+    for (conversation, cwd) in found.found.iter().zip([APP, &src]) {
+        assert_eq!(conversation.cwd, cwd);
+        assert_eq!(conversation.prompt.as_deref(), Some("Why is this red?"));
+    }
+}
+
+#[test]
 fn only_what_the_view_shows_is_listed() {
     let scratch = Scratch::new();
     // A sibling folder with the same project code, and one outside every shared folder.

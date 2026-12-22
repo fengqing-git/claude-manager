@@ -116,6 +116,7 @@
     "stopped": "已停止",
     "failed": "無法啟動",
     "deleting": "正在刪除",
+    "moving": "正在搬移",
     "sessions": "{count, plural, other {# 個工作階段}}",
     "uptime": "已執行 {duration}",
     "settingUp": "正在安裝 Claude Code",
@@ -365,6 +366,36 @@
         "disconnect": "對方斷線"
       },
       "ends": "結束，原因是"
+    },
+    "disks": {
+      "title": "沙箱位置",
+      "scene": "情況",
+      "scenes": {
+        "external": "兩個帳號在外接磁碟上，新帳號也放那裡",
+        "moving": "正在搬移一個，另外兩個排隊",
+        "moving-late": "快搬完了，正在啟動確認",
+        "queue": "Work 排在別的帳號後面",
+        "missing": "外接磁碟沒有連接",
+        "folder-missing": "磁碟還在，沙箱的資料夾不見了",
+        "refused": "系統拒絕存取沙箱的資料夾",
+        "no-permission": "沒有沙箱資料夾的權限",
+        "unreadable": "沙箱的資料夾讀不出來",
+        "start-failed": "下次搬完後無法啟動",
+        "not-checked": "下次搬完後無法確認",
+        "mismatch": "下次搬移時副本核對不符",
+        "target-lost": "下次搬移途中磁碟斷開",
+        "target-full": "下次搬移途中磁碟寫滿",
+        "copy-error": "下次搬移途中讀寫出錯",
+        "old-left": "Research 還能回到原來的位置",
+        "old-waits": "Research 的舊檔案還沒刪掉",
+        "leftover": "已刪除帳號的沙箱留在沒連接的磁碟上，之後清掉",
+        "unfinished": "上次搬移被中斷",
+        "unencrypted": "下次選到沒有加密的磁碟",
+        "other-users": "下次選到其他使用者也能讀的磁碟",
+        "long": "很長的磁碟名稱和路徑",
+        "many": "十二個帳號"
+      },
+      "refusal": "選到的資料夾不能用，原因是"
     },
     "chatRebuilding": "模擬對話正在重建",
     "chatRebuildStopped": "模擬對話重建太多次而停止"

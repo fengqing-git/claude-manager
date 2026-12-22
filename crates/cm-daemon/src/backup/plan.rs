@@ -321,6 +321,12 @@ fn instances(
                 .and_then(|text| cm_model::ClaudeVersion::read(text).ok()),
             engine: wanted.engine,
             avatar: None,
+            // Not in backups: an account here keeps its disk, a new one gets it where every
+            // new account does.
+            disk_location: previous
+                .map_or(current.preferences.new_account_disk_location, |instance| {
+                    instance.disk_location
+                }),
             sort_order: wanted.sort_order,
             created_at: wanted.created_at,
             updated_at: wanted.updated_at,
@@ -499,6 +505,26 @@ mod tests {
 
         let (fresh, _, _) = instances(&empty_settings(), &backup).unwrap();
         assert_eq!(fresh[0].hardware, saved);
+    }
+
+    #[test]
+    fn a_restore_leaves_disks_where_they_are_and_puts_new_ones_where_new_accounts_go() {
+        let mut current = super::super::fixtures::settings();
+        let backup = super::super::fixtures::payload();
+        let (here, for_new) = (
+            cm_model::DiskLocationId::generate(),
+            current.preferences.new_account_disk_location,
+        );
+        assert!(for_new.is_some());
+        current.instances[0].id = backup.instances[0].id;
+        for place in [Some(here), None] {
+            current.instances[0].disk_location = place;
+            let (restored, _, _) = instances(&current, &backup).unwrap();
+            assert_eq!(restored[0].disk_location, place);
+        }
+        current.instances.clear();
+        let (restored, _, _) = instances(&current, &backup).unwrap();
+        assert_eq!(restored[0].disk_location, for_new);
     }
 
     #[test]

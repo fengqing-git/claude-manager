@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OverviewPage } from '@/features/accounts/OverviewPage';
+import { noteFolder } from '@/features/workspace/currentFolder';
 import { queryKeys } from '@/ipc/queryKeys';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -16,8 +17,8 @@ const openTabs = () => Object.values(useTerminalStore.getState().tabs);
 async function openNewTabMenu(user: ReturnType<typeof renderWithProviders>['user']) {
   await user.click(await screen.findByRole('button', { name: '新增對話或 Shell' }));
   const menu = await screen.findByRole('menu');
-  // The project under the shell says the account's folders are known.
-  await within(menu).findByText('~/Developer/app');
+  // The project a shell opens in says the account's folders are known.
+  await within(menu).findAllByText('app');
   return menu;
 }
 
@@ -63,6 +64,19 @@ describe('a new Claude tab', () => {
       ]),
     );
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts/1'));
+    unmount();
+  });
+
+  it('opens from an account’s menu in the folder that account is in, not another’s', async () => {
+    const website = '/Users/me/Developer/website';
+    noteFolder(1, website);
+    const { user, queryClient, unmount } = renderWithProviders(<OverviewPage />);
+    const actionsOf = (name: string) => screen.findByRole('button', { name: `${name} 的動作` });
+    await actionsOf('Work');
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.folders)).toBeDefined());
+    await user.click(await actionsOf('Work'));
+    await user.click(await screen.findByRole('menuitem', { name: '新增 Claude 對話' }));
+    await waitFor(() => expect(openTabs()).toMatchObject([{ slot: 1, cwd: website }]));
     unmount();
   });
 });

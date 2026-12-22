@@ -176,4 +176,29 @@ describe('Markdown', () => {
     expect(list?.getAttribute('start')).toBe('3');
     expect(list?.children).toHaveLength(2);
   });
+
+  it('draws a list’s tasks as boxes that say how each one stands', () => {
+    const { container } = render(
+      <Markdown text={'- [x] write it\n- [ ] ship it\n- a note'} onLink={() => {}} />,
+    );
+    const items = [...container.querySelectorAll('li')];
+    expect(items.map((item) => item.textContent)).toEqual(['write it', 'ship it', 'a note']);
+    const marks = screen.getAllByRole('img');
+    expect(marks.map((mark) => mark.getAttribute('aria-label'))).toEqual([
+      'chat.markdown.taskDone',
+      'chat.markdown.taskOpen',
+    ]);
+    expect(marks.map((mark) => mark.closest('li'))).toEqual(items.slice(0, 2));
+  });
+
+  it('breaks lines inside a table’s cells and keeps its columns to their sides', () => {
+    const { container } = render(
+      <Markdown text={'| A | B |\n|---|:---:|\n| 1 | x<br>y |'} onLink={() => {}} />,
+    );
+    const cell = container.querySelectorAll('td')[1];
+    expect(cell?.querySelectorAll('br')).toHaveLength(1);
+    expect(cell?.textContent).toBe('xy');
+    expect(cell).toHaveAttribute('data-align', 'center');
+    expect(container.querySelectorAll('[data-align]')).toHaveLength(2);
+  });
 });

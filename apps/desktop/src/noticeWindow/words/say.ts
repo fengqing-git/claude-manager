@@ -102,8 +102,11 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
       const lines = isKnown ? [t(`notices.say.then.${then}`)] : [];
       return { title: t('notices.title.plan'), lines };
     }
-    case 'subSession':
-      return { title: t('notices.title.subSession'), lines: written(body.title) };
+    case 'subSession': {
+      const lines = written(body.title);
+      if (body.isWorktree) lines.push(t('notices.say.worktree'));
+      return { title: t('notices.title.subSession'), lines };
+    }
     case 'terminal':
       return { title: t('notices.title.terminal'), lines: written(body.menu) };
     case 'report':
@@ -117,6 +120,12 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
     case 'handIn':
       return { title: t('notices.title.handIn'), lines: [t('notices.say.handIn')] };
     case 'waits': {
+      if (body.what === 'hand_in') {
+        // Only what the queue merged comes with words: why it cannot be taken in here.
+        const how = body.text === undefined ? 'byHand' : 'notHere';
+        const lines = [t(`notices.say.queue.${how}`), ...written(body.text)];
+        return { title: t(`notices.title.queue.${how}`), lines };
+      }
       const what = WAITS.find((each) => each === body.what) ?? 'other';
       return { title: t(`notices.title.waits.${what}`), lines: written(body.text) };
     }

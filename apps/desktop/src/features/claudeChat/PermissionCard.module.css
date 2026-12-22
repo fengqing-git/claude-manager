@@ -157,6 +157,11 @@
   gap: 4px;
 }
 
+/* Among the buttons it takes a line of its own, over them. */
+.actions > .field {
+  width: 100%;
+}
+
 .fieldLabel {
   color: var(--cc-text-muted);
   font-size: 12px;

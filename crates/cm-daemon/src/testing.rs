@@ -17,8 +17,8 @@ mod list_reads;
 mod plugins;
 
 pub use desktop_chats::{
-    answer_in_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux, opened_in_linux,
-    records_in_linux, start_for_plugin,
+    answer_in_linux, break_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux,
+    opened_in_linux, records_in_linux, start_for_plugin,
 };
 pub(crate) use list_reads::{ListRead, note as note_read};
 pub use list_reads::{ListReads, list_reads};
@@ -32,6 +32,9 @@ pub use crate::chat::probe::{
 };
 
 pub use crate::crew::lead::testing::{CrewLeads, FakeCore, FakeGoal, start_crew_leads};
+pub use crate::disk_move::{
+    FlushFault, MoveGate, MovePoint, copy_in_full, fail_flushes_of, stop_moves_at,
+};
 
 static DAEMONS: Mutex<Vec<Weak<Daemon>>> = Mutex::new(Vec::new());
 

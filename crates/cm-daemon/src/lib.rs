@@ -4,6 +4,7 @@
 //! data folder); [`run`] is the `cm-daemon run` entry point with logging and signals.
 
 mod account_archive;
+mod account_files;
 mod app_store;
 pub mod auth;
 mod avatar;
@@ -23,6 +24,8 @@ mod daemon;
 mod delivery;
 mod desk_notices;
 mod developer;
+mod disk_locations;
+mod disk_move;
 mod dispatch;
 mod doctor;
 mod engines;
@@ -112,6 +115,7 @@ use crate::auth::{Auth, AuthSetup};
 use crate::children::ChildRegistry;
 use crate::components::{ComponentPaths, Components};
 use crate::daemon::{Daemon, DaemonParts};
+use crate::disk_locations::DiskLocations;
 use crate::errors::Chain;
 use crate::events::EventBus;
 use crate::instance::{ActorContext, InstanceRegistry};
@@ -193,25 +197,31 @@ pub async fn serve(
     let previous_run = tokio::task::spawn_blocking(move || startup::prepare(&prepared_paths))
         .await?
         .map_err(DaemonError::Prepare)?;
-    let trash = paths.trash_dir();
-    tokio::task::spawn_blocking(move || startup::purge_trash(&trash));
 
     let state_db = paths.state_db();
+    let trash = paths.trash_dir();
     let account_directories = paths.instances_dir();
     let archive_data = paths.data_dir().to_owned();
     let archive_secrets = Arc::clone(&secrets);
     let opened = tokio::task::spawn_blocking(move || {
         let mut store = Store::open(&state_db)?;
+        // Before anything checks a file of an account.
+        let disk_locations = store.disk_locations()?;
+        disk_locations::name_to_file_checks(&disk_locations);
+        let accounts = store.list_instances()?;
+        let accounts: Vec<_> = accounts.iter().map(|account| account.id).collect();
+        let kept = account_files::undo_cut_short(&trash, &account_directories, &accounts);
+        tokio::task::spawn_blocking(move || startup::purge_trash(&trash, &kept));
         account_archive::recover(&store, archive_secrets.as_ref(), &archive_data)
             .map_err(DaemonError::Prepare)?;
         hardware_network::reconcile(&mut store, &account_directories)?;
         conversations::upgrade(&mut store)?;
         plugins::grants::close_records(&mut store)?;
-        Ok::<_, DaemonError>(store)
+        Ok::<_, DaemonError>((store, disk_locations))
     })
     .await?;
-    let store = match opened {
-        Ok(store) => store,
+    let (store, disk_locations) = match opened {
+        Ok(opened) => opened,
         Err(error) => {
             // Nothing ran: how the previous daemon ended still holds, so a refused start
             // (such as a database from a newer version) is not reported as a crash later.
@@ -230,6 +240,7 @@ pub async fn serve(
         None
     });
     let store = StoreHandle::new(store);
+    let disk_locations = Arc::new(DiskLocations::new(&paths, store.clone(), disk_locations));
 
     let events = EventBus::new();
     let (preferences, preferences_receiver) =
@@ -296,6 +307,7 @@ pub async fn serve(
         unverified: Arc::clone(&unverified),
         idle_unit: timing.idle_unit,
         protected_paths: protected_paths.clone(),
+        disk_locations: Arc::clone(&disk_locations),
         mcp: Arc::clone(&mcp),
         guest_browser: Arc::clone(&guest_browser),
     };
@@ -335,6 +347,7 @@ pub async fn serve(
         instances: registry,
         secrets,
         rules,
+        disk_locations,
         runtime: runtime_kind,
         preferences,
         logs,
@@ -359,6 +372,7 @@ pub async fn serve(
     });
     // Before anything can start an account.
     region::follow(&daemon);
+    disk_move::recover(&daemon).await;
     {
         let daemon = Arc::clone(&daemon);
         let _ = tokio::task::spawn_blocking(move || daemon.feedback.clear_leftovers()).await;
@@ -389,6 +403,8 @@ pub async fn serve(
     guest_browser::follow_logins(&daemon);
     sharing::sync(&daemon).await;
     sharing::follow(&daemon, timing.folder_recheck);
+    disk_locations::follow(&daemon, timing.folder_recheck);
+    account_files::follow(&daemon, timing.folder_recheck);
     port_forward::follow(&daemon);
     guard::follow(&daemon);
     auth::follow(&daemon);
@@ -450,6 +466,7 @@ async fn stop(
     daemon.team.shutdown();
     daemon.ssh_servers.shutdown();
     daemon.instances.shutdown_all(timing.stop_timeout).await;
+    daemon.disk_moves.halt().await;
     daemon.monitoring.settle().await;
     guard::stop(daemon).await;
     daemon.closing.cancel();

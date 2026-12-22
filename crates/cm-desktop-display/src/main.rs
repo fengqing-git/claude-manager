@@ -17,6 +17,7 @@ mod in_flight;
 mod input_queue;
 mod instances;
 mod keys;
+mod latest;
 #[cfg(target_os = "linux")]
 mod linux;
 mod lz4_join;
@@ -29,6 +30,8 @@ mod repaint;
 mod roles;
 mod scale;
 mod screen;
+#[cfg(unix)]
+mod sound;
 mod stopping;
 mod timing;
 mod toplevel_states;

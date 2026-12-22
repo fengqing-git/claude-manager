@@ -318,10 +318,12 @@ pub(crate) async fn install(
 }
 
 /// After a boot of a Linux that is set up, and once first-time setup is done: Claude
-/// Desktop's once-a-day update where it is installed, in the background (`updates`).
+/// Desktop's once-a-day update where it is installed, in the background (`updates`), and
+/// Google Chrome's for as long as Linux runs.
 pub(crate) fn spawn_update(inner: &Arc<Inner>, machine: &Arc<Machine>) {
     if machine.was_set_up.load(Ordering::Acquire) {
         spawn_app_update(inner, &machine.tasks, DesktopApp::Claude);
+        chrome::keep_updated(inner, &machine.tasks);
     }
 }
 
@@ -372,7 +374,8 @@ pub(crate) async fn open_session(
     let (mut handle, machine) = session::open_in_linux(inner, request).await?;
     let (ended, has_ended) = machine.desktops.add(handle.input().clone(), session.app);
     handle.on_end(ended);
-    // Once the app's last session ends, an update its sessions held back installs.
+    // Once the app's last session ends, an update it held back installs: Claude Desktop's, or
+    // Google Chrome's after a session of a launcher that held its lock to the end.
     let (app, after) = (session.app, Arc::clone(inner));
     let machine_after = Arc::clone(&machine);
     tokio::spawn(async move {
@@ -475,10 +478,11 @@ mod tests {
     }
 
     #[test]
-    fn both_launchers_read_the_password_before_anything_else_and_hold_their_lock() {
+    fn both_launchers_read_the_password_before_anything_else_and_take_their_lock() {
+        let take = "\n    exec 9<\"$lock\"\n    flock -s -w 120 9 || true\n";
         for (launcher, lock) in [(LAUNCHER, LOCK_PATH), (chrome::LAUNCHER, chrome::LOCK_PATH)] {
             assert!(launcher.contains(&format!("\nlock={lock}\n")));
-            assert!(launcher.contains("\n    exec 9<\"$lock\"\n    flock -s -w 120 9 || true\n"));
+            assert!(launcher.contains(take));
             let first = launcher
                 .lines()
                 .find(|line| line.contains("read") || line.contains("exec"))
@@ -488,5 +492,9 @@ mod tests {
             assert!(launcher.contains("mkfifo -m 0600 \"$session/unlock\"\n"));
             assert!(launcher.contains(DISPLAY_PATH));
         }
+        // Claude Desktop's session holds it to the end, Chrome's only while Chrome starts.
+        assert!(!LAUNCHER.contains("9<&-"));
+        let start = "    sleep 60 </dev/null >/dev/null 2>&1 &\n    exec 9<&-\nfi\n";
+        assert!(chrome::LAUNCHER.contains(&format!("{take}{start}")));
     }
 }

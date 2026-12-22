@@ -11,6 +11,7 @@ use windows_sys::Win32::Foundation::ERROR_NO_TOKEN;
 use windows_sys::Win32::Security::{ImpersonateLoggedOnUser, TOKEN_IMPERSONATE, TOKEN_QUERY};
 use windows_sys::Win32::System::Threading::{GetCurrentThread, OpenThreadToken, SetThreadToken};
 
+use crate::startup_diagnostics::without_text;
 use crate::windows::{Peer, container::Container, files, permissions};
 
 /// A private table file in the account's VM folder, removed again as the account's own user.
@@ -58,8 +59,9 @@ impl Chassis {
         let mut temporary = tempfile::Builder::new()
             .prefix(".cm-smbios-")
             .suffix(".bin")
-            .tempfile_in(directory)?;
-        temporary.write_all(bytes)?;
+            .tempfile_in(directory)
+            .map_err(without_text)?;
+        temporary.write_all(bytes).map_err(without_text)?;
         temporary.as_file().sync_all()?;
         let identity = cm_platform::file_identity(temporary.as_file())?;
         let temporary = temporary.into_temp_path();
@@ -269,6 +271,17 @@ mod tests {
         remove_as(&own_token(), &file).unwrap();
         assert!(!file.exists());
         remove_as(&own_token(), &file).unwrap();
+    }
+
+    #[test]
+    fn a_table_that_cannot_be_written_names_no_path() {
+        let directory = tempfile::tempdir().unwrap();
+        let missing = directory.path().join("missing-account");
+        let error = Chassis::create(&missing, &table(), own_token())
+            .err()
+            .unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(!error.to_string().contains("missing-account"), "{error}");
     }
 
     #[test]

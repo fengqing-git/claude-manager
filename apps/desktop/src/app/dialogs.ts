@@ -36,6 +36,8 @@ export type DialogRequest =
       field?: AccountSettingsField;
     }
   | { kind: 'deleteAccount'; instanceId: InstanceId }
+  /** Moving an account's sandbox to another disk: where to, or how the move under way goes. */
+  | { kind: 'moveDisk'; instanceId: InstanceId }
   | { kind: 'shareFolder'; path?: string; instanceIds?: InstanceId[]; overlap?: ApiError }
   | { kind: 'proxyEditor'; proxyId?: ProxyId }
   | { kind: 'sshServerEditor'; serverId?: SshServerId }

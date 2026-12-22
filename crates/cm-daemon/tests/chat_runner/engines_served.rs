@@ -31,6 +31,7 @@ fn both(is_authorized: bool) -> SignIns {
         cli: place("cli@example.com"),
         second: is_authorized.then(|| place("desk@example.com")),
         desktop: Some("desk@example.com".into()),
+        ..SignIns::default()
     }
 }
 

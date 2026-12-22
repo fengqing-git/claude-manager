@@ -531,6 +531,10 @@ pub enum CrewGoalWaitWhy {
     RecordsNotMounted,
     /// `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
     RecordNotFound,
+    /// `claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last
+    /// part of the conversation. Opening the goal starts it; the goal goes on once that part is on
+    /// this computer.
+    RecordsAccountStopped,
 }
 
 /// A message of the person's that waits for a lead to take the goal up.

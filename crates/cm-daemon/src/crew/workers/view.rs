@@ -1,5 +1,6 @@
 //! `crew.workers` and its event.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use cm_proto::{
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::sign_in::is_checked;
 use super::{Kind, SignIn};
 use crate::crew::{Crew, State};
 
@@ -66,6 +68,26 @@ impl Crew {
         );
         view.problem
             .filter(|_| view.state == CrewWorkerState::Unavailable)
+    }
+
+    /// The workers that cannot work, and those whose tasks only try again after a check that
+    /// passed: of most troubles a check sees nothing, and `crew.workers` has them work by then.
+    pub(crate) fn workers_down(&self) -> HashSet<TeamMemberRef> {
+        let state = self.state();
+        state
+            .workers
+            .iter()
+            .filter(|(sign_in, found)| {
+                let is_down = match found.kind {
+                    Kind::Unavailable {
+                        problem, is_trying, ..
+                    } => !is_trying || !is_checked(problem),
+                    Kind::Resting { .. } | Kind::Trying => false,
+                };
+                is_down && self.shown_as(&sign_in.worker) == **sign_in
+            })
+            .map(|(sign_in, _)| sign_in.worker.clone())
+            .collect()
     }
 
     /// The sign-in a worker is shown as: an account's second where Claude Code itself has none.

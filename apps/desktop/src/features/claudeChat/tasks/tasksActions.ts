@@ -2,7 +2,10 @@ import type { TFunction } from 'i18next';
 import { showToast } from '@/ui/Toast';
 import { showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
-import { clearFinished, revealTasks } from './taskModel';
+import { withView } from '../viewer/daemonState';
+import { changeDaemonChat } from '../viewer/daemonStore';
+import { type ChatViewState, clearViewTasks, revealViewTasks } from '../viewer/viewState';
+import { isFinished } from './taskModel';
 import { openTasksInTerminal, type StopResult, stopTask } from './taskStop';
 import { closeTasksPanel, updateTasksPanel, useTasksPanelStore } from './tasksPanelStore';
 
@@ -11,13 +14,9 @@ const UNANSWERED: StopResult = { status: 'unanswered' };
 /** Stops asked for and not yet answered, so a row drawn again still shows its own. */
 const stopping = new Map<string, Promise<StopResult>>();
 
-function changeTasks(tabId: string, change: typeof clearFinished): void {
-  useChatStore.setState((state) => {
-    const chat = state.chats[tabId];
-    return chat
-      ? { chats: { ...state.chats, [tabId]: { ...chat, tasks: change(chat.tasks) } } }
-      : state;
-  });
+/** Kept with the tab's own state: every event draws the tasks from it again. */
+function changeView(tabId: string, change: (view: ChatViewState) => ChatViewState): void {
+  changeDaemonChat(tabId, (state) => withView(state, change));
 }
 
 export function openTasksPanel(tabId: string): void {
@@ -33,7 +32,7 @@ export function toggleTasksPanel(tabId: string, isShowingChat: boolean): void {
 
 /** From a line in the conversation: the panel, opened at that task, even one cleared from it. */
 export function showTasks(tabId: string, ids: readonly string[]): void {
-  changeTasks(tabId, (tasks) => revealTasks(tasks, ids));
+  changeView(tabId, (view) => revealViewTasks(view, ids));
   openTasksPanel(tabId);
   // Several side by side have no one row to point at: the panel itself is the answer.
   const only = ids.length === 1 ? ids[0] : undefined;
@@ -47,7 +46,9 @@ export function showTasks(tabId: string, ids: readonly string[]): void {
 
 /** 「清除已完成」. */
 export function clearFinishedTasks(tabId: string): void {
-  changeTasks(tabId, clearFinished);
+  const tasks = useChatStore.getState().chats[tabId]?.tasks ?? [];
+  const finished = tasks.filter(isFinished).map((task) => task.id);
+  changeView(tabId, (view) => clearViewTasks(view, finished));
   updateTasksPanel(tabId, (panel) => ({ ...panel, expanded: [], focus: null }));
 }
 

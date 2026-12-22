@@ -93,7 +93,7 @@ Linux 的 127.0.0.1:<port> ─ hub（forward）─ attach ─ direct-tcpip ─�
 - 指令照原樣交給伺服器使用者自己的登入 shell（和 `ssh host '<指令>'` 相同）；daemon 只在前面加一段固定的 `/bin/sh` 開頭：印出程序群組 id、`cd -- '<cwd>' || exit 1`，再以 `exec "$SHELL" -c` 執行指令。外層只用 `exec` 與引號字串，sh、bash、zsh、fish 讀起來都一樣。訊號以 `/bin/sh -c 'kill -TERM -<群組>'` 送出（不寫 `--`：Debian／Ubuntu 的 dash 會把它當成 pid、什麼都不送，busybox 在 `-s TERM` 後也不略過它）；伺服器回報失敗而工作還在執行時，`job_signal` 回錯誤。停止方式依工作開始時的平台決定。Windows 伺服器改在 Windows PowerShell 執行，`run` 與 `job_start` 的回答多一個 `shell: powershell`（見〈Windows 伺服器〉）。
 - Linux 路徑：絕對路徑，或相對於工作階段的資料夾；`~` 不展開（回錯誤）。共用資料夾裡的路徑由這台電腦直接讀寫，其他路徑經帳號 Linux 的 `tar`／`cat`。Claude Manager 自己的資料夾即使位於共用資料夾裡也不接受：讀取回報不存在、寫入被拒絕，和 Linux 看到的一致。
 - `forward_open` 指定的 `local_port` 在 Linux 裡被占用時回錯誤，不改用別的連接埠；不指定時由 hub 選。
-- 修改或刪除伺服器、改動它的跳板時，這台與經過它的伺服器上進行中的工作一併結束。
+- 修改或刪除伺服器、改動它的跳板時，這台與經過它的伺服器上進行中的工作一併結束：照它開始時的設定連過去結束。連線還在建立時改了它們，或改了路上的代理，建好的那條不會留下來用：只有代理變了就照新的路線重連（連同第一次最多 3 次），伺服器或跳板變了就回報設定剛改過、請再試一次。
 - 錯誤以 `isError: true` 的文字回給 Claude（英文、一行，不含機密）；主機金鑰變了時要求使用者到 Claude Manager 處理，AI 不能信任新金鑰。
 - 上限：每個帳號同時 8 個工具呼叫、16 個背景工作、4 個傳輸、16 個轉發；`command` 64 KiB、`stdin` 1 MiB、路徑 4 KiB、`exclude` 64 條。
 - 每次呼叫在 `instances/<帳號>/ssh/calls.log` 記一行（時間、帳號、工具、伺服器名稱、耗時、成功與否），不記指令、輸出與路徑。

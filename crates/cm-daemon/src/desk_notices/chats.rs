@@ -224,6 +224,7 @@ fn asked(chat: &ChatRef, waiting: &WaitingCard, mode: PermissionModeId) -> Optio
             title,
             prompt,
             folder,
+            is_worktree,
             session: None,
             refusal: None,
             ..
@@ -240,6 +241,7 @@ fn asked(chat: &ChatRef, waiting: &WaitingCard, mode: PermissionModeId) -> Optio
                     title: text::title(title),
                     is_cut: fitted.is_cut,
                     text: fitted.text,
+                    is_worktree: *is_worktree,
                 })
                 .allowed_unless(open_for),
             )

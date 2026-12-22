@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use cm_proto::{ChatHostRoleState, ChatHostRoleStatus, TtySize};
+use cm_proto::{ChatHostRoleState, ChatHostRoleStatus, ChatHostWait, TtySize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -88,6 +88,8 @@ pub(crate) struct Role {
     /// Tells this role's sessions apart, so that one that was replaced changes nothing.
     pub(crate) generation: u64,
     pub(crate) state: ChatHostRoleState,
+    /// What it waits for before its program is started.
+    pub(crate) waits_for: Option<ChatHostWait>,
     pub(crate) log: RoleLog,
     pub(crate) viewer: Option<Viewer>,
     /// While the session starts or runs.
@@ -112,6 +114,9 @@ impl Role {
             next,
             size,
             has_viewer: self.viewer.is_some(),
+            waits_for: self
+                .waits_for
+                .filter(|_| self.state == ChatHostRoleState::Starting),
         }
     }
 

@@ -3,14 +3,19 @@
 //! name reads find nothing (NotFound) and changes are refused (PermissionDenied). The folders on
 //! the way to it may be read and made but never moved, removed or replaced, so the guest cannot
 //! bring a hidden folder into being under any name.
+//!
+//! Disk locations, which may be on a disk that does not answer, are also hidden by their name in
+//! every share and never waited for: see `locations.rs`.
 use super::platform::{self, Directory};
 use super::roots::{Location, denied, not_found};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::sync::Arc;
 
+pub(super) mod locations;
 mod survey;
 pub(super) use survey::Hidden;
+use survey::Remembered;
 
 pub(super) type Identity = (u64, u64);
 
@@ -32,16 +37,15 @@ impl Name {
 /// Each character through its simple (one-to-one) uppercase mapping, as NTFS compares names.
 /// On a case-sensitive filesystem this only hides more.
 fn fold(name: &OsStr) -> String {
-    name.to_string_lossy()
-        .chars()
-        .map(|character| {
-            let mut upper = character.to_uppercase();
-            match (upper.next(), upper.next()) {
-                (Some(single), None) => single,
-                _ => character,
-            }
-        })
-        .collect()
+    name.to_string_lossy().chars().map(upper).collect()
+}
+
+fn upper(character: char) -> char {
+    let mut upper = character.to_uppercase();
+    match (upper.next(), upper.next()) {
+        (Some(single), None) => single,
+        _ => character,
+    }
 }
 
 fn starts(names: &[Name], prefix: &[Name]) -> bool {
@@ -62,12 +66,12 @@ fn is_at(names: &[Name], position: &[String]) -> bool {
 pub(super) struct Rules {
     /// Below the share root, the names leading to each hidden folder inside it.
     chains: Vec<Vec<Name>>,
-    identities: Arc<[Identity]>,
+    remembered: Arc<Remembered>,
 }
 
 impl Rules {
     fn is_hidden_identity(&self, identity: Identity) -> bool {
-        self.identities.contains(&identity)
+        self.remembered.contains(identity)
     }
 
     fn is_hidden(&self, position: &[String]) -> bool {
@@ -234,6 +238,10 @@ impl Visibility {
 
 impl Location {
     fn reach(&self) -> Reach {
+        // A share's own root stays, showing nothing.
+        if self.is_disk_location && self.name.is_some() {
+            return Reach::Hidden;
+        }
         self.visibility
             .as_ref()
             .map_or(Reach::Clear, |visibility| visibility.reach)
@@ -263,6 +271,8 @@ impl Location {
     }
 }
 
+#[cfg(test)]
+mod location_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

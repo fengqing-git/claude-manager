@@ -33,6 +33,10 @@
       "noFolder": "Closing it there needs a folder shared with this account, and one couldn’t be set up: {problem}. {fix}",
       "closeThere": "Close it there first, then open it here.",
       "gotIt": "Got it"
+    },
+    "sound": {
+      "mute": "Mute",
+      "unmute": "Turn sound on"
     }
   },
   "startChoice": {

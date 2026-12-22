@@ -73,7 +73,23 @@ describe('「對話引擎」', () => {
     open('nobody');
     expect((await rowOf('cli')).getByRole('button', { name: '登入 CLI' })).toBeVisible();
     expect((await rowOf('desktop')).getByRole('button', { name: '開桌面版登入' })).toBeVisible();
-    expect(screen.getByText('還沒有登入')).toBeVisible();
+    expect(screen.getByText('還沒有能用的登入')).toBeVisible();
+  });
+
+  it('says what is known of a Claude Desktop that named nobody, not that it is signed out', async () => {
+    open('desktopApi');
+    const api = await rowOf('desktop');
+    expect(api.getByText('用 API 登入')).toBeVisible();
+    expect(api.getByText('對話用不了桌面版的 API 登入，要另外登入 Claude 帳號。')).toBeVisible();
+    expect(api.getByRole('button', { name: '開啟桌面版' })).toBeVisible();
+    expect(api.queryByText('未登入')).toBeNull();
+    expect((await rowOf('cli')).getByText('未登入')).toBeVisible();
+    dispose?.();
+    open('desktopUnsure');
+    const unsure = await rowOf('desktop');
+    expect(unsure.getByText('不確定是否登入')).toBeVisible();
+    expect(unsure.getByText(/^在桌面版的 Code 分頁開始一段對話後/)).toBeVisible();
+    expect(unsure.getByRole('button', { name: '開啟桌面版' })).toBeVisible();
   });
 
   it('names whom it was authorized for before Claude Desktop changed its account', async () => {

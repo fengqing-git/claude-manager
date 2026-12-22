@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useHost } from '@/ipc/DaemonProvider';
+import { showToast } from '@/ui/Toast';
 import { reconnectMcp, showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { ChatTooltip } from '../kit/ChatTooltip';
@@ -24,6 +25,7 @@ interface Reconnects {
 }
 
 function useReconnects(tabId: string): Reconnects {
+  const { t } = useTranslation();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const isMounted = useRef(true);
   useEffect(() => {
@@ -34,13 +36,26 @@ function useReconnects(tabId: string): Reconnects {
   }, []);
   const start = (server: string) => {
     setBusy((current) => new Set(current).add(server));
-    // How the server then stands comes with the desktop's next frame.
-    void reconnectMcp(tabId, server).then(() => {
+    const settle = () => {
       if (!isMounted.current) return;
       setBusy((current) => {
         const next = new Set(current);
         next.delete(server);
         return next;
+      });
+    };
+    // How the server then stands comes with the desktop's next frame.
+    void reconnectMcp(tabId, server).then(settle, () => {
+      settle();
+      // The tab closed meanwhile: nobody waits for it any more.
+      if (!useChatStore.getState().chats[tabId]) return;
+      showToast({
+        title:
+          server === ALL
+            ? t('chat.mcp.reconnectAllFailed')
+            : t('chat.mcp.reconnectFailed', { server }),
+        description: t('chat.mcp.reconnectFailedLead'),
+        tone: 'warn',
       });
     });
   };

@@ -13,8 +13,12 @@
 | 前置節點（和代理一起貼上的；列上寫「經前置節點」，路線裡寫「自帶的前置節點」） | Front node；through a front node | `chained`（`dialerProxy` 指的那一段） |
 | 先經過（選另一台已存的代理伺服器；列上寫「經過 Tokyo 1」，匯出時叫「前置代理」） | Go through first；through Tokyo 1 | `frontId`、`front` |
 | 共用資料夾 | Shared Folder | `folder` |
+| 目前的資料夾（新對話在那裡開始） | Current folder | `currentFolder` |
 | 終端機指令 | Terminal command | `shortcut` |
-| Linux 環境 | Linux environment | `vm` |
+| 沙箱 | Sandbox | `vm`（帳號的 Linux 與它的磁碟） |
+| 沙箱位置（預設的叫「預設位置」） | Sandbox location；Default location | `diskLocation` |
+| 搬移（沙箱換位置；帶到另一台電腦是匯出、匯入） | Move | `moveDisk` |
+| 磁碟未連接 | Disk not connected | `diskMissing` |
 | 對話 | Conversation | `session` (Claude Code transcript) |
 | 工作階段 | Session | `session` (terminal) |
 | 接回（保管中的對話） | Reconnecting / Take back | `chatHost.attach` |

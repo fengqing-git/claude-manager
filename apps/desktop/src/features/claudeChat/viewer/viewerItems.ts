@@ -26,6 +26,14 @@ export interface SaidTitle {
 
 export const NO_TITLE: SaidTitle = { title: null, isPasted: false };
 
+/** Rows that say where a conversation runs or what became of it: alone, they are none of it. */
+const ASIDES: readonly ChatItem['body']['kind'][] = ['worktree', 'notice'];
+
+/** Whether an item is part of what was said and done. */
+export function isTalk(item: ChatItem): boolean {
+  return !ASIDES.includes(item.body.kind);
+}
+
 export function isWaitingCard(item: ChatItem): boolean {
   return item.body.kind === 'card' && item.body.state.state === 'pending';
 }

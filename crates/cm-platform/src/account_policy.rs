@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+use std::sync::RwLock;
+
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -62,8 +65,47 @@ pub fn account_guest_name(user_sid: &str, account: Uuid, kind: AccountGuestKind)
     format!("CM.Guest.{suffix}")
 }
 
+/// Folders outside the data folder that hold accounts' Linux disks, in `<folder>\<account id>`.
+static DISK_LOCATIONS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+/// The list is the whole process's, so tests that name locations take turns, each from an empty
+/// list.
+#[cfg(test)]
+pub(crate) fn naming_locations() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let turn = TURN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    set_disk_locations(Vec::new());
+    turn
+}
+
+/// Names every folder outside the data folder that holds accounts' Linux disks, in place of those
+/// named before. On Windows the checks of owned files then let an account's own Linux write to
+/// its files there, as in the data folder; in a folder not named here they refuse such a file.
+pub fn set_disk_locations(folders: Vec<PathBuf>) {
+    *DISK_LOCATIONS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = folders;
+}
+
+/// The account whose Linux may use the file at `path`, given the data folder.
 #[cfg(any(windows, test))]
-pub(crate) fn guest_path(root: &str, path: &str) -> Option<(Uuid, AccountGuestKind)> {
+pub(crate) fn guest_of(data: &str, path: &str) -> Option<(Uuid, AccountGuestKind)> {
+    // Naming a folder in the data folder lets nobody into more of it.
+    if parts_below(data, path).is_some() {
+        return guest_path(data, path);
+    }
+    DISK_LOCATIONS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find_map(|folder| location_path(folder.to_str()?, path))
+}
+
+/// The parts of `path` below `root`, in lower case; nothing for a path that isn't plainly there.
+#[cfg(any(windows, test))]
+fn parts_below(root: &str, path: &str) -> Option<Vec<String>> {
     let normalize = |value: &str| {
         value
             .trim_start_matches(r"\\?\")
@@ -73,24 +115,35 @@ pub(crate) fn guest_path(root: &str, path: &str) -> Option<(Uuid, AccountGuestKi
     let root = normalize(root);
     let path = normalize(path);
     let relative = path.strip_prefix(&(root.trim_end_matches('\\').to_owned() + "\\"))?;
-    let parts: Vec<_> = relative.split('\\').collect();
-    if parts.len() < 3
-        || parts[0] != "instances"
-        || parts
-            .iter()
-            .any(|p| p.is_empty() || matches!(*p, "." | ".."))
-    {
+    let parts: Vec<_> = relative.split('\\').map(str::to_owned).collect();
+    parts
+        .iter()
+        .all(|part| !part.is_empty() && !matches!(part.as_str(), "." | ".."))
+        .then_some(parts)
+}
+
+#[cfg(any(windows, test))]
+fn account_folder(name: &str) -> Option<Uuid> {
+    let account = Uuid::parse_str(name).ok().filter(|id| !id.is_nil())?;
+    (account.to_string() == name).then_some(account)
+}
+
+#[cfg(any(windows, test))]
+fn guest_path(data: &str, path: &str) -> Option<(Uuid, AccountGuestKind)> {
+    let parts = parts_below(data, path)?;
+    let [instances, account, folder, ..] = parts.as_slice() else {
         return None;
-    }
-    let account = Uuid::parse_str(parts[1]).ok().filter(|id| !id.is_nil())?;
-    if account.to_string() != parts[1] {
-        return None;
-    }
-    let kind = match parts[2] {
-        "vm" => AccountGuestKind::Linux,
-        _ => return None,
     };
-    Some((account, kind))
+    if instances != "instances" || folder != "vm" {
+        return None;
+    }
+    Some((account_folder(account)?, AccountGuestKind::Linux))
+}
+
+#[cfg(any(windows, test))]
+fn location_path(location: &str, path: &str) -> Option<(Uuid, AccountGuestKind)> {
+    let parts = parts_below(location, path)?;
+    Some((account_folder(parts.first()?)?, AccountGuestKind::Linux))
 }
 
 #[cfg(test)]
@@ -177,7 +230,74 @@ mod tests {
             guest_path(root, &format!("{root}\\instances\\not-uuid\\vm")),
             None
         );
+        for path in [root.to_owned(), format!("{root}\\instances"), base] {
+            assert_eq!(guest_path(root, &path), None);
+        }
     }
+
+    #[test]
+    fn a_named_location_admits_an_accounts_own_folder_only() {
+        let id = Uuid::from_u128(1);
+        let linux = Some((id, AccountGuestKind::Linux));
+        for location in [
+            r"D:\Claude Manager Linux",
+            r"D:\Claude Manager Linux\",
+            r"\\?\D:\Claude Manager Linux",
+            "d:/claude manager linux",
+        ] {
+            for path in [
+                format!(r"\\?\D:\Claude Manager Linux\{id}\disk.img"),
+                format!(r"D:\Claude Manager Linux\{id}"),
+            ] {
+                assert_eq!(location_path(location, &path), linux, "{location} {path}");
+            }
+        }
+        let location = r"D:\Claude Manager Linux";
+        for path in [
+            location.to_owned(),
+            format!(r"{location}\location.json"),
+            format!(r"{location}\.moving-{id}\disk.img"),
+            format!(r"{location}\.trash\{id}\disk.img"),
+            format!(r"{location}\{id}.old\disk.img"),
+            format!(r"{location}\{}\disk.img", id.simple()),
+            format!(r"{location}\{}\disk.img", Uuid::nil()),
+            format!(r"{location}\{id}\..\disk.img"),
+            format!(r"{location}\.\{id}\disk.img"),
+            format!(r"{location} (dev)\{id}\disk.img"),
+            format!(r"E:\Claude Manager Linux\{id}\disk.img"),
+            format!(r"D:\Other\Claude Manager Linux\{id}\disk.img"),
+            format!(r"C:\Users\a\{id}\disk.img"),
+        ] {
+            assert_eq!(location_path(location, &path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn only_locations_named_last_count_and_the_data_folder_always_does() {
+        let data = r"C:\Users\a\AppData\Local\dev.zoe.claude-manager";
+        let id = Uuid::from_u128(1);
+        let linux = Some((id, AccountGuestKind::Linux));
+        let own = format!(r"{data}\instances\{id}\vm\disk.img");
+        let first = format!(r"D:\Claude Manager Linux\{id}\disk.img");
+        let second = format!(r"E:\VMs\Claude Manager Linux\{id}\disk.img");
+        let _turn = naming_locations();
+        let found = || [&own, &first, &second].map(|path| guest_of(data, path));
+        assert_eq!(found(), [linux, None, None]);
+        set_disk_locations(vec![
+            r"D:\Claude Manager Linux".into(),
+            r"E:\VMs\Claude Manager Linux".into(),
+        ]);
+        assert_eq!(found(), [linux, linux, linux]);
+        set_disk_locations(vec![r"E:\VMs\Claude Manager Linux".into()]);
+        assert_eq!(found(), [linux, None, linux]);
+        set_disk_locations(vec![format!(r"{data}\instances").into()]);
+        assert_eq!(found(), [linux, None, None]);
+        let keys = format!(r"{data}\instances\{id}\keys\secret");
+        assert_eq!(guest_of(data, &keys), None);
+        set_disk_locations(Vec::new());
+        assert_eq!(found(), [linux, None, None]);
+    }
+
     #[test]
     fn account_names_separate_users_and_accounts() {
         let name = account_guest_name("S-1-5-21-1", Uuid::from_u128(1), AccountGuestKind::Linux);

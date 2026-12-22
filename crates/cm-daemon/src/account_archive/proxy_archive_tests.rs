@@ -270,6 +270,7 @@ fn a_saved_node_is_exported_with_its_secret() {
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            disk_location: None,
             created_at: Timestamp::now(),
         })
         .unwrap();

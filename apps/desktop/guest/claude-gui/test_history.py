@@ -1,6 +1,7 @@
 """Checks history.py on session files shaped like the CLI's. Run: python3 -I test_history.py"""
 
 import ast
+import io
 import json
 import os
 import sys
@@ -34,6 +35,12 @@ def assistant(uuid, parent, blocks, message_id=None, message_extra=None, **extra
 
 def text_block(text):
     return {"type": "text", "text": text}
+
+
+def command(uuid, parent, name, typed="", **extra):
+    """What Claude Code writes down for a slash command."""
+    tags = (("command-message", name), ("command-name", f"/{name}"), ("command-args", typed))
+    return user(uuid, parent, "\n".join(f"<{tag}>{text}</{tag}>" for tag, text in tags), **extra)
 
 
 def top_level_names(path):
@@ -194,6 +201,129 @@ class HistoryTest(unittest.TestCase):
         self.write(KEY, [{"type": "mode", "mode": "default"}, user("a", None, "setup", isMeta=True)])
         self.write(OTHER, [user("b", None, "<command-name>/model</command-name>")])
         self.assertEqual(list_sessions(self.folder), ([], False))
+
+    def test_a_command_claude_answered_names_a_session_nobody_wrote_in(self):
+        said = assistant("y", "x", [text_block("Two things.")])
+        tool = assistant("y", "x", [{"type": "tool_use", "id": "t", "name": "Bash", "input": {}}])
+        output = user("o", "a", "<local-command-stdout>Done</local-command-stdout>")
+        cases = [
+            ([command("a", None, "code-review"), user("b", "a", "Review it.", isMeta=True), said], "/code-review"),
+            ([command("a", None, "code-review", "high the login\nplease"), tool], "/code-review high the login"),
+            ([command("a", None, "loop", "/review the diff"), said], "/loop /review the diff"),
+            ([command("a", None, "goal", "ship it"), output, said], "/goal ship it"),
+            ([command("a", None, "model"), output, command("b", "o", "tidy"), said], "/tidy"),
+            ([command("a", None, "plan"), said, command("b", "y", "tidy"), said], "/plan"),
+            ([user("a", None, "<command-message>pdf</command-message>\n<command-name>pdf</command-name>"), said], "/pdf"),
+            ([user("a", None, "<bash-input>npm test</bash-input>"), said], "! npm test"),
+            ([command("a", None, "model"), user("b", "a", "Fix the login"), said], "Fix the login"),
+            ([command("a", None, "review"), said, user("b", "y", "Fix the first")], "Fix the first"),
+            ([command("a", None, "review"), said, {"type": "ai-title", "aiTitle": "Login review"}], "Login review"),
+        ]
+        for records, title in cases:
+            with self.subTest(title=title):
+                self.write(KEY, records)
+                self.assertEqual([row["title"] for row in list_sessions(self.folder)[0]], [title])
+        sdk = {"entrypoint": "sdk-cli"}
+        self.write(KEY, [command("a", None, "review", **sdk), {**said, **sdk}])
+        self.assertTrue(summarize(self.folder, KEY)["headless"])
+
+    def test_a_command_claude_did_not_answer_is_left_out(self):
+        output = user("o", "a", "<local-command-stdout>Done</local-command-stdout>")
+        thinking = assistant("y", "x", [{"type": "thinking", "thinking": "plan"}])
+        synthetic = {"model": "<synthetic>"}
+        cases = [
+            [command("a", None, "login"), output],
+            [command("a", None, "model", "opus"), output, command("b", "o", "status")],
+            [command("a", None, "clear")],
+            [command("a", None, "review"), assistant("y", "a", [text_block("API Error")], isApiErrorMessage=True)],
+            [command("a", None, "review"), assistant("y", "a", [text_block("No response requested.")], message_extra=synthetic)],
+            [command("a", None, "review"), assistant("y", "a", [text_block("Found it.")], isSidechain=True)],
+            [command("a", None, "review"), thinking, user("b", "y", "[Request interrupted by user]")],
+            [assistant("y", None, [text_block("Nobody asked.")]), command("a", "y", "model"), output],
+        ]
+        for records in cases:
+            with self.subTest(records=records):
+                self.write(KEY, records)
+                self.assertEqual(list_sessions(self.folder), ([], False))
+
+    def summarize_counted(self):
+        """The session's row, and how many bytes of its file were read for it."""
+        read = []
+
+        class Counted(io.FileIO):
+            def readinto(self, buffer):
+                read.append(super().readinto(buffer))
+                return read[-1]
+
+        def counted(folder, key):
+            return io.BufferedReader(Counted(os.path.join(folder, f"{key}.jsonl")), 8192)
+
+        with mock.patch.dict(globals(), open_session=counted):
+            return summarize(self.folder, KEY), sum(read)
+
+    def test_a_reply_past_the_head_is_found_without_reading_more_of_the_file(self):
+        picture = {"type": "attachment", "data": "x" * 64 * 1024}
+        said = assistant("y", "x", [text_block("Two things.")])
+        path = self.write(KEY, [command("a", None, "review"), *[picture] * 90, said])
+        self.assertGreater(os.path.getsize(path), HEAD_SCAN + TAIL_SCAN)
+        row, read = self.summarize_counted()
+        self.assertEqual(row["title"], "/review")
+        # The head ends with the record that reaches its limit.
+        self.assertLess(read, HEAD_SCAN + TAIL_SCAN + 2 * 64 * 1024)
+
+    def test_a_first_message_with_large_pictures_names_the_session(self):
+        def picture(length):
+            return {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "A" * length}}
+
+        large, half = picture(1536 * 1024), picture(600 * 1024)
+        words = text_block("[Image #1] Why is this red?")
+        said = assistant("y", "x", [text_block("I see.")])
+        output = user("o", "a", "<local-command-stdout>Set model</local-command-stdout>")
+        cases = [
+            [user("a", None, [words, large]), said],
+            [user("a", None, [large, words]), said],
+            [user("a", None, [words, half, half]), said],
+            [command("a", None, "model", "opus"), output, user("b", "o", [words, large]), said],
+        ]
+        for number, records in enumerate(cases):
+            with self.subTest(case=number):
+                self.write(KEY, records)
+                self.assertEqual([row["title"] for row in list_sessions(self.folder)[0]], ["Why is this red?"])
+
+    def test_a_record_too_long_to_read_whole_leaves_no_session_out(self):
+        pictures = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "A" * 17 * 1024 * 1024}}
+        words = text_block("[Image #1] Why is this red?")
+        said = assistant("y", "x", [text_block("I see.")])
+        model = command("a", None, "model", "opus")
+        result = user("b", "a", [{"type": "tool_result", "content": [pictures]}])
+        cases = [
+            ([user("a", None, [words, pictures]), said], "Why is this red?"),
+            ([user("a", None, [pictures, words]), said], ""),
+            ([model, user("b", "a", [words, pictures]), said], "Why is this red?"),
+            ([model, user("b", "a", [pictures]), said], ""),
+            ([result, said], ""),
+            ([command("a", None, "review"), said, result, said], "/review"),
+        ]
+        for number, (records, title) in enumerate(cases):
+            with self.subTest(case=number):
+                self.write(KEY, records)
+                row, read = self.summarize_counted()
+                self.assertEqual(row["title"], title)
+                self.assertLess(read, MAX_RECORD + TAIL_SCAN + 2 * 64 * 1024)
+
+    def test_the_start_of_a_record_says_what_is_there_whole(self):
+        cases = [
+            (r'{"a":"x, \"y\" ]}\\","b":[{"c":1},{"d":2,"e":"cut', {"a": 'x, "y" ]}\\', "b": [{"c": 1}, {"d": 2}]}),
+            ('{"a":[1,2', {"a": [1]}),
+            ('{"a":{"b":', {"a": {}}),
+            ('{"a":{"b":1},"c', {"a": {"b": 1}}),
+            ("words, and more", None),
+            ("]]}", None),
+            ("", None),
+        ]
+        for start, expected in cases:
+            with self.subTest(start=start):
+                self.assertEqual(begun_record(start.encode()), expected)
 
     def test_lists_newest_first_and_only_real_session_files(self):
         self.write(KEY, [user("a", None, "older")], mtime=1000)

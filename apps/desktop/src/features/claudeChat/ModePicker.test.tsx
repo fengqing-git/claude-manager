@@ -1,0 +1,76 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { patchChat, showChat } from './chatTestKit';
+import { cycleMode, ModePicker } from './ModePicker';
+import { pickMode, switchMode } from './modeControl';
+import type { BackgroundTask } from './tasks/taskModel';
+
+vi.mock('./modeControl', () => ({
+  keepOnceUsed: vi.fn(),
+  pickMode: vi.fn(async () => 'done'),
+  switchMode: vi.fn(async () => 'done'),
+}));
+
+const TAB = 'tab-modes';
+const SERVER = { id: 't1', kind: 'shell', state: 'running', isBackground: true } as BackgroundTask;
+const ENDED = { ...SERVER, id: 't2', state: 'done' } as BackgroundTask;
+
+function Picker({ startsOpen }: { startsOpen: boolean }) {
+  const [isOpen, setIsOpen] = useState(startsOpen);
+  return <ModePicker tabId={TAB} isOpen={isOpen} onOpenChange={setIsOpen} />;
+}
+
+const picker = (startsOpen = false) => renderWithProviders(<Picker startsOpen={startsOpen} />);
+const leaving = () => screen.findByRole('alertdialog', { name: '要離開完整訪問權限嗎？' });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  showChat(TAB, { mode: 'bypass', tasks: [SERVER, ENDED] });
+});
+
+describe('leaving full access while background tasks run', () => {
+  it('asks first when Shift+Tab does it, and goes on only once that is confirmed', async () => {
+    const { user } = picker();
+    await screen.findByRole('button', { name: '完整訪問權限' });
+    await act(async () => expect(await cycleMode(TAB)).toBeNull());
+    const dialog = await leaving();
+    expect(dialog).toHaveTextContent('1 個背景任務會停止');
+    expect(switchMode).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '停止任務並切換' }));
+    expect(switchMode).toHaveBeenCalledExactlyOnceWith(TAB, 'default');
+    expect(pickMode).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('asks first when it is picked from the menu, and changes nothing on cancel', async () => {
+    const { user } = picker(true);
+    await user.click(await screen.findByRole('menuitemradio', { name: /^規劃模式/ }));
+    await user.click(within(await leaving()).getByRole('button', { name: '取消' }));
+    expect(pickMode).not.toHaveBeenCalled();
+    expect(switchMode).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing with none running, or while the switch would be refused', async () => {
+    picker();
+    await act(async () => {
+      patchChat(TAB, { tasks: [ENDED] });
+      await cycleMode(TAB);
+      patchChat(TAB, { tasks: [SERVER], isRunning: true });
+      await cycleMode(TAB);
+    });
+    expect(switchMode).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+it('says before full access is given that the tasks running now will stop', async () => {
+  showChat(TAB, { mode: 'default', tasks: [SERVER] });
+  const { user } = picker(true);
+  await user.click(await screen.findByRole('menuitemradio', { name: /^完整訪問權限/ }));
+  const dialog = await screen.findByRole('alertdialog');
+  expect(dialog).toHaveTextContent('1 個背景任務會停止');
+  await user.click(within(dialog).getByRole('button', { name: '開啟完整訪問權限' }));
+  expect(pickMode).toHaveBeenCalledExactlyOnceWith(TAB, 'bypass');
+});

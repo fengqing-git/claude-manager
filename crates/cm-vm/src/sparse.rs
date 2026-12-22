@@ -7,8 +7,8 @@ pub(crate) const BLOCK_SIZE: usize = 64 * 1024;
 
 /// Positional writer that turns all-zero blocks into holes.
 ///
-/// The file is sized up front: APFS zero-fills gaps under about 16 MiB when a
-/// write extends a file, but leaves holes when writing inside its length.
+/// The file is sized up front, so zeros at its end are a hole too. APFS still
+/// zero-fills gaps under about 16 MiB between two writes, which then take room.
 pub(crate) struct SparseWriter {
     file: File,
     length: u64,
@@ -71,7 +71,7 @@ pub(crate) fn read_block(reader: &mut impl Read, buffer: &mut [u8]) -> io::Resul
     Ok(filled)
 }
 
-fn is_all_zero(block: &[u8]) -> bool {
+pub(crate) fn is_all_zero(block: &[u8]) -> bool {
     // The inner fold has no early exit, so it vectorises; the outer loop still stops early.
     block.chunks(256).all(|chunk| {
         chunk

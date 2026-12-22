@@ -4,8 +4,8 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 213 個。
-- 事件：開放 32 種，不開放 35 種。
+- 方法：開放 133 個，不開放 223 個。
+- 事件：開放 32 種，不開放 38 種。
 
 ## 開放的方法
 
@@ -284,6 +284,10 @@
 | `system.reset` | Stops everything and deletes every account, proxy, shared folder, and preference. |
 | `events.subscribe` | Events follow on the same connection, starting with a snapshot. |
 | `instance.delete` | Stops the account and deletes it with its files; `confirm` must be its command, else `confirmation_mismatch`. |
+| `instance.moveDisk` | Moves a stopped account's Linux disk to another place and answers once that is checked and the move waits its turn; `busy` while the account is up or has sessions. |
+| `instance.moveDisk.cancel` | Calls the account's move off while nothing has changed yet (`DiskMoveStage`); it then ends with `cancelled`. |
+| `instance.moveDisk.back` | Goes back to where the disk was before its last move while that loses nothing (`InstanceStatus.oldDisk`, `canGoBack`), and deletes the copy. |
+| `instance.moveDisk.removeOld` | Deletes the files the last move left where the disk was (`InstanceStatus.oldDisk`) now; the account can't go back then. |
 | `instructions.set` | Saves `~/.claude/CLAUDE.md` if it still holds the given revision; never starts Linux. |
 | `claude.models` | The models and efforts the account's Claude Code offers, as last read; an old list is read again behind the answer (`claude.modelsChanged`). |
 | `engine.authorize` | Signs Claude Code in to an engine's account in the account's browser (`docs/engines.md`); `engine.authorization` tells how it goes. |
@@ -296,10 +300,16 @@
 | `browser.openFile` | The same for a file on this computer, for the app's own use: a regular file inside a folder the account sees, links followed. |
 | `proxy.create` | Saves a SOCKS5 proxy from its address, or any proxy from `link`, a share link or Xray outbound JSON; giving both is refused. |
 | `proxy.update` | Changes the fields given; a new `link` replaces the whole proxy. |
+| `proxy.recheck` | The app's own look every few minutes: as `proxy.test`, but Claude's site is asked only when it is time to. |
 | `proxy.testDraft` | Asks for the exit address through proxy settings that are not saved yet. |
 | `crossAccount.setConsent` | Agrees, or stops agreeing, that between accounts of one organization the app copies a conversation another of them started to the one going on with it, instead of leaving Claude Code's question to the person (`crossAccountConsents`, `docs/cross-account.md`). |
 | `shortcuts.status` | Asks the login shell what each command name runs. |
 | `shortcuts.install` | Never replaces anything that is not a Claude Manager link; reports `shortcut_conflict`. |
+| `diskLocation.list` | Every place accounts' Linux disks are or may go, with its free space and its accounts. |
+| `diskLocation.check` | Whether accounts' Linux disks could go in a folder; changes nothing. |
+| `diskLocation.recheck` | Looks at every place now rather than within seconds; accounts whose place is back can start again. |
+| `diskLocation.setDefault` | Has new accounts' disks go elsewhere, checked as `diskLocation.check` does and made ready; existing accounts stay where they are. |
+| `diskLocation.relocate` | Finds a place whose disk has another drive letter or name now; every account there can start again. |
 | `backup.create` | Writes an encrypted backup of the settings; never replaces a file without `overwrite`. |
 | `backup.inspect` | Says what a backup holds, changing nothing; `backup_wrong_password` for a wrong password. |
 | `backup.restore` | Refused with `busy` while any account is up. |
@@ -450,6 +460,9 @@
 ## 不開放的事件
 
 - `snapshot`
+- `instance.moveDisk.progress`
+- `instance.moveDisk.ended`
+- `diskLocation.changed`
 - `login.requested`
 - `login.finished`
 - `engine.authorization`

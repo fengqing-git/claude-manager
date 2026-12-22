@@ -143,6 +143,8 @@ const ALLOWED: &[&str] = &[
     "crew.workers",
     "crew.worktrees",
     "desktop.open",
+    "diskLocation.list",
+    "diskLocation.recheck",
     "engine.authorize",
     "engine.cancel",
     "engine.declineOffer",
@@ -176,6 +178,10 @@ const ALLOWED: &[&str] = &[
     "instance.create",
     "instance.get",
     "instance.list",
+    "instance.moveDisk",
+    "instance.moveDisk.back",
+    "instance.moveDisk.cancel",
+    "instance.moveDisk.removeOld",
     "instance.quota",
     "instance.restart",
     "instance.sessions",
@@ -201,6 +207,7 @@ const ALLOWED: &[&str] = &[
     "proxy.delete",
     "proxy.list",
     "proxy.parseLink",
+    "proxy.recheck",
     "proxy.test",
     "proxy.testDraft",
     "remote.activity",
@@ -390,6 +397,9 @@ fn what_stays_with_the_person_is_refused_by_name() {
         "deskNotice.list",
         "deskNotice.setQuiet",
         "deskNotice.setSight",
+        "diskLocation.check",
+        "diskLocation.relocate",
+        "diskLocation.setDefault",
     ] {
         let refusal = by_name(method).expect(method);
         assert_eq!(refusal.method(), method);
@@ -465,5 +475,23 @@ fn whoever_was_let_in_never_silences_what_the_person_here_is_told() {
     }
     for patch in [json!({"notices": null}), json!({"language": "en"})] {
         assert_eq!(refusal("prefs.update", &patch), None, "{patch}");
+    }
+}
+
+#[test]
+fn an_account_goes_only_to_places_already_chosen_here() {
+    let account = "0193e4f2-7c1e-7b0e-9a56-2d4c1f7b9e10";
+    let ask = |to: Value| refusal("instance.moveDisk", &json!({"instance": account, "to": to}));
+    let refused = ask(json!({"kind": "folder", "path": "/Volumes/Disk"})).expect("refused");
+    assert_eq!(refused.error().param("reason"), Some("remote_daemon"));
+    assert_eq!(
+        refused.error().message,
+        "to in instance.moveDisk is left to the person at this computer"
+    );
+    for known in [
+        json!({"kind": "default"}),
+        json!({"kind": "location", "id": account}),
+    ] {
+        assert_eq!(ask(known.clone()), None, "{known}");
     }
 }

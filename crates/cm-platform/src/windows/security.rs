@@ -10,7 +10,9 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, HANDLE, LocalFree};
+use windows_sys::Win32::Foundation::{
+    ERROR_INSUFFICIENT_BUFFER, ERROR_PATH_NOT_FOUND, HANDLE, LocalFree,
+};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
     SE_FILE_OBJECT, SetSecurityInfo,
@@ -98,7 +100,7 @@ pub(super) fn token_user(token: HANDLE) -> io::Result<Vec<usize>> {
     Ok(data)
 }
 
-pub(super) fn sid_string(sid: *mut c_void) -> io::Result<String> {
+pub(crate) fn sid_string(sid: *mut c_void) -> io::Result<String> {
     let mut text = null_mut();
     // SAFETY: sid is an OS-provided SID; text receives a LocalAlloc allocation.
     if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
@@ -345,7 +347,9 @@ fn create_private_directory(path: &Path, existing: Existing) -> io::Result<()> {
         match existing {
             Existing::Tighten => private_directory(parent)?,
             Existing::Accept => private_directory_if_missing(parent)?,
-            Existing::Refuse => return Err(io::Error::from(io::ErrorKind::NotFound)),
+            Existing::Refuse => {
+                return Err(io::Error::from_raw_os_error(ERROR_PATH_NOT_FOUND as i32));
+            }
         }
     }
     let security = PrivateSecurity::new()?;

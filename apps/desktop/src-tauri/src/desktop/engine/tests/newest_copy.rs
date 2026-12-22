@@ -51,7 +51,11 @@ fn paste_from_here(linux: &mut Linux) {
 fn keys(codes: &[(u32, bool)]) -> Vec<ToGuest> {
     codes
         .iter()
-        .map(|&(code, pressed)| ToGuest::Key { code, pressed })
+        .map(|&(code, pressed)| ToGuest::Key {
+            code,
+            pressed,
+            time: None,
+        })
         .collect()
 }
 

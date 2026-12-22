@@ -53,7 +53,12 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                             regions.forget(removed.id);
                             continue;
                         }
-                        Ok(event) => heard.event(&event, fresh),
+                        Ok(event) => {
+                            if let Some(proxy) = cut_off(&event) {
+                                regions.doubt(proxy);
+                            }
+                            heard.event(&event, fresh)
+                        }
                         // Something was missed: every account that runs may have.
                         Err(RecvError::Lagged(_)) => {
                             let Some(daemon) = daemon.upgrade() else { return };
@@ -148,6 +153,19 @@ impl Heard {
     }
 }
 
+/// The proxy that lets nothing through any more, as `event` tells. Every account on it says so
+/// for itself, before and after; Claude's site is asked once for all of them.
+fn cut_off(event: &Event) -> Option<ProxyId> {
+    match event {
+        Event::ProxyHealth(changed)
+            if matches!(changed.health, ProxyHealth::Down | ProxyHealth::AuthFailed) =>
+        {
+            changed.proxy
+        }
+        _ => None,
+    }
+}
+
 /// The proxy the account follows, if it does.
 async fn followed(daemon: &Daemon, id: InstanceId) -> Option<ProxyId> {
     let found = daemon.store.call(move |store| store.region(id)).await;
@@ -190,7 +208,11 @@ async fn look_for_all(daemon: &Arc<Daemon>, due: Look) -> Result<Outcome, ApiErr
     }
     let regions: &Arc<Regions> = &daemon.regions;
     let found = regions.find(proxy, due.age).await?;
-    let mut outcome = Outcome::Known;
+    let mut outcome = if found.exit.awaits_claude {
+        Outcome::Lacking
+    } else {
+        Outcome::Known
+    };
     // Read again: accounts may have come and gone while the proxy was asked.
     let accounts = accounts_on(daemon, proxy).await?;
     for id in &accounts {
@@ -198,7 +220,9 @@ async fn look_for_all(daemon: &Arc<Daemon>, due: Look) -> Result<Outcome, ApiErr
             Ok(Applied::Settled {
                 is_guess: false, ..
             }) => {}
-            Ok(Applied::Settled { .. } | Applied::Outdated | Applied::Unknown) => {
+            Ok(
+                Applied::Settled { .. } | Applied::Outdated | Applied::Unsure | Applied::Unknown,
+            ) => {
                 outcome = Outcome::Lacking;
             }
             Err(error) => {
@@ -286,5 +310,21 @@ mod tests {
             assert_eq!(heard.event(&healthy, FRESH), [(id, None)]);
             assert_eq!(heard.event(&healthy, FRESH), []);
         }
+    }
+
+    #[test]
+    fn only_a_proxy_that_lets_nothing_through_is_in_doubt() {
+        let id = InstanceId::generate();
+        for lost in [ProxyHealth::Down, ProxyHealth::AuthFailed] {
+            assert!(cut_off(&health(id, lost)).is_some());
+        }
+        for held in [
+            ProxyHealth::Unknown,
+            ProxyHealth::Healthy,
+            ProxyHealth::Degraded,
+        ] {
+            assert_eq!(cut_off(&health(id, held)), None);
+        }
+        assert_eq!(cut_off(&status(id, InstanceState::Stopped)), None);
     }
 }

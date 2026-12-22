@@ -10,7 +10,11 @@ import {
   useDraftStore,
 } from '@/features/claudeChat/draft/draftStore';
 import { holdChatHost, resetChatHosts } from './chatHosts';
-import { duplicateConversation, resumeConversation } from './conversationActions';
+import {
+  duplicateConversation,
+  forgetDeletedSession,
+  resumeConversation,
+} from './conversationActions';
 import { fakeClient, liveHost } from './heldTestKit';
 import { resetHostRecords } from './hostRecord';
 import { releaseLeftHosts } from './leftHosts';
@@ -69,10 +73,31 @@ describe('an ended conversation taken up again', () => {
       files: [FILE],
     });
     expect(readDraft(ended)).toBe(EMPTY_DRAFT);
-    // The preview is the new tab's now: it goes when that tab does, not with the old one.
+    // The preview is the new tab's now, then the conversation's: it goes with that one alone.
     expect(released).toEqual([]);
     closeTab(taken);
-    await vi.waitFor(() => expect(released).toEqual(['blob:shot']));
+    await vi.waitFor(() => expect(disposed).toEqual([ended, taken]));
+    expect(released).toEqual([]);
+    forgetDeletedSession(SESSION);
+    expect(released).toEqual(['blob:shot']);
+  });
+
+  it('comes back out of sight, one of many, without moving the screen or the keyboard', () => {
+    const ended = terminal().openTab(1, 'claude', '/work', { chat: true, resume: SESSION });
+    terminal().updateTab(ended, { phase: 'exited' });
+    const shown = terminal().openTab(1, 'shell', '/work');
+    const taken = resumeConversation(ended, SESSION, { isBackground: true }) ?? '';
+    expect(terminal().active[1]).toBe(shown);
+    expect(terminal().tabs[taken]).toMatchObject({ resume: SESSION, isBackground: true });
+  });
+
+  it('shows, one of many or not, where the ended one was on screen', async () => {
+    const ended = terminal().openTab(1, 'claude', '/work', { chat: true, resume: SESSION });
+    terminal().updateTab(ended, { phase: 'exited' });
+    const taken = resumeConversation(ended, SESSION, { isBackground: true }) ?? '';
+    expect(terminal().active[1]).toBe(taken);
+    expect(terminal().tabs[taken]?.isBackground).toBeUndefined();
+    await vi.waitFor(() => expect(disposed).toContain(ended));
   });
 
   it('leaves the host it ran in, and what waits there, for that tab to take up', async () => {

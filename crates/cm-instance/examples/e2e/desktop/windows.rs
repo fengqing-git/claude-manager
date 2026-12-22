@@ -71,6 +71,7 @@ pub async fn popup(env: &mut Env, host: &mut Host, id: WindowId) -> anyhow::Resu
         host.send(&ToGuest::Key {
             code: KEY_ESC,
             pressed,
+            time: None,
         })
         .await?;
     }

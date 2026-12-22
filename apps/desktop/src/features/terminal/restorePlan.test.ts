@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { forgetFolderPrefs, rememberFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
 import type { ChatHost } from '@/ipc/types';
 import { liveHost } from './heldTestKit';
 import { planRestore, type RestoreContext } from './restorePlan';
@@ -42,6 +43,15 @@ describe('putting tabs back from their hosts', () => {
       title: 'app',
     });
     expect(plan.slots[0]?.tabs[0]?.title).toBe('website');
+  });
+
+  it('puts none back in full access: its folder’s mode instead, or manual approval', () => {
+    const again = () =>
+      planRestore([liveHost({ id: 'a', order: 0, mode: 'bypass' })], context()).slots[0]?.tabs[0];
+    expect(again()?.mode).toBe('default');
+    rememberFolderPrefs('work', '/Users/me/Developer/app', { mode: 'acceptEdits' });
+    expect(again()?.mode).toBe('acceptEdits');
+    forgetFolderPrefs();
   });
 
   it('nests sub-sessions right after their conversation, dropping links that cannot hold', () => {
@@ -137,5 +147,33 @@ describe('putting tabs back from their hosts', () => {
     expect(plan.restored[0]?.host.id).toBe('host-twice');
     expect(plan.closing.map((host) => host.id)).toEqual(['host-closed', 'spare']);
     expect(plan.kept.map((entry) => entry.tabId)).toEqual(['kept']);
+  });
+
+  it('keeps what ended beside a live host nothing ever ran in, and ends it beside any other', () => {
+    const left = (id: string) =>
+      liveHost({ id }, { id: `left-${id}`, ...ended('daemon_restarted') });
+    const { terminal } = liveHost({ id: 'any' });
+    const chat = { instance: 'work', session: SESSION };
+    const has = { here: { id: 'here', slot: 1 } as TerminalTab };
+    const plan = planRestore(
+      [
+        left('fresh'),
+        left('here'),
+        left('bridged'),
+        left('ran'),
+        liveHost({ id: 'fresh' }, { terminal: null }),
+        liveHost({ id: 'here' }, { terminal: null }),
+        liveHost({ id: 'bridged' }, { terminal: null, bridge: terminal }),
+        liveHost({ id: 'ran' }, { terminal: null, engine: 'daemon', chat }),
+      ],
+      context({ tabs: has }),
+    );
+    expect(plan.left.map(({ tabId, host }) => [tabId, host.id])).toEqual([
+      ['fresh', 'left-fresh'],
+      ['here', 'left-here'],
+    ]);
+    expect(plan.closing.map((host) => host.id)).toEqual(['left-bridged', 'left-ran']);
+    expect(plan.restored.map(({ host }) => host.id)).toContain('host-fresh');
+    expect(plan.kept.map(({ host }) => host.id)).toEqual(['host-here']);
   });
 });

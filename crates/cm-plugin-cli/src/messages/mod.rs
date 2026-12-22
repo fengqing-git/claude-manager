@@ -402,7 +402,7 @@ mod tests {
         "tool_version",
         "cargo_config_ignored",
         "npmrc_ignored",
-        "rust_toolchain_ignored",
+        "rust_toolchain_file",
         "sdk_folder_taken",
         "sdk_rewrite_failed",
         "sdk_unreadable",

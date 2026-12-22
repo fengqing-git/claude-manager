@@ -26,6 +26,7 @@ fn engines(desktop: ClaudeEngineStanding) -> ClaudeEngines {
         auto: Some(ClaudeEngine::Cli),
         is_one_sign_in: false,
         second_email: None,
+        desktop_sign_in: None,
     }
 }
 

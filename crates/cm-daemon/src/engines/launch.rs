@@ -226,6 +226,7 @@ mod tests {
             auto,
             is_one_sign_in: false,
             second_email: None,
+            desktop_sign_in: None,
         }
     }
 

@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
+use cm_chat_proto::SubSessionRefusal;
 use cm_model::{InstanceId, Language, NoticePreferences};
 use cm_proto::{
     DeskNotice, DeskNoticeAccount, DeskNoticeEnd, DeskNoticeGroup, DeskNoticeLeft, DeskNoticePlace,
@@ -45,6 +46,20 @@ impl Moment {
     }
 }
 
+/// What became of a card that went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Gone {
+    pub(super) why: DeskNoticeEnd,
+    /// The sub-session it asked for did not start, for this.
+    pub(super) refusal: Option<SubSessionRefusal>,
+}
+
+impl From<DeskNoticeEnd> for Gone {
+    fn from(why: DeskNoticeEnd) -> Self {
+        Self { why, refusal: None }
+    }
+}
+
 struct Entry {
     card: Card,
     /// Whoever says it stands. The first says what is on it.
@@ -65,8 +80,8 @@ pub(super) struct Stack {
     is_signed_out: bool,
     /// The accounts as they are called now.
     accounts: HashMap<InstanceId, DeskNoticeAccount>,
-    /// Why the cards that went since the last look did.
-    ended: HashMap<String, DeskNoticeEnd>,
+    /// What became of the cards that went since the last look.
+    ended: HashMap<String, Gone>,
     /// All that showed at the last look, past the list's limit too.
     shown: HashSet<String>,
     notices: Vec<DeskNotice>,
@@ -115,11 +130,11 @@ impl Stack {
 
     /// `cards` are all that `owner` says stand now; `why` tells what became of each that it said
     /// before.
-    pub(super) fn set(
+    pub(super) fn set<E: Into<Gone>>(
         &mut self,
         owner: &Owner,
         cards: Vec<Card>,
-        why: impl Fn(&str) -> DeskNoticeEnd,
+        why: impl Fn(&str) -> E,
         now: Instant,
     ) {
         let gone: Vec<String> = self
@@ -188,6 +203,14 @@ impl Stack {
         self.put_away.forget(id);
     }
 
+    /// What was put away and nobody says stands is news when it comes again: all of that which
+    /// `is_over` says is over.
+    pub(super) fn forget_over(&mut self, is_over: impl Fn(&str) -> bool) {
+        let entries = &self.entries;
+        self.put_away
+            .forget_all(|id| !entries.contains_key(id) && is_over(id));
+    }
+
     /// The cards `owner` says stand, and where each leads.
     pub(super) fn standing(&self, owner: &Owner) -> Vec<(String, DeskNoticePlace)> {
         self.entries
@@ -197,6 +220,11 @@ impl Stack {
             .collect()
     }
 
+    /// Whether anyone says that the card `id` stands.
+    pub(super) fn stands(&self, id: &str) -> bool {
+        self.entries.contains_key(id)
+    }
+
     /// Whether `owner` says that anything stands.
     pub(super) fn has(&self, owner: &Owner) -> bool {
         self.entries
@@ -204,10 +232,10 @@ impl Stack {
             .any(|entry| entry.owners.contains(owner))
     }
 
-    fn end(&mut self, id: &str, why: DeskNoticeEnd) {
+    fn end(&mut self, id: &str, why: impl Into<Gone>) {
         if self.entries.remove(id).is_some() {
             self.put_away.forget(id);
-            self.ended.insert(id.to_owned(), why);
+            self.ended.insert(id.to_owned(), why.into());
         }
     }
 
@@ -255,15 +283,13 @@ impl Stack {
             .collect();
         gone.sort();
         for id in gone {
-            let why = self
-                .ended
-                .get(&id)
-                .copied()
-                .unwrap_or_else(|| match self.entries.get(&id) {
-                    Some(entry) if entry.is_in_sight => DeskNoticeEnd::Seen,
-                    _ => DeskNoticeEnd::PutAway,
-                });
-            self.left.push_back((at.now, DeskNoticeLeft { id, why }));
+            let Gone { why, refusal } = match (self.ended.get(&id), self.entries.get(&id)) {
+                (Some(gone), _) => *gone,
+                (None, Some(entry)) if entry.is_in_sight => DeskNoticeEnd::Seen.into(),
+                _ => DeskNoticeEnd::PutAway.into(),
+            };
+            self.left
+                .push_back((at.now, DeskNoticeLeft { id, why, refusal }));
         }
         self.ended.clear();
         self.left.retain(|(_, left)| !ids.contains(&left.id));

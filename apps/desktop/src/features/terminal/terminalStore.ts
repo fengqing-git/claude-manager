@@ -117,7 +117,7 @@ interface TerminalState {
   updateTab(
     id: string,
     patch: Partial<
-      Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held' | 'engine'>
+      Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held' | 'engine' | 'mode'>
     >,
   ): void;
   /**

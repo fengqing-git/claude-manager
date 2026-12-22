@@ -16,6 +16,7 @@ use crate::crew::directory::sections::{Cut, Sections, missing_parts, sections};
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::ids;
 use crate::crew::review::VerifyArg;
+use crate::crew::workers::Given;
 use crate::crew::{Crew, State};
 
 const MAX_PER_MINUTE: usize = 60;
@@ -72,7 +73,7 @@ pub(in crate::crew) struct Draft {
     pub(in crate::crew) task: Task,
     /// The spec it is handed with.
     pub(in crate::crew) spec: String,
-    /// What `start` is to warn the lead of.
+    /// What the lead is to be warned of in the answer to its call.
     pub(in crate::crew) warnings: Vec<String>,
 }
 
@@ -128,10 +129,9 @@ impl Crew {
         let has_tier = new.tier.is_some();
         let verify = new.verify.clone();
         let id = self.new_task_id().await?;
-        let mut task = self.new_task(goal, id, new)?;
+        let (mut task, mut warnings) = self.new_task(goal, id, new)?;
         task.verification = Some(self.verifier_for(&task, verify.as_ref(), review.is_some())?);
         let mut handed = spec.to_owned();
-        let mut warnings = self.left_out(&task);
         if let Some(review) = review {
             handed.push_str("\n\n");
             handed.push_str(&review.instructions);
@@ -162,35 +162,6 @@ impl Crew {
             spec: handed,
             warnings,
         })
-    }
-
-    /// What the card names of a model and an effort that the task goes without.
-    fn left_out(&self, task: &Task) -> Vec<String> {
-        let state = self.state();
-        let Some(card) = state.card(task) else {
-            return Vec::new();
-        };
-        let mut left = Vec::new();
-        if let (Some(model), None) = (&card.model, &task.model) {
-            left.push(format!(
-                "{}'s card names the model {model}, which its agent does not take: the task runs \
-                 with the agent's own",
-                card.name
-            ));
-        }
-        if let (Some(effort), None) = (&card.effort, &task.effort) {
-            let why = if task.model == card.model {
-                "its agent does not take"
-            } else {
-                "goes only with the model it was chosen for"
-            };
-            left.push(format!(
-                "{}'s card names the effort {effort}, which {why}: the task runs at the default \
-                 one (with a model, name the effort too)",
-                card.name
-            ));
-        }
-        left
     }
 
     /// The handbook sections the card and the item name, to go with the spec, the names there
@@ -233,7 +204,13 @@ impl Crew {
         })
     }
 
-    fn new_task(&self, goal: &str, id: String, new: NewTask) -> Result<Task, ApiError> {
+    /// The task, and what was named for it that it goes without ([`Given`]).
+    fn new_task(
+        &self,
+        goal: &str,
+        id: String,
+        new: NewTask,
+    ) -> Result<(Task, Vec<String>), ApiError> {
         let title = validate::line("title", &new.title, MAX_CREW_TITLE_CHARS)?;
         let reference = new
             .reference
@@ -280,7 +257,11 @@ impl Crew {
                 format!("{} is a pilot; name one of: {}", member.name, names()),
             ));
         }
-        let (model, effort) = state.choice_for(member, model, effort)?;
+        let Given {
+            model,
+            effort,
+            left_out,
+        } = state.choice_for(member, model, effort)?;
         let roots: Vec<String> = [&found.worktree, &found.repository]
             .into_iter()
             .flatten()
@@ -304,7 +285,7 @@ impl Crew {
         }
         let rank = rank_of(&state, new.first);
         let now = Timestamp::now();
-        Ok(Task {
+        let task = Task {
             seq: 0,
             id,
             goal: goal.to_owned(),
@@ -347,7 +328,8 @@ impl Crew {
             hand_in: None,
             verification: None,
             live: Live::default(),
-        })
+        };
+        Ok((task, left_out))
     }
 
     pub(in crate::crew) async fn new_task_id(&self) -> Result<String, ApiError> {

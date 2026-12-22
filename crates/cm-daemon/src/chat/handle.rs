@@ -133,6 +133,8 @@ pub(crate) struct RunnerStatus {
     /// The worktree the session's directory is in, by name.
     pub(crate) worktree: Option<String>,
     pub(crate) parent: Option<String>,
+    /// The session a fork is made from, whose record holds its past until it writes its own.
+    pub(crate) origin: Option<String>,
     /// Its `claude` took up an earlier conversation, whose model it goes on with.
     pub(crate) is_resumed: bool,
     pub(crate) is_unseen: bool,

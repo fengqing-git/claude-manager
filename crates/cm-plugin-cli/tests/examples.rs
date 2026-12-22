@@ -1,6 +1,6 @@
-//! Packs the SDK's examples twice each, as a developer would. They need Rust 1.100.1 with
-//! `wasm32-wasip3`, Node.js, and the network the first time, so they run only when asked:
-//! `cargo test -p cm-plugin-cli -- --ignored --test-threads=1`.
+//! Checks the SDK's examples and packs them twice each, as a developer would. Packing needs Rust
+//! 1.100.1 with `wasm32-wasip3`, Node.js, and the network the first time, so it runs only when
+//! asked: `cargo test -p cm-plugin-cli -- --ignored --test-threads=1`.
 
 use std::fs;
 use std::io::Read;
@@ -67,6 +67,23 @@ fn assert_nothing_private(package: &Path) {
         entry.read_to_end(&mut bytes).expect("read");
         let found = privacy::scan(&name, &bytes);
         assert!(found.is_empty(), "{name}: {found:?}");
+    }
+}
+
+#[test]
+fn the_examples_pass_the_check() {
+    let options = Options {
+        sdk: Some(repo().join("sdk")),
+        ..Options::default()
+    };
+    for example in ["quota-alerts", "account-activity"] {
+        let report = cm_plugin_cli::check(&repo().join("sdk/examples").join(example), &options);
+        assert_eq!(
+            report.outcome(),
+            Outcome::Ok,
+            "{example} {:#}",
+            report.to_json(Lang::En)
+        );
     }
 }
 

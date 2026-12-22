@@ -235,6 +235,8 @@ async fn later_boots_give_up_after_60_seconds() {
         (Duration::from_secs(60)..Duration::from_secs(65)).contains(&elapsed),
         "{elapsed:?}"
     );
+    let vm = fixture.hypervisor.last_vm();
+    assert_eq!(*vm.admitted_after.lock().unwrap(), None);
     // Failed is startable again.
     tokio::time::resume();
     fixture.hypervisor.behavior.lock().unwrap().ssh_never = false;
@@ -279,6 +281,57 @@ async fn a_foreign_host_key_after_the_first_boot_is_fatal() {
         matches!(&error, InstanceError::StartFailed(failure) if failure.kind == FailureKind::HostKeyMismatch),
         "{error:?}"
     );
+    let vm = fixture.hypervisor.last_vm();
+    assert_eq!(*vm.admitted_after.lock().unwrap(), None);
+}
+
+/// Another disk may be in the place of the account's.
+#[tokio::test]
+async fn linux_gets_its_shared_folders_once_it_has_shown_its_host_key() {
+    let fixture = Fixture::new().created().await;
+    fixture.hypervisor.behavior.lock().unwrap().ssh_delay = Duration::from_millis(500);
+    let waiting = async {
+        fixture
+            .wait_for(|state| matches!(state, InstanceState::Booting(_)))
+            .await;
+        *fixture.hypervisor.last_vm().admitted_after.lock().unwrap()
+    };
+    let (started, admitted) = tokio::join!(fixture.runtime.ensure_ready(), waiting);
+    started.unwrap();
+    assert_eq!(admitted, None);
+    let vm = fixture.hypervisor.last_vm();
+    let commands = *vm.admitted_after.lock().unwrap();
+    assert_eq!(commands, Some(0), "before anything mounts them");
+}
+
+/// A new disk gets its identity from a Linux of its own, which finds it among its folders.
+#[tokio::test]
+async fn the_worker_for_a_new_disk_gets_it_once_it_has_shown_its_host_key() {
+    let with_identity = || {
+        Fixture::with(|spec| {
+            spec.hardware = cm_model::HardwareProfile::generate_new(
+                cm_model::HardwareArch::host(),
+                [7; 32],
+                &[],
+                2048,
+            )
+            .unwrap();
+        })
+    };
+    let fixture = with_identity();
+    // The fake Linux has no tools to give a disk an identity with.
+    assert!(fixture.runtime.create().await.is_err());
+    let worker = fixture.hypervisor.last_vm();
+    assert_eq!(*worker.admitted_after.lock().unwrap(), Some(0));
+
+    let fixture = with_identity();
+    fixture.hypervisor.behavior.lock().unwrap().foreign_host_key = true;
+    tokio::select! {
+        result = fixture.runtime.create() => panic!("{result:?}"),
+        worker = fixture.first_vm_after_some_tries() => {
+            assert_eq!(*worker.admitted_after.lock().unwrap(), None);
+        }
+    }
 }
 
 #[tokio::test]

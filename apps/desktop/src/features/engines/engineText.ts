@@ -10,6 +10,7 @@ import type {
   InstanceView,
 } from '@/ipc/types';
 import type { StatusTone } from '@/ui/StatusDot';
+import { desktopSignInOf } from './engineModel';
 import { refusedBlock } from './engineRefusal';
 
 export interface EngineStateText {
@@ -34,9 +35,16 @@ export function engineStateText(
       return { text: t('engine.state.needsAuthorization'), tone: 'warn' };
     case 'ended':
       return { text: t('engine.state.ended'), tone: 'warn' };
-    case 'signed_out':
-      return { text: t('engine.state.signedOut'), tone: 'off' };
+    case 'signed_out': {
+      const known = engine === 'desktop' ? desktopSignInOf(engines) : undefined;
+      return { text: t(`engine.state.${known ?? 'signedOut'}`), tone: 'off' };
+    }
   }
+}
+
+/** Opening Claude Desktop to sign in there; only opening it where somebody may be signed in. */
+export function openDesktopText(t: TFunction, engines: ClaudeEngines): string {
+  return t(desktopSignInOf(engines) ? 'desktopApp.open' : 'engine.action.signInDesktop');
 }
 
 /**

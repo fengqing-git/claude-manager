@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat::worktree_paths::is_worktree;
 
 const FOLDER: &str = "/Users/someone/app";
 
@@ -90,6 +91,64 @@ async fn claims_no_worktree_for_a_session_not_launched_in_one() {
         follow.next(Instant::now());
     }
     assert_eq!(follow.due(), None, "it gives up after the last retry");
+}
+
+/// Where the follower says `claude` made a worktree, once the bridge said that the session
+/// launched with `launch` is in `worktree`.
+fn made_in(launch: Option<WorktreeLaunch>, worktree: &wire::SessionWorktree) -> Option<String> {
+    let mut follow = WorktreeFollow::new(FOLDER, launch);
+    follow.reported(&worktree.path, Instant::now());
+    follow.next(Instant::now()).unwrap();
+    assert_eq!(follow.take_made(), None, "not known yet");
+    follow.asked("w-1".into(), Instant::now());
+    follow.answered("w-1", Some(worktree));
+    let made = follow.take_made();
+    assert_eq!(follow.take_made(), None, "told once");
+    made.map(|made| made.path)
+}
+
+#[tokio::test(start_paused = true)]
+async fn tells_which_worktree_claude_made_and_named_itself() {
+    let path = format!("{FOLDER}/.claude/worktrees/bold-cat");
+    let managed = status(&path, "bold-cat", true);
+    assert_eq!(made_in(launched(None), &managed), Some(path.clone()));
+    assert_eq!(made_in(None, &managed), None, "launched in none");
+    assert_eq!(
+        made_in(launched(Some("bold-cat")), &managed),
+        None,
+        "the tab chose it"
+    );
+    assert_eq!(
+        made_in(launched(None), &status(&path, "bold-cat", false)),
+        None,
+        "not one of the CLI's"
+    );
+    assert_eq!(
+        made_in(launched(None), &status(&path, "bold/cat", true)),
+        None,
+        "no name `--worktree` takes"
+    );
+
+    // The bridge is slow: the directory says it.
+    let mut follow = WorktreeFollow::new(FOLDER, launched(None));
+    follow.reported(&format!("{path}/src"), Instant::now());
+    follow.next(Instant::now()).unwrap();
+    follow.asked("w-1".into(), Instant::now());
+    tokio::time::advance(ANSWER_WAIT).await;
+    follow.next(Instant::now());
+    let made = follow.take_made().unwrap();
+    assert_eq!((made.name.as_str(), made.path), ("bold-cat", path));
+}
+
+#[test]
+fn a_worktree_is_there_while_it_holds_its_git_file() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = cm_model::guest_path(dir.path()).unwrap();
+    assert!(!is_worktree(&path), "what a removal left behind");
+    std::fs::write(dir.path().join(".git"), "gitdir: /r/.git/worktrees/a").unwrap();
+    assert!(is_worktree(&path));
+    drop(dir);
+    assert!(!is_worktree(&path));
 }
 
 #[test]

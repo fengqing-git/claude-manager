@@ -19,11 +19,14 @@ use crate::attachments;
 use crate::claude_code::ClaudeCodeState;
 use crate::claude_instructions::{self, ClaudeInstructions};
 use crate::clock::{HostClockWatch, HostResumed};
+use crate::disk_location::{self, DiskLocation};
 use crate::environment::{self, Environment};
 use crate::error::{InstanceError, Result, chain};
 use crate::exit_ip::{self, ExitIp};
 use crate::folder_rules::FolderRules;
 use crate::install::InstallProgress;
+use crate::instance_dir::InstanceDir;
+use crate::kept_stopped::KeptStopped;
 use crate::machine::Machine;
 use crate::monitor_hooks::{self, FollowOutput, FollowPosition, MonitorHooksStatus};
 use crate::receiver_plugins::{
@@ -35,7 +38,7 @@ use crate::spec::{
     DataPaths, Deps, HostAccount, InstanceSpec, Project, Resources, SessionSharing, StopMode,
 };
 use crate::state::{InstanceEvent, InstanceState, StopCause};
-use crate::store::{InstanceDir, InstanceRecord};
+use crate::store::InstanceRecord;
 use crate::{
     account, cold_cache, create, idle, lifecycle, local_ssh_keys, memory_trim, prepare, session,
 };
@@ -77,11 +80,17 @@ pub(crate) struct Inner {
     pub images: Arc<ImageCache>,
     pub paths: DataPaths,
     pub account: HostAccount,
-    /// What may be shared; built once from the password database and the spec.
-    pub rules: FolderRules,
-    pub dir: InstanceDir,
+    /// What may be shared, built once from the spec; [`Inner::rules()`] adds `disk_roots`.
+    rules: FolderRules,
+    /// Every folder that holds accounts' Linux disks (`InstanceSpec::disk_roots`).
+    disk_roots: Mutex<Vec<std::path::PathBuf>>,
+    /// Where the account's files are; the disk's place changes only while Linux is stopped
+    /// (`disk_location::change`). Whoever works in it takes one copy and keeps to that.
+    pub dir: Mutex<InstanceDir>,
     pub settings: Mutex<Settings>,
     pub state: watch::Sender<InstanceState>,
+    /// Whether a [`KeptStopped`] is there. Goes up, and is looked at, under the lock of `state`.
+    pub is_kept_stopped: AtomicBool,
     pub events: broadcast::Sender<InstanceEvent>,
     pub net: Arc<NetStack>,
     /// Held by whoever is changing the VM's existence: a boot, a stop, crash cleanup.
@@ -166,13 +175,23 @@ impl Inner {
         self.machine().ok_or(InstanceError::NotRunning)
     }
 
+    pub(crate) fn dir(&self) -> InstanceDir {
+        self.dir.lock().clone()
+    }
+
+    /// What may be shared now.
+    pub(crate) fn rules(&self) -> FolderRules {
+        self.rules.clone().with_protected(&self.disk_roots.lock())
+    }
+
     pub(crate) fn share_inputs(&self) -> ShareInputs {
         let settings = self.settings.lock();
         ShareInputs {
             projects: settings.projects.clone(),
             sharing: settings.sharing,
             paths: self.paths.clone(),
-            rules: self.rules.clone(),
+            rules: self.rules(),
+            hidden: None,
             guest_home: None,
         }
     }
@@ -197,6 +216,7 @@ impl InstanceRuntime {
         net.set_lan_access(spec.lan_access);
         let resumed = deps.clock.as_ref().map(HostClockWatch::subscribe);
         let rules = FolderRules::new(&spec.protected_paths);
+        let dir = InstanceDir::new(&deps.paths.instances, spec.id).at(spec.disk_location.clone());
         let settings = Settings {
             projects: spec.projects.clone(),
             sharing: spec.session_sharing,
@@ -213,14 +233,16 @@ impl InstanceRuntime {
             (spec.idle_minutes > 0).then(|| Duration::from_secs(u64::from(spec.idle_minutes) * 60));
         let (idle_limit, idle_limits) = watch::channel(idle_limit);
         let inner = Arc::new(Inner {
-            dir: InstanceDir::new(&deps.paths.instances, spec.id),
+            dir: Mutex::new(dir),
             hypervisor: deps.hypervisor,
             images: deps.images,
             paths: deps.paths,
             account: deps.account,
             rules,
+            disk_roots: Mutex::new(spec.disk_roots.clone()),
             settings: Mutex::new(settings),
             state: watch::Sender::new(InstanceState::Stopped(StopCause::NotStarted)),
+            is_kept_stopped: AtomicBool::new(false),
             events: broadcast::Sender::new(EVENT_CAPACITY),
             net,
             lifecycle: tokio::sync::Mutex::new(()),
@@ -336,7 +358,7 @@ impl InstanceRuntime {
 
     /// Whether cloud-init finished once, as persisted across runtime restarts.
     pub async fn first_boot_done(&self) -> Result<bool> {
-        let record = self.inner.dir.record();
+        let record = self.inner.dir().record();
         tokio::task::spawn_blocking(move || {
             InstanceRecord::load(&record)
                 .map(|record| record.is_some_and(|record| record.first_boot_done))
@@ -466,9 +488,29 @@ impl InstanceRuntime {
     /// Replaces the shared folders; applied at once when Linux is running. Each
     /// project must be exactly the canonical path and identity the daemon resolved.
     pub async fn set_projects(&self, projects: Vec<Project>) -> Result<()> {
-        shares::validate_projects(&projects, &self.inner.rules).await?;
+        shares::validate_projects(&projects, &self.inner.rules()).await?;
         self.inner.settings.lock().projects = projects;
         self.apply_shares_if_running().await
+    }
+
+    /// Replaces `InstanceSpec::disk_roots`; the same list again does nothing. What may be
+    /// shared follows at once. A running Linux hides only what was listed when it started, so
+    /// it loses a shared folder around a new entry until it restarts
+    /// ([`crate::Rejection::NeedsRestart`]).
+    pub async fn set_disk_roots(&self, roots: Vec<std::path::PathBuf>) -> Result<()> {
+        {
+            let mut current = self.inner.disk_roots.lock();
+            if *current == roots {
+                return Ok(());
+            }
+            *current = roots;
+        }
+        // Even while the connection to Linux is down: a folder around a new entry is withdrawn
+        // on this computer, before Linux is asked anything.
+        match self.inner.machine() {
+            Some(machine) if machine.has_connected() => self.apply_shares(machine).await,
+            _ => Ok(()),
+        }
     }
 
     pub async fn set_session_sharing(&self, mode: SessionSharing) -> Result<()> {
@@ -821,7 +863,25 @@ impl InstanceRuntime {
 
     /// The account's Linux disk on this computer.
     pub fn disk_path(&self) -> std::path::PathBuf {
-        self.inner.dir.disk()
+        self.inner.dir().disk()
+    }
+
+    /// Where the account's Linux disk is from now on, `None` for the data folder; no file
+    /// moves. Fails with `Busy` unless Linux is stopped, and waits for an export to end.
+    pub async fn set_disk_location(&self, location: Option<DiskLocation>) -> Result<()> {
+        disk_location::change(&self.inner, location).await
+    }
+
+    /// Has nothing start or make Linux until the answer is dropped, not even what opens an app
+    /// or a terminal by itself. Fails with `Busy` unless Linux is stopped, and waits for an
+    /// export to end.
+    pub async fn keep_stopped(&self) -> Result<KeptStopped> {
+        KeptStopped::new(&self.inner).await
+    }
+
+    /// [`InstanceDir::check_location`] for this account, as a boot and `create` do first.
+    pub async fn check_disk_location(&self) -> Result<()> {
+        disk_location::check(self.inner.dir()).await
     }
 
     /// A graceful stop ends Claude Desktop's open sessions before Linux powers off.
@@ -874,13 +934,13 @@ impl InstanceRuntime {
 
     async fn apply_shares_if_running(&self) -> Result<()> {
         // Before SSH is up, the boot's preparation applies the newest settings.
-        let Some(machine) = self
-            .inner
-            .machine()
-            .filter(|machine| machine.client().is_some())
-        else {
-            return Ok(());
-        };
+        match self.inner.machine() {
+            Some(machine) if machine.client().is_some() => self.apply_shares(machine).await,
+            _ => Ok(()),
+        }
+    }
+
+    async fn apply_shares(&self, machine: Arc<Machine>) -> Result<()> {
         // In its own task: a caller that gives up must not leave a half-applied change.
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {

@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 exclude = ["vendor", "sdk"]
 
 [workspace.package]
-version = "0.1.67"
+version = "0.1.68"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -75,6 +75,8 @@ zbus = { version = "5.19.0", default-features = false, features = ["async-io", "
 memmap2 = "0.9.12"
 calloop = "0.14.5"
 rustix = "1.1.6"
+# The display program is the sound server of the apps it runs.
+pulseaudio = "0.3.2"
 anyhow = "1.0.104"
 
 # Observability

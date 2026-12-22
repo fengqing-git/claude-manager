@@ -49,6 +49,7 @@ same! {
     goal_wait_why: CrewGoalWaitWhy => CrewGoalWaitWhy {
         TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared;
         RecordsNotMounted as Unknown
+        RecordsAccountStopped as Unknown
         RecordNotFound as Unknown
     }
     goal_delay: CrewGoalDelayReason => CrewGoalDelayReason { Linux Claude Handover Compacting }
@@ -109,7 +110,8 @@ same! {
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
     question_kind: CrewQuestionKind => CrewQuestionKind { Permission Plan Terminal Command }
     stop_cause: CrewStopCause => CrewStopCause {
-        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut OpenFiles
+        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut OpenFiles;
+        RecordsNotMounted as Unknown
     }
     standing: CrewStanding => CrewReportStanding {
         Done Unverified WaitingExternal NeedsDecision Failed

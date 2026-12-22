@@ -1,6 +1,7 @@
 use std::io;
 use std::num::NonZeroU16;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_instance::ConnectError;
 use cm_instance::testing::{MockSocks, SocksReply};
@@ -13,8 +14,12 @@ use url::Url;
 
 use super::*;
 
+/// Stands for Claude's own site, which a proxy gets the address of.
+const CLAUDE_HOST: &str = "198.51.100.200";
+
 fn services() -> (ExitIpService, GeolocationService) {
     let exit = ExitIpService {
+        claude_url: Url::parse(&format!("http://{CLAUDE_HOST}/")).unwrap(),
         trace_url: Url::parse("http://trace.cm-test.invalid/").unwrap(),
         fallback_url: Url::parse("http://ip.cm-test.invalid/").unwrap(),
         second_fallback_url: Url::parse("http://checkip.cm-test.invalid/").unwrap(),
@@ -48,7 +53,7 @@ async fn geoip_enriches_the_confirmed_exit_without_another_exit_check() {
     assert_eq!(location.country_code.as_deref(), Some("US"));
     assert_eq!(location.source, "geo.cm-test.invalid");
     let connects = socks.connects();
-    assert_eq!(connects.len(), 3);
+    assert_eq!(connects.len(), 4, "Claude's site is asked too");
     assert_eq!(
         connects
             .iter()
@@ -63,7 +68,79 @@ async fn geoip_enriches_the_confirmed_exit_without_another_exit_check() {
             .count(),
         1
     );
-    assert!(connects.iter().all(|connect| connect.is_domain));
+    assert!(
+        connects
+            .iter()
+            .all(|connect| connect.is_domain || connect.host == CLAUDE_HOST)
+    );
+}
+
+/// `ip` as the trace page of a site shows it.
+fn trace(ip: &str, country: &str) -> SocksReply {
+    SocksReply::Http(format!("ip={ip}\nloc={country}\n"))
+}
+
+#[tokio::test]
+async fn where_claude_sees_the_exit_counts_and_is_located() {
+    let socks = MockSocks::start().await;
+    socks.reply(CLAUDE_HOST, 80, trace("198.51.100.138", "US"));
+    socks.reply("trace.cm-test.invalid", 80, trace("203.0.113.7", "JP"));
+    socks.reply("geo.cm-test.invalid", 80, SocksReply::Http(r#"{"success":true,"ip":"198.51.100.138","latitude":41.8781,"longitude":-87.6298,"city":"Chicago","region":"Illinois","country":"United States","country_code":"US","timezone":{"id":"America/Chicago"}}"#.into()));
+    let (exit, geolocation) = services();
+    let endpoint = Endpoint {
+        config: socks.proxy(),
+        lease: None,
+    };
+    let exits = ExitWatch::new(Duration::MAX);
+    let question = Question::test("account proxy", &exits);
+    let found = check_through(&endpoint, &exit, &geolocation, question)
+        .await
+        .unwrap();
+    assert!(found.check.is_split);
+    assert_eq!(found.check.exit_ip, "198.51.100.138");
+    assert_eq!(found.check.country.as_deref(), Some("US"));
+    let timezone = found.check.location.unwrap().timezone;
+    assert_eq!(timezone.as_deref(), Some("America/Chicago"));
+    assert_eq!(found.others_ip, None, "the exit of another way");
+    assert!(!found.awaits_claude);
+}
+
+#[tokio::test]
+async fn the_exit_other_sites_see_counts_while_claudes_does_not_answer() {
+    let socks = MockSocks::start().await;
+    socks.reply("trace.cm-test.invalid", 80, trace("203.0.113.7", "JP"));
+    let (exit, geolocation) = services();
+    let endpoint = Endpoint {
+        config: socks.proxy(),
+        lease: None,
+    };
+    let exits = ExitWatch::new(Duration::MAX);
+    let question = Question::test("account proxy", &exits);
+    let found = check_through(&endpoint, &exit, &geolocation, question)
+        .await
+        .unwrap();
+    assert_eq!(found.check.exit_ip, "203.0.113.7");
+    assert!(!found.check.is_split);
+    assert_eq!(found.others_ip, None);
+    assert!(found.awaits_claude);
+}
+
+#[tokio::test]
+async fn a_hidden_proxy_shows_neither_of_its_addresses() {
+    let socks = MockSocks::start().await;
+    socks.reply(CLAUDE_HOST, 80, trace("203.0.113.8", "JP"));
+    socks.reply("trace.cm-test.invalid", 80, trace("203.0.113.7", "JP"));
+    let (exit, geolocation) = services();
+    let config = socks.proxy();
+    let exits = ExitWatch::new(Duration::MAX);
+    let question = Question::test("managed-0123", &exits);
+    let found = check_hidden(&config, &exit, &geolocation, question)
+        .await
+        .unwrap();
+    let token = |ip: [u8; 4]| crate::hidden_proxy::exit_token(&config, ip.into());
+    assert_eq!(found.check.exit_ip, token([203, 0, 113, 8]));
+    assert_eq!(found.others_ip, Some(token([203, 0, 113, 7])));
+    assert!(!format!("{found:?}").contains("203.0.113."));
 }
 
 #[tokio::test]
@@ -126,14 +203,11 @@ async fn a_hidden_proxy_is_checked_and_located_through_its_stored_address() {
     socks.reply("trace.cm-test.invalid", 80, SocksReply::Refuse(0x05));
     socks.reply("ip.cm-test.invalid", 80, SocksReply::Refuse(0x05));
     socks.reply("checkip.cm-test.invalid", 80, SocksReply::Refuse(0x05));
-    let error = check_hidden(
-        &config,
-        &exit,
-        &geolocation,
-        Question::test(proxy.name.as_str()),
-    )
-    .await
-    .unwrap_err();
+    let exits = ExitWatch::new(Duration::MAX);
+    let question = Question::test(proxy.name.as_str(), &exits);
+    let error = check_hidden(&config, &exit, &geolocation, question)
+        .await
+        .unwrap_err();
     let shown = format!("{error:?}");
     assert!(!shown.contains(&format!(":{}", address.port())), "{shown}");
     assert!(!shown.contains("hidden-user"), "{shown}");
@@ -161,7 +235,7 @@ async fn failed_or_wrong_ip_metadata_keeps_a_successful_proxy_check() {
         assert_eq!(found.exit_ip, "203.0.113.7");
         assert_eq!(found.country.as_deref(), Some("US"));
         assert!(found.location.is_none());
-        assert_eq!(socks.connects().len(), 3);
+        assert_eq!(socks.connects().len(), 4);
     }
 }
 
@@ -181,7 +255,7 @@ async fn a_geoip_connection_refusal_does_not_change_the_proxy_result() {
     assert_eq!(found.exit_ip, "203.0.113.7");
     assert_eq!(found.country.as_deref(), Some("US"));
     assert!(found.location.is_none());
-    assert_eq!(socks.connects().len(), 3);
+    assert_eq!(socks.connects().len(), 4);
 }
 
 #[test]
@@ -309,12 +383,14 @@ async fn a_check_through_the_engine_never_blames_the_destination() {
         socks.reply(host, 80, SocksReply::Refuse(0x05));
     }
     let (exit, geolocation) = services();
-    let endpoint = crate::proxy_core::Endpoint {
+    let endpoint = Endpoint {
         config: socks.proxy(),
         lease: None,
     };
+    let exits = ExitWatch::new(Duration::MAX);
+    let question = Question::test("node", &exits);
     // A SOCKS5 server refusing the destination is the destination's doing…
-    let error = check_through(&endpoint, &exit, &geolocation, Question::test("node"))
+    let error = check_through(&endpoint, &exit, &geolocation, question)
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::ProxyRejected);
@@ -324,7 +400,7 @@ async fn a_check_through_the_engine_never_blames_the_destination() {
         ProxyKind::Relay,
         &exit,
         &geolocation,
-        Question::test("node"),
+        question,
     )
     .await
     .unwrap_err();

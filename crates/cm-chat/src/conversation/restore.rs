@@ -17,15 +17,13 @@ pub struct WaitingMessage {
 }
 
 impl WaitingMessage {
-    /// What a `send` would have queued: a key, words or images within their limits, and no
-    /// slash command, which never waits.
+    /// What a `send` would have queued: a key, and words or images within their limits.
     fn is_sound(&self) -> bool {
         let text = self.text.trim();
         is_valid_key(&self.key)
             && text.chars().count() <= MAX_SEND_CHARS
             && self.images.len() <= MAX_IMAGES
             && (!text.is_empty() || !self.images.is_empty())
-            && !text.starts_with('/')
     }
 }
 

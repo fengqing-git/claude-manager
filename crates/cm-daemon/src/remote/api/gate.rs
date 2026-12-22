@@ -19,6 +19,7 @@ use cm_remote::api::{
 use sha2::{Digest, Sha256};
 
 use super::chats::{ChatState, Checked};
+use super::deferred::starting;
 pub(crate) use super::given::{check_given, check_slash};
 use super::notes::Notified;
 
@@ -301,6 +302,25 @@ pub(crate) fn card_digest(id: &str, card: &Card) -> [u8; 32] {
     hash.finalize().into()
 }
 
+/// Checks what `action` needs in the mode the conversation is in. While that is not known yet, as
+/// `claude` starts, a phone whose switches may do for it is to try again shortly, rather than to
+/// be given full access.
+fn check_mode(
+    capabilities: &PhoneCapabilities,
+    state: Option<&ChatState>,
+    action: &ChatAction,
+) -> Result<(), ApiError> {
+    check_in_mode(action, mode_now(state), capabilities).map_err(|refused| {
+        let is_awaited = state.is_some_and(|state| state.controls.mode.is_none());
+        let may_do = || check_in_mode(action, PermissionModeId::Default, capabilities).is_ok();
+        if is_awaited && may_do() {
+            starting()
+        } else {
+            refused
+        }
+    })
+}
+
 /// Checks `command` against the conversation as it stands (`None` when it is not live), the
 /// phone's switches now, and what a notification showed the phone of the card it answers:
 /// `notified` as this computer recorded it, `seen` as the phone says it showed it, when it does.
@@ -311,7 +331,7 @@ pub(crate) fn check_command(
     seen: Option<SeenDigest>,
     command: &ChatCommand,
 ) -> Result<(), ApiError> {
-    check_in_mode(&command.action, mode_now(state), capabilities)?;
+    check_mode(capabilities, state, &command.action)?;
     let live = || {
         state.ok_or(ApiError::NotFound {
             what: Missing::Conversation,

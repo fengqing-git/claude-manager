@@ -95,7 +95,7 @@ fn where_an_export_spends_its_time() {
     };
     let started = Instant::now();
     let entries = files::scan_with_disk(
-        &root,
+        &root.as_path().into(),
         Some(&disk),
         &token,
         &super::progress::Progress::silent(),

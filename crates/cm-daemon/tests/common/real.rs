@@ -16,7 +16,7 @@ use cm_model::{
 use cm_platform::Paths;
 use cm_proto::method;
 use cm_proto::{InstancePatch, NewProxy, PreferencesPatch, UpdateInstance};
-use cm_store::{NewInstanceRecord, Region, RegionFollow, Store};
+use cm_store::{DiskLocationRecord, NewInstanceRecord, Region, RegionFollow, Store};
 use tempfile::TempDir;
 use url::Url;
 
@@ -24,6 +24,8 @@ use super::{TestDaemon, WAIT, test_shortcuts};
 
 /// Where proxy checks look up the exit address; the mock proxy answers for it.
 pub const TRACE_HOST: &str = "trace.cm-test.invalid";
+/// Stands for Claude's own site, which a proxy gets the address of.
+pub const CLAUDE_HOST: &str = "198.51.100.200";
 
 pub struct RealDaemon {
     pub daemon: TestDaemon,
@@ -121,6 +123,7 @@ impl RealDaemon {
                     share_sessions: false,
                     sync_host_sessions: false,
                     claude_version: None,
+                    disk_location: None,
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();
@@ -163,10 +166,27 @@ impl RealDaemon {
         names: &[&str],
         endpoints: Endpoints,
     ) -> (Self, Vec<Instance>) {
+        Self::start_with_disks_in(None, names, endpoints).await
+    }
+
+    /// [`Self::start_with_accounts_and`], with the accounts' disks in `location`, where those of
+    /// new accounts go too.
+    pub async fn start_with_disks_in(
+        location: Option<DiskLocationRecord>,
+        names: &[&str],
+        endpoints: Endpoints,
+    ) -> (Self, Vec<Instance>) {
         let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
         let (created, accounts) = std::sync::mpsc::channel();
         let daemon = Self::launch(true, endpoints, move |paths, _| {
             let mut store = Store::open(&paths.state_db()).unwrap();
+            let disk_location = location.as_ref().map(|location| location.id);
+            if let Some(location) = &location {
+                store.add_disk_location(location).unwrap();
+                let mut preferences = store.load_preferences().unwrap();
+                preferences.new_account_disk_location = disk_location;
+                store.save_preferences(&preferences).unwrap();
+            }
             for (index, name) in names.iter().enumerate() {
                 let seed = [0x40 + u8::try_from(index).unwrap(); 32];
                 let account = store
@@ -185,6 +205,7 @@ impl RealDaemon {
                         share_sessions: false,
                         sync_host_sessions: false,
                         claude_version: None,
+                        disk_location,
                         created_at: jiff::Timestamp::now(),
                     })
                     .unwrap();
@@ -211,8 +232,14 @@ impl RealDaemon {
         endpoints: Endpoints,
     ) -> (Self, Client, Vec<InstanceId>) {
         let (daemon, accounts) = Self::start_with_accounts_and(names, endpoints).await;
-        let client = daemon.client().await;
-        let proxy = daemon.proxy(&client, "Proxy").await;
+        let (client, ids) = daemon.made_ready(accounts).await;
+        (daemon, client, ids)
+    }
+
+    /// Gives `accounts` the mock proxy so that they can start; their ids in the same order.
+    pub async fn made_ready(&self, accounts: Vec<Instance>) -> (Client, Vec<InstanceId>) {
+        let client = self.client().await;
+        let proxy = self.proxy(&client, "Proxy").await;
         let mut ids = Vec::with_capacity(accounts.len());
         for account in accounts {
             client
@@ -227,7 +254,7 @@ impl RealDaemon {
                 .unwrap();
             ids.push(account.id);
         }
-        (daemon, client, ids)
+        (client, ids)
     }
 
     /// One account, `name`, held to `claude_version`, with the mock proxy and a client. Its
@@ -259,6 +286,7 @@ impl RealDaemon {
                     share_sessions: false,
                     sync_host_sessions: false,
                     claude_version,
+                    disk_location: None,
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();
@@ -402,6 +430,11 @@ impl RealDaemon {
     /// Stops the daemon and starts it again on the same data, secrets, hypervisor and mock
     /// proxy, talking to `endpoints`.
     pub async fn restart(self, endpoints: Endpoints) -> Self {
+        self.restart_after(endpoints, |_| {}).await
+    }
+
+    /// The same, after `change` was made to the data folder while no daemon runs.
+    pub async fn restart_after(self, endpoints: Endpoints, change: impl FnOnce(&Paths)) -> Self {
         let Self {
             daemon,
             hypervisor,
@@ -415,6 +448,7 @@ impl RealDaemon {
         let mac_home = home.path().to_owned();
         let daemon =
             TestDaemon::launch_with_secrets(dir, secrets, move |paths, secrets, open_app| {
+                change(paths);
                 Options {
                     paths: paths.clone(),
                     runtime,
@@ -442,6 +476,7 @@ impl RealDaemon {
 
 pub fn exit_ip_service() -> ExitIpService {
     ExitIpService {
+        claude_url: Url::parse(&format!("http://{CLAUDE_HOST}/cdn-cgi/trace")).unwrap(),
         trace_url: Url::parse(&format!("http://{TRACE_HOST}/cdn-cgi/trace")).unwrap(),
         fallback_url: Url::parse("http://ip.cm-test.invalid/").unwrap(),
         second_fallback_url: Url::parse("http://ip2.cm-test.invalid/").unwrap(),

@@ -54,7 +54,7 @@ describe('useAutoProxyCheck', () => {
   it('tests right away when nothing is known', async () => {
     show(<Watcher proxyId={PROXY} isRunning />);
     await advance(0);
-    expect(call).toHaveBeenCalledWith('proxy.test', { id: PROXY });
+    expect(call).toHaveBeenCalledWith('proxy.recheck', { id: PROXY });
   });
 
   it('then tests again every five minutes', async () => {

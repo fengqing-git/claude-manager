@@ -58,12 +58,12 @@ describe('a goal that waits', () => {
     expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn, anew: true });
   });
 
-  it('tries again first while its conversations are not there yet', async () => {
-    const { call, user, panel, buttons } = await open({
-      reason: 'claude_not_ready',
-      why: 'records_not_mounted',
-    });
-    expect(panel).toHaveTextContent('連上就自動接著做');
+  it.each([
+    ['records_not_mounted', '接上就自動接著做'],
+    ['records_account_stopped', '準備好就自動接著做'],
+  ] as const)('tries again first while its conversations are away: %s', async (why, said) => {
+    const { call, user, panel, buttons } = await open({ reason: 'claude_not_ready', why });
+    expect(panel).toHaveTextContent(said);
     expect(buttons).toEqual([
       [ANEW, 'card'],
       [AGAIN, 'primary'],

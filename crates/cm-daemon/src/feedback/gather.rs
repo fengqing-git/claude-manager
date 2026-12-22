@@ -21,11 +21,19 @@ pub(super) async fn gather(
 ) -> Result<Vec<Staged>, ApiError> {
     let known = known::gather(daemon).await;
     let instances = super::accounts(daemon).await?;
-    let checks = crate::doctor::run(daemon).await.unwrap_or_default();
+    let (checks, disks) = tokio::join!(
+        crate::doctor::run(daemon),
+        system::disks(daemon, &instances)
+    );
+    let mut checks = checks.unwrap_or_default();
+    for check in &mut checks {
+        // What people call their accounts stays out, as in `system.json`.
+        check.params.remove("accounts");
+    }
     let os = tokio::task::spawn_blocking(cm_platform::os_version)
         .await
         .unwrap_or_default();
-    let mut system = system::describe(daemon, &instances, &os);
+    let mut system = system::describe(daemon, &instances, &disks, &os);
     if let Some(setup) = system::windows_setup().await {
         system["windowsSetup"] = setup;
     }
@@ -40,9 +48,11 @@ pub(super) async fn gather(
     let files = daemon.open_files.report().await;
     let accounts: Vec<Account> = instances
         .iter()
-        .map(|instance| Account {
+        .zip(disks)
+        .map(|(instance, disk)| Account {
             id: instance.id,
             slot: instance.slot,
+            linux: disk.folder,
         })
         .collect();
     let paths = daemon.paths.clone();

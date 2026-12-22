@@ -1,5 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
 import { type CSSProperties, useState } from 'react';
+import { useDiskMoveToasts } from '@/features/accounts/disk/useDiskMoveToasts';
 import { useCarryProxyFollowing } from '@/features/accounts/useCarryProxyFollowing';
 import { useProxyRegionNotices } from '@/features/accounts/useProxyRegionNotices';
 import { ConversationSyncNotice } from '@/features/conversations/ConversationSyncNotice';
@@ -35,6 +36,7 @@ export function AppLayout() {
   useStatusAnnouncements();
   useNoticeToasts();
   useClaudeReportToasts();
+  useDiskMoveToasts();
   useOnboardingRedirect();
   useOrphanTabs();
   useCrewAttention();

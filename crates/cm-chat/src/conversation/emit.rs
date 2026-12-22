@@ -187,6 +187,7 @@ impl Conversation {
             Some(Purpose::Handover) => self.handover_timed_out(),
             Some(Purpose::Delivery) => self.delivery_timed_out(),
             Some(Purpose::ModePress) => self.mode_press_timed_out(),
+            Some(Purpose::FirstMode) => self.first_mode_timed_out(),
             Some(Purpose::ModelAnswer) => self.model_switch_timed_out(),
             Some(Purpose::EffortAnswer) => self.effort_switch_timed_out(),
             Some(Purpose::PlanDeadline) => self.plan_deadline_passed(),

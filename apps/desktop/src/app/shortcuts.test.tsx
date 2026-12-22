@@ -137,6 +137,41 @@ describe('the window’s keys', () => {
     return event.defaultPrevented;
   };
 
+  it('open and close one conversation however long they are held, and step on through tabs', () => {
+    pretendPlatform('mac');
+    const close = vi.fn();
+    const open = vi.fn();
+    const next = vi.fn();
+    function Tabs() {
+      useShortcuts([
+        { shortcut: SHORTCUTS.closeTab, run: close },
+        { shortcut: SHORTCUTS.claudeTab, run: open },
+        { shortcut: SHORTCUTS.nextTab, run: next },
+      ]);
+      return null;
+    }
+    const view = render(<Tabs />);
+    const hold = (chord: string) => {
+      for (const repeat of [false, true, true]) {
+        const event = new KeyboardEvent('keydown', {
+          cancelable: true,
+          ...pressChord(chord),
+          repeat,
+        });
+        window.dispatchEvent(event);
+        // The key stays the app's: the system does nothing with it either.
+        expect(event.defaultPrevented).toBe(true);
+      }
+    };
+    hold('⌘W');
+    hold('⌘T');
+    hold('⇧⌘]');
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(3);
+    view.unmount();
+  });
+
   it('run a shortcut once, and never let the Windows webview reload the app', () => {
     pretendPlatform('windows');
     const start = vi.fn();

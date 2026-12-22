@@ -29,7 +29,11 @@ advice?: CrewAdvice, } | { "kind": "plan", text: string, isCut?: boolean,
 /**
  * The mode 批准 goes on in: of those the plan offers, the one that asks the most.
  */
-then: PermissionModeId, } | { "kind": "subSession", title: string, text: string, isCut?: boolean, } | { "kind": "terminal", 
+then: PermissionModeId, } | { "kind": "subSession", title: string, text: string, isCut?: boolean, 
+/**
+ * It starts in a new git worktree.
+ */
+isWorktree?: boolean, } | { "kind": "terminal", 
 /**
  * The first line of its menu, once read off the screen.
  */

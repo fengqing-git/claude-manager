@@ -4,7 +4,7 @@
 // takes a while, as on a slow shared folder, the question comes at once and can be answered while
 // git still counts.
 import { create } from 'zustand';
-import { closeTab } from '@/features/terminal/tabActions';
+import { closeTabs } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { ask, detach } from '../chatRoute';
 import { useChatStore } from '../chatStore';
@@ -64,6 +64,11 @@ export function onCloseOutcome(listener: (outcome: CloseOutcome) => void): () =>
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** Closes the tab. The screen does not go to one whose own close is under way. */
+function closeTab(tabId: string): void {
+  closeTabs([tabId], [...closing.keys()]);
 }
 
 /** Closes the tab, then removes the worktree through the tab's bridge, which outlives it for that. */
@@ -207,10 +212,15 @@ export function requestCloseTab(id: string): void {
   void closeWithCare(id);
 }
 
-/** Closes every other tab of the account; the ones that must ask queue up in the tabs' order. */
-export function requestCloseOtherTabs(slot: number, keep: string): void {
-  const ids = (useTerminalStore.getState().order[slot] ?? []).filter((id) => id !== keep);
-  for (const id of ids) void closeWithCare(id);
+/**
+ * Closes several tabs, each the way `requestCloseTab` closes one: those with nothing to ask
+ * together, so the screen moves once, to a tab that stays; the ones that must ask queue up in
+ * this order.
+ */
+export function requestCloseTabs(ids: readonly string[]): void {
+  const atOnce = new Set(ids.filter((id) => !closing.has(id) && needsNoQuestion(id)));
+  closeTabs([...atOnce], [...ids, ...closing.keys()]);
+  for (const id of ids) if (!atOnce.has(id)) void closeWithCare(id);
 }
 
 /** The question this account's window should be asking now; null when there is none. */

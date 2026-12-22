@@ -140,16 +140,17 @@
         "wider_folder": "專案在更大的共用資料夾裡面，要你同意才給。",
         "not_the_projects": "這個資料夾已經不是專案的，所以沒有給駕駛員。把它加回專案，或共用給{name}。",
         "not_shared": "這個資料夾已經不在共用資料夾裡。",
-        "records_not_mounted": "{name}的對話資料夾還沒連上，連上就自動接著做。",
-        "record_not_found": "Claude Code 找不到這段對話的紀錄。可以再試一次，或開新對話接手。"
+        "records_not_mounted": "{name}的對話資料夾還沒接上，接上就自動接著做。",
+        "record_not_found": "Claude Code 找不到這段對話的紀錄。可以再試一次，或開新對話接手。",
+        "records_account_stopped": "{name}沒有在執行，要它的沙箱開著，這段對話才接得完整。按「再試一次」會重新開啟它，準備好就自動接著做。"
       },
       "paused": "全部暫停中",
       "pausedByPlugin": "插件「{name}」暫停了全部工作",
       "plain": "等駕駛員",
       "lineup": "看陣容",
       "folders": "專案資料夾",
-      "anew": "開新對話接手會帶上目標、未辦事項、手冊和之前最後一次整理的摘要，舊對話的紀錄會保留。",
-      "anewLarge": "對話紀錄已有 {size}，Claude Code 要整份讀完才準備得好，多半就卡在這裡。開新對話接手會帶上目標、未辦事項、手冊和之前最後一次整理的摘要，舊紀錄會保留。",
+      "anew": "開新對話接手會帶上目標、未辦事項和手冊；之前最後一次整理的摘要讀得到才會帶上。舊對話的紀錄會保留，但之後不會再換回去。",
+      "anewLarge": "對話紀錄已有 {size}，Claude Code 要整份讀完才準備得好，多半就卡在這裡。開新對話接手會帶上目標、未辦事項和手冊；之前最後一次整理的摘要讀得到才會帶上。舊對話的紀錄會保留，但之後不會再換回去。",
       "again": "再試一次"
     },
     "old": {
@@ -386,6 +387,7 @@
       "show": "任務",
       "showList": "顯示任務列表",
       "showListWithCount": "{count, plural, other {顯示任務列表，# 個等你}}",
+      "news": "有還沒看的",
       "hideList": "隱藏任務列表",
       "showWithCount": "{count, plural, other {任務，# 個等你}}",
       "count": "{count, plural, other {# 個任務}}",

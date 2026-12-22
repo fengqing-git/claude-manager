@@ -36,7 +36,9 @@ import {
   addDraftFiles,
   addDraftImages,
   asDraft,
+  type ComposerDraft,
   forgetDraft,
+  isSameDraft,
   readDraft,
   removeDraftFile,
   removeDraftImage,
@@ -49,8 +51,10 @@ import { isComposing } from './kit/isComposing';
 import { registerMessageBox } from './kit/messageBox';
 import { cycleMode } from './ModePicker';
 import { addInTurn, arrivingIn, readHandedOver } from './mention/arrivals';
+import { withHalfWidthStart } from './mention/halfWidth';
 import { MentionMenu } from './mention/MentionMenu';
 import { insertAtCaret } from './mention/mentions';
+import { pastesWords } from './mention/pastedWords';
 import { useFileDrop } from './mention/useFileDrop';
 import { type TextAt, useMentionMenu, withMentionStart } from './mention/useMentionMenu';
 import { PlusMenu } from './PlusMenu';
@@ -61,7 +65,8 @@ import { trackTakeBack, WaitingList } from './queue/WaitingList';
 import { discard, MAX_WAITING, sendNow, takeBack, takeBackAll } from './queue/waitingQueue';
 import { SendControls } from './SendControls';
 import { SlashMenu, useSlashMenu } from './SlashMenu';
-import { slashRoute } from './slashRoutes';
+import { withCommandStart } from './slash/commandWord';
+import { panelFor } from './slashRoutes';
 import { isCut, SuggestionGhost } from './suggestion/SuggestionGhost';
 import { useSuggestion } from './suggestion/useSuggestion';
 import { useFieldLayout } from './useFieldLayout';
@@ -110,6 +115,11 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting.length ?? 0);
   const [isSending, setIsSending] = useState(false);
   const sendHold = useSendHold();
+  // A message has left the box and is still on its way, its files going up.
+  const isLeaving = useRef(false);
+  // Enter pressed meanwhile on what was typed next: that goes once the message has gone, unless
+  // the person went on with it since.
+  const followUp = useRef<{ isNow: boolean; draft: ComposerDraft } | null>(null);
   // A draft sent from another tab waits here, shown but not to be changed, for its prompt.
   const [isHeld, setIsHeld] = useState(false);
   const [panel, setPanel] = useState<FooterPanel>(null);
@@ -120,9 +130,9 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const caret = useRef<number | null>(null);
   // What the box held when entries were taken back: their text comes once the daemon lets them go.
   const backOver = useRef<string | null>(null);
+  // An input method holds the field's text until it is done with it.
+  const isInComposition = useRef(false);
   const history = usePromptHistory(tabId, field, text);
-  // A prompt ↑ brought back is not being typed: no command menu opens over it.
-  const slash = useSlashMenu(tabId, isHeld || history.isRecalled ? '' : text);
   const isFlashing = useUltracodeFlash(tabId);
   // A conversation a plugin opened keeps its mode: Shift+Tab says so rather than trying.
   const isPluginChat = useTabPlugin(tabId) !== null;
@@ -132,6 +142,11 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const setText = (next: string) => setDraftText(tabId, next);
   const focusField = () => field.current?.focus({ preventScroll: true });
   const insertText = (next: TextAt) => {
+    // The same words, so no render is to come: the caret moves now.
+    if (next.text === readDraft(tabId).text) {
+      field.current?.setSelectionRange(next.caret, next.caret);
+      return;
+    }
     caret.current = next.caret;
     setText(next.text);
   };
@@ -139,6 +154,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     isEnabled: isActive && !isHeld,
     onInsert: insertText,
   });
+  // A prompt ↑ brought back is not being typed: no command menu opens over it.
+  const slash = useSlashMenu(tabId, isHeld || history.isRecalled ? '' : text, mention.caret);
   /** Puts `next` in the box, the caret where it says. */
   const typeAtCaret = (next: TextAt) => {
     mention.note(next);
@@ -266,7 +283,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = named(event.clipboardData.files);
-    if (pasted.length === 0) return;
+    if (pasted.length === 0 || pastesWords(event.clipboardData)) return;
     // Else the textarea would take the file's name or path as text.
     event.preventDefault();
     if (!isHeld) attachHandedOver(pasted);
@@ -295,8 +312,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const trimmed = text.trim();
   const hasAttachments = images.length > 0 || files.length > 0;
   const hasContent = trimmed.length > 0 || hasAttachments;
-  // Commands are never held, so a full list stops only messages.
-  const isFull = waiting >= MAX_WAITING && !trimmed.startsWith('/');
+  // A command waits with the messages; only one the view answers itself goes past a full list.
+  const isFull = waiting >= MAX_WAITING && panelFor(trimmed, hasAttachments) === null;
   const canSend = !isSending && !isHeld && hasContent && !isFull;
   const hasDraft = text.length > 0 || hasAttachments;
   useEffect(() => {
@@ -324,11 +341,9 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   /** Commands the view can answer itself never make the person leave it. */
   const answerInView = (typed: string, isWithAttachments: boolean): boolean => {
-    if (isWithAttachments) return false;
-    const route = slashRoute(typed);
-    if (route === 'model') setPanel('model');
-    else if (route === 'usage' || route === 'context') setPanel('usage');
-    else return false;
+    const answer = panelFor(typed, isWithAttachments);
+    if (answer === null) return false;
+    setPanel(answer);
     setText('');
     return true;
   };
@@ -343,7 +358,11 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   };
 
   const send = async (now = false) => {
-    if (isSending || isHeld) return;
+    if (isSending || isHeld) {
+      if (isLeaving.current && hasContent)
+        followUp.current = { isNow: now, draft: readDraft(tabId) };
+      return;
+    }
     // What was dropped or pasted just before may still be being read: it goes with this message.
     const arriving = arrivingIn(tabId);
     if (arriving) {
@@ -389,11 +408,18 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       return;
     }
     // Stop stays away a moment after the box empties, out of reach of a second click.
+    isLeaving.current = true;
     const outcome = await sendHold.hold(deliver(now));
+    isLeaving.current = false;
+    const next = followUp.current;
+    followUp.current = null;
     history.settle(outcome);
     setIsSending(false);
     if (outcome === 'sent') dismissLaunchError(tabId);
     focusField();
+    // One that could not go is back in the box, ahead of what was typed next: neither goes unseen.
+    const isGone = outcome === 'sent' || outcome === 'queued';
+    if (next && isGone && isSameDraft(next.draft, readDraft(tabId))) await send(next.isNow);
   };
 
   /** The waiting list's own button: what is typed goes along when there is room for it. */
@@ -414,12 +440,26 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     focusField();
   };
 
+  /** Takes up what the field holds, an input method's `／` or `＠` as the `/` or `@` it stands for. */
+  const takeTyped = (element: HTMLTextAreaElement) => {
+    const { value, selectionStart, selectionEnd } = element;
+    const typed = isInComposition.current ? value : withHalfWidthStart(value, selectionEnd);
+    if (typed !== value) {
+      // Changed in the field itself, so the caret stays where it is.
+      element.value = typed;
+      element.setSelectionRange(selectionStart, selectionEnd);
+    }
+    setText(typed);
+    suggestion.onTyped(typed);
+    mention.track();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter while composing Chinese confirms the candidate; it doesn't send.
     if (isComposing(event)) return;
     if (suggestion.onKeyDown(event)) return;
     if (mention.onKeyDown(event)) return;
-    if (slash.onKeyDown(event, setText)) return;
+    if (slash.onKeyDown(event, typeAtCaret)) return;
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -438,8 +478,10 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       restore(() => takeBackAll(tabId) === waiting);
     } else if (event.key === 'Tab' && event.shiftKey) {
       event.preventDefault();
+      // There is no mode to step on from until the CLI's own is known.
+      const isModeKnown = useChatStore.getState().chats[tabId]?.isModeKnown !== false;
       if (isPluginChat) showToast({ title: t('chat.plugin.fixed'), tone: 'warn' });
-      else {
+      else if (isModeKnown) {
         void cycleMode(tabId).then((problem) => {
           if (problem) showToast({ title: t(problem), tone: 'warn' });
         });
@@ -477,7 +519,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
           onEmptied={focusField}
         />
         <div className={styles.anchor}>
-          <SlashMenu slash={slash} onPick={setText} />
+          <SlashMenu slash={slash} onPick={typeAtCaret} />
           <MentionMenu mention={mention} />
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a larger target for the field inside. */}
           <div
@@ -540,7 +582,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
               onImages={() => picker.current?.click()}
               imagesLabel={t('chat.file.add')}
               onMention={() => typeAtCaret(withMentionStart(text, caretIn(text)))}
-              onSlash={() => setText('/')}
+              onSlash={() => typeAtCaret(withCommandStart(text))}
               onDone={focusField}
             />
             <div className={styles.slot}>
@@ -565,14 +607,16 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
                 aria-describedby={suggestion.text === null ? undefined : suggestionHint}
                 {...mention.fieldProps}
                 onCompositionStart={() => {
+                  isInComposition.current = true;
                   mention.fieldProps.onCompositionStart();
                   suggestion.dismiss();
                 }}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  suggestion.onTyped(event.target.value);
-                  mention.track();
+                onCompositionEnd={(event) => {
+                  isInComposition.current = false;
+                  mention.fieldProps.onCompositionEnd();
+                  takeTyped(event.currentTarget);
                 }}
+                onChange={(event) => takeTyped(event.target)}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
               />

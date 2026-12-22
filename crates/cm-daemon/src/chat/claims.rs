@@ -4,9 +4,12 @@
 //! table, so two starts at once cannot both pass; a tab that wants such a conversation watches
 //! the runner's instead. While a conversation goes over to the account's Claude Desktop, neither
 //! takes it up; one that a Claude Desktop has open, `chat.start` takes up only when it says that
-//! the person chose to (`takeOver`).
+//! the person chose to (`takeOver`). An account's Linux may take seconds to say what is open
+//! there, so it is asked before the lock, and under it only when that may have changed
+//! (`ahead` and `still` in `owners.rs`).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_model::InstanceId;
@@ -69,15 +72,25 @@ pub(super) fn open_in_desktop(found: InDesktop) -> ApiError {
 /// The sessions on their way to Claude Desktop, with the accounts whose Claude Desktop takes
 /// each up, one for every time it is handed over.
 #[derive(Default)]
-pub(crate) struct ToDesktop(Mutex<HashMap<String, Vec<InstanceId>>>);
+pub(crate) struct ToDesktop {
+    sessions: Mutex<HashMap<String, Vec<InstanceId>>>,
+    /// Counts every hand-over as it begins and as it is over.
+    handovers: AtomicU64,
+}
 
 impl ToDesktop {
+    /// Goes up as a conversation is handed over, under the lock of `starts`, and again as that is
+    /// over: from then on Claude Desktop may have it open.
+    pub(super) fn handovers(&self) -> u64 {
+        self.handovers.load(Ordering::Relaxed)
+    }
+
     fn takers(&self, session: &str) -> Vec<InstanceId> {
         self.lock().get(session).cloned().unwrap_or_default()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<InstanceId>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -92,6 +105,8 @@ pub(crate) struct DesktopClaim {
 impl Drop for DesktopClaim {
     fn drop(&mut self) {
         let mut sessions = self.sessions.lock();
+        // Under this lock, so that whoever finds the taker gone sees it too.
+        self.sessions.handovers.fetch_add(1, Ordering::Relaxed);
         if let Some(takers) = sessions.get_mut(&self.session) {
             if let Some(this) = takers.iter().position(|taker| *taker == self.instance) {
                 takers.swap_remove(this);
@@ -103,15 +118,19 @@ impl Drop for DesktopClaim {
     }
 }
 
-/// The session a `claude` command line writes on in: `--resume <id>` unless it forks, and
-/// `--session-id <id>`. Anything else (a fork, `--continue`, no id) takes none up by name.
-pub(crate) fn taken_up(program: &Program) -> Option<String> {
+/// The sessions a `claude` command line names, as written there.
+#[derive(Default)]
+struct Named {
+    resumed: Option<String>,
+    own: Option<String>,
+    is_fork: bool,
+}
+
+fn named(program: &Program) -> Named {
+    let mut named = Named::default();
     let Program::Claude { args } = program else {
-        return None;
+        return named;
     };
-    let mut resumed = None;
-    let mut named = None;
-    let mut is_fork = false;
     let mut words = args.iter();
     while let Some(word) = words.next() {
         let (flag, inline) = match word.split_once('=') {
@@ -120,15 +139,36 @@ pub(crate) fn taken_up(program: &Program) -> Option<String> {
         };
         let mut value = || inline.map(str::to_owned).or_else(|| words.next().cloned());
         match flag {
-            "--resume" | "-r" => resumed = value(),
-            "--session-id" => named = value(),
-            "--fork-session" => is_fork = true,
+            "--resume" | "-r" => named.resumed = value(),
+            "--session-id" => named.own = value(),
+            "--fork-session" => named.is_fork = true,
             _ => {}
         }
     }
-    let session = if is_fork { named } else { named.or(resumed) }?;
-    let session = session.to_ascii_lowercase();
+    named
+}
+
+fn session_id(word: &str) -> Option<String> {
+    let session = word.to_ascii_lowercase();
     cm_proto::chat::is_session_id(&session).then_some(session)
+}
+
+/// The session a `claude` command line writes on in: `--resume <id>` unless it forks, and
+/// `--session-id <id>`. Anything else (a fork, `--continue`, no id) takes none up by name.
+pub(crate) fn taken_up(program: &Program) -> Option<String> {
+    let Named {
+        resumed,
+        own,
+        is_fork,
+    } = named(program);
+    let session = if is_fork { own } else { own.or(resumed) }?;
+    session_id(&session)
+}
+
+/// The conversation whose record a `claude` command line goes on from, forked or not, when it
+/// names one.
+pub(crate) fn gone_on_from(program: &Program) -> Option<String> {
+    session_id(&named(program).resumed?)
 }
 
 /// Whether a `claude` command line goes on from the record of an earlier conversation: the one it
@@ -173,6 +213,7 @@ impl ChatService {
         session: &str,
     ) -> DesktopClaim {
         let _starts = self.starts.lock().await;
+        self.to_desktop.handovers.fetch_add(1, Ordering::Relaxed);
         self.to_desktop
             .lock()
             .entry(session.to_owned())
@@ -277,5 +318,30 @@ mod tests {
             None,
             "what a shell runs is the person's own"
         );
+    }
+
+    #[test]
+    fn a_fork_goes_on_from_the_record_it_names_too() {
+        let inline = format!("--resume={SESSION}");
+        for args in [
+            vec!["--resume", SESSION],
+            vec!["-r", SESSION, "--fork-session"],
+            vec!["--resume", SESSION, "--fork-session", "--session-id", OWN],
+            vec![inline.as_str()],
+        ] {
+            assert_eq!(
+                gone_on_from(&claude(&args)).as_deref(),
+                Some(SESSION),
+                "{args:?}"
+            );
+        }
+        for args in [
+            vec!["--continue"],
+            vec!["--resume"],
+            vec!["--resume", "not-a-session"],
+            vec!["--session-id", OWN],
+        ] {
+            assert_eq!(gone_on_from(&claude(&args)), None, "{args:?}");
+        }
     }
 }

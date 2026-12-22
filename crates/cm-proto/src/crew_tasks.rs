@@ -561,6 +561,8 @@ pub enum CrewStopCause {
     SignedOut,
     /// Its account's Linux has as many files open in shared folders at once as it may.
     OpenFiles,
+    /// This computer's folder of conversations is not mounted in its account's Linux.
+    RecordsNotMounted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

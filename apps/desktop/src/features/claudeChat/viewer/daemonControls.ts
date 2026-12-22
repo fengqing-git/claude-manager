@@ -22,6 +22,10 @@ const CONFIRM_MS = 28_000;
 const STOP_MS = 10_000;
 /** A relaunch and the one back to the mode before, which the daemon gives a minute each. */
 const RELAUNCH_MS = 150_000;
+/** Past the 60 s the daemon gives the CLI's answer (`ANSWER_WAIT_MS` of `mcp_reconnect.rs`). */
+const RECONNECT_MS = 75_000;
+/** A turn that holds a reconnect back is waited for this long at most. */
+const TURN_MS = 6 * 60 * 60_000;
 
 type Settled =
   | { status: 'done' }
@@ -211,23 +215,35 @@ export async function switchOutputStyle(tabId: string, name: string): Promise<Mo
   );
 }
 
-export async function stopTask(tabId: string, cliId: string): Promise<StopResult> {
-  const key = await sendDesktop(tabId, 'task', { kind: 'stopTask', task: cliId });
+/** `id`: the task's in the panel, by which the daemon finds it too; never the CLI's own. */
+export async function stopTask(tabId: string, id: string): Promise<StopResult> {
+  const key = await sendDesktop(tabId, 'task', { kind: 'stopTask', task: id });
   if (key === null) return { status: 'failed', reason: '' };
   const settled = await settledBy(
     tabId,
     key,
-    (chat) => !chat.tasks.some((task) => task.cliId === cliId && task.state === 'running'),
+    (chat) => !chat.tasks.some((task) => task.id === id && task.state === 'running'),
     STOP_MS,
   );
   if (settled.status === 'failed') return { status: 'failed', reason: settled.reason ?? '' };
   return settled.status === 'done' ? settled : { status: 'unanswered' };
 }
 
-/** Sends the reconnect; how the server then stands comes with the desktop's next frame. */
+/**
+ * Has the CLI reconnect `server` once the session is idle; rejects when it did not. How the
+ * server then stands comes with the desktop's next frame.
+ */
 export async function reconnectMcp(tabId: string, server: string): Promise<null> {
-  await desktopCommand(tabId, 'mcp', { kind: 'reconnectMcp', server });
-  return null;
+  const key = await sendDesktop(tabId, 'mcp', { kind: 'reconnectMcp', server });
+  if (key === null) throw new Error('the reconnect did not go');
+  const { status } = await settledBy(tabId, key, () => false, RECONNECT_MS);
+  if (status === 'done') return null;
+  // A turn may outlast the daemon's wait: the CLI still reconnects once it is over.
+  if (status === 'unconfirmed' && useChatStore.getState().chats[tabId]?.isRunning) {
+    await until(tabId, (chat) => !chat.isRunning, TURN_MS);
+    return null;
+  }
+  throw new Error(`the reconnect is ${status}`);
 }
 
 export function refresh(tabId: string, what: DesktopRefresh): void {

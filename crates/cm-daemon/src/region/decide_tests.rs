@@ -7,6 +7,7 @@ use pretty_assertions::assert_eq;
 use super::super::countries::{Country, LOCALES};
 use super::super::zone_names::{LISTED_BY_OLD_NAMES, RENAMED, is_place};
 use super::{Decision, Exit, decide};
+use crate::proxy_check::Checked;
 
 const EXIT_IP: &str = "198.51.100.138";
 const APP_TABLES: &str = include_str!(concat!(
@@ -17,8 +18,10 @@ const APP_TABLES: &str = include_str!(concat!(
 fn exit(country: Option<&str>, timezone: Option<&str>) -> Exit {
     Exit {
         ip: EXIT_IP.to_owned(),
+        others_ip: None,
         country: country.map(str::to_owned),
         timezone: timezone.map(str::to_owned),
+        awaits_claude: false,
     }
 }
 
@@ -194,6 +197,15 @@ fn a_correction_counts_for_the_very_address_it_names() {
         with(&elsewhere, &chicago),
         ("America/Los_Angeles".to_owned(), us(), false)
     );
+    // Claude sees another address of the same way out than the one that was corrected.
+    let beside = Exit {
+        others_ip: Some(EXIT_IP.to_owned()),
+        ..elsewhere
+    };
+    assert_eq!(
+        with(&beside, &chicago),
+        ("America/Chicago".to_owned(), us(), false)
+    );
     // It is enough by itself, and what it leaves out comes from the exit.
     assert_eq!(
         with(&exit(None, None), &chicago),
@@ -315,12 +327,17 @@ fn the_app_has_the_same_time_zones_and_languages() {
     }
 }
 
-fn check(country: Option<&str>, location: Option<ProxyLocation>) -> ProxyCheck {
-    ProxyCheck {
-        exit_ip: EXIT_IP.to_owned(),
-        country: country.map(str::to_owned),
-        latency_ms: 1,
-        location,
+fn check(country: Option<&str>, location: Option<ProxyLocation>) -> Checked {
+    Checked {
+        check: ProxyCheck {
+            exit_ip: EXIT_IP.to_owned(),
+            country: country.map(str::to_owned),
+            latency_ms: 1,
+            location,
+            is_split: false,
+        },
+        others_ip: None,
+        awaits_claude: false,
     }
 }
 
@@ -348,6 +365,22 @@ fn a_check_says_where_the_proxy_exits() {
     }
     assert_eq!(Exit::of(&check(Some("US"), None)), exit(Some("US"), None));
     assert_eq!(Exit::of(&check(Some("XX"), None)), exit(None, None));
+}
+
+#[test]
+fn an_exit_keeps_what_is_not_known_of_claude_yet() {
+    let others_ip = || Some("203.0.113.1".to_owned());
+    let found = Checked {
+        others_ip: others_ip(),
+        awaits_claude: true,
+        ..check(Some("US"), None)
+    };
+    let expected = Exit {
+        others_ip: others_ip(),
+        awaits_claude: true,
+        ..exit(Some("US"), None)
+    };
+    assert_eq!(Exit::of(&found), expected);
 }
 
 #[test]

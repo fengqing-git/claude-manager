@@ -17,6 +17,8 @@ mod config;
 mod devices;
 #[cfg(any(windows, test))]
 mod diagnostics;
+#[cfg(any(windows, test))]
+mod disk_location;
 #[cfg(windows)]
 mod irqchip;
 #[cfg(any(windows, target_os = "macos", test))]

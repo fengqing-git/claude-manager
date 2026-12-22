@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use cm_proto::{
-    CrewMember, CrewStopReason, CrewTask, CrewTaskState, DeleteInstance, TeamMemberRef, method,
+    CrewMember, CrewStopReason, CrewTask, CrewTaskState, DeleteInstance, InstancePatch,
+    TeamMemberRef, UpdateInstance, method,
 };
 use cm_store::{
     Store, TeamDispatchRecord, TeamGoalRecord, TeamIntegrationRecord, TeamJobRecord,
@@ -21,7 +22,8 @@ const SESSION: &str = "0f3a52c4-6a0e-4f0e-9c39-1b7a3de1a001";
 const THREAD: &str = "01a1d6aa-a4c0-72a2-b06f-ce07465de3e5";
 
 /// What is in `state.db` as 0.1.5x left it: nothing of the crew's, the engines' or granted
-/// sessions', nor what a phone's terminal added to its row and to the activity, at migration 63.
+/// sessions', nor what a phone's terminal added to its row and to the activity, nor proxies that
+/// go through another or time zones that follow one, nor places for Linux disks, at migration 63.
 fn take_back(state: &Path) {
     let conn = rusqlite::Connection::open(state).unwrap();
     let tables: Vec<String> = conn
@@ -47,6 +49,17 @@ fn take_back(state: &Path) {
          ALTER TABLE remote_audit DROP COLUMN amount; \
          DROP TABLE plugin_grant_refusals; DROP TABLE plugin_grants; \
          DROP TABLE claude_models; \
+         DROP TRIGGER hidden_proxy_not_a_front; \
+         DROP TRIGGER hidden_proxy_not_a_front_change; \
+         DROP TRIGGER front_proxy_not_hidden; \
+         DROP INDEX proxies_front; \
+         ALTER TABLE proxies DROP COLUMN front_id; \
+         ALTER TABLE instances DROP COLUMN region_follow; \
+         ALTER TABLE instances DROP COLUMN region_proxy_id; \
+         ALTER TABLE instances DROP COLUMN region_before; \
+         DROP TABLE disk_leftovers; DROP TABLE disk_moves; \
+         ALTER TABLE instances DROP COLUMN disk_location_id; \
+         DROP TABLE disk_locations; \
          PRAGMA user_version = 63",
     )
     .unwrap();
@@ -265,6 +278,19 @@ async fn a_team_of_the_version_before_goes_on_as_a_project() {
             old.write(state);
         })
         .await;
+    // Git runs in an account's Linux. One of the version before starts once its proxy told its
+    // time zone, and no proxy answers here.
+    for id in [whole.boss, whole.lucky] {
+        let patch = InstancePatch {
+            follow_proxy_region: Some(false),
+            ..InstancePatch::default()
+        };
+        whole
+            .cli
+            .call::<method::InstanceUpdate>(UpdateInstance { id, patch })
+            .await
+            .unwrap();
+    }
 
     let project = whole.project_now(TEAM).await;
     let names: Vec<&str> = project

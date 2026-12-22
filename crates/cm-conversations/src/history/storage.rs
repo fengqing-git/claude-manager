@@ -7,6 +7,7 @@
 use std::fs::{File, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use cm_chat_proto::is_session_id;
 
@@ -23,6 +24,11 @@ pub(crate) struct Identity {
 }
 
 impl Identity {
+    /// As the Linux that holds the file numbers it.
+    pub(crate) fn in_linux(device: u64, inode: u64) -> Self {
+        Self { device, inode }
+    }
+
     pub(crate) fn of(metadata: &Metadata) -> Self {
         #[cfg(unix)]
         {
@@ -66,6 +72,29 @@ impl Identity {
     /// A number for cursors: the same while the file is the same.
     pub(crate) fn mark(&self) -> u64 {
         self.device.rotate_left(32) ^ self.inode
+    }
+}
+
+/// What is known of a transcript besides its bytes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stat {
+    pub(crate) identity: Identity,
+    pub(crate) len: u64,
+    pub(crate) modified: Option<SystemTime>,
+    /// When the file was made: the time of records before any that says, the same however
+    /// the file grows.
+    pub(crate) created: Option<SystemTime>,
+}
+
+impl Stat {
+    pub(crate) fn of(file: &File) -> io::Result<Self> {
+        let metadata = file.metadata()?;
+        Ok(Self {
+            identity: Identity::of_file(file, &metadata),
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+            created: metadata.created().ok(),
+        })
     }
 }
 

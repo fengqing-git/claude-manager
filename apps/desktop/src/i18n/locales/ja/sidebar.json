@@ -38,6 +38,8 @@
     },
     "project": {
       "count": "{count, plural, other {# 件の会話}}",
+      "current": "現在のフォルダ",
+      "currentHint": "新しい会話はここで始まります",
       "linuxOnly": "サンドボックス内のみ：{path}",
       "linuxOnlyShort": "サンドボックス内のみ",
       "new": "ここで新しい会話を始める",
@@ -104,6 +106,84 @@
         "body": "「{title}」はプラグインが開いた会話なので、タブを閉じても終わりません。会話リストからもう一度開けます。",
         "bodyUntitled": "プラグインが開いた会話なので、タブを閉じても終わりません。会話リストからもう一度開けます。",
         "end": "会話を終了"
+      }
+    },
+    "bulk": {
+      "open": "すべての会話を開く",
+      "openCount": "すべての会話を開く、全 {count} 件",
+      "close": "すべての会話を閉じる",
+      "closeCount": "すべての会話を閉じる、全 {count} 件",
+      "stop": "会話を開くのをやめる",
+      "stopCount": "会話を開くのをやめる、{total} 件中 {done} 件を開きました",
+      "why": {
+        "allOpen": "すべて開いています",
+        "cannotOpen": "開ける会話がありません",
+        "noneOpen": "開いている会話がありません",
+        "opening": "「{name}」の会話を開き終わるまでお待ちください"
+      },
+      "progress": {
+        "checking": "「{name}」の会話がほかで開いていないか確認中…",
+        "opening": "「{name}」の会話を開いています",
+        "stop": "停止"
+      },
+      "ask": {
+        "title": "{count, plural, other {# 件の会話}}を開きますか？",
+        "titleElsewhere": "{count, plural, other {# 件の会話}}がほかで開いています",
+        "each": "会話ごとに Claude Code が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
+        "start": "「{name}」のサンドボックスは実行されていません。先に起動するため、少し時間がかかることがあります。",
+        "takeOver": "ほかで開いている {count, plural, other {# 件}}もここで引き継ぐ",
+        "interleaved": "2 か所から同時に書き込むと、内容が入り混じります。",
+        "confirm": "{count, plural, other {# 件}}を開く",
+        "confirmStart": "起動して {count, plural, other {# 件}}を開く"
+      },
+      "more": "ほか {count, plural, other {# 件}}",
+      "quoted": "「{title}」",
+      "end": {
+        "opened": "{count, plural, other {# 件の会話}}を開きました",
+        "allOpen": "「{name}」の会話はすべて開いています",
+        "failed": "{count, plural, other {# 件の会話}}を開けませんでした",
+        "names": "開けなかった会話：{names}。",
+        "show": "表示",
+        "stopped": "停止しました",
+        "memory": {
+          "computer": "このコンピュータのメモリ不足のため、ここまでにしました",
+          "account": "「{name}」のメモリ不足のため、ここまでにしました"
+        },
+        "raise": "アカウント設定でメモリを増やせます。",
+        "accountDown": "「{name}」のサンドボックスが停止しました",
+        "tally": "{opened, plural, =0 {{left} 件とも開いていません。} other {# 件を開き、{left} 件は開いていません。}}",
+        "rest": "残りの {count, plural, other {# 件}}は開いています。"
+      },
+      "closing": {
+        "title": "{count, plural, other {# 件の会話}}を閉じますか？",
+        "titleOthers": "ほかの {count, plural, other {# 個のタブ}}を閉じますか？",
+        "busy": "そのうち {count, plural, other {# 件}}はまだ終わっていません：",
+        "busyOthers": "そのうち {count, plural, other {# 個}}はまだ終わっていません：",
+        "kind": {
+          "working": "返信中",
+          "waiting": "回答待ち",
+          "tasks": "バックグラウンドタスク {count, plural, other {# 件}}が実行中",
+          "queued": "送信待ちのメッセージ {count, plural, other {# 件}}",
+          "draft": "未送信の下書き",
+          "shell": "プログラムが実行中の可能性"
+        },
+        "cutOff": "閉じると、書きかけの返信はそこで途切れ、バックグラウンドタスクは停止します。",
+        "shellCut": "シェルで実行中のプログラムは停止します。",
+        "lost": {
+          "draft": "まだ何も送っていない新しい会話は、閉じると一覧に残らず、下書きも残りません。",
+          "queued": "送信待ちのメッセージは送信されず、残りません。"
+        },
+        "stays": {
+          "all": "閉じた会話は一覧に残り、いつでもまた開けます。",
+          "some": "やり取りのある会話は閉じても一覧に残り、いつでもまた開けます。"
+        },
+        "idleOnly": "終わっているものだけ閉じる（{count}）",
+        "all": "すべて閉じる（{count}）",
+        "closed": "{count, plural, other {# 件の会話}}を閉じました",
+        "closedStays": {
+          "all": "一覧に残っているので、いつでもまた開けます。",
+          "some": "やり取りのある会話は一覧に残っているので、いつでもまた開けます。"
+        }
       }
     }
   }

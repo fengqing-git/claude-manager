@@ -242,6 +242,14 @@ mod tests {
             "{toolchain}"
         );
         assert!(toolchain.contains(WASM_TARGET));
+        let readme = fs::read_to_string(sdk().join("rust/claude-manager-plugin/README.md"))
+            .expect("the Rust SDK's README");
+        for command in [
+            format!("rustup toolchain install {RUST} --target {WASM_TARGET}"),
+            format!("rustup override set {RUST}"),
+        ] {
+            assert!(readme.contains(&command), "{command}");
+        }
         for package in [
             "ts/plugin/package.json",
             "examples/account-activity/package.json",

@@ -1,6 +1,9 @@
 import type { TFunction } from 'i18next';
+import type { DiskMoveReading } from '@/ipc/diskMoves';
 import type {
   ApiError,
+  DiskMissing,
+  DiskMoveStage,
   InstanceState,
   InstanceStatus,
   InstanceView,
@@ -10,6 +13,7 @@ import type {
   SetupState,
 } from '@/ipc/types';
 import type { StatusTone } from '@/ui/StatusDot';
+import { isCopyBlocked } from './copyRestriction';
 import { describeAccountError } from './hiddenProxy';
 import { awaitsTimezone } from './proxyRegion';
 
@@ -19,6 +23,7 @@ export function stateTone(state: InstanceState): StatusTone {
       return 'ok';
     case 'starting':
     case 'stopping':
+    case 'moving':
     case 'deleting':
       return 'warn';
     case 'failed':
@@ -44,6 +49,31 @@ export function networkCutBy(status: InstanceStatus): ApiError | null {
 /** Whether the account is up or on its way up, so Stop is the useful action. */
 export function isActive(state: InstanceState): boolean {
   return state.kind === 'starting' || state.kind === 'running' || state.kind === 'stopping';
+}
+
+/** Its sandbox is being deleted or moved: the account is out of the person's hands until then. */
+export function isHeld({ kind }: InstanceState): boolean {
+  return kind === 'deleting' || kind === 'moving';
+}
+
+/** Whether the account is on its way somewhere, so neither Start nor Stop means anything now. */
+export function isBusy(state: InstanceState): boolean {
+  return state.kind === 'stopping' || isHeld(state);
+}
+
+/**
+ * Why a stopped account's sandbox can't be reached, so it can't start; undefined while it can. A
+ * copy the company keeps stopped here says that instead.
+ */
+export function missingDisk(status: InstanceStatus): DiskMissing | undefined {
+  const { kind } = status.state;
+  if ((kind !== 'stopped' && kind !== 'failed') || isCopyBlocked(status)) return undefined;
+  return status.diskMissing;
+}
+
+/** Nothing in its sandbox can be opened now: it is held, or on a disk that is missing. */
+export function isOutOfReach(status: InstanceStatus): boolean {
+  return isHeld(status.state) || missingDisk(status) !== undefined;
 }
 
 /** Whether `claude` sessions still wait for Claude Code's first-time install. */
@@ -76,6 +106,8 @@ export interface StatusContext {
   language: Language;
   proxy: ProxyServer | undefined;
   progress: Progress | undefined;
+  /** How moving its sandbox goes, while it does. */
+  move?: DiskMoveReading;
   now: number;
   duration: (milliseconds: number) => string;
   relative: (timestamp: string) => string;
@@ -94,6 +126,19 @@ export function checkingProxyText(
   return proxy
     ? t('phaseDetail.checkingProxy', { proxy: proxy.name })
     : t('phaseDetail.checkingProxyUnnamed');
+}
+
+/** The step a move is at, and how far through it once its size is known. */
+function moveDetail(
+  stage: DiskMoveStage,
+  move: DiskMoveReading | undefined,
+  t: TFunction,
+): string[] {
+  if (stage === 'waiting') return [t('disks.move.waitingShort')];
+  if (stage === 'preparing') return [t('disks.move.preparing')];
+  const step = t(`disks.move.stage.${stage}`);
+  if (move?.stage !== stage || move.total <= 0) return [step];
+  return [step, `${Math.floor((Math.min(move.done, move.total) / move.total) * 100)}%`];
 }
 
 /** What the account is doing right now, after the state label: phase, sessions, uptime. */
@@ -125,6 +170,8 @@ export function statusDetail(view: InstanceView, context: StatusContext): string
       return [describeAccountError(state.error, view, context.language).title];
     case 'stopped':
       return [context.relative(since)];
+    case 'moving':
+      return moveDetail(state.stage, context.move, t);
     case 'stopping':
     case 'deleting':
       return [];
@@ -133,14 +180,20 @@ export function statusDetail(view: InstanceView, context: StatusContext): string
 
 /**
  * "Work，claude1，執行中，2 個工作階段": the name a screen reader reads for an account. An
- * account that can't start says why (`cantStart`): "Research，claude4，已停止，公司不允許在這裡使用".
+ * account that can't start says why (`cantStart`): "Research，claude4，已停止，公司不允許在這裡使用";
+ * `status` is the label shown in place of its state: "Research，claude4，磁碟未連接".
  */
-export function accessibleName(view: InstanceView, t: TFunction, cantStart?: string): string {
+export function accessibleName(
+  view: InstanceView,
+  t: TFunction,
+  cantStart?: string,
+  status = stateLabel(view.status.state, t),
+): string {
   const { state, sessions } = view.status;
   const base = t('account.accessibleName', {
     name: view.instance.name,
     command: commandOf(view),
-    status: stateLabel(state, t),
+    status,
   });
   const separator = t('common.listSeparator');
   if (cantStart) return `${base}${separator}${cantStart}`;

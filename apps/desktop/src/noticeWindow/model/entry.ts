@@ -1,4 +1,4 @@
-import type { QuestionAnswer } from '@/gen/proto';
+import type { QuestionAnswer, SubSessionRefusal } from '@/gen/proto';
 import type { DeskNotice, DeskNoticeQuestion } from '@/ipc/types';
 
 // What the person does on one card: what they pick and type, and how far their answer got. It is
@@ -25,6 +25,8 @@ export type Outcome =
   | 'allowed'
   | 'denied'
   | 'started'
+  /** The yes got there; whether it starts is only told as the notice leaves the list. */
+  | 'starting'
   | 'skipped'
   | 'kept'
   | 'sent'
@@ -47,6 +49,7 @@ export type Problem =
   | 'conflict'
   | 'git'
   | 'paused'
+  | 'start'
   | 'other';
 
 /**
@@ -54,7 +57,7 @@ export type Problem =
  * then, since doing it is what ends it, but nobody else dealt with it: the person has to hear.
  */
 export function isSetback(problem: Problem): boolean {
-  return ['handIn', 'dirty', 'branch_changed', 'conflict', 'git'].includes(problem);
+  return ['handIn', 'dirty', 'branch_changed', 'conflict', 'git', 'start'].includes(problem);
 }
 
 export type Phase =
@@ -62,15 +65,26 @@ export type Phase =
   /** An answer goes out in a moment, unless it is taken back. */
   | { kind: 'counting'; reply: Reply; round: number }
   | { kind: 'sending'; reply: Reply }
+  /** Agreed to, and on its way there: nothing is left to do on the card but to wait. */
+  | { kind: 'starting' }
   | { kind: 'sent'; outcome: Outcome }
-  /** `key` stands while the reply may have arrived after all: the same one again does nothing. */
-  | { kind: 'failed'; problem: Problem; reply: Reply; key: string | null }
+  | Failed
   /** A yes that can't carry the words typed beside it: the person decides what goes. */
   | { kind: 'wordless' }
   /** Put away with words half written in it, which would go with it. */
   | { kind: 'parting' }
   /** Put off for the first time ever: the card says where it waits now. */
   | { kind: 'told' };
+
+export interface Failed {
+  kind: 'failed';
+  problem: Problem;
+  reply: Reply;
+  /** Stands while the reply may have arrived after all: the same one again does nothing. */
+  key: string | null;
+  /** With `start`: why, when the daemon said so. */
+  refusal?: SubSessionRefusal;
+}
 
 /** What is picked and typed for one question. A card that asks none has a single page. */
 export interface Page {
@@ -94,6 +108,17 @@ export function questionsOf(notice: DeskNotice): readonly DeskNoticeQuestion[] {
 export function blankEntry(notice: DeskNotice): Entry {
   const pages = Math.max(1, questionsOf(notice).length);
   return { page: 0, pages: Array.from({ length: pages }, () => BLANK), phase: OPEN };
+}
+
+/**
+ * The entry with a page for each question there is now: a notice whose content was hidden at
+ * first tells only later how many it has.
+ */
+export function fitted(entry: Entry, notice: DeskNotice): Entry {
+  const count = questionsOf(notice).length;
+  if (count === 0 || count === entry.pages.length) return entry;
+  const pages = Array.from({ length: count }, (_, index) => entry.pages[index] ?? BLANK);
+  return { ...entry, pages, page: Math.min(entry.page, count - 1) };
 }
 
 export function pageOf(entry: Entry): Page {

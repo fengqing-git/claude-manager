@@ -38,6 +38,8 @@
     },
     "project": {
       "count": "{count, plural, other {# 个对话}}",
+      "current": "当前文件夹",
+      "currentHint": "新对话会在这里开始",
       "linuxOnly": "仅在沙箱中：{path}",
       "linuxOnlyShort": "仅在沙箱中",
       "new": "在这里开始新对话",
@@ -104,6 +106,84 @@
         "body": "“{title}”是插件开的，关掉标签页不会结束它；在对话列表点它就能再打开。",
         "bodyUntitled": "这段对话是插件开的，关掉标签页不会结束它；在对话列表点它就能再打开。",
         "end": "结束对话"
+      }
+    },
+    "bulk": {
+      "open": "开启全部对话",
+      "openCount": "开启全部对话，共 {count} 个",
+      "close": "关闭全部对话",
+      "closeCount": "关闭全部对话，共 {count} 个",
+      "stop": "停止开启对话",
+      "stopCount": "停止开启对话，已开 {done} 个，共 {total} 个",
+      "why": {
+        "allOpen": "都已经开着",
+        "cannotOpen": "没有可以开启的对话",
+        "noneOpen": "没有开着的对话",
+        "opening": "先等“{name}”的对话开完"
+      },
+      "progress": {
+        "checking": "正在看“{name}”的对话有没有在别处开着…",
+        "opening": "正在开启“{name}”的对话",
+        "stop": "停下"
+      },
+      "ask": {
+        "title": "要开启 {count, plural, other {# 个对话}}吗？",
+        "titleElsewhere": "{count, plural, other {# 个对话}}正在别处开着",
+        "each": "每个对话都会运行一个 Claude Code 程序，占用一些内存。它们会一个接一个地开启，中途可以停下。",
+        "start": "“{name}”的沙箱没有在运行，会先启动它，可能要等一会儿。",
+        "takeOver": "另外 {count, plural, other {# 个}}正在别处开着，也在这里接手",
+        "interleaved": "同时在两个地方续写，内容会交错在一起。",
+        "confirm": "开启 {count, plural, other {# 个}}",
+        "confirmStart": "启动并开启 {count, plural, other {# 个}}"
+      },
+      "more": "另外 {count, plural, other {# 个}}",
+      "quoted": "“{title}”",
+      "end": {
+        "opened": "已开启 {count, plural, other {# 个对话}}",
+        "allOpen": "“{name}”的对话都已经开着",
+        "failed": "{count, plural, other {# 个对话}}没能开启",
+        "names": "没能开启的：{names}。",
+        "show": "查看",
+        "stopped": "已停下",
+        "memory": {
+          "computer": "这台电脑内存不够，先停在这里",
+          "account": "“{name}”的内存不够，先停在这里"
+        },
+        "raise": "可在账号设置调高内存。",
+        "accountDown": "“{name}”的沙箱停了",
+        "tally": "{opened, plural, =0 {一个都没有开启，还有 {left} 个。} other {已开启 # 个，还有 {left} 个没有开启。}}",
+        "rest": "其余 {count, plural, other {# 个}}已经开启。"
+      },
+      "closing": {
+        "title": "要关闭 {count, plural, other {# 个对话}}吗？",
+        "titleOthers": "要关闭另外 {count, plural, other {# 个标签页}}吗？",
+        "busy": "其中 {count, plural, other {# 个}}还有事没做完：",
+        "busyOthers": "其中 {count, plural, other {# 个}}还有事没做完：",
+        "kind": {
+          "working": "正在回复",
+          "waiting": "在等你回答",
+          "tasks": "{count, plural, other {# 个后台任务}}在跑",
+          "queued": "{count, plural, other {# 条消息}}在排队",
+          "draft": "有没发出的草稿",
+          "shell": "可能有程序在跑"
+        },
+        "cutOff": "关掉的话，没写完的回复会断在那里，后台任务会停掉。",
+        "shellCut": "Shell 里在跑的程序会停掉。",
+        "lost": {
+          "draft": "还没说过话的新对话关掉后不会留在列表里，草稿也不会保留。",
+          "queued": "排队的消息不会发出，也不会保留。"
+        },
+        "stays": {
+          "all": "关掉的对话还在列表里，随时能再开启。",
+          "some": "说过话的对话关掉后还在列表里，随时能再开启。"
+        },
+        "idleOnly": "只关空闲的（{count}）",
+        "all": "全部关闭（{count}）",
+        "closed": "已关闭 {count, plural, other {# 个对话}}",
+        "closedStays": {
+          "all": "它们还在列表里，随时能再开启。",
+          "some": "说过话的还在列表里，随时能再开启。"
+        }
       }
     }
   }

@@ -57,6 +57,11 @@ pub struct SignIns {
     pub second: Option<PlaceSignIn>,
     /// The address Claude Desktop recorded, or left in Claude Code's own file.
     pub desktop: Option<String>,
+    /// Without an address: its Code tab last worked with an API, not with an account.
+    pub desktop_uses_api: bool,
+    /// Without an address: Claude Desktop was installed in this Linux, so somebody may be signed
+    /// in to it; it names nobody before its Code tab is used.
+    pub has_desktop: bool,
 }
 
 /// How one engine stands.
@@ -165,12 +170,17 @@ impl SignIns {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Read {
     cli: ReadPlace,
     #[serde(default)]
     second: Option<ReadPlace>,
     #[serde(default)]
     desktop: Option<String>,
+    #[serde(default)]
+    desktop_uses_api: bool,
+    #[serde(default)]
+    has_desktop: bool,
 }
 
 #[derive(Deserialize)]
@@ -236,6 +246,8 @@ pub(crate) fn parse(output: &str) -> Option<SignIns> {
         cli,
         second: read.second.map(ReadPlace::checked),
         desktop,
+        desktop_uses_api: read.desktop_uses_api,
+        has_desktop: read.has_desktop,
     })
 }
 

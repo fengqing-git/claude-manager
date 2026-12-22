@@ -400,10 +400,10 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
             "{} is not read: npm takes packages only from registry.npmjs.org.",
             a.file()
         ),
-        "rust_toolchain_ignored" => format!(
-            "{} is not read: plugins always build with Rust {}.",
+        "rust_toolchain_file" => format!(
+            "{} is not read: plugins always build with Rust {rust}, and the store refuses a plugin that has this file. Remove it. For your editor and cargo to use the same version, run this in the plugin's folder: rustup override set {rust}",
             a.file(),
-            a.get("rust")
+            rust = a.get("rust")
         ),
 
         // The SDK reached by a path.

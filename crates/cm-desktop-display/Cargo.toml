@@ -15,6 +15,11 @@ lz4_flex.workspace = true
 thiserror.workspace = true
 url.workspace = true
 
+# The sound server, whose tests also run on macOS.
+[target.'cfg(unix)'.dependencies]
+pulseaudio.workspace = true
+rustix = { workspace = true, features = ["event"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 calloop.workspace = true
 futures.workspace = true

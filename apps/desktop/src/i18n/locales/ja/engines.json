@@ -16,7 +16,7 @@
     "now": {
       "cli": "今は CLI を使用",
       "desktop": "今はデスクトップ版を使用",
-      "nobody": "まだサインインしていません"
+      "nobody": "使えるサインインがまだありません"
     },
     "inUse": "使用中",
     "state": {
@@ -25,10 +25,16 @@
       "sameAsCli": "CLI と同じアカウント",
       "needsAuthorization": "一度の承認が必要",
       "ended": "サインインの期限切れ",
-      "signedOut": "未サインイン"
+      "signedOut": "未サインイン",
+      "api": "API でサインイン",
+      "unsure": "サインイン状況は不明"
     },
     "authorizedAs": "{email} を承認済み",
     "noEmail": "サインイン中のアカウント",
+    "known": {
+      "api": "会話ではデスクトップ版の API サインインを使えません。別に Claude アカウントでサインインしてください。",
+      "unsure": "デスクトップ版の Code タブで会話を始めると、サインインしているか分かります。"
+    },
     "action": {
       "authorize": "承認",
       "authorizeNamed": "{name} のデスクトップ版を承認",
@@ -60,6 +66,8 @@
       "signInCli": "CLI にサインインしていません",
       "signInDesktop": "デスクトップ版にサインインしていません",
       "nobody": "このアカウントはまだ Claude にサインインしていません",
+      "unusable": "このアカウントには使えるサインインがまだありません",
+      "unusableDesktop": "デスクトップ版には使えるサインインがまだありません",
       "blocked": {
         "key": {
           "title": "この Linux にはキーが設定されているため、デスクトップ版エンジンは使えません",
@@ -174,9 +182,11 @@
         "changed": "デスクトップ版のアカウントが変わった",
         "cliEnded": "CLI のサインインの期限切れ",
         "cliOnly": "CLI のみ",
+        "desktopApi": "デスクトップ版のみ（API でサインイン）",
         "desktopEnded": "デスクトップ版の承認の期限切れ",
         "desktopOnly": "デスクトップ版のみ（未承認）",
         "desktopReady": "デスクトップ版のみ（承認済み）",
+        "desktopUnsure": "CLI のみサインイン、デスクトップ版は不明",
         "nobody": "どちらも未サインイン",
         "offerBoth": "デスクトップ版にサインイン直後、CLI は別のアカウント（確認あり）",
         "offerCliEnded": "デスクトップ版にサインイン直後、CLI はサインインの期限切れ（確認あり）",

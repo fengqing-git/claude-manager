@@ -208,21 +208,39 @@ fn a_plan_goes_on_in_the_mode_that_asks_the_most() {
     assert_eq!(plan(&[]).open_for, Some(DeskNoticeOpenFor::AppOnly));
 }
 
+/// Claude asks to start another conversation, with `more` over it.
+fn start(more: &serde_json::Value) -> WaitingCard {
+    let mut ask = json!({"kind": "subSession", "title": "Docs", "prompt": "Write them."});
+    ask.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    waits("c1", ask)
+}
+
+#[test]
+fn another_conversation_says_that_it_starts_in_a_worktree_when_it_does() {
+    for (more, told) in [
+        (json!({}), false),
+        (json!({"isWorktree": false}), false),
+        (json!({"isWorktree": true}), true),
+    ] {
+        let notice = shown(start(&more));
+        assert!(notice.can_allow, "{more}");
+        let DeskNoticeBody::SubSession { is_worktree, .. } = notice.body else {
+            panic!("{:?}", notice.body);
+        };
+        assert_eq!(is_worktree, told, "{more}");
+    }
+}
+
 #[test]
 fn another_conversation_is_agreed_to_unless_it_works_elsewhere() {
-    let start = |more: serde_json::Value| {
-        let mut ask = json!({"kind": "subSession", "title": "Docs", "prompt": "Write them."});
-        ask.as_object_mut()
-            .unwrap()
-            .extend(more.as_object().unwrap().clone());
-        waits("c1", ask)
-    };
-    let notice = shown(start(json!({})));
+    let notice = shown(start(&json!({})));
     assert!(notice.can_allow);
-    let elsewhere = shown(start(json!({"folder": "/work/other"})));
+    let elsewhere = shown(start(&json!({"folder": "/work/other"})));
     assert_eq!(elsewhere.open_for, Some(DeskNoticeOpenFor::AppOnly));
     let mut started = glance("s", ConversationState::Idle);
-    started.cards = vec![start(json!({"session": "t"}))];
+    started.cards = vec![start(&json!({"session": "t"}))];
     assert!(waiting(&started, &source(), None).is_empty());
 }
 

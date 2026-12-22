@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CrewInboxItem, CrewTask } from '@/ipc/types';
-import { draftKeyOf, trayOf } from './inbox';
+import { draftKeyOf, needOf, trayOf } from './inbox';
 
 const AT = (minute: number) => `2026-12-01T06:${String(minute).padStart(2, '0')}:00.000Z`;
 
@@ -34,6 +34,19 @@ describe('the tray', () => {
     expect(draftKeyOf({ key: 'question:t1', kind: 'question', id: 'q2' })).toBe('question:q2');
     expect(draftKeyOf({ key: 'ask:k1', kind: 'report', id: 'k1' })).toBe('ask:k1');
     expect(draftKeyOf({ key: 'menu:o1', kind: 'lead_menu' })).toBe('menu:o1');
+  });
+
+  it('takes what a task waits for as one thing, as its row or as a card', () => {
+    const needs = (items: CrewInboxItem[], tasks: CrewTask[]) => trayOf(items, tasks).map(needOf);
+    const asks = (id: string) => task('t', { question: question(id) });
+    const card = item({ key: 'question:t', kind: 'question', id: 'q1', task: 't' });
+    expect(needs([card], [asks('q1')])).toEqual(needs([], [asks('q1')]));
+    expect(needs([], [asks('q2')])).not.toEqual(needs([], [asks('q1')]));
+    const stopped = (minute: number) => task('t', { state: 'stopped', since: AT(minute) });
+    expect(needs([], [stopped(6)])).not.toEqual(needs([], [stopped(5)]));
+    // What 駕駛員 asks about a task is not what the task waits for.
+    const ask = item({ key: 'ask:k1', kind: 'ask', id: 'k1', task: 't' });
+    expect(needs([ask], [stopped(5)])).toEqual(['ask:k1', ...needs([], [stopped(5)])]);
   });
 
   it('puts what 駕駛員 says is urgent first and what can wait last, each the oldest first', () => {

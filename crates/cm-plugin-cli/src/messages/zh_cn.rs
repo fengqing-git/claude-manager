@@ -409,10 +409,10 @@ pub(super) fn finding(f: &Finding) -> Option<String> {
             "不会读取 {}：npm 只从 registry.npmjs.org 获取包。",
             a.file()
         ),
-        "rust_toolchain_ignored" => format!(
-            "不会读取 {}：插件一律用 Rust {} 构建。",
+        "rust_toolchain_file" => format!(
+            "不会读取 {}：插件一律用 Rust {rust} 构建，而且商店会退回带有这个文件的插件。请删除它。想让编辑器和 cargo 也用同一个版本，请在插件文件夹里运行：rustup override set {rust}",
             a.file(),
-            a.get("rust")
+            rust = a.get("rust")
         ),
 
         "sdk_folder_taken" => format!(

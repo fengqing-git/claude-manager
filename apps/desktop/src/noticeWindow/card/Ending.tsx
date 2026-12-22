@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import styles from './Ending.module.css';
+import { isShort } from './short';
 
 /**
  * The end of a reply: its last lines say how it went and what it asks. Of one that is longer than
@@ -14,7 +15,9 @@ export function Ending({ text }: { text: string }) {
   }, [text]);
   return (
     <div ref={box} className={styles.ending} data-cut={isCut || undefined}>
-      <p className={styles.text}>{text}</p>
+      <p className={styles.text} data-short={isShort(text) || undefined}>
+        {text}
+      </p>
     </div>
   );
 }

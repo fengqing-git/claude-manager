@@ -76,6 +76,11 @@ export function joinedCjk(text: string): string {
   return text.replace(CJK_SPACE_CJK, '$1');
 }
 
+/** The same words on one line, wherever the text around them wraps: 「410 GB」. */
+export function unbroken(text: string): string {
+  return text.replaceAll(' ', '\u00a0');
+}
+
 const KILO = 1000;
 
 /** Decimal units, as Finder shows them: "412 MB", "1.1 GB". */

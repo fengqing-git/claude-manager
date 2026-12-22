@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ProxyReport } from '@/ipc/proxyChecks';
 import { sampleInstance } from '@/test/fixtures';
 import {
@@ -52,6 +52,33 @@ describe('proxy region selection', () => {
       'America/Indiana/Indianapolis',
     );
     expect(timezoneForRegion(null, 'Asia/Taipei')).toBe('Asia/Taipei');
+  });
+
+  it('takes no neighbour’s time zone for the country’s own, though they share a name', () => {
+    expect(timezoneForRegion('US', 'America/Toronto')).toBe('America/New_York');
+    expect(timezoneForRegion('CA', 'America/New_York')).toBe('America/Toronto');
+    expect(timezoneForRegion('FR', 'Europe/Berlin')).toBe('Europe/Paris');
+  });
+
+  it('knows a country’s own by both names, without asking the engine for the other one', () => {
+    // The web view on a Mac gives back whichever name it was given.
+    const asked = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+    for (const [region, today, old] of [
+      ['US', 'America/Indiana/Indianapolis', 'America/Indianapolis'],
+      ['US', 'America/Kentucky/Louisville', 'America/Louisville'],
+      ['CA', 'America/Atikokan', 'America/Coral_Harbour'],
+    ] as const) {
+      expect(timezoneForRegion(region, today)).toBe(today);
+      expect(timezoneForRegion(region, old)).toBe(old);
+    }
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
+  it('does without a time zone the web view does not know', () => {
+    expect(timezoneForRegion('US', 'Nowhere/Land')).toBe('America/New_York');
+    expect(timezoneForRegion('US', 'America/Chicago', 'Nowhere/Land')).toBe('America/Chicago');
+    expect(timezoneForRegion(null, 'Nowhere/Land')).toBe('Nowhere/Land');
   });
 
   it('starts a new account where its proxy comes out, never on this computer’s time zone', () => {

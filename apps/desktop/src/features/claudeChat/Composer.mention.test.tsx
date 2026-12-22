@@ -128,6 +128,18 @@ describe('Composer, mentioning files with @', () => {
     expect(await screen.findByRole('listbox')).toBeInTheDocument();
   });
 
+  it('opens on the full-width ＠ of a Chinese input method, the caret left in place', async () => {
+    await mount();
+    await typed('看 ＠src');
+    expect(field()).toHaveValue('看 @src');
+    expect(field().selectionStart).toBe('看 @src'.length);
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    expect(mocks.listFiles).toHaveBeenLastCalledWith(TAB, 'src');
+    // Inside a word it is a character like any other.
+    await typed('看＠src');
+    expect(field()).toHaveValue('看＠src');
+  });
+
   it('says it is still listing when the answer is slow', async () => {
     mocks.listFiles.mockImplementation(() => new Promise(() => {}));
     await mount();

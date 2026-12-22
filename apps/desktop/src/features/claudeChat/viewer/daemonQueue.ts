@@ -3,8 +3,12 @@
 // daemon's queue, which an entry leaves by `unqueue`, back to the box or not. An entry taken back
 // leaves the list at once and comes back if the daemon would not let it go.
 import { pluginWords } from '@/features/plugins/pluginWords';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ApiError, ChatImage } from '@/gen/proto';
+import { i18n } from '@/i18n';
+import { showToast } from '@/ui/Toast';
 import { withAttachments, withoutAttachmentNote } from '../attachmentNote';
+import type { QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import {
   MAX_IMAGES,
@@ -27,6 +31,7 @@ import { canRetry, stop, tryCommand } from './daemonCommands';
 import { addFile, addImage, pendingImageOf } from './daemonContent';
 import { unwithdraw, withdraw } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
+import { whyNotSent } from './notSent';
 
 const store = () => useChatStore.getState();
 
@@ -88,10 +93,10 @@ export async function handMessage(
 }
 
 /** Says in the conversation why the daemon would not take it. */
-function noteRefusal(tabId: string, { code, params }: ApiError): void {
-  if (code === 'busy' && params?.reason === 'inTerminal')
+function noteRefusal(tabId: string, error: ApiError): void {
+  if (error.code === 'busy' && error.params?.reason === 'inTerminal')
     store().notify(tabId, 'submit_blocked', 'dialog');
-  else store().notify(tabId, 'submit_failed', '');
+  else store().notify(tabId, 'submit_failed', whyNotSent(error));
 }
 
 /** `sendMessage` for this engine: true once the daemon took it, sent or queued. */
@@ -123,9 +128,9 @@ export async function sendDraft(tabId: string, isNow: boolean): Promise<SendOutc
   }
   // Sent: a launch after this one must not find it in the box again.
   noteRecordChange(tabId, true);
-  if (text.startsWith('/') && slashRoute(text) === 'terminal' && !openTerminalElsewhere(tabId)) {
-    store().showPane(tabId, 'terminal');
-  }
+  // One that waits its turn in the queue has nothing to show there yet.
+  const opensScreen = handed === 'sent' && slashRoute(text) === 'terminal';
+  if (opensScreen && !openTerminalElsewhere(tabId)) store().showPane(tabId, 'terminal');
   return handed;
 }
 
@@ -153,6 +158,16 @@ async function imagesOf(tabId: string, images: readonly ChatImage[]): Promise<Pe
   return pending.filter((image): image is PendingImage => image !== null);
 }
 
+/** Pictures of a message taken back that could not be had: the message left the list already. */
+function sayImagesLost(count: number): void {
+  if (count === 0) return;
+  showToast({
+    title: i18n.t('chat.queue.imagesLost', { count }),
+    tone: 'warn',
+    leavesBoxFree: true,
+  });
+}
+
 /** Asks for one entry back; resolves to its words and pictures, or null if it did not leave. */
 async function unqueue(tabId: string, entry: string, isBackToBox: boolean) {
   changeDaemonChat(tabId, (state) => withdraw(state, entry));
@@ -173,6 +188,7 @@ export function takeBack(tabId: string, entryId: string): boolean {
     const images = await imagesOf(tabId, withdrawn.images);
     setDraftText(tabId, joinAhead(withoutAttachmentNote(withdrawn.text), readDraft(tabId).text));
     addDraftImages(tabId, images);
+    sayImagesLost(withdrawn.images.length - images.length);
   });
   return true;
 }
@@ -183,9 +199,35 @@ export function discard(tabId: string, entryId: string): void {
 
 /** The whole list back in the box, in order, up to the first entry whose pictures do not fit. */
 export function takeBackAll(tabId: string): number {
+  return takeBackThese(tabId, store().chats[tabId]?.waiting ?? []);
+}
+
+/**
+ * The person's stop. A message stopped before Claude had it comes back first in the queue, not
+ * sent, where the next one would take it along: it goes on to the box, as the CLI puts it. A
+ * crew's conversation is no tab: what comes back there goes again by itself.
+ */
+export function stopTurn(tabId: string): void {
+  const before = store().chats[tabId];
+  stop(tabId);
+  if (!before?.awaitingTurn || !useTerminalStore.getState().tabs[tabId]) return;
+  const waited = new Set(before.waiting.map((entry) => entry.id));
+  const unsubscribe = useChatStore.subscribe(({ chats }) => {
+    const chat = chats[tabId];
+    if (chat?.awaitingTurn) return;
+    unsubscribe();
+    if (chat?.waiting[0]?.state !== 'failed') return;
+    takeBackThese(
+      tabId,
+      chat.waiting.filter((entry) => !waited.has(entry.id)),
+    );
+  });
+}
+
+function takeBackThese(tabId: string, waiting: readonly QueuedPrompt[]): number {
   let room = MAX_IMAGES - readDraft(tabId).images.length;
   const taken: string[] = [];
-  for (const entry of store().chats[tabId]?.waiting ?? []) {
+  for (const entry of waiting) {
     // A plugin's words never become the person's to send.
     if (pluginWords(entry.text)) continue;
     if (entry.images.length > room) break;
@@ -197,14 +239,17 @@ export function takeBackAll(tabId: string): number {
     const back = await Promise.all(taken.map((id) => unqueue(tabId, id, true)));
     const texts: string[] = [];
     const images: PendingImage[] = [];
+    let held = 0;
     for (const withdrawn of back) {
       if (!withdrawn) continue;
       const words = withoutAttachmentNote(withdrawn.text);
       if (words !== '') texts.push(words);
+      held += withdrawn.images.length;
       images.push(...(await imagesOf(tabId, withdrawn.images)));
     }
     setDraftText(tabId, joinAhead(texts.join('\n'), readDraft(tabId).text));
     addDraftImages(tabId, images);
+    sayImagesLost(held - images.length);
   })();
   return taken.length;
 }

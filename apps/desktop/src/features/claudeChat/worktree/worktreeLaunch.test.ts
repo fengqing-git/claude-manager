@@ -252,6 +252,23 @@ describe('launchInWorktree', () => {
     expect(chats().chats[tabId]).toBeUndefined();
   });
 
+  it('names no mode for the new tab while the CLI’s own is not known', async () => {
+    const { tabId } = await openSwitched();
+    patchChat(tabId, { isModeKnown: false });
+    launchInWorktree(tabId, LAUNCH, DRAFT);
+    const [opened] = tabIds().filter((id) => id !== tabId);
+    expect(terminal().tabs[opened ?? '']).toMatchObject({ worktree: LAUNCH });
+    expect(terminal().tabs[opened ?? '']?.mode).toBeUndefined();
+  });
+
+  it('takes the mode a switch is on its way to along', async () => {
+    const { tabId } = await openSwitched();
+    patchChat(tabId, { mode: 'bypass', switchingMode: 'plan' });
+    launchInWorktree(tabId, LAUNCH, DRAFT);
+    const [opened] = tabIds().filter((id) => id !== tabId);
+    expect(terminal().tabs[opened ?? '']).toMatchObject({ mode: 'plan', worktree: LAUNCH });
+  });
+
   it('hands the draft to the new tab to be sent, images, files and all', async () => {
     const { tabId } = await openSwitched();
     launchInWorktree(tabId, LAUNCH, DRAFT);

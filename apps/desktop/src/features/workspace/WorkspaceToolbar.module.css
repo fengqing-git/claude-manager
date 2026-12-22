@@ -71,9 +71,17 @@
   align-self: center;
 }
 
+/*
+ * When room runs out the detail gives way first, then the crew badge, the state last. A flex line
+ * has no such order, so each shrinks a million times as readily as the next: a pixel's fraction
+ * off the state would already cut its last character.
+ */
 .state {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
   color: var(--color-text-secondary);
 }
 
@@ -90,20 +98,30 @@
 }
 
 .detail {
-  /* Gives way long before the crew badge beside it. */
-  flex: 0 100 auto;
+  flex: 0 1000000000000 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
-/* Where it serves in the teams: the detail gives way before it does. */
+/* Where it serves in the teams. */
 .seats {
-  flex: 0 1 auto;
+  flex: 0 1000000 auto;
   min-width: 96px;
   align-self: center;
   max-width: 220px;
+}
+
+/* What happens to its disk needs the room: the badge keeps its icon and tooltip. */
+.state ~ .brief {
+  flex: none;
+  min-width: 0;
+  padding-inline: 5px;
+}
+
+.state ~ .brief > span {
+  display: none;
 }
 
 .trailing {
@@ -206,6 +224,23 @@
 .more[data-focus-visible] {
   outline: 3px solid var(--color-focus);
   outline-offset: 1px;
+}
+
+/* No room for both what is going on and where it serves: the badge keeps its icon and tooltip. */
+@container workspace-toolbar (width < 720px) {
+  .state ~ .seats {
+    flex: none;
+    min-width: 0;
+    padding-inline: 5px;
+  }
+
+  .state ~ .seats > span {
+    display: none;
+  }
+
+  .state ~ .brief {
+    display: none;
+  }
 }
 
 /* Less room: labels give way to their icons and tooltips, then the command goes. */

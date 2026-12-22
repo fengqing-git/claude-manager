@@ -8,6 +8,11 @@
 //! refused with `EACCES`. The folders on the way to them may be made but not renamed, and
 //! no file or link may take their names, so the hidden folders can't be moved or redirected
 //! through them.
+//!
+//! Disk locations, which may be on a disk that does not answer, are also hidden by their name
+//! and never waited for: see `locations.rs`.
+
+pub(super) mod locations;
 
 use std::collections::HashSet;
 use std::os::fd::OwnedFd;
@@ -18,7 +23,9 @@ use std::sync::Arc;
 use nix::errno::Errno;
 use nix::fcntl::AtFlags;
 use nix::sys::stat::{fstatat, stat};
+use parking_lot::Mutex;
 
+use self::locations::is_location;
 use super::attr;
 use super::name::Name;
 use super::share::ShareState;
@@ -31,70 +38,113 @@ pub(super) type Identity = (u64, u64);
 /// A hidden folder's path below a share root, one folded name per component.
 pub(super) type RelativePath = Vec<Box<[u8]>>;
 
-/// Identities kept at most, beyond which only what exists now is kept.
+/// Identities kept of each kind; past that the ones seen longest ago go.
 const KNOWN_LIMIT: usize = 256;
 
-/// What the last `replace` found: the hidden folders' identities and those of the folders
-/// on the way to them. Kept across `replace`s, so a hidden folder moved on the Mac stays
-/// hidden.
-#[derive(Debug, Default)]
-pub(super) struct Known {
-    pub(super) hidden: HashSet<Identity>,
-    pub(super) above: HashSet<Identity>,
+/// Reads a folder's identity, following links: what is protected is the folder Claude Manager
+/// uses. Blocks for as long as its disk takes.
+type Look = Arc<dyn Fn(&Path) -> Option<Identity> + Send + Sync>;
+
+/// Identities of folders, the last seen last.
+#[derive(Clone, Debug, Default)]
+struct Identities(Vec<Identity>);
+
+impl Identities {
+    fn add(&mut self, seen: Self) {
+        self.0.retain(|identity| !seen.0.contains(identity));
+        self.0.extend(seen.0);
+        self.0.drain(..self.0.len().saturating_sub(KNOWN_LIMIT));
+    }
 }
 
-/// The folders to hide, as given: absolute paths, canonical where they exist.
-#[derive(Debug, Default)]
-pub(super) struct HiddenFolders(Vec<PathBuf>);
+/// What looks at the hidden folders found: their identities, and those of the folders on the way
+/// to them. Kept across `replace`s, so a hidden folder moved on the Mac stays hidden.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Known {
+    hidden: Identities,
+    above: Identities,
+}
 
-impl HiddenFolders {
-    pub(super) fn new(paths: Vec<PathBuf>) -> Self {
-        Self(
-            paths
-                .into_iter()
-                .filter(|path| path.is_absolute())
-                .collect(),
-        )
-    }
-
-    pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// `known`, plus the identities of the hidden folders and the folders above them that
-    /// exist now. Blocking; follows links, because what is protected is the folder Claude
-    /// Manager uses.
-    pub(super) fn survey(&self, known: &Known) -> Known {
-        let identity = |path: &Path| {
-            stat(path)
-                .ok()
-                .map(|found| (attr::device(&found), found.st_ino))
-        };
-        let hidden: HashSet<Identity> = self.0.iter().filter_map(|path| identity(path)).collect();
-        let above: HashSet<Identity> = self
-            .0
+impl Known {
+    /// Blocking.
+    fn at(folders: &[PathBuf], look: &Look) -> Self {
+        let above: HashSet<&Path> = folders
             .iter()
-            .flat_map(|path| path.ancestors().skip(1))
-            .filter_map(identity)
+            .flat_map(|folder| folder.ancestors().skip(1))
             .collect();
-        let keep = |now: HashSet<Identity>, before: &HashSet<Identity>| {
-            if now.len() + before.len() > KNOWN_LIMIT {
-                now
-            } else {
-                now.union(before).copied().collect()
-            }
-        };
-        Known {
-            hidden: keep(hidden, &known.hidden),
-            above: keep(above, &known.above),
+        Self {
+            above: Identities(above.into_iter().filter_map(|path| look(path)).collect()),
+            hidden: Identities(folders.iter().filter_map(|path| look(path)).collect()),
         }
     }
 
-    /// The hidden folders strictly inside `root`, relative to it.
+    fn add(&mut self, seen: Self) {
+        self.hidden.add(seen.hidden);
+        self.above.add(seen.above);
+    }
+
+    pub(super) fn hidden(&self) -> impl Iterator<Item = Identity> + '_ {
+        self.hidden.0.iter().copied()
+    }
+
+    pub(super) fn is_hidden(&self, identity: Identity) -> bool {
+        self.hidden.0.contains(&identity)
+    }
+
+    fn is_above(&self, identity: Identity) -> bool {
+        self.above.0.contains(&identity)
+    }
+}
+
+/// The folders to hide, as given: absolute paths, canonical where they exist.
+pub(super) struct HiddenFolders {
+    /// Claude Manager's own, on the disk it cannot do without.
+    own: Vec<PathBuf>,
+    /// Disk locations, on any disk.
+    locations: Vec<PathBuf>,
+    look: Look,
+    /// The locations whose look has not come back.
+    pending: Mutex<HashSet<PathBuf>>,
+}
+
+impl HiddenFolders {
+    pub(super) fn new(paths: Vec<PathBuf>) -> Self {
+        Self::with_look(paths, |path| {
+            stat(path)
+                .ok()
+                .map(|found| (attr::device(&found), found.st_ino))
+        })
+    }
+
+    pub(super) fn with_look(
+        paths: Vec<PathBuf>,
+        look: impl Fn(&Path) -> Option<Identity> + Send + Sync + 'static,
+    ) -> Self {
+        let (locations, own) = paths
+            .into_iter()
+            .filter(|path| path.is_absolute())
+            .partition(|path| {
+                path.file_name()
+                    .is_some_and(|name| is_location(name.as_bytes()))
+            });
+        Self {
+            own,
+            locations,
+            look: Arc::new(look),
+            pending: Mutex::default(),
+        }
+    }
+
+    /// The hidden folders strictly inside `root`, relative to it. A disk location, and all that
+    /// is in one, is hidden from its root on.
     pub(super) fn inside(&self, root: &Path) -> Vec<RelativePath> {
         let root = folded_components(root);
-        self.0
+        if root.iter().any(|name| is_location(name)) {
+            return vec![Vec::new()];
+        }
+        self.own
             .iter()
+            .chain(&self.locations)
             .map(|path| folded_components(path))
             .filter(|path| path.len() > root.len() && path.starts_with(&root))
             .map(|path| path[root.len()..].to_vec())
@@ -123,15 +173,18 @@ fn folded_components(path: &Path) -> RelativePath {
 /// What a listing must leave out of one directory.
 pub(super) struct HiddenHere {
     /// Everything: the directory itself is hidden or inside a hidden folder.
-    pub(super) is_all: bool,
+    is_all: bool,
     /// Folded names hidden by their path.
-    pub(super) names: HashSet<Box<[u8]>>,
+    names: HashSet<Box<[u8]>>,
     pub(super) known: Arc<Known>,
 }
 
 impl HiddenHere {
-    pub(super) fn is_nothing(&self) -> bool {
-        !self.is_all && self.names.is_empty() && self.known.hidden.is_empty()
+    /// Whether an entry is left out for its name alone.
+    pub(super) fn is_hidden_name(&self, name: &[u8]) -> bool {
+        self.is_all
+            || is_location(name)
+            || (!self.names.is_empty() && self.names.contains(&fold(name)))
     }
 }
 
@@ -156,7 +209,7 @@ impl State {
         name: &[u8],
         found: Option<Identity>,
     ) -> bool {
-        if found.is_some_and(|identity| self.known.hidden.contains(&identity)) {
+        if is_location(name) || found.is_some_and(|identity| self.known.is_hidden(identity)) {
             return true;
         }
         match self.path_below_root(share, parent) {
@@ -176,7 +229,7 @@ impl State {
         name: &[u8],
         found: Option<Identity>,
     ) -> bool {
-        if found.is_some_and(|identity| self.known.above.contains(&identity)) {
+        if found.is_some_and(|identity| self.known.is_above(identity)) {
             return true;
         }
         self.path_below_root(share, parent).is_some_and(|mut path| {
@@ -223,7 +276,7 @@ impl State {
             if found.is_share_root() || found.share.id != share.id {
                 break;
             }
-            if self.known.hidden.contains(&(found.dev, found.ino)) {
+            if self.known.is_hidden((found.dev, found.ino)) {
                 return None;
             }
             if needs_path {
@@ -247,9 +300,6 @@ impl SharedTree {
         name: Name<'_>,
         change: Change,
     ) -> FsResult<()> {
-        if self.hidden.is_empty() {
-            return Ok(());
-        }
         let found = fstatat(directory, name.as_bytes(), AtFlags::AT_SYMLINK_NOFOLLOW)
             .ok()
             .map(|found| (attr::device(&found), found.st_ino));
@@ -286,6 +336,8 @@ mod tests {
         assert_eq!(hidden.inside(Path::new("/Users/a")).len(), 2);
         assert!(hidden.inside(Path::new("/Users/a/.local/bin")).is_empty());
         assert!(hidden.inside(Path::new("/Users/b")).is_empty());
+        let account = Path::new("/Volumes/Disk/claude manager linux/account");
+        assert_eq!(hidden.inside(account), vec![RelativePath::new()]);
     }
 
     #[test]

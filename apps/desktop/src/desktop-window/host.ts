@@ -13,6 +13,7 @@ import {
 } from './picker/pickerWire';
 import { type Attached, type InputMessage, parseAttached, type WindowCommand } from './protocol';
 import { detectSharedFrames, SharedFrames } from './sharedFrames';
+import type { SoundHost } from './sound/windowSound';
 
 /** What the page needs from the shell; the harness stands in for it in a browser. */
 export interface DesktopHost extends InputHost {
@@ -26,6 +27,8 @@ export interface DesktopHost extends InputHost {
   readonly picker: PickerHost;
   /** 「斷開」: ends the session someone else operates this computer in. */
   endSession(grant: string): Promise<void>;
+  /** The app's sound, on a channel of its own, so frames never wait behind it. */
+  readonly sound: SoundHost;
 }
 
 export function createTauriHost(): DesktopHost {
@@ -67,6 +70,13 @@ export function createTauriHost(): DesktopHost {
         .catch(() => null),
     picker: createTauriPicker(),
     endSession: (grant) => invoke('desktop_end_grant', { grant }),
+    sound: {
+      attach: async (onSound) => {
+        await invoke('desktop_sound_attach', { channel: new Channel<unknown>(onSound) });
+      },
+      report: (position, delayMs) => invoke('desktop_sound_report', { position, delayMs }),
+      mute: (isMuted) => invoke('desktop_sound_mute', { muted: isMuted }),
+    },
   };
 }
 

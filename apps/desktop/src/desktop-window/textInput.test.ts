@@ -18,18 +18,23 @@ function setup() {
   return { field, sent, text };
 }
 
-function compose(field: HTMLTextAreaElement, type: string, data: string) {
-  field.dispatchEvent(new CompositionEvent(type, { data }));
+/** `event` as it happened at `time`. */
+function at(event: Event, time: number): Event {
+  Object.defineProperty(event, 'timeStamp', { value: time });
+  return event;
+}
+
+function compose(field: HTMLTextAreaElement, type: string, data: string, time = 0) {
+  field.dispatchEvent(at(new CompositionEvent(type, { data }), time));
 }
 
 /** What a browser does while composing: the field holds the text, then says so. */
-function typeComposition(field: HTMLTextAreaElement, data: string, caret = data.length) {
-  compose(field, 'compositionupdate', data);
+function typeComposition(field: HTMLTextAreaElement, data: string, caret = data.length, time = 0) {
+  compose(field, 'compositionupdate', data, time);
   field.value = data;
   field.setSelectionRange(caret, caret);
-  field.dispatchEvent(
-    new InputEvent('input', { inputType: 'insertCompositionText', data, isComposing: true }),
-  );
+  const input = { inputType: 'insertCompositionText', data, isComposing: true };
+  field.dispatchEvent(at(new InputEvent('input', input), time + 1));
 }
 
 afterEach(() => {
@@ -72,9 +77,9 @@ describe('TextInput', () => {
     typeComposition(field, 'ni');
     compose(field, 'compositionend', '你');
     expect(sent.slice(-3)).toEqual([
-      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 },
-      { type: 'commit', text: '你' },
-      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0 },
+      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2, time: 0 },
+      { type: 'commit', text: '你', time: 0 },
+      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0, time: 0 },
     ]);
   });
 
@@ -85,23 +90,41 @@ describe('TextInput', () => {
     expect(field.style.transform).toMatch(/^translate\(30px, 8px\)/);
   });
 
-  it('sends the composition with its caret in UTF-8 bytes, then the commit', () => {
+  it('sends each step of the composition once, with its caret in UTF-8 bytes and its time', () => {
     vi.useFakeTimers();
     const { field, sent } = setup();
-    compose(field, 'compositionstart', '');
-    typeComposition(field, 'ni');
-    typeComposition(field, '你h', 1);
-    compose(field, 'compositionend', '你好');
+    compose(field, 'compositionstart', '', 100);
+    typeComposition(field, 'ni', 2, 100);
+    typeComposition(field, '你h', 1, 220);
+    compose(field, 'compositionend', '你好', 400);
     expect(sent).toEqual([
-      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 },
-      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 },
-      { type: 'preedit', text: '你h', cursor_begin: 4, cursor_end: 4 },
-      { type: 'preedit', text: '你h', cursor_begin: 3, cursor_end: 3 },
-      { type: 'commit', text: '你好' },
-      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0 },
+      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2, time: 100 },
+      { type: 'preedit', text: '你h', cursor_begin: 4, cursor_end: 4, time: 220 },
+      { type: 'preedit', text: '你h', cursor_begin: 3, cursor_end: 3, time: 220 },
+      { type: 'commit', text: '你好', time: 400 },
+      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0, time: 400 },
     ]);
     vi.runAllTimers();
     expect(field.value).toBe('');
+  });
+
+  it('says a step again after another one, and in the next composition', () => {
+    const { field, sent } = setup();
+    compose(field, 'compositionstart', '');
+    for (const [index, text] of ['n', 'ni', 'n'].entries()) {
+      typeComposition(field, text, text.length, index * 100);
+    }
+    compose(field, 'compositionend', '', 300);
+    compose(field, 'compositionstart', '');
+    typeComposition(field, 'n', 1, 400);
+    const steps = sent.map((event) => event.type === 'preedit' && [event.text, event.time]);
+    expect(steps).toEqual([
+      ['n', 0],
+      ['ni', 100],
+      ['n', 200],
+      ['', 300],
+      ['n', 400],
+    ]);
   });
 
   it('sends a selection inside the composition as a byte range', () => {
@@ -118,6 +141,7 @@ describe('TextInput', () => {
       text: 'かんじ',
       cursor_begin: 3,
       cursor_end: 9,
+      time: 0,
     });
   });
 
@@ -137,10 +161,9 @@ describe('TextInput', () => {
     );
     compose(field, 'compositionend', '你');
     expect(sent).toEqual([
-      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 },
-      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 },
-      { type: 'commit', text: '你' },
-      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0 },
+      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2, time: 0 },
+      { type: 'commit', text: '你', time: 0 },
+      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0, time: 0 },
     ]);
   });
 
@@ -153,7 +176,7 @@ describe('TextInput', () => {
     field.dispatchEvent(
       new InputEvent('input', { inputType: 'insertCompositionText', isComposing: true }),
     );
-    expect(sent.at(-1)).toEqual({ type: 'preedit', text: 'a😀', cursor_begin: 5, cursor_end: 5 });
+    expect(sent.at(-1)).toMatchObject({ text: 'a😀', cursor_begin: 5, cursor_end: 5 });
   });
 
   it('ends a cancelled composition without a commit', () => {
@@ -161,15 +184,15 @@ describe('TextInput', () => {
     compose(field, 'compositionstart', '');
     typeComposition(field, 'a');
     compose(field, 'compositionend', '');
-    expect(sent.at(-1)).toEqual({ type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0 });
+    expect(sent.at(-1)).toMatchObject({ text: '', cursor_begin: 0, cursor_end: 0 });
     expect(sent.some((event) => event.type === 'commit')).toBe(false);
   });
 
   it('commits text typed straight into the field, such as Option+A, and empties it', () => {
     const { field, sent } = setup();
     field.value = 'å';
-    field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'å' }));
-    expect(sent).toEqual([{ type: 'commit', text: 'å' }]);
+    field.dispatchEvent(at(new InputEvent('input', { inputType: 'insertText', data: 'å' }), 50));
+    expect(sent).toEqual([{ type: 'commit', text: 'å', time: 50 }]);
     expect(field.value).toBe('');
   });
 

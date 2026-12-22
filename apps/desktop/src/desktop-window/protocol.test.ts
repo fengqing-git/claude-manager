@@ -223,6 +223,35 @@ describe('parseControlMessage', () => {
     expect(parseControlMessage({ ...around, label: 'Ada', platform: 'linux' })).toBeNull();
   });
 
+  it('takes whether the app sounds and whether it is muted, which it cannot be at once', () => {
+    const said = { type: 'sound', language: 'zh-CN', platform: 'macos' } as const;
+    for (const [audible, muted] of [
+      [true, false],
+      [false, false],
+      [false, true],
+    ]) {
+      expect(parseControlMessage({ ...said, audible, muted })).toEqual({ ...said, audible, muted });
+    }
+    expect(parseControlMessage({ ...said, audible: true, muted: true })).toEqual({
+      ...said,
+      audible: false,
+      muted: true,
+    });
+  });
+
+  it.each([
+    ['no word on whether it sounds', { audible: undefined }],
+    ['a number for it', { audible: 1 }],
+    ['no word on whether it is muted', { muted: undefined }],
+    ['text for it', { muted: 'false' }],
+    ['a language the page has no words in', { language: 'fr' }],
+    ['another system', { platform: 'linux' }],
+  ])('refuses a sound message with %s', (_, changes) => {
+    const said = { type: 'sound', audible: true, muted: false, language: 'en', platform: 'macos' };
+    expect(parseControlMessage(said)).not.toBeNull();
+    expect(parseControlMessage({ ...said, ...changes })).toBeNull();
+  });
+
   it('takes a toplevel without a parent field', () => {
     expect(
       parseControlMessage({

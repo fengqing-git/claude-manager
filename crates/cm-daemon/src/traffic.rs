@@ -33,6 +33,7 @@ impl Phase {
             InstanceState::Stopped
             | InstanceState::Stopping
             | InstanceState::Failed { .. }
+            | InstanceState::Moving { .. }
             | InstanceState::Deleting => Self::Stopped,
         }
     }

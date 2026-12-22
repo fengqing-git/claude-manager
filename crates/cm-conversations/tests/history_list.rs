@@ -120,6 +120,36 @@ fn title_ignores_the_same_words_inside_a_conversation() {
 }
 
 #[test]
+fn a_session_of_commands_claude_answered_goes_by_the_command() {
+    let scratch = scratch();
+    let folder = scratch.path();
+    let text = "<command-message>code-review</command-message>\n\
+        <command-name>/code-review</command-name>\n<command-args>the login</command-args>";
+    let asked = user("a", None, json!(text));
+    let answered = assistant("b", Some("a"), json!([text_block("Two things.")]));
+    session(folder, KEY, &[asked.clone(), answered.clone()], None);
+    assert_eq!(titles(&page(folder).recent), ["/code-review the login"]);
+    let ai = json!({"type": "ai-title", "aiTitle": "Login review"});
+    session(folder, KEY, &[asked, answered, ai], None);
+    assert_eq!(titles(&page(folder).recent), ["Login review"]);
+}
+
+#[test]
+fn a_session_that_begins_with_a_large_picture_goes_by_the_words_beside_it() {
+    let scratch = scratch();
+    let folder = scratch.path();
+    let picture = json!({"type": "image", "source": {"data": "A".repeat(1536 * 1024)}});
+    for (words, title) in [
+        ("[Image #1] Why is this red?", "Why is this red?"),
+        ("[Image #1] ?!", "?!"),
+    ] {
+        let first = user("a", None, json!([text_block(words), picture]));
+        session(folder, KEY, &[first], None);
+        assert_eq!(titles(&page(folder).recent), [title]);
+    }
+}
+
+#[test]
 fn a_session_nobody_wrote_in_is_left_out() {
     let scratch = scratch();
     let setup = with(user("a", None, json!("setup")), "isMeta", json!(true));

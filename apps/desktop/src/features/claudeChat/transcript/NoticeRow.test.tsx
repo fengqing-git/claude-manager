@@ -51,6 +51,26 @@ describe('a message the terminal did not take', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
   });
 
+  it('says that the box’s attachments were not kept, with nothing to look at in the terminal', async () => {
+    renderWithProviders(
+      <NoticeRow item={notice('file_failed', 'notKept')} onShowTerminal={() => {}} />,
+    );
+    expect(await screen.findByText('輸入框裡的附件沒有保留，請重新加入。')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '到終端機看' })).toBeNull();
+  });
+
+  it.each([
+    ['answer', '你的回答沒有送出，請再按一次。'],
+    ['stop', '沒有停下，請再按一次。'],
+    ['disconnected', '和背景服務的連線中斷了'],
+    ['accountStopped', '請先啟動帳號'],
+  ])('says what did not go, or why: %s', async (detail, words) => {
+    renderWithProviders(
+      <NoticeRow item={notice('submit_failed', detail)} onShowTerminal={() => {}} />,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+  });
+
   it('still shows the engine’s own reason for other refusals', async () => {
     renderWithProviders(
       <NoticeRow item={notice('submit_failed', 'held by a hook')} onShowTerminal={() => {}} />,

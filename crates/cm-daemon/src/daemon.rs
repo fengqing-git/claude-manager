@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use cm_model::{Language, Preferences, Profile};
 use cm_platform::{FolderRules, Paths, SecretStore, system_locale};
-use cm_proto::RuntimeKind;
+use cm_proto::{InstanceState, RuntimeKind};
 use jiff::Timestamp;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -29,6 +29,10 @@ pub(crate) struct Daemon {
     pub(crate) instances: InstanceRegistry,
     pub(crate) secrets: Arc<dyn SecretStore>,
     pub(crate) rules: FolderRules,
+    /// The folders outside the data folder that hold accounts' Linux disks.
+    pub(crate) disk_locations: Arc<crate::disk_locations::DiskLocations>,
+    /// The moves of accounts' disks to other places.
+    pub(crate) disk_moves: crate::disk_move::DiskMoves,
     pub(crate) runtime: RuntimeKind,
     pub(crate) preferences: watch::Sender<Preferences>,
     pub(crate) logs: LogFeed,
@@ -158,6 +162,7 @@ pub(crate) struct DaemonParts {
     pub(crate) instances: InstanceRegistry,
     pub(crate) secrets: Arc<dyn SecretStore>,
     pub(crate) rules: FolderRules,
+    pub(crate) disk_locations: Arc<crate::disk_locations::DiskLocations>,
     pub(crate) runtime: RuntimeKind,
     pub(crate) preferences: watch::Sender<Preferences>,
     pub(crate) logs: LogFeed,
@@ -423,6 +428,8 @@ impl Daemon {
             instances: parts.instances,
             secrets: parts.secrets,
             rules: parts.rules,
+            disk_locations: parts.disk_locations,
+            disk_moves: crate::disk_move::DiskMoves::default(),
             runtime: parts.runtime,
             preferences: parts.preferences,
             logs: parts.logs,
@@ -517,7 +524,8 @@ impl Daemon {
     }
 
     /// What may be shared now: the fixed rules, also protecting the folder that holds the
-    /// terminal commands, which moves when they are installed elsewhere.
+    /// terminal commands, which moves when they are installed elsewhere, and the folders that
+    /// hold accounts' disks.
     pub(crate) fn folder_rules(&self) -> FolderRules {
         let commands = self
             .preferences
@@ -525,7 +533,10 @@ impl Daemon {
             .shortcuts
             .as_ref()
             .map(|shortcuts| std::path::PathBuf::from(&shortcuts.dir));
-        self.rules.clone().with_protected(commands)
+        let disks = self.disk_locations.roots();
+        self.rules
+            .clone()
+            .with_protected(commands.into_iter().chain(disks))
     }
 
     pub(crate) fn language(&self) -> Language {
@@ -549,11 +560,13 @@ impl Daemon {
         self.program.as_ref().is_some_and(ProgramFile::is_replaced)
     }
 
-    /// Whether stopping the daemon would interrupt running accounts or sessions.
+    /// Whether stopping the daemon would interrupt running accounts, sessions or a disk's move.
     pub(crate) fn is_busy(&self) -> bool {
         self.instances.all().iter().any(|handle| {
             let status = handle.status();
-            status.state.is_active() || status.sessions > 0
+            status.state.is_active()
+                || status.sessions > 0
+                || matches!(status.state, InstanceState::Moving { .. })
         })
     }
 }

@@ -69,9 +69,10 @@ function anewFor({ session, waiting }: CrewGoal): 'first' | 'beside' | undefined
   if (session === undefined) return undefined;
   if (waiting?.reason === 'unavailable') return waiting.why === 'gone' ? undefined : 'beside';
   if (waiting?.reason !== 'claude_not_ready') return undefined;
-  if (waiting.why === 'timed_out' || waiting.why === 'record_not_found') return 'first';
+  const { why } = waiting;
+  if (why === 'timed_out' || why === 'record_not_found') return 'first';
   // It goes on by itself once its conversations are there.
-  return waiting.why === 'records_not_mounted' ? 'beside' : undefined;
+  return why === 'records_not_mounted' || why === 'records_account_stopped' ? 'beside' : undefined;
 }
 
 /**

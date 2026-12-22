@@ -24,6 +24,7 @@ fn account(store: &mut Store, name: &str) -> InstanceId {
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            disk_location: None,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();

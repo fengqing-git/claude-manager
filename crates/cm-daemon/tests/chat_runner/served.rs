@@ -109,7 +109,8 @@ impl Served {
     }
 
     /// Waits for the `run`th Claude Code, then plays the plugin's `hello` in `session` and
-    /// waits for the questions the runner asks after it.
+    /// waits for the questions the runner asks after it and for the mode its footer shows,
+    /// which a phone's commands are checked against.
     pub async fn hello(&self, host: &str, run: u32, session: &str) {
         file_until(&self.run.ctl_file(&format!("claude-{run}.args")), |bytes| {
             !bytes.is_empty()
@@ -120,6 +121,19 @@ impl Served {
             command["type"] == "read_modes"
         })
         .await;
+        eventually(|| self.is_mode_known(host)).await;
+    }
+
+    async fn is_mode_known(&self, host: &str) -> bool {
+        let hosts = self.run.hosts().await;
+        let chat = hosts
+            .into_iter()
+            .find(|listed| listed.id == host)
+            .and_then(|listed| listed.chat);
+        let Some(chat) = chat else { return false };
+        let data = self.run.daemon.paths.data_dir();
+        let now = cm_daemon::testing::chat_now(data, &chat).await;
+        matches!(now, Some(Ok(now)) if now.mode.is_some())
     }
 
     pub async fn watch(&self, chat: &ChatRef, window: &str, place: ViewerPlace) -> ChatWatch {

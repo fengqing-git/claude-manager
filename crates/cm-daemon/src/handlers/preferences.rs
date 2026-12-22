@@ -1,4 +1,4 @@
-use cm_model::{NoticePreferences, Preferences, ShortcutPreferences};
+use cm_model::{DiskLocationId, NoticePreferences, Preferences, ShortcutPreferences};
 use cm_proto::{ApiError, Event, NoticesPatch, PreferencesPatch, ResourcesPatch};
 use jiff::Timestamp;
 
@@ -107,6 +107,25 @@ pub(crate) async fn record_wallpaper(
             Ok(Ok(()))
         })
         .await?
+}
+
+/// Records where new accounts' disks go, which only `diskLocation.setDefault` changes; `None` is
+/// the data folder.
+pub(crate) async fn record_new_account_disks(
+    daemon: &Daemon,
+    place: Option<DiskLocationId>,
+) -> Result<(), ApiError> {
+    let updated = daemon
+        .store
+        .call(move |store| {
+            let mut preferences = store.load_preferences()?;
+            preferences.new_account_disk_location = place;
+            store.save_preferences(&preferences)?;
+            Ok(preferences)
+        })
+        .await?;
+    publish(daemon, &updated);
+    Ok(())
 }
 
 /// Tells every window the stored preferences.

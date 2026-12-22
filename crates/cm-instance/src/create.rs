@@ -6,10 +6,12 @@
 //! our own entries are ever written or removed: `vm/`, `keys/`, the record
 //! and the `.creating` marker. The marker exists for the whole run, so an
 //! interrupted create can be discarded safely; our entries without it are
-//! never touched.
+//! never touched. A disk that belongs in a folder of the user's is only made
+//! while that folder is there.
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use cm_model::HardwareProfile;
 use cm_vm::seed::{GuestNetwork, GuestUser, SeedConfig, SeedKeys};
@@ -17,19 +19,27 @@ use cm_vm::{MacAddress, ShareSet, disk};
 use uuid::Uuid;
 
 use crate::boot::vm_spec;
+use crate::disk_location;
 use crate::error::{InstanceError, Result};
+use crate::instance_dir::InstanceDir;
+use crate::kept_stopped;
 use crate::runtime::Inner;
 use crate::state::{InstanceState, StopCause};
-use crate::store::{InstanceDir, InstanceRecord};
+use crate::store::InstanceRecord;
 
 pub(crate) async fn create(inner: &Arc<Inner>) -> Result<()> {
+    let mut is_kept = false;
     let is_creating = inner.state.send_if_modified(|state| {
-        let is_startable = state.is_startable();
+        is_kept = inner.is_kept_stopped.load(Ordering::Acquire);
+        let is_startable = state.is_startable() && !is_kept;
         if is_startable {
             *state = InstanceState::Creating;
         }
         is_startable
     });
+    if is_kept {
+        return Err(kept_stopped::refusal());
+    }
     if !is_creating {
         return Err(InstanceError::Busy("Linux is running or being created"));
     }
@@ -59,6 +69,8 @@ struct NewFiles {
 }
 
 async fn run(inner: &Arc<Inner>) -> Result<()> {
+    let dir = inner.dir();
+    disk_location::check(dir.clone()).await?;
     let images = Arc::clone(&inner.images);
     let image = tokio::task::spawn_blocking(move || images.current())
         .await
@@ -87,11 +99,11 @@ async fn run(inner: &Arc<Inner>) -> Result<()> {
     };
     let network_mac = files.network_mac.clone();
     let record = InstanceRecord::new(image.version.clone(), &files.user, network_mac, hostname);
-    let dir = inner.dir.clone();
+    let new_dir = dir.clone();
     let base = image.disk.clone();
     let hypervisor = inner.hypervisor.clone();
     tokio::task::spawn_blocking(move || {
-        write_files(&dir, &base, &files, hypervisor.guest_bridge_seed()?)
+        write_files(&new_dir, &base, &files, hypervisor.guest_bridge_seed()?)
     })
     .await
     .map_err(InstanceError::join("creating the account files"))??;
@@ -100,7 +112,7 @@ async fn run(inner: &Arc<Inner>) -> Result<()> {
     let spec = vm_spec(
         inner.spec.id,
         &resources,
-        &inner.dir,
+        &dir,
         ShareSet::default(),
         &record.guest_user,
         &hardware,
@@ -113,8 +125,7 @@ async fn run(inner: &Arc<Inner>) -> Result<()> {
         crate::initialize_disk_identity(
             inner.hypervisor.as_ref(),
             &image.disk,
-            &inner.paths.instances,
-            &inner.dir.vm(),
+            &dir,
             &initialization_user,
         )
         .await
@@ -126,7 +137,6 @@ async fn run(inner: &Arc<Inner>) -> Result<()> {
         Ok(()) => inner.hypervisor.prepare(&spec).await.map_err(Into::into),
         Err(error) => Err(error),
     };
-    let dir = inner.dir.clone();
     tokio::task::spawn_blocking(move || commit(&dir, validated, &record))
         .await
         .map_err(InstanceError::join("saving the account record"))??;
@@ -209,22 +219,44 @@ fn write_files(
     files: &NewFiles,
     bridge: Option<cm_vm::seed::GuestBridge>,
 ) -> Result<()> {
-    if dir.record().exists() {
+    if is_there(&dir.record())? {
         return Err(InstanceError::AlreadyCreated);
     }
-    if dir.creating_marker().exists() {
+    dir.check_location()?;
+    if is_there(&dir.creating_marker())? {
         remove_partial(dir);
-    } else if let Some(found) = dir.own_entries().into_iter().find(|entry| entry.exists()) {
-        return Err(InstanceError::UnknownFiles(found));
+    } else {
+        for entry in dir.own_entries() {
+            if is_there(&entry)? && !remove_empty(&entry) {
+                return Err(InstanceError::UnknownFiles(entry));
+            }
+        }
     }
     dir.create_private_dirs()?;
-    std::fs::write(dir.creating_marker(), b"")
+    std::fs::write(dir.creating_marker(), dir.creating_marker_text())
         .map_err(InstanceError::io("marking the account as being created"))?;
     let result = write_new_files(dir, base, files, bridge.as_ref());
     if result.is_err() {
         remove_partial(dir);
     }
     result
+}
+
+/// Whether anything has this name. Not being able to tell is an error: taken for nothing, what
+/// is there would be written over.
+fn is_there(path: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(InstanceError::io("looking for the account's files")(error)),
+    }
+}
+
+/// Removes an empty folder, all that a create leaves when it is cut short before its marker.
+fn remove_empty(entry: &Path) -> bool {
+    let is_folder = std::fs::symlink_metadata(entry)
+        .is_ok_and(|found| found.is_dir() && !cm_platform::is_reparse(&found));
+    is_folder && std::fs::remove_dir(entry).is_ok()
 }
 
 fn write_new_files(
@@ -271,20 +303,45 @@ fn commit(dir: &InstanceDir, validated: Result<()>, record: &InstanceRecord) -> 
     }
 }
 
-/// Removes our entries of an unfinished create, marker last; anything else stays.
+/// Removes our entries of an unfinished create, marker last; anything else stays. What cannot
+/// be removed from a location, or is in one that is away, keeps the marker, so that the next
+/// `create` discards it. In a location this create was not for, the account's folder is not
+/// ours: a computer restored from the same backup has accounts with the same ids.
 fn remove_partial(dir: &InstanceDir) {
+    let location = dir.location();
+    let is_disk_ours = location.is_none()
+        || std::fs::read_to_string(dir.creating_marker())
+            .is_ok_and(|text| text == dir.creating_marker_text());
+    let mut is_disk_left =
+        is_disk_ours && location.is_some_and(|location| location.check().is_err());
     for entry in dir.own_entries() {
+        let is_disk = entry == dir.vm();
+        if (is_disk && !is_disk_ours)
+            || (is_disk_left && (is_disk || entry == dir.creating_marker()))
+        {
+            continue;
+        }
         let removed = if entry.is_dir() {
             std::fs::remove_dir_all(&entry)
         } else {
             std::fs::remove_file(&entry)
         };
-        match removed {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        let is_gone = match removed {
+            Ok(()) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
             Err(error) => {
+                is_disk_left |= is_disk && location.is_some();
                 tracing::warn!(%error, entry = %entry.display(), "cannot remove part of an unfinished account");
+                false
             }
+        };
+        // From now on a folder of that name there is another computer's, should the marker stay.
+        if is_gone && is_disk && location.is_some() {
+            let _ = std::fs::write(dir.creating_marker(), "");
         }
     }
 }
+
+#[cfg(test)]
+#[path = "create_tests.rs"]
+mod tests;

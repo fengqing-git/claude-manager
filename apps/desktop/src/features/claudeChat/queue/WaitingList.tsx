@@ -17,7 +17,7 @@ import type { PluginActor } from '@/ipc/types';
 import { shortcutLabel } from '@/lib/platform';
 import { announce } from '@/ui/LiveRegion';
 import { splitAttachedFiles } from '../attachmentNote';
-import type { QueuedPrompt } from '../chatModel';
+import type { ChatState, QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { ChatIconButton } from '../kit/ChatButton';
 import { ChatTooltip } from '../kit/ChatTooltip';
@@ -49,6 +49,14 @@ export function trackTakeBack<T>(tabId: string, take: () => T): { result: T; mov
   return { result, moved };
 }
 
+/** A card waits for the person: the turn, and so what waits for its end, goes on only after it. */
+function isAsking(chat: ChatState | undefined): boolean {
+  if (!chat || chat.waiting.length === 0) return false;
+  return chat.items.some(
+    (item) => item.kind === 'request' && item.state === 'pending' && !item.isAnswering,
+  );
+}
+
 function isLost(element: Element | null): boolean {
   return element === null || element === document.body || !element.isConnected;
 }
@@ -73,6 +81,7 @@ export function WaitingList({
 }) {
   const { t } = useTranslation();
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting ?? NO_WAITING);
+  const waitsForAnswer = useChatStore((state) => isAsking(state.chats[tabId]));
   const seen = useRef(waiting);
   const hasFocus = useRef(false);
   const head = useRef<HTMLButtonElement>(null);
@@ -127,7 +136,9 @@ export function WaitingList({
           <span className={styles.titleText}>
             {isFailed
               ? t('chat.queue.failedTitle')
-              : t('chat.queue.title', { count: waiting.length })}
+              : t(waitsForAnswer ? 'chat.queue.titleAsking' : 'chat.queue.title', {
+                  count: waiting.length,
+                })}
           </span>
         </span>
         <ChatTooltip

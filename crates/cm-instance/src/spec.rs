@@ -15,6 +15,7 @@ use cm_vm::image::ImageCache;
 use uuid::Uuid;
 
 use crate::clock::HostClockWatch;
+use crate::disk_location::DiskLocation;
 use crate::error::InstanceError;
 
 /// One account's settings.
@@ -48,6 +49,13 @@ pub struct InstanceSpec {
     /// Mac folders never shared, nor anything inside or above them, besides the built-in
     /// list: e.g. where the daemon installs the `claudeN` commands.
     pub protected_paths: Vec<PathBuf>,
+    /// Every folder that holds accounts' Linux disks, this account's or not, protected in the
+    /// same way. Canonical already, so never resolved: its disk may be asleep or away. The list
+    /// can change at any time (`InstanceRuntime::set_disk_roots`).
+    pub disk_roots: Vec<PathBuf>,
+    /// The one that holds this account's disk, `None` for the data folder; it can change while
+    /// Linux is stopped (`InstanceRuntime::set_disk_location`).
+    pub disk_location: Option<DiskLocation>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +198,14 @@ impl DataPaths {
     /// The account's own projects in its conversation view.
     pub fn private_conversations(&self, id: Uuid) -> PathBuf {
         self.instances.join(id.to_string()).join("conversations")
+    }
+
+    /// What the account's own project folders held when their conversations went to the library:
+    /// kept, and not used by anything.
+    pub fn merged_conversations(&self, id: Uuid) -> PathBuf {
+        self.instances
+            .join(id.to_string())
+            .join("conversations-merged")
     }
 
     /// Where the conversations an account starts in the library are recorded.

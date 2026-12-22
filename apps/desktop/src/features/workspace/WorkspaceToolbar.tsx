@@ -20,7 +20,15 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { SHORTCUTS } from '@/app/shortcuts';
-import { commandOf, isActive, isSettingUp, networkCutBy } from '@/features/accounts/accountStatus';
+import {
+  commandOf,
+  isActive,
+  isBusy,
+  isHeld,
+  isOutOfReach,
+  isSettingUp,
+  networkCutBy,
+} from '@/features/accounts/accountStatus';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
 import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
 import { MonitoredBadge } from '@/features/accounts/MonitoredBadge';
@@ -28,12 +36,14 @@ import type { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useAccountStatus } from '@/features/accounts/useAccountStatus';
 import { PluginToolbarButtons } from '@/features/plugins/frame/PluginToolbarButtons';
 import type { InstanceView } from '@/ipc/types';
+import { classNames } from '@/ui/classNames';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/Menu';
 import { Spinner } from '@/ui/Spinner';
 import { StatusDot } from '@/ui/StatusDot';
 import { Tooltip } from '@/ui/Tooltip';
 import { MeterCapsule } from './meters/MeterCapsule';
 import { useMeterDensity } from './meters/useMeterDensity';
+import { NewTabLabel } from './NewTabLabel';
 import { ProxyCapsule } from './ProxyCapsule';
 import { useAutoProxyCheck } from './useAutoProxyCheck';
 import type { useOpenTab } from './useOpenTab';
@@ -75,13 +85,15 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
   const { t } = useTranslation();
   const dialogs = useDialogs();
   const status = useAccountStatus(view);
+  const { current, defaultFolder } = tabs;
   const { instance } = view;
   const { state, setup } = view.status;
   useAutoProxyCheck(instance.proxyId, state.kind === 'running');
   const header = useRef<HTMLElement>(null);
   const density = useMeterDensity(header, state.kind === 'running');
   const active = isActive(state);
-  const busy = state.kind === 'stopping' || state.kind === 'deleting';
+  const busy = isBusy(state);
+  const outOfReach = isOutOfReach(view.status);
 
   // Running as usual says nothing here: the sidebar's dot already does, and the meters take the
   // room. Anything else (starting, stopped, failing, cut off) says what's going on.
@@ -91,6 +103,7 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
     setup?.kind !== 'failed' &&
     !networkCutBy(view.status);
   const detail = status.detail;
+  const isDiskOutOfUse = status.diskMissing !== undefined || state.kind === 'moving';
 
   return (
     <header ref={header} className={styles.toolbar} data-tauri-drag-region>
@@ -116,7 +129,10 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
                 )}
               </>
             )}
-            <CrewSeatsBadge account={instance.id} className={styles.seats} />
+            <CrewSeatsBadge
+              account={instance.id}
+              className={classNames(styles.seats, isDiskOutOfUse && styles.brief)}
+            />
           </p>
         </div>
       </div>
@@ -163,19 +179,30 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
               <MenuSeparator />
               <MenuItem
                 id="claude"
+                textValue={t('tabs.newClaudeTab')}
                 icon={<Sparkle />}
                 shortcut={SHORTCUTS.claudeTab.display}
+                isDisabled={outOfReach}
                 onAction={() => tabs.openDefault('claude')}
               >
-                {t('tabs.newClaudeTab')}
+                <NewTabLabel tabs={tabs} folder={current.kind === 'project' ? current.path : null}>
+                  {t('tabs.newClaudeTab')}
+                </NewTabLabel>
               </MenuItem>
               <MenuItem
                 id="shell"
+                textValue={t('tabs.newShellTab')}
                 icon={<SquareTerminal />}
                 shortcut={SHORTCUTS.shellTab.display}
+                isDisabled={outOfReach}
                 onAction={() => tabs.openDefault('shell')}
               >
-                {t('tabs.newShellTab')}
+                <NewTabLabel
+                  tabs={tabs}
+                  folder={current.kind === 'none' ? (defaultFolder ?? undefined) : undefined}
+                >
+                  {t('tabs.newShellTab')}
+                </NewTabLabel>
               </MenuItem>
               <MenuItem
                 id="share"
@@ -192,7 +219,13 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
               <MenuItem id="settings" icon={<Settings2 />} onAction={actions.openSettings}>
                 {t('account.settings')}
               </MenuItem>
-              <MenuItem id="delete" icon={<Trash />} isDestructive onAction={actions.delete}>
+              <MenuItem
+                id="delete"
+                icon={<Trash />}
+                isDestructive
+                isDisabled={isHeld(state)}
+                onAction={actions.delete}
+              >
                 {t('account.delete')}
               </MenuItem>
             </Menu>

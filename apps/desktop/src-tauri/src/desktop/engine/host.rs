@@ -166,6 +166,7 @@ impl Engine {
             PageInput::Key {
                 code,
                 pressed: true,
+                ..
             } => {
                 if self.keys_down.len() < MAX_KEYS_DOWN {
                     self.keys_down.insert(*code);
@@ -174,6 +175,7 @@ impl Engine {
             PageInput::Key {
                 code,
                 pressed: false,
+                ..
             } => {
                 self.keys_down.remove(code);
             }

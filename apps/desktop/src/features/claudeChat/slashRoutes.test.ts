@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { slashRoute } from './slashRoutes';
+import { panelFor, slashRoute } from './slashRoutes';
 
 /** The screens the terminal opens, as this app listed them before the daemon shared the table. */
 const TERMINAL_SCREENS = [
@@ -63,5 +63,17 @@ describe('slashRoute', () => {
   it('leaves ordinary text alone', () => {
     expect(slashRoute('fix the /tmp path')).toBeNull();
     expect(slashRoute('')).toBeNull();
+  });
+});
+
+describe('panelFor', () => {
+  it('answers a command typed alone, and leaves one with words or attachments to Claude Code', () => {
+    expect(panelFor('/model', false)).toBe('model');
+    expect(panelFor('/context', false)).toBe('usage');
+    expect(panelFor('/cost', false)).toBe('usage');
+    expect(panelFor('/model opus', false)).toBeNull();
+    expect(panelFor('/usage', true)).toBeNull();
+    expect(panelFor('/compact', false)).toBeNull();
+    expect(panelFor('usage', false)).toBeNull();
   });
 });

@@ -17,3 +17,9 @@ export function focusMessageBox(tabId: string): void {
 export function isMessageBox(tabId: string, element: Element): boolean {
   return boxes.get(tabId) === element;
 }
+
+/** The tab whose own message box `element` is; null for anything else. */
+export function tabOfMessageBox(element: Element): string | null {
+  for (const tabId of boxes.keys()) if (isMessageBox(tabId, element)) return tabId;
+  return null;
+}

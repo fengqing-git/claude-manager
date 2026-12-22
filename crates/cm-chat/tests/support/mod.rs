@@ -42,7 +42,7 @@ pub fn config() -> Config {
         epoch: "epoch1".to_owned(),
         cwd: "/work".to_owned(),
         title: String::new(),
-        mode: PermissionModeId::Default,
+        mode: Some(PermissionModeId::Default),
         model: None,
         effort: Some("xhigh".to_owned()),
         is_resumed: true,

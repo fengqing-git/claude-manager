@@ -7,6 +7,7 @@ import type {
   ChatOpened,
   ChatRef,
   ChatStatus,
+  ErrorCode,
   PermissionModeId,
   QueuedMessage,
 } from '@/gen/proto';
@@ -15,6 +16,12 @@ import type { SaidTitle, ViewerEntry } from './viewerItems';
 export type ViewerEnd =
   | { kind: 'ended'; reason: ChatEndReason }
   | { kind: 'cleared'; next: ChatRef };
+
+/**
+ * What keeps a conversation's past away: its record is in the account's sandbox, which does not
+ * answer yet; it could not be read; or it was read, and nothing was in it.
+ */
+export type PastProblem = 'waiting' | 'unread' | 'nothing';
 
 export interface ChatViewer {
   readonly chat: ChatRef;
@@ -32,10 +39,20 @@ export interface ChatViewer {
   readonly entries: readonly ViewerEntry[];
   /** The cursor for `chat.items`: older items exist that are not held. */
   readonly earlier: string | null;
+  /** Older items exist that it has no room for: they cannot be asked for any more. */
+  readonly isCut: boolean;
   /** The cursor of the `chat.items` page asked for and not yet come. */
   readonly loadingEarlier: string | null;
-  /** The last page asked for did not come; asking again clears it. */
+  /** The last page did not come; that stands while it is asked for again. */
   readonly isEarlierFailed: boolean;
+  /**
+   * Why none of the past is held, though there is one. It stands while the past is asked for
+   * again, until some of it comes, so that the conversation never passes for a new one; the
+   * cursor to ask with stays in `earlier`.
+   */
+  readonly pastProblem: PastProblem | null;
+  /** Times in a row the past was asked for and none of it came. */
+  readonly pastMisses: number;
   /** An open again was asked for: another is not asked for until it comes. */
   readonly isReopening: boolean;
   readonly end: ViewerEnd | null;
@@ -67,7 +84,7 @@ export type ViewerInput =
   | { kind: 'lagged'; next: number }
   | { kind: 'followed'; chat: ChatRef }
   | { kind: 'earlier'; cursor: string; page: ChatItemsPage }
-  | { kind: 'earlierFailed'; cursor: string }
+  | { kind: 'earlierFailed'; cursor: string; code?: ErrorCode }
   /** The open again it asked for failed: the next gap may ask again. */
   | { kind: 'reopenFailed' }
   | { kind: 'seen' };

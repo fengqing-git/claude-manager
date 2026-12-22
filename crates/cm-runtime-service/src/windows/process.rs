@@ -75,7 +75,11 @@ impl Guest {
         let container =
             Container::prepare(peer, request.account, crate::container::GuestKind::Linux)
                 .at("prepare Linux restricted identity")?;
-        let paths = LinuxPaths::prepare(peer, &container, request).at("prepare Linux storage")?;
+        let firmware = release
+            .launch_path(&assets.firmware_code)
+            .at("resolve pinned Linux firmware")?;
+        let paths = LinuxPaths::prepare(peer, &container, request, &firmware)
+            .at("prepare Linux storage")?;
         let program = release.root.join(&assets.qemu);
         let network = NetworkLease::linux(
             &program,
@@ -85,9 +89,6 @@ impl Guest {
         )
         .at("prepare Linux WFP filters")?;
         grant_assets(release, &container).at("grant Linux runtime asset access")?;
-        let firmware = release
-            .launch_path(&assets.firmware_code)
-            .at("resolve pinned Linux firmware")?;
         let argv = super::linux::arguments(request, &paths, &firmware)
             .at("build Linux process arguments")?;
         Self::start(

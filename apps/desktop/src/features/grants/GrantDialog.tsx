@@ -63,11 +63,14 @@ function Question({
 }) {
   const { t } = useTranslation();
   const baseId = useId();
-  const { isAllowing, error, press, allow, deny, leave } = useGrantAnswer(
+  const { isAllowing, error, isSettling, press, allow, deny, leave } = useGrantAnswer(
     grant,
     isOpen,
     onAnswered,
   );
+  // For the eyes only: a screen reader reads the button in focus as the dialog appears, and would
+  // go on calling it unavailable once it no longer is.
+  const look = { 'data-settling': isSettling || undefined };
   const { plugin, peer } = namesOf(grant);
   const until = Date.parse(grant.until);
   const now = useSecondsOf(until);
@@ -91,10 +94,11 @@ function Question({
             of={(until - Date.parse(grant.requestedAt)) / 1000}
           />
           <div className={styles.answers}>
-            <Button onPressStart={press} onPress={deny} autoFocus>
+            <Button {...look} onPressStart={press} onPress={deny} autoFocus>
               {t('grants.ask.deny')}
             </Button>
             <Button
+              {...look}
               isDisabled={left === 0}
               isPending={isAllowing}
               onPressStart={press}

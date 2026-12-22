@@ -13,6 +13,7 @@ use tokio::time::{Interval, MissedTickBehavior};
 use crate::conversation_status::{ConversationMount, MountProblem, MountProblemKind};
 use crate::folder_checks;
 use crate::machine::Machine;
+use crate::own_conversations;
 use crate::prepare;
 use crate::runtime::Inner;
 use crate::shares;
@@ -32,6 +33,7 @@ pub(crate) fn spawn(inner: &Arc<Inner>, machine: &Arc<Machine>) {
             tokio::join!(
                 follow_projects(&inner, &machine),
                 follow_view(&inner, &machine),
+                own_conversations::watch(&inner, &machine),
             );
         };
         tasks.run_until_cancelled(follow).await;
@@ -43,7 +45,7 @@ async fn follow_projects(inner: &Arc<Inner>, machine: &Arc<Machine>) {
     loop {
         tick.tick().await;
         let missing = machine.missing_projects();
-        if missing.is_empty() || !folder_checks::is_any_back(missing, &inner.rules).await {
+        if missing.is_empty() || !folder_checks::is_any_back(missing, &inner.rules()).await {
             continue;
         }
         tracing::info!(instance = %inner.spec.id, "a missing shared folder is back; applying the shared folders again");

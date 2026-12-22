@@ -238,6 +238,9 @@ pub(crate) fn run() -> ExitCode {
             desktop::commands::desktop_input,
             desktop::commands::desktop_paste,
             desktop::commands::desktop_window_command,
+            desktop::sound::commands::desktop_sound_attach,
+            desktop::sound::commands::desktop_sound_report,
+            desktop::sound::commands::desktop_sound_mute,
             desktop::picker::commands::desktop_picker_places,
             desktop::picker::commands::desktop_picker_list,
             desktop::picker::commands::desktop_picker_linux_list,
@@ -345,6 +348,7 @@ fn setup(app: &mut App<Wry>, is_remote: bool) -> Result<(), Box<dyn std::error::
     let listener = handle.clone();
     link.add_listener(move |event| native::on_link_event(&listener, event));
     desktop::icon_store::follow(&handle, &link);
+    desktop::sound::follow(&link);
     plugin_ui::follow(&handle, &link);
     // Who else operates this computer, for what the app shows outside the main window.
     operated::follow(&handle, &link);

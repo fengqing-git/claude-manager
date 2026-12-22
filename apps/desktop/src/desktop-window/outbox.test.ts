@@ -189,8 +189,9 @@ describe('Outbox', () => {
     await flush();
     outbox.input(moved(1, 2, 2, 8));
     outbox.input(moved(1, 3, 3, 16));
-    outbox.input({ type: 'preedit', text: 'n', cursor_begin: 1, cursor_end: 1 });
-    outbox.input({ type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 });
+    // One keystroke of a composition, reported twice.
+    outbox.input({ type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2, time: 20 });
+    outbox.input({ type: 'preedit', text: 'ni', cursor_begin: 1, cursor_end: 1, time: 20 });
     await flush();
     expect(calls).toHaveLength(1);
     host.isSlow = false;
@@ -198,8 +199,29 @@ describe('Outbox', () => {
     await flush();
     expect(calls[1]).toEqual([
       { ...moved(1, 3, 3, 16), trail: [{ x: 2, y: 2, time: 8 }] },
-      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2 },
+      { type: 'preedit', text: 'ni', cursor_begin: 1, cursor_end: 1, time: 20 },
     ]);
+  });
+
+  it('keeps every key and every step of a composition apart, each with its own time', async () => {
+    const { host, calls, release } = recordingHost();
+    host.isSlow = true;
+    const outbox = new Outbox(host);
+    outbox.input({ type: 'key', code: 30, pressed: true, time: 1000 });
+    await flush();
+    const meanwhile: InputMessage[] = [
+      { type: 'key', code: 48, pressed: true, time: 1040 },
+      { type: 'key', code: 30, pressed: false, time: 1052 },
+      { type: 'preedit', text: 'n', cursor_begin: 1, cursor_end: 1, time: 1200 },
+      { type: 'preedit', text: 'ni', cursor_begin: 2, cursor_end: 2, time: 1290 },
+      { type: 'commit', text: '你', time: 1400 },
+      { type: 'preedit', text: '', cursor_begin: 0, cursor_end: 0, time: 1400 },
+    ];
+    for (const event of meanwhile) outbox.input({ ...event });
+    host.isSlow = false;
+    release();
+    await flush();
+    expect(calls).toEqual([[{ type: 'key', code: 30, pressed: true, time: 1000 }], meanwhile]);
   });
 
   it('sends at most 256 events in one call', async () => {

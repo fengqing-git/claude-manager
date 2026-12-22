@@ -1,6 +1,6 @@
 import type { NoticePlace } from '@/ipc/client';
 import type { MethodName, ParamsOf, ResultOf } from '@/ipc/methods';
-import type { DeskNotice, DeskNoticeEnd } from '@/ipc/types';
+import type { DeskNotice, DeskNoticeLeft } from '@/ipc/types';
 import type { Box, NoticeLook, NoticeShell, ShellMessage } from '../shell/shell';
 
 type Answer = (params: unknown) => unknown;
@@ -83,7 +83,7 @@ export class FakeShell implements NoticeShell {
   }
 
   /** The daemon's list changes; `left` says of those that went why. */
-  give(notices: DeskNotice[], left: { id: string; why: DeskNoticeEnd }[] = []): void {
+  give(notices: DeskNotice[], left: DeskNoticeLeft[] = []): void {
     this.notices = notices;
     this.say({ kind: 'notices', notices: { ...this.list(), left } });
   }

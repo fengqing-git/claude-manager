@@ -18,6 +18,7 @@ export function FixedControls({ tabId }: { tabId: string }) {
   const model = useChatStore((state) => state.chats[tabId]?.model ?? null);
   const effort = useChatStore((state) => state.chats[tabId]?.effort ?? null);
   const mode = useChatStore((state) => state.chats[tabId]?.mode ?? 'default');
+  const isModeKnown = useChatStore((state) => state.chats[tabId]?.isModeKnown !== false);
   const rows = useChatStore((state) => state.chats[tabId]?.modelChoices ?? NO_ROWS);
   const modelName = modelLabel(model, rows);
   const level = isEffort(effort) ? effortName(effort, t) : null;
@@ -42,19 +43,21 @@ export function FixedControls({ tabId }: { tabId: string }) {
           </Focusable>
         </ChatTooltip>
       )}
-      <ChatTooltip content={t('chat.mode.label')} description={why}>
-        <Focusable>
-          <span
-            role="img"
-            className={styles.control}
-            data-fixed=""
-            aria-label={t('chat.plugin.mode', { mode: modeName })}
-          >
-            <Lock {...ICON_XS} className={styles.glyph} />
-            <span className={styles.modeLabel}>{modeName}</span>
-          </span>
-        </Focusable>
-      </ChatTooltip>
+      {isModeKnown && (
+        <ChatTooltip content={t('chat.mode.label')} description={why}>
+          <Focusable>
+            <span
+              role="img"
+              className={styles.control}
+              data-fixed=""
+              aria-label={t('chat.plugin.mode', { mode: modeName })}
+            >
+              <Lock {...ICON_XS} className={styles.glyph} />
+              <span className={styles.modeLabel}>{modeName}</span>
+            </span>
+          </Focusable>
+        </ChatTooltip>
+      )}
     </>
   );
 }

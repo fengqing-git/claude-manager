@@ -117,6 +117,8 @@ impl Env {
             session_sharing: SessionSharing::Off,
             idle_minutes,
             protected_paths: Vec::new(),
+            disk_roots: Vec::new(),
+            disk_location: None,
         };
         let deps = Deps {
             hypervisor: Arc::clone(&self.hypervisor) as _,

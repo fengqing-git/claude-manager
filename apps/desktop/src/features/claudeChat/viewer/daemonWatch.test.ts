@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatItem } from '@/gen/proto';
+import { DaemonError } from '@/ipc/errors';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { linkOf } from './daemonLink';
@@ -158,6 +159,36 @@ describe('the watch', () => {
     expect(texts()).toBe('first');
   });
 
+  it('opens afresh, once, when the daemon no longer knows where the older items begin', async () => {
+    fake.answer('chat.items', () => {
+      throw new DaemonError({ code: 'invalid_request', message: 'stale' });
+    });
+    fake.watch.push('opened', log.opened(200, 'hb.old'));
+    showEarlier(tabId);
+    await settle();
+    expect(fake.watches).toHaveLength(2);
+    expect(fake.watch.params).not.toHaveProperty('epoch');
+    fake.watch.push('opened', log.opened(200, 'hb.new'));
+    await settle();
+    expect(fake.sent('chat.items')).toEqual([
+      { chat: chatRef(), cursor: 'hb.old' },
+      { chat: chatRef(), cursor: 'hb.new' },
+    ]);
+    // Refused again, that is no matter of the cursor: the tab stays as it is.
+    expect(fake.watches).toHaveLength(2);
+    expect(texts()).toBe('first');
+  });
+
+  it('follows a snapshot that names the conversation it went on as', () => {
+    const next = chatRef(NEXT_SESSION);
+    const after = new DaemonLog(next, 'epoch2', 3);
+    after.add('user-1', userBody('went on'));
+    fake.watch.push('opened', after.opened());
+    expect(linkOf(tabId)?.chat).toEqual(next);
+    expect(chat()?.sessionId).toBe(NEXT_SESSION);
+    expect(texts()).toBe('went on');
+  });
+
   it('leaves the tab to its terminal when the engine fails, and offers the old way back', () => {
     log.ended('failed');
     fake.watch.push('events', log.batch());
@@ -194,5 +225,40 @@ describe('the watch', () => {
     log.change('request-r1', (body) => ({ ...body, state: { state: 'cancelled' } }) as never);
     fake.watch.push('events', log.batch());
     expect(chat()?.items.at(-1)).toMatchObject({ id: 'request-r1', state: 'cancelled' });
+  });
+});
+
+describe('a snapshot the tab cannot read', () => {
+  const unreadable = () => {
+    const { status: _, ...rest } = new DaemonLog(chatRef(), 'epoch2').snapshot();
+    return { kind: 'snapshot', ...rest };
+  };
+
+  it('is asked for again, and never shown as an empty conversation', async () => {
+    fake.answer('chat.start', () => ({ chat: chatRef(NEXT_SESSION), host: 'h2' }));
+    const other = useTerminalStore.getState().openTab(5, 'claude', '/work', { chat: true });
+    await startDaemonTab(other, fake as never, freshHost('h2', INSTANCE), {});
+    const shown = () => useChatStore.getState().chats[other];
+    const first = fake.watch.push('opened', { ...unreadable(), chat: chatRef(NEXT_SESSION) });
+    expect(first.isClosed).toBe(true);
+    expect(shown()).toMatchObject({ pane: 'terminal' });
+    expect(shown()?.phase).not.toBe('active');
+    vi.advanceTimersByTime(2000);
+    expect(fake.watch).not.toBe(first);
+    fake.watch.push('opened', new DaemonLog(chatRef(NEXT_SESSION)).opened());
+    expect(shown()).toMatchObject({ phase: 'active', pane: 'chat' });
+    forgetChat(other);
+    releaseChatHost(other);
+    useTerminalStore.getState().closeTab(other);
+  });
+
+  it('leaves the tab to its terminal after a few', () => {
+    for (let tries = 0; tries < 6; tries += 1) {
+      expect(hasEngineFailed(tabId)).toBe(false);
+      fake.watch.push('opened', unreadable());
+      vi.advanceTimersByTime(2000);
+    }
+    expect(hasEngineFailed(tabId)).toBe(true);
+    expect(chat()).toMatchObject({ phase: 'unavailable', pane: 'terminal' });
   });
 });

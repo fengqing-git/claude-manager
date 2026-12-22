@@ -2,12 +2,16 @@
 //! on its own thread so the compositor never blocks on the channel.
 
 use std::io::{Read, Write};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use cm_desktop_wire::{Decoder, ToGuest, ToHost, encode};
 
+use crate::latest::Latest;
 use crate::linux::frame_out::{FrameJob, FrameWriter, Unsent};
 use crate::on_panic::OnPanic;
+
+/// Sound kept for a writer that is behind: 200 ms. Older sound is dropped, never late.
+const MAX_SOUND_WAITING: usize = 10;
 
 pub(crate) enum FromHost {
     /// A checked message and its payload (clipboard data, a file chunk, or empty).
@@ -24,11 +28,14 @@ enum Outgoing {
     Bytes(Vec<u8>),
     Frame(FrameJob),
     Flushed(mpsc::Sender<()>),
+    /// Sound waits, which goes before whatever else does.
+    Sound,
 }
 
 #[derive(Clone)]
 pub(crate) struct HostLink {
     outgoing: mpsc::Sender<Outgoing>,
+    sound: Arc<Latest<Vec<u8>>>,
 }
 
 impl HostLink {
@@ -59,6 +66,16 @@ impl HostLink {
         }
     }
 
+    /// Sound does not wait behind frames, nor frames behind more than a little of it.
+    pub fn send_sound(&self, message: &ToHost, samples: &[u8]) {
+        let is_valid = message.validate(samples.len()).is_ok();
+        if let Some(bytes) = encode(message, samples).ok().filter(|_| is_valid)
+            && self.sound.push(bytes)
+        {
+            let _ = self.outgoing.send(Outgoing::Sound);
+        }
+    }
+
     /// The writer thread compresses the frame, then writes it after what was sent before.
     pub fn send_frame(&self, frame: FrameJob) {
         let _ = self.outgoing.send(Outgoing::Frame(frame));
@@ -77,14 +94,16 @@ impl HostLink {
 /// Starts both threads. Stdin's messages and the end of either stream arrive on `events`.
 pub(crate) fn start(events: calloop::channel::Sender<FromHost>) -> std::io::Result<HostLink> {
     let (outgoing, queue) = mpsc::channel();
+    let sound = Arc::new(Latest::new(MAX_SOUND_WAITING));
+    let waiting = Arc::clone(&sound);
     let reader_events = events.clone();
     std::thread::Builder::new()
         .name("host-reader".into())
         .spawn(move || read_stdin(&reader_events))?;
     std::thread::Builder::new()
         .name("host-writer".into())
-        .spawn(move || write_stdout(&queue, &events))?;
-    Ok(HostLink { outgoing })
+        .spawn(move || write_stdout(&queue, &waiting, &events))?;
+    Ok(HostLink { outgoing, sound })
 }
 
 fn read_stdin(events: &calloop::channel::Sender<FromHost>) {
@@ -132,24 +151,40 @@ fn read_stdin(events: &calloop::channel::Sender<FromHost>) {
     }
 }
 
-fn write_stdout(queue: &mpsc::Receiver<Outgoing>, events: &calloop::channel::Sender<FromHost>) {
+fn write_stdout(
+    queue: &mpsc::Receiver<Outgoing>,
+    sound: &Latest<Vec<u8>>,
+    events: &calloop::channel::Sender<FromHost>,
+) {
     let _ending = end_on_panic(events, "the frame writer failed");
     let mut stdout = std::io::stdout().lock();
     let mut frames = FrameWriter::new();
     for outgoing in queue {
-        let written = match outgoing {
+        let written = write_sound(sound, &mut stdout).and_then(|()| match outgoing {
+            Outgoing::Sound => Ok(()),
             Outgoing::Bytes(bytes) => stdout.write_all(&bytes).and_then(|()| stdout.flush()),
             Outgoing::Flushed(done) => {
                 let _ = done.send(());
-                continue;
+                Ok(())
             }
             Outgoing::Frame(frame) => frames.write(frame, &mut stdout, events),
-        };
+        });
         if written.is_err() {
             let _ = events.send(FromHost::Gone);
             return;
         }
     }
+}
+
+fn write_sound(sound: &Latest<Vec<u8>>, stdout: &mut impl Write) -> std::io::Result<()> {
+    let waiting = sound.take();
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    for bytes in &waiting {
+        stdout.write_all(bytes)?;
+    }
+    stdout.flush()
 }
 
 /// Each stream thread holds a sender, so the channel never closes while the other lives: a

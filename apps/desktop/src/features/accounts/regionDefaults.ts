@@ -81,6 +81,27 @@ export function isTimezone(timezone: string): boolean {
   }
 }
 
+/** Engines still list these places by an old name; Linux has them by the one of today. */
+const TODAYS_NAME: Record<string, string> = {
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Coral_Harbour': 'America/Atikokan',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Godthab': 'America/Nuuk',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+};
+
+function todaysName(timezone: string): string {
+  return TODAYS_NAME[timezone] ?? timezone;
+}
+
 /** Every time zone of a country, by names the web view may spell the old way. */
 function timezonesOf(region: string): readonly string[] {
   try {
@@ -94,18 +115,9 @@ function timezonesOf(region: string): readonly string[] {
   }
 }
 
-/** "Eastern Time": the same for every spelling of a zone. */
-function commonName(timezone: string): string | undefined {
-  return new Intl.DateTimeFormat('en', { timeZone: timezone, timeZoneName: 'longGeneric' })
-    .formatToParts()
-    .find((part) => part.type === 'timeZoneName')?.value;
-}
-
+/** By the place, never by "Eastern Time", which Toronto and New York share. */
 function isTimezoneOf(region: string, timezone: string): boolean {
-  const zones = timezonesOf(region);
-  if (zones.includes(timezone)) return true;
-  const name = commonName(timezone);
-  return zones.some((zone) => commonName(zone) === name);
+  return timezonesOf(region).some((zone) => todaysName(zone) === todaysName(timezone));
 }
 
 export interface RegionTimezone {

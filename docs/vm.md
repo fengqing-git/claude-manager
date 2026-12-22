@@ -38,7 +38,7 @@
 cm-daemon ──(UnixStream pair, fd 0)── cm-vmhelper ──fork＋沙箱──▶ cm-sandbox（QEMU）── VM
     │  ↑ SCM_RIGHTS：Ethernet、管理通道、QMP            │  ↑ vhost-user（socketpair）
     │  └─ 只會從 helper 傳往 daemon                     └── virtio-fs 伺服器（在 helper 裡）
-    └─ stderr → instances/<id>/vm/helper.log
+    └─ stderr → <state_dir>/helper.log（平常是 instances/<id>/vm/）
 ```
 
 - daemon 建立一對 `UnixStream`，子端成為 helper 的 stdin（fd 0），作為雙向控制 socket。
@@ -101,6 +101,7 @@ QEMU 以 `sandbox_init`（deny-default）限制，**套用失敗就不啟動**�
 | `configure` | 20 秒（含開啟共用資料夾） |
 | QMP 問候、每個 QMP 指令 | 各 10 秒 |
 | `set_shares` | 10 秒 |
+| `configure`、`set_shares` 送出前看要新開的共用資料夾 | 每個 5 秒，同時看；有一個沒回答就不送，錯誤說是哪一個。helper 已經開著的不再看，所以卡住的那一個不會拖住移除或加入別的 |
 | `force_stop`、等待 helper 結束 | 各 7 秒（helper 自己的期限是 5 秒）；逾時才 kill |
 
 ## QEMU 設定（macOS）
@@ -222,7 +223,7 @@ pub struct LaunchedVm {
     pub control: Box<dyn VmControl>,             // start / request_stop / force_stop / usage
     pub nic_fds: Vec<NicTransport>,              // 與 VmSpec::nics 一一對應
     pub guest: Arc<dyn GuestChannel>,            // connect(port) -> GuestStream
-    pub shares: Arc<dyn FileShareProvider>,      // guest_mounts()、apply(&ShareSet)
+    pub shares: Arc<dyn FileShareProvider>,      // guest_mounts()、apply(&ShareSet)、admit_guest()
     pub events: mpsc::Receiver<VmEvent>,         // Running / GuestStopped / Crashed
 }
 ```
@@ -231,15 +232,16 @@ pub struct LaunchedVm {
   1. `launch` 回來時 QEMU 已起來、CPU 暫停（QMP `query-status` 確認過）。
   2. 呼叫端先把 `nic_fds[0]` 接上 netstack。
   3. 再呼叫 `start()`（QMP `cont`），所以不會有 frame 沒人處理。
+  4. SSH 主機金鑰相符以後呼叫 `shares.admit_guest()`：Windows 從這時起才讓 Linux 看到共用資料夾（見〈安全重點〉）。
 - `VmSpec`：
   - `id`：`[A-Za-z0-9-]`，最長 64。
   - `nics`：目前只支援 1 張，MTU 1500。
   - `shares`：`ShareKey` 為 `[a-z0-9-]{1,32}`；`host_path` 必須是已正規化（canonical）的絕對路徑。
     - 後端不會自己解開 symlink，因為 guest 會掛在完全相同的路徑。
-  - `state_dir`：放 `uefi-vars.fd`、`vm.lock`、`vm.lock.pid`、`console.log`、`helper.log`。
+  - `state_dir`：放 `uefi-vars.fd`、`vm.lock`、`vm.lock.pid`、`console.log`、`helper.log`。平常是 `instances/<id>/vm`；帳號的磁碟在別的位置時（`docs/data-model.md`〈帳號磁碟的位置〉）是 `<位置>/<id>`，`<id>` 是小寫帶連字號的寫法。
     - 啟動時建立（0700）；`helper.log` 超過 8 MiB 會先改名成 `.1`。
   - `guest_owner`：共用檔案在 Linux 裡呈現的 uid／gid。
-  - `hidden`：Linux 永遠看不到的主機資料夾（Claude Manager 自己的資料夾），即使位於共用資料夾裡；VM 的整個生命週期固定，不必已經存在。
+  - `hidden`：Linux 永遠看不到的主機資料夾（Claude Manager 自己的資料夾，以及帳號磁碟的所有位置），即使位於共用資料夾裡；VM 的整個生命週期固定，不必已經存在。
 - 程式與資料的位置，由 helper 推導（`MacAssets::around_helper`）：
   - helper：`$CM_VMHELPER`（安裝好的 App 忽略），否則執行檔旁邊。
   - QEMU：helper 旁邊的 `cm-sandbox`。
@@ -341,6 +343,24 @@ pub struct LaunchedVm {
   - 全程寫在 `disk.img.partial`，完成才改名；目的地已存在就拒絕。
 - `grow_disk`：只能加大，縮小會被拒絕。guest 下次開機時由 growpart＋resize_rootfs 擴大檔案系統。
 - 這些函式都會阻塞，請在 `spawn_blocking` 裡呼叫。
+
+### 搬到另一個位置
+
+搬移帳號的磁碟（`docs/data-model.md`〈`disk_locations` 與 `disk_moves`〉）時，`vm/` 裡的檔案逐個複製到 `.moving-<id>/`，全部比對過才換上。不複製的只有 `vm.lock`、`vm.lock.pid`（寫到一半是 `vm.lock.pid.new`）、`.DS_Store` 與搬移的標記 `.cm-move.json`，需要時都會重新建立；其他檔案認不得也帶走。裡面有子資料夾或連結時不搬，並說明是哪一個。
+
+| 函式 | 做什麼 |
+|---|---|
+| `hold_disk(vm)` | 拿住磁碟，存在期間 VM 不能從它啟動；已經有 VM 開著它時回 `None`。macOS 拿 `vm.lock`，Windows 開著 `disk.img`、不讓別人寫入 |
+| `clone_file(source, target)` | 同一個 APFS 卷宗裡直接 clone；檔案系統做不到時回 `false`，改用複製 |
+| `create_copy(path)` | 建立只有使用者自己能開的新空檔案，寫入不經系統快取 |
+| `copy_contents(source, target, step)` | 複製內容、留下空洞，再 `fsync`；回傳來源的 `Contents` |
+| `open_uncached(path)` | 開啟檔案來讀磁碟上真正的內容，不經系統快取，不跟隨連結 |
+| `read_contents(file, step)` | 讀一遍檔案，回傳它的 `Contents` |
+
+- **只讀有資料的區段**：macOS 用 `SEEK_DATA`／`SEEK_HOLE`，Windows 用 `FSCTL_QUERY_ALLOCATED_RANGES`。區段裡全為 0 的區塊不寫，在複本裡也是空洞。還在快取裡的資料不一定列得出來，所以拿住磁碟以前先把原來的檔案刷到磁碟上（Windows 拿住以後就不能刷了）；複製完再列一次，不同就當成原來的檔案變了。
+- **比對**：`Contents` 是檔案長度與 32 位元組的摘要。摘要不管空洞在哪裡，內容相同就相同。複製時算一次，寫完後不經快取（macOS `F_NOCACHE`，Windows `FILE_FLAG_NO_BUFFERING`）重讀複本再算一次，兩者與長度都要相同；實際佔用超過原來的兩倍時只寫 log。
+- **進度與取消**：每處理一段就把它的位元組數交給 `step`，加起來約等於 `allocated_bytes`（只算有資料的區段）；`step` 回 `Break` 就停下，回 `ErrorKind::Interrupted`。
+- **斷電**：每個檔案與 `.moving-<id>/` 都 `fsync` 過才改名，改名與新的標記都 `fsync` 過才在資料庫切換。切換或搬回以後、Linux 從那一份啟動以前，先刷一次資料資料夾所在的磁碟，刷不了只寫 log。刪除舊的以前，再刷一次新的那份的檔案與名稱，以及資料資料夾所在的磁碟（macOS 是 `F_FULLFSYNC`）：SQLite 在 macOS 提交時只做 `fsync`，斷電可能丟掉最後幾筆，資料庫就又指著舊的。其他任何一次失敗都不切換、不刪除。
 
 ## cloud-init seed（`cm_vm::seed`）
 
@@ -581,7 +601,8 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
   - helper.log（`tree/refusals.rs`）：macOS 拒絕 helper 在共用資料夾裡的 LOOKUP、OPEN／OPENDIR、READ／READDIR（`EPERM`、`EACCES`）時，每個 share 的每種操作與錯誤第一次記一則 warning（`share` 是 key、`folder` 是共用資料夾本身的路徑、`operation`、`errno`），之後同一種最多每 10 分鐘記一則，附這段期間被拒的次數（`refused`）；不記資料夾裡的檔名或內容。guest 照樣收到同一個錯誤（`fuse/errno.rs`）。建立不算在內：隱藏的資料夾名稱由 tree 自己回 `EACCES`。
 - 同一個 (dev, ino) 在同一個 share 裡只有一個 nodeid，所以硬連結正常（pnpm 的 `node_modules`）。回報的 ino 是 Mac 的 ino，重開機後 git index 仍有效。
 - 唯讀的 share 所有寫入型操作回 `EROFS`，連 root 也一樣；跨 share 的 rename／link 回 `EXDEV`。
-- Claude Manager 自己的資料夾（`configure` 的 `hidden`：資料、log 與 `claudeN` 指令所在的資料夾）在共用資料夾裡也看不到，例如共用家目錄時：每次套用分享都重新讀取它們與上層資料夾的身分（device＋inode），讀過的會保留（最多 256 個），所以在 Mac 上被搬走的仍然隱藏；共用資料夾裡的 LOOKUP 碰到其中之一或它們裡面的東西（身分相同，或依路徑位於 share 底下、不分大小寫，所以還沒建立的也算）就回 `ENOENT`，列目錄時略過，在這些名稱上建立、刪除、改名回 `EACCES`；通往它們的資料夾（例如共用家目錄時的 `Library`、`.local`）可以建立，但不能改名、也不能被檔案或連結佔用名稱（`EACCES`），以免把它們搬走或導到別處；不跟隨 symlink。
+- Claude Manager 自己的資料夾（`configure` 的 `hidden`：資料、log、`claudeN` 指令所在的資料夾，與帳號磁碟的所有位置）在共用資料夾裡也看不到，例如共用家目錄時：每次套用分享都重新讀取它們與上層資料夾的身分（device＋inode），讀過的會保留（最多 256 個），所以在 Mac 上被搬走的仍然隱藏；共用資料夾裡的 LOOKUP 碰到其中之一或它們裡面的東西（身分相同，或依路徑位於 share 底下、不分大小寫，所以還沒建立的也算）就回 `ENOENT`，列目錄時略過，在這些名稱上建立、刪除、改名回 `EACCES`；通往它們的資料夾（例如共用家目錄時的 `Library`、`.local`）可以建立，但不能改名、也不能被檔案或連結佔用名稱（`EACCES`），以免把它們搬走或導到別處；不跟隨 symlink。
+  - 帳號磁碟的位置可能在睡著、壞掉或剛拔掉的磁碟上，所以隱藏它們不靠讀取：名稱是 `Claude Manager Linux` 或 `Claude Manager Linux (dev)`（不分大小寫）的檔案或資料夾，在任何共用資料夾裡都看不到，也不能建立、刪除或改名；共用資料夾本身就是位置、或在位置裡面時，裡面是空的。磁碟沒有回應、換了掛載點，或位置在帳號啟動後才建立時都一樣（`tree/hidden/locations.rs`）。位置的身分（在 Mac 上被改名後仍要隱藏）另外讀：每個位置同時只有一條執行緒，只讀共用資料夾碰得到的磁碟（開機磁碟，或和某個共用資料夾同一個 `/Volumes/<名稱>`）；套用分享最多等 1 秒，之後才來的答案一樣記下。一個叫不醒的磁碟因此拖不住別的帳號開機或改共用資料夾。
 - 撤銷：`replace` 移除的 share，節點與已開啟的 handle 立刻失效。路徑與唯讀設定都沒變的 key 保留節點與 handle。
 - 擁有者一律呈現 `VmSpec.guest_owner`；`chown` 只記在節點上。mode 只留 0o777 與目錄的 sticky，一律去掉 setuid／setgid。
 - 能建一般檔、FIFO 與 unix socket（名稱上限 103 bytes，macOS 的 `sockaddr_un` 限制）；裝置檔回 `EPERM`。socket 只有節點：連線在 Linux 核心裡完成，碰不到 Mac。
@@ -678,6 +699,8 @@ instances/<id>/vm/{efi-vars.fd, machine-id.bin}（VZ 時代留下的，QEMU 不�
 instances/<id>/keys/{client_ed25519 (0600), host_ed25519.pub}
 ```
 
+帳號的磁碟在別的位置時，`instances/<id>/vm/` 換成 `<位置>/<id>/`，檔名相同；`keys/` 不變（`docs/data-model.md`〈帳號磁碟的位置〉）。
+
 ## 安全重點
 
 - 網路：
@@ -689,9 +712,10 @@ instances/<id>/keys/{client_ed25519 (0600), host_ed25519.pub}
   - 只允許 public key 登入；root 不能登入。
 - 共用資料夾：
   - 只把明確授權的資料夾交給 virtio-fs 服務；guest 內的 root 也拿不到其他路徑。
-  - Claude Manager 自己的資料夾在共用資料夾裡也對 Linux 隱藏：Mac 由 `cm-virtiofs` 處理（見〈共用資料夾〉）；Windows 由 `cm-guest-bridge` 的 SFTP 伺服器以標準路徑加檔案身分（磁碟區序號＋檔案索引）做同樣的處理，換大小寫或用 8.3 短檔名都繞不過；通往它們的資料夾不能改名、刪除或改屬性。列 `C:\` 這類目錄時，讀不到屬性的項目（例如 `pagefile.sys`）略過，不會讓整個列表失敗。
+  - Claude Manager 自己的資料夾在共用資料夾裡也對 Linux 隱藏：Mac 由 `cm-virtiofs` 處理（見〈共用資料夾〉）；Windows 由 `cm-guest-bridge` 的 SFTP 伺服器以標準路徑加檔案身分（磁碟區序號＋檔案索引）做同樣的處理，換大小寫或用 8.3 短檔名都繞不過；通往它們的資料夾不能改名、刪除或改屬性。列 `C:\` 這類目錄時，讀不到屬性的項目（例如 `pagefile.sys`）略過，不會讓整個列表失敗。帳號磁碟的位置和 Mac 一樣先用名稱擋（名稱裡有 `~`、可能是 8.3 短檔名時才比對身分），共用資料夾本身就是位置、或在位置裡面時是空的；身分在自己的執行緒上讀，只讀和某個共用資料夾同一個磁碟機的位置，最多等 1 秒（`sftp/hidden/locations.rs`）。
   - Mac 上不共用會蓋住 Linux 自己資料夾的路徑（`/`、`/usr`、`/mnt/cm` 等，`cm_model::LINUX_RESERVED_PATHS`），因為共用資料夾在 Linux 裡掛在相同的路徑；Windows 的資料夾在 Linux 裡是 `/mnt/cm-host/<磁碟代號>/…`（`C:\` 是 `/mnt/cm-host/c`）。
   - 路徑必須 canonical，開啟時逐段不跟隨 symlink。
+  - Windows：Linux 開機途中就掛好 sshfs，但檔案服務一開始是關著的（`SharedRoots::closed`），根目錄是空的，什麼都列不出、打不開。SSH 握手證明它就是這個帳號的 Linux 以後才開放（`admit_guest`）。資料夾仍在啟動時就設好，所以打不開的資料夾照樣在那時就報錯，開機也不會變慢；sshfs 不快取「不存在」與目錄內容，所以開放以後立刻看得到。
 - 程序隔離：
   - guest 逃出到 QEMU 也只有繼承的 fd，讀不到使用者檔案。
 - 輸入上限：

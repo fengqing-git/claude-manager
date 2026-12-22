@@ -46,7 +46,7 @@ impl Crew {
             drafts.push(draft);
         }
         let ids: Vec<String> = drafts.iter().map(|draft| draft.task.id.clone()).collect();
-        if let Some(first) = drafts.first_mut() {
+        if let Some((first, rest)) = drafts.split_first_mut() {
             let others: Vec<String> = ids
                 .iter()
                 .skip(1)
@@ -58,6 +58,14 @@ impl Crew {
                  compare them, merge one and close the others as kept",
                 others.join(" and ")
             ));
+            // The first alone is answered with, so it says what there is to say of the others.
+            for other in rest {
+                for warning in std::mem::take(&mut other.warnings) {
+                    if !first.warnings.contains(&warning) {
+                        first.warnings.push(format!("{}: {warning}", other.task.id));
+                    }
+                }
+            }
         }
         let (key, listed) = (group_key(&group), ids.join(","));
         self.store

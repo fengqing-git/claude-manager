@@ -15,10 +15,20 @@ pub(super) fn pasted(text: &str) -> String {
     format!("{PASTE_START}{}{PASTE_END}", sanitize(text))
 }
 
-/// Words opening the box with `!` or `#` would switch it to bash or memory mode; a space won't.
+/// `/` and a name, as the CLI tells its slash commands. A first word with another `/` in it is a
+/// path, and what it opens is words.
+pub(super) fn is_command(text: &str) -> bool {
+    text.strip_prefix('/')
+        .and_then(|rest| rest.split(char::is_whitespace).next())
+        .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+}
+
+/// Words opening the box with `!` or `#` would switch it to bash or memory mode, and a path would
+/// open the menu of commands, which takes the Enter; a space won't. A command stays one.
 pub(super) fn as_prompt(words: &str) -> String {
     let start = words.trim_start();
-    if start.starts_with(['!', '#']) {
+    let is_path = start.starts_with('/') && !is_command(start);
+    if start.starts_with(['!', '#']) || is_path {
         format!(" {start}")
     } else {
         words.to_owned()
@@ -47,7 +57,32 @@ mod tests {
     fn keeps_what_could_open_a_mode_from_opening_it() {
         assert_eq!(as_prompt("  !ls"), " !ls");
         assert_eq!(as_prompt("# note"), " # note");
+        assert_eq!(as_prompt("/w/notes.md look"), " /w/notes.md look");
+        assert_eq!(as_prompt("/compact now"), "/compact now");
         assert_eq!(as_prompt("plain"), "plain");
+    }
+
+    #[test]
+    fn tells_a_command_from_words_that_open_with_a_path() {
+        for text in [
+            "/compact",
+            "/clear now",
+            "/plugin:skill\nwith words",
+            "/mcp__a__b",
+        ] {
+            assert!(is_command(text), "{text}");
+        }
+        for text in [
+            "",
+            "/",
+            "/ compact",
+            "//",
+            "/w/notes.md look",
+            "/tmp/",
+            "see /compact",
+        ] {
+            assert!(!is_command(text), "{text}");
+        }
     }
 
     #[test]

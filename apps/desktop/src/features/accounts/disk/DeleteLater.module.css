@@ -1,0 +1,21 @@
+/* Status color for the icon only: it says what happens later, not that something is wrong. */
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-wrap: pretty;
+}
+
+.line > span {
+  min-width: 0;
+}
+
+.line svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((1lh - 14px) / 2);
+  color: var(--color-warn);
+}

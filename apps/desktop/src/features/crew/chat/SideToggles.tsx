@@ -13,14 +13,16 @@ import { useFormat } from '@/lib/useFormat';
 import { IconButton } from '@/ui/IconButton';
 import { Tooltip } from '@/ui/Tooltip';
 import styles from './SideToggles.module.css';
+import type { TrayNews } from './trayNews';
 import type { Sides } from './useSides';
 
-/** How many things wait for the person, on the corner of the tasks' button. */
-function Badge({ count }: { count: number }) {
+/** How many things wait for the person, on the corner of the tasks' button: a ring as one comes. */
+function Badge({ count, news }: { count: number; news: TrayNews }) {
   const format = useFormat();
   return (
     <span className={styles.badge} aria-hidden="true">
       {format.number(count)}
+      {news.isUnseen && news.arrivals > 0 && <span key={news.arrivals} className={styles.ring} />}
     </span>
   );
 }
@@ -75,15 +77,19 @@ export function TasksToggle({
   sides,
   controls,
   needsYou,
+  news,
 }: {
   sides: Sides;
   controls: string;
   /** Everything of the project that waits for the person. */
   needsYou: number;
+  /** What of it came while the side was put away. */
+  news: TrayNews;
 }) {
   const { t } = useTranslation();
   const state = sides.states.panel;
   const press = () => sides.press('panel');
+  const note = news.isUnseen ? t('crew.rail.news') : undefined;
   if (state === 'drawer') {
     const isOpen = sides.open === 'panel';
     const label =
@@ -93,13 +99,14 @@ export function TasksToggle({
         <Button
           ref={sides.toggles.panel}
           className={styles.tasksDrawer}
-          aria-label={label}
+          data-news={news.isUnseen || undefined}
+          aria-label={note ? `${label}${t('common.listSeparator')}${note}` : label}
           aria-expanded={isOpen}
           aria-controls={controls}
           onPress={press}
         >
           <ListChecks size={16} strokeWidth={1.9} aria-hidden="true" />
-          {needsYou > 0 && !isOpen && <Badge count={needsYou} />}
+          {needsYou > 0 && !isOpen && <Badge count={needsYou} news={news} />}
         </Button>
       </Tooltip>
     );
@@ -116,13 +123,15 @@ export function TasksToggle({
             ? t('crew.rail.showListWithCount', { count: needsYou })
             : t('crew.rail.showList')
       }
+      note={note}
       controls={controls}
       isShown={isShown}
       ref={sides.toggles.panel}
       className={styles.tasks}
+      data-news={news.isUnseen || undefined}
       onPress={press}
     >
-      {isAsking && <Badge count={needsYou} />}
+      {isAsking && <Badge count={needsYou} news={news} />}
     </PanelToggleButton>
   );
 }

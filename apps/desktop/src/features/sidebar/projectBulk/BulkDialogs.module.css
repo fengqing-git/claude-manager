@@ -1,0 +1,64 @@
+/* The conversations a question is about: a quiet well, one line each. */
+.list {
+  display: grid;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: var(--radius-field);
+  list-style: none;
+  background: var(--color-control);
+}
+
+.row,
+.more {
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+:is(.row, .more) + :is(.row, .more) {
+  border-top: 1px solid var(--color-separator);
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+/* Up to half the line; the title gives way first, and long notes wrap under themselves. */
+.note {
+  flex: none;
+  max-width: 55%;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-align: end;
+  text-wrap: balance;
+}
+
+.more {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* Three ways on, as a macOS alert stacks them: the suggested one first, each the full width,
+   so a long label in any language stays on one line. */
+.stack {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+.wide {
+  width: 100%;
+}

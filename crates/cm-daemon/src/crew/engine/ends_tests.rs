@@ -258,6 +258,12 @@ fn a_program_that_ended_says_why_when_it_did() {
         }
     );
     assert_eq!(
+        of_start(NOT_MOUNTED),
+        End::CannotStart {
+            detail: NOT_MOUNTED.into()
+        }
+    );
+    assert_eq!(
         kind(&of_start("git worktree took longer than 10 minutes")),
         "cannot start"
     );
@@ -430,6 +436,12 @@ fn a_stop_names_its_cause_when_the_app_has_one_sentence_for_it() {
         ),
         (Reason::Exited, "it ended (exit code 1)", None),
         (Reason::ByYou, "no space left on device", None),
+        (
+            Reason::CannotStart,
+            NOT_MOUNTED,
+            Some(Cause::RecordsNotMounted),
+        ),
+        (Reason::ByYou, NOT_MOUNTED, None),
         (
             Reason::CannotStart,
             "git worktree list failed: fatal: failed to read .git/worktrees/cm-task-t1/commondir: Too many open files",

@@ -83,14 +83,14 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
   app-update/                  安裝更新的紀錄：`swap.log`（替換過程）、`launched`（新版 App 啟動後寫入的版本）
   components/linux/<version>/  Debian 基底映像
   downloads/                   可續傳的下載暫存
-  instances/<uuid>/vm/         磁碟、seed、UEFI 變數、log
+  instances/<uuid>/vm/         磁碟、seed、UEFI 變數、log；也可以在別的磁碟上（`docs/data-model.md`〈帳號磁碟的位置〉）
   instances/<uuid>/keys/       SSH 金鑰
   instances/<uuid>/browser/    到 v0.1.62 為止的版本留下的主機瀏覽器資料，不再使用
   conversations/               跨帳號共用的 Claude Code 對話
   chats/<host>/record.json     背景服務保管的對話分頁：App 的資料（分頁、草稿、卡片上的選擇、子對話待送的回報；0.1.56 以前的 v1 另有等待中的訊息，讀得回、不再寫；最多 256 KiB），每次變動就整份換掉，跨背景服務重新啟動保留
   chats/<host>/conversation.json  背景服務跑的對話（0.1.56 起每個對話分頁都是，`docs/daemon-chat/stage2.md`）：id 鏈、啟動時的選擇、等待中訊息的全文、有沒有沒看過的結尾、標題與怎麼結束的；佇列或狀態一變就整份換掉，跨背景服務重新啟動保留，［繼續］依它接著跑
   chats/<host>/images/         同一個對話分頁的草稿與等待中訊息的相片（每個 32 張、64 MiB，全部 256 MiB）
-  trash/                       刪除中的資料（每次啟動時清空）
+  trash/                       刪除中的資料（每次啟動時清空；資料庫裡還有的帳號先放回去）
   run/                         daemon.lock、cm.sock、pids/（每次啟動時清空）
   run/chats/<host>/            保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.old.jsonl`（約 32 MiB；每次啟動時清空，對話結束即刪）
 ~/Library/Logs/dev.zoe.claude-manager/

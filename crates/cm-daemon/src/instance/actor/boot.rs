@@ -16,23 +16,28 @@ pub(super) struct Boot {
     pub(super) generation: u64,
     pub(super) cancel: CancellationToken,
     pub(super) waiters: Vec<Reply<InstanceStatus>>,
+    /// For a start that only tries the disk of an account being moved: hears how it went, and
+    /// the account's state does not follow it.
+    pub(super) trial: Option<Reply<()>>,
 }
 
 impl Actor {
-    pub(super) fn begin_boot(&mut self, account: Account) {
+    pub(super) fn begin_boot(&mut self, account: Account, trial: Option<Reply<()>>) {
         let Some(commands) = self.myself.upgrade() else {
             return;
         };
         self.generation += 1;
         let generation = self.generation;
         let cancel = CancellationToken::new();
-        self.set_state(InstanceState::Starting {
-            phase: if self.instance.is_timezone_settled {
-                account.first_phase()
-            } else {
-                BootPhase::CheckingProxy
-            },
-        });
+        if trial.is_none() {
+            self.set_state(InstanceState::Starting {
+                phase: if self.instance.is_timezone_settled {
+                    account.first_phase()
+                } else {
+                    BootPhase::CheckingProxy
+                },
+            });
+        }
         let progress_commands = commands.clone();
         let progress: ProgressFn = Box::new(move |phase, percent| {
             let _ = progress_commands.send(Command::BootProgress {
@@ -55,6 +60,7 @@ impl Actor {
             generation,
             cancel,
             waiters: Vec::new(),
+            trial,
         });
     }
 
@@ -62,7 +68,7 @@ impl Actor {
         let is_current = self
             .boot
             .as_ref()
-            .is_some_and(|boot| boot.generation == generation);
+            .is_some_and(|boot| boot.generation == generation && boot.trial.is_none());
         if !is_current {
             return;
         }
@@ -80,7 +86,11 @@ impl Actor {
         }
     }
 
-    pub(super) fn boot_finished(&mut self, generation: u64, result: Result<Machine, ApiError>) {
+    pub(super) async fn boot_finished(
+        &mut self,
+        generation: u64,
+        result: Result<Machine, ApiError>,
+    ) {
         let Some(boot) = self.boot.take_if(|boot| boot.generation == generation) else {
             // A cancelled boot finished after all; make sure nothing keeps running.
             if let (Ok(machine), Some(account)) = (result, self.account.as_ref()) {
@@ -88,6 +98,9 @@ impl Actor {
             }
             return;
         };
+        if let Some(trial) = boot.trial {
+            return self.trial_finished(trial, result).await;
+        }
         let outcome = match result {
             Ok(machine) => {
                 self.machine = Some(machine);
@@ -141,6 +154,11 @@ async fn start(
     let instance = admitted.account.clone();
     let timezone = regions.beside(admitted);
     let machine = account.boot(&instance, progress, cancel).await?;
+    // Before anyone can use it: a disk its last move left behind is out of date from now on.
+    if let Err(error) = account.note_started().await {
+        account.stop(Some(machine), cancel).await;
+        return Err(error);
+    }
     // A stop finds Linux up already and need not wait for this.
     match cancel.run_until_cancelled(timezone.finish(account)).await {
         Some(Err(error)) => {

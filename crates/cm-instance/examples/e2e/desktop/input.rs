@@ -143,11 +143,13 @@ pub async fn typing(env: &mut Env, host: &mut Host, id: WindowId) -> anyhow::Res
         text: "你".to_owned(),
         cursor_begin: 3,
         cursor_end: 3,
+        time: None,
     })
     .await?;
     host.pump_for(Duration::from_millis(300)).await;
     host.send(&ToGuest::Commit {
         text: "你好".to_owned(),
+        time: None,
     })
     .await?;
     host.settle(Duration::from_secs(1), Duration::from_secs(10))
@@ -223,17 +225,24 @@ pub async fn tap(host: &mut Host, key: u32, modifiers: &[u32]) -> anyhow::Result
         host.send(&ToGuest::Key {
             code: *modifier,
             pressed: true,
+            time: None,
         })
         .await?;
     }
     for pressed in [true, false] {
-        host.send(&ToGuest::Key { code: key, pressed }).await?;
+        host.send(&ToGuest::Key {
+            code: key,
+            pressed,
+            time: None,
+        })
+        .await?;
         host.pump_for(Duration::from_millis(60)).await;
     }
     for modifier in modifiers.iter().rev() {
         host.send(&ToGuest::Key {
             code: *modifier,
             pressed: false,
+            time: None,
         })
         .await?;
     }

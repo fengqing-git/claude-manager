@@ -30,6 +30,14 @@ impl FolderRules {
             rules: cm_platform::FolderRules::new(PathBuf::new(), protected),
         }
     }
+    /// These rules, also protecting `folders`: canonical already, and not looked at, because
+    /// the disk they are on may be asleep or away.
+    #[must_use]
+    pub(crate) fn with_protected(self, folders: &[PathBuf]) -> Self {
+        Self {
+            rules: self.rules.with_protected(folders.iter().cloned()),
+        }
+    }
     /// The folders Linux must never see, also inside a shared folder.
     pub(crate) fn protected(&self) -> &[PathBuf] {
         self.rules.protected()
@@ -43,5 +51,21 @@ impl FolderRules {
                 V::OwnFolder(_) => Rejection::Protected,
                 V::NotCanonical => Rejection::NoLinuxPath,
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn added_folders_are_protected_without_being_resolved() {
+        let away = PathBuf::from(r"E:\Claude Manager Linux");
+        let rules = FolderRules::default().with_protected(std::slice::from_ref(&away));
+        assert_eq!(rules.protected(), std::slice::from_ref(&away));
+        for path in [away.clone(), away.join("x")] {
+            assert!(matches!(rules.check(&path), Err(Rejection::Protected)));
+        }
+        assert!(rules.check(Path::new(r"E:\")).is_ok());
     }
 }

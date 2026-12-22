@@ -1,4 +1,5 @@
 mod boot;
+mod moving;
 mod runtime;
 
 use std::collections::HashSet;
@@ -7,8 +8,8 @@ use std::sync::Arc;
 
 use cm_model::{Instance, Preferences, SessionId};
 use cm_proto::{
-    ApiError, ErrorCode, Event, InstanceState, InstanceStatus, Notice, NoticeCode, SessionClosed,
-    SessionInfo, SetupState, StatusChanged,
+    ApiError, DiskMissing, ErrorCode, Event, InstanceState, InstanceStatus, Notice, NoticeCode,
+    SessionClosed, SessionInfo, SetupState, StatusChanged,
 };
 use jiff::Timestamp;
 use tokio::sync::{mpsc, watch};
@@ -146,6 +147,8 @@ impl Actor {
                 let context = Arc::clone(&self.context);
                 let result = if matches!(self.state(), InstanceState::Deleting) {
                     Err(deleting())
+                } else if matches!(self.state(), InstanceState::Moving { .. }) {
+                    Err(self.is_moving())
                 } else if let Ok(_unpaused) = context.lifecycle.try_read() {
                     self.stop(&CancellationToken::new(), NoticeCode::InstanceStopping)
                         .await;
@@ -161,6 +164,15 @@ impl Actor {
                     return ControlFlow::Break(());
                 }
                 self.set_state(InstanceState::Stopped);
+            }
+            Command::BeginMove { moving, reply } => {
+                let _ = reply.send(self.begin_move(moving));
+            }
+            Command::MoveOn(moving) => self.move_on(moving),
+            Command::TryDisk { reply } => self.try_disk(reply),
+            Command::FinishMove { error, reply } => {
+                self.finish_move(error);
+                let _ = reply.send(());
             }
             Command::OpenSession { open, reply } => {
                 let _ = reply.send(self.open_session(*open));
@@ -188,6 +200,7 @@ impl Actor {
                 }
             }
             Command::Shutdown { force, reply } => {
+                self.abandon_trial(&force).await;
                 self.stop(&force, NoticeCode::DaemonStopping).await;
                 let _ = reply.send(());
                 return ControlFlow::Break(());
@@ -197,7 +210,9 @@ impl Actor {
                 phase,
                 percent,
             } => self.boot_progress(generation, phase, percent),
-            Command::BootFinished { generation, result } => self.boot_finished(generation, result),
+            Command::BootFinished { generation, result } => {
+                self.boot_finished(generation, result).await;
+            }
             Command::Hold { reply } => {
                 if let Some(guard) = self.hold() {
                     let _ = reply.send(guard);
@@ -249,6 +264,9 @@ impl Actor {
                     self.publish_status();
                 }
             }
+            Command::SetDiskMissing(missing) => {
+                self.set_disk_missing(missing.map(|missing| *missing));
+            }
             Command::SetReceiverPlugins(plugins) => {
                 // Late news about a Linux that has stopped since is not shown.
                 let is_shown = plugins.is_empty() || self.state() == InstanceState::Running;
@@ -258,8 +276,38 @@ impl Actor {
                     self.publish_status();
                 }
             }
+            Command::SetOldDisk(old) => {
+                let old = old.map(|old| *old);
+                if self.status.borrow().old_disk != old {
+                    self.status.send_modify(|status| status.old_disk = old);
+                    self.publish_status();
+                }
+            }
         }
         ControlFlow::Continue(())
+    }
+
+    /// Once the disk is back, a start that failed because it was away has nothing left to say.
+    fn set_disk_missing(&mut self, missing: Option<DiskMissing>) {
+        let is_over = missing.is_none()
+            && matches!(
+                self.state(),
+                InstanceState::Failed { error } if error.code == ErrorCode::DiskMissing
+            );
+        if self.status.borrow().disk_missing == missing && !is_over {
+            return;
+        }
+        self.status.send_modify(|status| {
+            status.disk_missing = missing;
+            if is_over {
+                status.last_error = None;
+            }
+        });
+        if is_over {
+            self.set_state(InstanceState::Stopped);
+        } else {
+            self.publish_status();
+        }
     }
 
     /// A new hold, which also keeps a Linux VM from stopping on its own when idle.
@@ -290,13 +338,14 @@ impl Actor {
                     let _ = reply.send(Err(restoring()));
                     return;
                 };
-                self.begin_boot(account);
+                self.begin_boot(account, None);
                 Ok(())
             }
             InstanceState::Starting { .. } | InstanceState::Running => Ok(()),
             InstanceState::Stopping => {
                 Err(ApiError::new(ErrorCode::Busy, "the account is stopping"))
             }
+            InstanceState::Moving { .. } => Err(self.is_moving()),
             InstanceState::Deleting => Err(deleting()),
         };
         match (result, &mut self.boot) {
@@ -313,7 +362,9 @@ impl Actor {
     /// Stops the account. Gracefully until `force` is cancelled; sessions are told why.
     async fn stop(&mut self, force: &CancellationToken, reason: NoticeCode) {
         match self.state() {
-            InstanceState::Stopped | InstanceState::Deleting => return,
+            InstanceState::Stopped | InstanceState::Moving { .. } | InstanceState::Deleting => {
+                return;
+            }
             InstanceState::Failed { .. } => {
                 self.set_state(InstanceState::Stopped);
                 return;
@@ -331,6 +382,12 @@ impl Actor {
         }
         self.set_state(InstanceState::Stopping);
         self.end_sessions(reason);
+        self.stop_linux(force).await;
+        self.settle_stopped();
+    }
+
+    /// Stops Linux and waits until it is down, gracefully until `force` is cancelled.
+    async fn stop_linux(&mut self, force: &CancellationToken) {
         let (account, machine) = (self.account.clone(), self.machine.take());
         if let Some(account) = account {
             // This account's own deadline: running out forces this account alone, never the
@@ -349,7 +406,6 @@ impl Actor {
             account.stop(machine, &deadline).await;
             timer.abort();
         }
-        self.settle_stopped();
     }
 
     /// Forgets everything that only exists while Linux runs, and shows the account stopped.

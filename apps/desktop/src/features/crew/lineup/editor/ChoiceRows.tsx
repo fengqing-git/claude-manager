@@ -94,6 +94,7 @@ export function ChoiceRows({
             onPatch(patch);
           }}
           onOpenChange={setIsListOpen}
+          opens="model"
         >
           {main.map(modelItem)}
           {unlisted && (

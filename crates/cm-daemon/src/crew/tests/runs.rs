@@ -228,6 +228,8 @@ async fn a_worker_that_cannot_work_is_told_of_once_and_its_tasks_go_on_when_it_c
     );
     let counts = || fixture.crew.goal_view(&fixture.goal).unwrap().counts;
     assert_eq!((counts().needs_you, counts().waiting), (1, 0));
+    let down = || fixture.crew.workers_down().len();
+    assert_eq!(down(), 1);
     fixture.crew.check_workers_now().await;
     assert!(fixture.engines.is_idle().await, "not checked yet");
 
@@ -237,6 +239,7 @@ async fn a_worker_that_cannot_work_is_told_of_once_and_its_tasks_go_on_when_it_c
     fixture.crew.pass().await;
     let again = fixture.engines.next().await;
     assert_eq!(again.spec.task, task);
+    assert_eq!(down(), 1, "it only tries again");
     again.end(end());
     fixture.until(&task, CrewTaskState::Waiting).await;
     assert_eq!(fixture.news(), "");
@@ -257,6 +260,7 @@ async fn a_worker_that_cannot_work_is_told_of_once_and_its_tasks_go_on_when_it_c
             .iter()
             .all(|worker| worker.state != CrewWorkerState::Unavailable)
     );
+    assert_eq!(down(), 0);
 }
 
 #[tokio::test(start_paused = true)]

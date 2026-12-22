@@ -4,19 +4,18 @@ import { detachedPortSettled } from '@/features/claudeChat/viewer/daemonAsk';
 import type { ChatHost, ChatRecord } from '@/ipc/types';
 import {
   chatHostOf,
+  endHost as end,
   type HostClient,
   isHostOver,
   isRoleRunning,
   releaseChatHost,
+  tabOfHost,
 } from './chatHosts';
-import { forgetHostRecord, hostRecordOf, readHostRecord } from './hostRecord';
+import { forgetHostRecord, hostRecordOf, patchHostRecord, readHostRecord } from './hostRecord';
 import { handOnLeftHosts, leaveHost } from './leftHosts';
 import { giveBackToPhone } from './phoneHandBack';
 import { giveBackToPlugin } from './pluginHandBack';
-
-function end(client: HostClient, host: string): void {
-  void client.call('chatHost.end', { host }).catch(() => {});
-}
+import { currentTabRecord } from './tabRecord';
 
 /** Says in the record that the tab was closed, so a relaunch meanwhile never brings it back. */
 function markClosing(client: HostClient, host: ChatHost): void {
@@ -30,6 +29,12 @@ function markClosing(client: HostClient, host: ChatHost): void {
       revision: host.revision,
     })
     .catch(() => {});
+}
+
+/** The host of a closed tab is this tab's now: a relaunch puts it back as this one. */
+function unmarkClosing(tabId: string): void {
+  const tab = currentTabRecord(tabId);
+  if (tab) void patchHostRecord(tabId, 'tab', tab, { immediate: true });
 }
 
 /**
@@ -59,7 +64,7 @@ export function endChatHost(tabId: string): void {
   // A worktree is being removed through the conversation: its host goes once that is done.
   const removal = detachedPortSettled(tabId);
   if (!removal) {
-    end(client, host.id);
+    void end(client, host.id);
     return;
   }
   markClosing(client, host);
@@ -68,8 +73,8 @@ export function endChatHost(tabId: string): void {
 
 /**
  * A tab about to close whose conversation goes on in tab `next`: its host, whose `claude` ended,
- * stays until that one took up what the background service kept there. One that still runs ends
- * with its tab.
+ * stays until that one took up what the background service kept there, and for good when it goes on
+ * in that very host. One that still runs ends with its tab.
  */
 export function handOnChatHost(tabId: string, next: string): void {
   handOnLeftHosts(tabId, next);
@@ -79,5 +84,9 @@ export function handOnChatHost(tabId: string, next: string): void {
   if (!held) return;
   const { host, client } = held;
   markClosing(client, host);
-  void leaveHost(next, host).then(() => end(client, host.id));
+  void leaveHost(next, host).then(() => {
+    const holder = tabOfHost(host.id);
+    if (holder === null) void end(client, host.id);
+    else unmarkClosing(holder);
+  });
 }

@@ -116,6 +116,7 @@
     "stopped": "停止",
     "failed": "起動できませんでした",
     "deleting": "削除中",
+    "moving": "移動中",
     "sessions": "{count, plural, one {# 個のセッション} other {# 個のセッション}}",
     "uptime": "稼働時間 {duration}",
     "settingUp": "Claude Code をインストール中",
@@ -365,6 +366,36 @@
         "disconnect": "相手の接続が切れる"
       },
       "ends": "終了する理由"
+    },
+    "disks": {
+      "title": "サンドボックスの場所",
+      "scene": "状況",
+      "scenes": {
+        "external": "2 つのアカウントが外付けディスクにあり、新しいアカウントも同じ場所",
+        "moving": "1 つを移動中、2 つが待機中",
+        "moving-late": "移動の終盤、一度起動して確認中",
+        "queue": "Work がほかのアカウントの後ろで待機中",
+        "missing": "外付けディスクが接続されていない",
+        "folder-missing": "ディスクはあるが、サンドボックスのフォルダーがない",
+        "refused": "システムがサンドボックスのフォルダーへのアクセスを拒否",
+        "no-permission": "サンドボックスのフォルダーの権限がない",
+        "unreadable": "サンドボックスのフォルダーを読み取れない",
+        "start-failed": "次の移動のあと起動できない",
+        "not-checked": "次の移動のあと確認できない",
+        "mismatch": "次の移動でコピーが一致しない",
+        "target-lost": "次の移動の途中でディスクが外れる",
+        "target-full": "次の移動の途中でディスクがいっぱいになる",
+        "copy-error": "次の移動の途中で読み書きに失敗する",
+        "old-left": "Research はまだ元の場所に戻せる",
+        "old-waits": "Research の古いファイルがまだ残っている",
+        "leftover": "削除したアカウントのサンドボックスが未接続のディスクに残り、あとで消える",
+        "unfinished": "前回の移動が中断された",
+        "unencrypted": "次に選ぶディスクが暗号化されていない",
+        "other-users": "次に選ぶディスクをほかのユーザーも読める",
+        "long": "とても長いディスク名とパス",
+        "many": "12 個のアカウント"
+      },
+      "refusal": "選んだフォルダーが使えない理由"
     },
     "chatRebuilding": "会話の再構築をシミュレート",
     "chatRebuildStopped": "再構築が多すぎて会話が止まるのをシミュレート"

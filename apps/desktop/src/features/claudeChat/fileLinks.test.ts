@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fileTarget, guestFolder, guestPath, hostPath, urlLength, webUrl } from './fileLinks';
+import {
+  fileTarget,
+  guestFolder,
+  guestPath,
+  hostPath,
+  sessionFolder,
+  urlLength,
+  webUrl,
+} from './fileLinks';
 
 describe('webUrl', () => {
   it('takes http and https pages only, without credentials', () => {
@@ -100,6 +108,29 @@ describe('guestPath', () => {
   it('cannot place the Linux home or a path above the root', () => {
     expect(guestPath('~/notes.md', '/Users/me/app')).toBeNull();
     expect(guestPath('/../../x.md', '/')).toBeNull();
+  });
+});
+
+describe('sessionFolder', () => {
+  const inWorktree = (folder: string) => `${folder}/.claude/worktrees/fix-login`;
+
+  it('is the worktree the session is in, else the tab’s folder', () => {
+    expect(sessionFolder('/Users/me/app', null)).toBe('/Users/me/app');
+    expect(sessionFolder('/Users/me/app', inWorktree('/Users/me/app'))).toBe(
+      '/Users/me/app/.claude/worktrees/fix-login',
+    );
+  });
+
+  it('reads a worktree of a Windows folder the way Linux sees it', () => {
+    const folder = sessionFolder('C:\\work\\app', inWorktree('/mnt/cm-host/c/work/app'));
+    expect(guestPath('src/a.ts', folder)).toBe(
+      '/mnt/cm-host/c/work/app/.claude/worktrees/fix-login/src/a.ts',
+    );
+  });
+
+  it('stays the tab’s own folder when that one lies in the worktree', () => {
+    const own = `${inWorktree('/Users/me/app')}/packages/web`;
+    expect(sessionFolder(own, inWorktree('/Users/me/app'))).toBe(own);
   });
 });
 

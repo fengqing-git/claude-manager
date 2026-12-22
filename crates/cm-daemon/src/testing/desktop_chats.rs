@@ -42,6 +42,12 @@ pub fn records_in_linux(data: &Path, instance: InstanceId, records: Records) -> 
     Some(())
 }
 
+/// `instance`'s Linux breaks while it runs.
+pub fn break_linux(data: &Path, instance: InstanceId) -> Option<()> {
+    simulated(data, instance)?.fail();
+    Some(())
+}
+
 /// Whether the daemon counts `instance`'s Claude Desktop as running.
 pub fn is_claude_desktop_running(data: &Path, instance: InstanceId) -> Option<bool> {
     Some(daemon(data)?.desktop.is_claude_running(instance))
