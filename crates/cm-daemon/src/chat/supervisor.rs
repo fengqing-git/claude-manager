@@ -364,6 +364,7 @@ mod tests {
             cwd: "/p".into(),
             worktree: None,
             parent: None,
+            is_resumed: false,
             is_unseen: false,
             ended: None,
             running,

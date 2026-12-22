@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChatHost } from '@/ipc/types';
 import { FakeChatClient, freshHost } from '../viewer/daemonTestKit';
 import { chatRef, INSTANCE, SESSION } from '../viewer/fixtures/daemonLog';
-import { openPlaces } from './useContinueSession';
+import { findOpenPlaces, openPlaces } from './useContinueSession';
 
 const daemonHost: ChatHost = {
   ...freshHost('phone-host', INSTANCE),
@@ -30,5 +30,21 @@ describe('where a conversation to take up is open', () => {
     expect(await openPlaces(fake as never, SESSION, INSTANCE)).toEqual([{ busy: false }]);
     const unknown = new FakeChatClient().answer('conversations.inUse', () => [{ busy: true }]);
     expect(await openPlaces(unknown as never, SESSION)).toEqual([{ busy: true }]);
+  });
+
+  it('tells a place nobody could name from no place, and holds nothing up either way', async () => {
+    const failing = { call: () => Promise.reject(new Error('no answer')) };
+    expect(await findOpenPlaces(failing as never, SESSION)).toBeNull();
+    expect(await openPlaces(failing as never, SESSION)).toEqual([]);
+
+    vi.useFakeTimers();
+    try {
+      const silent = { call: () => new Promise(() => {}) };
+      const asked = findOpenPlaces(silent as never, SESSION);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(await asked).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -13,6 +13,8 @@ mod common;
 mod accounts;
 #[path = "remote_chats/answers.rs"]
 mod answers;
+#[path = "chat/claude_desktop.rs"]
+mod claude_desktop;
 #[path = "remote_chats/computer.rs"]
 mod computer;
 #[path = "remote_chats/doing.rs"]
@@ -24,6 +26,8 @@ mod flow;
 #[allow(dead_code)]
 #[path = "remote/front.rs"]
 mod front;
+#[path = "remote_chats/in_desktop.rs"]
+mod in_desktop;
 #[path = "remote_chats/joined.rs"]
 mod joined;
 #[path = "remote_chats/kept.rs"]

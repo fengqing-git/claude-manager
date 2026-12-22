@@ -192,20 +192,29 @@ function isUnused(tabId: string): boolean {
 
 /**
  * Takes up the worktree's latest conversation: in the tab that has it, else in a new tab of this
- * folder, where `claude --resume` returns the session to its worktree by itself.
+ * folder, where `claude --resume` returns the session to its worktree by itself. A fork starts a
+ * new conversation from its past instead.
  */
-export function resumeWorktree(tabId: string, row: WorktreeRow): void {
+export function resumeWorktree(
+  tabId: string,
+  row: WorktreeRow,
+  { fork = false }: { fork?: boolean } = {},
+): void {
   const terminal = useTerminalStore.getState();
   const tab = terminal.tabs[tabId];
   const session = parseSessionId(row.session);
   if (!tab || session === null) return;
-  const holder = tabHolding(tabId, session);
+  const holder = fork ? null : tabHolding(tabId, session);
   if (holder) {
     terminal.activateTab(tab.slot, holder);
     return;
   }
   const replaces = isUnused(tabId);
-  terminal.openTab(tab.slot, 'claude', tab.cwd, { chat: true, resume: session });
+  terminal.openTab(tab.slot, 'claude', tab.cwd, {
+    chat: true,
+    resume: session,
+    ...(fork ? { fork: true } : {}),
+  });
   if (replaces) closeTab(tabId);
 }
 

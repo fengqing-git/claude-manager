@@ -669,6 +669,11 @@ impl InstanceRuntime {
         crate::conversation_files::stop(&self.inner, session).await
     }
 
+    /// Like [`Self::stop_conversation`], but leaves the Claude Code that Claude Desktop runs.
+    pub async fn release_conversation(&self, session: &str) -> Result<crate::StoppedConversation> {
+        crate::conversation_files::release(&self.inner, session).await
+    }
+
     /// Removes what belongs to conversation `session` alone under `~/.claude` in Linux. Fails
     /// with `NotRunning` unless Linux is ready.
     pub async fn remove_conversation_files(

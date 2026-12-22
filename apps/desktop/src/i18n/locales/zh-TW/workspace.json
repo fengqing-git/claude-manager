@@ -166,6 +166,7 @@
       "idle": "已中斷：閒置太久",
       "serviceRestarted": "已中斷：背景服務重新啟動了",
       "otherVersion": "已中斷：App 換了版本",
+      "claudeDesktop": "已轉到桌面版繼續",
       "relaunching": "切換中，Claude Code 正在重新啟動…"
     },
     "copiedFromLinux": "已拷貝到剪貼簿",
@@ -255,24 +256,19 @@
         "exited": "對話在 App 沒開時結束了。",
         "instanceStopping": "對話已中斷：帳號停止了。",
         "idle": "對話已暫停：閒置太久。",
-        "daemonRestarted": "對話已中斷：App 更新或背景服務重新啟動了。"
+        "daemonRestarted": "對話已中斷：App 更新或背景服務重新啟動了。",
+        "claudeDesktop": "對話已轉到桌面版繼續。"
       },
       "resumed": {
         "exited": "對話結束後，在這裡重新接上",
         "instanceStopping": "帳號停止後，在這裡重新接上",
         "idle": "閒置暫停後，在這裡重新接上",
-        "daemonRestarted": "App 更新後，在這裡重新接上"
+        "daemonRestarted": "App 更新後，在這裡重新接上",
+        "claudeDesktop": "在桌面版聊過後，在這裡重新接上"
       },
       "resumedAt": "{time} 重新接上",
       "resumedName": "{label}。{reason}",
       "resumedNameAt": "{label}（{time}）。{reason}"
-    },
-    "fallbackTitle": "這個分頁改用終端機",
-    "fallback": {
-      "bridge_failed": "無法在這個帳號的沙箱裡啟動圖形介面的連線。",
-      "bridge_ended": "圖形介面的連線中斷了，工作階段仍在終端機裡執行。",
-      "cli_unsupported": "這個 Claude Code 版本還沒有驗證過圖形介面。",
-      "plugin_mismatch": "Claude Code 的外掛版本與這個 App 不相符。"
     },
     "thinking": "思考過程",
     "thinkingLive": "思考中…",

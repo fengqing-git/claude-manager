@@ -127,6 +127,7 @@ pub(crate) fn spawn(
         cwd: host.cwd.clone(),
         worktree: None,
         parent: config.parent.clone(),
+        is_resumed: config.start.is_resumed(),
         is_unseen: config.is_unseen,
         ended: None,
         running: config.launch.clone(),

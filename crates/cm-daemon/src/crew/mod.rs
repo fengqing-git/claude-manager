@@ -66,7 +66,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use cm_model::{InstanceId, Language};
-use cm_proto::{ApiError, ClaudeEngine, CrewClosedHow, Event, Removed, TeamMemberRef};
+use cm_proto::{ApiError, ClaudeEngine, CrewClosedHow, CrewTask, Event, Removed, TeamMemberRef};
 use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -410,6 +410,13 @@ impl Crew {
         };
         let standing = self.linux.engine(*account, None)?;
         standing.state.map(|_| standing.engine)
+    }
+
+    /// The engine the card of `task` names; `None` follows its account.
+    pub(crate) fn engine_of_card(&self, task: &CrewTask) -> Option<ClaudeEngine> {
+        let state = self.state();
+        let project = state.project(&task.project)?;
+        project.member(task.member.as_deref()?)?.engine
     }
 
     /// What a new project's lead card is called.

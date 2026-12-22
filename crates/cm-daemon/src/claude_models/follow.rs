@@ -1,6 +1,8 @@
 //! When an account's lists are read: once it started, when its Claude Code or a sign-in of it is
 //! another, once a list is twelve hours old, and behind the back of whoever looks at an old one.
-//! An account reads one at a time; a reading that fails leaves the list as it was.
+//! Claude Code updates itself while the account runs, which the account's status does not notice:
+//! its conversations say so as they link. An account reads one at a time; a reading that fails
+//! leaves the list as it was, and is tried again much later unless somebody looks.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -13,17 +15,23 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
 
-use super::{ClaudeLists, keep, read};
+use super::read::{self, Unread};
+use super::{ClaudeLists, keep};
 use crate::daemon::Daemon;
 
 /// A list older than this is read again.
 const OLD_AFTER: SignedDuration = SignedDuration::from_hours(12);
 /// How often the lists' age is looked at.
 const TICK: Duration = Duration::from_mins(10);
+/// How long a reading that failed is left alone while nobody looks: an early Claude Code never
+/// says what it offers.
+const AFTER_FAILURE: Duration = Duration::from_hours(1);
 /// An account that just changed is let settle: its version and its sign-ins come one by one.
 const SETTLE: Duration = Duration::from_secs(1);
 /// After a reading, how long someone who looks at an old list starts no other.
 const NOT_AGAIN: Duration = Duration::from_mins(1);
+/// The versions kept of those an account's conversations said.
+const MAX_SAID: usize = 16;
 
 /// What a list depends on. An account that changes any of it reads its lists again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,14 +73,44 @@ impl Sight {
     }
 }
 
+/// The last time an account's lists were read, or tried to be.
+#[derive(Debug)]
+struct Tried {
+    /// The account as it stood.
+    sight: Sight,
+    at: Instant,
+    /// Claude Code answered without a list: this version of it has none to give.
+    has_none: bool,
+}
+
 #[derive(Debug, Default)]
 struct Reader {
-    /// The account as it stands; `None` while it cannot be asked.
-    now: Option<Sight>,
-    /// As it stood when its lists were last read or tried to be, and when that was.
-    read: Option<(Sight, Instant)>,
+    /// The account as its status has it; `None` while it cannot be asked.
+    status: Option<Sight>,
+    /// The versions its conversations said since that status named its own, the last first.
+    said: Vec<String>,
+    tried: Option<Tried>,
     /// Held while a reading runs.
     turn: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Reader {
+    /// The account as it stands, its version the last one heard of.
+    fn now(&self) -> Option<Sight> {
+        let status = self.status.clone()?;
+        let said = self.said.first().cloned();
+        Some(Sight {
+            version: said.or(status.version),
+            ..status
+        })
+    }
+
+    fn rested(&self, rest: Duration) -> bool {
+        self.tried.as_ref().is_none_or(|tried| {
+            let rest = if tried.has_none { AFTER_FAILURE } else { rest };
+            tried.at.elapsed() >= rest
+        })
+    }
 }
 
 #[derive(Debug, Default)]
@@ -84,23 +122,73 @@ impl Readers {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The account stands as `sight` now: whether that is worth a reading.
-    fn saw(&self, instance: InstanceId, sight: Option<Sight>) -> bool {
+    /// The account's status has it as `status` now: whether that is worth a reading.
+    fn saw(&self, instance: InstanceId, status: Option<Sight>) -> bool {
         let mut all = self.all();
         let reader = all.entry(instance).or_default();
-        if sight.is_none() {
-            // Its next start reads again.
-            reader.read = None;
+        let before = reader.now();
+        let version = |sight: &Option<Sight>| sight.as_ref().map(|sight| sight.version.clone());
+        if version(&status) != version(&reader.status) {
+            reader.said.clear();
         }
-        let is_new = sight.is_some() && reader.now != sight;
-        reader.now = sight;
-        is_new
+        if status.is_none() {
+            // Its next start reads again.
+            reader.tried = None;
+        }
+        reader.status = status;
+        let now = reader.now();
+        now.is_some() && now != before
     }
 
-    fn stands_as(&self, instance: InstanceId, sight: &Sight) -> bool {
-        self.all()
-            .get(&instance)
-            .is_some_and(|reader| reader.now.as_ref() == Some(sight))
+    /// A conversation of the account runs Claude Code `version`: whether that is worth a reading,
+    /// which each version is once, as one that runs on from before an update says the old one
+    /// again.
+    fn said(&self, instance: InstanceId, version: &str) -> bool {
+        let mut all = self.all();
+        let Some(reader) = all.get_mut(&instance) else {
+            return false;
+        };
+        let Some(status) = &reader.status else {
+            return false;
+        };
+        let mut known = status.version.iter().chain(&reader.said);
+        if known.any(|known| known == version) {
+            return false;
+        }
+        reader.said.insert(0, version.to_owned());
+        reader.said.truncate(MAX_SAID);
+        true
+    }
+
+    /// The account as it stands; `None` while it cannot be asked.
+    fn now(&self, instance: InstanceId) -> Option<Sight> {
+        self.all().get(&instance)?.now()
+    }
+
+    /// Begins a reading: the account as it stands, and whether it stood so at the last one.
+    fn begin(&self, instance: InstanceId) -> Option<(Sight, bool)> {
+        let mut all = self.all();
+        let reader = all.get_mut(&instance)?;
+        let sight = reader.now()?;
+        let was_tried = reader
+            .tried
+            .as_ref()
+            .is_some_and(|tried| tried.sight == sight);
+        reader.tried = Some(Tried {
+            sight: sight.clone(),
+            at: Instant::now(),
+            has_none: false,
+        });
+        Some((sight, was_tried))
+    }
+
+    /// Claude Code answered the reading that runs without a list.
+    fn gave_none(&self, instance: InstanceId) {
+        if let Some(reader) = self.all().get_mut(&instance)
+            && let Some(tried) = &mut reader.tried
+        {
+            tried.has_none = true;
+        }
     }
 
     pub(super) fn forget(&self, instance: InstanceId) {
@@ -110,7 +198,7 @@ impl Readers {
     #[cfg(all(feature = "fake", unix))]
     pub(super) fn forget_tries(&self, instance: InstanceId) {
         if let Some(reader) = self.all().get_mut(&instance) {
-            reader.read = None;
+            reader.tried = None;
         }
     }
 }
@@ -133,11 +221,8 @@ impl ClaudeLists {
             .readers
             .all()
             .iter()
-            .filter(|(_, reader)| {
-                let read = reader.read.as_ref();
-                read.is_none_or(|(_, at)| at.elapsed() >= rest)
-            })
-            .filter_map(|(id, reader)| Some((*id, reader.now.clone()?)))
+            .filter(|(_, reader)| reader.rested(rest))
+            .filter_map(|(id, reader)| Some((*id, reader.now()?)))
             .collect();
         waiting
             .into_iter()
@@ -181,7 +266,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                 }
                 Some(Err(RecvError::Closed)) => return,
                 None => {
-                    for instance in daemon.claude_models.due(TICK / 2) {
+                    for instance in daemon.claude_models.due(AFTER_FAILURE) {
                         tokio::spawn(read_lists(Arc::clone(&daemon), instance));
                     }
                 }
@@ -191,16 +276,29 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
 }
 
 fn saw(daemon: &Arc<Daemon>, instance: InstanceId, status: &InstanceStatus) {
-    let sight = Sight::of(status);
-    if !daemon.claude_models.readers.saw(instance, sight.clone()) {
-        return;
+    let readers = &daemon.claude_models.readers;
+    if readers.saw(instance, Sight::of(status)) {
+        read_settled(daemon, instance);
     }
-    let Some(sight) = sight else { return };
+}
+
+/// A conversation of the account says it runs Claude Code `version`.
+pub(crate) fn runs(daemon: &Arc<Daemon>, instance: InstanceId, version: &str) {
+    if daemon.claude_models.readers.said(instance, version) {
+        read_settled(daemon, instance);
+    }
+}
+
+/// Reads the account's lists once it stood as it does now for a moment.
+fn read_settled(daemon: &Arc<Daemon>, instance: InstanceId) {
+    let Some(sight) = daemon.claude_models.readers.now(instance) else {
+        return;
+    };
     let daemon = Arc::downgrade(daemon);
     tokio::spawn(async move {
         tokio::time::sleep(SETTLE).await;
         if let Some(daemon) = daemon.upgrade()
-            && daemon.claude_models.readers.stands_as(instance, &sight)
+            && daemon.claude_models.readers.now(instance) == Some(sight)
         {
             read_lists(daemon, instance).await;
         }
@@ -222,20 +320,10 @@ async fn read_lists(daemon: Arc<Daemon>, instance: InstanceId) {
         Arc::clone(&all.entry(instance).or_default().turn)
     };
     let _turn = turn.lock().await;
-    let sight = {
-        let mut all = lists.readers.all();
-        let Some(reader) = all.get_mut(&instance) else {
-            return;
-        };
-        let Some(now) = reader.now.clone() else {
-            return;
-        };
-        let was_read = reader.read.as_ref().is_some_and(|(read, _)| *read == now);
-        reader.read = Some((now.clone(), Instant::now()));
-        (now, was_read)
+    let Some((sight, was_tried)) = lists.readers.begin(instance) else {
+        return;
     };
-    let (sight, was_read) = sight;
-    if was_read && !lists.is_old(instance, &sight, Timestamp::now()) {
+    if was_tried && !lists.is_old(instance, &sight, Timestamp::now()) {
         return;
     }
     let account = daemon
@@ -248,8 +336,11 @@ async fn read_lists(daemon: Arc<Daemon>, instance: InstanceId) {
             Ok(reading) => {
                 keep(&daemon, (instance, place), reading, sight.version.clone()).await;
             }
-            Err(why) => {
+            Err(Unread { why, is_answer }) => {
                 tracing::warn!(%instance, ?place, why, "what an account's Claude Code offers could not be read");
+                if is_answer {
+                    lists.readers.gave_none(instance);
+                }
             }
         }
     }

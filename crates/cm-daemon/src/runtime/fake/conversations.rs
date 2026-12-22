@@ -1,0 +1,67 @@
+//! What Claude Code has open in a simulated account, and what its Linux answers the daemon's own
+//! small programs: nothing, unless a test says (`crate::testing`).
+
+use cm_conversations::Registered;
+use cm_instance::StoppedConversation;
+
+use super::{FakeAccount, lock};
+
+#[derive(Default)]
+pub(super) struct Told {
+    open: Vec<Registered>,
+    /// The words of a command line that gets the answer beside them; the newest that fits.
+    answers: Vec<(Vec<String>, String)>,
+}
+
+impl FakeAccount {
+    /// From now on exactly `open` have registered.
+    pub(crate) fn set_open_conversations(&self, open: Vec<Registered>) {
+        lock(&self.runtime.conversations)
+            .entry(self.id)
+            .or_default()
+            .open = open;
+    }
+
+    pub(crate) fn open_conversations(&self) -> Vec<Registered> {
+        lock(&self.runtime.conversations)
+            .get(&self.id)
+            .map_or_else(Vec::new, |told| told.open.clone())
+    }
+
+    pub(crate) fn end_conversation(
+        &self,
+        session: &str,
+        spares_desktop: bool,
+    ) -> StoppedConversation {
+        let mut conversations = lock(&self.runtime.conversations);
+        let told = conversations.entry(self.id).or_default();
+        let before = told.open.len();
+        told.open
+            .retain(|open| open.session != session || (spares_desktop && open.desktop));
+        StoppedConversation {
+            stopped: u32::try_from(before - told.open.len()).unwrap_or(u32::MAX),
+            left: 0,
+        }
+    }
+
+    /// From now on a program whose command line has all of `words` prints `answer`.
+    pub(crate) fn set_answer(&self, words: Vec<String>, answer: String) {
+        lock(&self.runtime.conversations)
+            .entry(self.id)
+            .or_default()
+            .answers
+            .push((words, answer));
+    }
+
+    pub(crate) fn answer(&self, argv: &[String]) -> Result<Vec<u8>, String> {
+        let conversations = lock(&self.runtime.conversations);
+        let answers = conversations.get(&self.id).map(|told| &told.answers);
+        answers
+            .into_iter()
+            .flatten()
+            .rev()
+            .find(|(words, _)| words.iter().all(|word| argv.contains(word)))
+            .map(|(_, answer)| answer.clone().into_bytes())
+            .ok_or_else(|| "a simulated account runs no programs".to_owned())
+    }
+}

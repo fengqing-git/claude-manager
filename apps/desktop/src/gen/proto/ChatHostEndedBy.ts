@@ -3,4 +3,4 @@
 /**
  * Why a host's programs ended.
  */
-export type ChatHostEndedBy = "exited" | "instance_stopping" | "idle" | "daemon_restarted";
+export type ChatHostEndedBy = "exited" | "instance_stopping" | "idle" | "daemon_restarted" | "claude_desktop";

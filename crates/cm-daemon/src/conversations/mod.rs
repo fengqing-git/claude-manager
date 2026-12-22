@@ -4,6 +4,7 @@
 
 mod delete;
 mod directory;
+mod in_desktop;
 mod index;
 mod labels;
 mod projects;
@@ -11,6 +12,7 @@ mod removal;
 mod status;
 
 pub(crate) use delete::delete;
+pub(crate) use in_desktop::continue_in_desktop;
 pub(crate) use index::{
     Indexes, arrange_projects, follow, index, index_besides_windows, index_for_lists,
     index_for_titles, link, pause_host_reads,
@@ -75,6 +77,9 @@ pub(crate) async fn in_use(
         );
     }
     let session = target.session.to_ascii_lowercase();
+    // Claude Desktop has it some seconds before its Claude Code says so in Linux. Read before
+    // Linux is asked: once it is not on its way any more, Linux says that it is there.
+    let taking = daemon.chat.desktops_taking_up(&session);
     let here = {
         let session = session.clone();
         let home = daemon.mcp.home().to_owned();
@@ -116,6 +121,16 @@ pub(crate) async fn in_use(
             }
         });
     places.extend(futures::future::join_all(asks).await.into_iter().flatten());
+    for id in taking {
+        match places.iter_mut().find(|place| place.instance == Some(id)) {
+            Some(place) => place.desktop = true,
+            None => places.push(OpenConversation {
+                instance: Some(id),
+                busy: false,
+                desktop: true,
+            }),
+        }
+    }
     Ok(places)
 }
 

@@ -87,6 +87,11 @@
         "cli": {
           "name": "With the CLI",
           "detail": "Sign in and agree in the account’s browser"
+        },
+        "desktopAccount": "Use Claude Desktop’s account, agree once",
+        "justSignedIn": {
+          "name": "Use the account you just signed in with",
+          "detail": "You just signed in to Claude Desktop; confirm the account on Anthropic’s page and agree"
         }
       },
       "waitsForDesktop": "Once you sign in in Claude Desktop, authorizing goes on here.",
@@ -96,6 +101,8 @@
     "auth": {
       "titleDesktop": "Authorize Claude Desktop’s account",
       "titleCli": "Sign in to the CLI",
+      "titleUnnamed": "Authorize {name}’s conversations",
+      "confirmWho": "Confirm on Anthropic’s page which account it is, then agree.",
       "steps": "Authorization progress",
       "open": "Open the page",
       "agree": "Agree in the browser",
@@ -123,6 +130,16 @@
       "expiredBody": "The page was open too long without finishing.",
       "failed": "Couldn’t authorize",
       "failedCli": "Couldn’t sign in"
+    },
+    "offer": {
+      "named": "Claude Desktop is signed in as {email}",
+      "namedBody": "Agree once on Anthropic’s page, and {name}’s conversations can use this account too.",
+      "unnamed": "You just signed in to Claude Desktop",
+      "unnamedBody": "To use the same account for {name}’s conversations, confirm it on Anthropic’s page and agree.",
+      "later": "Not now",
+      "done": "{name}’s conversations can now use {email}.",
+      "doneAside": "{name}’s conversations can now use {email}. They still use the CLI; to switch, pick “Desktop” under the message box.",
+      "failed": "Couldn’t authorize {name}’s conversations"
     },
     "picker": {
       "label": "Conversation engine",
@@ -160,6 +177,11 @@
         "desktopOnly": "Desktop only, not authorized",
         "desktopReady": "Desktop only, authorized",
         "nobody": "Nobody signed in",
+        "offerBoth": "Just signed in to Desktop, CLI has another account (asks)",
+        "offerCliEnded": "Just signed in to Desktop, CLI sign-in ended (asks)",
+        "offerDesktopOnly": "Just signed in to Desktop, CLI signed out (asks)",
+        "offerReturned": "Signed in to Desktop again, maybe as somebody else (asks)",
+        "offerUnnamed": "Just signed in to Desktop, account unknown (asks)",
         "same": "One account for both"
       },
       "end": "How an authorization goes",

@@ -18,7 +18,7 @@ use jiff::Timestamp;
 use tokio::sync::watch;
 
 use self::follow::Readers;
-pub(crate) use self::follow::follow;
+pub(crate) use self::follow::{follow, runs};
 use self::list::{Kept, Reading};
 pub(crate) use self::own_runs::OwnRuns;
 use crate::daemon::Daemon;

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSidebarStore } from '@/features/sidebar/sidebarStore';
 import { openTerminalTab } from '@/features/terminal/tabActions';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import type { DaemonClient } from '@/ipc/client';
+import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { queryKeys } from '@/ipc/queryKeys';
-import { sampleInstance } from '@/test/fixtures';
+import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { INITIAL_CHAT } from '../chatModel';
@@ -142,8 +144,10 @@ function tabIn(row: WorktreeRow) {
   });
 }
 
-async function list(isNarrow = false) {
-  const rendered = renderWithProviders(<WorktreeList tabId={TAB} isNarrow={isNarrow} />);
+async function list(isNarrow = false, connection?: MockConnection) {
+  const rendered = renderWithProviders(<WorktreeList tabId={TAB} isNarrow={isNarrow} />, {
+    ...(connection ? { connection } : {}),
+  });
   await waitFor(() => expect(rendered.container.querySelector('.list')).not.toBeNull());
   return rendered;
 }
@@ -360,13 +364,30 @@ describe('what a row does', () => {
     const { user } = await list();
     const row = within(rowOf('fix-login'));
     await user.click(row.getByRole('button', { name: 'fix-login，接回對話' }));
-    expect(resumeWorktree).toHaveBeenCalledWith(TAB, FIX);
+    await waitFor(() => expect(resumeWorktree).toHaveBeenCalledWith(TAB, FIX));
 
     await user.click(row.getByRole('button', { name: '接回對話' }));
-    expect(resumeWorktree).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(resumeWorktree).toHaveBeenCalledTimes(2));
     await user.click(row.getByRole('button', { name: '開新對話' }));
     expect(openWorktreeChat).toHaveBeenCalledWith(TAB, FIX);
     expect(row.queryByRole('button', { name: '前往分頁' })).toBeNull();
+  });
+
+  it('asks first when its conversation is open somewhere else', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const real = connection.client.call.bind(connection.client);
+    const there = [{ instance: ids.work, busy: false, desktop: true }];
+    vi.spyOn(connection.client, 'call').mockImplementation(((method, params) =>
+      method === 'conversations.inUse'
+        ? Promise.resolve(there)
+        : real(method, params)) as DaemonClient['call']);
+    seed({ rows: [FIX] });
+    const { user } = await list(false, connection);
+    await user.click(within(rowOf('fix-login')).getByRole('button', { name: '接回對話' }));
+    const dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
+    expect(resumeWorktree).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: '分岔成新的對話' }));
+    expect(resumeWorktree).toHaveBeenCalledExactlyOnceWith(TAB, FIX, { fork: true });
   });
 
   it('cannot resume a worktree that has no conversation, and says why', async () => {

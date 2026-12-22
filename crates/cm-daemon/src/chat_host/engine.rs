@@ -99,6 +99,15 @@ impl Host {
         self.lock().roles().any(super::roles::Role::is_active)
     }
 
+    /// Whether its `claude` starts or runs.
+    pub(crate) fn has_claude(&self) -> bool {
+        let state = self.lock();
+        state
+            .terminal
+            .as_ref()
+            .is_some_and(super::roles::Role::is_active)
+    }
+
     /// How a rebuild of the daemon's conversation goes, for the host's view.
     pub(crate) fn set_recovery(&self, recovery: Option<cm_proto::ChatHostRecovery>) {
         let mut state = self.lock();

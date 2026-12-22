@@ -230,6 +230,26 @@ export class MockChatHosts {
     }
   }
 
+  /**
+   * Ends a live host's programs, as when its conversation goes over to Claude Desktop: the
+   * window watching them hears it.
+   */
+  end(id: string): void {
+    const host = this.hosts.get(id);
+    if (!host || hostState(host).kind === 'ended') return;
+    for (const role of Object.values(host.roles)) role?.stop({ signal: 'HUP' });
+    this.daemonOver(host, 'exited');
+  }
+
+  /** The account's Claude Desktop has `session` now: its hosts that ended say so. */
+  wentToDesktop(session: string): void {
+    for (const host of this.hosts.values()) {
+      if (host.chat?.session !== session || hostState(host).kind !== 'ended') continue;
+      host.endedBy = 'claude_desktop';
+      this.changed(host);
+    }
+  }
+
   /** Ends every live host's programs while nobody watches, for `reason`. */
   endAll(reason: 'idle' | 'exited'): void {
     for (const host of this.hosts.values()) {

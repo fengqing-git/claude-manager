@@ -11,6 +11,7 @@ const INTERRUPTIONS = {
   instance_stopping: 'terminal.held.accountStopped',
   idle: 'terminal.held.idle',
   daemon_restarted: 'terminal.held.serviceRestarted',
+  claude_desktop: 'terminal.held.claudeDesktop',
   otherVersion: 'terminal.held.otherVersion',
 } as const satisfies Record<Exclude<HeldEnd, 'exited'>, string>;
 
@@ -32,12 +33,15 @@ export function TabStatusBar({
   tab,
   chatEnded = null,
   recovery = null,
+  isChecking = false,
   onReopen,
   onClose,
 }: {
   tab: Pick<TerminalTab, 'endedByStop' | 'exitCode'> & { held?: HeldState };
   chatEnded?: string | null;
   recovery?: ChatHostRecovery | null;
+  /** Where the conversation is open is being looked up, before it goes on here. */
+  isChecking?: boolean;
   onReopen: () => void;
   onClose: () => void;
 }) {
@@ -75,7 +79,7 @@ export function TabStatusBar({
       <span className={styles.message} data-wraps={isStopped || undefined}>
         {message}
       </span>
-      <Button size="small" icon={action.icon} onPress={onReopen}>
+      <Button size="small" icon={action.icon} isPending={isChecking} onPress={onReopen}>
         {action.label}
       </Button>
       <Button size="small" variant="plain" icon={<X />} onPress={onClose}>

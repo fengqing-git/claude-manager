@@ -7,12 +7,12 @@ const FENCE = '```';
 const LOGIN_STEPS = [
   '**登录：**',
   '',
-  '1. 浏览器打开 **http://172.16.0.212**。',
+  '1. 浏览器打开 **http://192.0.2.10**。',
   '2. 在这里的输入框里输入下面这条命令，token 只会显示在你的终端里：',
   `   ${FENCE}`,
-  '   ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env',
+  '   ! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env',
   `   ${FENCE}`,
-  '3. 复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2027-11-20。',
+  '3. 复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2030-01-01。',
   '',
   '**能看什么：**',
 ].join('\n');
@@ -20,11 +20,11 @@ const LOGIN_STEPS = [
 const CODE_SPANS = [
   '### 行內程式碼',
   '',
-  '- 兩個反引號包住開頭是驚嘆號的命令：`` ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env ``',
-  '- 三個反引號也是行內程式碼：``` ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env ```',
+  '- 兩個反引號包住開頭是驚嘆號的命令：`` ! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env ``',
+  '- 三個反引號也是行內程式碼：``` ! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env ```',
   '- 程式碼裡有反引號：`` `cm shell` `` 和 ``` echo `date` ```，只有一個反引號也行：`` ` ``。',
   '- 沒有關上的反引號 ` 照原樣顯示。',
-  '- 很長的路徑會在斜線處換行：`~/Library/Application Support/dev.zoe.claude-manager/conversations/-Users-me-Developer-ai-opencdn/2f9c1d7e-5b3a-4e0f-9c41-7a1d2b8e6f30.jsonl`',
+  '- 很長的路徑會在斜線處換行：`~/Library/Application Support/dev.zoe.claude-manager/conversations/-Users-me-Developer-example/0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f.jsonl`',
   '- **粗體裡的 `code` 也會顯示**，跳脫的 \\`反引號\\` 不算程式碼。',
 ].join('\n');
 

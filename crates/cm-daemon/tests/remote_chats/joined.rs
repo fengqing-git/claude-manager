@@ -205,7 +205,10 @@ async fn the_computer_joins_a_conversation_the_phone_started_and_both_work_on_it
     })
     .await;
 
-    // Given back, it is the service's own again: its host goes once its `claude` ended.
+    // Given back, it is the service's own again: its host goes once its `claude` ended and the
+    // phone, the last to watch, is gone.
+    let device = phone.phone.device;
+    phone.relay.presence(device, false).await;
     std::fs::write(computer.served.run.ctl_file("claude-1.exit"), "0").unwrap();
     eventually(|| async {
         !computer

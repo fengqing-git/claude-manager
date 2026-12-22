@@ -8,6 +8,7 @@ import {
   useOpenWebLink,
 } from '@/features/accounts/browser/webLinks';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { keepsToastsAbove } from '@/ui/toastFoot';
 import { AccountSwitchNotice } from './accountSwitch/AccountSwitchNotice';
 import { joinDraft, takeHandover, useHandoverSerial } from './branch/handover';
 import { BranchContext } from './branch/MessageActions';
@@ -174,7 +175,7 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
           <AccountSwitchNotice tabId={tabId} />
           {body}
           <div className={styles.bottom}>
-            <div className={styles.stack}>
+            <div ref={keepsToastsAbove} className={styles.stack}>
               {pending.map((item, index) => (
                 <RequestCard
                   key={item.id}

@@ -20,6 +20,7 @@ const NEVER_METHODS: &[&str] = &[
     "engine.openPage",
     "engine.cancel",
     "engine.signOut",
+    "engine.declineOffer",
     "login.dismiss",
     // What every conversation of an account is told to follow.
     "instructions.set",
@@ -125,6 +126,7 @@ const NEVER_PREFIXES: &[&str] = &[
 const NEVER_EVENTS: &[&str] = &[
     "login.requested",
     "engine.authorization",
+    "engine.offer",
     "auth.changed",
     "remote.pairing",
     "voice.partial",

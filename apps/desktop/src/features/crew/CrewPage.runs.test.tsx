@@ -1,5 +1,6 @@
 import { waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { crewIds } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { resetSeen } from './attention/seenStore';
 import { CrewPage } from './CrewPage';
@@ -21,6 +22,36 @@ function open(path: string, change: (crew: ReturnType<typeof crewMock>['crew']) 
   const { connection, crew } = crewMock();
   dispose = connection.dispose;
   change(crew);
+  return renderWithProviders(<CrewPage />, { path, route: '/team', connection });
+}
+
+/**
+ * 前端's card works with its account's desktop sign-in, whose Claude Code still means Opus 5.5 by
+ * `opus`; the account itself works with the CLI's, where it is Opus 5.6.
+ */
+async function openWithDesktop(path: string) {
+  const { connection, crew } = crewMock();
+  dispose = connection.dispose;
+  connection.scenarios.engines(2, 'both');
+  const { client } = connection;
+  const { call } = client;
+  const models = [{ id: 'opus', label: 'Opus 5.5', model: 'claude-opus-5-5' }];
+  vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+    const answer: unknown = await call.call(client, method, params);
+    const isDesktops =
+      method === 'claude.models' && (params as { engine?: string }).engine === 'desktop';
+    return (isDesktops ? { ...(answer as object), models } : answer) as never;
+  });
+  const project = (await client.call('crew.projects', null)).find(({ id }) => id === crewIds.app);
+  const card = project?.members.find(({ id }) => id === crewIds.frontend);
+  if (!card) throw new Error('no 前端');
+  const { name, seats, worker } = card;
+  await client.call('crew.updateMember', {
+    project: crewIds.app,
+    id: card.id,
+    member: { name, seats, worker, engine: 'desktop' },
+  });
+  crew.changeTask('t00002', { model: 'opus', effort: 'high' });
   return renderWithProviders(<CrewPage />, { path, route: '/team', connection });
 }
 
@@ -98,6 +129,23 @@ describe('what each task works with', () => {
     expect(tagOf(setup as HTMLElement)).toBe('Sonnet 5.6 · 最高強度');
     // Right under who does it and how it goes.
     expect(setup?.previousElementSibling).toHaveTextContent(/^前端 · /);
+  });
+
+  it('names an alias as the engine of the card has it, wherever the task shows', async () => {
+    await openWithDesktop('/team');
+    const rail = await findRail();
+    await waitFor(() =>
+      expect(tagOf(rowOf(rail, 't00002') as HTMLElement)).toBe('Opus 5.5 · 高強度'),
+    );
+    const lead = await findLead();
+    const [chip] = await within(lead).findAllByRole('button', { name: '打開「登入頁表單樣式」' });
+    expect(chip).toHaveTextContent('Opus 5.5 · 高強度');
+  });
+
+  it('heads the conversation of such a task with that name too', async () => {
+    await openWithDesktop('/team?task=t00002');
+    const view = await findTask('登入頁表單樣式');
+    expect(await within(view).findByText('模型：Opus 5.5，推理強度：高')).toBeInTheDocument();
   });
 
   it('heads a Codex task with its model, its effort and its speed', async () => {

@@ -8,12 +8,12 @@ const code = (text: string, language = ''): Block => ({ kind: 'code', language, 
 const LOGIN_STEPS = [
   '**登录：**',
   '',
-  '1. 浏览器打开 **http://172.16.0.212**。',
+  '1. 浏览器打开 **http://192.0.2.10**。',
   '2. 在这里的输入框里输入下面这条命令，token 只会显示在你的终端里：',
   '   ```',
-  '   ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env',
+  '   ! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env',
   '   ```',
-  '3. 复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2027-11-20。',
+  '3. 复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2030-01-01。',
   '',
   '**能看什么：**',
 ].join('\n');
@@ -27,14 +27,14 @@ describe('fences', () => {
         ordered: true,
         start: 1,
         items: [
-          [paragraph('浏览器打开 **http://172.16.0.212**。')],
+          [paragraph('浏览器打开 **http://192.0.2.10**。')],
           [
             paragraph('在这里的输入框里输入下面这条命令，token 只会显示在你的终端里：'),
-            code('! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env'),
+            code('! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env'),
           ],
           [
             paragraph(
-              '复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2027-11-20。',
+              '复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2030-01-01。',
             ),
           ],
         ],

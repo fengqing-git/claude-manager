@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
 import type { CrewProject } from '@/ipc/types';
+import { keepsToastsAbove } from '@/ui/toastFoot';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { TalkButton } from '../ui/TalkButton';
 import { useCrewNav } from '../useCrewNav';
@@ -66,7 +67,7 @@ export function NewGoal({
         )}
         {missing === null && <BasePicker project={project.id} value={base} onChange={setBase} />}
       </div>
-      <div className={conversation.composerSlot}>
+      <div ref={keepsToastsAbove} className={conversation.composerSlot}>
         <LeadComposer
           project={project}
           target={{

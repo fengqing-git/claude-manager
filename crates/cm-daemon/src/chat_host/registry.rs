@@ -210,6 +210,16 @@ impl ChatHosts {
         })
     }
 
+    /// The live hosts of conversation `session`, on either engine and under whichever account.
+    pub(crate) fn running(&self, session: &str) -> Vec<Arc<Host>> {
+        let mut hosts: Vec<Arc<Host>> = self.map().values().cloned().collect();
+        hosts.retain(|host| {
+            let state = host.lock();
+            state.is_live() && state.is_of(session)
+        });
+        hosts
+    }
+
     /// The accounts of live hosts on the app's own engine whose session is not known yet: the
     /// plugin has not said `hello` and its `claude` was not started on a named one (it is
     /// starting a new one, or it never links to the bridge). Such a tab may be taking up any

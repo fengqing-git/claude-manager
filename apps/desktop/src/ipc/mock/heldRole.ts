@@ -6,6 +6,7 @@ import type {
   ChatHostRole,
   ChatHostRoleState,
   ChatHostRoleStatus,
+  ExitStatus,
   StreamEvent,
   TtySize,
 } from '../types';
@@ -138,9 +139,9 @@ export class HeldRole {
   }
 
   /** The program ends while watched, as when the daemon stops it: the window hears it exit. */
-  stop(): void {
+  stop(exit: ExitStatus = { code: 1 }): void {
     if (!this.isRunning()) return;
-    this.programEvent({ exit: { code: 1 } });
+    this.programEvent({ exit });
     this.program.close();
   }
 

@@ -59,6 +59,8 @@ pub(crate) struct TapState {
     pub(crate) bridge: Option<RoleTap>,
     /// The account is stopping; its sessions end next.
     pub(crate) is_account_stopping: bool,
+    /// The conversation ends here for good: a rebuild that waits its turn never gets it.
+    pub(crate) is_ending: bool,
     pub(crate) ended: Option<ChatHostEndedBy>,
     pub(crate) is_removed: bool,
 }

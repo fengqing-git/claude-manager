@@ -166,6 +166,7 @@
       "idle": "已中断：闲置太久",
       "serviceRestarted": "已中断：后台服务已重启",
       "otherVersion": "已中断：App 换了版本",
+      "claudeDesktop": "已转到桌面版继续",
       "relaunching": "切换中，Claude Code 正在重新启动…"
     },
     "copiedFromLinux": "已拷贝到剪贴板",
@@ -255,24 +256,19 @@
         "exited": "对话在 App 未打开时结束了。",
         "instanceStopping": "对话已中断：账号已停止。",
         "idle": "对话已暂停：闲置太久。",
-        "daemonRestarted": "对话已中断：App 更新或后台服务已重启。"
+        "daemonRestarted": "对话已中断：App 更新或后台服务已重启。",
+        "claudeDesktop": "对话已转到桌面版继续。"
       },
       "resumed": {
         "exited": "对话结束后，从这里继续",
         "instanceStopping": "账号停止后，从这里继续",
         "idle": "闲置暂停后，从这里继续",
-        "daemonRestarted": "App 更新后，从这里继续"
+        "daemonRestarted": "App 更新后，从这里继续",
+        "claudeDesktop": "在桌面版聊过后，从这里继续"
       },
       "resumedAt": "{time} 继续对话",
       "resumedName": "{label}。{reason}",
       "resumedNameAt": "{label}（{time}）。{reason}"
-    },
-    "fallbackTitle": "此标签页改用终端",
-    "fallback": {
-      "bridge_failed": "无法在此账号的沙箱中启动图形界面的连接。",
-      "bridge_ended": "图形界面的连接已断开，会话仍在终端中运行。",
-      "cli_unsupported": "此 Claude Code 版本尚未通过图形界面的验证。",
-      "plugin_mismatch": "Claude Code 的插件版本与此应用不匹配。"
     },
     "thinking": "思考过程",
     "thinkingLive": "思考中…",

@@ -222,6 +222,13 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
   if (archive) return archive;
   const folder = folderText(error, language);
   if (folder) return folder;
+  // Over by itself: Claude Desktop opened it a moment before its own Claude Code is there.
+  if (error.code === 'conversation_in_use' && error.params?.place === 'desktop') {
+    return {
+      title: t('continueInDesktop.takingUp.title'),
+      hint: t('continueInDesktop.takingUp.hint'),
+    };
+  }
   // Not a layout or version mismatch, which is what the catalog's text is about.
   if (error.code === 'account_archive_unsupported' && raw === 'linux_disk_damaged') {
     return {

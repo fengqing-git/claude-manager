@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { AccountSettingsSection } from '@/features/accounts/accountSettingsSections';
+import type { MoveChoice } from '@/features/continueInDesktop/moveFlow';
+import type { Work } from '@/features/continueInDesktop/work';
 import type {
   ApiError,
   ClaudeEngine,
@@ -11,6 +13,14 @@ import type {
 
 // Kept apart from the provider, which imports every sheet: editing a sheet during development
 // must not recreate this context, or mounted consumers would lose their provider.
+
+export interface EngineSignInRequest {
+  instanceId: InstanceId;
+  engine: ClaudeEngine;
+  /** Somebody just signed in to Claude Desktop, and only the official page knows as whom. */
+  isUnnamed?: boolean;
+  onDone?: () => void;
+}
 
 /** Sheets and dialogs that can be opened from anywhere in the app. */
 export type DialogRequest =
@@ -35,7 +45,7 @@ export type DialogRequest =
   /** Windows: turn on Windows Hypervisor Platform, or restart so it takes effect. */
   | { kind: 'hypervisor'; step: 'enable' | 'restart' }
   /** Signing Claude Code in to one of an account's engines (docs/engines.md). */
-  | { kind: 'engineSignIn'; instanceId: InstanceId; engine: ClaudeEngine; onDone?: () => void }
+  | ({ kind: 'engineSignIn' } & EngineSignInRequest)
   /** A stopped account the person starts: 桌面版 or 終端機版. */
   | { kind: 'startChoice'; instanceId: InstanceId }
   /**
@@ -44,7 +54,9 @@ export type DialogRequest =
    */
   | { kind: 'bothSides'; instanceId: InstanceId; opening: BothSidesOpening; proceed: () => void }
   /** An app of the account another Claude Manager shows: close it there and open it here. */
-  | { kind: 'openElsewhere'; instanceId: InstanceId; app: DesktopApp };
+  | { kind: 'openElsewhere'; instanceId: InstanceId; app: DesktopApp }
+  /** A conversation still at work is to go on in Claude Desktop: once that is done, or now. */
+  | { kind: 'continueInDesktop'; work: Work; answer: (choice: MoveChoice | null) => void };
 
 /**
  * What would make both sides run: a conversation or shell while 桌面版 is open, 「改用終端機版」

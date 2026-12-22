@@ -53,6 +53,7 @@ impl Runner {
     fn notice(&mut self, message: &BridgeMessage) {
         match message {
             BridgeMessage::Hello(hello) => {
+                self.opener.runs_version(&self.host, &hello.cli);
                 if let Some(session) = &hello.session {
                     self.reported(session);
                     self.account_switch_session(&session.to_ascii_lowercase());

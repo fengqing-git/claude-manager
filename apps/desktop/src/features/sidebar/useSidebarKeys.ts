@@ -7,7 +7,13 @@ import type { MenuPoint } from './RowParts';
 import type { MenuRequest } from './SidebarMenu';
 import { sidebarRow } from './sidebarDom';
 import { clearReveal, useSidebarStore } from './sidebarStore';
-import { isTaskRow, projectRowKey, type SidebarTree } from './sidebarTree';
+import {
+  type ConversationNode,
+  isTaskRow,
+  projectRowKey,
+  type ShellNode,
+  type SidebarTree,
+} from './sidebarTree';
 
 /** How long a request to show a project waits for the list to come up. */
 const REVEAL_FOR_MS = 3000;
@@ -72,6 +78,7 @@ export interface SidebarKeys {
   isSearching: boolean;
   isOverlay: boolean;
   onMenu(request: MenuRequest): void;
+  onRowMenu(node: ConversationNode | ShellNode, point: MenuPoint): void;
   moveProject(key: string, by: number): void;
   close(): void;
 }
@@ -105,7 +112,7 @@ export function sidebarKeyHandler(keys: SidebarKeys) {
         : null;
       if (project) keys.onMenu({ kind: 'project', project, ...point });
       const node = keys.tree.byKey.get(key);
-      if (node && !isTaskRow(node)) keys.onMenu({ kind: 'row', node, ...point });
+      if (node && !isTaskRow(node)) keys.onRowMenu(node, point);
       return;
     }
     const isMove = event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown');

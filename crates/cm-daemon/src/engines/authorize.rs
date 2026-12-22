@@ -178,6 +178,13 @@ impl Authorizations {
             .collect()
     }
 
+    /// Whether one of the account's is under way.
+    pub(crate) fn is_under_way(&self, instance: InstanceId) -> bool {
+        self.entries()
+            .get(&instance)
+            .is_some_and(|entry| !entry.view.state.is_over())
+    }
+
     /// The code the page shows, on its way to Claude Code.
     pub(crate) fn submit(&self, id: &str, code: &str) -> Result<EngineAuthorization, ApiError> {
         let code = code.trim();

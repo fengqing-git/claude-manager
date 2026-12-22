@@ -251,6 +251,12 @@ pub(crate) async fn snapshot(
             .into_iter()
             .filter(|authorization| only.is_none_or(|id| authorization.instance == id))
             .collect(),
+        engine_offers: daemon
+            .engine_offers
+            .views()
+            .into_iter()
+            .filter(|offer| only.is_none_or(|id| offer.instance == id))
+            .collect(),
         desktop_wanted,
         guest_browser: true,
     })

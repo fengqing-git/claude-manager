@@ -52,8 +52,12 @@ fn learn(
     let Some(service) = service.upgrade() else {
         return;
     };
-    let is_unnamed = live.runner.status().borrow().running.model.is_none();
-    service.known.saw(chat.instance, era, controls, is_unnamed);
+    let is_own_pick = {
+        let status = live.runner.status();
+        let status = status.borrow();
+        status.running.model.is_none() && !status.is_resumed
+    };
+    service.known.saw(chat.instance, era, controls, is_own_pick);
 }
 
 async fn recv(

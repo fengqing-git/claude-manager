@@ -132,10 +132,10 @@ describe('Markdown', () => {
     const { container } = render(
       <Markdown
         text={[
-          '1. 浏览器打开 **http://172.16.0.212**。',
+          '1. 浏览器打开 **http://192.0.2.10**。',
           '2. 在这里的输入框里输入下面这条命令，token 只会显示在你的终端里：',
           '   ```',
-          '   ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env',
+          '   ! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env',
           '   ```',
           '3. 复制等号后面那一长串。',
         ].join('\n')}
@@ -146,13 +146,11 @@ describe('Markdown', () => {
     const steps = container.querySelectorAll('ol > li');
     expect(steps).toHaveLength(3);
     expect(steps[1]?.querySelector('pre')?.textContent).toBe(
-      '! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env',
+      '! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env',
     );
     expect(container.textContent).not.toContain('`');
     screen.getByRole('button', { name: 'common.copy' }).click();
-    expect(onCopy).toHaveBeenCalledWith(
-      '! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env',
-    );
+    expect(onCopy).toHaveBeenCalledWith('! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env');
   });
 
   it('reads code spans of any backtick length as code', () => {

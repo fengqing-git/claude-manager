@@ -496,7 +496,7 @@ impl Account {
 
     /// What `argv` prints on stdout in Linux, run as the daemon's own session (never counted
     /// as activity): at most `limit` bytes, within `time`. An error unless Linux is ready; a
-    /// simulated account runs nothing.
+    /// simulated account runs nothing, and answers what a test says.
     pub(crate) async fn service_output(
         &self,
         argv: Vec<String>,
@@ -505,9 +505,9 @@ impl Account {
     ) -> Result<Vec<u8>, String> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => {
-                let _ = (argv, limit, time);
-                Err("a simulated account runs no programs".to_owned())
+            Self::Fake(account) => {
+                let _ = (limit, time);
+                account.answer(&argv)
             }
             Self::Real(account) => account.service_output(argv, limit, time).await,
         }
@@ -528,7 +528,7 @@ impl Account {
     pub(crate) async fn open_conversations(&self) -> Vec<cm_conversations::Registered> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => Vec::new(),
+            Self::Fake(account) => account.open_conversations(),
             Self::Real(account) => account.open_conversations().await,
         }
     }
@@ -539,7 +539,7 @@ impl Account {
     ) -> Result<Vec<cm_conversations::Registered>, ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => Ok(Vec::new()),
+            Self::Fake(account) => Ok(account.open_conversations()),
             Self::Real(account) => account.checked_open_conversations().await,
         }
     }
@@ -580,22 +580,27 @@ impl Account {
         }
     }
 
-    /// Ends the Claude Code processes in Linux that hold conversation `session`. A simulated
-    /// account runs none.
+    /// Ends the Claude Code processes in Linux that hold conversation `session`.
     pub(crate) async fn stop_conversation(
         &self,
         session: &str,
     ) -> Result<cm_instance::StoppedConversation, ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => {
-                let _ = session;
-                Ok(cm_instance::StoppedConversation {
-                    stopped: 0,
-                    left: 0,
-                })
-            }
+            Self::Fake(account) => Ok(account.end_conversation(session, false)),
             Self::Real(account) => account.stop_conversation(session).await,
+        }
+    }
+
+    /// Like [`Self::stop_conversation`], but leaves the Claude Code that Claude Desktop runs.
+    pub(crate) async fn release_conversation(
+        &self,
+        session: &str,
+    ) -> Result<cm_instance::StoppedConversation, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => Ok(account.end_conversation(session, true)),
+            Self::Real(account) => account.release_conversation(session).await,
         }
     }
 

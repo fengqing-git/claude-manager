@@ -87,6 +87,11 @@
         "cli": {
           "name": "CLI でサインイン",
           "detail": "ブラウザで同意します"
+        },
+        "desktopAccount": "デスクトップ版のアカウントで一度同意",
+        "justSignedIn": {
+          "name": "先ほどサインインしたアカウントを使う",
+          "detail": "Claude デスクトップ版にサインインしました。Anthropic のページでアカウントを確認して同意します"
         }
       },
       "waitsForDesktop": "デスクトップ版でサインインすると、ここで承認に進みます。",
@@ -96,6 +101,8 @@
     "auth": {
       "titleDesktop": "デスクトップ版のアカウントを承認",
       "titleCli": "CLI にサインイン",
+      "titleUnnamed": "{name} の会話を承認",
+      "confirmWho": "Anthropic のページでアカウントを確認してから同意します。",
       "steps": "承認の進み具合",
       "open": "承認ページを開く",
       "agree": "ブラウザで同意する",
@@ -123,6 +130,16 @@
       "expiredBody": "ページを開いたまま完了しませんでした。",
       "failed": "承認できませんでした",
       "failedCli": "サインインできませんでした"
+    },
+    "offer": {
+      "named": "Claude デスクトップ版は {email} でサインイン中です",
+      "namedBody": "Anthropic のページで一度同意すると、{name} の会話でもこのアカウントを使えます。",
+      "unnamed": "Claude デスクトップ版にサインインしました",
+      "unnamedBody": "{name} の会話でも同じアカウントを使うには、Anthropic のページでアカウントを確認して同意します。",
+      "later": "あとで",
+      "done": "{name} の会話で {email} を使えるようになりました。",
+      "doneAside": "{name} の会話で {email} を使えるようになりました。今は CLI のままです。切り替えるには、入力欄の下で「デスクトップ版」を選びます。",
+      "failed": "{name} の会話を承認できませんでした"
     },
     "picker": {
       "label": "会話エンジン",
@@ -160,6 +177,11 @@
         "desktopOnly": "デスクトップ版のみ（未承認）",
         "desktopReady": "デスクトップ版のみ（承認済み）",
         "nobody": "どちらも未サインイン",
+        "offerBoth": "デスクトップ版にサインイン直後、CLI は別のアカウント（確認あり）",
+        "offerCliEnded": "デスクトップ版にサインイン直後、CLI はサインインの期限切れ（確認あり）",
+        "offerDesktopOnly": "デスクトップ版にサインイン直後、CLI は未サインイン（確認あり）",
+        "offerReturned": "デスクトップ版に再サインイン直後、前回と同じアカウントか不明（確認あり）",
+        "offerUnnamed": "デスクトップ版にサインイン直後、アカウント不明（確認あり）",
         "same": "両方とも同じアカウント"
       },
       "end": "承認の結果",

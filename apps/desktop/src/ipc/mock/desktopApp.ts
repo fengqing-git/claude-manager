@@ -132,6 +132,11 @@ export class MockDesktopApp implements DesktopAppBridge {
     this.publish({ instance, phase: 'closed' });
   }
 
+  /** Whether the account's Claude Desktop is up, as the daemon sees it. */
+  isUp(instance: InstanceId): boolean {
+    return this.current.get(instance)?.phase === 'running';
+  }
+
   async statuses(): Promise<DesktopStatus[]> {
     const chrome = [...this.chrome].map(
       (instance): DesktopStatus => ({ instance, app: 'chrome', phase: 'running' }),

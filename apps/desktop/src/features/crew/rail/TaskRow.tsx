@@ -99,7 +99,7 @@ export const TaskRow = memo(function TaskRow({
   const isNew = useSeenStore((state) => isUnseen(task, state.seen));
   const unread = task.unread ?? 0;
   const name = task.memberName;
-  const runs = useRunsWith(task);
+  const runs = useRunsWith(task, member?.engine);
   const runsTip = [
     runs.words.sentence,
     runs.speed ? t('crewLineup.speed.is', { tier: runs.speed }) : null,

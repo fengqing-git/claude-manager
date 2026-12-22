@@ -167,6 +167,10 @@ impl RoleOpener for Replacing {
         self.opener.sign_in_failed(host);
     }
 
+    fn runs_version(&self, host: &Host, version: &str) {
+        self.opener.runs_version(host, version);
+    }
+
     fn account_text(&self, host: &Host) -> Vec<Arc<crate::plugins::account::AccountText>> {
         self.opener.account_text(host)
     }

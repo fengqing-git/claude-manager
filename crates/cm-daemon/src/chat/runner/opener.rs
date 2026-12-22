@@ -56,6 +56,10 @@ pub(crate) trait RoleOpener: Send + Sync {
     /// ended: the account reads who is signed in again. Nothing without an account behind it.
     fn sign_in_failed(&self, _host: &Host) {}
 
+    /// The `claude` of a conversation in `host`'s account said its version, which may be another
+    /// than the account's list of models is from. Nothing without an account behind it.
+    fn runs_version(&self, _host: &Host, _version: &str) {}
+
     /// What `host`'s account offers a conversation that takes `engine`, the account's own choice
     /// for `None`. Nothing without an account behind it.
     fn models(&self, _host: &Host, _engine: Option<ClaudeEngine>) -> Vec<ModelChoice> {
@@ -210,6 +214,12 @@ impl RoleOpener for DaemonOpener {
         if let Some(account) = account {
             tracing::info!(host = %host.id, "a chat's turn failed for its sign-in; reading the sign-in again");
             account.refresh_signed_in(1);
+        }
+    }
+
+    fn runs_version(&self, host: &Host, version: &str) {
+        if let Some(daemon) = self.daemon.upgrade() {
+            crate::claude_models::runs(&daemon, host.instance, version);
         }
     }
 

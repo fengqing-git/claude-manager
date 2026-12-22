@@ -120,6 +120,12 @@ impl HostState {
         self.turns.session().or(self.launched.as_deref())
     }
 
+    /// Whether conversation `session` is the one that runs here, or ran last, on either engine.
+    pub(crate) fn is_of(&self, session: &str) -> bool {
+        let daemons = self.chat.as_ref().map(|chat| chat.session.as_str());
+        daemons == Some(session) || self.app_session() == Some(session)
+    }
+
     /// Whether the app's own `claude` starts or runs here now.
     pub(crate) fn is_app_terminal_running(&self) -> bool {
         !self.is_daemons() && self.terminal.as_ref().is_some_and(Role::is_active)

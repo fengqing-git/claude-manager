@@ -6,7 +6,7 @@ use std::time::Duration;
 use cm_client::ChatWatchItem;
 use cm_daemon::Timing;
 use cm_proto::chat::{ChatListQuery, ConversationState};
-use cm_proto::{ChatHostEndedBy, ChatHostState, ErrorCode, ViewerPlace, method};
+use cm_proto::{ChatHostEndedBy, ErrorCode, ViewerPlace, method};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -117,19 +117,4 @@ async fn ending_the_host_ends_the_conversation_and_its_viewers() {
     assert!(ended.is_ok(), "the watch ends with the conversation");
     eventually(|| async { live_states(&chats).await.is_empty() }).await;
     chats.stop().await;
-}
-
-impl Chats {
-    async fn ended_by(&self, host: &str) -> Option<ChatHostEndedBy> {
-        let hosts = self
-            .app
-            .call::<method::ChatHostList>(cm_proto::ChatHostQuery::default())
-            .await
-            .unwrap();
-        let found = hosts.into_iter().find(|found| found.id == host)?;
-        match found.state {
-            ChatHostState::Ended { ended_by } => Some(ended_by),
-            _ => None,
-        }
-    }
 }

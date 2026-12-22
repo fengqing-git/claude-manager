@@ -316,6 +316,7 @@ pub async fn serve(
         let engines = seen.remove(&instance.id);
         registry.spawn_seen(instance, engines);
     }
+    let engine_offers = engines::Offers::load(&store, events.clone()).await;
     let guard = guard::start(&paths, &home, events.clone()).await;
     let rules = folder_rules(home, &protected_paths);
     let socket = paths.socket();
@@ -335,6 +336,7 @@ pub async fn serve(
         logins,
         engine_places,
         unverified,
+        engine_offers,
         endpoints,
         auth,
         updates,
@@ -380,6 +382,7 @@ pub async fn serve(
     guard::follow(&daemon);
     auth::follow(&daemon);
     engines::seen::follow(&daemon);
+    engines::offers::follow(&daemon);
     claude_models::follow(&daemon);
     monitoring::follow(&daemon);
     update::follow(&daemon);

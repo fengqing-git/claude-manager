@@ -121,8 +121,11 @@ pub(super) struct Engine {
     new_surfaces: Bucket,
     new_toplevels: Bucket,
     sign_in_links: Bucket,
+    conversation_links: Bucket,
     /// `claude://` links programs in Linux asked for, apart from the person's sign-ins.
     guest_claude_links: Bucket,
+    /// The conversation the person asked for before Claude Desktop had a window, and when.
+    waiting_conversation: Option<(String, Instant)>,
     page_links: Bucket,
     /// Google Chrome's pages that came before Linux was greeted.
     waiting_pages: Vec<String>,
@@ -185,7 +188,9 @@ impl Engine {
             new_surfaces,
             new_toplevels,
             sign_in_links: sign_in::links(),
+            conversation_links: sign_in::conversation_links(),
             guest_claude_links: sign_in::links(),
+            waiting_conversation: None,
             page_links: pages::links(),
             waiting_pages: Vec::new(),
             is_awaited: false,

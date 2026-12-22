@@ -3,6 +3,7 @@ import type { BrowserStatus } from "./BrowserStatus";
 import type { ComponentInfo } from "./ComponentInfo";
 import type { DesktopWanted } from "./DesktopWanted";
 import type { EngineAuthorization } from "./EngineAuthorization";
+import type { EngineOffer } from "./EngineOffer";
 import type { FolderView } from "./FolderView";
 import type { InstanceView } from "./InstanceView";
 import type { LoginRequest } from "./LoginRequest";
@@ -26,6 +27,10 @@ browsers: Array<BrowserStatus>,
  * Authorizations under way, and those that just ended (`engine.authorization`).
  */
 authorizations: Array<EngineAuthorization>, 
+/**
+ * What waits for an answer about sign-ins of the accounts' Claude Desktop (`engine.offer`).
+ */
+engineOffers: Array<EngineOffer>, 
 /**
  * Desktop apps wanted on screen that nothing has opened yet (`desktop.wanted`).
  */

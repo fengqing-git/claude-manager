@@ -301,6 +301,10 @@ pub struct Registered {
     pub session: String,
     /// Answering right now rather than waiting for the person.
     pub busy: bool,
+    /// Ending it would cut something off: a turn, a question in it to the person (`waiting`), or
+    /// a command in the background (`shell`). Whatever it does not call `idle` counts.
+    #[serde(default)]
+    pub at_work: bool,
     /// The Claude Code of Claude Desktop's Code tab (桌面版) in an account's Linux, as the
     /// account's helper tells by [`DESKTOP_KEY`]; never set for this computer's own.
     #[serde(default)]
@@ -319,10 +323,12 @@ pub fn registered(json: &[u8]) -> Option<Registered> {
     if !is_uuid(session) {
         return None;
     }
+    let status = value.get("status").and_then(serde_json::Value::as_str);
     Some(Registered {
         pid,
         session: session.to_owned(),
-        busy: value.get("status").and_then(serde_json::Value::as_str) == Some("busy"),
+        busy: status == Some("busy"),
+        at_work: status.is_some_and(|status| status != "idle"),
         desktop: value.get(DESKTOP_KEY).and_then(serde_json::Value::as_bool) == Some(true),
     })
 }

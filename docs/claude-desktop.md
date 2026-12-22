@@ -200,7 +200,9 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - Linux 版 Claude 以系統瀏覽器開登入頁 → 經 `open-url` 由帳號瀏覽器開啟 → 登入後網頁以 `claude://` 交回。
 - daemon 在該帳號有桌面版工作階段時，把 `claude://` 連結以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。
 - 只接受 `claude://`（`cm_desktop_wire::is_claude_link`），只送同一個帳號，沒有桌面版工作階段時丟掉；網址不寫進 log。
+- 其中從官方登入頁交回的，daemon 只看主機與路徑認出來，問一次對話要不要也用那個帳號：`docs/engines.md`〈登入後的提示〉。
 - 殼只在 Claude Desktop 已在執行（已有視窗）時轉送，每分鐘最多幾則（連續 3 則，之後每 20 秒 1 則），其餘丟掉；轉送後把該工作階段最後在前面的視窗帶到前面，這也算使用者剛使用過這個工作階段（之後 Linux 開的視窗可取得焦點）。外接視窗的 daemon 能把任何連結說成是使用者的，所以在那裡，使用者此刻不在這個程式的視窗裡時只轉送，其餘兩件都不做。
+- 使用者在 App 選「在桌面版繼續」的對話（`claude://resume?session=…`，不帶 `fromGuest`，〈在桌面版繼續〉）由背景服務自己送，走同一條路，殼也當成使用者的連結。兩點不同：另用一組額度（連續 10 則，之後每 3 秒 1 則），不會用掉登入的；第一個視窗還沒出現時不丟，留著最新的一則，視窗一出現就送；留了超過 30 秒就丟掉，因為背景服務只等 40 秒，之後這段對話就能在這裡接著聊，晚到的連結會讓兩邊同時開著它。背景服務在工作階段就緒時就算它在執行，那時殼可能還沒有視窗。
 
 ### 內建功能（擁有者 2026-11-25 決定，盤點見 side notes `claude-desktop-feature-matrix.md`）
 
@@ -222,7 +224,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 - 內容：`cm-mcp-sync` 寫進 `~/.claude.json` 最上層的那組持久登記中，stdio 的伺服器（Claude Desktop 只收有 `command` 的條目；HTTP 的與只屬於某個資料夾的 local／project 伺服器不給；Linux 自己 user scope 已有同名的，和 `cm-mcp-sync` 一樣讓給它），每個 `{"command":"/usr/local/libexec/cm/cm-mcp","args":["connect","<伺服器 id>"]}`。
 - 名稱：`cm-` 加上登記的名稱（`cm-host`、`cm-cm-pages`、`cm-<使用者的伺服器>`），和 `~/.claude.json` 的名稱不同。只有「`cm-` 開頭而且指令是 `cm-mcp connect`」的條目算我們的：只增刪這些；同名但不是我們的條目保留（`conflicts`），其他鍵與使用者的條目原樣保留，順序不變、我們的新條目接在後面。
 - 寫入：Claude Desktop 還在執行（`/proc` 裡有這個使用者的 claude-desktop）時不寫；檔案不是 JSON 物件、`mcpServers` 不是物件、超過 4 MiB、是連結或不是一般檔案時原樣不動，只記 log；暫存檔寫完、`fsync` 後確認原檔沒被改過才 rename，保留原檔權限（新檔 0600、資料夾 0700）；內容沒變就不寫。沒有要加的而檔案不存在時不建立。
-- 風險（研究 R4，待實測）：這些條目也會載入 Code 分頁，和 `~/.claude.json` 的同一個伺服器可能各開一條連線、工具以兩種名稱出現（`cm-host` 的不在預先核准內，會詢問）。Claude Desktop 啟動的連線沒有 `CLAUDE_CODE_SESSION_ID`，每段對話的連線上限退化成以它的 pid 計；cwd 不是專案資料夾。
+- 風險（研究 R4，待實測）：這些條目也會載入 Code 分頁，和 `~/.claude.json` 的同一個伺服器可能各開一條連線、工具以兩種名稱出現（`cm-host` 的不在預先核准內，會詢問）。Claude Desktop 啟動的連線沒有 `CLAUDE_CODE_SESSION_ID`，每段對話的連線上限退化成以它的 pid 計；cwd 不是專案資料夾。第三方模式讀的是 `~/.config/Claude-3p`，我們寫的條目不在那裡，所以 2026-12-22 的實測沒有測到這一項。
 
 **由這台電腦打開檔案**：兩條路都到顯示程式，送 `ToHost::OpenPath { path, reveal }`；殼只接受位在這個帳號共用資料夾裡、存在的檔案或資料夾，換回這台電腦的路徑後以預設 App 打開，或在 Finder（選取該檔案，`NSWorkspace activateFileViewerSelectingURLs`）／檔案總管（`SHOpenFolderAndSelectItems`，等同 `explorer /select,`）顯示；需要使用者剛操作過、視窗在前景，並限速。規則見 `docs/security.md`〈2026-11-25 桌面版〉。
 
@@ -236,7 +238,7 @@ daemon 一次只讓一個 App 顯示同一個帳號的同一個 App：開在另�
 **被監控席位**：照常開放；監控的 managed settings drop-in 加 `"parentSettingsBehavior": "merge"`（`monitor_hooks::settings`），否則 Code 分頁的 Claude Code 會丟掉 Claude Desktop 傳下來的限制。終端機沒登入時，桌面版登入的帳號就是席位；兩邊登入不同的帳號時每段對話各算各的，終端機登入的不在清單上時只回報桌面版的對話、帳號不算公司的（`desktopMonitored`）；聊天分頁不在回報範圍（都見 `docs/monitoring.md`〈桌面版〉）。公司管理過的帳號開桌面版時若 Linux 不在席位上，帳號列提醒登入公司帳號，否則公司的外掛不會安裝、它的檢查可能擋下桌面版；桌面版自己在席位上時不提醒。
 
 
-**實作與文件的差異、待實測**：行程環境變數會不會傳進 Code 分頁的 CLI（R1）、外掛與 Desktop 自己的外掛選項能否並存（R2）、`PreToolUse` 的 `allow` 在 Desktop 以 Agent SDK 開的工作階段裡是否跳過它自己的權限卡片，都只讀過程式、還沒在已登入的桌面版實測（`CLAUDE_CODE_PLUGIN_DIRS` 本身在拋棄式 VM 的 Claude Code 2.1.334 實測過：離線、假身分，外掛載入、`SessionStart` hook 執行）。
+**實測**（2026-12-22，Windows 測試電腦，Claude Desktop 19.39161.4、自帶 Claude Code 2.1.353、以 API 登入的第三方模式）：行程環境變數會傳進 Code 分頁的 CLI（R1），`cm-desktop` 外掛照常載入（R2），它的 `SessionStart` 與 `PreToolUse` hook 都寫在對話紀錄裡。`PreToolUse` 的 `allow` 會跳過 Claude Desktop 的權限卡片：`mcp__host__build_queue` 直接執行，同一個帳號的 CLI 不帶外掛時同一個工具因沒有授權被擋。打開已有的對話時，Claude Desktop 立刻以 `--resume` 啟動 Claude Code，`SessionStart` hook 不等第一則訊息就執行；為新對話預熱的行程帶 `--await-claim`，在被使用之前不執行（CLI 2.1.354 實測）。還沒實測：以 Claude 帳號登入的模式、Claude Desktop 同時帶著自己的外掛時、`CLAUDE_CODE_SHELL_PREFIX` 是否真的包住指令（它和 `CLAUDE_CODE_PLUGIN_DIRS` 走同一條路）。
 
 ### 選資料夾（擁有者 2026-11-25 決定）
 
@@ -262,8 +264,36 @@ Claude Desktop 以 Electron 的 `dialog.showOpenDialog`（`openDirectory`）要�
 ### 對話清單（擁有者 2026-11-25 決定）
 
 - 對話本身已經共用：桌面版 Code 分頁的 Claude Code 讀寫 `~/.claude/projects`，開著對話同步的帳號那裡就是對話庫（`docs/conversation-sync.md`），所以在桌面版開始的對話，App 的對話列表、終端機的 `/resume` 和這台電腦的 `claude --resume` 都看得到。
-- 桌面版左側的清單是它自己的索引，只列它開始或匯入過的對話。它不會自己列出終端機、App 或其他帳號的對話；官方的做法是 ☰ › Help › Troubleshooting › Import Claude Code CLI Sessions…（6.28899.6）：先掃描、跳出「Import N Claude Code sessions?」確認，略過已在清單裡的、刪除過的、以及還沒在桌面版信任（開過）的資料夾，需要已登入帳號／組織。之後有新的對話要再匯入一次。
+- 桌面版左側的清單是它自己的索引，只列它開始或匯入過的對話。它不會自己列出終端機、App 或其他帳號的對話；App 可以用 `claude://resume?session=<id>` 把一段對話交給它，它會自己加進清單並打開（〈在桌面版繼續〉）；一次全部匯入，官方的做法是 ☰ › Help › Troubleshooting › Import Claude Code CLI Sessions…（6.28899.6）：先掃描、跳出「Import N Claude Code sessions?」確認，略過已在清單裡的、刪除過的、以及還沒在桌面版信任（開過）的資料夾，需要已登入帳號／組織。之後有新的對話要再匯入一次。
 - 擁有者選擇只用這個官方匯入，不替使用者按選單，也不改寫桌面版的內部資料：選單位置一變就會失效，內部格式也會隨桌面版更新而改。App 在桌面版執行中時，帳號列下方顯示一則可關閉的說明（`AccountDesktopTip`），寫出上面的選單路徑；關掉一次後所有帳號都不再顯示（`uiPreferences.desktopListTipDismissed`）。選單名稱照桌面版 Linux 版的英文原文。
+
+### 在桌面版繼續（2026-12-22）
+
+對話列表的「⋯」與右鍵選單有「在桌面版繼續」：把一段對話交給這個帳號的桌面版，由它接著聊。App 這邊在 `features/continueInDesktop`，背景服務是 `conversations.continueInDesktop`（`conversations/in_desktop.rs`，參數與錯誤見 `docs/protocol.md`）。
+
+- **怎麼交。** 桌面版自己的連結 `claude://resume?session=<id>`（只有這一個參數，id 是完整的 UUID），經 `desktop.open` 串流的 `desktopOpenUri` 送到執行中的 Claude Desktop（見〈Google／公司帳號登入的回程〉）。它把這段對話加進自己的清單並打開；清單裡已經有的直接打開，所以「回到桌面版」就是再交一次。
+- **先結束這邊，再交過去。** Claude Desktop 只擋正在回覆的對話（等 5 秒，還沒完就拒絕）；閒著的對話不論誰開著它都接，兩個 Claude Code 就會寫同一份紀錄（2026-12-22 在 Windows 測試電腦、Claude Desktop 19.39161.4 實測）。所以背景服務先結束這個帳號的 Linux 裡開著它的程式：App 的分頁、手機開的、終端機裡的 `claude`；桌面版自己的除外（不能用 `conversation.py stop`，它連桌面版的一起結束，所以另有 `release`）。再查一次確認都結束了才交，結束不了就不交。從交過去開始，到桌面版自己的 Claude Code 登記為止，這裡誰要接續同一段都回 `conversation_in_use`（`place: desktop`），「開在哪裡」也答桌面版，分岔不受影響：桌面版先說它打開了，之後才啟動自己的 Claude Code（實測約 5 秒後才登記），這幾秒 Linux 裡還查不到它。所以答了 `opened` 之後照樣佔著，直到看見它登記，桌面版關掉或滿 15 秒也放開。這台電腦自己的 Claude Code 與其他帳號開著的，一律不替它們結束，請使用者到那裡結束。
+- **誰可以過去。** 只有使用者自己的對話：協作的、只在背景跑過的（`isHeadless`）、只在 Linux 裡的（`isLinuxOnly`）沒有這一項。插件開的對話，它的 `claude` 只能讀，直到結束都一樣，誰接手都不變（`chat/plugin_chats.rs`）；桌面版會用一般的權限接著跑，所以在它結束以前這一項停用，寫「等插件結束它以後才能過去」。協作的與插件的，背景服務自己也擋（`invalid_request`，`reason: crew`／`plugin`）。這台電腦顯示不了桌面版時（`isSupported` 為 false）沒有這一項，手機也沒有；帳號現在開不了桌面版時停用並寫原因，和帳號列的「桌面版」按鈕同一套條件。不看有沒有登入：以 API 登入的桌面版一樣能打開。
+- **還在忙的先問。** 正在回覆、在等使用者回答、有背景任務時，App 問要怎麼辦（`MoveDialog`）：「等它做完再過去」（預設）、「現在停下，馬上過去」、取消，並寫出現在停下會斷掉什麼。選了等，對話卡片下方有一條說明（`MoveStrip`）寫著在等什麼，隨時可以「現在就過去」或取消；排隊的訊息會先送完。等的時候把這段對話刪掉，就不再等了。App 看得到它在忙時每秒看一次；看到的可能是舊的（離開這個帳號的頁面後，背景任務的數字就不再更新），所以不管看到什麼，每 20 秒都問一次背景服務。等的時候帳號被停掉就不過去了，只說帳號沒在執行，不會又把它開起來。停下的話，排隊的訊息留在這裡，回到這裡繼續時才送。背景服務不靠 App 的判斷：沒帶 `stop` 時自己查過，還在忙就回 `conversation_in_use`（`place: linux`）。
+- **桌面版沒開就先開。** 所有會拒絕的理由都先查過、什麼都還沒結束，最後才看桌面版有沒有開（`not_found`，`app: claude`）。App 這時照「桌面版」按鈕的同一條路打開它（帳號沒開先開機，沒安裝先安裝，被另一個 Claude Manager 開著先問），視窗出現後再交一次；上一個還在結束就每 1.5 秒再試，最多 30 秒。這裡不跳「同時開」的提醒：使用者剛自己選了要過去，這邊的那段也會先結束。
+- **怎麼知道它有沒有接。** Claude Desktop 只在自己的視窗裡說打不開。背景服務讀它的紀錄檔（`~/.config/Claude*/logs/main.log`）在交過去之後多出來的部分，只找它說「接起這段對話」的那幾句，不記也不傳別的內容（`in_desktop/answer.py`，字句依 19.39161）；同時看它有沒有為這段對話啟動 Claude Code（登記，和〈使用中〉同一份）。哪一個先看到就算數，最多等 40 秒。紀錄檔讀不到或字句改了，仍然看得到它啟動的 Claude Code。
+
+  | `answer` | 意思 | 有沒有［重試］ |
+  |---|---|---|
+  | `opened` | 已經打開 | |
+  | `notSignedIn` | 桌面版問不到自己登入的是誰，多半是連不上網路，也可能還沒登入（`network`；依它的程式碼，還沒有實測） | 有 |
+  | `signInExpired` | 桌面版要使用者先登入（`auth_expired`；依它的程式碼，登出後與從沒登入過都是這一種，還沒有實測） | 有 |
+  | `refused` | 桌面版現在的登入不能接這段（對話屬於別的組織或供應商） | 有 |
+  | `noRecord` | 桌面版找不到這段對話的紀錄 | |
+  | `atWork` | 桌面版說它在別處還在忙 | 有 |
+  | `declined` | 桌面版問使用者要不要接，使用者說不要 | |
+  | `failed` | 其他原因打不開 | 有 |
+  | `closed` | 還沒回答就關掉了（剛按了結束時交過去的也是） | 有，會重新打開桌面版 |
+  | `silent` | 40 秒沒有動靜：可能在等使用者回答問題，也可能已經打開 | |
+
+  沒過去時，原因寫在對話卡片下方那一條；那個帳號不在畫面上時用通知。對話留在這裡，可以照常接續。
+- **過去以後。** 那段對話的 host 標成 `endedBy: claude_desktop`，分頁改為「這段對話正在桌面版繼續」（`HandedOverState`）：「回到桌面版」與「在這裡繼續」；桌面版關掉後改寫「這段對話去了桌面版」，預設換成「在這裡繼續」。重開 App 後分頁照樣這麼說。「在這裡繼續」和從列表接續走同一條路：帳號在執行就先問背景服務它開在哪裡，桌面版（由另一個 Claude Manager 顯示的也算）還開著它時，先問要分岔還是仍要接手（`docs/conversation-sync.md`〈使用中〉）；已經過去的對話，4 秒內問不出來或問的時候出錯也照樣先問，不當成沒開。剛過去的十幾秒裡選了仍要接手會被擋下（桌面版的 Claude Code 還沒登記完），這時說「桌面版正在接手這段對話，請等幾秒，再重試一次」。會在這裡啟動它的其他入口也一樣先問：沒能開始的分頁按「重試」、登入面板在登入好了以後自動開始、worktree 清單的「接回對話」。沒能開始、或停在登入面板的分頁，多半沒有 host 會說它去了桌面版，交過去以後由視窗自己標。在這裡接起來以後，對話裡留一行說明中間去過桌面版。在列表點這一列只切到分頁，不會自己接續。手機在桌面版開著它的時候送訊息，回「使用中」（`busy{inUse}`），訊息留在手機；桌面版放下它以後才接得起來。
+- **預覽。** 瀏覽器預覽可以走完整個流程；網址加 `?continueInDesktop=<answer>` 看各種沒過去的樣子。
 
 ## 啟動時選擇與建議二選一（擁有者 2026-11-26 決定）
 
@@ -279,7 +309,7 @@ Claude Desktop 以 Electron 的 `dialog.showOpenDialog`（`openDirectory`）要�
 ## 帳號停止時（擁有者 2026-11-26 決定）
 
 - 正常停止（停止、重新啟動、刪除、daemon 結束；桌面版開著算活動，不會閒置停止）先結束這台 Linux 上開著的桌面版，再要 Linux 關機：cm-instance 的 `Machine::shut_down` 對每個以 `open_desktop_session` 開的工作階段送 stdin 的結束（和關掉視窗相同），顯示程式照〈daemon → Linux〉SIGTERM Claude Desktop、5 秒後 SIGKILL 剩下的、刪掉工作資料夾後結束，工作階段以結束碼 0 結束。Google Chrome 先收 SIGINT（等同選單的「結束」：寫入 Cookie、保留視窗供下次還原），5 秒內沒結束才照上面的 SIGTERM、5 秒、SIGKILL（`cm-desktop-display` 的 `stopping.rs`）；直接 SIGTERM 會被 Chrome 當成關機，最後約 30 秒寫入的 Cookie 會遺失（實機測過）。最多等 15 秒（`desktop/ending.rs` 的 `DESKTOP_END_LIMIT`），等不到也照樣關機（記 warning）；等待中 Linux 自己結束了就不再等，連線已斷時直接跳過。強制停止不等；等待中來了強制停止（App 的強制停止、`cm stop --force`、帳號或 daemon 的期限到了）也立刻中斷：`instance.stop` 帶 force 時，在等帳號的更新鎖與 actor 之前，就先取消 actor 正在跑的那次停止的期限（`InstanceHandle::force_running_stop`、`instance/running_stop.rs`），不必排在那次正常停止後面。
-- 原因（2026-11-26 調查）：以前桌面版開著時直接 `systemctl poweroff`，systemd 同時 SIGTERM（與 SIGHUP）顯示程式和 Claude Desktop。顯示程式立刻結束，Claude Desktop 的 Wayland 連線跟著斷掉，它自己的結束程序被截斷：Claude Desktop（6.28899.6）收到 SIGTERM 時先藏起視窗、跑 `onQuitCleanup`（存資料、送出事件、停掉 Code 分頁的工作階段與 MCP，整體上限 75 秒），之後才真的結束。Mac 測試帳號停止時，`~/.config/Claude*/logs/main.log` 只有 `received signal 'SIGTERM'`，沒有 `readyForQuit`；Windows 測試電腦 cmt-a 的紀錄裡也有三次這樣被截斷（看不出每次是怎麼停的），關掉視窗的幾次則都有 `readyForQuit`。它或它啟動的程式沒有馬上結束時，systemd 預設會等 90 秒，daemon 的 15 秒期限一到就強制停止 VM（使用者在 Windows 上的紀錄）。現在 Claude Desktop 在 Wayland 還在時完成自己的結束，Linux 關機時已經沒有它的程序，它的畫面串流也停了，不會拖慢關機要求。
+- 原因（2026-11-26 調查）：以前桌面版開著時直接 `systemctl poweroff`，systemd 同時 SIGTERM（與 SIGHUP）顯示程式和 Claude Desktop。顯示程式立刻結束，Claude Desktop 的 Wayland 連線跟著斷掉，它自己的結束程序被截斷：Claude Desktop（6.28899.6）收到 SIGTERM 時先藏起視窗、跑 `onQuitCleanup`（存資料、送出事件、停掉 Code 分頁的工作階段與 MCP，整體上限 75 秒），之後才真的結束。Mac 測試帳號停止時，`~/.config/Claude*/logs/main.log` 只有 `received signal 'SIGTERM'`，沒有 `readyForQuit`；Windows 測試電腦的紀錄裡也有三次這樣被截斷（看不出每次是怎麼停的），關掉視窗的幾次則都有 `readyForQuit`。它或它啟動的程式沒有馬上結束時，systemd 預設會等 90 秒，daemon 的 15 秒期限一到就強制停止 VM（使用者在 Windows 上的紀錄）。現在 Claude Desktop 在 Wayland 還在時完成自己的結束，Linux 關機時已經沒有它的程序，它的畫面串流也停了，不會拖慢關機要求。
 - 時間：daemon 的正常停止期限（15 秒）在桌面版開著時多 10 秒（`InstanceRuntime::extra_stop_time`，帳號的 actor 與 daemon 結束時的 `shutdown_all` 都會加上）。每個帳號的期限各自計算（`force` 的子 token）：沒開桌面版、停得慢的帳號到 15 秒只強制它自己，不會截斷桌面版那個帳號多出的 10 秒。之後強制停止最多再 5 秒，所以帳號最慢約 30 秒停好；等 daemon 停止的用戶端（App 結束與更新、替換 daemon）因此等到 45 秒，從外部停止不回應的 daemon 時 40 秒後才 SIGKILL。Mac 實測：桌面版開著時停止要 4.3–6.3 秒（Claude Desktop 在 SIGTERM 後約 2 秒 `readyForQuit`，整個工作階段 3.0–5.0 秒結束，再關機 1.2 秒），桌面版關著時照舊約 1.3 秒。
 - 實測：`e2e desktop-stop` 照 daemon 的方式開工作階段，停止期間這個測試仍照常收畫面，下次開機時檢查 Claude Desktop 的 main.log 有 `readyForQuit`、journal 有完整的關機紀錄。`tests/lifecycle/desktop_stop.rs` 以假的 guest 檢查順序、上限、強制停止、停止開始後才開好的工作階段與等待中 Linux 結束；cm-daemon 的 `instance/stop_tests.rs` 以模擬帳號檢查各帳號各自的期限與從外部強制停止。
 

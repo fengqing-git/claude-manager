@@ -18,12 +18,9 @@ export type ModeSwitchResult =
   /** `refusal`: the CLI's first sentence, when it gave one. */
   | { status: 'failed'; refusal: string | null };
 
-/** Where Claude Code has not said which models have fast mode. */
-const FAST_FAMILY = /opus|fable/i;
-
-/** Whether fast mode runs on a model: as Claude Code says of it, else by its family. */
-export function supportsFast(model: Pick<ModelChoice, 'value' | 'name' | 'hasFast'>): boolean {
-  return model.hasFast ?? (FAST_FAMILY.test(model.value) || FAST_FAMILY.test(model.name));
+/** Whether fast mode may run on a model: unless Claude Code said it does not. */
+export function supportsFast(model: Pick<ModelChoice, 'hasFast'>): boolean {
+  return model.hasFast !== false;
 }
 
 /** The CLI's default style: none named, or `default` in any case. */

@@ -228,6 +228,8 @@ pub enum ChatHostEndedBy {
     Idle,
     /// The daemon started again, without them.
     DaemonRestarted,
+    /// The person went on with the conversation in the account's Claude Desktop.
+    ClaudeDesktop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -592,6 +594,12 @@ mod tests {
                     ended_by: ChatHostEndedBy::DaemonRestarted,
                 },
                 json!({"kind": "ended", "endedBy": "daemon_restarted"}),
+            ),
+            (
+                ChatHostState::Ended {
+                    ended_by: ChatHostEndedBy::ClaudeDesktop,
+                },
+                json!({"kind": "ended", "endedBy": "claude_desktop"}),
             ),
         ];
         for (state, wire) in cases {

@@ -6,7 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { Spinner } from '@/ui/Spinner';
 import { StatusDot } from '@/ui/StatusDot';
 import { showToast, type ToastMessage } from '@/ui/Toast';
+import { parseSessionId } from '../history/historyProtocol';
+import { InUseDialog } from '../history/InUseDialog';
 import { SessionTime } from '../history/SessionTime';
+import { useAskedTakeUp } from '../history/useContinueSession';
 import { ChatButton, ChatIconButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatMenuSeparator, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
@@ -175,7 +178,10 @@ export function WorktreeListRow({
   const canStartNew = userTab === null && nameProblem(row.name) === null;
   const parts = statusParts(row, isInUse, hasDetail, t);
 
-  const resume = () => resumeWorktree(tabId, row);
+  const resuming = useAskedTakeUp(tabId, parseSessionId(row.session), (isFork) =>
+    isFork ? resumeWorktree(tabId, row, { fork: true }) : resumeWorktree(tabId, row),
+  );
+  const resume = resuming.request;
   const startNew = () => openWorktreeChat(tabId, row);
   const primary =
     userTab !== null
@@ -317,6 +323,12 @@ export function WorktreeListRow({
         isDanger
         onOpenChange={setConfirmsRemoval}
         onConfirm={() => void remove(true)}
+      />
+      <InUseDialog
+        places={resuming.places}
+        onFork={resuming.fork}
+        onTakeOver={resuming.takeOver}
+        onDismiss={resuming.dismiss}
       />
     </li>
   );

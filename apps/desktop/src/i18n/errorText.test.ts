@@ -440,3 +440,18 @@ describe.each([false, true])(
     });
   },
 );
+
+describe('a conversation Claude Desktop is taking up', () => {
+  it('is waited for, not closed somewhere', () => {
+    const error = (place: string) => ({
+      code: 'conversation_in_use' as const,
+      message: 'the conversation is open',
+      params: { place },
+    });
+    expect(describeError(error('desktop'), 'zh-CN')).toEqual({
+      title: '桌面版正在接手这段对话',
+      hint: '请等几秒，再重试一次。',
+    });
+    expect(describeError(error('daemon'), 'zh-CN').title).toBe('这段对话还开着');
+  });
+});

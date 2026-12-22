@@ -68,15 +68,18 @@ impl FakeAccount {
             .get(&self.id)
             .cloned()
             .unwrap_or_default();
+        // A key or a token set for the whole Linux comes before any account, in both places.
+        let has_key = sign_ins.cli.login == CliLogin::Configured;
         let found = match place {
             EnginePlace::Own => Some(sign_ins.cli),
             EnginePlace::Second => sign_ins.second,
         };
-        let found = found.filter(|found| found.login == CliLogin::Stored && !found.has_ended);
+        let found =
+            found.filter(|found| !has_key && found.login == CliLogin::Stored && !found.has_ended);
         SignedInPlace {
             is_signed_in: found.is_some(),
             email: found.and_then(|found| found.email),
-            has_key: false,
+            has_key,
         }
     }
 

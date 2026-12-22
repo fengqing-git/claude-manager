@@ -3,11 +3,11 @@
 // Played on a stand-in for the daemon through the app's own flows: a tab taken up again from the
 // list, the app starting again, a rewind to a copy, `/clear`, an ended tab started again in place.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { endedSession } from '@/features/sidebar/useSidebarOpen';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { resumeConversation } from '@/features/terminal/conversationActions';
 import { branch } from '../branch/branchActions';
 import { forgetChat } from '../chatTabs';
+import { endedSession } from '../ownSession';
 import { rememberFolderPrefs, useFolderPrefs } from '../prefs/folderPrefs';
 import { INSTANCE } from '../viewer/fixtures/daemonLog';
 import { forgetStarts } from './subSessionAdopt';

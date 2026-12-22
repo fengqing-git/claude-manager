@@ -15,6 +15,9 @@ use crate::support::{
 };
 
 const WORDS: &str = "Use Postgres instead";
+/// For a whole queue to go into a conversation, one message after the other: on a busy machine
+/// longer than any one thing takes.
+const QUEUE_WAIT: Duration = Duration::from_secs(60);
 
 fn reason(goal: &FakeGoal) -> Option<CrewGoalDelayReason> {
     goal.delay.as_ref().map(|delay| delay.reason)
@@ -284,7 +287,13 @@ async fn a_message_refused_as_full_may_be_sent_again_and_a_command_never() {
     entered(&work, "Fix the login page").await;
     work.lines(took("t1", "Fix the login page"));
     // Room again: under the same key it is taken now.
-    eventually(|| async { crew.leads.say(GOAL, "late", WORDS).await.is_ok() }).await;
+    tokio::time::timeout(QUEUE_WAIT, async {
+        while crew.leads.say(GOAL, "late", WORDS).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("room for it in time");
     crew.stop().await;
 }
 

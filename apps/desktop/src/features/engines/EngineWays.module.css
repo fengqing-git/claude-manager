@@ -1,0 +1,161 @@
+.ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.way {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 18px 14px 16px;
+  border: 0;
+  border-radius: var(--radius-card);
+  outline: none;
+  background: var(--color-fill);
+  box-shadow:
+    inset 0 0 0 1px var(--color-separator),
+    var(--shadow-card);
+  color: var(--color-text);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-short) var(--ease),
+    transform var(--duration-micro) var(--ease-spring);
+}
+
+.way[data-hovered] {
+  background: var(--color-fill-hover);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border-strong),
+    var(--shadow-card);
+}
+
+.way[data-pressed] {
+  transform: scale(calc(1 - 0.012 * var(--motion-scale)));
+}
+
+.way[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 5px;
+  border-radius: var(--radius-field);
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+}
+
+.icon svg:global(.lucide) {
+  width: 19px;
+  height: 19px;
+}
+
+.name {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+}
+
+.detail {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-wrap: balance;
+}
+
+.chevron {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .way {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .way {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}
+
+/* One comes first: rows with room for a whole address, read from the top. */
+.ways[data-ranked] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ways[data-ranked] .way {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  justify-items: start;
+  column-gap: 12px;
+  row-gap: 1px;
+  min-height: 60px;
+  padding: 11px 12px 11px 13px;
+  text-align: start;
+}
+
+.ways[data-ranked] .icon {
+  grid-row: 1 / span 2;
+  margin-bottom: 0;
+}
+
+.ways[data-ranked] .name {
+  grid-column: 2;
+}
+
+.ways[data-ranked] .detail {
+  grid-row: 2;
+  grid-column: 2;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.way[data-primary] {
+  background: var(--color-accent-tint);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--color-accent) 60%, transparent),
+    var(--shadow-card);
+}
+
+.way[data-primary][data-hovered] {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-accent),
+    var(--shadow-card);
+}
+
+.way[data-primary] .icon {
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+}
+
+.way[data-primary] .detail {
+  color: var(--color-text-secondary);
+}
+
+.way[data-primary] .chevron {
+  color: var(--color-accent-ink);
+}
+
+@media (prefers-contrast: more) {
+  .way[data-primary] {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+}

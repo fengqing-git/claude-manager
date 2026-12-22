@@ -2,6 +2,7 @@
 import type {
   ComponentInfo,
   EngineAuthorization,
+  EngineOffer,
   FolderView,
   GuardItem,
   HardwareProfile,
@@ -193,6 +194,8 @@ export interface MockState {
   logins: LoginRequest[];
   /** Authorizations under way, and those that just ended. */
   authorizations: EngineAuthorization[];
+  /** What the accounts' people are asked about a sign-in of Claude Desktop's, one each. */
+  engineOffers: EngineOffer[];
   /** Bytes each account's Linux takes, for `system.diskUsage`. */
   diskUsage: Map<string, { linux: number }>;
   /** Each account's picture by account id, as `instance.avatar` hands it out. */
@@ -587,6 +590,7 @@ export function createInitialState(now = Date.now()): MockState {
     components,
     logins: [],
     authorizations: [],
+    engineOffers: [],
     avatars: samplePictures(),
     wallpaper: null,
     diskUsage: new Map([

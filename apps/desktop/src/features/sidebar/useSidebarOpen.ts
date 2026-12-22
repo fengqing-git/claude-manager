@@ -6,13 +6,13 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
-import { useChatStore } from '@/features/claudeChat/chatStore';
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
-import { openPlaces } from '@/features/claudeChat/history/useContinueSession';
-import { ownSession } from '@/features/claudeChat/ownSession';
+import { endedSession } from '@/features/claudeChat/ownSession';
+import { hasGoneToDesktop, openPlacesFor } from '@/features/continueInDesktop/goneToDesktop';
+import { moveOf } from '@/features/continueInDesktop/moves';
 import { duplicateConversation, resumeConversation } from '@/features/terminal/conversationActions';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
-import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView, OpenConversation } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
@@ -45,16 +45,6 @@ export interface SidebarOpen {
 }
 
 type Intent = 'continue' | 'fork';
-
-/**
- * The session an ended chat tab takes up again: its own once something was said in it, or the
- * one it was opened with; null for one that never held a conversation of its own.
- */
-export function endedSession(tab: TerminalTab): string | null {
-  if (!tab.chat || tab.kind !== 'claude' || tab.phase !== 'exited') return null;
-  const chat = useChatStore.getState().chats[tab.id];
-  return (chat ? ownSession(chat, tab) : null) ?? (tab.fork ? null : (tab.resume ?? null));
-}
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -133,7 +123,7 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     const session = sessionOf(node);
     if (!session || inFlight.current.has(session)) return;
     mark(session, true);
-    const places = await openPlaces(client, session, view.instance.id);
+    const places = await openPlacesFor(client, view.instance.id, session, node.tab);
     mark(session, false);
     // A tab may have taken it up meanwhile.
     const held = accountTabHolding(slot, session);
@@ -170,6 +160,11 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
       activate(held);
       return;
     }
+    // Claude Desktop is being handed it: nothing here writes in it until that answered.
+    if (intent === 'continue' && moveOf(view.instance.id, session)?.step.kind === 'handing') {
+      if (node.tab) activate(node.tab.id);
+      return;
+    }
     if (node.isLinuxOnly) {
       sayLinuxOnly(node);
       return;
@@ -204,8 +199,12 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
   return {
     open: (node) => {
       if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
-      // A tab that runs, or failed and says why with its own Retry, is shown as it is.
-      else if (node.tab && (node.kind === 'shell' || node.tab.phase !== 'exited')) {
+      // A tab that runs, or failed and says why with its own Retry, is shown as it is; so is one
+      // that says that its conversation went on in Claude Desktop, with the way back.
+      else if (
+        node.tab &&
+        (node.kind === 'shell' || node.tab.phase !== 'exited' || hasGoneToDesktop(node.tab))
+      ) {
         activate(node.tab.id);
       } else if (node.kind === 'conversation') request(node, 'continue');
     },

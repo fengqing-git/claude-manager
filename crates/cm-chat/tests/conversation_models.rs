@@ -120,10 +120,13 @@ fn offers_the_accounts_models_from_the_start_and_types_nothing_for_them() {
     }
 }
 
+/// What a moment of a conversation is called, and one that stands there.
+type Moment = (&'static str, fn() -> Harness);
+
 #[test]
 fn takes_a_changed_list_whenever_it_comes_and_says_nothing_of_the_same_one() {
     let newer = vec![choice("sonata", "claude-sonata-7", &["low", "xxhigh"])];
-    let moments: [(&str, fn() -> Harness); 3] = [
+    let moments: [Moment; 3] = [
         ("before hello", || Harness::with(config())),
         ("idle", started),
         ("during a turn", || {

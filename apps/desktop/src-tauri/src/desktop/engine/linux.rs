@@ -238,6 +238,7 @@ impl Engine {
                 if !self.has_run {
                     self.has_run = true;
                     self.effects.push(Effect::Running);
+                    self.send_waiting_conversation(now);
                 }
             }
             Change::Toplevel => {

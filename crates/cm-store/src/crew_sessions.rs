@@ -50,6 +50,18 @@ impl Store {
         Ok(sessions)
     }
 
+    /// Whether `session` is a conversation the crew works in, whoever its worker is: this
+    /// computer's own Claude Code too.
+    pub fn is_crew_session(&self, session: &str) -> Result<bool, StoreError> {
+        let is_crews = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM crew_tasks WHERE lower(session) = lower(?1)) \
+             OR EXISTS (SELECT 1 FROM crew_meta WHERE key = ?2 || lower(?1))",
+            [session, SESSION],
+            |row| row.get(0),
+        )?;
+        Ok(is_crews)
+    }
+
     /// Since when each conversation is kept as it opens: `now` the first time it is asked.
     pub fn crew_sessions_since(&mut self, now: Timestamp) -> Result<Timestamp, StoreError> {
         self.conn.execute(

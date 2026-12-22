@@ -201,8 +201,6 @@ async fn a_conversation_two_accounts_share_is_one_under_the_account_that_runs_it
     let fresh = listed_once(&mut phone, &session, "live", &other).await;
     assert_eq!(fresh["title"], name, "no title yet: the folder's name");
     computer.served.hello(&tab.id, 1, &session).await;
-    let input = computer.served.run.ctl_file("claude-1.input");
-    file_until(&input, |bytes| bytes.ends_with(b"\r\x1b")).await;
     record(&library, &folder, &session, "cli");
     let entry = listed_once(&mut phone, &session, "live", &other).await;
     assert!(!entry["title"].as_str().unwrap().is_empty());

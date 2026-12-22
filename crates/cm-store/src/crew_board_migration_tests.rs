@@ -7,7 +7,7 @@ use super::*;
 use crate::CrewPathKind;
 
 /// The version a database is at once `sql` ran: its place in the list, counted from 1.
-fn version_after(sql: &'static str) -> usize {
+pub(super) fn version_after(sql: &'static str) -> usize {
     let wanted = M::up(sql);
     MIGRATIONS
         .iter()

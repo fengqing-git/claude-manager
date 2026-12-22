@@ -1,15 +1,13 @@
 import { CircleCheck, Clock, UserRoundX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { describeAccountError } from '@/features/accounts/hiddenProxy';
-import { currentLanguage } from '@/i18n';
 import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeEngine, InstanceId } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { InlineError } from '@/ui/InlineError';
 import type { EngineSignIn } from './authorizations';
 import styles from './EngineOutcome.module.css';
-import { refusedBlock } from './engineRefusal';
+import { failureText, wrongAccountText } from './engineText';
 
 /**
  * How a sign-in to an engine ended, when not well: which account agreed instead, that it ran out
@@ -30,9 +28,11 @@ export function EngineOutcome({
   /** Puts it aside. */
   onCancel: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const view = useInstanceById(instance);
-  const isCli = engine === 'cli';
+  // Else it was asked for as an authorization (`signInTitle`).
+  const { isUnnamed } = signIn;
+  const isSignIn = engine === 'cli' && !isUnnamed;
   const state = signIn.authorization?.state;
   const error = signIn.error ?? (state?.kind === 'failed' ? state.error : null);
   const again = (
@@ -40,9 +40,9 @@ export function EngineOutcome({
       size="small"
       variant="primary"
       isPending={signIn.isStarting}
-      onPress={() => signIn.start()}
+      onPress={() => signIn.start({ isUnnamed })}
     >
-      {t(isCli ? 'engine.auth.againCli' : 'engine.auth.again')}
+      {t(isSignIn ? 'engine.auth.againCli' : 'engine.auth.again')}
     </Button>
   );
   const cancel = (
@@ -51,18 +51,10 @@ export function EngineOutcome({
     </Button>
   );
   if (error) {
-    const block = isCli ? null : refusedBlock(error);
-    const text = block
-      ? {
-          title: t(`engine.need.blocked.${block}.title`),
-          hint: t(`engine.need.blocked.${block}.body`),
-        }
-      : describeAccountError(error, view, currentLanguage());
-    const stop = i18n.language === 'en' ? '. ' : '。';
     return (
       <InlineError
-        title={t(isCli ? 'engine.auth.failedCli' : 'engine.auth.failed')}
-        hint={`${text.title}${stop}${text.hint}`}
+        title={t(isSignIn ? 'engine.auth.failedCli' : 'engine.auth.failed')}
+        hint={failureText(t, engine, error, view)}
         details={{ code: error.code, message: error.message }}
         className={styles.failed}
         actions={
@@ -91,9 +83,7 @@ export function EngineOutcome({
           </>
         }
       >
-        {state.got
-          ? t('engine.auth.wrongBody', { got: state.got, expected: state.expected })
-          : t('engine.auth.wrongBodyUnknown', { expected: state.expected })}
+        {wrongAccountText(t, state)}
       </Note>
     );
   }
@@ -142,13 +132,22 @@ function Note({
 }
 
 /** It went well; whose it is now. */
-export function EngineDone({ engine, email }: { engine: ClaudeEngine; email?: string }) {
+export function EngineDone({
+  engine,
+  isUnnamed = false,
+  email,
+}: {
+  engine: ClaudeEngine;
+  /** As it was asked for (`signInTitle`). */
+  isUnnamed?: boolean;
+  email?: string;
+}) {
   const { t } = useTranslation();
   return (
     <p className={styles.done} role="status">
       <CircleCheck aria-hidden="true" />
       <span className={styles.title}>
-        {t(engine === 'cli' ? 'engine.auth.doneCli' : 'engine.auth.done')}
+        {t(engine === 'cli' && !isUnnamed ? 'engine.auth.doneCli' : 'engine.auth.done')}
       </span>
       {email && <span className={styles.doneEmail}>{email}</span>}
     </p>

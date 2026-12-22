@@ -7,10 +7,10 @@ const code = (value: string): Inline => ({ kind: 'code', text: value });
 describe('code spans', () => {
   it('reads the command from the message that showed stray backticks', () => {
     const line =
-      '在这里的输入框里输入下面这条命令，token 只会显示在你的终端里： ``` ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env ```';
+      '在这里的输入框里输入下面这条命令，token 只会显示在你的终端里： ``` ! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env ```';
     expect(parseInline(line)).toEqual([
       text('在这里的输入框里输入下面这条命令，token 只会显示在你的终端里： '),
-      code('! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env'),
+      code('! grep DASHBOARD_TOKEN ~/.config/example/dashboard.env'),
     ]);
   });
 
@@ -105,8 +105,8 @@ describe('emphasis and links', () => {
   });
 
   it('finds bare addresses before markup can cut through them', () => {
-    expect(parseInline('**http://172.16.0.212**。')).toEqual([
-      { kind: 'strong', children: [{ kind: 'url', url: 'http://172.16.0.212' }] },
+    expect(parseInline('**http://192.0.2.10**。')).toEqual([
+      { kind: 'strong', children: [{ kind: 'url', url: 'http://192.0.2.10' }] },
       text('。'),
     ]);
     expect(parseInline('see https://x.example/a*b*c now')).toEqual([
@@ -126,9 +126,9 @@ describe('addresses in running text', () => {
   });
 
   it('ends an address at full-width punctuation and at bold marks', () => {
-    expect(parseInline('打开 **http://172.16.0.212**，输入密码')).toEqual([
+    expect(parseInline('打开 **http://192.0.2.10**，输入密码')).toEqual([
       text('打开 '),
-      { kind: 'strong', children: [{ kind: 'url', url: 'http://172.16.0.212' }] },
+      { kind: 'strong', children: [{ kind: 'url', url: 'http://192.0.2.10' }] },
       text('，输入密码'),
     ]);
     expect(parseInline('[文档](https://x.example/a)，**务必**先备份')).toEqual([

@@ -1,0 +1,114 @@
+{
+  "continueInDesktop": {
+    "menu": "Continue in Claude Desktop",
+    "afterPlugin": "Available once the plugin ends it",
+    "ask": {
+      "title": {
+        "working": "Claude is replying in this conversation",
+        "waiting": "Claude is waiting for your answer",
+        "tasks": "Background tasks are still running",
+        "busy": "This conversation is still busy"
+      },
+      "body": "Only one side can write to a conversation at a time, so it has to stop here before it can go on in Claude Desktop.",
+      "now": {
+        "working": "If you stop it now, the unfinished reply ends here.",
+        "waiting": "Answer here first, and it moves by itself once this turn is done. If you stop it now, the question is dropped.",
+        "tasks": "If you stop it now, {count, plural, one {its background task stops} other {its # background tasks stop}}.",
+        "busy": "If you stop it now, what it is doing ends here."
+      },
+      "tasksToo": "{count, plural, one {Its background task stops too.} other {Its # background tasks stop too.}}",
+      "queued": "{count, plural, one {The message waiting in line stays here and is sent} other {The # messages waiting in line stay here and are sent}} when you continue here.",
+      "wait": "Move once it’s done",
+      "stop": "Stop it and move now"
+    },
+    "waiting": {
+      "working": "Moves to Claude Desktop once this turn is done",
+      "waiting": "Moves to Claude Desktop once you answer and this turn is done",
+      "tasks": "Moves to Claude Desktop once its background tasks are done",
+      "busy": "Moves to Claude Desktop once it’s done"
+    },
+    "now": "Move now",
+    "handing": "Handing it to Claude Desktop…",
+    "slow": "If Claude Desktop is asking something, answer it there first.",
+    "went": "Continuing in Claude Desktop",
+    "takingUp": {
+      "title": "Claude Desktop is picking up this conversation",
+      "hint": "Wait a few seconds, then try again."
+    },
+    "problem": {
+      "notSignedIn": {
+        "title": "Claude Desktop can’t get online, or isn’t signed in",
+        "hint": "Check in Claude Desktop that you’re online and signed in, then try again. The conversation is still here."
+      },
+      "signInExpired": {
+        "title": "Claude Desktop needs you to sign in",
+        "hint": "Sign in to Claude Desktop, then try again. The conversation is still here."
+      },
+      "refused": {
+        "title": "Claude Desktop can’t continue this conversation with its current sign-in",
+        "hint": "It belongs to another organization or another way of signing in. Continue it here, or switch the sign-in in Claude Desktop and try again."
+      },
+      "noRecord": {
+        "title": "Claude Desktop couldn’t find this conversation",
+        "hint": "Its record may have been moved or deleted."
+      },
+      "atWork": {
+        "title": "Claude Desktop says this conversation is busy elsewhere",
+        "hint": "Wait until it’s done there, then try again."
+      },
+      "declined": {
+        "title": "You chose not to continue in Claude Desktop",
+        "hint": "The conversation hasn’t changed. You can continue it here."
+      },
+      "failed": {
+        "title": "Claude Desktop couldn’t open this conversation",
+        "hint": "Try again. If it still doesn’t open, close Claude Desktop first."
+      },
+      "silent": {
+        "title": "The conversation was handed over, but Claude Desktop didn’t answer",
+        "hint": "Take a look at Claude Desktop: it may be asking you something, or it may already have the conversation open."
+      },
+      "thisComputer": {
+        "title": "This conversation is open in Claude Code on this computer",
+        "hint": "End it there first, then try again."
+      },
+      "account": {
+        "title": "This conversation is open in “{name}”",
+        "hint": "End it in that account first, then try again."
+      },
+      "running": {
+        "title": "This conversation couldn’t be stopped",
+        "hint": "It’s still running elsewhere in this account, such as a terminal. End it there first, then try again."
+      },
+      "unsure": {
+        "title": "Couldn’t tell whether this conversation is open elsewhere",
+        "hint": "One place didn’t answer, so it stays here rather than being written from two sides. Try again in a moment."
+      },
+      "crew": {
+        "title": "Collaboration conversations can’t continue in Claude Desktop",
+        "hint": "Collaboration runs them, so they can only be read here."
+      },
+      "plugin": {
+        "title": "A plugin is still using this conversation",
+        "hint": "Once the plugin ends it, you can continue it in Claude Desktop."
+      },
+      "closed": {
+        "title": "Claude Desktop closed before it took the conversation",
+        "hint": "Trying again opens Claude Desktop again. The conversation is still here."
+      },
+      "opening": "Claude Desktop didn’t open, so the conversation is still here",
+      "other": "Couldn’t hand this conversation to Claude Desktop",
+      "reason": "{title}. {hint}"
+    },
+    "tab": {
+      "title": "Continuing in Claude Desktop",
+      "body": "What you say there is kept in the same conversation, and shows here when you come back.",
+      "closedTitle": "This conversation went to Claude Desktop",
+      "closedBody": "Claude Desktop is closed now. Continue here to see what was said there.",
+      "queued": "{count, plural, one {A message is still waiting in line here and is sent} other {# messages are still waiting in line here and are sent}} when you continue here.",
+      "back": "Back to Claude Desktop",
+      "open": "Open in Claude Desktop",
+      "here": "Continue here"
+    }
+  }
+}

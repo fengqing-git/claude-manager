@@ -166,6 +166,7 @@
       "idle": "中断：長時間操作がありませんでした",
       "serviceRestarted": "中断：バックグラウンドサービスが再起動しました",
       "otherVersion": "中断：アプリのバージョンが変わりました",
+      "claudeDesktop": "デスクトップ版に移りました",
       "relaunching": "切り替え中… Claude Code を起動し直しています"
     },
     "copiedFromLinux": "クリップボードにコピーしました",
@@ -255,24 +256,19 @@
         "exited": "アプリを閉じている間に会話が終了しました。",
         "instanceStopping": "アカウントが停止したため、会話が中断されました。",
         "idle": "長い間操作がなかったため、会話を一時停止しました。",
-        "daemonRestarted": "アプリの更新またはバックグラウンドサービスの再起動により、会話が中断されました。"
+        "daemonRestarted": "アプリの更新またはバックグラウンドサービスの再起動により、会話が中断されました。",
+        "claudeDesktop": "会話はデスクトップ版に移りました。"
       },
       "resumed": {
         "exited": "会話の終了後、ここから再開",
         "instanceStopping": "アカウントの停止後、ここから再開",
         "idle": "一時停止の後、ここから再開",
-        "daemonRestarted": "アプリの更新後、ここから再開"
+        "daemonRestarted": "アプリの更新後、ここから再開",
+        "claudeDesktop": "デスクトップ版で続けた後、ここから再開"
       },
       "resumedAt": "{time} に再開",
       "resumedName": "{label}。{reason}",
       "resumedNameAt": "{label}（{time}）。{reason}"
-    },
-    "fallbackTitle": "このタブでは代わりにターミナルを使用します",
-    "fallback": {
-      "bridge_failed": "このアカウントのサンドボックスで、グラフィカル表示の接続を開始できませんでした。",
-      "bridge_ended": "グラフィカル表示の接続が終了しました。セッションはターミナルで引き続き実行中です。",
-      "cli_unsupported": "この Claude Code のバージョンは、グラフィカル表示での動作が確認されていません。",
-      "plugin_mismatch": "Claude Code のプラグインのバージョンがこのアプリと一致しません。"
     },
     "thinking": "思考プロセス",
     "thinkingLive": "思考中…",

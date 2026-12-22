@@ -162,3 +162,50 @@ pub struct ConversationDeleted {
     /// Its record and the files that belong to it alone, on this computer and in Linux.
     pub removed: u32,
 }
+
+/// Goes on with a conversation in the account's Claude Desktop (桌面版), which is open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ContinueInDesktop {
+    pub instance: String,
+    pub session: String,
+    /// The person agreed to stop what the conversation still does in the account.
+    #[serde(default)]
+    pub stop: bool,
+}
+
+/// How handing a conversation to Claude Desktop went.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ContinuedInDesktop {
+    pub answer: DesktopAnswer,
+}
+
+/// What Claude Desktop made of a conversation it was handed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum DesktopAnswer {
+    /// It has the conversation open.
+    Opened,
+    /// Nobody is signed in to it, or it could not ask who is.
+    NotSignedIn,
+    /// Its sign-in has expired.
+    SignInExpired,
+    /// The way it is signed in may not take this conversation up.
+    Refused,
+    /// It found no record of the conversation.
+    NoRecord,
+    /// It found the conversation at work elsewhere in the account.
+    AtWork,
+    /// It asked the person whether to go on there, and they said no.
+    Declined,
+    /// It could not for some other reason.
+    Failed,
+    /// It quit before it said anything.
+    Closed,
+    /// It said nothing in time.
+    Silent,
+}

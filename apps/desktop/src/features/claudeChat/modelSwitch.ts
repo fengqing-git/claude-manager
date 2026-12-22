@@ -11,6 +11,12 @@ import * as daemon from './viewer/daemonChat';
 /** Part of every model's id, so no alias. */
 const VENDOR = 'claude';
 
+/** The model the list says `asked` stands for; undefined for a word or an id it does not explain. */
+export function listedModel(asked: string, rows: readonly ModelChoice[]): string | undefined {
+  const wanted = plainId(asked);
+  return rows.find((row) => plainId(row.value) === wanted)?.model;
+}
+
 /**
  * Whether the CLI's model is the one asked for: what a list offers stands for the one model its
  * row names, so an earlier one of the family is not it; an alias no row explains is a part of the
@@ -24,7 +30,7 @@ export function isModelOf(
   const running = plainId(model);
   const wanted = plainId(asked);
   if (running === wanted) return true;
-  const named = rows.find((row) => plainId(row.value) === wanted)?.model;
+  const named = listedModel(asked, rows);
   if (named !== undefined) return plainId(named) === running;
   return /^[a-z]+$/.test(wanted) && wanted !== VENDOR && running.split('-').includes(wanted);
 }

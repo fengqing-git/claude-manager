@@ -22,7 +22,7 @@ use crate::daemon::Daemon;
 use crate::errors::{Chain, internal};
 use crate::resolve;
 
-/// Where a conversation is open, as far as deleting it goes.
+/// Where a conversation is open, as far as deleting it or handing it to Claude Desktop goes.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct OpenPlaces {
     pub(super) here: bool,
@@ -34,7 +34,7 @@ pub(super) struct OpenPlaces {
     pub(super) linux: bool,
 }
 
-/// Why the conversation can't be deleted yet; `None` once nothing but the account's own Linux
+/// Why the conversation can't be ended here yet; `None` once nothing but the account's own Linux
 /// holds it and the person agreed to end it there.
 pub(super) fn refusal(open: &OpenPlaces, stop: bool) -> Option<ApiError> {
     if open.here {
@@ -49,7 +49,7 @@ pub(super) fn refusal(open: &OpenPlaces, stop: bool) -> Option<ApiError> {
     (open.linux && !stop).then(|| in_use("linux"))
 }
 
-fn in_use(place: &str) -> ApiError {
+pub(super) fn in_use(place: &str) -> ApiError {
     ApiError::new(ErrorCode::ConversationInUse, "the conversation is open")
         .with_param("place", place)
 }
@@ -74,9 +74,12 @@ pub(crate) async fn delete(
     };
 
     let mut open = open_elsewhere(daemon, id, &session).await;
-    // The daemon's own runner may have it before Claude Code says so in Linux.
+    // The daemon's own runner, or Claude Desktop, may have it before Claude Code says so in Linux.
     let ours = daemon.chat.live_session(id, &session);
-    open.linux = holds(&account, &session).await? || ours.as_ref().is_some_and(|live| runs(live));
+    let is_taken_up = daemon.chat.desktops_taking_up(&session).contains(&id);
+    open.linux = holds(&account, &session).await?
+        || ours.as_ref().is_some_and(|live| runs(live))
+        || is_taken_up;
     if let Some(refused) = refusal(&open, params.stop) {
         return Err(refused);
     }
@@ -187,7 +190,7 @@ async fn holds(account: &crate::runtime::Account, session: &str) -> Result<bool,
 
 /// Where else the conversation is open: this computer's own Claude Code and the other running
 /// accounts. One that cannot say in time makes the answer unsure.
-async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &str) -> OpenPlaces {
+pub(super) async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &str) -> OpenPlaces {
     let mut places = OpenPlaces::default();
     let here = {
         let session = session.to_owned();
@@ -216,6 +219,9 @@ async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &str) -> OpenP
                 return places;
             }
         };
+    // Another one's Claude Desktop has it some seconds before its Linux, asked after this, says
+    // so.
+    let taking = daemon.chat.desktops_taking_up(session);
     let asks = daemon
         .instances
         .all_with_ids()
@@ -240,6 +246,11 @@ async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &str) -> OpenP
             .get(&other)
             .cloned()
             .unwrap_or_else(|| other.to_string());
+        let answer = if taking.contains(&other) {
+            Ok(true)
+        } else {
+            answer
+        };
         match answer {
             Ok(true) => places.accounts.push(name),
             Ok(false) => {}
@@ -252,8 +263,8 @@ async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &str) -> OpenP
     places
 }
 
-/// A place could not say whether it has the conversation open; deleting waits for it.
-fn unsure(place: &str, name: Option<&str>) -> ApiError {
+/// A place could not say whether it has the conversation open; what asks waits for it.
+pub(super) fn unsure(place: &str, name: Option<&str>) -> ApiError {
     let error = ApiError::new(
         ErrorCode::GuestUnreachable,
         "could not tell whether the conversation is open there; try again in a moment",

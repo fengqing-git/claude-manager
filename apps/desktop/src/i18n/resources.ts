@@ -3,6 +3,7 @@ import enAccounts from './locales/en/accounts.json';
 import enAuth from './locales/en/auth.json';
 import enBrowser from './locales/en/browser.json';
 import enCommon from './locales/en/common.json';
+import enContinueInDesktop from './locales/en/continueInDesktop.json';
 import enCrew from './locales/en/crew.json';
 import enCrewLineup from './locales/en/crewLineup.json';
 import enCrewLive from './locales/en/crewLive.json';
@@ -42,6 +43,7 @@ import jaAccounts from './locales/ja/accounts.json';
 import jaAuth from './locales/ja/auth.json';
 import jaBrowser from './locales/ja/browser.json';
 import jaCommon from './locales/ja/common.json';
+import jaContinueInDesktop from './locales/ja/continueInDesktop.json';
 import jaCrew from './locales/ja/crew.json';
 import jaCrewLineup from './locales/ja/crewLineup.json';
 import jaCrewLive from './locales/ja/crewLive.json';
@@ -81,6 +83,7 @@ import zhCNAccounts from './locales/zh-CN/accounts.json';
 import zhCNAuth from './locales/zh-CN/auth.json';
 import zhCNBrowser from './locales/zh-CN/browser.json';
 import zhCNCommon from './locales/zh-CN/common.json';
+import zhCNContinueInDesktop from './locales/zh-CN/continueInDesktop.json';
 import zhCNCrew from './locales/zh-CN/crew.json';
 import zhCNCrewLineup from './locales/zh-CN/crewLineup.json';
 import zhCNCrewLive from './locales/zh-CN/crewLive.json';
@@ -120,6 +123,7 @@ import zhTWAccounts from './locales/zh-TW/accounts.json';
 import zhTWAuth from './locales/zh-TW/auth.json';
 import zhTWBrowser from './locales/zh-TW/browser.json';
 import zhTWCommon from './locales/zh-TW/common.json';
+import zhTWContinueInDesktop from './locales/zh-TW/continueInDesktop.json';
 import zhTWCrew from './locales/zh-TW/crew.json';
 import zhTWCrewLineup from './locales/zh-TW/crewLineup.json';
 import zhTWCrewLive from './locales/zh-TW/crewLive.json';
@@ -176,6 +180,7 @@ const zhTW = {
   ...zhTWAuth,
   ...zhTWBrowser,
   ...zhTWCrew,
+  ...zhTWContinueInDesktop,
   ...zhTWDesktopApp,
   ...zhTWDesktopPicker,
   ...zhTWAccount,
@@ -218,6 +223,7 @@ const zhCN: typeof zhTW = {
   ...zhCNAuth,
   ...zhCNBrowser,
   ...zhCNCrew,
+  ...zhCNContinueInDesktop,
   ...zhCNDesktopApp,
   ...zhCNDesktopPicker,
   ...zhCNAccount,
@@ -260,6 +266,7 @@ const ja: typeof zhTW = {
   ...jaAuth,
   ...jaBrowser,
   ...jaCrew,
+  ...jaContinueInDesktop,
   ...jaDesktopApp,
   ...jaDesktopPicker,
   ...jaAccount,
@@ -302,6 +309,7 @@ const en: typeof zhTW = {
   ...enAuth,
   ...enBrowser,
   ...enCrew,
+  ...enContinueInDesktop,
   ...enDesktopApp,
   ...enDesktopPicker,
   ...enAccount,

@@ -4,11 +4,13 @@ import {
   effortName,
   fittingEffort,
   isEffort,
+  isEffortWord,
   modelLabel,
   modelRows,
   offeredEfforts,
   rowOf,
 } from './modelCatalog';
+import { parseBridgeLine } from './protocol';
 
 const ROWS = modelRows([
   {
@@ -45,6 +47,16 @@ describe('the rows of a list', () => {
     ]);
   });
 
+  /** An earlier Claude Manager can pass on the CLI's own menu, by its ids alone. */
+  it('has models to choose only: neither the CLI’s own default nor a long-context variant', () => {
+    const ids = ['default', 'best', 'opus', 'opus[1m]', 'haiku', 'claude-opus-5-5[1m]'];
+    expect(modelRows(ids.map((id) => ({ id, label: id })))).toEqual([
+      { value: 'best', name: 'Best' },
+      { value: 'opus', name: 'Opus' },
+      { value: 'haiku', name: 'Haiku' },
+    ]);
+  });
+
   it('finds the one a session’s model belongs to, however the CLI spells it', () => {
     expect(rowValue('claude-opus-6')).toBe('opus');
     expect(rowValue('claude-opus-6[1m]')).toBe('opus');
@@ -72,6 +84,21 @@ describe('efforts', () => {
     for (const word of ['low', 'xhigh', 'ultra', 'x-high_2']) expect(isEffort(word)).toBe(true);
     for (const word of ['auto', '', 'High', 'very high', '-high', 'a'.repeat(21), null]) {
       expect(isEffort(word)).toBe(false);
+    }
+  });
+
+  it('are spelled by one rule wherever one is read, `auto` among them', () => {
+    const level = (word: unknown) => {
+      const event = { kind: 'effort', requestId: null, level: word, text: '' };
+      return parseBridgeLine(JSON.stringify({ type: 'event', event }));
+    };
+    for (const word of ['low', 'ultra', 'x-high_2', 'auto', 'a'.repeat(20)]) {
+      expect(isEffortWord(word), word).toBe(true);
+      expect(level(word), word).toMatchObject({ event: { kind: 'effort', level: word } });
+    }
+    for (const word of ['', 'High', 'very high', '-high', 'a'.repeat(21), 3]) {
+      expect(isEffortWord(word), String(word)).toBe(false);
+      expect(level(word), String(word)).toBeNull();
     }
   });
 

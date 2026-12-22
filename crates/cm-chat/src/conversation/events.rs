@@ -192,9 +192,14 @@ impl Conversation {
             BridgeEvent::Model {
                 request_id,
                 model,
+                text,
                 is_cache_warm,
-                ..
-            } => self.on_model(request_id.as_deref(), model.as_deref(), *is_cache_warm),
+            } => self.on_model(
+                request_id.as_deref(),
+                model.as_deref(),
+                text,
+                *is_cache_warm,
+            ),
             BridgeEvent::Effort {
                 request_id, level, ..
             } => self.on_effort(request_id.as_deref(), level.as_deref()),

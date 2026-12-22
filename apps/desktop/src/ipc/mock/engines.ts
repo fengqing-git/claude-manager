@@ -2,6 +2,7 @@
 // Claude Code in the account's browser, step by step, with every way it can end.
 import { enginesOf, needOf, resolveEngine } from '@/features/engines/engineModel';
 import { apiError, DaemonError } from '../errors';
+import { removeBy, upsertBy } from '../events';
 import type { Methods } from '../methods';
 import type {
   ApiError,
@@ -10,6 +11,7 @@ import type {
   ClaudeEngines,
   EngineAuthorization,
   EngineAuthorizationState,
+  EngineOffer,
   InstanceStatus,
 } from '../types';
 import { crewOf } from './crew';
@@ -17,7 +19,11 @@ import { noteEngines } from './crew/engines';
 import type { MockInstance } from './fixtures';
 import type { MockRuntime } from './runtime';
 
-/** How an account's two sign-ins can stand. */
+/**
+ * How an account's two sign-ins can stand. The `offer…` ones are right after somebody signed in to
+ * Claude Desktop, with the question about it open: `offerUnnamed` before anyone knows as whom,
+ * `offerReturned` before anyone knows whether it is the same account as last time.
+ */
 export const MOCK_ENGINE_CASES = [
   'cliOnly',
   'desktopOnly',
@@ -29,6 +35,11 @@ export const MOCK_ENGINE_CASES = [
   'cliEnded',
   'desktopEnded',
   'nobody',
+  'offerUnnamed',
+  'offerReturned',
+  'offerDesktopOnly',
+  'offerBoth',
+  'offerCliEnded',
 ] as const;
 export type MockEngineCase = (typeof MOCK_ENGINE_CASES)[number];
 
@@ -57,11 +68,10 @@ const unauthorized = (email: string): ClaudeEngineState => ({
 });
 const ended = (email: string): ClaudeEngineState => ({ state: 'ended', email });
 
-/** What 自動 comes to: Claude Code's own sign-in, else whichever there is. */
+/** What 自動 comes to, as the daemon has it: Claude Code's own sign-in, also once that ended. */
 function autoOf({ cli, desktop }: Pick<ClaudeEngines, 'cli' | 'desktop'>): ClaudeEngine | null {
-  if (cli.state === 'ready') return 'cli';
-  if (desktop.state !== 'signed_out') return 'desktop';
-  return cli.state === 'signed_out' ? null : 'cli';
+  if (cli.state !== 'signed_out') return 'cli';
+  return desktop.state === 'signed_out' ? null : 'desktop';
 }
 
 function made(cli: ClaudeEngineState, desktop: ClaudeEngineState): ClaudeEngines {
@@ -80,6 +90,20 @@ const CASES: Readonly<Record<MockEngineCase, ClaudeEngines>> = {
   cliEnded: made(ended(CLI_EMAIL), OUT),
   desktopEnded: made(OUT, ended(DESKTOP_EMAIL)),
   nobody: made(OUT, OUT),
+  offerUnnamed: made(OUT, OUT),
+  offerReturned: made(OUT, unauthorized(DESKTOP_EMAIL)),
+  offerDesktopOnly: made(OUT, unauthorized(DESKTOP_EMAIL)),
+  offerBoth: made(ready(CLI_EMAIL), unauthorized(DESKTOP_EMAIL)),
+  offerCliEnded: made(ended(CLI_EMAIL), unauthorized(DESKTOP_EMAIL)),
+};
+
+/** What the account's people are asked in a case; nothing in the others. */
+const OFFERS: Readonly<Partial<Record<MockEngineCase, Omit<EngineOffer, 'instance'>>>> = {
+  offerUnnamed: { engine: 'cli' },
+  offerReturned: { engine: 'cli' },
+  offerDesktopOnly: { engine: 'desktop', email: DESKTOP_EMAIL },
+  offerBoth: { engine: 'desktop', email: DESKTOP_EMAIL },
+  offerCliEnded: { engine: 'desktop', email: DESKTOP_EMAIL },
 };
 
 /** The account's status as `engines` make it. */
@@ -159,6 +183,10 @@ export class MockEngines {
         this.put(entry, next);
         return next;
       },
+      'engine.declineOffer': ({ instance }) => {
+        this.ask(this.runtime.findInstance(instance).instance.id);
+        return null;
+      },
     };
   }
 
@@ -188,12 +216,35 @@ export class MockEngines {
 
   play(slot: number, which: MockEngineCase): void {
     const entry = this.runtime.state.instances.find((each) => each.instance.slot === slot);
-    if (entry) this.put(entry, structuredClone(CASES[which]));
+    if (!entry) return;
+    this.put(entry, structuredClone(CASES[which]));
+    const { id } = entry.instance;
+    const offer = OFFERS[which];
+    this.ask(id, offer && { instance: id, ...offer });
   }
 
   /** How authorizations go from now on. */
   authorizationEnds(end: MockAuthorizationEnd): void {
     this.next = end;
+  }
+
+  // ── Asking about a sign-in of Claude Desktop's ──
+
+  private asked(instance: string): EngineOffer | undefined {
+    return this.runtime.state.engineOffers.find((offer) => offer.instance === instance);
+  }
+
+  /** What the account's people are asked from now on: without an offer, nothing any more. */
+  private ask(instance: string, offer?: EngineOffer): void {
+    if (!offer && !this.asked(instance)) return;
+    const { state } = this.runtime;
+    state.engineOffers = offer
+      ? upsertBy(state.engineOffers, offer, (each) => each.instance)
+      : removeBy(state.engineOffers, instance, (each) => each.instance);
+    this.runtime.emit({
+      event: 'engine.offer',
+      data: { instance, ...(offer ? { offer: structuredClone(offer) } : {}) },
+    });
   }
 
   // ── Authorizing ──
@@ -224,6 +275,8 @@ export class MockEngines {
     };
     this.runtime.state.authorizations.push(authorization);
     this.move(authorization, { kind: 'starting' });
+    // Starting it ends the question, whatever comes of it; the CLI's only one that names nobody.
+    if (engine === 'desktop' || this.asked(instance)?.engine === 'cli') this.ask(instance);
     void this.deps.startAccount(instance).then((isUp) => {
       if (isOver(authorization.state)) return;
       if (!isUp) {
@@ -296,8 +349,11 @@ export class MockEngines {
     if (isOver(authorization.state)) return;
     const entry = this.runtime.findInstance(authorization.instance);
     const engines = enginesOf(entry.status);
-    const email = engines[authorization.engine].email ?? CLI_EMAIL;
-    switch (how) {
+    const isCli = authorization.engine === 'cli';
+    // Whoever signs in to the CLI is its account; only Claude Desktop's is held against one.
+    const isElse = isCli && how === 'wrongAccount';
+    const email = isElse ? OTHER_EMAIL : (engines[authorization.engine].email ?? CLI_EMAIL);
+    switch (isElse ? 'done' : how) {
       case 'wrongAccount':
         this.move(authorization, { kind: 'wrong_account', expected: email, got: OTHER_EMAIL });
         return;
@@ -313,10 +369,7 @@ export class MockEngines {
         this.move(authorization, { kind: 'expired' });
         return;
       default: {
-        const next =
-          authorization.engine === 'cli'
-            ? made(ready(email), engines.desktop)
-            : made(engines.cli, ready(email));
+        const next = isCli ? made(ready(email), engines.desktop) : made(engines.cli, ready(email));
         this.put(entry, next);
         this.move(authorization, { kind: 'done', email });
       }

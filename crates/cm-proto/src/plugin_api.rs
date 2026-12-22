@@ -271,6 +271,7 @@ events! {
     LoginRequested(_) "login.requested": never;
     LoginFinished(_) "login.finished": never;
     EngineAuthorization(_) "engine.authorization": never;
+    EngineOffer(_) "engine.offer": never;
     ClaudeModelsChanged(_) "claude.modelsChanged": never;
     BrowserStatus(_) "browser.status": plugin(Browser, "browser.status");
     DesktopWanted(_) "desktop.wanted": never;

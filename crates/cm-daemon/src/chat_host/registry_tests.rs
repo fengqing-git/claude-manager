@@ -200,6 +200,50 @@ async fn knows_the_session_an_apps_claude_was_started_to_take_up() {
     );
 }
 
+#[tokio::test]
+async fn finds_the_live_hosts_of_a_conversation_on_either_engine() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let (_preferences, receiver) = watch::channel(Preferences::default());
+    let hosts = ChatHosts::new(
+        &dir.path().join("data"),
+        &dir.path().join("run"),
+        EventBus::new(),
+        receiver,
+        Duration::from_secs(60),
+    );
+    let session = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    let on_app = new_host(&hosts).await.unwrap();
+    let on_app = hosts.get(&on_app.id, |_| true).await.unwrap();
+    let on_daemon = new_host(&hosts).await.unwrap();
+    let on_daemon = hosts.get(&on_daemon.id, |_| true).await.unwrap();
+    new_host(&hosts).await.unwrap();
+    assert!(hosts.running(session).is_empty());
+
+    on_app.lock().launched = Some(session.to_owned());
+    on_daemon
+        .adopt(cm_proto::chat::ChatRef {
+            instance: on_daemon.instance.to_string().parse().unwrap(),
+            session: session.into(),
+        })
+        .unwrap();
+    let running = |hosts: &ChatHosts| {
+        let mut ids: Vec<String> = hosts
+            .running(session)
+            .into_iter()
+            .map(|host| host.id.clone())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let mut both = [on_app.id.clone(), on_daemon.id.clone()];
+    both.sort();
+    assert_eq!(running(&hosts), both);
+    on_daemon.end_for_desktop();
+    let left = std::slice::from_ref(&on_app.id);
+    assert_eq!(running(&hosts), left, "an ended one is not");
+    assert!(on_daemon.lock().is_of(session), "it still says what it ran");
+}
+
 async fn new_host(hosts: &ChatHosts) -> Result<ChatHost, ApiError> {
     hosts
         .create(

@@ -1,7 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { showToast, toastQueue } from './Toast';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { amendToast, showToast, toastQueue } from './Toast';
 
-afterEach(() => toastQueue.clear());
+let dispose = () => {};
+afterEach(() => {
+  dispose();
+  dispose = () => {};
+  toastQueue.clear();
+});
 
 describe('showToast', () => {
   it('shows the same words once, however often they come', () => {
@@ -17,5 +24,151 @@ describe('showToast', () => {
     showToast({ title: '已複製', tone: 'success' });
     showToast({ title: '已刪除等待中的訊息' });
     expect(toastQueue.visibleToasts).toHaveLength(3);
+  });
+});
+
+describe('a toast that asks something', () => {
+  /** One that comes up while somebody types. */
+  async function ask() {
+    const heard = { later: vi.fn(), yes: vi.fn(), close: vi.fn() };
+    const { user, unmount } = renderWithProviders(
+      <>
+        <input aria-label="訊息" />
+        <div className="xterm">
+          <textarea aria-label="終端機" />
+        </div>
+      </>,
+    );
+    dispose = unmount;
+    const field = await screen.findByRole('textbox', { name: '訊息' });
+    await user.click(field);
+    let key = '';
+    act(() => {
+      key = showToast(
+        {
+          title: '要用這個帳號嗎？',
+          description: 'studio@example.com',
+          decline: { label: '以後再說', onAction: heard.later },
+          action: { label: '好', onAction: heard.yes },
+        },
+        { onClose: heard.close },
+      );
+    });
+    const toast = screen.getByRole('alertdialog', { name: '要用這個帳號嗎？' });
+    const button = (name: string) => within(toast).getByRole('button', { name });
+    return { user, field, heard, key, toast, button };
+  }
+
+  it('waits for one of its two answers, with no cross and no time to run out', async () => {
+    const { toast } = await ask();
+    const buttons = within(toast).getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual(['以後再說', '好']);
+    expect(toastQueue.visibleToasts[0]?.timer).toBeUndefined();
+    // Read out when a screen reader is done with what it says.
+    expect(within(toast).getByRole('alert')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it.each([
+    ['以後再說', 'later', 'yes'],
+    ['好', 'yes', 'later'],
+  ] as const)('goes with 「%s」, and only that is heard', async (name, given, other) => {
+    const { user, heard, button } = await ask();
+    await user.click(button(name));
+    expect(heard[given]).toHaveBeenCalledTimes(1);
+    expect(heard[other]).not.toHaveBeenCalled();
+    expect(heard.close).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks something else where it stands', async () => {
+    const { user, heard, key, toast, button } = await ask();
+    const yes = vi.fn();
+    act(() =>
+      amendToast(key, {
+        title: '要用另一個帳號嗎？',
+        decline: { label: '以後再說', onAction: heard.later },
+        action: { label: '好', onAction: yes },
+      }),
+    );
+    expect(screen.getByRole('alertdialog', { name: '要用另一個帳號嗎？' })).toBe(toast);
+    expect(within(toast).queryByText('studio@example.com')).toBeNull();
+    await user.click(button('好'));
+    expect(yes).toHaveBeenCalledTimes(1);
+    expect(heard.yes).not.toHaveBeenCalled();
+    expect(heard.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes out of sight where it stands, and comes back as it was', async () => {
+    const { heard, key, toast } = await ask();
+    const question = {
+      title: '要用這個帳號嗎？',
+      decline: { label: '以後再說', onAction: heard.later },
+    };
+    act(() => amendToast(key, { ...question, isAside: true }));
+    expect(toast).toHaveAttribute('data-aside');
+    act(() => amendToast(key, question));
+    expect(toast).not.toHaveAttribute('data-aside');
+    expect(heard.close).not.toHaveBeenCalled();
+  });
+
+  it.each(['以後再說', '好'])('gives the focus back before 「%s」 is heard', async (name) => {
+    const { user, field, heard, button } = await ask();
+    const had: (Element | null)[] = [];
+    for (const answer of [heard.later, heard.yes]) {
+      answer.mockImplementation(() => had.push(document.activeElement));
+    }
+    await user.click(button(name));
+    expect(had).toEqual([field]);
+    expect(field).toHaveFocus();
+  });
+
+  it('gives it back to where F6 came from as well', async () => {
+    const { user, field, button } = await ask();
+    await user.keyboard('{F6}');
+    await waitFor(() => expect(screen.getByRole('region', { name: '通知' })).toHaveFocus());
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(button('好')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(field).toHaveFocus();
+    // With nothing there any more, the key is everybody's again.
+    await waitFor(() => expect(screen.queryByRole('region', { name: '通知' })).toBeNull());
+    expect(fireEvent.keyDown(field, { key: 'F6' })).toBe(true);
+  });
+
+  it('leaves F6 to a program in the terminal', async () => {
+    await ask();
+    const terminal = screen.getByRole('textbox', { name: '終端機' });
+    act(() => terminal.focus());
+    expect(fireEvent.keyDown(terminal, { key: 'F6' })).toBe(true);
+    expect(terminal).toHaveFocus();
+  });
+
+  it('is not where F6 leads while it is out of sight', async () => {
+    const { field, heard, key } = await ask();
+    const question = {
+      title: '要用這個帳號嗎？',
+      decline: { label: '以後再說', onAction: heard.later },
+    };
+    act(() => amendToast(key, { ...question, isAside: true }));
+    expect(fireEvent.keyDown(field, { key: 'F6' })).toBe(true);
+    expect(field).toHaveFocus();
+    act(() => amendToast(key, question));
+    expect(fireEvent.keyDown(field, { key: 'F6' })).toBe(false);
+    expect(screen.getByRole('region', { name: '通知' })).toHaveFocus();
+  });
+
+  it('leaves the focus where somebody types, and is reached with F6 and then Tab', async () => {
+    const { user, field, toast, button } = await ask();
+    expect(field).toHaveFocus();
+    await user.keyboard('{F6}');
+    await waitFor(() => expect(screen.getByRole('region', { name: '通知' })).toHaveFocus());
+    await user.tab();
+    expect(toast).toHaveFocus();
+    await user.tab();
+    expect(button('以後再說')).toHaveFocus();
+    await user.tab();
+    expect(button('好')).toHaveFocus();
   });
 });

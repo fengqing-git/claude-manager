@@ -72,6 +72,8 @@ import type {
   ClosedFloatingWindow,
   ComponentInfo,
   ComponentTarget,
+  ContinuedInDesktop,
+  ContinueInDesktop,
   ConversationDeleted,
   ConversationIndex,
   ConversationLabels,
@@ -132,6 +134,7 @@ import type {
   CrewWorker,
   CrewWorktrees,
   DecideCrewRule,
+  DeclineEngineOffer,
   DeleteConversation,
   DeleteInstance,
   DetectedHostAgent,
@@ -610,6 +613,13 @@ export interface Methods {
    */
   'conversations.delete': { params: DeleteConversation; result: ConversationDeleted };
   /**
+   * Ends the conversation wherever this account's Linux runs it, Claude Desktop aside, and has
+   * the account's Claude Desktop open it. Refused before anything ends: `conversation_in_use`
+   * while it is open elsewhere, or at work here without `stop`; `not_found` with `app` unless
+   * Claude Desktop is open; `invalid_request` with `reason` for the crew's and a plugin's.
+   */
+  'conversations.continueInDesktop': { params: ContinueInDesktop; result: ContinuedInDesktop };
+  /**
    * Every conversation of the account, grouped by project folder in the person's order, with
    * sub-session links; also while its Linux is stopped (`source` says how fresh it is).
    */
@@ -703,6 +713,8 @@ export interface Methods {
   'engine.refresh': { params: InstanceTarget; result: ClaudeEngines };
   /** As `claude auth logout` does; Claude Desktop is not touched. */
   'engine.signOut': { params: SignOutEngine; result: ClaudeEngines };
+  /** 「以後再說」 to `engine.offer`: that account is not asked about by itself again. */
+  'engine.declineOffer': { params: DeclineEngineOffer; result: null };
   /** What the git guard took out of shared repositories, newest first. */
   'guard.list': { params: null; result: GuardItem[] };
   /** Puts a reverted change back; `guard_file_changed` when the file changed since. */
@@ -1101,6 +1113,7 @@ export const PROTOCOL_METHODS = [
   'conversations.rename',
   'conversations.pin',
   'conversations.delete',
+  'conversations.continueInDesktop',
   'conversations.index',
   'conversations.arrangeProjects',
   'conversations.link',
@@ -1158,6 +1171,7 @@ export const PROTOCOL_METHODS = [
   'engine.cancel',
   'engine.refresh',
   'engine.signOut',
+  'engine.declineOffer',
   'guard.list',
   'guard.restore',
   'port.list',

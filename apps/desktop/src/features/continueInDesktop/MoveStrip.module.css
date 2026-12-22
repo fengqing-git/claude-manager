@@ -1,0 +1,104 @@
+/* Under the conversation on screen, beside the list: it says what goes on without covering the
+   message box or the terminal's last line. */
+.strip {
+  display: grid;
+  grid-row: 3;
+  grid-column: 2;
+  min-width: 0;
+  max-height: 40vh;
+  overflow: auto;
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-surface-muted-glass);
+}
+
+.row,
+.failed {
+  animation: rise var(--duration-panel) var(--ease);
+}
+
+.row + *,
+.failed + * {
+  border-top: 1px solid var(--color-separator);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  padding: 7px 10px 7px 22px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.icon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+/* Wide enough to keep the buttons beside it; in a narrow card they go under it. */
+.words {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  text-wrap: pretty;
+}
+
+.amount {
+  margin-inline-start: 8px;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint,
+.about {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.failed {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+}
+
+.failed .about {
+  padding-inline: 12px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--motion-scale)));
+  }
+}

@@ -12,9 +12,14 @@ use serde_json::Value;
 use crate::daemon::Daemon;
 use crate::mcp::builtin_rpc::{Progress, Tools};
 
+mod desktop_chats;
 mod list_reads;
 mod plugins;
 
+pub use desktop_chats::{
+    answer_in_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux, opened_in_linux,
+    start_for_plugin,
+};
 pub(crate) use list_reads::{ListRead, note as note_read};
 pub use list_reads::{ListReads, list_reads};
 pub use plugins::{PLUGIN, PLUGIN_PAGE, run_plugin, use_plugin_tool};

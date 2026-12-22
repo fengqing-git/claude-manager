@@ -114,6 +114,7 @@ impl ChatService {
                 session: resume.session.to_ascii_lowercase(),
             });
         if let Some(chat) = &resumed {
+            self.refuse_what_goes_to_desktop(&chat.session)?;
             // One `claude` for one conversation, under whichever account sees it: the app's own
             // engine may run this one.
             if self.surroundings.hosts.app_runs_claude(&chat.session) {

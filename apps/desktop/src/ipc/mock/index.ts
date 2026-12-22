@@ -19,8 +19,9 @@ import { MockClaudeModels } from './claudeModels';
 import { claudeOptionHandlers } from './claudeOptions';
 import { claudeReportsOf } from './claudeReports';
 import { componentHandlers } from './componentHandlers';
+import { continueInDesktopHandler, desktopAnswerFromUrl } from './continueInDesktop';
 import { conversationIndexHandlers } from './conversationIndex';
-import { conversationHandlers } from './conversations';
+import { conversationHandlers, desktopLetGo } from './conversations';
 import { copyRefusal } from './copyRestriction';
 import { crewOf } from './crew';
 import { MockAgents } from './crew/agents';
@@ -285,6 +286,12 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...sshAccessHandlers(runtime),
     ...sshServers.handlers(),
     ...conversationHandlers(runtime),
+    'conversations.continueInDesktop': continueInDesktopHandler(runtime, {
+      tabs: tabChats,
+      hosts: chatHosts,
+      isOpen: (instance) => desktopApp.isUp(instance),
+      answer: desktopAnswerFromUrl(),
+    }),
     ...conversationIndexHandlers(runtime),
     ...crewOf(runtime).handlers(),
     ...new MockAgents(runtime).handlers((agent) => crewOf(runtime).isAtWork({ agent })),
@@ -370,6 +377,9 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     (instance) => client.call('instance.start', { instance, wait: true }),
     desktopAppModeFromUrl(),
   );
+  desktopApp.onStatus(({ instance, app, phase }) => {
+    if (app === undefined && phase === 'closed') desktopLetGo(runtime, instance);
+  });
   provideDesktopApp(host, desktopApp);
   const scenarios = createScenarios(
     runtime,

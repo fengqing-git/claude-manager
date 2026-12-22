@@ -7,6 +7,7 @@ import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { sendDraft } from '../composerSend';
 import { readDraft, setDraftText } from '../draft/draftStore';
+import { switchEffort } from '../effortSwitch';
 import { cycleMode } from '../ModePicker';
 import { switchMode } from '../modeControl';
 import { switchModel } from '../modelSwitch';
@@ -375,8 +376,8 @@ describe('switches', () => {
       expect(await result).toEqual({ status: 'done' });
     });
 
-    it('is refused at once when it is over and changed nothing, within a family too', async () => {
-      for (const model of ['claude-saga-9', 'opus']) {
+    it('is refused at once when it is over and changed nothing', async () => {
+      for (const model of ['claude-saga-9', 'opusplan']) {
         const result = ask(model);
         await settle(40);
         answer();
@@ -385,11 +386,30 @@ describe('switches', () => {
       }
     });
 
+    it('is refused when a Claude Code older than the list keeps the earlier one of the family', async () => {
+      const result = ask('opus');
+      await settle(40);
+      // The CLI took the word, so the daemon holds it for the pick.
+      answer({ pickedModel: 'opus' });
+      expect(await result).toEqual(REFUSED);
+      expect(chat()).toMatchObject({ model: 'claude-opus-5-5', pickedModel: 'opus' });
+    });
+
     it('takes a word for the model it brought, whatever that is called', async () => {
       const result = ask('opusplan');
       await settle(40);
       answer({ model: 'claude-sonnet-5-6' });
       expect(await result).toEqual({ status: 'done' });
+    });
+
+    it('takes a word for the model that runs already, once the daemon holds it for the pick', async () => {
+      for (const word of ['default', 'best', 'opusplan']) {
+        const result = ask(word);
+        await settle(40);
+        answer({ pickedModel: word });
+        expect(await result, word).toEqual({ status: 'done' });
+        expect(chat()?.model).toBe('claude-opus-5-5');
+      }
     });
 
     it('is not confirmed, rather than refused, when the daemon only stops waiting for it', async () => {
@@ -403,6 +423,25 @@ describe('switches', () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  it('says at once whether the CLI set the effort', async () => {
+    for (const [answer, expected] of [
+      [{ effort: 'max' }, { status: 'done' }],
+      [{}, { status: 'failed', refusal: null }],
+    ] as const) {
+      log.setControls({ effort: 'high' });
+      push();
+      const result = switchEffort(tabId, 'max');
+      await settle();
+      log.setControls({ switching: { effort: 'max' } });
+      push();
+      await settle();
+      expect(chat()?.switchingEffort).toBe('max');
+      log.setControls({ ...answer, switching: undefined });
+      push();
+      expect(await result).toEqual(expected);
+    }
   });
 
   it('waits for full access through the relaunch, and takes no other switch meanwhile', async () => {

@@ -5,6 +5,7 @@ import { OpenElsewhereDialog } from '@/features/accounts/desktop/OpenElsewhereDi
 import { NewAccountSheet } from '@/features/accounts/NewAccountSheet';
 import { BothSidesDialog } from '@/features/accounts/startChoice/BothSidesDialog';
 import { StartChoiceSheet } from '@/features/accounts/startChoice/StartChoiceSheet';
+import { MoveDialog } from '@/features/continueInDesktop/MoveDialog';
 import { EngineSignInSheet } from '@/features/engines/EngineSignInSheet';
 import { HypervisorDialog } from '@/features/errors/HypervisorDialog';
 import { ClaudeReportSheet } from '@/features/feedback/ClaudeReportSheet';
@@ -76,6 +77,7 @@ function DialogHost({
           {...props}
           instanceId={request.instanceId}
           engine={request.engine}
+          isUnnamed={request.isUnnamed}
           onDone={request.onDone}
         />
       );
@@ -123,5 +125,7 @@ function DialogHost({
       );
     case 'openElsewhere':
       return <OpenElsewhereDialog {...props} instanceId={request.instanceId} app={request.app} />;
+    case 'continueInDesktop':
+      return <MoveDialog {...props} work={request.work} answer={request.answer} />;
   }
 }

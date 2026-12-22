@@ -11,6 +11,7 @@ import type { CrewGoal, CrewProject } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { IconButton } from '@/ui/IconButton';
 import { Menu, MenuItem } from '@/ui/Menu';
+import { keepsToastsAbove } from '@/ui/toastFoot';
 import { useGoalChange } from '../crewMutations';
 import { GoalDashboard } from '../dashboard';
 import { DecisionsSheet } from '../decisions/DecisionsSheet';
@@ -277,7 +278,7 @@ export function GoalConversation({
                 </>
               )}
             </div>
-            <div className={styles.composerSlot}>
+            <div ref={keepsToastsAbove} className={styles.composerSlot}>
               <LeadAsks project={project.id} goal={goal} />
               {goal.chat && <LineupPin project={project.id} goal={goal.id} />}
               {goal.chat && (

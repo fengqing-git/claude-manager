@@ -331,6 +331,7 @@ impl Monitor {
         self.versions = Versions::default();
         self.reminders = reminder::ReminderLoop::default();
         self.mailboxes = None;
+        self.daemon.monitoring.listed(None);
         self.next_list = None;
         self.is_dirty = false;
         for (id, has_hook) in hooked {
@@ -988,6 +989,7 @@ impl Monitor {
             .saved
             .keep_listed(|email| mailboxes.find(email).is_some());
         self.copies_listed(&mailboxes);
+        self.daemon.monitoring.listed(Some(mailboxes.clone()));
         self.mailboxes = Some(mailboxes);
         self.plugins_listed();
         self.reconcile();

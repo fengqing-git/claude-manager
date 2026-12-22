@@ -26,6 +26,7 @@ import { IconButton } from '@/ui/IconButton';
 import styles from './ConversationSidebar.module.css';
 import { ListFilterMenu } from './ListFilterMenu';
 import { ProjectRow } from './ProjectRow';
+import type { MenuPoint } from './RowParts';
 import { RenameOver } from './SidebarDialogs';
 import type { MenuRequest } from './SidebarMenu';
 import { guideTree, NodeRow, type RowContext } from './SidebarNodes';
@@ -36,10 +37,12 @@ import { sidebarRow } from './sidebarDom';
 import { firstPage, moreKey, nextPage, pageOf } from './sidebarFilter';
 import { setQuery, setShowHeadless, showMore, useSidebarStore } from './sidebarStore';
 import {
+  type ConversationNode,
   descendants,
   isTaskRow,
   type ProjectGroup,
   projectRowKey,
+  type ShellNode,
   type SidebarNode,
 } from './sidebarTree';
 import { useBackgroundRuns } from './useBackgroundRuns';
@@ -170,12 +173,18 @@ export function ConversationSidebar({
     focusPanelToggle();
   };
 
+  const openRowMenu = (node: ConversationNode | ShellNode, point: MenuPoint) => {
+    const run = node.kind === 'conversation' ? runs.get(node.session ?? '') : undefined;
+    onMenu({ kind: 'row', node, isPlugins: (run?.fromPlugin ?? null) !== null, ...point });
+  };
+
   const onKeyDownCapture = sidebarKeyHandler({
     tree,
     search,
     isSearching,
     isOverlay,
     onMenu,
+    onRowMenu: openRowMenu,
     moveProject,
     close,
   });
@@ -195,7 +204,7 @@ export function ConversationSidebar({
     isOpen: expansion.isOpen,
     onMenu: (node, point) => {
       sidebarRow(list.current, node.key)?.focus();
-      onMenu({ kind: 'row', node, ...point });
+      openRowMenu(node, point);
     },
   };
   const rows = (nodes: readonly SidebarNode[], where: (node: SidebarNode) => string | null) => {

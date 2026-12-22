@@ -727,17 +727,28 @@ fn what_the_crew_opened_is_known_until_its_project_goes() {
     let mut working = task("taaaaa", "oaaaaa", "working");
     working.worker = format!("account:{account}");
     working.session = Some("s1".into());
-    store.add_crew_tasks(&[(working, "Do it.".into())]).unwrap();
+    // This computer's own Claude Code works on this one: not listed among the accounts', but
+    // the crew's all the same.
+    let mut here = task("tbbbbb", "oaaaaa", "working");
+    here.session = Some("S9".into());
+    store
+        .add_crew_tasks(&[(working, "Do it.".into()), (here, "Do that.".into())])
+        .unwrap();
     store.keep_crew_session("S2", "oaaaaa").unwrap();
     store.keep_crew_session("s2", "oaaaaa").unwrap();
     store.keep_crew_session("s3", "obbbbb").unwrap();
     let mut sessions = store.crew_sessions().unwrap();
     sessions.sort();
     assert_eq!(sessions, ["s1", "s2", "s3"]);
-    let ids = ["oaaaaa", "taaaaa"].map(str::to_owned);
+    for session in ["s1", "s2", "S2", "s3", "s9"] {
+        assert!(store.is_crew_session(session).unwrap(), "{session}");
+    }
+    assert!(!store.is_crew_session("s4").unwrap());
+    let ids = ["oaaaaa", "taaaaa", "tbbbbb"].map(str::to_owned);
     assert_eq!(store.crew_work_ids().unwrap(), ids.into());
     assert_eq!(store.crew_sessions_since(at(7)).unwrap(), at(7));
     assert_eq!(store.crew_sessions_since(at(9)).unwrap(), at(7));
     store.delete_crew_project("gaaaaa").unwrap();
     assert_eq!(store.crew_sessions().unwrap(), ["s3"], "another's stays");
+    assert!(!store.is_crew_session("s1").unwrap());
 }

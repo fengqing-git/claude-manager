@@ -11,6 +11,7 @@ import type {
   DeliveryUpdate,
   DesktopWanted,
   EngineAuthorization,
+  EngineOffer,
   FolderView,
   InstanceId,
   InstanceView,
@@ -137,6 +138,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.setQueryData(queryKeys.components, data.components);
       client.setQueryData(queryKeys.logins, data.logins);
       client.setQueryData(queryKeys.authorizations, data.authorizations ?? []);
+      client.setQueryData(queryKeys.engineOffers, data.engineOffers ?? []);
       client.setQueryData(
         queryKeys.chromeOffers,
         (data.desktopWanted ?? []).reduce<InstanceId[]>(applyChromeWant, []),
@@ -176,6 +178,9 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.removeQueries({ queryKey: queryKeys.claudeModelsOf(event.data.id) });
       client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, (offers) =>
         offers?.filter((instance) => instance !== event.data.id),
+      );
+      client.setQueryData<EngineOffer[]>(queryKeys.engineOffers, (offers) =>
+        offers?.filter((offer) => offer.instance !== event.data.id),
       );
       return;
     case 'instance.status': {
@@ -282,6 +287,15 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
         upsertBy(list, event.data, (authorization) => authorization.id),
       );
       return;
+    case 'engine.offer': {
+      const { instance, offer } = event.data;
+      client.setQueryData<EngineOffer[]>(queryKeys.engineOffers, (offers) =>
+        offer
+          ? upsertBy(offers, offer, (each) => each.instance)
+          : removeBy(offers, instance, (each) => each.instance),
+      );
+      return;
+    }
     case 'claude.modelsChanged':
       client.setQueryData(
         queryKeys.claudeModels(event.data.instance, event.data.engine),

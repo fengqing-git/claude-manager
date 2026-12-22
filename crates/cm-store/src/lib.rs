@@ -88,6 +88,7 @@ pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
 };
 pub use crew_watches::CrewWatchRecord;
+pub use engines::EngineOfferRecord;
 pub use error::StoreError;
 pub use folders::{FolderRecord, FolderTaskShare, TaskChange, TaskShare};
 pub use host_agents::HostAgentRecord;

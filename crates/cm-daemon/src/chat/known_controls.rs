@@ -47,18 +47,19 @@ impl KnownControls {
         self.book().eras.get(&instance).copied().unwrap_or_default()
     }
 
-    /// A conversation of `instance` that started in `era` reported its controls. `is_unnamed`:
-    /// it started without a model and no viewer picked one since, so the one it runs on is the
-    /// CLI's own choice.
+    /// A conversation of `instance` that started in `era` reported its controls. `is_own_pick`:
+    /// it started new, without a model, so the one it runs on is the CLI's own choice unless a
+    /// viewer picked one since. One taken up again goes on with the model it had, whatever new
+    /// ones start with now.
     pub(crate) fn saw(
         &self,
         instance: InstanceId,
         era: u64,
         controls: &ChatControls,
-        is_unnamed: bool,
+        is_own_pick: bool,
     ) {
         let mut book = self.book();
-        if is_unnamed
+        if is_own_pick
             && era == book.eras.get(&instance).copied().unwrap_or_default()
             && controls.picked_model.is_none()
             && let Some(model) = controls.model.as_ref().filter(|model| !model.is_empty())

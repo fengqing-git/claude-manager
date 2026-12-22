@@ -10,13 +10,13 @@ use serde_json::json;
 
 use crate::served::Served;
 
-fn pid_in(file: &Path) -> Pid {
+pub fn pid_in(file: &Path) -> Pid {
     let text = std::fs::read_to_string(file).unwrap();
     Pid::from_raw(text.trim().parse().unwrap())
 }
 
 /// Running, or ended without anyone collecting it.
-fn is_left(pid: Pid) -> bool {
+pub fn is_left(pid: Pid) -> bool {
     kill(pid, None).is_ok()
 }
 

@@ -166,6 +166,7 @@
       "idle": "Interrupted: idle for too long",
       "serviceRestarted": "Interrupted: the background service restarted",
       "otherVersion": "Interrupted: the app changed versions",
+      "claudeDesktop": "Continued in Claude Desktop",
       "relaunching": "Switching… Claude Code is starting again"
     },
     "copiedFromLinux": "Copied to the clipboard",
@@ -255,24 +256,19 @@
         "exited": "The conversation ended while the app was closed.",
         "instanceStopping": "The conversation stopped because the account stopped.",
         "idle": "The conversation paused after being idle too long.",
-        "daemonRestarted": "The conversation stopped because the app updated or the background service restarted."
+        "daemonRestarted": "The conversation stopped because the app updated or the background service restarted.",
+        "claudeDesktop": "The conversation went on in Claude Desktop."
       },
       "resumed": {
         "exited": "Resumed here after the conversation ended",
         "instanceStopping": "Resumed here after the account stopped",
         "idle": "Resumed here after being idle",
-        "daemonRestarted": "Resumed here after an app update"
+        "daemonRestarted": "Resumed here after an app update",
+        "claudeDesktop": "Resumed here after Claude Desktop"
       },
       "resumedAt": "Resumed at {time}",
       "resumedName": "{label}. {reason}",
       "resumedNameAt": "{label} ({time}). {reason}"
-    },
-    "fallbackTitle": "This tab uses the terminal instead",
-    "fallback": {
-      "bridge_failed": "Couldn’t start the graphical view’s connection in this account’s sandbox.",
-      "bridge_ended": "The graphical view’s connection ended. The session is still running in the terminal.",
-      "cli_unsupported": "This Claude Code version hasn’t been verified with the graphical view.",
-      "plugin_mismatch": "Claude Code’s plugin version doesn’t match this app."
     },
     "thinking": "Thinking",
     "thinkingLive": "Thinking…",

@@ -210,6 +210,7 @@ impl Runner {
             cwd: self.host.cwd.clone(),
             worktree: self.worktree.name(),
             parent: self.config.parent.clone(),
+            is_resumed: self.taken.is_resumed(),
             // A rebuilt or continued conversation's first events go out before its unseen end
             // is handed back: it never shows seen meanwhile, which would make it end anew.
             is_unseen: self.conversation.has_unseen_end() || self.config.is_unseen,

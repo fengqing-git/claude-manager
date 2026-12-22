@@ -2,8 +2,13 @@
 //! takes up a conversation the daemon's runner runs, and `chat.start` never one the app's own
 //! `claude` runs. Both are checked under the lock `chat.start` holds until its runner is in the
 //! table, so two starts at once cannot both pass; a tab that wants such a conversation watches
-//! the runner's instead.
+//! the runner's instead. While a conversation goes over to the account's Claude Desktop, neither
+//! takes it up.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use cm_model::InstanceId;
 use cm_proto::chat::ChatRef;
 use cm_proto::{ApiError, ErrorCode, Program};
 
@@ -31,6 +36,52 @@ pub(crate) fn runs_on_app() -> ApiError {
         "a tab on the app's engine runs this conversation",
     )
     .with_param("place", "app")
+}
+
+/// The account's Claude Desktop is being handed the conversation (`conversations::in_desktop`).
+pub(crate) fn goes_to_desktop() -> ApiError {
+    ApiError::new(
+        ErrorCode::ConversationInUse,
+        "Claude Desktop is taking this conversation up",
+    )
+    .with_param("place", "desktop")
+}
+
+/// The sessions on their way to Claude Desktop, with the accounts whose Claude Desktop takes
+/// each up, one for every time it is handed over.
+#[derive(Default)]
+pub(crate) struct ToDesktop(Mutex<HashMap<String, Vec<InstanceId>>>);
+
+impl ToDesktop {
+    fn takers(&self, session: &str) -> Vec<InstanceId> {
+        self.lock().get(session).cloned().unwrap_or_default()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<InstanceId>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Held while an account's Claude Desktop takes a conversation up: nothing starts `claude` on it
+/// here until Claude Desktop did not take it, or its own Claude Code says that it has it.
+pub(crate) struct DesktopClaim {
+    sessions: Arc<ToDesktop>,
+    instance: InstanceId,
+    session: String,
+}
+
+impl Drop for DesktopClaim {
+    fn drop(&mut self) {
+        let mut sessions = self.sessions.lock();
+        if let Some(takers) = sessions.get_mut(&self.session) {
+            if let Some(this) = takers.iter().position(|taker| *taker == self.instance) {
+                takers.swap_remove(this);
+            }
+            if takers.is_empty() {
+                sessions.remove(&self.session);
+            }
+        }
+    }
 }
 
 /// The session a `claude` command line writes on in: `--resume <id>` unless it forks, and
@@ -67,7 +118,7 @@ impl ChatService {
     /// the app's host says it runs it.
     pub(crate) async fn claim_for_app(
         &self,
-        instance: cm_model::InstanceId,
+        instance: InstanceId,
         session: &str,
     ) -> Result<AppClaim<'_>, ApiError> {
         let starts = self.starts.lock().await;
@@ -75,11 +126,47 @@ impl ChatService {
             instance: cm_proto::chat::InstanceId::from(instance.as_uuid()),
             session: session.to_owned(),
         };
+        self.refuse_what_goes_to_desktop(session)?;
         if self.runs_claude(&chat) {
             tracing::info!(%instance, "the app's engine was kept from a conversation the daemon runs");
             return Err(runs_on_daemon());
         }
         Ok(AppClaim { _starts: starts })
+    }
+
+    /// `instance`'s Claude Desktop is about to be handed `session`. A start under way has its
+    /// runner in the table, or was refused, once this returns.
+    pub(crate) async fn claim_for_desktop(
+        &self,
+        instance: InstanceId,
+        session: &str,
+    ) -> DesktopClaim {
+        let _starts = self.starts.lock().await;
+        self.to_desktop
+            .lock()
+            .entry(session.to_owned())
+            .or_default()
+            .push(instance);
+        DesktopClaim {
+            sessions: Arc::clone(&self.to_desktop),
+            instance,
+            session: session.to_owned(),
+        }
+    }
+
+    /// The accounts whose Claude Desktop takes `session` up now, which their Linux may not say
+    /// yet.
+    pub(crate) fn desktops_taking_up(&self, session: &str) -> Vec<InstanceId> {
+        self.to_desktop.takers(session)
+    }
+
+    /// Under the lock of `starts`, for what would write on in `session`.
+    pub(super) fn refuse_what_goes_to_desktop(&self, session: &str) -> Result<(), ApiError> {
+        if self.to_desktop.takers(session).is_empty() {
+            Ok(())
+        } else {
+            Err(goes_to_desktop())
+        }
     }
 
     /// Whether a runner runs `chat`'s `claude` now, or will again once it is rebuilt, under
